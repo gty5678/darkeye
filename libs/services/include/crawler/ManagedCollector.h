@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QHash>
 #include <QObject>
 
 class QProcess;
@@ -13,10 +14,14 @@ class ManagedCollector final : public QObject
     Q_OBJECT
 
 public:
+    enum class StopResult { Stopped, NotFound, Failed };
+
     explicit ManagedCollector(QObject *parent = nullptr);
     ~ManagedCollector() override;
 
     bool start(const QString &executable, QString *errorMessage = nullptr);
+    bool startDetached(const QString &executable);
+    StopResult stopRunning(const QString &configuredExecutable);
     void stop(int gracefulTimeoutMilliseconds = 3000);
     [[nodiscard]] bool isRunning() const noexcept;
 
@@ -27,6 +32,9 @@ signals:
 
 private:
     QProcess *m_process = nullptr;
+    QHash<qint64, QString> m_detachedExecutables;
 };
+
+ManagedCollector &collectorRuntime();
 
 } // namespace darkeye

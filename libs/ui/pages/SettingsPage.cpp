@@ -16,6 +16,7 @@
 #include "ui/components/PathManagement.h"
 #include "ui/components/WorkFilter.h"
 #include "darkeye_ui/components/TokenViews.h"
+#include "crawler/ManagedCollector.h"
 #include "services/VideoLibraryService.h"
 #include "services/LlmTranslationService.h"
 #include "services/LlamaRuntime.h"
@@ -71,7 +72,6 @@
 #include <QVBoxLayout>
 #include <QUrl>
 #include <QProgressDialog>
-#include <QProcess>
 #include <QPointer>
 #include <QImageReader>
 #include <QEventLoop>
@@ -1064,11 +1064,14 @@ void CrawlerSettingsPage::lazyLoad()
     auto *controlsLayout = new QHBoxLayout(controls);
     controlsLayout->setContentsMargins(0, 0, 0, 0);
     auto *start = new DesignButton(QStringLiteral("启动"), controls);
+    auto *stop = new DesignButton(QStringLiteral("关闭"), controls);
     auto *test = new DesignButton(QStringLiteral("测试"), controls);
     start->setProperty("settingsCommand", QStringLiteral("start_collector"));
     start->setToolTip(QStringLiteral("独立启动信息补充器；程序退出时不会结束该进程。"));
+    stop->setToolTip(QStringLiteral("查找并结束本机运行的信息补充器进程。"));
     test->setToolTip(QStringLiteral("请求采集器的 /api/v1/exist 接口验证连通性。"));
     controlsLayout->addWidget(start);
+    controlsLayout->addWidget(stop);
     controlsLayout->addWidget(test);
     controlsLayout->addStretch();
     form->addRow(new DesignLabel(QStringLiteral("信息服务器控制"), this), controls);
@@ -1083,8 +1086,11 @@ void CrawlerSettingsPage::lazyLoad()
     connect(m_autoStartCollector, &ToggleSwitch::toggled, this,
             [this](bool) { save(); });
     connect(start, &QPushButton::clicked, this, &CrawlerSettingsPage::startCollector);
+    connect(stop, &QPushButton::clicked, this, &CrawlerSettingsPage::stopCollector);
     connect(test, &QPushButton::clicked, this, &CrawlerSettingsPage::testCollector);
-    QTimer::singleShot(0, this, &CrawlerSettingsPage::testCollector);
+    QTimer::singleShot(0, this, [this] {
+        if (m_collectorStatusRevision == 0) testCollector();
+    });
 }
 
 void CrawlerSettingsPage::save()
@@ -1120,6 +1126,7 @@ void CrawlerSettingsPage::resetCrawlerUrl(QLineEdit *field, const QUrl &value)
 void CrawlerSettingsPage::setCollectorStatus(const QString &status)
 {
     if (!m_collectorStatus) return;
+    ++m_collectorStatusRevision;
 
     // Network errors can include URLs or hostnames without any spaces.
     static const QRegularExpression longToken(QStringLiteral("([!-~]{20})(?=[!-~])"));
@@ -1137,13 +1144,31 @@ void CrawlerSettingsPage::startCollector()
         QMessageBox::information(operationDialogParent(this), QStringLiteral("提示"), QStringLiteral("请先选择信息补充器可执行文件。"));
         return;
     }
-    if (!QFileInfo::exists(executable) || !QProcess::startDetached(executable, {}, QFileInfo(executable).absolutePath())) {
+    if (!collectorRuntime().startDetached(executable)) {
         setCollectorStatus(QStringLiteral("启动失败"));
         QMessageBox::warning(operationDialogParent(this), QStringLiteral("无法启动"), QStringLiteral("无法启动信息补充器：%1").arg(executable));
         return;
     }
     setCollectorStatus(QStringLiteral("已启动，等待服务就绪…"));
-    QTimer::singleShot(1000, this, &CrawlerSettingsPage::testCollector);
+    QTimer::singleShot(1000, this, [this, revision = m_collectorStatusRevision] {
+        if (revision == m_collectorStatusRevision) testCollector();
+    });
+}
+
+void CrawlerSettingsPage::stopCollector()
+{
+    save();
+    switch (collectorRuntime().stopRunning(settings::crawler().collectorExecutable)) {
+    case ManagedCollector::StopResult::Stopped:
+        setCollectorStatus(QStringLiteral("本地信息补充器已关闭"));
+        break;
+    case ManagedCollector::StopResult::NotFound:
+        setCollectorStatus(QStringLiteral("未找到运行中的本地信息补充器"));
+        break;
+    case ManagedCollector::StopResult::Failed:
+        setCollectorStatus(QStringLiteral("关闭本地信息补充器失败"));
+        break;
+    }
 }
 
 void CrawlerSettingsPage::testCollector()
@@ -1162,10 +1187,13 @@ void CrawlerSettingsPage::testCollector()
     auto *timeout = new QTimer(reply);
     timeout->setSingleShot(true);
     connect(timeout, &QTimer::timeout, reply, [reply] { reply->abort(); });
-    connect(reply, &QNetworkReply::finished, this, [this, reply, manager] {
-        const bool reachable = reply->error() == QNetworkReply::NoError || reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).isValid();
-        setCollectorStatus(reachable ? QStringLiteral("运行中（HTTP 已就绪）")
-                                     : QStringLiteral("未启动或不可达：") + reply->errorString());
+    connect(reply, &QNetworkReply::finished, this, [this, reply, manager, revision = m_collectorStatusRevision] {
+        if (revision == m_collectorStatusRevision) {
+            const bool reachable = reply->error() == QNetworkReply::NoError
+                || reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).isValid();
+            setCollectorStatus(reachable ? QStringLiteral("运行中（HTTP 已就绪）")
+                                         : QStringLiteral("未启动或不可达：") + reply->errorString());
+        }
         reply->deleteLater(); manager->deleteLater();
     });
     timeout->start(5000);

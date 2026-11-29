@@ -14,7 +14,6 @@ namespace darkeye {
 
 class MainWindow;
 class LocalApiServer;
-class ManagedCollector;
 
 class Application final
 {
@@ -45,7 +44,6 @@ private:
     std::unique_ptr<QSplashScreen> m_splash;
     std::unique_ptr<MainWindow> m_mainWindow;
     std::unique_ptr<LocalApiServer> m_localApiServer;
-    std::unique_ptr<ManagedCollector> m_managedCollector;
 };
 
 } // namespace darkeye

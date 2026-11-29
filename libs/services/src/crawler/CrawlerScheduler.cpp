@@ -217,8 +217,10 @@ void CrawlerScheduler::onCollectorFinished(quint64, CollectorRequestKind kind, b
         return;
     }
     iterator->state = CrawlWorkflowState::Persisting;
-    emit taskStateChanged(*iterator);
-    emit workFetched(serial, data, iterator->selectedFields, iterator->withGui);
+    // A direct slot can complete the task and remove it before later slots run.
+    const CrawlTaskSnapshot task = *iterator;
+    emit taskStateChanged(task);
+    emit workFetched(serial, data, task.selectedFields, task.withGui);
 }
 
 QString CrawlerScheduler::normalizedSerial(const QString &serialNumber)

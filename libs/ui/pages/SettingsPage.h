@@ -161,6 +161,7 @@ private:
     void save();
     void browseCollector();
     void startCollector();
+    void stopCollector();
     void testCollector();
     void resetCrawlerUrl(QLineEdit *field, const QUrl &value);
     void setCollectorStatus(const QString &status);
@@ -173,6 +174,7 @@ private:
     QLineEdit *m_collectorExecutable = nullptr;
     ToggleSwitch *m_autoStartCollector = nullptr;
     QLabel *m_collectorStatus = nullptr;
+    quint64 m_collectorStatusRevision = 0;
 };
 
 class NfoSettingsPage final : public LazyWidget

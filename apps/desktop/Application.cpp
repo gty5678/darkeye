@@ -149,7 +149,6 @@ int Application::run()
         {
             return works.existingSerials(normalizedSerials, error);
         });
-    m_managedCollector = std::make_unique<ManagedCollector>();
     m_mainWindow->setLocalApiServer(*m_localApiServer);
     reportStartupStatus(QStringLiteral("正在预热图形引擎"));
     showMainWindowWithGraphicsPrewarm();
@@ -211,7 +210,7 @@ void Application::showMainWindowWithGraphicsPrewarm()
 Application::~Application()
 {
     if (m_localApiServer) m_localApiServer->stop();
-    if (m_managedCollector) m_managedCollector->stop();
+    if (m_mainWindow) collectorRuntime().stop();
     stopLlamaServer();
     qInfo() << "Darkeye C++ stopped";
     LogService::shutdown();
@@ -243,7 +242,7 @@ void Application::startCollector()
     }
     reportStartupStatus(QStringLiteral("正在后台启动采集器服务"));
     QString errorMessage;
-    if (!m_managedCollector->start(crawlerSettings.collectorExecutable, &errorMessage)) {
+    if (!collectorRuntime().start(crawlerSettings.collectorExecutable, &errorMessage)) {
         qWarning() << "Collector did not start:" << errorMessage;
         reportStartupStatus(QStringLiteral("采集器自启动失败：%1").arg(errorMessage));
     } else {

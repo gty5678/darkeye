@@ -1,6 +1,7 @@
 #include "QtTestEntry.h"
 
 #include "crawler/CollectorClient.h"
+#include "crawler/CrawlerScheduler.h"
 #include "database/SchemaManager.h"
 #include "database/SqliteConnection.h"
 #include "database/repositories/PersonRepository.h"
@@ -84,6 +85,7 @@ class CollectorClientTest final : public QObject
 private slots:
     void encodesActressPathAndQuery();
     void exposesHttpDetailError();
+    void keepsWorkFieldsAliveAfterSynchronousCompletion();
     void syncsOnlyFirstFiftyPopularActresses();
 };
 
@@ -120,6 +122,31 @@ void CollectorClientTest::exposesHttpDetailError()
     QVERIFY(!finished.first().at(2).toBool());
     QCOMPARE(finished.first().at(4).toString(), QStringLiteral("[\"字段无效\"]"));
     QCOMPARE(finished.first().at(5).toInt(), 422);
+}
+
+void CollectorClientTest::keepsWorkFieldsAliveAfterSynchronousCompletion()
+{
+    const QString serial = QStringLiteral("TEST-001");
+    const QString field = QStringLiteral("director");
+    FakeCollector server(json({{QStringLiteral("ok"), true},
+                               {QStringLiteral("data"), QJsonObject{{field, QStringLiteral("Test")}}}}));
+    darkeye::CrawlerScheduler scheduler(server.url(QStringLiteral("/api/v1/work")));
+    bool received = false;
+    connect(&scheduler, &darkeye::CrawlerScheduler::workFetched, this,
+            [&scheduler](const QString &finishedSerial) { scheduler.complete(finishedSerial, true); });
+    connect(&scheduler, &darkeye::CrawlerScheduler::workFetched, this,
+            [&](const QString &finishedSerial, const QJsonObject &, const QSet<QString> &fields,
+                bool withGui)
+            {
+                received = true;
+                QVERIFY(scheduler.activeTasks().isEmpty());
+                QCOMPARE(finishedSerial, serial);
+                QVERIFY(withGui);
+                QVERIFY(fields.contains(field));
+                QCOMPARE(fields.size(), 1);
+            });
+    scheduler.enqueue({serial}, true, {field}, true);
+    QTRY_VERIFY(received);
 }
 
 void CollectorClientTest::syncsOnlyFirstFiftyPopularActresses()

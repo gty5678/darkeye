@@ -5,6 +5,7 @@
 #include "darkeye_ui/theme/ChamferPath.h"
 #include "darkeye_ui/theme/ThemeService.h"
 
+#include <QCoreApplication>
 #include <QPainter>
 #include <QHBoxLayout>
 #include <QVBoxLayout>
@@ -54,10 +55,10 @@ StatsOverviewCards::StatsOverviewCards(QSqlDatabase publicDatabase,
     cards->setSpacing(8);
     cards->addStretch();
 
-    const QStringList labels{QStringLiteral("作品总数"), QStringLiteral("女优总数"),
-                             QStringLiteral("男优总数"), QStringLiteral("Tag总数"),
-                             QStringLiteral("近30天新增作品"), QStringLiteral("收藏作品总数"),
-                             QStringLiteral("收藏女优总数")};
+    const QStringList labels{QCoreApplication::translate("Darkeye", "作品总数"), QCoreApplication::translate("Darkeye", "女优总数"),
+                             QCoreApplication::translate("Darkeye", "男优总数"), QCoreApplication::translate("Darkeye", "Tag总数"),
+                             QCoreApplication::translate("Darkeye", "近30天新增作品"), QCoreApplication::translate("Darkeye", "收藏作品总数"),
+                             QCoreApplication::translate("Darkeye", "收藏女优总数")};
     for (qsizetype index = 0; index < labels.size(); ++index)
     {
         auto *card = new StatisticCard(themeService, this);

@@ -86,7 +86,7 @@ public:
     [[nodiscard]] QVector<ChartValue> topMakers(
         int scope, QString *errorMessage = nullptr) const;
     [[nodiscard]] QVector<ChartValue> mostRecordedActresses(
-        QString *errorMessage = nullptr) const;
+        QString *errorMessage = nullptr, const QString &interfaceLocale = {}) const;
     [[nodiscard]] QVector<QDate> workAddedDates(QString *errorMessage = nullptr) const;
 
 private:

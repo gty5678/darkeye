@@ -8,6 +8,7 @@
 #include "darkeye_ui/components/TokenViews.h"
 #include "ui/components/WorkCompletenessIndicators.h"
 
+#include <QCoreApplication>
 #include <QDataStream>
 #include <QListWidget>
 #include <QMessageBox>
@@ -93,8 +94,8 @@ void InboxPage::lazyLoad()
         else
             m_crawlerScheduler.pause(false);
     });
-    m_clearQueue = new DesignButton(QStringLiteral("清空队列"), content);
-    m_clearQueue->setToolTip(QStringLiteral("清空待采集队列并暂停调度，进行中的任务会继续完成。"));
+    m_clearQueue = new DesignButton(QCoreApplication::translate("Darkeye", "清空队列"), content);
+    m_clearQueue->setToolTip(QCoreApplication::translate("Darkeye", "清空待采集队列并暂停调度，进行中的任务会继续完成。"));
     layout->addWidget(m_clearQueue);
     connect(m_clearQueue, &QPushButton::clicked, this,
             [this]
@@ -103,8 +104,8 @@ void InboxPage::lazyLoad()
                 if (count == 0)
                     return;
                 const auto answer = QMessageBox::question(
-                    this, QStringLiteral("清空队列"),
-                    QStringLiteral("确定清空待采集队列中的 %1 个番号吗？\n清空后调度将暂停，进行中的任务会继续完成。")
+                    this, QCoreApplication::translate("Darkeye", "清空队列"),
+                    QCoreApplication::translate("Darkeye", "确定清空待采集队列中的 %1 个番号吗？\n清空后调度将暂停，进行中的任务会继续完成。")
                         .arg(count),
                     QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
                 if (answer == QMessageBox::Yes)
@@ -133,11 +134,11 @@ void InboxPage::lazyLoad()
         layout->addWidget(list);
     };
     addSection(m_activeLabel, m_activeEmpty, m_activeList, QStringLiteral("inboxActiveList"),
-               QStringLiteral("暂无进行中的任务"));
+               QCoreApplication::translate("Darkeye", "暂无进行中的任务"));
     addSection(m_pendingLabel, m_pendingEmpty, m_pendingList, QStringLiteral("inboxPendingList"),
-               QStringLiteral("队列为空"));
+               QCoreApplication::translate("Darkeye", "队列为空"));
     addSection(m_completedLabel, m_completedEmpty, m_completedList, QStringLiteral("inboxCompletedList"),
-               QStringLiteral("暂无采集结果"));
+               QCoreApplication::translate("Darkeye", "暂无采集结果"));
     m_completedList->hide();
     m_completedList->setMinimumHeight(110);
     layout->setStretchFactor(m_completedList, 1);
@@ -150,11 +151,11 @@ void InboxPage::refresh()
     if (m_schedulerLabel == nullptr)
         return;
     const bool paused = m_crawlerScheduler.isPaused();
-    m_schedulerLabel->setText(paused ? QStringLiteral("调度已暂停") : QStringLiteral("调度运行中"));
-    m_toggleQueue->setText(paused ? QStringLiteral("开始队列") : QStringLiteral("暂停队列"));
+    m_schedulerLabel->setText(paused ? QCoreApplication::translate("Darkeye", "调度已暂停") : QCoreApplication::translate("Darkeye", "调度运行中"));
+    m_toggleQueue->setText(paused ? QCoreApplication::translate("Darkeye", "开始队列") : QCoreApplication::translate("Darkeye", "暂停队列"));
     m_toggleQueue->setToolTip(paused
-        ? QStringLiteral("继续处理待采集队列。")
-        : QStringLiteral("暂停领取新任务，进行中的任务会继续完成。"));
+        ? QCoreApplication::translate("Darkeye", "继续处理待采集队列。")
+        : QCoreApplication::translate("Darkeye", "暂停领取新任务，进行中的任务会继续完成。"));
     const QStringList pending = m_crawlerScheduler.pendingSerials();
     m_clearQueue->setEnabled(!pending.isEmpty());
     if (pending != m_pendingFingerprint)
@@ -168,9 +169,9 @@ void InboxPage::refresh()
     for (const CrawlTaskSnapshot &task : activeTasks)
     {
         const QString state = m_coverDownloads.contains(task.serialNumber)
-            ? QStringLiteral("封面下载")
-            : task.state == CrawlWorkflowState::Crawling ? QStringLiteral("API 请求")
-                                                        : QStringLiteral("入库");
+            ? QCoreApplication::translate("Darkeye", "封面下载")
+            : task.state == CrawlWorkflowState::Crawling ? QCoreApplication::translate("Darkeye", "API 请求")
+                                                        : QCoreApplication::translate("Darkeye", "入库");
         activeRows.append(QStringLiteral("%1 · %2").arg(task.serialNumber, state));
     }
     if (activeRows != m_activeFingerprint)
@@ -181,10 +182,10 @@ void InboxPage::refresh()
     }
     updateQueueList(m_pendingList, m_pendingEmpty);
     updateQueueList(m_activeList, m_activeEmpty);
-    m_pendingLabel->setText(QStringLiteral("待采集 · %1").arg(pending.size()));
+    m_pendingLabel->setText(QCoreApplication::translate("Darkeye", "待采集 · %1").arg(pending.size()));
     m_activeLabel->setText(
-        QStringLiteral("进行中 · %1").arg(activeTasks.size()));
-    m_completedLabel->setText(QStringLiteral("采集结果 · %1").arg(m_finishedSerials.size()));
+        QCoreApplication::translate("Darkeye", "进行中 · %1").arg(activeTasks.size()));
+    m_completedLabel->setText(QCoreApplication::translate("Darkeye", "采集结果 · %1").arg(m_finishedSerials.size()));
     rebuildCompletedList();
 }
 
@@ -226,7 +227,7 @@ void InboxPage::rebuildCompletedList()
             for (const QString &key : keys)
                 bits += flags->value(key) ? u'1' : u'0';
         }
-        QString detail = succeeded ? QStringLiteral("成功") : QStringLiteral("失败");
+        QString detail = succeeded ? QCoreApplication::translate("Darkeye", "成功") : QCoreApplication::translate("Darkeye", "失败");
         if (!bits.isEmpty())
             detail += QStringLiteral(" · %1/%2").arg(bits.count(u'1')).arg(keys.size());
         auto *status = new DesignLabel(detail, QStringLiteral("muted"), row);

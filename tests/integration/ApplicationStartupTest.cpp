@@ -48,7 +48,7 @@ int main(int argc, char **argv)
         || splash->pixmap().isNull()
         || !splash->testAttribute(Qt::WA_TranslucentBackground)
         || splash->pixmap().toImage().pixelColor(0, 0).alpha() != 0
-        || splash->message() != QStringLiteral("正在准备运行环境"))
+        || splash->message() != QCoreApplication::translate("Darkeye", "正在准备运行环境"))
         return 2;
     const auto configuredApp = darkeye::settings::app(runtimePaths.settingsFile());
     const auto gamut = configuredApp.colorMode == QStringLiteral("SRGB")

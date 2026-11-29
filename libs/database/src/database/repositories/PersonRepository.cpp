@@ -37,10 +37,12 @@ PersonSearchClause buildSearchClause(const darkeye::PersonSearch &search,
                                      "filtered_name.cn LIKE ? ESCAPE '\\' OR "
                                      "filtered_name.jp LIKE ? ESCAPE '\\' OR "
                                      "filtered_name.en LIKE ? ESCAPE '\\' OR "
-                                     "filtered_name.kana LIKE ? ESCAPE '\\'))")
+                                     "filtered_name.kana LIKE ? ESCAPE '\\' OR "
+                                     "filtered_name.zh_tw LIKE ? ESCAPE '\\' OR "
+                                     "filtered_name.ko LIKE ? ESCAPE '\\'))")
                           .arg(nameTable, idColumn, entityTable);
         const QString pattern = likePattern(search.name);
-        for (int index = 0; index < 4; ++index)
+        for (int index = 0; index < 6; ++index)
             clause.values.append(pattern);
     }
     if (search.kind == darkeye::PersonKind::Actress && !search.cup.trimmed().isEmpty())
@@ -221,12 +223,11 @@ std::optional<qint64> PersonRepository::findByName(PersonKind kind, const QStrin
     const QString idColumn =
         kind == PersonKind::Actress ? QStringLiteral("actress_id") : QStringLiteral("actor_id");
     QSqlQuery query(m_database);
-    query.prepare(QStringLiteral("SELECT %1 FROM %2 WHERE cn=? OR jp=? OR en=? LIMIT 1")
+    query.prepare(QStringLiteral("SELECT %1 FROM %2 WHERE cn=? OR jp=? OR en=? OR zh_tw=? OR ko=? LIMIT 1")
                       .arg(idColumn, table));
     const QString trimmedName = name.trimmed();
-    query.addBindValue(trimmedName);
-    query.addBindValue(trimmedName);
-    query.addBindValue(trimmedName);
+    for (int column = 0; column < 5; ++column)
+        query.addBindValue(trimmedName);
     if (!query.exec())
     {
         if (errorMessage != nullptr)
@@ -251,13 +252,11 @@ QList<PersonSummary> PersonRepository::search(const PersonSearch &search,
     PersonSearchClause clause = buildSearchClause(search, entityTable, nameTable, idColumn);
     const QString nameIdColumn =
         actress ? QStringLiteral("actress_name_id") : QStringLiteral("actor_name_id");
-    QString sql =
-        QStringLiteral("SELECT %1.%2, COALESCE((SELECT COALESCE(NULLIF(primary_name.cn,''), "
-                       "NULLIF(primary_name.jp,''), NULLIF(primary_name.en,''), "
-                       "NULLIF(primary_name.kana,'')) FROM %4 primary_name "
-                       "WHERE primary_name.%2=%1.%2 ORDER BY primary_name.name_type DESC, "
-                       "primary_name.%5 LIMIT 1), '未命名'), %1.%3 FROM %1")
-            .arg(entityTable, idColumn, imageColumn, nameTable, nameIdColumn);
+    QString sql = QStringLiteral(
+        "SELECT %1.%2, %1.%3, names.cn, names.jp, names.en, names.kana, names.zh_tw, names.ko "
+        "FROM %1 LEFT JOIN %4 names ON names.%5 = (SELECT primary_name.%5 FROM %4 primary_name "
+        "WHERE primary_name.%2=%1.%2 ORDER BY primary_name.name_type DESC, primary_name.%5 LIMIT 1)")
+        .arg(entityTable, idColumn, imageColumn, nameTable, nameIdColumn);
     sql += clause.sql;
     sql += sortClause(search, entityTable, idColumn, clause.values);
     sql += QStringLiteral(" LIMIT ? OFFSET ?");
@@ -270,8 +269,24 @@ QList<PersonSummary> PersonRepository::search(const PersonSearch &search,
     QList<PersonSummary> people;
     while (query.next())
     {
-        people.append(
-            {query.value(0).toLongLong(), query.value(1).toString(), query.value(2).toString()});
+        const PersonName names{
+            .chinese = query.value(2).toString(),
+            .japanese = query.value(3).toString(),
+            .english = query.value(4).toString(),
+            .kana = query.value(5).toString(),
+            .traditionalChinese = query.value(6).toString(),
+            .korean = query.value(7).toString(),
+        };
+        QString displayName = names.displayName(search.interfaceLocale);
+        QStringList alternateNames{names.chinese.trimmed(), names.japanese.trimmed(),
+                                   names.english.trimmed(), names.kana.trimmed(),
+                                   names.traditionalChinese.trimmed(), names.korean.trimmed()};
+        alternateNames.removeAll(displayName);
+        alternateNames.removeAll(QString{});
+        alternateNames.removeDuplicates();
+        if (displayName.isEmpty()) displayName = QStringLiteral("未命名");
+        people.append({query.value(0).toLongLong(), displayName, query.value(1).toString(),
+                       std::move(alternateNames)});
     }
     return people;
 }
@@ -335,7 +350,8 @@ QStringList PersonRepository::nameSuggestions(PersonKind kind) const
     QSqlQuery query(m_database);
     if (!query.exec(QStringLiteral("SELECT name FROM (SELECT cn AS name FROM %1 UNION "
                                    "SELECT jp FROM %1 "
-                                   "UNION SELECT en FROM %1 UNION SELECT kana FROM %1) "
+                                   "UNION SELECT en FROM %1 UNION SELECT kana FROM %1 "
+                                   "UNION SELECT zh_tw FROM %1 UNION SELECT ko FROM %1) "
                                    "WHERE name IS NOT NULL AND name!='' ORDER BY name")
                         .arg(table)))
     {
@@ -457,20 +473,20 @@ std::optional<PersonDetails> PersonRepository::findDetails(PersonKind kind, qint
     {
         names.prepare(
             QStringLiteral("WITH RECURSIVE name_chain AS ("
-                           "SELECT actress_name_id,cn,jp,en,kana,redirect_actress_name_id,1 level "
+                           "SELECT actress_name_id,cn,jp,en,kana,zh_tw,ko,redirect_actress_name_id,1 level "
                            "FROM actress_name WHERE actress_id=? "
                            "AND redirect_actress_name_id IS NULL UNION ALL "
-                           "SELECT child.actress_name_id,child.cn,child.jp,child.en,child.kana,"
+                           "SELECT child.actress_name_id,child.cn,child.jp,child.en,child.kana,child.zh_tw,child.ko,"
                            "child.redirect_actress_name_id,parent.level+1 FROM actress_name child "
                            "JOIN name_chain parent ON child.redirect_actress_name_id="
                            "parent.actress_name_id WHERE child.actress_id=?) "
-                           "SELECT actress_name_id,cn,jp,en,kana FROM name_chain ORDER BY level"));
+                           "SELECT actress_name_id,cn,jp,en,kana,zh_tw,ko FROM name_chain ORDER BY level"));
         names.addBindValue(personId);
         names.addBindValue(personId);
     }
     else
     {
-        names.prepare(QStringLiteral("SELECT %1,cn,jp,en,kana FROM %2 WHERE %3=? "
+        names.prepare(QStringLiteral("SELECT %1,cn,jp,en,kana,zh_tw,ko FROM %2 WHERE %3=? "
                                      "ORDER BY name_type DESC,actor_name_id")
                           .arg(nameIdColumn, nameTable, idColumn));
         names.addBindValue(personId);
@@ -485,7 +501,8 @@ std::optional<PersonDetails> PersonRepository::findDetails(PersonKind kind, qint
     {
         details.names.append({names.value(0).toLongLong(), names.value(1).toString(),
                               names.value(2).toString(), names.value(3).toString(),
-                              names.value(4).toString()});
+                              names.value(4).toString(), names.value(5).toString(),
+                              names.value(6).toString()});
     }
 
     const QString relationTable =
@@ -532,7 +549,8 @@ bool PersonRepository::updateDetails(const PersonDetails &details, QString *erro
     const auto nameIsEmpty = [](const PersonName &name)
     {
         return name.chinese.trimmed().isEmpty() && name.japanese.trimmed().isEmpty() &&
-               name.english.trimmed().isEmpty() && name.kana.trimmed().isEmpty();
+               name.english.trimmed().isEmpty() && name.kana.trimmed().isEmpty() &&
+               name.traditionalChinese.trimmed().isEmpty() && name.korean.trimmed().isEmpty();
     };
     for (const PersonName &name : details.names)
     {
@@ -675,13 +693,13 @@ bool PersonRepository::updateDetails(const PersonDetails &details, QString *erro
             if (actress)
             {
                 updateName.prepare(QStringLiteral(
-                    "UPDATE actress_name SET name_type=?,cn=?,jp=?,en=?,kana=?,"
+                    "UPDATE actress_name SET name_type=?,cn=?,jp=?,en=?,kana=?,zh_tw=NULLIF(?,''),ko=NULLIF(?,''),"
                     "redirect_actress_name_id=? WHERE actress_name_id=? AND actress_id=?"));
             }
             else
             {
                 updateName.prepare(QStringLiteral(
-                    "UPDATE actor_name SET name_type=?,cn=?,jp=?,en=?,kana=? "
+                    "UPDATE actor_name SET name_type=?,cn=?,jp=?,en=?,kana=?,zh_tw=NULLIF(?,''),ko=NULLIF(?,'') "
                     "WHERE actor_name_id=? AND actor_id=?"));
             }
             updateName.addBindValue(index == 0 ? 1 : 0);
@@ -689,6 +707,8 @@ bool PersonRepository::updateDetails(const PersonDetails &details, QString *erro
             updateName.addBindValue(name.japanese.trimmed());
             updateName.addBindValue(name.english.trimmed());
             updateName.addBindValue(name.kana.trimmed());
+            updateName.addBindValue(name.traditionalChinese.trimmed());
+            updateName.addBindValue(name.korean.trimmed());
             if (actress)
                 updateName.addBindValue(previousNameId > 0 ? QVariant(previousNameId) : QVariant());
             updateName.addBindValue(name.id);
@@ -709,14 +729,14 @@ bool PersonRepository::updateDetails(const PersonDetails &details, QString *erro
             if (actress)
             {
                 insertName.prepare(QStringLiteral(
-                    "INSERT INTO actress_name(actress_id,name_type,cn,jp,en,kana,"
-                    "redirect_actress_name_id) VALUES(?,?,?,?,?,?,?)"));
+                    "INSERT INTO actress_name(actress_id,name_type,cn,jp,en,kana,zh_tw,ko,"
+                    "redirect_actress_name_id) VALUES(?,?,?,?,?,?,NULLIF(?,''),NULLIF(?,''),?)"));
             }
             else
             {
                 insertName.prepare(QStringLiteral(
-                    "INSERT INTO actor_name(actor_id,name_type,cn,jp,en,kana) "
-                    "VALUES(?,?,?,?,?,?)"));
+                    "INSERT INTO actor_name(actor_id,name_type,cn,jp,en,kana,zh_tw,ko) "
+                    "VALUES(?,?,?,?,?,?,NULLIF(?,''),NULLIF(?,''))"));
             }
             insertName.addBindValue(details.id);
             insertName.addBindValue(index == 0 ? 1 : 0);
@@ -724,6 +744,8 @@ bool PersonRepository::updateDetails(const PersonDetails &details, QString *erro
             insertName.addBindValue(name.japanese.trimmed());
             insertName.addBindValue(name.english.trimmed());
             insertName.addBindValue(name.kana.trimmed());
+            insertName.addBindValue(name.traditionalChinese.trimmed());
+            insertName.addBindValue(name.korean.trimmed());
             if (actress)
                 insertName.addBindValue(previousNameId > 0 ? QVariant(previousNameId) : QVariant());
             if (!insertName.exec())

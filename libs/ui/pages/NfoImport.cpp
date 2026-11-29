@@ -75,7 +75,7 @@ std::optional<ParsedNfo> parseNfo(const QString &path, bool mdcz, QString *error
 {
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
-        *error = QStringLiteral("无法读取文件：%1").arg(file.errorString());
+        *error = QCoreApplication::translate("Darkeye", "无法读取文件：%1").arg(file.errorString());
         return std::nullopt;
     }
     QXmlStreamReader xml(&file);
@@ -84,11 +84,11 @@ std::optional<ParsedNfo> parseNfo(const QString &path, bool mdcz, QString *error
     // Consume the whole document to reject malformed XML after </movie> too.
     while (!xml.atEnd()) xml.readNext();
     if (xml.hasError()) {
-        *error = QStringLiteral("XML 解析失败：%1").arg(xml.errorString());
+        *error = QCoreApplication::translate("Darkeye", "XML 解析失败：%1").arg(xml.errorString());
         return std::nullopt;
     }
     if (root.name != QStringLiteral("movie")) {
-        *error = QStringLiteral("根元素必须是 <movie>");
+        *error = QCoreApplication::translate("Darkeye", "根元素必须是 <movie>");
         return std::nullopt;
     }
     ParsedNfo result;
@@ -109,8 +109,8 @@ std::optional<ParsedNfo> parseNfo(const QString &path, bool mdcz, QString *error
         if (result.serial.isEmpty()) result.serial = fallback;
     }
     if (result.serial.isEmpty()) {
-        *error = mdcz ? QStringLiteral("NFO 中缺少番号（<id>/<num>/<uniqueid>）")
-                      : QStringLiteral("NFO 中缺少番号（<id> 或 <num>）");
+        *error = mdcz ? QCoreApplication::translate("Darkeye", "NFO 中缺少番号（<id>/<num>/<uniqueid>）")
+                      : QCoreApplication::translate("Darkeye", "NFO 中缺少番号（<id> 或 <num>）");
         return std::nullopt;
     }
     result.serial = result.serial.toUpper();
@@ -271,10 +271,18 @@ QList<ParsedNfo::Fanart> migrateMdczFanart(const QList<ParsedNfo::Fanart> &scene
 }
 } // namespace
 
-bool importNfo(QSqlDatabase database, const QString &path, bool mdcz, const settings::Paths &paths, QString *message)
+bool importNfo(QSqlDatabase database, const QString &path, bool mdcz,
+               const settings::Paths &paths, QString *message, bool *alreadyInLibrary)
 {
-    const auto parsed = parseNfo(path, mdcz, message); if (!parsed) return false;
-    WorkRepository works(database); if (works.findIdBySerial(parsed->serial)) { *message = QStringLiteral("番号「%1」已在库中，已跳过导入。").arg(parsed->serial); return false; }
+    if (alreadyInLibrary) *alreadyInLibrary = false;
+    const auto parsed = parseNfo(path, mdcz, message);
+    if (!parsed) return false;
+    WorkRepository works(database);
+    if (works.findIdBySerial(parsed->serial)) {
+        if (alreadyInLibrary) *alreadyInLibrary = true;
+        *message = QCoreApplication::translate("Darkeye", "番号「%1」已在库中，已跳过导入。").arg(parsed->serial);
+        return false;
+    }
     ReferenceRepository references(database); PersonRepository people(database);
     const auto resolveReference = [&references](ReferenceKind kind, const QString &name) {
         if (name.isEmpty()) return std::optional<qint64>{};
@@ -319,7 +327,7 @@ bool importNfo(QSqlDatabase database, const QString &path, bool mdcz, const sett
     const QString cover = mdcz ? QDir(QFileInfo(path).absolutePath()).filePath(QStringLiteral("fanart.jpg")) : pickCover(*parsed); const QString localCover = isRemoteImage(cover) ? QString{} : resolveLocalImage(cover); if (!cover.isEmpty() && (isRemoteImage(cover) || !localCover.isEmpty())) { const QString destination = QDir(paths.workCoverDirectory()).filePath(parsed->serial + QStringLiteral(".jpg")); if ((isRemoteImage(cover) ? downloadImageAsJpeg(cover, destination) : saveImageAsJpeg(localCover, destination))) work.imageUrl = QFileInfo(destination).fileName(); }
     QList<ParsedNfo::Fanart> fanart = parsed->fanart;
     if (mdcz) fanart = migrateMdczFanart(fanart, path, paths);
-    work.fanartJson = fanartJson(fanart); QString error; if (!works.insertComplete(work, actressIds, actorIds, tagIds, &error)) { *message = error.isEmpty() ? QStringLiteral("写入数据库失败") : error; return false; } *message = QStringLiteral("已从 NFO 导入作品：%1").arg(parsed->serial); return true;
+    work.fanartJson = fanartJson(fanart); QString error; if (!works.insertComplete(work, actressIds, actorIds, tagIds, &error)) { *message = error.isEmpty() ? QCoreApplication::translate("Darkeye", "写入数据库失败") : error; return false; } *message = QCoreApplication::translate("Darkeye", "已从 NFO 导入作品：%1").arg(parsed->serial); return true;
 }
 
 } // namespace darkeye::nfo

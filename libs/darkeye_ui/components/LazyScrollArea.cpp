@@ -2,6 +2,7 @@
 
 #include "darkeye_ui/layouts/WaterfallLayout.h"
 
+#include <QCoreApplication>
 #include <QEvent>
 #include <QLabel>
 #include <QScrollBar>
@@ -112,7 +113,7 @@ bool LazyScrollArea::loadNextPage()
     m_loadFailed = false;
     const quint64 request = ++m_generation;
     if (m_asyncLoader) {
-        m_loadStatus->setText(tr("正在加载…"));
+        m_loadStatus->setText(QCoreApplication::translate("Darkeye", "正在加载…"));
         m_loadStatus->show();
         m_loadStatus->raise();
         m_asyncLoader(request, m_currentPage, m_pageSize);
@@ -146,7 +147,7 @@ void LazyScrollArea::failPage(quint64 request)
     if (!isCurrentRequest(request)) return;
     m_loadFailed = true;
     m_loading = false;
-    m_loadStatus->setText(tr("加载失败 · <a href=\"retry\">重试</a>"));
+    m_loadStatus->setText(QCoreApplication::translate("Darkeye", "加载失败 · <a href=\"retry\">重试</a>"));
 }
 
 void LazyScrollArea::appendBatch(quint64 request, int first, int itemCount, bool hasMore,
@@ -176,7 +177,7 @@ void LazyScrollArea::finishPage(int itemCount, bool hasMore)
     if (itemCount > 0) ++m_currentPage;
     if (m_asyncLoader) {
         if (m_currentPage == 0 && m_reachedEnd)
-            m_loadStatus->setText(tr("没有匹配结果"));
+            m_loadStatus->setText(QCoreApplication::translate("Darkeye", "没有匹配结果"));
         else
             m_loadStatus->hide();
     }

@@ -3,6 +3,7 @@
 #include "darkeye_ui/theme/ChamferPath.h"
 #include "darkeye_ui/theme/ThemeService.h"
 
+#include <QCoreApplication>
 #include <QGraphicsPolygonItem>
 #include <QGraphicsScene>
 #include <QPainter>
@@ -81,19 +82,19 @@ void CalendarHeatmap::paintEvent(QPaintEvent *)
     QFont font = painter.font();
     font.setBold(true);
     painter.setFont(font);
-    const QStringList weekDays{QStringLiteral("一"), QStringLiteral("二"),
-                               QStringLiteral("三"), QStringLiteral("四"),
-                               QStringLiteral("五"), QStringLiteral("六"),
-                               QStringLiteral("日")};
+    const QStringList weekDays{QCoreApplication::translate("Darkeye", "一"), QCoreApplication::translate("Darkeye", "二"),
+                               QCoreApplication::translate("Darkeye", "三"), QCoreApplication::translate("Darkeye", "四"),
+                               QCoreApplication::translate("Darkeye", "五"), QCoreApplication::translate("Darkeye", "六"),
+                               QCoreApplication::translate("Darkeye", "日")};
     for (int row = 0; row < 7; ++row) {
         painter.drawText(15, 40 + row * 13 + 8, weekDays.at(row));
     }
-    const QStringList months{QStringLiteral("一月"), QStringLiteral("二月"),
-                             QStringLiteral("三月"), QStringLiteral("四月"),
-                             QStringLiteral("五月"), QStringLiteral("六月"),
-                             QStringLiteral("七月"), QStringLiteral("八月"),
-                             QStringLiteral("九月"), QStringLiteral("十月"),
-                             QStringLiteral("十一月"), QStringLiteral("十二月")};
+    const QStringList months{QCoreApplication::translate("Darkeye", "一月"), QCoreApplication::translate("Darkeye", "二月"),
+                             QCoreApplication::translate("Darkeye", "三月"), QCoreApplication::translate("Darkeye", "四月"),
+                             QCoreApplication::translate("Darkeye", "五月"), QCoreApplication::translate("Darkeye", "六月"),
+                             QCoreApplication::translate("Darkeye", "七月"), QCoreApplication::translate("Darkeye", "八月"),
+                             QCoreApplication::translate("Darkeye", "九月"), QCoreApplication::translate("Darkeye", "十月"),
+                             QCoreApplication::translate("Darkeye", "十一月"), QCoreApplication::translate("Darkeye", "十二月")};
     for (int month = 1; month <= 12; ++month) {
         const int firstColumn = columnForDate(QDate(m_year, month, 1));
         const int lastColumn = columnForDate(QDate(m_year, month,

@@ -15,6 +15,7 @@ struct AppSettings final
         bool checkAndNotify = false;
     };
 
+    QString interfaceLanguage = QStringLiteral("system");
     QString themeId = QStringLiteral("LIGHT");
     QString customPrimary;
     QString customPrimaryOklch;
@@ -96,6 +97,9 @@ struct TranslationSettings final
 
 namespace darkeye::settings
 {
+
+inline constexpr char activeInterfaceLocaleProperty[] = "darkeyeInterfaceLocale";
+[[nodiscard]] QString activeInterfaceLocale();
 
 bool ensureDefaults(QString settingsFile, QString *errorMessage = nullptr);
 bool ensureDefaults(QString *errorMessage = nullptr);

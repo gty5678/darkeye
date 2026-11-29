@@ -1,5 +1,6 @@
 #include "ui/layouts/myads/LayoutTree.h"
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -341,7 +342,7 @@ LayoutTree LayoutTree::fromJson(const QJsonObject &object)
 bool saveLayoutAtomic(const QString &path, const QJsonObject &data, QString *error)
 {
     if (!QDir().mkpath(QFileInfo(path).absolutePath())) {
-        if (error) *error = QStringLiteral("无法创建布局目录");
+        if (error) *error = QCoreApplication::translate("Darkeye", "无法创建布局目录");
         return false;
     }
     QSaveFile file(path);

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QCoreApplication>
 #include <QWidget>
 #include <QTemporaryDir>
 
@@ -71,7 +72,7 @@ private:
     void refreshStyle();
 
     QString m_managedDirectory;
-    QString m_purpose = QStringLiteral("人物头像");
+    QString m_purpose = QCoreApplication::translate("Darkeye", "人物头像");
     QString m_imagePath;
     QString m_originalImagePath;
     // Browser drops can refer to files that only exist during the drag.

@@ -26,7 +26,8 @@ public:
     [[nodiscard]] std::optional<Work> findById(qint64 workId,
                                                QString *errorMessage = nullptr) const;
     [[nodiscard]] std::optional<WorkDetails> findDetailsById(qint64 workId,
-                                                             QString *errorMessage = nullptr) const;
+                                                             QString *errorMessage = nullptr,
+                                                             const QString &interfaceLocale = {}) const;
     [[nodiscard]] QList<qint64> allIds(bool includeDeleted = true,
                                        QString *errorMessage = nullptr) const;
     [[nodiscard]] QList<WorkSummary> search(const WorkSearch &search,

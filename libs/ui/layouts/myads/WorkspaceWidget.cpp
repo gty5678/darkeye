@@ -2,6 +2,7 @@
 
 #include "darkeye_ui/theme/IconProvider.h"
 
+#include <QCoreApplication>
 #include <QApplication>
 #include <QDragEnterEvent>
 #include <QDragMoveEvent>
@@ -342,8 +343,8 @@ void WorkspaceWidget::createSidebars(LayoutTree left, LayoutTree right)
         sidebar.host->hide();
         rebuild(sidebar.tree, false);
     };
-    create(m_leftSidebar, std::move(left), QStringLiteral("MyAdsLeftSidebar"), tr("左边栏"));
-    create(m_rightSidebar, std::move(right), QStringLiteral("MyAdsRightSidebar"), tr("右边栏"));
+    create(m_leftSidebar, std::move(left), QStringLiteral("MyAdsLeftSidebar"), QCoreApplication::translate("Darkeye", "左边栏"));
+    create(m_rightSidebar, std::move(right), QStringLiteral("MyAdsRightSidebar"), QCoreApplication::translate("Darkeye", "右边栏"));
     m_sidebarSplitter->insertWidget(0, m_leftSidebar.host);
     m_sidebarSplitter->addWidget(m_rightSidebar.host);
 }
@@ -488,8 +489,8 @@ void WorkspaceWidget::updateSidebarToggles()
         const bool left = side == SidebarSide::Left;
         const bool open = isSidebarOpen(side);
         const QString label = left
-            ? (open ? tr("收起左边栏") : tr("展开左边栏"))
-            : (open ? tr("收起右边栏") : tr("展开右边栏"));
+            ? (open ? QCoreApplication::translate("Darkeye", "收起左边栏") : QCoreApplication::translate("Darkeye", "展开左边栏"))
+            : (open ? QCoreApplication::translate("Darkeye", "收起右边栏") : QCoreApplication::translate("Darkeye", "展开右边栏"));
         static_cast<SidebarToggleButton *>(button)->applyTheme(m_theme);
         button->setToolTip(label);
         button->setAccessibleName(label);
@@ -732,7 +733,7 @@ void WorkspaceWidget::connectPane(PaneWidget *result)
     connect(result, &PaneWidget::tabContextMenuCreated, this, &WorkspaceWidget::tabContextMenuCreated);
     connect(result, &PaneWidget::tabContextMenuCreated, this,
             [this, result](QMenu *menu, const QString &contentId) {
-        QMenu *moveMenu = menu->addMenu(tr("移动到其他组"));
+        QMenu *moveMenu = menu->addMenu(QCoreApplication::translate("Darkeye", "移动到其他组"));
         moveMenu->setObjectName(QStringLiteral("moveTabToGroup"));
         const QString sourceId = result->paneId();
         const auto ids = m_tree.paneIds();
@@ -742,8 +743,8 @@ void WorkspaceWidget::connectPane(PaneWidget *result)
             if (!target) continue;
             QString title = target->contentTitle(target->currentContentId());
             title.replace(QLatin1Char('&'), QStringLiteral("&&"));
-            const QString label = title.isEmpty() ? tr("组 %1").arg(i + 1)
-                : tr("组 %1：%2").arg(i + 1).arg(title);
+            const QString label = title.isEmpty() ? QCoreApplication::translate("Darkeye", "组 %1").arg(i + 1)
+                : QCoreApplication::translate("Darkeye", "组 %1：%2").arg(i + 1).arg(title);
             QAction *action = moveMenu->addAction(label);
             action->setData(ids[i]);
             connect(action, &QAction::triggered, this,
@@ -757,7 +758,7 @@ void WorkspaceWidget::connectPane(PaneWidget *result)
             for (int i = 0; i < sidebarPaneIds.size(); ++i) {
                 if (sidebarPaneIds[i] == sourceId) continue;
                 const auto name = sidebar->host->accessibleName();
-                const auto label = sidebarPaneIds.size() == 1 ? name : tr("%1 · 组 %2").arg(name).arg(i + 1);
+                const auto label = sidebarPaneIds.size() == 1 ? name : QCoreApplication::translate("Darkeye", "%1 · 组 %2").arg(name).arg(i + 1);
                 QAction *action = moveMenu->addAction(label);
                 action->setData(sidebarPaneIds[i]);
                 connect(action, &QAction::triggered, this,
@@ -1209,7 +1210,7 @@ bool WorkspaceWidget::loadLayout(const QString &path, const ContentFactory &fact
     if (error) error->clear();
     const QJsonObject documentData = loadLayoutFile(path, error);
     if (documentData.isEmpty()) {
-        if (error && error->isEmpty()) *error = QStringLiteral("工作区布局为空");
+        if (error && error->isEmpty()) *error = QCoreApplication::translate("Darkeye", "工作区布局为空");
         return false;
     }
     return restoreLayout(documentData, factory, error);
@@ -1228,7 +1229,7 @@ bool WorkspaceWidget::restoreLayout(const QJsonObject &documentData, const Conte
 
     const int version = documentData.value(QStringLiteral("schema_version")).toInt(-1);
     if (version != LayoutTree::SchemaVersion) {
-        if (error) *error = QStringLiteral("不支持的工作区布局版本");
+        if (error) *error = QCoreApplication::translate("Darkeye", "不支持的工作区布局版本");
         return false;
     }
     try {
@@ -1431,7 +1432,7 @@ bool WorkspaceWidget::restoreLayout(const QJsonObject &documentData, const Conte
         if (error) *error = QString::fromUtf8(exception.what());
         return false;
     } catch (...) {
-        if (error) *error = QStringLiteral("恢复工作区内容失败");
+        if (error) *error = QCoreApplication::translate("Darkeye", "恢复工作区内容失败");
         return false;
     }
 }

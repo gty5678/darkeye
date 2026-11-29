@@ -5,6 +5,7 @@
 #include "darkeye_ui/components/ToastNotification.h"
 #include "services/ImageFetchService.h"
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -35,7 +36,7 @@ bool FanartBrowserPage::showWork(qint64 workId)
     QString errorMessage;
     const std::optional<Work> work = m_repository.findById(workId, &errorMessage);
     if (!work.has_value()) {
-        ToastNotification::showMessage(window(), errorMessage.isEmpty() ? QStringLiteral("作品不存在") : errorMessage,
+        ToastNotification::showMessage(window(), errorMessage.isEmpty() ? QCoreApplication::translate("Darkeye", "作品不存在") : errorMessage,
                                        ToastNotification::Level::Error, 3500, &m_themes);
         return false;
     }
@@ -63,7 +64,7 @@ void FanartBrowserPage::lazyLoad()
     root->setSpacing(12);
 
     auto *header = new QHBoxLayout;
-    auto *back = new QPushButton(QStringLiteral("返回作品"), this);
+    auto *back = new QPushButton(QCoreApplication::translate("Darkeye", "返回作品"), this);
     back->setObjectName(QStringLiteral("FanartBrowserBackButton"));
     m_caption = new QLabel(this);
     m_caption->setObjectName(QStringLiteral("FanartBrowserCaption"));
@@ -75,7 +76,7 @@ void FanartBrowserPage::lazyLoad()
     m_image = new AsyncImageLabel(this);
     m_image->setObjectName(QStringLiteral("FanartBrowserImage"));
     m_image->setFitMode(ImageFitMode::Contain);
-    m_image->setPlaceholderText(QStringLiteral("没有可显示的剧照"));
+    m_image->setPlaceholderText(QCoreApplication::translate("Darkeye", "没有可显示的剧照"));
     m_image->setMinimumSize(480, 320);
     root->addWidget(m_image, 1);
 
@@ -85,13 +86,13 @@ void FanartBrowserPage::lazyLoad()
     root->addWidget(m_status);
 
     auto *actions = new QHBoxLayout;
-    m_previous = new QPushButton(QStringLiteral("上一张"), this);
+    m_previous = new QPushButton(QCoreApplication::translate("Darkeye", "上一张"), this);
     m_previous->setObjectName(QStringLiteral("FanartBrowserPreviousButton"));
-    m_next = new QPushButton(QStringLiteral("下一张"), this);
+    m_next = new QPushButton(QCoreApplication::translate("Darkeye", "下一张"), this);
     m_next->setObjectName(QStringLiteral("FanartBrowserNextButton"));
-    m_download = new QPushButton(QStringLiteral("下载"), this);
+    m_download = new QPushButton(QCoreApplication::translate("Darkeye", "下载"), this);
     m_download->setObjectName(QStringLiteral("FanartBrowserDownloadButton"));
-    m_delete = new QPushButton(QStringLiteral("删除"), this);
+    m_delete = new QPushButton(QCoreApplication::translate("Darkeye", "删除"), this);
     m_delete->setObjectName(QStringLiteral("FanartBrowserDeleteButton"));
     actions->addStretch();
     actions->addWidget(m_previous);
@@ -113,7 +114,7 @@ void FanartBrowserPage::lazyLoad()
                     return;
                 m_downloadRequestId = 0;
                 if (!succeeded || m_currentIndex < 0 || m_currentIndex >= m_entries.size()) {
-                    m_status->setText(errorMessage.isEmpty() ? QStringLiteral("剧照下载失败") : errorMessage);
+                    m_status->setText(errorMessage.isEmpty() ? QCoreApplication::translate("Darkeye", "剧照下载失败") : errorMessage);
                     updateView();
                     return;
                 }
@@ -123,7 +124,7 @@ void FanartBrowserPage::lazyLoad()
                     QFile::remove(destination);
                     m_status->setText(saveError);
                 } else {
-                    m_status->setText(QStringLiteral("剧照已下载"));
+                    m_status->setText(QCoreApplication::translate("Darkeye", "剧照已下载"));
                     emit fanartChanged(m_work.id);
                 }
                 updateView();
@@ -139,9 +140,9 @@ void FanartBrowserPage::updateView()
     bool canDownload = false;
     if (!hasEntry) {
         m_image->clearSource();
-        m_caption->setText(QStringLiteral("剧照 0 / 0"));
+        m_caption->setText(QCoreApplication::translate("Darkeye", "剧照 0 / 0"));
         if (m_status->text().isEmpty())
-            m_status->setText(QStringLiteral("该作品还没有剧照"));
+            m_status->setText(QCoreApplication::translate("Darkeye", "该作品还没有剧照"));
     } else {
         const FanartEntry &entry = m_entries.at(m_currentIndex);
         const QString path = entry.resolvedPath(m_fanartDirectory, m_legacyCoverDirectory);
@@ -150,9 +151,9 @@ void FanartBrowserPage::updateView()
             m_image->clearSource();
         else
             m_image->setSource(path);
-        m_caption->setText(QStringLiteral("%1 · 剧照 %2 / %3").arg(m_work.serialNumber).arg(m_currentIndex + 1).arg(m_entries.size()));
+        m_caption->setText(QCoreApplication::translate("Darkeye", "%1 · 剧照 %2 / %3").arg(m_work.serialNumber).arg(m_currentIndex + 1).arg(m_entries.size()));
         if (m_downloadRequestId == 0)
-            m_status->setText(canDownload ? QStringLiteral("远程剧照尚未下载") : QString());
+            m_status->setText(canDownload ? QCoreApplication::translate("Darkeye", "远程剧照尚未下载") : QString());
     }
     m_previous->setEnabled(m_entries.size() > 1 && m_downloadRequestId == 0);
     m_next->setEnabled(m_entries.size() > 1 && m_downloadRequestId == 0);
@@ -182,18 +183,18 @@ void FanartBrowserPage::downloadCurrent()
     const QUrl source(entry.url.trimmed());
     const QString fileName = downloadFileName(entry);
     if (fileName.isEmpty()) {
-        m_status->setText(QStringLiteral("剧照网址没有可用的文件名"));
+        m_status->setText(QCoreApplication::translate("Darkeye", "剧照网址没有可用的文件名"));
         return;
     }
     m_downloadRequestId = m_imageFetch->fetchToJpeg(source, QDir(m_fanartDirectory).filePath(fileName));
-    m_status->setText(QStringLiteral("正在下载剧照…"));
+    m_status->setText(QCoreApplication::translate("Darkeye", "正在下载剧照…"));
     updateView();
 }
 
 void FanartBrowserPage::deleteCurrent()
 {
     if (m_currentIndex < 0 || m_currentIndex >= m_entries.size()) return;
-    if (QMessageBox::question(this, QStringLiteral("确认删除"), QStringLiteral("确定删除当前剧照吗？")) != QMessageBox::Yes)
+    if (QMessageBox::question(this, QCoreApplication::translate("Darkeye", "确认删除"), QCoreApplication::translate("Darkeye", "确定删除当前剧照吗？")) != QMessageBox::Yes)
         return;
     const FanartEntry entry = m_entries.at(m_currentIndex);
     m_entries.removeAt(m_currentIndex);
@@ -212,7 +213,7 @@ void FanartBrowserPage::deleteCurrent()
         QFile::remove(QDir(m_fanartDirectory).filePath(fileName));
     if (m_currentIndex >= m_entries.size())
         m_currentIndex = m_entries.size() - 1;
-    m_status->setText(QStringLiteral("剧照已删除"));
+    m_status->setText(QCoreApplication::translate("Darkeye", "剧照已删除"));
     emit fanartChanged(m_work.id);
     updateView();
 }

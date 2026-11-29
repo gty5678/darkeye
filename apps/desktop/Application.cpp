@@ -16,11 +16,13 @@
 #include "ui/dialogs/TermsDialog.h"
 
 #include <QColor>
+#include <QCoreApplication>
 #include <QDate>
 #include <QDesktopServices>
 #include <QDir>
 #include <QEventLoop>
 #include <QIcon>
+#include <QLocale>
 #include <QMessageBox>
 #include <QFileInfo>
 #include <QProcess>
@@ -46,7 +48,28 @@ QString currentIsoWeek()
     return QStringLiteral("%1-%2").arg(year).arg(week, 2, 10, QLatin1Char('0'));
 }
 
+QString interfaceLocale(const QString &preference)
+{
+    if (preference == QStringLiteral("ja") || preference == QStringLiteral("ko")
+        || preference == QStringLiteral("zh_CN") || preference == QStringLiteral("zh_TW"))
+        return preference;
 
+    for (const auto &language : QLocale::system().uiLanguages()) {
+        const QLocale locale(language);
+        switch (locale.language()) {
+        case QLocale::Japanese:
+            return QStringLiteral("ja");
+        case QLocale::Korean:
+            return QStringLiteral("ko");
+        case QLocale::Chinese:
+            return locale.script() == QLocale::TraditionalHanScript
+                ? QStringLiteral("zh_TW") : QStringLiteral("zh_CN");
+        default:
+            break;
+        }
+    }
+    return QStringLiteral("zh_CN");
+}
 
 } // namespace
 
@@ -63,6 +86,13 @@ Application::Application(int &argc, char **argv)
     }
     m_paths = settings::Paths();
     const auto appSettings = settings::app(m_paths.settingsFile());
+    const QString locale = interfaceLocale(appSettings.interfaceLanguage);
+    if (m_translator.load(QStringLiteral(":/i18n/darkeye_") + locale + QStringLiteral(".qm"))) {
+        m_application.installTranslator(&m_translator);
+        m_application.setProperty(settings::activeInterfaceLocaleProperty, locale);
+    } else {
+        qWarning() << "Could not load interface translations for" << locale;
+    }
     ThemeService::setColorMode(appSettings.colorMode == QStringLiteral("SRGB")
                                    ? QColorSpace::SRgb : QColorSpace::DisplayP3);
 #ifdef Q_OS_MACOS
@@ -78,11 +108,11 @@ Application::Application(int &argc, char **argv)
     m_splash->setObjectName(QStringLiteral("startupSplash"));
     m_splash->setEnabled(false);
     m_splash->show();
-    reportStartupStatus(QStringLiteral("正在准备运行环境"));
+    reportStartupStatus(QCoreApplication::translate("Darkeye", "正在准备运行环境"));
 
     QString errorMessage;
     if (!m_paths.ensureRuntimeDirectories(&errorMessage) || !settings::ensureDefaults(&errorMessage)) {
-        m_startupExitCode = failStartup(QStringLiteral("Darkeye 启动失败"), errorMessage);
+        m_startupExitCode = failStartup(QCoreApplication::translate("Darkeye", "Darkeye 启动失败"), errorMessage);
         return;
     }
 
@@ -134,12 +164,12 @@ int Application::run()
         m_splash->show();
     }
     QString errorMessage;
-    reportStartupStatus(QStringLiteral("正在初始化数据库"));
+    reportStartupStatus(QCoreApplication::translate("Darkeye", "正在初始化数据库"));
     if (!m_databaseManager.initialize(m_paths, &errorMessage))
-        return failStartup(QStringLiteral("Darkeye 数据库错误"), errorMessage);
-    reportStartupStatus(QStringLiteral("正在加载样式"));
+        return failStartup(QCoreApplication::translate("Darkeye", "Darkeye 数据库错误"), errorMessage);
+    reportStartupStatus(QCoreApplication::translate("Darkeye", "正在加载样式"));
     applyInitialTheme();
-    reportStartupStatus(QStringLiteral("主窗口加载"));
+    reportStartupStatus(QCoreApplication::translate("Darkeye", "主窗口加载"));
     m_mainWindow = std::make_unique<MainWindow>(
         m_themeService, m_databaseManager.publicConnection().database(),
         m_databaseManager.privateConnection().database(), m_paths);
@@ -150,7 +180,7 @@ int Application::run()
             return works.existingSerials(normalizedSerials, error);
         });
     m_mainWindow->setLocalApiServer(*m_localApiServer);
-    reportStartupStatus(QStringLiteral("正在预热图形引擎"));
+    reportStartupStatus(QCoreApplication::translate("Darkeye", "正在预热图形引擎"));
     showMainWindowWithGraphicsPrewarm();
     m_splash->finish(m_mainWindow.get());
     m_splash.reset();
@@ -300,14 +330,14 @@ void Application::checkForUpdatesAutomatically()
                     return;
 
                 const QString prompt = result.message
-                    + QStringLiteral("\n\n是否立即更新？软件将退出以完成更新。");
-                if (QMessageBox::question(m_mainWindow.get(), QStringLiteral("发现新版本"), prompt,
+                    + QCoreApplication::translate("Darkeye", "\n\n是否立即更新？软件将退出以完成更新。");
+                if (QMessageBox::question(m_mainWindow.get(), QCoreApplication::translate("Darkeye", "发现新版本"), prompt,
                                           QMessageBox::Yes | QMessageBox::No,
                                           QMessageBox::Yes) != QMessageBox::Yes)
                     return;
                 QString error;
                 if (!UpdateService::launchUpdater(&error)) {
-                    QMessageBox::critical(m_mainWindow.get(), QStringLiteral("更新失败"),
+                    QMessageBox::critical(m_mainWindow.get(), QCoreApplication::translate("Darkeye", "更新失败"),
                                           error);
                     return;
                 }

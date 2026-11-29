@@ -2,6 +2,7 @@
 
 #include "darkeye_ui/components/ToastNotification.h"
 
+#include <QCoreApplication>
 #include <QApplication>
 #include <QClipboard>
 #include <QFontMetrics>
@@ -28,7 +29,7 @@ void ClickableLabel::mouseReleaseEvent(QMouseEvent *event)
 {
     if (event->button() == Qt::LeftButton) {
         QApplication::clipboard()->setText(text());
-        Toast::showSuccess(window(), QStringLiteral("复制成功"), nullptr, 2000);
+        Toast::showSuccess(window(), QCoreApplication::translate("Darkeye", "复制成功"), nullptr, 2000);
         emit clicked();
         event->accept();
         return;

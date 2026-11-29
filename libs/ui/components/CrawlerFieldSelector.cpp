@@ -2,6 +2,7 @@
 
 #include "darkeye_ui/components/TokenControls.h"
 
+#include <QCoreApplication>
 #include <QCheckBox>
 #include <QGridLayout>
 #include <QHash>
@@ -39,21 +40,21 @@ CrawlerFieldSelector::CrawlerFieldSelector(QWidget *parent) : QWidget(parent)
 QList<CrawlerFieldDefinition> CrawlerFieldSelector::availableFields()
 {
     return {
-        {QStringLiteral("release_date"), QStringLiteral("发布日期")},
-        {QStringLiteral("director"), QStringLiteral("导演")},
-        {QStringLiteral("cover"), QStringLiteral("封面")},
-        {QStringLiteral("cn_title"), QStringLiteral("中文标题")},
-        {QStringLiteral("jp_title"), QStringLiteral("日文标题")},
-        {QStringLiteral("actress"), QStringLiteral("女优")},
-        {QStringLiteral("cn_story"), QStringLiteral("中文故事")},
-        {QStringLiteral("jp_story"), QStringLiteral("日文故事")},
-        {QStringLiteral("actor"), QStringLiteral("男优")},
-        {QStringLiteral("tag"), QStringLiteral("标签")},
-        {QStringLiteral("runtime"), QStringLiteral("时长")},
-        {QStringLiteral("maker"), QStringLiteral("片商")},
-        {QStringLiteral("label"), QStringLiteral("厂牌")},
-        {QStringLiteral("series"), QStringLiteral("系列")},
-        {QStringLiteral("fanart"), QStringLiteral("剧照")},
+        {QStringLiteral("release_date"), QCoreApplication::translate("Darkeye", "发布日期")},
+        {QStringLiteral("director"), QCoreApplication::translate("Darkeye", "导演")},
+        {QStringLiteral("cover"), QCoreApplication::translate("Darkeye", "封面")},
+        {QStringLiteral("cn_title"), QCoreApplication::translate("Darkeye", "中文标题")},
+        {QStringLiteral("jp_title"), QCoreApplication::translate("Darkeye", "日文标题")},
+        {QStringLiteral("actress"), QCoreApplication::translate("Darkeye", "女优")},
+        {QStringLiteral("cn_story"), QCoreApplication::translate("Darkeye", "中文故事")},
+        {QStringLiteral("jp_story"), QCoreApplication::translate("Darkeye", "日文故事")},
+        {QStringLiteral("actor"), QCoreApplication::translate("Darkeye", "男优")},
+        {QStringLiteral("tag"), QCoreApplication::translate("Darkeye", "标签")},
+        {QStringLiteral("runtime"), QCoreApplication::translate("Darkeye", "时长")},
+        {QStringLiteral("maker"), QCoreApplication::translate("Darkeye", "片商")},
+        {QStringLiteral("label"), QCoreApplication::translate("Darkeye", "厂牌")},
+        {QStringLiteral("series"), QCoreApplication::translate("Darkeye", "系列")},
+        {QStringLiteral("fanart"), QCoreApplication::translate("Darkeye", "剧照")},
     };
 }
 

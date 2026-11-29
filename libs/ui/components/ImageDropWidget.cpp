@@ -3,6 +3,7 @@
 #include "ui/components/AsyncImageLabel.h"
 #include "utils/MediaUtils.h"
 
+#include <QCoreApplication>
 #include <QBuffer>
 #include <QContextMenuEvent>
 #include <QDir>
@@ -96,23 +97,23 @@ ImageDropWidget::ImageDropWidget(QString managedDirectory, QWidget *parent)
     setMinimumSize(0, 0);
     m_preview = new AsyncImageLabel(this);
     m_preview->setObjectName(QStringLiteral("ImageDropPreview"));
-    m_preview->setPlaceholderText(QStringLiteral("点击或拖入人物头像"));
+    m_preview->setPlaceholderText(QCoreApplication::translate("Darkeye", "点击或拖入人物头像"));
     m_preview->setFitMode(ImageFitMode::Contain);
     m_preview->setMinimumSize(200, 240);
     // 预览图的像素尺寸不应参与 MyADS 工作区的尺寸协商；否则图片加载完成后会
     // 改变 sizeHint，触发布局、resizeEvent 和下一次异步加载，形成可见的闪烁循环。
     m_preview->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
     m_preview->installEventFilter(this);
-    m_qualityBadge = new QLabel(QStringLiteral("非高清图"), this);
+    m_qualityBadge = new QLabel(QCoreApplication::translate("Darkeye", "非高清图"), this);
     m_qualityBadge->setObjectName(QStringLiteral("coverQualityBadge"));
     m_qualityBadge->setAlignment(Qt::AlignCenter);
     m_qualityBadge->setCursor(Qt::PointingHandCursor);
-    m_qualityBadge->setToolTip(QStringLiteral("点击从 Fanza 下载可能的大图封面"));
+    m_qualityBadge->setToolTip(QCoreApplication::translate("Darkeye", "点击从 Fanza 下载可能的大图封面"));
     m_qualityBadge->setStyleSheet(QStringLiteral(
         "QLabel#coverQualityBadge { background-color: rgba(0, 0, 0, 160);"
         " color: #FFD54F; border: 1px solid #FFD54F; border-radius: 8px;"
         " font-size: 12px; font-weight: 600; padding: 1px 6px; }"));
-    m_qualityBadgeText = new QLabel(QStringLiteral("非高清图"), m_qualityBadge);
+    m_qualityBadgeText = new QLabel(QCoreApplication::translate("Darkeye", "非高清图"), m_qualityBadge);
     m_qualityBadgeText->setObjectName(QStringLiteral("coverQualityBadgeText"));
     m_qualityBadgeText->setAlignment(Qt::AlignCenter);
     m_qualityBadgeText->setAttribute(Qt::WA_TransparentForMouseEvents);
@@ -126,9 +127,9 @@ ImageDropWidget::ImageDropWidget(QString managedDirectory, QWidget *parent)
 
 void ImageDropWidget::setPurpose(const QString &purpose, const QString &placeholder)
 {
-    m_purpose = purpose.trimmed().isEmpty() ? QStringLiteral("图片") : purpose.trimmed();
+    m_purpose = purpose.trimmed().isEmpty() ? QCoreApplication::translate("Darkeye", "图片") : purpose.trimmed();
     m_preview->setPlaceholderText(placeholder.trimmed().isEmpty()
-                                      ? QStringLiteral("点击或拖入%1").arg(m_purpose)
+                                      ? QCoreApplication::translate("Darkeye", "点击或拖入%1").arg(m_purpose)
                                       : placeholder);
 }
 
@@ -168,7 +169,7 @@ void ImageDropWidget::setQualityBadgeStyleSheet(const QString &styleSheet,
         QStringLiteral("QLabel#coverQualityBadgeText { background: transparent; color: %1;"
                        " border: none; padding: 0; margin: 0; }")
             .arg(textColor.name(QColor::HexRgb)));
-    m_qualityBadge->setAccessibleName(QStringLiteral("非高清图"));
+    m_qualityBadge->setAccessibleName(QCoreApplication::translate("Darkeye", "非高清图"));
     updateQualityBadge();
 }
 
@@ -241,7 +242,7 @@ bool ImageDropWidget::persistAsJpeg(const QString &fileName, QString *relativePa
     if (relativePath == nullptr)
     {
         if (errorMessage != nullptr)
-            *errorMessage = QStringLiteral("未提供%1保存结果").arg(m_purpose);
+            *errorMessage = QCoreApplication::translate("Darkeye", "未提供%1保存结果").arg(m_purpose);
         return false;
     }
     relativePath->clear();
@@ -256,7 +257,7 @@ bool ImageDropWidget::persistAsJpeg(const QString &fileName, QString *relativePa
     if (safeName == QStringLiteral(".jpg"))
     {
         if (errorMessage != nullptr)
-            *errorMessage = QStringLiteral("%1文件名不能为空").arg(m_purpose);
+            *errorMessage = QCoreApplication::translate("Darkeye", "%1文件名不能为空").arg(m_purpose);
         return false;
     }
 
@@ -281,13 +282,13 @@ bool ImageDropWidget::persistAsJpeg(const QString &fileName, QString *relativePa
     if (image.isNull())
     {
         if (errorMessage != nullptr)
-            *errorMessage = QStringLiteral("无法读取%1：%2").arg(m_purpose, reader.errorString());
+            *errorMessage = QCoreApplication::translate("Darkeye", "无法读取%1：%2").arg(m_purpose, reader.errorString());
         return false;
     }
     if (!QDir().mkpath(m_managedDirectory))
     {
         if (errorMessage != nullptr)
-            *errorMessage = QStringLiteral("无法创建%1目录：%2").arg(m_purpose, m_managedDirectory);
+            *errorMessage = QCoreApplication::translate("Darkeye", "无法创建%1目录：%2").arg(m_purpose, m_managedDirectory);
         return false;
     }
 
@@ -320,7 +321,7 @@ bool ImageDropWidget::persistAsJpeg(const QString &fileName, QString *relativePa
     {
         if (errorMessage != nullptr)
             *errorMessage = target.errorString().isEmpty()
-                                ? QStringLiteral("%1写入失败").arg(m_purpose)
+                                ? QCoreApplication::translate("Darkeye", "%1写入失败").arg(m_purpose)
                                 : target.errorString();
         return false;
     }
@@ -384,7 +385,7 @@ void ImageDropWidget::dropEvent(QDropEvent *event)
             event->acceptProposedAction();
             return;
         }
-        emit imageRejected(QStringLiteral("无法保存拖入的%1图片数据").arg(m_purpose));
+        emit imageRejected(QCoreApplication::translate("Darkeye", "无法保存拖入的%1图片数据").arg(m_purpose));
     }
 }
 
@@ -392,10 +393,10 @@ void ImageDropWidget::contextMenuEvent(QContextMenuEvent *event)
 {
     QMenu menu(this);
     const QFileInfo imageInfo(resolvedImagePath());
-    QAction *openFolder = menu.addAction(QStringLiteral("打开图片所在位置"));
+    QAction *openFolder = menu.addAction(QCoreApplication::translate("Darkeye", "打开图片所在位置"));
     openFolder->setEnabled(imageInfo.exists());
-    QAction *select = menu.addAction(QStringLiteral("选择%1").arg(m_purpose));
-    QAction *clear = menu.addAction(QStringLiteral("清除%1").arg(m_purpose));
+    QAction *select = menu.addAction(QCoreApplication::translate("Darkeye", "选择%1").arg(m_purpose));
+    QAction *clear = menu.addAction(QCoreApplication::translate("Darkeye", "清除%1").arg(m_purpose));
     clear->setEnabled(!m_imagePath.isEmpty());
     QAction *chosen = menu.exec(event->globalPos());
     if (chosen == openFolder)
@@ -409,8 +410,8 @@ void ImageDropWidget::contextMenuEvent(QContextMenuEvent *event)
 bool ImageDropWidget::chooseImage()
 {
     const QString path = QFileDialog::getOpenFileName(
-        this, QStringLiteral("选择%1").arg(m_purpose), QString(),
-        QStringLiteral("图片文件 (*.jpg *.jpeg *.png *.bmp *.gif *.webp)"));
+        this, QCoreApplication::translate("Darkeye", "选择%1").arg(m_purpose), QString(),
+        QCoreApplication::translate("Darkeye", "图片文件 (*.jpg *.jpeg *.png *.bmp *.gif *.webp)"));
     return path.isEmpty() ? false : acceptImage(path);
 }
 
@@ -419,7 +420,7 @@ bool ImageDropWidget::acceptImage(const QString &path, QString *errorMessage)
     QImageReader reader(path);
     if (!reader.canRead())
     {
-        const QString message = QStringLiteral("不是可读取的图片文件：%1").arg(path);
+        const QString message = QCoreApplication::translate("Darkeye", "不是可读取的图片文件：%1").arg(path);
         if (errorMessage != nullptr)
             *errorMessage = message;
         emit imageRejected(message);
@@ -431,7 +432,7 @@ bool ImageDropWidget::acceptImage(const QString &path, QString *errorMessage)
         QUuid::createUuid().toString(QUuid::WithoutBraces));
     if (!m_pendingImages.isValid() || !QFile::copy(path, pendingPath))
     {
-        const QString message = QStringLiteral("无法保留拖入的%1图片：%2").arg(m_purpose, path);
+        const QString message = QCoreApplication::translate("Darkeye", "无法保留拖入的%1图片：%2").arg(m_purpose, path);
         if (errorMessage != nullptr)
             *errorMessage = message;
         emit imageRejected(message);

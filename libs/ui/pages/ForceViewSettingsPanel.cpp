@@ -9,6 +9,7 @@
 #include "graph_view/ForceViewRhiWidget.h"
 #include "graph_view/GraphViewWidget.h"
 
+#include <QCoreApplication>
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QSettings>
@@ -76,38 +77,38 @@ ForceViewSettingsPanel::ForceViewSettingsPanel(ThemeService &themeService,
     };
 
     auto *view = graph.view();
-    auto *effects = new TokenCollapsibleSection(QStringLiteral("效果"), &themeService, content);
+    auto *effects = new TokenCollapsibleSection(QCoreApplication::translate("Darkeye", "效果"), &themeService, content);
     auto *effectForm = new QFormLayout;
-    addSlider(effectForm, QStringLiteral("斥力强度"), QStringLiteral("ManyBodyStrength"),
+    addSlider(effectForm, QCoreApplication::translate("Darkeye", "斥力强度"), QStringLiteral("ManyBodyStrength"),
               1000, 50000, 10000, [view](int value) { view->setManyBodyStrength(float(value)); });
-    addSlider(effectForm, QStringLiteral("中心力强度"), QStringLiteral("CenterStrength"),
+    addSlider(effectForm, QCoreApplication::translate("Darkeye", "中心力强度"), QStringLiteral("CenterStrength"),
               1, 50, 10, [view](int value) { view->setCenterStrength(float(value) / 1000.0F); });
-    addSlider(effectForm, QStringLiteral("连接力强度"), QStringLiteral("LinkStrength"),
+    addSlider(effectForm, QCoreApplication::translate("Darkeye", "连接力强度"), QStringLiteral("LinkStrength"),
               1, 100, 30, [view](int value) { view->setLinkStrength(float(value) / 100.0F); });
-    addSlider(effectForm, QStringLiteral("连接距离"), QStringLiteral("LinkDistance"),
+    addSlider(effectForm, QCoreApplication::translate("Darkeye", "连接距离"), QStringLiteral("LinkDistance"),
               10, 80, 40, [view](int value) { view->setLinkDistance(float(value)); });
     auto *effectContent = new QWidget(content);
     effectContent->setLayout(effectForm);
     effects->addWidget(effectContent);
 
-    auto *display = new TokenCollapsibleSection(QStringLiteral("显示"), &themeService, content);
+    auto *display = new TokenCollapsibleSection(QCoreApplication::translate("Darkeye", "显示"), &themeService, content);
     auto *displayForm = new QFormLayout;
-    addToggle(displayForm, QStringLiteral("显示箭头"), QStringLiteral("ArrowEnabled"),
+    addToggle(displayForm, QCoreApplication::translate("Darkeye", "显示箭头"), QStringLiteral("ArrowEnabled"),
               [view](bool enabled) { view->setArrowEnabled(enabled); });
-    addSlider(displayForm, QStringLiteral("箭头大小"), QStringLiteral("ArrowSize"),
+    addSlider(displayForm, QCoreApplication::translate("Darkeye", "箭头大小"), QStringLiteral("ArrowSize"),
               3, 30, 10, [view](int value) { view->setArrowScale(float(value) / 10.0F); });
-    addToggle(displayForm, QStringLiteral("显示图片"), QStringLiteral("ImageOverlayEnabled"),
+    addToggle(displayForm, QCoreApplication::translate("Darkeye", "显示图片"), QStringLiteral("ImageOverlayEnabled"),
               [&graph](bool enabled) { graph.setImageOverlayEnabled(enabled); });
-    addSlider(displayForm, QStringLiteral("文字渐隐"), QStringLiteral("TextFade"),
+    addSlider(displayForm, QCoreApplication::translate("Darkeye", "文字渐隐"), QStringLiteral("TextFade"),
               10, 1000, 100, [view](int value) { view->setTextThresholdFactor(float(value) / 100.0F); });
-    addSlider(displayForm, QStringLiteral("节点大小"), QStringLiteral("NodeSize"),
+    addSlider(displayForm, QCoreApplication::translate("Darkeye", "节点大小"), QStringLiteral("NodeSize"),
               10, 300, 100, [view](int value) { view->setRadiusFactor(float(value) / 100.0F); });
-    addSlider(displayForm, QStringLiteral("连线宽度"), QStringLiteral("LineWidth"),
+    addSlider(displayForm, QCoreApplication::translate("Darkeye", "连线宽度"), QStringLiteral("LineWidth"),
               10, 300, 60, [view](int value) { view->setSideWidthFactor(float(value) / 100.0F); });
-    addSlider(displayForm, QStringLiteral("邻居深度"), QStringLiteral("NeighborDepth"),
+    addSlider(displayForm, QCoreApplication::translate("Darkeye", "邻居深度"), QStringLiteral("NeighborDepth"),
               1, 5, 2, [view](int value) { view->setNeighborDepth(value); });
     m_displayForm = displayForm;
-    m_graphNeighborDepth = addSlider(displayForm, QStringLiteral("图邻居深度"),
+    m_graphNeighborDepth = addSlider(displayForm, QCoreApplication::translate("Darkeye", "图邻居深度"),
                                      QStringLiteral("GraphNeighborDepth"), 1, 5, 3,
                                      [this](int value) { emit graphNeighborDepthChanged(value); });
     connect(this, &ForceViewSettingsPanel::graphNeighborDepthChanged, &graph,
@@ -141,11 +142,11 @@ ForceViewSettingsPanel::ForceViewSettingsPanel(ThemeService &themeService,
         row->addStretch();
         colorColumn->addLayout(row);
     };
-    addColor(QStringLiteral("女优"), QStringLiteral("actress"), QColor(QStringLiteral("#ff99cc")));
-    addColor(QStringLiteral("作品"), QStringLiteral("work"), QColor(QStringLiteral("#99ccff")));
-    addColor(QStringLiteral("中心"), QStringLiteral("center"), QColor(QStringLiteral("#ffd700")));
-    addColor(QStringLiteral("默认"), QStringLiteral("default"), QColor(QStringLiteral("#5c5c5c")));
-    displayForm->addRow(new DesignLabel(QStringLiteral("节点颜色"), content), colorColumn);
+    addColor(QCoreApplication::translate("Darkeye", "女优"), QStringLiteral("actress"), QColor(QStringLiteral("#ff99cc")));
+    addColor(QCoreApplication::translate("Darkeye", "作品"), QStringLiteral("work"), QColor(QStringLiteral("#99ccff")));
+    addColor(QCoreApplication::translate("Darkeye", "中心"), QStringLiteral("center"), QColor(QStringLiteral("#ffd700")));
+    addColor(QCoreApplication::translate("Darkeye", "默认"), QStringLiteral("default"), QColor(QStringLiteral("#5c5c5c")));
+    displayForm->addRow(new DesignLabel(QCoreApplication::translate("Darkeye", "节点颜色"), content), colorColumn);
     auto *displayContent = new QWidget(content);
     displayContent->setLayout(displayForm);
     display->addWidget(displayContent);

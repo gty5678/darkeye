@@ -3,6 +3,7 @@
 #include <QList>
 #include <QMetaType>
 #include <QString>
+#include <QStringList>
 #include <optional>
 
 namespace darkeye
@@ -37,6 +38,7 @@ struct PersonSummary final
     qint64 id = 0;
     QString name;
     QString imagePath;
+    QStringList alternateNames{};
 };
 
 struct PersonName final
@@ -46,6 +48,10 @@ struct PersonName final
     QString japanese;
     QString english;
     QString kana;
+    QString traditionalChinese;
+    QString korean;
+
+    [[nodiscard]] QString displayName(const QString &locale) const;
 };
 
 struct PersonWorkSummary final
@@ -102,6 +108,7 @@ struct PersonSearch final
     int offset = 0;
     quint32 randomSeed = 1;
     quint32 randomSeed2 = 1;
+    QString interfaceLocale;
 };
 
 } // namespace darkeye

@@ -12,7 +12,9 @@
 #include "darkeye_ui/components/TokenViews.h"
 #include "ui/components/ClickableLabel.h"
 #include "utils/GeneralUtils.h"
+#include "settings/Settings.h"
 
+#include <QCoreApplication>
 #include <QFontDatabase>
 #include <QGridLayout>
 #include <QHash>
@@ -125,10 +127,10 @@ PersonInfoPanel::PersonInfoPanel(ThemeService &themes, QString imageDirectory, Q
     m_avatar->installEventFilter(this);
     m_heart = new HeartLabel(this);
     m_heart->setObjectName(QStringLiteral("PersonFavoriteButton"));
-    m_heart->setToolTip(QStringLiteral("收藏"));
+    m_heart->setToolTip(QCoreApplication::translate("Darkeye", "收藏"));
     m_edit = new IconButton(QStringLiteral("square_pen"), &m_themes, this);
     m_edit->setObjectName(QStringLiteral("PersonEditButton"));
-    m_edit->setToolTip(QStringLiteral("修改人物"));
+    m_edit->setToolTip(QCoreApplication::translate("Darkeye", "修改人物"));
     portraitRow->addWidget(m_avatar, 0, 0, Qt::AlignHCenter);
     portraitRow->addWidget(m_heart, 0, 0, Qt::AlignTop | Qt::AlignRight);
     portraitRow->addWidget(m_edit, 0, 0, Qt::AlignTop | Qt::AlignRight);
@@ -153,7 +155,7 @@ PersonInfoPanel::PersonInfoPanel(ThemeService &themes, QString imageDirectory, Q
     m_radar->setFixedSize(250, 220);
     root->addWidget(m_radar, 0, Qt::AlignHCenter);
 
-    m_actressAliases = new TokenCollapsibleSection(QStringLiteral("别名（0）"), &m_themes, this);
+    m_actressAliases = new TokenCollapsibleSection(QCoreApplication::translate("Darkeye", "别名（0）"), &m_themes, this);
     // Paint the resizing list directly.
     m_actressAliases->setObjectName(QStringLiteral("PersonAliasSection"));
     m_actressAliases->contentLayout()->setSpacing(10);
@@ -168,23 +170,24 @@ PersonInfoPanel::PersonInfoPanel(ThemeService &themes, QString imageDirectory, Q
     m_notes->setWordWrap(true);
     root->addWidget(m_notes);
 
-    m_aliasesGroup = new TokenGroupBox(QStringLiteral("姓名与别名"), this);
+    m_aliasesGroup = new TokenGroupBox(QCoreApplication::translate("Darkeye", "姓名与别名"), this);
     auto *aliasesLayout = new QVBoxLayout(m_aliasesGroup);
-    m_aliases = new TokenTableWidget(0, 4, m_aliasesGroup);
+    m_aliases = new TokenTableWidget(0, 6, m_aliasesGroup);
     m_aliases->setObjectName(QStringLiteral("PersonAliasTable"));
-    m_aliases->setHorizontalHeaderLabels({QStringLiteral("中文"), QStringLiteral("日文"),
-                                          QStringLiteral("英文"), QStringLiteral("假名")});
+    m_aliases->setHorizontalHeaderLabels({QCoreApplication::translate("Darkeye", "中文"), QCoreApplication::translate("Darkeye", "日文"),
+                                          QCoreApplication::translate("Darkeye", "英文"), QCoreApplication::translate("Darkeye", "假名"),
+                                          QCoreApplication::translate("Darkeye", "繁体中文"), QCoreApplication::translate("Darkeye", "韩语")});
     m_aliases->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
     m_aliases->setEditTriggers(QAbstractItemView::NoEditTriggers);
     aliasesLayout->addWidget(m_aliases);
     root->addWidget(m_aliasesGroup);
 
-    m_worksGroup = new TokenGroupBox(QStringLiteral("关联作品"), this);
+    m_worksGroup = new TokenGroupBox(QCoreApplication::translate("Darkeye", "关联作品"), this);
     auto *worksLayout = new QVBoxLayout(m_worksGroup);
     m_works = new TokenTableWidget(0, 3, m_worksGroup);
     m_works->setObjectName(QStringLiteral("PersonWorkTable"));
     m_works->setHorizontalHeaderLabels(
-        {QStringLiteral("番号"), QStringLiteral("标题"), QStringLiteral("发行日期")});
+        {QCoreApplication::translate("Darkeye", "番号"), QCoreApplication::translate("Darkeye", "标题"), QCoreApplication::translate("Darkeye", "发行日期")});
     m_works->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
     m_works->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
     m_works->horizontalHeader()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
@@ -224,7 +227,7 @@ void PersonInfoPanel::setDetails(const PersonDetails &details, bool favorite)
     m_aliasesGroup->setVisible(details.kind == PersonKind::Actor);
     m_worksGroup->setVisible(details.kind == PersonKind::Actor);
     setFavorite(favorite);
-    m_notes->setText(details.notes.trimmed().isEmpty() ? QStringLiteral("暂无备注")
+    m_notes->setText(details.notes.trimmed().isEmpty() ? QCoreApplication::translate("Darkeye", "暂无备注")
                                                        : details.notes.trimmed());
     rebuildNames(details);
     rebuildFacts(details);
@@ -305,15 +308,16 @@ void PersonInfoPanel::rebuildNames(const PersonDetails &details)
         nameLayout->addWidget(label);
     };
     const PersonName primary = details.names.isEmpty() ? PersonName{} : details.names.first();
-    addName(valueOrDash(primary.chinese), false, true);
-    const QList<QPair<QString, bool>> otherNames{
-        {primary.japanese, details.kind == PersonKind::Actress},
-        {primary.kana, false}, {primary.english, false}};
-    for (const auto &[name, actressJump] : otherNames)
-    {
-        if (!name.trimmed().isEmpty())
-            addName(name.trimmed(), actressJump, false);
-    }
+    const QString japaneseName = primary.japanese.trimmed();
+    const bool isActress = details.kind == PersonKind::Actress;
+    const QString headline = primary.displayName(settings::activeInterfaceLocale());
+    addName(valueOrDash(headline), isActress && headline == japaneseName && !headline.isEmpty(), true);
+    QStringList secondaryNames{japaneseName, primary.kana.trimmed(), primary.english.trimmed()};
+    secondaryNames.removeAll(headline);
+    secondaryNames.removeAll(QString{});
+    secondaryNames.removeDuplicates();
+    for (const QString &name : secondaryNames)
+        addName(name, isActress && name == japaneseName, false);
 
     if (details.kind == PersonKind::Actress)
     {
@@ -325,7 +329,8 @@ void PersonInfoPanel::rebuildNames(const PersonDetails &details)
     for (qsizetype row = 0; row < details.names.size(); ++row)
     {
         const PersonName &name = details.names.at(row);
-        const QStringList values{name.chinese, name.japanese, name.english, name.kana};
+        const QStringList values{name.chinese, name.japanese, name.english, name.kana,
+                                 name.traditionalChinese, name.korean};
         for (int column = 0; column < values.size(); ++column)
             m_aliases->setItem(row, column, new QTableWidgetItem(values.at(column)));
     }
@@ -340,8 +345,9 @@ void PersonInfoPanel::rebuildActressAliases(const QList<PersonName> &names)
     {
         const PersonName &name = names.at(index);
         const QString japanese = name.japanese.trimmed();
-        QStringList variants{japanese, name.chinese.trimmed(), name.kana.trimmed(),
-                             name.english.trimmed()};
+        QStringList variants{name.displayName(settings::activeInterfaceLocale()), japanese,
+                             name.chinese.trimmed(), name.traditionalChinese.trimmed(),
+                             name.korean.trimmed(), name.kana.trimmed(), name.english.trimmed()};
         variants.removeAll(QString());
         variants.removeDuplicates();
         if (variants.isEmpty())
@@ -374,9 +380,9 @@ void PersonInfoPanel::rebuildActressAliases(const QList<PersonName> &names)
         list->addWidget(entry);
         ++aliasCount;
     }
-    m_actressAliases->setTitle(QStringLiteral("别名（%1）").arg(aliasCount));
+    m_actressAliases->setTitle(QCoreApplication::translate("Darkeye", "别名（%1）").arg(aliasCount));
     if (aliasCount == 0)
-        list->addWidget(new DesignLabel(QStringLiteral("暂无别名"), QStringLiteral("muted"),
+        list->addWidget(new DesignLabel(QCoreApplication::translate("Darkeye", "暂无别名"), QStringLiteral("muted"),
                                         m_actressAliases->contentWidget()));
 }
 
@@ -384,9 +390,9 @@ void PersonInfoPanel::rebuildRadar(const PersonDetails &details)
 {
     m_radar->setVisible(details.kind == PersonKind::Actress);
     if (details.kind != PersonKind::Actress) return;
-    const QStringList categories{QStringLiteral("身高"), QStringLiteral("罩杯"),
-                                 QStringLiteral("胸围"), QStringLiteral("腰围"),
-                                 QStringLiteral("臀围")};
+    const QStringList categories{QCoreApplication::translate("Darkeye", "身高"), QCoreApplication::translate("Darkeye", "罩杯"),
+                                 QCoreApplication::translate("Darkeye", "胸围"), QCoreApplication::translate("Darkeye", "腰围"),
+                                 QCoreApplication::translate("Darkeye", "臀围")};
     const QStringList displayed{valueOrDash(details.height), valueOrDash(details.cup),
                                 valueOrDash(details.bust), valueOrDash(details.waist),
                                 valueOrDash(details.hip)};
@@ -466,20 +472,20 @@ void PersonInfoPanel::rebuildFacts(const PersonDetails &details)
         grid->addWidget(content, row, 1);
         ++row;
     };
-    addFact(QStringLiteral("生日"), utils::convertDate(details.birthday), isActress);
+    addFact(QCoreApplication::translate("Darkeye", "生日"), utils::convertDate(details.birthday), isActress);
     if (isActress)
     {
-        addFact(QStringLiteral("出道日期"), utils::convertDate(details.debutDate), true);
+        addFact(QCoreApplication::translate("Darkeye", "出道日期"), utils::convertDate(details.debutDate), true);
     }
     else
     {
-        addFact(QStringLiteral("身高"), valueOrDash(details.height));
-        addFact(QStringLiteral("外貌"), valueOrDash(details.handsome));
-        addFact(QStringLiteral("体型"), valueOrDash(details.fat));
+        addFact(QCoreApplication::translate("Darkeye", "身高"), valueOrDash(details.height));
+        addFact(QCoreApplication::translate("Darkeye", "外貌"), valueOrDash(details.handsome));
+        addFact(QCoreApplication::translate("Darkeye", "体型"), valueOrDash(details.fat));
     }
     if (details.kind == PersonKind::Actor)
-        addFact(QStringLiteral("需要更新"),
-                details.needUpdate ? QStringLiteral("是") : QStringLiteral("否"));
+        addFact(QCoreApplication::translate("Darkeye", "需要更新"),
+                details.needUpdate ? QCoreApplication::translate("Darkeye", "是") : QCoreApplication::translate("Darkeye", "否"));
 }
 
 void PersonInfoPanel::rebuildWorks(const PersonDetails &details)

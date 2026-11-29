@@ -3,6 +3,7 @@
 #include "darkeye_ui/components/DesignButton.h"
 #include "utils/MediaUtils.h"
 
+#include <QCoreApplication>
 #include <QDesktopServices>
 #include <QFile>
 #include <QGridLayout>
@@ -54,9 +55,9 @@ void ActressNavPage::loadButtons(QGridLayout *layout)
         connect(button, &QPushButton::clicked, this, [this, config] { openLink(config); });
         layout->addWidget(button, index / columns, index % columns);
     }
-    auto *reveal = new DesignButton(QStringLiteral("定位 JSON 配置文件"), this);
+    auto *reveal = new DesignButton(QCoreApplication::translate("Darkeye", "定位 JSON 配置文件"), this);
     reveal->setProperty("testId", QStringLiteral("ActressNavConfigButton"));
-    reveal->setToolTip(QStringLiteral("在文件管理器中选中 actress_nav_buttons.json；其他系统则打开其所在文件夹"));
+    reveal->setToolTip(QCoreApplication::translate("Darkeye", "在文件管理器中选中 actress_nav_buttons.json；其他系统则打开其所在文件夹"));
     connect(reveal, &QPushButton::clicked, this, [this] {
         utils::revealInFileManager(m_configFile);
     });

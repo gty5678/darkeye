@@ -103,7 +103,8 @@ private:
     void markEditorChanged();
     QWidget *createManualNavigation();
     void crawlSelectedFields();
-    void translateJapanese(const QPlainTextEdit &source, QPlainTextEdit &destination);
+    void translateJapanese(const QPlainTextEdit &source, QPlainTextEdit &destination,
+                           const QString &variant);
     void applyCrawledData(const QString &serialNumber, const QJsonObject &payload,
                           const QSet<QString> &selectedFields, bool withGui);
     void fetchNextCrawledCover();
@@ -146,6 +147,11 @@ private:
     ImageDropWidget *m_imageDrop = nullptr;
     CompleterLineEdit *m_serialNumber = nullptr;
     QPlainTextEdit *m_chineseTitle = nullptr;
+    QPlainTextEdit *m_localizedTitle = nullptr;
+    QPlainTextEdit *m_localizedStory = nullptr;
+    QString Work::*m_localizedTitleField = nullptr;
+    QString Work::*m_localizedStoryField = nullptr;
+    QString m_translationTarget = QStringLiteral("zh-CN");
     QPlainTextEdit *m_japaneseTitle = nullptr;
     CompleterLineEdit *m_director = nullptr;
     QLineEdit *m_releaseDate = nullptr;
@@ -166,8 +172,6 @@ private:
     DesignButton *m_saveButton = nullptr;
     IconButton *m_detailButton = nullptr;
     QToolButton *m_playButton = nullptr;
-    IconButton *m_translateTitleButton = nullptr;
-    IconButton *m_translateStoryButton = nullptr;
     myads::WorkspaceWidget *m_workspace = nullptr;
     QHash<QString, QWidget *> m_slotWidgets;
 };

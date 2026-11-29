@@ -7,6 +7,7 @@
 #include "darkeye_ui/components/TokenViews.h"
 #include "darkeye_ui/theme/IconProvider.h"
 
+#include <QCoreApplication>
 #include <QDateTime>
 #include <QGridLayout>
 #include <QMessageBox>
@@ -20,15 +21,15 @@ AddSexualArousalDialog::AddSexualArousalDialog(QSqlDatabase privateDatabase, QWi
     : QDialog(parent), m_privateDatabase(std::move(privateDatabase))
 {
     setObjectName(QStringLiteral("AddSexualArousalDialog"));
-    setWindowTitle(QStringLiteral("添加无意识性器官唤醒记录"));
+    setWindowTitle(QCoreApplication::translate("Darkeye", "添加无意识性器官唤醒记录"));
     setWindowIcon(IconProvider::builtIn(QStringLiteral("square_pen")));
     resize(300, 300);
 
-    auto *commentLabel = new DesignLabel(QStringLiteral("事后评价"), this);
+    auto *commentLabel = new DesignLabel(QCoreApplication::translate("Darkeye", "事后评价"), this);
     m_comment = new DesignTextEdit(this);
     m_comment->setObjectName(QStringLiteral("commentInput"));
 
-    auto *timeLabel = new DesignLabel(QStringLiteral("时间"), this);
+    auto *timeLabel = new DesignLabel(QCoreApplication::translate("Darkeye", "时间"), this);
     auto *dateTime = new TokenDateTimeEdit(this);
     m_dateTime = dateTime;
     m_dateTime->setObjectName(QStringLiteral("dateTimeInput"));
@@ -41,7 +42,7 @@ AddSexualArousalDialog::AddSexualArousalDialog(QSqlDatabase privateDatabase, QWi
     m_dateTime->setMaximumTime(QTime(23, 59));
     m_dateTime->setTimeZone(QTimeZone::systemTimeZone());
 
-    auto *commitButton = new DesignButton(QStringLiteral("提交记录"), this);
+    auto *commitButton = new DesignButton(QCoreApplication::translate("Darkeye", "提交记录"), this);
     commitButton->setObjectName(QStringLiteral("commitButton"));
     connect(commitButton, &QPushButton::clicked, this, &AddSexualArousalDialog::commit);
 
@@ -61,12 +62,12 @@ void AddSexualArousalDialog::commit()
             m_dateTime->dateTime().toString(QStringLiteral("yyyy-MM-dd HH:mm")),
             m_comment->toPlainText(), &errorMessage))
     {
-        QMessageBox::information(this, QStringLiteral("提示"),
-                                 QStringLiteral("提交失败\n%1").arg(errorMessage));
+        QMessageBox::information(this, QCoreApplication::translate("Darkeye", "提示"),
+                                 QCoreApplication::translate("Darkeye", "提交失败\n%1").arg(errorMessage));
         return;
     }
 
-    QMessageBox::information(this, QStringLiteral("提示"), QStringLiteral("成功提交一次记录"));
+    QMessageBox::information(this, QCoreApplication::translate("Darkeye", "提示"), QCoreApplication::translate("Darkeye", "成功提交一次记录"));
     emit recordAdded();
     accept();
 }

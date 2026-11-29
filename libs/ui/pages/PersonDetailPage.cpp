@@ -1,5 +1,6 @@
 #include "ui/pages/PersonDetailPage.h"
 #include "ui/pages/PageScrollArea.h"
+#include "settings/Settings.h"
 
 #include "darkeye_ui/components/DesignLabel.h"
 #include "darkeye_ui/components/ToastNotification.h"
@@ -36,7 +37,7 @@ void PersonDetailPage::lazyLoad()
     cardRow->addWidget(m_panel, 1);
     cardRow->addStretch();
     root->addLayout(cardRow);
-    m_emptyHint = new DesignLabel(QStringLiteral("打开一位女演员后，这里会显示她的详情。"),
+    m_emptyHint = new DesignLabel(QCoreApplication::translate("Darkeye", "打开一位女演员后，这里会显示她的详情。"),
                                   QStringLiteral("muted"), this);
     m_emptyHint->setAlignment(Qt::AlignCenter);
     m_emptyHint->setWordWrap(true);
@@ -83,7 +84,7 @@ bool PersonDetailPage::showPerson(qint64 personId, bool reportError)
     {
         if (reportError)
             Toast::showError(window(),
-                             errorMessage.isEmpty() ? QStringLiteral("人物不存在") : errorMessage,
+                             errorMessage.isEmpty() ? QCoreApplication::translate("Darkeye", "人物不存在") : errorMessage,
                              &m_themes);
         return false;
     }
@@ -129,8 +130,7 @@ qint64 PersonDetailPage::currentPersonId() const noexcept
 QString PersonDetailPage::currentPersonName() const
 {
     if (!m_details || m_details->names.isEmpty()) return {};
-    const auto &name = m_details->names.first();
-    return name.chinese.isEmpty() ? name.japanese : name.chinese;
+    return m_details->names.first().displayName(settings::activeInterfaceLocale());
 }
 
 void PersonDetailPage::toggleFavorite(bool favorite)
@@ -145,7 +145,7 @@ void PersonDetailPage::toggleFavorite(bool favorite)
             m_details->names.isEmpty() ? QString() : m_details->names.first().japanese.trimmed();
         if (japaneseName.isEmpty())
         {
-            errorMessage = QStringLiteral("收藏女演员前需要填写日文名");
+            errorMessage = QCoreApplication::translate("Darkeye", "收藏女演员前需要填写日文名");
         }
         else
         {

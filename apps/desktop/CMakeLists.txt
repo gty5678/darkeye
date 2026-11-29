@@ -62,3 +62,19 @@ target_link_libraries(Darkeye PRIVATE
 darkeye_apply_compiler_options(Darkeye)
 darkeye_configure_packaging(Darkeye)
 
+qt_add_translations(darkeye_desktop_ui
+    SOURCE_TARGETS
+        Darkeye darkeye_desktop_ui darkeye_business_ui darkeye_docking
+        darkeye_ui darkeye_graph_view MdEditEditor
+    PLURALS_TS_FILE "${CMAKE_CURRENT_SOURCE_DIR}/i18n/darkeye_zh_CN.ts"
+    TS_FILES
+        "${CMAKE_CURRENT_SOURCE_DIR}/i18n/darkeye_zh_TW.ts"
+        "${CMAKE_CURRENT_SOURCE_DIR}/i18n/darkeye_ja.ts"
+        "${CMAKE_CURRENT_SOURCE_DIR}/i18n/darkeye_ko.ts"
+    RESOURCE_PREFIX "/i18n"
+    MERGE_QT_TRANSLATIONS
+    QT_TRANSLATION_CATALOGS qtbase
+    LUPDATE_TARGET darkeye_update_translations
+    LUPDATE_OPTIONS -locations none -no-obsolete
+    LRELEASE_OPTIONS -nounfinished
+)

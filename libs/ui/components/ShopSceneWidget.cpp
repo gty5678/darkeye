@@ -2,6 +2,7 @@
 #include "SceneEnvironment.h"
 #include "render3d/GltfLoader.h"
 #include "render3d/Raycaster.h"
+#include <QCoreApplication>
 #include <QMouseEvent>
 #include <QContextMenuEvent>
 #include <QMenu>
@@ -102,7 +103,7 @@ ShopSceneWidget::ShopSceneWidget(QWidget *parent)
         if (node.name == QStringLiteral("Cube.002")) m_shelfModel.nodes.push_back(node);
     }
     if (m_coverModel.primitives.empty() || m_shelfModel.nodes.empty() || m_backModel.nodes.empty()) {
-        m_canvas->setProperty("modelError", QStringLiteral("作品展厅模型缺少货架、背板或封面"));
+        m_canvas->setProperty("modelError", QCoreApplication::translate("Darkeye", "作品展厅模型缺少货架、背板或封面"));
         return;
     }
     LightingSettings lighting;

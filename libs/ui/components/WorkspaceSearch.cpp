@@ -1,6 +1,9 @@
 #include "WorkspaceSearch.h"
 #include "database/repositories/PersonRepository.h"
 #include "database/repositories/WorkRepository.h"
+#include "settings/Settings.h"
+
+#include <QCoreApplication>
 #include <QAction>
 #include <QApplication>
 #include <QLineEdit>
@@ -39,7 +42,7 @@ void WorkspaceSearch::buildUi() {
         m_limit = 100;
         layout->addWidget(m_results, 1);
         m_results->installEventFilter(this);
-        m_more = new QPushButton(QStringLiteral("加载更多结果"), this);
+        m_more = new QPushButton(QCoreApplication::translate("Darkeye", "加载更多结果"), this);
         m_more->hide();
         layout->addWidget(m_more);
         connect(m_more, &QPushButton::clicked, this, [this] { m_limit += 100; updateResults(); });
@@ -48,7 +51,7 @@ void WorkspaceSearch::buildUi() {
 
     m_input = new QLineEdit(this);
     m_input->setObjectName(QStringLiteral("workspaceSearchInput"));
-    m_input->setPlaceholderText(QStringLiteral("搜索人物、作品、标签、厂牌、片商、系列或导演"));
+    m_input->setPlaceholderText(QCoreApplication::translate("Darkeye", "搜索人物、作品、标签、厂牌、片商、系列或导演"));
     m_input->setClearButtonEnabled(true);
     layout->addWidget(m_input);
     layout->addWidget(m_results);
@@ -98,22 +101,22 @@ void WorkspaceSearch::open(Mode mode, QList<QPair<QString, QString>> recent) {
         m_mode = mode;
         switch (mode) {
         case Mode::Commands:
-            m_input->setPlaceholderText(QStringLiteral("搜索页面或命令"));
+            m_input->setPlaceholderText(QCoreApplication::translate("Darkeye", "搜索页面或命令"));
             break;
         case Mode::IndependentActress:
-            m_input->setPlaceholderText(QStringLiteral("输入女演员姓名，在独立页打开详情"));
+            m_input->setPlaceholderText(QCoreApplication::translate("Darkeye", "输入女演员姓名，在独立页打开详情"));
             break;
         case Mode::EditActress:
-            m_input->setPlaceholderText(QStringLiteral("输入要编辑的女演员姓名"));
+            m_input->setPlaceholderText(QCoreApplication::translate("Darkeye", "输入要编辑的女演员姓名"));
             break;
         case Mode::EditActor:
-            m_input->setPlaceholderText(QStringLiteral("输入要编辑的男演员姓名"));
+            m_input->setPlaceholderText(QCoreApplication::translate("Darkeye", "输入要编辑的男演员姓名"));
             break;
         case Mode::EditWork:
-            m_input->setPlaceholderText(QStringLiteral("输入要编辑的作品番号或标题"));
+            m_input->setPlaceholderText(QCoreApplication::translate("Darkeye", "输入要编辑的作品番号或标题"));
             break;
         case Mode::Entities:
-            m_input->setPlaceholderText(QStringLiteral("搜索人物、作品、标签或分类"));
+            m_input->setPlaceholderText(QCoreApplication::translate("Darkeye", "搜索人物、作品、标签或分类"));
             break;
         }
     }
@@ -261,13 +264,14 @@ void WorkspaceSearch::updateResults() {
     const auto addPeople = [&](PersonKind kind, const QString &route) {
         if (!m_database.isOpen()) return;
         PersonSearch query;
+        query.interfaceLocale = settings::activeInterfaceLocale();
         query.kind = kind;
         query.name = text;
         query.limit = m_fullResults ? m_limit : 12;
         const auto persons = PersonRepository(m_database).search(query);
         if (m_fullResults && persons.size() == m_limit) m_more->show();
         for (const auto &person : persons)
-            add((kind == PersonKind::Actress ? QStringLiteral("女演员 · ") : QStringLiteral("男演员 · ")) + person.name,
+            add((kind == PersonKind::Actress ? QCoreApplication::translate("Darkeye", "女演员 · ") : QCoreApplication::translate("Darkeye", "男演员 · ")) + person.name,
                 route + u'/' + QString::number(person.id));
     };
     const auto addWorks = [&](const QString &route) {
@@ -278,34 +282,34 @@ void WorkspaceSearch::updateResults() {
         const auto works = WorkRepository(m_database).search(query);
         if (m_fullResults && works.size() == m_limit) m_more->show();
         for (const auto &work : works)
-            add(QStringLiteral("作品 · %1  %2").arg(work.serialNumber, work.chineseTitle),
+            add(QCoreApplication::translate("Darkeye", "作品 · %1  %2").arg(work.serialNumber, work.chineseTitle),
                 route + u'/' + QString::number(work.id));
     };
     if (m_mode == Mode::Commands) {
-        const auto pagePrefix = QStringLiteral("页面 · ");
-        const auto commandPrefix = QStringLiteral("命令 · ");
+        const auto pagePrefix = QCoreApplication::translate("Darkeye", "页面 · ");
+        const auto commandPrefix = QCoreApplication::translate("Darkeye", "命令 · ");
         const auto entryTitle = [&](const QString &route, const QString &title) {
             return (m_commandRoutes.contains(route) ? commandPrefix : pagePrefix) + title;
         };
         QSet<QString> addedRoutes;
         static const QMap<QString, QString> aliases{
-            {QStringLiteral("女优"), QStringLiteral("actress")},
-            {QStringLiteral("女优库"), QStringLiteral("actress")},
-            {QStringLiteral("男优"), QStringLiteral("actor")},
-            {QStringLiteral("男优库"), QStringLiteral("actor")},
-            {QStringLiteral("商店"), QStringLiteral("home")},
-            {QStringLiteral("作品"), QStringLiteral("mutiwork")},
-            {QStringLiteral("作品库"), QStringLiteral("mutiwork")},
-            {QStringLiteral("添加作品"), QStringLiteral("add_quick_work")},
-            {QStringLiteral("书架"), QStringLiteral("shelf")},
-            {QStringLiteral("DVD 书架"), QStringLiteral("shelf")},
-            {QStringLiteral("作品过滤器"), QStringLiteral("work_filters")},
-            {QStringLiteral("女演员详情"), QStringLiteral("actress_detail")},
-            {QStringLiteral("时间轴"), QStringLiteral("timeline")},
-            {QStringLiteral("暗黑界"), QStringLiteral("av")},
-            {QStringLiteral("通知"), QStringLiteral("inbox")},
-            {QStringLiteral("汇总查询"), QStringLiteral("manage_summary")},
-            {QStringLiteral("软删除"), QStringLiteral("manage_deleted")},
+            {QCoreApplication::translate("Darkeye", "女优"), QStringLiteral("actress")},
+            {QCoreApplication::translate("Darkeye", "女优库"), QStringLiteral("actress")},
+            {QCoreApplication::translate("Darkeye", "男优"), QStringLiteral("actor")},
+            {QCoreApplication::translate("Darkeye", "男优库"), QStringLiteral("actor")},
+            {QCoreApplication::translate("Darkeye", "商店"), QStringLiteral("home")},
+            {QCoreApplication::translate("Darkeye", "作品"), QStringLiteral("mutiwork")},
+            {QCoreApplication::translate("Darkeye", "作品库"), QStringLiteral("mutiwork")},
+            {QCoreApplication::translate("Darkeye", "添加作品"), QStringLiteral("add_quick_work")},
+            {QCoreApplication::translate("Darkeye", "书架"), QStringLiteral("shelf")},
+            {QCoreApplication::translate("Darkeye", "DVD 书架"), QStringLiteral("shelf")},
+            {QCoreApplication::translate("Darkeye", "作品过滤器"), QStringLiteral("work_filters")},
+            {QCoreApplication::translate("Darkeye", "女演员详情"), QStringLiteral("actress_detail")},
+            {QCoreApplication::translate("Darkeye", "时间轴"), QStringLiteral("timeline")},
+            {QCoreApplication::translate("Darkeye", "暗黑界"), QStringLiteral("av")},
+            {QCoreApplication::translate("Darkeye", "通知"), QStringLiteral("inbox")},
+            {QCoreApplication::translate("Darkeye", "汇总查询"), QStringLiteral("manage_summary")},
+            {QCoreApplication::translate("Darkeye", "软删除"), QStringLiteral("manage_deleted")},
         };
         const auto exactRoute = aliases.value(text);
         for (auto it = m_entries.cbegin(); it != m_entries.cend(); ++it) {
@@ -322,7 +326,7 @@ void WorkspaceSearch::updateResults() {
                     continue;
                 const auto title = (isCommand ? commandPrefix : pagePrefix) + it.value();
                 if (title.contains(text, Qt::CaseInsensitive)
-                    || (management && QStringLiteral("管理").contains(text))
+                    || (management && QCoreApplication::translate("Darkeye", "管理").contains(text))
                     || it.key().contains(text, Qt::CaseInsensitive)) {
                     add(title, it.key());
                 }
@@ -332,7 +336,7 @@ void WorkspaceSearch::updateResults() {
         addMatches(false, true);
         addMatches(true, false);
         for (auto *action : m_batchActions) {
-            auto title = commandPrefix + QStringLiteral("批量操作 · ") + action->text();
+            auto title = commandPrefix + QCoreApplication::translate("Darkeye", "批量操作 · ") + action->text();
             if (!title.contains(text, Qt::CaseInsensitive) &&
                 !action->toolTip().contains(text, Qt::CaseInsensitive))
                 continue;
@@ -343,11 +347,11 @@ void WorkspaceSearch::updateResults() {
             item->setToolTip(action->toolTip());
             if (!action->isEnabled()) item->setFlags(item->flags() & ~Qt::ItemIsEnabled);
         }
-        if (m_results->count() == 0) add(QStringLiteral("没有匹配的命令"), {});
+        if (m_results->count() == 0) add(QCoreApplication::translate("Darkeye", "没有匹配的命令"), {});
     } else if (m_mode == Mode::IndependentActress) {
         if (!text.isEmpty()) {
             addPeople(PersonKind::Actress, QStringLiteral("actress_detail"));
-            if (m_results->count() == 0) add(QStringLiteral("没有匹配的女演员"), {});
+            if (m_results->count() == 0) add(QCoreApplication::translate("Darkeye", "没有匹配的女演员"), {});
         }
     } else if (m_mode != Mode::Entities) {
         if (!text.isEmpty()) {
@@ -357,7 +361,7 @@ void WorkspaceSearch::updateResults() {
                 addPeople(PersonKind::Actor, QStringLiteral("modify_actor"));
             else
                 addWorks(QStringLiteral("work_edit"));
-            if (m_results->count() == 0) add(QStringLiteral("没有匹配结果"), {});
+            if (m_results->count() == 0) add(QCoreApplication::translate("Darkeye", "没有匹配结果"), {});
         }
     } else if (text.isEmpty()) {
         for (const auto &[route, title] : m_recent)
@@ -372,13 +376,13 @@ void WorkspaceSearch::updateResults() {
             };
             for (const auto &director : works.directorSuggestions()) {
                 if (matches(director))
-                    add(QStringLiteral("导演 · ") + director,
+                    add(QCoreApplication::translate("Darkeye", "导演 · ") + director,
                         QStringLiteral("director/") + QString::fromLatin1(QUrl::toPercentEncoding(director)));
             }
             addWorks(QStringLiteral("work_detail"));
             for (const auto &tag : works.tagOptions())
                 if ((tag.name + tag.aliases.join(' ')).contains(text, Qt::CaseInsensitive))
-                    add(QStringLiteral("标签 · ") + tag.name, QStringLiteral("tag/") + QString::number(tag.id));
+                    add(QCoreApplication::translate("Darkeye", "标签 · ") + tag.name, QStringLiteral("tag/") + QString::number(tag.id));
             const auto addReferences = [&](const QString &type, const QString &route,
                                            const QList<NamedIdOption> &options) {
                 for (const auto &value : options) {
@@ -387,12 +391,12 @@ void WorkspaceSearch::updateResults() {
                         add(type + QStringLiteral(" · ") + value.name, route + '/' + QString::number(value.id));
                 }
             };
-            addReferences(QStringLiteral("厂牌"), QStringLiteral("label"), works.labelOptions());
-            addReferences(QStringLiteral("片商"), QStringLiteral("maker"), works.makerOptions());
-            addReferences(QStringLiteral("系列"), QStringLiteral("series"), works.seriesOptions());
+            addReferences(QCoreApplication::translate("Darkeye", "厂牌"), QStringLiteral("label"), works.labelOptions());
+            addReferences(QCoreApplication::translate("Darkeye", "片商"), QStringLiteral("maker"), works.makerOptions());
+            addReferences(QCoreApplication::translate("Darkeye", "系列"), QStringLiteral("series"), works.seriesOptions());
         }
-        if (!m_fullResults) add(QStringLiteral("查看全部搜索结果 · ") + text, QStringLiteral("search/") + QString::fromLatin1(QUrl::toPercentEncoding(text)));
-        if (m_results->count() == 0) add(QStringLiteral("没有匹配结果"), {});
+        if (!m_fullResults) add(QCoreApplication::translate("Darkeye", "查看全部搜索结果 · ") + text, QStringLiteral("search/") + QString::fromLatin1(QUrl::toPercentEncoding(text)));
+        if (m_results->count() == 0) add(QCoreApplication::translate("Darkeye", "没有匹配结果"), {});
     }
     int selectedRow = -1;
     for (int row = 0; row < m_results->count(); ++row) {

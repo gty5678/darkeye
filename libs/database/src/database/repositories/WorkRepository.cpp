@@ -1,4 +1,5 @@
 #include "database/repositories/WorkRepository.h"
+#include "domain/Person.h"
 
 #include "database/Transaction.h"
 
@@ -53,19 +54,22 @@ WorkSearchClause buildSearchClause(const darkeye::WorkSearch &search)
     appendLike(QStringLiteral(" AND (work.serial_number LIKE ? "
                               "OR work.cn_title LIKE ? "
                               "OR work.jp_title LIKE ? "
+                              "OR work.zh_tw_title LIKE ? OR work.ko_title LIKE ? "
                               "OR work.director LIKE ? "
                               "OR work.notes LIKE ?)"),
-               search.keyword, 5);
+               search.keyword, 7);
     appendLike(QStringLiteral(" AND work.serial_number LIKE ?"), search.serialNumber);
-    appendLike(QStringLiteral(" AND work.cn_title LIKE ?"), search.title);
-    appendLike(QStringLiteral(" AND work.cn_story LIKE ?"), search.chineseStory);
+    appendLike(QStringLiteral(" AND (work.cn_title LIKE ? OR work.jp_title LIKE ? "
+                              "OR work.zh_tw_title LIKE ? OR work.ko_title LIKE ?)"), search.title, 4);
+    appendLike(QStringLiteral(" AND (work.cn_story LIKE ? OR work.jp_story LIKE ? "
+                              "OR work.zh_tw_story LIKE ? OR work.ko_story LIKE ?)"), search.chineseStory, 4);
     appendLike(QStringLiteral(" AND work.notes LIKE ?"), search.notes);
     appendLike(QStringLiteral(" AND work.director LIKE ?"), search.director);
     appendLike(QStringLiteral(" AND EXISTS (SELECT 1 FROM work_actress_relation war "
                               "JOIN actress_name an ON an.actress_id=war.actress_id "
                               "WHERE war.work_id=work.work_id AND (an.cn LIKE ? "
-                              "OR an.jp LIKE ?))"),
-               search.actressName, 2);
+                              "OR an.jp LIKE ? OR an.zh_tw LIKE ? OR an.ko LIKE ?))"),
+               search.actressName, 4);
     if (search.actorId)
     {
         clause.sql += QStringLiteral(" AND EXISTS (SELECT 1 FROM work_actor_relation wor "
@@ -77,8 +81,8 @@ WorkSearchClause buildSearchClause(const darkeye::WorkSearch &search)
         appendLike(QStringLiteral(" AND EXISTS (SELECT 1 FROM work_actor_relation wor "
                                   "JOIN actor_name aon ON aon.actor_id=wor.actor_id "
                                   "WHERE wor.work_id=work.work_id AND (aon.cn LIKE ? "
-                                  "OR aon.jp LIKE ?))"),
-                   search.actorName, 2);
+                                  "OR aon.jp LIKE ? OR aon.zh_tw LIKE ? OR aon.ko LIKE ?))"),
+                   search.actorName, 4);
     }
     appendLike(QStringLiteral(" AND EXISTS (SELECT 1 FROM work_tag_relation wtr "
                               "JOIN tag t ON t.tag_id=wtr.tag_id "
@@ -203,10 +207,7 @@ WorkRepository::WorkRepository(QSqlDatabase database) : m_database(std::move(dat
 std::optional<Work> WorkRepository::findById(qint64 workId, QString *errorMessage) const
 {
     QSqlQuery query(m_database);
-    query.prepare(QStringLiteral(
-        "SELECT work_id, serial_number, director, runtime, notes, release_date, image_url, "
-        "video_url, cn_title, jp_title, cn_story, jp_story, maker_id, label_id, series_id, "
-        "fanart, is_deleted FROM work WHERE work_id=?"));
+    query.prepare(QStringLiteral("SELECT * FROM work WHERE work_id=?"));
     query.addBindValue(workId);
     if (!query.exec())
     {
@@ -222,31 +223,37 @@ std::optional<Work> WorkRepository::findById(qint64 workId, QString *errorMessag
     }
 
     Work work;
-    work.id = query.value(0).toLongLong();
-    work.serialNumber = query.value(1).toString();
-    work.director = query.value(2).toString();
-    if (!query.value(3).isNull())
+    work.id = query.value(QStringLiteral("work_id")).toLongLong();
+    work.serialNumber = query.value(QStringLiteral("serial_number")).toString();
+    work.director = query.value(QStringLiteral("director")).toString();
+    if (!query.value(QStringLiteral("runtime")).isNull())
     {
-        work.runtime = query.value(3).toInt();
+        work.runtime = query.value(QStringLiteral("runtime")).toInt();
     }
-    work.notes = query.value(4).toString();
-    work.releaseDate = query.value(5).toString();
-    work.imageUrl = query.value(6).toString();
-    work.videoUrl = query.value(7).toString();
-    work.chineseTitle = query.value(8).toString();
-    work.japaneseTitle = query.value(9).toString();
-    work.chineseStory = query.value(10).toString();
-    work.japaneseStory = query.value(11).toString();
-    work.makerId = optionalId(query.value(12));
-    work.labelId = optionalId(query.value(13));
-    work.seriesId = optionalId(query.value(14));
-    work.fanartJson = query.value(15).toString();
-    work.deleted = query.value(16).toBool();
+    work.notes = query.value(QStringLiteral("notes")).toString();
+    work.releaseDate = query.value(QStringLiteral("release_date")).toString();
+    work.imageUrl = query.value(QStringLiteral("image_url")).toString();
+    work.videoUrl = query.value(QStringLiteral("video_url")).toString();
+    work.chineseTitle = query.value(QStringLiteral("cn_title")).toString();
+    work.japaneseTitle = query.value(QStringLiteral("jp_title")).toString();
+    work.chineseStory = query.value(QStringLiteral("cn_story")).toString();
+    work.japaneseStory = query.value(QStringLiteral("jp_story")).toString();
+    work.makerId = optionalId(query.value(QStringLiteral("maker_id")));
+    work.labelId = optionalId(query.value(QStringLiteral("label_id")));
+    work.seriesId = optionalId(query.value(QStringLiteral("series_id")));
+    work.fanartJson = query.value(QStringLiteral("fanart")).toString();
+    work.deleted = query.value(QStringLiteral("is_deleted")).toBool();
+    const auto fields = query.record();
+    work.traditionalChineseTitle = fields.value(QStringLiteral("zh_tw_title")).toString();
+    work.traditionalChineseStory = fields.value(QStringLiteral("zh_tw_story")).toString();
+    work.koreanTitle = fields.value(QStringLiteral("ko_title")).toString();
+    work.koreanStory = fields.value(QStringLiteral("ko_story")).toString();
     return work;
 }
 
 std::optional<WorkDetails> WorkRepository::findDetailsById(qint64 workId,
-                                                           QString *errorMessage) const
+                                                           QString *errorMessage,
+                                                           const QString &interfaceLocale) const
 {
     const std::optional<Work> work = findById(workId, errorMessage);
     if (!work.has_value())
@@ -272,7 +279,7 @@ std::optional<WorkDetails> WorkRepository::findDetailsById(qint64 workId,
     details.labelName = references.value(1).toString();
     details.seriesName = references.value(2).toString();
 
-    const auto loadPeople = [this, workId, errorMessage](bool actress)
+    const auto loadPeople = [this, workId, errorMessage, &interfaceLocale](bool actress)
     {
         QList<WorkPersonReference> people;
         QSqlQuery query(m_database);
@@ -282,13 +289,15 @@ std::optional<WorkDetails> WorkRepository::findDetailsById(qint64 workId,
             actress ? QStringLiteral("actress_name") : QStringLiteral("actor_name");
         const QString idColumn =
             actress ? QStringLiteral("actress_id") : QStringLiteral("actor_id");
-        query.prepare(
-            QStringLiteral(
-                "SELECT relation.%1, COALESCE(NULLIF(names.cn,''), NULLIF(names.jp,''), "
-                "NULLIF(names.en,''), names.kana, '') FROM %2 relation "
-                "LEFT JOIN %3 names ON names.%1=relation.%1 AND names.name_type=1 "
-                "WHERE relation.work_id=? GROUP BY relation.%1 ORDER BY names.cn, names.jp")
-                .arg(idColumn, relation, nameTable));
+        const QString nameIdColumn =
+            actress ? QStringLiteral("actress_name_id") : QStringLiteral("actor_name_id");
+        query.prepare(QStringLiteral(
+            "SELECT relation.%1, names.* FROM %2 relation "
+            "LEFT JOIN %3 names ON names.%4 = (SELECT primary_name.%4 FROM %3 primary_name "
+            "WHERE primary_name.%1=relation.%1 ORDER BY primary_name.name_type DESC, "
+            "primary_name.%4 LIMIT 1) "
+            "WHERE relation.work_id=? GROUP BY relation.%1 ORDER BY names.cn, names.jp")
+            .arg(idColumn, relation, nameTable, nameIdColumn));
         query.addBindValue(workId);
         if (!query.exec())
         {
@@ -298,7 +307,16 @@ std::optional<WorkDetails> WorkRepository::findDetailsById(qint64 workId,
         }
         while (query.next())
         {
-            people.append({query.value(0).toLongLong(), query.value(1).toString()});
+            const auto fields = query.record();
+            const PersonName name{
+                .chinese = fields.value(QStringLiteral("cn")).toString(),
+                .japanese = fields.value(QStringLiteral("jp")).toString(),
+                .english = fields.value(QStringLiteral("en")).toString(),
+                .kana = fields.value(QStringLiteral("kana")).toString(),
+                .traditionalChinese = fields.value(QStringLiteral("zh_tw")).toString(),
+                .korean = fields.value(QStringLiteral("ko")).toString(),
+            };
+            people.append({query.value(0).toLongLong(), name.displayName(interfaceLocale)});
         }
         return people;
     };
@@ -412,7 +430,7 @@ QList<WorkSummary> WorkRepository::search(const WorkSearch &search, QString *err
         "SELECT work.work_id,work.serial_number,work.cn_title,work.release_date,work.director,"
         "work.image_url,wtr.tag_id,"
         "CASE WHEN (SELECT cn_name FROM maker WHERE maker_id=work.maker_id) IS NULL "
-        "THEN 0 ELSE 1 END,work.video_url FROM work "
+        "THEN 0 ELSE 1 END,work.video_url,work.jp_title,work.zh_tw_title,work.ko_title FROM work "
         "LEFT JOIN work_tag_relation wtr ON work.work_id=wtr.work_id "
         "AND wtr.tag_id IN (1,2,3)");
     sql += clause.sql;
@@ -461,6 +479,9 @@ QList<WorkSummary> WorkRepository::search(const WorkSearch &search, QString *err
         work.highlightTagId = query.value(6).toInt();
         work.standard = query.value(7).toBool();
         work.videoUrl = query.value(8).toString();
+        work.japaneseTitle = query.value(9).toString();
+        work.traditionalChineseTitle = query.value(10).toString();
+        work.koreanTitle = query.value(11).toString();
         works.append(work);
     }
     return works;
@@ -640,8 +661,9 @@ QStringList WorkRepository::actressSuggestions() const
     return queryStringList(
         m_database,
         QStringLiteral(
-            "SELECT DISTINCT COALESCE(NULLIF(cn,''), NULLIF(jp,''), NULLIF(en,''), kana) "
-            "FROM actress_name ORDER BY 1 COLLATE NOCASE"));
+            "SELECT COALESCE(NULLIF(cn,''), NULLIF(jp,''), NULLIF(en,''), kana) FROM actress_name "
+            "UNION SELECT zh_tw FROM actress_name WHERE zh_tw IS NOT NULL "
+            "UNION SELECT ko FROM actress_name WHERE ko IS NOT NULL ORDER BY 1 COLLATE NOCASE"));
 }
 
 QStringList WorkRepository::actorSuggestions() const
@@ -649,8 +671,9 @@ QStringList WorkRepository::actorSuggestions() const
     return queryStringList(
         m_database,
         QStringLiteral(
-            "SELECT DISTINCT COALESCE(NULLIF(cn,''), NULLIF(jp,''), NULLIF(en,''), kana) "
-            "FROM actor_name ORDER BY 1 COLLATE NOCASE"));
+            "SELECT COALESCE(NULLIF(cn,''), NULLIF(jp,''), NULLIF(en,''), kana) FROM actor_name "
+            "UNION SELECT zh_tw FROM actor_name WHERE zh_tw IS NOT NULL "
+            "UNION SELECT ko FROM actor_name WHERE ko IS NOT NULL ORDER BY 1 COLLATE NOCASE"));
 }
 
 QStringList WorkRepository::directorSuggestions() const
@@ -798,7 +821,9 @@ std::optional<qint64> WorkRepository::insertComplete(const Work &work,
     workQuery.prepare(QStringLiteral(
         "INSERT INTO work(serial_number, director, runtime, notes, release_date, image_url, "
         "video_url, cn_title, jp_title, cn_story, jp_story, maker_id, label_id, series_id, "
-        "fanart, is_deleted) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"));
+        "fanart, is_deleted, zh_tw_title, zh_tw_story, ko_title, ko_story) "
+        "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, "
+        "NULLIF(?,''), NULLIF(?,''), NULLIF(?,''), NULLIF(?,''))"));
     workQuery.addBindValue(serialNumber);
     workQuery.addBindValue(work.director);
     workQuery.addBindValue(work.runtime.has_value() ? QVariant(*work.runtime) : QVariant());
@@ -815,6 +840,10 @@ std::optional<qint64> WorkRepository::insertComplete(const Work &work,
     workQuery.addBindValue(work.seriesId.has_value() ? QVariant(*work.seriesId) : QVariant());
     workQuery.addBindValue(work.fanartJson);
     workQuery.addBindValue(work.deleted ? 1 : 0);
+    workQuery.addBindValue(work.traditionalChineseTitle);
+    workQuery.addBindValue(work.traditionalChineseStory);
+    workQuery.addBindValue(work.koreanTitle);
+    workQuery.addBindValue(work.koreanStory);
     if (!workQuery.exec())
     {
         if (errorMessage != nullptr)
@@ -1097,7 +1126,8 @@ bool WorkRepository::updateDetails(const Work &work, QString *errorMessage)
     query.prepare(QStringLiteral(
         "UPDATE work SET director=?, release_date=?, notes=?, runtime=?, cn_title=?, "
         "cn_story=?, jp_title=?, jp_story=?, image_url=?, video_url=?, maker_id=?, label_id=?, "
-        "series_id=?, fanart=? WHERE work_id=?"));
+        "series_id=?, fanart=?, zh_tw_title=NULLIF(?,''), zh_tw_story=NULLIF(?,''), "
+        "ko_title=NULLIF(?,''), ko_story=NULLIF(?,'') WHERE work_id=?"));
     query.addBindValue(work.director.trimmed());
     query.addBindValue(work.releaseDate.trimmed());
     query.addBindValue(work.notes);
@@ -1112,6 +1142,10 @@ bool WorkRepository::updateDetails(const Work &work, QString *errorMessage)
     query.addBindValue(work.labelId.has_value() ? QVariant(*work.labelId) : QVariant());
     query.addBindValue(work.seriesId.has_value() ? QVariant(*work.seriesId) : QVariant());
     query.addBindValue(work.fanartJson);
+    query.addBindValue(work.traditionalChineseTitle);
+    query.addBindValue(work.traditionalChineseStory);
+    query.addBindValue(work.koreanTitle);
+    query.addBindValue(work.koreanStory);
     query.addBindValue(work.id);
     if (!query.exec())
     {

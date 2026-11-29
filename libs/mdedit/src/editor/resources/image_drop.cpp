@@ -1,3 +1,4 @@
+#include <QCoreApplication>
 #include "../markdown_editor_widget.h"
 
 #include <QDir>
@@ -52,7 +53,7 @@ QString storeImage(const QDir &resources, const QString &source, const QImage &i
 
 void showImportError(QWidget *parent, const QString &message)
 {
-    auto *dialog = new QMessageBox(QMessageBox::Warning, QStringLiteral("无法导入图片"),
+    auto *dialog = new QMessageBox(QMessageBox::Warning, QCoreApplication::translate("MdEdit", "无法导入图片"),
                                    message, QMessageBox::Ok, parent);
     dialog->setTextFormat(Qt::PlainText);
     dialog->setAttribute(Qt::WA_DeleteOnClose);
@@ -81,12 +82,12 @@ bool MarkdownEditorWidget::eventFilter(QObject *watched, QEvent *event)
     if (type != QEvent::Drop) return true;
 
     if (!baseUrl.isLocalFile() || !QFileInfo(baseUrl.toLocalFile()).isDir()) {
-        showImportError(this, QStringLiteral("请先保存文档或打开项目文件夹，再拖入图片。"));
+        showImportError(this, QCoreApplication::translate("MdEdit", "请先保存文档或打开项目文件夹，再拖入图片。"));
         return true;
     }
     const QDir directory(baseUrl.toLocalFile());
     if (!directory.mkpath(QStringLiteral("resources"))) {
-        showImportError(this, QStringLiteral("无法创建 resources 文件夹。请检查目录权限。"));
+        showImportError(this, QCoreApplication::translate("MdEdit", "无法创建 resources 文件夹。请检查目录权限。"));
         return true;
     }
     const QDir resources(directory.filePath(QStringLiteral("resources")));
@@ -95,7 +96,7 @@ bool MarkdownEditorWidget::eventFilter(QObject *watched, QEvent *event)
     const auto appendImage = [&](const QString &source, const QImage &image) {
         const QString name = storeImage(resources, source, image);
         if (name.isEmpty())
-            failures.append(source.isEmpty() ? QStringLiteral("拖入的图片") : QFileInfo(source).fileName());
+            failures.append(source.isEmpty() ? QCoreApplication::translate("MdEdit", "拖入的图片") : QFileInfo(source).fileName());
         else
             links.append(QStringLiteral("![](resources/%1)").arg(QString::fromLatin1(QUrl::toPercentEncoding(name))));
     };
@@ -115,6 +116,6 @@ bool MarkdownEditorWidget::eventFilter(QObject *watched, QEvent *event)
         replaceSource(offset, offset, insertion, offset + insertion.size(), offset + insertion.size());
     }
     if (!failures.isEmpty())
-        showImportError(this, QStringLiteral("以下图片无法保存到 resources：\n%1").arg(failures.join('\n')));
+        showImportError(this, QCoreApplication::translate("MdEdit", "以下图片无法保存到 resources：\n%1").arg(failures.join('\n')));
     return true;
 }

@@ -4,6 +4,7 @@
 #include "GpuSimulation.h"
 #include "ForcePerformanceOverlay.h"
 
+#include <QCoreApplication>
 #include <QByteArray>
 #include <QAction>
 #include <QApplication>
@@ -224,7 +225,7 @@ void ForceViewRhiWidget::setupPerformanceOverlay()
     m_performanceOverlay->setBackendMode(m_simulationBackendMode);
     m_graphContextMenu = new QMenu(this);
     m_graphContextMenu->setObjectName(QStringLiteral("forceViewContextMenu"));
-    m_performanceAction = m_graphContextMenu->addAction(QStringLiteral("性能表"));
+    m_performanceAction = m_graphContextMenu->addAction(QCoreApplication::translate("Darkeye", "性能表"));
     m_performanceAction->setObjectName(QStringLiteral("togglePerformanceOverlayAction"));
     m_performanceAction->setCheckable(true);
     connect(m_performanceAction, &QAction::toggled, this, &ForceViewRhiWidget::setPerformanceOverlayVisible);

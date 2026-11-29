@@ -9,6 +9,7 @@
 #include "darkeye_ui/theme/ThemeService.h"
 #include "darkeye_ui/components/ToastNotification.h"
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
 #include <QGridLayout>
@@ -38,8 +39,8 @@ void HomePage::lazyLoad()
     bar->addStretch();
     auto *reload = new RotateButton(QStringLiteral("refresh_cw"), {}, 24, 24, true,
                                     &m_themes, this);
-    reload->setToolTip(QStringLiteral("刷新"));
-    reload->setAccessibleName(QStringLiteral("刷新"));
+    reload->setToolTip(QCoreApplication::translate("Darkeye", "刷新"));
+    reload->setAccessibleName(QCoreApplication::translate("Darkeye", "刷新"));
     reload->setObjectName(QStringLiteral("HomeRefreshButton"));
     reload->setStyleSheet(QStringLiteral(
         "QPushButton#HomeRefreshButton { background: transparent; border: none; }"));
@@ -97,7 +98,7 @@ void HomePage::loadCovers()
     const auto works = WorkRepository(m_database).search(m_search, &error);
     if (!error.isEmpty())
     {
-        ToastNotification::showMessage(window(), QStringLiteral("刷新失败：%1").arg(error),
+        ToastNotification::showMessage(window(), QCoreApplication::translate("Darkeye", "刷新失败：%1").arg(error),
                                        ToastNotification::Level::Error);
         return;
     }

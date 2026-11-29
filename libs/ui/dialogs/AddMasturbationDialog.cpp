@@ -10,6 +10,7 @@
 #include "darkeye_ui/components/TokenViews.h"
 #include "darkeye_ui/theme/IconProvider.h"
 
+#include <QCoreApplication>
 #include <QDateTime>
 #include <QGridLayout>
 #include <QMessageBox>
@@ -25,7 +26,7 @@ AddMasturbationDialog::AddMasturbationDialog(QSqlDatabase publicDatabase,
       m_privateDatabase(std::move(privateDatabase))
 {
     setObjectName(QStringLiteral("AddMasturbationDialog"));
-    setWindowTitle(QStringLiteral("添加自慰记录"));
+    setWindowTitle(QCoreApplication::translate("Darkeye", "添加自慰记录"));
     setWindowIcon(IconProvider::builtIn(QStringLiteral("square_pen")));
     resize(300, 300);
 
@@ -34,26 +35,26 @@ AddMasturbationDialog::AddMasturbationDialog(QSqlDatabase publicDatabase,
     PrivateRepository privateRepository(m_privateDatabase);
     const QStringList tools = privateRepository.masturbationToolSuggestions();
 
-    auto *serialLabel = new DesignLabel(QStringLiteral("番号"), this);
+    auto *serialLabel = new DesignLabel(QCoreApplication::translate("Darkeye", "番号"), this);
     auto *serialInput = new CompleterLineEdit([serialNumbers] { return serialNumbers; }, this);
     m_serialNumber = serialInput;
     m_serialNumber->setObjectName(QStringLiteral("serialNumberInput"));
 
-    auto *ratingLabel = new DesignLabel(QStringLiteral("评分"), this);
+    auto *ratingLabel = new DesignLabel(QCoreApplication::translate("Darkeye", "评分"), this);
     m_rating = new RatingSelector(this);
     m_rating->setObjectName(QStringLiteral("ratingInput"));
 
-    auto *toolLabel = new DesignLabel(QStringLiteral("使用工具"), this);
+    auto *toolLabel = new DesignLabel(QCoreApplication::translate("Darkeye", "使用工具"), this);
     auto *toolInput = new CompleterLineEdit([tools] { return tools; }, this);
     m_tool = toolInput;
     m_tool->setObjectName(QStringLiteral("toolInput"));
     m_tool->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
 
-    auto *commentLabel = new DesignLabel(QStringLiteral("事后评价"), this);
+    auto *commentLabel = new DesignLabel(QCoreApplication::translate("Darkeye", "事后评价"), this);
     m_comment = new DesignTextEdit(this);
     m_comment->setObjectName(QStringLiteral("commentInput"));
 
-    auto *timeLabel = new DesignLabel(QStringLiteral("时间"), this);
+    auto *timeLabel = new DesignLabel(QCoreApplication::translate("Darkeye", "时间"), this);
     auto *dateTime = new TokenDateTimeEdit(this);
     m_dateTime = dateTime;
     m_dateTime->setObjectName(QStringLiteral("dateTimeInput"));
@@ -64,7 +65,7 @@ AddMasturbationDialog::AddMasturbationDialog(QSqlDatabase publicDatabase,
     m_dateTime->setMaximumTime(QTime(23, 59));
     m_dateTime->setTimeZone(QTimeZone::systemTimeZone());
 
-    auto *commitButton = new DesignButton(QStringLiteral("提交记录"), this);
+    auto *commitButton = new DesignButton(QCoreApplication::translate("Darkeye", "提交记录"), this);
     commitButton->setObjectName(QStringLiteral("commitButton"));
     connect(commitButton, &QPushButton::clicked, this, &AddMasturbationDialog::commit);
 
@@ -92,24 +93,24 @@ void AddMasturbationDialog::commit()
                                : workRepository.findIdBySerial(serialNumber, &errorMessage);
     if (!errorMessage.isEmpty())
     {
-        QMessageBox::warning(this, QStringLiteral("提示"), errorMessage);
+        QMessageBox::warning(this, QCoreApplication::translate("Darkeye", "提示"), errorMessage);
         return;
     }
     if (!serialNumber.isEmpty() && !workId.has_value())
     {
-        QMessageBox::question(this, QStringLiteral("提示"),
-                              QStringLiteral("库内没有该番号，是否添加新作品？"));
+        QMessageBox::question(this, QCoreApplication::translate("Darkeye", "提示"),
+                              QCoreApplication::translate("Darkeye", "库内没有该番号，是否添加新作品？"));
         return;
     }
     if (m_rating->rating() == 0)
     {
-        QMessageBox::information(this, QStringLiteral("提示"), QStringLiteral("请打分"));
+        QMessageBox::information(this, QCoreApplication::translate("Darkeye", "提示"), QCoreApplication::translate("Darkeye", "请打分"));
         return;
     }
     if (m_tool->text().isEmpty())
     {
-        QMessageBox::information(this, QStringLiteral("提示"),
-                                 QStringLiteral("请输入一个自慰工具"));
+        QMessageBox::information(this, QCoreApplication::translate("Darkeye", "提示"),
+                                 QCoreApplication::translate("Darkeye", "请输入一个自慰工具"));
         return;
     }
 
@@ -119,13 +120,13 @@ void AddMasturbationDialog::commit()
             m_dateTime->dateTime().toString(QStringLiteral("yyyy-MM-dd HH:mm")), m_tool->text(),
             m_rating->rating(), m_comment->toPlainText(), &errorMessage))
     {
-        QMessageBox::warning(this, QStringLiteral("提示"),
-                             QStringLiteral("提交失败\n%1").arg(errorMessage));
+        QMessageBox::warning(this, QCoreApplication::translate("Darkeye", "提示"),
+                             QCoreApplication::translate("Darkeye", "提交失败\n%1").arg(errorMessage));
         return;
     }
 
-    QMessageBox::information(this, QStringLiteral("提示"),
-                             QStringLiteral("成功提交一次自慰记录"));
+    QMessageBox::information(this, QCoreApplication::translate("Darkeye", "提示"),
+                             QCoreApplication::translate("Darkeye", "成功提交一次自慰记录"));
     emit recordAdded();
     accept();
 }

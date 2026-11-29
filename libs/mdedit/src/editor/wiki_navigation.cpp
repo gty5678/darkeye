@@ -1,3 +1,4 @@
+#include <QCoreApplication>
 #include "markdown_editor_widget.h"
 #include <QPromise>
 #include <QShortcut>
@@ -188,15 +189,15 @@ void MarkdownEditorWidget::chooseWikiDestination(const QString &reference, const
                                                 std::function<void(const WikiLinkTarget &)> activate)
 {
     if (targets.isEmpty()) {
-        auto *message = new QMessageBox(QMessageBox::Information, "无法跳转", QString{}, QMessageBox::Ok, this);
+        auto *message = new QMessageBox(QMessageBox::Information, QCoreApplication::translate("MdEdit", "无法跳转"), QString{}, QMessageBox::Ok, this);
         message->setTextFormat(Qt::PlainText);
-        message->setText("未找到链接目标：" + reference);
+        message->setText(QCoreApplication::translate("MdEdit", "未找到链接目标：") + reference);
         message->setAttribute(Qt::WA_DeleteOnClose);
         message->open();
     } else if (targets.size() == 1) {
         activate(targets.first());
     } else {
-        showWikiPicker("选择链接目标", "打开", [targets](const QString &query) {
+        showWikiPicker(QCoreApplication::translate("MdEdit", "选择链接目标"), QCoreApplication::translate("MdEdit", "打开"), [targets](const QString &query) {
             QList<WikiLinkTarget> matches;
             for (const auto &target : targets)
                 if (matchesQuery(target, query)) matches.append(target);
@@ -214,7 +215,7 @@ void MarkdownEditorWidget::insertWikiLink()
     range.setPosition(start);
     range.setPosition(end, QTextCursor::KeepAnchor);
     refreshMarkdownIndex();
-    showWikiPicker("插入内部链接", "插入", [this](const QString &query) {
+    showWikiPicker(QCoreApplication::translate("MdEdit", "插入内部链接"), QCoreApplication::translate("MdEdit", "插入"), [this](const QString &query) {
         QList<WikiLinkTarget> targets;
         for (const QString &path : markdownFiles) {
             if (!path.contains(query, Qt::CaseInsensitive) &&
@@ -257,10 +258,10 @@ void MarkdownEditorWidget::showWikiPicker(const QString &title, const QString &b
 
     auto *layout = new QVBoxLayout(dialog);
     auto *query = new QLineEdit(dialog);
-    query->setPlaceholderText("搜索链接目标");
-    query->setAccessibleName("搜索链接目标");
+    query->setPlaceholderText(QCoreApplication::translate("MdEdit", "搜索链接目标"));
+    query->setAccessibleName(QCoreApplication::translate("MdEdit", "搜索链接目标"));
     auto *results = new QListWidget(dialog);
-    results->setAccessibleName("链接目标");
+    results->setAccessibleName(QCoreApplication::translate("MdEdit", "链接目标"));
     auto *status = new QLabel(dialog);
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Cancel, dialog);
     auto *accept = buttons->addButton(button, QDialogButtonBox::AcceptRole);
@@ -286,8 +287,8 @@ void MarkdownEditorWidget::showWikiPicker(const QString &title, const QString &b
             if (target.reference == reference) current = row;
         }
         if (!targets->isEmpty()) results->setCurrentRow(current);
-        status->setText(includeMarkdownIndex && markdownScan ? "正在扫描 Markdown 文件…"
-            : targets->isEmpty() ? "没有匹配的目标" : QString{});
+        status->setText(includeMarkdownIndex && markdownScan ? QCoreApplication::translate("MdEdit", "正在扫描 Markdown 文件…")
+            : targets->isEmpty() ? QCoreApplication::translate("MdEdit", "没有匹配的目标") : QString{});
     };
     connect(query, &QLineEdit::textChanged, dialog, update);
     if (includeMarkdownIndex) connect(this, &MarkdownEditorWidget::markdownIndexChanged, dialog, update);

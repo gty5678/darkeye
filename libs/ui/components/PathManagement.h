@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QCoreApplication>
 #include <QStringList>
 #include <QWidget>
 
@@ -18,7 +19,7 @@ class SinglePathManagement final : public QWidget
     Q_OBJECT
 
 public:
-    explicit SinglePathManagement(const QString &labelText = QStringLiteral("路径管理："),
+    explicit SinglePathManagement(const QString &labelText = QCoreApplication::translate("Darkeye", "路径管理："),
                                   QWidget *parent = nullptr);
 
     [[nodiscard]] QString path() const;
@@ -33,7 +34,7 @@ class MultiplePathManagement final : public QWidget
     Q_OBJECT
 
 public:
-    explicit MultiplePathManagement(const QString &labelText = QStringLiteral("路径管理："),
+    explicit MultiplePathManagement(const QString &labelText = QCoreApplication::translate("Darkeye", "路径管理："),
                                     QWidget *parent = nullptr);
 
     [[nodiscard]] QStringList paths() const;

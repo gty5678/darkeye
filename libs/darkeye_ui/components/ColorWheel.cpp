@@ -1,5 +1,6 @@
 #include "darkeye_ui/components/ColorWheel.h"
 
+#include <QCoreApplication>
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QPainter>
@@ -785,7 +786,7 @@ void ColorWheelSimple::setupUi()
 
     layout->addLayout(values);
 
-    m_gamutHint = new QLabel(QStringLiteral("P3 专属 · 超出 sRGB 色域"), this);
+    m_gamutHint = new QLabel(QCoreApplication::translate("Darkeye", "P3 专属 · 超出 sRGB 色域"), this);
     m_gamutHint->setObjectName(QStringLiteral("colorWheelGamutHint"));
     m_gamutHint->setAlignment(Qt::AlignCenter);
     m_gamutHint->setStyleSheet(QStringLiteral("font-size: 13px; padding-bottom: 6px;"));

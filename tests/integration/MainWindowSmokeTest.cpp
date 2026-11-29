@@ -94,6 +94,7 @@
 #include <QTableWidget>
 #include <QTemporaryDir>
 #include <QTimer>
+#include <QTranslator>
 #include <QWheelEvent>
 #include <QInputMethodEvent>
 #include <QWindow>
@@ -159,6 +160,7 @@ private slots:
     void navigationBarOpensPages();
     void navigationBarSettingsRememberVisibility();
     void settingsDialogClosesWithoutTitleBar();
+    void interfaceLanguageIsPackagedAndSaved();
     void workFilterUsesSavedStartupOptions();
     void settingsThemeSwitchPreservesCustomPrimary();
     void workspaceSearchShortcutsOpenBothModes();
@@ -389,6 +391,8 @@ void MainWindowSmokeTest::makerManagementAddsAndSavesDraftRows()
     QCOMPARE(repository.listMakerPrefixes().size(), 0);
     QCOMPARE(prefixes->item(0, 0)->text(), QStringLiteral("AAA"));
     QCOMPARE(repository.list(darkeye::ReferenceKind::Maker).size(), 2);
+    QCOMPARE(makers->item(0, 0)->text(), QStringLiteral("原片商"));
+    QCOMPARE(makers->item(1, 0)->text(), QStringLiteral("新片商"));
     prefixes->setCurrentCell(1, 0);
     save->click();
     QCOMPARE(repository.listMakerPrefixes().size(), 2);
@@ -1008,6 +1012,43 @@ void MainWindowSmokeTest::settingsDialogClosesWithoutTitleBar()
     QVERIFY(dialog.isVisible());
     QTest::keyClick(&dialog, Qt::Key_Escape);
     QVERIFY(dialog.isHidden());
+}
+
+void MainWindowSmokeTest::interfaceLanguageIsPackagedAndSaved()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString settingsFile = directory.filePath(QStringLiteral("settings.ini"));
+    darkeye::ThemeService themes(*qApp);
+    darkeye::CommonSettingsPage page(themes, nullptr, settingsFile);
+    page.initialize();
+    auto *selector = page.findChild<QComboBox *>(QStringLiteral("interfaceLanguageSelector"));
+    QVERIFY(selector);
+    QCOMPARE(selector->currentData().toString(), QStringLiteral("system"));
+
+    const QList<QPair<QString, QString>> languages{
+        {QStringLiteral("zh_CN"), {}},
+        {QStringLiteral("zh_TW"), QStringLiteral("介面語言")},
+        {QStringLiteral("ja"), QStringLiteral("表示言語")},
+        {QStringLiteral("ko"), QStringLiteral("인터페이스 언어")},
+    };
+    for (const auto &[language, expectedLabel] : languages) {
+        QTranslator translator;
+        QVERIFY(translator.load(QStringLiteral(":/i18n/darkeye_%1.qm").arg(language)));
+        if (!expectedLabel.isEmpty())
+            QCOMPARE(translator.translate("Darkeye", "界面语言"), expectedLabel);
+
+        const int index = selector->findData(language);
+        QVERIFY(index >= 0);
+        selector->setCurrentIndex(index);
+        QCOMPARE(darkeye::settings::app(settingsFile).interfaceLanguage, language);
+    }
+
+    darkeye::CommonSettingsPage reopened(themes, nullptr, settingsFile);
+    reopened.initialize();
+    auto *reopenedSelector = reopened.findChild<QComboBox *>(QStringLiteral("interfaceLanguageSelector"));
+    QVERIFY(reopenedSelector);
+    QCOMPARE(reopenedSelector->currentData().toString(), QStringLiteral("ko"));
 }
 
 void MainWindowSmokeTest::workFilterUsesSavedStartupOptions()

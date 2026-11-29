@@ -12,6 +12,7 @@
 #include "darkeye_ui/components/TokenViews.h"
 #include "ui/components/WorkTagSelector.h"
 
+#include <QCoreApplication>
 #include <QComboBox>
 #include <QDialog>
 #include <QFormLayout>
@@ -74,13 +75,13 @@ void TagManagementWidget::buildUi()
     editorColumn->setMaximumWidth(400);
     auto *editorColumnLayout = new QVBoxLayout(editorColumn);
     editorColumnLayout->setContentsMargins(0, 0, 0, 0);
-    auto *previewGroup = new TokenGroupBox(QStringLiteral("标签展示"), editorColumn);
+    auto *previewGroup = new TokenGroupBox(QCoreApplication::translate("Darkeye", "标签展示"), editorColumn);
     auto *previewRow = new QHBoxLayout(previewGroup);
     m_preview = new TagDisplayPreview(&m_themes, previewGroup);
     previewRow->addWidget(m_preview);
     editorColumnLayout->addWidget(previewGroup);
 
-    auto *editor = new TokenGroupBox(QStringLiteral("标签详情"), editorColumn);
+    auto *editor = new TokenGroupBox(QCoreApplication::translate("Darkeye", "标签详情"), editorColumn);
     auto *form = new QFormLayout(editor);
     m_name = new DesignLineEdit(editor);
     m_type = new DesignComboBox(editor);
@@ -94,9 +95,9 @@ void TagManagementWidget::buildUi()
     aliasLayout->setContentsMargins(0, 0, 0, 0);
     auto *aliasButtons = new QHBoxLayout;
     auto *addAlias = new IconButton(QStringLiteral("list_plus"), &m_themes, aliasEditor);
-    addAlias->setToolTip(QStringLiteral("添加重定向别名"));
+    addAlias->setToolTip(QCoreApplication::translate("Darkeye", "添加重定向别名"));
     auto *removeAlias = new IconButton(QStringLiteral("list_x"), &m_themes, aliasEditor);
-    removeAlias->setToolTip(QStringLiteral("删除选中的别名"));
+    removeAlias->setToolTip(QCoreApplication::translate("Darkeye", "删除选中的别名"));
     removeAlias->setEnabled(false);
     aliasButtons->addWidget(addAlias);
     aliasButtons->addWidget(removeAlias);
@@ -135,18 +136,18 @@ void TagManagementWidget::buildUi()
     connect(m_aliases, &QTableWidget::itemSelectionChanged, removeAlias,
             [this, removeAlias]
             { removeAlias->setEnabled(!m_aliases->selectedItems().isEmpty()); });
-    form->addRow(QStringLiteral("标签名字"), m_name);
-    form->addRow(QStringLiteral("标签类型"), m_type);
-    form->addRow(QStringLiteral("颜色"), m_color);
-    form->addRow(QStringLiteral("细节"), m_detail);
-    form->addRow(QStringLiteral("重定向"), aliasEditor);
+    form->addRow(QCoreApplication::translate("Darkeye", "标签名字"), m_name);
+    form->addRow(QCoreApplication::translate("Darkeye", "标签类型"), m_type);
+    form->addRow(QCoreApplication::translate("Darkeye", "颜色"), m_color);
+    form->addRow(QCoreApplication::translate("Darkeye", "细节"), m_detail);
+    form->addRow(QCoreApplication::translate("Darkeye", "重定向"), aliasEditor);
     editorColumnLayout->addWidget(editor);
 
-    auto *saveButton = new DesignButton(QStringLiteral("提交"), editorColumn);
+    auto *saveButton = new DesignButton(QCoreApplication::translate("Darkeye", "提交"), editorColumn);
     saveButton->setVariant(QStringLiteral("primary"));
-    auto *removeButton = new DesignButton(QStringLiteral("删除"), editorColumn);
+    auto *removeButton = new DesignButton(QCoreApplication::translate("Darkeye", "删除"), editorColumn);
     removeButton->setVariant(QStringLiteral("danger"));
-    auto *tagTypeButton = new DesignButton(QStringLiteral("修改标签类型"), editorColumn);
+    auto *tagTypeButton = new DesignButton(QCoreApplication::translate("Darkeye", "修改标签类型"), editorColumn);
     editorColumnLayout->addWidget(saveButton);
     editorColumnLayout->addWidget(removeButton);
     editorColumnLayout->addWidget(tagTypeButton);
@@ -170,19 +171,19 @@ void TagManagementWidget::buildUi()
         });
     root->addWidget(m_tagSelector, 1);
 
-    m_multiSelectGroup = new TokenGroupBox(QStringLiteral("多选操作"), this);
+    m_multiSelectGroup = new TokenGroupBox(QCoreApplication::translate("Darkeye", "多选操作"), this);
     m_multiSelectGroup->setMaximumWidth(240);
     auto *multiSelectLayout = new QVBoxLayout(m_multiSelectGroup);
-    auto *colorGroup = new TokenGroupBox(QStringLiteral("改多个标签颜色"), m_multiSelectGroup);
+    auto *colorGroup = new TokenGroupBox(QCoreApplication::translate("Darkeye", "改多个标签颜色"), m_multiSelectGroup);
     auto *colorLayout = new QVBoxLayout(colorGroup);
     m_multiSelectColor = new ColorPicker(QColor(QStringLiteral("#cccccc")), true,
                                          ColorPicker::Shape::Octagon, colorGroup);
-    auto *changeColorButton = new DesignButton(QStringLiteral("批量改变标签颜色"), colorGroup);
+    auto *changeColorButton = new DesignButton(QCoreApplication::translate("Darkeye", "批量改变标签颜色"), colorGroup);
     colorLayout->addWidget(m_multiSelectColor);
     colorLayout->addWidget(changeColorButton);
-    auto *redirectButton = new DesignButton(QStringLiteral("标签重定向（仅两个标签）"),
+    auto *redirectButton = new DesignButton(QCoreApplication::translate("Darkeye", "标签重定向（仅两个标签）"),
                                             m_multiSelectGroup);
-    redirectButton->setToolTip(QStringLiteral("选择两个标签后，指定保留的标签。"));
+    redirectButton->setToolTip(QCoreApplication::translate("Darkeye", "选择两个标签后，指定保留的标签。"));
     multiSelectLayout->addWidget(colorGroup);
     multiSelectLayout->addWidget(redirectButton);
     multiSelectLayout->addStretch();
@@ -247,7 +248,7 @@ void TagManagementWidget::refreshTagTypes()
         return;
     }
     typeCombo->clear();
-    typeCombo->addItem(QStringLiteral("未分类"), QVariant());
+    typeCombo->addItem(QCoreApplication::translate("Darkeye", "未分类"), QVariant());
     for (const TagTypeRecord &type : types)
         typeCombo->addItem(type.name, type.id);
     if (selected.has_value())
@@ -318,15 +319,15 @@ void TagManagementWidget::saveCurrent()
     }
     refresh();
     emit tagsChanged();
-    Toast::showSuccess(window(), QStringLiteral("标签已保存"), &m_themes);
+    Toast::showSuccess(window(), QCoreApplication::translate("Darkeye", "标签已保存"), &m_themes);
 }
 
 void TagManagementWidget::removeCurrent()
 {
     if (m_currentId <= 0)
         return;
-    if (QMessageBox::question(this, QStringLiteral("确认删除"),
-                              QStringLiteral("确定删除当前标签及其别名？已被作品使用时会拒绝。")) !=
+    if (QMessageBox::question(this, QCoreApplication::translate("Darkeye", "确认删除"),
+                              QCoreApplication::translate("Darkeye", "确定删除当前标签及其别名？已被作品使用时会拒绝。")) !=
         QMessageBox::Yes)
         return;
     QString errorMessage;
@@ -363,7 +364,7 @@ void TagManagementWidget::changeSelectedColors()
     const QList<qint64> ids = selectedTagIds();
     if (ids.size() < 2)
     {
-        Toast::showWarning(window(), QStringLiteral("请至少选择两个标签"), &m_themes);
+        Toast::showWarning(window(), QCoreApplication::translate("Darkeye", "请至少选择两个标签"), &m_themes);
         return;
     }
     QString errorMessage;
@@ -374,7 +375,7 @@ void TagManagementWidget::changeSelectedColors()
     }
     refresh();
     emit tagsChanged();
-    Toast::showSuccess(window(), QStringLiteral("标签颜色已更新"), &m_themes);
+    Toast::showSuccess(window(), QCoreApplication::translate("Darkeye", "标签颜色已更新"), &m_themes);
 }
 
 void TagManagementWidget::redirectSelectedTags()
@@ -382,7 +383,7 @@ void TagManagementWidget::redirectSelectedTags()
     const QList<qint64> ids = selectedTagIds();
     if (ids.size() != 2)
     {
-        Toast::showWarning(window(), QStringLiteral("请选择两个标签进行重定向"), &m_themes);
+        Toast::showWarning(window(), QCoreApplication::translate("Darkeye", "请选择两个标签进行重定向"), &m_themes);
         return;
     }
     const auto findRecord = [this](qint64 id) -> const TagRecord *
@@ -397,13 +398,13 @@ void TagManagementWidget::redirectSelectedTags()
         return;
 
     QMessageBox choice(this);
-    choice.setWindowTitle(QStringLiteral("选择重定向方向"));
-    choice.setText(QStringLiteral("请选择要保留的标签："));
-    auto *keepFirst = choice.addButton(QStringLiteral("保留 %1").arg(first->name),
+    choice.setWindowTitle(QCoreApplication::translate("Darkeye", "选择重定向方向"));
+    choice.setText(QCoreApplication::translate("Darkeye", "请选择要保留的标签："));
+    auto *keepFirst = choice.addButton(QCoreApplication::translate("Darkeye", "保留 %1").arg(first->name),
                                        QMessageBox::ActionRole);
-    auto *keepSecond = choice.addButton(QStringLiteral("保留 %1").arg(second->name),
+    auto *keepSecond = choice.addButton(QCoreApplication::translate("Darkeye", "保留 %1").arg(second->name),
                                         QMessageBox::ActionRole);
-    choice.addButton(QStringLiteral("取消"), QMessageBox::RejectRole);
+    choice.addButton(QCoreApplication::translate("Darkeye", "取消"), QMessageBox::RejectRole);
     choice.exec();
     const qint64 targetId = choice.clickedButton() == keepFirst ? first->id
                           : choice.clickedButton() == keepSecond ? second->id
@@ -412,8 +413,8 @@ void TagManagementWidget::redirectSelectedTags()
         return;
     const qint64 sourceId = targetId == first->id ? second->id : first->id;
     if (QMessageBox::question(
-            this, QStringLiteral("确认重定向"),
-            QStringLiteral("来源标签及其别名会指向保留标签，作品关联会自动合并。")) !=
+            this, QCoreApplication::translate("Darkeye", "确认重定向"),
+            QCoreApplication::translate("Darkeye", "来源标签及其别名会指向保留标签，作品关联会自动合并。")) !=
         QMessageBox::Yes)
         return;
     QString errorMessage;
@@ -425,13 +426,13 @@ void TagManagementWidget::redirectSelectedTags()
     m_currentId = targetId;
     refresh();
     emit tagsChanged();
-    Toast::showSuccess(window(), QStringLiteral("标签重定向完成"), &m_themes);
+    Toast::showSuccess(window(), QCoreApplication::translate("Darkeye", "标签重定向完成"), &m_themes);
 }
 
 void TagManagementWidget::openTagTypeManager()
 {
     QDialog dialog(this);
-    dialog.setWindowTitle(QStringLiteral("修改标签类型"));
+    dialog.setWindowTitle(QCoreApplication::translate("Darkeye", "修改标签类型"));
     auto *layout = new QVBoxLayout(&dialog);
     auto *manager = new TagTypeManagementWidget(m_database, m_themes, &dialog);
     layout->addWidget(manager);
@@ -491,7 +492,7 @@ TagTypeManagementWidget::TagTypeManagementWidget(QSqlDatabase database, ThemeSer
     m_table = reorderableTable;
     m_table->setColumnCount(3);
     m_table->setHorizontalHeaderLabels(
-        {QStringLiteral("ID"), QStringLiteral("标签类型"), QStringLiteral("顺序")});
+        {QStringLiteral("ID"), QCoreApplication::translate("Darkeye", "标签类型"), QCoreApplication::translate("Darkeye", "顺序")});
     m_table->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
     m_table->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
     m_table->horizontalHeader()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
@@ -503,7 +504,7 @@ TagTypeManagementWidget::TagTypeManagementWidget(QSqlDatabase database, ThemeSer
     root->addWidget(m_table, 1);
     auto *form = new QFormLayout;
     m_name = new DesignLineEdit(this);
-    form->addRow(QStringLiteral("类型名称"), m_name);
+    form->addRow(QCoreApplication::translate("Darkeye", "类型名称"), m_name);
     root->addLayout(form);
     auto *buttons = new QHBoxLayout;
     const auto iconButton = [this](const QString &icon, const QString &toolTip) {
@@ -511,11 +512,11 @@ TagTypeManagementWidget::TagTypeManagementWidget(QSqlDatabase database, ThemeSer
         button->setToolTip(toolTip);
         return button;
     };
-    auto *newButton = iconButton(QStringLiteral("list_plus"), QStringLiteral("新建"));
-    auto *saveButton = iconButton(QStringLiteral("save"), QStringLiteral("保存"));
-    auto *removeButton = iconButton(QStringLiteral("list_x"), QStringLiteral("删除"));
-    auto *upButton = iconButton(QStringLiteral("arrow_up"), QStringLiteral("上移"));
-    auto *downButton = iconButton(QStringLiteral("arrow_down"), QStringLiteral("下移"));
+    auto *newButton = iconButton(QStringLiteral("list_plus"), QCoreApplication::translate("Darkeye", "新建"));
+    auto *saveButton = iconButton(QStringLiteral("save"), QCoreApplication::translate("Darkeye", "保存"));
+    auto *removeButton = iconButton(QStringLiteral("list_x"), QCoreApplication::translate("Darkeye", "删除"));
+    auto *upButton = iconButton(QStringLiteral("arrow_up"), QCoreApplication::translate("Darkeye", "上移"));
+    auto *downButton = iconButton(QStringLiteral("arrow_down"), QCoreApplication::translate("Darkeye", "下移"));
     for (QPushButton *button : {newButton, saveButton, removeButton, upButton, downButton})
         buttons->addWidget(button);
     buttons->addStretch();
@@ -613,15 +614,15 @@ void TagTypeManagementWidget::saveCurrent()
     }
     refresh();
     emit typesChanged();
-    Toast::showSuccess(window(), QStringLiteral("标签类型已保存"), &m_themes);
+    Toast::showSuccess(window(), QCoreApplication::translate("Darkeye", "标签类型已保存"), &m_themes);
 }
 
 void TagTypeManagementWidget::removeCurrent()
 {
     if (m_currentId <= 0)
         return;
-    if (QMessageBox::question(this, QStringLiteral("确认删除"),
-                              QStringLiteral("确定删除当前标签类型？仍有标签使用时会拒绝。")) !=
+    if (QMessageBox::question(this, QCoreApplication::translate("Darkeye", "确认删除"),
+                              QCoreApplication::translate("Darkeye", "确定删除当前标签类型？仍有标签使用时会拒绝。")) !=
         QMessageBox::Yes)
         return;
     QString errorMessage;

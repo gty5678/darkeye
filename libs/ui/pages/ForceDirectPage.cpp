@@ -9,6 +9,7 @@
 #include "settings/Paths.h"
 #include "ui/pages/ForceViewSettingsPanel.h"
 
+#include <QCoreApplication>
 #include <QColor>
 #include <QLabel>
 #include <QPalette>
@@ -42,7 +43,7 @@ ForceDirectPage::ForceDirectPage(ThemeService &themeService, graph::GraphManager
     // The first QRhi render target is not ready when this stacked page first
     // becomes visible. Cover it with the theme background until a frame has
     // actually been submitted, matching Python's seamless first entry.
-    m_loadingOverlay = new QLabel(QStringLiteral("正在生成力导向图..."), this);
+    m_loadingOverlay = new QLabel(QCoreApplication::translate("Darkeye", "正在生成力导向图..."), this);
     m_loadingOverlay->setObjectName(QStringLiteral("graphLoadingOverlay"));
     m_loadingOverlay->setAlignment(Qt::AlignCenter);
     m_loadingOverlay->setAutoFillBackground(true);
@@ -54,7 +55,7 @@ ForceDirectPage::ForceDirectPage(ThemeService &themeService, graph::GraphManager
             });
 
     if (!localGraph) {
-        m_favoriteOnly = new TokenCheckBox(QStringLiteral("仅显示收藏作品图"), this);
+        m_favoriteOnly = new TokenCheckBox(QCoreApplication::translate("Darkeye", "仅显示收藏作品图"), this);
         const auto key = QStringLiteral("FavoriteOnly");
         m_favoriteOnly->setProperty("graphSetting", key);
         m_favoriteOnly->setMinimumWidth(160);
@@ -69,7 +70,7 @@ ForceDirectPage::ForceDirectPage(ThemeService &themeService, graph::GraphManager
 
     m_settingsButton = new StateToggleButton(QStringLiteral("settings"), QStringLiteral("x"),
                                               24, 32, &m_themeService, this);
-    m_settingsButton->setToolTip(QStringLiteral("关系图设置"));
+    m_settingsButton->setToolTip(QCoreApplication::translate("Darkeye", "关系图设置"));
     m_settingsPanel = new ForceViewSettingsPanel(m_themeService, *m_graphView, settings, this);
     m_settingsPanel->hide();
     m_egoRadius = m_settingsPanel->graphNeighborDepth();

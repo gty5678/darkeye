@@ -6,6 +6,7 @@
 #include "settings/Settings.h"
 
 #include <QApplication>
+#include <QTranslator>
 #include <memory>
 
 class QSplashScreen;
@@ -36,6 +37,7 @@ private:
     void stopLlamaServer();
 
     QApplication m_application;
+    QTranslator m_translator;
     int m_startupExitCode = 0;
     bool m_runStarted = false;
     settings::Paths m_paths;

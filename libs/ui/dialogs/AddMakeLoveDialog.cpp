@@ -8,6 +8,7 @@
 #include "darkeye_ui/components/TokenViews.h"
 #include "darkeye_ui/theme/IconProvider.h"
 
+#include <QCoreApplication>
 #include <QDateTime>
 #include <QGridLayout>
 #include <QMessageBox>
@@ -21,19 +22,19 @@ AddMakeLoveDialog::AddMakeLoveDialog(QSqlDatabase privateDatabase, QWidget *pare
     : QDialog(parent), m_privateDatabase(std::move(privateDatabase))
 {
     setObjectName(QStringLiteral("AddMakeLoveDialog"));
-    setWindowTitle(QStringLiteral("添加做爱记录"));
+    setWindowTitle(QCoreApplication::translate("Darkeye", "添加做爱记录"));
     setWindowIcon(IconProvider::builtIn(QStringLiteral("square_pen")));
     resize(300, 300);
 
-    auto *ratingLabel = new DesignLabel(QStringLiteral("评分"), this);
+    auto *ratingLabel = new DesignLabel(QCoreApplication::translate("Darkeye", "评分"), this);
     m_rating = new RatingSelector(this);
     m_rating->setObjectName(QStringLiteral("ratingInput"));
 
-    auto *commentLabel = new DesignLabel(QStringLiteral("事后评价"), this);
+    auto *commentLabel = new DesignLabel(QCoreApplication::translate("Darkeye", "事后评价"), this);
     m_comment = new DesignTextEdit(this);
     m_comment->setObjectName(QStringLiteral("commentInput"));
 
-    auto *timeLabel = new DesignLabel(QStringLiteral("时间"), this);
+    auto *timeLabel = new DesignLabel(QCoreApplication::translate("Darkeye", "时间"), this);
     auto *dateTime = new TokenDateTimeEdit(this);
     m_dateTime = dateTime;
     m_dateTime->setObjectName(QStringLiteral("dateTimeInput"));
@@ -44,7 +45,7 @@ AddMakeLoveDialog::AddMakeLoveDialog(QSqlDatabase privateDatabase, QWidget *pare
     m_dateTime->setMaximumTime(QTime(23, 59));
     m_dateTime->setTimeZone(QTimeZone::systemTimeZone());
 
-    auto *commitButton = new DesignButton(QStringLiteral("提交记录"), this);
+    auto *commitButton = new DesignButton(QCoreApplication::translate("Darkeye", "提交记录"), this);
     commitButton->setObjectName(QStringLiteral("commitButton"));
     connect(commitButton, &QPushButton::clicked, this, &AddMakeLoveDialog::commit);
 
@@ -63,7 +64,7 @@ void AddMakeLoveDialog::commit()
     const int rating = m_rating->rating();
     if (rating == 0)
     {
-        QMessageBox::information(this, QStringLiteral("提示"), QStringLiteral("请打分"));
+        QMessageBox::information(this, QCoreApplication::translate("Darkeye", "提示"), QCoreApplication::translate("Darkeye", "请打分"));
         return;
     }
 
@@ -73,13 +74,13 @@ void AddMakeLoveDialog::commit()
             m_dateTime->dateTime().toString(QStringLiteral("yyyy-MM-dd HH:mm")), rating,
             m_comment->toPlainText(), &errorMessage))
     {
-        QMessageBox::warning(this, QStringLiteral("提示"),
-                             QStringLiteral("提交失败\n%1").arg(errorMessage));
+        QMessageBox::warning(this, QCoreApplication::translate("Darkeye", "提示"),
+                             QCoreApplication::translate("Darkeye", "提交失败\n%1").arg(errorMessage));
         return;
     }
 
-    QMessageBox::information(this, QStringLiteral("提示"),
-                             QStringLiteral("成功提交一次做爱记录"));
+    QMessageBox::information(this, QCoreApplication::translate("Darkeye", "提示"),
+                             QCoreApplication::translate("Darkeye", "成功提交一次做爱记录"));
     emit recordAdded();
     accept();
 }

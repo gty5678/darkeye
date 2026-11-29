@@ -5,6 +5,9 @@
 #include "darkeye_ui/theme/ThemeService.h"
 #include "ui/components/WorkCard.h"
 
+#include "settings/Settings.h"
+
+#include <QCoreApplication>
 #include <QApplication>
 #include <QDate>
 #include <QFrame>
@@ -156,7 +159,7 @@ protected:
         if (m_unknownX >= 0) {
             painter.setPen(colors.color(QPalette::PlaceholderText));
             const QRect label(m_unknownX - unknownWidth / 2, rulerTop, unknownWidth, axisY);
-            painter.drawText(label, Qt::AlignCenter, QStringLiteral("日期未知"));
+            painter.drawText(label, Qt::AlignCenter, QCoreApplication::translate("Darkeye", "日期未知"));
         }
 
         if (rulerTop > 0 || m_firstTrackY > axisY) {
@@ -562,7 +565,7 @@ void ActressWorkTimeline::lazyLoad()
     m_canvas->axesChanged = [this] { positionThumbnails(); };
     connect(m_scroll->verticalScrollBar(), &QScrollBar::valueChanged,
             this, &ActressWorkTimeline::positionThumbnails);
-    m_empty = new DesignLabel(QStringLiteral("暂无关联作品"), this);
+    m_empty = new DesignLabel(QCoreApplication::translate("Darkeye", "暂无关联作品"), this);
     static_cast<DesignLabel *>(m_empty)->setTone(QStringLiteral("muted"));
     layout->addWidget(m_empty, 0, Qt::AlignCenter);
     layout->addWidget(m_scroll, 1);
@@ -579,6 +582,7 @@ void ActressWorkTimeline::setActresses(const QList<PersonDetails> &actresses)
     initialize();
     QList<QList<PersonWorkSummary>> tracks;
     tracks.reserve(actresses.size());
+    const QString locale = settings::activeInterfaceLocale();
     for (qsizetype i = 0; i < actresses.size(); ++i) {
         if (i == m_actressThumbnails.size()) {
             auto *thumbnail = new OctImage({}, m_actressImageDirectory, thumbnailSize, false,
@@ -588,9 +592,7 @@ void ActressWorkTimeline::setActresses(const QList<PersonDetails> &actresses)
         }
         auto *thumbnail = m_actressThumbnails.at(i);
         const auto &actress = actresses.at(i);
-        const auto name = actress.names.value(0);
-        const auto displayName = !name.chinese.isEmpty() ? name.chinese
-            : !name.japanese.isEmpty() ? name.japanese : name.english;
+        const auto displayName = actress.names.value(0).displayName(locale);
         thumbnail->setToolTip(displayName);
         thumbnail->setAccessibleName(displayName);
         thumbnail->updateImage(actress.imagePath);
@@ -601,7 +603,7 @@ void ActressWorkTimeline::setActresses(const QList<PersonDetails> &actresses)
     while (m_actressThumbnails.size() > actresses.size())
         delete m_actressThumbnails.takeLast();
     m_axisHead->setVisible(!actresses.isEmpty());
-    updateTracks(std::move(tracks), QStringLiteral("这部作品暂无关联女优"));
+    updateTracks(std::move(tracks), QCoreApplication::translate("Darkeye", "这部作品暂无关联女优"));
 }
 
 void ActressWorkTimeline::setWorks(const QList<PersonWorkSummary> &works)
@@ -610,14 +612,14 @@ void ActressWorkTimeline::setWorks(const QList<PersonWorkSummary> &works)
     m_axisHead->hide();
     qDeleteAll(m_actressThumbnails);
     m_actressThumbnails.clear();
-    updateTracks({works}, QStringLiteral("暂无关联作品"));
+    updateTracks({works}, QCoreApplication::translate("Darkeye", "暂无关联作品"));
 }
 
 void ActressWorkTimeline::updateTracks(QList<QList<PersonWorkSummary>> tracks, const QString &emptyMessage)
 {
     const bool empty = tracks.isEmpty() || (tracks.size() == 1 && tracks.first().isEmpty());
     static_cast<DesignLabel *>(m_empty)->setText(tracks.isEmpty() ? emptyMessage
-                                                                : QStringLiteral("暂无关联作品"));
+                                                                : QCoreApplication::translate("Darkeye", "暂无关联作品"));
     m_empty->setVisible(empty);
     m_scroll->setVisible(!empty);
     m_canvas->setTracks(std::move(tracks), !m_actressThumbnails.isEmpty());

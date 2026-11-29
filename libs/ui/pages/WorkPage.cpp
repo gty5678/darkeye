@@ -7,6 +7,7 @@
 #include "ui/components/WorkCard.h"
 #include "ui/components/WorkFilter.h"
 
+#include <QCoreApplication>
 #include <QFutureWatcher>
 #include <QGridLayout>
 #include <QHBoxLayout>
@@ -67,8 +68,8 @@ void WorkPage::buildUi()
     m_viewButton->setObjectName(QStringLiteral("WorkCoverViewToggle"));
     m_viewButton->setIconPixelSize(22);
     m_viewButton->setButtonPixelSize(34);
-    m_viewButton->setToolTip(m_largeCoverView ? QStringLiteral("切换为瀑布流")
-                                              : QStringLiteral("切换为普通布局"));
+    m_viewButton->setToolTip(m_largeCoverView ? QCoreApplication::translate("Darkeye", "切换为瀑布流")
+                                              : QCoreApplication::translate("Darkeye", "切换为普通布局"));
     m_viewButton->setAccessibleName(m_viewButton->toolTip());
     auto *buttonLayout = new QHBoxLayout;
     buttonLayout->setContentsMargins(0, 8, 20, 0);
@@ -86,8 +87,8 @@ void WorkPage::toggleCoverSize()
     m_lazyArea->setUniformRows(m_largeCoverView);
     m_viewButton->setIconName(m_largeCoverView ? QStringLiteral("layout_waterfall")
                                                : QStringLiteral("layout_grid"));
-    m_viewButton->setToolTip(m_largeCoverView ? QStringLiteral("切换为瀑布流")
-                                              : QStringLiteral("切换为普通布局"));
+    m_viewButton->setToolTip(m_largeCoverView ? QCoreApplication::translate("Darkeye", "切换为瀑布流")
+                                              : QCoreApplication::translate("Darkeye", "切换为普通布局"));
     m_viewButton->setAccessibleName(m_viewButton->toolTip());
     AppSettings appSettings = settings::app();
     appSettings.workLargeCoverView = m_largeCoverView;
@@ -172,7 +173,7 @@ void WorkPage::loadCardPage(quint64 request, int pageIndex, int pageSize)
         if (!result.error.isEmpty()) {
             m_lazyArea->failPage(request);
             ToastNotification::showMessage(
-                window(), QStringLiteral("加载作品失败：%1").arg(result.error),
+                window(), QCoreApplication::translate("Darkeye", "加载作品失败：%1").arg(result.error),
                 ToastNotification::Level::Error, 4000, &m_themeService);
             return;
         }
@@ -210,7 +211,7 @@ void WorkPage::loadCardPage(quint64 request, int pageIndex, int pageSize)
             if (filters && result.error.isEmpty()) {
                 result.total = repository.count(result.search, &result.error);
                 if (!result.total && result.error.isEmpty())
-                    result.error = QStringLiteral("无法统计作品总数");
+                    result.error = QCoreApplication::translate("Darkeye", "无法统计作品总数");
             }
             if (promise.isCanceled()) return;
 
@@ -221,7 +222,7 @@ void WorkPage::loadCardPage(quint64 request, int pageIndex, int pageSize)
                 result.works = repository.search(page, &result.error);
             }
         } else if (result.error.isEmpty()) {
-            result.error = QStringLiteral("无法打开只读数据库");
+            result.error = QCoreApplication::translate("Darkeye", "无法打开只读数据库");
         }
         promise.addResult(std::move(result));
         promise.finish();

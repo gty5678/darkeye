@@ -12,6 +12,7 @@
 #include "ui/components/FanartStripWidget.h"
 #include "utils/MediaUtils.h"
 
+#include <QCoreApplication>
 #include <QApplication>
 #include <QAction>
 #include <QClipboard>
@@ -107,7 +108,7 @@ DvdShelfView::DvdShelfView(QSqlDatabase database, QSqlDatabase privateDatabase,
     m_scene->renderWidget()->installEventFilter(this);
     m_scene->setCoverBudget(128ULL*1024*1024);
     connect(m_scene, &dvd_scene::DvdSceneWidget::expansionBlocked, this, [this] {
-        ToastNotification::showMessage(window(), QStringLiteral("空间不足，无法展开 DVD，请加宽书架区域"),
+        ToastNotification::showMessage(window(), QCoreApplication::translate("Darkeye", "空间不足，无法展开 DVD，请加宽书架区域"),
                                        ToastNotification::Level::Info, 2500);
     });
     m_contextMenu = new QMenu(this);
@@ -118,16 +119,16 @@ DvdShelfView::DvdShelfView(QSqlDatabase database, QSqlDatabase privateDatabase,
         connect(item, &QAction::triggered, this, handler);
         return item;
     };
-    m_openAction = action(QStringLiteral("开盒"), QStringLiteral("ShelfToggleOpen"), [this] { m_scene->toggleOpen(); });
-    m_playAction = action(QStringLiteral("播放本地视频"), QStringLiteral("ShelfPlay"), [this] { on_cd_clicked(selectedIndex()); });
+    m_openAction = action(QCoreApplication::translate("Darkeye", "开盒"), QStringLiteral("ShelfToggleOpen"), [this] { m_scene->toggleOpen(); });
+    m_playAction = action(QCoreApplication::translate("Darkeye", "播放本地视频"), QStringLiteral("ShelfPlay"), [this] { on_cd_clicked(selectedIndex()); });
     connect(m_scene, &dvd_scene::DvdSceneWidget::discClicked, this, [this](const QString &id) {
         if (id == m_scene->selectedId()) on_cd_clicked(selectedIndex());
     });
-    m_favoriteAction = action(QStringLiteral("收藏"), QStringLiteral("ShelfFavorite"), [this] { on_heart_clicked(selectedIndex()); });
-    action(QStringLiteral("复制番号"), QStringLiteral("ShelfCopyCode"), [this] { copy_to_clipboard(m_code); });
-    action(QStringLiteral("编辑"), QStringLiteral("ShelfEdit"), [this] { on_edit_clicked(selectedIndex()); });
-    action(QStringLiteral("删除"), QStringLiteral("ShelfDelete"), [this] { on_delete_clicked(selectedIndex()); });
-    action(QStringLiteral("放回书架（Esc）"), QStringLiteral("ShelfReturn"), [this] { m_scene->returnToShelf(); });
+    m_favoriteAction = action(QCoreApplication::translate("Darkeye", "收藏"), QStringLiteral("ShelfFavorite"), [this] { on_heart_clicked(selectedIndex()); });
+    action(QCoreApplication::translate("Darkeye", "复制番号"), QStringLiteral("ShelfCopyCode"), [this] { copy_to_clipboard(m_code); });
+    action(QCoreApplication::translate("Darkeye", "编辑"), QStringLiteral("ShelfEdit"), [this] { on_edit_clicked(selectedIndex()); });
+    action(QCoreApplication::translate("Darkeye", "删除"), QStringLiteral("ShelfDelete"), [this] { on_delete_clicked(selectedIndex()); });
+    action(QCoreApplication::translate("Darkeye", "放回书架（Esc）"), QStringLiteral("ShelfReturn"), [this] { m_scene->returnToShelf(); });
     m_contextMenu->addSeparator();
     m_contextMenu->addAction(m_scene->renderWidget()->statisticsAction());
     m_coverInfo=new QScrollArea(this);
@@ -161,9 +162,9 @@ DvdShelfView::DvdShelfView(QSqlDatabase database, QSqlDatabase privateDatabase,
         button->setStyleSheet("QToolButton { background:transparent;border:0;border-radius:6px; } QToolButton:hover { background:rgba(255,255,255,100); }");
         connect(button,&QToolButton::clicked,this,handler); tools->addWidget(button); return button;
     };
-    m_coverFavorite=tool("ShelfCoverFavorite","love_off",QStringLiteral("收藏"),[this]{on_heart_clicked(selectedIndex());});
-    tool("ShelfCoverEdit","square_pen",QStringLiteral("编辑"),[this]{on_edit_clicked(selectedIndex());});
-    tool("ShelfCoverDelete","trash_2",QStringLiteral("删除"),[this]{on_delete_clicked(selectedIndex());});
+    m_coverFavorite=tool("ShelfCoverFavorite","love_off",QCoreApplication::translate("Darkeye", "收藏"),[this]{on_heart_clicked(selectedIndex());});
+    tool("ShelfCoverEdit","square_pen",QCoreApplication::translate("Darkeye", "编辑"),[this]{on_edit_clicked(selectedIndex());});
+    tool("ShelfCoverDelete","trash_2",QCoreApplication::translate("Darkeye", "删除"),[this]{on_delete_clicked(selectedIndex());});
     m_coverActions->setFixedSize(40,136); m_coverActions->hide();
     const auto navigationButton = [this](const QString &name, const QString &icon,
                                          const QString &label, int step) {
@@ -188,9 +189,9 @@ DvdShelfView::DvdShelfView(QSqlDatabase database, QSqlDatabase privateDatabase,
         return button;
     };
     m_previousWork = navigationButton(QStringLiteral("ShelfPreviousWork"),
-        QStringLiteral("chevron_left"), QStringLiteral("上一部"), -1);
+        QStringLiteral("chevron_left"), QCoreApplication::translate("Darkeye", "上一部"), -1);
     m_nextWork = navigationButton(QStringLiteral("ShelfNextWork"),
-        QStringLiteral("chevron_right"), QStringLiteral("下一部"), 1);
+        QStringLiteral("chevron_right"), QCoreApplication::translate("Darkeye", "下一部"), 1);
     connect(this,&DvdShelfView::expandedWorkMetaChanged,this,&DvdShelfView::updateCoverInfo);
     connect(this,&DvdShelfView::expandedWorkMetaChanged,this,&DvdShelfView::layoutOverlays);
     connect(m_scene,&dvd_scene::DvdSceneWidget::presentationChanged,this,&DvdShelfView::layoutOverlays);
@@ -319,7 +320,7 @@ DvdShelfView::DvdShelfView(QSqlDatabase database, QSqlDatabase privateDatabase,
         }
     }
     if(!shelfModel || !m_scene->setModel(shelfModel)) {
-        m_sceneError->setText(QStringLiteral("DVD 模型载入失败：%1").arg(model.error));
+        m_sceneError->setText(QCoreApplication::translate("Darkeye", "DVD 模型载入失败：%1").arg(model.error));
         m_sceneError->show();
     }
     const auto environment = sceneEnvironment(ThemeId::Light);
@@ -462,8 +463,8 @@ void DvdShelfView::updateSelection()
 }
 void DvdShelfView::updateActions()
 {
-    m_favoriteAction->setText(m_favorited?QStringLiteral("取消收藏"):QStringLiteral("收藏"));
-    m_openAction->setText(m_scene->isExpanded()?QStringLiteral("合盒"):QStringLiteral("开盒"));
+    m_favoriteAction->setText(m_favorited?QCoreApplication::translate("Darkeye", "取消收藏"):QCoreApplication::translate("Darkeye", "收藏"));
+    m_openAction->setText(m_scene->isExpanded()?QCoreApplication::translate("Darkeye", "合盒"):QCoreApplication::translate("Darkeye", "开盒"));
     m_openAction->setEnabled(m_scene->state()==dvd_scene::DvdInteractionController::State::Focused);
     m_playAction->setEnabled(m_hasLocalVideo);
     m_coverFavorite->setIcon(IconProvider::builtIn(
@@ -522,8 +523,8 @@ void DvdShelfView::updateCoverInfo()
         value->setFixedWidth(std::min(value->width(),std::max(24,m_coverTextWidth-caption->sizeHint().width()-4)));
         line->addWidget(caption); line->addWidget(value); line->addStretch(); column->addLayout(line);
     };
-    if(!m_code.isEmpty()) row(QStringLiteral("番号: "),button(m_code,"ShelfCode",[this]{copy_to_clipboard(m_code);}));
-    if(!m_releaseDate.isEmpty()) label(QStringLiteral("发布日期: ")+m_releaseDate,"ShelfReleaseDate","#687080");
+    if(!m_code.isEmpty()) row(QCoreApplication::translate("Darkeye", "番号: "),button(m_code,"ShelfCode",[this]{copy_to_clipboard(m_code);}));
+    if(!m_releaseDate.isEmpty()) label(QCoreApplication::translate("Darkeye", "发布日期: ")+m_releaseDate,"ShelfReleaseDate","#687080");
     const auto people=[&](const QVariantList &list,const QString &kind,const QString &caption,const QString &idKey,const QString &nameKey) {
         if(list.isEmpty()) return;
         auto *section=new QWidget(m_coverContent); auto *stack=new QVBoxLayout(section);
@@ -547,13 +548,13 @@ void DvdShelfView::updateCoverInfo()
         }
         stack->addWidget(chips); column->addWidget(section);
     };
-    people(m_actresses,"actress",QStringLiteral("女优"),"actress_id","actress_name");
-    people(m_actors,"actor",QStringLiteral("男优"),"actor_id","actor_name");
-    if(!m_director.isEmpty()) row(QStringLiteral("导演: "),button(m_director,"ShelfDirector",[this]{on_director_clicked();}));
-    if(!m_studio.isEmpty()) row(QStringLiteral("片商: "),button(m_studio,"ShelfMaker",[this]{on_studio_clicked();}));
-    if(!m_label.isEmpty()) row(QStringLiteral("厂牌: "),button(m_label,"ShelfLabel",[this]{on_label_clicked();}));
-    if(!m_series.isEmpty()) row(QStringLiteral("系列: "),button(m_series,"ShelfSeries",[this]{on_series_clicked();}));
-    people(m_tags,"tag",QStringLiteral("作品标签"),"tag_id","tag_name");
+    people(m_actresses,"actress",QCoreApplication::translate("Darkeye", "女优"),"actress_id","actress_name");
+    people(m_actors,"actor",QCoreApplication::translate("Darkeye", "男优"),"actor_id","actor_name");
+    if(!m_director.isEmpty()) row(QCoreApplication::translate("Darkeye", "导演: "),button(m_director,"ShelfDirector",[this]{on_director_clicked();}));
+    if(!m_studio.isEmpty()) row(QCoreApplication::translate("Darkeye", "片商: "),button(m_studio,"ShelfMaker",[this]{on_studio_clicked();}));
+    if(!m_label.isEmpty()) row(QCoreApplication::translate("Darkeye", "厂牌: "),button(m_label,"ShelfLabel",[this]{on_label_clicked();}));
+    if(!m_series.isEmpty()) row(QCoreApplication::translate("Darkeye", "系列: "),button(m_series,"ShelfSeries",[this]{on_series_clicked();}));
+    people(m_tags,"tag",QCoreApplication::translate("Darkeye", "作品标签"),"tag_id","tag_name");
     m_coverInfo->setWidget(m_coverContent);
 }
 void DvdShelfView::layoutOverlays()
@@ -650,14 +651,13 @@ void DvdShelfView::refresh_expanded_work_meta(int virtualIndex)
     QString error;
     SqliteConnection connection;
     if (!connection.open(m_database.databaseName(), true, &error)) return;
-    const auto details = WorkRepository(connection.database()).findDetailsById(workId, &error);
+    const QString locale = settings::activeInterfaceLocale();
+    const auto details = WorkRepository(connection.database()).findDetailsById(workId, &error, locale);
     if (!details.has_value()) { clearExpandedMeta(); return; }
     const WorkDetails &value = *details;
-    m_title = !value.work.chineseTitle.isEmpty() ? value.work.chineseTitle
-                                                  : value.work.japaneseTitle;
+    m_title = value.work.titleForLocale(locale);
     if (m_title.isEmpty()) m_title = value.work.serialNumber;
-    m_story = !value.work.chineseStory.isEmpty() ? value.work.chineseStory
-                                                  : value.work.japaneseStory;
+    m_story = value.work.storyForLocale(locale);
     m_code = value.work.serialNumber;
     m_releaseDate = value.work.releaseDate;
     m_director = value.work.director;
@@ -731,7 +731,7 @@ void DvdShelfView::on_heart_clicked(int virtualIndex)
     SqliteConnection connection;
     if (!connection.open(m_privateDatabase.databaseName(), false, &error))
     {
-        ToastNotification::showError(window(), QStringLiteral("收藏操作失败：%1").arg(error));
+        ToastNotification::showError(window(), QCoreApplication::translate("Darkeye", "收藏操作失败：%1").arg(error));
         return;
     }
     PrivateRepository privateRepository(connection.database());
@@ -740,7 +740,7 @@ void DvdShelfView::on_heart_clicked(int virtualIndex)
     const bool favorite = privateRepository.isFavoriteWork(workId, &error);
     if (!error.isEmpty())
     {
-        ToastNotification::showError(window(), QStringLiteral("收藏操作失败：%1").arg(error));
+        ToastNotification::showError(window(), QCoreApplication::translate("Darkeye", "收藏操作失败：%1").arg(error));
         return;
     }
     const bool changed = favorite
@@ -748,7 +748,7 @@ void DvdShelfView::on_heart_clicked(int virtualIndex)
         : privateRepository.addFavoriteWork(workId, workAt(virtualIndex)->serialNumber, &error);
     if (!changed)
     {
-        ToastNotification::showError(window(), QStringLiteral("收藏操作失败：%1").arg(error));
+        ToastNotification::showError(window(), QCoreApplication::translate("Darkeye", "收藏操作失败：%1").arg(error));
         return;
     }
     if (m_favorited != !favorite)
@@ -776,13 +776,13 @@ void DvdShelfView::on_cd_clicked(int virtualIndex)
     }
     if (paths.isEmpty())
     {
-        ToastNotification::showMessage(window(), QStringLiteral("没有可播放的视频"),
+        ToastNotification::showMessage(window(), QCoreApplication::translate("Darkeye", "没有可播放的视频"),
                                        ToastNotification::Level::Info, 2500);
         return;
     }
     const auto play = [this](const QString &path) {
         if (!utils::playVideo(path, settings::app().localVideoPlayer))
-            ToastNotification::showMessage(window(), QStringLiteral("无法播放视频：%1").arg(path),
+            ToastNotification::showMessage(window(), QCoreApplication::translate("Darkeye", "无法播放视频：%1").arg(path),
                                            ToastNotification::Level::Error, 3500);
     };
     if (paths.size() == 1)
@@ -808,14 +808,14 @@ void DvdShelfView::on_edit_clicked(int virtualIndex)
 void DvdShelfView::on_delete_clicked(int virtualIndex)
 {
     const qint64 workId = workIdAt(virtualIndex);
-    if (!workId || QMessageBox::question(this, QStringLiteral("确认删除"),
-        QStringLiteral("确定要删除该作品吗？")) != QMessageBox::Yes) return;
+    if (!workId || QMessageBox::question(this, QCoreApplication::translate("Darkeye", "确认删除"),
+        QCoreApplication::translate("Darkeye", "确定要删除该作品吗？")) != QMessageBox::Yes) return;
     QString error;
     SqliteConnection connection;
     if (!connection.open(m_database.databaseName(), false, &error)) return;
     if (WorkRepository(connection.database()).setDeleted(workId, true, &error))
     {
-        ToastNotification::showSuccess(window(), QStringLiteral("已标记删除"));
+        ToastNotification::showSuccess(window(), QCoreApplication::translate("Darkeye", "已标记删除"));
         emit workDeleted(workId);
     }
 }
@@ -824,7 +824,7 @@ void DvdShelfView::copy_to_clipboard(const QString &text) const
 {
     if (text.isEmpty() || !QApplication::clipboard()) return;
     QApplication::clipboard()->setText(text);
-    ToastNotification::showSuccess(window(), QStringLiteral("番号已复制"), nullptr, 2000);
+    ToastNotification::showSuccess(window(), QCoreApplication::translate("Darkeye", "番号已复制"), nullptr, 2000);
 }
 
 void DvdShelfView::on_actress_clicked(qint64 actressId)
@@ -955,7 +955,7 @@ void DvdShelfView::navigateWorkHistory(int step)
         if (focusWork(workIndex, true)) return;
         m_pendingHistoryIndex.reset();
     }
-    ToastNotification::showMessage(window(), step < 0 ? QStringLiteral("没有上一部") : QStringLiteral("没有下一部"),
+    ToastNotification::showMessage(window(), step < 0 ? QCoreApplication::translate("Darkeye", "没有上一部") : QCoreApplication::translate("Darkeye", "没有下一部"),
                                    ToastNotification::Level::Info, 1800);
 }
 

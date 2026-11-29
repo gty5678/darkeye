@@ -76,6 +76,16 @@ QStringList userTables(QSqlDatabase database, const QString &schema = {})
     return tables;
 }
 
+QStringList tableColumns(QSqlDatabase database, const QString &schema, const QString &table)
+{
+    QSqlQuery query(database);
+    if (!query.exec(QStringLiteral("PRAGMA %1.table_info(%2)").arg(schema, quotedIdentifier(table))))
+        return {};
+    QStringList columns;
+    while (query.next()) columns.append(query.value(1).toString());
+    return columns;
+}
+
 DatabaseMaintenanceResult failure(const QString &message)
 {
     return {.succeeded = false, .message = message};
@@ -156,10 +166,27 @@ DatabaseMaintenanceResult DatabaseMaintenanceService::restoreBackup(QSqlDatabase
     for (const QString &table : tables)
     {
         const QString identifier = quotedIdentifier(table);
+        QString insert = QStringLiteral("INSERT INTO %1 SELECT * FROM restore_source.%1").arg(identifier);
+        QStringList addedColumns;
+        if (table == QStringLiteral("actor_name") || table == QStringLiteral("actress_name"))
+            addedColumns = {QStringLiteral("zh_tw"), QStringLiteral("ko")};
+        else if (table == QStringLiteral("work"))
+            addedColumns = {QStringLiteral("zh_tw_title"), QStringLiteral("zh_tw_story"),
+                            QStringLiteral("ko_title"), QStringLiteral("ko_story")};
+        if (!addedColumns.isEmpty()) {
+            auto expected = tableColumns(database, QStringLiteral("main"), table);
+            const auto source = tableColumns(database, QStringLiteral("restore_source"), table);
+            for (const QString &column : addedColumns)
+                if (!source.contains(column)) expected.removeAll(column);
+            if (expected.isEmpty() || QSet<QString>(expected.cbegin(), expected.cend())
+                != QSet<QString>(source.cbegin(), source.cend()))
+                return fail(QStringLiteral("备份的字段与当前数据库不兼容：%1").arg(table));
+            for (QString &column : expected) column = quotedIdentifier(column);
+            insert = QStringLiteral("INSERT INTO %1(%2) SELECT %2 FROM restore_source.%1")
+                .arg(identifier, expected.join(u','));
+        }
         QSqlQuery query(database);
-        if (!query.exec(QStringLiteral("DELETE FROM %1").arg(identifier))
-            || !query.exec(QStringLiteral("INSERT INTO %1 SELECT * FROM restore_source.%1")
-                               .arg(identifier)))
+        if (!query.exec(QStringLiteral("DELETE FROM %1").arg(identifier)) || !query.exec(insert))
             return fail(QStringLiteral("恢复失败：%1").arg(query.lastError().text()));
     }
     // Re-enabling foreign_keys does not validate rows inserted while it was off.

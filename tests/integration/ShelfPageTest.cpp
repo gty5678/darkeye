@@ -11,6 +11,7 @@
 #include "ui/components/WorkTagSelector.h"
 #include "ui/components/WorkFilter.h"
 #include "ui/pages/ShelfPage.h"
+#include "settings/Settings.h"
 
 #include <QAbstractButton>
 #include <QComboBox>
@@ -472,6 +473,22 @@ void ShelfPageTest::nativeRenderingAndActions()
     QCOMPARE(actressLink.count(),1); QCOMPARE(actressLink.first().first().toLongLong(),*actress);
     QVERIFY(clickLink(QStringLiteral("测试男优")));
     QCOMPARE(actorLink.count(),1); QCOMPARE(actorLink.first().first().toLongLong(),*actor);
+    {
+        const auto previousLocale = qApp->property(darkeye::settings::activeInterfaceLocaleProperty);
+        const auto restoreLocale = qScopeGuard([previousLocale, view] {
+            qApp->setProperty(darkeye::settings::activeInterfaceLocaleProperty, previousLocale);
+            view->refresh_expanded_work_meta(0);
+        });
+        auto actressDetails = people.findDetails(darkeye::PersonKind::Actress, *actress, &error);
+        QVERIFY2(actressDetails.has_value(), qPrintable(error));
+        actressDetails->names.first().korean = QStringLiteral("여배우 이름");
+        QVERIFY2(people.updateDetails(*actressDetails, &error), qPrintable(error));
+        qApp->setProperty(darkeye::settings::activeInterfaceLocaleProperty, QStringLiteral("ko"));
+        view->refresh_expanded_work_meta(0);
+        auto *chip = info->findChild<QToolButton *>("actress" + QString::number(*actress));
+        QVERIFY(chip);
+        QCOMPARE(chip->text(), QStringLiteral("여배우 이름"));
+    }
     auto *title=info->findChild<QLabel *>("ShelfCoverTitle");
     QVERIFY(title && title->isVisible());
     QCOMPARE(title->cursor().shape(),Qt::ArrowCursor);

@@ -13,29 +13,43 @@
 #include <QMap>
 #include <QSqlError>
 #include <QSqlQuery>
+#include <QSqlRecord>
+
+#include <algorithm>
 
 namespace darkeye {
 
 namespace {
 
-constexpr int kRequiredPublicDbVersion = 2;
+constexpr int kRequiredPublicDbVersion = 3;
 constexpr char kRequiredPrivateDbVersion[] = "1.1";
+
+const QStringList &workLocalizationColumns()
+{
+    static const QStringList columns{
+        QStringLiteral("zh_tw_title"), QStringLiteral("zh_tw_story"),
+        QStringLiteral("ko_title"), QStringLiteral("ko_story"),
+    };
+    return columns;
+}
 
 QMap<QString, QStringList> requiredColumns(DatabaseKind kind)
 {
     if (kind == DatabaseKind::Public) {
         return {
             {QStringLiteral("work"),
-             {QStringLiteral("work_id"), QStringLiteral("serial_number"),
+             QStringList{QStringLiteral("work_id"), QStringLiteral("serial_number"),
               QStringLiteral("runtime"), QStringLiteral("notes"),
               QStringLiteral("maker_id"), QStringLiteral("label_id"),
               QStringLiteral("series_id"), QStringLiteral("fanart"),
-              QStringLiteral("is_deleted")}},
+              QStringLiteral("is_deleted")} + workLocalizationColumns()},
             {QStringLiteral("actress"),
              {QStringLiteral("actress_id"), QStringLiteral("notes"),
               QStringLiteral("need_update")}},
             {QStringLiteral("actor"),
              {QStringLiteral("actor_id"), QStringLiteral("notes")}},
+            {QStringLiteral("actress_name"), {QStringLiteral("zh_tw"), QStringLiteral("ko")}},
+            {QStringLiteral("actor_name"), {QStringLiteral("zh_tw"), QStringLiteral("ko")}},
             {QStringLiteral("label"),
              {QStringLiteral("label_id"), QStringLiteral("aliases")}},
             {QStringLiteral("series"),
@@ -211,6 +225,13 @@ QStringList SchemaManager::requiredTables(DatabaseKind kind)
     };
 }
 
+bool SchemaManager::needsWorkLocalizationUpgrade(const SqliteConnection &connection)
+{
+    const auto columns = connection.database().record(QStringLiteral("work"));
+    return std::any_of(workLocalizationColumns().cbegin(), workLocalizationColumns().cend(),
+                       [&columns](const QString &column) { return !columns.contains(column); });
+}
+
 bool SchemaManager::initializeEmptyDatabase(SqliteConnection &connection, DatabaseKind kind,
                                             QString *errorMessage)
 {
@@ -256,23 +277,42 @@ bool SchemaManager::migrateToCurrent(SqliteConnection &connection, DatabaseKind 
     }
 
     const QString currentVersion = connection.schemaVersion(errorMessage).trimmed();
-    if (currentVersion == requiredVersion(kind)) {
+    const bool completePublicV3 = kind == DatabaseKind::Public && currentVersion == QStringLiteral("3")
+        && needsWorkLocalizationUpgrade(connection);
+    if (currentVersion == requiredVersion(kind) && !completePublicV3) {
         return validateCurrentSchema(connection, kind, errorMessage);
     }
-    if (currentVersion != QStringLiteral("1.0")) {
-        if (errorMessage != nullptr) {
-            *errorMessage = QStringLiteral("不支持的数据库版本：%1（目标版本 %2）")
-                                .arg(currentVersion.isEmpty() ? QStringLiteral("未知")
-                                                              : currentVersion,
-                                     requiredVersion(kind));
+    if (kind == DatabaseKind::Public
+        && (currentVersion == QStringLiteral("1.0") || currentVersion == QStringLiteral("2")
+            || completePublicV3)) {
+        if (currentVersion == QStringLiteral("1.0") && !migratePublicFromV1(connection, errorMessage))
+            return false;
+
+        Transaction transaction(connection.database());
+        if (!transaction.isActive())
+            return setError(errorMessage, transaction.errorString());
+        if (connection.schemaVersion(errorMessage) == QStringLiteral("2")
+            && !SqlScriptRunner::executeResource(connection.database(),
+                   QStringLiteral(":/sql/public/v2-v3/migration.sql"), errorMessage))
+            return false;
+        const auto columns = connection.database().record(QStringLiteral("work"));
+        QSqlQuery addColumn(connection.database());
+        for (const QString &column : workLocalizationColumns()) {
+            if (!columns.contains(column)
+                && !addColumn.exec(QStringLiteral("ALTER TABLE work ADD COLUMN %1 TEXT").arg(column)))
+                return setError(errorMessage, addColumn.lastError().text());
         }
-        return false;
+        if (!validateCurrentSchema(connection, kind, errorMessage))
+            return false;
+        return transaction.commit() || setError(errorMessage, transaction.errorString());
     }
 
-    const bool migrated = kind == DatabaseKind::Public
-                              ? migratePublicFromV1(connection, errorMessage)
-                              : migratePrivateFromV1(connection, errorMessage);
-    return migrated && validateCurrentSchema(connection, kind, errorMessage);
+    if (kind == DatabaseKind::Private && currentVersion == QStringLiteral("1.0"))
+        return migratePrivateFromV1(connection, errorMessage)
+            && validateCurrentSchema(connection, kind, errorMessage);
+
+    return setError(errorMessage, QStringLiteral("不支持的数据库版本：%1（目标版本 %2）")
+        .arg(currentVersion.isEmpty() ? QStringLiteral("未知") : currentVersion, requiredVersion(kind)));
 }
 
 bool SchemaManager::validateCurrentSchema(const SqliteConnection &connection, DatabaseKind kind,

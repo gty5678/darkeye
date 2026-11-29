@@ -1,3 +1,4 @@
+#include <QCoreApplication>
 #include "project_files_panel.h"
 #include "project_file_tree.h"
 
@@ -79,9 +80,9 @@ ProjectFilesPanel::ProjectFilesPanel(QWidget *parent)
         fileActionsLayout->addWidget(button);
         return button;
     };
-    auto *addFolder = addFileAction("添加文件夹", "addProjectFolderButton", ProjectIcon::AddFolder);
-    auto *addFile = addFileAction("新建 MD 文件", "newProjectFileButton", ProjectIcon::AddFile);
-    auto *collapse = addFileAction("全部折叠", "collapseFoldersButton", ProjectIcon::Collapse);
+    auto *addFolder = addFileAction(QCoreApplication::translate("MdEdit", "添加文件夹"), "addProjectFolderButton", ProjectIcon::AddFolder);
+    auto *addFile = addFileAction(QCoreApplication::translate("MdEdit", "新建 MD 文件"), "newProjectFileButton", ProjectIcon::AddFile);
+    auto *collapse = addFileAction(QCoreApplication::translate("MdEdit", "全部折叠"), "collapseFoldersButton", ProjectIcon::Collapse);
     fileActionsLayout->addStretch();
     filesLayout->addWidget(fileActions, 0, Qt::AlignTop);
     filesLayout->addWidget(m_tree, 1);
@@ -98,15 +99,15 @@ ProjectFilesPanel::ProjectFilesPanel(QWidget *parent)
         const QString directory = directoryFor(index);
         if (directory.isEmpty()) return;
         QMenu menu(m_tree);
-        auto *create = menu.addAction("新建 Markdown 文件…");
-        auto *folder = menu.addAction("添加文件夹…");
+        auto *create = menu.addAction(QCoreApplication::translate("MdEdit", "新建 Markdown 文件…"));
+        auto *folder = menu.addAction(QCoreApplication::translate("MdEdit", "添加文件夹…"));
         QAction *rename = nullptr;
         QAction *remove = nullptr;
         const QString entry = m_tree->fileModel()->filePath(index);
         if (containsEntry(entry)) {
             menu.addSeparator();
-            rename = menu.addAction("重命名…");
-            remove = menu.addAction("删除…");
+            rename = menu.addAction(QCoreApplication::translate("MdEdit", "重命名…"));
+            remove = menu.addAction(QCoreApplication::translate("MdEdit", "删除…"));
         }
         auto *chosen = menu.exec(m_tree->viewport()->mapToGlobal(position));
         if (chosen == create) requestFile(directory);
@@ -173,14 +174,14 @@ bool ProjectFilesPanel::containsEntry(const QString &path) const
 void ProjectFilesPanel::createFolder(const QString &directory)
 {
     if (directory.isEmpty()) return;
-    auto *dialog = nameDialog(this, "newProjectFolderDialog", "添加文件夹",
-                              QString("在 %1 中新建文件夹").arg(QDir::toNativeSeparators(directory)),
-                              "新建文件夹");
+    auto *dialog = nameDialog(this, "newProjectFolderDialog", QCoreApplication::translate("MdEdit", "添加文件夹"),
+                              QCoreApplication::translate("MdEdit", "在 %1 中新建文件夹").arg(QDir::toNativeSeparators(directory)),
+                              QCoreApplication::translate("MdEdit", "新建文件夹"));
     connect(dialog, &QInputDialog::textValueSelected, this, [this, directory](const QString &input) {
         const QString name = input.trimmed();
         if (!validProjectName(name) || !containsEntry(QDir(directory).filePath(name))
             || !QDir(directory).mkdir(name)) {
-            QMessageBox::warning(this, "无法添加文件夹", "请检查名称是否有效、是否已被使用以及目录是否可写。");
+            QMessageBox::warning(this, QCoreApplication::translate("MdEdit", "无法添加文件夹"), QCoreApplication::translate("MdEdit", "请检查名称是否有效、是否已被使用以及目录是否可写。"));
             return;
         }
         const auto parent = m_tree->fileModel()->index(directory);
@@ -192,20 +193,20 @@ void ProjectFilesPanel::createFolder(const QString &directory)
 void ProjectFilesPanel::requestFile(const QString &directory)
 {
     if (directory.isEmpty()) return;
-    auto *dialog = nameDialog(this, "newMarkdownFileDialog", "新建 Markdown 文件",
-                              QString("在 %1 中新建文件").arg(QDir::toNativeSeparators(directory)),
-                              "未命名.md");
+    auto *dialog = nameDialog(this, "newMarkdownFileDialog", QCoreApplication::translate("MdEdit", "新建 Markdown 文件"),
+                              QCoreApplication::translate("MdEdit", "在 %1 中新建文件").arg(QDir::toNativeSeparators(directory)),
+                              QCoreApplication::translate("MdEdit", "未命名.md"));
     connect(dialog, &QInputDialog::textValueSelected, this, [this, directory](const QString &input) {
         QString name = input.trimmed();
         if (!validProjectName(name)) {
-            QMessageBox::warning(this, "无法新建文件", "请输入有效的文件名。");
+            QMessageBox::warning(this, QCoreApplication::translate("MdEdit", "无法新建文件"), QCoreApplication::translate("MdEdit", "请输入有效的文件名。"));
             return;
         }
         if (!name.endsWith(".md", Qt::CaseInsensitive)
             && !name.endsWith(".markdown", Qt::CaseInsensitive)) name += ".md";
         const QString destination = QDir(directory).filePath(name);
         if (!containsEntry(destination)) {
-            QMessageBox::warning(this, "无法新建文件", "目标必须位于当前项目。");
+            QMessageBox::warning(this, QCoreApplication::translate("MdEdit", "无法新建文件"), QCoreApplication::translate("MdEdit", "目标必须位于当前项目。"));
             return;
         }
         emit createFileRequested(destination);
@@ -218,12 +219,12 @@ bool ProjectFilesPanel::relocateEntry(const QString &source, const QString &dest
     if (source == destination || !containsEntry(source) || !containsEntry(destination)) return false;
     const QFileInfo existing(destination);
     if (existing.exists() || existing.isSymLink()) {
-        QMessageBox::warning(this, title, "目标位置已有同名文件或文件夹。");
+        QMessageBox::warning(this, title, QCoreApplication::translate("MdEdit", "目标位置已有同名文件或文件夹。"));
         return false;
     }
     if (m_beforeEntryChange && !m_beforeEntryChange(source)) return false;
     if (!QDir().rename(source, destination)) {
-        QMessageBox::warning(this, title, "请检查名称和文件夹权限。");
+        QMessageBox::warning(this, title, QCoreApplication::translate("MdEdit", "请检查名称和文件夹权限。"));
         return false;
     }
     emit entryChanged(source, destination);
@@ -235,7 +236,7 @@ void ProjectFilesPanel::moveEntry(const QString &source, const QString &director
     if (!containsEntry(source)) return;
     const QFileInfo entry(source);
     if (!canMoveProjectEntry(entry, directory, QDir(directoryFor({})).canonicalPath())) return;
-    if (!relocateEntry(source, QDir(directory).filePath(entry.fileName()), "无法移动")) return;
+    if (!relocateEntry(source, QDir(directory).filePath(entry.fileName()), QCoreApplication::translate("MdEdit", "无法移动"))) return;
     const auto target = m_tree->fileModel()->index(directory);
     if (target != m_tree->rootIndex()) m_tree->expand(target);
 }
@@ -244,17 +245,17 @@ void ProjectFilesPanel::renameEntry(const QString &entry)
 {
     if (!containsEntry(entry)) return;
     const QFileInfo info(entry);
-    auto *dialog = nameDialog(this, "renameProjectEntryDialog", "重命名",
-                              info.isDir() ? "新文件夹名称：" : "新名称（包含文件扩展名）：",
+    auto *dialog = nameDialog(this, "renameProjectEntryDialog", QCoreApplication::translate("MdEdit", "重命名"),
+                              info.isDir() ? QCoreApplication::translate("MdEdit", "新文件夹名称：") : QCoreApplication::translate("MdEdit", "新名称（包含文件扩展名）："),
                               info.fileName());
     connect(dialog, &QInputDialog::textValueSelected, this, [this, entry](const QString &input) {
         const QString name = input.trimmed();
         if (!validProjectName(name)) {
-            QMessageBox::warning(this, "无法重命名", "请输入有效的名称。");
+            QMessageBox::warning(this, QCoreApplication::translate("MdEdit", "无法重命名"), QCoreApplication::translate("MdEdit", "请输入有效的名称。"));
             return;
         }
         const QString destination = QFileInfo(entry).dir().filePath(name);
-        if (relocateEntry(entry, destination, "无法重命名")) m_tree->selectFile(destination);
+        if (relocateEntry(entry, destination, QCoreApplication::translate("MdEdit", "无法重命名"))) m_tree->selectFile(destination);
     });
     dialog->open();
 }
@@ -264,14 +265,14 @@ void ProjectFilesPanel::trashEntry(const QString &entry)
     if (!containsEntry(entry)) return;
     const QFileInfo info(entry);
     const QString question = info.isDir() && !info.isSymLink()
-        ? QString("将文件夹「%1」及其全部内容移到废纸篓？").arg(info.fileName())
-        : QString("将「%1」移到废纸篓？").arg(info.fileName());
-    if (QMessageBox::question(this, "删除", question, QMessageBox::Yes | QMessageBox::Cancel,
+        ? QCoreApplication::translate("MdEdit", "将文件夹「%1」及其全部内容移到废纸篓？").arg(info.fileName())
+        : QCoreApplication::translate("MdEdit", "将「%1」移到废纸篓？").arg(info.fileName());
+    if (QMessageBox::question(this, QCoreApplication::translate("MdEdit", "删除"), question, QMessageBox::Yes | QMessageBox::Cancel,
                               QMessageBox::Cancel) != QMessageBox::Yes) return;
     if (!containsEntry(entry) || (m_beforeEntryChange && !m_beforeEntryChange(entry))) return;
     QFile file(entry);
     if (!file.moveToTrash()) {
-        QMessageBox::warning(this, "无法移到废纸篓", file.errorString());
+        QMessageBox::warning(this, QCoreApplication::translate("MdEdit", "无法移到废纸篓"), file.errorString());
         return;
     }
     emit entryChanged(entry, {});

@@ -11,6 +11,7 @@
 #include "darkeye_ui/components/TokenViews.h"
 #include "darkeye_ui/theme/ThemeService.h"
 
+#include <QCoreApplication>
 #include <QComboBox>
 #include <QEvent>
 #include <QFileDialog>
@@ -33,6 +34,8 @@
 #include <QTableWidgetItem>
 #include <QVBoxLayout>
 
+#include <algorithm>
+
 namespace darkeye
 {
 
@@ -49,7 +52,7 @@ public:
                           const QModelIndex &) const override
     {
         auto *combo = new DesignComboBox(parent);
-        combo->addItem(QStringLiteral("请选择制作商"), 0);
+        combo->addItem(QCoreApplication::translate("Darkeye", "请选择制作商"), 0);
         for (const auto &maker : m_makers)
             if (maker.id > 0)
                 combo->addItem(maker.chineseName.isEmpty() ? maker.japaneseName : maker.chineseName,
@@ -83,7 +86,7 @@ public:
                         QWidget *parent)
         : QDialog(parent)
     {
-        setWindowTitle(QStringLiteral("重定向片商"));
+        setWindowTitle(QCoreApplication::translate("Darkeye", "重定向片商"));
         setModal(true);
         setMinimumWidth(620);
 
@@ -91,8 +94,8 @@ public:
         auto *form = new QFormLayout;
         m_source = new DesignComboBox(this);
         m_target = new DesignComboBox(this);
-        m_source->addItem(QStringLiteral("请选择被重定向片商"), QVariant());
-        m_target->addItem(QStringLiteral("请选择保留片商"), QVariant());
+        m_source->addItem(QCoreApplication::translate("Darkeye", "请选择被重定向片商"), QVariant());
+        m_target->addItem(QCoreApplication::translate("Darkeye", "请选择保留片商"), QVariant());
         for (const ReferenceRecord &maker : makers)
         {
             const QString name = maker.chineseName.trimmed().isEmpty()
@@ -103,15 +106,15 @@ public:
             m_target->addItem(displayName, maker.id);
         }
         m_source->setCurrentIndex(qMax(0, m_source->findData(selectedSourceId)));
-        form->addRow(QStringLiteral("被重定向片商"), m_source);
-        form->addRow(QStringLiteral("保留片商"), m_target);
+        form->addRow(QCoreApplication::translate("Darkeye", "被重定向片商"), m_source);
+        form->addRow(QCoreApplication::translate("Darkeye", "保留片商"), m_target);
         layout->addLayout(form);
 
         auto *buttons = new QHBoxLayout;
         buttons->addStretch();
-        auto *confirmButton = new DesignButton(QStringLiteral("确定"), this);
+        auto *confirmButton = new DesignButton(QCoreApplication::translate("Darkeye", "确定"), this);
         confirmButton->setVariant(QStringLiteral("primary"));
-        auto *cancelButton = new DesignButton(QStringLiteral("取消"), this);
+        auto *cancelButton = new DesignButton(QCoreApplication::translate("Darkeye", "取消"), this);
         buttons->addWidget(confirmButton);
         buttons->addWidget(cancelButton);
         layout->addLayout(buttons);
@@ -145,10 +148,10 @@ void MakerManagementWidget::lazyLoad()
     auto *splitter = new QSplitter(Qt::Horizontal, this);
     m_prefixTable = new TokenTableWidget(0, 3, splitter);
     m_prefixTable->setHorizontalHeaderLabels(
-        {QStringLiteral("番号前缀"), QStringLiteral("制作商"), QStringLiteral("ID")});
+        {QCoreApplication::translate("Darkeye", "番号前缀"), QCoreApplication::translate("Darkeye", "制作商"), QStringLiteral("ID")});
     m_makerTable = new TokenTableWidget(0, 4, splitter);
     m_makerTable->setHorizontalHeaderLabels(
-        {QStringLiteral("中文名"), QStringLiteral("日文名"), QStringLiteral("别名"), QStringLiteral("ID")});
+        {QCoreApplication::translate("Darkeye", "中文名"), QCoreApplication::translate("Darkeye", "日文名"), QCoreApplication::translate("Darkeye", "别名"), QStringLiteral("ID")});
     constexpr int minimumVisibleRows = 5;
     for (QTableWidget *table : {m_prefixTable, m_makerTable})
     {
@@ -174,20 +177,20 @@ void MakerManagementWidget::lazyLoad()
     auto *searchLayout = new QHBoxLayout;
     m_search = new DesignLineEdit(this);
     m_search->setProperty("makerControlId", QStringLiteral("MakerManagementSearch"));
-    m_search->setAccessibleName(QStringLiteral("搜索当前表格"));
-    m_search->setPlaceholderText(QStringLiteral("搜索"));
+    m_search->setAccessibleName(QCoreApplication::translate("Darkeye", "搜索当前表格"));
+    m_search->setPlaceholderText(QCoreApplication::translate("Darkeye", "搜索"));
     m_search->setClearButtonEnabled(true);
     m_search->setFixedWidth(200);
     m_search->installEventFilter(this);
-    m_searchResult = new DesignLabel(QStringLiteral("无搜索结果"), this);
+    m_searchResult = new DesignLabel(QCoreApplication::translate("Darkeye", "无搜索结果"), this);
     m_searchResult->setProperty("makerControlId", QStringLiteral("MakerManagementSearchResult"));
     m_searchResult->setFixedWidth(70);
     m_previousSearch = new IconButton(QStringLiteral("arrow_up"), &m_themes, this);
     m_nextSearch = new IconButton(QStringLiteral("arrow_down"), &m_themes, this);
-    m_previousSearch->setAccessibleName(QStringLiteral("上一个搜索结果"));
-    m_nextSearch->setAccessibleName(QStringLiteral("下一个搜索结果"));
-    m_previousSearch->setToolTip(QStringLiteral("向前搜索(Shift+Enter)"));
-    m_nextSearch->setToolTip(QStringLiteral("向后搜索(Enter)"));
+    m_previousSearch->setAccessibleName(QCoreApplication::translate("Darkeye", "上一个搜索结果"));
+    m_nextSearch->setAccessibleName(QCoreApplication::translate("Darkeye", "下一个搜索结果"));
+    m_previousSearch->setToolTip(QCoreApplication::translate("Darkeye", "向前搜索(Shift+Enter)"));
+    m_nextSearch->setToolTip(QCoreApplication::translate("Darkeye", "向后搜索(Enter)"));
     m_previousSearch->setEnabled(false);
     m_nextSearch->setEnabled(false);
     searchLayout->addWidget(m_search);
@@ -212,16 +215,16 @@ void MakerManagementWidget::lazyLoad()
         button->setToolTip(toolTip);
         return button;
     };
-    auto *newButton = iconButton(QStringLiteral("list_plus"), QStringLiteral("新增行"));
-    auto *removeButton = iconButton(QStringLiteral("list_x"), QStringLiteral("删除行"));
-    auto *saveButton = iconButton(QStringLiteral("save"), QStringLiteral("保存修改"));
-    auto *revertButton = iconButton(QStringLiteral("eraser"), QStringLiteral("撤销修改"));
-    auto *refreshButton = iconButton(QStringLiteral("refresh"), QStringLiteral("读数据库数据"));
+    auto *newButton = iconButton(QStringLiteral("list_plus"), QCoreApplication::translate("Darkeye", "新增行"));
+    auto *removeButton = iconButton(QStringLiteral("list_x"), QCoreApplication::translate("Darkeye", "删除行"));
+    auto *saveButton = iconButton(QStringLiteral("save"), QCoreApplication::translate("Darkeye", "保存修改"));
+    auto *revertButton = iconButton(QStringLiteral("eraser"), QCoreApplication::translate("Darkeye", "撤销修改"));
+    auto *refreshButton = iconButton(QStringLiteral("refresh"), QCoreApplication::translate("Darkeye", "读数据库数据"));
     auto *exportButton = iconButton(QStringLiteral("arrow_up_to_line"),
-                                    QStringLiteral("导出片商前缀到 JSON 文件"));
+                                    QCoreApplication::translate("Darkeye", "导出片商前缀到 JSON 文件"));
     auto *importButton = iconButton(QStringLiteral("arrow_down_to_line"),
-                                    QStringLiteral("从 JSON 文件导入片商前缀"));
-    auto *redirectButton = iconButton(QStringLiteral("share_2"), QStringLiteral("重定向片商"));
+                                    QCoreApplication::translate("Darkeye", "从 JSON 文件导入片商前缀"));
+    auto *redirectButton = iconButton(QStringLiteral("share_2"), QCoreApplication::translate("Darkeye", "重定向片商"));
     for (QPushButton *button : {newButton, removeButton, saveButton, revertButton, refreshButton,
                                 exportButton, importButton})
         buttons->addWidget(button);
@@ -235,18 +238,18 @@ void MakerManagementWidget::lazyLoad()
     auto *prefixForm = new QFormLayout;
     m_prefix = new DesignLineEdit(this);
     m_prefixMaker = new DesignComboBox(this);
-    prefixForm->addRow(new DesignLabel(QStringLiteral("番号前缀"), this), m_prefix);
-    prefixForm->addRow(new DesignLabel(QStringLiteral("制作商"), this), m_prefixMaker);
+    prefixForm->addRow(new DesignLabel(QCoreApplication::translate("Darkeye", "番号前缀"), this), m_prefix);
+    prefixForm->addRow(new DesignLabel(QCoreApplication::translate("Darkeye", "制作商"), this), m_prefixMaker);
     auto *makerForm = new QFormLayout;
     m_chineseName = new DesignLineEdit(this);
     m_japaneseName = new DesignLineEdit(this);
     m_aliases = new DesignLineEdit(this);
     m_detail = new DesignPlainTextEdit(this);
     m_detail->setMaximumHeight(80);
-    makerForm->addRow(new DesignLabel(QStringLiteral("中文名"), this), m_chineseName);
-    makerForm->addRow(new DesignLabel(QStringLiteral("日文名"), this), m_japaneseName);
-    makerForm->addRow(new DesignLabel(QStringLiteral("别名"), this), m_aliases);
-    makerForm->addRow(new DesignLabel(QStringLiteral("说明"), this), m_detail);
+    makerForm->addRow(new DesignLabel(QCoreApplication::translate("Darkeye", "中文名"), this), m_chineseName);
+    makerForm->addRow(new DesignLabel(QCoreApplication::translate("Darkeye", "日文名"), this), m_japaneseName);
+    makerForm->addRow(new DesignLabel(QCoreApplication::translate("Darkeye", "别名"), this), m_aliases);
+    makerForm->addRow(new DesignLabel(QCoreApplication::translate("Darkeye", "说明"), this), m_detail);
     forms->addLayout(prefixForm, 1);
     forms->addLayout(makerForm, 1);
     root->addLayout(forms);
@@ -345,6 +348,9 @@ void MakerManagementWidget::reloadTables(bool prefixes, bool makers)
     if (makers)
     {
         m_makers = makerRecords;
+        std::sort(m_makers.begin(), m_makers.end(), [](const ReferenceRecord &left, const ReferenceRecord &right) {
+            return left.id < right.id;
+        });
         m_dirtyMakers.clear();
         m_removedMakers.clear();
         m_currentMakerId = 0;
@@ -376,7 +382,7 @@ void MakerManagementWidget::refreshMakerChoices()
     for (QComboBox *combo : {m_prefixMaker})
     {
         combo->clear();
-        combo->addItem(QStringLiteral("请选择制作商"), QVariant());
+        combo->addItem(QCoreApplication::translate("Darkeye", "请选择制作商"), QVariant());
         for (const ReferenceRecord &maker : m_makers)
         {
             if (maker.id <= 0) continue;
@@ -442,8 +448,8 @@ void MakerManagementWidget::performSearch(bool selectFirst)
     m_nextSearch->setEnabled(hasResults);
     if (!hasResults)
     {
-        m_searchResult->setText(query.isEmpty() ? QStringLiteral("无搜索结果")
-                                               : QStringLiteral("无匹配结果"));
+        m_searchResult->setText(query.isEmpty() ? QCoreApplication::translate("Darkeye", "无搜索结果")
+                                               : QCoreApplication::translate("Darkeye", "无匹配结果"));
         return;
     }
     if (selectFirst)
@@ -453,8 +459,8 @@ void MakerManagementWidget::performSearch(bool selectFirst)
     }
     m_searchIndex = m_searchRows.indexOf(table->currentRow());
     m_searchResult->setText(m_searchIndex >= 0
-        ? QStringLiteral("结果 %1/%2").arg(m_searchIndex + 1).arg(m_searchRows.size())
-        : QStringLiteral("找到 %1 个结果").arg(m_searchRows.size()));
+        ? QCoreApplication::translate("Darkeye", "结果 %1/%2").arg(m_searchIndex + 1).arg(m_searchRows.size())
+        : QCoreApplication::translate("Darkeye", "找到 %1 个结果").arg(m_searchRows.size()));
 }
 
 void MakerManagementWidget::navigateSearch(int direction)
@@ -473,7 +479,7 @@ void MakerManagementWidget::navigateSearch(int direction)
     table->setCurrentCell(row, 0);
     table->selectRow(row);
     table->scrollToItem(table->item(row, 0), QAbstractItemView::PositionAtCenter);
-    m_searchResult->setText(QStringLiteral("结果 %1/%2")
+    m_searchResult->setText(QCoreApplication::translate("Darkeye", "结果 %1/%2")
                                 .arg(m_searchIndex + 1).arg(m_searchRows.size()));
 }
 
@@ -662,7 +668,7 @@ void MakerManagementWidget::removeCurrent()
     const int row = table->currentRow();
     if (row < 0)
     {
-        Toast::showWarning(window(), QStringLiteral("请先选择要删除的行"), &m_themes);
+        Toast::showWarning(window(), QCoreApplication::translate("Darkeye", "请先选择要删除的行"), &m_themes);
         return;
     }
     QScopedValueRollback<bool> loading(m_loading, true);
@@ -710,11 +716,11 @@ void MakerManagementWidget::redirectMaker()
     const qint64 target = dialog.targetId();
     if (source <= 0 || target <= 0 || source == target)
     {
-        Toast::showWarning(window(), QStringLiteral("请选择两个不同的制作商"), &m_themes);
+        Toast::showWarning(window(), QCoreApplication::translate("Darkeye", "请选择两个不同的制作商"), &m_themes);
         return;
     }
-    if (QMessageBox::question(this, QStringLiteral("确认重定向"),
-                              QStringLiteral("作品和前缀映射将转移到保留的制作商。")) != QMessageBox::Yes)
+    if (QMessageBox::question(this, QCoreApplication::translate("Darkeye", "确认重定向"),
+                              QCoreApplication::translate("Darkeye", "作品和前缀映射将转移到保留的制作商。")) != QMessageBox::Yes)
         return;
     QString error;
     if (!m_repository.redirect(ReferenceKind::Maker, source, target, &error))
@@ -729,11 +735,11 @@ void MakerManagementWidget::redirectMaker()
 
 void MakerManagementWidget::importJson()
 {
-    const QString path = QFileDialog::getOpenFileName(this, QStringLiteral("选择片商前缀 JSON 文件"),
+    const QString path = QFileDialog::getOpenFileName(this, QCoreApplication::translate("Darkeye", "选择片商前缀 JSON 文件"),
                                                        {}, QStringLiteral("JSON Files (*.json)"));
     if (path.isEmpty()) return;
-    if (QMessageBox::question(this, QStringLiteral("确认导入"),
-                              QStringLiteral("导入会覆盖当前片商和前缀映射。是否继续？")) != QMessageBox::Yes)
+    if (QMessageBox::question(this, QCoreApplication::translate("Darkeye", "确认导入"),
+                              QCoreApplication::translate("Darkeye", "导入会覆盖当前片商和前缀映射。是否继续？")) != QMessageBox::Yes)
         return;
     QString error;
     if (!m_jsonService.importFromFile(ReferenceKind::Maker, path, &error))
@@ -748,7 +754,7 @@ void MakerManagementWidget::importJson()
 
 void MakerManagementWidget::exportJson()
 {
-    QString path = QFileDialog::getSaveFileName(this, QStringLiteral("选择导出 JSON 文件"),
+    QString path = QFileDialog::getSaveFileName(this, QCoreApplication::translate("Darkeye", "选择导出 JSON 文件"),
                                                 QStringLiteral("maker_prefix.json"),
                                                 QStringLiteral("JSON Files (*.json)"));
     if (path.isEmpty()) return;
@@ -759,7 +765,7 @@ void MakerManagementWidget::exportJson()
         Toast::showError(window(), error, &m_themes);
         return;
     }
-    Toast::showSuccess(window(), QStringLiteral("片商前缀已导出"), &m_themes);
+    Toast::showSuccess(window(), QCoreApplication::translate("Darkeye", "片商前缀已导出"), &m_themes);
 }
 
 ReferenceRecord MakerManagementWidget::makerRecord() const

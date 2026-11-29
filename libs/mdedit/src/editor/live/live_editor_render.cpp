@@ -1,3 +1,4 @@
+#include <QCoreApplication>
 #include "../live_editor.h"
 #include "../../markdown/scanner.h"
 #include "../../markdown/renderer.h"
@@ -67,13 +68,13 @@ const QTextDocument *LiveEditor::renderedDocument(const QString &text,bool joine
             QPainter painter(&image);painter.scale(double(raster.width())/width,double(raster.height())/height);painter.setFont(font());painter.setPen(mdedit::themeColor(theme,QPalette::Text,QColor("#524960")));
             painter.save();
             QFont titleFont=font();titleFont.setBold(true);painter.setFont(titleFont);
-            const QString title=resource->alt.trimmed().isEmpty()?(pdf?QStringLiteral("PDF 文档"):csv?QStringLiteral("CSV 表格"):QFileInfo(resolved.path()).fileName()):resource->alt;
+            const QString title=resource->alt.trimmed().isEmpty()?(pdf?QCoreApplication::translate("MdEdit", "PDF 文档"):csv?QCoreApplication::translate("MdEdit", "CSV 表格"):QFileInfo(resolved.path()).fileName()):resource->alt;
             if(!picture)painter.drawText(QRectF(12,8,width-24,28),Qt::AlignVCenter|Qt::TextSingleLine,
                 QFontMetricsF(titleFont).elidedText(title,Qt::ElideRight,width-24));
             painter.restore();
             const QRectF content=picture?QRectF(0,0,width,height):QRectF(12,42,width-24,height-54);
             if(snapshot)mdedit::paintResource(painter,*snapshot,content,theme);
-            else painter.drawText(content,Qt::AlignCenter,pdf?"PDF 正在加载…":csv?"CSV 正在加载…":textResource?"文本正在加载…":"图片正在加载…");
+            else painter.drawText(content,Qt::AlignCenter,pdf?QCoreApplication::translate("MdEdit", "PDF 正在加载…"):csv?QCoreApplication::translate("MdEdit", "CSV 正在加载…"):textResource?QCoreApplication::translate("MdEdit", "文本正在加载…"):QCoreApplication::translate("MdEdit", "图片正在加载…"));
             painter.end();
             const QUrl imageUrl((pdf?"pdf-":csv?"csv-":textResource?"text-":"image-")+state+":/"+QString::number(qHash(resourceKey+text+(resident?"resident":"placeholder"))));
             rendered->addResource(QTextDocument::ImageResource,imageUrl,image);

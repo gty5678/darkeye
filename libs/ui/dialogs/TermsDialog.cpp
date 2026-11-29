@@ -4,7 +4,9 @@
 #include "darkeye_ui/components/DesignLabel.h"
 #include "darkeye_ui/theme/IconProvider.h"
 
+#include <QCoreApplication>
 #include <QHBoxLayout>
+#include <QScrollArea>
 #include <QVBoxLayout>
 
 namespace darkeye
@@ -13,17 +15,17 @@ namespace darkeye
 TermsDialog::TermsDialog(QWidget *parent) : QDialog(parent)
 {
     setObjectName(QStringLiteral("TermsDialog"));
-    setWindowTitle(QStringLiteral("用户使用条款"));
+    setWindowTitle(QCoreApplication::translate("Darkeye", "用户使用条款"));
     setWindowIcon(IconProvider::builtIn(QStringLiteral("house")));
     setModal(true);
-    setFixedSize(500, 400);
+    resize(540, 470);
 
     auto *layout = new QVBoxLayout(this);
     auto *text = new DesignLabel({}, this);
     text->setObjectName(QStringLiteral("TermsText"));
     text->setTextFormat(Qt::RichText);
     text->setWordWrap(true);
-    text->setText(QStringLiteral(
+    text->setText(QCoreApplication::translate("Darkeye",
         "<h3>欢迎使用 <b>暗之眼</b>！</h3>"
         "<p>—— 帮助你在黑暗界中睁开一只眼，探索广阔的暗黑界。</p>"
         "<p><b>在使用前，请仔细阅读以下使用条款：</b></p>"
@@ -43,13 +45,17 @@ TermsDialog::TermsDialog(QWidget *parent) : QDialog(parent)
         "<li>若用户不同意上述条款任意一条，请勿使用本软件。</li>"
         "</ol>"
         "<p>点击 <b>“我同意”</b> 表示您已阅读并接受以上内容。</p>"));
-    layout->addWidget(text, 1);
+    auto *scrollArea = new QScrollArea(this);
+    scrollArea->setFrameShape(QFrame::NoFrame);
+    scrollArea->setWidgetResizable(true);
+    scrollArea->setWidget(text);
+    layout->addWidget(scrollArea, 1);
 
     auto *buttons = new QHBoxLayout;
-    auto *agree = new DesignButton(QStringLiteral("我同意"), this);
+    auto *agree = new DesignButton(QCoreApplication::translate("Darkeye", "我同意"), this);
     agree->setObjectName(QStringLiteral("TermsAgreeButton"));
     agree->setVariant(QStringLiteral("primary"));
-    auto *disagree = new DesignButton(QStringLiteral("不同意"), this);
+    auto *disagree = new DesignButton(QCoreApplication::translate("Darkeye", "不同意"), this);
     disagree->setObjectName(QStringLiteral("TermsDisagreeButton"));
     buttons->addWidget(agree);
     buttons->addWidget(disagree);

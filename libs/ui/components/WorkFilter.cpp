@@ -86,11 +86,11 @@ WorkFilter::WorkFilter(QSqlDatabase database, QSqlDatabase privateDatabase,
 
 void WorkFilter::setupScopeSelector(QComboBox &selector, int initialScope)
 {
-    selector.addItem(QStringLiteral("公共库范围"), static_cast<int>(Scope::Public));
-    selector.addItem(QStringLiteral("收藏库范围"), static_cast<int>(Scope::Favorites));
-    selector.addItem(QStringLiteral("收藏未观看"), static_cast<int>(Scope::UnwatchedFavorites));
-    selector.addItem(QStringLiteral("已撸过"), static_cast<int>(Scope::Watched));
-    selector.addItem(QStringLiteral("本地有视频"), static_cast<int>(Scope::LocalVideo));
+    selector.addItem(QCoreApplication::translate("Darkeye", "公共库范围"), static_cast<int>(Scope::Public));
+    selector.addItem(QCoreApplication::translate("Darkeye", "收藏库范围"), static_cast<int>(Scope::Favorites));
+    selector.addItem(QCoreApplication::translate("Darkeye", "收藏未观看"), static_cast<int>(Scope::UnwatchedFavorites));
+    selector.addItem(QCoreApplication::translate("Darkeye", "已撸过"), static_cast<int>(Scope::Watched));
+    selector.addItem(QCoreApplication::translate("Darkeye", "本地有视频"), static_cast<int>(Scope::LocalVideo));
 
     const int index = selector.findData(initialScope);
     selector.setCurrentIndex(index >= 0 ? index : selector.findData(static_cast<int>(Scope::Public)));
@@ -98,30 +98,30 @@ void WorkFilter::setupScopeSelector(QComboBox &selector, int initialScope)
 
 void WorkFilter::setupSortSelector(QComboBox &selector, int initialSortOrder)
 {
-    selector.addItem(QStringLiteral("随机顺序"), static_cast<int>(WorkSortOrder::Random));
-    selector.addItem(QStringLiteral("添加逆序"),
+    selector.addItem(QCoreApplication::translate("Darkeye", "随机顺序"), static_cast<int>(WorkSortOrder::Random));
+    selector.addItem(QCoreApplication::translate("Darkeye", "添加逆序"),
                      static_cast<int>(WorkSortOrder::CreatedDescending));
-    selector.addItem(QStringLiteral("添加顺序"),
+    selector.addItem(QCoreApplication::translate("Darkeye", "添加顺序"),
                      static_cast<int>(WorkSortOrder::CreatedAscending));
-    selector.addItem(QStringLiteral("番号顺序"),
+    selector.addItem(QCoreApplication::translate("Darkeye", "番号顺序"),
                      static_cast<int>(WorkSortOrder::SerialAscending));
-    selector.addItem(QStringLiteral("番号逆序"),
+    selector.addItem(QCoreApplication::translate("Darkeye", "番号逆序"),
                      static_cast<int>(WorkSortOrder::SerialDescending));
-    selector.addItem(QStringLiteral("制作商顺序"),
+    selector.addItem(QCoreApplication::translate("Darkeye", "制作商顺序"),
                      static_cast<int>(WorkSortOrder::MakerAscending));
-    selector.addItem(QStringLiteral("制作商逆序"),
+    selector.addItem(QCoreApplication::translate("Darkeye", "制作商逆序"),
                      static_cast<int>(WorkSortOrder::MakerDescending));
-    selector.addItem(QStringLiteral("更新时间顺序"),
+    selector.addItem(QCoreApplication::translate("Darkeye", "更新时间顺序"),
                      static_cast<int>(WorkSortOrder::UpdatedAscending));
-    selector.addItem(QStringLiteral("更新时间逆序"),
+    selector.addItem(QCoreApplication::translate("Darkeye", "更新时间逆序"),
                      static_cast<int>(WorkSortOrder::UpdatedDescending));
-    selector.addItem(QStringLiteral("发布时间逆序"),
+    selector.addItem(QCoreApplication::translate("Darkeye", "发布时间逆序"),
                      static_cast<int>(WorkSortOrder::ReleaseDateDescending));
-    selector.addItem(QStringLiteral("发布时间顺序"),
+    selector.addItem(QCoreApplication::translate("Darkeye", "发布时间顺序"),
                      static_cast<int>(WorkSortOrder::ReleaseDateAscending));
-    selector.addItem(QStringLiteral("拍摄年龄顺序"),
+    selector.addItem(QCoreApplication::translate("Darkeye", "拍摄年龄顺序"),
                      static_cast<int>(WorkSortOrder::ActressAgeAscending));
-    selector.addItem(QStringLiteral("拍摄年龄逆序"),
+    selector.addItem(QCoreApplication::translate("Darkeye", "拍摄年龄逆序"),
                      static_cast<int>(WorkSortOrder::ActressAgeDescending));
     const int index = selector.findData(initialSortOrder);
     selector.setCurrentIndex(index >= 0 ? index
@@ -152,7 +152,7 @@ bool WorkFilter::flush()
 
 void WorkFilter::updateCount(int total)
 {
-    m_countLabel->setText(QStringLiteral("过滤总数:%1").arg(total));
+    m_countLabel->setText(QCoreApplication::translate("Darkeye", "过滤总数:%1").arg(total));
 }
 
 void WorkFilter::applyFilters()
@@ -263,7 +263,7 @@ void WorkFilter::buildUi()
     filters->setSpacing(6);
     filters->setLabelAlignment(Qt::AlignRight | Qt::AlignVCenter);
     filters->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
-    m_moreFilters = new TokenCollapsibleSection(QStringLiteral("更多筛选"), &m_themeService,
+    m_moreFilters = new TokenCollapsibleSection(QCoreApplication::translate("Darkeye", "更多筛选"), &m_themeService,
                                                 filterContent);
     // Paint the borderless section directly so field edges cannot be sampled as its frame.
     m_moreFilters->setObjectName(QStringLiteral("WorkMoreFilters"));
@@ -340,13 +340,13 @@ void WorkFilter::buildUi()
     refreshButton->setProperty("workControlId", QStringLiteral("WorkRefreshButton"));
     refreshButton->setIconPixelSize(24);
     refreshButton->setButtonPixelSize(24);
-    refreshButton->setToolTip(QStringLiteral("刷新作品"));
+    refreshButton->setToolTip(QCoreApplication::translate("Darkeye", "刷新作品"));
 
     auto *clearButton = new ShakeButton(QStringLiteral("eraser"), &m_themeService, filterBar);
     clearButton->setProperty("workControlId", QStringLiteral("WorkClearButton"));
     clearButton->setIconPixelSize(24);
     clearButton->setButtonPixelSize(24);
-    clearButton->setToolTip(QStringLiteral("清空筛选"));
+    clearButton->setToolTip(QCoreApplication::translate("Darkeye", "清空筛选"));
 
     m_countLabel = new DesignLabel({}, filterBar);
     m_countLabel->setProperty("workControlId", QStringLiteral("WorkCountLabel"));
@@ -363,19 +363,19 @@ void WorkFilter::buildUi()
     m_scopeSelector->setProperty("compactFilter", true);
     m_scopeSelector->setProperty("workControlId", QStringLiteral("WorkScopeSelector"));
     setupScopeSelector(*m_scopeSelector, appSettings.workFilterInitialScope);
-    m_scopeSelector->setToolTip(QStringLiteral("选择公共库、收藏、观看记录或本地视频范围"));
-    addFilter(filters, QStringLiteral("范围"), m_scopeSelector);
-    addFilter(filters, QStringLiteral("排序"), m_sortSelector);
-    addFilter(filters, QStringLiteral("番号"), m_serialFilter);
-    addFilter(filters, QStringLiteral("女优"), m_actressFilter);
-    addFilter(moreFilters, QStringLiteral("标题包含"), m_titleFilter);
-    addFilter(moreFilters, QStringLiteral("故事包含"), m_storyFilter);
-    addFilter(moreFilters, QStringLiteral("笔记包含"), m_searchInput);
-    addFilter(moreFilters, QStringLiteral("导演"), m_directorFilter);
-    addFilter(moreFilters, QStringLiteral("男优"), m_actorFilter);
-    addFilter(moreFilters, QStringLiteral("片商"), m_makerFilter);
-    addFilter(moreFilters, QStringLiteral("厂牌"), m_labelFilter);
-    addFilter(moreFilters, QStringLiteral("系列"), m_seriesFilter);
+    m_scopeSelector->setToolTip(QCoreApplication::translate("Darkeye", "选择公共库、收藏、观看记录或本地视频范围"));
+    addFilter(filters, QCoreApplication::translate("Darkeye", "范围"), m_scopeSelector);
+    addFilter(filters, QCoreApplication::translate("Darkeye", "排序"), m_sortSelector);
+    addFilter(filters, QCoreApplication::translate("Darkeye", "番号"), m_serialFilter);
+    addFilter(filters, QCoreApplication::translate("Darkeye", "女优"), m_actressFilter);
+    addFilter(moreFilters, QCoreApplication::translate("Darkeye", "标题包含"), m_titleFilter);
+    addFilter(moreFilters, QCoreApplication::translate("Darkeye", "故事包含"), m_storyFilter);
+    addFilter(moreFilters, QCoreApplication::translate("Darkeye", "笔记包含"), m_searchInput);
+    addFilter(moreFilters, QCoreApplication::translate("Darkeye", "导演"), m_directorFilter);
+    addFilter(moreFilters, QCoreApplication::translate("Darkeye", "男优"), m_actorFilter);
+    addFilter(moreFilters, QCoreApplication::translate("Darkeye", "片商"), m_makerFilter);
+    addFilter(moreFilters, QCoreApplication::translate("Darkeye", "厂牌"), m_labelFilter);
+    addFilter(moreFilters, QCoreApplication::translate("Darkeye", "系列"), m_seriesFilter);
     filters->addRow(m_moreFilters);
     auto *toolbar = new QHBoxLayout;
     toolbar->addStretch();
@@ -564,7 +564,7 @@ void WorkFilter::reloadReferenceOptions()
     SqliteConnection connection;
     if (!connection.open(m_database.databaseName(), true, &errorMessage))
     {
-        ToastNotification::showMessage(window(), QStringLiteral("刷新筛选项失败：%1").arg(errorMessage),
+        ToastNotification::showMessage(window(), QCoreApplication::translate("Darkeye", "刷新筛选项失败：%1").arg(errorMessage),
                                        ToastNotification::Level::Error, 4000, &m_themeService);
         return;
     }

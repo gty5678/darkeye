@@ -2,6 +2,7 @@
 
 #include "graph_view/MsdfFontAtlas.h"
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFileInfo>
@@ -49,7 +50,7 @@ void MsdfFontAtlasTest::parallelMatchesSerial()
     characters.append(QStringLiteral("   AV AV"));
     const char32_t missing[] = {0x10ffff};
     characters.append(QString::fromUcs4(missing, 1));
-    const QStringList labels{characters, QStringLiteral("重复标签"), characters};
+    const QStringList labels{characters, QCoreApplication::translate("Darkeye", "重复标签"), characters};
     MsdfFontAtlas::AtlasData serial;
     MsdfFontAtlas::AtlasData parallel;
     QString error;

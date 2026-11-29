@@ -4,6 +4,7 @@
 #include "darkeye_ui/components/DesignLabel.h"
 #include "darkeye_ui/components/IconButton.h"
 
+#include <QCoreApplication>
 #include <QAbstractItemModel>
 #include <QHBoxLayout>
 #include <QKeyEvent>
@@ -17,19 +18,19 @@ ModelSearchBar::ModelSearchBar(QTableView *table, ThemeService &themes, QWidget 
     m_input = new DesignLineEdit(this);
     m_input->setFixedWidth(200);
     m_input->setClearButtonEnabled(true);
-    m_input->setPlaceholderText(QStringLiteral("搜索"));
-    m_input->setAccessibleName(QStringLiteral("搜索表格"));
+    m_input->setPlaceholderText(QCoreApplication::translate("Darkeye", "搜索"));
+    m_input->setAccessibleName(QCoreApplication::translate("Darkeye", "搜索表格"));
     m_input->installEventFilter(this);
-    m_result = new DesignLabel(QStringLiteral("无搜索结果"), this);
+    m_result = new DesignLabel(QCoreApplication::translate("Darkeye", "无搜索结果"), this);
     m_result->setFixedWidth(70);
     m_previous = new IconButton(QStringLiteral("arrow_up"), &themes, this);
     m_next = new IconButton(QStringLiteral("arrow_down"), &themes, this);
-    m_previous->setWhatsThis(QStringLiteral("向前搜索"));
-    m_next->setWhatsThis(QStringLiteral("向后搜索"));
-    m_previous->setToolTip(QStringLiteral("向前搜索(Shift+Enter)"));
-    m_next->setToolTip(QStringLiteral("向后搜索(Enter)"));
-    m_previous->setAccessibleName(QStringLiteral("上一个搜索结果"));
-    m_next->setAccessibleName(QStringLiteral("下一个搜索结果"));
+    m_previous->setWhatsThis(QCoreApplication::translate("Darkeye", "向前搜索"));
+    m_next->setWhatsThis(QCoreApplication::translate("Darkeye", "向后搜索"));
+    m_previous->setToolTip(QCoreApplication::translate("Darkeye", "向前搜索(Shift+Enter)"));
+    m_next->setToolTip(QCoreApplication::translate("Darkeye", "向后搜索(Enter)"));
+    m_previous->setAccessibleName(QCoreApplication::translate("Darkeye", "上一个搜索结果"));
+    m_next->setAccessibleName(QCoreApplication::translate("Darkeye", "下一个搜索结果"));
     m_previous->setEnabled(false);
     m_next->setEnabled(false);
     layout->addWidget(m_input);
@@ -67,8 +68,8 @@ void ModelSearchBar::search()
             }
     m_previous->setEnabled(!m_matches.isEmpty());
     m_next->setEnabled(!m_matches.isEmpty());
-    m_result->setText(needle.isEmpty() ? QStringLiteral("无搜索结果")
-                                     : QStringLiteral("无匹配结果"));
+    m_result->setText(needle.isEmpty() ? QCoreApplication::translate("Darkeye", "无搜索结果")
+                                     : QCoreApplication::translate("Darkeye", "无匹配结果"));
     navigate(1);
 }
 
@@ -81,7 +82,7 @@ void ModelSearchBar::navigate(int direction)
     m_table->selectRow(index.row());
     m_table->scrollTo(m_table->model()->index(index.row(), 0),
                       QAbstractItemView::PositionAtCenter);
-    m_result->setText(QStringLiteral("结果 %1/%2").arg(m_current + 1).arg(m_matches.size()));
+    m_result->setText(QCoreApplication::translate("Darkeye", "结果 %1/%2").arg(m_current + 1).arg(m_matches.size()));
 }
 
 bool ModelSearchBar::eventFilter(QObject *watched, QEvent *event)

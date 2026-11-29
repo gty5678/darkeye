@@ -19,6 +19,8 @@
 #include "ui/pages/ModifyActorPage.h"
 #include "ui/pages/ModifyActressPage.h"
 #include "ui/components/PersonInfoPanel.h"
+#include "ui/components/ClickableLabel.h"
+#include "settings/Settings.h"
 #include "ui/components/ActressWorkTimeline.h"
 #include "ui/components/AsyncImageLabel.h"
 #include "ui/components/WorkCard.h"
@@ -35,6 +37,7 @@
 #include <QFileInfo>
 #include <QImage>
 #include <QHelpEvent>
+#include <QHeaderView>
 #include <QLabel>
 #include <QJsonArray>
 #include <QJsonObject>
@@ -43,6 +46,7 @@
 #include <QPushButton>
 #include <QScrollArea>
 #include <QScrollBar>
+#include <QScopeGuard>
 #include <QSet>
 #include <QSqlQuery>
 #include <QSpinBox>
@@ -65,6 +69,8 @@ private slots:
     void filtersActressesAndRespectsFavoriteScope();
     void filterBarsShareGeometry();
     void actressDetailDatesAlign();
+    void actressDetailUsesJapaneseNameInJapaneseInterface();
+    void nameEditorUsesInterfaceLanguageColumns();
     void detailAndEditorCompletePersonRoundTrip();
     void editorLayoutsPersistSeparately();
     void actressTimelineSupportsPreviewAndMiddleButtonPan();
@@ -833,6 +839,113 @@ void PersonPageTest::actressDetailDatesAlign()
     for (const QChar digit : QStringLiteral("0123456789"))
         QCOMPARE(metrics.horizontalAdvance(digit), metrics.horizontalAdvance(QChar(u'0')));
     QCOMPARE(birthday->font(), debutDate->font());
+}
+
+void PersonPageTest::actressDetailUsesJapaneseNameInJapaneseInterface()
+{
+    const auto previousLocale = qApp->property(darkeye::settings::activeInterfaceLocaleProperty);
+    const auto restoreLocale = qScopeGuard([previousLocale] {
+        qApp->setProperty(darkeye::settings::activeInterfaceLocaleProperty, previousLocale);
+    });
+    darkeye::ThemeService themes(*qApp);
+    darkeye::PersonDetails details;
+    details.kind = darkeye::PersonKind::Actress;
+    const QString chinese = QStringLiteral("中文名");
+    const QString japanese = QStringLiteral("日本語名");
+    const QString kana = QStringLiteral("にほんごめい");
+    const QString english = QStringLiteral("English name");
+    details.names.append({.chinese = chinese, .japanese = japanese, .english = english, .kana = kana});
+
+    const auto displayedNames = [&themes](const darkeye::PersonDetails &person) {
+        darkeye::PersonInfoPanel panel(themes);
+        panel.setDetails(person);
+        QStringList names;
+        for (const auto *name : panel.findChildren<darkeye::ClickableLabel *>())
+            names.append(name->text());
+        return names;
+    };
+
+    qApp->setProperty(darkeye::settings::activeInterfaceLocaleProperty, QStringLiteral("ja"));
+    QCOMPARE(displayedNames(details), QStringList({japanese, kana, english}));
+    details.names.first().japanese.clear();
+    QCOMPARE(displayedNames(details), QStringList({chinese, kana, english}));
+
+    details.names.first().japanese = japanese;
+    qApp->setProperty(darkeye::settings::activeInterfaceLocaleProperty, QStringLiteral("ko"));
+    QCOMPARE(displayedNames(details), QStringList({japanese, kana, english}));
+    details.names.first().korean = QStringLiteral("한국어 이름");
+    QCOMPARE(displayedNames(details), QStringList({details.names.first().korean, japanese, kana, english}));
+}
+
+void PersonPageTest::nameEditorUsesInterfaceLanguageColumns()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    darkeye::SqliteConnection connection;
+    QString error;
+    QVERIFY2(connection.open(directory.filePath(QStringLiteral("public.db")), false, &error), qPrintable(error));
+    QVERIFY2(darkeye::SchemaManager::initializeEmptyDatabase(
+        connection, darkeye::DatabaseKind::Public, &error), qPrintable(error));
+
+    const auto previousLocale = qApp->property(darkeye::settings::activeInterfaceLocaleProperty);
+    const auto restoreLocale = qScopeGuard([previousLocale] {
+        qApp->setProperty(darkeye::settings::activeInterfaceLocaleProperty, previousLocale);
+    });
+    darkeye::ThemeService themes(*qApp);
+    darkeye::PersonRepository people(connection.database());
+    const QString simplified = QStringLiteral("简中姓名");
+    const QString japanese = QStringLiteral("日本語の名前");
+    const QString traditional = QStringLiteral("繁中藝名");
+    const QString korean = QStringLiteral("한국어 이름");
+    const QMap<QString, QList<int>> expectedColumns{
+        {QStringLiteral("zh_CN"), {0, 1, 2, 3}}, {QStringLiteral("zh_TW"), {4, 1, 2, 3}},
+        {QStringLiteral("ko"), {5, 1, 2, 3}}, {QStringLiteral("ja"), {1, 2, 3}},
+    };
+    for (const auto kind : {darkeye::PersonKind::Actress, darkeye::PersonKind::Actor}) {
+        const auto id = people.create(kind, simplified, japanese, &error);
+        QVERIFY2(id.has_value(), qPrintable(error));
+        auto details = people.findDetails(kind, *id, &error);
+        QVERIFY2(details.has_value(), qPrintable(error));
+        details->names.first().traditionalChinese = traditional;
+        details->names.first().korean = korean;
+        QVERIFY2(people.updateDetails(*details, &error), qPrintable(error));
+
+        for (auto locale = expectedColumns.cbegin(); locale != expectedColumns.cend(); ++locale) {
+            qApp->setProperty(darkeye::settings::activeInterfaceLocaleProperty, locale.key());
+            darkeye::PersonEditorPage editor(connection.database(), themes, {});
+            QVERIFY(editor.loadPerson(kind, *id));
+            QTableWidget *names = nullptr;
+            for (auto *table : editor.findChildren<QTableWidget *>()) {
+                if (table->property("testId") == QStringLiteral("PersonNameEditor"))
+                    names = table;
+            }
+            QVERIFY(names);
+            QList<int> visibleColumns;
+            for (int visual = 0; visual < names->columnCount(); ++visual) {
+                const int logical = names->horizontalHeader()->logicalIndex(visual);
+                if (!names->isColumnHidden(logical))
+                    visibleColumns.append(logical);
+            }
+            QCOMPARE(visibleColumns, locale.value());
+            names->item(0, 2)->setText(locale.key());
+            QVERIFY(editor.savePerson());
+            const auto saved = people.findDetails(kind, *id, &error);
+            QVERIFY2(saved.has_value(), qPrintable(error));
+            QCOMPARE(saved->names.first().chinese, simplified);
+            QCOMPARE(saved->names.first().japanese, japanese);
+            QCOMPARE(saved->names.first().traditionalChinese, traditional);
+            QCOMPARE(saved->names.first().korean, korean);
+
+            darkeye::PersonSearch search;
+            search.kind = kind;
+            search.interfaceLocale = locale.key();
+            search.name = korean;
+            const auto result = people.search(search, &error);
+            QCOMPARE(result.size(), 1);
+            QCOMPARE(result.first().name, saved->names.first().displayName(locale.key()));
+            QCOMPARE(people.findByName(kind, traditional), id);
+        }
+    }
 }
 
 void PersonPageTest::detailAndEditorCompletePersonRoundTrip()

@@ -1,3 +1,4 @@
+#include <QCoreApplication>
 #include "markdown_editor_widget.h"
 #include "highlighter.h"
 #include "../markdown/renderer.h"
@@ -9,8 +10,8 @@ MarkdownEditorWidget::MarkdownEditorWidget(QWidget *parent):QWidget(parent){
     preview->viewport()->installEventFilter(this);
     setFocusProxy(preview);
     timer.setSingleShot(true);timer.setInterval(150);
-        previewAction=new QAction("Live 编辑",this);previewAction->setCheckable(true);previewAction->setChecked(true);previewAction->setShortcut(QKeySequence("Ctrl+E"));
-        previewAction->setToolTip(QString::fromUtf8(shortcutLabel)+"E 切换 Live / 源码");
+        previewAction=new QAction(QCoreApplication::translate("MdEdit", "Live 编辑"),this);previewAction->setCheckable(true);previewAction->setChecked(true);previewAction->setShortcut(QKeySequence("Ctrl+E"));
+        previewAction->setToolTip(QString::fromUtf8(shortcutLabel)+QCoreApplication::translate("MdEdit", "E 切换 Live / 源码"));
         previewAction->setShortcutContext(Qt::WidgetWithChildrenShortcut);addAction(previewAction);
         previewAction->setObjectName("livePreviewAction");editor->setObjectName("markdownEditor");preview->setObjectName("markdownPreview");
         editor->setFrameShape(QFrame::NoFrame);editor->setFont(QFont(editorFont,14));editor->setTabStopDistance(32);editor->document()->setDocumentMargin(32);highlighter=new Highlighter(editor->document());
@@ -58,7 +59,7 @@ MarkdownEditorWidget::MarkdownEditorWidget(QWidget *parent):QWidget(parent){
                 QTextCursor caret(editor->document());caret.setPosition(selection.first);
                 caret.setPosition(selection.second,QTextCursor::KeepAnchor);editor->setTextCursor(caret);
             }
-            pages->setCurrentWidget(enabled?static_cast<QWidget *>(preview):editor);previewAction->setText(enabled?"Live 编辑":"源码");
+            pages->setCurrentWidget(enabled?static_cast<QWidget *>(preview):editor);previewAction->setText(enabled?QCoreApplication::translate("MdEdit", "Live 编辑"):QCoreApplication::translate("MdEdit", "源码"));
             setFocusProxy(enabled?static_cast<QWidget *>(preview):editor);
             if(enabled){
                 preview->setFocus();
@@ -92,11 +93,11 @@ MarkdownEditorWidget::MarkdownEditorWidget(QWidget *parent):QWidget(parent){
                 const QFileInfo folder(url.toLocalFile());
                 QString error;
                 if(!url.isValid()||!url.authority().isEmpty()||folder.isRelative()||!folder.isDir())
-                    error="请确认链接指向本机上存在的文件夹。";
+                    error=QCoreApplication::translate("MdEdit", "请确认链接指向本机上存在的文件夹。");
                 else if(!QDesktopServices::openUrl(QUrl::fromLocalFile(folder.absoluteFilePath())))
-                    error="系统文件管理器无法打开此文件夹。";
+                    error=QCoreApplication::translate("MdEdit", "系统文件管理器无法打开此文件夹。");
                 if(!error.isEmpty()){
-                    auto *message=new QMessageBox(QMessageBox::Information,"无法打开文件夹",error,QMessageBox::Ok,this);
+                    auto *message=new QMessageBox(QMessageBox::Information,QCoreApplication::translate("MdEdit", "无法打开文件夹"),error,QMessageBox::Ok,this);
                     message->setAttribute(Qt::WA_DeleteOnClose);message->open();
                 }
             }else if(const auto web=normalizedWebLink(url);web.scheme()=="https"||web.scheme()=="http")QDesktopServices::openUrl(web);
@@ -108,11 +109,11 @@ MarkdownEditorWidget::MarkdownEditorWidget(QWidget *parent):QWidget(parent){
             addAction(action);commands.append(action);
             connect(action,&QAction::triggered,this,[fn]{fn();});
         };
-        command("加粗",QKeySequence::Bold,[this]{formatSelection("**","**");});
-        command("斜体",QKeySequence::Italic,[this]{formatSelection("*","*");});
-        command("行内代码",QKeySequence("Ctrl+Shift+C"),[this]{formatSelection("`","`");});
-        command("删除线",{},[this]{formatSelection("~~","~~");});
-        command("高亮",{},[this]{formatSelection("==","==");});
+        command(QCoreApplication::translate("MdEdit", "加粗"),QKeySequence::Bold,[this]{formatSelection("**","**");});
+        command(QCoreApplication::translate("MdEdit", "斜体"),QKeySequence::Italic,[this]{formatSelection("*","*");});
+        command(QCoreApplication::translate("MdEdit", "行内代码"),QKeySequence("Ctrl+Shift+C"),[this]{formatSelection("`","`");});
+        command(QCoreApplication::translate("MdEdit", "删除线"),{},[this]{formatSelection("~~","~~");});
+        command(QCoreApplication::translate("MdEdit", "高亮"),{},[this]{formatSelection("==","==");});
         const QString basicTable="|  |  |\n| --- | --- |\n|  |  |\n\n";
         const auto insertTableAtLine=[this,basicTable](int offset){
             const auto text=editor->toPlainText();
@@ -124,13 +125,13 @@ MarkdownEditorWidget::MarkdownEditorWidget(QWidget *parent):QWidget(parent){
             replaceSource(start,end,basicTable,start,start);
         };
         preview->insertTableRequested=insertTableAtLine;
-        command("插入表格",QKeySequence("Ctrl+Alt+T"),[this,insertTableAtLine]{
+        command(QCoreApplication::translate("MdEdit", "插入表格"),QKeySequence("Ctrl+Alt+T"),[this,insertTableAtLine]{
             const auto range=selection();insertTableAtLine(qMin(range.first,range.second));
         });
-        command("插入链接",QKeySequence("Ctrl+K"),[this]{formatSelection("[","](url)");});
-        command("插入内部链接…",QKeySequence("Ctrl+Shift+L"),[this]{insertWikiLink();});
+        command(QCoreApplication::translate("MdEdit", "插入链接"),QKeySequence("Ctrl+K"),[this]{formatSelection("[","](url)");});
+        command(QCoreApplication::translate("MdEdit", "插入内部链接…"),QKeySequence("Ctrl+Shift+L"),[this]{insertWikiLink();});
         commands.last()->setObjectName("insertWikiLinkAction");
-        command("插入代码块",{},[this]{
+        command(QCoreApplication::translate("MdEdit", "插入代码块"),{},[this]{
             const auto range=selection();
             const int a=qMin(range.first,range.second),b=qMax(range.first,range.second);
             const auto text=markdown();
@@ -139,13 +140,13 @@ MarkdownEditorWidget::MarkdownEditorWidget(QWidget *parent):QWidget(parent){
             const int start=a+prefix.size()+4;
             replaceSource(a,b,prefix+"```\n"+text.mid(a,b-a)+"\n```"+suffix,start,start+b-a);
         });
-        command("复制段落 / 选区",QKeySequence::Copy,[this]{clipboardParagraph(false);});
-        command("剪切段落 / 选区",QKeySequence::Cut,[this]{clipboardParagraph(true);});
-        command("增加缩进",QKeySequence("Ctrl+]"),[this]{indentSelection(false);});
-        command("减少缩进",QKeySequence("Ctrl+["),[this]{indentSelection(true);});
-        command("查找…",QKeySequence::Find,[this]{showFind(false);});
-        command("替换…",QKeySequence("Ctrl+H"),[this]{showFind(true);});
-        command("删除当前行",QKeySequence("Ctrl+Shift+K"),[this]{
+        command(QCoreApplication::translate("MdEdit", "复制段落 / 选区"),QKeySequence::Copy,[this]{clipboardParagraph(false);});
+        command(QCoreApplication::translate("MdEdit", "剪切段落 / 选区"),QKeySequence::Cut,[this]{clipboardParagraph(true);});
+        command(QCoreApplication::translate("MdEdit", "增加缩进"),QKeySequence("Ctrl+]"),[this]{indentSelection(false);});
+        command(QCoreApplication::translate("MdEdit", "减少缩进"),QKeySequence("Ctrl+["),[this]{indentSelection(true);});
+        command(QCoreApplication::translate("MdEdit", "查找…"),QKeySequence::Find,[this]{showFind(false);});
+        command(QCoreApplication::translate("MdEdit", "替换…"),QKeySequence("Ctrl+H"),[this]{showFind(true);});
+        command(QCoreApplication::translate("MdEdit", "删除当前行"),QKeySequence("Ctrl+Shift+K"),[this]{
             const auto r=selection();if(r.first!=r.second)return;
             const auto text=editor->toPlainText();int a=r.first?text.lastIndexOf('\n',r.first-1)+1:0;
             int b=text.indexOf('\n',r.first);if(b<0){b=text.size();if(a>0)--a;}else ++b;
@@ -155,7 +156,7 @@ MarkdownEditorWidget::MarkdownEditorWidget(QWidget *parent):QWidget(parent){
         const auto populateSelectionMenu=[this](QMenu *menu){
             const auto range=selection();
             const QStringList names=range.first==range.second?
-                QStringList{"插入链接","插入内部链接…","插入代码块"}:QStringList{"加粗","斜体","删除线","高亮","插入内部链接…"};
+                QStringList{QCoreApplication::translate("MdEdit", "插入链接"),QCoreApplication::translate("MdEdit", "插入内部链接…"),QCoreApplication::translate("MdEdit", "插入代码块")}:QStringList{QCoreApplication::translate("MdEdit", "加粗"),QCoreApplication::translate("MdEdit", "斜体"),QCoreApplication::translate("MdEdit", "删除线"),QCoreApplication::translate("MdEdit", "高亮"),QCoreApplication::translate("MdEdit", "插入内部链接…")};
             menu->addSeparator();
             for(const auto &name:names){
                 for(auto *action:commands)if(action->text()==name){menu->addAction(action);break;}
@@ -292,11 +293,11 @@ void MarkdownEditorWidget::indentSelection(bool outdent){
 
 void MarkdownEditorWidget::showFind(bool replace){
         auto *dialog=new QDialog(this);dialog->setAttribute(Qt::WA_DeleteOnClose);
-        dialog->setWindowTitle(replace?"查找和替换":"查找");
+        dialog->setWindowTitle(replace?QCoreApplication::translate("MdEdit", "查找和替换"):QCoreApplication::translate("MdEdit", "查找"));
         auto *layout=new QFormLayout(dialog);auto *query=new QLineEdit;auto *replacement=new QLineEdit;
         const auto r=selection();query->setText(editor->toPlainText().mid(qMin(r.first,r.second),qAbs(r.second-r.first)));
-        layout->addRow("查找",query);if(replace)layout->addRow("替换为",replacement);
-        auto *sensitive=new QCheckBox("区分大小写");layout->addRow(sensitive);
+        layout->addRow(QCoreApplication::translate("MdEdit", "查找"),query);if(replace)layout->addRow(QCoreApplication::translate("MdEdit", "替换为"),replacement);
+        auto *sensitive=new QCheckBox(QCoreApplication::translate("MdEdit", "区分大小写"));layout->addRow(sensitive);
         auto *message=new QLabel;layout->addRow(message);
         auto find=[this,query,sensitive,message](bool backwards){
             if(query->text().isEmpty())return;
@@ -306,22 +307,22 @@ void MarkdownEditorWidget::showFind(bool replace){
             if(backwards)flags|=QTextDocument::FindBackward;
             auto hit=editor->document()->find(query->text(),from,flags);
             if(hit.isNull()){from.movePosition(backwards?QTextCursor::End:QTextCursor::Start);hit=editor->document()->find(query->text(),from,flags);}
-            message->setText(hit.isNull()?"未找到匹配项":"");
+            message->setText(hit.isNull()?QCoreApplication::translate("MdEdit", "未找到匹配项"):"");
             if(!hit.isNull())selectSource(hit.selectionStart(),hit.selectionEnd());
         };
-        auto *next=new QPushButton("下一个");next->setDefault(true);layout->addRow(next);
+        auto *next=new QPushButton(QCoreApplication::translate("MdEdit", "下一个"));next->setDefault(true);layout->addRow(next);
         connect(next,&QPushButton::clicked,dialog,[find]{find(false);});
-        auto *previous=new QPushButton("上一个");layout->addRow(previous);
+        auto *previous=new QPushButton(QCoreApplication::translate("MdEdit", "上一个"));layout->addRow(previous);
         connect(previous,&QPushButton::clicked,dialog,[find]{find(true);});
         if(replace){
-            auto *one=new QPushButton("替换");layout->addRow(one);
+            auto *one=new QPushButton(QCoreApplication::translate("MdEdit", "替换"));layout->addRow(one);
             connect(one,&QPushButton::clicked,dialog,[this,query,replacement,sensitive,find]{
                 const auto r=selection();const int a=qMin(r.first,r.second),b=qMax(r.first,r.second);
                 if(a!=b&&!query->text().isEmpty()&&editor->toPlainText().mid(a,b-a).compare(query->text(),sensitive->isChecked()?Qt::CaseSensitive:Qt::CaseInsensitive)==0)
                     replaceSource(a,b,replacement->text(),a,a+replacement->text().size());
                 find(false);
             });
-            auto *all=new QPushButton("全部替换");layout->addRow(all);
+            auto *all=new QPushButton(QCoreApplication::translate("MdEdit", "全部替换"));layout->addRow(all);
             connect(all,&QPushButton::clicked,dialog,[this,query,replacement,sensitive,message]{
                 if(query->text().isEmpty())return;
                 const auto before=editor->toPlainText();auto after=before;
@@ -330,7 +331,7 @@ void MarkdownEditorWidget::showFind(bool replace){
                 while((offset=after.indexOf(query->text(),offset,cs))>=0){++count;offset+=query->text().size();}
                 after.replace(query->text(),replacement->text(),cs);
                 if(after!=before)replaceSource(0,before.size(),after,0,0);
-                message->setText(QString("已替换 %1 处").arg(count));
+                message->setText(QCoreApplication::translate("MdEdit", "已替换 %1 处").arg(count));
             });
         }
         dialog->open();query->setFocus();query->selectAll();

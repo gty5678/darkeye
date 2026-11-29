@@ -2,6 +2,7 @@
 
 #include <QList>
 #include <QString>
+#include <QStringList>
 #include <QWidget>
 
 class QLineEdit;
@@ -16,6 +17,7 @@ struct IdLabelOption final
     QString label;
     QString group;
     QString imagePath{};
+    QStringList alternateNames{};
 };
 
 class IdCheckList final : public QWidget

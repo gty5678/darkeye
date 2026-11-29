@@ -3,6 +3,7 @@
 #include "darkeye_ui/components/DesignButton.h"
 #include "darkeye_ui/components/DesignComboBox.h"
 
+#include <QCoreApplication>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QSet>
@@ -24,13 +25,13 @@ Pagination::Pagination(int totalItems, int pageSize, QWidget *parent)
     auto *layout = new QHBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(8);
-    layout->addWidget(new QLabel(QStringLiteral("每页："), this));
+    layout->addWidget(new QLabel(QCoreApplication::translate("Darkeye", "每页："), this));
     m_sizeSelector = new DesignComboBox(this);
     m_sizeSelector->setObjectName(QStringLiteral("PaginationPageSize"));
     rebuildSizeSelector();
-    m_previous = new DesignButton(QStringLiteral("上一页"), this);
+    m_previous = new DesignButton(QCoreApplication::translate("Darkeye", "上一页"), this);
     m_previous->setObjectName(QStringLiteral("PaginationPrevious"));
-    m_next = new DesignButton(QStringLiteral("下一页"), this);
+    m_next = new DesignButton(QCoreApplication::translate("Darkeye", "下一页"), this);
     m_next->setObjectName(QStringLiteral("PaginationNext"));
     m_info = new QLabel(this);
     m_info->setObjectName(QStringLiteral("PaginationInfo"));
@@ -118,7 +119,7 @@ void Pagination::refresh()
 {
     m_previous->setEnabled(m_currentPage > 1);
     m_next->setEnabled(m_currentPage < totalPages());
-    m_info->setText(QStringLiteral("第 %1/%2 页 · 共 %3 项")
+    m_info->setText(QCoreApplication::translate("Darkeye", "第 %1/%2 页 · 共 %3 项")
                         .arg(m_currentPage).arg(totalPages()).arg(m_totalItems));
 }
 

@@ -6,6 +6,7 @@
 #include "darkeye_ui/components/DesignLabel.h"
 #include "darkeye_ui/theme/IconProvider.h"
 
+#include <QCoreApplication>
 #include <QDesktopServices>
 #include <QGridLayout>
 #include <QMessageBox>
@@ -19,21 +20,21 @@ AddActorDialog::AddActorDialog(QSqlDatabase publicDatabase, QWidget *parent)
     : QDialog(parent), m_publicDatabase(std::move(publicDatabase))
 {
     setObjectName(QStringLiteral("AddActorDialog"));
-    setWindowTitle(QStringLiteral("添加新男优"));
+    setWindowTitle(QCoreApplication::translate("Darkeye", "添加新男优"));
     setWindowIcon(IconProvider::builtIn(QStringLiteral("mars"), QSize(24, 24),
                                         QColor(QStringLiteral("#4DD8F4"))));
     resize(300, 150);
 
-    auto *chineseLabel = new DesignLabel(QStringLiteral("男优中文名："), this);
+    auto *chineseLabel = new DesignLabel(QCoreApplication::translate("Darkeye", "男优中文名："), this);
     m_chineseName = new DesignLineEdit(this);
     m_chineseName->setObjectName(QStringLiteral("ActorChineseNameInput"));
-    auto *japaneseLabel = new DesignLabel(QStringLiteral("男优日文名："), this);
+    auto *japaneseLabel = new DesignLabel(QCoreApplication::translate("Darkeye", "男优日文名："), this);
     m_japaneseName = new DesignLineEdit(this);
     m_japaneseName->setObjectName(QStringLiteral("ActorJapaneseNameInput"));
 
-    auto *search = new DesignButton(QStringLiteral("日文名搜索"), this);
+    auto *search = new DesignButton(QCoreApplication::translate("Darkeye", "日文名搜索"), this);
     search->setObjectName(QStringLiteral("ActorJapaneseSearchButton"));
-    auto *commit = new DesignButton(QStringLiteral("添加"), this);
+    auto *commit = new DesignButton(QCoreApplication::translate("Darkeye", "添加"), this);
     commit->setObjectName(QStringLiteral("ActorCommitButton"));
     commit->setVariant(QStringLiteral("primary"));
 
@@ -55,8 +56,8 @@ void AddActorDialog::submit()
     const QString japaneseName = m_japaneseName->text();
     if (japaneseName.isEmpty())
     {
-        QMessageBox::information(this, QStringLiteral("提示"),
-                                 QStringLiteral("日文名禁止为空"));
+        QMessageBox::information(this, QCoreApplication::translate("Darkeye", "提示"),
+                                 QCoreApplication::translate("Darkeye", "日文名禁止为空"));
         return;
     }
 
@@ -66,15 +67,15 @@ void AddActorDialog::submit()
         repository.create(PersonKind::Actor, chineseName, japaneseName, &errorMessage);
     if (!actorId.has_value())
     {
-        QMessageBox::warning(this, QStringLiteral("添加新男优失败"),
-                             errorMessage.isEmpty() ? QStringLiteral("重复男优") : errorMessage);
+        QMessageBox::warning(this, QCoreApplication::translate("Darkeye", "添加新男优失败"),
+                             errorMessage.isEmpty() ? QCoreApplication::translate("Darkeye", "重复男优") : errorMessage);
         accept();
         return;
     }
 
     QMessageBox::information(
-        this, QStringLiteral("添加新男优成功"),
-        QStringLiteral("中文名: %1\n日文名: %2").arg(chineseName, japaneseName));
+        this, QCoreApplication::translate("Darkeye", "添加新男优成功"),
+        QCoreApplication::translate("Darkeye", "中文名: %1\n日文名: %2").arg(chineseName, japaneseName));
     emit personAdded(*actorId);
     accept();
 }

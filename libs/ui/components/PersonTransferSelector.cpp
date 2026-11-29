@@ -7,6 +7,7 @@
 
 #include "darkeye_ui/components/OctImage.h"
 
+#include <QCoreApplication>
 #include <QHelpEvent>
 #include <QMenu>
 #include <QScreen>
@@ -30,10 +31,10 @@ PersonTransferSelector::PersonTransferSelector(QString personLabel, QWidget *par
     layout->setContentsMargins(0, 0, 0, 0);
     auto *searchRow = new QHBoxLayout;
     m_search = new DesignLineEdit(this);
-    m_search->setPlaceholderText(QStringLiteral("搜索中文名或日文名"));
+    m_search->setPlaceholderText(QCoreApplication::translate("Darkeye", "搜索姓名"));
     m_search->setClearButtonEnabled(true);
     auto *add = new IconButton(QStringLiteral("circle_plus"), themes, this);
-    add->setToolTip(QStringLiteral("添加%1并选择").arg(personLabel));
+    add->setToolTip(QCoreApplication::translate("Darkeye", "添加%1并选择").arg(personLabel));
     searchRow->addWidget(m_search, 1);
     searchRow->addWidget(add);
     layout->addLayout(searchRow);
@@ -43,11 +44,11 @@ PersonTransferSelector::PersonTransferSelector(QString personLabel, QWidget *par
     layout->addWidget(m_available, 1);
     auto *actions = new QHBoxLayout;
     auto *choose = new IconButton(QStringLiteral("arrow_down"), themes, this);
-    choose->setToolTip(QStringLiteral("选择参演%1").arg(personLabel));
-    auto *label = new DesignLabel(QStringLiteral("参演%1").arg(personLabel), this);
+    choose->setToolTip(QCoreApplication::translate("Darkeye", "选择参演%1").arg(personLabel));
+    auto *label = new DesignLabel(QCoreApplication::translate("Darkeye", "参演%1").arg(personLabel), this);
     label->setAlignment(Qt::AlignCenter);
     auto *remove = new IconButton(QStringLiteral("arrow_up"), themes, this);
-    remove->setToolTip(QStringLiteral("移除参演%1").arg(personLabel));
+    remove->setToolTip(QCoreApplication::translate("Darkeye", "移除参演%1").arg(personLabel));
     actions->addWidget(choose);
     actions->addWidget(label, 1);
     actions->addWidget(remove);
@@ -78,8 +79,8 @@ PersonTransferSelector::PersonTransferSelector(QString personLabel, QWidget *par
             list->setCurrentItem(item);
             m_portrait->hide();
             QMenu menu(this);
-            auto *detail = menu.addAction(QStringLiteral("查看详情"));
-            auto *edit = menu.addAction(QStringLiteral("编辑资料"));
+            auto *detail = menu.addAction(QCoreApplication::translate("Darkeye", "查看详情"));
+            auto *edit = menu.addAction(QCoreApplication::translate("Darkeye", "编辑资料"));
             const auto *action = menu.exec(list->viewport()->mapToGlobal(pos));
             if (action == detail) emit detailRequested(id);
             else if (action == edit) emit editRequested(id);
@@ -159,9 +160,13 @@ void PersonTransferSelector::rebuildAvailable()
     m_portrait->hide();
     m_available->clear();
     for (const auto &option : m_options) {
-        if (m_selectedIds.contains(option.id) ||
-            (!query.isEmpty() && !optionText(option).contains(query, Qt::CaseInsensitive))) continue;
-        auto *item = new QListWidgetItem(optionText(option), m_available);
+        if (m_selectedIds.contains(option.id)) continue;
+        const QString label = optionText(option);
+        if (!query.isEmpty() && !label.contains(query, Qt::CaseInsensitive)
+            && std::none_of(option.alternateNames.cbegin(), option.alternateNames.cend(),
+                            [&query](const QString &name) { return name.contains(query, Qt::CaseInsensitive); }))
+            continue;
+        auto *item = new QListWidgetItem(label, m_available);
         item->setData(Qt::UserRole, option.id);
     }
 }

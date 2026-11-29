@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QCoreApplication>
 #include <QWidget>
 
 class QBoxLayout;
@@ -15,7 +16,7 @@ class TokenCollapsibleSection final : public QWidget
     Q_OBJECT
 
 public:
-    explicit TokenCollapsibleSection(const QString &title = QStringLiteral("标题"),
+    explicit TokenCollapsibleSection(const QString &title = QCoreApplication::translate("Darkeye", "标题"),
                                      ThemeService *themes = nullptr,
                                      QWidget *parent = nullptr);
     void setTitle(const QString &title);

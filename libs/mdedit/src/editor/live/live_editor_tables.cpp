@@ -1,3 +1,4 @@
+#include <QCoreApplication>
 #include "../live_editor.h"
 #include "../../markdown/scanner.h"
 #include "../../markdown/renderer.h"
@@ -330,8 +331,8 @@ void LiveEditor::contextMenuEvent(QContextMenuEvent *event){
                 auto *action=menu->addAction(label,this,[this,offset,row,column,name]{changeMarkdownTableAt(offset,row,column,name);});
                 action->setObjectName(name);action->setEnabled(enabled);
             };
-            operation("在上方插入行","insertRowBefore");operation("在下方插入行","insertRowAfter");
-            operation("在左侧插入列","insertColumnBefore");operation("在右侧插入列","insertColumnAfter");menu->addSeparator();
+            operation(QCoreApplication::translate("MdEdit", "在上方插入行"),"insertRowBefore");operation(QCoreApplication::translate("MdEdit", "在下方插入行"),"insertRowAfter");
+            operation(QCoreApplication::translate("MdEdit", "在左侧插入列"),"insertColumnBefore");operation(QCoreApplication::translate("MdEdit", "在右侧插入列"),"insertColumnAfter");menu->addSeparator();
             if(cellRangeDragging&&cellRangeTable==table){
                 auto selectedOperation=[&](const QString &label,const QString &name,bool rowAxis,int direction){
                     const int first=rowAxis?qMin(cellAnchorRow,cellEndRow):qMin(cellAnchorColumn,cellEndColumn);
@@ -352,20 +353,20 @@ void LiveEditor::contextMenuEvent(QContextMenuEvent *event){
                     action->setObjectName(name);
                     action->setEnabled(direction==0||(direction<0?first>0:last+1<total));
                 };
-                selectedOperation("所选行上移","moveSelectedRowsUp",true,-1);
-                selectedOperation("所选行下移","moveSelectedRowsDown",true,1);
-                selectedOperation("所选列左移","moveSelectedColumnsLeft",false,-1);
-                selectedOperation("所选列右移","moveSelectedColumnsRight",false,1);menu->addSeparator();
-                selectedOperation("删除所选行","removeSelectedRows",true,0);
-                selectedOperation("删除所选列","removeSelectedColumns",false,0);menu->addSeparator();
+                selectedOperation(QCoreApplication::translate("MdEdit", "所选行上移"),"moveSelectedRowsUp",true,-1);
+                selectedOperation(QCoreApplication::translate("MdEdit", "所选行下移"),"moveSelectedRowsDown",true,1);
+                selectedOperation(QCoreApplication::translate("MdEdit", "所选列左移"),"moveSelectedColumnsLeft",false,-1);
+                selectedOperation(QCoreApplication::translate("MdEdit", "所选列右移"),"moveSelectedColumnsRight",false,1);menu->addSeparator();
+                selectedOperation(QCoreApplication::translate("MdEdit", "删除所选行"),"removeSelectedRows",true,0);
+                selectedOperation(QCoreApplication::translate("MdEdit", "删除所选列"),"removeSelectedColumns",false,0);menu->addSeparator();
             }else{
-                operation("当前行上移","moveRowUp",row>0);operation("当前行下移","moveRowDown",row+1<rows);
-                operation("当前列左移","moveColumnLeft",column>0);operation("当前列右移","moveColumnRight",column+1<columns);menu->addSeparator();
-                operation("删除当前行","removeRow",rows>1);operation("删除当前列","removeColumn",columns>1);menu->addSeparator();
+                operation(QCoreApplication::translate("MdEdit", "当前行上移"),"moveRowUp",row>0);operation(QCoreApplication::translate("MdEdit", "当前行下移"),"moveRowDown",row+1<rows);
+                operation(QCoreApplication::translate("MdEdit", "当前列左移"),"moveColumnLeft",column>0);operation(QCoreApplication::translate("MdEdit", "当前列右移"),"moveColumnRight",column+1<columns);menu->addSeparator();
+                operation(QCoreApplication::translate("MdEdit", "删除当前行"),"removeRow",rows>1);operation(QCoreApplication::translate("MdEdit", "删除当前列"),"removeColumn",columns>1);menu->addSeparator();
             }
         }
-        menu->addAction("表格块上移",this,[this,offset]{moveTableBlockAt(offset,-1);});
-        menu->addAction("表格块下移",this,[this,offset]{moveTableBlockAt(offset,1);});menu->popup(event->globalPos());event->accept();return;
+        menu->addAction(QCoreApplication::translate("MdEdit", "表格块上移"),this,[this,offset]{moveTableBlockAt(offset,-1);});
+        menu->addAction(QCoreApplication::translate("MdEdit", "表格块下移"),this,[this,offset]{moveTableBlockAt(offset,1);});menu->popup(event->globalPos());event->accept();return;
     }
     auto *menu=createStandardContextMenu();menu->setObjectName("editorContextMenu");
     for(auto *action:menu->actions()){
@@ -376,7 +377,7 @@ void LiveEditor::contextMenuEvent(QContextMenuEvent *event){
     }
     if(populateSelectionMenu)populateSelectionMenu(menu);
     menu->addSeparator();
-    auto *insert=menu->addAction("插入 2×2 表格",this,[this,offset]{if(insertTableRequested)insertTableRequested(offset);});
+    auto *insert=menu->addAction(QCoreApplication::translate("MdEdit", "插入 2×2 表格"),this,[this,offset]{if(insertTableRequested)insertTableRequested(offset);});
     insert->setObjectName("insertTable");insert->setEnabled(bool(insertTableRequested));
     menu->setAttribute(Qt::WA_DeleteOnClose);menu->popup(event->globalPos());event->accept();
 }

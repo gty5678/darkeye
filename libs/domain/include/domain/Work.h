@@ -27,6 +27,13 @@ struct Work final
     std::optional<qint64> seriesId;
     QString fanartJson;
     bool deleted = false;
+    QString traditionalChineseTitle;
+    QString traditionalChineseStory;
+    QString koreanTitle;
+    QString koreanStory;
+
+    [[nodiscard]] QString titleForLocale(const QString &locale) const;
+    [[nodiscard]] QString storyForLocale(const QString &locale) const;
 };
 
 struct WorkSummary final
@@ -40,6 +47,11 @@ struct WorkSummary final
     int highlightTagId = 0;
     bool standard = false;
     QString videoUrl;
+    QString japaneseTitle{};
+    QString traditionalChineseTitle{};
+    QString koreanTitle{};
+
+    [[nodiscard]] QString titleForLocale(const QString &locale) const;
 };
 
 struct WorkStateRecord final

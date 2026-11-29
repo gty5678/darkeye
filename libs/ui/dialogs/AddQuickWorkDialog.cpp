@@ -11,6 +11,7 @@
 #include "ui/components/CrawlerFieldSelector.h"
 #include "utils/MediaUtils.h"
 
+#include <QCoreApplication>
 #include <QDragEnterEvent>
 #include <QDropEvent>
 #include <QFile>
@@ -120,7 +121,7 @@ public:
 
         auto *layout = new QVBoxLayout(this);
         layout->setContentsMargins(12, 12, 12, 12);
-        auto *hint = new QLabel(QStringLiteral("拖入视频或文件夹，识别番号并加入列表"), this);
+        auto *hint = new QLabel(QCoreApplication::translate("Darkeye", "拖入视频或文件夹，识别番号并加入列表"), this);
         hint->setObjectName(QStringLiteral("quickWorkVideoDropZoneHint"));
         hint->setAlignment(Qt::AlignCenter);
         hint->setWordWrap(true);
@@ -196,19 +197,19 @@ AddQuickWorkDialog::AddQuickWorkDialog(QSqlDatabase publicDatabase,
       m_crawlerScheduler(crawlerScheduler), m_themes(themes)
 {
     setObjectName(QStringLiteral("AddQuickWorkDialog"));
-    setWindowTitle(QStringLiteral("批量录入与补全作品"));
+    setWindowTitle(QCoreApplication::translate("Darkeye", "批量录入与补全作品"));
     setWindowIcon(IconProvider::builtIn(QStringLiteral("film")));
     setMinimumSize(780, 520);
     resize(800, 540);
 
-    auto *add = new IconButton(QStringLiteral("list_plus"), QStringLiteral("添加番号行"), &m_themes, this);
-    auto *remove = new IconButton(QStringLiteral("list_x"), QStringLiteral("删除选中行"), &m_themes, this);
-    auto *removeAll = new IconButton(QStringLiteral("trash_2"), QStringLiteral("删除全部"), &m_themes, this);
-    auto *clean = new IconButton(QStringLiteral("eraser"), QStringLiteral("去后缀"), &m_themes, this);
-    auto *cleanPrefix = new DesignButton(QStringLiteral("按前缀删除行"), this);
-    auto *sort = new DesignButton(QStringLiteral("排序"), this);
-    sort->setToolTip(QStringLiteral("按番号升序排序"));
-    auto *csv = new DesignButton(QStringLiteral("从 CSV 导入"), this);
+    auto *add = new IconButton(QStringLiteral("list_plus"), QCoreApplication::translate("Darkeye", "添加番号行"), &m_themes, this);
+    auto *remove = new IconButton(QStringLiteral("list_x"), QCoreApplication::translate("Darkeye", "删除选中行"), &m_themes, this);
+    auto *removeAll = new IconButton(QStringLiteral("trash_2"), QCoreApplication::translate("Darkeye", "删除全部"), &m_themes, this);
+    auto *clean = new IconButton(QStringLiteral("eraser"), QCoreApplication::translate("Darkeye", "去后缀"), &m_themes, this);
+    auto *cleanPrefix = new DesignButton(QCoreApplication::translate("Darkeye", "按前缀删除行"), this);
+    auto *sort = new DesignButton(QCoreApplication::translate("Darkeye", "排序"), this);
+    sort->setToolTip(QCoreApplication::translate("Darkeye", "按番号升序排序"));
+    auto *csv = new DesignButton(QCoreApplication::translate("Darkeye", "从 CSV 导入"), this);
     auto *toolbar = new QHBoxLayout;
     QPushButton *const buttons[] = {add, remove, removeAll, clean, cleanPrefix, sort, csv};
     for (auto *button : buttons)
@@ -216,7 +217,7 @@ AddQuickWorkDialog::AddQuickWorkDialog(QSqlDatabase publicDatabase,
     toolbar->addStretch();
 
     m_table = new TokenTableWidget(0, 2, this);
-    m_table->setHorizontalHeaderLabels({QStringLiteral("选择"), QStringLiteral("番号")});
+    m_table->setHorizontalHeaderLabels({QCoreApplication::translate("Darkeye", "选择"), QCoreApplication::translate("Darkeye", "番号")});
     auto *selectionHeader = m_table->horizontalHeaderItem(0);
     selectionHeader->setData(Qt::AccessibleTextRole, selectionHeader->text());
     selectionHeader->setToolTip(selectionHeader->text());
@@ -246,9 +247,9 @@ AddQuickWorkDialog::AddQuickWorkDialog(QSqlDatabase publicDatabase,
     leftLayout->addWidget(m_commitButton);
 
     m_fields = new CrawlerFieldSelector(this);
-    auto *filter = new IconButton(QStringLiteral("funnel"), QStringLiteral("按空字段筛选"), &m_themes, this);
-    filter->setToolTip(QStringLiteral("按右侧勾选字段查询全库，并用结果覆盖左侧列表。提交时仅补充各作品实际缺失的字段。"));
-    auto *hint = new QLabel(QStringLiteral("未筛选时提交：对左侧番号全量爬取。\n"
+    auto *filter = new IconButton(QStringLiteral("funnel"), QCoreApplication::translate("Darkeye", "按空字段筛选"), &m_themes, this);
+    filter->setToolTip(QCoreApplication::translate("Darkeye", "按右侧勾选字段查询全库，并用结果覆盖左侧列表。提交时仅补充各作品实际缺失的字段。"));
+    auto *hint = new QLabel(QCoreApplication::translate("Darkeye", "未筛选时提交：对左侧番号全量爬取。\n"
                                            "勾选字段后点击筛选：全库结果覆盖左侧；提交时只补充每部作品实际缺失的勾选字段。"), this);
     hint->setWordWrap(true);
     auto *dropZone = new QuickWorkVideoDropZone(
@@ -276,8 +277,8 @@ AddQuickWorkDialog::AddQuickWorkDialog(QSqlDatabase publicDatabase,
     connect(cleanPrefix, &QPushButton::clicked, this, &AddQuickWorkDialog::deletePrefixRows);
     connect(sort, &QPushButton::clicked, this, [this, sort] {
         sortRows();
-        const QString label = m_sortAscending ? QStringLiteral("按番号升序排序")
-                                              : QStringLiteral("按番号降序排序");
+        const QString label = m_sortAscending ? QCoreApplication::translate("Darkeye", "按番号升序排序")
+                                              : QCoreApplication::translate("Darkeye", "按番号降序排序");
         sort->setToolTip(label);
         sort->setAccessibleName(label);
     });
@@ -309,13 +310,13 @@ void AddQuickWorkDialog::updateCommitButtonAppearance()
                                                  QColor(m_themes.currentTokens().icon)));
     if (m_selectiveCrawl)
     {
-        m_commitButton->setAccessibleName(QStringLiteral("补全缺失字段"));
-        m_commitButton->setToolTip(QStringLiteral("补全缺失字段：仅采集每部作品实际缺失的勾选字段。"));
+        m_commitButton->setAccessibleName(QCoreApplication::translate("Darkeye", "补全缺失字段"));
+        m_commitButton->setToolTip(QCoreApplication::translate("Darkeye", "补全缺失字段：仅采集每部作品实际缺失的勾选字段。"));
     }
     else
     {
-        m_commitButton->setAccessibleName(QStringLiteral("提交采集"));
-        m_commitButton->setToolTip(QStringLiteral("提交采集：采集左侧勾选番号的完整作品信息并写入资料库。"));
+        m_commitButton->setAccessibleName(QCoreApplication::translate("Darkeye", "提交采集"));
+        m_commitButton->setToolTip(QCoreApplication::translate("Darkeye", "提交采集：采集左侧勾选番号的完整作品信息并写入资料库。"));
     }
 }
 
@@ -324,7 +325,7 @@ void AddQuickWorkDialog::applyEmptyFieldFilter()
     const QSet<QString> selectedFields = m_fields->selectedFields();
     if (selectedFields.isEmpty())
     {
-        QMessageBox::information(this, QStringLiteral("提示"), QStringLiteral("请先勾选至少一个字段"));
+        QMessageBox::information(this, QCoreApplication::translate("Darkeye", "提示"), QCoreApplication::translate("Darkeye", "请先勾选至少一个字段"));
         return;
     }
 
@@ -332,7 +333,7 @@ void AddQuickWorkDialog::applyEmptyFieldFilter()
     const QList<WorkCrawlSnapshot> snapshots = WorkRepository(m_publicDatabase).loadCrawlSnapshots(&error);
     if (!error.isEmpty())
     {
-        QMessageBox::warning(this, QStringLiteral("筛选失败"), error);
+        QMessageBox::warning(this, QCoreApplication::translate("Darkeye", "筛选失败"), error);
         return;
     }
 
@@ -354,13 +355,13 @@ void AddQuickWorkDialog::applyEmptyFieldFilter()
     updateCommitButtonAppearance();
     if (m_selectiveCrawl)
     {
-        QMessageBox::information(this, QStringLiteral("筛选完成"),
-                                 QStringLiteral("已从全库筛出 %1 条番号填入左侧。点击列表下方的图标即可补全缺失字段。").arg(serials.size()));
+        QMessageBox::information(this, QCoreApplication::translate("Darkeye", "筛选完成"),
+                                 QCoreApplication::translate("Darkeye", "已从全库筛出 %1 条番号填入左侧。点击列表下方的图标即可补全缺失字段。").arg(serials.size()));
     }
     else
     {
-        QMessageBox::information(this, QStringLiteral("提示"),
-                                 QStringLiteral("没有匹配到需要更新的作品，左侧已清空。"));
+        QMessageBox::information(this, QCoreApplication::translate("Darkeye", "提示"),
+                                 QCoreApplication::translate("Darkeye", "没有匹配到需要更新的作品，左侧已清空。"));
     }
 }
 
@@ -421,8 +422,8 @@ void AddQuickWorkDialog::cleanSuffixes()
 void AddQuickWorkDialog::deletePrefixRows()
 {
     bool accepted = false;
-    const QString prefix = QInputDialog::getText(this, QStringLiteral("删前缀行"),
-        QStringLiteral("输入前缀（删除已勾选且以此前缀开头的番号行）："), QLineEdit::Normal, {}, &accepted).trimmed();
+    const QString prefix = QInputDialog::getText(this, QCoreApplication::translate("Darkeye", "删前缀行"),
+        QCoreApplication::translate("Darkeye", "输入前缀（删除已勾选且以此前缀开头的番号行）："), QLineEdit::Normal, {}, &accepted).trimmed();
     if (!accepted || prefix.isEmpty()) return;
     for (int row = m_table->rowCount() - 1; row >= 0; --row)
     {
@@ -449,10 +450,10 @@ void AddQuickWorkDialog::sortRows()
 
 void AddQuickWorkDialog::importCsv()
 {
-    const QString path = QFileDialog::getOpenFileName(this, QStringLiteral("选择 CSV 文件"), {}, QStringLiteral("CSV (*.csv);;All Files (*.*)"));
+    const QString path = QFileDialog::getOpenFileName(this, QCoreApplication::translate("Darkeye", "选择 CSV 文件"), {}, QStringLiteral("CSV (*.csv);;All Files (*.*)"));
     if (path.isEmpty()) return;
     QFile file(path);
-    if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) { QMessageBox::warning(this, QStringLiteral("导入失败"), file.errorString()); return; }
+    if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) { QMessageBox::warning(this, QCoreApplication::translate("Darkeye", "导入失败"), file.errorString()); return; }
     QTextStream stream(&file);
     while (!stream.atEnd())
     {
@@ -485,30 +486,30 @@ void AddQuickWorkDialog::appendDroppedSerials(const QStringList &serials,
     }
 
     if (added == 0 && skipped == 0 && failedPaths.isEmpty()) {
-        showThemedInformation(this, m_themes, QStringLiteral("提示"),
-                              QStringLiteral("未检测到可处理的拖入项目"));
+        showThemedInformation(this, m_themes, QCoreApplication::translate("Darkeye", "提示"),
+                              QCoreApplication::translate("Darkeye", "未检测到可处理的拖入项目"));
         return;
     }
     QStringList parts;
-    if (added > 0) parts.append(QStringLiteral("已添加 %1 条番号").arg(added));
-    if (skipped > 0) parts.append(QStringLiteral("跳过 %1 条重复番号").arg(skipped));
-    if (!failedPaths.isEmpty()) parts.append(QStringLiteral("%1 个文件未能识别番号").arg(failedPaths.size()));
-    if (parts.isEmpty()) parts.append(QStringLiteral("没有新增番号"));
+    if (added > 0) parts.append(QCoreApplication::translate("Darkeye", "已添加 %1 条番号").arg(added));
+    if (skipped > 0) parts.append(QCoreApplication::translate("Darkeye", "跳过 %1 条重复番号").arg(skipped));
+    if (!failedPaths.isEmpty()) parts.append(QCoreApplication::translate("Darkeye", "%1 个文件未能识别番号").arg(failedPaths.size()));
+    if (parts.isEmpty()) parts.append(QCoreApplication::translate("Darkeye", "没有新增番号"));
 
     QString message = parts.join(QStringLiteral("；"));
     if (!failedPaths.isEmpty()) {
-        message += QStringLiteral("\n\n未识别文件：\n") + failedPaths.mid(0, 5).join(QLatin1Char('\n'));
+        message += QCoreApplication::translate("Darkeye", "\n\n未识别文件：\n") + failedPaths.mid(0, 5).join(QLatin1Char('\n'));
         if (failedPaths.size() > 5) message += QStringLiteral("\n...");
     }
-    showThemedInformation(this, m_themes, QStringLiteral("拖入完成"), message);
+    showThemedInformation(this, m_themes, QCoreApplication::translate("Darkeye", "拖入完成"), message);
 }
 
 void AddQuickWorkDialog::submit()
 {
     const QStringList serials = checkedSerials();
-    if (serials.isEmpty()) { QMessageBox::warning(this, QStringLiteral("提示"), QStringLiteral("没有选中任何有效的番号")); return; }
+    if (serials.isEmpty()) { QMessageBox::warning(this, QCoreApplication::translate("Darkeye", "提示"), QCoreApplication::translate("Darkeye", "没有选中任何有效的番号")); return; }
     const QSet<QString> fields = m_selectiveCrawl ? m_fields->selectedFields() : QSet<QString>{};
-    if (m_selectiveCrawl && fields.isEmpty()) { QMessageBox::information(this, QStringLiteral("提示"), QStringLiteral("请先勾选至少一个要爬取的字段")); return; }
+    if (m_selectiveCrawl && fields.isEmpty()) { QMessageBox::information(this, QCoreApplication::translate("Darkeye", "提示"), QCoreApplication::translate("Darkeye", "请先勾选至少一个要爬取的字段")); return; }
     if (!m_selectiveCrawl)
     {
         m_crawlerScheduler.enqueue(serials);
@@ -517,7 +518,7 @@ void AddQuickWorkDialog::submit()
     {
         QString error;
         const QList<WorkCrawlSnapshot> snapshots = WorkRepository(m_publicDatabase).loadCrawlSnapshots(&error);
-        if (!error.isEmpty()) { QMessageBox::warning(this, QStringLiteral("提交失败"), error); return; }
+        if (!error.isEmpty()) { QMessageBox::warning(this, QCoreApplication::translate("Darkeye", "提交失败"), error); return; }
         QHash<QString, QVariantMap> works;
         for (const WorkCrawlSnapshot &snapshot : snapshots) works.insert(snapshot.serial, snapshot.values);
         QList<QPair<QSet<QString>, QStringList>> batches;
@@ -537,8 +538,8 @@ void AddQuickWorkDialog::submit()
         for (const auto &batch : batches)
             m_crawlerScheduler.enqueue(batch.second, false, batch.first);
     }
-    showThemedInformation(this, m_themes, QStringLiteral("提示"),
-                          QStringLiteral("已转入后台处理，您可以继续其他操作。"));
+    showThemedInformation(this, m_themes, QCoreApplication::translate("Darkeye", "提示"),
+                          QCoreApplication::translate("Darkeye", "已转入后台处理，您可以继续其他操作。"));
     accept();
 }
 

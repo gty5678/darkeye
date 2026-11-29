@@ -145,6 +145,27 @@ void StatisticsRepositoryTest::reproducesOverviewAndPersonalStatistics()
     QVERIFY2(lastYearTop.has_value(), qPrintable(errorMessage));
     QCOMPARE(lastYearTop->recordCount, 1);
 
+    QVERIFY(fixture.exec(QStringLiteral(
+        "UPDATE actress_name SET zh_tw='統計演員', ko='배우 이름' WHERE name_type=1")));
+    const QMap<QString, QString> rankingNames{
+        {QStringLiteral("zh_CN"), QStringLiteral("统计演员")},
+        {QStringLiteral("zh_TW"), QStringLiteral("統計演員")},
+        {QStringLiteral("ja"), QStringLiteral("統計女優")},
+        {QStringLiteral("ko"), QStringLiteral("배우 이름")},
+    };
+    for (auto locale = rankingNames.cbegin(); locale != rankingNames.cend(); ++locale) {
+        const auto ranking = statistics.mostRecordedActresses(&errorMessage, locale.key());
+        QVERIFY2(errorMessage.isEmpty(), qPrintable(errorMessage));
+        QCOMPARE(ranking.size(), 1);
+        QCOMPARE(ranking.first().label, locale.value());
+        QCOMPARE(ranking.first().value, 2.0);
+    }
+    QVERIFY(fixture.exec(QStringLiteral("UPDATE actress_name SET ko=NULL")));
+    const auto fallback = statistics.mostRecordedActresses(&errorMessage, QStringLiteral("ko"));
+    QCOMPARE(fallback.size(), 1);
+    QCOMPARE(fallback.first().label, QStringLiteral("統計女優"));
+    QCOMPARE(fallback.first().value, 2.0);
+
 }
 
 void StatisticsRepositoryTest::shootingAgeHistogramKeepsBarsVisibleUnderCurve()

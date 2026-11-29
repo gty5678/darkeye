@@ -1,3 +1,4 @@
+#include <QCoreApplication>
 #include "renderer.h"
 #include "scanner.h"
 #include "../platform.h"
@@ -439,7 +440,7 @@ int renderMarkdown(QTextDocument *document,const QString &source,[[maybe_unused]
             }
             cursor.insertImage(format);if(block){auto f=cursor.blockFormat();f.setAlignment(Qt::AlignHCenter);f.setTopMargin(14);f.setBottomMargin(14);cursor.setBlockFormat(f);}++rendered;
         } catch(const std::exception &e){cursor.insertText(entry.second);errors.append(QString::fromUtf8(e.what()));}
-        catch(...){cursor.insertText(entry.second);errors.append("无法解析公式");}
+        catch(...){cursor.insertText(entry.second);errors.append(QCoreApplication::translate("MdEdit", "无法解析公式"));}
     }
 #endif
     return rendered;

@@ -167,8 +167,8 @@ void AvPage::lazyLoad()
         m_tree->setDirectory(m_wikiDirectory);
     m_filesFrame->setVisible(exists);
     m_emptyMessage->setTextFormat(Qt::PlainText);
-    m_emptyMessage->setText(exists ? QStringLiteral("请选择一篇知识库文档")
-                                  : QStringLiteral("未找到知识库目录：%1").arg(m_wikiDirectory));
+    m_emptyMessage->setText(exists ? QCoreApplication::translate("Darkeye", "请选择一篇知识库文档")
+                                  : QCoreApplication::translate("Darkeye", "未找到知识库目录：%1").arg(m_wikiDirectory));
     if (m_themes)
     {
         connect(m_themes, &ThemeService::themeChanged, this, &AvPage::applyTheme);
@@ -255,7 +255,7 @@ void AvPage::createDocument(const QString &filePath)
     QFile file(filePath);
     if (!file.open(QIODevice::WriteOnly | QIODevice::NewOnly))
     {
-        Toast::showError(window(), QStringLiteral("无法新建文件：%1").arg(file.errorString()));
+        Toast::showError(window(), QCoreApplication::translate("Darkeye", "无法新建文件：%1").arg(file.errorString()));
         return;
     }
     file.close();
@@ -278,7 +278,7 @@ bool AvPage::loadEditor(const QString &filePath)
         contents = file.readAll();
     if (file.error() != QFileDevice::NoError)
     {
-        Toast::showError(window(), QStringLiteral("读取失败：%1").arg(file.errorString()));
+        Toast::showError(window(), QCoreApplication::translate("Darkeye", "读取失败：%1").arg(file.errorString()));
         return false;
     }
     const QSignalBlocker blocker(m_editor);
@@ -296,7 +296,7 @@ bool AvPage::autoSave()
     if (!file.open(QIODevice::WriteOnly | QIODevice::Text)
         || file.write(contents) != contents.size() || !file.commit())
     {
-        Toast::showError(window(), QStringLiteral("自动保存失败：%1").arg(file.errorString()));
+        Toast::showError(window(), QCoreApplication::translate("Darkeye", "自动保存失败：%1").arg(file.errorString()));
         return false;
     }
     m_editor->document()->setModified(false);

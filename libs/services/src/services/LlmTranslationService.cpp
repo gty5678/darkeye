@@ -20,6 +20,31 @@ constexpr auto systemPrompt =
     "你是专业的日文到中文翻译引擎。只输出译文，不添加任何解释、前后缀、引号或注释。"
     "保留番号、系列名、人名、专有名词。若输入为空，返回空字符串。将淫荡的用语翻译到位";
 
+constexpr auto localizedWorkPrompt =
+    "你是专业的翻译引擎。请按指定的目标语言翻译，只输出译文。"
+    "保留番号、系列名、人名和专有名词，不添加解释、引号或注释。";
+
+constexpr auto workTitleSystemPrompt =
+    "你负责将日文作品标题翻译成指定语言。只输出译后的标题。"
+    "保留番号、人名、系列名和专有名词。译文简洁自然，保留原意和语气。"
+    "不要补写剧情、添加解释或在译文外加引号。";
+
+constexpr auto workStorySystemPrompt =
+    "你负责将日文作品剧情翻译成指定语言。只输出译后的剧情正文。"
+    "保留段落、原意、语气和叙述顺序，准确保留番号、人名、系列名和专有名词。"
+    "不要概括、删减、续写或添加解释。";
+
+QString workTargetLanguage(const QString &destination)
+{
+    if (destination == QStringLiteral("zh-CN"))
+        return QStringLiteral("简体中文（使用简体字）");
+    if (destination == QStringLiteral("zh-TW"))
+        return QStringLiteral("台湾繁体中文（使用繁体字和台湾常用词）");
+    if (destination == QStringLiteral("ko"))
+        return QStringLiteral("韩语（使用自然的韩文表达）");
+    return destination;
+}
+
 constexpr auto actressNameSystemPrompt =
     "你是专业的日文姓名翻译引擎。"
     "输入是女优或艺人的日文名字，输出仅允许为一个中文名字。"
@@ -99,15 +124,28 @@ public:
                                                      ? QByteArray("local")
                                                      : settings.apiKey.trimmed().toUtf8()));
         const bool actressName = state.translationVariant == QStringLiteral("actress_name");
-        const QString userPrompt = actressName
-            ? QStringLiteral("以下是日文艺人名，请翻译成%1，只输出中文名字：\n\n%2")
-                  .arg(state.destination, state.source)
-            : QStringLiteral("将以下文本翻译为 %1，只输出译文：\n\n%2")
-                  .arg(state.destination, state.source);
+        const bool workTitle = state.translationVariant == QStringLiteral("work_title");
+        const bool workStory = state.translationVariant == QStringLiteral("work_story");
+        const char *prompt = systemPrompt;
+        QString userPrompt;
+        if (actressName) {
+            prompt = actressNameSystemPrompt;
+            userPrompt = QStringLiteral("以下是日文艺人名，请翻译成%1，只输出中文名字：\n\n%2")
+                .arg(state.destination, state.source);
+        } else if (workTitle || workStory) {
+            prompt = workTitle ? workTitleSystemPrompt : workStorySystemPrompt;
+            userPrompt = (workTitle ? QStringLiteral("将下面的日文作品标题翻译成%1：\n\n%2")
+                                    : QStringLiteral("将下面的日文作品剧情翻译成%1：\n\n%2"))
+                .arg(workTargetLanguage(state.destination), state.source);
+        } else {
+            if (state.destination != QStringLiteral("zh-CN"))
+                prompt = localizedWorkPrompt;
+            userPrompt = QStringLiteral("将以下文本翻译为 %1，只输出译文：\n\n%2")
+                .arg(state.destination, state.source);
+        }
         const QJsonArray messages{
             QJsonObject{{QStringLiteral("role"), QStringLiteral("system")},
-                        {QStringLiteral("content"), QString::fromUtf8(
-                             actressName ? actressNameSystemPrompt : systemPrompt)}},
+                        {QStringLiteral("content"), QString::fromUtf8(prompt)}},
             QJsonObject{{QStringLiteral("role"), QStringLiteral("user")},
                         {QStringLiteral("content"),
                          userPrompt}}};

@@ -9,6 +9,7 @@
 #include "settings/Settings.h"
 #include "ui/components/ActressNavPage.h"
 
+#include <QCoreApplication>
 #include <QDesktopServices>
 #include <QDir>
 #include <QLabel>
@@ -36,7 +37,7 @@ ModifyActressPage::ModifyActressPage(QSqlDatabase database, ThemeService &themes
 void ModifyActressPage::buildEditorActions()
 {
     auto &themes = themeService();
-    configureAvatar(QStringLiteral("女优头像"), QStringLiteral("把女优头像拖进来"));
+    configureAvatar(QCoreApplication::translate("Darkeye", "女优头像"), QCoreApplication::translate("Darkeye", "把女优头像拖进来"));
     m_sync = new ActressSyncService(m_database, settings::crawler().actressApiBaseUrl, {}, {}, this);
     m_translation = new LlmTranslationService(this);
     m_avatarFetch = new ImageFetchService(settings::crawler().coverFetchApiUrl, this);
@@ -45,7 +46,7 @@ void ModifyActressPage::buildEditorActions()
     {
         if (!result.succeeded)
         {
-            Toast::showError(window(), QStringLiteral("女优采集失败：%1").arg(result.errorMessage),
+            Toast::showError(window(), QCoreApplication::translate("Darkeye", "女优采集失败：%1").arg(result.errorMessage),
                              &themes);
             return;
         }
@@ -55,7 +56,7 @@ void ModifyActressPage::buildEditorActions()
             Toast::showWarning(window(), errorMessage, &themes);
             return;
         }
-        Toast::showSuccess(window(), QStringLiteral("已填入采集资料，请核对后提交修改"), &themes);
+        Toast::showSuccess(window(), QCoreApplication::translate("Darkeye", "已填入采集资料，请核对后提交修改"), &themes);
     });
     connect(m_avatarFetch, &ImageFetchService::requestFinished, this,
             [this, &themes](quint64 requestId, bool succeeded, const QString &destination,
@@ -70,12 +71,12 @@ void ModifyActressPage::buildEditorActions()
             return;
         if (!succeeded)
         {
-            Toast::showWarning(window(), QStringLiteral("女优头像下载失败：%1").arg(errorMessage),
+            Toast::showWarning(window(), QCoreApplication::translate("Darkeye", "女优头像下载失败：%1").arg(errorMessage),
                                &themes);
             return;
         }
         setAvatarImagePath(destination);
-        Toast::showSuccess(window(), QStringLiteral("已下载头像，请核对后提交修改"), &themes);
+        Toast::showSuccess(window(), QCoreApplication::translate("Darkeye", "已下载头像，请核对后提交修改"), &themes);
     });
 
     // Python 的女演员编辑页将外部资料置于自由记录上方的独立窗格。
@@ -99,24 +100,24 @@ void ModifyActressPage::buildEditorActions()
     // ModifyActressPage.  The crawler action is deliberately not an external
     // link: it fills this form and still requires an explicit submit.
     setCancelButtonVisible(false);
-    auto *crawlerUpdate = new DesignButton(QStringLiteral("爬虫尝试更新(需手动提交)"), this);
+    auto *crawlerUpdate = new DesignButton(QCoreApplication::translate("Darkeye", "爬虫尝试更新(需手动提交)"), this);
     crawlerUpdate->setProperty("testId", QStringLiteral("ActressCrawlerUpdateButton"));
-    crawlerUpdate->setToolTip(QStringLiteral("从 Minnano AV 采集资料并填入当前表单；需要手动提交"));
-    auto *translateMissing = new DesignButton(QStringLiteral("补全中文名(翻译)"), this);
+    crawlerUpdate->setToolTip(QCoreApplication::translate("Darkeye", "从 Minnano AV 采集资料并填入当前表单；需要手动提交"));
+    auto *translateMissing = new DesignButton(QCoreApplication::translate("Darkeye", "补全中文名(翻译)"), this);
     translateMissing->setProperty("testId", QStringLiteral("ActressTranslateMissingButton"));
-    auto *translateOverwrite = new DesignButton(QStringLiteral("覆盖翻译中文名"), this);
+    auto *translateOverwrite = new DesignButton(QCoreApplication::translate("Darkeye", "覆盖翻译中文名"), this);
     translateOverwrite->setProperty("testId", QStringLiteral("ActressTranslateOverwriteButton"));
-    auto *openMinnano = new DesignButton(QStringLiteral("跳转手动选择(需手动提交)"), this);
+    auto *openMinnano = new DesignButton(QCoreApplication::translate("Darkeye", "跳转手动选择(需手动提交)"), this);
     openMinnano->setProperty("testId", QStringLiteral("ActressManualMinnanoButton"));
-    openMinnano->setToolTip(QStringLiteral("当搜索结果有多名女优时，打开 Minnano 手动确认"));
+    openMinnano->setToolTip(QCoreApplication::translate("Darkeye", "当搜索结果有多名女优时，打开 Minnano 手动确认"));
     auto *smallActions = new QWidget(this);
     auto *smallActionsLayout = new QHBoxLayout(smallActions);
     smallActionsLayout->setContentsMargins(0, 0, 0, 0);
     auto *show = new IconButton(QStringLiteral("eye"), &themes, smallActions);
-    show->setToolTip(QStringLiteral("查看女优详情"));
+    show->setToolTip(QCoreApplication::translate("Darkeye", "查看女优详情"));
     show->setProperty("testId", QStringLiteral("ActressShowButton"));
     auto *remove = new IconButton(QStringLiteral("trash_2"), &themes, smallActions);
-    remove->setToolTip(QStringLiteral("删除女优"));
+    remove->setToolTip(QCoreApplication::translate("Darkeye", "删除女优"));
     remove->setProperty("testId", QStringLiteral("ActressDeleteButton"));
     smallActionsLayout->addWidget(show);
     smallActionsLayout->addWidget(remove);
@@ -126,11 +127,15 @@ void ModifyActressPage::buildEditorActions()
     addActionButton(translateOverwrite);
     addActionButton(openMinnano);
     addActionButton(smallActions);
+    const QString locale = settings::activeInterfaceLocale();
+    const bool showChineseTranslation = locale.isEmpty() || locale == QStringLiteral("zh_CN");
+    translateMissing->setVisible(showChineseTranslation);
+    translateOverwrite->setVisible(showChineseTranslation);
     m_translateMissingButton = translateMissing;
     m_translateOverwriteButton = translateOverwrite;
     connect(crawlerUpdate, &QPushButton::clicked, this, [this, &themes] {
         if (!m_sync->fetchCapture(personId()))
-            Toast::showWarning(window(), QStringLiteral("无法开始女优采集：请确认日文名或稍后重试"),
+            Toast::showWarning(window(), QCoreApplication::translate("Darkeye", "无法开始女优采集：请确认日文名或稍后重试"),
                                &themes);
     });
     connect(translateMissing, &QPushButton::clicked, this, [this] { translateChineseNames(false); });
@@ -145,8 +150,8 @@ void ModifyActressPage::buildEditorActions()
         if (personId() > 0) emit personViewRequested(PersonKind::Actress, personId());
     });
     connect(remove, &QPushButton::clicked, this, [this, &themes] {
-        if (personId() <= 0 || QMessageBox::question(this, QStringLiteral("删除女优"),
-            QStringLiteral("确定删除当前女优？存在关联作品时无法删除。")) != QMessageBox::Yes)
+        if (personId() <= 0 || QMessageBox::question(this, QCoreApplication::translate("Darkeye", "删除女优"),
+            QCoreApplication::translate("Darkeye", "确定删除当前女优？存在关联作品时无法删除。")) != QMessageBox::Yes)
             return;
         QString errorMessage;
         const qint64 deletedId = personId();
@@ -156,7 +161,7 @@ void ModifyActressPage::buildEditorActions()
             return;
         }
         emit personDeleted(PersonKind::Actress, deletedId);
-        Toast::showSuccess(window(), QStringLiteral("女优已删除"), &themes);
+        Toast::showSuccess(window(), QCoreApplication::translate("Darkeye", "女优已删除"), &themes);
     });
     connect(this, &PersonEditorPage::namesChanged, this, [this] {
         m_navPage->setNames(primaryJapaneseName(), primaryChineseName());
@@ -168,7 +173,7 @@ void ModifyActressPage::buildEditorActions()
                     return;
                 m_translationRequestId = 0;
                 if (!error.isEmpty())
-                    Toast::showWarning(window(), QStringLiteral("中文名翻译失败：%1").arg(error), &themes);
+                    Toast::showWarning(window(), QCoreApplication::translate("Darkeye", "中文名翻译失败：%1").arg(error), &themes);
                 else if (m_translationCursor < m_translationRows.size() && !translation.trimmed().isEmpty())
                 {
                     m_nameTranslations[m_translationRows.at(m_translationCursor)] = translation;
@@ -190,8 +195,8 @@ bool ModifyActressPage::loadActress(qint64 actressId)
     {
         m_translateMissingButton->setEnabled(true);
         m_translateOverwriteButton->setEnabled(true);
-        m_translateMissingButton->setText(QStringLiteral("补全中文名(翻译)"));
-        m_translateOverwriteButton->setText(QStringLiteral("覆盖翻译中文名"));
+        m_translateMissingButton->setText(QCoreApplication::translate("Darkeye", "补全中文名(翻译)"));
+        m_translateOverwriteButton->setText(QCoreApplication::translate("Darkeye", "覆盖翻译中文名"));
     }
     return loadPerson(PersonKind::Actress, actressId);
 }
@@ -202,7 +207,7 @@ bool ModifyActressPage::applyCapture(const QJsonObject &payload, QString *errorM
     if (personId() <= 0)
     {
         if (errorMessage != nullptr)
-            *errorMessage = QStringLiteral("当前没有正在编辑的女优");
+            *errorMessage = QCoreApplication::translate("Darkeye", "当前没有正在编辑的女优");
         return false;
     }
     const QJsonObject context = payload.value(QStringLiteral("context")).toObject();
@@ -211,7 +216,7 @@ bool ModifyActressPage::applyCapture(const QJsonObject &payload, QString *errorM
     if (contextualId > 0 && contextualId != personId())
     {
         if (errorMessage != nullptr)
-            *errorMessage = QStringLiteral("采集上下文与当前编辑女优不一致，已忽略");
+            *errorMessage = QCoreApplication::translate("Darkeye", "采集上下文与当前编辑女优不一致，已忽略");
         return false;
     }
     const QJsonObject payloadData = payload.value(QStringLiteral("data")).toObject();
@@ -219,7 +224,7 @@ bool ModifyActressPage::applyCapture(const QJsonObject &payload, QString *errorM
     if (capture.isEmpty())
     {
         if (errorMessage != nullptr)
-            *errorMessage = QStringLiteral("采集结果为空");
+            *errorMessage = QCoreApplication::translate("Darkeye", "采集结果为空");
         return false;
     }
     applyActressCaptureFields(capture);
@@ -259,14 +264,14 @@ void ModifyActressPage::translateChineseNames(bool overwrite)
     }
     if (m_translationRows.isEmpty())
     {
-        Toast::showMessage(window(), QStringLiteral("没有需要翻译的中文名"));
+        Toast::showMessage(window(), QCoreApplication::translate("Darkeye", "没有需要翻译的中文名"));
         return;
     }
     m_translationCursor = 0;
     m_translateMissingButton->setEnabled(false);
     m_translateOverwriteButton->setEnabled(false);
-    m_translateMissingButton->setText(QStringLiteral("中文名翻译中…"));
-    m_translateOverwriteButton->setText(QStringLiteral("覆盖翻译中…"));
+    m_translateMissingButton->setText(QCoreApplication::translate("Darkeye", "中文名翻译中…"));
+    m_translateOverwriteButton->setText(QCoreApplication::translate("Darkeye", "覆盖翻译中…"));
     translateNextName();
 }
 
@@ -287,10 +292,10 @@ void ModifyActressPage::translateNextName()
         m_translationRows.clear();
         m_translateMissingButton->setEnabled(true);
         m_translateOverwriteButton->setEnabled(true);
-        m_translateMissingButton->setText(QStringLiteral("补全中文名(翻译)"));
-        m_translateOverwriteButton->setText(QStringLiteral("覆盖翻译中文名"));
+        m_translateMissingButton->setText(QCoreApplication::translate("Darkeye", "补全中文名(翻译)"));
+        m_translateOverwriteButton->setText(QCoreApplication::translate("Darkeye", "覆盖翻译中文名"));
         Toast::showSuccess(window(),
-                           QStringLiteral("中文名翻译完成：已回填 %1 条，请核对后提交修改")
+                           QCoreApplication::translate("Darkeye", "中文名翻译完成：已回填 %1 条，请核对后提交修改")
                                .arg(m_successfulNameTranslations),
                            nullptr);
     }

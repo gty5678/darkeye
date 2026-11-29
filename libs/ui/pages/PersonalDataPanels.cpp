@@ -14,6 +14,7 @@
 #include "darkeye_ui/theme/ChamferPath.h"
 #include "darkeye_ui/theme/ThemeService.h"
 
+#include <QCoreApplication>
 #include <QButtonGroup>
 #include <QDate>
 #include <QFrame>
@@ -117,11 +118,11 @@ public:
         : OctagonCard(themeService, QMargins(10, 0, 10, 10), parent),
           m_days(days)
     {
-        const QString titleText = days ? QStringLiteral("过去%1天最喜欢的女优").arg(*days)
-                                       : QStringLiteral("历史最喜欢的女优");
+        const QString titleText = days ? QCoreApplication::translate("Darkeye", "过去%1天最喜欢的女优").arg(*days)
+                                       : QCoreApplication::translate("Darkeye", "历史最喜欢的女优");
         auto *title = new DesignLabel(titleText, this);
         title->setAlignment(Qt::AlignCenter);
-        m_personCard = new PersonCard(0, QStringLiteral("加载中..."), {},
+        m_personCard = new PersonCard(0, QCoreApplication::translate("Darkeye", "加载中..."), {},
                                       imageDirectory, this);
         contentLayout()->addWidget(title, 0, Qt::AlignCenter);
         contentLayout()->addWidget(m_personCard, 0, Qt::AlignCenter);
@@ -141,7 +142,7 @@ public:
     {
         if (!statistic.has_value())
         {
-            m_personCard->updateData(0, QStringLiteral("暂无记录"), {});
+            m_personCard->updateData(0, QCoreApplication::translate("Darkeye", "暂无记录"), {});
             return;
         }
         m_personCard->updateData(statistic->actressId, statistic->name,
@@ -258,7 +259,7 @@ void RecordHeatmapPage::lazyLoad()
     const int earliestYear = qMin(currentYear, statistics.earliestRecordYear());
     m_currentYear = currentYear;
 
-    m_heatmapTitle = new DesignLabel(QStringLiteral("加载中..."), heatmapPanel);
+    m_heatmapTitle = new DesignLabel(QCoreApplication::translate("Darkeye", "加载中..."), heatmapPanel);
     m_heatmapTitle->setObjectName(QStringLiteral("RecordHeatmapTitle"));
     auto *previousKind = new IconPushButton(QStringLiteral("arrow_up"), &m_themeService,
                                              heatmapPanel);
@@ -276,7 +277,7 @@ void RecordHeatmapPage::lazyLoad()
     // from exposing the native black backing store for one frame.
     m_heatmapContent = new QStackedWidget(heatmapPanel);
     m_heatmapContent->setFixedSize(750, 155);
-    m_heatmapPlaceholder = new DesignLabel(QStringLiteral("加载中..."), m_heatmapContent);
+    m_heatmapPlaceholder = new DesignLabel(QCoreApplication::translate("Darkeye", "加载中..."), m_heatmapContent);
     m_heatmapPlaceholder->setObjectName(QStringLiteral("PersonalRecordHeatmapPlaceholder"));
     m_heatmapPlaceholder->setAlignment(Qt::AlignCenter);
     m_heatmapPlaceholder->setFixedSize(750, 155);
@@ -341,7 +342,7 @@ void RecordHeatmapPage::refresh()
     if (m_heatmapInitialLoadPending)
     {
         m_heatmapInitialLoadPending = false;
-        m_heatmapTitle->setText(QStringLiteral("加载中..."));
+        m_heatmapTitle->setText(QCoreApplication::translate("Darkeye", "加载中..."));
         m_heatmapContent->setCurrentWidget(m_heatmapPlaceholder);
         QTimer::singleShot(0, this, [this] { refresh(); });
         return;
@@ -360,9 +361,9 @@ void RecordHeatmapPage::refresh()
     {
         total += count;
     }
-    const QStringList names{QStringLiteral("撸管"), QStringLiteral("做爱"),
-                            QStringLiteral("晨勃")};
-    m_heatmapTitle->setText(QStringLiteral("%1%2次在当年中")
+    const QStringList names{QCoreApplication::translate("Darkeye", "撸管"), QCoreApplication::translate("Darkeye", "做爱"),
+                            QCoreApplication::translate("Darkeye", "晨勃")};
+    m_heatmapTitle->setText(QCoreApplication::translate("Darkeye", "%1%2次在当年中")
                                 .arg(names.at(m_recordKindIndex))
                                 .arg(total));
     m_heatmap->updateData(m_currentYear, hash);
@@ -376,7 +377,7 @@ void RecordHeatmapPage::changeYear(int year)
     m_currentYear = year;
     // Yield once so the loading page is painted before the database lookup and
     // heatmap redraw.  Python does this naturally while its workers load data.
-    m_heatmapTitle->setText(QStringLiteral("加载中..."));
+    m_heatmapTitle->setText(QCoreApplication::translate("Darkeye", "加载中..."));
     m_heatmapContent->setCurrentWidget(m_heatmapPlaceholder);
     QTimer::singleShot(0, this, [this, year] {
         // A second year click may arrive while this callback is queued.

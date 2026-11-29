@@ -1,3 +1,4 @@
+#include <QCoreApplication>
 #include "darkeye_ui/components/StateToggleButton.h"
 
 #include "darkeye_ui/theme/ThemeService.h"
@@ -37,7 +38,7 @@ void StateToggleButton::toggleState()
 {
     m_state = !m_state;
     refreshIcons();
-    setToolTip(m_state ? QStringLiteral("已激活") : QStringLiteral("默认"));
+    setToolTip(m_state ? QCoreApplication::translate("Darkeye", "已激活") : QCoreApplication::translate("Darkeye", "默认"));
     emit stateChanged(m_state);
 }
 

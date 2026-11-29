@@ -2,6 +2,7 @@
 #include "darkeye_ui/UiResources.h"
 #include "darkeye_ui/components/SoftShadow.h"
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QEvent>
 #include <QEnterEvent>
@@ -154,7 +155,7 @@ void OctImage::applyImage(quint64 request, const QString &path, const QImage &im
         return;
     }
     if (image.isNull()) {
-        setText(QStringLiteral("无图片"));
+        setText(QCoreApplication::translate("Darkeye", "无图片"));
         return;
     }
     setPixmap(QPixmap::fromImage(image));

@@ -13,6 +13,7 @@
 #include "darkeye_ui/theme/ThemeService.h"
 #include "ui/components/WorkCompletenessIndicators.h"
 
+#include <QCoreApplication>
 #include <QAbstractItemView>
 #include <QApplication>
 #include <QComboBox>
@@ -55,7 +56,7 @@ public:
     QVariant headerData(int section, Qt::Orientation orientation, int role) const override
     {
         if (orientation == Qt::Horizontal && section == 0)
-            return role == Qt::DisplayRole ? QVariant(QStringLiteral("编辑")) : QVariant{};
+            return role == Qt::DisplayRole ? QVariant(QCoreApplication::translate("Darkeye", "编辑")) : QVariant{};
         return orientation == Qt::Horizontal ? QSqlQueryModel::headerData(section - 1, orientation, role)
                                              : QSqlQueryModel::headerData(section, orientation, role);
     }
@@ -87,7 +88,7 @@ public:
             const int serialColumn = record().indexOf(QStringLiteral("serial_number"));
             const QString serial = serialColumn < 0 ? QString{}
                 : QSqlQueryModel::data(this->index(index.row(), serialColumn), Qt::DisplayRole).toString();
-            return serial.isEmpty() ? QVariant{} : QVariant(QStringLiteral("编辑作品：%1").arg(serial));
+            return serial.isEmpty() ? QVariant{} : QVariant(QCoreApplication::translate("Darkeye", "编辑作品：%1").arg(serial));
         }
         return {};
     }
@@ -144,7 +145,7 @@ public:
             painter->fillRect(option.rect, option.palette.highlight());
         QStyleOptionButton button;
         button.rect = option.rect.adjusted(4, 4, -4, -4);
-        button.text = QStringLiteral("编辑");
+        button.text = QCoreApplication::translate("Darkeye", "编辑");
         button.state = QStyle::State_Enabled;
         if (option.state.testFlag(QStyle::State_MouseOver))
             button.state |= QStyle::State_MouseOver;
@@ -211,17 +212,17 @@ void SummaryQueryWidget::lazyLoad()
     m_search->installEventFilter(this);
     m_search->setClearButtonEnabled(true);
     m_search->setFixedWidth(200);
-    m_search->setPlaceholderText(QStringLiteral("搜索"));
-    m_searchResult = new DesignLabel(QStringLiteral("无搜索结果"), this);
+    m_search->setPlaceholderText(QCoreApplication::translate("Darkeye", "搜索"));
+    m_searchResult = new DesignLabel(QCoreApplication::translate("Darkeye", "无搜索结果"), this);
     m_searchResult->setFixedWidth(70);
     m_previousSearch = new IconButton(QStringLiteral("arrow_up"), &m_themes, this);
     m_nextSearch = new IconButton(QStringLiteral("arrow_down"), &m_themes, this);
-    m_previousSearch->setAccessibleName(QStringLiteral("上一个搜索结果"));
-    m_nextSearch->setAccessibleName(QStringLiteral("下一个搜索结果"));
-    m_previousSearch->setWhatsThis(QStringLiteral("向前搜索"));
-    m_nextSearch->setWhatsThis(QStringLiteral("向后搜索"));
-    m_previousSearch->setToolTip(QStringLiteral("向前搜索(Shift+Enter)"));
-    m_nextSearch->setToolTip(QStringLiteral("向后搜索(Enter)"));
+    m_previousSearch->setAccessibleName(QCoreApplication::translate("Darkeye", "上一个搜索结果"));
+    m_nextSearch->setAccessibleName(QCoreApplication::translate("Darkeye", "下一个搜索结果"));
+    m_previousSearch->setWhatsThis(QCoreApplication::translate("Darkeye", "向前搜索"));
+    m_nextSearch->setWhatsThis(QCoreApplication::translate("Darkeye", "向后搜索"));
+    m_previousSearch->setToolTip(QCoreApplication::translate("Darkeye", "向前搜索(Shift+Enter)"));
+    m_nextSearch->setToolTip(QCoreApplication::translate("Darkeye", "向后搜索(Enter)"));
     m_previousSearch->setEnabled(false);
     m_nextSearch->setEnabled(false);
     searchLayout->addWidget(m_search);
@@ -230,12 +231,12 @@ void SummaryQueryWidget::lazyLoad()
     searchLayout->addWidget(m_nextSearch);
 
     auto *toolbar = new QHBoxLayout;
-    toolbar->addWidget(new DesignLabel(QStringLiteral("查询类型:"), this));
+    toolbar->addWidget(new DesignLabel(QCoreApplication::translate("Darkeye", "查询类型:"), this));
     m_queryType = new DesignComboBox(this);
-    m_queryType->addItems({QStringLiteral("作品汇总"), QStringLiteral("女演员汇总"), QStringLiteral("男演员汇总")});
+    m_queryType->addItems({QCoreApplication::translate("Darkeye", "作品汇总"), QCoreApplication::translate("Darkeye", "女演员汇总"), QCoreApplication::translate("Darkeye", "男演员汇总")});
     toolbar->addWidget(m_queryType);
-    auto *refreshButton = new DesignButton(QStringLiteral("刷新数据"), this);
-    auto *exportButton = new DesignButton(QStringLiteral("导出为 CSV"), this);
+    auto *refreshButton = new DesignButton(QCoreApplication::translate("Darkeye", "刷新数据"), this);
+    auto *exportButton = new DesignButton(QCoreApplication::translate("Darkeye", "导出为 CSV"), this);
     toolbar->addWidget(refreshButton);
     toolbar->addWidget(exportButton);
     toolbar->addStretch();
@@ -297,14 +298,14 @@ void SummaryQueryWidget::loadQuery()
         sqlResourceForType(m_queryType->currentIndex()), &errorMessage);
     if (!sql || sql->isEmpty())
     {
-        Toast::showError(window(), QStringLiteral("读取资料汇总失败：%1").arg(errorMessage), &m_themes);
+        Toast::showError(window(), QCoreApplication::translate("Darkeye", "读取资料汇总失败：%1").arg(errorMessage), &m_themes);
         return;
     }
     clearCompletenessPresentation();
     m_model->setQuery(*sql, m_database);
     if (m_model->lastError().isValid())
     {
-        Toast::showError(window(), QStringLiteral("加载汇总数据失败: %1").arg(m_model->lastError().text()), &m_themes);
+        Toast::showError(window(), QCoreApplication::translate("Darkeye", "加载汇总数据失败: %1").arg(m_model->lastError().text()), &m_themes);
         return;
     }
     while (m_model->canFetchMore())
@@ -346,7 +347,7 @@ void SummaryQueryWidget::performSearch(const QString &text)
     const bool found = !m_searchResults.isEmpty();
     m_previousSearch->setEnabled(found);
     m_nextSearch->setEnabled(found);
-    m_searchResult->setText(found ? QStringLiteral("找到 %1 个结果").arg(m_searchResults.size()) : QStringLiteral("无搜索结果"));
+    m_searchResult->setText(found ? QCoreApplication::translate("Darkeye", "找到 %1 个结果").arg(m_searchResults.size()) : QCoreApplication::translate("Darkeye", "无搜索结果"));
     if (found)
         navigateSearch(1);
 }
@@ -359,20 +360,20 @@ void SummaryQueryWidget::navigateSearch(int offset)
     const QModelIndex index = m_searchResults.at(m_currentSearchResult);
     m_table->selectRow(index.row());
     m_table->scrollTo(index, QAbstractItemView::PositionAtCenter);
-    m_searchResult->setText(QStringLiteral("结果 %1/%2").arg(m_currentSearchResult + 1).arg(m_searchResults.size()));
+    m_searchResult->setText(QCoreApplication::translate("Darkeye", "结果 %1/%2").arg(m_currentSearchResult + 1).arg(m_searchResults.size()));
 }
 
 void SummaryQueryWidget::exportCsv()
 {
-    QString path = QFileDialog::getSaveFileName(this, QStringLiteral("保存为 CSV 文件"), {}, QStringLiteral("CSV Files (*.csv)"));
+    QString path = QFileDialog::getSaveFileName(this, QCoreApplication::translate("Darkeye", "保存为 CSV 文件"), {}, QStringLiteral("CSV Files (*.csv)"));
     if (path.isEmpty()) return;
     if (!path.endsWith(QStringLiteral(".csv"), Qt::CaseInsensitive)) path += QStringLiteral(".csv");
     QString errorMessage;
     if (!exportModelToCsv(m_filterModel, path, &errorMessage))
     {
-        Toast::showError(window(), QStringLiteral("导出失败: %1").arg(errorMessage), &m_themes);
+        Toast::showError(window(), QCoreApplication::translate("Darkeye", "导出失败: %1").arg(errorMessage), &m_themes);
         return;
     }
-    Toast::showSuccess(window(), QStringLiteral("已导出 CSV 文件"), &m_themes);
+    Toast::showSuccess(window(), QCoreApplication::translate("Darkeye", "已导出 CSV 文件"), &m_themes);
 }
 } // namespace darkeye

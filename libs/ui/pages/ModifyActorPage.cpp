@@ -1,3 +1,4 @@
+#include <QCoreApplication>
 #include "ui/pages/ModifyActorPage.h"
 
 namespace darkeye
@@ -14,7 +15,7 @@ ModifyActorPage::ModifyActorPage(QSqlDatabase database, ThemeService &themes,
 
 void ModifyActorPage::buildEditorActions()
 {
-    configureAvatar(QStringLiteral("男优头像"), QStringLiteral("把男优头像拖进来"));
+    configureAvatar(QCoreApplication::translate("Darkeye", "男优头像"), QCoreApplication::translate("Darkeye", "把男优头像拖进来"));
 }
 
 } // namespace darkeye

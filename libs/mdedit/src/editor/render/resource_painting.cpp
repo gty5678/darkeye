@@ -1,3 +1,4 @@
+#include <QCoreApplication>
 #include "resource_painting.h"
 
 #include "../resources/resource_manager.h"
@@ -32,10 +33,10 @@ void paintText(QPainter &painter, const QString &text, bool truncated, const QRe
     }
     painter.setPen(themeColor(theme, QPalette::Text, QColor("#746980")));
     if (text.isEmpty()) {
-        painter.drawText(content, Qt::AlignCenter, "空文本文件");
+        painter.drawText(content, Qt::AlignCenter, QCoreApplication::translate("MdEdit", "空文本文件"));
     } else if (clipped) {
         painter.drawText(content.adjusted(0, 0, 0, -2), Qt::AlignBottom | Qt::AlignLeft,
-                         "仅显示部分内容，请打开原文件查看全文");
+                         QCoreApplication::translate("MdEdit", "仅显示部分内容，请打开原文件查看全文"));
     }
     painter.restore();
 }
@@ -85,7 +86,7 @@ void paintResource(QPainter &painter, const ResourceSnapshot &data, const QRectF
     } else if (data.text.has_value()) {
         paintText(painter, *data.text, data.textTruncated, content, theme);
     } else {
-        painter.drawText(content, Qt::AlignCenter, "资源没有可显示的内容");
+        painter.drawText(content, Qt::AlignCenter, QCoreApplication::translate("MdEdit", "资源没有可显示的内容"));
     }
 }
 

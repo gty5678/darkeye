@@ -1,4 +1,5 @@
 #include "database/repositories/StatisticsRepository.h"
+#include "database/repositories/PersonRepository.h"
 
 #include <QDate>
 #include <QHash>
@@ -6,6 +7,8 @@
 #include <QSqlQuery>
 #include <QMap>
 #include <QSet>
+
+#include <algorithm>
 
 namespace
 {
@@ -429,12 +432,45 @@ QVector<ChartValue> StatisticsRepository::topMakers(int scope, QString *errorMes
     QVector<ChartValue> result;for(auto it=counts.cbegin();it!=counts.cend();++it)result.append({it.key(),it.value()});std::sort(result.begin(),result.end(),[](const auto&a,const auto&b){return a.value>b.value;});return result.mid(0,20);
 }
 
-QVector<ChartValue> StatisticsRepository::mostRecordedActresses(QString *errorMessage) const
+QVector<ChartValue> StatisticsRepository::mostRecordedActresses(
+    QString *errorMessage, const QString &interfaceLocale) const
 {
-    QHash<qint64,qreal> weights=workWeights(m_privateDatabase,2,errorMessage); QHash<qint64,qreal> counts; QHash<qint64,QString> names; QSqlQuery query(m_publicDatabase);
-    if(!query.exec(QStringLiteral("SELECT r.work_id,a.actress_id,COALESCE((SELECT cn FROM actress_name WHERE actress_id=a.actress_id AND name_type=1),(SELECT jp FROM actress_name WHERE actress_id=a.actress_id AND name_type=1),'未知女优') FROM work_actress_relation r JOIN actress a ON a.actress_id=r.actress_id"))){if(errorMessage)*errorMessage=query.lastError().text();return{};}
-    while(query.next()){const auto workId=query.value(0).toLongLong();if(!weights.contains(workId))continue;const auto actress=query.value(1).toLongLong();counts[actress]+=weights.value(workId);names[actress]=query.value(2).toString();}
-    QVector<ChartValue> result;for(auto it=counts.cbegin();it!=counts.cend();++it)result.append({names.value(it.key()),it.value()});std::sort(result.begin(),result.end(),[](const auto&a,const auto&b){return a.value>b.value;});return result.mid(0,20);
+    const auto weights = workWeights(m_privateDatabase, 2, errorMessage);
+    if (weights.isEmpty()) return {};
+
+    QHash<qint64, qreal> counts;
+    QSqlQuery query(m_publicDatabase);
+    if (!query.exec(QStringLiteral(
+            "SELECT r.work_id, a.actress_id FROM work_actress_relation r "
+            "JOIN actress a ON a.actress_id=r.actress_id"))) {
+        if (errorMessage) *errorMessage = query.lastError().text();
+        return {};
+    }
+    while (query.next()) {
+        const auto weight = weights.constFind(query.value(0).toLongLong());
+        if (weight != weights.cend()) counts[query.value(1).toLongLong()] += *weight;
+    }
+
+    auto rankedIds = counts.keys();
+    std::sort(rankedIds.begin(), rankedIds.end(), [&counts](qint64 left, qint64 right) {
+        return counts.value(left) > counts.value(right);
+    });
+    rankedIds.resize(qMin(qsizetype{20}, rankedIds.size()));
+    if (rankedIds.isEmpty()) return {};
+
+    PersonSearch search;
+    search.interfaceLocale = interfaceLocale;
+    search.includedIds = rankedIds;
+    search.restrictToIncludedIds = true;
+    QHash<qint64, QString> names;
+    for (const auto &person : PersonRepository(m_publicDatabase).search(search, errorMessage))
+        names.insert(person.id, person.name);
+
+    QVector<ChartValue> result;
+    result.reserve(rankedIds.size());
+    for (const qint64 id : rankedIds)
+        result.append({names.value(id, QStringLiteral("未知女优")), counts.value(id)});
+    return result;
 }
 
 QVector<QDate> StatisticsRepository::workAddedDates(QString *errorMessage) const

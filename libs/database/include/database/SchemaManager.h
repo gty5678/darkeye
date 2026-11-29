@@ -18,6 +18,7 @@ class SchemaManager final
 public:
     static QString requiredVersion(DatabaseKind kind);
     static QStringList requiredTables(DatabaseKind kind);
+    static bool needsWorkLocalizationUpgrade(const SqliteConnection &connection);
 
     static bool initializeEmptyDatabase(SqliteConnection &connection, DatabaseKind kind,
                                         QString *errorMessage = nullptr);

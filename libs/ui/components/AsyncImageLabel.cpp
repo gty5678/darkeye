@@ -2,6 +2,7 @@
 
 #include "darkeye_ui/theme/ThemeService.h"
 
+#include <QCoreApplication>
 #include <QCache>
 #include <QPainter>
 #include <QPaintEvent>
@@ -248,7 +249,7 @@ void AsyncImageLabel::startLoad()
     }
     // 尺寸调整和 Dock 布局重排会连续触发加载。保留已经显示的图像直到新结果
     // 准备好，避免封面栏在每次重排时退回“加载中”。
-    if (pixmap().isNull()) setText(QStringLiteral("加载中…"));
+    if (pixmap().isNull()) setText(QCoreApplication::translate("Darkeye", "加载中…"));
     if (m_cancelLoad) {
         m_loadPending = true;
         return;

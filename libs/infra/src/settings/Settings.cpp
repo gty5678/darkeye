@@ -185,10 +185,17 @@ bool ensureDefaults(QString settingsFile, QString *errorMessage)
     return QFileInfo::exists(settingsFile);
 }
 
+QString activeInterfaceLocale()
+{
+    const auto *application = QCoreApplication::instance();
+    return application ? application->property(activeInterfaceLocaleProperty).toString() : QString{};
+}
+
 AppSettings app(QString settingsFile)
 {
     const QSettings m_store(resolvedSettingsFile(std::move(settingsFile)), QSettings::IniFormat);
     AppSettings settings;
+    settings.interfaceLanguage = m_store.value(QStringLiteral("App/InterfaceLanguage"), settings.interfaceLanguage).toString();
     settings.themeId = m_store.value(QStringLiteral("App/Theme"), settings.themeId).toString();
     settings.customPrimary = m_store.value(QStringLiteral("App/CustomPrimary")).toString();
     settings.customPrimaryOklch = m_store.value(QStringLiteral("App/CustomPrimaryOklch")).toString();
@@ -355,6 +362,7 @@ TranslationSettings translation(QString settingsFile)
 void saveApp(const AppSettings &settings, QString settingsFile)
 {
     saveValues(resolvedSettingsFile(std::move(settingsFile)), {
+        {QStringLiteral("App/InterfaceLanguage"), settings.interfaceLanguage},
         {QStringLiteral("App/Theme"), settings.themeId},
         {QStringLiteral("App/CustomPrimary"), settings.customPrimary},
         {QStringLiteral("App/CustomPrimaryOklch"), settings.customPrimaryOklch},

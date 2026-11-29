@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QCoreApplication>
 #include <QColor>
 #include <QImage>
 #include <QLabel>
@@ -54,7 +55,7 @@ private:
     QColor m_dropOutline;
     QColor m_modifiedDropOutline;
     QString m_source;
-    QString m_placeholder = QStringLiteral("无图片");
+    QString m_placeholder = QCoreApplication::translate("Darkeye", "无图片");
     ImageFitMode m_fitMode = ImageFitMode::Contain;
     bool m_deferredLoading = false;
     bool m_loadPending = false;

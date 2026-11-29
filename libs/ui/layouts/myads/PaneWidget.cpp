@@ -1,5 +1,6 @@
 #include "ui/layouts/myads/PaneWidget.h"
 
+#include <QCoreApplication>
 #include <QApplication>
 #include <QCloseEvent>
 #include <QCursor>
@@ -856,8 +857,8 @@ QMenu *PaneWidget::createTabContextMenu(const QString &contentId)
     };
     QStringList others = ids;
     others.removeAll(contentId);
-    addCloseAction(tr("关闭其他"), QStringLiteral("closeOtherTabs"), others);
-    addCloseAction(tr("关闭右侧"), QStringLiteral("closeTabsToRight"), ids.mid(index + 1));
+    addCloseAction(QCoreApplication::translate("Darkeye", "关闭其他"), QStringLiteral("closeOtherTabs"), others);
+    addCloseAction(QCoreApplication::translate("Darkeye", "关闭右侧"), QStringLiteral("closeTabsToRight"), ids.mid(index + 1));
     emit tabContextMenuCreated(menu, contentId);
     return menu;
 }

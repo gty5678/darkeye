@@ -1,3 +1,4 @@
+#include <QCoreApplication>
 #include "../live_editor.h"
 #include "../../markdown/scanner.h"
 #include "../../markdown/renderer.h"
@@ -25,12 +26,12 @@ void LiveEditor::mouseMoveEvent(QMouseEvent *event){
             event->accept();return;
         }
         for(const auto &item:codeCopyControls())if(item.rect.contains(tableHoverPoint)){
-            viewport()->setCursor(Qt::PointingHandCursor);viewport()->setToolTip("复制代码");return;
+            viewport()->setCursor(Qt::PointingHandCursor);viewport()->setToolTip(QCoreApplication::translate("MdEdit", "复制代码"));return;
         }
         for(const auto &item:blockControls())if(item.open.contains(tableHoverPoint)||item.edit.contains(tableHoverPoint)){
             const bool disabled=item.open.contains(tableHoverPoint)&&item.file.isEmpty();
             viewport()->setCursor(disabled?Qt::ArrowCursor:Qt::PointingHandCursor);
-            viewport()->setToolTip(disabled?"此块没有关联的原文件":item.open.contains(tableHoverPoint)?"打开原文件":"编辑此块的 Markdown 原代码");return;
+            viewport()->setToolTip(disabled?QCoreApplication::translate("MdEdit", "此块没有关联的原文件"):item.open.contains(tableHoverPoint)?QCoreApplication::translate("MdEdit", "打开原文件"):QCoreApplication::translate("MdEdit", "编辑此块的 Markdown 原代码"));return;
         }
         if(axisPressed){
             axisPoint=tableHoverPoint;
@@ -38,9 +39,9 @@ void LiveEditor::mouseMoveEvent(QMouseEvent *event){
             if(axisStarted)updateAxisDrop();event->accept();return;
         }
         for(const auto &item:axisControls()){
-            if(item.addRow.contains(tableHoverPoint)||item.addColumn.contains(tableHoverPoint)){viewport()->setCursor(Qt::PointingHandCursor);viewport()->setToolTip(item.addRow.contains(tableHoverPoint)?"追加一行":"追加一列");return;}
-            for(const auto &rect:item.rows)if(QRectF(item.frame.left()-22,rect.top()-2,23,rect.height()+4).contains(tableHoverPoint)){viewport()->setCursor(Qt::OpenHandCursor);viewport()->setToolTip("点击选择行，Shift 点击扩选，拖动调整顺序");return;}
-            for(const auto &rect:item.columns)if(QRectF(rect.left()-2,item.frame.top()-22,rect.width()+4,23).contains(tableHoverPoint)){viewport()->setCursor(Qt::OpenHandCursor);viewport()->setToolTip("点击选择列，Shift 点击扩选，拖动调整顺序");return;}
+            if(item.addRow.contains(tableHoverPoint)||item.addColumn.contains(tableHoverPoint)){viewport()->setCursor(Qt::PointingHandCursor);viewport()->setToolTip(item.addRow.contains(tableHoverPoint)?QCoreApplication::translate("MdEdit", "追加一行"):QCoreApplication::translate("MdEdit", "追加一列"));return;}
+            for(const auto &rect:item.rows)if(QRectF(item.frame.left()-22,rect.top()-2,23,rect.height()+4).contains(tableHoverPoint)){viewport()->setCursor(Qt::OpenHandCursor);viewport()->setToolTip(QCoreApplication::translate("MdEdit", "点击选择行，Shift 点击扩选，拖动调整顺序"));return;}
+            for(const auto &rect:item.columns)if(QRectF(rect.left()-2,item.frame.top()-22,rect.width()+4,23).contains(tableHoverPoint)){viewport()->setCursor(Qt::OpenHandCursor);viewport()->setToolTip(QCoreApplication::translate("MdEdit", "点击选择列，Shift 点击扩选，拖动调整顺序"));return;}
         }
         viewport()->setToolTip({});
         if(event->buttons()&Qt::LeftButton){

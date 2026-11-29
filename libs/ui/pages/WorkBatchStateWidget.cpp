@@ -9,6 +9,7 @@
 #include "darkeye_ui/components/ToastNotification.h"
 #include "darkeye_ui/components/TokenViews.h"
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QAbstractTableModel>
 #include <QFile>
@@ -78,7 +79,7 @@ public:
     {
         if (role != Qt::DisplayRole) return {};
         if (orientation == Qt::Vertical) return section + 1;
-        if (m_hasCheckbox && section == 0) return QStringLiteral("选");
+        if (m_hasCheckbox && section == 0) return QCoreApplication::translate("Darkeye", "选");
         const int valueColumn = section - (m_hasCheckbox ? 1 : 0);
         return valueColumn >= 0 && valueColumn < workHeaders.size()
             ? workHeaders.at(valueColumn) : QVariant{};
@@ -160,17 +161,17 @@ void WorkBatchStateWidget::lazyLoad()
     m_search = searchBar->input();
 
     auto *buttons = new QHBoxLayout;
-    auto *refreshButton = new IconButton(QStringLiteral("refresh"), QStringLiteral("刷新数据"),
+    auto *refreshButton = new IconButton(QStringLiteral("refresh"), QCoreApplication::translate("Darkeye", "刷新数据"),
                                          &m_themes, this);
     buttons->addWidget(refreshButton);
     if (m_mode == WorkStateMode::Active)
     {
         auto *checkAllButton = new IconButton(QStringLiteral("square_check"),
-                                              QStringLiteral("全选"), &m_themes, this);
+                                              QCoreApplication::translate("Darkeye", "全选"), &m_themes, this);
         auto *uncheckAllButton = new IconButton(QStringLiteral("square"),
-                                                QStringLiteral("取消全选"), &m_themes, this);
+                                                QCoreApplication::translate("Darkeye", "取消全选"), &m_themes, this);
         auto *removeButton = new IconButton(QStringLiteral("trash_2"),
-                                            QStringLiteral("将勾选项移入回收站"), &m_themes, this);
+                                            QCoreApplication::translate("Darkeye", "将勾选项移入回收站"), &m_themes, this);
         buttons->addWidget(removeButton);
         buttons->addWidget(checkAllButton);
         buttons->addWidget(uncheckAllButton);
@@ -182,12 +183,12 @@ void WorkBatchStateWidget::lazyLoad()
     else
     {
         auto *removeButton = new IconButton(QStringLiteral("trash_2"),
-                                            QStringLiteral("彻底删除选中项"), &m_themes, this);
-        auto *restoreButton = new IconButton(QStringLiteral("undo"), QStringLiteral("恢复选中项"),
+                                            QCoreApplication::translate("Darkeye", "彻底删除选中项"), &m_themes, this);
+        auto *restoreButton = new IconButton(QStringLiteral("undo"), QCoreApplication::translate("Darkeye", "恢复选中项"),
                                              &m_themes, this);
-        auto *removeAllButton = new DesignButton(QStringLiteral("删除全部"), this);
+        auto *removeAllButton = new DesignButton(QCoreApplication::translate("Darkeye", "删除全部"), this);
         removeAllButton->setVariant(QStringLiteral("danger"));
-        auto *restoreAllButton = new DesignButton(QStringLiteral("恢复全部"), this);
+        auto *restoreAllButton = new DesignButton(QCoreApplication::translate("Darkeye", "恢复全部"), this);
         buttons->addWidget(removeButton);
         buttons->addWidget(restoreButton);
         buttons->addWidget(removeAllButton);
@@ -267,12 +268,12 @@ void WorkBatchStateWidget::moveCheckedToRecycleBin()
     const QList<qint64> ids = checkedIds();
     if (ids.isEmpty())
     {
-        Toast::showWarning(window(), QStringLiteral("请先勾选要移入回收站的作品"), &m_themes);
+        Toast::showWarning(window(), QCoreApplication::translate("Darkeye", "请先勾选要移入回收站的作品"), &m_themes);
         return;
     }
     if (QMessageBox::question(
-            this, QStringLiteral("确认移入回收站"),
-            QStringLiteral("确定将选中的 %1 部作品移入回收站？").arg(ids.size())) !=
+            this, QCoreApplication::translate("Darkeye", "确认移入回收站"),
+            QCoreApplication::translate("Darkeye", "确定将选中的 %1 部作品移入回收站？").arg(ids.size())) !=
         QMessageBox::Yes)
         return;
     QString errorMessage;
@@ -283,7 +284,7 @@ void WorkBatchStateWidget::moveCheckedToRecycleBin()
     }
     refresh();
     emit worksChanged();
-    Toast::showSuccess(window(), QStringLiteral("作品已移入回收站"), &m_themes);
+    Toast::showSuccess(window(), QCoreApplication::translate("Darkeye", "作品已移入回收站"), &m_themes);
 }
 
 void WorkBatchStateWidget::restore(bool all)
@@ -291,13 +292,13 @@ void WorkBatchStateWidget::restore(bool all)
     const QList<qint64> ids = all ? allIds() : selectedIds();
     if (ids.isEmpty())
     {
-        Toast::showWarning(window(), all ? QStringLiteral("回收站暂无数据")
-                                         : QStringLiteral("请先选择要恢复的行"), &m_themes);
+        Toast::showWarning(window(), all ? QCoreApplication::translate("Darkeye", "回收站暂无数据")
+                                         : QCoreApplication::translate("Darkeye", "请先选择要恢复的行"), &m_themes);
         return;
     }
-    const QString title = all ? QStringLiteral("确认恢复全部") : QStringLiteral("确认恢复");
-    const QString message = all ? QStringLiteral("确定要恢复回收站内全部 %1 条记录吗？").arg(ids.size())
-                                : QStringLiteral("确定要恢复选中的 %1 行吗？").arg(ids.size());
+    const QString title = all ? QCoreApplication::translate("Darkeye", "确认恢复全部") : QCoreApplication::translate("Darkeye", "确认恢复");
+    const QString message = all ? QCoreApplication::translate("Darkeye", "确定要恢复回收站内全部 %1 条记录吗？").arg(ids.size())
+                                : QCoreApplication::translate("Darkeye", "确定要恢复选中的 %1 行吗？").arg(ids.size());
     if (QMessageBox::question(this, title, message) !=
         QMessageBox::Yes)
         return;
@@ -309,7 +310,7 @@ void WorkBatchStateWidget::restore(bool all)
     }
     refresh();
     emit worksChanged();
-    Toast::showSuccess(window(), QStringLiteral("已恢复 %1 行数据").arg(ids.size()), &m_themes);
+    Toast::showSuccess(window(), QCoreApplication::translate("Darkeye", "已恢复 %1 行数据").arg(ids.size()), &m_themes);
 }
 
 void WorkBatchStateWidget::removePermanently(bool all)
@@ -317,14 +318,14 @@ void WorkBatchStateWidget::removePermanently(bool all)
     const QList<qint64> ids = all ? allIds() : selectedIds();
     if (ids.isEmpty())
     {
-        Toast::showWarning(window(), all ? QStringLiteral("回收站暂无数据")
-                                         : QStringLiteral("请先选择要删除的行"), &m_themes);
+        Toast::showWarning(window(), all ? QCoreApplication::translate("Darkeye", "回收站暂无数据")
+                                         : QCoreApplication::translate("Darkeye", "请先选择要删除的行"), &m_themes);
         return;
     }
-    const QString title = all ? QStringLiteral("确认删除全部") : QStringLiteral("确认删除");
+    const QString title = all ? QCoreApplication::translate("Darkeye", "确认删除全部") : QCoreApplication::translate("Darkeye", "确认删除");
     const QString message = all
-        ? QStringLiteral("确定要彻底删除回收站内全部 %1 条记录吗？此操作不可撤销。").arg(ids.size())
-        : QStringLiteral("确定要彻底删除选中的 %1 行吗？此操作不可撤销。").arg(ids.size());
+        ? QCoreApplication::translate("Darkeye", "确定要彻底删除回收站内全部 %1 条记录吗？此操作不可撤销。").arg(ids.size())
+        : QCoreApplication::translate("Darkeye", "确定要彻底删除选中的 %1 行吗？此操作不可撤销。").arg(ids.size());
     if (QMessageBox::question(this, title, message) !=
         QMessageBox::Yes)
         return;
@@ -340,7 +341,7 @@ void WorkBatchStateWidget::removePermanently(bool all)
     removeManagedFiles(m_fanartDirectory, fanartFiles);
     refresh();
     emit worksChanged();
-    Toast::showSuccess(window(), QStringLiteral("已删除 %1 行数据").arg(ids.size()), &m_themes);
+    Toast::showSuccess(window(), QCoreApplication::translate("Darkeye", "已删除 %1 行数据").arg(ids.size()), &m_themes);
 }
 
 void WorkBatchStateWidget::removeManagedFiles(const QString &directory,

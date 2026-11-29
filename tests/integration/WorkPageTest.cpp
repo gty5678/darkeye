@@ -1,8 +1,10 @@
 #include "QtTestEntry.h"
 
 #include "database/repositories/PrivateRepository.h"
+#include "database/repositories/PersonRepository.h"
 #include "ui/pages/WorkPage.h"
 #include "settings/Paths.h"
+#include "settings/Settings.h"
 #include "darkeye_ui/components/DesignInput.h"
 #include "darkeye_ui/components/CompleterLineEdit.h"
 #include "darkeye_ui/components/IconButton.h"
@@ -56,6 +58,7 @@
 #include <QTabBar>
 #include <QTabWidget>
 #include <QTemporaryDir>
+#include <QTranslator>
 #include <QWheelEvent>
 #include <QtTest>
 #include <algorithm>
@@ -94,6 +97,7 @@ class WorkPageTest final : public QObject
     void matchesPythonControlAndRoutingContract();
     void searchableSelectorsAndClearFilters();
     void loadsOneDatabasePageAtATime();
+    void tiledCardsUseLocalizedWorkTitles();
     void filtersByPrivateScope();
     void filtersByLocalVideoScope();
     void persistsViewPreferences();
@@ -104,6 +108,7 @@ class WorkPageTest final : public QObject
     void importsCoverAndRollsBackOnDatabaseFailure();
     void loadingCrLfStoriesDoesNotMarkWorkModified();
     void personSelectionChangesRenderWarningFrame();
+    void workCastAndSelectorsUseCurrentLanguage();
     void tagSelectionChangesRenderWarningFrame();
     void fanartChangesRenderWarningFrame();
     void downloadedCoverEnablesModifyAction();
@@ -114,6 +119,7 @@ class WorkPageTest final : public QObject
     void editorCompletesExistingDirectorsAndRefreshes();
     void addWorkBasicInfoKeepsRowsHorizontalWhenNarrow();
     void editorAutomaticallySavesLayoutWithoutSettings();
+    void workEditorSavesLocalizedTextSeparately();
     void normalWorkCardTitleFitsTwoLines();
     void workCardCopiesSerialAndActivatesOnlyCover();
     void matchesPythonWorkListSqlContract();
@@ -363,6 +369,57 @@ void WorkPageTest::matchesPythonControlAndRoutingContract()
     QCOMPARE(detailRequested.first().first().toLongLong(), *workId);
     QCOMPARE(editRequested.count(), 1);
     QCOMPARE(editRequested.first().first().toLongLong(), *workId);
+}
+
+void WorkPageTest::tiledCardsUseLocalizedWorkTitles()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    darkeye::SqliteConnection connection;
+    QString error;
+    QVERIFY2(connection.open(directory.filePath(QStringLiteral("public.db")), false, &error), qPrintable(error));
+    QVERIFY2(darkeye::SchemaManager::initializeEmptyDatabase(
+        connection, darkeye::DatabaseKind::Public, &error), qPrintable(error));
+
+    darkeye::Work work;
+    work.serialNumber = QStringLiteral("TILED-LANG-001");
+    work.chineseTitle = QStringLiteral("简体标题");
+    work.traditionalChineseTitle = QStringLiteral("繁體標題");
+    work.japaneseTitle = QStringLiteral("日本語タイトル");
+    work.koreanTitle = QStringLiteral("한국어 제목");
+    darkeye::WorkRepository repository(connection.database());
+    const auto workId = repository.insertComplete(work, {}, {}, {}, &error);
+    QVERIFY2(workId.has_value(), qPrintable(error));
+
+    const auto previousLocale = qApp->property(darkeye::settings::activeInterfaceLocaleProperty);
+    const auto restoreLocale = qScopeGuard([previousLocale] {
+        qApp->setProperty(darkeye::settings::activeInterfaceLocaleProperty, previousLocale);
+    });
+    darkeye::ThemeService themes(*qApp);
+    const auto verifyTitle = [&](const QString &locale, const QString &expected) {
+        qApp->setProperty(darkeye::settings::activeInterfaceLocaleProperty, locale);
+        darkeye::WorkPage page(connection.database(), themes);
+        page.initialize();
+        auto *tags = page.findChild<darkeye::WorkTagSelector *>();
+        QVERIFY(tags);
+        tags->clearSelection();
+        page.refresh();
+        QTRY_COMPARE(page.findChildren<darkeye::WorkCard *>().size(), 1);
+        auto *card = page.findChild<darkeye::WorkCard *>();
+        auto *label = card->findChild<QLabel *>(QStringLiteral("WorkCardTitle"));
+        QVERIFY(label);
+        QCOMPARE(label->text(), expected);
+        QCOMPARE(card->accessibleName(), work.serialNumber + u' ' + expected);
+    };
+    verifyTitle(QStringLiteral("zh_CN"), work.chineseTitle);
+    verifyTitle(QStringLiteral("zh_TW"), work.traditionalChineseTitle);
+    verifyTitle(QStringLiteral("ja"), work.japaneseTitle);
+    verifyTitle(QStringLiteral("ko"), work.koreanTitle);
+
+    work.id = *workId;
+    work.koreanTitle.clear();
+    QVERIFY2(repository.updateComplete(work, {}, {}, {}, &error), qPrintable(error));
+    verifyTitle(QStringLiteral("ko"), work.japaneseTitle);
 }
 
 void WorkPageTest::loadsOneDatabasePageAtATime()
@@ -1165,6 +1222,84 @@ void WorkPageTest::personSelectionChangesRenderWarningFrame()
     }
 }
 
+void WorkPageTest::workCastAndSelectorsUseCurrentLanguage()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    darkeye::SqliteConnection connection;
+    QString error;
+    QVERIFY2(connection.open(directory.filePath(QStringLiteral("public.db")), false, &error), qPrintable(error));
+    QVERIFY2(darkeye::SchemaManager::initializeEmptyDatabase(
+        connection, darkeye::DatabaseKind::Public, &error), qPrintable(error));
+
+    darkeye::PersonRepository people(connection.database());
+    const QString actressChinese = QStringLiteral("女演员");
+    const QString actressJapanese = QStringLiteral("日本語女優名");
+    const QString actressTraditional = QStringLiteral("女演員");
+    const QString actressKorean = QStringLiteral("여배우 이름");
+    const QString actorChinese = QStringLiteral("男演员");
+    const QString actorJapanese = QStringLiteral("日本語男優名");
+    const auto actressId = people.create(darkeye::PersonKind::Actress, actressChinese, actressJapanese, &error);
+    const auto actorId = people.create(darkeye::PersonKind::Actor, actorChinese, actorJapanese, &error);
+    QVERIFY(actressId && actorId);
+    auto actress = people.findDetails(darkeye::PersonKind::Actress, *actressId, &error);
+    QVERIFY2(actress.has_value(), qPrintable(error));
+    actress->names.first().traditionalChinese = actressTraditional;
+    actress->names.first().korean = actressKorean;
+    QVERIFY2(people.updateDetails(*actress, &error), qPrintable(error));
+
+    darkeye::WorkRepository works(connection.database());
+    darkeye::Work work;
+    work.serialNumber = QStringLiteral("LANG-CAST-001");
+    const auto workId = works.insertComplete(work, {*actressId}, {*actorId}, {}, &error);
+    QVERIFY2(workId.has_value(), qPrintable(error));
+
+    const auto previousLocale = qApp->property(darkeye::settings::activeInterfaceLocaleProperty);
+    const auto restoreLocale = qScopeGuard([previousLocale] {
+        qApp->setProperty(darkeye::settings::activeInterfaceLocaleProperty, previousLocale);
+    });
+    darkeye::ThemeService themes(*qApp);
+    darkeye::CrawlerScheduler scheduler(QUrl(QStringLiteral("http://127.0.0.1:56790/api/v1/work")));
+    const QMap<QString, QPair<QString, QString>> expectedNames{
+        {QStringLiteral("zh_CN"), {actressChinese, actorChinese}},
+        {QStringLiteral("zh_TW"), {actressTraditional, actorChinese}},
+        {QStringLiteral("ja"), {actressJapanese, actorJapanese}},
+        {QStringLiteral("ko"), {actressKorean, actorJapanese}},
+    };
+    for (auto locale = expectedNames.cbegin(); locale != expectedNames.cend(); ++locale) {
+        qApp->setProperty(darkeye::settings::activeInterfaceLocaleProperty, locale.key());
+        const auto details = works.findDetailsById(*workId, &error, locale.key());
+        QVERIFY2(details.has_value(), qPrintable(error));
+        QCOMPARE(details->actresses.size(), 1);
+        QCOMPARE(details->actors.size(), 1);
+        QCOMPARE(details->actresses.first().name, locale.value().first);
+        QCOMPARE(details->actors.first().name, locale.value().second);
+
+        darkeye::AddWorkTabPage3 editor(connection.database(), themes, scheduler);
+        QVERIFY(editor.loadWork(*workId));
+        const auto checkSelector = [&editor](const QString &selectorName, const QString &displayedName,
+                                             const QString &searchName, qint64 selectedId) {
+            auto *selector = editor.findChild<darkeye::PersonTransferSelector *>(selectorName);
+            QVERIFY(selector);
+            const auto lists = selector->findChildren<QListWidget *>();
+            QCOMPARE(lists.size(), 2);
+            auto *selected = lists.last();
+            QCOMPARE(selected->count(), 1);
+            QCOMPARE(selected->item(0)->text(), displayedName);
+            QCOMPARE(selected->item(0)->data(Qt::UserRole).toLongLong(), selectedId);
+            selector->clearSelection();
+            auto *search = selector->findChild<QLineEdit *>();
+            QVERIFY(search);
+            search->setText(searchName);
+            auto *available = lists.first();
+            QCOMPARE(available->count(), 1);
+            QCOMPARE(available->item(0)->text(), displayedName);
+        };
+        checkSelector(QStringLiteral("WorkActressSelector"), locale.value().first, actressJapanese, *actressId);
+        checkSelector(QStringLiteral("WorkActorSelector"), locale.value().second, actorChinese, *actorId);
+    }
+}
+
 void WorkPageTest::fanartChangesRenderWarningFrame()
 {
     const QString previousStyle = qApp->styleSheet();
@@ -1614,6 +1749,17 @@ void WorkPageTest::editorAutomaticallySavesLayoutWithoutSettings()
     layoutFile.close();
     auto contents = saved.value(QStringLiteral("pane_contents")).toObject();
     auto tabs = contents.value(destinationId).toArray();
+    bool foundNavigation = false;
+    for (qsizetype i = 0; i < tabs.size(); ++i) {
+        auto tab = tabs.at(i).toObject();
+        QVERIFY(!tab.contains(QStringLiteral("title")));
+        if (tab.value(QStringLiteral("content_id")).toString() == navigationId) {
+            tab.insert(QStringLiteral("title"), QStringLiteral("外部导航"));
+            tabs.replace(i, tab);
+            foundNavigation = true;
+        }
+    }
+    QVERIFY(foundNavigation);
     tabs.prepend(QJsonObject{{QStringLiteral("addwork_slot"), QStringLiteral("settings")},
                              {QStringLiteral("content_id"), settingsId}});
     contents.insert(destinationId, tabs);
@@ -1622,6 +1768,20 @@ void WorkPageTest::editorAutomaticallySavesLayoutWithoutSettings()
     const QByteArray legacyLayout = QJsonDocument(saved).toJson();
     QCOMPARE(layoutFile.write(legacyLayout), legacyLayout.size());
     layoutFile.close();
+
+    class NavigationTranslator final : public QTranslator
+    {
+    public:
+        bool isEmpty() const override { return false; }
+        QString translate(const char *context, const char *sourceText, const char *, int) const override
+        {
+            if (qstrcmp(context, "Darkeye") == 0 && qstrcmp(sourceText, "外部导航") == 0)
+                return QStringLiteral("外部サイト");
+            return {};
+        }
+    } translator;
+    QVERIFY(qApp->installTranslator(&translator));
+    const auto removeTranslator = qScopeGuard([&translator] { qApp->removeTranslator(&translator); });
 
     {
         darkeye::AddWorkTabPage3 editor(connection.database(), themes, scheduler);
@@ -1633,6 +1793,7 @@ void WorkPageTest::editorAutomaticallySavesLayoutWithoutSettings()
         QVERIFY(destination);
         QCOMPARE(workspace->findPaneByContentId(navigationId), destination);
         QCOMPARE(destination->currentContentId(), navigationId);
+        QCOMPARE(destination->contentTitle(navigationId), QStringLiteral("外部サイト"));
         destination->setCurrentContentId(basicId);
     }
 
@@ -1643,6 +1804,94 @@ void WorkPageTest::editorAutomaticallySavesLayoutWithoutSettings()
         .value(QStringLiteral("pane_metadata")).toObject();
     QCOMPARE(metadata.value(destinationId).toObject().value(QStringLiteral("current_content_id")).toString(),
              basicId);
+    layoutFile.close();
+
+    const auto previousLocale = qApp->property(darkeye::settings::activeInterfaceLocaleProperty);
+    const auto restoreLocale = qScopeGuard([previousLocale] {
+        qApp->setProperty(darkeye::settings::activeInterfaceLocaleProperty, previousLocale);
+    });
+    qApp->setProperty(darkeye::settings::activeInterfaceLocaleProperty, QStringLiteral("ja"));
+    const QString chineseTextId = QStringLiteral("addwork_cn_text");
+    const QString japaneseTextId = QStringLiteral("addwork_jp_text");
+    {
+        darkeye::AddWorkTabPage3 editor(connection.database(), themes, scheduler);
+        editor.initialize();
+        auto *workspace = editor.findChild<darkeye::myads::WorkspaceWidget *>();
+        QVERIFY(workspace);
+        auto *destination = workspace->pane(destinationId);
+        QVERIFY(destination);
+        QCOMPARE(workspace->findPaneByContentId(navigationId), destination);
+        QVERIFY(workspace->findPaneByContentId(japaneseTextId));
+        QVERIFY(!workspace->findPaneByContentId(chineseTextId));
+        QVERIFY(!editor.findChild<QPushButton *>(QStringLiteral("WorkTranslateJapaneseTitleButton")));
+        QVERIFY(!editor.findChild<QPushButton *>(QStringLiteral("WorkTranslateJapaneseStoryButton")));
+        destination->setCurrentContentId(navigationId);
+    }
+
+    QVERIFY(QFileInfo::exists(directory.filePath(QStringLiteral("add_work_workspace_layout.ja.json"))));
+    QVERIFY(layoutFile.open(QIODevice::ReadOnly));
+    QCOMPARE(layoutFile.readAll(), updatedLayout);
+    QVERIFY(updatedLayout.contains(chineseTextId.toUtf8()));
+}
+
+void WorkPageTest::workEditorSavesLocalizedTextSeparately()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    darkeye::SqliteConnection connection;
+    QString error;
+    QVERIFY2(connection.open(directory.filePath(QStringLiteral("public.db")), false, &error), qPrintable(error));
+    QVERIFY2(darkeye::SchemaManager::initializeEmptyDatabase(
+        connection, darkeye::DatabaseKind::Public, &error), qPrintable(error));
+    darkeye::WorkRepository repository(connection.database());
+    darkeye::Work work;
+    work.serialNumber = QStringLiteral("LANG-001");
+    work.chineseTitle = QStringLiteral("简体标题");
+    work.japaneseTitle = QStringLiteral("日本語タイトル");
+    work.chineseStory = QStringLiteral("简体剧情");
+    work.japaneseStory = QStringLiteral("日本語のあらすじ");
+    work.traditionalChineseTitle = QStringLiteral("繁體標題");
+    work.koreanTitle = QStringLiteral("한국어 제목");
+    const auto id = repository.insertComplete(work, {}, {}, {}, &error);
+    QVERIFY2(id.has_value(), qPrintable(error));
+
+    const auto previousLocale = qApp->property(darkeye::settings::activeInterfaceLocaleProperty);
+    const auto restoreLocale = qScopeGuard([previousLocale] {
+        qApp->setProperty(darkeye::settings::activeInterfaceLocaleProperty, previousLocale);
+    });
+    darkeye::ThemeService themes(*qApp);
+    darkeye::CrawlerScheduler scheduler(QUrl(QStringLiteral("http://127.0.0.1:56790/api/v1/work")));
+    const QMap<QString, QString> stories{
+        {QStringLiteral("zh_TW"), QStringLiteral("繁體劇情")},
+        {QStringLiteral("ko"), QStringLiteral("한국어 줄거리")},
+    };
+    for (auto language = stories.cbegin(); language != stories.cend(); ++language) {
+        qApp->setProperty(darkeye::settings::activeInterfaceLocaleProperty, language.key());
+        darkeye::AddWorkTabPage3 editor(connection.database(), themes, scheduler);
+        QVERIFY(editor.loadWork(*id));
+        auto *title = findWorkControl<QPlainTextEdit>(&editor, QStringLiteral("WorkLocalizedTitleInput"));
+        auto *story = findWorkControl<QPlainTextEdit>(&editor, QStringLiteral("WorkLocalizedStoryInput"));
+        auto *save = editor.findChild<QPushButton *>(QStringLiteral("WorkSaveButton"));
+        QVERIFY(title && story && save);
+        QCOMPARE(title->toPlainText(), work.titleForLocale(language.key()));
+        QVERIFY(story->toPlainText().isEmpty());
+        story->setPlainText(language.value());
+        QVERIFY(save->isEnabled());
+        QSignalSpy saved(&editor, &darkeye::AddWorkTabPage3::workSaved);
+        save->click();
+        QCOMPARE(saved.count(), 1);
+    }
+
+    const auto saved = repository.findById(*id, &error);
+    QVERIFY2(saved.has_value(), qPrintable(error));
+    QCOMPARE(saved->chineseTitle, work.chineseTitle);
+    QCOMPARE(saved->chineseStory, work.chineseStory);
+    QCOMPARE(saved->japaneseTitle, work.japaneseTitle);
+    QCOMPARE(saved->japaneseStory, work.japaneseStory);
+    QCOMPARE(saved->traditionalChineseTitle, work.traditionalChineseTitle);
+    QCOMPARE(saved->koreanTitle, work.koreanTitle);
+    QCOMPARE(saved->traditionalChineseStory, stories.value(QStringLiteral("zh_TW")));
+    QCOMPARE(saved->koreanStory, stories.value(QStringLiteral("ko")));
 }
 
 void WorkPageTest::importsCoverAndRollsBackOnDatabaseFailure()

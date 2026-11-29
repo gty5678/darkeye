@@ -1,6 +1,7 @@
 #include "ui/pages/StatisticsChartPage.h"
 
 #include "ui/pages/PageScrollArea.h"
+#include "settings/Settings.h"
 
 #include "database/repositories/StatisticsRepository.h"
 #include "darkeye_ui/components/DesignComboBox.h"
@@ -8,6 +9,7 @@
 #include "darkeye_ui/theme/ChamferPath.h"
 #include "darkeye_ui/theme/ThemeService.h"
 
+#include <QCoreApplication>
 #include <QDate>
 #include <QHelpEvent>
 #include <QHBoxLayout>
@@ -161,7 +163,7 @@ protected:
         if (m_type == Type::Message || isEmpty()) {
             p.setPen(secondaryTextColor());
             p.drawText(rect().adjusted(20, chartHeaderBottom + 2, -20, -20), Qt::AlignCenter,
-                       m_type == Type::Message ? m_message : QStringLiteral("当前范围暂无数据"));
+                       m_type == Type::Message ? m_message : QCoreApplication::translate("Darkeye", "当前范围暂无数据"));
             return;
         }
         switch (m_type) {
@@ -263,7 +265,7 @@ private:
             std::ceil(maxHip / gridSpacing) * gridSpacing);
         const qreal waistSpan = maxWaistGrid - minWaistGrid;
         const qreal hipSpan = maxHipGrid - minHipGrid;
-        axes(p, plot, QStringLiteral("腰围 (cm)"), QStringLiteral("臀围 (cm)"));
+        axes(p, plot, QCoreApplication::translate("Darkeye", "腰围 (cm)"), QCoreApplication::translate("Darkeye", "臀围 (cm)"));
         p.setPen(QPen(QColor(m_themes.currentTokens().border), 1));
         for (qreal waist = minWaistGrid; waist <= maxWaistGrid; waist += gridSpacing) {
             const qreal x = plot.left() + (waist - minWaistGrid) / waistSpan * plot.width();
@@ -298,7 +300,7 @@ private:
             p.fillRect(colorBar.left(), colorBar.top() + y, colorBar.width(), 1, colorFor(value));
         }
         p.setPen(QColor(m_themes.currentTokens().text)); p.setBrush(Qt::NoBrush); p.drawRect(colorBar);
-        p.drawText(QRectF(colorBar.left() - 18, colorBar.top() - 24, 60, 18), Qt::AlignCenter, QStringLiteral("腰臀比"));
+        p.drawText(QRectF(colorBar.left() - 18, colorBar.top() - 24, 60, 18), Qt::AlignCenter, QCoreApplication::translate("Darkeye", "腰臀比"));
         for (int i = 0; i <= 5; ++i) {
             const qreal y = colorBar.top() + colorBar.height() * i / 5.0F;
             const qreal value = colorMax - (colorMax - colorMin) * i / 5.0F;
@@ -404,7 +406,7 @@ private:
 
         const qreal scale = countScale(maximum);
         drawYTicks(p, r.toRect(), scale, true);
-        axes(p, r.toRect(), QStringLiteral("年份"), QStringLiteral("数量"));
+        axes(p, r.toRect(), QCoreApplication::translate("Darkeye", "年份"), QCoreApplication::translate("Darkeye", "数量"));
         const qreal step = r.width() / count;
         const qreal barWidth = qMin<qreal>(38, step * .72);
         p.setFont(QFont(p.font().family(), 9));
@@ -513,7 +515,7 @@ private:
         const qreal scale = maximum == 0 ? 1 : maximum;
         const QRect r = plot();
         drawYTicks(p, r, maximum);
-        axes(p, r, m_unit, QStringLiteral("概率密度"));
+        axes(p, r, m_unit, QCoreApplication::translate("Darkeye", "概率密度"));
         const qreal w = static_cast<qreal>(r.width()) / bins;
         const qreal gap = qMin<qreal>(2, w * 0.2);
         const QColor barColor = primaryTint(0.42);
@@ -653,7 +655,7 @@ private:
         p.setFont(QFont(font().family(), 9));
         p.setPen(secondaryTextColor());
         p.drawText(QRectF(circle.center().x() - innerRadius, circle.center().y() + 7,
-                          innerRadius * 2, 20), Qt::AlignCenter, QStringLiteral("合计"));
+                          innerRadius * 2, 20), Qt::AlignCenter, QCoreApplication::translate("Darkeye", "合计"));
 
         QFont labelFont = font();
         labelFont.setPixelSize(16);
@@ -704,7 +706,7 @@ private:
         };
         const qreal scale = countScale(m_dateCount);
         drawYTicks(p, r, scale, true);
-        axes(p, r, QStringLiteral("入库日期"), QStringLiteral("累计作品数"));
+        axes(p, r, QCoreApplication::translate("Darkeye", "入库日期"), QCoreApplication::translate("Darkeye", "累计作品数"));
 
         QPainterPath trend;
         trend.moveTo(r.left(), r.bottom());
@@ -782,21 +784,21 @@ void StatisticsChartPage::lazyLoad()
     };
     const QList<QList<ChartOption>> categories{
         {
-            {Metric::ReleaseYears, QStringLiteral("作品发行趋势"), QStringLiteral("按发行年份统计作品")},
-            {Metric::WorkAge, QStringLiteral("拍摄年龄分布"), QStringLiteral("按作品统计出演女优的平均拍摄年龄，每柱 4 个月")},
-            {Metric::AddedDates, QStringLiteral("作品入库趋势"), QStringLiteral("公共数据库 · 按入库日期累计作品数量"), false},
+            {Metric::ReleaseYears, QCoreApplication::translate("Darkeye", "作品发行趋势"), QCoreApplication::translate("Darkeye", "按发行年份统计作品")},
+            {Metric::WorkAge, QCoreApplication::translate("Darkeye", "拍摄年龄分布"), QCoreApplication::translate("Darkeye", "按作品统计出演女优的平均拍摄年龄，每柱 4 个月")},
+            {Metric::AddedDates, QCoreApplication::translate("Darkeye", "作品入库趋势"), QCoreApplication::translate("Darkeye", "公共数据库 · 按入库日期累计作品数量"), false},
         },
         {
-            {Metric::DebutYears, QStringLiteral("出道年份"), QStringLiteral("按出道年份统计女优")},
-            {Metric::DebutAge, QStringLiteral("出道年龄分布"), QStringLiteral("公共数据库 · 按出道日期减去半年估算年龄"), false},
-            {Metric::Height, QStringLiteral("身高分布"), QStringLiteral("按身高统计女优")},
-            {Metric::WaistHip, QStringLiteral("腰臀比分布"), QStringLiteral("颜色表示腰臀比，气泡大小表示数量")},
-            {Metric::Cup, QStringLiteral("罩杯分布"), QStringLiteral("按资料中记录的罩杯统计占比")},
+            {Metric::DebutYears, QCoreApplication::translate("Darkeye", "出道年份"), QCoreApplication::translate("Darkeye", "按出道年份统计女优")},
+            {Metric::DebutAge, QCoreApplication::translate("Darkeye", "出道年龄分布"), QCoreApplication::translate("Darkeye", "公共数据库 · 按出道日期减去半年估算年龄"), false},
+            {Metric::Height, QCoreApplication::translate("Darkeye", "身高分布"), QCoreApplication::translate("Darkeye", "按身高统计女优")},
+            {Metric::WaistHip, QCoreApplication::translate("Darkeye", "腰臀比分布"), QCoreApplication::translate("Darkeye", "颜色表示腰臀比，气泡大小表示数量")},
+            {Metric::Cup, QCoreApplication::translate("Darkeye", "罩杯分布"), QCoreApplication::translate("Darkeye", "按资料中记录的罩杯统计占比")},
         },
         {
-            {Metric::Directors, QStringLiteral("导演排名"), QStringLiteral("按作品统计导演")},
-            {Metric::Makers, QStringLiteral("片商排名"), QStringLiteral("按作品统计片商")},
-            {Metric::RecordedActresses, QStringLiteral("女优记录排名"), QStringLiteral("按关联作品的个人记录次数取前 20 名"), false},
+            {Metric::Directors, QCoreApplication::translate("Darkeye", "导演排名"), QCoreApplication::translate("Darkeye", "按作品统计导演")},
+            {Metric::Makers, QCoreApplication::translate("Darkeye", "片商排名"), QCoreApplication::translate("Darkeye", "按作品统计片商")},
+            {Metric::RecordedActresses, QCoreApplication::translate("Darkeye", "女优记录排名"), QCoreApplication::translate("Darkeye", "按关联作品的个人记录次数取前 20 名"), false},
         },
     };
 
@@ -825,14 +827,14 @@ void StatisticsChartPage::lazyLoad()
         fields->addWidget(field, 1);
         return selector;
     };
-    auto *category = addField(QStringLiteral("分类"));
-    category->addItems({QStringLiteral("作品"), QStringLiteral("女优"), QStringLiteral("排名")});
-    auto *metric = addField(QStringLiteral("统计项"));
-    auto *scope = addField(QStringLiteral("统计范围"));
-    scope->addItem(QStringLiteral("公共数据库"), -1);
-    scope->addItem(QStringLiteral("收藏库内"), 0);
-    scope->addItem(QStringLiteral("撸过"), 1);
-    scope->addItem(QStringLiteral("撸过加权"), 2);
+    auto *category = addField(QCoreApplication::translate("Darkeye", "分类"));
+    category->addItems({QCoreApplication::translate("Darkeye", "作品"), QCoreApplication::translate("Darkeye", "女优"), QCoreApplication::translate("Darkeye", "排名")});
+    auto *metric = addField(QCoreApplication::translate("Darkeye", "统计项"));
+    auto *scope = addField(QCoreApplication::translate("Darkeye", "统计范围"));
+    scope->addItem(QCoreApplication::translate("Darkeye", "公共数据库"), -1);
+    scope->addItem(QCoreApplication::translate("Darkeye", "收藏库内"), 0);
+    scope->addItem(QCoreApplication::translate("Darkeye", "撸过"), 1);
+    scope->addItem(QCoreApplication::translate("Darkeye", "撸过加权"), 2);
     layout->addLayout(fields);
 
     auto *canvas = new StatisticsChart(m_themeService, content);
@@ -858,7 +860,7 @@ void StatisticsChartPage::lazyLoad()
             break;
         case Metric::WorkAge:
             canvas->histogram(repository.workActressAges(filter, &error),
-                              QStringLiteral("平均拍摄年龄（岁）"), 72, 1, 16.5, 40.5);
+                              QCoreApplication::translate("Darkeye", "平均拍摄年龄（岁）"), 72, 1, 16.5, 40.5);
             break;
         case Metric::AddedDates:
             canvas->line(repository.workAddedDates(&error));
@@ -868,11 +870,11 @@ void StatisticsChartPage::lazyLoad()
             break;
         case Metric::DebutAge:
             canvas->histogram(repository.actressDebutAges(&error),
-                              QStringLiteral("出道年龄（岁）"), 40, 1);
+                              QCoreApplication::translate("Darkeye", "出道年龄（岁）"), 40, 1);
             break;
         case Metric::Height:
             canvas->histogram(repository.actressHeights(filter, &error),
-                              QStringLiteral("身高（cm）"), 0, 2);
+                              QCoreApplication::translate("Darkeye", "身高（cm）"), 0, 2);
             break;
         case Metric::WaistHip:
             canvas->bubbles(repository.waistHipDistribution(filter, &error));
@@ -887,11 +889,11 @@ void StatisticsChartPage::lazyLoad()
             canvas->bars(repository.topMakers(filter, &error), true);
             break;
         case Metric::RecordedActresses:
-            canvas->bars(repository.mostRecordedActresses(&error), true);
+            canvas->bars(repository.mostRecordedActresses(&error, settings::activeInterfaceLocale()), true);
             break;
         }
         if (!error.isEmpty())
-            canvas->message(QStringLiteral("图表数据加载失败"));
+            canvas->message(QCoreApplication::translate("Darkeye", "图表数据加载失败"));
     };
     const auto selectCategory = [categories, metric, refresh](int index) {
         {

@@ -4,6 +4,9 @@
 #include "ui/components/ClickableLabel.h"
 #include "darkeye_ui/components/DesignLabel.h"
 
+#include "settings/Settings.h"
+
+#include <QCoreApplication>
 #include <QDir>
 #include <QEvent>
 #include <QFileInfo>
@@ -77,7 +80,8 @@ WorkCard::WorkCard(const WorkSummary &work, const QString &coverDirectory,
     const int imageHeight = largeCoverView ? 162 : (work.standard ? 300 : 120);
     setFixedWidth(cardWidth);
     setFocusPolicy(largeCoverView ? Qt::StrongFocus : Qt::NoFocus);
-    setAccessibleName(QStringLiteral("%1 %2").arg(work.serialNumber, work.chineseTitle));
+    const QString localizedTitle = work.titleForLocale(settings::activeInterfaceLocale());
+    setAccessibleName(QStringLiteral("%1 %2").arg(work.serialNumber, localizedTitle));
 
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(5, largeCoverView ? 6 : 10, 5,
@@ -97,7 +101,7 @@ WorkCard::WorkCard(const WorkSummary &work, const QString &coverDirectory,
     m_cover = new AsyncImageLabel(this);
     m_cover->setObjectName(QStringLiteral("WorkCardCover"));
     m_cover->setFixedSize(imageWidth, imageHeight);
-    m_cover->setPlaceholderText(QStringLiteral("无封面"));
+    m_cover->setPlaceholderText(QCoreApplication::translate("Darkeye", "无封面"));
     m_cover->setDeferredLoading(deferCoverLoad);
     connect(m_cover, &AsyncImageLabel::imageLoaded, this,
             [this] { emit coverLoadFinished(); });
@@ -115,7 +119,7 @@ WorkCard::WorkCard(const WorkSummary &work, const QString &coverDirectory,
     m_cover->installEventFilter(this);
     layout->addWidget(m_cover, 0, Qt::AlignCenter);
 
-    auto *title = new DesignLabel(largeCoverView ? QString{} : work.chineseTitle, this);
+    auto *title = new DesignLabel(largeCoverView ? QString{} : localizedTitle, this);
     m_title = title;
     title->setObjectName(QStringLiteral("WorkCardTitle"));
     title->ensurePolished();
@@ -123,7 +127,7 @@ WorkCard::WorkCard(const WorkSummary &work, const QString &coverDirectory,
     title->setFixedWidth(largeCoverView ? 240 : 210);
     if (largeCoverView) {
         title->setTextFormat(Qt::PlainText);
-        title->setText(twoLineTitle(work.chineseTitle, title->font(), title->contentsRect().width()));
+        title->setText(twoLineTitle(localizedTitle, title->font(), title->contentsRect().width()));
         title->setFixedHeight(50);
     } else {
         title->setWordWrap(true);
@@ -140,14 +144,14 @@ WorkCard::WorkCard(const WorkSummary &work, const QString &coverDirectory,
     if (largeCoverView) {
         setFixedHeight(248);
     } else {
-        const int titleHeight = work.chineseTitle.isEmpty() ? 0
+        const int titleHeight = localizedTitle.isEmpty() ? 0
             : QFontMetrics(title->font())
                   .boundingRect(QRect(0, 0, 210, 10000),
                                 Qt::TextWordWrap | Qt::AlignCenter,
-                                work.chineseTitle)
+                                localizedTitle)
                   .height();
         title->setFixedHeight(titleHeight);
-        const int bottomMargin = work.chineseTitle.isEmpty() ? 33 : 20;
+        const int bottomMargin = localizedTitle.isEmpty() ? 33 : 20;
         layout->setContentsMargins(5, 10, 5, bottomMargin);
         setFixedHeight(10 + serial->sizeHint().height() + 6 + imageHeight + 6
                        + titleHeight + bottomMargin);

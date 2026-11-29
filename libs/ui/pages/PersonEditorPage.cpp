@@ -1,7 +1,9 @@
+#include <QCoreApplication>
 #include <QMessageBox>
 #include <QCloseEvent>
 #include "ui/pages/PersonEditorPage.h"
 #include "ui/pages/PageScrollArea.h"
+#include "settings/Settings.h"
 
 #include "darkeye_ui/theme/ThemeService.h"
 #include "darkeye_ui/components/DesignButton.h"
@@ -50,7 +52,7 @@ QSpinBox *measurementSpin(QWidget *parent, const QString &objectName)
     auto *spin = new darkeye::TokenSpinBox(parent);
     spin->setProperty("testId", objectName);
     spin->setRange(0, 300);
-    spin->setSpecialValueText(QStringLiteral("未填写"));
+    spin->setSpecialValueText(QCoreApplication::translate("Darkeye", "未填写"));
     return spin;
 }
 
@@ -58,7 +60,7 @@ QComboBox *scoreCombo(QWidget *parent, const QString &objectName, const QStringL
 {
     auto *combo = new darkeye::DesignComboBox(parent);
     combo->setProperty("testId", objectName);
-    combo->addItem(QStringLiteral("未填写"), QVariant());
+    combo->addItem(QCoreApplication::translate("Darkeye", "未填写"), QVariant());
     for (int score = 0; score < labels.size(); ++score)
         combo->addItem(labels.at(score), score);
     return combo;
@@ -211,7 +213,7 @@ void PersonEditorPage::buildUi()
     m_birthday = new DesignLineEdit(m_workspace);
     m_birthday->setProperty("testId", QStringLiteral("PersonBirthdayInput"));
     m_height = measurementSpin(m_workspace, QStringLiteral("PersonHeightInput"));
-    m_needUpdate = new TokenCheckBox(QStringLiteral("需要后续采集更新"), m_workspace);
+    m_needUpdate = new TokenCheckBox(QCoreApplication::translate("Darkeye", "需要后续采集更新"), m_workspace);
     m_needUpdate->setProperty("testId", QStringLiteral("PersonNeedUpdateInput"));
     m_notes = new WikiTextEdit(m_workspace);
     m_notes->setProperty("testId", QStringLiteral("PersonNotesInput"));
@@ -232,8 +234,8 @@ void PersonEditorPage::buildUi()
             this, &PersonEditorPage::workLinkRequested);
     connect(m_notes, &WikiTextEdit::actressLinkRequested,
             this, &PersonEditorPage::actressLinkRequested);
-    commonForm->addRow(QStringLiteral("生日"), m_birthday);
-    commonForm->addRow(QStringLiteral("身高"), m_height);
+    commonForm->addRow(QCoreApplication::translate("Darkeye", "生日"), m_birthday);
+    commonForm->addRow(QCoreApplication::translate("Darkeye", "身高"), m_height);
     commonForm->addRow(QString(), m_needUpdate);
     auto *basePanel = new QWidget(m_workspace);
     auto *baseLayout = new QVBoxLayout(addPageScrollArea(basePanel));
@@ -249,13 +251,13 @@ void PersonEditorPage::buildUi()
         button->setToolTip(toolTip);
         return button;
     };
-    auto *addName = nameToolButton(QStringLiteral("list_plus"), QStringLiteral("添加姓名"));
+    auto *addName = nameToolButton(QStringLiteral("list_plus"), QCoreApplication::translate("Darkeye", "添加姓名"));
     addName->setProperty("testId", QStringLiteral("PersonAddNameButton"));
-    auto *removeName = nameToolButton(QStringLiteral("list_x"), QStringLiteral("删除选中姓名"));
+    auto *removeName = nameToolButton(QStringLiteral("list_x"), QCoreApplication::translate("Darkeye", "删除选中姓名"));
     removeName->setProperty("testId", QStringLiteral("PersonRemoveNameButton"));
-    auto *moveNameUp = nameToolButton(QStringLiteral("arrow_up"), QStringLiteral("上移"));
+    auto *moveNameUp = nameToolButton(QStringLiteral("arrow_up"), QCoreApplication::translate("Darkeye", "上移"));
     moveNameUp->setProperty("testId", QStringLiteral("PersonMoveNameUpButton"));
-    auto *moveNameDown = nameToolButton(QStringLiteral("arrow_down"), QStringLiteral("下移"));
+    auto *moveNameDown = nameToolButton(QStringLiteral("arrow_down"), QCoreApplication::translate("Darkeye", "下移"));
     moveNameDown->setProperty("testId", QStringLiteral("PersonMoveNameDownButton"));
     nameTools->addWidget(addName);
     nameTools->addWidget(removeName);
@@ -266,10 +268,28 @@ void PersonEditorPage::buildUi()
     auto *nameLayout = new QVBoxLayout(addPageScrollArea(namePanel));
     nameLayout->setContentsMargins(0, 0, 0, 0);
     nameLayout->addLayout(nameTools);
-    m_names = new TokenTableWidget(0, 4, m_workspace);
+    m_names = new TokenTableWidget(0, 6, m_workspace);
     m_names->setProperty("testId", QStringLiteral("PersonNameEditor"));
-    m_names->setHorizontalHeaderLabels({QStringLiteral("中文"), QStringLiteral("日文"),
-                                        QStringLiteral("英文"), QStringLiteral("假名")});
+    m_names->setHorizontalHeaderLabels({
+        QCoreApplication::translate("Darkeye", "简体中文"),
+        QCoreApplication::translate("Darkeye", "日文"),
+        QCoreApplication::translate("Darkeye", "英文"),
+        QCoreApplication::translate("Darkeye", "假名"),
+        QCoreApplication::translate("Darkeye", "繁体中文"),
+        QCoreApplication::translate("Darkeye", "韩语"),
+    });
+    const QString locale = settings::activeInterfaceLocale();
+    int localColumn = 0;
+    if (locale == QStringLiteral("ja"))
+        localColumn = -1;
+    else if (locale == QStringLiteral("zh_TW"))
+        localColumn = 4;
+    else if (locale == QStringLiteral("ko"))
+        localColumn = 5;
+    for (const int column : {0, 4, 5})
+        m_names->setColumnHidden(column, column != localColumn);
+    if (localColumn > 0)
+        m_names->horizontalHeader()->moveSection(localColumn, 0);
     m_names->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
     m_names->setSelectionBehavior(QAbstractItemView::SelectRows);
     nameLayout->addWidget(m_names, 1);
@@ -283,11 +303,11 @@ void PersonEditorPage::buildUi()
     auto *actionsLayout = new QVBoxLayout(addPageScrollArea(actionsPanel));
     m_actionsLayout = actionsLayout;
     actionsLayout->setContentsMargins(0, 0, 0, 0);
-    auto *saveButton = new DesignButton(QStringLiteral("提交修改"), actionsPanel);
+    auto *saveButton = new DesignButton(QCoreApplication::translate("Darkeye", "提交修改"), actionsPanel);
     saveButton->setVariant(QStringLiteral("personSave"));
     m_saveButton = saveButton;
     m_saveButton->setProperty("testId", QStringLiteral("PersonSaveButton"));
-    m_cancelButton = new DesignButton(QStringLiteral("取消"), actionsPanel);
+    m_cancelButton = new DesignButton(QCoreApplication::translate("Darkeye", "取消"), actionsPanel);
     m_cancelButton->setProperty("testId", QStringLiteral("PersonCancelButton"));
     actionsLayout->addWidget(m_saveButton);
     actionsLayout->addWidget(m_cancelButton);
@@ -303,11 +323,11 @@ void PersonEditorPage::buildUi()
     const auto fill = [this](myads::PaneWidget *pane, const QString &id, const QString &title, QWidget *widget) {
         m_workspace->fillPane(pane, {.contentId = id, .widget = widget, .title = title, .closeable = false});
     };
-    fill(avatarPane, QStringLiteral("avatar"), QStringLiteral("头像"), m_imageDrop);
-    fill(basePane, QStringLiteral("basic"), QStringLiteral("基础信息"), basePanel);
-    fill(rightPane, QStringLiteral("names"), QStringLiteral("名字表"), namePanel);
-    fill(notesPane, QStringLiteral("notes"), QStringLiteral("自由记录"), notesPanel);
-    fill(actionsPane, QStringLiteral("actions"), QStringLiteral("操作"), actionsPanel);
+    fill(avatarPane, QStringLiteral("avatar"), QCoreApplication::translate("Darkeye", "头像"), m_imageDrop);
+    fill(basePane, QStringLiteral("basic"), QCoreApplication::translate("Darkeye", "基础信息"), basePanel);
+    fill(rightPane, QStringLiteral("names"), QCoreApplication::translate("Darkeye", "名字表"), namePanel);
+    fill(notesPane, QStringLiteral("notes"), QCoreApplication::translate("Darkeye", "自由记录"), notesPanel);
+    fill(actionsPane, QStringLiteral("actions"), QCoreApplication::translate("Darkeye", "操作"), actionsPanel);
     connect(addName, &QPushButton::clicked, this, [this] { addNameRow(); });
     connect(removeName, &QPushButton::clicked, this, &PersonEditorPage::removeSelectedNameRows);
     connect(moveNameUp, &QPushButton::clicked, this, [this] { moveSelectedNameRow(-1); });
@@ -340,7 +360,7 @@ void PersonEditorPage::addActressExternalLinksPanel(QWidget *panel)
     m_workspace->fillPane(linksPane, {
         .contentId = QStringLiteral("external_links"),
         .widget = panel,
-        .title = QStringLiteral("外部链接"),
+        .title = QCoreApplication::translate("Darkeye", "外部链接"),
         .closeable = false,
     });
 }
@@ -378,7 +398,7 @@ bool PersonEditorPage::deleteCurrentPerson(QString *errorMessage)
 {
     if (!m_original.has_value())
     {
-        if (errorMessage != nullptr) *errorMessage = QStringLiteral("当前没有正在编辑的人物");
+        if (errorMessage != nullptr) *errorMessage = QCoreApplication::translate("Darkeye", "当前没有正在编辑的人物");
         return false;
     }
     const PersonDetails details = *m_original;
@@ -530,14 +550,14 @@ bool PersonEditorPage::loadPerson(PersonKind kind, qint64 personId)
     if (!details.has_value())
     {
         Toast::showError(parentWidget(),
-                         errorMessage.isEmpty() ? QStringLiteral("人物不存在") : errorMessage,
+                         errorMessage.isEmpty() ? QCoreApplication::translate("Darkeye", "人物不存在") : errorMessage,
                          &m_themes);
         return false;
     }
     m_original = details;
     if (!property("workspaceRoute").isValid())
-        setWindowTitle(kind == PersonKind::Actress ? QStringLiteral("修改女演员")
-                                                   : QStringLiteral("修改男演员"));
+        setWindowTitle(kind == PersonKind::Actress ? QCoreApplication::translate("Darkeye", "修改女演员")
+                                                   : QCoreApplication::translate("Darkeye", "修改男演员"));
     m_populating = true;
     populate(*details);
     m_populating = false;
@@ -626,11 +646,11 @@ void PersonEditorPage::ensureKindFields(PersonKind kind)
         m_debutDate->setProperty("testId", QStringLiteral("PersonDebutDateInput"));
         m_minnanoUrl = new DesignLineEdit(m_kindFields);
         m_minnanoUrl->setProperty("testId", QStringLiteral("PersonMinnanoInput"));
-        actressForm->addRow(QStringLiteral("胸围"), m_bust);
-        actressForm->addRow(QStringLiteral("腰围"), m_waist);
-        actressForm->addRow(QStringLiteral("臀围"), m_hip);
-        actressForm->addRow(QStringLiteral("罩杯"), m_cup);
-        actressForm->addRow(QStringLiteral("出道日期"), m_debutDate);
+        actressForm->addRow(QCoreApplication::translate("Darkeye", "胸围"), m_bust);
+        actressForm->addRow(QCoreApplication::translate("Darkeye", "腰围"), m_waist);
+        actressForm->addRow(QCoreApplication::translate("Darkeye", "臀围"), m_hip);
+        actressForm->addRow(QCoreApplication::translate("Darkeye", "罩杯"), m_cup);
+        actressForm->addRow(QCoreApplication::translate("Darkeye", "出道日期"), m_debutDate);
         actressForm->addRow(QStringLiteral("Minnano ID"), m_minnanoUrl);
         connect(m_cup, &QComboBox::currentTextChanged, this, updateOnChange);
         connect(m_debutDate, &QLineEdit::textChanged, this, updateOnChange);
@@ -644,11 +664,11 @@ void PersonEditorPage::ensureKindFields(PersonKind kind)
     {
         auto *actorForm = new QFormLayout(m_kindFields);
         m_handsome = scoreCombo(m_kindFields, QStringLiteral("PersonHandsomeInput"),
-                                {QStringLiteral("丑"), QStringLiteral("普通"), QStringLiteral("帅")});
+                                {QCoreApplication::translate("Darkeye", "丑"), QCoreApplication::translate("Darkeye", "普通"), QCoreApplication::translate("Darkeye", "帅")});
         m_fat = scoreCombo(m_kindFields, QStringLiteral("PersonFatInput"),
-                           {QStringLiteral("胖"), QStringLiteral("普通"), QStringLiteral("瘦")});
-        actorForm->addRow(QStringLiteral("外貌"), m_handsome);
-        actorForm->addRow(QStringLiteral("体型"), m_fat);
+                           {QCoreApplication::translate("Darkeye", "胖"), QCoreApplication::translate("Darkeye", "普通"), QCoreApplication::translate("Darkeye", "瘦")});
+        actorForm->addRow(QCoreApplication::translate("Darkeye", "外貌"), m_handsome);
+        actorForm->addRow(QCoreApplication::translate("Darkeye", "体型"), m_fat);
         connect(m_handsome, QOverload<int>::of(&QComboBox::currentIndexChanged), this, updateOnChange);
         connect(m_fat, QOverload<int>::of(&QComboBox::currentIndexChanged), this, updateOnChange);
         setTabOrder({m_needUpdate, m_handsome, m_fat});
@@ -709,7 +729,7 @@ PersonDetails PersonEditorPage::editorDetails() const
         const auto *firstItem = m_names->item(row, 0);
         const qint64 nameId = firstItem == nullptr ? 0
                                                     : firstItem->data(Qt::UserRole).toLongLong();
-        details.names.append({nameId, text(0), text(1), text(2), text(3)});
+        details.names.append({nameId, text(0), text(1), text(2), text(3), text(4), text(5)});
     }
     if (details.kind == PersonKind::Actress)
     {
@@ -822,7 +842,7 @@ bool PersonEditorPage::sameNames(const QList<PersonName> &left, const QList<Pers
         const PersonName &a = left.at(index);
         const PersonName &b = right.at(index);
         if (a.chinese != b.chinese || a.japanese != b.japanese || a.english != b.english ||
-            a.kana != b.kana)
+            a.kana != b.kana || a.traditionalChinese != b.traditionalChinese || a.korean != b.korean)
             return false;
     }
     return true;
@@ -832,7 +852,8 @@ void PersonEditorPage::addNameRow(const PersonName &name)
 {
     const int row = m_names->rowCount();
     m_names->insertRow(row);
-    const QStringList values{name.chinese, name.japanese, name.english, name.kana};
+    const QStringList values{name.chinese, name.japanese, name.english, name.kana,
+                             name.traditionalChinese, name.korean};
     for (int column = 0; column < values.size(); ++column)
     {
         auto *item = new QTableWidgetItem(values.at(column));
@@ -891,8 +912,8 @@ namespace darkeye {
 void PersonEditorPage::closeEvent(QCloseEvent *event) {
     updateDirtyState();
     if (!m_saveButton || !m_saveButton->isEnabled()) { event->accept(); return; }
-    const auto choice = QMessageBox::question(this, QStringLiteral("未保存的修改"),
-        QStringLiteral("关闭前保存人物资料的修改？"), QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Save);
+    const auto choice = QMessageBox::question(this, QCoreApplication::translate("Darkeye", "未保存的修改"),
+        QCoreApplication::translate("Darkeye", "关闭前保存人物资料的修改？"), QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Save);
     if (choice == QMessageBox::Cancel || (choice == QMessageBox::Save && !savePerson())) event->ignore();
     else event->accept();
 }

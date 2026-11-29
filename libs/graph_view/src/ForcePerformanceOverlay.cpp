@@ -1,5 +1,6 @@
 #include "ForcePerformanceOverlay.h"
 
+#include <QCoreApplication>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QFontDatabase>
@@ -35,12 +36,12 @@ ForcePerformanceOverlay::ForcePerformanceOverlay(QWidget* parent) : QFrame(paren
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(10, 8, 10, 8);
     auto* header = new QHBoxLayout;
-    header->addWidget(new QLabel(QStringLiteral("性能监测"), this));
+    header->addWidget(new QLabel(QCoreApplication::translate("Darkeye", "性能监测"), this));
     header->addStretch();
     auto* close = new QToolButton(this);
     close->setObjectName(QStringLiteral("closePerformanceOverlay"));
     close->setText(QStringLiteral("×"));
-    close->setToolTip(QStringLiteral("隐藏性能表，可通过图内右键菜单再次显示"));
+    close->setToolTip(QCoreApplication::translate("Darkeye", "隐藏性能表，可通过图内右键菜单再次显示"));
     connect(close, &QToolButton::clicked, this, &ForcePerformanceOverlay::closeRequested);
     header->addWidget(close);
     layout->addLayout(header);
@@ -57,11 +58,11 @@ ForcePerformanceOverlay::ForcePerformanceOverlay(QWidget* parent) : QFrame(paren
     form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
     m_mode = new QComboBox(body);
     m_mode->setObjectName(QStringLiteral("performanceBackendMode"));
-    m_mode->addItem(QStringLiteral("自动"), QStringLiteral("auto"));
+    m_mode->addItem(QCoreApplication::translate("Darkeye", "自动"), QStringLiteral("auto"));
     m_mode->addItem(QStringLiteral("GPU"), QStringLiteral("gpu"));
     m_mode->addItem(QStringLiteral("CPU"), QStringLiteral("cpu"));
     connect(m_mode, &QComboBox::currentIndexChanged, this, [this]() { emit backendModeChanged(m_mode->currentData().toString()); });
-    form->addRow(QStringLiteral("计算后端"), m_mode);
+    form->addRow(QCoreApplication::translate("Darkeye", "计算后端"), m_mode);
     auto row = [&](const QString& name, const QString& key) {
         auto* value = new QLabel(QStringLiteral("--"), body);
         value->setObjectName(QStringLiteral("performance_") + key);
@@ -71,30 +72,30 @@ ForcePerformanceOverlay::ForcePerformanceOverlay(QWidget* parent) : QFrame(paren
         form->addRow(caption, value);
         return caption;
     };
-    row(QStringLiteral("实际后端"), QStringLiteral("backend"));
-    row(QStringLiteral("帧率"), QStringLiteral("fps"));
-    m_tickCaption = row(QStringLiteral("CPU 单步"), QStringLiteral("tick"));
-    row(QStringLiteral("CPU 绘制提交"), QStringLiteral("paint"));
-    row(QStringLiteral("缩放"), QStringLiteral("scale"));
-    row(QStringLiteral("模拟热度"), QStringLiteral("alpha"));
-    m_profile = new QCheckBox(QStringLiteral("GPU 阶段计时"), body);
+    row(QCoreApplication::translate("Darkeye", "实际后端"), QStringLiteral("backend"));
+    row(QCoreApplication::translate("Darkeye", "帧率"), QStringLiteral("fps"));
+    m_tickCaption = row(QCoreApplication::translate("Darkeye", "CPU 单步"), QStringLiteral("tick"));
+    row(QCoreApplication::translate("Darkeye", "CPU 绘制提交"), QStringLiteral("paint"));
+    row(QCoreApplication::translate("Darkeye", "缩放"), QStringLiteral("scale"));
+    row(QCoreApplication::translate("Darkeye", "模拟热度"), QStringLiteral("alpha"));
+    m_profile = new QCheckBox(QCoreApplication::translate("Darkeye", "GPU 阶段计时"), body);
     m_profile->setObjectName(QStringLiteral("gpuProfilingCheckBox"));
-    m_profile->setToolTip(QStringLiteral("当前支持 D3D11；开启增加提交开销，比较正常性能时请关闭。"));
+    m_profile->setToolTip(QCoreApplication::translate("Darkeye", "当前支持 D3D11；开启增加提交开销，比较正常性能时请关闭。"));
     connect(m_profile, &QCheckBox::toggled, this, &ForcePerformanceOverlay::profilingChanged);
     form->addRow(m_profile);
-    row(QStringLiteral("CPU 记录"), QStringLiteral("recordCpuMs"));
-    row(QStringLiteral("几何准备"), QStringLiteral("geometryCpuMs"));
-    row(QStringLiteral("文字准备"), QStringLiteral("textCpuMs"));
-    row(QStringLiteral("GPU 边界"), QStringLiteral("gpuBoundsMs"));
-    row(QStringLiteral("GPU 排序"), QStringLiteral("gpuSortMs"));
-    row(QStringLiteral("GPU 建树"), QStringLiteral("gpuTreeMs"));
-    row(QStringLiteral("GPU 力计算"), QStringLiteral("gpuForceMs"));
-    row(QStringLiteral("读回批次"), QStringLiteral("readbackMs"));
-    row(QStringLiteral("dispatch/步"), QStringLiteral("dispatches"));
-    row(QStringLiteral("模拟步/批次"), QStringLiteral("batchSteps"));
-    row(QStringLiteral("已提交模拟步"), QStringLiteral("simulationSteps"));
-    row(QStringLiteral("估计完成耗时/步"), QStringLiteral("estimatedStepMs"));
-    row(QStringLiteral("绘制路径"), QStringLiteral("drawing"));
+    row(QCoreApplication::translate("Darkeye", "CPU 记录"), QStringLiteral("recordCpuMs"));
+    row(QCoreApplication::translate("Darkeye", "几何准备"), QStringLiteral("geometryCpuMs"));
+    row(QCoreApplication::translate("Darkeye", "文字准备"), QStringLiteral("textCpuMs"));
+    row(QCoreApplication::translate("Darkeye", "GPU 边界"), QStringLiteral("gpuBoundsMs"));
+    row(QCoreApplication::translate("Darkeye", "GPU 排序"), QStringLiteral("gpuSortMs"));
+    row(QCoreApplication::translate("Darkeye", "GPU 建树"), QStringLiteral("gpuTreeMs"));
+    row(QCoreApplication::translate("Darkeye", "GPU 力计算"), QStringLiteral("gpuForceMs"));
+    row(QCoreApplication::translate("Darkeye", "读回批次"), QStringLiteral("readbackMs"));
+    row(QCoreApplication::translate("Darkeye", "dispatch/步"), QStringLiteral("dispatches"));
+    row(QCoreApplication::translate("Darkeye", "模拟步/批次"), QStringLiteral("batchSteps"));
+    row(QCoreApplication::translate("Darkeye", "已提交模拟步"), QStringLiteral("simulationSteps"));
+    row(QCoreApplication::translate("Darkeye", "估计完成耗时/步"), QStringLiteral("estimatedStepMs"));
+    row(QCoreApplication::translate("Darkeye", "绘制路径"), QStringLiteral("drawing"));
     scroll->setWidget(body);
     layout->addWidget(scroll);
     auto* timer = new QTimer(this);
@@ -107,10 +108,10 @@ ForcePerformanceOverlay::ForcePerformanceOverlay(QWidget* parent) : QFrame(paren
 void ForcePerformanceOverlay::setBackend(const QString& backend)
 {
     m_backend = backend;
-    m_tickCaption->setText(backend == QStringLiteral("gpu") ? QStringLiteral("快照延迟") : QStringLiteral("CPU 单步"));
+    m_tickCaption->setText(backend == QStringLiteral("gpu") ? QCoreApplication::translate("Darkeye", "快照延迟") : QCoreApplication::translate("Darkeye", "CPU 单步"));
     m_values["tick"]->setToolTip(backend == QStringLiteral("gpu")
-        ? QStringLiteral("快照请求至读回回调的延迟，包含排队与帧调度；不是 GPU 物理计算时间。")
-        : QStringLiteral("CPU 物理单步与位置快照耗时"));
+        ? QCoreApplication::translate("Darkeye", "快照请求至读回回调的延迟，包含排队与帧调度；不是 GPU 物理计算时间。")
+        : QCoreApplication::translate("Darkeye", "CPU 物理单步与位置快照耗时"));
 }
 void ForcePerformanceOverlay::setBackendMode(const QString& mode)
 {
@@ -138,7 +139,7 @@ void ForcePerformanceOverlay::refresh()
     for (const auto &key : {QStringLiteral("dispatches"), QStringLiteral("batchSteps"), QStringLiteral("simulationSteps")})
         m_values[key]->setText(m_details.contains(key) ? m_details.value(key).toString() : QStringLiteral("--"));
     m_values["drawing"]->setText(m_details.isEmpty() ? QStringLiteral("--") :
-        m_details.value("gpuInstances").toBool() ? QStringLiteral("GPU 实例化") : QStringLiteral("CPU 顶点准备"));
+        m_details.value("gpuInstances").toBool() ? QCoreApplication::translate("Darkeye", "GPU 实例化") : QCoreApplication::translate("Darkeye", "CPU 顶点准备"));
 }
 void ForcePerformanceOverlay::showEvent(QShowEvent* event)
 {

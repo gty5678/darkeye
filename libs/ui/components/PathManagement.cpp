@@ -4,6 +4,7 @@
 #include "darkeye_ui/components/DesignLabel.h"
 #include "darkeye_ui/components/TokenViews.h"
 
+#include <QCoreApplication>
 #include <QApplication>
 #include <QEvent>
 #include <QFileDialog>
@@ -108,7 +109,7 @@ SinglePathManagement::SinglePathManagement(const QString &labelText, QWidget *pa
         const QString current = m_filePath->text();
         const QString initialDirectory = QFileInfo(current).isDir() ? current : QString{};
         const QString folder = QFileDialog::getExistingDirectory(
-            this, QStringLiteral("选择文件夹"), initialDirectory);
+            this, QCoreApplication::translate("Darkeye", "选择文件夹"), initialDirectory);
         if (!folder.isEmpty())
         {
             m_filePath->setText(folder);
@@ -134,8 +135,8 @@ MultiplePathManagement::MultiplePathManagement(const QString &labelText, QWidget
     auto *layout = new QVBoxLayout(this);
     auto *buttonLayout = new QHBoxLayout;
     buttonLayout->addWidget(new DesignLabel(labelText, this));
-    auto *addButton = new DesignButton(QStringLiteral("添加地址"), this);
-    auto *deleteButton = new DesignButton(QStringLiteral("删除地址"), this);
+    auto *addButton = new DesignButton(QCoreApplication::translate("Darkeye", "添加地址"), this);
+    auto *deleteButton = new DesignButton(QCoreApplication::translate("Darkeye", "删除地址"), this);
     buttonLayout->addWidget(addButton);
     buttonLayout->addWidget(deleteButton);
     buttonLayout->addStretch();
@@ -145,7 +146,7 @@ MultiplePathManagement::MultiplePathManagement(const QString &labelText, QWidget
     m_table->setProperty("pathManagement", true);
     m_table->setColumnCount(2);
     m_table->setHorizontalHeaderLabels(
-        {QStringLiteral("路径（双击输入或选按钮）"), QStringLiteral("操作")});
+        {QCoreApplication::translate("Darkeye", "路径（双击输入或选按钮）"), QCoreApplication::translate("Darkeye", "操作")});
     m_table->horizontalHeader()->setStretchLastSection(false);
     m_table->setSelectionBehavior(QAbstractItemView::SelectRows);
     m_table->setRowCount(0);
@@ -228,8 +229,8 @@ void MultiplePathManagement::deleteSelectedRows()
     }
     if (selectedRows.isEmpty())
     {
-        QMessageBox::information(this, QStringLiteral("提示"),
-                                 QStringLiteral("请先选中要删除的行"));
+        QMessageBox::information(this, QCoreApplication::translate("Darkeye", "提示"),
+                                 QCoreApplication::translate("Darkeye", "请先选中要删除的行"));
         return;
     }
     QList<int> rows(selectedRows.cbegin(), selectedRows.cend());
@@ -259,7 +260,7 @@ void MultiplePathManagement::browseRow(int row)
     const QString current = item->text();
     const QString initialDirectory = QFileInfo(current).isDir() ? current : QString{};
     const QString folder = QFileDialog::getExistingDirectory(
-        this, QStringLiteral("选择文件夹"), initialDirectory);
+        this, QCoreApplication::translate("Darkeye", "选择文件夹"), initialDirectory);
     if (!folder.isEmpty())
     {
         item->setText(folder);

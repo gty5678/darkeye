@@ -4,6 +4,7 @@
 #include "darkeye_ui/components/DesignLabel.h"
 #include "darkeye_ui/components/TokenViews.h"
 
+#include <QCoreApplication>
 #include <QHBoxLayout>
 #include <QLineEdit>
 #include <QListWidget>
@@ -25,7 +26,7 @@ IdCheckList::IdCheckList(QString title, QWidget *parent) : QWidget(parent)
     heading->addWidget(new DesignLabel(std::move(title), this));
     m_search = new DesignLineEdit(this);
     m_search->setObjectName(QStringLiteral("IdCheckListSearch"));
-    m_search->setPlaceholderText(QStringLiteral("搜索"));
+    m_search->setPlaceholderText(QCoreApplication::translate("Darkeye", "搜索"));
     heading->addWidget(m_search, 1);
     layout->addLayout(heading);
     m_list = new TokenListWidget(this);

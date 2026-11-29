@@ -2,7 +2,9 @@ add_library(darkeye_domain STATIC
     include/domain/Person.h
     include/domain/SerialNumber.h
     include/domain/Work.h
+    src/Person.cpp
     src/SerialNumber.cpp
+    src/Work.cpp
 )
 add_library(darkeye::domain ALIAS darkeye_domain)
 target_include_directories(darkeye_domain PUBLIC

@@ -1,3 +1,4 @@
+#include <QCoreApplication>
 #include <QMessageBox>
 #include <QCloseEvent>
 #include "ui/pages/AddWorkTabPage3.h"
@@ -126,11 +127,28 @@ void AddWorkTabPage3::lazyLoad()
     if (m_fanartDirectory.isEmpty() && !m_coverDirectory.isEmpty())
         m_fanartDirectory =
             QDir(QFileInfo(m_coverDirectory).absolutePath()).filePath(QStringLiteral("fanart"));
-    if (m_workspaceLayoutPath.isEmpty())
-        m_workspaceLayoutPath = settings::Paths().addWorkWorkspaceLayoutFile();
+    const QString locale = settings::activeInterfaceLocale();
+    const bool japaneseInterface = locale == QStringLiteral("ja");
+    const bool traditionalChineseInterface = locale == QStringLiteral("zh_TW");
+    if (traditionalChineseInterface) {
+        m_localizedTitleField = &Work::traditionalChineseTitle;
+        m_localizedStoryField = &Work::traditionalChineseStory;
+        m_translationTarget = QStringLiteral("zh-TW");
+    } else if (locale == QStringLiteral("ko")) {
+        m_localizedTitleField = &Work::koreanTitle;
+        m_localizedStoryField = &Work::koreanStory;
+        m_translationTarget = QStringLiteral("ko");
+    }
+    const QString sharedLayoutPath = settings::Paths().addWorkWorkspaceLayoutFile();
+    m_workspaceLayoutPath = sharedLayoutPath;
+    if (japaneseInterface) {
+        const QFileInfo sharedLayout(sharedLayoutPath);
+        m_workspaceLayoutPath = sharedLayout.dir().filePath(
+            sharedLayout.completeBaseName() + QStringLiteral(".ja.json"));
+    }
     m_imageDrop = new ImageDropWidget(m_coverDirectory, this);
     m_imageDrop->setObjectName(QStringLiteral("WorkCoverDropWidget"));
-    m_imageDrop->setPurpose(QStringLiteral("作品封面"), QStringLiteral("把JAV封面拖进来"));
+    m_imageDrop->setPurpose(QCoreApplication::translate("Darkeye", "作品封面"), QCoreApplication::translate("Darkeye", "把JAV封面拖进来"));
     // Python 的 CoverDropWidget 固定 0.7 宽高比并展示原图右侧（JAV 封面）。
     m_imageDrop->setPreviewAspectRatio(0.7);
     m_imageDrop->setFitMode(ImageFitMode::RightCover);
@@ -170,7 +188,7 @@ void AddWorkTabPage3::lazyLoad()
                     m_crawlSerial.clear();
                     m_crawlCoverUrls.clear();
                     m_crawlerScheduler.complete(serial, true);
-                    Toast::showSuccess(window(), QStringLiteral("采集与封面下载完成"), &m_themes);
+                    Toast::showSuccess(window(), QCoreApplication::translate("Darkeye", "采集与封面下载完成"), &m_themes);
                     return;
                 }
                 ++m_crawlCoverIndex;
@@ -183,7 +201,7 @@ void AddWorkTabPage3::lazyLoad()
                 m_crawlSerial.clear();
                 m_crawlCoverUrls.clear();
                 m_crawlerScheduler.complete(serial, false);
-                Toast::showWarning(window(), QStringLiteral("信息已采集，但封面下载失败：%1")
+                Toast::showWarning(window(), QCoreApplication::translate("Darkeye", "信息已采集，但封面下载失败：%1")
                                        .arg(errorMessage), &m_themes);
             });
     connect(m_highQualityCoverFetch, &ImageFetchService::requestFinished, this,
@@ -193,12 +211,12 @@ void AddWorkTabPage3::lazyLoad()
                 m_highQualityCoverFetching = false;
                 if (!succeeded)
                 {
-                    Toast::showWarning(window(), QStringLiteral("高清图下载失败：%1")
+                    Toast::showWarning(window(), QCoreApplication::translate("Darkeye", "高清图下载失败：%1")
                                                    .arg(errorMessage), &m_themes);
                     return;
                 }
                 m_imageDrop->setPendingImagePath(destinationPath);
-                Toast::showSuccess(window(), QStringLiteral("高清封面已更新，请保存作品"),
+                Toast::showSuccess(window(), QCoreApplication::translate("Darkeye", "高清封面已更新，请保存作品"),
                                    &m_themes);
             });
 
@@ -301,7 +319,7 @@ void AddWorkTabPage3::lazyLoad()
     serialLayout->addWidget(m_serialNumber, 1);
     m_detailButton = new IconButton(QStringLiteral("eye"), &m_themes, serialRow);
     auto *detailButton = m_detailButton;
-    detailButton->setToolTip(QStringLiteral("查看作品详情"));
+    detailButton->setToolTip(QCoreApplication::translate("Darkeye", "查看作品详情"));
     detailButton->setIconPixelSize(16);
     detailButton->setButtonPixelSize(28);
     serialLayout->addWidget(detailButton);
@@ -313,13 +331,13 @@ void AddWorkTabPage3::lazyLoad()
     // Keep the content and order identical to Python's basic_info_container.
     // Cover/video paths remain backing fields for the cover and local-video
     // features, but are deliberately not rows in this pane.
-    addFormRow(QStringLiteral("番号："), serialRow);
-    addFormRow(QStringLiteral("发布日期："), m_releaseDate);
-    addFormRow(QStringLiteral("导演："), m_director);
-    addFormRow(QStringLiteral("影片长度："), m_runtime);
-    addFormRow(QStringLiteral("片商："), m_maker);
-    addFormRow(QStringLiteral("厂牌："), m_label);
-    addFormRow(QStringLiteral("系列："), m_series);
+    addFormRow(QCoreApplication::translate("Darkeye", "番号："), serialRow);
+    addFormRow(QCoreApplication::translate("Darkeye", "发布日期："), m_releaseDate);
+    addFormRow(QCoreApplication::translate("Darkeye", "导演："), m_director);
+    addFormRow(QCoreApplication::translate("Darkeye", "影片长度："), m_runtime);
+    addFormRow(QCoreApplication::translate("Darkeye", "片商："), m_maker);
+    addFormRow(QCoreApplication::translate("Darkeye", "厂牌："), m_label);
+    addFormRow(QCoreApplication::translate("Darkeye", "系列："), m_series);
     auto *localVideoRow = new QWidget(this);
     auto *localVideoLayout = new QHBoxLayout(localVideoRow);
     localVideoLayout->setContentsMargins(0, 0, 0, 0);
@@ -328,16 +346,16 @@ void AddWorkTabPage3::lazyLoad()
     playButton->setObjectName(QStringLiteral("WorkLocalVideoButton"));
     playButton->setAutoRaise(false);
     playButton->setIcon(style()->standardIcon(QStyle::SP_MediaPlay));
-    playButton->setToolTip(QStringLiteral("播放本地视频（与 DVD 浏览相同，按 video_url）"));
+    playButton->setToolTip(QCoreApplication::translate("Darkeye", "播放本地视频（与 DVD 浏览相同，按 video_url）"));
     playButton->setFixedSize(36, 28);
     localVideoLayout->addWidget(playButton);
     localVideoLayout->addStretch();
     localVideoRow->setMinimumHeight(kFormControlMinimumHeight);
     localVideoRow->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-    addFormRow(QStringLiteral("本地视频："), localVideoRow);
-    m_actresses = new PersonTransferSelector(QStringLiteral("女优"), this, &m_themes);
+    addFormRow(QCoreApplication::translate("Darkeye", "本地视频："), localVideoRow);
+    m_actresses = new PersonTransferSelector(QCoreApplication::translate("Darkeye", "女优"), this, &m_themes);
     m_actresses->setObjectName(QStringLiteral("WorkActressSelector"));
-    m_actors = new PersonTransferSelector(QStringLiteral("男优"), this, &m_themes);
+    m_actors = new PersonTransferSelector(QCoreApplication::translate("Darkeye", "男优"), this, &m_themes);
     m_actors->setObjectName(QStringLiteral("WorkActorSelector"));
     for (auto *selector : {m_actresses, m_actors}) {
         const PersonKind kind = selector == m_actresses ? PersonKind::Actress : PersonKind::Actor;
@@ -393,7 +411,7 @@ void AddWorkTabPage3::lazyLoad()
     // the second grid column determine the crawler pane's minimum width.
     auto *crawlButton = new IconButton(QStringLiteral("arrow_down_to_line"), &m_themes,
                                        m_crawlerFields);
-    crawlButton->setToolTip(QStringLiteral("通过信息补充器采集当前番号；插队并立即执行。"));
+    crawlButton->setToolTip(QCoreApplication::translate("Darkeye", "通过信息补充器采集当前番号；插队并立即执行。"));
     crawlButton->setIconPixelSize(24);
     crawlButton->setButtonPixelSize(32);
     m_crawlerFields->appendRowWidget(crawlButton, 1);
@@ -412,7 +430,7 @@ void AddWorkTabPage3::lazyLoad()
             [this](const QString &serial, const QString &message)
             {
                 if (serial == currentSerialNumber())
-                    Toast::showError(window(), QStringLiteral("采集失败：%1").arg(message),
+                    Toast::showError(window(), QCoreApplication::translate("Darkeye", "采集失败：%1").arg(message),
                                      &m_themes);
             });
     connect(m_imageDrop, &ImageDropWidget::imageRejected, this,
@@ -489,9 +507,9 @@ void AddWorkTabPage3::lazyLoad()
         m_slotWidgets.insert(slot, widget);
         return layout;
     };
-    auto *coverLayout = container(QStringLiteral("cover"), QStringLiteral("封面栏"));
+    auto *coverLayout = container(QStringLiteral("cover"), QCoreApplication::translate("Darkeye", "封面栏"));
     coverLayout->addWidget(m_imageDrop, 1);
-    auto *basicLayout = container(QStringLiteral("basic"), QStringLiteral("基础信息"));
+    auto *basicLayout = container(QStringLiteral("basic"), QCoreApplication::translate("Darkeye", "基础信息"));
     basicLayout->parentWidget()->setMinimumHeight(kBasicPaneMinimumHeight);
     // Python builds each base-information entry as a QHBoxLayout: its label
     // and editor always stay on the same line.  WrapLongRows made the C++
@@ -503,51 +521,84 @@ void AddWorkTabPage3::lazyLoad()
     form->setHorizontalSpacing(6);
     basicLayout->addLayout(form);
     basicLayout->addWidget(saveButton);
-    auto *cnLayout = container(QStringLiteral("cn_text"), QStringLiteral("中文标题与剧情"));
-    cnLayout->addWidget(new QLabel(QStringLiteral("中文标题"), m_slotWidgets.value("cn_text")));
-    cnLayout->addWidget(m_chineseTitle, 1);
-    cnLayout->addWidget(new QLabel(QStringLiteral("中文简介"), m_slotWidgets.value("cn_text")));
-    cnLayout->addWidget(m_chineseStory, 3);
-    auto *jpLayout = container(QStringLiteral("jp_text"), QStringLiteral("日文标题与剧情"));
+    if (japaneseInterface || m_localizedTitleField) {
+        m_chineseTitle->hide();
+        m_chineseStory->hide();
+    }
+    if (m_localizedTitleField) {
+        m_localizedTitle = new DesignPlainTextEdit(this);
+        m_localizedStory = new DesignPlainTextEdit(this);
+        m_localizedTitle->setProperty("workControlId", QStringLiteral("WorkLocalizedTitleInput"));
+        m_localizedStory->setProperty("workControlId", QStringLiteral("WorkLocalizedStoryInput"));
+        connect(m_localizedTitle, &QPlainTextEdit::textChanged, this, trackEditorChange);
+        connect(m_localizedStory, &QPlainTextEdit::textChanged, this, trackEditorChange);
+    }
+    auto *translationTitle = m_localizedTitle ? m_localizedTitle : m_chineseTitle;
+    auto *translationStory = m_localizedStory ? m_localizedStory : m_chineseStory;
+    if (!japaneseInterface) {
+        QString tabTitle = QCoreApplication::translate("Darkeye", "中文标题与剧情");
+        QString titleLabel = QCoreApplication::translate("Darkeye", "中文标题");
+        QString storyLabel = QCoreApplication::translate("Darkeye", "中文简介");
+        if (m_localizedTitle) {
+            tabTitle = traditionalChineseInterface
+                ? QCoreApplication::translate("Darkeye", "繁中标题与剧情")
+                : QCoreApplication::translate("Darkeye", "韩语标题与剧情");
+            titleLabel = QCoreApplication::translate("Darkeye", "标题");
+            storyLabel = QCoreApplication::translate("Darkeye", "剧情");
+        }
+        // Keep the original slot ID so layouts also restore in the new languages.
+        auto *translations = container(QStringLiteral("cn_text"), tabTitle);
+        translations->addWidget(new QLabel(titleLabel, translations->parentWidget()));
+        translations->addWidget(translationTitle, 1);
+        translations->addWidget(new QLabel(storyLabel, translations->parentWidget()));
+        translations->addWidget(translationStory, 3);
+    }
+    auto *jpLayout = container(QStringLiteral("jp_text"), QCoreApplication::translate("Darkeye", "日文标题与剧情"));
     auto *japaneseTitleRow = new QWidget(m_slotWidgets.value("jp_text"));
     auto *japaneseTitleLayout = new QHBoxLayout(japaneseTitleRow);
     japaneseTitleLayout->setContentsMargins(0, 0, 0, 0);
-    japaneseTitleLayout->addWidget(new QLabel(QStringLiteral("日文标题"), japaneseTitleRow));
+    japaneseTitleLayout->addWidget(new QLabel(QCoreApplication::translate("Darkeye", "日文标题"), japaneseTitleRow));
     japaneseTitleLayout->addStretch();
-    m_translateTitleButton = new IconButton(QStringLiteral("languages"), &m_themes,
-                                             japaneseTitleRow);
-    m_translateTitleButton->setObjectName(QStringLiteral("WorkTranslateJapaneseTitleButton"));
-    m_translateTitleButton->setToolTip(
-        QStringLiteral("翻译日文标题成中文并写在「中文标题与剧情」窗格标题框内"));
-    m_translateTitleButton->setIconPixelSize(16);
-    m_translateTitleButton->setButtonPixelSize(16);
-    japaneseTitleLayout->addWidget(m_translateTitleButton);
+    if (!japaneseInterface) {
+        auto *translateButton = new IconButton(QStringLiteral("languages"), &m_themes, japaneseTitleRow);
+        translateButton->setObjectName(QStringLiteral("WorkTranslateJapaneseTitleButton"));
+        translateButton->setToolTip(
+            QCoreApplication::translate("Darkeye", "将日文标题翻译成当前界面语言"));
+        translateButton->setIconPixelSize(16);
+        translateButton->setButtonPixelSize(16);
+        japaneseTitleLayout->addWidget(translateButton);
+        connect(translateButton, &QPushButton::clicked, this,
+                [this, translationTitle] {
+                    translateJapanese(*m_japaneseTitle, *translationTitle, QStringLiteral("work_title"));
+                });
+    }
     jpLayout->addWidget(japaneseTitleRow);
     jpLayout->addWidget(m_japaneseTitle, 1);
     auto *japaneseStoryRow = new QWidget(m_slotWidgets.value("jp_text"));
     auto *japaneseStoryLayout = new QHBoxLayout(japaneseStoryRow);
     japaneseStoryLayout->setContentsMargins(0, 0, 0, 0);
-    japaneseStoryLayout->addWidget(new QLabel(QStringLiteral("日文简介"), japaneseStoryRow));
+    japaneseStoryLayout->addWidget(new QLabel(QCoreApplication::translate("Darkeye", "日文简介"), japaneseStoryRow));
     japaneseStoryLayout->addStretch();
-    m_translateStoryButton = new IconButton(QStringLiteral("languages"), &m_themes,
-                                             japaneseStoryRow);
-    m_translateStoryButton->setObjectName(QStringLiteral("WorkTranslateJapaneseStoryButton"));
-    m_translateStoryButton->setToolTip(
-        QStringLiteral("翻译日文剧情成中文并写在「中文标题与剧情」窗格剧情框内"));
-    m_translateStoryButton->setIconPixelSize(16);
-    m_translateStoryButton->setButtonPixelSize(16);
-    japaneseStoryLayout->addWidget(m_translateStoryButton);
+    if (!japaneseInterface) {
+        auto *translateButton = new IconButton(QStringLiteral("languages"), &m_themes, japaneseStoryRow);
+        translateButton->setObjectName(QStringLiteral("WorkTranslateJapaneseStoryButton"));
+        translateButton->setToolTip(
+            QCoreApplication::translate("Darkeye", "将日文剧情翻译成当前界面语言"));
+        translateButton->setIconPixelSize(16);
+        translateButton->setButtonPixelSize(16);
+        japaneseStoryLayout->addWidget(translateButton);
+        connect(translateButton, &QPushButton::clicked, this,
+                [this, translationStory] {
+                    translateJapanese(*m_japaneseStory, *translationStory, QStringLiteral("work_story"));
+                });
+    }
     jpLayout->addWidget(japaneseStoryRow);
     jpLayout->addWidget(m_japaneseStory, 3);
-    connect(m_translateTitleButton, &QPushButton::clicked,
-            this, [this] { translateJapanese(*m_japaneseTitle, *m_chineseTitle); });
-    connect(m_translateStoryButton, &QPushButton::clicked,
-            this, [this] { translateJapanese(*m_japaneseStory, *m_chineseStory); });
-    auto *actressLayout = container(QStringLiteral("actress"), QStringLiteral("女优选择器"));
+    auto *actressLayout = container(QStringLiteral("actress"), QCoreApplication::translate("Darkeye", "女优选择器"));
     actressLayout->addWidget(m_actresses);
-    auto *actorLayout = container(QStringLiteral("actor"), QStringLiteral("男优选择器"));
+    auto *actorLayout = container(QStringLiteral("actor"), QCoreApplication::translate("Darkeye", "男优选择器"));
     actorLayout->addWidget(m_actors);
-    auto *tagLayout = container(QStringLiteral("tag"), QStringLiteral("标签选择器"), false);
+    auto *tagLayout = container(QStringLiteral("tag"), QCoreApplication::translate("Darkeye", "标签选择器"), false);
     tagLayout->setContentsMargins(0, 0, 0, 0);
     auto *tagScroll = new QScrollArea(tagLayout->parentWidget());
     tagScroll->setWidgetResizable(true);
@@ -557,16 +608,16 @@ void AddWorkTabPage3::lazyLoad()
     tagScroll->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
     tagScroll->setWidget(m_tags);
     tagLayout->addWidget(tagScroll);
-    auto *fanartLayout = container(QStringLiteral("fanart"), QStringLiteral("剧照"));
+    auto *fanartLayout = container(QStringLiteral("fanart"), QCoreApplication::translate("Darkeye", "剧照"));
     fanartLayout->addWidget(m_fanart);
-    auto *crawlerLayout = container(QStringLiteral("crawler"), QStringLiteral("信息补充区"));
+    auto *crawlerLayout = container(QStringLiteral("crawler"), QCoreApplication::translate("Darkeye", "信息补充区"));
     crawlerLayout->addWidget(m_crawlerFields);
-    auto *editorLayout = container(QStringLiteral("editor"), QStringLiteral("自由记录区"));
+    auto *editorLayout = container(QStringLiteral("editor"), QCoreApplication::translate("Darkeye", "自由记录区"));
     editorLayout->setContentsMargins(0, 0, 0, 0);
     editorLayout->addWidget(m_notes);
     auto *navigation = createManualNavigation();
     navigation->setProperty("addwork_slot", QStringLiteral("nav"));
-    navigation->setProperty("addwork_title", QStringLiteral("外部导航"));
+    navigation->setProperty("addwork_title", QCoreApplication::translate("Darkeye", "外部导航"));
     m_slotWidgets.insert(QStringLiteral("nav"), navigation);
 
     auto *pageLayout = new QVBoxLayout(this);
@@ -574,12 +625,12 @@ void AddWorkTabPage3::lazyLoad()
     m_workspace = new myads::WorkspaceWidget(this);
     myads::bindDarkeyeTheme(m_workspace, &m_themes);
     pageLayout->addWidget(m_workspace);
-    QString layoutError;
-    if (!QFileInfo::exists(m_workspaceLayoutPath) ||
-        !m_workspace->loadLayout(m_workspaceLayoutPath,
-            [this](const QJsonObject &descriptor) { return createWorkspaceContent(descriptor); },
-            &layoutError))
-    {
+    const auto restoreLayout = [this](const QString &path) {
+        return QFileInfo::exists(path) && m_workspace->loadLayout(path,
+            [this](const QJsonObject &descriptor) { return createWorkspaceContent(descriptor); });
+    };
+    if (!restoreLayout(m_workspaceLayoutPath)
+        && !(japaneseInterface && restoreLayout(sharedLayoutPath))) {
         buildDefaultWorkspace();
     }
     m_workspaceSaveTimer = new QTimer(this);
@@ -620,15 +671,13 @@ std::optional<myads::ContentConfig>
 AddWorkTabPage3::createWorkspaceContent(const QJsonObject &descriptor) const
 {
     const QString slot = descriptor.value(QStringLiteral("addwork_slot")).toString();
-    if (!m_slotWidgets.contains(slot))
+    auto content = contentConfig(slot);
+    if (!content.widget)
         return std::nullopt;
-    QWidget *widget = m_slotWidgets.value(slot);
-    return myads::ContentConfig{
-        .contentId = descriptor.value(QStringLiteral("content_id")).toString(QStringLiteral("addwork_") + slot),
-        .widget = widget,
-        .title = descriptor.value(QStringLiteral("title")).toString(widget->property("addwork_title").toString()),
-        .closeable = descriptor.value(QStringLiteral("closeable")).toBool(false),
-    };
+    // Older layouts saved the label in whichever language was active when they were written.
+    content.contentId = descriptor.value(QStringLiteral("content_id")).toString(content.contentId);
+    content.closeable = descriptor.value(QStringLiteral("closeable")).toBool(content.closeable);
+    return content;
 }
 
 void AddWorkTabPage3::buildDefaultWorkspace()
@@ -648,7 +697,8 @@ void AddWorkTabPage3::buildDefaultWorkspace()
     m_workspace->fillPane(root, contentConfig(QStringLiteral("cover")));
     m_workspace->fillPane(basic, contentConfig(QStringLiteral("basic")));
     m_workspace->fillPane(story, contentConfig(QStringLiteral("jp_text")));
-    m_workspace->fillPane(story, contentConfig(QStringLiteral("cn_text")));
+    if (m_slotWidgets.contains(QStringLiteral("cn_text")))
+        m_workspace->fillPane(story, contentConfig(QStringLiteral("cn_text")));
     m_workspace->fillPane(actress, contentConfig(QStringLiteral("actor")));
     m_workspace->fillPane(actress, contentConfig(QStringLiteral("actress")));
     m_workspace->fillPane(tag, contentConfig(QStringLiteral("tag")));
@@ -671,7 +721,6 @@ void AddWorkTabPage3::saveWorkspaceLayout()
             if (slot.isEmpty()) return QJsonObject{};
             return QJsonObject{{QStringLiteral("addwork_slot"), slot},
                                {QStringLiteral("content_id"), contentId},
-                               {QStringLiteral("title"), pane->contentTitle(contentId)},
                                {QStringLiteral("closeable"), pane->isContentCloseable(contentId)}};
         }, {}, &error);
     if (!saved)
@@ -737,7 +786,7 @@ void AddWorkTabPage3::openCurrentWorkDetail()
             ? std::optional<qint64>(m_currentWork->id) : m_serialLookupWorkId;
     if (!workId.has_value())
     {
-        Toast::showWarning(window(), QStringLiteral("请先加载或保存作品"), &m_themes);
+        Toast::showWarning(window(), QCoreApplication::translate("Darkeye", "请先加载或保存作品"), &m_themes);
         return;
     }
     emit workLinkRequested(*workId);
@@ -747,7 +796,7 @@ void AddWorkTabPage3::playLocalVideo()
 {
     if (!m_currentWork.has_value() || m_currentWork->id <= 0)
     {
-        Toast::showWarning(window(), QStringLiteral("请先加载已保存的作品"), &m_themes);
+        Toast::showWarning(window(), QCoreApplication::translate("Darkeye", "请先加载已保存的作品"), &m_themes);
         return;
     }
     QStringList paths;
@@ -758,13 +807,13 @@ void AddWorkTabPage3::playLocalVideo()
     }
     if (paths.isEmpty())
     {
-        Toast::showWarning(window(), QStringLiteral("该作品没有可播放的本地视频"), &m_themes);
+        Toast::showWarning(window(), QCoreApplication::translate("Darkeye", "该作品没有可播放的本地视频"), &m_themes);
         return;
     }
     const AppSettings appSettings = settings::app();
     const auto play = [this, &appSettings](const QString &path) {
         if (!utils::playVideo(path, appSettings.localVideoPlayer))
-            Toast::showError(window(), QStringLiteral("无法播放视频：%1").arg(path), &m_themes);
+            Toast::showError(window(), QCoreApplication::translate("Darkeye", "无法播放视频：%1").arg(path), &m_themes);
     };
     if (paths.size() == 1)
     {
@@ -786,7 +835,7 @@ QWidget *AddWorkTabPage3::createManualNavigation()
     QFile file(settings::Paths().crawlerNavButtonsFile());
     if (!file.open(QIODevice::ReadOnly))
     {
-        auto *message = new QLabel(QStringLiteral("未找到 crawler_nav_buttons.json"), this);
+        auto *message = new QLabel(QCoreApplication::translate("Darkeye", "未找到 crawler_nav_buttons.json"), this);
         message->setAlignment(Qt::AlignCenter);
         message->setMargin(8);
         return message;
@@ -795,7 +844,7 @@ QWidget *AddWorkTabPage3::createManualNavigation()
     const QJsonDocument document = QJsonDocument::fromJson(file.readAll(), &parseError);
     if (!document.isArray())
     {
-        auto *message = new QLabel(QStringLiteral("导航配置格式无效：%1").arg(parseError.errorString()),
+        auto *message = new QLabel(QCoreApplication::translate("Darkeye", "导航配置格式无效：%1").arg(parseError.errorString()),
                                    this);
         message->setWordWrap(true);
         message->setMargin(8);
@@ -834,21 +883,21 @@ QWidget *AddWorkTabPage3::createManualNavigation()
                     serial = serial.section('-', -1);
                 if (serial.isEmpty())
                 {
-                    Toast::showWarning(window(), QStringLiteral("请输入番号后再打开此链接"), &m_themes);
+                    Toast::showWarning(window(), QCoreApplication::translate("Darkeye", "请输入番号后再打开此链接"), &m_themes);
                     return;
                 }
                 url.replace(QStringLiteral("{serial}"), QString::fromUtf8(QUrl::toPercentEncoding(serial)));
             }
             if (!QDesktopServices::openUrl(QUrl(url)))
-                Toast::showError(window(), QStringLiteral("无法打开链接"), &m_themes);
+                Toast::showError(window(), QCoreApplication::translate("Darkeye", "无法打开链接"), &m_themes);
         });
     }
-    auto *reveal = new DesignButton(QStringLiteral("定位 JSON 配置文件"), gridHost);
-    reveal->setToolTip(QStringLiteral("在文件管理器中选中 crawler_nav_buttons.json"));
+    auto *reveal = new DesignButton(QCoreApplication::translate("Darkeye", "定位 JSON 配置文件"), gridHost);
+    reveal->setToolTip(QCoreApplication::translate("Darkeye", "在文件管理器中选中 crawler_nav_buttons.json"));
     grid->addWidget(reveal, (count + columns - 1) / columns, 0, 1, columns);
     connect(reveal, &QPushButton::clicked, this, [this] {
         if (!utils::revealInFileManager(settings::Paths().crawlerNavButtonsFile()))
-            Toast::showError(window(), QStringLiteral("无法打开配置文件位置"), &m_themes);
+            Toast::showError(window(), QCoreApplication::translate("Darkeye", "无法打开配置文件位置"), &m_themes);
     });
     scroll->setWidget(gridHost);
     return scroll;
@@ -891,7 +940,7 @@ bool AddWorkTabPage3::loadWork(qint64 workId)
     if (!details.has_value())
     {
         Toast::showError(window(),
-                         errorMessage.isEmpty() ? QStringLiteral("作品不存在") : errorMessage,
+                         errorMessage.isEmpty() ? QCoreApplication::translate("Darkeye", "作品不存在") : errorMessage,
                          &m_themes);
         return false;
     }
@@ -959,7 +1008,7 @@ void AddWorkTabPage3::applyLoadedWork(std::optional<WorkDetails> details, QStrin
     if (!details.has_value())
     {
         Toast::showError(window(),
-                         errorMessage.isEmpty() ? QStringLiteral("作品不存在") : errorMessage,
+                         errorMessage.isEmpty() ? QCoreApplication::translate("Darkeye", "作品不存在") : errorMessage,
                          &m_themes);
         return;
     }
@@ -998,6 +1047,7 @@ void AddWorkTabPage3::refreshAssociations()
     const auto loadPeople = [this](PersonKind kind)
     {
         PersonSearch search;
+        search.interfaceLocale = settings::activeInterfaceLocale();
         search.kind = kind;
         // Python's ActressSelector/ActorSelector each issue one unbounded
         // SELECT.  Avoid the extra COUNT round trip that was only being used
@@ -1016,7 +1066,7 @@ void AddWorkTabPage3::refreshAssociations()
                         ? m_actressPortraitDirectory : m_actorPortraitDirectory;
                     const QString path = person.imagePath.isEmpty() || QFileInfo(person.imagePath).isAbsolute()
                         ? person.imagePath : QDir(directory).filePath(person.imagePath);
-                    people.append({person.id, person.name, {}, path});
+                    people.append({person.id, person.name, {}, path, person.alternateNames});
                 }
                 return people;
             });
@@ -1098,7 +1148,7 @@ void AddWorkTabPage3::loadInitialReferencesAsync()
                     {
                         const QSignalBlocker blocker(combo);
                         combo->clear();
-                        combo->addItem(QStringLiteral("未选择"), QVariant());
+                        combo->addItem(QCoreApplication::translate("Darkeye", "未选择"), QVariant());
                         for (const ReferenceRecord &record : records)
                         {
                             const QString name = record.chineseName.trimmed().isEmpty()
@@ -1148,27 +1198,32 @@ QString AddWorkTabPage3::currentSerialNumber() const
     return m_serialNumber == nullptr ? QString() : m_serialNumber->text().trimmed().toUpper();
 }
 
-void AddWorkTabPage3::translateJapanese(const QPlainTextEdit &source, QPlainTextEdit &destination)
+void AddWorkTabPage3::translateJapanese(const QPlainTextEdit &source, QPlainTextEdit &destination,
+                                       const QString &variant)
 {
     // Python resolves translation settings at click time, rather than when
     // this persistent editor is constructed.  Do the same so changes saved
     // in Settings take effect immediately without reopening the editor.
+    const quint64 loadSequence = m_loadRequestSequence;
+    const QString serial = currentSerialNumber();
     auto *translator = new LlmTranslationService(this);
     connect(translator, &LlmTranslationService::translationFinished, this,
-            [this, translator, &destination](quint64, const QString &translation,
+            [this, translator, &destination, loadSequence, serial](quint64, const QString &translation,
                                              const QString &errorMessage)
             {
                 translator->deleteLater();
+                if (loadSequence != m_loadRequestSequence || serial != currentSerialNumber())
+                    return;
                 if (!errorMessage.isEmpty() || translation.trimmed().isEmpty())
                 {
                     Toast::showWarning(window(),
-                                       QStringLiteral("翻译失败：网络/代理不稳定或触发限流，请稍后重试。"),
+                                       QCoreApplication::translate("Darkeye", "翻译失败：网络/代理不稳定或触发限流，请稍后重试。"),
                                        &m_themes);
                     return;
                 }
                 destination.setPlainText(translation);
             });
-    static_cast<void>(translator->translate(source.toPlainText()));
+    static_cast<void>(translator->translate(source.toPlainText(), m_translationTarget, variant));
 }
 
 void AddWorkTabPage3::applyWork(const Work &work)
@@ -1185,6 +1240,10 @@ void AddWorkTabPage3::applyWork(const Work &work)
     m_notes->setPlainText(work.notes);
     m_chineseStory->setPlainText(work.chineseStory);
     m_japaneseStory->setPlainText(work.japaneseStory);
+    if (m_localizedTitle) {
+        m_localizedTitle->setPlainText(work.*m_localizedTitleField);
+        m_localizedStory->setPlainText(work.*m_localizedStoryField);
+    }
     QList<FanartEntry> fanartEntries;
     QString fanartError;
     if (!FanartStripWidget::parseJson(work.fanartJson, &fanartEntries, &fanartError))
@@ -1199,7 +1258,7 @@ void AddWorkTabPage3::crawlSelectedFields()
     const QString serial = currentSerialNumber();
     if (serial.isEmpty())
     {
-        Toast::showWarning(window(), QStringLiteral("请先输入番号"), &m_themes);
+        Toast::showWarning(window(), QCoreApplication::translate("Darkeye", "请先输入番号"), &m_themes);
         return;
     }
     m_crawlerScheduler.enqueue({serial}, true, m_crawlerFields->selectedFields(), true);
@@ -1261,7 +1320,7 @@ void AddWorkTabPage3::applyCrawledData(const QString &serialNumber, const QJsonO
                 emit referencesChanged(kind);
         }
         if (!errorMessage.isEmpty())
-            Toast::showWarning(window(), QStringLiteral("创建关联资料失败：%1").arg(errorMessage),
+            Toast::showWarning(window(), QCoreApplication::translate("Darkeye", "创建关联资料失败：%1").arg(errorMessage),
                                &m_themes);
         return id;
     };
@@ -1312,7 +1371,7 @@ void AddWorkTabPage3::applyCrawledData(const QString &serialNumber, const QJsonO
                 return result;
             });
         if (!errorMessage.isEmpty())
-            Toast::showWarning(window(), QStringLiteral("创建演员资料失败：%1").arg(errorMessage),
+            Toast::showWarning(window(), QCoreApplication::translate("Darkeye", "创建演员资料失败：%1").arg(errorMessage),
                                &m_themes);
         return created;
     };
@@ -1348,7 +1407,7 @@ void AddWorkTabPage3::applyCrawledData(const QString &serialNumber, const QJsonO
                 tagIds.append(*id);
         }
         if (!errorMessage.isEmpty())
-            Toast::showWarning(window(), QStringLiteral("创建标签失败：%1").arg(errorMessage),
+            Toast::showWarning(window(), QCoreApplication::translate("Darkeye", "创建标签失败：%1").arg(errorMessage),
                                &m_themes);
     }
     if (!actressIds.isEmpty() || !actorIds.isEmpty() || !tagIds.isEmpty())
@@ -1381,7 +1440,7 @@ void AddWorkTabPage3::applyCrawledData(const QString &serialNumber, const QJsonO
         }
     }
     m_crawlerScheduler.complete(serialNumber, true);
-    Toast::showSuccess(window(), QStringLiteral("采集完成"), &m_themes);
+    Toast::showSuccess(window(), QCoreApplication::translate("Darkeye", "采集完成"), &m_themes);
 }
 
 void AddWorkTabPage3::fetchNextCrawledCover()
@@ -1406,7 +1465,7 @@ void AddWorkTabPage3::fetchHighQualityCover()
     const QString serialNumber = currentSerialNumber().trimmed();
     if (serialNumber.isEmpty())
     {
-        Toast::showWarning(window(), QStringLiteral("请先填写番号，再更新高清图"), &m_themes);
+        Toast::showWarning(window(), QCoreApplication::translate("Darkeye", "请先填写番号，再更新高清图"), &m_themes);
         return;
     }
 
@@ -1421,7 +1480,7 @@ void AddWorkTabPage3::fetchHighQualityCover()
         QStringLiteral("high-quality-covers"));
     if (!QDir().mkpath(highQualityDirectory))
     {
-        Toast::showWarning(window(), QStringLiteral("无法创建高清封面临时目录"), &m_themes);
+        Toast::showWarning(window(), QCoreApplication::translate("Darkeye", "无法创建高清封面临时目录"), &m_themes);
         return;
     }
     QString safeFileName = serialNumber.toUpper();
@@ -1447,6 +1506,10 @@ Work AddWorkTabPage3::editorWork() const
     work.notes = m_notes->toPlainText();
     work.chineseStory = m_chineseStory->toPlainText();
     work.japaneseStory = m_japaneseStory->toPlainText();
+    if (m_localizedTitle) {
+        work.*m_localizedTitleField = m_localizedTitle->toPlainText();
+        work.*m_localizedStoryField = m_localizedStory->toPlainText();
+    }
     const auto selectedId = [](const QComboBox *combo) -> std::optional<qint64>
     {
         const qint64 id = combo->currentData().toLongLong();
@@ -1465,7 +1528,7 @@ void AddWorkTabPage3::save()
         return;
     if (work.serialNumber.isEmpty())
     {
-        Toast::showWarning(window(), QStringLiteral("番号不能为空"), &m_themes);
+        Toast::showWarning(window(), QCoreApplication::translate("Darkeye", "番号不能为空"), &m_themes);
         return;
     }
     QString errorMessage;
@@ -1477,7 +1540,7 @@ void AddWorkTabPage3::save()
         if (!m_fanart->finalizedEntries(work.serialNumber, &finalizedFanart, &createdFanartFiles,
                                         &errorMessage))
         {
-            Toast::showError(window(), QStringLiteral("保存失败：%1").arg(errorMessage), &m_themes);
+            Toast::showError(window(), QCoreApplication::translate("Darkeye", "保存失败：%1").arg(errorMessage), &m_themes);
             return;
         }
         work.fanartJson = FanartStripWidget::toJson(finalizedFanart);
@@ -1510,7 +1573,7 @@ void AddWorkTabPage3::save()
             if (!backupDirectory.isValid())
             {
                 rollbackFanart();
-                Toast::showError(window(), QStringLiteral("保存失败：无法创建封面备份目录"),
+                Toast::showError(window(), QCoreApplication::translate("Darkeye", "保存失败：无法创建封面备份目录"),
                                  &m_themes);
                 return;
             }
@@ -1518,14 +1581,14 @@ void AddWorkTabPage3::save()
             if (!QFile::copy(coverTargetPath, coverBackupPath))
             {
                 rollbackFanart();
-                Toast::showError(window(), QStringLiteral("保存失败：无法备份原封面"), &m_themes);
+                Toast::showError(window(), QCoreApplication::translate("Darkeye", "保存失败：无法备份原封面"), &m_themes);
                 return;
             }
         }
         if (!m_imageDrop->persistAsJpeg(coverFileName, &coverRelativePath, &errorMessage))
         {
             rollbackFanart();
-            Toast::showError(window(), QStringLiteral("保存失败：%1").arg(errorMessage), &m_themes);
+            Toast::showError(window(), QCoreApplication::translate("Darkeye", "保存失败：%1").arg(errorMessage), &m_themes);
             return;
         }
         work.imageUrl = coverRelativePath;
@@ -1560,8 +1623,8 @@ void AddWorkTabPage3::save()
         if (!inserted.has_value())
         {
             if (!rollbackFiles())
-                errorMessage += QStringLiteral("；图片回滚失败");
-            Toast::showError(window(), QStringLiteral("添加失败：%1").arg(errorMessage), &m_themes);
+                errorMessage += QCoreApplication::translate("Darkeye", "；图片回滚失败");
+            Toast::showError(window(), QCoreApplication::translate("Darkeye", "添加失败：%1").arg(errorMessage), &m_themes);
             return;
         }
         workId = *inserted;
@@ -1579,8 +1642,8 @@ void AddWorkTabPage3::save()
                  }))
     {
         if (!rollbackFiles())
-            errorMessage += QStringLiteral("；图片回滚失败");
-        Toast::showError(window(), QStringLiteral("保存失败：%1").arg(errorMessage), &m_themes);
+            errorMessage += QCoreApplication::translate("Darkeye", "；图片回滚失败");
+        Toast::showError(window(), QCoreApplication::translate("Darkeye", "保存失败：%1").arg(errorMessage), &m_themes);
         return;
     }
     else
@@ -1626,7 +1689,7 @@ void AddWorkTabPage3::save()
     refreshCompletions();
     emit workSaved(workId, created);
     Toast::showSuccess(window(),
-                       created ? QStringLiteral("作品添加成功") : QStringLiteral("作品信息已保存"),
+                       created ? QCoreApplication::translate("Darkeye", "作品添加成功") : QCoreApplication::translate("Darkeye", "作品信息已保存"),
                        &m_themes);
 }
 
@@ -1638,8 +1701,8 @@ void AddWorkTabPage3::clearEditor()
     m_videoUrl.clear();
     m_notes->clear();
     for (QPlainTextEdit *edit : {m_chineseTitle, m_japaneseTitle, m_chineseStory,
-                                 m_japaneseStory})
-        edit->clear();
+                                 m_japaneseStory, m_localizedTitle, m_localizedStory})
+        if (edit) edit->clear();
     m_runtime->setValue(0);
     m_maker->setCurrentIndex(0);
     m_label->setCurrentIndex(0);
@@ -1694,7 +1757,7 @@ void AddWorkTabPage3::updateEditorActions()
     {
         updateModifiedFieldHighlights();
         const bool canCreate = m_workCreationEnabled && hasSerialNumber && !hasExistingSerial;
-        m_saveButton->setText(canCreate ? QStringLiteral("添加") : QStringLiteral("----"));
+        m_saveButton->setText(canCreate ? QCoreApplication::translate("Darkeye", "添加") : QStringLiteral("----"));
         m_saveButton->setVariant(canCreate ? QStringLiteral("add")
                                             : QStringLiteral("disabled"));
         m_saveButton->setEnabled(canCreate);
@@ -1714,6 +1777,9 @@ void AddWorkTabPage3::updateEditorActions()
         || !samePlainText(editedWork.notes, m_currentWork->notes)
         || !samePlainText(editedWork.chineseStory, m_currentWork->chineseStory)
         || !samePlainText(editedWork.japaneseStory, m_currentWork->japaneseStory)
+        || (m_localizedTitle
+            && (!samePlainText(editedWork.*m_localizedTitleField, (*m_currentWork).*m_localizedTitleField)
+                || !samePlainText(editedWork.*m_localizedStoryField, (*m_currentWork).*m_localizedStoryField)))
         || editedWork.makerId != m_currentWork->makerId
         || editedWork.labelId != m_currentWork->labelId
         || editedWork.seriesId != m_currentWork->seriesId
@@ -1723,7 +1789,7 @@ void AddWorkTabPage3::updateEditorActions()
         || m_fanartDirty
         || m_imageDrop->isDirty();
     updateModifiedFieldHighlights();
-    m_saveButton->setText(changed ? QStringLiteral("修改") : QStringLiteral("----"));
+    m_saveButton->setText(changed ? QCoreApplication::translate("Darkeye", "修改") : QStringLiteral("----"));
     m_saveButton->setVariant(changed ? QStringLiteral("modify")
                                      : QStringLiteral("disabled"));
     m_saveButton->setEnabled(changed);
@@ -1761,6 +1827,10 @@ void AddWorkTabPage3::updateModifiedFieldHighlights()
                                 static_cast<QWidget *>(m_tags),
                                 static_cast<QWidget *>(m_fanart)})
             setModified(widget, false);
+        if (m_localizedTitle) {
+            setModified(m_localizedTitle, false);
+            setModified(m_localizedStory, false);
+        }
         return;
     }
 
@@ -1785,6 +1855,12 @@ void AddWorkTabPage3::updateModifiedFieldHighlights()
                 !samePlainText(editedWork.chineseStory, m_currentWork->chineseStory));
     setModified(m_japaneseStory,
                 !samePlainText(editedWork.japaneseStory, m_currentWork->japaneseStory));
+    if (m_localizedTitle) {
+        setModified(m_localizedTitle,
+                    !samePlainText(editedWork.*m_localizedTitleField, (*m_currentWork).*m_localizedTitleField));
+        setModified(m_localizedStory,
+                    !samePlainText(editedWork.*m_localizedStoryField, (*m_currentWork).*m_localizedStoryField));
+    }
     setModified(m_imageDrop, m_imageDrop->isDirty());
     setModified(m_actresses, !sameIds(m_actresses->selectedIds(), m_loadedActressIds));
     setModified(m_actors, !sameIds(m_actors->selectedIds(), m_loadedActorIds));
@@ -1806,7 +1882,7 @@ void AddWorkTabPage3::populateReferenceCombo(QComboBox *combo, ReferenceKind kin
         return;
     }
     combo->clear();
-    combo->addItem(QStringLiteral("未选择"), QVariant());
+    combo->addItem(QCoreApplication::translate("Darkeye", "未选择"), QVariant());
     for (const ReferenceRecord &record : records)
     {
         const QString name =
@@ -1825,8 +1901,8 @@ void AddWorkTabPage3::closeEvent(QCloseEvent *event) {
     if (!isInitialized()) { event->accept(); return; }
     updateEditorActions();
     if (!m_saveButton->isEnabled()) { event->accept(); return; }
-    const auto choice = QMessageBox::question(this, QStringLiteral("未保存的修改"),
-        QStringLiteral("关闭前保存作品资料的修改？"), QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Save);
+    const auto choice = QMessageBox::question(this, QCoreApplication::translate("Darkeye", "未保存的修改"),
+        QCoreApplication::translate("Darkeye", "关闭前保存作品资料的修改？"), QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Save);
     if (choice == QMessageBox::Cancel) { event->ignore(); return; }
     if (choice == QMessageBox::Save) {
         save();

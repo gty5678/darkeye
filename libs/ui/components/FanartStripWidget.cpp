@@ -3,6 +3,7 @@
 #include "services/ImageFetchService.h"
 #include "darkeye_ui/theme/IconProvider.h"
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QDialog>
 #include <QApplication>
@@ -192,8 +193,8 @@ public:
         m_close = new FanartRemoveButton(this);
         m_close->setFixedSize(20, 20);
         m_close->setAutoRaise(true);
-        m_close->setToolTip(QStringLiteral("删除"));
-        m_close->setAccessibleName(QStringLiteral("删除剧照"));
+        m_close->setToolTip(QCoreApplication::translate("Darkeye", "删除"));
+        m_close->setAccessibleName(QCoreApplication::translate("Darkeye", "删除剧照"));
         m_close->setStyleSheet(QStringLiteral(
             "QToolButton { background: transparent; border: none; border-radius: 5px; }"
             "QToolButton:hover, QToolButton:focus { background: rgba(0,0,0,0.26); }"
@@ -217,7 +218,7 @@ public:
         }
         else
         {
-            m_label->setText(urlButNoImage ? QStringLiteral("图片未下载") : QStringLiteral("-"));
+            m_label->setText(urlButNoImage ? QCoreApplication::translate("Darkeye", "图片未下载") : QStringLiteral("-"));
             if (urlButNoImage) m_label->setStyleSheet(QStringLiteral("font-size: 8pt;"));
         }
     }
@@ -419,19 +420,19 @@ bool FanartStripWidget::addLocalImage(const QString &path, QString *errorMessage
     if (downloadInProgress())
     {
         if (errorMessage != nullptr)
-            *errorMessage = QStringLiteral("请等待剧照下载完成");
+            *errorMessage = QCoreApplication::translate("Darkeye", "请等待剧照下载完成");
         return false;
     }
     if (!m_canAdd)
     {
         if (errorMessage != nullptr)
-            *errorMessage = QStringLiteral("请先填写番号后再添加剧照");
+            *errorMessage = QCoreApplication::translate("Darkeye", "请先填写番号后再添加剧照");
         return false;
     }
     QImageReader reader(path);
     if (!reader.canRead())
     {
-        const QString message = QStringLiteral("不是可读取的图片文件：%1").arg(path);
+        const QString message = QCoreApplication::translate("Darkeye", "不是可读取的图片文件：%1").arg(path);
         if (errorMessage != nullptr)
             *errorMessage = message;
         emit imageRejected(message);
@@ -448,12 +449,12 @@ bool FanartStripWidget::addImageUrl(const QString &url, QString *errorMessage)
     const QUrl source(url.trimmed());
     QString error;
     if (m_mode != Mode::Edit || !m_canAdd)
-        error = QStringLiteral("当前无法添加剧照");
+        error = QCoreApplication::translate("Darkeye", "当前无法添加剧照");
     else if (downloadInProgress())
-        error = QStringLiteral("请等待剧照下载完成");
+        error = QCoreApplication::translate("Darkeye", "请等待剧照下载完成");
     else if (!source.isValid() || source.host().isEmpty() ||
              (source.scheme() != QStringLiteral("http") && source.scheme() != QStringLiteral("https")))
-        error = QStringLiteral("请输入有效的 HTTP 或 HTTPS 图片网址");
+        error = QCoreApplication::translate("Darkeye", "请输入有效的 HTTP 或 HTTPS 图片网址");
     if (!error.isEmpty())
     {
         if (errorMessage) *errorMessage = error;
@@ -494,7 +495,7 @@ bool FanartStripWidget::downloadEntry(int index)
     const QString fileName = ImageFetchService::suggestedJpegFileName(sourceUrl);
     if (fileName.isEmpty())
     {
-        emit imageRejected(QStringLiteral("剧照网址没有可用的文件名"));
+        emit imageRejected(QCoreApplication::translate("Darkeye", "剧照网址没有可用的文件名"));
         return false;
     }
     m_activeDownloadIndex = index;
@@ -517,13 +518,13 @@ bool FanartStripWidget::finalizedEntries(const QString &serialNumber,
     if (downloadInProgress())
     {
         if (errorMessage != nullptr)
-            *errorMessage = QStringLiteral("请等待剧照下载完成后再保存作品");
+            *errorMessage = QCoreApplication::translate("Darkeye", "请等待剧照下载完成后再保存作品");
         return false;
     }
     if (finalEntries == nullptr || createdFiles == nullptr)
     {
         if (errorMessage != nullptr)
-            *errorMessage = QStringLiteral("未提供剧照保存结果");
+            *errorMessage = QCoreApplication::translate("Darkeye", "未提供剧照保存结果");
         return false;
     }
     finalEntries->clear();
@@ -535,13 +536,13 @@ bool FanartStripWidget::finalizedEntries(const QString &serialNumber,
     if (serialBase.isEmpty())
     {
         if (errorMessage != nullptr)
-            *errorMessage = QStringLiteral("番号不能为空");
+            *errorMessage = QCoreApplication::translate("Darkeye", "番号不能为空");
         return false;
     }
     if (!QDir().mkpath(m_fanartDirectory))
     {
         if (errorMessage != nullptr)
-            *errorMessage = QStringLiteral("无法创建剧照目录：%1").arg(m_fanartDirectory);
+            *errorMessage = QCoreApplication::translate("Darkeye", "无法创建剧照目录：%1").arg(m_fanartDirectory);
         return false;
     }
 
@@ -589,8 +590,8 @@ bool FanartStripWidget::parseJson(const QString &json, QList<FanartEntry> *entri
         if (errorMessage != nullptr)
             *errorMessage =
                 parseError.error == QJsonParseError::NoError
-                    ? QStringLiteral("剧照 JSON 无效：根节点必须是数组")
-                    : QStringLiteral("剧照 JSON 无效：%1").arg(parseError.errorString());
+                    ? QCoreApplication::translate("Darkeye", "剧照 JSON 无效：根节点必须是数组")
+                    : QCoreApplication::translate("Darkeye", "剧照 JSON 无效：%1").arg(parseError.errorString());
         return false;
     }
     for (const QJsonValue &value : document.array())
@@ -628,10 +629,10 @@ QString FanartStripWidget::toJson(const QList<FanartEntry> &entries)
 void FanartStripWidget::chooseImage()
 {
     QDialog dialog(this);
-    dialog.setWindowTitle(QStringLiteral("添加剧照"));
+    dialog.setWindowTitle(QCoreApplication::translate("Darkeye", "添加剧照"));
     dialog.resize(460, 160);
     auto *layout = new QVBoxLayout(&dialog);
-    layout->addWidget(new QLabel(QStringLiteral("图片网址："), &dialog));
+    layout->addWidget(new QLabel(QCoreApplication::translate("Darkeye", "图片网址："), &dialog));
     auto *url = new QLineEdit(&dialog);
     url->setPlaceholderText(QStringLiteral("https://…"));
     layout->addWidget(url);
@@ -639,9 +640,9 @@ void FanartStripWidget::chooseImage()
     error->setWordWrap(true);
     layout->addWidget(error);
     auto *buttons = new QHBoxLayout;
-    auto *local = new QPushButton(QStringLiteral("选择本地图片…"), &dialog);
-    auto *add = new QPushButton(QStringLiteral("添加网址"), &dialog);
-    auto *cancel = new QPushButton(QStringLiteral("取消"), &dialog);
+    auto *local = new QPushButton(QCoreApplication::translate("Darkeye", "选择本地图片…"), &dialog);
+    auto *add = new QPushButton(QCoreApplication::translate("Darkeye", "添加网址"), &dialog);
+    auto *cancel = new QPushButton(QCoreApplication::translate("Darkeye", "取消"), &dialog);
     add->setDefault(true);
     local->setAutoDefault(false);
     cancel->setAutoDefault(false);
@@ -659,8 +660,8 @@ void FanartStripWidget::chooseImage()
     });
     connect(local, &QPushButton::clicked, &dialog, [this, &dialog, error] {
         const QString path = QFileDialog::getOpenFileName(
-            &dialog, QStringLiteral("选择剧照"), {},
-            QStringLiteral("图片文件 (*.jpg *.jpeg *.png *.webp *.bmp *.gif)"));
+            &dialog, QCoreApplication::translate("Darkeye", "选择剧照"), {},
+            QCoreApplication::translate("Darkeye", "图片文件 (*.jpg *.jpeg *.png *.webp *.bmp *.gif)"));
         if (path.isEmpty()) return;
         QString message;
         if (addLocalImage(path, &message))
@@ -707,8 +708,8 @@ void FanartStripWidget::showPreview(int index)
                                        palette().color(QPalette::ButtonText)));
     previous->setIconSize(QSize(18, 18));
     next->setIconSize(QSize(18, 18));
-    previous->setToolTip(QStringLiteral("上一张"));
-    next->setToolTip(QStringLiteral("下一张"));
+    previous->setToolTip(QCoreApplication::translate("Darkeye", "上一张"));
+    next->setToolTip(QCoreApplication::translate("Darkeye", "下一张"));
     previous->setObjectName(QStringLiteral("FanartPrevious"));
     next->setObjectName(QStringLiteral("FanartNext"));
     previous->setAutoDefault(false);
@@ -718,11 +719,11 @@ void FanartStripWidget::showPreview(int index)
     navigation->addWidget(next);
     layout->addLayout(navigation);
 
-    layout->addWidget(new QLabel(QStringLiteral("图片网址："), &dialog));
+    layout->addWidget(new QLabel(QCoreApplication::translate("Darkeye", "图片网址："), &dialog));
     auto *url = new QLineEdit(&dialog);
     url->setReadOnly(m_mode == Mode::Display);
-    url->setPlaceholderText(QStringLiteral("图片网址"));
-    auto *download = new QPushButton(QStringLiteral("下载"), &dialog);
+    url->setPlaceholderText(QCoreApplication::translate("Darkeye", "图片网址"));
+    auto *download = new QPushButton(QCoreApplication::translate("Darkeye", "下载"), &dialog);
     download->setIcon(IconProvider::builtIn(QStringLiteral("arrow_down_to_line"), QSize(18, 18),
                                            palette().color(QPalette::ButtonText)));
     download->setIconSize(QSize(18, 18));
@@ -734,18 +735,18 @@ void FanartStripWidget::showPreview(int index)
 
     auto *actions = new QHBoxLayout;
     actions->addStretch();
-    auto *confirm = new QPushButton(QStringLiteral("确定"), &dialog);
+    auto *confirm = new QPushButton(QCoreApplication::translate("Darkeye", "确定"), &dialog);
     confirm->setObjectName(QStringLiteral("DesignButton"));
     confirm->setProperty("variant", QStringLiteral("primary"));
     confirm->setDefault(true);
-    auto *cancel = new QPushButton(QStringLiteral("取消"), &dialog);
+    auto *cancel = new QPushButton(QCoreApplication::translate("Darkeye", "取消"), &dialog);
     actions->addWidget(confirm);
     actions->addWidget(cancel);
     if (m_mode == Mode::Display)
     {
         confirm->hide();
         confirm->setDefault(false);
-        cancel->setText(QStringLiteral("关闭"));
+        cancel->setText(QCoreApplication::translate("Darkeye", "关闭"));
         cancel->setDefault(true);
     }
     layout->addLayout(actions);
@@ -766,15 +767,15 @@ void FanartStripWidget::showPreview(int index)
         const QString path = entry.resolvedPath(m_fanartDirectory, m_legacyCoverDirectory);
         const QPixmap pixmap(path);
         image->showImage(pixmap, draftUrls.at(currentIndex).isEmpty()
-                                    ? QStringLiteral("无预览")
+                                    ? QCoreApplication::translate("Darkeye", "无预览")
                                     : m_activeDownloadIndex == currentIndex
-                                          ? QStringLiteral("图片未下载，正在下载…")
-                                          : QStringLiteral("图片未下载"));
+                                          ? QCoreApplication::translate("Darkeye", "图片未下载，正在下载…")
+                                          : QCoreApplication::translate("Darkeye", "图片未下载"));
         position->setText(QStringLiteral("%1 / %2").arg(currentIndex + 1).arg(m_entries.size()));
         previous->setEnabled(m_entries.size() > 1);
         next->setEnabled(m_entries.size() > 1);
         url->setText(draftUrls.at(currentIndex));
-        download->setText(downloadInProgress() ? QStringLiteral("下载中…") : QStringLiteral("下载"));
+        download->setText(downloadInProgress() ? QCoreApplication::translate("Darkeye", "下载中…") : QCoreApplication::translate("Darkeye", "下载"));
         download->setEnabled(!draftUrls.at(currentIndex).isEmpty() && !downloadInProgress());
 
         // Python's FanartEditDialog downloads an unresolved HTTP(S) entry as soon
@@ -855,7 +856,7 @@ void FanartStripWidget::rebuild()
         addCell->setAddPlaceholder();
         addCell->setEditMode(m_mode == Mode::Edit);
         addCell->setEnabled(m_canAdd && !downloadInProgress());
-        addCell->setToolTip(QStringLiteral("点击添加图片网址或本地图片"));
+        addCell->setToolTip(QCoreApplication::translate("Darkeye", "点击添加图片网址或本地图片"));
         m_stripLayout->addWidget(addCell);
     }
     m_stripLayout->addStretch();
@@ -870,7 +871,7 @@ bool FanartStripWidget::saveAsJpeg(const QString &sourcePath, const QString &tar
     if (image.isNull())
     {
         if (errorMessage != nullptr)
-            *errorMessage = QStringLiteral("无法读取剧照：%1").arg(reader.errorString());
+            *errorMessage = QCoreApplication::translate("Darkeye", "无法读取剧照：%1").arg(reader.errorString());
         return false;
     }
     if (image.hasAlphaChannel())
@@ -885,7 +886,7 @@ bool FanartStripWidget::saveAsJpeg(const QString &sourcePath, const QString &tar
     if (!output.open(QIODevice::WriteOnly) || !image.save(&output, "JPEG", 92) || !output.commit())
     {
         if (errorMessage != nullptr)
-            *errorMessage = output.errorString().isEmpty() ? QStringLiteral("剧照写入失败")
+            *errorMessage = output.errorString().isEmpty() ? QCoreApplication::translate("Darkeye", "剧照写入失败")
                                                            : output.errorString();
         return false;
     }

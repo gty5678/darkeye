@@ -8,6 +8,7 @@
 #include "ui/pages/ForceDirectPage.h"
 #include "ui/pages/ForceViewSettingsPanel.h"
 
+#include <QCoreApplication>
 #include <QApplication>
 #include <QAction>
 #include <QContextMenuEvent>
@@ -168,7 +169,7 @@ void GraphPageRenderingTest::coveredRendererSubmitsFrame()
     layout->addWidget(view);
     view->setGraph(1, {}, {0.0f, 0.0f}, {QStringLiteral("prewarm")},
                    {QStringLiteral("prewarm")}, {4.0f}, {QColor(QStringLiteral("#808080"))});
-    auto *cover = new QLabel(QStringLiteral("占位页"), &window);
+    auto *cover = new QLabel(QCoreApplication::translate("Darkeye", "占位页"), &window);
     cover->setGeometry(window.rect());
     cover->setAutoFillBackground(true);
     prewarm->lower();
@@ -203,7 +204,7 @@ void GraphPageRenderingTest::rendersWhenRendererExistsBeforeWindowShow()
                            "notes TEXT, series_id INTEGER, is_deleted INTEGER)"),
             QStringLiteral("CREATE TABLE work_actress_relation (work_id INTEGER, actress_id INTEGER)"),
             QStringLiteral("INSERT INTO actress VALUES (1)"),
-            QStringLiteral("INSERT INTO actress_name VALUES (1, '演员一', '')"),
+            QCoreApplication::translate("Darkeye", "INSERT INTO actress_name VALUES (1, '演员一', '')"),
             QStringLiteral("INSERT INTO work VALUES (10, 'PAGE-001', '', 1, 0)"),
             QStringLiteral("INSERT INTO work_actress_relation VALUES (10, 1)"),
         };
@@ -226,7 +227,7 @@ void GraphPageRenderingTest::rendersWhenRendererExistsBeforeWindowShow()
 
         QMainWindow window;
         auto *stack = new QStackedWidget(&window);
-        stack->addWidget(new QLabel(QStringLiteral("占位页"), stack));
+        stack->addWidget(new QLabel(QCoreApplication::translate("Darkeye", "占位页"), stack));
         auto *page = new darkeye::ForceDirectPage(themeService, manager, stack);
         stack->addWidget(page);
         stack->setCurrentIndex(0);
@@ -236,10 +237,10 @@ void GraphPageRenderingTest::rendersWhenRendererExistsBeforeWindowShow()
         QVERIFY(!view->findChild<QWidget *>(QStringLiteral("forcePerformanceOverlay")));
         QVERIFY(!view->findChild<QMenu *>(QStringLiteral("forceViewContextMenu")));
         const QStringList testControls = {
-            QStringLiteral("测试"), QStringLiteral("适配视图"), QStringLiteral("重启"),
-            QStringLiteral("暂停"), QStringLiteral("继续"), QStringLiteral("加点"),
-            QStringLiteral("编辑点"), QStringLiteral("减点"), QStringLiteral("加边"),
-            QStringLiteral("减边"), QStringLiteral("2000 点图")};
+            QCoreApplication::translate("Darkeye", "测试"), QCoreApplication::translate("Darkeye", "适配视图"), QCoreApplication::translate("Darkeye", "重启"),
+            QCoreApplication::translate("Darkeye", "暂停"), QCoreApplication::translate("Darkeye", "继续"), QCoreApplication::translate("Darkeye", "加点"),
+            QCoreApplication::translate("Darkeye", "编辑点"), QCoreApplication::translate("Darkeye", "减点"), QCoreApplication::translate("Darkeye", "加边"),
+            QCoreApplication::translate("Darkeye", "减边"), QCoreApplication::translate("Darkeye", "2000 点图")};
         for (const auto *button : page->findChildren<QAbstractButton *>())
             QVERIFY2(!testControls.contains(button->text()), qPrintable(button->text()));
         auto *loadingOverlay = page->findChild<QLabel *>(QStringLiteral("graphLoadingOverlay"));
@@ -331,7 +332,7 @@ void GraphPageRenderingTest::loadsFirstGraphSnapshotAfterAnInitiallyEmptyView()
     auto *view = graphWidget->view();
     QSignalSpy scaleChanged(view, &ForceViewRhiWidget::scaleChanged);
     QVERIFY(manager.upsertRuntimeNode(
-        {QStringLiteral("a1"), QStringLiteral("演员一"), QStringLiteral("actress")}));
+        {QStringLiteral("a1"), QCoreApplication::translate("Darkeye", "演员一"), QStringLiteral("actress")}));
 
     // A complete first snapshot is required here: the QRhi widget has no
     // PhysicsState after setGraph(0, ...), so an add-node diff alone cannot

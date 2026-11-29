@@ -1,3 +1,4 @@
+#include <QCoreApplication>
 #include "table_data.h"
 namespace mdedit {
 static QStringList markdownCells(QString line){
@@ -10,10 +11,10 @@ static QStringList markdownCells(QString line){
 }
 TableData readMarkdownTable(const QString &source){
     TableData data;const auto lines=source.trimmed().split('\n');
-    if(lines.size()<2){data.error="未找到 Markdown 表格。";return data;}
+    if(lines.size()<2){data.error=QCoreApplication::translate("MdEdit", "未找到 Markdown 表格。");return data;}
     data.separators=markdownCells(lines[1]);
     static const QRegularExpression separator("^:?-{3,}:?$");
-    for(const auto &cell:data.separators)if(!separator.match(cell).hasMatch()){data.error="表格分隔行格式不正确。";return data;}
+    for(const auto &cell:data.separators)if(!separator.match(cell).hasMatch()){data.error=QCoreApplication::translate("MdEdit", "表格分隔行格式不正确。");return data;}
     for(int i=0;i<lines.size();++i)if(i!=1)data.rows.append(markdownCells(lines[i]));
     return data;
 }

@@ -1,5 +1,6 @@
 #include "ui/components/WorkCompletenessIndicators.h"
 
+#include <QCoreApplication>
 #include <QAbstractItemView>
 #include <QFrame>
 #include <QHelpEvent>
@@ -44,11 +45,11 @@ const QStringList &workCompletenessKeys()
 const QStringList &workCompletenessLabels()
 {
     static const QStringList labels = {
-        QStringLiteral("封面"),     QStringLiteral("女优"),     QStringLiteral("男优"),
-        QStringLiteral("导演"),     QStringLiteral("发售日"),   QStringLiteral("时长"),
-        QStringLiteral("标签"),     QStringLiteral("中文标题"), QStringLiteral("日文标题"),
-        QStringLiteral("中文简介"), QStringLiteral("日文简介"), QStringLiteral("片商"),
-        QStringLiteral("厂牌"),     QStringLiteral("系列"),     QStringLiteral("剧照"),
+        QCoreApplication::translate("Darkeye", "封面"),     QCoreApplication::translate("Darkeye", "女优"),     QCoreApplication::translate("Darkeye", "男优"),
+        QCoreApplication::translate("Darkeye", "导演"),     QCoreApplication::translate("Darkeye", "发售日"),   QCoreApplication::translate("Darkeye", "时长"),
+        QCoreApplication::translate("Darkeye", "标签"),     QCoreApplication::translate("Darkeye", "中文标题"), QCoreApplication::translate("Darkeye", "日文标题"),
+        QCoreApplication::translate("Darkeye", "中文简介"), QCoreApplication::translate("Darkeye", "日文简介"), QCoreApplication::translate("Darkeye", "片商"),
+        QCoreApplication::translate("Darkeye", "厂牌"),     QCoreApplication::translate("Darkeye", "系列"),     QCoreApplication::translate("Darkeye", "剧照"),
     };
     return labels;
 }
@@ -101,17 +102,17 @@ void WorkCompletenessLedStrip::setCompleteness(
     for (int index = 0; index < keys.size(); ++index)
     {
         QString color = unknownColor.name();
-        QString state = QStringLiteral("未检测");
+        QString state = QCoreApplication::translate("Darkeye", "未检测");
         if (completeness.has_value())
         {
             const bool available = completeness->value(keys.at(index), false);
             color = (available ? availableColor : missingColor).name();
-            state = available ? QStringLiteral("已有") : QStringLiteral("暂无");
+            state = available ? QCoreApplication::translate("Darkeye", "已有") : QCoreApplication::translate("Darkeye", "暂无");
         }
         m_indicators.at(index)->setStyleSheet(
             QStringLiteral("QFrame { background-color: %1; border-radius: 0; }").arg(color));
         m_cells.at(index)->setToolTip(
-            QStringLiteral("%1\n（库内完整度）%2").arg(labels.at(index), state));
+            QCoreApplication::translate("Darkeye", "%1\n（库内完整度）%2").arg(labels.at(index), state));
         m_cells.at(index)->setProperty("completenessState", state);
     }
 }
@@ -189,7 +190,7 @@ QString WorkCompletenessBitsDelegate::tooltipForBits(const QString &bits)
     const QString normalized = normalizeBits(bits);
     if (normalized.contains(u'?'))
     {
-        return QStringLiteral("库内完整度\n未检测");
+        return QCoreApplication::translate("Darkeye", "库内完整度\n未检测");
     }
 
     QStringList missing;
@@ -207,9 +208,9 @@ QString WorkCompletenessBitsDelegate::tooltipForBits(const QString &bits)
     }
     if (missing.isEmpty())
     {
-        return QStringLiteral("库内完整度 %1/%2\n信息完整").arg(available).arg(indicatorCount);
+        return QCoreApplication::translate("Darkeye", "库内完整度 %1/%2\n信息完整").arg(available).arg(indicatorCount);
     }
-    return QStringLiteral("库内完整度 %1/%2\n缺：%3")
+    return QCoreApplication::translate("Darkeye", "库内完整度 %1/%2\n缺：%3")
         .arg(available)
         .arg(indicatorCount)
         .arg(missing.join(u'、'));

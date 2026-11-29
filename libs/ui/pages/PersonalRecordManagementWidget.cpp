@@ -11,6 +11,7 @@
 #include "darkeye_ui/components/TokenViews.h"
 #include "darkeye_ui/theme/ThemeService.h"
 
+#include <QCoreApplication>
 #include <QAbstractItemView>
 #include <QComboBox>
 #include <QFileDialog>
@@ -41,24 +42,24 @@ void PersonalRecordManagementWidget::lazyLoad()
     root->setContentsMargins(0, 0, 0, 0);
 
     auto *toolbar = new QHBoxLayout;
-    toolbar->addWidget(new DesignLabel(QStringLiteral("选择表:"), this));
+    toolbar->addWidget(new DesignLabel(QCoreApplication::translate("Darkeye", "选择表:"), this));
     m_tableChoice = new DesignComboBox(this);
     m_tableChoice->setProperty("managementControlId", QStringLiteral("personalRecordTableChoice"));
     m_tableChoice->addItems({QStringLiteral("love_making"), QStringLiteral("masturbation"),
                              QStringLiteral("sexual_arousal")});
     toolbar->addWidget(m_tableChoice);
-    auto *addButton = new IconButton(QStringLiteral("list_plus"), QStringLiteral("新增行"),
+    auto *addButton = new IconButton(QStringLiteral("list_plus"), QCoreApplication::translate("Darkeye", "新增行"),
                                      &m_themes, this);
-    auto *deleteButton = new IconButton(QStringLiteral("list_x"), QStringLiteral("删除行"),
+    auto *deleteButton = new IconButton(QStringLiteral("list_x"), QCoreApplication::translate("Darkeye", "删除行"),
                                         &m_themes, this);
-    auto *saveButton = new IconButton(QStringLiteral("save"), QStringLiteral("保存修改"),
+    auto *saveButton = new IconButton(QStringLiteral("save"), QCoreApplication::translate("Darkeye", "保存修改"),
                                       &m_themes, this);
-    auto *revertButton = new IconButton(QStringLiteral("undo"), QStringLiteral("撤销修改"),
+    auto *revertButton = new IconButton(QStringLiteral("undo"), QCoreApplication::translate("Darkeye", "撤销修改"),
                                         &m_themes, this);
-    auto *refreshButton = new IconButton(QStringLiteral("refresh"), QStringLiteral("刷新数据"),
+    auto *refreshButton = new IconButton(QStringLiteral("refresh"), QCoreApplication::translate("Darkeye", "刷新数据"),
                                          &m_themes, this);
     auto *exportButton = new IconButton(QStringLiteral("arrow_up_to_line"),
-                                        QStringLiteral("导出为 CSV"), &m_themes, this);
+                                        QCoreApplication::translate("Darkeye", "导出为 CSV"), &m_themes, this);
     for (QPushButton *button : {addButton, deleteButton, saveButton, revertButton, refreshButton,
                                 exportButton})
         toolbar->addWidget(button);
@@ -100,7 +101,7 @@ void PersonalRecordManagementWidget::refresh()
 {
     if (!m_model) return;
     if (!m_model->select())
-        Toast::showError(window(), QStringLiteral("刷新数据失败: %1").arg(m_model->lastError().text()),
+        Toast::showError(window(), QCoreApplication::translate("Darkeye", "刷新数据失败: %1").arg(m_model->lastError().text()),
                          &m_themes);
 }
 
@@ -110,7 +111,7 @@ void PersonalRecordManagementWidget::loadTable(const QString &tableName)
     m_model->setTable(tableName);
     if (!m_model->select())
     {
-        Toast::showError(window(), QStringLiteral("加载表 %1 失败: %2")
+        Toast::showError(window(), QCoreApplication::translate("Darkeye", "加载表 %1 失败: %2")
                                       .arg(tableName, m_model->lastError().text()),
                          &m_themes);
         return;
@@ -127,7 +128,7 @@ void PersonalRecordManagementWidget::addRow()
     const int row = m_model->rowCount();
     if (!m_model->insertRow(row))
     {
-        Toast::showError(window(), QStringLiteral("新增行失败: %1").arg(m_model->lastError().text()),
+        Toast::showError(window(), QCoreApplication::translate("Darkeye", "新增行失败: %1").arg(m_model->lastError().text()),
                          &m_themes);
         return;
     }
@@ -141,7 +142,7 @@ void PersonalRecordManagementWidget::deleteSelectedRows()
     const QModelIndexList selected = m_table->selectionModel()->selectedRows();
     if (selected.isEmpty())
     {
-        Toast::showWarning(window(), QStringLiteral("请先选择要删除的行"), &m_themes);
+        Toast::showWarning(window(), QCoreApplication::translate("Darkeye", "请先选择要删除的行"), &m_themes);
         return;
     }
     QList<int> rows;
@@ -151,7 +152,7 @@ void PersonalRecordManagementWidget::deleteSelectedRows()
     for (const int row : rows)
         if (!m_model->removeRow(row))
         {
-            Toast::showError(window(), QStringLiteral("删除行失败: %1").arg(m_model->lastError().text()),
+            Toast::showError(window(), QCoreApplication::translate("Darkeye", "删除行失败: %1").arg(m_model->lastError().text()),
                              &m_themes);
             return;
         }
@@ -161,23 +162,23 @@ void PersonalRecordManagementWidget::saveChanges()
 {
     if (!m_model->submitAll())
     {
-        Toast::showError(window(), QStringLiteral("保存失败: %1").arg(m_model->lastError().text()),
+        Toast::showError(window(), QCoreApplication::translate("Darkeye", "保存失败: %1").arg(m_model->lastError().text()),
                          &m_themes);
         return;
     }
     refresh();
-    Toast::showSuccess(window(), QStringLiteral("保存成功"), &m_themes);
+    Toast::showSuccess(window(), QCoreApplication::translate("Darkeye", "保存成功"), &m_themes);
 }
 
 void PersonalRecordManagementWidget::revertChanges()
 {
     m_model->revertAll();
-    Toast::showSuccess(window(), QStringLiteral("已撤销修改"), &m_themes);
+    Toast::showSuccess(window(), QCoreApplication::translate("Darkeye", "已撤销修改"), &m_themes);
 }
 
 void PersonalRecordManagementWidget::exportCsv()
 {
-    QString path = QFileDialog::getSaveFileName(this, QStringLiteral("保存为 CSV 文件"), {},
+    QString path = QFileDialog::getSaveFileName(this, QCoreApplication::translate("Darkeye", "保存为 CSV 文件"), {},
                                                 QStringLiteral("CSV Files (*.csv)"));
     if (path.isEmpty())
         return;
@@ -186,10 +187,10 @@ void PersonalRecordManagementWidget::exportCsv()
     QString errorMessage;
     if (!exportModelToCsv(m_model, path, &errorMessage))
     {
-        Toast::showError(window(), QStringLiteral("导出失败: %1").arg(errorMessage), &m_themes);
+        Toast::showError(window(), QCoreApplication::translate("Darkeye", "导出失败: %1").arg(errorMessage), &m_themes);
         return;
     }
-    Toast::showSuccess(window(), QStringLiteral("已导出 CSV 文件"), &m_themes);
+    Toast::showSuccess(window(), QCoreApplication::translate("Darkeye", "已导出 CSV 文件"), &m_themes);
 }
 
 } // namespace darkeye

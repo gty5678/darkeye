@@ -8,7 +8,7 @@
 
 
 BEGIN TRANSACTION;
-PRAGMA user_version = 2;--设置数据库版本号
+PRAGMA user_version = 3;--设置数据库版本号
 
 CREATE TABLE IF NOT EXISTS actor(    				--男优表，主要是筛选男的帅不帅，有的实在是太丑了，又丑又胖,
 	actor_id INTEGER PRIMARY KEY AUTOINCREMENT,			--自增id
@@ -28,6 +28,8 @@ CREATE TABLE IF NOT EXISTS actor_name(   --男优姓名表,解决男优多艺名
 	jp TEXT,--日文名
 	en TEXT,--英文名
 	kana TEXT,--假名
+	zh_tw TEXT,
+	ko TEXT,
 	FOREIGN KEY(actor_id) REFERENCES actor(actor_id)
 );
 CREATE TABLE IF NOT EXISTS "actress"(
@@ -53,6 +55,8 @@ CREATE TABLE IF NOT EXISTS "actress_name"(   --女优姓名表,解决女优多�
 	en TEXT,
 	kana TEXT,
 	redirect_actress_name_id INTEGER,--自引用外键，解决名字的链条问题，这个是NULL说明是最新的名字
+	zh_tw TEXT,
+	ko TEXT,
 	FOREIGN KEY(actress_id) REFERENCES actress(actress_id),
 	FOREIGN KEY(redirect_actress_name_id) REFERENCES actress_name(actress_name_id)
 );
@@ -62,7 +66,7 @@ CREATE TABLE IF NOT EXISTS db_version (
     applied_at DATETIME DEFAULT (datetime('now', 'localtime')),
     description TEXT
 );
-INSERT INTO "db_version" VALUES (1,'1.0','2025-10-14 09:28:01','初始版本数据库');
+INSERT INTO db_version(version, description) VALUES ('3', '初始化公共数据库');
 
 
 CREATE TABLE IF NOT EXISTS label(--厂牌，レーベル，一部作品只有一部厂牌，一部厂牌可以有多个作品。一部作品可以没有厂牌
@@ -136,6 +140,10 @@ CREATE TABLE IF NOT EXISTS "work" (--公有作品表新的表
 	javtxt_id INT, --javtxt_id ，缓存的
 	fcover_url TEXT, --封面图片地址，缓存的
 	on_dan INTEGER, --是否在avdanyuwiki上找到，缓存的
+	zh_tw_title TEXT,
+	zh_tw_story TEXT,
+	ko_title TEXT,
+	ko_story TEXT,
 	FOREIGN KEY(maker_id) REFERENCES maker(maker_id),
 	FOREIGN KEY(label_id) REFERENCES label(label_id),
 	FOREIGN KEY(series_id) REFERENCES series(series_id)

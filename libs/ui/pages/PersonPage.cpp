@@ -9,6 +9,9 @@
 #include "darkeye_ui/components/ToastNotification.h"
 #include "ui/components/PersonCard.h"
 
+#include "settings/Settings.h"
+
+#include <QCoreApplication>
 #include <QComboBox>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -55,8 +58,8 @@ void PersonPage::buildUi()
     filters->setContentsMargins(10, 0, 10, 2);
     filters->setSpacing(6);
 
-    filters->addWidget(new DesignLabel(m_kind == PersonKind::Actress ? QStringLiteral("女优")
-                                                                     : QStringLiteral("男优"),
+    filters->addWidget(new DesignLabel(m_kind == PersonKind::Actress ? QCoreApplication::translate("Darkeye", "女优")
+                                                                     : QCoreApplication::translate("Darkeye", "男优"),
                                        filterBar), 0, Qt::AlignVCenter);
     const QStringList nameSuggestions = m_repository.nameSuggestions(m_kind);
     m_nameInput = new CompleterLineEdit([nameSuggestions] { return nameSuggestions; }, filterBar);
@@ -68,7 +71,7 @@ void PersonPage::buildUi()
         m_cupSelector->setProperty("compactFilter", true);
         m_cupSelector->addItem(QString());
         m_cupSelector->addItems(m_repository.cupOptions());
-        filters->addWidget(new DesignLabel(QStringLiteral("罩杯"), filterBar), 0, Qt::AlignVCenter);
+        filters->addWidget(new DesignLabel(QCoreApplication::translate("Darkeye", "罩杯"), filterBar), 0, Qt::AlignVCenter);
         filters->addWidget(m_cupSelector, 0, Qt::AlignVCenter);
     }
 
@@ -83,12 +86,12 @@ void PersonPage::buildUi()
         new RotateButton(QStringLiteral("refresh_cw"), &m_themeService, trailingControls);
     refreshButton->setIconPixelSize(24);
     refreshButton->setButtonPixelSize(24);
-    refreshButton->setToolTip(QStringLiteral("刷新人物"));
+    refreshButton->setToolTip(QCoreApplication::translate("Darkeye", "刷新人物"));
     auto *clearButton =
         new ShakeButton(QStringLiteral("eraser"), &m_themeService, trailingControls);
     clearButton->setIconPixelSize(24);
     clearButton->setButtonPixelSize(24);
-    clearButton->setToolTip(QStringLiteral("清空筛选"));
+    clearButton->setToolTip(QCoreApplication::translate("Darkeye", "清空筛选"));
 
     m_countLabel = new DesignLabel({}, trailingControls);
     m_countLabel->setFixedWidth(100);
@@ -100,45 +103,45 @@ void PersonPage::buildUi()
     if (m_kind == PersonKind::Actress) {
         m_scopeSelector = new DesignComboBox(trailingControls);
         m_scopeSelector->setProperty("compactFilter", true);
-        m_scopeSelector->addItem(QStringLiteral("公共库范围"), false);
-        m_scopeSelector->addItem(QStringLiteral("收藏库范围"), true);
+        m_scopeSelector->addItem(QCoreApplication::translate("Darkeye", "公共库范围"), false);
+        m_scopeSelector->addItem(QCoreApplication::translate("Darkeye", "收藏库范围"), true);
         trailingLayout->addWidget(m_scopeSelector, 0, Qt::AlignVCenter);
     }
 
     m_sortSelector = new DesignComboBox(trailingControls);
     m_sortSelector->setProperty("compactFilter", true);
     m_sortSelector->setFixedWidth(118);
-    m_sortSelector->addItem(QStringLiteral("随机顺序"), static_cast<int>(PersonSortOrder::Random));
-    m_sortSelector->addItem(QStringLiteral("添加顺序"),
+    m_sortSelector->addItem(QCoreApplication::translate("Darkeye", "随机顺序"), static_cast<int>(PersonSortOrder::Random));
+    m_sortSelector->addItem(QCoreApplication::translate("Darkeye", "添加顺序"),
                             static_cast<int>(PersonSortOrder::CreatedAscending));
-    m_sortSelector->addItem(QStringLiteral("添加逆序"),
+    m_sortSelector->addItem(QCoreApplication::translate("Darkeye", "添加逆序"),
                             static_cast<int>(PersonSortOrder::CreatedDescending));
     if (m_kind == PersonKind::Actress)
     {
-        m_sortSelector->addItem(QStringLiteral("年龄顺序"),
+        m_sortSelector->addItem(QCoreApplication::translate("Darkeye", "年龄顺序"),
                                 static_cast<int>(PersonSortOrder::BirthdayAscending));
-        m_sortSelector->addItem(QStringLiteral("年龄逆序"),
+        m_sortSelector->addItem(QCoreApplication::translate("Darkeye", "年龄逆序"),
                                 static_cast<int>(PersonSortOrder::BirthdayDescending));
-        m_sortSelector->addItem(QStringLiteral("出道顺序"),
+        m_sortSelector->addItem(QCoreApplication::translate("Darkeye", "出道顺序"),
                                 static_cast<int>(PersonSortOrder::DebutAscending));
-        m_sortSelector->addItem(QStringLiteral("出道逆序"),
+        m_sortSelector->addItem(QCoreApplication::translate("Darkeye", "出道逆序"),
                                 static_cast<int>(PersonSortOrder::DebutDescending));
-        m_sortSelector->addItem(QStringLiteral("身高顺序"),
+        m_sortSelector->addItem(QCoreApplication::translate("Darkeye", "身高顺序"),
                                 static_cast<int>(PersonSortOrder::HeightAscending));
-        m_sortSelector->addItem(QStringLiteral("身高逆序"),
+        m_sortSelector->addItem(QCoreApplication::translate("Darkeye", "身高逆序"),
                                 static_cast<int>(PersonSortOrder::HeightDescending));
-        m_sortSelector->addItem(QStringLiteral("罩杯顺序"),
+        m_sortSelector->addItem(QCoreApplication::translate("Darkeye", "罩杯顺序"),
                                 static_cast<int>(PersonSortOrder::CupAscending));
-        m_sortSelector->addItem(QStringLiteral("罩杯逆序"),
+        m_sortSelector->addItem(QCoreApplication::translate("Darkeye", "罩杯逆序"),
                                 static_cast<int>(PersonSortOrder::CupDescending));
-        m_sortSelector->addItem(QStringLiteral("腰臀比顺序"),
+        m_sortSelector->addItem(QCoreApplication::translate("Darkeye", "腰臀比顺序"),
                                 static_cast<int>(PersonSortOrder::WaistHipRatioAscending));
-        m_sortSelector->addItem(QStringLiteral("腰臀比逆序"),
+        m_sortSelector->addItem(QCoreApplication::translate("Darkeye", "腰臀比逆序"),
                                 static_cast<int>(PersonSortOrder::WaistHipRatioDescending));
     }
     else
     {
-        m_sortSelector->addItem(QStringLiteral("封面优先"),
+        m_sortSelector->addItem(QCoreApplication::translate("Darkeye", "封面优先"),
                                 static_cast<int>(PersonSortOrder::ImageFirst));
     }
     m_sortSelector->setCurrentIndex(
@@ -229,16 +232,17 @@ void PersonPage::updateCount()
     const std::optional<int> total = m_repository.count(m_appliedSearch, &errorMessage);
     if (!total.has_value())
     {
-        m_countLabel->setText(QStringLiteral("查询失败"));
+        m_countLabel->setText(QCoreApplication::translate("Darkeye", "查询失败"));
         Toast::showError(this, errorMessage, &m_themeService);
         return;
     }
-    m_countLabel->setText(QStringLiteral("过滤总数:%1").arg(*total));
+    m_countLabel->setText(QCoreApplication::translate("Darkeye", "过滤总数:%1").arg(*total));
 }
 
 PersonSearch PersonPage::currentSearch() const
 {
     PersonSearch search;
+    search.interfaceLocale = settings::activeInterfaceLocale();
     search.kind = m_kind;
     search.name = m_nameInput->text();
     search.cup = m_kind == PersonKind::Actress ? m_cupSelector->currentText() : QString();

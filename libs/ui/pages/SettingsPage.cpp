@@ -91,51 +91,51 @@ namespace darkeye
 namespace
 {
 
-const auto navigationBarVisibilityLabel = QStringLiteral("显示左侧页面导航栏");
+const auto navigationBarVisibilityLabel = QT_TRANSLATE_NOOP("Darkeye", "显示左侧页面导航栏");
 
 struct SidebarSetting {
-    QString label;
+    const char *label;
     QString objectName;
     bool AppSettings::*member;
 };
 
 const SidebarSetting sidebarSettings[] = {
-    {QStringLiteral("显示左边栏展开／收起按钮"), QStringLiteral("leftSidebarToggleVisible"),
+    {QT_TRANSLATE_NOOP("Darkeye", "显示左边栏展开／收起按钮"), QStringLiteral("leftSidebarToggleVisible"),
      &AppSettings::leftSidebarToggleVisible},
-    {QStringLiteral("显示右边栏展开／收起按钮"), QStringLiteral("rightSidebarToggleVisible"),
+    {QT_TRANSLATE_NOOP("Darkeye", "显示右边栏展开／收起按钮"), QStringLiteral("rightSidebarToggleVisible"),
      &AppSettings::rightSidebarToggleVisible},
-    {QStringLiteral("焦点离开左边栏时自动收起"), QStringLiteral("leftSidebarAutoCollapse"),
+    {QT_TRANSLATE_NOOP("Darkeye", "焦点离开左边栏时自动收起"), QStringLiteral("leftSidebarAutoCollapse"),
      &AppSettings::leftSidebarAutoCollapse},
-    {QStringLiteral("焦点离开右边栏时自动收起"), QStringLiteral("rightSidebarAutoCollapse"),
+    {QT_TRANSLATE_NOOP("Darkeye", "焦点离开右边栏时自动收起"), QStringLiteral("rightSidebarAutoCollapse"),
      &AppSettings::rightSidebarAutoCollapse},
 };
 
 struct SettingsCommand
 {
     const char *id;
-    QString title;
+    const char *title;
     const QMetaObject &pageType;
 };
 
 const SettingsCommand settingsCommands[] = {
-    {"sync_video_paths", QStringLiteral("同步本地视频路径"), VideoSettingsPage::staticMetaObject},
-    {"start_collector", QStringLiteral("启动信息服务器（信息补充器）"), CrawlerSettingsPage::staticMetaObject},
-    {"start_llama", QStringLiteral("启动 llama.cpp（llama-server）"), TranslationSettingsPage::staticMetaObject},
-    {"vacuum_databases", QStringLiteral("数据库清理碎片"), DatabaseSettingsPage::staticMetaObject},
-    {"check_images", QStringLiteral("图片数据一致性检查"), DatabaseSettingsPage::staticMetaObject},
-    {"backup_public_snapshot", QStringLiteral("全量备份公共数据库"), DatabaseSettingsPage::staticMetaObject},
-    {"restore_public_snapshot", QStringLiteral("全量还原公共数据库"), DatabaseSettingsPage::staticMetaObject},
-    {"backup_public_database", QStringLiteral("精简备份公共数据库"), DatabaseSettingsPage::staticMetaObject},
-    {"restore_public_database", QStringLiteral("精简还原公共数据库"), DatabaseSettingsPage::staticMetaObject},
-    {"backup_private_database", QStringLiteral("备份私有数据库"), DatabaseSettingsPage::staticMetaObject},
-    {"restore_private_database", QStringLiteral("还原私有数据库"), DatabaseSettingsPage::staticMetaObject},
-    {"rebuild_private_links", QStringLiteral("重建私有库与公共库的关联"), DatabaseSettingsPage::staticMetaObject},
-    {"test_webdav", QStringLiteral("WebDAV 测试连接"), DatabaseSettingsPage::staticMetaObject},
-    {"upload_webdav_backup", QStringLiteral("WebDAV 上传最近一次本地备份"), DatabaseSettingsPage::staticMetaObject},
-    {"browse_webdav_backups", QStringLiteral("WebDAV 浏览云端备份"), DatabaseSettingsPage::staticMetaObject},
-    {"restore_webdav_backup", QStringLiteral("WebDAV 从云端下载并恢复"), DatabaseSettingsPage::staticMetaObject},
-    {"check_update", QStringLiteral("检查更新"), AboutSettingsPage::staticMetaObject},
-    {"local_update", QStringLiteral("使用本地安装包更新"), AboutSettingsPage::staticMetaObject},
+    {"sync_video_paths", QT_TRANSLATE_NOOP("Darkeye", "同步本地视频路径"), VideoSettingsPage::staticMetaObject},
+    {"start_collector", QT_TRANSLATE_NOOP("Darkeye", "启动信息服务器（信息补充器）"), CrawlerSettingsPage::staticMetaObject},
+    {"start_llama", QT_TRANSLATE_NOOP("Darkeye", "启动 llama.cpp（llama-server）"), TranslationSettingsPage::staticMetaObject},
+    {"vacuum_databases", QT_TRANSLATE_NOOP("Darkeye", "数据库清理碎片"), DatabaseSettingsPage::staticMetaObject},
+    {"check_images", QT_TRANSLATE_NOOP("Darkeye", "图片数据一致性检查"), DatabaseSettingsPage::staticMetaObject},
+    {"backup_public_snapshot", QT_TRANSLATE_NOOP("Darkeye", "全量备份公共数据库"), DatabaseSettingsPage::staticMetaObject},
+    {"restore_public_snapshot", QT_TRANSLATE_NOOP("Darkeye", "全量还原公共数据库"), DatabaseSettingsPage::staticMetaObject},
+    {"backup_public_database", QT_TRANSLATE_NOOP("Darkeye", "精简备份公共数据库"), DatabaseSettingsPage::staticMetaObject},
+    {"restore_public_database", QT_TRANSLATE_NOOP("Darkeye", "精简还原公共数据库"), DatabaseSettingsPage::staticMetaObject},
+    {"backup_private_database", QT_TRANSLATE_NOOP("Darkeye", "备份私有数据库"), DatabaseSettingsPage::staticMetaObject},
+    {"restore_private_database", QT_TRANSLATE_NOOP("Darkeye", "还原私有数据库"), DatabaseSettingsPage::staticMetaObject},
+    {"rebuild_private_links", QT_TRANSLATE_NOOP("Darkeye", "重建私有库与公共库的关联"), DatabaseSettingsPage::staticMetaObject},
+    {"test_webdav", QT_TRANSLATE_NOOP("Darkeye", "WebDAV 测试连接"), DatabaseSettingsPage::staticMetaObject},
+    {"upload_webdav_backup", QT_TRANSLATE_NOOP("Darkeye", "WebDAV 上传最近一次本地备份"), DatabaseSettingsPage::staticMetaObject},
+    {"browse_webdav_backups", QT_TRANSLATE_NOOP("Darkeye", "WebDAV 浏览云端备份"), DatabaseSettingsPage::staticMetaObject},
+    {"restore_webdav_backup", QT_TRANSLATE_NOOP("Darkeye", "WebDAV 从云端下载并恢复"), DatabaseSettingsPage::staticMetaObject},
+    {"check_update", QT_TRANSLATE_NOOP("Darkeye", "检查更新"), AboutSettingsPage::staticMetaObject},
+    {"local_update", QT_TRANSLATE_NOOP("Darkeye", "使用本地安装包更新"), AboutSettingsPage::staticMetaObject},
 };
 
 QWidget *operationDialogParent(QWidget *page)
@@ -151,21 +151,21 @@ QString detectedDatabaseVersion(const QString &path)
     SqliteConnection connection;
     QString error;
     if (!connection.open(path, true, &error)) {
-        return QStringLiteral("未检测到");
+        return QCoreApplication::translate("Darkeye", "未检测到");
     }
     const QString version = connection.schemaVersion(&error);
     if (!error.isEmpty()) {
-        return QStringLiteral("未检测到");
+        return QCoreApplication::translate("Darkeye", "未检测到");
     }
-    return version.isEmpty() ? QStringLiteral("无版本") : version;
+    return version.isEmpty() ? QCoreApplication::translate("Darkeye", "无版本") : version;
 }
 
 QString executableFileFilter()
 {
 #ifdef Q_OS_WIN
-    return QStringLiteral("可执行文件 (*.exe);;所有文件 (*)");
+    return QCoreApplication::translate("Darkeye", "可执行文件 (*.exe);;所有文件 (*)");
 #else
-    return QStringLiteral("可执行文件 (*)");
+    return QCoreApplication::translate("Darkeye", "可执行文件 (*)");
 #endif
 }
 
@@ -188,7 +188,7 @@ bool startUpdater(QWidget *parent, const QStringList &additionalArguments)
 {
     QString error;
     if (UpdateService::launchUpdater(&error, additionalArguments)) return true;
-    QMessageBox::critical(parent, QStringLiteral("更新失败"), error);
+    QMessageBox::critical(parent, QCoreApplication::translate("Darkeye", "更新失败"), error);
     return false;
 }
 
@@ -227,14 +227,14 @@ private:
             auto *selector = new DesignComboBox(this);
             selector->setObjectName(name);
             selector->setAccessibleName(label);
-            selector->setToolTip(QStringLiteral("下次初始化作品过滤器时生效"));
+            selector->setToolTip(QCoreApplication::translate("Darkeye", "下次初始化作品过滤器时生效"));
             auto *caption = new DesignLabel(label, this);
             caption->setBuddy(selector);
             addRightAlignedField(layout, caption, selector);
             return selector;
         };
 
-        auto *scope = addSelector(QStringLiteral("初始范围"), QStringLiteral("workFilterInitialScope"));
+        auto *scope = addSelector(QCoreApplication::translate("Darkeye", "初始范围"), QStringLiteral("workFilterInitialScope"));
         WorkFilter::setupScopeSelector(*scope, appSettings.workFilterInitialScope);
         connect(scope, &QComboBox::currentIndexChanged, this, [this, scope] {
             auto appSettings = settings::app(m_settingsFile);
@@ -242,7 +242,7 @@ private:
             settings::saveApp(appSettings, m_settingsFile);
         });
 
-        auto *sort = addSelector(QStringLiteral("初始排序"), QStringLiteral("workFilterInitialSortOrder"));
+        auto *sort = addSelector(QCoreApplication::translate("Darkeye", "初始排序"), QStringLiteral("workFilterInitialSortOrder"));
         WorkFilter::setupSortSelector(*sort, appSettings.workFilterInitialSortOrder);
         connect(sort, &QComboBox::currentIndexChanged, this, [this, sort] {
             auto appSettings = settings::app(m_settingsFile);
@@ -251,10 +251,10 @@ private:
         });
 
         auto *greenCover =
-            addSwitchRow(layout, new DesignLabel(QStringLiteral("初始过滤器添加绿色封面"), this),
+            addSwitchRow(layout, new DesignLabel(QCoreApplication::translate("Darkeye", "初始过滤器添加绿色封面"), this),
                          m_themeService);
         greenCover->setObjectName(QStringLiteral("workFilterAddGreenCover"));
-        greenCover->setToolTip(QStringLiteral("下次初始化作品过滤器时生效"));
+        greenCover->setToolTip(QCoreApplication::translate("Darkeye", "下次初始化作品过滤器时生效"));
         greenCover->setChecked(appSettings.workFilterAddGreenCover);
         connect(greenCover, &ToggleSwitch::toggled, this, [this](bool enabled) {
             auto appSettings = settings::app(m_settingsFile);
@@ -275,32 +275,32 @@ NfoSettingsPage::NfoSettingsPage(QSqlDatabase publicDatabase, settings::Paths pa
 void NfoSettingsPage::lazyLoad()
 {
     auto *layout = new QVBoxLayout(this);
-    layout->addWidget(new DesignLabel(QStringLiteral("批量导入使用“视频”设置中配置的视频文件夹路径；请先在那里添加有效路径。"), this));
+    layout->addWidget(new DesignLabel(QCoreApplication::translate("Darkeye", "批量导入使用“视频”设置中配置的视频文件夹路径；请先在那里添加有效路径。"), this));
     const auto addButton = [this, layout](const QString &text, const QString &tip, auto callback) {
         auto *button = new DesignButton(text, this); button->setToolTip(tip);
         connect(button, &QPushButton::clicked, this, callback); layout->addWidget(button);
     };
-    addButton(QStringLiteral("从视频路径扫描并导入 Jvedio NFO"), QStringLiteral("递归查找 .nfo；已存在番号会跳过。"), [this] { importFolder(false, true); });
-    addButton(QStringLiteral("从文件夹导入 Jvedio NFO"), QStringLiteral("选择任意文件夹后递归导入其中的 .nfo。"), [this] { importFolder(false, false); });
-    addButton(QStringLiteral("从 Jvedio NFO 导入作品"), QStringLiteral("选择一个 Jvedio/Kodi 风格的 .nfo 文件。"), [this] { importFile(false); });
-    layout->addWidget(new DesignLabel(QStringLiteral("以下为 MDCZ 风格 NFO 独立导入入口。"), this));
-    addButton(QStringLiteral("从视频路径扫描并导入 MDCZ NFO"), QStringLiteral("递归查找 .nfo；已存在番号会跳过。"), [this] { importFolder(true, true); });
-    addButton(QStringLiteral("从文件夹导入 MDCZ NFO"), QStringLiteral("选择任意文件夹后递归导入其中的 .nfo。"), [this] { importFolder(true, false); });
-    addButton(QStringLiteral("从 MDCZ NFO 导入作品"), QStringLiteral("选择一个 MDCZ 风格的 .nfo 文件。"), [this] { importFile(true); });
+    addButton(QCoreApplication::translate("Darkeye", "从视频路径扫描并导入 Jvedio NFO"), QCoreApplication::translate("Darkeye", "递归查找 .nfo；已存在番号会跳过。"), [this] { importFolder(false, true); });
+    addButton(QCoreApplication::translate("Darkeye", "从文件夹导入 Jvedio NFO"), QCoreApplication::translate("Darkeye", "选择任意文件夹后递归导入其中的 .nfo。"), [this] { importFolder(false, false); });
+    addButton(QCoreApplication::translate("Darkeye", "从 Jvedio NFO 导入作品"), QCoreApplication::translate("Darkeye", "选择一个 Jvedio/Kodi 风格的 .nfo 文件。"), [this] { importFile(false); });
+    layout->addWidget(new DesignLabel(QCoreApplication::translate("Darkeye", "以下为 MDCZ 风格 NFO 独立导入入口。"), this));
+    addButton(QCoreApplication::translate("Darkeye", "从视频路径扫描并导入 MDCZ NFO"), QCoreApplication::translate("Darkeye", "递归查找 .nfo；已存在番号会跳过。"), [this] { importFolder(true, true); });
+    addButton(QCoreApplication::translate("Darkeye", "从文件夹导入 MDCZ NFO"), QCoreApplication::translate("Darkeye", "选择任意文件夹后递归导入其中的 .nfo。"), [this] { importFolder(true, false); });
+    addButton(QCoreApplication::translate("Darkeye", "从 MDCZ NFO 导入作品"), QCoreApplication::translate("Darkeye", "选择一个 MDCZ 风格的 .nfo 文件。"), [this] { importFile(true); });
     layout->addStretch();
 }
 
 void NfoSettingsPage::importFile(bool mdcz)
 {
-    const QString path = QFileDialog::getOpenFileName(this, QStringLiteral("选择 NFO 文件"), {}, QStringLiteral("NFO 文件 (*.nfo);;所有文件 (*.*)"));
+    const QString path = QFileDialog::getOpenFileName(this, QCoreApplication::translate("Darkeye", "选择 NFO 文件"), {}, QCoreApplication::translate("Darkeye", "NFO 文件 (*.nfo);;所有文件 (*.*)"));
     if (path.isEmpty()) return;
     QString message;
     if (nfo::importNfo(m_publicDatabase, path, mdcz, m_paths, &message)) {
         emit referencesChanged(ReferenceKind::Maker); emit referencesChanged(ReferenceKind::Label);
         emit referencesChanged(ReferenceKind::Series); emit tagsChanged(); emit actressesChanged();
-        emit actorsChanged(); emit worksChanged(); QMessageBox::information(this, QStringLiteral("导入成功"), message);
+        emit actorsChanged(); emit worksChanged(); QMessageBox::information(this, QCoreApplication::translate("Darkeye", "导入成功"), message);
     }
-    else QMessageBox::warning(this, QStringLiteral("未导入"), message);
+    else QMessageBox::warning(this, QCoreApplication::translate("Darkeye", "未导入"), message);
 }
 
 void NfoSettingsPage::importFolder(bool mdcz, bool useVideoPaths)
@@ -308,21 +308,21 @@ void NfoSettingsPage::importFolder(bool mdcz, bool useVideoPaths)
     QStringList roots;
     if (useVideoPaths) roots = settings::app().videoPaths;
     else {
-        const QString root = QFileDialog::getExistingDirectory(this, QStringLiteral("选择包含 NFO 的文件夹"));
+        const QString root = QFileDialog::getExistingDirectory(this, QCoreApplication::translate("Darkeye", "选择包含 NFO 的文件夹"));
         if (!root.isEmpty()) roots.append(root);
     }
-    if (roots.isEmpty()) { QMessageBox::information(this, QStringLiteral("提示"), QStringLiteral("请先配置至少一个有效的视频文件夹路径。")); return; }
+    if (roots.isEmpty()) { QMessageBox::information(this, QCoreApplication::translate("Darkeye", "提示"), QCoreApplication::translate("Darkeye", "请先配置至少一个有效的视频文件夹路径。")); return; }
     QStringList files;
     for (const QString &root : roots) {
         QDirIterator it(root, {QStringLiteral("*.nfo"), QStringLiteral("*.NFO")}, QDir::Files, QDirIterator::Subdirectories);
         while (it.hasNext()) files.append(it.next());
     }
     files.removeDuplicates();
-    if (files.isEmpty()) { QMessageBox::information(this, QStringLiteral("提示"), QStringLiteral("未发现 .nfo 文件。")); return; }
+    if (files.isEmpty()) { QMessageBox::information(this, QCoreApplication::translate("Darkeye", "提示"), QCoreApplication::translate("Darkeye", "未发现 .nfo 文件。")); return; }
     if (m_batchImportRunning) return;
     m_batchImportRunning = true;
-    auto *progress = new QProgressDialog(QStringLiteral("准备导入…"), QStringLiteral("取消"), 0, files.size(), this);
-    progress->setWindowTitle(mdcz ? QStringLiteral("批量导入 MDCZ NFO") : QStringLiteral("批量导入 NFO"));
+    auto *progress = new QProgressDialog(QCoreApplication::translate("Darkeye", "准备导入…"), QCoreApplication::translate("Darkeye", "取消"), 0, files.size(), this);
+    progress->setWindowTitle(mdcz ? QCoreApplication::translate("Darkeye", "批量导入 MDCZ NFO") : QCoreApplication::translate("Darkeye", "批量导入 NFO"));
     progress->setWindowModality(Qt::WindowModal); progress->setAutoClose(false); progress->show();
     const auto cancelled = std::make_shared<std::atomic_bool>(false);
     connect(progress, &QProgressDialog::canceled, this, [cancelled] { cancelled->store(true); });
@@ -335,15 +335,17 @@ void NfoSettingsPage::importFolder(bool mdcz, bool useVideoPaths)
         else for (qsizetype i = 0; i < files.size(); ++i) {
             if (cancelled->load()) { stopped = true; break; }
             const QString file = files.at(i);
-            QMetaObject::invokeMethod(qApp, [guardedProgress, i, total = files.size(), file] { if (guardedProgress) { guardedProgress->setValue(i); guardedProgress->setLabelText(QStringLiteral("正在导入 (%1/%2)：%3").arg(i + 1).arg(total).arg(QFileInfo(file).fileName())); } }, Qt::QueuedConnection);
-            QString message; if (nfo::importNfo(connection.database(), file, mdcz, paths, &message)) ++imported;
-            else if (message.contains(QStringLiteral("已在库中"))) ++skipped;
+            QMetaObject::invokeMethod(qApp, [guardedProgress, i, total = files.size(), file] { if (guardedProgress) { guardedProgress->setValue(i); guardedProgress->setLabelText(QCoreApplication::translate("Darkeye", "正在导入 (%1/%2)：%3").arg(i + 1).arg(total).arg(QFileInfo(file).fileName())); } }, Qt::QueuedConnection);
+            QString message;
+            bool alreadyInLibrary = false;
+            if (nfo::importNfo(connection.database(), file, mdcz, paths, &message, &alreadyInLibrary)) ++imported;
+            else if (alreadyInLibrary) ++skipped;
             else { ++failed; if (errors.size() < 8) errors.append(QFileInfo(file).fileName() + QStringLiteral(": ") + message); }
         }
         QMetaObject::invokeMethod(qApp, [page, guardedProgress, imported, skipped, failed, errors, stopped, total = files.size()] {
             if (guardedProgress) guardedProgress->deleteLater(); if (!page) return; page->m_batchImportRunning = false;
             if (imported) { emit page->referencesChanged(ReferenceKind::Maker); emit page->referencesChanged(ReferenceKind::Label); emit page->referencesChanged(ReferenceKind::Series); emit page->tagsChanged(); emit page->actressesChanged(); emit page->actorsChanged(); emit page->worksChanged(); }
-            QString result = QStringLiteral("共扫描 %1 个 NFO。\n新导入：%2\n跳过（番号已存在）：%3\n失败：%4").arg(total).arg(imported).arg(skipped).arg(failed); if (stopped) result.prepend(QStringLiteral("已取消，以下为已处理部分的结果。\n")); if (!errors.isEmpty()) result += QStringLiteral("\n\n") + errors.join(QLatin1Char('\n')); QMessageBox::information(page, QStringLiteral("批量导入完成"), result);
+            QString result = QCoreApplication::translate("Darkeye", "共扫描 %1 个 NFO。\n新导入：%2\n跳过（番号已存在）：%3\n失败：%4").arg(total).arg(imported).arg(skipped).arg(failed); if (stopped) result.prepend(QCoreApplication::translate("Darkeye", "已取消，以下为已处理部分的结果。\n")); if (!errors.isEmpty()) result += QStringLiteral("\n\n") + errors.join(QLatin1Char('\n')); QMessageBox::information(page, QCoreApplication::translate("Darkeye", "批量导入完成"), result);
         }, Qt::QueuedConnection);
     });
 }
@@ -391,7 +393,7 @@ void AboutSettingsPage::lazyLoad()
     name->setObjectName(QStringLiteral("AboutSoftwareName"));
     identityText->addWidget(name);
     auto *version = new DesignLabel(
-        QStringLiteral("当前版本 %1").arg(QStringLiteral(DARKEYE_VERSION)),
+        QCoreApplication::translate("Darkeye", "当前版本 %1").arg(QStringLiteral(DARKEYE_VERSION)),
         overview->parentWidget());
     identityText->addWidget(version);
     identity->addLayout(identityText, 1);
@@ -399,17 +401,17 @@ void AboutSettingsPage::lazyLoad()
 
     auto *updateActions = new QHBoxLayout;
     updateActions->setSpacing(8);
-    auto *checkUpdate = new DesignButton(QStringLiteral("检查更新"), overview->parentWidget());
+    auto *checkUpdate = new DesignButton(QCoreApplication::translate("Darkeye", "检查更新"), overview->parentWidget());
     checkUpdate->setVariant(QStringLiteral("primary"));
     checkUpdate->setProperty("settingsCommand", QStringLiteral("check_update"));
-    checkUpdate->setToolTip(QStringLiteral("检查官方发布的最新版本。"));
+    checkUpdate->setToolTip(QCoreApplication::translate("Darkeye", "检查官方发布的最新版本。"));
     connect(checkUpdate, &QPushButton::clicked, this, [this, checkUpdate] {
         checkUpdate->setEnabled(false);
-        checkUpdate->setText(QStringLiteral("检查中…"));
+        checkUpdate->setText(QCoreApplication::translate("Darkeye", "检查中…"));
         auto *service = new UpdateService(this);
         connect(service, &UpdateService::finished, this,
                 [this, checkUpdate, service](const utils::UpdateCheckResult &result) {
-            checkUpdate->setText(QStringLiteral("检查更新"));
+            checkUpdate->setText(QCoreApplication::translate("Darkeye", "检查更新"));
             checkUpdate->setEnabled(true);
             service->deleteLater();
             if (!result.success) {
@@ -422,17 +424,17 @@ void AboutSettingsPage::lazyLoad()
             }
 
             const QString prompt = result.message
-                + QStringLiteral("\n\n已检测到新版本。软件将退出以完成更新，是否立即更新？");
+                + QCoreApplication::translate("Darkeye", "\n\n已检测到新版本。软件将退出以完成更新，是否立即更新？");
             if (QMessageBox::question(operationDialogParent(this), result.title, prompt,
                                       QMessageBox::Yes | QMessageBox::No,
                                       QMessageBox::Yes) != QMessageBox::Yes) {
-                QMessageBox::information(operationDialogParent(this), QStringLiteral("已取消更新"),
-                                         QStringLiteral("你已取消更新。"));
+                QMessageBox::information(operationDialogParent(this), QCoreApplication::translate("Darkeye", "已取消更新"),
+                                         QCoreApplication::translate("Darkeye", "你已取消更新。"));
                 return;
             }
             if (!startUpdater(operationDialogParent(this), {})) return;
-            QMessageBox::information(operationDialogParent(this), QStringLiteral("开始更新"),
-                                     result.message + QStringLiteral("\n\n已启动更新程序，软件即将退出完成更新。"));
+            QMessageBox::information(operationDialogParent(this), QCoreApplication::translate("Darkeye", "开始更新"),
+                                     result.message + QCoreApplication::translate("Darkeye", "\n\n已启动更新程序，软件即将退出完成更新。"));
             QTimer::singleShot(200, qApp, &QCoreApplication::quit);
         });
         service->check(UpdateService::manifestUrl(),
@@ -440,37 +442,37 @@ void AboutSettingsPage::lazyLoad()
     });
     updateActions->addWidget(checkUpdate);
 
-    auto *localUpdate = new DesignButton(QStringLiteral("使用本地安装包更新…"), overview->parentWidget());
+    auto *localUpdate = new DesignButton(QCoreApplication::translate("Darkeye", "使用本地安装包更新…"), overview->parentWidget());
     localUpdate->setProperty("settingsCommand", QStringLiteral("local_update"));
     localUpdate->setToolTip(
-        QStringLiteral("选择从 GitHub Release 下载的 zip 或 tar.zst，由更新程序离线安装。"));
+        QCoreApplication::translate("Darkeye", "选择从 GitHub Release 下载的 zip 或 tar.zst，由更新程序离线安装。"));
     connect(localUpdate, &QPushButton::clicked, this, [this] {
-        const QString explanation = QStringLiteral(
+        const QString explanation = QCoreApplication::translate("Darkeye",
             "本地更新不会校验版本号，请确认所选程序更新包适用于当前系统和架构。\n\n"
             "更新包中的程序文件将被覆盖，原有数据、便携配置及包外文件会保留。\n\n确定继续？");
-        if (QMessageBox::question(operationDialogParent(this), QStringLiteral("覆盖安装说明"), explanation,
+        if (QMessageBox::question(operationDialogParent(this), QCoreApplication::translate("Darkeye", "覆盖安装说明"), explanation,
                                   QMessageBox::Yes | QMessageBox::No,
                                   QMessageBox::No) != QMessageBox::Yes)
             return;
         const QString packagePath = QFileDialog::getOpenFileName(
-            operationDialogParent(this), QStringLiteral("选择本地安装包"), {},
-            QStringLiteral("安装包 (*.zip *.tar.zst);;ZIP 压缩包 (*.zip);;Zstandard (*.tar.zst);;所有文件 (*.*)"));
+            operationDialogParent(this), QCoreApplication::translate("Darkeye", "选择本地安装包"), {},
+            QCoreApplication::translate("Darkeye", "安装包 (*.zip *.tar.zst);;ZIP 压缩包 (*.zip);;Zstandard (*.tar.zst);;所有文件 (*.*)"));
         if (packagePath.isEmpty()) return;
         if (!QFileInfo(packagePath).isFile()) {
-            QMessageBox::critical(operationDialogParent(this), QStringLiteral("更新失败"), QStringLiteral("所选文件无效。"));
+            QMessageBox::critical(operationDialogParent(this), QCoreApplication::translate("Darkeye", "更新失败"), QCoreApplication::translate("Darkeye", "所选文件无效。"));
             return;
         }
-        const QString prompt = QStringLiteral("将使用以下文件更新：\n%1\n\n软件将退出以完成更新，是否继续？")
+        const QString prompt = QCoreApplication::translate("Darkeye", "将使用以下文件更新：\n%1\n\n软件将退出以完成更新，是否继续？")
                                    .arg(QDir::toNativeSeparators(packagePath));
-        if (QMessageBox::question(operationDialogParent(this), QStringLiteral("使用本地安装包更新"), prompt,
+        if (QMessageBox::question(operationDialogParent(this), QCoreApplication::translate("Darkeye", "使用本地安装包更新"), prompt,
                                   QMessageBox::Yes | QMessageBox::No,
                                   QMessageBox::No) != QMessageBox::Yes) {
-            QMessageBox::information(operationDialogParent(this), QStringLiteral("已取消更新"), QStringLiteral("你已取消更新。"));
+            QMessageBox::information(operationDialogParent(this), QCoreApplication::translate("Darkeye", "已取消更新"), QCoreApplication::translate("Darkeye", "你已取消更新。"));
             return;
         }
         if (!startUpdater(operationDialogParent(this), {QStringLiteral("--local-package"), packagePath})) return;
-        QMessageBox::information(operationDialogParent(this), QStringLiteral("开始更新"),
-                                 QStringLiteral("已启动更新程序，软件即将退出完成更新。"));
+        QMessageBox::information(operationDialogParent(this), QCoreApplication::translate("Darkeye", "开始更新"),
+                                 QCoreApplication::translate("Darkeye", "已启动更新程序，软件即将退出完成更新。"));
         QTimer::singleShot(200, qApp, &QCoreApplication::quit);
     });
 
@@ -483,7 +485,7 @@ void AboutSettingsPage::lazyLoad()
     const QString settingsFile = m_runtimePaths.settingsFile();
     auto *automaticUpdate =
         addSwitchRow(updateOptions,
-                     new DesignLabel(QStringLiteral("自动检查更新并提醒（每周一次）"),
+                     new DesignLabel(QCoreApplication::translate("Darkeye", "自动检查更新并提醒（每周一次）"),
                                      overview->parentWidget()),
                      m_themeService);
     automaticUpdate->setChecked(settings::app(settingsFile).update.checkAndNotify);
@@ -494,7 +496,7 @@ void AboutSettingsPage::lazyLoad()
         settings::saveApp(saved, settingsFile);
     });
     auto *directoryPanel = addPanel();
-    directoryPanel->addWidget(sectionTitle(QStringLiteral("运行目录")));
+    directoryPanel->addWidget(sectionTitle(QCoreApplication::translate("Darkeye", "运行目录")));
     auto *runtimePaths = new QFormLayout;
     runtimePaths->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
     runtimePaths->setRowWrapPolicy(QFormLayout::WrapLongRows);
@@ -510,13 +512,13 @@ void AboutSettingsPage::lazyLoad()
         value->setWordWrap(true);
         runtimePaths->addRow(new DesignLabel(title, parent), value);
     };
-    addRuntimePath(QStringLiteral("数据目录（data-dir）"), m_runtimePaths.dataDirectory());
-    addRuntimePath(QStringLiteral("配置目录（config）"), m_runtimePaths.configDirectory());
-    addRuntimePath(QStringLiteral("知识库目录（avwiki）"), m_runtimePaths.wikiDirectory());
+    addRuntimePath(QCoreApplication::translate("Darkeye", "数据目录（data-dir）"), m_runtimePaths.dataDirectory());
+    addRuntimePath(QCoreApplication::translate("Darkeye", "配置目录（config）"), m_runtimePaths.configDirectory());
+    addRuntimePath(QCoreApplication::translate("Darkeye", "知识库目录（avwiki）"), m_runtimePaths.wikiDirectory());
     auto *resources = addPanel();
     auto *resourceActions = new QHBoxLayout;
     resourceActions->setSpacing(8);
-    resourceActions->addWidget(sectionTitle(QStringLiteral("项目与支持")), 1);
+    resourceActions->addWidget(sectionTitle(QCoreApplication::translate("Darkeye", "项目与支持")), 1);
     const auto addExternalButton = [this, resources, resourceActions](const QString &text, const QString &url)
     {
         auto *button = new DesignButton(text, resources->parentWidget());
@@ -524,9 +526,9 @@ void AboutSettingsPage::lazyLoad()
                 [url] { QDesktopServices::openUrl(QUrl(url)); });
         resourceActions->addWidget(button);
     };
-    addExternalButton(QStringLiteral("意见反馈"),
+    addExternalButton(QCoreApplication::translate("Darkeye", "意见反馈"),
                       QStringLiteral("https://github.com/gty5678/darkeye/issues"));
-    addExternalButton(QStringLiteral("版本记录"),
+    addExternalButton(QCoreApplication::translate("Darkeye", "版本记录"),
                       utils::changelogUrl().toString());
     resources->addLayout(resourceActions);
 
@@ -550,27 +552,27 @@ void AboutSettingsPage::lazyLoad()
         }
     };
     const QList<std::tuple<QString, QString, QString>> projects = {
-        {QStringLiteral("GitHub"), QStringLiteral("源代码仓库与问题反馈"),
+        {QStringLiteral("GitHub"), QCoreApplication::translate("Darkeye", "源代码仓库与问题反馈"),
          utils::projectRepositoryUrl().toString()},
-        {QStringLiteral("Discord"), QStringLiteral("社区讨论与支持频道"),
+        {QStringLiteral("Discord"), QCoreApplication::translate("Darkeye", "社区讨论与支持频道"),
          QStringLiteral("https://discord.gg/N7wJVNVA")},
-        {QStringLiteral("官网"), QStringLiteral("产品介绍与主页"),
+        {QCoreApplication::translate("Darkeye", "官网"), QCoreApplication::translate("Darkeye", "产品介绍与主页"),
          QStringLiteral("https://gty5678.github.io/darkeye-webpage/")},
-        {QStringLiteral("Mosaic 桥接器"), QStringLiteral("信息获取服务与桥接器"),
+        {QCoreApplication::translate("Darkeye", "Mosaic 桥接器"), QCoreApplication::translate("Darkeye", "信息获取服务与桥接器"),
          QStringLiteral("https://github.com/gty5678/mosaic.git")},
     };
     const QList<std::tuple<QString, QString, QString>> references = {
-        {QStringLiteral("mdcz"), QStringLiteral("开源媒体库元数据刮削与管理"),
+        {QStringLiteral("mdcz"), QCoreApplication::translate("Darkeye", "开源媒体库元数据刮削与管理"),
          QStringLiteral("https://github.com/ShotHeadman/mdcz")},
-        {QStringLiteral("Jvedio"), QStringLiteral("Windows 本地影片管理与刮削工具"),
+        {QStringLiteral("Jvedio"), QCoreApplication::translate("Darkeye", "Windows 本地影片管理与刮削工具"),
          QStringLiteral("https://github.com/hitchao/Jvedio")},
-        {QStringLiteral("JavSP"), QStringLiteral("JAV 刮削工具"),
+        {QStringLiteral("JavSP"), QCoreApplication::translate("Darkeye", "JAV 刮削工具"),
          QStringLiteral("https://github.com/Yuukiy/JavSP")},
-        {QStringLiteral("JAV-JHS"), QStringLiteral("油猴脚本，站点体验增强"),
+        {QStringLiteral("JAV-JHS"), QCoreApplication::translate("Darkeye", "油猴脚本，站点体验增强"),
          QStringLiteral("https://sleazyfork.org/zh-CN/scripts/558525-jav-jhs")},
     };
-    addLinks(0, QStringLiteral("项目链接"), projects);
-    addLinks(1, QStringLiteral("参考项目"), references);
+    addLinks(0, QCoreApplication::translate("Darkeye", "项目链接"), projects);
+    addLinks(1, QCoreApplication::translate("Darkeye", "参考项目"), references);
     resources->addLayout(links);
     layout->addStretch();
 }
@@ -586,43 +588,43 @@ void VideoSettingsPage::lazyLoad()
     auto *layout = new QVBoxLayout(this);
 
     auto *playerRow = new QHBoxLayout;
-    playerRow->addWidget(new DesignLabel(QStringLiteral("本地播放器（可选）："), this));
+    playerRow->addWidget(new DesignLabel(QCoreApplication::translate("Darkeye", "本地播放器（可选）："), this));
     m_player = new DesignLineEdit(this);
     m_player->setPlaceholderText(
-        QStringLiteral("留空则使用系统默认程序；书架/DVD 与作品页播放本地文件时生效"));
+        QCoreApplication::translate("Darkeye", "留空则使用系统默认程序；书架/DVD 与作品页播放本地文件时生效"));
     m_player->setClearButtonEnabled(true);
     const AppSettings appSettings = settings::app();
     m_player->setText(appSettings.localVideoPlayer);
     playerRow->addWidget(m_player, 1);
-    auto *browse = new DesignButton(QStringLiteral("浏览…"), this);
+    auto *browse = new DesignButton(QCoreApplication::translate("Darkeye", "浏览…"), this);
 #ifdef Q_OS_MACOS
-    browse->setToolTip(QStringLiteral("选择播放器应用（如 IINA.app、VLC.app）"));
+    browse->setToolTip(QCoreApplication::translate("Darkeye", "选择播放器应用（如 IINA.app、VLC.app）"));
 #else
-    browse->setToolTip(QStringLiteral("选择播放器可执行文件（如 VLC、MPC-HC 等）"));
+    browse->setToolTip(QCoreApplication::translate("Darkeye", "选择播放器可执行文件（如 VLC、MPC-HC 等）"));
 #endif
     playerRow->addWidget(browse);
     layout->addLayout(playerRow);
 
-    m_paths = new MultiplePathManagement(QStringLiteral("视频文件夹路径管理："), this);
+    m_paths = new MultiplePathManagement(QCoreApplication::translate("Darkeye", "视频文件夹路径管理："), this);
     m_paths->setObjectName(QStringLiteral("VideoPathManagement"));
     m_paths->setMinimumHeight(300);
     m_paths->loadPaths(appSettings.videoPaths);
     layout->addWidget(m_paths);
 
     auto *nasHint = new DesignLabel(
-        QStringLiteral("支持通过 SMB 挂载扫描 NAS 上的视频并同步作品的视频路径。"
+        QCoreApplication::translate("Darkeye", "支持通过 SMB 挂载扫描 NAS 上的视频并同步作品的视频路径。"
                        "请先在系统中挂载 SMB 共享，再将挂载后的文件夹添加到上方列表。"),
         this);
     nasHint->setWordWrap(true);
     layout->addWidget(nasHint);
 
-    auto *scan = new DesignButton(QStringLiteral("扫描本地视频提取番号并录入数据库"), this);
+    auto *scan = new DesignButton(QCoreApplication::translate("Darkeye", "扫描本地视频提取番号并录入数据库"), this);
     scan->setToolTip(
-        QStringLiteral("扫描本地视频的路径下的所有视频，并提取视频番号，将没有的番号尝试去抓取信息"));
+        QCoreApplication::translate("Darkeye", "扫描本地视频的路径下的所有视频，并提取视频番号，将没有的番号尝试去抓取信息"));
     layout->addWidget(scan);
-    auto *match = new DesignButton(QStringLiteral("同步作品本地视频路径"), this);
+    auto *match = new DesignButton(QCoreApplication::translate("Darkeye", "同步作品本地视频路径"), this);
     match->setProperty("settingsCommand", QStringLiteral("sync_video_paths"));
-    match->setToolTip(QStringLiteral(
+    match->setToolTip(QCoreApplication::translate("Darkeye",
         "扫描已配置文件夹中的视频，从文件名提取番号并与库中作品匹配，"
         "将匹配到的本地绝对路径写入作品表的 video_url（多条英文逗号分隔、去重）；"
         "以本次扫描结果为准完全覆盖，不保留库中旧路径"));
@@ -666,11 +668,11 @@ void VideoSettingsPage::browsePlayer()
     const QString initialFolder = currentPlayer.exists() ? currentPlayer.absolutePath()
                                                         : QStringLiteral("/Applications");
     const QString path = QFileDialog::getOpenFileName(
-        this, QStringLiteral("选择播放器应用"), initialFolder,
-        QStringLiteral("应用程序 (*.app);;所有文件 (*)"));
+        this, QCoreApplication::translate("Darkeye", "选择播放器应用"), initialFolder,
+        QCoreApplication::translate("Darkeye", "应用程序 (*.app);;所有文件 (*)"));
 #else
     const QString path = QFileDialog::getOpenFileName(
-        this, QStringLiteral("选择播放器可执行文件"), QString{},
+        this, QCoreApplication::translate("Darkeye", "选择播放器可执行文件"), QString{},
         executableFileFilter());
 #endif
     if (!path.isEmpty())
@@ -702,10 +704,10 @@ void VideoSettingsPage::showFilesWithoutSerial(
         lines.append(entries.at(index).first + QLatin1Char('\n') + entries.at(index).second);
     QString suffix;
     if (entries.size() > limit)
-        suffix = QStringLiteral("\n\n… 另有 %1 条未列出（共 %2 个文件）")
+        suffix = QCoreApplication::translate("Darkeye", "\n\n… 另有 %1 条未列出（共 %2 个文件）")
                      .arg(entries.size() - limit).arg(entries.size());
-    QMessageBox::warning(operationDialogParent(this), QStringLiteral("无法提取番号"),
-                         QStringLiteral("以下视频未能从文件名识别番号：\n\n")
+    QMessageBox::warning(operationDialogParent(this), QCoreApplication::translate("Darkeye", "无法提取番号"),
+                         QCoreApplication::translate("Darkeye", "以下视频未能从文件名识别番号：\n\n")
                              + lines.join(QStringLiteral("\n\n")) + suffix);
 }
 
@@ -714,22 +716,22 @@ void VideoSettingsPage::scanMissingSerials()
     const QStringList paths = configuredPaths();
     if (paths.isEmpty())
     {
-        QMessageBox::information(this, QStringLiteral("提示"),
-                                 QStringLiteral("请先在上方配置至少一个视频文件夹路径"));
+        QMessageBox::information(this, QCoreApplication::translate("Darkeye", "提示"),
+                                 QCoreApplication::translate("Darkeye", "请先在上方配置至少一个视频文件夹路径"));
         return;
     }
     const VideoLibraryScanResult result =
         VideoLibraryService(m_publicDatabase).scanMissingSerials(paths);
     if (!result.succeeded)
     {
-        QMessageBox::critical(this, QStringLiteral("扫描失败"), result.errorMessage);
+        QMessageBox::critical(this, QCoreApplication::translate("Darkeye", "扫描失败"), result.errorMessage);
         return;
     }
     showFilesWithoutSerial(result.filesWithoutSerial);
     if (result.missingSerials.isEmpty())
     {
-        QMessageBox::information(this, QStringLiteral("提示"),
-                                 QStringLiteral("本地视频的番号均已存在于数据库中"));
+        QMessageBox::information(this, QCoreApplication::translate("Darkeye", "提示"),
+                                 QCoreApplication::translate("Darkeye", "本地视频的番号均已存在于数据库中"));
         return;
     }
     emit quickWorkRequested(result.missingSerials);
@@ -740,22 +742,22 @@ void VideoSettingsPage::synchronizeVideoUrls()
     const QStringList paths = configuredPaths();
     if (paths.isEmpty())
     {
-        QMessageBox::information(operationDialogParent(this), QStringLiteral("提示"),
-                                 QStringLiteral("请先在设置的「视频」页配置至少一个视频文件夹路径"));
+        QMessageBox::information(operationDialogParent(this), QCoreApplication::translate("Darkeye", "提示"),
+                                 QCoreApplication::translate("Darkeye", "请先在设置的「视频」页配置至少一个视频文件夹路径"));
         return;
     }
     const VideoLibraryScanResult result =
         VideoLibraryService(m_publicDatabase).synchronizeVideoUrls(paths);
     if (!result.succeeded)
     {
-        QMessageBox::critical(operationDialogParent(this), QStringLiteral("同步失败"), result.errorMessage);
+        QMessageBox::critical(operationDialogParent(this), QCoreApplication::translate("Darkeye", "同步失败"), result.errorMessage);
         return;
     }
     showFilesWithoutSerial(result.filesWithoutSerial);
     if (result.updatedWorks > 0) emit worksChanged();
     QMessageBox::information(
-        operationDialogParent(this), QStringLiteral("完成"),
-        QStringLiteral("共扫描 %1 个视频文件；无法提取番号 %2 个；"
+        operationDialogParent(this), QCoreApplication::translate("Darkeye", "完成"),
+        QCoreApplication::translate("Darkeye", "共扫描 %1 个视频文件；无法提取番号 %2 个；"
                        "番号在库中无匹配 %3 个；已更新/清理 %4 条作品的 video_url。")
             .arg(result.scannedFiles).arg(result.filesWithoutSerial.size())
             .arg(result.unmatchedSerials).arg(result.updatedWorks));
@@ -792,7 +794,7 @@ void ShortcutSettingsPage::lazyLoad()
         auto *editor = new TokenKeySequenceEdit(row);
         editor->setFixedWidth(150);
         editor->setKeySequence(action->shortcut());
-        auto *reset = new DesignButton(QStringLiteral("恢复"), row);
+        auto *reset = new DesignButton(QCoreApplication::translate("Darkeye", "恢复"), row);
         rowLayout->addWidget(label);
         rowLayout->addStretch();
         rowLayout->addWidget(editor);
@@ -817,7 +819,7 @@ void ShortcutSettingsPage::lazyLoad()
     }
     layout->addStretch();
     layout->addWidget(
-        new DesignLabel(QStringLiteral("<small>配置保存位置：%1</small>").arg(m_shortcutsFile.toHtmlEscaped()), this));
+        new DesignLabel(QCoreApplication::translate("Darkeye", "<small>配置保存位置：%1</small>").arg(m_shortcutsFile.toHtmlEscaped()), this));
 }
 
 bool ShortcutSettingsPage::saveShortcut(const QString &actionId, const QJsonValue &value)
@@ -827,7 +829,7 @@ bool ShortcutSettingsPage::saveShortcut(const QString &actionId, const QJsonValu
     const auto contents = QJsonDocument(shortcuts).toJson(QJsonDocument::Indented);
     QSaveFile file(m_shortcutsFile);
     if (!file.open(QIODevice::WriteOnly) || file.write(contents) != contents.size() || !file.commit()) {
-        QMessageBox::warning(this, QStringLiteral("快捷键保存失败"), file.errorString());
+        QMessageBox::warning(this, QCoreApplication::translate("Darkeye", "快捷键保存失败"), file.errorString());
         return false;
     }
     m_userShortcuts = std::move(shortcuts);
@@ -857,20 +859,40 @@ void CommonSettingsPage::lazyLoad()
     primaryLayout->addWidget(m_colorPicker);
 
     m_themeSelector = new DesignComboBox(this);
-    m_themeSelector->setAccessibleName(QStringLiteral("主题"));
+    m_themeSelector->setAccessibleName(QCoreApplication::translate("Darkeye", "主题"));
 
-    layout->addRow(new DesignLabel(QStringLiteral("主色"), this), m_primaryColorRow);
-    layout->addRow(new DesignLabel(QStringLiteral("主题"), this), m_themeSelector);
+    layout->addRow(new DesignLabel(QCoreApplication::translate("Darkeye", "主色"), this), m_primaryColorRow);
+    layout->addRow(new DesignLabel(QCoreApplication::translate("Darkeye", "主题"), this), m_themeSelector);
 
     const auto appSettings = settings::app(m_settingsFile);
+    auto *language = new DesignComboBox(this);
+    language->setObjectName(QStringLiteral("interfaceLanguageSelector"));
+    language->setAccessibleName(QCoreApplication::translate("Darkeye", "界面语言"));
+    language->setToolTip(QCoreApplication::translate("Darkeye", "重启 Darkeye 后应用界面语言。"));
+    language->addItem(QCoreApplication::translate("Darkeye", "跟随系统"), QStringLiteral("system"));
+    language->addItem(QStringLiteral("简体中文"), QStringLiteral("zh_CN"));
+    language->addItem(QStringLiteral("繁體中文"), QStringLiteral("zh_TW"));
+    language->addItem(QStringLiteral("日本語"), QStringLiteral("ja"));
+    language->addItem(QStringLiteral("한국어"), QStringLiteral("ko"));
+    language->setCurrentIndex(qMax(0, language->findData(appSettings.interfaceLanguage)));
+    layout->addRow(new DesignLabel(QCoreApplication::translate("Darkeye", "界面语言"), this), language);
+    connect(language, &QComboBox::currentIndexChanged, this, [this, language](int index) {
+        if (index < 0) return;
+        auto appSettings = settings::app(m_settingsFile);
+        appSettings.interfaceLanguage = language->itemData(index).toString();
+        settings::saveApp(appSettings, m_settingsFile);
+        Toast::showMessage(window(), QCoreApplication::translate("Darkeye", "重启 Darkeye 后应用界面语言。"),
+                           Toast::Level::Info, 3000, &m_themeService);
+    });
+
     auto *colorMode = new DesignComboBox(this);
     colorMode->setObjectName(QStringLiteral("colorModeSelector"));
-    colorMode->setAccessibleName(QStringLiteral("颜色模式"));
-    colorMode->setToolTip(QStringLiteral("切换颜色模式后，重启 DarkEye 生效。"));
+    colorMode->setAccessibleName(QCoreApplication::translate("Darkeye", "颜色模式"));
+    colorMode->setToolTip(QCoreApplication::translate("Darkeye", "切换颜色模式后，重启 DarkEye 生效。"));
     colorMode->addItem(QStringLiteral("sRGB"), QStringLiteral("SRGB"));
     colorMode->addItem(QStringLiteral("Display P3"), QStringLiteral("DISPLAY_P3"));
     colorMode->setCurrentIndex(appSettings.colorMode == QStringLiteral("SRGB") ? 0 : 1);
-    layout->addRow(new DesignLabel(QStringLiteral("颜色模式"), this), colorMode);
+    layout->addRow(new DesignLabel(QCoreApplication::translate("Darkeye", "颜色模式"), this), colorMode);
     connect(colorMode, &QComboBox::currentIndexChanged, this, [this, colorMode](int index) {
         if (index < 0) return;
         auto appSettings = settings::app(m_settingsFile);
@@ -879,7 +901,7 @@ void CommonSettingsPage::lazyLoad()
         const auto mode = appSettings.colorMode == QStringLiteral("SRGB")
             ? QColorSpace::SRgb : QColorSpace::DisplayP3;
         if (mode != ThemeService::colorMode()) {
-            Toast::showMessage(window(), QStringLiteral("重启 DarkEye 后应用颜色模式。"),
+            Toast::showMessage(window(), QCoreApplication::translate("Darkeye", "重启 DarkEye 后应用颜色模式。"),
                                Toast::Level::Info, 3000, &m_themeService);
         }
     });
@@ -934,7 +956,7 @@ void SidebarSettingsPage::lazyLoad()
     auto *layout = new QFormLayout(this);
     const auto appSettings = settings::app(m_settingsFile);
     for (const auto &setting : sidebarSettings) {
-        auto *toggle = addSwitchRow(layout, new DesignLabel(setting.label, this), m_themeService);
+        auto *toggle = addSwitchRow(layout, new DesignLabel(QCoreApplication::translate("Darkeye", setting.label), this), m_themeService);
         toggle->setObjectName(setting.objectName);
         toggle->setChecked(appSettings.*setting.member);
         connect(toggle, &ToggleSwitch::toggled, this, [this, member = setting.member](bool enabled) {
@@ -957,7 +979,7 @@ void NavigationSettingsPage::lazyLoad()
 {
     auto *layout = new QFormLayout(this);
     const auto appSettings = settings::app(m_settingsFile);
-    auto *navigationBar = addSwitchRow(layout, new DesignLabel(navigationBarVisibilityLabel, this),
+    auto *navigationBar = addSwitchRow(layout, new DesignLabel(QCoreApplication::translate("Darkeye", navigationBarVisibilityLabel), this),
                                        m_themeService);
     navigationBar->setObjectName(QStringLiteral("navigationBarVisible"));
     navigationBar->setChecked(appSettings.navigationBarVisible);
@@ -998,7 +1020,7 @@ void CrawlerSettingsPage::lazyLoad()
         label->setWordWrap(true);
         return label;
     };
-    layout->addWidget(wrappingLabel(QStringLiteral("<h3>外部信息服务</h3>")));
+    layout->addWidget(wrappingLabel(QCoreApplication::translate("Darkeye", "<h3>外部信息服务</h3>")));
     auto *form = new QFormLayout;
     form->setRowWrapPolicy(QFormLayout::WrapLongRows);
     form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
@@ -1012,7 +1034,7 @@ void CrawlerSettingsPage::lazyLoad()
         row->setProperty("designScrollMenuContent", true);
         auto *rowLayout = new QHBoxLayout(row);
         rowLayout->setContentsMargins(0, 0, 0, 0);
-        auto *reset = new DesignButton(QStringLiteral("还原默认"), row);
+        auto *reset = new DesignButton(QCoreApplication::translate("Darkeye", "还原默认"), row);
         rowLayout->addWidget(*field, 1);
         rowLayout->addWidget(reset);
         form->addRow(new DesignLabel(label, this), row);
@@ -1021,11 +1043,11 @@ void CrawlerSettingsPage::lazyLoad()
                 [this, field, defaultValue] { resetCrawlerUrl(*field, defaultValue); });
     };
     const CrawlerSettings defaults;
-    addUrlRow(QStringLiteral("作品 API 前缀"), values.workApiBaseUrl, defaults.workApiBaseUrl, &m_workApi);
-    addUrlRow(QStringLiteral("女优 API 前缀"), values.actressApiBaseUrl, defaults.actressApiBaseUrl, &m_actressApi);
-    addUrlRow(QStringLiteral("图片下载 API"), values.coverFetchApiUrl, defaults.coverFetchApiUrl, &m_coverApi);
-    addUrlRow(QStringLiteral("热门女优 API"), values.topActressesApiUrl, defaults.topActressesApiUrl, &m_topActressesApi);
-    auto *apiRules = wrappingLabel(QStringLiteral(
+    addUrlRow(QCoreApplication::translate("Darkeye", "作品 API 前缀"), values.workApiBaseUrl, defaults.workApiBaseUrl, &m_workApi);
+    addUrlRow(QCoreApplication::translate("Darkeye", "女优 API 前缀"), values.actressApiBaseUrl, defaults.actressApiBaseUrl, &m_actressApi);
+    addUrlRow(QCoreApplication::translate("Darkeye", "图片下载 API"), values.coverFetchApiUrl, defaults.coverFetchApiUrl, &m_coverApi);
+    addUrlRow(QCoreApplication::translate("Darkeye", "热门女优 API"), values.topActressesApiUrl, defaults.topActressesApiUrl, &m_topActressesApi);
+    auto *apiRules = wrappingLabel(QCoreApplication::translate("Darkeye",
         "接口地址使用 HTTP 或 HTTPS。默认服务地址为 %1。\n\n"
         "作品 · GET /api/v1/work/{serial}\n"
         "填写到 /work 的地址前缀。程序会编码并追加番号。"
@@ -1044,40 +1066,40 @@ void CrawlerSettingsPage::lazyLoad()
         .arg(collectorBridgeUrl(defaults.workApiBaseUrl)));
     apiRules->setTextFormat(Qt::PlainText);
     apiRules->setTextInteractionFlags(Qt::TextSelectableByMouse | Qt::TextSelectableByKeyboard);
-    form->addRow(new DesignLabel(QStringLiteral("接口规则"), this), apiRules);
+    form->addRow(new DesignLabel(QCoreApplication::translate("Darkeye", "接口规则"), this), apiRules);
 
     m_collectorExecutable = new DesignLineEdit(this);
     m_collectorExecutable->setText(values.collectorExecutable);
-    m_collectorExecutable->setPlaceholderText(QStringLiteral("可选：信息补充器的可执行文件"));
+    m_collectorExecutable->setPlaceholderText(QCoreApplication::translate("Darkeye", "可选：信息补充器的可执行文件"));
     m_collectorExecutable->setClearButtonEnabled(true);
     auto *collectorRow = new QHBoxLayout;
     collectorRow->addWidget(m_collectorExecutable, 1);
-    auto *browse = new DesignButton(QStringLiteral("浏览…"), this);
+    auto *browse = new DesignButton(QCoreApplication::translate("Darkeye", "浏览…"), this);
     collectorRow->addWidget(browse);
-    form->addRow(wrappingLabel(QStringLiteral("信息补充器可执行文件")), collectorRow);
+    form->addRow(wrappingLabel(QCoreApplication::translate("Darkeye", "信息补充器可执行文件")), collectorRow);
     m_autoStartCollector = new ToggleSwitch(40, 24, &m_themeService, this);
     m_autoStartCollector->setChecked(values.autoStartCollector);
-    addRightAlignedField(form, wrappingLabel(QStringLiteral("打开软件自动启动信息补充器")),
+    addRightAlignedField(form, wrappingLabel(QCoreApplication::translate("Darkeye", "打开软件自动启动信息补充器")),
                          m_autoStartCollector);
     auto *controls = new QWidget(this);
     controls->setProperty("designScrollMenuContent", true);
     auto *controlsLayout = new QHBoxLayout(controls);
     controlsLayout->setContentsMargins(0, 0, 0, 0);
-    auto *start = new DesignButton(QStringLiteral("启动"), controls);
-    auto *stop = new DesignButton(QStringLiteral("关闭"), controls);
-    auto *test = new DesignButton(QStringLiteral("测试"), controls);
+    auto *start = new DesignButton(QCoreApplication::translate("Darkeye", "启动"), controls);
+    auto *stop = new DesignButton(QCoreApplication::translate("Darkeye", "关闭"), controls);
+    auto *test = new DesignButton(QCoreApplication::translate("Darkeye", "测试"), controls);
     start->setProperty("settingsCommand", QStringLiteral("start_collector"));
-    start->setToolTip(QStringLiteral("独立启动信息补充器；程序退出时不会结束该进程。"));
-    stop->setToolTip(QStringLiteral("查找并结束本机运行的信息补充器进程。"));
-    test->setToolTip(QStringLiteral("请求采集器的 /api/v1/exist 接口验证连通性。"));
+    start->setToolTip(QCoreApplication::translate("Darkeye", "独立启动信息补充器；程序退出时不会结束该进程。"));
+    stop->setToolTip(QCoreApplication::translate("Darkeye", "查找并结束本机运行的信息补充器进程。"));
+    test->setToolTip(QCoreApplication::translate("Darkeye", "请求采集器的 /api/v1/exist 接口验证连通性。"));
     controlsLayout->addWidget(start);
     controlsLayout->addWidget(stop);
     controlsLayout->addWidget(test);
     controlsLayout->addStretch();
-    form->addRow(new DesignLabel(QStringLiteral("信息服务器控制"), this), controls);
-    m_collectorStatus = wrappingLabel(QStringLiteral("状态：未检测"));
+    form->addRow(new DesignLabel(QCoreApplication::translate("Darkeye", "信息服务器控制"), this), controls);
+    m_collectorStatus = wrappingLabel(QCoreApplication::translate("Darkeye", "状态：未检测"));
     m_collectorStatus->setTextFormat(Qt::PlainText);
-    form->addRow(new DesignLabel(QStringLiteral("运行状态"), this), m_collectorStatus);
+    form->addRow(new DesignLabel(QCoreApplication::translate("Darkeye", "运行状态"), this), m_collectorStatus);
     layout->addLayout(form);
     layout->addStretch();
 
@@ -1108,7 +1130,7 @@ void CrawlerSettingsPage::save()
 void CrawlerSettingsPage::browseCollector()
 {
     const QString path = QFileDialog::getOpenFileName(
-        this, QStringLiteral("选择信息补充器可执行文件"), QString{},
+        this, QCoreApplication::translate("Darkeye", "选择信息补充器可执行文件"), QString{},
         executableFileFilter());
     if (!path.isEmpty())
     {
@@ -1132,7 +1154,7 @@ void CrawlerSettingsPage::setCollectorStatus(const QString &status)
     static const QRegularExpression longToken(QStringLiteral("([!-~]{20})(?=[!-~])"));
     QString displayStatus = status;
     displayStatus.replace(longToken, QStringLiteral("\\1\u200B"));
-    m_collectorStatus->setText(QStringLiteral("状态：") + displayStatus);
+    m_collectorStatus->setText(QCoreApplication::translate("Darkeye", "状态：") + displayStatus);
 }
 
 void CrawlerSettingsPage::startCollector()
@@ -1141,15 +1163,15 @@ void CrawlerSettingsPage::startCollector()
     const QString executable = settings::crawler().collectorExecutable;
     m_collectorExecutable->setText(executable);
     if (executable.isEmpty()) {
-        QMessageBox::information(operationDialogParent(this), QStringLiteral("提示"), QStringLiteral("请先选择信息补充器可执行文件。"));
+        QMessageBox::information(operationDialogParent(this), QCoreApplication::translate("Darkeye", "提示"), QCoreApplication::translate("Darkeye", "请先选择信息补充器可执行文件。"));
         return;
     }
     if (!collectorRuntime().startDetached(executable)) {
-        setCollectorStatus(QStringLiteral("启动失败"));
-        QMessageBox::warning(operationDialogParent(this), QStringLiteral("无法启动"), QStringLiteral("无法启动信息补充器：%1").arg(executable));
+        setCollectorStatus(QCoreApplication::translate("Darkeye", "启动失败"));
+        QMessageBox::warning(operationDialogParent(this), QCoreApplication::translate("Darkeye", "无法启动"), QCoreApplication::translate("Darkeye", "无法启动信息补充器：%1").arg(executable));
         return;
     }
-    setCollectorStatus(QStringLiteral("已启动，等待服务就绪…"));
+    setCollectorStatus(QCoreApplication::translate("Darkeye", "已启动，等待服务就绪…"));
     QTimer::singleShot(1000, this, [this, revision = m_collectorStatusRevision] {
         if (revision == m_collectorStatusRevision) testCollector();
     });
@@ -1160,13 +1182,13 @@ void CrawlerSettingsPage::stopCollector()
     save();
     switch (collectorRuntime().stopRunning(settings::crawler().collectorExecutable)) {
     case ManagedCollector::StopResult::Stopped:
-        setCollectorStatus(QStringLiteral("本地信息补充器已关闭"));
+        setCollectorStatus(QCoreApplication::translate("Darkeye", "本地信息补充器已关闭"));
         break;
     case ManagedCollector::StopResult::NotFound:
-        setCollectorStatus(QStringLiteral("未找到运行中的本地信息补充器"));
+        setCollectorStatus(QCoreApplication::translate("Darkeye", "未找到运行中的本地信息补充器"));
         break;
     case ManagedCollector::StopResult::Failed:
-        setCollectorStatus(QStringLiteral("关闭本地信息补充器失败"));
+        setCollectorStatus(QCoreApplication::translate("Darkeye", "关闭本地信息补充器失败"));
         break;
     }
 }
@@ -1178,10 +1200,10 @@ void CrawlerSettingsPage::testCollector()
     QUrl endpoint = base;
     endpoint.setPath(endpoint.path() + QStringLiteral("/api/v1/exist"));
     if (!endpoint.isValid() || endpoint.scheme().isEmpty()) {
-        setCollectorStatus(QStringLiteral("地址无效"));
+        setCollectorStatus(QCoreApplication::translate("Darkeye", "地址无效"));
         return;
     }
-    setCollectorStatus(QStringLiteral("检测服务…"));
+    setCollectorStatus(QCoreApplication::translate("Darkeye", "检测服务…"));
     auto *manager = new QNetworkAccessManager(this);
     QNetworkReply *reply = manager->get(QNetworkRequest(endpoint));
     auto *timeout = new QTimer(reply);
@@ -1191,8 +1213,8 @@ void CrawlerSettingsPage::testCollector()
         if (revision == m_collectorStatusRevision) {
             const bool reachable = reply->error() == QNetworkReply::NoError
                 || reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).isValid();
-            setCollectorStatus(reachable ? QStringLiteral("运行中（HTTP 已就绪）")
-                                         : QStringLiteral("未启动或不可达：") + reply->errorString());
+            setCollectorStatus(reachable ? QCoreApplication::translate("Darkeye", "运行中（HTTP 已就绪）")
+                                         : QCoreApplication::translate("Darkeye", "未启动或不可达：") + reply->errorString());
         }
         reply->deleteLater(); manager->deleteLater();
     });
@@ -1227,35 +1249,35 @@ void TranslationSettingsPage::lazyLoad()
         target->addRow(new DesignLabel(label, this), *field);
         connect(*field, &QLineEdit::editingFinished, this, &TranslationSettingsPage::save);
     };
-    line(form, QStringLiteral("模型"), values.model, &m_model);
+    line(form, QCoreApplication::translate("Darkeye", "模型"), values.model, &m_model);
     line(form, QStringLiteral("Base URL"), values.baseUrl, &m_baseUrl);
     line(form, QStringLiteral("API Key"), values.apiKey, &m_apiKey);
-    m_model->setPlaceholderText(QStringLiteral("例如: deepseek-chat / gpt-4.1-mini"));
-    m_baseUrl->setPlaceholderText(QStringLiteral("例如: https://api.openai.com/v1"));
-    m_apiKey->setPlaceholderText(QStringLiteral("输入 API Key"));
+    m_model->setPlaceholderText(QCoreApplication::translate("Darkeye", "例如: deepseek-chat / gpt-4.1-mini"));
+    m_baseUrl->setPlaceholderText(QCoreApplication::translate("Darkeye", "例如: https://api.openai.com/v1"));
+    m_apiKey->setPlaceholderText(QCoreApplication::translate("Darkeye", "输入 API Key"));
     m_timeout = spin(1, 120, values.timeoutSeconds);
     m_retries = spin(0, 10, values.retries);
-    form->addRow(new DesignLabel(QStringLiteral("超时（秒）"), this), m_timeout);
-    form->addRow(new DesignLabel(QStringLiteral("重试次数"), this), m_retries);
+    form->addRow(new DesignLabel(QCoreApplication::translate("Darkeye", "超时（秒）"), this), m_timeout);
+    form->addRow(new DesignLabel(QCoreApplication::translate("Darkeye", "重试次数"), this), m_retries);
     m_fallback = new DesignComboBox(this);
-    m_fallback->addItem(QStringLiteral("失败返回空字符串"), QStringLiteral("empty"));
-    m_fallback->addItem(QStringLiteral("失败返回原文"), QStringLiteral("source"));
+    m_fallback->addItem(QCoreApplication::translate("Darkeye", "失败返回空字符串"), QStringLiteral("empty"));
+    m_fallback->addItem(QCoreApplication::translate("Darkeye", "失败返回原文"), QStringLiteral("source"));
     m_fallback->setCurrentIndex(m_fallback->findData(values.fallback.trimmed().toLower()));
     if (m_fallback->currentIndex() < 0) m_fallback->setCurrentIndex(0);
-    form->addRow(new DesignLabel(QStringLiteral("失败回退"), this), m_fallback);
+    form->addRow(new DesignLabel(QCoreApplication::translate("Darkeye", "失败回退"), this), m_fallback);
     m_testInput = new DesignPlainTextEdit(this);
-    m_testInput->setPlaceholderText(QStringLiteral("输入要测试翻译的文本（日文）"));
+    m_testInput->setPlaceholderText(QCoreApplication::translate("Darkeye", "输入要测试翻译的文本（日文）"));
     m_testInput->setFixedHeight(96);
     m_testOutput = new DesignPlainTextEdit(this);
     m_testOutput->setReadOnly(true);
     m_testOutput->setFixedHeight(96);
-    auto *testTranslationButton = new DesignButton(QStringLiteral("测试翻译"), this);
-    form->addRow(new DesignLabel(QStringLiteral("测试输入"), this), m_testInput);
-    form->addRow(new DesignLabel(QStringLiteral("测试输出"), this), m_testOutput);
+    auto *testTranslationButton = new DesignButton(QCoreApplication::translate("Darkeye", "测试翻译"), this);
+    form->addRow(new DesignLabel(QCoreApplication::translate("Darkeye", "测试输入"), this), m_testInput);
+    form->addRow(new DesignLabel(QCoreApplication::translate("Darkeye", "测试输出"), this), m_testOutput);
     form->addRow(testTranslationButton);
     layout->addLayout(form);
 
-    layout->addWidget(new DesignLabel(QStringLiteral("<h3>llama.cpp 辅助</h3>"), this));
+    layout->addWidget(new DesignLabel(QCoreApplication::translate("Darkeye", "<h3>llama.cpp 辅助</h3>"), this));
     auto *llamaForm = new QFormLayout;
     auto *llamaLinks = new QWidget(this);
     llamaLinks->setProperty("designScrollMenuContent", true);
@@ -1267,26 +1289,26 @@ void TranslationSettingsPage::lazyLoad()
                 [url] { QDesktopServices::openUrl(QUrl(url)); });
         llamaLinksLayout->addWidget(button);
     };
-    addLlamaLink(QStringLiteral("打开 llama.cpp Releases"),
+    addLlamaLink(QCoreApplication::translate("Darkeye", "打开 llama.cpp Releases"),
                  QStringLiteral("https://github.com/ggml-org/llama.cpp/releases"));
-    addLlamaLink(QStringLiteral("打开 7B 模型页"),
+    addLlamaLink(QCoreApplication::translate("Darkeye", "打开 7B 模型页"),
                  QStringLiteral("https://huggingface.co/SakuraLLM/Sakura-7B-Qwen2.5-v1.0-GGUF/tree/main"));
-    addLlamaLink(QStringLiteral("打开 14B 模型页"),
+    addLlamaLink(QCoreApplication::translate("Darkeye", "打开 14B 模型页"),
                  QStringLiteral("https://huggingface.co/SakuraLLM/Sakura-14B-Qwen3-v1.5-GGUF/tree/main"));
-    addLlamaLink(QStringLiteral("打开教程"),
+    addLlamaLink(QCoreApplication::translate("Darkeye", "打开教程"),
                  utils::documentationUrl(QStringLiteral("usage/#llamacpp")).toString());
     llamaLinksLayout->addStretch();
-    llamaForm->addRow(new DesignLabel(QStringLiteral("快速下载"), this), llamaLinks);
+    llamaForm->addRow(new DesignLabel(QCoreApplication::translate("Darkeye", "快速下载"), this), llamaLinks);
     m_serverExecutable = new DesignLineEdit(this);
     m_serverExecutable->setText(values.llama.serverExecutable);
-    m_serverExecutable->setPlaceholderText(QStringLiteral("llama-server 的绝对路径"));
+    m_serverExecutable->setPlaceholderText(QCoreApplication::translate("Darkeye", "llama-server 的绝对路径"));
     m_modelPath = new DesignLineEdit(this);
     m_modelPath->setText(values.llama.modelPath);
-    m_modelPath->setPlaceholderText(QStringLiteral("GGUF 模型文件路径"));
+    m_modelPath->setPlaceholderText(QCoreApplication::translate("Darkeye", "GGUF 模型文件路径"));
     connect(m_serverExecutable, &QLineEdit::editingFinished, this, &TranslationSettingsPage::save);
     connect(m_modelPath, &QLineEdit::editingFinished, this, &TranslationSettingsPage::save);
-    auto *serverBrowse = new DesignButton(QStringLiteral("浏览…"), this);
-    auto *modelBrowse = new DesignButton(QStringLiteral("浏览…"), this);
+    auto *serverBrowse = new DesignButton(QCoreApplication::translate("Darkeye", "浏览…"), this);
+    auto *modelBrowse = new DesignButton(QCoreApplication::translate("Darkeye", "浏览…"), this);
     auto *serverRow = new QHBoxLayout;
     serverRow->addWidget(m_serverExecutable, 1);
     serverRow->addWidget(serverBrowse);
@@ -1294,7 +1316,7 @@ void TranslationSettingsPage::lazyLoad()
     modelRow->addWidget(m_modelPath, 1);
     modelRow->addWidget(modelBrowse);
     llamaForm->addRow(new DesignLabel(QStringLiteral("llama-server"), this), serverRow);
-    llamaForm->addRow(new DesignLabel(QStringLiteral("GGUF 模型"), this), modelRow);
+    llamaForm->addRow(new DesignLabel(QCoreApplication::translate("Darkeye", "GGUF 模型"), this), modelRow);
     m_host = new DesignLineEdit(this);
     m_host->setText(values.llama.host);
     m_host->setPlaceholderText(QStringLiteral("127.0.0.1"));
@@ -1305,27 +1327,27 @@ void TranslationSettingsPage::lazyLoad()
     hostRow->addWidget(m_host, 1);
     hostRow->addWidget(new DesignLabel(QStringLiteral("port"), this));
     hostRow->addWidget(m_port);
-    llamaForm->addRow(new DesignLabel(QStringLiteral("监听地址"), this), hostRow);
+    llamaForm->addRow(new DesignLabel(QCoreApplication::translate("Darkeye", "监听地址"), this), hostRow);
     m_mode = new DesignComboBox(this);
     m_mode->addItem(QStringLiteral("GPU"), QStringLiteral("gpu"));
     m_mode->addItem(QStringLiteral("CPU"), QStringLiteral("cpu"));
     m_mode->setCurrentIndex(m_mode->findData(values.llama.mode.trimmed().toLower()));
     if (m_mode->currentIndex() < 0) m_mode->setCurrentIndex(0);
-    llamaForm->addRow(new DesignLabel(QStringLiteral("运行模式"), this), m_mode);
+    llamaForm->addRow(new DesignLabel(QCoreApplication::translate("Darkeye", "运行模式"), this), m_mode);
     m_llamaPreset = new DesignComboBox(this);
-    m_llamaPreset->addItem(QStringLiteral("不应用预设"), QStringLiteral("none"));
-    m_llamaPreset->addItem(QStringLiteral("8G 显卡预设"), QStringLiteral("gpu_8g"));
-    m_llamaPreset->addItem(QStringLiteral("低显存预设"), QStringLiteral("gpu_low"));
-    m_llamaPreset->addItem(QStringLiteral("8核 CPU 预设"), QStringLiteral("cpu_8"));
-    m_llamaPreset->addItem(QStringLiteral("16核 CPU 预设"), QStringLiteral("cpu_16"));
-    llamaForm->addRow(new DesignLabel(QStringLiteral("参数预设"), this), m_llamaPreset);
+    m_llamaPreset->addItem(QCoreApplication::translate("Darkeye", "不应用预设"), QStringLiteral("none"));
+    m_llamaPreset->addItem(QCoreApplication::translate("Darkeye", "8G 显卡预设"), QStringLiteral("gpu_8g"));
+    m_llamaPreset->addItem(QCoreApplication::translate("Darkeye", "低显存预设"), QStringLiteral("gpu_low"));
+    m_llamaPreset->addItem(QCoreApplication::translate("Darkeye", "8核 CPU 预设"), QStringLiteral("cpu_8"));
+    m_llamaPreset->addItem(QCoreApplication::translate("Darkeye", "16核 CPU 预设"), QStringLiteral("cpu_16"));
+    llamaForm->addRow(new DesignLabel(QCoreApplication::translate("Darkeye", "参数预设"), this), m_llamaPreset);
     m_contextSize = spin(256, 32768, values.llama.contextSize);
     m_gpuLayers = spin(0, 200, values.llama.gpuLayers);
     m_threads = spin(1, 256, values.llama.threads);
     m_threadsBatch = spin(1, 512, values.llama.threadsBatch);
     m_batchSize = spin(1, 8192, values.llama.batchSize);
     m_microBatchSize = spin(1, 4096, values.llama.microBatchSize);
-    llamaForm->addRow(new DesignLabel(QStringLiteral("上下文大小"), this), m_contextSize);
+    llamaForm->addRow(new DesignLabel(QCoreApplication::translate("Darkeye", "上下文大小"), this), m_contextSize);
     llamaForm->addRow(new DesignLabel(QStringLiteral("GPU layers"), this), m_gpuLayers);
     llamaForm->addRow(new DesignLabel(QStringLiteral("threads"), this), m_threads);
     llamaForm->addRow(new DesignLabel(QStringLiteral("threads-batch"), this), m_threadsBatch);
@@ -1338,30 +1360,30 @@ void TranslationSettingsPage::lazyLoad()
     m_autoSync->setChecked(values.llama.autoSyncTranslation);
     m_autoStart->setChecked(values.llama.autoStart);
     addRightAlignedField(llamaForm, new DesignLabel(QStringLiteral("mlock"), this), m_mlock);
-    addRightAlignedField(llamaForm, new DesignLabel(QStringLiteral("自动回填翻译配置"), this), m_autoSync);
-    addRightAlignedField(llamaForm, new DesignLabel(QStringLiteral("打开软件自动启动"), this), m_autoStart);
+    addRightAlignedField(llamaForm, new DesignLabel(QCoreApplication::translate("Darkeye", "自动回填翻译配置"), this), m_autoSync);
+    addRightAlignedField(llamaForm, new DesignLabel(QCoreApplication::translate("Darkeye", "打开软件自动启动"), this), m_autoStart);
     m_commandPreview = new DesignPlainTextEdit(this);
     m_commandPreview->setReadOnly(true);
     m_commandPreview->setFixedHeight(72);
-    llamaForm->addRow(new DesignLabel(QStringLiteral("命令预览"), this), m_commandPreview);
+    llamaForm->addRow(new DesignLabel(QCoreApplication::translate("Darkeye", "命令预览"), this), m_commandPreview);
     auto *controls = new QWidget(this);
     controls->setProperty("designScrollMenuContent", true);
     auto *controlsLayout = new QHBoxLayout(controls);
     controlsLayout->setContentsMargins(0, 0, 0, 0);
-    m_startLlamaButton = new DesignButton(QStringLiteral("启动 llama-server"), controls);
+    m_startLlamaButton = new DesignButton(QCoreApplication::translate("Darkeye", "启动 llama-server"), controls);
     m_startLlamaButton->setProperty("settingsCommand", QStringLiteral("start_llama"));
-    m_stopLlamaButton = new DesignButton(QStringLiteral("停止"), controls);
-    auto *probe = new DesignButton(QStringLiteral("测试 /v1/models"), controls);
+    m_stopLlamaButton = new DesignButton(QCoreApplication::translate("Darkeye", "停止"), controls);
+    auto *probe = new DesignButton(QCoreApplication::translate("Darkeye", "测试 /v1/models"), controls);
     controlsLayout->addWidget(m_startLlamaButton); controlsLayout->addWidget(m_stopLlamaButton); controlsLayout->addWidget(probe); controlsLayout->addStretch();
-    llamaForm->addRow(new DesignLabel(QStringLiteral("控制"), this), controls);
-    m_llamaStatus = new DesignLabel(QStringLiteral("状态：未启动"), this);
-    llamaForm->addRow(new DesignLabel(QStringLiteral("运行状态"), this), m_llamaStatus);
+    llamaForm->addRow(new DesignLabel(QCoreApplication::translate("Darkeye", "控制"), this), controls);
+    m_llamaStatus = new DesignLabel(QCoreApplication::translate("Darkeye", "状态：未启动"), this);
+    llamaForm->addRow(new DesignLabel(QCoreApplication::translate("Darkeye", "运行状态"), this), m_llamaStatus);
     m_llamaLog = new DesignPlainTextEdit(this);
     m_llamaLog->setReadOnly(true);
     m_llamaLog->setFixedHeight(96);
-    llamaForm->addRow(new DesignLabel(QStringLiteral("日志输出"), this), m_llamaLog);
-    llamaForm->addRow(new DesignLabel(QStringLiteral("提示"), this),
-                      new DesignLabel(QStringLiteral("显存不足请先降 GPU layers；启动后可点 /v1/models 检查。"), this));
+    llamaForm->addRow(new DesignLabel(QCoreApplication::translate("Darkeye", "日志输出"), this), m_llamaLog);
+    llamaForm->addRow(new DesignLabel(QCoreApplication::translate("Darkeye", "提示"), this),
+                      new DesignLabel(QCoreApplication::translate("Darkeye", "显存不足请先降 GPU layers；启动后可点 /v1/models 检查。"), this));
     layout->addLayout(llamaForm);
     layout->addStretch();
 
@@ -1456,13 +1478,13 @@ void TranslationSettingsPage::updateCommandPreview()
 {
     const QString executable = m_serverExecutable->text().trimmed();
     m_commandPreview->setPlainText(executable.isEmpty()
-        ? QStringLiteral("请先选择 llama-server 路径。")
+        ? QCoreApplication::translate("Darkeye", "请先选择 llama-server 路径。")
         : QStringLiteral("\"") + executable + QStringLiteral("\" ") + llamaArguments().join(u' '));
 }
 
 void TranslationSettingsPage::setLlamaStatus(const QString &status)
 {
-    m_llamaStatus->setText(QStringLiteral("状态：") + status);
+    m_llamaStatus->setText(QCoreApplication::translate("Darkeye", "状态：") + status);
 }
 
 void TranslationSettingsPage::appendLlamaLog(const QString &text)
@@ -1516,7 +1538,7 @@ void TranslationSettingsPage::startLlamaServer()
     save(); updateCommandPreview();
     const QString error = get_llama_runtime().start(settings::translation().llama);
     if (!error.isEmpty())
-        QMessageBox::information(operationDialogParent(this), QStringLiteral("提示"), error);
+        QMessageBox::information(operationDialogParent(this), QCoreApplication::translate("Darkeye", "提示"), error);
 }
 
 void TranslationSettingsPage::stopLlamaServer()
@@ -1528,15 +1550,15 @@ void TranslationSettingsPage::testLlamaServer()
 {
     QUrl endpoint(QStringLiteral("http://%1:%2/v1/models").arg(
         m_host->text().trimmed().isEmpty() ? QStringLiteral("127.0.0.1") : m_host->text().trimmed()).arg(m_port->value()));
-    appendLlamaLog(QStringLiteral("检测 /v1/models …"));
+    appendLlamaLog(QCoreApplication::translate("Darkeye", "检测 /v1/models …"));
     auto *manager = new QNetworkAccessManager(this);
     auto *reply = manager->get(QNetworkRequest(endpoint));
     auto *timeout = new QTimer(reply); timeout->setSingleShot(true);
     connect(timeout, &QTimer::timeout, reply, [reply] { reply->abort(); });
     connect(reply, &QNetworkReply::finished, this, [this, reply, manager] {
         const bool reachable = reply->error() == QNetworkReply::NoError;
-        const QString result = reachable ? QStringLiteral("/v1/models 可用")
-                                         : QStringLiteral("不可达：") + reply->errorString();
+        const QString result = reachable ? QCoreApplication::translate("Darkeye", "/v1/models 可用")
+                                         : QCoreApplication::translate("Darkeye", "不可达：") + reply->errorString();
         appendLlamaLog(result);
         reply->deleteLater(); manager->deleteLater();
     });
@@ -1546,13 +1568,13 @@ void TranslationSettingsPage::testLlamaServer()
 void TranslationSettingsPage::testTranslation()
 {
     const QString source = m_testInput->toPlainText().trimmed();
-    if (source.isEmpty()) { QMessageBox::information(this, QStringLiteral("提示"), QStringLiteral("请先输入测试文本。")); return; }
+    if (source.isEmpty()) { QMessageBox::information(this, QCoreApplication::translate("Darkeye", "提示"), QCoreApplication::translate("Darkeye", "请先输入测试文本。")); return; }
     save();
     auto *translator = new LlmTranslationService(this);
-    m_testOutput->setPlainText(QStringLiteral("翻译中…"));
+    m_testOutput->setPlainText(QCoreApplication::translate("Darkeye", "翻译中…"));
     connect(translator, &LlmTranslationService::translationFinished, this,
             [this, translator](quint64, const QString &translation, const QString &error) {
-                m_testOutput->setPlainText(error.isEmpty() ? translation : QStringLiteral("翻译失败：") + error);
+                m_testOutput->setPlainText(error.isEmpty() ? translation : QCoreApplication::translate("Darkeye", "翻译失败：") + error);
                 translator->deleteLater();
             });
     const quint64 requestId = translator->translate(source);
@@ -1562,7 +1584,7 @@ void TranslationSettingsPage::testTranslation()
 void TranslationSettingsPage::browseServerExecutable()
 {
     const QString path = QFileDialog::getOpenFileName(
-        this, QStringLiteral("选择 llama-server"), QString{},
+        this, QCoreApplication::translate("Darkeye", "选择 llama-server"), QString{},
         executableFileFilter());
     if (!path.isEmpty()) { m_serverExecutable->setText(path); save(); updateCommandPreview(); }
 }
@@ -1570,8 +1592,8 @@ void TranslationSettingsPage::browseServerExecutable()
 void TranslationSettingsPage::browseModel()
 {
     const QString path = QFileDialog::getOpenFileName(
-        this, QStringLiteral("选择 GGUF 模型文件"), QString{},
-        QStringLiteral("GGUF (*.gguf);;所有文件 (*.*)"));
+        this, QCoreApplication::translate("Darkeye", "选择 GGUF 模型文件"), QString{},
+        QCoreApplication::translate("Darkeye", "GGUF (*.gguf);;所有文件 (*.*)"));
     if (!path.isEmpty()) { m_modelPath->setText(path); save(); updateCommandPreview(); }
 }
 
@@ -1588,7 +1610,7 @@ DatabaseSettingsPage::DatabaseSettingsPage(QSqlDatabase publicDatabase,
 void DatabaseSettingsPage::lazyLoad()
 {
     auto *layout = new QVBoxLayout(this);
-    layout->addWidget(new DesignLabel(QStringLiteral("<h3>本地数据库运维</h3>"), this));
+    layout->addWidget(new DesignLabel(QCoreApplication::translate("Darkeye", "<h3>本地数据库运维</h3>"), this));
     const QString publicPath = m_publicDatabase.databaseName().isEmpty()
         ? m_paths.publicDatabase() : m_publicDatabase.databaseName();
     const QString privatePath = m_privateDatabase.databaseName().isEmpty()
@@ -1600,24 +1622,24 @@ void DatabaseSettingsPage::lazyLoad()
         label->setWordWrap(true);
         layout->addWidget(label);
     };
-    addDatabasePath(QStringLiteral("公共数据库位置：%1"), publicPath);
-    addDatabasePath(QStringLiteral("私有数据库位置：%1"), privatePath);
+    addDatabasePath(QCoreApplication::translate("Darkeye", "公共数据库位置：%1"), publicPath);
+    addDatabasePath(QCoreApplication::translate("Darkeye", "私有数据库位置：%1"), privatePath);
 
     auto *publicVersion = new DesignLabel(
-        QStringLiteral("软件所需公共数据库版本：%1  |  当前公共数据库版本：%2")
+        QCoreApplication::translate("Darkeye", "软件所需公共数据库版本：%1  |  当前公共数据库版本：%2")
             .arg(SchemaManager::requiredVersion(DatabaseKind::Public),
                  detectedDatabaseVersion(publicPath)), this);
     publicVersion->setTextFormat(Qt::PlainText);
     publicVersion->setWordWrap(true);
     layout->addWidget(publicVersion);
     auto *privateVersion = new DesignLabel(
-        QStringLiteral("软件所需私有数据库版本：%1  |  当前私有数据库版本：%2")
+        QCoreApplication::translate("Darkeye", "软件所需私有数据库版本：%1  |  当前私有数据库版本：%2")
             .arg(SchemaManager::requiredVersion(DatabaseKind::Private),
                  detectedDatabaseVersion(privatePath)), this);
     privateVersion->setTextFormat(Qt::PlainText);
     privateVersion->setWordWrap(true);
     layout->addWidget(privateVersion);
-    layout->addWidget(new DesignLabel(QStringLiteral("备份、恢复与检查均仅在本机执行。"), this));
+    layout->addWidget(new DesignLabel(QCoreApplication::translate("Darkeye", "备份、恢复与检查均仅在本机执行。"), this));
     const auto addButton = [this, layout](const QString &id, const QString &text,
                                           const QString &toolTip, auto callback) {
         auto *button = new DesignButton(text, this);
@@ -1626,16 +1648,16 @@ void DatabaseSettingsPage::lazyLoad()
         connect(button, &QPushButton::clicked, this, callback);
         layout->addWidget(button);
     };
-    addButton(QStringLiteral("vacuum_databases"), QStringLiteral("数据库清理碎片"), QStringLiteral("先备份公共库与私库，再执行 VACUUM。"), &DatabaseSettingsPage::vacuumDatabases);
-    addButton(QStringLiteral("check_images"), QStringLiteral("图片数据一致性检查"), QStringLiteral("检查数据库图片记录与本地文件夹；不会删除文件。"), &DatabaseSettingsPage::checkImages);
-    addButton(QStringLiteral("backup_public_snapshot"), QStringLiteral("全量备份公共数据库"), QStringLiteral("备份公共数据库和封面、剧照、人物图片。"), &DatabaseSettingsPage::createPublicSnapshot);
-    addButton(QStringLiteral("restore_public_snapshot"), QStringLiteral("全量还原公共数据库"), QStringLiteral("从 meta.json 恢复公共数据库及图片快照。"), &DatabaseSettingsPage::restorePublicSnapshot);
-    addButton(QStringLiteral("backup_public_database"), QStringLiteral("精简备份公共数据库"), QStringLiteral("仅备份公共数据库 .db 文件。"), [this] { createSimpleBackup(false); });
-    addButton(QStringLiteral("restore_public_database"), QStringLiteral("精简还原公共数据库"), QStringLiteral("从 .db 文件恢复公共数据库。"), [this] { restoreSimpleBackup(false); });
-    addButton(QStringLiteral("backup_private_database"), QStringLiteral("备份私有数据库"), QStringLiteral("备份私有数据库 .db 文件。"), [this] { createSimpleBackup(true); });
-    addButton(QStringLiteral("restore_private_database"), QStringLiteral("还原私有数据库"), QStringLiteral("从 .db 文件恢复私有数据库。"), [this] { restoreSimpleBackup(true); });
-    addButton(QStringLiteral("rebuild_private_links"), QStringLiteral("重建私有库与公共库的关联"), QStringLiteral("公共库替换后，按番号和日文名重新建立私库关联。"), &DatabaseSettingsPage::rebuildPrivateLinks);
-    layout->addWidget(new DesignLabel(QStringLiteral("<h3>WebDAV 云备份</h3>"), this));
+    addButton(QStringLiteral("vacuum_databases"), QCoreApplication::translate("Darkeye", "数据库清理碎片"), QCoreApplication::translate("Darkeye", "先备份公共库与私库，再执行 VACUUM。"), &DatabaseSettingsPage::vacuumDatabases);
+    addButton(QStringLiteral("check_images"), QCoreApplication::translate("Darkeye", "图片数据一致性检查"), QCoreApplication::translate("Darkeye", "检查数据库图片记录与本地文件夹；不会删除文件。"), &DatabaseSettingsPage::checkImages);
+    addButton(QStringLiteral("backup_public_snapshot"), QCoreApplication::translate("Darkeye", "全量备份公共数据库"), QCoreApplication::translate("Darkeye", "备份公共数据库和封面、剧照、人物图片。"), &DatabaseSettingsPage::createPublicSnapshot);
+    addButton(QStringLiteral("restore_public_snapshot"), QCoreApplication::translate("Darkeye", "全量还原公共数据库"), QCoreApplication::translate("Darkeye", "从 meta.json 恢复公共数据库及图片快照。"), &DatabaseSettingsPage::restorePublicSnapshot);
+    addButton(QStringLiteral("backup_public_database"), QCoreApplication::translate("Darkeye", "精简备份公共数据库"), QCoreApplication::translate("Darkeye", "仅备份公共数据库 .db 文件。"), [this] { createSimpleBackup(false); });
+    addButton(QStringLiteral("restore_public_database"), QCoreApplication::translate("Darkeye", "精简还原公共数据库"), QCoreApplication::translate("Darkeye", "从 .db 文件恢复公共数据库。"), [this] { restoreSimpleBackup(false); });
+    addButton(QStringLiteral("backup_private_database"), QCoreApplication::translate("Darkeye", "备份私有数据库"), QCoreApplication::translate("Darkeye", "备份私有数据库 .db 文件。"), [this] { createSimpleBackup(true); });
+    addButton(QStringLiteral("restore_private_database"), QCoreApplication::translate("Darkeye", "还原私有数据库"), QCoreApplication::translate("Darkeye", "从 .db 文件恢复私有数据库。"), [this] { restoreSimpleBackup(true); });
+    addButton(QStringLiteral("rebuild_private_links"), QCoreApplication::translate("Darkeye", "重建私有库与公共库的关联"), QCoreApplication::translate("Darkeye", "公共库替换后，按番号和日文名重新建立私库关联。"), &DatabaseSettingsPage::rebuildPrivateLinks);
+    layout->addWidget(new DesignLabel(QCoreApplication::translate("Darkeye", "<h3>WebDAV 云备份</h3>"), this));
     const CrawlerSettings crawler = settings::crawler(m_paths.settingsFile());
     auto *form = new QFormLayout;
     m_webDavEnabled = new ToggleSwitch(40, 24, &m_themeService, this); m_webDavEnabled->setChecked(crawler.webDav.enabled);
@@ -1648,33 +1670,33 @@ void DatabaseSettingsPage::lazyLoad()
     m_webDavTimeout = new TokenSpinBox(this); m_webDavTimeout->setRange(3, 300); m_webDavTimeout->setValue(crawler.webDav.timeoutSeconds);
     m_webDavAutoUpload = new ToggleSwitch(40, 24, &m_themeService, this); m_webDavAutoUpload->setChecked(crawler.webDav.autoUploadOnBackup);
     m_webDavCredentialStatus = new DesignLabel(QString{}, this);
-    addRightAlignedField(form, new DesignLabel(QStringLiteral("启用 WebDAV"), this), m_webDavEnabled);
+    addRightAlignedField(form, new DesignLabel(QCoreApplication::translate("Darkeye", "启用 WebDAV"), this), m_webDavEnabled);
     form->addRow(new DesignLabel(QStringLiteral("Profile"), this), m_webDavProfile);
     form->addRow(new DesignLabel(QStringLiteral("Base URL"), this), m_webDavBaseUrl);
     form->addRow(new DesignLabel(QStringLiteral("Remote Root"), this), m_webDavRemoteRoot);
-    form->addRow(new DesignLabel(QStringLiteral("超时(秒)"), this), m_webDavTimeout);
-    addRightAlignedField(form, new DesignLabel(QStringLiteral("备份后自动上传"), this), m_webDavAutoUpload);
-    form->addRow(new DesignLabel(QStringLiteral("凭据状态"), this), m_webDavCredentialStatus);
+    form->addRow(new DesignLabel(QCoreApplication::translate("Darkeye", "超时(秒)"), this), m_webDavTimeout);
+    addRightAlignedField(form, new DesignLabel(QCoreApplication::translate("Darkeye", "备份后自动上传"), this), m_webDavAutoUpload);
+    form->addRow(new DesignLabel(QCoreApplication::translate("Darkeye", "凭据状态"), this), m_webDavCredentialStatus);
     auto *credentials = new QWidget(this); auto *credentialsLayout = new QHBoxLayout(credentials);
     credentials->setProperty("designScrollMenuContent", true);
     credentialsLayout->setContentsMargins(0, 0, 0, 0);
-    auto *saveCredentials = new DesignButton(QStringLiteral("保存/更新凭据"), credentials);
-    auto *clearCredentials = new DesignButton(QStringLiteral("清除凭据"), credentials);
+    auto *saveCredentials = new DesignButton(QCoreApplication::translate("Darkeye", "保存/更新凭据"), credentials);
+    auto *clearCredentials = new DesignButton(QCoreApplication::translate("Darkeye", "清除凭据"), credentials);
     credentialsLayout->addWidget(saveCredentials); credentialsLayout->addWidget(clearCredentials); credentialsLayout->addStretch();
-    form->addRow(new DesignLabel(QStringLiteral("凭据管理"), this), credentials);
+    form->addRow(new DesignLabel(QCoreApplication::translate("Darkeye", "凭据管理"), this), credentials);
     auto *operations = new QWidget(this); auto *operationsLayout = new QHBoxLayout(operations);
     operations->setProperty("designScrollMenuContent", true);
     operationsLayout->setContentsMargins(0, 0, 0, 0);
-    auto *test = new DesignButton(QStringLiteral("测试连接"), operations);
+    auto *test = new DesignButton(QCoreApplication::translate("Darkeye", "测试连接"), operations);
     test->setProperty("settingsCommand", QStringLiteral("test_webdav"));
-    auto *upload = new DesignButton(QStringLiteral("上传最近一次本地备份"), operations);
+    auto *upload = new DesignButton(QCoreApplication::translate("Darkeye", "上传最近一次本地备份"), operations);
     upload->setProperty("settingsCommand", QStringLiteral("upload_webdav_backup"));
-    auto *list = new DesignButton(QStringLiteral("浏览云端备份"), operations);
+    auto *list = new DesignButton(QCoreApplication::translate("Darkeye", "浏览云端备份"), operations);
     list->setProperty("settingsCommand", QStringLiteral("browse_webdav_backups"));
-    auto *restore = new DesignButton(QStringLiteral("从云端下载并恢复"), operations);
+    auto *restore = new DesignButton(QCoreApplication::translate("Darkeye", "从云端下载并恢复"), operations);
     restore->setProperty("settingsCommand", QStringLiteral("restore_webdav_backup"));
     operationsLayout->addWidget(test); operationsLayout->addWidget(upload); operationsLayout->addWidget(list); operationsLayout->addWidget(restore); operationsLayout->addStretch();
-    form->addRow(new DesignLabel(QStringLiteral("云端操作"), this), operations);
+    form->addRow(new DesignLabel(QCoreApplication::translate("Darkeye", "云端操作"), this), operations);
     layout->addLayout(form);
     const auto persist = [this] { saveWebDavSettings(); };
     connect(m_webDavEnabled, &ToggleSwitch::toggled, this, persist);
@@ -1695,7 +1717,7 @@ void DatabaseSettingsPage::lazyLoad()
 
 void DatabaseSettingsPage::showResult(const QString &title, const DatabaseMaintenanceResult &result) const
 {
-    const QString message = result.outputPath.isEmpty() ? result.message : result.message + QStringLiteral("\n\n位置：%1").arg(result.outputPath);
+    const QString message = result.outputPath.isEmpty() ? result.message : result.message + QCoreApplication::translate("Darkeye", "\n\n位置：%1").arg(result.outputPath);
     auto *parent = operationDialogParent(const_cast<DatabaseSettingsPage *>(this));
     if (result.succeeded) QMessageBox::information(parent, title, message);
     else QMessageBox::critical(parent, title, message);
@@ -1703,50 +1725,50 @@ void DatabaseSettingsPage::showResult(const QString &title, const DatabaseMainte
 
 void DatabaseSettingsPage::createPublicSnapshot()
 {
-    const QString directory = QFileDialog::getExistingDirectory(operationDialogParent(this), QStringLiteral("选择完整快照保存位置"), m_paths.publicBackupDirectory());
+    const QString directory = QFileDialog::getExistingDirectory(operationDialogParent(this), QCoreApplication::translate("Darkeye", "选择完整快照保存位置"), m_paths.publicBackupDirectory());
     if (directory.isEmpty()) return;
     const auto result = WebDavBackupService::uploadPublicSnapshot(
         m_publicDatabase, directory, m_paths.workCoverDirectory(), m_paths.fanartDirectory(),
         m_paths.actressImageDirectory(), m_paths.actorImageDirectory(),
         settings::crawler(m_paths.settingsFile()).webDav);
-    showResult(QStringLiteral("完整备份"), {.succeeded = result.succeeded,
+    showResult(QCoreApplication::translate("Darkeye", "完整备份"), {.succeeded = result.succeeded,
                                           .message = result.message, .outputPath = result.localPath});
 }
 
 void DatabaseSettingsPage::restorePublicSnapshot()
 {
-    const QString metaPath = QFileDialog::getOpenFileName(operationDialogParent(this), QStringLiteral("选择快照 meta.json"), m_paths.publicBackupDirectory(), QStringLiteral("JSON 文件 (meta.json)"));
+    const QString metaPath = QFileDialog::getOpenFileName(operationDialogParent(this), QCoreApplication::translate("Darkeye", "选择快照 meta.json"), m_paths.publicBackupDirectory(), QCoreApplication::translate("Darkeye", "JSON 文件 (meta.json)"));
     if (metaPath.isEmpty()) return;
-    if (QMessageBox::warning(operationDialogParent(this), QStringLiteral("确认恢复"), QStringLiteral("这会覆盖公共数据库中的数据，并合并恢复快照图片。是否继续？"), QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) return;
-    showResult(QStringLiteral("完整恢复"), DatabaseMaintenanceService::restorePublicSnapshot(m_publicDatabase, metaPath, m_paths.workCoverDirectory(), m_paths.fanartDirectory(), m_paths.actressImageDirectory(), m_paths.actorImageDirectory()));
+    if (QMessageBox::warning(operationDialogParent(this), QCoreApplication::translate("Darkeye", "确认恢复"), QCoreApplication::translate("Darkeye", "这会覆盖公共数据库中的数据，并合并恢复快照图片。是否继续？"), QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) return;
+    showResult(QCoreApplication::translate("Darkeye", "完整恢复"), DatabaseMaintenanceService::restorePublicSnapshot(m_publicDatabase, metaPath, m_paths.workCoverDirectory(), m_paths.fanartDirectory(), m_paths.actressImageDirectory(), m_paths.actorImageDirectory()));
 }
 
 void DatabaseSettingsPage::createSimpleBackup(bool privateDatabase)
 {
     const QString initialDirectory = privateDatabase ? m_paths.privateBackupDirectory() : m_paths.publicBackupDirectory();
-    const QString directory = QFileDialog::getExistingDirectory(operationDialogParent(this), QStringLiteral("选择备份保存位置"), initialDirectory);
+    const QString directory = QFileDialog::getExistingDirectory(operationDialogParent(this), QCoreApplication::translate("Darkeye", "选择备份保存位置"), initialDirectory);
     if (directory.isEmpty()) return;
     const auto result = WebDavBackupService::uploadDatabaseBackup(
         privateDatabase ? m_privateDatabase : m_publicDatabase, directory,
         privateDatabase ? QStringLiteral("darkeye-private") : QStringLiteral("darkeye-public"),
         settings::crawler(m_paths.settingsFile()).webDav);
-    if (result.succeeded) QMessageBox::information(operationDialogParent(this), QStringLiteral("数据库备份"), result.message);
-    else QMessageBox::critical(operationDialogParent(this), QStringLiteral("数据库备份失败"), result.message);
+    if (result.succeeded) QMessageBox::information(operationDialogParent(this), QCoreApplication::translate("Darkeye", "数据库备份"), result.message);
+    else QMessageBox::critical(operationDialogParent(this), QCoreApplication::translate("Darkeye", "数据库备份失败"), result.message);
 }
 
 void DatabaseSettingsPage::restoreSimpleBackup(bool privateDatabase)
 {
     const QString initialDirectory = privateDatabase ? m_paths.privateBackupDirectory() : m_paths.publicBackupDirectory();
-    const QString backupPath = QFileDialog::getOpenFileName(operationDialogParent(this), QStringLiteral("选择数据库备份"), initialDirectory, QStringLiteral("SQLite 数据库 (*.db)"));
+    const QString backupPath = QFileDialog::getOpenFileName(operationDialogParent(this), QCoreApplication::translate("Darkeye", "选择数据库备份"), initialDirectory, QCoreApplication::translate("Darkeye", "SQLite 数据库 (*.db)"));
     if (backupPath.isEmpty()) return;
-    if (QMessageBox::warning(operationDialogParent(this), QStringLiteral("确认恢复"), QStringLiteral("这会覆盖当前数据库中的数据。是否继续？"), QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) return;
-    showResult(QStringLiteral("数据库恢复"), DatabaseMaintenanceService::restoreBackup(privateDatabase ? m_privateDatabase : m_publicDatabase, backupPath));
+    if (QMessageBox::warning(operationDialogParent(this), QCoreApplication::translate("Darkeye", "确认恢复"), QCoreApplication::translate("Darkeye", "这会覆盖当前数据库中的数据。是否继续？"), QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) return;
+    showResult(QCoreApplication::translate("Darkeye", "数据库恢复"), DatabaseMaintenanceService::restoreBackup(privateDatabase ? m_privateDatabase : m_publicDatabase, backupPath));
 }
 
 void DatabaseSettingsPage::vacuumDatabases()
 {
-    if (QMessageBox::question(operationDialogParent(this), QStringLiteral("确认清理"), QStringLiteral("将先创建本地备份，再整理公共库和私库碎片。是否继续？")) != QMessageBox::Yes) return;
-    showResult(QStringLiteral("数据库清理"), DatabaseMaintenanceService::backupAndVacuum(m_publicDatabase, m_privateDatabase, m_paths.publicBackupDirectory(), m_paths.privateBackupDirectory()));
+    if (QMessageBox::question(operationDialogParent(this), QCoreApplication::translate("Darkeye", "确认清理"), QCoreApplication::translate("Darkeye", "将先创建本地备份，再整理公共库和私库碎片。是否继续？")) != QMessageBox::Yes) return;
+    showResult(QCoreApplication::translate("Darkeye", "数据库清理"), DatabaseMaintenanceService::backupAndVacuum(m_publicDatabase, m_privateDatabase, m_paths.publicBackupDirectory(), m_paths.privateBackupDirectory()));
 }
 
 void DatabaseSettingsPage::checkImages()
@@ -1759,15 +1781,15 @@ void DatabaseSettingsPage::checkImages()
     QStringList messages;
     bool succeeded = true;
     for (const auto &result : results) { messages.append(result.message); succeeded = succeeded && result.succeeded; }
-    showResult(QStringLiteral("图片一致性检查"), {.succeeded = succeeded, .message = messages.join(QLatin1Char('\n'))});
+    showResult(QCoreApplication::translate("Darkeye", "图片一致性检查"), {.succeeded = succeeded, .message = messages.join(QLatin1Char('\n'))});
 }
 
 void DatabaseSettingsPage::rebuildPrivateLinks()
 {
-    if (QMessageBox::warning(operationDialogParent(this), QStringLiteral("确认重建"), QStringLiteral("公共库变更后才需要此操作；它可能会为缺失的番号或女优创建空记录。是否继续？"), QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) return;
+    if (QMessageBox::warning(operationDialogParent(this), QCoreApplication::translate("Darkeye", "确认重建"), QCoreApplication::translate("Darkeye", "公共库变更后才需要此操作；它可能会为缺失的番号或女优创建空记录。是否继续？"), QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) return;
     auto result = DatabaseMaintenanceService::rebuildPrivateLinks(m_publicDatabase, m_privateDatabase.databaseName());
-    if (result.succeeded) result.message += QStringLiteral(" 新增作品 %1 条，新增女优 %2 条。").arg(result.createdWorks).arg(result.createdActresses);
-    showResult(QStringLiteral("重建私库关联"), result);
+    if (result.succeeded) result.message += QCoreApplication::translate("Darkeye", " 新增作品 %1 条，新增女优 %2 条。").arg(result.createdWorks).arg(result.createdActresses);
+    showResult(QCoreApplication::translate("Darkeye", "重建私库关联"), result);
 }
 
 void DatabaseSettingsPage::saveWebDavSettings()
@@ -1787,62 +1809,62 @@ void DatabaseSettingsPage::saveWebDavSettings()
 void DatabaseSettingsPage::refreshWebDavCredentialStatus()
 {
     const QString profile = m_webDavProfile->text().trimmed().isEmpty() ? QStringLiteral("default") : m_webDavProfile->text().trimmed();
-    m_webDavCredentialStatus->setText(WebDavCredentialStore::has(profile) ? QStringLiteral("已保存") : QStringLiteral("未保存"));
+    m_webDavCredentialStatus->setText(WebDavCredentialStore::has(profile) ? QCoreApplication::translate("Darkeye", "已保存") : QCoreApplication::translate("Darkeye", "未保存"));
 }
 
 void DatabaseSettingsPage::saveWebDavCredentials()
 {
     const QString profile = m_webDavProfile->text().trimmed().isEmpty() ? QStringLiteral("default") : m_webDavProfile->text().trimmed();
     bool accepted = false;
-    const QString username = QInputDialog::getText(this, QStringLiteral("保存 WebDAV 凭据"), QStringLiteral("请输入用户名："), QLineEdit::Normal, {}, &accepted).trimmed();
+    const QString username = QInputDialog::getText(this, QCoreApplication::translate("Darkeye", "保存 WebDAV 凭据"), QCoreApplication::translate("Darkeye", "请输入用户名："), QLineEdit::Normal, {}, &accepted).trimmed();
     if (!accepted) return;
-    const QString password = QInputDialog::getText(this, QStringLiteral("保存 WebDAV 凭据"), QStringLiteral("请输入密码："), QLineEdit::Password, {}, &accepted);
+    const QString password = QInputDialog::getText(this, QCoreApplication::translate("Darkeye", "保存 WebDAV 凭据"), QCoreApplication::translate("Darkeye", "请输入密码："), QLineEdit::Password, {}, &accepted);
     if (!accepted) return;
     QString error;
-    if (!WebDavCredentialStore::save(profile, {username, password}, &error)) { QMessageBox::warning(this, QStringLiteral("保存失败"), error); return; }
+    if (!WebDavCredentialStore::save(profile, {username, password}, &error)) { QMessageBox::warning(this, QCoreApplication::translate("Darkeye", "保存失败"), error); return; }
     refreshWebDavCredentialStatus();
-    QMessageBox::information(this, QStringLiteral("保存成功"), QStringLiteral("WebDAV 凭据已写入系统凭据管理器。"));
+    QMessageBox::information(this, QCoreApplication::translate("Darkeye", "保存成功"), QCoreApplication::translate("Darkeye", "WebDAV 凭据已写入系统凭据管理器。"));
 }
 
 void DatabaseSettingsPage::clearWebDavCredentials()
 {
     const QString profile = m_webDavProfile->text().trimmed().isEmpty() ? QStringLiteral("default") : m_webDavProfile->text().trimmed();
     QString error;
-    if (!WebDavCredentialStore::clear(profile, &error)) { QMessageBox::warning(this, QStringLiteral("清除失败"), error); return; }
+    if (!WebDavCredentialStore::clear(profile, &error)) { QMessageBox::warning(this, QCoreApplication::translate("Darkeye", "清除失败"), error); return; }
     refreshWebDavCredentialStatus();
-    QMessageBox::information(this, QStringLiteral("清除成功"), QStringLiteral("WebDAV 凭据已清除。"));
+    QMessageBox::information(this, QCoreApplication::translate("Darkeye", "清除成功"), QCoreApplication::translate("Darkeye", "WebDAV 凭据已清除。"));
 }
 
 void DatabaseSettingsPage::testWebDavConnection()
 {
     saveWebDavSettings();
     const auto result = WebDavBackupService::testConnection(settings::crawler(m_paths.settingsFile()).webDav);
-    if (result.succeeded) QMessageBox::information(operationDialogParent(this), QStringLiteral("连接成功"), result.message);
-    else QMessageBox::warning(operationDialogParent(this), QStringLiteral("连接失败"), result.message);
+    if (result.succeeded) QMessageBox::information(operationDialogParent(this), QCoreApplication::translate("Darkeye", "连接成功"), result.message);
+    else QMessageBox::warning(operationDialogParent(this), QCoreApplication::translate("Darkeye", "连接失败"), result.message);
 }
 
 void DatabaseSettingsPage::uploadLatestBackup()
 {
     saveWebDavSettings();
     bool accepted = false;
-    const auto scope = QInputDialog::getItem(operationDialogParent(this), QStringLiteral("选择上传对象"), QStringLiteral("请选择要上传的备份："), {QStringLiteral("public"), QStringLiteral("private")}, 0, false, &accepted);
+    const auto scope = QInputDialog::getItem(operationDialogParent(this), QCoreApplication::translate("Darkeye", "选择上传对象"), QCoreApplication::translate("Darkeye", "请选择要上传的备份："), {QStringLiteral("public"), QStringLiteral("private")}, 0, false, &accepted);
     if (!accepted || scope.isEmpty()) return;
     const bool privateDatabase = scope == QStringLiteral("private");
     const auto backup = DatabaseMaintenanceService::createBackup(privateDatabase ? m_privateDatabase : m_publicDatabase,
                                                                    privateDatabase ? m_paths.privateBackupDirectory() : m_paths.publicBackupDirectory(),
                                                                    privateDatabase ? QStringLiteral("darkeye-private") : QStringLiteral("darkeye-public"));
-    if (!backup.succeeded) { showResult(QStringLiteral("上传失败"), backup); return; }
+    if (!backup.succeeded) { showResult(QCoreApplication::translate("Darkeye", "上传失败"), backup); return; }
     const auto result = WebDavBackupService::uploadFile(backup.outputPath, settings::crawler(m_paths.settingsFile()).webDav);
-    if (result.succeeded) QMessageBox::information(operationDialogParent(this), QStringLiteral("上传成功"), result.message);
-    else QMessageBox::warning(operationDialogParent(this), QStringLiteral("上传失败"), result.message);
+    if (result.succeeded) QMessageBox::information(operationDialogParent(this), QCoreApplication::translate("Darkeye", "上传成功"), result.message);
+    else QMessageBox::warning(operationDialogParent(this), QCoreApplication::translate("Darkeye", "上传失败"), result.message);
 }
 
 void DatabaseSettingsPage::listWebDavBackups()
 {
     saveWebDavSettings(); QStringList files;
     const auto result = WebDavBackupService::listBackups(settings::crawler(m_paths.settingsFile()).webDav, &files);
-    if (!result.succeeded) { QMessageBox::warning(operationDialogParent(this), QStringLiteral("列举失败"), result.message); return; }
-    QMessageBox::information(operationDialogParent(this), QStringLiteral("云端备份列表"), files.isEmpty() ? QStringLiteral("云端暂无备份文件。") : result.message + QStringLiteral("\n\n") + files.join(QLatin1Char('\n')));
+    if (!result.succeeded) { QMessageBox::warning(operationDialogParent(this), QCoreApplication::translate("Darkeye", "列举失败"), result.message); return; }
+    QMessageBox::information(operationDialogParent(this), QCoreApplication::translate("Darkeye", "云端备份列表"), files.isEmpty() ? QCoreApplication::translate("Darkeye", "云端暂无备份文件。") : result.message + QStringLiteral("\n\n") + files.join(QLatin1Char('\n')));
 }
 
 void DatabaseSettingsPage::restoreWebDavBackup()
@@ -1850,14 +1872,14 @@ void DatabaseSettingsPage::restoreWebDavBackup()
     saveWebDavSettings(); QStringList files;
     const auto settings = darkeye::settings::crawler(m_paths.settingsFile()).webDav;
     const auto listed = WebDavBackupService::listBackups(settings, &files);
-    if (!listed.succeeded) { QMessageBox::warning(operationDialogParent(this), QStringLiteral("获取列表失败"), listed.message); return; }
+    if (!listed.succeeded) { QMessageBox::warning(operationDialogParent(this), QCoreApplication::translate("Darkeye", "获取列表失败"), listed.message); return; }
     bool accepted = false;
-    const QString remotePath = QInputDialog::getItem(operationDialogParent(this), QStringLiteral("选择云端备份"), QStringLiteral("请选择要恢复的备份："), files, 0, false, &accepted);
+    const QString remotePath = QInputDialog::getItem(operationDialogParent(this), QCoreApplication::translate("Darkeye", "选择云端备份"), QCoreApplication::translate("Darkeye", "请选择要恢复的备份："), files, 0, false, &accepted);
     if (!accepted || remotePath.isEmpty()) return;
-    if (QMessageBox::warning(operationDialogParent(this), QStringLiteral("确认恢复"), QStringLiteral("是否从云端下载并覆盖现有公共数据库？操作不可撤销！"), QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) return;
+    if (QMessageBox::warning(operationDialogParent(this), QCoreApplication::translate("Darkeye", "确认恢复"), QCoreApplication::translate("Darkeye", "是否从云端下载并覆盖现有公共数据库？操作不可撤销！"), QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) return;
     const auto result = WebDavBackupService::restoreDatabaseBackup(m_publicDatabase, remotePath, QDir(m_paths.dataDirectory()).filePath(QStringLiteral("temp/webdav_restore")), settings);
-    if (result.succeeded) QMessageBox::information(operationDialogParent(this), QStringLiteral("恢复成功"), result.message);
-    else QMessageBox::critical(operationDialogParent(this), QStringLiteral("恢复失败"), result.message);
+    if (result.succeeded) QMessageBox::information(operationDialogParent(this), QCoreApplication::translate("Darkeye", "恢复成功"), result.message);
+    else QMessageBox::critical(operationDialogParent(this), QCoreApplication::translate("Darkeye", "恢复失败"), result.message);
 }
 
 SettingsDialog::SettingsDialog(ThemeService &themeService, const QActionGroup &shortcutActions,
@@ -1868,7 +1890,7 @@ SettingsDialog::SettingsDialog(ThemeService &themeService, const QActionGroup &s
       m_themeService(themeService)
 {
     setObjectName(QStringLiteral("SettingsDialog"));
-    setWindowTitle(QStringLiteral("设置"));
+    setWindowTitle(QCoreApplication::translate("Darkeye", "设置"));
     setAttribute(Qt::WA_TranslucentBackground);
     connect(&m_themeService, &ThemeService::themeChanged, this, [this] { update(); });
     const QSize screenSize = (parent ? parent->screen() : screen())->availableGeometry().size();
@@ -1893,40 +1915,101 @@ SettingsDialog::SettingsDialog(ThemeService &themeService, const QActionGroup &s
     QStringList shortcutLabels;
     for (const auto *action : shortcutActions.actions())
         shortcutLabels.append(action->text());
-    QStringList navigationLabels{navigationBarVisibilityLabel};
+    QStringList navigationLabels{QCoreApplication::translate("Darkeye", navigationBarVisibilityLabel)};
     for (const auto &item : navigationItems)
         navigationLabels.append(item.second);
     QStringList sidebarLabels;
     for (const auto &setting : sidebarSettings)
-        sidebarLabels.append(setting.label);
+        sidebarLabels.append(QCoreApplication::translate("Darkeye", setting.label));
 
     const QList<Section> sections = {
-        {QStringLiteral("常规"), m_commonPage, {QStringLiteral("主题"), QStringLiteral("主色")}},
-        {QStringLiteral("导航栏"), navigationPage, navigationLabels},
-        {QStringLiteral("边栏"), sidebarPage, sidebarLabels},
-        {QStringLiteral("作品过滤器"), new WorkFilterSettingsPage(themeService, paths.settingsFile(), this),
-         {QStringLiteral("初始范围"), QStringLiteral("初始排序"), QStringLiteral("初始过滤器添加绿色封面")}},
-        {QStringLiteral("视频"), videoPage,
-         QStringLiteral("本地播放器（可选）：|视频文件夹路径管理：|扫描本地视频提取番号并录入数据库|同步作品本地视频路径").split(u'|')},
+        {QCoreApplication::translate("Darkeye", "常规"), m_commonPage, {QCoreApplication::translate("Darkeye", "主题"), QCoreApplication::translate("Darkeye", "主色"), QCoreApplication::translate("Darkeye", "界面语言")}},
+        {QCoreApplication::translate("Darkeye", "导航栏"), navigationPage, navigationLabels},
+        {QCoreApplication::translate("Darkeye", "边栏"), sidebarPage, sidebarLabels},
+        {QCoreApplication::translate("Darkeye", "作品过滤器"), new WorkFilterSettingsPage(themeService, paths.settingsFile(), this),
+         {QCoreApplication::translate("Darkeye", "初始范围"), QCoreApplication::translate("Darkeye", "初始排序"), QCoreApplication::translate("Darkeye", "初始过滤器添加绿色封面")}},
+        {QCoreApplication::translate("Darkeye", "视频"), videoPage,
+         {QCoreApplication::translate("Darkeye", "本地播放器（可选）："),
+          QCoreApplication::translate("Darkeye", "视频文件夹路径管理："),
+          QCoreApplication::translate("Darkeye", "扫描本地视频提取番号并录入数据库"),
+          QCoreApplication::translate("Darkeye", "同步作品本地视频路径")}},
         {QStringLiteral("NFO"), nfoPage,
-         QStringLiteral("从视频路径扫描并导入 Jvedio NFO|从文件夹导入 Jvedio NFO|从 Jvedio NFO 导入作品|"
-                        "从视频路径扫描并导入 MDCZ NFO|从文件夹导入 MDCZ NFO|从 MDCZ NFO 导入作品").split(u'|')},
-        {QStringLiteral("外部信息服务"), crawlerPage,
-         QStringLiteral("作品 API 前缀|女优 API 前缀|图片下载 API|热门女优 API|接口规则|信息补充器可执行文件|"
-                        "打开软件自动启动信息补充器|信息服务器控制|运行状态").split(u'|')},
-        {QStringLiteral("外部翻译服务"), new TranslationSettingsPage(themeService, this),
-         QStringLiteral("翻译引擎|模型|Base URL|API Key|超时（秒）|重试次数|失败回退|测试输入|测试输出|"
-                        "测试翻译|llama-server|GGUF 模型|监听地址|运行模式|参数预设|上下文大小|GPU layers|"
-                        "threads|threads-batch|batch-size|ubatch-size|mlock|自动回填翻译配置|打开软件自动启动|"
-                        "命令预览|运行状态|日志输出").split(u'|')},
-        {QStringLiteral("数据库"), new DatabaseSettingsPage(publicDatabase, privateDatabase, paths, themeService, this),
-         QStringLiteral("公共数据库位置|私有数据库位置|数据库清理碎片|图片数据一致性检查|全量备份公共数据库|全量还原公共数据库|精简备份公共数据库|"
-                        "精简还原公共数据库|备份私有数据库|还原私有数据库|重建私有库与公共库的关联|启用 WebDAV|"
-                        "Profile|Base URL|Remote Root|超时(秒)|备份后自动上传|凭据管理|云端操作").split(u'|')},
-        {QStringLiteral("快捷键"), new ShortcutSettingsPage(paths.shortcutsFile(), shortcutActions, this), shortcutLabels},
-        {QStringLiteral("关于软件"), new AboutSettingsPage(themeService, this, paths),
-         QStringLiteral("检查更新|使用本地安装包更新…|自动检查更新并提醒（每周一次）|意见反馈|"
-                        "版本记录|数据目录（data-dir）|配置目录（config）|知识库目录（avwiki）|项目链接|参考项目").split(u'|')},
+         {QCoreApplication::translate("Darkeye", "从视频路径扫描并导入 Jvedio NFO"),
+          QCoreApplication::translate("Darkeye", "从文件夹导入 Jvedio NFO"),
+          QCoreApplication::translate("Darkeye", "从 Jvedio NFO 导入作品"),
+          QCoreApplication::translate("Darkeye", "从视频路径扫描并导入 MDCZ NFO"),
+          QCoreApplication::translate("Darkeye", "从文件夹导入 MDCZ NFO"),
+          QCoreApplication::translate("Darkeye", "从 MDCZ NFO 导入作品")}},
+        {QCoreApplication::translate("Darkeye", "外部信息服务"), crawlerPage,
+         {QCoreApplication::translate("Darkeye", "作品 API 前缀"),
+          QCoreApplication::translate("Darkeye", "女优 API 前缀"),
+          QCoreApplication::translate("Darkeye", "图片下载 API"),
+          QCoreApplication::translate("Darkeye", "热门女优 API"),
+          QCoreApplication::translate("Darkeye", "接口规则"),
+          QCoreApplication::translate("Darkeye", "信息补充器可执行文件"),
+          QCoreApplication::translate("Darkeye", "打开软件自动启动信息补充器"),
+          QCoreApplication::translate("Darkeye", "信息服务器控制"),
+          QCoreApplication::translate("Darkeye", "运行状态")}},
+        {QCoreApplication::translate("Darkeye", "外部翻译服务"), new TranslationSettingsPage(themeService, this),
+         {QCoreApplication::translate("Darkeye", "翻译引擎"),
+          QCoreApplication::translate("Darkeye", "模型"),
+          QStringLiteral("Base URL"),
+          QStringLiteral("API Key"),
+          QCoreApplication::translate("Darkeye", "超时（秒）"),
+          QCoreApplication::translate("Darkeye", "重试次数"),
+          QCoreApplication::translate("Darkeye", "失败回退"),
+          QCoreApplication::translate("Darkeye", "测试输入"),
+          QCoreApplication::translate("Darkeye", "测试输出"),
+          QCoreApplication::translate("Darkeye", "测试翻译"),
+          QStringLiteral("llama-server"),
+          QCoreApplication::translate("Darkeye", "GGUF 模型"),
+          QCoreApplication::translate("Darkeye", "监听地址"),
+          QCoreApplication::translate("Darkeye", "运行模式"),
+          QCoreApplication::translate("Darkeye", "参数预设"),
+          QCoreApplication::translate("Darkeye", "上下文大小"),
+          QStringLiteral("GPU layers"),
+          QStringLiteral("threads"),
+          QStringLiteral("threads-batch"),
+          QStringLiteral("batch-size"),
+          QStringLiteral("ubatch-size"),
+          QStringLiteral("mlock"),
+          QCoreApplication::translate("Darkeye", "自动回填翻译配置"),
+          QCoreApplication::translate("Darkeye", "打开软件自动启动"),
+          QCoreApplication::translate("Darkeye", "命令预览"),
+          QCoreApplication::translate("Darkeye", "运行状态"),
+          QCoreApplication::translate("Darkeye", "日志输出")}},
+        {QCoreApplication::translate("Darkeye", "数据库"), new DatabaseSettingsPage(publicDatabase, privateDatabase, paths, themeService, this),
+         {QCoreApplication::translate("Darkeye", "公共数据库位置"),
+          QCoreApplication::translate("Darkeye", "私有数据库位置"),
+          QCoreApplication::translate("Darkeye", "数据库清理碎片"),
+          QCoreApplication::translate("Darkeye", "图片数据一致性检查"),
+          QCoreApplication::translate("Darkeye", "全量备份公共数据库"),
+          QCoreApplication::translate("Darkeye", "全量还原公共数据库"),
+          QCoreApplication::translate("Darkeye", "精简备份公共数据库"),
+          QCoreApplication::translate("Darkeye", "精简还原公共数据库"),
+          QCoreApplication::translate("Darkeye", "备份私有数据库"),
+          QCoreApplication::translate("Darkeye", "还原私有数据库"),
+          QCoreApplication::translate("Darkeye", "重建私有库与公共库的关联"),
+          QCoreApplication::translate("Darkeye", "启用 WebDAV"),
+          QStringLiteral("Profile"),
+          QStringLiteral("Base URL"),
+          QStringLiteral("Remote Root"),
+          QCoreApplication::translate("Darkeye", "超时(秒)"),
+          QCoreApplication::translate("Darkeye", "备份后自动上传"),
+          QCoreApplication::translate("Darkeye", "凭据管理"),
+          QCoreApplication::translate("Darkeye", "云端操作")}},
+        {QCoreApplication::translate("Darkeye", "快捷键"), new ShortcutSettingsPage(paths.shortcutsFile(), shortcutActions, this), shortcutLabels},
+        {QCoreApplication::translate("Darkeye", "关于软件"), new AboutSettingsPage(themeService, this, paths),
+         {QCoreApplication::translate("Darkeye", "检查更新"),
+          QCoreApplication::translate("Darkeye", "使用本地安装包更新…"),
+          QCoreApplication::translate("Darkeye", "自动检查更新并提醒（每周一次）"),
+          QCoreApplication::translate("Darkeye", "意见反馈"),
+          QCoreApplication::translate("Darkeye", "版本记录"),
+          QCoreApplication::translate("Darkeye", "数据目录（data-dir）"),
+          QCoreApplication::translate("Darkeye", "配置目录（config）"),
+          QCoreApplication::translate("Darkeye", "知识库目录（avwiki）"),
+          QCoreApplication::translate("Darkeye", "项目链接"),
+          QCoreApplication::translate("Darkeye", "参考项目")}},
     };
 
     auto *layout = new QHBoxLayout(this);
@@ -1938,17 +2021,17 @@ SettingsDialog::SettingsDialog(ThemeService &themeService, const QActionGroup &s
     auto *sidebarLayout = new QVBoxLayout(sidebar);
     sidebarLayout->setContentsMargins(0, 0, 0, 0);
     auto *search = new DesignLineEdit(sidebar);
-    search->setAccessibleName(QStringLiteral("搜索设置"));
-    search->setPlaceholderText(QStringLiteral("搜索设置"));
+    search->setAccessibleName(QCoreApplication::translate("Darkeye", "搜索设置"));
+    search->setPlaceholderText(QCoreApplication::translate("Darkeye", "搜索设置"));
     search->setClearButtonEnabled(true);
     sidebarLayout->addWidget(search);
 
     auto *menu = new QListWidget(sidebar);
     menu->setObjectName(QStringLiteral("DesignListWidget"));
-    menu->setAccessibleName(QStringLiteral("设置分类与搜索结果"));
+    menu->setAccessibleName(QCoreApplication::translate("Darkeye", "设置分类与搜索结果"));
     menu->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     sidebarLayout->addWidget(menu, 1);
-    auto *empty = new DesignLabel(QStringLiteral("未找到匹配的设置"), sidebar);
+    auto *empty = new DesignLabel(QCoreApplication::translate("Darkeye", "未找到匹配的设置"), sidebar);
     empty->setAlignment(Qt::AlignCenter);
     sidebarLayout->addWidget(empty, 1);
     layout->addWidget(sidebar);
@@ -1956,7 +2039,7 @@ SettingsDialog::SettingsDialog(ThemeService &themeService, const QActionGroup &s
     auto *content = new QVBoxLayout;
     auto *title = new DesignLabel(sections.first().title, this);
     title->setObjectName(QStringLiteral("DesignModalTitle"));
-    auto *closeButton = new IconButton(QStringLiteral("x"), QStringLiteral("关闭设置"),
+    auto *closeButton = new IconButton(QStringLiteral("x"), QCoreApplication::translate("Darkeye", "关闭设置"),
                                        &themeService, this);
     closeButton->setButtonPixelSize(28);
     closeButton->setIconPixelSize(20);
@@ -2093,8 +2176,9 @@ QMap<QString, QString> SettingsDialog::workspaceCommands()
 {
     QMap<QString, QString> commands;
     for (const auto &command : settingsCommands) {
-        const QString title = &command.pageType == &DatabaseSettingsPage::staticMetaObject
-            ? QStringLiteral("数据库运维 · ") + command.title : command.title;
+        QString title = QCoreApplication::translate("Darkeye", command.title);
+        if (&command.pageType == &DatabaseSettingsPage::staticMetaObject)
+            title.prepend(QCoreApplication::translate("Darkeye", "数据库运维 · "));
         commands.insert(QString(workspaceCommandPrefix) + QLatin1StringView(command.id), title);
     }
     return commands;

@@ -6,6 +6,7 @@
 #include "darkeye_ui/components/VerticalText.h"
 #include "darkeye_ui/theme/ChamferPath.h"
 #include "darkeye_ui/theme/ThemeService.h"
+#include <QCoreApplication>
 #include <QDateTime>
 #include <QEvent>
 #include <QFontMetrics>
@@ -417,12 +418,12 @@ WorkTagSelector::WorkTagSelector(const QList<TagOption> &tags, ThemeService *the
     root->setRowStretch(1, 1);
     m_selectedView = new TagGraphicsView(this);
     m_selectedView->setObjectName(QStringLiteral("WorkTagList"));
-    m_selectedView->setToolTip(QStringLiteral("点击已选标签可移除"));
+    m_selectedView->setToolTip(QCoreApplication::translate("Darkeye", "点击已选标签可移除"));
     m_selectedFlow = new TagFlowScene(selectedContentWidth(m_selectedColumns), m_selectedView, m_selectedColumns);
     m_selectedFlow->setObjectName(QStringLiteral("WorkSelectedTagFlow"));
     m_selectedView->setScene(m_selectedFlow);
     applyViewStyle(m_selectedView);
-    m_selectedFlow->addCard(new TagCard(-1, QStringLiteral("作品标签"), {}, themes, {}, true));
+    m_selectedFlow->addCard(new TagCard(-1, QCoreApplication::translate("Darkeye", "作品标签"), {}, themes, {}, true));
     root->addWidget(m_selectedView, 1, 0);
 
     auto *bar = new QWidget(this);
@@ -433,8 +434,8 @@ WorkTagSelector::WorkTagSelector(const QList<TagOption> &tags, ThemeService *the
     auto *reload = new RotateButton(QStringLiteral("refresh_cw"), themes, bar);
     clear->setProperty("workControlId", QStringLiteral("WorkTagClearButton"));
     reload->setProperty("workControlId", QStringLiteral("WorkTagReloadButton"));
-    clear->setToolTip(QStringLiteral("清空已选标签"));
-    reload->setToolTip(QStringLiteral("重新加载标签"));
+    clear->setToolTip(QCoreApplication::translate("Darkeye", "清空已选标签"));
+    reload->setToolTip(QCoreApplication::translate("Darkeye", "重新加载标签"));
     clear->setButtonPixelSize(24);
     clear->setIconPixelSize(24);
     reload->setButtonPixelSize(24);
@@ -442,20 +443,20 @@ WorkTagSelector::WorkTagSelector(const QList<TagOption> &tags, ThemeService *the
     m_search = new DesignLineEdit(bar);
     // Keep the design-system object name: Python's MyLineEdit inherits it too.
     m_search->setProperty("workControlId", QStringLiteral("WorkTagSearch"));
-    m_search->setPlaceholderText(QStringLiteral("搜索"));
+    m_search->setPlaceholderText(QCoreApplication::translate("Darkeye", "搜索"));
     m_search->setClearButtonEnabled(true);
     m_search->setMinimumWidth(50);
     m_search->setMaximumWidth(110);
     m_search->installEventFilter(this);
-    m_searchResult = new DesignLabel(QStringLiteral("无搜索结果"), bar);
+    m_searchResult = new DesignLabel(QCoreApplication::translate("Darkeye", "无搜索结果"), bar);
     m_searchResult->setProperty("workControlId", QStringLiteral("WorkTagSearchResult"));
     m_searchResult->setFixedWidth(70);
     m_searchPrevious = new IconButton(QStringLiteral("arrow_up"), themes, bar);
     m_searchNext = new IconButton(QStringLiteral("arrow_down"), themes, bar);
     m_searchPrevious->setProperty("workControlId", QStringLiteral("WorkTagSearchPrevious"));
     m_searchNext->setProperty("workControlId", QStringLiteral("WorkTagSearchNext"));
-    m_searchPrevious->setToolTip(QStringLiteral("向前搜索(Shift+Enter)"));
-    m_searchNext->setToolTip(QStringLiteral("向后搜索(Enter)"));
+    m_searchPrevious->setToolTip(QCoreApplication::translate("Darkeye", "向前搜索(Shift+Enter)"));
+    m_searchNext->setToolTip(QCoreApplication::translate("Darkeye", "向后搜索(Enter)"));
     m_searchPrevious->setEnabled(false);
     m_searchNext->setEnabled(false);
     m_searchPrevious->setButtonPixelSize(24);
@@ -636,8 +637,8 @@ void WorkTagSelector::setTagSelected(qint64 id, bool selected, bool switchTab)
             const TagOption *s = tagById(sid);
             if (s && s->mutexGroup == t->mutexGroup)
             {
-                QMessageBox::warning(this, QStringLiteral("标签冲突"),
-                                     QStringLiteral("标签 <b>'%1'</b> 与已选标签 <b>'%2'</b> "
+                QMessageBox::warning(this, QCoreApplication::translate("Darkeye", "标签冲突"),
+                                     QCoreApplication::translate("Darkeye", "标签 <b>'%1'</b> 与已选标签 <b>'%2'</b> "
                                                     "互斥！<br><br>请先移除冲突标签再添加。")
                                          .arg(t->name, s->name));
                 return;
@@ -696,9 +697,9 @@ void WorkTagSelector::rebuildSearch(const QString &s)
     bool ok = !m_searchMatches.isEmpty();
     m_searchPrevious->setEnabled(ok);
     m_searchNext->setEnabled(ok);
-    m_searchResult->setText(ok            ? QStringLiteral("找到 %1 个结果").arg(m_searchMatches.size())
-                            : n.isEmpty() ? QStringLiteral("无搜索结果")
-                                          : QStringLiteral("无匹配结果"));
+    m_searchResult->setText(ok            ? QCoreApplication::translate("Darkeye", "找到 %1 个结果").arg(m_searchMatches.size())
+                            : n.isEmpty() ? QCoreApplication::translate("Darkeye", "无搜索结果")
+                                          : QCoreApplication::translate("Darkeye", "无匹配结果"));
     if (ok)
         navigateSearch(1);
 }
@@ -714,7 +715,7 @@ void WorkTagSelector::showSearchResult()
     if (m_searchIndex < 0)
         return;
     qint64 id = m_searchMatches[m_searchIndex];
-    m_searchResult->setText(QStringLiteral("结果 %1/%2").arg(m_searchIndex + 1).arg(m_searchMatches.size()));
+    m_searchResult->setText(QCoreApplication::translate("Darkeye", "结果 %1/%2").arg(m_searchIndex + 1).arg(m_searchMatches.size()));
     if (auto *c = m_selectedItems.value(id))
     {
         m_selectedView->centerOn(c);

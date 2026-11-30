@@ -1,11 +1,14 @@
 #include "cover_maker/CoverEditor.h"
 #include "cover_maker/UpscaleClient.h"
+#include "cover_maker/UpscaleService.h"
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QBuffer>
+#include <QScopeGuard>
 #include <QTimer>
 #include <QToolButton>
 #include <QMimeData>
+#include <QMessageBox>
 #include <QDragEnterEvent>
 #include <QDropEvent>
 #include <QWheelEvent>
@@ -41,18 +44,18 @@ private slots:
         auto *right=editor.findChild<QPushButton *>(QStringLiteral("fitImageRight"));
         QVERIFY(left);QVERIFY(right);
         left->click();
-        QCOMPARE(editor.document().imageLayers[0].frame,QRectF(0,-1./3,.5,5./3));
+        QCOMPARE(editor.document().imageLayers[0].frame,QRectF(.15,1./6,.2,2./3));
         QCOMPARE(editor.document().imageLayers[0].crop,QRectF(0,0,1,1));
         QCOMPARE(editor.document().imageLayers[0].z,baseline.imageLayers[0].z);
         editor.undoStack()->undo();QVERIFY(editor.document()==baseline);
         editor.setGuideLines({.4,.6});
         right->click();
         const auto fitted=editor.document().imageLayers[0];
-        QCOMPARE(fitted.frame.x(),.6);QCOMPARE(fitted.frame.width(),.4);
+        QCOMPARE(fitted.frame.x(),.7);QCOMPARE(fitted.frame.width(),.2);
         QCOMPARE(fitted.frame.center().y(),.5);
         const auto pixels=imageLayerRect(fitted,d.outputSize);
         QVERIFY(qAbs(pixels.height()/pixels.width()-2)<1e-9);
-        left->click();QCOMPARE(editor.document().imageLayers[0].frame.width(),.4);
+        left->click();QCOMPARE(editor.document().imageLayers[0].frame.width(),.2);
     }
     void wheelZoomsViewWithoutEditingImage() {
         CoverEditor editor;CoverDocument d;d.outputSize={600,900};d.editableImageLayers=true;
@@ -97,6 +100,52 @@ private slots:
         QCOMPARE(done.count(),1);const auto result=qvariant_cast<QImage>(done[0][0]);
         QCOMPARE(result.size(),QSize(32,24));QCOMPARE(qAlpha(result.pixel(0,0)),97);
     }
+    void upscaleManagedService() {
+        const auto executable = qEnvironmentVariable("DARKEYE_SR_TEST_EXECUTABLE");
+        if (executable.isEmpty())
+            QSKIP("Set DARKEYE_SR_TEST_EXECUTABLE to test a packaged SRkit executable");
+
+        QTcpServer reservation;
+        QVERIFY(reservation.listen(QHostAddress::LocalHost));
+        const auto endpoint = QStringLiteral("http://127.0.0.1:%1/v1/upscale").arg(reservation.serverPort());
+        reservation.close();
+
+        auto &service = UpscaleService::instance();
+        const auto previousExecutable = UpscaleService::executable();
+        const auto previousUrl = qgetenv("DARKEYE_SR_URL");
+        const auto restore = qScopeGuard([&] {
+            service.stop();
+            UpscaleService::setExecutable(previousExecutable);
+            if (previousUrl.isNull()) qunsetenv("DARKEYE_SR_URL");
+            else qputenv("DARKEYE_SR_URL", previousUrl);
+        });
+        qputenv("DARKEYE_SR_URL", endpoint.toUtf8());
+        UpscaleService::setExecutable(executable);
+
+        service.start();
+        QTRY_COMPARE_WITH_TIMEOUT(service.connectionStatus(), QStringLiteral("已连接 · 服务就绪"), 20000);
+        QVERIFY(service.managesProcess());
+        const auto runningStatus = service.processStatus();
+        service.start();
+        QCOMPARE(service.processStatus(), runningStatus);
+
+        UpscaleClient client;
+        QSignalSpy done(&client, &UpscaleClient::completed);
+        QSignalSpy failed(&client, &UpscaleClient::failed);
+        QImage image(16, 12, QImage::Format_ARGB32);
+        image.fill(QColor(100, 70, 40, 97));
+        client.start(QUrl(endpoint), qEnvironmentVariable("SRKIT_TOKEN"), image);
+        QTRY_VERIFY_WITH_TIMEOUT(!client.busy(), 45000);
+        QVERIFY2(failed.isEmpty(), failed.isEmpty() ? "" : qPrintable(failed[0][0].toString()));
+        QCOMPARE(done.count(), 1);
+        QCOMPARE(qvariant_cast<QImage>(done[0][0]).size(), QSize(32, 24));
+
+        service.stop();
+        QVERIFY(!service.managesProcess());
+        service.checkConnection();
+        QTRY_VERIFY(service.connectionStatus().startsWith(QStringLiteral("无法连接")));
+    }
+
     void upscaleHttpContract_data() {
         QTest::addColumn<int>("status");QTest::addColumn<bool>("wrongSize");
         QTest::newRow("png")<<200<<false;QTest::newRow("bad-size")<<200<<true;QTest::newRow("service-error")<<503<<false;
@@ -127,7 +176,13 @@ private slots:
         if(status==200 && !wrongSize){QCOMPARE(done.count(),1);QCOMPARE(failed.count(),0);QCOMPARE(qvariant_cast<QImage>(done[0][0]),result);}
         else{QCOMPARE(done.count(),0);QCOMPARE(failed.count(),1);if(status==503)QCOMPARE(failed[0][0].toString(),QStringLiteral("Engine unavailable"));}
     }
+    void upscaleEditorPreservesLayoutAndUndo_data() {
+        QTest::addColumn<bool>("editWhileWaiting");
+        QTest::newRow("unchanged") << false;
+        QTest::newRow("edit-and-duplicate") << true;
+    }
     void upscaleEditorPreservesLayoutAndUndo() {
+        QFETCH(bool, editWhileWaiting);
         QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost));QByteArray request;
         QImage enhanced(24,16,QImage::Format_ARGB32);enhanced.fill(Qt::green);QByteArray png;QBuffer output(&png);output.open(QIODevice::WriteOnly);QVERIFY(enhanced.save(&output,"PNG"));
         connect(&server,&QTcpServer::newConnection,this,[&]{
@@ -140,14 +195,63 @@ private slots:
             });
         });
         const auto previous=qgetenv("DARKEYE_SR_URL");qputenv("DARKEYE_SR_URL",QStringLiteral("http://127.0.0.1:%1/v1/upscale").arg(server.serverPort()).toUtf8());
-        CoverEditor editor;if(previous.isNull())qunsetenv("DARKEYE_SR_URL");else qputenv("DARKEYE_SR_URL",previous);
-        CoverDocument document;document.editableImageLayers=true;ImageLayer layer;layer.image=QImage(12,8,QImage::Format_ARGB32);layer.image.fill(Qt::red);layer.frame={.2,.3,.4,.5};layer.crop={.1,.2,.7,.6};document.imageLayers.append(layer);editor.setDocument(document);const auto baseline=editor.document();
-        QTimer::singleShot(0,[]{if(auto *dialog=qobject_cast<QDialog *>(QApplication::activeModalWidget()))dialog->accept();});
+        const auto restoreUrl = qScopeGuard([&] {
+            if (previous.isNull()) qunsetenv("DARKEYE_SR_URL");
+            else qputenv("DARKEYE_SR_URL", previous);
+        });
+        CoverEditor editor;
+        CoverDocument document;
+        document.outputSize = {60, 40};
+        document.editableImageLayers = true;
+        ImageLayer layer;
+        layer.image = QImage(12, 8, QImage::Format_ARGB32);
+        layer.image.fill(Qt::red);
+        layer.frame = {.2, .3, .1, .1};
+        layer.crop = {.1, .2, .5, .5};
+        document.imageLayers.append(layer);
+        editor.setDocument(document);
+        const auto baseline = editor.document();
+        auto *enlarge = editor.findChild<QPushButton *>(QStringLiteral("enlargeImage"));
+        QVERIFY(enlarge);
+        enlarge->click();
+        QCOMPARE(editor.document(), baseline);
+        auto *upscale = editor.findChild<UpscaleClient *>();
+        QVERIFY(upscale);
         editor.findChild<QPushButton *>(QStringLiteral("upscaleImage"))->click();
-        QTRY_COMPARE_WITH_TIMEOUT(editor.document().imageLayers[0].image.size(),QSize(24,16),5000);
-        QCOMPARE(editor.document().imageLayers[0].frame,layer.frame);QCOMPARE(editor.document().imageLayers[0].crop,layer.crop);
-        QCOMPARE(editor.undoStack()->count(),1);editor.undoStack()->undo();QCOMPARE(editor.document(),baseline);
-        editor.undoStack()->redo();QCOMPARE(editor.document().imageLayers[0].image,enhanced);
+        QVERIFY(upscale->busy());
+        auto expected = baseline;
+        if (editWhileWaiting) {
+            editor.findChild<QPushButton *>(QStringLiteral("fitImageRight"))->click();
+            editor.findChild<QPushButton *>(QStringLiteral("duplicateLayer"))->click();
+            QCOMPARE(editor.document().imageLayers.size(), 2);
+            QVERIFY(editor.document().imageLayers[0].frame != layer.frame);
+            expected = editor.document();
+            QSignalSpy completed(upscale, &UpscaleClient::completed);
+            editor.findChild<QPushButton *>(QStringLiteral("cropImage"))->click();
+            QTimer::singleShot(2000, &editor, [] {
+                if (auto *message = qobject_cast<QMessageBox *>(QApplication::activeModalWidget()))
+                    message->accept();
+            });
+            QTRY_COMPARE(completed.count(), 1);
+            QCOMPARE(editor.document().imageLayers[0].image, layer.image);
+            editor.findChild<QPushButton *>(QStringLiteral("cancelCrop"))->click();
+        }
+
+        QTRY_COMPARE_WITH_TIMEOUT(editor.document().imageLayers[0].image, enhanced, 5000);
+        auto enhancedDocument = expected;
+        enhancedDocument.imageLayers[0].image = enhanced;
+        QCOMPARE(editor.document(), enhancedDocument);
+        QCOMPARE(editor.undoStack()->count(), editWhileWaiting ? 3 : 1);
+        editor.undoStack()->undo();
+        QCOMPARE(editor.document(), expected);
+        editor.undoStack()->redo();
+        QCOMPARE(editor.document(), enhancedDocument);
+        if (editWhileWaiting)
+            return;
+        for (int i = 0; i < 12; ++i)
+            enlarge->click();
+        QCOMPARE(imageLayerRect(editor.document().imageLayers[0], document.outputSize).size(),
+                 QSizeF(12, 8));
     }
     void upscaleCancellationAndEndpoint() {
         QVERIFY(UpscaleClient::validEndpoint(QUrl("https://example.com/v1/upscale")));
@@ -242,7 +346,8 @@ private slots:
         QDropEvent drop(point,Qt::CopyAction,&mime,Qt::LeftButton,Qt::NoModifier);QApplication::sendEvent(canvas,&drop);QVERIFY(drop.isAccepted());
         QCOMPARE(editor.document().imageLayers.size(),1);QCOMPARE(editor.undoStack()->count(),1);
         const auto rect=imageLayerRect(editor.document().imageLayers[0],d.outputSize);
-        QVERIFY(qAbs(rect.width()/rect.height()-2)<.001);QVERIFY(qAbs(editor.document().imageLayers[0].frame.center().x()-.5)<.01);
+        QCOMPARE(rect.size(), QSizeF(source.size()));
+        QVERIFY(qAbs(editor.document().imageLayers[0].frame.center().x()-.5)<.01);
         editor.undoStack()->undo();QVERIFY(editor.document().imageLayers.isEmpty());editor.undoStack()->redo();QCOMPARE(editor.document().imageLayers.size(),1);
         editor.findChild<QPushButton *>(QStringLiteral("addText"))->click();
         auto *inlineText=editor.findChild<QPlainTextEdit *>(QStringLiteral("inlineTextEditor"));QVERIFY(inlineText);QVERIFY(inlineText->isVisible());
@@ -452,13 +557,22 @@ private slots:
         }
         QTest::mouseMove(canvas,center);
         QCOMPARE(canvas->cursor().shape(),Qt::OpenHandCursor);
-        const QPoint corner=(topLeft+QPointF(before.frame.right()*display.width(),before.frame.bottom()*display.height())).toPoint();
-        QTest::mousePress(canvas,Qt::LeftButton,Qt::NoModifier,corner);
-        QTest::mouseMove(canvas,corner+QPoint(25,25));
-        QTest::mouseRelease(canvas,Qt::LeftButton,Qt::NoModifier,corner+QPoint(25,25));
-        const auto resized=editor.document().imageLayers[0].frame;
-        QVERIFY(resized.width()>before.frame.width());
-        QVERIFY(qAbs(resized.width()/resized.height()-before.frame.width()/before.frame.height())<.0001);
+        const auto screenCorner = [&](const QRectF &frame) {
+            return (topLeft + QPointF(frame.right() * display.width(), frame.bottom() * display.height())).toPoint();
+        };
+        auto corner = screenCorner(before.frame);
+        QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, corner);
+        QTest::mouseMove(canvas, corner - QPoint(30, 15));
+        QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, corner - QPoint(30, 15));
+        const auto shrunk = editor.document().imageLayers[0].frame;
+        QVERIFY(shrunk.width() < before.frame.width());
+
+        corner = screenCorner(shrunk);
+        QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, corner);
+        QTest::mouseMove(canvas, corner + QPoint(60, 30));
+        QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, corner + QPoint(60, 30));
+        const auto resized = imageLayerRect(editor.document().imageLayers[0], d.outputSize);
+        QCOMPARE(resized.size(), QSizeF(source.size()));
         auto *crop=editor.findChild<QPushButton *>(QStringLiteral("cropImage"));QVERIFY(crop);
         const auto cropBefore=editor.document();const int historyBeforeCrop=editor.undoStack()->count();
         crop->click();QVERIFY(!QApplication::activeModalWidget());
@@ -500,8 +614,7 @@ private slots:
         auto *reset=editor.findChild<QPushButton *>(QStringLiteral("resetImage"));QVERIFY(reset);reset->click();
         QCOMPARE(editor.document().imageLayers[0].crop,QRectF(0,0,1,1));
         const auto fitted=imageLayerRect(editor.document().imageLayers[0],d.outputSize);
-        QCOMPARE(fitted.width(),qreal(d.outputSize.width()));
-        QCOMPARE(fitted.height(),qreal(300));
+        QCOMPARE(fitted.size(), QSizeF(source.size()));
         QCOMPARE(fitted.center(),QPointF(300,450));
         auto *remove=editor.findChild<QPushButton *>(QStringLiteral("removeImage"));QVERIFY(remove);remove->click();
         const auto saved=editor.document();editor.setDocument(saved);QVERIFY(editor.document().imageLayers.isEmpty());
@@ -564,11 +677,10 @@ private slots:
     }
     void sleeveSeamsAndPanelIsolation() {
         SleeveDocument d;
-        QCOMPARE(d.outputSize(), QSize(3200,2160));
-        const qreal uBackEnd = qreal(d.backWidth) / d.outputSize().width();
-        const qreal uSpineEnd = qreal(d.backWidth + d.spineWidth) / d.outputSize().width();
-        QVERIFY(qAbs(uBackEnd - .4766346) < 1. / 3200);
-        QVERIFY(qAbs(uSpineEnd - .5252864) < 1. / 3200);
+        QCOMPARE(d.outputSize(), QSize(2184,1468));
+        QCOMPARE(panelRect(d, 0), QRectF(0, 0, 1035, 1468));
+        QCOMPARE(panelRect(d, 1), QRectF(1035, 0, 114, 1468));
+        QCOMPARE(panelRect(d, 2), QRectF(1149, 0, 1035, 1468));
         d.backWidth = 120; d.spineWidth = 15; d.frontWidth = 125; d.height = 180;
         const QColor colors[] = {Qt::red, Qt::green, Qt::blue};
         for (int i = 0; i < 3; ++i) d.panels[i].backgroundColor = colors[i];
@@ -608,15 +720,15 @@ private slots:
         QTimer::singleShot(0,[&]{
             auto *dialog=qobject_cast<QDialog *>(QApplication::activeModalWidget());QVERIFY(dialog);
             auto *width=dialog->findChild<QSpinBox *>(QStringLiteral("sleeveDimension1"));QVERIFY(width);
-            width->setValue(200);QCOMPARE(editor.document().spineWidth,156);
+            width->setValue(200);QCOMPARE(editor.document().spineWidth,d.spineWidth);
             const auto snapshot=qEnvironmentVariable("DARKEYE_SETTINGS_SNAPSHOT");
             if(!snapshot.isEmpty())QVERIFY(dialog->grab().save(snapshot));
             dialog->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->click();
         });
         settings->click();
         QCOMPARE(editor.document().spineWidth,200);
-        QCOMPARE(editor.document().composition.outputSize,QSize(3244,2160));
-        composition->undoStack()->undo();QCOMPARE(editor.document().spineWidth,156);
+        QCOMPARE(editor.document().composition.outputSize,QSize(2270,1468));
+        composition->undoStack()->undo();QCOMPARE(editor.document().spineWidth,d.spineWidth);
         composition->undoStack()->redo();QCOMPARE(editor.document().spineWidth,200);
         QCOMPARE(editor.document().panels[0].title,d.panels[0].title);
         QTimer::singleShot(0,[&]{
@@ -624,7 +736,7 @@ private slots:
             auto *width=dialog->findChild<QSpinBox *>(QStringLiteral("sleeveDimension1"));QVERIFY(width);
             width->setValue(8192);QVERIFY(!dialog->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->isEnabled());
             dialog->findChild<QPushButton *>(QStringLiteral("restoreSleeveDimensions"))->click();
-            QCOMPARE(width->value(),156);
+            QCOMPARE(width->value(),d.spineWidth);
             dialog->reject();
         });
         settings->click();QCOMPARE(editor.document().spineWidth,200);

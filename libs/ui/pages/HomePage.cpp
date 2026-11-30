@@ -1,3 +1,4 @@
+#include "utils/MediaUtils.h"
 #include "ui/pages/HomePage.h"
 #include "ui/pages/PageScrollArea.h"
 
@@ -10,7 +11,6 @@
 #include "darkeye_ui/components/ToastNotification.h"
 
 #include <QCoreApplication>
-#include <QDir>
 #include <QFileInfo>
 #include <QGridLayout>
 #include <QHBoxLayout>
@@ -52,7 +52,7 @@ void HomePage::lazyLoad()
     root->addLayout(bar, 0, 0, Qt::AlignTop);
     reload->raise();
     connect(reload, &QPushButton::clicked, this, &HomePage::refresh);
-    connect(m_view, &ShopSceneWidget::coverCapacityChanged, this, &HomePage::loadCovers);
+    connect(m_view, &ShopSceneWidget::coverCapacityChanged, this, &HomePage::refreshCovers);
     connect(m_view, &ShopSceneWidget::coverClicked, this, &HomePage::openCover);
     connect(m_view, &ShopSceneWidget::sceneError, this, [this](const QString &message) {
         ToastNotification::showMessage(window(), message, ToastNotification::Level::Error);
@@ -87,10 +87,10 @@ void HomePage::refresh()
 {
     m_search.randomSeed = QRandomGenerator::global()->generate();
     m_search.randomSeed2 = QRandomGenerator::global()->generate();
-    loadCovers();
+    refreshCovers();
 }
 
-void HomePage::loadCovers()
+void HomePage::refreshCovers()
 {
     m_search.limit = m_view->coverCapacity();
     if (m_search.limit == 0) return;
@@ -106,8 +106,8 @@ void HomePage::loadCovers()
     QStringList textures;
     for (const WorkSummary &work : m_works)
     {
-        const QString path = QDir(m_coverDirectory).filePath(work.imageUrl);
-        textures.append(!work.imageUrl.isEmpty() && QFileInfo::exists(path)
+        const QString path = utils::preferredCoverPath(m_coverDirectory, work.imageUrl, work.image2Url);
+        textures.append(!path.isEmpty() && QFileInfo::exists(path)
             ? path : QString());
     }
     m_view->setCoverPaths(textures);

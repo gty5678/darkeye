@@ -511,7 +511,7 @@ std::optional<PersonDetails> PersonRepository::findDetails(PersonKind kind, qint
     works.prepare(QStringLiteral("SELECT work.work_id,work.serial_number,work.cn_title,"
                                  "work.release_date,work.image_url,wtr.tag_id,"
                                  "CASE WHEN (SELECT cn_name FROM maker WHERE maker_id=p.maker_id) "
-                                 " IS NULL THEN 0 ELSE 1 END "
+                                 " IS NULL THEN 0 ELSE 1 END,work.image2_url "
                                  "FROM work JOIN %1 relation "
                                  "ON relation.work_id=work.work_id "
                                  "LEFT JOIN work_tag_relation wtr ON wtr.work_id=work.work_id "
@@ -533,7 +533,7 @@ std::optional<PersonDetails> PersonRepository::findDetails(PersonKind kind, qint
         details.works.append({works.value(0).toLongLong(), works.value(1).toString(),
                               works.value(2).toString(), works.value(3).toString(),
                               works.value(4).toString(), works.value(5).toInt(),
-                              works.value(6).toBool()});
+                              works.value(6).toBool(), works.value(7).toString()});
     }
     return details;
 }

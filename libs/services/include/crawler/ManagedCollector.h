@@ -2,6 +2,7 @@
 
 #include <QHash>
 #include <QObject>
+#include <QUrl>
 
 class QProcess;
 
@@ -35,6 +36,8 @@ private:
     QHash<qint64, QString> m_detachedExecutables;
 };
 
+QString collectorBridgeUrl(const QUrl &workApi);
+QUrl collectorProbeUrl(const QUrl &workApi);
 ManagedCollector &collectorRuntime();
 
 } // namespace darkeye

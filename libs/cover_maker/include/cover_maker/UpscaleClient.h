@@ -13,6 +13,9 @@ public:
     void start(const QUrl &url, const QString &token, const QImage &image);
     void cancel();
     static bool validEndpoint(const QUrl &url);
+    static QString configuredUrl();
+    static QString configuredToken();
+    static void setConfiguration(const QString &url, const QString &token);
 signals:
     void completed(const QImage &image);
     void failed(const QString &message);

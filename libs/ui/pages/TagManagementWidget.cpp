@@ -11,6 +11,7 @@
 #include "darkeye_ui/components/TokenControls.h"
 #include "darkeye_ui/components/TokenViews.h"
 #include "ui/components/WorkTagSelector.h"
+#include "settings/Settings.h"
 
 #include <QCoreApplication>
 #include <QComboBox>
@@ -32,20 +33,38 @@ namespace darkeye
 {
 namespace
 {
+DesignComboBox *nameLanguageBox(QWidget *parent, const QString &language = {})
+{
+    auto *box = new DesignComboBox(parent);
+    box->addItem(QCoreApplication::translate("Darkeye", "未指定"));
+    box->addItem(QStringLiteral("简体中文"), QStringLiteral("zh_CN"));
+    box->addItem(QStringLiteral("繁體中文"), QStringLiteral("zh_TW"));
+    box->addItem(QStringLiteral("日本語"), QStringLiteral("ja"));
+    box->addItem(QStringLiteral("한국어"), QStringLiteral("ko"));
+    box->setCurrentIndex(qMax(0, box->findData(language)));
+    return box;
+}
+
 QList<TagOption> toTagOptions(const QList<TagRecord> &records)
 {
     QList<TagOption> options;
     options.reserve(records.size());
+    const QString language = settings::activeInterfaceLocale();
     for (const TagRecord &record : records)
     {
         TagOption option;
         option.id = record.id;
-        option.name = record.name;
+        option.name = record.displayName(language);
         option.typeName = record.typeName;
         option.color = record.color;
         option.detail = record.detail;
         option.mutexGroup = record.groupId.has_value() ? QString::number(*record.groupId) : QString();
         option.aliases = record.aliases;
+        if (option.name != record.name)
+        {
+            option.aliases.removeAll(option.name);
+            option.aliases.append(record.name);
+        }
         options.append(option);
     }
     return options;
@@ -84,6 +103,7 @@ void TagManagementWidget::buildUi()
     auto *editor = new TokenGroupBox(QCoreApplication::translate("Darkeye", "标签详情"), editorColumn);
     auto *form = new QFormLayout(editor);
     m_name = new DesignLineEdit(editor);
+    m_nameLanguage = nameLanguageBox(editor);
     m_type = new DesignComboBox(editor);
     m_color = new ColorPicker(QColor(QStringLiteral("#cccccc")), true, ColorPicker::Shape::Octagon,
                               editor);
@@ -105,6 +125,9 @@ void TagManagementWidget::buildUi()
     aliasLayout->addLayout(aliasButtons);
     m_aliases = new TokenTableWidget(aliasEditor);
     m_aliases->setObjectName(QStringLiteral("TagAliasTable"));
+    m_aliases->setColumnCount(2);
+    m_aliases->setHorizontalHeaderLabels({QCoreApplication::translate("Darkeye", "标签名字"),
+                                         QCoreApplication::translate("Darkeye", "名称语言")});
     m_aliases->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
     m_aliases->setSelectionBehavior(QAbstractItemView::SelectRows);
     m_aliases->setSelectionMode(QAbstractItemView::SingleSelection);
@@ -112,14 +135,9 @@ void TagManagementWidget::buildUi()
                               | QAbstractItemView::EditKeyPressed
                               | QAbstractItemView::AnyKeyPressed);
     aliasLayout->addWidget(m_aliases);
-    const auto appendAlias = [this]
+    const auto addAliasRow = [this]
     {
-        const int row = m_aliases->rowCount();
-        m_aliases->insertRow(row);
-        if (m_aliases->columnCount() == 0)
-            return;
-        auto *item = new QTableWidgetItem;
-        m_aliases->setItem(row, 0, item);
+        auto *item = appendAlias();
         m_aliases->setCurrentItem(item);
         m_aliases->scrollToBottom();
         m_aliases->editItem(item);
@@ -127,16 +145,20 @@ void TagManagementWidget::buildUi()
     const auto deleteAlias = [this]
     {
         if (!m_aliases->selectedItems().isEmpty())
+        {
             m_aliases->removeRow(m_aliases->currentRow());
+            updatePreview();
+        }
     };
-    connect(addAlias, &QPushButton::clicked, this, appendAlias);
+    connect(addAlias, &QPushButton::clicked, this, addAliasRow);
     connect(removeAlias, &QPushButton::clicked, this, deleteAlias);
-    connect(m_aliases, &TokenTableWidget::addRequested, this, appendAlias);
+    connect(m_aliases, &TokenTableWidget::addRequested, this, addAliasRow);
     connect(m_aliases, &TokenTableWidget::deleteRequested, this, deleteAlias);
     connect(m_aliases, &QTableWidget::itemSelectionChanged, removeAlias,
             [this, removeAlias]
             { removeAlias->setEnabled(!m_aliases->selectedItems().isEmpty()); });
     form->addRow(QCoreApplication::translate("Darkeye", "标签名字"), m_name);
+    form->addRow(QCoreApplication::translate("Darkeye", "名称语言"), m_nameLanguage);
     form->addRow(QCoreApplication::translate("Darkeye", "标签类型"), m_type);
     form->addRow(QCoreApplication::translate("Darkeye", "颜色"), m_color);
     form->addRow(QCoreApplication::translate("Darkeye", "细节"), m_detail);
@@ -200,6 +222,8 @@ void TagManagementWidget::buildUi()
     connect(redirectButton, &QPushButton::clicked, this,
             &TagManagementWidget::redirectSelectedTags);
     connect(m_name, &QLineEdit::textChanged, this, &TagManagementWidget::updatePreview);
+    connect(m_nameLanguage, &QComboBox::currentIndexChanged, this, &TagManagementWidget::updatePreview);
+    connect(m_aliases, &QTableWidget::itemChanged, this, &TagManagementWidget::updatePreview);
     connect(m_color, &ColorPicker::colorChanged, this, &TagManagementWidget::updatePreview);
     connect(m_detail, &QLineEdit::textChanged, this, &TagManagementWidget::updatePreview);
 }
@@ -268,20 +292,14 @@ void TagManagementWidget::selectTag(qint64 tagId)
     const TagRecord &record = *found;
     m_currentId = record.id;
     m_name->setText(record.name);
+    m_nameLanguage->setCurrentIndex(qMax(0, m_nameLanguage->findData(record.nameLanguage)));
     const int typeIndex = record.typeId.has_value() ? m_type->findData(*record.typeId) : 0;
     m_type->setCurrentIndex(typeIndex >= 0 ? typeIndex : 0);
     m_color->setColor(record.color);
     m_detail->setText(record.detail);
     m_aliases->setRowCount(0);
-    m_aliases->setColumnCount(record.aliases.isEmpty() ? 0 : 1);
-    if (!record.aliases.isEmpty())
-        m_aliases->setHorizontalHeaderLabels({QStringLiteral("tag_name")});
     for (const QString &alias : record.aliases)
-    {
-        const int row = m_aliases->rowCount();
-        m_aliases->insertRow(row);
-        m_aliases->setItem(row, 0, new QTableWidgetItem(alias));
-    }
+        appendAlias(alias, record.aliasLanguages.value(alias));
     updatePreview();
 }
 
@@ -290,11 +308,11 @@ void TagManagementWidget::beginNewTag()
     m_currentId = 0;
     m_tagSelector->clearSelection();
     m_name->clear();
+    m_nameLanguage->setCurrentIndex(0);
     m_type->setCurrentIndex(0);
     m_color->setColor(QStringLiteral("#cccccc"));
     m_detail->clear();
     m_aliases->setRowCount(0);
-    m_aliases->setColumnCount(0);
     updatePreview();
 }
 
@@ -449,7 +467,20 @@ void TagManagementWidget::openTagTypeManager()
 
 void TagManagementWidget::updatePreview()
 {
-    m_preview->setTag(m_name->text(), m_color->color(), m_detail->text());
+    const auto tag = editorRecord();
+    m_preview->setTag(tag.displayName(settings::activeInterfaceLocale()), tag.color, tag.detail);
+}
+
+QTableWidgetItem *TagManagementWidget::appendAlias(const QString &name, const QString &language)
+{
+    const int row = m_aliases->rowCount();
+    m_aliases->insertRow(row);
+    auto *item = new QTableWidgetItem(name);
+    auto *languageBox = nameLanguageBox(m_aliases, language);
+    m_aliases->setCellWidget(row, 1, languageBox);
+    m_aliases->setItem(row, 0, item);
+    connect(languageBox, &QComboBox::currentIndexChanged, this, &TagManagementWidget::updatePreview);
+    return item;
 }
 
 TagRecord TagManagementWidget::editorRecord() const
@@ -465,6 +496,7 @@ TagRecord TagManagementWidget::editorRecord() const
     }
     record.id = m_currentId;
     record.name = m_name->text();
+    record.nameLanguage = m_nameLanguage->currentData().toString();
     if (m_type->currentData().isValid())
         record.typeId = m_type->currentData().toLongLong();
     else
@@ -472,11 +504,17 @@ TagRecord TagManagementWidget::editorRecord() const
     record.color = m_color->color();
     record.detail = m_detail->text();
     record.aliases.clear();
+    record.aliasLanguages.clear();
     for (int row = 0; row < m_aliases->rowCount(); ++row)
     {
         const auto *item = m_aliases->item(row, 0);
-        if (item != nullptr && !item->text().trimmed().isEmpty())
-            record.aliases.append(item->text().trimmed());
+        if (item == nullptr || item->text().trimmed().isEmpty())
+            continue;
+        const QString alias = item->text().trimmed();
+        record.aliases.append(alias);
+        const auto *languageBox = qobject_cast<QComboBox *>(m_aliases->cellWidget(row, 1));
+        if (languageBox)
+            record.aliasLanguages.insert(alias, languageBox->currentData().toString());
     }
     return record;
 }

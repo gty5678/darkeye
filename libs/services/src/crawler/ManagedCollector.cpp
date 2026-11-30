@@ -218,6 +218,28 @@ bool ManagedCollector::isRunning() const noexcept
     return m_process->state() != QProcess::NotRunning;
 }
 
+QString collectorBridgeUrl(const QUrl &workApi)
+{
+    QUrl result = workApi;
+    QString path = result.path();
+    const QString suffix = QStringLiteral("/api/v1/work");
+    if (path.endsWith(suffix)) path.chop(suffix.size());
+    else path.clear();
+    result.setPath(path);
+    result.setQuery({});
+    result.setFragment({});
+    QString url = result.toString();
+    while (url.endsWith(u'/')) url.chop(1);
+    return url;
+}
+
+QUrl collectorProbeUrl(const QUrl &workApi)
+{
+    QUrl endpoint(collectorBridgeUrl(workApi));
+    endpoint.setPath(endpoint.path() + QStringLiteral("/api/v1/exist"));
+    return endpoint;
+}
+
 ManagedCollector &collectorRuntime()
 {
     static QPointer<ManagedCollector> runtime;

@@ -224,7 +224,7 @@ void GraphViewWidget::applyManagerChange()
 
 QString GraphViewWidget::imageFilePath(const QString &nodeId) const
 {
-    const QString imageName = m_manager.imagePathForNode(nodeId);
+    const QString imageName = m_manager.imagePathForNode(nodeId, m_workCoverDirectory);
     if (imageName.isEmpty()) return {};
     if (QFileInfo(imageName).isAbsolute()) return imageName;
     const QString directory = nodeId.startsWith(QLatin1Char('a'))

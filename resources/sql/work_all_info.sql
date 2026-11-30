@@ -58,7 +58,12 @@ GROUP BY w.work_id
 tag_list AS(--标签列表
 SELECT
     w.work_id,
-    GROUP_CONCAT(t.tag_name, '|') AS tag_list
+    GROUP_CONCAT(COALESCE(
+        CASE WHEN t.name_language = :tag_language THEN t.tag_name END,
+        (SELECT alias.tag_name FROM tag alias
+         WHERE alias.redirect_tag_id = t.tag_id AND alias.name_language = :tag_language
+         ORDER BY alias.tag_id LIMIT 1),
+        t.tag_name), '|') AS tag_list
 FROM
     work w
 LEFT JOIN
@@ -79,7 +84,8 @@ FROM
 work_completeness_flags AS (
 SELECT
     w.work_id,
-    CASE WHEN TRIM(COALESCE(w.image_url, '')) <> '' THEN 1 ELSE 0 END AS f_cover,
+    CASE WHEN COALESCE(NULLIF(TRIM(w.image2_url), ''), NULLIF(TRIM(w.image_url), '')) IS NOT NULL
+         THEN 1 ELSE 0 END AS f_cover,
     CASE WHEN COALESCE(wa.actress_cnt, 0) > 0 THEN 1 ELSE 0 END AS f_actress,
     CASE WHEN COALESCE(wo.actor_cnt, 0) > 0 THEN 1 ELSE 0 END AS f_actor,
     CASE WHEN TRIM(COALESCE(w.director, '')) <> '' THEN 1 ELSE 0 END AS f_director,

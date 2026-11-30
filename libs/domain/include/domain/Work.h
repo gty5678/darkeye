@@ -31,6 +31,7 @@ struct Work final
     QString traditionalChineseStory;
     QString koreanTitle;
     QString koreanStory;
+    QString image2Url;
 
     [[nodiscard]] QString titleForLocale(const QString &locale) const;
     [[nodiscard]] QString storyForLocale(const QString &locale) const;
@@ -50,6 +51,7 @@ struct WorkSummary final
     QString japaneseTitle{};
     QString traditionalChineseTitle{};
     QString koreanTitle{};
+    QString image2Url{};
 
     [[nodiscard]] QString titleForLocale(const QString &locale) const;
 };

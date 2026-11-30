@@ -7,8 +7,9 @@ class CoverEditor;
 class SleeveEditor : public QWidget {
     Q_OBJECT
 public:
-    explicit SleeveEditor(QWidget *parent = nullptr);
+    explicit SleeveEditor(QWidget *parent = nullptr, bool saveToWork = false);
     SleeveDocument document() const;
+    void addImage(const QString &path);
     void setApplyVisible(bool visible);
     void setDocument(const SleeveDocument &document, bool resetHistory = true);
 signals:

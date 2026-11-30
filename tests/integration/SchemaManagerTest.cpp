@@ -27,7 +27,7 @@ private slots:
     void acceptsPublicUserVersionWithoutLegacyTable();
     void initializesAndValidatesPrivateDatabase();
     void migratesPublicV1DataToV3();
-    void migratesPublicV2NamesAndRestoresLegacyBackup();
+    void migratesPublicV2AndRestoresLegacyBackup();
     void completesPartiallyUpgradedPublicV3();
     void migratesPrivateV1DataToV11();
     void rejectsUnknownNonEmptySchema();
@@ -200,7 +200,7 @@ void SchemaManagerTest::migratesPublicV1DataToV3()
              qPrintable(errorMessage));
 }
 
-void SchemaManagerTest::migratesPublicV2NamesAndRestoresLegacyBackup()
+void SchemaManagerTest::migratesPublicV2AndRestoresLegacyBackup()
 {
     using darkeye::DatabaseKind;
     using darkeye::SchemaManager;
@@ -214,6 +214,13 @@ void SchemaManagerTest::migratesPublicV2NamesAndRestoresLegacyBackup()
     QString error;
     QVERIFY2(connection.open(path, false, &error), qPrintable(error));
     QCOMPARE(connection.schemaVersion(), QStringLiteral("2"));
+    QVERIFY(SchemaManager::needsTagLanguageUpgrade(connection));
+    QVERIFY(!connection.database().record(QStringLiteral("work")).contains(QStringLiteral("image2_url")));
+    QSqlQuery covers(connection.database());
+    QVERIFY(covers.exec(QStringLiteral("SELECT image_url FROM work WHERE work_id=1")));
+    QVERIFY(covers.next());
+    const QVariant originalCover = covers.value(0);
+    covers.finish();
 
     const auto nameRows = [&connection](const QString &table) {
         QSqlQuery query(connection.database());
@@ -233,6 +240,18 @@ void SchemaManagerTest::migratesPublicV2NamesAndRestoresLegacyBackup()
     QVERIFY(!actorRows.isEmpty());
     QVERIFY2(SchemaManager::migrateToCurrent(connection, DatabaseKind::Public, &error), qPrintable(error));
     QCOMPARE(connection.schemaVersion(), QStringLiteral("3"));
+    QVERIFY(covers.exec(QStringLiteral("SELECT image_url, image2_url FROM work WHERE work_id=1")));
+    QVERIFY(covers.next());
+    QCOMPARE(covers.value(0), originalCover);
+    QVERIFY(covers.value(1).isNull());
+    covers.finish();
+    QVERIFY(covers.exec(QStringLiteral("UPDATE work SET image2_url='custom-cover.jpg' WHERE work_id=1")));
+    QVERIFY2(SchemaManager::migrateToCurrent(connection, DatabaseKind::Public, &error), qPrintable(error));
+    QVERIFY(covers.exec(QStringLiteral("SELECT image_url, image2_url FROM work WHERE work_id=1")));
+    QVERIFY(covers.next());
+    QCOMPARE(covers.value(0), originalCover);
+    QCOMPARE(covers.value(1).toString(), QStringLiteral("custom-cover.jpg"));
+    covers.finish();
 
     for (const auto &table : {actressNames, actorNames}) {
         QSqlQuery query(connection.database());
@@ -243,8 +262,21 @@ void SchemaManagerTest::migratesPublicV2NamesAndRestoresLegacyBackup()
     QCOMPARE(nameRows(actressNames), actressRows);
     QCOMPARE(nameRows(actorNames), actorRows);
 
+    QVERIFY(!SchemaManager::needsTagLanguageUpgrade(connection));
+    QSqlQuery tags(connection.database());
+    QVERIFY(tags.exec(QStringLiteral("UPDATE tag SET name_language='ja' WHERE tag_id=1")));
+
     const auto restored = darkeye::DatabaseMaintenanceService::restoreBackup(connection.database(), fixture);
     QVERIFY2(restored.succeeded, qPrintable(restored.message));
+    QVERIFY(tags.exec(QStringLiteral("SELECT name_language FROM tag WHERE tag_id=1")));
+    QVERIFY(tags.next());
+    QVERIFY(tags.value(0).isNull());
+    tags.finish();
+    QVERIFY(covers.exec(QStringLiteral("SELECT image_url, image2_url FROM work WHERE work_id=1")));
+    QVERIFY(covers.next());
+    QCOMPARE(covers.value(0), originalCover);
+    QVERIFY(covers.value(1).isNull());
+    covers.finish();
     QVERIFY2(SchemaManager::validateCurrentSchema(connection, DatabaseKind::Public, &error), qPrintable(error));
     QCOMPARE(nameRows(actressNames), actressRows);
     QCOMPARE(nameRows(actorNames), actorRows);
@@ -269,9 +301,9 @@ void SchemaManagerTest::completesPartiallyUpgradedPublicV3()
     QVERIFY(query.exec(QStringLiteral("ALTER TABLE work ADD COLUMN ko_title TEXT")));
     QVERIFY(query.exec(QStringLiteral("UPDATE work SET ko_title='한국어 제목' WHERE work_id=1")));
     QCOMPARE(connection.schemaVersion(), QStringLiteral("3"));
-    QVERIFY(SchemaManager::needsWorkLocalizationUpgrade(connection));
+    QVERIFY(SchemaManager::needsWorkV3Upgrade(connection));
     QVERIFY2(SchemaManager::migrateToCurrent(connection, DatabaseKind::Public, &error), qPrintable(error));
-    QVERIFY(!SchemaManager::needsWorkLocalizationUpgrade(connection));
+    QVERIFY(!SchemaManager::needsWorkV3Upgrade(connection));
     QCOMPARE(connection.schemaVersion(), QStringLiteral("3"));
     QVERIFY(query.exec(QStringLiteral("SELECT ko_title, ko_story, zh_tw_title, zh_tw_story FROM work WHERE work_id=1")));
     QVERIFY(query.next());
@@ -280,6 +312,17 @@ void SchemaManagerTest::completesPartiallyUpgradedPublicV3()
         QVERIFY(query.value(column).isNull());
     query.finish();
     QVERIFY2(SchemaManager::migrateToCurrent(connection, DatabaseKind::Public, &error), qPrintable(error));
+    QVERIFY(query.exec(QStringLiteral("ALTER TABLE tag DROP COLUMN name_language")));
+    QVERIFY(!SchemaManager::needsWorkV3Upgrade(connection));
+    QVERIFY(SchemaManager::needsTagLanguageUpgrade(connection));
+    QVERIFY2(SchemaManager::migrateToCurrent(connection, DatabaseKind::Public, &error), qPrintable(error));
+    QVERIFY(!SchemaManager::needsTagLanguageUpgrade(connection));
+    QCOMPARE(connection.schemaVersion(), QStringLiteral("3"));
+    QVERIFY(query.exec(QStringLiteral("ALTER TABLE work DROP COLUMN image2_url")));
+    QVERIFY(SchemaManager::needsWorkV3Upgrade(connection));
+    QVERIFY2(SchemaManager::migrateToCurrent(connection, DatabaseKind::Public, &error), qPrintable(error));
+    QVERIFY(!SchemaManager::needsWorkV3Upgrade(connection));
+    QCOMPARE(connection.schemaVersion(), QStringLiteral("3"));
 }
 
 void SchemaManagerTest::migratesPrivateV1DataToV11()

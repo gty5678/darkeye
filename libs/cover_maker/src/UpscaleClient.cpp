@@ -1,4 +1,5 @@
 #include "cover_maker/UpscaleClient.h"
+#include "UpscaleRequest.h"
 #include <QBuffer>
 #include <QHttpMultiPart>
 #include <QImageReader>
@@ -10,9 +11,52 @@
 #include <QSslCertificate>
 #include <QSslConfiguration>
 #include <QFile>
+#include <QSettings>
+#include <optional>
 
 namespace darkeye::cover_maker {
-namespace { constexpr qsizetype maxResponse = 256 * 1024 * 1024; }
+namespace {
+constexpr qsizetype maxResponse = 256 * 1024 * 1024;
+const auto urlSetting = QStringLiteral("coverMaker/srUrl");
+std::optional<QPair<QString, QString>> sessionConfiguration;
+}
+
+QString UpscaleClient::configuredUrl()
+{
+    return sessionConfiguration ? sessionConfiguration->first
+        : qEnvironmentVariable("DARKEYE_SR_URL", QSettings().value(
+            urlSetting, QStringLiteral("http://127.0.0.1:8443/v1/upscale")).toString());
+}
+
+QString UpscaleClient::configuredToken()
+{
+    return sessionConfiguration ? sessionConfiguration->second : qEnvironmentVariable("DARKEYE_SR_TOKEN");
+}
+
+void UpscaleClient::setConfiguration(const QString &url, const QString &token)
+{
+    sessionConfiguration = qMakePair(url, token);
+    QSettings().setValue(urlSetting, url);
+}
+QNetworkRequest upscaleRequest(const QUrl &url, int timeout, const QString &token)
+{
+    QNetworkRequest request(url);
+    request.setTransferTimeout(timeout);
+    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
+    if (!token.isEmpty())
+        request.setRawHeader("Authorization", ("Bearer " + token).toUtf8());
+
+    const QString caPath = qEnvironmentVariable("DARKEYE_SR_CA_FILE");
+    if (!caPath.isEmpty()) {
+        auto ssl = request.sslConfiguration();
+        auto certs = ssl.caCertificates();
+        certs.append(QSslCertificate::fromPath(caPath));
+        ssl.setCaCertificates(certs);
+        request.setSslConfiguration(ssl);
+    }
+    return request;
+}
+
 UpscaleClient::UpscaleClient(QObject *parent) : QObject(parent), m_network(new QNetworkAccessManager(this)) {}
 bool UpscaleClient::validEndpoint(const QUrl &url)
 {
@@ -34,13 +78,7 @@ void UpscaleClient::start(const QUrl &url,const QString &token,const QImage &ima
     auto *multipart=new QHttpMultiPart(QHttpMultiPart::FormDataType);
     QHttpPart file;file.setHeader(QNetworkRequest::ContentDispositionHeader,QStringLiteral("form-data; name=\"image\"; filename=\"image.png\""));
     file.setHeader(QNetworkRequest::ContentTypeHeader,QStringLiteral("image/png"));file.setBody(png);multipart->append(file);
-    QNetworkRequest request(url);request.setTransferTimeout(240000);
-    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,QNetworkRequest::ManualRedirectPolicy);
-    if(!token.isEmpty())request.setRawHeader("Authorization",("Bearer "+token).toUtf8());
-    const QString caPath=qEnvironmentVariable("DARKEYE_SR_CA_FILE");
-    if(!caPath.isEmpty()) {
-        auto ssl=request.sslConfiguration();auto certs=ssl.caCertificates();certs.append(QSslCertificate::fromPath(caPath));ssl.setCaCertificates(certs);request.setSslConfiguration(ssl);
-    }
+    const auto request = upscaleRequest(url, 240000, token);
     m_data.clear();m_cancelled=false;m_tooLarge=false;m_expected={image.width()*2,image.height()*2};
     auto *reply=m_network->post(request,multipart);multipart->setParent(reply);m_reply=reply;
     connect(reply,&QNetworkReply::readyRead,this,[this,reply]{

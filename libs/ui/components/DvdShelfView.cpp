@@ -18,7 +18,6 @@
 #include <QClipboard>
 #include <QColor>
 #include <QCursor>
-#include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QMenu>
@@ -383,11 +382,7 @@ void DvdShelfView::setWorks(const QList<WorkSummary> &works)
 
 dvd_scene::DvdItemViewModel DvdShelfView::sceneItem(const WorkSummary &work, int index) const
 {
-    QString cover = work.imageUrl.trimmed();
-    const QUrl url(cover);
-    if (url.isLocalFile()) cover = url.toLocalFile();
-    else if (cover.startsWith("qrc:/")) cover = QStringLiteral(":") + cover.mid(4);
-    else if (!cover.isEmpty() && !QFileInfo(cover).isAbsolute()) cover = QDir(m_coverDirectory).filePath(cover);
+    QString cover = utils::preferredCoverPath(m_coverDirectory, work.imageUrl, work.image2Url);
     if (!cover.isEmpty() && !QFileInfo::exists(cover)) {
         qWarning().noquote() << "Shelf cover file missing for work" << work.id << ":" << cover;
         cover.clear();

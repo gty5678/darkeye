@@ -3,6 +3,8 @@
 #include "darkeye_ui/theme/ThemeService.h"
 
 #include <QCoreApplication>
+#include <QDateTime>
+#include <QFileInfo>
 #include <QCache>
 #include <QPainter>
 #include <QPaintEvent>
@@ -26,11 +28,14 @@ QCache<QString, QPixmap> &imageCache()
 
 QString imageCacheKey(const QString &path, const QSize &target, ImageFitMode fitMode)
 {
-    return QStringLiteral("%1|%2x%3|%4")
+    const QFileInfo file(path);
+    return QStringLiteral("%1|%2x%3|%4|%5|%6")
         .arg(path)
         .arg(target.width())
         .arg(target.height())
-        .arg(static_cast<int>(fitMode));
+        .arg(static_cast<int>(fitMode))
+        .arg(file.lastModified().toMSecsSinceEpoch())
+        .arg(file.size());
 }
 
 int imageCostKiB(const QPixmap &pixmap)
@@ -257,14 +262,14 @@ void AsyncImageLabel::startLoad()
     m_cancelLoad = std::make_shared<std::atomic_bool>(false);
     auto *task = new ImageLoadTask(m_source, size(), m_fitMode, requestId, m_cancelLoad);
     connect(task, &ImageLoadTask::completed, this,
-            [this](quint64 id, const QString &path, const QImage &image) {
-                applyResult(id, path, image);
+            [this, cacheKey](quint64 id, const QString &path, const QImage &image) {
+                applyResult(id, path, image, cacheKey);
             });
     imageThreadPool().start(task, m_loadPriority);
 }
 
 void AsyncImageLabel::applyResult(quint64 requestId, const QString &path,
-                                  const QImage &image)
+                                  const QImage &image, const QString &cacheKey)
 {
     m_cancelLoad.reset();
     if (requestId != m_requestId || path != m_source) {
@@ -279,7 +284,7 @@ void AsyncImageLabel::applyResult(quint64 requestId, const QString &path,
         return;
     }
     const QPixmap displayPixmap = QPixmap::fromImage(image);
-    imageCache().insert(imageCacheKey(path, size(), m_fitMode),
+    imageCache().insert(cacheKey,
                         new QPixmap(displayPixmap), imageCostKiB(displayPixmap));
     setText({});
     setPixmap(displayPixmap);

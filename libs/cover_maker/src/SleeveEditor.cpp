@@ -1,5 +1,6 @@
 #include "cover_maker/SleeveEditor.h"
 #include "cover_maker/CoverEditor.h"
+#include <QCoreApplication>
 #include <QFileDialog>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -14,7 +15,7 @@
 #include <QVBoxLayout>
 
 namespace darkeye::cover_maker {
-SleeveEditor::SleeveEditor(QWidget *parent) : QWidget(parent)
+SleeveEditor::SleeveEditor(QWidget *parent, bool saveToWork) : QWidget(parent)
 {
     auto *root = new QVBoxLayout(this);
     m_editor = new CoverEditor(nullptr, true); m_editor->setObjectName(QStringLiteral("sleeveComposition"));
@@ -23,7 +24,10 @@ SleeveEditor::SleeveEditor(QWidget *parent) : QWidget(parent)
     auto *actions = new QHBoxLayout;
     auto *exportButton = new QPushButton(QStringLiteral("导出 PNG…"));
     exportButton->setObjectName(QStringLiteral("sleeveExport"));
-    auto *apply = new QPushButton(QStringLiteral("应用"));
+    exportButton->setVisible(!saveToWork);
+    auto *apply = new QPushButton(saveToWork
+        ? QCoreApplication::translate("Darkeye", "保存封面")
+        : QStringLiteral("应用"));
     m_apply=apply;
     apply->setObjectName(QStringLiteral("sleeveApply"));
     auto *title = new QLabel(QStringLiteral("封套制作器"));
@@ -56,7 +60,7 @@ SleeveEditor::SleeveEditor(QWidget *parent) : QWidget(parent)
             form->addRow(names[i],spin);
         }
         auto *summary = new QLabel; summary->setWordWrap(true); layout->addWidget(summary);
-        auto *restore = new QPushButton(QStringLiteral("恢复 DVD 默认比例"));
+        auto *restore = new QPushButton(QStringLiteral("恢复默认尺寸"));
         restore->setObjectName(QStringLiteral("restoreSleeveDimensions"));layout->addWidget(restore);
         auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok|QDialogButtonBox::Cancel);
         layout->addWidget(buttons);
@@ -79,7 +83,9 @@ SleeveEditor::SleeveEditor(QWidget *parent) : QWidget(parent)
         update();dialog.resize(380,300);
         if(dialog.exec()!=QDialog::Accepted)return;
         auto d = document();d.backWidth=dimensions[0]->value();d.spineWidth=dimensions[1]->value();
-        d.frontWidth=dimensions[2]->value();d.height=dimensions[3]->value();setDocument(d,false);
+        d.frontWidth=dimensions[2]->value();d.height=dimensions[3]->value();
+        resizeCoverCanvas(d.composition, d.outputSize());
+        setDocument(d,false);
     });
     actions->addWidget(exportButton); actions->addWidget(apply); root->insertLayout(0, actions);
     connect(exportButton, &QPushButton::clicked, this, [this] {
@@ -96,6 +102,11 @@ SleeveEditor::SleeveEditor(QWidget *parent) : QWidget(parent)
     });
     setDocument(m_document);
 }
+void SleeveEditor::addImage(const QString &path)
+{
+    m_editor->addImages({path});
+}
+
 void SleeveEditor::setApplyVisible(bool visible) {m_apply->setVisible(visible);}
 SleeveDocument SleeveEditor::document() const
 {

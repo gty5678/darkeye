@@ -4,6 +4,14 @@
 <context>
     <name>Darkeye</name>
     <message>
+        <source>名称语言</source>
+        <translation>名前の言語</translation>
+    </message>
+    <message>
+        <source>未指定</source>
+        <translation>未指定</translation>
+    </message>
+    <message>
         <source>正在准备运行环境</source>
         <translation>実行環境を準備しています</translation>
     </message>

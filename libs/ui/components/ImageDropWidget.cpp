@@ -173,22 +173,45 @@ void ImageDropWidget::setQualityBadgeStyleSheet(const QString &styleSheet,
     updateQualityBadge();
 }
 
-void ImageDropWidget::setImagePath(const QString &path)
+void ImageDropWidget::setImagePath(const QString &path, const QString &alternatePath)
 {
-    const QString normalized = path.trimmed();
-    m_originalImagePath = normalized;
-    if (m_imagePath == normalized)
-    {
-        setDirty(false);
-        return;
-    }
-    m_imagePath = normalized;
-    if (m_imagePath.isEmpty())
-        m_preview->clearSource();
-    else
-        m_preview->setSource(resolvedImagePath());
-    updateQualityBadge();
+    m_originalImagePath = path.trimmed();
+    m_imagePath = m_originalImagePath;
+    m_alternateImagePath = alternatePath;
+    refreshPreview();
     setDirty(false);
+}
+
+void ImageDropWidget::setAlternateImagePath(const QString &path)
+{
+    m_alternateImagePath = path;
+    if (!m_dirty)
+        refreshPreview();
+}
+
+void ImageDropWidget::setPreferAlternatePreview(bool preferred)
+{
+    if (m_preferAlternatePreview == preferred)
+        return;
+    m_preferAlternatePreview = preferred;
+    refreshPreview();
+}
+
+void ImageDropWidget::refreshPreview()
+{
+    const QString alternate = m_imagePath == m_originalImagePath
+        ? utils::preferredCoverPath(m_managedDirectory, {}, m_alternateImagePath) : QString();
+    const bool showingAlternate = m_preferAlternatePreview && !alternate.isEmpty();
+    const QString source = showingAlternate ? alternate
+        : utils::preferredCoverPath(m_managedDirectory, m_imagePath, {});
+    if (source.isEmpty())
+        m_preview->clearSource();
+    else if (m_preview->source() == source)
+        m_preview->reload();
+    else
+        m_preview->setSource(source);
+    updateQualityBadge();
+    emit previewOptionsChanged(!alternate.isEmpty(), showingAlternate);
 }
 
 bool ImageDropWidget::setPendingImagePath(const QString &path)
@@ -230,8 +253,7 @@ void ImageDropWidget::clearImage()
     if (m_imagePath.isEmpty())
         return;
     m_imagePath.clear();
-    m_preview->clearSource();
-    updateQualityBadge();
+    refreshPreview();
     setDirty(!m_originalImagePath.isEmpty());
     emit imageChanged({});
 }
@@ -331,6 +353,11 @@ bool ImageDropWidget::persistAsJpeg(const QString &fileName, QString *relativePa
 
 bool ImageDropWidget::eventFilter(QObject *watched, QEvent *event)
 {
+    if ((watched == m_preview || watched == m_qualityBadge) && event->type() == QEvent::ContextMenu)
+    {
+        contextMenuEvent(static_cast<QContextMenuEvent *>(event));
+        return true;
+    }
     if (watched == m_qualityBadge)
     {
         if (event->type() == QEvent::MouseButtonPress)
@@ -392,12 +419,16 @@ void ImageDropWidget::dropEvent(QDropEvent *event)
 void ImageDropWidget::contextMenuEvent(QContextMenuEvent *event)
 {
     QMenu menu(this);
-    const QFileInfo imageInfo(resolvedImagePath());
+    const QFileInfo imageInfo(m_preview->source());
     QAction *openFolder = menu.addAction(QCoreApplication::translate("Darkeye", "打开图片所在位置"));
     openFolder->setEnabled(imageInfo.exists());
     QAction *select = menu.addAction(QCoreApplication::translate("Darkeye", "选择%1").arg(m_purpose));
     QAction *clear = menu.addAction(QCoreApplication::translate("Darkeye", "清除%1").arg(m_purpose));
     clear->setEnabled(!m_imagePath.isEmpty());
+    if (!actions().isEmpty()) {
+        menu.addSeparator();
+        menu.addActions(actions());
+    }
     QAction *chosen = menu.exec(event->globalPos());
     if (chosen == openFolder)
         utils::revealInFileManager(imageInfo.absoluteFilePath());
@@ -452,8 +483,7 @@ void ImageDropWidget::showAcceptedImage(const QString &path)
     // Keep the saved path for identical pixels so editor path comparisons and
     // later metadata-only saves do not treat a temporary copy as a new cover.
     m_imagePath = unchanged ? m_originalImagePath : path;
-    m_preview->setSource(resolvedImagePath());
-    updateQualityBadge();
+    refreshPreview();
     setDirty(!unchanged);
     emit imageChanged(m_imagePath);
 }
@@ -484,8 +514,8 @@ void ImageDropWidget::updatePreviewGeometry()
 void ImageDropWidget::updateQualityBadge()
 {
     const QFileInfo imageInfo(resolvedImagePath());
-    const bool showBadge = m_qualityBadgeEnabled && imageInfo.exists() &&
-                           imageInfo.size() < 500 * 1024;
+    const bool showBadge = m_qualityBadgeEnabled && imageInfo.exists()
+        && m_preview->source() == resolvedImagePath() && imageInfo.size() < 500 * 1024;
     m_qualityBadge->setVisible(showBadge);
     if (!showBadge)
         return;

@@ -3,6 +3,7 @@
 #include "database/Transaction.h"
 
 #include <QColor>
+#include <QHash>
 #include <QSet>
 #include <QSqlError>
 #include <QSqlQuery>
@@ -131,27 +132,62 @@ bool validateTag(const darkeye::TagRecord &record, QString *errorMessage)
     return true;
 }
 
-bool insertTagAliases(QSqlDatabase database, qint64 tagId, const QString &rootName,
-                      const QStringList &aliases, QString *errorMessage)
+bool saveTagAliases(QSqlDatabase database, qint64 tagId, const darkeye::TagRecord &record,
+                    QString *errorMessage)
 {
-    QSet<QString> inserted;
-    inserted.insert(rootName.trimmed());
-    QSqlQuery query(database);
-    query.prepare(QStringLiteral("INSERT INTO tag(tag_name, redirect_tag_id) VALUES(?, ?)"));
-    for (const QString &rawAlias : aliases)
+    QStringList wanted;
+    for (const QString &rawAlias : record.aliases)
     {
         const QString alias = rawAlias.trimmed();
-        if (alias.isEmpty() || inserted.contains(alias))
-            continue;
+        if (!alias.isEmpty() && alias != record.name.trimmed() && !wanted.contains(alias))
+            wanted.append(alias);
+    }
+
+    const auto exec = [errorMessage](QSqlQuery &query) {
+        if (query.exec())
+            return true;
+        if (errorMessage)
+            *errorMessage = query.lastError().text();
+        return false;
+    };
+    QSqlQuery query(database);
+    query.prepare(QStringLiteral("SELECT tag_id, tag_name FROM tag WHERE redirect_tag_id=?"));
+    query.addBindValue(tagId);
+    if (!exec(query))
+        return false;
+    QList<qint64> removed;
+    while (query.next())
+    {
+        const QString alias = query.value(1).toString();
+        if (!wanted.contains(alias))
+            removed.append(query.value(0).toLongLong());
+    }
+
+    query.prepare(QStringLiteral("DELETE FROM tag WHERE tag_id=?"));
+    for (qint64 id : removed)
+    {
+        query.bindValue(0, id);
+        if (!exec(query))
+            return false;
+    }
+
+    query.prepare(QStringLiteral(
+        "INSERT INTO tag(tag_name, redirect_tag_id, name_language) VALUES(?, ?, NULLIF(?, '')) "
+        "ON CONFLICT(tag_name) DO UPDATE SET name_language=excluded.name_language "
+        "WHERE tag.redirect_tag_id=excluded.redirect_tag_id"));
+    for (const QString &alias : wanted)
+    {
         query.bindValue(0, alias);
         query.bindValue(1, tagId);
-        if (!query.exec())
+        query.bindValue(2, record.aliasLanguages.value(alias));
+        if (!exec(query))
+            return false;
+        if (query.numRowsAffected() == 0)
         {
-            if (errorMessage != nullptr)
-                *errorMessage = query.lastError().text();
+            if (errorMessage)
+                *errorMessage = QStringLiteral("标签名称已存在：%1").arg(alias);
             return false;
         }
-        inserted.insert(alias);
     }
     return true;
 }
@@ -160,6 +196,17 @@ bool insertTagAliases(QSqlDatabase database, qint64 tagId, const QString &rootNa
 
 namespace darkeye
 {
+
+QString TagRecord::displayName(const QString &language) const
+{
+    if (!language.isEmpty() && nameLanguage != language)
+    {
+        for (const QString &alias : aliases)
+            if (aliasLanguages.value(alias) == language)
+                return alias;
+    }
+    return name;
+}
 
 ReferenceRepository::ReferenceRepository(QSqlDatabase database) : m_database(std::move(database)) {}
 
@@ -365,11 +412,9 @@ QList<TagRecord> ReferenceRepository::listTags(QString *errorMessage) const
             "SELECT tag.tag_id, tag.tag_name, tag.tag_type_id, "
             "COALESCE(tag_type.tag_type_name, ''), COALESCE(tag.color, '#cccccc'), "
             "COALESCE(tag.detail, ''), tag.redirect_tag_id, tag.group_id, "
-            "COALESCE(GROUP_CONCAT(alias.tag_name, CHAR(31)), '') "
-            "FROM tag LEFT JOIN tag_type ON tag_type.tag_type_id=tag.tag_type_id "
-            "LEFT JOIN tag AS alias ON alias.redirect_tag_id=tag.tag_id "
+            "tag.name_language FROM tag "
+            "LEFT JOIN tag_type ON tag_type.tag_type_id=tag.tag_type_id "
             "WHERE tag.redirect_tag_id IS NULL "
-            "GROUP BY tag.tag_id "
             "ORDER BY COALESCE(tag_type.tag_order, 2147483647), tag.color")))
     {
         if (errorMessage != nullptr)
@@ -377,6 +422,7 @@ QList<TagRecord> ReferenceRepository::listTags(QString *errorMessage) const
         return {};
     }
     QList<TagRecord> records;
+    QHash<qint64, qsizetype> rootRows;
     while (query.next())
     {
         TagRecord record;
@@ -391,8 +437,29 @@ QList<TagRecord> ReferenceRepository::listTags(QString *errorMessage) const
             record.redirectTagId = query.value(6).toLongLong();
         if (!query.value(7).isNull())
             record.groupId = query.value(7).toLongLong();
-        record.aliases = query.value(8).toString().split(QChar(31), Qt::SkipEmptyParts);
+        record.nameLanguage = query.value(8).toString();
+        rootRows.insert(record.id, records.size());
         records.append(record);
+    }
+
+    if (!query.exec(QStringLiteral(
+            "SELECT redirect_tag_id, tag_name, name_language FROM tag "
+            "WHERE redirect_tag_id IS NOT NULL ORDER BY tag_id")))
+    {
+        if (errorMessage)
+            *errorMessage = query.lastError().text();
+        return {};
+    }
+    while (query.next())
+    {
+        const auto row = rootRows.constFind(query.value(0).toLongLong());
+        if (row == rootRows.cend())
+            continue;
+        auto &record = records[*row];
+        const QString alias = query.value(1).toString();
+        record.aliases.append(alias);
+        if (!query.value(2).isNull())
+            record.aliasLanguages.insert(alias, query.value(2).toString());
     }
     return records;
 }
@@ -427,13 +494,14 @@ std::optional<qint64> ReferenceRepository::createTag(const TagRecord &record, QS
         return std::nullopt;
     }
     QSqlQuery query(m_database);
-    query.prepare(QStringLiteral("INSERT INTO tag(tag_name, tag_type_id, color, detail, group_id) "
-                                 "VALUES(?, ?, ?, ?, ?)"));
+    query.prepare(QStringLiteral("INSERT INTO tag(tag_name, tag_type_id, color, detail, group_id, name_language) "
+                                 "VALUES(?, ?, ?, ?, ?, NULLIF(?, ''))"));
     query.addBindValue(record.name.trimmed());
     query.addBindValue(record.typeId.has_value() ? QVariant(*record.typeId) : QVariant());
     query.addBindValue(record.color.trimmed());
     query.addBindValue(record.detail.trimmed());
     query.addBindValue(record.groupId.has_value() ? QVariant(*record.groupId) : QVariant());
+    query.addBindValue(record.nameLanguage);
     if (!query.exec())
     {
         if (errorMessage != nullptr)
@@ -441,7 +509,7 @@ std::optional<qint64> ReferenceRepository::createTag(const TagRecord &record, QS
         return std::nullopt;
     }
     const qint64 id = query.lastInsertId().toLongLong();
-    if (!insertTagAliases(m_database, id, record.name, record.aliases, errorMessage))
+    if (!saveTagAliases(m_database, id, record, errorMessage))
         return std::nullopt;
     if (!transaction.commit())
     {
@@ -469,12 +537,13 @@ bool ReferenceRepository::updateTag(const TagRecord &record, QString *errorMessa
     }
     QSqlQuery query(m_database);
     query.prepare(QStringLiteral("UPDATE tag SET tag_name=?, tag_type_id=?, color=?, detail=?, "
-                                 "group_id=? WHERE tag_id=? AND redirect_tag_id IS NULL"));
+                                 "group_id=?, name_language=NULLIF(?, '') WHERE tag_id=? AND redirect_tag_id IS NULL"));
     query.addBindValue(record.name.trimmed());
     query.addBindValue(record.typeId.has_value() ? QVariant(*record.typeId) : QVariant());
     query.addBindValue(record.color.trimmed());
     query.addBindValue(record.detail.trimmed());
     query.addBindValue(record.groupId.has_value() ? QVariant(*record.groupId) : QVariant());
+    query.addBindValue(record.nameLanguage);
     query.addBindValue(record.id);
     if (!query.exec() || query.numRowsAffected() == 0)
     {
@@ -483,15 +552,7 @@ bool ReferenceRepository::updateTag(const TagRecord &record, QString *errorMessa
                                                                : query.lastError().text();
         return false;
     }
-    query.prepare(QStringLiteral("DELETE FROM tag WHERE redirect_tag_id=?"));
-    query.addBindValue(record.id);
-    if (!query.exec())
-    {
-        if (errorMessage != nullptr)
-            *errorMessage = query.lastError().text();
-        return false;
-    }
-    if (!insertTagAliases(m_database, record.id, record.name, record.aliases, errorMessage))
+    if (!saveTagAliases(m_database, record.id, record, errorMessage))
         return false;
     if (!transaction.commit())
     {

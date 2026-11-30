@@ -2,6 +2,8 @@
 #include "domain/Person.h"
 
 #include "database/Transaction.h"
+#include "database/repositories/ReferenceRepository.h"
+#include "settings/Settings.h"
 
 #include <QDir>
 #include <QFileInfo>
@@ -86,8 +88,10 @@ WorkSearchClause buildSearchClause(const darkeye::WorkSearch &search)
     }
     appendLike(QStringLiteral(" AND EXISTS (SELECT 1 FROM work_tag_relation wtr "
                               "JOIN tag t ON t.tag_id=wtr.tag_id "
-                              "WHERE wtr.work_id=work.work_id AND t.tag_name LIKE ? ESCAPE '\\')"),
-               search.tagName);
+                              "WHERE wtr.work_id=work.work_id AND (t.tag_name LIKE ? ESCAPE '\\' "
+                              "OR EXISTS (SELECT 1 FROM tag alias WHERE alias.redirect_tag_id=t.tag_id "
+                              "AND alias.tag_name LIKE ? ESCAPE '\\')))"),
+               search.tagName, 2);
     appendLike(QStringLiteral(" AND EXISTS (SELECT 1 FROM maker m WHERE m.maker_id=work.maker_id "
                               "AND (m.cn_name LIKE ? ESCAPE '\\' OR m.jp_name LIKE ? ESCAPE '\\' "
                               "OR m.aliases LIKE ? ESCAPE '\\'))"),
@@ -248,6 +252,7 @@ std::optional<Work> WorkRepository::findById(qint64 workId, QString *errorMessag
     work.traditionalChineseStory = fields.value(QStringLiteral("zh_tw_story")).toString();
     work.koreanTitle = fields.value(QStringLiteral("ko_title")).toString();
     work.koreanStory = fields.value(QStringLiteral("ko_story")).toString();
+    work.image2Url = fields.value(QStringLiteral("image2_url")).toString();
     return work;
 }
 
@@ -325,12 +330,16 @@ std::optional<WorkDetails> WorkRepository::findDetailsById(qint64 workId,
 
     QSqlQuery tags(m_database);
     tags.prepare(QStringLiteral(
-        "SELECT t.tag_id, t.tag_name, COALESCE(tt.tag_type_name, '未分类'), "
+        "SELECT t.tag_id, COALESCE(CASE WHEN t.name_language=:tag_language THEN t.tag_name END, "
+        "(SELECT alias.tag_name FROM tag alias "
+        " WHERE alias.redirect_tag_id=t.tag_id AND alias.name_language=:tag_language "
+        " ORDER BY alias.tag_id LIMIT 1), t.tag_name), COALESCE(tt.tag_type_name, '未分类'), "
         "COALESCE(t.color, ''), COALESCE(t.detail, '') "
         "FROM work_tag_relation relation JOIN tag t ON t.tag_id=relation.tag_id "
         "LEFT JOIN tag_type tt ON tt.tag_type_id=t.tag_type_id "
-        "WHERE relation.work_id=? ORDER BY COALESCE(tt.tag_order, 2147483647), t.tag_name"));
-    tags.addBindValue(workId);
+        "WHERE relation.work_id=:work_id ORDER BY COALESCE(tt.tag_order, 2147483647), t.tag_name"));
+    tags.bindValue(QStringLiteral(":tag_language"), interfaceLocale);
+    tags.bindValue(QStringLiteral(":work_id"), workId);
     if (!tags.exec())
     {
         if (errorMessage != nullptr)
@@ -430,7 +439,7 @@ QList<WorkSummary> WorkRepository::search(const WorkSearch &search, QString *err
         "SELECT work.work_id,work.serial_number,work.cn_title,work.release_date,work.director,"
         "work.image_url,wtr.tag_id,"
         "CASE WHEN (SELECT cn_name FROM maker WHERE maker_id=work.maker_id) IS NULL "
-        "THEN 0 ELSE 1 END,work.video_url,work.jp_title,work.zh_tw_title,work.ko_title FROM work "
+        "THEN 0 ELSE 1 END,work.video_url,work.jp_title,work.zh_tw_title,work.ko_title,work.image2_url FROM work "
         "LEFT JOIN work_tag_relation wtr ON work.work_id=wtr.work_id "
         "AND wtr.tag_id IN (1,2,3)");
     sql += clause.sql;
@@ -482,6 +491,7 @@ QList<WorkSummary> WorkRepository::search(const WorkSearch &search, QString *err
         work.japaneseTitle = query.value(9).toString();
         work.traditionalChineseTitle = query.value(10).toString();
         work.koreanTitle = query.value(11).toString();
+        work.image2Url = query.value(12).toString();
         works.append(work);
     }
     return works;
@@ -726,40 +736,23 @@ QList<NamedIdOption> WorkRepository::seriesOptions() const
 
 QList<TagOption> WorkRepository::tagOptions() const
 {
-    QSqlQuery query(m_database);
+    const QString language = settings::activeInterfaceLocale();
+    const auto records = ReferenceRepository(m_database).listTags();
     QList<TagOption> options;
-    if (!query.exec(QStringLiteral(
-            "SELECT tag.tag_id, tag.tag_name, COALESCE(tag_type.tag_type_name, '未分类'), "
-            "COALESCE(tag.color, ''), COALESCE(tag.detail, ''), "
-            "COALESCE(CAST(tag.group_id AS TEXT), '') FROM tag "
-            "LEFT JOIN tag_type ON tag_type.tag_type_id=tag.tag_type_id "
-            "WHERE tag.redirect_tag_id IS NULL "
-            "ORDER BY COALESCE(tag_type.tag_order, 2147483647), tag.color")))
+    options.reserve(records.size());
+    for (const auto &record : records)
     {
-        return options;
-    }
-    while (query.next())
-    {
-        options.append({query.value(0).toLongLong(), query.value(1).toString(),
-                        query.value(2).toString(), query.value(3).toString(),
-                        query.value(4).toString(), query.value(5).toString(), {}});
-    }
-
-    QHash<qint64, QStringList> aliasesByTagId;
-    QSqlQuery aliasQuery(m_database);
-    if (aliasQuery.exec(QStringLiteral(
-            "SELECT redirect_tag_id, tag_name FROM tag "
-            "WHERE redirect_tag_id IS NOT NULL ORDER BY tag_name COLLATE NOCASE")))
-    {
-        while (aliasQuery.next())
+        const QString displayName = record.displayName(language);
+        auto aliases = record.aliases;
+        if (displayName != record.name)
         {
-            aliasesByTagId[aliasQuery.value(0).toLongLong()].append(
-                aliasQuery.value(1).toString());
+            aliases.removeAll(displayName);
+            aliases.append(record.name);
         }
-    }
-    for (TagOption &option : options)
-    {
-        option.aliases = aliasesByTagId.value(option.id);
+        options.append({record.id, displayName,
+                        record.typeName.isEmpty() ? QStringLiteral("未分类") : record.typeName,
+                        record.color, record.detail,
+                        record.groupId ? QString::number(*record.groupId) : QString(), aliases});
     }
     return options;
 }
@@ -1109,6 +1102,29 @@ bool WorkRepository::permanentlyRemoveDeletedMany(const QList<qint64> &workIds,
     if (removedFanartFiles != nullptr)
         *removedFanartFiles = fanartFiles;
     return true;
+}
+
+bool WorkRepository::updateCustomCover(const Work &expected, const QString &path, QString *errorMessage)
+{
+    QSqlQuery query(m_database);
+    query.prepare(QStringLiteral(
+        "UPDATE work SET image2_url=? WHERE work_id=? AND IFNULL(is_deleted, 0)=0 "
+        "AND IFNULL(image_url, '')=? AND IFNULL(image2_url, '')=?"));
+    query.addBindValue(path);
+    query.addBindValue(expected.id);
+    query.addBindValue(expected.imageUrl.isNull() ? QStringLiteral("") : expected.imageUrl);
+    query.addBindValue(expected.image2Url.isNull() ? QStringLiteral("") : expected.image2Url);
+    if (!query.exec())
+    {
+        if (errorMessage != nullptr)
+            *errorMessage = query.lastError().text();
+        return false;
+    }
+    if (query.numRowsAffected() == 1)
+        return true;
+    if (errorMessage != nullptr)
+        *errorMessage = QStringLiteral("作品或封面已变更，请重新打开封面编辑器");
+    return false;
 }
 
 bool WorkRepository::updateDetails(const Work &work, QString *errorMessage)

@@ -16,6 +16,7 @@ class HomePage final : public LazyWidget
 public:
     explicit HomePage(QSqlDatabase database, const QString &coverDirectory, ThemeService &themes,
                       QWidget *parent = nullptr);
+    void refreshCovers();
 
 signals:
     void detailRequested(qint64 workId);
@@ -26,7 +27,6 @@ private slots:
 private:
     void lazyLoad() override;
     void refresh();
-    void loadCovers();
     void applyTheme();
     ThemeService &m_themes;
     QSqlDatabase m_database;

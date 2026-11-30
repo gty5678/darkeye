@@ -2,6 +2,7 @@
 
 #include "settings/Settings.h"
 
+#include <QNetworkRequest>
 #include <QObject>
 #include <QString>
 #include <functional>
@@ -14,6 +15,8 @@ class LlmTranslationService final : public QObject
     Q_OBJECT
 
 public:
+    static QNetworkRequest apiRequest(const TranslationSettings &settings, const QString &resource);
+
     using SettingsProvider = std::function<TranslationSettings()>;
 
     // Read current application settings at each translate() call.

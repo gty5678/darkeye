@@ -9,5 +9,5 @@ CREATE TABLE IF NOT EXISTS db_version (
     applied_at DATETIME DEFAULT (datetime('now', 'localtime')),
     description TEXT
 );
-INSERT INTO db_version(version, description) VALUES('3', '支持男女优姓名与作品标题、剧情的繁体中文和韩语');
+INSERT INTO db_version(version, description) VALUES('3', '支持姓名、作品标题和剧情的繁体中文和韩语，以及标签名称语言和自定义封面地址');
 PRAGMA user_version = 3;

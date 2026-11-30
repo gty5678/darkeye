@@ -24,11 +24,12 @@ namespace {
 constexpr int kRequiredPublicDbVersion = 3;
 constexpr char kRequiredPrivateDbVersion[] = "1.1";
 
-const QStringList &workLocalizationColumns()
+const QStringList &workV3Columns()
 {
     static const QStringList columns{
         QStringLiteral("zh_tw_title"), QStringLiteral("zh_tw_story"),
         QStringLiteral("ko_title"), QStringLiteral("ko_story"),
+        QStringLiteral("image2_url"),
     };
     return columns;
 }
@@ -42,7 +43,7 @@ QMap<QString, QStringList> requiredColumns(DatabaseKind kind)
               QStringLiteral("runtime"), QStringLiteral("notes"),
               QStringLiteral("maker_id"), QStringLiteral("label_id"),
               QStringLiteral("series_id"), QStringLiteral("fanart"),
-              QStringLiteral("is_deleted")} + workLocalizationColumns()},
+              QStringLiteral("is_deleted")} + workV3Columns()},
             {QStringLiteral("actress"),
              {QStringLiteral("actress_id"), QStringLiteral("notes"),
               QStringLiteral("need_update")}},
@@ -56,7 +57,8 @@ QMap<QString, QStringList> requiredColumns(DatabaseKind kind)
              {QStringLiteral("series_id"), QStringLiteral("aliases")}},
             {QStringLiteral("tag"),
              {QStringLiteral("tag_id"), QStringLiteral("tag_name"),
-              QStringLiteral("tag_type_id"), QStringLiteral("redirect_tag_id")}},
+              QStringLiteral("tag_type_id"), QStringLiteral("redirect_tag_id"),
+              QStringLiteral("name_language")}},
         };
     }
     return {
@@ -225,11 +227,16 @@ QStringList SchemaManager::requiredTables(DatabaseKind kind)
     };
 }
 
-bool SchemaManager::needsWorkLocalizationUpgrade(const SqliteConnection &connection)
+bool SchemaManager::needsWorkV3Upgrade(const SqliteConnection &connection)
 {
     const auto columns = connection.database().record(QStringLiteral("work"));
-    return std::any_of(workLocalizationColumns().cbegin(), workLocalizationColumns().cend(),
+    return std::any_of(workV3Columns().cbegin(), workV3Columns().cend(),
                        [&columns](const QString &column) { return !columns.contains(column); });
+}
+
+bool SchemaManager::needsTagLanguageUpgrade(const SqliteConnection &connection)
+{
+    return !connection.database().record(QStringLiteral("tag")).contains(QStringLiteral("name_language"));
 }
 
 bool SchemaManager::initializeEmptyDatabase(SqliteConnection &connection, DatabaseKind kind,
@@ -278,7 +285,7 @@ bool SchemaManager::migrateToCurrent(SqliteConnection &connection, DatabaseKind 
 
     const QString currentVersion = connection.schemaVersion(errorMessage).trimmed();
     const bool completePublicV3 = kind == DatabaseKind::Public && currentVersion == QStringLiteral("3")
-        && needsWorkLocalizationUpgrade(connection);
+        && (needsWorkV3Upgrade(connection) || needsTagLanguageUpgrade(connection));
     if (currentVersion == requiredVersion(kind) && !completePublicV3) {
         return validateCurrentSchema(connection, kind, errorMessage);
     }
@@ -297,11 +304,15 @@ bool SchemaManager::migrateToCurrent(SqliteConnection &connection, DatabaseKind 
             return false;
         const auto columns = connection.database().record(QStringLiteral("work"));
         QSqlQuery addColumn(connection.database());
-        for (const QString &column : workLocalizationColumns()) {
+        for (const QString &column : workV3Columns()) {
             if (!columns.contains(column)
                 && !addColumn.exec(QStringLiteral("ALTER TABLE work ADD COLUMN %1 TEXT").arg(column)))
                 return setError(errorMessage, addColumn.lastError().text());
         }
+        if (needsTagLanguageUpgrade(connection)
+            && !addColumn.exec(QStringLiteral(
+                "ALTER TABLE tag ADD COLUMN name_language TEXT CHECK (name_language IN ('zh_CN', 'zh_TW', 'ja', 'ko'))")))
+            return setError(errorMessage, addColumn.lastError().text());
         if (!validateCurrentSchema(connection, kind, errorMessage))
             return false;
         return transaction.commit() || setError(errorMessage, transaction.errorString());

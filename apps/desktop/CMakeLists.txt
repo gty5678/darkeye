@@ -16,6 +16,7 @@ target_link_libraries(darkeye_desktop_ui PUBLIC
     darkeye::ui
     PRIVATE
     darkeye::bridge
+    darkeye::cover_maker
     darkeye::docking
 )
 if(WIN32)
@@ -48,6 +49,7 @@ if(WIN32)
     target_sources(Darkeye PRIVATE "${PROJECT_SOURCE_DIR}/resources/logo.rc")
 endif()
 target_link_libraries(Darkeye PRIVATE
+    darkeye::cover_maker
     darkeye::desktop_ui
     darkeye::ui
     darkeye::bridge

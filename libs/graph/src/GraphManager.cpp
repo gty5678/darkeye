@@ -324,9 +324,9 @@ QSet<QString> GraphManager::favoriteWorkNodeIds(QString *errorMessage) const
     return m_repository.favoriteWorkNodeIds(errorMessage);
 }
 
-QString GraphManager::imagePathForNode(const QString &nodeId) const
+QString GraphManager::imagePathForNode(const QString &nodeId, const QString &coverDirectory) const
 {
-    return m_repository.imagePathForNode(nodeId);
+    return m_repository.imagePathForNode(nodeId, coverDirectory);
 }
 
 QString GraphManager::publicDatabasePath() const

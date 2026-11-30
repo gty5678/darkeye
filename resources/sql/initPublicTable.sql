@@ -109,6 +109,7 @@ CREATE TABLE IF NOT EXISTS "tag" (--标签表
 	redirect_tag_id INTEGER, -- 自引用外键，解决tag的重定向问题
 	detail TEXT,  --详细说明
 	group_id INTEGER,   --互斥组标记
+    name_language TEXT CHECK (name_language IN ('zh_CN', 'zh_TW', 'ja', 'ko')),
 	FOREIGN KEY (redirect_tag_id) REFERENCES tag(tag_id),
 	FOREIGN KEY (tag_type_id) REFERENCES tag_type(tag_type_id)
 );
@@ -144,6 +145,7 @@ CREATE TABLE IF NOT EXISTS "work" (--公有作品表新的表
 	zh_tw_story TEXT,
 	ko_title TEXT,
 	ko_story TEXT,
+	image2_url TEXT,                    --超分或自制封面的地址
 	FOREIGN KEY(maker_id) REFERENCES maker(maker_id),
 	FOREIGN KEY(label_id) REFERENCES label(label_id),
 	FOREIGN KEY(series_id) REFERENCES series(series_id)

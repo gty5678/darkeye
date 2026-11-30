@@ -7,6 +7,7 @@
 #include <array>
 #include <QFont>
 #include <QVector>
+#include <QUuid>
 #include <QTransform>
 #include <QPainterPath>
 
@@ -30,6 +31,7 @@ struct ImageLayer {
     bool locked = false;
     bool operator==(const ImageLayer &) const = default;
     QRectF crop{0, 0, 1, 1}; // Normalized non-destructive source crop.
+    QUuid id = QUuid::createUuid();
 };
 struct TextLayer {
     int z = 100000;
@@ -80,6 +82,7 @@ void normalizeLayerOrder(CoverDocument &document);
 QRectF imageLayerRect(const ImageLayer &layer, const QSize &size);
 QRectF imageLayerSource(const ImageLayer &layer);
 ImageLayer makeImageLayer(const QImage &image, const QSize &size, const QString &name = {});
+void resizeCoverCanvas(CoverDocument &document, const QSize &size);
 void enableImageLayers(CoverDocument &document);
 QVector<TextLayer> resolvedTextLayers(const CoverDocument &document);
 void enableTextLayers(CoverDocument &document);

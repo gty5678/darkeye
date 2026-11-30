@@ -13,15 +13,19 @@
 #include <optional>
 
 class QComboBox;
+class QImage;
 class QLineEdit;
 class QPlainTextEdit;
 class QShowEvent;
 class QSpinBox;
 class QToolButton;
 class QTimer;
+class QTemporaryDir;
 
 namespace darkeye
 {
+
+namespace cover_maker { class SleeveEditor; class UpscaleClient; }
 
 class CrawlerFieldSelector;
 class CompleterLineEdit;
@@ -109,6 +113,13 @@ private:
                           const QSet<QString> &selectedFields, bool withGui);
     void fetchNextCrawledCover();
     void fetchHighQualityCover();
+    void openCoverEditor();
+    QWidget *createCoverAssetStrip(cover_maker::SleeveEditor &editor, const Work &work,
+                                   const QTemporaryDir &temporaryFiles);
+    void upscaleCover();
+    void alternateCoverSaved(qint64 workId, const QString &path);
+    bool saveAlternateCover(const Work &work, const QString &path, const QImage &image,
+                         QString *errorMessage);
     [[nodiscard]] myads::ContentConfig contentConfig(const QString &slot) const;
     [[nodiscard]] std::optional<myads::ContentConfig>
     createWorkspaceContent(const QJsonObject &descriptor) const;
@@ -132,6 +143,8 @@ private:
     bool m_highQualityCoverFetching = false;
     QString m_workspaceLayoutPath;
     QTimer *m_workspaceSaveTimer = nullptr;
+    cover_maker::UpscaleClient *m_coverUpscaler = nullptr;
+    std::optional<Work> m_upscaleWork;
     std::optional<Work> m_currentWork;
     bool m_workCreationEnabled = true;
     bool m_associationsLoaded = false;

@@ -8,6 +8,7 @@
 #include "ui/pages/ForceDirectPage.h"
 #include "ui/pages/ForceViewSettingsPanel.h"
 
+#include <QFile>
 #include <QCoreApplication>
 #include <QApplication>
 #include <QAction>
@@ -65,6 +66,19 @@ void GraphPageRenderingTest::clickingWorkHidesPreviewBeforeNavigation()
     auto *view = graph.view();
     emit view->nodeHoveredWithInfo(workId, 0.0f, 0.0f, 7.0f, 1.0f, false);
     QVERIFY(!preview->isHidden());
+
+    cover.fill(Qt::blue);
+    const QString enhancedPath = imageDirectory.filePath(QStringLiteral("cover-upscale.png"));
+    QVERIFY(cover.save(enhancedPath));
+    QVERIFY(query.exec(QStringLiteral("ALTER TABLE work ADD COLUMN image2_url TEXT")));
+    QVERIFY(query.exec(QStringLiteral("UPDATE work SET image2_url='cover-upscale.png' WHERE work_id=1")));
+    emit view->nodeHoveredWithInfo(workId, 0.0f, 0.0f, 7.0f, 1.0f, false);
+    QVERIFY(!preview->pixmap().isNull());
+    QCOMPARE(preview->pixmap().toImage().pixelColor(0, 0), QColor(Qt::blue));
+    QVERIFY(QFile::remove(enhancedPath));
+    emit view->nodeHoveredWithInfo(workId, 0.0f, 0.0f, 7.0f, 1.0f, false);
+    QVERIFY(!preview->pixmap().isNull());
+    QCOMPARE(preview->pixmap().toImage().pixelColor(0, 0), QColor(Qt::red));
 
     QSignalSpy clicked(&graph, &darkeye::graph_view::GraphViewWidget::nodeLeftClicked);
     connect(&graph, &darkeye::graph_view::GraphViewWidget::nodeLeftClicked, this,

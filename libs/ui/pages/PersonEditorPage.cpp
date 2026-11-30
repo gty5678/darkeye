@@ -1,3 +1,4 @@
+#include "utils/MediaUtils.h"
 #include <QCoreApplication>
 #include <QMessageBox>
 #include <QCloseEvent>
@@ -226,9 +227,8 @@ void PersonEditorPage::buildUi()
         const auto id = m_works.findIdBySerial(serial);
         if (!id) return QString();
         const auto work = m_works.findById(*id);
-        if (!work || work->imageUrl.trimmed().isEmpty()) return QString();
-        return QFileInfo(work->imageUrl).isAbsolute()
-            ? work->imageUrl : QDir(m_coverDirectory).filePath(work->imageUrl);
+        return work ? utils::preferredCoverPath(m_coverDirectory, work->imageUrl, work->image2Url)
+                    : QString();
     });
     connect(m_notes, &WikiTextEdit::workLinkRequested,
             this, &PersonEditorPage::workLinkRequested);

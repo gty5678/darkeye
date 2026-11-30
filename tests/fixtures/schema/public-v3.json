@@ -816,6 +816,15 @@
                     "notNull": false,
                     "primaryKey": 0,
                     "type": "INTEGER"
+                },
+                {
+                    "cid": 7,
+                    "default": null,
+                    "hidden": 0,
+                    "name": "name_language",
+                    "notNull": false,
+                    "primaryKey": 0,
+                    "type": "TEXT"
                 }
             ],
             "foreignKeys": [
@@ -868,7 +877,7 @@
                 }
             ],
             "name": "tag",
-            "sql": "CREATE TABLE \"tag\" (--标签表\n    tag_id INTEGER PRIMARY KEY AUTOINCREMENT, --主键\n    tag_name TEXT UNIQUE NOT NULL,\n    tag_type_id INTEGER, -- 可选：如“主题”“体位”“制服”“剧情”分类，有的分类是互斥，有的是多选，比如体位是多选\n\tcolor TEXT DEFAULT '#cccccc',  -- 存 hex 颜色码（推荐）\n\tredirect_tag_id INTEGER, -- 自引用外键，解决tag的重定向问题\n\tdetail TEXT,  --详细说明\n\tgroup_id INTEGER,   --互斥组标记\n\tFOREIGN KEY (redirect_tag_id) REFERENCES tag(tag_id),\n\tFOREIGN KEY (tag_type_id) REFERENCES tag_type(tag_type_id)\n)",
+            "sql": "CREATE TABLE \"tag\" (--标签表\n    tag_id INTEGER PRIMARY KEY AUTOINCREMENT, --主键\n    tag_name TEXT UNIQUE NOT NULL,\n    tag_type_id INTEGER, -- 可选：如“主题”“体位”“制服”“剧情”分类，有的分类是互斥，有的是多选，比如体位是多选\n\tcolor TEXT DEFAULT '#cccccc',  -- 存 hex 颜色码（推荐）\n\tredirect_tag_id INTEGER, -- 自引用外键，解决tag的重定向问题\n\tdetail TEXT,  --详细说明\n\tgroup_id INTEGER,   --互斥组标记\n    name_language TEXT CHECK (name_language IN ('zh_CN', 'zh_TW', 'ja', 'ko')),\n\tFOREIGN KEY (redirect_tag_id) REFERENCES tag(tag_id),\n\tFOREIGN KEY (tag_type_id) REFERENCES tag_type(tag_type_id)\n)",
             "table": "tag",
             "type": "table"
         },
@@ -1196,6 +1205,15 @@
                     "notNull": false,
                     "primaryKey": 0,
                     "type": "TEXT"
+                },
+                {
+                    "cid": 26,
+                    "default": null,
+                    "hidden": 0,
+                    "name": "image2_url",
+                    "notNull": false,
+                    "primaryKey": 0,
+                    "type": "TEXT"
                 }
             ],
             "foreignKeys": [
@@ -1258,7 +1276,7 @@
                 }
             ],
             "name": "work",
-            "sql": "CREATE TABLE \"work\" (--公有作品表新的表\n    work_id INTEGER PRIMARY KEY AUTOINCREMENT,--不重复主键\n    serial_number TEXT NOT NULL UNIQUE,--番号不能空不能重复\n    director TEXT,                     --导演\n    runtime INTEGER,                   --时长，单位是分钟\n    notes TEXT,                        --这个主要是自己写的剧情\n    release_date TEXT,                 --发布时间\n    image_url TEXT,                    --图片地址\n    video_url TEXT,                    --视频地址\n\tcn_title TEXT,                     --翻译标题\n\tjp_title TEXT,                     --官方标题\n\tcn_story TEXT,                     --翻译剧情\n\tjp_story TEXT,                     --官方剧情\n\tmaker_id INTEGER,                  --制作商id\n\tlabel_id INTEGER,                  --厂牌id\n\tseries_id INTEGER,                  --系列id\n\tfanart TEXT,                        --json格式，存储其他的图片，主要是兼容nfo,[{\"url\":\"htpps://xxx.jpg\",\"file\":\"xxx.jpg\"},{\"url\":\"htpps://xxx.jpg\",\"file\":\"xxx.jpg\"}]\n\tcreate_time TEXT DEFAULT (datetime('now', 'localtime')), --创建时间\n    update_time TEXT DEFAULT (datetime('now', 'localtime')), --更新时间\n\tis_deleted INTEGER DEFAULT 0,       --是否删除，0代表未删除，1代表删除\n\tjavtxt_id INT, --javtxt_id ，缓存的\n\tfcover_url TEXT, --封面图片地址，缓存的\n\ton_dan INTEGER, --是否在avdanyuwiki上找到，缓存的\n\tzh_tw_title TEXT,\n\tzh_tw_story TEXT,\n\tko_title TEXT,\n\tko_story TEXT,\n\tFOREIGN KEY(maker_id) REFERENCES maker(maker_id),\n\tFOREIGN KEY(label_id) REFERENCES label(label_id),\n\tFOREIGN KEY(series_id) REFERENCES series(series_id)\n)",
+            "sql": "CREATE TABLE \"work\" (--公有作品表新的表\n    work_id INTEGER PRIMARY KEY AUTOINCREMENT,--不重复主键\n    serial_number TEXT NOT NULL UNIQUE,--番号不能空不能重复\n    director TEXT,                     --导演\n    runtime INTEGER,                   --时长，单位是分钟\n    notes TEXT,                        --这个主要是自己写的剧情\n    release_date TEXT,                 --发布时间\n    image_url TEXT,                    --图片地址\n    video_url TEXT,                    --视频地址\n\tcn_title TEXT,                     --翻译标题\n\tjp_title TEXT,                     --官方标题\n\tcn_story TEXT,                     --翻译剧情\n\tjp_story TEXT,                     --官方剧情\n\tmaker_id INTEGER,                  --制作商id\n\tlabel_id INTEGER,                  --厂牌id\n\tseries_id INTEGER,                  --系列id\n\tfanart TEXT,                        --json格式，存储其他的图片，主要是兼容nfo,[{\"url\":\"htpps://xxx.jpg\",\"file\":\"xxx.jpg\"},{\"url\":\"htpps://xxx.jpg\",\"file\":\"xxx.jpg\"}]\n\tcreate_time TEXT DEFAULT (datetime('now', 'localtime')), --创建时间\n    update_time TEXT DEFAULT (datetime('now', 'localtime')), --更新时间\n\tis_deleted INTEGER DEFAULT 0,       --是否删除，0代表未删除，1代表删除\n\tjavtxt_id INT, --javtxt_id ，缓存的\n\tfcover_url TEXT, --封面图片地址，缓存的\n\ton_dan INTEGER, --是否在avdanyuwiki上找到，缓存的\n\tzh_tw_title TEXT,\n\tzh_tw_story TEXT,\n\tko_title TEXT,\n\tko_story TEXT,\n\timage2_url TEXT,                    --超分或自制封面的地址\n\tFOREIGN KEY(maker_id) REFERENCES maker(maker_id),\n\tFOREIGN KEY(label_id) REFERENCES label(label_id),\n\tFOREIGN KEY(series_id) REFERENCES series(series_id)\n)",
             "table": "work",
             "type": "table"
         },

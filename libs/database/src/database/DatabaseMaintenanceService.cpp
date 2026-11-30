@@ -170,9 +170,12 @@ DatabaseMaintenanceResult DatabaseMaintenanceService::restoreBackup(QSqlDatabase
         QStringList addedColumns;
         if (table == QStringLiteral("actor_name") || table == QStringLiteral("actress_name"))
             addedColumns = {QStringLiteral("zh_tw"), QStringLiteral("ko")};
+        else if (table == QStringLiteral("tag"))
+            addedColumns = {QStringLiteral("name_language")};
         else if (table == QStringLiteral("work"))
             addedColumns = {QStringLiteral("zh_tw_title"), QStringLiteral("zh_tw_story"),
-                            QStringLiteral("ko_title"), QStringLiteral("ko_story")};
+                            QStringLiteral("ko_title"), QStringLiteral("ko_story"),
+                            QStringLiteral("image2_url")};
         if (!addedColumns.isEmpty()) {
             auto expected = tableColumns(database, QStringLiteral("main"), table);
             const auto source = tableColumns(database, QStringLiteral("restore_source"), table);

@@ -1,4 +1,6 @@
 #include "ui/components/ActressWorkTimeline.h"
+#include "ui/components/AsyncImageLabel.h"
+#include "ui/components/WorkCard.h"
 #include "ui/components/WorkspaceSearch.h"
 #include "ui/components/WorkMaintenanceActions.h"
 #include "ui/layouts/myads/WorkspaceWidget.h"
@@ -59,6 +61,9 @@
 #include "ui/pages/PersonalRecordManagementWidget.h"
 
 #include <QApplication>
+#include <QBuffer>
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <QAction>
 #include <QComboBox>
 #include <QContextMenuEvent>
@@ -82,6 +87,7 @@
 #include <QPushButton>
 #include <QRadioButton>
 #include <QImage>
+#include <QImageReader>
 #include <QVector3D>
 #include <QRegularExpression>
 #include <QResource>
@@ -157,6 +163,7 @@ private slots:
     void homeAdaptsRandomRowsToHeight();
     void homePreservesFiltersWhenWorkIsIncluded();
     void exposesAllPrimaryNavigationPages();
+    void titleTracksExternalServiceConnections();
     void navigationBarOpensPages();
     void navigationBarSettingsRememberVisibility();
     void settingsDialogClosesWithoutTitleBar();
@@ -186,6 +193,7 @@ private slots:
     void openingPagesLeavesFocusUnset();
     void statisticsPagesOpenIndependentlyAndScroll();
     void managementWorkFormScrollsInShortWindow();
+    void savesCustomCoverFromWorkEditorContextMenu();
     void backgroundChangesRefreshOpenPages();
     void workspaceChangesRefreshAllShelvesAndGraph();
     void summarySearchKeyboardNavigation_data();
@@ -1220,7 +1228,7 @@ void MainWindowSmokeTest::exposesAllPrimaryNavigationPages()
     auto *settingsSearch = settingsDialog->findChild<QLineEdit *>();
     auto *settingsStack = settingsDialog->findChild<QStackedWidget *>();
     QVERIFY(settingsMenu && settingsSearch && settingsStack);
-    QCOMPARE(settingsMenu->count(), 11);
+    QCOMPARE(settingsMenu->count(), 12);
     const int settingsWidth = settingsDialog->width();
     settingsDialog->setFixedWidth(qMin(settingsWidth, 560));
     const auto crawlerItems = settingsMenu->findItems(QStringLiteral("外部信息服务"), Qt::MatchExactly);
@@ -1249,6 +1257,14 @@ void MainWindowSmokeTest::exposesAllPrimaryNavigationPages()
     QVERIFY(window.findChild<darkeye::VideoSettingsPage *>()->isVisible());
     auto *translation = window.findChild<darkeye::TranslationSettingsPage *>();
     QVERIFY(translation && !translation->isInitialized());
+    settingsSearch->setText(QStringLiteral("保存并检测连接"));
+    QCOMPARE(settingsMenu->count(), 1);
+    QCOMPARE(settingsMenu->item(0)->text(), QStringLiteral("保存并检测连接 · 外部超分服务"));
+    QTest::keyClick(settingsSearch, Qt::Key_Return);
+    const auto upscaleButtons = settingsStack->currentWidget()->findChildren<QPushButton *>();
+    QVERIFY(std::ranges::any_of(upscaleButtons, [](const QPushButton *button) {
+        return button->text() == QStringLiteral("保存并检测连接");
+    }));
     settingsSearch->setText(QStringLiteral("不存在的设置"));
     QCOMPARE(settingsMenu->count(), 0);
     settingsSearch->setText(QStringLiteral("日志输出"));
@@ -1260,7 +1276,7 @@ void MainWindowSmokeTest::exposesAllPrimaryNavigationPages()
     QVERIFY(translationArea);
     QTRY_VERIFY(translationArea->verticalScrollBar()->value() > 0);
     settingsSearch->clear();
-    QCOMPARE(settingsMenu->count(), 11);
+    QCOMPARE(settingsMenu->count(), 12);
     QCOMPARE(settingsMenu->currentItem()->text(), QStringLiteral("外部翻译服务"));
     QTest::keyClick(settingsSearch, Qt::Key_Escape);
     QVERIFY(settingsDialog->isHidden());
@@ -1659,9 +1675,77 @@ void MainWindowSmokeTest::exposesAllPrimaryNavigationPages()
     QCOMPARE(currentWidget()->objectName(), QStringLiteral("ModifyActressPage"));
     const auto dialogs = window.findChildren<QDialog *>();
     QVERIFY(std::ranges::none_of(dialogs, [](const QDialog *dialog) { return dialog->isVisible(); }));
-    QCOMPARE(window.windowTitle(), QStringLiteral("暗之眼 V%1").arg(QStringLiteral(DARKEYE_VERSION)));
+    QVERIFY(window.windowTitle().startsWith(QStringLiteral("暗之眼 V%1   信息 ").arg(QStringLiteral(DARKEYE_VERSION))));
 }
 
+
+void MainWindowSmokeTest::titleTracksExternalServiceConnections()
+{
+    QTemporaryDir temporaryDirectory;
+    QVERIFY(temporaryDirectory.isValid());
+    const darkeye::settings::Paths paths(temporaryDirectory.path(),
+        QDir(temporaryDirectory.path()).filePath(QStringLiteral("data")));
+    QVERIFY(paths.ensureRuntimeDirectories());
+    QVERIFY(saveEmptyWorkspace(paths));
+
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    const QString base = QStringLiteral("http://127.0.0.1:%1").arg(server.serverPort());
+    bool degraded = false;
+    connect(&server, &QTcpServer::newConnection, &server, [&] {
+        auto *socket = server.nextPendingConnection();
+        connect(socket, &QTcpSocket::readyRead, &server, [&, socket, request = QByteArray{}]() mutable {
+            request += socket->readAll();
+            if (!request.contains("\r\n\r\n"))
+                return;
+            QByteArray status = "200 OK";
+            QByteArray body;
+            if (request.startsWith("GET /bridge/api/v1/exist ")) {
+                body = R"({"ok":true})";
+            } else if (request.startsWith("GET /v1/models ")
+                       && request.toLower().contains("\r\nauthorization: bearer test-token\r\n")) {
+                status = degraded ? "401 Unauthorized" : "200 OK";
+                body = R"({"data":[]})";
+            } else if (request.startsWith("GET /health ")) {
+                body = degraded ? R"({"status":"not_ready"})" : R"({"status":"ready"})";
+            } else {
+                status = "404 Not Found";
+            }
+            socket->write("HTTP/1.1 " + status + "\r\nContent-Length: " + QByteArray::number(body.size())
+                          + "\r\nConnection: close\r\n\r\n" + body);
+            socket->disconnectFromHost();
+        });
+    });
+
+    darkeye::CrawlerSettings crawler;
+    crawler.workApiBaseUrl = QUrl(base + QStringLiteral("/bridge/api/v1/work"));
+    darkeye::settings::saveCrawler(crawler, paths.settingsFile());
+    darkeye::TranslationSettings translation;
+    translation.baseUrl = base + QStringLiteral("/v1");
+    translation.apiKey = QStringLiteral("test-token");
+    darkeye::settings::saveTranslation(translation, paths.settingsFile());
+    const auto previousUrl = qgetenv("DARKEYE_SR_URL");
+    const auto restoreUrl = qScopeGuard([&] {
+        if (previousUrl.isNull()) qunsetenv("DARKEYE_SR_URL");
+        else qputenv("DARKEYE_SR_URL", previousUrl);
+    });
+    QVERIFY(qputenv("DARKEYE_SR_URL", (base + QStringLiteral("/v1/upscale")).toUtf8()));
+
+    darkeye::ThemeService themeService(*qobject_cast<QApplication *>(QCoreApplication::instance()));
+    darkeye::SqliteConnection publicConnection;
+    darkeye::SqliteConnection privateConnection;
+    QString error;
+    QVERIFY2(publicConnection.open(paths.publicDatabase(), false, &error), qPrintable(error));
+    QVERIFY2(privateConnection.open(paths.privateDatabase(), false, &error), qPrintable(error));
+    QVERIFY2(darkeye::SchemaManager::initializeEmptyDatabase(publicConnection, darkeye::DatabaseKind::Public, &error),
+             qPrintable(error));
+    QVERIFY2(darkeye::SchemaManager::initializeEmptyDatabase(privateConnection, darkeye::DatabaseKind::Private, &error),
+             qPrintable(error));
+    darkeye::MainWindow window(themeService, publicConnection.database(), privateConnection.database(), paths);
+    QTRY_VERIFY(window.windowTitle().endsWith(QStringLiteral("信息 ✓  翻译 ✓  超分 ✓")));
+    degraded = true;
+    QTRY_VERIFY_WITH_TIMEOUT(window.windowTitle().endsWith(QStringLiteral("信息 ✓  翻译 ×  超分 !")), 7500);
+}
 
 void MainWindowSmokeTest::actressPartialCaptureSavesCard()
 {
@@ -4203,6 +4287,250 @@ void MainWindowSmokeTest::managementWorkFormScrollsInShortWindow()
     formScroll->verticalScrollBar()->setValue(formScroll->verticalScrollBar()->maximum());
     QVERIFY(formScroll->widget()->y() < 0);
 
+}
+
+void MainWindowSmokeTest::savesCustomCoverFromWorkEditorContextMenu()
+{
+    QTemporaryDir directory;
+    darkeye::settings::Paths paths(directory.path(), directory.filePath(QStringLiteral("data")));
+    QVERIFY(paths.ensureRuntimeDirectories());
+    darkeye::SqliteConnection database, privateDatabase;
+    QString error;
+    QVERIFY(database.open(paths.publicDatabase(), false, &error));
+    QVERIFY(privateDatabase.open(paths.privateDatabase(), false, &error));
+    QVERIFY(darkeye::SchemaManager::initializeEmptyDatabase(database, darkeye::DatabaseKind::Public, &error));
+    QVERIFY(darkeye::SchemaManager::initializeEmptyDatabase(privateDatabase, darkeye::DatabaseKind::Private, &error));
+
+    const QDir covers(paths.workCoverDirectory());
+    QVERIFY(covers.mkpath(QStringLiteral("nested")));
+    darkeye::Work work;
+    work.serialNumber = QStringLiteral("COVER-001");
+    work.imageUrl = QStringLiteral("nested/original.png");
+    QImage original(128, 86, QImage::Format_RGB32);
+    original.fill(Qt::green);
+    const QString originalPath = covers.filePath(work.imageUrl);
+    QVERIFY(original.save(originalPath));
+    const QDir fanart(paths.fanartDirectory());
+    QVERIFY(QDir().mkpath(fanart.path()));
+    const QString fanartPath = fanart.filePath(QStringLiteral("still.png"));
+    QImage still(180, 100, QImage::Format_RGB32);
+    still.fill(Qt::magenta);
+    QVERIFY(still.save(fanartPath));
+    work.fanartJson = QStringLiteral("[{\"file\":\"still.png\"},{\"url\":\"https://example.invalid/unfetched.jpg\"}]");
+    darkeye::WorkRepository repository(database.database());
+    const auto workId = repository.insertComplete(work, {}, {}, {}, &error);
+    QVERIFY2(workId, qPrintable(error));
+
+    darkeye::ThemeService themes(*qobject_cast<QApplication *>(QCoreApplication::instance()));
+    darkeye::MainWindow window(themes, database.database(), privateDatabase.database(), paths);
+    window.resize(1100, 740);
+    window.show();
+    auto *search = window.findChild<darkeye::WorkspaceSearch *>();
+    auto *workspace = window.findChild<darkeye::myads::WorkspaceWidget *>(QStringLiteral("mainWorkspace"));
+    QVERIFY(search && workspace);
+    const auto editorRoute = QStringLiteral("work_edit/%1").arg(*workId);
+    search->openRequested(editorRoute);
+    auto *editorPane = workspace->findPaneByContentId(editorRoute);
+    QVERIFY(editorPane);
+    auto *editor = qobject_cast<darkeye::AddWorkTabPage3 *>(editorPane->contentWidget(editorRoute));
+    QVERIFY(editor);
+    QTRY_COMPARE(editor->currentSerialNumber(), work.serialNumber);
+    auto *cover = editor->findChild<QWidget *>(QStringLiteral("WorkCoverDropWidget"));
+    auto *title = findWorkControl<QPlainTextEdit>(editor, QStringLiteral("WorkChineseTitleInput"));
+    QVERIFY(cover && title);
+    auto *preview = cover->findChild<darkeye::AsyncImageLabel *>(QStringLiteral("ImageDropPreview"));
+    QVERIFY(preview);
+    QCOMPARE(preview->source(), originalPath);
+    auto *showOriginal = cover->findChild<QAction *>(QStringLiteral("WorkShowOriginalCoverAction"));
+    auto *showAlternate = cover->findChild<QAction *>(QStringLiteral("WorkShowAlternateCoverAction"));
+    QVERIFY(showOriginal && showAlternate);
+    QVERIFY(showOriginal->isChecked());
+    QVERIFY(!showAlternate->isEnabled());
+    title->setPlainText(QStringLiteral("尚未保存的标题"));
+
+    const QString expected = QStringLiteral("nested/original-upscale.png");
+    QSignalSpy saves(editor, &darkeye::AddWorkTabPage3::workSaved);
+    for (int attempt = 0; attempt < 2; ++attempt)
+    {
+        bool actionFound = false;
+        bool saveClicked = false;
+        QStringList assetSources;
+        QString warningText;
+        QTimer::singleShot(0, cover, [&] {
+            auto *menu = cover->findChild<QMenu *>();
+            if (!menu)
+                return;
+            for (auto *action : menu->actions())
+            {
+                if (action->objectName() != QStringLiteral("WorkCustomCoverAction"))
+                    continue;
+                actionFound = true;
+                QTimer::singleShot(0, editor, [&] {
+                    auto *dialog = editor->findChild<QDialog *>(QStringLiteral("WorkCustomCoverDialog"));
+                    if (!dialog)
+                        return;
+                    auto *strip = dialog->findChild<QWidget *>(QStringLiteral("WorkCoverAssetStrip"));
+                    if (strip && strip->isVisible())
+                    {
+                        const auto assets = strip->findChildren<QPushButton *>(QStringLiteral("WorkCoverAsset"));
+                        for (auto *asset : assets)
+                        {
+                            auto *thumbnail = asset->findChild<darkeye::AsyncImageLabel *>(
+                                QStringLiteral("WorkCoverAssetThumbnail"));
+                            if (thumbnail)
+                                assetSources.append(thumbnail->source());
+                            if (attempt == 0 && thumbnail && thumbnail->source() == fanartPath)
+                                QTest::mouseClick(asset, Qt::LeftButton);
+                        }
+                    }
+                    auto *save = dialog->findChild<QPushButton *>(QStringLiteral("sleeveApply"));
+                    if (save && save->isVisible())
+                    {
+                        QTimer::singleShot(0, dialog, [&] {
+                            if (auto *warning = qobject_cast<QMessageBox *>(QApplication::activeModalWidget()))
+                            {
+                                warningText = warning->text();
+                                warning->reject();
+                            }
+                        });
+                        saveClicked = true;
+                        save->click();
+                    }
+                    if (dialog->isVisible())
+                        dialog->reject();
+                });
+                menu->setActiveAction(action);
+                QTest::keyClick(menu, Qt::Key_Return);
+                break;
+            }
+            menu->close();
+        });
+        const QPoint position = preview->rect().center();
+        QContextMenuEvent context(QContextMenuEvent::Mouse, position, preview->mapToGlobal(position));
+        QApplication::sendEvent(preview, &context);
+        QVERIFY(actionFound);
+        QVERIFY(saveClicked);
+        QCOMPARE(assetSources, (QStringList{originalPath, fanartPath, QString()}));
+        QVERIFY2(warningText.isEmpty(), qPrintable(warningText));
+        QCOMPARE(saves.size(), attempt + 1);
+        const auto saved = repository.findById(*workId);
+        QVERIFY(saved);
+        QCOMPARE(saved->image2Url, expected);
+        QCOMPARE(saved->imageUrl, work.imageUrl);
+        QVERIFY(saved->chineseTitle.isEmpty());
+        QCOMPARE(title->toPlainText(), QStringLiteral("尚未保存的标题"));
+        QCOMPARE(QImage(originalPath).convertToFormat(original.format()), original);
+        QCOMPARE(QImage(covers.filePath(expected)).size(), QSize(2184, 1468));
+        QCOMPARE(covers.entryList({QStringLiteral("*")}, QDir::Files).size(), 0);
+        QCOMPARE(QDir(covers.filePath(QStringLiteral("nested"))).entryList(QDir::Files).size(), 2);
+        QCOMPARE(preview->source(), covers.filePath(expected));
+        if (attempt == 0)
+        {
+            const QImage composition(covers.filePath(expected));
+            QCOMPARE(composition.pixelColor(composition.rect().center()), QColor(Qt::magenta));
+            QCOMPARE(saved->fanartJson, work.fanartJson);
+            QImage legacyCover(3200, 2160, QImage::Format_RGB32);
+            legacyCover.fill(Qt::red);
+            QVERIFY(legacyCover.save(covers.filePath(expected)));
+        }
+    }
+
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    QImage enhanced(original.size() * 2, QImage::Format_RGB32);
+    enhanced.fill(Qt::blue);
+    QByteArray png;
+    QBuffer output(&png);
+    QVERIFY(output.open(QIODevice::WriteOnly));
+    QVERIFY(enhanced.save(&output, "PNG"));
+    QByteArray request;
+    connect(&server, &QTcpServer::newConnection, this, [&] {
+        auto *socket = server.nextPendingConnection();
+        connect(socket, &QTcpSocket::readyRead, &server, [&, socket] {
+            request += socket->readAll();
+            const qsizetype headersEnd = request.indexOf("\r\n\r\n");
+            if (headersEnd < 0)
+                return;
+            qsizetype length = -1;
+            for (const auto &header : request.left(headersEnd).split('\n'))
+                if (header.toLower().startsWith("content-length:"))
+                    length = header.mid(15).trimmed().toLongLong();
+            if (length < 0 || request.size() < headersEnd + 4 + length)
+                return;
+            socket->write("HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: "
+                          + QByteArray::number(png.size()) + "\r\nConnection: close\r\n\r\n" + png);
+            socket->disconnectFromHost();
+        });
+    });
+    const auto previousUrl = qgetenv("DARKEYE_SR_URL");
+    const auto restoreUrl = qScopeGuard([&] {
+        if (previousUrl.isNull()) qunsetenv("DARKEYE_SR_URL");
+        else qputenv("DARKEYE_SR_URL", previousUrl);
+    });
+    QVERIFY(qputenv("DARKEYE_SR_URL", "http://127.0.0.1:" + QByteArray::number(server.serverPort()) + "/v1/upscale"));
+    const auto selectCoverAction = [cover, preview](QAction *action) {
+        bool selected = false;
+        QTimer::singleShot(0, cover, [&] {
+            auto *menu = cover->findChild<QMenu *>();
+            if (!menu)
+                return;
+            if (action && menu->actions().contains(action) && action->isEnabled())
+            {
+                selected = true;
+                menu->setActiveAction(action);
+                QTest::keyClick(menu, Qt::Key_Return);
+            }
+            menu->close();
+        });
+        const QPoint position = preview->rect().center();
+        QContextMenuEvent context(QContextMenuEvent::Mouse, position, preview->mapToGlobal(position));
+        QApplication::sendEvent(preview, &context);
+        return selected;
+    };
+    QVERIFY(selectCoverAction(cover->findChild<QAction *>(QStringLiteral("WorkUpscaleCoverAction"))));
+    QTRY_COMPARE_WITH_TIMEOUT(saves.size(), 3, 5000);
+    QVERIFY(request.startsWith("POST /v1/upscale "));
+    const QString enhancedPath = QStringLiteral("nested/original-upscale.jpg");
+    const auto isEnhanced = [](const QImage &image) {
+        if (image.isNull())
+            return false;
+        const QColor pixel = image.pixelColor(0, 0);
+        return pixel.blue() > 245 && pixel.red() < 10 && pixel.green() < 10;
+    };
+    {
+        QImageReader savedImage(covers.filePath(enhancedPath));
+        QCOMPARE(savedImage.format(), QByteArrayLiteral("jpeg"));
+        QCOMPARE(savedImage.size(), enhanced.size());
+        QVERIFY(isEnhanced(savedImage.read()));
+    }
+    QCOMPARE(preview->source(), covers.filePath(enhancedPath));
+    QTRY_VERIFY(isEnhanced(preview->pixmap().toImage()));
+    QVERIFY(showAlternate->isChecked());
+    QVERIFY(!showOriginal->isChecked());
+    QVERIFY(selectCoverAction(showOriginal));
+    QVERIFY(showOriginal->isChecked());
+    QVERIFY(!showAlternate->isChecked());
+    QCOMPARE(preview->source(), originalPath);
+    QVERIFY(selectCoverAction(showAlternate));
+    QVERIFY(showAlternate->isChecked());
+    QVERIFY(!showOriginal->isChecked());
+    QCOMPARE(preview->source(), covers.filePath(enhancedPath));
+    QCOMPARE(saves.size(), 3);
+    QCOMPARE(QImage(originalPath).convertToFormat(original.format()), original);
+    QCOMPARE(QImage(covers.filePath(expected)).size(), QSize(2184, 1468));
+    QCOMPARE(repository.findById(*workId)->image2Url, enhancedPath);
+    const auto works = repository.search({}, &error);
+    QCOMPARE(works.size(), 1);
+    QCOMPARE(works.first().imageUrl, work.imageUrl);
+    QCOMPARE(works.first().image2Url, enhancedPath);
+    darkeye::WorkCard preferred(works.first(), covers.path(), false);
+    const auto coverSource = [](const darkeye::WorkCard &card) {
+        return card.findChild<darkeye::AsyncImageLabel *>(QStringLiteral("WorkCardCover"))->source();
+    };
+    QCOMPARE(coverSource(preferred), covers.filePath(enhancedPath));
+    QVERIFY(QFile::remove(covers.filePath(enhancedPath)));
+    darkeye::WorkCard fallback(works.first(), covers.path(), false);
+    QCOMPARE(coverSource(fallback), originalPath);
 }
 
 void MainWindowSmokeTest::statisticsPagesOpenIndependentlyAndScroll()

@@ -50,7 +50,7 @@ protected:
 
 private:
     void startLoad();
-    void applyResult(quint64 requestId, const QString &path, const QImage &image);
+    void applyResult(quint64 requestId, const QString &path, const QImage &image, const QString &cacheKey);
 
     QColor m_dropOutline;
     QColor m_modifiedDropOutline;

@@ -1,5 +1,8 @@
 #include "graph/GraphRepository.h"
 
+#include <QDir>
+#include <QFileInfo>
+#include <QSqlRecord>
 #include <QHash>
 #include <QRegularExpression>
 #include <QSet>
@@ -327,7 +330,7 @@ QSet<QString> GraphRepository::favoriteWorkNodeIds(QString *errorMessage) const
     return result;
 }
 
-QString GraphRepository::imagePathForNode(const QString &nodeId) const
+QString GraphRepository::imagePathForNode(const QString &nodeId, const QString &coverDirectory) const
 {
     if (!m_publicDatabase.isOpen() || nodeId.size() < 2) return {};
 
@@ -336,15 +339,24 @@ QString GraphRepository::imagePathForNode(const QString &nodeId) const
     if (!ok || id <= 0) return {};
 
     QSqlQuery query(m_publicDatabase);
-    if (nodeId.startsWith(QLatin1Char('a'))) {
+    const bool isWork = nodeId.startsWith(QLatin1Char('w'));
+    if (isWork) {
+        query.prepare(QStringLiteral("SELECT * FROM work WHERE work_id=?"));
+    } else if (nodeId.startsWith(QLatin1Char('a'))) {
         query.prepare(QStringLiteral("SELECT image_urlA FROM actress WHERE actress_id=?"));
-    } else if (nodeId.startsWith(QLatin1Char('w'))) {
-        query.prepare(QStringLiteral("SELECT image_url FROM work WHERE work_id=?"));
     } else {
         return {};
     }
     query.addBindValue(id);
-    return query.exec() && query.next() ? query.value(0).toString().trimmed() : QString();
+    if (!query.exec() || !query.next()) return {};
+    if (!isWork) return query.value(0).toString().trimmed();
+
+    const auto record = query.record();
+    const QString alternate = record.value(QStringLiteral("image2_url")).toString().trimmed();
+    if (!alternate.isEmpty() && (coverDirectory.isEmpty()
+        || QFileInfo(QDir(coverDirectory).filePath(alternate)).isFile()))
+        return alternate;
+    return record.value(QStringLiteral("image_url")).toString().trimmed();
 }
 
 } // namespace darkeye::graph

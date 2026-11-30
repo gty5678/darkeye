@@ -1,6 +1,7 @@
 #pragma once
 #include "CoverDocument.h"
 #include <QWidget>
+#include <optional>
 
 class QUndoStack;
 namespace darkeye::cover_maker {
@@ -10,8 +11,8 @@ class CoverEditor : public QWidget {
 public:
     explicit CoverEditor(QWidget *parent = nullptr, bool panelMode = false);
     const CoverDocument &document() const { return m_document; }
+    void addImages(const QStringList &paths, std::optional<QPointF> dropPosition = {});
     void chooseBackgroundColor();
-    void configureUpscaleService();
     void setGuidesVisible(bool visible);
     void setGuideLines(const QVector<qreal> &positions);
     void setDocument(const CoverDocument &document, bool resetHistory = true);
@@ -28,11 +29,16 @@ private:
     QWidget *m_canvas = nullptr;
     QUndoStack *m_history = nullptr;
     UpscaleClient *m_upscale = nullptr;
-    QString m_srUrl, m_srToken;
-    QMetaObject::Connection m_srCompletion;
+    struct PendingUpscale {
+        QUuid layerId;
+        QImage source;
+        QImage result;
+    };
+    std::optional<PendingUpscale> m_pendingUpscale;
     CoverDocument m_recorded;
     bool m_restoring = false;
     int m_recordedImage = -1, m_recordedText = -1;
+    void applyPendingUpscale();
     void refresh();
 };
 }

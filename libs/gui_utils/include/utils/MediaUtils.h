@@ -22,6 +22,8 @@ struct VideoScanResult
     const QStringList &folders, const QStringList &extensions = {});
 [[nodiscard]] VideoScanResult videoNamesFromPaths(
     const QStringList &folders, const QStringList &extensions = {});
+[[nodiscard]] QString preferredCoverPath(const QString &directory, const QString &original,
+                                         const QString &alternate);
 bool revealInFileManager(const QString &path);
 bool playVideo(const QString &videoPath, const QString &configuredPlayer = {});
 

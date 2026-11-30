@@ -63,6 +63,7 @@ struct PersonWorkSummary final
     QString imageUrl;
     int highlightTagId = 0;
     bool standard = false;
+    QString image2Url{};
 };
 
 struct PersonBodyMetrics final

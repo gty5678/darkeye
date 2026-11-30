@@ -1,8 +1,5 @@
 #include "cover_maker/CoverEditor.h"
 #include "cover_maker/UpscaleClient.h"
-#include <QSettings>
-#include <QDialog>
-#include <QDialogButtonBox>
 #include <QPainterPath>
 #include <QKeyEvent>
 #include <QFileInfo>
@@ -19,6 +16,7 @@
 #include <QPainter>
 #include <QPushButton>
 #include <QSignalBlocker>
+#include <QSet>
 #include <QVBoxLayout>
 #include <QWheelEvent>
 #include <QFontDatabase>
@@ -44,9 +42,17 @@
 #include <algorithm>
 #include <cmath>
 #include <functional>
+#include <utility>
 
 namespace darkeye::cover_maker {
 namespace {
+qreal maxImageScale(const ImageLayer &layer, const QSizeF &framePixels)
+{
+    const auto source = imageLayerSource(layer);
+    if (framePixels.isEmpty() || source.isEmpty()) return 0;
+    return std::min(source.width() / framePixels.width(), source.height() / framePixels.height());
+}
+
 class DocumentCommand final : public QUndoCommand {
 public:
     CoverDocument before, after;
@@ -368,13 +374,15 @@ public:
         if(resizing) {
             const auto vector=originalCorner-anchor;
             const auto current=documentPoint(event->position())-anchor;
-            const qreal factor=std::clamp(QPointF::dotProduct(current,vector)/QPointF::dotProduct(vector,vector),.05,20.);
-            const QRectF frame(anchor,anchor+vector*factor);
-            const auto normalized=frame.normalized();
-            if (normalized.width()/doc.outputSize.width()<.001 || normalized.height()/doc.outputSize.height()<.001
-                || normalized.width()/doc.outputSize.width()>20 || normalized.height()/doc.outputSize.height()>20) return;
-            layer.frame={normalized.x()/doc.outputSize.width(),normalized.y()/doc.outputSize.height(),
-                         normalized.width()/doc.outputSize.width(),normalized.height()/doc.outputSize.height()};
+            const auto framePixels = QRectF(anchor, originalCorner).normalized().size();
+            if (framePixels.isEmpty()) return;
+            const qreal maximum = maxImageScale(layer, framePixels);
+            if (maximum <= 0) return;
+            const qreal minimum = std::min({1., maximum, 1. / std::min(framePixels.width(), framePixels.height())});
+            const qreal projection = QPointF::dotProduct(current, vector) / QPointF::dotProduct(vector, vector);
+            const auto frame = QRectF(anchor, anchor + vector * std::clamp(projection, minimum, maximum)).normalized();
+            layer.frame = {frame.x() / doc.outputSize.width(), frame.y() / doc.outputSize.height(),
+                           frame.width() / doc.outputSize.width(), frame.height() / doc.outputSize.height()};
         } else {
             const QPointF delta=event->position()-last;
             layer.frame.translate(delta.x()/area().width(),delta.y()/area().height());
@@ -392,10 +400,17 @@ public:
     }
     void scaleImage(qreal factor) {
         if(!editableSelection() || cropping || selected<0 || selected>=doc.imageLayers.size()) return;
-        auto &frame=doc.imageLayers[selected].frame;
-        const qreal width=frame.width()*factor, height=frame.height()*factor;
-        if(width<.001 || height<.001 || width>20 || height>20) return;
-        const auto center=frame.center(); frame.setSize({width,height}); frame.moveCenter(center);
+        auto &layer = doc.imageLayers[selected];
+        const auto pixels = imageLayerRect(layer, doc.outputSize).size();
+        if (factor > 1) {
+            factor = std::min(factor, maxImageScale(layer, pixels));
+            if (factor <= 1) return;
+        } else if (std::min(pixels.width(), pixels.height()) * factor < 1) {
+            return;
+        }
+        const auto center = layer.frame.center();
+        layer.frame.setSize(layer.frame.size() * factor);
+        layer.frame.moveCenter(center);
         update(); if(edited) edited();
     }
     void wheelEvent(QWheelEvent *event) override {
@@ -425,8 +440,6 @@ private:
 CoverEditor::CoverEditor(QWidget *parent, bool panelMode) : QWidget(parent)
 {
     m_upscale=new UpscaleClient(this);
-    m_srUrl=qEnvironmentVariable("DARKEYE_SR_URL",QSettings().value(QStringLiteral("coverMaker/srUrl"),QStringLiteral("http://127.0.0.1:8443/v1/upscale")).toString());
-    m_srToken=qEnvironmentVariable("DARKEYE_SR_TOKEN");
     m_history=new QUndoStack(this);m_history->setUndoLimit(100);
     auto *root = new QHBoxLayout(this);
     auto *canvas = new Canvas(m_document, this); m_canvas = canvas;
@@ -451,7 +464,10 @@ CoverEditor::CoverEditor(QWidget *parent, bool panelMode) : QWidget(parent)
         button->setText({});button->setIcon(QIcon(pixmap));button->setIconSize({28,28});button->setFixedSize(44,40);
         button->setToolTip(label);button->setAccessibleName(label);tools->insertWidget(text?1:0,button);
     };
-    canvas->edited = [this] { refresh(); };
+    canvas->edited = [this] {
+        refresh();
+        applyPendingUpscale();
+    };
     auto *panel = new QWidget(this); panel->setMinimumWidth(280);
     auto *form = new QFormLayout(panel);
     auto *heading = new QLabel(QStringLiteral("封面制作器"));
@@ -523,7 +539,7 @@ CoverEditor::CoverEditor(QWidget *parent, bool panelMode) : QWidget(parent)
     connect(layerCopy,&QPushButton::clicked,this,[this,canvas]{
         if(canvas->cropping)return;const int z=nextLayerZ(m_document);
         if(canvas->selectedText>=0){auto layer=m_document.textLayers[canvas->selectedText];layer.center+=QPointF(.02,.02);layer.z=z;layer.locked=false;m_document.textLayers.append(layer);canvas->selectedText=m_document.textLayers.size()-1;}
-        else if(canvas->selected>=0){auto layer=m_document.imageLayers[canvas->selected];layer.frame.translate(.02,.02);layer.z=z;layer.locked=false;m_document.imageLayers.append(layer);canvas->selected=m_document.imageLayers.size()-1;}
+        else if(canvas->selected>=0){auto layer=m_document.imageLayers[canvas->selected];layer.id=QUuid::createUuid();layer.frame.translate(.02,.02);layer.z=z;layer.locked=false;m_document.imageLayers.append(layer);canvas->selected=m_document.imageLayers.size()-1;}
         else return;emit documentChanged();refresh();
     });
     connect(layerDelete,&QPushButton::clicked,this,[this,canvas]{
@@ -560,41 +576,38 @@ CoverEditor::CoverEditor(QWidget *parent, bool panelMode) : QWidget(parent)
     auto *fitLeft=new QPushButton(QStringLiteral("原图适应左半封面"));fitLeft->setObjectName(QStringLiteral("fitImageLeft"));imageForm->addRow(fitLeft);
     auto *fitRight=new QPushButton(QStringLiteral("原图适应右半封面"));fitRight->setObjectName(QStringLiteral("fitImageRight"));imageForm->addRow(fitRight);
     auto *crop = new QPushButton(QStringLiteral("画布内裁剪")); crop->setObjectName(QStringLiteral("cropImage")); imageForm->addRow(crop);
-    auto *enhance=new QPushButton(QStringLiteral("高清增强…"));enhance->setObjectName(QStringLiteral("upscaleImage"));imageForm->addRow(enhance);
+    auto *enhance=new QPushButton(QStringLiteral("高清增强"));enhance->setObjectName(QStringLiteral("upscaleImage"));imageForm->addRow(enhance);
+    enhance->setToolTip(QStringLiteral("将所选图片发送到已配置的超分服务，进行 2 倍增强。"));
     auto *cancelEnhance=new QPushButton(QStringLiteral("取消增强"));cancelEnhance->setObjectName(QStringLiteral("cancelUpscale"));tools->addWidget(cancelEnhance);cancelEnhance->hide();
-    auto *srSettings=new QPushButton(QStringLiteral("超分服务设置…"));advancedForm->addRow(srSettings);
-    connect(srSettings,&QPushButton::clicked,this,&CoverEditor::configureUpscaleService);
-    connect(m_upscale,&UpscaleClient::busyChanged,this,[enhance,cancelEnhance](bool busy){enhance->setText(busy?QStringLiteral("正在增强…"):QStringLiteral("高清增强…"));enhance->setEnabled(!busy);cancelEnhance->setVisible(busy);});
-    connect(cancelEnhance,&QPushButton::clicked,this,[this]{disconnect(m_srCompletion);m_upscale->cancel();});
-    connect(m_upscale,&UpscaleClient::failed,this,[this](const QString &message){disconnect(m_srCompletion);QMessageBox::warning(this,QStringLiteral("高清增强失败"),message);});
+    connect(m_upscale,&UpscaleClient::busyChanged,this,[enhance,cancelEnhance](bool busy){enhance->setText(busy?QStringLiteral("正在增强…"):QStringLiteral("高清增强"));enhance->setEnabled(!busy);cancelEnhance->setVisible(busy);});
+    connect(cancelEnhance, &QPushButton::clicked, this, [this] {
+        m_pendingUpscale.reset();
+        m_upscale->cancel();
+    });
+    connect(m_upscale, &UpscaleClient::failed, this, [this](const QString &message) {
+        m_pendingUpscale.reset();
+        QMessageBox::warning(this, QStringLiteral("高清增强失败"), message);
+    });
+    connect(m_upscale, &UpscaleClient::completed, this, [this](const QImage &image) {
+        if (m_pendingUpscale) {
+            m_pendingUpscale->result = image;
+            applyPendingUpscale();
+        }
+    });
     connect(enhance,&QPushButton::clicked,this,[this,canvas]{
         const int index=canvas->selected;
-        if(index<0 || index>=m_document.imageLayers.size() || !canvas->editableSelection() || canvas->cropping || m_upscale->busy())return;
-        QDialog dialog(this);dialog.setWindowTitle(QStringLiteral("高清增强"));auto *layout=new QFormLayout(&dialog);
-        auto *notice=new QLabel(QStringLiteral("所选图片将上传至超分服务，返回固定 2 倍增强图片，成功后可撤销恢复原图。"));notice->setWordWrap(true);layout->addRow(notice);
-        auto *configure=new QPushButton(QStringLiteral("服务设置…"));layout->addRow(configure);connect(configure,&QPushButton::clicked,this,&CoverEditor::configureUpscaleService);
-        auto *buttons=new QDialogButtonBox(QDialogButtonBox::Ok|QDialogButtonBox::Cancel);layout->addRow(buttons);
-        connect(buttons,&QDialogButtonBox::accepted,&dialog,&QDialog::accept);connect(buttons,&QDialogButtonBox::rejected,&dialog,&QDialog::reject);
-        if(dialog.exec()!=QDialog::Accepted)return;
-        const auto original=m_document.imageLayers[index];const auto baseline=m_document;
-        // Reject stale replies after deletion, reordering, undo, or a newly loaded document.
-        disconnect(m_srCompletion);
-        auto connection=std::make_shared<QMetaObject::Connection>();
-        *connection=connect(m_upscale,&UpscaleClient::completed,this,[this,canvas,index,baseline,connection](const QImage &image){
-            disconnect(*connection);
-            if(!(m_document==baseline)){QMessageBox::information(this,QStringLiteral("增强已完成"),QStringLiteral("编辑内容已变化，本次结果未覆盖当前图片。请重新选择图片增强。"));return;}
-            m_document.imageLayers[index].image=image;canvas->selected=index;canvas->selectedText=-1;emit documentChanged();refresh();
-        });
-        m_upscale->start(QUrl(m_srUrl),m_srToken,original.image);
-        m_srCompletion=*connection;
-        if(!m_upscale->busy())disconnect(m_srCompletion);
+        if(index<0 || index>=m_document.imageLayers.size() || !canvas->editableSelection()
+            || canvas->inInteraction() || m_upscale->busy() || m_pendingUpscale) return;
+        const auto original = m_document.imageLayers.at(index);
+        m_pendingUpscale.emplace(PendingUpscale{original.id, original.image, {}});
+        m_upscale->start(QUrl(UpscaleClient::configuredUrl()), UpscaleClient::configuredToken(), original.image);
     });
     auto *cropActions=new QWidget;cropActions->setFixedHeight(30);auto *cropRow=new QHBoxLayout(cropActions);cropRow->setContentsMargins(0,0,0,0);
     auto *cropDone=new QPushButton(QStringLiteral("完成裁剪"));cropDone->setObjectName(QStringLiteral("finishCrop"));
     auto *cropCancel=new QPushButton(QStringLiteral("取消裁剪"));cropCancel->setObjectName(QStringLiteral("cancelCrop"));
     cropRow->addWidget(cropDone);cropRow->addWidget(cropCancel);imageForm->addRow(cropActions);cropActions->hide();
     auto *zoomButtons=new QWidget;zoomButtons->setFixedHeight(30); auto *zoomRow=new QHBoxLayout(zoomButtons); zoomRow->setContentsMargins(0,0,0,0);
-    auto *smaller=new QPushButton(QStringLiteral("缩小 −")); auto *larger=new QPushButton(QStringLiteral("放大 +"));
+    auto *smaller=new QPushButton(QStringLiteral("缩小 −")); auto *larger=new QPushButton(QStringLiteral("放大 +"));larger->setObjectName(QStringLiteral("enlargeImage"));
     zoomRow->addWidget(smaller);zoomRow->addWidget(larger);imageForm->addRow(zoomButtons);imageForm->setRowVisible(zoomButtons,false);
     auto *clear = new QPushButton(QStringLiteral("删除当前图片")); clear->setObjectName(QStringLiteral("removeImage")); imageForm->addRow(clear);imageForm->setRowVisible(clear,true);
     auto *order=new QWidget;order->setFixedHeight(30);auto *orderRow=new QHBoxLayout(order);orderRow->setContentsMargins(0,0,0,0);
@@ -618,24 +631,11 @@ CoverEditor::CoverEditor(QWidget *parent, bool panelMode) : QWidget(parent)
     connect(this,&CoverEditor::documentChanged,this,syncImages);
     connect(smaller,&QPushButton::clicked,this,[canvas]{canvas->scaleImage(1/1.1);});
     connect(larger,&QPushButton::clicked,this,[canvas]{canvas->scaleImage(1.1);});
-    const auto loadImages=[this,canvas,syncImages](const QStringList &paths,QPointF point,bool dropped){
-        canvas->endTextEditing();int loaded=0;
-        for(const auto &path:paths) {
-            QImageReader reader(path);reader.setAutoTransform(true);const auto original=reader.size();
-            if(original.width()>4096 || original.height()>4096)reader.setScaledSize(original.scaled(4096,4096,Qt::KeepAspectRatio));
-            const auto image=reader.read();
-            if(image.isNull()){QMessageBox::warning(this,QStringLiteral("读取失败"),QFileInfo(path).fileName()+QStringLiteral(": ")+reader.errorString());continue;}
-            enableImageLayers(m_document);auto layer=makeImageLayer(image,m_document.outputSize,QFileInfo(path).fileName());layer.z=nextLayerZ(m_document);
-            if(dropped)layer.frame.moveCenter(QPointF(std::clamp(point.x()+loaded*.025,0.,1.),std::clamp(point.y()+loaded*.025,0.,1.)));
-            m_document.imageLayers.append(layer);canvas->selected=m_document.imageLayers.size()-1;++loaded;
-        }
-        if(!loaded)return;
-        canvas->selectedText=-1;if(canvas->textSelected)canvas->textSelected(-1);syncImages();refresh();
-    };
-    canvas->imagesDropped=[loadImages](const QStringList &paths,QPointF point){loadImages(paths,point,true);};
-    connect(import,&QPushButton::clicked,this,[this,loadImages]{
-        const auto paths=QFileDialog::getOpenFileNames(this,QStringLiteral("添加图片"),{},QStringLiteral("图片 (*.png *.jpg *.jpeg *.webp *.bmp)"));
-        loadImages(paths,{},false);
+    canvas->imagesDropped = [this](const QStringList &paths, QPointF point) { addImages(paths, point); };
+    connect(import, &QPushButton::clicked, this, [this] {
+        const auto paths = QFileDialog::getOpenFileNames(
+            this, QStringLiteral("添加图片"), {}, QStringLiteral("图片 (*.png *.jpg *.jpeg *.webp *.bmp)"));
+        addImages(paths);
     });
     const auto fitOriginal=[this,canvas](int region){
         const int i=canvas->selected;if(i<0 || i>=m_document.imageLayers.size())return;
@@ -645,10 +645,11 @@ CoverEditor::CoverEditor(QWidget *parent, bool panelMode) : QWidget(parent)
         qreal left=0,width=1;
         if(region==1)width=canvas->guides.size()==2?canvas->guides[0]:.5;
         if(region==2){left=canvas->guides.size()==2?canvas->guides[1]:.5;width=1-left;}
-        const qreal height=qreal(layer.image.height())*m_document.outputSize.width()*width
-            /layer.image.width()/m_document.outputSize.height();
+        const qreal scale = std::min(1., m_document.outputSize.width() * width / layer.image.width());
+        const qreal fittedWidth = layer.image.width() * scale / m_document.outputSize.width();
+        const qreal fittedHeight = layer.image.height() * scale / m_document.outputSize.height();
         layer.crop=QRectF(0,0,1,1);
-        layer.frame=QRectF(left,(1-height)/2,width,height);
+        layer.frame=QRectF(left + (width - fittedWidth) / 2, (1 - fittedHeight) / 2, fittedWidth, fittedHeight);
         refresh();
     };
     connect(reset,&QPushButton::clicked,this,[fitOriginal]{fitOriginal(0);});
@@ -854,7 +855,7 @@ CoverEditor::CoverEditor(QWidget *parent, bool panelMode) : QWidget(parent)
     scroll->setWidget(panel); root->addWidget(scroll);
     connect(ratio, &QComboBox::currentIndexChanged, this, [this](int i) {
         static const QSize sizes[] = {{1200,1800},{1200,1600},{1920,1080}};
-        if (i >= 0 && i < 3) m_document.outputSize = sizes[i];
+        if (i >= 0 && i < 3) resizeCoverCanvas(m_document, sizes[i]);
         refresh();
     });
     connect(exportButton, &QPushButton::clicked, this, [this] {
@@ -880,26 +881,60 @@ CoverEditor::CoverEditor(QWidget *parent, bool panelMode) : QWidget(parent)
 
     });
 }
+void CoverEditor::addImages(const QStringList &paths, std::optional<QPointF> dropPosition)
+{
+    if (paths.isEmpty())
+        return;
+    auto *canvas = static_cast<Canvas *>(m_canvas);
+    if (canvas->cropping) {
+        QMessageBox::information(this, QStringLiteral("添加图片"), QStringLiteral("请先完成或取消当前裁剪。"));
+        return;
+    }
+    canvas->endTextEditing();
+    int loaded = 0;
+    for (const auto &path : paths) {
+        QImageReader reader(path);
+        reader.setAutoTransform(true);
+        const auto image = reader.read();
+        const QString name = QFileInfo(path).fileName();
+        if (image.isNull()) {
+            QMessageBox::warning(this, QStringLiteral("读取失败"), name + QStringLiteral("：") + reader.errorString());
+            continue;
+        }
+        enableImageLayers(m_document);
+        auto layer = makeImageLayer(image, m_document.outputSize, name);
+        layer.z = nextLayerZ(m_document);
+        if (dropPosition) {
+            layer.frame.moveCenter(QPointF(std::clamp(dropPosition->x() + loaded * .025, 0., 1.),
+                                           std::clamp(dropPosition->y() + loaded * .025, 0., 1.)));
+        }
+        m_document.imageLayers.append(layer);
+        canvas->selected = m_document.imageLayers.size() - 1;
+        ++loaded;
+    }
+    if (!loaded)
+        return;
+    canvas->selectedText = -1;
+    if (canvas->textSelected) canvas->textSelected(-1);
+    if (canvas->selectionChanged) canvas->selectionChanged(canvas->selected);
+    refresh();
+}
+
 void CoverEditor::setDocument(const CoverDocument &document, bool resetHistory)
 {
     if (document.outputSize.isEmpty() || document.outputSize.width() > 8192 || document.outputSize.height() > 8192) return;
     static_cast<Canvas *>(m_canvas)->finishCrop(true);
     m_document = document; enableTextLayers(m_document); enableImageLayers(m_document); normalizeLayerOrder(m_document);
+    QSet<QUuid> layerIds;
+    for (auto &layer : m_document.imageLayers) {
+        if (layer.id.isNull() || layerIds.contains(layer.id))
+            layer.id = QUuid::createUuid();
+        layerIds.insert(layer.id);
+    }
     auto *canvas = static_cast<Canvas *>(m_canvas); canvas->selected = m_document.imageLayers.isEmpty() ? -1 : 0; canvas->selectedText = m_document.textLayers.isEmpty() ? -1 : 0;
     if(canvas->selectedText>=0) canvas->selected=-1;
     if(resetHistory){m_history->clear();m_recorded=m_document;m_recordedImage=canvas->selected;m_recordedText=canvas->selectedText;}
     emit documentChanged(); refresh();
-}
-void CoverEditor::configureUpscaleService()
-{
-    QDialog dialog(this);dialog.setWindowTitle(QStringLiteral("超分服务设置"));auto *form=new QFormLayout(&dialog);
-    auto *url=new QLineEdit(m_srUrl);url->setMinimumWidth(380);form->addRow(QStringLiteral("POST 地址"),url);
-    auto *token=new QLineEdit(m_srToken);token->setEchoMode(QLineEdit::Password);form->addRow(QStringLiteral("访问令牌"),token);
-    auto *hint=new QLabel(QStringLiteral("使用 HTTPS；本机调试允许 HTTP。令牌只保留在本次运行中。"));hint->setWordWrap(true);form->addRow(hint);
-    auto *buttons=new QDialogButtonBox(QDialogButtonBox::Ok|QDialogButtonBox::Cancel);form->addRow(buttons);
-    connect(buttons,&QDialogButtonBox::accepted,&dialog,[&]{if(!UpscaleClient::validEndpoint(QUrl(url->text().trimmed()))){QMessageBox::warning(&dialog,QStringLiteral("地址无效"),QStringLiteral("请输入 HTTPS 地址，或本机 HTTP 调试地址。"));return;}dialog.accept();});
-    connect(buttons,&QDialogButtonBox::rejected,&dialog,&QDialog::reject);
-    if(dialog.exec()==QDialog::Accepted){m_srUrl=url->text().trimmed();m_srToken=token->text();QSettings().setValue(QStringLiteral("coverMaker/srUrl"),m_srUrl);}
 }
 void CoverEditor::chooseBackgroundColor()
 {
@@ -924,6 +959,23 @@ bool CoverEditor::eventFilter(QObject *object,QEvent *event)
     }
     return QWidget::eventFilter(object,event);
 }
+void CoverEditor::applyPendingUpscale()
+{
+    auto *canvas = static_cast<Canvas *>(m_canvas);
+    if (!m_pendingUpscale || m_pendingUpscale->result.isNull() || canvas->inInteraction())
+        return;
+
+    const auto pending = std::exchange(m_pendingUpscale, std::nullopt);
+    const auto &layers = m_document.imageLayers;
+    const auto target = std::ranges::find(layers, pending->layerId, &ImageLayer::id);
+    if (target == layers.cend() || target->image != pending->source)
+        return;
+
+    m_document.imageLayers[target - layers.cbegin()].image = pending->result;
+    emit documentChanged();
+    refresh();
+}
+
 void CoverEditor::refresh()
 {
     auto *canvas=static_cast<Canvas *>(m_canvas);

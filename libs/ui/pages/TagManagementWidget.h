@@ -10,6 +10,7 @@ class QComboBox;
 class QGroupBox;
 class QLineEdit;
 class QTableWidget;
+class QTableWidgetItem;
 
 namespace darkeye
 {
@@ -47,6 +48,7 @@ private:
     void openTagTypeManager();
     void updateSelectionState();
     void updatePreview();
+    QTableWidgetItem *appendAlias(const QString &name = {}, const QString &language = {});
     [[nodiscard]] QList<qint64> selectedTagIds() const;
     [[nodiscard]] TagRecord editorRecord() const;
 
@@ -57,6 +59,7 @@ private:
     qint64 m_currentId = 0;
     WorkTagSelector *m_tagSelector = nullptr;
     QLineEdit *m_name = nullptr;
+    QComboBox *m_nameLanguage = nullptr;
     QComboBox *m_type = nullptr;
     ColorPicker *m_color = nullptr;
     QLineEdit *m_detail = nullptr;

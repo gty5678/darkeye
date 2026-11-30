@@ -12,6 +12,7 @@
 #include "darkeye_ui/components/ToastNotification.h"
 #include "darkeye_ui/theme/ThemeService.h"
 #include "ui/components/WorkCompletenessIndicators.h"
+#include "settings/Settings.h"
 
 #include <QCoreApplication>
 #include <QAbstractItemView>
@@ -29,6 +30,7 @@
 #include <QPushButton>
 #include <QSortFilterProxyModel>
 #include <QSqlError>
+#include <QSqlQuery>
 #include <QSqlQueryModel>
 #include <QSqlRecord>
 #include <QStyle>
@@ -302,7 +304,24 @@ void SummaryQueryWidget::loadQuery()
         return;
     }
     clearCompletenessPresentation();
-    m_model->setQuery(*sql, m_database);
+    if (m_queryType->currentIndex() == 0)
+    {
+        QSqlQuery query(m_database);
+        if (query.prepare(*sql))
+        {
+            query.bindValue(QStringLiteral(":tag_language"), settings::activeInterfaceLocale());
+            query.exec();
+        }
+        if (query.lastError().isValid())
+        {
+            Toast::showError(window(), QCoreApplication::translate("Darkeye", "加载汇总数据失败: %1")
+                                 .arg(query.lastError().text()), &m_themes);
+            return;
+        }
+        m_model->setQuery(std::move(query));
+    }
+    else
+        m_model->setQuery(*sql, m_database);
     if (m_model->lastError().isValid())
     {
         Toast::showError(window(), QCoreApplication::translate("Darkeye", "加载汇总数据失败: %1").arg(m_model->lastError().text()), &m_themes);

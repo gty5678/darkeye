@@ -7,6 +7,9 @@ qt_add_library(darkeye_cover_maker STATIC
     src/SleeveEditor.cpp
     include/cover_maker/UpscaleClient.h
     src/UpscaleClient.cpp
+    src/UpscaleRequest.h
+    include/cover_maker/UpscaleService.h
+    src/UpscaleService.cpp
     src/CoverDocument.cpp
     src/CoverEditor.cpp
 )

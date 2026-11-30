@@ -27,6 +27,7 @@ private slots:
     void updatesPersonDetailsAndNameChains();
     void managesAndRedirectsReferenceRecordsAtomically();
     void managesTagTypesAliasesAndRedirectsAtomically();
+    void displaysTagNamesByLanguageAfterRedirect();
     void importsAndExportsReferenceJsonAtomically();
     void batchesWorkDeletionRestorationAndPermanentRemoval();
 };
@@ -419,6 +420,54 @@ void PublicRepositoryTest::managesTagTypesAliasesAndRedirectsAtomically()
     QVERIFY2(unusedId.has_value(), qPrintable(errorMessage));
     QVERIFY2(references.removeTag(*unusedId, &errorMessage), qPrintable(errorMessage));
     QCOMPARE(references.listTags().size(), 1);
+}
+
+void PublicRepositoryTest::displaysTagNamesByLanguageAfterRedirect()
+{
+    QTemporaryDir directory;
+    QString error;
+    darkeye::SqliteConnection connection;
+    QVERIFY2(connection.open(directory.filePath(QStringLiteral("public.db")), false, &error),
+             qPrintable(error));
+    QVERIFY2(darkeye::SchemaManager::initializeEmptyDatabase(
+                 connection, darkeye::DatabaseKind::Public, &error), qPrintable(error));
+    darkeye::ReferenceRepository references(connection.database());
+    darkeye::WorkRepository works(connection.database());
+    const auto rootId = references.createTag({
+        .name = QStringLiteral("测试主名称"), .nameLanguage = QStringLiteral("zh_CN")}, &error);
+    const QString japanese = QStringLiteral("テストタグ");
+    const auto aliasId = references.createTag({
+        .name = japanese, .nameLanguage = QStringLiteral("ja")}, &error);
+    QVERIFY2(rootId && aliasId, qPrintable(error));
+
+    darkeye::Work work;
+    work.serialNumber = QStringLiteral("TAGLANG-01");
+    const auto workId = works.insertComplete(work, {}, {}, {*rootId, *aliasId}, &error);
+    QVERIFY2(workId, qPrintable(error));
+    QVERIFY2(references.redirectTag(*aliasId, *rootId, &error), qPrintable(error));
+    auto records = references.listTags(&error);
+    auto root = std::find_if(records.begin(), records.end(), [rootId](const auto &tag) {
+        return tag.id == *rootId;
+    });
+    QVERIFY(root != records.end());
+    QCOMPARE(root->displayName(QStringLiteral("ja")), japanese);
+    QCOMPARE(root->displayName(QStringLiteral("ko")), root->name);
+    QCOMPARE(root->displayName(QStringLiteral("zh_CN")), root->name);
+    const QString alternate = QStringLiteral("別のテストタグ");
+    root->aliases.append(alternate);
+    root->aliasLanguages.insert(alternate, QStringLiteral("ja"));
+    QVERIFY2(references.updateTag(*root, &error), qPrintable(error));
+    QCOMPARE(references.resolveTagId(*aliasId), rootId);
+
+    const auto details = works.findDetailsById(*workId, &error, QStringLiteral("ja"));
+    QVERIFY2(details, qPrintable(error));
+    QCOMPARE(details->tags.size(), 1);
+    QCOMPARE(details->tags.first().id, *rootId);
+    QCOMPARE(details->tags.first().name, japanese);
+
+    darkeye::WorkSearch search;
+    search.tagName = japanese;
+    QCOMPARE(works.matchingWorkIds(search), QSet<qint64>{*workId});
 }
 
 void PublicRepositoryTest::importsAndExportsReferenceJsonAtomically()

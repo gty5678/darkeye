@@ -395,6 +395,7 @@ private:
         summary.chineseTitle = marker.work.title;
         summary.releaseDate = marker.work.releaseDate;
         summary.imageUrl = marker.work.imageUrl;
+        summary.image2Url = marker.work.image2Url;
         summary.highlightTagId = marker.work.highlightTagId;
         summary.standard = marker.work.standard;
         auto *card = new WorkCard(summary, m_coverDirectory, false, m_popup);
@@ -644,7 +645,7 @@ void ActressWorkTimeline::setFilteredWorks(const QList<WorkSummary> &works)
         if (seen.contains(work.id)) continue;
         seen.insert(work.id);
         summaries.append({work.id, work.serialNumber, work.chineseTitle, work.releaseDate,
-                          work.imageUrl, work.highlightTagId, work.standard});
+                          work.imageUrl, work.highlightTagId, work.standard, work.image2Url});
     }
     setWorks(summaries);
 }

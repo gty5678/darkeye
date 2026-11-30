@@ -3,6 +3,7 @@
 #include "app/LogService.h"
 #include "app/Resources.h"
 #include "crawler/ManagedCollector.h"
+#include "cover_maker/UpscaleService.h"
 #include "database/repositories/WorkRepository.h"
 #include "darkeye_ui/components/ColorWheel.h"
 #include "darkeye_ui/theme/ThemeService.h"
@@ -259,6 +260,10 @@ void Application::startBackgroundServices()
     }
     QTimer::singleShot(900, &m_application, [this] { startCollector(); });
     QTimer::singleShot(1200, &m_application, [this] { startLlamaServer(); });
+    QTimer::singleShot(1500, &m_application, [] {
+        if (cover_maker::UpscaleService::autoStart())
+            cover_maker::UpscaleService::instance().start();
+    });
     QTimer::singleShot(2000, &m_application, [this] { checkForUpdatesAutomatically(); });
 }
 

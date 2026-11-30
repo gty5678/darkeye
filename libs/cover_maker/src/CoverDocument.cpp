@@ -42,10 +42,21 @@ ImageLayer makeImageLayer(const QImage &image, const QSize &size, const QString 
 {
     ImageLayer layer; layer.image = image; layer.name = name;
     if (image.isNull() || size.isEmpty()) return layer;
-    QSizeF fitted(image.size()); fitted.scale(QSizeF(size) * .8, Qt::KeepAspectRatio);
-    layer.frame = {(1 - fitted.width() / size.width()) / 2, (1 - fitted.height() / size.height()) / 2,
-                   fitted.width() / size.width(), fitted.height() / size.height()};
+    const qreal width = qreal(image.width()) / size.width();
+    const qreal height = qreal(image.height()) / size.height();
+    layer.frame = {(1 - width) / 2, (1 - height) / 2, width, height};
     return layer;
+}
+void resizeCoverCanvas(CoverDocument &document, const QSize &size)
+{
+    if (size.isEmpty() || size == document.outputSize) return;
+    for (auto &layer : document.imageLayers) {
+        const auto pixels = imageLayerRect(layer, document.outputSize).size();
+        const auto center = layer.frame.center();
+        layer.frame.setSize({pixels.width() / size.width(), pixels.height() / size.height()});
+        layer.frame.moveCenter(center);
+    }
+    document.outputSize = size;
 }
 void enableImageLayers(CoverDocument &doc)
 {

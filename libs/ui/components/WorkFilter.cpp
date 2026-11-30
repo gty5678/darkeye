@@ -491,7 +491,7 @@ void WorkFilter::applyInitialDefaultTagFilter(const QList<TagOption> &tags)
 {
     const auto tag = std::find_if(tags.cbegin(), tags.cend(), [](const TagOption &option)
     {
-        return option.name == initialDefaultTagName;
+        return option.name == initialDefaultTagName || option.aliases.contains(initialDefaultTagName);
     });
     if (tag != tags.cend())
         m_tagSelector->setSelectedIds({tag->id});

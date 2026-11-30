@@ -64,7 +64,8 @@ bool DatabaseManager::prepareDatabase(SqliteConnection &connection,
     if (existedBeforeOpen && !userTables.isEmpty()) {
         const QString currentVersion = connection.schemaVersion(errorMessage).trimmed();
         if (currentVersion != SchemaManager::requiredVersion(kind)
-            || (kind == DatabaseKind::Public && SchemaManager::needsWorkLocalizationUpgrade(connection))) {
+            || (kind == DatabaseKind::Public && (SchemaManager::needsWorkV3Upgrade(connection)
+                                                 || SchemaManager::needsTagLanguageUpgrade(connection)))) {
             const QString baseName = QFileInfo(databasePath).completeBaseName();
             const QString stamp = QDateTime::currentDateTime().toString(
                 QStringLiteral("yyyyMMdd-HHmmsszzz"));

@@ -33,6 +33,7 @@ target_link_libraries(darkeye_business_ui PUBLIC
     Qt6::Widgets
     PRIVATE
     darkeye::graph
+    darkeye::cover_maker
     darkeye::gui_utils
     darkeye::resources
     MdEdit::Editor

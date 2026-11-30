@@ -61,17 +61,20 @@ QString cleanedTranslation(QString value)
     return value;
 }
 
-QString endpointFor(const TranslationSettings &settings)
+} // namespace
+
+QNetworkRequest LlmTranslationService::apiRequest(const TranslationSettings &settings, const QString &resource)
 {
     QString baseUrl = settings.baseUrl.trimmed();
     if (baseUrl.isEmpty())
         baseUrl = QStringLiteral("http://%1:%2/v1").arg(settings.llama.host).arg(settings.llama.port);
     while (baseUrl.endsWith(u'/'))
         baseUrl.chop(1);
-    return baseUrl + QStringLiteral("/chat/completions");
+    QNetworkRequest request{QUrl(baseUrl + resource)};
+    request.setRawHeader("Authorization", "Bearer " + (settings.apiKey.trimmed().isEmpty()
+        ? QByteArray("local") : settings.apiKey.trimmed().toUtf8()));
+    return request;
 }
-
-} // namespace
 
 class LlmTranslationService::Private final : public QObject
 {
@@ -104,7 +107,8 @@ public:
             return;
         const Pending state = pending.value(requestId);
         const TranslationSettings &settings = state.settings;
-        const QUrl endpoint(endpointFor(settings));
+        auto request = apiRequest(settings, QStringLiteral("/chat/completions"));
+        const QUrl endpoint = request.url();
         if (!endpoint.isValid() || (endpoint.scheme() != QStringLiteral("http") &&
                                     endpoint.scheme() != QStringLiteral("https")))
         {
@@ -117,12 +121,7 @@ public:
             return;
         }
 
-        QNetworkRequest request(endpoint);
         request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
-        request.setRawHeader("Authorization", QByteArray("Bearer ") +
-                                                (settings.apiKey.trimmed().isEmpty()
-                                                     ? QByteArray("local")
-                                                     : settings.apiKey.trimmed().toUtf8()));
         const bool actressName = state.translationVariant == QStringLiteral("actress_name");
         const bool workTitle = state.translationVariant == QStringLiteral("work_title");
         const bool workStory = state.translationVariant == QStringLiteral("work_story");

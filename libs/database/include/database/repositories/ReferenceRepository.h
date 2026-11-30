@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QList>
+#include <QMap>
 #include <QSqlDatabase>
 #include <QString>
 #include <QStringList>
@@ -52,6 +53,10 @@ struct TagRecord final
     std::optional<qint64> redirectTagId;
     std::optional<qint64> groupId;
     QStringList aliases;
+    QString nameLanguage;
+    QMap<QString, QString> aliasLanguages;
+
+    [[nodiscard]] QString displayName(const QString &language) const;
 };
 
 struct MakerPrefixRecord final

@@ -4,12 +4,11 @@
 namespace darkeye::cover_maker {
 // Left to right: back, spine, front. Pixel dimensions specify exact proportions.
 struct SleeveDocument {
-    // Current libs/dvd/dvd.glb cover UV seams: u=0.4766346 and 0.5252864.
-    // Use 4x the existing 800x540 placeholder canvas; round seams to pixels.
-    int backWidth = 1525;
-    int spineWidth = 156;
-    int frontWidth = 1519;
-    int height = 2160;
+    // The default 2184 px width is split evenly on either side of the 114 px spine.
+    int backWidth = 1035;
+    int spineWidth = 114;
+    int frontWidth = 1035;
+    int height = 1468;
     std::array<CoverDocument, 3> panels; // Legacy partitioned documents.
     bool unified = false;
     CoverDocument composition;

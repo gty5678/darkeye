@@ -203,7 +203,7 @@ if(WIN32)
 endif()
 
 darkeye_add_test_executable(darkeye_ui_smoke_tests integration/MainWindowSmokeTest.cpp)
-target_link_libraries(darkeye_ui_smoke_tests PRIVATE darkeye::desktop_ui Qt6::Test)
+target_link_libraries(darkeye_ui_smoke_tests PRIVATE darkeye::desktop_ui Qt6::Test Qt6::Network)
 if(APPLE)
     target_sources(darkeye_ui_smoke_tests PRIVATE integration/MacShortcutEvents.mm)
 endif()

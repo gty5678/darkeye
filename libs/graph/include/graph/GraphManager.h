@@ -43,7 +43,7 @@ public:
     [[nodiscard]] const GraphStore &store() const noexcept;
     [[nodiscard]] QSet<QString> favoriteWorkNodeIds(QString *errorMessage = nullptr) const;
     /** Resolve the database image filename for a graph node on the UI thread. */
-    [[nodiscard]] QString imagePathForNode(const QString &nodeId) const;
+    [[nodiscard]] QString imagePathForNode(const QString &nodeId, const QString &coverDirectory = {}) const;
     /** Public database file path, used to locate the adjacent image directories. */
     [[nodiscard]] QString publicDatabasePath() const;
 

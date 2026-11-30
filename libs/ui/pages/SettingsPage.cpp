@@ -17,6 +17,8 @@
 #include "ui/components/WorkFilter.h"
 #include "darkeye_ui/components/TokenViews.h"
 #include "crawler/ManagedCollector.h"
+#include "cover_maker/UpscaleClient.h"
+#include "cover_maker/UpscaleService.h"
 #include "services/VideoLibraryService.h"
 #include "services/LlmTranslationService.h"
 #include "services/LlamaRuntime.h"
@@ -169,21 +171,6 @@ QString executableFileFilter()
 #endif
 }
 
-QString collectorBridgeUrl(const QUrl &workApi)
-{
-    QUrl result = workApi;
-    QString path = result.path();
-    const QString suffix = QStringLiteral("/api/v1/work");
-    if (path.endsWith(suffix)) path.chop(suffix.size());
-    else path.clear();
-    result.setPath(path);
-    result.setQuery({});
-    result.setFragment({});
-    QString url = result.toString();
-    while (url.endsWith(u'/')) url.chop(1);
-    return url;
-}
-
 bool startUpdater(QWidget *parent, const QStringList &additionalArguments)
 {
     QString error;
@@ -265,6 +252,146 @@ private:
 
     ThemeService &m_themeService;
     QString m_settingsFile;
+};
+
+class UpscaleSettingsPage final : public LazyWidget
+{
+public:
+    UpscaleSettingsPage(ThemeService &theme, QWidget *parent)
+        : LazyWidget(parent), m_theme(theme)
+    {}
+
+private:
+    void showEvent(QShowEvent *event) override
+    {
+        LazyWidget::showEvent(event);
+        if (!m_url->isModified())
+            m_url->setText(cover_maker::UpscaleClient::configuredUrl());
+        if (!m_token->isModified())
+            m_token->setText(cover_maker::UpscaleClient::configuredToken());
+        cover_maker::UpscaleService::instance().checkConnection();
+    }
+
+    void lazyLoad() override
+    {
+        using cover_maker::UpscaleClient;
+        using cover_maker::UpscaleService;
+        auto &service = UpscaleService::instance();
+
+        auto *layout = new QVBoxLayout(this);
+        auto *form = new QFormLayout;
+        form->setRowWrapPolicy(QFormLayout::WrapLongRows);
+        layout->addLayout(form);
+        layout->addStretch();
+
+        auto *executable = new DesignLineEdit(this);
+        executable->setText(QDir::toNativeSeparators(UpscaleService::executable()));
+        executable->setReadOnly(true);
+        auto *browse = new DesignButton(QCoreApplication::translate("Darkeye", "选择文件…"), this);
+        auto *clear = new DesignButton(QCoreApplication::translate("Darkeye", "清除"), this);
+        auto *pathRow = new QHBoxLayout;
+        pathRow->addWidget(executable, 1);
+        pathRow->addWidget(browse);
+        pathRow->addWidget(clear);
+        form->addRow(new DesignLabel(QCoreApplication::translate("Darkeye", "超分程序"), this), pathRow);
+
+        auto *url = m_url = new DesignLineEdit(this);
+        url->setText(UpscaleClient::configuredUrl());
+        form->addRow(new DesignLabel(QCoreApplication::translate("Darkeye", "超分服务地址"), this), url);
+        auto *token = m_token = new DesignLineEdit(this);
+        token->setEchoMode(QLineEdit::Password);
+        token->setText(UpscaleClient::configuredToken());
+        form->addRow(new DesignLabel(QCoreApplication::translate("Darkeye", "访问令牌"), this), token);
+
+        auto *autoStart = new ToggleSwitch(40, 24, &m_theme, this);
+        autoStart->setChecked(UpscaleService::autoStart());
+        addRightAlignedField(form, new DesignLabel(QCoreApplication::translate("Darkeye", "打开软件自动启动超分服务"), this),
+                             autoStart);
+        auto *hint = new DesignLabel(QCoreApplication::translate("Darkeye",
+            "本地启动使用本机 HTTP 地址。远程服务使用 HTTPS。访问令牌仅在本次运行中保留。"), this);
+        hint->setWordWrap(true);
+        form->addRow(hint);
+
+        auto *controls = new QHBoxLayout;
+        auto *check = new DesignButton(QCoreApplication::translate("Darkeye", "保存并检测连接"), this);
+        auto *start = new DesignButton(QCoreApplication::translate("Darkeye", "启动"), this);
+        auto *stop = new DesignButton(QCoreApplication::translate("Darkeye", "停止"), this);
+        controls->addWidget(check);
+        controls->addWidget(start);
+        controls->addWidget(stop);
+        controls->addStretch();
+        form->addRow(controls);
+
+        auto *connectionStatus = new DesignLabel({}, this);
+        auto *processStatus = new DesignLabel({}, this);
+        for (auto *label : {connectionStatus, processStatus}) {
+            label->setWordWrap(true);
+            label->setTextFormat(Qt::PlainText);
+        }
+        form->addRow(new DesignLabel(QCoreApplication::translate("Darkeye", "连接状态"), this), connectionStatus);
+        form->addRow(new DesignLabel(QCoreApplication::translate("Darkeye", "本地进程"), this), processStatus);
+
+        connect(browse, &QPushButton::clicked, this, [this, executable] {
+#ifdef Q_OS_WIN
+            const QString filter = QCoreApplication::translate("Darkeye", "可执行文件 (*.exe)");
+#else
+            const QString filter;
+#endif
+            const QString path = QFileDialog::getOpenFileName(this,
+                QCoreApplication::translate("Darkeye", "选择 SRkit 可执行文件"),
+                UpscaleService::executable(), filter);
+            if (!path.isEmpty()) {
+                UpscaleService::setExecutable(path);
+                executable->setText(QDir::toNativeSeparators(path));
+            }
+        });
+        connect(clear, &QPushButton::clicked, this, [executable] {
+            UpscaleService::setExecutable({});
+            executable->clear();
+        });
+        connect(autoStart, &ToggleSwitch::toggled, this, &UpscaleService::setAutoStart);
+
+        const auto saveEndpoint = [this, url, token] {
+            const QString endpoint = url->text().trimmed();
+            if (!UpscaleClient::validEndpoint(QUrl(endpoint))) {
+                QMessageBox::warning(this, QCoreApplication::translate("Darkeye", "地址无效"),
+                    QCoreApplication::translate("Darkeye", "请输入 HTTPS 地址，或本机 HTTP 地址。"));
+                return false;
+            }
+            if (endpoint != UpscaleClient::configuredUrl() || token->text() != UpscaleClient::configuredToken())
+                UpscaleClient::setConfiguration(endpoint, token->text());
+            url->setText(endpoint);
+            url->setModified(false);
+            token->setModified(false);
+            return true;
+        };
+        connect(check, &QPushButton::clicked, this, [saveEndpoint, &service] {
+            if (saveEndpoint())
+                service.checkConnection();
+        });
+        connect(start, &QPushButton::clicked, this, [saveEndpoint, &service] {
+            if (saveEndpoint())
+                service.start();
+        });
+        connect(stop, &QPushButton::clicked, this, [&service] {
+            service.stop();
+            service.checkConnection();
+        });
+
+        const auto updateStatus = [&service, connectionStatus, processStatus, start, stop] {
+            connectionStatus->setText(service.connectionStatus());
+            processStatus->setText(service.processStatus());
+            start->setEnabled(!service.managesProcess());
+            stop->setEnabled(service.managesProcess());
+        };
+        connect(&service, &UpscaleService::statusChanged, this, updateStatus);
+        updateStatus();
+
+    }
+
+    ThemeService &m_theme;
+    QLineEdit *m_url = nullptr;
+    QLineEdit *m_token = nullptr;
 };
 
 } // namespace
@@ -1196,9 +1323,7 @@ void CrawlerSettingsPage::stopCollector()
 void CrawlerSettingsPage::testCollector()
 {
     save();
-    const QUrl base(collectorBridgeUrl(QUrl::fromUserInput(m_workApi->text().trimmed())));
-    QUrl endpoint = base;
-    endpoint.setPath(endpoint.path() + QStringLiteral("/api/v1/exist"));
+    const QUrl endpoint = collectorProbeUrl(QUrl::fromUserInput(m_workApi->text().trimmed()));
     if (!endpoint.isValid() || endpoint.scheme().isEmpty()) {
         setCollectorStatus(QCoreApplication::translate("Darkeye", "地址无效"));
         return;
@@ -1978,6 +2103,12 @@ SettingsDialog::SettingsDialog(ThemeService &themeService, const QActionGroup &s
           QCoreApplication::translate("Darkeye", "命令预览"),
           QCoreApplication::translate("Darkeye", "运行状态"),
           QCoreApplication::translate("Darkeye", "日志输出")}},
+        {QCoreApplication::translate("Darkeye", "外部超分服务"), new UpscaleSettingsPage(themeService, this),
+         {QCoreApplication::translate("Darkeye", "超分程序"),
+          QCoreApplication::translate("Darkeye", "超分服务地址"),
+          QCoreApplication::translate("Darkeye", "打开软件自动启动超分服务"),
+          QCoreApplication::translate("Darkeye", "保存并检测连接"),
+          QCoreApplication::translate("Darkeye", "连接状态")}},
         {QCoreApplication::translate("Darkeye", "数据库"), new DatabaseSettingsPage(publicDatabase, privateDatabase, paths, themeService, this),
          {QCoreApplication::translate("Darkeye", "公共数据库位置"),
           QCoreApplication::translate("Darkeye", "私有数据库位置"),

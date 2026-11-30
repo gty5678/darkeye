@@ -69,6 +69,8 @@ public:
                                       QStringList *removedImageUrls = nullptr,
                                       QString *errorMessage = nullptr,
                                       QStringList *removedFanartFiles = nullptr);
+    bool updateCustomCover(const Work &expected, const QString &path,
+                           QString *errorMessage = nullptr);
     bool updateDetails(const Work &work, QString *errorMessage = nullptr);
     bool updateComplete(const Work &work, const QList<qint64> &actressIds,
                         const QList<qint64> &actorIds, const QList<qint64> &tagIds,

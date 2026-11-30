@@ -1,3 +1,4 @@
+#include "utils/MediaUtils.h"
 #include "ui/components/WorkCard.h"
 
 #include "ui/components/AsyncImageLabel.h"
@@ -7,9 +8,7 @@
 #include "settings/Settings.h"
 
 #include <QCoreApplication>
-#include <QDir>
 #include <QEvent>
-#include <QFileInfo>
 #include <QFocusEvent>
 #include <QFontMetrics>
 #include <QFontMetricsF>
@@ -110,11 +109,7 @@ WorkCard::WorkCard(const WorkSummary &work, const QString &coverDirectory,
     m_cover->setFitMode(largeCoverView ? ImageFitMode::Contain
                                        : (work.standard ? ImageFitMode::RightCover
                                                         : ImageFitMode::Contain));
-    QString imagePath = work.imageUrl.trimmed();
-    if (!imagePath.isEmpty() && !QFileInfo(imagePath).isAbsolute()) {
-        imagePath = QDir(coverDirectory).filePath(imagePath);
-    }
-    m_cover->setSource(imagePath);
+    m_cover->setSource(utils::preferredCoverPath(coverDirectory, work.imageUrl, work.image2Url));
     m_cover->setCursor(Qt::PointingHandCursor);
     m_cover->installEventFilter(this);
     layout->addWidget(m_cover, 0, Qt::AlignCenter);

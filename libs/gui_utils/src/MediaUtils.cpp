@@ -64,6 +64,25 @@ VideoScanResult videoNamesFromPaths(const QStringList &folders, const QStringLis
     return result;
 }
 
+QString preferredCoverPath(const QString &directory, const QString &original, const QString &alternate)
+{
+    const auto resolve = [&directory](QString path) {
+        path = path.trimmed();
+        const QUrl url(path);
+        if (url.isLocalFile())
+            return url.toLocalFile();
+        if (path.startsWith(QStringLiteral("qrc:/")))
+            return QStringLiteral(":") + path.mid(4);
+        if (path.isEmpty() || QFileInfo(path).isAbsolute())
+            return path;
+        return QDir(directory).filePath(path);
+    };
+    const QString preferred = resolve(alternate);
+    if (!preferred.isEmpty() && QFileInfo(preferred).isFile())
+        return preferred;
+    return resolve(original);
+}
+
 bool revealInFileManager(const QString &path)
 {
     const QFileInfo info(path);

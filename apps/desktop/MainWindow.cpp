@@ -22,9 +22,12 @@
 #include "ui/pages/TagManagementWidget.h"
 #include "ui/pages/WorkBatchStateWidget.h"
 #include "ui/components/WorkFilter.h"
+#include "cover_maker/UpscaleService.h"
 #include "crawler/CrawlerScheduler.h"
+#include "crawler/ManagedCollector.h"
 #include "http/LocalApiServer.h"
 #include "services/ActressSyncService.h"
+#include "services/LlmTranslationService.h"
 #include "darkeye_ui/base/LazyWidget.h"
 #include "darkeye_ui/components/ColorWheel.h"
 #include "graph/GraphManager.h"
@@ -64,6 +67,9 @@
 #include <QLabel>
 #include <QMenu>
 #include <QMenuBar>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QNetworkRequest>
 #include <QPainter>
 #include <QPixmap>
 #include <QScreen>
@@ -95,6 +101,92 @@ namespace
 {
 
 constexpr qsizetype recentWorkspaceLimit = 9;
+
+class ExternalServiceStatus final : public QObject
+{
+public:
+    ExternalServiceStatus(QMainWindow &window, QString settingsFile)
+        : QObject(&window), m_window(window), m_settingsFile(std::move(settingsFile)),
+          m_upscale(cover_maker::UpscaleService::instance())
+    {
+        connect(&m_upscale, &cover_maker::UpscaleService::statusChanged,
+                this, &ExternalServiceStatus::updateTitle);
+        m_timer.setInterval(5000);
+        m_timer.setTimerType(Qt::PreciseTimer);
+        connect(&m_timer, &QTimer::timeout, this, &ExternalServiceStatus::refresh);
+        updateTitle();
+        QTimer::singleShot(0, this, &ExternalServiceStatus::refresh);
+        m_timer.start();
+    }
+
+private:
+    void updateTitle()
+    {
+        using State = cover_maker::UpscaleService::ConnectionState;
+        const State upscale = m_upscale.connectionState();
+        const QChar upscaleSymbol = upscale == State::Ready ? u'✓' : upscale == State::NotReady ? u'!'
+            : upscale == State::Unavailable ? u'×' : u'…';
+        const QString title = QCoreApplication::translate("Darkeye", "暗之眼 V%1").arg(QStringLiteral(DARKEYE_VERSION))
+            + QStringLiteral("   ")
+            + QCoreApplication::translate("Darkeye", "信息 %1  翻译 %2  超分 %3")
+                  .arg(m_collectorSymbol).arg(m_translationSymbol).arg(upscaleSymbol);
+        if (m_window.windowTitle() != title)
+            m_window.setWindowTitle(title);
+    }
+
+    void refresh()
+    {
+        probe(QNetworkRequest(collectorProbeUrl(settings::crawler(m_settingsFile).workApiBaseUrl)),
+              m_collectorSymbol, [](const QJsonObject &object) {
+            return object.value(QStringLiteral("ok")).toBool();
+        });
+        probe(LlmTranslationService::apiRequest(settings::translation(m_settingsFile), QStringLiteral("/models")),
+              m_translationSymbol, [](const QJsonObject &object) {
+            return object.value(QStringLiteral("data")).isArray();
+        });
+        m_upscale.checkConnection();
+    }
+
+    void probe(QNetworkRequest request, QChar &symbol, bool (*validResponse)(const QJsonObject &))
+    {
+        const auto url = request.url();
+        if (!url.isValid() || url.host().isEmpty() || !url.userInfo().isEmpty()
+            || (url.scheme() != QStringLiteral("http") && url.scheme() != QStringLiteral("https"))) {
+            symbol = u'×';
+            updateTitle();
+            return;
+        }
+
+        request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
+        auto *reply = m_network.get(request);
+        constexpr qint64 maxBody = 1024 * 1024;
+        reply->setReadBufferSize(maxBody + 1);
+        connect(reply, &QNetworkReply::readyRead, reply, [reply] {
+            if (reply->bytesAvailable() > maxBody)
+                reply->abort();
+        });
+        connect(reply, &QNetworkReply::finished, this, [this, reply, &symbol, validResponse] {
+            const bool connected = reply->error() == QNetworkReply::NoError
+                && reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() == 200
+                && validResponse(QJsonDocument::fromJson(reply->readAll()).object());
+            reply->deleteLater();
+            symbol = connected ? u'✓' : u'×';
+            updateTitle();
+        });
+        QTimer::singleShot(3500, reply, [reply] {
+            if (!reply->isFinished())
+                reply->abort();
+        });
+    }
+
+    QMainWindow &m_window;
+    const QString m_settingsFile;
+    cover_maker::UpscaleService &m_upscale;
+    QNetworkAccessManager m_network;
+    QTimer m_timer;
+    QChar m_collectorSymbol = u'…';
+    QChar m_translationSymbol = u'…';
+};
 
 class PageNavigationBar final : public QWidget
 {
@@ -193,7 +285,7 @@ MainWindow::MainWindow(ThemeService &themeService,
     setWindowFlag(Qt::NoTitleBarBackgroundHint);
     connect(&m_themeService, &ThemeService::themeChanged, this, &MainWindow::updateMacTitleBarBackground);
 #endif
-    setWindowTitle(QCoreApplication::translate("Darkeye", "暗之眼 V%1").arg(QStringLiteral(DARKEYE_VERSION)));
+    new ExternalServiceStatus(*this, m_paths.settingsFile());
 #ifdef Q_OS_WIN
     connect(&m_themeService, &ThemeService::themeChanged, this, &MainWindow::updateNativeTitleBarColors);
 #endif
@@ -999,6 +1091,9 @@ void MainWindow::refreshWorkspace()
         if (auto *workState = qobject_cast<WorkBatchStateWidget *>(lazyPage)) {
             if (works)
                 workState->refresh();
+        } else if (auto *home = qobject_cast<HomePage *>(lazyPage)) {
+            if (works)
+                home->refreshCovers();
         } else if (auto *workPage = qobject_cast<WorkPage *>(lazyPage)) {
             if (workDataChanged || workFavorites)
                 workPage->refreshFromWorkspace(tags, references);

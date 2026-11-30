@@ -50,10 +50,10 @@ bool buildCurrent(const QString &path, darkeye::DatabaseKind kind,
     if (!connection.open(path, false, errorMessage)) {
         return false;
     }
-    // The public golden fixture supplies its own reference data and IDs.
-    const bool initialized = kind == darkeye::DatabaseKind::Public && !seedPath.isEmpty()
+    // Public compatibility fixtures target v2 and supply their own seed data.
+    const bool initialized = kind == darkeye::DatabaseKind::Public
         ? darkeye::SqlScriptRunner::executeResource(connection.database(),
-              QStringLiteral(":/sql/initPublicTable.sql"), errorMessage)
+              QStringLiteral(":/sql/fixtures/initPublicTable-v2.sql"), errorMessage)
         : darkeye::SchemaManager::initializeEmptyDatabase(connection, kind, errorMessage);
     if (!initialized) {
         return false;

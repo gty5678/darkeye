@@ -381,7 +381,7 @@ void WorkspaceSearch::updateResults() {
             }
             addWorks(QStringLiteral("work_detail"));
             for (const auto &tag : works.tagOptions())
-                if ((tag.name + tag.aliases.join(' ')).contains(text, Qt::CaseInsensitive))
+                if (matches(tag.name) || std::any_of(tag.aliases.cbegin(), tag.aliases.cend(), matches))
                     add(QCoreApplication::translate("Darkeye", "标签 · ") + tag.name, QStringLiteral("tag/") + QString::number(tag.id));
             const auto addReferences = [&](const QString &type, const QString &route,
                                            const QList<NamedIdOption> &options) {

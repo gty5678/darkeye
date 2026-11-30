@@ -311,17 +311,21 @@ bool importNfo(QSqlDatabase database, const QString &path, bool mdcz,
             if (!ids.contains(*id)) ids.append(*id);
         }
     }
-    const QList<TagOption> existingTags = works.tagOptions(); QStringList tagNames = parsed->genres; if (mdcz) tagNames.append(parsed->tags);
+    QList<TagRecord> existingTags = references.listTags(); QStringList tagNames = parsed->genres; if (mdcz) tagNames.append(parsed->tags);
     for (const QString &name : std::as_const(tagNames)) {
         if (name.isEmpty()) continue;
         std::optional<qint64> tagId;
-        for (const TagOption &tag : existingTags) {
-            if (tag.name == name) {
+        for (const TagRecord &tag : existingTags) {
+            if (tag.name == name || tag.aliases.contains(name)) {
                 tagId = tag.id;
                 break;
             }
         }
-        if (!tagId) tagId = references.createTag({.name = name, .typeId = 11});
+        if (!tagId) {
+            tagId = references.createTag({.name = name, .typeId = 11});
+            if (tagId)
+                existingTags.append({.id = *tagId, .name = name});
+        }
         if (tagId && !tagIds.contains(*tagId)) tagIds.append(*tagId);
     }
     const QString cover = mdcz ? QDir(QFileInfo(path).absolutePath()).filePath(QStringLiteral("fanart.jpg")) : pickCover(*parsed); const QString localCover = isRemoteImage(cover) ? QString{} : resolveLocalImage(cover); if (!cover.isEmpty() && (isRemoteImage(cover) || !localCover.isEmpty())) { const QString destination = QDir(paths.workCoverDirectory()).filePath(parsed->serial + QStringLiteral(".jpg")); if ((isRemoteImage(cover) ? downloadImageAsJpeg(cover, destination) : saveImageAsJpeg(localCover, destination))) work.imageUrl = QFileInfo(destination).fileName(); }

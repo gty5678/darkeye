@@ -33,7 +33,9 @@ public:
     /// Overrides the low-quality badge appearance.  The editor supplies its
     /// theme tokens so this reusable widget stays independent of ThemeService.
     void setQualityBadgeStyleSheet(const QString &styleSheet, const QColor &textColor);
-    void setImagePath(const QString &path);
+    void setImagePath(const QString &path, const QString &alternatePath = {});
+    void setAlternateImagePath(const QString &path);
+    void setPreferAlternatePreview(bool preferred);
     /// Selects a replacement and compares its pixels with the loaded image.
     bool setPendingImagePath(const QString &path);
     [[nodiscard]] QString imagePath() const;
@@ -48,6 +50,7 @@ public:
 signals:
     void imageChanged(const QString &path);
     void imageRejected(const QString &message);
+    void previewOptionsChanged(bool alternateAvailable, bool showingAlternate);
     /// Emitted whenever the pending-image state changes, including
     /// programmatic replacements such as a downloaded high-quality cover.
     void dirtyChanged(bool dirty);
@@ -67,6 +70,7 @@ private:
     bool chooseImage();
     bool acceptImage(const QString &path, QString *errorMessage = nullptr);
     void showAcceptedImage(const QString &path);
+    void refreshPreview();
     void updatePreviewGeometry();
     void updateQualityBadge();
     void refreshStyle();
@@ -75,6 +79,7 @@ private:
     QString m_purpose = QCoreApplication::translate("Darkeye", "人物头像");
     QString m_imagePath;
     QString m_originalImagePath;
+    QString m_alternateImagePath;
     // Browser drops can refer to files that only exist during the drag.
     QTemporaryDir m_pendingImages;
     AsyncImageLabel *m_preview = nullptr;
@@ -82,6 +87,7 @@ private:
     QLabel *m_qualityBadgeText = nullptr;
     qreal m_previewAspectRatio = 0.0;
     bool m_qualityBadgeEnabled = false;
+    bool m_preferAlternatePreview = true;
     bool m_dirty = false;
 };
 

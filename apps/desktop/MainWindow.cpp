@@ -80,6 +80,7 @@
 #include <QUrl>
 #include <QUuid>
 #include <QVariantAnimation>
+#include <QWindow>
 #include <algorithm>
 
 #include <utility>
@@ -109,6 +110,16 @@ public:
         : QObject(&window), m_window(window), m_settingsFile(std::move(settingsFile)),
           m_upscale(cover_maker::UpscaleService::instance())
     {
+#ifdef Q_OS_WIN
+        m_captionStatus = new QLabel(&window);
+        m_captionStatus->setObjectName(QStringLiteral("externalServiceStatus"));
+        m_captionStatus->setTextFormat(Qt::RichText);
+        m_captionStatus->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+        m_captionStatus->setAttribute(Qt::WA_TransparentForMouseEvents);
+        m_captionStatus->hide();
+        window.setWindowTitle(m_versionTitle);
+        window.installEventFilter(this);
+#endif
         connect(&m_upscale, &cover_maker::UpscaleService::statusChanged,
                 this, &ExternalServiceStatus::updateTitle);
         m_timer.setInterval(5000);
@@ -120,39 +131,86 @@ public:
     }
 
 private:
+    enum class Status { Checking, Available, Unavailable };
+
+    static QString indicator(Status status, bool richText)
+    {
+        if (richText) {
+            const auto color = status == Status::Available ? QStringLiteral("#24A65A")
+                : status == Status::Unavailable ? QStringLiteral("#DB3B46") : QStringLiteral("#858585");
+            return QStringLiteral("<span style=\"color:%1\">●</span>").arg(color);
+        }
+        return status == Status::Available ? QStringLiteral("🟢")
+            : status == Status::Unavailable ? QStringLiteral("🔴") : QStringLiteral("⚪");
+    }
+
     void updateTitle()
     {
         using State = cover_maker::UpscaleService::ConnectionState;
         const State upscale = m_upscale.connectionState();
-        const QChar upscaleSymbol = upscale == State::Ready ? u'✓' : upscale == State::NotReady ? u'!'
-            : upscale == State::Unavailable ? u'×' : u'…';
-        const QString title = QCoreApplication::translate("Darkeye", "暗之眼 V%1").arg(QStringLiteral(DARKEYE_VERSION))
-            + QStringLiteral("   ")
-            + QCoreApplication::translate("Darkeye", "信息 %1  翻译 %2  超分 %3")
-                  .arg(m_collectorSymbol).arg(m_translationSymbol).arg(upscaleSymbol);
+        const Status upscaleStatus = upscale == State::Unchecked ? Status::Checking
+            : upscale == State::Ready ? Status::Available : Status::Unavailable;
+        const QString format = QCoreApplication::translate("Darkeye", "信息 %1  翻译 %2  超分 %3");
+        const QString status = format.arg(indicator(m_collectorStatus, false),
+            indicator(m_translationStatus, false), indicator(upscaleStatus, false));
+#ifdef Q_OS_WIN
+        QString richFormat = format.toHtmlEscaped();
+        richFormat.replace(QStringLiteral("  "), QStringLiteral("&nbsp;&nbsp;"));
+        m_captionStatus->setText(richFormat.arg(indicator(m_collectorStatus, true),
+            indicator(m_translationStatus, true), indicator(upscaleStatus, true)));
+        m_captionStatus->setAccessibleName(status);
+        positionCaptionStatus();
+#else
+        const QString title = m_versionTitle + QStringLiteral("   ") + status;
         if (m_window.windowTitle() != title)
             m_window.setWindowTitle(title);
+#endif
     }
+
+#ifdef Q_OS_WIN
+    bool eventFilter(QObject *watched, QEvent *event) override
+    {
+        if (watched == &m_window && (event->type() == QEvent::Show
+                || event->type() == QEvent::Resize || event->type() == QEvent::SafeAreaMarginsChange)) {
+            positionCaptionStatus();
+        }
+        return QObject::eventFilter(watched, event);
+    }
+
+    void positionCaptionStatus()
+    {
+        const auto *handle = m_window.windowHandle();
+        const int height = handle ? handle->safeAreaMargins().top() : 0;
+        const int left = 38 + m_captionStatus->fontMetrics().horizontalAdvance(m_versionTitle);
+        // Reserve space for the native minimize, maximize, and close buttons.
+        const int width = qMin(m_captionStatus->sizeHint().width(), m_window.width() - left - 150);
+        m_captionStatus->setVisible(height > 0 && width > 0);
+        if (height > 0 && width > 0) {
+            m_captionStatus->setGeometry(left, 0, width, height);
+            m_captionStatus->raise();
+        }
+    }
+#endif
 
     void refresh()
     {
         probe(QNetworkRequest(collectorProbeUrl(settings::crawler(m_settingsFile).workApiBaseUrl)),
-              m_collectorSymbol, [](const QJsonObject &object) {
+              m_collectorStatus, [](const QJsonObject &object) {
             return object.value(QStringLiteral("ok")).toBool();
         });
         probe(LlmTranslationService::apiRequest(settings::translation(m_settingsFile), QStringLiteral("/models")),
-              m_translationSymbol, [](const QJsonObject &object) {
+              m_translationStatus, [](const QJsonObject &object) {
             return object.value(QStringLiteral("data")).isArray();
         });
         m_upscale.checkConnection();
     }
 
-    void probe(QNetworkRequest request, QChar &symbol, bool (*validResponse)(const QJsonObject &))
+    void probe(QNetworkRequest request, Status &status, bool (*validResponse)(const QJsonObject &))
     {
         const auto url = request.url();
         if (!url.isValid() || url.host().isEmpty() || !url.userInfo().isEmpty()
             || (url.scheme() != QStringLiteral("http") && url.scheme() != QStringLiteral("https"))) {
-            symbol = u'×';
+            status = Status::Unavailable;
             updateTitle();
             return;
         }
@@ -165,12 +223,12 @@ private:
             if (reply->bytesAvailable() > maxBody)
                 reply->abort();
         });
-        connect(reply, &QNetworkReply::finished, this, [this, reply, &symbol, validResponse] {
+        connect(reply, &QNetworkReply::finished, this, [this, reply, &status, validResponse] {
             const bool connected = reply->error() == QNetworkReply::NoError
                 && reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() == 200
                 && validResponse(QJsonDocument::fromJson(reply->readAll()).object());
             reply->deleteLater();
-            symbol = connected ? u'✓' : u'×';
+            status = connected ? Status::Available : Status::Unavailable;
             updateTitle();
         });
         QTimer::singleShot(3500, reply, [reply] {
@@ -181,11 +239,16 @@ private:
 
     QMainWindow &m_window;
     const QString m_settingsFile;
+    const QString m_versionTitle = QCoreApplication::translate("Darkeye", "暗之眼 V%1")
+        .arg(QStringLiteral(DARKEYE_VERSION));
     cover_maker::UpscaleService &m_upscale;
     QNetworkAccessManager m_network;
     QTimer m_timer;
-    QChar m_collectorSymbol = u'…';
-    QChar m_translationSymbol = u'…';
+    Status m_collectorStatus = Status::Checking;
+    Status m_translationStatus = Status::Checking;
+#ifdef Q_OS_WIN
+    QLabel *m_captionStatus = nullptr;
+#endif
 };
 
 class PageNavigationBar final : public QWidget
@@ -281,7 +344,9 @@ MainWindow::MainWindow(ThemeService &themeService,
       m_paths(std::move(paths)), m_publicDatabase(std::move(publicDatabase)),
       m_privateDatabase(std::move(privateDatabase))
 {
-#ifdef Q_OS_MACOS
+#ifdef Q_OS_WIN
+    setWindowFlags(windowFlags() | Qt::ExpandedClientAreaHint | Qt::NoTitleBarBackgroundHint);
+#elif defined(Q_OS_MACOS)
     setWindowFlag(Qt::NoTitleBarBackgroundHint);
     connect(&m_themeService, &ThemeService::themeChanged, this, &MainWindow::updateMacTitleBarBackground);
 #endif

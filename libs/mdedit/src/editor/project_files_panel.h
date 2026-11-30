@@ -4,20 +4,19 @@
 
 #include <functional>
 
+#include "project_file_tree.h"
+
 class QModelIndex;
 class QToolButton;
 
 namespace mdedit {
-
-class ProjectFileTree;
-enum class ProjectIcon;
 
 class ProjectFilesPanel final : public QWidget
 {
     Q_OBJECT
 
 public:
-    explicit ProjectFilesPanel(QWidget *parent = nullptr);
+    explicit ProjectFilesPanel(QWidget *parent = nullptr, ProjectIconProvider icons = projectIcon);
     QSize sizeHint() const override;
     void setThemePalette(const QPalette &palette);
     ProjectFileTree *tree() const { return m_tree; }
@@ -39,6 +38,7 @@ private:
     bool relocateEntry(const QString &source, const QString &destination, const QString &title);
 
     ProjectFileTree *m_tree;
+    ProjectIconProvider m_iconProvider;
     QWidget *m_fileActions = nullptr;
     QList<QPair<QToolButton *, ProjectIcon>> m_actionIcons;
     std::function<bool(const QString &)> m_beforeEntryChange;

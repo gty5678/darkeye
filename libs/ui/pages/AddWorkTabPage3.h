@@ -10,6 +10,7 @@
 #include <QList>
 #include <QUrl>
 #include <QHash>
+#include <functional>
 #include <optional>
 
 class QComboBox;
@@ -66,9 +67,11 @@ public:
     void refreshAssociations();
     void refreshCompletions();
     [[nodiscard]] QString currentSerialNumber() const;
+    QWidget *createCoverEditor(qint64 workId, std::function<void()> saved);
 
 signals:
     void workSaved(qint64 workId, bool created);
+    void coverEditorRequested(qint64 workId);
     void peopleChanged(PersonKind kind);
     void tagsChanged();
     void referencesChanged(ReferenceKind kind);
@@ -118,8 +121,9 @@ private:
                                    const QTemporaryDir &temporaryFiles);
     void upscaleCover();
     void alternateCoverSaved(qint64 workId, const QString &path);
-    bool saveAlternateCover(const Work &work, const QString &path, const QImage &image,
-                         QString *errorMessage);
+    static bool saveAlternateCover(const QString &databasePath, const QString &coverDirectory,
+                                   const Work &work, const QString &path, const QImage &image,
+                                   QString *errorMessage);
     [[nodiscard]] myads::ContentConfig contentConfig(const QString &slot) const;
     [[nodiscard]] std::optional<myads::ContentConfig>
     createWorkspaceContent(const QJsonObject &descriptor) const;

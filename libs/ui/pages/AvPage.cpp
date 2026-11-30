@@ -2,6 +2,7 @@
 
 #include "darkeye_ui/components/ToastNotification.h"
 #include "darkeye_ui/theme/ChamferPath.h"
+#include "darkeye_ui/theme/IconProvider.h"
 #include "darkeye_ui/theme/ThemeService.h"
 #include "editor/markdown_editor_widget.h"
 #include "editor/project_file_tree.h"
@@ -57,6 +58,23 @@ QString normalizedPath(const QString &path)
 {
     return QDir::cleanPath(QFileInfo(path).absoluteFilePath());
 }
+
+QIcon wikiProjectIcon(mdedit::ProjectIcon icon, const std::optional<QPalette> &palette)
+{
+    using mdedit::ProjectIcon;
+    QString name;
+    switch (icon) {
+    case ProjectIcon::File: name = QStringLiteral("file"); break;
+    case ProjectIcon::AddFile: name = QStringLiteral("file_plus"); break;
+    case ProjectIcon::AddFolder: name = QStringLiteral("folder_plus"); break;
+    case ProjectIcon::Collapse: name = QStringLiteral("chevrons_down_up"); break;
+    case ProjectIcon::Folder:
+        return mdedit::projectIcon(icon, palette);
+    }
+    const QColor color = palette ? palette->color(QPalette::Text)
+        : QColor(icon == ProjectIcon::File ? "#7957a0" : "#644485");
+    return IconProvider::builtIn(name, QSize(16, 16), color);
+}
 } // namespace
 
 AvPage::AvPage(QWidget *parent) : AvPage({}, parent)
@@ -96,7 +114,7 @@ void AvPage::lazyLoad()
     m_filesFrame = new WikiPanel(QPalette::AlternateBase, splitter);
     auto *filesLayout = new QVBoxLayout(m_filesFrame);
     filesLayout->setContentsMargins(wikiCorner, wikiCorner, wikiCorner, wikiCorner);
-    m_filesPanel = new mdedit::ProjectFilesPanel(m_filesFrame);
+    m_filesPanel = new mdedit::ProjectFilesPanel(m_filesFrame, wikiProjectIcon);
     filesLayout->addWidget(m_filesPanel);
     m_tree = m_filesPanel->tree();
 

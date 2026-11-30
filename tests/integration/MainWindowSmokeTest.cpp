@@ -1742,9 +1742,16 @@ void MainWindowSmokeTest::titleTracksExternalServiceConnections()
     QVERIFY2(darkeye::SchemaManager::initializeEmptyDatabase(privateConnection, darkeye::DatabaseKind::Private, &error),
              qPrintable(error));
     darkeye::MainWindow window(themeService, publicConnection.database(), privateConnection.database(), paths);
-    QTRY_VERIFY(window.windowTitle().endsWith(QStringLiteral("信息 ✓  翻译 ✓  超分 ✓")));
+#ifdef Q_OS_WIN
+    auto *captionStatus = window.findChild<QLabel *>(QStringLiteral("externalServiceStatus"));
+    QVERIFY(captionStatus);
+    const auto statusText = [captionStatus] { return captionStatus->accessibleName(); };
+#else
+    const auto statusText = [&window] { return window.windowTitle(); };
+#endif
+    QTRY_VERIFY(statusText().endsWith(QStringLiteral("信息 🟢  翻译 🟢  超分 🟢")));
     degraded = true;
-    QTRY_VERIFY_WITH_TIMEOUT(window.windowTitle().endsWith(QStringLiteral("信息 ✓  翻译 ×  超分 !")), 7500);
+    QTRY_VERIFY_WITH_TIMEOUT(statusText().endsWith(QStringLiteral("信息 🟢  翻译 🔴  超分 🔴")), 7500);
 }
 
 void MainWindowSmokeTest::actressPartialCaptureSavesCard()

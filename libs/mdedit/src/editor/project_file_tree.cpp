@@ -68,8 +68,8 @@ QIcon projectIcon(ProjectIcon iconType, const std::optional<QPalette> &theme){
 namespace {
 class ProjectFileIcons final : public QFileIconProvider {
 public:
-    explicit ProjectFileIcons(const std::optional<QPalette> &theme = {})
-        : folderIcon(projectIcon(ProjectIcon::Folder, theme)), fileIcon(projectIcon(ProjectIcon::File, theme)) {}
+    explicit ProjectFileIcons(ProjectIconProvider icons, const std::optional<QPalette> &theme = {})
+        : folderIcon(icons(ProjectIcon::Folder, theme)), fileIcon(icons(ProjectIcon::File, theme)) {}
     QIcon icon(const QFileInfo &info) const override {
         return info.isDir()?folderIcon:fileIcon;
     }
@@ -81,7 +81,8 @@ private:
 
 } // namespace
 
-ProjectFileTree::ProjectFileTree(QWidget *parent) : QTreeView(parent)
+ProjectFileTree::ProjectFileTree(QWidget *parent, ProjectIconProvider icons)
+    : QTreeView(parent), iconProvider(icons)
 {
     setObjectName(QStringLiteral("projectFileTree"));
     setIndentation(18);
@@ -91,7 +92,7 @@ ProjectFileTree::ProjectFileTree(QWidget *parent) : QTreeView(parent)
     setTextElideMode(Qt::ElideMiddle);
     auto *files = new QFileSystemModel(this);
     files->setReadOnly(true);
-    files->setIconProvider(new ProjectFileIcons);
+    files->setIconProvider(new ProjectFileIcons(iconProvider));
     files->setFilter(QDir::AllDirs | QDir::Files | QDir::NoDotAndDotDot);
     files->setNameFilters({QStringLiteral("*.md"), QStringLiteral("*.markdown")});
     files->setNameFilterDisables(false);
@@ -135,7 +136,7 @@ void ProjectFileTree::setThemePalette(const QPalette &palette)
 {
     theme = palette;
     setPalette(palette);
-    fileModel()->setIconProvider(new ProjectFileIcons(theme));
+    fileModel()->setIconProvider(new ProjectFileIcons(iconProvider, theme));
     setStyleSheet(QStringLiteral(R"(
         QTreeView#projectFileTree {
             background: %1; color: %2; border: 0; outline: 0; show-decoration-selected: 0;

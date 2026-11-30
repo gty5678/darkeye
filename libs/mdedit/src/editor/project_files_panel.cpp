@@ -1,6 +1,5 @@
 #include <QCoreApplication>
 #include "project_files_panel.h"
-#include "project_file_tree.h"
 
 #include <QAction>
 #include <QDir>
@@ -41,8 +40,8 @@ QString relocatedPath(const QString &path,const QString &source,const QString &d
     return destination+"/"+QDir(source).relativeFilePath(path);
 }
 
-ProjectFilesPanel::ProjectFilesPanel(QWidget *parent)
-    : QWidget(parent), m_tree(new ProjectFileTree(this))
+ProjectFilesPanel::ProjectFilesPanel(QWidget *parent, ProjectIconProvider icons)
+    : QWidget(parent), m_tree(new ProjectFileTree(this, icons)), m_iconProvider(icons)
 {
     setObjectName("projectFilesPanel");
     setAttribute(Qt::WA_StyledBackground);
@@ -75,7 +74,7 @@ ProjectFilesPanel::ProjectFilesPanel(QWidget *parent)
         button->setAccessibleName(text);
         button->setFocusPolicy(Qt::StrongFocus);
         button->setIconSize(QSize(16,16));
-        button->setIcon(projectIcon(icon));
+        button->setIcon(m_iconProvider(icon, {}));
         m_actionIcons.append({button, icon});
         fileActionsLayout->addWidget(button);
         return button;
@@ -139,7 +138,7 @@ void ProjectFilesPanel::setThemePalette(const QPalette &palette)
     )").arg(palette.color(QPalette::Button).name(), palette.color(QPalette::Mid).name(),
              palette.color(QPalette::Highlight).name(), palette.color(QPalette::Link).name()));
     for (const auto &[button, icon] : m_actionIcons)
-        button->setIcon(projectIcon(icon, palette));
+        button->setIcon(m_iconProvider(icon, palette));
     m_tree->setThemePalette(palette);
 }
 

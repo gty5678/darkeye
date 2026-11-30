@@ -12,6 +12,7 @@ namespace mdedit {
 
 enum class ProjectIcon { Folder, File, AddFolder, AddFile, Collapse };
 QIcon projectIcon(ProjectIcon iconType, const std::optional<QPalette> &theme = {});
+using ProjectIconProvider = QIcon (*)(ProjectIcon, const std::optional<QPalette> &);
 bool pathIsWithin(const QString &path, const QString &directory);
 bool canMoveProjectEntry(const QFileInfo &entry, const QString &directory, const QString &root);
 
@@ -20,7 +21,7 @@ class ProjectFileTree final : public QTreeView
     Q_OBJECT
 
 public:
-    explicit ProjectFileTree(QWidget *parent = nullptr);
+    explicit ProjectFileTree(QWidget *parent = nullptr, ProjectIconProvider icons = projectIcon);
     QFileSystemModel *fileModel() const;
     void setDirectory(const QString &directory);
     void selectFile(const QString &path);
@@ -45,6 +46,7 @@ private:
     std::function<void(const QString &, const QString &)> moveEntry;
     QRect dropHighlight;
     std::optional<QPalette> theme;
+    ProjectIconProvider iconProvider;
 };
 
 } // namespace mdedit

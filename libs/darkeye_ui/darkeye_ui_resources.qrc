@@ -21,6 +21,7 @@
         <file alias="chevron_left.svg">icons/chevron_left.svg</file>
         <file alias="chevron_right.svg">icons/chevron_right.svg</file>
         <file alias="chevron_up.svg">icons/chevron_up.svg</file>
+        <file alias="chevrons_down_up.svg">icons/chevrons_down_up.svg</file>
         <file alias="circle_plus.svg">icons/circle_plus.svg</file>
         <file alias="circle_question_mark.svg">icons/circle_question_mark.svg</file>
         <file alias="copy.svg">icons/copy.svg</file>
@@ -28,7 +29,10 @@
         <file alias="eraser.svg">icons/eraser.svg</file>
         <file alias="eye.svg">icons/eye.svg</file>
         <file alias="eye_off.svg">icons/eye_off.svg</file>
+        <file alias="file.svg">icons/file.svg</file>
+        <file alias="file_plus.svg">icons/file_plus.svg</file>
         <file alias="film.svg">icons/film.svg</file>
+        <file alias="folder_plus.svg">icons/folder_plus.svg</file>
         <file alias="funnel.svg">icons/funnel.svg</file>
         <file alias="house.svg">icons/house.svg</file>
         <file alias="languages.svg">icons/languages.svg</file>

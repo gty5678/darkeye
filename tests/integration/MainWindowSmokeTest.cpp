@@ -4355,70 +4355,87 @@ void MainWindowSmokeTest::savesCustomCoverFromWorkEditorContextMenu()
     QVERIFY(!showAlternate->isEnabled());
     title->setPlainText(QStringLiteral("尚未保存的标题"));
 
-    const QString expected = QStringLiteral("nested/original-upscale.png");
-    QSignalSpy saves(editor, &darkeye::AddWorkTabPage3::workSaved);
-    for (int attempt = 0; attempt < 2; ++attempt)
-    {
-        bool actionFound = false;
-        bool saveClicked = false;
-        QStringList assetSources;
-        QString warningText;
+    const auto selectCoverAction = [cover, preview](QAction *action) {
+        bool selected = false;
         QTimer::singleShot(0, cover, [&] {
             auto *menu = cover->findChild<QMenu *>();
             if (!menu)
                 return;
-            for (auto *action : menu->actions())
+            if (action && menu->actions().contains(action) && action->isEnabled())
             {
-                if (action->objectName() != QStringLiteral("WorkCustomCoverAction"))
-                    continue;
-                actionFound = true;
-                QTimer::singleShot(0, editor, [&] {
-                    auto *dialog = editor->findChild<QDialog *>(QStringLiteral("WorkCustomCoverDialog"));
-                    if (!dialog)
-                        return;
-                    auto *strip = dialog->findChild<QWidget *>(QStringLiteral("WorkCoverAssetStrip"));
-                    if (strip && strip->isVisible())
-                    {
-                        const auto assets = strip->findChildren<QPushButton *>(QStringLiteral("WorkCoverAsset"));
-                        for (auto *asset : assets)
-                        {
-                            auto *thumbnail = asset->findChild<darkeye::AsyncImageLabel *>(
-                                QStringLiteral("WorkCoverAssetThumbnail"));
-                            if (thumbnail)
-                                assetSources.append(thumbnail->source());
-                            if (attempt == 0 && thumbnail && thumbnail->source() == fanartPath)
-                                QTest::mouseClick(asset, Qt::LeftButton);
-                        }
-                    }
-                    auto *save = dialog->findChild<QPushButton *>(QStringLiteral("sleeveApply"));
-                    if (save && save->isVisible())
-                    {
-                        QTimer::singleShot(0, dialog, [&] {
-                            if (auto *warning = qobject_cast<QMessageBox *>(QApplication::activeModalWidget()))
-                            {
-                                warningText = warning->text();
-                                warning->reject();
-                            }
-                        });
-                        saveClicked = true;
-                        save->click();
-                    }
-                    if (dialog->isVisible())
-                        dialog->reject();
-                });
+                selected = true;
                 menu->setActiveAction(action);
                 QTest::keyClick(menu, Qt::Key_Return);
-                break;
             }
             menu->close();
         });
         const QPoint position = preview->rect().center();
         QContextMenuEvent context(QContextMenuEvent::Mouse, position, preview->mapToGlobal(position));
         QApplication::sendEvent(preview, &context);
-        QVERIFY(actionFound);
-        QVERIFY(saveClicked);
+        return selected;
+    };
+    auto *customCover = cover->findChild<QAction *>(QStringLiteral("WorkCustomCoverAction"));
+    const auto coverRoute = QStringLiteral("work_cover/%1").arg(*workId);
+    const QString expected = QStringLiteral("nested/original-upscale.png");
+    QSignalSpy saves(editor, &darkeye::AddWorkTabPage3::workSaved);
+    for (int attempt = 0; attempt < 2; ++attempt)
+    {
+        QVERIFY(selectCoverAction(customCover));
+        QCOMPARE(workspace->findPaneByContentId(coverRoute), editorPane);
+        QCOMPARE(editorPane->currentContentId(), coverRoute);
+        auto *page = editorPane->contentWidget(coverRoute);
+        QVERIFY(page && page->isVisible());
+        QCOMPARE(page->window(), &window);
+
+        editorPane->setCurrentContentId(editorRoute);
+        QVERIFY(selectCoverAction(customCover));
+        QCOMPARE(editorPane->currentContentId(), coverRoute);
+        QCOMPARE(editorPane->contentWidget(coverRoute), page);
+
+        if (attempt == 0)
+        {
+            auto *commands = window.findChild<QAction *>(QStringLiteral("workspace_commands"));
+            auto *input = search->findChild<QLineEdit *>(QStringLiteral("workspaceSearchInput"));
+            auto *results = search->findChild<QListWidget *>(QStringLiteral("workspaceSearchResults"));
+            QVERIFY(commands && input && results);
+            commands->trigger();
+            QVERIFY(search->isVisible());
+            input->setText(QStringLiteral("制作封面"));
+            QCOMPARE(results->count(), 1);
+            QCOMPARE(results->item(0)->text(), QCoreApplication::translate("Darkeye", "没有匹配的命令"));
+            search->hide();
+        }
+
+        auto *strip = page->findChild<QWidget *>(QStringLiteral("WorkCoverAssetStrip"));
+        QVERIFY(strip && strip->isVisible());
+        QStringList assetSources;
+        for (auto *asset : strip->findChildren<QPushButton *>(QStringLiteral("WorkCoverAsset")))
+        {
+            auto *thumbnail = asset->findChild<darkeye::AsyncImageLabel *>(QStringLiteral("WorkCoverAssetThumbnail"));
+            QVERIFY(thumbnail);
+            assetSources.append(thumbnail->source());
+            if (attempt == 0 && thumbnail->source() == fanartPath)
+                QTest::mouseClick(asset, Qt::LeftButton);
+        }
         QCOMPARE(assetSources, (QStringList{originalPath, fanartPath, QString()}));
+
+        auto *save = page->findChild<QPushButton *>(QStringLiteral("sleeveApply"));
+        QVERIFY(save && save->isVisible());
+        QString warningText;
+        QTimer warningTimer;
+        warningTimer.setSingleShot(true);
+        connect(&warningTimer, &QTimer::timeout, page, [&] {
+            if (auto *warning = qobject_cast<QMessageBox *>(QApplication::activeModalWidget()))
+            {
+                warningText = warning->text();
+                warning->reject();
+            }
+        });
+        warningTimer.start(0);
+        save->click();
         QVERIFY2(warningText.isEmpty(), qPrintable(warningText));
+        QVERIFY(!workspace->findPaneByContentId(coverRoute));
+        QCOMPARE(editorPane->currentContentId(), editorRoute);
         QCOMPARE(saves.size(), attempt + 1);
         const auto saved = repository.findById(*workId);
         QVERIFY(saved);
@@ -4475,28 +4492,13 @@ void MainWindowSmokeTest::savesCustomCoverFromWorkEditorContextMenu()
         else qputenv("DARKEYE_SR_URL", previousUrl);
     });
     QVERIFY(qputenv("DARKEYE_SR_URL", "http://127.0.0.1:" + QByteArray::number(server.serverPort()) + "/v1/upscale"));
-    const auto selectCoverAction = [cover, preview](QAction *action) {
-        bool selected = false;
-        QTimer::singleShot(0, cover, [&] {
-            auto *menu = cover->findChild<QMenu *>();
-            if (!menu)
-                return;
-            if (action && menu->actions().contains(action) && action->isEnabled())
-            {
-                selected = true;
-                menu->setActiveAction(action);
-                QTest::keyClick(menu, Qt::Key_Return);
-            }
-            menu->close();
-        });
-        const QPoint position = preview->rect().center();
-        QContextMenuEvent context(QContextMenuEvent::Mouse, position, preview->mapToGlobal(position));
-        QApplication::sendEvent(preview, &context);
-        return selected;
-    };
-    QVERIFY(selectCoverAction(cover->findChild<QAction *>(QStringLiteral("WorkUpscaleCoverAction"))));
+    auto *upscaleAction = cover->findChild<QAction *>(QStringLiteral("WorkUpscaleCoverAction"));
+    QVERIFY(upscaleAction);
+    QSignalSpy upscaleTriggered(upscaleAction, &QAction::triggered);
+    QVERIFY(selectCoverAction(upscaleAction));
+    QCOMPARE(upscaleTriggered.size(), 1);
+    QTRY_VERIFY_WITH_TIMEOUT(request.startsWith("POST /v1/upscale "), 5000);
     QTRY_COMPARE_WITH_TIMEOUT(saves.size(), 3, 5000);
-    QVERIFY(request.startsWith("POST /v1/upscale "));
     const QString enhancedPath = QStringLiteral("nested/original-upscale.jpg");
     const auto isEnhanced = [](const QImage &image) {
         if (image.isNull())
@@ -4535,7 +4537,8 @@ void MainWindowSmokeTest::savesCustomCoverFromWorkEditorContextMenu()
         return card.findChild<darkeye::AsyncImageLabel *>(QStringLiteral("WorkCardCover"))->source();
     };
     QCOMPARE(coverSource(preferred), covers.filePath(enhancedPath));
-    QVERIFY(QFile::remove(covers.filePath(enhancedPath)));
+    QFile enhancedFile(covers.filePath(enhancedPath));
+    QTRY_VERIFY(!enhancedFile.exists() || enhancedFile.remove());
     darkeye::WorkCard fallback(works.first(), covers.path(), false);
     QCOMPARE(coverSource(fallback), originalPath);
 }

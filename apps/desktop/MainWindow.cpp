@@ -282,6 +282,7 @@ private:
 };
 
 const auto actressSwitchRoute = QStringLiteral("actress_detail/switch");
+const auto coverEditorRoutePrefix = QStringLiteral("work_cover/");
 struct WorkspacePreset {
     QString command;
     const char *title;
@@ -1674,6 +1675,26 @@ QWidget *MainWindow::createPage(const QString &routeName, QWidget *parent)
         editor->setWorkCreationEnabled(false);
         connect(editor, &AddWorkTabPage3::workSaved, this,
                 [this](qint64 workId, bool) { queueWorkspaceRefresh(WorksChanged, workId); });
+        connect(editor, &AddWorkTabPage3::coverEditorRequested, this, [this, editor](qint64 workId) {
+            const auto route = coverEditorRoutePrefix + QString::number(workId);
+            auto *pane = m_workspace->findPaneByContentId(route);
+            if (!pane) {
+                pane = m_workspace->findPaneByContentId(editor->property("workspaceRoute").toString());
+                if (!pane) return;
+                auto *page = editor->createCoverEditor(workId, [this, source = QPointer(editor), route, workId] {
+                    if (!source) queueWorkspaceRefresh(WorksChanged, workId);
+                    if (auto *coverPane = m_workspace->findPaneByContentId(route))
+                        coverPane->removeContent(route);
+                });
+                if (!page) return;
+                if (!m_workspace->fillPane(pane, {.contentId = route, .widget = page, .title = page->windowTitle()})) {
+                    delete page;
+                    return;
+                }
+            }
+            pane->setCurrentContentId(route);
+            m_workspace->setActivePane(pane);
+        });
         connect(editor, &AddWorkTabPage3::referencesChanged, this,
                 [this] { queueWorkspaceRefresh(ReferencesChanged); });
         connect(editor, &AddWorkTabPage3::tagsChanged, this,
@@ -2039,6 +2060,7 @@ void MainWindow::saveWorkspace() const
 {
     QString error;
     if (!m_workspace->saveLayout(workspaceFile(), [](const myads::PaneWidget *pane, const QString &route) {
+            if (route.startsWith(coverEditorRoutePrefix)) return QJsonObject{};
             QJsonObject descriptor{{QStringLiteral("content_id"), route}};
             if (route == actressSwitchRoute) {
                 auto *detail = qobject_cast<PersonDetailPage *>(pane->contentWidget(route));

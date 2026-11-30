@@ -39,7 +39,6 @@
 #include <QComboBox>
 #include <QCursor>
 #include <QDebug>
-#include <QDialog>
 #include <QDesktopServices>
 #include <QDir>
 #include <QFile>
@@ -71,6 +70,7 @@
 #include <QVBoxLayout>
 #include <algorithm>
 #include <limits>
+#include <memory>
 #include <utility>
 
 namespace darkeye
@@ -217,7 +217,7 @@ void AddWorkTabPage3::lazyLoad()
             return;
         const QString path = alternateCoverPath(*work, QStringLiteral("jpg"));
         QString error;
-        if (!saveAlternateCover(*work, path, result, &error))
+        if (!saveAlternateCover(m_database.databaseName(), m_coverDirectory, *work, path, result, &error))
         {
             Toast::showError(window(), QCoreApplication::translate("Darkeye", "保存超分封面失败：%1").arg(error), &m_themes);
             return;
@@ -1571,15 +1571,19 @@ void AddWorkTabPage3::openCoverEditor()
         Toast::showWarning(window(), QCoreApplication::translate("Darkeye", "请先保存作品，再制作封面"), &m_themes);
         return;
     }
+    emit coverEditorRequested(m_currentWork->id);
+}
 
+QWidget *AddWorkTabPage3::createCoverEditor(qint64 workId, std::function<void()> saved)
+{
     QString errorMessage;
-    const auto work = m_repository.findById(m_currentWork->id, &errorMessage);
+    const auto work = m_repository.findById(workId, &errorMessage);
     if (!work || work->deleted)
     {
         if (errorMessage.isEmpty())
             errorMessage = QCoreApplication::translate("Darkeye", "作品不存在或已移入回收站");
         Toast::showError(window(), errorMessage, &m_themes);
-        return;
+        return nullptr;
     }
 
     const QString extension = work->image2Url.trimmed().endsWith(QStringLiteral(".jpg"), Qt::CaseInsensitive)
@@ -1621,35 +1625,31 @@ void AddWorkTabPage3::openCoverEditor()
     document.composition.showImagePlaceholders = false;
     document.composition.outputSize = document.outputSize();
 
-    QTemporaryDir assetFiles;
-    QDialog dialog(this);
-    dialog.setObjectName(QStringLiteral("WorkCustomCoverDialog"));
-    dialog.setWindowTitle(QCoreApplication::translate("Darkeye", "制作封面 · %1").arg(work->serialNumber));
-    dialog.setWindowFlag(Qt::WindowMaximizeButtonHint);
-    dialog.resize(1100, 740);
-    auto *layout = new QVBoxLayout(&dialog);
-    auto *editor = new SleeveEditor(&dialog, true);
+    auto assetFiles = std::make_shared<QTemporaryDir>();
+    auto *page = new QWidget;
+    page->setObjectName(QStringLiteral("WorkCustomCoverPage"));
+    page->setWindowTitle(QCoreApplication::translate("Darkeye", "制作封面 · %1").arg(work->serialNumber));
+    auto *layout = new QVBoxLayout(page);
+    auto *editor = new SleeveEditor(page, true);
     editor->setDocument(document);
     layout->addWidget(editor, 1);
-    layout->addWidget(createCoverAssetStrip(*editor, *work, assetFiles));
-    const auto loadSequence = m_loadRequestSequence;
-    connect(editor, &SleeveEditor::applyRequested, &dialog,
-            [this, &dialog, &work, &storagePath, loadSequence](const QImage &rendered) {
+    layout->addWidget(createCoverAssetStrip(*editor, *work, *assetFiles));
+    connect(editor, &SleeveEditor::applyRequested, page,
+            [source = QPointer(this), page, work = *work, storagePath,
+             databasePath = m_database.databaseName(), coverDirectory = m_coverDirectory,
+             themes = &m_themes, saved = std::move(saved), assetFiles](const QImage &rendered) {
         QString error;
-        if (loadSequence != m_loadRequestSequence || !m_currentWork || m_currentWork->id != work->id)
-            error = QCoreApplication::translate("Darkeye", "作品已切换，请重新打开封面编辑器");
-        else if (saveAlternateCover(*work, storagePath, rendered, &error))
+        if (!saveAlternateCover(databasePath, coverDirectory, work, storagePath, rendered, &error))
         {
-            dialog.accept();
+            QMessageBox::warning(page, QCoreApplication::translate("Darkeye", "保存封面失败"), error);
             return;
         }
-        QMessageBox::warning(&dialog, QCoreApplication::translate("Darkeye", "保存封面失败"), error);
+        if (source)
+            source->alternateCoverSaved(work.id, storagePath);
+        Toast::showSuccess(page->window(), QCoreApplication::translate("Darkeye", "自制封面已保存"), themes);
+        saved();
     });
-    if (dialog.exec() == QDialog::Accepted)
-    {
-        alternateCoverSaved(work->id, storagePath);
-        Toast::showSuccess(window(), QCoreApplication::translate("Darkeye", "自制封面已保存"), &m_themes);
-    }
+    return page;
 }
 
 QWidget *AddWorkTabPage3::createCoverAssetStrip(cover_maker::SleeveEditor &editor, const Work &work,
@@ -1709,7 +1709,9 @@ QWidget *AddWorkTabPage3::createCoverAssetStrip(cover_maker::SleeveEditor &edito
             return;
 
         const auto destination = temporaryFiles.filePath(QStringLiteral("fanart-%1.jpg").arg(index));
-        connect(button, &QPushButton::clicked, &editor, [this, &editor, button, thumbnail, remote, destination] {
+        connect(button, &QPushButton::clicked, &editor,
+                [&editor, button, thumbnail, remote, destination,
+                 endpoint = m_imageFetchEndpoint, themes = &m_themes] {
             if (QFileInfo(destination).isFile())
             {
                 editor.addImage(destination);
@@ -1717,9 +1719,9 @@ QWidget *AddWorkTabPage3::createCoverAssetStrip(cover_maker::SleeveEditor &edito
             }
             button->setEnabled(false);
             thumbnail->setPlaceholderText(QCoreApplication::translate("Darkeye", "下载中…"));
-            auto *fetch = new ImageFetchService(m_imageFetchEndpoint, button);
+            auto *fetch = new ImageFetchService(endpoint, button);
             connect(fetch, &ImageFetchService::requestFinished, &editor,
-                    [this, &editor, button, thumbnail, fetch](quint64, bool succeeded,
+                    [themes, &editor, button, thumbnail, fetch](quint64, bool succeeded,
                             const QString &downloadedPath, const QString &error) {
                 fetch->deleteLater();
                 button->setEnabled(true);
@@ -1731,7 +1733,7 @@ QWidget *AddWorkTabPage3::createCoverAssetStrip(cover_maker::SleeveEditor &edito
                 else
                 {
                     thumbnail->setPlaceholderText(QCoreApplication::translate("Darkeye", "点击重试"));
-                    Toast::showError(editor.window(), error, &m_themes);
+                    Toast::showError(editor.window(), error, themes);
                 }
             });
             [[maybe_unused]] const auto request = fetch->fetchToJpeg(remote, destination);
@@ -1819,14 +1821,15 @@ void AddWorkTabPage3::alternateCoverSaved(qint64 workId, const QString &path)
     emit workSaved(workId, false);
 }
 
-bool AddWorkTabPage3::saveAlternateCover(const Work &work, const QString &path, const QImage &image,
-                                    QString *errorMessage)
+bool AddWorkTabPage3::saveAlternateCover(const QString &databasePath, const QString &coverDirectory,
+                                       const Work &work, const QString &path, const QImage &image,
+                                       QString *errorMessage)
 {
-    const QDir covers(m_coverDirectory);
+    const QDir covers(coverDirectory);
     const QFileInfo target(covers.absoluteFilePath(path));
     const QString targetPath = target.absoluteFilePath();
     const QString currentPath = QDir::cleanPath(covers.absoluteFilePath(work.image2Url.trimmed()));
-    return withShortDatabase(m_database.databaseName(), false, errorMessage, [&](QSqlDatabase database) {
+    return withShortDatabase(databasePath, false, errorMessage, [&](QSqlDatabase database) {
         Transaction transaction(database);
         if (!transaction.isActive())
         {

@@ -26,7 +26,6 @@
 #ifdef Q_OS_WIN
 #include <QIconEngine>
 #endif
-#include <QLocale>
 #include <QMessageBox>
 #include <QFileInfo>
 #include <QProcess>
@@ -90,29 +89,6 @@ QString currentIsoWeek()
     return QStringLiteral("%1-%2").arg(year).arg(week, 2, 10, QLatin1Char('0'));
 }
 
-QString interfaceLocale(const QString &preference)
-{
-    if (preference == QStringLiteral("ja") || preference == QStringLiteral("ko")
-        || preference == QStringLiteral("zh_CN") || preference == QStringLiteral("zh_TW"))
-        return preference;
-
-    for (const auto &language : QLocale::system().uiLanguages()) {
-        const QLocale locale(language);
-        switch (locale.language()) {
-        case QLocale::Japanese:
-            return QStringLiteral("ja");
-        case QLocale::Korean:
-            return QStringLiteral("ko");
-        case QLocale::Chinese:
-            return locale.script() == QLocale::TraditionalHanScript
-                ? QStringLiteral("zh_TW") : QStringLiteral("zh_CN");
-        default:
-            break;
-        }
-    }
-    return QStringLiteral("zh_CN");
-}
-
 } // namespace
 
 Application::Application(int &argc, char **argv)
@@ -128,10 +104,10 @@ Application::Application(int &argc, char **argv)
     }
     m_paths = settings::Paths();
     const auto appSettings = settings::app(m_paths.settingsFile());
-    const QString locale = interfaceLocale(appSettings.interfaceLanguage);
+    const QString &locale = appSettings.interfaceLanguage;
+    m_application.setProperty(settings::activeInterfaceLocaleProperty, locale);
     if (m_translator.load(QStringLiteral(":/i18n/darkeye_") + locale + QStringLiteral(".qm"))) {
         m_application.installTranslator(&m_translator);
-        m_application.setProperty(settings::activeInterfaceLocaleProperty, locale);
     } else {
         qWarning() << "Could not load interface translations for" << locale;
     }

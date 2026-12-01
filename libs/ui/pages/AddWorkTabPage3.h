@@ -19,7 +19,6 @@ class QLineEdit;
 class QPlainTextEdit;
 class QShowEvent;
 class QSpinBox;
-class QToolButton;
 class QTimer;
 class QTemporaryDir;
 
@@ -102,13 +101,10 @@ private:
     void buildDefaultWorkspace();
     void saveWorkspaceLayout();
     void openCurrentWorkDetail();
-    void playLocalVideo();
     void checkSerialAvailability();
-    void updateLocalVideoButtonStyle();
     void updateEditorActions();
     void updateModifiedFieldHighlights();
     void markEditorChanged();
-    QWidget *createManualNavigation();
     void crawlSelectedFields();
     void translateJapanese(const QPlainTextEdit &source, QPlainTextEdit &destination,
                            const QString &variant);
@@ -188,7 +184,6 @@ private:
     CrawlerFieldSelector *m_crawlerFields = nullptr;
     DesignButton *m_saveButton = nullptr;
     IconButton *m_detailButton = nullptr;
-    QToolButton *m_playButton = nullptr;
     myads::WorkspaceWidget *m_workspace = nullptr;
     QHash<QString, QWidget *> m_slotWidgets;
 };

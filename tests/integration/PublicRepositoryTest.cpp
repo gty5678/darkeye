@@ -338,11 +338,18 @@ void PublicRepositoryTest::managesTagTypesAliasesAndRedirectsAtomically()
 
     // These CRUD cases own their reference rows; initialization also imports built-in data.
     QSqlQuery clearDefaults(connection.database());
+    QVERIFY(clearDefaults.exec(QStringLiteral(
+        "SELECT COUNT(*) FROM tag_type WHERE name_ja<>'' AND name_zh_tw<>'' AND name_ko<>''")));
+    QVERIFY(clearDefaults.next());
+    QCOMPARE(clearDefaults.value(0).toInt(), 11);
+    clearDefaults.finish();
     QVERIFY(clearDefaults.exec(QStringLiteral("DELETE FROM tag")));
     QVERIFY(clearDefaults.exec(QStringLiteral("DELETE FROM tag_type")));
 
     darkeye::ReferenceRepository references(connection.database());
-    const auto storyType = references.createTagType(QStringLiteral("剧情"), 2, &errorMessage);
+    const auto storyType = references.createTagType(
+        {0, QStringLiteral("剧情"), 2, QStringLiteral("ストーリー"),
+         QStringLiteral("劇情"), QStringLiteral("줄거리")}, &errorMessage);
     const auto poseType = references.createTagType(QStringLiteral("体位"), 1, &errorMessage);
     QVERIFY2(storyType.has_value() && poseType.has_value(), qPrintable(errorMessage));
     QCOMPARE(references.listTagTypes().first().id, *poseType);
@@ -355,6 +362,12 @@ void PublicRepositoryTest::managesTagTypesAliasesAndRedirectsAtomically()
     QCOMPARE(reorderedTypes.at(0).id, *poseType);
     QCOMPARE(reorderedTypes.at(1).id, *performerType);
     QCOMPARE(reorderedTypes.at(2).id, *storyType);
+    auto localizedType = reorderedTypes.at(2);
+    QCOMPARE(localizedType.displayName(QStringLiteral("ja")), QStringLiteral("ストーリー"));
+    QCOMPARE(localizedType.displayName(QStringLiteral("zh_TW")), QStringLiteral("劇情"));
+    QCOMPARE(localizedType.displayName(QStringLiteral("ko")), QStringLiteral("줄거리"));
+    localizedType.japaneseName = QStringLiteral("物語");
+    QVERIFY2(references.updateTagType(localizedType, &errorMessage), qPrintable(errorMessage));
 
     darkeye::TagRecord source;
     source.name = QStringLiteral("旧标签");
@@ -371,6 +384,10 @@ void PublicRepositoryTest::managesTagTypesAliasesAndRedirectsAtomically()
     const auto targetId = references.createTag(target, &errorMessage);
     QVERIFY2(sourceId.has_value() && targetId.has_value(), qPrintable(errorMessage));
     QCOMPARE(references.listTags().size(), 2);
+    const auto japaneseTags = references.listTags(&errorMessage, QStringLiteral("ja"));
+    QCOMPARE(japaneseTags.size(), 2);
+    QCOMPARE(japaneseTags.first().typeName, QStringLiteral("体位"));
+    QCOMPARE(japaneseTags.last().typeName, QStringLiteral("物語"));
 
     QSqlQuery setup(connection.database());
     QVERIFY(setup.exec(

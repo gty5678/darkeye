@@ -309,7 +309,10 @@ SQLite要设置utf8
 | 列名 | 类型 | 说明 |
 |------|------|------|
 | tag_type_id | INTEGER | 主键 |
-| tag_type_name | TEXT | 类型名称 |
+| tag_type_name | TEXT | 简体中文主名称 |
+| name_ja | TEXT | 日语名称 |
+| name_zh_tw | TEXT | 繁体中文名称 |
+| name_ko | TEXT | 韩语名称 |
 | tag_order | INTEGER | 排序 |
 
 ### maker — 制作商表（由 manufacturer 迁移而来）

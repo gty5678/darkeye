@@ -2,6 +2,7 @@
     <qresource prefix="/sql">
         <file alias="initPublicTable.sql">sql/initPublicTable.sql</file>
         <file alias="init-content.sql">sql/init-content.sql</file>
+        <file alias="tag-type-translations.sql">sql/tag-type-translations.sql</file>
         <file alias="initPrivateTable.sql">sql/initPrivateTable.sql</file>
         <file alias="public/v1.0-v2/migration.sql">sql/public/v1.0-v2/migration.sql</file>
         <file alias="public/v2-v3/migration.sql">sql/public/v2-v3/migration.sql</file>

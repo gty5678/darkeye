@@ -387,6 +387,46 @@ private slots:
         QTest::keyClick(inlineText,Qt::Key_Return);QCOMPARE(editor.document().textLayers.last().text,QStringLiteral("Changed\nTitle"));
         SleeveEditor sleeve;sleeve.setApplyVisible(false);QVERIFY(sleeve.findChild<QPushButton *>(QStringLiteral("sleeveApply"))->isHidden());
     }
+    void deleteKeyRemovesSelectedLayersAndEditsText() {
+        SleeveEditor sleeve;
+        auto *editor = sleeve.findChild<CoverEditor *>(QStringLiteral("sleeveComposition"));
+        QVERIFY(editor);
+        auto document = sleeve.document();
+        QImage source(100, 100, QImage::Format_RGB32);
+        source.fill(Qt::red);
+        document.composition.imageLayers.append(makeImageLayer(source, document.outputSize()));
+        sleeve.setDocument(document);
+        sleeve.resize(1200, 900);
+        sleeve.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&sleeve));
+
+        auto *canvas = editor->findChild<QWidget *>(QStringLiteral("coverCanvas"));
+        auto *addText = editor->findChild<QPushButton *>(QStringLiteral("addText"));
+        auto *inlineText = editor->findChild<QPlainTextEdit *>(QStringLiteral("inlineTextEditor"));
+        QVERIFY(canvas && addText && inlineText);
+        addText->click();
+        QVERIFY(inlineText->hasFocus());
+        QTest::keyClicks(inlineText, "Text");
+        QTest::keyClick(inlineText, Qt::Key_Home);
+        QTest::keyClick(inlineText, Qt::Key_Delete);
+        QCOMPARE(editor->document().textLayers.size(), 1);
+        QCOMPARE(editor->document().textLayers.constFirst().text, QStringLiteral("ext"));
+
+        QTest::keyClick(inlineText, Qt::Key_Return);
+        QVERIFY(canvas->hasFocus());
+        QTest::keyClick(canvas, Qt::Key_Delete);
+        QVERIFY(editor->document().textLayers.isEmpty());
+        QCOMPARE(editor->document().imageLayers.size(), 1);
+        editor->undoStack()->undo();
+        QCOMPARE(editor->document().textLayers.size(), 1);
+        editor->undoStack()->redo();
+
+        QTest::mouseClick(canvas, Qt::LeftButton, Qt::NoModifier, canvas->rect().center());
+        QTest::keyClick(canvas, Qt::Key_Delete);
+        QVERIFY(editor->document().imageLayers.isEmpty());
+        editor->undoStack()->undo();
+        QCOMPARE(editor->document().imageLayers.size(), 1);
+    }
     void historyAndUnifiedLayerActions() {
         CoverEditor editor;CoverDocument d;d.outputSize={600,900};d.editableImageLayers=true;
         QImage source(100,100,QImage::Format_RGB32);source.fill(Qt::red);d.imageLayers.append(makeImageLayer(source,d.outputSize,QStringLiteral("原图")));
@@ -724,6 +764,23 @@ private slots:
         QCOMPARE(QImage(dir.filePath("sleeve.png")).size(), d.outputSize());
         d.spineWidth = 0; QVERIFY(renderSleeve(d).isNull());
         d.spineWidth = 8192; QVERIFY(renderSleeve(d).isNull());
+    }
+    void sleeveEditorStartsWithWhiteCanvasAndLeftTools() {
+        SleeveEditor editor;
+        editor.resize(1200, 800);
+        editor.show();
+        const auto *canvas = editor.findChild<QWidget *>(QStringLiteral("coverCanvas"));
+        QVERIFY(canvas);
+        const auto canvasLeft = canvas->mapTo(&editor, QPoint()).x();
+        for (const auto *name : {"addImage", "addText", "undoCover", "redoCover", "snapLayers",
+                                 "showSleeveGuides", "sleeveBackground", "sleeveSettings", "sleeveApply"}) {
+            const auto *tool = editor.findChild<QWidget *>(QString::fromLatin1(name));
+            QVERIFY(tool && tool->isVisible());
+            QVERIFY(tool->mapTo(&editor, QPoint(tool->width(), 0)).x() <= canvasLeft);
+        }
+        const auto document = editor.document();
+        QCOMPARE(document.composition.backgroundColor, QColor(Qt::white));
+        QCOMPARE(renderSleeve(document).pixelColor(0, 0), QColor(Qt::white));
     }
     void sleeveEditorPreservesIndependentPanelsAndAppliesComposite() {
         SleeveEditor editor; SleeveDocument d;

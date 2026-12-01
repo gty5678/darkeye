@@ -78,6 +78,7 @@ struct TagOption final
     QString detail{};
     QString mutexGroup{};
     QStringList aliases{};
+    std::optional<qint64> typeId;
 };
 
 struct NamedIdOption final

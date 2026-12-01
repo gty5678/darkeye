@@ -215,6 +215,10 @@ void SchemaManagerTest::migratesPublicV2AndRestoresLegacyBackup()
     QVERIFY2(connection.open(path, false, &error), qPrintable(error));
     QCOMPARE(connection.schemaVersion(), QStringLiteral("2"));
     QVERIFY(SchemaManager::needsTagLanguageUpgrade(connection));
+    QVERIFY(SchemaManager::needsTagTypeLanguageUpgrade(connection));
+    QSqlQuery tagTypes(connection.database());
+    QVERIFY(tagTypes.exec(QStringLiteral(
+        "INSERT INTO tag_type(tag_type_id, tag_type_name, tag_order) VALUES (3, '题材', 2)")));
     QVERIFY(!connection.database().record(QStringLiteral("work")).contains(QStringLiteral("image2_url")));
     QSqlQuery covers(connection.database());
     QVERIFY(covers.exec(QStringLiteral("SELECT image_url FROM work WHERE work_id=1")));
@@ -240,6 +244,22 @@ void SchemaManagerTest::migratesPublicV2AndRestoresLegacyBackup()
     QVERIFY(!actorRows.isEmpty());
     QVERIFY2(SchemaManager::migrateToCurrent(connection, DatabaseKind::Public, &error), qPrintable(error));
     QCOMPARE(connection.schemaVersion(), QStringLiteral("3"));
+    QVERIFY(!SchemaManager::needsTagTypeLanguageUpgrade(connection));
+    QVERIFY(tagTypes.exec(QStringLiteral(
+        "SELECT tag_type_name, tag_order, name_ja, name_zh_tw, name_ko FROM tag_type WHERE tag_type_id=3")));
+    QVERIFY(tagTypes.next());
+    QCOMPARE(tagTypes.value(0).toString(), QStringLiteral("题材"));
+    QCOMPARE(tagTypes.value(1).toInt(), 2);
+    QCOMPARE(tagTypes.value(2).toString(), QStringLiteral("題材"));
+    QCOMPARE(tagTypes.value(3).toString(), QStringLiteral("題材"));
+    QCOMPARE(tagTypes.value(4).toString(), QStringLiteral("소재"));
+    tagTypes.finish();
+    QVERIFY(tagTypes.exec(QStringLiteral(
+        "SELECT name_ja, name_zh_tw, name_ko FROM tag_type WHERE tag_type_id=1")));
+    QVERIFY(tagTypes.next());
+    for (int column = 0; column < 3; ++column)
+        QVERIFY(tagTypes.value(column).isNull());
+    tagTypes.finish();
     QVERIFY(covers.exec(QStringLiteral("SELECT image_url, image2_url FROM work WHERE work_id=1")));
     QVERIFY(covers.next());
     QCOMPARE(covers.value(0), originalCover);
@@ -305,6 +325,23 @@ void SchemaManagerTest::completesPartiallyUpgradedPublicV3()
     QVERIFY2(SchemaManager::migrateToCurrent(connection, DatabaseKind::Public, &error), qPrintable(error));
     QVERIFY(!SchemaManager::needsWorkV3Upgrade(connection));
     QCOMPARE(connection.schemaVersion(), QStringLiteral("3"));
+    QVERIFY(query.exec(QStringLiteral("ALTER TABLE tag_type DROP COLUMN name_ko")));
+    QVERIFY(query.exec(QStringLiteral(
+        "UPDATE tag_type SET tag_type_name='基本信息', name_ja='カスタム名' WHERE tag_type_id=1")));
+    QVERIFY(query.exec(QStringLiteral(
+        "INSERT INTO tag_type(tag_type_id, tag_type_name, tag_order) VALUES (15, '自定义类型', 2)")));
+    QVERIFY(SchemaManager::needsTagTypeLanguageUpgrade(connection));
+    QVERIFY2(SchemaManager::migrateToCurrent(connection, DatabaseKind::Public, &error), qPrintable(error));
+    QVERIFY(!SchemaManager::needsTagTypeLanguageUpgrade(connection));
+    QVERIFY(query.exec(QStringLiteral("SELECT name_ja, name_ko FROM tag_type WHERE tag_type_id IN (1, 15) "
+                                     "ORDER BY tag_type_id")));
+    QVERIFY(query.next());
+    QCOMPARE(query.value(0).toString(), QStringLiteral("カスタム名"));
+    QCOMPARE(query.value(1).toString(), QStringLiteral("기본 정보"));
+    QVERIFY(query.next());
+    QVERIFY(query.value(0).isNull());
+    QVERIFY(query.value(1).isNull());
+    query.finish();
     QVERIFY(query.exec(QStringLiteral("SELECT ko_title, ko_story, zh_tw_title, zh_tw_story FROM work WHERE work_id=1")));
     QVERIFY(query.next());
     QCOMPARE(query.value(0).toString(), QStringLiteral("한국어 제목"));

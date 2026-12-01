@@ -996,7 +996,6 @@ void CommonSettingsPage::lazyLoad()
     language->setObjectName(QStringLiteral("interfaceLanguageSelector"));
     language->setAccessibleName(QCoreApplication::translate("Darkeye", "界面语言"));
     language->setToolTip(QCoreApplication::translate("Darkeye", "重启 Darkeye 后应用界面语言。"));
-    language->addItem(QCoreApplication::translate("Darkeye", "跟随系统"), QStringLiteral("system"));
     language->addItem(QStringLiteral("简体中文"), QStringLiteral("zh_CN"));
     language->addItem(QStringLiteral("繁體中文"), QStringLiteral("zh_TW"));
     language->addItem(QStringLiteral("日本語"), QStringLiteral("ja"));

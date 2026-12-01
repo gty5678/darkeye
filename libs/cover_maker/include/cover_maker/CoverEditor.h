@@ -4,7 +4,9 @@
 #include <optional>
 
 class QUndoStack;
+class QVBoxLayout;
 namespace darkeye::cover_maker {
+class SleeveEditor;
 class UpscaleClient;
 class CoverEditor : public QWidget {
     Q_OBJECT
@@ -25,6 +27,8 @@ signals:
     // The host owns entry selection, persistence and success/failure feedback.
     void applyRequested(const QImage &image);
 private:
+    friend class SleeveEditor;
+    CoverEditor(QWidget *parent, bool panelMode, QVBoxLayout *sidebar);
     CoverDocument m_document;
     QWidget *m_canvas = nullptr;
     QUndoStack *m_history = nullptr;

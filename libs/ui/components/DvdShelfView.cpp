@@ -9,6 +9,7 @@
 #include "darkeye_ui/theme/IconProvider.h"
 #include "darkeye_ui/theme/ThemeService.h"
 #include "settings/Settings.h"
+#include "ui/components/ExternalNavigation.h"
 #include "ui/components/FanartStripWidget.h"
 #include "utils/MediaUtils.h"
 
@@ -18,6 +19,7 @@
 #include <QClipboard>
 #include <QColor>
 #include <QCursor>
+#include <QDialog>
 #include <QFile>
 #include <QFileInfo>
 #include <QMenu>
@@ -157,14 +159,25 @@ DvdShelfView::DvdShelfView(QSqlDatabase database, QSqlDatabase privateDatabase,
         button->setFixedSize(40,40); button->setIconSize(QSize(26,26));
         button->setIcon(IconProvider::builtIn(icon, button->iconSize(), QColor(QStringLiteral("#888888")),
                                             button->devicePixelRatioF()));
+        button->setAccessibleName(tip);
         button->setToolTip(tip);
         button->setStyleSheet("QToolButton { background:transparent;border:0;border-radius:6px; } QToolButton:hover { background:rgba(255,255,255,100); }");
         connect(button,&QToolButton::clicked,this,handler); tools->addWidget(button); return button;
     };
     m_coverFavorite=tool("ShelfCoverFavorite","love_off",QCoreApplication::translate("Darkeye", "收藏"),[this]{on_heart_clicked(selectedIndex());});
+    tool(QStringLiteral("ShelfExternalNavigation"), QStringLiteral("link"),
+         QCoreApplication::translate("Darkeye", "外部导航"), [this] {
+        auto *dialog = new QDialog(this, Qt::Popup);
+        dialog->setAttribute(Qt::WA_DeleteOnClose);
+        dialog->setWindowTitle(QCoreApplication::translate("Darkeye", "外部导航"));
+        auto *layout = new QVBoxLayout(dialog);
+        layout->addWidget(createExternalNavigation(dialog, [code = m_code.trimmed().toUpper()] { return code; }));
+        dialog->resize(360, 320);
+        dialog->show();
+    });
     tool("ShelfCoverEdit","square_pen",QCoreApplication::translate("Darkeye", "编辑"),[this]{on_edit_clicked(selectedIndex());});
     tool("ShelfCoverDelete","trash_2",QCoreApplication::translate("Darkeye", "删除"),[this]{on_delete_clicked(selectedIndex());});
-    m_coverActions->setFixedSize(40,136); m_coverActions->hide();
+    m_coverActions->setFixedSize(tools->sizeHint()); m_coverActions->hide();
     const auto navigationButton = [this](const QString &name, const QString &icon,
                                          const QString &label, int step) {
         auto *button = new QToolButton(this);
@@ -604,7 +617,8 @@ void DvdShelfView::layoutOverlays()
     m_coverInfo->setGeometry(qRound(center.x()-width*0.5),qRound(center.y()-height*0.5),width,height);
     m_coverInfo->show(); m_coverInfo->raise();
     if(const auto spine=m_scene->selectedSpineCenter()) {
-        m_coverActions->move(qRound(spine->x()+offset.x()-20),qRound(spine->y()+offset.y()-68));
+        m_coverActions->move(qRound(spine->x()+offset.x()-m_coverActions->width()*0.5),
+                             qRound(spine->y()+offset.y()-m_coverActions->height()*0.5));
         m_coverActions->show(); m_coverActions->raise();
     }
     if(const auto disc=m_scene->selectedDiscCenter())

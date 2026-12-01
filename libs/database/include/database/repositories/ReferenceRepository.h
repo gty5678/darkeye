@@ -40,6 +40,11 @@ struct TagTypeRecord final
     qint64 id = 0;
     QString name;
     int order = 0;
+    QString japaneseName;
+    QString traditionalChineseName;
+    QString koreanName;
+
+    [[nodiscard]] QString displayName(const QString &language) const;
 };
 
 struct TagRecord final
@@ -80,7 +85,8 @@ public:
     bool redirect(ReferenceKind kind, qint64 sourceId, qint64 targetId,
                   QString *errorMessage = nullptr);
     [[nodiscard]] std::optional<qint64> resolveTagId(qint64 tagId) const;
-    [[nodiscard]] QList<TagRecord> listTags(QString *errorMessage = nullptr) const;
+    [[nodiscard]] QList<TagRecord> listTags(QString *errorMessage = nullptr,
+                                           const QString &typeLanguage = {}) const;
     [[nodiscard]] QList<TagTypeRecord> listTagTypes(QString *errorMessage = nullptr) const;
     std::optional<qint64> createTag(const TagRecord &record, QString *errorMessage = nullptr);
     bool updateTag(const TagRecord &record, QString *errorMessage = nullptr);
@@ -90,6 +96,8 @@ public:
     bool redirectTag(qint64 sourceId, qint64 targetId, QString *errorMessage = nullptr);
     std::optional<qint64> createTagType(const QString &name, int order,
                                         QString *errorMessage = nullptr);
+    std::optional<qint64> createTagType(const TagTypeRecord &record,
+                                       QString *errorMessage = nullptr);
     bool updateTagType(const TagTypeRecord &record, QString *errorMessage = nullptr);
     bool removeTagType(qint64 typeId, QString *errorMessage = nullptr);
     bool moveTagType(qint64 typeId, int offset, QString *errorMessage = nullptr);

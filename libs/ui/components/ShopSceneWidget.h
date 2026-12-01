@@ -6,6 +6,7 @@
 #include <QHash>
 #include <QWidget>
 
+class QAction;
 class QMenu;
 
 namespace darkeye {
@@ -21,6 +22,7 @@ public:
     render3d::RhiSceneWidget *canvas() const { return m_canvas; }
 signals:
     void coverClicked(int index);
+    void coverEditRequested(int index);
     void coverCapacityChanged();
     void sceneError(const QString &message);
 protected:
@@ -36,6 +38,7 @@ private:
     render3d::RhiSceneWidget *m_canvas;
     QWidget *m_outline;
     QMenu *m_contextMenu;
+    QAction *m_editAction;
     std::shared_ptr<render3d::Scene> m_scene;
     render3d::ModelNode m_coverModel;
     render3d::ModelAsset m_shelfModel, m_backModel;
@@ -50,6 +53,7 @@ private:
     bool m_rotating = false;
     bool m_rightDragged = false;
     int m_hovered = -1;
+    int m_contextCover = -1;
 };
 
 } // namespace darkeye

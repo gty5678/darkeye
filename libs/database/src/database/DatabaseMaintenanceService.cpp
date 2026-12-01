@@ -1,4 +1,5 @@
 #include "database/DatabaseMaintenanceService.h"
+#include "database/SqlScriptRunner.h"
 
 #include <QCoreApplication>
 #include <QDateTime>
@@ -163,6 +164,7 @@ DatabaseMaintenanceResult DatabaseMaintenanceService::restoreBackup(QSqlDatabase
     const QStringList tables = userTables(database, QStringLiteral("restore_source"));
     if (tables.isEmpty())
         return fail(QStringLiteral("备份中没有可恢复的数据表。"));
+    bool seedTagTypeTranslations = false;
     for (const QString &table : tables)
     {
         const QString identifier = quotedIdentifier(table);
@@ -172,6 +174,9 @@ DatabaseMaintenanceResult DatabaseMaintenanceService::restoreBackup(QSqlDatabase
             addedColumns = {QStringLiteral("zh_tw"), QStringLiteral("ko")};
         else if (table == QStringLiteral("tag"))
             addedColumns = {QStringLiteral("name_language")};
+        else if (table == QStringLiteral("tag_type"))
+            addedColumns = {QStringLiteral("name_ja"), QStringLiteral("name_zh_tw"),
+                            QStringLiteral("name_ko")};
         else if (table == QStringLiteral("work"))
             addedColumns = {QStringLiteral("zh_tw_title"), QStringLiteral("zh_tw_story"),
                             QStringLiteral("ko_title"), QStringLiteral("ko_story"),
@@ -179,6 +184,13 @@ DatabaseMaintenanceResult DatabaseMaintenanceService::restoreBackup(QSqlDatabase
         if (!addedColumns.isEmpty()) {
             auto expected = tableColumns(database, QStringLiteral("main"), table);
             const auto source = tableColumns(database, QStringLiteral("restore_source"), table);
+            if (table == QStringLiteral("tag_type"))
+                seedTagTypeTranslations = expected.contains(QStringLiteral("name_ja"))
+                    && expected.contains(QStringLiteral("name_zh_tw"))
+                    && expected.contains(QStringLiteral("name_ko"))
+                    && !source.contains(QStringLiteral("name_ja"))
+                    && !source.contains(QStringLiteral("name_zh_tw"))
+                    && !source.contains(QStringLiteral("name_ko"));
             for (const QString &column : addedColumns)
                 if (!source.contains(column)) expected.removeAll(column);
             if (expected.isEmpty() || QSet<QString>(expected.cbegin(), expected.cend())
@@ -192,6 +204,11 @@ DatabaseMaintenanceResult DatabaseMaintenanceService::restoreBackup(QSqlDatabase
         if (!query.exec(QStringLiteral("DELETE FROM %1").arg(identifier)) || !query.exec(insert))
             return fail(QStringLiteral("恢复失败：%1").arg(query.lastError().text()));
     }
+    QString translationError;
+    if (seedTagTypeTranslations
+        && !SqlScriptRunner::executeResource(database, QStringLiteral(":/sql/tag-type-translations.sql"),
+                                             &translationError))
+        return fail(QStringLiteral("恢复标签类型译名失败：%1").arg(translationError));
     // Re-enabling foreign_keys does not validate rows inserted while it was off.
     // Validate the restored data before committing so corruption rolls back.
     {

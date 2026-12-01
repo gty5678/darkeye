@@ -51,6 +51,7 @@ int main(int argc, char **argv)
         || splash->message() != QCoreApplication::translate("Darkeye", "正在准备运行环境"))
         return 2;
     const auto configuredApp = darkeye::settings::app(runtimePaths.settingsFile());
+    if (darkeye::settings::activeInterfaceLocale() != configuredApp.interfaceLanguage) return 12;
     const auto gamut = configuredApp.colorMode == QStringLiteral("SRGB")
         ? QColorSpace::SRgb : QColorSpace::DisplayP3;
 #ifdef Q_OS_MACOS
@@ -188,6 +189,22 @@ int main(int argc, char **argv)
                             || renderer->statistics().samples != 4
                             || !renderer->lastError().isEmpty();
                     }
+#ifdef Q_OS_WIN
+                    window->showMaximized();
+                    const bool fitsMaximizedWorkArea = QTest::qWaitFor([&] {
+                        const auto *screen = window->screen();
+                        const auto *central = window->centralWidget();
+                        const QRect content(central->mapToGlobal(QPoint()), central->size());
+                        return window->isMaximized() && screen && nativeWindow->frameMargins().top() > 0
+                            && content.top() > screen->availableGeometry().top()
+                            && screen->availableGeometry().contains(content);
+                    }, 3000);
+                    if (!fitsMaximizedWorkArea) {
+                        qWarning() << "Maximized content must fit below the Windows title bar:"
+                                   << window->geometry() << nativeWindow->frameMargins();
+                        failed = true;
+                    }
+#endif
 #ifdef Q_OS_MACOS
                     window->windowHandle()->showFullScreen();
                     const bool enteredFullScreen = QTest::qWaitFor([&] {

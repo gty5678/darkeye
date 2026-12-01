@@ -69,7 +69,7 @@ private slots:
     void filtersActressesAndRespectsFavoriteScope();
     void filterBarsShareGeometry();
     void actressDetailDatesAlign();
-    void actressDetailUsesJapaneseNameInJapaneseInterface();
+    void actressDetailUsesLocalizedName();
     void nameEditorUsesInterfaceLanguageColumns();
     void detailAndEditorCompletePersonRoundTrip();
     void editorLayoutsPersistSeparately();
@@ -841,7 +841,7 @@ void PersonPageTest::actressDetailDatesAlign()
     QCOMPARE(birthday->font(), debutDate->font());
 }
 
-void PersonPageTest::actressDetailUsesJapaneseNameInJapaneseInterface()
+void PersonPageTest::actressDetailUsesLocalizedName()
 {
     const auto previousLocale = qApp->property(darkeye::settings::activeInterfaceLocaleProperty);
     const auto restoreLocale = qScopeGuard([previousLocale] {
@@ -864,6 +864,25 @@ void PersonPageTest::actressDetailUsesJapaneseNameInJapaneseInterface()
             names.append(name->text());
         return names;
     };
+
+    qApp->setProperty(darkeye::settings::activeInterfaceLocaleProperty, QStringLiteral("zh_CN"));
+    QCOMPARE(displayedNames(details), QStringList({chinese, japanese, english, kana}));
+    details.names.first().chinese = japanese;
+    QCOMPARE(displayedNames(details), QStringList({japanese, japanese, english, kana}));
+    details.names.first().chinese = QStringLiteral("  ");
+    QCOMPARE(displayedNames(details), QStringList({japanese, japanese, english, kana}));
+    details.names.first().chinese = chinese;
+    details.names.first().english.clear();
+    QCOMPARE(displayedNames(details), QStringList({chinese, japanese, QStringLiteral("----"), kana}));
+    details.names.first().english = english;
+
+    qApp->setProperty(darkeye::settings::activeInterfaceLocaleProperty, QStringLiteral("zh_TW"));
+    QCOMPARE(displayedNames(details), QStringList({chinese, japanese, english, kana}));
+    const QString traditionalChinese = QStringLiteral("繁中姓名");
+    details.names.first().traditionalChinese = traditionalChinese;
+    QCOMPARE(displayedNames(details), QStringList({traditionalChinese, japanese, english, kana}));
+    details.names.first().traditionalChinese = japanese;
+    QCOMPARE(displayedNames(details), QStringList({japanese, japanese, english, kana}));
 
     qApp->setProperty(darkeye::settings::activeInterfaceLocaleProperty, QStringLiteral("ja"));
     QCOMPARE(displayedNames(details), QStringList({japanese, kana, english}));

@@ -116,7 +116,10 @@ CREATE TABLE IF NOT EXISTS "tag" (--标签表
 CREATE TABLE IF NOT EXISTS tag_type (--标签表
     tag_type_id INTEGER PRIMARY KEY AUTOINCREMENT UNIQUE, --主键
 	tag_type_name TEXT UNIQUE,--标签类型名不能重复
-	tag_order INTEGER--标签类型编号
+	tag_order INTEGER,--标签类型编号
+    name_ja TEXT,
+    name_zh_tw TEXT,
+    name_ko TEXT
 );
 CREATE TABLE IF NOT EXISTS "work" (--公有作品表新的表
     work_id INTEGER PRIMARY KEY AUTOINCREMENT,--不重复主键

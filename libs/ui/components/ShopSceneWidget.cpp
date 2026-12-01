@@ -68,6 +68,7 @@ QPolygonF hull(QList<QPointF> points) {
 ShopSceneWidget::ShopSceneWidget(QWidget *parent)
     : QWidget(parent), m_canvas(new RhiSceneWidget(this)), m_outline(new Outline(m_canvas)),
       m_contextMenu(new QMenu(m_canvas)),
+      m_editAction(m_contextMenu->addAction(QCoreApplication::translate("Darkeye", "编辑"))),
       m_scene(std::make_shared<Scene>())
 {
     auto *layout = new QVBoxLayout(this);
@@ -83,6 +84,9 @@ ShopSceneWidget::ShopSceneWidget(QWidget *parent)
     m_canvas->setMouseTracking(true);
     m_canvas->installEventFilter(this);
     m_contextMenu->addAction(m_canvas->statisticsAction());
+    connect(m_editAction, &QAction::triggered, this, [this] {
+        if (m_contextCover >= 0) emit coverEditRequested(m_contextCover);
+    });
     connect(m_canvas, &RhiSceneWidget::renderingError, this, &ShopSceneWidget::sceneError);
     connect(&m_covers, &dvd_scene::CoverTextureCache::textureReady, this,
             [this](const QString &key) {
@@ -162,6 +166,10 @@ void ShopSceneWidget::rebuildRows() {
 }
 
 void ShopSceneWidget::setCoverPaths(const QStringList &paths) {
+    if (m_contextCover >= 0) {
+        m_contextCover = -1;
+        m_contextMenu->hide();
+    }
     m_paths = paths;
     m_coverPixels = 0;
     updateCoverVisibility();
@@ -300,6 +308,8 @@ bool ShopSceneWidget::eventFilter(QObject *watched, QEvent *event) {
         if (rightReleased) m_rotating = false;
         updateHover(mouse->position());
         if (showMenu) {
+            m_contextCover = m_hovered;
+            m_editAction->setVisible(m_contextCover >= 0);
             m_contextMenu->popup(mouse->globalPosition().toPoint());
             return true;
         }

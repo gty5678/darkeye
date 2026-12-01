@@ -3364,10 +3364,6 @@
         <translation>Darkeye を再起動すると表示言語が切り替わります。</translation>
     </message>
     <message>
-        <source>跟随系统</source>
-        <translation>システム設定に従う</translation>
-    </message>
-    <message>
         <source>颜色模式</source>
         <translation>カラーモード</translation>
     </message>
@@ -4404,6 +4400,14 @@
         <translation>タグを 2 個以上選択してください</translation>
     </message>
     <message>
+        <source>选择一个标签即可编辑详情。</source>
+        <translation>タグを 1 個選択すると詳細を編集できます。</translation>
+    </message>
+    <message>
+        <source>已选标签：%1</source>
+        <translation>選択中のタグ：%1</translation>
+    </message>
+    <message>
         <source>标签颜色已更新</source>
         <translation>タグの色を更新しました</translation>
     </message>
@@ -4434,6 +4438,10 @@
     <message>
         <source>顺序</source>
         <translation>順序</translation>
+    </message>
+    <message>
+        <source>主语言（简体中文）</source>
+        <translation>主言語（簡体字中国語）</translation>
     </message>
     <message>
         <source>类型名称</source>

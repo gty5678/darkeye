@@ -289,4 +289,4 @@ Content-Type: application/json
 2. DarkEye 的 `CrawlerScheduler` 从队列取出番号，调用作品爬虫接口。使用默认配置时，Mosaic Bridge 通过 `GET /events` 的 SSE 连接将任务派给浏览器扩展。
 3. 扩展把爬取结果回传给 Mosaic Bridge，由它返回给等待中的 DarkEye 请求。DarkEye 处理作品和图片入库，之后查重才会显示「已收录」。
 
-扩展发出的 Minnano 手动采集、积压提醒和 Cloudflare 提醒仍走 Mosaic Bridge 的转发路径。使用默认配置时，手动提交由 DarkEye 接收，后续爬取需要 Mosaic Bridge 和已连接的浏览器扩展。
+扩展发出的 Minnano 手动采集、积压提醒和 Cloudflare 提醒也直接发送到 DarkEye 的 `56789` 端口。使用默认配置时，作品提交后的实际爬取需要 Mosaic Bridge 和已连接的浏览器扩展。

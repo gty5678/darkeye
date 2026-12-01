@@ -16,6 +16,7 @@
 #include <QAbstractButton>
 #include <QComboBox>
 #include <QDesktopServices>
+#include <QDialog>
 #include <QDir>
 #include <QImage>
 #include <QLabel>
@@ -412,6 +413,9 @@ void ShelfPageTest::nativeRenderingAndActions()
     scene->renderWidget()->setAttribute(Qt::WA_TransparentForMouseEvents);
     auto *info=view->findChild<QScrollArea *>("ShelfCoverInfo");
     QVERIFY(info);
+    auto *externalNavigation = view->findChild<QToolButton *>(QStringLiteral("ShelfExternalNavigation"));
+    QVERIFY(externalNavigation);
+    QVERIFY(!externalNavigation->isVisible());
     const int shelfWidth=scene->width();
     page.findChild<darkeye::WorkTagSelector *>()->clearSelection();
     QVERIFY(page.showWork(*id));
@@ -437,6 +441,43 @@ void ShelfPageTest::nativeRenderingAndActions()
     const auto spineCenter=scene->selectedSpineCenter();
     QVERIFY(spineCenter);
     QVERIFY(QLineF(coverActions->geometry().center(),*spineCenter).length()<2);
+    {
+        const QByteArray previousDataDir = qgetenv("DARKEYE_DATA_DIR");
+        qputenv("DARKEYE_DATA_DIR", QFile::encodeName(directory.path()));
+        const auto restoreDataDir = qScopeGuard([previousDataDir] {
+            if (previousDataDir.isNull())
+                qunsetenv("DARKEYE_DATA_DIR");
+            else
+                qputenv("DARKEYE_DATA_DIR", previousDataDir);
+        });
+        QFile config(directory.filePath(QStringLiteral("crawler_nav_buttons.json")));
+        QVERIFY(config.open(QIODevice::WriteOnly));
+        const QByteArray contents = R"([{"name":"Test site","url":"https://example.invalid/{serial}"}])";
+        QCOMPARE(config.write(contents), contents.size());
+        config.close();
+
+        QVERIFY(externalNavigation->isVisible());
+        QTest::mouseClick(externalNavigation, Qt::LeftButton);
+        auto *dialog = qobject_cast<QDialog *>(QApplication::activePopupWidget());
+        QVERIFY(dialog && dialog->parentWidget() == view);
+        QPushButton *site = nullptr;
+        for (auto *button : dialog->findChildren<QPushButton *>()) {
+            if (button->text() == QStringLiteral("Test site"))
+                site = button;
+        }
+        QVERIFY(site);
+        m_openedVideo.clear();
+        QDesktopServices::setUrlHandler(QStringLiteral("https"), this, "captureVideoUrl");
+        const auto resetUrlHandler = qScopeGuard([] {
+            QDesktopServices::unsetUrlHandler(QStringLiteral("https"));
+        });
+        QTest::mouseClick(site, Qt::LeftButton);
+        QCOMPARE(m_openedVideo, QUrl(QStringLiteral("https://example.invalid/") + work.serialNumber));
+        const QPoint outside = page.mapFromGlobal(dialog->mapToGlobal(QPoint(-8, dialog->height() / 2)));
+        QVERIFY(page.rect().contains(outside));
+        QTest::mouseClick(page.windowHandle(), Qt::LeftButton, Qt::NoModifier, outside);
+        QTRY_VERIFY(!QApplication::activePopupWidget());
+    }
     const auto infoText=[&] {
         QString result;
         for(auto *label:info->findChildren<QLabel *>()) result+=label->text();

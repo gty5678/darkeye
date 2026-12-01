@@ -63,6 +63,7 @@ class WorkTagSelector final : public QWidget
 
   signals:
     void selectionChanged();
+    void tagsReloaded();
 
   protected:
     bool eventFilter(QObject *watched, QEvent *event) override;

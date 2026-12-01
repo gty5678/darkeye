@@ -20,6 +20,7 @@ public:
     static QStringList requiredTables(DatabaseKind kind);
     static bool needsWorkV3Upgrade(const SqliteConnection &connection);
     static bool needsTagLanguageUpgrade(const SqliteConnection &connection);
+    static bool needsTagTypeLanguageUpgrade(const SqliteConnection &connection);
 
     static bool initializeEmptyDatabase(SqliteConnection &connection, DatabaseKind kind,
                                         QString *errorMessage = nullptr);

@@ -927,7 +927,8 @@ void WorkPageTest::tagSelectionInsetsMatchAvailableInEditorAndManagement()
     QTRY_COMPARE(editorAvailable->width(),
                  qBound(200, editorScroll->viewport()->width() - editorSelected->width() - 5, 700));
     QCOMPARE(editorAvailable->x() - editorSelected->geometry().right() - 1, 1);
-    darkeye::TagManagementWidget management(connection.database(), themes);
+    const darkeye::settings::Paths paths(directory.path(), directory.path());
+    darkeye::TagManagementWidget management(connection.database(), themes, paths);
     management.initialize();
     auto *managementSelector = management.findChild<darkeye::WorkTagSelector *>();
     QVERIFY(managementSelector != nullptr);

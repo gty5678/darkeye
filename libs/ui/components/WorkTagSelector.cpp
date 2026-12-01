@@ -1,4 +1,5 @@
 #include "ui/components/WorkTagSelector.h"
+
 #include "darkeye_ui/components/DesignInput.h"
 #include "darkeye_ui/components/DesignLabel.h"
 #include "darkeye_ui/components/IconButton.h"
@@ -25,6 +26,7 @@
 #include <QResizeEvent>
 #include <QScrollBar>
 #include <QShowEvent>
+#include <QSignalBlocker>
 #include <QTabWidget>
 #include <QTimer>
 #include <QVBoxLayout>
@@ -35,6 +37,12 @@ namespace darkeye
 {
 namespace
 {
+QString tagTypeKey(const TagOption &tag)
+{
+    return tag.typeId ? QStringLiteral("id:") + QString::number(*tag.typeId)
+                      : QStringLiteral("name:") + tag.typeName;
+}
+
 constexpr int selectorMargin = 2, columnSpacing = 1;
 constexpr int cardWidth = 27, gap = 2, margin = 2, panelWidth = 255;
 
@@ -497,10 +505,9 @@ WorkTagSelector::WorkTagSelector(const QList<TagOption> &tags, ThemeService *the
     connect(m_searchPrevious, &QPushButton::clicked, this, [this] { navigateSearch(-1); });
     connect(m_searchNext, &QPushButton::clicked, this, [this] { navigateSearch(1); });
     connect(m_tabs, &QTabWidget::currentChanged, this, [this](int index) {
-        if (auto *view = m_views.value(m_tabs->tabText(index)))
+        if (auto *view = static_cast<TagGraphicsView *>(m_tabs->widget(index)))
         {
-            if (auto *flow = m_flows.value(m_tabs->tabText(index)))
-                flow->relayout();
+            static_cast<TagFlowScene *>(view->scene())->relayout();
             view->verticalScrollBar()->setValue(0);
         }
     });
@@ -539,7 +546,10 @@ void WorkTagSelector::setLoader(Loader l)
 void WorkTagSelector::reloadTags()
 {
     if (m_loader)
+    {
         setTags(m_loader());
+        emit tagsReloaded();
+    }
 }
 QList<qint64> WorkTagSelector::selectedIds() const
 {
@@ -555,8 +565,11 @@ void WorkTagSelector::setSelectedIds(const QList<qint64> &ids)
         requested.insert(id);
         order.append(id);
     }
-    for (qint64 id : QList<qint64>(m_selectedOrder))
-        if (!requested.contains(id)) setTagSelected(id, false, false);
+    {
+        const QSignalBlocker blocker(this);
+        for (qint64 id : QList<qint64>(m_selectedOrder))
+            if (!requested.contains(id)) setTagSelected(id, false, false);
+    }
     // 数据库回填与 Python load_with_ids 相同：不弹互斥提示，忠实恢复已有关联。
     for (qint64 id : order)
     {
@@ -575,8 +588,8 @@ void WorkTagSelector::setSelectedIds(const QList<qint64> &ids)
 }
 void WorkTagSelector::clearSelection()
 {
-    for (qint64 id : QList<qint64>(m_selectedOrder))
-        setTagSelected(id, false, false);
+    if (!m_selectedOrder.isEmpty())
+        setSelectedIds({});
 }
 void WorkTagSelector::setModified(bool modified)
 {
@@ -663,16 +676,12 @@ void WorkTagSelector::setTagSelected(qint64 id, bool selected, bool switchTab)
         {
             c->resetHover();
             c->setVisible(true);
-            if (auto *f = m_flows.value(t->typeName))
+            const QString key = tagTypeKey(*t);
+            if (auto *f = m_flows.value(key))
             {
                 f->moveToEnd(c);
                 if (switchTab)
-                    for (int i = 0; i < m_tabs->count(); ++i)
-                        if (m_tabs->tabText(i) == t->typeName)
-                        {
-                            m_tabs->setCurrentIndex(i);
-                            break;
-                        }
+                    m_tabs->setCurrentWidget(m_views.value(key));
             }
         }
     }
@@ -726,14 +735,11 @@ void WorkTagSelector::showSearchResult()
     auto *c = m_items.value(id);
     if (!t || !c)
         return;
-    for (int i = 0; i < m_tabs->count(); ++i)
-        if (m_tabs->tabText(i) == t->typeName)
-        {
-            m_tabs->setCurrentIndex(i);
-            break;
-        }
-    if (auto *v = m_views.value(t->typeName))
+    if (auto *v = m_views.value(tagTypeKey(*t)))
+    {
+        m_tabs->setCurrentWidget(v);
         v->centerOn(c);
+    }
     c->flash();
 }
 void WorkTagSelector::updateAvailableVisibility()
@@ -746,6 +752,7 @@ void WorkTagSelector::updateAvailableVisibility()
 }
 void WorkTagSelector::setTags(const QList<TagOption> &tags)
 {
+    const QString activeType = m_views.key(static_cast<TagGraphicsView *>(m_tabs->currentWidget()));
     m_updating = true;
     m_tags = tags;
     m_items.clear();
@@ -759,7 +766,8 @@ void WorkTagSelector::setTags(const QList<TagOption> &tags)
     }
     for (const auto &t : m_tags)
     {
-        TagFlowScene *f = m_flows.value(t.typeName);
+        const QString key = tagTypeKey(t);
+        TagFlowScene *f = m_flows.value(key);
         if (!f)
         {
             auto *v = new TagGraphicsView(m_tabs);
@@ -769,8 +777,8 @@ void WorkTagSelector::setTags(const QList<TagOption> &tags)
             f->setObjectName(QStringLiteral("WorkAvailableTagFlow"));
             v->setScene(f);
             applyViewStyle(v);
-            m_flows.insert(t.typeName, f);
-            m_views.insert(t.typeName, v);
+            m_flows.insert(key, f);
+            m_views.insert(key, v);
             m_tabs->addTab(v, t.typeName);
         }
         auto *c = new TagCard(t.id, t.name, t.color, m_themes, [this, id = t.id] {
@@ -810,6 +818,8 @@ void WorkTagSelector::setTags(const QList<TagOption> &tags)
         m_selectedFlow->addCard(c);
     }
     m_updating = false;
+    if (auto *view = m_views.value(activeType))
+        m_tabs->setCurrentWidget(view);
     updateAvailableVisibility();
     applyTabStyle();
     rebuildSearch(m_search->text());

@@ -6,24 +6,31 @@
 #include "darkeye_ui/components/DesignButton.h"
 #include "darkeye_ui/components/DesignComboBox.h"
 #include "darkeye_ui/components/DesignInput.h"
+#include "darkeye_ui/components/DesignLabel.h"
 #include "darkeye_ui/components/IconButton.h"
 #include "darkeye_ui/components/ToastNotification.h"
 #include "darkeye_ui/components/TokenControls.h"
 #include "darkeye_ui/components/TokenViews.h"
 #include "ui/components/WorkTagSelector.h"
+#include "ui/layouts/myads/ThemeAdapter.h"
+#include "ui/layouts/myads/WorkspaceWidget.h"
+#include "settings/Paths.h"
 #include "settings/Settings.h"
 
 #include <QCoreApplication>
 #include <QComboBox>
-#include <QDialog>
+#include <QDir>
+#include <QFileInfo>
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QHeaderView>
+#include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QTableWidget>
 #include <QTableWidgetItem>
+#include <QTimer>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -55,7 +62,9 @@ QList<TagOption> toTagOptions(const QList<TagRecord> &records)
         TagOption option;
         option.id = record.id;
         option.name = record.displayName(language);
-        option.typeName = record.typeName;
+        option.typeName = record.typeName.isEmpty()
+            ? QCoreApplication::translate("Darkeye", "未分类") : record.typeName;
+        option.typeId = record.typeId;
         option.color = record.color;
         option.detail = record.detail;
         option.mutexGroup = record.groupId.has_value() ? QString::number(*record.groupId) : QString();
@@ -72,47 +81,65 @@ QList<TagOption> toTagOptions(const QList<TagRecord> &records)
 } // namespace
 
 TagManagementWidget::TagManagementWidget(QSqlDatabase database, ThemeService &themes,
-                                         QWidget *parent)
-    : LazyWidget(parent), m_database(std::move(database)), m_repository(m_database), m_themes(themes)
+                                         const settings::Paths &paths, QWidget *parent)
+    : LazyWidget(parent), m_database(std::move(database)), m_repository(m_database), m_themes(themes),
+      m_workspaceLayoutPath(paths.tagManagementWorkspaceLayoutFile())
 {
+}
+
+TagManagementWidget::~TagManagementWidget()
+{
+    if (m_workspaceSaveTimer && m_workspaceSaveTimer->isActive())
+        saveWorkspaceLayout();
 }
 
 void TagManagementWidget::lazyLoad()
 {
     buildUi();
     refreshTagTypes();
+    beginNewTag();
     refresh();
 }
 
 void TagManagementWidget::buildUi()
 {
-    auto *root = new QHBoxLayout(addPageScrollArea(this));
-    root->setContentsMargins(10, 10, 10, 10);
-    root->setSpacing(8);
+    auto *pageLayout = new QVBoxLayout(this);
+    pageLayout->setContentsMargins(0, 0, 0, 0);
+    m_workspace = new myads::WorkspaceWidget(this);
+    m_workspace->setObjectName(QStringLiteral("tagManagementWorkspace"));
+    myads::bindDarkeyeTheme(m_workspace, &m_themes);
+    pageLayout->addWidget(m_workspace);
 
-    auto *editorColumn = new QWidget(this);
-    editorColumn->setMaximumWidth(400);
+    auto *previewPanel = new QWidget(this);
+    auto *previewLayout = new QVBoxLayout(previewPanel);
+    m_preview = new TagDisplayPreview(&m_themes, previewPanel);
+    previewLayout->addWidget(m_preview, 0, Qt::AlignTop);
+    previewLayout->addStretch();
+
+    auto *detailsPanel = new QWidget(this);
+    auto *detailsLayout = new QVBoxLayout(detailsPanel);
+    detailsLayout->setContentsMargins(0, 0, 0, 0);
+    m_editHint = new DesignLabel(QCoreApplication::translate("Darkeye", "选择一个标签即可编辑详情。"), detailsPanel);
+    m_editHint->setWordWrap(true);
+    m_editHint->setContentsMargins(8, 8, 8, 0);
+    detailsLayout->addWidget(m_editHint);
+    auto *editorColumn = new QWidget(detailsPanel);
+    m_editorPanel = editorColumn;
+    detailsLayout->addWidget(editorColumn, 1);
     auto *editorColumnLayout = new QVBoxLayout(editorColumn);
-    editorColumnLayout->setContentsMargins(0, 0, 0, 0);
-    auto *previewGroup = new TokenGroupBox(QCoreApplication::translate("Darkeye", "标签展示"), editorColumn);
-    auto *previewRow = new QHBoxLayout(previewGroup);
-    m_preview = new TagDisplayPreview(&m_themes, previewGroup);
-    previewRow->addWidget(m_preview);
-    editorColumnLayout->addWidget(previewGroup);
-
-    auto *editor = new TokenGroupBox(QCoreApplication::translate("Darkeye", "标签详情"), editorColumn);
-    auto *form = new QFormLayout(editor);
-    m_name = new DesignLineEdit(editor);
-    m_nameLanguage = nameLanguageBox(editor);
-    m_type = new DesignComboBox(editor);
+    auto *form = new QFormLayout;
+    form->setRowWrapPolicy(QFormLayout::WrapLongRows);
+    m_name = new DesignLineEdit(editorColumn);
+    m_nameLanguage = nameLanguageBox(editorColumn);
+    m_type = new DesignComboBox(editorColumn);
     m_color = new ColorPicker(QColor(QStringLiteral("#cccccc")), true, ColorPicker::Shape::Octagon,
-                              editor);
+                              editorColumn);
     m_color->setMaximumHeight(40);
-    m_detail = new DesignLineEdit(editor);
+    m_detail = new DesignLineEdit(editorColumn);
     m_detail->setObjectName(QStringLiteral("TagDetailInput"));
-    auto *aliasEditor = new QWidget(editor);
+    auto *aliasEditor = new QWidget(this);
+    m_aliasEditor = aliasEditor;
     auto *aliasLayout = new QVBoxLayout(aliasEditor);
-    aliasLayout->setContentsMargins(0, 0, 0, 0);
     auto *aliasButtons = new QHBoxLayout;
     auto *addAlias = new IconButton(QStringLiteral("list_plus"), &m_themes, aliasEditor);
     addAlias->setToolTip(QCoreApplication::translate("Darkeye", "添加重定向别名"));
@@ -162,18 +189,21 @@ void TagManagementWidget::buildUi()
     form->addRow(QCoreApplication::translate("Darkeye", "标签类型"), m_type);
     form->addRow(QCoreApplication::translate("Darkeye", "颜色"), m_color);
     form->addRow(QCoreApplication::translate("Darkeye", "细节"), m_detail);
-    form->addRow(QCoreApplication::translate("Darkeye", "重定向"), aliasEditor);
-    editorColumnLayout->addWidget(editor);
+    editorColumnLayout->addLayout(form);
 
-    auto *saveButton = new DesignButton(QCoreApplication::translate("Darkeye", "提交"), editorColumn);
+    auto *saveButton = new DesignButton(QCoreApplication::translate("Darkeye", "新建"), editorColumn);
     saveButton->setVariant(QStringLiteral("primary"));
+    saveButton->setObjectName(QStringLiteral("TagSaveButton"));
+    m_saveButton = saveButton;
     auto *removeButton = new DesignButton(QCoreApplication::translate("Darkeye", "删除"), editorColumn);
     removeButton->setVariant(QStringLiteral("danger"));
-    auto *tagTypeButton = new DesignButton(QCoreApplication::translate("Darkeye", "修改标签类型"), editorColumn);
-    editorColumnLayout->addWidget(saveButton);
-    editorColumnLayout->addWidget(removeButton);
-    editorColumnLayout->addWidget(tagTypeButton);
-    root->addWidget(editorColumn);
+    m_removeButton = removeButton;
+    auto *editorButtons = new QHBoxLayout;
+    editorButtons->addWidget(saveButton);
+    editorButtons->addWidget(removeButton);
+    editorButtons->addStretch();
+    editorColumnLayout->addLayout(editorButtons);
+    editorColumnLayout->addStretch();
 
     m_tagSelector = new WorkTagSelector({}, &m_themes, this);
     m_tagSelector->setSelectedColumnLayout(WorkTagSelector::SelectedColumnLayout::ThreeColumns);
@@ -183,40 +213,53 @@ void TagManagementWidget::buildUi()
         [this]
         {
             QString errorMessage;
-            m_records = m_repository.listTags(&errorMessage);
+            auto records = m_repository.listTags(&errorMessage, settings::activeInterfaceLocale());
             if (!errorMessage.isEmpty())
-            {
                 Toast::showError(window(), errorMessage, &m_themes);
-                return QList<TagOption>{};
-            }
+            else
+                m_records = std::move(records);
             return toTagOptions(m_records);
         });
-    root->addWidget(m_tagSelector, 1);
-
-    m_multiSelectGroup = new TokenGroupBox(QCoreApplication::translate("Darkeye", "多选操作"), this);
-    m_multiSelectGroup->setMaximumWidth(240);
-    auto *multiSelectLayout = new QVBoxLayout(m_multiSelectGroup);
-    auto *colorGroup = new TokenGroupBox(QCoreApplication::translate("Darkeye", "改多个标签颜色"), m_multiSelectGroup);
-    auto *colorLayout = new QVBoxLayout(colorGroup);
+    auto *multiSelectPanel = new QWidget(this);
+    auto *multiSelectLayout = new QVBoxLayout(multiSelectPanel);
+    m_batchStatus = new DesignLabel({}, multiSelectPanel);
+    m_batchStatus->setWordWrap(true);
+    multiSelectLayout->addWidget(m_batchStatus);
+    auto *colorRow = new QHBoxLayout;
     m_multiSelectColor = new ColorPicker(QColor(QStringLiteral("#cccccc")), true,
-                                         ColorPicker::Shape::Octagon, colorGroup);
-    auto *changeColorButton = new DesignButton(QCoreApplication::translate("Darkeye", "批量改变标签颜色"), colorGroup);
-    colorLayout->addWidget(m_multiSelectColor);
-    colorLayout->addWidget(changeColorButton);
+                                         ColorPicker::Shape::Octagon, multiSelectPanel);
+    m_multiSelectColor->setObjectName(QStringLiteral("TagBatchColorPicker"));
+    auto *changeColorButton = new DesignButton(QCoreApplication::translate("Darkeye", "批量改变标签颜色"),
+                                               multiSelectPanel);
+    changeColorButton->setObjectName(QStringLiteral("TagBatchColorButton"));
+    m_changeColorButton = changeColorButton;
+    colorRow->addWidget(m_multiSelectColor);
+    colorRow->addWidget(changeColorButton);
+    colorRow->addStretch();
     auto *redirectButton = new DesignButton(QCoreApplication::translate("Darkeye", "标签重定向（仅两个标签）"),
-                                            m_multiSelectGroup);
+                                            multiSelectPanel);
+    m_redirectButton = redirectButton;
     redirectButton->setToolTip(QCoreApplication::translate("Darkeye", "选择两个标签后，指定保留的标签。"));
-    multiSelectLayout->addWidget(colorGroup);
-    multiSelectLayout->addWidget(redirectButton);
+    multiSelectLayout->addLayout(colorRow);
+    multiSelectLayout->addWidget(redirectButton, 0, Qt::AlignLeft);
     multiSelectLayout->addStretch();
-    root->addWidget(m_multiSelectGroup);
-    m_multiSelectGroup->setEnabled(false);
 
+    auto *typeManager = new TagTypeManagementWidget(m_database, m_themes, this);
+    connect(typeManager, &TagTypeManagementWidget::typesChanged, this,
+            [this] {
+                refreshTagTypes();
+                refresh();
+                emit tagTypesChanged();
+            });
     connect(m_tagSelector, &WorkTagSelector::selectionChanged, this,
             &TagManagementWidget::updateSelectionState);
+    connect(m_tagSelector, &WorkTagSelector::tagsReloaded, this,
+            &TagManagementWidget::updateSelectionState);
+    connect(m_name, &QLineEdit::textChanged, this, [this](const QString &name) {
+        m_saveButton->setEnabled(!name.trimmed().isEmpty());
+    });
     connect(saveButton, &QPushButton::clicked, this, &TagManagementWidget::saveCurrent);
     connect(removeButton, &QPushButton::clicked, this, &TagManagementWidget::removeCurrent);
-    connect(tagTypeButton, &QPushButton::clicked, this, &TagManagementWidget::openTagTypeManager);
     connect(changeColorButton, &QPushButton::clicked, this,
             &TagManagementWidget::changeSelectedColors);
     connect(redirectButton, &QPushButton::clicked, this,
@@ -226,32 +269,83 @@ void TagManagementWidget::buildUi()
     connect(m_aliases, &QTableWidget::itemChanged, this, &TagManagementWidget::updatePreview);
     connect(m_color, &ColorPicker::colorChanged, this, &TagManagementWidget::updatePreview);
     connect(m_detail, &QLineEdit::textChanged, this, &TagManagementWidget::updatePreview);
+
+    const auto panel = [this](const QString &id, const QString &title, QWidget *content) {
+        auto *host = new QWidget(this);
+        addPageScrollArea(host, content);
+        return myads::ContentConfig{.contentId = id, .widget = host, .title = title, .closeable = false};
+    };
+    const auto tags = panel(QStringLiteral("tags"), QCoreApplication::translate("Darkeye", "标签选择器"), m_tagSelector);
+    const auto types = panel(QStringLiteral("types"), QCoreApplication::translate("Darkeye", "标签类型"), typeManager);
+    const auto details = panel(QStringLiteral("details"), QCoreApplication::translate("Darkeye", "标签详情"), detailsPanel);
+    const auto aliases = panel(QStringLiteral("aliases"), QCoreApplication::translate("Darkeye", "别名"), aliasEditor);
+    const auto preview = panel(QStringLiteral("preview"), QCoreApplication::translate("Darkeye", "标签展示"), previewPanel);
+    const auto batch = panel(QStringLiteral("batch"), QCoreApplication::translate("Darkeye", "多选操作"), multiSelectPanel);
+    const QList<myads::ContentConfig> panels{tags, types, details, aliases, preview, batch};
+    const bool restored = QFileInfo::exists(m_workspaceLayoutPath)
+        && m_workspace->loadLayout(m_workspaceLayoutPath,
+            [&panels](const QJsonObject &descriptor) -> std::optional<myads::ContentConfig> {
+                const QString id = descriptor.value(QStringLiteral("content_id")).toString();
+                for (const auto &config : panels)
+                    if (config.contentId == id)
+                        return config;
+                return std::nullopt;
+            });
+
+    auto *root = m_workspace->rootPane();
+    if (restored)
+    {
+        for (const auto &config : panels)
+            if (!m_workspace->findPaneByContentId(config.contentId))
+                m_workspace->fillPane(root, config);
+    }
+    else
+    {
+        m_workspace->beginLayoutUpdate();
+        auto *editor = m_workspace->split(root, myads::Placement::Right, 43);
+        auto *previewPane = m_workspace->split(editor, myads::Placement::Bottom, 32);
+        auto *batchPane = m_workspace->split(previewPane, myads::Placement::Right, 74);
+        m_workspace->endLayoutUpdate();
+        m_workspace->fillPane(root, tags);
+        m_workspace->fillPane(root, types);
+        root->setCurrentContentId(tags.contentId);
+        m_workspace->fillPane(editor, details);
+        m_workspace->fillPane(editor, aliases);
+        editor->setCurrentContentId(details.contentId);
+        m_workspace->fillPane(previewPane, preview);
+        m_workspace->fillPane(batchPane, batch);
+        m_workspace->setActivePane(root);
+    }
+
+    m_workspaceSaveTimer = new QTimer(this);
+    m_workspaceSaveTimer->setSingleShot(true);
+    m_workspaceSaveTimer->setInterval(250);
+    connect(m_workspaceSaveTimer, &QTimer::timeout, this, &TagManagementWidget::saveWorkspaceLayout);
+    const auto scheduleSave = [this] { m_workspaceSaveTimer->start(); };
+    connect(m_workspace, &myads::WorkspaceWidget::layoutChanged, this, scheduleSave);
+    connect(m_workspace, &myads::WorkspaceWidget::layoutPreferencesChanged, this, scheduleSave);
+    connect(m_workspace, &myads::WorkspaceWidget::activePaneChanged, this, scheduleSave);
+}
+
+void TagManagementWidget::saveWorkspaceLayout()
+{
+    if (!QDir().mkpath(QFileInfo(m_workspaceLayoutPath).absolutePath()))
+    {
+        qWarning() << "Tag management layout save: cannot create data directory";
+        return;
+    }
+    QString error;
+    if (!m_workspace->saveLayout(m_workspaceLayoutPath,
+            [](const myads::PaneWidget *, const QString &id) {
+                return QJsonObject{{QStringLiteral("content_id"), id}};
+            }, {}, &error))
+        qWarning() << "Tag management layout save:" << error;
 }
 
 void TagManagementWidget::refresh()
 {
-    if (!m_tagSelector) return;
-    QString errorMessage;
-    m_records = m_repository.listTags(&errorMessage);
-    if (!errorMessage.isEmpty())
-    {
-        Toast::showError(window(), errorMessage, &m_themes);
-        return;
-    }
-    m_tagSelector->reloadTags();
-    if (m_currentId > 0)
-    {
-        const auto found = std::find_if(
-            m_records.cbegin(), m_records.cend(),
-            [this](const TagRecord &record) { return record.id == m_currentId; });
-        if (found != m_records.cend())
-        {
-            m_tagSelector->setSelectedIds({m_currentId});
-            selectTag(m_currentId);
-            return;
-        }
-    }
-    beginNewTag();
+    if (m_tagSelector)
+        m_tagSelector->reloadTags();
 }
 
 void TagManagementWidget::refreshTagTypes()
@@ -274,7 +368,7 @@ void TagManagementWidget::refreshTagTypes()
     typeCombo->clear();
     typeCombo->addItem(QCoreApplication::translate("Darkeye", "未分类"), QVariant());
     for (const TagTypeRecord &type : types)
-        typeCombo->addItem(type.name, type.id);
+        typeCombo->addItem(type.displayName(settings::activeInterfaceLocale()), type.id);
     if (selected.has_value())
     {
         const int index = typeCombo->findData(*selected);
@@ -306,21 +400,25 @@ void TagManagementWidget::selectTag(qint64 tagId)
 void TagManagementWidget::beginNewTag()
 {
     m_currentId = 0;
-    m_tagSelector->clearSelection();
     m_name->clear();
     m_nameLanguage->setCurrentIndex(0);
     m_type->setCurrentIndex(0);
     m_color->setColor(QStringLiteral("#cccccc"));
     m_detail->clear();
     m_aliases->setRowCount(0);
+    m_saveButton->setEnabled(false);
     updatePreview();
 }
 
 void TagManagementWidget::saveCurrent()
 {
+    const auto ids = selectedTagIds();
+    if (ids.size() > 1 || ids.value(0) != m_currentId || m_name->text().trimmed().isEmpty())
+        return;
     TagRecord record = editorRecord();
+    const bool creating = record.id == 0;
     QString errorMessage;
-    if (record.id == 0)
+    if (creating)
     {
         const auto id = m_repository.createTag(record, &errorMessage);
         if (!id.has_value())
@@ -328,7 +426,7 @@ void TagManagementWidget::saveCurrent()
             Toast::showError(window(), errorMessage, &m_themes);
             return;
         }
-        m_currentId = *id;
+        record.id = *id;
     }
     else if (!m_repository.updateTag(record, &errorMessage))
     {
@@ -336,25 +434,29 @@ void TagManagementWidget::saveCurrent()
         return;
     }
     refresh();
+    if (creating)
+        m_tagSelector->setSelectedIds({record.id});
+    else if (selectedTagIds() == QList<qint64>{record.id})
+        selectTag(record.id);
     emit tagsChanged();
     Toast::showSuccess(window(), QCoreApplication::translate("Darkeye", "标签已保存"), &m_themes);
 }
 
 void TagManagementWidget::removeCurrent()
 {
-    if (m_currentId <= 0)
+    const qint64 id = m_currentId;
+    if (id <= 0 || selectedTagIds() != QList<qint64>{id})
         return;
     if (QMessageBox::question(this, QCoreApplication::translate("Darkeye", "确认删除"),
                               QCoreApplication::translate("Darkeye", "确定删除当前标签及其别名？已被作品使用时会拒绝。")) !=
         QMessageBox::Yes)
         return;
     QString errorMessage;
-    if (!m_repository.removeTag(m_currentId, &errorMessage))
+    if (!m_repository.removeTag(id, &errorMessage))
     {
         Toast::showError(window(), errorMessage, &m_themes);
         return;
     }
-    m_currentId = 0;
     refresh();
     emit tagsChanged();
 }
@@ -367,14 +469,28 @@ QList<qint64> TagManagementWidget::selectedTagIds() const
 void TagManagementWidget::updateSelectionState()
 {
     const QList<qint64> ids = selectedTagIds();
-    m_multiSelectGroup->setEnabled(ids.size() > 1);
-    if (ids.size() == 1)
-    {
-        selectTag(ids.constFirst());
+    const bool batch = ids.size() > 1;
+    m_editorPanel->setEnabled(!batch);
+    m_aliasEditor->setEnabled(!batch);
+    m_editHint->setVisible(batch);
+    m_preview->setVisible(!batch);
+    m_removeButton->setEnabled(ids.size() == 1);
+    m_multiSelectColor->setEnabled(batch);
+    m_changeColorButton->setEnabled(batch);
+    m_redirectButton->setEnabled(ids.size() == 2);
+    m_batchStatus->setText(batch
+        ? QCoreApplication::translate("Darkeye", "已选标签：%1").arg(ids.size())
+        : QCoreApplication::translate("Darkeye", "请至少选择两个标签"));
+
+    if (batch)
         return;
-    }
-    if (ids.isEmpty())
+    const qint64 id = ids.value(0);
+    if (id != m_currentId && id > 0)
+        selectTag(id);
+    else if (id == 0 && m_currentId > 0)
         beginNewTag();
+    m_saveButton->setText(ids.isEmpty() ? QCoreApplication::translate("Darkeye", "新建")
+                                      : QCoreApplication::translate("Darkeye", "保存修改"));
 }
 
 void TagManagementWidget::changeSelectedColors()
@@ -386,11 +502,14 @@ void TagManagementWidget::changeSelectedColors()
         return;
     }
     QString errorMessage;
-    if (!m_repository.updateTagColors(ids, m_multiSelectColor->color(), &errorMessage))
+    const QString color = m_multiSelectColor->color();
+    if (!m_repository.updateTagColors(ids, color, &errorMessage))
     {
         Toast::showError(window(), errorMessage, &m_themes);
         return;
     }
+    if (ids.contains(m_currentId))
+        m_color->setColor(color);
     refresh();
     emit tagsChanged();
     Toast::showSuccess(window(), QCoreApplication::translate("Darkeye", "标签颜色已更新"), &m_themes);
@@ -424,12 +543,12 @@ void TagManagementWidget::redirectSelectedTags()
                                         QMessageBox::ActionRole);
     choice.addButton(QCoreApplication::translate("Darkeye", "取消"), QMessageBox::RejectRole);
     choice.exec();
-    const qint64 targetId = choice.clickedButton() == keepFirst ? first->id
-                          : choice.clickedButton() == keepSecond ? second->id
+    const qint64 targetId = choice.clickedButton() == keepFirst ? ids.at(0)
+                          : choice.clickedButton() == keepSecond ? ids.at(1)
                                                                  : 0;
     if (targetId == 0)
         return;
-    const qint64 sourceId = targetId == first->id ? second->id : first->id;
+    const qint64 sourceId = targetId == ids.at(0) ? ids.at(1) : ids.at(0);
     if (QMessageBox::question(
             this, QCoreApplication::translate("Darkeye", "确认重定向"),
             QCoreApplication::translate("Darkeye", "来源标签及其别名会指向保留标签，作品关联会自动合并。")) !=
@@ -441,28 +560,12 @@ void TagManagementWidget::redirectSelectedTags()
         Toast::showError(window(), errorMessage, &m_themes);
         return;
     }
-    m_currentId = targetId;
+    // The surviving tag now has the merged aliases, so reload its form.
+    m_currentId = 0;
     refresh();
+    m_tagSelector->setSelectedIds({targetId});
     emit tagsChanged();
     Toast::showSuccess(window(), QCoreApplication::translate("Darkeye", "标签重定向完成"), &m_themes);
-}
-
-void TagManagementWidget::openTagTypeManager()
-{
-    QDialog dialog(this);
-    dialog.setWindowTitle(QCoreApplication::translate("Darkeye", "修改标签类型"));
-    auto *layout = new QVBoxLayout(&dialog);
-    auto *manager = new TagTypeManagementWidget(m_database, m_themes, &dialog);
-    layout->addWidget(manager);
-    dialog.resize(600, 420);
-    connect(manager, &TagTypeManagementWidget::typesChanged, this,
-            [this]
-            {
-                refreshTagTypes();
-                refresh();
-                emit tagTypesChanged();
-            });
-    dialog.exec();
 }
 
 void TagManagementWidget::updatePreview()
@@ -528,12 +631,17 @@ TagTypeManagementWidget::TagTypeManagementWidget(QSqlDatabase database, ThemeSer
     setObjectName(QStringLiteral("TagTypeManagementWidget"));
     auto *reorderableTable = new ReorderableTokenTableWidget(this);
     m_table = reorderableTable;
-    m_table->setColumnCount(3);
-    m_table->setHorizontalHeaderLabels(
-        {QStringLiteral("ID"), QCoreApplication::translate("Darkeye", "标签类型"), QCoreApplication::translate("Darkeye", "顺序")});
+    const QString primaryLabel = QCoreApplication::translate("Darkeye", "主语言（简体中文）");
+    const QString japaneseLabel = QStringLiteral("日本語");
+    const QString traditionalChineseLabel = QStringLiteral("繁體中文");
+    const QString koreanLabel = QStringLiteral("한국어");
+    m_table->setColumnCount(6);
+    m_table->setHorizontalHeaderLabels({
+        QStringLiteral("ID"), QCoreApplication::translate("Darkeye", "顺序"), primaryLabel,
+        japaneseLabel, traditionalChineseLabel, koreanLabel});
+    m_table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
     m_table->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
-    m_table->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
-    m_table->horizontalHeader()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
+    m_table->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
     m_table->setSelectionBehavior(QAbstractItemView::SelectRows);
     m_table->setSelectionMode(QAbstractItemView::SingleSelection);
     m_table->setEditTriggers(QAbstractItemView::NoEditTriggers);
@@ -542,7 +650,13 @@ TagTypeManagementWidget::TagTypeManagementWidget(QSqlDatabase database, ThemeSer
     root->addWidget(m_table, 1);
     auto *form = new QFormLayout;
     m_name = new DesignLineEdit(this);
-    form->addRow(QCoreApplication::translate("Darkeye", "类型名称"), m_name);
+    m_japaneseName = new DesignLineEdit(this);
+    m_traditionalChineseName = new DesignLineEdit(this);
+    m_koreanName = new DesignLineEdit(this);
+    form->addRow(primaryLabel, m_name);
+    form->addRow(japaneseLabel, m_japaneseName);
+    form->addRow(traditionalChineseLabel, m_traditionalChineseName);
+    form->addRow(koreanLabel, m_koreanName);
     root->addLayout(form);
     auto *buttons = new QHBoxLayout;
     const auto iconButton = [this](const QString &icon, const QString &toolTip) {
@@ -591,8 +705,11 @@ void TagTypeManagementWidget::refresh()
     {
         const TagTypeRecord &record = m_records.at(row);
         m_table->setItem(row, 0, new QTableWidgetItem(QString::number(record.id)));
-        m_table->setItem(row, 1, new QTableWidgetItem(record.name));
-        m_table->setItem(row, 2, new QTableWidgetItem(QString::number(record.order)));
+        m_table->setItem(row, 1, new QTableWidgetItem(QString::number(record.order)));
+        m_table->setItem(row, 2, new QTableWidgetItem(record.name));
+        m_table->setItem(row, 3, new QTableWidgetItem(record.japaneseName));
+        m_table->setItem(row, 4, new QTableWidgetItem(record.traditionalChineseName));
+        m_table->setItem(row, 5, new QTableWidgetItem(record.koreanName));
     }
     if (m_currentId > 0)
     {
@@ -613,8 +730,12 @@ void TagTypeManagementWidget::selectRow(int row)
 {
     if (row < 0 || row >= m_records.size())
         return;
-    m_currentId = m_records.at(row).id;
-    m_name->setText(m_records.at(row).name);
+    const TagTypeRecord &record = m_records.at(row);
+    m_currentId = record.id;
+    m_name->setText(record.name);
+    m_japaneseName->setText(record.japaneseName);
+    m_traditionalChineseName->setText(record.traditionalChineseName);
+    m_koreanName->setText(record.koreanName);
 }
 
 void TagTypeManagementWidget::beginNewType()
@@ -622,15 +743,23 @@ void TagTypeManagementWidget::beginNewType()
     m_currentId = 0;
     m_table->clearSelection();
     m_name->clear();
+    m_japaneseName->clear();
+    m_traditionalChineseName->clear();
+    m_koreanName->clear();
 }
 
 void TagTypeManagementWidget::saveCurrent()
 {
     QString errorMessage;
+    const auto found = std::find_if(
+        m_records.cbegin(), m_records.cend(),
+        [this](const TagTypeRecord &record) { return record.id == m_currentId; });
+    const int order = found != m_records.cend() ? found->order : m_records.size() + 1;
+    const TagTypeRecord record{m_currentId, m_name->text(), order, m_japaneseName->text(),
+                               m_traditionalChineseName->text(), m_koreanName->text()};
     if (m_currentId == 0)
     {
-        const auto id =
-            m_repository.createTagType(m_name->text(), m_records.size() + 1, &errorMessage);
+        const auto id = m_repository.createTagType(record, &errorMessage);
         if (!id.has_value())
         {
             Toast::showError(window(), errorMessage, &m_themes);
@@ -638,17 +767,10 @@ void TagTypeManagementWidget::saveCurrent()
         }
         m_currentId = *id;
     }
-    else
+    else if (!m_repository.updateTagType(record, &errorMessage))
     {
-        const auto found =
-            std::find_if(m_records.cbegin(), m_records.cend(),
-                         [this](const TagTypeRecord &record) { return record.id == m_currentId; });
-        const int order = found == m_records.cend() ? m_records.size() + 1 : found->order;
-        if (!m_repository.updateTagType({m_currentId, m_name->text(), order}, &errorMessage))
-        {
-            Toast::showError(window(), errorMessage, &m_themes);
-            return;
-        }
+        Toast::showError(window(), errorMessage, &m_themes);
+        return;
     }
     refresh();
     emit typesChanged();

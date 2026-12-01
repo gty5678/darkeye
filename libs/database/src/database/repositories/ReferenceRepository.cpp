@@ -197,6 +197,18 @@ bool saveTagAliases(QSqlDatabase database, qint64 tagId, const darkeye::TagRecor
 namespace darkeye
 {
 
+QString TagTypeRecord::displayName(const QString &language) const
+{
+    QString translated;
+    if (language == QStringLiteral("ja"))
+        translated = japaneseName;
+    else if (language == QStringLiteral("zh_TW"))
+        translated = traditionalChineseName;
+    else if (language == QStringLiteral("ko"))
+        translated = koreanName;
+    return translated.trimmed().isEmpty() ? name : translated;
+}
+
 QString TagRecord::displayName(const QString &language) const
 {
     if (!language.isEmpty() && nameLanguage != language)
@@ -405,14 +417,14 @@ std::optional<qint64> ReferenceRepository::resolveTagId(qint64 tagId) const
     return query.value(0).toLongLong();
 }
 
-QList<TagRecord> ReferenceRepository::listTags(QString *errorMessage) const
+QList<TagRecord> ReferenceRepository::listTags(QString *errorMessage, const QString &typeLanguage) const
 {
     QSqlQuery query(m_database);
     if (!query.exec(QStringLiteral(
             "SELECT tag.tag_id, tag.tag_name, tag.tag_type_id, "
             "COALESCE(tag_type.tag_type_name, ''), COALESCE(tag.color, '#cccccc'), "
             "COALESCE(tag.detail, ''), tag.redirect_tag_id, tag.group_id, "
-            "tag.name_language FROM tag "
+            "tag.name_language, tag_type.name_ja, tag_type.name_zh_tw, tag_type.name_ko FROM tag "
             "LEFT JOIN tag_type ON tag_type.tag_type_id=tag.tag_type_id "
             "WHERE tag.redirect_tag_id IS NULL "
             "ORDER BY COALESCE(tag_type.tag_order, 2147483647), tag.color")))
@@ -430,7 +442,10 @@ QList<TagRecord> ReferenceRepository::listTags(QString *errorMessage) const
         record.name = query.value(1).toString();
         if (!query.value(2).isNull())
             record.typeId = query.value(2).toLongLong();
-        record.typeName = query.value(3).toString();
+        const TagTypeRecord type{record.typeId.value_or(0), query.value(3).toString(), 0,
+                                 query.value(9).toString(), query.value(10).toString(),
+                                 query.value(11).toString()};
+        record.typeName = type.displayName(typeLanguage);
         record.color = query.value(4).toString();
         record.detail = query.value(5).toString();
         if (!query.value(6).isNull())
@@ -468,7 +483,8 @@ QList<TagTypeRecord> ReferenceRepository::listTagTypes(QString *errorMessage) co
 {
     QSqlQuery query(m_database);
     if (!query.exec(QStringLiteral(
-            "SELECT tag_type_id, tag_type_name, COALESCE(tag_order, 0) FROM tag_type "
+            "SELECT tag_type_id, tag_type_name, COALESCE(tag_order, 0), name_ja, name_zh_tw, name_ko "
+            "FROM tag_type "
             "ORDER BY COALESCE(tag_order, 2147483647), tag_type_id")))
     {
         if (errorMessage != nullptr)
@@ -478,7 +494,8 @@ QList<TagTypeRecord> ReferenceRepository::listTagTypes(QString *errorMessage) co
     QList<TagTypeRecord> records;
     while (query.next())
         records.append(
-            {query.value(0).toLongLong(), query.value(1).toString(), query.value(2).toInt()});
+            {query.value(0).toLongLong(), query.value(1).toString(), query.value(2).toInt(),
+             query.value(3).toString(), query.value(4).toString(), query.value(5).toString()});
     return records;
 }
 
@@ -723,16 +740,27 @@ bool ReferenceRepository::redirectTag(qint64 sourceId, qint64 targetId, QString 
 std::optional<qint64> ReferenceRepository::createTagType(const QString &name, int order,
                                                          QString *errorMessage)
 {
-    if (name.trimmed().isEmpty())
+    return createTagType(TagTypeRecord{0, name, order}, errorMessage);
+}
+
+std::optional<qint64> ReferenceRepository::createTagType(const TagTypeRecord &record,
+                                                        QString *errorMessage)
+{
+    if (record.name.trimmed().isEmpty())
     {
         if (errorMessage != nullptr)
             *errorMessage = QStringLiteral("标签类型名称不能为空");
         return std::nullopt;
     }
     QSqlQuery query(m_database);
-    query.prepare(QStringLiteral("INSERT INTO tag_type(tag_type_name, tag_order) VALUES(?, ?)"));
-    query.addBindValue(name.trimmed());
-    query.addBindValue(order);
+    query.prepare(QStringLiteral(
+        "INSERT INTO tag_type(tag_type_name, tag_order, name_ja, name_zh_tw, name_ko) "
+        "VALUES(?, ?, NULLIF(?, ''), NULLIF(?, ''), NULLIF(?, ''))"));
+    query.addBindValue(record.name.trimmed());
+    query.addBindValue(record.order);
+    query.addBindValue(record.japaneseName.trimmed());
+    query.addBindValue(record.traditionalChineseName.trimmed());
+    query.addBindValue(record.koreanName.trimmed());
     if (!query.exec())
     {
         if (errorMessage != nullptr)
@@ -753,10 +781,14 @@ bool ReferenceRepository::updateTagType(const TagTypeRecord &record, QString *er
         return false;
     }
     QSqlQuery query(m_database);
-    query.prepare(
-        QStringLiteral("UPDATE tag_type SET tag_type_name=?, tag_order=? WHERE tag_type_id=?"));
+    query.prepare(QStringLiteral(
+        "UPDATE tag_type SET tag_type_name=?, tag_order=?, name_ja=NULLIF(?, ''), "
+        "name_zh_tw=NULLIF(?, ''), name_ko=NULLIF(?, '') WHERE tag_type_id=?"));
     query.addBindValue(record.name.trimmed());
     query.addBindValue(record.order);
+    query.addBindValue(record.japaneseName.trimmed());
+    query.addBindValue(record.traditionalChineseName.trimmed());
+    query.addBindValue(record.koreanName.trimmed());
     query.addBindValue(record.id);
     if (!query.exec() || query.numRowsAffected() == 0)
     {

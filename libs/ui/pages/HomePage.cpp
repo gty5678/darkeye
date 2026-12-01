@@ -54,6 +54,9 @@ void HomePage::lazyLoad()
     connect(reload, &QPushButton::clicked, this, &HomePage::refresh);
     connect(m_view, &ShopSceneWidget::coverCapacityChanged, this, &HomePage::refreshCovers);
     connect(m_view, &ShopSceneWidget::coverClicked, this, &HomePage::openCover);
+    connect(m_view, &ShopSceneWidget::coverEditRequested, this, [this](int index) {
+        if (index >= 0 && index < m_works.size()) emit editRequested(m_works.at(index).id);
+    });
     connect(m_view, &ShopSceneWidget::sceneError, this, [this](const QString &message) {
         ToastNotification::showMessage(window(), message, ToastNotification::Level::Error);
     });

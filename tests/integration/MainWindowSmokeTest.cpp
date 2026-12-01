@@ -196,6 +196,8 @@ private slots:
     void savesCustomCoverFromWorkEditorContextMenu();
     void backgroundChangesRefreshOpenPages();
     void workspaceChangesRefreshAllShelvesAndGraph();
+    void tagManagementWorkspaceRestoresDockedPanels();
+    void tagManagementSwitchesBetweenEditingAndBatchColor();
     void summarySearchKeyboardNavigation_data();
     void summarySearchKeyboardNavigation();
     void captureOpenedUrl(const QUrl &url) { m_openedUrl = url; }
@@ -688,13 +690,24 @@ void MainWindowSmokeTest::homeAdaptsRandomRowsToHeight()
     QTest::mouseClick(canvas, Qt::LeftButton, Qt::NoModifier, center->toPoint());
     QCOMPARE(selected.size(), 1);
     QVERIFY(selected.first().first().toLongLong()>0);
+    QSignalSpy edited(&page, &darkeye::HomePage::editRequested);
+    QTest::mouseClick(canvas, Qt::RightButton, Qt::NoModifier, center->toPoint());
+    auto *coverMenu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+    QVERIFY(coverMenu);
+    auto *editAction = coverMenu->actions().first();
+    QCOMPARE(editAction->text(), QStringLiteral("编辑"));
+    QVERIFY(editAction->isVisible());
+    QTest::mouseClick(coverMenu, Qt::LeftButton, Qt::NoModifier,
+                      coverMenu->actionGeometry(editAction).center());
+    QCOMPARE(edited.size(), 1);
+    QCOMPARE(edited.first().first(), selected.first().first());
     const auto before = canvas->camera();
     QTest::mousePress(canvas, Qt::RightButton, Qt::NoModifier, QPoint(400,300));
     QTest::mouseMove(canvas,QPoint(440,320));
     QTest::mouseRelease(canvas, Qt::RightButton, Qt::NoModifier, QPoint(440,320));
     QVERIFY(canvas->camera().yaw!=before.yaw);
     QCOMPARE(canvas->camera().position(),before.position());
-    const QPoint clickPosition(440,320);
+    const QPoint clickPosition(1,1);
     const auto sendContextMenu = [&](QContextMenuEvent::Reason reason) {
         QContextMenuEvent context(reason, clickPosition, canvas->mapToGlobal(clickPosition));
         QApplication::sendEvent(canvas, &context);
@@ -710,7 +723,8 @@ void MainWindowSmokeTest::homeAdaptsRandomRowsToHeight()
     sendContextMenu(QContextMenuEvent::Mouse);
     QCOMPARE(QApplication::activePopupWidget(), menu);
     auto *statisticsAction = canvas->statisticsAction();
-    QCOMPARE(menu->actions(), QList<QAction *>{statisticsAction});
+    QVERIFY(!editAction->isVisible());
+    QVERIFY(menu->actions().contains(statisticsAction));
     QTest::mouseClick(menu, Qt::LeftButton, Qt::NoModifier,
                       menu->actionGeometry(statisticsAction).center());
     QVERIFY(canvas->statisticsVisible());
@@ -904,6 +918,140 @@ void MainWindowSmokeTest::workspaceChangesRefreshAllShelvesAndGraph()
     QTRY_VERIFY(!graph->store().containsNode(QStringLiteral("w%1").arg(*firstId)));
 }
 
+void MainWindowSmokeTest::tagManagementWorkspaceRestoresDockedPanels()
+{
+    using namespace darkeye;
+    using namespace darkeye::myads;
+
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const settings::Paths paths(directory.path(), directory.filePath(QStringLiteral("data")));
+    QVERIFY(paths.ensureRuntimeDirectories());
+    SqliteConnection database;
+    QString error;
+    QVERIFY(database.open(paths.publicDatabase(), false, &error));
+    QVERIFY(SchemaManager::initializeEmptyDatabase(database, DatabaseKind::Public, &error));
+    ThemeService themes(*qobject_cast<QApplication *>(QCoreApplication::instance()));
+    const QString tagsId = QStringLiteral("tags");
+    const QString detailsId = QStringLiteral("details");
+    const QString aliasesId = QStringLiteral("aliases");
+    {
+        TagManagementWidget page(database.database(), themes, paths);
+        page.initialize();
+        auto *workspace = page.findChild<WorkspaceWidget *>();
+        QVERIFY(workspace);
+        for (const QString &id : {tagsId, detailsId, aliasesId, QStringLiteral("preview"),
+                                  QStringLiteral("batch"), QStringLiteral("types")})
+        {
+            const auto *pane = workspace->findPaneByContentId(id);
+            QVERIFY(pane);
+            QVERIFY(!pane->isContentCloseable(id));
+        }
+        auto *details = workspace->findPaneByContentId(detailsId);
+        auto *tags = workspace->findPaneByContentId(tagsId);
+        auto *input = page.findChild<QLineEdit *>(QStringLiteral("TagDetailInput"));
+        QVERIFY(input);
+        input->setText(QStringLiteral("Unsaved edit"));
+        QVERIFY(workspace->moveContent(details->paneId(), detailsId, tags->paneId(), DropZone::Center));
+        QCOMPARE(tags->contentWidget(detailsId)->findChild<QLineEdit *>(QStringLiteral("TagDetailInput")), input);
+        QCOMPARE(input->text(), QStringLiteral("Unsaved edit"));
+        QVERIFY(workspace->moveContent(tags->paneId(), detailsId, tags->paneId(), DropZone::Bottom));
+        QVERIFY(workspace->findPaneByContentId(detailsId) != tags);
+    }
+    QVERIFY(QFileInfo::exists(paths.tagManagementWorkspaceLayoutFile()));
+
+    TagManagementWidget reopened(database.database(), themes, paths);
+    reopened.initialize();
+    const auto *workspace = reopened.findChild<WorkspaceWidget *>();
+    QVERIFY(workspace);
+    const auto *details = workspace->findPaneByContentId(detailsId);
+    QVERIFY(details);
+    QVERIFY(details != workspace->findPaneByContentId(tagsId));
+    QVERIFY(details != workspace->findPaneByContentId(aliasesId));
+    QCOMPARE(details->contentIds(), QStringList{detailsId});
+}
+
+void MainWindowSmokeTest::tagManagementSwitchesBetweenEditingAndBatchColor()
+{
+    using namespace darkeye;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const settings::Paths paths(directory.path(), directory.filePath(QStringLiteral("data")));
+    QVERIFY(paths.ensureRuntimeDirectories());
+    SqliteConnection database;
+    QString error;
+    QVERIFY(database.open(paths.publicDatabase(), false, &error));
+    QVERIFY(SchemaManager::initializeEmptyDatabase(database, DatabaseKind::Public, &error));
+    ReferenceRepository repository(database.database());
+    const auto first = repository.createTag({.name = QStringLiteral("First")}, &error);
+    const auto second = repository.createTag({.name = QStringLiteral("Second")}, &error);
+    const auto third = repository.createTag({.name = QStringLiteral("Third")}, &error);
+    QVERIFY(first && second && third);
+    QHash<qint64, TagRecord> originalTags;
+    for (const auto &record : repository.listTags(&error))
+        originalTags.insert(record.id, record);
+    QVERIFY2(error.isEmpty(), qPrintable(error));
+
+    ThemeService themes(*qobject_cast<QApplication *>(QCoreApplication::instance()));
+    TagManagementWidget page(database.database(), themes, paths);
+    page.initialize();
+    auto *selector = page.findChild<WorkTagSelector *>();
+    auto *detail = page.findChild<QLineEdit *>(QStringLiteral("TagDetailInput"));
+    auto *aliases = page.findChild<QTableWidget *>(QStringLiteral("TagAliasTable"));
+    auto *save = page.findChild<QPushButton *>(QStringLiteral("TagSaveButton"));
+    auto *batch = page.findChild<QPushButton *>(QStringLiteral("TagBatchColorButton"));
+    auto *picker = page.findChild<ColorPicker *>(QStringLiteral("TagBatchColorPicker"));
+    QVERIFY(selector && detail && aliases && save && batch && picker);
+    QVERIFY(!save->isEnabled());
+    QVERIFY(!batch->isEnabled());
+
+    selector->setSelectedIds({*first});
+    QVERIFY(save->isEnabled());
+    QVERIFY(!batch->isEnabled());
+    detail->setText(QStringLiteral("Pending edit"));
+    const QList<qint64> selected{*first, *second};
+    selector->setSelectedIds(selected);
+    QVERIFY(!detail->isEnabled());
+    QVERIFY(!aliases->isEnabled());
+    QVERIFY(!save->isEnabled());
+    QVERIFY(batch->isEnabled());
+    picker->setColor(QStringLiteral("#2468ac"));
+    const QString color = picker->color();
+    batch->click();
+    QCOMPARE(selector->selectedIds(), selected);
+    QVERIFY(batch->isEnabled());
+
+    auto records = repository.listTags(&error);
+    QCOMPARE(records.size(), originalTags.size());
+    for (const auto &record : records)
+    {
+        const auto original = originalTags.value(record.id);
+        QCOMPARE(record.color, selected.contains(record.id) ? color : original.color);
+        QCOMPARE(record.detail, original.detail);
+    }
+
+    selector->setSelectedIds({*first});
+    QVERIFY(save->isEnabled());
+    QVERIFY(aliases->isEnabled());
+    QVERIFY(!batch->isEnabled());
+    QCOMPARE(detail->text(), QStringLiteral("Pending edit"));
+    save->click();
+    records = repository.listTags(&error);
+    QCOMPARE(records.size(), originalTags.size());
+    for (const auto &record : records)
+    {
+        const auto original = originalTags.value(record.id);
+        QCOMPARE(record.color, selected.contains(record.id) ? color : original.color);
+        QCOMPARE(record.detail, record.id == *first ? QStringLiteral("Pending edit") : original.detail);
+    }
+
+    selector->setSelectedIds(selected);
+    selector->clearSelection();
+    QVERIFY(detail->text().isEmpty());
+    QVERIFY(!save->isEnabled());
+    QVERIFY(!batch->isEnabled());
+}
+
 void MainWindowSmokeTest::summarySearchKeyboardNavigation_data()
 {
     QTest::addColumn<int>("key");
@@ -1027,19 +1175,25 @@ void MainWindowSmokeTest::interfaceLanguageIsPackagedAndSaved()
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     const QString settingsFile = directory.filePath(QStringLiteral("settings.ini"));
+    QCOMPARE(darkeye::settings::app(settingsFile).interfaceLanguage, QStringLiteral("zh_CN"));
+    QSettings(settingsFile, QSettings::IniFormat)
+        .setValue(QStringLiteral("App/InterfaceLanguage"), QStringLiteral("system"));
+    QCOMPARE(darkeye::settings::app(settingsFile).interfaceLanguage, QStringLiteral("zh_CN"));
     darkeye::ThemeService themes(*qApp);
     darkeye::CommonSettingsPage page(themes, nullptr, settingsFile);
     page.initialize();
     auto *selector = page.findChild<QComboBox *>(QStringLiteral("interfaceLanguageSelector"));
     QVERIFY(selector);
-    QCOMPARE(selector->currentData().toString(), QStringLiteral("system"));
+    QCOMPARE(selector->currentData().toString(), QStringLiteral("zh_CN"));
+    QCOMPARE(selector->findData(QStringLiteral("system")), -1);
 
     const QList<QPair<QString, QString>> languages{
-        {QStringLiteral("zh_CN"), {}},
         {QStringLiteral("zh_TW"), QStringLiteral("介面語言")},
         {QStringLiteral("ja"), QStringLiteral("表示言語")},
+        {QStringLiteral("zh_CN"), {}},
         {QStringLiteral("ko"), QStringLiteral("인터페이스 언어")},
     };
+    QCOMPARE(selector->count(), languages.size());
     for (const auto &[language, expectedLabel] : languages) {
         QTranslator translator;
         QVERIFY(translator.load(QStringLiteral(":/i18n/darkeye_%1.qm").arg(language)));
@@ -2267,6 +2421,30 @@ void MainWindowSmokeTest::localRelationshipGraphFollowsActiveContent()
     workspace->setActivePane(graphPane);
     QVERIFY(graphPane->setCurrentContentId(QStringLiteral("graph")));
     QTRY_COMPARE(globalGraph->getNodeIds().size(), 4);
+
+    QVERIFY(graphPane->setCurrentContentId(QStringLiteral("local_graph")));
+    auto *editorPane = workspace->split(graphPane, darkeye::myads::Placement::Bottom);
+    QVERIFY(editorPane);
+    const auto editorRoute = QStringLiteral("work_edit/%1").arg(*secondId);
+    QVERIFY(workspace->moveContent(sourcePane->paneId(), editorRoute, editorPane->paneId(),
+                                   darkeye::myads::DropZone::Center));
+    QVERIFY(sourcePane->setCurrentContentId(QStringLiteral("actress")));
+    workspace->setActivePane(editorPane);
+    QTRY_COMPARE(localGraph->getNodeIds(), QStringList{secondNode});
+
+    darkeye::OctImage *avatar = nullptr;
+    QTRY_VERIFY((avatar = actressPage->findChild<darkeye::OctImage *>(QStringLiteral("PersonCardAvatar")))
+                && avatar->isVisible());
+    const auto avatarCenter = avatar->rect().center();
+    QTest::mousePress(avatar, Qt::LeftButton, Qt::NoModifier, avatarCenter);
+    QCoreApplication::processEvents();
+    QCOMPARE(workspace->activePane(), editorPane);
+    QCOMPARE(localGraph->getNodeIds(), QStringList{secondNode});
+
+    QTest::mouseRelease(avatar, Qt::LeftButton, Qt::NoModifier, avatarCenter);
+    QCOMPARE(workspace->activePane(), sourcePane);
+    QVERIFY(sourcePane->currentContentId().startsWith(actressRoute));
+    QTRY_COMPARE(localGraph->getNodeIds(), sharedWorkNodes);
 }
 
 void MainWindowSmokeTest::relationshipGraphSettingsPersistIndependently()

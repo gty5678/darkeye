@@ -44,6 +44,7 @@ public:
     [[nodiscard]] QString crawlerNavButtonsFile() const;
     [[nodiscard]] QString actressNavButtonsFile() const;
     [[nodiscard]] QString addWorkWorkspaceLayoutFile() const;
+    [[nodiscard]] QString tagManagementWorkspaceLayoutFile() const;
     [[nodiscard]] QString logFile() const;
 
     /// 创建运行所需的数据目录；失败时将错误原因写入 errorMessage。

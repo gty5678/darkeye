@@ -20,6 +20,7 @@ public:
 
 signals:
     void detailRequested(qint64 workId);
+    void editRequested(qint64 workId);
 
 private slots:
     void openCover(int index);

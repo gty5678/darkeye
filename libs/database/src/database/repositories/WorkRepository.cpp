@@ -5,6 +5,7 @@
 #include "database/repositories/ReferenceRepository.h"
 #include "settings/Settings.h"
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
 #include <QHash>
@@ -333,8 +334,9 @@ std::optional<WorkDetails> WorkRepository::findDetailsById(qint64 workId,
         "SELECT t.tag_id, COALESCE(CASE WHEN t.name_language=:tag_language THEN t.tag_name END, "
         "(SELECT alias.tag_name FROM tag alias "
         " WHERE alias.redirect_tag_id=t.tag_id AND alias.name_language=:tag_language "
-        " ORDER BY alias.tag_id LIMIT 1), t.tag_name), COALESCE(tt.tag_type_name, '未分类'), "
-        "COALESCE(t.color, ''), COALESCE(t.detail, '') "
+        " ORDER BY alias.tag_id LIMIT 1), t.tag_name), tt.tag_type_name, "
+        "COALESCE(t.color, ''), COALESCE(t.detail, ''), tt.name_ja, tt.name_zh_tw, tt.name_ko, "
+        "tt.tag_type_id "
         "FROM work_tag_relation relation JOIN tag t ON t.tag_id=relation.tag_id "
         "LEFT JOIN tag_type tt ON tt.tag_type_id=t.tag_type_id "
         "WHERE relation.work_id=:work_id ORDER BY COALESCE(tt.tag_order, 2147483647), t.tag_name"));
@@ -348,9 +350,15 @@ std::optional<WorkDetails> WorkRepository::findDetailsById(qint64 workId,
     }
     while (tags.next())
     {
+        const auto typeId = optionalId(tags.value(8));
+        const TagTypeRecord type{typeId.value_or(0), tags.value(2).toString(), 0,
+                                 tags.value(5).toString(), tags.value(6).toString(),
+                                 tags.value(7).toString()};
+        const QString typeName = type.displayName(interfaceLocale);
         details.tags.append({tags.value(0).toLongLong(), tags.value(1).toString(),
-                             tags.value(2).toString(), tags.value(3).toString(),
-                             tags.value(4).toString()});
+                             typeName.isEmpty() ? QCoreApplication::translate("Darkeye", "未分类") : typeName,
+                             tags.value(3).toString(),
+                             tags.value(4).toString(), {}, {}, typeId});
     }
     return details;
 }
@@ -737,7 +745,7 @@ QList<NamedIdOption> WorkRepository::seriesOptions() const
 QList<TagOption> WorkRepository::tagOptions() const
 {
     const QString language = settings::activeInterfaceLocale();
-    const auto records = ReferenceRepository(m_database).listTags();
+    const auto records = ReferenceRepository(m_database).listTags(nullptr, language);
     QList<TagOption> options;
     options.reserve(records.size());
     for (const auto &record : records)
@@ -750,9 +758,11 @@ QList<TagOption> WorkRepository::tagOptions() const
             aliases.append(record.name);
         }
         options.append({record.id, displayName,
-                        record.typeName.isEmpty() ? QStringLiteral("未分类") : record.typeName,
+                        record.typeName.isEmpty()
+                            ? QCoreApplication::translate("Darkeye", "未分类") : record.typeName,
                         record.color, record.detail,
-                        record.groupId ? QString::number(*record.groupId) : QString(), aliases});
+                        record.groupId ? QString::number(*record.groupId) : QString(), aliases,
+                        record.typeId});
     }
     return options;
 }

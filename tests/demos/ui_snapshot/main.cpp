@@ -11,17 +11,15 @@
 #include "ui/pages/TagManagementWidget.h"
 #include "ui/components/FanartStripWidget.h"
 #include "ui/components/WorkCard.h"
+#include "ui/layouts/myads/WorkspaceWidget.h"
 #include "ui/pages/ModifyActressPage.h"
 
 #include <QApplication>
-#include <QDialog>
 #include <QDir>
 #include <QFileInfo>
 #include <QLabel>
-#include <QPushButton>
 #include <QSqlQuery>
 #include <QTest>
-#include <QTimer>
 
 namespace
 {
@@ -152,25 +150,17 @@ int main(int argc, char *argv[])
     if (!capturePage(QStringLiteral("manage_tags"), QStringLiteral("tag-management.png")))
         return 15;
     auto *tags = window.findChild<darkeye::TagManagementWidget *>();
-    if (!tags)
+    auto *tagWorkspace = tags ? tags->findChild<darkeye::myads::WorkspaceWidget *>() : nullptr;
+    const QString typesId = QStringLiteral("types");
+    auto *typePane = tagWorkspace ? tagWorkspace->findPaneByContentId(typesId) : nullptr;
+    if (!typePane)
         return 16;
-    bool capturedTagTypes = false;
-    for (auto *button : tags->findChildren<QPushButton *>())
-    {
-        if (button->text() != QStringLiteral("修改标签类型"))
-            continue;
-        QTimer::singleShot(100, &window, [&] {
-            if (auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget()))
-            {
-                capturedTagTypes = dialog->grab().save(QDir(outputDirectory).filePath(
-                    QStringLiteral("tag-type-management.png")));
-                dialog->reject();
-            }
-        });
-        button->click();
-        break;
-    }
-    if (!capturedTagTypes)
+    const QString previousTab = typePane->currentContentId();
+    typePane->setCurrentContentId(typesId);
+    QTest::qWait(100);
+    const bool captured = window.grab().save(QDir(outputDirectory).filePath(QStringLiteral("tag-type-management.png")));
+    typePane->setCurrentContentId(previousTab);
+    if (!captured)
         return 16;
     if (!capturePage(QStringLiteral("manage_makers"), QStringLiteral("maker-prefix-management.png")))
         return 17;

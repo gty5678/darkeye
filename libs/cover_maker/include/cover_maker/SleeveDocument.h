@@ -11,7 +11,7 @@ struct SleeveDocument {
     int height = 1468;
     std::array<CoverDocument, 3> panels; // Legacy partitioned documents.
     bool unified = false;
-    CoverDocument composition;
+    CoverDocument composition{.backgroundColor = Qt::white};
     QSize outputSize() const { return {backWidth + spineWidth + frontWidth, height}; }
 };
 CoverDocument unifiedComposition(const SleeveDocument &document);

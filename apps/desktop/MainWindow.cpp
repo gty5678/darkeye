@@ -80,7 +80,6 @@
 #include <QUrl>
 #include <QUuid>
 #include <QVariantAnimation>
-#include <QWindow>
 #include <algorithm>
 
 #include <utility>
@@ -110,16 +109,6 @@ public:
         : QObject(&window), m_window(window), m_settingsFile(std::move(settingsFile)),
           m_upscale(cover_maker::UpscaleService::instance())
     {
-#ifdef Q_OS_WIN
-        m_captionStatus = new QLabel(&window);
-        m_captionStatus->setObjectName(QStringLiteral("externalServiceStatus"));
-        m_captionStatus->setTextFormat(Qt::PlainText);
-        m_captionStatus->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
-        m_captionStatus->setAttribute(Qt::WA_TransparentForMouseEvents);
-        m_captionStatus->hide();
-        window.setWindowTitle(m_versionTitle);
-        window.installEventFilter(this);
-#endif
         connect(&m_upscale, &cover_maker::UpscaleService::statusChanged,
                 this, &ExternalServiceStatus::updateTitle);
         m_timer.setInterval(5000);
@@ -148,41 +137,10 @@ private:
         const QString format = QCoreApplication::translate("Darkeye", "信息 %1  翻译 %2  超分 %3");
         const QString status = format.arg(indicator(m_collectorStatus),
             indicator(m_translationStatus), indicator(upscaleStatus));
-#ifdef Q_OS_WIN
-        m_captionStatus->setText(status);
-        m_captionStatus->setAccessibleName(status);
-        positionCaptionStatus();
-#else
         const QString title = m_versionTitle + QStringLiteral("   ") + status;
         if (m_window.windowTitle() != title)
             m_window.setWindowTitle(title);
-#endif
     }
-
-#ifdef Q_OS_WIN
-    bool eventFilter(QObject *watched, QEvent *event) override
-    {
-        if (watched == &m_window && (event->type() == QEvent::Show
-                || event->type() == QEvent::Resize || event->type() == QEvent::SafeAreaMarginsChange)) {
-            positionCaptionStatus();
-        }
-        return QObject::eventFilter(watched, event);
-    }
-
-    void positionCaptionStatus()
-    {
-        const auto *handle = m_window.windowHandle();
-        const int height = handle ? handle->safeAreaMargins().top() : 0;
-        const int left = 38 + m_captionStatus->fontMetrics().horizontalAdvance(m_versionTitle);
-        // Reserve space for the native minimize, maximize, and close buttons.
-        const int width = qMin(m_captionStatus->sizeHint().width(), m_window.width() - left - 150);
-        m_captionStatus->setVisible(height > 0 && width > 0);
-        if (height > 0 && width > 0) {
-            m_captionStatus->setGeometry(left, 0, width, height);
-            m_captionStatus->raise();
-        }
-    }
-#endif
 
     void refresh()
     {
@@ -238,9 +196,6 @@ private:
     QTimer m_timer;
     Status m_collectorStatus = Status::Checking;
     Status m_translationStatus = Status::Checking;
-#ifdef Q_OS_WIN
-    QLabel *m_captionStatus = nullptr;
-#endif
 };
 
 class PageNavigationBar final : public QWidget
@@ -337,9 +292,7 @@ MainWindow::MainWindow(ThemeService &themeService,
       m_paths(std::move(paths)), m_publicDatabase(std::move(publicDatabase)),
       m_privateDatabase(std::move(privateDatabase))
 {
-#ifdef Q_OS_WIN
-    setWindowFlags(windowFlags() | Qt::ExpandedClientAreaHint | Qt::NoTitleBarBackgroundHint);
-#elif defined(Q_OS_MACOS)
+#ifdef Q_OS_MACOS
     setWindowFlag(Qt::NoTitleBarBackgroundHint);
     connect(&m_themeService, &ThemeService::themeChanged, this, &MainWindow::updateMacTitleBarBackground);
 #endif
@@ -1546,6 +1499,7 @@ QWidget *MainWindow::createPage(const QString &routeName, QWidget *parent)
     {
         auto *home = new HomePage(m_publicDatabase, m_paths.workCoverDirectory(), m_themeService, parent);
         connect(home, &HomePage::detailRequested, this, &MainWindow::showWorkInShelfWithFilterFallback);
+        connect(home, &HomePage::editRequested, this, &MainWindow::openWorkEditor);
         return home;
     }
     if (routeName == QStringLiteral("mutiwork"))
@@ -1581,12 +1535,19 @@ QWidget *MainWindow::createPage(const QString &routeName, QWidget *parent)
             isActress ? PersonKind::Actress : PersonKind::Actor, m_publicDatabase, m_privateDatabase,
             m_themeService, isActress ? m_paths.actressImageDirectory() : m_paths.actorImageDirectory(),
             parent);
-        connect(people, &PersonPage::detailRequested, this, &MainWindow::openPerson);
         connect(people, &PersonPage::editRequested, this, &MainWindow::openPersonEditor);
         if (isActress) {
+            connect(people, &PersonPage::detailRequested, this, [this](PersonKind, qint64 id) {
+                if (id <= 0) return;
+                auto *pane = m_workspace->findPaneByContentId(QStringLiteral("actress"));
+                navigateTo(QStringLiteral("actress_detail/%1").arg(id), true,
+                           ActressOpenMode::Automatic, pane);
+            });
             connect(people, &PersonPage::filteredPeopleChanged, this, [this, people] {
                 if (m_localGraphSource == people) updateLocalGraph();
             });
+        } else {
+            connect(people, &PersonPage::detailRequested, this, &MainWindow::openPerson);
         }
         return people;
     }
@@ -1706,7 +1667,7 @@ QWidget *MainWindow::createPage(const QString &routeName, QWidget *parent)
     }
     if (routeName == QStringLiteral("manage_tags"))
     {
-        auto *page = new TagManagementWidget(m_publicDatabase, m_themeService, parent);
+        auto *page = new TagManagementWidget(m_publicDatabase, m_themeService, m_paths, parent);
         const auto refreshTags = [this] { queueWorkspaceRefresh(TagsChanged); };
         connect(page, &TagManagementWidget::tagsChanged, this, refreshTags);
         connect(page, &TagManagementWidget::tagTypesChanged, this, refreshTags);

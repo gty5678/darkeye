@@ -5,17 +5,28 @@ namespace darkeye
 
 QString PersonName::displayName(const QString &locale) const
 {
-    if (locale == QStringLiteral("zh_TW") && !traditionalChinese.trimmed().isEmpty())
-        return traditionalChinese.trimmed();
-    if (locale == QStringLiteral("ko") && !korean.trimmed().isEmpty())
-        return korean.trimmed();
-    if ((locale == QStringLiteral("ja") || locale == QStringLiteral("ko"))
-        && !japanese.trimmed().isEmpty())
-        return japanese.trimmed();
+    const QString *localized = &chinese;
+    if (locale == QStringLiteral("zh_TW"))
+        localized = &traditionalChinese;
+    else if (locale == QStringLiteral("ja"))
+        localized = &japanese;
+    else if (locale == QStringLiteral("ko"))
+        localized = &korean;
 
-    for (const QString &name : {chinese, japanese, traditionalChinese, korean, english, kana})
-        if (!name.trimmed().isEmpty())
-            return name.trimmed();
+    const QString headline = localized->trimmed();
+    if (!headline.isEmpty())
+        return headline;
+
+    // Korean interfaces prefer the original Japanese name when Korean is unavailable.
+    const QString original = japanese.trimmed();
+    if (locale == QStringLiteral("ko") && !original.isEmpty())
+        return original;
+
+    for (const QString &name : {chinese, original, traditionalChinese, korean, english, kana}) {
+        const QString fallback = name.trimmed();
+        if (!fallback.isEmpty())
+            return fallback;
+    }
     return {};
 }
 

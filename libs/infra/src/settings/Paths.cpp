@@ -254,6 +254,10 @@ QString Paths::shortcutsFile() const { return QDir(dataDirectory()).filePath(QSt
 QString Paths::crawlerNavButtonsFile() const { return QDir(dataDirectory()).filePath(QStringLiteral("crawler_nav_buttons.json")); }
 QString Paths::actressNavButtonsFile() const { return QDir(dataDirectory()).filePath(QStringLiteral("actress_nav_buttons.json")); }
 QString Paths::addWorkWorkspaceLayoutFile() const { return QDir(dataDirectory()).filePath(QStringLiteral("add_work_workspace_layout.json")); }
+QString Paths::tagManagementWorkspaceLayoutFile() const
+{
+    return QDir(dataDirectory()).filePath(QStringLiteral("tag_management_workspace_layout.json"));
+}
 QString Paths::logFile() const { return QDir(dataDirectory()).filePath(QStringLiteral("logs/darkeye.log")); }
 
 bool Paths::ensureRuntimeDirectories(QString *errorMessage) const

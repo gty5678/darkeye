@@ -3364,10 +3364,6 @@
         <translation>Darkeye를 다시 시작하면 인터페이스 언어가 변경됩니다.</translation>
     </message>
     <message>
-        <source>跟随系统</source>
-        <translation>시스템 설정 따르기</translation>
-    </message>
-    <message>
         <source>颜色模式</source>
         <translation>색상 모드</translation>
     </message>
@@ -4404,6 +4400,14 @@
         <translation>태그를 두 개 이상 선택하세요</translation>
     </message>
     <message>
+        <source>选择一个标签即可编辑详情。</source>
+        <translation>태그를 하나 선택하면 상세 정보를 편집할 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>已选标签：%1</source>
+        <translation>선택한 태그: %1</translation>
+    </message>
+    <message>
         <source>标签颜色已更新</source>
         <translation>태그 색상을 업데이트했습니다</translation>
     </message>
@@ -4434,6 +4438,10 @@
     <message>
         <source>顺序</source>
         <translation>순서</translation>
+    </message>
+    <message>
+        <source>主语言（简体中文）</source>
+        <translation>기본 언어(중국어 간체)</translation>
     </message>
     <message>
         <source>类型名称</source>

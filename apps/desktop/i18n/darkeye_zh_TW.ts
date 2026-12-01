@@ -3364,10 +3364,6 @@
         <translation>重啓 Darkeye 後應用介面語言。</translation>
     </message>
     <message>
-        <source>跟随系统</source>
-        <translation>跟隨系統</translation>
-    </message>
-    <message>
         <source>颜色模式</source>
         <translation>顏色模式</translation>
     </message>
@@ -4404,6 +4400,14 @@
         <translation>請至少選擇兩個標籤</translation>
     </message>
     <message>
+        <source>选择一个标签即可编辑详情。</source>
+        <translation>選擇一個標籤即可編輯詳細資料。</translation>
+    </message>
+    <message>
+        <source>已选标签：%1</source>
+        <translation>已選標籤：%1</translation>
+    </message>
+    <message>
         <source>标签颜色已更新</source>
         <translation>標籤顏色已更新</translation>
     </message>
@@ -4434,6 +4438,10 @@
     <message>
         <source>顺序</source>
         <translation>順序</translation>
+    </message>
+    <message>
+        <source>主语言（简体中文）</source>
+        <translation>主語言（簡體中文）</translation>
     </message>
     <message>
         <source>类型名称</source>

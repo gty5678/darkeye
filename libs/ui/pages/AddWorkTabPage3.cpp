@@ -18,6 +18,7 @@
 #include "darkeye_ui/components/ToastNotification.h"
 #include "darkeye_ui/components/TokenControls.h"
 #include "ui/components/CrawlerFieldSelector.h"
+#include "ui/components/ExternalNavigation.h"
 #include "ui/components/FanartStripWidget.h"
 #include "ui/components/ImageDropWidget.h"
 #include "ui/components/AsyncImageLabel.h"
@@ -37,9 +38,7 @@
 
 #include <QActionGroup>
 #include <QComboBox>
-#include <QCursor>
 #include <QDebug>
-#include <QDesktopServices>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -47,10 +46,8 @@
 #include <QHBoxLayout>
 #include <QImageReader>
 #include <QJsonArray>
-#include <QJsonDocument>
 #include <QLineEdit>
 #include <QLabel>
-#include <QMenu>
 #include <QPlainTextEdit>
 #include <QPointer>
 #include <QPushButton>
@@ -66,7 +63,6 @@
 #include <QUrl>
 #include <QTemporaryDir>
 #include <QTextEdit>
-#include <QToolButton>
 #include <QVBoxLayout>
 #include <algorithm>
 #include <limits>
@@ -241,9 +237,8 @@ void AddWorkTabPage3::lazyLoad()
     };
     applyQualityBadgeTheme();
     connect(&m_themes, &ThemeService::themeChanged, this,
-            [this, applyQualityBadgeTheme](ThemeId) {
+            [applyQualityBadgeTheme](ThemeId) {
                 applyQualityBadgeTheme();
-                updateLocalVideoButtonStyle();
             });
     m_crawlerImageFetch = new ImageFetchService(m_imageFetchEndpoint, this);
     m_highQualityCoverFetch = new ImageFetchService(m_imageFetchEndpoint, this);
@@ -409,21 +404,6 @@ void AddWorkTabPage3::lazyLoad()
     addFormRow(QCoreApplication::translate("Darkeye", "片商："), m_maker);
     addFormRow(QCoreApplication::translate("Darkeye", "厂牌："), m_label);
     addFormRow(QCoreApplication::translate("Darkeye", "系列："), m_series);
-    auto *localVideoRow = new QWidget(this);
-    auto *localVideoLayout = new QHBoxLayout(localVideoRow);
-    localVideoLayout->setContentsMargins(0, 0, 0, 0);
-    m_playButton = new QToolButton(localVideoRow);
-    auto *playButton = m_playButton;
-    playButton->setObjectName(QStringLiteral("WorkLocalVideoButton"));
-    playButton->setAutoRaise(false);
-    playButton->setIcon(style()->standardIcon(QStyle::SP_MediaPlay));
-    playButton->setToolTip(QCoreApplication::translate("Darkeye", "播放本地视频（与 DVD 浏览相同，按 video_url）"));
-    playButton->setFixedSize(36, 28);
-    localVideoLayout->addWidget(playButton);
-    localVideoLayout->addStretch();
-    localVideoRow->setMinimumHeight(kFormControlMinimumHeight);
-    localVideoRow->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-    addFormRow(QCoreApplication::translate("Darkeye", "本地视频："), localVideoRow);
     m_actresses = new PersonTransferSelector(QCoreApplication::translate("Darkeye", "女优"), this, &m_themes);
     m_actresses->setObjectName(QStringLiteral("WorkActressSelector"));
     m_actors = new PersonTransferSelector(QCoreApplication::translate("Darkeye", "男优"), this, &m_themes);
@@ -493,7 +473,6 @@ void AddWorkTabPage3::lazyLoad()
     saveButton->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     connect(saveButton, &QPushButton::clicked, this, &AddWorkTabPage3::save);
     connect(detailButton, &QPushButton::clicked, this, &AddWorkTabPage3::openCurrentWorkDetail);
-    connect(playButton, &QToolButton::clicked, this, &AddWorkTabPage3::playLocalVideo);
     connect(crawlButton, &QPushButton::clicked, this, &AddWorkTabPage3::crawlSelectedFields);
     connect(&m_crawlerScheduler, &CrawlerScheduler::workFetched, this,
             &AddWorkTabPage3::applyCrawledData);
@@ -592,6 +571,7 @@ void AddWorkTabPage3::lazyLoad()
     form->setHorizontalSpacing(6);
     basicLayout->addLayout(form);
     basicLayout->addWidget(saveButton);
+    basicLayout->addStretch();
     if (japaneseInterface || m_localizedTitleField) {
         m_chineseTitle->hide();
         m_chineseStory->hide();
@@ -686,7 +666,7 @@ void AddWorkTabPage3::lazyLoad()
     auto *editorLayout = container(QStringLiteral("editor"), QCoreApplication::translate("Darkeye", "自由记录区"));
     editorLayout->setContentsMargins(0, 0, 0, 0);
     editorLayout->addWidget(m_notes);
-    auto *navigation = createManualNavigation();
+    auto *navigation = createExternalNavigation(this, [this] { return currentSerialNumber(); }, &m_themes);
     navigation->setProperty("addwork_slot", QStringLiteral("nav"));
     navigation->setProperty("addwork_title", QCoreApplication::translate("Darkeye", "外部导航"));
     m_slotWidgets.insert(QStringLiteral("nav"), navigation);
@@ -826,30 +806,6 @@ void AddWorkTabPage3::checkSerialAvailability()
     updateEditorActions();
 }
 
-void AddWorkTabPage3::updateLocalVideoButtonStyle()
-{
-    if (m_playButton == nullptr)
-        return;
-    const ThemeTokens tokens = m_themes.currentTokens();
-    const QString borderRadius = tokens.radiusMd;
-    if (m_playButton->isEnabled())
-    {
-        m_playButton->setStyleSheet(
-            QStringLiteral("QToolButton { background: %1; color: %2; border: none; "
-                           "border-radius: %3; padding: 4px; }"
-                           "QToolButton:hover { background: %4; color: %5; }")
-                .arg(tokens.primary, tokens.textInverse, borderRadius, tokens.primaryHover,
-                     tokens.textOnPrimaryHover.isEmpty() ? tokens.textInverse
-                                                         : tokens.textOnPrimaryHover));
-        return;
-    }
-    m_playButton->setStyleSheet(
-        QStringLiteral("QToolButton { background: %1; color: %2; border: %3 solid %4; "
-                       "border-radius: %5; padding: 4px; }")
-            .arg(tokens.inputBackground, tokens.textDisabled,
-                 tokens.borderWidth, tokens.border, borderRadius));
-}
-
 void AddWorkTabPage3::openCurrentWorkDetail()
 {
     const std::optional<qint64> workId =
@@ -861,117 +817,6 @@ void AddWorkTabPage3::openCurrentWorkDetail()
         return;
     }
     emit workLinkRequested(*workId);
-}
-
-void AddWorkTabPage3::playLocalVideo()
-{
-    if (!m_currentWork.has_value() || m_currentWork->id <= 0)
-    {
-        Toast::showWarning(window(), QCoreApplication::translate("Darkeye", "请先加载已保存的作品"), &m_themes);
-        return;
-    }
-    QStringList paths;
-    for (const QString &path : m_currentWork->videoUrl.split(',', Qt::SkipEmptyParts))
-    {
-        const QString trimmed = path.trimmed();
-        if (!trimmed.isEmpty()) paths.append(trimmed);
-    }
-    if (paths.isEmpty())
-    {
-        Toast::showWarning(window(), QCoreApplication::translate("Darkeye", "该作品没有可播放的本地视频"), &m_themes);
-        return;
-    }
-    const AppSettings appSettings = settings::app();
-    const auto play = [this, &appSettings](const QString &path) {
-        if (!utils::playVideo(path, appSettings.localVideoPlayer))
-            Toast::showError(window(), QCoreApplication::translate("Darkeye", "无法播放视频：%1").arg(path), &m_themes);
-    };
-    if (paths.size() == 1)
-    {
-        play(paths.constFirst());
-        return;
-    }
-    QMenu menu(this);
-    for (const QString &path : std::as_const(paths))
-    {
-        QAction *action = menu.addAction(QFileInfo(path).fileName());
-        action->setData(path);
-    }
-    if (QAction *selected = menu.exec(QCursor::pos()))
-        play(selected->data().toString());
-}
-
-QWidget *AddWorkTabPage3::createManualNavigation()
-{
-    QFile file(settings::Paths().crawlerNavButtonsFile());
-    if (!file.open(QIODevice::ReadOnly))
-    {
-        auto *message = new QLabel(QCoreApplication::translate("Darkeye", "未找到 crawler_nav_buttons.json"), this);
-        message->setAlignment(Qt::AlignCenter);
-        message->setMargin(8);
-        return message;
-    }
-    QJsonParseError parseError;
-    const QJsonDocument document = QJsonDocument::fromJson(file.readAll(), &parseError);
-    if (!document.isArray())
-    {
-        auto *message = new QLabel(QCoreApplication::translate("Darkeye", "导航配置格式无效：%1").arg(parseError.errorString()),
-                                   this);
-        message->setWordWrap(true);
-        message->setMargin(8);
-        return message;
-    }
-    // 与 Python CrawlerManualNavPage 相同：按钮网格位于滚动区内，不能把 MyADS 窗格
-    // 的最小高度顶大。
-    auto *scroll = new QScrollArea(this);
-    scroll->setWidgetResizable(true);
-    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    scroll->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
-    scroll->setFrameShape(QFrame::NoFrame);
-    auto *gridHost = new QWidget(scroll);
-    auto *grid = new QGridLayout(gridHost);
-    grid->setContentsMargins(0, 0, 0, 0);
-    constexpr int columns = 2;
-    int count = 0;
-    for (const QJsonValue &value : document.array())
-    {
-        const QJsonObject config = value.toObject();
-        const QString name = config.value(QStringLiteral("name")).toString().trimmed();
-        const QString templateUrl = config.value(QStringLiteral("url")).toString().trimmed();
-        if (name.isEmpty() || templateUrl.isEmpty()) continue;
-        auto *button = new DesignButton(name, gridHost);
-        button->setToolTip(config.value(QStringLiteral("description")).toString());
-        grid->addWidget(button, count / columns, count % columns);
-        ++count;
-        connect(button, &QPushButton::clicked, this, [this, config, templateUrl] {
-            QString url = templateUrl;
-            if (url.contains(QStringLiteral("{serial}")))
-            {
-                QString serial = currentSerialNumber();
-                const QString transform = config.value(QStringLiteral("serial_transform")).toString();
-                if (transform == QStringLiteral("fanza")) serial = serial::convertFanza(serial);
-                else if (transform == QStringLiteral("supjav") && serial.startsWith(QStringLiteral("FC2-"), Qt::CaseInsensitive))
-                    serial = serial.section('-', -1);
-                if (serial.isEmpty())
-                {
-                    Toast::showWarning(window(), QCoreApplication::translate("Darkeye", "请输入番号后再打开此链接"), &m_themes);
-                    return;
-                }
-                url.replace(QStringLiteral("{serial}"), QString::fromUtf8(QUrl::toPercentEncoding(serial)));
-            }
-            if (!QDesktopServices::openUrl(QUrl(url)))
-                Toast::showError(window(), QCoreApplication::translate("Darkeye", "无法打开链接"), &m_themes);
-        });
-    }
-    auto *reveal = new DesignButton(QCoreApplication::translate("Darkeye", "定位 JSON 配置文件"), gridHost);
-    reveal->setToolTip(QCoreApplication::translate("Darkeye", "在文件管理器中选中 crawler_nav_buttons.json"));
-    grid->addWidget(reveal, (count + columns - 1) / columns, 0, 1, columns);
-    connect(reveal, &QPushButton::clicked, this, [this] {
-        if (!utils::revealInFileManager(settings::Paths().crawlerNavButtonsFile()))
-            Toast::showError(window(), QCoreApplication::translate("Darkeye", "无法打开配置文件位置"), &m_themes);
-    });
-    scroll->setWidget(gridHost);
-    return scroll;
 }
 
 void AddWorkTabPage3::setWorkCreationEnabled(bool enabled)
@@ -1632,7 +1477,7 @@ QWidget *AddWorkTabPage3::createCoverEditor(qint64 workId, std::function<void()>
     auto *layout = new QHBoxLayout(page);
     auto *editor = new SleeveEditor(page, true);
     editor->setDocument(document);
-    layout->addWidget(createCoverAssetStrip(*editor, *work, *assetFiles));
+    editor->addAssetStrip(createCoverAssetStrip(*editor, *work, *assetFiles));
     layout->addWidget(editor, 1);
     connect(editor, &SleeveEditor::applyRequested, page,
             [source = QPointer(this), page, work = *work, storagePath,
@@ -2137,12 +1982,8 @@ void AddWorkTabPage3::updateEditorActions()
     const bool hasSavedWork = m_currentWork.has_value() && m_currentWork->id > 0;
     const bool hasSerialNumber = !currentSerialNumber().isEmpty();
     const bool hasExistingSerial = m_serialLookupWorkId.has_value();
-    const bool hasLocalVideo = hasSavedWork
-        && !m_currentWork->videoUrl.trimmed().isEmpty();
 
     m_detailButton->setEnabled(hasSavedWork || hasExistingSerial);
-    m_playButton->setEnabled(hasLocalVideo);
-    updateLocalVideoButtonStyle();
 
     if (!hasSavedWork)
     {

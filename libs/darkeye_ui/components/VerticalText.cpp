@@ -240,31 +240,31 @@ QSize TokenVerticalTabBar::tabSizeHint(int index) const
 {
     const QString text = VerticalTextLayout::replaceEllipsis(tabText(index));
     const QFontMetrics metrics(font());
+    QFont selectedFont = font();
+    selectedFont.setBold(true);
+    const QFontMetrics selectedMetrics(selectedFont);
     const qreal lineSpacing = metrics.height() * 0.05;
     const int characterHeight = metrics.height();
-    const int characterWidth = metrics.maxWidth();
     const int verticalPadding = int(characterHeight * 0.2);
-    const int horizontalPadding = int(characterWidth * 0.3);
+    constexpr int horizontalPadding = 4;
+    constexpr int minimumTabWidth = 20;
+    int labelWidth = 0;
     qreal totalHeight = qMax(16, verticalPadding * 2);
     for (const VerticalTextLayout::TextRun &run :
          VerticalTextLayout::splitTextBlocks(text)) {
-        if (run.english)
-            totalHeight += metrics.boundingRect(run.text).width() + lineSpacing;
-        else
+        if (run.english) {
+            const QRect textBounds = metrics.boundingRect(run.text);
+            totalHeight += textBounds.width() + lineSpacing;
+            labelWidth = qMax(labelWidth, qMax(textBounds.height(), selectedMetrics.boundingRect(run.text).height()));
+        } else {
             totalHeight += (characterHeight + lineSpacing) * run.text.size();
+            for (const QChar character : run.text) {
+                const int width = qMax(metrics.horizontalAdvance(character), selectedMetrics.horizontalAdvance(character));
+                labelWidth = qMax(labelWidth, width);
+            }
+        }
     }
-    int maximumCharacterWidth = 0;
-    for (const QChar character : text)
-        if (!character.isSpace())
-            maximumCharacterWidth = qMax(maximumCharacterWidth,
-                                         metrics.horizontalAdvance(character));
-    const int minimumWidth = maximumCharacterWidth > 0
-        ? int(maximumCharacterWidth * 1.5) : 40;
-    const int idealWidth = maximumCharacterWidth > 0
-        ? maximumCharacterWidth + horizontalPadding * 2 : 60;
-    const int maximumWidth = maximumCharacterWidth > 0
-        ? int(maximumCharacterWidth * 2.5) : 120;
-    return {qMax(minimumWidth, qMin(idealWidth, maximumWidth)), int(totalHeight)};
+    return {qMax(minimumTabWidth, labelWidth + 2 * horizontalPadding), int(totalHeight)};
 }
 void TokenVerticalTabBar::paintEvent(QPaintEvent *)
 {
@@ -309,22 +309,21 @@ void TokenVerticalTabBar::paintEvent(QPaintEvent *)
         const QFontMetrics metrics(painter.font());
         const qreal lineSpacing = metrics.height() * .05;
         const qreal charHeight = metrics.height() + lineSpacing;
-        const int charWidth = metrics.maxWidth();
-        const int x = bounds.left() + (bounds.width() - charWidth) / 2;
         qreal y = bounds.top() + int(metrics.height() * .3);
         for (const auto &run : VerticalTextLayout::splitTextBlocks(VerticalTextLayout::replaceEllipsis(text))) {
             if (run.english) {
-                const QRect bounds = metrics.boundingRect(run.text);
-                const qreal width = bounds.width();
+                const QRect textBounds = metrics.boundingRect(run.text);
+                const qreal width = textBounds.width();
                 painter.save();
-                painter.translate(x + charWidth / 2.0, y + width / 2.0);
+                painter.translate(QRectF(bounds).center().x(), y + width / 2.0);
                 painter.rotate(90);
-                painter.drawText(QPointF(-width / 2.0, metrics.ascent() - bounds.height() / 2.0), run.text);
+                painter.drawText(QPointF(-width / 2.0, metrics.ascent() - textBounds.height() / 2.0), run.text);
                 painter.restore();
                 y += width + lineSpacing;
             } else {
                 for (QChar character : run.text) {
-                    painter.drawText(QRect(x, int(y), charWidth, int(charHeight)), Qt::AlignCenter, QString(character));
+                    painter.drawText(QRect(bounds.left(), int(y), bounds.width(), int(charHeight)),
+                                     Qt::AlignCenter, QString(character));
                     y += charHeight;
                 }
             }

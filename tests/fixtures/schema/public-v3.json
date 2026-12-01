@@ -909,6 +909,33 @@
                     "notNull": false,
                     "primaryKey": 0,
                     "type": "INTEGER"
+                },
+                {
+                    "cid": 3,
+                    "default": null,
+                    "hidden": 0,
+                    "name": "name_ja",
+                    "notNull": false,
+                    "primaryKey": 0,
+                    "type": "TEXT"
+                },
+                {
+                    "cid": 4,
+                    "default": null,
+                    "hidden": 0,
+                    "name": "name_zh_tw",
+                    "notNull": false,
+                    "primaryKey": 0,
+                    "type": "TEXT"
+                },
+                {
+                    "cid": 5,
+                    "default": null,
+                    "hidden": 0,
+                    "name": "name_ko",
+                    "notNull": false,
+                    "primaryKey": 0,
+                    "type": "TEXT"
                 }
             ],
             "foreignKeys": [
@@ -966,7 +993,7 @@
                 }
             ],
             "name": "tag_type",
-            "sql": "CREATE TABLE tag_type (--标签表\n    tag_type_id INTEGER PRIMARY KEY AUTOINCREMENT UNIQUE, --主键\n\ttag_type_name TEXT UNIQUE,--标签类型名不能重复\n\ttag_order INTEGER--标签类型编号\n)",
+            "sql": "CREATE TABLE tag_type (--标签表\n    tag_type_id INTEGER PRIMARY KEY AUTOINCREMENT UNIQUE, --主键\n\ttag_type_name TEXT UNIQUE,--标签类型名不能重复\n\ttag_order INTEGER,--标签类型编号\n    name_ja TEXT,\n    name_zh_tw TEXT,\n    name_ko TEXT\n)",
             "table": "tag_type",
             "type": "table"
         },

@@ -7,13 +7,17 @@
 #include <QWidget>
 
 class QComboBox;
-class QGroupBox;
+class QLabel;
 class QLineEdit;
-class QTableWidget;
+class QPushButton;
 class QTableWidgetItem;
+class QTimer;
 
 namespace darkeye
 {
+
+namespace myads { class WorkspaceWidget; }
+namespace settings { class Paths; }
 
 class ColorPicker;
 class ThemeService;
@@ -27,7 +31,8 @@ class TagManagementWidget final : public LazyWidget
 
 public:
     explicit TagManagementWidget(QSqlDatabase database, ThemeService &themes,
-                                 QWidget *parent = nullptr);
+                                 const settings::Paths &paths, QWidget *parent = nullptr);
+    ~TagManagementWidget() override;
 
     void refresh();
     void refreshTagTypes();
@@ -39,13 +44,13 @@ signals:
 private:
     void lazyLoad() override;
     void buildUi();
+    void saveWorkspaceLayout();
     void selectTag(qint64 tagId);
     void beginNewTag();
     void saveCurrent();
     void removeCurrent();
     void changeSelectedColors();
     void redirectSelectedTags();
-    void openTagTypeManager();
     void updateSelectionState();
     void updatePreview();
     QTableWidgetItem *appendAlias(const QString &name = {}, const QString &language = {});
@@ -55,9 +60,17 @@ private:
     QSqlDatabase m_database;
     ReferenceRepository m_repository;
     ThemeService &m_themes;
+    QString m_workspaceLayoutPath;
+    myads::WorkspaceWidget *m_workspace = nullptr;
+    QTimer *m_workspaceSaveTimer = nullptr;
     QList<TagRecord> m_records;
     qint64 m_currentId = 0;
     WorkTagSelector *m_tagSelector = nullptr;
+    QWidget *m_editorPanel = nullptr;
+    QWidget *m_aliasEditor = nullptr;
+    QLabel *m_editHint = nullptr;
+    QPushButton *m_saveButton = nullptr;
+    QPushButton *m_removeButton = nullptr;
     QLineEdit *m_name = nullptr;
     QComboBox *m_nameLanguage = nullptr;
     QComboBox *m_type = nullptr;
@@ -65,7 +78,9 @@ private:
     QLineEdit *m_detail = nullptr;
     TokenTableWidget *m_aliases = nullptr;
     TagDisplayPreview *m_preview = nullptr;
-    QGroupBox *m_multiSelectGroup = nullptr;
+    QLabel *m_batchStatus = nullptr;
+    QPushButton *m_changeColorButton = nullptr;
+    QPushButton *m_redirectButton = nullptr;
     ColorPicker *m_multiSelectColor = nullptr;
 };
 
@@ -96,6 +111,9 @@ private:
     qint64 m_currentId = 0;
     TokenTableWidget *m_table = nullptr;
     QLineEdit *m_name = nullptr;
+    QLineEdit *m_japaneseName = nullptr;
+    QLineEdit *m_traditionalChineseName = nullptr;
+    QLineEdit *m_koreanName = nullptr;
 };
 
 } // namespace darkeye

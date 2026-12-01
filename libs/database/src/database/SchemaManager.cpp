@@ -24,6 +24,13 @@ namespace {
 constexpr int kRequiredPublicDbVersion = 3;
 constexpr char kRequiredPrivateDbVersion[] = "1.1";
 
+const QStringList &tagTypeLanguageColumns()
+{
+    static const QStringList columns{
+        QStringLiteral("name_ja"), QStringLiteral("name_zh_tw"), QStringLiteral("name_ko")};
+    return columns;
+}
+
 const QStringList &workV3Columns()
 {
     static const QStringList columns{
@@ -59,6 +66,7 @@ QMap<QString, QStringList> requiredColumns(DatabaseKind kind)
              {QStringLiteral("tag_id"), QStringLiteral("tag_name"),
               QStringLiteral("tag_type_id"), QStringLiteral("redirect_tag_id"),
               QStringLiteral("name_language")}},
+            {QStringLiteral("tag_type"), tagTypeLanguageColumns()},
         };
     }
     return {
@@ -239,6 +247,13 @@ bool SchemaManager::needsTagLanguageUpgrade(const SqliteConnection &connection)
     return !connection.database().record(QStringLiteral("tag")).contains(QStringLiteral("name_language"));
 }
 
+bool SchemaManager::needsTagTypeLanguageUpgrade(const SqliteConnection &connection)
+{
+    const auto columns = connection.database().record(QStringLiteral("tag_type"));
+    return std::any_of(tagTypeLanguageColumns().cbegin(), tagTypeLanguageColumns().cend(),
+                       [&columns](const QString &column) { return !columns.contains(column); });
+}
+
 bool SchemaManager::initializeEmptyDatabase(SqliteConnection &connection, DatabaseKind kind,
                                             QString *errorMessage)
 {
@@ -267,6 +282,11 @@ bool SchemaManager::initializeEmptyDatabase(SqliteConnection &connection, Databa
                                               errorMessage)) {
         return false;
     }
+    if (kind == DatabaseKind::Public
+        && !SqlScriptRunner::executeResource(connection.database(),
+                                             QStringLiteral(":/sql/tag-type-translations.sql"),
+                                             errorMessage))
+        return false;
     return validateCurrentSchema(connection, kind, errorMessage);
 }
 
@@ -285,7 +305,8 @@ bool SchemaManager::migrateToCurrent(SqliteConnection &connection, DatabaseKind 
 
     const QString currentVersion = connection.schemaVersion(errorMessage).trimmed();
     const bool completePublicV3 = kind == DatabaseKind::Public && currentVersion == QStringLiteral("3")
-        && (needsWorkV3Upgrade(connection) || needsTagLanguageUpgrade(connection));
+        && (needsWorkV3Upgrade(connection) || needsTagLanguageUpgrade(connection)
+            || needsTagTypeLanguageUpgrade(connection));
     if (currentVersion == requiredVersion(kind) && !completePublicV3) {
         return validateCurrentSchema(connection, kind, errorMessage);
     }
@@ -298,10 +319,13 @@ bool SchemaManager::migrateToCurrent(SqliteConnection &connection, DatabaseKind 
         Transaction transaction(connection.database());
         if (!transaction.isActive())
             return setError(errorMessage, transaction.errorString());
-        if (connection.schemaVersion(errorMessage) == QStringLiteral("2")
-            && !SqlScriptRunner::executeResource(connection.database(),
-                   QStringLiteral(":/sql/public/v2-v3/migration.sql"), errorMessage))
-            return false;
+        if (connection.schemaVersion(errorMessage) == QStringLiteral("2")) {
+            if (!SqlScriptRunner::executeResource(connection.database(),
+                    QStringLiteral(":/sql/public/v2-v3/migration.sql"), errorMessage)
+                || !SqlScriptRunner::executeResource(connection.database(),
+                    QStringLiteral(":/sql/tag-type-translations.sql"), errorMessage))
+                return false;
+        }
         const auto columns = connection.database().record(QStringLiteral("work"));
         QSqlQuery addColumn(connection.database());
         for (const QString &column : workV3Columns()) {
@@ -313,6 +337,17 @@ bool SchemaManager::migrateToCurrent(SqliteConnection &connection, DatabaseKind 
             && !addColumn.exec(QStringLiteral(
                 "ALTER TABLE tag ADD COLUMN name_language TEXT CHECK (name_language IN ('zh_CN', 'zh_TW', 'ja', 'ko'))")))
             return setError(errorMessage, addColumn.lastError().text());
+        if (needsTagTypeLanguageUpgrade(connection)) {
+            const auto typeColumns = connection.database().record(QStringLiteral("tag_type"));
+            for (const QString &column : tagTypeLanguageColumns()) {
+                if (!typeColumns.contains(column)
+                    && !addColumn.exec(QStringLiteral("ALTER TABLE tag_type ADD COLUMN %1 TEXT").arg(column)))
+                    return setError(errorMessage, addColumn.lastError().text());
+            }
+            if (!SqlScriptRunner::executeResource(connection.database(),
+                    QStringLiteral(":/sql/tag-type-translations.sql"), errorMessage))
+                return false;
+        }
         if (!validateCurrentSchema(connection, kind, errorMessage))
             return false;
         return transaction.commit() || setError(errorMessage, transaction.errorString());

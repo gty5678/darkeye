@@ -218,6 +218,7 @@ qt_add_executable(darkeye_startup_tests
     ../apps/desktop/Application.cpp
     ../apps/desktop/Application.h)
 target_link_libraries(darkeye_startup_tests PRIVATE
+    darkeye::cover_maker
     darkeye::desktop_ui
     darkeye::ui
     darkeye::bridge

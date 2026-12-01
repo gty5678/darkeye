@@ -2,7 +2,6 @@
 #include "cover_maker/CoverEditor.h"
 #include <QCoreApplication>
 #include <QFileDialog>
-#include <QHBoxLayout>
 #include <QLabel>
 #include <QMessageBox>
 #include <QPainter>
@@ -18,10 +17,12 @@ namespace darkeye::cover_maker {
 SleeveEditor::SleeveEditor(QWidget *parent, bool saveToWork) : QWidget(parent)
 {
     auto *root = new QVBoxLayout(this);
-    m_editor = new CoverEditor(nullptr, true); m_editor->setObjectName(QStringLiteral("sleeveComposition"));
+    root->setContentsMargins(0, 0, 0, 0);
+    m_sidebar = new QVBoxLayout;
+    m_editor = new CoverEditor(this, true, m_sidebar);
+    m_editor->setObjectName(QStringLiteral("sleeveComposition"));
     root->addWidget(m_editor, 1);
     connect(m_editor, &CoverEditor::compositionChanged, this, [this] { if (!m_loading) refresh(); });
-    auto *actions = new QHBoxLayout;
     auto *exportButton = new QPushButton(QStringLiteral("导出 PNG…"));
     exportButton->setObjectName(QStringLiteral("sleeveExport"));
     exportButton->setVisible(!saveToWork);
@@ -30,20 +31,18 @@ SleeveEditor::SleeveEditor(QWidget *parent, bool saveToWork) : QWidget(parent)
         : QStringLiteral("应用"));
     m_apply=apply;
     apply->setObjectName(QStringLiteral("sleeveApply"));
-    auto *title = new QLabel(QStringLiteral("封套制作器"));
-    QFont titleFont = title->font(); titleFont.setPointSize(18); titleFont.setBold(true); title->setFont(titleFont);
-    actions->addWidget(title); actions->addStretch();
     auto *guides = new QCheckBox(QStringLiteral("显示参考线与区域名"));
     guides->setObjectName(QStringLiteral("showSleeveGuides"));
     guides->setChecked(true);
     connect(guides, &QCheckBox::toggled, m_editor, &CoverEditor::setGuidesVisible);
-    actions->addWidget(guides);
+    m_sidebar->addWidget(guides);
     auto *background = new QPushButton(QStringLiteral("画布底色…"));
-    background->setObjectName(QStringLiteral("sleeveBackground"));actions->addWidget(background);
+    background->setObjectName(QStringLiteral("sleeveBackground"));
+    m_sidebar->addWidget(background);
     connect(background,&QPushButton::clicked,m_editor,&CoverEditor::chooseBackgroundColor);
     auto *settings = new QPushButton(QStringLiteral("画布设置…"));
     settings->setObjectName(QStringLiteral("sleeveSettings"));
-    actions->addWidget(settings);
+    m_sidebar->addWidget(settings);
     connect(settings, &QPushButton::clicked, this, [this] {
         QDialog dialog(this); dialog.setObjectName(QStringLiteral("sleeveSettingsDialog"));
         dialog.setWindowTitle(QStringLiteral("画布设置"));
@@ -87,7 +86,9 @@ SleeveEditor::SleeveEditor(QWidget *parent, bool saveToWork) : QWidget(parent)
         resizeCoverCanvas(d.composition, d.outputSize());
         setDocument(d,false);
     });
-    actions->addWidget(exportButton); actions->addWidget(apply); root->insertLayout(0, actions);
+    m_sidebar->addWidget(exportButton);
+    m_sidebar->addWidget(apply);
+    m_sidebar->addStretch();
     connect(exportButton, &QPushButton::clicked, this, [this] {
         auto path = QFileDialog::getSaveFileName(this, QStringLiteral("导出完整封套"), QStringLiteral("sleeve.png"), QStringLiteral("PNG (*.png)"));
         if (path.isEmpty()) return;
@@ -100,11 +101,20 @@ SleeveEditor::SleeveEditor(QWidget *parent, bool saveToWork) : QWidget(parent)
         if (image.isNull()) QMessageBox::warning(this, QStringLiteral("合成失败"), QStringLiteral("请检查尺寸或可用内存。"));
         else emit applyRequested(image);
     });
+    m_document.unified = true;
+    m_document.composition.editableImageLayers = true;
+    m_document.composition.editableTextLayers = true;
+    m_document.composition.showImagePlaceholders = false;
     setDocument(m_document);
 }
 void SleeveEditor::addImage(const QString &path)
 {
     m_editor->addImages({path});
+}
+
+void SleeveEditor::addAssetStrip(QWidget *strip)
+{
+    m_sidebar->insertWidget(m_sidebar->count() - 1, strip, 1);
 }
 
 void SleeveEditor::setApplyVisible(bool visible) {m_apply->setVisible(visible);}

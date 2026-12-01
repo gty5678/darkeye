@@ -310,14 +310,25 @@ void PersonInfoPanel::rebuildNames(const PersonDetails &details)
     const PersonName primary = details.names.isEmpty() ? PersonName{} : details.names.first();
     const QString japaneseName = primary.japanese.trimmed();
     const bool isActress = details.kind == PersonKind::Actress;
-    const QString headline = primary.displayName(settings::activeInterfaceLocale());
+    const QString locale = settings::activeInterfaceLocale();
+    const QString headline = primary.displayName(locale);
     addName(valueOrDash(headline), isActress && headline == japaneseName && !headline.isEmpty(), true);
-    QStringList secondaryNames{japaneseName, primary.kana.trimmed(), primary.english.trimmed()};
-    secondaryNames.removeAll(headline);
-    secondaryNames.removeAll(QString{});
-    secondaryNames.removeDuplicates();
-    for (const QString &name : secondaryNames)
-        addName(name, isActress && name == japaneseName, false);
+    if (isActress && (locale.isEmpty() || locale == QStringLiteral("zh_CN")
+                      || locale == QStringLiteral("zh_TW")))
+    {
+        addName(valueOrDash(japaneseName), !japaneseName.isEmpty(), false);
+        addName(valueOrDash(primary.english.trimmed()), false, false);
+        addName(valueOrDash(primary.kana.trimmed()), false, false);
+    }
+    else
+    {
+        QStringList secondaryNames{japaneseName, primary.kana.trimmed(), primary.english.trimmed()};
+        secondaryNames.removeAll(headline);
+        secondaryNames.removeAll(QString{});
+        secondaryNames.removeDuplicates();
+        for (const QString &name : secondaryNames)
+            addName(name, isActress && name == japaneseName, false);
+    }
 
     if (details.kind == PersonKind::Actress)
     {

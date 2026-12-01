@@ -223,7 +223,9 @@ public:
         QPainter p(this); p.fillRect(rect(), QColor("#141b25"));
         const QRectF a = area(); paintCover(p, a, doc);
         if (guidesVisible && guides.size() == 2) {
-            p.save(); p.setPen(QPen(QColor("#a4d8ff"),1,Qt::DashLine));
+            const QColor guideColor = qGray(doc.backgroundColor.rgb()) >= 128
+                ? QColor("#356483") : QColor("#a4d8ff");
+            p.save(); p.setPen(QPen(guideColor,1,Qt::DashLine));
             for (qreal position : guides) {
                 const qreal x=a.left()+position*a.width();
                 p.drawLine(QPointF(x,a.top()),QPointF(x,a.bottom()));
@@ -437,23 +439,38 @@ private:
     QPointF last;
 };
 }
-CoverEditor::CoverEditor(QWidget *parent, bool panelMode) : QWidget(parent)
+CoverEditor::CoverEditor(QWidget *parent, bool panelMode) : CoverEditor(parent, panelMode, nullptr)
+{
+}
+
+CoverEditor::CoverEditor(QWidget *parent, bool panelMode, QVBoxLayout *sidebar) : QWidget(parent)
 {
     m_upscale=new UpscaleClient(this);
     m_history=new QUndoStack(this);m_history->setUndoLimit(100);
     auto *root = new QHBoxLayout(this);
     auto *canvas = new Canvas(m_document, this); m_canvas = canvas;
-    auto *canvasColumn = new QVBoxLayout;
     auto *tools = new QHBoxLayout; tools->setContentsMargins(0,0,0,0);
+    auto *history = tools;
+    if (sidebar) {
+        history = new QHBoxLayout;
+        sidebar->addLayout(tools);
+        sidebar->addLayout(history);
+        root->addLayout(sidebar);
+        root->addWidget(canvas, 1);
+    } else {
+        auto *canvasColumn = new QVBoxLayout;
+        canvasColumn->addLayout(tools);
+        canvasColumn->addWidget(canvas, 1);
+        root->addLayout(canvasColumn, 1);
+    }
     auto *undo = new QPushButton(QStringLiteral("撤销"));undo->setObjectName(QStringLiteral("undoCover"));
     auto *redo = new QPushButton(QStringLiteral("重做"));redo->setObjectName(QStringLiteral("redoCover"));
-    tools->addWidget(undo);tools->addWidget(redo);undo->setEnabled(false);redo->setEnabled(false);
+    history->addWidget(undo);history->addWidget(redo);undo->setEnabled(false);redo->setEnabled(false);
     connect(undo,&QPushButton::clicked,this,[this,canvas]{if(canvas->cropping)canvas->finishCrop(false);else m_history->undo();});
     connect(redo,&QPushButton::clicked,this,[this,canvas]{if(canvas->cropping)canvas->finishCrop(false);m_history->redo();});
     connect(m_history,&QUndoStack::canUndoChanged,undo,&QPushButton::setEnabled);connect(m_history,&QUndoStack::canRedoChanged,redo,&QPushButton::setEnabled);
     auto *undoAction=new QAction(QStringLiteral("撤销"),this);connect(undoAction,&QAction::triggered,undo,&QPushButton::click);undoAction->setShortcut(QKeySequence::Undo);undoAction->setShortcutContext(Qt::WidgetWithChildrenShortcut);addAction(undoAction);
     auto *redoAction=new QAction(QStringLiteral("重做"),this);connect(redoAction,&QAction::triggered,redo,&QPushButton::click);redoAction->setShortcuts(QKeySequence::keyBindings(QKeySequence::Redo));redoAction->setShortcutContext(Qt::WidgetWithChildrenShortcut);addAction(redoAction);
-    canvasColumn->addLayout(tools); canvasColumn->addWidget(canvas,1); root->addLayout(canvasColumn,1);
     const auto addTool = [tools, this](QPushButton *button, bool text) {
         QPixmap pixmap(28,28); pixmap.fill(Qt::transparent); QPainter p(&pixmap);
         p.setRenderHint(QPainter::Antialiasing);p.setPen(QPen(palette().color(QPalette::ButtonText),1.8,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
@@ -487,8 +504,14 @@ CoverEditor::CoverEditor(QWidget *parent, bool panelMode) : QWidget(parent)
     auto *layerDown=new QPushButton(QStringLiteral("↓"));layerDown->setObjectName(QStringLiteral("layerDown"));
     auto *layerCopy=new QPushButton(QStringLiteral("复制"));layerCopy->setObjectName(QStringLiteral("duplicateLayer"));
     auto *layerDelete=new QPushButton(QStringLiteral("删除"));layerDelete->setObjectName(QStringLiteral("deleteLayer"));
+    auto *deleteSelectionAction = new QAction(layerDelete->text(), this);
+    deleteSelectionAction->setShortcut(QKeySequence(Qt::Key_Delete));
+    deleteSelectionAction->setShortcutContext(Qt::WidgetWithChildrenShortcut);
+    deleteSelectionAction->setAutoRepeat(false);
+    addAction(deleteSelectionAction);
+    connect(deleteSelectionAction, &QAction::triggered, layerDelete, &QPushButton::click);
     for(auto *button:{layerUp,layerDown,layerCopy,layerDelete})layerRow->addWidget(button);advancedForm->addRow(layerActions);
-    const auto syncLayers=[this,canvas,layers,layerUp,layerDown,layerCopy,layerDelete] {
+    const auto syncLayers=[this,canvas,layers,layerUp,layerDown,layerCopy,layerDelete,deleteSelectionAction] {
         if (!layers->property("handlingTreeChange").toBool()) {
             const QSignalBlocker blocker(layers);
             const int scroll = layers->verticalScrollBar()->value();
@@ -507,6 +530,7 @@ CoverEditor::CoverEditor(QWidget *parent, bool panelMode) : QWidget(parent)
         const bool valid=canvas->selected>=0 || canvas->selectedText>=0;
         const bool editable=valid && canvas->editableSelection() && !canvas->cropping;
         layerUp->setEnabled(editable);layerDown->setEnabled(editable);layerDelete->setEnabled(editable);layerCopy->setEnabled(valid && !canvas->cropping);
+        deleteSelectionAction->setEnabled(editable);
         layers->setEnabled(!canvas->cropping);
     };
     connect(layers,&QTreeWidget::currentItemChanged,this,[canvas,layers](QTreeWidgetItem *item,QTreeWidgetItem *) {
@@ -543,11 +567,13 @@ CoverEditor::CoverEditor(QWidget *parent, bool panelMode) : QWidget(parent)
         else return;emit documentChanged();refresh();
     });
     connect(layerDelete,&QPushButton::clicked,this,[this,canvas]{
-        if(!canvas->editableSelection() || canvas->cropping)return;
+        if(!canvas->editableSelection() || canvas->inInteraction())return;
         if(canvas->selectedText>=0)m_document.textLayers.removeAt(canvas->selectedText);else m_document.imageLayers.removeAt(canvas->selected);
         canvas->selected=canvas->selectedText=-1;emit documentChanged();refresh();
     });
-    auto *snap = new QCheckBox(QStringLiteral("吸附"));snap->setObjectName(QStringLiteral("snapLayers"));snap->setChecked(true);snap->setToolTip(QStringLiteral("拖动时自动吸附，按住 Alt 可暂时关闭"));tools->addWidget(snap);
+    auto *snap = new QCheckBox(QStringLiteral("吸附"));snap->setObjectName(QStringLiteral("snapLayers"));snap->setChecked(true);snap->setToolTip(QStringLiteral("拖动时自动吸附，按住 Alt 可暂时关闭"));
+    if (sidebar) sidebar->addWidget(snap);
+    else tools->addWidget(snap);
     connect(snap,&QCheckBox::toggled,this,[canvas](bool enabled){canvas->snapping=enabled;canvas->snapX=canvas->snapY=-1;canvas->update();});
     auto *alignTarget=new QComboBox;alignTarget->setObjectName(QStringLiteral("alignTarget"));alignTarget->addItems({QStringLiteral("整张画布"),QStringLiteral("封底范围"),QStringLiteral("书脊范围"),QStringLiteral("封面范围")});advancedForm->addRow(QStringLiteral("对齐到"),alignTarget);
     auto *alignment=new QWidget;auto *alignGrid=new QGridLayout(alignment);alignGrid->setContentsMargins(0,0,0,0);
@@ -557,7 +583,7 @@ CoverEditor::CoverEditor(QWidget *parent, bool panelMode) : QWidget(parent)
     auto *properties = new QStackedWidget; properties->setObjectName(QStringLiteral("selectionProperties"));
     auto *emptyPage = new QWidget; emptyPage->setObjectName(QStringLiteral("emptyProperties"));
     auto *emptyLayout = new QVBoxLayout(emptyPage);
-    auto *emptyHint = new QLabel(QStringLiteral("拖入图片，或点击左上角添加文字。\n点击画布中的对象即可编辑。"));emptyHint->setWordWrap(true);
+    auto *emptyHint = new QLabel(QStringLiteral("拖入图片，或点击添加文字按钮。\n点击画布中的对象即可编辑。"));emptyHint->setWordWrap(true);
     emptyLayout->addWidget(emptyHint);emptyLayout->addStretch();
     auto *imagePage = new QWidget; imagePage->setObjectName(QStringLiteral("imageProperties"));
     auto *imagePageLayout = new QVBoxLayout(imagePage);imagePageLayout->setContentsMargins(0,0,0,0);
@@ -777,6 +803,8 @@ CoverEditor::CoverEditor(QWidget *parent, bool panelMode) : QWidget(parent)
     connect(addText, &QPushButton::clicked, this, [this, canvas, reloadTextList, syncImages] {
         canvas->finishCrop(true);
         enableTextLayers(m_document); TextLayer layer;
+        if (qGray(m_document.backgroundColor.rgb()) >= 128)
+            layer.color = Qt::black;
         layer.fontSize = std::max(6, qRound(m_document.outputSize.width() * (m_document.spineText ? .38 : .065)));
         layer.vertical = m_document.spineText;
         layer.z=nextLayerZ(m_document);m_document.textLayers.append(layer); canvas->selectedText = int(m_document.textLayers.size()) - 1;

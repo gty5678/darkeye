@@ -4,6 +4,7 @@
         <file alias="pure-browsing.json">workspace/pure-browsing.json</file>
     </qresource>
     <qresource prefix="/icons">
+        <file alias="logo.ico">logo.ico</file>
         <file alias="logo.svg">icons/logo.svg</file>
     </qresource>
     <qresource prefix="/assets">

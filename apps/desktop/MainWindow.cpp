@@ -113,7 +113,7 @@ public:
 #ifdef Q_OS_WIN
         m_captionStatus = new QLabel(&window);
         m_captionStatus->setObjectName(QStringLiteral("externalServiceStatus"));
-        m_captionStatus->setTextFormat(Qt::RichText);
+        m_captionStatus->setTextFormat(Qt::PlainText);
         m_captionStatus->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
         m_captionStatus->setAttribute(Qt::WA_TransparentForMouseEvents);
         m_captionStatus->hide();
@@ -133,13 +133,8 @@ public:
 private:
     enum class Status { Checking, Available, Unavailable };
 
-    static QString indicator(Status status, bool richText)
+    static QString indicator(Status status)
     {
-        if (richText) {
-            const auto color = status == Status::Available ? QStringLiteral("#24A65A")
-                : status == Status::Unavailable ? QStringLiteral("#DB3B46") : QStringLiteral("#858585");
-            return QStringLiteral("<span style=\"color:%1\">●</span>").arg(color);
-        }
         return status == Status::Available ? QStringLiteral("🟢")
             : status == Status::Unavailable ? QStringLiteral("🔴") : QStringLiteral("⚪");
     }
@@ -151,13 +146,10 @@ private:
         const Status upscaleStatus = upscale == State::Unchecked ? Status::Checking
             : upscale == State::Ready ? Status::Available : Status::Unavailable;
         const QString format = QCoreApplication::translate("Darkeye", "信息 %1  翻译 %2  超分 %3");
-        const QString status = format.arg(indicator(m_collectorStatus, false),
-            indicator(m_translationStatus, false), indicator(upscaleStatus, false));
+        const QString status = format.arg(indicator(m_collectorStatus),
+            indicator(m_translationStatus), indicator(upscaleStatus));
 #ifdef Q_OS_WIN
-        QString richFormat = format.toHtmlEscaped();
-        richFormat.replace(QStringLiteral("  "), QStringLiteral("&nbsp;&nbsp;"));
-        m_captionStatus->setText(richFormat.arg(indicator(m_collectorStatus, true),
-            indicator(m_translationStatus, true), indicator(upscaleStatus, true)));
+        m_captionStatus->setText(status);
         m_captionStatus->setAccessibleName(status);
         positionCaptionStatus();
 #else

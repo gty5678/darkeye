@@ -8,6 +8,7 @@
 #include "editor/project_file_tree.h"
 #include "editor/project_files_panel.h"
 #include "settings/Paths.h"
+#include "ui/layouts/myads/ThemeAdapter.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -106,7 +107,7 @@ void AvPage::lazyLoad()
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
 
-    auto *splitter = new QSplitter(Qt::Horizontal, this);
+    auto *splitter = m_splitter = new QSplitter(Qt::Horizontal, this);
     splitter->setObjectName(QStringLiteral("AvWikiSplitter"));
     splitter->setChildrenCollapsible(false);
     splitter->setHandleWidth(5);
@@ -206,6 +207,13 @@ void AvPage::applyTheme()
                                 from.greenF() * (1 - weight) + to.greenF() * weight,
                                 from.blueF() * (1 - weight) + to.blueF() * weight);
     };
+    const auto dockTheme = myads::dockThemeFromTokens(tokens);
+    const QColor line = dockTheme.splitterLine();
+    const QColor dividerColor = mix(dockTheme.background, line, line.alphaF());
+    m_splitter->setStyleSheet(QStringLiteral(
+        "QSplitter#AvWikiSplitter::handle:horizontal:!hover:!pressed { background-color: %1; }")
+        .arg(dividerColor.name()));
+
     QPalette pagePalette = palette();
     pagePalette.setColor(QPalette::Window, pageBackground);
     setPalette(pagePalette);

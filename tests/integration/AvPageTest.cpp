@@ -16,6 +16,7 @@
 #include <QInputDialog>
 #include <QMimeData>
 #include <QMouseEvent>
+#include <QPainter>
 #include <QScrollBar>
 #include <QSplitter>
 #include <QTabBar>
@@ -305,6 +306,21 @@ void AvPageTest::scrollsInsideChamferedDocumentPanel()
 
     QImage renderedPage(page.size(), QImage::Format_ARGB32_Premultiplied);
     page.render(&renderedPage);
+    const QPoint dividerCenter = handle->mapTo(&page, handle->rect().center());
+    const auto verifyDividerColor = [&](const darkeye::ThemeTokens &currentTokens) {
+        const auto dockTheme = darkeye::myads::dockThemeFromTokens(currentTokens);
+        QImage pixel(1, 1, QImage::Format_ARGB32_Premultiplied);
+        pixel.fill(dockTheme.background);
+        QPainter painter(&pixel);
+        painter.fillRect(pixel.rect(), dockTheme.splitterLine());
+        painter.end();
+        const QColor expected = pixel.pixelColor(0, 0);
+        const QColor actual = renderedPage.pixelColor(dividerCenter);
+        QVERIFY(qAbs(actual.red() - expected.red()) <= 1);
+        QVERIFY(qAbs(actual.green() - expected.green()) <= 1);
+        QVERIFY(qAbs(actual.blue() - expected.blue()) <= 1);
+    };
+    verifyDividerColor(tokens);
     const QRect bounds = page.rect();
     for (const auto &corner : {bounds.topLeft(), bounds.topRight(),
                                bounds.bottomLeft(), bounds.bottomRight()})
@@ -323,6 +339,7 @@ void AvPageTest::scrollsInsideChamferedDocumentPanel()
     const auto dark = themes.currentTokens();
     verifyTabConnection(QColor(dark.pageBackground));
     page.render(&renderedPage);
+    verifyDividerColor(dark);
     QCOMPARE(renderedPage.pixelColor(bounds.topLeft()), QColor(dark.pageBackground));
     const QRect viewport = tree->viewport()->rect();
     const QPoint treeBackground(viewport.center().x(), viewport.bottom() - 2);

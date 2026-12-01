@@ -23,6 +23,9 @@
 #include <QDir>
 #include <QEventLoop>
 #include <QIcon>
+#ifdef Q_OS_WIN
+#include <QIconEngine>
+#endif
 #include <QLocale>
 #include <QMessageBox>
 #include <QFileInfo>
@@ -41,6 +44,44 @@ namespace darkeye {
 
 namespace
 {
+
+const auto logoPath = QStringLiteral(":/icons/logo.svg");
+
+#ifdef Q_OS_WIN
+class WindowsWindowIconEngine final : public QIconEngine
+{
+public:
+    WindowsWindowIconEngine(const QIcon &captionIcon, const QIcon &shellIcon)
+        : m_captionIcon(captionIcon), m_shellIcon(shellIcon)
+    {
+    }
+
+    // Qt paints the expanded title bar directly and requests pixmaps for native window icons.
+    void paint(QPainter *painter, const QRect &rect, QIcon::Mode mode, QIcon::State state) override
+    {
+        m_captionIcon.paint(painter, rect, Qt::AlignCenter, mode, state);
+    }
+
+    QPixmap pixmap(const QSize &size, QIcon::Mode mode, QIcon::State state) override
+    {
+        return m_shellIcon.pixmap(size, 1.0, mode, state);
+    }
+
+    QPixmap scaledPixmap(const QSize &size, QIcon::Mode mode, QIcon::State state, qreal scale) override
+    {
+        return m_shellIcon.pixmap(size, scale, mode, state);
+    }
+
+    QIconEngine *clone() const override
+    {
+        return new WindowsWindowIconEngine(m_captionIcon, m_shellIcon);
+    }
+
+private:
+    QIcon m_captionIcon;
+    QIcon m_shellIcon;
+};
+#endif
 
 QString currentIsoWeek()
 {
@@ -102,8 +143,15 @@ Application::Application(int &argc, char **argv)
     format.setColorSpace(QColorSpace(ThemeService::colorMode()));
     QSurfaceFormat::setDefaultFormat(format);
 #endif
-    m_application.setWindowIcon(QIcon(QStringLiteral(":/icons/logo.svg")));
-    const QPixmap logo(QStringLiteral(":/icons/logo.svg"));
+    QIcon windowIcon(logoPath);
+#ifdef Q_OS_WIN
+    // Use the same small and large icon images as the Windows executable.
+    const QIcon windowsIcon(QStringLiteral(":/icons/logo.ico"));
+    if (!windowsIcon.availableSizes().isEmpty())
+        windowIcon = windowsIcon;
+#endif
+    m_application.setWindowIcon(windowIcon);
+    const QPixmap logo(logoPath);
     m_splash = std::make_unique<QSplashScreen>(logo);
     m_splash->setAttribute(Qt::WA_TranslucentBackground);
     m_splash->setObjectName(QStringLiteral("startupSplash"));
@@ -174,6 +222,9 @@ int Application::run()
     m_mainWindow = std::make_unique<MainWindow>(
         m_themeService, m_databaseManager.publicConnection().database(),
         m_databaseManager.privateConnection().database(), m_paths);
+#ifdef Q_OS_WIN
+    m_mainWindow->setWindowIcon(QIcon(new WindowsWindowIconEngine(QIcon(logoPath), m_application.windowIcon())));
+#endif
     m_localApiServer = std::make_unique<LocalApiServer>(
         [works = WorkRepository(m_databaseManager.publicConnection().database())](
             const QStringList &normalizedSerials, QString *error)

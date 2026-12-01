@@ -1675,7 +1675,11 @@ void MainWindowSmokeTest::exposesAllPrimaryNavigationPages()
     QCOMPARE(currentWidget()->objectName(), QStringLiteral("ModifyActressPage"));
     const auto dialogs = window.findChildren<QDialog *>();
     QVERIFY(std::ranges::none_of(dialogs, [](const QDialog *dialog) { return dialog->isVisible(); }));
+#ifdef Q_OS_WIN
+    QCOMPARE(window.windowTitle(), QStringLiteral("暗之眼 V%1").arg(QStringLiteral(DARKEYE_VERSION)));
+#else
     QVERIFY(window.windowTitle().startsWith(QStringLiteral("暗之眼 V%1   信息 ").arg(QStringLiteral(DARKEYE_VERSION))));
+#endif
 }
 
 
@@ -1745,7 +1749,7 @@ void MainWindowSmokeTest::titleTracksExternalServiceConnections()
 #ifdef Q_OS_WIN
     auto *captionStatus = window.findChild<QLabel *>(QStringLiteral("externalServiceStatus"));
     QVERIFY(captionStatus);
-    const auto statusText = [captionStatus] { return captionStatus->accessibleName(); };
+    const auto statusText = [captionStatus] { return captionStatus->text(); };
 #else
     const auto statusText = [&window] { return window.windowTitle(); };
 #endif

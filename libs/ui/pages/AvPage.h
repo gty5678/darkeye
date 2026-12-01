@@ -6,6 +6,7 @@
 
 class QLabel;
 class MarkdownEditorWidget;
+class QSplitter;
 class QTimer;
 
 namespace mdedit { class ProjectFileTree; class ProjectFilesPanel; }
@@ -38,6 +39,7 @@ private:
     QString m_currentPath;
     mdedit::ProjectFileTree *m_tree = nullptr;
     mdedit::ProjectFilesPanel *m_filesPanel = nullptr;
+    QSplitter *m_splitter = nullptr;
     QWidget *m_filesFrame = nullptr;
     MarkdownEditorWidget *m_editor = nullptr;
     QWidget *m_documentPanel = nullptr;

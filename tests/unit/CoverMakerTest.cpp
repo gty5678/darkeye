@@ -93,12 +93,21 @@ private slots:
         const auto url=qEnvironmentVariable("DARKEYE_SR_TEST_URL");
         if(url.isEmpty())QSKIP("Set DARKEYE_SR_TEST_URL to test a running SRkit instance");
         UpscaleClient client;QSignalSpy done(&client,&UpscaleClient::completed),failed(&client,&UpscaleClient::failed);
-        QImage image(16,12,QImage::Format_ARGB32);image.fill(QColor(100,70,40,97));
-        client.start(QUrl(url),qEnvironmentVariable("DARKEYE_SR_TEST_TOKEN"),image);
-        QTRY_VERIFY_WITH_TIMEOUT(!client.busy(),240000);
-        QVERIFY2(failed.isEmpty(),failed.isEmpty()?"":qPrintable(failed[0][0].toString()));
-        QCOMPARE(done.count(),1);const auto result=qvariant_cast<QImage>(done[0][0]);
-        QCOMPARE(result.size(),QSize(32,24));QCOMPARE(qAlpha(result.pixel(0,0)),97);
+        // With a large image, set QTEST_FUNCTION_TIMEOUT above the request deadline.
+        const QString imagePath = qEnvironmentVariable("DARKEYE_SR_TEST_IMAGE");
+        QImage image(16, 12, QImage::Format_ARGB32);
+        image.fill(QColor(100, 70, 40, 97));
+        if (!imagePath.isEmpty())
+            QVERIFY2(image.load(imagePath), qPrintable(imagePath));
+
+        client.start(QUrl(url), qEnvironmentVariable("DARKEYE_SR_TEST_TOKEN"), image);
+        QTRY_VERIFY_WITH_TIMEOUT(!client.busy(), imagePath.isEmpty() ? 240000 : 12 * 60 * 1000);
+        QVERIFY2(failed.isEmpty(), failed.isEmpty() ? "" : qPrintable(failed[0][0].toString()));
+        QCOMPARE(done.count(), 1);
+        const auto result = qvariant_cast<QImage>(done[0][0]);
+        QCOMPARE(result.size(), image.size() * 2);
+        if (imagePath.isEmpty())
+            QCOMPARE(qAlpha(result.pixel(0, 0)), 97);
     }
     void upscaleManagedService() {
         const auto executable = qEnvironmentVariable("DARKEYE_SR_TEST_EXECUTABLE");
@@ -149,13 +158,17 @@ private slots:
     void upscaleHttpContract_data() {
         QTest::addColumn<int>("status");QTest::addColumn<bool>("wrongSize");
         QTest::newRow("png")<<200<<false;QTest::newRow("bad-size")<<200<<true;QTest::newRow("service-error")<<503<<false;
+        QTest::newRow("service-timeout") << 504 << false;
     }
     void upscaleHttpContract() {
         QFETCH(int,status);QFETCH(bool,wrongSize);
         QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost));QByteArray request;
         QImage result(wrongSize?QSize(3,3):QSize(24,16),QImage::Format_ARGB32);result.fill(Qt::green);
         QByteArray body;QBuffer buffer(&body);buffer.open(QIODevice::WriteOnly);QVERIFY(result.save(&buffer,"PNG"));
-        if(status!=200)body=R"({"error":{"code":503,"message":"Engine unavailable"}})";
+        if (status == 503)
+            body = R"({"error":{"code":503,"message":"Engine unavailable"}})";
+        if (status == 504)
+            body = R"({"error":{"code":504,"message":"Inference timed out"}})";
         connect(&server,&QTcpServer::newConnection,this,[&]{
             auto *socket=server.nextPendingConnection();
             connect(socket,&QTcpSocket::readyRead,this,[&,socket]{
@@ -174,7 +187,14 @@ private slots:
         QVERIFY(request.contains("name=\"image\""));QVERIFY(!request.contains("name=\"scale\""));QVERIFY(!request.contains("name=\"mode\""));
         QCOMPARE(request.toLower().count("content-disposition: form-data;"),1);
         if(status==200 && !wrongSize){QCOMPARE(done.count(),1);QCOMPARE(failed.count(),0);QCOMPARE(qvariant_cast<QImage>(done[0][0]),result);}
-        else{QCOMPARE(done.count(),0);QCOMPARE(failed.count(),1);if(status==503)QCOMPARE(failed[0][0].toString(),QStringLiteral("Engine unavailable"));}
+        else {
+            QCOMPARE(done.count(), 0);
+            QCOMPARE(failed.count(), 1);
+            if (status == 503)
+                QCOMPARE(failed[0][0].toString(), QStringLiteral("Engine unavailable"));
+            if (status == 504)
+                QCOMPARE(failed[0][0].toString(), QStringLiteral("超分服务处理超时，请缩小图片后重试。"));
+        }
     }
     void upscaleEditorPreservesLayoutAndUndo_data() {
         QTest::addColumn<bool>("editWhileWaiting");

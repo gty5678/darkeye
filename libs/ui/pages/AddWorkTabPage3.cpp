@@ -1629,11 +1629,11 @@ QWidget *AddWorkTabPage3::createCoverEditor(qint64 workId, std::function<void()>
     auto *page = new QWidget;
     page->setObjectName(QStringLiteral("WorkCustomCoverPage"));
     page->setWindowTitle(QCoreApplication::translate("Darkeye", "制作封面 · %1").arg(work->serialNumber));
-    auto *layout = new QVBoxLayout(page);
+    auto *layout = new QHBoxLayout(page);
     auto *editor = new SleeveEditor(page, true);
     editor->setDocument(document);
-    layout->addWidget(editor, 1);
     layout->addWidget(createCoverAssetStrip(*editor, *work, *assetFiles));
+    layout->addWidget(editor, 1);
     connect(editor, &SleeveEditor::applyRequested, page,
             [source = QPointer(this), page, work = *work, storagePath,
              databasePath = m_database.databaseName(), coverDirectory = m_coverDirectory,
@@ -1663,14 +1663,16 @@ QWidget *AddWorkTabPage3::createCoverAssetStrip(cover_maker::SleeveEditor &edito
 
     auto *scroll = new QScrollArea(strip);
     scroll->setWidgetResizable(true);
-    scroll->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     scroll->setFrameShape(QFrame::NoFrame);
+    constexpr int tileWidth = 132;
+    strip->setFixedWidth(tileWidth + scroll->style()->pixelMetric(QStyle::PM_ScrollBarExtent, nullptr, scroll));
     auto *content = new QWidget(scroll);
-    auto *row = new QHBoxLayout(content);
-    row->setContentsMargins(0, 0, 0, 0);
-    row->setSizeConstraint(QLayout::SetMinimumSize);
+    auto *column = new QVBoxLayout(content);
+    column->setContentsMargins(0, 0, 0, 0);
+    column->setSizeConstraint(QLayout::SetMinimumSize);
     scroll->setWidget(content);
-    layout->addWidget(scroll);
+    layout->addWidget(scroll, 1);
 
     int assetCount = 0;
     const auto addAsset = [&](const QString &label, const QString &path, const QUrl &remote = {}) {
@@ -1678,7 +1680,7 @@ QWidget *AddWorkTabPage3::createCoverAssetStrip(cover_maker::SleeveEditor &edito
         button->setObjectName(QStringLiteral("WorkCoverAsset"));
         button->setAccessibleName(label);
         button->setAutoDefault(false);
-        button->setFixedSize(132, 94);
+        button->setFixedSize(tileWidth, 94);
         auto *tile = new QVBoxLayout(button);
         tile->setContentsMargins(6, 5, 6, 5);
         tile->setSpacing(2);
@@ -1692,7 +1694,7 @@ QWidget *AddWorkTabPage3::createCoverAssetStrip(cover_maker::SleeveEditor &edito
         caption->setAlignment(Qt::AlignCenter);
         caption->setAttribute(Qt::WA_TransparentForMouseEvents);
         tile->addWidget(caption);
-        row->addWidget(button, 0, Qt::AlignTop);
+        column->addWidget(button, 0, Qt::AlignLeft);
         const int index = ++assetCount;
         if (!path.isEmpty())
         {
@@ -1758,11 +1760,11 @@ QWidget *AddWorkTabPage3::createCoverAssetStrip(cover_maker::SleeveEditor &edito
     {
         scroll->hide();
         layout->addWidget(new QLabel(QCoreApplication::translate("Darkeye", "暂无素材"), strip));
+        layout->addStretch();
     }
     else
     {
-        scroll->setFixedHeight(94 + scroll->style()->pixelMetric(QStyle::PM_ScrollBarExtent, nullptr, scroll));
-        row->addStretch();
+        column->addStretch();
     }
     return strip;
 }

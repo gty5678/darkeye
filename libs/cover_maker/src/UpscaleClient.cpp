@@ -17,6 +17,8 @@
 namespace darkeye::cover_maker {
 namespace {
 constexpr qsizetype maxResponse = 256 * 1024 * 1024;
+// Allow SRkit's 10-minute HAT inference limit plus queueing and image encoding.
+constexpr int upscaleTransferTimeoutMs = 12 * 60 * 1000;
 const auto urlSetting = QStringLiteral("coverMaker/srUrl");
 std::optional<QPair<QString, QString>> sessionConfiguration;
 }
@@ -78,7 +80,7 @@ void UpscaleClient::start(const QUrl &url,const QString &token,const QImage &ima
     auto *multipart=new QHttpMultiPart(QHttpMultiPart::FormDataType);
     QHttpPart file;file.setHeader(QNetworkRequest::ContentDispositionHeader,QStringLiteral("form-data; name=\"image\"; filename=\"image.png\""));
     file.setHeader(QNetworkRequest::ContentTypeHeader,QStringLiteral("image/png"));file.setBody(png);multipart->append(file);
-    const auto request = upscaleRequest(url, 240000, token);
+    const auto request = upscaleRequest(url, upscaleTransferTimeoutMs, token);
     m_data.clear();m_cancelled=false;m_tooLarge=false;m_expected={image.width()*2,image.height()*2};
     auto *reply=m_network->post(request,multipart);multipart->setParent(reply);m_reply=reply;
     connect(reply,&QNetworkReply::readyRead,this,[this,reply]{
@@ -92,6 +94,15 @@ void UpscaleClient::start(const QUrl &url,const QString &token,const QImage &ima
         reply->deleteLater();m_reply=nullptr;emit busyChanged(false);
         if(cancelled)return;
         if(tooLarge){emit failed(QStringLiteral("超分返回数据超过限制。"));return;}
+        if (status == 504) {
+            emit failed(QStringLiteral("超分服务处理超时，请缩小图片后重试。"));
+            return;
+        }
+        if (status == 0 && (error == QNetworkReply::TimeoutError
+                           || error == QNetworkReply::OperationCanceledError)) {
+            emit failed(QStringLiteral("等待超分服务响应超时，请检查服务状态后重试。"));
+            return;
+        }
         if(error!=QNetworkReply::NoError || status!=200) {
             const auto object=QJsonDocument::fromJson(data).object();const QString message=object.value(QStringLiteral("error")).toObject().value(QStringLiteral("message")).toString();
             emit failed(message.isEmpty()?QStringLiteral("超分请求失败（HTTP %1）：%2").arg(status).arg(errorString):message);return;

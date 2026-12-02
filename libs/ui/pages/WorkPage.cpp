@@ -23,7 +23,8 @@ WorkPage::WorkPage(QSqlDatabase database, ThemeService &themeService,
     : LazyWidget(parent), m_themeService(themeService), m_database(database),
       m_repository(std::move(database)),
       m_coverDirectory(std::move(coverDirectory)),
-      m_filter(filter ? filter : new WorkFilter(m_database, std::move(privateDatabase), themeService, this))
+      m_filter(filter ? filter : new WorkFilter(m_database, std::move(privateDatabase), themeService,
+                                                this, {}, m_coverDirectory))
 {
 }
 
@@ -206,7 +207,7 @@ void WorkPage::loadCardPage(quint64 request, int pageIndex, int pageSize)
         SqliteConnection connection;
         if (connection.open(databasePath, true, &result.error)) {
             const WorkRepository repository(connection.database());
-            result.search = filters ? filters->resolve(&result.error) : appliedSearch;
+            result.search = filters ? filters->resolve(connection.database(), &result.error) : appliedSearch;
             if (promise.isCanceled()) return;
             if (filters && result.error.isEmpty()) {
                 result.total = repository.count(result.search, &result.error);

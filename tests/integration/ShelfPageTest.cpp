@@ -1232,16 +1232,48 @@ void ShelfPageTest::routeJumpReplacesAnAlreadyExpandedWork()
     QCOMPARE(view->cameraTargetX(), jumpedCameraX);
     QCOMPARE(view->cameraX(), jumpedCameraX);
     QVERIFY(page.showWork(secondId));
-    QTRY_COMPARE(view->expandedWorkCode(), secondSerial);
+    QTRY_COMPARE(page.expandedWorkId(), secondId);
 
     auto updated = repository.findById(secondId, &error);
     QVERIFY(updated.has_value());
     updated->chineseTitle = QStringLiteral("采集后的新标题");
     QVERIFY(repository.updateDetails(*updated, &error));
+    QSignalSpy expandedChanged(&page, &darkeye::ShelfPage::expandedWorkChanged);
     page.refreshFromWorkspace(false, false);
-    QTRY_COMPARE(view->expandedWorkTitle(), updated->chineseTitle);
-    QTRY_COMPARE(view->currentWorkId(), secondId);
-    QTRY_COMPARE(view->expandedWorkCode(), secondSerial);
+    QCOMPARE(view->expandedWorkTitle(), updated->chineseTitle);
+    QCOMPARE(page.expandedWorkId(), secondId);
+    QCOMPARE(view->expandedWorkCode(), secondSerial);
+    QVERIFY(expandedChanged.isEmpty());
+
+    scene->toggleOpen();
+    QCOMPARE(page.expandedWorkId(), 0);
+    page.refreshFromWorkspace(false, false);
+    QCOMPARE(page.focusedWorkId(), secondId);
+    QCOMPARE(page.expandedWorkId(), 0);
+
+    scene->returnToShelf();
+    QTRY_COMPARE(page.currentWorkId(), 0);
+    const auto cameraX = view->cameraX();
+    const auto cameraTargetX = view->cameraTargetX();
+    page.refreshFromWorkspace(false, false);
+    QCOMPARE(page.currentWorkId(), 0);
+    QCOMPARE(view->cameraX(), cameraX);
+    QCOMPARE(view->cameraTargetX(), cameraTargetX);
+
+    auto *titleFilter = findWorkFilterControl<QLineEdit>(page, "WorkTitleFilter");
+    QVERIFY(titleFilter);
+    titleFilter->setText(updated->chineseTitle);
+    QVERIFY(page.showWork(secondId));
+    QTRY_COMPARE(page.expandedWorkId(), secondId);
+    updated->chineseTitle = QStringLiteral("移出筛选结果的新标题");
+    QVERIFY(repository.updateDetails(*updated, &error));
+    page.refreshFromWorkspace(false, false);
+    QVERIFY(page.filteredWorks().isEmpty());
+    QCOMPARE(page.expandedWorkId(), secondId);
+    QCOMPARE(view->expandedWorkTitle(), updated->chineseTitle);
+    scene->returnToShelf();
+    QTRY_COMPARE(page.currentWorkId(), 0);
+    QCOMPARE(scene->itemCount(), 0);
 }
 
 void ShelfPageTest::routeJumpKeepsExcludedWorksOutOfResults_data()

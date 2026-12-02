@@ -1108,6 +1108,14 @@
         <translation>ローカル動画あり</translation>
     </message>
     <message>
+        <source>原生小图</source>
+        <translation>元画像（小）</translation>
+    </message>
+    <message>
+        <source>原生大图</source>
+        <translation>元画像（大）</translation>
+    </message>
+    <message>
         <source>随机顺序</source>
         <translation>ランダム順</translation>
     </message>
@@ -1176,8 +1184,8 @@
         <translation>フィルターをクリア</translation>
     </message>
     <message>
-        <source>选择公共库、收藏、观看记录或本地视频范围</source>
-        <translation>公開ライブラリ、お気に入り、視聴記録、ローカル動画から範囲を選択します</translation>
+        <source>选择作品范围。原生大图的长边至少为 1600 像素</source>
+        <translation>作品の範囲を選択します。大きい元画像は長辺が1600ピクセル以上です。</translation>
     </message>
     <message>
         <source>范围</source>

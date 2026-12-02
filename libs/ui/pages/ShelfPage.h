@@ -57,7 +57,7 @@ signals:
 
 private:
     void lazyLoad() override;
-    void refreshData();
+    void refreshData(bool preserveView = false);
 
     QSqlDatabase m_database;
     QSqlDatabase m_privateDatabase;

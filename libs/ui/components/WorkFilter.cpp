@@ -14,12 +14,14 @@
 #include "database/repositories/WorkRepository.h"
 #include "settings/Settings.h"
 #include "ui/components/WorkTagSelector.h"
+#include "utils/MediaUtils.h"
 
 #include <QComboBox>
 #include <QCoreApplication>
 #include <QEvent>
 #include <QFormLayout>
 #include <QHBoxLayout>
+#include <QImageReader>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMetaObject>
@@ -38,6 +40,7 @@ namespace darkeye
 namespace
 {
 const QString initialDefaultTagName = QStringLiteral("绿色封面");
+constexpr int largeOriginalCoverMinPixels = 1600;
 
 class WorkFilterScrollArea final : public QScrollArea
 {
@@ -78,9 +81,10 @@ void populateSelector(MakerSelector *selector, const QList<NamedIdOption> &optio
 }
 
 WorkFilter::WorkFilter(QSqlDatabase database, QSqlDatabase privateDatabase,
-                       ThemeService &themeService, QWidget *parent, QString settingsFile)
+                       ThemeService &themeService, QWidget *parent, QString settingsFile, QString coverDirectory)
     : LazyWidget(parent), m_themeService(themeService), m_database(std::move(database)),
-      m_privateDatabase(std::move(privateDatabase)), m_settingsFile(std::move(settingsFile))
+      m_privateDatabase(std::move(privateDatabase)), m_settingsFile(std::move(settingsFile)),
+      m_coverDirectory(std::move(coverDirectory))
 {
 }
 
@@ -91,6 +95,8 @@ void WorkFilter::setupScopeSelector(QComboBox &selector, int initialScope)
     selector.addItem(QCoreApplication::translate("Darkeye", "收藏未观看"), static_cast<int>(Scope::UnwatchedFavorites));
     selector.addItem(QCoreApplication::translate("Darkeye", "已撸过"), static_cast<int>(Scope::Watched));
     selector.addItem(QCoreApplication::translate("Darkeye", "本地有视频"), static_cast<int>(Scope::LocalVideo));
+    selector.addItem(QCoreApplication::translate("Darkeye", "原生小图"), static_cast<int>(Scope::SmallOriginalCover));
+    selector.addItem(QCoreApplication::translate("Darkeye", "原生大图"), static_cast<int>(Scope::LargeOriginalCover));
 
     const int index = selector.findData(initialScope);
     selector.setCurrentIndex(index >= 0 ? index : selector.findData(static_cast<int>(Scope::Public)));
@@ -363,7 +369,7 @@ void WorkFilter::buildUi()
     m_scopeSelector->setProperty("compactFilter", true);
     m_scopeSelector->setProperty("workControlId", QStringLiteral("WorkScopeSelector"));
     setupScopeSelector(*m_scopeSelector, appSettings.workFilterInitialScope);
-    m_scopeSelector->setToolTip(QCoreApplication::translate("Darkeye", "选择公共库、收藏、观看记录或本地视频范围"));
+    m_scopeSelector->setToolTip(QCoreApplication::translate("Darkeye", "选择作品范围。原生大图的长边至少为 1600 像素"));
     addFilter(filters, QCoreApplication::translate("Darkeye", "范围"), m_scopeSelector);
     addFilter(filters, QCoreApplication::translate("Darkeye", "排序"), m_sortSelector);
     addFilter(filters, QCoreApplication::translate("Darkeye", "番号"), m_serialFilter);
@@ -581,7 +587,7 @@ WorkSortOrder WorkFilter::selectedSortOrder() const
 
 WorkSearch WorkFilter::search() const
 {
-    return searchRequest().resolve();
+    return searchRequest().resolve(m_database);
 }
 
 WorkFilter::SearchRequest WorkFilter::searchRequest() const
@@ -604,15 +610,33 @@ WorkFilter::SearchRequest WorkFilter::searchRequest() const
     if (search.tagIds.isEmpty() && m_routeTagId > 0) search.tagIds.append(m_routeTagId);
     search.order = selectedSortOrder();
     return {std::move(search), static_cast<Scope>(m_scopeSelector->currentData().toInt()),
-            m_privateDatabase.databaseName()};
+            m_privateDatabase.databaseName(), m_coverDirectory};
 }
 
-WorkSearch WorkFilter::SearchRequest::resolve(QString *error) const
+bool WorkFilter::SearchRequest::usesPrivateDatabase() const
+{
+    return scope == Scope::Favorites || scope == Scope::UnwatchedFavorites || scope == Scope::Watched;
+}
+
+WorkSearch WorkFilter::SearchRequest::resolve(const QSqlDatabase &publicDatabase, QString *error) const
 {
     WorkSearch search = filters;
     search.requireLocalVideo = scope == Scope::LocalVideo;
-    search.restrictToIncludedWorkIds =
-        scope == Scope::Favorites || scope == Scope::UnwatchedFavorites || scope == Scope::Watched;
+    if (scope == Scope::SmallOriginalCover || scope == Scope::LargeOriginalCover) {
+        const bool matchLarge = scope == Scope::LargeOriginalCover;
+        search.includedWorkIds = WorkRepository(publicDatabase).matchingOriginalCoverWorkIds(
+            search, [this, matchLarge](const QString &imageUrl) {
+                QImageReader reader(utils::preferredCoverPath(coverDirectory, imageUrl, {}));
+                QSize size = reader.size();
+                if (size.isEmpty() && reader.canRead()) size = reader.read().size();
+                if (size.isEmpty()) return false;
+                const bool isLarge = qMax(size.width(), size.height()) >= largeOriginalCoverMinPixels;
+                return isLarge == matchLarge;
+            }, error);
+        search.restrictToIncludedWorkIds = true;
+        return search;
+    }
+    search.restrictToIncludedWorkIds = usesPrivateDatabase();
     if (!search.restrictToIncludedWorkIds) return search;
 
     SqliteConnection connection;
@@ -624,6 +648,8 @@ WorkSearch WorkFilter::SearchRequest::resolve(QString *error) const
     case Scope::Watched: search.includedWorkIds = repository.masturbationWorkIds(error); break;
     case Scope::Public:
     case Scope::LocalVideo:
+    case Scope::SmallOriginalCover:
+    case Scope::LargeOriginalCover:
         break;
     }
     return search;

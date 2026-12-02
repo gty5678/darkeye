@@ -24,19 +24,24 @@ class WorkFilter final : public LazyWidget
 
 public:
     enum class Reference { Maker, Label, Series };
-    enum class Scope { Public, Favorites, UnwatchedFavorites, Watched, LocalVideo };
+    enum class Scope {
+        Public, Favorites, UnwatchedFavorites, Watched, LocalVideo, SmallOriginalCover, LargeOriginalCover
+    };
 
     struct SearchRequest
     {
         WorkSearch filters;
         Scope scope;
         QString privateDatabasePath;
+        QString coverDirectory;
 
-        [[nodiscard]] WorkSearch resolve(QString *error = nullptr) const;
+        [[nodiscard]] bool usesPrivateDatabase() const;
+        [[nodiscard]] WorkSearch resolve(const QSqlDatabase &publicDatabase, QString *error = nullptr) const;
     };
 
     WorkFilter(QSqlDatabase database, QSqlDatabase privateDatabase,
-               ThemeService &themeService, QWidget *parent = nullptr, QString settingsFile = {});
+               ThemeService &themeService, QWidget *parent = nullptr, QString settingsFile = {},
+               QString coverDirectory = {});
 
     static void setupScopeSelector(QComboBox &selector, int initialScope);
     static void setupSortSelector(QComboBox &selector, int initialSortOrder);
@@ -74,6 +79,7 @@ private:
     QSqlDatabase m_database;
     QSqlDatabase m_privateDatabase;
     QString m_settingsFile;
+    QString m_coverDirectory;
     std::optional<qint64> m_actorId;
     qint64 m_routeTagId = 0;
     DesignLineEdit *m_searchInput = nullptr;

@@ -130,14 +130,14 @@ WorkSearchClause buildSearchClause(const darkeye::WorkSearch &search)
         }
         else
         {
-            QStringList placeholders;
-            placeholders.fill(QStringLiteral("?"), search.includedWorkIds.size());
-            clause.sql += QStringLiteral(" AND work.work_id IN (%1)")
-                              .arg(placeholders.join(QLatin1Char(',')));
+            // A library-wide filter can exceed SQLite's bound-parameter limit.
+            QJsonArray ids;
             for (const qint64 workId : search.includedWorkIds)
             {
-                clause.values.append(workId);
+                ids.append(workId);
             }
+            clause.sql += QStringLiteral(" AND work.work_id IN (SELECT value FROM json_each(?))");
+            clause.values.append(QString::fromUtf8(QJsonDocument(ids).toJson(QJsonDocument::Compact)));
         }
     }
     if (search.requireLocalVideo)
@@ -519,6 +519,30 @@ QSet<qint64> WorkRepository::matchingWorkIds(const WorkSearch &search) const
 
     QSet<qint64> ids;
     while (query.next()) ids.insert(query.value(0).toLongLong());
+    return ids;
+}
+
+QList<qint64> WorkRepository::matchingOriginalCoverWorkIds(
+    const WorkSearch &search, const std::function<bool(const QString &)> &matches,
+    QString *errorMessage) const
+{
+    const WorkSearchClause clause = buildSearchClause(search);
+    QSqlQuery query(m_database);
+    query.setForwardOnly(true);
+    query.prepare(QStringLiteral("SELECT work.work_id,work.image_url FROM work") + clause.sql
+                  + QStringLiteral(" AND COALESCE(TRIM(work.image_url), '')<>''"));
+    for (const QVariant &value : clause.values) query.addBindValue(value);
+
+    QList<qint64> ids;
+    if (query.exec()) {
+        while (query.next()) {
+            if (matches(query.value(1).toString())) ids.append(query.value(0).toLongLong());
+        }
+    }
+    if (query.lastError().isValid()) {
+        if (errorMessage) *errorMessage = query.lastError().text();
+        return {};
+    }
     return ids;
 }
 

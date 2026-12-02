@@ -16,7 +16,8 @@ ShelfPage::ShelfPage(QSqlDatabase database, QSqlDatabase privateDatabase,
     : LazyWidget(parent), m_database(std::move(database)),
       m_privateDatabase(std::move(privateDatabase)), m_themes(themeService),
       m_coverDirectory(std::move(coverDirectory)), m_fanartDirectory(std::move(fanartDirectory)),
-      m_filter(filter ? filter : new WorkFilter(m_database, m_privateDatabase, themeService, this))
+      m_filter(filter ? filter : new WorkFilter(m_database, m_privateDatabase, themeService,
+                                                this, {}, m_coverDirectory))
 {
     setObjectName(QStringLiteral("ShelfPage"));
 }
@@ -49,7 +50,7 @@ void ShelfPage::lazyLoad()
     connect(m_shelfView, &DvdShelfView::makerRequested, this, &ShelfPage::filterByMaker);
     connect(m_shelfView, &DvdShelfView::labelRequested, this, &ShelfPage::filterByLabel);
     connect(m_shelfView, &DvdShelfView::seriesRequested, this, &ShelfPage::filterBySeries);
-    connect(m_filter, &WorkFilter::changed, this, &ShelfPage::refreshData);
+    connect(m_filter, &WorkFilter::changed, this, [this] { refreshData(); });
     refreshData();
 }
 
@@ -61,18 +62,16 @@ void ShelfPage::refresh()
 
 void ShelfPage::refreshFromWorkspace(bool tagsChanged, bool referencesChanged)
 {
-    initialize();
-    const qint64 workId = currentWorkId();
+    if (!m_shelfView) return;
     if (isAncestorOf(m_filter))
         m_filter->refreshOptions(tagsChanged, referencesChanged);
-    refreshData();
-    if (workId > 0) m_shelfView->openWork(workId);
+    refreshData(true);
 }
 
 void ShelfPage::refreshCurrentFavorite()
 {
     if (!m_shelfView) return;
-    if (m_filter->search().restrictToIncludedWorkIds)
+    if (m_filter->searchRequest().usesPrivateDatabase())
         refreshFromWorkspace(false, false);
     else
         m_shelfView->refreshCurrentFavorite();
@@ -164,18 +163,18 @@ QList<WorkSummary> ShelfPage::filteredWorks() const
     return m_shelfView ? m_shelfView->displayedWorks() : QList<WorkSummary>{};
 }
 
-void ShelfPage::refreshData()
+void ShelfPage::refreshData(bool preserveView)
 {
     QString error;
     SqliteConnection connection;
     if (!connection.open(m_database.databaseName(), true, &error)) return;
-    WorkSearch search = m_filter->search();
+    WorkSearch search = m_filter->searchRequest().resolve(connection.database(), &error);
     // The 3D scene virtualizes the submitted items while keeping the full result set.
     search.limit = 0;
     search.offset = 0;
     const auto works = WorkRepository(connection.database()).search(search, &error);
     if (!error.isEmpty()) return;
-    m_shelfView->setWorks(works);
+    m_shelfView->setWorks(works, preserveView);
     m_filter->updateCount(works.size());
     emit graphContextChanged();
     emit filteredWorksChanged();

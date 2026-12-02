@@ -1108,6 +1108,14 @@
         <translation>本機有影片</translation>
     </message>
     <message>
+        <source>原生小图</source>
+        <translation>原生小圖</translation>
+    </message>
+    <message>
+        <source>原生大图</source>
+        <translation>原生大圖</translation>
+    </message>
+    <message>
         <source>随机顺序</source>
         <translation>隨機順序</translation>
     </message>
@@ -1176,8 +1184,8 @@
         <translation>清空篩選</translation>
     </message>
     <message>
-        <source>选择公共库、收藏、观看记录或本地视频范围</source>
-        <translation>選擇公共庫、收藏、觀看記錄或本機影片範圍</translation>
+        <source>选择作品范围。原生大图的长边至少为 1600 像素</source>
+        <translation>選擇作品範圍。原生大圖的長邊至少為 1600 像素</translation>
     </message>
     <message>
         <source>范围</source>

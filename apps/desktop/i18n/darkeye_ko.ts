@@ -1108,6 +1108,14 @@
         <translation>로컬 동영상 있음</translation>
     </message>
     <message>
+        <source>原生小图</source>
+        <translation>원본 소형 이미지</translation>
+    </message>
+    <message>
+        <source>原生大图</source>
+        <translation>원본 대형 이미지</translation>
+    </message>
+    <message>
         <source>随机顺序</source>
         <translation>무작위 순서</translation>
     </message>
@@ -1176,8 +1184,8 @@
         <translation>필터 지우기</translation>
     </message>
     <message>
-        <source>选择公共库、收藏、观看记录或本地视频范围</source>
-        <translation>공용 라이브러리, 즐겨찾기, 시청 기록, 로컬 동영상 중 범위를 선택합니다</translation>
+        <source>选择作品范围。原生大图的长边至少为 1600 像素</source>
+        <translation>작품 범위를 선택합니다. 대형 원본 이미지의 긴 변은 1600픽셀 이상입니다.</translation>
     </message>
     <message>
         <source>范围</source>

@@ -45,6 +45,7 @@
 #include "dvd_scene/DvdModelAsset.h"
 #include <QtMath>
 
+#include <algorithm>
 #include <cmath>
 
 namespace darkeye
@@ -372,25 +373,38 @@ void DvdShelfView::bindTheme(ThemeService &themes)
     connect(&themes, &ThemeService::themeChanged, this, apply);
 }
 
-void DvdShelfView::setWorks(const QList<WorkSummary> &works)
+void DvdShelfView::setWorks(const QList<WorkSummary> &works, bool preserveView)
 {
-    m_settingWorks=true;
-    m_returnCameraX.reset();
-    m_pendingOpen.clear();
-    m_pendingHistoryIndex.reset();
-    m_scene->setItems({});
+    const bool wasEmpty = m_scene->itemCount() == 0;
+    if (!preserveView) {
+        m_settingWorks = true;
+        m_returnCameraX.reset();
+        m_pendingOpen.clear();
+        m_pendingHistoryIndex.reset();
+        m_scene->setItems({});
+        m_useInitialCamera = true;
+        clearExpandedMeta();
+        hideOverlays();
+    }
+
     m_temporaryWorks.clear();
-    m_works=works;
-    m_useInitialCamera=true;
-    clearExpandedMeta();
-    hideOverlays();
+    m_works = works;
+    const auto selectedId = currentWorkId();
+    if (preserveView && selectedId > 0 && std::none_of(works.cbegin(), works.cend(),
+            [selectedId](const WorkSummary &work) { return work.id == selectedId; })) {
+        // Keep the selected case in the scene until it is put back, even if
+        // the edit moved it out of the current filter.
+        if (const auto work = findShelfWork(selectedId)) m_temporaryWorks.append(*work);
+    }
+
     QList<dvd_scene::DvdItemViewModel> items;
-    items.reserve(works.size());
-    for(int i=0;i<works.size();++i) items.append(sceneItem(works[i], i));
+    const int count = m_works.size() + m_temporaryWorks.size();
+    items.reserve(count);
+    for (int i = 0; i < count; ++i) items.append(sceneItem(*workAt(i), i));
     m_scene->setItems(std::move(items));
-    updateInitialCamera();
-    m_settingWorks=false;
-    updateSelection();
+    if (!preserveView || (wasEmpty && m_useInitialCamera)) updateInitialCamera();
+    m_settingWorks = false;
+    if (!preserveView || currentWorkId() > 0) updateSelection();
 }
 
 dvd_scene::DvdItemViewModel DvdShelfView::sceneItem(const WorkSummary &work, int index) const
@@ -974,20 +988,27 @@ int DvdShelfView::ensureHistoryWork(qint64 workId)
     for (int i = 0; i < count; ++i)
         if (workIdAt(i) == workId) return i;
 
+    const auto work = findShelfWork(workId);
+    if (!work) return -1;
+
+    // History may cross filters. Add the target to the 3D scene only.
+    auto items = m_scene->items();
+    items.append(sceneItem(*work, count));
+    if (!m_scene->setItems(std::move(items))) return -1;
+    m_temporaryWorks.append(*work);
+    return count;
+}
+
+std::optional<WorkSummary> DvdShelfView::findShelfWork(qint64 workId) const
+{
     SqliteConnection connection;
-    if (!connection.open(m_database.databaseName(), true)) return -1;
+    if (!connection.open(m_database.databaseName(), true)) return std::nullopt;
     WorkSearch search;
     search.restrictToIncludedWorkIds = true;
     search.includedWorkIds = {workId};
     const auto works = WorkRepository(connection.database()).search(search);
-    if (works.isEmpty()) return -1;
-
-    // History may cross filters. Add the target to the 3D scene only.
-    auto items = m_scene->items();
-    items.append(sceneItem(works.first(), count));
-    if (!m_scene->setItems(std::move(items))) return -1;
-    m_temporaryWorks.append(works.first());
-    return count;
+    if (works.isEmpty()) return std::nullopt;
+    return works.first();
 }
 
 void DvdShelfView::clearTemporaryWorks()

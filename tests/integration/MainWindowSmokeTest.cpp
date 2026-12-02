@@ -174,6 +174,7 @@ private slots:
     void settingsDialogClosesWithoutTitleBar();
     void interfaceLanguageIsPackagedAndSaved();
     void workFilterUsesSavedStartupOptions();
+    void workFilterUsesOriginalCoverDimensions();
     void settingsThemeSwitchPreservesCustomPrimary();
     void workspaceSearchShortcutsOpenBothModes();
     void settingsCommandsOpenExistingOperations();
@@ -1279,6 +1280,74 @@ void MainWindowSmokeTest::workFilterUsesSavedStartupOptions()
     QVERIFY(nextFilter.search().requireLocalVideo);
     QCOMPARE(nextFilter.search().order, darkeye::WorkSortOrder::SerialAscending);
     QVERIFY(nextFilter.search().tagIds.isEmpty());
+}
+
+void MainWindowSmokeTest::workFilterUsesOriginalCoverDimensions()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    darkeye::SqliteConnection database;
+    QString error;
+    QVERIFY2(database.open(directory.filePath(QStringLiteral("works.db")), false, &error), qPrintable(error));
+    QVERIFY2(darkeye::SchemaManager::initializeEmptyDatabase(
+        database, darkeye::DatabaseKind::Public, &error), qPrintable(error));
+
+    const QString smallCover = QStringLiteral("small.png");
+    const QString boundaryCover = QStringLiteral("boundary.png");
+    const QString largeCover = QStringLiteral("large.png");
+    const auto saveCover = [&directory](const QString &name, const QSize &size) {
+        QImage image(size, QImage::Format_RGB32);
+        image.fill(Qt::black);
+        return image.save(directory.filePath(name));
+    };
+    QVERIFY(saveCover(smallCover, QSize(1599, 20)));
+    QVERIFY(saveCover(boundaryCover, QSize(20, 1600)));
+    QVERIFY(saveCover(largeCover, QSize(1601, 20)));
+
+    darkeye::WorkRepository repository(database.database());
+    const auto insert = [&repository, &error](const QString &serial, const QString &original) {
+        darkeye::Work work;
+        work.serialNumber = serial;
+        work.imageUrl = original;
+        return repository.insertComplete(work, {}, {}, {}, &error);
+    };
+    const auto small = insert(QStringLiteral("TEST-001"), smallCover);
+    const auto boundary = insert(QStringLiteral("TEST-002"), boundaryCover);
+    const auto large = insert(QStringLiteral("TEST-003"), largeCover);
+    QVERIFY(small && boundary && large);
+    QVERIFY(insert(QStringLiteral("TEST-004"), QStringLiteral("missing.png")));
+    QVERIFY(insert(QStringLiteral("TEST-005"), {}));
+    QSqlQuery alternate(database.database());
+    QVERIFY(alternate.prepare(QStringLiteral(
+        "UPDATE work SET image2_url=? WHERE serial_number IN ('TEST-001','TEST-004','TEST-005')")));
+    alternate.addBindValue(largeCover);
+    QVERIFY(alternate.exec());
+
+    darkeye::ThemeService themes(*qApp);
+    darkeye::WorkFilter filter(database.database(), {}, themes, nullptr,
+                              directory.filePath(QStringLiteral("settings.ini")), directory.path());
+    darkeye::WorkPage page(database.database(), themes, directory.path(), {}, nullptr, &filter);
+    page.resize(800, 600);
+    page.show();
+    page.initialize();
+    filter.findChild<darkeye::WorkTagSelector *>()->clearSelection();
+    auto *scope = findWorkControl<QComboBox>(&filter, QStringLiteral("WorkScopeSelector"));
+    auto *serial = findWorkControl<QLineEdit>(&filter, QStringLiteral("WorkSerialFilter"));
+    QVERIFY(scope && serial);
+
+    scope->setCurrentIndex(scope->findText(QStringLiteral("原生小图")));
+    QTRY_COMPARE(page.filteredWorkIds(), QSet<qint64>{*small});
+    QCOMPARE(repository.count(filter.search()), std::optional<int>{1});
+
+    scope->setCurrentIndex(scope->findText(QStringLiteral("原生大图")));
+    QTRY_COMPARE(page.filteredWorkIds(), (QSet<qint64>{*boundary, *large}));
+    auto search = filter.search();
+    QCOMPARE(repository.count(search), std::optional<int>{2});
+    search.limit = 1;
+    search.offset = 1;
+    QCOMPARE(repository.search(search).size(), 1);
+    serial->setText(QStringLiteral("TEST-002"));
+    QTRY_COMPARE(page.filteredWorkIds(), QSet<qint64>{*boundary});
 }
 
 void MainWindowSmokeTest::exposesAllPrimaryNavigationPages()

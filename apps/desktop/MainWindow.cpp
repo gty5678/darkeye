@@ -491,7 +491,7 @@ void MainWindow::buildUi()
     layout->setStackingMode(QStackedLayout::StackAll);
     layout->setContentsMargins(0, 0, 0, 0);
     m_workFilter = new WorkFilter(m_publicDatabase, m_privateDatabase, m_themeService,
-                                  centralWidget, m_paths.settingsFile());
+                                  centralWidget, m_paths.settingsFile(), m_paths.workCoverDirectory());
     m_workFilter->setWindowTitle(QCoreApplication::translate("Darkeye", "作品过滤器"));
     m_workFilter->hide();
     m_workspace = new myads::WorkspaceWidget(workspaceContainer);

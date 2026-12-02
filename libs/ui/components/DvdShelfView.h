@@ -30,7 +30,7 @@ public:
                           const QString &coverDirectory,
                           const QString &fanartDirectory, QWidget *parent = nullptr);
     void bindTheme(ThemeService &themes);
-    void setWorks(const QList<WorkSummary> &works);
+    void setWorks(const QList<WorkSummary> &works, bool preserveView = false);
     bool openWork(qint64 workId);
     void refreshCurrentFavorite();
     [[nodiscard]] qint64 currentWorkId() const;
@@ -132,6 +132,7 @@ private:
     void navigateWorkHistory(int step);
     void clearTemporaryWorks();
     int ensureHistoryWork(qint64 workId);
+    [[nodiscard]] std::optional<WorkSummary> findShelfWork(qint64 workId) const;
     bool focusWork(int index, bool restoreCameraOnClose);
     [[nodiscard]] dvd_scene::DvdItemViewModel sceneItem(const WorkSummary &work, int index) const;
     [[nodiscard]] const WorkSummary *workAt(int index) const;

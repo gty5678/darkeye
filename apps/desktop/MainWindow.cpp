@@ -124,8 +124,14 @@ private:
 
     static QString indicator(Status status)
     {
+#ifdef Q_OS_WIN
+        // The native Windows caption can render colored emoji as monochrome glyphs.
+        return status == Status::Available ? QStringLiteral("✓")
+            : status == Status::Unavailable ? QStringLiteral("×") : QStringLiteral("…");
+#else
         return status == Status::Available ? QStringLiteral("🟢")
             : status == Status::Unavailable ? QStringLiteral("🔴") : QStringLiteral("⚪");
+#endif
     }
 
     void updateTitle()

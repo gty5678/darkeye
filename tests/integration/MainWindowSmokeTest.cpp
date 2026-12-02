@@ -1835,11 +1835,7 @@ void MainWindowSmokeTest::exposesAllPrimaryNavigationPages()
     QCOMPARE(currentWidget()->objectName(), QStringLiteral("ModifyActressPage"));
     const auto dialogs = window.findChildren<QDialog *>();
     QVERIFY(std::ranges::none_of(dialogs, [](const QDialog *dialog) { return dialog->isVisible(); }));
-#ifdef Q_OS_WIN
-    QCOMPARE(window.windowTitle(), QStringLiteral("暗之眼 V%1").arg(QStringLiteral(DARKEYE_VERSION)));
-#else
     QVERIFY(window.windowTitle().startsWith(QStringLiteral("暗之眼 V%1   信息 ").arg(QStringLiteral(DARKEYE_VERSION))));
-#endif
 }
 
 
@@ -1907,15 +1903,15 @@ void MainWindowSmokeTest::titleTracksExternalServiceConnections()
              qPrintable(error));
     darkeye::MainWindow window(themeService, publicConnection.database(), privateConnection.database(), paths);
 #ifdef Q_OS_WIN
-    auto *captionStatus = window.findChild<QLabel *>(QStringLiteral("externalServiceStatus"));
-    QVERIFY(captionStatus);
-    const auto statusText = [captionStatus] { return captionStatus->text(); };
+    const auto connected = QStringLiteral("信息 ✓  翻译 ✓  超分 ✓");
+    const auto disconnected = QStringLiteral("信息 ✓  翻译 ×  超分 ×");
 #else
-    const auto statusText = [&window] { return window.windowTitle(); };
+    const auto connected = QStringLiteral("信息 🟢  翻译 🟢  超分 🟢");
+    const auto disconnected = QStringLiteral("信息 🟢  翻译 🔴  超分 🔴");
 #endif
-    QTRY_VERIFY(statusText().endsWith(QStringLiteral("信息 🟢  翻译 🟢  超分 🟢")));
+    QTRY_VERIFY(window.windowTitle().endsWith(connected));
     degraded = true;
-    QTRY_VERIFY_WITH_TIMEOUT(statusText().endsWith(QStringLiteral("信息 🟢  翻译 🔴  超分 🔴")), 7500);
+    QTRY_VERIFY_WITH_TIMEOUT(window.windowTitle().endsWith(disconnected), 7500);
 }
 
 void MainWindowSmokeTest::actressPartialCaptureSavesCard()

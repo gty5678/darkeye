@@ -9,7 +9,9 @@
 #include <QListWidget>
 #include <QMessageBox>
 #include <QTabBar>
+#include <QTextBrowser>
 #include <QToolButton>
+#include <QTreeView>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -102,6 +104,7 @@
 #include <QTimer>
 #include <QTranslator>
 #include <QWheelEvent>
+#include <QtTest/qtestwheel.h>
 #include <QInputMethodEvent>
 #include <QWindow>
 #include <QtTest>
@@ -161,7 +164,9 @@ private slots:
     void makerManagementSearchMatchesPythonBehavior();
     void histogramShowsPercentileLines();
     void homeAdaptsRandomRowsToHeight();
-    void homePreservesFiltersWhenWorkIsIncluded();
+    void workDetailNavigationResetsFiltersOnlyWhenExcluded_data();
+    void workDetailNavigationResetsFiltersOnlyWhenExcluded();
+    void wikiLinksOpenWorksAndPeople();
     void exposesAllPrimaryNavigationPages();
     void titleTracksExternalServiceConnections();
     void navigationBarOpensPages();
@@ -186,6 +191,7 @@ private slots:
     void workspaceRecoversWithoutWindowClose();
     void workspaceSearchAndSessionLifecycle();
     void actressDetailOpenModes();
+    void actressListScrollsOverAvatar();
     void actressPartialCaptureSavesCard();
     void localRelationshipGraphFollowsActiveContent();
     void relationshipGraphSettingsPersistIndependently();
@@ -1976,8 +1982,16 @@ void MainWindowSmokeTest::actressPartialCaptureSavesCard()
     QCOMPARE(QImage(path).size(), cardImageSize);
 }
 
-void MainWindowSmokeTest::homePreservesFiltersWhenWorkIsIncluded()
+void MainWindowSmokeTest::workDetailNavigationResetsFiltersOnlyWhenExcluded_data()
 {
+    QTest::addColumn<bool>("fromEditor");
+    QTest::newRow("home") << false;
+    QTest::newRow("editor-eye-button") << true;
+}
+
+void MainWindowSmokeTest::workDetailNavigationResetsFiltersOnlyWhenExcluded()
+{
+    QFETCH(bool, fromEditor);
     QTemporaryDir directory;
     darkeye::settings::Paths paths(directory.path(), directory.filePath(QStringLiteral("data")));
     QVERIFY(paths.ensureRuntimeDirectories());
@@ -2010,11 +2024,34 @@ void MainWindowSmokeTest::homePreservesFiltersWhenWorkIsIncluded()
     scope->setCurrentIndex(scope->findData(static_cast<int>(darkeye::WorkFilter::Scope::Favorites)));
     sort->setCurrentIndex(sort->findData(static_cast<int>(darkeye::WorkSortOrder::SerialAscending)));
 
-    search->openRequested(QStringLiteral("home"));
+    const QString sourceRoute = fromEditor ? QStringLiteral("work_edit/%1").arg(*workId)
+                                          : QStringLiteral("home");
+    search->openRequested(sourceRoute);
     auto *pane = workspace->rootPane();
-    auto *home = qobject_cast<darkeye::HomePage *>(pane->contentWidget(QStringLiteral("home")));
-    QVERIFY(home);
-    emit home->detailRequested(*workId);
+    auto *source = pane->contentWidget(sourceRoute);
+    QVERIFY(source);
+    darkeye::HomePage *home = nullptr;
+    QPushButton *eyeButton = nullptr;
+    if (fromEditor) {
+        for (auto *button : source->findChildren<QPushButton *>()) {
+            if (button->toolTip() == QStringLiteral("查看作品详情")) {
+                eyeButton = button;
+                break;
+            }
+        }
+        QVERIFY(eyeButton);
+        QTRY_VERIFY(eyeButton->isEnabled());
+    } else {
+        home = qobject_cast<darkeye::HomePage *>(source);
+        QVERIFY(home);
+    }
+    const auto openDetail = [&] {
+        if (eyeButton)
+            QTest::mouseClick(eyeButton, Qt::LeftButton);
+        else
+            emit home->detailRequested(*workId);
+    };
+    openDetail();
 
     QCOMPARE(pane->currentContentId(), QStringLiteral("shelf"));
     QVERIFY(serial->text().isEmpty());
@@ -2028,12 +2065,151 @@ void MainWindowSmokeTest::homePreservesFiltersWhenWorkIsIncluded()
 
     serial->setText(work.serialNumber);
     sort->setCurrentIndex(sort->findData(static_cast<int>(darkeye::WorkSortOrder::SerialAscending)));
-    QVERIFY(pane->setCurrentContentId(QStringLiteral("home")));
-    emit home->detailRequested(*workId);
+    QVERIFY(pane->setCurrentContentId(sourceRoute));
+    openDetail();
     QCOMPARE(pane->currentContentId(), QStringLiteral("shelf"));
     QCOMPARE(serial->text(), work.serialNumber);
     QCOMPARE(sort->currentData().toInt(), static_cast<int>(darkeye::WorkSortOrder::SerialAscending));
     QTRY_COMPARE(shelf->expandedWorkId(), *workId);
+}
+
+void MainWindowSmokeTest::wikiLinksOpenWorksAndPeople()
+{
+    QTemporaryDir directory;
+    darkeye::settings::Paths paths(directory.path(), directory.filePath(QStringLiteral("data")));
+    QVERIFY(paths.ensureRuntimeDirectories());
+    QVERIFY(saveEmptyWorkspace(paths));
+    QFile document(QDir(paths.wikiDirectory()).filePath(QStringLiteral("wiki.md")));
+    QVERIFY(document.open(QIODevice::WriteOnly));
+    QVERIFY(document.write("作品链接处\n\n女优链接处\n\n男优链接处\n\n"
+                           "[[WIKI-001|旧作品链接]]\n\n[[相泽南]]\n\n"
+                           "[[可搜索的男优|男优姓名链接]]\n\n[[同名测试]]\n\n正文\n") > 0);
+    document.close();
+
+    darkeye::SqliteConnection publicDatabase, privateDatabase;
+    QString error;
+    QVERIFY(publicDatabase.open(paths.publicDatabase(), false, &error));
+    QVERIFY(privateDatabase.open(paths.privateDatabase(), false, &error));
+    QVERIFY(darkeye::SchemaManager::initializeEmptyDatabase(publicDatabase, darkeye::DatabaseKind::Public, &error));
+    QVERIFY(darkeye::SchemaManager::initializeEmptyDatabase(privateDatabase, darkeye::DatabaseKind::Private, &error));
+    darkeye::PersonRepository people(publicDatabase.database());
+    const QString actressName = QStringLiteral("可搜索的女优");
+    const QString actorName = QStringLiteral("可搜索的男优");
+    const auto actressId = people.create(darkeye::PersonKind::Actress, actressName, QStringLiteral("相泽南"), &error);
+    const auto actorId = people.create(darkeye::PersonKind::Actor, actorName, QStringLiteral("同名测试"), &error);
+    const auto namesake = people.create(darkeye::PersonKind::Actress, QStringLiteral("另一位女优"), QStringLiteral("同名测试"), &error);
+    QVERIFY2(actressId && actorId && namesake, qPrintable(error));
+    darkeye::WorkRepository works(publicDatabase.database());
+    darkeye::Work work;
+    work.serialNumber = QStringLiteral("WIKI-001");
+    const auto legacyId = works.insertComplete(work, {}, {}, {}, &error);
+    QVERIFY2(legacyId, qPrintable(error));
+    work.serialNumber = QStringLiteral("WIKI-002");
+    work.chineseTitle = QStringLiteral("可搜索的作品");
+    const auto insertedId = works.insertComplete(work, {*actressId}, {*actorId}, {}, &error);
+    QVERIFY2(insertedId, qPrintable(error));
+
+    darkeye::ThemeService themes(*qobject_cast<QApplication *>(QCoreApplication::instance()));
+    darkeye::MainWindow window(themes, publicDatabase.database(), privateDatabase.database(), paths);
+    window.resize(1400, 800);
+    window.show();
+    auto *search = window.findChild<darkeye::WorkspaceSearch *>();
+    auto *workspace = window.findChild<darkeye::myads::WorkspaceWidget *>(QStringLiteral("mainWorkspace"));
+    QVERIFY(search && workspace);
+    search->openRequested(QStringLiteral("av"));
+    auto *pane = workspace->rootPane();
+    auto *wiki = pane->contentWidget(QStringLiteral("av"));
+    QVERIFY(wiki);
+    auto *tree = wiki->findChild<QTreeView *>();
+    auto *browser = wiki->findChild<QTextBrowser *>(QStringLiteral("markdownPreview"));
+    auto *insertLink = wiki->findChild<QAction *>(QStringLiteral("insertWikiLinkAction"));
+    QVERIFY(tree && browser && insertLink);
+    QTRY_COMPARE(tree->model()->rowCount(tree->rootIndex()), 1);
+    tree->clicked(tree->model()->index(0, 0, tree->rootIndex()));
+
+    const auto clickLink = [browser](const QString &label) {
+        const auto cursor = browser->document()->find(label);
+        if (!cursor.charFormat().isAnchor()) return false;
+        browser->anchorClicked(QUrl(cursor.charFormat().anchorHref()));
+        return true;
+    };
+    QVERIFY(clickLink(QStringLiteral("旧作品链接")));
+    QTRY_COMPARE(pane->currentContentId(), QStringLiteral("shelf"));
+    auto *shelf = qobject_cast<darkeye::ShelfPage *>(pane->contentWidget(QStringLiteral("shelf")));
+    QVERIFY(shelf);
+    QTRY_COMPARE(shelf->expandedWorkId(), *legacyId);
+
+    const auto clickText = [browser](const QString &text) {
+        auto cursor = browser->document()->find(text);
+        if (cursor.isNull()) return false;
+        cursor.setPosition(cursor.selectionStart() + 1);
+        QTest::mouseClick(browser->viewport(), Qt::LeftButton, Qt::NoModifier, browser->cursorRect(cursor).center());
+        return true;
+    };
+    const auto insertAndClick = [&](const QString &location, const QString &name, const QString &candidateText) {
+        QVERIFY(pane->setCurrentContentId(QStringLiteral("av")));
+        QVERIFY(clickText(location));
+        insertLink->trigger();
+        QDialog *picker = nullptr;
+        for (auto *dialog : wiki->findChildren<QDialog *>(QStringLiteral("wikiLinkPicker"))) {
+            if (dialog->isVisible()) picker = dialog;
+        }
+        QVERIFY(picker);
+        auto *input = picker->findChild<QLineEdit *>();
+        auto *results = picker->findChild<QListWidget *>();
+        QVERIFY(input && results);
+        input->setText(name);
+        QCOMPARE(results->count(), 1);
+        QVERIFY(results->item(0)->text().contains(candidateText));
+        picker->accept();
+        QTRY_VERIFY(browser->toPlainText().contains(name));
+        QVERIFY(clickText(QStringLiteral("正文")));
+        QVERIFY(clickLink(name));
+    };
+    insertAndClick(QStringLiteral("作品链接处"), work.chineseTitle, work.serialNumber);
+    QTRY_COMPARE(pane->currentContentId(), QStringLiteral("shelf"));
+    QTRY_COMPARE(shelf->expandedWorkId(), *insertedId);
+
+    insertAndClick(QStringLiteral("女优链接处"), actressName, QCoreApplication::translate("Darkeye", "女演员"));
+    const QString actressRoute = QStringLiteral("actress_detail/%1").arg(*actressId);
+    QTRY_COMPARE(pane->currentContentId(), actressRoute);
+    auto *detail = qobject_cast<darkeye::PersonDetailPage *>(pane->contentWidget(actressRoute));
+    QVERIFY(detail);
+    QCOMPARE(detail->currentPersonId(), *actressId);
+
+    insertAndClick(QStringLiteral("男优链接处"), actorName, QCoreApplication::translate("Darkeye", "男演员"));
+    QTRY_COMPARE(pane->currentContentId(), QStringLiteral("shelf"));
+    QTRY_COMPARE(shelf->filteredWorkIds(), QSet<qint64>{*insertedId});
+
+    QVERIFY(pane->setCurrentContentId(QStringLiteral("av")));
+    QVERIFY(clickLink(QStringLiteral("相泽南")));
+    QTRY_VERIFY(pane->currentContentId().startsWith(actressRoute));
+    auto *detailByName = qobject_cast<darkeye::PersonDetailPage *>(pane->contentWidget(pane->currentContentId()));
+    QVERIFY(detailByName);
+    QCOMPARE(detailByName->currentPersonId(), *actressId);
+
+    QVERIFY(pane->setCurrentContentId(QStringLiteral("av")));
+    QVERIFY(clickLink(QStringLiteral("男优姓名链接")));
+    QTRY_COMPARE(pane->currentContentId(), QStringLiteral("shelf"));
+
+    QVERIFY(pane->setCurrentContentId(QStringLiteral("av")));
+    QVERIFY(clickLink(QStringLiteral("同名测试")));
+    const auto visiblePicker = [wiki]() -> QDialog * {
+        for (auto *dialog : wiki->findChildren<QDialog *>(QStringLiteral("wikiLinkPicker"))) {
+            if (dialog->isVisible()) return dialog;
+        }
+        return nullptr;
+    };
+    QTRY_VERIFY(visiblePicker());
+    auto *results = visiblePicker()->findChild<QListWidget *>();
+    QVERIFY(results);
+    QCOMPARE(results->count(), 2);
+    const auto actorResults = results->findItems(QCoreApplication::translate("Darkeye", "男演员"), Qt::MatchContains);
+    QCOMPARE(actorResults.size(), 1);
+    results->setCurrentItem(actorResults.first());
+    visiblePicker()->accept();
+    QTRY_COMPARE(pane->currentContentId(), QStringLiteral("shelf"));
+    QTRY_COMPARE(shelf->filteredWorkIds(), QSet<qint64>{*insertedId});
 }
 
 void MainWindowSmokeTest::timelineFollowsActressAndFilteredWorks()
@@ -4196,6 +4372,41 @@ void MainWindowSmokeTest::workspaceSearchAndSessionLifecycle()
         QCOMPARE(sidebar->currentContentId(), QStringLiteral("inbox"));
         QCOMPARE(sidebar->contentTitle(QStringLiteral("inbox")), QStringLiteral("采集任务"));
     }
+}
+
+void MainWindowSmokeTest::actressListScrollsOverAvatar()
+{
+    QTemporaryDir directory;
+    darkeye::SqliteConnection connection;
+    QString error;
+    QVERIFY(connection.open(directory.filePath(QStringLiteral("public.db")), false, &error));
+    QVERIFY(darkeye::SchemaManager::initializeEmptyDatabase(
+        connection, darkeye::DatabaseKind::Public, &error));
+    darkeye::PersonRepository people(connection.database());
+    for (int i = 0; i < 12; ++i) {
+        QVERIFY(people.create(darkeye::PersonKind::Actress,
+                              QStringLiteral("Test %1").arg(i), {}, &error).has_value());
+    }
+
+    darkeye::ThemeService themes(*qobject_cast<QApplication *>(QCoreApplication::instance()));
+    darkeye::PersonPage page(darkeye::PersonKind::Actress, connection.database(), {}, themes, {});
+    page.resize(640, 360);
+    page.show();
+    auto *scroll = page.findChild<QScrollArea *>();
+    QVERIFY(scroll);
+    auto *bar = scroll->verticalScrollBar();
+    QTRY_VERIFY(bar->maximum() > 0);
+
+    auto *avatar = page.findChild<darkeye::OctImage *>(QStringLiteral("PersonCardAvatar"));
+    QVERIFY(avatar && avatar->isVisible());
+    const auto position = avatar->mapTo(&page, avatar->rect().center());
+    QCOMPARE(page.childAt(position), avatar);
+    QTest::wheelEvent(page.windowHandle(), position, QPoint(0, -40));
+    const int afterDown = bar->value();
+    QVERIFY(afterDown > 0);
+    QCOMPARE(page.childAt(position), avatar);
+    QTest::wheelEvent(page.windowHandle(), position, QPoint(0, 40));
+    QVERIFY(bar->value() < afterDown);
 }
 
 void MainWindowSmokeTest::actressDetailOpenModes()

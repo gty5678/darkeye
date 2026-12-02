@@ -10,13 +10,13 @@
 namespace
 {
 
-QString likePattern(QString value)
+QString likePattern(QString value, bool exactName)
 {
     value = value.trimmed();
     value.replace(QStringLiteral("\\"), QStringLiteral("\\\\"));
     value.replace(QStringLiteral("%"), QStringLiteral("\\%"));
     value.replace(QStringLiteral("_"), QStringLiteral("\\_"));
-    return QStringLiteral("%") + value + QStringLiteral("%");
+    return exactName ? value : QStringLiteral("%") + value + QStringLiteral("%");
 }
 
 struct PersonSearchClause final
@@ -41,7 +41,7 @@ PersonSearchClause buildSearchClause(const darkeye::PersonSearch &search,
                                      "filtered_name.zh_tw LIKE ? ESCAPE '\\' OR "
                                      "filtered_name.ko LIKE ? ESCAPE '\\'))")
                           .arg(nameTable, idColumn, entityTable);
-        const QString pattern = likePattern(search.name);
+        const QString pattern = likePattern(search.name, search.exactName);
         for (int index = 0; index < 6; ++index)
             clause.values.append(pattern);
     }

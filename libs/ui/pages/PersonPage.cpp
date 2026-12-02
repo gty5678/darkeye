@@ -279,7 +279,6 @@ QList<QWidget *> PersonPage::loadCardPage(int pageIndex, int pageSize)
             // Open the detail on release without activating the list on press.
             card->avatar()->setProperty("skipPaneActivationOnMouseFocus", true);
             card->avatar()->setFocusPolicy(Qt::ClickFocus);
-            card->avatar()->setAttribute(Qt::WA_NoMousePropagation);
         }
         connect(card, &PersonCard::activated, this,
                 [this](qint64 personId) { emit detailRequested(m_kind, personId); });

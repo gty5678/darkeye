@@ -1,5 +1,7 @@
 #include "ui/pages/AvPage.h"
 
+#include "database/repositories/PersonRepository.h"
+#include "database/repositories/WorkRepository.h"
 #include "darkeye_ui/components/ToastNotification.h"
 #include "darkeye_ui/theme/ChamferPath.h"
 #include "darkeye_ui/theme/IconProvider.h"
@@ -8,6 +10,7 @@
 #include "editor/project_file_tree.h"
 #include "editor/project_files_panel.h"
 #include "settings/Paths.h"
+#include "settings/Settings.h"
 #include "ui/layouts/myads/ThemeAdapter.h"
 
 #include <QCoreApplication>
@@ -19,6 +22,7 @@
 #include <QPaintEvent>
 #include <QPainter>
 #include <QSaveFile>
+#include <QSet>
 #include <QSignalBlocker>
 #include <QSplitter>
 #include <QTimer>
@@ -32,6 +36,15 @@ namespace darkeye
 namespace
 {
 constexpr int wikiCorner = 6;
+const auto workLinkPrefix = QStringLiteral("work:");
+
+WikiLinkTarget workLink(const QString &serial, const QString &title)
+{
+    return {workLinkPrefix + serial,
+            title.isEmpty() ? serial : title,
+            title.isEmpty() ? QString{} : serial,
+            QCoreApplication::translate("Darkeye", "作品")};
+}
 
 class WikiPanel final : public QWidget
 {
@@ -93,6 +106,96 @@ AvPage::AvPage(QString wikiDirectory, ThemeService &themes, QWidget *parent)
     m_themes = &themes;
 }
 
+AvPage::AvPage(QString wikiDirectory, ThemeService &themes, QSqlDatabase database, QWidget *parent)
+    : AvPage(std::move(wikiDirectory), themes, parent)
+{
+    m_database = std::move(database);
+}
+
+void AvPage::registerWorkLinks()
+{
+    m_editor->registerWikiLinkProvider(QStringLiteral("work"), {
+        .search = [this](const QString &keyword, const WikiLinkContext &) {
+            WorkSearch search;
+            search.keyword = keyword;
+            QList<WikiLinkTarget> targets;
+            QSet<QString> serials;
+            const QString locale = settings::activeInterfaceLocale();
+            for (const auto &work : WorkRepository(m_database).search(search)) {
+                if (work.serialNumber.isEmpty() || serials.contains(work.serialNumber)) continue;
+                serials.insert(work.serialNumber);
+                targets.append(workLink(work.serialNumber, work.titleForLocale(locale)));
+            }
+            return targets;
+        },
+        .resolve = [this](const QString &reference, const WikiLinkContext &) -> QList<WikiLinkTarget> {
+            const QString serial = reference.startsWith(workLinkPrefix)
+                ? reference.sliced(workLinkPrefix.size()).trimmed() : reference.trimmed();
+            if (serial.isEmpty()) return {};
+            const WorkRepository works(m_database);
+            const auto id = works.findIdBySerial(serial);
+            if (!id) return {};
+            const auto work = works.findById(*id);
+            if (!work || work->deleted) return {};
+            return {workLink(work->serialNumber, work->titleForLocale(settings::activeInterfaceLocale()))};
+        },
+        .activate = [this](const WikiLinkTarget &target, const WikiLinkContext &) {
+            const auto id = WorkRepository(m_database).findIdBySerial(target.reference.sliced(workLinkPrefix.size()));
+            if (id) emit workRequested(*id);
+        },
+        .resolvesUnqualified = true,
+    });
+}
+
+void AvPage::registerPersonLinks(PersonKind kind)
+{
+    const bool actress = kind == PersonKind::Actress;
+    const QString prefix = actress ? QStringLiteral("actress") : QStringLiteral("actor");
+    const auto targetFor = [prefix, actress](const PersonSummary &person) -> WikiLinkTarget {
+        const QString type = actress ? QCoreApplication::translate("Darkeye", "女演员")
+                                     : QCoreApplication::translate("Darkeye", "男演员");
+        return {prefix + u':' + QString::number(person.id), person.name,
+                person.alternateNames.join(QStringLiteral(" / ")), type};
+    };
+    m_editor->registerWikiLinkProvider(prefix, {
+        .search = [this, kind, targetFor](const QString &keyword, const WikiLinkContext &) {
+            PersonSearch search;
+            search.kind = kind;
+            search.name = keyword;
+            search.limit = 20;
+            search.interfaceLocale = settings::activeInterfaceLocale();
+            QList<WikiLinkTarget> targets;
+            for (const auto &person : PersonRepository(m_database).search(search))
+                targets.append(targetFor(person));
+            return targets;
+        },
+        .resolve = [this, kind, targetFor](const QString &reference, const WikiLinkContext &) -> QList<WikiLinkTarget> {
+            PersonSearch search;
+            search.kind = kind;
+            search.interfaceLocale = settings::activeInterfaceLocale();
+            if (reference.contains(u':')) {
+                const qint64 id = reference.section(u':', 1).toLongLong();
+                if (id <= 0) return {};
+                search.includedIds = {id};
+                search.restrictToIncludedIds = true;
+                search.limit = 1;
+            } else {
+                search.name = reference.trimmed();
+                if (search.name.isEmpty()) return {};
+                search.exactName = true;
+            }
+            QList<WikiLinkTarget> targets;
+            for (const auto &person : PersonRepository(m_database).search(search))
+                targets.append(targetFor(person));
+            return targets;
+        },
+        .activate = [this, kind](const WikiLinkTarget &target, const WikiLinkContext &) {
+            emit personRequested(kind, target.reference.section(u':', 1).toLongLong());
+        },
+        .resolvesUnqualified = true,
+    });
+}
+
 void AvPage::paintEvent(QPaintEvent *event)
 {
     if (m_themes) {
@@ -125,6 +228,11 @@ void AvPage::lazyLoad()
     contentLayout->setContentsMargins(wikiCorner, wikiCorner, wikiCorner, wikiCorner);
 
     m_editor = new MarkdownEditorWidget(m_documentPanel);
+    if (m_database.isOpen()) {
+        registerWorkLinks();
+        registerPersonLinks(PersonKind::Actress);
+        registerPersonLinks(PersonKind::Actor);
+    }
     m_editor->setObjectName(QStringLiteral("AvWikiEditor"));
     m_editor->applyBaseFontSize(13);
     m_editor->setLiveMode(true);

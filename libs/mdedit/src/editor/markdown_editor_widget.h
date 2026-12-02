@@ -31,6 +31,7 @@ class MarkdownEditorWidget : public QWidget {
     void refreshMarkdownIndex();
     Q_SIGNAL void markdownIndexChanged();
     void followWikiLink(const QString &reference);
+    void followUnqualifiedWikiLink(const QString &reference);
     void chooseWikiDestination(const QString &reference,const QList<WikiLinkTarget> &targets,
                                std::function<void(const WikiLinkTarget &)> activate);
     void showWikiPicker(const QString &title,const QString &button,

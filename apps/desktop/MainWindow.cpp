@@ -1656,7 +1656,7 @@ QWidget *MainWindow::createPage(const QString &routeName, QWidget *parent)
             queueWorkspaceRefresh(kind == PersonKind::Actress ? ActressesChanged : ActorsChanged);
         });
         connect(editor, &AddWorkTabPage3::actressesCreated, this, &MainWindow::enqueueActressSyncs);
-        connect(editor, &AddWorkTabPage3::workLinkRequested, this, &MainWindow::showWorkInShelf);
+        connect(editor, &AddWorkTabPage3::workLinkRequested, this, &MainWindow::showWorkInShelfWithFilterFallback);
         connect(editor, &AddWorkTabPage3::personEditRequested, this, &MainWindow::openPersonEditor);
         connect(editor, &AddWorkTabPage3::personDetailRequested, this,
                 [this](PersonKind kind, qint64 id) { openPerson(kind, id); });
@@ -1761,7 +1761,10 @@ QWidget *MainWindow::createPage(const QString &routeName, QWidget *parent)
     }
     if (routeName == QStringLiteral("av"))
     {
-        return new AvPage(m_paths.wikiDirectory(), m_themeService, parent);
+        auto *page = new AvPage(m_paths.wikiDirectory(), m_themeService, m_publicDatabase, parent);
+        connect(page, &AvPage::workRequested, this, &MainWindow::showWorkInShelfWithFilterFallback);
+        connect(page, &AvPage::personRequested, this, &MainWindow::openPerson);
+        return page;
     }
     if (routeName == QStringLiteral("inbox"))
     {

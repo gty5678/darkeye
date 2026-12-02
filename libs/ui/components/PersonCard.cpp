@@ -67,6 +67,15 @@ void PersonCard::updateData(qint64 personId, const QString &name, const QString 
 
 bool PersonCard::eventFilter(QObject *watched, QEvent *event)
 {
+    if (watched == m_avatar && event->type() == QEvent::MouseButtonPress
+        && static_cast<QMouseEvent *>(event)->button() == Qt::LeftButton
+        && m_avatar->property("skipPaneActivationOnMouseFocus").toBool())
+    {
+        // The workspace sees propagated presses too. Stop this press here
+        // while leaving wheel events free to reach the parent scroll area.
+        event->accept();
+        return true;
+    }
     if (watched == m_avatar
         && (event->type() == QEvent::ContextMenu
             || (event->type() == QEvent::MouseButtonPress

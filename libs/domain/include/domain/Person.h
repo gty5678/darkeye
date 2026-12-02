@@ -110,6 +110,7 @@ struct PersonSearch final
     quint32 randomSeed = 1;
     quint32 randomSeed2 = 1;
     QString interfaceLocale;
+    bool exactName = false;
 };
 
 } // namespace darkeye

@@ -1,7 +1,9 @@
 #pragma once
 
 #include "darkeye_ui/base/LazyWidget.h"
+#include "domain/Person.h"
 
+#include <QSqlDatabase>
 #include <QString>
 
 class QLabel;
@@ -18,14 +20,23 @@ class ThemeService;
 
 class AvPage final : public LazyWidget
 {
+    Q_OBJECT
+
 public:
     explicit AvPage(QWidget *parent = nullptr);
     explicit AvPage(QString wikiDirectory, QWidget *parent = nullptr);
     AvPage(QString wikiDirectory, ThemeService &themes, QWidget *parent = nullptr);
+    AvPage(QString wikiDirectory, ThemeService &themes, QSqlDatabase database, QWidget *parent = nullptr);
+
+signals:
+    void workRequested(qint64 workId);
+    void personRequested(darkeye::PersonKind kind, qint64 personId);
 
 private:
     void paintEvent(QPaintEvent *event) override;
     void lazyLoad() override;
+    void registerWorkLinks();
+    void registerPersonLinks(PersonKind kind);
     void applyTheme();
     [[nodiscard]] QString resolveWikiDirectory() const;
     void openDocument(const QString &filePath);
@@ -46,6 +57,7 @@ private:
     QLabel *m_emptyMessage = nullptr;
     QTimer *m_saveTimer = nullptr;
     ThemeService *m_themes = nullptr;
+    QSqlDatabase m_database;
 };
 
 } // namespace darkeye

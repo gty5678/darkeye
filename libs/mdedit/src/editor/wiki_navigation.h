@@ -23,4 +23,6 @@ struct WikiLinkProvider {
     std::function<QList<WikiLinkTarget>(const QString &query,const WikiLinkContext &)> search;
     std::function<QList<WikiLinkTarget>(const QString &reference,const WikiLinkContext &)> resolve;
     std::function<void(const WikiLinkTarget &,const WikiLinkContext &)> activate;
+    // When enabled, resolve also receives unprefixed references that match no Markdown file.
+    bool resolvesUnqualified = false;
 };

@@ -141,6 +141,10 @@ void MarkdownEditorWidget::refreshMarkdownIndex()
         QList<WikiLinkTarget> targets;
         for (const QString &path : resolveMarkdown(reference, markdownFiles))
             targets.append(markdownTarget(path));
+        if (targets.isEmpty()) {
+            followUnqualifiedWikiLink(reference);
+            return;
+        }
         const QString directory = indexedDirectory;
         chooseWikiDestination(reference, targets, [this, directory](const WikiLinkTarget &target) {
             const QFileInfo file(QDir(directory).absoluteFilePath(target.detail));
@@ -178,11 +182,31 @@ void MarkdownEditorWidget::followWikiLink(const QString &reference)
         chooseWikiDestination(reference, callbacks.resolve(reference, context),
                              [callbacks, context](const WikiLinkTarget &target) { callbacks.activate(target, context); });
     } else if (indexedDirectory.isEmpty()) {
-        chooseWikiDestination(reference, {}, {});
+        followUnqualifiedWikiLink(reference);
     } else {
         pendingWikiReference = reference;
         refreshMarkdownIndex();
     }
+}
+
+void MarkdownEditorWidget::followUnqualifiedWikiLink(const QString &reference)
+{
+    if (providerPrefix(reference).isEmpty()) {
+        const auto context = wikiContext();
+        const auto providers = wikiProviders;
+        QList<WikiLinkTarget> targets;
+        for (auto provider = providers.cbegin(); provider != providers.cend(); ++provider) {
+            if (!provider->resolvesUnqualified) continue;
+            for (const auto &target : provider->resolve(reference, context)) {
+                if (providerPrefix(target.reference) == provider.key()) targets.append(target);
+            }
+        }
+        chooseWikiDestination(reference, targets, [providers, context](const WikiLinkTarget &target) {
+            providers.value(providerPrefix(target.reference)).activate(target, context);
+        });
+        return;
+    }
+    chooseWikiDestination(reference, {}, {});
 }
 
 void MarkdownEditorWidget::chooseWikiDestination(const QString &reference, const QList<WikiLinkTarget> &targets,

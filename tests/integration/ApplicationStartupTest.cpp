@@ -7,13 +7,11 @@
 #include "database/repositories/WorkRepository.h"
 #include "settings/Settings.h"
 #include "darkeye_ui/components/ColorWheel.h"
-#include "ui/dialogs/TermsDialog.h"
 
+#include <QDialog>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFileInfo>
-#include <QSettings>
-#include <QFile>
 #include <QScreen>
 #include <QSplashScreen>
 #include <QTemporaryDir>
@@ -21,14 +19,21 @@
 #include <QWindow>
 #include <QtTest>
 
+#include <vector>
+
 // Application owns QApplication, so this integration test uses its own main.
-// Each process checks one consent path using fresh temporary databases.
 int main(int argc, char **argv)
 {
-    const bool accept = argc > 1 && QByteArray(argv[1]) == "accept";
-    QTemporaryDir databases;
-    if (!databases.isValid()) return 4;
-    darkeye::Application application(argc, argv);
+    QTemporaryDir data;
+    if (!data.isValid()) return 4;
+    QByteArray dataDirectory = data.path().toLocal8Bit();
+    char dataOption[] = "--data-dir";
+    std::vector<char *> startupArgs(argv, argv + argc);
+    startupArgs.push_back(dataOption);
+    startupArgs.push_back(dataDirectory.data());
+    startupArgs.push_back(nullptr);
+    argc += 2;
+    darkeye::Application application(argc, startupArgs.data());
     const darkeye::settings::Paths runtimePaths;
     const QStringList arguments = QCoreApplication::arguments();
     for (const auto &entry : {qMakePair(QStringLiteral("--config-dir"), runtimePaths.configDirectory()),
@@ -62,23 +67,32 @@ int main(int argc, char **argv)
                                .filePath(QStringLiteral("startup-splash.png"))))
         return 3;
 
-    darkeye::settings::Paths paths;
-    QSettings config(paths.settingsFile(), QSettings::IniFormat);
-    // This test covers a fresh startup, independent of the previous run's tabs.
-    QFile::remove(QDir(paths.dataDirectory()).filePath(QStringLiteral("workspace-v2.json")));
-    config.remove(QStringLiteral("workspace"));
-    const QString publicDb = databases.filePath(QStringLiteral("public.db"));
-    const QString privateDb = databases.filePath(QStringLiteral("private.db"));
-    config.setValue(QStringLiteral("Paths/Database"), publicDb);
-    config.setValue(QStringLiteral("Paths/PrivateDatabase"), privateDb);
-    config.sync();
-    auto appSettings = darkeye::settings::app();
-    appSettings.firstLaunch = true;
-    appSettings.maximized = false;
-    appSettings.update.checkAndNotify = false;
-    darkeye::settings::saveApp(appSettings);
+    const QString publicDb = runtimePaths.publicDatabase();
+    const QString privateDb = runtimePaths.privateDatabase();
+    if (QFileInfo::exists(publicDb) || QFileInfo::exists(privateDb)) return 8;
 
-    bool consentSeen = false;
+    // Seed one DVD so the first visit to the shelf also exercises rendering.
+    {
+        darkeye::SqliteConnection connection;
+        QString error;
+        if (!connection.open(publicDb, false, &error)
+            || !darkeye::SchemaManager::initializeEmptyDatabase(
+                connection, darkeye::DatabaseKind::Public, &error)) {
+            qWarning().noquote() << error;
+            return 13;
+        }
+        darkeye::Work work;
+        work.serialNumber = QStringLiteral("STARTUP-001");
+        darkeye::WorkRepository works(connection.database());
+        QList<qint64> tags;
+        for (const auto &tag : works.tagOptions())
+            if (tag.name == QStringLiteral("绿色封面")) tags.append(tag.id);
+        if (!works.insertComplete(work, {}, {}, tags, &error)) {
+            qWarning().noquote() << error;
+            return 13;
+        }
+    }
+
     bool mainWindowSeen = false;
     bool splashClosed = false;
     bool failed = false;
@@ -86,30 +100,11 @@ int main(int argc, char **argv)
     observer.setInterval(20);
     QObject::connect(&observer, &QTimer::timeout, qApp, [&] {
         for (QWidget *widget : QApplication::topLevelWidgets()) {
-            if (auto *terms = qobject_cast<darkeye::TermsDialog *>(widget);
-                terms && terms->isVisible()) {
-                consentSeen = true;
-                // Rejecting consent must happen before databases are opened.
-                failed |= QFileInfo::exists(publicDb) || QFileInfo::exists(privateDb);
-                accept ? terms->accept() : terms->reject();
-                if (accept) {
-                    // Seed a real DVD for the first visit to the shelf after consent.
-                    darkeye::SqliteConnection connection;
-                    QString error;
-                    if (!connection.open(publicDb, false, &error)
-                        || !darkeye::SchemaManager::initializeEmptyDatabase(
-                            connection, darkeye::DatabaseKind::Public, &error)) {
-                        failed = true;
-                    } else {
-                        darkeye::Work work;
-                        work.serialNumber = QStringLiteral("STARTUP-001");
-                        darkeye::WorkRepository works(connection.database());
-                        QList<qint64> tags;
-                        for (const auto &tag : works.tagOptions())
-                            if (tag.name == QStringLiteral("绿色封面")) tags.append(tag.id);
-                        failed |= !works.insertComplete(work, {}, {}, tags, &error).has_value();
-                    }
-                }
+            if (auto *dialog = qobject_cast<QDialog *>(widget);
+                dialog && dialog->isVisible() && dialog->isModal() && !mainWindowSeen) {
+                qWarning() << "Unexpected startup dialog:" << dialog->windowTitle();
+                failed = true;
+                dialog->reject();
                 return;
             }
             if (auto *window = dynamic_cast<darkeye::MainWindow *>(widget);
@@ -228,22 +223,13 @@ int main(int argc, char **argv)
     });
     observer.start();
     QTimer::singleShot(20000, qApp, [&] {
-        qWarning() << "Startup test timed out; consent/main window/splash closed:"
-                   << consentSeen << mainWindowSeen << splashClosed;
+        qWarning() << "Startup test timed out; main window/splash closed:"
+                   << mainWindowSeen << splashClosed;
         failed = true;
         QCoreApplication::exit(5);
     });
-    if (!accept)
-        splash->hide(); // Splash visibility must not decide whether startup may proceed.
     const int result = application.run();
-    if (result != 0 || failed || !consentSeen) return 6;
-    if (accept) {
-        if (!mainWindowSeen || !splashClosed || darkeye::settings::app().firstLaunch
-            || !QFileInfo::exists(publicDb) || !QFileInfo::exists(privateDb))
-            return 7;
-    } else if (mainWindowSeen || !darkeye::settings::app().firstLaunch
-               || QFileInfo::exists(publicDb) || QFileInfo::exists(privateDb)) {
-        return 8;
-    }
+    if (result != 0 || failed) return 6;
+    if (!mainWindowSeen || !splashClosed || !QFileInfo::exists(privateDb)) return 7;
     return 0;
 }

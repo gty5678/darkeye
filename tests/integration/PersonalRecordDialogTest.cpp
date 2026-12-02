@@ -7,7 +7,6 @@
 #include "ui/dialogs/AddMakeLoveDialog.h"
 #include "ui/dialogs/AddMasturbationDialog.h"
 #include "ui/dialogs/AddSexualArousalDialog.h"
-#include "ui/dialogs/TermsDialog.h"
 
 #include <QDate>
 #include <QDateTimeEdit>
@@ -68,13 +67,6 @@ void PersonalRecordDialogTest::mirrorsPythonDialogFieldsAndDefaults()
     QCOMPARE(arousalTime->date(), QDate::currentDate());
     QCOMPARE(arousalTime->time().hour(), 6);
     QCOMPARE(arousalTime->time().minute(), 0);
-
-    darkeye::TermsDialog terms;
-    QCOMPARE(terms.windowTitle(), QStringLiteral("用户使用条款"));
-    QCOMPARE(terms.size(), QSize(500, 400));
-    QVERIFY(terms.findChild<QWidget *>(QStringLiteral("TermsText")));
-    QVERIFY(terms.findChild<QWidget *>(QStringLiteral("TermsAgreeButton")));
-    QVERIFY(terms.findChild<QWidget *>(QStringLiteral("TermsDisagreeButton")));
 
     darkeye::AddActorDialog actor(publicConnection.database());
     QCOMPARE(actor.windowTitle(), QStringLiteral("添加新男优"));

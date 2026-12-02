@@ -14,7 +14,6 @@
 #include "dvd_scene/DvdModelAsset.h"
 #include "services/UpdateService.h"
 #include "services/LlamaRuntime.h"
-#include "ui/dialogs/TermsDialog.h"
 
 #include <QColor>
 #include <QCoreApplication>
@@ -167,8 +166,6 @@ void Application::reportStartupStatus(const QString &text)
     }
 }
 
-// Keep first-launch consent ahead of database and main-window construction,
-// matching the Python entry point. Background services start after the splash.
 int Application::run()
 {
     if (m_startupExitCode != 0)
@@ -176,18 +173,6 @@ int Application::run()
     if (m_runStarted)
         return 1;
     m_runStarted = true;
-    AppSettings appSettings = settings::app();
-    if (appSettings.firstLaunch) {
-        m_splash->hide();
-        TermsDialog terms;
-        if (terms.exec() != QDialog::Accepted) {
-            m_splash.reset();
-            return 0;
-        }
-        appSettings.firstLaunch = false;
-        settings::saveApp(appSettings);
-        m_splash->show();
-    }
     QString errorMessage;
     reportStartupStatus(QCoreApplication::translate("Darkeye", "正在初始化数据库"));
     if (!m_databaseManager.initialize(m_paths, &errorMessage))

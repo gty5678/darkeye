@@ -125,8 +125,6 @@ bool migrateAppSettings(const QString &settingsFile, QString *errorMessage)
             settings.setValue(key, value);
     };
 
-    copyIfMissing(QStringLiteral("window/first_launch"),
-                  settings.value(QStringLiteral("window/first_lunch")));
     const QVariant sidebar = settings.value(QStringLiteral("Workspace/SidebarAutoCollapse"));
     copyIfMissing(QStringLiteral("Workspace/LeftSidebarAutoCollapse"), sidebar);
     copyIfMissing(QStringLiteral("Workspace/RightSidebarAutoCollapse"), sidebar);
@@ -136,7 +134,8 @@ bool migrateAppSettings(const QString &settingsFile, QString *errorMessage)
         copyIfMissing(QStringLiteral("Update/CheckAndNotify"),
                       settings.value(check).toBool() && settings.value(notify).toBool());
 
-    for (const QString &key : {QStringLiteral("window/first_lunch"),
+    for (const QString &key : {QStringLiteral("window/first_launch"),
+                               QStringLiteral("window/first_lunch"),
                                QStringLiteral("window/size"), QStringLiteral("window/pos"),
                                QStringLiteral("Workspace/SidebarAutoCollapse"), check, notify,
                                QStringLiteral("App/GreenMode"), QStringLiteral("Paths/Temp"),
@@ -204,8 +203,6 @@ AppSettings app(QString settingsFile)
     settings.customPrimary = m_store.value(QStringLiteral("App/CustomPrimary")).toString();
     settings.customPrimaryOklch = m_store.value(QStringLiteral("App/CustomPrimaryOklch")).toString();
     settings.colorMode = m_store.value(QStringLiteral("App/ColorMode"), settings.colorMode).toString();
-    settings.firstLaunch =
-        m_store.value(QStringLiteral("window/first_launch"), settings.firstLaunch).toBool();
     settings.maximized =
         m_store.value(QStringLiteral("window/maximized"), settings.maximized).toBool();
     settings.workLargeCoverView = m_store
@@ -371,7 +368,6 @@ void saveApp(const AppSettings &settings, QString settingsFile)
         {QStringLiteral("App/CustomPrimary"), settings.customPrimary},
         {QStringLiteral("App/CustomPrimaryOklch"), settings.customPrimaryOklch},
         {QStringLiteral("App/ColorMode"), settings.colorMode},
-        {QStringLiteral("window/first_launch"), settings.firstLaunch},
         {QStringLiteral("window/maximized"), settings.maximized},
         {QStringLiteral("WorkPage/LargeCoverView"), settings.workLargeCoverView},
         {QStringLiteral("Workspace/NavigationBarVisible"), settings.navigationBarVisible},

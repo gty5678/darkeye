@@ -424,7 +424,7 @@ void AppPathsTest::initializesMissingSettingsFile()
     QVERIFY(QFileInfo::exists(settingsFile));
 
     QSettings ini(settingsFile, QSettings::IniFormat);
-    QVERIFY(ini.value(QStringLiteral("window/first_launch")).toBool());
+    QVERIFY(!ini.contains(QStringLiteral("window/first_launch")));
     QVERIFY(!ini.contains(QStringLiteral("window/size")));
     QCOMPARE(ini.value(QStringLiteral("App/Theme")).toString(), QStringLiteral("LIGHT"));
     QCOMPARE(ini.value(QStringLiteral("Paths/Database")).toString(),
@@ -511,6 +511,7 @@ void AppPathsTest::migratesLegacyUpdatePreferences()
         }
     }
 
+    legacy.setValue(QStringLiteral("window/first_launch"), true);
     legacy.setValue(QStringLiteral("window/first_lunch"), false);
     legacy.setValue(QStringLiteral("window/size"), QSize(1440, 900));
     legacy.setValue(QStringLiteral("Paths/Temp"), QStringLiteral("old-temp"));
@@ -519,8 +520,8 @@ void AppPathsTest::migratesLegacyUpdatePreferences()
     QVERIFY(darkeye::settings::ensureDefaults(settingsFile));
     auto settings = darkeye::settings::app(settingsFile);
     QVERIFY(settings.update.checkAndNotify);
-    QVERIFY(!settings.firstLaunch);
     legacy.sync();
+    QVERIFY(!legacy.contains(QStringLiteral("window/first_launch")));
     QVERIFY(!legacy.contains(QStringLiteral("window/first_lunch")));
     QVERIFY(!legacy.contains(QStringLiteral("window/size")));
     QVERIFY(!legacy.contains(QStringLiteral("Paths/Temp")));
@@ -545,17 +546,14 @@ void AppPathsTest::readsAndWritesTypedSettings()
 
     darkeye::AppSettings app = darkeye::settings::app(settingsFile);
     QCOMPARE(app.themeId, QStringLiteral("LIGHT"));
-    QVERIFY(app.firstLaunch);
     app.themeId = QStringLiteral("DARK");
     app.customPrimary = QStringLiteral("#123456");
-    app.firstLaunch = false;
     app.videoPaths = {QStringLiteral(" C:/Videos "), QStringLiteral("."), QString()};
     darkeye::settings::saveApp(app, settingsFile);
 
     const darkeye::AppSettings loadedApp = darkeye::settings::app(settingsFile);
     QCOMPARE(loadedApp.themeId, QStringLiteral("DARK"));
     QCOMPARE(loadedApp.customPrimary, QStringLiteral("#123456"));
-    QVERIFY(!loadedApp.firstLaunch);
     QCOMPARE(loadedApp.videoPaths, QStringList{QStringLiteral("C:/Videos")});
 
     darkeye::CrawlerSettings crawler = darkeye::settings::crawler(settingsFile);

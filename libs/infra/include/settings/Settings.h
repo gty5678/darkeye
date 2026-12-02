@@ -21,7 +21,6 @@ struct AppSettings final
     QString customPrimaryOklch;
     QString colorMode = QStringLiteral("DISPLAY_P3");
 
-    bool firstLaunch = true;
     bool maximized = false;
 
     bool navigationBarVisible = true;

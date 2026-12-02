@@ -1748,22 +1748,6 @@
         <translation>成功提交一次記錄</translation>
     </message>
     <message>
-        <source>用户使用条款</source>
-        <translation>使用者使用條款</translation>
-    </message>
-    <message>
-        <source>&lt;h3&gt;欢迎使用 &lt;b&gt;暗之眼&lt;/b&gt;！&lt;/h3&gt;&lt;p&gt;—— 帮助你在黑暗界中睁开一只眼，探索广阔的暗黑界。&lt;/p&gt;&lt;p&gt;&lt;b&gt;在使用前，请仔细阅读以下使用条款：&lt;/b&gt;&lt;/p&gt;&lt;ol&gt;&lt;li&gt;本软件仅供学习与研究用途。&lt;/li&gt;&lt;li&gt;本软件为免费个人使用，未经许可不得用于商业用途。&lt;/li&gt;&lt;li&gt;本软件作者编写出该软件旨在学习 Python,C++,Qt，提高编程水平&lt;/li&gt;&lt;li&gt;用户在使用本软件前，请用户了解并遵守当地法律法规，如果本软件使用过程中存在违反当地法律法规的行为，请勿使用该软件&lt;/li&gt;&lt;li&gt;用户需自行承担使用风险,若用户在当地产生一切违法行为由用户承担。&lt;/li&gt;&lt;li&gt;本软件不会收集任何数据，所有数据均存储在个人用户电脑上。&lt;/li&gt;&lt;li&gt;开发者不对因使用本软件造成的任何损失负责。&lt;/li&gt;&lt;li&gt;开发者不对数据丢失或损坏负责。&lt;/li&gt;&lt;li&gt;本软件仅供 18 岁以上成年人使用。&lt;/li&gt;&lt;li&gt;请不要在微信里传播软件。&lt;/li&gt;&lt;li&gt;源代码和二进制程序请在下载后24小时内删除。&lt;/li&gt;&lt;li&gt;本条款的最终解释权归开发者所有。&lt;/li&gt;&lt;li&gt;若用户不同意上述条款任意一条，请勿使用本软件。&lt;/li&gt;&lt;/ol&gt;&lt;p&gt;点击 &lt;b&gt;“我同意”&lt;/b&gt; 表示您已阅读并接受以上内容。&lt;/p&gt;</source>
-        <translation>&lt;h3&gt;歡迎使用 &lt;b&gt;暗之眼&lt;/b&gt;！&lt;/h3&gt;&lt;p&gt;—— 幫助你在黑暗界中睜開一隻眼，探索廣闊的暗黑界。&lt;/p&gt;&lt;p&gt;&lt;b&gt;在使用前，請仔細閱讀以下使用條款：&lt;/b&gt;&lt;/p&gt;&lt;ol&gt;&lt;li&gt;本軟體僅供學習與研究用途。&lt;/li&gt;&lt;li&gt;本軟體為免費個人使用，未經許可不得用於商業用途。&lt;/li&gt;&lt;li&gt;本軟體作者編寫出該軟體旨在學習 Python,C++,Qt，提高編程水平&lt;/li&gt;&lt;li&gt;使用者在使用本軟體前，請使用者瞭解並遵守當地法律法規，如果本軟體使用過程中存在違反當地法律法規的行為，請勿使用該軟體&lt;/li&gt;&lt;li&gt;使用者需自行承擔使用風險,若使用者在當地產生一切違法行為由使用者承擔。&lt;/li&gt;&lt;li&gt;本軟體不會收集任何數據，所有數據均存儲在個人使用者電腦上。&lt;/li&gt;&lt;li&gt;開發者不對因使用本軟體造成的任何損失負責。&lt;/li&gt;&lt;li&gt;開發者不對資料遺失或損壞負責。&lt;/li&gt;&lt;li&gt;本軟體僅供 18 歲以上成年人使用。&lt;/li&gt;&lt;li&gt;請不要在微信里傳播軟體。&lt;/li&gt;&lt;li&gt;源代碼和二進制程式請在下載後24小時內刪除。&lt;/li&gt;&lt;li&gt;本條款的最終解釋權歸開發者所有。&lt;/li&gt;&lt;li&gt;若使用者不同意上述條款任意一條，請勿使用本軟體。&lt;/li&gt;&lt;/ol&gt;&lt;p&gt;點擊 &lt;b&gt;“我同意”&lt;/b&gt; 表示您已閱讀並接受以上內容。&lt;/p&gt;</translation>
-    </message>
-    <message>
-        <source>我同意</source>
-        <translation>我同意</translation>
-    </message>
-    <message>
-        <source>不同意</source>
-        <translation>不同意</translation>
-    </message>
-    <message>
         <source>无法创建布局目录</source>
         <translation>無法創建佈局目錄</translation>
     </message>

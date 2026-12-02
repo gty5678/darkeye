@@ -1748,22 +1748,6 @@
         <translation>기록을 저장했습니다</translation>
     </message>
     <message>
-        <source>用户使用条款</source>
-        <translation>이용 약관</translation>
-    </message>
-    <message>
-        <source>&lt;h3&gt;欢迎使用 &lt;b&gt;暗之眼&lt;/b&gt;！&lt;/h3&gt;&lt;p&gt;—— 帮助你在黑暗界中睁开一只眼，探索广阔的暗黑界。&lt;/p&gt;&lt;p&gt;&lt;b&gt;在使用前，请仔细阅读以下使用条款：&lt;/b&gt;&lt;/p&gt;&lt;ol&gt;&lt;li&gt;本软件仅供学习与研究用途。&lt;/li&gt;&lt;li&gt;本软件为免费个人使用，未经许可不得用于商业用途。&lt;/li&gt;&lt;li&gt;本软件作者编写出该软件旨在学习 Python,C++,Qt，提高编程水平&lt;/li&gt;&lt;li&gt;用户在使用本软件前，请用户了解并遵守当地法律法规，如果本软件使用过程中存在违反当地法律法规的行为，请勿使用该软件&lt;/li&gt;&lt;li&gt;用户需自行承担使用风险,若用户在当地产生一切违法行为由用户承担。&lt;/li&gt;&lt;li&gt;本软件不会收集任何数据，所有数据均存储在个人用户电脑上。&lt;/li&gt;&lt;li&gt;开发者不对因使用本软件造成的任何损失负责。&lt;/li&gt;&lt;li&gt;开发者不对数据丢失或损坏负责。&lt;/li&gt;&lt;li&gt;本软件仅供 18 岁以上成年人使用。&lt;/li&gt;&lt;li&gt;请不要在微信里传播软件。&lt;/li&gt;&lt;li&gt;源代码和二进制程序请在下载后24小时内删除。&lt;/li&gt;&lt;li&gt;本条款的最终解释权归开发者所有。&lt;/li&gt;&lt;li&gt;若用户不同意上述条款任意一条，请勿使用本软件。&lt;/li&gt;&lt;/ol&gt;&lt;p&gt;点击 &lt;b&gt;“我同意”&lt;/b&gt; 表示您已阅读并接受以上内容。&lt;/p&gt;</source>
-        <translation>&lt;h3&gt;&lt;b&gt;Darkeye&lt;/b&gt;에 오신 것을 환영합니다!&lt;/h3&gt;&lt;p&gt;AV 세계를 살펴보고 탐색할 수 있는 앱입니다.&lt;/p&gt;&lt;p&gt;&lt;b&gt;사용하기 전에 다음 이용 약관을 주의 깊게 읽어 주세요.&lt;/b&gt;&lt;/p&gt;&lt;ol&gt;&lt;li&gt;이 소프트웨어는 학습 및 연구 목적으로만 사용할 수 있습니다.&lt;/li&gt;&lt;li&gt;개인 사용은 무료이며, 허가 없이 상업적으로 사용할 수 없습니다.&lt;/li&gt;&lt;li&gt;개발자는 Python, C++, Qt를 학습하고 프로그래밍 역량을 높이기 위해 이 소프트웨어를 만들었습니다.&lt;/li&gt;&lt;li&gt;사용 전에 현지 법규를 확인하고 준수하세요. 사용이 현지 법규를 위반하는 경우 이 소프트웨어를 사용하지 마세요.&lt;/li&gt;&lt;li&gt;사용으로 인한 위험과 현지에서 발생하는 모든 위법 행위에 대한 책임은 사용자에게 있습니다.&lt;/li&gt;&lt;li&gt;이 소프트웨어는 데이터를 수집하지 않습니다. 모든 데이터는 사용자의 컴퓨터에 저장됩니다.&lt;/li&gt;&lt;li&gt;개발자는 이 소프트웨어 사용으로 발생한 손실에 대해 책임을 지지 않습니다.&lt;/li&gt;&lt;li&gt;개발자는 데이터 손실 또는 손상에 대해 책임을 지지 않습니다.&lt;/li&gt;&lt;li&gt;이 소프트웨어는 만 18세 이상만 사용할 수 있습니다.&lt;/li&gt;&lt;li&gt;WeChat에서 이 소프트웨어를 배포하지 마세요.&lt;/li&gt;&lt;li&gt;소스 코드와 바이너리는 다운로드한 후 24시간 이내에 삭제하세요.&lt;/li&gt;&lt;li&gt;이 약관의 최종 해석 권한은 개발자에게 있습니다.&lt;/li&gt;&lt;li&gt;위 약관 중 하나라도 동의하지 않으면 이 소프트웨어를 사용하지 마세요.&lt;/li&gt;&lt;/ol&gt;&lt;p&gt;&lt;b&gt;‘동의’&lt;/b&gt;를 클릭하면 위 내용을 읽고 수락한 것으로 간주됩니다.&lt;/p&gt;</translation>
-    </message>
-    <message>
-        <source>我同意</source>
-        <translation>동의</translation>
-    </message>
-    <message>
-        <source>不同意</source>
-        <translation>동의하지 않음</translation>
-    </message>
-    <message>
         <source>无法创建布局目录</source>
         <translation>레이아웃 폴더를 만들 수 없습니다</translation>
     </message>

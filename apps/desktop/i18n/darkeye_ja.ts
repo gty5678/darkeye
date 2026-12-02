@@ -1748,22 +1748,6 @@
         <translation>記録を保存しました</translation>
     </message>
     <message>
-        <source>用户使用条款</source>
-        <translation>利用規約</translation>
-    </message>
-    <message>
-        <source>&lt;h3&gt;欢迎使用 &lt;b&gt;暗之眼&lt;/b&gt;！&lt;/h3&gt;&lt;p&gt;—— 帮助你在黑暗界中睁开一只眼，探索广阔的暗黑界。&lt;/p&gt;&lt;p&gt;&lt;b&gt;在使用前，请仔细阅读以下使用条款：&lt;/b&gt;&lt;/p&gt;&lt;ol&gt;&lt;li&gt;本软件仅供学习与研究用途。&lt;/li&gt;&lt;li&gt;本软件为免费个人使用，未经许可不得用于商业用途。&lt;/li&gt;&lt;li&gt;本软件作者编写出该软件旨在学习 Python,C++,Qt，提高编程水平&lt;/li&gt;&lt;li&gt;用户在使用本软件前，请用户了解并遵守当地法律法规，如果本软件使用过程中存在违反当地法律法规的行为，请勿使用该软件&lt;/li&gt;&lt;li&gt;用户需自行承担使用风险,若用户在当地产生一切违法行为由用户承担。&lt;/li&gt;&lt;li&gt;本软件不会收集任何数据，所有数据均存储在个人用户电脑上。&lt;/li&gt;&lt;li&gt;开发者不对因使用本软件造成的任何损失负责。&lt;/li&gt;&lt;li&gt;开发者不对数据丢失或损坏负责。&lt;/li&gt;&lt;li&gt;本软件仅供 18 岁以上成年人使用。&lt;/li&gt;&lt;li&gt;请不要在微信里传播软件。&lt;/li&gt;&lt;li&gt;源代码和二进制程序请在下载后24小时内删除。&lt;/li&gt;&lt;li&gt;本条款的最终解释权归开发者所有。&lt;/li&gt;&lt;li&gt;若用户不同意上述条款任意一条，请勿使用本软件。&lt;/li&gt;&lt;/ol&gt;&lt;p&gt;点击 &lt;b&gt;“我同意”&lt;/b&gt; 表示您已阅读并接受以上内容。&lt;/p&gt;</source>
-        <translation>&lt;h3&gt;&lt;b&gt;Darkeye&lt;/b&gt; へようこそ！&lt;/h3&gt;&lt;p&gt;AV の世界を見渡し、その広がりを探索するためのアプリです。&lt;/p&gt;&lt;p&gt;&lt;b&gt;ご利用前に、以下の利用規約をよくお読みください。&lt;/b&gt;&lt;/p&gt;&lt;ol&gt;&lt;li&gt;本ソフトウェアは学習および研究目的に限り利用できます。&lt;/li&gt;&lt;li&gt;個人利用は無料です。許可なく商用利用することはできません。&lt;/li&gt;&lt;li&gt;開発者は Python、C++、Qt の学習とプログラミング技術の向上を目的として本ソフトウェアを作成しました。&lt;/li&gt;&lt;li&gt;利用前に所在地の法令を確認し、遵守してください。利用が現地の法令に違反する場合は、本ソフトウェアを使用しないでください。&lt;/li&gt;&lt;li&gt;利用は自己責任とし、利用者が現地で行った違法行為の責任は利用者本人が負います。&lt;/li&gt;&lt;li&gt;本ソフトウェアはデータを収集しません。すべてのデータは利用者のコンピューターに保存されます。&lt;/li&gt;&lt;li&gt;開発者は本ソフトウェアの使用によって生じた損失について責任を負いません。&lt;/li&gt;&lt;li&gt;開発者はデータの消失や破損について責任を負いません。&lt;/li&gt;&lt;li&gt;本ソフトウェアは 18 歳以上の方のみ利用できます。&lt;/li&gt;&lt;li&gt;WeChat で本ソフトウェアを配布しないでください。&lt;/li&gt;&lt;li&gt;ソースコードとバイナリはダウンロードから 24 時間以内に削除してください。&lt;/li&gt;&lt;li&gt;本規約の最終的な解釈権は開発者に帰属します。&lt;/li&gt;&lt;li&gt;いずれかの条項に同意できない場合は、本ソフトウェアを使用しないでください。&lt;/li&gt;&lt;/ol&gt;&lt;p&gt;&lt;b&gt;「同意する」&lt;/b&gt;をクリックすると、上記の内容を読み、同意したことになります。&lt;/p&gt;</translation>
-    </message>
-    <message>
-        <source>我同意</source>
-        <translation>同意する</translation>
-    </message>
-    <message>
-        <source>不同意</source>
-        <translation>同意しない</translation>
-    </message>
-    <message>
         <source>无法创建布局目录</source>
         <translation>レイアウトのフォルダーを作成できません</translation>
     </message>

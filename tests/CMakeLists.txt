@@ -235,11 +235,8 @@ target_link_libraries(darkeye_startup_tests PRIVATE
 set_target_properties(darkeye_startup_tests PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/startup")
 darkeye_apply_compiler_options(darkeye_startup_tests)
-foreach(mode IN ITEMS reject accept)
-    darkeye_register_test(darkeye_startup_${mode} darkeye_startup_tests ${mode}
-        --config-dir "${PROJECT_SOURCE_DIR}/config"
-        --avwiki-dir "${CMAKE_CURRENT_BINARY_DIR}/startup/wiki-${mode}"
-        --data-dir "${CMAKE_CURRENT_BINARY_DIR}/startup/data-${mode}")
-    set_tests_properties(darkeye_startup_${mode} PROPERTIES RUN_SERIAL TRUE TIMEOUT 30
-        ENVIRONMENT "${native_ui_environment};DARKEYE_DATA_DIR=${CMAKE_CURRENT_BINARY_DIR}/startup/data;TEMP=${native_ui_runtime};TMP=${native_ui_runtime}")
-endforeach()
+darkeye_register_test(darkeye_startup_first_launch darkeye_startup_tests
+    --config-dir "${PROJECT_SOURCE_DIR}/config"
+    --avwiki-dir "${CMAKE_CURRENT_BINARY_DIR}/startup/wiki")
+set_tests_properties(darkeye_startup_first_launch PROPERTIES RUN_SERIAL TRUE TIMEOUT 30
+    ENVIRONMENT "${native_ui_environment};TEMP=${native_ui_runtime};TMP=${native_ui_runtime}")

@@ -23,6 +23,7 @@ class ProjectFileTree final : public QTreeView
 public:
     explicit ProjectFileTree(QWidget *parent = nullptr, ProjectIconProvider icons = projectIcon);
     QFileSystemModel *fileModel() const;
+    void setShowAllFiles(bool showAll);
     void setDirectory(const QString &directory);
     void selectFile(const QString &path);
     void setThemePalette(const QPalette &palette);
@@ -30,6 +31,7 @@ public:
 
 signals:
     void documentActivated(const QString &path);
+    void attachmentActivated(const QString &path);
 
 protected:
     void drawBranches(QPainter *painter, const QRect &rect, const QModelIndex &index) const override;

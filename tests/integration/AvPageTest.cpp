@@ -54,18 +54,33 @@ void AvPageTest::buildsDocumentTreeAndRendersMarkdown()
     QVERIFY(second.write("## 详情\n\n正文") > 0);
     second.close();
 
+    const QString imagePath = directory.filePath(QStringLiteral("分类/样图.png"));
+    QImage image(40, 10, QImage::Format_RGB32);
+    image.fill(Qt::red);
+    QVERIFY(image.save(imagePath));
+    QFile attachment(directory.filePath(QStringLiteral("附件.txt")));
+    QVERIFY(attachment.open(QIODevice::WriteOnly));
+    attachment.close();
+
     darkeye::AvPage page(directory.path());
     page.initialize();
+    page.resize(900, 600);
+    page.show();
 
     auto *tree = page.findChild<mdedit::ProjectFileTree *>();
     auto *browser = page.findChild<QTextBrowser *>(QStringLiteral("markdownPreview"));
+    auto *editor = page.findChild<MarkdownEditorWidget *>(QStringLiteral("AvWikiEditor"));
+    auto *preview = page.findChild<QWidget *>(QStringLiteral("AvWikiImagePreview"));
     QVERIFY(tree != nullptr);
     QVERIFY(browser != nullptr);
+    QVERIFY(editor != nullptr);
+    QVERIFY(preview != nullptr);
     auto *model = tree->fileModel();
     QCOMPARE(QFileInfo(model->filePath(tree->rootIndex())).canonicalFilePath(),
              QFileInfo(directory.path()).canonicalFilePath());
     QVERIFY(!tree->currentIndex().isValid());
-    QTRY_COMPARE(model->rowCount(tree->rootIndex()), 2);
+    QTRY_COMPARE(model->rowCount(tree->rootIndex()), 3);
+    QTRY_VERIFY(model->index(attachment.fileName()).isValid());
     QTRY_VERIFY(model->index(first.fileName()).isValid());
     tree->clicked(model->index(first.fileName()));
     QCOMPARE(model->filePath(tree->currentIndex()), first.fileName());
@@ -76,9 +91,33 @@ void AvPageTest::buildsDocumentTreeAndRendersMarkdown()
     QTRY_COMPARE(model->filePath(tree->currentIndex()), second.fileName());
     QVERIFY(tree->isExpanded(tree->currentIndex().parent()));
     QVERIFY(browser->toPlainText().contains(QStringLiteral("正文")));
+    const int end = editor->markdown().size();
+    editor->selectSource(end, end);
+    QTest::keyClicks(browser, "!");
+    const QString edited = editor->markdown();
+    QVERIFY(edited.endsWith(QStringLiteral("正文!")));
+
+    QTRY_VERIFY(model->index(imagePath).isValid());
+    const QRect imageRow = tree->visualRect(model->index(imagePath));
+    QVERIFY(imageRow.isValid());
+    QTest::mouseClick(tree->viewport(), Qt::LeftButton, Qt::NoModifier, imageRow.center());
+    QCOMPARE(model->filePath(tree->currentIndex()), imagePath);
+    QVERIFY(preview->isVisible());
+    QVERIFY(editor->isHidden());
+    QImage rendered(preview->size(), QImage::Format_RGB32);
+    preview->render(&rendered);
+    QCOMPARE(rendered.pixelColor(rendered.rect().center()), QColor(Qt::red));
+    QVERIFY(rendered.pixelColor(rendered.width() / 2, 0) != QColor(Qt::red));
+    QVERIFY(second.open(QIODevice::ReadOnly | QIODevice::Text));
+    QCOMPARE(QString::fromUtf8(second.readAll()), edited);
+    second.close();
+
+    tree->clicked(model->index(second.fileName()));
+    QVERIFY(preview->isHidden());
+    QVERIFY(editor->isVisible());
+    QCOMPARE(editor->markdown(), edited);
 
     QVERIFY(second.remove());
-    auto *editor = page.findChild<MarkdownEditorWidget *>(QStringLiteral("AvWikiEditor"));
     QTRY_VERIFY(editor->isHidden());
 }
 

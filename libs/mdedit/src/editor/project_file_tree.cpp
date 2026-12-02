@@ -94,9 +94,9 @@ ProjectFileTree::ProjectFileTree(QWidget *parent, ProjectIconProvider icons)
     files->setReadOnly(true);
     files->setIconProvider(new ProjectFileIcons(iconProvider));
     files->setFilter(QDir::AllDirs | QDir::Files | QDir::NoDotAndDotDot);
-    files->setNameFilters({QStringLiteral("*.md"), QStringLiteral("*.markdown")});
     files->setNameFilterDisables(false);
     setModel(files);
+    setShowAllFiles(false);
     setHeaderHidden(true);
     setEditTriggers(QAbstractItemView::NoEditTriggers);
     for (int column = 1; column < files->columnCount(); ++column)
@@ -121,8 +121,12 @@ ProjectFileTree::ProjectFileTree(QWidget *parent, ProjectIconProvider icons)
             QTreeView#projectFileTree QScrollBar::handle:vertical { background: #c8bdd2; }
     )"));
     const auto openFile = [this, files](const QModelIndex &index) {
-        if (rootIndex().isValid() && index.isValid() && !files->isDir(index))
+        if (!rootIndex().isValid() || !index.isValid() || files->isDir(index)) return;
+        const auto suffix = files->fileInfo(index).suffix().toLower();
+        if (suffix == QStringLiteral("md") || suffix == QStringLiteral("markdown"))
             emit documentActivated(files->filePath(index));
+        else
+            emit attachmentActivated(files->filePath(index));
     };
     connect(this, &QTreeView::clicked, this, openFile);
 }
@@ -130,6 +134,12 @@ ProjectFileTree::ProjectFileTree(QWidget *parent, ProjectIconProvider icons)
 QFileSystemModel *ProjectFileTree::fileModel() const
 {
     return static_cast<QFileSystemModel *>(model());
+}
+
+void ProjectFileTree::setShowAllFiles(bool showAll)
+{
+    fileModel()->setNameFilters(showAll ? QStringList{}
+        : QStringList{QStringLiteral("*.md"), QStringLiteral("*.markdown")});
 }
 
 void ProjectFileTree::setThemePalette(const QPalette &palette)

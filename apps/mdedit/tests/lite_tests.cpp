@@ -1,4 +1,5 @@
 #include "editor/markdown_editor_widget.h"
+#include "editor/live_editor.h"
 #include "markdown/renderer.h"
 #include "markdown/scanner.h"
 #include <QTextTable>
@@ -51,5 +52,34 @@ int main(int argc,char **argv){
     const QString heading="## Heading\n\n";
     if(!openingHeadingStaysRendered(editor,heading+"Tail"))return 8;
     if(!openingHeadingStaysRendered(editor,heading+QString("Body paragraph.\n\n").repeated(400)+"Tail"))return 9;
+    for(int level=1;level<=6;++level){
+        const QString markers=QString(level,'#');
+        for(const QString &title:{markers+" Heading",markers,markers+"Heading"}){
+            for(const QString &last:{QString("- **Second**"),QString("-**Second**")}){
+                LiveEditor live;
+                const QString tightList=title+"\n- **First**\n"+last;
+                live.setSource(tightList);
+                for(const QString &item:{QString("First"),QString("Second")}){
+                    const QString other=item=="First"?"Second":"First";
+                    const int position=live.toPlainText().indexOf(item);
+                    if(position<0)return 10;
+                    auto caret=live.textCursor();
+                    caret.setPosition(position+2);
+                    live.setTextCursor(caret);
+                    if(live.toPlainText().contains("**"+item+"**")&&
+                       !live.toPlainText().contains("**"+other+"**")&&live.markdown()==tightList)continue;
+                    qWarning()<<tightList<<live.toPlainText();
+                    return 11;
+                }
+                if(title==markers+" Heading"){
+                    auto caret=live.textCursor();
+                    caret.setPosition(live.toPlainText().indexOf("Heading")+2);
+                    live.setTextCursor(caret);
+                    if(!live.toPlainText().startsWith(title+"\n")||
+                       live.toPlainText().contains("**")||live.markdown()!=tightList)return 12;
+                }
+            }
+        }
+    }
     return 0;
 }

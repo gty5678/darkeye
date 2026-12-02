@@ -18,6 +18,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QFileSystemModel>
+#include <QImageReader>
 #include <QLabel>
 #include <QPaintEvent>
 #include <QPainter>
@@ -33,6 +34,35 @@
 
 namespace darkeye
 {
+class WikiImagePreview final : public QWidget
+{
+public:
+    using QWidget::QWidget;
+
+    void setImage(QImage image)
+    {
+        m_image = std::move(image);
+        setVisible(!m_image.isNull());
+        update();
+    }
+
+    bool hasImage() const { return !m_image.isNull(); }
+
+protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        const QSize fitted = m_image.size().scaled(size(), Qt::KeepAspectRatio);
+        QRect target(QPoint{}, fitted);
+        target.moveCenter(rect().center());
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::SmoothPixmapTransform);
+        painter.drawImage(target, m_image);
+    }
+
+private:
+    QImage m_image;
+};
+
 namespace
 {
 constexpr int wikiCorner = 6;
@@ -221,6 +251,7 @@ void AvPage::lazyLoad()
     m_filesPanel = new mdedit::ProjectFilesPanel(m_filesFrame, wikiProjectIcon);
     filesLayout->addWidget(m_filesPanel);
     m_tree = m_filesPanel->tree();
+    m_tree->setShowAllFiles(true);
 
     m_documentPanel = new WikiPanel(QPalette::Base, splitter);
     auto *contentLayout = new QVBoxLayout(m_documentPanel);
@@ -240,6 +271,11 @@ void AvPage::lazyLoad()
     m_editor->hide();
     contentLayout->addWidget(m_editor, 1);
 
+    m_imagePreview = new WikiImagePreview(m_documentPanel);
+    m_imagePreview->setObjectName(QStringLiteral("AvWikiImagePreview"));
+    m_imagePreview->hide();
+    contentLayout->addWidget(m_imagePreview, 1);
+
     m_emptyMessage = new QLabel(m_documentPanel);
     m_emptyMessage->setAlignment(Qt::AlignCenter);
     m_emptyMessage->setWordWrap(true);
@@ -251,6 +287,7 @@ void AvPage::lazyLoad()
     layout->addWidget(splitter);
 
     connect(m_tree, &mdedit::ProjectFileTree::documentActivated, this, &AvPage::openDocument);
+    connect(m_tree, &mdedit::ProjectFileTree::attachmentActivated, this, &AvPage::openImage);
     connect(m_filesPanel, &mdedit::ProjectFilesPanel::createFileRequested, this, &AvPage::createDocument);
     m_filesPanel->setBeforeEntryChange([this](const QString &entry) {
         return !mdedit::pathIsWithin(m_currentPath, entry) || autoSave();
@@ -264,7 +301,8 @@ void AvPage::lazyLoad()
             return;
         }
         m_currentPath = mdedit::relocatedPath(m_currentPath, source, destination);
-        m_editor->setBaseUrl(QUrl::fromLocalFile(QFileInfo(m_currentPath).absolutePath() + '/'));
+        if (!m_imagePreview->hasImage())
+            m_editor->setBaseUrl(QUrl::fromLocalFile(QFileInfo(m_currentPath).absolutePath() + '/'));
         m_tree->selectFile(m_currentPath);
     });
     connect(m_editor, &MarkdownEditorWidget::fileLinkActivated, this, &AvPage::openDocument);
@@ -274,7 +312,7 @@ void AvPage::lazyLoad()
     });
     connect(m_tree->fileModel(), &QFileSystemModel::rowsRemoved, this, [this] {
         if (m_currentPath.isEmpty() || QFileInfo::exists(m_currentPath)
-            || m_editor->document()->isModified()) return;
+            || (!m_imagePreview->hasImage() && m_editor->document()->isModified())) return;
         closeDocument();
     }, Qt::QueuedConnection);
 
@@ -294,7 +332,7 @@ void AvPage::lazyLoad()
         m_tree->setDirectory(m_wikiDirectory);
     m_filesFrame->setVisible(exists);
     m_emptyMessage->setTextFormat(Qt::PlainText);
-    m_emptyMessage->setText(exists ? QCoreApplication::translate("Darkeye", "请选择一篇知识库文档")
+    m_emptyMessage->setText(exists ? QCoreApplication::translate("Darkeye", "请选择文档或图片")
                                   : QCoreApplication::translate("Darkeye", "未找到知识库目录：%1").arg(m_wikiDirectory));
     if (m_themes)
     {
@@ -363,7 +401,7 @@ QString AvPage::resolveWikiDirectory() const
 void AvPage::openDocument(const QString &filePath)
 {
     const QString path = normalizedPath(filePath);
-    if (path == m_currentPath) return;
+    if (path == m_currentPath && !m_imagePreview->hasImage()) return;
 
     const QFileInfo file(path);
     const QString suffix = file.suffix();
@@ -379,7 +417,38 @@ void AvPage::openDocument(const QString &filePath)
 
     m_currentPath = path;
     m_emptyMessage->hide();
+    m_imagePreview->setImage({});
     m_editor->show();
+    m_tree->selectFile(path);
+}
+
+void AvPage::openImage(const QString &filePath)
+{
+    const QString path = normalizedPath(filePath);
+    const QFileInfo file(path);
+    const QString canonicalRoot = QFileInfo(m_wikiDirectory).canonicalFilePath();
+    if (!file.isFile() || !mdedit::pathIsWithin(file.canonicalFilePath(), canonicalRoot)) return;
+
+    QImageReader reader(path);
+    reader.setAutoTransform(true);
+    QImage image = reader.read();
+    if (image.isNull())
+    {
+        if (QImageReader::supportedImageFormats().contains(file.suffix().toLower().toLatin1()))
+            Toast::showError(window(), QCoreApplication::translate("Darkeye", "无法读取图片：%1").arg(file.fileName()));
+        m_tree->selectFile(m_currentPath);
+        return;
+    }
+    if (!autoSave())
+    {
+        m_tree->selectFile(m_currentPath);
+        return;
+    }
+
+    m_currentPath = path;
+    m_emptyMessage->hide();
+    m_editor->hide();
+    m_imagePreview->setImage(std::move(image));
     m_tree->selectFile(path);
 }
 
@@ -401,6 +470,7 @@ void AvPage::closeDocument()
     m_currentPath.clear();
     m_tree->selectFile({});
     m_editor->hide();
+    m_imagePreview->setImage({});
     m_emptyMessage->show();
 }
 
@@ -423,7 +493,7 @@ bool AvPage::loadEditor(const QString &filePath)
 
 bool AvPage::autoSave()
 {
-    if (m_currentPath.isEmpty() || !m_editor->document()->isModified()) return true;
+    if (m_currentPath.isEmpty() || m_imagePreview->hasImage() || !m_editor->document()->isModified()) return true;
     m_saveTimer->stop();
     const auto contents = m_editor->markdown().toUtf8();
     QSaveFile file(m_currentPath);

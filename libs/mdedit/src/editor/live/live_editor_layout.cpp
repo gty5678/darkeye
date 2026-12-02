@@ -214,15 +214,26 @@ void LiveEditor::rebuild(int chosen,int offset,int forcedTarget,bool editTarget)
             }
             const auto *rendered=renderedDocument(text,false);
             {
-                const auto previousUnitCount=lineUnits.size();
                 QList<QPair<int,int>> items;
                 QHash<int,ListItem> renderedItems;
                 int line=0;
                 int start=unit.first;
-                for(auto block=rendered->begin();block.isValid();block=block.next()){
+                // Qt omits empty ATX headings from its rendered blocks.
+                static const QRegularExpression emptyHeading(R"(^ {0,3}#{1,6}[ \t]*$)");
+                auto appendEmptyHeadings=[&]{
+                    while(line<lines.size()&&emptyHeading.match(lines[line]).hasMatch()){
+                        const int end=start+lines[line++].size()+1;
+                        items.append({start,qMin(end,unit.second)});
+                        start=end;
+                    }
+                };
+                auto block=rendered->begin();
+                for(;block.isValid();block=block.next()){
+                    appendEmptyHeadings();
                     if(line>=lines.size())break;
                     if(block.textList()){
-                        if(!listMarker().match(lines[line]).hasMatch())break;
+                        // Qt also produces list blocks for continuation lines
+                        // without a source marker. Keep their format and offsets.
                         renderedItems.insert(start,{text,block.blockNumber()});
                     }else if(!isTextBlock(block))break;
                     const int next=line+block.text().count(QChar::LineSeparator)+1;
@@ -231,12 +242,13 @@ void LiveEditor::rebuild(int chosen,int offset,int forcedTarget,bool editTarget)
                     for(;line<next;++line)end+=lines[line].size()+1;
                     items.append({start,qMin(end,unit.second)});
                     start=end;
-                    if(!block.next().isValid()&&line==lines.size()&&!renderedItems.isEmpty()){
-                        listItems.insert(renderedItems);
-                        lineUnits.append(items);
-                    }
                 }
-                if(lineUnits.size()>previousUnitCount)continue;
+                appendEmptyHeadings();
+                if(!block.isValid()&&line==lines.size()&&!renderedItems.isEmpty()){
+                    listItems.insert(renderedItems);
+                    lineUnits.append(items);
+                    continue;
+                }
             }
             bool independent=true;
             for(auto block=rendered->begin();block.isValid();block=block.next()){

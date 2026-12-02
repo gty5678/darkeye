@@ -17,6 +17,7 @@ namespace darkeye
 {
 
 class ThemeService;
+class WikiImagePreview;
 
 class AvPage final : public LazyWidget
 {
@@ -40,6 +41,7 @@ private:
     void applyTheme();
     [[nodiscard]] QString resolveWikiDirectory() const;
     void openDocument(const QString &filePath);
+    void openImage(const QString &filePath);
     void createDocument(const QString &filePath);
     void closeDocument();
     bool loadEditor(const QString &filePath);
@@ -53,6 +55,7 @@ private:
     QSplitter *m_splitter = nullptr;
     QWidget *m_filesFrame = nullptr;
     MarkdownEditorWidget *m_editor = nullptr;
+    WikiImagePreview *m_imagePreview = nullptr;
     QWidget *m_documentPanel = nullptr;
     QLabel *m_emptyMessage = nullptr;
     QTimer *m_saveTimer = nullptr;

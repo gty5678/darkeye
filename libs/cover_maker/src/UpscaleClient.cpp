@@ -12,6 +12,7 @@
 #include <QSslConfiguration>
 #include <QFile>
 #include <QSettings>
+#include <QUrlQuery>
 #include <optional>
 
 namespace darkeye::cover_maker {
@@ -67,11 +68,12 @@ bool UpscaleClient::validEndpoint(const QUrl &url)
     return url.scheme()==QStringLiteral("https") || (url.scheme()==QStringLiteral("http") &&
         (host==QStringLiteral("localhost") || host==QStringLiteral("127.0.0.1") || host==QStringLiteral("::1")));
 }
-void UpscaleClient::start(const QUrl &url,const QString &token,const QImage &image)
+void UpscaleClient::start(const QUrl &url, const QString &token, const QImage &image, Scale scale)
 {
     if(busy())return;
     if(!validEndpoint(url)){emit failed(QStringLiteral("服务地址须使用 HTTPS；仅本机调试允许 HTTP。"));return;}
-    if(image.isNull() || image.width()>8192/2 || image.height()>8192/2) {
+    const int factor = static_cast<int>(scale);
+    if(image.isNull() || image.width()>8192/factor || image.height()>8192/factor) {
         emit failed(QStringLiteral("图片为空或增强后尺寸超过 8192 像素。"));return;
     }
     QByteArray png;QBuffer buffer(&png);buffer.open(QIODevice::WriteOnly);
@@ -80,8 +82,15 @@ void UpscaleClient::start(const QUrl &url,const QString &token,const QImage &ima
     auto *multipart=new QHttpMultiPart(QHttpMultiPart::FormDataType);
     QHttpPart file;file.setHeader(QNetworkRequest::ContentDispositionHeader,QStringLiteral("form-data; name=\"image\"; filename=\"image.png\""));
     file.setHeader(QNetworkRequest::ContentTypeHeader,QStringLiteral("image/png"));file.setBody(png);multipart->append(file);
-    const auto request = upscaleRequest(url, upscaleTransferTimeoutMs, token);
-    m_data.clear();m_cancelled=false;m_tooLarge=false;m_expected={image.width()*2,image.height()*2};
+    QUrl requestUrl = url;
+    QUrlQuery query(url);
+    if (scale != Scale::X2 || query.hasQueryItem(QStringLiteral("scale"))) {
+        query.removeAllQueryItems(QStringLiteral("scale"));
+        query.addQueryItem(QStringLiteral("scale"), QString::number(factor));
+        requestUrl.setQuery(query);
+    }
+    const auto request = upscaleRequest(requestUrl, upscaleTransferTimeoutMs, token);
+    m_data.clear();m_cancelled=false;m_tooLarge=false;m_expected=image.size()*factor;
     auto *reply=m_network->post(request,multipart);multipart->setParent(reply);m_reply=reply;
     connect(reply,&QNetworkReply::readyRead,this,[this,reply]{
         m_data.append(reply->readAll());if(m_data.size()>maxResponse){m_tooLarge=true;reply->abort();}

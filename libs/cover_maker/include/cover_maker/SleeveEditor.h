@@ -2,7 +2,6 @@
 #include "SleeveDocument.h"
 #include <QWidget>
 class QPushButton;
-class QVBoxLayout;
 namespace darkeye::cover_maker {
 class CoverEditor;
 class SleeveEditor : public QWidget {
@@ -19,7 +18,6 @@ signals:
 private:
     SleeveDocument m_document;
     CoverEditor *m_editor = nullptr;
-    QVBoxLayout *m_sidebar = nullptr;
     bool m_loading = false;
     QPushButton *m_apply = nullptr;
     void refresh();

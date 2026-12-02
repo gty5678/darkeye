@@ -34,6 +34,54 @@ using namespace darkeye::cover_maker;
 class CoverMakerTest : public QObject {
     Q_OBJECT
 private slots:
+    void fitOriginalToCanvas_data() {
+        QTest::addColumn<QSize>("sourceSize");
+        QTest::addColumn<QSizeF>("widthFit");
+        QTest::addColumn<QSizeF>("heightFit");
+        QTest::newRow("portrait") << QSize(400, 1200) << QSizeF(400, 1200) << QSizeF(300, 900);
+        QTest::newRow("landscape") << QSize(1200, 600) << QSizeF(600, 300) << QSizeF(1200, 600);
+    }
+    void fitOriginalToCanvas() {
+        QFETCH(QSize, sourceSize);
+        QFETCH(QSizeF, widthFit);
+        QFETCH(QSizeF, heightFit);
+        CoverEditor editor;
+        CoverDocument document;
+        document.outputSize = {600, 900};
+        document.editableImageLayers = true;
+        QImage source(sourceSize, QImage::Format_RGB32);
+        source.fill(Qt::red);
+        auto layer = makeImageLayer(source, document.outputSize);
+        layer.crop = {.2, .2, .5, .5};
+        document.imageLayers.append(layer);
+        editor.setDocument(document);
+        const auto baseline = editor.document();
+
+        auto *priority = editor.findChild<QComboBox *>(QStringLiteral("fitImagePriority"));
+        auto *reset = editor.findChild<QPushButton *>(QStringLiteral("resetImage"));
+        QVERIFY(priority && priority->isEnabled());
+        QVERIFY(reset && reset->isEnabled());
+        QCOMPARE(priority->currentIndex(), 0);
+        reset->click();
+        const auto widthFitted = editor.document();
+        QCOMPARE(widthFitted.imageLayers[0].crop, QRectF(0, 0, 1, 1));
+        const auto widthRect = imageLayerRect(widthFitted.imageLayers[0], document.outputSize);
+        QCOMPARE(widthRect.size(), widthFit);
+        QCOMPARE(widthRect.center(), QPointF(300, 450));
+
+        editor.undoStack()->undo();
+        QCOMPARE(editor.document(), baseline);
+        priority->setCurrentIndex(1);
+        QCOMPARE(editor.document(), baseline);
+        reset->click();
+        const auto heightFitted = editor.document();
+        QCOMPARE(heightFitted.imageLayers[0].crop, QRectF(0, 0, 1, 1));
+        const auto heightRect = imageLayerRect(heightFitted.imageLayers[0], document.outputSize);
+        QCOMPARE(heightRect.size(), heightFit);
+        QCOMPARE(heightRect.center(), QPointF(300, 450));
+        editor.undoStack()->undo();
+        QCOMPARE(editor.document(), baseline);
+    }
     void fitOriginalToCoverHalves() {
         CoverEditor editor;CoverDocument d;d.outputSize={1000,600};d.editableImageLayers=true;
         QImage source(200,400,QImage::Format_RGB32);source.fill(Qt::red);
@@ -100,12 +148,12 @@ private slots:
         if (!imagePath.isEmpty())
             QVERIFY2(image.load(imagePath), qPrintable(imagePath));
 
-        client.start(QUrl(url), qEnvironmentVariable("DARKEYE_SR_TEST_TOKEN"), image);
+        client.start(QUrl(url), qEnvironmentVariable("DARKEYE_SR_TEST_TOKEN"), image, UpscaleClient::Scale::X3);
         QTRY_VERIFY_WITH_TIMEOUT(!client.busy(), imagePath.isEmpty() ? 240000 : 12 * 60 * 1000);
         QVERIFY2(failed.isEmpty(), failed.isEmpty() ? "" : qPrintable(failed[0][0].toString()));
         QCOMPARE(done.count(), 1);
         const auto result = qvariant_cast<QImage>(done[0][0]);
-        QCOMPARE(result.size(), image.size() * 2);
+        QCOMPARE(result.size(), image.size() * 3);
         if (imagePath.isEmpty())
             QCOMPARE(qAlpha(result.pixel(0, 0)), 97);
     }
@@ -197,14 +245,17 @@ private slots:
         }
     }
     void upscaleEditorPreservesLayoutAndUndo_data() {
+        QTest::addColumn<int>("factor");
         QTest::addColumn<bool>("editWhileWaiting");
-        QTest::newRow("unchanged") << false;
-        QTest::newRow("edit-and-duplicate") << true;
+        QTest::newRow("2x") << 2 << false;
+        QTest::newRow("3x") << 3 << false;
+        QTest::newRow("3x-edit-and-duplicate") << 3 << true;
     }
     void upscaleEditorPreservesLayoutAndUndo() {
+        QFETCH(int, factor);
         QFETCH(bool, editWhileWaiting);
         QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost));QByteArray request;
-        QImage enhanced(24,16,QImage::Format_ARGB32);enhanced.fill(Qt::green);QByteArray png;QBuffer output(&png);output.open(QIODevice::WriteOnly);QVERIFY(enhanced.save(&output,"PNG"));
+        QImage enhanced(12 * factor, 8 * factor, QImage::Format_ARGB32);enhanced.fill(Qt::green);QByteArray png;QBuffer output(&png);output.open(QIODevice::WriteOnly);QVERIFY(enhanced.save(&output,"PNG"));
         connect(&server,&QTcpServer::newConnection,this,[&]{
             auto *socket=server.nextPendingConnection();
             connect(socket,&QTcpSocket::readyRead,this,[&,socket]{
@@ -237,8 +288,14 @@ private slots:
         QCOMPARE(editor.document(), baseline);
         auto *upscale = editor.findChild<UpscaleClient *>();
         QVERIFY(upscale);
-        editor.findChild<QPushButton *>(QStringLiteral("upscaleImage"))->click();
+        auto *enhance2x = editor.findChild<QPushButton *>(QStringLiteral("upscaleImage2x"));
+        auto *enhance3x = editor.findChild<QPushButton *>(QStringLiteral("upscaleImage3x"));
+        QVERIFY(enhance2x && enhance2x->isEnabled());
+        QVERIFY(enhance3x && enhance3x->isEnabled());
+        (factor == 2 ? enhance2x : enhance3x)->click();
         QVERIFY(upscale->busy());
+        QVERIFY(!enhance2x->isEnabled());
+        QVERIFY(!enhance3x->isEnabled());
         auto expected = baseline;
         if (editWhileWaiting) {
             editor.findChild<QPushButton *>(QStringLiteral("fitImageRight"))->click();
@@ -258,6 +315,9 @@ private slots:
         }
 
         QTRY_COMPARE_WITH_TIMEOUT(editor.document().imageLayers[0].image, enhanced, 5000);
+        QVERIFY(request.startsWith(factor == 2 ? "POST /v1/upscale " : "POST /v1/upscale?scale=3 "));
+        QVERIFY(enhance2x->isEnabled());
+        QVERIFY(enhance3x->isEnabled());
         auto enhancedDocument = expected;
         enhancedDocument.imageLayers[0].image = enhanced;
         QCOMPARE(editor.document(), enhancedDocument);
@@ -271,7 +331,7 @@ private slots:
         for (int i = 0; i < 12; ++i)
             enlarge->click();
         QCOMPARE(imageLayerRect(editor.document().imageLayers[0], document.outputSize).size(),
-                 QSizeF(12, 8));
+                 QSizeF(6 * factor, 4 * factor));
     }
     void upscaleCancellationAndEndpoint() {
         QVERIFY(UpscaleClient::validEndpoint(QUrl("https://example.com/v1/upscale")));
@@ -765,18 +825,24 @@ private slots:
         d.spineWidth = 0; QVERIFY(renderSleeve(d).isNull());
         d.spineWidth = 8192; QVERIFY(renderSleeve(d).isNull());
     }
-    void sleeveEditorStartsWithWhiteCanvasAndLeftTools() {
+    void sleeveEditorStartsWithWhiteCanvasAndRightTools() {
         SleeveEditor editor;
+        auto *assets = new QWidget;
+        assets->setFixedWidth(132);
+        editor.addAssetStrip(assets);
         editor.resize(1200, 800);
         editor.show();
         const auto *canvas = editor.findChild<QWidget *>(QStringLiteral("coverCanvas"));
         QVERIFY(canvas);
         const auto canvasLeft = canvas->mapTo(&editor, QPoint()).x();
+        const auto canvasRight = canvasLeft + canvas->width();
+        QVERIFY(assets->isVisible());
+        QVERIFY(assets->mapTo(&editor, QPoint(assets->width(), 0)).x() <= canvasLeft);
         for (const auto *name : {"addImage", "addText", "undoCover", "redoCover", "snapLayers",
                                  "showSleeveGuides", "sleeveBackground", "sleeveSettings", "sleeveApply"}) {
             const auto *tool = editor.findChild<QWidget *>(QString::fromLatin1(name));
             QVERIFY(tool && tool->isVisible());
-            QVERIFY(tool->mapTo(&editor, QPoint(tool->width(), 0)).x() <= canvasLeft);
+            QVERIFY(tool->mapTo(&editor, QPoint()).x() >= canvasRight);
         }
         const auto document = editor.document();
         QCOMPARE(document.composition.backgroundColor, QColor(Qt::white));

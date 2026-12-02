@@ -9,6 +9,7 @@
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QFormLayout>
+#include <QHBoxLayout>
 #include <QCheckBox>
 #include <QSpinBox>
 #include <QVBoxLayout>
@@ -16,10 +17,10 @@
 namespace darkeye::cover_maker {
 SleeveEditor::SleeveEditor(QWidget *parent, bool saveToWork) : QWidget(parent)
 {
-    auto *root = new QVBoxLayout(this);
+    auto *root = new QHBoxLayout(this);
     root->setContentsMargins(0, 0, 0, 0);
-    m_sidebar = new QVBoxLayout;
-    m_editor = new CoverEditor(this, true, m_sidebar);
+    auto *tools = new QVBoxLayout;
+    m_editor = new CoverEditor(this, true, tools);
     m_editor->setObjectName(QStringLiteral("sleeveComposition"));
     root->addWidget(m_editor, 1);
     connect(m_editor, &CoverEditor::compositionChanged, this, [this] { if (!m_loading) refresh(); });
@@ -35,14 +36,14 @@ SleeveEditor::SleeveEditor(QWidget *parent, bool saveToWork) : QWidget(parent)
     guides->setObjectName(QStringLiteral("showSleeveGuides"));
     guides->setChecked(true);
     connect(guides, &QCheckBox::toggled, m_editor, &CoverEditor::setGuidesVisible);
-    m_sidebar->addWidget(guides);
+    tools->addWidget(guides);
     auto *background = new QPushButton(QStringLiteral("画布底色…"));
     background->setObjectName(QStringLiteral("sleeveBackground"));
-    m_sidebar->addWidget(background);
+    tools->addWidget(background);
     connect(background,&QPushButton::clicked,m_editor,&CoverEditor::chooseBackgroundColor);
     auto *settings = new QPushButton(QStringLiteral("画布设置…"));
     settings->setObjectName(QStringLiteral("sleeveSettings"));
-    m_sidebar->addWidget(settings);
+    tools->addWidget(settings);
     connect(settings, &QPushButton::clicked, this, [this] {
         QDialog dialog(this); dialog.setObjectName(QStringLiteral("sleeveSettingsDialog"));
         dialog.setWindowTitle(QStringLiteral("画布设置"));
@@ -86,9 +87,8 @@ SleeveEditor::SleeveEditor(QWidget *parent, bool saveToWork) : QWidget(parent)
         resizeCoverCanvas(d.composition, d.outputSize());
         setDocument(d,false);
     });
-    m_sidebar->addWidget(exportButton);
-    m_sidebar->addWidget(apply);
-    m_sidebar->addStretch();
+    tools->addWidget(exportButton);
+    tools->addWidget(apply);
     connect(exportButton, &QPushButton::clicked, this, [this] {
         auto path = QFileDialog::getSaveFileName(this, QStringLiteral("导出完整封套"), QStringLiteral("sleeve.png"), QStringLiteral("PNG (*.png)"));
         if (path.isEmpty()) return;
@@ -114,7 +114,7 @@ void SleeveEditor::addImage(const QString &path)
 
 void SleeveEditor::addAssetStrip(QWidget *strip)
 {
-    m_sidebar->insertWidget(m_sidebar->count() - 1, strip, 1);
+    static_cast<QHBoxLayout *>(layout())->insertWidget(0, strip);
 }
 
 void SleeveEditor::setApplyVisible(bool visible) {m_apply->setVisible(visible);}

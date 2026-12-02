@@ -455,7 +455,6 @@ CoverEditor::CoverEditor(QWidget *parent, bool panelMode, QVBoxLayout *sidebar) 
         history = new QHBoxLayout;
         sidebar->addLayout(tools);
         sidebar->addLayout(history);
-        root->addLayout(sidebar);
         root->addWidget(canvas, 1);
     } else {
         auto *canvasColumn = new QVBoxLayout;
@@ -487,6 +486,7 @@ CoverEditor::CoverEditor(QWidget *parent, bool panelMode, QVBoxLayout *sidebar) 
     };
     auto *panel = new QWidget(this); panel->setMinimumWidth(280);
     auto *form = new QFormLayout(panel);
+    if (sidebar) form->addRow(sidebar);
     auto *heading = new QLabel(QStringLiteral("封面制作器"));
     QFont font = heading->font(); font.setPointSize(18); font.setBold(true); heading->setFont(font);
     form->addRow(heading);
@@ -598,14 +598,43 @@ CoverEditor::CoverEditor(QWidget *parent, bool panelMode, QVBoxLayout *sidebar) 
     if (panelMode) form->setRowVisible(ratio, false);
     auto *slot=new QComboBox; slot->setObjectName(QStringLiteral("imageLayers")); slot->setPlaceholderText(QStringLiteral("请选择图片图层")); imageForm->addRow(QStringLiteral("图片图层"),slot);imageForm->setRowVisible(slot,false);
     auto *import = new QPushButton; import->setObjectName(QStringLiteral("addImage")); addTool(import,false);
-    auto *reset = new QPushButton(QStringLiteral("完整原图适应画布")); reset->setObjectName(QStringLiteral("resetImage")); imageForm->addRow(reset);
+    auto *fitPriority = new QComboBox;
+    fitPriority->setObjectName(QStringLiteral("fitImagePriority"));
+    fitPriority->setAccessibleName(QStringLiteral("画布适应方式"));
+    fitPriority->addItem(QStringLiteral("宽度优先"), QVariant::fromValue(Qt::Horizontal));
+    fitPriority->addItem(QStringLiteral("高度优先"), QVariant::fromValue(Qt::Vertical));
+    auto *reset = new QPushButton(QStringLiteral("完整原图适应画布"));
+    reset->setObjectName(QStringLiteral("resetImage"));
+    auto *fitCanvasRow = new QHBoxLayout;
+    fitCanvasRow->addWidget(reset, 1);
+    fitCanvasRow->addWidget(fitPriority);
+    imageForm->addRow(fitCanvasRow);
     auto *fitLeft=new QPushButton(QStringLiteral("原图适应左半封面"));fitLeft->setObjectName(QStringLiteral("fitImageLeft"));imageForm->addRow(fitLeft);
     auto *fitRight=new QPushButton(QStringLiteral("原图适应右半封面"));fitRight->setObjectName(QStringLiteral("fitImageRight"));imageForm->addRow(fitRight);
     auto *crop = new QPushButton(QStringLiteral("画布内裁剪")); crop->setObjectName(QStringLiteral("cropImage")); imageForm->addRow(crop);
-    auto *enhance=new QPushButton(QStringLiteral("高清增强"));enhance->setObjectName(QStringLiteral("upscaleImage"));imageForm->addRow(enhance);
-    enhance->setToolTip(QStringLiteral("将所选图片发送到已配置的超分服务，进行 2 倍增强。"));
+    auto *enhanceButtons = new QWidget;
+    auto *enhanceRow = new QHBoxLayout(enhanceButtons);
+    enhanceRow->setContentsMargins(0, 0, 0, 0);
+    auto *enhance2x = new QPushButton(QStringLiteral("2× 增强"));
+    enhance2x->setObjectName(QStringLiteral("upscaleImage2x"));
+    enhance2x->setToolTip(QStringLiteral("将所选图片的宽和高各增强至原来的 2 倍。"));
+    auto *enhance3x = new QPushButton(QStringLiteral("3× 增强"));
+    enhance3x->setObjectName(QStringLiteral("upscaleImage3x"));
+    enhance3x->setToolTip(QStringLiteral("将所选图片的宽和高各增强至原来的 3 倍。"));
+    enhanceRow->addWidget(enhance2x);
+    enhanceRow->addWidget(enhance3x);
+    imageForm->addRow(enhanceButtons);
+
+    const auto syncEnhanceButtons = [this, canvas, enhanceButtons] {
+        enhanceButtons->setEnabled(canvas->editableSelection() && !canvas->cropping
+                                   && canvas->selected >= 0 && canvas->selected < m_document.imageLayers.size()
+                                   && !m_upscale->busy());
+    };
     auto *cancelEnhance=new QPushButton(QStringLiteral("取消增强"));cancelEnhance->setObjectName(QStringLiteral("cancelUpscale"));tools->addWidget(cancelEnhance);cancelEnhance->hide();
-    connect(m_upscale,&UpscaleClient::busyChanged,this,[enhance,cancelEnhance](bool busy){enhance->setText(busy?QStringLiteral("正在增强…"):QStringLiteral("高清增强"));enhance->setEnabled(!busy);cancelEnhance->setVisible(busy);});
+    connect(m_upscale, &UpscaleClient::busyChanged, this, [syncEnhanceButtons, cancelEnhance](bool busy) {
+        syncEnhanceButtons();
+        cancelEnhance->setVisible(busy);
+    });
     connect(cancelEnhance, &QPushButton::clicked, this, [this] {
         m_pendingUpscale.reset();
         m_upscale->cancel();
@@ -620,13 +649,20 @@ CoverEditor::CoverEditor(QWidget *parent, bool panelMode, QVBoxLayout *sidebar) 
             applyPendingUpscale();
         }
     });
-    connect(enhance,&QPushButton::clicked,this,[this,canvas]{
+    const auto startEnhancement = [this, canvas](UpscaleClient::Scale scale) {
         const int index=canvas->selected;
         if(index<0 || index>=m_document.imageLayers.size() || !canvas->editableSelection()
             || canvas->inInteraction() || m_upscale->busy() || m_pendingUpscale) return;
         const auto original = m_document.imageLayers.at(index);
         m_pendingUpscale.emplace(PendingUpscale{original.id, original.image, {}});
-        m_upscale->start(QUrl(UpscaleClient::configuredUrl()), UpscaleClient::configuredToken(), original.image);
+        m_upscale->start(QUrl(UpscaleClient::configuredUrl()), UpscaleClient::configuredToken(),
+                         original.image, scale);
+    };
+    connect(enhance2x, &QPushButton::clicked, this, [startEnhancement] {
+        startEnhancement(UpscaleClient::Scale::X2);
+    });
+    connect(enhance3x, &QPushButton::clicked, this, [startEnhancement] {
+        startEnhancement(UpscaleClient::Scale::X3);
     });
     auto *cropActions=new QWidget;cropActions->setFixedHeight(30);auto *cropRow=new QHBoxLayout(cropActions);cropRow->setContentsMargins(0,0,0,0);
     auto *cropDone=new QPushButton(QStringLiteral("完成裁剪"));cropDone->setObjectName(QStringLiteral("finishCrop"));
@@ -639,14 +675,14 @@ CoverEditor::CoverEditor(QWidget *parent, bool panelMode, QVBoxLayout *sidebar) 
     auto *order=new QWidget;order->setFixedHeight(30);auto *orderRow=new QHBoxLayout(order);orderRow->setContentsMargins(0,0,0,0);
     auto *raise=new QPushButton(QStringLiteral("上移一层"));auto *lower=new QPushButton(QStringLiteral("下移一层"));
     orderRow->addWidget(raise);orderRow->addWidget(lower);imageForm->addRow(order);imageForm->setRowVisible(order,false);
-    const auto syncImages=[this,canvas,slot,reset,fitLeft,fitRight,crop,smaller,larger,clear,raise,lower,enhance] {
+    const auto syncImages=[this,canvas,slot,reset,fitPriority,fitLeft,fitRight,crop,smaller,larger,clear,raise,lower,syncEnhanceButtons] {
         const QSignalBlocker blocker(slot);slot->clear();
         for(int i=0;i<m_document.imageLayers.size();++i) slot->addItem(QStringLiteral("%1 · %2").arg(i+1).arg(m_document.imageLayers[i].name));
         slot->setCurrentIndex(canvas->selected);
         const bool valid=canvas->editableSelection() && !canvas->cropping && canvas->selected>=0 && canvas->selected<m_document.imageLayers.size();
         if(canvas->selectionUiChanged)canvas->selectionUiChanged();
-        enhance->setEnabled(valid && !m_upscale->busy());
-        for(QWidget *w : std::initializer_list<QWidget *>{reset,fitLeft,fitRight,crop,smaller,larger,clear,raise,lower}) w->setEnabled(valid);
+        syncEnhanceButtons();
+        for(QWidget *w : std::initializer_list<QWidget *>{reset,fitPriority,fitLeft,fitRight,crop,smaller,larger,clear,raise,lower}) w->setEnabled(valid);
     };
     connect(slot,&QComboBox::currentIndexChanged,this,[canvas,syncImages](int i){
         canvas->selected=i;
@@ -663,7 +699,7 @@ CoverEditor::CoverEditor(QWidget *parent, bool panelMode, QVBoxLayout *sidebar) 
             this, QStringLiteral("添加图片"), {}, QStringLiteral("图片 (*.png *.jpg *.jpeg *.webp *.bmp)"));
         addImages(paths);
     });
-    const auto fitOriginal=[this,canvas](int region){
+    const auto fitOriginal=[this,canvas](int region, Qt::Orientation priority = Qt::Horizontal){
         const int i=canvas->selected;if(i<0 || i>=m_document.imageLayers.size())return;
         if(!canvas->editableSelection() || canvas->cropping)return;
         auto &layer=m_document.imageLayers[i];
@@ -671,14 +707,19 @@ CoverEditor::CoverEditor(QWidget *parent, bool panelMode, QVBoxLayout *sidebar) 
         qreal left=0,width=1;
         if(region==1)width=canvas->guides.size()==2?canvas->guides[0]:.5;
         if(region==2){left=canvas->guides.size()==2?canvas->guides[1]:.5;width=1-left;}
-        const qreal scale = std::min(1., m_document.outputSize.width() * width / layer.image.width());
+        const qreal targetScale = priority == Qt::Vertical
+            ? qreal(m_document.outputSize.height()) / layer.image.height()
+            : m_document.outputSize.width() * width / layer.image.width();
+        const qreal scale = std::min(1., targetScale);
         const qreal fittedWidth = layer.image.width() * scale / m_document.outputSize.width();
         const qreal fittedHeight = layer.image.height() * scale / m_document.outputSize.height();
         layer.crop=QRectF(0,0,1,1);
         layer.frame=QRectF(left + (width - fittedWidth) / 2, (1 - fittedHeight) / 2, fittedWidth, fittedHeight);
         refresh();
     };
-    connect(reset,&QPushButton::clicked,this,[fitOriginal]{fitOriginal(0);});
+    connect(reset, &QPushButton::clicked, this, [fitOriginal, fitPriority] {
+        fitOriginal(0, fitPriority->currentData().value<Qt::Orientation>());
+    });
     connect(fitLeft,&QPushButton::clicked,this,[fitOriginal]{fitOriginal(1);});
     connect(fitRight,&QPushButton::clicked,this,[fitOriginal]{fitOriginal(2);});
     connect(clear,&QPushButton::clicked,this,[this,canvas,syncImages]{

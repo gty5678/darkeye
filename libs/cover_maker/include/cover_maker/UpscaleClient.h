@@ -8,9 +8,11 @@ namespace darkeye::cover_maker {
 class UpscaleClient final : public QObject {
     Q_OBJECT
 public:
+    enum class Scale { X2 = 2, X3 = 3 };
+
     explicit UpscaleClient(QObject *parent = nullptr);
     bool busy() const { return m_reply != nullptr; }
-    void start(const QUrl &url, const QString &token, const QImage &image);
+    void start(const QUrl &url, const QString &token, const QImage &image, Scale scale = Scale::X2);
     void cancel();
     static bool validEndpoint(const QUrl &url);
     static QString configuredUrl();

@@ -513,9 +513,18 @@ void ImageDropWidget::updatePreviewGeometry()
 
 void ImageDropWidget::updateQualityBadge()
 {
-    const QFileInfo imageInfo(resolvedImagePath());
-    const bool showBadge = m_qualityBadgeEnabled && imageInfo.exists()
-        && m_preview->source() == resolvedImagePath() && imageInfo.size() < 500 * 1024;
+    constexpr int minHighQualityLongEdge = 1600;
+    const QString path = resolvedImagePath();
+    QSize imageSize;
+    if (m_qualityBadgeEnabled && !path.isEmpty() && m_preview->source() == path)
+    {
+        QImageReader reader(path);
+        imageSize = reader.size();
+        if (imageSize.isEmpty() && reader.canRead())
+            imageSize = reader.read().size();
+    }
+    const bool showBadge = !imageSize.isEmpty()
+        && qMax(imageSize.width(), imageSize.height()) < minHighQualityLongEdge;
     m_qualityBadge->setVisible(showBadge);
     if (!showBadge)
         return;

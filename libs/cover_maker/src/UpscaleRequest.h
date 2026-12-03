@@ -4,6 +4,6 @@
 
 namespace darkeye::cover_maker {
 
-QNetworkRequest upscaleRequest(const QUrl &url, int timeout, const QString &token = {});
+QNetworkRequest upscaleRequest(const QUrl &url, int timeout);
 
 }

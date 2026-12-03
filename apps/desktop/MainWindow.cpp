@@ -891,6 +891,10 @@ void MainWindow::registerApplicationActions()
 #ifdef Q_OS_MACOS
     workspaceMenu->addAction(closeTab);
 #endif
+    auto *closeTabSingleKey = addAction(
+        QStringLiteral("close_tab_single_key"), QCoreApplication::translate("Darkeye", "关闭当前标签（单键）"),
+        QKeySequence(Qt::Key_X), &MainWindow::closeCurrentTab);
+    closeTabSingleKey->setAutoRepeat(false);
     const auto cycleActivePaneTab = [this](int offset) {
         auto *pane = m_workspace->activePane();
         if (!pane || pane->contentCount() < 2) return;

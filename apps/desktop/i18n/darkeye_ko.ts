@@ -280,6 +280,10 @@
         <translation>현재 탭 닫기</translation>
     </message>
     <message>
+        <source>关闭当前标签（单键）</source>
+        <translation>현재 탭 닫기 (단일 키)</translation>
+    </message>
+    <message>
         <source>当前窗格：下一个标签页</source>
         <translation>현재 창틀의 다음 탭</translation>
     </message>
@@ -1108,8 +1112,12 @@
         <translation>로컬 동영상 있음</translation>
     </message>
     <message>
-        <source>原生小图</source>
-        <translation>원본 소형 이미지</translation>
+        <source>原生小图，带超分</source>
+        <translation>원본 소형 이미지 (업스케일 있음)</translation>
+    </message>
+    <message>
+        <source>原生小图，不带超分</source>
+        <translation>원본 소형 이미지 (업스케일 없음)</translation>
     </message>
     <message>
         <source>原生大图</source>

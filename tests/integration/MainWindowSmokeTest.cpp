@@ -186,6 +186,7 @@ private slots:
 #ifdef Q_OS_MACOS
     void nativeCommandShortcuts();
 #endif
+    void singleKeyClosesActiveTabOutsideTextInput();
     void paneTabShortcutsCanBeCustomized();
     void paneShortcutsFollowLayoutOrder();
     void restoredTabsDeferInitialization();
@@ -1320,11 +1321,18 @@ void MainWindowSmokeTest::workFilterUsesOriginalCoverDimensions()
     QVERIFY(small && boundary && large);
     QVERIFY(insert(QStringLiteral("TEST-004"), QStringLiteral("missing.png")));
     QVERIFY(insert(QStringLiteral("TEST-005"), {}));
+    const auto nullUpscale = insert(QStringLiteral("TEST-006"), smallCover);
+    const auto emptyUpscale = insert(QStringLiteral("TEST-007"), smallCover);
+    const auto blankUpscale = insert(QStringLiteral("TEST-008"), smallCover);
+    QVERIFY(nullUpscale && emptyUpscale && blankUpscale);
+
     QSqlQuery alternate(database.database());
-    QVERIFY(alternate.prepare(QStringLiteral(
-        "UPDATE work SET image2_url=? WHERE serial_number IN ('TEST-001','TEST-004','TEST-005')")));
-    alternate.addBindValue(largeCover);
-    QVERIFY(alternate.exec());
+    QVERIFY(alternate.exec(QStringLiteral(
+        "UPDATE work SET image2_url='missing-upscale.png' "
+        "WHERE serial_number IN ('TEST-001','TEST-003','TEST-004','TEST-005')")));
+    QVERIFY(alternate.exec(QStringLiteral("UPDATE work SET image2_url=NULL WHERE serial_number='TEST-006'")));
+    QVERIFY(alternate.exec(QStringLiteral("UPDATE work SET image2_url='' WHERE serial_number='TEST-007'")));
+    QVERIFY(alternate.exec(QStringLiteral("UPDATE work SET image2_url='  ' WHERE serial_number='TEST-008'")));
 
     darkeye::ThemeService themes(*qApp);
     darkeye::WorkFilter filter(database.database(), {}, themes, nullptr,
@@ -1338,9 +1346,13 @@ void MainWindowSmokeTest::workFilterUsesOriginalCoverDimensions()
     auto *serial = findWorkControl<QLineEdit>(&filter, QStringLiteral("WorkSerialFilter"));
     QVERIFY(scope && serial);
 
-    scope->setCurrentIndex(scope->findText(QStringLiteral("原生小图")));
+    scope->setCurrentIndex(scope->findText(QStringLiteral("原生小图，带超分")));
     QTRY_COMPARE(page.filteredWorkIds(), QSet<qint64>{*small});
     QCOMPARE(repository.count(filter.search()), std::optional<int>{1});
+
+    scope->setCurrentIndex(scope->findText(QStringLiteral("原生小图，不带超分")));
+    QTRY_COMPARE(page.filteredWorkIds(), (QSet<qint64>{*nullUpscale, *emptyUpscale, *blankUpscale}));
+    QCOMPARE(repository.count(filter.search()), std::optional<int>{3});
 
     scope->setCurrentIndex(scope->findText(QStringLiteral("原生大图")));
     QTRY_COMPARE(page.filteredWorkIds(), (QSet<qint64>{*boundary, *large}));
@@ -1540,7 +1552,7 @@ void MainWindowSmokeTest::exposesAllPrimaryNavigationPages()
     shortcutPage->initialize();
     const auto loadedShortcutRows =
         window.findChildren<QWidget *>(QRegularExpression(QStringLiteral("^ShortcutSettingRow_")));
-    QCOMPARE(loadedShortcutRows.size(), 17);
+    QCOMPARE(loadedShortcutRows.size(), 18);
     QVERIFY(!shortcutPage->findChild<QWidget *>(QStringLiteral("ShortcutSettingRow_toggle_shelf_filter_bar")));
     auto *helpEditor = window.findChild<QWidget *>(QStringLiteral("ShortcutSettingRow_open_help"))
                            ->findChild<QKeySequenceEdit *>(QStringLiteral("DesignKeySequenceEdit"));
@@ -3758,6 +3770,41 @@ void MainWindowSmokeTest::sidebarShortcutsAndAutoCollapseSetting()
     const auto saved = darkeye::settings::app(legacyFile);
     QVERIFY(saved.leftSidebarAutoCollapse);
     QVERIFY(!saved.rightSidebarAutoCollapse);
+}
+
+void MainWindowSmokeTest::singleKeyClosesActiveTabOutsideTextInput()
+{
+    QTemporaryDir temp;
+    QVERIFY(temp.isValid());
+    const darkeye::settings::Paths paths(QCoreApplication::applicationDirPath(), temp.path());
+    QVERIFY(paths.ensureRuntimeDirectories());
+    QVERIFY(saveEmptyWorkspace(paths));
+    darkeye::ThemeService themes(*qobject_cast<QApplication *>(QCoreApplication::instance()));
+    darkeye::MainWindow window(themes, {}, {}, paths);
+    window.show();
+    window.activateWindow();
+    QTRY_VERIFY(window.isActiveWindow());
+
+    auto *workspace = window.findChild<darkeye::myads::WorkspaceWidget *>(QStringLiteral("mainWorkspace"));
+    QVERIFY(workspace);
+    auto *pane = workspace->rootPane();
+    const auto first = QStringLiteral("first");
+    const auto second = QStringLiteral("second");
+    auto *input = new QLineEdit;
+    QVERIFY(pane->addContent(first, first, new QWidget));
+    QVERIFY(pane->addContent(second, second, input));
+    QVERIFY(pane->setCurrentContentId(second));
+    input->setFocus();
+    QTRY_VERIFY(input->hasFocus());
+
+    QTest::keyClick(window.windowHandle(), Qt::Key_X);
+    QCOMPARE(input->text(), QStringLiteral("x"));
+    QCOMPARE(pane->currentContentId(), second);
+
+    pane->focusTabBar();
+    QTest::keyClick(window.windowHandle(), Qt::Key_X);
+    QCOMPARE(pane->contentIds(), QStringList{first});
+    QCOMPARE(pane->currentContentId(), first);
 }
 
 void MainWindowSmokeTest::paneTabShortcutsCanBeCustomized()

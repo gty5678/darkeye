@@ -267,8 +267,6 @@ private:
         LazyWidget::showEvent(event);
         if (!m_url->isModified())
             m_url->setText(cover_maker::UpscaleClient::configuredUrl());
-        if (!m_token->isModified())
-            m_token->setText(cover_maker::UpscaleClient::configuredToken());
         cover_maker::UpscaleService::instance().checkConnection();
     }
 
@@ -298,10 +296,6 @@ private:
         auto *url = m_url = new DesignLineEdit(this);
         url->setText(UpscaleClient::configuredUrl());
         form->addRow(new DesignLabel(QCoreApplication::translate("Darkeye", "超分服务地址"), this), url);
-        auto *token = m_token = new DesignLineEdit(this);
-        token->setEchoMode(QLineEdit::Password);
-        token->setText(UpscaleClient::configuredToken());
-        form->addRow(new DesignLabel(QCoreApplication::translate("Darkeye", "访问令牌"), this), token);
 
         auto *autoStart = new ToggleSwitch(40, 24, &m_theme, this);
         autoStart->setChecked(UpscaleService::autoStart());
@@ -309,7 +303,7 @@ private:
                              autoStart);
         auto *hint = new DesignLabel(QCoreApplication::translate("Darkeye",
             "本地启动使用本机 HTTP 地址。连接局域网服务时可填写 HTTP 和局域网 IP。"
-            "封面制作器和修改作品共用此处的设置。访问令牌仅在本次运行中保留，实际超分时由服务校验。"), this);
+            "封面制作器和修改作品共用此处的设置。"), this);
         hint->setWordWrap(true);
         form->addRow(hint);
 
@@ -352,18 +346,17 @@ private:
         });
         connect(autoStart, &ToggleSwitch::toggled, this, &UpscaleService::setAutoStart);
 
-        const auto saveEndpoint = [this, url, token] {
+        const auto saveEndpoint = [this, url] {
             const QString endpoint = url->text().trimmed();
             if (!UpscaleClient::validEndpoint(QUrl(endpoint))) {
                 QMessageBox::warning(this, QCoreApplication::translate("Darkeye", "地址无效"),
                     QCoreApplication::translate("Darkeye", "请输入 HTTPS 地址，或使用本机地址、局域网 IP 的 HTTP 地址。"));
                 return false;
             }
-            if (endpoint != UpscaleClient::configuredUrl() || token->text() != UpscaleClient::configuredToken())
-                UpscaleClient::setConfiguration(endpoint, token->text());
+            if (endpoint != UpscaleClient::configuredUrl())
+                UpscaleClient::setConfiguredUrl(endpoint);
             url->setText(endpoint);
             url->setModified(false);
-            token->setModified(false);
             return true;
         };
         connect(check, &QPushButton::clicked, this, [saveEndpoint, &service] {
@@ -392,7 +385,6 @@ private:
 
     ThemeService &m_theme;
     QLineEdit *m_url = nullptr;
-    QLineEdit *m_token = nullptr;
 };
 
 } // namespace

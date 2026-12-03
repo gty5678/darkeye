@@ -148,7 +148,7 @@ private slots:
         if (!imagePath.isEmpty())
             QVERIFY2(image.load(imagePath), qPrintable(imagePath));
 
-        client.start(QUrl(url), qEnvironmentVariable("DARKEYE_SR_TEST_TOKEN"), image, UpscaleClient::Scale::X3);
+        client.start(QUrl(url), image, UpscaleClient::Scale::X3);
         QTRY_VERIFY_WITH_TIMEOUT(!client.busy(), imagePath.isEmpty() ? 240000 : 12 * 60 * 1000);
         QVERIFY2(failed.isEmpty(), failed.isEmpty() ? "" : qPrintable(failed[0][0].toString()));
         QCOMPARE(done.count(), 1);
@@ -191,7 +191,7 @@ private slots:
         QSignalSpy failed(&client, &UpscaleClient::failed);
         QImage image(16, 12, QImage::Format_ARGB32);
         image.fill(QColor(100, 70, 40, 97));
-        client.start(QUrl(endpoint), qEnvironmentVariable("SRKIT_TOKEN"), image);
+        client.startConfigured(image);
         QTRY_VERIFY_WITH_TIMEOUT(!client.busy(), 45000);
         QVERIFY2(failed.isEmpty(), failed.isEmpty() ? "" : qPrintable(failed[0][0].toString()));
         QCOMPARE(done.count(), 1);
@@ -207,7 +207,6 @@ private slots:
         QTest::addColumn<int>("status");QTest::addColumn<bool>("wrongSize");
         QTest::newRow("png")<<200<<false;QTest::newRow("bad-size")<<200<<true;QTest::newRow("service-error")<<503<<false;
         QTest::newRow("service-timeout") << 504 << false;
-        QTest::newRow("invalid-token") << 401 << false;
     }
     void upscaleHttpContract() {
         QFETCH(int,status);QFETCH(bool,wrongSize);
@@ -218,8 +217,6 @@ private slots:
             body = R"({"error":{"code":503,"message":"Engine unavailable"}})";
         if (status == 504)
             body = R"({"error":{"code":504,"message":"Inference timed out"}})";
-        if (status == 401)
-            body = R"({"error":{"code":401,"message":"Invalid bearer token"}})";
         connect(&server,&QTcpServer::newConnection,this,[&]{
             auto *socket=server.nextPendingConnection();
             connect(socket,&QTcpSocket::readyRead,this,[&,socket]{
@@ -232,9 +229,10 @@ private slots:
         });
         UpscaleClient client;QSignalSpy done(&client,&UpscaleClient::completed),failed(&client,&UpscaleClient::failed);
         QImage image(12,8,QImage::Format_ARGB32);image.fill(Qt::red);
-        client.start(QUrl(QStringLiteral("http://127.0.0.1:%1/v1/upscale").arg(server.serverPort())),QStringLiteral("test-token"),image);
+        client.start(QUrl(QStringLiteral("http://127.0.0.1:%1/v1/upscale").arg(server.serverPort())), image);
         QVERIFY(client.busy());QTRY_VERIFY_WITH_TIMEOUT(!client.busy(),5000);
-        QVERIFY(request.startsWith("POST /v1/upscale "));QVERIFY(request.contains("Authorization: Bearer test-token"));
+        QVERIFY(request.startsWith("POST /v1/upscale "));
+        QVERIFY(!request.toLower().contains("\r\nauthorization:"));
         QVERIFY(request.contains("name=\"image\""));QVERIFY(!request.contains("name=\"scale\""));QVERIFY(!request.contains("name=\"mode\""));
         QCOMPARE(request.toLower().count("content-disposition: form-data;"),1);
         if(status==200 && !wrongSize){QCOMPARE(done.count(),1);QCOMPARE(failed.count(),0);QCOMPARE(qvariant_cast<QImage>(done[0][0]),result);}
@@ -245,9 +243,6 @@ private slots:
                 QCOMPARE(failed[0][0].toString(), QStringLiteral("Engine unavailable"));
             if (status == 504)
                 QCOMPARE(failed[0][0].toString(), QStringLiteral("超分服务处理超时，请缩小图片后重试。"));
-            if (status == 401)
-                QCOMPARE(failed[0][0].toString(),
-                         QStringLiteral("超分服务认证失败（HTTP 401）。请确认客户端的访问令牌与 SRkit 配置一致。"));
         }
     }
     void upscaleEditorPreservesLayoutAndUndo_data() {
@@ -276,6 +271,7 @@ private slots:
             if (previous.isNull()) qunsetenv("DARKEYE_SR_URL");
             else qputenv("DARKEYE_SR_URL", previous);
         });
+        // Existing installations may still export this variable.
         const auto previousToken = qgetenv("DARKEYE_SR_TOKEN");
         qputenv("DARKEYE_SR_TOKEN", "cover-test-token");
         const auto restoreToken = qScopeGuard([&] {
@@ -328,7 +324,7 @@ private slots:
 
         QTRY_COMPARE_WITH_TIMEOUT(editor.document().imageLayers[0].image, enhanced, 5000);
         QVERIFY(request.startsWith(factor == 2 ? "POST /v1/upscale " : "POST /v1/upscale?scale=3 "));
-        QVERIFY(request.contains("Authorization: Bearer cover-test-token\r\n"));
+        QVERIFY(!request.toLower().contains("\r\nauthorization:"));
         QVERIFY(enhance2x->isEnabled());
         QVERIFY(enhance3x->isEnabled());
         auto enhancedDocument = expected;
@@ -358,7 +354,7 @@ private slots:
         QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost));
         UpscaleClient client;QSignalSpy done(&client,&UpscaleClient::completed),failed(&client,&UpscaleClient::failed);
         QImage image(10,10,QImage::Format_RGB32);image.fill(Qt::white);
-        client.start(QUrl(QStringLiteral("http://127.0.0.1:%1/v1/upscale").arg(server.serverPort())),{},image);
+        client.start(QUrl(QStringLiteral("http://127.0.0.1:%1/v1/upscale").arg(server.serverPort())), image);
         QVERIFY(client.busy());client.cancel();QTRY_VERIFY(!client.busy());QCOMPARE(done.count(),0);QCOMPARE(failed.count(),0);
     }
     void rotationAcceptsTypedFractionalAngles() {

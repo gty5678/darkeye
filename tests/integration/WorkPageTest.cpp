@@ -1594,7 +1594,7 @@ void WorkPageTest::downloadedCoverEnablesModifyAction()
 
     const QString downloadedCover =
         QDir(temporaryDirectory.path()).filePath(QStringLiteral("downloaded-cover.jpg"));
-    QImage lowQualityCover(80, 120, QImage::Format_RGB32);
+    QImage lowQualityCover(80, 1599, QImage::Format_RGB32);
     lowQualityCover.fill(Qt::blue);
     QVERIFY(lowQualityCover.save(downloadedCover, "JPEG", 80));
     editor.show();
@@ -1622,6 +1622,14 @@ void WorkPageTest::downloadedCoverEnablesModifyAction()
     if (QApplication::platformName() != QStringLiteral("offscreen"))
         QVERIFY2(foundWarningTextPixel,
                  "the low-quality badge must render warning-coloured text");
+
+    const QString highQualityPath =
+        QDir(temporaryDirectory.path()).filePath(QStringLiteral("high-quality-cover.jpg"));
+    QImage highQualityCover(1600, 80, QImage::Format_RGB32);
+    highQualityCover.fill(Qt::blue);
+    QVERIFY(highQualityCover.save(highQualityPath, "JPEG", 80));
+    QVERIFY(imageDrop->setPendingImagePath(highQualityPath));
+    QVERIFY(!qualityBadge->isVisible());
 }
 
 void WorkPageTest::addWorkBasicInfoSerialMatchesPythonBehavior()

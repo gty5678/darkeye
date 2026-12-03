@@ -25,7 +25,8 @@ class WorkFilter final : public LazyWidget
 public:
     enum class Reference { Maker, Label, Series };
     enum class Scope {
-        Public, Favorites, UnwatchedFavorites, Watched, LocalVideo, SmallOriginalCover, LargeOriginalCover
+        Public, Favorites, UnwatchedFavorites, Watched, LocalVideo,
+        SmallOriginalCoverWithoutUpscale, LargeOriginalCover, SmallOriginalCoverWithUpscale
     };
 
     struct SearchRequest

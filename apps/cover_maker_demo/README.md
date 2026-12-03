@@ -36,6 +36,6 @@ Demo 无条目侧栏、草稿列表、自动保存，也不显示“应用”。
 
 选中图片后，点击属性栏的“2× 增强”或“3× 增强”发起对应倍率的超分。处理中可继续编辑，也可在右侧栏顶部取消。增强图会替换原图层中的图片并保留当前布局和裁剪，替换可撤销。
 
-启动独立示例前可用 `DARKEYE_SR_URL` 和 `DARKEYE_SR_TOKEN` 设置请求地址与令牌，默认地址为 `http://127.0.0.1:8443/v1/upscale`。使用自建 CA 时通过 `DARKEYE_SR_CA_FILE` 配置信任。
+启动独立示例前可用 `DARKEYE_SR_URL` 设置请求地址，默认地址为 `http://127.0.0.1:8443/v1/upscale`。使用自建 CA 时通过 `DARKEYE_SR_CA_FILE` 配置信任。
 
 独立 Python 服务位于同级 `SRkit` 项目，使用 uv / FastAPI / Real-ESRGAN ncnn Vulkan / PyInstaller；编辑器不携带模型或 CUDA 依赖。图片将上传到配置的服务，返回 PNG 后替换原图。

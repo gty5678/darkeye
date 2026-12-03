@@ -13,12 +13,11 @@ public:
     explicit UpscaleClient(QObject *parent = nullptr);
     bool busy() const { return m_reply != nullptr; }
     void startConfigured(const QImage &image, Scale scale = Scale::X2);
-    void start(const QUrl &url, const QString &token, const QImage &image, Scale scale = Scale::X2);
+    void start(const QUrl &url, const QImage &image, Scale scale = Scale::X2);
     void cancel();
     static bool validEndpoint(const QUrl &url);
     static QString configuredUrl();
-    static QString configuredToken();
-    static void setConfiguration(const QString &url, const QString &token);
+    static void setConfiguredUrl(const QString &url);
 signals:
     void completed(const QImage &image);
     void failed(const QString &message);

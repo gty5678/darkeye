@@ -35,7 +35,7 @@ public:
                                             QString *errorMessage = nullptr) const;
     [[nodiscard]] QSet<qint64> matchingWorkIds(const WorkSearch &search) const;
     [[nodiscard]] QList<qint64> matchingOriginalCoverWorkIds(
-        const WorkSearch &search, const std::function<bool(const QString &)> &matches,
+        const WorkSearch &search, const std::function<bool(const QString &, const QString &)> &matches,
         QString *errorMessage = nullptr) const;
     [[nodiscard]] std::optional<int> count(const WorkSearch &search,
                                            QString *errorMessage = nullptr) const;

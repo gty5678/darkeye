@@ -280,6 +280,10 @@
         <translation>關閉當前標籤</translation>
     </message>
     <message>
+        <source>关闭当前标签（单键）</source>
+        <translation>關閉當前標籤（單鍵）</translation>
+    </message>
+    <message>
         <source>当前窗格：下一个标签页</source>
         <translation>當前窗格：下一個標籤頁</translation>
     </message>
@@ -1108,8 +1112,12 @@
         <translation>本機有影片</translation>
     </message>
     <message>
-        <source>原生小图</source>
-        <translation>原生小圖</translation>
+        <source>原生小图，带超分</source>
+        <translation>原生小圖，帶超分</translation>
+    </message>
+    <message>
+        <source>原生小图，不带超分</source>
+        <translation>原生小圖，不帶超分</translation>
     </message>
     <message>
         <source>原生大图</source>

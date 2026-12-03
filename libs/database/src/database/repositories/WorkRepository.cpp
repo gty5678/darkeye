@@ -525,20 +525,21 @@ QSet<qint64> WorkRepository::matchingWorkIds(const WorkSearch &search) const
 }
 
 QList<qint64> WorkRepository::matchingOriginalCoverWorkIds(
-    const WorkSearch &search, const std::function<bool(const QString &)> &matches,
+    const WorkSearch &search, const std::function<bool(const QString &, const QString &)> &matches,
     QString *errorMessage) const
 {
     const WorkSearchClause clause = buildSearchClause(search);
     QSqlQuery query(m_database);
     query.setForwardOnly(true);
-    query.prepare(QStringLiteral("SELECT work.work_id,work.image_url FROM work") + clause.sql
+    query.prepare(QStringLiteral("SELECT work.work_id,work.image_url,work.image2_url FROM work") + clause.sql
                   + QStringLiteral(" AND COALESCE(TRIM(work.image_url), '')<>''"));
     for (const QVariant &value : clause.values) query.addBindValue(value);
 
     QList<qint64> ids;
     if (query.exec()) {
         while (query.next()) {
-            if (matches(query.value(1).toString())) ids.append(query.value(0).toLongLong());
+            if (matches(query.value(1).toString(), query.value(2).toString()))
+                ids.append(query.value(0).toLongLong());
         }
     }
     if (query.lastError().isValid()) {

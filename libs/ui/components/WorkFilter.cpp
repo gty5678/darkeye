@@ -95,7 +95,10 @@ void WorkFilter::setupScopeSelector(QComboBox &selector, int initialScope)
     selector.addItem(QCoreApplication::translate("Darkeye", "收藏未观看"), static_cast<int>(Scope::UnwatchedFavorites));
     selector.addItem(QCoreApplication::translate("Darkeye", "已撸过"), static_cast<int>(Scope::Watched));
     selector.addItem(QCoreApplication::translate("Darkeye", "本地有视频"), static_cast<int>(Scope::LocalVideo));
-    selector.addItem(QCoreApplication::translate("Darkeye", "原生小图"), static_cast<int>(Scope::SmallOriginalCover));
+    selector.addItem(QCoreApplication::translate("Darkeye", "原生小图，带超分"),
+                     static_cast<int>(Scope::SmallOriginalCoverWithUpscale));
+    selector.addItem(QCoreApplication::translate("Darkeye", "原生小图，不带超分"),
+                     static_cast<int>(Scope::SmallOriginalCoverWithoutUpscale));
     selector.addItem(QCoreApplication::translate("Darkeye", "原生大图"), static_cast<int>(Scope::LargeOriginalCover));
 
     const int index = selector.findData(initialScope);
@@ -622,10 +625,13 @@ WorkSearch WorkFilter::SearchRequest::resolve(const QSqlDatabase &publicDatabase
 {
     WorkSearch search = filters;
     search.requireLocalVideo = scope == Scope::LocalVideo;
-    if (scope == Scope::SmallOriginalCover || scope == Scope::LargeOriginalCover) {
-        const bool matchLarge = scope == Scope::LargeOriginalCover;
+    const bool matchLarge = scope == Scope::LargeOriginalCover;
+    const bool matchUpscaledSmall = scope == Scope::SmallOriginalCoverWithUpscale;
+    if (matchLarge || matchUpscaledSmall || scope == Scope::SmallOriginalCoverWithoutUpscale) {
         search.includedWorkIds = WorkRepository(publicDatabase).matchingOriginalCoverWorkIds(
-            search, [this, matchLarge](const QString &imageUrl) {
+            search, [this, matchLarge, matchUpscaledSmall](const QString &imageUrl, const QString &image2Url) {
+                const bool hasUpscale = !image2Url.trimmed().isEmpty();
+                if (!matchLarge && hasUpscale != matchUpscaledSmall) return false;
                 QImageReader reader(utils::preferredCoverPath(coverDirectory, imageUrl, {}));
                 QSize size = reader.size();
                 if (size.isEmpty() && reader.canRead()) size = reader.read().size();
@@ -648,7 +654,8 @@ WorkSearch WorkFilter::SearchRequest::resolve(const QSqlDatabase &publicDatabase
     case Scope::Watched: search.includedWorkIds = repository.masturbationWorkIds(error); break;
     case Scope::Public:
     case Scope::LocalVideo:
-    case Scope::SmallOriginalCover:
+    case Scope::SmallOriginalCoverWithUpscale:
+    case Scope::SmallOriginalCoverWithoutUpscale:
     case Scope::LargeOriginalCover:
         break;
     }

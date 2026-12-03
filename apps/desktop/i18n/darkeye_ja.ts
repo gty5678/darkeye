@@ -280,6 +280,10 @@
         <translation>現在のタブを閉じる</translation>
     </message>
     <message>
+        <source>关闭当前标签（单键）</source>
+        <translation>現在のタブを閉じる（単一キー）</translation>
+    </message>
+    <message>
         <source>当前窗格：下一个标签页</source>
         <translation>現在のペイン：次のタブ</translation>
     </message>
@@ -1108,8 +1112,12 @@
         <translation>ローカル動画あり</translation>
     </message>
     <message>
-        <source>原生小图</source>
-        <translation>元画像（小）</translation>
+        <source>原生小图，带超分</source>
+        <translation>元画像（小、アップスケールあり）</translation>
+    </message>
+    <message>
+        <source>原生小图，不带超分</source>
+        <translation>元画像（小、アップスケールなし）</translation>
     </message>
     <message>
         <source>原生大图</source>

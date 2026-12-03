@@ -22,33 +22,26 @@ constexpr qsizetype maxResponse = 256 * 1024 * 1024;
 // Allow SRkit's 10-minute HAT inference limit plus queueing and image encoding.
 constexpr int upscaleTransferTimeoutMs = 12 * 60 * 1000;
 const auto urlSetting = QStringLiteral("coverMaker/srUrl");
-std::optional<QPair<QString, QString>> sessionConfiguration;
+std::optional<QString> sessionUrl;
 }
 
 QString UpscaleClient::configuredUrl()
 {
-    return sessionConfiguration ? sessionConfiguration->first
+    return sessionUrl ? *sessionUrl
         : qEnvironmentVariable("DARKEYE_SR_URL", QSettings().value(
             urlSetting, QStringLiteral("http://127.0.0.1:8443/v1/upscale")).toString());
 }
 
-QString UpscaleClient::configuredToken()
+void UpscaleClient::setConfiguredUrl(const QString &url)
 {
-    return sessionConfiguration ? sessionConfiguration->second : qEnvironmentVariable("DARKEYE_SR_TOKEN");
-}
-
-void UpscaleClient::setConfiguration(const QString &url, const QString &token)
-{
-    sessionConfiguration = qMakePair(url, token);
+    sessionUrl = url;
     QSettings().setValue(urlSetting, url);
 }
-QNetworkRequest upscaleRequest(const QUrl &url, int timeout, const QString &token)
+QNetworkRequest upscaleRequest(const QUrl &url, int timeout)
 {
     QNetworkRequest request(url);
     request.setTransferTimeout(timeout);
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
-    if (!token.isEmpty())
-        request.setRawHeader("Authorization", ("Bearer " + token).toUtf8());
 
     const QString caPath = qEnvironmentVariable("DARKEYE_SR_CA_FILE");
     if (!caPath.isEmpty()) {
@@ -78,10 +71,10 @@ bool UpscaleClient::validEndpoint(const QUrl &url)
 }
 void UpscaleClient::startConfigured(const QImage &image, Scale scale)
 {
-    start(QUrl(configuredUrl()), configuredToken(), image, scale);
+    start(QUrl(configuredUrl()), image, scale);
 }
 
-void UpscaleClient::start(const QUrl &url, const QString &token, const QImage &image, Scale scale)
+void UpscaleClient::start(const QUrl &url, const QImage &image, Scale scale)
 {
     if(busy())return;
     if(!validEndpoint(url)){emit failed(QStringLiteral("请输入 HTTPS 地址，或使用本机地址、局域网 IP 的 HTTP 地址。"));return;}
@@ -102,7 +95,7 @@ void UpscaleClient::start(const QUrl &url, const QString &token, const QImage &i
         query.addQueryItem(QStringLiteral("scale"), QString::number(factor));
         requestUrl.setQuery(query);
     }
-    const auto request = upscaleRequest(requestUrl, upscaleTransferTimeoutMs, token);
+    const auto request = upscaleRequest(requestUrl, upscaleTransferTimeoutMs);
     m_data.clear();m_cancelled=false;m_tooLarge=false;m_expected=image.size()*factor;
     auto *reply=m_network->post(request,multipart);multipart->setParent(reply);m_reply=reply;
     connect(reply,&QNetworkReply::readyRead,this,[this,reply]{
@@ -116,10 +109,6 @@ void UpscaleClient::start(const QUrl &url, const QString &token, const QImage &i
         reply->deleteLater();m_reply=nullptr;emit busyChanged(false);
         if(cancelled)return;
         if(tooLarge){emit failed(QStringLiteral("超分返回数据超过限制。"));return;}
-        if (status == 401) {
-            emit failed(tr("超分服务认证失败（HTTP 401）。请确认客户端的访问令牌与 SRkit 配置一致。"));
-            return;
-        }
         if (status == 504) {
             emit failed(QStringLiteral("超分服务处理超时，请缩小图片后重试。"));
             return;

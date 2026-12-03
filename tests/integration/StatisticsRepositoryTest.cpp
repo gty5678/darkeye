@@ -105,7 +105,7 @@ void StatisticsRepositoryTest::reproducesOverviewAndPersonalStatistics()
     QSqlQuery fixture(publicConnection.database());
     QVERIFY2(fixture.exec(QStringLiteral("UPDATE actress SET birthday='2000-01-01'")),
              qPrintable(fixture.lastError().text()));
-    QVERIFY(fixture.exec(QStringLiteral("INSERT INTO maker (cn_name) VALUES ('统计制作商')")));
+    QVERIFY(fixture.exec(QStringLiteral("INSERT INTO maker (jp_name) VALUES ('统计制作商')")));
     QVERIFY(fixture.exec(QStringLiteral("UPDATE work SET maker_id=(SELECT MAX(maker_id) FROM maker)")));
 
     // Soft deletion must exclude works in every work chart scope, even when

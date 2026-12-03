@@ -1475,6 +1475,7 @@ QWidget *AddWorkTabPage3::createCoverEditor(qint64 workId, std::function<void()>
     page->setObjectName(QStringLiteral("WorkCustomCoverPage"));
     page->setWindowTitle(QCoreApplication::translate("Darkeye", "制作封面 · %1").arg(work->serialNumber));
     auto *layout = new QHBoxLayout(page);
+    layout->setContentsMargins(12, 12, 12, 12);
     auto *editor = new SleeveEditor(page, true);
     editor->setDocument(document);
     editor->addAssetStrip(createCoverAssetStrip(*editor, *work, *assetFiles));
@@ -1503,19 +1504,27 @@ QWidget *AddWorkTabPage3::createCoverAssetStrip(cover_maker::SleeveEditor &edito
     auto *strip = new QWidget(editor.parentWidget());
     strip->setObjectName(QStringLiteral("WorkCoverAssetStrip"));
     auto *layout = new QVBoxLayout(strip);
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->addWidget(new DesignLabel(QCoreApplication::translate("Darkeye", "素材"), strip));
+    constexpr int inset = 10;
+    layout->setContentsMargins(inset, inset, inset, inset);
+    layout->setSpacing(8);
+    auto *heading = new DesignLabel(QCoreApplication::translate("Darkeye", "素材"), strip);
+    heading->setObjectName(QStringLiteral("WorkCoverAssetHeading"));
+    layout->addWidget(heading);
 
     auto *scroll = new QScrollArea(strip);
+    scroll->setObjectName(QStringLiteral("WorkCoverAssetScroll"));
     scroll->setWidgetResizable(true);
     scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     scroll->setFrameShape(QFrame::NoFrame);
     constexpr int tileWidth = 132;
-    strip->setFixedWidth(tileWidth + scroll->style()->pixelMetric(QStyle::PM_ScrollBarExtent, nullptr, scroll));
+    strip->setFixedWidth(2 * inset + tileWidth
+                         + scroll->style()->pixelMetric(QStyle::PM_ScrollBarExtent, nullptr, scroll));
     auto *content = new QWidget(scroll);
+    content->setObjectName(QStringLiteral("WorkCoverAssetContent"));
     auto *column = new QVBoxLayout(content);
     column->setContentsMargins(0, 0, 0, 0);
     column->setSizeConstraint(QLayout::SetMinimumSize);
+    column->setSpacing(8);
     scroll->setWidget(content);
     layout->addWidget(scroll, 1);
 
@@ -1604,7 +1613,8 @@ QWidget *AddWorkTabPage3::createCoverAssetStrip(cover_maker::SleeveEditor &edito
     if (assetCount == 0)
     {
         scroll->hide();
-        layout->addWidget(new QLabel(QCoreApplication::translate("Darkeye", "暂无素材"), strip));
+        layout->addWidget(new DesignLabel(QCoreApplication::translate("Darkeye", "暂无素材"),
+                                          QStringLiteral("muted"), strip));
         layout->addStretch();
     }
     else
@@ -1649,8 +1659,7 @@ void AddWorkTabPage3::upscaleCover()
     }
 
     m_upscaleWork = work;
-    using cover_maker::UpscaleClient;
-    m_coverUpscaler->start(QUrl(UpscaleClient::configuredUrl()), UpscaleClient::configuredToken(), image);
+    m_coverUpscaler->startConfigured(image);
     if (m_coverUpscaler->busy())
     {
         Toast::showMessage(window(), QCoreApplication::translate("Darkeye", "正在进行 2 倍超分…"),

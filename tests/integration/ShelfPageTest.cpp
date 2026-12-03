@@ -639,9 +639,9 @@ void ShelfPageTest::nativeRenderingAndActions()
     longWork->chineseTitle=QStringLiteral("完整作品信息的双行标题，用于验证原来的盒内信息排版与可用空间。").repeated(3);
     longWork->chineseStory=QStringLiteral("很长的简介应在六行内省略，保留演员和作品标签的位置。").repeated(100);
     QSqlQuery metadata(connection.database());
-    QVERIFY(metadata.exec("INSERT INTO maker(cn_name) VALUES('测试制作商')"));
+    QVERIFY(metadata.exec("INSERT INTO maker(jp_name) VALUES('测试制作商')"));
     longWork->makerId=metadata.lastInsertId().toLongLong();
-    QVERIFY(metadata.exec("INSERT INTO label(cn_name) VALUES('测试厂牌')"));
+    QVERIFY(metadata.exec("INSERT INTO label(jp_name) VALUES('测试厂牌')"));
     longWork->labelId=metadata.lastInsertId().toLongLong();
     QVERIFY(metadata.exec("INSERT INTO series(cn_name) VALUES('测试系列')"));
     longWork->seriesId=metadata.lastInsertId().toLongLong();

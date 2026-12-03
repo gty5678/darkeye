@@ -65,6 +65,54 @@ QFrame#WorkspaceSearch[searchPopup="true"] QListWidget#workspaceSearchResults::i
     padding: {{space_5}} {{space_10}};
 }
 
+QWidget#WorkCustomCoverPage {
+    background-color: {{color_bg_page}};
+}
+
+QWidget#WorkCoverAssetStrip,
+QWidget#WorkCoverAssetContent,
+QScrollArea#WorkCoverAssetScroll,
+QWidget#coverInspector,
+QWidget#coverInspectorContent,
+QWidget#coverToolbar,
+QWidget#coverFooter {
+    background-color: {{color_bg}};
+}
+
+QWidget#WorkCoverAssetStrip,
+QWidget#coverInspector {
+    border: {{border_width_thin}} solid {{color_border}};
+}
+
+QWidget#coverToolbar {
+    border-bottom: {{border_width_thin}} solid {{color_border}};
+}
+
+QWidget#coverFooter {
+    border-top: {{border_width_thin}} solid {{color_border}};
+}
+
+QWidget#coverCanvas {
+    background-color: {{color_bg_page}};
+    border: {{border_width_thin}} solid {{color_border}};
+}
+
+QLabel#coverPropertiesHeading,
+QLabel#WorkCoverAssetHeading {
+    font-size: {{font_size_middle}};
+    font-weight: 600;
+}
+
+QLabel#coverEmptyHint {
+    color: {{color_text_placeholder}};
+}
+
+QWidget[coverEditor="true"] QPushButton#addImage,
+QWidget[coverEditor="true"] QPushButton#addText {
+    padding-left: {{space_4}};
+    padding-right: {{space_4}};
+}
+
 QWidget#StatisticsContent,
 QWidget#ActressWorkTimeline {
     background-color: {{color_bg_page}};
@@ -170,7 +218,9 @@ QComboBox > QLineEdit {
 }
 
 QTextEdit#DesignTextEdit,
-QPlainTextEdit#DesignPlainTextEdit {
+QPlainTextEdit#DesignPlainTextEdit,
+QPlainTextEdit#inlineTextEditor,
+QPlainTextEdit#textContent {
     background-color: {{color_bg_input}};
     border: {{border_width}} solid {{color_border}};
     border-radius: {{radius_md}};
@@ -190,7 +240,9 @@ QComboBox:hover:focus,
 QLineEdit#DesignInput:focus,
 QLineEdit#WorkSearchInput:focus,
 QTextEdit#DesignTextEdit:focus,
-QPlainTextEdit#DesignPlainTextEdit:focus {
+QPlainTextEdit#DesignPlainTextEdit:focus,
+QPlainTextEdit#inlineTextEditor:focus,
+QPlainTextEdit#textContent:focus {
     border-color: {{color_border_focus}};
 }
 
@@ -228,12 +280,16 @@ QComboBox#ShelfSortSelector::down-arrow {
 QComboBox#DesignComboBox:disabled,
 QLineEdit#DesignInput:disabled,
 QTextEdit#DesignTextEdit:disabled,
-QPlainTextEdit#DesignPlainTextEdit:disabled {
+QPlainTextEdit#DesignPlainTextEdit:disabled,
+QPlainTextEdit#inlineTextEditor:disabled,
+QPlainTextEdit#textContent:disabled {
     color: {{color_text_disabled}};
     background-color: {{color_bg_input}};
 }
 
 QPushButton#DesignButton,
+QWidget[coverEditor="true"] QPushButton,
+QPushButton#WorkCoverAsset,
 QPushButton#WorkRefreshButton,
 QPushButton#WorkLoadButton,
 QPushButton#WorkSaveButton {
@@ -246,6 +302,10 @@ QPushButton#WorkSaveButton {
 
 QPushButton#DesignButton:hover,
 QPushButton#DesignButton:focus,
+QWidget[coverEditor="true"] QPushButton:hover:enabled,
+QWidget[coverEditor="true"] QPushButton:focus,
+QPushButton#WorkCoverAsset:hover,
+QPushButton#WorkCoverAsset:focus,
 QPushButton#WorkRefreshButton:hover,
 QPushButton#WorkLoadButton:hover,
 QPushButton#WorkSaveButton:hover {
@@ -254,6 +314,8 @@ QPushButton#WorkSaveButton:hover {
 }
 
 QPushButton#DesignButton:pressed,
+QWidget[coverEditor="true"] QPushButton:pressed,
+QPushButton#WorkCoverAsset:pressed,
 QPushButton#WorkRefreshButton:pressed,
 QPushButton#WorkLoadButton:pressed,
 QPushButton#WorkSaveButton:pressed {
@@ -261,6 +323,8 @@ QPushButton#WorkSaveButton:pressed {
 }
 
 QPushButton#DesignButton:disabled,
+QWidget[coverEditor="true"] QPushButton:disabled,
+QPushButton#WorkCoverAsset:disabled,
 QPushButton#WorkRefreshButton:disabled,
 QPushButton#WorkLoadButton:disabled,
 QPushButton#WorkSaveButton:disabled {
@@ -269,6 +333,7 @@ QPushButton#WorkSaveButton:disabled {
 }
 
 QPushButton#DesignButton[variant="primary"],
+QWidget[coverEditor="true"] QPushButton[variant="primary"]:enabled,
 QPushButton#WorkRefreshButton[variant="primary"],
 QPushButton#WorkSaveButton[variant="primary"] {
     background-color: {{color_primary}};
@@ -612,6 +677,7 @@ QTableView#DesignTableView,
 QTableView#personalRecordTable,
 QTableWidget#DesignTableWidget,
 QTreeView#DesignTreeView,
+QTreeWidget#allLayers,
 QListView#DesignListView,
 QListWidget#DesignListWidget {
     color: {{color_text}};
@@ -732,7 +798,8 @@ QLineEdit#DesignKeySequenceEditLineEdit:focus {
     border-color: {{color_border_focus}};
 }
 
-QToolButton#DesignCollapsibleToggle {
+QToolButton#DesignCollapsibleToggle,
+QWidget[coverEditor="true"] QToolButton#moreOptions {
     color: {{color_text}};
     background-color: {{color_bg_page}};
     border: none;
@@ -740,7 +807,9 @@ QToolButton#DesignCollapsibleToggle {
     font-weight: 600;
     text-align: left;
 }
-QToolButton#DesignCollapsibleToggle:checked {
+QToolButton#DesignCollapsibleToggle:checked,
+QWidget[coverEditor="true"] QToolButton#moreOptions:hover,
+QWidget[coverEditor="true"] QToolButton#moreOptions:checked {
     background-color: {{color_bg}};
 }
 QWidget#PersonAliasSection QToolButton#DesignCollapsibleToggle:checked,
@@ -922,6 +991,8 @@ QTabBar#VerticalTabBar::tab:selected {
 }
 
 QPushButton#DesignButton[variant="primary"]:hover,
+QWidget[coverEditor="true"] QPushButton[variant="primary"]:hover:enabled,
+QWidget[coverEditor="true"] QPushButton[variant="primary"]:pressed:enabled,
 QPushButton#DesignButton[variant="primary"]:pressed {
     color: {{color_text_on_primary_hover}};
     background-color: {{color_primary_hover}};

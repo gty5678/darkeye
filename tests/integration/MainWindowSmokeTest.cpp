@@ -233,7 +233,9 @@ void MainWindowSmokeTest::referenceManagementMatchesPython()
     QSqlQuery clear(connection.database());
     QVERIFY(clear.exec(series ? QStringLiteral("DELETE FROM series") : QStringLiteral("DELETE FROM label")));
     darkeye::ReferenceRepository repository(connection.database());
-    QVERIFY(repository.create({kind, 0, QStringLiteral("Alpha一"), {}, {}, QStringLiteral("详情"),
+    const QString firstName = QStringLiteral("Alpha一");
+    QVERIFY(repository.create({kind, 0, series ? firstName : QString(), series ? QString() : firstName,
+                               {}, QStringLiteral("详情"),
                                series ? QStringLiteral("相关") : QString()}, &error).has_value());
     QVERIFY(repository.create(
         {.kind = kind, .chineseName = QStringLiteral("Alpha二"), .japaneseName = QStringLiteral("Alpha二")},
@@ -257,11 +259,14 @@ void MainWindowSmokeTest::referenceManagementMatchesPython()
     auto *save = iconButton(QStringLiteral("保存修改"));
     auto *revert = iconButton(QStringLiteral("撤销修改"));
     QVERIFY(table && search && add && remove && save && revert);
-    QCOMPARE(table->columnCount(), series ? 6 : 5);
-    QVERIFY(table->isColumnHidden(series ? 5 : 4));
+    QCOMPARE(table->columnCount(), series ? 6 : 4);
+    QVERIFY(table->isColumnHidden(series ? 5 : 3));
     QVERIFY(table->editTriggers().testFlag(QAbstractItemView::DoubleClicked));
     QCOMPARE(table->columnWidth(0), 180);
-    QCOMPARE(table->columnWidth(2), 220);
+    const int aliasColumn = series ? 2 : 1;
+    QCOMPARE(table->columnWidth(aliasColumn), 220);
+    QCOMPARE(table->horizontalHeaderItem(0)->text(), series ? QStringLiteral("中文名") : QStringLiteral("日文名"));
+    QVERIFY(iconButton(series ? QStringLiteral("重定向系列") : QStringLiteral("重定向厂牌")));
     QCOMPARE(search->width(), 200);
     QCOMPARE(widget.findChildren<QPlainTextEdit *>().size(), 0);
     const QString previewDirectory = qEnvironmentVariable("DARKEYE_REFERENCE_PREVIEW_DIR");
@@ -277,10 +282,10 @@ void MainWindowSmokeTest::referenceManagementMatchesPython()
     QList<QLineEdit *> formEdits;
     for (auto *edit : search->parentWidget()->findChildren<QLineEdit *>(Qt::FindDirectChildrenOnly))
         if (edit != search) formEdits.append(edit);
-    QCOMPARE(formEdits.size(), 3);
+    QCOMPARE(formEdits.size(), series ? 3 : 2);
     table->setCurrentCell(0, 0);
-    formEdits.at(2)->setText(QStringLiteral("表单别名"));
-    QCOMPARE(table->item(0, 2)->text(), QStringLiteral("表单别名"));
+    formEdits.at(aliasColumn)->setText(QStringLiteral("表单别名"));
+    QCOMPARE(table->item(0, aliasColumn)->text(), QStringLiteral("表单别名"));
     search->setText(QStringLiteral("alpha"));
     QCOMPARE(table->currentRow(), 0);
     QTest::keyClick(search, Qt::Key_Return);
@@ -289,11 +294,11 @@ void MainWindowSmokeTest::referenceManagementMatchesPython()
     QCOMPARE(table->currentRow(), 0);
     for (int row = 0; row < table->rowCount(); ++row) QVERIFY(!table->isRowHidden(row));
     search->clear();
-    table->item(0, 3)->setText(QStringLiteral("新详情"));
+    table->item(0, aliasColumn + 1)->setText(QStringLiteral("新详情"));
     if (series) table->item(0, 4)->setText(QStringLiteral("新相关系列"));
     table->item(0, 0)->setText(QStringLiteral("Alpha修改"));
     table->setCurrentCell(1, 0);
-    table->item(1, 2)->setText(QStringLiteral("修改别名"));
+    table->item(1, aliasColumn)->setText(QStringLiteral("修改别名"));
     add->click();
     QCOMPARE(table->rowCount(), 3);
     table->item(2, 0)->setText(QStringLiteral("草稿"));
@@ -301,8 +306,8 @@ void MainWindowSmokeTest::referenceManagementMatchesPython()
     save->click();
     const auto records = repository.list(kind);
     QCOMPARE(records.size(), 3);
-    auto modified = std::find_if(records.cbegin(), records.cend(), [](const auto &r) {
-        return r.chineseName == QStringLiteral("Alpha修改");
+    auto modified = std::find_if(records.cbegin(), records.cend(), [series](const auto &r) {
+        return (series ? r.chineseName : r.japaneseName) == QStringLiteral("Alpha修改");
     });
     QVERIFY(modified != records.cend());
     QCOMPARE(modified->detail, QStringLiteral("新详情"));
@@ -323,7 +328,7 @@ void MainWindowSmokeTest::referenceManagementMatchesPython()
     save->click();
     QCOMPARE(repository.list(kind).size(), 2);
     for (const auto &record : repository.list(kind))
-        QVERIFY(record.chineseName != QStringLiteral("不应提交"));
+        QVERIFY((series ? record.chineseName : record.japaneseName) != QStringLiteral("不应提交"));
     revert->click();
     QCOMPARE(table->rowCount(), 2);
 }
@@ -341,8 +346,7 @@ void MainWindowSmokeTest::makerManagementAddsAndSavesDraftRows()
     QVERIFY(clear.exec(QStringLiteral("DELETE FROM maker")));
     darkeye::ReferenceRepository repository(connection.database());
     const auto makerId = repository.create(
-        {.kind = darkeye::ReferenceKind::Maker, .chineseName = QStringLiteral("原片商"),
-         .japaneseName = QStringLiteral("原片商")}, &error);
+        {.kind = darkeye::ReferenceKind::Maker, .japaneseName = QStringLiteral("原片商")}, &error);
     QVERIFY(makerId.has_value());
     darkeye::ThemeService themes(*qobject_cast<QApplication *>(QCoreApplication::instance()));
     darkeye::MakerManagementWidget widget(connection.database(), themes);
@@ -350,8 +354,8 @@ void MainWindowSmokeTest::makerManagementAddsAndSavesDraftRows()
     QTableWidget *prefixes = nullptr;
     QTableWidget *makers = nullptr;
     for (auto *table : widget.findChildren<QTableWidget *>())
-        if (table->columnCount() == 3) prefixes = table;
-        else if (table->columnCount() == 4) makers = table;
+        if (table->horizontalHeaderItem(0)->text() == QStringLiteral("番号前缀")) prefixes = table;
+        else makers = table;
     QVERIFY(prefixes && makers);
     const auto button = [&](const QString &tooltip) -> QPushButton * {
         for (auto *candidate : widget.findChildren<QPushButton *>())
@@ -367,7 +371,7 @@ void MainWindowSmokeTest::makerManagementAddsAndSavesDraftRows()
     edits.removeIf([](QLineEdit *edit) {
         return edit->property("makerControlId").toString() == QStringLiteral("MakerManagementSearch");
     });
-    QCOMPARE(edits.size(), 4);
+    QCOMPARE(edits.size(), 3);
     auto *makerChoice = widget.findChild<QComboBox *>();
     QVERIFY(makerChoice);
     QCOMPARE(prefixes->rowCount(), 0);
@@ -378,7 +382,7 @@ void MainWindowSmokeTest::makerManagementAddsAndSavesDraftRows()
     QCOMPARE(prefixes->item(0, 0)->text(), QStringLiteral("番号前缀"));
     QCOMPARE(prefixes->item(0, 1)->data(Qt::UserRole).toLongLong(), 1);
     QVERIFY(prefixes->isColumnHidden(2));
-    QVERIFY(makers->isColumnHidden(3));
+    QVERIFY(makers->isColumnHidden(2));
     QVERIFY(prefixes->editTriggers().testFlag(QAbstractItemView::DoubleClicked));
     edits[0]->setText(QStringLiteral("AAA"));
     makerChoice->setCurrentIndex(makerChoice->findData(*makerId));
@@ -458,8 +462,7 @@ void MainWindowSmokeTest::makerManagementSearchMatchesPythonBehavior()
     QVERIFY(clear.exec(QStringLiteral("DELETE FROM maker")));
     darkeye::ReferenceRepository repository(connection.database());
     const auto makerId = repository.create(
-        {.kind = darkeye::ReferenceKind::Maker, .chineseName = QStringLiteral("Alpha片商"),
-         .japaneseName = QStringLiteral("Alpha片商")}, &error);
+        {.kind = darkeye::ReferenceKind::Maker, .japaneseName = QStringLiteral("Alpha片商")}, &error);
     QVERIFY(makerId.has_value());
     QVERIFY(repository.createMakerPrefix(QStringLiteral("ALPHA-1"), *makerId, &error).has_value());
     QVERIFY(repository.createMakerPrefix(QStringLiteral("ALPHA-2"), *makerId, &error).has_value());
@@ -484,7 +487,7 @@ void MainWindowSmokeTest::makerManagementSearchMatchesPythonBehavior()
     QTableWidget *prefixes = nullptr;
     QTableWidget *makers = nullptr;
     for (auto *table : widget.findChildren<QTableWidget *>())
-        if (table->columnCount() == 3) prefixes = table;
+        if (table->horizontalHeaderItem(0)->text() == QStringLiteral("番号前缀")) prefixes = table;
         else makers = table;
     QVERIFY(search && result && previous && next && prefixes && makers);
     QVERIFY(search->isClearButtonEnabled());
@@ -513,7 +516,7 @@ void MainWindowSmokeTest::makerManagementSearchMatchesPythonBehavior()
     next->click();
     QCOMPARE(makers->currentRow(), 0);
     makers->item(0, 0)->setText(QStringLiteral("改名"));
-    makers->item(0, 1)->setText(QStringLiteral("改名"));
+    makers->item(0, 1)->setText(QStringLiteral("别名"));
     QTRY_COMPARE(result->text(), QStringLiteral("无匹配结果"));
     QVERIFY(!next->isEnabled() && !previous->isEnabled());
     search->clear();
@@ -4096,11 +4099,9 @@ void MainWindowSmokeTest::workspaceSearchAndSessionLifecycle()
     darkeye::WorkRepository works(database.database());
     darkeye::ReferenceRepository references(database.database());
     const auto maker = references.create(
-        {.kind = darkeye::ReferenceKind::Maker, .chineseName = QStringLiteral("测试片商"),
-         .japaneseName = QStringLiteral("测试片商")}, &error);
+        {.kind = darkeye::ReferenceKind::Maker, .japaneseName = QStringLiteral("测试片商")}, &error);
     const auto label = references.create(
-        {.kind = darkeye::ReferenceKind::Label, .chineseName = QStringLiteral("测试厂牌"),
-         .japaneseName = QStringLiteral("测试厂牌")}, &error);
+        {.kind = darkeye::ReferenceKind::Label, .japaneseName = QStringLiteral("测试厂牌")}, &error);
     const auto series = references.create(
         {.kind = darkeye::ReferenceKind::Series, .chineseName = QStringLiteral("测试系列"),
          .japaneseName = QStringLiteral("测试系列")}, &error);

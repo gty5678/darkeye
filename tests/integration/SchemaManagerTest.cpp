@@ -162,13 +162,13 @@ void SchemaManagerTest::migratesPublicV1DataToV3()
     QCOMPARE(migratedQuery.value(0).toInt(), 8);
 
     QVERIFY(migratedQuery.exec(QStringLiteral(
-        "SELECT COUNT(*) FROM label WHERE cn_name='S1 NO.1 STYLE'")));
+        "SELECT COUNT(*) FROM label WHERE jp_name='S1 NO.1 STYLE'")));
     QVERIFY(migratedQuery.next());
     QVERIFY(migratedQuery.value(0).toInt() > 0);
     QVERIFY(migratedQuery.exec(QStringLiteral(
         "SELECT COUNT(*) FROM prefix_maker_relation p "
         "JOIN maker m ON m.maker_id=p.maker_id "
-        "WHERE p.prefix='SONE' AND m.cn_name='S1 NO.1 STYLE'")));
+        "WHERE p.prefix='SONE' AND m.jp_name='S1 NO.1 STYLE'")));
     QVERIFY(migratedQuery.next());
     QCOMPARE(migratedQuery.value(0).toInt(), 1);
     QFile makerConfig(QDir(darkeye::settings::Paths().configDirectory())
@@ -182,10 +182,11 @@ void SchemaManagerTest::migratesPublicV1DataToV3()
             migratedQuery.prepare(QStringLiteral(
                 "SELECT COUNT(*) FROM prefix_maker_relation p "
                 "JOIN maker m ON m.maker_id=p.maker_id "
-                "WHERE p.prefix=? AND m.cn_name=? AND m.jp_name=?"));
+                "WHERE p.prefix=? AND m.jp_name=?"));
             migratedQuery.addBindValue(prefix.toString().trimmed());
-            migratedQuery.addBindValue(maker.value(QStringLiteral("cn_name")).toString());
-            migratedQuery.addBindValue(maker.value(QStringLiteral("jp_name")).toString());
+            const QString japaneseName = maker.value(QStringLiteral("jp_name")).toString();
+            migratedQuery.addBindValue(japaneseName.trimmed().isEmpty()
+                ? maker.value(QStringLiteral("cn_name")).toString() : japaneseName);
             QVERIFY(migratedQuery.exec());
             QVERIFY(migratedQuery.next());
             QCOMPARE(migratedQuery.value(0).toInt(), 1);
@@ -216,6 +217,16 @@ void SchemaManagerTest::migratesPublicV2AndRestoresLegacyBackup()
     QCOMPARE(connection.schemaVersion(), QStringLiteral("2"));
     QVERIFY(SchemaManager::needsTagLanguageUpgrade(connection));
     QVERIFY(SchemaManager::needsTagTypeLanguageUpgrade(connection));
+    QVERIFY(SchemaManager::needsMakerNameUpgrade(connection));
+    QVERIFY(SchemaManager::needsLabelNameUpgrade(connection));
+    QSqlQuery label(connection.database());
+    QVERIFY(label.exec(QStringLiteral(
+        "INSERT INTO label(label_id, cn_name, jp_name) VALUES (900001, '旧厂牌', ' '), "
+        "(900002, '另一旧厂牌', NULL)")));
+    QSqlQuery maker(connection.database());
+    QVERIFY(maker.exec(QStringLiteral(
+        "INSERT INTO maker(maker_id, cn_name, jp_name) VALUES (900001, '旧片商', ' '), "
+        "(900002, '另一旧片商', NULL)")));
     QSqlQuery tagTypes(connection.database());
     QVERIFY(tagTypes.exec(QStringLiteral(
         "INSERT INTO tag_type(tag_type_id, tag_type_name, tag_order) VALUES (3, '题材', 2)")));
@@ -245,6 +256,37 @@ void SchemaManagerTest::migratesPublicV2AndRestoresLegacyBackup()
     QVERIFY2(SchemaManager::migrateToCurrent(connection, DatabaseKind::Public, &error), qPrintable(error));
     QCOMPARE(connection.schemaVersion(), QStringLiteral("3"));
     QVERIFY(!SchemaManager::needsTagTypeLanguageUpgrade(connection));
+    QVERIFY(!SchemaManager::needsMakerNameUpgrade(connection));
+    QVERIFY(!SchemaManager::needsLabelNameUpgrade(connection));
+    QVERIFY(label.exec(QStringLiteral(
+        "SELECT jp_name FROM label WHERE label_id IN (900001, 900002) ORDER BY label_id")));
+    QVERIFY(label.next());
+    QCOMPARE(label.value(0).toString(), QStringLiteral("旧厂牌"));
+    QVERIFY(label.next());
+    QCOMPARE(label.value(0).toString(), QStringLiteral("另一旧厂牌"));
+    label.finish();
+    QVERIFY(label.exec(QStringLiteral(
+        "SELECT label.jp_name, work.label_id FROM work JOIN label USING(label_id) WHERE work_id=1")));
+    QVERIFY(label.next());
+    QCOMPARE(label.value(0).toString(), QStringLiteral("サンプルレーベル"));
+    QCOMPARE(label.value(1).toInt(), 1);
+    label.finish();
+    QVERIFY(maker.exec(QStringLiteral(
+        "SELECT jp_name FROM maker WHERE maker_id IN (900001, 900002) ORDER BY maker_id")));
+    QVERIFY(maker.next());
+    QCOMPARE(maker.value(0).toString(), QStringLiteral("旧片商"));
+    QVERIFY(maker.next());
+    QCOMPARE(maker.value(0).toString(), QStringLiteral("另一旧片商"));
+    maker.finish();
+    QVERIFY(maker.exec(QStringLiteral(
+        "SELECT work.maker_id, p.maker_id, v.studio FROM v_work_all_info v "
+        "JOIN work USING(work_id) JOIN prefix_maker_relation p ON p.prefix='DEMO' "
+        "WHERE work_id=1")));
+    QVERIFY(maker.next());
+    QCOMPARE(maker.value(0).toInt(), 1);
+    QCOMPARE(maker.value(1).toInt(), 1);
+    QCOMPARE(maker.value(2).toString(), QStringLiteral("サンプルメーカー"));
+    maker.finish();
     QVERIFY(tagTypes.exec(QStringLiteral(
         "SELECT tag_type_name, tag_order, name_ja, name_zh_tw, name_ko FROM tag_type WHERE tag_type_id=3")));
     QVERIFY(tagTypes.next());
@@ -288,6 +330,14 @@ void SchemaManagerTest::migratesPublicV2AndRestoresLegacyBackup()
 
     const auto restored = darkeye::DatabaseMaintenanceService::restoreBackup(connection.database(), fixture);
     QVERIFY2(restored.succeeded, qPrintable(restored.message));
+    QVERIFY(label.exec(QStringLiteral("SELECT jp_name FROM label WHERE label_id=1")));
+    QVERIFY(label.next());
+    QCOMPARE(label.value(0).toString(), QStringLiteral("サンプルレーベル"));
+    label.finish();
+    QVERIFY(maker.exec(QStringLiteral("SELECT jp_name FROM maker WHERE maker_id=1")));
+    QVERIFY(maker.next());
+    QCOMPARE(maker.value(0).toString(), QStringLiteral("サンプルメーカー"));
+    maker.finish();
     QVERIFY(tags.exec(QStringLiteral("SELECT name_language FROM tag WHERE tag_id=1")));
     QVERIFY(tags.next());
     QVERIFY(tags.value(0).isNull());
@@ -360,6 +410,24 @@ void SchemaManagerTest::completesPartiallyUpgradedPublicV3()
     QVERIFY2(SchemaManager::migrateToCurrent(connection, DatabaseKind::Public, &error), qPrintable(error));
     QVERIFY(!SchemaManager::needsWorkV3Upgrade(connection));
     QCOMPARE(connection.schemaVersion(), QStringLiteral("3"));
+
+    QVERIFY(query.exec(QStringLiteral("ALTER TABLE label ADD COLUMN cn_name TEXT")));
+    QVERIFY(query.exec(QStringLiteral("INSERT INTO label(cn_name) VALUES ('旧版 v3 厂牌')")));
+    QVERIFY(SchemaManager::needsLabelNameUpgrade(connection));
+    QVERIFY2(SchemaManager::migrateToCurrent(connection, DatabaseKind::Public, &error), qPrintable(error));
+    QVERIFY(!SchemaManager::needsLabelNameUpgrade(connection));
+    QVERIFY(query.exec(QStringLiteral("SELECT jp_name FROM label WHERE jp_name='旧版 v3 厂牌'")));
+    QVERIFY(query.next());
+    query.finish();
+
+    QVERIFY(query.exec(QStringLiteral("ALTER TABLE maker ADD COLUMN cn_name TEXT")));
+    QVERIFY(query.exec(QStringLiteral(
+        "INSERT INTO maker(cn_name) VALUES ('旧版 v3 片商')")));
+    QVERIFY(SchemaManager::needsMakerNameUpgrade(connection));
+    QVERIFY2(SchemaManager::migrateToCurrent(connection, DatabaseKind::Public, &error), qPrintable(error));
+    QVERIFY(!SchemaManager::needsMakerNameUpgrade(connection));
+    QVERIFY(query.exec(QStringLiteral("SELECT jp_name FROM maker WHERE jp_name='旧版 v3 片商'")));
+    QVERIFY(query.next());
 }
 
 void SchemaManagerTest::migratesPrivateV1DataToV11()

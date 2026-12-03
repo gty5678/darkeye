@@ -21,13 +21,15 @@ namespace
 {
 
 using darkeye::reference_schema::extraColumn;
+using darkeye::reference_schema::hasChineseName;
 using darkeye::reference_schema::idColumn;
 using darkeye::reference_schema::tableName;
+using darkeye::ReferenceKind;
 
 struct ImportEntry final
 {
     QJsonObject object;
-    QString chineseName;
+    QString matchName;
     QSet<QString> aliases;
     QStringList prefixes;
     qint64 assignedId = 0;
@@ -36,7 +38,7 @@ struct ImportEntry final
 struct OldEntry final
 {
     qint64 id = 0;
-    QString chineseName;
+    QString matchName;
 };
 
 QJsonValue jsonValue(const QVariant &value)
@@ -73,8 +75,8 @@ QSet<QString> aliasSet(const QVariant &aliases)
 
 bool matches(const OldEntry &old, const ImportEntry &entry)
 {
-    const QString name = old.chineseName.trimmed();
-    return !name.isEmpty() && (entry.chineseName.trimmed() == name || entry.aliases.contains(name));
+    const QString name = old.matchName.trimmed();
+    return !name.isEmpty() && (entry.matchName.trimmed() == name || entry.aliases.contains(name));
 }
 
 bool setError(QString *errorMessage, const QString &message)
@@ -88,8 +90,10 @@ QList<OldEntry> loadOldEntries(QSqlDatabase database, darkeye::ReferenceKind kin
                                QString *errorMessage)
 {
     QSqlQuery query(database);
-    if (!query.exec(QStringLiteral("SELECT %1, COALESCE(cn_name, '') FROM %2 ORDER BY %1")
-                        .arg(idColumn(kind), tableName(kind))))
+    const QString nameColumn = hasChineseName(kind)
+        ? QStringLiteral("cn_name") : QStringLiteral("jp_name");
+    if (!query.exec(QStringLiteral("SELECT %1, %3 FROM %2 ORDER BY %1")
+                        .arg(idColumn(kind), tableName(kind), nameColumn)))
     {
         if (errorMessage != nullptr)
             *errorMessage = query.lastError().text();
@@ -117,9 +121,14 @@ bool bindAndExecuteReference(QSqlDatabase database, darkeye::ReferenceKind kind,
     if (!valid)
         return setError(errorMessage, QStringLiteral("参考资料字段必须是字符串或 null"));
 
-    QStringList columns{QStringLiteral("cn_name"), QStringLiteral("jp_name"),
+    QStringList columns{QStringLiteral("jp_name"),
                         QStringLiteral("aliases"), QStringLiteral("detail")};
-    QList<QVariant> values{chinese, japanese, aliases, detail};
+    QList<QVariant> values{japanese, aliases, detail};
+    if (hasChineseName(kind))
+    {
+        columns.prepend(QStringLiteral("cn_name"));
+        values.prepend(chinese);
+    }
     if (!extraKey.isEmpty())
     {
         columns.append(extraKey);
@@ -168,17 +177,20 @@ bool ReferenceJsonService::exportToFile(ReferenceKind kind, const QString &path,
         return setError(errorMessage, QStringLiteral("导出路径不能为空"));
     const QString extra = extraColumn(kind);
     QSqlQuery query(m_database);
-    if (!query.exec(QStringLiteral("SELECT %1, cn_name, jp_name, aliases, detail, %2 "
+    const QString chineseName = hasChineseName(kind)
+        ? QStringLiteral("cn_name") : QStringLiteral("NULL");
+    if (!query.exec(QStringLiteral("SELECT %1, %4, jp_name, aliases, detail, %2 "
                                    "FROM %3 ORDER BY %1")
                         .arg(idColumn(kind), extra.isEmpty() ? QStringLiteral("NULL") : extra,
-                             tableName(kind))))
+                             tableName(kind), chineseName)))
         return setError(errorMessage, query.lastError().text());
 
     QJsonArray result;
     while (query.next())
     {
         QJsonObject object;
-        object.insert(QStringLiteral("cn_name"), jsonValue(query.value(1)));
+        if (hasChineseName(kind))
+            object.insert(QStringLiteral("cn_name"), jsonValue(query.value(1)));
         object.insert(QStringLiteral("jp_name"), jsonValue(query.value(2)));
         object.insert(QStringLiteral("aliases"), jsonValue(query.value(3)));
         object.insert(QStringLiteral("detail"), jsonValue(query.value(4)));
@@ -255,8 +267,14 @@ bool ReferenceJsonService::importFromFile(ReferenceKind kind, const QString &pat
             return setError(errorMessage, QStringLiteral("参考资料字段必须是字符串或 null"));
         if (chinese.toString().trimmed().isEmpty() && japanese.toString().trimmed().isEmpty())
             return setError(errorMessage, QStringLiteral("中文名和日文名不能同时为空"));
-        entry.chineseName = chinese.toString();
+        entry.matchName = chinese.toString();
         entry.aliases = aliasSet(aliases);
+        if (!hasChineseName(kind))
+        {
+            const QString name = japanese.toString().trimmed();
+            entry.matchName = name.isEmpty() ? chinese.toString().trimmed() : name;
+            entry.object.insert(QStringLiteral("jp_name"), entry.matchName);
+        }
         if (kind == ReferenceKind::Maker)
         {
             const QJsonValue prefixes = entry.object.value(QStringLiteral("prefixes"));

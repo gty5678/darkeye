@@ -12,6 +12,7 @@ public:
 
     explicit UpscaleClient(QObject *parent = nullptr);
     bool busy() const { return m_reply != nullptr; }
+    void startConfigured(const QImage &image, Scale scale = Scale::X2);
     void start(const QUrl &url, const QString &token, const QImage &image, Scale scale = Scale::X2);
     void cancel();
     static bool validEndpoint(const QUrl &url);

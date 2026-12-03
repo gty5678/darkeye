@@ -207,6 +207,7 @@ private slots:
         QTest::addColumn<int>("status");QTest::addColumn<bool>("wrongSize");
         QTest::newRow("png")<<200<<false;QTest::newRow("bad-size")<<200<<true;QTest::newRow("service-error")<<503<<false;
         QTest::newRow("service-timeout") << 504 << false;
+        QTest::newRow("invalid-token") << 401 << false;
     }
     void upscaleHttpContract() {
         QFETCH(int,status);QFETCH(bool,wrongSize);
@@ -217,6 +218,8 @@ private slots:
             body = R"({"error":{"code":503,"message":"Engine unavailable"}})";
         if (status == 504)
             body = R"({"error":{"code":504,"message":"Inference timed out"}})";
+        if (status == 401)
+            body = R"({"error":{"code":401,"message":"Invalid bearer token"}})";
         connect(&server,&QTcpServer::newConnection,this,[&]{
             auto *socket=server.nextPendingConnection();
             connect(socket,&QTcpSocket::readyRead,this,[&,socket]{
@@ -242,6 +245,9 @@ private slots:
                 QCOMPARE(failed[0][0].toString(), QStringLiteral("Engine unavailable"));
             if (status == 504)
                 QCOMPARE(failed[0][0].toString(), QStringLiteral("超分服务处理超时，请缩小图片后重试。"));
+            if (status == 401)
+                QCOMPARE(failed[0][0].toString(),
+                         QStringLiteral("超分服务认证失败（HTTP 401）。请确认客户端的访问令牌与 SRkit 配置一致。"));
         }
     }
     void upscaleEditorPreservesLayoutAndUndo_data() {
@@ -269,6 +275,12 @@ private slots:
         const auto restoreUrl = qScopeGuard([&] {
             if (previous.isNull()) qunsetenv("DARKEYE_SR_URL");
             else qputenv("DARKEYE_SR_URL", previous);
+        });
+        const auto previousToken = qgetenv("DARKEYE_SR_TOKEN");
+        qputenv("DARKEYE_SR_TOKEN", "cover-test-token");
+        const auto restoreToken = qScopeGuard([&] {
+            if (previousToken.isNull()) qunsetenv("DARKEYE_SR_TOKEN");
+            else qputenv("DARKEYE_SR_TOKEN", previousToken);
         });
         CoverEditor editor;
         CoverDocument document;
@@ -316,6 +328,7 @@ private slots:
 
         QTRY_COMPARE_WITH_TIMEOUT(editor.document().imageLayers[0].image, enhanced, 5000);
         QVERIFY(request.startsWith(factor == 2 ? "POST /v1/upscale " : "POST /v1/upscale?scale=3 "));
+        QVERIFY(request.contains("Authorization: Bearer cover-test-token\r\n"));
         QVERIFY(enhance2x->isEnabled());
         QVERIFY(enhance3x->isEnabled());
         auto enhancedDocument = expected;
@@ -335,6 +348,11 @@ private slots:
     }
     void upscaleCancellationAndEndpoint() {
         QVERIFY(UpscaleClient::validEndpoint(QUrl("https://example.com/v1/upscale")));
+        QVERIFY(UpscaleClient::validEndpoint(QUrl("http://192.168.8.119:8843/v1/upscale")));
+        QVERIFY(UpscaleClient::validEndpoint(QUrl("http://10.0.0.5/v1/upscale")));
+        QVERIFY(UpscaleClient::validEndpoint(QUrl("http://172.31.0.5/v1/upscale")));
+        QVERIFY(UpscaleClient::validEndpoint(QUrl("http://[fd00::5]/v1/upscale")));
+        QVERIFY(!UpscaleClient::validEndpoint(QUrl("http://172.32.0.5/v1/upscale")));
         QVERIFY(!UpscaleClient::validEndpoint(QUrl("http://example.com/v1/upscale")));
         QVERIFY(!UpscaleClient::validEndpoint(QUrl("https://user:pass@example.com/v1/upscale")));
         QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost));

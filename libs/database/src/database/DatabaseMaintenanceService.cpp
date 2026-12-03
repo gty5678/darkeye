@@ -181,9 +181,12 @@ DatabaseMaintenanceResult DatabaseMaintenanceService::restoreBackup(QSqlDatabase
             addedColumns = {QStringLiteral("zh_tw_title"), QStringLiteral("zh_tw_story"),
                             QStringLiteral("ko_title"), QStringLiteral("ko_story"),
                             QStringLiteral("image2_url")};
-        if (!addedColumns.isEmpty()) {
+        const bool hasSingleName = table == QStringLiteral("maker") || table == QStringLiteral("label");
+        if (!addedColumns.isEmpty() || hasSingleName) {
             auto expected = tableColumns(database, QStringLiteral("main"), table);
-            const auto source = tableColumns(database, QStringLiteral("restore_source"), table);
+            auto source = tableColumns(database, QStringLiteral("restore_source"), table);
+            const bool hasLegacyChineseName = hasSingleName && !expected.contains(QStringLiteral("cn_name"))
+                && source.removeAll(QStringLiteral("cn_name")) > 0;
             if (table == QStringLiteral("tag_type"))
                 seedTagTypeTranslations = expected.contains(QStringLiteral("name_ja"))
                     && expected.contains(QStringLiteral("name_zh_tw"))
@@ -196,9 +199,17 @@ DatabaseMaintenanceResult DatabaseMaintenanceService::restoreBackup(QSqlDatabase
             if (expected.isEmpty() || QSet<QString>(expected.cbegin(), expected.cend())
                 != QSet<QString>(source.cbegin(), source.cend()))
                 return fail(QStringLiteral("备份的字段与当前数据库不兼容：%1").arg(table));
-            for (QString &column : expected) column = quotedIdentifier(column);
-            insert = QStringLiteral("INSERT INTO %1(%2) SELECT %2 FROM restore_source.%1")
-                .arg(identifier, expected.join(u','));
+            QStringList values;
+            for (QString &column : expected) {
+                const bool useLegacyName = hasLegacyChineseName && column == QStringLiteral("jp_name");
+                column = quotedIdentifier(column);
+                values.append(useLegacyName
+                    ? QStringLiteral("CASE WHEN NULLIF(TRIM(jp_name, char(9, 10, 11, 12, 13, 32, 12288)), '') "
+                                     "IS NULL THEN cn_name ELSE jp_name END")
+                    : column);
+            }
+            insert = QStringLiteral("INSERT INTO %1(%2) SELECT %3 FROM restore_source.%1")
+                .arg(identifier, expected.join(u','), values.join(u','));
         }
         QSqlQuery query(database);
         if (!query.exec(QStringLiteral("DELETE FROM %1").arg(identifier)) || !query.exec(insert))

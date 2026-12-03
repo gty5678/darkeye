@@ -28,7 +28,7 @@ signals:
     void applyRequested(const QImage &image);
 private:
     friend class SleeveEditor;
-    CoverEditor(QWidget *parent, bool panelMode, QVBoxLayout *sidebar);
+    CoverEditor(QWidget *parent, bool panelMode, QVBoxLayout *sidebar, QVBoxLayout *footer);
     CoverDocument m_document;
     QWidget *m_canvas = nullptr;
     QUndoStack *m_history = nullptr;

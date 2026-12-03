@@ -308,7 +308,8 @@ private:
         addRightAlignedField(form, new DesignLabel(QCoreApplication::translate("Darkeye", "打开软件自动启动超分服务"), this),
                              autoStart);
         auto *hint = new DesignLabel(QCoreApplication::translate("Darkeye",
-            "本地启动使用本机 HTTP 地址。远程服务使用 HTTPS。访问令牌仅在本次运行中保留。"), this);
+            "本地启动使用本机 HTTP 地址。连接局域网服务时可填写 HTTP 和局域网 IP。"
+            "封面制作器和修改作品共用此处的设置。访问令牌仅在本次运行中保留，实际超分时由服务校验。"), this);
         hint->setWordWrap(true);
         form->addRow(hint);
 
@@ -355,7 +356,7 @@ private:
             const QString endpoint = url->text().trimmed();
             if (!UpscaleClient::validEndpoint(QUrl(endpoint))) {
                 QMessageBox::warning(this, QCoreApplication::translate("Darkeye", "地址无效"),
-                    QCoreApplication::translate("Darkeye", "请输入 HTTPS 地址，或本机 HTTP 地址。"));
+                    QCoreApplication::translate("Darkeye", "请输入 HTTPS 地址，或使用本机地址、局域网 IP 的 HTTP 地址。"));
                 return false;
             }
             if (endpoint != UpscaleClient::configuredUrl() || token->text() != UpscaleClient::configuredToken())

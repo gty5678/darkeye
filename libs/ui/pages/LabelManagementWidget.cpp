@@ -105,33 +105,31 @@ void LabelManagementWidget::lazyLoad()
     const QString kindName = series ? QCoreApplication::translate("Darkeye", "系列") : QCoreApplication::translate("Darkeye", "厂牌");
     auto *root = new QVBoxLayout(addPageScrollArea(this));
     root->setContentsMargins(0, 0, 0, 0);
-    m_table = new TokenTableWidget(0, series ? 6 : 5, this);
-    m_table->setHorizontalHeaderLabels(
-        series ? QStringList{QCoreApplication::translate("Darkeye", "中文名"), QCoreApplication::translate("Darkeye", "日文名"),
-                             QCoreApplication::translate("Darkeye", "别名"), QCoreApplication::translate("Darkeye", "详情"),
-                             QCoreApplication::translate("Darkeye", "相关系列"), QStringLiteral("ID")}
-               : QStringList{QCoreApplication::translate("Darkeye", "中文名"), QCoreApplication::translate("Darkeye", "日文名"),
-                             QCoreApplication::translate("Darkeye", "别名"), QCoreApplication::translate("Darkeye", "详情"), QStringLiteral("ID")});
+    QStringList headers{QCoreApplication::translate("Darkeye", "日文名"),
+                        QCoreApplication::translate("Darkeye", "别名"),
+                        QCoreApplication::translate("Darkeye", "详情")};
+    QList<int> widths{180, 220, 100};
+    if (series)
+    {
+        headers.prepend(QCoreApplication::translate("Darkeye", "中文名"));
+        headers.append(QCoreApplication::translate("Darkeye", "相关系列"));
+        widths.prepend(180);
+        widths.append(100);
+    }
+    const int idColumn = headers.size();
+    headers.append(QStringLiteral("ID"));
+    m_table = new TokenTableWidget(0, headers.size(), this);
+    m_table->setHorizontalHeaderLabels(headers);
     m_table->setSelectionBehavior(QAbstractItemView::SelectRows);
     m_table->setSelectionMode(QAbstractItemView::SingleSelection);
     m_table->setEditTriggers(QAbstractItemView::DoubleClicked | QAbstractItemView::EditKeyPressed);
-    m_table->setColumnHidden(series ? 5 : 4, true);
-    m_table->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Interactive);
-    m_table->setColumnWidth(0, 180);
-    m_table->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Interactive);
-    m_table->setColumnWidth(1, 180);
-    m_table->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Interactive);
-    m_table->setColumnWidth(2, 220);
-    m_table->horizontalHeader()->setSectionResizeMode(3, QHeaderView::Interactive);
-    m_table->setColumnWidth(3, 100);
-    if (series)
+    m_table->setColumnHidden(idColumn, true);
+    for (int column = 0; column < widths.size(); ++column)
     {
-        m_table->horizontalHeader()->setSectionResizeMode(4, QHeaderView::Interactive);
-        m_table->setColumnWidth(4, 100);
-        m_table->horizontalHeader()->setSectionResizeMode(5, QHeaderView::ResizeToContents);
+        m_table->horizontalHeader()->setSectionResizeMode(column, QHeaderView::Interactive);
+        m_table->setColumnWidth(column, widths.at(column));
     }
-    else
-        m_table->horizontalHeader()->setSectionResizeMode(4, QHeaderView::ResizeToContents);
+    m_table->horizontalHeader()->setSectionResizeMode(idColumn, QHeaderView::ResizeToContents);
     auto *searchLayout = new QHBoxLayout;
     m_search = new DesignLineEdit(this);
     m_search->setAccessibleName(QCoreApplication::translate("Darkeye", "搜索表格"));
@@ -169,7 +167,7 @@ void LabelManagementWidget::lazyLoad()
     auto *importButton = new IconButton(QStringLiteral("arrow_down_to_line"),
                                         QCoreApplication::translate("Darkeye", "从 JSON 文件导入%1").arg(kindName),
                                         &m_themes, this);
-    auto *redirectButton = new IconButton(QStringLiteral("share_2"),
+    auto *redirectButton = new IconButton(series ? QStringLiteral("share_2") : QStringLiteral("merge"),
                                           QCoreApplication::translate("Darkeye", "重定向%1").arg(kindName), &m_themes, this);
     for (QPushButton *button : {newButton, deleteButton, saveButton, revertButton, refreshButton,
                                 exportButton, importButton})
@@ -181,33 +179,38 @@ void LabelManagementWidget::lazyLoad()
     root->addWidget(m_table, 1);
 
     auto *form = new QFormLayout;
-    m_chineseName = new DesignLineEdit(this);
+    if (series)
+    {
+        m_chineseName = new DesignLineEdit(this);
+        form->addRow(new DesignLabel(QCoreApplication::translate("Darkeye", "中文名"), this), m_chineseName);
+        connect(m_chineseName, &QLineEdit::textChanged, this, &LabelManagementWidget::storeEditorEdits);
+    }
     m_japaneseName = new DesignLineEdit(this);
     m_aliases = new DesignLineEdit(this);
-    form->addRow(new DesignLabel(QCoreApplication::translate("Darkeye", "中文名"), this), m_chineseName);
     form->addRow(new DesignLabel(QCoreApplication::translate("Darkeye", "日文名"), this), m_japaneseName);
     form->addRow(new DesignLabel(QCoreApplication::translate("Darkeye", "别名"), this), m_aliases);
     root->addLayout(form);
 
     connect(m_table, &QTableWidget::currentCellChanged, this,
             [this](int row, int, int, int) { if (!m_loading) selectRow(row); });
-    connect(m_table, &QTableWidget::itemChanged, this, [this](QTableWidgetItem *item) {
+    connect(m_table, &QTableWidget::itemChanged, this, [this, series](QTableWidgetItem *item) {
         if (m_loading || item->row() < 0 || item->row() >= m_records.size()) return;
         auto &record = m_records[item->row()];
-        switch (item->column())
+        if (item->column() == m_table->columnCount() - 1) return;
+        switch (item->column() + (series ? 0 : 1))
         {
         case 0: record.chineseName = item->text(); break;
         case 1: record.japaneseName = item->text(); break;
         case 2: record.aliases = item->text(); break;
         case 3: record.detail = item->text(); break;
-        case 4: if (m_kind == ReferenceKind::Series) record.extra = item->text(); else return; break;
+        case 4: record.extra = item->text(); break;
         default: return;
         }
         m_dirtyRows.insert(item->row());
         if (item->row() == m_table->currentRow()) selectRow(item->row());
         performSearch(false);
     });
-    for (auto *edit : {m_chineseName, m_japaneseName, m_aliases})
+    for (auto *edit : {m_japaneseName, m_aliases})
         connect(edit, &QLineEdit::textChanged, this, &LabelManagementWidget::storeEditorEdits);
     connect(m_search, &QLineEdit::textChanged, this, [this] { performSearch(); });
     connect(m_previousSearch, &QPushButton::clicked, this, [this] { navigateSearch(-1); });
@@ -249,10 +252,13 @@ void LabelManagementWidget::populateTable()
         for (int row = 0; row < m_records.size(); ++row)
         {
             const auto &record = m_records.at(row);
-            const QStringList values{record.chineseName, record.japaneseName, record.aliases,
-                                     record.detail, m_kind == ReferenceKind::Series ? record.extra
-                                                                                  : QString::number(record.id),
-                                     QString::number(record.id)};
+            QStringList values{record.japaneseName, record.aliases, record.detail};
+            if (m_kind == ReferenceKind::Series)
+            {
+                values.prepend(record.chineseName);
+                values.append(record.extra);
+            }
+            values.append(QString::number(record.id));
             for (int column = 0; column < m_table->columnCount(); ++column)
                 m_table->setItem(row, column, new QTableWidgetItem(values.at(column)));
         }
@@ -318,7 +324,7 @@ void LabelManagementWidget::selectRow(int row)
 {
     QScopedValueRollback<bool> loading(m_loading, true);
     const ReferenceRecord record = row >= 0 && row < m_records.size() ? m_records.at(row) : ReferenceRecord{};
-    m_chineseName->setText(record.chineseName);
+    if (m_chineseName) m_chineseName->setText(record.chineseName);
     m_japaneseName->setText(record.japaneseName);
     m_aliases->setText(record.aliases);
 }
@@ -330,12 +336,16 @@ void LabelManagementWidget::storeEditorEdits()
     {
         QScopedValueRollback<bool> loading(m_loading, true);
         auto &record = m_records[row];
-        record.chineseName = m_chineseName->text();
+        int column = 0;
+        if (m_chineseName)
+        {
+            record.chineseName = m_chineseName->text();
+            m_table->item(row, column++)->setText(record.chineseName);
+        }
         record.japaneseName = m_japaneseName->text();
         record.aliases = m_aliases->text();
-        m_table->item(row, 0)->setText(record.chineseName);
-        m_table->item(row, 1)->setText(record.japaneseName);
-        m_table->item(row, 2)->setText(record.aliases);
+        m_table->item(row, column++)->setText(record.japaneseName);
+        m_table->item(row, column)->setText(record.aliases);
         m_dirtyRows.insert(row);
     }
     performSearch(false);

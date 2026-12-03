@@ -138,7 +138,6 @@ SQLite要设置utf8
 | 列名 | 类型 | 约束 | 说明 |
 |------|------|------|------|
 | label_id | INTEGER | PK, AUTOINCREMENT | 主键 |
-| cn_name | TEXT | | 中文名 |
 | jp_name | TEXT | | 日文名 |
 | detail | TEXT | | 其他信息 |
 
@@ -320,7 +319,6 @@ SQLite要设置utf8
 | 列名 | 类型 | 说明 |
 |------|------|------|
 | maker_id | INTEGER | 主键 |
-| cn_name | TEXT | 中文名 |
 | jp_name | TEXT | 日文名 |
 | aliases | TEXT | 别名 |
 | detail | TEXT | 说明 |

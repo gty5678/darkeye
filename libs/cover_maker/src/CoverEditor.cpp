@@ -8,6 +8,8 @@
 #include <QFileDialog>
 #include <QFormLayout>
 #include <QHBoxLayout>
+#include <QHeaderView>
+#include <QStyleOption>
 #include <QImageReader>
 #include <QLabel>
 #include <QLineEdit>
@@ -26,7 +28,6 @@
 #include <QCheckBox>
 #include <QScrollArea>
 #include <QStackedWidget>
-#include <QIcon>
 #include <QToolButton>
 #include <QMimeData>
 #include <QDragEnterEvent>
@@ -72,6 +73,56 @@ public:
         after=other->after;afterImage=other->afterImage;afterText=other->afterText;timestamp=other->timestamp;return true;
     }
 };
+class AddLayerButton final : public QPushButton {
+public:
+    explicit AddLayerButton(bool textLayer) : m_textLayer(textLayer)
+    {
+        const auto label = textLayer ? QStringLiteral("添加文字") : QStringLiteral("添加图片");
+        setToolTip(label);
+        setAccessibleName(label);
+        setFixedWidth(42);
+        setIconSize({20, 20});
+        updateIcon();
+    }
+
+protected:
+    void changeEvent(QEvent *event) override
+    {
+        QPushButton::changeEvent(event);
+        if (event->type() == QEvent::PaletteChange || event->type() == QEvent::StyleChange)
+            updateIcon();
+    }
+
+private:
+    void updateIcon()
+    {
+        constexpr int scale = 2;
+        QPixmap pixmap(40, 40);
+        pixmap.setDevicePixelRatio(scale);
+        pixmap.fill(Qt::transparent);
+        {
+            QPainter painter(&pixmap);
+            painter.setRenderHint(QPainter::Antialiasing);
+            painter.setPen(QPen(palette().color(QPalette::ButtonText), 1.3,
+                                Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+            if (m_textLayer) {
+                painter.drawLine(3, 4, 12, 4);
+                painter.drawLine(QPointF(7.5, 4), QPointF(7.5, 16));
+                painter.drawLine(5, 16, 10, 16);
+            } else {
+                painter.drawRoundedRect(QRectF(2, 5, 10, 12), 1.5, 1.5);
+                painter.drawEllipse(QRectF(4, 7, 2, 2));
+                painter.drawPolyline(QPolygonF{{3, 15}, {6, 11}, {9, 14}, {12, 12}});
+            }
+            painter.drawLine(14, 7, 19, 7);
+            painter.drawLine(QPointF(16.5, 4.5), QPointF(16.5, 9.5));
+        }
+        setIcon(QIcon(pixmap));
+    }
+
+    bool m_textLayer;
+};
+
 class Canvas final : public QWidget {
 public:
     CoverDocument &doc;
@@ -205,7 +256,7 @@ public:
     explicit Canvas(CoverDocument &d, QWidget *parent) : QWidget(parent), doc(d) {
         setObjectName(QStringLiteral("coverCanvas"));setAcceptDrops(true);
         inlineText=new QPlainTextEdit(this);inlineText->setObjectName(QStringLiteral("inlineTextEditor"));
-        inlineText->setUndoRedoEnabled(false);inlineText->setStyleSheet(QStringLiteral("QPlainTextEdit { background: #ffffff; color: #20242b; border: 2px solid #5b9cf6; border-radius: 4px; padding: 4px; }"));
+        inlineText->setUndoRedoEnabled(false);
         inlineText->setToolTip(QStringLiteral("直接输入文字，Enter 完成，Shift+Enter 换行"));inlineText->hide();inlineText->installEventFilter(this);
         connect(inlineText,&QPlainTextEdit::textChanged,this,[this]{if(inlineEdited)inlineEdited(inlineText->toPlainText());});
         setMinimumSize(300, 320); setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
@@ -220,8 +271,16 @@ public:
         return {QPointF((width() - size.width()) / 2, (height() - size.height()) / 2) + viewOffset, size};
     }
     void paintEvent(QPaintEvent *) override {
-        QPainter p(this); p.fillRect(rect(), QColor("#141b25"));
-        const QRectF a = area(); paintCover(p, a, doc);
+        QPainter p(this);
+        p.fillRect(rect(), palette().brush(QPalette::Window));
+        QStyleOption option;
+        option.initFrom(this);
+        style()->drawPrimitive(QStyle::PE_Widget, &option, &p, this);
+
+        const QRectF a = area();
+        paintCover(p, a, doc);
+        p.setPen(palette().color(QPalette::Mid));
+        p.drawRect(a.adjusted(-0.5, -0.5, 0.5, 0.5));
         if (guidesVisible && guides.size() == 2) {
             const QColor guideColor = qGray(doc.backgroundColor.rgb()) >= 128
                 ? QColor("#356483") : QColor("#a4d8ff");
@@ -232,7 +291,7 @@ public:
             }
             const qreal edges[]={0,guides[0],guides[1],1};
             const QStringList labels{QStringLiteral("封底"),QStringLiteral("书脊"),QStringLiteral("封面")};
-            p.setPen(QColor("#b9d2e8"));
+            p.setPen(palette().color(QPalette::WindowText));
             for(int i=0;i<3;++i) p.drawText(QRectF(a.left()+edges[i]*a.width()-8,a.top()-23,
                 (edges[i+1]-edges[i])*a.width()+16,20),Qt::AlignCenter,labels[i]);
             p.restore();
@@ -439,22 +498,24 @@ private:
     QPointF last;
 };
 }
-CoverEditor::CoverEditor(QWidget *parent, bool panelMode) : CoverEditor(parent, panelMode, nullptr)
+CoverEditor::CoverEditor(QWidget *parent, bool panelMode) : CoverEditor(parent, panelMode, nullptr, nullptr)
 {
 }
 
-CoverEditor::CoverEditor(QWidget *parent, bool panelMode, QVBoxLayout *sidebar) : QWidget(parent)
+CoverEditor::CoverEditor(QWidget *parent, bool panelMode, QVBoxLayout *sidebar, QVBoxLayout *footer) : QWidget(parent)
 {
+    setProperty("coverEditor", true);
     m_upscale=new UpscaleClient(this);
     m_history=new QUndoStack(this);m_history->setUndoLimit(100);
     auto *root = new QHBoxLayout(this);
+    root->setContentsMargins(0, 0, 0, 0);
+    root->setSpacing(12);
     auto *canvas = new Canvas(m_document, this); m_canvas = canvas;
-    auto *tools = new QHBoxLayout; tools->setContentsMargins(0,0,0,0);
-    auto *history = tools;
+    auto *tools = new QHBoxLayout;
+    tools->setContentsMargins(0, 0, 0, 0);
+    tools->setSpacing(8);
     if (sidebar) {
-        history = new QHBoxLayout;
         sidebar->addLayout(tools);
-        sidebar->addLayout(history);
         root->addWidget(canvas, 1);
     } else {
         auto *canvasColumn = new QVBoxLayout;
@@ -464,42 +525,41 @@ CoverEditor::CoverEditor(QWidget *parent, bool panelMode, QVBoxLayout *sidebar) 
     }
     auto *undo = new QPushButton(QStringLiteral("撤销"));undo->setObjectName(QStringLiteral("undoCover"));
     auto *redo = new QPushButton(QStringLiteral("重做"));redo->setObjectName(QStringLiteral("redoCover"));
-    history->addWidget(undo);history->addWidget(redo);undo->setEnabled(false);redo->setEnabled(false);
+    tools->addWidget(undo);tools->addWidget(redo);undo->setEnabled(false);redo->setEnabled(false);
     connect(undo,&QPushButton::clicked,this,[this,canvas]{if(canvas->cropping)canvas->finishCrop(false);else m_history->undo();});
     connect(redo,&QPushButton::clicked,this,[this,canvas]{if(canvas->cropping)canvas->finishCrop(false);m_history->redo();});
     connect(m_history,&QUndoStack::canUndoChanged,undo,&QPushButton::setEnabled);connect(m_history,&QUndoStack::canRedoChanged,redo,&QPushButton::setEnabled);
     auto *undoAction=new QAction(QStringLiteral("撤销"),this);connect(undoAction,&QAction::triggered,undo,&QPushButton::click);undoAction->setShortcut(QKeySequence::Undo);undoAction->setShortcutContext(Qt::WidgetWithChildrenShortcut);addAction(undoAction);
     auto *redoAction=new QAction(QStringLiteral("重做"),this);connect(redoAction,&QAction::triggered,redo,&QPushButton::click);redoAction->setShortcuts(QKeySequence::keyBindings(QKeySequence::Redo));redoAction->setShortcutContext(Qt::WidgetWithChildrenShortcut);addAction(redoAction);
-    const auto addTool = [tools, this](QPushButton *button, bool text) {
-        QPixmap pixmap(28,28); pixmap.fill(Qt::transparent); QPainter p(&pixmap);
-        p.setRenderHint(QPainter::Antialiasing);p.setPen(QPen(palette().color(QPalette::ButtonText),1.8,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
-        if(text) {p.drawLine(5,6,19,6);p.drawLine(12,6,12,23);p.drawLine(8,23,16,23);}
-        else {p.drawRoundedRect(QRectF(3,5,19,18),2,2);p.drawEllipse(QRectF(6,8,4,4));p.drawLine(4,21,11,14);p.drawLine(11,14,17,20);p.drawLine(17,20,21,16);}
-        p.fillRect(QRectF(18,0,10,10),palette().brush(QPalette::Window));p.drawLine(23,1,23,9);p.drawLine(19,5,27,5);p.end();
-        const QString label=text?QStringLiteral("添加文字"):QStringLiteral("添加图片");
-        button->setText({});button->setIcon(QIcon(pixmap));button->setIconSize({28,28});button->setFixedSize(44,40);
-        button->setToolTip(label);button->setAccessibleName(label);tools->insertWidget(text?1:0,button);
-    };
     canvas->edited = [this] {
         refresh();
         applyPendingUpscale();
     };
-    auto *panel = new QWidget(this); panel->setMinimumWidth(280);
+    auto *panel = new QWidget;
+    panel->setObjectName(QStringLiteral("coverInspectorContent"));
     auto *form = new QFormLayout(panel);
-    if (sidebar) form->addRow(sidebar);
-    auto *heading = new QLabel(QStringLiteral("封面制作器"));
-    QFont font = heading->font(); font.setPointSize(18); font.setBold(true); heading->setFont(font);
+    form->setContentsMargins(12, 12, 12, 12);
+    form->setFormAlignment(Qt::AlignTop);
+    form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+    form->setVerticalSpacing(8);
+    auto *heading = new QLabel;
+    heading->setObjectName(QStringLiteral("coverPropertiesHeading"));
     form->addRow(heading);
     auto *advanced = new QWidget;advanced->setObjectName(QStringLiteral("advancedOptions"));
     auto *advancedForm=new QFormLayout(advanced);advancedForm->setContentsMargins(0,8,0,0);
-    auto *more=new QToolButton;more->setObjectName(QStringLiteral("moreOptions"));more->setText(QStringLiteral("更多"));more->setCheckable(true);more->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);more->setArrowType(Qt::RightArrow);
+    auto *more=new QToolButton;more->setObjectName(QStringLiteral("moreOptions"));more->setText(QStringLiteral("图层与高级选项"));more->setCheckable(true);more->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);more->setArrowType(Qt::RightArrow);
+    more->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     connect(more,&QToolButton::toggled,this,[advanced,more](bool shown){advanced->setVisible(shown);more->setArrowType(shown?Qt::DownArrow:Qt::RightArrow);});
     advanced->hide();
     auto *layers = new QTreeWidget;layers->setObjectName(QStringLiteral("allLayers"));
     layers->setHeaderLabels({QStringLiteral("图层（从上到下）"),QStringLiteral("显示"),QStringLiteral("锁定")});
     layers->setRootIsDecorated(false);layers->setMaximumHeight(180);layers->setMinimumHeight(100);
-    layers->setColumnWidth(0,170);layers->setColumnWidth(1,42);layers->setColumnWidth(2,42);advancedForm->addRow(layers);
-    auto *layerActions=new QWidget;auto *layerRow=new QHBoxLayout(layerActions);layerRow->setContentsMargins(0,0,0,0);layerActions->setFixedHeight(30);
+    layers->header()->setStretchLastSection(false);
+    layers->header()->setSectionResizeMode(0, QHeaderView::Stretch);
+    layers->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+    layers->header()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
+    advancedForm->addRow(layers);
+    auto *layerActions=new QWidget;auto *layerRow=new QHBoxLayout(layerActions);layerRow->setContentsMargins(0,0,0,0);
     auto *layerUp=new QPushButton(QStringLiteral("↑"));layerUp->setObjectName(QStringLiteral("layerUp"));
     auto *layerDown=new QPushButton(QStringLiteral("↓"));layerDown->setObjectName(QStringLiteral("layerDown"));
     auto *layerCopy=new QPushButton(QStringLiteral("复制"));layerCopy->setObjectName(QStringLiteral("duplicateLayer"));
@@ -580,10 +640,14 @@ CoverEditor::CoverEditor(QWidget *parent, bool panelMode, QVBoxLayout *sidebar) 
     const QStringList alignNames{QStringLiteral("左对齐"),QStringLiteral("水平居中"),QStringLiteral("右对齐"),QStringLiteral("顶对齐"),QStringLiteral("垂直居中"),QStringLiteral("底对齐")};
     for(int mode=0;mode<6;++mode){auto *button=new QPushButton(alignNames[mode]);button->setObjectName(QStringLiteral("align%1").arg(mode));alignGrid->addWidget(button,mode/3,mode%3);connect(button,&QPushButton::clicked,this,[canvas,alignTarget,mode]{canvas->alignSelection(mode,alignTarget->currentIndex());});}advancedForm->addRow(alignment);
 
-    auto *properties = new QStackedWidget; properties->setObjectName(QStringLiteral("selectionProperties"));
+    auto *properties = new QStackedWidget;
+    properties->setObjectName(QStringLiteral("selectionProperties"));
+    properties->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
     auto *emptyPage = new QWidget; emptyPage->setObjectName(QStringLiteral("emptyProperties"));
     auto *emptyLayout = new QVBoxLayout(emptyPage);
     auto *emptyHint = new QLabel(QStringLiteral("拖入图片，或点击添加文字按钮。\n点击画布中的对象即可编辑。"));emptyHint->setWordWrap(true);
+    emptyHint->setObjectName(QStringLiteral("coverEmptyHint"));
+    emptyLayout->setContentsMargins(0, 0, 0, 0);
     emptyLayout->addWidget(emptyHint);emptyLayout->addStretch();
     auto *imagePage = new QWidget; imagePage->setObjectName(QStringLiteral("imageProperties"));
     auto *imagePageLayout = new QVBoxLayout(imagePage);imagePageLayout->setContentsMargins(0,0,0,0);
@@ -591,13 +655,25 @@ CoverEditor::CoverEditor(QWidget *parent, bool panelMode, QVBoxLayout *sidebar) 
     auto *textPage = new QWidget; textPage->setObjectName(QStringLiteral("textProperties"));
     auto *textPageLayout = new QVBoxLayout(textPage);textPageLayout->setContentsMargins(0,0,0,0);
     auto *textForm = new QFormLayout;textPageLayout->addLayout(textForm);textPageLayout->addStretch();textForm->setContentsMargins(0,8,0,8);textForm->setAlignment(Qt::AlignTop);
-    properties->addWidget(emptyPage);properties->addWidget(imagePage);properties->addWidget(textPage);
+    properties->addWidget(emptyPage);
+    properties->addWidget(imagePage);
+    properties->addWidget(textPage);
+    const auto resizeProperties = [properties](int current) {
+        for (int index = 0; index < properties->count(); ++index)
+            properties->widget(index)->setSizePolicy(QSizePolicy::Preferred,
+                index == current ? QSizePolicy::Preferred : QSizePolicy::Ignored);
+        properties->updateGeometry();
+    };
+    connect(properties, &QStackedWidget::currentChanged, this, resizeProperties);
+    resizeProperties(properties->currentIndex());
     auto *ratio = new QComboBox;
     ratio->addItems({QStringLiteral("2:3 · 1200 × 1800"), QStringLiteral("3:4 · 1200 × 1600"), QStringLiteral("16:9 · 1920 × 1080")});
     form->addRow(QStringLiteral("画布比例"), ratio);
     if (panelMode) form->setRowVisible(ratio, false);
     auto *slot=new QComboBox; slot->setObjectName(QStringLiteral("imageLayers")); slot->setPlaceholderText(QStringLiteral("请选择图片图层")); imageForm->addRow(QStringLiteral("图片图层"),slot);imageForm->setRowVisible(slot,false);
-    auto *import = new QPushButton; import->setObjectName(QStringLiteral("addImage")); addTool(import,false);
+    auto *import = new AddLayerButton(false);
+    import->setObjectName(QStringLiteral("addImage"));
+    tools->insertWidget(0, import);
     auto *fitPriority = new QComboBox;
     fitPriority->setObjectName(QStringLiteral("fitImagePriority"));
     fitPriority->setAccessibleName(QStringLiteral("画布适应方式"));
@@ -609,8 +685,14 @@ CoverEditor::CoverEditor(QWidget *parent, bool panelMode, QVBoxLayout *sidebar) 
     fitCanvasRow->addWidget(reset, 1);
     fitCanvasRow->addWidget(fitPriority);
     imageForm->addRow(fitCanvasRow);
-    auto *fitLeft=new QPushButton(QStringLiteral("原图适应左半封面"));fitLeft->setObjectName(QStringLiteral("fitImageLeft"));imageForm->addRow(fitLeft);
-    auto *fitRight=new QPushButton(QStringLiteral("原图适应右半封面"));fitRight->setObjectName(QStringLiteral("fitImageRight"));imageForm->addRow(fitRight);
+    auto *fitLeft = new QPushButton(QStringLiteral("适应左半封面"));
+    fitLeft->setObjectName(QStringLiteral("fitImageLeft"));
+    auto *fitRight = new QPushButton(QStringLiteral("适应右半封面"));
+    fitRight->setObjectName(QStringLiteral("fitImageRight"));
+    auto *fitSides = new QHBoxLayout;
+    fitSides->addWidget(fitLeft);
+    fitSides->addWidget(fitRight);
+    imageForm->addRow(fitSides);
     auto *crop = new QPushButton(QStringLiteral("画布内裁剪")); crop->setObjectName(QStringLiteral("cropImage")); imageForm->addRow(crop);
     auto *enhanceButtons = new QWidget;
     auto *enhanceRow = new QHBoxLayout(enhanceButtons);
@@ -655,8 +737,7 @@ CoverEditor::CoverEditor(QWidget *parent, bool panelMode, QVBoxLayout *sidebar) 
             || canvas->inInteraction() || m_upscale->busy() || m_pendingUpscale) return;
         const auto original = m_document.imageLayers.at(index);
         m_pendingUpscale.emplace(PendingUpscale{original.id, original.image, {}});
-        m_upscale->start(QUrl(UpscaleClient::configuredUrl()), UpscaleClient::configuredToken(),
-                         original.image, scale);
+        m_upscale->startConfigured(original.image, scale);
     };
     connect(enhance2x, &QPushButton::clicked, this, [startEnhancement] {
         startEnhancement(UpscaleClient::Scale::X2);
@@ -664,15 +745,16 @@ CoverEditor::CoverEditor(QWidget *parent, bool panelMode, QVBoxLayout *sidebar) 
     connect(enhance3x, &QPushButton::clicked, this, [startEnhancement] {
         startEnhancement(UpscaleClient::Scale::X3);
     });
-    auto *cropActions=new QWidget;cropActions->setFixedHeight(30);auto *cropRow=new QHBoxLayout(cropActions);cropRow->setContentsMargins(0,0,0,0);
+    auto *cropActions=new QWidget;auto *cropRow=new QHBoxLayout(cropActions);cropRow->setContentsMargins(0,0,0,0);
     auto *cropDone=new QPushButton(QStringLiteral("完成裁剪"));cropDone->setObjectName(QStringLiteral("finishCrop"));
+    cropDone->setProperty("variant", QStringLiteral("primary"));
     auto *cropCancel=new QPushButton(QStringLiteral("取消裁剪"));cropCancel->setObjectName(QStringLiteral("cancelCrop"));
     cropRow->addWidget(cropDone);cropRow->addWidget(cropCancel);imageForm->addRow(cropActions);cropActions->hide();
-    auto *zoomButtons=new QWidget;zoomButtons->setFixedHeight(30); auto *zoomRow=new QHBoxLayout(zoomButtons); zoomRow->setContentsMargins(0,0,0,0);
+    auto *zoomButtons=new QWidget; auto *zoomRow=new QHBoxLayout(zoomButtons); zoomRow->setContentsMargins(0,0,0,0);
     auto *smaller=new QPushButton(QStringLiteral("缩小 −")); auto *larger=new QPushButton(QStringLiteral("放大 +"));larger->setObjectName(QStringLiteral("enlargeImage"));
     zoomRow->addWidget(smaller);zoomRow->addWidget(larger);imageForm->addRow(zoomButtons);imageForm->setRowVisible(zoomButtons,false);
     auto *clear = new QPushButton(QStringLiteral("删除当前图片")); clear->setObjectName(QStringLiteral("removeImage")); imageForm->addRow(clear);imageForm->setRowVisible(clear,true);
-    auto *order=new QWidget;order->setFixedHeight(30);auto *orderRow=new QHBoxLayout(order);orderRow->setContentsMargins(0,0,0,0);
+    auto *order=new QWidget;auto *orderRow=new QHBoxLayout(order);orderRow->setContentsMargins(0,0,0,0);
     auto *raise=new QPushButton(QStringLiteral("上移一层"));auto *lower=new QPushButton(QStringLiteral("下移一层"));
     orderRow->addWidget(raise);orderRow->addWidget(lower);imageForm->addRow(order);imageForm->setRowVisible(order,false);
     const auto syncImages=[this,canvas,slot,reset,fitPriority,fitLeft,fitRight,crop,smaller,larger,clear,raise,lower,syncEnhanceButtons] {
@@ -740,10 +822,12 @@ CoverEditor::CoverEditor(QWidget *parent, bool panelMode, QVBoxLayout *sidebar) 
     form->addRow(more);form->addRow(advanced);advanced->hide();
     auto *textChoice = new QComboBox; textChoice->setObjectName(QStringLiteral("textLayers")); textChoice->setPlaceholderText(QStringLiteral("请选择文字图层"));
     textForm->addRow(QStringLiteral("文字图层"), textChoice);textForm->setRowVisible(textChoice,false);
-    auto *textActions = new QWidget; textActions->setFixedHeight(30); auto *textButtons = new QHBoxLayout(textActions); textButtons->setContentsMargins(0,0,0,0);
-    auto *addText = new QPushButton(QStringLiteral("添加文字")); addText->setObjectName(QStringLiteral("addText"));
+    auto *textActions = new QWidget;  auto *textButtons = new QHBoxLayout(textActions); textButtons->setContentsMargins(0,0,0,0);
+    auto *addText = new AddLayerButton(true);
+    addText->setObjectName(QStringLiteral("addText"));
+    tools->insertWidget(1, addText);
     auto *removeText = new QPushButton(QStringLiteral("删除文字")); removeText->setObjectName(QStringLiteral("removeText"));
-    addTool(addText,true);textButtons->addWidget(removeText); textForm->addRow(textActions);textForm->setRowVisible(textActions,true);
+    textButtons->addWidget(removeText); textForm->addRow(textActions);textForm->setRowVisible(textActions,true);
     if (!panelMode) {
         auto *background = new QPushButton(QStringLiteral("画布底色…"));tools->addWidget(background);
         connect(background,&QPushButton::clicked,this,&CoverEditor::chooseBackgroundColor);
@@ -752,6 +836,8 @@ CoverEditor::CoverEditor(QWidget *parent, bool panelMode, QVBoxLayout *sidebar) 
     auto *content = new QPlainTextEdit; content->setObjectName(QStringLiteral("textContent")); content->setFixedHeight(72);
     textForm->addRow(QStringLiteral("内容"), content);
     auto *family = new QComboBox; family->setObjectName(QStringLiteral("textFont"));
+    family->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    family->setMinimumContentsLength(12);
     family->addItem(QStringLiteral("系统默认"), QString{});
     for (const auto &name : QFontDatabase::families()) family->addItem(name, name);
     textForm->addRow(QStringLiteral("字体"), family);
@@ -904,7 +990,9 @@ CoverEditor::CoverEditor(QWidget *parent, bool panelMode, QVBoxLayout *sidebar) 
     auto *help = new QLabel(QStringLiteral("拖动摆放 · 中键拖动画布 · 滚轮缩放画布 · 控制点缩放图片 · 双击改字"));
     help->setWordWrap(true); form->addRow(help);
     auto *exportButton = new QPushButton(QStringLiteral("导出 PNG…")); form->addRow(exportButton);
-    auto *apply = new QPushButton(QStringLiteral("应用到当前条目")); form->addRow(apply);
+    auto *apply = new QPushButton(QStringLiteral("应用到当前条目"));
+    apply->setProperty("variant", QStringLiteral("primary"));
+    form->addRow(apply);
     if (panelMode) {
         form->setRowVisible(exportButton, false); form->setRowVisible(apply, false);
     }
@@ -920,8 +1008,34 @@ CoverEditor::CoverEditor(QWidget *parent, bool panelMode, QVBoxLayout *sidebar) 
         } else {properties->setCurrentIndex(0);heading->setText(QStringLiteral("属性"));}
     };
     canvas->selectionUiChanged();
-    auto *scroll = new QScrollArea; scroll->setWidgetResizable(true); scroll->setFixedWidth(330);
-    scroll->setWidget(panel); root->addWidget(scroll);
+    auto *inspector = new QWidget(this);
+    inspector->setObjectName(QStringLiteral("coverInspector"));
+    auto *inspectorLayout = new QVBoxLayout(inspector);
+    inspectorLayout->setContentsMargins(1, 1, 1, 1);
+    inspectorLayout->setSpacing(0);
+    if (sidebar) {
+        auto *toolbar = new QWidget(inspector);
+        toolbar->setObjectName(QStringLiteral("coverToolbar"));
+        sidebar->setContentsMargins(12, 12, 12, 12);
+        sidebar->setSpacing(8);
+        toolbar->setLayout(sidebar);
+        inspectorLayout->addWidget(toolbar);
+    }
+    auto *scroll = new QScrollArea(inspector);
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setWidgetResizable(true);
+    scroll->setWidget(panel);
+    inspectorLayout->addWidget(scroll, 1);
+    if (footer) {
+        auto *actions = new QWidget(inspector);
+        actions->setObjectName(QStringLiteral("coverFooter"));
+        footer->setContentsMargins(12, 12, 12, 12);
+        footer->setSpacing(8);
+        actions->setLayout(footer);
+        inspectorLayout->addWidget(actions);
+    }
+    inspector->setFixedWidth(350);
+    root->addWidget(inspector);
     connect(ratio, &QComboBox::currentIndexChanged, this, [this](int i) {
         static const QSize sizes[] = {{1200,1800},{1200,1600},{1920,1080}};
         if (i >= 0 && i < 3) resizeCoverCanvas(m_document, sizes[i]);

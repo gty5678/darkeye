@@ -166,9 +166,9 @@ void WorkPageTest::matchesPythonWorkListSqlContract()
     QVERIFY(connection.open(QDir(temporaryDirectory.path()).filePath("public.db"), false, &errorMessage));
     QVERIFY(darkeye::SchemaManager::initializeEmptyDatabase(connection, darkeye::DatabaseKind::Public, &errorMessage));
     QSqlQuery seed(connection.database());
-    QVERIFY(seed.exec(QStringLiteral("INSERT INTO maker(cn_name) VALUES('片商甲')")));
+    QVERIFY(seed.exec(QStringLiteral("INSERT INTO maker(jp_name) VALUES('片商甲')")));
     const qint64 makerId = seed.lastInsertId().toLongLong();
-    QVERIFY(seed.exec(QStringLiteral("INSERT INTO maker(cn_name) VALUES('片商乙')")));
+    QVERIFY(seed.exec(QStringLiteral("INSERT INTO maker(jp_name) VALUES('片商乙')")));
     const qint64 otherMakerId = seed.lastInsertId().toLongLong();
 
     darkeye::WorkRepository repository(connection.database());
@@ -240,8 +240,8 @@ void WorkPageTest::searchableSelectorsAndClearFilters()
     QVERIFY(darkeye::SchemaManager::initializeEmptyDatabase(
         connection, darkeye::DatabaseKind::Public, &error));
     QSqlQuery seed(connection.database());
-    QVERIFY(seed.exec(QStringLiteral("INSERT INTO maker(maker_id,cn_name,jp_name) VALUES(900001,'片商甲','Maker A')")));
-    QVERIFY(seed.exec(QStringLiteral("INSERT INTO label(label_id,cn_name,jp_name) VALUES(900001,'厂牌甲','Label A')")));
+    QVERIFY(seed.exec(QStringLiteral("INSERT INTO maker(maker_id,jp_name) VALUES(900001,'Maker A')")));
+    QVERIFY(seed.exec(QStringLiteral("INSERT INTO label(label_id,jp_name) VALUES(900001,'Label A')")));
     QVERIFY(seed.exec(QStringLiteral("INSERT INTO series(series_id,cn_name,jp_name) VALUES(900001,'系列甲','Series A')")));
     darkeye::WorkRepository repository(connection.database());
     darkeye::Work target;

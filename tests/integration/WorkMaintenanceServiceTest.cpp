@@ -33,9 +33,9 @@ void WorkMaintenanceServiceTest::assignsMakersUsingPythonPrefixSemantics()
     QVERIFY(darkeye::SchemaManager::initializeEmptyDatabase(
         connection, darkeye::DatabaseKind::Public, &errorMessage));
     QSqlQuery query(connection.database());
-    QVERIFY(query.exec("INSERT INTO maker(cn_name) VALUES('旧片商')"));
+    QVERIFY(query.exec("INSERT INTO maker(jp_name) VALUES('旧片商')"));
     const qint64 firstMaker = query.lastInsertId().toLongLong();
-    QVERIFY(query.exec("INSERT INTO maker(cn_name) VALUES('后写规则片商')"));
+    QVERIFY(query.exec("INSERT INTO maker(jp_name) VALUES('后写规则片商')"));
     const qint64 lastMaker = query.lastInsertId().toLongLong();
     query.prepare("INSERT INTO prefix_maker_relation(prefix, maker_id) VALUES(?, ?)");
     for (const qint64 maker : {firstMaker, lastMaker})

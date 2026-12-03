@@ -75,8 +75,8 @@ GROUP BY w.work_id
 maker_label_series_list AS(--片商/发行商/系列表
 SELECT
     w.work_id,
-    (SELECT cn_name FROM maker WHERE maker_id = w.maker_id) AS maker_name,
-    (SELECT cn_name FROM label WHERE label_id = w.label_id) AS label_name,
+    (SELECT jp_name FROM maker WHERE maker_id = w.maker_id) AS maker_name,
+    (SELECT jp_name FROM label WHERE label_id = w.label_id) AS label_name,
     (SELECT cn_name FROM series WHERE series_id = w.series_id) AS series_name
 FROM 
     work w

@@ -94,13 +94,13 @@ WorkSearchClause buildSearchClause(const darkeye::WorkSearch &search)
                               "AND alias.tag_name LIKE ? ESCAPE '\\')))"),
                search.tagName, 2);
     appendLike(QStringLiteral(" AND EXISTS (SELECT 1 FROM maker m WHERE m.maker_id=work.maker_id "
-                              "AND (m.cn_name LIKE ? ESCAPE '\\' OR m.jp_name LIKE ? ESCAPE '\\' "
+                              "AND (m.jp_name LIKE ? ESCAPE '\\' "
                               "OR m.aliases LIKE ? ESCAPE '\\'))"),
-               search.makerName, 3);
+               search.makerName, 2);
     appendLike(QStringLiteral(" AND EXISTS (SELECT 1 FROM label l WHERE l.label_id=work.label_id "
-                              "AND (l.cn_name LIKE ? ESCAPE '\\' OR l.jp_name LIKE ? ESCAPE '\\' "
+                              "AND (l.jp_name LIKE ? ESCAPE '\\' "
                               "OR l.aliases LIKE ? ESCAPE '\\'))"),
-               search.labelName, 3);
+               search.labelName, 2);
     appendLike(
         QStringLiteral(" AND EXISTS (SELECT 1 FROM series s WHERE s.series_id=work.series_id "
                        "AND (s.cn_name LIKE ? ESCAPE '\\' OR s.jp_name LIKE ? ESCAPE '\\' "
@@ -165,10 +165,12 @@ QList<darkeye::NamedIdOption> queryNamedOptions(const QSqlDatabase &database,
                                                 const QString &idColumn)
 {
     QSqlQuery query(database);
+    const QString chineseName = table == QStringLiteral("series")
+        ? QStringLiteral("cn_name") : QStringLiteral("NULL");
     query.prepare(QStringLiteral(
-        "SELECT %1,COALESCE(NULLIF(cn_name,''),jp_name,''),COALESCE(cn_name,''),"
+        "SELECT %1,COALESCE(NULLIF(%3,''),jp_name,''),COALESCE(%3,''),"
         "COALESCE(jp_name,''),COALESCE(aliases,'') FROM %2 ORDER BY 2 COLLATE NOCASE")
-                      .arg(idColumn, table));
+                      .arg(idColumn, table, chineseName));
     QList<darkeye::NamedIdOption> options;
     if (!query.exec()) return options;
     while (query.next())
@@ -269,8 +271,8 @@ std::optional<WorkDetails> WorkRepository::findDetailsById(qint64 workId,
     details.work = *work;
     QSqlQuery references(m_database);
     references.prepare(
-        QStringLiteral("SELECT COALESCE(m.cn_name, m.jp_name, ''), "
-                       "COALESCE(l.cn_name, l.jp_name, ''), COALESCE(s.cn_name, s.jp_name, '') "
+        QStringLiteral("SELECT COALESCE(m.jp_name, ''), "
+                       "COALESCE(l.jp_name, ''), COALESCE(s.cn_name, s.jp_name, '') "
                        "FROM work w LEFT JOIN maker m ON m.maker_id=w.maker_id "
                        "LEFT JOIN label l ON l.label_id=w.label_id "
                        "LEFT JOIN series s ON s.series_id=w.series_id WHERE w.work_id=?"));
@@ -446,7 +448,7 @@ QList<WorkSummary> WorkRepository::search(const WorkSearch &search, QString *err
     QString sql = QStringLiteral(
         "SELECT work.work_id,work.serial_number,work.cn_title,work.release_date,work.director,"
         "work.image_url,wtr.tag_id,"
-        "CASE WHEN (SELECT cn_name FROM maker WHERE maker_id=work.maker_id) IS NULL "
+        "CASE WHEN (SELECT jp_name FROM maker WHERE maker_id=work.maker_id) IS NULL "
         "THEN 0 ELSE 1 END,work.video_url,work.jp_title,work.zh_tw_title,work.ko_title,work.image2_url FROM work "
         "LEFT JOIN work_tag_relation wtr ON work.work_id=wtr.work_id "
         "AND wtr.tag_id IN (1,2,3)");
@@ -732,7 +734,7 @@ QStringList WorkRepository::makerSuggestions() const
     return queryStringList(
         m_database,
         QStringLiteral(
-            "SELECT COALESCE(NULLIF(cn_name,''), jp_name) FROM maker ORDER BY 1 COLLATE NOCASE"));
+            "SELECT jp_name FROM maker ORDER BY 1 COLLATE NOCASE"));
 }
 
 QStringList WorkRepository::labelSuggestions() const
@@ -740,7 +742,7 @@ QStringList WorkRepository::labelSuggestions() const
     return queryStringList(
         m_database,
         QStringLiteral(
-            "SELECT COALESCE(NULLIF(cn_name,''), jp_name) FROM label ORDER BY 1 COLLATE NOCASE"));
+            "SELECT jp_name FROM label ORDER BY 1 COLLATE NOCASE"));
 }
 
 QStringList WorkRepository::seriesSuggestions() const

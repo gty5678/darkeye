@@ -19,19 +19,22 @@ SleeveEditor::SleeveEditor(QWidget *parent, bool saveToWork) : QWidget(parent)
 {
     auto *root = new QHBoxLayout(this);
     root->setContentsMargins(0, 0, 0, 0);
+    root->setSpacing(12);
     auto *tools = new QVBoxLayout;
-    m_editor = new CoverEditor(this, true, tools);
+    auto *footer = new QVBoxLayout;
+    m_editor = new CoverEditor(this, true, tools, footer);
     m_editor->setObjectName(QStringLiteral("sleeveComposition"));
     root->addWidget(m_editor, 1);
     connect(m_editor, &CoverEditor::compositionChanged, this, [this] { if (!m_loading) refresh(); });
-    auto *exportButton = new QPushButton(QStringLiteral("导出 PNG…"));
+    auto *exportButton = new QPushButton(QStringLiteral("导出 PNG…"), this);
     exportButton->setObjectName(QStringLiteral("sleeveExport"));
     exportButton->setVisible(!saveToWork);
     auto *apply = new QPushButton(saveToWork
         ? QCoreApplication::translate("Darkeye", "保存封面")
-        : QStringLiteral("应用"));
+        : QStringLiteral("应用"), this);
     m_apply=apply;
     apply->setObjectName(QStringLiteral("sleeveApply"));
+    apply->setProperty("variant", QStringLiteral("primary"));
     auto *guides = new QCheckBox(QStringLiteral("显示参考线与区域名"));
     guides->setObjectName(QStringLiteral("showSleeveGuides"));
     guides->setChecked(true);
@@ -39,15 +42,21 @@ SleeveEditor::SleeveEditor(QWidget *parent, bool saveToWork) : QWidget(parent)
     tools->addWidget(guides);
     auto *background = new QPushButton(QStringLiteral("画布底色…"));
     background->setObjectName(QStringLiteral("sleeveBackground"));
-    tools->addWidget(background);
+    auto *canvasActions = new QHBoxLayout;
+    canvasActions->addWidget(background);
+    tools->addLayout(canvasActions);
     connect(background,&QPushButton::clicked,m_editor,&CoverEditor::chooseBackgroundColor);
     auto *settings = new QPushButton(QStringLiteral("画布设置…"));
     settings->setObjectName(QStringLiteral("sleeveSettings"));
-    tools->addWidget(settings);
+    canvasActions->addWidget(settings);
     connect(settings, &QPushButton::clicked, this, [this] {
-        QDialog dialog(this); dialog.setObjectName(QStringLiteral("sleeveSettingsDialog"));
+        QDialog dialog(this);
+        dialog.setObjectName(QStringLiteral("sleeveSettingsDialog"));
+        dialog.setProperty("coverEditor", true);
         dialog.setWindowTitle(QStringLiteral("画布设置"));
         auto *layout = new QVBoxLayout(&dialog);
+        layout->setContentsMargins(16, 16, 16, 16);
+        layout->setSpacing(12);
         auto *form = new QFormLayout; layout->addLayout(form);
         const auto current = document();
         const int values[] = {current.backWidth,current.spineWidth,current.frontWidth,current.height};
@@ -63,6 +72,7 @@ SleeveEditor::SleeveEditor(QWidget *parent, bool saveToWork) : QWidget(parent)
         auto *restore = new QPushButton(QStringLiteral("恢复默认尺寸"));
         restore->setObjectName(QStringLiteral("restoreSleeveDimensions"));layout->addWidget(restore);
         auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok|QDialogButtonBox::Cancel);
+        buttons->button(QDialogButtonBox::Ok)->setProperty("variant", QStringLiteral("primary"));
         layout->addWidget(buttons);
         const auto update = [dimensions,summary,buttons] {
             const int width = dimensions[0]->value()+dimensions[1]->value()+dimensions[2]->value();
@@ -87,8 +97,8 @@ SleeveEditor::SleeveEditor(QWidget *parent, bool saveToWork) : QWidget(parent)
         resizeCoverCanvas(d.composition, d.outputSize());
         setDocument(d,false);
     });
-    tools->addWidget(exportButton);
-    tools->addWidget(apply);
+    footer->addWidget(exportButton);
+    footer->addWidget(apply);
     connect(exportButton, &QPushButton::clicked, this, [this] {
         auto path = QFileDialog::getSaveFileName(this, QStringLiteral("导出完整封套"), QStringLiteral("sleeve.png"), QStringLiteral("PNG (*.png)"));
         if (path.isEmpty()) return;

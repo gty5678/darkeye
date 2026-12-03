@@ -22,7 +22,10 @@ const auto autoStartKey = QStringLiteral("coverMaker/srAutoStart");
 
 bool supportsLocalStart(const QUrl &endpoint)
 {
-    return endpoint.scheme() == QStringLiteral("http") && UpscaleClient::validEndpoint(endpoint);
+    const auto host = endpoint.host().toLower();
+    return endpoint.scheme() == QStringLiteral("http") && UpscaleClient::validEndpoint(endpoint)
+        && (host == QStringLiteral("localhost") || host == QStringLiteral("127.0.0.1")
+            || host == QStringLiteral("::1"));
 }
 }
 

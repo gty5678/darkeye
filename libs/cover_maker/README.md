@@ -80,6 +80,6 @@ auto *editor = new darkeye::cover_maker::SleeveEditor(parent);
 
 ## HTTP 超分
 
-`UpscaleClient` 以 `multipart/form-data` 异步上传单个 `image` 文件至配置的 `/v1/upscale`，可带 Bearer token。服务端默认返回原图宽高各 2 倍的 PNG，封面编辑器通过查询参数 `scale=3` 请求 3 倍 PNG。客户端校验返回尺寸，仅接受 HTTPS 或回环 HTTP，校验服务证书，禁止自动重定向，支持取消、请求超时及响应尺寸限制。`DARKEYE_SR_CA_FILE` 可增加自建 CA。
+`UpscaleClient` 以 `multipart/form-data` 异步上传单个 `image` 文件至配置的 `/v1/upscale`，可带 Bearer token。服务端默认返回原图宽高各 2 倍的 PNG，封面编辑器通过查询参数 `scale=3` 请求 3 倍 PNG。客户端支持 HTTPS，以及使用本机地址或局域网 IP 的 HTTP。客户端校验返回尺寸和 HTTPS 服务证书，禁止自动重定向，支持取消、请求超时及响应尺寸限制。`DARKEYE_SR_CA_FILE` 可增加自建 CA。
 
 点击图片属性里的“2× 增强”或“3× 增强”即可发起对应倍率的请求。Darkeye 桌面版通过“设置 → 外部超分服务”配置地址与令牌，独立示例可使用 `DARKEYE_SR_URL` 和 `DARKEYE_SR_TOKEN`。处理中仍可编辑，返回的图片会替换原图层中的图片并保留当前布局和裁剪。替换可一步撤销。独立服务见同级 SRkit 项目，模型与原生 Vulkan 运行库不进入此库。

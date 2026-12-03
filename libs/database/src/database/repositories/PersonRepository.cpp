@@ -510,7 +510,7 @@ std::optional<PersonDetails> PersonRepository::findDetails(PersonKind kind, qint
     QSqlQuery works(m_database);
     works.prepare(QStringLiteral("SELECT work.work_id,work.serial_number,work.cn_title,"
                                  "work.release_date,work.image_url,wtr.tag_id,"
-                                 "CASE WHEN (SELECT cn_name FROM maker WHERE maker_id=p.maker_id) "
+                                 "CASE WHEN (SELECT jp_name FROM maker WHERE maker_id=p.maker_id) "
                                  " IS NULL THEN 0 ELSE 1 END,work.image2_url "
                                  "FROM work JOIN %1 relation "
                                  "ON relation.work_id=work.work_id "

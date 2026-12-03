@@ -22,6 +22,7 @@ namespace reference_schema
 QString tableName(ReferenceKind kind);
 QString idColumn(ReferenceKind kind);
 QString extraColumn(ReferenceKind kind);
+bool hasChineseName(ReferenceKind kind);
 } // namespace reference_schema
 
 struct ReferenceRecord final

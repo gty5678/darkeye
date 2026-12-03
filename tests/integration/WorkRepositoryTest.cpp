@@ -259,10 +259,10 @@ void WorkRepositoryTest::filtersRelationsAndPaginates()
     QVERIFY(seed.exec(QStringLiteral("INSERT INTO tag(tag_name) VALUES('第二标签')")));
     const qint64 secondTagId = seed.lastInsertId().toLongLong();
     QVERIFY(seed.exec(
-        QStringLiteral("INSERT INTO maker(cn_name, jp_name) VALUES('目标片商', 'メーカー')")));
+        QStringLiteral("INSERT INTO maker(jp_name, aliases) VALUES('メーカー', '目标片商')")));
     const qint64 makerId = seed.lastInsertId().toLongLong();
     QVERIFY(seed.exec(
-        QStringLiteral("INSERT INTO label(cn_name, jp_name) VALUES('目标厂牌', 'レーベル')")));
+        QStringLiteral("INSERT INTO label(jp_name, aliases) VALUES('レーベル', '目标厂牌')")));
     const qint64 labelId = seed.lastInsertId().toLongLong();
     QVERIFY(seed.exec(
         QStringLiteral("INSERT INTO series(cn_name, jp_name) VALUES('目标系列', 'シリーズ')")));
@@ -301,14 +301,14 @@ void WorkRepositoryTest::filtersRelationsAndPaginates()
     const auto filtered = repository.search(search, &errorMessage);
     QCOMPARE(filtered.size(), 1);
     QCOMPARE(filtered.first().serialNumber, QStringLiteral("FILTER-001"));
-    QVERIFY(repository.makerSuggestions().contains(QStringLiteral("目标片商")));
-    QVERIFY(repository.labelSuggestions().contains(QStringLiteral("目标厂牌")));
+    QVERIFY(repository.makerSuggestions().contains(QStringLiteral("メーカー")));
+    QVERIFY(repository.labelSuggestions().contains(QStringLiteral("レーベル")));
     QVERIFY(repository.seriesSuggestions().contains(QStringLiteral("目标系列")));
 
     const auto details = repository.findDetailsById(*matchingId, &errorMessage);
     QVERIFY2(details.has_value(), qPrintable(errorMessage));
-    QCOMPARE(details->makerName, QStringLiteral("目标片商"));
-    QCOMPARE(details->labelName, QStringLiteral("目标厂牌"));
+    QCOMPARE(details->makerName, QStringLiteral("メーカー"));
+    QCOMPARE(details->labelName, QStringLiteral("レーベル"));
     QCOMPARE(details->seriesName, QStringLiteral("目标系列"));
     QCOMPARE(details->actresses.size(), 1);
     QCOMPARE(details->actresses.first().name, QStringLiteral("关联女优"));

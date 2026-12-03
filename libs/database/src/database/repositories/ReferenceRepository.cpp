@@ -44,21 +44,36 @@ QString extraColumn(ReferenceKind kind)
     return {};
 }
 
+bool hasChineseName(ReferenceKind kind)
+{
+    return kind == ReferenceKind::Series;
+}
+
 } // namespace darkeye::reference_schema
 
 namespace
 {
 
 using darkeye::reference_schema::extraColumn;
+using darkeye::reference_schema::hasChineseName;
 using darkeye::reference_schema::idColumn;
 using darkeye::reference_schema::tableName;
+using darkeye::ReferenceKind;
+
+QString chineseNameExpression(ReferenceKind kind)
+{
+    return hasChineseName(kind) ? QStringLiteral("cn_name") : QStringLiteral("NULL");
+}
 
 bool validateRecord(const darkeye::ReferenceRecord &record, QString *errorMessage)
 {
-    if (!record.chineseName.trimmed().isEmpty() || !record.japaneseName.trimmed().isEmpty())
+    const bool hasChinese = hasChineseName(record.kind);
+    if (!record.japaneseName.trimmed().isEmpty()
+        || (hasChinese && !record.chineseName.trimmed().isEmpty()))
         return true;
     if (errorMessage != nullptr)
-        *errorMessage = QStringLiteral("中文名和日文名不能同时为空");
+        *errorMessage = hasChinese ? QStringLiteral("中文名和日文名不能同时为空")
+                                   : QStringLiteral("日文名不能为空");
     return false;
 }
 
@@ -67,10 +82,10 @@ findRecord(QSqlDatabase database, darkeye::ReferenceKind kind, qint64 id, QStrin
 {
     const QString extra = extraColumn(kind);
     QSqlQuery query(database);
-    query.prepare(QStringLiteral("SELECT %1, cn_name, jp_name, aliases, detail, %2 "
+    query.prepare(QStringLiteral("SELECT %1, %4, jp_name, aliases, detail, %2 "
                                  "FROM %3 WHERE %1=?")
                       .arg(idColumn(kind), extra.isEmpty() ? QStringLiteral("NULL") : extra,
-                           tableName(kind)));
+                           tableName(kind), chineseNameExpression(kind)));
     query.addBindValue(id);
     if (!query.exec())
     {
@@ -226,10 +241,10 @@ QList<ReferenceRecord> ReferenceRepository::list(ReferenceKind kind, QString *er
 {
     const QString extra = extraColumn(kind);
     QSqlQuery query(m_database);
-    query.prepare(QStringLiteral("SELECT %1, cn_name, jp_name, aliases, detail, %2 "
+    query.prepare(QStringLiteral("SELECT %1, %4, jp_name, aliases, detail, %2 "
                                  "FROM %3 ORDER BY %1 DESC")
                       .arg(idColumn(kind), extra.isEmpty() ? QStringLiteral("NULL") : extra,
-                           tableName(kind)));
+                           tableName(kind), chineseNameExpression(kind)));
     if (!query.exec())
     {
         if (errorMessage != nullptr)
@@ -253,19 +268,22 @@ std::optional<qint64> ReferenceRepository::create(const ReferenceRecord &record,
         return std::nullopt;
     const QString extra = extraColumn(record.kind);
     QSqlQuery query(m_database);
-    if (extra.isEmpty())
+    QString columns = QStringLiteral("jp_name, aliases, detail");
+    QString placeholders = QStringLiteral("?, ?, ?");
+    if (hasChineseName(record.kind))
     {
-        query.prepare(QStringLiteral("INSERT INTO %1(cn_name, jp_name, aliases, detail) "
-                                     "VALUES(?, ?, ?, ?)")
-                          .arg(tableName(record.kind)));
+        columns.prepend(QStringLiteral("cn_name, "));
+        placeholders.prepend(QStringLiteral("?, "));
     }
-    else
+    if (!extra.isEmpty())
     {
-        query.prepare(QStringLiteral("INSERT INTO %1(cn_name, jp_name, aliases, detail, %2) "
-                                     "VALUES(?, ?, ?, ?, ?)")
-                          .arg(tableName(record.kind), extra));
+        columns += QStringLiteral(", ") + extra;
+        placeholders += QStringLiteral(", ?");
     }
-    query.addBindValue(record.chineseName.trimmed());
+    query.prepare(QStringLiteral("INSERT INTO %1(%2) VALUES(%3)")
+                      .arg(tableName(record.kind), columns, placeholders));
+    if (hasChineseName(record.kind))
+        query.addBindValue(record.chineseName.trimmed());
     query.addBindValue(record.japaneseName.trimmed());
     query.addBindValue(record.aliases.trimmed());
     query.addBindValue(record.detail.trimmed());
@@ -292,12 +310,15 @@ bool ReferenceRepository::update(const ReferenceRecord &record, QString *errorMe
     }
     const QString extra = extraColumn(record.kind);
     QSqlQuery query(m_database);
-    QString assignments = QStringLiteral("cn_name=?, jp_name=?, aliases=?, detail=?");
+    QString assignments = QStringLiteral("jp_name=?, aliases=?, detail=?");
+    if (hasChineseName(record.kind))
+        assignments.prepend(QStringLiteral("cn_name=?, "));
     if (!extra.isEmpty())
         assignments += QStringLiteral(", %1=?").arg(extra);
     query.prepare(QStringLiteral("UPDATE %1 SET %2 WHERE %3=?")
                       .arg(tableName(record.kind), assignments, idColumn(record.kind)));
-    query.addBindValue(record.chineseName.trimmed());
+    if (hasChineseName(record.kind))
+        query.addBindValue(record.chineseName.trimmed());
     query.addBindValue(record.japaneseName.trimmed());
     query.addBindValue(record.aliases.trimmed());
     query.addBindValue(record.detail.trimmed());
@@ -871,7 +892,7 @@ QList<MakerPrefixRecord> ReferenceRepository::listMakerPrefixes(QString *errorMe
     QSqlQuery query(m_database);
     if (!query.exec(QStringLiteral(
             "SELECT relation.prefix_maker_relation_id, COALESCE(relation.prefix, ''), "
-            "relation.maker_id, COALESCE(NULLIF(maker.cn_name, ''), maker.jp_name, '') "
+            "relation.maker_id, COALESCE(maker.jp_name, '') "
             "FROM prefix_maker_relation AS relation "
             "LEFT JOIN maker ON maker.maker_id=relation.maker_id "
             "ORDER BY relation.prefix COLLATE NOCASE, relation.prefix_maker_relation_id")))
@@ -958,10 +979,13 @@ std::optional<qint64> ReferenceRepository::findByName(ReferenceKind kind, const 
                                                       QString *errorMessage) const
 {
     QSqlQuery query(m_database);
-    query.prepare(QStringLiteral("SELECT %1 FROM %2 WHERE cn_name=? OR jp_name=? LIMIT 1")
-                      .arg(idColumn(kind), tableName(kind)));
+    const QString condition = hasChineseName(kind)
+        ? QStringLiteral("cn_name=? OR jp_name=?") : QStringLiteral("jp_name=?");
+    query.prepare(QStringLiteral("SELECT %1 FROM %2 WHERE %3 LIMIT 1")
+                      .arg(idColumn(kind), tableName(kind), condition));
     query.addBindValue(name.trimmed());
-    query.addBindValue(name.trimmed());
+    if (hasChineseName(kind))
+        query.addBindValue(name.trimmed());
     if (!query.exec())
     {
         if (errorMessage != nullptr)

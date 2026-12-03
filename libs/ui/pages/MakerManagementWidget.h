@@ -85,7 +85,6 @@ private:
     bool m_searchUpdatePending = false;
     QLineEdit *m_prefix = nullptr;
     QComboBox *m_prefixMaker = nullptr;
-    QLineEdit *m_chineseName = nullptr;
     QLineEdit *m_japaneseName = nullptr;
     QLineEdit *m_aliases = nullptr;
     QPlainTextEdit *m_detail = nullptr;

@@ -55,7 +55,7 @@ public:
         combo->addItem(QCoreApplication::translate("Darkeye", "请选择制作商"), 0);
         for (const auto &maker : m_makers)
             if (maker.id > 0)
-                combo->addItem(maker.chineseName.isEmpty() ? maker.japaneseName : maker.chineseName,
+                combo->addItem(maker.japaneseName,
                                maker.id);
         return combo;
     }
@@ -98,9 +98,7 @@ public:
         m_target->addItem(QCoreApplication::translate("Darkeye", "请选择保留片商"), QVariant());
         for (const ReferenceRecord &maker : makers)
         {
-            const QString name = maker.chineseName.trimmed().isEmpty()
-                                     ? maker.japaneseName.trimmed()
-                                     : maker.chineseName.trimmed();
+            const QString name = maker.japaneseName.trimmed();
             const QString displayName = QStringLiteral("%1 (#%2)").arg(name).arg(maker.id);
             m_source->addItem(displayName, maker.id);
             m_target->addItem(displayName, maker.id);
@@ -149,9 +147,9 @@ void MakerManagementWidget::lazyLoad()
     m_prefixTable = new TokenTableWidget(0, 3, splitter);
     m_prefixTable->setHorizontalHeaderLabels(
         {QCoreApplication::translate("Darkeye", "番号前缀"), QCoreApplication::translate("Darkeye", "制作商"), QStringLiteral("ID")});
-    m_makerTable = new TokenTableWidget(0, 4, splitter);
+    m_makerTable = new TokenTableWidget(0, 3, splitter);
     m_makerTable->setHorizontalHeaderLabels(
-        {QCoreApplication::translate("Darkeye", "中文名"), QCoreApplication::translate("Darkeye", "日文名"), QCoreApplication::translate("Darkeye", "别名"), QStringLiteral("ID")});
+        {QCoreApplication::translate("Darkeye", "日文名"), QCoreApplication::translate("Darkeye", "别名"), QStringLiteral("ID")});
     constexpr int minimumVisibleRows = 5;
     for (QTableWidget *table : {m_prefixTable, m_makerTable})
     {
@@ -167,7 +165,7 @@ void MakerManagementWidget::lazyLoad()
                                 + table->horizontalScrollBar()->sizeHint().height());
     }
     m_prefixTable->setColumnHidden(2, true);
-    m_makerTable->setColumnHidden(3, true);
+    m_makerTable->setColumnHidden(2, true);
     m_prefixTable->setItemDelegateForColumn(1, new PrefixMakerDelegate(m_makers, m_prefixTable));
     splitter->addWidget(m_prefixTable);
     splitter->addWidget(m_makerTable);
@@ -224,7 +222,7 @@ void MakerManagementWidget::lazyLoad()
                                     QCoreApplication::translate("Darkeye", "导出片商前缀到 JSON 文件"));
     auto *importButton = iconButton(QStringLiteral("arrow_down_to_line"),
                                     QCoreApplication::translate("Darkeye", "从 JSON 文件导入片商前缀"));
-    auto *redirectButton = iconButton(QStringLiteral("share_2"), QCoreApplication::translate("Darkeye", "重定向片商"));
+    auto *redirectButton = iconButton(QStringLiteral("merge"), QCoreApplication::translate("Darkeye", "重定向片商"));
     for (QPushButton *button : {newButton, removeButton, saveButton, revertButton, refreshButton,
                                 exportButton, importButton})
         buttons->addWidget(button);
@@ -241,12 +239,10 @@ void MakerManagementWidget::lazyLoad()
     prefixForm->addRow(new DesignLabel(QCoreApplication::translate("Darkeye", "番号前缀"), this), m_prefix);
     prefixForm->addRow(new DesignLabel(QCoreApplication::translate("Darkeye", "制作商"), this), m_prefixMaker);
     auto *makerForm = new QFormLayout;
-    m_chineseName = new DesignLineEdit(this);
     m_japaneseName = new DesignLineEdit(this);
     m_aliases = new DesignLineEdit(this);
     m_detail = new DesignPlainTextEdit(this);
     m_detail->setMaximumHeight(80);
-    makerForm->addRow(new DesignLabel(QCoreApplication::translate("Darkeye", "中文名"), this), m_chineseName);
     makerForm->addRow(new DesignLabel(QCoreApplication::translate("Darkeye", "日文名"), this), m_japaneseName);
     makerForm->addRow(new DesignLabel(QCoreApplication::translate("Darkeye", "别名"), this), m_aliases);
     makerForm->addRow(new DesignLabel(QCoreApplication::translate("Darkeye", "说明"), this), m_detail);
@@ -276,9 +272,8 @@ void MakerManagementWidget::lazyLoad()
         const int row = item->row();
         if (m_loading || row < 0 || row >= m_makers.size()) return;
         auto &record = m_makers[row];
-        if (item->column() == 0) record.chineseName = item->text();
-        else if (item->column() == 1) record.japaneseName = item->text();
-        else if (item->column() == 2) record.aliases = item->text();
+        if (item->column() == 0) record.japaneseName = item->text();
+        else if (item->column() == 1) record.aliases = item->text();
         else return;
         m_dirtyMakers.insert(row);
         if (row == m_makerTable->currentRow()) selectMaker(row);
@@ -299,7 +294,7 @@ void MakerManagementWidget::lazyLoad()
             [this](ThemeId) { updateActiveTableIndicator(); });
     connect(m_prefix, &QLineEdit::textChanged, this, &MakerManagementWidget::storePrefixEdits);
     connect(m_prefixMaker, &QComboBox::currentIndexChanged, this, &MakerManagementWidget::storePrefixEdits);
-    for (QLineEdit *edit : {m_chineseName, m_japaneseName, m_aliases})
+    for (QLineEdit *edit : {m_japaneseName, m_aliases})
         connect(edit, &QLineEdit::textChanged, this, &MakerManagementWidget::storeMakerEdits);
     connect(m_detail, &QPlainTextEdit::textChanged, this, &MakerManagementWidget::storeMakerEdits);
     refresh();
@@ -359,15 +354,13 @@ void MakerManagementWidget::reloadTables(bool prefixes, bool makers)
         for (qsizetype row = 0; row < m_makers.size(); ++row)
         {
             const auto &record = m_makers.at(row);
-            m_makerTable->setItem(row, 0, new QTableWidgetItem(record.chineseName));
-            m_makerTable->setItem(row, 1, new QTableWidgetItem(record.japaneseName));
-            m_makerTable->setItem(row, 2, new QTableWidgetItem(record.aliases));
+            m_makerTable->setItem(row, 0, new QTableWidgetItem(record.japaneseName));
+            m_makerTable->setItem(row, 1, new QTableWidgetItem(record.aliases));
             auto *id = new QTableWidgetItem(QString::number(record.id));
             id->setFlags(id->flags() & ~Qt::ItemIsEditable);
-            m_makerTable->setItem(row, 3, id);
+            m_makerTable->setItem(row, 2, id);
         }
         refreshMakerChoices();
-        m_chineseName->clear();
         m_japaneseName->clear();
         m_aliases->clear();
         m_detail->clear();
@@ -386,8 +379,7 @@ void MakerManagementWidget::refreshMakerChoices()
         for (const ReferenceRecord &maker : m_makers)
         {
             if (maker.id <= 0) continue;
-            const QString name = maker.chineseName.trimmed().isEmpty() ? maker.japaneseName
-                                                                        : maker.chineseName;
+            const QString name = maker.japaneseName;
             combo->addItem(QStringLiteral("%1 (#%2)").arg(name).arg(maker.id), maker.id);
         }
     }
@@ -533,7 +525,6 @@ void MakerManagementWidget::selectMaker(int row)
     QScopedValueRollback<bool> loading(m_loading, true);
     const ReferenceRecord &record = m_makers.at(row);
     m_currentMakerId = record.id;
-    m_chineseName->setText(record.chineseName);
     m_japaneseName->setText(record.japaneseName);
     m_aliases->setText(record.aliases);
     m_detail->setPlainText(record.detail);
@@ -556,7 +547,7 @@ void MakerManagementWidget::beginNew()
         QString makerName;
         for (const auto &maker : m_makers)
             if (maker.id == 1)
-                makerName = maker.chineseName.isEmpty() ? maker.japaneseName : maker.chineseName;
+                makerName = maker.japaneseName;
         m_prefixes.append({0, QStringLiteral("番号前缀"), 1, makerName});
         {
             QScopedValueRollback<bool> loading(m_loading, true);
@@ -575,7 +566,7 @@ void MakerManagementWidget::beginNew()
         m_dirtyMakers.insert(row);
         table->setCurrentCell(row, 0);
         selectMaker(row);
-        m_chineseName->setFocus();
+        m_japaneseName->setFocus();
     }
     table->scrollToItem(table->item(row, 0));
 }
@@ -591,7 +582,7 @@ void MakerManagementWidget::storePrefixEdits()
     record.makerName.clear();
     for (const auto &maker : m_makers)
         if (maker.id == record.makerId && maker.id > 0)
-            record.makerName = maker.chineseName.isEmpty() ? maker.japaneseName : maker.chineseName;
+            record.makerName = maker.japaneseName;
     m_prefixTable->item(row, 0)->setText(record.prefix);
     m_prefixTable->item(row, 1)->setText(record.makerName);
     m_prefixTable->item(row, 1)->setData(Qt::UserRole, record.makerId);
@@ -605,9 +596,8 @@ void MakerManagementWidget::storeMakerEdits()
     QScopedValueRollback<bool> loading(m_loading, true);
     auto &record = m_makers[row];
     record = makerRecord();
-    m_makerTable->item(row, 0)->setText(record.chineseName);
-    m_makerTable->item(row, 1)->setText(record.japaneseName);
-    m_makerTable->item(row, 2)->setText(record.aliases);
+    m_makerTable->item(row, 0)->setText(record.japaneseName);
+    m_makerTable->item(row, 1)->setText(record.aliases);
     m_dirtyMakers.insert(row);
     scheduleSearchUpdate();
 }
@@ -697,7 +687,6 @@ void MakerManagementWidget::removeCurrent()
     else
     {
         m_currentMakerId = 0;
-        m_chineseName->clear();
         m_japaneseName->clear();
         m_aliases->clear();
         m_detail->clear();
@@ -770,7 +759,7 @@ void MakerManagementWidget::exportJson()
 
 ReferenceRecord MakerManagementWidget::makerRecord() const
 {
-    return {ReferenceKind::Maker, m_currentMakerId, m_chineseName->text(), m_japaneseName->text(),
+    return {ReferenceKind::Maker, m_currentMakerId, {}, m_japaneseName->text(),
             m_aliases->text(), m_detail->toPlainText(), {}};
 }
 

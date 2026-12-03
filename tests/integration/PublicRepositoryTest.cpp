@@ -53,8 +53,7 @@ void PublicRepositoryTest::createsAndFindsPeopleAndReferences()
 
     darkeye::ReferenceRepository references(connection.database());
     const auto makerId = references.create(
-        {.kind = darkeye::ReferenceKind::Maker, .chineseName = QStringLiteral("Maker"),
-         .japaneseName = QStringLiteral("Maker")}, &errorMessage);
+        {.kind = darkeye::ReferenceKind::Maker, .japaneseName = QStringLiteral("Maker")}, &errorMessage);
     QVERIFY2(makerId.has_value(), qPrintable(errorMessage));
     QCOMPARE(references.findByName(darkeye::ReferenceKind::Maker, QStringLiteral("Maker")),
              makerId);
@@ -252,11 +251,11 @@ void PublicRepositoryTest::managesAndRedirectsReferenceRecordsAtomically()
 
     darkeye::ReferenceRepository references(connection.database());
     darkeye::ReferenceRecord source{darkeye::ReferenceKind::Maker, 0,
-                                    QStringLiteral("旧片商"),      QStringLiteral("旧メーカー"),
+                                    {},                            QStringLiteral("旧メーカー"),
                                     QStringLiteral("旧别名"),      QStringLiteral("旧说明"),
                                     QStringLiteral("old.png")};
     darkeye::ReferenceRecord target{darkeye::ReferenceKind::Maker, 0,
-                                    QStringLiteral("保留片商"),    QStringLiteral("保留メーカー"),
+                                    {},                            QStringLiteral("保留メーカー"),
                                     QStringLiteral("已有别名"),    QStringLiteral("保留说明"),
                                     QStringLiteral("new.png")};
     const auto sourceId = references.create(source, &errorMessage);
@@ -295,10 +294,10 @@ void PublicRepositoryTest::managesAndRedirectsReferenceRecordsAtomically()
 
     QVERIFY(!references.remove(darkeye::ReferenceKind::Maker, *sourceId, &errorMessage));
     QVERIFY(
-        references.findByName(darkeye::ReferenceKind::Maker, QStringLiteral("旧片商")).has_value());
+        references.findByName(darkeye::ReferenceKind::Maker, QStringLiteral("旧メーカー")).has_value());
     QVERIFY(!references.redirect(darkeye::ReferenceKind::Maker, *sourceId, 999999, &errorMessage));
     QVERIFY(
-        references.findByName(darkeye::ReferenceKind::Maker, QStringLiteral("旧片商")).has_value());
+        references.findByName(darkeye::ReferenceKind::Maker, QStringLiteral("旧メーカー")).has_value());
     QVERIFY2(
         references.redirect(darkeye::ReferenceKind::Maker, *sourceId, *targetId, &errorMessage),
         qPrintable(errorMessage));
@@ -308,7 +307,6 @@ void PublicRepositoryTest::managesAndRedirectsReferenceRecordsAtomically()
     QCOMPARE(saved.size(), 1);
     QCOMPARE(saved.first().id, *targetId);
     QVERIFY(saved.first().aliases.contains(QStringLiteral("已有别名")));
-    QVERIFY(saved.first().aliases.contains(QStringLiteral("旧片商")));
     QVERIFY(saved.first().aliases.contains(QStringLiteral("旧メーカー")));
     QVERIFY(saved.first().aliases.contains(QStringLiteral("旧别名")));
     QSqlQuery verify(connection.database());
@@ -501,12 +499,11 @@ void PublicRepositoryTest::importsAndExportsReferenceJsonAtomically()
              qPrintable(errorMessage));
     darkeye::ReferenceRepository references(connection.database());
     const auto makerId = references.create(
-        {darkeye::ReferenceKind::Maker, 0, QStringLiteral("旧片商"), QStringLiteral("旧メーカー"),
+        {darkeye::ReferenceKind::Maker, 0, {}, QStringLiteral("旧メーカー"),
          QString(), QStringLiteral("旧说明"), QStringLiteral("old.png")},
         &errorMessage);
     const auto unusedMakerId = references.create(
-        {.kind = darkeye::ReferenceKind::Maker, .chineseName = QStringLiteral("未引用片商"),
-         .japaneseName = QStringLiteral("未引用片商")}, &errorMessage);
+        {.kind = darkeye::ReferenceKind::Maker, .japaneseName = QStringLiteral("未引用片商")}, &errorMessage);
     QVERIFY2(makerId.has_value() && unusedMakerId.has_value(), qPrintable(errorMessage));
     QVERIFY2(
         references.createMakerPrefix(QStringLiteral("OLD"), *makerId, &errorMessage).has_value(),
@@ -521,7 +518,7 @@ void PublicRepositoryTest::importsAndExportsReferenceJsonAtomically()
     QJsonObject importedMaker{
         {QStringLiteral("cn_name"), QStringLiteral("新片商")},
         {QStringLiteral("jp_name"), QJsonValue::Null},
-        {QStringLiteral("aliases"), QStringLiteral("旧片商,另一别名")},
+        {QStringLiteral("aliases"), QStringLiteral("旧メーカー,另一别名")},
         {QStringLiteral("detail"), QStringLiteral("新说明")},
         {QStringLiteral("logo_url"), QStringLiteral("new.png")},
         {QStringLiteral("prefixes"), QJsonArray{QStringLiteral("NEW"), QStringLiteral("NEW")}}};
@@ -538,7 +535,7 @@ void PublicRepositoryTest::importsAndExportsReferenceJsonAtomically()
         references.list(darkeye::ReferenceKind::Maker, &errorMessage);
     QCOMPARE(makers.size(), 1);
     QCOMPARE(makers.first().id, *makerId);
-    QCOMPARE(makers.first().chineseName, QStringLiteral("新片商"));
+    QCOMPARE(makers.first().japaneseName, QStringLiteral("新片商"));
     QCOMPARE(references.listMakerPrefixes().size(), 1);
     QCOMPARE(references.listMakerPrefixes().first().prefix, QStringLiteral("NEW"));
     QVERIFY(setup.exec(QStringLiteral("SELECT maker_id FROM work WHERE serial_number='JSON-001'")));
@@ -553,7 +550,9 @@ void PublicRepositoryTest::importsAndExportsReferenceJsonAtomically()
     const QJsonArray exported = QJsonDocument::fromJson(exportedFile.readAll()).array();
     QCOMPARE(exported.size(), 1);
     QVERIFY(!exported.first().toObject().contains(QStringLiteral("maker_id")));
-    QVERIFY(exported.first().toObject().value(QStringLiteral("jp_name")).isNull());
+    QVERIFY(!exported.first().toObject().contains(QStringLiteral("cn_name")));
+    QCOMPARE(exported.first().toObject().value(QStringLiteral("jp_name")).toString(),
+             QStringLiteral("新片商"));
     QCOMPARE(exported.first().toObject().value(QStringLiteral("prefixes")).toArray().size(), 1);
 
     const QString invalidPath = QDir(temporaryDirectory.path()).filePath("invalid.json");
@@ -562,7 +561,7 @@ void PublicRepositoryTest::importsAndExportsReferenceJsonAtomically()
     QVERIFY(invalidFile.write("{\"not\":\"a list\"}") > 0);
     invalidFile.close();
     QVERIFY(!service.importFromFile(darkeye::ReferenceKind::Maker, invalidPath, &errorMessage));
-    QCOMPARE(references.list(darkeye::ReferenceKind::Maker).first().chineseName,
+    QCOMPARE(references.list(darkeye::ReferenceKind::Maker).first().japaneseName,
              QStringLiteral("新片商"));
 
     for (const auto &[kind, extraKey] : QList<QPair<darkeye::ReferenceKind, QString>>{
@@ -585,9 +584,23 @@ void PublicRepositoryTest::importsAndExportsReferenceJsonAtomically()
         QVERIFY2(service.importFromFile(kind, path, &errorMessage), qPrintable(errorMessage));
         const QList<darkeye::ReferenceRecord> records = references.list(kind, &errorMessage);
         QCOMPARE(records.size(), 1);
-        QCOMPARE(records.first().chineseName, QStringLiteral("导入资料"));
-        if (!extraKey.isEmpty())
+        if (kind == darkeye::ReferenceKind::Label)
+        {
+            QCOMPARE(records.first().japaneseName, QStringLiteral("导入资料"));
+            QVERIFY(records.first().chineseName.isEmpty());
+            const QString labelExport = QDir(temporaryDirectory.path()).filePath("label-export.json");
+            QVERIFY2(service.exportToFile(kind, labelExport, &errorMessage), qPrintable(errorMessage));
+            QFile labelFile(labelExport);
+            QVERIFY(labelFile.open(QIODevice::ReadOnly));
+            const auto exportedLabel = QJsonDocument::fromJson(labelFile.readAll()).array().first().toObject();
+            QVERIFY(!exportedLabel.contains(QStringLiteral("cn_name")));
+            QCOMPARE(exportedLabel.value(QStringLiteral("jp_name")).toString(), QStringLiteral("导入资料"));
+        }
+        else
+        {
+            QCOMPARE(records.first().chineseName, QStringLiteral("导入资料"));
             QCOMPARE(records.first().extra, QStringLiteral("12,13"));
+        }
     }
 }
 

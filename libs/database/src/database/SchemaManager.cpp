@@ -58,8 +58,10 @@ QMap<QString, QStringList> requiredColumns(DatabaseKind kind)
              {QStringLiteral("actor_id"), QStringLiteral("notes")}},
             {QStringLiteral("actress_name"), {QStringLiteral("zh_tw"), QStringLiteral("ko")}},
             {QStringLiteral("actor_name"), {QStringLiteral("zh_tw"), QStringLiteral("ko")}},
+            {QStringLiteral("maker"),
+             {QStringLiteral("maker_id"), QStringLiteral("jp_name")}},
             {QStringLiteral("label"),
-             {QStringLiteral("label_id"), QStringLiteral("aliases")}},
+             {QStringLiteral("label_id"), QStringLiteral("jp_name"), QStringLiteral("aliases")}},
             {QStringLiteral("series"),
              {QStringLiteral("series_id"), QStringLiteral("aliases")}},
             {QStringLiteral("tag"),
@@ -254,6 +256,16 @@ bool SchemaManager::needsTagTypeLanguageUpgrade(const SqliteConnection &connecti
                        [&columns](const QString &column) { return !columns.contains(column); });
 }
 
+bool SchemaManager::needsLabelNameUpgrade(const SqliteConnection &connection)
+{
+    return connection.database().record(QStringLiteral("label")).contains(QStringLiteral("cn_name"));
+}
+
+bool SchemaManager::needsMakerNameUpgrade(const SqliteConnection &connection)
+{
+    return connection.database().record(QStringLiteral("maker")).contains(QStringLiteral("cn_name"));
+}
+
 bool SchemaManager::initializeEmptyDatabase(SqliteConnection &connection, DatabaseKind kind,
                                             QString *errorMessage)
 {
@@ -276,6 +288,11 @@ bool SchemaManager::initializeEmptyDatabase(SqliteConnection &connection, Databa
     if (!SqlScriptRunner::executeResource(connection.database(), resourcePath, errorMessage)) {
         return false;
     }
+    if (kind == DatabaseKind::Public
+        && !SqlScriptRunner::executeResource(connection.database(),
+                                              QStringLiteral(":/sql/work-all-info-view.sql"),
+                                              errorMessage))
+        return false;
     if (kind == DatabaseKind::Public
         && !SqlScriptRunner::executeResource(connection.database(),
                                               QStringLiteral(":/sql/init-content.sql"),
@@ -306,7 +323,8 @@ bool SchemaManager::migrateToCurrent(SqliteConnection &connection, DatabaseKind 
     const QString currentVersion = connection.schemaVersion(errorMessage).trimmed();
     const bool completePublicV3 = kind == DatabaseKind::Public && currentVersion == QStringLiteral("3")
         && (needsWorkV3Upgrade(connection) || needsTagLanguageUpgrade(connection)
-            || needsTagTypeLanguageUpgrade(connection));
+            || needsTagTypeLanguageUpgrade(connection) || needsMakerNameUpgrade(connection)
+            || needsLabelNameUpgrade(connection));
     if (currentVersion == requiredVersion(kind) && !completePublicV3) {
         return validateCurrentSchema(connection, kind, errorMessage);
     }
@@ -348,6 +366,16 @@ bool SchemaManager::migrateToCurrent(SqliteConnection &connection, DatabaseKind 
                     QStringLiteral(":/sql/tag-type-translations.sql"), errorMessage))
                 return false;
         }
+        if (needsMakerNameUpgrade(connection)
+            && (!SqlScriptRunner::executeResource(connection.database(),
+                    QStringLiteral(":/sql/public/v2-v3/maker-name.sql"), errorMessage)
+                || !SqlScriptRunner::executeResource(connection.database(),
+                    QStringLiteral(":/sql/work-all-info-view.sql"), errorMessage)))
+            return false;
+        if (needsLabelNameUpgrade(connection)
+            && !SqlScriptRunner::executeResource(connection.database(),
+                    QStringLiteral(":/sql/public/v2-v3/label-name.sql"), errorMessage))
+            return false;
         if (!validateCurrentSchema(connection, kind, errorMessage))
             return false;
         return transaction.commit() || setError(errorMessage, transaction.errorString());
@@ -417,6 +445,12 @@ bool SchemaManager::validateCurrentSchema(const SqliteConnection &connection, Da
         }
         return false;
     }
+
+    if (kind == DatabaseKind::Public && needsMakerNameUpgrade(connection))
+        return setError(errorMessage, QStringLiteral("片商名称需要升级"));
+
+    if (kind == DatabaseKind::Public && needsLabelNameUpgrade(connection))
+        return setError(errorMessage, QStringLiteral("厂牌名称需要升级"));
 
     const QMap<QString, QStringList> columnRequirements = requiredColumns(kind);
     for (auto table = columnRequirements.cbegin(); table != columnRequirements.cend(); ++table) {

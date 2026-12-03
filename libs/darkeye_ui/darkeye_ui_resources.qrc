@@ -60,6 +60,7 @@
         <file alias="search.svg">icons/search.svg</file>
         <file alias="settings.svg">icons/settings.svg</file>
         <file alias="share_2.svg">icons/share_2.svg</file>
+        <file alias="merge.svg">icons/merge.svg</file>
         <file alias="sprout.svg">icons/sprout.svg</file>
         <file alias="square.svg">icons/square.svg</file>
         <file alias="square_check.svg">icons/square_check.svg</file>

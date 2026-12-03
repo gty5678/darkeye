@@ -427,7 +427,7 @@ QVector<ChartValue> StatisticsRepository::topDirectors(int scope, QString *error
 QVector<ChartValue> StatisticsRepository::topMakers(int scope, QString *errorMessage) const
 {
     const auto weights=scope<0?QHash<qint64,qreal>():workWeights(m_privateDatabase,scope,errorMessage); QMap<QString,qreal> counts; QSqlQuery query(m_publicDatabase);
-    if(!query.exec(QStringLiteral("SELECT w.work_id,m.cn_name FROM work w JOIN maker m ON m.maker_id=w.maker_id WHERE IFNULL(w.is_deleted, 0)=0 AND m.cn_name IS NOT NULL"))){if(errorMessage)*errorMessage=query.lastError().text();return{};}
+    if(!query.exec(QStringLiteral("SELECT w.work_id,m.jp_name FROM work w JOIN maker m ON m.maker_id=w.maker_id WHERE IFNULL(w.is_deleted, 0)=0 AND m.jp_name IS NOT NULL"))){if(errorMessage)*errorMessage=query.lastError().text();return{};}
     while(query.next()){const auto id=query.value(0).toLongLong();if(scope>=0&&!weights.contains(id))continue;counts[query.value(1).toString()]+=scope==2?weights.value(id):1.0;}
     QVector<ChartValue> result;for(auto it=counts.cbegin();it!=counts.cend();++it)result.append({it.key(),it.value()});std::sort(result.begin(),result.end(),[](const auto&a,const auto&b){return a.value>b.value;});return result.mid(0,20);
 }

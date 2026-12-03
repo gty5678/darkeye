@@ -1,6 +1,7 @@
 #include "cover_maker/UpscaleClient.h"
 #include "UpscaleRequest.h"
 #include <QBuffer>
+#include <QHostAddress>
 #include <QHttpMultiPart>
 #include <QImageReader>
 #include <QJsonDocument>
@@ -63,15 +64,27 @@ QNetworkRequest upscaleRequest(const QUrl &url, int timeout, const QString &toke
 UpscaleClient::UpscaleClient(QObject *parent) : QObject(parent), m_network(new QNetworkAccessManager(this)) {}
 bool UpscaleClient::validEndpoint(const QUrl &url)
 {
-    if(!url.isValid() || url.host().isEmpty() || !url.userInfo().isEmpty() || url.hasFragment())return false;
-    const QString host=url.host().toLower();
-    return url.scheme()==QStringLiteral("https") || (url.scheme()==QStringLiteral("http") &&
-        (host==QStringLiteral("localhost") || host==QStringLiteral("127.0.0.1") || host==QStringLiteral("::1")));
+    if (!url.isValid() || url.host().isEmpty() || !url.userInfo().isEmpty() || url.hasFragment())
+        return false;
+    if (url.scheme() == QStringLiteral("https"))
+        return true;
+    if (url.scheme() != QStringLiteral("http"))
+        return false;
+
+    const QHostAddress address(url.host());
+    return url.host().compare(QStringLiteral("localhost"), Qt::CaseInsensitive) == 0
+        || address.isLoopback() || address.isPrivateUse() || address.isLinkLocal()
+        || address.isUniqueLocalUnicast();
 }
+void UpscaleClient::startConfigured(const QImage &image, Scale scale)
+{
+    start(QUrl(configuredUrl()), configuredToken(), image, scale);
+}
+
 void UpscaleClient::start(const QUrl &url, const QString &token, const QImage &image, Scale scale)
 {
     if(busy())return;
-    if(!validEndpoint(url)){emit failed(QStringLiteral("服务地址须使用 HTTPS；仅本机调试允许 HTTP。"));return;}
+    if(!validEndpoint(url)){emit failed(QStringLiteral("请输入 HTTPS 地址，或使用本机地址、局域网 IP 的 HTTP 地址。"));return;}
     const int factor = static_cast<int>(scale);
     if(image.isNull() || image.width()>8192/factor || image.height()>8192/factor) {
         emit failed(QStringLiteral("图片为空或增强后尺寸超过 8192 像素。"));return;
@@ -103,6 +116,10 @@ void UpscaleClient::start(const QUrl &url, const QString &token, const QImage &i
         reply->deleteLater();m_reply=nullptr;emit busyChanged(false);
         if(cancelled)return;
         if(tooLarge){emit failed(QStringLiteral("超分返回数据超过限制。"));return;}
+        if (status == 401) {
+            emit failed(tr("超分服务认证失败（HTTP 401）。请确认客户端的访问令牌与 SRkit 配置一致。"));
+            return;
+        }
         if (status == 504) {
             emit failed(QStringLiteral("超分服务处理超时，请缩小图片后重试。"));
             return;

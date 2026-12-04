@@ -1109,20 +1109,62 @@ void NavigationSettingsPage::lazyLoad()
         emit navigationBarSettingsChanged();
     });
 
+    auto *items = new TokenListWidget(this);
+    items->setObjectName(QStringLiteral("navigationItems"));
+    items->setAccessibleName(QCoreApplication::translate("Darkeye", "导航栏"));
+    items->setUniformItemSizes(true);
     for (const auto &[id, title] : m_items) {
-        auto *toggle = addSwitchRow(layout, new DesignLabel(title, this), m_themeService);
-        toggle->setProperty("navigationId", id);
-        toggle->setChecked(!appSettings.hiddenNavigationItems.contains(id));
-        connect(toggle, &ToggleSwitch::toggled, this, [this, id](bool visible) {
-            auto appSettings = settings::app(m_settingsFile);
-            if (visible)
-                appSettings.hiddenNavigationItems.removeAll(id);
-            else if (!appSettings.hiddenNavigationItems.contains(id))
-                appSettings.hiddenNavigationItems.append(id);
-            settings::saveApp(appSettings, m_settingsFile);
-            emit navigationBarSettingsChanged();
-        });
+        auto *item = new QListWidgetItem(title, items);
+        item->setData(Qt::UserRole, id);
+        item->setCheckState(appSettings.hiddenNavigationItems.contains(id) ? Qt::Unchecked : Qt::Checked);
     }
+    layout->addRow(items);
+
+    auto *buttons = new QHBoxLayout;
+    auto *moveUp = new DesignButton(QCoreApplication::translate("Darkeye", "上移"), this);
+    auto *moveDown = new DesignButton(QCoreApplication::translate("Darkeye", "下移"), this);
+    moveDown->setObjectName(QStringLiteral("navigationMoveDown"));
+    buttons->addWidget(moveUp);
+    buttons->addWidget(moveDown);
+    buttons->addStretch();
+    layout->addRow(buttons);
+
+    const auto updateMoveButtons = [items, moveUp, moveDown](int row) {
+        moveUp->setEnabled(row > 0);
+        moveDown->setEnabled(row >= 0 && row + 1 < items->count());
+    };
+    connect(items, &QListWidget::currentRowChanged, this, updateMoveButtons);
+    updateMoveButtons(items->currentRow());
+
+    connect(items, &QListWidget::itemChanged, this, [this](const QListWidgetItem *item) {
+        auto appSettings = settings::app(m_settingsFile);
+        const auto id = item->data(Qt::UserRole).toString();
+        appSettings.hiddenNavigationItems.removeAll(id);
+        if (item->checkState() == Qt::Unchecked)
+            appSettings.hiddenNavigationItems.append(id);
+        settings::saveApp(appSettings, m_settingsFile);
+        emit navigationBarSettingsChanged();
+    });
+
+    const auto moveItem = [this, items](int offset) {
+        const int row = items->currentRow();
+        const int destination = row + offset;
+        if (row < 0 || destination < 0 || destination >= items->count())
+            return;
+
+        auto *item = items->takeItem(row);
+        items->insertItem(destination, item);
+        items->setCurrentItem(item);
+        items->scrollToItem(item);
+        auto appSettings = settings::app(m_settingsFile);
+        appSettings.navigationItemOrder.clear();
+        for (int index = 0; index < items->count(); ++index)
+            appSettings.navigationItemOrder.append(items->item(index)->data(Qt::UserRole).toString());
+        settings::saveApp(appSettings, m_settingsFile);
+        emit navigationBarSettingsChanged();
+    };
+    connect(moveUp, &QPushButton::clicked, this, [moveItem] { moveItem(-1); });
+    connect(moveDown, &QPushButton::clicked, this, [moveItem] { moveItem(1); });
 }
 
 CrawlerSettingsPage::CrawlerSettingsPage(ThemeService &themeService, QWidget *parent)
@@ -2188,7 +2230,8 @@ SettingsDialog::SettingsDialog(ThemeService &themeService, const QActionGroup &s
         bodyLayout->setContentsMargins(0, 0, 0, 0);
         bodyLayout->setSizeConstraint(QLayout::SetMinimumSize);
         bodyLayout->addWidget(section.page);
-        bodyLayout->addStretch();
+        if (section.page != navigationPage)
+            bodyLayout->addStretch();
         section.page->setProperty("designScrollMenuContent", true);
         area->setWidget(body);
         stack->addWidget(area);

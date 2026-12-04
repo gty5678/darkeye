@@ -25,6 +25,7 @@ class QComboBox;
 class QLabel;
 class QJsonObject;
 class QPushButton;
+class QVBoxLayout;
 class QTimer;
 
 namespace darkeye
@@ -67,6 +68,7 @@ protected:
 private:
     void buildUi();
     QWidget *buildNavigationBar(QWidget *parent);
+    QList<QPushButton *> orderedNavigationButtons(const AppSettings &settings) const;
     void updateNavigationBar(const AppSettings &settings);
     void updateSidebarSettings(const AppSettings &settings);
     void openPerson(PersonKind kind, qint64 personId);
@@ -140,6 +142,7 @@ private:
     QWidget *m_navigationBar = nullptr;
     QLabel *m_navigationHint = nullptr;
     QList<QPushButton *> m_navigationButtons;
+    QVBoxLayout *m_navigationItemsLayout = nullptr;
     myads::WorkspaceWidget *m_workspace = nullptr;
     QTimer *m_workspaceSaveTimer = nullptr;
     WorkFilter *m_workFilter = nullptr;

@@ -212,6 +212,7 @@ AppSettings app(QString settingsFile)
     settings.navigationBarVisible = m_store.value(QStringLiteral("Workspace/NavigationBarVisible"),
                                                   settings.navigationBarVisible).toBool();
     settings.hiddenNavigationItems = m_store.value(QStringLiteral("Workspace/HiddenNavigationItems")).toStringList();
+    settings.navigationItemOrder = m_store.value(QStringLiteral("Workspace/NavigationItemOrder")).toStringList();
     settings.leftSidebarAutoCollapse =
         m_store.value(QStringLiteral("Workspace/LeftSidebarAutoCollapse"),
                       settings.leftSidebarAutoCollapse).toBool();
@@ -372,6 +373,7 @@ void saveApp(const AppSettings &settings, QString settingsFile)
         {QStringLiteral("WorkPage/LargeCoverView"), settings.workLargeCoverView},
         {QStringLiteral("Workspace/NavigationBarVisible"), settings.navigationBarVisible},
         {QStringLiteral("Workspace/HiddenNavigationItems"), settings.hiddenNavigationItems},
+        {QStringLiteral("Workspace/NavigationItemOrder"), settings.navigationItemOrder},
         {QStringLiteral("Workspace/LeftSidebarAutoCollapse"), settings.leftSidebarAutoCollapse},
         {QStringLiteral("Workspace/RightSidebarAutoCollapse"), settings.rightSidebarAutoCollapse},
         {QStringLiteral("Workspace/LeftSidebarToggleVisible"), settings.leftSidebarToggleVisible},

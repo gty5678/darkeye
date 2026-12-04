@@ -383,18 +383,21 @@ QWidget#FanartStripWidget[addWorkModified="true"] {
     border: {{border_width}} solid {{color_modified}};
 }
 
-QPushButton#DesignIconPushButton {
+QPushButton#DesignIconPushButton,
+QPushButton#navigationBarToggle {
     background-color: transparent;
     border: none;
     border-radius: {{radius_sm}};
     padding: {{space_2}};
 }
 
-QPushButton#DesignIconPushButton:hover {
+QPushButton#DesignIconPushButton:hover,
+QPushButton#navigationBarToggle:hover {
     background-color: {{color_bg_page}};
 }
 
-QPushButton#DesignIconPushButton:pressed {
+QPushButton#DesignIconPushButton:pressed,
+QPushButton#navigationBarToggle:pressed {
     background-color: {{color_border}};
 }
 
@@ -407,17 +410,20 @@ QWidget#pageNavigationBar QScrollArea QWidget {
     background-color: {{color_bg_page}};
 }
 
-QWidget#pageNavigationBar QPushButton#DesignIconPushButton {
+QWidget#pageNavigationBar QPushButton#DesignIconPushButton,
+QWidget#pageNavigationBar QPushButton#navigationBarToggle {
     border: {{border_width_thin}} solid transparent;
     text-align: left;
     padding: 0 7px;
 }
 
-QWidget#pageNavigationBar QPushButton#DesignIconPushButton:focus {
+QWidget#pageNavigationBar QPushButton#DesignIconPushButton:focus,
+QWidget#pageNavigationBar QPushButton#navigationBarToggle:focus {
     border-color: {{color_border_focus}};
 }
 
-QWidget#pageNavigationBar QPushButton#DesignIconPushButton:hover:!pressed {
+QWidget#pageNavigationBar QPushButton#DesignIconPushButton:hover:!pressed,
+QWidget#pageNavigationBar QPushButton#navigationBarToggle:hover:!pressed {
     background-color: {{color_bg_input}};
 }
 

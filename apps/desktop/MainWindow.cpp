@@ -255,7 +255,7 @@ const WorkspacePreset workspacePresets[]{
 };
 
 const QList<QPair<QString, QString>> dialogNavigationActions{
-    {QStringLiteral("add_quick_work"), QStringLiteral("plus")},
+    {QStringLiteral("add_quick_work"), QStringLiteral("file_plus")},
     {QStringLiteral("add_sexual_rousal_record"), QStringLiteral("sprout")},
     {QStringLiteral("add_makelove_record"), QStringLiteral("love_off")},
     {QStringLiteral("add_masturbation_record"), QStringLiteral("note_pen")},
@@ -543,31 +543,31 @@ void MainWindow::buildUi()
             this, &MainWindow::updateTimelineFocus);
     setCentralWidget(centralWidget);
 
-    registerPage(QCoreApplication::translate("Darkeye", "作品展厅"), QStringLiteral("home"), QStringLiteral("house"));
-    registerPage(QCoreApplication::translate("Darkeye", "平铺浏览"), QStringLiteral("mutiwork"), QStringLiteral("film"));
-    registerPage(QCoreApplication::translate("Darkeye", "DVD 浏览"), QStringLiteral("shelf"), QStringLiteral("library_big"));
+    registerPage(QCoreApplication::translate("Darkeye", "作品展厅"), QStringLiteral("home"), QStringLiteral("clapperboard"));
+    registerPage(QCoreApplication::translate("Darkeye", "平铺浏览"), QStringLiteral("mutiwork"), QStringLiteral("layout_grid"));
+    registerPage(QCoreApplication::translate("Darkeye", "DVD 浏览"), QStringLiteral("shelf"), QStringLiteral("disc_3"));
     registerPage(QCoreApplication::translate("Darkeye", "女演员"), QStringLiteral("actress"), QStringLiteral("venus"));
     registerPage(QCoreApplication::translate("Darkeye", "男演员"), QStringLiteral("actor"), QStringLiteral("mars"));
     registerPage(QCoreApplication::translate("Darkeye", "统计"), QStringLiteral("chart"), QStringLiteral("chart_line"));
-    registerPage(QCoreApplication::translate("Darkeye", "全局关系图"), QStringLiteral("graph"), QStringLiteral("share_2"));
-    registerPage(QCoreApplication::translate("Darkeye", "暗黑界知识库"), QStringLiteral("av"), QStringLiteral("tv"));
-    registerPage(QCoreApplication::translate("Darkeye", "采集任务"), QStringLiteral("inbox"), QStringLiteral("arrow_down_to_line"));
+    registerPage(QCoreApplication::translate("Darkeye", "全局关系图"), QStringLiteral("graph"), QStringLiteral("network"));
+    registerPage(QCoreApplication::translate("Darkeye", "暗黑界知识库"), QStringLiteral("av"), QStringLiteral("book_open_text"));
+    registerPage(QCoreApplication::translate("Darkeye", "采集任务"), QStringLiteral("inbox"), QStringLiteral("list_todo"));
     registerPage(QCoreApplication::translate("Darkeye", "剧照浏览"), QStringLiteral("fanart"));
-    registerPage(QCoreApplication::translate("Darkeye", "女演员详情（跟随切换）"), QStringLiteral("actress_detail"), QStringLiteral("eye"));
-    registerPage(QCoreApplication::translate("Darkeye", "修改女演员"), QStringLiteral("modify_actress"), QStringLiteral("square_pen"));
-    registerPage(QCoreApplication::translate("Darkeye", "修改男演员"), QStringLiteral("modify_actor"), QStringLiteral("square_pen"));
+    registerPage(QCoreApplication::translate("Darkeye", "女演员详情（跟随切换）"), QStringLiteral("actress_detail"), QStringLiteral("scan_face"));
+    registerPage(QCoreApplication::translate("Darkeye", "修改女演员"), QStringLiteral("modify_actress"), QStringLiteral("user_round_pen"));
+    registerPage(QCoreApplication::translate("Darkeye", "修改男演员"), QStringLiteral("modify_actor"), QStringLiteral("user_round_pen"));
     registerPage(QCoreApplication::translate("Darkeye", "库藏概览"), libraryOverviewRoute, QStringLiteral("database"));
-    registerPage(QCoreApplication::translate("Darkeye", "最喜欢的女优"), topActressesRoute, QStringLiteral("love_on"));
-    registerPage(QCoreApplication::translate("Darkeye", "个人记录热力图"), recordHeatmapRoute, QStringLiteral("layout_grid"));
-    registerPage(QCoreApplication::translate("Darkeye", "局部关系图"), QStringLiteral("local_graph"), QStringLiteral("link"));
-    registerPage(QCoreApplication::translate("Darkeye", "作品时间轴"), QStringLiteral("timeline"), QStringLiteral("list_x"));
-    registerPage(QCoreApplication::translate("Darkeye", "标签管理"), QStringLiteral("manage_tags"), QStringLiteral("link"));
-    registerPage(QCoreApplication::translate("Darkeye", "片商管理"), QStringLiteral("manage_makers"), QStringLiteral("layout_grid"));
-    registerPage(QCoreApplication::translate("Darkeye", "厂牌管理"), QStringLiteral("manage_labels"), QStringLiteral("note_pen"));
-    registerPage(QCoreApplication::translate("Darkeye", "系列管理"), QStringLiteral("manage_series"), QStringLiteral("library_big"));
-    registerPage(QCoreApplication::translate("Darkeye", "资料汇总"), QStringLiteral("manage_summary"), QStringLiteral("scroll_text"));
-    registerPage(QCoreApplication::translate("Darkeye", "个人记录"), QStringLiteral("manage_records"), QStringLiteral("note_pen"));
-    registerPage(QCoreApplication::translate("Darkeye", "批量移入回收站"), QStringLiteral("manage_deleted"), QStringLiteral("list_x"));
+    registerPage(QCoreApplication::translate("Darkeye", "最喜欢的女优"), topActressesRoute, QStringLiteral("heart"));
+    registerPage(QCoreApplication::translate("Darkeye", "个人记录热力图"), recordHeatmapRoute, QStringLiteral("calendar_days"));
+    registerPage(QCoreApplication::translate("Darkeye", "局部关系图"), QStringLiteral("local_graph"), QStringLiteral("git_fork"));
+    registerPage(QCoreApplication::translate("Darkeye", "作品时间轴"), QStringLiteral("timeline"), QStringLiteral("calendar_range"));
+    registerPage(QCoreApplication::translate("Darkeye", "标签管理"), QStringLiteral("manage_tags"), QStringLiteral("tags"));
+    registerPage(QCoreApplication::translate("Darkeye", "片商管理"), QStringLiteral("manage_makers"), QStringLiteral("factory"));
+    registerPage(QCoreApplication::translate("Darkeye", "厂牌管理"), QStringLiteral("manage_labels"), QStringLiteral("badge"));
+    registerPage(QCoreApplication::translate("Darkeye", "系列管理"), QStringLiteral("manage_series"), QStringLiteral("layers"));
+    registerPage(QCoreApplication::translate("Darkeye", "资料汇总"), QStringLiteral("manage_summary"), QStringLiteral("clipboard_list"));
+    registerPage(QCoreApplication::translate("Darkeye", "个人记录"), QStringLiteral("manage_records"), QStringLiteral("notebook_pen"));
+    registerPage(QCoreApplication::translate("Darkeye", "批量移入回收站"), QStringLiteral("manage_deleted"), QStringLiteral("list_minus"));
     registerPage(QCoreApplication::translate("Darkeye", "回收站"), QStringLiteral("manage_trash"), QStringLiteral("trash_2"));
     registerPage(m_workFilter->windowTitle(), QStringLiteral("work_filters"), QStringLiteral("funnel"));
     m_globalSearch = new WorkspaceSearch(m_publicDatabase, workspaceCommandPages(), centralWidget);
@@ -695,6 +695,7 @@ QWidget *MainWindow::buildNavigationBar(QWidget *parent)
     auto *pages = new QWidget;
     pages->setObjectName(QStringLiteral("pageNavigationPages"));
     auto *pageLayout = new QVBoxLayout(pages);
+    m_navigationItemsLayout = pageLayout;
     pageLayout->setContentsMargins(0, 0, 0, 0);
     pageLayout->setSpacing(4);
     pageLayout->setAlignment(Qt::AlignTop);
@@ -728,6 +729,7 @@ QWidget *MainWindow::buildNavigationBar(QWidget *parent)
     };
     auto *toggle = addButton(layout, QStringLiteral("toggle_navigation"),
                              QCoreApplication::translate("Darkeye", "收起页面导航"), QStringLiteral("panel_left_close"));
+    toggle->setObjectName(QStringLiteral("navigationBarToggle"));
     addActionButton(layout, QStringLiteral("workspace_search"), QCoreApplication::translate("Darkeye", "搜索实体"), QStringLiteral("search"));
     layout->addWidget(scroll, 1);
     for (const auto &[id, icon] : dialogNavigationActions) {
@@ -752,14 +754,14 @@ QWidget *MainWindow::buildNavigationBar(QWidget *parent)
             connect(button, &QPushButton::clicked, this, [this, route] { navigateTo(route); });
             if (route == QStringLiteral("actress_detail")) {
                 addPicker(WorkspaceSearch::independentActressCommand, QCoreApplication::translate("Darkeye", "女演员详情（独立页）"),
-                          QStringLiteral("eye"), SearchMode::IndependentActress);
+                          QStringLiteral("contact_round"), SearchMode::IndependentActress);
             }
         }
     }
     addPicker(QStringLiteral("work_edit"), QCoreApplication::translate("Darkeye", "编辑作品"),
-              QStringLiteral("square_pen"), SearchMode::EditWork);
+              QStringLiteral("file_pen_line"), SearchMode::EditWork);
     addActionButton(layout, QStringLiteral("workspace_commands"), QCoreApplication::translate("Darkeye", "更多页面与命令"), QStringLiteral("terminal"));
-    addActionButton(layout, QStringLiteral("open_help"), QCoreApplication::translate("Darkeye", "帮助"), QStringLiteral("circle_question"));
+    addActionButton(layout, QStringLiteral("open_help"), QCoreApplication::translate("Darkeye", "帮助"), QStringLiteral("circle_question_mark"));
     addActionButton(layout, QStringLiteral("open_settings"), QCoreApplication::translate("Darkeye", "设置"), QStringLiteral("settings"));
 
     const auto updateToggle = [bar, toggle](bool expanded) {
@@ -809,10 +811,53 @@ QWidget *MainWindow::buildNavigationBar(QWidget *parent)
     return bar;
 }
 
+QList<QPushButton *> MainWindow::orderedNavigationButtons(const AppSettings &settings) const
+{
+    auto remaining = m_navigationButtons;
+    QList<QPushButton *> ordered;
+    for (const auto &id : settings.navigationItemOrder) {
+        const auto match = std::ranges::find_if(remaining, [&id](const QPushButton *button) {
+            return button->property("navigationId").toString() == id;
+        });
+        if (match != remaining.end()) {
+            ordered.append(*match);
+            remaining.erase(match);
+        }
+    }
+    ordered.append(remaining);
+    return ordered;
+}
+
 void MainWindow::updateNavigationBar(const AppSettings &settings)
 {
+    const auto ordered = orderedNavigationButtons(settings);
+    auto *outer = static_cast<QVBoxLayout *>(m_navigationBar->layout());
+    const bool searchAtTop = !ordered.isEmpty()
+        && ordered.first()->property("navigationId").toString() == QStringLiteral("workspace_search");
+    const QStringList footerIds{QStringLiteral("workspace_commands"), QStringLiteral("open_help"),
+                                QStringLiteral("open_settings")};
+    auto footerStart = ordered.size();
+    while (footerStart > 0 && footerIds.contains(
+               ordered.at(footerStart - 1)->property("navigationId").toString())) {
+        --footerStart;
+    }
+
+    // Keep search and trailing utility actions outside the scrolling pages when their order allows it.
+    for (auto *button : ordered)
+        button->parentWidget()->layout()->removeWidget(button);
     bool hasVisibleItem = false;
-    for (auto *button : m_navigationButtons) {
+    QWidget *previous = m_navigationBar->findChild<QPushButton *>(QStringLiteral("navigationBarToggle"));
+    for (qsizetype index = 0; index < ordered.size(); ++index) {
+        auto *button = ordered.at(index);
+        if (index == 0 && searchAtTop) {
+            outer->insertWidget(1, button);
+        } else if (index >= footerStart) {
+            outer->addWidget(button);
+        } else {
+            m_navigationItemsLayout->addWidget(button);
+        }
+        QWidget::setTabOrder(previous, button);
+        previous = button;
         const bool visible = !settings.hiddenNavigationItems.contains(
             button->property("navigationId").toString());
         button->setVisible(visible);
@@ -1961,8 +2006,9 @@ void MainWindow::ensureSettingsDialog()
 {
     if (!m_settingsDialog) {
         QList<QPair<QString, QString>> navigationItems;
-        for (const auto *button : m_navigationButtons)
+        for (const auto *button : orderedNavigationButtons(settings::app(m_paths.settingsFile()))) {
             navigationItems.append({button->property("navigationId").toString(), button->accessibleName()});
+        }
         auto *settings = new SettingsDialog(m_themeService, *m_shortcutActions,
                                             m_publicDatabase, m_privateDatabase, m_paths, this,
                                             navigationItems);

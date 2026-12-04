@@ -25,6 +25,7 @@ struct AppSettings final
 
     bool navigationBarVisible = true;
     QStringList hiddenNavigationItems;
+    QStringList navigationItemOrder;
     bool leftSidebarAutoCollapse = false;
     bool rightSidebarAutoCollapse = false;
     bool leftSidebarToggleVisible = true;

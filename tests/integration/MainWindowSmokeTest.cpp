@@ -3309,6 +3309,18 @@ void MainWindowSmokeTest::navigationBarOpensPages()
     QTRY_COMPARE(bar->width(), expandedWidth);
     for (auto *button : std::as_const(buttons))
         QTRY_COMPARE(button->mapTo(bar, QPoint()).x(), buttonLeft);
+    const auto toggleIconArea = navigationToggle->grab(iconArea).toImage();
+    const QColor iconColor(tokens.icon);
+    bool toggleIconOnLeft = false;
+    for (int y = 0; y < toggleIconArea.height() && !toggleIconOnLeft; ++y) {
+        for (int x = 0; x < toggleIconArea.width(); ++x) {
+            if (toggleIconArea.pixelColor(x, y) == iconColor) {
+                toggleIconOnLeft = true;
+                break;
+            }
+        }
+    }
+    QVERIFY(toggleIconOnLeft);
 
     auto *workspace = window.findChild<darkeye::myads::WorkspaceWidget *>();
     const auto inboxRoute = QStringLiteral("inbox");
@@ -3487,19 +3499,31 @@ void MainWindowSmokeTest::navigationBarSettingsRememberVisibility()
     auto *toggle = settings->findChild<darkeye::ToggleSwitch *>(QStringLiteral("navigationBarVisible"));
     QVERIFY(toggle && toggle->isChecked());
 
+    auto *items = settings->findChild<QListWidget *>(QStringLiteral("navigationItems"));
+    QVERIFY(items);
     QSet<QString> configurableItems;
-    darkeye::ToggleSwitch *helpToggle = nullptr;
-    for (auto *item : settings->findChildren<darkeye::ToggleSwitch *>()) {
-        const auto id = item->property("navigationId").toString();
-        if (id.isEmpty()) continue;
-        QVERIFY(item->isChecked());
+    QListWidgetItem *helpItem = nullptr;
+    for (int row = 0; row < items->count(); ++row) {
+        auto *item = items->item(row);
+        const auto id = item->data(Qt::UserRole).toString();
+        QCOMPARE(item->checkState(), Qt::Checked);
         configurableItems.insert(id);
         if (id == QStringLiteral("open_help"))
-            helpToggle = item;
+            helpItem = item;
     }
     QCOMPARE(configurableItems.size(), buttons.size() - 1);
-    QVERIFY(helpToggle);
-    helpToggle->click();
+    QVERIFY(helpItem);
+    auto *moveDown = settings->findChild<QPushButton *>(QStringLiteral("navigationMoveDown"));
+    QVERIFY(moveDown);
+    items->setCurrentItem(helpItem);
+    QVERIFY(moveDown->isEnabled());
+    moveDown->click();
+    QCOMPARE(items->row(helpItem), items->count() - 1);
+    const auto savedOrder = darkeye::settings::app(paths.settingsFile()).navigationItemOrder;
+    QCOMPARE(savedOrder.size(), items->count());
+    QCOMPARE(savedOrder.last(), QStringLiteral("open_help"));
+    QTRY_VERIFY(help->mapTo(bar, QPoint()).y() > settingsButton->mapTo(bar, QPoint()).y());
+    helpItem->setCheckState(Qt::Unchecked);
     QVERIFY(help->isHidden());
     QVERIFY(settingsButton->isVisible());
     QCOMPARE(darkeye::settings::app(paths.settingsFile()).hiddenNavigationItems,
@@ -3517,6 +3541,7 @@ void MainWindowSmokeTest::navigationBarSettingsRememberVisibility()
             return button->property("navigationId").toString() == QStringLiteral("open_help");
         });
         QVERIFY(reopenedHelp != reopenedButtons.end() && (*reopenedHelp)->isHidden());
+        QCOMPARE(reopenedBar->layout()->itemAt(reopenedBar->layout()->count() - 1)->widget(), *reopenedHelp);
     }
 
     settings->hide();
@@ -3528,9 +3553,10 @@ void MainWindowSmokeTest::navigationBarSettingsRememberVisibility()
     QVERIFY(bar->isVisible());
     QVERIFY(darkeye::settings::app(paths.settingsFile()).navigationBarVisible);
     QVERIFY(help->isHidden());
-    helpToggle->click();
+    helpItem->setCheckState(Qt::Checked);
     QVERIFY(help->isVisible());
     QVERIFY(darkeye::settings::app(paths.settingsFile()).hiddenNavigationItems.isEmpty());
+    QTRY_VERIFY(help->mapTo(bar, QPoint()).y() > settingsButton->mapTo(bar, QPoint()).y());
 }
 
 void MainWindowSmokeTest::sidebarButtonsAndVisibilitySettings()

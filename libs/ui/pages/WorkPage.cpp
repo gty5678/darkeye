@@ -19,15 +19,13 @@ namespace darkeye
 {
 WorkPage::WorkPage(QSqlDatabase database, ThemeService &themeService,
                    QString coverDirectory, QSqlDatabase privateDatabase,
-                   QWidget *parent, WorkFilter *filter, std::optional<WorkQuery> savedQuery)
+                   QWidget *parent, WorkFilter *filter)
     : LazyWidget(parent), m_themeService(themeService), m_database(database),
       m_queries(std::move(database)),
       m_coverDirectory(std::move(coverDirectory)),
-      m_savedQuery(std::move(savedQuery)),
-      m_savedQueryContext{privateDatabase.databaseName(), m_coverDirectory},
-      m_filter(m_savedQuery ? nullptr : filter)
+      m_filter(filter)
 {
-    if (!m_savedQuery && !m_filter)
+    if (!m_filter)
         m_filter = new WorkFilter(m_database, std::move(privateDatabase), themeService, this, {}, m_coverDirectory);
 }
 
@@ -79,15 +77,6 @@ void WorkPage::buildUi()
     auto *buttonLayout = new QHBoxLayout;
     buttonLayout->setContentsMargins(0, 8, 20, 0);
     buttonLayout->addStretch();
-    if (m_savedQuery) {
-        auto *refreshButton = new IconButton(QStringLiteral("refresh_cw"), &m_themeService, body);
-        refreshButton->setIconPixelSize(22);
-        refreshButton->setButtonPixelSize(34);
-        refreshButton->setToolTip(QCoreApplication::translate("Darkeye", "刷新作品"));
-        refreshButton->setAccessibleName(refreshButton->toolTip());
-        buttonLayout->addWidget(refreshButton, 0, Qt::AlignTop);
-        connect(refreshButton, &QPushButton::clicked, this, &WorkPage::refresh);
-    }
     buttonLayout->addWidget(m_viewButton, 0, Qt::AlignTop);
     overlay->addLayout(buttonLayout, 0, 0, Qt::AlignTop);
     root->addWidget(body, 1);
@@ -169,8 +158,8 @@ void WorkPage::loadCardPage(quint64 request, int pageIndex, int pageSize)
 
     std::optional<WorkQuery> filters;
     if (pageIndex == 0)
-        filters = m_savedQuery ? m_savedQuery : std::optional{m_filter->searchRequest()};
-    const WorkQueryContext queryContext = m_filter ? m_filter->queryContext() : m_savedQueryContext;
+        filters = m_filter->searchRequest();
+    const WorkQueryContext queryContext = m_filter->queryContext();
     const WorkSearch appliedSearch = m_appliedSearch.value_or(WorkSearch{});
     const QString databasePath = m_database.databaseName();
     if (m_pageQuery) m_pageQuery->cancel();

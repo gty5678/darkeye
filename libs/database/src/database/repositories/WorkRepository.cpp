@@ -349,7 +349,7 @@ std::optional<WorkDetails> WorkRepository::findDetailsById(qint64 workId,
         details.tags.append({tags.value(0).toLongLong(), tags.value(1).toString(),
                              typeName.isEmpty() ? QCoreApplication::translate("Darkeye", "未分类") : typeName,
                              tags.value(3).toString(),
-                             tags.value(4).toString(), {}, {}, typeId});
+                             tags.value(4).toString(), {}, typeId});
     }
     return details;
 }
@@ -781,8 +781,7 @@ QList<TagOption> WorkRepository::tagOptions() const
         options.append({record.id, displayName,
                         record.typeName.isEmpty()
                             ? QCoreApplication::translate("Darkeye", "未分类") : record.typeName,
-                        record.color, record.detail,
-                        record.groupId ? QString::number(*record.groupId) : QString(), aliases,
+                        record.color, record.detail, aliases,
                         record.typeId});
     }
     return options;

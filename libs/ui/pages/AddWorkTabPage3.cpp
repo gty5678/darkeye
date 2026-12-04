@@ -36,8 +36,10 @@
 #include "services/ImageFetchService.h"
 #include "services/LlmTranslationService.h"
 
+#include <QAbstractItemView>
 #include <QActionGroup>
 #include <QComboBox>
+#include <QCompleter>
 #include <QDebug>
 #include <QDir>
 #include <QFile>
@@ -320,10 +322,22 @@ void AddWorkTabPage3::lazyLoad()
     m_maker = new DesignComboBox(this);
     m_label = new DesignComboBox(this);
     m_series = new DesignComboBox(this);
+    m_maker->setProperty("workControlId", QStringLiteral("WorkMakerInput"));
+    m_label->setProperty("workControlId", QStringLiteral("WorkLabelInput"));
+    m_series->setProperty("workControlId", QStringLiteral("WorkSeriesInput"));
     // Keep long reference names from determining the combo box width.  The
     // Python fields have no explicit minimum width, so the dock decides it.
     for (QComboBox *combo : {m_maker, m_label, m_series})
     {
+        combo->setEditable(true);
+        combo->setInsertPolicy(QComboBox::NoInsert);
+        combo->completer()->setCompletionMode(QCompleter::PopupCompletion);
+        combo->completer()->setFilterMode(Qt::MatchContains);
+        combo->completer()->popup()->setObjectName(QStringLiteral("DesignComboBoxPopup"));
+        connect(combo->lineEdit(), &QLineEdit::editingFinished, this, [combo] {
+            // Discard a search that did not change the selected reference.
+            combo->setEditText(combo->itemText(combo->currentIndex()));
+        });
         combo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
         combo->setMinimumContentsLength(0);
         combo->setMinimumHeight(kFormControlMinimumHeight);

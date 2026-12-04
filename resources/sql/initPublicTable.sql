@@ -102,11 +102,10 @@ CREATE TABLE IF NOT EXISTS prefix_maker_relation(--番号前缀与片商的对�
 CREATE TABLE IF NOT EXISTS "tag" (--标签表
     tag_id INTEGER PRIMARY KEY AUTOINCREMENT, --主键
     tag_name TEXT UNIQUE NOT NULL,
-    tag_type_id INTEGER, -- 可选：如“主题”“体位”“制服”“剧情”分类，有的分类是互斥，有的是多选，比如体位是多选
+    tag_type_id INTEGER, -- 可选的标签分类
 	color TEXT DEFAULT '#cccccc',  -- 存 hex 颜色码（推荐）
 	redirect_tag_id INTEGER, -- 自引用外键，解决tag的重定向问题
 	detail TEXT,  --详细说明
-	group_id INTEGER,   --互斥组标记
     name_language TEXT CHECK (name_language IN ('zh_CN', 'zh_TW', 'ja', 'ko')),
 	FOREIGN KEY (redirect_tag_id) REFERENCES tag(tag_id),
 	FOREIGN KEY (tag_type_id) REFERENCES tag_type(tag_type_id)

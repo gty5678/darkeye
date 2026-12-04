@@ -70,6 +70,8 @@ public:
     // 1 recorded works, and 2 recorded works weighted by record count.
     [[nodiscard]] QVector<WeightedChartValue> workActressAges(
         int scope, QString *errorMessage = nullptr) const;
+    [[nodiscard]] QVector<WeightedChartValue> workActressAges(
+        const QSet<qint64> &workIds, QString *errorMessage = nullptr) const;
     [[nodiscard]] QVector<WeightedChartValue> actressHeights(
         int scope, QString *errorMessage = nullptr) const;
     [[nodiscard]] QVector<WeightedChartValue> actressDebutAges(
@@ -93,6 +95,8 @@ public:
     [[nodiscard]] QVector<QDate> workAddedDates(QString *errorMessage = nullptr) const;
 
 private:
+    [[nodiscard]] QVector<WeightedChartValue> workActressAges(
+        int scope, const QSet<qint64> *workIds, QString *errorMessage) const;
     [[nodiscard]] QVector<ChartValue> workReleaseYears(
         int scope, const QSet<qint64> *workIds, QString *errorMessage) const;
 

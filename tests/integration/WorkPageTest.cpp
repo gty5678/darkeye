@@ -118,6 +118,7 @@ class WorkPageTest final : public QObject
     void droppingOriginalAfterSaveDoesNotEnableModifyAction();
     void addWorkBasicInfoSerialMatchesPythonBehavior();
     void editorCompletesExistingDirectorsAndRefreshes();
+    void editorSearchesAndSavesWorkReferences();
     void addWorkBasicInfoKeepsRowsHorizontalWhenNarrow();
     void editorAutomaticallySavesLayoutWithoutSettings();
     void workEditorSavesLocalizedTextSeparately();
@@ -670,7 +671,7 @@ void WorkPageTest::groupsAndSelectsTags()
 {
     const QList<darkeye::TagOption> tags{
         {1, QStringLiteral("标签甲"), QStringLiteral("类型一"), QStringLiteral("#336699"),
-         QStringLiteral("说明甲"), {}, {QStringLiteral("旧标签甲")}},
+         QStringLiteral("说明甲"), {QStringLiteral("旧标签甲")}},
         {2, QStringLiteral("标签乙"), QStringLiteral("类型二"), QStringLiteral("#663399"),
          QStringLiteral("说明乙")}};
     QWidget selectorHost;
@@ -793,13 +794,12 @@ void WorkPageTest::groupsAndSelectsTags()
 void WorkPageTest::tagSelectorMatchesPythonGeometryAndNavigation()
 {
     QList<darkeye::TagOption> tags{
-        {1, QStringLiteral("甲"), QStringLiteral("类型一"), QStringLiteral("#ff0000"), {}, QStringLiteral("互斥")},
-        {2, QStringLiteral("乙"), QStringLiteral("类型一"), QStringLiteral("#ff0000"), {}, QStringLiteral("互斥")},
+        {1, QStringLiteral("甲"), QStringLiteral("类型一"), QStringLiteral("#ff0000")},
+        {2, QStringLiteral("乙"), QStringLiteral("类型一"), QStringLiteral("#ff0000")},
         {3, QStringLiteral("丙"), QStringLiteral("类型二"), QStringLiteral("#ff0000")}};
     for (int i = 4; i < 60; ++i)
         tags.append({i, QStringLiteral("较长的标签%1").arg(i), QStringLiteral("类型一"), QStringLiteral("#ff0000")});
     darkeye::WorkTagSelector selector(tags);
-    selector.setMutexCheckEnabled(false); // Python's tag management allows batch selection of conflicting tags.
     selector.resize(selector.width(), 220);
     selector.show();
     QTest::qWait(20);
@@ -1121,6 +1121,66 @@ void WorkPageTest::editorCompletesExistingDirectorsAndRefreshes()
     editor.refreshCompletions();
     QTRY_VERIFY(director->items().contains(work.director));
     QCOMPARE(director->text(), QStringLiteral("Unsaved director"));
+}
+
+void WorkPageTest::editorSearchesAndSavesWorkReferences()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    darkeye::SqliteConnection connection;
+    QString errorMessage;
+    QVERIFY(connection.open(directory.filePath(QStringLiteral("public.db")), false, &errorMessage));
+    QVERIFY(darkeye::SchemaManager::initializeEmptyDatabase(
+        connection, darkeye::DatabaseKind::Public, &errorMessage));
+
+    QSqlQuery seed(connection.database());
+    QVERIFY(seed.exec(QStringLiteral("INSERT INTO maker(maker_id,jp_name) VALUES(900001,'Example Studio')")));
+    QVERIFY(seed.exec(QStringLiteral("INSERT INTO label(label_id,jp_name) VALUES(900001,'Example Label')")));
+    QVERIFY(seed.exec(QStringLiteral("INSERT INTO series(series_id,jp_name) VALUES(900001,'Example Series')")));
+
+    darkeye::WorkRepository repository(connection.database());
+    darkeye::Work work;
+    work.serialNumber = QStringLiteral("DEMO-001");
+    const auto workId = repository.insertComplete(work, {}, {}, {}, &errorMessage);
+    QVERIFY2(workId.has_value(), qPrintable(errorMessage));
+
+    darkeye::ThemeService themes(*qApp);
+    darkeye::CrawlerScheduler scheduler(QUrl(QStringLiteral("http://127.0.0.1:56790/api/v1/work")));
+    darkeye::AddWorkTabPage3 editor(connection.database(), themes, scheduler);
+    QVERIFY(editor.loadWork(*workId));
+
+    for (const QString &control : {QStringLiteral("WorkMakerInput"),
+                                  QStringLiteral("WorkLabelInput"),
+                                  QStringLiteral("WorkSeriesInput")})
+    {
+        auto *combo = findWorkControl<QComboBox>(&editor, control);
+        QVERIFY(combo != nullptr);
+        QVERIFY(combo->isEditable());
+        auto *completer = combo->completer();
+        QVERIFY(completer != nullptr);
+        combo->setEditText(QStringLiteral("AMPLE"));
+        completer->setCompletionPrefix(combo->currentText());
+        QCOMPARE(completer->completionCount(), 1);
+        QVERIFY(QMetaObject::invokeMethod(completer, "activated",
+                                         Q_ARG(QModelIndex, completer->currentIndex())));
+        QCOMPARE(combo->currentData().toLongLong(), 900001);
+
+        const QString selectedName = combo->currentText();
+        combo->setEditText(QStringLiteral("Unmatched search"));
+        QVERIFY(QMetaObject::invokeMethod(combo->lineEdit(), "editingFinished"));
+        QCOMPARE(combo->currentText(), selectedName);
+        QCOMPARE(combo->currentData().toLongLong(), 900001);
+    }
+
+    auto *save = editor.findChild<QPushButton *>(QStringLiteral("WorkSaveButton"));
+    QVERIFY(save != nullptr);
+    QVERIFY(save->isEnabled());
+    save->click();
+    const auto saved = repository.findById(*workId, &errorMessage);
+    QVERIFY2(saved.has_value(), qPrintable(errorMessage));
+    QCOMPARE(saved->makerId, std::optional<qint64>(900001));
+    QCOMPARE(saved->labelId, std::optional<qint64>(900001));
+    QCOMPARE(saved->seriesId, std::optional<qint64>(900001));
 }
 
 void WorkPageTest::loadingCrLfStoriesDoesNotMarkWorkModified()

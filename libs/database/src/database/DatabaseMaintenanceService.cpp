@@ -185,6 +185,8 @@ DatabaseMaintenanceResult DatabaseMaintenanceService::restoreBackup(QSqlDatabase
         if (!addedColumns.isEmpty() || hasSingleName) {
             auto expected = tableColumns(database, QStringLiteral("main"), table);
             auto source = tableColumns(database, QStringLiteral("restore_source"), table);
+            if (table == QStringLiteral("tag") && !expected.contains(QStringLiteral("group_id")))
+                source.removeAll(QStringLiteral("group_id"));
             const bool hasLegacyChineseName = hasSingleName && !expected.contains(QStringLiteral("cn_name"))
                 && source.removeAll(QStringLiteral("cn_name")) > 0;
             if (table == QStringLiteral("tag_type"))

@@ -10,6 +10,7 @@
 [![README · 日本語][badge-readme-ja]](README.md)
 [![README · 简体中文][badge-readme-zh-CN]](README.CN.md)
 [![README · 繁體中文][badge-readme-zh-TW]](README.zh-TW.md)
+[![README · 한국어][badge-readme-ko]](README.ko.md)
 
 
 ![Qt 6.12.0][badge-qt]
@@ -37,7 +38,7 @@
 <p align="center">
   <a href="#download">ダウンロードと利用</a> •
   <a href="#compliance">適法利用に関する声明</a> •
-  <a href="#features">機能</a> •
+  <a href="#features">DarkEye を選ぶ理由</a> •
   <a href="#screenshots">画面プレビュー</a> •
   <a href="#privacy">プライバシーとデータ</a> •
   <a href="#migration">移行とインポート</a> •
@@ -129,41 +130,16 @@
 
 <a id="features"></a>
 
-## 機能
+## DarkEye を選ぶ理由
 
-### 実装済み
-
-| **機能** | **説明** | **状態** |
-| -------- | -------- | -------- |
-| **データ管理** | メディア項目・人物・タグなどの基本データの追加・削除・検索・編集 | ✅ |
-| **個人記録** | カスタム記録項目の手動追加と CRUD | ✅ |
-| **分析・チャート** | 分析チャート・データ表示（一部未完了） | ✅ |
-| **実物風 DVD ボックス陳列** | 実物風 DVD の陳列とコレクション体験 | ✅ |
-| **絞り込み・フィルター表示** | 作品の絞り込み画面 | ✅ |
-| **ブラウザ拡張** | Chrome / Edge / Firefox 用拡張、没入型の取得、複数サイトでの対話的取得 | ✅ |
-| **簡易スクレイピング** | 取得可否と品質は対象サイトの公開方針とアクセスルールに依存。詳細はドキュメント参照 | ✅ |
-| **関連グラフ** | 関連の表示、約 1 万ノードで約 60 fps | ✅ |
-| **翻訳** | LLM 翻訳・ワンクリックで上書き翻訳 | ✅ |
-| **ローカル動画リンク** | ローカルに動画がある場合、DB にリンクできる | ✅ |
-| **バックアップ** | バックアップ機能、ローカル資料の保全と復元に利用 | ✅ |
-| **テーマ** | テーマ切替（3D シーンはライト／ダーク未完全対応） | ✅ |
-| **スクリーンショット** | 一部スクリーンショット、女優画面で C キー | ✅ |
-| **自動更新** | 更新の自動検知とダウンロード | ✅ |
-| **mdcz NFO インポート** | [mdcz](https://github.com/ShotHeadman/mdcz) の NFO インポート | ✅ |
-| **Jvedio NFO インポート** | Jvedio のデータエクスポート NFO（試験中） | ✅ |
-
-
-### 計画・進行中
-
-| **機能** | **説明** | **状態** |
-| -------- | -------- | -------- |
-| **NFO エクスポート** | 仕様の合意後に実装。ツールごとに実装差があり、データ項目も未整備 | 🔄 |
-
-長期ロードマップや細目は [**更新履歴とロードマップ**](docs/CHANGELOG.md) を参照（開発に合わせて更新され、確定スケジュールではありません）。
-
-- **AI / ツール連携**：CLI や対話などの検討（CHANGELOG の `3.x` ロードマップ）。
-- **同期・共有**：WebDAV、複数端末のバックアップ、UGC 的な情報連携など（`2.x`）。
-- **体験と基盤**：タグやグラフ、UI・エクスポート、クローラーと DB などの継続改善（`1.x`）。
+- 実物の DVD を並べるような感覚で、仮想コレクションを楽しめます。
+- 自由に構成できるワークスペースで、編集・検索・閲覧を切り替えられます。
+- 作品や女優などを軸に分析でき、関連する画面が連動します。
+- macOS と Windows に対応しています。
+- スクレイピング、翻訳、超解像処理、動画を開く機能を自由に組み合わせられます。
+- 上級ユーザーはデータを深く掘り下げられます。
+- データベースはすべてローカルに保存され、データは利用者自身が所有します。
+- 標準のインポート・エクスポートに対応し、ほかの管理ソフトから簡単に移行できます。
 
 ---
 
@@ -308,6 +284,7 @@ macOS（Apple Silicon）の依存ツール、Qt/vcpkg 設定、ビルド・起�
 [badge-readme-zh-CN]: https://img.shields.io/badge/README%20%C2%B7%20%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-555555?style=for-the-badge
 [badge-readme-zh-TW]: https://img.shields.io/badge/README%20%C2%B7%20%E7%B9%81%E9%AB%94%E4%B8%AD%E6%96%87-555555?style=for-the-badge
 [badge-readme-ja]: https://img.shields.io/badge/README%20%C2%B7%20%E6%97%A5%E6%9C%AC%E8%AA%9E-2ea44f?style=for-the-badge
+[badge-readme-ko]: https://img.shields.io/badge/README%20%C2%B7%20%ED%95%9C%EA%B5%AD%EC%96%B4-555555?style=for-the-badge
 [badge-qt]: https://img.shields.io/badge/Qt-6.12.0-41CD52?logo=qt&logoColor=white
 [badge-cpp]: https://img.shields.io/badge/C%2B%2B-20-00599C?logo=cplusplus
 [badge-cmake]: https://img.shields.io/badge/CMake-3.25%2B-064F8C?logo=cmake&logoColor=white

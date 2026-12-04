@@ -67,7 +67,6 @@ QList<TagOption> toTagOptions(const QList<TagRecord> &records)
         option.typeId = record.typeId;
         option.color = record.color;
         option.detail = record.detail;
-        option.mutexGroup = record.groupId.has_value() ? QString::number(*record.groupId) : QString();
         option.aliases = record.aliases;
         if (option.name != record.name)
         {
@@ -208,7 +207,6 @@ void TagManagementWidget::buildUi()
     m_tagSelector = new WorkTagSelector({}, &m_themes, this);
     m_tagSelector->setSelectedColumnLayout(WorkTagSelector::SelectedColumnLayout::ThreeColumns);
     m_tagSelector->useResponsiveLayout(400);
-    m_tagSelector->setMutexCheckEnabled(false);
     m_tagSelector->setLoader(
         [this]
         {

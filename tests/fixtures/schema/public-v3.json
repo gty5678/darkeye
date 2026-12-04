@@ -794,15 +794,6 @@
                     "cid": 6,
                     "default": null,
                     "hidden": 0,
-                    "name": "group_id",
-                    "notNull": false,
-                    "primaryKey": 0,
-                    "type": "INTEGER"
-                },
-                {
-                    "cid": 7,
-                    "default": null,
-                    "hidden": 0,
                     "name": "name_language",
                     "notNull": false,
                     "primaryKey": 0,
@@ -859,7 +850,7 @@
                 }
             ],
             "name": "tag",
-            "sql": "CREATE TABLE \"tag\" (--标签表\n    tag_id INTEGER PRIMARY KEY AUTOINCREMENT, --主键\n    tag_name TEXT UNIQUE NOT NULL,\n    tag_type_id INTEGER, -- 可选：如“主题”“体位”“制服”“剧情”分类，有的分类是互斥，有的是多选，比如体位是多选\n\tcolor TEXT DEFAULT '#cccccc',  -- 存 hex 颜色码（推荐）\n\tredirect_tag_id INTEGER, -- 自引用外键，解决tag的重定向问题\n\tdetail TEXT,  --详细说明\n\tgroup_id INTEGER,   --互斥组标记\n    name_language TEXT CHECK (name_language IN ('zh_CN', 'zh_TW', 'ja', 'ko')),\n\tFOREIGN KEY (redirect_tag_id) REFERENCES tag(tag_id),\n\tFOREIGN KEY (tag_type_id) REFERENCES tag_type(tag_type_id)\n)",
+            "sql": "CREATE TABLE \"tag\" (--标签表\n    tag_id INTEGER PRIMARY KEY AUTOINCREMENT, --主键\n    tag_name TEXT UNIQUE NOT NULL,\n    tag_type_id INTEGER, -- 可选的标签分类\n\tcolor TEXT DEFAULT '#cccccc',  -- 存 hex 颜色码（推荐）\n\tredirect_tag_id INTEGER, -- 自引用外键，解决tag的重定向问题\n\tdetail TEXT,  --详细说明\n    name_language TEXT CHECK (name_language IN ('zh_CN', 'zh_TW', 'ja', 'ko')),\n\tFOREIGN KEY (redirect_tag_id) REFERENCES tag(tag_id),\n\tFOREIGN KEY (tag_type_id) REFERENCES tag_type(tag_type_id)\n)",
             "table": "tag",
             "type": "table"
         },

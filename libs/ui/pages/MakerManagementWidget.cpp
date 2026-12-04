@@ -1,7 +1,7 @@
 #include "ui/pages/MakerManagementWidget.h"
 #include "ui/pages/PageScrollArea.h"
+#include "ui/dialogs/ReferenceRedirectDialog.h"
 
-#include "darkeye_ui/components/DesignButton.h"
 #include "darkeye_ui/components/DesignComboBox.h"
 #include "darkeye_ui/components/DesignInput.h"
 #include "darkeye_ui/components/DesignLabel.h"
@@ -77,56 +77,6 @@ public:
 
 private:
     const QList<ReferenceRecord> &m_makers;
-};
-
-class MakerRedirectDialog final : public QDialog
-{
-public:
-    MakerRedirectDialog(const QList<ReferenceRecord> &makers, qint64 selectedSourceId,
-                        QWidget *parent)
-        : QDialog(parent)
-    {
-        setWindowTitle(QCoreApplication::translate("Darkeye", "重定向片商"));
-        setModal(true);
-        setMinimumWidth(620);
-
-        auto *layout = new QVBoxLayout(this);
-        auto *form = new QFormLayout;
-        m_source = new DesignComboBox(this);
-        m_target = new DesignComboBox(this);
-        m_source->addItem(QCoreApplication::translate("Darkeye", "请选择被重定向片商"), QVariant());
-        m_target->addItem(QCoreApplication::translate("Darkeye", "请选择保留片商"), QVariant());
-        for (const ReferenceRecord &maker : makers)
-        {
-            const QString name = maker.japaneseName.trimmed();
-            const QString displayName = QStringLiteral("%1 (#%2)").arg(name).arg(maker.id);
-            m_source->addItem(displayName, maker.id);
-            m_target->addItem(displayName, maker.id);
-        }
-        m_source->setCurrentIndex(qMax(0, m_source->findData(selectedSourceId)));
-        form->addRow(QCoreApplication::translate("Darkeye", "被重定向片商"), m_source);
-        form->addRow(QCoreApplication::translate("Darkeye", "保留片商"), m_target);
-        layout->addLayout(form);
-
-        auto *buttons = new QHBoxLayout;
-        buttons->addStretch();
-        auto *confirmButton = new DesignButton(QCoreApplication::translate("Darkeye", "确定"), this);
-        confirmButton->setVariant(QStringLiteral("primary"));
-        auto *cancelButton = new DesignButton(QCoreApplication::translate("Darkeye", "取消"), this);
-        buttons->addWidget(confirmButton);
-        buttons->addWidget(cancelButton);
-        layout->addLayout(buttons);
-
-        connect(confirmButton, &QPushButton::clicked, this, &QDialog::accept);
-        connect(cancelButton, &QPushButton::clicked, this, &QDialog::reject);
-    }
-
-    [[nodiscard]] qint64 sourceId() const { return m_source->currentData().toLongLong(); }
-    [[nodiscard]] qint64 targetId() const { return m_target->currentData().toLongLong(); }
-
-private:
-    QComboBox *m_source = nullptr;
-    QComboBox *m_target = nullptr;
 };
 
 } // namespace
@@ -697,7 +647,8 @@ void MakerManagementWidget::removeCurrent()
 
 void MakerManagementWidget::redirectMaker()
 {
-    MakerRedirectDialog dialog(m_makers, m_currentMakerId, this);
+    ReferenceRedirectDialog dialog(QCoreApplication::translate("Darkeye", "片商"),
+                                   m_makers, m_currentMakerId, this);
     if (dialog.exec() != QDialog::Accepted)
         return;
 

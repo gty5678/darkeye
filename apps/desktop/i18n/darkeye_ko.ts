@@ -8,34 +8,6 @@
         <translation>즐겨찾기 범위는 여배우 검색에만 적용됩니다</translation>
     </message>
     <message>
-        <source>动态集合</source>
-        <translation>동적 컬렉션</translation>
-    </message>
-    <message>
-        <source>保存当前筛选为动态集合</source>
-        <translation>현재 필터를 동적 컬렉션으로 저장</translation>
-    </message>
-    <message>
-        <source>集合名称</source>
-        <translation>컬렉션 이름</translation>
-    </message>
-    <message>
-        <source>无法保存动态集合</source>
-        <translation>동적 컬렉션을 저장할 수 없습니다</translation>
-    </message>
-    <message>
-        <source>删除动态集合</source>
-        <translation>동적 컬렉션 삭제</translation>
-    </message>
-    <message>
-        <source>删除动态集合「%1」？</source>
-        <translation>동적 컬렉션 ‘%1’을 삭제하시겠습니까?</translation>
-    </message>
-    <message>
-        <source>无法删除动态集合</source>
-        <translation>동적 컬렉션을 삭제할 수 없습니다</translation>
-    </message>
-    <message>
         <source>包含全部所选标签</source>
         <translation>선택한 태그 모두 포함</translation>
     </message>
@@ -180,10 +152,6 @@
         <translation>통계</translation>
     </message>
     <message>
-        <source>全局关系图</source>
-        <translation>전체 관계도</translation>
-    </message>
-    <message>
         <source>暗黑界知识库</source>
         <translation>AV 지식 베이스</translation>
     </message>
@@ -220,8 +188,8 @@
         <translation>개인 기록 히트맵</translation>
     </message>
     <message>
-        <source>局部关系图</source>
-        <translation>개별 관계도</translation>
+        <source>动态关系图</source>
+        <translation>동적 관계도</translation>
     </message>
     <message>
         <source>作品时间轴</source>
@@ -1516,14 +1484,6 @@
         <translation>태그 새로 고침</translation>
     </message>
     <message>
-        <source>标签冲突</source>
-        <translation>태그 충돌</translation>
-    </message>
-    <message>
-        <source>标签 &lt;b&gt;&apos;%1&apos;&lt;/b&gt; 与已选标签 &lt;b&gt;&apos;%2&apos;&lt;/b&gt; 互斥！&lt;br&gt;&lt;br&gt;请先移除冲突标签再添加。</source>
-        <translation>태그 &lt;b&gt;‘%1’&lt;/b&gt;은 선택된 태그 &lt;b&gt;‘%2’&lt;/b&gt;와 함께 사용할 수 없습니다.&lt;br&gt;&lt;br&gt;충돌하는 태그를 먼저 제거하세요.</translation>
-    </message>
-    <message>
         <source>找到 %1 个结果</source>
         <translation>결과 %1개를 찾았습니다</translation>
     </message>
@@ -2178,10 +2138,6 @@
     <message>
         <source>正在生成力导向图...</source>
         <translation>힘 지향 그래프를 생성하는 중…</translation>
-    </message>
-    <message>
-        <source>仅显示收藏作品图</source>
-        <translation>즐겨찾기 작품만 표시</translation>
     </message>
     <message>
         <source>关系图设置</source>

@@ -58,7 +58,6 @@ class WorkTagSelector final : public QWidget
     void setSelectedColumnLayout(SelectedColumnLayout selectedLayout);
     void useResponsiveLayout(int availableMaximum = 700);
     void setLoader(Loader loader);
-    void setMutexCheckEnabled(bool enabled) { m_mutexCheckEnabled = enabled; }
     void reloadTags();
 
   signals:
@@ -98,7 +97,6 @@ class WorkTagSelector final : public QWidget
     IconButton *m_searchNext = nullptr;
     int m_selectedColumns = 3;
     bool m_updating = false;
-    bool m_mutexCheckEnabled = true;
     QList<qint64> m_searchMatches;
     int m_searchIndex = -1;
     Loader m_loader;

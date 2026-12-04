@@ -26,8 +26,7 @@ public:
     explicit WorkPage(
         QSqlDatabase database, ThemeService &themeService,
         QString coverDirectory = {}, QSqlDatabase privateDatabase = {},
-        QWidget *parent = nullptr, WorkFilter *filter = nullptr,
-        std::optional<WorkQuery> savedQuery = std::nullopt);
+        QWidget *parent = nullptr, WorkFilter *filter = nullptr);
     ~WorkPage() override;
 
     void refresh();
@@ -53,8 +52,6 @@ private:
     QSqlDatabase m_database;
     WorkQueryService m_queries;
     QString m_coverDirectory;
-    std::optional<WorkQuery> m_savedQuery;
-    WorkQueryContext m_savedQueryContext;
     WorkFilter *m_filter;
     std::optional<WorkSearch> m_appliedSearch;
     std::optional<QSet<qint64>> m_filteredWorkIds;

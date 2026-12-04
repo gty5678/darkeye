@@ -66,6 +66,7 @@ void SchemaManagerTest::initializesAndValidatesPublicDatabase()
     QCOMPARE(connection.schemaVersion(), QStringLiteral("3"));
     QVERIFY(connection.database().tables(QSql::Tables).contains(QStringLiteral("work")));
     QVERIFY(connection.database().tables(QSql::Views).contains(QStringLiteral("v_work_all_info")));
+    QVERIFY(!darkeye::SchemaManager::needsTagGroupRemoval(connection));
 
     QSqlQuery contentCountQuery(connection.database());
     QVERIFY(contentCountQuery.exec(QStringLiteral("SELECT COUNT(*) FROM tag")));
@@ -253,8 +254,26 @@ void SchemaManagerTest::migratesPublicV2AndRestoresLegacyBackup()
     const auto actorRows = nameRows(actorNames);
     QVERIFY(!actressRows.isEmpty());
     QVERIFY(!actorRows.isEmpty());
+    QVERIFY(SchemaManager::needsTagGroupRemoval(connection));
+    QSqlQuery tags(connection.database());
+    QVERIFY(tags.exec(QStringLiteral(
+        "INSERT INTO tag(tag_id, tag_name, group_id) VALUES(900001, '测试标签', 7)")));
+    QVERIFY(tags.exec(QStringLiteral(
+        "INSERT INTO tag(tag_id, tag_name, redirect_tag_id, group_id) "
+        "VALUES(900002, '测试别名', 900001, 7)")));
+    QVERIFY(tags.exec(QStringLiteral(
+        "INSERT INTO work_tag_relation(work_id, tag_id) VALUES(1, 900001)")));
     QVERIFY2(SchemaManager::migrateToCurrent(connection, DatabaseKind::Public, &error), qPrintable(error));
     QCOMPARE(connection.schemaVersion(), QStringLiteral("3"));
+    QVERIFY(!SchemaManager::needsTagGroupRemoval(connection));
+    QVERIFY(tags.exec(QStringLiteral(
+        "SELECT tag.tag_name, alias.tag_name FROM work_tag_relation "
+        "JOIN tag USING(tag_id) JOIN tag AS alias ON alias.redirect_tag_id=tag.tag_id "
+        "WHERE work_id=1 AND tag.tag_id=900001")));
+    QVERIFY(tags.next());
+    QCOMPARE(tags.value(0).toString(), QStringLiteral("测试标签"));
+    QCOMPARE(tags.value(1).toString(), QStringLiteral("测试别名"));
+    tags.finish();
     QVERIFY(!SchemaManager::needsTagTypeLanguageUpgrade(connection));
     QVERIFY(!SchemaManager::needsMakerNameUpgrade(connection));
     QVERIFY(!SchemaManager::needsLabelNameUpgrade(connection));
@@ -325,7 +344,6 @@ void SchemaManagerTest::migratesPublicV2AndRestoresLegacyBackup()
     QCOMPARE(nameRows(actorNames), actorRows);
 
     QVERIFY(!SchemaManager::needsTagLanguageUpgrade(connection));
-    QSqlQuery tags(connection.database());
     QVERIFY(tags.exec(QStringLiteral("UPDATE tag SET name_language='ja' WHERE tag_id=1")));
 
     const auto restored = darkeye::DatabaseMaintenanceService::restoreBackup(connection.database(), fixture);
@@ -348,6 +366,7 @@ void SchemaManagerTest::migratesPublicV2AndRestoresLegacyBackup()
     QVERIFY(covers.value(1).isNull());
     covers.finish();
     QVERIFY2(SchemaManager::validateCurrentSchema(connection, DatabaseKind::Public, &error), qPrintable(error));
+    QVERIFY(!SchemaManager::needsTagGroupRemoval(connection));
     QCOMPARE(nameRows(actressNames), actressRows);
     QCOMPARE(nameRows(actorNames), actorRows);
 }
@@ -428,6 +447,17 @@ void SchemaManagerTest::completesPartiallyUpgradedPublicV3()
     QVERIFY(!SchemaManager::needsMakerNameUpgrade(connection));
     QVERIFY(query.exec(QStringLiteral("SELECT jp_name FROM maker WHERE jp_name='旧版 v3 片商'")));
     QVERIFY(query.next());
+    query.finish();
+
+    QVERIFY(query.exec(QStringLiteral("ALTER TABLE tag ADD COLUMN group_id INTEGER")));
+    QVERIFY(query.exec(QStringLiteral("UPDATE tag SET group_id=7, name_language='ja' WHERE tag_id=1")));
+    QVERIFY(SchemaManager::needsTagGroupRemoval(connection));
+    QVERIFY2(SchemaManager::migrateToCurrent(connection, DatabaseKind::Public, &error), qPrintable(error));
+    QVERIFY(!SchemaManager::needsTagGroupRemoval(connection));
+    QCOMPARE(connection.schemaVersion(), QStringLiteral("3"));
+    QVERIFY(query.exec(QStringLiteral("SELECT name_language FROM tag WHERE tag_id=1")));
+    QVERIFY(query.next());
+    QCOMPARE(query.value(0).toString(), QStringLiteral("ja"));
 }
 
 void SchemaManagerTest::migratesPrivateV1DataToV11()

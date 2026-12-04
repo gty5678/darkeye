@@ -8,34 +8,6 @@
         <translation>お気に入りの範囲は女優検索にのみ適用できます</translation>
     </message>
     <message>
-        <source>动态集合</source>
-        <translation>動的コレクション</translation>
-    </message>
-    <message>
-        <source>保存当前筛选为动态集合</source>
-        <translation>現在の絞り込みを動的コレクションとして保存</translation>
-    </message>
-    <message>
-        <source>集合名称</source>
-        <translation>コレクション名</translation>
-    </message>
-    <message>
-        <source>无法保存动态集合</source>
-        <translation>動的コレクションを保存できません</translation>
-    </message>
-    <message>
-        <source>删除动态集合</source>
-        <translation>動的コレクションを削除</translation>
-    </message>
-    <message>
-        <source>删除动态集合「%1」？</source>
-        <translation>動的コレクション「%1」を削除しますか？</translation>
-    </message>
-    <message>
-        <source>无法删除动态集合</source>
-        <translation>動的コレクションを削除できません</translation>
-    </message>
-    <message>
         <source>包含全部所选标签</source>
         <translation>選択したタグをすべて含む</translation>
     </message>
@@ -180,10 +152,6 @@
         <translation>統計</translation>
     </message>
     <message>
-        <source>全局关系图</source>
-        <translation>全体の関係図</translation>
-    </message>
-    <message>
         <source>暗黑界知识库</source>
         <translation>AV ナレッジベース</translation>
     </message>
@@ -220,8 +188,8 @@
         <translation>個人記録のヒートマップ</translation>
     </message>
     <message>
-        <source>局部关系图</source>
-        <translation>個別の関係図</translation>
+        <source>动态关系图</source>
+        <translation>動的な関係図</translation>
     </message>
     <message>
         <source>作品时间轴</source>
@@ -1516,14 +1484,6 @@
         <translation>タグを再読み込み</translation>
     </message>
     <message>
-        <source>标签冲突</source>
-        <translation>タグの競合</translation>
-    </message>
-    <message>
-        <source>标签 &lt;b&gt;&apos;%1&apos;&lt;/b&gt; 与已选标签 &lt;b&gt;&apos;%2&apos;&lt;/b&gt; 互斥！&lt;br&gt;&lt;br&gt;请先移除冲突标签再添加。</source>
-        <translation>タグ &lt;b&gt;「%1」&lt;/b&gt; と選択済みのタグ &lt;b&gt;「%2」&lt;/b&gt; は併用できません。&lt;br&gt;&lt;br&gt;競合するタグを外してから追加してください。</translation>
-    </message>
-    <message>
         <source>找到 %1 个结果</source>
         <translation>%1 件の結果が見つかりました</translation>
     </message>
@@ -2178,10 +2138,6 @@
     <message>
         <source>正在生成力导向图...</source>
         <translation>力指向グラフを生成しています…</translation>
-    </message>
-    <message>
-        <source>仅显示收藏作品图</source>
-        <translation>お気に入り作品のみを表示</translation>
     </message>
     <message>
         <source>关系图设置</source>

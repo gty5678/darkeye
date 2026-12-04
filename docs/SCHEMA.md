@@ -153,7 +153,6 @@ SQLite要设置utf8
 | color | TEXT | DEFAULT '#cccccc' | 颜色（hex） |
 | redirect_tag_id | INTEGER | FK → tag | 重定向目标 tag_id |
 | detail | TEXT | | 说明 |
-| group_id | INTEGER | | 互斥组标记 |
 
 ---
 

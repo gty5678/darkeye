@@ -10,6 +10,7 @@
 [![README · 日本語][badge-readme-ja]](README.md)
 [![README · 简体中文][badge-readme-zh-CN]](README.CN.md)
 [![README · 繁體中文][badge-readme-zh-TW]](README.zh-TW.md)
+[![README · 한국어][badge-readme-ko]](README.ko.md)
 
 ![Qt 6.12.0][badge-qt]
 ![C++][badge-cpp]
@@ -36,7 +37,7 @@
 <p align="center">
   <a href="#download">下載與使用</a> •
   <a href="#compliance">合法合規使用聲明</a> •
-  <a href="#features">特性</a> •
+  <a href="#features">為什麼選擇 DarkEye？</a> •
   <a href="#screenshots">介面預覽</a> •
   <a href="#privacy">隱私與資料</a> •
   <a href="#migration">遷移與匯入</a> •
@@ -128,42 +129,16 @@
 
 <a id="features"></a>
 
-## 特性
+## 為什麼選擇 DarkEye？
 
-### 已實現
-
-| **功能** | **說明** | **狀態** |
-| -------- | -------- | -------- |
-| **資料管理** | 媒體條目、人物與標籤等基礎資料增刪查改 | ✅ |
-| **個人記錄** | 自訂記錄條目的手動新增與增刪查改 | ✅ |
-| **分析與圖表** | 分析圖表與資料展示（仍有部分未完成功能） | ✅ |
-| **擬物化 DVD 盒子陳列** | 擬物化 DVD 陳列與收藏體驗 | ✅ |
-| **篩選過濾展示** | 篩選作品頁面 | ✅ |
-| **瀏覽器擴充功能** | Chrome / Edge / Firefox 擴充功能，支援沉浸式、互動式的多站點抓取 | ✅ |
-| **簡易抓取** | 可用性和品質取決於目標站點的公開政策及存取規則；詳見文件 | ✅ |
-| **關聯圖譜** | 檢視關聯；約 1 萬節點下約 60 幀 | ✅ |
-| **翻譯** | LLM 翻譯 + 一鍵覆蓋翻譯 | ✅ |
-| **本機影片連結** | 若本機已有影片，可將影片連結到資料庫 | ✅ |
-| **備份** | 備份系統，用於本機資料歸檔與還原 | ✅ |
-| **主題** | 主題切換（3D 場景尚不完全跟隨明／暗） | ✅ |
-| **螢幕截圖** | 部分介面支援截圖；女優頁面可按 C 鍵 | ✅ |
-| **自動更新** | 自動檢測並下載更新 | ✅ |
-| **mdcz NFO 匯入** | [mdcz](https://github.com/ShotHeadman/mdcz) NFO 匯入 | ✅ |
-| **Jvedio NFO 匯入** | Jvedio 資料匯出 NFO（測試中） | ✅ |
-
-
-### 計劃與推進中
-
-| **功能** | **說明** | **狀態** |
-| -------- | -------- | -------- |
-| **NFO 匯出** | 形成共識後開發；各工具實作不一，目前資料欄位仍不齊 | 🔄 |
-
-長期規劃與更多細項見 [**更新日誌與路線圖**](docs/CHANGELOG.md)（隨開發滾動更新，不代表固定排期）。
-
-- **AI / 工具整合**：探索 CLI 與互動式能力（CHANGELOG 的 `3.x` 路線圖）。
-- **同步與共享**：WebDAV、多端備份、UGC 式資訊協作等（`2.x`）。
-- **體驗與基礎設施**：持續改進標籤、圖譜、UI、匯出、抓取器與資料庫（`1.x`）。
-
+- 擬物化的 DVD 陳列，讓你像收藏實體 DVD 一樣整理虛擬收藏。
+- 自由配置工作區，在編輯、搜尋與瀏覽功能之間切換。
+- 以作品、女優等為核心進行分析，相關頁面可連動。
+- 支援 macOS 與 Windows。
+- 刮削、翻譯、超解析度與開啟影片等功能可自由組合。
+- 為資深使用者提供深入探索資料的體驗。
+- 資料庫完全儲存在本機，所有資料皆由使用者擁有。
+- 支援標準匯入與匯出，方便從其他管理軟體移轉。
 
 ---
 
@@ -307,6 +282,7 @@ macOS（Apple Silicon）所需工具、Qt/vcpkg 設定、編譯與啟動命令�
 [badge-readme-zh-CN]: https://img.shields.io/badge/README%20%C2%B7%20%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-555555?style=for-the-badge
 [badge-readme-zh-TW]: https://img.shields.io/badge/README%20%C2%B7%20%E7%B9%81%E9%AB%94%E4%B8%AD%E6%96%87-2ea44f?style=for-the-badge
 [badge-readme-ja]: https://img.shields.io/badge/README%20%C2%B7%20%E6%97%A5%E6%9C%AC%E8%AA%9E-555555?style=for-the-badge
+[badge-readme-ko]: https://img.shields.io/badge/README%20%C2%B7%20%ED%95%9C%EA%B5%AD%EC%96%B4-555555?style=for-the-badge
 [badge-qt]: https://img.shields.io/badge/Qt-6.12.0-41CD52?logo=qt&logoColor=white
 [badge-cpp]: https://img.shields.io/badge/C%2B%2B-20-00599C?logo=cplusplus
 [badge-cmake]: https://img.shields.io/badge/CMake-3.25%2B-064F8C?logo=cmake&logoColor=white

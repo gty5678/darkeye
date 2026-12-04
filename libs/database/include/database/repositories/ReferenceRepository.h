@@ -57,7 +57,6 @@ struct TagRecord final
     QString color = QStringLiteral("#cccccc");
     QString detail;
     std::optional<qint64> redirectTagId;
-    std::optional<qint64> groupId;
     QStringList aliases;
     QString nameLanguage;
     QMap<QString, QString> aliasLanguages;

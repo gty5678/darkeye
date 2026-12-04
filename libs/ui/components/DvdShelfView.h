@@ -31,11 +31,11 @@ public:
                           const QString &fanartDirectory, QWidget *parent = nullptr);
     void bindTheme(ThemeService &themes);
     void setWorks(const QList<WorkSummary> &works, bool preserveView = false);
-    void setFilterLinksEnabled(bool enabled);
     bool openWork(qint64 workId);
     void refreshCurrentFavorite();
     [[nodiscard]] qint64 currentWorkId() const;
     [[nodiscard]] qint64 focusedWorkId() const { return m_focusedWorkId; }
+    [[nodiscard]] qint64 graphWorkId() const;
     [[nodiscard]] bool isReturningToShelf() const;
     [[nodiscard]] qint64 expandedWorkId() const;
     [[nodiscard]] QSet<qint64> displayedWorkIds() const;
@@ -180,7 +180,6 @@ private:
     int m_coverTextWidth = 320;
     QString m_title, m_story, m_code, m_releaseDate, m_director, m_studio, m_label, m_series;
     QVariantList m_actresses, m_actors, m_tags;
-    bool m_filterLinksEnabled = true;
     qint64 m_makerId = -1, m_labelId = -1, m_seriesId = -1;
     bool m_favorited = false;
     bool m_hasLocalVideo = false;

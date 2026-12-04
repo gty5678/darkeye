@@ -67,9 +67,11 @@ def table_columns(connection: sqlite3.Connection, table: str) -> list[str]:
 
 def export_table(connection: sqlite3.Connection, table: str) -> list[str]:
     columns = table_columns(connection, table)
+    if table == "tag" and "group_id" in columns:
+        columns.remove("group_id")
     quoted_table = quote_identifier(table)
     quoted_columns = ", ".join(quote_identifier(column) for column in columns)
-    rows = connection.execute(f"SELECT * FROM {quoted_table}").fetchall()
+    rows = connection.execute(f"SELECT {quoted_columns} FROM {quoted_table}").fetchall()
 
     statements = [f"-- {table}: {len(rows)} row(s)"]
     for row in rows:

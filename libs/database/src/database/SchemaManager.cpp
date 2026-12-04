@@ -249,6 +249,11 @@ bool SchemaManager::needsTagLanguageUpgrade(const SqliteConnection &connection)
     return !connection.database().record(QStringLiteral("tag")).contains(QStringLiteral("name_language"));
 }
 
+bool SchemaManager::needsTagGroupRemoval(const SqliteConnection &connection)
+{
+    return connection.database().record(QStringLiteral("tag")).contains(QStringLiteral("group_id"));
+}
+
 bool SchemaManager::needsTagTypeLanguageUpgrade(const SqliteConnection &connection)
 {
     const auto columns = connection.database().record(QStringLiteral("tag_type"));
@@ -323,6 +328,7 @@ bool SchemaManager::migrateToCurrent(SqliteConnection &connection, DatabaseKind 
     const QString currentVersion = connection.schemaVersion(errorMessage).trimmed();
     const bool completePublicV3 = kind == DatabaseKind::Public && currentVersion == QStringLiteral("3")
         && (needsWorkV3Upgrade(connection) || needsTagLanguageUpgrade(connection)
+            || needsTagGroupRemoval(connection)
             || needsTagTypeLanguageUpgrade(connection) || needsMakerNameUpgrade(connection)
             || needsLabelNameUpgrade(connection));
     if (currentVersion == requiredVersion(kind) && !completePublicV3) {
@@ -355,6 +361,11 @@ bool SchemaManager::migrateToCurrent(SqliteConnection &connection, DatabaseKind 
             && !addColumn.exec(QStringLiteral(
                 "ALTER TABLE tag ADD COLUMN name_language TEXT CHECK (name_language IN ('zh_CN', 'zh_TW', 'ja', 'ko'))")))
             return setError(errorMessage, addColumn.lastError().text());
+        if (needsTagGroupRemoval(connection)) {
+            QSqlQuery dropColumn(connection.database());
+            if (!dropColumn.exec(QStringLiteral("ALTER TABLE tag DROP COLUMN group_id")))
+                return setError(errorMessage, dropColumn.lastError().text());
+        }
         if (needsTagTypeLanguageUpgrade(connection)) {
             const auto typeColumns = connection.database().record(QStringLiteral("tag_type"));
             for (const QString &column : tagTypeLanguageColumns()) {

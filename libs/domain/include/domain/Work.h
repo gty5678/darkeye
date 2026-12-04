@@ -78,7 +78,6 @@ struct TagOption final
     QString typeName;
     QString color;
     QString detail{};
-    QString mutexGroup{};
     QStringList aliases{};
     std::optional<qint64> typeId;
 };

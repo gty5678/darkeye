@@ -23,8 +23,7 @@ public:
     explicit ShelfPage(QSqlDatabase database, QSqlDatabase privateDatabase,
                        ThemeService &themeService,
                        QString coverDirectory = {}, QString fanartDirectory = {},
-                       QWidget *parent = nullptr, WorkFilter *filter = nullptr,
-                       std::optional<WorkQuery> savedQuery = std::nullopt);
+                       QWidget *parent = nullptr, WorkFilter *filter = nullptr);
 
     void refresh();
     void refreshFromWorkspace(bool tagsChanged, bool referencesChanged);
@@ -40,6 +39,7 @@ public:
     bool showWork(qint64 workId);
     [[nodiscard]] qint64 currentWorkId() const;
     [[nodiscard]] qint64 focusedWorkId() const;
+    [[nodiscard]] qint64 graphWorkId() const;
     [[nodiscard]] bool isReturningToShelf() const;
     [[nodiscard]] qint64 expandedWorkId() const;
     [[nodiscard]] QSet<qint64> filteredWorkIds() const;
@@ -65,7 +65,6 @@ private:
     ThemeService &m_themes;
     QString m_coverDirectory;
     QString m_fanartDirectory;
-    std::optional<WorkQuery> m_savedQuery;
     WorkFilter *m_filter;
     DvdShelfView *m_shelfView = nullptr;
 };

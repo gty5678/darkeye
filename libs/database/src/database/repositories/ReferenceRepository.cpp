@@ -444,7 +444,7 @@ QList<TagRecord> ReferenceRepository::listTags(QString *errorMessage, const QStr
     if (!query.exec(QStringLiteral(
             "SELECT tag.tag_id, tag.tag_name, tag.tag_type_id, "
             "COALESCE(tag_type.tag_type_name, ''), COALESCE(tag.color, '#cccccc'), "
-            "COALESCE(tag.detail, ''), tag.redirect_tag_id, tag.group_id, "
+            "COALESCE(tag.detail, ''), tag.redirect_tag_id, "
             "tag.name_language, tag_type.name_ja, tag_type.name_zh_tw, tag_type.name_ko FROM tag "
             "LEFT JOIN tag_type ON tag_type.tag_type_id=tag.tag_type_id "
             "WHERE tag.redirect_tag_id IS NULL "
@@ -464,16 +464,14 @@ QList<TagRecord> ReferenceRepository::listTags(QString *errorMessage, const QStr
         if (!query.value(2).isNull())
             record.typeId = query.value(2).toLongLong();
         const TagTypeRecord type{record.typeId.value_or(0), query.value(3).toString(), 0,
-                                 query.value(9).toString(), query.value(10).toString(),
-                                 query.value(11).toString()};
+                                 query.value(8).toString(), query.value(9).toString(),
+                                 query.value(10).toString()};
         record.typeName = type.displayName(typeLanguage);
         record.color = query.value(4).toString();
         record.detail = query.value(5).toString();
         if (!query.value(6).isNull())
             record.redirectTagId = query.value(6).toLongLong();
-        if (!query.value(7).isNull())
-            record.groupId = query.value(7).toLongLong();
-        record.nameLanguage = query.value(8).toString();
+        record.nameLanguage = query.value(7).toString();
         rootRows.insert(record.id, records.size());
         records.append(record);
     }
@@ -532,13 +530,12 @@ std::optional<qint64> ReferenceRepository::createTag(const TagRecord &record, QS
         return std::nullopt;
     }
     QSqlQuery query(m_database);
-    query.prepare(QStringLiteral("INSERT INTO tag(tag_name, tag_type_id, color, detail, group_id, name_language) "
-                                 "VALUES(?, ?, ?, ?, ?, NULLIF(?, ''))"));
+    query.prepare(QStringLiteral("INSERT INTO tag(tag_name, tag_type_id, color, detail, name_language) "
+                                 "VALUES(?, ?, ?, ?, NULLIF(?, ''))"));
     query.addBindValue(record.name.trimmed());
     query.addBindValue(record.typeId.has_value() ? QVariant(*record.typeId) : QVariant());
     query.addBindValue(record.color.trimmed());
     query.addBindValue(record.detail.trimmed());
-    query.addBindValue(record.groupId.has_value() ? QVariant(*record.groupId) : QVariant());
     query.addBindValue(record.nameLanguage);
     if (!query.exec())
     {
@@ -575,12 +572,11 @@ bool ReferenceRepository::updateTag(const TagRecord &record, QString *errorMessa
     }
     QSqlQuery query(m_database);
     query.prepare(QStringLiteral("UPDATE tag SET tag_name=?, tag_type_id=?, color=?, detail=?, "
-                                 "group_id=?, name_language=NULLIF(?, '') WHERE tag_id=? AND redirect_tag_id IS NULL"));
+                                 "name_language=NULLIF(?, '') WHERE tag_id=? AND redirect_tag_id IS NULL"));
     query.addBindValue(record.name.trimmed());
     query.addBindValue(record.typeId.has_value() ? QVariant(*record.typeId) : QVariant());
     query.addBindValue(record.color.trimmed());
     query.addBindValue(record.detail.trimmed());
-    query.addBindValue(record.groupId.has_value() ? QVariant(*record.groupId) : QVariant());
     query.addBindValue(record.nameLanguage);
     query.addBindValue(record.id);
     if (!query.exec() || query.numRowsAffected() == 0)

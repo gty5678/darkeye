@@ -2,7 +2,6 @@
 
 #include "darkeye_ui/theme/ThemeService.h"
 #include "darkeye_ui/components/StateToggleButton.h"
-#include "darkeye_ui/components/TokenControls.h"
 #include "graph/GraphManager.h"
 #include "graph_view/ForceViewRhiWidget.h"
 #include "graph_view/GraphViewWidget.h"
@@ -22,7 +21,7 @@
 namespace darkeye {
 
 ForceDirectPage::ForceDirectPage(ThemeService &themeService, graph::GraphManager &graphManager,
-                                 QWidget *parent, const settings::Paths *paths, bool localGraph)
+                                 QWidget *parent, const settings::Paths *paths)
     : LazyWidget(parent), m_themeService(themeService), m_graphManager(graphManager)
 {
     // QRhiWidget must already belong to the top-level widget tree when that
@@ -36,7 +35,7 @@ ForceDirectPage::ForceDirectPage(ThemeService &themeService, graph::GraphManager
     if (paths != nullptr) {
         m_graphView->setImageDirectories(paths->actressImageDirectory(), paths->workCoverDirectory());
         settings = new QSettings(paths->settingsFile(), QSettings::IniFormat, this);
-        settings->beginGroup(localGraph ? QStringLiteral("Graph/Local") : QStringLiteral("Graph/Global"));
+        settings->beginGroup(QStringLiteral("Graph/Local"));
     }
     layout->addWidget(m_graphView, 1);
 
@@ -53,20 +52,6 @@ ForceDirectPage::ForceDirectPage(ThemeService &themeService, graph::GraphManager
                 // cover through the next display refresh to avoid a black gap.
                 QTimer::singleShot(32, overlay, &QWidget::hide);
             });
-
-    if (!localGraph) {
-        m_favoriteOnly = new TokenCheckBox(QCoreApplication::translate("Darkeye", "仅显示收藏作品图"), this);
-        const auto key = QStringLiteral("FavoriteOnly");
-        m_favoriteOnly->setProperty("graphSetting", key);
-        m_favoriteOnly->setMinimumWidth(160);
-        connect(m_favoriteOnly, &TokenCheckBox::toggled, m_graphView,
-                &graph_view::GraphViewWidget::setFavoriteOnly);
-        if (settings != nullptr) {
-            m_favoriteOnly->setChecked(settings->value(key, false).toBool());
-            connect(m_favoriteOnly, &TokenCheckBox::toggled, this,
-                    [settings, key](bool enabled) { settings->setValue(key, enabled); });
-        }
-    }
 
     m_settingsButton = new StateToggleButton(QStringLiteral("settings"), QStringLiteral("x"),
                                               24, 32, &m_themeService, this);
@@ -139,13 +124,6 @@ void ForceDirectPage::updateOverlayGeometry()
         m_settingsPanel->move(width() - panelWidth - margin, margin);
         m_settingsPanel->raise();
         m_settingsButton->raise();
-    }
-    if (m_favoriteOnly != nullptr && m_favoriteOnly->isVisible()) {
-        const QSize toggleSize = m_favoriteOnly->sizeHint();
-        m_favoriteOnly->resize(toggleSize);
-        m_favoriteOnly->move(qMax(margin, width() - toggleSize.width() - margin),
-                             qMax(margin, height() - toggleSize.height() - margin));
-        m_favoriteOnly->raise();
     }
 }
 

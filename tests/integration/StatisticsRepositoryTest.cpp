@@ -33,11 +33,20 @@ private slots:
     void reproducesOverviewAndPersonalStatistics();
     void rendersPersonalDataPanels();
     void shootingAgeHistogramKeepsBarsVisibleUnderCurve();
-    void releaseChartFollowsWorkTagQuery();
+    void workChartFollowsWorkTagQuery_data();
+    void workChartFollowsWorkTagQuery();
 };
 
-void StatisticsRepositoryTest::releaseChartFollowsWorkTagQuery()
+void StatisticsRepositoryTest::workChartFollowsWorkTagQuery_data()
 {
+    QTest::addColumn<QString>("metricName");
+    QTest::newRow("release-years") << QStringLiteral("作品发行趋势");
+    QTest::newRow("shooting-age") << QStringLiteral("拍摄年龄分布");
+}
+
+void StatisticsRepositoryTest::workChartFollowsWorkTagQuery()
+{
+    QFETCH(QString, metricName);
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     QString error;
@@ -52,16 +61,17 @@ void StatisticsRepositoryTest::releaseChartFollowsWorkTagQuery()
     const qint64 firstTag = seed.lastInsertId().toLongLong();
     QVERIFY(seed.exec(QStringLiteral("INSERT INTO tag (tag_name) VALUES ('统计标签乙')")));
     const qint64 secondTag = seed.lastInsertId().toLongLong();
+    QVERIFY(seed.exec(QStringLiteral("INSERT INTO actress (actress_id, birthday) VALUES (1,'2000-01-01')")));
     darkeye::WorkRepository works(connection.database());
     darkeye::Work first;
     first.serialNumber = QStringLiteral("CHART-001");
     first.releaseDate = QStringLiteral("2020-01-01");
-    const auto firstId = works.insertComplete(first, {}, {}, {firstTag}, &error);
+    const auto firstId = works.insertComplete(first, {1}, {}, {firstTag}, &error);
     QVERIFY2(firstId.has_value(), qPrintable(error));
     darkeye::Work second;
     second.serialNumber = QStringLiteral("CHART-002");
     second.releaseDate = QStringLiteral("2021-01-01");
-    const auto secondId = works.insertComplete(second, {}, {}, {secondTag}, &error);
+    const auto secondId = works.insertComplete(second, {1}, {}, {secondTag}, &error);
     QVERIFY2(secondId.has_value(), qPrintable(error));
 
     darkeye::ThemeService themes(*qobject_cast<QApplication *>(QCoreApplication::instance()));
@@ -86,6 +96,13 @@ void StatisticsRepositoryTest::releaseChartFollowsWorkTagQuery()
     page.show();
     auto *chart = page.captureContent();
     QVERIFY(chart);
+    auto *metric = findCombo(page, [](const QComboBox *combo) {
+        return combo->accessibleName() == QStringLiteral("统计项");
+    });
+    QVERIFY(metric);
+    const int metricIndex = metric->findText(metricName);
+    QVERIFY(metricIndex >= 0);
+    metric->setCurrentIndex(metricIndex);
     auto *scope = findCombo(page, [](const QComboBox *combo) {
         return combo->accessibleName() == QStringLiteral("统计范围");
     });
@@ -100,8 +117,17 @@ void StatisticsRepositoryTest::releaseChartFollowsWorkTagQuery()
     match->setCurrentText(QStringLiteral("包含任一所选标签"));
     QVERIFY(filter.flush());
     QCOMPARE(works.matchingWorkIds(filter.search()), (QSet<qint64>{*firstId, *secondId}));
-    QVERIFY(chart->grab().toImage() != empty);
+    const QImage both = chart->grab().toImage();
+    QVERIFY(both != empty);
 
+    tags->setSelectedIds({firstTag});
+    QVERIFY(filter.flush());
+    QCOMPARE(works.matchingWorkIds(filter.search()), (QSet<qint64>{*firstId}));
+    const QImage single = chart->grab().toImage();
+    QVERIFY(single != both);
+    QVERIFY(single != empty);
+
+    tags->setSelectedIds({firstTag, secondTag});
     match->setCurrentText(QStringLiteral("排除所有所选标签"));
     QVERIFY(filter.flush());
     QVERIFY(works.matchingWorkIds(filter.search()).isEmpty());

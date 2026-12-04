@@ -463,6 +463,13 @@ bool DvdShelfView::isReturningToShelf() const
     return m_scene->state() == dvd_scene::DvdInteractionController::State::Returning;
 }
 
+qint64 DvdShelfView::graphWorkId() const
+{
+    if (!m_pendingOpen.isEmpty() && m_pendingOpen == m_scene->selectedId())
+        return currentWorkId();
+    return focusedWorkId();
+}
+
 void DvdShelfView::updateSelection()
 {
     if(m_settingWorks) return;
@@ -494,13 +501,6 @@ void DvdShelfView::updateActions()
         m_coverFavorite->iconSize(), {}, m_coverFavorite->devicePixelRatioF()));
     m_coverFavorite->setToolTip(m_favoriteAction->text());
 }
-void DvdShelfView::setFilterLinksEnabled(bool enabled)
-{
-    m_filterLinksEnabled = enabled;
-    m_coverInfoSignature.clear();
-    if (m_coverContent) updateCoverInfo();
-}
-
 void DvdShelfView::updateCoverInfo()
 {
     QVariantList signature{m_title,m_story,m_code,m_releaseDate,m_director,m_studio,m_label,m_series,
@@ -573,7 +573,6 @@ void DvdShelfView::updateCoverInfo()
                 chip->setProperty("skipPaneActivationOnMouseFocus",true);
                 chip->setFocusPolicy(Qt::StrongFocus);
             }
-            if (kind == "tag" && !m_filterLinksEnabled) chip->setEnabled(false);
             flow->addWidget(chip);
         }
         stack->addWidget(chips); column->addWidget(section);
@@ -582,11 +581,7 @@ void DvdShelfView::updateCoverInfo()
     people(m_actors,"actor",QCoreApplication::translate("Darkeye", "男优"),"actor_id","actor_name");
     const auto reference = [&](const QString &prefix, const QString &text, const QString &name, auto handler) {
         if (text.isEmpty()) return;
-        if (m_filterLinksEnabled) {
-            row(prefix, button(text, name, handler));
-        } else {
-            label(prefix + text, name);
-        }
+        row(prefix, button(text, name, handler));
     };
     reference(QCoreApplication::translate("Darkeye", "导演: "), m_director, "ShelfDirector", [this] { on_director_clicked(); });
     reference(QCoreApplication::translate("Darkeye", "片商: "), m_studio, "ShelfMaker", [this] { on_studio_clicked(); });

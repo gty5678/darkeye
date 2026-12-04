@@ -8,34 +8,6 @@
         <translation>收藏範圍僅適用於女優查詢</translation>
     </message>
     <message>
-        <source>动态集合</source>
-        <translation>動態集合</translation>
-    </message>
-    <message>
-        <source>保存当前筛选为动态集合</source>
-        <translation>將目前篩選儲存為動態集合</translation>
-    </message>
-    <message>
-        <source>集合名称</source>
-        <translation>集合名稱</translation>
-    </message>
-    <message>
-        <source>无法保存动态集合</source>
-        <translation>無法儲存動態集合</translation>
-    </message>
-    <message>
-        <source>删除动态集合</source>
-        <translation>刪除動態集合</translation>
-    </message>
-    <message>
-        <source>删除动态集合「%1」？</source>
-        <translation>刪除動態集合「%1」？</translation>
-    </message>
-    <message>
-        <source>无法删除动态集合</source>
-        <translation>無法刪除動態集合</translation>
-    </message>
-    <message>
         <source>包含全部所选标签</source>
         <translation>包含全部所選標籤</translation>
     </message>
@@ -180,10 +152,6 @@
         <translation>統計</translation>
     </message>
     <message>
-        <source>全局关系图</source>
-        <translation>全局關係圖</translation>
-    </message>
-    <message>
         <source>暗黑界知识库</source>
         <translation>暗黑界知識庫</translation>
     </message>
@@ -220,8 +188,8 @@
         <translation>個人記錄熱力圖</translation>
     </message>
     <message>
-        <source>局部关系图</source>
-        <translation>局部關係圖</translation>
+        <source>动态关系图</source>
+        <translation>動態關係圖</translation>
     </message>
     <message>
         <source>作品时间轴</source>
@@ -1516,14 +1484,6 @@
         <translation>重新載入標籤</translation>
     </message>
     <message>
-        <source>标签冲突</source>
-        <translation>標籤衝突</translation>
-    </message>
-    <message>
-        <source>标签 &lt;b&gt;&apos;%1&apos;&lt;/b&gt; 与已选标签 &lt;b&gt;&apos;%2&apos;&lt;/b&gt; 互斥！&lt;br&gt;&lt;br&gt;请先移除冲突标签再添加。</source>
-        <translation>標籤 &lt;b&gt;&apos;%1&apos;&lt;/b&gt; 與已選標籤 &lt;b&gt;&apos;%2&apos;&lt;/b&gt; 互斥！&lt;br&gt;&lt;br&gt;請先移除衝突標籤再添加。</translation>
-    </message>
-    <message>
         <source>找到 %1 个结果</source>
         <translation>找到 %1 個結果</translation>
     </message>
@@ -2178,10 +2138,6 @@
     <message>
         <source>正在生成力导向图...</source>
         <translation>正在生成力導向圖...</translation>
-    </message>
-    <message>
-        <source>仅显示收藏作品图</source>
-        <translation>僅顯示收藏作品圖</translation>
     </message>
     <message>
         <source>关系图设置</source>

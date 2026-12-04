@@ -20,7 +20,6 @@
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QKeyEvent>
-#include <QMessageBox>
 #include <QPainter>
 #include <QPainterPath>
 #include <QResizeEvent>
@@ -570,7 +569,6 @@ void WorkTagSelector::setSelectedIds(const QList<qint64> &ids)
         for (qint64 id : QList<qint64>(m_selectedOrder))
             if (!requested.contains(id)) setTagSelected(id, false, false);
     }
-    // 数据库回填与 Python load_with_ids 相同：不弹互斥提示，忠实恢复已有关联。
     for (qint64 id : order)
     {
         if (m_selectedIds.contains(id)) continue;
@@ -644,19 +642,6 @@ void WorkTagSelector::setTagSelected(qint64 id, bool selected, bool switchTab)
     const TagOption *t = tagById(id);
     if (!t)
         return;
-    if (selected && m_mutexCheckEnabled && !t->mutexGroup.isEmpty())
-        for (qint64 sid : std::as_const(m_selectedIds))
-        {
-            const TagOption *s = tagById(sid);
-            if (s && s->mutexGroup == t->mutexGroup)
-            {
-                QMessageBox::warning(this, QCoreApplication::translate("Darkeye", "标签冲突"),
-                                     QCoreApplication::translate("Darkeye", "标签 <b>'%1'</b> 与已选标签 <b>'%2'</b> "
-                                                    "互斥！<br><br>请先移除冲突标签再添加。")
-                                         .arg(t->name, s->name));
-                return;
-            }
-        }
     if (selected)
     {
         m_selectedIds.insert(id);

@@ -284,6 +284,19 @@ std::optional<int> StatisticsRepository::favoriteUnwatchedSalesCycle(QString *er
 QVector<WeightedChartValue> StatisticsRepository::workActressAges(int scope,
                                                                     QString *errorMessage) const
 {
+    return workActressAges(scope, nullptr, errorMessage);
+}
+
+QVector<WeightedChartValue> StatisticsRepository::workActressAges(
+    const QSet<qint64> &workIds, QString *errorMessage) const
+{
+    if (workIds.isEmpty()) return {};
+    return workActressAges(-1, &workIds, errorMessage);
+}
+
+QVector<WeightedChartValue> StatisticsRepository::workActressAges(
+    int scope, const QSet<qint64> *workIds, QString *errorMessage) const
+{
     const QHash<qint64, qreal> weights = scope < 0 ? QHash<qint64, qreal>()
                                                     : workWeights(m_privateDatabase, scope, errorMessage);
     QVector<WeightedChartValue> result;
@@ -294,6 +307,7 @@ QVector<WeightedChartValue> StatisticsRepository::workActressAges(int scope,
     while (query.next())
     {
         const qint64 id = query.value(0).toLongLong();
+        if (workIds && !workIds->contains(id)) continue;
         if (scope >= 0 && !weights.contains(id)) continue;
         result.append({query.value(1).toDouble(), scope < 0 ? 1.0 : weights.value(id)});
     }

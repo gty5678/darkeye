@@ -33,7 +33,6 @@ public:
     static void setupScopeSelector(QComboBox &selector, int initialScope);
     static void setupSortSelector(QComboBox &selector, int initialSortOrder);
 
-    void enableCollections();
     [[nodiscard]] WorkSearch search() const;
     [[nodiscard]] WorkQuery searchRequest() const;
     [[nodiscard]] WorkQueryContext queryContext() const;
@@ -49,7 +48,6 @@ public:
 
 signals:
     void changed();
-    void collectionsRequested(QWidget *anchor);
 
 protected:
 
@@ -70,7 +68,6 @@ private:
     QSqlDatabase m_privateDatabase;
     QString m_settingsFile;
     QString m_coverDirectory;
-    bool m_collectionsEnabled = false;
     std::optional<qint64> m_actorId;
     qint64 m_routeTagId = 0;
     DesignLineEdit *m_searchInput = nullptr;

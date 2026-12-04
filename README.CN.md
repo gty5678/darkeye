@@ -10,6 +10,7 @@
 [![README · 日本語][badge-readme-ja]](README.md)
 [![README · 简体中文][badge-readme-zh-CN]](README.CN.md)
 [![README · 繁體中文][badge-readme-zh-TW]](README.zh-TW.md)
+[![README · 한국어][badge-readme-ko]](README.ko.md)
 
 ![Qt 6.12.0][badge-qt]
 ![C++][badge-cpp]
@@ -36,7 +37,7 @@
 <p align="center">
   <a href="#download">下载与使用</a> •
   <a href="#compliance">合法合规使用声明</a> •
-  <a href="#features">特性</a> •
+  <a href="#features">为什么选择 DarkEye？</a> •
   <a href="#screenshots">界面预览</a> •
   <a href="#privacy">隐私与数据</a> •
   <a href="#migration">迁移与导入</a> •
@@ -128,35 +129,15 @@
 
 <a id="features"></a>
 
-## 特性
-
-### 已实现
-
-| **功能** | **说明** | **状态** |
-| -------- | -------- | -------- |
-| **数据管理** | 媒体条目、人物与标签等基础数据增删查改 | ✅ |
-| **个人记录** | 自定义记录条目的手动添加与增删查改 | ✅ |
-| **分析与图表** | 分析图表与数据展示（仍有部分未完成功能） | ✅ |
-| **拟物化DVD盒子陈列** | 拟物化 DVD 陈列与收藏体验 | ✅ |
-| **筛选过滤展示** | 筛选作品页面 | ✅ |
-| **关联图谱** | 查看关联；约 1 万节点下约 60 帧 | ✅ |
-| **翻译** | LLM 翻译 + 一键覆盖翻译 | ✅ |
-| **本地视频链接** | 如果本地存在视频可将视频链接到数据库中 | ✅ |
-| **备份** | 备份系统，用于本地资料归档与恢复 | ✅ |
-| **自动更新** | 自动检测并下载更新 | ✅ |
-
-### 计划与推进中
-
-| **功能** | **说明** | **状态** |
-| -------- | -------- | -------- |
-| **NFO 导出** | 形成共识后开发；各工具实现不一，当前数据字段仍不齐 | 🔄 |
-
-长期规划与更多细项见 [**更新日志与路线图**](docs/CHANGELOG.md)（随开发滚动更新，不代表固定排期）。
-
-- **AI / 工具集成**：探索 CLI 和交互式能力（CHANGELOG 的 `3.x` 路线图）。
-- **同步与共享**：WebDAV、多端备份、UGC 式信息协作等（`2.x`）。
-- **体验与基础设施**：持续改进标签、图谱、UI、导出、抓取器与数据库（`1.x`）。
-
+## 为什么选择Darkeye?
+- 拟物化DVD收藏体验，虚拟收藏体验好。
+- 自由工作区，功能任意切换，编辑，查找，浏览。
+- 围绕作品、女优等概念制作的分析系统，页面联动。
+- 支持mac和win
+- 刮削、翻译、超分辩率、视频打开功能全开放，自由组合
+- 为专业资深用户提供深度探索体验
+- 数据库完全本地，用户拥有所有的数据。
+- 标准导入导出，方便从其他管理软件迁移
 
 ---
 
@@ -298,6 +279,7 @@ macOS（Apple Silicon）需要安装的工具、Qt/vcpkg 配置、编译与启�
 [badge-readme-zh-CN]: https://img.shields.io/badge/README%20%C2%B7%20%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-2ea44f?style=for-the-badge
 [badge-readme-zh-TW]: https://img.shields.io/badge/README%20%C2%B7%20%E7%B9%81%E9%AB%94%E4%B8%AD%E6%96%87-555555?style=for-the-badge
 [badge-readme-ja]: https://img.shields.io/badge/README%20%C2%B7%20%E6%97%A5%E6%9C%AC%E8%AA%9E-555555?style=for-the-badge
+[badge-readme-ko]: https://img.shields.io/badge/README%20%C2%B7%20%ED%95%9C%EA%B5%AD%EC%96%B4-555555?style=for-the-badge
 [badge-qt]: https://img.shields.io/badge/Qt-6.12.0-41CD52?logo=qt&logoColor=white
 [badge-cpp]: https://img.shields.io/badge/C%2B%2B-20-00599C?logo=cplusplus
 [badge-cmake]: https://img.shields.io/badge/CMake-3.25%2B-064F8C?logo=cmake&logoColor=white

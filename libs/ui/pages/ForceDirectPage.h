@@ -11,7 +11,6 @@ class QLabel;
 namespace darkeye {
 class ThemeService;
 class StateToggleButton;
-class TokenCheckBox;
 class ForceViewSettingsPanel;
 namespace graph {
 class GraphManager;
@@ -30,8 +29,7 @@ class ForceDirectPage final : public LazyWidget
 
 public:
     explicit ForceDirectPage(ThemeService &themeService, graph::GraphManager &graphManager,
-                             QWidget *parent = nullptr, const settings::Paths *paths = nullptr,
-                             bool localGraph = false);
+                             QWidget *parent = nullptr, const settings::Paths *paths = nullptr);
     void refreshGraph();
     void setEgoGraph(const QString &centerId, int radius = -1);
     void showFilteredWorks(QSet<qint64> workIds);
@@ -53,7 +51,6 @@ private:
     graph::GraphManager &m_graphManager;
     graph_view::GraphViewWidget *m_graphView = nullptr;
     QLabel *m_loadingOverlay = nullptr;
-    TokenCheckBox *m_favoriteOnly = nullptr;
     StateToggleButton *m_settingsButton = nullptr;
     ForceViewSettingsPanel *m_settingsPanel = nullptr;
     int m_egoRadius = 3;

@@ -115,9 +115,7 @@ private:
     void queueWorkspaceRefresh(WorkspaceChanges changes, qint64 workId = 0);
     void refreshWorkspace();
     void connectShelfPage(ShelfPage *shelf);
-    void connectWorkPage(WorkPage *works, const QString &collectionShelfRoute = {});
-    void showWorkCollections(QWidget *anchor);
-    void openWorkCollection(const QString &route);
+    void connectWorkPage(WorkPage *works);
     void updateLocalGraphFocus();
     void updateLocalGraph();
     void updateTimelineFocus();
@@ -155,6 +153,7 @@ private:
     QPointer<ShelfPage> m_shelfPage;
     QPointer<ForceDirectPage> m_localGraphPage;
     QPointer<QWidget> m_localGraphSource;
+    bool m_openingWorkFromGraph = false;
     QPointer<ActressWorkTimeline> m_timelinePage;
     QPointer<QWidget> m_timelineSource;
     QPointer<ModifyActressPage> m_actressEditorPage;

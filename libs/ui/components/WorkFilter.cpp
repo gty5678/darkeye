@@ -249,11 +249,6 @@ void WorkFilter::selectRouteTag()
     m_tagSelector->setSelectedIds({m_routeTagId});
 }
 
-void WorkFilter::enableCollections()
-{
-    m_collectionsEnabled = true;
-}
-
 void WorkFilter::buildUi()
 {
     setObjectName(QStringLiteral("WorkFilter"));
@@ -401,18 +396,6 @@ void WorkFilter::buildUi()
     auto *toolbar = new QHBoxLayout;
     toolbar->addStretch();
     toolbar->addWidget(m_countLabel);
-    if (m_collectionsEnabled) {
-        auto *collections = new IconButton(QStringLiteral("list_plus"), &m_themeService, filterBar);
-        collections->setProperty("workControlId", QStringLiteral("WorkCollectionsButton"));
-        collections->setIconPixelSize(24);
-        collections->setButtonPixelSize(24);
-        collections->setToolTip(QCoreApplication::translate("Darkeye", "动态集合"));
-        collections->setAccessibleName(collections->toolTip());
-        toolbar->addWidget(collections);
-        connect(collections, &QPushButton::clicked, this, [this, collections] {
-            emit collectionsRequested(collections);
-        });
-    }
     toolbar->addWidget(clearButton);
     toolbar->addWidget(refreshButton);
     filterBarLayout->addLayout(toolbar);

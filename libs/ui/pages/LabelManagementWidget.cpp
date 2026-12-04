@@ -1,8 +1,7 @@
 #include "ui/pages/LabelManagementWidget.h"
 #include "ui/pages/PageScrollArea.h"
+#include "ui/dialogs/ReferenceRedirectDialog.h"
 
-#include "darkeye_ui/components/DesignButton.h"
-#include "darkeye_ui/components/DesignComboBox.h"
 #include "darkeye_ui/components/DesignInput.h"
 #include "darkeye_ui/components/DesignLabel.h"
 #include "darkeye_ui/components/IconButton.h"
@@ -11,8 +10,6 @@
 #include "darkeye_ui/theme/ThemeService.h"
 
 #include <QCoreApplication>
-#include <QComboBox>
-#include <QDialog>
 #include <QFileDialog>
 #include <QFormLayout>
 #include <QHBoxLayout>
@@ -33,64 +30,6 @@
 
 namespace darkeye
 {
-
-namespace
-{
-
-class ReferenceRedirectDialog final : public QDialog
-{
-public:
-    ReferenceRedirectDialog(ReferenceKind kind, const QList<ReferenceRecord> &records,
-                            QWidget *parent)
-        : QDialog(parent)
-    {
-        const QString kindName = kind == ReferenceKind::Series ? QCoreApplication::translate("Darkeye", "系列")
-                                                               : QCoreApplication::translate("Darkeye", "厂牌");
-        setWindowTitle(QCoreApplication::translate("Darkeye", "重定向%1").arg(kindName));
-        setModal(true);
-        setMinimumWidth(620);
-
-        auto *layout = new QVBoxLayout(this);
-        auto *form = new QFormLayout;
-        m_source = new DesignComboBox(this);
-        m_target = new DesignComboBox(this);
-        m_source->addItem(QCoreApplication::translate("Darkeye", "请选择被重定向%1").arg(kindName), QVariant());
-        m_target->addItem(QCoreApplication::translate("Darkeye", "请选择保留%1").arg(kindName), QVariant());
-        for (const ReferenceRecord &record : records)
-        {
-            const QString name = record.chineseName.trimmed().isEmpty()
-                                     ? record.japaneseName.trimmed()
-                                     : record.chineseName.trimmed();
-            const QString displayName = QStringLiteral("%1 (#%2)").arg(name).arg(record.id);
-            m_source->addItem(displayName, record.id);
-            m_target->addItem(displayName, record.id);
-        }
-        form->addRow(QCoreApplication::translate("Darkeye", "被重定向%1").arg(kindName), m_source);
-        form->addRow(QCoreApplication::translate("Darkeye", "保留%1").arg(kindName), m_target);
-        layout->addLayout(form);
-
-        auto *buttons = new QHBoxLayout;
-        buttons->addStretch();
-        auto *confirmButton = new DesignButton(QCoreApplication::translate("Darkeye", "确定"), this);
-        confirmButton->setVariant(QStringLiteral("primary"));
-        auto *cancelButton = new DesignButton(QCoreApplication::translate("Darkeye", "取消"), this);
-        buttons->addWidget(confirmButton);
-        buttons->addWidget(cancelButton);
-        layout->addLayout(buttons);
-
-        connect(confirmButton, &QPushButton::clicked, this, &QDialog::accept);
-        connect(cancelButton, &QPushButton::clicked, this, &QDialog::reject);
-    }
-
-    [[nodiscard]] qint64 sourceId() const { return m_source->currentData().toLongLong(); }
-    [[nodiscard]] qint64 targetId() const { return m_target->currentData().toLongLong(); }
-
-private:
-    QComboBox *m_source = nullptr;
-    QComboBox *m_target = nullptr;
-};
-
-} // namespace
 
 LabelManagementWidget::LabelManagementWidget(ReferenceKind kind, QSqlDatabase database, ThemeService &themes,
                                              QWidget *parent)
@@ -167,8 +106,9 @@ void LabelManagementWidget::lazyLoad()
     auto *importButton = new IconButton(QStringLiteral("arrow_down_to_line"),
                                         QCoreApplication::translate("Darkeye", "从 JSON 文件导入%1").arg(kindName),
                                         &m_themes, this);
-    auto *redirectButton = new IconButton(series ? QStringLiteral("share_2") : QStringLiteral("merge"),
-                                          QCoreApplication::translate("Darkeye", "重定向%1").arg(kindName), &m_themes, this);
+    auto *redirectButton = new IconButton(QStringLiteral("merge"),
+                                         QCoreApplication::translate("Darkeye", "重定向%1").arg(kindName),
+                                         &m_themes, this);
     for (QPushButton *button : {newButton, deleteButton, saveButton, revertButton, refreshButton,
                                 exportButton, importButton})
         buttons->addWidget(button);
@@ -414,7 +354,10 @@ void LabelManagementWidget::removeCurrent()
 
 void LabelManagementWidget::redirectCurrent()
 {
-    ReferenceRedirectDialog dialog(m_kind, m_records, this);
+    const QString kindName = m_kind == ReferenceKind::Series
+        ? QCoreApplication::translate("Darkeye", "系列")
+        : QCoreApplication::translate("Darkeye", "厂牌");
+    ReferenceRedirectDialog dialog(kindName, m_records, 0, this);
     if (dialog.exec() != QDialog::Accepted)
         return;
 
@@ -422,14 +365,12 @@ void LabelManagementWidget::redirectCurrent()
     const qint64 target = dialog.targetId();
     if (source <= 0 || target <= 0 || source == target)
     {
-        Toast::showWarning(window(), QCoreApplication::translate("Darkeye", "请选择两个不同的%1").arg(
-                               m_kind == ReferenceKind::Series ? QCoreApplication::translate("Darkeye", "系列") : QCoreApplication::translate("Darkeye", "厂牌")),
+        Toast::showWarning(window(), QCoreApplication::translate("Darkeye", "请选择两个不同的%1").arg(kindName),
                            &m_themes);
         return;
     }
     if (QMessageBox::question(this, QCoreApplication::translate("Darkeye", "确认重定向"),
-                              QCoreApplication::translate("Darkeye", "作品关联将转移到保留的%1。").arg(
-                                  m_kind == ReferenceKind::Series ? QCoreApplication::translate("Darkeye", "系列") : QCoreApplication::translate("Darkeye", "厂牌"))) != QMessageBox::Yes)
+                              QCoreApplication::translate("Darkeye", "作品关联将转移到保留的%1。").arg(kindName)) != QMessageBox::Yes)
         return;
     QString error;
     if (!m_repository.redirect(m_kind, source, target, &error))

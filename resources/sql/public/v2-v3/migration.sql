@@ -6,6 +6,7 @@ ALTER TABLE actress_name ADD COLUMN ko TEXT;
 ALTER TABLE tag_type ADD COLUMN name_ja TEXT;
 ALTER TABLE tag_type ADD COLUMN name_zh_tw TEXT;
 ALTER TABLE tag_type ADD COLUMN name_ko TEXT;
+ALTER TABLE tag DROP COLUMN group_id;
 
 CREATE TABLE IF NOT EXISTS db_version (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -13,5 +14,5 @@ CREATE TABLE IF NOT EXISTS db_version (
     applied_at DATETIME DEFAULT (datetime('now', 'localtime')),
     description TEXT
 );
-INSERT INTO db_version(version, description) VALUES('3', '支持姓名、作品标题和剧情的繁体中文和韩语，以及标签名称语言、标签类型多语言、自定义封面地址以及片商和厂牌单一名称');
+INSERT INTO db_version(version, description) VALUES('3', '支持姓名、作品标题和剧情的繁体中文和韩语，以及标签名称语言、标签类型多语言、自定义封面地址以及片商和厂牌单一名称，移除标签互斥组');
 PRAGMA user_version = 3;

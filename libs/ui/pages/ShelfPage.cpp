@@ -4,9 +4,6 @@
 #include "ui/components/WorkFilter.h"
 #include "database/SqliteConnection.h"
 #include "services/WorkQueryService.h"
-#include "darkeye_ui/components/ToastNotification.h"
-
-#include <QCoreApplication>
 #include <QVBoxLayout>
 
 namespace darkeye
@@ -14,14 +11,13 @@ namespace darkeye
 
 ShelfPage::ShelfPage(QSqlDatabase database, QSqlDatabase privateDatabase,
                      ThemeService &themeService, QString coverDirectory, QString fanartDirectory,
-                     QWidget *parent, WorkFilter *filter, std::optional<WorkQuery> savedQuery)
+                     QWidget *parent, WorkFilter *filter)
     : LazyWidget(parent), m_database(std::move(database)),
       m_privateDatabase(std::move(privateDatabase)), m_themes(themeService),
       m_coverDirectory(std::move(coverDirectory)), m_fanartDirectory(std::move(fanartDirectory)),
-      m_savedQuery(std::move(savedQuery)),
-      m_filter(m_savedQuery ? nullptr : filter)
+      m_filter(filter)
 {
-    if (!m_savedQuery && !m_filter)
+    if (!m_filter)
         m_filter = new WorkFilter(m_database, m_privateDatabase, themeService, this, {}, m_coverDirectory);
     setObjectName(QStringLiteral("ShelfPage"));
 }
@@ -37,7 +33,6 @@ void ShelfPage::lazyLoad()
     m_shelfView = new DvdShelfView(m_database, m_privateDatabase, m_coverDirectory,
                                    m_fanartDirectory, content);
     m_shelfView->bindTheme(m_themes);
-    if (m_savedQuery) m_shelfView->setFilterLinksEnabled(false);
     root->addWidget(m_shelfView, 1);
     connect(m_shelfView, &DvdShelfView::graphContextChanged, this, &ShelfPage::graphContextChanged);
     connect(m_shelfView, &DvdShelfView::focusedWorkChanged, this, &ShelfPage::focusedWorkChanged);
@@ -78,7 +73,7 @@ void ShelfPage::refreshFromWorkspace(bool tagsChanged, bool referencesChanged)
 void ShelfPage::refreshCurrentFavorite()
 {
     if (!m_shelfView) return;
-    const auto query = m_savedQuery ? *m_savedQuery : m_filter->searchRequest();
+    const auto query = m_filter->searchRequest();
     if (query.usesPrivateDatabase())
         refreshFromWorkspace(false, false);
     else
@@ -158,6 +153,11 @@ qint64 ShelfPage::focusedWorkId() const
     return m_shelfView ? m_shelfView->focusedWorkId() : 0;
 }
 
+qint64 ShelfPage::graphWorkId() const
+{
+    return m_shelfView ? m_shelfView->graphWorkId() : 0;
+}
+
 bool ShelfPage::isReturningToShelf() const
 {
     return m_shelfView && m_shelfView->isReturningToShelf();
@@ -184,9 +184,8 @@ void ShelfPage::refreshData(bool preserveView)
     SqliteConnection connection;
     if (connection.open(m_database.databaseName(), true, &error)) {
         const WorkQueryService queries(connection.database());
-        const WorkQuery query = m_savedQuery ? *m_savedQuery : m_filter->searchRequest();
-        const WorkQueryContext context = m_filter ? m_filter->queryContext()
-            : WorkQueryContext{m_privateDatabase.databaseName(), m_coverDirectory};
+        const WorkQuery query = m_filter->searchRequest();
+        const WorkQueryContext context = m_filter->queryContext();
         if (const auto search = queries.resolve(query, context, error)) {
             // The 3D scene virtualizes the submitted items while keeping the full result set.
             const auto works = queries.all(*search, &error);
@@ -199,8 +198,6 @@ void ShelfPage::refreshData(bool preserveView)
             }
         }
     }
-    if (m_savedQuery && !error.isEmpty())
-        Toast::showError(this, QCoreApplication::translate("Darkeye", "加载作品失败：%1").arg(error), &m_themes);
 }
 
 } // namespace darkeye

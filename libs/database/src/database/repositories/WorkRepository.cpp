@@ -1,4 +1,5 @@
 #include "database/repositories/WorkRepository.h"
+#include "QuerySql.h"
 #include "domain/Person.h"
 
 #include "database/Transaction.h"
@@ -9,7 +10,6 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QHash>
-#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSet>
@@ -31,15 +31,10 @@ QString likePattern(QString value)
     return QStringLiteral("%") + value.trimmed() + QStringLiteral("%");
 }
 
-struct WorkSearchClause final
-{
-    QString sql = QStringLiteral(" WHERE work.is_deleted=0");
-    QVariantList values;
-};
+using WorkSearchClause = darkeye::querySql::Clause;
 
-WorkSearchClause buildSearchClause(const darkeye::WorkSearch &search)
+void appendCriteria(WorkSearchClause &clause, const darkeye::WorkCriteria &search)
 {
-    WorkSearchClause clause;
     const auto appendLike = [&clause](const QString &sql, const QString &value, int repeats = 1)
     {
         if (value.trimmed().isEmpty())
@@ -123,27 +118,21 @@ WorkSearchClause buildSearchClause(const darkeye::WorkSearch &search)
         clause.values.append(tagId);
     }
     if (search.restrictToIncludedWorkIds)
-    {
-        if (search.includedWorkIds.isEmpty())
-        {
-            clause.sql += QStringLiteral(" AND 0");
-        }
-        else
-        {
-            // A library-wide filter can exceed SQLite's bound-parameter limit.
-            QJsonArray ids;
-            for (const qint64 workId : search.includedWorkIds)
-            {
-                ids.append(workId);
-            }
-            clause.sql += QStringLiteral(" AND work.work_id IN (SELECT value FROM json_each(?))");
-            clause.values.append(QString::fromUtf8(QJsonDocument(ids).toJson(QJsonDocument::Compact)));
-        }
-    }
+        darkeye::querySql::restrictToIds(clause, QStringLiteral("work.work_id"), search.includedWorkIds);
     if (search.requireLocalVideo)
     {
         clause.sql += QStringLiteral(" AND COALESCE(TRIM(work.video_url), '')<>''");
     }
+}
+
+WorkSearchClause buildSearchClause(const darkeye::WorkSearch &search)
+{
+    WorkSearchClause clause{QStringLiteral(" WHERE work.is_deleted=0"), {}};
+    appendCriteria(clause, search);
+    if (search.condition)
+        clause.sql += QStringLiteral(" AND ")
+                      + darkeye::querySql::conditionSql(*search.condition, clause.values, appendCriteria);
+
     if (search.order == darkeye::WorkSortOrder::ReleaseDateAscending
         || search.order == darkeye::WorkSortOrder::ReleaseDateDescending)
     {
@@ -453,7 +442,7 @@ QList<WorkSummary> WorkRepository::search(const WorkSearch &search, QString *err
         "LEFT JOIN work_tag_relation wtr ON work.work_id=wtr.work_id "
         "AND wtr.tag_id IN (1,2,3)");
     sql += clause.sql;
-    if (!search.tagIds.isEmpty()) sql += QStringLiteral(" GROUP BY work.work_id");
+    if (!search.tagIds.isEmpty() || search.condition) sql += QStringLiteral(" GROUP BY work.work_id");
     sql += QStringLiteral(" ORDER BY %1").arg(orderBy);
     if (search.limit > 0)
         sql += QStringLiteral(" LIMIT ? OFFSET ?");
@@ -507,7 +496,7 @@ QList<WorkSummary> WorkRepository::search(const WorkSearch &search, QString *err
     return works;
 }
 
-QSet<qint64> WorkRepository::matchingWorkIds(const WorkSearch &search) const
+QSet<qint64> WorkRepository::matchingWorkIds(const WorkSearch &search, QString *errorMessage) const
 {
     const WorkSearchClause clause = buildSearchClause(search);
     QSqlQuery query(m_database);
@@ -516,11 +505,16 @@ QSet<qint64> WorkRepository::matchingWorkIds(const WorkSearch &search) const
     if (!query.exec())
     {
         qWarning() << "WorkRepository matchingWorkIds failed:" << query.lastError().text();
+        if (errorMessage) *errorMessage = query.lastError().text();
         return {};
     }
 
     QSet<qint64> ids;
     while (query.next()) ids.insert(query.value(0).toLongLong());
+    if (query.lastError().isValid()) {
+        if (errorMessage) *errorMessage = query.lastError().text();
+        return {};
+    }
     return ids;
 }
 
@@ -556,7 +550,7 @@ std::optional<int> WorkRepository::count(const WorkSearch &search, QString *erro
     QString rows = QStringLiteral(
         "SELECT work.work_id FROM work LEFT JOIN work_tag_relation wtr "
         "ON work.work_id=wtr.work_id AND wtr.tag_id IN (1,2,3)") + clause.sql;
-    if (!search.tagIds.isEmpty()) rows += QStringLiteral(" GROUP BY work.work_id");
+    if (!search.tagIds.isEmpty() || search.condition) rows += QStringLiteral(" GROUP BY work.work_id");
     query.prepare(QStringLiteral("SELECT COUNT(*) FROM (%1)").arg(rows));
     for (const QVariant &value : clause.values)
     {

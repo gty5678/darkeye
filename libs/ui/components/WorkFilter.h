@@ -1,7 +1,7 @@
 #pragma once
 
 #include "darkeye_ui/base/LazyWidget.h"
-#include "domain/Work.h"
+#include "services/WorkQueryService.h"
 
 #include <QSqlDatabase>
 
@@ -24,21 +24,7 @@ class WorkFilter final : public LazyWidget
 
 public:
     enum class Reference { Maker, Label, Series };
-    enum class Scope {
-        Public, Favorites, UnwatchedFavorites, Watched, LocalVideo,
-        SmallOriginalCoverWithoutUpscale, LargeOriginalCover, SmallOriginalCoverWithUpscale
-    };
-
-    struct SearchRequest
-    {
-        WorkSearch filters;
-        Scope scope;
-        QString privateDatabasePath;
-        QString coverDirectory;
-
-        [[nodiscard]] bool usesPrivateDatabase() const;
-        [[nodiscard]] WorkSearch resolve(const QSqlDatabase &publicDatabase, QString *error = nullptr) const;
-    };
+    using Scope = WorkQueryScope;
 
     WorkFilter(QSqlDatabase database, QSqlDatabase privateDatabase,
                ThemeService &themeService, QWidget *parent = nullptr, QString settingsFile = {},
@@ -47,8 +33,10 @@ public:
     static void setupScopeSelector(QComboBox &selector, int initialScope);
     static void setupSortSelector(QComboBox &selector, int initialSortOrder);
 
+    void enableCollections();
     [[nodiscard]] WorkSearch search() const;
-    [[nodiscard]] SearchRequest searchRequest() const;
+    [[nodiscard]] WorkQuery searchRequest() const;
+    [[nodiscard]] WorkQueryContext queryContext() const;
     void focusNotes();
     bool flush();
     void updateCount(int total);
@@ -61,6 +49,7 @@ public:
 
 signals:
     void changed();
+    void collectionsRequested(QWidget *anchor);
 
 protected:
 
@@ -81,6 +70,7 @@ private:
     QSqlDatabase m_privateDatabase;
     QString m_settingsFile;
     QString m_coverDirectory;
+    bool m_collectionsEnabled = false;
     std::optional<qint64> m_actorId;
     qint64 m_routeTagId = 0;
     DesignLineEdit *m_searchInput = nullptr;
@@ -97,6 +87,7 @@ private:
     WorkTagSelector *m_tagSelector = nullptr;
     QComboBox *m_sortSelector = nullptr;
     QComboBox *m_scopeSelector = nullptr;
+    QComboBox *m_tagMatchSelector = nullptr;
     QTimer *m_filterTimer = nullptr;
     quint32 m_randomSeed = 1;
     quint32 m_randomSeed2 = 1;

@@ -1,11 +1,13 @@
 #include "ui/pages/StatisticsChartPage.h"
 
 #include "ui/pages/PageScrollArea.h"
+#include "ui/components/WorkFilter.h"
 #include "settings/Settings.h"
 
 #include "database/repositories/StatisticsRepository.h"
 #include "darkeye_ui/components/DesignComboBox.h"
 #include "darkeye_ui/components/DesignLabel.h"
+#include "darkeye_ui/components/IconButton.h"
 #include "darkeye_ui/theme/ChamferPath.h"
 #include "darkeye_ui/theme/ThemeService.h"
 
@@ -761,17 +763,50 @@ private:
     qreal m_histogramMaximum = 0;
     bool m_horizontal = false;
 };
+
+QVector<ChartValue> releaseYearsForQuery(const QSqlDatabase &publicDatabase,
+                                        const StatisticsRepository &statistics, const WorkQuery &query,
+                                        const WorkQueryContext &context, QString &error)
+{
+    const WorkQueryService queries(publicDatabase);
+    const auto search = queries.resolve(query, context, error);
+    if (!search) return {};
+    const auto ids = queries.matchingIds(*search, &error);
+    return ids ? statistics.workReleaseYears(*ids, &error) : QVector<ChartValue>{};
+}
 }
 
 StatisticsChartPage::StatisticsChartPage(QSqlDatabase publicDatabase, QSqlDatabase privateDatabase,
-                                         ThemeService &themeService, QWidget *parent)
+                                         ThemeService &themeService, QWidget *parent, WorkFilter *workFilter)
     : LazyWidget(parent), m_publicDatabase(std::move(publicDatabase)),
-      m_privateDatabase(std::move(privateDatabase)), m_themeService(themeService)
+      m_privateDatabase(std::move(privateDatabase)), m_themeService(themeService),
+      m_workFilter(workFilter)
 {
+}
+
+StatisticsChartPage::StatisticsChartPage(QSqlDatabase publicDatabase, QSqlDatabase privateDatabase,
+                                         ThemeService &themeService, WorkQuery savedQuery,
+                                         QString collectionName, QString coverDirectory, QWidget *parent)
+    : StatisticsChartPage(std::move(publicDatabase), std::move(privateDatabase), themeService, parent)
+{
+    m_savedQuery = std::move(savedQuery);
+    m_collectionName = std::move(collectionName);
+    m_collectionContext = {m_privateDatabase.databaseName(), std::move(coverDirectory)};
+}
+
+void StatisticsChartPage::refreshWorkQuery()
+{
+    if (m_refreshWorkQuery) m_refreshWorkQuery();
 }
 
 void StatisticsChartPage::lazyLoad()
 {
+    if (m_savedQuery) {
+        loadCollectionChart();
+        return;
+    }
+
+    constexpr int currentWorkQuery = 3;
     enum class Metric {
         ReleaseYears, WorkAge, AddedDates, DebutYears, DebutAge, Height, WaistHip,
         Cup, Directors, Makers, RecordedActresses
@@ -844,6 +879,17 @@ void StatisticsChartPage::lazyLoad()
     const auto refresh = [this, categories, category, metric, scope, canvas] {
         const ChartOption &option = categories.at(category->currentIndex()).at(metric->currentIndex());
         scope->parentWidget()->setVisible(option.scoped);
+        {
+            const QSignalBlocker blocker(scope);
+            const int queryOption = scope->findData(currentWorkQuery);
+            if (option.metric == Metric::ReleaseYears && m_workFilter) {
+                if (queryOption < 0)
+                    scope->addItem(QCoreApplication::translate("Darkeye", "当前作品筛选"), currentWorkQuery);
+            } else if (queryOption >= 0) {
+                if (scope->currentIndex() == queryOption) scope->setCurrentIndex(0);
+                scope->removeItem(queryOption);
+            }
+        }
 
         const int filter = scope->currentData().toInt();
         QString description = option.description;
@@ -856,7 +902,13 @@ void StatisticsChartPage::lazyLoad()
         QString error;
         switch (option.metric) {
         case Metric::ReleaseYears:
-            canvas->bars(repository.workReleaseYears(filter, &error));
+            if (filter == currentWorkQuery && m_workFilter) {
+                m_workFilter->initialize();
+                canvas->bars(releaseYearsForQuery(m_publicDatabase, repository, m_workFilter->searchRequest(),
+                                                  m_workFilter->queryContext(), error));
+            } else {
+                canvas->bars(repository.workReleaseYears(filter, &error));
+            }
             break;
         case Metric::WorkAge:
             canvas->histogram(repository.workActressAges(filter, &error),
@@ -907,7 +959,43 @@ void StatisticsChartPage::lazyLoad()
     connect(category, &QComboBox::currentIndexChanged, canvas, selectCategory);
     connect(metric, &QComboBox::currentIndexChanged, canvas, refresh);
     connect(scope, &QComboBox::currentIndexChanged, canvas, refresh);
+    m_refreshWorkQuery = [scope, refresh] {
+        if (scope->currentData().toInt() == currentWorkQuery) refresh();
+    };
+    if (m_workFilter)
+        connect(m_workFilter, &WorkFilter::changed, this, &StatisticsChartPage::refreshWorkQuery);
     selectCategory(category->currentIndex());
+}
+
+void StatisticsChartPage::loadCollectionChart()
+{
+    auto *content = addPageScrollArea(this);
+    content->setObjectName(QStringLiteral("StatisticsContent"));
+    auto *layout = new QVBoxLayout(content);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(8);
+
+    auto *refresh = new IconButton(QStringLiteral("refresh_cw"), &m_themeService, content);
+    refresh->setToolTip(QCoreApplication::translate("Darkeye", "刷新作品"));
+    refresh->setAccessibleName(refresh->toolTip());
+    refresh->setIconPixelSize(22);
+    refresh->setButtonPixelSize(34);
+    layout->addWidget(refresh, 0, Qt::AlignRight);
+    auto *canvas = new StatisticsChart(m_themeService, content);
+    m_chart = canvas;
+    layout->addWidget(canvas, 1);
+    canvas->setHeading(QCoreApplication::translate("Darkeye", "作品发行趋势"), m_collectionName);
+
+    m_refreshWorkQuery = [this, canvas] {
+        QString error;
+        const StatisticsRepository repository(m_publicDatabase, m_privateDatabase);
+        const auto years = releaseYearsForQuery(
+            m_publicDatabase, repository, *m_savedQuery, m_collectionContext, error);
+        if (error.isEmpty()) canvas->bars(years);
+        else canvas->message(QCoreApplication::translate("Darkeye", "图表数据加载失败"));
+    };
+    connect(refresh, &QPushButton::clicked, this, &StatisticsChartPage::refreshWorkQuery);
+    refreshWorkQuery();
 }
 
 QWidget *StatisticsChartPage::captureContent()

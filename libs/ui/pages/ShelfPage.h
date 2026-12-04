@@ -2,7 +2,7 @@
 
 #include "darkeye_ui/base/LazyWidget.h"
 #include "darkeye_ui/theme/ThemeService.h"
-#include "domain/Work.h"
+#include "services/WorkQueryService.h"
 
 #include <QSet>
 #include <QSqlDatabase>
@@ -23,7 +23,8 @@ public:
     explicit ShelfPage(QSqlDatabase database, QSqlDatabase privateDatabase,
                        ThemeService &themeService,
                        QString coverDirectory = {}, QString fanartDirectory = {},
-                       QWidget *parent = nullptr, WorkFilter *filter = nullptr);
+                       QWidget *parent = nullptr, WorkFilter *filter = nullptr,
+                       std::optional<WorkQuery> savedQuery = std::nullopt);
 
     void refresh();
     void refreshFromWorkspace(bool tagsChanged, bool referencesChanged);
@@ -64,6 +65,7 @@ private:
     ThemeService &m_themes;
     QString m_coverDirectory;
     QString m_fanartDirectory;
+    std::optional<WorkQuery> m_savedQuery;
     WorkFilter *m_filter;
     DvdShelfView *m_shelfView = nullptr;
 };

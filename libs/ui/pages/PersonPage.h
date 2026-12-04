@@ -3,7 +3,7 @@
 #include "darkeye_ui/base/LazyWidget.h"
 #include "darkeye_ui/theme/ThemeService.h"
 #include "database/repositories/PersonRepository.h"
-#include "database/repositories/PrivateRepository.h"
+#include "services/PersonQueryService.h"
 
 #include <QSqlDatabase>
 
@@ -29,7 +29,8 @@ public:
     void refresh();
     [[nodiscard]] QWidget *captureContent();
     [[nodiscard]] PersonKind kind() const noexcept;
-    [[nodiscard]] const QSet<qint64> &filteredPersonIds();
+    [[nodiscard]] QSet<qint64> filteredPersonIds();
+    [[nodiscard]] QSet<qint64> relatedWorkIds();
 
 signals:
     void detailRequested(PersonKind kind, qint64 personId);
@@ -41,13 +42,13 @@ private:
     void buildUi();
     void applyFilters();
     void clearFilters();
-    void updateCount();
-    [[nodiscard]] PersonSearch currentSearch() const;
+    void updateCount(QString error);
+    [[nodiscard]] PersonQuery currentQuery() const;
     [[nodiscard]] QList<QWidget *> loadCardPage(int pageIndex, int pageSize);
 
     PersonKind m_kind;
     PersonRepository m_repository;
-    PrivateRepository m_privateRepository;
+    PersonQueryService m_queries;
     ThemeService &m_themeService;
     QString m_imageDirectory;
     CompleterLineEdit *m_nameInput = nullptr;
@@ -57,7 +58,7 @@ private:
     QLabel *m_countLabel = nullptr;
     LazyScrollArea *m_lazyArea = nullptr;
     QTimer *m_filterTimer = nullptr;
-    PersonSearch m_appliedSearch;
+    std::optional<PersonSearch> m_appliedSearch;
     std::optional<QSet<qint64>> m_filteredPersonIds;
     quint32 m_randomSeed = 1;
     quint32 m_randomSeed2 = 1;

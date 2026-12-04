@@ -19,13 +19,16 @@ namespace darkeye
 {
 WorkPage::WorkPage(QSqlDatabase database, ThemeService &themeService,
                    QString coverDirectory, QSqlDatabase privateDatabase,
-                   QWidget *parent, WorkFilter *filter)
+                   QWidget *parent, WorkFilter *filter, std::optional<WorkQuery> savedQuery)
     : LazyWidget(parent), m_themeService(themeService), m_database(database),
-      m_repository(std::move(database)),
+      m_queries(std::move(database)),
       m_coverDirectory(std::move(coverDirectory)),
-      m_filter(filter ? filter : new WorkFilter(m_database, std::move(privateDatabase), themeService,
-                                                this, {}, m_coverDirectory))
+      m_savedQuery(std::move(savedQuery)),
+      m_savedQueryContext{privateDatabase.databaseName(), m_coverDirectory},
+      m_filter(m_savedQuery ? nullptr : filter)
 {
+    if (!m_savedQuery && !m_filter)
+        m_filter = new WorkFilter(m_database, std::move(privateDatabase), themeService, this, {}, m_coverDirectory);
 }
 
 WorkPage::~WorkPage()
@@ -35,10 +38,11 @@ WorkPage::~WorkPage()
 
 void WorkPage::lazyLoad()
 {
-    m_filter->initialize();
+    if (m_filter) m_filter->initialize();
     m_largeCoverView = settings::app().workLargeCoverView;
     buildUi();
-    connect(m_filter, &WorkFilter::changed, this, [this] { m_lazyArea->reset(); });
+    if (m_filter)
+        connect(m_filter, &WorkFilter::changed, this, [this] { m_lazyArea->reset(); });
     m_lazyArea->setViewportItemHandler([](QWidget *widget, bool active) {
         static_cast<WorkCard *>(widget)->setCoverActive(active);
     });
@@ -52,7 +56,7 @@ void WorkPage::buildUi()
     setObjectName(QStringLiteral("WorkPage"));
     auto *root = new QVBoxLayout(this);
     root->setContentsMargins(0, 0, 0, 0);
-    if (m_filter->parentWidget() == this) m_filter->hide();
+    if (m_filter && m_filter->parentWidget() == this) m_filter->hide();
 
     auto *body = new QWidget(this);
     auto *overlay = new QGridLayout(body);
@@ -75,6 +79,15 @@ void WorkPage::buildUi()
     auto *buttonLayout = new QHBoxLayout;
     buttonLayout->setContentsMargins(0, 8, 20, 0);
     buttonLayout->addStretch();
+    if (m_savedQuery) {
+        auto *refreshButton = new IconButton(QStringLiteral("refresh_cw"), &m_themeService, body);
+        refreshButton->setIconPixelSize(22);
+        refreshButton->setButtonPixelSize(34);
+        refreshButton->setToolTip(QCoreApplication::translate("Darkeye", "刷新作品"));
+        refreshButton->setAccessibleName(refreshButton->toolTip());
+        buttonLayout->addWidget(refreshButton, 0, Qt::AlignTop);
+        connect(refreshButton, &QPushButton::clicked, this, &WorkPage::refresh);
+    }
     buttonLayout->addWidget(m_viewButton, 0, Qt::AlignTop);
     overlay->addLayout(buttonLayout, 0, 0, Qt::AlignTop);
     root->addWidget(body, 1);
@@ -101,7 +114,7 @@ void WorkPage::refresh()
 {
     const bool initialized = isInitialized();
     initialize();
-    if (!m_filter->flush() && initialized) refreshData();
+    if (initialized && (!m_filter || !m_filter->flush())) refreshData();
 }
 
 void WorkPage::refreshData()
@@ -112,23 +125,20 @@ void WorkPage::refreshData()
 QSet<qint64> WorkPage::filteredWorkIds()
 {
     if (!m_appliedSearch) return {};
-    if (!m_filteredWorkIds) m_filteredWorkIds = m_repository.matchingWorkIds(*m_appliedSearch);
-    return *m_filteredWorkIds;
+    if (!m_filteredWorkIds) m_filteredWorkIds = m_queries.matchingIds(*m_appliedSearch);
+    return m_filteredWorkIds.value_or(QSet<qint64>{});
 }
 
 QList<WorkSummary> WorkPage::filteredWorks() const
 {
     if (!m_appliedSearch) return {};
-    WorkSearch search = *m_appliedSearch;
-    search.limit = 0;
-    search.offset = 0;
-    return m_repository.search(search);
+    return m_queries.all(*m_appliedSearch);
 }
 
 void WorkPage::focusSearch()
 {
     initialize();
-    m_filter->focusNotes();
+    if (m_filter) m_filter->focusNotes();
 }
 
 QWidget *WorkPage::captureContent()
@@ -142,7 +152,7 @@ QWidget *WorkPage::captureContent()
 void WorkPage::refreshFromWorkspace(bool tagsChanged, bool referencesChanged)
 {
     initialize();
-    if (m_filter->parentWidget() == this)
+    if (m_filter && m_filter->parentWidget() == this)
         m_filter->refreshOptions(tagsChanged, referencesChanged);
     refreshData();
 }
@@ -157,7 +167,10 @@ void WorkPage::loadCardPage(quint64 request, int pageIndex, int pageSize)
         QString error;
     };
 
-    const auto filters = pageIndex == 0 ? std::optional{m_filter->searchRequest()} : std::nullopt;
+    std::optional<WorkQuery> filters;
+    if (pageIndex == 0)
+        filters = m_savedQuery ? m_savedQuery : std::optional{m_filter->searchRequest()};
+    const WorkQueryContext queryContext = m_filter ? m_filter->queryContext() : m_savedQueryContext;
     const WorkSearch appliedSearch = m_appliedSearch.value_or(WorkSearch{});
     const QString databasePath = m_database.databaseName();
     if (m_pageQuery) m_pageQuery->cancel();
@@ -180,7 +193,7 @@ void WorkPage::loadCardPage(quint64 request, int pageIndex, int pageSize)
         }
 
         if (result.total) {
-            m_filter->updateCount(*result.total);
+            if (m_filter) m_filter->updateCount(*result.total);
             m_appliedSearch = std::move(result.search);
             m_filteredWorkIds.reset();
         }
@@ -200,27 +213,26 @@ void WorkPage::loadCardPage(quint64 request, int pageIndex, int pageSize)
     promise.start();
     watcher->setFuture(promise.future());
     QThreadPool::globalInstance()->start(
-        [promise = std::move(promise), databasePath, filters, appliedSearch, pageIndex, pageSize]() mutable {
+        [promise = std::move(promise), databasePath, filters, queryContext, appliedSearch, pageIndex, pageSize]() mutable {
         if (promise.isCanceled()) return;
 
         PageResult result;
         SqliteConnection connection;
         if (connection.open(databasePath, true, &result.error)) {
-            const WorkRepository repository(connection.database());
-            result.search = filters ? filters->resolve(connection.database(), &result.error) : appliedSearch;
+            const WorkQueryService queries(connection.database());
+            auto resolved = filters ? queries.resolve(*filters, queryContext, result.error)
+                                    : std::optional{appliedSearch};
             if (promise.isCanceled()) return;
-            if (filters && result.error.isEmpty()) {
-                result.total = repository.count(result.search, &result.error);
-                if (!result.total && result.error.isEmpty())
-                    result.error = QCoreApplication::translate("Darkeye", "无法统计作品总数");
-            }
-            if (promise.isCanceled()) return;
-
-            if (result.error.isEmpty()) {
-                WorkSearch page = result.search;
-                page.limit = pageSize;
-                page.offset = pageIndex * pageSize;
-                result.works = repository.search(page, &result.error);
+            if (resolved) {
+                result.search = std::move(*resolved);
+                if (filters) {
+                    result.total = queries.count(result.search, &result.error);
+                    if (!result.total && result.error.isEmpty())
+                        result.error = QCoreApplication::translate("Darkeye", "无法统计作品总数");
+                }
+                if (promise.isCanceled()) return;
+                if (result.error.isEmpty())
+                    result.works = queries.page(result.search, pageSize, pageIndex * pageSize, &result.error);
             }
         } else if (result.error.isEmpty()) {
             result.error = QCoreApplication::translate("Darkeye", "无法打开只读数据库");

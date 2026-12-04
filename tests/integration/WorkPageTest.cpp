@@ -14,6 +14,7 @@
 #include "database/SchemaManager.h"
 #include "database/SqliteConnection.h"
 #include "database/repositories/WorkRepository.h"
+#include "services/WorkQueryService.h"
 #include "crawler/CrawlerScheduler.h"
 #include "ui/components/FanartStripWidget.h"
 #include "ui/components/AsyncImageLabel.h"
@@ -519,6 +520,27 @@ void WorkPageTest::filtersByPrivateScope()
     QVERIFY(privateData.addFavoriteWork(*secondId, second.serialNumber, &errorMessage));
     QVERIFY(privateData.addMasturbationRecord(*firstId, first.serialNumber, QStringLiteral("2026-09-10"), QString(), 4,
                                               QString(), &errorMessage));
+
+    const darkeye::WorkQueryService queries(publicConnection.database());
+    const darkeye::WorkQueryContext context{privateConnection.databasePath(), {}};
+    darkeye::WorkQuery query;
+    query.scope = darkeye::WorkQueryScope::Favorites;
+    auto resolved = queries.resolve(query, context, errorMessage);
+    QVERIFY2(resolved.has_value(), qPrintable(errorMessage));
+    QCOMPARE(queries.page(*resolved, 1, 0).size(), 1);
+    QCOMPARE(queries.all(*resolved).size(), 2);
+    QCOMPARE(queries.count(*resolved), std::optional<int>{2});
+    QCOMPARE(queries.matchingIds(*resolved), (std::optional{QSet<qint64>{*firstId, *secondId}}));
+
+    // An ID set supplied by another query must intersect the selected private scope.
+    query.scope = darkeye::WorkQueryScope::UnwatchedFavorites;
+    query.filters.restrictToIncludedWorkIds = true;
+    query.filters.includedWorkIds = {*firstId};
+    resolved = queries.resolve(query, context, errorMessage);
+    QVERIFY2(resolved.has_value(), qPrintable(errorMessage));
+    QCOMPARE(queries.matchingIds(*resolved), std::optional{QSet<qint64>{}});
+    QVERIFY(!queries.resolve(query, {temporaryDirectory.filePath("missing.db"), {}}, errorMessage));
+    QVERIFY(!errorMessage.isEmpty());
 
     auto *application = qobject_cast<QApplication *>(QCoreApplication::instance());
     QVERIFY(application != nullptr);

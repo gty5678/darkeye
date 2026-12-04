@@ -4,6 +4,7 @@
 
 #include <QSqlDatabase>
 #include <QDate>
+#include <QSet>
 #include <QString>
 #include <QVector>
 #include <optional>
@@ -75,6 +76,8 @@ public:
         QString *errorMessage = nullptr) const;
     [[nodiscard]] QVector<ChartValue> workReleaseYears(
         int scope, QString *errorMessage = nullptr) const;
+    [[nodiscard]] QVector<ChartValue> workReleaseYears(
+        const QSet<qint64> &workIds, QString *errorMessage = nullptr) const;
     [[nodiscard]] QVector<ChartValue> actressDebutYears(
         int scope, QString *errorMessage = nullptr) const;
     [[nodiscard]] QVector<ChartValue> cupDistribution(
@@ -90,6 +93,9 @@ public:
     [[nodiscard]] QVector<QDate> workAddedDates(QString *errorMessage = nullptr) const;
 
 private:
+    [[nodiscard]] QVector<ChartValue> workReleaseYears(
+        int scope, const QSet<qint64> *workIds, QString *errorMessage) const;
+
     QSqlDatabase m_publicDatabase;
     QSqlDatabase m_privateDatabase;
 };

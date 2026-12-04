@@ -283,7 +283,8 @@ void WorkRepositoryTest::filtersRelationsAndPaginates()
     darkeye::Work other;
     other.serialNumber = QStringLiteral("FILTER-002");
     other.chineseTitle = QStringLiteral("无关联作品");
-    QVERIFY(repository.insertComplete(other, {}, {}, {}, &errorMessage).has_value());
+    const auto otherId = repository.insertComplete(other, {}, {}, {}, &errorMessage);
+    QVERIFY2(otherId.has_value(), qPrintable(errorMessage));
 
     darkeye::WorkSearch search;
     search.actressName = QStringLiteral("関連");
@@ -301,6 +302,30 @@ void WorkRepositoryTest::filtersRelationsAndPaginates()
     const auto filtered = repository.search(search, &errorMessage);
     QCOMPARE(filtered.size(), 1);
     QCOMPARE(filtered.first().serialNumber, QStringLiteral("FILTER-001"));
+
+    using Condition = darkeye::WorkCondition;
+    using Group = Condition::Group;
+    using Operation = Group::Operation;
+    darkeye::WorkCriteria tag;
+    tag.tagIds = {tagId};
+    darkeye::WorkCriteria serial;
+    serial.serialNumber = other.serialNumber;
+    darkeye::WorkCriteria maker;
+    maker.makerId = makerId;
+    const Condition alternatives{Group{Operation::Any, {Condition{tag}, Condition{serial}}}};
+    const Condition excluded{Group{Operation::None, {Condition{maker}}}};
+    darkeye::WorkSearch composed;
+    composed.condition = alternatives;
+    composed.limit = 1;
+    QCOMPARE(repository.count(composed, &errorMessage), std::optional<int>{2});
+    QCOMPARE(repository.search(composed, &errorMessage).size(), 1);
+    QCOMPARE(repository.matchingWorkIds(composed, &errorMessage),
+             (QSet<qint64>{*matchingId, *otherId}));
+    composed.condition = Condition{Group{Operation::All, {alternatives, excluded}}};
+    QCOMPARE(repository.count(composed, &errorMessage), std::optional<int>{1});
+    QCOMPARE(repository.matchingWorkIds(composed, &errorMessage), QSet<qint64>{*otherId});
+    QVERIFY2(errorMessage.isEmpty(), qPrintable(errorMessage));
+
     QVERIFY(repository.makerSuggestions().contains(QStringLiteral("メーカー")));
     QVERIFY(repository.labelSuggestions().contains(QStringLiteral("レーベル")));
     QVERIFY(repository.seriesSuggestions().contains(QStringLiteral("目标系列")));

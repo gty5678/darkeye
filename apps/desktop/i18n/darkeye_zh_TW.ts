@@ -4,6 +4,58 @@
 <context>
     <name>Darkeye</name>
     <message>
+        <source>收藏范围仅适用于女优查询</source>
+        <translation>收藏範圍僅適用於女優查詢</translation>
+    </message>
+    <message>
+        <source>动态集合</source>
+        <translation>動態集合</translation>
+    </message>
+    <message>
+        <source>保存当前筛选为动态集合</source>
+        <translation>將目前篩選儲存為動態集合</translation>
+    </message>
+    <message>
+        <source>集合名称</source>
+        <translation>集合名稱</translation>
+    </message>
+    <message>
+        <source>无法保存动态集合</source>
+        <translation>無法儲存動態集合</translation>
+    </message>
+    <message>
+        <source>删除动态集合</source>
+        <translation>刪除動態集合</translation>
+    </message>
+    <message>
+        <source>删除动态集合「%1」？</source>
+        <translation>刪除動態集合「%1」？</translation>
+    </message>
+    <message>
+        <source>无法删除动态集合</source>
+        <translation>無法刪除動態集合</translation>
+    </message>
+    <message>
+        <source>包含全部所选标签</source>
+        <translation>包含全部所選標籤</translation>
+    </message>
+    <message>
+        <source>包含任一所选标签</source>
+        <translation>包含任一所選標籤</translation>
+    </message>
+    <message>
+        <source>排除所有所选标签</source>
+        <translation>排除所有所選標籤</translation>
+    </message>
+    <message>
+        <source>标签匹配</source>
+        <translation>標籤比對</translation>
+    </message>
+    <message>
+        <source>当前作品筛选</source>
+        <translation>目前作品篩選</translation>
+    </message>
+    <message>
         <source>名称语言</source>
         <translation>名稱語言</translation>
     </message>

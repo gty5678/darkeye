@@ -1,5 +1,7 @@
 #pragma once
 
+#include "domain/QueryCondition.h"
+
 #include <QList>
 #include <QMetaType>
 #include <QString>
@@ -97,20 +99,27 @@ struct PersonDetails final
     QList<PersonBodyMetrics> bodyReference;
 };
 
-struct PersonSearch final
+struct PersonCriteria
 {
-    PersonKind kind = PersonKind::Actress;
     QString name;
     QString cup;
-    PersonSortOrder sortOrder = PersonSortOrder::CreatedDescending;
     QList<qint64> includedIds;
     bool restrictToIncludedIds = false;
+    bool exactName = false;
+};
+
+using PersonCondition = QueryCondition<PersonCriteria>;
+
+struct PersonSearch final : PersonCriteria
+{
+    PersonKind kind = PersonKind::Actress;
+    std::optional<PersonCondition> condition;
+    PersonSortOrder sortOrder = PersonSortOrder::CreatedDescending;
     int limit = 70;
     int offset = 0;
     quint32 randomSeed = 1;
     quint32 randomSeed2 = 1;
     QString interfaceLocale;
-    bool exactName = false;
 };
 
 } // namespace darkeye

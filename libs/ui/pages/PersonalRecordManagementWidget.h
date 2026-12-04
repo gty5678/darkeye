@@ -26,6 +26,9 @@ public:
 
     void refresh();
 
+signals:
+    void recordsChanged();
+
 private:
     void lazyLoad() override;
     void loadTable(const QString &tableName);

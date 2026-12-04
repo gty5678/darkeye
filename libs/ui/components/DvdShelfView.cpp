@@ -494,6 +494,13 @@ void DvdShelfView::updateActions()
         m_coverFavorite->iconSize(), {}, m_coverFavorite->devicePixelRatioF()));
     m_coverFavorite->setToolTip(m_favoriteAction->text());
 }
+void DvdShelfView::setFilterLinksEnabled(bool enabled)
+{
+    m_filterLinksEnabled = enabled;
+    m_coverInfoSignature.clear();
+    if (m_coverContent) updateCoverInfo();
+}
+
 void DvdShelfView::updateCoverInfo()
 {
     QVariantList signature{m_title,m_story,m_code,m_releaseDate,m_director,m_studio,m_label,m_series,
@@ -566,16 +573,25 @@ void DvdShelfView::updateCoverInfo()
                 chip->setProperty("skipPaneActivationOnMouseFocus",true);
                 chip->setFocusPolicy(Qt::StrongFocus);
             }
+            if (kind == "tag" && !m_filterLinksEnabled) chip->setEnabled(false);
             flow->addWidget(chip);
         }
         stack->addWidget(chips); column->addWidget(section);
     };
     people(m_actresses,"actress",QCoreApplication::translate("Darkeye", "女优"),"actress_id","actress_name");
     people(m_actors,"actor",QCoreApplication::translate("Darkeye", "男优"),"actor_id","actor_name");
-    if(!m_director.isEmpty()) row(QCoreApplication::translate("Darkeye", "导演: "),button(m_director,"ShelfDirector",[this]{on_director_clicked();}));
-    if(!m_studio.isEmpty()) row(QCoreApplication::translate("Darkeye", "片商: "),button(m_studio,"ShelfMaker",[this]{on_studio_clicked();}));
-    if(!m_label.isEmpty()) row(QCoreApplication::translate("Darkeye", "厂牌: "),button(m_label,"ShelfLabel",[this]{on_label_clicked();}));
-    if(!m_series.isEmpty()) row(QCoreApplication::translate("Darkeye", "系列: "),button(m_series,"ShelfSeries",[this]{on_series_clicked();}));
+    const auto reference = [&](const QString &prefix, const QString &text, const QString &name, auto handler) {
+        if (text.isEmpty()) return;
+        if (m_filterLinksEnabled) {
+            row(prefix, button(text, name, handler));
+        } else {
+            label(prefix + text, name);
+        }
+    };
+    reference(QCoreApplication::translate("Darkeye", "导演: "), m_director, "ShelfDirector", [this] { on_director_clicked(); });
+    reference(QCoreApplication::translate("Darkeye", "片商: "), m_studio, "ShelfMaker", [this] { on_studio_clicked(); });
+    reference(QCoreApplication::translate("Darkeye", "厂牌: "), m_label, "ShelfLabel", [this] { on_label_clicked(); });
+    reference(QCoreApplication::translate("Darkeye", "系列: "), m_series, "ShelfSeries", [this] { on_series_clicked(); });
     people(m_tags,"tag",QCoreApplication::translate("Darkeye", "作品标签"),"tag_id","tag_name");
     m_coverInfo->setWidget(m_coverContent);
 }

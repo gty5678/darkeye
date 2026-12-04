@@ -28,6 +28,7 @@
 #include "database/repositories/PrivateRepository.h"
 #include "database/repositories/ReferenceRepository.h"
 #include "database/repositories/WorkRepository.h"
+#include "services/WorkCollectionStore.h"
 #include "dvd_scene/DvdSceneWidget.h"
 #include "MainWindow.h"
 #include "ui/pages/HomePage.h"
@@ -76,6 +77,7 @@
 #include <QEnterEvent>
 #include <QFile>
 #include <QFileDialog>
+#include <QInputDialog>
 #include <QFontDatabase>
 #include <QLayout>
 #include <QLineEdit>
@@ -204,6 +206,7 @@ private slots:
     void savesCustomCoverFromWorkEditorContextMenu();
     void backgroundChangesRefreshOpenPages();
     void workspaceChangesRefreshAllShelvesAndGraph();
+    void dynamicWorkCollectionRestoresAndReevaluates();
     void tagManagementWorkspaceRestoresDockedPanels();
     void tagManagementSwitchesBetweenEditingAndBatchColor();
     void summarySearchKeyboardNavigation_data();
@@ -836,6 +839,191 @@ void MainWindowSmokeTest::backgroundChangesRefreshOpenPages()
     QVERIFY(people.deletePerson(darkeye::PersonKind::Actress, *actressId, &error));
     editor->personDeleted(darkeye::PersonKind::Actress, *actressId);
     QVERIFY(!workspace->findPaneByContentId(detailRoute));
+}
+
+void MainWindowSmokeTest::dynamicWorkCollectionRestoresAndReevaluates()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    darkeye::settings::Paths paths(directory.path(), directory.filePath(QStringLiteral("data")));
+    QVERIFY(paths.ensureRuntimeDirectories());
+    QVERIFY(saveEmptyWorkspace(paths));
+    darkeye::SqliteConnection publicDatabase, privateDatabase;
+    QString error;
+    QVERIFY(publicDatabase.open(paths.publicDatabase(), false, &error));
+    QVERIFY(privateDatabase.open(paths.privateDatabase(), false, &error));
+    QVERIFY(darkeye::SchemaManager::initializeEmptyDatabase(
+        publicDatabase, darkeye::DatabaseKind::Public, &error));
+    QVERIFY(darkeye::SchemaManager::initializeEmptyDatabase(
+        privateDatabase, darkeye::DatabaseKind::Private, &error));
+    darkeye::ReferenceRepository references(publicDatabase.database());
+    const auto firstTag = references.createTag({.name = QStringLiteral("Collection Tag A")}, &error);
+    const auto secondTag = references.createTag({.name = QStringLiteral("Collection Tag B")}, &error);
+    QVERIFY(firstTag && secondTag);
+    darkeye::WorkRepository works(publicDatabase.database());
+    darkeye::Work firstWork;
+    firstWork.serialNumber = QStringLiteral("COLLECTION-001");
+    firstWork.releaseDate = QStringLiteral("2020-01-01");
+    darkeye::Work secondWork;
+    secondWork.serialNumber = QStringLiteral("COLLECTION-002");
+    secondWork.releaseDate = QStringLiteral("2021-01-01");
+    const auto first = works.insertComplete(firstWork, {}, {}, {*firstTag}, &error);
+    const auto second = works.insertComplete(secondWork, {}, {}, {*secondTag}, &error);
+    QVERIFY(first && second);
+    darkeye::PrivateRepository records(privateDatabase.database());
+    QVERIFY(records.addFavoriteWork(*first, QStringLiteral("COLLECTION-001"), &error));
+
+    const darkeye::WorkCollectionStore store(paths.settingsFile());
+    darkeye::ThemeService themes(*qobject_cast<QApplication *>(QCoreApplication::instance()));
+    QString route, shelfRoute, chartRoute;
+    {
+        darkeye::MainWindow window(themes, publicDatabase.database(), privateDatabase.database(), paths);
+        window.resize(1200, 800);
+        window.show();
+        auto *search = window.findChild<darkeye::WorkspaceSearch *>();
+        QVERIFY(search);
+        search->openRequested(QStringLiteral("work_filters"));
+        auto *filter = window.findChild<darkeye::WorkFilter *>();
+        QVERIFY(filter);
+        filter->initialize();
+        filter->resetToPublicLibrary(darkeye::WorkSortOrder::SerialAscending);
+        for (auto *combo : filter->findChildren<QComboBox *>()) {
+            if (combo->property("workControlId") == QStringLiteral("WorkScopeSelector"))
+                combo->setCurrentIndex(combo->findData(static_cast<int>(darkeye::WorkQueryScope::Favorites)));
+            if (combo->property("workControlId") == QStringLiteral("WorkTagMatchSelector"))
+                combo->setCurrentIndex(combo->findData(static_cast<int>(darkeye::WorkCondition::Group::Operation::Any)));
+        }
+        auto *tags = filter->findChild<darkeye::WorkTagSelector *>();
+        QVERIFY(tags);
+        tags->setSelectedIds({*firstTag, *secondTag});
+        QCOMPARE(filter->searchRequest().scope, darkeye::WorkQueryScope::Favorites);
+        QPushButton *collections = nullptr;
+        for (auto *button : filter->findChildren<QPushButton *>()) {
+            if (button->property("workControlId") == QStringLiteral("WorkCollectionsButton"))
+                collections = button;
+        }
+        QVERIFY(collections);
+        collections->click();
+        auto *menu = collections->findChild<QMenu *>(QStringLiteral("WorkCollectionsMenu"));
+        QVERIFY(menu && !menu->actions().isEmpty());
+        QTimer::singleShot(0, &window, [] {
+            if (auto *dialog = qobject_cast<QInputDialog *>(QApplication::activeModalWidget())) {
+                dialog->setTextValue(QStringLiteral("动态收藏测试"));
+                dialog->accept();
+            }
+        });
+        menu->actions().first()->trigger();
+
+        const auto saved = store.list();
+        QCOMPARE(saved.size(), 1);
+        QCOMPARE(saved.first().name, QStringLiteral("动态收藏测试"));
+        QCOMPARE(saved.first().query.scope, darkeye::WorkQueryScope::Favorites);
+        QVERIFY(saved.first().query.filters.condition.has_value());
+        route = QStringLiteral("work_collection/") + saved.first().id.toString(QUuid::WithoutBraces);
+        shelfRoute = route + QStringLiteral("/shelf");
+        chartRoute = route + QStringLiteral("/chart");
+        auto *workspace = window.findChild<darkeye::myads::WorkspaceWidget *>();
+        QVERIFY(workspace);
+        auto *pane = workspace->findPaneByContentId(route);
+        QVERIFY(pane);
+        auto *page = qobject_cast<darkeye::WorkPage *>(pane->contentWidget(route));
+        QVERIFY(page);
+        QTRY_COMPARE(page->filteredWorkIds(), QSet<qint64>{*first});
+        filter->resetToPublicLibrary();
+        QCOMPARE(page->filteredWorkIds(), QSet<qint64>{*first});
+
+        const auto openView = [&](const QString &label) {
+            search->openRequested(QStringLiteral("work_filters"));
+            if (auto *oldMenu = collections->findChild<QMenu *>(QStringLiteral("WorkCollectionsMenu"))) {
+                oldMenu->hide();
+                QCoreApplication::sendPostedEvents(oldMenu, QEvent::DeferredDelete);
+            }
+            collections->click();
+            auto *popup = collections->findChild<QMenu *>(QStringLiteral("WorkCollectionsMenu"));
+            QVERIFY(popup);
+            auto *views = popup->findChild<QMenu *>();
+            QVERIFY(views);
+            QAction *action = nullptr;
+            for (auto *item : views->actions()) {
+                if (item->text() != label) continue;
+                action = item;
+                break;
+            }
+            QVERIFY(action && action->text() == label);
+            popup->hide();
+            action->trigger();
+        };
+        openView(QStringLiteral("DVD 浏览"));
+        auto *shelfPane = workspace->findPaneByContentId(shelfRoute);
+        QVERIFY(shelfPane);
+        auto *shelf = qobject_cast<darkeye::ShelfPage *>(shelfPane->contentWidget(shelfRoute));
+        QVERIFY(shelf);
+        QTRY_COMPARE(shelf->filteredWorkIds(), QSet<qint64>{*first});
+
+        openView(QStringLiteral("作品发行趋势"));
+        auto *chartPane = workspace->findPaneByContentId(chartRoute);
+        QVERIFY(chartPane);
+        auto *chart = qobject_cast<darkeye::StatisticsChartPage *>(chartPane->contentWidget(chartRoute));
+        QVERIFY(chart);
+        QWidget *canvas = chart->captureContent();
+        QVERIFY(canvas);
+        QCOMPARE(canvas->accessibleDescription(), saved.first().name);
+        const QImage before = canvas->grab().toImage();
+        QVERIFY(!before.isNull());
+        QVERIFY(records.addFavoriteWork(*second, QStringLiteral("COLLECTION-002"), &error));
+        chart->refreshWorkQuery();
+        QVERIFY(canvas->grab().toImage() != before);
+        QVERIFY(records.removeFavoriteWork(*second, &error));
+
+        QVERIFY(window.close());
+    }
+
+    QVERIFY(records.addFavoriteWork(*second, QStringLiteral("COLLECTION-002"), &error));
+    darkeye::MainWindow reopened(themes, publicDatabase.database(), privateDatabase.database(), paths);
+    reopened.resize(1200, 800);
+    reopened.show();
+    auto *workspace = reopened.findChild<darkeye::myads::WorkspaceWidget *>();
+    QVERIFY(workspace);
+    auto *pane = workspace->findPaneByContentId(route);
+    QVERIFY(pane);
+    auto *page = qobject_cast<darkeye::WorkPage *>(pane->contentWidget(route));
+    QVERIFY(page);
+    QVERIFY(pane->setCurrentContentId(route));
+    QTRY_COMPARE(page->filteredWorkIds(), (QSet<qint64>{*first, *second}));
+    auto *shelfPane = workspace->findPaneByContentId(shelfRoute);
+    QVERIFY(shelfPane);
+    auto *shelf = qobject_cast<darkeye::ShelfPage *>(shelfPane->contentWidget(shelfRoute));
+    QVERIFY(shelf);
+    QVERIFY(shelfPane->setCurrentContentId(shelfRoute));
+    QTRY_COMPARE(shelf->filteredWorkIds(), (QSet<qint64>{*first, *second}));
+    auto *chartPane = workspace->findPaneByContentId(chartRoute);
+    QVERIFY(chartPane);
+    auto *chart = qobject_cast<darkeye::StatisticsChartPage *>(chartPane->contentWidget(chartRoute));
+    QVERIFY(chart && chart->captureContent());
+    QCOMPARE(chart->captureContent()->accessibleDescription(), QStringLiteral("动态收藏测试"));
+
+    auto *search = reopened.findChild<darkeye::WorkspaceSearch *>();
+    QVERIFY(search);
+    search->openRequested(QStringLiteral("work_filters"));
+    auto *filter = reopened.findChild<darkeye::WorkFilter *>();
+    QVERIFY(filter);
+    auto *collections = findWorkControl<QPushButton>(filter, QStringLiteral("WorkCollectionsButton"));
+    QVERIFY(collections);
+    collections->click();
+    auto *menu = collections->findChild<QMenu *>(QStringLiteral("WorkCollectionsMenu"));
+    QVERIFY(menu);
+    auto *views = menu->findChild<QMenu *>();
+    QVERIFY(views);
+    auto *remove = views->actions().constLast();
+    QCOMPARE(remove->text(), QStringLiteral("删除动态集合"));
+    QTimer::singleShot(0, &reopened, [] {
+        if (auto *dialog = qobject_cast<QMessageBox *>(QApplication::activeModalWidget()))
+            dialog->button(QMessageBox::Yes)->click();
+    });
+    remove->trigger();
+    QVERIFY(store.list().isEmpty());
+    for (const auto &pageRoute : {route, shelfRoute, chartRoute})
+        QVERIFY(!workspace->findPaneByContentId(pageRoute));
 }
 
 void MainWindowSmokeTest::workspaceChangesRefreshAllShelvesAndGraph()
@@ -2551,8 +2739,11 @@ void MainWindowSmokeTest::localRelationshipGraphFollowsActiveContent()
     darkeye::Work first, second;
     first.serialNumber = QStringLiteral("LOCAL-001");
     second.serialNumber = QStringLiteral("LOCAL-002");
-    const auto firstId = works.insertComplete(first, {*actress, *coStar}, {}, {}, &error);
-    const auto secondId = works.insertComplete(second, {}, {}, {}, &error);
+    const auto firstActor = people.create(darkeye::PersonKind::Actor, QStringLiteral("男演员甲"), {}, &error);
+    const auto secondActor = people.create(darkeye::PersonKind::Actor, QStringLiteral("男演员乙"), {}, &error);
+    QVERIFY(firstActor && secondActor);
+    const auto firstId = works.insertComplete(first, {*actress, *coStar}, {*firstActor}, {}, &error);
+    const auto secondId = works.insertComplete(second, {}, {*secondActor}, {}, &error);
     QVERIFY(firstId && secondId);
 
     const QString actressNode = QStringLiteral("a%1").arg(*actress);
@@ -2701,6 +2892,18 @@ void MainWindowSmokeTest::localRelationshipGraphFollowsActiveContent()
     QCOMPARE(workspace->activePane(), sourcePane);
     QVERIFY(sourcePane->currentContentId().startsWith(actressRoute));
     QTRY_COMPARE(localGraph->getNodeIds(), sharedWorkNodes);
+
+    search->openRequested(QStringLiteral("actor"));
+    auto *actorPage = qobject_cast<darkeye::PersonPage *>(sourcePane->contentWidget(QStringLiteral("actor")));
+    QVERIFY(actorPage);
+    auto *actorName = actorPage->findChild<QLineEdit *>();
+    QVERIFY(actorName);
+    QTRY_COMPARE(localGraph->getNodeIds().size(), 4);
+    actorName->setText(QStringLiteral("男演员乙"));
+    QTRY_COMPARE(actorPage->filteredPersonIds(), QSet<qint64>{*secondActor});
+    QTRY_COMPARE(localGraph->getNodeIds(), QStringList{secondNode});
+    actorName->setText(QStringLiteral("不存在的男演员"));
+    QTRY_VERIFY(localGraph->getNodeIds().isEmpty());
 }
 
 void MainWindowSmokeTest::relationshipGraphSettingsPersistIndependently()

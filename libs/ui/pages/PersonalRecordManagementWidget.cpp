@@ -168,6 +168,7 @@ void PersonalRecordManagementWidget::saveChanges()
     }
     refresh();
     Toast::showSuccess(window(), QCoreApplication::translate("Darkeye", "保存成功"), &m_themes);
+    emit recordsChanged();
 }
 
 void PersonalRecordManagementWidget::revertChanges()

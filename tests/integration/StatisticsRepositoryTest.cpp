@@ -8,6 +8,8 @@
 #include "darkeye_ui/components/Charts.h"
 #include "ui/pages/PersonalDataPanels.h"
 #include "ui/pages/StatisticsChartPage.h"
+#include "ui/components/WorkFilter.h"
+#include "ui/components/WorkTagSelector.h"
 #include "darkeye_ui/theme/ThemeService.h"
 
 #include <QApplication>
@@ -31,7 +33,80 @@ private slots:
     void reproducesOverviewAndPersonalStatistics();
     void rendersPersonalDataPanels();
     void shootingAgeHistogramKeepsBarsVisibleUnderCurve();
+    void releaseChartFollowsWorkTagQuery();
 };
+
+void StatisticsRepositoryTest::releaseChartFollowsWorkTagQuery()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QString error;
+    darkeye::SqliteConnection connection;
+    QVERIFY2(connection.open(directory.filePath(QStringLiteral("public.db")), false, &error),
+             qPrintable(error));
+    QVERIFY2(darkeye::SchemaManager::initializeEmptyDatabase(connection, darkeye::DatabaseKind::Public, &error),
+             qPrintable(error));
+
+    QSqlQuery seed(connection.database());
+    QVERIFY(seed.exec(QStringLiteral("INSERT INTO tag (tag_name) VALUES ('统计标签甲')")));
+    const qint64 firstTag = seed.lastInsertId().toLongLong();
+    QVERIFY(seed.exec(QStringLiteral("INSERT INTO tag (tag_name) VALUES ('统计标签乙')")));
+    const qint64 secondTag = seed.lastInsertId().toLongLong();
+    darkeye::WorkRepository works(connection.database());
+    darkeye::Work first;
+    first.serialNumber = QStringLiteral("CHART-001");
+    first.releaseDate = QStringLiteral("2020-01-01");
+    const auto firstId = works.insertComplete(first, {}, {}, {firstTag}, &error);
+    QVERIFY2(firstId.has_value(), qPrintable(error));
+    darkeye::Work second;
+    second.serialNumber = QStringLiteral("CHART-002");
+    second.releaseDate = QStringLiteral("2021-01-01");
+    const auto secondId = works.insertComplete(second, {}, {}, {secondTag}, &error);
+    QVERIFY2(secondId.has_value(), qPrintable(error));
+
+    darkeye::ThemeService themes(*qobject_cast<QApplication *>(QCoreApplication::instance()));
+    darkeye::WorkFilter filter(connection.database(), {}, themes);
+    filter.initialize();
+    filter.resetToPublicLibrary(darkeye::WorkSortOrder::SerialAscending);
+    auto *tags = filter.findChild<darkeye::WorkTagSelector *>();
+    QVERIFY(tags);
+    tags->setSelectedIds({firstTag, secondTag});
+    const auto findCombo = [](QWidget &widget, const auto &matches) -> QComboBox * {
+        for (auto *combo : widget.findChildren<QComboBox *>())
+            if (matches(combo)) return combo;
+        return nullptr;
+    };
+    auto *match = findCombo(filter, [](const QComboBox *combo) {
+        return combo->property("workControlId").toString() == QStringLiteral("WorkTagMatchSelector");
+    });
+    QVERIFY(match);
+
+    darkeye::StatisticsChartPage page(connection.database(), {}, themes, nullptr, &filter);
+    page.resize(900, 600);
+    page.show();
+    auto *chart = page.captureContent();
+    QVERIFY(chart);
+    auto *scope = findCombo(page, [](const QComboBox *combo) {
+        return combo->accessibleName() == QStringLiteral("统计范围");
+    });
+    QVERIFY(scope);
+    const int queryScope = scope->findText(QStringLiteral("当前作品筛选"));
+    QVERIFY(queryScope >= 0);
+    scope->setCurrentIndex(queryScope);
+    QVERIFY(works.matchingWorkIds(filter.search()).isEmpty());
+    const QImage empty = chart->grab().toImage();
+    QVERIFY(!empty.isNull());
+
+    match->setCurrentText(QStringLiteral("包含任一所选标签"));
+    QVERIFY(filter.flush());
+    QCOMPARE(works.matchingWorkIds(filter.search()), (QSet<qint64>{*firstId, *secondId}));
+    QVERIFY(chart->grab().toImage() != empty);
+
+    match->setCurrentText(QStringLiteral("排除所有所选标签"));
+    QVERIFY(filter.flush());
+    QVERIFY(works.matchingWorkIds(filter.search()).isEmpty());
+    QCOMPARE(chart->grab().toImage(), empty);
+}
 
 void StatisticsRepositoryTest::reproducesOverviewAndPersonalStatistics()
 {
@@ -118,6 +193,14 @@ void StatisticsRepositoryTest::reproducesOverviewAndPersonalStatistics()
         QCOMPARE(current->workCount, deleted ? 1 : 2);
         QCOMPARE(current->recentThirtyDays, deleted ? 1 : 2);
         QCOMPARE(statistics.workAddedDates(&errorMessage).size(), deleted ? 1 : 2);
+        const auto selectedYears = statistics.workReleaseYears(QSet<qint64>{*workId}, &errorMessage);
+        QCOMPARE(selectedYears.size(), deleted ? 0 : 1);
+        if (!selectedYears.isEmpty()) {
+            QCOMPARE(selectedYears.first().label, QStringLiteral("2020"));
+            QCOMPARE(selectedYears.first().value, 1.0);
+        }
+        QVERIFY(statistics.workReleaseYears(QSet<qint64>{*unwatchedId}, &errorMessage).isEmpty());
+        QVERIFY(statistics.workReleaseYears(QSet<qint64>{}, &errorMessage).isEmpty());
         for (int scope = -1; scope <= 2; ++scope)
         {
             errorMessage.clear();

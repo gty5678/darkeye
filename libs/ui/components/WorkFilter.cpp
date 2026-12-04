@@ -5,23 +5,21 @@
 #include "darkeye_ui/components/DesignComboBox.h"
 #include "darkeye_ui/components/DesignInput.h"
 #include "darkeye_ui/components/DesignLabel.h"
+#include "darkeye_ui/components/IconButton.h"
 #include "darkeye_ui/components/InteractionEffects.h"
 #include "darkeye_ui/components/MakerSelector.h"
 #include "darkeye_ui/components/ToastNotification.h"
 #include "database/SqliteConnection.h"
 #include "database/repositories/ReferenceRepository.h"
-#include "database/repositories/PrivateRepository.h"
 #include "database/repositories/WorkRepository.h"
 #include "settings/Settings.h"
 #include "ui/components/WorkTagSelector.h"
-#include "utils/MediaUtils.h"
 
 #include <QComboBox>
 #include <QCoreApplication>
 #include <QEvent>
 #include <QFormLayout>
 #include <QHBoxLayout>
-#include <QImageReader>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMetaObject>
@@ -40,7 +38,6 @@ namespace darkeye
 namespace
 {
 const QString initialDefaultTagName = QStringLiteral("绿色封面");
-constexpr int largeOriginalCoverMinPixels = 1600;
 
 class WorkFilterScrollArea final : public QScrollArea
 {
@@ -252,6 +249,11 @@ void WorkFilter::selectRouteTag()
     m_tagSelector->setSelectedIds({m_routeTagId});
 }
 
+void WorkFilter::enableCollections()
+{
+    m_collectionsEnabled = true;
+}
+
 void WorkFilter::buildUi()
 {
     setObjectName(QStringLiteral("WorkFilter"));
@@ -385,10 +387,32 @@ void WorkFilter::buildUi()
     addFilter(moreFilters, QCoreApplication::translate("Darkeye", "片商"), m_makerFilter);
     addFilter(moreFilters, QCoreApplication::translate("Darkeye", "厂牌"), m_labelFilter);
     addFilter(moreFilters, QCoreApplication::translate("Darkeye", "系列"), m_seriesFilter);
+    using TagOperation = WorkCondition::Group::Operation;
+    m_tagMatchSelector = new DesignComboBox(moreContent);
+    m_tagMatchSelector->setProperty("workControlId", QStringLiteral("WorkTagMatchSelector"));
+    m_tagMatchSelector->addItem(QCoreApplication::translate("Darkeye", "包含全部所选标签"),
+                                static_cast<int>(TagOperation::All));
+    m_tagMatchSelector->addItem(QCoreApplication::translate("Darkeye", "包含任一所选标签"),
+                                static_cast<int>(TagOperation::Any));
+    m_tagMatchSelector->addItem(QCoreApplication::translate("Darkeye", "排除所有所选标签"),
+                                static_cast<int>(TagOperation::None));
+    addFilter(moreFilters, QCoreApplication::translate("Darkeye", "标签匹配"), m_tagMatchSelector);
     filters->addRow(m_moreFilters);
     auto *toolbar = new QHBoxLayout;
     toolbar->addStretch();
     toolbar->addWidget(m_countLabel);
+    if (m_collectionsEnabled) {
+        auto *collections = new IconButton(QStringLiteral("list_plus"), &m_themeService, filterBar);
+        collections->setProperty("workControlId", QStringLiteral("WorkCollectionsButton"));
+        collections->setIconPixelSize(24);
+        collections->setButtonPixelSize(24);
+        collections->setToolTip(QCoreApplication::translate("Darkeye", "动态集合"));
+        collections->setAccessibleName(collections->toolTip());
+        toolbar->addWidget(collections);
+        connect(collections, &QPushButton::clicked, this, [this, collections] {
+            emit collectionsRequested(collections);
+        });
+    }
     toolbar->addWidget(clearButton);
     toolbar->addWidget(refreshButton);
     filterBarLayout->addLayout(toolbar);
@@ -492,6 +516,8 @@ void WorkFilter::buildUi()
             qOverload<>(&QTimer::start));
     connect(m_scopeSelector, &QComboBox::currentIndexChanged, m_filterTimer,
             qOverload<>(&QTimer::start));
+    connect(m_tagMatchSelector, &QComboBox::currentIndexChanged, m_filterTimer,
+            qOverload<>(&QTimer::start));
     connect(m_moreFilters, &TokenCollapsibleSection::toggled, this,
             &WorkFilter::loadReferenceOptionsAsync, Qt::SingleShotConnection);
 }
@@ -563,6 +589,7 @@ void WorkFilter::clearInputs()
     }
     m_routeTagId = 0;
     m_actorId.reset();
+    m_tagMatchSelector->setCurrentIndex(0);
     m_tagSelector->clearSelection();
     m_filterTimer->stop();
 }
@@ -590,10 +617,18 @@ WorkSortOrder WorkFilter::selectedSortOrder() const
 
 WorkSearch WorkFilter::search() const
 {
-    return searchRequest().resolve(m_database);
+    const WorkQuery query = searchRequest();
+    QString error;
+    if (auto resolved = WorkQueryService(m_database).resolve(query, queryContext(), error))
+        return std::move(*resolved);
+
+    WorkSearch empty = query.filters;
+    empty.includedWorkIds.clear();
+    empty.restrictToIncludedWorkIds = true;
+    return empty;
 }
 
-WorkFilter::SearchRequest WorkFilter::searchRequest() const
+WorkQuery WorkFilter::searchRequest() const
 {
     WorkSearch search;
     search.serialNumber = m_serialFilter->text().trimmed();
@@ -611,55 +646,26 @@ WorkFilter::SearchRequest WorkFilter::searchRequest() const
     search.randomSeed2 = m_randomSeed2;
     search.tagIds = m_tagSelector->selectedIds();
     if (search.tagIds.isEmpty() && m_routeTagId > 0) search.tagIds.append(m_routeTagId);
+    using Group = WorkCondition::Group;
+    const auto operation = static_cast<Group::Operation>(m_tagMatchSelector->currentData().toInt());
+    if (!search.tagIds.isEmpty() && operation != Group::Operation::All) {
+        Group group{operation, {}};
+        group.children.reserve(search.tagIds.size());
+        for (const qint64 id : search.tagIds) {
+            WorkCriteria tag;
+            tag.tagIds.append(id);
+            group.children.append(WorkCondition{std::move(tag)});
+        }
+        search.tagIds.clear();
+        search.condition = WorkCondition{std::move(group)};
+    }
     search.order = selectedSortOrder();
-    return {std::move(search), static_cast<Scope>(m_scopeSelector->currentData().toInt()),
-            m_privateDatabase.databaseName(), m_coverDirectory};
+    return {std::move(search), static_cast<Scope>(m_scopeSelector->currentData().toInt())};
 }
 
-bool WorkFilter::SearchRequest::usesPrivateDatabase() const
+WorkQueryContext WorkFilter::queryContext() const
 {
-    return scope == Scope::Favorites || scope == Scope::UnwatchedFavorites || scope == Scope::Watched;
-}
-
-WorkSearch WorkFilter::SearchRequest::resolve(const QSqlDatabase &publicDatabase, QString *error) const
-{
-    WorkSearch search = filters;
-    search.requireLocalVideo = scope == Scope::LocalVideo;
-    const bool matchLarge = scope == Scope::LargeOriginalCover;
-    const bool matchUpscaledSmall = scope == Scope::SmallOriginalCoverWithUpscale;
-    if (matchLarge || matchUpscaledSmall || scope == Scope::SmallOriginalCoverWithoutUpscale) {
-        search.includedWorkIds = WorkRepository(publicDatabase).matchingOriginalCoverWorkIds(
-            search, [this, matchLarge, matchUpscaledSmall](const QString &imageUrl, const QString &image2Url) {
-                const bool hasUpscale = !image2Url.trimmed().isEmpty();
-                if (!matchLarge && hasUpscale != matchUpscaledSmall) return false;
-                QImageReader reader(utils::preferredCoverPath(coverDirectory, imageUrl, {}));
-                QSize size = reader.size();
-                if (size.isEmpty() && reader.canRead()) size = reader.read().size();
-                if (size.isEmpty()) return false;
-                const bool isLarge = qMax(size.width(), size.height()) >= largeOriginalCoverMinPixels;
-                return isLarge == matchLarge;
-            }, error);
-        search.restrictToIncludedWorkIds = true;
-        return search;
-    }
-    search.restrictToIncludedWorkIds = usesPrivateDatabase();
-    if (!search.restrictToIncludedWorkIds) return search;
-
-    SqliteConnection connection;
-    if (!connection.open(privateDatabasePath, true, error)) return search;
-    PrivateRepository repository(connection.database());
-    switch (scope) {
-    case Scope::Favorites: search.includedWorkIds = repository.favoriteWorkIds(error); break;
-    case Scope::UnwatchedFavorites: search.includedWorkIds = repository.favoriteUnwatchedWorkIds(error); break;
-    case Scope::Watched: search.includedWorkIds = repository.masturbationWorkIds(error); break;
-    case Scope::Public:
-    case Scope::LocalVideo:
-    case Scope::SmallOriginalCoverWithUpscale:
-    case Scope::SmallOriginalCoverWithoutUpscale:
-    case Scope::LargeOriginalCover:
-        break;
-    }
-    return search;
+    return {m_privateDatabase.databaseName(), m_coverDirectory};
 }
 
 } // namespace darkeye

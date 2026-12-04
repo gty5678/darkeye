@@ -345,13 +345,35 @@ QVector<WeightedChartValue> StatisticsRepository::actressDebutAges(QString *erro
 
 QVector<ChartValue> StatisticsRepository::workReleaseYears(int scope, QString *errorMessage) const
 {
+    return workReleaseYears(scope, nullptr, errorMessage);
+}
+
+QVector<ChartValue> StatisticsRepository::workReleaseYears(
+    const QSet<qint64> &workIds, QString *errorMessage) const
+{
+    if (workIds.isEmpty()) return {};
+    return workReleaseYears(-1, &workIds, errorMessage);
+}
+
+QVector<ChartValue> StatisticsRepository::workReleaseYears(
+    int scope, const QSet<qint64> *workIds, QString *errorMessage) const
+{
     const QHash<qint64, qreal> weights = scope < 0 ? QHash<qint64, qreal>() : workWeights(m_privateDatabase, scope, errorMessage);
     QMap<QString, qreal> counts;
     QSqlQuery query(m_publicDatabase);
     if (!query.exec(QStringLiteral("SELECT work_id, SUBSTR(release_date, 1, 4) FROM work "
                                    "WHERE IFNULL(is_deleted, 0)=0 AND release_date IS NOT NULL AND release_date != ''")))
     { if (errorMessage) *errorMessage = query.lastError().text(); return {}; }
-    while (query.next()) { const qint64 id=query.value(0).toLongLong(); if (scope<0 || weights.contains(id)) counts[query.value(1).toString()] += scope==2 ? weights.value(id) : 1.0; }
+    while (query.next()) {
+        const qint64 id = query.value(0).toLongLong();
+        if (workIds && !workIds->contains(id)) continue;
+        if (scope < 0 || weights.contains(id))
+            counts[query.value(1).toString()] += scope == 2 ? weights.value(id) : 1.0;
+    }
+    if (query.lastError().isValid()) {
+        if (errorMessage) *errorMessage = query.lastError().text();
+        return {};
+    }
     if (counts.isEmpty()) return {};
     const int firstYear = counts.firstKey().toInt();
     const int lastYear = counts.lastKey().toInt();

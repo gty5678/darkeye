@@ -24,8 +24,8 @@ namespace darkeye
 
 PersonPage::PersonPage(PersonKind kind, QSqlDatabase publicDatabase, QSqlDatabase privateDatabase,
                        ThemeService &themeService, QString imageDirectory, QWidget *parent)
-    : LazyWidget(parent), m_kind(kind), m_repository(std::move(publicDatabase)),
-      m_privateRepository(std::move(privateDatabase)), m_themeService(themeService),
+    : LazyWidget(parent), m_kind(kind), m_repository(publicDatabase),
+      m_queries(std::move(publicDatabase), std::move(privateDatabase)), m_themeService(themeService),
       m_imageDirectory(std::move(imageDirectory))
 {
 }
@@ -38,10 +38,11 @@ void PersonPage::lazyLoad()
     m_lazyArea->setViewportItemHandler([](QWidget *widget, bool active) {
         static_cast<PersonCard *>(widget)->avatar()->setImageActive(active);
     });
-    m_appliedSearch = currentSearch();
+    QString error;
+    m_appliedSearch = m_queries.resolve(currentQuery(), error);
     m_lazyArea->setLoader([this](int pageIndex, int pageSize)
                           { return loadCardPage(pageIndex, pageSize); });
-    updateCount();
+    updateCount(std::move(error));
 }
 
 void PersonPage::buildUi()
@@ -196,21 +197,28 @@ PersonKind PersonPage::kind() const noexcept
     return m_kind;
 }
 
-const QSet<qint64> &PersonPage::filteredPersonIds()
+QSet<qint64> PersonPage::filteredPersonIds()
 {
     initialize();
+    if (!m_appliedSearch) return {};
     if (!m_filteredPersonIds)
-        m_filteredPersonIds = m_repository.matchingPersonIds(m_appliedSearch);
-    return *m_filteredPersonIds;
+        m_filteredPersonIds = m_queries.matchingIds(*m_appliedSearch);
+    return m_filteredPersonIds.value_or(QSet<qint64>{});
+}
+
+QSet<qint64> PersonPage::relatedWorkIds()
+{
+    return m_queries.relatedWorkIds(m_kind, filteredPersonIds());
 }
 
 void PersonPage::applyFilters()
 {
     m_filterTimer->stop();
-    m_appliedSearch = currentSearch();
+    QString error;
+    m_appliedSearch = m_queries.resolve(currentQuery(), error);
     m_filteredPersonIds.reset();
     m_lazyArea->reset();
-    updateCount();
+    updateCount(std::move(error));
     emit filteredPeopleChanged();
 }
 
@@ -226,22 +234,22 @@ void PersonPage::clearFilters()
     applyFilters();
 }
 
-void PersonPage::updateCount()
+void PersonPage::updateCount(QString error)
 {
-    QString errorMessage;
-    const std::optional<int> total = m_repository.count(m_appliedSearch, &errorMessage);
+    const auto total = m_appliedSearch ? m_queries.count(*m_appliedSearch, &error) : std::nullopt;
     if (!total.has_value())
     {
         m_countLabel->setText(QCoreApplication::translate("Darkeye", "查询失败"));
-        Toast::showError(this, errorMessage, &m_themeService);
+        if (!error.isEmpty()) Toast::showError(this, error, &m_themeService);
         return;
     }
     m_countLabel->setText(QCoreApplication::translate("Darkeye", "过滤总数:%1").arg(*total));
 }
 
-PersonSearch PersonPage::currentSearch() const
+PersonQuery PersonPage::currentQuery() const
 {
-    PersonSearch search;
+    PersonQuery query;
+    auto &search = query.filters;
     search.interfaceLocale = settings::activeInterfaceLocale();
     search.kind = m_kind;
     search.name = m_nameInput->text();
@@ -249,21 +257,17 @@ PersonSearch PersonPage::currentSearch() const
     search.sortOrder = static_cast<PersonSortOrder>(m_sortSelector->currentData().toInt());
     search.randomSeed = m_randomSeed;
     search.randomSeed2 = m_randomSeed2;
-    if (m_kind == PersonKind::Actress && m_scopeSelector->currentData().toBool())
-    {
-        search.restrictToIncludedIds = true;
-        search.includedIds = m_privateRepository.favoriteActressIds();
-    }
-    return search;
+    if (m_scopeSelector && m_scopeSelector->currentData().toBool())
+        query.scope = PersonQueryScope::Favorites;
+    return query;
 }
 
 QList<QWidget *> PersonPage::loadCardPage(int pageIndex, int pageSize)
 {
-    PersonSearch search = m_appliedSearch;
-    search.limit = pageSize;
-    search.offset = pageIndex * pageSize;
+    if (!m_appliedSearch) return {};
     QString errorMessage;
-    const QList<PersonSummary> people = m_repository.search(search, &errorMessage);
+    const QList<PersonSummary> people =
+        m_queries.page(*m_appliedSearch, pageSize, pageIndex * pageSize, &errorMessage);
     if (!errorMessage.isEmpty())
     {
         Toast::showError(this, errorMessage, &m_themeService);

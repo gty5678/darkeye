@@ -4,6 +4,58 @@
 <context>
     <name>Darkeye</name>
     <message>
+        <source>收藏范围仅适用于女优查询</source>
+        <translation>お気に入りの範囲は女優検索にのみ適用できます</translation>
+    </message>
+    <message>
+        <source>动态集合</source>
+        <translation>動的コレクション</translation>
+    </message>
+    <message>
+        <source>保存当前筛选为动态集合</source>
+        <translation>現在の絞り込みを動的コレクションとして保存</translation>
+    </message>
+    <message>
+        <source>集合名称</source>
+        <translation>コレクション名</translation>
+    </message>
+    <message>
+        <source>无法保存动态集合</source>
+        <translation>動的コレクションを保存できません</translation>
+    </message>
+    <message>
+        <source>删除动态集合</source>
+        <translation>動的コレクションを削除</translation>
+    </message>
+    <message>
+        <source>删除动态集合「%1」？</source>
+        <translation>動的コレクション「%1」を削除しますか？</translation>
+    </message>
+    <message>
+        <source>无法删除动态集合</source>
+        <translation>動的コレクションを削除できません</translation>
+    </message>
+    <message>
+        <source>包含全部所选标签</source>
+        <translation>選択したタグをすべて含む</translation>
+    </message>
+    <message>
+        <source>包含任一所选标签</source>
+        <translation>選択したタグのいずれかを含む</translation>
+    </message>
+    <message>
+        <source>排除所有所选标签</source>
+        <translation>選択したタグを一つも含まない</translation>
+    </message>
+    <message>
+        <source>标签匹配</source>
+        <translation>タグの一致条件</translation>
+    </message>
+    <message>
+        <source>当前作品筛选</source>
+        <translation>現在の作品フィルター</translation>
+    </message>
+    <message>
         <source>名称语言</source>
         <translation>名前の言語</translation>
     </message>

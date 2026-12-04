@@ -7,6 +7,7 @@
 #include "database/repositories/PersonRepository.h"
 #include "database/repositories/PrivateRepository.h"
 #include "database/repositories/WorkRepository.h"
+#include "services/PersonQueryService.h"
 #include "ui/pages/PersonDetailPage.h"
 #include "darkeye_ui/components/CompleterLineEdit.h"
 #include "darkeye_ui/components/Charts.h"
@@ -782,6 +783,42 @@ void PersonPageTest::filtersActressesAndRespectsFavoriteScope()
         privateData.addFavoriteActress(*favoriteId, QStringLiteral("お気に入り"), &errorMessage),
         qPrintable(errorMessage));
 
+    using Condition = darkeye::PersonCondition;
+    using Group = Condition::Group;
+    using Operation = Group::Operation;
+    darkeye::PersonCriteria favorite;
+    favorite.name = QStringLiteral("お気に入り");
+    favorite.exactName = true;
+    darkeye::PersonCriteria other;
+    other.name = QStringLiteral("其他");
+    const Condition alternatives{Group{Operation::Any, {Condition{favorite}, Condition{other}}}};
+    darkeye::PersonQuery query;
+    query.filters.condition = alternatives;
+    const darkeye::PersonQueryService queries(publicConnection.database(), privateConnection.database());
+    auto resolved = queries.resolve(query, errorMessage);
+    QVERIFY2(resolved, qPrintable(errorMessage));
+    QCOMPARE(queries.page(*resolved, 1, 0).size(), 1);
+    QCOMPARE(queries.count(*resolved), std::optional<int>{2});
+    QCOMPARE(queries.matchingIds(*resolved), (std::optional{QSet<qint64>{*favoriteId, *otherId}}));
+
+    const Condition excluded{Group{Operation::None, {Condition{favorite}}}};
+    query.filters.condition = Condition{Group{Operation::All, {alternatives, excluded}}};
+    resolved = queries.resolve(query, errorMessage);
+    QVERIFY2(resolved, qPrintable(errorMessage));
+    QCOMPARE(queries.matchingIds(*resolved), std::optional{QSet<qint64>{*otherId}});
+
+    query.filters.condition = alternatives;
+    query.scope = darkeye::PersonQueryScope::Favorites;
+    query.filters.restrictToIncludedIds = true;
+    query.filters.includedIds = {*otherId};
+    resolved = queries.resolve(query, errorMessage);
+    QVERIFY2(resolved, qPrintable(errorMessage));
+    QCOMPARE(queries.count(*resolved), std::optional<int>{0});
+    QCOMPARE(queries.matchingIds(*resolved), std::optional{QSet<qint64>{}});
+    const darkeye::PersonQueryService missingFavorites(publicConnection.database(), publicConnection.database());
+    QVERIFY(!missingFavorites.resolve(query, errorMessage));
+    QVERIFY(!errorMessage.isEmpty());
+
     auto *application = qobject_cast<QApplication *>(QCoreApplication::instance());
     QVERIFY(application != nullptr);
     darkeye::ThemeService themes(*application);
@@ -805,10 +842,12 @@ void PersonPageTest::filtersActressesAndRespectsFavoriteScope()
 
     scope->setCurrentIndex(1);
     QTRY_COMPARE_WITH_TIMEOUT(area->itemCount(), 1, 500);
+    QCOMPARE(page.filteredPersonIds(), QSet<qint64>{*favoriteId});
     name->setText(QStringLiteral("其他"));
     QTRY_COMPARE_WITH_TIMEOUT(area->itemCount(), 0, 500);
     scope->setCurrentIndex(0);
     QTRY_COMPARE_WITH_TIMEOUT(area->itemCount(), 1, 500);
+    QCOMPARE(page.filteredPersonIds(), QSet<qint64>{*otherId});
 }
 
 void PersonPageTest::actressDetailDatesAlign()

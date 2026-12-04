@@ -24,7 +24,10 @@ public:
                                               QString *errorMessage = nullptr) const;
     [[nodiscard]] std::optional<int> count(const PersonSearch &search,
                                            QString *errorMessage = nullptr) const;
-    [[nodiscard]] QSet<qint64> matchingPersonIds(const PersonSearch &search) const;
+    [[nodiscard]] QSet<qint64> matchingPersonIds(const PersonSearch &search,
+                                               QString *errorMessage = nullptr) const;
+    [[nodiscard]] QSet<qint64> relatedWorkIds(PersonKind kind, const QSet<qint64> &personIds,
+                                            QString *errorMessage = nullptr) const;
     [[nodiscard]] QList<qint64> actressIdsNeedingUpdate(QString *errorMessage = nullptr) const;
     [[nodiscard]] QStringList nameSuggestions(PersonKind kind) const;
     [[nodiscard]] QStringList cupOptions() const;

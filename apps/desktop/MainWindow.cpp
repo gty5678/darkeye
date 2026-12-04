@@ -28,6 +28,7 @@
 #include "http/LocalApiServer.h"
 #include "services/ActressSyncService.h"
 #include "services/LlmTranslationService.h"
+#include "services/WorkCollectionStore.h"
 #include "darkeye_ui/base/LazyWidget.h"
 #include "darkeye_ui/components/ColorWheel.h"
 #include "graph/GraphManager.h"
@@ -65,6 +66,7 @@
 #include <QKeySequence>
 #include <QImage>
 #include <QLabel>
+#include <QLineEdit>
 #include <QMenu>
 #include <QMenuBar>
 #include <QNetworkAccessManager>
@@ -101,6 +103,9 @@ namespace
 {
 
 constexpr qsizetype recentWorkspaceLimit = 9;
+const QString workCollectionRoute = QStringLiteral("work_collection");
+const QString collectionShelfSuffix = QStringLiteral("/shelf");
+const QString collectionChartSuffix = QStringLiteral("/chart");
 
 class ExternalServiceStatus final : public QObject
 {
@@ -493,6 +498,8 @@ void MainWindow::buildUi()
     m_workFilter = new WorkFilter(m_publicDatabase, m_privateDatabase, m_themeService,
                                   centralWidget, m_paths.settingsFile(), m_paths.workCoverDirectory());
     m_workFilter->setWindowTitle(QCoreApplication::translate("Darkeye", "作品过滤器"));
+    m_workFilter->enableCollections();
+    connect(m_workFilter, &WorkFilter::collectionsRequested, this, &MainWindow::showWorkCollections);
     m_workFilter->hide();
     m_workspace = new myads::WorkspaceWidget(workspaceContainer);
     m_workspace->setObjectName(QStringLiteral("mainWorkspace"));
@@ -1111,6 +1118,17 @@ void MainWindow::changeTheme(int index)
 
 void MainWindow::refreshPersonalRecordPanels()
 {
+    for (auto route = m_routePages.cbegin(); route != m_routePages.cend(); ++route) {
+        if (!route.key().startsWith(workCollectionRoute + u'/')) continue;
+        if (auto *page = qobject_cast<WorkPage *>(route.value().data()); page && page->isInitialized())
+            page->refreshFromWorkspace(false, false);
+        else if (auto *shelf = qobject_cast<ShelfPage *>(route.value().data()))
+            shelf->refreshFromWorkspace(false, false);
+        else if (auto *chart = qobject_cast<StatisticsChartPage *>(route.value().data()))
+            chart->refreshWorkQuery();
+    }
+    if (auto *page = qobject_cast<StatisticsChartPage *>(m_routePages.value(QStringLiteral("chart")).data()))
+        page->refreshWorkQuery();
     if (auto *page = qobject_cast<TopActressesPage *>(m_routePages.value(topActressesRoute).data()))
         page->refresh();
     if (auto *page = qobject_cast<RecordHeatmapPage *>(m_routePages.value(recordHeatmapRoute).data()))
@@ -1183,6 +1201,9 @@ void MainWindow::refreshWorkspace()
                 editor->refreshReferences(true);
             if (works)
                 editor->refreshCompletions();
+        } else if (auto *chart = qobject_cast<StatisticsChartPage *>(lazyPage)) {
+            if (workDataChanged || workFavorites)
+                chart->refreshWorkQuery();
         } else if (auto *overview = qobject_cast<LibraryOverviewPage *>(lazyPage)) {
             if (works || people || tags || workFavorites || actressFavorites)
                 overview->refresh();
@@ -1196,6 +1217,11 @@ void MainWindow::refreshWorkspace()
         && (qobject_cast<PersonDetailPage *>(m_timelineSource.data())
             || qobject_cast<PersonEditorPage *>(m_timelineSource.data())))
         updateTimeline();
+
+    if (works) {
+        const auto *personPage = qobject_cast<PersonPage *>(m_localGraphSource.data());
+        if (personPage && personPage->kind() == PersonKind::Actor) updateLocalGraph();
+    }
 
     if (allWorks || people || tags || references || workFavorites || actressFavorites) {
         if (m_graphManager->isInitialized())
@@ -1216,8 +1242,8 @@ void MainWindow::updateLocalGraphFocus()
     const QString base = route.section(u'/', 0, 0);
     auto *page = pane->contentWidget(route);
     if (base == QStringLiteral("actress_detail") || base == QStringLiteral("modify_actress")
-        || base == QStringLiteral("work_edit") || base == QStringLiteral("mutiwork")
-        || base == QStringLiteral("actress")
+        || base == QStringLiteral("work_edit") || qobject_cast<WorkPage *>(page)
+        || qobject_cast<PersonPage *>(page)
         || qobject_cast<ShelfPage *>(page)) {
         m_localGraphSource = page;
         updateLocalGraph();
@@ -1235,7 +1261,10 @@ void MainWindow::updateLocalGraph()
     if (auto *works = qobject_cast<WorkPage *>(m_localGraphSource.data())) {
         m_localGraphPage->showFilteredWorks(works->filteredWorkIds());
     } else if (auto *people = qobject_cast<PersonPage *>(m_localGraphSource.data())) {
-        m_localGraphPage->showFilteredActresses(people->filteredPersonIds());
+        if (people->kind() == PersonKind::Actress)
+            m_localGraphPage->showFilteredActresses(people->filteredPersonIds());
+        else
+            m_localGraphPage->showFilteredWorks(people->relatedWorkIds());
     } else if (auto *shelf = qobject_cast<ShelfPage *>(m_localGraphSource.data())) {
         if (shelf->isReturningToShelf()) return;
         const qint64 id = shelf->focusedWorkId();
@@ -1388,6 +1417,98 @@ void MainWindow::showWorkInShelf(qint64 workId)
     if (workId > 0) navigateTo(QStringLiteral("work_detail/") + QString::number(workId));
 }
 
+void MainWindow::connectWorkPage(WorkPage *works, const QString &collectionShelfRoute)
+{
+    if (collectionShelfRoute.isEmpty()) {
+        connect(works, &WorkPage::detailRequested, this, &MainWindow::showWorkInShelf);
+    } else {
+        connect(works, &WorkPage::detailRequested, this, [this, collectionShelfRoute](qint64 workId) {
+            openWorkCollection(collectionShelfRoute);
+            if (auto *shelf = qobject_cast<ShelfPage *>(m_routePages.value(collectionShelfRoute).data()))
+                shelf->showWork(workId);
+        });
+    }
+    connect(works, &WorkPage::editRequested, this, &MainWindow::openWorkEditor);
+    connect(works, &WorkPage::filteredWorksChanged, this, [this, works] {
+        if (m_localGraphSource == works) updateLocalGraph();
+        if (m_timelineSource == works) updateTimeline();
+    });
+}
+
+void MainWindow::openWorkCollection(const QString &route)
+{
+    auto *page = m_routePages.value(route).data();
+    if (auto *works = qobject_cast<WorkPage *>(page))
+        works->refresh();
+    else if (auto *shelf = qobject_cast<ShelfPage *>(page))
+        shelf->refreshFromWorkspace(false, false);
+    else if (auto *chart = qobject_cast<StatisticsChartPage *>(page))
+        chart->refreshWorkQuery();
+    auto *target = m_workspace->activePane();
+    if (!target || m_workspace->isSidebar(target))
+        target = m_workspace->rootPane();
+    navigateTo(route, false, ActressOpenMode::Automatic, target);
+}
+
+void MainWindow::showWorkCollections(QWidget *anchor)
+{
+    const WorkCollectionStore store(m_paths.settingsFile());
+    auto *menu = new QMenu(anchor);
+    menu->setObjectName(QStringLiteral("WorkCollectionsMenu"));
+    connect(menu, &QMenu::aboutToHide, menu, &QObject::deleteLater);
+    menu->addAction(QCoreApplication::translate("Darkeye", "保存当前筛选为动态集合"), this, [this, store] {
+        const WorkQuery query = m_workFilter->searchRequest();
+        bool accepted = false;
+        const auto name = QInputDialog::getText(
+            this, QCoreApplication::translate("Darkeye", "动态集合"),
+            QCoreApplication::translate("Darkeye", "集合名称"), QLineEdit::Normal, {}, &accepted).trimmed();
+        if (!accepted || name.isEmpty()) return;
+        const auto id = store.add(name, query);
+        if (!id) {
+            QMessageBox::warning(this, QCoreApplication::translate("Darkeye", "动态集合"),
+                                 QCoreApplication::translate("Darkeye", "无法保存动态集合"));
+            return;
+        }
+        openWorkCollection(workCollectionRoute + u'/' + id->toString(QUuid::WithoutBraces));
+    });
+
+    const auto collections = store.list();
+    if (!collections.isEmpty()) menu->addSeparator();
+    for (const auto &entry : collections) {
+        const auto route = workCollectionRoute + u'/' + entry.id.toString(QUuid::WithoutBraces);
+        const auto shelfRoute = route + collectionShelfSuffix;
+        const auto chartRoute = route + collectionChartSuffix;
+        QString menuName = entry.name;
+        menuName.replace(u'&', QStringLiteral("&&"));
+        auto *views = menu->addMenu(menuName);
+        views->addAction(QCoreApplication::translate("Darkeye", "平铺浏览"), this,
+                         [this, route] { openWorkCollection(route); });
+        views->addAction(QCoreApplication::translate("Darkeye", "DVD 浏览"), this,
+                         [this, shelfRoute] { openWorkCollection(shelfRoute); });
+        views->addAction(QCoreApplication::translate("Darkeye", "作品发行趋势"), this,
+                         [this, chartRoute] { openWorkCollection(chartRoute); });
+        views->addSeparator();
+        views->addAction(QCoreApplication::translate("Darkeye", "删除动态集合"), this,
+                         [this, store, route, shelfRoute, chartRoute, entry] {
+            const auto confirm = QMessageBox::question(
+                this, QCoreApplication::translate("Darkeye", "删除动态集合"),
+                QCoreApplication::translate("Darkeye", "删除动态集合「%1」？").arg(entry.name),
+                QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+            if (confirm != QMessageBox::Yes) return;
+            if (!store.remove(entry.id)) {
+                QMessageBox::warning(this, QCoreApplication::translate("Darkeye", "动态集合"),
+                                     QCoreApplication::translate("Darkeye", "无法删除动态集合"));
+                return;
+            }
+            for (const auto &pageRoute : {route, shelfRoute, chartRoute}) {
+                if (auto *pane = m_workspace->findPaneByContentId(pageRoute))
+                    pane->removeContent(pageRoute);
+            }
+        });
+    }
+    menu->popup(anchor->mapToGlobal(QPoint(0, anchor->height())));
+}
+
 void MainWindow::showWorkInShelfWithFilterFallback(qint64 workId)
 {
     if (workId > 0)
@@ -1475,7 +1596,31 @@ QWidget *MainWindow::ensurePage(const QString &routeName, qint64 switchActressId
     const qint64 id = argument.toLongLong();
     QWidget *widget = nullptr;
     QString title = m_routeTitles.value(base);
-    if (base == QStringLiteral("search") && !argument.isEmpty()) {
+    if (base == workCollectionRoute) {
+        const auto collectionId = argument.section(u'/', 0, 0);
+        const auto collectionRoute = workCollectionRoute + u'/' + collectionId;
+        auto collection = WorkCollectionStore(m_paths.settingsFile()).find(QUuid(collectionId));
+        if (!collection) return nullptr;
+        title = collection->name;
+        if (routeName == collectionRoute) {
+            auto *works = new WorkPage(m_publicDatabase, m_themeService, m_paths.workCoverDirectory(),
+                                       m_privateDatabase, nullptr, nullptr, std::move(collection->query));
+            connectWorkPage(works, routeName + collectionShelfSuffix);
+            widget = works;
+        } else if (routeName == collectionRoute + collectionShelfSuffix) {
+            auto *shelf = new ShelfPage(m_publicDatabase, m_privateDatabase, m_themeService,
+                                       m_paths.workCoverDirectory(), m_paths.fanartDirectory(),
+                                       nullptr, nullptr, std::move(collection->query));
+            connectShelfPage(shelf);
+            title += QStringLiteral(" · ") + QCoreApplication::translate("Darkeye", "DVD 浏览");
+            widget = shelf;
+        } else if (routeName == collectionRoute + collectionChartSuffix) {
+            widget = new StatisticsChartPage(m_publicDatabase, m_privateDatabase, m_themeService,
+                                             std::move(collection->query), collection->name,
+                                             m_paths.workCoverDirectory());
+            title += QStringLiteral(" · ") + QCoreApplication::translate("Darkeye", "作品发行趋势");
+        }
+    } else if (base == QStringLiteral("search") && !argument.isEmpty()) {
         auto *results = new WorkspaceSearch(m_publicDatabase, {}, nullptr,
                                             WorkspaceSearch::Presentation::ResultsPage);
         connect(results, &WorkspaceSearch::openRequested, this, &MainWindow::openWorkspaceSearchResult);
@@ -1561,12 +1706,7 @@ QWidget *MainWindow::createPage(const QString &routeName, QWidget *parent)
     {
         auto *works = new WorkPage(m_publicDatabase, m_themeService,
                                    m_paths.workCoverDirectory(), m_privateDatabase, parent, m_workFilter);
-        connect(works, &WorkPage::detailRequested, this, &MainWindow::showWorkInShelf);
-        connect(works, &WorkPage::editRequested, this, &MainWindow::openWorkEditor);
-        connect(works, &WorkPage::filteredWorksChanged, this, [this, works] {
-            if (m_localGraphSource == works) updateLocalGraph();
-            if (m_timelineSource == works) updateTimeline();
-        });
+        connectWorkPage(works);
         return works;
     }
     if (routeName == QStringLiteral("fanart"))
@@ -1591,15 +1731,15 @@ QWidget *MainWindow::createPage(const QString &routeName, QWidget *parent)
             m_themeService, isActress ? m_paths.actressImageDirectory() : m_paths.actorImageDirectory(),
             parent);
         connect(people, &PersonPage::editRequested, this, &MainWindow::openPersonEditor);
+        connect(people, &PersonPage::filteredPeopleChanged, this, [this, people] {
+            if (m_localGraphSource == people) updateLocalGraph();
+        });
         if (isActress) {
             connect(people, &PersonPage::detailRequested, this, [this](PersonKind, qint64 id) {
                 if (id <= 0) return;
                 auto *pane = m_workspace->findPaneByContentId(QStringLiteral("actress"));
                 navigateTo(QStringLiteral("actress_detail/%1").arg(id), true,
                            ActressOpenMode::Automatic, pane);
-            });
-            connect(people, &PersonPage::filteredPeopleChanged, this, [this, people] {
-                if (m_localGraphSource == people) updateLocalGraph();
             });
         } else {
             connect(people, &PersonPage::detailRequested, this, &MainWindow::openPerson);
@@ -1750,8 +1890,11 @@ QWidget *MainWindow::createPage(const QString &routeName, QWidget *parent)
         connect(page, &SummaryQueryWidget::workRequested, this, &MainWindow::openWorkEditor);
         return page;
     }
-    if (routeName == QStringLiteral("manage_records"))
-        return new PersonalRecordManagementWidget(m_privateDatabase, m_themeService, parent);
+    if (routeName == QStringLiteral("manage_records")) {
+        auto *page = new PersonalRecordManagementWidget(m_privateDatabase, m_themeService, parent);
+        connect(page, &PersonalRecordManagementWidget::recordsChanged, this, &MainWindow::refreshPersonalRecordPanels);
+        return page;
+    }
     if (routeName == QStringLiteral("manage_deleted") || routeName == QStringLiteral("manage_trash"))
     {
         const bool recycleBin = routeName == QStringLiteral("manage_trash");
@@ -1764,7 +1907,7 @@ QWidget *MainWindow::createPage(const QString &routeName, QWidget *parent)
         return page;
     }
     if (routeName == QStringLiteral("chart"))
-        return new StatisticsChartPage(m_publicDatabase, m_privateDatabase, m_themeService, parent);
+        return new StatisticsChartPage(m_publicDatabase, m_privateDatabase, m_themeService, parent, m_workFilter);
     if (routeName == libraryOverviewRoute)
         return new LibraryOverviewPage(m_publicDatabase, m_privateDatabase, m_themeService, parent);
     if (routeName == recordHeatmapRoute)

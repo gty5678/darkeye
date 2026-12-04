@@ -289,6 +289,10 @@ QList<qint64> PrivateRepository::queryWorkIds(const QString &sql, QString *error
     {
         ids.append(query.value(0).toLongLong());
     }
+    if (query.lastError().isValid()) {
+        if (errorMessage) *errorMessage = query.lastError().text();
+        return {};
+    }
     return ids;
 }
 

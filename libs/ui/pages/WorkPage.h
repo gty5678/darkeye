@@ -2,7 +2,7 @@
 
 #include "darkeye_ui/base/LazyWidget.h"
 #include "darkeye_ui/theme/ThemeService.h"
-#include "database/repositories/WorkRepository.h"
+#include "services/WorkQueryService.h"
 #include "settings/Settings.h"
 
 #include <QSet>
@@ -26,7 +26,8 @@ public:
     explicit WorkPage(
         QSqlDatabase database, ThemeService &themeService,
         QString coverDirectory = {}, QSqlDatabase privateDatabase = {},
-        QWidget *parent = nullptr, WorkFilter *filter = nullptr);
+        QWidget *parent = nullptr, WorkFilter *filter = nullptr,
+        std::optional<WorkQuery> savedQuery = std::nullopt);
     ~WorkPage() override;
 
     void refresh();
@@ -50,8 +51,10 @@ private:
 
     ThemeService &m_themeService;
     QSqlDatabase m_database;
-    WorkRepository m_repository;
+    WorkQueryService m_queries;
     QString m_coverDirectory;
+    std::optional<WorkQuery> m_savedQuery;
+    WorkQueryContext m_savedQueryContext;
     WorkFilter *m_filter;
     std::optional<WorkSearch> m_appliedSearch;
     std::optional<QSet<qint64>> m_filteredWorkIds;

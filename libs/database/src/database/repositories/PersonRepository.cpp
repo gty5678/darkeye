@@ -1,4 +1,5 @@
 #include "database/repositories/PersonRepository.h"
+#include "QuerySql.h"
 
 #include "database/Transaction.h"
 
@@ -19,17 +20,12 @@ QString likePattern(QString value, bool exactName)
     return exactName ? value : QStringLiteral("%") + value + QStringLiteral("%");
 }
 
-struct PersonSearchClause final
-{
-    QString sql = QStringLiteral(" WHERE 1=1");
-    QVariantList values;
-};
+using PersonSearchClause = darkeye::querySql::Clause;
 
-PersonSearchClause buildSearchClause(const darkeye::PersonSearch &search,
-                                     const QString &entityTable, const QString &nameTable,
-                                     const QString &idColumn)
+void appendCriteria(PersonSearchClause &clause, const darkeye::PersonCriteria &search,
+                    darkeye::PersonKind kind, const QString &entityTable,
+                    const QString &nameTable, const QString &idColumn)
 {
-    PersonSearchClause clause;
     if (!search.name.trimmed().isEmpty())
     {
         clause.sql += QStringLiteral(" AND EXISTS (SELECT 1 FROM %1 filtered_name "
@@ -45,11 +41,27 @@ PersonSearchClause buildSearchClause(const darkeye::PersonSearch &search,
         for (int index = 0; index < 6; ++index)
             clause.values.append(pattern);
     }
-    if (search.kind == darkeye::PersonKind::Actress && !search.cup.trimmed().isEmpty())
+    if (kind == darkeye::PersonKind::Actress && !search.cup.trimmed().isEmpty())
     {
         clause.sql += QStringLiteral(" AND actress.cup=?");
         clause.values.append(search.cup.trimmed());
     }
+    if (search.restrictToIncludedIds)
+        darkeye::querySql::restrictToIds(clause, entityTable + u'.' + idColumn, search.includedIds);
+}
+
+PersonSearchClause buildSearchClause(const darkeye::PersonSearch &search,
+                                     const QString &entityTable, const QString &nameTable,
+                                     const QString &idColumn)
+{
+    PersonSearchClause clause{QStringLiteral(" WHERE 1=1"), {}};
+    const auto append = [&](PersonSearchClause &target, const darkeye::PersonCriteria &criteria) {
+        appendCriteria(target, criteria, search.kind, entityTable, nameTable, idColumn);
+    };
+    append(clause, search);
+    if (search.condition)
+        clause.sql += QStringLiteral(" AND ")
+                      + darkeye::querySql::conditionSql(*search.condition, clause.values, append);
     if (search.sortOrder == darkeye::PersonSortOrder::BirthdayAscending ||
         search.sortOrder == darkeye::PersonSortOrder::BirthdayDescending)
     {
@@ -70,22 +82,6 @@ PersonSearchClause buildSearchClause(const darkeye::PersonSearch &search,
         clause.sql += QStringLiteral(" AND actress.waist IS NOT NULL AND actress.hip IS NOT NULL "
                                      "AND actress.hip!=0");
     }
-    if (search.restrictToIncludedIds)
-    {
-        if (search.includedIds.isEmpty())
-        {
-            clause.sql += QStringLiteral(" AND 0");
-        }
-        else
-        {
-            QStringList placeholders;
-            placeholders.fill(QStringLiteral("?"), search.includedIds.size());
-            clause.sql += QStringLiteral(" AND %1.%2 IN (%3)")
-                              .arg(entityTable, idColumn, placeholders.join(QLatin1Char(',')));
-            for (const qint64 id : search.includedIds)
-                clause.values.append(id);
-        }
-    }
     return clause;
 }
 
@@ -100,6 +96,21 @@ bool bindAndExec(QSqlQuery &query, const QString &sql, const QVariantList &value
     if (errorMessage != nullptr)
         *errorMessage = query.lastError().text();
     return false;
+}
+
+QSet<qint64> queryIds(const QSqlDatabase &database, const PersonSearchClause &clause,
+                     QString *errorMessage)
+{
+    QSqlQuery query(database);
+    if (!bindAndExec(query, clause.sql, clause.values, errorMessage)) return {};
+
+    QSet<qint64> ids;
+    while (query.next()) ids.insert(query.value(0).toLongLong());
+    if (query.lastError().isValid()) {
+        if (errorMessage) *errorMessage = query.lastError().text();
+        return {};
+    }
+    return ids;
 }
 
 QString sortClause(const darkeye::PersonSearch &search, const QString &table,
@@ -288,6 +299,10 @@ QList<PersonSummary> PersonRepository::search(const PersonSearch &search,
         people.append({query.value(0).toLongLong(), displayName, query.value(1).toString(),
                        std::move(alternateNames)});
     }
+    if (query.lastError().isValid()) {
+        if (errorMessage) *errorMessage = query.lastError().text();
+        return {};
+    }
     return people;
 }
 
@@ -309,22 +324,32 @@ std::optional<int> PersonRepository::count(const PersonSearch &search, QString *
     return query.value(0).toInt();
 }
 
-QSet<qint64> PersonRepository::matchingPersonIds(const PersonSearch &search) const
+QSet<qint64> PersonRepository::matchingPersonIds(const PersonSearch &search, QString *errorMessage) const
 {
     const bool actress = search.kind == PersonKind::Actress;
     const QString entityTable = actress ? QStringLiteral("actress") : QStringLiteral("actor");
     const QString nameTable =
         actress ? QStringLiteral("actress_name") : QStringLiteral("actor_name");
     const QString idColumn = actress ? QStringLiteral("actress_id") : QStringLiteral("actor_id");
-    const PersonSearchClause clause = buildSearchClause(search, entityTable, nameTable, idColumn);
-    QSqlQuery query(m_database);
-    if (!bindAndExec(query, QStringLiteral("SELECT %1 FROM %2").arg(idColumn, entityTable)
-                                + clause.sql, clause.values, nullptr))
-        return {};
-    QSet<qint64> ids;
-    while (query.next())
-        ids.insert(query.value(0).toLongLong());
-    return ids;
+    auto clause = buildSearchClause(search, entityTable, nameTable, idColumn);
+    clause.sql.prepend(QStringLiteral("SELECT %1 FROM %2").arg(idColumn, entityTable));
+    return queryIds(m_database, clause, errorMessage);
+}
+
+QSet<qint64> PersonRepository::relatedWorkIds(
+    PersonKind kind, const QSet<qint64> &personIds, QString *errorMessage) const
+{
+    if (personIds.isEmpty()) return {};
+    const bool actress = kind == PersonKind::Actress;
+    const QString relation = actress ? QStringLiteral("work_actress_relation")
+                                     : QStringLiteral("work_actor_relation");
+    const QString column = actress ? QStringLiteral("cast_member.actress_id")
+                                   : QStringLiteral("cast_member.actor_id");
+    PersonSearchClause clause{
+        QStringLiteral("SELECT DISTINCT work.work_id FROM %1 cast_member "
+                       "JOIN work ON work.work_id=cast_member.work_id WHERE work.is_deleted=0").arg(relation), {}};
+    querySql::restrictToIds(clause, column, personIds);
+    return queryIds(m_database, clause, errorMessage);
 }
 
 QList<qint64> PersonRepository::actressIdsNeedingUpdate(QString *errorMessage) const

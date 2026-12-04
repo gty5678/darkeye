@@ -1,5 +1,7 @@
 #pragma once
 
+#include "domain/QueryCondition.h"
+
 #include <QList>
 #include <QString>
 #include <QStringList>
@@ -124,7 +126,7 @@ enum class WorkSortOrder
     ActressAgeDescending,
 };
 
-struct WorkSearch final
+struct WorkCriteria
 {
     QString keyword;
     QString serialNumber;
@@ -146,6 +148,13 @@ struct WorkSearch final
     QList<qint64> includedWorkIds;
     bool restrictToIncludedWorkIds = false;
     bool requireLocalVideo = false;
+};
+
+using WorkCondition = QueryCondition<WorkCriteria>;
+
+struct WorkSearch final : WorkCriteria
+{
+    std::optional<WorkCondition> condition;
     quint32 randomSeed = 1;
     quint32 randomSeed2 = 1;
     WorkSortOrder order = WorkSortOrder::UpdatedDescending;

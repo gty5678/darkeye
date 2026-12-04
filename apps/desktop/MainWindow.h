@@ -40,6 +40,7 @@ class ModifyActressPage;
 class ModifyActorPage;
 class ShelfPage;
 class WorkFilter;
+class WorkPage;
 class ForceDirectPage;
 class LocalApiServer;
 
@@ -114,6 +115,9 @@ private:
     void queueWorkspaceRefresh(WorkspaceChanges changes, qint64 workId = 0);
     void refreshWorkspace();
     void connectShelfPage(ShelfPage *shelf);
+    void connectWorkPage(WorkPage *works, const QString &collectionShelfRoute = {});
+    void showWorkCollections(QWidget *anchor);
+    void openWorkCollection(const QString &route);
     void updateLocalGraphFocus();
     void updateLocalGraph();
     void updateTimelineFocus();

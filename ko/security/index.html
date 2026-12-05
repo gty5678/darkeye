@@ -1,0 +1,1448 @@
+
+<!doctype html>
+<html lang="ko" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="DarkEye C++ documentation">
+      
+      
+      
+        <link rel="canonical" href="https://gty5678.github.io/darkeye/ko/security/">
+      
+      
+        <link rel="prev" href="../macos-packaging/">
+      
+      
+        <link rel="next" href="../architecture/">
+      
+      
+        
+          <link rel="alternate" href="../../security/" hreflang="zh">
+        
+          <link rel="alternate" href="../../zh-TW/security/" hreflang="zh-TW">
+        
+          <link rel="alternate" href="../../ja/security/" hreflang="ja">
+        
+          <link rel="alternate" href="./" hreflang="ko">
+        
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.1">
+    
+    
+      
+        <title>데이터 보안 - DarkEye</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="blue" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#security-policy" class="md-skip">
+          콘텐츠로 이동
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="상단/헤더">
+    <a href="../" title="DarkEye" class="md-header__button md-logo" aria-label="DarkEye" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            DarkEye
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              데이터 보안
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="default" data-md-color-primary="blue" data-md-color-accent="indigo"  aria-hidden="true"  type="radio" name="__palette" id="__palette_0">
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="slate" data-md-color-primary="black" data-md-color-accent="lime"  aria-label="다크 모드로 전환"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="다크 모드로 전환" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m17.75 4.09-2.53 1.94.91 3.06-2.63-1.81-2.63 1.81.91-3.06-2.53-1.94L12.44 4l1.06-3 1.06 3zm3.5 6.91-1.64 1.25.59 1.98-1.7-1.17-1.7 1.17.59-1.98L15.75 11l2.06-.05L18.5 9l.69 1.95zm-2.28 4.95c.83-.08 1.72 1.1 1.19 1.85-.32.45-.66.87-1.08 1.27C15.17 23 8.84 23 4.94 19.07c-3.91-3.9-3.91-10.24 0-14.14.4-.4.82-.76 1.27-1.08.75-.53 1.93.36 1.85 1.19-.27 2.86.69 5.83 2.89 8.02a9.96 9.96 0 0 0 8.02 2.89m-1.64 2.02a12.08 12.08 0 0 1-7.8-3.47c-2.17-2.19-3.33-5-3.49-7.82-2.81 3.14-2.7 7.96.31 10.98 3.02 3.01 7.84 3.12 10.98.31"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="언어설정">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="../../security/" hreflang="zh" class="md-select__link">
+              简体中文
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../../zh-TW/security/" hreflang="zh-TW" class="md-select__link">
+              繁體中文
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../../ja/security/" hreflang="ja" class="md-select__link">
+              日本語
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="./" hreflang="ko" class="md-select__link">
+              한국어
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="검색" placeholder="검색" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="검색">
+        
+        <button type="reset" class="md-search__icon md-icon" title="지우기" aria-label="지우기" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            검색 초기화
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+            
+<nav class="md-tabs" aria-label="탭" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../" class="md-tabs__link">
+        
+  
+  
+    
+  
+  C++ 버전 개요
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../usage/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  시작하기
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../CHANGELOG/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  변경 내역
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../faq/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  자주 묻는 질문
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../settings/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  앱 설정
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../development/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  개발 환경 준비
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../cross-platform-packaging/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  두 플랫폼의 빌드 및 패키징
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../windows-packaging/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Windows 빌드 및 패키징
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../macos-packaging/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  macOS 빌드 및 패키징
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    <li class="md-tabs__item md-tabs__item--active">
+      <a href="./" class="md-tabs__link">
+        
+  
+  
+    
+  
+  데이터 보안
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../architecture/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  전체 아키텍처
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../http-api/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  수집용 HTTP API
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../doc-webpage/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  문서 사이트
+
+      </a>
+    </li>
+  
+
+      
+    </ul>
+  </div>
+</nav>
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="네비게이션" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../" title="DarkEye" class="md-nav__button md-logo" aria-label="DarkEye" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    DarkEye
+  </label>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    C++ 버전 개요
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../usage/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    시작하기
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../CHANGELOG/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    변경 내역
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../faq/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    자주 묻는 질문
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../settings/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    앱 설정
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../development/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    개발 환경 준비
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../cross-platform-packaging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    두 플랫폼의 빌드 및 패키징
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../windows-packaging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Windows 빌드 및 패키징
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../macos-packaging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    macOS 빌드 및 패키징
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    데이터 보안
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    데이터 보안
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="목차">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      목차
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        데이터 저장 및 목록 구조
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="데이터 저장 및 목록 구조">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#112" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.1.2 이전
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#112-124" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.1.2-1.2.4
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#125" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.5 및 이후
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="1.2.5 및 이후">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        데이터들이 어디에 있는지 구체적으로
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        어떻게 자료가 저장되는지
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        이전 데이터 마이그레이션 및 백업
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#data-privacy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        데이터 &amp; 프라이버시)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        파일 및 웹 액세스
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#out-of-scope" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        안전하지 않은 목표 및 제한 (Out of Scope)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#reporting-a-vulnerability" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        보안 문제를 보고하는 것 (reporting a vulnerability)
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    전체 아키텍처
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../http-api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    수집용 HTTP API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../doc-webpage/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    문서 사이트
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="목차">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      목차
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        데이터 저장 및 목록 구조
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="데이터 저장 및 목록 구조">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#112" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.1.2 이전
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#112-124" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.1.2-1.2.4
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#125" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.5 및 이후
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="1.2.5 및 이후">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        데이터들이 어디에 있는지 구체적으로
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        어떻게 자료가 저장되는지
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        이전 데이터 마이그레이션 및 백업
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#data-privacy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        데이터 &amp; 프라이버시)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        파일 및 웹 액세스
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#out-of-scope" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        안전하지 않은 목표 및 제한 (Out of Scope)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#reporting-a-vulnerability" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        보안 문제를 보고하는 것 (reporting a vulnerability)
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+
+<h1 id="security-policy">보안 정책)<a class="headerlink" href="#security-policy" title="Permanent link">&para;</a></h1>
+<p>이 프로젝트 ** DarkEye **은 개인 정보 보호 및 현지 통제를 강조하는 로컬로 운영되는 비디오 메타 데이터 관리 및 분석 소프트웨어입니다. 이 문서에서는 해당 프로젝트의 데이터 저장 장소, 안전 고려 사항 및 보안 문제를 어떻게 보고할 수 있는지 설명합니다.</p>
+<h2 id="_1">데이터 저장 및 목록 구조<a class="headerlink" href="#_1" title="Permanent link">&para;</a></h2>
+<h3 id="112">1.1.2 이전<a class="headerlink" href="#112" title="Permanent link">&para;</a></h3>
+<ul>
+<li>공공 데이터는 <code>resources/public</code> 디렉터에 저장되어 있으며, 여기에는 다음과 같은 것들이 포함됩니다.</li>
+<li><code>public.db</code></li>
+<li><code>workcovers/</code></li>
+<li><code>actressimages/</code></li>
+<li><code>actorimages/</code></li>
+<li>개인 데이터 (예를 들어, 더 민감한 사용자 정의 정보) 는 <code>resources/private</code> 디렉터스에 저장됩니다.</li>
+<li>일기 <code>log</code></li>
+<li>프로파일 <code>settings.ini</code>
+실제적으로 필요한 적절한 백업 및 보호에 따라 해당 카테고리를 공공 공유 디스크에 직접 노출하거나 무단으로 동기화된 서비스로 제공하지 않는 것이 좋습니다.</li>
+</ul>
+<h3 id="112-124">1.1.2-1.2.4<a class="headerlink" href="#112-124" title="Permanent link">&para;</a></h3>
+<ul>
+<li>공공 데이터는 <code>data/public</code> 디렉터에 저장되어 있으며, 여기에는 다음과 같은 것들이 포함됩니다.</li>
+<li><code>public.db</code></li>
+<li><code>workcovers/</code></li>
+<li><code>actressimages/</code></li>
+<li><code>actorimages/</code></li>
+<li>개인 데이터 (예를 들어, 더 민감한 사용자 정의 정보) 는 <code>data/private</code> 디렉터스에 저장됩니다.
+<code>data</code> 파일이 아래쪽에 있습니다.</li>
+<li><code>settings.ini</code> 설정</li>
+<li><code>shortcuts.json</code> 사용자 지정 단축키</li>
+<li><code>crawler_nav_buttons.json</code> json에 의해 운영되는 외链, 사용자가 웹 사이트를 직접 편집할 수 있습니다</li>
+</ul>
+<p>실제적으로 필요한 적절한 백업 및 보호에 따라 해당 카테고리를 공공 공유 디스크에 직접 노출하거나 무단으로 동기화된 서비스로 제공하지 않는 것이 좋습니다.</p>
+<h3 id="125">1.2.5 및 이후<a class="headerlink" href="#125" title="Permanent link">&para;</a></h3>
+<p>데이터들은 여전히 공공서재와 개인서비스로 나뉘어 있으며, 주요 변화는<strong>프로그램 설치 목록과 실행 데이터 목록의 분리</strong>이 글은 아래와 같습니다. <code>&lt;数据目录&gt;</code> 현재 실제 사용되고 있는 데이터 루트 카테고리를 나타냅니다. <code>data</code> 이 문서는</p>
+<h4 id="_2">데이터들이 어디에 있는지 구체적으로<a class="headerlink" href="#_2" title="Permanent link">&para;</a></h4>
+<p>열리세요 <strong>설정 → 일반</strong>이 페이지에서 <strong>데이터 디어 (data-dir)</strong>이 작업의 실제 사용 장소는 확인될 수 있습니다.</p>
+<p>** 표준 모형 (전용 표시도 없고 명시적으로 지정된 데이터 목록도 없다) **은 Qt의 <code>AppLocalDataLocation</code>에 의해 정해져 있는 시스템 현재 사용자들의 데이터 목록을 사용한다. 현재 조직 이름과 응용 프로그램 이름은 모두 <code>Darkeye</code>이며, 일반적으로 다음과 같다:</p>
+<table>
+<thead>
+<tr>
+<th>시스템</th>
+<th>기본 데이터 목록</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Windows</td>
+<td><code>%LOCALAPPDATA%\Darkeye\Darkeye</code></td>
+</tr>
+<tr>
+<td>macOS</td>
+<td><code>~/Library/Application Support/Darkeye/Darkeye</code></td>
+</tr>
+</tbody>
+</table>
+<p>이 카테고리는 현재 시스템 사용자에 속하며 모바일 프로그램 파일은 데이터의 위치를 변경하지 않습니다.</p>
+<p>** 휴대용 모델 **는 <code>portable.ini</code>에 의해 지정된 데이터 카테고리로, 공식 휴대용 가방의 배열은 다음과 같습니다.</p>
+<table>
+<thead>
+<tr>
+<th>시스템</th>
+<th>휴대용 표시 위치</th>
+<th>표기된 구성</th>
+<th>실제 데이터 위치</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Windows</td>
+<td><code>DarkEye/app-&lt;版本&gt;/portable.ini</code></td>
+<td><code>DataDirectory=../data</code></td>
+<td><code>DarkEye/data/</code></td>
+</tr>
+<tr>
+<td>macOS</td>
+<td><code>DarkEye/portable.ini</code>그리고 <code>Darkeye.app</code> 동급</td>
+<td><code>DataDirectory=data</code></td>
+<td><code>DarkEye/data/</code></td>
+</tr>
+</tbody>
+</table>
+<p>설정은 <code>[Portable]</code> 계열에서 작성됩니다. 상대적인 경로가 ** <code>portable.ini</code>의 카테고리 **에서 기준이 되는 것이 아니라, 시작 시 작업 카테고리가 기준이 되는 것이지요. macOS의 데이터는 <code>.app</code> 외부에 위치하고 있으며 휴대용 패키지는 쓸 수 있는 카테고리에서 실행되어야 합니다.</p>
+<p>고위 사용법은 <code>--data-dir</code>를 통해 다른 데이터 카테고리를 지정할 수 있다. 완전한 우선순위는: ** <code>--data-dir</code> → <code>DARKEYE_DATA_DIR</code> 환경 변수 → <code>portable.ini</code> → 시스템 사용자 데이터 카테고리 **이다. 명령줄 상대 경로를 시작 시 작업 카테고리를 기준으로, 환경 변수를 상대 경로를 프로그램 실행 가능한 파일의 카테고리를 기준으로 설정한다. 카테고리를 전환하는 것은 다른 데이터를 사용하여 원내 카테고리의 내용을 자동으로 이동하지 않을 것을 의미하며, 휴대전화 설정을 손상시키거나 데이터 카테고리가 작성되지 않을 때 오류를 보고하고 다른 데이터베이스로 조용히 전환하지 않습니다.</p>
+<h4 id="_3">어떻게 자료가 저장되는지<a class="headerlink" href="#_3" title="Permanent link">&para;</a></h4>
+<p>기본 디렉터리 구조는 다음과 같습니다. 일부 파일은 해당 기능을 사용하여 생성되며 데이터베이스, 이미지 및 백업 위치도 경로 구성으로 개별적으로 수정할 수 있습니다:</p>
+<pre><code class="language-text">&lt;数据目录&gt;/
+├── public/
+│   ├── public.db                  # 公共 SQLite 数据库
+│   ├── workcovers/                # 作品封面
+│   ├── fanart/                    # 作品剧照
+│   ├── actressimages/             # 女优图片
+│   ├── actorimages/               # 男优图片
+│   └── public_backup/             # 公共库备份
+├── private/
+│   ├── private.db                 # 私有 SQLite 数据库
+│   └── private_backup/            # 私有库备份
+├── settings.ini                   # 用户设置及路径配置
+├── shortcuts.json                 # 自定义快捷键
+├── crawler_nav_buttons.json       # 作品外链配置
+├── actress_nav_buttons.json       # 女优外链配置
+├── add_work_workspace_layout.json # 添加作品工作区布局
+├── logs/darkeye.log               # 运行日志
+├── cache/                        # 图片、图谱、翻译等缓存
+└── temp/                         # 临时文件
+</code></pre>
+<ul>
+<li><strong>구조화된 데이터</strong>는 로컬 SQLite 파일에 저장됩니다. <code>public.db</code>에는 작품과 인물의 메타데이터가, <code>private.db</code>에는 컬렉션과 개인 활동 기록 등이 들어 있습니다. 공개 데이터베이스는 데이터 분류를 뜻하며 외부에 게시되거나 업로드되지 않습니다.</li>
+<li><strong>표지, 스틸컷, 인물 이미지</strong>는 이미지 디렉터리에 개별 파일로 저장됩니다. 데이터베이스에는 관련 레코드가 들어 있습니다. <code>.db</code> 파일만 복사하면 이미지는 포함되지 않습니다.</li>
+<li><strong>설정과 화면 구성</strong>은 각각 INI와 JSON 파일로 저장됩니다.</li>
+<li><strong>개인 데이터베이스는 암호화되지 않습니다.</strong> 일반 SQLite를 사용하며 INI, JSON, 이미지, 로그도 일반 로컬 파일입니다. WebDAV 암호는 운영 체제의 자격 증명 저장소에 보관됩니다. 포터블 데이터를 다른 기기로 옮긴 뒤에는 암호를 다시 입력해야 할 수 있습니다.</li>
+</ul>
+<h4 id="_4">이전 데이터 마이그레이션 및 백업<a class="headerlink" href="#_4" title="Permanent link">&para;</a></h4>
+<p>1.1.2에서 1.2.4로 업그레이드 할 때 이전 프로그램을 종료하고 이전 프로그램을 백업하십시오 <code>&lt;程序目录&gt;/data/</code>그리고 그것을<strong>전체 복사</strong>새로운 데이터 카테고리를 사용할 준비가 되어 있습니다. <code>&lt;数据目录&gt;/public/public.db</code>한 층을 넘지 마세요. <code>data/data/</code>◆ 휴대용 버전으로 위 표에 복제 <code>DarkEye/data/</code>; 표준 모드는 설정에서 실제 카테고리를 확인하고, 프로그램을 종료한 후 마이그레이션할 수 있다. 이미 존재하는 데이터 카테고리는 직접 혼합되지 않고 백업되어야 한다.</p>
+<p>오래된 <code>settings.ini</code> 로드 구성은 시작 시 새로운로 변환됩니다 <code>Paths/Version=2</code> 규칙: 원래 <code>data/</code> 전면이 제거되고 새로운 상대방 경로는 데이터 카테고리로 뿌리 내리고 절대적인 경로는 변하지 않습니다. 다른 오래된 사용자 정의 상대방 경로는 프로그램 카테고리를 기반으로 하는 절대적인 경로로 전환됩니다.<strong>이 단계는 외부 파일을 이동하지 않고 구성만 조정하는 것입니다.</strong>따라서 이전 카테고리에서 이동하기 전에 사용자 정의 경로를 확인해야 한다. 데이터베이스 호환성은 특정 버전으로 설정되어 있으며, 복귀 절차 이전에 백업되어야 합니다.</p>
+<p>전체 백업을 하려면 앱을 종료한 뒤 데이터 디렉터리 전체와 경로 설정에서 지정한 외부 데이터베이스 및 이미지 디렉터리를 복사합니다. SQLite는 WAL 모드를 사용합니다. 쓰기 작업 중에는 <code>.db-wal</code>과 <code>.db-shm</code>이 존재할 수 있으므로 기본 <code>.db</code> 파일만 복사하지 마세요. <strong>설정 → 데이터베이스</strong>에서 스냅샷을 만들 수도 있습니다. 간소화된 백업에는 이미지와 일부 설정이 포함되지 않습니다.</p>
+<p>휴대용 버전 업그레이드 중 유지 <code>data/</code> 그리고 이미 <code>portable.ini</code>프로그램 부분만 대체할 수 있으며, 동일한 데이터 세트를 동시에 사용할 수 있는 여러 버전을 실행하지 마십시오.<a href="../cross-platform-packaging/">양 플랫폼 컴파일 및 패키징</a>。</p>
+<h2 id="data-privacy">데이터 &amp; 프라이버시)<a class="headerlink" href="#data-privacy" title="Permanent link">&para;</a></h2>
+<ul>
+<li>DarkEye는 기본적으로 로컬로 운영되며 데이터베이스 내용이나 커버 사진과 같은 데이터를 개발자 통제된 서버에 적극적으로 업로드하지 않습니다.</li>
+<li>프로그램 실행으로 생성되는 로그, 캐시 등의 파일에는 다음과 같은 내용이 포함될 수 있습니다.</li>
+<li>방문 사이트 URL</li>
+<li>로컬 파일 경로</li>
+<li>데이터 필드 (예: 작품 제목, 배우 이름 등)</li>
+<li>공유된 로그나 촬영을 하기 전에 개인 정보와 민감한 정보를 포함하는지 여부를 직접 확인하세요.</li>
+</ul>
+<h2 id="_5">파일 및 웹 액세스<a class="headerlink" href="#_5" title="Permanent link">&para;</a></h2>
+<ul>
+<li>이 프로그램은 다음과 같은 유형의 지역 리소스를 읽습니다:</li>
+<li><code>public/</code> 및 <code>private/</code>의 데이터 파일과 이미지, 그리고 로드 구성에 의해 지정된 외부 위치가 현재 데이터 카테고리 아래;</li>
+<li>프로파일 및 캐시 카테고리 (<code>settings.ini</code>, 로그 파일 등)</li>
+<li>DarkEye는 데이터를 수집해야 할 경우 현지 FastAPI 인터페이스를 통해 브라우저 플러그인과 통신하고 외부 웹사이트를 방문할 수 있습니다.</li>
+<li>이러한 접근은 동영상 메타 데이터를 채취하는 데만 사용됩니다.</li>
+<li>귀하의 네트워크 환경과 에이전트 구성이 현지 법령 및 사이트 사용 규정을 준수하는지 확인하십시오.</li>
+</ul>
+<h2 id="out-of-scope">안전하지 않은 목표 및 제한 (Out of Scope)<a class="headerlink" href="#out-of-scope" title="Permanent link">&para;</a></h2>
+<p>이 프로젝트의 보안 취약점은 다음과 같은 경우로 간주되지 않습니다.</p>
+<ul>
+<li>사용자가 관리자/root 권한으로 운영하는 프로그램으로 인한 시스템 파괴;</li>
+<li>사용자가 소스 코드를 수정하거나 사용자 정의 스크립트/플러그인을 작성하여 도입한任意 코드 실행 위험성;</li>
+<li>사용자가 직접 다운로드한 악성 데이터 파일 (나위치 데이터, 이미지 등이 포함된)</li>
+<li>제3자는 백과사전 자체에 의존하는 보안 문제들을 직접 해당 프로젝트에 보고하도록 요청합니다.</li>
+</ul>
+<h2 id="reporting-a-vulnerability">보안 문제를 보고하는 것 (reporting a vulnerability)<a class="headerlink" href="#reporting-a-vulnerability" title="Permanent link">&para;</a></h2>
+<p>만약 DarkEye가 잠재적인 보안 문제라고 생각한다면, **은 공개된 이슈에서 **에 대한 자세한 내용을 직접 공개하지 마십시오.</p>
+<p>이 사이트는 아래와 같이 개인 연락처를 제공 할 수 있습니다.</p>
+<ul>
+<li>이메일: <code>security@example.com</code>(예시 주소)</li>
+</ul>
+<p>이 보고서에는 다음과 같은 내용을 포함하도록 노력하십시오.</p>
+<ul>
+<li>DarkEye 버전과 함께 사용된 운영체제;</li>
+<li>복제 단계 (최우수 최소한의 복제 사용 사례를 포함하는 것이 좋습니다);</li>
+<li>예상과 실제 행위;</li>
+<li>가능한 경우 PoC (Proof of Concept) 코드 또는 스크립트를 제공하십시오.</li>
+</ul>
+<p>우리는 합리적인 시간 내에 답변하고 문제를 평가하고, 필요한 경우 수정된 버전을 공개하고, 귀하의 허락을 받아 변경된 일기를 통해 감사의 말씀을 드리겠습니다.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.tabs", "navigation.sections", "navigation.expand", "search.highlight", "content.code.copy"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "\ud074\ub9bd\ubcf4\ub4dc\uc5d0 \ubcf5\uc0ac\ub428", "clipboard.copy": "\ud074\ub9bd\ubcf4\ub4dc\ub85c \ubcf5\uc0ac", "search.result.more.one": "\uc774 \ubb38\uc11c\uc5d0\uc11c 1\uac1c\uc758 \uac80\uc0c9 \uacb0\uacfc \ub354 \ubcf4\uae30", "search.result.more.other": "\uc774 \ubb38\uc11c\uc5d0\uc11c #\uac1c\uc758 \uac80\uc0c9 \uacb0\uacfc \ub354 \ubcf4\uae30", "search.result.none": "\uac80\uc0c9\uc5b4\uc640 \uc77c\uce58\ud558\ub294 \ubb38\uc11c\uac00 \uc5c6\uc2b5\ub2c8\ub2e4", "search.result.one": "1\uac1c\uc758 \uc77c\uce58\ud558\ub294 \ubb38\uc11c", "search.result.other": "#\uac1c\uc758 \uc77c\uce58\ud558\ub294 \ubb38\uc11c", "search.result.placeholder": "\uac80\uc0c9\uc5b4\ub97c \uc785\ub825\ud558\uc138\uc694", "search.result.term.missing": "\ud3ec\ud568\ub418\uc9c0 \uc54a\uc740 \uac80\uc0c9\uc5b4", "select.version": "\ubc84\uc804 \uc120\ud0dd"}, "version": null}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>

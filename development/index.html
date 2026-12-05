@@ -10,6 +10,8 @@
       
       
       
+        <link rel="canonical" href="https://gty5678.github.io/darkeye/development/">
+      
       
         <link rel="prev" href="../settings/">
       
@@ -17,6 +19,14 @@
         <link rel="next" href="../cross-platform-packaging/">
       
       
+        
+          <link rel="alternate" href="./" hreflang="zh">
+        
+          <link rel="alternate" href="../zh-TW/development/" hreflang="zh-TW">
+        
+          <link rel="alternate" href="../ja/development/" hreflang="ja">
+        
+          <link rel="alternate" href="../ko/development/" hreflang="ko">
         
       
       
@@ -143,6 +153,44 @@
       <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
     
     
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="选择当前语言">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="./" hreflang="zh" class="md-select__link">
+              简体中文
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../zh-TW/development/" hreflang="zh-TW" class="md-select__link">
+              繁體中文
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../ja/development/" hreflang="ja" class="md-select__link">
+              日本語
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../ko/development/" hreflang="ko" class="md-select__link">
+              한국어
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
+    
     
       
       
@@ -205,7 +253,7 @@
   
   
     <li class="md-tabs__item">
-      <a href="../develop.md" class="md-tabs__link">
+      <a href=".." class="md-tabs__link">
         
   
   
@@ -327,7 +375,7 @@
   
     
   
-  三平台编译与打包
+  双平台编译与打包
 
       </a>
     </li>
@@ -378,25 +426,6 @@
   
   
     <li class="md-tabs__item">
-      <a href="../linux-packaging/" class="md-tabs__link">
-        
-  
-  
-    
-  
-  Linux 编译与打包
-
-      </a>
-    </li>
-  
-
-      
-        
-  
-  
-  
-  
-    <li class="md-tabs__item">
       <a href="../security/" class="md-tabs__link">
         
   
@@ -423,6 +452,25 @@
     
   
   整体架构
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../http-api/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  采集 HTTP 接口
 
       </a>
     </li>
@@ -488,7 +536,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../develop.md" class="md-nav__link">
+      <a href=".." class="md-nav__link">
         
   
   
@@ -683,22 +731,22 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#_1" class="md-nav__link">
+  <a href="#windows-x64" class="md-nav__link">
     <span class="md-ellipsis">
       
-        前置条件
+        Windows x64 开发环境
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="前置条件">
+    <nav class="md-nav" aria-label="Windows x64 开发环境">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#git" class="md-nav__link">
+  <a href="#1-gitvs-code-uv" class="md-nav__link">
     <span class="md-ellipsis">
       
-        安装Git
+        1. 安装 Git、VS Code 和 uv
       
     </span>
   </a>
@@ -706,10 +754,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#visual-studio-2022" class="md-nav__link">
+  <a href="#2-msvcwindows-sdkcmake-ninja" class="md-nav__link">
     <span class="md-ellipsis">
       
-        安装 Visual Studio 2022
+        2. 安装 MSVC、Windows SDK、CMake 和 Ninja
       
     </span>
   </a>
@@ -717,10 +765,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#cmake-ninja" class="md-nav__link">
+  <a href="#3-qt-6120" class="md-nav__link">
     <span class="md-ellipsis">
       
-        安装 CMake 和 Ninja
+        3. 安装 Qt 6.12.0
       
     </span>
   </a>
@@ -728,41 +776,13 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#qt" class="md-nav__link">
+  <a href="#4-vcpkg" class="md-nav__link">
     <span class="md-ellipsis">
       
-        安装Qt
+        4. 配置 vcpkg
       
     </span>
   </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#vcpkg" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        安装vcpkg
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="安装vcpkg">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#vcpkg_1" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        vcpkg换源
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
   
 </li>
         
@@ -783,21 +803,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#_2" class="md-nav__link">
+  <a href="#_1" class="md-nav__link">
     <span class="md-ellipsis">
       
         命令行构建与运行
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#visual-studio-2022_1" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Visual Studio 2022 调试
       
     </span>
   </a>
@@ -816,7 +825,7 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#_3" class="md-nav__link">
+  <a href="#_2" class="md-nav__link">
     <span class="md-ellipsis">
       
         安装目录与发布构建
@@ -827,7 +836,7 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#_4" class="md-nav__link">
+  <a href="#_3" class="md-nav__link">
     <span class="md-ellipsis">
       
         常见问题
@@ -837,6 +846,17 @@
   
     <nav class="md-nav" aria-label="常见问题">
       <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#clexecmake-ninja" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        找不到 cl.exe、CMake 或 Ninja
+      
+    </span>
+  </a>
+  
+</li>
         
           <li class="md-nav__item">
   <a href="#cmake-qt6" class="md-nav__link">
@@ -850,7 +870,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#vcpkg_2" class="md-nav__link">
+  <a href="#vcpkg" class="md-nav__link">
     <span class="md-ellipsis">
       
         vcpkg 工具链或依赖找不到
@@ -898,7 +918,7 @@
   <span class="md-ellipsis">
     
   
-    三平台编译与打包
+    双平台编译与打包
   
 
     
@@ -972,33 +992,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../linux-packaging/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Linux 编译与打包
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-    
-      
-      
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../security/" class="md-nav__link">
         
   
@@ -1034,6 +1027,33 @@
     
   
     整体架构
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../http-api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    采集 HTTP 接口
   
 
     
@@ -1100,22 +1120,22 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#_1" class="md-nav__link">
+  <a href="#windows-x64" class="md-nav__link">
     <span class="md-ellipsis">
       
-        前置条件
+        Windows x64 开发环境
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="前置条件">
+    <nav class="md-nav" aria-label="Windows x64 开发环境">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#git" class="md-nav__link">
+  <a href="#1-gitvs-code-uv" class="md-nav__link">
     <span class="md-ellipsis">
       
-        安装Git
+        1. 安装 Git、VS Code 和 uv
       
     </span>
   </a>
@@ -1123,10 +1143,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#visual-studio-2022" class="md-nav__link">
+  <a href="#2-msvcwindows-sdkcmake-ninja" class="md-nav__link">
     <span class="md-ellipsis">
       
-        安装 Visual Studio 2022
+        2. 安装 MSVC、Windows SDK、CMake 和 Ninja
       
     </span>
   </a>
@@ -1134,10 +1154,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#cmake-ninja" class="md-nav__link">
+  <a href="#3-qt-6120" class="md-nav__link">
     <span class="md-ellipsis">
       
-        安装 CMake 和 Ninja
+        3. 安装 Qt 6.12.0
       
     </span>
   </a>
@@ -1145,41 +1165,13 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#qt" class="md-nav__link">
+  <a href="#4-vcpkg" class="md-nav__link">
     <span class="md-ellipsis">
       
-        安装Qt
+        4. 配置 vcpkg
       
     </span>
   </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#vcpkg" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        安装vcpkg
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="安装vcpkg">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#vcpkg_1" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        vcpkg换源
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
   
 </li>
         
@@ -1200,21 +1192,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#_2" class="md-nav__link">
+  <a href="#_1" class="md-nav__link">
     <span class="md-ellipsis">
       
         命令行构建与运行
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#visual-studio-2022_1" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Visual Studio 2022 调试
       
     </span>
   </a>
@@ -1233,7 +1214,7 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#_3" class="md-nav__link">
+  <a href="#_2" class="md-nav__link">
     <span class="md-ellipsis">
       
         安装目录与发布构建
@@ -1244,7 +1225,7 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#_4" class="md-nav__link">
+  <a href="#_3" class="md-nav__link">
     <span class="md-ellipsis">
       
         常见问题
@@ -1254,6 +1235,17 @@
   
     <nav class="md-nav" aria-label="常见问题">
       <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#clexecmake-ninja" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        找不到 cl.exe、CMake 或 Ninja
+      
+    </span>
+  </a>
+  
+</li>
         
           <li class="md-nav__item">
   <a href="#cmake-qt6" class="md-nav__link">
@@ -1267,7 +1259,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#vcpkg_2" class="md-nav__link">
+  <a href="#vcpkg" class="md-nav__link">
     <span class="md-ellipsis">
       
         vcpkg 工具链或依赖找不到
@@ -1311,47 +1303,74 @@
 
 
 <h1 id="c-qt">C++ / Qt 开发、构建与调试<a class="headerlink" href="#c-qt" title="Permanent link">&para;</a></h1>
-<p>本仓库使用 C++ / Qt、CMake、Ninja 和 vcpkg manifest 模式。本文主要介绍 Windows / MSVC 的本地开发流程；其他平台见 <a href="../macos-packaging/">macOS arm64 编译与打包</a>和 <a href="../linux-packaging/">Linux x86_64 编译与打包</a>，发布规则见<a href="../cross-platform-packaging/">三平台构建与发布</a>。</p>
-<h2 id="_1">前置条件<a class="headerlink" href="#_1" title="Permanent link">&para;</a></h2>
-<p>在 Windows 上准备以下工具：
-- Git
-- <a href="https://aka.ms/vs/17/release/vs_community.exe">Visual Studio 2022</a>，
-- CMake 3.25 或更高版本、Ninja。
-- Qt 6.12.0 ，并且安装的 <strong>MSVC 2022 64-bit</strong> kit。
-- vcpkg。项目的 C++ 第三方依赖由根目录的 <code>vcpkg.json</code> 自动解析，不要手动复制第三方库目录。</p>
-<h3 id="git">安装Git<a class="headerlink" href="#git" title="Permanent link">&para;</a></h3>
-<h3 id="visual-studio-2022">安装 Visual Studio 2022<a class="headerlink" href="#visual-studio-2022" title="Permanent link">&para;</a></h3>
-<p>安装“使用 C++ 的桌面开发”工作负载（MSVC x64 工具链和 Windows SDK）。</p>
-<h3 id="cmake-ninja">安装 CMake 和 Ninja<a class="headerlink" href="#cmake-ninja" title="Permanent link">&para;</a></h3>
-<p>这个一般随着vs C++桌面开发会同时安装上去</p>
-<h3 id="qt">安装Qt<a class="headerlink" href="#qt" title="Permanent link">&para;</a></h3>
-<p>使用在线安装的方式，需要注册登陆账号，只安装Qt 6.12.0的MSVC依赖即可，大概5G不到</p>
-<p>Windows 构建预设默认使用 <code>C:/Qt/6.12.0/msvc2022_64/lib/cmake/Qt6</code>，不再读取可能指向旧版本的 <code>Qt6_DIR</code> 环境变量。使用其他安装位置时，在配置命令中覆盖路径：</p>
-<pre><code class="language-powershell">cmake --preset windows-msvc-release -DQt6_DIR=D:/Qt/6.12.0/msvc2022_64/lib/cmake/Qt6
+<p>本仓库使用 C++ / Qt、CMake、Ninja 和 vcpkg manifest 模式。本文主要介绍 Windows / MSVC 的本地开发流程；macOS 见 <a href="../macos-packaging/">macOS arm64 编译与打包</a>，发布规则见<a href="../cross-platform-packaging/">双平台构建与发布</a>。</p>
+<h2 id="windows-x64">Windows x64 开发环境<a class="headerlink" href="#windows-x64" title="Permanent link">&para;</a></h2>
+<h3 id="1-gitvs-code-uv">1. 安装 Git、VS Code 和 uv<a class="headerlink" href="#1-gitvs-code-uv" title="Permanent link">&para;</a></h3>
+<p>在 PowerShell 中执行以下命令。有已安装的工具时，可跳过对应命令。
+也可以使用官方安装说明。<a href="https://git-scm.com/install/windows">Git for Windows</a>、<a href="https://code.visualstudio.com/docs/setup/windows">VS Code</a>、<a href="https://docs.astral.sh/uv/getting-started/installation/">uv</a></p>
+<pre><code class="language-powershell">winget install --id Git.Git --exact --source winget
+winget install --id Microsoft.VisualStudioCode --exact --source winget
+winget install --id astral-sh.uv --exact --source winget
 </code></pre>
-<p>非预设构建仍可设置以下环境变量供 <code>tools/build.py</code> 使用：</p>
+<p>安装后重新打开 PowerShell，让终端读取更新后的 <code>PATH</code>。项目构建脚本需要 Python 3.9 或更高版本。
+已有合适版本时，uv 可以直接使用。否则可执行 <code>uv python install 3.12</code> 安装 Python。</p>
+<pre><code class="language-powershell">git --version
+uv --version
+uv run python --version
+code --install-extension ms-vscode.cpptools
+</code></pre>
+<p>构建脚本优先使用 PowerShell 7（<code>pwsh</code>），也支持 Windows 自带的 Windows PowerShell。
+如需安装 PowerShell 7，执行 <code>winget install --id Microsoft.PowerShell --exact --source winget</code>。<a href="https://learn.microsoft.com/zh-cn/powershell/scripting/install/install-powershell-on-windows">PowerShell 安装说明</a></p>
+<h3 id="2-msvcwindows-sdkcmake-ninja">2. 安装 MSVC、Windows SDK、CMake 和 Ninja<a class="headerlink" href="#2-msvcwindows-sdkcmake-ninja" title="Permanent link">&para;</a></h3>
+<p>下载并运行 Visual Studio Build Tools 2022 安装器。已经安装 Visual Studio 2022 的读者，可以打开 <strong>Visual Studio Installer</strong>，对现有实例选择 <strong>修改</strong>。
+日常编辑和调试使用 VS Code，编译使用这里安装的工具链。<a href="https://aka.ms/vs/17/release/vs_buildtools.exe">下载 Build Tools 2022</a>、<a href="https://learn.microsoft.com/zh-cn/visualstudio/install/workload-component-id-vs-build-tools?view=vs-2022">VS 2022 安装组件说明</a></p>
+<ol>
+<li>在 <strong>工作负载</strong> 中勾选 <strong>使用 C++ 的桌面开发</strong>。</li>
+<li>
+<p>在 <strong>安装详细信息</strong> 或 <strong>单个组件</strong> 中确认已选中以下组件。</p>
+<ul>
+<li><strong>MSVC v143 - VS 2022 C++ x64/x86 生成工具（最新）</strong></li>
+<li><strong>Windows 11 SDK</strong>，也可使用已安装的 Windows 10 SDK</li>
+<li><strong>适用于 Windows 的 C++ CMake 工具</strong>，随组件安装 CMake 和 Ninja</li>
+<li><strong>vcpkg 包管理器</strong></li>
+</ul>
+</li>
+<li>
+<p>完成安装后，从开始菜单打开 <strong>Developer PowerShell for VS 2022</strong>。如果快捷方式启动的是 x86 环境，执行以下命令切换到 x64，然后检查工具。<a href="https://learn.microsoft.com/zh-cn/visualstudio/ide/reference/command-prompt-powershell?view=vs-2022">开发者终端说明</a></p>
+</li>
+</ol>
+<pre><code class="language-powershell">Enter-VsDevShell -VsInstallPath $env:VSINSTALLDIR -Arch amd64 -HostArch amd64 -SkipAutomaticLocation
+$env:VSCMD_ARG_TGT_ARCH   # 应显示 x64
+Get-Command cl.exe, rc.exe
+cmake --version          # 3.25 或更高版本
+ninja --version
+</code></pre>
+<p>如果缺少 CMake 或 Ninja，先在 Installer 中确认 CMake 工具组件已安装。如需单独安装 CMake，
+可下载 3.25 或更高版本的 3.x Windows x64 MSI，安装时勾选添加到 <code>PATH</code>。Ninja 可执行
+<code>winget install --id Ninja-build.Ninja --exact --source winget</code> 安装。重新打开终端后检查版本。<a href="https://cmake.org/files/">CMake 下载</a>、<a href="https://github.com/ninja-build/ninja/releases">Ninja 下载</a></p>
+<h3 id="3-qt-6120">3. 安装 Qt 6.12.0<a class="headerlink" href="#3-qt-6120" title="Permanent link">&para;</a></h3>
+<ol>
+<li>运行 Windows x64 版 Qt Online Installer，登录 Qt Account 后选择 <strong>自定义安装</strong>，安装目录填写 <code>C:\Qt</code>。<a href="https://doc.qt.io/qt-6/qt-online-installation.html">Qt 在线安装说明</a></li>
+<li>展开 <strong>Qt 6.12.0</strong>，勾选 <strong>MSVC 2022 64-bit</strong>，并在附加库中选择 <strong>Qt HTTP Server</strong>、<strong>Qt WebSockets</strong> 和 <strong>Qt Shader Tools</strong>。
+   已有 Qt 安装时，可以通过 Qt Maintenance Tool 添加这些组件。</li>
+<li>确认 <code>C:\Qt\6.12.0\msvc2022_64\lib\cmake\Qt6\Qt6Config.cmake</code> 存在。</li>
+</ol>
+<p>在开发者 PowerShell 中设置 <code>Qt6_DIR</code>，使它指向本机包含 <code>Qt6Config.cmake</code> 的目录。CMake 预设和 <code>tools/build.py</code> 都可以读取该变量。</p>
 <pre><code class="language-powershell">$env:Qt6_DIR = &quot;C:/Qt/6.12.0/msvc2022_64/lib/cmake/Qt6&quot;
 </code></pre>
-<h3 id="vcpkg">安装vcpkg<a class="headerlink" href="#vcpkg" title="Permanent link">&para;</a></h3>
-<p>实际上vcpkg会随着vs C++工作负载安装，但是最好自己装一个新的</p>
-<p>若尚未安装 vcpkg，可执行：</p>
-<pre><code class="language-powershell">git clone https://github.com/microsoft/vcpkg C:/src/vcpkg
-C:/src/vcpkg/bootstrap-vcpkg.bat
+<p>如果从开始菜单启动 VS Code，请设置同名的 Windows 用户环境变量，再完全退出并重新打开 VS Code。手动配置时也可用 <code>-DQt6_DIR=...</code> 指定目录。若已有构建目录缓存了旧的 Qt 路径，更换 Qt 安装后可用该参数更新缓存。</p>
+<h3 id="4-vcpkg">4. 配置 vcpkg<a class="headerlink" href="#4-vcpkg" title="Permanent link">&para;</a></h3>
+<p>安装了 <strong>vcpkg 包管理器</strong> 组件后，<code>tools/build.py</code> 和 VS Code 启动任务会默认使用 Visual Studio 安装目录下的 <code>VC\vcpkg</code>。
+项目通过仓库根目录的 <code>vcpkg.json</code> 声明依赖，首次 CMake 配置时会自动下载和构建。<a href="https://learn.microsoft.com/zh-cn/vcpkg/consume/manifest-mode">vcpkg manifest 模式</a></p>
+<p>如需单独安装或管理 vcpkg，可在普通 PowerShell 中执行：</p>
+<pre><code class="language-powershell">git clone https://github.com/microsoft/vcpkg.git C:/src/vcpkg
+&amp; 'C:\src\vcpkg\bootstrap-vcpkg.bat'
+$env:VCPKG_ROOT = 'C:\src\vcpkg'
+&amp; &quot;$env:VCPKG_ROOT\vcpkg.exe&quot; version
 </code></pre>
-<p>添加VCPKG_ROOT的环境变量，这个很重要</p>
-<pre><code>$env:VCPKG_ROOT = &quot;C:/src/vcpkg&quot;
-</code></pre>
-<h4 id="vcpkg_1">vcpkg换源<a class="headerlink" href="#vcpkg_1" title="Permanent link">&para;</a></h4>
-<p>首先先去安装<a href="https://github.com/PowerShell/PowerShell/releases/download/v7.5.3/PowerShell-7.5.3-win-x64.msi">powershell 7.5.3</a> 这个后面编译的时候会用到，需要安装</p>
-<p>Git URL重定向</p>
-<pre><code>git config --global url.&quot;https://gitee.com/mirrors/vcpkg&quot;.insteadOf &quot;https://github.com/microsoft/vcpkg&quot;
-</code></pre>
-<pre><code>git config --global url.&quot;https://mirrors.tuna.tsinghua.edu.cn/git/vcpkg/&quot;.insteadOf &quot;https://github.com/microsoft/vcpkg&quot;
-</code></pre>
-<p>设置环境变量</p>
-<pre><code>$env:VCPKG_DOWNLOAD_MIRROR=&quot;https://mirrors.ustc.edu.cn/github-release/ninja-build/ninja/&quot;
-$env:X_VCPKG_ASSET_SOURCES=&quot;x-azurl,https://mirrors.ustc.edu.cn/vcpkg/assets/&quot;
-</code></pre>
+<p><code>$env:VCPKG_ROOT</code> 对当前终端生效。要让从开始菜单打开的 VS Code 也使用独立安装的 vcpkg，在 Windows 的 <strong>编辑帐户的环境变量</strong> 中新增用户变量 <code>VCPKG_ROOT</code>，值填 <code>C:\src\vcpkg</code>，再重启 VS Code 和终端。
+手动使用 CMake 时，在开发者终端检查 <code>Test-Path "$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake"</code>。如果使用 Visual Studio 自带的 vcpkg，而变量尚未设置，可执行 <code>$env:VCPKG_ROOT = Join-Path $env:VSINSTALLDIR 'VC/vcpkg'</code>。</p>
+<p>如果 vcpkg 下载源码或工具较慢，可以在当前终端通过 <code>X_VCPKG_ASSET_SOURCES</code> 配置可访问的资产缓存。<a href="https://learn.microsoft.com/zh-cn/vcpkg/users/assetcaching">资产缓存配置</a></p>
 <h2 id="cmake">CMake 预设<a class="headerlink" href="#cmake" title="Permanent link">&para;</a></h2>
 <p>根目录的 <code>CMakePresets.json</code> 已定义下列预设：</p>
 <table>
@@ -1392,39 +1411,39 @@ git -C $env:VCPKG_ROOT fetch --depth=1 origin $VcpkgBaseline
 </code></pre>
 <p>若 vcpkg 的构建工具下载失败，可在当前终端临时使用已经安装的系统工具：</p>
 <pre><code class="language-powershell">$env:VCPKG_FORCE_SYSTEM_BINARIES = &quot;1&quot;
-python tools/package.py
+uv run python tools/build.py --config Debug --target Darkeye
 </code></pre>
 <p>此方式需要系统已有可用的 CMake、Ninja、Git 等工具；Windows 构建脚本会把 VS 自带工具加入环境。</p>
 <p>构建目录位于 <code>build/windows-msvc-*</code>；不要把生成文件提交到 Git。</p>
-<h2 id="_2">命令行构建与运行<a class="headerlink" href="#_2" title="Permanent link">&para;</a></h2>
-<p>安装 Python 3.9 或更高版本后，可使用统一构建入口（不需要额外 Python 包）：</p>
-<pre><code class="language-powershell">python tools/build.py                       # 默认 Release，不含 data
-python tools/build.py --config Debug        # Debug
-python tools/build.py --config Debug --test # 编译并运行测试
-python tools/build.py --dry-run             # 查看将执行的命令
+<h2 id="_1">命令行构建与运行<a class="headerlink" href="#_1" title="Permanent link">&para;</a></h2>
+<p>在仓库根目录打开 PowerShell，执行与 VS Code 调试前任务相同的构建命令。首次配置会下载依赖，后续构建会复用已有产物。</p>
+<pre><code class="language-powershell">uv run python tools/build.py --config Debug --target Darkeye
+.\tools\run.ps1 -Configuration Debug
+</code></pre>
+<p>Debug 可执行文件位于 <code>build/windows-msvc-debug/Darkeye.exe</code>，Release 位于 <code>build/windows-msvc-release/Darkeye.exe</code>。
+构建时 CMake 会调用 <code>windeployqt</code>，运行脚本会把仓库的 <code>config/</code>、<code>avwiki/</code> 和 <code>data/</code> 传给程序。
+已有 Python 3.9 或更高版本并且 <code>python</code> 在 <code>PATH</code> 中时，也可以直接执行 <code>python tools/build.py</code>。</p>
+<pre><code class="language-powershell">uv run python tools/build.py --config Release --target Darkeye
+uv run python tools/build.py --config Debug --test
+uv run python tools/build.py --config Debug --dry-run
 </code></pre>
 <p>Windows 下脚本自动查找 Visual Studio、加载 x64 MSVC / Windows SDK 环境，
-并使用上面的 CMake 预设。Linux / macOS 下使用 PATH 中的 CMake，构建目录为
-<code>build/&lt;系统&gt;-&lt;配置&gt;</code>；需自行安装相应编译器、Qt 和依赖。macOS arm64 已完成本机编译与 ZIP/PKG 打包验证，依赖清单、环境配置、编译运行命令和本机快捷操作见 <a href="../macos-packaging/">macOS 安装依赖、编译、运行与打包</a>。Linux 的验证范围见其平台文档。</p>
+并使用上面的 CMake 预设。macOS 下使用 PATH 中的 CMake，构建目录为
+<code>build/&lt;系统&gt;-&lt;配置&gt;</code>；需自行安装相应编译器、Qt 和依赖。macOS arm64 已完成本机编译与 ZIP/PKG 打包验证，依赖清单、环境配置、编译运行命令和本机快捷操作见 <a href="../macos-packaging/">macOS 安装依赖、编译、运行与打包</a>。正式支持范围为 Windows x64 和 macOS ARM64，不提供 Linux 版本。</p>
 <p>Windows 安装版和便携版统一通过打包脚本生成：</p>
-<pre><code class="language-powershell">python tools/package.py                       # 构建并生成安装 exe 和便携 7z
-python tools/package.py --format portable     # 仅便携版
-python tools/package.py --format installer    # 仅安装版
-python tools/package.py --skip-build          # 使用现有 Release 构建重新打包
+<pre><code class="language-powershell">uv run python tools/package.py                     # 构建并生成安装 exe 和便携 7z
+uv run python tools/package.py --format portable   # 仅便携版
+uv run python tools/package.py --format installer  # 仅安装版
+uv run python tools/package.py --skip-build        # 使用现有 Release 构建重新打包
 </code></pre>
 <p>打包额外需要 7-Zip 和 Inno Setup（只生成一种时只需对应工具）。默认使用 <code>release</code> 增量构建，
 输出 <code>out/Darkeye-&lt;版本&gt;-windows-x64-portable.7z</code> 和 <code>out/Darkeye-&lt;版本&gt;-windows-x64-setup.exe</code>。
 全量重建使用 <code>--clean</code>。环境配置、完整操作步骤、目录布局和安装规则见
 <a href="../windows-packaging/#windows-packaging">Windows 安装版与便携版生成方法</a>。</p>
-<p>在仓库根目录执行日常 Debug 构建：</p>
+<p>如需绕过构建脚本直接调用 CMake，在 x64 Developer PowerShell 中确认 <code>VCPKG_ROOT</code> 后，从仓库根目录执行：</p>
 <pre><code class="language-powershell">cmake --preset windows-msvc-debug
-cmake --build --preset debug
-</code></pre>
-<p>生成的可执行文件为：</p>
-<pre><code class="language-text">build/windows-msvc-debug/apps/desktop/Darkeye.exe
-</code></pre>
-<p>构建完成后，CMake 会自动调用 Qt 的 <code>windeployqt</code>，因此可以直接运行该文件：</p>
-<pre><code class="language-powershell">&amp; .\build\windows-msvc-debug\apps\desktop\Darkeye.exe
+cmake --build --preset debug --target Darkeye
+&amp; .\tools\run.ps1 -Configuration Debug
 </code></pre>
 <p>如需构建和运行测试，改用测试预设：</p>
 <pre><code class="language-powershell">cmake --preset windows-msvc-debug-tests
@@ -1433,26 +1452,13 @@ ctest --preset debug-tests
 </code></pre>
 <p><code>ctest --preset debug-tests</code> 会在测试失败时输出失败信息。也可用 <code>ctest --test-dir build/windows-msvc-debug-tests --output-on-failure</code>
 运行同一套测试。</p>
-<h2 id="visual-studio-2022_1">Visual Studio 2022 调试<a class="headerlink" href="#visual-studio-2022_1" title="Permanent link">&para;</a></h2>
-<ol>
-<li>使用 <strong>File → Open → Folder</strong> 打开仓库根目录；Visual Studio 会读取 <code>CMakePresets.json</code>。</li>
-<li>在工具栏的配置下拉框选择 <code>windows-msvc-debug</code>；若要调试测试，选择 <code>windows-msvc-debug-tests</code>。</li>
-<li>在 CMake Targets View 中将 <code>Darkeye</code> 设为启动项，等待首次 CMake 配置和构建完成。</li>
-<li>在 C++ 源文件中设置断点，按 <code>F5</code> 开始调试；使用 <code>Ctrl+F5</code> 直接运行而不附加调试器。</li>
-</ol>
-<p>普通 <code>Darkeye.exe</code> 调试目标传入 <code>--config-dir &lt;项目根&gt;/config --avwiki-dir &lt;项目根&gt;/avwiki --data-dir &lt;项目根&gt;/data</code>，直接使用开发目录，不在 exe 同级生成 data。新电脑检出项目后，Windows MSVC 首次 CMake 配置会自动从 <code>tools/launch.vs.json</code> 生成 <code>.vs/launch.vs.json</code>，无需手动复制；已有本地配置不会被覆盖。该配置只匹配普通目标；Install 目标不传路径参数，按安装目录中的资源与便携标记选择路径。使用 Visual Studio 工程生成器时，CMake 同样设置了构建目标的调试参数。</p>
-<p>若 Visual Studio 提示找不到 Qt 或 vcpkg，请检查预设中的 <code>Qt6_DIR</code> 路径，并在启动 Visual Studio 前设置 <code>VCPKG_ROOT</code>，然后执行
-<strong>Project → Delete Cache and Reconfigure</strong>。切换 Debug/Release 或切换依赖配置后，也应重新配置。</p>
 <h2 id="vs-code">VS Code 调试<a class="headerlink" href="#vs-code" title="Permanent link">&para;</a></h2>
-<p>安装 Microsoft 的 C/C++ 与 CMake Tools 扩展后，打开仓库根目录：</p>
-<ol>
-<li>在 CMake Tools 的配置预设中选择 <code>windows-msvc-debug</code>。</li>
-<li>执行 <strong>CMake: Configure</strong>，再执行 <strong>CMake: Build</strong>。</li>
-<li>选择 <code>Darkeye</code> 作为启动目标；在源文件添加断点后按 <code>F5</code>。</li>
-</ol>
-<p>VS Code 必须从已设置 <code>VCPKG_ROOT</code> 的 Developer PowerShell 启动，或在系统环境变量中配置它；Qt 使用预设中的 6.12.0 kit 路径。</p>
-<h2 id="_3">安装目录与发布构建<a class="headerlink" href="#_3" title="Permanent link">&para;</a></h2>
-<p>Release 构建不等同于安装包。构建完成后执行 <code>cmake --install</code>，才能得到可分发目录：</p>
+<p>用 VS Code 打开包含 <code>CMakePresets.json</code> 和 <code>.vscode/</code> 的仓库根目录。确认已安装 Microsoft 的 C/C++ 扩展（<code>ms-vscode.cpptools</code>），并可在 VS Code 的终端中执行 <code>uv --version</code>。
+在 <strong>运行和调试</strong> 下拉框选择 <strong>Darkeye MSVC Debug</strong> 或 <strong>Darkeye MSVC Release</strong>，按 <code>F5</code> 开始调试，或按 <code>Ctrl+F5</code> 直接运行。
+启动任务会初始化 x64 MSVC 环境、配置对应预设并增量构建 Darkeye。构建脚本默认使用 Visual Studio 自带的 vcpkg，也支持通过 <code>VCPKG_ROOT</code> 指定安装位置。程序通过启动参数使用项目根目录的 <code>config/</code>、<code>avwiki/</code> 和 <code>data/</code>。
+Release 保留编译优化并生成 PDB，部分变量可能被优化掉，单步顺序也可能与源码不同。</p>
+<h2 id="_2">安装目录与发布构建<a class="headerlink" href="#_2" title="Permanent link">&para;</a></h2>
+<p>在 Visual Studio 的 x64 Developer PowerShell 中执行以下命令。Qt 部署工具使用该环境查找 Windows SDK 中的 Direct3D 组件和 MSVC 运行库。</p>
 <pre><code class="language-powershell">cmake --preset windows-msvc-release
 cmake --build --preset release
 cmake --install build/windows-msvc-release --config Release
@@ -1460,11 +1466,13 @@ cmake --install build/windows-msvc-release --config Release
 <p>四个预设的安装目录分别为 <code>out/install/debug</code>、<code>out/install/debug-tests</code>、<code>out/install/release</code>、<code>out/install/release-tests</code>。Install 只部署程序、运行依赖以及必要的 <code>config/</code> 和 <code>avwiki/</code>，不复制开发数据，也不生成 <code>data</code>、<code>seed-data</code> 或 <code>portable.ini</code>。对外发布安装包或便携包使用 <code>tools/package.py</code>。</p>
 <p>安装步骤会复制程序、只读 <code>config/</code>、初始 <code>avwiki/</code>、Qt 运行时和所需的 vcpkg DLL。交付前请在未安装开发环境的 Windows
 机器上验证 <code>Darkeye.exe</code> 能否直接启动。</p>
-<h2 id="_4">常见问题<a class="headerlink" href="#_4" title="Permanent link">&para;</a></h2>
+<h2 id="_3">常见问题<a class="headerlink" href="#_3" title="Permanent link">&para;</a></h2>
+<h3 id="clexecmake-ninja">找不到 cl.exe、CMake 或 Ninja<a class="headerlink" href="#clexecmake-ninja" title="Permanent link">&para;</a></h3>
+<p>手动执行 CMake 命令时，请使用 x64 Developer PowerShell。若该终端仍找不到工具，回到 Visual Studio Installer 检查 MSVC x64/x86 和 C++ CMake 工具组件。若 VS Code 启动任务报找不到 <code>uv</code>，重新打开 VS Code 并运行 <code>Get-Command uv</code> 检查路径。</p>
 <h3 id="cmake-qt6">CMake 找不到 Qt6<a class="headerlink" href="#cmake-qt6" title="Permanent link">&para;</a></h3>
 <p>确认 <code>Qt6_DIR</code> 指向类似
 <code>C:/Qt/6.12.0/msvc2022_64/lib/cmake/Qt6</code> 的目录，而不是 Qt 安装根目录；然后删除 CMake 缓存并重新配置。</p>
-<h3 id="vcpkg_2">vcpkg 工具链或依赖找不到<a class="headerlink" href="#vcpkg_2" title="Permanent link">&para;</a></h3>
+<h3 id="vcpkg">vcpkg 工具链或依赖找不到<a class="headerlink" href="#vcpkg" title="Permanent link">&para;</a></h3>
 <p>确认 <code>VCPKG_ROOT</code> 是 vcpkg 根目录，其中包含 <code>scripts/buildsystems/vcpkg.cmake</code>。不要用全局安装的包替代 manifest
 依赖；<code>vcpkg.json</code> 的 baseline 应随依赖更新一并提交。</p>
 <h3 id="qt-dll">程序启动时缺少 Qt DLL 或插件<a class="headerlink" href="#qt-dll" title="Permanent link">&para;</a></h3>

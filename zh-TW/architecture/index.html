@@ -1,0 +1,1389 @@
+
+<!doctype html>
+<html lang="zh-TW" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="DarkEye C++ documentation">
+      
+      
+      
+        <link rel="canonical" href="https://gty5678.github.io/darkeye/zh-TW/architecture/">
+      
+      
+        <link rel="prev" href="../security/">
+      
+      
+        <link rel="next" href="../http-api/">
+      
+      
+        
+          <link rel="alternate" href="../../architecture/" hreflang="zh">
+        
+          <link rel="alternate" href="./" hreflang="zh-TW">
+        
+          <link rel="alternate" href="../../ja/architecture/" hreflang="ja">
+        
+          <link rel="alternate" href="../../ko/architecture/" hreflang="ko">
+        
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.1">
+    
+    
+      
+        <title>整體架構 - DarkEye</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="blue" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#darkeye-c" class="md-skip">
+          跳轉到
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="頁首">
+    <a href="../" title="DarkEye" class="md-header__button md-logo" aria-label="DarkEye" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            DarkEye
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              整體架構
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="default" data-md-color-primary="blue" data-md-color-accent="indigo"  aria-hidden="true"  type="radio" name="__palette" id="__palette_0">
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="slate" data-md-color-primary="black" data-md-color-accent="lime"  aria-label="切換深色模式"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="切換深色模式" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m17.75 4.09-2.53 1.94.91 3.06-2.63-1.81-2.63 1.81.91-3.06-2.53-1.94L12.44 4l1.06-3 1.06 3zm3.5 6.91-1.64 1.25.59 1.98-1.7-1.17-1.7 1.17.59-1.98L15.75 11l2.06-.05L18.5 9l.69 1.95zm-2.28 4.95c.83-.08 1.72 1.1 1.19 1.85-.32.45-.66.87-1.08 1.27C15.17 23 8.84 23 4.94 19.07c-3.91-3.9-3.91-10.24 0-14.14.4-.4.82-.76 1.27-1.08.75-.53 1.93.36 1.85 1.19-.27 2.86.69 5.83 2.89 8.02a9.96 9.96 0 0 0 8.02 2.89m-1.64 2.02a12.08 12.08 0 0 1-7.8-3.47c-2.17-2.19-3.33-5-3.49-7.82-2.81 3.14-2.7 7.96.31 10.98 3.02 3.01 7.84 3.12 10.98.31"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="選擇語言">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="../../architecture/" hreflang="zh" class="md-select__link">
+              简体中文
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="./" hreflang="zh-TW" class="md-select__link">
+              繁體中文
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../../ja/architecture/" hreflang="ja" class="md-select__link">
+              日本語
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../../ko/architecture/" hreflang="ko" class="md-select__link">
+              한국어
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="搜尋" placeholder="搜尋" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="搜尋">
+        
+        <button type="reset" class="md-search__icon md-icon" title="清除" aria-label="清除" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            正在初始化搜尋引擎
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+            
+<nav class="md-tabs" aria-label="標籤" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../" class="md-tabs__link">
+        
+  
+  
+    
+  
+  C++ 版本概覽
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../usage/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  入門指南
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../CHANGELOG/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  版本更新紀錄
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../faq/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  常見問題
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../settings/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  軟體設定
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../development/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  開發準備
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../cross-platform-packaging/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  雙平台編譯與打包
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../windows-packaging/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Windows 編譯與打包
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../macos-packaging/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  macOS 編譯與打包
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../security/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  資料安全說明
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    <li class="md-tabs__item md-tabs__item--active">
+      <a href="./" class="md-tabs__link">
+        
+  
+  
+    
+  
+  整體架構
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../http-api/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  擷取 HTTP API
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../doc-webpage/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  文件與網頁
+
+      </a>
+    </li>
+  
+
+      
+    </ul>
+  </div>
+</nav>
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="導覽列" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../" title="DarkEye" class="md-nav__button md-logo" aria-label="DarkEye" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    DarkEye
+  </label>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    C++ 版本概覽
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../usage/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    入門指南
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../CHANGELOG/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    版本更新紀錄
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../faq/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    常見問題
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../settings/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    軟體設定
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../development/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    開發準備
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../cross-platform-packaging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    雙平台編譯與打包
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../windows-packaging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Windows 編譯與打包
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../macos-packaging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    macOS 編譯與打包
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../security/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    資料安全說明
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    整體架構
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    整體架構
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="目錄">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目錄
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        技術棧
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        分層與依賴
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        應用啟動
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        桌面介面與功能入口
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#api" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        資料、採集與本地 API
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="資料、採集與本地 API">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        資料訪問模型
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        關係圖
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_7" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        釋出邊界
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../http-api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    擷取 HTTP API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../doc-webpage/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    文件與網頁
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="目錄">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目錄
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        技術棧
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        分層與依賴
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        應用啟動
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        桌面介面與功能入口
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#api" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        資料、採集與本地 API
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="資料、採集與本地 API">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        資料訪問模型
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        關係圖
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_7" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        釋出邊界
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+
+<h1 id="darkeye-c">DarkEye C++ 架構<a class="headerlink" href="#darkeye-c" title="Permanent link">&para;</a></h1>
+<blockquote>
+<p>本文描述倉庫當前的 C++ / Qt 實現；Python 版目錄、執行時和繫結層均不屬於本專案架構。</p>
+</blockquote>
+<h2 id="_1">技術棧<a class="headerlink" href="#_1" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>類別</th>
+<th>當前實現</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>語言與構建</td>
+<td>C++20、CMake 3.25+、Ninja、MSVC 2022、vcpkg manifest</td>
+</tr>
+<tr>
+<td>GUI</td>
+<td>Qt 6.12.0：Widgets、QRhi、Qt SQL</td>
+</tr>
+<tr>
+<td>資料</td>
+<td>SQLite 公共庫與私有庫，基於 Qt SQL 訪問</td>
+</tr>
+<tr>
+<td>本地通訊</td>
+<td>Qt HttpServer，預設僅監聽 <code>127.0.0.1:56789</code></td>
+</tr>
+<tr>
+<td>外部採集</td>
+<td>可選 Collector 程序與 HTTP JSON 客戶端，預設埠 56790</td>
+</tr>
+<tr>
+<td>關係圖</td>
+<td>自有圖儲存/會話、力導向模擬、QRhi 渲染、MSDF 字型圖集</td>
+</tr>
+<tr>
+<td>釋出</td>
+<td>CMake install、Qt 部署指令碼、vcpkg 執行時依賴收集</td>
+</tr>
+</tbody>
+</table>
+<h2 id="_2">分層與依賴<a class="headerlink" href="#_2" title="Permanent link">&para;</a></h2>
+<pre><code class="language-text">apps/desktop (Darkeye.exe)
+        │
+        ├── libs/ui ──────────────── 页面、编辑器、对话框和导航
+        ├── libs/darkeye_ui ──────── 主题、布局、通用视觉组件
+        │
+        ├── libs/bridge ──────────── 桌面本地 HTTP API
+        ├── libs/services ────────── 采集客户端与调度、采集持久化、同步、翻译、更新、视频库维护
+        ├── libs/graph_view ──────── 关系图视图、仿真和 QRhi 渲染
+        │        └── libs/graph ──── 图数据、仓储和图会话
+        │
+        ├── libs/database ────────── SQLite、仓储、备份、维护和 WebDAV
+        ├── libs/domain ──────────── 领域模型与番号解析
+        ├── libs/resources ───────── 共享 Qt 资源与初始化
+        ├── libs/gui_utils ───────── 图像、颜色与媒体工具
+        └── libs/infra ───────────── 路径、持久化设置、日志与基础工具，仅依赖 Qt Core
+</code></pre>
+<p><code>libs/darkeye_ui</code> 是可複用的設計系統；<code>libs/ui</code> 負責 DarkEye 的業務頁面。
+<code>libs/graph</code> 不依賴渲染器，<code>libs/graph_view</code> 將圖會話適配到 Qt 圖形檢視，便於單獨測試
+圖資料和渲染邏輯。</p>
+<h2 id="_3">應用啟動<a class="headerlink" href="#_3" title="Permanent link">&para;</a></h2>
+<p><code>apps/desktop/main.cpp</code> 建立 <code>darkeye::Application</code>。應用構造和執行流程如下：</p>
+<ol>
+<li><code>settings::Paths</code> 建立執行所需目錄，<code>settings::ensureDefaults</code> 補齊預設設定。</li>
+<li><code>DatabaseManager</code> 開啟並初始化公共、私有 SQLite 資料庫。</li>
+<li><code>ThemeService</code> 讀取並應用主題；隨後建立 <code>MainWindow</code>、<code>LocalApiServer</code> 和可選的 <code>ManagedCollector</code>。</li>
+<li>接受首次使用協議後，顯示主視窗並預熱 <code>ForceViewRhiWidget</code> 的圖形渲染器。</li>
+<li>Qt 事件迴圈啟動後，本地 API 監聽 <code>127.0.0.1:56789</code>；應用按設定啟動 Collector、檢查更新，以及可選的本地 <code>llama-server</code>。</li>
+</ol>
+<p>程式退出時會停止本地 API、Collector 和受管理的 <code>llama-server</code>，再關閉日誌服務。</p>
+<h2 id="_4">桌面介面與功能入口<a class="headerlink" href="#_4" title="Permanent link">&para;</a></h2>
+<p><code>MainWindow</code> 使用可分屏的工作區管理標籤，按需建立頁面。Ctrl/Cmd+P 開啟命令面板。</p>
+<table>
+<thead>
+<tr>
+<th>入口</th>
+<th>主要頁面/職責</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>作品展廳</td>
+<td>以實體店貨架的方式陳列隨機抽取的作品封面。</td>
+</tr>
+<tr>
+<td>平鋪瀏覽</td>
+<td><code>WorkPage</code>：作品瀏覽、條件檢索、詳情與編輯跳轉。</td>
+</tr>
+<tr>
+<td>女演員、男演員</td>
+<td>列表、詳情和編輯頁面。</td>
+</tr>
+<tr>
+<td>管理</td>
+<td>作品錄入、標籤/片商/廠牌/系列管理、批處理、資料彙總、回收站。</td>
+</tr>
+<tr>
+<td>庫藏概覽、最喜歡的女優、個人記錄熱力圖、統計</td>
+<td>庫藏數量、個人偏好、個人記錄和統計圖表。</td>
+</tr>
+<tr>
+<td>關係圖</td>
+<td><code>ForceDirectPage</code>：作品/人物關聯瀏覽。</td>
+</tr>
+<tr>
+<td>DVD 瀏覽、劇照</td>
+<td>擬物書架、作品詳情和劇照瀏覽。</td>
+</tr>
+<tr>
+<td>採集任務</td>
+<td><code>InboxPage</code>：採集佇列狀態與處理。</td>
+</tr>
+<tr>
+<td>設定</td>
+<td>主題、影片、快捷鍵、採集、NFO、翻譯、資料庫與備份。</td>
+</tr>
+</tbody>
+</table>
+<p>頁面之間透過 Qt 訊號傳遞“開啟詳情”“編輯”“資料已修改”等事件。主視窗集中處理導航、
+歷史記錄、主題切換及跨頁面重新整理，頁面不直接依賴其他頁面的實現。</p>
+<h2 id="api">資料、採集與本地 API<a class="headerlink" href="#api" title="Permanent link">&para;</a></h2>
+<pre><code class="language-text">浏览器扩展 / 本机工具
+          │ HTTP（127.0.0.1:56789）
+          ▼
+LocalApiServer ── Qt 信号 ──► MainWindow / CrawlerScheduler
+                                      │
+                                      ▼
+                       CollectorClient（可选，127.0.0.1:56790）
+                                      │ JSON
+                                      ▼
+                       CrawlerPersistenceService ──► SQLite 与图片资源
+</code></pre>
+<p><code>LocalApiServer</code> 提供本地查重、採集提交和擴充套件通知。<code>CrawlerScheduler</code> 負責排隊、暫停、取消及處理執行結果。
+<code>CollectorClient</code> 按配置呼叫外部資訊補充器，預設使用獨立執行的 Mosaic Bridge（<code>jav-server</code>）。
+請求引數、響應和埠見<a href="../http-api/">採集 HTTP 介面</a>。</p>
+<p>資料庫由 <code>DatabaseManager</code> 管理公共和私有連線。領域倉儲覆蓋作品、人物、統計、引用和私有資料；
+資料庫模組同時提供事務、架構指令碼、快照、維護、CSV 和 WebDAV 備份服務。執行資料路徑全部由
+<code>settings::Paths</code> 解析，預設相對於可執行程式目錄。</p>
+<h3 id="_5">資料訪問模型<a class="headerlink" href="#_5" title="Permanent link">&para;</a></h3>
+<p>C++ 版以 <strong>Qt SQL + Repository + 服務層 + 短事務</strong> 作為資料訪問模型。它是領域程式碼的預設邊界，
+不使用 Python 版的全域性序列資料庫任務佇列作為業務架構。</p>
+<ul>
+<li><strong>Repository</strong> 封裝作品、人物、引用、私有資料等領域的查詢與寫入；頁面和對話方塊優先呼叫其
+  領域介面，不新增面向業務的裸 SQL 或通用資料庫輔助函式。</li>
+<li><strong>服務層</strong> 組織採集持久化、同步、批處理和維護等用例；當一個用例跨多個 Repository 時，服務層
+  必須定義整個操作的成功、失敗和一致性邊界。</li>
+<li><strong>事務</strong> 應儘量短，並覆蓋一個原子業務寫入。<code>Transaction</code> 在未提交時自動回滾；跨 Repository
+  的原子操作應共享同一連線和同一事務，而不是依賴各 Repository 分別提交。</li>
+<li><strong>直接 Qt SQL</strong> 僅用於資料庫基礎設施（建庫/遷移、備份、恢復、維護）、封裝 Repository 的內部，
+  或確有必要的只讀 Qt Model。新增 UI 業務程式碼不應直接構造 <code>QSqlQuery</code>。</li>
+<li><strong>執行緒與連線</strong>：<code>QSqlDatabase</code> 連線不得跨執行緒使用。後臺任務自行建立、使用並銷燬其執行緒私有的
+  <code>SqliteConnection</code>；主執行緒連線不交給工作執行緒。SQLite 的 WAL、外來鍵約束和 busy timeout 由
+  <code>SqliteConnection</code> 統一配置。</li>
+</ul>
+<p>SQLite 在同一物理資料庫上仍只允許一個寫者。若執行指標確認存在寫入爭用，可增加按物理資料庫劃分、
+僅序列化寫入的區域性協調器；讀取保持併發且使用執行緒私有連線。不得以全域性 FIFO 佇列序列化所有資料庫
+任務，也不得把佇列當作事務一致性的替代品。</p>
+<h2 id="_6">關係圖<a class="headerlink" href="#_6" title="Permanent link">&para;</a></h2>
+<p>關係圖由兩層組成：</p>
+<ul>
+<li><code>libs/graph</code>：讀取資料、維護圖儲存、倉儲和檢視會話，負責全圖、中心節點鄰域和篩選條件。</li>
+<li><code>libs/graph_view</code>：力導向物理、四叉樹、節點/邊渲染、圖片覆蓋和 QRhi 小部件。</li>
+</ul>
+<p><code>GraphViewWidget</code> 接收 <code>GraphManager</code> 與 <code>GraphViewSession</code> 的資料，可展示全圖、中心節點鄰域、
+收藏篩選或測試圖。渲染層使用 <code>msdfgen</code> 與 FreeType 生成文字圖集，並由 Qt 的圖形執行時部署所需 DLL。</p>
+<h2 id="_7">釋出邊界<a class="headerlink" href="#_7" title="Permanent link">&para;</a></h2>
+<p>CMake Install 部署桌面程式、執行依賴以及 <code>config/</code> 和 <code>avwiki/</code>，不附帶開發資料或生成便攜標記。
+Windows 下構建後會使用 <code>windeployqt</code> 部署開發執行所需的 Qt 檔案；<code>cmake --install</code> 還會收集
+msdfgen、FreeType 等執行時依賴。具體命令和預設見<a href="../development/">開發準備</a>。</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.tabs", "navigation.sections", "navigation.expand", "search.highlight", "content.code.copy"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "\u5df2\u8907\u88fd", "clipboard.copy": "\u8907\u88fd", "search.result.more.one": "\u6b64\u9801\u5c1a\u6709 1 \u500b\u7b26\u5408\u7684\u9805\u76ee", "search.result.more.other": "\u6b64\u9801\u5c1a\u6709 # \u500b\u7b26\u5408\u7684\u9805\u76ee", "search.result.none": "\u6c92\u6709\u7b26\u5408\u7684\u9805\u76ee", "search.result.one": "\u627e\u5230 1 \u500b\u7b26\u5408\u7684\u9805\u76ee", "search.result.other": "\u627e\u5230 # \u500b\u7b26\u5408\u7684\u9805\u76ee", "search.result.placeholder": "\u6253\u5b57\u9032\u884c\u641c\u5c0b", "search.result.term.missing": "\u7f3a\u5c11\u5b57\u8a5e", "select.version": "\u9078\u64c7\u7248\u672c"}, "version": null}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>

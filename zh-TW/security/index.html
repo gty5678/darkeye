@@ -1,0 +1,1448 @@
+
+<!doctype html>
+<html lang="zh-TW" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="DarkEye C++ documentation">
+      
+      
+      
+        <link rel="canonical" href="https://gty5678.github.io/darkeye/zh-TW/security/">
+      
+      
+        <link rel="prev" href="../macos-packaging/">
+      
+      
+        <link rel="next" href="../architecture/">
+      
+      
+        
+          <link rel="alternate" href="../../security/" hreflang="zh">
+        
+          <link rel="alternate" href="./" hreflang="zh-TW">
+        
+          <link rel="alternate" href="../../ja/security/" hreflang="ja">
+        
+          <link rel="alternate" href="../../ko/security/" hreflang="ko">
+        
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.1">
+    
+    
+      
+        <title>資料安全說明 - DarkEye</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="blue" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#security-policy" class="md-skip">
+          跳轉到
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="頁首">
+    <a href="../" title="DarkEye" class="md-header__button md-logo" aria-label="DarkEye" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            DarkEye
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              資料安全說明
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="default" data-md-color-primary="blue" data-md-color-accent="indigo"  aria-hidden="true"  type="radio" name="__palette" id="__palette_0">
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="slate" data-md-color-primary="black" data-md-color-accent="lime"  aria-label="切換深色模式"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="切換深色模式" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m17.75 4.09-2.53 1.94.91 3.06-2.63-1.81-2.63 1.81.91-3.06-2.53-1.94L12.44 4l1.06-3 1.06 3zm3.5 6.91-1.64 1.25.59 1.98-1.7-1.17-1.7 1.17.59-1.98L15.75 11l2.06-.05L18.5 9l.69 1.95zm-2.28 4.95c.83-.08 1.72 1.1 1.19 1.85-.32.45-.66.87-1.08 1.27C15.17 23 8.84 23 4.94 19.07c-3.91-3.9-3.91-10.24 0-14.14.4-.4.82-.76 1.27-1.08.75-.53 1.93.36 1.85 1.19-.27 2.86.69 5.83 2.89 8.02a9.96 9.96 0 0 0 8.02 2.89m-1.64 2.02a12.08 12.08 0 0 1-7.8-3.47c-2.17-2.19-3.33-5-3.49-7.82-2.81 3.14-2.7 7.96.31 10.98 3.02 3.01 7.84 3.12 10.98.31"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="選擇語言">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="../../security/" hreflang="zh" class="md-select__link">
+              简体中文
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="./" hreflang="zh-TW" class="md-select__link">
+              繁體中文
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../../ja/security/" hreflang="ja" class="md-select__link">
+              日本語
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../../ko/security/" hreflang="ko" class="md-select__link">
+              한국어
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="搜尋" placeholder="搜尋" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="搜尋">
+        
+        <button type="reset" class="md-search__icon md-icon" title="清除" aria-label="清除" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            正在初始化搜尋引擎
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+            
+<nav class="md-tabs" aria-label="標籤" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../" class="md-tabs__link">
+        
+  
+  
+    
+  
+  C++ 版本概覽
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../usage/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  入門指南
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../CHANGELOG/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  版本更新紀錄
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../faq/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  常見問題
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../settings/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  軟體設定
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../development/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  開發準備
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../cross-platform-packaging/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  雙平台編譯與打包
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../windows-packaging/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Windows 編譯與打包
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../macos-packaging/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  macOS 編譯與打包
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    <li class="md-tabs__item md-tabs__item--active">
+      <a href="./" class="md-tabs__link">
+        
+  
+  
+    
+  
+  資料安全說明
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../architecture/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  整體架構
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../http-api/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  擷取 HTTP API
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../doc-webpage/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  文件與網頁
+
+      </a>
+    </li>
+  
+
+      
+    </ul>
+  </div>
+</nav>
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="導覽列" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../" title="DarkEye" class="md-nav__button md-logo" aria-label="DarkEye" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    DarkEye
+  </label>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    C++ 版本概覽
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../usage/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    入門指南
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../CHANGELOG/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    版本更新紀錄
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../faq/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    常見問題
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../settings/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    軟體設定
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../development/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    開發準備
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../cross-platform-packaging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    雙平台編譯與打包
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../windows-packaging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Windows 編譯與打包
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../macos-packaging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    macOS 編譯與打包
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    資料安全說明
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    資料安全說明
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="目錄">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目錄
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        資料儲存與目錄結構
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="資料儲存與目錄結構">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#112" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.1.2之前
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#112-124" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.1.2-1.2.4
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#125" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.5及以後
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="1.2.5及以後">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        資料具體放在哪裡
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        資料怎麼存
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        舊資料遷移與備份
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#data-privacy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        資料與隱私（Data &amp; Privacy）
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        檔案與網路訪問
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#out-of-scope" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        非安全目標與限制（Out of Scope）
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#reporting-a-vulnerability" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        報告安全問題（Reporting a Vulnerability）
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    整體架構
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../http-api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    擷取 HTTP API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../doc-webpage/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    文件與網頁
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="目錄">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目錄
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        資料儲存與目錄結構
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="資料儲存與目錄結構">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#112" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.1.2之前
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#112-124" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.1.2-1.2.4
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#125" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.5及以後
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="1.2.5及以後">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        資料具體放在哪裡
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        資料怎麼存
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        舊資料遷移與備份
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#data-privacy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        資料與隱私（Data &amp; Privacy）
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        檔案與網路訪問
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#out-of-scope" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        非安全目標與限制（Out of Scope）
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#reporting-a-vulnerability" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        報告安全問題（Reporting a Vulnerability）
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+
+<h1 id="security-policy">安全策略（Security Policy）<a class="headerlink" href="#security-policy" title="Permanent link">&para;</a></h1>
+<p>本專案 <strong>DarkEye</strong> 是一款本地執行的影片後設資料管理與分析軟體，強調隱私與本地控制。本檔案說明本專案的資料存放位置、安全考慮，以及如何報告安全問題。</p>
+<h2 id="_1">資料儲存與目錄結構<a class="headerlink" href="#_1" title="Permanent link">&para;</a></h2>
+<h3 id="112">1.1.2之前<a class="headerlink" href="#112" title="Permanent link">&para;</a></h3>
+<ul>
+<li>公共資料存放在 <code>resources/public</code> 目錄，包括但不限於：</li>
+<li><code>public.db</code></li>
+<li><code>workcovers/</code></li>
+<li><code>actressimages/</code></li>
+<li><code>actorimages/</code></li>
+<li>私有資料（如更敏感的使用者自定義資訊）存放在 <code>resources/private</code> 目錄。</li>
+<li>日誌 <code>log</code></li>
+<li>配置檔案<code>settings.ini</code>
+請根據實際需要妥善備份與保護上述目錄，避免將這些目錄直接暴露到公共共享盤或未經授權的同步服務中。</li>
+</ul>
+<h3 id="112-124">1.1.2-1.2.4<a class="headerlink" href="#112-124" title="Permanent link">&para;</a></h3>
+<ul>
+<li>公共資料存放在 <code>data/public</code> 目錄，包括但不限於：</li>
+<li><code>public.db</code></li>
+<li><code>workcovers/</code></li>
+<li><code>actressimages/</code></li>
+<li><code>actorimages/</code></li>
+<li>私有資料（如更敏感的使用者自定義資訊）存放在 <code>data/private</code> 目錄。
+<code>data</code>資料夾下面還有</li>
+<li><code>settings.ini</code> 設定</li>
+<li><code>shortcuts.json</code>使用者自定義快捷鍵</li>
+<li><code>crawler_nav_buttons.json</code>json驅動的外鏈，使用者可以自行編輯網站</li>
+</ul>
+<p>請根據實際需要妥善備份與保護上述目錄，避免將這些目錄直接暴露到公共共享盤或未經授權的同步服務中。</p>
+<h3 id="125">1.2.5及以後<a class="headerlink" href="#125" title="Permanent link">&para;</a></h3>
+<p>資料仍分為公共庫和私有庫，主要變化是<strong>程式安裝目錄與執行資料目錄分離</strong>。下文用 <code>&lt;数据目录&gt;</code> 表示當前實際使用的資料根目錄，它不一定是程式旁名為 <code>data</code> 的資料夾。</p>
+<h4 id="_2">資料具體放在哪裡<a class="headerlink" href="#_2" title="Permanent link">&para;</a></h4>
+<p>開啟 <strong>設定 → 常規</strong>，檢視頁面中的 <strong>資料目錄（data-dir）</strong>，即可確認本次執行實際使用的位置。</p>
+<p><strong>標準模式（沒有便攜標記，也沒有顯式指定資料目錄）</strong>使用系統當前使用者的資料目錄，由 Qt 的 <code>AppLocalDataLocation</code> 確定。當前組織名和應用名均為 <code>Darkeye</code>，通常位置如下：</p>
+<table>
+<thead>
+<tr>
+<th>系統</th>
+<th>預設資料目錄</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Windows</td>
+<td><code>%LOCALAPPDATA%\Darkeye\Darkeye</code></td>
+</tr>
+<tr>
+<td>macOS</td>
+<td><code>~/Library/Application Support/Darkeye/Darkeye</code></td>
+</tr>
+</tbody>
+</table>
+<p>這些目錄屬於當前系統使用者，移動程式檔案不會改變資料的位置。</p>
+<p><strong>便攜模式</strong>由 <code>portable.ini</code> 指定資料目錄，官方便攜包的佈局為：</p>
+<table>
+<thead>
+<tr>
+<th>系統</th>
+<th>便攜標記位置</th>
+<th>標記中的配置</th>
+<th>實際資料位置</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Windows</td>
+<td><code>DarkEye/app-&lt;版本&gt;/portable.ini</code></td>
+<td><code>DataDirectory=../data</code></td>
+<td><code>DarkEye/data/</code></td>
+</tr>
+<tr>
+<td>macOS</td>
+<td><code>DarkEye/portable.ini</code>，與 <code>Darkeye.app</code> 同級</td>
+<td><code>DataDirectory=data</code></td>
+<td><code>DarkEye/data/</code></td>
+</tr>
+</tbody>
+</table>
+<p>配置寫在 <code>[Portable]</code> 分組中。相對路徑以 <strong><code>portable.ini</code> 所在目錄</strong>為基準，不以啟動時的工作目錄為基準。macOS 的資料位於 <code>.app</code> 外；便攜包需要放在可寫目錄中執行。</p>
+<p>高階用法可以透過 <code>--data-dir</code> 指定另一套資料目錄。完整優先順序是：<strong><code>--data-dir</code> → <code>DARKEYE_DATA_DIR</code> 環境變數 → <code>portable.ini</code> → 系統使用者資料目錄</strong>。命令列相對路徑以啟動時的工作目錄為基準，環境變數相對路徑以程式可執行檔案所在目錄為基準。切換目錄意味著使用另一套資料，不會自動把原目錄內容搬過去；便攜配置損壞或資料目錄不可寫時會報錯，不會靜默切換到其他資料庫。</p>
+<h4 id="_3">資料怎麼存<a class="headerlink" href="#_3" title="Permanent link">&para;</a></h4>
+<p>預設目錄結構如下；部分檔案在使用相應功能後才生成，資料庫、圖片和備份位置也可以透過路徑配置單獨修改：</p>
+<pre><code class="language-text">&lt;数据目录&gt;/
+├── public/
+│   ├── public.db                  # 公共 SQLite 数据库
+│   ├── workcovers/                # 作品封面
+│   ├── fanart/                    # 作品剧照
+│   ├── actressimages/             # 女优图片
+│   ├── actorimages/               # 男优图片
+│   └── public_backup/             # 公共库备份
+├── private/
+│   ├── private.db                 # 私有 SQLite 数据库
+│   └── private_backup/            # 私有库备份
+├── settings.ini                   # 用户设置及路径配置
+├── shortcuts.json                 # 自定义快捷键
+├── crawler_nav_buttons.json       # 作品外链配置
+├── actress_nav_buttons.json       # 女优外链配置
+├── add_work_workspace_layout.json # 添加作品工作区布局
+├── logs/darkeye.log               # 运行日志
+├── cache/                        # 图片、图谱、翻译等缓存
+└── temp/                         # 临时文件
+</code></pre>
+<ul>
+<li><strong>結構化資料</strong>儲存在本地 SQLite 檔案中：<code>public.db</code> 存作品、人物等後設資料，<code>private.db</code> 存收藏和個人行為記錄等私有資訊。“公共庫”表示資料分類，不表示對外公開或上傳。</li>
+<li><strong>封面、劇照和人物圖片</strong>作為獨立檔案儲存在圖片目錄中，資料庫儲存相關記錄。僅複製 <code>.db</code> 檔案不包含這些圖片。</li>
+<li><strong>設定和介面配置</strong>分別使用 INI、JSON 檔案儲存。</li>
+<li><strong>私有庫並不等於加密庫</strong>：當前資料庫使用普通 SQLite 儲存，INI、JSON、圖片和日誌也是本地普通檔案，不能僅靠目錄名稱保護隱私。WebDAV 密碼由系統憑據儲存儲存，通常不隨便攜目錄遷移，換機器可能需要重新輸入。</li>
+</ul>
+<h4 id="_4">舊資料遷移與備份<a class="headerlink" href="#_4" title="Permanent link">&para;</a></h4>
+<p>從 1.1.2–1.2.4 升級時，先退出舊程式並備份舊 <code>&lt;程序目录&gt;/data/</code>，再將其<strong>整體複製</strong>到準備使用的新資料目錄，確保最終是 <code>&lt;数据目录&gt;/public/public.db</code>，不要多套一層 <code>data/data/</code>。便攜版複製到上表中的 <code>DarkEye/data/</code>；標準模式可先從設定中確認實際目錄，退出程式後再遷移。已有資料目錄應先備份，不要直接混合覆蓋。</p>
+<p>舊 <code>settings.ini</code> 的路徑配置會在啟動時轉換為新的 <code>Paths/Version=2</code> 規則：原來的 <code>data/</code> 字首被移除，新相對路徑以資料目錄為根；絕對路徑保持不變。其他舊自定義相對路徑會轉為基於程式目錄的絕對路徑，<strong>這一步只調整配置，不移動外部檔案</strong>，因此從舊目錄搬遷前應檢查自定義路徑。資料庫相容性以具體版本為準，回退程式前也應備份。</p>
+<p>完整備份建議在退出程式後複製整個資料目錄，並額外備份路徑配置指向的外部資料庫和圖片目錄。SQLite 使用 WAL 模式，執行中可能存在 <code>.db-wal</code>、<code>.db-shm</code> 檔案，不應在程式寫入時只複製主 <code>.db</code>；也可以使用“設定 → 資料庫”中的備份功能生成資料庫快照。精簡資料庫備份不包含圖片，也不包含全部設定。</p>
+<p>便攜版升級時保留 <code>data/</code> 和已有 <code>portable.ini</code>，只替換程式部分；不要同時執行多個版本訪問同一套資料。更多佈局與升級說明見<a href="../cross-platform-packaging/">雙平臺編譯與打包</a>。</p>
+<h2 id="data-privacy">資料與隱私（Data &amp; Privacy）<a class="headerlink" href="#data-privacy" title="Permanent link">&para;</a></h2>
+<ul>
+<li>DarkEye 預設在本地執行，不會主動將資料庫內容或封面圖片等資料上傳到開發者控制的伺服器。</li>
+<li>程式執行產生的日誌、快取等檔案中，可能包含：</li>
+<li>訪問的站點 URL</li>
+<li>本地檔案路徑</li>
+<li>後設資料欄位（如作品標題、演員名等）</li>
+<li>在共享日誌或截圖前，請自行檢查是否包含個人隱私或敏感資訊。</li>
+</ul>
+<h2 id="_5">檔案與網路訪問<a class="headerlink" href="#_5" title="Permanent link">&para;</a></h2>
+<ul>
+<li>程式會讀寫以下型別的本地資源：</li>
+<li>當前資料目錄下 <code>public/</code> 與 <code>private/</code> 中的資料檔案與圖片，以及路徑配置指定的外部位置；</li>
+<li>配置檔案與快取目錄（如 <code>settings.ini</code>、日誌檔案等）。</li>
+<li>DarkEye 在需要採集資料時，可能會透過本地 FastAPI 介面與瀏覽器外掛通訊，並訪問外部網站：</li>
+<li>此類訪問僅用於抓取影片後設資料；</li>
+<li>請確保你的網路環境與代理配置符合當地法規及站點使用條款。</li>
+</ul>
+<h2 id="out-of-scope">非安全目標與限制（Out of Scope）<a class="headerlink" href="#out-of-scope" title="Permanent link">&para;</a></h2>
+<p>以下情況通常不被視為本專案的安全漏洞：</p>
+<ul>
+<li>使用者以管理員 / root 許可權執行程式導致的系統破壞；</li>
+<li>使用者修改原始碼或編寫自定義指令碼 / 外掛引入的任意程式碼執行風險；</li>
+<li>使用者自行下載的惡意資料檔案（含惡意後設資料、圖片等）；</li>
+<li>第三方依賴庫本身的安全問題（請直接向對應專案報告）。</li>
+</ul>
+<h2 id="reporting-a-vulnerability">報告安全問題（Reporting a Vulnerability）<a class="headerlink" href="#reporting-a-vulnerability" title="Permanent link">&para;</a></h2>
+<p>如果你認為 DarkEye 存在潛在的安全問題，<strong>請不要在公開 issue 中直接披露細節</strong>。</p>
+<p>你可以透過以下方式私下聯絡我們：</p>
+<ul>
+<li>郵箱：<code>security@example.com</code>（請根據實際情況替換）</li>
+</ul>
+<p>在報告時，請儘量包括：</p>
+<ul>
+<li>使用的作業系統與 DarkEye 版本；</li>
+<li>復現步驟（最好包含最小復現用例）；</li>
+<li>預期行為與實際行為；</li>
+<li>如果可以，提供 PoC（Proof of Concept）程式碼或指令碼。</li>
+</ul>
+<p>我們會盡力在合理時間內回覆並評估問題，必要時釋出修復版本，並在得到你許可的前提下在變更日誌中致謝。</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.tabs", "navigation.sections", "navigation.expand", "search.highlight", "content.code.copy"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "\u5df2\u8907\u88fd", "clipboard.copy": "\u8907\u88fd", "search.result.more.one": "\u6b64\u9801\u5c1a\u6709 1 \u500b\u7b26\u5408\u7684\u9805\u76ee", "search.result.more.other": "\u6b64\u9801\u5c1a\u6709 # \u500b\u7b26\u5408\u7684\u9805\u76ee", "search.result.none": "\u6c92\u6709\u7b26\u5408\u7684\u9805\u76ee", "search.result.one": "\u627e\u5230 1 \u500b\u7b26\u5408\u7684\u9805\u76ee", "search.result.other": "\u627e\u5230 # \u500b\u7b26\u5408\u7684\u9805\u76ee", "search.result.placeholder": "\u6253\u5b57\u9032\u884c\u641c\u5c0b", "search.result.term.missing": "\u7f3a\u5c11\u5b57\u8a5e", "select.version": "\u9078\u64c7\u7248\u672c"}, "version": null}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>

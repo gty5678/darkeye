@@ -10,13 +10,23 @@
       
       
       
+        <link rel="canonical" href="https://gty5678.github.io/darkeye/security/">
       
-        <link rel="prev" href="../linux-packaging/">
+      
+        <link rel="prev" href="../macos-packaging/">
       
       
         <link rel="next" href="../architecture/">
       
       
+        
+          <link rel="alternate" href="./" hreflang="zh">
+        
+          <link rel="alternate" href="../zh-TW/security/" hreflang="zh-TW">
+        
+          <link rel="alternate" href="../ja/security/" hreflang="ja">
+        
+          <link rel="alternate" href="../ko/security/" hreflang="ko">
         
       
       
@@ -143,6 +153,44 @@
       <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
     
     
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="选择当前语言">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="./" hreflang="zh" class="md-select__link">
+              简体中文
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../zh-TW/security/" hreflang="zh-TW" class="md-select__link">
+              繁體中文
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../ja/security/" hreflang="ja" class="md-select__link">
+              日本語
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../ko/security/" hreflang="ko" class="md-select__link">
+              한국어
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
+    
     
       
       
@@ -205,7 +253,7 @@
   
   
     <li class="md-tabs__item">
-      <a href="../develop.md" class="md-tabs__link">
+      <a href=".." class="md-tabs__link">
         
   
   
@@ -325,7 +373,7 @@
   
     
   
-  三平台编译与打包
+  双平台编译与打包
 
       </a>
     </li>
@@ -374,25 +422,6 @@
   
   
   
-  
-    <li class="md-tabs__item">
-      <a href="../linux-packaging/" class="md-tabs__link">
-        
-  
-  
-    
-  
-  Linux 编译与打包
-
-      </a>
-    </li>
-  
-
-      
-        
-  
-  
-  
     
   
   
@@ -423,6 +452,25 @@
     
   
   整体架构
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../http-api/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  采集 HTTP 接口
 
       </a>
     </li>
@@ -488,7 +536,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../develop.md" class="md-nav__link">
+      <a href=".." class="md-nav__link">
         
   
   
@@ -657,7 +705,7 @@
   <span class="md-ellipsis">
     
   
-    三平台编译与打包
+    双平台编译与打包
   
 
     
@@ -712,33 +760,6 @@
     
   
     macOS 编译与打包
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-    
-      
-      
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../linux-packaging/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Linux 编译与打包
   
 
     
@@ -973,6 +994,33 @@
     
   
     整体架构
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../http-api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    采集 HTTP 接口
   
 
     
@@ -1238,10 +1286,6 @@
 <td>macOS</td>
 <td><code>~/Library/Application Support/Darkeye/Darkeye</code></td>
 </tr>
-<tr>
-<td>Linux</td>
-<td><code>~/.local/share/Darkeye/Darkeye</code>；设置了 <code>XDG_DATA_HOME</code> 时位于该目录下的 <code>Darkeye/Darkeye</code></td>
-</tr>
 </tbody>
 </table>
 <p>这些目录属于当前系统用户，移动程序文件不会改变数据的位置。</p>
@@ -1266,12 +1310,6 @@
 <td>macOS</td>
 <td><code>DarkEye/portable.ini</code>，与 <code>Darkeye.app</code> 同级</td>
 <td><code>DataDirectory=data</code></td>
-<td><code>DarkEye/data/</code></td>
-</tr>
-<tr>
-<td>Linux</td>
-<td><code>DarkEye/app-&lt;版本&gt;/bin/portable.ini</code></td>
-<td><code>DataDirectory=../../data</code></td>
 <td><code>DarkEye/data/</code></td>
 </tr>
 </tbody>
@@ -1310,7 +1348,7 @@
 <p>从 1.1.2–1.2.4 升级时，先退出旧程序并备份旧 <code>&lt;程序目录&gt;/data/</code>，再将其<strong>整体复制</strong>到准备使用的新数据目录，确保最终是 <code>&lt;数据目录&gt;/public/public.db</code>，不要多套一层 <code>data/data/</code>。便携版复制到上表中的 <code>DarkEye/data/</code>；标准模式可先从设置中确认实际目录，退出程序后再迁移。已有数据目录应先备份，不要直接混合覆盖。</p>
 <p>旧 <code>settings.ini</code> 的路径配置会在启动时转换为新的 <code>Paths/Version=2</code> 规则：原来的 <code>data/</code> 前缀被移除，新相对路径以数据目录为根；绝对路径保持不变。其他旧自定义相对路径会转为基于程序目录的绝对路径，<strong>这一步只调整配置，不移动外部文件</strong>，因此从旧目录搬迁前应检查自定义路径。数据库兼容性以具体版本为准，回退程序前也应备份。</p>
 <p>完整备份建议在退出程序后复制整个数据目录，并额外备份路径配置指向的外部数据库和图片目录。SQLite 使用 WAL 模式，运行中可能存在 <code>.db-wal</code>、<code>.db-shm</code> 文件，不应在程序写入时只复制主 <code>.db</code>；也可以使用“设置 → 数据库”中的备份功能生成数据库快照。精简数据库备份不包含图片，也不包含全部设置。</p>
-<p>便携版升级时保留 <code>data/</code> 和已有 <code>portable.ini</code>，只替换程序部分；不要同时运行多个版本访问同一套数据。更多布局与升级说明见<a href="../cross-platform-packaging/">三平台编译与打包</a>。</p>
+<p>便携版升级时保留 <code>data/</code> 和已有 <code>portable.ini</code>，只替换程序部分；不要同时运行多个版本访问同一套数据。更多布局与升级说明见<a href="../cross-platform-packaging/">双平台编译与打包</a>。</p>
 <h2 id="data-privacy">数据与隐私（Data &amp; Privacy）<a class="headerlink" href="#data-privacy" title="Permanent link">&para;</a></h2>
 <ul>
 <li>DarkEye 默认在本地运行，不会主动将数据库内容或封面图片等数据上传到开发者控制的服务器。</li>

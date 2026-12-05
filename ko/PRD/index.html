@@ -1,0 +1,1960 @@
+
+<!doctype html>
+<html lang="ko" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="DarkEye C++ documentation">
+      
+      
+      
+        <link rel="canonical" href="https://gty5678.github.io/darkeye/ko/PRD/">
+      
+      
+      
+      
+        
+          <link rel="alternate" href="../../PRD/" hreflang="zh">
+        
+          <link rel="alternate" href="../../zh-TW/PRD/" hreflang="zh-TW">
+        
+          <link rel="alternate" href="../../ja/PRD/" hreflang="ja">
+        
+          <link rel="alternate" href="./" hreflang="ko">
+        
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.1">
+    
+    
+      
+        <title>DarkEye 제품 요구 문서 (PRD) - DarkEye</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="blue" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#darkeye-prd" class="md-skip">
+          콘텐츠로 이동
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="상단/헤더">
+    <a href="../" title="DarkEye" class="md-header__button md-logo" aria-label="DarkEye" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            DarkEye
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              DarkEye 제품 요구 문서 (PRD)
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="default" data-md-color-primary="blue" data-md-color-accent="indigo"  aria-hidden="true"  type="radio" name="__palette" id="__palette_0">
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="slate" data-md-color-primary="black" data-md-color-accent="lime"  aria-label="다크 모드로 전환"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="다크 모드로 전환" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m17.75 4.09-2.53 1.94.91 3.06-2.63-1.81-2.63 1.81.91-3.06-2.53-1.94L12.44 4l1.06-3 1.06 3zm3.5 6.91-1.64 1.25.59 1.98-1.7-1.17-1.7 1.17.59-1.98L15.75 11l2.06-.05L18.5 9l.69 1.95zm-2.28 4.95c.83-.08 1.72 1.1 1.19 1.85-.32.45-.66.87-1.08 1.27C15.17 23 8.84 23 4.94 19.07c-3.91-3.9-3.91-10.24 0-14.14.4-.4.82-.76 1.27-1.08.75-.53 1.93.36 1.85 1.19-.27 2.86.69 5.83 2.89 8.02a9.96 9.96 0 0 0 8.02 2.89m-1.64 2.02a12.08 12.08 0 0 1-7.8-3.47c-2.17-2.19-3.33-5-3.49-7.82-2.81 3.14-2.7 7.96.31 10.98 3.02 3.01 7.84 3.12 10.98.31"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="언어설정">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="../../PRD/" hreflang="zh" class="md-select__link">
+              简体中文
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../../zh-TW/PRD/" hreflang="zh-TW" class="md-select__link">
+              繁體中文
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../../ja/PRD/" hreflang="ja" class="md-select__link">
+              日本語
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="./" hreflang="ko" class="md-select__link">
+              한국어
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="검색" placeholder="검색" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="검색">
+        
+        <button type="reset" class="md-search__icon md-icon" title="지우기" aria-label="지우기" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            검색 초기화
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+            
+<nav class="md-tabs" aria-label="탭" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../" class="md-tabs__link">
+        
+  
+  
+    
+  
+  C++ 버전 개요
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../usage/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  시작하기
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../CHANGELOG/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  변경 내역
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../faq/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  자주 묻는 질문
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../settings/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  앱 설정
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../development/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  개발 환경 준비
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../cross-platform-packaging/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  두 플랫폼의 빌드 및 패키징
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../windows-packaging/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Windows 빌드 및 패키징
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../macos-packaging/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  macOS 빌드 및 패키징
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../security/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  데이터 보안
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../architecture/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  전체 아키텍처
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../http-api/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  수집용 HTTP API
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../doc-webpage/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  문서 사이트
+
+      </a>
+    </li>
+  
+
+      
+    </ul>
+  </div>
+</nav>
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="네비게이션" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../" title="DarkEye" class="md-nav__button md-logo" aria-label="DarkEye" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    DarkEye
+  </label>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    C++ 버전 개요
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../usage/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    시작하기
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../CHANGELOG/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    변경 내역
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../faq/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    자주 묻는 질문
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../settings/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    앱 설정
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../development/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    개발 환경 준비
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../cross-platform-packaging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    두 플랫폼의 빌드 및 패키징
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../windows-packaging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Windows 빌드 및 패키징
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../macos-packaging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    macOS 빌드 및 패키징
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../security/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    데이터 보안
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    전체 아키텍처
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../http-api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    수집용 HTTP API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../doc-webpage/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    문서 사이트
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="목차">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      목차
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1 제품 개요
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="1 제품 개요">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#11" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.1 제품 위치
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#12" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2 목표 사용자
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#13-developmd" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.3 핵심리학 (develop.md)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2 기능 요구
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2 기능 요구">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#21" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.1 기능 개요
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#22" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.2 기능 설명 및 사용자 이야기
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2.2 기능 설명 및 사용자 이야기">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#221-immersive-capture" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.2.1 침투 캡처 (Immersive Capture)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#222-intelligent-management" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.2.2 지능형 관리
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#223-quantified-self" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.2.3 양자적 자기 (Quantified Self)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#224-ultimate-privacy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.2.4 극한 보안 (Ultimate Privacy)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3 - 비 기능 요구
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="3 - 비 기능 요구">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#31" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.1 성능
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#32" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.2 호환성
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#33" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.3 유지보수 가능한
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#34" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.4 확장 가능한
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4 기술 제한과 현황 실현
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="4 기술 제한과 현황 실현">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#41" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.1 기술 ⁇
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#42" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.2 데이터 모델 개요
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#43" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.3 알려진 제한
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5 제품 라트맵
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="5 제품 라트맵">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#phase-1-the-curator-update" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1단계: 큐레이터 업데이트 (The Curator Update)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#phase-2-the-intelligence-update" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2단계: 정보망 업데이트 (The Intelligence Update)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#phase-3-the-invisible-update" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3단계: The Invisible Update
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        장기적인 목표
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_7" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6 성공 지표
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_8" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7 부록
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="7 부록">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#71" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7.1 관련 문서
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#72" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7.2 기록 개정
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+
+<h1 id="darkeye-prd">DarkEye 제품 요구 문서 (PRD)<a class="headerlink" href="#darkeye-prd" title="Permanent link">&para;</a></h1>
+<blockquote>
+<p>개발 백서를 (develop.md) 현재 코드 구현과 함께 정리하여 제품 계획 및 시뮬레이션 우선순위를 안내하는 데 사용됩니다.</p>
+</blockquote>
+<hr />
+<h2 id="_1">1 제품 개요<a class="headerlink" href="#_1" title="Permanent link">&para;</a></h2>
+<h3 id="11">1.1 제품 위치<a class="headerlink" href="#11" title="Permanent link">&para;</a></h3>
+<p>** DarkEye (검은 눈) **는 PC의 끝내 지역화, 개인성 지향 AV 분야 메타데이터 관리 및 정보 분석 소프트웨어입니다. 사용자가 개인 시청 선호도를 기록하고 수집하고 분석하여 "개인적인 화면을 더 즐겁게 만드는" 목표를 달성하기 위해 힘으로 지향된 그래프를 통해 작품과 배우 사이의 연관성을 탐구합니다.</p>
+<p>**의 핵심 가치는 **의 주장입니다.
+황망은 UGC 득표, 리뷰, 하트포트 추천을 가지고 있지만 데이터가 분산되어 있고 개인성이 통제되지 않습니다.爬虫類 프로젝트가 많고 ** 데이터 청소, 컬렉션 관리, 통계 분석 **의 완전한 클로즈 도구는 드물습니다. DarkEye는 이 빈틈을 채우며 현지적으로 우선순위, 제어 및 확장 가능한 개인 수집 및 통찰력을 제공하는 시스템을 제공합니다.</p>
+<h3 id="12">1.2 목표 사용자<a class="headerlink" href="#12" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>사용자 유형</th>
+<th>전형적인 요구</th>
+<th>시나리오 사용</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>개인 수집가</td>
+<td>번호, 여자, 꼬리표</td>
+<td>수동 기록, 설치류 포획, 대량 관리</td>
+</tr>
+<tr>
+<td>데이터 탐색자</td>
+<td>연결성을 발견하고 선호도 분석</td>
+<td>강도 지향 그래프, 통계 그래프, 지능적인 추천</td>
+</tr>
+<tr>
+<td>개인 정보 보호에 민감한 사용자</td>
+<td>이 자료는 공개되지 않고 빠르게 위조되고 있습니다.</td>
+<td>로컬 스토리지, 단추 위조</td>
+</tr>
+<tr>
+<td>깊이 있는 사용자</td>
+<td>행동 기록, 자기 측정</td>
+<td>⁇ 관/성애/음식 기록,  ⁇ 기자 보고</td>
+</tr>
+</tbody>
+</table>
+<h3 id="13-developmd">1.3 핵심리학 (develop.md)<a class="headerlink" href="#13-developmd" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>이념</th>
+<th>의미</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>큐레이터</strong></td>
+<td>숫자를 수집하는 것뿐만 아니라 가치있는 작품을 수집하고, 큐레이터로 채굴합니다.</td>
+</tr>
+<tr>
+<td><strong>정보</strong></td>
+<td>수동적으로 기록하는 것부터 적극적인 통찰력까지, 선호도와 연관성을 탐구하고</td>
+</tr>
+<tr>
+<td><strong>사생활 우선</strong></td>
+<td>로컬 프라이어티 아키텍처, 데이터 완전 개인화, 위조 및 암호화 지원</td>
+</tr>
+<tr>
+<td><strong>CJK Aesthetics (동양 미술)</strong></td>
+<td>UI, 동양 미술, 원시물 매거진에 몰입</td>
+</tr>
+<tr>
+<td><strong>제로 프릭션</strong></td>
+<td>자동화된 수집 및 정리, 입수 비용을 최소화</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="_2">2 기능 요구<a class="headerlink" href="#_2" title="Permanent link">&para;</a></h2>
+<h3 id="21">2.1 기능 개요<a class="headerlink" href="#21" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>모듈</th>
+<th>기능</th>
+<th>현황</th>
+<th>참고</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>작품 관리</strong></td>
+<td>추가 삭제, 변경, 설치류 포착, 재활용</td>
+<td>✅ 실현되었습니다</td>
+<td>JavLib, JavTxt, AV 계란 위키 등을 지원합니다.</td>
+</tr>
+<tr>
+<td><strong>여성 관리</strong></td>
+<td>추가 삭제 변경, 미나노爬虫, 머리 사진</td>
+<td>✅ 실현되었습니다</td>
+<td></td>
+</tr>
+<tr>
+<td><strong>남녀 관리</strong></td>
+<td>추가 삭제 및 변경</td>
+<td>✅ 실현되었습니다</td>
+<td></td>
+</tr>
+<tr>
+<td><strong>레이블 관리</strong></td>
+<td>추가 삭제, 변경, 유형, 색상, 리어리테이션</td>
+<td>✅ 실현되었습니다</td>
+<td></td>
+</tr>
+<tr>
+<td><strong>⁇ 관 기록</strong></td>
+<td>기록, 통계, 도구 분류</td>
+<td>✅ 실현되었습니다</td>
+<td>개인 저장장치</td>
+</tr>
+<tr>
+<td><strong>로맨틱한 기록</strong></td>
+<td>기록, 통계</td>
+<td>✅ 실현되었습니다</td>
+<td>개인 저장장치</td>
+</tr>
+<tr>
+<td><strong>아침의 기록</strong></td>
+<td>기록</td>
+<td>✅ 실현되었습니다</td>
+<td>개인 저장장치</td>
+</tr>
+<tr>
+<td><strong>관계 차트</strong></td>
+<td>강도 지향적인 그림, 배우/작품/감독의 연관성</td>
+<td>✅ 실현되었습니다</td>
+<td>ForceView</td>
+</tr>
+<tr>
+<td><strong>통계표</strong></td>
+<td>연령, 마스크, 굽기 비율, 감독/영화사 TOP10, 열력표 등</td>
+<td>✅ 실현되었습니다</td>
+<td></td>
+</tr>
+<tr>
+<td><strong>브라우저 플러그인</strong></td>
+<td>로컬 API로 번호를 가져가</td>
+<td>✅ 실현되었습니다</td>
+<td>파이어폭스 플러그인 + FastAPI</td>
+</tr>
+<tr>
+<td><strong>추천</strong></td>
+<td>무작위 추천, 생리 모델</td>
+<td>⁇  실현되지 않았습니다</td>
+<td>홈페이지 표지 흐름</td>
+</tr>
+<tr>
+<td><strong>코프 지식</strong></td>
+<td>암흑계 지식, 여성 수준</td>
+<td>⁇  실현되지 않았습니다</td>
+<td></td>
+</tr>
+<tr>
+<td><strong>플러그너화된爬虫/뛰기</strong></td>
+<td>제3자爬虫, 웹 점프 플러그인</td>
+<td>⁇  실현되지 않았습니다</td>
+<td></td>
+</tr>
+<tr>
+<td><strong>엑셀 위장</strong></td>
+<td>키 스위치 인터페이스 위조</td>
+<td>⁇  실현되지 않았습니다</td>
+<td>Phase 3</td>
+</tr>
+<tr>
+<td><strong>⁇ 커의 보고서</strong></td>
+<td>월별 선호 분석, 행동 통찰력</td>
+<td>⁇  실현되지 않았습니다</td>
+<td>Phase 3</td>
+</tr>
+<tr>
+<td><strong>데이터 암호화</strong></td>
+<td>개인용 백화점 암호화</td>
+<td>⁇  실현되지 않았습니다</td>
+<td>Phase 3</td>
+</tr>
+</tbody>
+</table>
+<h3 id="22">2.2 기능 설명 및 사용자 이야기<a class="headerlink" href="#22" title="Permanent link">&para;</a></h3>
+<h4 id="221-immersive-capture">2.2.1 침투 캡처 (Immersive Capture)<a class="headerlink" href="#221-immersive-capture" title="Permanent link">&para;</a></h4>
+<table>
+<thead>
+<tr>
+<th>사용자 이야기</th>
+<th>수용 기준</th>
+<th>현황</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>JavLibrary/JavDB를 탐색할 때 사용자로서, 플러그인 아이콘이 로컬에 저장되었는지 표시하기를 바랍니다.</td>
+<td>플러그인 호출 <code>/api/v1/check_existence</code>아이콘 상태 실시간 업데이트</td>
+<td>✅</td>
+</tr>
+<tr>
+<td>사용자가 플러그인을 클릭하면 번호를 DarkEye로 전송할 수 있습니다.</td>
+<td>이 프로그램은 컴퓨터에서 직접 연결되는 <code>POST /api/v1/capture/one</code>DarkEye가 줄을 서서爬虫 API를 요청했습니다.</td>
+<td>✅</td>
+</tr>
+<tr>
+<td>사용자로서 수집하고자 하는 데이터는 메타 데이터를 자동으로 끌어내고 확인 과정에 들어가게 됩니다.</td>
+<td>크래플러 복수원 추출, 합병 결과 후 작성 또는 확인을 표시</td>
+<td>✅</td>
+</tr>
+<tr>
+<td>사용자로서, "접수 상자"가 있어야 하는 계열을 원합니다.</td>
+<td>명확하게 설계</td>
+<td>⏳ Phase 1</td>
+</tr>
+</tbody>
+</table>
+<h4 id="222-intelligent-management">2.2.2 지능형 관리<a class="headerlink" href="#222-intelligent-management" title="Permanent link">&para;</a></h4>
+<table>
+<thead>
+<tr>
+<th>사용자 이야기</th>
+<th>수용 기준</th>
+<th>현황</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>카드 스트림으로 작품을 / 여배우를 탐색하려는 사용자</td>
+<td>폭포 구조, 게으른 로딩, 커버 카드</td>
+<td>✅</td>
+</tr>
+<tr>
+<td>사용자로서 힘으로 지향된 그래프를 통해 여배우, 작품, 감독 관계를 탐구하고자 합니다.</td>
+<td>ForceView 파워 가이드 그래프, 스크립트 및 인터랙션을 지원합니다</td>
+<td>✅</td>
+</tr>
+<tr>
+<td>사용자로서, 다차원  ⁇ 을 원하는 작품</td>
+<td>숫자, 여배우, 감독, 남자, 표지판, 제목, 드라마, 영화</td>
+<td>✅</td>
+</tr>
+<tr>
+<td>사용자로서, 레이그가 복잡한 논리를 지원하기를 희망합니다 (include/excludes)</td>
+<td>TagSelector는 다중 선택과 논리를 지원합니다</td>
+<td>✅</td>
+</tr>
+<tr>
+<td>사용자로서, 웹페이지가 유물화 된 책상/무제한 카드 스트림을 원하는</td>
+<td>CoverBrowser 표지 흐름, 무작위/스마트 추천</td>
+<td>✅</td>
+</tr>
+<tr>
+<td>사용자로서 카드 세부 사항과 제목이 순서를 지원하기를 바랍니다</td>
+<td>일부 제어 장치가 배열을 지원</td>
+<td>⏳ Phase 1</td>
+</tr>
+</tbody>
+</table>
+<h4 id="223-quantified-self">2.2.3 양자적 자기 (Quantified Self)<a class="headerlink" href="#223-quantified-self" title="Permanent link">&para;</a></h4>
+<table>
+<thead>
+<tr>
+<th>사용자 이야기</th>
+<th>수용 기준</th>
+<th>현황</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>유저로서  ⁇ 관, 성관계, 아침식사를 기록하고 싶어</td>
+<td>대화 상자를 입력, 개인 저장</td>
+<td>✅</td>
+</tr>
+<tr>
+<td>사용자로서 가장 좋아하는 여인 통계자료를 보고 싶습니다 (*30/180/365)</td>
+<td>TopActressesPage</td>
+<td>✅</td>
+</tr>
+<tr>
+<td>유저로서, 컬렉션에서 보지 못한 해체 주기를 보고 싶습니다.</td>
+<td>통계표</td>
+<td>✅</td>
+</tr>
+<tr>
+<td>사용자로서 월간 선호도 보고서를 받고 싶어하는</td>
+<td>⁇ 커 보고서 모듈</td>
+<td>❌ Phase 3</td>
+</tr>
+</tbody>
+</table>
+<h4 id="224-ultimate-privacy">2.2.4 극한 보안 (Ultimate Privacy)<a class="headerlink" href="#224-ultimate-privacy" title="Permanent link">&para;</a></h4>
+<table>
+<thead>
+<tr>
+<th>사용자 이야기</th>
+<th>수용 기준</th>
+<th>현황</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>사용자로서, 모든 데이터가 현지적으로 저장되기를 원하는</td>
+<td>이 자료는 <code>resources/</code>로드를 설정할 수 있는</td>
+<td>✅</td>
+</tr>
+<tr>
+<td>사용자로서, 단추 간접 인터페이스를 원하는</td>
+<td>엑셀/코드 편집기 위장</td>
+<td>❌ Phase 3</td>
+</tr>
+<tr>
+<td>개인 라이브러리를 암호화하기를 원하는 사용자</td>
+<td>SQLCipher 또는 유사한 프로그램</td>
+<td>❌ Phase 3</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="_3">3 - 비 기능 요구<a class="headerlink" href="#_3" title="Permanent link">&para;</a></h2>
+<h3 id="31">3.1 성능<a class="headerlink" href="#31" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>필요성</th>
+<th>지표</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>시작 시간</td>
+<td>Sim 프로세스, 그래프 초기화, DB 마이그레이션이 포함된 후 &lt;2s가 메인 인터페이스에 들어갑니다.</td>
+</tr>
+<tr>
+<td>카드 로딩</td>
+<td>무겁게 로드, 롤링을 할 때 렌더링에 부딪히며 한 번으로 로드되는 것을 피합니다.</td>
+</tr>
+<tr>
+<td>힘의 방향 지도</td>
+<td>큰 그림 시나리오에서 상호작용성 비율을 유지</td>
+</tr>
+<tr>
+<td>데이터베이스</td>
+<td>SQLite WAL 모드, 연동 읽기 지원</td>
+</tr>
+</tbody>
+</table>
+<h3 id="32">3.2 호환성<a class="headerlink" href="#32" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>차원</th>
+<th>요구</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>운영체제</td>
+<td>Windows x64 (주) MacOS ARM64</td>
+</tr>
+<tr>
+<td>Python</td>
+<td>3.12</td>
+</tr>
+<tr>
+<td>포장</td>
+<td>PyInstaller / Nuitka 녹색 모바일 패키지</td>
+</tr>
+</tbody>
+</table>
+<h3 id="33">3.3 유지보수 가능한<a class="headerlink" href="#33" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>차원</th>
+<th>요구</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>코드 스타일</td>
+<td>타입 힌트, 모듈화, 저장소 이동</td>
+</tr>
+<tr>
+<td>테스트</td>
+<td>핵심 논리에는 단위 테스트가 있습니다.</td>
+</tr>
+<tr>
+<td>문서</td>
+<td>MkDocs 구축, API와 아키텍처 문서를 동시 업데이트</td>
+</tr>
+</tbody>
+</table>
+<h3 id="34">3.4 확장 가능한<a class="headerlink" href="#34" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>차원</th>
+<th>요구</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>동물</td>
+<td>자브리브, 자브텍스트, 판자, AV 계란 위키 등)</td>
+</tr>
+<tr>
+<td>플러그인</td>
+<td>향후 3단계爬虫 및 데이터 분석 플러그인 지원</td>
+</tr>
+<tr>
+<td>구성</td>
+<td>settings.ini 관리 경로, 단축키 등</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="_4">4 기술 제한과 현황 실현<a class="headerlink" href="#_4" title="Permanent link">&para;</a></h2>
+<h3 id="41">4.1 기술  ⁇<a class="headerlink" href="#41" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>수준</th>
+<th>기술 선택</th>
+<th>설명</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>UI</td>
+<td>PySide6</td>
+<td>Qt for Python, QGraphicsView 파워디렉션 그래프와 카드 스트림을 구현</td>
+</tr>
+<tr>
+<td>지역 봉사</td>
+<td>FastAPI</td>
+<td>플러그인 요청 처리, SSE 추진</td>
+</tr>
+<tr>
+<td>데이터베이스</td>
+<td>SQLite</td>
+<td>공중.db (예술) + 개인.db (음악)</td>
+</tr>
+<tr>
+<td>동물</td>
+<td>자발성 + 다원자료</td>
+<td>JavLib, JavTxt, AV 계란 위키, Fanza (부문)</td>
+</tr>
+<tr>
+<td>그래프 계산</td>
+<td>NetworkX</td>
+<td>파워디렉션 그래프 노트 및 사이드 생성</td>
+</tr>
+</tbody>
+</table>
+<h3 id="42">4.2 데이터 모델 개요<a class="headerlink" href="#42" title="Permanent link">&para;</a></h3>
+<ul>
+<li>** 공중 도서관 **: 작품 (work), 여배우, 남자 (actor), 태그 (tag), 제작자 (maker), 연관표</li>
+<li>** 사립 도서관 **: 마스추르배션, 로브메킹, 섹슈얼_아러usal</li>
+<li>** **:settings.ini를 구성하여 경로, 창 상태, 단축키 등을 관리합니다</li>
+</ul>
+<h3 id="43">4.3 알려진 제한<a class="headerlink" href="#43" title="Permanent link">&para;</a></h3>
+<ul>
+<li>황망은 새로운 조각을 채굴하는 데 단점을 가지고 있으며 UGC의 추천과 타율이 없습니다.</li>
+<li>크래퍼는 타사 사이트 안정성에 의존하고 있으며 일부 정보를 얻을 수 없습니다.</li>
+<li>일본어 제목과 드라마는 번역 서비스에 의존합니다.</li>
+</ul>
+<hr />
+<h2 id="_5">5 제품 라트맵<a class="headerlink" href="#_5" title="Permanent link">&para;</a></h2>
+<h3 id="phase-1-the-curator-update">1단계: 큐레이터 업데이트 (The Curator Update)<a class="headerlink" href="#phase-1-the-curator-update" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>필요성</th>
+<th>설명</th>
+<th>우선 순위</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>무한 카드 스트림</td>
+<td>기존의 환영 페이지를 교체하고, 높은 성능 수준으로 롤</td>
+<td>P0</td>
+</tr>
+<tr>
+<td>CJK 순위 UI</td>
+<td>카드 세부사항, 제목 순서</td>
+<td>P1</td>
+</tr>
+<tr>
+<td>인박스 모드를 재구성</td>
+<td>큐를 처리하고, 수동으로 입력하는 프로세스를 수정</td>
+<td>P0</td>
+</tr>
+</tbody>
+</table>
+<h3 id="phase-2-the-intelligence-update">2단계: 정보망 업데이트 (The Intelligence Update)<a class="headerlink" href="#phase-2-the-intelligence-update" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>필요성</th>
+<th>설명</th>
+<th>우선 순위</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>2방향 통신插件</td>
+<td>웹 사이트 실시간으로 로컬 컬렉션 상태를 표시합니다</td>
+<td>P0</td>
+</tr>
+<tr>
+<td>구독에 대한 관심</td>
+<td>여자/영화 사업자 신작 예고편이 출간</td>
+<td>P1</td>
+</tr>
+<tr>
+<td>다원 데이터 통합</td>
+<td>ID 분석, 중화, 메타 데이터 정확성 향상</td>
+<td>P1</td>
+</tr>
+</tbody>
+</table>
+<h3 id="phase-3-the-invisible-update">3단계: The Invisible Update<a class="headerlink" href="#phase-3-the-invisible-update" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>필요성</th>
+<th>설명</th>
+<th>우선 순위</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>엑셀 위장 모델</td>
+<td>단추 UI 전환</td>
+<td>P0</td>
+</tr>
+<tr>
+<td>데이터 암호화</td>
+<td>사설 백화점 암호화</td>
+<td>P1</td>
+</tr>
+<tr>
+<td>⁇ 커의 보고서</td>
+<td>행동 분석 및 시각화</td>
+<td>P1</td>
+</tr>
+</tbody>
+</table>
+<h3 id="_6">장기적인 목표<a class="headerlink" href="#_6" title="Permanent link">&para;</a></h3>
+<ul>
+<li>** i18n **: 간체, 중국어, 일본어, 한국어</li>
+<li>** 커뮤니티 생태 **: 플러그인 시장,爬虫 규칙 및 모델 공유</li>
+<li>** 2.0 UGC / 분산형 **: 합의 수정, P2P 동기화 (see future.md)</li>
+<li>** 3.0 머신러닝 추천 **: 행동 및 콘텐츠 기반의 추천 알고리즘</li>
+</ul>
+<hr />
+<h2 id="_7">6 성공 지표<a class="headerlink" href="#_7" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>지표</th>
+<th>설명</th>
+<th>목표</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>입학 효율성</td>
+<td>브라우저에서 라이브러리로 가는 단계</td>
+<td>플러그인 1 버튼 + 확인 ≤ 3 단계</td>
+</tr>
+<tr>
+<td>깊이 탐구</td>
+<td>파워디렉션 차트와 통계에 대한 사용률</td>
+<td>다른 점포로 계속 변신할 수 있는</td>
+</tr>
+<tr>
+<td>사생활 보호</td>
+<td>데이터 저장 방식</td>
+<td>100% 로컬, 클라우드 없는 업로드</td>
+</tr>
+<tr>
+<td>안정성</td>
+<td>붕괴율, 데이터 손실</td>
+<td>0에 가깝다</td>
+</tr>
+<tr>
+<td>경험의 시작</td>
+<td>냉동 시작</td>
+<td>&lt; 2s</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="_8">7 부록<a class="headerlink" href="#_8" title="Permanent link">&para;</a></h2>
+<h3 id="71">7.1 관련 문서<a class="headerlink" href="#71" title="Permanent link">&para;</a></h3>
+<ul>
+<li><a href="../develop_old/">오래된 백서를 개발</a>비전, 기능 매트릭스, 기술  ⁇ , 로드맵</li>
+<li><a href="../">소프트웨어 포지션 (index.md)</a>제품 포지션과 우수점</li>
+<li><a href="../future/">미래.md</a>장기적인 생각</li>
+<li><a href="../ui-design/">인터페이스 기능 디자인 (ui-design.md)</a>페이지 레벨 기능 목록</li>
+<li><a href="../recommendation/">추천 알고리즘 (recommendation.md)</a>분류와 추천</li>
+<li><a href="../architecture/">전체적인 구조</a>현재 기술 구조</li>
+</ul>
+<h3 id="72">7.2 기록 개정<a class="headerlink" href="#72" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>에피소드</th>
+<th>날짜</th>
+<th>설명</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1.0</td>
+<td>2025-02</td>
+<td>개발.md를 기반으로 한 코드 구현</td>
+</tr>
+</tbody>
+</table>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.tabs", "navigation.sections", "navigation.expand", "search.highlight", "content.code.copy"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "\ud074\ub9bd\ubcf4\ub4dc\uc5d0 \ubcf5\uc0ac\ub428", "clipboard.copy": "\ud074\ub9bd\ubcf4\ub4dc\ub85c \ubcf5\uc0ac", "search.result.more.one": "\uc774 \ubb38\uc11c\uc5d0\uc11c 1\uac1c\uc758 \uac80\uc0c9 \uacb0\uacfc \ub354 \ubcf4\uae30", "search.result.more.other": "\uc774 \ubb38\uc11c\uc5d0\uc11c #\uac1c\uc758 \uac80\uc0c9 \uacb0\uacfc \ub354 \ubcf4\uae30", "search.result.none": "\uac80\uc0c9\uc5b4\uc640 \uc77c\uce58\ud558\ub294 \ubb38\uc11c\uac00 \uc5c6\uc2b5\ub2c8\ub2e4", "search.result.one": "1\uac1c\uc758 \uc77c\uce58\ud558\ub294 \ubb38\uc11c", "search.result.other": "#\uac1c\uc758 \uc77c\uce58\ud558\ub294 \ubb38\uc11c", "search.result.placeholder": "\uac80\uc0c9\uc5b4\ub97c \uc785\ub825\ud558\uc138\uc694", "search.result.term.missing": "\ud3ec\ud568\ub418\uc9c0 \uc54a\uc740 \uac80\uc0c9\uc5b4", "select.version": "\ubc84\uc804 \uc120\ud0dd"}, "version": null}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>

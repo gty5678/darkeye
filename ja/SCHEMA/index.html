@@ -1,0 +1,2404 @@
+
+<!doctype html>
+<html lang="ja" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="DarkEye C++ documentation">
+      
+      
+      
+        <link rel="canonical" href="https://gty5678.github.io/darkeye/ja/SCHEMA/">
+      
+      
+      
+      
+        
+          <link rel="alternate" href="../../SCHEMA/" hreflang="zh">
+        
+          <link rel="alternate" href="../../zh-TW/SCHEMA/" hreflang="zh-TW">
+        
+          <link rel="alternate" href="./" hreflang="ja">
+        
+          <link rel="alternate" href="../../ko/SCHEMA/" hreflang="ko">
+        
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.1">
+    
+    
+      
+        <title>DarkEyeのデータベース Schema - DarkEye</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="blue" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#darkeye-schema" class="md-skip">
+          コンテンツにスキップ
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="ヘッダー">
+    <a href="../" title="DarkEye" class="md-header__button md-logo" aria-label="DarkEye" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            DarkEye
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              DarkEyeのデータベース Schema
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="default" data-md-color-primary="blue" data-md-color-accent="indigo"  aria-hidden="true"  type="radio" name="__palette" id="__palette_0">
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="slate" data-md-color-primary="black" data-md-color-accent="lime"  aria-label="ダークモードに切り替える"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="ダークモードに切り替える" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m17.75 4.09-2.53 1.94.91 3.06-2.63-1.81-2.63 1.81.91-3.06-2.53-1.94L12.44 4l1.06-3 1.06 3zm3.5 6.91-1.64 1.25.59 1.98-1.7-1.17-1.7 1.17.59-1.98L15.75 11l2.06-.05L18.5 9l.69 1.95zm-2.28 4.95c.83-.08 1.72 1.1 1.19 1.85-.32.45-.66.87-1.08 1.27C15.17 23 8.84 23 4.94 19.07c-3.91-3.9-3.91-10.24 0-14.14.4-.4.82-.76 1.27-1.08.75-.53 1.93.36 1.85 1.19-.27 2.86.69 5.83 2.89 8.02a9.96 9.96 0 0 0 8.02 2.89m-1.64 2.02a12.08 12.08 0 0 1-7.8-3.47c-2.17-2.19-3.33-5-3.49-7.82-2.81 3.14-2.7 7.96.31 10.98 3.02 3.01 7.84 3.12 10.98.31"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="言語切り替え">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="../../SCHEMA/" hreflang="zh" class="md-select__link">
+              简体中文
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../../zh-TW/SCHEMA/" hreflang="zh-TW" class="md-select__link">
+              繁體中文
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="./" hreflang="ja" class="md-select__link">
+              日本語
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../../ko/SCHEMA/" hreflang="ko" class="md-select__link">
+              한국어
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="検索" placeholder="検索" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="検索">
+        
+        <button type="reset" class="md-search__icon md-icon" title="クリア" aria-label="クリア" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            検索を初期化
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+            
+<nav class="md-tabs" aria-label="タブ" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../" class="md-tabs__link">
+        
+  
+  
+    
+  
+  C++ 版の概要
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../usage/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  はじめに
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../CHANGELOG/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  更新履歴
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../faq/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  よくある質問
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../settings/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  アプリの設定
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../development/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  開発環境の準備
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../cross-platform-packaging/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  両プラットフォームのビルドとパッケージ化
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../windows-packaging/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Windows のビルドとパッケージ化
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../macos-packaging/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  macOS のビルドとパッケージ化
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../security/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  データの安全性
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../architecture/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  全体アーキテクチャ
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../http-api/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  収集用 HTTP API
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../doc-webpage/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  ドキュメントサイト
+
+      </a>
+    </li>
+  
+
+      
+    </ul>
+  </div>
+</nav>
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="ナビゲーション" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../" title="DarkEye" class="md-nav__button md-logo" aria-label="DarkEye" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    DarkEye
+  </label>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    C++ 版の概要
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../usage/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    はじめに
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../CHANGELOG/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    更新履歴
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../faq/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    よくある質問
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../settings/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    アプリの設定
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../development/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    開発環境の準備
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../cross-platform-packaging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    両プラットフォームのビルドとパッケージ化
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../windows-packaging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Windows のビルドとパッケージ化
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../macos-packaging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    macOS のビルドとパッケージ化
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../security/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    データの安全性
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    全体アーキテクチャ
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../http-api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    収集用 HTTP API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../doc-webpage/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ドキュメントサイト
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="目次">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目次
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1 概要
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#publicdb" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2 公共図書館 (public.db)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2 公共図書館 (public.db)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#21-work" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.1 作品表
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#22-actress" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.2 女優 ⁇ 女優表
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#23-actress_name" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.3 actress_name ⁇ 女優の名前リスト
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#24-work_actress_relation-" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.4 work_actress_relation ⁇ 作品 - 女優関係表
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#25-manufacturer" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.5 メーカー ⁇ メーカーの表
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#26-label" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.6 label ⁇ 工場牌表
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#27-tag" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.7 タグ ⁇ タグ表
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#28-work_tag_relation-" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.8 work_tag_relation 作品-タグ関係表
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#29-actor" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.9 俳優 ⁇ 男優表
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#210-actor_name" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.10 actor_name ⁇ 男子の名前リスト
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#211-work_actor_relation-" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.11 work_actor_relation ⁇ 作品 - 男子の関係表
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#212-prefix_maker_relation-" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.12 prefix_maker_relation ⁇ 番号前 ⁇ -商人関係表
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#privatedb" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3 プライベート・ライブラリー (private.db)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="3 プライベート・ライブラリー (private.db)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#31-db_version" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.1 db_version データベースのバージョン表
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#32-favorite_actress" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.2 favorite_actress カテゴリー:女優のコレクション
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#33-favorite_work" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.3 favorite_work カテゴリー:作品集
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#34-love_making" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        恋愛記録表
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#35-masturbation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.5 masturbation ⁇ 管記録表
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#36-sexual_arousal" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.6 性的_arousal 朝の勃起記録表
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#init" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4 依存表 ((上記の init スクリプトで定義されていない)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="4 依存表 ((上記の init スクリプトで定義されていない)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#tag_type" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        タグ_type ⁇ タグタイプ表
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#maker-manufacturer" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        maker ⁇ メーカー表 (製造者からの移行)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5 物理的な関係図
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6 図書間の查询説明
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+
+<h1 id="darkeye-schema">DarkEyeのデータベース Schema<a class="headerlink" href="#darkeye-schema" title="Permanent link">&para;</a></h1>
+<p>スqliteは,主にゼロ配置で採用されています.</p>
+<p>設計されたERD画像はExcalidrawで,データベース全体のアーキテクチャがそうであり,非常に完ぺきです.</p>
+<p>SQLite で保存され,UTF8 で処理されます.
+Excel から外出するときに utf8 を指す
+SQLite は utf8 を設定する
+日本語に関する問題です</p>
+<p>状態分類
+- 運動 (身体・心)
+- 身体は正常ですが,セックスも可能です.
+- 抵抗 (肉体的にも強く抵抗)
+- 精神的な放纵が,肉体的にセックス,反神感,喜びと放纵を表現し,恥や抵抗もなく,前置条件は消極的である.
+- 恥 (心理的抵抗 + 快感は道徳的な負担や社会的不安を混ぜ,身体を遮る行動, ⁇ 腿,縮小,強制される,顔が赤い,前置条件が消極的である)
+- 嫌がらせの快感 (強度が高い,嫌がらせは強いけどセックスしたい,前置条件は消極的)
+- 無表情 (無表情,前置条件は消極)</p>
+<blockquote>
+<p><code>resources/sql/initTABLE.sql</code> (公共図書館) と <code>resources/sql/initPrivateTable.sql</code> (私立図書館) を基に整理しています.</p>
+</blockquote>
+<hr />
+<h2 id="_1">1 概要<a class="headerlink" href="#_1" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>データベース</th>
+<th>文書</th>
+<th>目的</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>public.db</strong></td>
+<td>initTABLE.sql</td>
+<td>作品,女優,男優,レーベル,プロデューサーなど</td>
+</tr>
+<tr>
+<td><strong>private.db</strong></td>
+<td>initPrivateTable.sql</td>
+<td>人々の行動データ収集, ⁇ 管,セックス,朝食など</td>
+</tr>
+</tbody>
+</table>
+<p>** 注意 **: <code>tag</code> 表は <code>tag_type</code>に依存し, <code>prefix_maker_relation</code> は <code>maker</code>に依存する. <code>tag_type</code>と <code>maker</code>は種子データや移行脚本で作成される可能性があります.</p>
+<hr />
+<h2 id="publicdb">2 公共図書館 (public.db)<a class="headerlink" href="#publicdb" title="Permanent link">&para;</a></h2>
+<h3 id="21-work">2.1 作品表<a class="headerlink" href="#21-work" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>リスト名</th>
+<th>タイプ</th>
+<th>制限</th>
+<th>解説</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>work_id</td>
+<td>INTEGER</td>
+<td>PK, AUTOINCREMENT</td>
+<td>主要鍵</td>
+</tr>
+<tr>
+<td>serial_number</td>
+<td>TEXT</td>
+<td>NOT NULL, UNIQUE</td>
+<td>番号</td>
+</tr>
+<tr>
+<td>director</td>
+<td>TEXT</td>
+<td></td>
+<td>監督</td>
+</tr>
+<tr>
+<td>story</td>
+<td>TEXT</td>
+<td></td>
+<td>パーソナル・シーン</td>
+</tr>
+<tr>
+<td>release_date</td>
+<td>TEXT</td>
+<td></td>
+<td>公開時間</td>
+</tr>
+<tr>
+<td>image_url</td>
+<td>TEXT</td>
+<td></td>
+<td>カバー画像写真の経路</td>
+</tr>
+<tr>
+<td>video_url</td>
+<td>TEXT</td>
+<td></td>
+<td>動画の経路</td>
+</tr>
+<tr>
+<td>cn_title</td>
+<td>TEXT</td>
+<td></td>
+<td>中国語タイトル</td>
+</tr>
+<tr>
+<td>jp_title</td>
+<td>TEXT</td>
+<td></td>
+<td>日本語タイトル</td>
+</tr>
+<tr>
+<td>cn_story</td>
+<td>TEXT</td>
+<td></td>
+<td>中国語劇場</td>
+</tr>
+<tr>
+<td>jp_story</td>
+<td>TEXT</td>
+<td></td>
+<td>日本語劇</td>
+</tr>
+<tr>
+<td>create_time</td>
+<td>TEXT</td>
+<td>DEFAULT now</td>
+<td>作成時間</td>
+</tr>
+<tr>
+<td>update_time</td>
+<td>TEXT</td>
+<td>DEFAULT now</td>
+<td>更新時間</td>
+</tr>
+<tr>
+<td>is_deleted</td>
+<td>INTEGER</td>
+<td>DEFAULT 0</td>
+<td>ソフト削除マーク</td>
+</tr>
+<tr>
+<td>javtxt_id</td>
+<td>INTEGER</td>
+<td></td>
+<td>JavTxt関連ID</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Trigger</strong>: <code>update_work_timestamp</code> 更新時に自動更新 <code>update_time</code></p>
+<hr />
+<h3 id="22-actress">2.2 女優  ⁇  女優表<a class="headerlink" href="#22-actress" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>リスト名</th>
+<th>タイプ</th>
+<th>制限</th>
+<th>解説</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>actress_id</td>
+<td>INTEGER</td>
+<td>PK, AUTOINCREMENT</td>
+<td>主要鍵</td>
+</tr>
+<tr>
+<td>birthday</td>
+<td>TEXT</td>
+<td></td>
+<td>誕生日</td>
+</tr>
+<tr>
+<td>height</td>
+<td>INTEGER</td>
+<td></td>
+<td>高さ (cm)</td>
+</tr>
+<tr>
+<td>bust</td>
+<td>INTEGER</td>
+<td></td>
+<td>胸の周りを</td>
+</tr>
+<tr>
+<td>waist</td>
+<td>INTEGER</td>
+<td></td>
+<td>腰を囲む</td>
+</tr>
+<tr>
+<td>hip</td>
+<td>INTEGER</td>
+<td></td>
+<td>周りを囲む</td>
+</tr>
+<tr>
+<td>cup</td>
+<td>TEXT</td>
+<td></td>
+<td>帽子</td>
+</tr>
+<tr>
+<td>debut_date</td>
+<td>TEXT</td>
+<td></td>
+<td>出発日期</td>
+</tr>
+<tr>
+<td>need_update</td>
+<td>INTEGER</td>
+<td>DEFAULT 1</td>
+<td>1=クレイブ更新,0=不要</td>
+</tr>
+<tr>
+<td>create_time</td>
+<td>TEXT</td>
+<td>DEFAULT now</td>
+<td>作成時間</td>
+</tr>
+<tr>
+<td>update_time</td>
+<td>TEXT</td>
+<td>DEFAULT now</td>
+<td>更新時間</td>
+</tr>
+<tr>
+<td>image_urlA</td>
+<td>TEXT</td>
+<td></td>
+<td>顔はA</td>
+</tr>
+<tr>
+<td>image_urlB</td>
+<td>TEXT</td>
+<td></td>
+<td>顔はB</td>
+</tr>
+<tr>
+<td>minnano_url</td>
+<td>TEXT</td>
+<td></td>
+<td>ミナノのリンク</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Trigger</strong>: <code>update_actress_timestamp</code> 更新時に自動更新 <code>update_time</code></p>
+<hr />
+<h3 id="23-actress_name">2.3 actress_name  ⁇  女優の名前リスト<a class="headerlink" href="#23-actress_name" title="Permanent link">&para;</a></h3>
+<p>複数名と名前変更の連鎖をサポートする.</p>
+<table>
+<thead>
+<tr>
+<th>リスト名</th>
+<th>タイプ</th>
+<th>制限</th>
+<th>解説</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>actress_name_id</td>
+<td>INTEGER</td>
+<td>PK, AUTOINCREMENT</td>
+<td>主要鍵</td>
+</tr>
+<tr>
+<td>actress_id</td>
+<td>INTEGER</td>
+<td>FK → actress</td>
+<td>女人ID</td>
+</tr>
+<tr>
+<td>name_type</td>
+<td>INTEGER</td>
+<td></td>
+<td>1=主名,0=非主名</td>
+</tr>
+<tr>
+<td>cn</td>
+<td>TEXT</td>
+<td></td>
+<td>中国語名</td>
+</tr>
+<tr>
+<td>jp</td>
+<td>TEXT</td>
+<td></td>
+<td>日本語名</td>
+</tr>
+<tr>
+<td>en</td>
+<td>TEXT</td>
+<td></td>
+<td>英語名</td>
+</tr>
+<tr>
+<td>kana</td>
+<td>TEXT</td>
+<td></td>
+<td>偽名</td>
+</tr>
+<tr>
+<td>redirect_actress_name_id</td>
+<td>INTEGER</td>
+<td>FK → actress_name</td>
+<td>名前変更チェーン,NULLが最新名を表示する</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h3 id="24-work_actress_relation-">2.4 work_actress_relation  ⁇ 作品 - 女優関係表<a class="headerlink" href="#24-work_actress_relation-" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>リスト名</th>
+<th>タイプ</th>
+<th>制限</th>
+<th>解説</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>work_actress_relation_id</td>
+<td>INTEGER</td>
+<td>PK, AUTOINCREMENT</td>
+<td>主要鍵</td>
+</tr>
+<tr>
+<td>work_id</td>
+<td>INTEGER</td>
+<td>FK → work, NOT NULL</td>
+<td>作品ID</td>
+</tr>
+<tr>
+<td>actress_id</td>
+<td>INTEGER</td>
+<td>FK → actress, NOT NULL</td>
+<td>女人ID</td>
+</tr>
+<tr>
+<td>job</td>
+<td>TEXT</td>
+<td></td>
+<td>職務や上司など</td>
+</tr>
+<tr>
+<td>age</td>
+<td>TEXT</td>
+<td></td>
+<td>年齢 (若者)</td>
+</tr>
+<tr>
+<td>married</td>
+<td>TEXT</td>
+<td></td>
+<td>恋愛相手の妻や女友など</td>
+</tr>
+<tr>
+<td>state</td>
+<td>TEXT</td>
+<td></td>
+<td>アクティブとして)</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h3 id="25-manufacturer">2.5 メーカー  ⁇  メーカーの表<a class="headerlink" href="#25-manufacturer" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>リスト名</th>
+<th>タイプ</th>
+<th>制限</th>
+<th>解説</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>manufacturer_id</td>
+<td>INTEGER</td>
+<td>PK, AUTOINCREMENT</td>
+<td>主要鍵</td>
+</tr>
+<tr>
+<td>cn_name</td>
+<td>TEXT</td>
+<td></td>
+<td>中国語名</td>
+</tr>
+<tr>
+<td>jp_name</td>
+<td>TEXT</td>
+<td></td>
+<td>日本語名</td>
+</tr>
+<tr>
+<td>aliases</td>
+<td>TEXT</td>
+<td></td>
+<td>他の名前</td>
+</tr>
+<tr>
+<td>detail</td>
+<td>TEXT</td>
+<td></td>
+<td>他の情報</td>
+</tr>
+<tr>
+<td>logo_url</td>
+<td>TEXT</td>
+<td></td>
+<td>ロゴの経路</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>注: 移行脚本では <code>maker</code> 表に移動し, <code>prefix_maker_relation</code> は <code>maker</code> を参照します。</p>
+</blockquote>
+<hr />
+<h3 id="26-label">2.6 label  ⁇ 工場牌表<a class="headerlink" href="#26-label" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>リスト名</th>
+<th>タイプ</th>
+<th>制限</th>
+<th>解説</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>label_id</td>
+<td>INTEGER</td>
+<td>PK, AUTOINCREMENT</td>
+<td>主要鍵</td>
+</tr>
+<tr>
+<td>jp_name</td>
+<td>TEXT</td>
+<td></td>
+<td>日本語名</td>
+</tr>
+<tr>
+<td>detail</td>
+<td>TEXT</td>
+<td></td>
+<td>他の情報</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h3 id="27-tag">2.7 タグ  ⁇  タグ表<a class="headerlink" href="#27-tag" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>リスト名</th>
+<th>タイプ</th>
+<th>制限</th>
+<th>解説</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>tag_id</td>
+<td>INTEGER</td>
+<td>PK, AUTOINCREMENT</td>
+<td>主要鍵</td>
+</tr>
+<tr>
+<td>tag_name</td>
+<td>TEXT</td>
+<td>NOT NULL, UNIQUE</td>
+<td>タグ名</td>
+</tr>
+<tr>
+<td>tag_type_id</td>
+<td>INTEGER</td>
+<td>FK → tag_type</td>
+<td>タグタイプID</td>
+</tr>
+<tr>
+<td>color</td>
+<td>TEXT</td>
+<td>DEFAULT '#cccccc'</td>
+<td>緑色の色 (x)</td>
+</tr>
+<tr>
+<td>redirect_tag_id</td>
+<td>INTEGER</td>
+<td>FK → tag</td>
+<td>ターゲットをリダイレクトする tag_id</td>
+</tr>
+<tr>
+<td>detail</td>
+<td>TEXT</td>
+<td></td>
+<td>解説</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h3 id="28-work_tag_relation-">2.8 work_tag_relation 作品-タグ関係表<a class="headerlink" href="#28-work_tag_relation-" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>リスト名</th>
+<th>タイプ</th>
+<th>制限</th>
+<th>解説</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>work_tag_id</td>
+<td>INTEGER</td>
+<td>PK, AUTOINCREMENT</td>
+<td>主要鍵</td>
+</tr>
+<tr>
+<td>work_id</td>
+<td>INTEGER</td>
+<td>FK → work</td>
+<td>作品ID</td>
+</tr>
+<tr>
+<td>tag_id</td>
+<td>INTEGER</td>
+<td>FK → tag</td>
+<td>タグ ID</td>
+</tr>
+</tbody>
+</table>
+<p><strong>UNIQUE</strong>(work_id, tag_id) 関連を繰り返さないようにする</p>
+<hr />
+<h3 id="29-actor">2.9 俳優  ⁇  男優表<a class="headerlink" href="#29-actor" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>リスト名</th>
+<th>タイプ</th>
+<th>制限</th>
+<th>解説</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>actor_id</td>
+<td>INTEGER</td>
+<td>PK, AUTOINCREMENT</td>
+<td>主要鍵</td>
+</tr>
+<tr>
+<td>birthday</td>
+<td>TEXT</td>
+<td></td>
+<td>誕生年</td>
+</tr>
+<tr>
+<td>height</td>
+<td>INTEGER</td>
+<td></td>
+<td>高さ</td>
+</tr>
+<tr>
+<td>handsome</td>
+<td>INTEGER</td>
+<td></td>
+<td>値 0/1/2</td>
+</tr>
+<tr>
+<td>fat</td>
+<td>INTEGER</td>
+<td></td>
+<td>肥満で痩せた 0/1/2</td>
+</tr>
+<tr>
+<td>need_update</td>
+<td>INTEGER</td>
+<td>DEFAULT 1</td>
+<td>更新が必要かどうか</td>
+</tr>
+<tr>
+<td>create_time</td>
+<td>TEXT</td>
+<td>DEFAULT now</td>
+<td>作成時間</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h3 id="210-actor_name">2.10 actor_name  ⁇  男子の名前リスト<a class="headerlink" href="#210-actor_name" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>リスト名</th>
+<th>タイプ</th>
+<th>制限</th>
+<th>解説</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>actor_name_id</td>
+<td>INTEGER</td>
+<td>PK, AUTOINCREMENT</td>
+<td>主要鍵</td>
+</tr>
+<tr>
+<td>actor_id</td>
+<td>INTEGER</td>
+<td>FK → actor</td>
+<td>男子のID</td>
+</tr>
+<tr>
+<td>name_type</td>
+<td>INTEGER</td>
+<td></td>
+<td>1=主名,0=非主名</td>
+</tr>
+<tr>
+<td>cn</td>
+<td>TEXT</td>
+<td></td>
+<td>中国語名</td>
+</tr>
+<tr>
+<td>jp</td>
+<td>TEXT</td>
+<td></td>
+<td>日本語名</td>
+</tr>
+<tr>
+<td>en</td>
+<td>TEXT</td>
+<td></td>
+<td>英語名</td>
+</tr>
+<tr>
+<td>kana</td>
+<td>TEXT</td>
+<td></td>
+<td>偽名</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h3 id="211-work_actor_relation-">2.11 work_actor_relation  ⁇ 作品 - 男子の関係表<a class="headerlink" href="#211-work_actor_relation-" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>リスト名</th>
+<th>タイプ</th>
+<th>制限</th>
+<th>解説</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>work_actor_relation_id</td>
+<td>INTEGER</td>
+<td>PK, AUTOINCREMENT</td>
+<td>主要鍵</td>
+</tr>
+<tr>
+<td>work_id</td>
+<td>INTEGER</td>
+<td>FK → work, NOT NULL</td>
+<td>作品ID</td>
+</tr>
+<tr>
+<td>actor_id</td>
+<td>INTEGER</td>
+<td>FK → actor, NOT NULL</td>
+<td>男子のID</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h3 id="212-prefix_maker_relation-">2.12 prefix_maker_relation  ⁇ 番号前 ⁇ -商人関係表<a class="headerlink" href="#212-prefix_maker_relation-" title="Permanent link">&para;</a></h3>
+<p>製作者へのマッピングを番号前線でします</p>
+<table>
+<thead>
+<tr>
+<th>リスト名</th>
+<th>タイプ</th>
+<th>制限</th>
+<th>解説</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>prefix_maker_relation_id</td>
+<td>INTEGER</td>
+<td>PK, AUTOINCREMENT</td>
+<td>主要鍵</td>
+</tr>
+<tr>
+<td>prefix</td>
+<td>TEXT</td>
+<td></td>
+<td>SSISのような番号の前列</td>
+</tr>
+<tr>
+<td>maker_id</td>
+<td>INTEGER</td>
+<td>FK → maker</td>
+<td>商人ID</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="privatedb">3 プライベート・ライブラリー (private.db)<a class="headerlink" href="#privatedb" title="Permanent link">&para;</a></h2>
+<h3 id="31-db_version">3.1 db_version データベースのバージョン表<a class="headerlink" href="#31-db_version" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>リスト名</th>
+<th>タイプ</th>
+<th>制限</th>
+<th>解説</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>id</td>
+<td>INTEGER</td>
+<td>PK, AUTOINCREMENT</td>
+<td>主要鍵</td>
+</tr>
+<tr>
+<td>version</td>
+<td>TEXT</td>
+<td>NOT NULL</td>
+<td>バージョン番号</td>
+</tr>
+<tr>
+<td>applied_at</td>
+<td>DATETIME</td>
+<td>DEFAULT now</td>
+<td>適用時間</td>
+</tr>
+<tr>
+<td>description</td>
+<td>TEXT</td>
+<td></td>
+<td>解説</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h3 id="32-favorite_actress">3.2 favorite_actress カテゴリー:女優のコレクション<a class="headerlink" href="#32-favorite_actress" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>リスト名</th>
+<th>タイプ</th>
+<th>制限</th>
+<th>解説</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>favorite_actress_id</td>
+<td>INTEGER</td>
+<td>PK, AUTOINCREMENT</td>
+<td>主要鍵</td>
+</tr>
+<tr>
+<td>actress_id</td>
+<td>INTEGER</td>
+<td>UNIQUE, NOT NULL</td>
+<td>公開図書館 actress_id</td>
+</tr>
+<tr>
+<td>jp_name</td>
+<td>TEXT</td>
+<td>NOT NULL</td>
+<td>日本語名前のバックアップ</td>
+</tr>
+<tr>
+<td>added_time</td>
+<td>TEXT</td>
+<td>NOT NULL, DEFAULT now</td>
+<td>収集時間</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h3 id="33-favorite_work">3.3 favorite_work カテゴリー:作品集<a class="headerlink" href="#33-favorite_work" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>リスト名</th>
+<th>タイプ</th>
+<th>制限</th>
+<th>解説</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>favorite_work_id</td>
+<td>INTEGER</td>
+<td>PK, AUTOINCREMENT</td>
+<td>主要鍵</td>
+</tr>
+<tr>
+<td>work_id</td>
+<td>INTEGER</td>
+<td>UNIQUE, NOT NULL</td>
+<td>パブリック・ライブラリ work_id</td>
+</tr>
+<tr>
+<td>serial_number</td>
+<td>TEXT</td>
+<td>UNIQUE, NOT NULL</td>
+<td>番号のバックアップ</td>
+</tr>
+<tr>
+<td>added_time</td>
+<td>TEXT</td>
+<td>NOT NULL, DEFAULT now</td>
+<td>収集時間</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h3 id="34-love_making">恋愛記録表<a class="headerlink" href="#34-love_making" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>リスト名</th>
+<th>タイプ</th>
+<th>制限</th>
+<th>解説</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>love_making_id</td>
+<td>INTEGER</td>
+<td>PK, AUTOINCREMENT</td>
+<td>主要鍵</td>
+</tr>
+<tr>
+<td>event_time</td>
+<td>TEXT</td>
+<td></td>
+<td>時間 (正確には時間)</td>
+</tr>
+<tr>
+<td>rating</td>
+<td>INTEGER</td>
+<td>NOT NULL, CHECK(1-5)</td>
+<td>満足度 1 5</td>
+</tr>
+<tr>
+<td>comment</td>
+<td>TEXT</td>
+<td></td>
+<td>評価</td>
+</tr>
+<tr>
+<td>create_time</td>
+<td>TEXT</td>
+<td>DEFAULT now</td>
+<td>作成時間</td>
+</tr>
+<tr>
+<td>update_time</td>
+<td>TEXT</td>
+<td>DEFAULT now</td>
+<td>更新時間</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Trigger</strong>: <code>update_love_making_timestamp</code> 更新時に自動更新 <code>update_time</code></p>
+<hr />
+<h3 id="35-masturbation">3.5 masturbation  ⁇ 管記録表<a class="headerlink" href="#35-masturbation" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>リスト名</th>
+<th>タイプ</th>
+<th>制限</th>
+<th>解説</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>masturbation_id</td>
+<td>INTEGER</td>
+<td>PK, AUTOINCREMENT</td>
+<td>主要鍵</td>
+</tr>
+<tr>
+<td>work_id</td>
+<td>INTEGER</td>
+<td></td>
+<td>関連作品 ID</td>
+</tr>
+<tr>
+<td>serial_number</td>
+<td>TEXT</td>
+<td></td>
+<td>番号は冗談</td>
+</tr>
+<tr>
+<td>start_time</td>
+<td>TEXT</td>
+<td></td>
+<td>飛行時間 (精度:分)</td>
+</tr>
+<tr>
+<td>tool_name</td>
+<td>TEXT</td>
+<td></td>
+<td>道具 (手/飛行機杯など)</td>
+</tr>
+<tr>
+<td>rating</td>
+<td>INTEGER</td>
+<td>NOT NULL, CHECK(1-5)</td>
+<td>満足度 1 5</td>
+</tr>
+<tr>
+<td>comment</td>
+<td>TEXT</td>
+<td></td>
+<td>コメント</td>
+</tr>
+<tr>
+<td>create_time</td>
+<td>TEXT</td>
+<td>DEFAULT now</td>
+<td>作成時間</td>
+</tr>
+<tr>
+<td>update_time</td>
+<td>TEXT</td>
+<td>DEFAULT now</td>
+<td>更新時間</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h3 id="36-sexual_arousal">3.6 性的_arousal 朝の勃起記録表<a class="headerlink" href="#36-sexual_arousal" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>リスト名</th>
+<th>タイプ</th>
+<th>制限</th>
+<th>解説</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>sexual_arousal_id</td>
+<td>INTEGER</td>
+<td>PK, AUTOINCREMENT</td>
+<td>主要鍵</td>
+</tr>
+<tr>
+<td>arousal_time</td>
+<td>TEXT</td>
+<td></td>
+<td>午前中の時間 (精度が1時間)</td>
+</tr>
+<tr>
+<td>comment</td>
+<td>TEXT</td>
+<td></td>
+<td>海外の反応</td>
+</tr>
+<tr>
+<td>create_time</td>
+<td>TEXT</td>
+<td>DEFAULT now</td>
+<td>作成時間</td>
+</tr>
+<tr>
+<td>update_time</td>
+<td>TEXT</td>
+<td>DEFAULT now</td>
+<td>更新時間</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Trigger</strong>: <code>update_sexual_arousal_timestamp</code> 更新時に自動更新 <code>update_time</code></p>
+<hr />
+<h2 id="init">4 依存表 ((上記の init スクリプトで定義されていない)<a class="headerlink" href="#init" title="Permanent link">&para;</a></h2>
+<p>次の表は引用されているが,<code>initTABLE.sql</code>/<code>initPrivateTable.sql</code>で定義されていない.</p>
+<h3 id="tag_type">タグ_type  ⁇  タグタイプ表<a class="headerlink" href="#tag_type" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>リスト名</th>
+<th>タイプ</th>
+<th>解説</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>tag_type_id</td>
+<td>INTEGER</td>
+<td>主要鍵</td>
+</tr>
+<tr>
+<td>tag_type_name</td>
+<td>TEXT</td>
+<td>簡潔な中国語主名</td>
+</tr>
+<tr>
+<td>name_ja</td>
+<td>TEXT</td>
+<td>日本語名</td>
+</tr>
+<tr>
+<td>name_zh_tw</td>
+<td>TEXT</td>
+<td>繁体中語の名前</td>
+</tr>
+<tr>
+<td>name_ko</td>
+<td>TEXT</td>
+<td>韓国語名</td>
+</tr>
+<tr>
+<td>tag_order</td>
+<td>INTEGER</td>
+<td>排列</td>
+</tr>
+</tbody>
+</table>
+<h3 id="maker-manufacturer">maker  ⁇  メーカー表 (製造者からの移行)<a class="headerlink" href="#maker-manufacturer" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>リスト名</th>
+<th>タイプ</th>
+<th>解説</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>maker_id</td>
+<td>INTEGER</td>
+<td>主要鍵</td>
+</tr>
+<tr>
+<td>jp_name</td>
+<td>TEXT</td>
+<td>日本語名</td>
+</tr>
+<tr>
+<td>aliases</td>
+<td>TEXT</td>
+<td>他の名前</td>
+</tr>
+<tr>
+<td>detail</td>
+<td>TEXT</td>
+<td>解説</td>
+</tr>
+<tr>
+<td>logo_url</td>
+<td>TEXT</td>
+<td>ロゴの経路</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="_2">5 物理的な関係図<a class="headerlink" href="#_2" title="Permanent link">&para;</a></h2>
+<pre><code>┌─────────┐       ┌──────────────────────┐       ┌─────────┐
+│  work   │───────│ work_actress_relation│───────│ actress │
+└────┬────┘       └──────────────────────┘       └────┬────┘
+     │                                                 │
+     │            ┌──────────────────────┐            │
+     └────────────│ work_tag_relation    │            │
+     │            └──────────┬───────────┘            │
+     │                       │                        │
+     │            ┌──────────▼───────────┐            │
+     │            │        tag           │            │
+     │            └──────────┬───────────┘            │
+     │                       │                        │
+     │            ┌──────────▼───────────┐     ┌──────▼──────┐
+     │            │     tag_type         │     │ actress_name│
+     │            └──────────────────────┘     └─────────────┘
+     │
+     │            ┌──────────────────────┐       ┌─────────┐
+     └────────────│ work_actor_relation  │───────│  actor  │
+                  └──────────────────────┘       └────┬────┘
+                                                      │
+                                               ┌──────▼──────┐
+     ┌──────────────────────┐                  │ actor_name │
+     │ prefix_maker_relation│──────────────────└─────────────┘
+     └──────────┬───────────┘
+                │
+     ┌──────────▼───────────┐
+     │       maker          │
+     └──────────────────────┘
+
+【私有库 - 引用公共库 ID】
+┌─────────────────┐     actress_id     ┌─────────┐
+│ favorite_actress│───────────────────→│ actress │
+└─────────────────┘                    └─────────┘
+
+┌─────────────────┐     work_id        ┌─────┐
+│ favorite_work   │───────────────────→│work │
+└─────────────────┘                    └─────┘
+
+┌──────────────┐    work_id (软引用)
+│ masturbation │ ────────────────────→ work
+└──────────────┘
+</code></pre>
+<hr />
+<h2 id="_3">6 図書間の查询説明<a class="headerlink" href="#_3" title="Permanent link">&para;</a></h2>
+<p>民間図書館が承認 <code>ATTACH DATABASE</code> 固定リンク <code>priv</code>公共図書館は主蔵庫である.</p>
+<pre><code class="language-sql">-- 跨库：撸管记录关联作品
+SELECT m.*, w.serial_number
+FROM priv.masturbation m
+LEFT JOIN work w ON m.work_id = w.work_id;
+</code></pre>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.tabs", "navigation.sections", "navigation.expand", "search.highlight", "content.code.copy"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "\u30b3\u30d4\u30fc\u3057\u307e\u3057\u305f", "clipboard.copy": "\u30af\u30ea\u30c3\u30d7\u30dc\u30fc\u30c9\u3078\u30b3\u30d4\u30fc", "search.result.more.one": "\u3053\u306e\u30da\u30fc\u30b8\u5185\u306b\u3082\u30461\u4ef6\u898b\u3064\u304b\u308a\u307e\u3057\u305f", "search.result.more.other": "\u3053\u306e\u30da\u30fc\u30b8\u5185\u306b\u3042\u3068#\u4ef6\u898b\u3064\u304b\u308a\u307e\u3057\u305f", "search.result.none": "\u4f55\u3082\u898b\u3064\u304b\u308a\u307e\u305b\u3093\u3067\u3057\u305f", "search.result.one": "1\u4ef6\u898b\u3064\u304b\u308a\u307e\u3057\u305f", "search.result.other": "#\u4ef6\u898b\u3064\u304b\u308a\u307e\u3057\u305f", "search.result.placeholder": "\u691c\u7d22\u30ad\u30fc\u30ef\u30fc\u30c9\u3092\u5165\u529b\u3057\u3066\u304f\u3060\u3055\u3044", "search.result.term.missing": "\u691c\u7d22\u306b\u542b\u307e\u308c\u306a\u3044", "select.version": "\u30d0\u30fc\u30b8\u30e7\u30f3\u5207\u308a\u66ff\u3048"}, "version": null}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>

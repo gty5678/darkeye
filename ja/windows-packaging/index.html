@@ -1,0 +1,1486 @@
+
+<!doctype html>
+<html lang="ja" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="DarkEye C++ documentation">
+      
+      
+      
+        <link rel="canonical" href="https://gty5678.github.io/darkeye/ja/windows-packaging/">
+      
+      
+        <link rel="prev" href="../cross-platform-packaging/">
+      
+      
+        <link rel="next" href="../macos-packaging/">
+      
+      
+        
+          <link rel="alternate" href="../../windows-packaging/" hreflang="zh">
+        
+          <link rel="alternate" href="../../zh-TW/windows-packaging/" hreflang="zh-TW">
+        
+          <link rel="alternate" href="./" hreflang="ja">
+        
+          <link rel="alternate" href="../../ko/windows-packaging/" hreflang="ko">
+        
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.1">
+    
+    
+      
+        <title>Windows のビルドとパッケージ化 - DarkEye</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="blue" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#windows" class="md-skip">
+          コンテンツにスキップ
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="ヘッダー">
+    <a href="../" title="DarkEye" class="md-header__button md-logo" aria-label="DarkEye" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            DarkEye
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Windows のビルドとパッケージ化
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="default" data-md-color-primary="blue" data-md-color-accent="indigo"  aria-hidden="true"  type="radio" name="__palette" id="__palette_0">
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="slate" data-md-color-primary="black" data-md-color-accent="lime"  aria-label="ダークモードに切り替える"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="ダークモードに切り替える" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m17.75 4.09-2.53 1.94.91 3.06-2.63-1.81-2.63 1.81.91-3.06-2.53-1.94L12.44 4l1.06-3 1.06 3zm3.5 6.91-1.64 1.25.59 1.98-1.7-1.17-1.7 1.17.59-1.98L15.75 11l2.06-.05L18.5 9l.69 1.95zm-2.28 4.95c.83-.08 1.72 1.1 1.19 1.85-.32.45-.66.87-1.08 1.27C15.17 23 8.84 23 4.94 19.07c-3.91-3.9-3.91-10.24 0-14.14.4-.4.82-.76 1.27-1.08.75-.53 1.93.36 1.85 1.19-.27 2.86.69 5.83 2.89 8.02a9.96 9.96 0 0 0 8.02 2.89m-1.64 2.02a12.08 12.08 0 0 1-7.8-3.47c-2.17-2.19-3.33-5-3.49-7.82-2.81 3.14-2.7 7.96.31 10.98 3.02 3.01 7.84 3.12 10.98.31"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="言語切り替え">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="../../windows-packaging/" hreflang="zh" class="md-select__link">
+              简体中文
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../../zh-TW/windows-packaging/" hreflang="zh-TW" class="md-select__link">
+              繁體中文
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="./" hreflang="ja" class="md-select__link">
+              日本語
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../../ko/windows-packaging/" hreflang="ko" class="md-select__link">
+              한국어
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="検索" placeholder="検索" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="検索">
+        
+        <button type="reset" class="md-search__icon md-icon" title="クリア" aria-label="クリア" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            検索を初期化
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+            
+<nav class="md-tabs" aria-label="タブ" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../" class="md-tabs__link">
+        
+  
+  
+    
+  
+  C++ 版の概要
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../usage/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  はじめに
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../CHANGELOG/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  更新履歴
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../faq/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  よくある質問
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../settings/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  アプリの設定
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../development/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  開発環境の準備
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../cross-platform-packaging/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  両プラットフォームのビルドとパッケージ化
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    <li class="md-tabs__item md-tabs__item--active">
+      <a href="./" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Windows のビルドとパッケージ化
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../macos-packaging/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  macOS のビルドとパッケージ化
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../security/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  データの安全性
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../architecture/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  全体アーキテクチャ
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../http-api/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  収集用 HTTP API
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../doc-webpage/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  ドキュメントサイト
+
+      </a>
+    </li>
+  
+
+      
+    </ul>
+  </div>
+</nav>
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="ナビゲーション" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../" title="DarkEye" class="md-nav__button md-logo" aria-label="DarkEye" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    DarkEye
+  </label>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    C++ 版の概要
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../usage/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    はじめに
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../CHANGELOG/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    更新履歴
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../faq/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    よくある質問
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../settings/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    アプリの設定
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../development/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    開発環境の準備
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../cross-platform-packaging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    両プラットフォームのビルドとパッケージ化
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Windows のビルドとパッケージ化
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Windows のビルドとパッケージ化
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="目次">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目次
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        標準モデル
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ポータブルモード:バージョンプログラムとデータ解読
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        アップグレードとバージョンの変更
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        データの内部経路規則
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#windows_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Windows インストールとポータル版の生成方法
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Windows インストールとポータル版の生成方法">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. 環境を準備する
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. リポジトリ根ディレクトリで包装を実行する
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. 作成されたファイルを取得する
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. 脚本が実際に実行されるステップ
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#5-cmake-install" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5. CMake Installと正式発表のパッケージ
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        古い携帯ディレクトリから移動
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        フォローアッププラットフォーム移植
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../macos-packaging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    macOS のビルドとパッケージ化
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../security/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    データの安全性
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    全体アーキテクチャ
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../http-api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    収集用 HTTP API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../doc-webpage/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ドキュメントサイト
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="目次">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目次
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        標準モデル
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ポータブルモード:バージョンプログラムとデータ解読
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        アップグレードとバージョンの変更
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        データの内部経路規則
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#windows_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Windows インストールとポータル版の生成方法
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Windows インストールとポータル版の生成方法">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. 環境を準備する
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. リポジトリ根ディレクトリで包装を実行する
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. 作成されたファイルを取得する
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. 脚本が実際に実行されるステップ
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#5-cmake-install" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5. CMake Installと正式発表のパッケージ
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        古い携帯ディレクトリから移動
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        フォローアッププラットフォーム移植
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+
+<h1 id="windows">Windows 動作モードとリリースパッケージ<a class="headerlink" href="#windows" title="Permanent link">&para;</a></h1>
+<p><code>Darkeye.exe</code>は任意のディレクトリで動作する.標準モードではシステムユーザーデータディレクトリ,ポータルモードでは明確に指定されたデータディレクトリを使用する.インストール程序はプログラム部署,快捷方式および卸着入力のみを担当する.</p>
+<h2 id="_1">標準モデル<a class="headerlink" href="#_1" title="Permanent link">&para;</a></h2>
+<p><code>portable.ini</code>または公開データディレクトリが覆われていない場合,Qt <code>AppLocalDataLocation</code>を使用します。現在のアプリケーションマークの下では,Windowsの経路は <code>%LOCALAPPDATA%\Darkeye\Darkeye</code>です.モバイルプログラムファイルはデータベースとユーザー設定の位置を変更しません.</p>
+<p>インストール版は <code>%LOCALAPPDATA%\Programs\Darkeye</code>にデフォルトで展開され,現在のユーザが管理者許可なくインストールし,スタートメニュー,可選なデスクトップ快捷方式と,インストールされたアプリケーションのアンテナ卸載入口を提供します。</p>
+<p>標準プログラムディレクトリを直接他の場所へコピーする際には,インストールも行われず,標準モデルであり続ける.</p>
+<h2 id="_2">ポータブルモード:バージョンプログラムとデータ解読<a class="headerlink" href="#_2" title="Permanent link">&para;</a></h2>
+<p>ポータブルパケット解压後の構造は以下のとおり.例バージョン番号が説明するために使用され,実際のバージョン番号はCMakeから来ています.</p>
+<pre><code class="language-text">DarkEye/
+├── app-1.5.0/
+│   ├── Darkeye.exe
+│   ├── portable.ini        # DataDirectory=../data
+│   ├── config/             # 随版本发布的只读配置
+│   ├── avwiki/             # 当前版本使用的知识库
+│   └── ...依赖文件
+├── app-1.6.0/              # 同样包含 exe 同级 portable.ini
+└── data/
+    ├── settings.ini
+    ├── public/
+    ├── private/
+    ├── cache/
+    ├── temp/
+    └── logs/
+</code></pre>
+<p><code>portable.ini</code>は,データディレクトリを明確に指定する:</p>
+<pre><code class="language-ini">[Portable]
+DataDirectory=../data
+</code></pre>
+<p>相対の経路は ** portable.ini のディレクトリ ** に根ざし,現在の作業ディレクトリとバージョンディレクトリ名とは関係ありません.また <code>profiles/user-a</code>、 <code>../shared-data</code> またはユーザー指定の絶対な経路を記入できます.</p>
+<p>exe 同級の<code>portable.ini</code>のみをチェックし,父ディレクトリをチェックしない.各 <code>app-&lt;版本&gt;</code>はそれぞれ標識を含み,<code>../data</code>で上級データディレクトリをデフォルトで共有する;マークされた DataDirectoryのみが指定されていない場合もデフォルトで<code>../data</code>を使用します。</p>
+<p><code>Portable/DataDirectory</code>が明らかに空いているとき,または目標ディレクトリが書き込めないとき,起動し提示が失敗;システムディレクトリに戻り,別のデータベースを作成することはできません.標準のインストーラはポータブルモードとして認識される場所までインストールを拒否します。</p>
+<p>経路選択優先順位: <code>--data-dir</code> (またはテスト/ツールの構成参数) → 互換性のある <code>DARKEYE_DATA_DIR</code>環境変数 → exe 同級の <code>portable.ini</code> → システムユーザーデータディレクトリ. 環境変数の相対値はプログラムディレクトリ解析で解析; 通常は環境変数を設定していない.</p>
+<p>開始パラメータは <code>--config-dir &lt;目录&gt;</code>、<code>--avwiki-dir &lt;目录&gt;</code>、<code>--data-dir &lt;目录&gt;</code>指定,サポート <code>--参数=目录</code>・参数内の相対的な経路は起動時に作業ディレクトリで絶対的な経路に変換され;参数値が欠けているまたは空値は起動を終了します。 <code>&lt;exe目录&gt;/config</code>、<code>&lt;exe目录&gt;/avwiki</code>設定は,リソース配置のディレクトリであり,ユーザ <code>settings.ini</code> メディアは,</p>
+<p>アプリケーション管理のデータベース,配置,画像,バックアップ,JSON,日記,キャッシュおよび一時ダウンロードディレクトリは,選択されたデータディレクトリに基づいています.システムネットワークキャッシュ,オペレーティングシステムの临时ファイルおよびセキュリティ証明書の保存は完全にシステム痕跡がないことを保証しません.WebDAV証明書は現在システム証明書管理者が保存しているため,モバイルデバイスでログインする必要があります.</p>
+<h2 id="_3">アップグレードとバージョンの変更<a class="headerlink" href="#_3" title="Permanent link">&para;</a></h2>
+<p>新しいポータルバージョンは,<code>portable.ini</code>を含む <code>app-&lt;新版本&gt;</code>のみを追加し,上級の <code>data</code>全体を保持する.新しいリリースパッケージから新しいバージョンのプログラムディレクトリのみをコピー;既存のバージョンの標識が覆われていない.直接実行する対応版ディレクトリの <code>Darkeye.exe</code>です.</p>
+<p>削除されたバージョンを削除するときにのみ対応を削除します <code>app-&lt;版本&gt;</code>バックアップ時にコピーする <code>data</code>知識庫と様々なバージョンの <code>portable.ini</code>完全にオフラインのバックアップをコピーする <code>DarkEye</code> 記録</p>
+<p>同じデータ・カタログにアクセスする2つのバージョンを同時に起動しないでください. プログラム・カタログの復旧は,データベースを降低できるわけではありません.新しいバージョンがデータベースを移動する前にバックアップする必要があります.古いバージョンが新しいデータベースを読み取れるかどうかは,データベースの互換性によって異なります.</p>
+<p>スタンダードモデルとポータブルモデルの共有 <code>-update.tar.zst</code> プログラム更新パック,元のディレクトリが覆われ,外ファイルは保存され;変更されていないものが存在している <code>portable.ini</code> パッケージ配備で自动更新する <code>updater.exe</code>システム一時的なディレクトリから起動し,古い呼び出しを停止する <code>DarkEyeUpdater.exe</code>・初めて配布されたポータブルフルパッケージとインストールプログラムは自動更新パッケージとして扱われません.<a href="../cross-platform-packaging/#auto-update-release">自動更新が公開</a>。</p>
+<h2 id="_4">データの内部経路規則<a class="headerlink" href="#_4" title="Permanent link">&para;</a></h2>
+<p>新しい配置には <code>Paths/Version=2</code>. <code>Paths/Database=public/public.db</code>などの相対的な経路がデータディレクトリから解析され,絶対的な経路は元のままである. 旧配置が初めて起動すると古い<code>data/</code>前線を削除し,他の自定义的相対的な経路は原始プログラムディレクトリの下にある絶対的な経路に変換される. 移行は構成のみ調整し,外部ファイルを移動しない.</p>
+<p>知識庫は <code>--avwiki-dir</code>が指定したディレクトリを直接使用し,指定されていない場合 exe 同級の <code>avwiki</code>を使用し,データにコピーされない.編集,保存,知識庫更新の両方がそのディレクトリを操作する.代替版の前に知識庫の修正を自主的に保持する必要がある.</p>
+<p><a id="windows-packaging"></a></p>
+<h2 id="windows_1">Windows インストールとポータル版の生成方法<a class="headerlink" href="#windows_1" title="Permanent link">&para;</a></h2>
+<h3 id="1">1. 環境を準備する<a class="headerlink" href="#1" title="Permanent link">&para;</a></h3>
+<p>Windows x64で以下のツールを用意し,具体的なコンパイル環境の配置を参照 <a href="../development/">開発準備</a>：</p>
+<table>
+<thead>
+<tr>
+<th>ツール</th>
+<th>目的</th>
+<th>脚本要求</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Python 3.9+</td>
+<td>実行 <code>tools/package.py</code>、<code>tools/build.py</code></td>
+<td>通過した <code>uv</code> 仮想環境を作成し,インストールする <code>tools/requirements-packaging.txt</code> 圧縮による依存</td>
+</tr>
+<tr>
+<td>Visual Studio C++ ツールチェーン</td>
+<td>主要プログラムを編成する</td>
+<td>MSVC x64と Windows SDK;脚本が開発環境を自動ロードする</td>
+</tr>
+<tr>
+<td>CMake,Ninja,Qt,vcpkg 依存</td>
+<td>配置,構築,運用データベース部署</td>
+<td>CMake 3.25+;現在 Qt 6.12.0 MSVC 2022 64-bit キットで設定されている</td>
+</tr>
+<tr>
+<td>7-Zip</td>
+<td>運搬式圧縮包を製造・テスト</td>
+<td>パートで <code>7zz</code> / <code>7z</code> / <code>7za</code>プログラムファイルの下にある <code>7-Zip/7z.exe</code></td>
+</tr>
+<tr>
+<td>Inno Setup</td>
+<td>Windows インストールプログラムを編入する</td>
+<td><code>ISCC.exe</code>脚本をインストールして <code>tools/installer.iss</code></td>
+</tr>
+</tbody>
+</table>
+<p>端末に<code>Qt6_DIR</code>と<code>VCPKG_ROOT</code>を設定し,本機のインストール位置に応じて経路を調整します。 <code>Qt6_DIR</code>は,<code>Qt6Config.cmake</code>を含むディレクトリを指します。</p>
+<pre><code class="language-powershell">$env:VCPKG_ROOT = &quot;C:/src/vcpkg&quot;
+$env:Qt6_DIR = &quot;C:/Qt/6.12.0/msvc2022_64/lib/cmake/Qt6&quot;
+</code></pre>
+<p>Inno Setup 6.7.3 がインストールされている. <code>C:/Program Files (x86)/Inno Setup 6/</code>編集者全体の経路は <code>C:/Program Files (x86)/Inno Setup 6/ISCC.exe</code>・現在のパッケージングスクリプトは,追加配置なしで自動的にこの経路を見つけることができます. <code>out/</code> 編集者とその配備ファイルを削除する.</p>
+<p>Inno Setup コンパイラは次の順序で検索します:命令行 <code>--iscc</code>は路線を指定し,PATHの <code>ISCC</code>は,項目内の <code>out/tooling/inno/ISCC.exe</code>, <code>C:/Program Files (x86)/Inno Setup 6/ISCC.exe</code>, <code>C:/Program Files/Inno Setup 7/ISCC.exe</code>です.コンパイラが他の位置に装着するときに <code>--iscc</code>を指定します。</p>
+<h3 id="2">2. リポジトリ根ディレクトリで包装を実行する<a class="headerlink" href="#2" title="Permanent link">&para;</a></h3>
+<p>PowerShellを起動して,根の <code>CMakeLists.txt</code>と <code>tools</code>を含むリポジトリディレクトリに切り替えて実行します:</p>
+<p><code>uv</code>をインストールする必要があります)</p>
+<pre><code class="language-powershell">uv venv
+uv pip install -r tools/requirements-packaging.txt
+</code></pre>
+<p>仮想環境で動作するパッケージングスクリプトは,手動のアクティベーションを必要としません. <code>uv run</code>詳細<a href="../cross-platform-packaging/#packaging-dependencies">インタープラットフォーム依存のインストール説明書</a>。</p>
+<pre><code class="language-powershell"># 默认：编译 Release，生成便携包和安装包
+uv run python tools/package.py
+</code></pre>
+<p>脚本は <code>windows-msvc-release</code>の配置預設と <code>release</code>の設定を自動で使用し,ディレクトリを <code>build/windows-msvc-release</code>として構築します。</p>
+<p>唯一の1つが生まれる</p>
+<pre><code class="language-powershell"># 便携版：只需要 7-Zip，不需要 Inno Setup
+uv run python tools/package.py --format portable
+
+# 安装版：只需要 Inno Setup，不需要 7-Zip
+uv run python tools/package.py --format installer
+
+# 指定 Inno Setup 编译器位置
+uv run python tools/package.py --format installer --iscc &quot;C:/path/to/ISCC.exe&quot;
+</code></pre>
+<p>他の一般的な方法:</p>
+<pre><code class="language-powershell"># 已完成当前源码的 release 构建，只重新暂存、部署依赖和打包
+uv run python tools/package.py --skip-build
+
+# 清除发布构建目录并全量编译，再生成两个包
+uv run python tools/package.py --clean
+
+# 只显示步骤，不执行构建、覆盖或打包
+uv run python tools/package.py --dry-run
+</code></pre>
+<p><code>--skip-build</code> 固定読み <code>build/windows-msvc-release</code>. ソースコードまたはバージョン番号の変更後,古いプログラムを使用しないように,正常に構築し再パッケージする必要があります.</p>
+<h3 id="3">3. 作成されたファイルを取得する<a class="headerlink" href="#3" title="Permanent link">&para;</a></h3>
+<p>バージョン番号は,<code>CMakeLists.txt</code>のルーツ <code>project(Darkeye VERSION ...)</code>を自動的に読み取ります.</p>
+<table>
+<thead>
+<tr>
+<th>製品</th>
+<th>デフォルト出力位置</th>
+<th>製造ツール</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>携帯版</td>
+<td><code>out/Darkeye-&lt;版本&gt;-windows-x64-portable.7z</code></td>
+<td>7-Zip</td>
+</tr>
+<tr>
+<td>インストール版</td>
+<td><code>out/Darkeye-&lt;版本&gt;-windows-x64-setup.exe</code></td>
+<td>Inno Setup</td>
+</tr>
+</tbody>
+</table>
+<p><code>1.2.5</code>の現在のバージョンは:</p>
+<pre><code class="language-text">out/
+├── Darkeye-1.2.5-windows-x64-portable.7z
+└── Darkeye-1.2.5-windows-x64-setup.exe
+</code></pre>
+<p>**は現在ポータブル版形式は<code>.7z</code>であり,<code>.zip</code>ではない. **のインストールパッケージが生成された後に本機で自動的にインストールされません. <code>setup.exe</code>を実行するだけで快捷方式を作成し,登録項目を卸すだけです.</p>
+<p><code>DarkEye</code>のポータブルバッグ解圧後層:</p>
+<pre><code class="language-text">DarkEye/
+├── app-1.2.5/
+│   ├── portable.ini    # [Portable] DataDirectory=../data
+│   ├── Darkeye.exe
+│   └── ...依赖、只读配置和初始知识库
+└── data/              # 发布包中为空，运行后保存用户数据
+</code></pre>
+<p>2つの正式リリースパッケージは開発者のデータベース,画像,パーソナル配置または<code>seed-data</code>を含まない.標準インストールパッケージには携帯配置や標識も含まれていません. <code>resources/updater.exe</code>は本プラットフォーム提供される前にリリースされます.パッケージは自動的に更新するためのプログラム <code>tar.zst</code>とプラットフォームのリストを同時に生成します。</p>
+<h3 id="4">4. 脚本が実際に実行されるステップ<a class="headerlink" href="#4" title="Permanent link">&para;</a></h3>
+<ol>
+<li>CMakeを配置し,release主プログラムをコンパイルする.</li>
+<li><code>cmake --install</code>を実行し,プログラムとQtや第三者のDLLを <code>out/Darkeye-&lt;版本&gt;-windows-x64-install</code>に一時的に保存します。</li>
+<li>必要な書類をチェックし,携帯配置または開発機器データを標準プログラムディレクトリに混ぜることを拒否し,未使用なオペレーティング・ライブラリーやツールメーターデータを清掃します。</li>
+<li>ポータブル版が作成されたとき,同じプログラムを<code>out/Darkeye-&lt;版本&gt;-windows-x64-portable/DarkEye/app-&lt;版本&gt;</code>にコピーし, exe 同級の<code>portable.ini</code> (<code>DataDirectory=../data</code>) と上級空の<code>data</code>を作成し,7-Zip圧縮を呼び出し, <code>7z t</code>の校閲完整性を確認します。</li>
+<li>インストール版が作成されたとき,<code>ISCC.exe</code>を <code>tools/installer.iss</code>に呼び出し,標準程序の一時保存ディレクトリをパッケージして exeをインストールします。</li>
+</ol>
+<p>実行庫清掃規則は <code>tools/package.py</code>にあります: VCインストーラ,ソフトウェア OpenGL ライブラリ,SQLドライブ以外の SQL Drive,QML调整插件および <code>.qmltypes</code>ツールメーターを削除します。現在の Windows 染色は Direct3D 11 を使用し, Direct3D 12 Shader Model 6 を使用する <code>dxcompiler.dll</code>, <code>dxil.dll</code>,および無効な TUIO タッチ入力插件 <code>plugins/generic/qtuiotouchplugin.dll</code>を削除します。 Direct3D 11 コンパイルカラーの <code>d3dcompiler_47.dll</code>,および画像フォーマット,SVGアイコン,TLS,ネットワーク状態,Windows 平台,スタイル插件を保持する必要があります. その後,3D 12 Shader Model 6 または TUIO を有効にすると,同步調節規則を削除する必要があります.</p>
+<p>再包装は,相応の公開暫定保存ディレクトリと同名の製品を覆う. 携帯暫定保存ディレクトリがユーザーデータを含んでいる場合,脚本が清掃を拒否する. 日常使用は,暫定保存ディレクトリ内の程序を直接長期間実行せず,別々の位置に圧縮すべきである.</p>
+<h3 id="5-cmake-install">5. CMake Installと正式発表のパッケージ<a class="headerlink" href="#5-cmake-install" title="Permanent link">&para;</a></h3>
+<p>CMakeの配置は <code>windows-msvc-debug</code>, <code>windows-msvc-debug-tests</code>, <code>windows-msvc-release</code>, <code>windows-msvc-release-tests</code>と設定され,対応構成は <code>debug</code>, <code>debug-tests</code>, <code>release</code>, <code>release-tests</code>と設定されています.</p>
+<pre><code class="language-powershell">cmake --preset windows-msvc-release
+cmake --build --preset release --target Darkeye
+cmake --install build/windows-msvc-release --config Release
+</code></pre>
+<p>標準的な出力 <code>out/install/release</code>プログラム同級を含む <code>config/</code> そして <code>avwiki/</code>。<code>tools/package.py</code> この標準程序の配置では,インストールパッケージを包装する. <code>portable.ini</code> 高級空間のデータも開発データを複製していない.</p>
+<p>一般的な開発は作れない <code>portable.ini</code>exeの同級で作成されることもありません <code>data</code>・VS Codeの调整配置は,参数を起動してプロジェクトルーツカタログを使用する <code>config/</code>、<code>avwiki/</code> そして <code>data/</code>・直接ダブルクリックして,無標識 build ディレクトリ exe でシステムユーザーデータディレクトリを使用する.<code>tools/run.ps1</code> 3つのパラメータでプロジェクトディレクトリをデフォルトで使用する <code>-ConfigDirectory</code>、<code>-AvwikiDirectory</code>、<code>-DataDirectory</code> 単一のカバー</p>
+<h2 id="_5">古い携帯ディレクトリから移動<a class="headerlink" href="#_5" title="Permanent link">&para;</a></h2>
+<p>古いプログラムを取り出し,データをバックアップし,古いプログラムを <code>&lt;exe目录&gt;/data</code> 完全複製して新しいものに <code>DarkEye/data</code>旧バージョンの知識庫は exe等級である場合 <code>avwiki</code> 改装したものを複製して <code>DarkEye/app-&lt;版本&gt;/avwiki</code>保護されたもの <code>--avwiki-dir</code> 保存ディレクトリを指定します。 exe等級を確認する <code>portable.ini</code> 方向を向ける <code>../data</code>再び起動 <code>app-&lt;版本&gt;/Darkeye.exe</code>。</p>
+<p>旧配置が古い程序ディレクトリに依存する自定义相対的な経路を含んでいる場合,移行前に絶対的な経路に変更するか,移動後に再配置すべきである.新しいバージョンの相対的な経路は共有データディレクトリに基づいたものとする.</p>
+<h2 id="_6">フォローアッププラットフォーム移植<a class="headerlink" href="#_6" title="Permanent link">&para;</a></h2>
+<p>Qtで標準モデルデータ位置 <code>AppLocalDataLocation</code> アクセス;ポータブル配置とバージョンディレクトリ規則は Windows API―macOSに依存しない <code>.app/Contents/Resources</code> 布局とパッケージは,部署や署名に依存し,macOSで確認される必要があります.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.tabs", "navigation.sections", "navigation.expand", "search.highlight", "content.code.copy"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "\u30b3\u30d4\u30fc\u3057\u307e\u3057\u305f", "clipboard.copy": "\u30af\u30ea\u30c3\u30d7\u30dc\u30fc\u30c9\u3078\u30b3\u30d4\u30fc", "search.result.more.one": "\u3053\u306e\u30da\u30fc\u30b8\u5185\u306b\u3082\u30461\u4ef6\u898b\u3064\u304b\u308a\u307e\u3057\u305f", "search.result.more.other": "\u3053\u306e\u30da\u30fc\u30b8\u5185\u306b\u3042\u3068#\u4ef6\u898b\u3064\u304b\u308a\u307e\u3057\u305f", "search.result.none": "\u4f55\u3082\u898b\u3064\u304b\u308a\u307e\u305b\u3093\u3067\u3057\u305f", "search.result.one": "1\u4ef6\u898b\u3064\u304b\u308a\u307e\u3057\u305f", "search.result.other": "#\u4ef6\u898b\u3064\u304b\u308a\u307e\u3057\u305f", "search.result.placeholder": "\u691c\u7d22\u30ad\u30fc\u30ef\u30fc\u30c9\u3092\u5165\u529b\u3057\u3066\u304f\u3060\u3055\u3044", "search.result.term.missing": "\u691c\u7d22\u306b\u542b\u307e\u308c\u306a\u3044", "select.version": "\u30d0\u30fc\u30b8\u30e7\u30f3\u5207\u308a\u66ff\u3048"}, "version": null}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>

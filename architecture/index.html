@@ -10,13 +10,23 @@
       
       
       
+        <link rel="canonical" href="https://gty5678.github.io/darkeye/architecture/">
+      
       
         <link rel="prev" href="../security/">
       
       
-        <link rel="next" href="../doc-webpage/">
+        <link rel="next" href="../http-api/">
       
       
+        
+          <link rel="alternate" href="./" hreflang="zh">
+        
+          <link rel="alternate" href="../zh-TW/architecture/" hreflang="zh-TW">
+        
+          <link rel="alternate" href="../ja/architecture/" hreflang="ja">
+        
+          <link rel="alternate" href="../ko/architecture/" hreflang="ko">
         
       
       
@@ -143,6 +153,44 @@
       <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
     
     
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="选择当前语言">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="./" hreflang="zh" class="md-select__link">
+              简体中文
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../zh-TW/architecture/" hreflang="zh-TW" class="md-select__link">
+              繁體中文
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../ja/architecture/" hreflang="ja" class="md-select__link">
+              日本語
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../ko/architecture/" hreflang="ko" class="md-select__link">
+              한국어
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
+    
     
       
       
@@ -205,7 +253,7 @@
   
   
     <li class="md-tabs__item">
-      <a href="../develop.md" class="md-tabs__link">
+      <a href=".." class="md-tabs__link">
         
   
   
@@ -325,7 +373,7 @@
   
     
   
-  三平台编译与打包
+  双平台编译与打包
 
       </a>
     </li>
@@ -376,25 +424,6 @@
   
   
     <li class="md-tabs__item">
-      <a href="../linux-packaging/" class="md-tabs__link">
-        
-  
-  
-    
-  
-  Linux 编译与打包
-
-      </a>
-    </li>
-  
-
-      
-        
-  
-  
-  
-  
-    <li class="md-tabs__item">
       <a href="../security/" class="md-tabs__link">
         
   
@@ -423,6 +452,25 @@
     
   
   整体架构
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../http-api/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  采集 HTTP 接口
 
       </a>
     </li>
@@ -488,7 +536,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../develop.md" class="md-nav__link">
+      <a href=".." class="md-nav__link">
         
   
   
@@ -657,7 +705,7 @@
   <span class="md-ellipsis">
     
   
-    三平台编译与打包
+    双平台编译与打包
   
 
     
@@ -712,33 +760,6 @@
     
   
     macOS 编译与打包
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-    
-      
-      
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../linux-packaging/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Linux 编译与打包
   
 
     
@@ -942,6 +963,33 @@
   
 </nav>
       
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../http-api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    采集 HTTP 接口
+  
+
+    
+  </span>
+  
+  
+
+      </a>
     </li>
   
 
@@ -1159,13 +1207,16 @@
         ├── libs/ui ──────────────── 页面、编辑器、对话框和导航
         ├── libs/darkeye_ui ──────── 主题、布局、通用视觉组件
         │
-        ├── libs/services ────────── 采集持久化、同步、翻译、更新、视频库维护
+        ├── libs/bridge ──────────── 桌面本地 HTTP API
+        ├── libs/services ────────── 采集客户端与调度、采集持久化、同步、翻译、更新、视频库维护
         ├── libs/graph_view ──────── 关系图视图、仿真和 QRhi 渲染
         │        └── libs/graph ──── 图数据、仓储和图会话
         │
         ├── libs/database ────────── SQLite、仓储、备份、维护和 WebDAV
-        ├── libs/settings ────────── 路径与持久化设置
-        └── libs/core ────────────── 领域模型、日志、采集、HTTP API、通用工具
+        ├── libs/domain ──────────── 领域模型与番号解析
+        ├── libs/resources ───────── 共享 Qt 资源与初始化
+        ├── libs/gui_utils ───────── 图像、颜色与媒体工具
+        └── libs/infra ───────────── 路径、持久化设置、日志与基础工具，仅依赖 Qt Core
 </code></pre>
 <p><code>libs/darkeye_ui</code> 是可复用的设计系统；<code>libs/ui</code> 负责 DarkEye 的业务页面。
 <code>libs/graph</code> 不依赖渲染器，<code>libs/graph_view</code> 将图会话适配到 Qt 图形视图，便于单独测试
@@ -1181,7 +1232,7 @@
 </ol>
 <p>程序退出时会停止本地 API、Collector 和受管理的 <code>llama-server</code>，再关闭日志服务。</p>
 <h2 id="_4">桌面界面与功能入口<a class="headerlink" href="#_4" title="Permanent link">&para;</a></h2>
-<p><code>MainWindow</code> 使用侧栏和 <code>QStackedWidget</code> 管理页面，并按需创建具体页面。当前主入口包括：</p>
+<p><code>MainWindow</code> 使用可分屏的工作区管理标签，按需创建页面。Ctrl/Cmd+P 打开命令面板。</p>
 <table>
 <thead>
 <tr>
@@ -1191,11 +1242,11 @@
 </thead>
 <tbody>
 <tr>
-<td>首页、仪表盘</td>
-<td>首页内容和数据库概览。</td>
+<td>作品展厅</td>
+<td>以实体店货架的方式陈列随机抽取的作品封面。</td>
 </tr>
 <tr>
-<td>作品</td>
+<td>平铺浏览</td>
 <td><code>WorkPage</code>：作品浏览、条件检索、详情与编辑跳转。</td>
 </tr>
 <tr>
@@ -1204,22 +1255,22 @@
 </tr>
 <tr>
 <td>管理</td>
-<td>作品录入、标签/制作商/厂牌/系列管理、批处理、汇总查询、回收站。</td>
+<td>作品录入、标签/片商/厂牌/系列管理、批处理、资料汇总、回收站。</td>
 </tr>
 <tr>
-<td>统计</td>
-<td>私人数据记录与统计图表。</td>
+<td>库藏概览、最喜欢的女优、个人记录热力图、统计</td>
+<td>库藏数量、个人偏好、个人记录和统计图表。</td>
 </tr>
 <tr>
 <td>关系图</td>
 <td><code>ForceDirectPage</code>：作品/人物关联浏览。</td>
 </tr>
 <tr>
-<td>书架、剧照</td>
+<td>DVD 浏览、剧照</td>
 <td>拟物书架、作品详情和剧照浏览。</td>
 </tr>
 <tr>
-<td>通知</td>
+<td>采集任务</td>
 <td><code>InboxPage</code>：采集队列状态与处理。</td>
 </tr>
 <tr>
@@ -1242,9 +1293,9 @@ LocalApiServer ── Qt 信号 ──► MainWindow / CrawlerScheduler
                                       ▼
                        CrawlerPersistenceService ──► SQLite 与图片资源
 </code></pre>
-<p><code>LocalApiServer</code> 只转发本地采集事件，不在 HTTP 处理器内执行长时间任务。<code>CrawlerScheduler</code>
-负责排队、暂停、取消、失败状态与完成回调；<code>CollectorClient</code> 通过网络请求与外部信息补充器通信。
-Collector 是可选的独立程序，仓库不包含其实现或构建方式。</p>
+<p><code>LocalApiServer</code> 提供本地查重、采集提交和扩展通知。<code>CrawlerScheduler</code> 负责排队、暂停、取消及处理执行结果。
+<code>CollectorClient</code> 按配置调用外部信息补充器，默认使用独立运行的 Mosaic Bridge（<code>jav-server</code>）。
+请求参数、响应和端口见<a href="../http-api/">采集 HTTP 接口</a>。</p>
 <p>数据库由 <code>DatabaseManager</code> 管理公共和私有连接。领域仓储覆盖作品、人物、统计、引用和私有数据；
 数据库模块同时提供事务、架构脚本、快照、维护、CSV 和 WebDAV 备份服务。运行数据路径全部由
 <code>settings::Paths</code> 解析，默认相对于可执行程序目录。</p>

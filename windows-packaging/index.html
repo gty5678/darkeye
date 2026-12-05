@@ -10,6 +10,8 @@
       
       
       
+        <link rel="canonical" href="https://gty5678.github.io/darkeye/windows-packaging/">
+      
       
         <link rel="prev" href="../cross-platform-packaging/">
       
@@ -17,6 +19,14 @@
         <link rel="next" href="../macos-packaging/">
       
       
+        
+          <link rel="alternate" href="./" hreflang="zh">
+        
+          <link rel="alternate" href="../zh-TW/windows-packaging/" hreflang="zh-TW">
+        
+          <link rel="alternate" href="../ja/windows-packaging/" hreflang="ja">
+        
+          <link rel="alternate" href="../ko/windows-packaging/" hreflang="ko">
         
       
       
@@ -143,6 +153,44 @@
       <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
     
     
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="选择当前语言">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="./" hreflang="zh" class="md-select__link">
+              简体中文
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../zh-TW/windows-packaging/" hreflang="zh-TW" class="md-select__link">
+              繁體中文
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../ja/windows-packaging/" hreflang="ja" class="md-select__link">
+              日本語
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../ko/windows-packaging/" hreflang="ko" class="md-select__link">
+              한국어
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
+    
     
       
       
@@ -205,7 +253,7 @@
   
   
     <li class="md-tabs__item">
-      <a href="../develop.md" class="md-tabs__link">
+      <a href=".." class="md-tabs__link">
         
   
   
@@ -325,7 +373,7 @@
   
     
   
-  三平台编译与打包
+  双平台编译与打包
 
       </a>
     </li>
@@ -378,25 +426,6 @@
   
   
     <li class="md-tabs__item">
-      <a href="../linux-packaging/" class="md-tabs__link">
-        
-  
-  
-    
-  
-  Linux 编译与打包
-
-      </a>
-    </li>
-  
-
-      
-        
-  
-  
-  
-  
-    <li class="md-tabs__item">
       <a href="../security/" class="md-tabs__link">
         
   
@@ -423,6 +452,25 @@
     
   
   整体架构
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../http-api/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  采集 HTTP 接口
 
       </a>
     </li>
@@ -488,7 +536,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../develop.md" class="md-nav__link">
+      <a href=".." class="md-nav__link">
         
   
   
@@ -657,7 +705,7 @@
   <span class="md-ellipsis">
     
   
-    三平台编译与打包
+    双平台编译与打包
   
 
     
@@ -916,33 +964,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../linux-packaging/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Linux 编译与打包
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-    
-      
-      
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../security/" class="md-nav__link">
         
   
@@ -978,6 +999,33 @@
     
   
     整体架构
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../http-api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    采集 HTTP 接口
   
 
     
@@ -1236,7 +1284,7 @@ DataDirectory=../data
 <p>新便携版本只增加包含 <code>portable.ini</code> 的 <code>app-&lt;新版本&gt;</code>，保留整个上级 <code>data</code>。从新发布包中只复制新版本的程序目录；已有版本的标记不覆盖。直接运行对应版本目录中的 <code>Darkeye.exe</code> 即可。</p>
 <p>删除不再使用的版本时只删除对应 <code>app-&lt;版本&gt;</code>；备份时复制 <code>data</code>、知识库以及各版本的 <code>portable.ini</code>，完整离线备份可复制整个 <code>DarkEye</code> 目录。</p>
 <p>不要同时启动两个版本访问同一数据目录。程序目录可回退并不代表数据库可以降级；新版本迁移数据库前应备份，旧版是否能读取新数据库取决于数据库兼容性。</p>
-<p>标准模式和便携模式共用 <code>-update.tar.zst</code> 程序更新包，原目录递归覆盖，包外文件保留；不修改已有 <code>portable.ini</code> 或用户数据。自动更新使用随包部署的 <code>updater.exe</code>，从系统临时目录启动，不再调用旧的 <code>DarkEyeUpdater.exe</code>。首次分发的便携完整包和安装程序不作为自动更新包。发布步骤见<a href="../cross-platform-packaging/#自动更新发布">自动更新发布</a>。</p>
+<p>标准模式和便携模式共用 <code>-update.tar.zst</code> 程序更新包，原目录递归覆盖，包外文件保留；不修改已有 <code>portable.ini</code> 或用户数据。自动更新使用随包部署的 <code>updater.exe</code>，从系统临时目录启动，不再调用旧的 <code>DarkEyeUpdater.exe</code>。首次分发的便携完整包和安装程序不作为自动更新包。发布步骤见<a href="../cross-platform-packaging/#auto-update-release">自动更新发布</a>。</p>
 <h2 id="_4">数据内部路径规则<a class="headerlink" href="#_4" title="Permanent link">&para;</a></h2>
 <p>新配置包含 <code>Paths/Version=2</code>。<code>Paths/Database=public/public.db</code> 等相对路径从数据目录解析；绝对路径保持原样。旧配置第一次启动时去掉旧的 <code>data/</code> 前缀，其他自定义相对路径转换成原程序目录下的绝对路径。迁移只调整配置，不移动外部文件。</p>
 <p>知识库直接使用 <code>--avwiki-dir</code> 指定的目录，未指定时使用 exe 同级 <code>avwiki</code>，不复制到 data。编辑、保存和知识库更新都操作该目录；更换版本前需要自行保留知识库修改。</p>
@@ -1280,8 +1328,9 @@ DataDirectory=../data
 </tr>
 </tbody>
 </table>
-<p>Windows 预设固定使用 <code>C:/Qt/6.12.0/msvc2022_64/lib/cmake/Qt6</code>；Qt 安装在其他位置时请修改预设或通过 CMake 的 <code>-DQt6_DIR=...</code> 覆盖。先在终端设置 <code>VCPKG_ROOT</code>，例如：</p>
+<p>在终端中设置 <code>Qt6_DIR</code> 和 <code>VCPKG_ROOT</code>，并按本机安装位置调整路径。<code>Qt6_DIR</code> 指向包含 <code>Qt6Config.cmake</code> 的目录。</p>
 <pre><code class="language-powershell">$env:VCPKG_ROOT = &quot;C:/src/vcpkg&quot;
+$env:Qt6_DIR = &quot;C:/Qt/6.12.0/msvc2022_64/lib/cmake/Qt6&quot;
 </code></pre>
 <p>本机已安装 Inno Setup 6.7.3，安装目录为 <code>C:/Program Files (x86)/Inno Setup 6/</code>，编译器完整路径为 <code>C:/Program Files (x86)/Inno Setup 6/ISCC.exe</code>。当前打包脚本可以自动找到该路径，无需额外配置。建议将 Inno Setup 安装在项目外的固定目录，避免清理 <code>out/</code> 时一并删除编译器及其配套文件。</p>
 <p>Inno Setup 编译器按以下顺序查找：命令行 <code>--iscc</code> 指定路径、PATH 中的 <code>ISCC</code>、项目内 <code>out/tooling/inno/ISCC.exe</code>、<code>C:/Program Files (x86)/Inno Setup 6/ISCC.exe</code>、<code>C:/Program Files/Inno Setup 7/ISCC.exe</code>。编译器装在其他位置时使用 <code>--iscc</code> 指定。</p>
@@ -1291,30 +1340,30 @@ DataDirectory=../data
 <pre><code class="language-powershell">uv venv
 uv pip install -r tools/requirements-packaging.txt
 </code></pre>
-<p>使用虚拟环境运行打包脚本，无需手动激活。后续示例同样使用 <code>uv run --no-project</code>，详见<a href="../cross-platform-packaging/#使用-uv-安装打包依赖">跨平台依赖安装说明</a>。</p>
+<p>使用虚拟环境运行打包脚本，无需手动激活。后续示例同样使用 <code>uv run</code>，详见<a href="../cross-platform-packaging/#packaging-dependencies">跨平台依赖安装说明</a>。</p>
 <pre><code class="language-powershell"># 默认：编译 Release，生成便携包和安装包
-uv run --no-project python tools/package.py
+uv run python tools/package.py
 </code></pre>
 <p>脚本自动使用 <code>windows-msvc-release</code> 配置预设和 <code>release</code> 构建预设，构建目录为 <code>build/windows-msvc-release</code>。默认增量编译，不会每次清空整个构建目录。</p>
 <p>只生成其中一种：</p>
 <pre><code class="language-powershell"># 便携版：只需要 7-Zip，不需要 Inno Setup
-uv run --no-project python tools/package.py --format portable
+uv run python tools/package.py --format portable
 
 # 安装版：只需要 Inno Setup，不需要 7-Zip
-uv run --no-project python tools/package.py --format installer
+uv run python tools/package.py --format installer
 
 # 指定 Inno Setup 编译器位置
-uv run --no-project python tools/package.py --format installer --iscc &quot;C:/path/to/ISCC.exe&quot;
+uv run python tools/package.py --format installer --iscc &quot;C:/path/to/ISCC.exe&quot;
 </code></pre>
 <p>其他常用方式：</p>
 <pre><code class="language-powershell"># 已完成当前源码的 release 构建，只重新暂存、部署依赖和打包
-uv run --no-project python tools/package.py --skip-build
+uv run python tools/package.py --skip-build
 
 # 清除发布构建目录并全量编译，再生成两个包
-uv run --no-project python tools/package.py --clean
+uv run python tools/package.py --clean
 
 # 只显示步骤，不执行构建、覆盖或打包
-uv run --no-project python tools/package.py --dry-run
+uv run python tools/package.py --dry-run
 </code></pre>
 <p><code>--skip-build</code> 固定读取 <code>build/windows-msvc-release</code>。源码或版本号修改后，应先正常构建再打包，避免使用旧程序。</p>
 <h3 id="3">3. 获取生成的文件<a class="headerlink" href="#3" title="Permanent link">&para;</a></h3>
@@ -1354,7 +1403,7 @@ uv run --no-project python tools/package.py --dry-run
 │   └── ...依赖、只读配置和初始知识库
 └── data/              # 发布包中为空，运行后保存用户数据
 </code></pre>
-<p>两种正式发布包均不包含开发机的数据库、图片、个人配置或 <code>seed-data</code>。标准安装包也不含便携配置或标记。发布前须提供本平台的 <code>resources/updater.exe</code>；打包同时生成用于自动更新的程序 ZIP 和平台清单。</p>
+<p>两种正式发布包均不包含开发机的数据库、图片、个人配置或 <code>seed-data</code>。标准安装包也不含便携配置或标记。发布前须提供本平台的 <code>resources/updater.exe</code>。打包同时生成用于自动更新的程序 <code>tar.zst</code> 和平台清单。</p>
 <h3 id="4">4. 脚本实际执行的步骤<a class="headerlink" href="#4" title="Permanent link">&para;</a></h3>
 <ol>
 <li>用 CMake 配置、编译 Release 主程序。</li>
@@ -1372,12 +1421,12 @@ cmake --build --preset release --target Darkeye
 cmake --install build/windows-msvc-release --config Release
 </code></pre>
 <p>默认输出到 <code>out/install/release</code>，程序同级包含 <code>config/</code> 和 <code>avwiki/</code>。<code>tools/package.py</code> 在此标准程序布局上封装安装包；生成便携包时再增加 exe 同级的 <code>portable.ini</code> 和上级空 data，均不复制开发数据。</p>
-<p>普通开发构建不生成 <code>portable.ini</code>，也不在 exe 同级创建 <code>data</code>。Visual Studio 的普通调试目标通过三个启动参数使用项目根目录的 config、avwiki、data；Install 目标不传参数。直接双击无标记的 build 目录 exe 时使用系统用户数据目录。<code>tools/run.ps1</code> 也默认通过三个参数使用项目目录，支持 <code>-ConfigDirectory</code>、<code>-AvwikiDirectory</code>、<code>-DataDirectory</code> 单独覆盖。</p>
+<p>普通开发构建不生成 <code>portable.ini</code>，也不在 exe 同级创建 <code>data</code>。VS Code 的调试配置通过启动参数使用项目根目录的 <code>config/</code>、<code>avwiki/</code> 和 <code>data/</code>。直接双击无标记的 build 目录 exe 时使用系统用户数据目录。<code>tools/run.ps1</code> 也默认通过三个参数使用项目目录，支持 <code>-ConfigDirectory</code>、<code>-AvwikiDirectory</code>、<code>-DataDirectory</code> 单独覆盖。</p>
 <h2 id="_5">从旧便携目录迁移<a class="headerlink" href="#_5" title="Permanent link">&para;</a></h2>
 <p>退出旧程序并备份数据，把旧 <code>&lt;exe目录&gt;/data</code> 整体复制到新 <code>DarkEye/data</code>。若旧版知识库尚在 exe 同级 <code>avwiki</code> 且含有修改，把它复制到 <code>DarkEye/app-&lt;版本&gt;/avwiki</code>，或通过 <code>--avwiki-dir</code> 指定保留目录。确认 exe 同级 <code>portable.ini</code> 指向 <code>../data</code>，再启动 <code>app-&lt;版本&gt;/Darkeye.exe</code>。</p>
 <p>如果旧配置包含依赖旧程序目录的自定义相对路径，应在迁移前改为绝对路径，或迁移后重新配置。新版本的相对路径都应基于共享数据目录。</p>
 <h2 id="_6">后续平台移植<a class="headerlink" href="#_6" title="Permanent link">&para;</a></h2>
-<p>标准模式数据位置通过 Qt <code>AppLocalDataLocation</code> 获取；便携配置与版本目录规则不依赖 Windows API。Linux 的共享资源布局、macOS 的 <code>.app/Contents/Resources</code> 布局，以及对应平台的包、依赖部署和签名，仍需在目标系统验证。</p>
+<p>标准模式数据位置通过 Qt <code>AppLocalDataLocation</code> 获取；便携配置与版本目录规则不依赖 Windows API。macOS 的 <code>.app/Contents/Resources</code> 布局及其包、依赖部署和签名，仍需在 macOS 验证。</p>
 
 
 

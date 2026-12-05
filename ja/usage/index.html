@@ -1,0 +1,1963 @@
+
+<!doctype html>
+<html lang="ja" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="DarkEye C++ documentation">
+      
+      
+      
+        <link rel="canonical" href="https://gty5678.github.io/darkeye/ja/usage/">
+      
+      
+        <link rel="prev" href="../">
+      
+      
+        <link rel="next" href="../CHANGELOG/">
+      
+      
+        
+          <link rel="alternate" href="../../usage/" hreflang="zh">
+        
+          <link rel="alternate" href="../../zh-TW/usage/" hreflang="zh-TW">
+        
+          <link rel="alternate" href="./" hreflang="ja">
+        
+          <link rel="alternate" href="../../ko/usage/" hreflang="ko">
+        
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.1">
+    
+    
+      
+        <title>はじめに - DarkEye</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="blue" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#_1" class="md-skip">
+          コンテンツにスキップ
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="ヘッダー">
+    <a href="../" title="DarkEye" class="md-header__button md-logo" aria-label="DarkEye" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            DarkEye
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              はじめに
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="default" data-md-color-primary="blue" data-md-color-accent="indigo"  aria-hidden="true"  type="radio" name="__palette" id="__palette_0">
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="slate" data-md-color-primary="black" data-md-color-accent="lime"  aria-label="ダークモードに切り替える"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="ダークモードに切り替える" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m17.75 4.09-2.53 1.94.91 3.06-2.63-1.81-2.63 1.81.91-3.06-2.53-1.94L12.44 4l1.06-3 1.06 3zm3.5 6.91-1.64 1.25.59 1.98-1.7-1.17-1.7 1.17.59-1.98L15.75 11l2.06-.05L18.5 9l.69 1.95zm-2.28 4.95c.83-.08 1.72 1.1 1.19 1.85-.32.45-.66.87-1.08 1.27C15.17 23 8.84 23 4.94 19.07c-3.91-3.9-3.91-10.24 0-14.14.4-.4.82-.76 1.27-1.08.75-.53 1.93.36 1.85 1.19-.27 2.86.69 5.83 2.89 8.02a9.96 9.96 0 0 0 8.02 2.89m-1.64 2.02a12.08 12.08 0 0 1-7.8-3.47c-2.17-2.19-3.33-5-3.49-7.82-2.81 3.14-2.7 7.96.31 10.98 3.02 3.01 7.84 3.12 10.98.31"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="言語切り替え">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="../../usage/" hreflang="zh" class="md-select__link">
+              简体中文
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../../zh-TW/usage/" hreflang="zh-TW" class="md-select__link">
+              繁體中文
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="./" hreflang="ja" class="md-select__link">
+              日本語
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../../ko/usage/" hreflang="ko" class="md-select__link">
+              한국어
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="検索" placeholder="検索" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="検索">
+        
+        <button type="reset" class="md-search__icon md-icon" title="クリア" aria-label="クリア" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            検索を初期化
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+            
+<nav class="md-tabs" aria-label="タブ" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../" class="md-tabs__link">
+        
+  
+  
+    
+  
+  C++ 版の概要
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    <li class="md-tabs__item md-tabs__item--active">
+      <a href="./" class="md-tabs__link">
+        
+  
+  
+    
+  
+  はじめに
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../CHANGELOG/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  更新履歴
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../faq/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  よくある質問
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../settings/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  アプリの設定
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../development/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  開発環境の準備
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../cross-platform-packaging/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  両プラットフォームのビルドとパッケージ化
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../windows-packaging/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Windows のビルドとパッケージ化
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../macos-packaging/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  macOS のビルドとパッケージ化
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../security/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  データの安全性
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../architecture/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  全体アーキテクチャ
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../http-api/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  収集用 HTTP API
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../doc-webpage/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  ドキュメントサイト
+
+      </a>
+    </li>
+  
+
+      
+    </ul>
+  </div>
+</nav>
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="ナビゲーション" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../" title="DarkEye" class="md-nav__button md-logo" aria-label="DarkEye" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    DarkEye
+  </label>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    C++ 版の概要
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    はじめに
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    はじめに
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="目次">
+  
+  
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目次
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        アプリのダウンロード
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ブリッジとブラウザ拡張機能のインストール
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="ブリッジとブラウザ拡張機能のインストール">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ブリッジの起動
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#firefox" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Firefox 拡張機能
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#chrome" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Chrome 拡張機能
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#edge" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Edge 拡張機能
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        新しい作品情報を追加する
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="新しい作品情報を追加する">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        方法 1：ブラウザ拡張機能から取り込む（推奨）
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        方法 2：ローカル動画を品番から識別する
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_7" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        方法 3：品番を手動で登録する
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#mdcz-nfo" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        mdcz nfo ファイルを輸入する
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#jedio-nfo" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Jedio NFO ファイルを輸入する
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#jvedio" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Jvedioからデータを転送
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_8" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        作品の情報は不完全ですか?
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_9" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        速やかに欠けている情報を補うにはどうすればいいのか?
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_10" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        作品の情報をどのように変更するか
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_11" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        女性のメッセージの変更は?
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_12" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        女生はグレーですか?
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_13" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        男は灰?
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_14" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        パーソナライズされた外部リンク
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#llm" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        LLM を使った翻訳
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="LLM を使った翻訳">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#api" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        外部 API を使う
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_15" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ローカルで実行する（推奨）
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="ローカルで実行する（推奨）">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#llamacpp" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        llama.cpp
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_16" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        データのバックアップ
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="データのバックアップ">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#webdav-windows" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        WebDAV クラウドバックアップ（Windows）
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../CHANGELOG/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    更新履歴
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../faq/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    よくある質問
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../settings/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    アプリの設定
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../development/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    開発環境の準備
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../cross-platform-packaging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    両プラットフォームのビルドとパッケージ化
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../windows-packaging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Windows のビルドとパッケージ化
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../macos-packaging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    macOS のビルドとパッケージ化
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../security/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    データの安全性
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    全体アーキテクチャ
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../http-api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    収集用 HTTP API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../doc-webpage/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ドキュメントサイト
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="目次">
+  
+  
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目次
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        アプリのダウンロード
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ブリッジとブラウザ拡張機能のインストール
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="ブリッジとブラウザ拡張機能のインストール">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ブリッジの起動
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#firefox" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Firefox 拡張機能
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#chrome" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Chrome 拡張機能
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#edge" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Edge 拡張機能
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        新しい作品情報を追加する
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="新しい作品情報を追加する">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        方法 1：ブラウザ拡張機能から取り込む（推奨）
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        方法 2：ローカル動画を品番から識別する
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_7" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        方法 3：品番を手動で登録する
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#mdcz-nfo" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        mdcz nfo ファイルを輸入する
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#jedio-nfo" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Jedio NFO ファイルを輸入する
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#jvedio" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Jvedioからデータを転送
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_8" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        作品の情報は不完全ですか?
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_9" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        速やかに欠けている情報を補うにはどうすればいいのか?
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_10" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        作品の情報をどのように変更するか
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_11" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        女性のメッセージの変更は?
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_12" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        女生はグレーですか?
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_13" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        男は灰?
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_14" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        パーソナライズされた外部リンク
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#llm" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        LLM を使った翻訳
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="LLM を使った翻訳">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#api" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        外部 API を使う
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_15" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ローカルで実行する（推奨）
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="ローカルで実行する（推奨）">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#llamacpp" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        llama.cpp
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_16" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        データのバックアップ
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="データのバックアップ">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#webdav-windows" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        WebDAV クラウドバックアップ（Windows）
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+
+  <h1>はじめに</h1>
+
+<h2 id="_1">アプリのダウンロード<a class="headerlink" href="#_1" title="Permanent link">&para;</a></h2>
+<p><img alt="アプリのダウンロード" src="../../assets/%E4%B8%8B%E8%BD%BD%E8%BD%AF%E4%BB%B6.JPG" /></p>
+<p>ページ下部にあるブラウザ拡張機能もダウンロードします。</p>
+<h2 id="_2">ブリッジとブラウザ拡張機能のインストール<a class="headerlink" href="#_2" title="Permanent link">&para;</a></h2>
+<h3 id="_3">ブリッジの起動<a class="headerlink" href="#_3" title="Permanent link">&para;</a></h3>
+<p><img alt="" src="../../assets/mosic.jpg" /></p>
+<p>ダウンロードしたブリッジを指定し、自動起動をオンにします。</p>
+<p>ここでは、解凍済みの拡張機能をローカルで読み込む手順を説明します。ストアのアカウントは不要です。3 種類のブラウザすべてにインストールできます。ページが重複して開かないよう、自動収集は 1 種類のブラウザだけで有効にしてください。</p>
+<h3 id="firefox">Firefox 拡張機能<a class="headerlink" href="#firefox" title="Permanent link">&para;</a></h3>
+<ol>
+<li>Firefox を開き、アドレスバーに <code>about:debugging#/runtime/this-firefox</code> と入力します。</li>
+<li><strong>一時的なアドオンを読み込む</strong>（Load Temporary Add-on）をクリックします。</li>
+<li>ファイル選択ダイアログで、リポジトリ内の <code>extensions/firefox_capture/manifest.json</code> を選んで開きます。</li>
+<li>右上に <code>DarkEye Capture</code> のアイコンが表示されれば読み込み完了です。</li>
+<li>アイコンが表示されていることを確認します。</li>
+<li>ブラウザを終了または再起動した後は、拡張機能を再度読み込んでください。</li>
+</ol>
+<p><img alt="" src="../../assets/firefox.JPG" />
+<img alt="" src="../../assets/choosefile_firefox.JPG" /></p>
+<h3 id="chrome">Chrome 拡張機能<a class="headerlink" href="#chrome" title="Permanent link">&para;</a></h3>
+<ol>
+<li>Chrome を開き、アドレスバーに <code>chrome://extensions/</code> と入力します。</li>
+<li>右上にある <strong>デベロッパー モード</strong> をオンにします。</li>
+<li><strong>パッケージ化されていない拡張機能を読み込む</strong>（Load unpacked）をクリックします。</li>
+<li>ダイアログで <code>extensions/chrome_capture</code> フォルダーを選びます。</li>
+<li>拡張機能の一覧で、次の項目を確認します。</li>
+<li><code>DarkEye Capture</code> が表示され、有効になっています。</li>
+<li><strong>詳細</strong>を開いて実行状態を確認します。<ul>
+<li>バックグラウンドページの種類は <em>Service Worker</em> です。</li>
+<li>アプリから自動収集の指示を受け取るための Offscreen ドキュメントが実行されています。</li>
+</ul>
+</li>
+</ol>
+<p><img alt="" src="../../assets/chrome.JPG" />
+<img alt="" src="../../assets/choosefile.JPG" /></p>
+<h3 id="edge">Edge 拡張機能<a class="headerlink" href="#edge" title="Permanent link">&para;</a></h3>
+<p>Edge は Chromium ベースなので、<code>extensions/chrome_capture</code> フォルダーをそのまま使えます。</p>
+<ol>
+<li>Edge を開き、アドレスバーに <code>edge://extensions/</code> と入力します。</li>
+<li>左下にある <strong>開発者モード</strong>（Developer mode）をオンにします。</li>
+<li><strong>展開して読み込み</strong>（Load unpacked）をクリックします。</li>
+<li>ダイアログで <code>extensions/chrome_capture</code> フォルダーを選びます。</li>
+<li>拡張機能の一覧で <code>DarkEye Capture</code> が有効になっていることを確認します。</li>
+</ol>
+<blockquote>
+<p>自動収集に使うブラウザを 1 つ選んでください。
+- Firefox を使う場合は、Chrome と Edge 側の <code>DarkEye Capture</code> を無効にします。
+- Chrome または Edge を使う場合は、Firefox のアドオン管理から <code>DarkEye Capture</code> を無効にします。</p>
+</blockquote>
+<p><img alt="" src="../../assets/edge.JPG" />
+<img alt="" src="../../assets/choosefile.JPG" /></p>
+<h2 id="_4">新しい作品情報を追加する<a class="headerlink" href="#_4" title="Permanent link">&para;</a></h2>
+<p>主な方法は 3 つあります。最初はブラウザ拡張機能を使う方法がおすすめです。</p>
+<h3 id="_5">方法 1：ブラウザ拡張機能から取り込む（推奨）<a class="headerlink" href="#_5" title="Permanent link">&para;</a></h3>
+<p>普段 javdb、javlibrary、javtxt などで作品を探す場合に適しています。</p>
+<p>DarkEye を起動し、前の節に沿って Firefox 拡張機能を読み込みます。Firefox で対応サイトのいずれかを開きます。以下は javdb の例です。</p>
+<p><img alt="" src="../../assets/javdb.JPG" /></p>
+<p>登録したい作品の詳細ページを開きます。</p>
+<p><img alt="" src="../../assets/javdb_detail.JPG" /></p>
+<p>拡張機能とアプリが動作していれば、作品ページにコレクション追加ボタンが表示されます。クリックするとメタデータの取得が始まり、ローカルデータベースに保存されます。</p>
+<p>取得中はブラウザで javlibrary が開きます。Cloudflare の確認画面が表示された場合は、画面に従って手動で確認を完了します。取得項目には公開日、監督、中国語と日本語のタイトル、あらすじ、出演者、タグ、カバーなどがあります。</p>
+<h3 id="_6">方法 2：ローカル動画を品番から識別する<a class="headerlink" href="#_6" title="Permanent link">&para;</a></h3>
+<p>すでに動画ファイルを持っていて、品番を自動で特定して登録したい場合に適しています。</p>
+<ol>
+<li>DarkEye で <strong>設定 → 動画</strong> を開きます。</li>
+<li>動画を保存しているフォルダーを追加します。複数のフォルダーを指定できます。</li>
+<li>パス一覧の下にある、ローカル動画をスキャンして品番を抽出・登録するボタンをクリックします。</li>
+</ol>
+<p><img alt="" src="../../assets/%E6%89%AB%E6%8F%8F%E8%A7%86%E9%A2%91.jpg" /></p>
+<p>指定したフォルダーをスキャンし、ファイル名から品番を抽出します。識別した品番は取得キューに追加され、オンラインの情報で補完されます。リクエストは約 20 秒に 1 回送信されます。</p>
+<p>連続して多数の作品を取得すると、サイト側のアクセス制限に達することがあります。大量のファイルを処理するときは、何回かに分けてください。</p>
+<p>自動識別の結果を確認するには、作品一覧で品番を右クリックし、編集画面で必要な項目を修正してください。</p>
+<h3 id="_7">方法 3：品番を手動で登録する<a class="headerlink" href="#_7" title="Permanent link">&para;</a></h3>
+<p>品番を控えておきたい場合や、特定の作品を追加したい場合に使います。アプリ内で W キーを押すと、作品の一括登録・補完ウィンドウが開きます。</p>
+<p><img alt="" src="../../assets/add_work.JPG" /></p>
+<p>品番を大文字で入力して追加すると、スクレイパーが情報を自動で補完します。</p>
+<h3 id="mdcz-nfo">mdcz nfo ファイルを輸入する<a class="headerlink" href="#mdcz-nfo" title="Permanent link">&para;</a></h3>
+<p><img alt="" src="../../assets/mdcznfo%E5%AF%BC%E5%85%A5.jpg" />
+設定されたこのインターフェースでは,ビデオアドレスを追加し,スキャンインポートを実行できます.</p>
+<h3 id="jedio-nfo">Jedio NFO ファイルを輸入する<a class="headerlink" href="#jedio-nfo" title="Permanent link">&para;</a></h3>
+<p>標準NFOファイル形式参照 https://kodi.wiki/view/NFO_files/Templates 中の映画</p>
+<p>この例は,nfoの形式を次のように示します</p>
+<pre><code>&lt;?xml version=&quot;1.0&quot; encoding=&quot;UTF-8&quot; standalone=&quot;yes&quot;?&gt;
+&lt;movie&gt;
+  &lt;source&gt;https://javdb.com/v/zkAxQ&lt;/source&gt;
+  &lt;plot&gt;
+  &lt;/plot&gt;
+  &lt;title&gt;神回！神回！！神回！！！…ハリウッドか！って位の世界観！！！雨のネオン街を颯爽と歩く謎のフルフェイス全身ラバー美女！！！…ブレードランナーか！！！これが激レアなんです！！！そしてこんな格好で外歩く様な女はアッチ(セックス)の方もスゲーに決まってるんです！！！年初めにこんな〝どエロい〟女見たらもぉ普通のAV見れなくなっちゃうから気をつけて！！！マジ半端ないエロさです！！！：夜の巷を徘徊する〝激レア素人〟！！ 11&lt;/title&gt;
+  &lt;director&gt;
+  &lt;/director&gt;
+  &lt;rating&gt;0&lt;/rating&gt;
+  &lt;criticrating&gt;
+  &lt;/criticrating&gt;
+  &lt;year&gt;2019&lt;/year&gt;
+  &lt;mpaa&gt;
+  &lt;/mpaa&gt;
+  &lt;customrating&gt;
+  &lt;/customrating&gt;
+  &lt;countrycode&gt;
+  &lt;/countrycode&gt;
+  &lt;premiered&gt;2019-01-03&lt;/premiered&gt;
+  &lt;release&gt;2019-01-03&lt;/release&gt;
+  &lt;runtime&gt;94&lt;/runtime&gt;
+  &lt;country&gt;
+  &lt;/country&gt;
+  &lt;studio&gt;プレステージプレミアム(PRESTIGE PREMIUM)&lt;/studio&gt;
+  &lt;id&gt;MIUM-359&lt;/id&gt;
+  &lt;num&gt;MIUM-359&lt;/num&gt;
+  &lt;genre&gt;HDTV&lt;/genre&gt;
+  &lt;genre&gt;苗條&lt;/genre&gt;
+  &lt;genre&gt;蕩婦&lt;/genre&gt;
+  &lt;genre&gt;巨乳&lt;/genre&gt;
+  &lt;genre&gt;美臀&lt;/genre&gt;
+  &lt;genre&gt;女優按摩棒&lt;/genre&gt;
+  &lt;tag&gt;夜の巷を徘徊する激レア素人&lt;/tag&gt;
+  &lt;thumb&gt;C:\Users\yin\Desktop\BigPic\MIUM-359.jpg&lt;/thumb&gt;
+  &lt;thumb&gt;E:\Jvedio-5.3.1\data\Daxoel\pic\SmallPic\MIUM-359.jpg&lt;/thumb&gt;
+  &lt;fanart&gt;
+    &lt;thumb preview=&quot;https://c0.jdbstatic.com/samples/zk/zkAxQ_l_0.jpg&quot;&gt;https://c0.jdbstatic.com/samples/zk/zkAxQ_l_0.jpg&lt;/thumb&gt;
+    &lt;thumb preview=&quot;https://c0.jdbstatic.com/samples/zk/zkAxQ_l_1.jpg&quot;&gt;https://c0.jdbstatic.com/samples/zk/zkAxQ_l_1.jpg&lt;/thumb&gt;
+    &lt;thumb preview=&quot;https://c0.jdbstatic.com/samples/zk/zkAxQ_l_2.jpg&quot;&gt;https://c0.jdbstatic.com/samples/zk/zkAxQ_l_2.jpg&lt;/thumb&gt;
+    &lt;thumb preview=&quot;https://c0.jdbstatic.com/samples/zk/zkAxQ_l_3.jpg&quot;&gt;https://c0.jdbstatic.com/samples/zk/zkAxQ_l_3.jpg&lt;/thumb&gt;
+  &lt;/fanart&gt;
+  &lt;actor&gt;
+    &lt;name&gt;二宮和香&lt;/name&gt;
+    &lt;thumb&gt;https://www.javsee.in/pics/actress/p37_a.jpg&lt;/thumb&gt;
+  &lt;/actor&gt;
+  &lt;actor&gt;
+    &lt;name&gt;森林原人&lt;/name&gt;
+    &lt;thumb&gt;https://c0.jdbstatic.com/avatars/pp/PpQ0.jpg&lt;/thumb&gt;
+  &lt;/actor&gt;
+&lt;/movie&gt;
+</code></pre>
+<p>海外のメディアは,</p>
+<p>設定:&gt; 単一のNFOデータを輸入する</p>
+<h3 id="jvedio">Jvedioからデータを転送<a class="headerlink" href="#jvedio" title="Permanent link">&para;</a></h3>
+<p>ありがとうございました<a href="https://github.com/4965898">4965898</a>Jvedioのデータを nfo で輸出し,そのソフトウェアにインポートできる脚本を書いた</p>
+<p>https://raw.githubusercontent.com/de4321/darkeye/refs/heads/main/scripts/jvideo2nfo.py</p>
+<p>ブラウザを開くと右鍵で保存pyファイル</p>
+<p>また,Scripts/jvideo2fno.pyでリポジトリの位置を公開し,ダウンロードできます.</p>
+<p>下の2つの位置を修正する
+<img alt="" src="../../assets/jvedio2nfo.jpg" /></p>
+<p>Pythonで脚本を実行して,nfoを含む嗅覚フォルダを作成する</p>
+<p>ソフトウェアを4つの方法で輸入します。</p>
+<h2 id="_8">作品の情報は不完全ですか?<a class="headerlink" href="#_8" title="Permanent link">&para;</a></h2>
+<p>例えば,カバー画像なし,タイトルなし,またfc2のようなタグもありません.スクレイパーのウェブサイトには対応する情報がないので.
+<img alt="" src="../../assets/%E4%BD%9C%E5%93%81%E4%BF%A1%E6%81%AF%E4%B8%8D%E5%AE%8C%E6%95%B4.JPG" /></p>
+<p>下の4つのリンクをクリックして,この作品のないスクレイパーを代表する情報源がない場合,問題がある場合,またはネットワーク上の問題がある場合は,左側のスクレイパー区でデータを補充できます.
+<img alt="" src="../../assets/%E5%A4%96%E9%83%A8%E9%93%BE%E6%8E%A5%E5%8C%BA.JPG" /></p>
+<h2 id="_9">速やかに欠けている情報を補うにはどうすればいいのか?<a class="headerlink" href="#_9" title="Permanent link">&para;</a></h2>
+<p>サイトに欠けている情報は,ターゲットサイトの情報ですが,ネットワーク上の問題が得られないので,補充することができます.</p>
+<p>Wを押して,下にあるインターフェースが表示されます.
+<img alt="" src="../../assets/%E8%A1%A5%E5%85%85%E7%BC%BA%E5%A4%B1%E4%BF%A1%E6%81%AF.jpg" /></p>
+<p>右側で補充する情報を選択し,漏洞をクリックすると,左側の情報のないFC2などを除外することをお勧めします。</p>
+<p>フィルムAは時間のみが欠け,ビデオBは片商のみが欠け,この時点で時間と片商を選択した場合,AとBをクレイブに追加し,最後にAの時間とBの片商のみが更新され,他の原作は覆われません.</p>
+<p>オリジナルをカバーするには,作品編集ページをクリックしてこのスクレイパーを通り抜けるだけで,カバーが確認されます.</p>
+<h2 id="_10">作品の情報をどのように変更するか<a class="headerlink" href="#_10" title="Permanent link">&para;</a></h2>
+<p><img alt="" src="../../assets/%E4%BD%9C%E5%93%81%E9%A1%B5.jpg" />
+- クリック番号をコピーできます</p>
+<ul>
+<li>
+<p>左クリックすると,ジャンプ作品の詳細ページです</p>
+</li>
+<li>
+<p>右クリックすると,作品を跳ね返します。</p>
+</li>
+</ul>
+<p><img alt="" src="../../assets/%E4%BD%9C%E5%93%81%E4%BF%AE%E6%94%B9%E9%A1%B5.jpg" />
+1. カバー画像タッチは,地元の画像を探す点击またはjavlibの画像を直接引くことができます.右鍵で,地元の画像の位置を開きます.</p>
+<ol>
+<li>
+<p>外部ナビゲーションは様々なサイトへ移動できます</p>
+</li>
+<li>
+<p>スクレイパーが選択され,クレープ後ページを更新し,更新後にタグボックスを提示し,変更を提出できます</p>
+</li>
+<li>
+<p>女性の選択器</p>
+</li>
+<li>
+<p>男子の選択器</p>
+</li>
+<li>
+<p>基本情報</p>
+</li>
+<li>
+<p>詳細ページへ移動する</p>
+</li>
+<li>
+<p>ボタンを提出する</p>
+</li>
+<li>
+<p>標識選出器,左 ⁇ は標識</p>
+</li>
+<li>
+<p>関連図,ジャンプをクリックする</p>
+</li>
+<li>
+<p>編集区は,感受を書き込み,映像を撮影し, <code>[[ ]]</code>で他の作品にリンクし,力方向グラフで表示できます.</p>
+</li>
+</ol>
+<p>編集は自由で修正できる,主にスクレイパー地帯</p>
+<p><img alt="" src="../../assets/%E7%88%AC%E8%99%AB%E5%8C%BA.JPG" />
+このスクレイパー区は,インターネット上の情報が存在している場合に限れば,適切な情報を選択し,ダウンロードをクリックします。更新後にはオレンジ色の提示が表示されます.</p>
+<h2 id="_11">女性のメッセージの変更は?<a class="headerlink" href="#_11" title="Permanent link">&para;</a></h2>
+<p>灰色のボタンをたくさん見ると,慌てずに Ctrl/Cmd+Pを押して"更新標識が更新される女優情報"を選択します。スクレイパーは自動的に処理されますが,スクレイパーは万能ではありません.
+<img alt="" src="../../assets/%E5%A5%B3%E4%BC%98%E5%8C%BA.jpg" /></p>
+<p>右鍵で作品編集区に入ります
+<img alt="" src="../../assets/%E6%9B%B4%E6%96%B0%E5%A5%B3%E4%BC%982.jpg" /></p>
+<p>下の女優選区では,奇妙なものを全部取り出して保存します。
+<img alt="" src="../../assets/%E6%9B%B4%E6%96%B0%E5%A5%B3%E4%BC%983.jpg" /></p>
+<p>そして,この奇妙な女優の区画に戻り,右鍵で編集を入力してください
+<img alt="" src="../../assets/%E6%9B%B4%E6%96%B0%E5%A5%B3%E4%BC%984.jpg" /></p>
+<p>削除ボタンをクリックして女優を削除
+<img alt="" src="../../assets/%E6%9B%B4%E6%96%B0%E5%A5%B3%E4%BC%985.jpg" /></p>
+<h2 id="_12">女生はグレーですか?<a class="headerlink" href="#_12" title="Permanent link">&para;</a></h2>
+<p>検索結果が多くなったり,誤ったスクレイパーだったり,
+<img alt="" src="../../assets/%E7%88%AC%E8%99%AB%E5%90%8E%E7%81%B0%E8%89%B2%E5%A5%B3%E4%BC%98.jpg" /></p>
+<p>クリックしてジャンプ
+<img alt="" src="../../assets/%E6%89%8B%E5%8A%A8%E9%80%89%E6%8B%A9%E5%A5%B3%E4%BC%981.jpg" /></p>
+<p>選択する女性をクリック
+<img alt="" src="../../assets/%E6%89%8B%E5%8A%A8%E9%80%89%E6%8B%A9%E5%A5%B3%E4%BC%982.jpg" /></p>
+<p>プラグインを設置した場合は,右下端に収集ボタンをクリックします。
+<img alt="" src="../../assets/%E6%89%8B%E5%8A%A8%E9%80%89%E6%8B%A9%E5%A5%B3%E4%BC%983.jpg" /></p>
+<p>収集後情報はパネルに更新され,送信をクリックすると右側の中国語はゆっくり編集する必要があります.上には優先表示があります.
+<img alt="" src="../../assets/%E6%89%8B%E5%8A%A8%E9%80%89%E6%8B%A9%E5%A5%B3%E4%BC%984.jpg" /></p>
+<h2 id="_13">男は灰?<a class="headerlink" href="#_13" title="Permanent link">&para;</a></h2>
+<p>メディアは,この情報を手動で収集するしか方法はない.</p>
+<h2 id="_14">パーソナライズされた外部リンク<a class="headerlink" href="#_14" title="Permanent link">&para;</a></h2>
+<p>リンクはJsonによって動いています</p>
+<p><img alt="" src="../../assets/%E8%87%AA%E5%AE%9A%E4%B9%89%E7%BC%96%E8%BE%91%E5%A4%96%E9%93%BE1.JPG" /></p>
+<p><code>data/crawler_nav_buttons.json</code>の jsonファイルを開く
+<img alt="" src="../../assets/%E8%87%AA%E5%AE%9A%E4%B9%89%E7%BC%96%E8%BE%91%E5%A4%96%E9%93%BE2.JPG" /></p>
+<p>名前を含む単一の例,ジャンプする url と説明, {serial} の特殊符号を含めて,この符号を持つ場合,現在のページから入力された番号を削除します。</p>
+<pre><code>  {
+    &quot;name&quot;: &quot;javtxt&quot;,
+    &quot;url&quot;: &quot;https://javtxt.com/search?type=id&amp;q={serial}&quot;,
+    &quot;description&quot;: &quot;获得故事与标题，但是没有封面&quot;
+  },
+</code></pre>
+<p>次の例では, fanza の検索 ID をのみ受け入れるサイトがある.例えばipx00247 による質問で <code>"serial_transform": "fanza",</code> を追加します。</p>
+<pre><code>  {
+    &quot;name&quot;: &quot;fanza&quot;,
+    &quot;url&quot;: &quot;https://www.dmm.co.jp/search/=/searchstr={serial}/limit=30/sort=rankprofile&quot;,
+    &quot;serial_transform&quot;: &quot;fanza&quot;,
+    &quot;description&quot;: &quot;fanza售卖网站，非日本本土，需日本vpn且特殊插件才能访问&quot;
+  },
+</code></pre>
+<p>この例を加えることで,より良い地形を配置できるよう強くお勧めします。</p>
+<pre><code>  {
+    &quot;name&quot;: &quot;fanza大图封面&quot;,
+    &quot;url&quot;: &quot;https://awsimgsrc.dmm.co.jp/pics_dig/digital/video/{serial}/{serial}pl.jpg&quot;,
+    &quot;serial_transform&quot;: &quot;fanza&quot;,
+    &quot;description&quot;: &quot;fanza大图封面可能链接&quot;
+  },
+</code></pre>
+<h2 id="llm">LLM を使った翻訳<a class="headerlink" href="#llm" title="Permanent link">&para;</a></h2>
+<p>LLM 翻訳を有効にすると、取得元の中国語タイトルやあらすじに代わり、日本語のタイトルとあらすじから中国語訳を生成します。失敗した項目は空欄になり、後から補完できます。</p>
+<h3 id="api">外部 API を使う<a class="headerlink" href="#api" title="Permanent link">&para;</a></h3>
+<p>OpenAI 互換の翻訳 API を設定できます。</p>
+<h3 id="_15">ローカルで実行する（推奨）<a class="headerlink" href="#_15" title="Permanent link">&para;</a></h3>
+<p>以下では、VRAM 8 GB の RTX 5060 を例にします。llama.cpp や Ollama が使えます。GPU を使う場合は環境に合う CUDA 版か Vulkan 版を選択します。GPU がない場合は CPU 版を使います。</p>
+<ul>
+<li><a href="https://github.com/ggml-org/llama.cpp/releases">llama.cpp のリリース</a></li>
+<li><a href="https://huggingface.co/SakuraLLM/Sakura-7B-Qwen2.5-v1.0-GGUF/tree/main">Sakura 7B GGUF</a></li>
+<li><a href="https://huggingface.co/SakuraLLM/Sakura-14B-Qwen3-v1.5-GGUF">Sakura 14B GGUF</a></li>
+</ul>
+<p>Q4 量子化など、使用するハードウェアで実行できる GGUF モデルをダウンロードします。</p>
+<h4 id="llamacpp">llama.cpp<a class="headerlink" href="#llamacpp" title="Permanent link">&para;</a></h4>
+<p>DarkEye で <strong>設定 → 外部翻訳サービス</strong> を開き、<strong>llama.cpp 起動アシスタント</strong>に進みます。</p>
+<ol>
+<li>llama.cpp Releases を開き、使用するプラットフォーム用の <code>llama-server.exe</code> をダウンロードします。</li>
+<li><code>llama-server.exe</code> と GGUF モデルのパスを指定します。</li>
+<li>モードとプリセットを選びます。まずは自動または 8 GB GPU プリセットを試してください。</li>
+<li>llama-server を起動します。</li>
+<li><code>/v1/models</code> をテストします。成功すると翻訳設定が自動入力されます。</li>
+<li>翻訳テストを行い、結果を確認します。</li>
+</ol>
+<p>問題がある場合は、以下を確認してください。</p>
+<ul>
+<li>VRAM が不足する場合は、<code>gpu-layers</code> を下げるか、低 VRAM または CPU のプリセットに切り替えます。</li>
+<li>ポートが使用中の場合は、<code>port</code> を変えるか、使用中のプロセスを終了します。</li>
+<li>ローカルで認証を設定していない場合は、<code>API Key</code> に <code>local</code> など任意の値を入力できます。</li>
+</ul>
+<p>手動で起動する場合は、PowerShell で <code>llama-server.exe</code> のフォルダーを開き、モデルのパスを自分の環境に合わせて実行します。</p>
+<pre><code>llama-server.exe --host 0.0.0.0 --port 8080 --model E:\LLM\sakura-7b-qwen2.5-v1.0-iq4xs.gguf -c 2048  -n 512 --gpu-layers 99 --batch-size 512 --ubatch-size 256 --threads 6 --cache-type-k q8_0  --cache-type-v q8_0  --no-mmap --mlock --flash-attn 'on'
+</code></pre>
+<p>Base URL には以下を設定します。</p>
+<pre><code>http://127.0.0.1:8080/v1
+</code></pre>
+<p>モデル名は通常、ローカルの GGUF ファイル名です。<code>http://127.0.0.1:8080/v1/models</code> を開いて確認することもできます。</p>
+<p><img alt="" src="../../assets/LLM%E8%AE%BE%E7%BD%AE.jpg" /></p>
+<p>Ctrl/Cmd+P で「翻訳」を検索し、欠けている中国語タイトルやあらすじを補完するか、既存の中国語訳を置き換えるかを選択します。</p>
+<h2 id="_16">データのバックアップ<a class="headerlink" href="#_16" title="Permanent link">&para;</a></h2>
+<p>バックアップには全データのバックアップと軽量バックアップがあります。</p>
+<h3 id="webdav-windows">WebDAV クラウドバックアップ（Windows）<a class="headerlink" href="#webdav-windows" title="Permanent link">&para;</a></h3>
+<p><strong>設定 → データベース</strong>で WebDAV クラウドバックアップを設定できます。</p>
+<ul>
+<li><code>Base URL</code>、<code>Remote Root</code>、<code>Profile</code>、タイムアウトの秒数を入力して保存します。</li>
+<li>認証情報を保存するボタンを押し、WebDAV のユーザー名とパスワードを入力します。</li>
+<li>認証情報は Windows 資格情報マネージャーに保存されます。</li>
+<li>接続テストで接続を確認できます。</li>
+<li>バックアップ後の自動アップロードをオンにすると、ローカルバックアップの作成後に WebDAV にアップロードします。</li>
+<li>アップロードが失敗しても、作成済みのローカルバックアップは利用できます。</li>
+<li>リモートのバックアップを閲覧したり、ダウンロードして復元したりできます。</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.tabs", "navigation.sections", "navigation.expand", "search.highlight", "content.code.copy"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "\u30b3\u30d4\u30fc\u3057\u307e\u3057\u305f", "clipboard.copy": "\u30af\u30ea\u30c3\u30d7\u30dc\u30fc\u30c9\u3078\u30b3\u30d4\u30fc", "search.result.more.one": "\u3053\u306e\u30da\u30fc\u30b8\u5185\u306b\u3082\u30461\u4ef6\u898b\u3064\u304b\u308a\u307e\u3057\u305f", "search.result.more.other": "\u3053\u306e\u30da\u30fc\u30b8\u5185\u306b\u3042\u3068#\u4ef6\u898b\u3064\u304b\u308a\u307e\u3057\u305f", "search.result.none": "\u4f55\u3082\u898b\u3064\u304b\u308a\u307e\u305b\u3093\u3067\u3057\u305f", "search.result.one": "1\u4ef6\u898b\u3064\u304b\u308a\u307e\u3057\u305f", "search.result.other": "#\u4ef6\u898b\u3064\u304b\u308a\u307e\u3057\u305f", "search.result.placeholder": "\u691c\u7d22\u30ad\u30fc\u30ef\u30fc\u30c9\u3092\u5165\u529b\u3057\u3066\u304f\u3060\u3055\u3044", "search.result.term.missing": "\u691c\u7d22\u306b\u542b\u307e\u308c\u306a\u3044", "select.version": "\u30d0\u30fc\u30b8\u30e7\u30f3\u5207\u308a\u66ff\u3048"}, "version": null}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>

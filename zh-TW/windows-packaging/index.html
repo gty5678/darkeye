@@ -1,0 +1,1486 @@
+
+<!doctype html>
+<html lang="zh-TW" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="DarkEye C++ documentation">
+      
+      
+      
+        <link rel="canonical" href="https://gty5678.github.io/darkeye/zh-TW/windows-packaging/">
+      
+      
+        <link rel="prev" href="../cross-platform-packaging/">
+      
+      
+        <link rel="next" href="../macos-packaging/">
+      
+      
+        
+          <link rel="alternate" href="../../windows-packaging/" hreflang="zh">
+        
+          <link rel="alternate" href="./" hreflang="zh-TW">
+        
+          <link rel="alternate" href="../../ja/windows-packaging/" hreflang="ja">
+        
+          <link rel="alternate" href="../../ko/windows-packaging/" hreflang="ko">
+        
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.1">
+    
+    
+      
+        <title>Windows 編譯與打包 - DarkEye</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="blue" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#windows" class="md-skip">
+          跳轉到
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="頁首">
+    <a href="../" title="DarkEye" class="md-header__button md-logo" aria-label="DarkEye" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            DarkEye
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Windows 編譯與打包
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="default" data-md-color-primary="blue" data-md-color-accent="indigo"  aria-hidden="true"  type="radio" name="__palette" id="__palette_0">
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="slate" data-md-color-primary="black" data-md-color-accent="lime"  aria-label="切換深色模式"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="切換深色模式" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m17.75 4.09-2.53 1.94.91 3.06-2.63-1.81-2.63 1.81.91-3.06-2.53-1.94L12.44 4l1.06-3 1.06 3zm3.5 6.91-1.64 1.25.59 1.98-1.7-1.17-1.7 1.17.59-1.98L15.75 11l2.06-.05L18.5 9l.69 1.95zm-2.28 4.95c.83-.08 1.72 1.1 1.19 1.85-.32.45-.66.87-1.08 1.27C15.17 23 8.84 23 4.94 19.07c-3.91-3.9-3.91-10.24 0-14.14.4-.4.82-.76 1.27-1.08.75-.53 1.93.36 1.85 1.19-.27 2.86.69 5.83 2.89 8.02a9.96 9.96 0 0 0 8.02 2.89m-1.64 2.02a12.08 12.08 0 0 1-7.8-3.47c-2.17-2.19-3.33-5-3.49-7.82-2.81 3.14-2.7 7.96.31 10.98 3.02 3.01 7.84 3.12 10.98.31"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="選擇語言">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="../../windows-packaging/" hreflang="zh" class="md-select__link">
+              简体中文
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="./" hreflang="zh-TW" class="md-select__link">
+              繁體中文
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../../ja/windows-packaging/" hreflang="ja" class="md-select__link">
+              日本語
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../../ko/windows-packaging/" hreflang="ko" class="md-select__link">
+              한국어
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="搜尋" placeholder="搜尋" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="搜尋">
+        
+        <button type="reset" class="md-search__icon md-icon" title="清除" aria-label="清除" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            正在初始化搜尋引擎
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+            
+<nav class="md-tabs" aria-label="標籤" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../" class="md-tabs__link">
+        
+  
+  
+    
+  
+  C++ 版本概覽
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../usage/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  入門指南
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../CHANGELOG/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  版本更新紀錄
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../faq/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  常見問題
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../settings/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  軟體設定
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../development/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  開發準備
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../cross-platform-packaging/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  雙平台編譯與打包
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    <li class="md-tabs__item md-tabs__item--active">
+      <a href="./" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Windows 編譯與打包
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../macos-packaging/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  macOS 編譯與打包
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../security/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  資料安全說明
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../architecture/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  整體架構
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../http-api/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  擷取 HTTP API
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../doc-webpage/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  文件與網頁
+
+      </a>
+    </li>
+  
+
+      
+    </ul>
+  </div>
+</nav>
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="導覽列" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../" title="DarkEye" class="md-nav__button md-logo" aria-label="DarkEye" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    DarkEye
+  </label>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    C++ 版本概覽
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../usage/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    入門指南
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../CHANGELOG/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    版本更新紀錄
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../faq/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    常見問題
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../settings/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    軟體設定
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../development/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    開發準備
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../cross-platform-packaging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    雙平台編譯與打包
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Windows 編譯與打包
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Windows 編譯與打包
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="目錄">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目錄
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        標準模式
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        便攜模式：版本程式與資料解耦
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        升級與版本切換
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        資料內部路徑規則
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#windows_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Windows 安裝版與便攜版的生成方法
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Windows 安裝版與便攜版的生成方法">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. 準備環境
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. 在倉庫根目錄執行打包
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. 獲取生成的檔案
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. 指令碼實際執行的步驟
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#5-cmake-install" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5. CMake Install 與正式釋出打包
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        從舊便攜目錄遷移
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        後續平臺移植
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../macos-packaging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    macOS 編譯與打包
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../security/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    資料安全說明
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    整體架構
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../http-api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    擷取 HTTP API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../doc-webpage/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    文件與網頁
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="目錄">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目錄
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        標準模式
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        便攜模式：版本程式與資料解耦
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        升級與版本切換
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        資料內部路徑規則
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#windows_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Windows 安裝版與便攜版的生成方法
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Windows 安裝版與便攜版的生成方法">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. 準備環境
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. 在倉庫根目錄執行打包
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. 獲取生成的檔案
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. 指令碼實際執行的步驟
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#5-cmake-install" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5. CMake Install 與正式釋出打包
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        從舊便攜目錄遷移
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        後續平臺移植
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+
+<h1 id="windows">Windows 執行模式與釋出包<a class="headerlink" href="#windows" title="Permanent link">&para;</a></h1>
+<p>執行模式與安裝方式分別處理。同一個 <code>Darkeye.exe</code> 可以在任意目錄執行：標準模式使用系統使用者資料目錄，便攜模式使用明確指定的資料目錄。安裝程式只負責部署程式、快捷方式和解除安裝入口。</p>
+<h2 id="_1">標準模式<a class="headerlink" href="#_1" title="Permanent link">&para;</a></h2>
+<p>沒有 <code>portable.ini</code> 或顯式資料目錄覆蓋時，使用 Qt <code>AppLocalDataLocation</code>。當前應用標識下，Windows 路徑為 <code>%LOCALAPPDATA%\Darkeye\Darkeye</code>。移動程式檔案不會改變資料庫和使用者設定的位置。config 和 avwiki 預設從 exe 同級讀取。</p>
+<p>安裝版預設部署到 <code>%LOCALAPPDATA%\Programs\Darkeye</code>，當前使用者安裝無需管理員許可權，提供開始選單、可選桌面快捷方式和“已安裝的應用”解除安裝入口。使用者可以更改程式安裝目錄；解除安裝保留使用者資料。</p>
+<p>不經過安裝程式、直接把標準程式目錄複製到其他位置，也仍然是標準模式。</p>
+<h2 id="_2">便攜模式：版本程式與資料解耦<a class="headerlink" href="#_2" title="Permanent link">&para;</a></h2>
+<p>便攜釋出包解壓後的結構如下。示例版本號用於說明，實際版本號來自 CMake。</p>
+<pre><code class="language-text">DarkEye/
+├── app-1.5.0/
+│   ├── Darkeye.exe
+│   ├── portable.ini        # DataDirectory=../data
+│   ├── config/             # 随版本发布的只读配置
+│   ├── avwiki/             # 当前版本使用的知识库
+│   └── ...依赖文件
+├── app-1.6.0/              # 同样包含 exe 同级 portable.ini
+└── data/
+    ├── settings.ini
+    ├── public/
+    ├── private/
+    ├── cache/
+    ├── temp/
+    └── logs/
+</code></pre>
+<p><code>portable.ini</code> 明確指定資料目錄：</p>
+<pre><code class="language-ini">[Portable]
+DataDirectory=../data
+</code></pre>
+<p>相對路徑以 <strong>portable.ini 所在目錄</strong> 為根，與當前工作目錄和版本目錄名無關。也可以填寫 <code>profiles/user-a</code>、<code>../shared-data</code> 或使用者指定的絕對路徑。需要整個目錄可搬遷時應使用相對路徑。</p>
+<p>只檢查 exe 同級的 <code>portable.ini</code>，不檢查父目錄。各 <code>app-&lt;版本&gt;</code> 分別包含標記，預設透過 <code>../data</code> 共用上級資料目錄；只有標記而未指定 DataDirectory 時也預設使用 <code>../data</code>。</p>
+<p>顯式配置損壞、<code>Portable/DataDirectory</code> 顯式為空，或目標目錄不可寫時，啟動失敗並提示；不能悄悄退回系統目錄或建立另一套資料庫。標準安裝程式也拒絕安裝到會被識別為便攜模式的位置。</p>
+<p>路徑選擇優先順序：<code>--data-dir</code>（或測試/工具的構造引數） → 相容的 <code>DARKEYE_DATA_DIR</code> 環境變數 → exe 同級 <code>portable.ini</code> → 系統使用者資料目錄。環境變數相對值以程式目錄解析；正常釋出不設定環境變數。便攜模式由 exe 同級標記判斷，路徑覆蓋本身不作為便攜標記。</p>
+<p>啟動引數為 <code>--config-dir &lt;目录&gt;</code>、<code>--avwiki-dir &lt;目录&gt;</code>、<code>--data-dir &lt;目录&gt;</code>，可分別指定，支援 <code>--参数=目录</code>。引數中的相對路徑在啟動時以工作目錄轉換成絕對路徑；缺少引數值或空值會終止啟動。未指定的 config 和 avwiki 分別為 <code>&lt;exe目录&gt;/config</code>、<code>&lt;exe目录&gt;/avwiki</code>。config 是資源配置目錄，使用者 <code>settings.ini</code> 仍位於 data。</p>
+<p>應用管理的資料庫、配置、圖片、備份、JSON、日誌、快取及臨時下載目錄均基於選定的資料目錄。系統網路快取、作業系統臨時檔案和安全憑據儲存不保證完全沒有系統痕跡；WebDAV 憑據目前仍由系統憑據管理器儲存，移動裝置後可能需要重新登入。</p>
+<h2 id="_3">升級與版本切換<a class="headerlink" href="#_3" title="Permanent link">&para;</a></h2>
+<p>新便攜版本只增加包含 <code>portable.ini</code> 的 <code>app-&lt;新版本&gt;</code>，保留整個上級 <code>data</code>。從新發布包中只複製新版本的程式目錄；已有版本的標記不覆蓋。直接執行對應版本目錄中的 <code>Darkeye.exe</code> 即可。</p>
+<p>刪除不再使用的版本時只刪除對應 <code>app-&lt;版本&gt;</code>；備份時複製 <code>data</code>、知識庫以及各版本的 <code>portable.ini</code>，完整離線備份可複製整個 <code>DarkEye</code> 目錄。</p>
+<p>不要同時啟動兩個版本訪問同一資料目錄。程式目錄可回退並不代表資料庫可以降級；新版本遷移資料庫前應備份，舊版是否能讀取新資料庫取決於資料庫相容性。</p>
+<p>標準模式和便攜模式共用 <code>-update.tar.zst</code> 程式更新包，原目錄遞迴覆蓋，包外檔案保留；不修改已有 <code>portable.ini</code> 或使用者資料。自動更新使用隨包部署的 <code>updater.exe</code>，從系統臨時目錄啟動，不再呼叫舊的 <code>DarkEyeUpdater.exe</code>。首次分發的便攜完整包和安裝程式不作為自動更新包。釋出步驟見<a href="../cross-platform-packaging/#auto-update-release">自動更新發布</a>。</p>
+<h2 id="_4">資料內部路徑規則<a class="headerlink" href="#_4" title="Permanent link">&para;</a></h2>
+<p>新配置包含 <code>Paths/Version=2</code>。<code>Paths/Database=public/public.db</code> 等相對路徑從資料目錄解析；絕對路徑保持原樣。舊配置第一次啟動時去掉舊的 <code>data/</code> 字首，其他自定義相對路徑轉換成原程式目錄下的絕對路徑。遷移只調整配置，不移動外部檔案。</p>
+<p>知識庫直接使用 <code>--avwiki-dir</code> 指定的目錄，未指定時使用 exe 同級 <code>avwiki</code>，不復制到 data。編輯、儲存和知識庫更新都操作該目錄；更換版本前需要自行保留知識庫修改。</p>
+<p><a id="windows-packaging"></a></p>
+<h2 id="windows_1">Windows 安裝版與便攜版的生成方法<a class="headerlink" href="#windows_1" title="Permanent link">&para;</a></h2>
+<h3 id="1">1. 準備環境<a class="headerlink" href="#1" title="Permanent link">&para;</a></h3>
+<p>在 Windows x64 上準備以下工具，具體編譯環境配置見 <a href="../development/">開發準備</a>：</p>
+<table>
+<thead>
+<tr>
+<th>工具</th>
+<th>用途</th>
+<th>當前指令碼要求</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Python 3.9+</td>
+<td>執行 <code>tools/package.py</code>、<code>tools/build.py</code></td>
+<td>透過 <code>uv</code> 建立虛擬環境，並安裝 <code>tools/requirements-packaging.txt</code> 中的壓縮依賴</td>
+</tr>
+<tr>
+<td>Visual Studio C++ 工具鏈</td>
+<td>編譯主程式</td>
+<td>MSVC x64 和 Windows SDK；指令碼自動載入開發環境</td>
+</tr>
+<tr>
+<td>CMake、Ninja、Qt、vcpkg 依賴</td>
+<td>配置、構建與執行庫部署</td>
+<td>CMake 3.25+；當前預設使用 Qt 6.12.0 MSVC 2022 64-bit kit</td>
+</tr>
+<tr>
+<td>7-Zip</td>
+<td>生成並校驗便攜壓縮包</td>
+<td>PATH 中的 <code>7zz</code> / <code>7z</code> / <code>7za</code>，或常見 Program Files 下的 <code>7-Zip/7z.exe</code></td>
+</tr>
+<tr>
+<td>Inno Setup</td>
+<td>編譯 Windows 安裝程式</td>
+<td><code>ISCC.exe</code>，安裝指令碼為 <code>tools/installer.iss</code></td>
+</tr>
+</tbody>
+</table>
+<p>在終端中設定 <code>Qt6_DIR</code> 和 <code>VCPKG_ROOT</code>，並按本機安裝位置調整路徑。<code>Qt6_DIR</code> 指向包含 <code>Qt6Config.cmake</code> 的目錄。</p>
+<pre><code class="language-powershell">$env:VCPKG_ROOT = &quot;C:/src/vcpkg&quot;
+$env:Qt6_DIR = &quot;C:/Qt/6.12.0/msvc2022_64/lib/cmake/Qt6&quot;
+</code></pre>
+<p>本機已安裝 Inno Setup 6.7.3，安裝目錄為 <code>C:/Program Files (x86)/Inno Setup 6/</code>，編譯器完整路徑為 <code>C:/Program Files (x86)/Inno Setup 6/ISCC.exe</code>。當前打包指令碼可以自動找到該路徑，無需額外配置。建議將 Inno Setup 安裝在專案外的固定目錄，避免清理 <code>out/</code> 時一併刪除編譯器及其配套檔案。</p>
+<p>Inno Setup 編譯器按以下順序查詢：命令列 <code>--iscc</code> 指定路徑、PATH 中的 <code>ISCC</code>、專案內 <code>out/tooling/inno/ISCC.exe</code>、<code>C:/Program Files (x86)/Inno Setup 6/ISCC.exe</code>、<code>C:/Program Files/Inno Setup 7/ISCC.exe</code>。編譯器裝在其他位置時使用 <code>--iscc</code> 指定。</p>
+<h3 id="2">2. 在倉庫根目錄執行打包<a class="headerlink" href="#2" title="Permanent link">&para;</a></h3>
+<p>開啟 PowerShell，切換到包含根 <code>CMakeLists.txt</code> 和 <code>tools</code> 的倉庫目錄，執行：</p>
+<p>先在專案根目錄安裝打包依賴（需已安裝 <code>uv</code>）：</p>
+<pre><code class="language-powershell">uv venv
+uv pip install -r tools/requirements-packaging.txt
+</code></pre>
+<p>使用虛擬環境執行打包指令碼，無需手動啟用。後續示例同樣使用 <code>uv run</code>，詳見<a href="../cross-platform-packaging/#packaging-dependencies">跨平臺依賴安裝說明</a>。</p>
+<pre><code class="language-powershell"># 默认：编译 Release，生成便携包和安装包
+uv run python tools/package.py
+</code></pre>
+<p>指令碼自動使用 <code>windows-msvc-release</code> 配置預設和 <code>release</code> 構建預設，構建目錄為 <code>build/windows-msvc-release</code>。預設增量編譯，不會每次清空整個構建目錄。</p>
+<p>只生成其中一種：</p>
+<pre><code class="language-powershell"># 便携版：只需要 7-Zip，不需要 Inno Setup
+uv run python tools/package.py --format portable
+
+# 安装版：只需要 Inno Setup，不需要 7-Zip
+uv run python tools/package.py --format installer
+
+# 指定 Inno Setup 编译器位置
+uv run python tools/package.py --format installer --iscc &quot;C:/path/to/ISCC.exe&quot;
+</code></pre>
+<p>其他常用方式：</p>
+<pre><code class="language-powershell"># 已完成当前源码的 release 构建，只重新暂存、部署依赖和打包
+uv run python tools/package.py --skip-build
+
+# 清除发布构建目录并全量编译，再生成两个包
+uv run python tools/package.py --clean
+
+# 只显示步骤，不执行构建、覆盖或打包
+uv run python tools/package.py --dry-run
+</code></pre>
+<p><code>--skip-build</code> 固定讀取 <code>build/windows-msvc-release</code>。原始碼或版本號修改後，應先正常構建再打包，避免使用舊程式。</p>
+<h3 id="3">3. 獲取生成的檔案<a class="headerlink" href="#3" title="Permanent link">&para;</a></h3>
+<p>版本號自動讀取根 <code>CMakeLists.txt</code> 中的 <code>project(Darkeye VERSION ...)</code>，不需要單獨修改打包指令碼。</p>
+<table>
+<thead>
+<tr>
+<th>產物</th>
+<th>預設輸出位置</th>
+<th>生成工具</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>便攜版</td>
+<td><code>out/Darkeye-&lt;版本&gt;-windows-x64-portable.7z</code></td>
+<td>7-Zip</td>
+</tr>
+<tr>
+<td>安裝版</td>
+<td><code>out/Darkeye-&lt;版本&gt;-windows-x64-setup.exe</code></td>
+<td>Inno Setup</td>
+</tr>
+</tbody>
+</table>
+<p>例如當前版本 <code>1.2.5</code>：</p>
+<pre><code class="language-text">out/
+├── Darkeye-1.2.5-windows-x64-portable.7z
+└── Darkeye-1.2.5-windows-x64-setup.exe
+</code></pre>
+<p><strong>目前便攜版格式為 <code>.7z</code>，不是 <code>.zip</code>。</strong> 安裝包生成後不會自動在本機安裝；執行 <code>setup.exe</code> 才會建立快捷方式和解除安裝註冊項。</p>
+<p>便攜包解壓後頂層為 <code>DarkEye</code>：</p>
+<pre><code class="language-text">DarkEye/
+├── app-1.2.5/
+│   ├── portable.ini    # [Portable] DataDirectory=../data
+│   ├── Darkeye.exe
+│   └── ...依赖、只读配置和初始知识库
+└── data/              # 发布包中为空，运行后保存用户数据
+</code></pre>
+<p>兩種正式釋出包均不包含開發機的資料庫、圖片、個人配置或 <code>seed-data</code>。標準安裝包也不含便攜配置或標記。釋出前須提供本平臺的 <code>resources/updater.exe</code>。打包同時生成用於自動更新的程式 <code>tar.zst</code> 和平臺清單。</p>
+<h3 id="4">4. 指令碼實際執行的步驟<a class="headerlink" href="#4" title="Permanent link">&para;</a></h3>
+<ol>
+<li>用 CMake 配置、編譯 Release 主程式。</li>
+<li>執行 <code>cmake --install</code>，將程式及 Qt、第三方 DLL 暫存到 <code>out/Darkeye-&lt;版本&gt;-windows-x64-install</code>。</li>
+<li>檢查必要檔案，拒絕把便攜配置或開發機資料混入標準程式目錄，並清理不用的執行庫和工具後設資料。</li>
+<li>生成便攜版時，將同一份程式複製到 <code>out/Darkeye-&lt;版本&gt;-windows-x64-portable/DarkEye/app-&lt;版本&gt;</code>，建立 exe 同級 <code>portable.ini</code>（<code>DataDirectory=../data</code>）和上級空 <code>data</code>，呼叫 7-Zip 壓縮，再用 <code>7z t</code> 校驗完整性。</li>
+<li>生成安裝版時，呼叫 <code>ISCC.exe</code> 編譯 <code>tools/installer.iss</code>，把標準程式暫存目錄封裝為安裝 exe。</li>
+</ol>
+<p>執行庫清理規則位於 <code>tools/package.py</code>：剔除 VC 安裝程式、軟體 OpenGL 庫、非 SQLite 的 SQL 驅動、QML 除錯外掛和 <code>.qmltypes</code> 工具後設資料。當前 Windows 渲染使用 Direct3D 11，還會剔除 Direct3D 12 Shader Model 6 使用的 <code>dxcompiler.dll</code>、<code>dxil.dll</code>，以及未啟用的 TUIO 觸控輸入外掛 <code>plugins/generic/qtuiotouchplugin.dll</code>。保留 Direct3D 11 編譯著色器需要的 <code>d3dcompiler_47.dll</code>，以及圖片格式、SVG 圖示、TLS、網路狀態、Windows 平臺和樣式外掛。如果以後啟用 Direct3D 12 Shader Model 6 或 TUIO，需要同步調整剔除規則。</p>
+<p>重新打包會覆蓋相應的釋出暫存目錄和同名產物。便攜暫存目錄若已含使用者資料，指令碼會拒絕清理；日常使用應解壓到單獨位置，不要直接長期執行暫存目錄中的程式。</p>
+<h3 id="5-cmake-install">5. CMake Install 與正式釋出打包<a class="headerlink" href="#5-cmake-install" title="Permanent link">&para;</a></h3>
+<p>CMake 配置預設為 <code>windows-msvc-debug</code>、<code>windows-msvc-debug-tests</code>、<code>windows-msvc-release</code>、<code>windows-msvc-release-tests</code>，對應的構建預設為 <code>debug</code>、<code>debug-tests</code>、<code>release</code>、<code>release-tests</code>。四個預設的 Install 都只部署程式、執行依賴、config 和 avwiki，不攜帶開發資料，也不生成便攜標記。</p>
+<pre><code class="language-powershell">cmake --preset windows-msvc-release
+cmake --build --preset release --target Darkeye
+cmake --install build/windows-msvc-release --config Release
+</code></pre>
+<p>預設輸出到 <code>out/install/release</code>，程式同級包含 <code>config/</code> 和 <code>avwiki/</code>。<code>tools/package.py</code> 在此標準程式佈局上封裝安裝包；生成便攜包時再增加 exe 同級的 <code>portable.ini</code> 和上級空 data，均不復制開發資料。</p>
+<p>普通開發構建不生成 <code>portable.ini</code>，也不在 exe 同級建立 <code>data</code>。VS Code 的除錯配置透過啟動引數使用專案根目錄的 <code>config/</code>、<code>avwiki/</code> 和 <code>data/</code>。直接雙擊無標記的 build 目錄 exe 時使用系統使用者資料目錄。<code>tools/run.ps1</code> 也預設透過三個引數使用專案目錄，支援 <code>-ConfigDirectory</code>、<code>-AvwikiDirectory</code>、<code>-DataDirectory</code> 單獨覆蓋。</p>
+<h2 id="_5">從舊便攜目錄遷移<a class="headerlink" href="#_5" title="Permanent link">&para;</a></h2>
+<p>退出舊程式並備份資料，把舊 <code>&lt;exe目录&gt;/data</code> 整體複製到新 <code>DarkEye/data</code>。若舊版知識庫尚在 exe 同級 <code>avwiki</code> 且含有修改，把它複製到 <code>DarkEye/app-&lt;版本&gt;/avwiki</code>，或透過 <code>--avwiki-dir</code> 指定保留目錄。確認 exe 同級 <code>portable.ini</code> 指向 <code>../data</code>，再啟動 <code>app-&lt;版本&gt;/Darkeye.exe</code>。</p>
+<p>如果舊配置包含依賴舊程式目錄的自定義相對路徑，應在遷移前改為絕對路徑，或遷移後重新配置。新版本的相對路徑都應基於共享資料目錄。</p>
+<h2 id="_6">後續平臺移植<a class="headerlink" href="#_6" title="Permanent link">&para;</a></h2>
+<p>標準模式資料位置透過 Qt <code>AppLocalDataLocation</code> 獲取；便攜配置與版本目錄規則不依賴 Windows API。macOS 的 <code>.app/Contents/Resources</code> 佈局及其包、依賴部署和簽名，仍需在 macOS 驗證。</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.tabs", "navigation.sections", "navigation.expand", "search.highlight", "content.code.copy"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "\u5df2\u8907\u88fd", "clipboard.copy": "\u8907\u88fd", "search.result.more.one": "\u6b64\u9801\u5c1a\u6709 1 \u500b\u7b26\u5408\u7684\u9805\u76ee", "search.result.more.other": "\u6b64\u9801\u5c1a\u6709 # \u500b\u7b26\u5408\u7684\u9805\u76ee", "search.result.none": "\u6c92\u6709\u7b26\u5408\u7684\u9805\u76ee", "search.result.one": "\u627e\u5230 1 \u500b\u7b26\u5408\u7684\u9805\u76ee", "search.result.other": "\u627e\u5230 # \u500b\u7b26\u5408\u7684\u9805\u76ee", "search.result.placeholder": "\u6253\u5b57\u9032\u884c\u641c\u5c0b", "search.result.term.missing": "\u7f3a\u5c11\u5b57\u8a5e", "select.version": "\u9078\u64c7\u7248\u672c"}, "version": null}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>

@@ -1,0 +1,1544 @@
+
+<!doctype html>
+<html lang="ko" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="DarkEye C++ documentation">
+      
+      
+      
+        <link rel="canonical" href="https://gty5678.github.io/darkeye/ko/development/">
+      
+      
+        <link rel="prev" href="../settings/">
+      
+      
+        <link rel="next" href="../cross-platform-packaging/">
+      
+      
+        
+          <link rel="alternate" href="../../development/" hreflang="zh">
+        
+          <link rel="alternate" href="../../zh-TW/development/" hreflang="zh-TW">
+        
+          <link rel="alternate" href="../../ja/development/" hreflang="ja">
+        
+          <link rel="alternate" href="./" hreflang="ko">
+        
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.1">
+    
+    
+      
+        <title>개발 환경 준비 - DarkEye</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="blue" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#c-qt" class="md-skip">
+          콘텐츠로 이동
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="상단/헤더">
+    <a href="../" title="DarkEye" class="md-header__button md-logo" aria-label="DarkEye" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            DarkEye
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              개발 환경 준비
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="default" data-md-color-primary="blue" data-md-color-accent="indigo"  aria-hidden="true"  type="radio" name="__palette" id="__palette_0">
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="slate" data-md-color-primary="black" data-md-color-accent="lime"  aria-label="다크 모드로 전환"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="다크 모드로 전환" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m17.75 4.09-2.53 1.94.91 3.06-2.63-1.81-2.63 1.81.91-3.06-2.53-1.94L12.44 4l1.06-3 1.06 3zm3.5 6.91-1.64 1.25.59 1.98-1.7-1.17-1.7 1.17.59-1.98L15.75 11l2.06-.05L18.5 9l.69 1.95zm-2.28 4.95c.83-.08 1.72 1.1 1.19 1.85-.32.45-.66.87-1.08 1.27C15.17 23 8.84 23 4.94 19.07c-3.91-3.9-3.91-10.24 0-14.14.4-.4.82-.76 1.27-1.08.75-.53 1.93.36 1.85 1.19-.27 2.86.69 5.83 2.89 8.02a9.96 9.96 0 0 0 8.02 2.89m-1.64 2.02a12.08 12.08 0 0 1-7.8-3.47c-2.17-2.19-3.33-5-3.49-7.82-2.81 3.14-2.7 7.96.31 10.98 3.02 3.01 7.84 3.12 10.98.31"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="언어설정">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="../../development/" hreflang="zh" class="md-select__link">
+              简体中文
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../../zh-TW/development/" hreflang="zh-TW" class="md-select__link">
+              繁體中文
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../../ja/development/" hreflang="ja" class="md-select__link">
+              日本語
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="./" hreflang="ko" class="md-select__link">
+              한국어
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="검색" placeholder="검색" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="검색">
+        
+        <button type="reset" class="md-search__icon md-icon" title="지우기" aria-label="지우기" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            검색 초기화
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+            
+<nav class="md-tabs" aria-label="탭" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../" class="md-tabs__link">
+        
+  
+  
+    
+  
+  C++ 버전 개요
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../usage/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  시작하기
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../CHANGELOG/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  변경 내역
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../faq/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  자주 묻는 질문
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../settings/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  앱 설정
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    <li class="md-tabs__item md-tabs__item--active">
+      <a href="./" class="md-tabs__link">
+        
+  
+  
+    
+  
+  개발 환경 준비
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../cross-platform-packaging/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  두 플랫폼의 빌드 및 패키징
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../windows-packaging/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Windows 빌드 및 패키징
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../macos-packaging/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  macOS 빌드 및 패키징
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../security/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  데이터 보안
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../architecture/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  전체 아키텍처
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../http-api/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  수집용 HTTP API
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../doc-webpage/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  문서 사이트
+
+      </a>
+    </li>
+  
+
+      
+    </ul>
+  </div>
+</nav>
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="네비게이션" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../" title="DarkEye" class="md-nav__button md-logo" aria-label="DarkEye" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    DarkEye
+  </label>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    C++ 버전 개요
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../usage/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    시작하기
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../CHANGELOG/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    변경 내역
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../faq/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    자주 묻는 질문
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../settings/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    앱 설정
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    개발 환경 준비
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    개발 환경 준비
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="목차">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      목차
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#windows-x64" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Windows x64 개발 환경
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Windows x64 개발 환경">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#1-gitvs-code-uv" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. Git, VS Code 및 uv을 설치
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#2-msvcwindows-sdkcmake-ninja" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. MSVC, Windows SDK, CMake 및 Ninja를 설치
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#3-qt-6120" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. Qt 6.12.0을 설치
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#4-vcpkg" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. vcpkg를 구성
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#cmake" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        CMake의 기본 설정
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        명령줄을 구축하고 실행
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#vs-code" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        VS 코드 조정
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        설치 카테고리 및 게시물 구축
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        일반적인 문제
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="일반적인 문제">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#clexecmake-ninja" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        cl.exe, CMake 또는 Ninja를 찾을 수 없습니다
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#cmake-qt6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        CMake는 Qt6를 찾을 수 없습니다.
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#vcpkg" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        vcpkg 툴 체인 또는 의존성 찾을 수 없습니다
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#qt-dll" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Qt DLL 또는 플러그인이 실행될 때 결여되어 있습니다.
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../cross-platform-packaging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    두 플랫폼의 빌드 및 패키징
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../windows-packaging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Windows 빌드 및 패키징
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../macos-packaging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    macOS 빌드 및 패키징
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../security/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    데이터 보안
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    전체 아키텍처
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../http-api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    수집용 HTTP API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../doc-webpage/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    문서 사이트
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="목차">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      목차
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#windows-x64" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Windows x64 개발 환경
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Windows x64 개발 환경">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#1-gitvs-code-uv" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. Git, VS Code 및 uv을 설치
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#2-msvcwindows-sdkcmake-ninja" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. MSVC, Windows SDK, CMake 및 Ninja를 설치
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#3-qt-6120" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. Qt 6.12.0을 설치
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#4-vcpkg" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. vcpkg를 구성
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#cmake" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        CMake의 기본 설정
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        명령줄을 구축하고 실행
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#vs-code" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        VS 코드 조정
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        설치 카테고리 및 게시물 구축
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        일반적인 문제
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="일반적인 문제">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#clexecmake-ninja" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        cl.exe, CMake 또는 Ninja를 찾을 수 없습니다
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#cmake-qt6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        CMake는 Qt6를 찾을 수 없습니다.
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#vcpkg" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        vcpkg 툴 체인 또는 의존성 찾을 수 없습니다
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#qt-dll" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Qt DLL 또는 플러그인이 실행될 때 결여되어 있습니다.
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+
+<h1 id="c-qt">C++/Qt 개발, 구축 및 조정<a class="headerlink" href="#c-qt" title="Permanent link">&para;</a></h1>
+<p>이 저장소는 C++ / Qt, CMake, Ninja 및 vcpkg manifest 모드를 사용한다. <a href="../macos-packaging/">macOS arm64 컴파일 및 패키지</a>발매 규칙<a href="../cross-platform-packaging/">양 플랫폼 구축 및 출시</a>。</p>
+<h2 id="windows-x64">Windows x64 개발 환경<a class="headerlink" href="#windows-x64" title="Permanent link">&para;</a></h2>
+<h3 id="1-gitvs-code-uv">1. Git, VS Code 및 uv을 설치<a class="headerlink" href="#1-gitvs-code-uv" title="Permanent link">&para;</a></h3>
+<p>PowerShell에서 다음 명령어를 실행합니다. 도구가 설치되어있는 경우 해당 명령을 건너뛰는 것이 좋습니다.
+또한 공식 설치 설명서를 사용할 수 있습니다.<a href="https://git-scm.com/install/windows">Git for Windows</a>、<a href="https://code.visualstudio.com/docs/setup/windows">VS Code</a>、<a href="https://docs.astral.sh/uv/getting-started/installation/">uv</a></p>
+<pre><code class="language-powershell">winget install --id Git.Git --exact --source winget
+winget install --id Microsoft.VisualStudioCode --exact --source winget
+winget install --id astral-sh.uv --exact --source winget
+</code></pre>
+<p>PowerShell을 다시 시작하여 <code>PATH</code>를 읽을 수 있도록 합니다. Python 3.9 이상의 버전이 필요합니다.
+적절한 버전이 있는 경우,uv는 직접 사용할 수 있습니다. <code>uv python install 3.12</code>를 실행하면 Python을 설치할 수 있습니다.</p>
+<pre><code class="language-powershell">git --version
+uv --version
+uv run python --version
+code --install-extension ms-vscode.cpptools
+</code></pre>
+<p>PowerShell 7 (<code>pwsh</code>) 를 우선적으로 사용해서 스크립트를 구축하고, Windows 자율주행 Windows PowerShell을 지원합니다.
+PowerShell 7를 설치하면 실행됩니다. <code>winget install --id Microsoft.PowerShell --exact --source winget</code>。<a href="https://learn.microsoft.com/zh-cn/powershell/scripting/install/install-powershell-on-windows">PowerShell 설치 설명</a></p>
+<h3 id="2-msvcwindows-sdkcmake-ninja">2. MSVC, Windows SDK, CMake 및 Ninja를 설치<a class="headerlink" href="#2-msvcwindows-sdkcmake-ninja" title="Permanent link">&para;</a></h3>
+<p>이미 Visual Studio 2022를 설치한 독자는 ** Visual Studio Installer **을 열고, 기존의 사례에 대해 **를 수정하여 **을 선택할 수 있습니다.
+매일 VS Code를 사용하여 편집하고 조정하여 여기에 설치된 도구 체인을 사용하여 컴파일합니다.<a href="https://aka.ms/vs/17/release/vs_buildtools.exe">Build Tools 2022을 다운로드하십시오</a>、<a href="https://learn.microsoft.com/zh-cn/visualstudio/install/workload-component-id-vs-build-tools?view=vs-2022">VS 2022 설치 부품 설명</a></p>
+<ol>
+<li>이 모든 <strong>작업 부하</strong> 선택 <strong>C++를 활용한 데스크톱 개발</strong>。</li>
+<li>
+<p>** 설치 세부 정보는 ** 또는 **의 개별 구성 요소 **에서 다음과 같은 구성 요소가 선택되었다는 것을 확인합니다.</p>
+<ul>
+<li><strong>MSVC v143 - VS 2022 C++ x64/x86 생성 도구 (최종)</strong></li>
+<li>** Windows 11 SDK **, 또한 설치된 Windows 10 SDK를 사용할 수 있습니다.</li>
+<li>** Windows의 C++ CMake 도구 **, 구성 요소와 함께 CMake 및 Ninja를 설치</li>
+<li>** vcpkg 패키지 관리자 **</li>
+</ul>
+</li>
+<li>
+<p>설치 완료 후 시작 메뉴를 열 <strong>Developer PowerShell for VS 2022</strong>x86 환경으로 가동되는 경우, 다음 명령어를 실행하여 x64로 전환하고 도구를 확인합니다.<a href="https://learn.microsoft.com/zh-cn/visualstudio/ide/reference/command-prompt-powershell?view=vs-2022">개발자 단말기 설명</a></p>
+</li>
+</ol>
+<pre><code class="language-powershell">Enter-VsDevShell -VsInstallPath $env:VSINSTALLDIR -Arch amd64 -HostArch amd64 -SkipAutomaticLocation
+$env:VSCMD_ARG_TGT_ARCH   # 应显示 x64
+Get-Command cl.exe, rc.exe
+cmake --version          # 3.25 或更高版本
+ninja --version
+</code></pre>
+<p>CMake 또는 Ninja이 없는 경우, CMake 도구 구성 요소가 설치되어 있음을 Installer에서 확인합니다.
+3.25 또는 그 이상의 버전의 3.x Windows x64 MSI를 다운로드할 수 있으며, 설치 시 <code>PATH</code>에 추가 할 수 있습니다.
+<code>winget install --id Ninja-build.Ninja --exact --source winget</code> 설치: 터미널을 다시 열은 후 테스트 버전<a href="https://cmake.org/files/">CMake 다운로드</a>、<a href="https://github.com/ninja-build/ninja/releases">닌자 다운로드</a></p>
+<h3 id="3-qt-6120">3. Qt 6.12.0을 설치<a class="headerlink" href="#3-qt-6120" title="Permanent link">&para;</a></h3>
+<ol>
+<li>Windows x64 버전의 Qt Online Installer를 실행하고, Qt 계정에 로그인 후 선택 <strong>사용자 정의 설치</strong>설치 카테고리를 작성 <code>C:\Qt</code>。<a href="https://doc.qt.io/qt-6/qt-online-installation.html">Qt 온라인 설치 설명</a></li>
+<li>개장 <strong>Qt 6.12.0</strong>선택 <strong>MSVC 2022 64-bit</strong>추가 도서관에서 선택 <strong>Qt HTTP Server</strong>、<strong>Qt Multimedia</strong>、<strong>Qt WebSockets</strong> 그리고 <strong>Qt Shader Tools</strong>。
+   이미 Qt를 설치한 경우 Qt Maintenance Tool을 통해 이러한 구성 요소들을 추가할 수 있습니다.</li>
+<li><code>C:\Qt\6.12.0\msvc2022_64\lib\cmake\Qt6\Qt6Config.cmake</code>의 존재를 확인합니다.</li>
+</ol>
+<p>개발자 PowerShell에서 <code>Qt6_DIR</code>를 설정하여 <code>Qt6Config.cmake</code>가 있는 디렉터를 가리키도록 합니다. CMake 기본 설정과 <code>tools/build.py</code> 모두 이 변수를 읽을 수 있습니다.</p>
+<pre><code class="language-powershell">$env:Qt6_DIR = &quot;C:/Qt/6.12.0/msvc2022_64/lib/cmake/Qt6&quot;
+</code></pre>
+<p>시작 메뉴에서 VS Code를 시작하면, 같은 이름의 Windows 사용자 환경 변수를 설정하고 완전히 종료하여 VS Code를 다시 열기를 요청합니다. 수동 구성에서는 <code>-DQt6_DIR=...</code> 지정 카테고리를 사용할 수도 있습니다. 이미 구축된 카테고리가 구 Qt 경로를 캐시한 경우, Qt 설치를 교체한 후 해당 매개 변수를 업데이트할 수 있습니다.</p>
+<h3 id="4-vcpkg">4. vcpkg를 구성<a class="headerlink" href="#4-vcpkg" title="Permanent link">&para;</a></h3>
+<p>** vcpkg 패키지 관리자 ** 컴포넌트를 설치한 후, <code>tools/build.py</code> 및 VS Code의 시작 작업은 기본적으로 Visual Studio 설치 목록에서 <code>VC\vcpkg</code>를 사용합니다.
+이 프로젝트들은 백화점 루트 카테고리를 통해 <code>vcpkg.json</code> CMake를 처음 구성할 때 자동으로 다운로드하고 구축하는 것을 의존합니다.<a href="https://learn.microsoft.com/zh-cn/vcpkg/consume/manifest-mode">vcpkg 선언 모형</a></p>
+<p>vcpkg를 개별적으로 설치하거나 관리하려면 일반 PowerShell에서 실행할 수 있습니다.</p>
+<pre><code class="language-powershell">git clone https://github.com/microsoft/vcpkg.git C:/src/vcpkg
+&amp; 'C:\src\vcpkg\bootstrap-vcpkg.bat'
+$env:VCPKG_ROOT = 'C:\src\vcpkg'
+&amp; &quot;$env:VCPKG_ROOT\vcpkg.exe&quot; version
+</code></pre>
+<p><code>$env:VCPKG_ROOT</code>는 현재 단말기에 적용된다. 시작 메뉴에서 열리는 VS Code를 독립적으로 설치된 vcpkg로 사용하도록 하고, Windows의 ** 편집 계정 환경 변수 **에 새로운 사용자 변수를 추가하여 <code>VCPKG_ROOT</code>을 입력하여 <code>C:\src\vcpkg</code> 값을 채우면 VS Code와 단말기를 다시 활성화한다.
+CMake를 수동으로 사용할 때 개발자 단말기에서 <code>Test-Path "$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake"</code>을 확인합니다. Visual Studio 자율로 vcpkg를 사용한다면 변수가 설정되지 않은 경우 <code>$env:VCPKG_ROOT = Join-Path $env:VSINSTALLDIR 'VC/vcpkg'</code>을 실행할 수 있습니다.</p>
+<p>만약 vcpkg에서 소스 코드 또는 도구를 느리게 다운로드한다면, 현재 단말기에서 <code>X_VCPKG_ASSET_SOURCES</code> 접근 가능한 자산 캐시를 구성합니다.<a href="https://learn.microsoft.com/zh-cn/vcpkg/users/assetcaching">자산 캐시 설정</a></p>
+<h2 id="cmake">CMake의 기본 설정<a class="headerlink" href="#cmake" title="Permanent link">&para;</a></h2>
+<p>루트 카테고리의 <code>CMakePresets.json</code>는 다음과 같은 설정을 정의했습니다.</p>
+<table>
+<thead>
+<tr>
+<th>사용법</th>
+<th>설정을 설정</th>
+<th>미리 설정</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>일상의 디버그 구축</td>
+<td><code>windows-msvc-debug</code></td>
+<td><code>debug</code></td>
+</tr>
+<tr>
+<td>디버그 구축 및 테스트를 활성화</td>
+<td><code>windows-msvc-debug-tests</code></td>
+<td><code>debug-tests</code></td>
+</tr>
+<tr>
+<td>Release 구축</td>
+<td><code>windows-msvc-release</code></td>
+<td><code>release</code></td>
+</tr>
+<tr>
+<td>Release 테스트를 구축하고 활성화</td>
+<td><code>windows-msvc-release-tests</code></td>
+<td><code>release-tests</code></td>
+</tr>
+</tbody>
+</table>
+<p>Vcpkg는 <code>vcpkg.json</code>에서 잠금된 의존성을 다운로드하고 구축하는 것을 처음 구성할 때, 후속 설정보다 더 많은 시간이 소요됩니다.
+만약 vcpkg이 아사클론을 사용한다면, 로킹 기반선이 부족할 때 제출 (부문을 전환하지 않아도) 를 보충합니다.</p>
+<pre><code class="language-powershell">$VcpkgBaseline = (Get-Content vcpkg.json -Raw | ConvertFrom-Json).'builtin-baseline'
+git -C $env:VCPKG_ROOT fetch --depth=1 origin $VcpkgBaseline
+</code></pre>
+<p>vcpkg의 구축 도구 다운로드가 실패하면 현재 단말기에서 일시적으로 설치된 시스템 도구를 사용할 수 있습니다.</p>
+<pre><code class="language-powershell">$env:VCPKG_FORCE_SYSTEM_BINARIES = &quot;1&quot;
+uv run python tools/build.py --config Debug --target Darkeye
+</code></pre>
+<p>이 방법은 시스템에서 이미 사용 가능한 CMake, Ninja, Git 등의 도구를 필요로 합니다. Windows의 스크립트 구축은 VS 자동 도구를 환경으로 추가합니다.</p>
+<p>생성 목록은 <code>build/windows-msvc-*</code>에 위치하고 있으며, 생성 파일을 Git에 제출하지 마십시오.</p>
+<h2 id="_1">명령줄을 구축하고 실행<a class="headerlink" href="#_1" title="Permanent link">&para;</a></h2>
+<p>저장소 루트 카탈렉터에서 PowerShell을 열고 VS Code를 조정하기 전과 동일한 구성 명령을 실행합니다. 첫 번째 구성은 의존성을 다운로드하고, 후속 구축은 이미 존재하는 제품을 복제합니다.</p>
+<pre><code class="language-powershell">uv run python tools/build.py --config Debug --target Darkeye
+.\tools\run.ps1 -Configuration Debug
+</code></pre>
+<p>Debug는 <code>build/windows-msvc-debug/Darkeye.exe</code>에 위치하고, Release는 <code>build/windows-msvc-release/Darkeye.exe</code>에 위치하고 있습니다.
+CMake는 <code>windeployqt</code>를 호출하고, 실행 스크린은 저장소의 <code>config/</code>, <code>avwiki/</code> 및 <code>data/</code>을 프로그램에 전달합니다.
+이미 Python 3.9 또는 그 이상의 버전이 있으며 <code>python</code>는 <code>PATH</code>에서 <code>python tools/build.py</code>을 직접 실행할 수 있습니다.</p>
+<pre><code class="language-powershell">uv run python tools/build.py --config Release --target Darkeye
+uv run python tools/build.py --config Debug --test
+uv run python tools/build.py --config Debug --dry-run
+</code></pre>
+<p>Windows 아래 스크립트는 자동으로 Visual Studio를 검색하고 x64 MSVC/Windows SDK 환경을 로드합니다.
+MacOS에서 PATH의 CMake를 사용하여 상위 CMake 설정을 사용하여 카테고리를 구성합니다.
+<code>build/&lt;系统&gt;-&lt;配置&gt;</code>MacOS arm64은 ZIP/PKG로 패키지 검증을 완료하고, 목록, 환경 구성, 컴파일 실행 명령어 및 인스턴트 동작에 의존합니다. <a href="../macos-packaging/">macOS를 설치하고, 컴파일하고, 실행하고, 패키지</a>● 공식적인 지원 범위는 Windows x64 및 macOS ARM64에 있으며, 리눅스 버전은 제공되지 않습니다.</p>
+<p>Windows 설치판과 휴대용 버전의 통합은 스크립트를 포장하여 생성됩니다:</p>
+<pre><code class="language-powershell">uv run python tools/package.py                     # 构建并生成安装 exe 和便携 7z
+uv run python tools/package.py --format portable   # 仅便携版
+uv run python tools/package.py --format installer  # 仅安装版
+uv run python tools/package.py --skip-build        # 使用现有 Release 构建重新打包
+</code></pre>
+<p>추가로 7Zip 및 Inno Setup을 필요로 합니다. <code>release</code> 이 모든 것은
+<code>out/Darkeye-&lt;版本&gt;-windows-x64-portable.7z</code> 및 <code>out/Darkeye-&lt;版本&gt;-windows-x64-setup.exe</code> 출력
+<code>--clean</code>를 사용하여 전체 재구성. 환경 구성, 완전한 동작 단계, 목록 배치 및 설치 규칙을 참조
+<a href="../windows-packaging/#windows-packaging">Windows 설치 및 휴대용 버전 생성 방법</a>。</p>
+<p>제작 스크립트를 우회하려면 CMake를 직접 호출하고 x64 개발자 PowerShell에서 <code>VCPKG_ROOT</code>을 확인한 후 저장소 루트 카테고리에서 실행합니다.</p>
+<pre><code class="language-powershell">cmake --preset windows-msvc-debug
+cmake --build --preset debug --target Darkeye
+&amp; .\tools\run.ps1 -Configuration Debug
+</code></pre>
+<p>테스트를 구성하고 실행하려면, 테스트를 변경하여 설정합니다.</p>
+<pre><code class="language-powershell">cmake --preset windows-msvc-debug-tests
+cmake --build --preset debug-tests
+ctest --preset debug-tests
+</code></pre>
+<p><code>ctest --preset debug-tests</code>는 테스트 실패 시 오류 정보를 출력합니다. <code>ctest --test-dir build/windows-msvc-debug-tests --output-on-failure</code>도 사용 가능합니다.
+이 실험은 동일한 테스트를 수행했습니다.</p>
+<h2 id="vs-code">VS 코드 조정<a class="headerlink" href="#vs-code" title="Permanent link">&para;</a></h2>
+<p>VS Code를 사용하여 열 수 있습니다 <code>CMakePresets.json</code> 그리고 <code>.vscode/</code> Microsoft의 C/C++ 확장 프로그램을 설치한 것을 확인합니다.<code>ms-vscode.cpptools</code>VS Code의 터미널에서 실행할 수 있습니다. <code>uv --version</code>。
+이 모든 <strong>실행 및 조정</strong> 다운로드 칸 선택 <strong>Darkeye MSVC Debug</strong> 또는 <strong>Darkeye MSVC Release</strong>그리고 <code>F5</code> 튜브를 클릭하여 <code>Ctrl+F5</code> 바로 작동합니다.
+시작 작업은 x64 MSVC 환경을 초기화하고, 그에 맞게 설정 및 추가로 Darkeye를 구성합니다. 스크립트를 기본으로 Visual Studio 자율주행 vcpkg을 사용하여 구축하고, <code>VCPKG_ROOT</code>를 통해 설치를 지정하는 것을 지원합니다. 프로그램에서는 파라미터를 시작하여 프로젝트 루트 카테고리의 <code>config/</code>, <code>avwiki/</code> 및 <code>data/</code>을 사용합니다.
+Release는 컴파일 최적화를 유지하여 PDB를 생성합니다. 일부 변수는 최적화될 수 있으며, 단일 단계 순서는 소스 코드와 다를 수도 있습니다.</p>
+<h2 id="_2">설치 카테고리 및 게시물 구축<a class="headerlink" href="#_2" title="Permanent link">&para;</a></h2>
+<p>Visual Studio의 x64 Developer PowerShell에서 다음 명령을 실행합니다. Qt 배포 도구는 이 환경을 사용하여 Windows SDK 내의 Direct3D 컴포넌트 및 MSVC 라이브러리를 찾습니다.</p>
+<pre><code class="language-powershell">cmake --preset windows-msvc-release
+cmake --build --preset release
+cmake --install build/windows-msvc-release --config Release
+</code></pre>
+<p>4개의 미리 설정된 설치 목록은 <code>out/install/debug</code>、<code>out/install/debug-tests</code>、<code>out/install/release</code>、<code>out/install/release-tests</code>■ 설치하는 데 필요한 프로그램만 설치하고, 실행할 수 있고, <code>config/</code> 그리고 <code>avwiki/</code>개발 데이터를 복사하거나 생성하지 않고 <code>data</code>、<code>seed-data</code> 또는 <code>portable.ini</code>◆ 외부에서 설치 패키지 또는 휴대용 패키지를 사용할 수 있도록 <code>tools/package.py</code>。</p>
+<p>설치 단계는 프로그램을 복사하고, <code>config/</code>, 초기 <code>avwiki/</code>, Qt를 읽기만 하고, 필요한 vcpkg DLL를 제공해야 합니다.
+<code>Darkeye.exe</code>이 직접 시작될 수 있는지 확인하는 기계</p>
+<h2 id="_3">일반적인 문제<a class="headerlink" href="#_3" title="Permanent link">&para;</a></h2>
+<h3 id="clexecmake-ninja">cl.exe, CMake 또는 Ninja를 찾을 수 없습니다<a class="headerlink" href="#clexecmake-ninja" title="Permanent link">&para;</a></h3>
+<p>CMake 명령어를 수동으로 실행할 때 x64 Developer PowerShell을 사용하십시오. 단말기가 여전히 도구를 찾을 수 없다면 Visual Studio Installer로 돌아가 MSVC x64/x86 및 C++ CMake 도구 구성 요소를 확인하세요. VS Code 시작 작업 리포트가 찾을 수 없는 경우 <code>uv</code>VS Code를 다시 열고 실행합니다. <code>Get-Command uv</code> 경로를 확인합니다.</p>
+<h3 id="cmake-qt6">CMake는 Qt6를 찾을 수 없습니다.<a class="headerlink" href="#cmake-qt6" title="Permanent link">&para;</a></h3>
+<p><code>Qt6_DIR</code>는 비슷한 것을 가리키는 것으로 확인되었습니다.
+Qt가 아닌 <code>C:/Qt/6.12.0/msvc2022_64/lib/cmake/Qt6</code>의 카테고리를 설치하고, CMake의 캐시를 삭제하고 재구성합니다.</p>
+<h3 id="vcpkg">vcpkg 툴 체인 또는 의존성 찾을 수 없습니다<a class="headerlink" href="#vcpkg" title="Permanent link">&para;</a></h3>
+<p><code>VCPKG_ROOT</code>은 vcpkg 로트 카테고리로 <code>scripts/buildsystems/vcpkg.cmake</code>을 포함하고 있음을 확인합니다.
+의존; <code>vcpkg.json</code>의 기본은 업데이트와 함께 제출되어야 합니다.</p>
+<h3 id="qt-dll">Qt DLL 또는 플러그인이 실행될 때 결여되어 있습니다.<a class="headerlink" href="#qt-dll" title="Permanent link">&para;</a></h3>
+<p>먼저 대응 <code>cmake --build --preset ...</code>를 다시 실행합니다. 기본 구성은 실행 가능한 파일 옆에 <code>windeployqt</code>을 실행합니다.;
+<code>DARKEYE_DEPLOY_QT_RUNTIME</code>, 자율적으로 Qt 런타임을 배포하거나 <code>cmake --install</code>을 사용하여 설치 카테고리를 생성해야 합니다.</p>
+<h1 id="webdav">Webdav 테스트<a class="headerlink" href="#webdav" title="Permanent link">&para;</a></h1>
+<pre><code>winget install Rclone.Rclone
+</code></pre>
+<pre><code>mkdir D:\webdav-test
+</code></pre>
+<pre><code>rclone serve webdav D:\webdav-test --addr 127.0.0.1:8090 --user test --pass 123456
+</code></pre>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.tabs", "navigation.sections", "navigation.expand", "search.highlight", "content.code.copy"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "\ud074\ub9bd\ubcf4\ub4dc\uc5d0 \ubcf5\uc0ac\ub428", "clipboard.copy": "\ud074\ub9bd\ubcf4\ub4dc\ub85c \ubcf5\uc0ac", "search.result.more.one": "\uc774 \ubb38\uc11c\uc5d0\uc11c 1\uac1c\uc758 \uac80\uc0c9 \uacb0\uacfc \ub354 \ubcf4\uae30", "search.result.more.other": "\uc774 \ubb38\uc11c\uc5d0\uc11c #\uac1c\uc758 \uac80\uc0c9 \uacb0\uacfc \ub354 \ubcf4\uae30", "search.result.none": "\uac80\uc0c9\uc5b4\uc640 \uc77c\uce58\ud558\ub294 \ubb38\uc11c\uac00 \uc5c6\uc2b5\ub2c8\ub2e4", "search.result.one": "1\uac1c\uc758 \uc77c\uce58\ud558\ub294 \ubb38\uc11c", "search.result.other": "#\uac1c\uc758 \uc77c\uce58\ud558\ub294 \ubb38\uc11c", "search.result.placeholder": "\uac80\uc0c9\uc5b4\ub97c \uc785\ub825\ud558\uc138\uc694", "search.result.term.missing": "\ud3ec\ud568\ub418\uc9c0 \uc54a\uc740 \uac80\uc0c9\uc5b4", "select.version": "\ubc84\uc804 \uc120\ud0dd"}, "version": null}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>

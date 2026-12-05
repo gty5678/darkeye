@@ -1,0 +1,1963 @@
+
+<!doctype html>
+<html lang="ko" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="DarkEye C++ documentation">
+      
+      
+      
+        <link rel="canonical" href="https://gty5678.github.io/darkeye/ko/usage/">
+      
+      
+        <link rel="prev" href="../">
+      
+      
+        <link rel="next" href="../CHANGELOG/">
+      
+      
+        
+          <link rel="alternate" href="../../usage/" hreflang="zh">
+        
+          <link rel="alternate" href="../../zh-TW/usage/" hreflang="zh-TW">
+        
+          <link rel="alternate" href="../../ja/usage/" hreflang="ja">
+        
+          <link rel="alternate" href="./" hreflang="ko">
+        
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.1">
+    
+    
+      
+        <title>시작하기 - DarkEye</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="blue" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#_1" class="md-skip">
+          콘텐츠로 이동
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="상단/헤더">
+    <a href="../" title="DarkEye" class="md-header__button md-logo" aria-label="DarkEye" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            DarkEye
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              시작하기
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="default" data-md-color-primary="blue" data-md-color-accent="indigo"  aria-hidden="true"  type="radio" name="__palette" id="__palette_0">
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="slate" data-md-color-primary="black" data-md-color-accent="lime"  aria-label="다크 모드로 전환"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="다크 모드로 전환" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m17.75 4.09-2.53 1.94.91 3.06-2.63-1.81-2.63 1.81.91-3.06-2.53-1.94L12.44 4l1.06-3 1.06 3zm3.5 6.91-1.64 1.25.59 1.98-1.7-1.17-1.7 1.17.59-1.98L15.75 11l2.06-.05L18.5 9l.69 1.95zm-2.28 4.95c.83-.08 1.72 1.1 1.19 1.85-.32.45-.66.87-1.08 1.27C15.17 23 8.84 23 4.94 19.07c-3.91-3.9-3.91-10.24 0-14.14.4-.4.82-.76 1.27-1.08.75-.53 1.93.36 1.85 1.19-.27 2.86.69 5.83 2.89 8.02a9.96 9.96 0 0 0 8.02 2.89m-1.64 2.02a12.08 12.08 0 0 1-7.8-3.47c-2.17-2.19-3.33-5-3.49-7.82-2.81 3.14-2.7 7.96.31 10.98 3.02 3.01 7.84 3.12 10.98.31"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="언어설정">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="../../usage/" hreflang="zh" class="md-select__link">
+              简体中文
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../../zh-TW/usage/" hreflang="zh-TW" class="md-select__link">
+              繁體中文
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../../ja/usage/" hreflang="ja" class="md-select__link">
+              日本語
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="./" hreflang="ko" class="md-select__link">
+              한국어
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="검색" placeholder="검색" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="검색">
+        
+        <button type="reset" class="md-search__icon md-icon" title="지우기" aria-label="지우기" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            검색 초기화
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+            
+<nav class="md-tabs" aria-label="탭" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../" class="md-tabs__link">
+        
+  
+  
+    
+  
+  C++ 버전 개요
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    <li class="md-tabs__item md-tabs__item--active">
+      <a href="./" class="md-tabs__link">
+        
+  
+  
+    
+  
+  시작하기
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../CHANGELOG/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  변경 내역
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../faq/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  자주 묻는 질문
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../settings/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  앱 설정
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../development/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  개발 환경 준비
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../cross-platform-packaging/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  두 플랫폼의 빌드 및 패키징
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../windows-packaging/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Windows 빌드 및 패키징
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../macos-packaging/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  macOS 빌드 및 패키징
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../security/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  데이터 보안
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../architecture/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  전체 아키텍처
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../http-api/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  수집용 HTTP API
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../doc-webpage/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  문서 사이트
+
+      </a>
+    </li>
+  
+
+      
+    </ul>
+  </div>
+</nav>
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="네비게이션" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../" title="DarkEye" class="md-nav__button md-logo" aria-label="DarkEye" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    DarkEye
+  </label>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    C++ 버전 개요
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    시작하기
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    시작하기
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="목차">
+  
+  
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      목차
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        앱 다운로드
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        브리지와 브라우저 확장 프로그램 설치
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="브리지와 브라우저 확장 프로그램 설치">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        브리지 시작
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#firefox" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Firefox 확장 프로그램
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#chrome" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Chrome 확장 프로그램
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#edge" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Edge 확장 프로그램
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        새 작품 정보 추가
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="새 작품 정보 추가">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        방법 1. 브라우저 확장 프로그램으로 수집하기(권장)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        방법 2. 로컬 동영상의 품번 식별하기
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_7" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        방법 3. 품번 직접 추가하기
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#mdcz-nfo" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        mdcz nfo 파일을 가져오기
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#jedio-nfo" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Jedio NFO 파일을 가져오기
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#jvedio" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Jvedio에서 데이터를 전송
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_8" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        이 작품의 정보는 불완전한가요?
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_9" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        어떻게 빠르게 부족한 정보를 보완할 수 있을까요?
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_10" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        어떻게 작품 정보를 수정할 수 있을까요?
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_11" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        어떻게 여성들의 메시지를 수정할 수 있을까요?
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_12" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        여자들이 거북이거나 회색인가?
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_13" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        남자도 灰?
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_14" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        사용자 정의 외부 링크
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#llm" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        LLM 번역 사용
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="LLM 번역 사용">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#api" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        외부 API 사용
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_15" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        로컬에서 실행(권장)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="로컬에서 실행(권장)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#llamacpp" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        llama.cpp
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_16" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        데이터 백업
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="데이터 백업">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#webdav-windows" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        WebDAV 클라우드 백업(Windows)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../CHANGELOG/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    변경 내역
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../faq/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    자주 묻는 질문
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../settings/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    앱 설정
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../development/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    개발 환경 준비
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../cross-platform-packaging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    두 플랫폼의 빌드 및 패키징
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../windows-packaging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Windows 빌드 및 패키징
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../macos-packaging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    macOS 빌드 및 패키징
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../security/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    데이터 보안
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    전체 아키텍처
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../http-api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    수집용 HTTP API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../doc-webpage/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    문서 사이트
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="목차">
+  
+  
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      목차
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        앱 다운로드
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        브리지와 브라우저 확장 프로그램 설치
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="브리지와 브라우저 확장 프로그램 설치">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        브리지 시작
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#firefox" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Firefox 확장 프로그램
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#chrome" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Chrome 확장 프로그램
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#edge" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Edge 확장 프로그램
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        새 작품 정보 추가
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="새 작품 정보 추가">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        방법 1. 브라우저 확장 프로그램으로 수집하기(권장)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        방법 2. 로컬 동영상의 품번 식별하기
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_7" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        방법 3. 품번 직접 추가하기
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#mdcz-nfo" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        mdcz nfo 파일을 가져오기
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#jedio-nfo" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Jedio NFO 파일을 가져오기
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#jvedio" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Jvedio에서 데이터를 전송
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_8" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        이 작품의 정보는 불완전한가요?
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_9" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        어떻게 빠르게 부족한 정보를 보완할 수 있을까요?
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_10" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        어떻게 작품 정보를 수정할 수 있을까요?
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_11" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        어떻게 여성들의 메시지를 수정할 수 있을까요?
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_12" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        여자들이 거북이거나 회색인가?
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_13" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        남자도 灰?
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_14" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        사용자 정의 외부 링크
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#llm" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        LLM 번역 사용
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="LLM 번역 사용">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#api" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        외부 API 사용
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_15" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        로컬에서 실행(권장)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="로컬에서 실행(권장)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#llamacpp" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        llama.cpp
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_16" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        데이터 백업
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="데이터 백업">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#webdav-windows" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        WebDAV 클라우드 백업(Windows)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+
+  <h1>시작하기</h1>
+
+<h2 id="_1">앱 다운로드<a class="headerlink" href="#_1" title="Permanent link">&para;</a></h2>
+<p><img alt="앱 다운로드" src="../../assets/%E4%B8%8B%E8%BD%BD%E8%BD%AF%E4%BB%B6.JPG" /></p>
+<p>페이지 아래에 있는 브라우저 확장 프로그램도 함께 다운로드합니다.</p>
+<h2 id="_2">브리지와 브라우저 확장 프로그램 설치<a class="headerlink" href="#_2" title="Permanent link">&para;</a></h2>
+<h3 id="_3">브리지 시작<a class="headerlink" href="#_3" title="Permanent link">&para;</a></h3>
+<p><img alt="" src="../../assets/mosic.jpg" /></p>
+<p>다운로드한 브리지를 지정하고 자동 시작을 켭니다.</p>
+<p>아래는 압축을 푼 확장 프로그램을 로컬에서 불러오는 방법입니다. 스토어 계정은 필요하지 않습니다. 브라우저 세 종류에 모두 설치할 수 있습니다. 페이지가 중복으로 열리지 않도록 자동 수집은 브라우저 하나에서만 켜세요.</p>
+<h3 id="firefox">Firefox 확장 프로그램<a class="headerlink" href="#firefox" title="Permanent link">&para;</a></h3>
+<ol>
+<li>Firefox를 열고 주소창에 <code>about:debugging#/runtime/this-firefox</code>를 입력합니다.</li>
+<li><strong>임시 부가 기능 로드</strong>(Load Temporary Add-on)를 클릭합니다.</li>
+<li>파일 선택 대화 상자에서 저장소의 <code>extensions/firefox_capture/manifest.json</code>을 선택해 엽니다.</li>
+<li>오른쪽 위에 <code>DarkEye Capture</code> 아이콘이 표시되면 로드가 완료된 것입니다.</li>
+<li>아이콘이 보이는지 확인합니다.</li>
+<li>브라우저를 종료하거나 재시작한 뒤에는 임시 확장 프로그램을 다시 로드합니다.</li>
+</ol>
+<p><img alt="" src="../../assets/firefox.JPG" />
+<img alt="" src="../../assets/choosefile_firefox.JPG" /></p>
+<h3 id="chrome">Chrome 확장 프로그램<a class="headerlink" href="#chrome" title="Permanent link">&para;</a></h3>
+<ol>
+<li>Chrome을 열고 주소창에 <code>chrome://extensions/</code>를 입력합니다.</li>
+<li>오른쪽 위의 <strong>개발자 모드</strong>를 켭니다.</li>
+<li><strong>압축해제된 확장 프로그램을 로드합니다</strong>(Load unpacked)를 클릭합니다.</li>
+<li>대화 상자에서 <code>extensions/chrome_capture</code> 폴더를 선택합니다.</li>
+<li>확장 프로그램 목록에서 다음 항목을 확인합니다.</li>
+<li><code>DarkEye Capture</code>가 표시되고 켜져 있습니다.</li>
+<li><strong>세부정보</strong>를 열어 실행 상태를 확인합니다.<ul>
+<li>백그라운드 페이지 유형은 <em>Service Worker</em>입니다.</li>
+<li>앱에서 자동 수집 명령을 받는 Offscreen 문서가 실행 중입니다.</li>
+</ul>
+</li>
+</ol>
+<p><img alt="" src="../../assets/chrome.JPG" />
+<img alt="" src="../../assets/choosefile.JPG" /></p>
+<h3 id="edge">Edge 확장 프로그램<a class="headerlink" href="#edge" title="Permanent link">&para;</a></h3>
+<p>Edge는 Chromium 기반이므로 <code>extensions/chrome_capture</code> 폴더를 그대로 사용할 수 있습니다.</p>
+<ol>
+<li>Edge를 열고 주소창에 <code>edge://extensions/</code>를 입력합니다.</li>
+<li>왼쪽 아래의 <strong>개발자 모드</strong>(Developer mode)를 켭니다.</li>
+<li><strong>압축 풀린 확장 로드</strong>(Load unpacked)를 클릭합니다.</li>
+<li>대화 상자에서 <code>extensions/chrome_capture</code> 폴더를 선택합니다.</li>
+<li>확장 프로그램 목록에 <code>DarkEye Capture</code>가 표시되고 켜져 있는지 확인합니다.</li>
+</ol>
+<blockquote>
+<p>자동 수집에 사용할 브라우저를 하나 선택합니다.
+- Firefox를 사용할 경우 Chrome과 Edge에서 <code>DarkEye Capture</code>를 끕니다.
+- Chrome이나 Edge를 사용할 경우 Firefox의 부가 기능 관리 화면에서 <code>DarkEye Capture</code>를 끕니다.</p>
+</blockquote>
+<p><img alt="" src="../../assets/edge.JPG" />
+<img alt="" src="../../assets/choosefile.JPG" /></p>
+<h2 id="_4">새 작품 정보 추가<a class="headerlink" href="#_4" title="Permanent link">&para;</a></h2>
+<p>주로 세 가지 방법을 사용합니다. 처음에는 브라우저 확장 프로그램으로 수집하는 방법을 권장합니다.</p>
+<h3 id="_5">방법 1. 브라우저 확장 프로그램으로 수집하기(권장)<a class="headerlink" href="#_5" title="Permanent link">&para;</a></h3>
+<p>평소 javdb, javlibrary, javtxt 등에서 작품을 찾아보는 경우에 적합합니다.</p>
+<p>DarkEye를 시작하고 앞 절의 단계에 따라 Firefox 확장 프로그램을 로드합니다. 다음으로 Firefox에서 지원 사이트를 엽니다. 아래는 javdb를 예로 든 화면입니다.</p>
+<p><img alt="" src="../../assets/javdb.JPG" /></p>
+<p>추가하려는 작품의 상세 페이지를 엽니다.</p>
+<p><img alt="" src="../../assets/javdb_detail.JPG" /></p>
+<p>확장 프로그램과 앱이 정상적으로 실행 중이면 작품 페이지에 컬렉션 추가 버튼이 표시됩니다. 버튼을 누르면 작품 정보를 수집해 로컬 데이터베이스에 저장합니다.</p>
+<p>수집 중 브라우저에서 javlibrary가 열립니다. Cloudflare 확인 화면이 나타나면 화면의 안내에 따라 직접 확인합니다. 공개일, 감독, 중국어 및 일본어 제목, 줄거리, 출연자, 태그, 표지 등의 정보를 수집합니다.</p>
+<h3 id="_6">방법 2. 로컬 동영상의 품번 식별하기<a class="headerlink" href="#_6" title="Permanent link">&para;</a></h3>
+<p>이미 보유한 동영상의 품번을 가능한 한 자동으로 식별해 등록하려는 경우에 적합합니다.</p>
+<ol>
+<li>DarkEye에서 <strong>설정 → 동영상</strong>을 엽니다.</li>
+<li>동영상을 보관한 폴더를 추가합니다. 폴더는 여러 개 선택할 수 있습니다.</li>
+<li>경로 목록 아래에서 로컬 동영상을 스캔하고 품번을 추출해 데이터베이스에 등록하는 버튼을 누릅니다.</li>
+</ol>
+<p><img alt="" src="../../assets/%E6%89%AB%E6%8F%8F%E8%A7%86%E9%A2%91.jpg" /></p>
+<p>지정한 폴더를 스캔해 파일 이름에서 품번을 추출합니다. 식별한 품번은 수집 대기열에 추가되고, 온라인 정보로 보완됩니다. 요청은 약 20초마다 한 번씩 전송됩니다.</p>
+<p>많은 작품을 연속해서 조회하면 사이트의 요청 제한에 도달할 수 있습니다. 파일이 많을 때는 작업을 여러 번으로 나누어 진행합니다.</p>
+<p>자동 식별 정확도에는 한계가 있습니다. 작품 목록에서 품번을 마우스 오른쪽 버튼으로 클릭한 뒤 편집 화면에서 주요 정보를 확인하고 수정합니다.</p>
+<h3 id="_7">방법 3. 품번 직접 추가하기<a class="headerlink" href="#_7" title="Permanent link">&para;</a></h3>
+<p>품번을 기록하거나 특정 작품을 추가할 때 사용합니다. 앱에서 W 키를 누르면 작품 일괄 등록 및 보완 창이 열립니다.</p>
+<p><img alt="" src="../../assets/add_work.JPG" /></p>
+<p>표준 품번을 대문자로 입력하고 추가하면 스크래퍼가 작품 정보를 보완합니다.</p>
+<h3 id="mdcz-nfo">mdcz nfo 파일을 가져오기<a class="headerlink" href="#mdcz-nfo" title="Permanent link">&para;</a></h3>
+<p><img alt="" src="../../assets/mdcznfo%E5%AF%BC%E5%85%A5.jpg" />
+이 설정된 인터페이스에서는 이제 동영상 주소로 추가하여 스캐닝 수입을 실행할 수 있습니다.</p>
+<h3 id="jedio-nfo">Jedio NFO 파일을 가져오기<a class="headerlink" href="#jedio-nfo" title="Permanent link">&para;</a></h3>
+<p>표준 NFO 파일 형식 참조 https://kodi.wiki/view/NFO_files/Templates</p>
+<p>예를 들어, nfo의 형태는 다음과 같습니다.</p>
+<pre><code>&lt;?xml version=&quot;1.0&quot; encoding=&quot;UTF-8&quot; standalone=&quot;yes&quot;?&gt;
+&lt;movie&gt;
+  &lt;source&gt;https://javdb.com/v/zkAxQ&lt;/source&gt;
+  &lt;plot&gt;
+  &lt;/plot&gt;
+  &lt;title&gt;神回！神回！！神回！！！…ハリウッドか！って位の世界観！！！雨のネオン街を颯爽と歩く謎のフルフェイス全身ラバー美女！！！…ブレードランナーか！！！これが激レアなんです！！！そしてこんな格好で外歩く様な女はアッチ(セックス)の方もスゲーに決まってるんです！！！年初めにこんな〝どエロい〟女見たらもぉ普通のAV見れなくなっちゃうから気をつけて！！！マジ半端ないエロさです！！！：夜の巷を徘徊する〝激レア素人〟！！ 11&lt;/title&gt;
+  &lt;director&gt;
+  &lt;/director&gt;
+  &lt;rating&gt;0&lt;/rating&gt;
+  &lt;criticrating&gt;
+  &lt;/criticrating&gt;
+  &lt;year&gt;2019&lt;/year&gt;
+  &lt;mpaa&gt;
+  &lt;/mpaa&gt;
+  &lt;customrating&gt;
+  &lt;/customrating&gt;
+  &lt;countrycode&gt;
+  &lt;/countrycode&gt;
+  &lt;premiered&gt;2019-01-03&lt;/premiered&gt;
+  &lt;release&gt;2019-01-03&lt;/release&gt;
+  &lt;runtime&gt;94&lt;/runtime&gt;
+  &lt;country&gt;
+  &lt;/country&gt;
+  &lt;studio&gt;プレステージプレミアム(PRESTIGE PREMIUM)&lt;/studio&gt;
+  &lt;id&gt;MIUM-359&lt;/id&gt;
+  &lt;num&gt;MIUM-359&lt;/num&gt;
+  &lt;genre&gt;HDTV&lt;/genre&gt;
+  &lt;genre&gt;苗條&lt;/genre&gt;
+  &lt;genre&gt;蕩婦&lt;/genre&gt;
+  &lt;genre&gt;巨乳&lt;/genre&gt;
+  &lt;genre&gt;美臀&lt;/genre&gt;
+  &lt;genre&gt;女優按摩棒&lt;/genre&gt;
+  &lt;tag&gt;夜の巷を徘徊する激レア素人&lt;/tag&gt;
+  &lt;thumb&gt;C:\Users\yin\Desktop\BigPic\MIUM-359.jpg&lt;/thumb&gt;
+  &lt;thumb&gt;E:\Jvedio-5.3.1\data\Daxoel\pic\SmallPic\MIUM-359.jpg&lt;/thumb&gt;
+  &lt;fanart&gt;
+    &lt;thumb preview=&quot;https://c0.jdbstatic.com/samples/zk/zkAxQ_l_0.jpg&quot;&gt;https://c0.jdbstatic.com/samples/zk/zkAxQ_l_0.jpg&lt;/thumb&gt;
+    &lt;thumb preview=&quot;https://c0.jdbstatic.com/samples/zk/zkAxQ_l_1.jpg&quot;&gt;https://c0.jdbstatic.com/samples/zk/zkAxQ_l_1.jpg&lt;/thumb&gt;
+    &lt;thumb preview=&quot;https://c0.jdbstatic.com/samples/zk/zkAxQ_l_2.jpg&quot;&gt;https://c0.jdbstatic.com/samples/zk/zkAxQ_l_2.jpg&lt;/thumb&gt;
+    &lt;thumb preview=&quot;https://c0.jdbstatic.com/samples/zk/zkAxQ_l_3.jpg&quot;&gt;https://c0.jdbstatic.com/samples/zk/zkAxQ_l_3.jpg&lt;/thumb&gt;
+  &lt;/fanart&gt;
+  &lt;actor&gt;
+    &lt;name&gt;二宮和香&lt;/name&gt;
+    &lt;thumb&gt;https://www.javsee.in/pics/actress/p37_a.jpg&lt;/thumb&gt;
+  &lt;/actor&gt;
+  &lt;actor&gt;
+    &lt;name&gt;森林原人&lt;/name&gt;
+    &lt;thumb&gt;https://c0.jdbstatic.com/avatars/pp/PpQ0.jpg&lt;/thumb&gt;
+  &lt;/actor&gt;
+&lt;/movie&gt;
+</code></pre>
+<p>이 방법은 입수할 수 있는 방법입니다.</p>
+<p>설정-&gt; 개별 NFO 데이터를 가져오기</p>
+<h3 id="jvedio">Jvedio에서 데이터를 전송<a class="headerlink" href="#jvedio" title="Permanent link">&para;</a></h3>
+<p>감사합니다.<a href="https://github.com/4965898">4965898</a>노인은 스크린을 썼고, Jvedio의 데이터를 NFO로 내보내서 이 소프트웨어를 입력할 수 있는 스크린을 실행했습니다.</p>
+<p>https://raw.githubusercontent.com/de4321/darkeye/refs/heads/main/scripts/jvideo2nfo.py</p>
+<p>브라우저를 열면 오른쪽 키로 PSY 파일을 저장합니다</p>
+<p>또는 창고 위치를 스크립트/jvideo2fno.py에서 다운로드할 수 있습니다.</p>
+<p>다음 두 위치에서 변경
+<img alt="" src="../../assets/jvedio2nfo.jpg" /></p>
+<p>파이썬을 사용하여 스크립트를 실행하여 nfo를 포함하는 냄새 파일이 생성됩니다.</p>
+<p>그리고 4번으로 이 소프트웨어를 가져오게 됩니다.</p>
+<h2 id="_8">이 작품의 정보는 불완전한가요?<a class="headerlink" href="#_8" title="Permanent link">&para;</a></h2>
+<p>예를 들어, 표지판이 없고 제목도 없고, fc2의  ⁇ 도 없습니다. 그 이유는爬虫 사이트에서 해당 정보가 없기 때문입니다.
+<img alt="" src="../../assets/%E4%BD%9C%E5%93%81%E4%BF%A1%E6%81%AF%E4%B8%8D%E5%AE%8C%E6%95%B4.JPG" /></p>
+<p>아래 4개의 링크를 클릭하여 정보를 확인할 수 있습니다. 이 작품이 없는 설치류를 대표하는 정보원이 없다면, 설치류를 대표하는 문제가 있거나 네트워크 문제가 있다면 왼쪽의 설치류 구역에서 데이터를 보충할 수 있습니다.
+<img alt="" src="../../assets/%E5%A4%96%E9%83%A8%E9%93%BE%E6%8E%A5%E5%8C%BA.JPG" /></p>
+<h2 id="_9">어떻게 빠르게 부족한 정보를 보완할 수 있을까요?<a class="headerlink" href="#_9" title="Permanent link">&para;</a></h2>
+<p>여기서 부족한 정보는 목표 사이트의 정보이지만, 인터넷 문제가 올라가지 않아서 추가할 수 있고, 웹사이트에 없는 것은 수동으로 수정할 수 있습니다.</p>
+<p>W 버튼을 누르면 아래의 인터페이스가 나타납니다.
+<img alt="" src="../../assets/%E8%A1%A5%E5%85%85%E7%BC%BA%E5%A4%B1%E4%BF%A1%E6%81%AF.jpg" /></p>
+<p>오른쪽에서 추가해야 할 정보를 선택하고, 배포를 클릭하면 왼쪽에서 정보가 없는 것을 제외하는 것을 권장합니다. 예를 들어 FC2 등이 있습니다.</p>
+<p>어떤 필드가 부족한지 판단하고, 그 다음에爬虫爬行이 된 후에 부족한 필드를만 덮는다. 필드 사이의 관계는 또는이다. 예를 들어, 비디오 A는 시간만 부족하며, 비디오 B는 시간만 부족하며, 이 때 시간과 시간표를 선택하면 A와 B를 모두爬虫에 추가하고, 마지막으로 A의 시간만 업데이트하고 B의 시간만 포함되지 않습니다.</p>
+<p>만약 원본을 덮고 싶다면 작품 편집 페이지를 클릭하고 이爬虫을 통해 올라갈 수 있습니다.</p>
+<h2 id="_10">어떻게 작품 정보를 수정할 수 있을까요?<a class="headerlink" href="#_10" title="Permanent link">&para;</a></h2>
+<p><img alt="" src="../../assets/%E4%BD%9C%E5%93%81%E9%A1%B5.jpg" />
+- 클릭 번호를 복사할 수 있습니다</p>
+<ul>
+<li>
+<p>왼쪽 버튼을 누르면 점프 문서를 클릭합니다</p>
+</li>
+<li>
+<p>오른쪽 버튼을 누르면 문서를 변경하는 페이지를 점프합니다</p>
+</li>
+</ul>
+<p><img alt="" src="../../assets/%E4%BD%9C%E5%93%81%E4%BF%AE%E6%94%B9%E9%A1%B5.jpg" />
+1. 표지판  ⁇ 을 클릭하면 현지 사진을 찾을 수 있습니다. 또는javlib의 이미지를 직접 끌어들이면 오른쪽 버튼으로 로컬 사진 위치를 열 수 있습니다.</p>
+<ol>
+<li>
+<p>외부 내비게이션은 다양한 웹사이트를 탐색할 수 있습니다.</p>
+</li>
+<li>
+<p>크래퍼를 선택하여, 스크래핑 후 이 페이지를 업데이트하고, 업데이트 후에  ⁇ 을 표시하고 변경 사항을 제출할 수 있습니다.</p>
+</li>
+<li>
+<p>여성 선택기</p>
+</li>
+<li>
+<p>남성 유로 선택기</p>
+</li>
+<li>
+<p>기본 정보</p>
+</li>
+<li>
+<p>자세한 페이지로 이동하면</p>
+</li>
+<li>
+<p>버튼을 제출</p>
+</li>
+<li>
+<p>표지 선택기, 왼손잡이는 표지</p>
+</li>
+<li>
+<p>점프를 클릭하면 연결 지도</p>
+</li>
+<li>
+<p>편집 영역, 감각을 작성하고, 촬영할 수 있고, <code>[[ ]]</code>를 통해 다른 작품에 연결하여 파워디렉션 그래프에서 표시될 수 있습니다.</p>
+</li>
+</ol>
+<p>개조할 수 있는 편집자, 주로 여류구역</p>
+<p><img alt="" src="../../assets/%E7%88%AC%E8%99%AB%E5%8C%BA.JPG" />
+이爬虫区는 정보를 추가할 수 있으며, 만약 그 정보가 인터넷에 있는 이유는 네트워크 문제가 발생하지 않았기 때문일 뿐이라면, 적절한 것을 선택하고 다운로드를 클릭합니다.</p>
+<h2 id="_11">어떻게 여성들의 메시지를 수정할 수 있을까요?<a class="headerlink" href="#_11" title="Permanent link">&para;</a></h2>
+<p>당신이 많은 회색 버튼을 볼 때, 당황하지 마십시오. Ctrl/Cmd+P를 누르면 "갱신 표시가 업데이트가 필요한 여성 데이터"를 선택합니다.爬虫은 자동으로 처리되지만,爬虫은 모든 것을 할 수 없습니다. 아래와 같은 이상한 상황을 겪는 것처럼 문제가 발생할 수 있습니다.
+<img alt="" src="../../assets/%E5%A5%B3%E4%BC%98%E5%8C%BA.jpg" /></p>
+<p>오른쪽 버튼으로 작업 편집 구역에 들어가
+<img alt="" src="../../assets/%E6%9B%B4%E6%96%B0%E5%A5%B3%E4%BC%982.jpg" /></p>
+<p>아래의 여배우 선택 구역에서 이상한 것을 제거하고 저장합니다.
+<img alt="" src="../../assets/%E6%9B%B4%E6%96%B0%E5%A5%B3%E4%BC%983.jpg" /></p>
+<p>그리고 이 이상한 여성분야로 돌아가서 오른쪽 버튼으로 에디터에 들어가
+<img alt="" src="../../assets/%E6%9B%B4%E6%96%B0%E5%A5%B3%E4%BC%984.jpg" /></p>
+<p>여배우를 제거하기 위해 삭제 버튼을 클릭하세요
+<img alt="" src="../../assets/%E6%9B%B4%E6%96%B0%E5%A5%B3%E4%BC%985.jpg" /></p>
+<h2 id="_12">여자들이 거북이거나 회색인가?<a class="headerlink" href="#_12" title="Permanent link">&para;</a></h2>
+<p>설명: 잘못된爬虫, 또는 검색 결과의 많은 경우를 클릭하여 편집
+<img alt="" src="../../assets/%E7%88%AC%E8%99%AB%E5%90%8E%E7%81%B0%E8%89%B2%E5%A5%B3%E4%BC%98.jpg" /></p>
+<p>점프를 클릭
+<img alt="" src="../../assets/%E6%89%8B%E5%8A%A8%E9%80%89%E6%8B%A9%E5%A5%B3%E4%BC%981.jpg" /></p>
+<p>여배우를 선택하고 클릭하세요
+<img alt="" src="../../assets/%E6%89%8B%E5%8A%A8%E9%80%89%E6%8B%A9%E5%A5%B3%E4%BC%982.jpg" /></p>
+<p>플러그인을 설치하면 오른쪽 아래에서 수집 버튼을 클릭합니다.
+<img alt="" src="../../assets/%E6%89%8B%E5%8A%A8%E9%80%89%E6%8B%A9%E5%A5%B3%E4%BC%983.jpg" /></p>
+<p>수집된 정보가 패널에 업데이트되고, 제출을 클릭하면 오른쪽의 중국어는 스스로 천천히 편집해야 합니다. 상위에는 우선 표시가 있습니다.
+<img alt="" src="../../assets/%E6%89%8B%E5%8A%A8%E9%80%89%E6%8B%A9%E5%A5%B3%E4%BC%984.jpg" /></p>
+<h2 id="_13">남자도 灰?<a class="headerlink" href="#_13" title="Permanent link">&para;</a></h2>
+<p>이 방법은 수동으로 정보를 수집하는 것뿐입니다.</p>
+<h2 id="_14">사용자 정의 외부 링크<a class="headerlink" href="#_14" title="Permanent link">&para;</a></h2>
+<p>현재 외부 링크는 json를 이용해서</p>
+<p><img alt="" src="../../assets/%E8%87%AA%E5%AE%9A%E4%B9%89%E7%BC%96%E8%BE%91%E5%A4%96%E9%93%BE1.JPG" /></p>
+<p>이 json 파일은 <code>data/crawler_nav_buttons.json</code>로 열 수 있습니다.
+<img alt="" src="../../assets/%E8%87%AA%E5%AE%9A%E4%B9%89%E7%BC%96%E8%BE%91%E5%A4%96%E9%93%BE2.JPG" /></p>
+<p>이름과 이름을 포함한 개별 예제, 도약할 url와 설명, 그리고 {serial} 특수한 표지판을 포함하여 이 표지판이 있는 경우 현재 페이지에서 입력된 번호를 꺼내게 됩니다.</p>
+<pre><code>  {
+    &quot;name&quot;: &quot;javtxt&quot;,
+    &quot;url&quot;: &quot;https://javtxt.com/search?type=id&amp;q={serial}&quot;,
+    &quot;description&quot;: &quot;获得故事与标题，但是没有封面&quot;
+  },
+</code></pre>
+<p>다음 예로, 어떤 사이트에서는 fanza에 대한 IPX00247 같은 질문만 받아 <code>"serial_transform": "fanza",</code> 라인을 추가합니다.</p>
+<pre><code>  {
+    &quot;name&quot;: &quot;fanza&quot;,
+    &quot;url&quot;: &quot;https://www.dmm.co.jp/search/=/searchstr={serial}/limit=30/sort=rankprofile&quot;,
+    &quot;serial_transform&quot;: &quot;fanza&quot;,
+    &quot;description&quot;: &quot;fanza售卖网站，非日本本土，需日本vpn且特殊插件才能访问&quot;
+  },
+</code></pre>
+<p>이 예제를 추가해 더 나은 지도를 배치할 수 있도록 강력히 추천합니다.</p>
+<pre><code>  {
+    &quot;name&quot;: &quot;fanza大图封面&quot;,
+    &quot;url&quot;: &quot;https://awsimgsrc.dmm.co.jp/pics_dig/digital/video/{serial}/{serial}pl.jpg&quot;,
+    &quot;serial_transform&quot;: &quot;fanza&quot;,
+    &quot;description&quot;: &quot;fanza大图封面可能链接&quot;
+  },
+</code></pre>
+<h2 id="llm">LLM 번역 사용<a class="headerlink" href="#llm" title="Permanent link">&para;</a></h2>
+<p>LLM 번역을 켜면 수집한 중국어 제목과 줄거리 대신 일본어 제목과 줄거리를 바탕으로 중국어 번역을 생성합니다. 번역에 실패한 항목은 비워 두며, 나중에 다시 번역할 수 있습니다.</p>
+<h3 id="api">외부 API 사용<a class="headerlink" href="#api" title="Permanent link">&para;</a></h3>
+<p>OpenAI 호환 번역 API를 설정할 수 있습니다.</p>
+<h3 id="_15">로컬에서 실행(권장)<a class="headerlink" href="#_15" title="Permanent link">&para;</a></h3>
+<p>아래는 VRAM 8 GB RTX 5060을 기준으로 한 예입니다. llama.cpp 또는 Ollama를 사용할 수 있습니다. GPU를 사용하려면 환경에 맞는 CUDA 또는 Vulkan 빌드를 선택하세요. GPU가 없으면 CPU 빌드를 사용합니다.</p>
+<ul>
+<li><a href="https://github.com/ggml-org/llama.cpp/releases">llama.cpp 릴리스</a></li>
+<li><a href="https://huggingface.co/SakuraLLM/Sakura-7B-Qwen2.5-v1.0-GGUF/tree/main">Sakura 7B GGUF</a></li>
+<li><a href="https://huggingface.co/SakuraLLM/Sakura-14B-Qwen3-v1.5-GGUF">Sakura 14B GGUF</a></li>
+</ul>
+<p>Q4 양자화 버전 등 하드웨어에서 실행할 수 있는 GGUF 모델을 받습니다.</p>
+<h4 id="llamacpp">llama.cpp<a class="headerlink" href="#llamacpp" title="Permanent link">&para;</a></h4>
+<p>DarkEye에서 <strong>설정 → 외부 번역 서비스</strong>를 열고 <strong>llama.cpp 실행 도우미</strong>로 이동합니다.</p>
+<ol>
+<li>llama.cpp Releases를 열고 사용하는 플랫폼용 <code>llama-server.exe</code>를 내려받습니다.</li>
+<li><code>llama-server.exe</code>와 GGUF 모델의 경로를 입력합니다.</li>
+<li>모드와 프리셋을 선택합니다. 자동 모드 또는 8 GB GPU 프리셋부터 시도하세요.</li>
+<li>llama-server를 시작합니다.</li>
+<li><code>/v1/models</code>를 테스트합니다. 연결이 성공하면 번역 설정이 자동으로 채워집니다.</li>
+<li>번역을 테스트하고 결과를 확인합니다.</li>
+</ol>
+<p>문제가 있으면 다음 항목을 확인하세요.</p>
+<ul>
+<li>VRAM이 부족하면 <code>gpu-layers</code>를 낮추거나 저용량 VRAM 또는 CPU 프리셋을 선택합니다.</li>
+<li>포트가 사용 중이면 <code>port</code>를 바꾸거나 해당 프로세스를 종료합니다.</li>
+<li>로컬 서버에 인증을 설정하지 않았다면 <code>API Key</code>에는 <code>local</code>처럼 임의의 값을 입력합니다.</li>
+</ul>
+<p>직접 시작하려면 PowerShell에서 <code>llama-server.exe</code>가 있는 폴더를 열고, 모델 경로를 자신의 환경에 맞게 수정한 다음 실행합니다.</p>
+<pre><code>llama-server.exe --host 0.0.0.0 --port 8080 --model E:\LLM\sakura-7b-qwen2.5-v1.0-iq4xs.gguf -c 2048  -n 512 --gpu-layers 99 --batch-size 512 --ubatch-size 256 --threads 6 --cache-type-k q8_0  --cache-type-v q8_0  --no-mmap --mlock --flash-attn 'on'
+</code></pre>
+<p>Base URL은 다음 값으로 설정합니다.</p>
+<pre><code>http://127.0.0.1:8080/v1
+</code></pre>
+<p>모델 이름은 보통 로컬 GGUF 파일 이름입니다. <code>http://127.0.0.1:8080/v1/models</code>를 열어 확인해도 됩니다.</p>
+<p><img alt="" src="../../assets/LLM%E8%AE%BE%E7%BD%AE.jpg" /></p>
+<p>Ctrl/Cmd+P로 번역을 검색한 뒤 누락된 중국어 제목과 줄거리를 채우거나 기존 중국어 번역을 덮어쓰는 옵션을 선택합니다.</p>
+<h2 id="_16">데이터 백업<a class="headerlink" href="#_16" title="Permanent link">&para;</a></h2>
+<p>전체 데이터 백업과 간소화된 백업을 사용할 수 있습니다.</p>
+<h3 id="webdav-windows">WebDAV 클라우드 백업(Windows)<a class="headerlink" href="#webdav-windows" title="Permanent link">&para;</a></h3>
+<p><strong>설정 → 데이터베이스</strong>에서 WebDAV 클라우드 백업을 설정할 수 있습니다.</p>
+<ul>
+<li><code>Base URL</code>, <code>Remote Root</code>, <code>Profile</code>, 시간 제한(초)을 입력하고 저장합니다.</li>
+<li>자격 증명 저장 버튼을 누르고 WebDAV 사용자 이름과 암호를 입력합니다.</li>
+<li>자격 증명은 Windows 자격 증명 관리자에 저장됩니다.</li>
+<li>연결 테스트로 연결 상태를 확인할 수 있습니다.</li>
+<li>백업 후 자동 업로드를 켜면 로컬 백업이 생성된 뒤 WebDAV로 업로드합니다.</li>
+<li>업로드에 실패해도 이미 생성된 로컬 백업은 사용할 수 있습니다.</li>
+<li>클라우드 백업 목록을 둘러보거나 내려받아 복원할 수 있습니다.</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.tabs", "navigation.sections", "navigation.expand", "search.highlight", "content.code.copy"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "\ud074\ub9bd\ubcf4\ub4dc\uc5d0 \ubcf5\uc0ac\ub428", "clipboard.copy": "\ud074\ub9bd\ubcf4\ub4dc\ub85c \ubcf5\uc0ac", "search.result.more.one": "\uc774 \ubb38\uc11c\uc5d0\uc11c 1\uac1c\uc758 \uac80\uc0c9 \uacb0\uacfc \ub354 \ubcf4\uae30", "search.result.more.other": "\uc774 \ubb38\uc11c\uc5d0\uc11c #\uac1c\uc758 \uac80\uc0c9 \uacb0\uacfc \ub354 \ubcf4\uae30", "search.result.none": "\uac80\uc0c9\uc5b4\uc640 \uc77c\uce58\ud558\ub294 \ubb38\uc11c\uac00 \uc5c6\uc2b5\ub2c8\ub2e4", "search.result.one": "1\uac1c\uc758 \uc77c\uce58\ud558\ub294 \ubb38\uc11c", "search.result.other": "#\uac1c\uc758 \uc77c\uce58\ud558\ub294 \ubb38\uc11c", "search.result.placeholder": "\uac80\uc0c9\uc5b4\ub97c \uc785\ub825\ud558\uc138\uc694", "search.result.term.missing": "\ud3ec\ud568\ub418\uc9c0 \uc54a\uc740 \uac80\uc0c9\uc5b4", "select.version": "\ubc84\uc804 \uc120\ud0dd"}, "version": null}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>

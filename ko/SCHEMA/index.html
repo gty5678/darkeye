@@ -1,0 +1,2404 @@
+
+<!doctype html>
+<html lang="ko" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="DarkEye C++ documentation">
+      
+      
+      
+        <link rel="canonical" href="https://gty5678.github.io/darkeye/ko/SCHEMA/">
+      
+      
+      
+      
+        
+          <link rel="alternate" href="../../SCHEMA/" hreflang="zh">
+        
+          <link rel="alternate" href="../../zh-TW/SCHEMA/" hreflang="zh-TW">
+        
+          <link rel="alternate" href="../../ja/SCHEMA/" hreflang="ja">
+        
+          <link rel="alternate" href="./" hreflang="ko">
+        
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.1">
+    
+    
+      
+        <title>DarkEye 데이터베이스 Schema - DarkEye</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="blue" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#darkeye-schema" class="md-skip">
+          콘텐츠로 이동
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="상단/헤더">
+    <a href="../" title="DarkEye" class="md-header__button md-logo" aria-label="DarkEye" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            DarkEye
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              DarkEye 데이터베이스 Schema
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="default" data-md-color-primary="blue" data-md-color-accent="indigo"  aria-hidden="true"  type="radio" name="__palette" id="__palette_0">
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="slate" data-md-color-primary="black" data-md-color-accent="lime"  aria-label="다크 모드로 전환"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="다크 모드로 전환" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m17.75 4.09-2.53 1.94.91 3.06-2.63-1.81-2.63 1.81.91-3.06-2.53-1.94L12.44 4l1.06-3 1.06 3zm3.5 6.91-1.64 1.25.59 1.98-1.7-1.17-1.7 1.17.59-1.98L15.75 11l2.06-.05L18.5 9l.69 1.95zm-2.28 4.95c.83-.08 1.72 1.1 1.19 1.85-.32.45-.66.87-1.08 1.27C15.17 23 8.84 23 4.94 19.07c-3.91-3.9-3.91-10.24 0-14.14.4-.4.82-.76 1.27-1.08.75-.53 1.93.36 1.85 1.19-.27 2.86.69 5.83 2.89 8.02a9.96 9.96 0 0 0 8.02 2.89m-1.64 2.02a12.08 12.08 0 0 1-7.8-3.47c-2.17-2.19-3.33-5-3.49-7.82-2.81 3.14-2.7 7.96.31 10.98 3.02 3.01 7.84 3.12 10.98.31"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="언어설정">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="../../SCHEMA/" hreflang="zh" class="md-select__link">
+              简体中文
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../../zh-TW/SCHEMA/" hreflang="zh-TW" class="md-select__link">
+              繁體中文
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../../ja/SCHEMA/" hreflang="ja" class="md-select__link">
+              日本語
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="./" hreflang="ko" class="md-select__link">
+              한국어
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="검색" placeholder="검색" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="검색">
+        
+        <button type="reset" class="md-search__icon md-icon" title="지우기" aria-label="지우기" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            검색 초기화
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+            
+<nav class="md-tabs" aria-label="탭" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../" class="md-tabs__link">
+        
+  
+  
+    
+  
+  C++ 버전 개요
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../usage/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  시작하기
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../CHANGELOG/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  변경 내역
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../faq/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  자주 묻는 질문
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../settings/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  앱 설정
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../development/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  개발 환경 준비
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../cross-platform-packaging/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  두 플랫폼의 빌드 및 패키징
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../windows-packaging/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Windows 빌드 및 패키징
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../macos-packaging/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  macOS 빌드 및 패키징
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../security/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  데이터 보안
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../architecture/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  전체 아키텍처
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../http-api/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  수집용 HTTP API
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../doc-webpage/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  문서 사이트
+
+      </a>
+    </li>
+  
+
+      
+    </ul>
+  </div>
+</nav>
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="네비게이션" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../" title="DarkEye" class="md-nav__button md-logo" aria-label="DarkEye" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    DarkEye
+  </label>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    C++ 버전 개요
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../usage/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    시작하기
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../CHANGELOG/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    변경 내역
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../faq/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    자주 묻는 질문
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../settings/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    앱 설정
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../development/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    개발 환경 준비
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../cross-platform-packaging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    두 플랫폼의 빌드 및 패키징
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../windows-packaging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Windows 빌드 및 패키징
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../macos-packaging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    macOS 빌드 및 패키징
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../security/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    데이터 보안
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    전체 아키텍처
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../http-api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    수집용 HTTP API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../doc-webpage/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    문서 사이트
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="목차">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      목차
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1 개요
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#publicdb" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2 공용서 (public.db)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2 공용서 (public.db)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#21-work" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.1 ⁇ 작품 목록
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#22-actress" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.2 여배우 ⁇
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#23-actress_name" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.3 actress_name ⁇ 여배우 이름 목록
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#24-work_actress_relation-" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.4 work_actress_relation ⁇ 작품 - 여배우 관계 목록
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#25-manufacturer" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.5 Manufacturer ⁇ 제조업체 목록
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#26-label" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.6 label ⁇ 공장 표
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#27-tag" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.7 태그 ⁇ 표
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#28-work_tag_relation-" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.8 work_tag_relation ⁇
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#29-actor" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.9 배우 ⁇ 남녀 성적
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#210-actor_name" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.10 actor_name ⁇ 남녀의 명칭 목록
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#211-work_actor_relation-" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.11 work_actor_relation ⁇
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#212-prefix_maker_relation-" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.12 prefix_maker_relation ⁇ 번호 전두환-영화상사관계표
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#privatedb" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3 - 사립 도서관 (private.db)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="3 - 사립 도서관 (private.db)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#31-db_version" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.1 db_version ⁇ 데이터베이스 버전 목록
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#32-favorite_actress" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.2 favourite_actress ⁇ 여배우 목록
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#33-favorite_work" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.3 favorite_work ⁇
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#34-love_making" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.4 love_making ⁇ 사랑 기록표
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#35-masturbation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.5 masturbation ⁇ ⁇ 관 기록표
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#36-sexual_arousal" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.6 성적_ arousal 오전 발음 기록표
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#init" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        네, 의존표 (이번 init 스크립트에서 정의되지 않은)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="네, 의존표 (이번 init 스크립트에서 정의되지 않은)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#tag_type" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        태그_ 타입 ⁇ 표기 유형 목록
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#maker-manufacturer" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        maker ⁇ 제작자 목록
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        다섯째,
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6. 도서관 간 문의 설명
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+
+<h1 id="darkeye-schema">DarkEye 데이터베이스 Schema<a class="headerlink" href="#darkeye-schema" title="Permanent link">&para;</a></h1>
+<p>Sqlite를 사용해서, 주로 제로 구성입니다.</p>
+<p>설계된 ERD 이미지는 Excalidraw를 통해 볼 수 있습니다. 데이터베이스 전체의 구조는 이렇습니다.</p>
+<p>SQLite를 사용하여 저장하고 UTF8을 사용하여 텍스트를 처리합니다.
+Excel에서 출력할 때 utf8를 입력합니다
+SQLite에서 utf8를 설정합니다
+일본어 문제와 관련해서</p>
+<p>상태 분류
+- [영어: Activity]
+- 한쪽에서 한 쪽으로 (정신적으로 정상이지만 섹스를 할 수 있습니다)
+- "정신적인 저항"
+- 정신적으로 용납하지만, 신체적으로 섹스를 하고, 반성감을 가지고, 수치심이나 저항 없이 쾌락과 용납을 나타내며, 전제 조건이 비효율적이다.)
+- 수치심, 심리적 저항 + 만족감은 도덕적 부담이나 사회적 불안을 섞고 있으며 신체를 감추는 행동, 발톱, 피집이, 강제, 얼굴 적색, 전제 조건이 비활성)
+- 고 강도, 학대하지만 성욕을 원하고, 전제 조건이 비활성)
+- 무관심 (애를 표현하지 않고 상태가 없고, 전제 조건이 비활성)</p>
+<blockquote>
+<p><code>resources/sql/initTABLE.sql</code> (공립 도서관) 와 <code>resources/sql/initPrivateTable.sql</code> (개인 도서관) 를 기반으로 정리합니다.</p>
+</blockquote>
+<hr />
+<h2 id="_1">1 개요<a class="headerlink" href="#_1" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>데이터베이스</th>
+<th>문서</th>
+<th>사용법</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>public.db</strong></td>
+<td>initTABLE.sql</td>
+<td>작품, 여자, 남자, 레이블, 제작자 등 공공 메타데이터</td>
+</tr>
+<tr>
+<td><strong>private.db</strong></td>
+<td>initPrivateTable.sql</td>
+<td>개인 행동 데이터 수집, 유방관리, 성관계, 아침식사 등</td>
+</tr>
+</tbody>
+</table>
+<p>** 주의 **: <code>tag</code> 테이블은 <code>tag_type</code>에 의존하고, <code>prefix_maker_relation</code>은 <code>maker</code>에 의존한다. <code>tag_type</code>와 <code>maker</code>는 씨 데이터 또는 마이그레이션 스크립트에서 생성될 수 있다.</p>
+<hr />
+<h2 id="publicdb">2 공용서 (public.db)<a class="headerlink" href="#publicdb" title="Permanent link">&para;</a></h2>
+<h3 id="21-work">2.1  ⁇  작품 목록<a class="headerlink" href="#21-work" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>명칭</th>
+<th>유형</th>
+<th>제약</th>
+<th>설명</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>work_id</td>
+<td>INTEGER</td>
+<td>PK, AUTOINCREMENT</td>
+<td>주요 키</td>
+</tr>
+<tr>
+<td>serial_number</td>
+<td>TEXT</td>
+<td>NOT NULL, UNIQUE</td>
+<td>번호</td>
+</tr>
+<tr>
+<td>director</td>
+<td>TEXT</td>
+<td></td>
+<td>감독</td>
+</tr>
+<tr>
+<td>story</td>
+<td>TEXT</td>
+<td></td>
+<td>사용자 정의 시나리오</td>
+</tr>
+<tr>
+<td>release_date</td>
+<td>TEXT</td>
+<td></td>
+<td>출간 시간</td>
+</tr>
+<tr>
+<td>image_url</td>
+<td>TEXT</td>
+<td></td>
+<td>표지판 사진 경로</td>
+</tr>
+<tr>
+<td>video_url</td>
+<td>TEXT</td>
+<td></td>
+<td>비디오 경로</td>
+</tr>
+<tr>
+<td>cn_title</td>
+<td>TEXT</td>
+<td></td>
+<td>중국어 제목</td>
+</tr>
+<tr>
+<td>jp_title</td>
+<td>TEXT</td>
+<td></td>
+<td>일본어 제목</td>
+</tr>
+<tr>
+<td>cn_story</td>
+<td>TEXT</td>
+<td></td>
+<td>중국어 극장</td>
+</tr>
+<tr>
+<td>jp_story</td>
+<td>TEXT</td>
+<td></td>
+<td>일본어 극장</td>
+</tr>
+<tr>
+<td>create_time</td>
+<td>TEXT</td>
+<td>DEFAULT now</td>
+<td>창조시간</td>
+</tr>
+<tr>
+<td>update_time</td>
+<td>TEXT</td>
+<td>DEFAULT now</td>
+<td>업데이트 시간</td>
+</tr>
+<tr>
+<td>is_deleted</td>
+<td>INTEGER</td>
+<td>DEFAULT 0</td>
+<td>부드러운 지표를 삭제</td>
+</tr>
+<tr>
+<td>javtxt_id</td>
+<td>INTEGER</td>
+<td></td>
+<td>JavTxt 연결 ID</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Trigger</strong>: <code>update_work_timestamp</code> ⁇  업데이트 시 자동으로 업데이트 <code>update_time</code></p>
+<hr />
+<h3 id="22-actress">2.2 여배우  ⁇<a class="headerlink" href="#22-actress" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>명칭</th>
+<th>유형</th>
+<th>제약</th>
+<th>설명</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>actress_id</td>
+<td>INTEGER</td>
+<td>PK, AUTOINCREMENT</td>
+<td>주요 키</td>
+</tr>
+<tr>
+<td>birthday</td>
+<td>TEXT</td>
+<td></td>
+<td>생일</td>
+</tr>
+<tr>
+<td>height</td>
+<td>INTEGER</td>
+<td></td>
+<td>키 (cm)</td>
+</tr>
+<tr>
+<td>bust</td>
+<td>INTEGER</td>
+<td></td>
+<td>가슴을 둘러싼</td>
+</tr>
+<tr>
+<td>waist</td>
+<td>INTEGER</td>
+<td></td>
+<td>벨트</td>
+</tr>
+<tr>
+<td>hip</td>
+<td>INTEGER</td>
+<td></td>
+<td>포위</td>
+</tr>
+<tr>
+<td>cup</td>
+<td>TEXT</td>
+<td></td>
+<td>뚜 ⁇</td>
+</tr>
+<tr>
+<td>debut_date</td>
+<td>TEXT</td>
+<td></td>
+<td>출국 날짜</td>
+</tr>
+<tr>
+<td>need_update</td>
+<td>INTEGER</td>
+<td>DEFAULT 1</td>
+<td>1 = 설치류 업데이트가 필요하고 0 = 필요없습니다</td>
+</tr>
+<tr>
+<td>create_time</td>
+<td>TEXT</td>
+<td>DEFAULT now</td>
+<td>창조시간</td>
+</tr>
+<tr>
+<td>update_time</td>
+<td>TEXT</td>
+<td>DEFAULT now</td>
+<td>업데이트 시간</td>
+</tr>
+<tr>
+<td>image_urlA</td>
+<td>TEXT</td>
+<td></td>
+<td>A의 머리</td>
+</tr>
+<tr>
+<td>image_urlB</td>
+<td>TEXT</td>
+<td></td>
+<td>B의 모습</td>
+</tr>
+<tr>
+<td>minnano_url</td>
+<td>TEXT</td>
+<td></td>
+<td>미나노 링크</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Trigger</strong>: <code>update_actress_timestamp</code> ⁇  업데이트 시 자동으로 업데이트 <code>update_time</code></p>
+<hr />
+<h3 id="23-actress_name">2.3 actress_name  ⁇  여배우 이름 목록<a class="headerlink" href="#23-actress_name" title="Permanent link">&para;</a></h3>
+<p>다양한 이름과 이름 변경 체인을 지원합니다.</p>
+<table>
+<thead>
+<tr>
+<th>명칭</th>
+<th>유형</th>
+<th>제약</th>
+<th>설명</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>actress_name_id</td>
+<td>INTEGER</td>
+<td>PK, AUTOINCREMENT</td>
+<td>주요 키</td>
+</tr>
+<tr>
+<td>actress_id</td>
+<td>INTEGER</td>
+<td>FK → actress</td>
+<td>여자 아이디</td>
+</tr>
+<tr>
+<td>name_type</td>
+<td>INTEGER</td>
+<td></td>
+<td>1 = 주명, 0 = 비 주명</td>
+</tr>
+<tr>
+<td>cn</td>
+<td>TEXT</td>
+<td></td>
+<td>중국어 이름</td>
+</tr>
+<tr>
+<td>jp</td>
+<td>TEXT</td>
+<td></td>
+<td>일본어 이름</td>
+</tr>
+<tr>
+<td>en</td>
+<td>TEXT</td>
+<td></td>
+<td>영어 이름</td>
+</tr>
+<tr>
+<td>kana</td>
+<td>TEXT</td>
+<td></td>
+<td>가짜 이름</td>
+</tr>
+<tr>
+<td>redirect_actress_name_id</td>
+<td>INTEGER</td>
+<td>FK → actress_name</td>
+<td>이름 변경 체인, NULL는 최신 이름을 나타냅니다</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h3 id="24-work_actress_relation-">2.4 work_actress_relation  ⁇  작품 - 여배우 관계 목록<a class="headerlink" href="#24-work_actress_relation-" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>명칭</th>
+<th>유형</th>
+<th>제약</th>
+<th>설명</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>work_actress_relation_id</td>
+<td>INTEGER</td>
+<td>PK, AUTOINCREMENT</td>
+<td>주요 키</td>
+</tr>
+<tr>
+<td>work_id</td>
+<td>INTEGER</td>
+<td>FK → work, NOT NULL</td>
+<td>작품 ID</td>
+</tr>
+<tr>
+<td>actress_id</td>
+<td>INTEGER</td>
+<td>FK → actress, NOT NULL</td>
+<td>여자 아이디</td>
+</tr>
+<tr>
+<td>job</td>
+<td>TEXT</td>
+<td></td>
+<td>[일본어]</td>
+</tr>
+<tr>
+<td>age</td>
+<td>TEXT</td>
+<td></td>
+<td>연령: (청년)</td>
+</tr>
+<tr>
+<td>married</td>
+<td>TEXT</td>
+<td></td>
+<td>그리고 저는 이 모든 것을 알고 있습니다.</td>
+</tr>
+<tr>
+<td>state</td>
+<td>TEXT</td>
+<td></td>
+<td>상태 (동동)</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h3 id="25-manufacturer">2.5 Manufacturer  ⁇  제조업체 목록<a class="headerlink" href="#25-manufacturer" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>명칭</th>
+<th>유형</th>
+<th>제약</th>
+<th>설명</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>manufacturer_id</td>
+<td>INTEGER</td>
+<td>PK, AUTOINCREMENT</td>
+<td>주요 키</td>
+</tr>
+<tr>
+<td>cn_name</td>
+<td>TEXT</td>
+<td></td>
+<td>중국어 이름</td>
+</tr>
+<tr>
+<td>jp_name</td>
+<td>TEXT</td>
+<td></td>
+<td>일본어 이름</td>
+</tr>
+<tr>
+<td>aliases</td>
+<td>TEXT</td>
+<td></td>
+<td>다른 이름</td>
+</tr>
+<tr>
+<td>detail</td>
+<td>TEXT</td>
+<td></td>
+<td>다른 정보</td>
+</tr>
+<tr>
+<td>logo_url</td>
+<td>TEXT</td>
+<td></td>
+<td>로고 경로</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>참고: 마이그레이션 스크린은 <code>maker</code> 테이블로 마이그레이션되며, <code>prefix_maker_relation</code>는 <code>maker</code>를 참조합니다.</p>
+</blockquote>
+<hr />
+<h3 id="26-label">2.6 label  ⁇  공장 표<a class="headerlink" href="#26-label" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>명칭</th>
+<th>유형</th>
+<th>제약</th>
+<th>설명</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>label_id</td>
+<td>INTEGER</td>
+<td>PK, AUTOINCREMENT</td>
+<td>주요 키</td>
+</tr>
+<tr>
+<td>jp_name</td>
+<td>TEXT</td>
+<td></td>
+<td>일본어 이름</td>
+</tr>
+<tr>
+<td>detail</td>
+<td>TEXT</td>
+<td></td>
+<td>다른 정보</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h3 id="27-tag">2.7 태그  ⁇  표<a class="headerlink" href="#27-tag" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>명칭</th>
+<th>유형</th>
+<th>제약</th>
+<th>설명</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>tag_id</td>
+<td>INTEGER</td>
+<td>PK, AUTOINCREMENT</td>
+<td>주요 키</td>
+</tr>
+<tr>
+<td>tag_name</td>
+<td>TEXT</td>
+<td>NOT NULL, UNIQUE</td>
+<td>로그네임</td>
+</tr>
+<tr>
+<td>tag_type_id</td>
+<td>INTEGER</td>
+<td>FK → tag_type</td>
+<td>태그 타입 ID</td>
+</tr>
+<tr>
+<td>color</td>
+<td>TEXT</td>
+<td>DEFAULT '#cccccc'</td>
+<td>색상 (x)</td>
+</tr>
+<tr>
+<td>redirect_tag_id</td>
+<td>INTEGER</td>
+<td>FK → tag</td>
+<td>타겟 Tag_id</td>
+</tr>
+<tr>
+<td>detail</td>
+<td>TEXT</td>
+<td></td>
+<td>설명</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h3 id="28-work_tag_relation-">2.8 work_tag_relation  ⁇<a class="headerlink" href="#28-work_tag_relation-" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>명칭</th>
+<th>유형</th>
+<th>제약</th>
+<th>설명</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>work_tag_id</td>
+<td>INTEGER</td>
+<td>PK, AUTOINCREMENT</td>
+<td>주요 키</td>
+</tr>
+<tr>
+<td>work_id</td>
+<td>INTEGER</td>
+<td>FK → work</td>
+<td>작품 ID</td>
+</tr>
+<tr>
+<td>tag_id</td>
+<td>INTEGER</td>
+<td>FK → tag</td>
+<td>로그 ID</td>
+</tr>
+</tbody>
+</table>
+<p><strong>UNIQUE</strong>(work_id, tag_id)  ⁇  반복 연결을 방지하기 위해</p>
+<hr />
+<h3 id="29-actor">2.9 배우  ⁇  남녀 성적<a class="headerlink" href="#29-actor" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>명칭</th>
+<th>유형</th>
+<th>제약</th>
+<th>설명</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>actor_id</td>
+<td>INTEGER</td>
+<td>PK, AUTOINCREMENT</td>
+<td>주요 키</td>
+</tr>
+<tr>
+<td>birthday</td>
+<td>TEXT</td>
+<td></td>
+<td>생년</td>
+</tr>
+<tr>
+<td>height</td>
+<td>INTEGER</td>
+<td></td>
+<td>키</td>
+</tr>
+<tr>
+<td>handsome</td>
+<td>INTEGER</td>
+<td></td>
+<td>값은 0/1/2</td>
+</tr>
+<tr>
+<td>fat</td>
+<td>INTEGER</td>
+<td></td>
+<td>뚱뚱하고 가늘고 0/1/2</td>
+</tr>
+<tr>
+<td>need_update</td>
+<td>INTEGER</td>
+<td>DEFAULT 1</td>
+<td>업데이트가 필요한지</td>
+</tr>
+<tr>
+<td>create_time</td>
+<td>TEXT</td>
+<td>DEFAULT now</td>
+<td>창조시간</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h3 id="210-actor_name">2.10 actor_name  ⁇  남녀의 명칭 목록<a class="headerlink" href="#210-actor_name" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>명칭</th>
+<th>유형</th>
+<th>제약</th>
+<th>설명</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>actor_name_id</td>
+<td>INTEGER</td>
+<td>PK, AUTOINCREMENT</td>
+<td>주요 키</td>
+</tr>
+<tr>
+<td>actor_id</td>
+<td>INTEGER</td>
+<td>FK → actor</td>
+<td>유니콘 ID</td>
+</tr>
+<tr>
+<td>name_type</td>
+<td>INTEGER</td>
+<td></td>
+<td>1 = 주명, 0 = 비 주명</td>
+</tr>
+<tr>
+<td>cn</td>
+<td>TEXT</td>
+<td></td>
+<td>중국어 이름</td>
+</tr>
+<tr>
+<td>jp</td>
+<td>TEXT</td>
+<td></td>
+<td>일본어 이름</td>
+</tr>
+<tr>
+<td>en</td>
+<td>TEXT</td>
+<td></td>
+<td>영어 이름</td>
+</tr>
+<tr>
+<td>kana</td>
+<td>TEXT</td>
+<td></td>
+<td>가짜 이름</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h3 id="211-work_actor_relation-">2.11 work_actor_relation  ⁇<a class="headerlink" href="#211-work_actor_relation-" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>명칭</th>
+<th>유형</th>
+<th>제약</th>
+<th>설명</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>work_actor_relation_id</td>
+<td>INTEGER</td>
+<td>PK, AUTOINCREMENT</td>
+<td>주요 키</td>
+</tr>
+<tr>
+<td>work_id</td>
+<td>INTEGER</td>
+<td>FK → work, NOT NULL</td>
+<td>작품 ID</td>
+</tr>
+<tr>
+<td>actor_id</td>
+<td>INTEGER</td>
+<td>FK → actor, NOT NULL</td>
+<td>유니콘 ID</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h3 id="212-prefix_maker_relation-">2.12 prefix_maker_relation  ⁇  번호 전두환-영화상사관계표<a class="headerlink" href="#212-prefix_maker_relation-" title="Permanent link">&para;</a></h3>
+<p>이 비디오는 제작자에게 번호를 입력하여 표시합니다.</p>
+<table>
+<thead>
+<tr>
+<th>명칭</th>
+<th>유형</th>
+<th>제약</th>
+<th>설명</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>prefix_maker_relation_id</td>
+<td>INTEGER</td>
+<td>PK, AUTOINCREMENT</td>
+<td>주요 키</td>
+</tr>
+<tr>
+<td>prefix</td>
+<td>TEXT</td>
+<td></td>
+<td>수호 전두엽 (SSIS)</td>
+</tr>
+<tr>
+<td>maker_id</td>
+<td>INTEGER</td>
+<td>FK → maker</td>
+<td>사업자 ID</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="privatedb">3 - 사립 도서관 (private.db)<a class="headerlink" href="#privatedb" title="Permanent link">&para;</a></h2>
+<h3 id="31-db_version">3.1 db_version  ⁇  데이터베이스 버전 목록<a class="headerlink" href="#31-db_version" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>명칭</th>
+<th>유형</th>
+<th>제약</th>
+<th>설명</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>id</td>
+<td>INTEGER</td>
+<td>PK, AUTOINCREMENT</td>
+<td>주요 키</td>
+</tr>
+<tr>
+<td>version</td>
+<td>TEXT</td>
+<td>NOT NULL</td>
+<td>에디션 번호</td>
+</tr>
+<tr>
+<td>applied_at</td>
+<td>DATETIME</td>
+<td>DEFAULT now</td>
+<td>사용시간</td>
+</tr>
+<tr>
+<td>description</td>
+<td>TEXT</td>
+<td></td>
+<td>설명</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h3 id="32-favorite_actress">3.2 favourite_actress  ⁇  여배우 목록<a class="headerlink" href="#32-favorite_actress" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>명칭</th>
+<th>유형</th>
+<th>제약</th>
+<th>설명</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>favorite_actress_id</td>
+<td>INTEGER</td>
+<td>PK, AUTOINCREMENT</td>
+<td>주요 키</td>
+</tr>
+<tr>
+<td>actress_id</td>
+<td>INTEGER</td>
+<td>UNIQUE, NOT NULL</td>
+<td>공용 라이브러리 actress_id</td>
+</tr>
+<tr>
+<td>jp_name</td>
+<td>TEXT</td>
+<td>NOT NULL</td>
+<td>일본어 이름 백업</td>
+</tr>
+<tr>
+<td>added_time</td>
+<td>TEXT</td>
+<td>NOT NULL, DEFAULT now</td>
+<td>수집 시간</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h3 id="33-favorite_work">3.3 favorite_work  ⁇<a class="headerlink" href="#33-favorite_work" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>명칭</th>
+<th>유형</th>
+<th>제약</th>
+<th>설명</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>favorite_work_id</td>
+<td>INTEGER</td>
+<td>PK, AUTOINCREMENT</td>
+<td>주요 키</td>
+</tr>
+<tr>
+<td>work_id</td>
+<td>INTEGER</td>
+<td>UNIQUE, NOT NULL</td>
+<td>공용 라이브러리 work_id</td>
+</tr>
+<tr>
+<td>serial_number</td>
+<td>TEXT</td>
+<td>UNIQUE, NOT NULL</td>
+<td>번호 백업</td>
+</tr>
+<tr>
+<td>added_time</td>
+<td>TEXT</td>
+<td>NOT NULL, DEFAULT now</td>
+<td>수집 시간</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h3 id="34-love_making">3.4 love_making  ⁇  사랑 기록표<a class="headerlink" href="#34-love_making" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>명칭</th>
+<th>유형</th>
+<th>제약</th>
+<th>설명</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>love_making_id</td>
+<td>INTEGER</td>
+<td>PK, AUTOINCREMENT</td>
+<td>주요 키</td>
+</tr>
+<tr>
+<td>event_time</td>
+<td>TEXT</td>
+<td></td>
+<td>시간 (정확한 시간)</td>
+</tr>
+<tr>
+<td>rating</td>
+<td>INTEGER</td>
+<td>NOT NULL, CHECK(1-5)</td>
+<td>만족도 1 5</td>
+</tr>
+<tr>
+<td>comment</td>
+<td>TEXT</td>
+<td></td>
+<td>평가</td>
+</tr>
+<tr>
+<td>create_time</td>
+<td>TEXT</td>
+<td>DEFAULT now</td>
+<td>창조시간</td>
+</tr>
+<tr>
+<td>update_time</td>
+<td>TEXT</td>
+<td>DEFAULT now</td>
+<td>업데이트 시간</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Trigger</strong>: <code>update_love_making_timestamp</code> ⁇  업데이트 시 자동으로 업데이트 <code>update_time</code></p>
+<hr />
+<h3 id="35-masturbation">3.5 masturbation  ⁇   ⁇  관 기록표<a class="headerlink" href="#35-masturbation" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>명칭</th>
+<th>유형</th>
+<th>제약</th>
+<th>설명</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>masturbation_id</td>
+<td>INTEGER</td>
+<td>PK, AUTOINCREMENT</td>
+<td>주요 키</td>
+</tr>
+<tr>
+<td>work_id</td>
+<td>INTEGER</td>
+<td></td>
+<td>관련 저작물 ID</td>
+</tr>
+<tr>
+<td>serial_number</td>
+<td>TEXT</td>
+<td></td>
+<td>숫자가 부적절합니다</td>
+</tr>
+<tr>
+<td>start_time</td>
+<td>TEXT</td>
+<td></td>
+<td>비행시간 (정확한 시간: 분)</td>
+</tr>
+<tr>
+<td>tool_name</td>
+<td>TEXT</td>
+<td></td>
+<td>도구 (손 / 비행기 컵 등)</td>
+</tr>
+<tr>
+<td>rating</td>
+<td>INTEGER</td>
+<td>NOT NULL, CHECK(1-5)</td>
+<td>만족도 1 5</td>
+</tr>
+<tr>
+<td>comment</td>
+<td>TEXT</td>
+<td></td>
+<td>댓글</td>
+</tr>
+<tr>
+<td>create_time</td>
+<td>TEXT</td>
+<td>DEFAULT now</td>
+<td>창조시간</td>
+</tr>
+<tr>
+<td>update_time</td>
+<td>TEXT</td>
+<td>DEFAULT now</td>
+<td>업데이트 시간</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h3 id="36-sexual_arousal">3.6 성적_ arousal 오전 발음 기록표<a class="headerlink" href="#36-sexual_arousal" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>명칭</th>
+<th>유형</th>
+<th>제약</th>
+<th>설명</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>sexual_arousal_id</td>
+<td>INTEGER</td>
+<td>PK, AUTOINCREMENT</td>
+<td>주요 키</td>
+</tr>
+<tr>
+<td>arousal_time</td>
+<td>TEXT</td>
+<td></td>
+<td>새벽 시간 (정확한 시간)</td>
+</tr>
+<tr>
+<td>comment</td>
+<td>TEXT</td>
+<td></td>
+<td>[평론] 꿈이 담긴 것</td>
+</tr>
+<tr>
+<td>create_time</td>
+<td>TEXT</td>
+<td>DEFAULT now</td>
+<td>창조시간</td>
+</tr>
+<tr>
+<td>update_time</td>
+<td>TEXT</td>
+<td>DEFAULT now</td>
+<td>업데이트 시간</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Trigger</strong>: <code>update_sexual_arousal_timestamp</code> ⁇  업데이트 시 자동으로 업데이트 <code>update_time</code></p>
+<hr />
+<h2 id="init">네, 의존표 (이번 init 스크립트에서 정의되지 않은)<a class="headerlink" href="#init" title="Permanent link">&para;</a></h2>
+<p>다음 표는 <code>initTABLE.sql</code>/<code>initPrivateTable.sql</code>에서 정의되지 않지만 염기 데이터 또는 마이그레이션 스크립트에서 가져온 것일 수 있습니다.</p>
+<h3 id="tag_type">태그_ 타입  ⁇  표기 유형 목록<a class="headerlink" href="#tag_type" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>명칭</th>
+<th>유형</th>
+<th>설명</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>tag_type_id</td>
+<td>INTEGER</td>
+<td>주요 키</td>
+</tr>
+<tr>
+<td>tag_type_name</td>
+<td>TEXT</td>
+<td>간단한 중국어 주명</td>
+</tr>
+<tr>
+<td>name_ja</td>
+<td>TEXT</td>
+<td>일본어 이름</td>
+</tr>
+<tr>
+<td>name_zh_tw</td>
+<td>TEXT</td>
+<td>복합중국어 이름</td>
+</tr>
+<tr>
+<td>name_ko</td>
+<td>TEXT</td>
+<td>한국어 이름</td>
+</tr>
+<tr>
+<td>tag_order</td>
+<td>INTEGER</td>
+<td>순서</td>
+</tr>
+</tbody>
+</table>
+<h3 id="maker-manufacturer">maker  ⁇  제작자 목록<a class="headerlink" href="#maker-manufacturer" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>명칭</th>
+<th>유형</th>
+<th>설명</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>maker_id</td>
+<td>INTEGER</td>
+<td>주요 키</td>
+</tr>
+<tr>
+<td>jp_name</td>
+<td>TEXT</td>
+<td>일본어 이름</td>
+</tr>
+<tr>
+<td>aliases</td>
+<td>TEXT</td>
+<td>다른 이름</td>
+</tr>
+<tr>
+<td>detail</td>
+<td>TEXT</td>
+<td>설명</td>
+</tr>
+<tr>
+<td>logo_url</td>
+<td>TEXT</td>
+<td>로고 경로</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="_2">다섯째,<a class="headerlink" href="#_2" title="Permanent link">&para;</a></h2>
+<pre><code>┌─────────┐       ┌──────────────────────┐       ┌─────────┐
+│  work   │───────│ work_actress_relation│───────│ actress │
+└────┬────┘       └──────────────────────┘       └────┬────┘
+     │                                                 │
+     │            ┌──────────────────────┐            │
+     └────────────│ work_tag_relation    │            │
+     │            └──────────┬───────────┘            │
+     │                       │                        │
+     │            ┌──────────▼───────────┐            │
+     │            │        tag           │            │
+     │            └──────────┬───────────┘            │
+     │                       │                        │
+     │            ┌──────────▼───────────┐     ┌──────▼──────┐
+     │            │     tag_type         │     │ actress_name│
+     │            └──────────────────────┘     └─────────────┘
+     │
+     │            ┌──────────────────────┐       ┌─────────┐
+     └────────────│ work_actor_relation  │───────│  actor  │
+                  └──────────────────────┘       └────┬────┘
+                                                      │
+                                               ┌──────▼──────┐
+     ┌──────────────────────┐                  │ actor_name │
+     │ prefix_maker_relation│──────────────────└─────────────┘
+     └──────────┬───────────┘
+                │
+     ┌──────────▼───────────┐
+     │       maker          │
+     └──────────────────────┘
+
+【私有库 - 引用公共库 ID】
+┌─────────────────┐     actress_id     ┌─────────┐
+│ favorite_actress│───────────────────→│ actress │
+└─────────────────┘                    └─────────┘
+
+┌─────────────────┐     work_id        ┌─────┐
+│ favorite_work   │───────────────────→│work │
+└─────────────────┘                    └─────┘
+
+┌──────────────┐    work_id (软引用)
+│ masturbation │ ────────────────────→ work
+└──────────────┘
+</code></pre>
+<hr />
+<h2 id="_3">6. 도서관 간 문의 설명<a class="headerlink" href="#_3" title="Permanent link">&para;</a></h2>
+<p>사립 도서관은 <code>ATTACH DATABASE</code>를 통해 <code>priv</code>로 부착되어 있으며, 공공 도서관은 주 도서관이다.</p>
+<pre><code class="language-sql">-- 跨库：撸管记录关联作品
+SELECT m.*, w.serial_number
+FROM priv.masturbation m
+LEFT JOIN work w ON m.work_id = w.work_id;
+</code></pre>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.tabs", "navigation.sections", "navigation.expand", "search.highlight", "content.code.copy"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "\ud074\ub9bd\ubcf4\ub4dc\uc5d0 \ubcf5\uc0ac\ub428", "clipboard.copy": "\ud074\ub9bd\ubcf4\ub4dc\ub85c \ubcf5\uc0ac", "search.result.more.one": "\uc774 \ubb38\uc11c\uc5d0\uc11c 1\uac1c\uc758 \uac80\uc0c9 \uacb0\uacfc \ub354 \ubcf4\uae30", "search.result.more.other": "\uc774 \ubb38\uc11c\uc5d0\uc11c #\uac1c\uc758 \uac80\uc0c9 \uacb0\uacfc \ub354 \ubcf4\uae30", "search.result.none": "\uac80\uc0c9\uc5b4\uc640 \uc77c\uce58\ud558\ub294 \ubb38\uc11c\uac00 \uc5c6\uc2b5\ub2c8\ub2e4", "search.result.one": "1\uac1c\uc758 \uc77c\uce58\ud558\ub294 \ubb38\uc11c", "search.result.other": "#\uac1c\uc758 \uc77c\uce58\ud558\ub294 \ubb38\uc11c", "search.result.placeholder": "\uac80\uc0c9\uc5b4\ub97c \uc785\ub825\ud558\uc138\uc694", "search.result.term.missing": "\ud3ec\ud568\ub418\uc9c0 \uc54a\uc740 \uac80\uc0c9\uc5b4", "select.version": "\ubc84\uc804 \uc120\ud0dd"}, "version": null}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>

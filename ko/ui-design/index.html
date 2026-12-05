@@ -1,0 +1,1244 @@
+
+<!doctype html>
+<html lang="ko" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="DarkEye C++ documentation">
+      
+      
+      
+        <link rel="canonical" href="https://gty5678.github.io/darkeye/ko/ui-design/">
+      
+      
+      
+      
+        
+          <link rel="alternate" href="../../ui-design/" hreflang="zh">
+        
+          <link rel="alternate" href="../../zh-TW/ui-design/" hreflang="zh-TW">
+        
+          <link rel="alternate" href="../../ja/ui-design/" hreflang="ja">
+        
+          <link rel="alternate" href="./" hreflang="ko">
+        
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.1">
+    
+    
+      
+        <title>인터페이스 기능 디자인 - DarkEye</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="blue" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#_1" class="md-skip">
+          콘텐츠로 이동
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="상단/헤더">
+    <a href="../" title="DarkEye" class="md-header__button md-logo" aria-label="DarkEye" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            DarkEye
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              인터페이스 기능 디자인
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="default" data-md-color-primary="blue" data-md-color-accent="indigo"  aria-hidden="true"  type="radio" name="__palette" id="__palette_0">
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="slate" data-md-color-primary="black" data-md-color-accent="lime"  aria-label="다크 모드로 전환"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="다크 모드로 전환" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m17.75 4.09-2.53 1.94.91 3.06-2.63-1.81-2.63 1.81.91-3.06-2.53-1.94L12.44 4l1.06-3 1.06 3zm3.5 6.91-1.64 1.25.59 1.98-1.7-1.17-1.7 1.17.59-1.98L15.75 11l2.06-.05L18.5 9l.69 1.95zm-2.28 4.95c.83-.08 1.72 1.1 1.19 1.85-.32.45-.66.87-1.08 1.27C15.17 23 8.84 23 4.94 19.07c-3.91-3.9-3.91-10.24 0-14.14.4-.4.82-.76 1.27-1.08.75-.53 1.93.36 1.85 1.19-.27 2.86.69 5.83 2.89 8.02a9.96 9.96 0 0 0 8.02 2.89m-1.64 2.02a12.08 12.08 0 0 1-7.8-3.47c-2.17-2.19-3.33-5-3.49-7.82-2.81 3.14-2.7 7.96.31 10.98 3.02 3.01 7.84 3.12 10.98.31"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="언어설정">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="../../ui-design/" hreflang="zh" class="md-select__link">
+              简体中文
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../../zh-TW/ui-design/" hreflang="zh-TW" class="md-select__link">
+              繁體中文
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../../ja/ui-design/" hreflang="ja" class="md-select__link">
+              日本語
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="./" hreflang="ko" class="md-select__link">
+              한국어
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="검색" placeholder="검색" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="검색">
+        
+        <button type="reset" class="md-search__icon md-icon" title="지우기" aria-label="지우기" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            검색 초기화
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+            
+<nav class="md-tabs" aria-label="탭" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../" class="md-tabs__link">
+        
+  
+  
+    
+  
+  C++ 버전 개요
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../usage/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  시작하기
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../CHANGELOG/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  변경 내역
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../faq/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  자주 묻는 질문
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../settings/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  앱 설정
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../development/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  개발 환경 준비
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../cross-platform-packaging/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  두 플랫폼의 빌드 및 패키징
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../windows-packaging/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Windows 빌드 및 패키징
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../macos-packaging/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  macOS 빌드 및 패키징
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../security/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  데이터 보안
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../architecture/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  전체 아키텍처
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../http-api/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  수집용 HTTP API
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../doc-webpage/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  문서 사이트
+
+      </a>
+    </li>
+  
+
+      
+    </ul>
+  </div>
+</nav>
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="네비게이션" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../" title="DarkEye" class="md-nav__button md-logo" aria-label="DarkEye" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    DarkEye
+  </label>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    C++ 버전 개요
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../usage/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    시작하기
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../CHANGELOG/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    변경 내역
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../faq/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    자주 묻는 질문
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../settings/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    앱 설정
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../development/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    개발 환경 준비
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../cross-platform-packaging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    두 플랫폼의 빌드 및 패키징
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../windows-packaging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Windows 빌드 및 패키징
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../macos-packaging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    macOS 빌드 및 패키징
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../security/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    데이터 보안
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    전체 아키텍처
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../http-api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    수집용 HTTP API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../doc-webpage/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    문서 사이트
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="목차">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      목차
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#c-qt-svg" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        C++/Qt 쌍색 SVG 아이콘과 주제가 변경된
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="C++/Qt 쌍색 SVG 아이콘과 주제가 변경된">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        현재 색상 처리 논리
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        로딩 방식과 자동 업데이트
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        주 페이지
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        페이지 관리자
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        통계 페이지
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_7" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        여성 페이지
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_8" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        작품 페이지
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_9" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        단편 설명 페이지
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_10" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        싱글 여성 상세 페이지
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_11" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        지식 보급 페이지
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+
+<h1 id="_1">인터페이스 기능 디자인<a class="headerlink" href="#_1" title="Permanent link">&para;</a></h1>
+<h2 id="c-qt-svg">C++/Qt 쌍색 SVG 아이콘과 주제가 변경된<a class="headerlink" href="#c-qt-svg" title="Permanent link">&para;</a></h2>
+<p>쌍색 아이콘은 주체가 주제가 변화하는 색으로 설정할 수 있고, 지점을 고정된 색으로 설정할 수 있다. 변경사항을 채우면 <code>fill="currentColor"</code>, 변경 사항의 도표면으로는 <code>stroke="currentColor"</code>를 사용해야 한다.; 지점이 직접 <code>#00aaff</code>와 같은 색상 값을 채우면 된다.</p>
+<p>아래는 <code>.svg</code> 파일로 직접 저장할 수 있는 예제입니다. 주체는 원형이고, 지점은 파란색 작은 원형입니다:</p>
+<pre><code class="language-svg">&lt;svg xmlns=&quot;http://www.w3.org/2000/svg&quot; viewBox=&quot;0 0 24 24&quot;&gt;
+  &lt;circle cx=&quot;12&quot; cy=&quot;12&quot; r=&quot;9&quot; fill=&quot;currentColor&quot;/&gt;
+  &lt;circle cx=&quot;16&quot; cy=&quot;8&quot; r=&quot;3&quot; fill=&quot;#00aaff&quot;/&gt;
+&lt;/svg&gt;
+</code></pre>
+<p>도형변경 아이콘에 대해서는 루트 요소에서 <code>fill="none" stroke="currentColor"</code>를 설정하고 점점 요소에 개별적으로 고정된 <code>fill</code> 또는 <code>stroke</code>을 지정할 수 있다. 주제가 변경되는 부분을 따라 <code>#000000</code> 또는 <code>black</code>로 필기해야 하는 것을 피하기 위해, 그것은 항상 검은색으로 유지될 것이다.</p>
+<h3 id="_2">현재 색상 처리 논리<a class="headerlink" href="#_2" title="Permanent link">&para;</a></h3>
+<p><code>libs/darkeye_ui/theme/IconProvider.cpp</code>에서 <code>IconProvider::fromSvg()</code>는 SVG를 읽고, 모든 <code>currentColor</code>을 호출자 쪽으로 입력된 색으로 대체하고 <code>QSvgRenderer</code>로 아이콘으로 염색합니다.</p>
+<p>일반적인 아이콘은 <code>ThemeTokens::icon</code>를 사용하며, 현재 밝은 어두운 주제가 기본 효과는 다음과 같습니다.</p>
+<table>
+<thead>
+<tr>
+<th>SVG 부분</th>
+<th>밝은 색상</th>
+<th>어두운 색상</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>주체 <code>currentColor</code></td>
+<td>진흙 <code>#333333</code></td>
+<td>⁇ 은灰 <code>#e0e0e0</code></td>
+</tr>
+<tr>
+<td>점포 <code>#00aaff</code></td>
+<td>파란색 <code>#00aaff</code></td>
+<td>파란색 <code>#00aaff</code></td>
+</tr>
+</tbody>
+</table>
+<p>따라서 주체는 밝은 암흑 모드로 어두운 색 또는 가벼운 색으로 변할 수 있지만, 현재의 기본 값은 순수한 검은색과 순수한 흰색이 아닙니다. 특정 대체 색상은 호출자에 의해 결정됩니다. 예를 들어 반색 또는 선택된 상태는 <code>textInverse</code>을 사용할 수 있으며 활성 상태는 주체의 주체 <code>primary</code>를 사용할 수 있습니다.</p>
+<h3 id="_3">로딩 방식과 자동 업데이트<a class="headerlink" href="#_3" title="Permanent link">&para;</a></h3>
+<ul>
+<li><code>IconButton</code>: <code>ThemeService</code>를 입력하고, <code>setIconPath()</code>을 통해 SVG 경로를 설정한 후, <code>themeChanged</code>을 듣게 되고 아이콘을 재생한다. 일반 상태에서는 <code>tokens.icon</code>를 사용하며 반색 상태에서는 <code>tokens.textInverse</code>를 사용한다.</li>
+<li><code>ChamferButton</code>: 접속 후 <code>ThemeService</code>는 주제를 전환할 때 다시 그려지며, <code>IconProvider</code>를 통해 SVG를 로드합니다. 일반 상태에서는 <code>tokens.icon</code>을 사용하며 선택 상태에서는 <code>tokens.textInverse</code>을 사용합니다.</li>
+<li><code>DesignButton</code>: 아이콘은 구성 중에 생성되며, 아이콘의 색깔을 지정하지 않은 상태에서 기본적으로 검은색을 사용한다. 컨트롤 자체는 주제가 변경되는 것을 듣지 않고, 호출자는 주제를 전환할 때 다시 생성하고 아이콘을 설정해야 한다.</li>
+<li>직접 <code>IconProvider::fromSvg()</code> 호출: 반환은 이번 염색에서 생성된 아이콘이며, 이후의 주제가 변경되면 호출자가 다시 생성되어야 합니다.</li>
+<li><code>QIcon("xxx.svg")</code> 또는 QML <code>Image</code>를 직접 로드: 이 프로젝트의 <code>currentColor</code> 대체와 주제를 업데이트하는 프로세스를 통과하지 않고, 상기 합의된 자동 변경 색상에 의존할 수 없습니다.</li>
+</ul>
+<p>현재 <code>IconProvider</code>는 하나의 동적인 색상 매개 변수를 제공한다. 만약 점들이 주제가 변화될 경우, 추가적인 색상의 로직이 필요하거나 각각 밝은색과 암흑색 SVG를 제공해야 한다. 주체와 점들을 모두 <code>currentColor</code>로 작성하면 두 가지가 같은 색으로 바뀌게 된다.</p>
+<p>각 인터페이스는ui.page 아래의xxxxPage.py입니다.</p>
+<h2 id="_4">주 페이지<a class="headerlink" href="#_4" title="Permanent link">&para;</a></h2>
+<p>표지판은 AV 추천 시스템으로 매일의 추천, 이야기, 표지를 포함합니다.
+- 추천된 동영상, 추천 알고리즘에 따라 5개의 선택지를 추천하여 직접 볼 수 있습니다.
+- 검색 번호를 넘어서 작업 자세한 인터페이스 + 더 많은 검색 결과를 표시
+- 검색 여인 이름을 클릭 후 여인 자세한 인터페이스 + 더 많은 검색 결과 표시
+- 남녀를 찾는 것은 정말 못생겼습니다.
+- 검색 여배우들의 의상을 찾아서 동영상에서 더 많은 검색 결과들을 표시하고, 예를 들어 비키니, 의류의 색을
+- 검색 시나리오를 검색하고 동영상을 재생 더 많은 검색 결과를 표시
+- 카드 검색과 공동 검색
+- 사랑 시나리오를 검색
+- 간호사, 여자OL, 결혼식 및 기타와 같은 검색 주제
+- 본격적인 시청을 시작한 후 지역 출처가 공개됩니다
+- [ ] 표지 배열 기능</p>
+<p>홈페이지 추천 설정 모드, 완전 무작정, 우선 순위를 보지 않은 무작정, 스마트 추천, 식생활 모드</p>
+<h2 id="_5">페이지 관리자<a class="headerlink" href="#_5" title="Permanent link">&para;</a></h2>
+<ul>
+<li>작업 + 인터페이스를 수동으로 추가</li>
+<li>번호를 추가한 후 자동으로 설치류 작품</li>
+<li>여자의 추가 후 자동爬虫 정보</li>
+<li>이 작품은 삭제할 수 있습니다.</li>
+<li>여배우를 삭제할 수 있습니다 (논리적으로 삭제, 여배우가 잘못 추가했을 때 사용하지 않습니다)</li>
+<li>작업에 대한 관이 추가된 시간 기록</li>
+<li>작품의 튜브를 제거하는 시간 기록</li>
+<li>백업 데이터베이스 + 복원 데이터베이스 (어ഴ해, 쓸모가 없습니다)
+하지만, 이 모든 것은 매우 간단합니다.
+비행 기록, 섹스 기록, 아침 발음 기록</li>
+</ul>
+<h2 id="_6">통계 페이지<a class="headerlink" href="#_6" title="Permanent link">&para;</a></h2>
+<p>통계 방법, 수집, 튜브 수 가중화, 칩 수 가중화
+- [x] 여자들의 나이 차트
+- [x] 뚜 ⁇ 의 비율
+- [x] 여자 성형은
+- [x] 10대 감독의 작품 수</p>
+<ul>
+<li>[x] 10대 사업자 통계</li>
+<li>[x] 가장 좋아하는 여배우</li>
+<li>[x] 여자들의 몸매 3차원 분포판</li>
+<li>[ ] 여자 평균 몸매, 평균자책점, 과중 평균 등</li>
+<li>[ ] 평균 키로 뽑힌 여배우</li>
+<li>[ ] 전체  ⁇  관의 수,  ⁇  관의 시간적 변화 그래프</li>
+<li>[ ]  ⁇ 수년 기억 기록 - 음악과 마찬가지로, 통계에 따르면 연수 빈도, 최후의  ⁇ 수 시간, 가장 좋아하는 여배우, 가장 좋아하는 작품, 하루에 최대 몇 번  ⁇ 수,  ⁇ 수기의 신선도는 카드 생성 후 다운로드 공유를 할 수 있습니다</li>
+<li>[x] 통계 이미지를 저장</li>
+<li>
+<p>[ ] 태그 클라우드 생성</p>
+</li>
+<li>
+<p>[x] 컬렉션에서 볼 수 없는 해체 주기</p>
+</li>
+<li>[ ] 연열 튜브 도표, 성관계를 하는 도표, 아침의 도표</li>
+<li>[x] 가장 좋아하는 여성들의 통계는 30일, 180일, 365일 가까이</li>
+</ul>
+<h2 id="_7">여성 페이지<a class="headerlink" href="#_7" title="Permanent link">&para;</a></h2>
+<p>여러 여배우를 동시다발적으로 표시하고, 토가라는 이름을 표시하고, 배열을 만들어
+- [x] 폭포 구조 + 게으름 갱신 메커니즘
+- [x] 이름 검색 시스템, 위장 검색
+- [ ] 왼쪽 버튼으로 단행진 페이지, 오른쪽 버튼으로 단행진 수정 페이지
+- [x] 여배우 이름을 클릭하고 시스템 슬라이드로 복사</p>
+<h2 id="_8">작품 페이지<a class="headerlink" href="#_8" title="Permanent link">&para;</a></h2>
+<ul>
+<li>[x] 폭포 구조 + 게으름 갱신 메커니즘</li>
+<li>[ ] 게으름은 새로운 메커니즘을 새로워서 눈에 띄게 부하하여 메모리 소모를 줄입니다</li>
+<li>[ ] 얼굴 검진, 비표준적인 표지 문제를 처리하고 반사진 중간에 얼굴을 배치하는 표준 작품은 면제됩니다.</li>
+<li>[x] 태그 스크립트 시스템</li>
+<li>[x] 검색 시스템, 여자, 남자, 작품 번호, 제목, 제작자, 짧은 제목</li>
+<li>[ ] 작품 카드는 시나리오를 보여줍니다.</li>
+<li>[x] 왼쪽 버튼으로 점프된 작품의 자세한 페이지, 오른쪽 버튼으로 점프된 작품의 수정 페이지</li>
+<li>[x] 번호를 클릭하고 시스템 슬라이드로 복사</li>
+</ul>
+<h2 id="_9">단편 설명 페이지<a class="headerlink" href="#_9" title="Permanent link">&para;</a></h2>
+<ul>
+<li>[x] 표지 + 기본 정보 표시</li>
+<li>[ ] 삭제 가능한 작품</li>
+<li>[x] 좋아하는 표시를 추가할 수 있습니다</li>
+<li>[ ] 입력된 모드를 변경하여 정보를 수동으로 수정</li>
+<li>[ ] 득점 시스템</li>
+</ul>
+<h2 id="_10">싱글 여성 상세 페이지<a class="headerlink" href="#_10" title="Permanent link">&para;</a></h2>
+<ul>
+<li>[x] 헤드카이브 사진, 자세한 데이터는 몸무게 정보, 출퇴근 날짜, 생일을 보여줍니다.</li>
+<li>[ ] 컬렉션에 출연한 영화의 여러 장</li>
+<li>[ ] 시스템</li>
+</ul>
+<h2 id="_11">지식 보급 페이지<a class="headerlink" href="#_11" title="Permanent link">&para;</a></h2>
+<p>코프의 암흑세계에 대한 지식
+여성들의 수준</p>
+<h1 id="_12">다른 기능:<a class="headerlink" href="#_12" title="Permanent link">&para;</a></h1>
+<ul>
+<li>[x] 단추 디자인
+m 빠른  ⁇ 관 기록 추가
+w 빠른 수동 추가 작업
+T 빠르게 작품에 태그를 추가
+A: 빠른 아침 기록 추가</li>
+<li>[ ] 단추 기능 변경</li>
+</ul>
+<h1 id="tag">태그 선택 페이지<a class="headerlink" href="#tag" title="Permanent link">&para;</a></h1>
+<p>태그 검색 인터페이스는 자바DB와 격차를 줄여야 합니다. 자바DB가 너무 붐비기 때문에 좋은 영상을 찾을 수 없습니다.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.tabs", "navigation.sections", "navigation.expand", "search.highlight", "content.code.copy"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "\ud074\ub9bd\ubcf4\ub4dc\uc5d0 \ubcf5\uc0ac\ub428", "clipboard.copy": "\ud074\ub9bd\ubcf4\ub4dc\ub85c \ubcf5\uc0ac", "search.result.more.one": "\uc774 \ubb38\uc11c\uc5d0\uc11c 1\uac1c\uc758 \uac80\uc0c9 \uacb0\uacfc \ub354 \ubcf4\uae30", "search.result.more.other": "\uc774 \ubb38\uc11c\uc5d0\uc11c #\uac1c\uc758 \uac80\uc0c9 \uacb0\uacfc \ub354 \ubcf4\uae30", "search.result.none": "\uac80\uc0c9\uc5b4\uc640 \uc77c\uce58\ud558\ub294 \ubb38\uc11c\uac00 \uc5c6\uc2b5\ub2c8\ub2e4", "search.result.one": "1\uac1c\uc758 \uc77c\uce58\ud558\ub294 \ubb38\uc11c", "search.result.other": "#\uac1c\uc758 \uc77c\uce58\ud558\ub294 \ubb38\uc11c", "search.result.placeholder": "\uac80\uc0c9\uc5b4\ub97c \uc785\ub825\ud558\uc138\uc694", "search.result.term.missing": "\ud3ec\ud568\ub418\uc9c0 \uc54a\uc740 \uac80\uc0c9\uc5b4", "select.version": "\ubc84\uc804 \uc120\ud0dd"}, "version": null}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>

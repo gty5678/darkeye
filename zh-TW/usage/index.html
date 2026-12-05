@@ -1,0 +1,1977 @@
+
+<!doctype html>
+<html lang="zh-TW" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="DarkEye C++ documentation">
+      
+      
+      
+        <link rel="canonical" href="https://gty5678.github.io/darkeye/zh-TW/usage/">
+      
+      
+        <link rel="prev" href="../">
+      
+      
+        <link rel="next" href="../CHANGELOG/">
+      
+      
+        
+          <link rel="alternate" href="../../usage/" hreflang="zh">
+        
+          <link rel="alternate" href="./" hreflang="zh-TW">
+        
+          <link rel="alternate" href="../../ja/usage/" hreflang="ja">
+        
+          <link rel="alternate" href="../../ko/usage/" hreflang="ko">
+        
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.1">
+    
+    
+      
+        <title>入門指南 - DarkEye</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="blue" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#_1" class="md-skip">
+          跳轉到
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="頁首">
+    <a href="../" title="DarkEye" class="md-header__button md-logo" aria-label="DarkEye" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            DarkEye
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              入門指南
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="default" data-md-color-primary="blue" data-md-color-accent="indigo"  aria-hidden="true"  type="radio" name="__palette" id="__palette_0">
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="slate" data-md-color-primary="black" data-md-color-accent="lime"  aria-label="切換深色模式"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="切換深色模式" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m17.75 4.09-2.53 1.94.91 3.06-2.63-1.81-2.63 1.81.91-3.06-2.53-1.94L12.44 4l1.06-3 1.06 3zm3.5 6.91-1.64 1.25.59 1.98-1.7-1.17-1.7 1.17.59-1.98L15.75 11l2.06-.05L18.5 9l.69 1.95zm-2.28 4.95c.83-.08 1.72 1.1 1.19 1.85-.32.45-.66.87-1.08 1.27C15.17 23 8.84 23 4.94 19.07c-3.91-3.9-3.91-10.24 0-14.14.4-.4.82-.76 1.27-1.08.75-.53 1.93.36 1.85 1.19-.27 2.86.69 5.83 2.89 8.02a9.96 9.96 0 0 0 8.02 2.89m-1.64 2.02a12.08 12.08 0 0 1-7.8-3.47c-2.17-2.19-3.33-5-3.49-7.82-2.81 3.14-2.7 7.96.31 10.98 3.02 3.01 7.84 3.12 10.98.31"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="選擇語言">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="../../usage/" hreflang="zh" class="md-select__link">
+              简体中文
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="./" hreflang="zh-TW" class="md-select__link">
+              繁體中文
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../../ja/usage/" hreflang="ja" class="md-select__link">
+              日本語
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../../ko/usage/" hreflang="ko" class="md-select__link">
+              한국어
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="搜尋" placeholder="搜尋" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="搜尋">
+        
+        <button type="reset" class="md-search__icon md-icon" title="清除" aria-label="清除" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            正在初始化搜尋引擎
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+            
+<nav class="md-tabs" aria-label="標籤" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../" class="md-tabs__link">
+        
+  
+  
+    
+  
+  C++ 版本概覽
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    <li class="md-tabs__item md-tabs__item--active">
+      <a href="./" class="md-tabs__link">
+        
+  
+  
+    
+  
+  入門指南
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../CHANGELOG/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  版本更新紀錄
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../faq/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  常見問題
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../settings/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  軟體設定
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../development/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  開發準備
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../cross-platform-packaging/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  雙平台編譯與打包
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../windows-packaging/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Windows 編譯與打包
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../macos-packaging/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  macOS 編譯與打包
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../security/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  資料安全說明
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../architecture/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  整體架構
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../http-api/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  擷取 HTTP API
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../doc-webpage/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  文件與網頁
+
+      </a>
+    </li>
+  
+
+      
+    </ul>
+  </div>
+</nav>
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="導覽列" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../" title="DarkEye" class="md-nav__button md-logo" aria-label="DarkEye" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    DarkEye
+  </label>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    C++ 版本概覽
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    入門指南
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    入門指南
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="目錄">
+  
+  
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目錄
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        下載軟體
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        安裝橋接器與瀏覽器外掛
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="安裝橋接器與瀏覽器外掛">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        啟動橋接器
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#firefox" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Firefox 外掛
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#chrome" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Chrome 外掛
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#edge" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Edge 外掛
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        如何新增新作品資訊
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="如何新增新作品資訊">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        方式一：用瀏覽器外掛採集（推薦）
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        方式二：從本地影片反向識別
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_7" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        方式三：純手動新增番號
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#mdcz-nfo" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        匯入 mdcz nfo檔案
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#jedio-nfo" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        匯入jedio NFO檔案
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#jvedio" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        從Jvedio把資料轉過來
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_8" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        作品資訊不完整？
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_9" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        如何補充快速缺失的資訊？
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_10" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        如何修改作品資訊？
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_11" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        如何修改女優資訊？
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_12" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        女優爬蟲後還是灰色的？
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_13" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        男優是灰的？
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_14" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        自定義外部連結
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#llm" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        LLM翻譯的使用
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="LLM翻譯的使用">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#api" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        外購API
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_15" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        本地搭建（推薦）
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="本地搭建（推薦）">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#llamacpp" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        llama.cpp
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_16" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        資料備份
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="資料備份">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#webdav-windows" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        WebDAV 雲備份（Windows）
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../CHANGELOG/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    版本更新紀錄
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../faq/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    常見問題
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../settings/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    軟體設定
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../development/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    開發準備
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../cross-platform-packaging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    雙平台編譯與打包
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../windows-packaging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Windows 編譯與打包
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../macos-packaging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    macOS 編譯與打包
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../security/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    資料安全說明
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    整體架構
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../http-api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    擷取 HTTP API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../doc-webpage/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    文件與網頁
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="目錄">
+  
+  
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目錄
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        下載軟體
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        安裝橋接器與瀏覽器外掛
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="安裝橋接器與瀏覽器外掛">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        啟動橋接器
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#firefox" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Firefox 外掛
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#chrome" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Chrome 外掛
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#edge" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Edge 外掛
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        如何新增新作品資訊
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="如何新增新作品資訊">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        方式一：用瀏覽器外掛採集（推薦）
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        方式二：從本地影片反向識別
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_7" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        方式三：純手動新增番號
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#mdcz-nfo" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        匯入 mdcz nfo檔案
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#jedio-nfo" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        匯入jedio NFO檔案
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#jvedio" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        從Jvedio把資料轉過來
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_8" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        作品資訊不完整？
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_9" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        如何補充快速缺失的資訊？
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_10" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        如何修改作品資訊？
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_11" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        如何修改女優資訊？
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_12" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        女優爬蟲後還是灰色的？
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_13" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        男優是灰的？
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_14" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        自定義外部連結
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#llm" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        LLM翻譯的使用
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="LLM翻譯的使用">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#api" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        外購API
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_15" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        本地搭建（推薦）
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="本地搭建（推薦）">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#llamacpp" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        llama.cpp
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_16" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        資料備份
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="資料備份">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#webdav-windows" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        WebDAV 雲備份（Windows）
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+
+  <h1>入門指南</h1>
+
+<h2 id="_1">下載軟體<a class="headerlink" href="#_1" title="Permanent link">&para;</a></h2>
+<p><img alt="下載軟體" src="../../assets/%E4%B8%8B%E8%BD%BD%E8%BD%AF%E4%BB%B6.JPG" /> 把下面的外掛也下載了。</p>
+<h2 id="_2">安裝橋接器與瀏覽器外掛<a class="headerlink" href="#_2" title="Permanent link">&para;</a></h2>
+<h3 id="_3">啟動橋接器<a class="headerlink" href="#_3" title="Permanent link">&para;</a></h3>
+<p><img alt="" src="../../assets/mosic.jpg" />
+上面指定好下載的橋接器，然後點選自啟就可以了。</p>
+<p>這裡以「本地載入已解壓擴充套件」為主，不需要商店賬號。三種瀏覽器可以同時安裝，但<strong>建議只啟用一種進行自動採集</strong>，避免重複開啟頁面。</p>
+<h3 id="firefox">Firefox 外掛<a class="headerlink" href="#firefox" title="Permanent link">&para;</a></h3>
+<ol>
+<li>開啟 Firefox，位址列輸入：<code>about:debugging#/runtime/this-firefox</code></li>
+<li>點選頁面中的 <strong>「臨時載入附加元件」</strong>（或「Load Temporary Add-on」）。</li>
+<li>在檔案選擇對話方塊中，定位到倉庫目錄下：<code>extensions/firefox_capture/manifest.json</code>，選中並開啟。</li>
+<li>右上角會出現 <code>DarkEye Capture</code> 圖示：</li>
+<li>看到圖示說明載入成功。</li>
+<li>關閉瀏覽器或重啟後需要<strong>重新臨時載入</strong></li>
+</ol>
+<p><img alt="" src="../../assets/firefox.JPG" />
+<img alt="" src="../../assets/choosefile_firefox.JPG" /></p>
+<h3 id="chrome">Chrome 外掛<a class="headerlink" href="#chrome" title="Permanent link">&para;</a></h3>
+<ol>
+<li>開啟 Chrome，位址列輸入：<code>chrome://extensions/</code></li>
+<li>右上角開啟 <strong>「開發者模式」</strong>。</li>
+<li>點選左上角 <strong>「載入已解壓的擴充套件程式」</strong>（Load unpacked）。</li>
+<li>在檔案選擇對話方塊中，選擇目錄：<code>extensions/chrome_capture</code>，然後確認。</li>
+<li>在擴充套件列表中確認：</li>
+<li>出現 <code>DarkEye Capture</code>，且開關為開啟狀態。</li>
+<li>點選「詳情」可以看到：<ul>
+<li>背景頁型別為 <em>Service Worker</em>；</li>
+<li>有一個 Offscreen 文件在執行（用於接收軟體端下發的自動採集指令）。</li>
+</ul>
+</li>
+</ol>
+<p><img alt="" src="../../assets/chrome.JPG" />
+<img alt="" src="../../assets/choosefile.JPG" /></p>
+<h3 id="edge">Edge 外掛<a class="headerlink" href="#edge" title="Permanent link">&para;</a></h3>
+<p>Edge 基於 Chromium，可以直接複用 <code>extensions/chrome_capture</code> 目錄：</p>
+<ol>
+<li>開啟 Edge，位址列輸入：<code>edge://extensions/</code></li>
+<li>左下角開啟 <strong>「開發人員模式」</strong>（Developer mode）。</li>
+<li>點選 <strong>「載入解壓縮的擴充套件」</strong>（Load unpacked）。</li>
+<li>在檔案選擇對話方塊中，選擇目錄：<code>extensions/chrome_capture</code>，然後確認。</li>
+<li>在擴充套件列表中確認 <code>DarkEye Capture</code> 已啟用。</li>
+</ol>
+<blockquote>
+<p>提示：
+- 若你只想讓 <strong>Firefox 自動採集</strong>，可以在 Chrome / Edge 中關閉 <code>DarkEye Capture</code> 擴充套件的開關；
+- 若只想用 <strong>Chrome/Edge 自動採集</strong>，可以在 Firefox 的附加元件管理中禁用 <code>DarkEye Capture</code>，避免多個瀏覽器同時響應同一條爬蟲指令。</p>
+</blockquote>
+<p><img alt="" src="../../assets/edge.JPG" />
+<img alt="" src="../../assets/choosefile.JPG" /></p>
+<h2 id="_4">如何新增新作品資訊<a class="headerlink" href="#_4" title="Permanent link">&para;</a></h2>
+<p>目前有 三種主要方式，普通使用者推薦第 1 種。</p>
+<h3 id="_5">方式一：用瀏覽器外掛採集（推薦）<a class="headerlink" href="#_5" title="Permanent link">&para;</a></h3>
+<p>適合：你平時在 javdb / javlibrary / javtxt 上逛片子。</p>
+<p>步驟：</p>
+<p>確保：
+DarkEye 軟體已啟動
+Firefox 外掛已載入（上一節的步驟）
+在 Firefox 開啟其中任意一個網站，例如 javdb</p>
+<p><img alt="" src="../../assets/javdb.JPG" />
+在網頁上瀏覽某個作品詳情頁</p>
+<p><img alt="" src="../../assets/javdb_detail.JPG" />
+如果外掛與軟體都正常啟動，軟體有收藏按鈕懸浮於作品上，點選收藏開始開始爬取該作品的資訊，寫入本地資料庫。</p>
+<p>現在爬蟲採用瀏覽器爬蟲，會彈出javlib，需要先手動過反爬。第一次訪問 javlibrary 時，可能會被 Cloudflare 擋一下，手動點一次透過即可，之後約 20 分鐘內都不需要再過盾。採集的內容包括：釋出時間、導演、中/日文標題、劇情簡介、女優、男優、標籤、封面等。</p>
+<h3 id="_6">方式二：從本地影片反向識別<a class="headerlink" href="#_6" title="Permanent link">&para;</a></h3>
+<p>適合：你本地已經有大量影片，希望讓軟體儘量自動識別番號併入庫。</p>
+<p>在軟體中開啟：設定 -&gt; 影片
+新增你存放影片的資料夾路徑（可以多個）
+在路徑列表下方點選「掃描本地影片提取番號並錄入資料庫」。</p>
+<p><img alt="" src="../../assets/%E6%89%AB%E6%8F%8F%E8%A7%86%E9%A2%91.jpg" />
+軟體會：</p>
+<p>掃描你設定的資料夾</p>
+<p>從檔名中嘗試提取番號,把識別到的結果放入爬蟲佇列，慢慢去網上補全資訊（約 20 秒一次請求）</p>
+<p>重要提示：</p>
+<p>測試下來大概連續100次爬蟲會觸發javdb的反爬，然後就不行了。如果有上千部片子，掛半小時休息半小時，然後慢慢爬。</p>
+<p>這一步的識別準確度目前不高，只是幫你省一點力氣。</p>
+<p>建議在作品列表中右鍵點選番號，開啟修改頁手動檢查和修正關鍵資訊。</p>
+<h3 id="_7">方式三：純手動新增番號<a class="headerlink" href="#_7" title="Permanent link">&para;</a></h3>
+<p>適合：看到一個想記下來的番號，或者需要補錄特別的作品。</p>
+<p>在軟體任何地方按下快捷鍵：W
+會彈出「批次錄入與補全作品」視窗
+<img alt="" src="../../assets/add_work.JPG" />
+輸入標準的番號一定要大寫，然後點選新增，爬蟲會自動的去整理</p>
+<h3 id="mdcz-nfo">匯入 mdcz nfo檔案<a class="headerlink" href="#mdcz-nfo" title="Permanent link">&para;</a></h3>
+<p><img alt="" src="../../assets/mdcznfo%E5%AF%BC%E5%85%A5.jpg" />
+在設定的這個介面，可以現在影片地址上加入，然後掃描匯入就行。</p>
+<h3 id="jedio-nfo">匯入jedio NFO檔案<a class="headerlink" href="#jedio-nfo" title="Permanent link">&para;</a></h3>
+<p>標準NFO檔案的格式參考 https://kodi.wiki/view/NFO_files/Templates 其中的movie</p>
+<p>舉例單個的nfo的格式要是這個樣子</p>
+<pre><code>&lt;?xml version=&quot;1.0&quot; encoding=&quot;UTF-8&quot; standalone=&quot;yes&quot;?&gt;
+&lt;movie&gt;
+  &lt;source&gt;https://javdb.com/v/zkAxQ&lt;/source&gt;
+  &lt;plot&gt;
+  &lt;/plot&gt;
+  &lt;title&gt;神回！神回！！神回！！！…ハリウッドか！って位の世界観！！！雨のネオン街を颯爽と歩く謎のフルフェイス全身ラバー美女！！！…ブレードランナーか！！！これが激レアなんです！！！そしてこんな格好で外歩く様な女はアッチ(セックス)の方もスゲーに決まってるんです！！！年初めにこんな〝どエロい〟女見たらもぉ普通のAV見れなくなっちゃうから気をつけて！！！マジ半端ないエロさです！！！：夜の巷を徘徊する〝激レア素人〟！！ 11&lt;/title&gt;
+  &lt;director&gt;
+  &lt;/director&gt;
+  &lt;rating&gt;0&lt;/rating&gt;
+  &lt;criticrating&gt;
+  &lt;/criticrating&gt;
+  &lt;year&gt;2019&lt;/year&gt;
+  &lt;mpaa&gt;
+  &lt;/mpaa&gt;
+  &lt;customrating&gt;
+  &lt;/customrating&gt;
+  &lt;countrycode&gt;
+  &lt;/countrycode&gt;
+  &lt;premiered&gt;2019-01-03&lt;/premiered&gt;
+  &lt;release&gt;2019-01-03&lt;/release&gt;
+  &lt;runtime&gt;94&lt;/runtime&gt;
+  &lt;country&gt;
+  &lt;/country&gt;
+  &lt;studio&gt;プレステージプレミアム(PRESTIGE PREMIUM)&lt;/studio&gt;
+  &lt;id&gt;MIUM-359&lt;/id&gt;
+  &lt;num&gt;MIUM-359&lt;/num&gt;
+  &lt;genre&gt;HDTV&lt;/genre&gt;
+  &lt;genre&gt;苗條&lt;/genre&gt;
+  &lt;genre&gt;蕩婦&lt;/genre&gt;
+  &lt;genre&gt;巨乳&lt;/genre&gt;
+  &lt;genre&gt;美臀&lt;/genre&gt;
+  &lt;genre&gt;女優按摩棒&lt;/genre&gt;
+  &lt;tag&gt;夜の巷を徘徊する激レア素人&lt;/tag&gt;
+  &lt;thumb&gt;C:\Users\yin\Desktop\BigPic\MIUM-359.jpg&lt;/thumb&gt;
+  &lt;thumb&gt;E:\Jvedio-5.3.1\data\Daxoel\pic\SmallPic\MIUM-359.jpg&lt;/thumb&gt;
+  &lt;fanart&gt;
+    &lt;thumb preview=&quot;https://c0.jdbstatic.com/samples/zk/zkAxQ_l_0.jpg&quot;&gt;https://c0.jdbstatic.com/samples/zk/zkAxQ_l_0.jpg&lt;/thumb&gt;
+    &lt;thumb preview=&quot;https://c0.jdbstatic.com/samples/zk/zkAxQ_l_1.jpg&quot;&gt;https://c0.jdbstatic.com/samples/zk/zkAxQ_l_1.jpg&lt;/thumb&gt;
+    &lt;thumb preview=&quot;https://c0.jdbstatic.com/samples/zk/zkAxQ_l_2.jpg&quot;&gt;https://c0.jdbstatic.com/samples/zk/zkAxQ_l_2.jpg&lt;/thumb&gt;
+    &lt;thumb preview=&quot;https://c0.jdbstatic.com/samples/zk/zkAxQ_l_3.jpg&quot;&gt;https://c0.jdbstatic.com/samples/zk/zkAxQ_l_3.jpg&lt;/thumb&gt;
+  &lt;/fanart&gt;
+  &lt;actor&gt;
+    &lt;name&gt;二宮和香&lt;/name&gt;
+    &lt;thumb&gt;https://www.javsee.in/pics/actress/p37_a.jpg&lt;/thumb&gt;
+  &lt;/actor&gt;
+  &lt;actor&gt;
+    &lt;name&gt;森林原人&lt;/name&gt;
+    &lt;thumb&gt;https://c0.jdbstatic.com/avatars/pp/PpQ0.jpg&lt;/thumb&gt;
+  &lt;/actor&gt;
+&lt;/movie&gt;
+</code></pre>
+<p>這樣子就可以匯入進來。</p>
+<p>在設定-&gt;匯入單個NFO資料</p>
+<h3 id="jvedio">從Jvedio把資料轉過來<a class="headerlink" href="#jvedio" title="Permanent link">&para;</a></h3>
+<p>目前感謝<a href="https://github.com/4965898">4965898</a>老哥寫了指令碼，透過執行指令碼可以把Jvedio的資料匯出nfo，然後匯入本軟體</p>
+<p>https://raw.githubusercontent.com/de4321/darkeye/refs/heads/main/scripts/jvideo2nfo.py</p>
+<p>瀏覽器開啟後右鍵儲存py檔案</p>
+<p>或者開啟倉庫位置在scripts/jvideo2fno.py 下載下來</p>
+<p>修改下面的兩個位置
+<img alt="" src="../../assets/jvedio2nfo.jpg" /></p>
+<p>使用Python執行指令碼，產生一個包含nfo的聞資料夾</p>
+<p>然後透過方式四匯入本軟體就行了。</p>
+<h2 id="_8">作品資訊不完整？<a class="headerlink" href="#_8" title="Permanent link">&para;</a></h2>
+<p>比如沒有封面的，沒有標題的，還有fc2那種啥都沒有的，因為爬蟲的網站沒有對應的資訊。此時可以右鍵點選進入編輯區
+<img alt="" src="../../assets/%E4%BD%9C%E5%93%81%E4%BF%A1%E6%81%AF%E4%B8%8D%E5%AE%8C%E6%95%B4.JPG" /></p>
+<p>點選下面的四個連結看看有沒有資訊，如果沒有就代表爬蟲無這部作品的資訊源，如果有代表爬蟲有問題或者是網路問題，此時可以在左邊的爬蟲區補資料。
+<img alt="" src="../../assets/%E5%A4%96%E9%83%A8%E9%93%BE%E6%8E%A5%E5%8C%BA.JPG" /></p>
+<h2 id="_9">如何補充快速缺失的資訊？<a class="headerlink" href="#_9" title="Permanent link">&para;</a></h2>
+<p>這裡缺失的資訊是目標網站有的，但是因為網路問題沒有爬到，然後可以補充，網站上沒有的東西只能手動修改。</p>
+<p>按W鍵，彈出下面的介面
+<img alt="" src="../../assets/%E8%A1%A5%E5%85%85%E7%BC%BA%E5%A4%B1%E4%BF%A1%E6%81%AF.jpg" /></p>
+<p>在右側選擇要補充的資訊，然後點選漏斗就行了，注意建議左側排除那些沒有資訊的，比如FC2等等。</p>
+<p>會判斷哪個欄位是缺少的，然後爬蟲爬好後只覆蓋缺少的欄位。欄位之間的關係是或。比如影片A只缺少了時長，影片B只缺少了片商，如果此時選了時長和片商，則會把A和B都新增到爬蟲裡面去，然後最後只更新A的時長和B的片商，其他原本有的不會被覆蓋。</p>
+<p>如果要覆蓋原來的，那麼就只能點選到作品編輯頁，透過這個爬蟲去爬取，會覆蓋，供你確認。</p>
+<h2 id="_10">如何修改作品資訊？<a class="headerlink" href="#_10" title="Permanent link">&para;</a></h2>
+<p><img alt="" src="../../assets/%E4%BD%9C%E5%93%81%E9%A1%B5.jpg" />
+- 點選番號可複製</p>
+<ul>
+<li>
+<p>左鍵點選是跳轉作品詳情頁</p>
+</li>
+<li>
+<p>右鍵點選是跳轉作品修改頁</p>
+</li>
+</ul>
+<p><img alt="" src="../../assets/%E4%BD%9C%E5%93%81%E4%BF%AE%E6%94%B9%E9%A1%B5.jpg" />
+1. 封面欄可點選找本地的圖片或者直接把javlib的圖片拖進來，右鍵可以開啟本地的圖片位置</p>
+<ol>
+<li>
+<p>外部導航可以導航到不同的網站</p>
+</li>
+<li>
+<p>可選爬蟲，爬後會更新這個頁面，更新後有橙框提示並可提交修改</p>
+</li>
+<li>
+<p>女優選擇器</p>
+</li>
+<li>
+<p>男優選擇器</p>
+</li>
+<li>
+<p>基礎資訊</p>
+</li>
+<li>
+<p>可跳轉到詳情頁</p>
+</li>
+<li>
+<p>提交按鈕</p>
+</li>
+<li>
+<p>標籤選擇器，左欄是標籤</p>
+</li>
+<li>
+<p>關係圖，可點選跳轉</p>
+</li>
+<li>
+<p>編輯區，可寫感受，影評，然後可透過<code>[[ ]]</code> 連結到其他的作品，並在力導向圖區中顯示。</p>
+</li>
+</ol>
+<p>修改可以自由的編輯，主要是這個爬蟲區</p>
+<p><img alt="" src="../../assets/%E7%88%AC%E8%99%AB%E5%8C%BA.JPG" />
+這個爬蟲區可以補充資訊，如果這個資訊是網上有的只是因為網路問題沒下來，選合適的，然後點選下載。更新後會有橙色的提示。然後可以提交併修改。</p>
+<h2 id="_11">如何修改女優資訊？<a class="headerlink" href="#_11" title="Permanent link">&para;</a></h2>
+<p>當你看見大量的灰色按鈕時？不要慌，按 Ctrl/Cmd+P，選擇「更新標記需要更新的女優資料」。爬蟲會自動處理，但是爬蟲不是萬能的會有問題，比如遇到下面的奇怪的情況。左鍵進入
+<img alt="" src="../../assets/%E5%A5%B3%E4%BC%98%E5%8C%BA.jpg" /></p>
+<p>右鍵進入作品編輯區
+<img alt="" src="../../assets/%E6%9B%B4%E6%96%B0%E5%A5%B3%E4%BC%982.jpg" /></p>
+<p>在下面的女優選擇區把奇怪的東西全移出，然後儲存。
+<img alt="" src="../../assets/%E6%9B%B4%E6%96%B0%E5%A5%B3%E4%BC%983.jpg" /></p>
+<p>然後回到這個奇怪的女優區，右鍵進入編輯
+<img alt="" src="../../assets/%E6%9B%B4%E6%96%B0%E5%A5%B3%E4%BC%984.jpg" /></p>
+<p>點選刪除按鈕，把女優刪除
+<img alt="" src="../../assets/%E6%9B%B4%E6%96%B0%E5%A5%B3%E4%BC%985.jpg" /></p>
+<h2 id="_12">女優爬蟲後還是灰色的？<a class="headerlink" href="#_12" title="Permanent link">&para;</a></h2>
+<p>說明要麼是錯誤爬蟲，要麼是遇到搜尋結果很多的情況了，右鍵點選編輯
+<img alt="" src="../../assets/%E7%88%AC%E8%99%AB%E5%90%8E%E7%81%B0%E8%89%B2%E5%A5%B3%E4%BC%98.jpg" /></p>
+<p>點選跳轉
+<img alt="" src="../../assets/%E6%89%8B%E5%8A%A8%E9%80%89%E6%8B%A9%E5%A5%B3%E4%BC%981.jpg" /></p>
+<p>選擇正確的女優，點選
+<img alt="" src="../../assets/%E6%89%8B%E5%8A%A8%E9%80%89%E6%8B%A9%E5%A5%B3%E4%BC%982.jpg" /></p>
+<p>如果裝了外掛，右下角會有一個採集按鈕，點選
+<img alt="" src="../../assets/%E6%89%8B%E5%8A%A8%E9%80%89%E6%8B%A9%E5%A5%B3%E4%BC%983.jpg" /></p>
+<p>採集後資訊會更新到面板上，然後點選提交就行，右邊的中文需要自己慢慢編輯，最頂上的就是有優先顯示的。現在預設顯示的名字是cn最上面一欄，現在就是白石もも
+<img alt="" src="../../assets/%E6%89%8B%E5%8A%A8%E9%80%89%E6%8B%A9%E5%A5%B3%E4%BC%984.jpg" /></p>
+<h2 id="_13">男優是灰的？<a class="headerlink" href="#_13" title="Permanent link">&para;</a></h2>
+<p>這個沒有辦法，只能手動收集資訊。</p>
+<h2 id="_14">自定義外部連結<a class="headerlink" href="#_14" title="Permanent link">&para;</a></h2>
+<p>現在的外部連結是json驅動的</p>
+<p><img alt="" src="../../assets/%E8%87%AA%E5%AE%9A%E4%B9%89%E7%BC%96%E8%BE%91%E5%A4%96%E9%93%BE1.JPG" /></p>
+<p>要自定義，就開啟<code>data/crawler_nav_buttons.json</code>這個json檔案
+<img alt="" src="../../assets/%E8%87%AA%E5%AE%9A%E4%B9%89%E7%BC%96%E8%BE%91%E5%A4%96%E9%93%BE2.JPG" /></p>
+<p>單個的例子，包括名字，要跳轉的url與description,包括{serial}特殊記號，有了這個記號，就會從當前頁面中取出這個番號輸入</p>
+<pre><code>  {
+    &quot;name&quot;: &quot;javtxt&quot;,
+    &quot;url&quot;: &quot;https://javtxt.com/search?type=id&amp;q={serial}&quot;,
+    &quot;description&quot;: &quot;获得故事与标题，但是没有封面&quot;
+  },
+</code></pre>
+<p>下一個例子,有的網站只接受fanza的那個id比如ipx00247查詢的，就多加一行<code>"serial_transform": "fanza",</code></p>
+<pre><code>  {
+    &quot;name&quot;: &quot;fanza&quot;,
+    &quot;url&quot;: &quot;https://www.dmm.co.jp/search/=/searchstr={serial}/limit=30/sort=rankprofile&quot;,
+    &quot;serial_transform&quot;: &quot;fanza&quot;,
+    &quot;description&quot;: &quot;fanza售卖网站，非日本本土，需日本vpn且特殊插件才能访问&quot;
+  },
+</code></pre>
+<p>強烈建議把這個例子加上可以更好的幫你定位大圖，老使用者需要手動新增。</p>
+<pre><code>  {
+    &quot;name&quot;: &quot;fanza大图封面&quot;,
+    &quot;url&quot;: &quot;https://awsimgsrc.dmm.co.jp/pics_dig/digital/video/{serial}/{serial}pl.jpg&quot;,
+    &quot;serial_transform&quot;: &quot;fanza&quot;,
+    &quot;description&quot;: &quot;fanza大图封面可能链接&quot;
+  },
+</code></pre>
+<h2 id="llm">LLM翻譯的使用<a class="headerlink" href="#llm" title="Permanent link">&para;</a></h2>
+<p>當選擇LLM翻譯時，爬蟲會自動拋棄中文標題與故事，根據日文標題與故事自動翻譯，而且不會降級成Google，失敗就是空的，這一點後面補充就行了。</p>
+<h3 id="api">外購API<a class="headerlink" href="#api" title="Permanent link">&para;</a></h3>
+<p>這個有錢就可以現在是相容OpenAi的</p>
+<h3 id="_15">本地搭建（推薦）<a class="headerlink" href="#_15" title="Permanent link">&para;</a></h3>
+<p>以本地有張5060(8G)為例。
+使用llama.cpp或者ollama
+下載已經編譯好的版本，沒有顯示卡的選擇純cpu推理，有顯示卡的選擇對應cuda版本或者vulkan</p>
+<p>https://github.com/ggml-org/llama.cpp/releases</p>
+<p>下載gguf模型</p>
+<p>https://huggingface.co/SakuraLLM/Sakura-7B-Qwen2.5-v1.0-GGUF/tree/main
+或者下面的這個，下面的模型更大更新，效果更好。
+https://huggingface.co/SakuraLLM/Sakura-14B-Qwen3-v1.5-GGUF</p>
+<p>下載q4量化的gguf檔案，或者其他的LLM大模型，現在更強可以下載更大的。小的下載更好的</p>
+<h4 id="llamacpp">llama.cpp<a class="headerlink" href="#llamacpp" title="Permanent link">&para;</a></h4>
+<p>先在軟體中開啟「設定 → 外部翻譯服務」，進入 <strong>llama.cpp 輔助啟動</strong>：</p>
+<ol>
+<li>點選 <code>打开 llama.cpp Releases</code> 下載對應平臺的 <code>llama-server.exe</code></li>
+<li>填寫 <code>llama-server.exe</code> 與 <code>GGUF 模型</code> 路徑</li>
+<li>選擇模式與預設（推薦先用 <code>自动(推荐)</code> 或 <code>8G 显卡预设</code>）</li>
+<li>點選 <code>启动 llama-server</code></li>
+<li>點選 <code>测试 /v1/models</code>，確認服務可用後會自動回填翻譯配置</li>
+<li>回到上方點 <code>测试翻译</code> 驗證效果</li>
+</ol>
+<p>排障建議：</p>
+<ul>
+<li>視訊記憶體不足：先降低 <code>gpu-layers</code>，或改用 <code>低显存预设/CPU 预设</code></li>
+<li>埠占用：改 <code>port</code> 或關閉佔用程式</li>
+<li>本地模式 <code>API Key</code> 可以隨便填（例如 <code>local</code>）</li>
+</ul>
+<p>如果你習慣命令列，繼續看下面的手動命令方式。</p>
+<p>執行引數</p>
+<p>在powershell中，定位到編譯好的llama-server.exe的位置，修改下面<code>E:\LLM\sakura-7b-qwen2.5-v1.0-iq4xs.gguf</code>這個具體模型的位置，然後執行</p>
+<pre><code>llama-server.exe --host 0.0.0.0 --port 8080 --model E:\LLM\sakura-7b-qwen2.5-v1.0-iq4xs.gguf -c 2048  -n 512 --gpu-layers 99 --batch-size 512 --ubatch-size 256 --threads 6 --cache-type-k q8_0  --cache-type-v q8_0  --no-mmap --mlock --flash-attn 'on'
+</code></pre>
+<p>按照入下設定</p>
+<p>BaseURL輸入</p>
+<pre><code>http://127.0.0.1:8080/v1
+</code></pre>
+<p>模型的名字一般就是本地那個gguf的名字
+或者可以在瀏覽器輸入<code>http://127.0.0.1:8080/v1/models</code>檢視模型的名字</p>
+<p><img alt="" src="../../assets/LLM%E8%AE%BE%E7%BD%AE.jpg" /></p>
+<p>其中本地執行時沒密碼，隨便輸入一個，然後測試一下翻譯的好壞。</p>
+<p>按 Ctrl/Cmd+P，搜尋「翻譯」，選擇「補譯缺失的中文標題 / 簡介」或「覆蓋已有中文標題 / 簡介」。</p>
+<h2 id="_16">資料備份<a class="headerlink" href="#_16" title="Permanent link">&para;</a></h2>
+<p>資料備份分全量資料與精簡備份</p>
+<h3 id="webdav-windows">WebDAV 雲備份（Windows）<a class="headerlink" href="#webdav-windows" title="Permanent link">&para;</a></h3>
+<p>在 <code>设置 -&gt; 数据库</code> 頁面新增了 WebDAV 雲備份配置區。</p>
+<ul>
+<li>先配置 <code>Base URL</code>、<code>Remote Root</code>、<code>Profile</code>、<code>超时秒数</code> 並儲存。</li>
+<li>點選 <code>保存凭据</code>，輸入 WebDAV 使用者名稱和密碼。</li>
+<li>憑據不會寫入 <code>settings.ini</code>，而是寫入 Windows Credential Manager。</li>
+<li>可透過 <code>测试连接</code> 驗證可用性。</li>
+<li>勾選 <code>备份后自动上传</code> 後，本地備份成功會自動嘗試上傳到 WebDAV。</li>
+<li>上傳失敗不會影響本地備份檔案的成功生成。</li>
+<li>可使用 <code>浏览云端备份</code> 檢視遠端備份，或透過 <code>从云端下载并恢复</code> 執行恢復。</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.tabs", "navigation.sections", "navigation.expand", "search.highlight", "content.code.copy"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "\u5df2\u8907\u88fd", "clipboard.copy": "\u8907\u88fd", "search.result.more.one": "\u6b64\u9801\u5c1a\u6709 1 \u500b\u7b26\u5408\u7684\u9805\u76ee", "search.result.more.other": "\u6b64\u9801\u5c1a\u6709 # \u500b\u7b26\u5408\u7684\u9805\u76ee", "search.result.none": "\u6c92\u6709\u7b26\u5408\u7684\u9805\u76ee", "search.result.one": "\u627e\u5230 1 \u500b\u7b26\u5408\u7684\u9805\u76ee", "search.result.other": "\u627e\u5230 # \u500b\u7b26\u5408\u7684\u9805\u76ee", "search.result.placeholder": "\u6253\u5b57\u9032\u884c\u641c\u5c0b", "search.result.term.missing": "\u7f3a\u5c11\u5b57\u8a5e", "select.version": "\u9078\u64c7\u7248\u672c"}, "version": null}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>

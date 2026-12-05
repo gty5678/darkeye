@@ -1,0 +1,2470 @@
+
+<!doctype html>
+<html lang="ja" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="DarkEye C++ documentation">
+      
+      
+      
+        <link rel="canonical" href="https://gty5678.github.io/darkeye/ja/CHANGELOG/">
+      
+      
+        <link rel="prev" href="../usage/">
+      
+      
+        <link rel="next" href="../faq/">
+      
+      
+        
+          <link rel="alternate" href="../../CHANGELOG/" hreflang="zh">
+        
+          <link rel="alternate" href="../../zh-TW/CHANGELOG/" hreflang="zh-TW">
+        
+          <link rel="alternate" href="./" hreflang="ja">
+        
+          <link rel="alternate" href="../../ko/CHANGELOG/" hreflang="ko">
+        
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.1">
+    
+    
+      
+        <title>更新履歴 - DarkEye</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="blue" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#unreleased" class="md-skip">
+          コンテンツにスキップ
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="ヘッダー">
+    <a href="../" title="DarkEye" class="md-header__button md-logo" aria-label="DarkEye" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            DarkEye
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              更新履歴
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="default" data-md-color-primary="blue" data-md-color-accent="indigo"  aria-hidden="true"  type="radio" name="__palette" id="__palette_0">
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="slate" data-md-color-primary="black" data-md-color-accent="lime"  aria-label="ダークモードに切り替える"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="ダークモードに切り替える" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m17.75 4.09-2.53 1.94.91 3.06-2.63-1.81-2.63 1.81.91-3.06-2.53-1.94L12.44 4l1.06-3 1.06 3zm3.5 6.91-1.64 1.25.59 1.98-1.7-1.17-1.7 1.17.59-1.98L15.75 11l2.06-.05L18.5 9l.69 1.95zm-2.28 4.95c.83-.08 1.72 1.1 1.19 1.85-.32.45-.66.87-1.08 1.27C15.17 23 8.84 23 4.94 19.07c-3.91-3.9-3.91-10.24 0-14.14.4-.4.82-.76 1.27-1.08.75-.53 1.93.36 1.85 1.19-.27 2.86.69 5.83 2.89 8.02a9.96 9.96 0 0 0 8.02 2.89m-1.64 2.02a12.08 12.08 0 0 1-7.8-3.47c-2.17-2.19-3.33-5-3.49-7.82-2.81 3.14-2.7 7.96.31 10.98 3.02 3.01 7.84 3.12 10.98.31"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="言語切り替え">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="../../CHANGELOG/" hreflang="zh" class="md-select__link">
+              简体中文
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../../zh-TW/CHANGELOG/" hreflang="zh-TW" class="md-select__link">
+              繁體中文
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="./" hreflang="ja" class="md-select__link">
+              日本語
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../../ko/CHANGELOG/" hreflang="ko" class="md-select__link">
+              한국어
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="検索" placeholder="検索" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="検索">
+        
+        <button type="reset" class="md-search__icon md-icon" title="クリア" aria-label="クリア" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            検索を初期化
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+            
+<nav class="md-tabs" aria-label="タブ" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../" class="md-tabs__link">
+        
+  
+  
+    
+  
+  C++ 版の概要
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../usage/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  はじめに
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    <li class="md-tabs__item md-tabs__item--active">
+      <a href="./" class="md-tabs__link">
+        
+  
+  
+    
+  
+  更新履歴
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../faq/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  よくある質問
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../settings/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  アプリの設定
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../development/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  開発環境の準備
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../cross-platform-packaging/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  両プラットフォームのビルドとパッケージ化
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../windows-packaging/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Windows のビルドとパッケージ化
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../macos-packaging/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  macOS のビルドとパッケージ化
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../security/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  データの安全性
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../architecture/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  全体アーキテクチャ
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../http-api/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  収集用 HTTP API
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../doc-webpage/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  ドキュメントサイト
+
+      </a>
+    </li>
+  
+
+      
+    </ul>
+  </div>
+</nav>
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="ナビゲーション" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../" title="DarkEye" class="md-nav__button md-logo" aria-label="DarkEye" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    DarkEye
+  </label>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    C++ 版の概要
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../usage/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    はじめに
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    更新履歴
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    更新履歴
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="目次">
+  
+  
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目次
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#unreleased" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Unreleased
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2xx" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2x.x (ルートマップ)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#bug" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        既知のバグ
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#130" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        公開されていない 1.3.0
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="公開されていない 1.3.0">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        新しい機能
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        優化5
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#bug_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        バグを修正する
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#126" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.6
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="1.2.6">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        新しい機能
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        優化
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#bug_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        バグを修正する
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#125" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.5
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="1.2.5">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        新しい機能
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        優化
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#bug_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        バグを修正する
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#124" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.4
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="1.2.4">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        新しい機能
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_7" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        優化
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#bug_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        バグを修正する
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#123" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.3
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="1.2.3">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_8" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        新しい機能
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_9" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        優化
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#bug_5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        バグを修正する
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#122" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.2
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="1.2.2">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_10" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        新しい機能
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_11" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        優化
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#bug_6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        バグを修正する
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#121" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.1
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="1.2.1">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_12" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        新しい機能
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_13" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        機能変更
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#bug_7" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        バグを修正する
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#120" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="1.2.0">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_14" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        新しい機能
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_15" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        機能変更
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#bug_8" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        バグを修正する
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#112" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.1.2
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="1.1.2">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_16" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        新しい機能
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_17" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        機能変更
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#bug_9" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        バグを修正する
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#111" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.1.1
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#110" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.1.0
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#100" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.0.0
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../faq/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    よくある質問
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../settings/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    アプリの設定
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../development/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    開発環境の準備
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../cross-platform-packaging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    両プラットフォームのビルドとパッケージ化
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../windows-packaging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Windows のビルドとパッケージ化
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../macos-packaging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    macOS のビルドとパッケージ化
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../security/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    データの安全性
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    全体アーキテクチャ
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../http-api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    収集用 HTTP API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../doc-webpage/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ドキュメントサイト
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="目次">
+  
+  
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目次
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#unreleased" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Unreleased
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2xx" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2x.x (ルートマップ)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#bug" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        既知のバグ
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#130" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        公開されていない 1.3.0
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="公開されていない 1.3.0">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        新しい機能
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        優化5
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#bug_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        バグを修正する
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#126" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.6
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="1.2.6">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        新しい機能
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        優化
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#bug_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        バグを修正する
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#125" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.5
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="1.2.5">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        新しい機能
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        優化
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#bug_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        バグを修正する
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#124" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.4
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="1.2.4">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        新しい機能
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_7" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        優化
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#bug_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        バグを修正する
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#123" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.3
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="1.2.3">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_8" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        新しい機能
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_9" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        優化
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#bug_5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        バグを修正する
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#122" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.2
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="1.2.2">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_10" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        新しい機能
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_11" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        優化
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#bug_6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        バグを修正する
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#121" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.1
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="1.2.1">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_12" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        新しい機能
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_13" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        機能変更
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#bug_7" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        バグを修正する
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#120" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="1.2.0">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_14" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        新しい機能
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_15" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        機能変更
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#bug_8" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        バグを修正する
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#112" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.1.2
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="1.1.2">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_16" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        新しい機能
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_17" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        機能変更
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#bug_9" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        バグを修正する
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#111" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.1.1
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#110" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.1.0
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#100" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.0.0
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+
+  <h1>更新履歴</h1>
+
+<h2 id="unreleased">Unreleased<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
+<ul>
+<li>外部の情報補充器 (Collector/Bridge) にアクセスし,スクレイパー APIは <code>127.0.0.1:56790</code>をデフォルトで使用する;DarkEye主体の内部サービスは <code>127.0.0.1:56789</code>を使用している.</li>
+<li>ページの配置をサポートし,外部情報補充器を起動して探す.そして,DarkEyeが自動起動するときに設定された実行可能なファイルを選択できます.</li>
+<li>外部情報補充器のソースコードとコンストラクションスクリプトは本庫には存在していないため,関連する起動とパッケージングは対応プロジェクトで完了する必要があります.</li>
+</ul>
+<h2 id="2xx">2x.x (ルートマップ)<a class="headerlink" href="#2xx" title="Permanent link">&para;</a></h2>
+<ul>
+<li>[ ] ai機能,cliツールと会話能力を含む</li>
+</ul>
+<p>## 1x.x (ルートマップ)</p>
+<ul>
+<li>
+<p>[ ] C++では安定したモジュールを書き直すことは不可能だ.ほとんど安定したモジュールがない.</p>
+</li>
+<li>
+<p>[ ] タグ計算機,高度なタグフィルターシステム,タグリダイレクト</p>
+</li>
+<li>[ ] タグシステムを再構築し,i18nに一致する3層タグを組み合わせ,良き同期方法を加えた
+da</li>
+<li>[ ]グラフシステムの変更,関連アルゴリズム,コミュニティ発見アルゴリズム,フィルタリング,ノートを接続した後の計算</li>
+<li>
+<p>[x]再描いた統計図,QWidget/QPainterで自画像を削除し, matplotlibに依存する,3D統計図を一時的に下線します。</p>
+</li>
+<li>
+<p>[ ] 長いビデオで複雑な操作を行う</p>
+</li>
+<li>
+<p>[ ] 女性の全体的な状態選択,アイデンティティの選択,これは間隔に留められている.</p>
+</li>
+<li>
+<p>[ ] UIを最適化するために,並列スタイルを中心に</p>
+</li>
+<li>
+<p>[ ]他の形式の情報輸出機能は,現在.csvのみで実行可能であり,その方法については考えていない.</p>
+</li>
+<li>
+<p>[ ] バックグラウンドのすべての文字を読み書きデータベース</p>
+</li>
+<li>
+<p>[ ]notes 接続, <code>[[movie:xxxx]] [[actress:xxxx]] [[actor:xxxx]]</code>で接続とジャンプを可能にする方法, including preview, add graphics system</p>
+</li>
+<li>
+<p>[ ]グラフの再構築とC++加速.</p>
+</li>
+<li>
+<p>[ ]女優のステータスを含むより多くの人工標識情報を追加します。</p>
+</li>
+<li>
+<p>[ ] 新バージョンのコンパイル後,新爬虫テストを含む少なくとも50個の爬虫テストが,その内にある番号は完全であり,正常ではないが,冷門が含まれている.</p>
+</li>
+<li>
+<p>[ ]DVDが展開された再構成には,裏側を見ることができるDVDが異なる幅の箱,もっとアニメーションが裏側で見られるDVDが含まれる.</p>
+</li>
+<li>
+<p>[ ] 身材の種類を表示し,身材の種類によって選択します</p>
+</li>
+<li>
+<p>[ ]図参数が持続し,多くの図がある.</p>
+</li>
+<li>
+<p>[ ] データベースのバージョンを改訂する必要性があるかどうか確認します</p>
+</li>
+<li>[ ]スクレイパーをブラウザプラグインに移動し,設計標準インターフェースを維持し,ソフトウェアは画像ダウンロードのみの機能を保持します。</li>
+<li>
+<p>[ ] プロジェクト整理,コードの構造調整</p>
+</li>
+<li>
+<p>[ ]DVDボックスモデリング最適化,詳細</p>
+</li>
+<li>[ ] 選択可能な物事の微小フィードバック最適化 マウスが移動し,マウスが変化するか,または物体が包まれたりする提示</li>
+<li>
+<p>[ ] マウスのクリックとダブルクットの設定は,現在比較混乱で,いくつかのクリックが必要で,他の2つのクリックが必要です.</p>
+</li>
+<li>
+<p>[ ] 男は方向転換し,いくつかの後方に</p>
+</li>
+<li>
+<p>[ ] ブラウザプラグインを自動的に更新し,少なくともダウンロードしてください</p>
+</li>
+<li>
+<p>[ ]FC2は支援を募集し,javjhsプロジェクトの方法を参照する必要があります.</p>
+</li>
+<li>
+<p>[ ] 物事が輸入された後,多くのデータがあり,関係図は更新されていません.</p>
+</li>
+<li>[ ] ウェブページに追加されたスクレイパーを並べます</li>
+<li>[ ]女優が時代とともに変化する問題を解く</li>
+<li>
+<p>[ ] 女子の出生地を視覚化する統計,日ローカル図が必要</p>
+</li>
+<li>
+<p>[ ]スクレイパーは3回連続で無結果に爬行すると,次のスクレイパーは15分間の冷却時間を保持する.</p>
+</li>
+<li>
+<p>[ ] グラフ式ノードとは,まだ追加されていないノードです.</p>
+</li>
+<li>[ ] AVBASE女優情報源を追加</li>
+<li>[ ] fanza大図のダウンロードと大図提示,また fanzaの過渡提示.</li>
+<li>[ ] fanza爬虫,fanza内部のIDを組み合わせる</li>
+<li>[x] 女スクレイパーの誕生地</li>
+<li>
+<p>[ ] 保護作品標識位 - データベースの変更が必要</p>
+</li>
+<li>
+<p>[ ] クレイプの誤った情報を整理することは,実際には困難であり,データ源を自作するしかありません.</p>
+</li>
+<li>
+<p>[ ] i18nは,今後簡体字,繁体中文,日本語,韓国語,並列をサポートするすべての言語をサポートする予定です.</p>
+</li>
+<li>[ ] カバー画像の修復,超分割と編集,制作機能sodはカバー画像の半分しか与えません</li>
+<li>[ ] 剥削は元のビデオフォルダに保存され,この後爬虫機能が完善されました</li>
+<li>[ ] 組み合わせ軌道,タイム軸は時間の段落を制御できる.タイム軸の選択が開始され終了される.特定の ⁇ 選に便利を与え,軸上では女優が意味がある.映画商のように同じ日の複数の作品が意味がない場合,各路の女優の対比に加える.多路は軸にデフォルトで標準時間,年齢と一致して選択できます.</li>
+<li>[ ]女優の時間軸が変化し,女優の撮影は時間軸を構成する</li>
+</ul>
+<p>蚊香社などの作品がファンザで売れないので,シドがないのです.</p>
+<p>700回連続で爬虫検定が実施され,反転が起こらない場合の成功率は約90%
+ - [ ] NFOのデータ輸出,mdcz参照</p>
+<ul>
+<li>[ ] Fanartが展示したモジュールを再現し,完全に手動で編集できない</li>
+<li>
+<p>[ ] NFOはインポート最適化問題,男女優質判断問題,女優多馬甲問題,番号のない問題.</p>
+</li>
+<li>
+<p>[ ] S3のデータバックアップ</p>
+</li>
+<li>[ ] 集合を集めてないので,私は集合を作って,何かを追加します。</li>
+<li>[ ] UIが更新され,東アジア美学と物体化され, ⁇ の写真屋のような感じで不気味な感じです</li>
+<li>
+<p>[ ] ffmpegはビデオスクリープ,またはgifとして提供されます</p>
+</li>
+<li>
+<p>[ ] 昼食卓の主ページ,そして任意に冊子を置いて,写真枠,花束を交換し,便利なメモを貼り付け,次に何が起きていないかを記録する,水を飲むマークカップ,熱いコーヒー,乱雑な資料,女優カード,エネルギー飲料,コンピュータ,台灯,充電線を含む.</p>
+</li>
+<li>[ ] 黄網の機能を記録する</li>
+<li>[ ] 未公開の動画の場合,将来はソフトウェアを起動するときに警告します</li>
+<li>[ ]字体
+NOTO SANS CJK SC標準文字重量
+中文字:Noto Sans CJK TC
+日本語:Noto Sans CJK JP
+韓国語:Noto Sans CJK KR</li>
+<li>[ ] もっと多くの芸術作品のコレクションが現実とつながっている</li>
+<li>[ ] 作品,女優,男子の3つのコンセプトを集中して,より自由で,よりよい対照性を組み合わせて,</li>
+</ul>
+<h2 id="bug">既知のバグ<a class="headerlink" href="#bug" title="Permanent link">&para;</a></h2>
+<ul>
+<li>[ ]メモリが漏れ,ソフトウェアは長時間稼働し,特にスクレイパーは,</li>
+<li>[ ] 作品編集ページの自由編集区にジャンプが問題があり,新しいものではなく古いものにジャンプします</li>
+<li>[ ] actrss_selectorのような選択は,リアルタイムで更新できないし,データベースが変更されたときも更新する手段はない.</li>
+<li>[ ] 選択機で女優をスクリーニングする際に バグが発生し,ビデオからジャンプすると</li>
+<li>[ ]女優のページでは,リオ, ⁇ 菜,ミルースクレイパーが問題があり,他のすべては正常な状態で,別々の検査が必要である.</li>
+<li>[ ] 工場関数がタブウィジェットを遅らせ,最適化してメモリ使用を最小限に抑える</li>
+<li>[ ] 男子もマカールで名前も変更する</li>
+<li>[x] タグ_セレクターで最初に使ったとき,タグが上に貼り付けられ,問題がありました.</li>
+<li>[ ] カラー変更の修正で2つ,タグ1つ,カバー画像1つの検知が失敗</li>
+<li>[x] tagselector2では,縮小状態ですべてのタグを空にして,その後開くときに順序のバグが表示されます.</li>
+<li>[ ] Waterfall Layoutの尺度推定も問題です</li>
+<li>[ ] 現在,ワークスクリーニングは単標で選べるもので,再選がない.</li>
+<li>[ ] 入力への制御が複雑すぎて,まずはうまくいかない.</li>
+<li>[ ] 新しい女優や男優,監督などの新しいものを追加すると,補充器がリニューアルして再加装されます.</li>
+<li>[ ] 新しい作品が追加された後にバグがあり,再加装されません</li>
+<li>[ ] 実際QLineEditはMVVMの結合として問題があり,双向結合後,入力時に光標が直接最終面に跳ね上がります.</li>
+<li>[ ] カバー画像には問題がある SONE-247,SSIS-783,SSIS-706</li>
+<li>[ ]  ⁇ を積んだ女優の画像は,枠が特に大きいときに不完全に載せられず,残っているものをも加えることができません.</li>
+<li>[ ] verticalTextLabelのサイズ推定問題,実際とは一致しない.</li>
+<li>[ ]他のタグページは,main_windowのサイズを縮小した後に, ⁇ に載せられた滝ページのサイズは自動的に変化しないが,拡大すると可能であり,理由不明</li>
+<li>[ ] 手動で新しい女優と男優のリストを更新せず,新しい女優を追加したときに女優のチェックを繰り返さない</li>
+<li>[ ] 問題を抱えているのは,この進出画像が大きすぎると,いくつかの図の論理が重複するということです.</li>
+<li>[ ] 配置ウィジェット /仮想化
+リストの仮想化 (virtual scrolling):
+ScrollAreaで表示区域のみのウィジェットを作成する
+ローリングで widget を作成/破壊する
+位置の高さに置き換えるウィジェット
+PyQt/PySideでは,QListView + QAbstractListModel + delegate を使用して滝の流れをシミュレートできます.
+利点:データ量に関係なく,UIトレッドはウィジェットのみの可視性を維持 →メモリが低い,ローリング流が流れている</li>
+<li>[ ]画像が異常に加載され,現在比較的に危険で,後期変更が必要である</li>
+<li>[ ] データベースのロックデッドが問題になっていますが,なぜかわかりません</li>
+<li>[ ] tagselector3は,後から追加される scroll down機能がありません.</li>
+<li>[ ] 新しいタグを追加した後に直接検索が直接開くと横向に転移する原因になる方法について,この問題は深刻ですが,何が原因なのか不明です.</li>
+<li>[ ] タグ検索結果をリピートする</li>
+<li>[ ] 記憶漏れがひどく感じる</li>
+<li>[ ] タグを保存する際のサイズ書き問題,同じ色が原因になる.</li>
+<li>[ ] また,製造業者管理データベースがロックされた問題があり,現在原因が不明である.</li>
+<li>[x]すべての開始線は,管理のために池に組み込まれなければなりません.そうでなければ,再開された2つの線が崩壊します。</li>
+<li>[ ] 作品を削除するときに,削除されたが行が消えない現象が発生します。</li>
+<li>[ ] 管理制作者は,右側が追加された後に左側を追加し,右側が追加できないときに表をロックします。</li>
+<li>[ ]Qlineeditの誕生日や時間などの女優情報の変更は,輸入後,光標が最後の格に跳ね上がる.この問題は,双方向結合の問題から存在していたため,他の双方向結合ページを参照する.</li>
+<li>[ ]女優の重複添加の問題,女優の名前が実際にマークルを交換した後にサイトに新しい名前が追加されるため,女優を重複添加することが原因となる.</li>
+<li>[ ] tagselector4の reloadtagは時間がかかるので,アニメーションのカートンを生み出します。</li>
+<li>[ ] 主ページの部分位置はテキストボックスの焦点を削除できず,常に閃いている.</li>
+<li>[ ] IPX-175は図に接続されていないため,他の保存後にこのバグが発見され,保存されない間に接続関係が正常であったことが判明し,現在復元できない問題です.</li>
+<li>[ ] AVOP番号の前線は多くの工場で使用されているため,下層データベースが変更される必要があります.</li>
+<li>[ ] クレイプが統合されたときのインターフェース カートン,ソフトウェア崩壊</li>
+<li>[x] 通常の低分断画面は円形で正常ですが,高分断画面に移動すると シルダーハンドルの円形が切れてしまい,低分断スクリーンに戻りません.</li>
+<li>[ ] avwikidb サイトが作品のcidを入手し,cidをデータベースに追加した.このサイトには男優が作品への問い合わせを追加している.</li>
+<li>[ ] avbase,このサイトには作品の物語があります</li>
+<li>[ ] スクライトデータベースを自動バックアップし,ソフトウェアを起動したり,ソフトウェアを閉鎖したりする前に.</li>
+<li>[ ] プラグインはCloudflareで</li>
+<li>[ ]スクレイパーバグを修復する</li>
+</ul>
+<h2 id="130">公開されていない 1.3.0<a class="headerlink" href="#130" title="Permanent link">&para;</a></h2>
+<h3 id="_1">新しい機能<a class="headerlink" href="#_1" title="Permanent link">&para;</a></h3>
+<ul>
+<li>[x] カバー画像超分とカバー画像製作機</li>
+</ul>
+<p>このサイトは,fanzaでしかありません.</p>
+<h3 id="5">優化5<a class="headerlink" href="#5" title="Permanent link">&para;</a></h3>
+<h3 id="bug_1">バグを修正する<a class="headerlink" href="#bug_1" title="Permanent link">&para;</a></h3>
+<ul>
+<li>[x] macosでプレーヤー設定の問題</li>
+<li>[x] ディスク再生をクリックできない問題</li>
+<li>[x]スクレイパーが多編集ページに戻り 失敗の問題を埋めます</li>
+</ul>
+<h2 id="126">1.2.6<a class="headerlink" href="#126" title="Permanent link">&para;</a></h2>
+<h3 id="_2">新しい機能<a class="headerlink" href="#_2" title="Permanent link">&para;</a></h3>
+<ul>
+<li>[x]超高自由度インターフェースの組み合わせ</li>
+</ul>
+<h3 id="_3">優化<a class="headerlink" href="#_3" title="Permanent link">&para;</a></h3>
+<ul>
+<li>[x] 精巧なインタフェース</li>
+</ul>
+<h3 id="bug_2">バグを修正する<a class="headerlink" href="#bug_2" title="Permanent link">&para;</a></h3>
+<h2 id="125">1.2.5<a class="headerlink" href="#125" title="Permanent link">&para;</a></h2>
+<h3 id="_4">新しい機能<a class="headerlink" href="#_4" title="Permanent link">&para;</a></h3>
+<ul>
+<li>[x] 女子の詳細ページの横にある図</li>
+<li>[x] llama.cpp より良い支援を開始する</li>
+<li>[x] Webdav のデータバックアップ</li>
+<li>[x] 插件を分割してインターフェースを残す</li>
+<li>[x] デフォルトの緑色の表紙ラベルをフィルタリングし,目を保護する</li>
+</ul>
+<h3 id="_5">優化<a class="headerlink" href="#_5" title="Permanent link">&para;</a></h3>
+<ul>
+<li>[x]CPP版を書き換える場合,性能が改善され,全体的なソフトウェアの体積は小さくなります</li>
+<li>[x] 元の資源を再編する</li>
+<li>[x] 細かいバックアップを追加し,バックアップ中のファイル選択の制限,マニュアルと説明を使用する</li>
+<li>[x]qml依存を削除し,aiはglbファイルを輸入できるリアルタイムレンダーを書きます.</li>
+<li>[x] 外部ナビレーションと jsonのフォルダを開く</li>
+<li>[x] 編集ボタンを追加する</li>
+<li>[x] ビデオを再生するボタンは,単一の直接再生と複数のオプションが表示されます.</li>
+<li>[x] 男性・女子のページをランダムに追加</li>
+</ul>
+<h3 id="bug_3">バグを修正する<a class="headerlink" href="#bug_3" title="Permanent link">&para;</a></h3>
+<ul>
+<li>[x]LLMの遅延と重試設定は有効ではなく,常に12秒と重試3回のバグを保持する</li>
+<li>[x]作品詳細ページ 缓存が緩慢に読み込むため画像空白バグ</li>
+<li>[x] DVD 架子ページでは,DVD を開くとき,DVD を回転し,DVD が開くとDVD は横にあるDVD の画像に変わります.</li>
+<li>[x] 独立の情報サーバー コントロールウィンドウが起動後,デフォルトでタスクパックに縮小されます</li>
+</ul>
+<h2 id="124">1.2.4<a class="headerlink" href="#124" title="Permanent link">&para;</a></h2>
+<h3 id="_6">新しい機能<a class="headerlink" href="#_6" title="Permanent link">&para;</a></h3>
+<ul>
+<li>[x] 女優は簡素化を求め 中文名が翻訳される</li>
+<li>[x]mdczのnfoインポート</li>
+<li>[x] スクレイパーの源を入力するAPI</li>
+<li>[x]よりよい提示は情報不足か 15 図</li>
+<li>[x] 作品を時間軸で表現する時軸は,ブレンド音の軌跡のように縮小できます.</li>
+<li>[x] ビデオの番号を個別に識別し,</li>
+<li>[x] 女優介紹  ⁇ は外鎖跳びを増やした https://avfuuzoku.com/  www.cityheaven.net では,どんな風俗の店にも出かけましょうか</li>
+<li>[x] CSVの輸入番号を追加してテストに役立ちます</li>
+</ul>
+<h3 id="_7">優化<a class="headerlink" href="#_7" title="Permanent link">&para;</a></h3>
+<ul>
+<li>[x] 画像品質をわずかに犠牲にして,DVD閲覧流の濃度を増やす</li>
+<li>[x]スクレイパー移動,集積作業はブラウザ内で完了した.</li>
+<li>[x] アップダッターはラテスト.jsonを引っ張って,最適化し, ⁇ を減らす</li>
+<li>[x]インボックス より良いヒント</li>
+</ul>
+<h3 id="bug_4">バグを修正する<a class="headerlink" href="#bug_4" title="Permanent link">&para;</a></h3>
+<h2 id="123">1.2.3<a class="headerlink" href="#123" title="Permanent link">&para;</a></h2>
+<h3 id="_8">新しい機能<a class="headerlink" href="#_8" title="Permanent link">&para;</a></h3>
+<ul>
+<li>[x]およびビデオ検索に関するローカル動画の存储を提示する.</li>
+<li>[x]スクレイパーの蓄積警告,例えば10個まで堆積して後には警告が発現し,手動処理を行います.</li>
+<li>[x] 概要調査と男女優位表</li>
+<li>[x] ビデオの再生提示,編集 ⁇ で示し,歪曲によって示し</li>
+<li>[x] コップ知識とServerlessの更新</li>
+<li>[x] カバー画像は非図示</li>
+<li>[x] 好きな作品をフィルタに追加する</li>
+<li>[x]LLM翻訳エンジン+教学</li>
+<li>[x] Fanzaの部分大図をダウンロードする</li>
+<li>[x] エディタインターフェースの高级停留システムの保存,包括して高级停留区の継続開発</li>
+<li>[x] Fanza大図を部分的にダウンロードする能力</li>
+</ul>
+<h3 id="_9">優化<a class="headerlink" href="#_9" title="Permanent link">&para;</a></h3>
+<ul>
+<li>[x] 作品編集ページのuiが変化し,より自由になった.</li>
+<li>[x] 男女優編集界面のUI変更</li>
+<li>[x] 女優はページを修正し,直接爬虫の提示を最適化する</li>
+<li>[x] プロジェクトリンクと参考項目が表示される更新</li>
+<li>[x] フィルタリングが十分に広くない scrollingとcombobox scrollingの衝突問題</li>
+<li>[x] スクレイパーの一部をブラウザプラグインに移動し,反転する</li>
+<li>[x] 画像ダウンロードをブラウザプラグインに移行する</li>
+</ul>
+<h3 id="bug_5">バグを修正する<a class="headerlink" href="#bug_5" title="Permanent link">&para;</a></h3>
+<ul>
+<li>[x] CoverImage ((36-48) 信号が破壊され,ソフトウェアが直接閉じ込められている場合もあります.問題は,画像がアップロードされているのに画像のコントロールがなくなっていることです.</li>
+<li>[x] DVDを開けるのは,前後ではなく現在である可能性が高い.</li>
+</ul>
+<h2 id="122">1.2.2<a class="headerlink" href="#122" title="Permanent link">&para;</a></h2>
+<h3 id="_10">新しい機能<a class="headerlink" href="#_10" title="Permanent link">&para;</a></h3>
+<ul>
+<li>[x]ソフト削除とリサイクルステーションの最適化,新しいボタンを追加</li>
+<li>[x] 概要查询表の最適化,並行機能を追加</li>
+<li>[x] 動画が再生されるブラウザのアドレスを設定</li>
+<li>[x] Jvedioから提取された外置脚本</li>
+<li>[x] グラフと連結の列</li>
+</ul>
+<h3 id="_11">優化<a class="headerlink" href="#_11" title="Permanent link">&para;</a></h3>
+<ul>
+<li>[x] NFOの輸入を最適化し,速度を最適化し,男性優先知識判断を加える.</li>
+<li>[x] ビデオ番号を抽出するロジック更新,mdcz参照</li>
+</ul>
+<h3 id="bug_6">バグを修正する<a class="headerlink" href="#bug_6" title="Permanent link">&para;</a></h3>
+<ul>
+<li>[x]スクレイパーのメモリ漏洩</li>
+<li>[x] 特殊番号IBWシリーズの後方爬行で修理</li>
+<li>[x] 女スクレイパーの失敗問題</li>
+<li>[x]男女優の選択器バグ,エディタ区でスクレイパーを使用するときに,このスクレイパーの女優または男子が新しい場合,順序の問題により追加されないか,追加された後刷り込まれているか原因となる.</li>
+<li>
+<p>[x] 作品がソフトで削除された後,関係図は更新されませんでした</p>
+</li>
+<li>
+<p>[x]スクレイパーが失敗 SMD-001</p>
+</li>
+<li>[x] 劇場版 更新後刷新作品データ信号がダウンロードされ,書架刷新がもたらされる</li>
+<li>[x]男女優の選択器バグ,エディタ区でスクレイパーを使用するときに,このスクレイパーの女優または男子が新しい場合,順序の問題により追加されないか,追加された後刷り込まれているか原因となる.</li>
+<li>[x] 刷新・クリアボタンが高分別画面で問題表示される</li>
+</ul>
+<h2 id="121">1.2.1<a class="headerlink" href="#121" title="Permanent link">&para;</a></h2>
+<h3 id="_12">新しい機能<a class="headerlink" href="#_12" title="Permanent link">&para;</a></h3>
+<ul>
+<li>[x] NFOが進捗項目に追加</li>
+<li>[x] カバー画像画像が保存される時,後編をキャンセル</li>
+<li>[x] ランダムな順序を追加する</li>
+<li>[x] タグ選択機隠し+持続</li>
+</ul>
+<h3 id="_13">機能変更<a class="headerlink" href="#_13" title="Permanent link">&para;</a></h3>
+<ul>
+<li>[x] 輸入されたカバー画像の名前変更</li>
+<li>[x] 情報を補充するインターフェースは,追加番号のインタフェースに結合します</li>
+</ul>
+<h3 id="bug_7">バグを修正する<a class="headerlink" href="#bug_7" title="Permanent link">&para;</a></h3>
+<ul>
+<li>[x] NFOの輸入速度が遅すぎる問題</li>
+<li>[x] スクレイパーの更新は,javdbが機能していないように見えた</li>
+</ul>
+<h2 id="120">1.2.0<a class="headerlink" href="#120" title="Permanent link">&para;</a></h2>
+<h3 id="_14">新しい機能<a class="headerlink" href="#_14" title="Permanent link">&para;</a></h3>
+<ul>
+<li>[x] NFOのデータ輸入</li>
+<li>[x] 男性・女優の注釈と接続-変更データベース</li>
+<li>[x]スクレイパーが捕獲した情報を修正する</li>
+<li>[x] ランタイム,ラベルシリーズを追加 - データベースを変更</li>
+<li>[x] 手動追加番号に文字列を追加し,FC2などのものを一鍵で削除する.これらのものは一時的にサポートされていないため.</li>
+<li>[x] 2度処理 追加未クロープされた情報</li>
+<li>[x] パネル交換は,滝流と網格の間を切り替える</li>
+<li>[x] 劇場版を追加</li>
+<li>[x] 自動ダウンロードをクリックすることで,劇場版の展示機能を追加する</li>
+<li>[x] ブロックを削除するインターフェースを増やす</li>
+</ul>
+<h3 id="_15">機能変更<a class="headerlink" href="#_15" title="Permanent link">&para;</a></h3>
+<ul>
+<li>[x] 側角の選択色が明るくなります</li>
+<li>[x] クレイプシミュレーション能力を一時的に削除し,停止,削除,複雑さを減らすなど,クレイプシステムを再構築後再加え,現在はソフトウェアを手動でシャットダウンした後のみ再加えることができます.</li>
+<li>[x]女優を追加した後,クレイブに女優を更新するように自動呼び出す</li>
+</ul>
+<h3 id="bug_8">バグを修正する<a class="headerlink" href="#bug_8" title="Permanent link">&para;</a></h3>
+<ul>
+<li>[x] 滝流単一ページサイズ問題,刷新時に不正常です.</li>
+<li>[x]bug dvd架のページは,開いているときに範囲と順序を切り替えたり,次に開く点击した場合は,後に開いている路由ナビレーションがDVDを開けたとき,左側の情報が変更されます.</li>
+</ul>
+<h2 id="112">1.1.2<a class="headerlink" href="#112" title="Permanent link">&para;</a></h2>
+<h3 id="_16">新しい機能<a class="headerlink" href="#_16" title="Permanent link">&para;</a></h3>
+<ul>
+<li>[x] ダウンロード提示 インボックス開発表示</li>
+<li>[x]プラグイン教学,ドキュメント,ビデオ</li>
+<li>[x]自動更新メカニズム,選択可能なローカル更新が現在より便利です.</li>
+<li>[x] 女性のデータ選択を手動更新し,多目的で手動に選択する</li>
+</ul>
+<h3 id="_17">機能変更<a class="headerlink" href="#_17" title="Permanent link">&para;</a></h3>
+<ul>
+<li>[x] 保存位置の変更は,元の<code>resources/public,resources/private</code>から<code>data/public</code>と<code>data/private</code>に移動し,<code>data</code>が自動更新時にカバーされない.</li>
+<li>[x] 横軸は折りたたみ</li>
+<li>[x] ビデオフォルダの経路管理が自動的に保存されます</li>
+<li>[x]モバイル管理 -&gt;バッグ操作 -&gt;ローカル検索時にデータベースの位置を入力する 設定 -&gt;ビデオ -&gt;ローカル検索時にデータベースを入力する</li>
+<li>[x] サイト,ドキュメント,ディスコードを下に設定する</li>
+<li>[x] システムリソースとデータベースの位置を変更し,以前はあまり専門的ではありません.</li>
+<li>[x] 個人データベースのバックアップを選択フォルダに変更する</li>
+<li>[x]DVDの表紙はモデルと登場</li>
+<li>[x] 男女セレクター位置交換</li>
+<li>[x]バージョン記録を追加</li>
+</ul>
+<h3 id="bug_9">バグを修正する<a class="headerlink" href="#bug_9" title="Permanent link">&para;</a></h3>
+<ul>
+<li>[x] タグ選択器の側タブが密集しています</li>
+<li>[x] ページのカバー画像変更後,オレンジ色框提示</li>
+<li>[x] 修正された作品ページで,表紙が色を変えたときに変わらないバグを修復</li>
+<li>[x] バッグ更新女優修復</li>
+<li>[x] リフォームで,書架がフィルタリングされているとき,DVDへの経路は完全に開通できない状態に</li>
+<li>[x] openglを切り開くときに上下点滅の問題を最適化する</li>
+</ul>
+<h2 id="111">1.1.1<a class="headerlink" href="#111" title="Permanent link">&para;</a></h2>
+<p>番号順序と片付け商の順序dを含む,さらに多くの排列オプションが追加されました.</p>
+<h2 id="110">1.1.0<a class="headerlink" href="#110" title="Permanent link">&para;</a></h2>
+<ul>
+<li>プライベートデータベースのユニーク要求を変更し,独占性要求を取り除く</li>
+<li>バックアップデータベースの機能が完善され,プライベート・ライブラリと別の公共・ライブラリとの再接続が可能になります</li>
+</ul>
+<h2 id="100">1.0.0<a class="headerlink" href="#100" title="Permanent link">&para;</a></h2>
+<p>最初のソフトウェアがリリース</p>
+<p>フォースダイレクトグラフの図は,削除・チェック・変更機能に加えて,3Dコレクションと組み合わさっています.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.tabs", "navigation.sections", "navigation.expand", "search.highlight", "content.code.copy"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "\u30b3\u30d4\u30fc\u3057\u307e\u3057\u305f", "clipboard.copy": "\u30af\u30ea\u30c3\u30d7\u30dc\u30fc\u30c9\u3078\u30b3\u30d4\u30fc", "search.result.more.one": "\u3053\u306e\u30da\u30fc\u30b8\u5185\u306b\u3082\u30461\u4ef6\u898b\u3064\u304b\u308a\u307e\u3057\u305f", "search.result.more.other": "\u3053\u306e\u30da\u30fc\u30b8\u5185\u306b\u3042\u3068#\u4ef6\u898b\u3064\u304b\u308a\u307e\u3057\u305f", "search.result.none": "\u4f55\u3082\u898b\u3064\u304b\u308a\u307e\u305b\u3093\u3067\u3057\u305f", "search.result.one": "1\u4ef6\u898b\u3064\u304b\u308a\u307e\u3057\u305f", "search.result.other": "#\u4ef6\u898b\u3064\u304b\u308a\u307e\u3057\u305f", "search.result.placeholder": "\u691c\u7d22\u30ad\u30fc\u30ef\u30fc\u30c9\u3092\u5165\u529b\u3057\u3066\u304f\u3060\u3055\u3044", "search.result.term.missing": "\u691c\u7d22\u306b\u542b\u307e\u308c\u306a\u3044", "select.version": "\u30d0\u30fc\u30b8\u30e7\u30f3\u5207\u308a\u66ff\u3048"}, "version": null}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>

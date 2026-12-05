@@ -1,3 +1,795 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+    <url>
+        <loc>https://gty5678.github.io/darkeye/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/"/>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/"/>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/"/>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/CHANGELOG/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/CHANGELOG/"/>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/CHANGELOG/"/>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/CHANGELOG/"/>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/CHANGELOG/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/PRD/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/PRD/"/>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/PRD/"/>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/PRD/"/>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/PRD/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/SCHEMA/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/SCHEMA/"/>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/SCHEMA/"/>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/SCHEMA/"/>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/SCHEMA/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/architecture/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/architecture/"/>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/architecture/"/>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/architecture/"/>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/architecture/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/ci-release/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/ci-release/"/>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/ci-release/"/>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/ci-release/"/>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/ci-release/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/cross-platform-packaging/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/cross-platform-packaging/"/>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/cross-platform-packaging/"/>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/cross-platform-packaging/"/>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/cross-platform-packaging/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/develop_old/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/develop_old/"/>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/develop_old/"/>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/develop_old/"/>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/develop_old/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/development/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/development/"/>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/development/"/>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/development/"/>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/development/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/doc-webpage/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/doc-webpage/"/>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/doc-webpage/"/>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/doc-webpage/"/>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/doc-webpage/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/faq/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/faq/"/>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/faq/"/>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/faq/"/>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/faq/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/future/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/future/"/>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/future/"/>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/future/"/>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/future/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/http-api/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/http-api/"/>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/http-api/"/>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/http-api/"/>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/http-api/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/macos-packaging/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/macos-packaging/"/>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/macos-packaging/"/>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/macos-packaging/"/>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/macos-packaging/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/recommendation/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/recommendation/"/>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/recommendation/"/>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/recommendation/"/>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/recommendation/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/security/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/security/"/>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/security/"/>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/security/"/>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/security/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/settings/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/settings/"/>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/settings/"/>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/settings/"/>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/settings/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/ui-design/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/ui-design/"/>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/ui-design/"/>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/ui-design/"/>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/ui-design/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/usage/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/usage/"/>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/usage/"/>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/usage/"/>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/usage/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/webdav-credentials/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/webdav-credentials/"/>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/webdav-credentials/"/>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/webdav-credentials/"/>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/webdav-credentials/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/windows-packaging/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/windows-packaging/"/>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/windows-packaging/"/>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/windows-packaging/"/>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/windows-packaging/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/workspace-navigation/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/workspace-navigation/"/>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/workspace-navigation/"/>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/workspace-navigation/"/>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/workspace-navigation/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/zh-TW/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/"/>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/"/>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/zh-TW/CHANGELOG/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/CHANGELOG/"/>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/CHANGELOG/"/>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/CHANGELOG/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/CHANGELOG/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/zh-TW/PRD/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/PRD/"/>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/PRD/"/>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/PRD/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/PRD/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/zh-TW/SCHEMA/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/SCHEMA/"/>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/SCHEMA/"/>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/SCHEMA/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/SCHEMA/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/zh-TW/architecture/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/architecture/"/>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/architecture/"/>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/architecture/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/architecture/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/zh-TW/ci-release/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/ci-release/"/>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/ci-release/"/>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/ci-release/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/ci-release/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/zh-TW/cross-platform-packaging/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/cross-platform-packaging/"/>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/cross-platform-packaging/"/>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/cross-platform-packaging/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/cross-platform-packaging/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/zh-TW/develop_old/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/develop_old/"/>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/develop_old/"/>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/develop_old/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/develop_old/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/zh-TW/development/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/development/"/>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/development/"/>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/development/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/development/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/zh-TW/doc-webpage/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/doc-webpage/"/>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/doc-webpage/"/>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/doc-webpage/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/doc-webpage/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/zh-TW/faq/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/faq/"/>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/faq/"/>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/faq/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/faq/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/zh-TW/future/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/future/"/>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/future/"/>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/future/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/future/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/zh-TW/http-api/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/http-api/"/>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/http-api/"/>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/http-api/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/http-api/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/zh-TW/macos-packaging/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/macos-packaging/"/>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/macos-packaging/"/>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/macos-packaging/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/macos-packaging/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/zh-TW/recommendation/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/recommendation/"/>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/recommendation/"/>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/recommendation/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/recommendation/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/zh-TW/security/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/security/"/>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/security/"/>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/security/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/security/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/zh-TW/settings/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/settings/"/>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/settings/"/>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/settings/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/settings/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/zh-TW/ui-design/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/ui-design/"/>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/ui-design/"/>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/ui-design/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/ui-design/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/zh-TW/usage/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/usage/"/>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/usage/"/>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/usage/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/usage/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/zh-TW/webdav-credentials/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/webdav-credentials/"/>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/webdav-credentials/"/>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/webdav-credentials/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/webdav-credentials/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/zh-TW/windows-packaging/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/windows-packaging/"/>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/windows-packaging/"/>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/windows-packaging/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/windows-packaging/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/zh-TW/workspace-navigation/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/workspace-navigation/"/>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/workspace-navigation/"/>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/workspace-navigation/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/workspace-navigation/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/ja/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/"/>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/"/>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/ja/CHANGELOG/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/CHANGELOG/"/>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/CHANGELOG/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/CHANGELOG/"/>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/CHANGELOG/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/ja/PRD/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/PRD/"/>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/PRD/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/PRD/"/>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/PRD/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/ja/SCHEMA/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/SCHEMA/"/>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/SCHEMA/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/SCHEMA/"/>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/SCHEMA/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/ja/architecture/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/architecture/"/>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/architecture/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/architecture/"/>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/architecture/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/ja/ci-release/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/ci-release/"/>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/ci-release/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/ci-release/"/>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/ci-release/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/ja/cross-platform-packaging/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/cross-platform-packaging/"/>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/cross-platform-packaging/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/cross-platform-packaging/"/>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/cross-platform-packaging/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/ja/develop_old/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/develop_old/"/>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/develop_old/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/develop_old/"/>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/develop_old/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/ja/development/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/development/"/>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/development/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/development/"/>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/development/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/ja/doc-webpage/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/doc-webpage/"/>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/doc-webpage/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/doc-webpage/"/>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/doc-webpage/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/ja/faq/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/faq/"/>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/faq/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/faq/"/>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/faq/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/ja/future/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/future/"/>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/future/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/future/"/>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/future/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/ja/http-api/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/http-api/"/>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/http-api/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/http-api/"/>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/http-api/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/ja/macos-packaging/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/macos-packaging/"/>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/macos-packaging/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/macos-packaging/"/>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/macos-packaging/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/ja/recommendation/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/recommendation/"/>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/recommendation/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/recommendation/"/>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/recommendation/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/ja/security/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/security/"/>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/security/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/security/"/>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/security/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/ja/settings/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/settings/"/>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/settings/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/settings/"/>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/settings/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/ja/ui-design/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/ui-design/"/>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/ui-design/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/ui-design/"/>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/ui-design/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/ja/usage/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/usage/"/>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/usage/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/usage/"/>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/usage/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/ja/webdav-credentials/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/webdav-credentials/"/>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/webdav-credentials/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/webdav-credentials/"/>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/webdav-credentials/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/ja/windows-packaging/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/windows-packaging/"/>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/windows-packaging/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/windows-packaging/"/>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/windows-packaging/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/ja/workspace-navigation/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/workspace-navigation/"/>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/workspace-navigation/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/workspace-navigation/"/>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/workspace-navigation/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/ko/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/"/>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/"/>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/ko/CHANGELOG/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/CHANGELOG/"/>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/CHANGELOG/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/CHANGELOG/"/>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/CHANGELOG/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/ko/PRD/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/PRD/"/>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/PRD/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/PRD/"/>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/PRD/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/ko/SCHEMA/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/SCHEMA/"/>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/SCHEMA/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/SCHEMA/"/>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/SCHEMA/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/ko/architecture/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/architecture/"/>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/architecture/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/architecture/"/>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/architecture/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/ko/ci-release/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/ci-release/"/>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/ci-release/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/ci-release/"/>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/ci-release/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/ko/cross-platform-packaging/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/cross-platform-packaging/"/>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/cross-platform-packaging/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/cross-platform-packaging/"/>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/cross-platform-packaging/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/ko/develop_old/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/develop_old/"/>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/develop_old/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/develop_old/"/>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/develop_old/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/ko/development/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/development/"/>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/development/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/development/"/>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/development/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/ko/doc-webpage/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/doc-webpage/"/>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/doc-webpage/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/doc-webpage/"/>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/doc-webpage/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/ko/faq/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/faq/"/>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/faq/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/faq/"/>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/faq/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/ko/future/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/future/"/>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/future/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/future/"/>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/future/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/ko/http-api/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/http-api/"/>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/http-api/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/http-api/"/>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/http-api/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/ko/macos-packaging/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/macos-packaging/"/>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/macos-packaging/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/macos-packaging/"/>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/macos-packaging/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/ko/recommendation/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/recommendation/"/>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/recommendation/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/recommendation/"/>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/recommendation/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/ko/security/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/security/"/>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/security/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/security/"/>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/security/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/ko/settings/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/settings/"/>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/settings/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/settings/"/>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/settings/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/ko/ui-design/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/ui-design/"/>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/ui-design/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/ui-design/"/>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/ui-design/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/ko/usage/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/usage/"/>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/usage/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/usage/"/>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/usage/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/ko/webdav-credentials/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/webdav-credentials/"/>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/webdav-credentials/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/webdav-credentials/"/>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/webdav-credentials/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/ko/windows-packaging/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/windows-packaging/"/>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/windows-packaging/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/windows-packaging/"/>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/windows-packaging/"/>
+    </url>
+    <url>
+        <loc>https://gty5678.github.io/darkeye/ko/workspace-navigation/</loc>
+        <lastmod>2026-12-05</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="ko" href="https://gty5678.github.io/darkeye/ko/workspace-navigation/"/>
+        <xhtml:link rel="alternate" hreflang="ja" href="https://gty5678.github.io/darkeye/ja/workspace-navigation/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://gty5678.github.io/darkeye/workspace-navigation/"/>
+        <xhtml:link rel="alternate" hreflang="zh-TW" href="https://gty5678.github.io/darkeye/zh-TW/workspace-navigation/"/>
+    </url>
 </urlset>

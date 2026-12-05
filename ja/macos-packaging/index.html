@@ -1,0 +1,1580 @@
+
+<!doctype html>
+<html lang="ja" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="DarkEye C++ documentation">
+      
+      
+      
+        <link rel="canonical" href="https://gty5678.github.io/darkeye/ja/macos-packaging/">
+      
+      
+        <link rel="prev" href="../windows-packaging/">
+      
+      
+        <link rel="next" href="../security/">
+      
+      
+        
+          <link rel="alternate" href="../../macos-packaging/" hreflang="zh">
+        
+          <link rel="alternate" href="../../zh-TW/macos-packaging/" hreflang="zh-TW">
+        
+          <link rel="alternate" href="./" hreflang="ja">
+        
+          <link rel="alternate" href="../../ko/macos-packaging/" hreflang="ko">
+        
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.1">
+    
+    
+      
+        <title>macOS のビルドとパッケージ化 - DarkEye</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="blue" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#macos-arm64" class="md-skip">
+          コンテンツにスキップ
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="ヘッダー">
+    <a href="../" title="DarkEye" class="md-header__button md-logo" aria-label="DarkEye" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            DarkEye
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              macOS のビルドとパッケージ化
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="default" data-md-color-primary="blue" data-md-color-accent="indigo"  aria-hidden="true"  type="radio" name="__palette" id="__palette_0">
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="slate" data-md-color-primary="black" data-md-color-accent="lime"  aria-label="ダークモードに切り替える"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="ダークモードに切り替える" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m17.75 4.09-2.53 1.94.91 3.06-2.63-1.81-2.63 1.81.91-3.06-2.53-1.94L12.44 4l1.06-3 1.06 3zm3.5 6.91-1.64 1.25.59 1.98-1.7-1.17-1.7 1.17.59-1.98L15.75 11l2.06-.05L18.5 9l.69 1.95zm-2.28 4.95c.83-.08 1.72 1.1 1.19 1.85-.32.45-.66.87-1.08 1.27C15.17 23 8.84 23 4.94 19.07c-3.91-3.9-3.91-10.24 0-14.14.4-.4.82-.76 1.27-1.08.75-.53 1.93.36 1.85 1.19-.27 2.86.69 5.83 2.89 8.02a9.96 9.96 0 0 0 8.02 2.89m-1.64 2.02a12.08 12.08 0 0 1-7.8-3.47c-2.17-2.19-3.33-5-3.49-7.82-2.81 3.14-2.7 7.96.31 10.98 3.02 3.01 7.84 3.12 10.98.31"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="言語切り替え">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="../../macos-packaging/" hreflang="zh" class="md-select__link">
+              简体中文
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../../zh-TW/macos-packaging/" hreflang="zh-TW" class="md-select__link">
+              繁體中文
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="./" hreflang="ja" class="md-select__link">
+              日本語
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../../ko/macos-packaging/" hreflang="ko" class="md-select__link">
+              한국어
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="検索" placeholder="検索" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="検索">
+        
+        <button type="reset" class="md-search__icon md-icon" title="クリア" aria-label="クリア" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            検索を初期化
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+            
+<nav class="md-tabs" aria-label="タブ" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../" class="md-tabs__link">
+        
+  
+  
+    
+  
+  C++ 版の概要
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../usage/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  はじめに
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../CHANGELOG/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  更新履歴
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../faq/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  よくある質問
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../settings/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  アプリの設定
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../development/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  開発環境の準備
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../cross-platform-packaging/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  両プラットフォームのビルドとパッケージ化
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../windows-packaging/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Windows のビルドとパッケージ化
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    <li class="md-tabs__item md-tabs__item--active">
+      <a href="./" class="md-tabs__link">
+        
+  
+  
+    
+  
+  macOS のビルドとパッケージ化
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../security/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  データの安全性
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../architecture/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  全体アーキテクチャ
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../http-api/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  収集用 HTTP API
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../doc-webpage/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  ドキュメントサイト
+
+      </a>
+    </li>
+  
+
+      
+    </ul>
+  </div>
+</nav>
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="ナビゲーション" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../" title="DarkEye" class="md-nav__button md-logo" aria-label="DarkEye" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    DarkEye
+  </label>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    C++ 版の概要
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../usage/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    はじめに
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../CHANGELOG/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    更新履歴
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../faq/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    よくある質問
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../settings/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    アプリの設定
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../development/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    開発環境の準備
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../cross-platform-packaging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    両プラットフォームのビルドとパッケージ化
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../windows-packaging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Windows のビルドとパッケージ化
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    macOS のビルドとパッケージ化
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    macOS のビルドとパッケージ化
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="目次">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目次
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#0" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        0. 現在のコンピュータを直接使用する
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. システムとツール・チェーンの確認
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2-qt" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. Qtをインストール
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#3-vcpkg" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. ソースコードを取得し,vcpkgを配置する
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#4-release" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. Releaseをまとめ,テストを実行する
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="4. Releaseをまとめ,テストを実行する">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#vs-code" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        VS Codeの中断点调度
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5. 携帯版とインストール版を生産する
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6. 製品の使用と試験
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#7" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7. 正式署名と証明書
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#8" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        8. 常見問題と受付
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../security/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    データの安全性
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    全体アーキテクチャ
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../http-api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    収集用 HTTP API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../doc-webpage/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ドキュメントサイト
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="目次">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目次
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#0" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        0. 現在のコンピュータを直接使用する
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. システムとツール・チェーンの確認
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2-qt" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. Qtをインストール
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#3-vcpkg" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. ソースコードを取得し,vcpkgを配置する
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#4-release" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. Releaseをまとめ,テストを実行する
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="4. Releaseをまとめ,テストを実行する">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#vs-code" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        VS Codeの中断点调度
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5. 携帯版とインストール版を生産する
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6. 製品の使用と試験
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#7" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7. 正式署名と証明書
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#8" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        8. 常見問題と受付
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+
+<h1 id="macos-arm64">macOS arm64 インストール,コンパイル,実行,パッケージ<a class="headerlink" href="#macos-arm64" title="Permanent link">&para;</a></h1>
+<p>この記事は,Apple Silicon Macの環境準備から始まり,Darkeyeをコンパイルする方法を説明します。 実行テストを行い,ポータブルZIPを生成し,DMGをインストールします。コマンドは端末で実行されます.</p>
+<p>主要プログラムと示例は,Apple Silicon,21,MacOS SDK27,Qt 6.12.0およびCMake 3.30.5で原生コンパイルを完了しました.リポジトリ内の vcpkgオーバーレイは,現代のmacOS SDKとの固定ベースライン内 zlib/libpngの互換性を修正しました.Windowsは元のコンパイル部門を維持しています.最低限のシステムバージョンとクリーンなマシン動作はまだ本文末での承認が必要です.</p>
+<p><code>uv run python tools/package.py</code>の完全なコンパイル・デプロイメント・パッケージングプロセスと<code>--skip-build --build-dir build/macos-arm64-release</code>は,ポータブルZIP生成およびDMGインストールに成功している.検証にはZIP完全性,ポータブルマークと外部データディレクトリ,アプリケーションアドホック署名,DMGコンテンツリストが含まれています.この検証は旧バージョンのPKGプロセスのために,現行のDMGプロセスは再確認が必要です.実行されていないシステムインストールまたは開発者 ID証明書が必要です.実行前にQt,vcpkg,CMake 3.x環境を設定します。</p>
+<p>この環境ではすべてのテスト目標がコンパイルできる.ネイティブ CTestは58/70で,起動を伴う,UIの煙煙,3D/DVD演示の煙煙),データベースマッチング,経路/インターフェースを言及するGPU/DPRのチェックに関する12項が失敗したがまだ全部通過していない.リリースツールの4項のテストが通過した.この検証は本機デフォルトシステム部署目標に基づいて構築されているため,macOS 14.4の実行互換性の確認を構成しない.</p>
+<h2 id="0">0. 現在のコンピュータを直接使用する<a class="headerlink" href="#0" title="Permanent link">&para;</a></h2>
+<p>本節は,すでに完成した依存準備を完了したコンピュータに適用されます.新しいコンピューターは第1節からインストール開始し,本節の vcpkg経路を直接複製しないでください.</p>
+<p>脚本構築は <code>$HOME/Qt/6.12.0/macos</code>と <code>$HOME/.local/share/vcpkg</code>を自動的に識別します。 PATHでCMake 4が選択された場合,Qt付属した CMake 3.xが優先される.本機依存しているときに環境変数を設定せずに<code>uv run python tools/package.py</code>を実行できます.明示的に設定された Qt/vcpkg/toolchain経路が優先されます. CMakeを直接実行する際には以下の環境変数を使用します。</p>
+<p>端末が起動するたびに:</p>
+<pre><code class="language-sh">cd /Users/yin/Desktop/darkeye
+export PATH=&quot;$HOME/Qt/Tools/CMake/CMake.app/Contents/bin:$PATH&quot;
+export Qt6_DIR=&quot;$HOME/Qt/6.12.0/macos/lib/cmake/Qt6&quot;
+export VCPKG_ROOT=&quot;$HOME/.local/share/vcpkg&quot;
+cmake --version
+</code></pre>
+<p>CMake 3.xの輸出を確認します。 変更による最初の使用またはパッケージ化後,先は uv環境を準備します:</p>
+<pre><code class="language-sh">uv venv
+uv pip install -r tools/requirements-packaging.txt
+</code></pre>
+<p>操作環境を手動で起動する必要はありません. 下記のコマンドを選択してください:</p>
+<table>
+<thead>
+<tr>
+<th>目的</th>
+<th>命令</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Release を編入する</td>
+<td><code>uv run python tools/build.py --config Release</code></td>
+</tr>
+<tr>
+<td>実行したコンパイル後のアプリケーション</td>
+<td><code>open build/macos-arm64-release/apps/desktop/Darkeye.app</code></td>
+</tr>
+<tr>
+<td>携帯版とインストール版を組み立て,同時に梱包する</td>
+<td><code>uv run python tools/package.py</code></td>
+</tr>
+<tr>
+<td>既存の Release を直接複製してパッケージ化します</td>
+<td><code>uv run python tools/package.py --skip-build --build-dir build/macos-arm64-release</code></td>
+</tr>
+<tr>
+<td>携帯のZIPのみを生成する</td>
+<td><code>uv run python tools/package.py --format portable</code></td>
+</tr>
+<tr>
+<td>DMGをインストールするだけで生成</td>
+<td><code>uv run python tools/package.py --format installer</code></td>
+</tr>
+</tbody>
+</table>
+<p>現在バージョン 1.2.5 の製品は<code>out/Darkeye-1.2.5-macos-arm64-portable.zip</code>と<code>out/Darkeye-1.2.5-macos-arm64-setup.dmg</code>で,同時に<code>.tar.zst</code>更新パッケージを生成します。 <code>latest.json</code> (内蔵更新パッケージ SHA256) 〜ポータル版が完全に解圧された後に動作する必要があります.</p>
+<p>本機は独立した vcpkg Git リポジトリを使用します。最初の配置では,CMakeが<code>vcpkg.json</code>によって FreeType、msdfgenおよびその依存性をインストールします。 <code>build/</code>を清掃した後,再配置により,構築されたファイルとプロジェクト依存性のディレクトリを再生成されます.</p>
+<h2 id="1">1. システムとツール・チェーンの確認<a class="headerlink" href="#1" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>プロジェクト</th>
+<th>要求</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>CPU</td>
+<td>アップルシリコン,ターミナルとPythonは全て arm64で動作します。</td>
+</tr>
+<tr>
+<td>最低のオペレーティングシステム</td>
+<td>MacOS 14.4 に設定されている</td>
+</tr>
+<tr>
+<td>ツールチェーンの構築</td>
+<td>Apple Clang と macOS SDK (コマンドラインツールを使用) を使用し,全Xcodeも利用できます.</td>
+</tr>
+<tr>
+<td>Qt</td>
+<td>6.12.0または更新された Qt 6,macOS Desktop kitは arm64を搭載する必要があります</td>
+</tr>
+<tr>
+<td>構築ツール</td>
+<td>CMake 3.25–3.x、Ninja、Python 3.9+、Git</td>
+</tr>
+<tr>
+<td>管理に頼る</td>
+<td>vcpkg,目標三角形は arm64-osx</td>
+</tr>
+<tr>
+<td>包装ツール</td>
+<td>ditto、code design、lipo、hdiutil システムと開発ツールによって提供されています</td>
+</tr>
+</tbody>
+</table>
+<p>建築をチェックする</p>
+<pre><code class="language-sh">uname -m
+uv run python -c 'import platform; print(platform.machine())'
+</code></pre>
+<p>両コマンドは <code>arm64</code> を表示する. Rosetta のx86_64端末や Python を使用しないでください;このプロジェクトはIntel パッケージを生成しません.</p>
+<p>Apple Command Line Tools をインストールする前に,起動ウィンドウでインストール完了後確認します:</p>
+<pre><code class="language-sh">xcode-select --install
+xcode-select -p
+xcrun clang++ --version
+xcrun --show-sdk-path
+</code></pre>
+<p>インストールされたとき,再インストールする必要はありません.本作は <code>/Library/Developer/CommandLineTools</code>ツールチェーンの使用でコンパイルします。完全なXcodeをインストールする場合は,最初の起動初期化を実行し,そのツールチェーンの選択を行う:</p>
+<pre><code class="language-sh">sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer
+sudo xcodebuild -runFirstLaunch
+xcode-select -p
+xcrun clang++ --version
+</code></pre>
+<p>Xcodeが他の場所にインストールされている場合,最初のコマンドの経路を置き換える. 機械システム構築に必要なことは,最小限のオペレーティングシステムを適用する事と二重である.目標14.4をデプロイすることはすべてのバージョンのXcodeが14.4にインストールできるわけではありません.<a href="https://doc.qt.io/qt-6/supported-platforms.html">Qtサポートプラットフォーム</a></p>
+<p>Homebrewがインストールされた場合,一般的なツールのために使用できます.</p>
+<pre><code class="language-sh">brew install ninja uv git pkg-config
+ninja --version
+uv run python --version
+git --version
+pkg-config --version
+</code></pre>
+<p>Homebrew インストールとサポートシステム要求参照<a href="https://docs.brew.sh/Installation">公式説明</a>・現在のシステムがサポート範囲内にない場合,CMake、uvなどのツールから別々に公式チャネルをインストールできます.※Python 脚本統一は uvを通じて行われます.※Qt を Homebrew でインストールする必要はありません;次のステップは明確なバージョンの Qt キットを使用します.</p>
+<p>また,CMake 3.25  ⁇ 3.x をインストールする:Qt インストーラの Tools 中から CMake を選択できます (*3.30.5) または自主的に CMake 3.x をインストールします.現在の vcpkg バスラインには古いバージョンの Brotli が含まれていますが,その CMake の最小版は CMake 4 に対応していないことを宣言しています.したがって,ホームブルーがデフォルトでインストールした CMake 4 ・Qt 付属している CMake を直接使用しないでください.</p>
+<pre><code class="language-sh">export PATH=&quot;$HOME/Qt/Tools/CMake/CMake.app/Contents/bin:$PATH&quot;
+cmake --version
+</code></pre>
+<h2 id="2-qt">2. Qtをインストール<a class="headerlink" href="#2-qt" title="Permanent link">&para;</a></h2>
+<p>通過した <a href="https://www.qt.io/download-qt-installer-oss">Qt Online Installer</a> 設置 <strong>Qt 6.12.0 の macOS デスクトップキット</strong>Qt 6 のバージョンは,以下の内容を含みます.</p>
+<ul>
+<li>Qt Core,Gui,Widgets,Network,Sql,Testなどの基本的なモジュールです.</li>
+<li>Qt Gui/Core の対応バージョンのプライベート開発ヘッドファイル;プロジェクトはQt プライベート API を使用します。</li>
+<li>Qt HttpServer,WebSockets,Svg,ShaderTools モジュールや構築ツール</li>
+</ul>
+<p>これらのモジュールは,同じQtのインストールから来る必要があります.現在のプロジェクトでは主プログラムをコンパイルするために追加にQuick3Dをインストールする必要はありません.公式通用macOSキットを使用する場合,库には同時にIntel/arm64の切片が含まれます.このプロジェクトはArm64主体をのみコンパイルします。</p>
+<p><code>$HOME/Qt/6.12.0/macos</code>というインストールディレクトリを想定します。</p>
+<pre><code class="language-sh">export Qt6_DIR=&quot;$HOME/Qt/6.12.0/macos/lib/cmake/Qt6&quot;
+test -f &quot;$Qt6_DIR/Qt6Config.cmake&quot;
+</code></pre>
+<p>最後の命令は成功して退出すべきです. インストール位置が異なる可能性がありますので,実際に存在する <code>Qt6Config.cmake</code> に基づいて変数を設定してください。</p>
+<h2 id="3-vcpkg">3. ソースコードを取得し,vcpkgを配置する<a class="headerlink" href="#3-vcpkg" title="Permanent link">&para;</a></h2>
+<p>既存のリポジトリへのアクセスが可能な場合.新しいマシンでは:</p>
+<pre><code class="language-sh">mkdir -p &quot;$HOME/src&quot;
+cd &quot;$HOME/src&quot;
+git clone https://github.com/gty5678/darkeye-cpp.git
+cd darkeye-cpp
+</code></pre>
+<p>ソースコードは最新の macOS プロセットとパッケージングスクリプトを含む必要があります.既にリポジトリがあるので,変更を含むバージョンを使用していることを確認してください。</p>
+<p>Vcpkgを別々にインストールし,Windowsの<code>vcpkg_installed</code>をコピーしないでください.</p>
+<pre><code class="language-sh">git clone https://github.com/microsoft/vcpkg.git &quot;$HOME/src/vcpkg&quot;
+&quot;$HOME/src/vcpkg/bootstrap-vcpkg.sh&quot;
+export VCPKG_ROOT=&quot;$HOME/src/vcpkg&quot;
+test -f &quot;$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake&quot;
+</code></pre>
+<p>CMakeが最初に配置されたとき,CMakeは <code>vcpkg.json</code> FreeType、msdfgenとその依存を自動で構築し,リポジトリ固定的ベースラインを使用します. <code>vcpkg install</code>Qtのセットを Vcpkgで再インストールする必要はありません.<a href="https://learn.microsoft.com/vcpkg/get_started/get-started?pivots=shell-bash">Vcpkgの配置説明</a></p>
+<p>リポジトリの<code>arm64-osx</code>オーバーレイ tripletは,依存度最小システムバージョンを macOS 14.4 に設定し,アプリケーションの預設と一致します。 <code>VCPKG_MANIFEST_MODE=OFF</code>を使用して,依存度データベースの最小バージョンが14.4 以上で遇った場合は,新しいインストールディレクトリに <code>--overlay-triplets=&lt;仓库根目录&gt;/cmake/vcpkg-triplets</code>を使用して依存度を再構築し, <code>VCPKG_INSTALLED_DIR</code> をそのディレクトリを指すようにしてください。</p>
+<p><code>export</code>は現在の端末にのみ影響する.端末を開くたびに自動的に有効になる必要がある場合,以下の三行を自分の <code>~/.zshrc</code> に追加し,経路を実際の状況に応じて記入します:</p>
+<pre><code class="language-sh">export VCPKG_ROOT=&quot;$HOME/src/vcpkg&quot;
+export Qt6_DIR=&quot;$HOME/Qt/6.12.0/macos/lib/cmake/Qt6&quot;
+export PATH=&quot;$HOME/Qt/Tools/CMake/CMake.app/Contents/bin:$PATH&quot;
+</code></pre>
+<h2 id="4-release">4. Releaseをまとめ,テストを実行する<a class="headerlink" href="#4-release" title="Permanent link">&para;</a></h2>
+<p><code>CMakeLists.txt</code>を含む項目ルートディレクトリを確認する.</p>
+<pre><code class="language-sh">uv run python tools/build.py --config Release
+</code></pre>
+<p>脚本が自動的に <code>macos-arm64-release</code>を設定して,Ninja を使用して Apple Clang を呼び出す. <code>build/macos-arm64-release/</code>としてカタログを構築する.主プログラム目標は <code>Darkeye.app</code>である.</p>
+<pre><code class="language-sh">find build/macos-arm64-release -name Darkeye.app -type d
+</code></pre>
+<p>作成ディレクトリのアプリケーションは開発用であり,完全公開による展開がまだ行われていない. 分配と清潔な機械認証は,製品包装を使用してください。</p>
+<p>端末から開通開発を構築する:</p>
+<pre><code class="language-sh">open build/macos-arm64-release/apps/desktop/Darkeye.app
+</code></pre>
+<p>端末で出力を表示したいとき,または独立した開発データディレクトリを指定すると,内部実行可能なファイルを直接実行します。</p>
+<pre><code class="language-sh">./build/macos-arm64-release/apps/desktop/Darkeye.app/Contents/MacOS/Darkeye \
+  --config-dir &quot;$PWD/config&quot; \
+  --avwiki-dir &quot;$PWD/avwiki&quot; \
+  --data-dir &quot;$PWD/data&quot;
+</code></pre>
+<p>このコマンドは,ソースコード内の配置と知識データベースを使用し,データベースなどのユーザーデータをプロジェクトに書き込みます. <code>data/</code>・参数を伝達しない場合,通常の経路規則に従ってリソースとユーザーデータカタログを選択します。 <code>uv run python tools/build.py --config Debug</code>移動路線は, <code>build/macos-arm64-debug/apps/desktop/Darkeye.app</code>。</p>
+<p>テストをまとめ,すべてのCTestを実行します:</p>
+<pre><code class="language-sh">uv run python tools/build.py --config Release --test
+</code></pre>
+<p>テストは独立したディレクトリ <code>build/macos-arm64-release-tests/</code>を使用します。インターフェースとメタル染色テストには正常なグラフィックログインセッションが必要であり,純粋なSSH/headless環境の結果で代弁できないデスクトップ受付です.システム鍵串テストはデフォルトで公開啟動を必要とする使用例を跳ねます;テスト可能な鍵串のデスクトップセッションでは,<code>DARKEYE_TEST_SYSTEM_KEYRING=1</code> を設定して単独認証できます.</p>
+<p>失敗テストの詳細はこちらです.</p>
+<pre><code class="language-sh">ctest --test-dir build/macos-arm64-release-tests -C Release --output-on-failure
+</code></pre>
+<p>CMakeを直接使用することもできます.</p>
+<pre><code class="language-sh">cmake --preset macos-arm64-release -DQt6_DIR=&quot;$Qt6_DIR&quot;
+cmake --build --preset macos-arm64-release
+</code></pre>
+<p>ここでは,<code>.xcodeproj</code>ではなく Ninja 構築ディレクトリが生成される;Xcodeはコンパイルツールチェーンを提供する. Qt またはコンパイル器を交換した後に <code>uv run python tools/build.py --config Release --clean</code> を再建できる.この操作により,その設定の構成ディレクトリが清掃され,ユーザデータはそこに置かれない.</p>
+<h3 id="vs-code">VS Codeの中断点调度<a class="headerlink" href="#vs-code" title="Permanent link">&para;</a></h3>
+<p>完全なXcodeをインストールする必要はありません.本機で既存の Command Line Tools は Apple Clang,SDK,LLDB を提供します。完全なXcodeは IDEや追加のツールが必要な場合にのみインストールできます.現在のCMakeは Ninja を使用し,Xcode エンジニアを生成しません.</p>
+<p>VS CodeにCodeLLDB (<code>vadimcn.vscode-lldb</code>) を断点调度に使用し,CMake Tools (<code>ms-vscode.cmake-tools</code>) の管理構築とC/C++ (<code>ms-vscode.cpptools</code>) のコードナビレーションをインストールする.</p>
+<p>本機作業部署が準備中 <code>.vscode/launch.json</code>、<code>tasks.json</code> そして <code>extensions.json</code>VS Codeでプロジェクトリストをすべて開く <code>/Users/yin/Desktop/darkeye</code>⁇ に <code>apps/desktop/main.cpp</code> " <code>main()</code> 断点を設定し,電池の実行と調節電池に入力し,選択 <strong>Darkeye macOS Debug</strong>F5で.まず自動設定,デバッグをコンパイルし,追加として構築し,起動します. <code>.app/Contents/MacOS/Darkeye</code> F10は1ステップで跳ね,F11が1ステップで入力し,Shift+F5が停止します.</p>
+<p>本機は Qt 6.12.0、Qt付属のCMake 3.x,および第0節のvcpkgリポジトリを使用する配置. <code>config/</code>、<code>avwiki/</code> そして <code>data/</code>。<code>.vscode/</code> 本機配置では,新しいコンピュータは実際のQt、vcpkg経路に設定する必要があります.</p>
+<p>手動で本機のデバッグを作成する:</p>
+<pre><code class="language-sh">cmake --preset macos-arm64-debug -DQt6_DIR=&quot;$Qt6_DIR&quot;
+cmake --build --preset macos-arm64-debug --target Darkeye --parallel 8
+</code></pre>
+<p><code>uv run python tools/build.py --config Debug</code>を直接実行することもできます.</p>
+<p>调整対象は Debug を使って構築する;Release の最適化により変数が閲覧できない,断点行が跳ね上がる. ZIP/DMG を先程包装する必要はありません.</p>
+<p>配置参照:<a href="https://code.visualstudio.com/docs/cpp/config-clang-mac">VS Code の macOS C++ 開発説明書</a>、<a href="https://github.com/vadimcn/codelldb/blob/master/MANUAL.md">CodeLLDBの設定を開始</a>。</p>
+<h2 id="5">5. 携帯版とインストール版を生産する<a class="headerlink" href="#5" title="Permanent link">&para;</a></h2>
+<p>環境配置が完了すると,プロジェクトルーツディレクトリで<code>uv</code>をインストールして包装に依存する (<code>uv</code>がインストールされている必要があります):</p>
+<pre><code class="language-sh">uv venv
+uv pip install -r tools/requirements-packaging.txt
+</code></pre>
+<p>頼りになるのは,最初のパッケージ化や変更後のインストールのみで,手動のアクティベーションは必要ありません <code>.venv</code>そして,その後に組み立て,包装します。</p>
+<pre><code class="language-sh">uv run python tools/package.py
+</code></pre>
+<p>この命令はテストをデフォルトで実行しない.テストが後期にパッケージ化され,実行される:</p>
+<pre><code class="language-sh">uv run python tools/package.py --test
+</code></pre>
+<p>コードは変更されていないが,既存の Release の構築時にのみ再パッケージを希望する:</p>
+<pre><code class="language-sh">uv run python tools/package.py --skip-build --build-dir build/macos-arm64-release
+</code></pre>
+<p>第4節のReleaseテストコンストラクションが承認された場合,テストコンストラクションディレクトリも可用です:</p>
+<pre><code class="language-sh">uv run python tools/package.py --skip-build --build-dir build/macos-arm64-release-tests
+</code></pre>
+<p><code>--skip-build</code>はテストを再実行しない;試験に失敗したコンストラクションマークを合格として使用してはならない. <code>--test</code>または <code>--clean</code>と同時に使用することはできません.</p>
+<p>デフォルト出力:</p>
+<pre><code class="language-text">out/Darkeye-&lt;版本&gt;-macos-arm64-portable.zip
+out/Darkeye-&lt;版本&gt;-macos-arm64-setup.dmg
+out/Darkeye-&lt;版本&gt;-macos-arm64-update.tar.zst
+out/latest.json
+</code></pre>
+<p>バージョンは <code>CMakeLists.txt</code>の上層を自動的に読みます.ただひとつのフォーマットを作成するか,先見直す命令:</p>
+<pre><code class="language-sh">uv run python tools/package.py --format portable
+uv run python tools/package.py --format installer
+uv run python tools/package.py --dry-run
+</code></pre>
+<p>再実行は,同名の一時保存ディレクトリと製品に替わる.一時保存された便携ディレクトリがユーザーデータを既に含んでいる場合,脚本は削除を拒否します。このとき,新しい位置を使用して<code>--destination out/new-release/Darkeye-&lt;版本&gt;-macos-arm64</code>を使用し,<code>&lt;版本&gt;</code>を実際のバージョンに置き換える必要があります.</p>
+<h2 id="6">6. 製品の使用と試験<a class="headerlink" href="#6" title="Permanent link">&para;</a></h2>
+<p>テストは:</p>
+<pre><code class="language-sh">shasum -a 256 out/*-macos-arm64-update.tar.zst
+# 与 out/latest.json 中 packages.macos-arm64.sha256 比对
+</code></pre>
+<p>ZIPを運びながら圧縮すると:</p>
+<pre><code class="language-text">DarkEye/
+  Darkeye.app/
+  portable.ini
+  data/
+</code></pre>
+<p>完全に <code>DarkEye</code> フォルダを書き込み場所に置いて,開きます <code>Darkeye.app</code>。<code>portable.ini</code> " <code>DataDirectory=data</code> 文書のディレクトリを基準に標的にし,データには <code>.app</code> 移行時にファイル全体を運び,アップグレード時にプログラムを退却して置き換え <code>.app</code> 保存する <code>portable.ini</code>、<code>data/</code>署名したものを <code>.app</code> 内部でデータファイルを作成します。</p>
+<p>ZIPを新しいディレクトリに圧縮して起動すると,バージョン番号は実際の製品に変更されます.</p>
+<pre><code class="language-sh">ditto -x -k out/Darkeye-1.2.5-macos-arm64-portable.zip out/portable-run
+open out/portable-run/DarkEye/Darkeye.app
+</code></pre>
+<p><code>.dmg</code> を開くと <code>Darkeye.app</code> を <code>Applications</code> ショートカットで <code>/Applications/Darkeye.app</code> に挿入する.ポータブルマークが付いていない,Qt を使用したシステムユーザーデータカタログ;実際の位置はソフトウェア設定の実行経路で閲覧できます.初期知識庫は <code>.app/Contents/Resources/avwiki</code> のコピーからデータカタログまで編集および更新され,インストールリソースは読み書きのみです.</p>
+<p>また,端末からインストールガイドを開けて,インストール完了後アプリケーションを起動することもできます.</p>
+<pre><code class="language-sh">open out/Darkeye-1.2.5-macos-arm64-setup.dmg
+# 在安装向导中完成安装后再执行：
+open /Applications/Darkeye.app
+</code></pre>
+<p>署名と架構を確認できる.以下の経路は,実際の暫定保存ディレクトリで置き換えられる:</p>
+<pre><code class="language-sh">codesign --verify --deep --strict /Applications/Darkeye.app
+lipo -archs /Applications/Darkeye.app/Contents/MacOS/Darkeye
+</code></pre>
+<p>構造は<code>arm64</code>のみを表示する.これらの検査は,Gatekeeperの公認が承認されたものとは等しいものではありません.</p>
+<p>パッケージの脚本が署名で行われます <code>.app</code> Qt フレームワークやプラグインなどの通用二次制裁を切り抜くのは Mach-O のすべてのファイルで <code>arm64</code>フレームワーク符号リンクとファイル権限を保持する. <code>arm64</code> ZIP,DMGと更新されたパッケージに再生され,再署名される.</p>
+<h2 id="7">7. 正式署名と証明書<a class="headerlink" href="#7" title="Permanent link">&para;</a></h2>
+<p>** ad-hoc署名で **をデフォルトでパッケージ化することで,開発に便利な検証ができます. Developer IDのサインや証明書とは等しくありません.</p>
+<pre><code class="language-sh">uv run python tools/package.py \
+  --mac-sign-identity &quot;Developer ID Application: 你的开发者名称 (TEAMID)&quot; \
+  --mac-installer-identity &quot;Developer ID Installer: 你的开发者名称 (TEAMID)&quot;
+</code></pre>
+<p>脚本は,最初に依存部署し,その後内部コードと署名する. <code>.app</code>また,インスタラー IDの DMG を使用します.<strong>現在の脚本が自動で証明書を提出しない,自動でスタッピングできない</strong>・正式な公開配布は,Appleの認証プロセスを完了し,最終的な配信文書の検証を再生成する必要性がある. 地元の署名認証を成功させたことを証明済みとみなさないでください.<a href="https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution">アップルの証明書</a></p>
+<h2 id="8">8. 常見問題と受付<a class="headerlink" href="#8" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>現象</th>
+<th>処理</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Arm64 ホストの提示</td>
+<td>チェック <code>uname -m</code> ローゼッタ端末から外れる Pythonの架構</td>
+</tr>
+<tr>
+<td>忍者/CMakeは見つかりませんでした</td>
+<td>ツールをインストールし,PATHの位置を確認</td>
+</tr>
+<tr>
+<td>Qt6/GuiPrivate/ShaderToolsは見つかりませんでした</td>
+<td>Qt6_DIRを修正し,バージョンキットのモジュールとプライベートヘッドファイルを補完する</td>
+</tr>
+<tr>
+<td>vcpkgツールチェーンは存在しない</td>
+<td>VCPKG_ROOT を vcpkg リポジトリのルーツディレクトリに指して実行する</td>
+</tr>
+<tr>
+<td>Qt を交換した後にリンクまたは実行異常</td>
+<td>新しい建物のディレクトリ,またはクリアされた相応の建物のディレクトリで再構築</td>
+</tr>
+<tr>
+<td>コードデザイン/hdiutilやSDKが欠けている</td>
+<td>Xcode のインストール,初期化,および xcode-select を確認する</td>
+</tr>
+<tr>
+<td>署名証明書が見つかりませんでした</td>
+<td>証明書とプライベートキーは現在のユーザの鍵串に輸入されていることを確認し,先ずデフォルト署名でローカル認証を行う</td>
+</tr>
+<tr>
+<td>システム提示開発者が確認していない</td>
+<td>配布署名と証明書の状態を確認する; ad-hoc包は正式な証明書包ではありません</td>
+</tr>
+<tr>
+<td>データのディレクトリは書き出せない</td>
+<td>ポータブル・ディレクトリを書き込める場所に移動し, portable.iniとデータ・ディレクトリ権限を確認します</td>
+</tr>
+<tr>
+<td>テストの失敗</td>
+<td>Testing/Temporary/LastTest.logを保存し,具体的な主張や修正または明確な診断を受け,再公開する</td>
+</tr>
+</tbody>
+</table>
+<p>Qt,vcpkgがインストールされていない他の互換性MacではZIPとDMGをそれぞれ確認します:起動,最初のビルド,知識庫編集,ネットワークアクセス,証明書読み書き,グラフィック染色,中国語経路,退出後再起動.ポータルディレクトリ移動後にデータを読み続けなければならない;インストールアップグレードは元のユーザーデータベースと知識庫を維持しなければならない.システム鍵串密碼は自動的にディレクトリを別のマシンに移動しない.</p>
+<p>一般規則参照<a href="../cross-platform-packaging/">双プラットフォーム構築とリリース</a>。</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.tabs", "navigation.sections", "navigation.expand", "search.highlight", "content.code.copy"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "\u30b3\u30d4\u30fc\u3057\u307e\u3057\u305f", "clipboard.copy": "\u30af\u30ea\u30c3\u30d7\u30dc\u30fc\u30c9\u3078\u30b3\u30d4\u30fc", "search.result.more.one": "\u3053\u306e\u30da\u30fc\u30b8\u5185\u306b\u3082\u30461\u4ef6\u898b\u3064\u304b\u308a\u307e\u3057\u305f", "search.result.more.other": "\u3053\u306e\u30da\u30fc\u30b8\u5185\u306b\u3042\u3068#\u4ef6\u898b\u3064\u304b\u308a\u307e\u3057\u305f", "search.result.none": "\u4f55\u3082\u898b\u3064\u304b\u308a\u307e\u305b\u3093\u3067\u3057\u305f", "search.result.one": "1\u4ef6\u898b\u3064\u304b\u308a\u307e\u3057\u305f", "search.result.other": "#\u4ef6\u898b\u3064\u304b\u308a\u307e\u3057\u305f", "search.result.placeholder": "\u691c\u7d22\u30ad\u30fc\u30ef\u30fc\u30c9\u3092\u5165\u529b\u3057\u3066\u304f\u3060\u3055\u3044", "search.result.term.missing": "\u691c\u7d22\u306b\u542b\u307e\u308c\u306a\u3044", "select.version": "\u30d0\u30fc\u30b8\u30e7\u30f3\u5207\u308a\u66ff\u3048"}, "version": null}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>

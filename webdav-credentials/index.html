@@ -10,9 +10,19 @@
       
       
       
+        <link rel="canonical" href="https://gty5678.github.io/darkeye/webdav-credentials/">
       
       
       
+      
+        
+          <link rel="alternate" href="./" hreflang="zh">
+        
+          <link rel="alternate" href="../zh-TW/webdav-credentials/" hreflang="zh-TW">
+        
+          <link rel="alternate" href="../ja/webdav-credentials/" hreflang="ja">
+        
+          <link rel="alternate" href="../ko/webdav-credentials/" hreflang="ko">
         
       
       
@@ -139,6 +149,44 @@
       <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
     
     
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="选择当前语言">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="./" hreflang="zh" class="md-select__link">
+              简体中文
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../zh-TW/webdav-credentials/" hreflang="zh-TW" class="md-select__link">
+              繁體中文
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../ja/webdav-credentials/" hreflang="ja" class="md-select__link">
+              日本語
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../ko/webdav-credentials/" hreflang="ko" class="md-select__link">
+              한국어
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
+    
     
       
       
@@ -201,7 +249,7 @@
   
   
     <li class="md-tabs__item">
-      <a href="../develop.md" class="md-tabs__link">
+      <a href=".." class="md-tabs__link">
         
   
   
@@ -321,7 +369,7 @@
   
     
   
-  三平台编译与打包
+  双平台编译与打包
 
       </a>
     </li>
@@ -372,25 +420,6 @@
   
   
     <li class="md-tabs__item">
-      <a href="../linux-packaging/" class="md-tabs__link">
-        
-  
-  
-    
-  
-  Linux 编译与打包
-
-      </a>
-    </li>
-  
-
-      
-        
-  
-  
-  
-  
-    <li class="md-tabs__item">
       <a href="../security/" class="md-tabs__link">
         
   
@@ -417,6 +446,25 @@
     
   
   整体架构
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../http-api/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  采集 HTTP 接口
 
       </a>
     </li>
@@ -482,7 +530,7 @@
   
   
     <li class="md-nav__item">
-      <a href="../develop.md" class="md-nav__link">
+      <a href=".." class="md-nav__link">
         
   
   
@@ -651,7 +699,7 @@
   <span class="md-ellipsis">
     
   
-    三平台编译与打包
+    双平台编译与打包
   
 
     
@@ -725,33 +773,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../linux-packaging/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Linux 编译与打包
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-    
-      
-      
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../security/" class="md-nav__link">
         
   
@@ -787,6 +808,33 @@
     
   
     整体架构
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../http-api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    采集 HTTP 接口
   
 
     
@@ -887,16 +935,10 @@
 <td>Keychain，generic password</td>
 <td>链接系统 Security、CoreFoundation；系统可能要求授予钥匙串访问权限</td>
 </tr>
-<tr>
-<td>Linux / Unix</td>
-<td>Secret Service，通过 libsecret</td>
-<td>构建需要 pkg-config、libsecret-1 开发包；运行需要用户 D-Bus 会话及可用的 Secret Service 密钥环</td>
-</tr>
 </tbody>
 </table>
-<p>Linux 构建前，例如 Debian / Ubuntu 安装 <code>pkg-config libsecret-1-dev</code>，Fedora 安装 <code>pkgconf-pkg-config libsecret-devel</code>。密钥环未启动、拒绝访问或解锁失败会返回后端错误，不会退回明文文件存储。</p>
-<p>macOS 和 Linux 使用与 Python 默认 Keychain / SecretService 后端相同的查询字段，可读取这些后端保存的凭据。Python 配置的第三方后端、其他 SecretService scheme 或旧式独立 KWallet 后端不在此兼容范围内。此支持范围描述仅针对凭据模块，不代表整套应用已通过各平台验证。</p>
-<p>测试目标为 <code>darkeye_webdav_credential_tests</code>。使用随机测试 profile 并在测试后清除，不使用真实 WebDAV 凭据。Windows 默认执行系统存取及 Python/旧 C++ 编码兼容测试；macOS、Linux 在桌面会话中设置 <code>DARKEYE_TEST_SYSTEM_KEYRING=1</code> 后执行系统存取测试。</p>
+<p>macOS 使用与 Python 默认 Keychain 后端相同的查询字段，可读取该后端保存的凭据。Python 配置的第三方后端不在此兼容范围内。</p>
+<p>测试目标为 <code>darkeye_webdav_credential_tests</code>。使用随机测试 profile 并在测试后清除，不使用真实 WebDAV 凭据。Windows 默认执行系统存取及 Python/旧 C++ 编码兼容测试；macOS 在桌面会话中设置 <code>DARKEYE_TEST_SYSTEM_KEYRING=1</code> 后执行系统存取测试。</p>
 
 
 

@@ -1,0 +1,1666 @@
+
+<!doctype html>
+<html lang="zh-TW" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="DarkEye C++ documentation">
+      
+      
+      
+        <link rel="canonical" href="https://gty5678.github.io/darkeye/zh-TW/http-api/">
+      
+      
+        <link rel="prev" href="../architecture/">
+      
+      
+        <link rel="next" href="../doc-webpage/">
+      
+      
+        
+          <link rel="alternate" href="../../http-api/" hreflang="zh">
+        
+          <link rel="alternate" href="./" hreflang="zh-TW">
+        
+          <link rel="alternate" href="../../ja/http-api/" hreflang="ja">
+        
+          <link rel="alternate" href="../../ko/http-api/" hreflang="ko">
+        
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.1">
+    
+    
+      
+        <title>擷取 HTTP API - DarkEye</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="blue" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#darkeye-http" class="md-skip">
+          跳轉到
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="頁首">
+    <a href="../" title="DarkEye" class="md-header__button md-logo" aria-label="DarkEye" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            DarkEye
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              擷取 HTTP API
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="default" data-md-color-primary="blue" data-md-color-accent="indigo"  aria-hidden="true"  type="radio" name="__palette" id="__palette_0">
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="slate" data-md-color-primary="black" data-md-color-accent="lime"  aria-label="切換深色模式"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="切換深色模式" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m17.75 4.09-2.53 1.94.91 3.06-2.63-1.81-2.63 1.81.91-3.06-2.53-1.94L12.44 4l1.06-3 1.06 3zm3.5 6.91-1.64 1.25.59 1.98-1.7-1.17-1.7 1.17.59-1.98L15.75 11l2.06-.05L18.5 9l.69 1.95zm-2.28 4.95c.83-.08 1.72 1.1 1.19 1.85-.32.45-.66.87-1.08 1.27C15.17 23 8.84 23 4.94 19.07c-3.91-3.9-3.91-10.24 0-14.14.4-.4.82-.76 1.27-1.08.75-.53 1.93.36 1.85 1.19-.27 2.86.69 5.83 2.89 8.02a9.96 9.96 0 0 0 8.02 2.89m-1.64 2.02a12.08 12.08 0 0 1-7.8-3.47c-2.17-2.19-3.33-5-3.49-7.82-2.81 3.14-2.7 7.96.31 10.98 3.02 3.01 7.84 3.12 10.98.31"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="選擇語言">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="../../http-api/" hreflang="zh" class="md-select__link">
+              简体中文
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="./" hreflang="zh-TW" class="md-select__link">
+              繁體中文
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../../ja/http-api/" hreflang="ja" class="md-select__link">
+              日本語
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../../ko/http-api/" hreflang="ko" class="md-select__link">
+              한국어
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="搜尋" placeholder="搜尋" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="搜尋">
+        
+        <button type="reset" class="md-search__icon md-icon" title="清除" aria-label="清除" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            正在初始化搜尋引擎
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+            
+<nav class="md-tabs" aria-label="標籤" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../" class="md-tabs__link">
+        
+  
+  
+    
+  
+  C++ 版本概覽
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../usage/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  入門指南
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../CHANGELOG/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  版本更新紀錄
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../faq/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  常見問題
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../settings/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  軟體設定
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../development/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  開發準備
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../cross-platform-packaging/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  雙平台編譯與打包
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../windows-packaging/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Windows 編譯與打包
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../macos-packaging/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  macOS 編譯與打包
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../security/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  資料安全說明
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../architecture/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  整體架構
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    <li class="md-tabs__item md-tabs__item--active">
+      <a href="./" class="md-tabs__link">
+        
+  
+  
+    
+  
+  擷取 HTTP API
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../doc-webpage/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  文件與網頁
+
+      </a>
+    </li>
+  
+
+      
+    </ul>
+  </div>
+</nav>
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="導覽列" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../" title="DarkEye" class="md-nav__button md-logo" aria-label="DarkEye" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    DarkEye
+  </label>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    C++ 版本概覽
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../usage/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    入門指南
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../CHANGELOG/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    版本更新紀錄
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../faq/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    常見問題
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../settings/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    軟體設定
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../development/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    開發準備
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../cross-platform-packaging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    雙平台編譯與打包
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../windows-packaging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Windows 編譯與打包
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../macos-packaging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    macOS 編譯與打包
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../security/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    資料安全說明
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    整體架構
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    擷取 HTTP API
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    擷取 HTTP API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="目錄">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目錄
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#darkeye" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        DarkEye 提供的介面
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="DarkEye 提供的介面">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        請求與響應示例
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="請求與響應示例">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        健康檢查
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        批次查重
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        提交單個作品
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#minnano" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        接收 Minnano 女優資料
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        接收爬蟲積壓提醒
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#cloudflare" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        接收 Cloudflare 驗證提醒
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#darkeye_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        DarkEye 呼叫的爬蟲介面
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="DarkEye 呼叫的爬蟲介面">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        請求與響應示例
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="請求與響應示例">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_7" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        爬取作品
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_8" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        爬取女優資料
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_9" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        爬取熱門女優榜單
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_10" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        下載圖片
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_11" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        瀏覽器手動採集鏈路
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../doc-webpage/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    文件與網頁
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="目錄">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目錄
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#darkeye" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        DarkEye 提供的介面
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="DarkEye 提供的介面">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        請求與響應示例
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="請求與響應示例">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        健康檢查
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        批次查重
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        提交單個作品
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#minnano" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        接收 Minnano 女優資料
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        接收爬蟲積壓提醒
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#cloudflare" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        接收 Cloudflare 驗證提醒
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#darkeye_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        DarkEye 呼叫的爬蟲介面
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="DarkEye 呼叫的爬蟲介面">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        請求與響應示例
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="請求與響應示例">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_7" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        爬取作品
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_8" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        爬取女優資料
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_9" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        爬取熱門女優榜單
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_10" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        下載圖片
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_11" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        瀏覽器手動採集鏈路
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+
+<h1 id="darkeye-http">DarkEye 採集 HTTP 介面<a class="headerlink" href="#darkeye-http" title="Permanent link">&para;</a></h1>
+<p>DarkEye 桌面端在 <code>http://127.0.0.1:56789</code> 接收瀏覽器擴充套件和本機工具的請求。DarkEye 發起爬取時，預設呼叫 <code>http://127.0.0.1:56790</code> 上的 Mosaic Bridge（<code>jav-server</code>）。</p>
+<h2 id="darkeye">DarkEye 提供的介面<a class="headerlink" href="#darkeye" title="Permanent link">&para;</a></h2>
+<p>POST 請求使用 <code>Content-Type: application/json</code>，請求體為 JSON 物件，最大 1 MiB。</p>
+<table>
+<thead>
+<tr>
+<th>方法與路徑</th>
+<th>請求</th>
+<th>響應與行為</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GET /api/v1/health</code></td>
+<td>無請求體</td>
+<td>返回 <code>{"status":"ok","service":"DarkEye Server"}</code>，供擴充套件彈窗檢測桌面端。</td>
+</tr>
+<tr>
+<td><code>POST /api/v1/check_existence</code></td>
+<td><code>items</code> 為番號字串陣列。</td>
+<td>返回 <code>results</code> 物件，以原始番號字串為鍵，布林值表示本地庫是否已收錄。查詢時去掉首尾空白並轉為大寫，已軟刪除的記錄按未收錄處理。</td>
+</tr>
+<tr>
+<td><code>POST /api/v1/capture/one</code></td>
+<td><code>content</code> 為非空番號字串。</td>
+<td>去掉首尾空白並交給採集佇列，返回 <code>{"status":"success","message":"Data received"}</code>。回執表示已收到請求，爬取和入庫由後臺任務處理。</td>
+</tr>
+<tr>
+<td><code>POST /api/v1/minnano-actress-capture</code></td>
+<td>擴充套件傳送 <code>data</code>、<code>url</code> 和 <code>context</code>。也可直接傳資料物件。若 <code>context.actress_id</code> 為正數，須與當前編輯物件一致。</td>
+<td>返回 <code>{"status":"success","message":"Data received"}</code>。匹配當前編輯物件時嘗試填入女優編輯頁，表單提交後才儲存。</td>
+</tr>
+<tr>
+<td><code>POST /api/v1/crawler-backlog-warning</code></td>
+<td><code>count</code> 為積壓標籤數，<code>threshold</code> 預設 <code>13</code>，<code>browser</code> 預設 <code>firefox</code>。</td>
+<td>達到閾值時彈出桌面提醒，返回 <code>{"status":"success","message":"notified"}</code>。低於閾值時返回 <code>{"status":"ignored","reason":"below_threshold"}</code>。</td>
+</tr>
+<tr>
+<td><code>POST /api/v1/cloudflare-challenge-notify</code></td>
+<td><code>site</code> 為站點名，<code>serial</code> 為關聯番號，兩者均可為空。</td>
+<td>提醒使用者在瀏覽器中完成驗證，返回 <code>{"status":"success","message":"notified"}</code>。</td>
+</tr>
+</tbody>
+</table>
+<p>錯誤響應為 <code>{"detail":"…"}</code>。無效 JSON 或請求體不是物件時返回 <code>400</code>，請求體過大時返回 <code>413</code>，必填欄位缺失或型別不符時返回 <code>422</code>，查重資料庫不可用或查詢失敗時返回 <code>500</code>。未註冊的請求返回 <code>404</code>，<code>OPTIONS</code> 預檢返回 <code>204</code>。</p>
+<h3 id="_1">請求與響應示例<a class="headerlink" href="#_1" title="Permanent link">&para;</a></h3>
+<h4 id="_2">健康檢查<a class="headerlink" href="#_2" title="Permanent link">&para;</a></h4>
+<pre><code class="language-http">GET /api/v1/health HTTP/1.1
+Host: 127.0.0.1:56789
+</code></pre>
+<p>響應 <code>200 OK</code></p>
+<pre><code class="language-json">{
+  &quot;status&quot;: &quot;ok&quot;,
+  &quot;service&quot;: &quot;DarkEye Server&quot;
+}
+</code></pre>
+<h4 id="_3">批次查重<a class="headerlink" href="#_3" title="Permanent link">&para;</a></h4>
+<pre><code class="language-http">POST /api/v1/check_existence HTTP/1.1
+Host: 127.0.0.1:56789
+Content-Type: application/json
+
+{&quot;items&quot;:[&quot;ABC-123&quot;,&quot;ABC-456&quot;]}
+</code></pre>
+<p>響應 <code>200 OK</code></p>
+<pre><code class="language-json">{
+  &quot;results&quot;: {
+    &quot;ABC-123&quot;: true,
+    &quot;ABC-456&quot;: false
+  }
+}
+</code></pre>
+<h4 id="_4">提交單個作品<a class="headerlink" href="#_4" title="Permanent link">&para;</a></h4>
+<pre><code class="language-http">POST /api/v1/capture/one HTTP/1.1
+Host: 127.0.0.1:56789
+Content-Type: application/json
+
+{&quot;content&quot;:&quot;ABC-456&quot;}
+</code></pre>
+<p>響應 <code>200 OK</code></p>
+<pre><code class="language-json">{
+  &quot;status&quot;: &quot;success&quot;,
+  &quot;message&quot;: &quot;Data received&quot;
+}
+</code></pre>
+<p>省略 <code>content</code> 或傳入空字串時返回 <code>422 Unprocessable Entity</code></p>
+<pre><code class="language-json">{
+  &quot;detail&quot;: &quot;content is required&quot;
+}
+</code></pre>
+<h4 id="minnano">接收 Minnano 女優資料<a class="headerlink" href="#minnano" title="Permanent link">&para;</a></h4>
+<p>示例假設桌面端正在編輯 ID 為 <code>42</code> 的女優。</p>
+<pre><code class="language-http">POST /api/v1/minnano-actress-capture HTTP/1.1
+Host: 127.0.0.1:56789
+Content-Type: application/json
+
+{&quot;context&quot;:{&quot;actress_id&quot;:42},&quot;url&quot;:&quot;https://example.com/actress/123&quot;,&quot;data&quot;:{&quot;日文名&quot;:&quot;山田花子&quot;,&quot;假名&quot;:&quot;やまだはなこ&quot;,&quot;身高&quot;:162,&quot;头像地址&quot;:&quot;https://example.com/portrait.jpg&quot;}}
+</code></pre>
+<p>響應 <code>200 OK</code></p>
+<pre><code class="language-json">{
+  &quot;status&quot;: &quot;success&quot;,
+  &quot;message&quot;: &quot;Data received&quot;
+}
+</code></pre>
+<h4 id="_5">接收爬蟲積壓提醒<a class="headerlink" href="#_5" title="Permanent link">&para;</a></h4>
+<pre><code class="language-http">POST /api/v1/crawler-backlog-warning HTTP/1.1
+Host: 127.0.0.1:56789
+Content-Type: application/json
+
+{&quot;count&quot;:14,&quot;threshold&quot;:13,&quot;browser&quot;:&quot;chrome&quot;}
+</code></pre>
+<p>響應 <code>200 OK</code></p>
+<pre><code class="language-json">{
+  &quot;status&quot;: &quot;success&quot;,
+  &quot;message&quot;: &quot;notified&quot;
+}
+</code></pre>
+<p>如果改傳 <code>count: 12</code>，則返回 <code>200 OK</code></p>
+<pre><code class="language-json">{
+  &quot;status&quot;: &quot;ignored&quot;,
+  &quot;reason&quot;: &quot;below_threshold&quot;
+}
+</code></pre>
+<h4 id="cloudflare">接收 Cloudflare 驗證提醒<a class="headerlink" href="#cloudflare" title="Permanent link">&para;</a></h4>
+<pre><code class="language-http">POST /api/v1/cloudflare-challenge-notify HTTP/1.1
+Host: 127.0.0.1:56789
+Content-Type: application/json
+
+{&quot;site&quot;:&quot;JavDB&quot;,&quot;serial&quot;:&quot;ABC-456&quot;}
+</code></pre>
+<p>響應 <code>200 OK</code></p>
+<pre><code class="language-json">{
+  &quot;status&quot;: &quot;success&quot;,
+  &quot;message&quot;: &quot;notified&quot;
+}
+</code></pre>
+<h2 id="darkeye_1">DarkEye 呼叫的爬蟲介面<a class="headerlink" href="#darkeye_1" title="Permanent link">&para;</a></h2>
+<p>下列路徑以預設的 Mosaic Bridge 地址 <code>http://127.0.0.1:56790</code> 為基準。設定項對應 DarkEye 配置檔案中的 <code>Crawler</code> 組。</p>
+<table>
+<thead>
+<tr>
+<th>方法與路徑</th>
+<th>設定項</th>
+<th>引數與返回</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GET /api/v1/work/{serial_number}</code></td>
+<td><code>Crawler/WorkApiBaseUrl</code></td>
+<td>DarkEye 將番號作為路徑段追加到配置的 URL。成功響應包含 <code>ok: true</code>、<code>serial_number</code>、合併後的作品物件 <code>data</code> 和各站結果 <code>per_site</code>。DarkEye 使用非空 <code>data</code> 處理作品入庫。</td>
+</tr>
+<tr>
+<td><code>GET /api/v1/actress/{actress_jp_name}</code></td>
+<td><code>Crawler/ActressApiBaseUrl</code></td>
+<td>路徑段為 URL 編碼後的日文名，可附加 <code>minnano_url</code> 查詢引數。成功響應包含 <code>ok: true</code>、<code>actress_jp_name</code> 和資料物件 <code>data</code>。</td>
+</tr>
+<tr>
+<td><code>GET /api/v1/top-actresses</code></td>
+<td><code>Crawler/TopActressesApiUrl</code></td>
+<td>無引數。成功響應包含 <code>ok: true</code> 和日文名陣列 <code>names</code>。</td>
+</tr>
+<tr>
+<td><code>POST /api/v1/image</code></td>
+<td><code>Crawler/CoverFetchApiUrl</code></td>
+<td>JSON 請求體為 <code>{"url":"https://example.com/cover.jpg"}</code>。成功響應包含 <code>success: true</code> 和 Base64 編碼的 <code>image</code>，DarkEye 將圖片儲存為 JPEG。</td>
+</tr>
+</tbody>
+</table>
+<p>作品、女優和熱門榜單介面可能在 HTTP <code>200</code> 時返回 <code>ok: false</code> 和 <code>error</code>。Mosaic Bridge 未連上擴充套件時，這三類請求返回 <code>503</code>，等待結果超時時返回 <code>504</code>。有效圖片請求在下載失敗時返回 <code>success: false</code> 和錯誤訊息。</p>
+<h3 id="_6">請求與響應示例<a class="headerlink" href="#_6" title="Permanent link">&para;</a></h3>
+<h4 id="_7">爬取作品<a class="headerlink" href="#_7" title="Permanent link">&para;</a></h4>
+<p>響應中的 <code>data</code> 示例只列出部分作品欄位。</p>
+<pre><code class="language-http">GET /api/v1/work/ABC-456 HTTP/1.1
+Host: 127.0.0.1:56790
+</code></pre>
+<p>響應 <code>200 OK</code></p>
+<pre><code class="language-json">{
+  &quot;ok&quot;: true,
+  &quot;serial_number&quot;: &quot;ABC-456&quot;,
+  &quot;data&quot;: {
+    &quot;serial_number&quot;: &quot;ABC-456&quot;,
+    &quot;jp_title&quot;: &quot;作品タイトル&quot;,
+    &quot;release_date&quot;: &quot;2025-04-15&quot;,
+    &quot;cover_url_list&quot;: [
+      &quot;https://example.com/cover.jpg&quot;
+    ]
+  },
+  &quot;per_site&quot;: {}
+}
+</code></pre>
+<p>擴充套件未連線時返回 <code>503 Service Unavailable</code></p>
+<pre><code class="language-json">{
+  &quot;detail&quot;: &quot;no browser extension connected (SSE)&quot;
+}
+</code></pre>
+<p>等待擴充套件回傳超時時返回 <code>504 Gateway Timeout</code></p>
+<pre><code class="language-json">{
+  &quot;detail&quot;: &quot;work merge timed out waiting for browser extension&quot;
+}
+</code></pre>
+<h4 id="_8">爬取女優資料<a class="headerlink" href="#_8" title="Permanent link">&para;</a></h4>
+<p>路徑中的日文名和查詢引數中的連結均做 URL 編碼。此處使用佔位連結，實際請求應傳對應的 Minnano 詳情頁 URL，也可以省略此引數。</p>
+<pre><code class="language-http">GET /api/v1/actress/%E5%B1%B1%E7%94%B0%E8%8A%B1%E5%AD%90?minnano_url=https%3A%2F%2Fexample.com%2Factress%2F123 HTTP/1.1
+Host: 127.0.0.1:56790
+</code></pre>
+<p>響應 <code>200 OK</code></p>
+<pre><code class="language-json">{
+  &quot;ok&quot;: true,
+  &quot;actress_jp_name&quot;: &quot;山田花子&quot;,
+  &quot;data&quot;: {
+    &quot;日文名&quot;: &quot;山田花子&quot;,
+    &quot;假名&quot;: &quot;やまだはなこ&quot;,
+    &quot;身高&quot;: 162,
+    &quot;头像地址&quot;: &quot;https://example.com/portrait.jpg&quot;
+  }
+}
+</code></pre>
+<h4 id="_9">爬取熱門女優榜單<a class="headerlink" href="#_9" title="Permanent link">&para;</a></h4>
+<pre><code class="language-http">GET /api/v1/top-actresses HTTP/1.1
+Host: 127.0.0.1:56790
+</code></pre>
+<p>響應 <code>200 OK</code></p>
+<pre><code class="language-json">{
+  &quot;ok&quot;: true,
+  &quot;names&quot;: [
+    &quot;山田花子&quot;,
+    &quot;佐藤春香&quot;
+  ]
+}
+</code></pre>
+<h4 id="_10">下載圖片<a class="headerlink" href="#_10" title="Permanent link">&para;</a></h4>
+<p>實際請求應傳可訪問的 HTTP 或 HTTPS 圖片連結。</p>
+<pre><code class="language-http">POST /api/v1/image HTTP/1.1
+Host: 127.0.0.1:56790
+Content-Type: application/json
+
+{&quot;url&quot;:&quot;https://example.com/cover.jpg&quot;}
+</code></pre>
+<p>響應（<code>image</code> 內容已截短） <code>200 OK</code></p>
+<pre><code class="language-json">{
+  &quot;success&quot;: true,
+  &quot;image&quot;: &quot;/9j/4AAQSkZJRgABAQ...&quot;
+}
+</code></pre>
+<p>等待擴充套件回傳超時時返回 <code>200 OK</code></p>
+<pre><code class="language-json">{
+  &quot;success&quot;: false,
+  &quot;image&quot;: null,
+  &quot;message&quot;: &quot;未在时限内返回图片&quot;
+}
+</code></pre>
+<h2 id="_11">瀏覽器手動採集鏈路<a class="headerlink" href="#_11" title="Permanent link">&para;</a></h2>
+<ol>
+<li>Chrome 或 Firefox 擴充套件直接向 DarkEye 的 <code>56789</code> 埠查重。使用者點選作品上的「+ 採集」後，擴充套件提交番號，收到回執時顯示「已提交」。</li>
+<li>DarkEye 的 <code>CrawlerScheduler</code> 從佇列取出番號，呼叫作品爬蟲介面。使用預設配置時，Mosaic Bridge 透過 <code>GET /events</code> 的 SSE 連線將任務派給瀏覽器擴充套件。</li>
+<li>擴充套件把爬取結果回傳給 Mosaic Bridge，由它返回給等待中的 DarkEye 請求。DarkEye 處理作品和圖片入庫，之後查重才會顯示「已收錄」。</li>
+</ol>
+<p>擴充套件發出的 Minnano 手動採集、積壓提醒和 Cloudflare 提醒也直接傳送到 DarkEye 的 <code>56789</code> 埠。使用預設配置時，作品提交後的實際爬取需要 Mosaic Bridge 和已連線的瀏覽器擴充套件。</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.tabs", "navigation.sections", "navigation.expand", "search.highlight", "content.code.copy"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "\u5df2\u8907\u88fd", "clipboard.copy": "\u8907\u88fd", "search.result.more.one": "\u6b64\u9801\u5c1a\u6709 1 \u500b\u7b26\u5408\u7684\u9805\u76ee", "search.result.more.other": "\u6b64\u9801\u5c1a\u6709 # \u500b\u7b26\u5408\u7684\u9805\u76ee", "search.result.none": "\u6c92\u6709\u7b26\u5408\u7684\u9805\u76ee", "search.result.one": "\u627e\u5230 1 \u500b\u7b26\u5408\u7684\u9805\u76ee", "search.result.other": "\u627e\u5230 # \u500b\u7b26\u5408\u7684\u9805\u76ee", "search.result.placeholder": "\u6253\u5b57\u9032\u884c\u641c\u5c0b", "search.result.term.missing": "\u7f3a\u5c11\u5b57\u8a5e", "select.version": "\u9078\u64c7\u7248\u672c"}, "version": null}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>

@@ -1,0 +1,1297 @@
+
+<!doctype html>
+<html lang="ja" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="DarkEye C++ documentation">
+      
+      
+      
+        <link rel="canonical" href="https://gty5678.github.io/darkeye/ja/develop_old/">
+      
+      
+      
+      
+        
+          <link rel="alternate" href="../../develop_old/" hreflang="zh">
+        
+          <link rel="alternate" href="../../zh-TW/develop_old/" hreflang="zh-TW">
+        
+          <link rel="alternate" href="./" hreflang="ja">
+        
+          <link rel="alternate" href="../../ko/develop_old/" hreflang="ko">
+        
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.1">
+    
+    
+      
+        <title>Develop old - DarkEye</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="blue" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#_1" class="md-skip">
+          コンテンツにスキップ
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="ヘッダー">
+    <a href="../" title="DarkEye" class="md-header__button md-logo" aria-label="DarkEye" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            DarkEye
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Develop old
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="default" data-md-color-primary="blue" data-md-color-accent="indigo"  aria-hidden="true"  type="radio" name="__palette" id="__palette_0">
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="slate" data-md-color-primary="black" data-md-color-accent="lime"  aria-label="ダークモードに切り替える"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="ダークモードに切り替える" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m17.75 4.09-2.53 1.94.91 3.06-2.63-1.81-2.63 1.81.91-3.06-2.53-1.94L12.44 4l1.06-3 1.06 3zm3.5 6.91-1.64 1.25.59 1.98-1.7-1.17-1.7 1.17.59-1.98L15.75 11l2.06-.05L18.5 9l.69 1.95zm-2.28 4.95c.83-.08 1.72 1.1 1.19 1.85-.32.45-.66.87-1.08 1.27C15.17 23 8.84 23 4.94 19.07c-3.91-3.9-3.91-10.24 0-14.14.4-.4.82-.76 1.27-1.08.75-.53 1.93.36 1.85 1.19-.27 2.86.69 5.83 2.89 8.02a9.96 9.96 0 0 0 8.02 2.89m-1.64 2.02a12.08 12.08 0 0 1-7.8-3.47c-2.17-2.19-3.33-5-3.49-7.82-2.81 3.14-2.7 7.96.31 10.98 3.02 3.01 7.84 3.12 10.98.31"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="言語切り替え">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="../../develop_old/" hreflang="zh" class="md-select__link">
+              简体中文
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../../zh-TW/develop_old/" hreflang="zh-TW" class="md-select__link">
+              繁體中文
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="./" hreflang="ja" class="md-select__link">
+              日本語
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../../ko/develop_old/" hreflang="ko" class="md-select__link">
+              한국어
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="検索" placeholder="検索" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="検索">
+        
+        <button type="reset" class="md-search__icon md-icon" title="クリア" aria-label="クリア" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            検索を初期化
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+            
+<nav class="md-tabs" aria-label="タブ" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../" class="md-tabs__link">
+        
+  
+  
+    
+  
+  C++ 版の概要
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../usage/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  はじめに
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../CHANGELOG/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  更新履歴
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../faq/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  よくある質問
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../settings/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  アプリの設定
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../development/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  開発環境の準備
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../cross-platform-packaging/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  両プラットフォームのビルドとパッケージ化
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../windows-packaging/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Windows のビルドとパッケージ化
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../macos-packaging/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  macOS のビルドとパッケージ化
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../security/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  データの安全性
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../architecture/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  全体アーキテクチャ
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../http-api/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  収集用 HTTP API
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../doc-webpage/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  ドキュメントサイト
+
+      </a>
+    </li>
+  
+
+      
+    </ul>
+  </div>
+</nav>
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="ナビゲーション" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../" title="DarkEye" class="md-nav__button md-logo" aria-label="DarkEye" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    DarkEye
+  </label>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    C++ 版の概要
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../usage/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    はじめに
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../CHANGELOG/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    更新履歴
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../faq/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    よくある質問
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../settings/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    アプリの設定
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../development/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    開発環境の準備
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../cross-platform-packaging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    両プラットフォームのビルドとパッケージ化
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../windows-packaging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Windows のビルドとパッケージ化
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../macos-packaging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    macOS のビルドとパッケージ化
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../security/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    データの安全性
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    全体アーキテクチャ
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../http-api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    収集用 HTTP API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../doc-webpage/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ドキュメントサイト
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="目次">
+  
+  
+  
+    
+  
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+
+<p>ステティックなデータしかありません 例えば多くの女優が整体になり,肥満したり痩せたりし,前中後期に顔全体が変化し,男子の範囲は20年ほど長くなり,
+静態データ分析は意味がない.少なくとも個人的な好みとデータ評価,身高の関連性はあまりない.しかし,顔見や容姿が良いこと,そして演技,声,体位,色情程度など多くの無形なものも分析するのは難しい.
+多くの場合,背景,場所,物語などで,全体と監督との関係が大きくなる可能性があります.</p>
+<h1 id="_1">プロジェクト定位<a class="headerlink" href="#_1" title="Permanent link">&para;</a></h1>
+<p>地元化,プライバシー主導のAV分野におけるメトロデータ管理と情報分析システム.目的は最も芸術的な作品を収集し探すこと.</p>
+<ul>
+<li>Insight (洞察):データ保存だけでなく,データの背後にあるつながりを発見します。</li>
+<li>Immersive (浸透):表記式を ⁇ で満たす ⁇ から,刷り込み流媒体 ⁇ のような体験へと変化します.</li>
+<li>Zero-Friction (ゼロ摩擦): 極度に自動化された収集で,ユーザが入力過程を認識しないようにします。</li>
+</ul>
+<p>核心機能マトリックス:
+1. データ収集と洗浄 (Intelligence Gathering):
+   - 多源スクレイパー: JavBus, JavDB, Minnano, Fanzaなどの複数のデータソースのスクレイパー (core/crawler) を統合する.
+   - ブラウザの連携: Firefox の拡張機能 (Extensions/firefox_capture) を用いてローカルサーバー (server/app.py) に接続することで,クローズを検索してクローズを収集する効率的な作業流を実現します。
+   - ID解析と清掃:複雑な番号を処理し,重複する能力を持つ.
+2. アセットマネジメント
+   - 構造化保存:公共図書館管理 アクセス  ⁇ と ⁇ 作品 (Work)  ⁇ ,Actor  ⁇ , ⁇ 標記 ?? 等などの核心实体とその関連性.
+   - オープンソースで,すべてのデータがCSV形式に自由に輸出できます.
+3. 視覚化と洞察 (Visualization &amp; Insight):
+   - 関連図:ForceDirectedView (力方向図) は,人物と作品,人物と人物との関連ネットワークを展示するために使用される製品の中核の差別化亮点である.
+   - 多次元ビュー:タイムラインページ,ギャラリーページ,リストビューを含む.</p>
+<p>量子化された自己の ⁇ 縮者モデル報告:
+- 改善:  ⁇ の味が変わっていることを分析するだけでなく,どの ⁇ を観察したかを記録する.
+  - "あなたは今月 MILFを好きで,前月の比率に30%増えました"
+  - "金曜の夜,あなたは最も活発です"
+- 価値:データ可視化 (ForceView以外のグラフ) を利用して,ユーザがデータを介して自分の性癖を再認識できるようにします。
+キーボードを押すと,インターフェースが Excel に変わります.</p>
+<p>独特なUIスタイルで,CJKユーザー向けにデザインされ,ページのユニークな排列文を展示し,CJK文化を体現する.極度の文化的合致性:日本語と中国語 (特に繁体) が排列時に強烈な ⁇ 文学感, ⁇ 高感感感, ⁇ 伝統美学感を伝達します.</p>
+<p>i18nは,中文,繁体語,日本語,韓国語を含む複数の言語をサポートすることを目的としています.</p>
+<p>痛みの点:
+- ツール属性過重:現在のUIのロジックは ⁇ データベースに偏っており, ⁇ 消費コンテンツ ⁇ の浸透感が欠如している.
+- インタラクションの割れ:デスクトップ端とブラウザ端は接続されているが,経験的には ⁇ を収集する -&gt;転送する -&gt;刷新し, ⁇ を見る.
+- 鍵を押して完成させるため,ユーザはより期待する.</p>
+<p>メールボックス (Inbox) のコンセプトは:
+- ブラウザプラグインが収集したデータは,直接図書館に入ることはなく,待機処理区に流入します。
+- デスクトップ端には Trelloのような板や流動リストが表示されます.
+- スマートプリプロセッサ:システム自動後台でスクレイパー,顔認識,NSFW検査が完了します。</p>
+<ol>
+<li>プラグインとデスクトップ端のシームレスシンク
+現状:プラグインがHTTPリクエストを送信し,デスクトップ端が被動的に受信する.</li>
+<li>リアルタイムの双向フィードバック:</li>
+<li>プラグインがウェブページでページを検知するときに (例えば JavDB)  ⁇ はクレイグできる ⁇ だけでなく,APIを使ってローカルデータベースを查询し,直接ウェブページに表示される.</li>
+</ol>
+<h1 id="_2">プラグイン化アーキテクチャ<a class="headerlink" href="#_2" title="Permanent link">&para;</a></h1>
+<p>核心機能は,データリポジトリの管理,モデルの定義,グラフィックシステムマッピング,レーダーマップ,スクレイパーに依存しない追加削除変更インターフェースを含む.</p>
+<p>插件化,matplotlib図を描く,スクレイパー操作,機械学習</p>
+<h1 id="_3">機能開発<a class="headerlink" href="#_3" title="Permanent link">&para;</a></h1>
+<h2 id="_4">対象作品のコレクションシーン<a class="headerlink" href="#_4" title="Permanent link">&para;</a></h2>
+<p>儀式感に重点を置く,コレクション感に重点を置く,封筒は物体として包装され,書架の上に置かれる.</p>
+<p>黒化番号複製ボタンは,何という建物,何位等を簡単に検知できない.</p>
+<h2 id="_5">女性のインターフェースを追加<a class="headerlink" href="#_5" title="Permanent link">&para;</a></h2>
+<ul>
+<li>[x] 中文名と日文名,女優を入力し,ウェブサイトに自動更新情報へ</li>
+</ul>
+<h2 id="_6">■ 手動で作品インターフェースを追加/変更<a class="headerlink" href="#_6" title="Permanent link">&para;</a></h2>
+<h3 id="_7">場景の利用<a class="headerlink" href="#_7" title="Permanent link">&para;</a></h3>
+<p>片段の番号を突然見ると どこかに覗き込んでいるかもしれません
+番号を別々に追加し,手動で入力します。</p>
+<h3 id="_8">機能<a class="headerlink" href="#_8" title="Permanent link">&para;</a></h3>
+<ul>
+<li>[x]入力番号,リリース日期,単語の劇情の入力ボックス</li>
+<li>[x] フィルターデータベースのマッチングが表示されるディレクターの入力ボックスを</li>
+<li>[x] 詳細な入力ボックスの日頭と紹介コンテンツシステム</li>
+<li>[ ] 隣に爬虫ボタンがあり,リアルタイムで取り上げることができます</li>
+<li>[x] 選択可能な女優選器</li>
+<li>[x] 選択可能な男子のセレクター</li>
+<li>[ ] サイド・ダブルクイッチ女優を追加すると,女性の態度の変化,職業,若年程度などより多くの情報を入力できます.</li>
+<li>[x] 暫定修正保存と暫定修正をアップロード</li>
+<li>[ ] 最近の修正記録によると,タイムラインによる検索は</li>
+<li>[x] 修正された読み込みと保存</li>
+<li>[x] カバー画像の読み込みと保存画像を庫内に引きずり込む</li>
+<li>[x] 内容変更は検知,より良い提示,規範化が修正を加えるかどうかを示す.</li>
+<li>[x] タグページがここに統合され,読み込み,修正,内容変更検定,一時保存,一時的な読み込み機能を完了します。</li>
+<li>[ ] ダイナミックタグウィジェットページ</li>
+<li>[ ]対照機能,例えば物語の作品対照は,主に同類で最高の片を選抜する.</li>
+<li>[x] Google Translateでは,日本語から中国語に翻訳できます.</li>
+<li>[x] ウェブサイトをクリックすると,手動でコピーできる</li>
+<li>[x] QTextEditのテキスト形式を削除</li>
+<li>[ ]時間によって進路線を作って,その上に内容を挿入できる. 例えば,どのシーンか,そして段落など.</li>
+</ul>
+<h3 id="_9">テクノロジーの実現<a class="headerlink" href="#_9" title="Permanent link">&para;</a></h3>
+<p>QDialogのインターフェースが登場
+- [x] スクリーニング可能な選択器
+- [ ] 画像データベースimage_urlの完整性を確認する
+.ini は内部の記録を保存します</p>
+<p>最近の修正記録は,主に庫内の時間軸に依存していることを示唆し,または外部の手動記録から.iniへの10条であるべきだと示しています.</p>
+<h2 id="tag">タグのスクリーニングインターフェース<a class="headerlink" href="#tag" title="Permanent link">&para;</a></h2>
+<ul>
+<li>[x] タグを入力して,作品をスクリーニングします。</li>
+</ul>
+<h2 id="_10">作品の表紙と情報滑らかな構成要素<a class="headerlink" href="#_10" title="Permanent link">&para;</a></h2>
+<ul>
+<li>[ ] UIの最適化には字体サイズ変更が含まれていますが,スクリーンが非常に小さく縮小しないため,応答的な布局は必要ありません.</li>
+<li>[x] 画面と情報を載せている左にスライドボタン</li>
+<li>[x] 女とタグの固定幅を自動的に交換するFlowlayoutを実現</li>
+<li>[x] 女優はクリックして,それぞれの女優のページに跳ねます</li>
+<li>[ ] タグをクリックしてタグスクリーニングインターフェースに飛び込む</li>
+</ul>
+<h2 id="_11">カバー画像でボタンを検索する<a class="headerlink" href="#_11" title="Permanent link">&para;</a></h2>
+<ul>
+<li>[ ] QLineEditの情報模糊マッチ表示</li>
+<li>[ ] 検索後,何をチェックしたかを判断し,ジャンプする,番号ジャンプ作品,女優ジャンプ女優,正確なマッチを直接ジャンプする,または複数の検索ページに変換する</li>
+</ul>
+<h2 id="tag_1">作品追加/変更 タグ機能<a class="headerlink" href="#tag_1" title="Permanent link">&para;</a></h2>
+<h3 id="_12">場景の利用<a class="headerlink" href="#_12" title="Permanent link">&para;</a></h3>
+<p>一般的な情報サイトのタグは,ほとんど参考値も, ⁇ 値もなく,</p>
+<h3 id="_13">機能<a class="headerlink" href="#_13" title="Permanent link">&para;</a></h3>
+<ul>
+<li>[x]作品の選択</li>
+<li>[x] タグは左右に移動する 選択コンテンツ器,左側の容器,右側のツールボックス分類タグ</li>
+<li>[x] 相互に反射する標識のロックを実現</li>
+<li>[x] 修正された読み込みと保存</li>
+<li>[x] UIの変更は,もっと日本語のようなタグを向いている.</li>
+<li>[ ] 最近の修正記録によると,このデータベースは変更される.</li>
+</ul>
+<h3 id="_14">テクノロジーの実現<a class="headerlink" href="#_14" title="Permanent link">&para;</a></h3>
+<p>データベースからタグをアップロード
+設定のフローレイアウト+ツールボックスを選択し,タグをクリックすると移動し,タグ内のデータを添付します</p>
+<h2 id="tag_2">タグ管理機能<a class="headerlink" href="#tag_2" title="Permanent link">&para;</a></h2>
+<p>実際のタグ変更率は非常に低い
+変更モードを長按いて,すべてのタグが動いているので,tag_typeグループを引っ張って,タグ内容を変更するボタンをクリックします。
+- [x] 単一のタグ変更のタグ内容
+- [ ] 標籤を相互に排斥するグループ - 選択の積み重ねでグループに変更
+- [x] タグの色を変更する
+- [ ] タグ_typeグループを変更する
+- [ ] 新しいtag_typeグループを追加
+- [x] tag_type グループが toolbox で表示される前後の問題
+- [x] 標籤の色を大量に変更し,堆積物を選択し,その色を変えた.
+- [ ] タグを再マッピングの問題は,主タグを変更する機能が残っている
+- [x] カラーボード
+- [ ] 合併標識問題
+- [ ] 高級タグフィルター 対応または非
+タグモデル,語音構成と標準化劇場
+集団を批判しないようにして,このものが役に立たないと感じて,全体性は他者の支援に頼りになる.</p>
+<p>チェーンタグ</p>
+<h2 id="tag_3">作品の変更タグ機能 優先順位で<a class="headerlink" href="#tag_3" title="Permanent link">&para;</a></h2>
+<ul>
+<li>[ ] 作品を選択し,それに対応するタグを載せ,そしてタグを追加したインタフェースと同じです</li>
+</ul>
+<h2 id="_15">自動取得作品女優情報機能<a class="headerlink" href="#_15" title="Permanent link">&para;</a></h2>
+<p>[[data-collect]]</p>
+<h2 id="_16">自慰記録の追加<a class="headerlink" href="#_16" title="Permanent link">&para;</a></h2>
+<p>⁇ 管は片段しか記録しない
+- [x] 番号検索器,入力後マッチングライブラリ作品
+- [ ]時間入力,追加の予測自慰時間を,これは役に立たない,通常は完成した追加
+- [x] 評価システム 1-5 愛情表示
+- [x] ツール,ツール・ド・リバースで検索を繰り返さない
+- [x] 後の評価枠
+- [x] ボタンを提出する
+QDialogが登場</p>
+<h2 id="_17">恋愛記録の追加<a class="headerlink" href="#_17" title="Permanent link">&para;</a></h2>
+<ul>
+<li>[x]時間</li>
+<li>[x] 評価</li>
+<li>[x] 後の評価</li>
+<li>[x] 提出</li>
+</ul>
+<h2 id="_18">午前中の記録の追加<a class="headerlink" href="#_18" title="Permanent link">&para;</a></h2>
+<p>この問題は,不適切な記録が忘れられるということです. 思い出させるものがある限りは. 少なくとも夜には朝の明かりを思い出せないことです.
+- [x]時間
+- [x] 後の評価</p>
+<h2 id="_19">インターフェース美化問題<a class="headerlink" href="#_19" title="Permanent link">&para;</a></h2>
+<p>日本語での加載インターフェースの美化
+選択器などで美化が必要なのです</p>
+<h2 id="_20">高分辨率画面の調整問題<a class="headerlink" href="#_20" title="Permanent link">&para;</a></h2>
+<p>対応型UIとダイナミックな布局</p>
+<h2 id="_21">他のシンプルな機能<a class="headerlink" href="#_21" title="Permanent link">&para;</a></h2>
+<p>番号は黒文字で生成され,共有されます.
+趣味の抽象ツール</p>
+<h2 id="_22">多言語交換<a class="headerlink" href="#_22" title="Permanent link">&para;</a></h2>
+<h2 id="_23">暗黒のテーマを切り替える<a class="headerlink" href="#_23" title="Permanent link">&para;</a></h2>
+<h2 id="_24">字体設定<a class="headerlink" href="#_24" title="Permanent link">&para;</a></h2>
+<p>"もっといい人を見つけなさい"</p>
+<h1 id="_25">テスト用例<a class="headerlink" href="#_25" title="Permanent link">&para;</a></h1>
+<p>ルーツディレクトリ実行
+pytest</p>
+<p>公共データ
+プライバシーデータ
+個人タグなどの個人データが公共のデータになるには,誰もが参加する必要があります.</p>
+<p>ショートキーCでページのスクリープ共有メカニズム</p>
+<p>Clash RESTful APIがスクレイパー利用目的を達成する
+https://clash.gitbook.io/doc/restful-api</p>
+<p>データベースを起動する際には,データベースが作成されず,データベースが作成されていませんでした.</p>
+<p>ソフトウェア設計において注意すべき細部</p>
+<ul>
+<li>[x] インターフェース</li>
+<li>[ ] マットプロトラブではなく,QChartを図面に描いて,インタラクティブ性が良くなるように</li>
+<li>[ ] 横軸は30日近く,縦軸は24時間.</li>
+<li>
+<p>[ ] リンクの内側での合併や汚いデータ汚染の処理に関する問題
+主要は,女優が名前の変更を重ねるにつれて,可視化可能なインタフェース処理の連鎖の問題も作りました.</p>
+</li>
+<li>
+<p>[ ] UIを操作層から分離させるため,各インターフェースの下にはinitUIの機能が特別に作られていて,もちろんUI内部で計算する場合は内側から,1行程度封筒の下に分離します。</p>
+</li>
+<li>
+<p>[ ] バックアップ画像の問題</p>
+</li>
+<li>
+<p>[ ] 双モデル方案,データベースモデルとUIには,ユーザー編集を保留しながら新しいデータを同期する方法が問題である.
+同じものを同時に修正する際には,どの機制がどれを保持するかを知る手段はなく,覆い込み,放棄したり,手動的に合併させたりするしかありません.</p>
+</li>
+<li>
+<p>[ ] 女優,男優,監督,単行本.md 相互連結した物語,非構造化されたデータ</p>
+</li>
+</ul>
+<p>作品女優relation 追加内容未完成
+作品の追加・削除・変更 インタラクションUI
+タグの追加削除 チェック変更 インタラクションUI
+女子の名前 追加削除 変更 インタラクション UI
+男子・男子の名前 追加 削除 変更 表見</p>
+<p>プレビュー表と企業表の追加削除変更 表見
+単体服装表 削除追加 変更 表見
+恋愛アクション表 追加 削除 変更 表見</p>
+<p>好きな作品 追加削除 チェック変更 愛情 + フィルター
+好きな女優追加削除変更 愛情+フィルター 女優
+自慰記録表 削除追加 変更 表視
+恋愛記録表 削除追加 変更 表見
+朝の記録表 削除追加 変更 表見</p>
+<p>コップページはマークダウン染料+双連鎖ジャンプ機能+ノード点図</p>
+<p>階層構造</p>
+<p>モデルクラスとリポジトリクラスを含め,UI層のMVVMでUI専用のモデル
+現在では,直接の SQLite 読み書きが行われているので,モデルクラスとリポジトリクラスを特別に扱う必要がありません.さらに多くの表を待て,20枚の表からモデルクラス,50個の表からORMフレームワークまで作れます.</p>
+<h1 id="_26">市場分析<a class="headerlink" href="#_26" title="Permanent link">&para;</a></h1>
+<p>同様の製品,オープンソース,様々なAVサイトは AVサイトが立ち止まることはありません.</p>
+<p>https://github.com/Yuukiy/JavSP 削り機</p>
+<p>女性の頭はhttps://github.com/gfriends/gfriends?tab=readme-ov-file</p>
+<p>管理者 https://github.com/4evergaeul/JAV_MovieManager
+https://github.com/elonmusx/avbook?tab=readme-ov-file</p>
+<p>現在,Jithubのプロジェクトの大半は,利用者であり,管理者でもあるが,利用者が問題があるのは,検索,整理し,有用なデータを作らないこと,個人にとって価値のないもの.</p>
+<p>⁇ 虫の種類も必要でした.</p>
+<ul>
+<li>[x]javtext 人気女優追加</li>
+<li>[ ] 複製作品の全タグを別の作品に</li>
+<li>[x] タイトルを分解し,タグを追加します。 例えば,タイトルには内射があり,タイトルを追加して外出します。</li>
+<li>[ ]タグの操作は,分割,合併,計算,条件計算等を含む.
+1階のシンプルなシステム
+[含めなければならない] tagA tagB
+[選択可能] tagC tagD
+[排除しなければならない] tagE
+そして複雑な表現です</li>
+</ul>
+<p>基本的には同じ作品をどのように分割するか,またほぼ同じストーリーが描かれていますが,様々な作品が一緒に収録されています. Missavはこの点にうまく取り組んでいます.</p>
+<p>管道浄化</p>
+<p>このコレクションのソフトウェアとAVサイトとの関係をどう扱うか
+AVサイトは,熱い情報源であり,ソフトウェアの収集は永久的で自由で共有されるカテゴリである.
+作品と作品間の網状構造の可能性,力向図で,力向図が互換可能であり,牽引,拡大縮小,引き出力の大きさを調整し,クリックして跳ねることができる.</p>
+<h1 id="_27">未来の機能<a class="headerlink" href="#_27" title="Permanent link">&para;</a></h1>
+<p>プラグイン化ジャンプ
+スクレイパーを插件化することは,スクレイパーが機能不全に容易であるため,他の人の使用を迅速に可能にするために,插件化されたスクレイパーの開発の問題を含む.</p>
+<p>折りたたみしたマッサージ機は いろいろな種類のマッサージ機と組み合わさっていますが,多くのマッサージ機はとても複雑で,そんなに作る必要もありません.</p>
+<p>作品,女優,男優,ラベル,監督を含む</p>
+<p>データの完整性に関する問題は,不完全な情報を暴露し,人工的に修復する方法です.</p>
+<p>最高の完全性,番号 - 監督 - 女優 - 男主 - ドラマ - タイトル</p>
+<p>ファンザでは,第三者のサイトでスクレイパーの安定性が問題になっています.</p>
+<p>最終的な目的は,誰がこの映画を演じているのか,彼女がどんな役をしているのか,テーマなどといった関係を探すことでした.</p>
+<ul>
+<li>[ ] 画像のバックアップを含むバックアップシステム,即ち快照を実現する必要があります</li>
+</ul>
+<h3 id="1-architecture">1. 建築レベル (Architecture)<a class="headerlink" href="#1-architecture" title="Permanent link">&para;</a></h3>
+<p>現在,プロジェクトではMonolithic (単体) 架構が採用され,MVCと MVVMの模様を混合している.</p>
+<ul>
+<li>
+<p>問題1: メインウィンドウ (God Class) の過重責任</p>
+</li>
+<li>
+<p>現状:MainWindow (UI/main_window.py) は,ルーティングジャンプ,信号接続,サービス初始化 (TaskManager, StatusManager) など,全局の快鍵登録を含む多重な業務を担っています.</p>
+<ul>
+<li>依存性注射 (Dependency Injection):現在,サービスが MainWindow 内で直接例化されている. StatusManager, TaskManager, DatabaseManagerなどの単例サービスを管理する簡単な ServiceLocatorまたは Context クラスを導入することを推奨します。</li>
+<li>問題2:データアクセス層 (DAL) の結合</li>
+</ul>
+</li>
+<li>
+<p>現状: core/database/query.py には大量に原始 SQL 拼接機能があり,直接 dict または tuple を返します。</p>
+</li>
+<li>
+<p>優化提案:</p>
+<ul>
+<li>Repository Modeを完善する: query.py の関数を対応する Repository クラスに移動します (WorkRepository, ActressRepository)</li>
+<li>ドメインモデルの導入:UI層でデータベースを直接操作する辞典を操作しないでください. 明確な Python クラスを作成します (class Work, class Actress) または dataclasses/pydantic を使用して,タイプセキュリティとコード提示に友好性を確保します。</li>
+</ul>
+</li>
+<li>
+<p>WorkRepository</p>
+</li>
+<li>ActressRepository</li>
+<li>ActorRepository</li>
+</ul>
+<h3 id="3-code-quality">3. コード品質と規格 (Code Quality)<a class="headerlink" href="#3-code-quality" title="Permanent link">&para;</a></h3>
+<ul>
+<li>標準化配置管理:</li>
+<li>コードには硬いコードのスタイルと色がある (例えば#F7E6B0 , #282c34). ui/theme.py または resources/styles/theme.jsonを構築すると,色の定量やサイズ常数を統一的に管理し,後期に暗黒モードをサポートしたり,スキン変更したりすることが推奨される.</li>
+<li>異常処理:</li>
+<li>core/database/query.py の SQL 実行部分は, with 文言管理接続を使用しているものの,一部のクエリには try-except 捕捉が欠けている.</li>
+<li>タイプヒント:</li>
+<li>
+<p>新しいコードの一部はType Hintsを使用し,実行時の誤差を減らすために,プロジェクト全体,特にコアロジック部分に広めるよう提案しています.</p>
+</li>
+<li>
+<p>P1 (中級優先):データ層を再構成. query.py で裸の SQL を書き止めて,Repository モードに移動し,文字ではなくオブジェクトに戻る.</p>
+</li>
+<li>P2 (低優先): UIスタイル統一.色とスタイル常量を取り出し,QSS管理を規范化します。</li>
+</ul>
+<p>⁇ の性能は ⁇ ではなく, <br/> +/減点と辺の後に,原作はほとんど動かないまま,局部微調のみです. <br/> これは,私たちが ⁇ を増やして ⁇ を維持する必要があることと SimulationStateのデータ構造が毎回ランダム化ではなく長期進化を支えるようにすることを決定しました.</p>
+<p>私は3つのレベルに分け,具体的なデザイン思考を述べました.</p>
+<h1 id="_28">図の整体構造<a class="headerlink" href="#_28" title="Permanent link">&para;</a></h1>
+<p>[データベース/ファイル]
+      ↓ (加载)
+[GraphManager (概要グラフG) ] &lt;-- (すべてのノード座標ポスを保存する) &lt;---------+
+      ↓                                                  |
+[フィルター論理] (例:孤立点を除去する)                     |
+      ↓                                                  |
+[Subgraph (サブグラフ G') ] (ポスを運ぶ可視なノードのみを含む)             | (位置同期) 標識は元の位置のない座標でランダム化                               |
+[ForceView ] -----------------------------------+
+      ↓
+[物理エンジン]
+      ↓ (加载到视图)有位置的坐
+(Gのノードに対してのみ排斥力/引力を計算する)
+(隠されたノードは,物理的に消えた)</p>
+<p>markdownの編集機能は,作品の追加情報を編集し,女優の追加情報を編集する
+QTextEdit + QSyntaxHighlighter + イベントフィルター</p>
+<p>ビデオの位置を標的にするために,進歩線のような機能が作れます.</p>
+<ul>
+<li>第1ステップ (最重要):IPC受信線を実装し,メッセージ受信をUIファイルの剥離します。</li>
+<li>2 ステップ:共有メモリの2つのバッファリング池を導入し,メモリセキュリティと再構築コストを全面的に解決します。</li>
+<li>3 ステップ: コントローラーモードを再構成し,フォースビューを薄めて,論理をコントローラーに移す.</li>
+<li>第4歩: GPUのレンダリングアップグレード (ノード数&gt;10,000なら) が,現在の CPUの最適化が通常十分である.</li>
+</ul>
+<p>単行進の複数の視野</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.tabs", "navigation.sections", "navigation.expand", "search.highlight", "content.code.copy"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "\u30b3\u30d4\u30fc\u3057\u307e\u3057\u305f", "clipboard.copy": "\u30af\u30ea\u30c3\u30d7\u30dc\u30fc\u30c9\u3078\u30b3\u30d4\u30fc", "search.result.more.one": "\u3053\u306e\u30da\u30fc\u30b8\u5185\u306b\u3082\u30461\u4ef6\u898b\u3064\u304b\u308a\u307e\u3057\u305f", "search.result.more.other": "\u3053\u306e\u30da\u30fc\u30b8\u5185\u306b\u3042\u3068#\u4ef6\u898b\u3064\u304b\u308a\u307e\u3057\u305f", "search.result.none": "\u4f55\u3082\u898b\u3064\u304b\u308a\u307e\u305b\u3093\u3067\u3057\u305f", "search.result.one": "1\u4ef6\u898b\u3064\u304b\u308a\u307e\u3057\u305f", "search.result.other": "#\u4ef6\u898b\u3064\u304b\u308a\u307e\u3057\u305f", "search.result.placeholder": "\u691c\u7d22\u30ad\u30fc\u30ef\u30fc\u30c9\u3092\u5165\u529b\u3057\u3066\u304f\u3060\u3055\u3044", "search.result.term.missing": "\u691c\u7d22\u306b\u542b\u307e\u308c\u306a\u3044", "select.version": "\u30d0\u30fc\u30b8\u30e7\u30f3\u5207\u308a\u66ff\u3048"}, "version": null}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>

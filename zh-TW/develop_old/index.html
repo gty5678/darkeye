@@ -1,0 +1,1297 @@
+
+<!doctype html>
+<html lang="zh-TW" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="DarkEye C++ documentation">
+      
+      
+      
+        <link rel="canonical" href="https://gty5678.github.io/darkeye/zh-TW/develop_old/">
+      
+      
+      
+      
+        
+          <link rel="alternate" href="../../develop_old/" hreflang="zh">
+        
+          <link rel="alternate" href="./" hreflang="zh-TW">
+        
+          <link rel="alternate" href="../../ja/develop_old/" hreflang="ja">
+        
+          <link rel="alternate" href="../../ko/develop_old/" hreflang="ko">
+        
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.1">
+    
+    
+      
+        <title>Develop old - DarkEye</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="blue" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#_1" class="md-skip">
+          跳轉到
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="頁首">
+    <a href="../" title="DarkEye" class="md-header__button md-logo" aria-label="DarkEye" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            DarkEye
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Develop old
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="default" data-md-color-primary="blue" data-md-color-accent="indigo"  aria-hidden="true"  type="radio" name="__palette" id="__palette_0">
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="slate" data-md-color-primary="black" data-md-color-accent="lime"  aria-label="切換深色模式"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="切換深色模式" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m17.75 4.09-2.53 1.94.91 3.06-2.63-1.81-2.63 1.81.91-3.06-2.53-1.94L12.44 4l1.06-3 1.06 3zm3.5 6.91-1.64 1.25.59 1.98-1.7-1.17-1.7 1.17.59-1.98L15.75 11l2.06-.05L18.5 9l.69 1.95zm-2.28 4.95c.83-.08 1.72 1.1 1.19 1.85-.32.45-.66.87-1.08 1.27C15.17 23 8.84 23 4.94 19.07c-3.91-3.9-3.91-10.24 0-14.14.4-.4.82-.76 1.27-1.08.75-.53 1.93.36 1.85 1.19-.27 2.86.69 5.83 2.89 8.02a9.96 9.96 0 0 0 8.02 2.89m-1.64 2.02a12.08 12.08 0 0 1-7.8-3.47c-2.17-2.19-3.33-5-3.49-7.82-2.81 3.14-2.7 7.96.31 10.98 3.02 3.01 7.84 3.12 10.98.31"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="選擇語言">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="../../develop_old/" hreflang="zh" class="md-select__link">
+              简体中文
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="./" hreflang="zh-TW" class="md-select__link">
+              繁體中文
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../../ja/develop_old/" hreflang="ja" class="md-select__link">
+              日本語
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../../ko/develop_old/" hreflang="ko" class="md-select__link">
+              한국어
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="搜尋" placeholder="搜尋" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="搜尋">
+        
+        <button type="reset" class="md-search__icon md-icon" title="清除" aria-label="清除" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            正在初始化搜尋引擎
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+            
+<nav class="md-tabs" aria-label="標籤" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../" class="md-tabs__link">
+        
+  
+  
+    
+  
+  C++ 版本概覽
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../usage/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  入門指南
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../CHANGELOG/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  版本更新紀錄
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../faq/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  常見問題
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../settings/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  軟體設定
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../development/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  開發準備
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../cross-platform-packaging/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  雙平台編譯與打包
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../windows-packaging/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Windows 編譯與打包
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../macos-packaging/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  macOS 編譯與打包
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../security/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  資料安全說明
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../architecture/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  整體架構
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../http-api/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  擷取 HTTP API
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../doc-webpage/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  文件與網頁
+
+      </a>
+    </li>
+  
+
+      
+    </ul>
+  </div>
+</nav>
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="導覽列" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../" title="DarkEye" class="md-nav__button md-logo" aria-label="DarkEye" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    DarkEye
+  </label>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    C++ 版本概覽
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../usage/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    入門指南
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../CHANGELOG/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    版本更新紀錄
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../faq/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    常見問題
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../settings/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    軟體設定
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../development/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    開發準備
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../cross-platform-packaging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    雙平台編譯與打包
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../windows-packaging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Windows 編譯與打包
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../macos-packaging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    macOS 編譯與打包
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../security/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    資料安全說明
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    整體架構
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../http-api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    擷取 HTTP API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../doc-webpage/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    文件與網頁
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="目錄">
+  
+  
+  
+    
+  
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+
+<p>只有靜態的資料，比如很多的女優都會整容，變胖或者變瘦，前中後期整個臉都變了，男優的跨度太長了，演了20年的都有
+靜態資料分析的都沒有什麼意義，至少個人喜歡的和資料評分，身高的關聯性都不太大。但是就是要臉好看，妝容好，還有很多無形的，比如演技，叫聲，體位的色情程度，眼神，這個就很難分析。
+很多的時候可能整體的和導演的關係很大，包括背景，機位，故事</p>
+<h1 id="_1">專案定位<a class="headerlink" href="#_1" title="Permanent link">&para;</a></h1>
+<p>本地化、隱私導向的 AV 領域後設資料管理與情報分析系統。目標是收藏與找出最有藝術性的作品。說實話大部分作品都是垃圾。由於獨特的性癖，這個定製化程度非常的高。</p>
+<ul>
+<li>Insight (洞察) ：不僅僅是存資料，而是發現資料背後的聯絡（如：挖掘“共演關係”、“新人出道軌跡”）。</li>
+<li>Immersive (沉浸) ：從“填表單”轉變為“刷流媒體”般的體驗。</li>
+<li>Zero-Friction (零摩擦) ：極致的自動化採集，讓使用者感知不到錄入過程。</li>
+</ul>
+<p>核心功能矩陣：
+1. 資料採集與清洗 (Intelligence Gathering) ：
+   - 多源爬蟲 ：整合了 JavBus, JavDB, Minnano, Fanza 等多個資料來源的爬蟲 ( core/crawler )。
+   - 瀏覽器協同 ：透過 Firefox 外掛 ( extensions/firefox_capture ) 與本地伺服器 ( server/app.py ) 聯動，實現了“瀏覽即採集”的高效工作流。互動能力，在瀏覽器中就知道這個片子本地是否收藏過
+   - ID 解析與清洗 ：具備處理複雜番號、去重的能力。
+2. 檔案管理 (Asset Management) ：
+   - 結構化儲存 ：公有庫管理“女優 (Actress)”和“作品 (Work)”，“男優 (Actor)”，“標籤”等等核心實體，及其關聯關係。私有庫關係喜歡的女優和作品，包括個人資料例如擼管記錄。
+   - 開放匯出，所有的資料都可自由匯出為CSV格式。
+3. 視覺化與洞察 (Visualization &amp; Insight) ：
+   - 關係圖譜 ： ForceDirectedView (力導向圖) 是產品的核心差異化亮點，用於展示人物與作品、人物與人物之間的關聯網路。
+   - 多維檢視 ：包含時間軸 ( TimeLinePage )、畫廊 ( GalleryPage ) 和列表檢視。</p>
+<p>量化自我 (Quantified Self) —— 賢者模式報告 ：
+- 改進 ：不要只記錄“看了什麼”，要分析“口味偏好變化”。生成年度/月度報告：
+  - "你這個月偏愛 MILF 型別，比上個月增加了 30%。"
+  - "你在週五晚上的活躍度最高。"
+- 價值 ：利用資料視覺化（ForceView 之外的圖表），讓使用者透過資料重新認識自己的性癖好。這能帶來極強的情感連線。
+隱私向，一鍵偽裝功能，按下快捷鍵，介面變成Excel介面</p>
+<p>獨特UI風格，為CJK使用者設計，展示頁獨特的豎排文字，體現CJK文化。極致的文化契合度 ：日文和中文（尤其是繁體）在豎排時能傳達出強烈的“文學感”、“高階感”和“傳統美學”。對於展示日系作品（AV 後設資料），這能帶來原汁原味的沉浸體驗，彷彿在閱讀日式海報或雜誌。</p>
+<p>i18n,目標支援多語言，包括簡中、繁中、日文、韓文。</p>
+<p>痛點 ：
+- 工具屬性過重 ：目前的 UI 邏輯偏向“資料庫增刪改查”工具，缺乏“消費內容”的沉浸感。
+- 互動割裂 ：桌面端和瀏覽器端雖然有連線，但體驗上是“採集 -&gt; 傳輸 -&gt; 重新整理檢視”，不夠流暢。
+- 錄入繁瑣 ： 使用者更期待“一鍵完成”。</p>
+<p>引入“Inbox（收件箱）”概念 ：
+- 瀏覽器外掛採集的資料不再直接入庫，而是進入“待處理區”。
+- 桌面端顯示一個類似 Trello 的看板或流式列表。
+- 智慧預處理 ：系統自動後臺跑完爬蟲、人臉識別、NSFW 檢測。使用者只需要做最後一步：“確認歸檔”。</p>
+<ol>
+<li>外掛與桌面端的無縫融合 (Seamless Sync)
+現狀 ：外掛傳送 HTTP 請求，桌面端被動接收。 最佳化方案 ：</li>
+<li>實時雙向反饋 ：</li>
+<li>當外掛在網頁上檢測到頁面（如 JavDB）時，不僅顯示“可抓取”，還應透過 API 查詢本地庫，直接在網頁上顯示：“本地已存在 (已看/未看)”。</li>
+</ol>
+<h1 id="_2">外掛化架構<a class="headerlink" href="#_2" title="Permanent link">&para;</a></h1>
+<p>核心功能，包括資料倉儲的管理，模型的定義，圖系統繪製，雷達圖，不依賴爬蟲的增刪查改的介面</p>
+<p>外掛化，matplotlib繪圖，用爬蟲的操作，機器學習的</p>
+<h1 id="_3">功能開發<a class="headerlink" href="#_3" title="Permanent link">&para;</a></h1>
+<h2 id="_4">📌擬物類作品的收藏場景<a class="headerlink" href="#_4" title="Permanent link">&para;</a></h2>
+<p>注重儀式感，注重收藏感，有封面就包裝成擬物的實體，放在書架子上，然後滑鼠劃過時可以抽出，然後觀看。</p>
+<p>黑化的番號複製按鈕📌比如說什麼什麼大樓，幾號位置等等，不容易被檢測出來。</p>
+<h2 id="_5">新增女優介面<a class="headerlink" href="#_5" title="Permanent link">&para;</a></h2>
+<ul>
+<li>[x] 輸入中文名與日文名，加女優，然後去網站自動更新資訊</li>
+</ul>
+<h2 id="_6">🔴 手動新增/修改作品介面<a class="headerlink" href="#_6" title="Permanent link">&para;</a></h2>
+<h3 id="_7">使用場景<a class="headerlink" href="#_7" title="Permanent link">&para;</a></h3>
+<p>可能在逛某地方的時候突然看到一個片子的番號只是單純的想記錄
+單獨新增一個番號，後面手動補資訊</p>
+<h3 id="_8">功能<a class="headerlink" href="#_8" title="Permanent link">&para;</a></h3>
+<ul>
+<li>[x] 輸入番號，釋出日期，一句話劇情的輸入框</li>
+<li>[x] 過濾資訊庫匹配顯示的導演輸入框</li>
+<li>[x] 詳細的輸入框中日標題與介紹內容系統</li>
+<li>[ ] 旁邊有爬蟲按鈕可實時去抓取📌</li>
+<li>[x] 可篩選的女優選擇器</li>
+<li>[x] 可篩選的男優選擇器</li>
+<li>[ ] 新增側雙擊女優可輸入更多的資訊，包括女優的態度的轉變，職業，年輕程度 📌</li>
+<li>[x] 儲存臨時修改與載入臨時修改</li>
+<li>[ ] 近期的修改記錄顯示，根據時間線去搜</li>
+<li>[x] 修改的載入與儲存</li>
+<li>[x] 封面的載入，以及拖動儲存圖片到庫內位置</li>
+<li>[x] 內容更改檢測，更好的提示，規範化能否新增修改的行為。</li>
+<li>[x] Tag頁面合併到此處，並且完成載入，修改，內容更改檢測，臨時儲存，與臨時載入功能。</li>
+<li>[ ] 動態的tagwidget頁面</li>
+<li>[ ] 對比功能，比如同故事的作品對比，主要是篩選出同型別最好的片子</li>
+<li>[x] 谷歌翻譯，可將日文翻譯成中文。</li>
+<li>[x] 一鍵開啟網站，利於手動複製資料</li>
+<li>[x] 取消QTextEdit的文字格式</li>
+<li>[ ] 根據時長弄一個進度條，可以在上面插內容，比如什麼場景，然後分段，等等。</li>
+</ul>
+<h3 id="_9">技術實現<a class="headerlink" href="#_9" title="Permanent link">&para;</a></h3>
+<p>QDialog 彈出介面
+- [x] 可篩選的選擇器
+- [ ] 圖片資料庫image_url完整性檢查📌
+.ini儲存內部的記錄</p>
+<p>近期的修改記錄顯示主要是依靠庫內的時間戳，還是應該是外面的手動記錄10條到.ini內</p>
+<h2 id="tag">🌱 tag篩選介面<a class="headerlink" href="#tag" title="Permanent link">&para;</a></h2>
+<ul>
+<li>[x] tag選進去，就把作品給篩選出來，包括封面等</li>
+</ul>
+<h2 id="_10">⏳ 封面顯示作品與資訊滑動元件<a class="headerlink" href="#_10" title="Permanent link">&para;</a></h2>
+<ul>
+<li>[ ] UI最佳化，包括字型大小變化，但是不需要什麼響應式的佈局了，因為這個螢幕不會縮小到非常的小的。</li>
+<li>[x] 左右按鈕滑動圖片與資訊載入</li>
+<li>[x] 女優與標籤的定寬度自動換行的Flowlayout實現</li>
+<li>[x] 女優可點選跳轉到對應單個女優頁</li>
+<li>[ ] tag可點選跳轉到tag篩選介面</li>
+</ul>
+<h2 id="_11">⏳ 封面查詢按鈕<a class="headerlink" href="#_11" title="Permanent link">&para;</a></h2>
+<ul>
+<li>[ ] QLineEdit資訊模糊匹配顯示</li>
+<li>[ ] 搜尋後判斷到底查了什麼東西並跳轉，番號跳作品，女優跳女優，精準匹配直接跳轉，否則轉成多搜尋頁面</li>
+</ul>
+<h2 id="tag_1">🔥 作品新增/修改tag功能<a class="headerlink" href="#tag_1" title="Permanent link">&para;</a></h2>
+<h3 id="_12">使用場景<a class="headerlink" href="#_12" title="Permanent link">&para;</a></h3>
+<p>一般是看完片後新增tag,一般資訊網站的tag非常的不準，幾乎沒有任何的參考價值，也沒有任何的篩選價值</p>
+<h3 id="_13">功能<a class="headerlink" href="#_13" title="Permanent link">&para;</a></h3>
+<ul>
+<li>[x] 選擇作品</li>
+<li>[x] tag左右移動的選擇內容器，左邊一容器，右邊一個toolbox分類標籤</li>
+<li>[x] 互斥標籤的鎖的實現</li>
+<li>[x] 修改的載入與儲存</li>
+<li>[x] UI的更改，更加的日式，比如標籤是豎向的，然而這個要更改flowlayout,</li>
+<li>[ ] 近期的修改記錄顯示,這個要改資料庫</li>
+</ul>
+<h3 id="_14">技術實現<a class="headerlink" href="#_14" title="Permanent link">&para;</a></h3>
+<p>從資料庫載入tag
+自定義flowlayout+toolbox 多分組選擇，點選tag後移動，tag內附帶資料</p>
+<h2 id="tag_2">🟢 管理tag功能<a class="headerlink" href="#tag_2" title="Permanent link">&para;</a></h2>
+<p>實際上更改tag的比例是非常的低的
+長按進更改模式，所有標籤都在抖動，拖動排序tag_type組，點選更改標籤內容
+- [x] 單個更改tag的標籤內容
+- [ ] 更改標籤互斥組-選中一堆，然後更改成一組
+- [x] 更改標籤顏色
+- [ ] 更改標籤的tag_type組
+- [ ] 新增新的tag_type組
+- [x] tag_type組在toolbox顯示前後問題
+- [x] 批次更改標籤的顏色，選中一堆，然後更改成一種顏色
+- [ ] 標籤重對映問題，還剩下換主標籤的功能
+- [x] 取色錶盤
+- [ ] 合併標籤的問題
+- [ ] 高階標籤過濾器支援與或非
+tag模式，語素組成與標準化劇情
+要不要互斥組，感覺這個東西很沒用，完整性靠其他的來支援就行了</p>
+<p>連鎖tag</p>
+<h2 id="tag_3">修改作品的tag功能 優先順序中<a class="headerlink" href="#tag_3" title="Permanent link">&para;</a></h2>
+<ul>
+<li>[ ] 選中作品然後載入對應的標籤，然後和新增標籤的介面就一樣了</li>
+</ul>
+<h2 id="_15">自動獲得作品女優資訊功能<a class="headerlink" href="#_15" title="Permanent link">&para;</a></h2>
+<p>[[data-collect]]</p>
+<h2 id="_16">自慰記錄的新增<a class="headerlink" href="#_16" title="Permanent link">&para;</a></h2>
+<p>一次擼管只記錄一部片子
+- [x] 番號搜尋器，輸入後匹配庫作品
+- [ ] 時間輸入，額外預測自慰時間,這個沒什麼用，一般來說擼完新增
+- [x] 評分系統1-5 愛心顯示
+- [x] 使用工具，工具庫搜尋不重複的
+- [x] 事後評價框
+- [x] 提交按鈕
+QDialog彈出</p>
+<h2 id="_17">做愛記錄的新增<a class="headerlink" href="#_17" title="Permanent link">&para;</a></h2>
+<ul>
+<li>[x] 時間</li>
+<li>[x] 評分</li>
+<li>[x] 事後評價</li>
+<li>[x] 提交</li>
+</ul>
+<h2 id="_18">晨勃記錄的新增<a class="headerlink" href="#_18" title="Permanent link">&para;</a></h2>
+<p>這個有個問題，不及時的記錄就會忘記，除非有東西一直的提醒你。至少晚上是想不起來早晨有沒有晨勃的。
+- [x] 時間
+- [x] 事後評價</p>
+<h2 id="_19">介面美化問題<a class="headerlink" href="#_19" title="Permanent link">&para;</a></h2>
+<p>載入介面的美化，需要日式的一種載入介面
+各種東西需要美化，包括選擇器等等</p>
+<h2 id="_20">高分屏適配問題<a class="headerlink" href="#_20" title="Permanent link">&para;</a></h2>
+<p>響應式UI與動態佈局</p>
+<h2 id="_21">其他的簡單功能<a class="headerlink" href="#_21" title="Permanent link">&para;</a></h2>
+<p>番號黑話生成分享📌
+情趣體位抽籤工具📌</p>
+<h2 id="_22">多言語切換<a class="headerlink" href="#_22" title="Permanent link">&para;</a></h2>
+<h2 id="_23">亮暗主題切換<a class="headerlink" href="#_23" title="Permanent link">&para;</a></h2>
+<h2 id="_24">字型設定<a class="headerlink" href="#_24" title="Permanent link">&para;</a></h2>
+<p>找一個比較好的自己弄上去</p>
+<h1 id="_25">測試用例<a class="headerlink" href="#_25" title="Permanent link">&para;</a></h1>
+<p>根目錄執行
+pytest</p>
+<p>公共資料
+私密資料
+可成為公共資料的個人資料，比如個人的打標籤，這需要每個人來參與</p>
+<p>各種頁面的截圖分享機制用快捷鍵C</p>
+<p>控制clash RESTful API  達到爬蟲可用的目的
+https://clash.gitbook.io/doc/restful-api</p>
+<p>軟體開始時資料庫檢查，無資料庫建立資料庫，但是這個是後面的事情，如何啟動軟體</p>
+<p>軟體設計時焦點的細節考慮</p>
+<ul>
+<li>[x] 介面懶載入</li>
+<li>[ ] 繪圖遷移，不要用matplotlab,使用QChart繪圖，好像互動性更加的好</li>
+<li>[ ] 繪圖，橫軸近30天，縱軸是24小時，然後繪擼管點圖</li>
+<li>
+<p>[ ] 合併姓名鏈條的問題，有髒資料汙染怎麼處理，還是規定只能在鏈條下
+主要隨著時間的發展，女優會改名字，所以還要弄一個視覺化可以拖動的的介面處理鏈條問題</p>
+</li>
+<li>
+<p>[ ] 推動UI與操作層分離，每個介面下面專門弄一個initUI的函式，當然UI內部如果要計算的就在內部，一行程度的封裝下分離</p>
+</li>
+<li>
+<p>[ ] 增量備份圖片的問題</p>
+</li>
+<li>
+<p>[ ] 雙模型方案，資料庫模型與UI有個問題，如何能在保留使用者編輯的情況下，把新的資料同步進來。包括樂觀鎖與悲觀鎖的問題。
+在同時修改同一個東西時，沒有任何的機制能知道保留哪個，只能提示覆蓋，放棄，或者手動合併</p>
+</li>
+<li>
+<p>[ ] 女優，男優，導演，單部作品的.md相互串聯的故事，非結構化的資料</p>
+</li>
+</ul>
+<p>作品女優relation 額外內容未實現
+作品的          增刪改查          互動UI
+tag的           增刪查改          互動UI
+女優與女優姓名   增刪查改          互動UI
+男優與男優姓名   增刪查改          表檢視</p>
+<p>字首表與公司表的 增刪查改         表檢視
+單體服飾表       增刪查改         表檢視
+做愛動作表       增刪查改         表檢視</p>
+<p>喜歡的作品      增刪查改          愛心+過濾作品
+喜歡的女優      增刪查改          愛心+過濾女優
+自慰記錄表      增刪查改           表檢視
+做愛記錄表      增刪查改           表檢視
+晨勃記錄表      增刪查改           表檢視</p>
+<p>科普頁面就是markdown渲染器+雙鏈跳轉功能+node點圖</p>
+<p>分層架構</p>
+<p>包括模型類與倉庫類，然後在UI層MVVM 專門為UI的模型
+就目前來看直接sqllite讀寫就行了，不需要專門弄模型類與倉庫類，等到表再多些，到20張表後弄成模型類，50張表後上ORM框架</p>
+<h1 id="_26">市場分析<a class="headerlink" href="#_26" title="Permanent link">&para;</a></h1>
+<p>同類產品，開源的，還有各種AV網站，AV網站根本就不會停留，因為老是換，AV網站的盈利模式基本靠賭博廣告。</p>
+<p>刮削器https://github.com/Yuukiy/JavSP</p>
+<p>女優頭像https://github.com/gfriends/gfriends?tab=readme-ov-file</p>
+<p>管理器https://github.com/4evergaeul/JAV_MovieManager
+https://github.com/elonmusx/avbook?tab=readme-ov-file</p>
+<p>就目前jithub上的專案最多的是刮削器，然後是管理器，但是刮削器有個問題，只搜，不整理，沒有形成有用的資料，刮出來的東西對個人來說沒有價值</p>
+<p>最後一定要接上各類刮削器，也就是爬蟲</p>
+<ul>
+<li>[x]javtext最受歡迎的女優新增</li>
+<li>[ ]複製作品的全部tag到另一部作品中去</li>
+<li>[x]分解標題，新增tag 比如標題中有內射，新增中出標題,用片語分解，就是分解token的東西分解</li>
+<li>[ ]tag的操作，包括分裂，合併，運算，條件運算，等等
+第一層簡單的系統
+[ 必須包含 ]   tagA  tagB
+[ 可選滿足 ]   tagC  tagD
+[ 必須排除 ]   tagE
+然後是複雜的表示式</li>
+</ul>
+<p>現在的問題是如何處理片子之間的關係？主要是同一個企劃的片子怎麼分到一起，還有就是大致同樣的故事，但是不同片商拍的也分到一起，這一點上missav做的很好</p>
+<p>提純管道</p>
+<p>如何處理好這個收藏軟體與AV網站的關係
+AV網站作為一種熱門與資訊獲取的來源，收藏軟體作為一種永久性的，自由的，分享類的。所以需要快速的到達那些AV網站，也就是說爬蟲策略與跳轉策略需要外掛，可以快速的更新
+作品與作品之間網狀結構的可能性，用力導向圖，要求力導向圖可互動，包括拖動，放大縮小，調整吸力斥力的大小，然後點選可以跳轉，</p>
+<h1 id="_27">未來功能<a class="headerlink" href="#_27" title="Permanent link">&para;</a></h1>
+<p>外掛化跳轉
+外掛化爬蟲，因為爬蟲容易失效，這種事情一定要外掛化，可供別人快速使用，包括外掛化爬蟲的開發問題。</p>
+<p>與各種的刮削器對接，但是很多的刮削器非常的複雜，沒有必要弄這麼多的東西，簡單的裁剪，刮削器就是刮來髒資料</p>
+<p>包括作品，女演員，男演員，標籤，導演</p>
+<p>資料完整性問題，如何將不完整的資訊給暴露出來，然後人工去修復</p>
+<p>最高完整性，番號-導演-女演員-男演員-劇情-標題</p>
+<p>如果不能上fanza透過第三方網站的爬蟲的穩定性有很大的問題</p>
+<p>最終的目的是尋找關係，比如這個片是誰演的，她還演過哪些，題材等等</p>
+<ul>
+<li>[ ] 一個備份系統，包括圖片的備份，也就是說需要一個快照實現</li>
+</ul>
+<h3 id="1-architecture">1. 架構層面 (Architecture)<a class="headerlink" href="#1-architecture" title="Permanent link">&para;</a></h3>
+<p>目前專案採用的是 Monolithic (單體) 架構，混合了 MVC 和 MVVM 模式。</p>
+<ul>
+<li>
+<p>問題 1：MainWindow 職責過重 (God Class)</p>
+</li>
+<li>
+<p>現狀 ： MainWindow 類（ ui/main_window.py ）承擔了過多的職責，包括路由跳轉、訊號連線、服務初始化（ TaskManager , StatusManager ）、全域性快捷鍵註冊等。</p>
+<ul>
+<li>依賴注入 (Dependency Injection) ：目前服務是在 MainWindow 內部直接例項化的。建議引入一個簡單的 ServiceLocator 或 Context 類，負責管理 StatusManager 、 TaskManager 、 DatabaseManager 等單例服務， MainWindow 只需向容器請求即可。</li>
+<li>問題 2：資料訪問層 (DAL) 耦合</li>
+</ul>
+</li>
+<li>
+<p>現狀 ： core/database/query.py 中充斥著大量的原始 SQL 拼接函式，且直接返回 dict 或 tuple 。雖然有 repositories/WorkRepository.py 檔案，但似乎為空或未被充分利用。</p>
+</li>
+<li>
+<p>最佳化建議 ：</p>
+<ul>
+<li>完善 Repository 模式 ：將 query.py 中的函式遷移到對應的 Repository 類中（如 WorkRepository , ActressRepository ）。</li>
+<li>引入實體模型 (Domain Models) ：不要在 UI 層直接運算元據庫返回的字典。建立明確的 Python 類（如 class Work , class Actress ）或使用 dataclasses / pydantic ，確保型別安全和程式碼提示友好。</li>
+</ul>
+</li>
+<li>
+<p>WorkRepository</p>
+</li>
+<li>ActressRepository</li>
+<li>ActorRepository</li>
+</ul>
+<h3 id="3-code-quality">3. 程式碼質量與規範 (Code Quality)<a class="headerlink" href="#3-code-quality" title="Permanent link">&para;</a></h3>
+<ul>
+<li>規範化配置管理 ：</li>
+<li>程式碼中存在硬編碼的樣式和顏色（如 #F7E6B0 , #282c34 ）。建議建立 ui/theme.py 或 resources/styles/theme.json 統一管理顏色和尺寸常量，方便後續支援“暗黑模式”或換膚。</li>
+<li>異常處理 ：</li>
+<li>core/database/query.py 中的 SQL 執行部分雖然使用了 with 語句管理連線，但部分查詢缺少細緻的 try-except 捕獲，一旦 SQL 報錯可能會導致程式崩潰或狀態異常。</li>
+<li>型別提示 (Type Hinting) ：</li>
+<li>
+<p>部分新程式碼使用了 Type Hints，建議推廣到全專案，特別是核心邏輯部分，有助於減少執行時錯誤。</p>
+</li>
+<li>
+<p>P1 (中優先順序) ： 重構資料層 。停止在 query.py 中寫裸 SQL，遷移到 Repository 模式，並返回物件而非字典。</p>
+</li>
+<li>P2 (低優先順序) ： UI 樣式統一 。提取顏色和樣式常量，規範化 QSS 管理。</li>
+</ul>
+<p>你這個要求的關鍵點其實不是“效能”本身，而是： <br/> 加/減點和邊之後，原有佈局基本不動，只在區域性微調 。 <br/> 這一點決定了我們必須做“增量維護”，而且還要讓 SimulationState 裡的資料結構支援長期演化，而不是每次重隨機化。</p>
+<p>我分三個層次說一個具體、可落地的設計思路（不寫程式碼，只講結構）。</p>
+<h1 id="_28">圖的整體架構<a class="headerlink" href="#_28" title="Permanent link">&para;</a></h1>
+<p>[資料庫/檔案]
+      ↓ (加载)
+[GraphManager (總圖 G)]  &lt;-- (儲存所有節點座標 pos) &lt;---------+
+      ↓                                                  |
+[過濾邏輯 (Filter)] (例如：剔除孤立點)                     |
+      ↓                                                  |
+[Subgraph (子圖 G')] (僅包含可見節點，攜帶 pos)             | (位置同步)標按原來的，沒有位置的座標隨機化                               |
+[ForceView ] -----------------------------------+
+      ↓
+[ 物理引擎 ]
+      ↓ (加载到视图)有位置的坐
+(只對 G' 中的節點進行斥力/引力計算)
+(隱藏的節點不參與任何運算，物理上消失)</p>
+<p>markdown的編輯功能，包括作品的附加資訊的編輯，女優的附加資訊的編輯
+QTextEdit + QSyntaxHighlighter + 事件過濾器 。</p>
+<p>現在可以做一個類似進度條的功能，用來標記影片的位置幹了什麼興奮的事情</p>
+<ul>
+<li>第一步（最重要） ：實現 IPC 接收執行緒 ，將訊息接收從 UI 執行緒剝離。</li>
+<li>第二步 ：實施 共享記憶體雙緩衝池 ，徹底解決記憶體安全和重建開銷。</li>
+<li>第三步 ： Controller 模式重構 ，將 ForceView 瘦身，邏輯移入 Controller。</li>
+<li>第四步 ： GPU 渲染升級 （如果節點數 &gt; 10,000），否則當前的 CPU 最佳化（NumPy + Qt）通常足夠。</li>
+</ul>
+<p>單程序多檢視</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.tabs", "navigation.sections", "navigation.expand", "search.highlight", "content.code.copy"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "\u5df2\u8907\u88fd", "clipboard.copy": "\u8907\u88fd", "search.result.more.one": "\u6b64\u9801\u5c1a\u6709 1 \u500b\u7b26\u5408\u7684\u9805\u76ee", "search.result.more.other": "\u6b64\u9801\u5c1a\u6709 # \u500b\u7b26\u5408\u7684\u9805\u76ee", "search.result.none": "\u6c92\u6709\u7b26\u5408\u7684\u9805\u76ee", "search.result.one": "\u627e\u5230 1 \u500b\u7b26\u5408\u7684\u9805\u76ee", "search.result.other": "\u627e\u5230 # \u500b\u7b26\u5408\u7684\u9805\u76ee", "search.result.placeholder": "\u6253\u5b57\u9032\u884c\u641c\u5c0b", "search.result.term.missing": "\u7f3a\u5c11\u5b57\u8a5e", "select.version": "\u9078\u64c7\u7248\u672c"}, "version": null}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>

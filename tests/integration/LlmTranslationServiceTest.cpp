@@ -5,6 +5,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QMap>
 #include <QSignalSpy>
 #include <QTcpServer>
 #include <QTcpSocket>
@@ -16,6 +17,7 @@ class LlmTranslationServiceTest final : public QObject
 
 private slots:
     void switchesPromptPerRequest();
+    void configurationErrorsCompleteAfterReturningRequestId();
 };
 
 void LlmTranslationServiceTest::switchesPromptPerRequest()
@@ -63,6 +65,9 @@ void LlmTranslationServiceTest::switchesPromptPerRequest()
     const QList<QPair<QString, QString>> translationModes{
         {QStringLiteral("default"), QStringLiteral("zh-CN")},
         {QStringLiteral("actress_name"), QStringLiteral("zh-CN")},
+        {QStringLiteral("person_name"), QStringLiteral("zh-CN")},
+        {QStringLiteral("person_name"), QStringLiteral("zh-TW")},
+        {QStringLiteral("person_name"), QStringLiteral("ko")},
         {QStringLiteral("default"), QStringLiteral("zh-TW")},
         {QStringLiteral("default"), QStringLiteral("ko")},
         {QStringLiteral("unknown"), QStringLiteral("zh-CN")},
@@ -86,30 +91,31 @@ void LlmTranslationServiceTest::switchesPromptPerRequest()
         "保留番号、系列名、人名和专有名词，不添加解释、引号或注释。");
     const QString namePrompt = QStringLiteral(
         "你是专业的日文姓名翻译引擎。"
-        "输入是女优或艺人的日文名字，输出仅允许为一个中文名字。"
-        "优先使用常见汉字译名；若无通行译名，使用自然、简洁的中文音译。"
+        "输入是艺人的日文名字，只输出一个指定目标语言的名字。"
+        "优先使用目标语言中通行的译名；若无通行译名，按目标语言的惯例音译。"
         "不要输出解释、括号、前后缀、引号、注释或额外句子。"
         "若输入为空，返回空字符串。");
+    const QMap<QString, QString> targetLanguages{
+        {QStringLiteral("zh-CN"), QStringLiteral("简体中文（使用简体字）")},
+        {QStringLiteral("zh-TW"), QStringLiteral("台湾繁体中文（使用繁体字和台湾常用词）")},
+        {QStringLiteral("ko"), QStringLiteral("韩语（使用自然的韩文表达）")},
+    };
     for (int index = 0; index < requests.size(); ++index)
     {
         const QJsonArray messages = requests.at(index).value(QStringLiteral("messages")).toArray();
         const auto &[variant, destination] = translationModes.at(index);
-        const bool name = variant == QStringLiteral("actress_name");
+        const bool name = variant == QStringLiteral("actress_name") || variant == QStringLiteral("person_name");
         const QString &workPrompt = destination == QStringLiteral("zh-CN")
             ? genericPrompt : localizedWorkPrompt;
         QCOMPARE(messages.at(0).toObject().value(QStringLiteral("content")).toString(),
                  name ? namePrompt : workPrompt);
         QCOMPARE(messages.at(1).toObject().value(QStringLiteral("content")).toString(),
-                 (name ? QStringLiteral("以下是日文艺人名，请翻译成%1，只输出中文名字：\n\n%2")
-                       : QStringLiteral("将以下文本翻译为 %1，只输出译文：\n\n%2")).arg(destination, source));
+                 name ? QStringLiteral("以下是日文艺人名，请翻译成%1，只输出译名：\n\n%2")
+                            .arg(targetLanguages.value(destination), source)
+                      : QStringLiteral("将以下文本翻译为 %1，只输出译文：\n\n%2").arg(destination, source));
     }
 
-    const QList<QPair<QString, QString>> workTargets{
-        {QStringLiteral("zh-CN"), QStringLiteral("简体中文（使用简体字）")},
-        {QStringLiteral("zh-TW"), QStringLiteral("台湾繁体中文（使用繁体字和台湾常用词）")},
-        {QStringLiteral("ko"), QStringLiteral("韩语（使用自然的韩文表达）")},
-    };
-    for (const auto &[destination, language] : workTargets) {
+    for (const auto &[destination, language] : targetLanguages.asKeyValueRange()) {
         for (const bool title : {true, false}) {
             const QString variant = title ? QStringLiteral("work_title") : QStringLiteral("work_story");
             const QString field = title ? QStringLiteral("标题") : QStringLiteral("剧情");
@@ -127,6 +133,20 @@ void LlmTranslationServiceTest::switchesPromptPerRequest()
                      QStringLiteral("将下面的日文作品%1翻译成%2：\n\n%3").arg(field, language, source));
         }
     }
+}
+
+void LlmTranslationServiceTest::configurationErrorsCompleteAfterReturningRequestId()
+{
+    darkeye::TranslationSettings settings;
+    settings.model.clear();
+    darkeye::LlmTranslationService translator(settings);
+    QSignalSpy finished(&translator, &darkeye::LlmTranslationService::translationFinished);
+    const auto id = translator.translate(QStringLiteral("テスト"), QStringLiteral("zh-CN"),
+                                         QStringLiteral("person_name"));
+    QCOMPARE(finished.size(), 0);
+    QTRY_COMPARE(finished.size(), 1);
+    QCOMPARE(finished.first().at(0).toULongLong(), id);
+    QVERIFY(!finished.first().at(2).toString().isEmpty());
 }
 
 DARKEYE_TEST_MAIN(LlmTranslationServiceTest, QCoreApplication)

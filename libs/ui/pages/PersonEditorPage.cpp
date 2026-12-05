@@ -5,6 +5,7 @@
 #include "ui/pages/PersonEditorPage.h"
 #include "ui/pages/PageScrollArea.h"
 #include "settings/Settings.h"
+#include "services/LlmTranslationService.h"
 
 #include "darkeye_ui/theme/ThemeService.h"
 #include "darkeye_ui/components/DesignButton.h"
@@ -15,6 +16,7 @@
 #include "darkeye_ui/components/TokenControls.h"
 #include "darkeye_ui/components/TokenViews.h"
 #include "ui/components/ImageDropWidget.h"
+#include "ui/components/PersonNavPage.h"
 #include "ui/components/WikiTextEdit.h"
 #include "ui/layouts/myads/ThemeAdapter.h"
 #include "ui/layouts/myads/WorkspaceWidget.h"
@@ -149,17 +151,30 @@ void PersonEditorPage::restoreWorkspaceLayout()
     }
 
     QString error;
-    const QJsonObject document = myads::loadLayoutFile(m_workspaceLayoutPath, &error);
+    QJsonObject document = myads::loadLayoutFile(m_workspaceLayoutPath, &error);
     if (document.isEmpty()) {
         qWarning() << "Person editor layout restore:" << m_workspaceLayoutPath << error;
         return;
     }
-    // Keep the default layout if the saved one would leave any editor panel missing.
     QSet<QString> missing(panels.keyBegin(), panels.keyEnd());
-    const auto contents = document.value(QStringLiteral("pane_contents")).toObject();
-    for (const auto &pane : contents) {
-        for (const auto &tab : pane.toArray())
-            missing.remove(tab.toObject().value(QStringLiteral("content_id")).toString());
+    QJsonObject contents = document.value(QStringLiteral("pane_contents")).toObject();
+    QString notesPaneId;
+    for (auto pane = contents.constBegin(); pane != contents.constEnd(); ++pane) {
+        for (const auto &tab : pane.value().toArray()) {
+            const QString id = tab.toObject().value(QStringLiteral("content_id")).toString();
+            missing.remove(id);
+            if (id == QStringLiteral("notes"))
+                notesPaneId = pane.key();
+        }
+    }
+    const QString linksId = QStringLiteral("external_links");
+    // Older actor layouts had no links panel. Add it beside notes in the saved layout.
+    if (missing == QSet<QString>{linksId} && !notesPaneId.isEmpty()) {
+        QJsonArray tabs = contents.value(notesPaneId).toArray();
+        tabs.append(QJsonObject{{QStringLiteral("content_id"), linksId}});
+        contents.insert(notesPaneId, tabs);
+        document.insert(QStringLiteral("pane_contents"), contents);
+        missing.remove(linksId);
     }
     if (!missing.isEmpty()) {
         qWarning() << "Person editor layout restore: missing panels in" << m_workspaceLayoutPath;
@@ -279,17 +294,22 @@ void PersonEditorPage::buildUi()
         QCoreApplication::translate("Darkeye", "韩语"),
     });
     const QString locale = settings::activeInterfaceLocale();
-    int localColumn = 0;
     if (locale == QStringLiteral("ja"))
-        localColumn = -1;
+        m_localNameColumn = -1;
     else if (locale == QStringLiteral("zh_TW"))
-        localColumn = 4;
+    {
+        m_localNameColumn = 4;
+        m_nameTranslationLanguage = QStringLiteral("zh-TW");
+    }
     else if (locale == QStringLiteral("ko"))
-        localColumn = 5;
+    {
+        m_localNameColumn = 5;
+        m_nameTranslationLanguage = QStringLiteral("ko");
+    }
     for (const int column : {0, 4, 5})
-        m_names->setColumnHidden(column, column != localColumn);
-    if (localColumn > 0)
-        m_names->horizontalHeader()->moveSection(localColumn, 0);
+        m_names->setColumnHidden(column, column != m_localNameColumn);
+    if (m_localNameColumn > 0)
+        m_names->horizontalHeader()->moveSection(m_localNameColumn, 0);
     m_names->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
     m_names->setSelectionBehavior(QAbstractItemView::SelectRows);
     nameLayout->addWidget(m_names, 1);
@@ -351,11 +371,17 @@ void PersonEditorPage::buildUi()
     resetDirtyState();
 }
 
-void PersonEditorPage::addActressExternalLinksPanel(QWidget *panel)
+void PersonEditorPage::addExternalLinksPanel(QString configFile, const QString &testIdPrefix)
 {
     auto *notesPane = m_workspace->findPaneByContentId(QStringLiteral("notes"));
-    if (!panel || !notesPane)
-        return;
+    auto *panel = new QWidget(m_workspace);
+    auto *content = addPageScrollArea(panel);
+    auto *layout = new QVBoxLayout(content);
+    layout->setContentsMargins(8, 8, 8, 8);
+    layout->addWidget(new PersonNavPage(std::move(configFile), testIdPrefix, [this] {
+        return std::pair{primaryJapaneseName(), primaryChineseName()};
+    }, content));
+    layout->addStretch();
     auto *linksPane = m_workspace->split(notesPane, myads::Placement::Top, 42);
     m_workspace->fillPane(linksPane, {
         .contentId = QStringLiteral("external_links"),
@@ -363,6 +389,97 @@ void PersonEditorPage::addActressExternalLinksPanel(QWidget *panel)
         .title = QCoreApplication::translate("Darkeye", "外部链接"),
         .closeable = false,
     });
+}
+
+void PersonEditorPage::addNameTranslationActions(const QString &testIdPrefix)
+{
+    if (m_localNameColumn < 0)
+        return;
+    m_translateMissingButton = new DesignButton(QCoreApplication::translate("Darkeye", "补全名字（翻译）"), this);
+    m_translateOverwriteButton = new DesignButton(QCoreApplication::translate("Darkeye", "覆盖翻译名字"), this);
+    m_translateMissingButton->setProperty("testId", testIdPrefix + QStringLiteral("TranslateMissingButton"));
+    m_translateOverwriteButton->setProperty("testId", testIdPrefix + QStringLiteral("TranslateOverwriteButton"));
+    addActionButton(m_translateMissingButton);
+    addActionButton(m_translateOverwriteButton);
+
+    m_nameTranslator = new LlmTranslationService(this);
+    connect(m_translateMissingButton, &QPushButton::clicked, this, [this] { translateNames(false); });
+    connect(m_translateOverwriteButton, &QPushButton::clicked, this, [this] { translateNames(true); });
+    connect(this, &PersonEditorPage::namesChanged, this, &PersonEditorPage::resetNameTranslation);
+    connect(m_nameTranslator, &LlmTranslationService::translationFinished, this,
+            [this](quint64 requestId, const QString &translation, const QString &error) {
+        if (requestId != m_translationRequestId)
+            return;
+        if (!error.isEmpty())
+            Toast::showWarning(window(), QCoreApplication::translate("Darkeye", "名字翻译失败：%1").arg(error), &m_themes);
+        else
+            m_nameTranslations[m_translationRows.at(m_translationCursor)] = translation.trimmed();
+        ++m_translationCursor;
+        translateNextName();
+    });
+}
+
+void PersonEditorPage::translateNames(bool overwrite)
+{
+    if (!m_original || !m_translationRows.isEmpty())
+        return;
+    for (int row = 0; row < m_names->rowCount(); ++row)
+    {
+        const auto *source = m_names->item(row, 1);
+        const auto *target = m_names->item(row, m_localNameColumn);
+        if (source && !source->text().trimmed().isEmpty()
+            && (overwrite || !target || target->text().trimmed().isEmpty()))
+            m_translationRows.append(row);
+    }
+    if (m_translationRows.isEmpty())
+    {
+        Toast::showMessage(window(), QCoreApplication::translate("Darkeye", "没有需要翻译的名字"));
+        return;
+    }
+
+    m_nameTranslations = QList<QString>(m_names->rowCount());
+    m_translationOverwrite = overwrite;
+    m_translateMissingButton->setEnabled(false);
+    m_translateOverwriteButton->setEnabled(false);
+    m_translateMissingButton->setText(QCoreApplication::translate("Darkeye", "名字翻译中…"));
+    m_translateOverwriteButton->setText(QCoreApplication::translate("Darkeye", "覆盖翻译中…"));
+    translateNextName();
+}
+
+void PersonEditorPage::translateNextName()
+{
+    if (m_translationCursor < m_translationRows.size())
+    {
+        const QString name = m_names->item(m_translationRows.at(m_translationCursor), 1)->text();
+        m_translationRequestId = m_nameTranslator->translate(
+            name, m_nameTranslationLanguage, QStringLiteral("person_name"));
+        return;
+    }
+
+    const auto translations = std::exchange(m_nameTranslations, {});
+    resetNameTranslation();
+    applyNameTranslations(translations, m_translationOverwrite);
+    const auto translated = std::count_if(translations.cbegin(), translations.cend(),
+                                          [](const QString &name) { return !name.isEmpty(); });
+    if (translated > 0)
+        Toast::showSuccess(window(),
+                           QCoreApplication::translate("Darkeye", "名字翻译完成：已回填 %1 条，请核对后提交修改")
+                               .arg(translated),
+                           &m_themes);
+}
+
+void PersonEditorPage::resetNameTranslation()
+{
+    if (m_translationRows.isEmpty())
+        return;
+    m_translationRequestId = 0;
+    m_translationCursor = 0;
+    m_translationRows.clear();
+    m_nameTranslations.clear();
+    m_translateMissingButton->setEnabled(true);
+    m_translateOverwriteButton->setEnabled(true);
+    m_translateMissingButton->setText(QCoreApplication::translate("Darkeye", "补全名字（翻译）"));
+    m_translateOverwriteButton->setText(QCoreApplication::translate("Darkeye", "覆盖翻译名字"));
 }
 
 void PersonEditorPage::configureAvatar(const QString &purpose, const QString &placeholder)
@@ -394,22 +511,111 @@ void PersonEditorPage::setCancelButtonVisible(bool visible)
         m_cancelButton->setVisible(visible);
 }
 
-bool PersonEditorPage::deleteCurrentPerson(QString *errorMessage)
+void PersonEditorPage::confirmPersonDeletion(const QString &title)
 {
     if (!m_original.has_value())
-    {
-        if (errorMessage != nullptr) *errorMessage = QCoreApplication::translate("Darkeye", "当前没有正在编辑的人物");
-        return false;
-    }
+        return;
+
     const PersonDetails details = *m_original;
-    if (!m_repository.deletePerson(details.kind, details.id, errorMessage))
-        return false;
-    const QFileInfo image(details.imagePath);
-    const QString imagePath = image.isAbsolute() ? image.absoluteFilePath()
-                                                  : QDir(m_imageDirectory).filePath(details.imagePath);
-    if (!details.imagePath.trimmed().isEmpty()) QFile::remove(imagePath);
+    const auto choice = QMessageBox::question(
+        this, title, QCoreApplication::translate("Darkeye", "确定删除当前人物的资料和头像？"),
+        QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+    if (choice != QMessageBox::Yes || !m_original || m_original->kind != details.kind
+        || m_original->id != details.id)
+        return;
+
+    QString errorMessage;
+    if (!m_repository.deletePerson(details.kind, details.id, &errorMessage))
+    {
+        Toast::showWarning(window(), errorMessage, &m_themes);
+        return;
+    }
+
+    clearRemovedPerson();
+    if (!removeStoredAvatar(details.imagePath))
+    {
+        Toast::showWarning(window(), QCoreApplication::translate("Darkeye", "人物资料已删除，但无法删除头像文件。"),
+                           &m_themes);
+    }
+    else
+    {
+        const QString message = details.kind == PersonKind::Actress
+            ? QCoreApplication::translate("Darkeye", "女优已删除")
+            : QCoreApplication::translate("Darkeye", "男优已删除");
+        Toast::showSuccess(window(), message, &m_themes);
+    }
+    emit personDeleted(details.kind, details.id);
+}
+
+void PersonEditorPage::redirectCurrentActor(qint64 targetId)
+{
+    if (!m_original || m_original->kind != PersonKind::Actor)
+        return;
+
+    const qint64 sourceId = m_original->id;
+    QString errorMessage;
+    const auto result = m_repository.redirectActor(sourceId, targetId, &errorMessage);
+    if (!result)
+    {
+        Toast::showWarning(window(), errorMessage, &m_themes);
+        return;
+    }
+
+    clearRemovedPerson();
+    if (removeStoredAvatar(result->sourceImagePath, result->targetImagePath))
+        Toast::showSuccess(window(), QCoreApplication::translate("Darkeye", "男优重定向完成"),
+                           &m_themes);
+    else
+        Toast::showWarning(window(), QCoreApplication::translate("Darkeye", "人物资料已删除，但无法删除头像文件。"),
+                           &m_themes);
+    emit actorRedirected(sourceId, targetId);
+}
+
+void PersonEditorPage::refreshRedirectedActor(qint64 actorId)
+{
+    if (!m_original || m_original->kind != PersonKind::Actor || m_original->id != actorId)
+        return;
+    const auto details = m_repository.findDetails(PersonKind::Actor, actorId);
+    if (!details)
+        return;
+
+    QSet<qint64> knownNames;
+    for (const PersonName &name : m_original->names)
+        knownNames.insert(name.id);
+    m_populating = true;
+    for (const PersonName &name : details->names)
+        if (!knownNames.contains(name.id))
+            addNameRow(name);
+    m_original->names = details->names;
+    m_original->works = details->works;
+    m_populating = false;
+    updateDirtyState();
+    emit namesChanged();
+}
+
+void PersonEditorPage::clearRemovedPerson()
+{
+    resetNameTranslation();
     m_original.reset();
-    return true;
+    m_imageDrop->setImagePath({});
+    resetDirtyState();
+}
+
+bool PersonEditorPage::removeStoredAvatar(const QString &path, const QString &retainedPath)
+{
+    if (path.trimmed().isEmpty())
+        return true;
+    const QDir directory(m_imageDirectory);
+    const QFileInfo image(directory.filePath(path));
+    if (!image.exists() && !image.isSymbolicLink())
+        return true;
+    if (!retainedPath.trimmed().isEmpty())
+    {
+        const QFileInfo retained(directory.filePath(retainedPath));
+        if (image == retained || (image.exists() && image.canonicalFilePath() == retained.canonicalFilePath()))
+            return true;
+    }
+    return QFile::remove(image.absoluteFilePath());
 }
 
 void PersonEditorPage::applyActressCaptureFields(const QJsonObject &capture)
@@ -470,6 +676,7 @@ void PersonEditorPage::applyActressCaptureFields(const QJsonObject &capture)
         addNameRow(name);
     m_populating = false;
     updateDirtyState();
+    emit namesChanged();
 }
 
 QString PersonEditorPage::primaryJapaneseName() const
@@ -486,27 +693,7 @@ QString PersonEditorPage::primaryChineseName() const
     return m_names->item(0, 0)->text().trimmed();
 }
 
-QList<QString> PersonEditorPage::japaneseNames() const
-{
-    QList<QString> result;
-    result.reserve(m_names->rowCount());
-    for (int row = 0; row < m_names->rowCount(); ++row)
-        result.append(m_names->item(row, 1) == nullptr ? QString()
-                                                        : m_names->item(row, 1)->text().trimmed());
-    return result;
-}
-
-QList<QString> PersonEditorPage::chineseNames() const
-{
-    QList<QString> result;
-    result.reserve(m_names->rowCount());
-    for (int row = 0; row < m_names->rowCount(); ++row)
-        result.append(m_names->item(row, 0) == nullptr ? QString()
-                                                        : m_names->item(row, 0)->text().trimmed());
-    return result;
-}
-
-void PersonEditorPage::replaceChineseNames(const QList<QString> &translations, bool overwrite)
+void PersonEditorPage::applyNameTranslations(const QList<QString> &translations, bool overwrite)
 {
     bool changed = false;
     m_populating = true;
@@ -515,11 +702,11 @@ void PersonEditorPage::replaceChineseNames(const QList<QString> &translations, b
         const QString translation = translations.at(row).trimmed();
         if (translation.isEmpty())
             continue;
-        auto *item = m_names->item(row, 0);
+        auto *item = m_names->item(row, m_localNameColumn);
         if (item == nullptr)
         {
             item = new QTableWidgetItem;
-            m_names->setItem(row, 0, item);
+            m_names->setItem(row, m_localNameColumn, item);
         }
         if ((overwrite || item->text().trimmed().isEmpty()) && item->text() != translation)
         {
@@ -601,6 +788,7 @@ bool PersonEditorPage::savePerson()
         m_populating = false;
     }
     resetDirtyState();
+    resetNameTranslation();
     emit personSaved(details.kind, details.id);
     return true;
 }

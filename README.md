@@ -3,15 +3,14 @@
     <img src="https://raw.githubusercontent.com/gty5678/darkeye/main/resources/icons/logo.svg" alt="DarkEye" width="128" />
   </a>
   <h1>DarkEye</h1>
-  <p><strong>洞察と秩序</strong></p>
-  <p>完全ローカルの個人向けメディアライブラリ、メタデータエディタ、関係分析ツール、アーカイブブラウザです。</p>
+  <p><strong>洞察與秩序</strong></p>
+  <p>一個純本機的個人媒體資料庫、中繼資料編輯器、關係分析器與歸檔瀏覽器。</p>
   <br />
 
-[![README · 日本語][badge-readme-ja]](README.md)
+[![README · 繁體中文][badge-readme-zh-TW]](README.md)
+[![README · 日本語][badge-readme-ja]](README.ja.md)
 [![README · 简体中文][badge-readme-zh-CN]](README.CN.md)
-[![README · 繁體中文][badge-readme-zh-TW]](README.zh-TW.md)
 [![README · 한국어][badge-readme-ko]](README.ko.md)
-
 
 ![Qt 6.12.0][badge-qt]
 ![C++][badge-cpp]
@@ -28,233 +27,233 @@
 
 <br />
 
-[📖 オンラインドキュメント][link-docs]
-[🎥 動画紹介][link-video]
-[🌐 公式サイト][link-website]
+[📖 線上文件][link-docs]
+[🎥 影片介紹][link-video]
+[🌐 官網][link-website]
 [💬 Discord][link-discord]
 
 </div>
 
 <p align="center">
-  <a href="#download">ダウンロードと利用</a> •
-  <a href="#compliance">適法利用に関する声明</a> •
-  <a href="#features">DarkEye を選ぶ理由</a> •
-  <a href="#screenshots">画面プレビュー</a> •
-  <a href="#privacy">プライバシーとデータ</a> •
-  <a href="#migration">移行とインポート</a> •
-  <a href="#crawler">スクレイピング</a> •
-  <a href="#development">開発と技術</a> •
-  <a href="#community">コミュニティ</a> •
-  <a href="#references">参考プロジェクト</a>
+  <a href="#download">下載與使用</a> •
+  <a href="#compliance">合法合規使用聲明</a> •
+  <a href="#features">為什麼選擇 DarkEye？</a> •
+  <a href="#screenshots">介面預覽</a> •
+  <a href="#privacy">隱私與資料</a> •
+  <a href="#migration">遷移與匯入</a> •
+  <a href="#crawler">抓取說明</a> •
+  <a href="#development">開發與技術</a> •
+  <a href="#community">社群</a> •
+  <a href="#references">參考專案</a>
 </p>
 
 <div align="center">
   <a href="https://github.com/gty5678/darkeye/releases" target="_blank">
-    <img src="./docs/assets/show.jpg" alt="DarkEye 実物風 DVD の展示" width="100%" />
+    <img src="./docs/assets/show.jpg" alt="DarkEye 擬物化 DVD 展示" width="100%" />
   </a>
 </div>
 
 <a id="download"></a>
 
-## ダウンロードと利用
+## 下載與使用
 
-**Windows x64** と **macOS ARM64（Apple Silicon）** に対応しています。[Releases][link-releases] から、お使いのプラットフォーム用のインストーラー版またはポータブル版を選んでください。
+支援 **Windows x64** 和 **macOS ARM64（Apple Silicon）**。請在 [Releases][link-releases] 中選擇對應平台的安裝版或便攜版。
 
 <div align="center">
   <a href="https://github.com/gty5678/darkeye/releases/download/v1.2.6/Darkeye-1.2.6-windows-x64-setup.exe">
-    <img src="https://img.shields.io/badge/%E3%83%80%E3%82%A6%E3%83%B3%E3%83%AD%E3%83%BC%E3%83%89-Windows%20x64%20%E3%82%A4%E3%83%B3%E3%82%B9%E3%83%88%E3%83%BC%E3%83%A9%E3%83%BC%E7%89%88-blue?style=for-the-badge&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0wIDBoMTF2MTFIMHptMTMgMGgxMXYxMUgxM3pNMCAxM2gxMXYxMUgwem0xMyAwaDExdjExSDEzeiIvPjwvc3ZnPg%3D%3D" alt="ダウンロード Windows x64 インストーラー版" />
+    <img src="https://img.shields.io/badge/%E4%B8%8B%E8%BC%89-Windows%20x64%20%E5%AE%89%E8%A3%9D%E7%89%88-blue?style=for-the-badge&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0wIDBoMTF2MTFIMHptMTMgMGgxMXYxMUgxM3pNMCAxM2gxMXYxMUgwem0xMyAwaDExdjExSDEzeiIvPjwvc3ZnPg%3D%3D" alt="下載 Windows x64 安裝版" />
   </a>
   <a href="https://github.com/gty5678/darkeye/releases/download/v1.2.6/Darkeye-1.2.6-windows-x64-portable.7z">
-    <img src="https://img.shields.io/badge/%E3%83%80%E3%82%A6%E3%83%B3%E3%83%AD%E3%83%BC%E3%83%89-Windows%20x64%20%E3%83%9D%E3%83%BC%E3%82%BF%E3%83%96%E3%83%AB%E7%89%88-blue?style=for-the-badge&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0wIDBoMTF2MTFIMHptMTMgMGgxMXYxMUgxM3pNMCAxM2gxMXYxMUgwem0xMyAwaDExdjExSDEzeiIvPjwvc3ZnPg%3D%3D" alt="ダウンロード Windows x64 ポータブル版" />
+    <img src="https://img.shields.io/badge/%E4%B8%8B%E8%BC%89-Windows%20x64%20%E4%BE%BF%E6%94%9C%E7%89%88-blue?style=for-the-badge&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0wIDBoMTF2MTFIMHptMTMgMGgxMXYxMUgxM3pNMCAxM2gxMXYxMUgwem0xMyAwaDExdjExSDEzeiIvPjwvc3ZnPg%3D%3D" alt="下載 Windows x64 便攜版" />
   </a>
   <a href="https://github.com/gty5678/darkeye/releases/download/v1.2.6/Darkeye-1.2.6-macos-arm64-setup.dmg">
-    <img src="https://img.shields.io/badge/%E3%83%80%E3%82%A6%E3%83%B3%E3%83%AD%E3%83%BC%E3%83%89-macOS%20ARM64%20%E3%82%A4%E3%83%B3%E3%82%B9%E3%83%88%E3%83%BC%E3%83%A9%E3%83%BC%E7%89%88-black?style=for-the-badge&logo=apple" alt="ダウンロード macOS ARM64 インストーラー版" />
+    <img src="https://img.shields.io/badge/%E4%B8%8B%E8%BC%89-macOS%20ARM64%20%E5%AE%89%E8%A3%9D%E7%89%88-black?style=for-the-badge&logo=apple" alt="下載 macOS ARM64 安裝版" />
   </a>
   <a href="https://github.com/gty5678/darkeye/releases/download/v1.2.6/Darkeye-1.2.6-macos-arm64-portable.zip">
-    <img src="https://img.shields.io/badge/%E3%83%80%E3%82%A6%E3%83%B3%E3%83%AD%E3%83%BC%E3%83%89-macOS%20ARM64%20%E3%83%9D%E3%83%BC%E3%82%BF%E3%83%96%E3%83%AB%E7%89%88-black?style=for-the-badge&logo=apple" alt="ダウンロード macOS ARM64 ポータブル版" />
+    <img src="https://img.shields.io/badge/%E4%B8%8B%E8%BC%89-macOS%20ARM64%20%E4%BE%BF%E6%94%9C%E7%89%88-black?style=for-the-badge&logo=apple" alt="下載 macOS ARM64 便攜版" />
   </a>
 </div>
 
-- **Windows x64 インストーラー版**：`.exe` インストーラーを実行してください。
-- **Windows x64 ポータブル版**：`.7z` パッケージ全体を展開して `app-<バージョン>/Darkeye.exe` を実行してください。
-- **macOS ARM64 インストーラー版（Apple Silicon）**：`.dmg` を開き、`Darkeye.app` を `Applications` にドラッグしてから、`/Applications/Darkeye.app` を開いてください。
-- **macOS ARM64 ポータブル版（Apple Silicon）**：`.zip` 全体を展開し、`DarkEye` フォルダ全体を書き込み可能な場所に置いてから、中の `Darkeye.app` を開いてください。
+- **Windows x64 安裝版**：執行 `.exe` 安裝包。
+- **Windows x64 便攜版**：完整解壓縮 `.7z` 便攜包後執行 `app-<版本>/Darkeye.exe`。
+- **macOS ARM64 安裝版（Apple Silicon）**：開啟 `.dmg`，將 `Darkeye.app` 拖入 `Applications`，然後開啟 `/Applications/Darkeye.app`。
+- **macOS ARM64 便攜版（Apple Silicon）**：完整解壓縮 `.zip` 便攜包，將整個 `DarkEye` 資料夾放在可寫入的位置，再開啟其中的 `Darkeye.app`。
 
-インストールとデータ移行の詳細は [Windows パッケージガイド（中国語）](docs/windows-packaging.md) と [macOS パッケージガイド（中国語）](docs/macos-packaging.md) を参照してください。
+安裝與資料遷移詳情見 [Windows 打包說明](docs/windows-packaging.md) 和 [macOS 打包說明](docs/macos-packaging.md)。
 
-### ブリッジとブラウザ拡張のインストール
+### 橋接器與瀏覽器擴充功能安裝
 
-👉 [オンラインドキュメント：ブラウザ拡張のインストール](https://gty5678.github.io/darkeye/usage/#_2)
+👉 [線上文件：瀏覽器擴充功能安裝](https://gty5678.github.io/darkeye/usage/#_2)
 
-本プロジェクトは機能を分離する設計を採用しており、情報取得サービスはすべて [mosaic](https://github.com/gty5678/mosaic.git) プロジェクトに切り出されています。
+專案採用分離設計，資訊取得服務已完全拆分至 [mosaic](https://github.com/gty5678/mosaic.git) 專案中。
 
 <div align="center">
   <a href="https://github.com/gty5678/mosaic/releases/download/v1.0/mosic-win-x64.exe">
-    <img src="https://img.shields.io/badge/%E3%83%80%E3%82%A6%E3%83%B3%E3%83%AD%E3%83%BC%E3%83%89-Windows%20x64%20%E3%83%96%E3%83%AA%E3%83%83%E3%82%B8-blue?style=for-the-badge&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0wIDBoMTF2MTFIMHptMTMgMGgxMXYxMUgxM3pNMCAxM2gxMXYxMUgwem0xMyAwaDExdjExSDEzeiIvPjwvc3ZnPg%3D%3D" alt="ダウンロード Windows x64 ブリッジ" />
+    <img src="https://img.shields.io/badge/%E4%B8%8B%E8%BC%89-Windows%20x64%20%E6%A9%8B%E6%8E%A5%E5%99%A8-blue?style=for-the-badge&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0wIDBoMTF2MTFIMHptMTMgMGgxMXYxMUgxM3pNMCAxM2gxMXYxMUgwem0xMyAwaDExdjExSDEzeiIvPjwvc3ZnPg%3D%3D" alt="下載 Windows x64 橋接器" />
   </a>
   <a href="https://github.com/gty5678/mosaic/releases/download/v1.0/mosic-macos-arm64">
-    <img src="https://img.shields.io/badge/%E3%83%80%E3%82%A6%E3%83%B3%E3%83%AD%E3%83%BC%E3%83%89-macOS%20ARM64%20%E3%83%96%E3%83%AA%E3%83%83%E3%82%B8-black?style=for-the-badge&logo=apple" alt="ダウンロード macOS ARM64 ブリッジ" />
+    <img src="https://img.shields.io/badge/%E4%B8%8B%E8%BC%89-macOS%20ARM64%20%E6%A9%8B%E6%8E%A5%E5%99%A8-black?style=for-the-badge&logo=apple" alt="下載 macOS ARM64 橋接器" />
   </a>
   <a href="https://github.com/gty5678/mosaic/releases/download/v1.0/firefox.zip">
-    <img src="https://img.shields.io/badge/%E3%83%80%E3%82%A6%E3%83%B3%E3%83%AD%E3%83%BC%E3%83%89-Firefox%20%E3%83%96%E3%83%A9%E3%82%A6%E3%82%B6%E6%8B%A1%E5%BC%B5-orange?style=for-the-badge&logo=firefoxbrowser" alt="ダウンロード Firefox ブラウザ拡張" />
+    <img src="https://img.shields.io/badge/%E4%B8%8B%E8%BC%89-Firefox%20%E7%80%8F%E8%A6%BD%E5%99%A8%E6%93%B4%E5%85%85%E5%8A%9F%E8%83%BD-orange?style=for-the-badge&logo=firefoxbrowser" alt="下載 Firefox 瀏覽器擴充功能" />
   </a>
   <a href="https://github.com/gty5678/mosaic/releases/download/v1.0/chrome.zip">
-    <img src="https://img.shields.io/badge/%E3%83%80%E3%82%A6%E3%83%B3%E3%83%AD%E3%83%BC%E3%83%89-Chrome%20%2F%20Edge%20%E3%83%96%E3%83%A9%E3%82%A6%E3%82%B6%E6%8B%A1%E5%BC%B5-blue?style=for-the-badge&logo=googlechrome" alt="ダウンロード Chrome / Edge ブラウザ拡張" />
+    <img src="https://img.shields.io/badge/%E4%B8%8B%E8%BC%89-Chrome%20%2F%20Edge%20%E7%80%8F%E8%A6%BD%E5%99%A8%E6%93%B4%E5%85%85%E5%8A%9F%E8%83%BD-blue?style=for-the-badge&logo=googlechrome" alt="下載 Chrome / Edge 瀏覽器擴充功能" />
   </a>
 </div>
 
-### 使い方
+### 使用說明
 
-👉 [オンラインドキュメント：使い方](https://gty5678.github.io/darkeye/usage/#_3)
+👉 [線上文件：使用](https://gty5678.github.io/darkeye/usage/#_3)
 
-### バージョンと更新
+### 版本與更新
 
-👉 [FAQ：更新と移行](https://gty5678.github.io/darkeye/faq/)
+👉 [常見問題：更新與遷移](https://gty5678.github.io/darkeye/faq/)
 
-設定から**ソフト本体**を自動更新できます。ソフト自体は自動更新されませんが、**拡張機能**はソフトの `extensions` フォルダで更新されるため、ブラウザで**手動で再読み込み**が必要です。拡張機能は [Releases][link-releases] から手動でダウンロードすることもできます。
+設定中可自動更新**軟體本體**；軟體不會自動更新，但是**外掛**會在軟體 `extensions` 目錄更新，需要**手動到瀏覽器重新載入**。外掛另外可在 [Releases][link-releases] 手動下載。
 
-バージョン移行時は**ブラウザ拡張の更新**にご注意ください。クローラーはサイト側の都合ですぐ失効することがあり、フィードバックを受けて手作業で保守します。プロキシの問題はソフト側では解決しません。対象サイトがブラウザで開ければ、通常は取得できます。
+遷移版本時請**更新瀏覽器擴充功能**。抓取器可能因站點變更而很快失效，並會依據回饋人工維護；代理問題無法由軟體解決。只要目標站點能在瀏覽器中開啟，通常即可抓取。
 
 ---
 
 <a id="compliance"></a>
 
-## 適法利用に関する声明
+## 合法合規使用聲明
 
-- 本ツールは、利用者が法令に基づき保有している、利用許諾を得ている、または適法に処理可能なデータおよびメタ情報の管理にのみ使用してください。
-- 利用にあたっては、各国の現行法令および関連規定を遵守してください。
-- 違法な取得、権利侵害となる配布、サイトのアクセス制御回避、無断での他者データ処理などへの利用を禁止します。
-- サードパーティサイトのコンテンツ、API、アクセスルールは各プラットフォームの利用規約に従い、利用者自身で権限範囲を確認のうえ責任を負ってください。
+- 本工具僅用於管理使用者依法擁有、已獲授權或可合法處理的資料與中繼資訊。
+- 使用本工具時，請遵守各國現行法律法規及相關規定。
+- 嚴禁將本工具用於非法抓取、侵權傳播、繞過網站存取控制、未經授權處理他人資料等行為。
+- 第三方網站內容、介面與存取規則以其平台條款為準，使用者應自行確認並承擔相應合規責任。
 
 ---
 
 <a id="features"></a>
 
-## DarkEye を選ぶ理由
+## 為什麼選擇 DarkEye？
 
-- 実物の DVD を並べるような感覚で、仮想コレクションを楽しめます。
-- 自由に構成できるワークスペースで、編集・検索・閲覧を切り替えられます。
-- 作品や女優などを軸に分析でき、関連する画面が連動します。
-- macOS と Windows に対応しています。
-- スクレイピング、翻訳、超解像処理、動画を開く機能を自由に組み合わせられます。
-- 上級ユーザーはデータを深く掘り下げられます。
-- データベースはすべてローカルに保存され、データは利用者自身が所有します。
-- 標準のインポート・エクスポートに対応し、ほかの管理ソフトから簡単に移行できます。
+- 擬物化的 DVD 陳列，讓你像收藏實體 DVD 一樣整理虛擬收藏。
+- 自由配置工作區，在編輯、搜尋與瀏覽功能之間切換。
+- 以作品、女優等為核心進行分析，相關頁面可連動。
+- 支援 macOS 與 Windows。
+- 刮削、翻譯、超解析度與開啟影片等功能可自由組合。
+- 為資深使用者提供深入探索資料的體驗。
+- 資料庫完全儲存在本機，所有資料皆由使用者擁有。
+- 支援標準匯入與匯出，方便從其他管理軟體移轉。
 
 ---
 
 <a id="migration"></a>
 
-## 移行とインポート
+## 遷移與匯入
 
-### mdcz プロジェクトの NFO インポート
+### mdcz 專案 NFO 匯入
 
-[mdcz](https://github.com/ShotHeadman/mdcz) が出力した NFO のインポートに対応しています。
+已支援 [mdcz](https://github.com/ShotHeadman/mdcz) 產出的 NFO 匯入。
 
-👉 [オンラインドキュメント：mdcz NFO](https://gty5678.github.io/darkeye/usage/#mdcz-nfo)
+👉 [線上文件：mdcz NFO](https://gty5678.github.io/darkeye/usage/#mdcz-nfo)
 
-### Jvedio からのデータ移行
+### Jvedio 遷移資料
 
-👉 [オンラインドキュメント：Jvedio](https://gty5678.github.io/darkeye/usage/#jvedio)
+👉 [線上文件：Jvedio](https://gty5678.github.io/darkeye/usage/#jvedio)
 
 ---
 
 <a id="privacy"></a>
 
-## プライバシーとデータ
+## 隱私與資料
 
-- **データと通信**：ポータブルモードのデータ保存先は `portable.ini` で指定します。Windows 版はルートの共有 `data/`、macOS 版は `.app` の外の `data/` を使用します。インストーラー版は OS のユーザーデータフォルダを使用し、実際のパスはソフトの設定で確認できます。ポータブル版の移行時はデータフォルダと `portable.ini` を保持してください。詳細は [Windows リリースガイド（中国語）](docs/windows-packaging.md) と [macOS 利用・パッケージガイド（中国語）](docs/macos-packaging.md) を参照してください。ローカル資料を第三者へ自動送信することはありません。通信は主にスクレイピングとリソース取得、任意の更新ダウンロード（Cloudflare R2）、翻訳（Google または設定した LLM API）などで発生します。サードパーティサービスは利用者が任意で有効化し、適法性の確認責任を負います。
+- **資料與連線**：便攜模式資料由 `portable.ini` 指定：Windows 便攜包使用根目錄共用的 `data/`，macOS 便攜包使用 `.app` 外的 `data/`。安裝版使用系統使用者資料目錄，實際路徑可在軟體設定中查看。遷移便攜版時請保留資料目錄與 `portable.ini`；詳情見 [Windows 發布說明](docs/windows-packaging.md) 和 [macOS 使用與打包說明](docs/macos-packaging.md)。不會主動向第三方上傳你的本機資料；連線主要來自刮削與資源拉取，以及選用的更新下載（Cloudflare R2）、翻譯（Google 或你自備的 LLM API）等。第三方服務由使用者自主啟用並自行承擔合規責任。
 
 
 ---
 
 <a id="screenshots"></a>
 
-## 画面プレビュー
+## 介面預覽
 
-### 実物風 DVD
+### 擬物化 DVD
 
-![コレクション](docs/assets/dvd.jpg)
+![收藏](docs/assets/dvd.jpg)
 
 ![展開](docs/assets/dvd2.jpg)
 
 ![女優](docs/assets/actress.jpg)
 
-### フォースレイアウト・グラフ
+### 力導向圖
 
-![フォースレイアウト・グラフ](docs/assets/directforceview.jpg)
+![力導向圖](docs/assets/directforceview.jpg)
 
-### 分析チャート
+### 分析圖表
 
-![チャート](docs/assets/chart.jpg)
+![圖表](docs/assets/chart.jpg)
 
-### 複数作品（瀑布流）
+### 多作品瀑布流
 
-![複数作品](docs/assets/mutiwork.jpg)
+![多作品](docs/assets/mutiwork.jpg)
 
-### 編集画面
+### 編輯介面
 
-![編集画面](docs/assets/edit.jpg)
+![編輯介面](docs/assets/edit.jpg)
 
-### ブラウザ拡張（サイト例）
+### 瀏覽器擴充功能（站點範例）
 
-拡張を開くとローカルアプリと連携し、「追加」をクリックするとクローラーが動いてローカルに取り込みます。画面上の「お気に入り／収録」などの機能は、本機のソフトと接続しているときのみ利用できます。
+開啟擴充功能後，它會與本機應用程式連線；點擊「新增」即可啟動抓取器並匯入本機。頁面上的「收藏／收錄」等功能僅在連接本機軟體時可用。
 
-![ブラウザ拡張の連携例](docs/assets/capture.JPG)
+![瀏覽器擴充功能連動範例](docs/assets/capture.JPG)
 
 ---
 
 <a id="crawler"></a>
 
-## スクレイピングについて
+## 抓取說明
 
-現在のスクレイピングでは、作品について公開日、監督、中日タイトルとあらすじ、女優・男優（該当時）、タグ、カバー、再生時間、メーカー、レーベル、シリーズ、スチルなどの取得を試みます。
+目前抓取會嘗試取得作品的發布日期、導演、中日標題與簡介、女優和男優（如適用）、標籤、封面、片長、廠商、廠牌、系列、劇照等資訊。
 
-女優情報は、アイコン、生年月日、デビュー日、スリーサイズ、身長・カップ、旧名などを主に取得します（旧名の更新ルートは未実装のため、初回に旧名で登録すると不整合が発生する場合があります）。
+女優資訊主要會取得頭像、出生日期、出道日期、三圍、身高與罩杯、曾用名等（曾用名的更新路徑尚未實作，因此首次以舊名登記時可能出現不一致）。
 
-初回取得時には、対象サイトのアクセス方針により検証や制限が表示される場合があります。継続可否はサイト規則と利用者のアクセス権限に依存します。
+首次抓取時，目標站點可能會依其存取政策顯示驗證或限制。是否能繼續取決於站點規則及使用者的存取權限。
 
-現在は複数の公開データサイトに対応しています。実際に利用可能なサイトは、バージョンと対象サイト側の方針により変動するため、最新のオンラインドキュメントを参照してください。
+目前支援多個公開資料站點。實際可用站點會隨版本和目標站點政策變化，請以最新線上文件為準。
 
 ---
 
 <a id="development"></a>
 
-## 開発と技術
+## 開發與技術
 
-主な技術は C++20 / Qt 6、SQLite、ローカル HTTP API とブラウザ拡張の協調、および QRhi による力指向グラフのレンダリングです。
+主要技術以 C++20 / Qt 6、SQLite、本機 HTTP API 與瀏覽器擴充功能協同，並含 QRhi 力導向圖渲染。
 
-開発する場合は、まず以下のドキュメントを読み、ソフトを起動してください。
+若想開發，請先閱讀以下文件，將軟體執行起來。
 
-👉 [開発ドキュメント](https://gty5678.github.io/darkeye/development/)
+👉 [開發文件](https://gty5678.github.io/darkeye/development/)
 
-Windows x64 のインストーラー版とポータブル版の作成手順は [Windows パッケージガイド（中国語）](docs/windows-packaging.md) を参照してください。
+Windows x64 安裝版與便攜版的產生步驟，請參閱 [Windows 打包與發布](docs/windows-packaging.md)。
 
-macOS（Apple Silicon）の依存ツール、Qt/vcpkg 設定、ビルド・起動コマンド、ポータブル ZIP とインストーラー PKG の作成手順は [macOS ビルド・実行・パッケージガイド（中国語）](docs/macos-packaging.md) を参照してください。ローカル環境を構築済みの場合は、ドキュメントの第 0 節のコマンドをそのまま使用できます。
+macOS（Apple Silicon）所需工具、Qt/vcpkg 設定、編譯與啟動命令，以及便攜 ZIP 與安裝 PKG 的產生步驟，請參閱 [macOS 安裝依賴、編譯、執行與打包](docs/macos-packaging.md)。已有本機環境可直接使用文件第 0 節的命令。
 
 ---
 
 <a id="community"></a>
 
-## コミュニティ
+## 社群
 
-質問やアイデアは Discord へ：[参加する][link-discord]
+有問題或想法？歡迎加入 Discord：[加入社群][link-discord]
 
-- **サポート**：ドキュメントで分からない点はお気軽に。内容は順次更新しています。
-- **進捗**：新機能・開発状況・プレリリースはまず Discord で共有します。
-- **参加**：ロードマップに影響したい方も、ぜひ議論に参加してください。
+- **新手支援**：文件閱讀中有疑問歡迎提問；線上文件持續完善中。
+- **提前獲知進展**：新功能、開發進展與預釋出版本會先在 Discord 討論。
+- **參與方向**：想影響 roadmap，歡迎來討論。
 
 ---
 
 <a id="references"></a>
 
-## 参考プロジェクト
+## 參考專案
 
-- [mdcz](https://github.com/ShotHeadman/mdcz)（移行互換の参考）
-- [Jvedio](https://github.com/hitchao/Jvedio)（移行互換の参考）
-- [JavSP](https://github.com/Yuukiy/JavSP)（サイト対応の参考）
-- [JAV-JHS](https://sleazyfork.org/zh-CN/scripts/558525-jav-jhs)（情報整理の参考）
-- [JAV_MovieManager](https://github.com/4evergaeul/JAV_MovieManager)（メディア管理の操作性の参考）
+- [mdcz](https://github.com/ShotHeadman/mdcz)（遷移相容參考）
+- [Jvedio](https://github.com/hitchao/Jvedio)（遷移相容參考）
+- [JavSP](https://github.com/Yuukiy/JavSP)（站點適配思路參考）
+- [JAV-JHS](https://sleazyfork.org/zh-CN/scripts/558525-jav-jhs)（資訊整理思路參考）
+- [JAV_MovieManager](https://github.com/4evergaeul/JAV_MovieManager)（媒體管理互動參考）
 - [stash](https://github.com/stashapp/stash)
 - [AMMDS](https://github.com/QYG2297248353/AMMDS-Docker)
 - [mdc-ng](https://github.com/mdc-ng/mdc-ng)
@@ -263,13 +262,12 @@ macOS（Apple Silicon）の依存ツール、Qt/vcpkg 設定、ビルド・起�
 
 <a id="license"></a>
 
-## ライセンス
+## 授權
 
-本プロジェクトは [GNU General Public License v3.0](LICENSE) の下で提供されます。
+本專案依 [GNU General Public License v3.0](LICENSE) 授權釋出。
 
 ---
-
-## コントリビューター
+## 貢獻者
 
 <a href="https://github.com/gty5678/darkeye/graphs/contributors">
   <img src="https://contrib.rocks/image?repo=gty5678/darkeye" alt="Contributors" width="500" />
@@ -277,13 +275,13 @@ macOS（Apple Silicon）の依存ツール、Qt/vcpkg 設定、ビルド・起�
 
 ---
 
-<div align="center" style="color: gray;">DarkEye — ローカル資料の本棚を、安全に管理。</div>
+<div align="center" style="color: gray;">DarkEye — 本機資料書架，安全自管。</div>
 
 <!-- Badge images -->
 
 [badge-readme-zh-CN]: https://img.shields.io/badge/README%20%C2%B7%20%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-555555?style=for-the-badge
-[badge-readme-zh-TW]: https://img.shields.io/badge/README%20%C2%B7%20%E7%B9%81%E9%AB%94%E4%B8%AD%E6%96%87-555555?style=for-the-badge
-[badge-readme-ja]: https://img.shields.io/badge/README%20%C2%B7%20%E6%97%A5%E6%9C%AC%E8%AA%9E-2ea44f?style=for-the-badge
+[badge-readme-zh-TW]: https://img.shields.io/badge/README%20%C2%B7%20%E7%B9%81%E9%AB%94%E4%B8%AD%E6%96%87-2ea44f?style=for-the-badge
+[badge-readme-ja]: https://img.shields.io/badge/README%20%C2%B7%20%E6%97%A5%E6%9C%AC%E8%AA%9E-555555?style=for-the-badge
 [badge-readme-ko]: https://img.shields.io/badge/README%20%C2%B7%20%ED%95%9C%EA%B5%AD%EC%96%B4-555555?style=for-the-badge
 [badge-qt]: https://img.shields.io/badge/Qt-6.12.0-41CD52?logo=qt&logoColor=white
 [badge-cpp]: https://img.shields.io/badge/C%2B%2B-20-00599C?logo=cplusplus

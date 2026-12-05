@@ -9,6 +9,7 @@
 #include "services/CrawlerPersistenceService.h"
 #include "services/ActressSyncService.h"
 
+#include <QElapsedTimer>
 #include <QFlags>
 #include <QMainWindow>
 #include <QMap>
@@ -57,6 +58,7 @@ public:
     void setLocalApiServer(LocalApiServer &api);
 
 protected:
+    bool eventFilter(QObject *watched, QEvent *event) override;
 #ifdef Q_OS_WIN
     bool event(QEvent *event) override;
 #endif
@@ -150,6 +152,7 @@ private:
     WorkFilter *m_workFilter = nullptr;
     WorkspaceSearch *m_globalSearch = nullptr;
     QActionGroup *m_shortcutActions = nullptr;
+    QElapsedTimer m_navigationPrefix;
     QPointer<ShelfPage> m_shelfPage;
     QPointer<ForceDirectPage> m_localGraphPage;
     QPointer<QWidget> m_localGraphSource;

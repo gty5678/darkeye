@@ -420,8 +420,8 @@
         <translation>JSON 설정 파일 위치 보기</translation>
     </message>
     <message>
-        <source>在文件管理器中选中 actress_nav_buttons.json；其他系统则打开其所在文件夹</source>
-        <translation>파일 관리자에서 actress_nav_buttons.json 보기(지원하지 않는 환경에서는 상위 폴더 열기)</translation>
+        <source>在文件管理器中选中 %1；其他系统则打开其所在文件夹</source>
+        <translation>파일 관리자에서 %1 보기(지원하지 않는 환경에서는 상위 폴더 열기)</translation>
     </message>
     <message>
         <source>日期未知</source>
@@ -1146,6 +1146,10 @@
     <message>
         <source>随机顺序</source>
         <translation>무작위 순서</translation>
+    </message>
+    <message>
+        <source>公共库出演次数降序</source>
+        <translation>공용 라이브러리 출연 횟수순</translation>
     </message>
     <message>
         <source>添加逆序</source>
@@ -2518,12 +2522,12 @@
         <translation>Minnano AV에서 정보를 수집해 양식에 입력합니다. 직접 저장해야 합니다</translation>
     </message>
     <message>
-        <source>补全中文名(翻译)</source>
-        <translation>누락된 중국어 이름 번역</translation>
+        <source>补全名字（翻译）</source>
+        <translation>이름 자동 번역으로 채우기</translation>
     </message>
     <message>
-        <source>覆盖翻译中文名</source>
-        <translation>중국어 이름을 번역해 덮어쓰기</translation>
+        <source>覆盖翻译名字</source>
+        <translation>이름을 번역해 덮어쓰기</translation>
     </message>
     <message>
         <source>跳转手动选择(需手动提交)</source>
@@ -2546,16 +2550,48 @@
         <translation>여배우 정보 수집을 시작할 수 없습니다. 일본어 이름을 확인하거나 나중에 다시 시도하세요</translation>
     </message>
     <message>
-        <source>确定删除当前女优？存在关联作品时无法删除。</source>
-        <translation>현재 여배우를 삭제할까요? 연결된 작품이 있으면 삭제할 수 없습니다.</translation>
+        <source>重定向男优</source>
+        <translation>남자 배우 통합</translation>
+    </message>
+    <message>
+        <source>当前男优的已保存姓名将追加为别名，关联作品将转给保留的男优。当前男优的其余资料和头像将删除。</source>
+        <translation>현재 배우의 저장된 이름을 별칭으로 추가하고 연결된 작품을 유지할 배우에게 옮깁니다. 현재 배우의 나머지 정보와 프로필 이미지는 삭제됩니다.</translation>
+    </message>
+    <message>
+        <source>请选择两位不同且存在的男优进行重定向。</source>
+        <translation>통합할 서로 다른 기존 남자 배우 두 명을 선택하세요.</translation>
+    </message>
+    <message>
+        <source>男优重定向完成</source>
+        <translation>남자 배우 통합이 완료되었습니다</translation>
+    </message>
+    <message>
+        <source>移除男优</source>
+        <translation>남자 배우 삭제</translation>
+    </message>
+    <message>
+        <source>确定删除当前人物的资料和头像？</source>
+        <translation>현재 인물의 정보와 프로필 이미지를 삭제하시겠습니까?</translation>
+    </message>
+    <message>
+        <source>该人物已关联作品，暂时无法删除。</source>
+        <translation>작품에 연결된 인물은 현재 삭제할 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>人物资料已删除，但无法删除头像文件。</source>
+        <translation>인물 정보는 삭제했지만 프로필 이미지 파일을 삭제할 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>男优已删除</source>
+        <translation>남자 배우를 삭제했습니다</translation>
     </message>
     <message>
         <source>女优已删除</source>
         <translation>여배우를 삭제했습니다</translation>
     </message>
     <message>
-        <source>中文名翻译失败：%1</source>
-        <translation>중국어 이름 번역 실패: %1</translation>
+        <source>名字翻译失败：%1</source>
+        <translation>이름 번역 실패: %1</translation>
     </message>
     <message>
         <source>当前没有正在编辑的女优</source>
@@ -2570,20 +2606,20 @@
         <translation>수집 결과가 비어 있습니다</translation>
     </message>
     <message>
-        <source>没有需要翻译的中文名</source>
-        <translation>번역할 중국어 이름이 없습니다</translation>
+        <source>没有需要翻译的名字</source>
+        <translation>번역할 이름이 없습니다</translation>
     </message>
     <message>
-        <source>中文名翻译中…</source>
-        <translation>중국어 이름으로 번역 중…</translation>
+        <source>名字翻译中…</source>
+        <translation>이름 번역 중…</translation>
     </message>
     <message>
         <source>覆盖翻译中…</source>
         <translation>번역하여 덮어쓰는 중…</translation>
     </message>
     <message>
-        <source>中文名翻译完成：已回填 %1 条，请核对后提交修改</source>
-        <translation>중국어 이름 번역을 완료해 %1개를 입력했습니다. 확인 후 변경 사항을 적용하세요</translation>
+        <source>名字翻译完成：已回填 %1 条，请核对后提交修改</source>
+        <translation>이름 %1개를 번역해 입력했습니다. 확인 후 변경 사항을 저장하세요</translation>
     </message>
     <message>
         <source>无法读取文件：%1</source>

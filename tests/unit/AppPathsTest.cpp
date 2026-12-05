@@ -403,8 +403,15 @@ void AppPathsTest::createsEveryRuntimeDirectory()
     QCOMPARE(actressNavigation.first().toObject().value(QStringLiteral("url")).toString(),
              QStringLiteral("https://www.google.com/search?q={jp_name}"));
 
+    const QJsonArray actorNavigation = readNavigationExample(QStringLiteral("actor_nav_buttons.json"));
+    QCOMPARE(actorNavigation.size(), 1);
+    QCOMPARE(actorNavigation.first().toObject().value(QStringLiteral("url")).toString(),
+             QStringLiteral("https://www.google.com/search?q={jp_name}"));
+    QCOMPARE(actorNavigation.first().toObject().value(QStringLiteral("quote")).toArray(),
+             QJsonArray{QStringLiteral("jp_name")});
+
     // 用户自定义的导航配置不可被后续启动覆盖。
-    QFile customFile(paths.crawlerNavButtonsFile());
+    QFile customFile(paths.actorNavButtonsFile());
     QVERIFY(customFile.open(QIODevice::WriteOnly | QIODevice::Truncate));
     QVERIFY(customFile.write("[]") == 2);
     customFile.close();

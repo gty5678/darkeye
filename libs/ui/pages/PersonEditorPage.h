@@ -23,6 +23,7 @@ namespace darkeye
 
 class ThemeService;
 class ImageDropWidget;
+class LlmTranslationService;
 class WikiTextEdit;
 namespace myads { class WorkspaceWidget; }
 
@@ -39,6 +40,7 @@ public:
     void setInitialPerson(PersonKind kind, qint64 personId);
     bool loadPerson(PersonKind kind, qint64 personId);
     bool savePerson();
+    void refreshRedirectedActor(qint64 actorId);
     [[nodiscard]] qint64 personId() const noexcept;
 
 signals:
@@ -48,26 +50,31 @@ signals:
     void namesChanged();
     void personViewRequested(PersonKind kind, qint64 personId);
     void personDeleted(PersonKind kind, qint64 personId);
+    void actorRedirected(qint64 sourceId, qint64 targetId);
     void closeRequested();
 
 protected:
     virtual void buildEditorActions() {}
     ThemeService &themeService() const noexcept { return m_themes; }
+    const PersonRepository &personRepository() const noexcept { return m_repository; }
     void closeEvent(QCloseEvent *event) override;
-    void addActressExternalLinksPanel(QWidget *panel);
+    void addExternalLinksPanel(QString configFile, const QString &testIdPrefix);
+    void addNameTranslationActions(const QString &testIdPrefix);
     void configureAvatar(const QString &purpose, const QString &placeholder);
     void setAvatarImagePath(const QString &path);
     void applyActressCaptureFields(const QJsonObject &capture);
     void addActionButton(QWidget *widget);
     void setCancelButtonVisible(bool visible);
-    bool deleteCurrentPerson(QString *errorMessage = nullptr);
+    void confirmPersonDeletion(const QString &title);
+    void redirectCurrentActor(qint64 targetId);
     [[nodiscard]] QString primaryJapaneseName() const;
     [[nodiscard]] QString primaryChineseName() const;
-    [[nodiscard]] QList<QString> japaneseNames() const;
-    [[nodiscard]] QList<QString> chineseNames() const;
-    void replaceChineseNames(const QList<QString> &translations, bool overwrite);
-
 private:
+    void translateNames(bool overwrite);
+    void translateNextName();
+    void resetNameTranslation();
+    void applyNameTranslations(const QList<QString> &translations, bool overwrite);
+
     void lazyLoad() override;
     void buildUi();
     void initializeLayoutPersistence();
@@ -79,6 +86,8 @@ private:
     [[nodiscard]] PersonDetails editorDetails() const;
     void updateDirtyState();
     void resetDirtyState();
+    void clearRemovedPerson();
+    bool removeStoredAvatar(const QString &path, const QString &retainedPath = {});
     void setDirtyStyle(QWidget *widget, bool dirty);
     void addNameRow(const PersonName &name = {});
     void removeSelectedNameRows();
@@ -117,6 +126,16 @@ private:
     QVBoxLayout *m_actionsLayout = nullptr;
     QPushButton *m_saveButton = nullptr;
     QPushButton *m_cancelButton = nullptr;
+    int m_localNameColumn = 0;
+    QString m_nameTranslationLanguage = QStringLiteral("zh-CN");
+    LlmTranslationService *m_nameTranslator = nullptr;
+    QPushButton *m_translateMissingButton = nullptr;
+    QPushButton *m_translateOverwriteButton = nullptr;
+    QList<QString> m_nameTranslations;
+    QList<int> m_translationRows;
+    qsizetype m_translationCursor = 0;
+    quint64 m_translationRequestId = 0;
+    bool m_translationOverwrite = false;
 };
 
 } // namespace darkeye

@@ -253,6 +253,7 @@ QString Paths::privateBackupDirectory() const { return configuredPath(QStringLit
 QString Paths::shortcutsFile() const { return QDir(dataDirectory()).filePath(QStringLiteral("shortcuts.json")); }
 QString Paths::crawlerNavButtonsFile() const { return QDir(dataDirectory()).filePath(QStringLiteral("crawler_nav_buttons.json")); }
 QString Paths::actressNavButtonsFile() const { return QDir(dataDirectory()).filePath(QStringLiteral("actress_nav_buttons.json")); }
+QString Paths::actorNavButtonsFile() const { return QDir(dataDirectory()).filePath(QStringLiteral("actor_nav_buttons.json")); }
 QString Paths::addWorkWorkspaceLayoutFile() const { return QDir(dataDirectory()).filePath(QStringLiteral("add_work_workspace_layout.json")); }
 QString Paths::tagManagementWorkspaceLayoutFile() const
 {
@@ -305,14 +306,16 @@ bool Paths::ensureRuntimeDirectories(QString *errorMessage) const
              {QStringLiteral("url"), QStringLiteral("https://www.google.com/search?q={serial}")},
              {QStringLiteral("description"), QStringLiteral("按作品番号搜索")}}, errorMessage))
         return false;
-    if (!createNavigationExampleIfMissing(
-            actressNavButtonsFile(),
+    const auto createPersonNavigation = [errorMessage](const QString &path, const QString &description) {
+        return createNavigationExampleIfMissing(
+            path,
             {{QStringLiteral("name"), QStringLiteral("Google 搜索")},
              {QStringLiteral("url"), QStringLiteral("https://www.google.com/search?q={jp_name}")},
              {QStringLiteral("quote"), QJsonArray{QStringLiteral("jp_name")}},
-             {QStringLiteral("description"), QStringLiteral("按女优日文名搜索")}}, errorMessage))
-        return false;
-    return true;
+             {QStringLiteral("description"), description}}, errorMessage);
+    };
+    return createPersonNavigation(actressNavButtonsFile(), QStringLiteral("按女优日文名搜索"))
+        && createPersonNavigation(actorNavButtonsFile(), QStringLiteral("按男优日文名搜索"));
 }
 
 } // namespace darkeye::settings

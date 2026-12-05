@@ -75,6 +75,17 @@ namespace darkeye
 {
 namespace
 {
+
+void replaceActorId(QList<qint64> &ids, qint64 sourceId, qint64 targetId)
+{
+    const qsizetype sourceIndex = ids.indexOf(sourceId);
+    if (sourceIndex < 0)
+        return;
+    if (ids.contains(targetId))
+        ids.removeAt(sourceIndex);
+    else
+        ids[sourceIndex] = targetId;
+}
 constexpr int kFormControlMinimumHeight = 32;
 constexpr int kBasicPaneMinimumHeight = 360;
 
@@ -906,6 +917,8 @@ void AddWorkTabPage3::loadWorkAsync(qint64 workId)
         refreshAssociations();
 
     const quint64 requestSequence = ++m_loadRequestSequence;
+    m_loadingWorkAsync = true;
+    m_actorRedirectsDuringLoad.clear();
     const QString databasePath = m_database.databaseName();
     QPointer<AddWorkTabPage3> target(this);
     QThreadPool::globalInstance()->start(
@@ -935,6 +948,8 @@ void AddWorkTabPage3::applyLoadedWork(std::optional<WorkDetails> details, QStrin
 {
     if (requestSequence != m_loadRequestSequence)
         return;
+    m_loadingWorkAsync = false;
+    const auto actorRedirects = std::exchange(m_actorRedirectsDuringLoad, {});
     if (!details.has_value())
     {
         Toast::showError(window(),
@@ -953,6 +968,8 @@ void AddWorkTabPage3::applyLoadedWork(std::optional<WorkDetails> details, QStrin
     QList<qint64> actorIds;
     for (const WorkPersonReference &person : details->actors)
         actorIds.append(person.id);
+    for (const auto &[sourceId, targetId] : actorRedirects)
+        replaceActorId(actorIds, sourceId, targetId);
     QList<qint64> tagIds;
     for (const TagOption &tag : details->tags)
         tagIds.append(tag.id);
@@ -964,6 +981,23 @@ void AddWorkTabPage3::applyLoadedWork(std::optional<WorkDetails> details, QStrin
     m_loadedTagIds = tagIds;
     m_loadingEditor = false;
     m_serialNumber->setReadOnly(false);
+    updateEditorActions();
+}
+
+void AddWorkTabPage3::applyActorRedirect(qint64 sourceId, qint64 targetId)
+{
+    if (!isInitialized())
+        return;
+    if (m_loadingWorkAsync)
+        m_actorRedirectsDuringLoad.append({sourceId, targetId});
+    auto selected = m_actors->selectedIds();
+    replaceActorId(selected, sourceId, targetId);
+    replaceActorId(m_loadedActorIds, sourceId, targetId);
+    if (selected != m_actors->selectedIds())
+    {
+        refreshAssociations();
+        m_actors->setSelectedIds(selected);
+    }
     updateEditorActions();
 }
 

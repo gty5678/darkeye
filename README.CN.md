@@ -7,9 +7,9 @@
   <p>一个纯本地的个人媒体资料库、元数据编辑器、关系分析器和归档浏览器。</p>
   <br />
 
-[![README · 日本語][badge-readme-ja]](README.md)
+[![README · 繁體中文][badge-readme-zh-TW]](README.md)
+[![README · 日本語][badge-readme-ja]](README.ja.md)
 [![README · 简体中文][badge-readme-zh-CN]](README.CN.md)
-[![README · 繁體中文][badge-readme-zh-TW]](README.zh-TW.md)
 [![README · 한국어][badge-readme-ko]](README.ko.md)
 
 ![Qt 6.12.0][badge-qt]

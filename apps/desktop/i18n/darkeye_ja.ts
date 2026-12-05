@@ -420,8 +420,8 @@
         <translation>JSON 設定ファイルの場所を表示</translation>
     </message>
     <message>
-        <source>在文件管理器中选中 actress_nav_buttons.json；其他系统则打开其所在文件夹</source>
-        <translation>ファイルマネージャーで actress_nav_buttons.json を表示（非対応の環境では親フォルダーを開きます）</translation>
+        <source>在文件管理器中选中 %1；其他系统则打开其所在文件夹</source>
+        <translation>ファイルマネージャーで %1 を表示（非対応の環境では親フォルダーを開きます）</translation>
     </message>
     <message>
         <source>日期未知</source>
@@ -1146,6 +1146,10 @@
     <message>
         <source>随机顺序</source>
         <translation>ランダム順</translation>
+    </message>
+    <message>
+        <source>公共库出演次数降序</source>
+        <translation>公開庫の出演数が多い順</translation>
     </message>
     <message>
         <source>添加逆序</source>
@@ -2518,12 +2522,12 @@
         <translation>Minnano AV から情報を取得してフォームに入力します。手動で保存してください</translation>
     </message>
     <message>
-        <source>补全中文名(翻译)</source>
-        <translation>未入力の中国語名を翻訳</translation>
+        <source>补全名字（翻译）</source>
+        <translation>名前を翻訳して補完</translation>
     </message>
     <message>
-        <source>覆盖翻译中文名</source>
-        <translation>翻訳して中国語名を上書き</translation>
+        <source>覆盖翻译名字</source>
+        <translation>名前を翻訳して上書き</translation>
     </message>
     <message>
         <source>跳转手动选择(需手动提交)</source>
@@ -2546,16 +2550,48 @@
         <translation>女優情報の取得を開始できません。日本語名を確認するか、後でもう一度お試しください</translation>
     </message>
     <message>
-        <source>确定删除当前女优？存在关联作品时无法删除。</source>
-        <translation>この女優を削除しますか？関連作品がある場合は削除できません。</translation>
+        <source>重定向男优</source>
+        <translation>男優を統合</translation>
+    </message>
+    <message>
+        <source>当前男优的已保存姓名将追加为别名，关联作品将转给保留的男优。当前男优的其余资料和头像将删除。</source>
+        <translation>現在の男優の保存済みの名前を別名として追加し、関連作品を残す男優に移します。現在の男優のその他の情報とプロフィール画像は削除されます。</translation>
+    </message>
+    <message>
+        <source>请选择两位不同且存在的男优进行重定向。</source>
+        <translation>統合するには、登録済みの異なる男優を2人選択してください。</translation>
+    </message>
+    <message>
+        <source>男优重定向完成</source>
+        <translation>男優の統合が完了しました</translation>
+    </message>
+    <message>
+        <source>移除男优</source>
+        <translation>男優を削除</translation>
+    </message>
+    <message>
+        <source>确定删除当前人物的资料和头像？</source>
+        <translation>この人物の情報とプロフィール画像を削除しますか？</translation>
+    </message>
+    <message>
+        <source>该人物已关联作品，暂时无法删除。</source>
+        <translation>この人物は作品に関連付けられているため、現在は削除できません。</translation>
+    </message>
+    <message>
+        <source>人物资料已删除，但无法删除头像文件。</source>
+        <translation>人物情報は削除されましたが、プロフィール画像のファイルは削除できませんでした。</translation>
+    </message>
+    <message>
+        <source>男优已删除</source>
+        <translation>男優を削除しました</translation>
     </message>
     <message>
         <source>女优已删除</source>
         <translation>女優を削除しました</translation>
     </message>
     <message>
-        <source>中文名翻译失败：%1</source>
-        <translation>中国語名の翻訳に失敗しました：%1</translation>
+        <source>名字翻译失败：%1</source>
+        <translation>名前の翻訳に失敗しました：%1</translation>
     </message>
     <message>
         <source>当前没有正在编辑的女优</source>
@@ -2570,20 +2606,20 @@
         <translation>取得結果が空です</translation>
     </message>
     <message>
-        <source>没有需要翻译的中文名</source>
-        <translation>翻訳が必要な中国語名はありません</translation>
+        <source>没有需要翻译的名字</source>
+        <translation>翻訳する名前がありません</translation>
     </message>
     <message>
-        <source>中文名翻译中…</source>
-        <translation>中国語名に翻訳中…</translation>
+        <source>名字翻译中…</source>
+        <translation>名前を翻訳中…</translation>
     </message>
     <message>
         <source>覆盖翻译中…</source>
         <translation>翻訳して上書きしています…</translation>
     </message>
     <message>
-        <source>中文名翻译完成：已回填 %1 条，请核对后提交修改</source>
-        <translation>中国語名の翻訳が完了し、%1 件を入力しました。確認して変更を適用してください</translation>
+        <source>名字翻译完成：已回填 %1 条，请核对后提交修改</source>
+        <translation>名前を %1 件翻訳して入力しました。確認してから変更を保存してください</translation>
     </message>
     <message>
         <source>无法读取文件：%1</source>

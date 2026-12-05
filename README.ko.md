@@ -7,9 +7,9 @@
   <p>로컬에서 모든 데이터를 관리하는 개인 미디어 라이브러리이자 메타데이터 편집기, 관계 분석 도구, 아카이브 탐색기입니다.</p>
   <br />
 
-[![README · 日本語][badge-readme-ja]](README.md)
+[![README · 繁體中文][badge-readme-zh-TW]](README.md)
+[![README · 日本語][badge-readme-ja]](README.ja.md)
 [![README · 简体中文][badge-readme-zh-CN]](README.CN.md)
-[![README · 繁體中文][badge-readme-zh-TW]](README.zh-TW.md)
 [![README · 한국어][badge-readme-ko]](README.ko.md)
 
 ![Qt 6.12.0][badge-qt]

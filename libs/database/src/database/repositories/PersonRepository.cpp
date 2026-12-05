@@ -3,6 +3,7 @@
 
 #include "database/Transaction.h"
 
+#include <QCoreApplication>
 #include <QSqlError>
 #include <QSqlQuery>
 #include <QSet>
@@ -157,6 +158,9 @@ QString sortClause(const darkeye::PersonSearch &search, const QString &table,
         return QStringLiteral(" ORDER BY ROUND(%1.waist * 1.0 / NULLIF(%1.hip, 0), "
                               "2) DESC, %1.%2")
             .arg(table, idColumn);
+    case PersonSortOrder::PublicWorkCountDescending:
+        return QStringLiteral(" ORDER BY COALESCE(public_works.work_count, 0) DESC, %1.%2")
+            .arg(table, idColumn);
     case PersonSortOrder::CreatedDescending:
     default:
         return QStringLiteral(" ORDER BY %1.create_time DESC, %1.%2").arg(table, idColumn);
@@ -268,6 +272,16 @@ QList<PersonSummary> PersonRepository::search(const PersonSearch &search,
         "FROM %1 LEFT JOIN %4 names ON names.%5 = (SELECT primary_name.%5 FROM %4 primary_name "
         "WHERE primary_name.%2=%1.%2 ORDER BY primary_name.name_type DESC, primary_name.%5 LIMIT 1)")
         .arg(entityTable, idColumn, imageColumn, nameTable, nameIdColumn);
+    if (search.sortOrder == PersonSortOrder::PublicWorkCountDescending)
+    {
+        const QString relationTable = actress ? QStringLiteral("work_actress_relation")
+                                              : QStringLiteral("work_actor_relation");
+        sql += QStringLiteral(
+            " LEFT JOIN (SELECT cast_member.%2, COUNT(DISTINCT work.work_id) AS work_count "
+            "FROM %3 cast_member JOIN work ON work.work_id=cast_member.work_id "
+            "WHERE work.is_deleted=0 GROUP BY cast_member.%2) public_works "
+            "ON public_works.%2=%1.%2").arg(entityTable, idColumn, relationTable);
+    }
     sql += clause.sql;
     sql += sortClause(search, entityTable, idColumn, clause.values);
     sql += QStringLiteral(" LIMIT ? OFFSET ?");
@@ -802,6 +816,12 @@ bool PersonRepository::deletePerson(PersonKind kind, qint64 personId, QString *e
     const QString relationTable = actress ? QStringLiteral("work_actress_relation")
                                           : QStringLiteral("work_actor_relation");
     const QString idColumn = actress ? QStringLiteral("actress_id") : QStringLiteral("actor_id");
+    Transaction transaction(m_database);
+    if (!transaction.isActive())
+    {
+        if (errorMessage != nullptr) *errorMessage = transaction.errorString();
+        return false;
+    }
     QSqlQuery references(m_database);
     references.prepare(QStringLiteral("SELECT 1 FROM %1 WHERE %2=? LIMIT 1").arg(relationTable, idColumn));
     references.addBindValue(personId);
@@ -812,15 +832,11 @@ bool PersonRepository::deletePerson(PersonKind kind, qint64 personId, QString *e
     }
     if (references.next())
     {
-        if (errorMessage != nullptr) *errorMessage = QStringLiteral("存在包含该人物的作品，无法删除");
+        if (errorMessage != nullptr)
+            *errorMessage = QCoreApplication::translate("Darkeye", "该人物已关联作品，暂时无法删除。");
         return false;
     }
-    Transaction transaction(m_database);
-    if (!transaction.isActive())
-    {
-        if (errorMessage != nullptr) *errorMessage = transaction.errorString();
-        return false;
-    }
+    references.finish();
     QSqlQuery names(m_database);
     names.prepare(QStringLiteral("DELETE FROM %1_name WHERE %2=?")
                       .arg(actress ? QStringLiteral("actress") : QStringLiteral("actor"), idColumn));
@@ -829,15 +845,78 @@ bool PersonRepository::deletePerson(PersonKind kind, qint64 personId, QString *e
     entity.prepare(QStringLiteral("DELETE FROM %1 WHERE %2=?")
                        .arg(actress ? QStringLiteral("actress") : QStringLiteral("actor"), idColumn));
     entity.addBindValue(personId);
-    if (!names.exec() || !entity.exec() || entity.numRowsAffected() != 1 || !transaction.commit())
+    if (!names.exec() || !entity.exec())
     {
         if (errorMessage != nullptr)
-            *errorMessage = !names.lastError().text().isEmpty() ? names.lastError().text()
-                : (!entity.lastError().text().isEmpty() ? entity.lastError().text()
-                                                        : transaction.errorString());
+            *errorMessage = names.lastError().isValid() ? names.lastError().text() : entity.lastError().text();
+        return false;
+    }
+    if (entity.numRowsAffected() != 1)
+    {
+        if (errorMessage != nullptr) *errorMessage = QStringLiteral("人物不存在");
+        return false;
+    }
+    if (!transaction.commit())
+    {
+        if (errorMessage != nullptr) *errorMessage = transaction.errorString();
         return false;
     }
     return true;
+}
+
+std::optional<ActorRedirectResult> PersonRepository::redirectActor(qint64 sourceId, qint64 targetId,
+                                                                 QString *errorMessage)
+{
+    const auto invalidActors = [errorMessage]() -> std::optional<ActorRedirectResult> {
+        if (errorMessage != nullptr)
+            *errorMessage = QCoreApplication::translate("Darkeye", "请选择两位不同且存在的男优进行重定向。");
+        return std::nullopt;
+    };
+    if (sourceId <= 0 || targetId <= 0 || sourceId == targetId)
+        return invalidActors();
+
+    Transaction transaction(m_database);
+    if (!transaction.isActive())
+    {
+        if (errorMessage != nullptr) *errorMessage = transaction.errorString();
+        return std::nullopt;
+    }
+
+    QSqlQuery query(m_database);
+    if (!bindAndExec(query, QStringLiteral(
+            "SELECT source.image_url, target.image_url FROM actor AS source, actor AS target "
+            "WHERE source.actor_id=? AND target.actor_id=?"), {sourceId, targetId}, errorMessage))
+        return std::nullopt;
+    if (!query.next())
+        return invalidActors();
+    const ActorRedirectResult result{query.value(0).toString(), query.value(1).toString()};
+    query.finish();
+
+    if (!bindAndExec(query, QStringLiteral(
+            "INSERT INTO actor_name(actor_id,name_type,cn,jp,en,kana,zh_tw,ko) "
+            "SELECT ?,0,cn,jp,en,kana,zh_tw,ko FROM actor_name WHERE actor_id=? "
+            "ORDER BY name_type DESC,actor_name_id"), {targetId, sourceId}, errorMessage)
+        || !bindAndExec(query, QStringLiteral(
+            "INSERT INTO work_actor_relation(work_id,actor_id) "
+            "SELECT DISTINCT source.work_id,? FROM work_actor_relation AS source "
+            "WHERE source.actor_id=? AND NOT EXISTS (SELECT 1 FROM work_actor_relation AS target "
+            "WHERE target.work_id=source.work_id AND target.actor_id=?)"),
+            {targetId, sourceId, targetId}, errorMessage)
+        || !bindAndExec(query, QStringLiteral("DELETE FROM work_actor_relation WHERE actor_id=?"),
+                        {sourceId}, errorMessage)
+        || !bindAndExec(query, QStringLiteral("DELETE FROM actor_name WHERE actor_id=?"),
+                        {sourceId}, errorMessage)
+        || !bindAndExec(query, QStringLiteral("DELETE FROM actor WHERE actor_id=?"),
+                        {sourceId}, errorMessage))
+        return std::nullopt;
+    if (query.numRowsAffected() != 1)
+        return invalidActors();
+    if (!transaction.commit())
+    {
+        if (errorMessage != nullptr) *errorMessage = transaction.errorString();
+        return std::nullopt;
+    }
+    return result;
 }
 
 } // namespace darkeye

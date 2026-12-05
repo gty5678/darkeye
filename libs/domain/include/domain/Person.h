@@ -33,6 +33,7 @@ enum class PersonSortOrder
     CupDescending,
     WaistHipRatioAscending,
     WaistHipRatioDescending,
+    PublicWorkCountDescending,
 };
 
 struct PersonSummary final

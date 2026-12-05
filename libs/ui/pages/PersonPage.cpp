@@ -111,12 +111,13 @@ void PersonPage::buildUi()
 
     m_sortSelector = new DesignComboBox(trailingControls);
     m_sortSelector->setProperty("compactFilter", true);
-    m_sortSelector->setFixedWidth(118);
     m_sortSelector->addItem(QCoreApplication::translate("Darkeye", "随机顺序"), static_cast<int>(PersonSortOrder::Random));
     m_sortSelector->addItem(QCoreApplication::translate("Darkeye", "添加顺序"),
                             static_cast<int>(PersonSortOrder::CreatedAscending));
     m_sortSelector->addItem(QCoreApplication::translate("Darkeye", "添加逆序"),
                             static_cast<int>(PersonSortOrder::CreatedDescending));
+    m_sortSelector->addItem(QCoreApplication::translate("Darkeye", "公共库出演次数降序"),
+                            static_cast<int>(PersonSortOrder::PublicWorkCountDescending));
     if (m_kind == PersonKind::Actress)
     {
         m_sortSelector->addItem(QCoreApplication::translate("Darkeye", "年龄顺序"),
@@ -147,6 +148,7 @@ void PersonPage::buildUi()
     }
     m_sortSelector->setCurrentIndex(
         m_sortSelector->findData(static_cast<int>(PersonSortOrder::CreatedDescending)));
+    m_sortSelector->setFixedWidth(qMax(118, m_sortSelector->sizeHint().width()));
     trailingLayout->addWidget(m_sortSelector, 0, Qt::AlignVCenter);
     filters->addWidget(trailingControls, 0, Qt::AlignRight | Qt::AlignVCenter);
     root->addWidget(filterBar);

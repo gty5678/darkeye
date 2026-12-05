@@ -11,6 +11,12 @@
 namespace darkeye
 {
 
+struct ActorRedirectResult
+{
+    QString sourceImagePath;
+    QString targetImagePath;
+};
+
 class PersonRepository final
 {
 public:
@@ -35,6 +41,8 @@ public:
                                                            QString *errorMessage = nullptr) const;
     bool updateDetails(const PersonDetails &details, QString *errorMessage = nullptr);
     bool deletePerson(PersonKind kind, qint64 personId, QString *errorMessage = nullptr);
+    std::optional<ActorRedirectResult> redirectActor(qint64 sourceId, qint64 targetId,
+                                                    QString *errorMessage = nullptr);
 
 private:
     QSqlDatabase m_database;

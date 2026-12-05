@@ -43,6 +43,7 @@ public:
     [[nodiscard]] QString shortcutsFile() const;
     [[nodiscard]] QString crawlerNavButtonsFile() const;
     [[nodiscard]] QString actressNavButtonsFile() const;
+    [[nodiscard]] QString actorNavButtonsFile() const;
     [[nodiscard]] QString addWorkWorkspaceLayoutFile() const;
     [[nodiscard]] QString tagManagementWorkspaceLayoutFile() const;
     [[nodiscard]] QString logFile() const;

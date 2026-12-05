@@ -1,4 +1,4 @@
-#include "ui/components/ActressNavPage.h"
+#include "ui/components/PersonNavPage.h"
 
 #include "darkeye_ui/components/DesignButton.h"
 #include "utils/MediaUtils.h"
@@ -6,6 +6,7 @@
 #include <QCoreApplication>
 #include <QDesktopServices>
 #include <QFile>
+#include <QFileInfo>
 #include <QGridLayout>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -18,31 +19,20 @@
 namespace darkeye
 {
 
-ActressNavPage::ActressNavPage(QString configFile, QWidget *parent)
-    : QWidget(parent), m_configFile(std::move(configFile))
+PersonNavPage::PersonNavPage(QString configFile, const QString &testIdPrefix,
+                             NameProvider names, QWidget *parent)
+    : QWidget(parent), m_configFile(std::move(configFile)), m_names(std::move(names))
 {
+    if (m_configFile.isEmpty())
+        return;
+
     auto *layout = new QGridLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
-    loadButtons(layout);
-}
-
-void ActressNavPage::setNames(QString japaneseName, QString chineseName)
-{
-    m_japaneseName = std::move(japaneseName).trimmed();
-    m_chineseName = std::move(chineseName).trimmed();
-}
-
-void ActressNavPage::loadButtons(QGridLayout *layout)
-{
     QFile file(m_configFile);
-    if (!file.open(QIODevice::ReadOnly))
-        return;
-    const QJsonDocument document = QJsonDocument::fromJson(file.readAll());
-    if (!document.isArray())
-        return;
+    const QJsonArray buttons = file.open(QIODevice::ReadOnly)
+        ? QJsonDocument::fromJson(file.readAll()).array() : QJsonArray{};
 
     constexpr int columns = 2;
-    const QJsonArray buttons = document.array();
     for (qsizetype index = 0; index < buttons.size(); ++index)
     {
         const QJsonObject config = buttons.at(index).toObject();
@@ -51,20 +41,21 @@ void ActressNavPage::loadButtons(QGridLayout *layout)
             continue;
         auto *button = new DesignButton(title, this);
         button->setToolTip(config.value(QStringLiteral("description")).toString());
-        button->setProperty("testId", QStringLiteral("ActressExternalLinkButton"));
+        button->setProperty("testId", testIdPrefix + QStringLiteral("ExternalLinkButton"));
         connect(button, &QPushButton::clicked, this, [this, config] { openLink(config); });
         layout->addWidget(button, index / columns, index % columns);
     }
     auto *reveal = new DesignButton(QCoreApplication::translate("Darkeye", "定位 JSON 配置文件"), this);
-    reveal->setProperty("testId", QStringLiteral("ActressNavConfigButton"));
-    reveal->setToolTip(QCoreApplication::translate("Darkeye", "在文件管理器中选中 actress_nav_buttons.json；其他系统则打开其所在文件夹"));
+    reveal->setProperty("testId", testIdPrefix + QStringLiteral("NavConfigButton"));
+    reveal->setToolTip(QCoreApplication::translate("Darkeye", "在文件管理器中选中 %1；其他系统则打开其所在文件夹")
+                           .arg(QFileInfo(m_configFile).fileName()));
     connect(reveal, &QPushButton::clicked, this, [this] {
         utils::revealInFileManager(m_configFile);
     });
     layout->addWidget(reveal, (buttons.size() + columns - 1) / columns, 0, 1, columns);
 }
 
-void ActressNavPage::openLink(const QJsonObject &config) const
+void PersonNavPage::openLink(const QJsonObject &config) const
 {
     QString url = config.value(QStringLiteral("url")).toString().trimmed();
     if (url.isEmpty())
@@ -90,8 +81,9 @@ void ActressNavPage::openLink(const QJsonObject &config) const
         url.replace(QStringLiteral("{%1}").arg(token), shouldQuote ? QString::fromUtf8(QUrl::toPercentEncoding(value)) : value);
         return true;
     };
-    if (!replace(QStringLiteral("jp_name"), m_japaneseName) ||
-        !replace(QStringLiteral("cn_name"), m_chineseName))
+    const auto [japaneseName, chineseName] = m_names();
+    if (!replace(QStringLiteral("jp_name"), japaneseName) ||
+        !replace(QStringLiteral("cn_name"), chineseName))
         return;
     QDesktopServices::openUrl(QUrl::fromEncoded(url.toUtf8()));
 }

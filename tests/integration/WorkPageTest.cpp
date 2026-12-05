@@ -109,6 +109,7 @@ class WorkPageTest final : public QObject
     void importsCoverAndRollsBackOnDatabaseFailure();
     void loadingCrLfStoriesDoesNotMarkWorkModified();
     void personSelectionChangesRenderWarningFrame();
+    void openWorkEditorPreservesActorRedirectWhenSaving();
     void workCastAndSelectorsUseCurrentLanguage();
     void tagSelectionChangesRenderWarningFrame();
     void fanartChangesRenderWarningFrame();
@@ -1233,6 +1234,47 @@ void WorkPageTest::loadingCrLfStoriesDoesNotMarkWorkModified()
     }
     QVERIFY(checkedChineseStory);
     QVERIFY(checkedJapaneseStory);
+}
+
+void WorkPageTest::openWorkEditorPreservesActorRedirectWhenSaving()
+{
+    QTemporaryDir data;
+    QVERIFY(data.isValid());
+    darkeye::SqliteConnection connection;
+    QVERIFY(connection.open(data.filePath(QStringLiteral("public.db")), false));
+    QVERIFY(darkeye::SchemaManager::initializeEmptyDatabase(connection, darkeye::DatabaseKind::Public));
+    darkeye::PersonRepository people(connection.database());
+    const auto source = people.create(darkeye::PersonKind::Actor, QStringLiteral("原男优"), {});
+    const auto target = people.create(darkeye::PersonKind::Actor, QStringLiteral("保留男优"), {});
+    QVERIFY(source && target);
+    darkeye::WorkRepository works(connection.database());
+    darkeye::Work work;
+    work.serialNumber = QStringLiteral("REDIRECT-EDITOR-001");
+    const auto workId = works.insertComplete(work, {}, {*source}, {});
+    QVERIFY(workId);
+
+    darkeye::ThemeService themes(*qApp);
+    darkeye::CrawlerScheduler scheduler(QUrl(QStringLiteral("http://127.0.0.1:56790/api/v1/work")));
+    darkeye::AddWorkTabPage3 editor(connection.database(), themes, scheduler);
+    QVERIFY(editor.loadWork(*workId));
+    auto *actors = editor.findChild<darkeye::PersonTransferSelector *>(QStringLiteral("WorkActorSelector"));
+    auto *save = editor.findChild<QPushButton *>(QStringLiteral("WorkSaveButton"));
+    QVERIFY(actors && save);
+    QCOMPARE(actors->selectedIds(), QList<qint64>{*source});
+    auto *title = findWorkControl<QPlainTextEdit>(&editor, QStringLiteral("WorkChineseTitleInput"));
+    QVERIFY(title);
+    title->setPlainText(QStringLiteral("未保存标题"));
+
+    QVERIFY(people.redirectActor(*source, *target));
+    editor.applyActorRedirect(*source, *target);
+    QCOMPARE(actors->selectedIds(), QList<qint64>{*target});
+    QVERIFY(save->isEnabled());
+    save->click();
+    const auto saved = works.findDetailsById(*workId);
+    QVERIFY(saved);
+    QCOMPARE(saved->work.chineseTitle, QStringLiteral("未保存标题"));
+    QCOMPARE(saved->actors.size(), 1);
+    QCOMPARE(saved->actors.first().id, *target);
 }
 
 void WorkPageTest::personSelectionChangesRenderWarningFrame()

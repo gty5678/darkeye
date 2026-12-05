@@ -192,6 +192,7 @@ private slots:
     void singleKeyClosesActiveTabOutsideTextInput();
     void paneTabShortcutsCanBeCustomized();
     void paneShortcutsFollowLayoutOrder();
+    void vimNavigationShortcutsRespectTextInput();
     void restoredTabsDeferInitialization();
     void workspaceRecoversWithoutWindowClose();
     void workspaceSearchAndSessionLifecycle();
@@ -4035,6 +4036,69 @@ void MainWindowSmokeTest::paneShortcutsFollowLayoutOrder()
     auto *next = page->findChild<QWidget *>(QStringLiteral("ShortcutSettingRow_next_pane"));
     auto *previous = page->findChild<QWidget *>(QStringLiteral("ShortcutSettingRow_previous_pane"));
     QVERIFY(next && previous);
+}
+
+void MainWindowSmokeTest::vimNavigationShortcutsRespectTextInput()
+{
+    QTemporaryDir temp;
+    QVERIFY(temp.isValid());
+    const darkeye::settings::Paths paths(QCoreApplication::applicationDirPath(), temp.path());
+    QVERIFY(paths.ensureRuntimeDirectories());
+    QVERIFY(saveEmptyWorkspace(paths));
+    darkeye::ThemeService themes(*qApp);
+    darkeye::MainWindow window(themes, {}, {}, paths);
+    window.show();
+    window.activateWindow();
+    QTRY_VERIFY(window.isActiveWindow());
+
+    auto *workspace = window.findChild<darkeye::myads::WorkspaceWidget *>(QStringLiteral("mainWorkspace"));
+    QVERIFY(workspace);
+    auto *left = workspace->rootPane();
+    auto *right = workspace->split(left, darkeye::myads::Placement::Right);
+    QVERIFY(right);
+    const auto first = QStringLiteral("first");
+    const auto second = QStringLiteral("second");
+    const auto third = QStringLiteral("third");
+    auto *input = new QLineEdit;
+    QVERIFY(left->addContent(first, first, input));
+    QVERIFY(left->addContent(second, second, new QWidget));
+    QVERIFY(left->addContent(third, third, new QWidget));
+    QVERIFY(right->addContent(QStringLiteral("right"), QStringLiteral("Right"), new QWidget));
+    QVERIFY(left->setCurrentContentId(first));
+
+    auto *keys = window.windowHandle();
+    const auto navigate = [keys](Qt::Key secondKey, Qt::KeyboardModifiers modifiers = Qt::NoModifier) {
+        QTest::keyClick(keys, Qt::Key_G);
+        QTest::keyClick(keys, secondKey, modifiers);
+    };
+    left->focusTabBar();
+    QCOMPARE(workspace->activePane(), left);
+    navigate(Qt::Key_T);
+    QCOMPARE(left->currentContentId(), second);
+    navigate(Qt::Key_T, Qt::ShiftModifier);
+    QCOMPARE(left->currentContentId(), first);
+    navigate(Qt::Key_T, Qt::ShiftModifier);
+    QCOMPARE(left->currentContentId(), third);
+    navigate(Qt::Key_W);
+    QCOMPARE(workspace->activePane(), right);
+    navigate(Qt::Key_W, Qt::ShiftModifier);
+    QCOMPARE(workspace->activePane(), left);
+
+    QVERIFY(left->setCurrentContentId(first));
+    QTest::keyClick(keys, Qt::Key_G);
+    input->setFocus();
+    QTRY_VERIFY(input->hasFocus());
+    QTest::keyClick(keys, Qt::Key_T);
+    QTest::keyClicks(input, QStringLiteral("gtgTgwgW"));
+    QCOMPARE(input->text(), QStringLiteral("tgtgTgwgW"));
+    QCOMPARE(left->currentContentId(), first);
+    QCOMPARE(workspace->activePane(), left);
+
+    left->focusTabBar();
+    QTest::keyClick(keys, Qt::Key_G);
+    QTest::keyClick(keys, Qt::Key_Escape);
+    QTest::keyClick(keys, Qt::Key_T);
+    QCOMPARE(left->currentContentId(), first);
 }
 
 void MainWindowSmokeTest::restoredTabsDeferInitialization()

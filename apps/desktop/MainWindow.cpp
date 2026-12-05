@@ -47,6 +47,7 @@
 #include "darkeye_ui/components/IconButton.h"
 
 #include <QCoreApplication>
+#include <QApplication>
 #include <QAction>
 #include <QActionGroup>
 #include <QSettings>
@@ -61,6 +62,7 @@
 #include <QHBoxLayout>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QKeyEvent>
 #include <QKeySequence>
 #include <QImage>
 #include <QLabel>
@@ -866,6 +868,56 @@ void MainWindow::updateNavigationBar(const AppSettings &settings)
     m_navigationHint->setVisible(settings.navigationBarVisible && hasVisibleItem);
 }
 
+bool MainWindow::eventFilter(QObject *watched, QEvent *event)
+{
+    const auto type = event->type();
+    if (type == QEvent::FocusOut || type == QEvent::WindowDeactivate || type == QEvent::MouseButtonPress)
+        m_navigationPrefix.invalidate();
+    if (type != QEvent::ShortcutOverride && type != QEvent::KeyPress)
+        return QMainWindow::eventFilter(watched, event);
+
+    const auto *receiver = qobject_cast<QWidget *>(watched);
+    if (!receiver || receiver->window() != this || !isActiveWindow() ||
+        QApplication::activePopupWidget() || QApplication::activeModalWidget() || m_globalSearch->isVisible())
+        return false;
+    for (const auto *widget = receiver; widget; widget = widget->parentWidget()) {
+        if (widget->inputMethodQuery(Qt::ImEnabled).toBool()) return false;
+    }
+
+    const auto *key = static_cast<QKeyEvent *>(event);
+    // Shift may be pressed between g and the second key to reverse direction.
+    if (key->key() == Qt::Key_Shift) return false;
+    const auto modifiers = key->modifiers();
+    const bool prefixKey = key->key() == Qt::Key_G && modifiers == Qt::NoModifier;
+    constexpr qint64 prefixTimeoutMs = 1500;
+    const bool awaitingSecondKey = m_navigationPrefix.isValid() &&
+                                   !m_navigationPrefix.hasExpired(prefixTimeoutMs);
+    QString actionId;
+    if (awaitingSecondKey && (modifiers == Qt::NoModifier || modifiers == Qt::ShiftModifier)) {
+        const bool reverse = modifiers == Qt::ShiftModifier;
+        if (key->key() == Qt::Key_T)
+            actionId = reverse ? QStringLiteral("previous_tab") : QStringLiteral("next_tab");
+        if (key->key() == Qt::Key_W)
+            actionId = reverse ? QStringLiteral("previous_pane") : QStringLiteral("next_pane");
+    }
+
+    if (!prefixKey && actionId.isEmpty()) {
+        m_navigationPrefix.invalidate();
+        return false;
+    }
+    // Claim the second key before QAction processes single-key shortcuts such as W.
+    event->accept();
+    if (type == QEvent::ShortcutOverride || key->isAutoRepeat()) return true;
+    if (prefixKey) {
+        m_navigationPrefix.start();
+    } else {
+        m_navigationPrefix.invalidate();
+        auto *action = m_shortcutActions->findChild<QAction *>(actionId);
+        if (action && action->isEnabled()) action->trigger();
+    }
+    return true;
+}
+
 void MainWindow::registerApplicationActions()
 {
     m_shortcutActions = new QActionGroup(this);
@@ -1013,6 +1065,7 @@ void MainWindow::registerApplicationActions()
 #ifdef Q_OS_MACOS
     installMacWorkspaceShortcuts(*this, *m_shortcutActions);
 #endif
+    qApp->installEventFilter(this);
 }
 
 void MainWindow::openWorkspaceSearch(bool commands)
@@ -1656,7 +1709,7 @@ QWidget *MainWindow::createPage(const QString &routeName, QWidget *parent)
         {
             m_actorEditorPage = new ModifyActorPage(
                 m_publicDatabase, m_themeService, imageDirectory, parent,
-                m_paths.workCoverDirectory());
+                m_paths.workCoverDirectory(), m_paths.actorNavButtonsFile());
             editor = m_actorEditorPage;
         }
         editor->enableLayoutPersistence(QDir(m_paths.dataDirectory()).filePath(
@@ -1684,6 +1737,21 @@ QWidget *MainWindow::createPage(const QString &routeName, QWidget *parent)
                         pane->removeContent(detailRoute);
                     queueWorkspaceRefresh(actress ? ActressesChanged : ActorsChanged);
                     navigateTo(listRoute);
+                });
+        connect(editor, &PersonEditorPage::actorRedirected, this,
+                [this, editor](qint64 sourceId, qint64 targetId) {
+                    const QString sourceRoute = editor->property("workspaceRoute").toString();
+                    const QString targetRoute = QStringLiteral("modify_actor/") + QString::number(targetId);
+                    if (auto *targetEditor = qobject_cast<PersonEditorPage *>(m_routePages.value(targetRoute).data()))
+                        targetEditor->refreshRedirectedActor(targetId);
+                    const auto pages = m_routePages.values();
+                    for (const auto &page : pages)
+                        if (auto *workEditor = qobject_cast<AddWorkTabPage3 *>(page.data()))
+                            workEditor->applyActorRedirect(sourceId, targetId);
+                    queueWorkspaceRefresh(WorkspaceChanges(ActorsChanged) | WorksChanged);
+                    openPersonEditor(PersonKind::Actor, targetId);
+                    if (auto *pane = m_workspace->findPaneByContentId(sourceRoute))
+                        pane->removeContent(sourceRoute);
                 });
         connect(editor, &PersonEditorPage::closeRequested, this, [this, editor] {
             auto route = editor->property("workspaceRoute").toString();

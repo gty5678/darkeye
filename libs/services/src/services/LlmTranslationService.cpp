@@ -34,7 +34,7 @@ constexpr auto workStorySystemPrompt =
     "保留段落、原意、语气和叙述顺序，准确保留番号、人名、系列名和专有名词。"
     "不要概括、删减、续写或添加解释。";
 
-QString workTargetLanguage(const QString &destination)
+QString targetLanguage(const QString &destination)
 {
     if (destination == QStringLiteral("zh-CN"))
         return QStringLiteral("简体中文（使用简体字）");
@@ -45,10 +45,10 @@ QString workTargetLanguage(const QString &destination)
     return destination;
 }
 
-constexpr auto actressNameSystemPrompt =
+constexpr auto personNameSystemPrompt =
     "你是专业的日文姓名翻译引擎。"
-    "输入是女优或艺人的日文名字，输出仅允许为一个中文名字。"
-    "优先使用常见汉字译名；若无通行译名，使用自然、简洁的中文音译。"
+    "输入是艺人的日文名字，只输出一个指定目标语言的名字。"
+    "优先使用目标语言中通行的译名；若无通行译名，按目标语言的惯例音译。"
     "不要输出解释、括号、前后缀、引号、注释或额外句子。"
     "若输入为空，返回空字符串。";
 
@@ -122,20 +122,21 @@ public:
         }
 
         request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
-        const bool actressName = state.translationVariant == QStringLiteral("actress_name");
+        const bool personName = state.translationVariant == QStringLiteral("person_name")
+            || state.translationVariant == QStringLiteral("actress_name");
         const bool workTitle = state.translationVariant == QStringLiteral("work_title");
         const bool workStory = state.translationVariant == QStringLiteral("work_story");
         const char *prompt = systemPrompt;
         QString userPrompt;
-        if (actressName) {
-            prompt = actressNameSystemPrompt;
-            userPrompt = QStringLiteral("以下是日文艺人名，请翻译成%1，只输出中文名字：\n\n%2")
-                .arg(state.destination, state.source);
+        if (personName) {
+            prompt = personNameSystemPrompt;
+            userPrompt = QStringLiteral("以下是日文艺人名，请翻译成%1，只输出译名：\n\n%2")
+                .arg(targetLanguage(state.destination), state.source);
         } else if (workTitle || workStory) {
             prompt = workTitle ? workTitleSystemPrompt : workStorySystemPrompt;
             userPrompt = (workTitle ? QStringLiteral("将下面的日文作品标题翻译成%1：\n\n%2")
                                     : QStringLiteral("将下面的日文作品剧情翻译成%1：\n\n%2"))
-                .arg(workTargetLanguage(state.destination), state.source);
+                .arg(targetLanguage(state.destination), state.source);
         } else {
             if (state.destination != QStringLiteral("zh-CN"))
                 prompt = localizedWorkPrompt;
@@ -233,7 +234,7 @@ quint64 LlmTranslationService::translate(const QString &source, const QString &d
     }
     d->pending.insert(requestId, Private::Pending{source.trimmed(), destination,
                                                 translationVariant.trimmed(), d->settingsProvider(), 0});
-    d->send(requestId);
+    QTimer::singleShot(0, this, [this, requestId] { d->send(requestId); });
     return requestId;
 }
 

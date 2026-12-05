@@ -30,8 +30,10 @@ private slots:
     void csvSqlPreservesNullsAndEmptyResultHeaders();
     void failedCsvQueryPreservesExistingOutput();
     void csvReadErrorDoesNotPublishPartialOutput();
+    void sortsPeopleByPublicWorkCount();
     void deletesPeopleWithoutOrphaningRelations_data();
     void deletesPeopleWithoutOrphaningRelations();
+    void actorRedirectRollsBackIfSourceCannotBeDeleted();
 private:
     std::unique_ptr<QTemporaryDir> m_root;
     darkeye::SqliteConnection m_public;
@@ -252,6 +254,52 @@ void DatabaseOperationsTest::csvReadErrorDoesNotPublishPartialOutput()
     QCOMPARE(file.readAll(), QByteArray("preserve"));
 }
 
+void DatabaseOperationsTest::sortsPeopleByPublicWorkCount()
+{
+    using darkeye::PersonKind;
+    darkeye::PersonRepository people(m_public.database());
+    darkeye::WorkRepository works(m_public.database());
+    const auto create = [&](PersonKind kind, const QString &name) {
+        return people.create(kind, name, {}, &m_error);
+    };
+    const auto actressZero = create(PersonKind::Actress, QStringLiteral("Actress zero"));
+    const auto actressOne = create(PersonKind::Actress, QStringLiteral("Actress one"));
+    const auto actressTwo = create(PersonKind::Actress, QStringLiteral("Actress two"));
+    const auto actorZero = create(PersonKind::Actor, QStringLiteral("Actor zero"));
+    const auto actorOne = create(PersonKind::Actor, QStringLiteral("Actor one"));
+    const auto actorTwo = create(PersonKind::Actor, QStringLiteral("Actor two"));
+    QVERIFY2(actressZero && actressOne && actressTwo && actorZero && actorOne && actorTwo,
+             qPrintable(m_error));
+
+    darkeye::Work work;
+    work.serialNumber = QStringLiteral("COUNT-001");
+    QVERIFY2(works.insertComplete(work, {*actressOne, *actressTwo}, {*actorOne, *actorTwo}, {},
+                                  &m_error), qPrintable(m_error));
+    work.serialNumber = QStringLiteral("COUNT-002");
+    QVERIFY2(works.insertComplete(work, {*actressTwo}, {*actorTwo}, {}, &m_error),
+             qPrintable(m_error));
+    work.serialNumber = QStringLiteral("COUNT-003");
+    const auto deletedWork = works.insertComplete(work, {*actressOne}, {*actorOne}, {}, &m_error);
+    QVERIFY2(deletedWork, qPrintable(m_error));
+    QVERIFY2(works.setDeleted(*deletedWork, true, &m_error), qPrintable(m_error));
+
+    for (const auto kind : {PersonKind::Actress, PersonKind::Actor}) {
+        darkeye::PersonSearch search;
+        search.kind = kind;
+        search.sortOrder = darkeye::PersonSortOrder::PublicWorkCountDescending;
+        search.limit = 2;
+        const auto firstPage = people.search(search, &m_error);
+        QCOMPARE(firstPage.size(), 2);
+        QCOMPARE(firstPage[0].id, *(kind == PersonKind::Actress ? actressTwo : actorTwo));
+        QCOMPARE(firstPage[1].id, *(kind == PersonKind::Actress ? actressOne : actorOne));
+        search.offset = 2;
+        const auto secondPage = people.search(search, &m_error);
+        QCOMPARE(secondPage.size(), 1);
+        QCOMPARE(secondPage[0].id, *(kind == PersonKind::Actress ? actressZero : actorZero));
+        QCOMPARE(people.count(search, &m_error), std::optional<int>{3});
+    }
+}
+
 void DatabaseOperationsTest::deletesPeopleWithoutOrphaningRelations_data()
 {
     QTest::addColumn<bool>("actress");
@@ -289,6 +337,35 @@ void DatabaseOperationsTest::deletesPeopleWithoutOrphaningRelations()
     QSqlQuery check(m_public.database());
     QVERIFY(check.exec(QStringLiteral("PRAGMA foreign_key_check")));
     QVERIFY(!check.next());
+}
+
+void DatabaseOperationsTest::actorRedirectRollsBackIfSourceCannotBeDeleted()
+{
+    constexpr auto actor = darkeye::PersonKind::Actor;
+    darkeye::PersonRepository people(m_public.database());
+    darkeye::WorkRepository works(m_public.database());
+    const auto source = people.create(actor, QStringLiteral("原名"), {});
+    const auto target = people.create(actor, QStringLiteral("保留名"), {});
+    QVERIFY(source && target);
+    darkeye::Work work;
+    work.serialNumber = QStringLiteral("REDIRECT-001");
+    const auto workId = works.insertComplete(work, {}, {*source}, {});
+    QVERIFY(workId);
+    QVERIFY(!people.redirectActor(*source, *source, &m_error));
+    QVERIFY(!people.redirectActor(*source, *target + 1, &m_error));
+    QSqlQuery query(m_public.database());
+    QVERIFY(query.exec(QStringLiteral("CREATE TRIGGER reject_actor_delete BEFORE DELETE ON actor "
+                                      "BEGIN SELECT RAISE(ABORT, 'delete failed'); END")));
+    QVERIFY(!people.redirectActor(*source, *target, &m_error));
+    QVERIFY(m_error.contains(QStringLiteral("delete failed")));
+    QVERIFY(people.findDetails(actor, *source));
+    const auto retained = people.findDetails(actor, *target);
+    QVERIFY(retained);
+    QCOMPARE(retained->names.size(), 1);
+    const auto linkedWork = works.findDetailsById(*workId);
+    QVERIFY(linkedWork);
+    QCOMPARE(linkedWork->actors.size(), 1);
+    QCOMPARE(linkedWork->actors.first().id, *source);
 }
 
 DARKEYE_TEST_MAIN(DatabaseOperationsTest, QCoreApplication)

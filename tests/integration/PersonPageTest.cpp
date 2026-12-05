@@ -8,6 +8,7 @@
 #include "database/repositories/PrivateRepository.h"
 #include "database/repositories/WorkRepository.h"
 #include "services/PersonQueryService.h"
+#include "services/LlmTranslationService.h"
 #include "ui/pages/PersonDetailPage.h"
 #include "darkeye_ui/components/CompleterLineEdit.h"
 #include "darkeye_ui/components/Charts.h"
@@ -33,16 +34,22 @@
 #include <QApplication>
 #include <QComboBox>
 #include <QCompleter>
+#include <QDialogButtonBox>
 #include <QAbstractItemView>
+#include <QDesktopServices>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QImage>
 #include <QHelpEvent>
 #include <QHeaderView>
 #include <QLabel>
 #include <QJsonArray>
+#include <QJsonDocument>
+#include <QUrlQuery>
 #include <QJsonObject>
 #include <QLineEdit>
+#include <QMessageBox>
 #include <QMouseEvent>
 #include <QPushButton>
 #include <QScrollArea>
@@ -53,12 +60,16 @@
 #include <QSpinBox>
 #include <QSplitter>
 #include <QTableWidget>
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <QTemporaryDir>
+#include <QTimer>
 #include <QToolTip>
 #include <QToolButton>
 #include <QWheelEvent>
 #include <QtTest>
 #include <algorithm>
+#include <memory>
 
 class PersonPageTest final : public QObject
 {
@@ -73,7 +84,14 @@ private slots:
     void actressDetailUsesLocalizedName();
     void nameEditorUsesInterfaceLanguageColumns();
     void detailAndEditorCompletePersonRoundTrip();
+    void editorDeletesUnlinkedPersonAndAvatar_data();
+    void editorDeletesUnlinkedPersonAndAvatar();
+    void actorEditorRedirectsNamesWorksAndAvatar();
     void editorLayoutsPersistSeparately();
+    void actorEditorOpensCustomExternalLinks();
+    void editorTranslatesNamesForInterfaceLanguage_data();
+    void editorTranslatesNamesForInterfaceLanguage();
+    void captureExternalUrl(const QUrl &url) { m_externalUrl = url; }
     void actressTimelineSupportsPreviewAndMiddleButtonPan();
     void actressTimelineScrollsWithHiddenBars();
     void actressTimelineClipsThumbnailsAtRuler();
@@ -81,7 +99,387 @@ private slots:
     void actressTimelineStacksSameDayWorksBelowAxis();
     void actressTimelineZoomKeepsPointerAnchor();
     void actressTimelineFollowsTheme();
+
+private:
+    QUrl m_externalUrl;
 };
+
+void PersonPageTest::editorDeletesUnlinkedPersonAndAvatar_data()
+{
+    QTest::addColumn<bool>("actress");
+    QTest::newRow("actor") << false;
+    QTest::newRow("actress") << true;
+}
+
+void PersonPageTest::editorDeletesUnlinkedPersonAndAvatar()
+{
+    QFETCH(bool, actress);
+    const auto kind = actress ? darkeye::PersonKind::Actress : darkeye::PersonKind::Actor;
+    QTemporaryDir data;
+    QVERIFY(data.isValid());
+    darkeye::SqliteConnection connection;
+    QVERIFY(connection.open(data.filePath(QStringLiteral("public.db")), false));
+    QVERIFY(darkeye::SchemaManager::initializeEmptyDatabase(connection, darkeye::DatabaseKind::Public));
+    darkeye::PersonRepository people(connection.database());
+    const auto id = people.create(kind, QStringLiteral("待删除的演员"), {});
+    QVERIFY(id);
+    auto details = people.findDetails(kind, *id);
+    QVERIFY(details);
+    const QString avatarName = QStringLiteral("portrait.png");
+    const QString avatarPath = data.filePath(avatarName);
+    QImage avatar(10, 10, QImage::Format_RGB32);
+    avatar.fill(Qt::red);
+    QVERIFY(avatar.save(avatarPath));
+    details->imagePath = actress ? avatarPath : avatarName;
+    QVERIFY(people.updateDetails(*details));
+
+    darkeye::ThemeService themes(*qApp);
+    darkeye::ModifyActressPage actressEditor(connection.database(), themes, data.path());
+    darkeye::ModifyActorPage actorEditor(connection.database(), themes, data.path());
+    auto &editor = actress ? static_cast<darkeye::PersonEditorPage &>(actressEditor) : actorEditor;
+    QVERIFY(editor.loadPerson(kind, *id));
+    const QString buttonId = actress ? QStringLiteral("ActressDeleteButton")
+                                     : QStringLiteral("ActorDeleteButton");
+    const auto buttons = editor.findChildren<QPushButton *>();
+    const auto remove = std::find_if(buttons.cbegin(), buttons.cend(), [&buttonId](QPushButton *button) {
+        return button->property("testId").toString() == buttonId;
+    });
+    QVERIFY(remove != buttons.cend());
+    QSignalSpy deleted(&editor, &darkeye::PersonEditorPage::personDeleted);
+    const auto clickRemove = [&](QMessageBox::StandardButton answer) {
+        QTimer::singleShot(0, &editor, [&editor, answer] {
+            if (auto *dialog = editor.findChild<QMessageBox *>())
+                dialog->button(answer)->click();
+        });
+        (*remove)->click();
+    };
+
+    clickRemove(QMessageBox::No);
+    QCOMPARE(deleted.count(), 0);
+    QVERIFY(people.findDetails(kind, *id));
+    QVERIFY(QFileInfo::exists(avatarPath));
+
+    darkeye::WorkRepository works(connection.database());
+    darkeye::Work work;
+    work.serialNumber = QStringLiteral("LINKED-001");
+    const QList<qint64> ids{*id};
+    const QList<qint64> noIds;
+    const auto workId = works.insertComplete(work, actress ? ids : noIds, actress ? noIds : ids, {});
+    QVERIFY(workId);
+    clickRemove(QMessageBox::Yes);
+    QCOMPARE(deleted.count(), 0);
+    QVERIFY(people.findDetails(kind, *id));
+    QVERIFY(QFileInfo::exists(avatarPath));
+    const auto windows = QApplication::topLevelWidgets();
+    QVERIFY(std::any_of(windows.cbegin(), windows.cend(), [](QWidget *window) {
+        const auto *label = window->findChild<QLabel *>(QStringLiteral("DesignToastLabel"));
+        return label && label->text().contains(QStringLiteral("暂时无法删除"));
+    }));
+
+    QVERIFY(works.setDeleted(*workId, true));
+    QVERIFY(works.permanentlyRemoveDeletedMany({*workId}));
+    clickRemove(QMessageBox::Yes);
+    QCOMPARE(deleted.count(), 1);
+    QCOMPARE(editor.personId(), 0);
+    QVERIFY(!people.findDetails(kind, *id));
+    QVERIFY(!QFileInfo::exists(avatarPath));
+}
+
+void PersonPageTest::actorEditorRedirectsNamesWorksAndAvatar()
+{
+    constexpr auto kind = darkeye::PersonKind::Actor;
+    QTemporaryDir data;
+    QVERIFY(data.isValid());
+    darkeye::SqliteConnection connection;
+    QVERIFY(connection.open(data.filePath(QStringLiteral("public.db")), false));
+    QVERIFY(darkeye::SchemaManager::initializeEmptyDatabase(connection, darkeye::DatabaseKind::Public));
+    darkeye::PersonRepository people(connection.database());
+    const auto source = people.create(kind, QStringLiteral("原男优"), {});
+    const auto target = people.create(kind, QStringLiteral("保留男优"), {});
+    QVERIFY(source && target);
+    auto sourceDetails = people.findDetails(kind, *source);
+    auto targetDetails = people.findDetails(kind, *target);
+    QVERIFY(sourceDetails && targetDetails);
+    sourceDetails->names.append({0, QStringLiteral("原别名"), {}, {}, {}, {}, QStringLiteral("별명")});
+    targetDetails->names.append({0, QStringLiteral("保留别名"), {}, {}, {}, {}, {}});
+    sourceDetails->notes = QStringLiteral("原备注");
+    targetDetails->notes = QStringLiteral("保留备注");
+    sourceDetails->height = 160;
+    targetDetails->height = 180;
+    sourceDetails->imagePath = QStringLiteral("source.png");
+    targetDetails->imagePath = QStringLiteral("target.png");
+    QImage avatar(10, 10, QImage::Format_RGB32);
+    avatar.fill(Qt::red);
+    QVERIFY(avatar.save(data.filePath(sourceDetails->imagePath)));
+    avatar.fill(Qt::blue);
+    QVERIFY(avatar.save(data.filePath(targetDetails->imagePath)));
+    QVERIFY(people.updateDetails(*sourceDetails));
+    QVERIFY(people.updateDetails(*targetDetails));
+    darkeye::WorkRepository works(connection.database());
+    darkeye::Work work;
+    work.serialNumber = QStringLiteral("ACTOR-SOURCE-001");
+    const auto sourceWork = works.insertComplete(work, {}, {*source}, {});
+    work.serialNumber = QStringLiteral("ACTOR-SHARED-001");
+    const auto sharedWork = works.insertComplete(work, {}, {*target, *source}, {});
+    QVERIFY(sourceWork && sharedWork);
+
+    darkeye::ThemeService themes(*qApp);
+    darkeye::ModifyActorPage editor(connection.database(), themes, data.path());
+    darkeye::ModifyActorPage retainedEditor(connection.database(), themes, data.path());
+    QVERIFY(editor.loadPerson(kind, *source));
+    QVERIFY(retainedEditor.loadPerson(kind, *target));
+    auto *retainedNotes = retainedEditor.findChild<darkeye::WikiTextEdit *>();
+    QVERIFY(retainedNotes);
+    retainedNotes->setPlainText(QStringLiteral("保留编辑器中的未提交备注"));
+    connect(&editor, &darkeye::PersonEditorPage::actorRedirected, &retainedEditor,
+            [&retainedEditor](qint64, qint64 targetId) { retainedEditor.refreshRedirectedActor(targetId); });
+    const auto buttons = editor.findChildren<QPushButton *>();
+    const auto redirect = std::find_if(buttons.cbegin(), buttons.cend(), [](QPushButton *button) {
+        return button->property("testId") == QStringLiteral("ActorRedirectButton");
+    });
+    QVERIFY(redirect != buttons.cend());
+    QSignalSpy redirected(&editor, &darkeye::PersonEditorPage::actorRedirected);
+    const auto chooseTarget = [&](bool confirm) {
+        QTimer::singleShot(0, &editor, [&, confirm] {
+            auto *dialog = editor.findChild<QDialog *>(QStringLiteral("ActorRedirectDialog"));
+            QVERIFY(dialog);
+            auto rejectOnFailure = qScopeGuard([dialog] { dialog->reject(); });
+            auto *picker = dialog->findChild<QComboBox *>(QStringLiteral("ActorRedirectTarget"));
+            auto *actions = dialog->findChild<QDialogButtonBox *>();
+            QVERIFY(picker && actions);
+            QVERIFY(picker->findData(*source) < 0);
+            QVERIFY(!actions->button(QDialogButtonBox::Ok)->isEnabled());
+            const int index = picker->findData(*target);
+            QVERIFY(index >= 0);
+            picker->setCurrentIndex(index);
+            QVERIFY(actions->button(QDialogButtonBox::Ok)->isEnabled());
+            actions->button(confirm ? QDialogButtonBox::Ok : QDialogButtonBox::Cancel)->click();
+            rejectOnFailure.dismiss();
+        });
+        (*redirect)->click();
+    };
+    chooseTarget(false);
+    QCOMPARE(redirected.count(), 0);
+    QVERIFY(people.findDetails(kind, *source));
+    chooseTarget(true);
+    QCOMPARE(redirected.count(), 1);
+    QCOMPARE(redirected.first(), (QList<QVariant>{*source, *target}));
+    QVERIFY(!people.findDetails(kind, *source));
+    const auto merged = people.findDetails(kind, *target);
+    QVERIFY(merged);
+    QCOMPARE(merged->height, targetDetails->height);
+    QCOMPARE(merged->notes, targetDetails->notes);
+    QCOMPARE(merged->imagePath, targetDetails->imagePath);
+    QCOMPARE(merged->names.size(), 4);
+    QCOMPARE(merged->names.at(0).chinese, QStringLiteral("保留男优"));
+    QCOMPARE(merged->names.at(1).chinese, QStringLiteral("保留别名"));
+    QCOMPARE(merged->names.at(2).chinese, QStringLiteral("原男优"));
+    QCOMPARE(merged->names.at(3).korean, QStringLiteral("별명"));
+    QCOMPARE(people.findByName(kind, QStringLiteral("原别名")), target);
+    for (qint64 workId : {*sourceWork, *sharedWork})
+    {
+        const auto details = works.findDetailsById(workId);
+        QVERIFY(details);
+        QCOMPARE(details->actors.size(), 1);
+        QCOMPARE(details->actors.first().id, *target);
+    }
+    QCOMPARE(retainedNotes->toPlainText(), QStringLiteral("保留编辑器中的未提交备注"));
+    QVERIFY(retainedEditor.savePerson());
+    QCOMPARE(people.findByName(kind, QStringLiteral("原别名")), target);
+    QVERIFY(!QFileInfo::exists(data.filePath(sourceDetails->imagePath)));
+    QVERIFY(QFileInfo::exists(data.filePath(targetDetails->imagePath)));
+}
+
+void PersonPageTest::actorEditorOpensCustomExternalLinks()
+{
+    QTemporaryDir data;
+    QVERIFY(data.isValid());
+    darkeye::SqliteConnection connection;
+    QVERIFY(connection.open(data.filePath(QStringLiteral("public.db")), false));
+    QVERIFY(darkeye::SchemaManager::initializeEmptyDatabase(connection, darkeye::DatabaseKind::Public));
+    const auto kind = darkeye::PersonKind::Actor;
+    darkeye::PersonRepository people(connection.database());
+    const auto id = people.create(kind, QStringLiteral("中文名"), QStringLiteral("日本語の名前"));
+    QVERIFY(id);
+
+    QFile config(data.filePath(QStringLiteral("actor_nav_buttons.json")));
+    QVERIFY(config.open(QIODevice::WriteOnly));
+    const QByteArray customLinks =
+        "[{\"name\":\"Custom search\",\"url\":\"https://example.com/?jp={jp_name}&cn={cn_name}\","
+        "\"quote\":[\"jp_name\",\"cn_name\"]}]";
+    QCOMPARE(config.write(customLinks), customLinks.size());
+    const QString configPath = config.fileName();
+    config.close();
+
+    darkeye::ThemeService themes(*qApp);
+    darkeye::ModifyActorPage editor(connection.database(), themes, data.path(), nullptr, {}, configPath);
+    QVERIFY(editor.loadPerson(kind, *id));
+    const auto buttons = editor.findChildren<QPushButton *>();
+    const auto link = std::find_if(buttons.cbegin(), buttons.cend(), [](const QPushButton *button) {
+        return button->property("testId").toString() == QStringLiteral("ActorExternalLinkButton");
+    });
+    QVERIFY(link != buttons.cend());
+    QCOMPARE((*link)->text(), QStringLiteral("Custom search"));
+
+    QDesktopServices::setUrlHandler(QStringLiteral("https"), this, "captureExternalUrl");
+    const auto resetHandler = qScopeGuard([] { QDesktopServices::unsetUrlHandler(QStringLiteral("https")); });
+    (*link)->click();
+    QCOMPARE(m_externalUrl.host(), QStringLiteral("example.com"));
+    QCOMPARE(QUrlQuery(m_externalUrl).queryItemValue(QStringLiteral("jp"), QUrl::FullyDecoded),
+             QStringLiteral("日本語の名前"));
+    QCOMPARE(QUrlQuery(m_externalUrl).queryItemValue(QStringLiteral("cn"), QUrl::FullyDecoded),
+             QStringLiteral("中文名"));
+
+    auto *names = editor.findChild<QTableWidget *>();
+    QVERIFY(names && names->item(0, 1));
+    names->item(0, 1)->setText(QStringLiteral("編集 & 名前"));
+    (*link)->click();
+    QCOMPARE(QUrlQuery(m_externalUrl).queryItemValue(QStringLiteral("jp"), QUrl::FullyDecoded),
+             QStringLiteral("編集 & 名前"));
+}
+
+void PersonPageTest::editorTranslatesNamesForInterfaceLanguage_data()
+{
+    QTest::addColumn<bool>("actress");
+    QTest::addColumn<QString>("locale");
+    QTest::addColumn<int>("column");
+    QTest::addColumn<QString>("expectedTranslation");
+    for (const bool actress : {false, true})
+    {
+        const QByteArray prefix = actress ? "actress-" : "actor-";
+        QTest::newRow(prefix + "zh_CN") << actress << QStringLiteral("zh_CN") << 0 << QStringLiteral("测试译名");
+        QTest::newRow(prefix + "zh_TW") << actress << QStringLiteral("zh_TW") << 4 << QStringLiteral("測試譯名");
+        QTest::newRow(prefix + "ko") << actress << QStringLiteral("ko") << 5 << QStringLiteral("시험 이름");
+        QTest::newRow(prefix + "ja") << actress << QStringLiteral("ja") << -1 << QString();
+    }
+}
+
+void PersonPageTest::editorTranslatesNamesForInterfaceLanguage()
+{
+    QFETCH(bool, actress);
+    QFETCH(QString, locale);
+    QFETCH(int, column);
+    QFETCH(QString, expectedTranslation);
+    QTemporaryDir data;
+    QVERIFY(data.isValid());
+    const auto previousDirectory = qgetenv("DARKEYE_DATA_DIR");
+    const auto previousLocale = qApp->property(darkeye::settings::activeInterfaceLocaleProperty);
+    const auto restoreSettings = qScopeGuard([&] {
+        if (previousDirectory.isNull()) qunsetenv("DARKEYE_DATA_DIR");
+        else qputenv("DARKEYE_DATA_DIR", previousDirectory);
+        qApp->setProperty(darkeye::settings::activeInterfaceLocaleProperty, previousLocale);
+    });
+    QVERIFY(qputenv("DARKEYE_DATA_DIR", QFile::encodeName(data.path())));
+    qApp->setProperty(darkeye::settings::activeInterfaceLocaleProperty, locale);
+
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    connect(&server, &QTcpServer::newConnection, &server, [&] {
+        auto *socket = server.nextPendingConnection();
+        connect(socket, &QTcpSocket::disconnected, socket, &QObject::deleteLater);
+        connect(socket, &QTcpSocket::readyRead, socket, [socket, request = QByteArray{}]() mutable {
+            request += socket->readAll();
+            const auto separator = request.indexOf("\r\n\r\n");
+            if (separator < 0)
+                return;
+            const auto payload = QJsonDocument::fromJson(request.mid(separator + 4));
+            if (!payload.isObject())
+                return;
+            const auto messages = payload.object().value(QStringLiteral("messages")).toArray();
+            const QString prompt = messages.at(1).toObject().value(QStringLiteral("content")).toString();
+            QString response;
+            if (prompt.contains(QStringLiteral("简体中文")))
+                response = QStringLiteral("测试译名");
+            else if (prompt.contains(QStringLiteral("台湾繁体中文")))
+                response = QStringLiteral("測試譯名");
+            else if (prompt.contains(QStringLiteral("韩语")))
+                response = QStringLiteral("시험 이름");
+            const QByteArray body = "{\"choices\":[{\"message\":{\"content\":\"" +
+                response.toUtf8() + "\"}}]}";
+            socket->write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n"
+                          "Content-Length: " + QByteArray::number(body.size()) + "\r\n\r\n" + body);
+            socket->disconnectFromHost();
+        });
+    });
+    darkeye::TranslationSettings translation;
+    translation.model = QStringLiteral("test-model");
+    translation.baseUrl = QStringLiteral("http://127.0.0.1:%1/v1").arg(server.serverPort());
+    translation.retries = 0;
+    darkeye::settings::saveTranslation(translation, data.filePath(QStringLiteral("settings.ini")));
+
+    darkeye::SqliteConnection connection;
+    QVERIFY(connection.open(data.filePath(QStringLiteral("public.db")), false));
+    QVERIFY(darkeye::SchemaManager::initializeEmptyDatabase(connection, darkeye::DatabaseKind::Public));
+    darkeye::PersonRepository people(connection.database());
+    const auto kind = actress ? darkeye::PersonKind::Actress : darkeye::PersonKind::Actor;
+    const auto id = people.create(kind, QStringLiteral("已有中文名"), QStringLiteral("メイン"));
+    const auto otherId = people.create(kind, QStringLiteral("另一个男优"), QStringLiteral("ほか"));
+    QVERIFY(id && otherId);
+    auto details = people.findDetails(kind, *id);
+    QVERIFY(details);
+    const auto field = column == 4 ? &darkeye::PersonName::traditionalChinese
+        : column == 5 ? &darkeye::PersonName::korean : &darkeye::PersonName::chinese;
+    details->names.first().traditionalChinese = QStringLiteral("已有繁體名");
+    details->names.first().korean = QStringLiteral("기존 이름");
+    const QString existingName = details->names.first().*field;
+    darkeye::PersonName alias;
+    alias.japanese = QStringLiteral("べつめい");
+    details->names.append(alias);
+    QVERIFY(people.updateDetails(*details));
+
+    darkeye::ThemeService themes(*qApp);
+    std::unique_ptr<darkeye::PersonEditorPage> editor;
+    if (actress)
+        editor = std::make_unique<darkeye::ModifyActressPage>(connection.database(), themes, data.path());
+    else
+        editor = std::make_unique<darkeye::ModifyActorPage>(connection.database(), themes, data.path());
+    QVERIFY(editor->loadPerson(kind, *id));
+    const QString prefix = actress ? QStringLiteral("Actress") : QStringLiteral("Actor");
+    QPushButton *fill = nullptr;
+    QPushButton *overwrite = nullptr;
+    for (auto *button : editor->findChildren<QPushButton *>())
+    {
+        if (button->property("testId").toString() == prefix + QStringLiteral("TranslateMissingButton"))
+            fill = button;
+        if (button->property("testId").toString() == prefix + QStringLiteral("TranslateOverwriteButton"))
+            overwrite = button;
+    }
+    auto *names = editor->findChild<QTableWidget *>();
+    auto *translator = editor->findChild<darkeye::LlmTranslationService *>();
+    if (column < 0)
+    {
+        QVERIFY(!fill && !overwrite && !translator);
+        return;
+    }
+    QVERIFY(fill && overwrite && names && translator);
+    QVERIFY(!fill->isHidden() && !overwrite->isHidden());
+    QCOMPARE(names->rowCount(), 2);
+    const QStringList originalNames{
+        names->item(0, 0)->text(), names->item(0, 1)->text(),
+        names->item(0, 2)->text(), names->item(0, 3)->text(),
+        names->item(0, 4)->text(), names->item(0, 5)->text(),
+    };
+    fill->click();
+    QTRY_COMPARE(names->item(1, column)->text(), expectedTranslation);
+    QCOMPARE(names->item(0, column)->text(), existingName);
+    QVERIFY((people.findDetails(kind, *id)->names.at(1).*field).isEmpty());
+
+    overwrite->click();
+    QTRY_COMPARE(names->item(0, column)->text(), expectedTranslation);
+    for (int otherColumn = 0; otherColumn < originalNames.size(); ++otherColumn)
+        if (otherColumn != column)
+            QCOMPARE(names->item(0, otherColumn)->text(), originalNames.at(otherColumn));
+    QCOMPARE(people.findDetails(kind, *id)->names.first().*field, existingName);
+    QVERIFY(editor->savePerson());
+    QCOMPARE(people.findDetails(kind, *id)->names.first().*field, expectedTranslation);
+
+    QSignalSpy finished(translator, &darkeye::LlmTranslationService::translationFinished);
+    overwrite->click();
+    QVERIFY(editor->loadPerson(kind, *otherId));
+    QTRY_COMPARE(finished.size(), 1);
+    QVERIFY(fill->isEnabled() && overwrite->isEnabled());
+    QCOMPARE(names->item(0, column)->text(), people.findDetails(kind, *otherId)->names.first().*field);
+}
 
 void PersonPageTest::editorLayoutsPersistSeparately()
 {
@@ -113,7 +511,8 @@ void PersonPageTest::editorLayoutsPersistSeparately()
         auto *actionsPane = workspace->findPaneByContentId(actions);
         QVERIFY(workspace->moveContent(namesPane->paneId(), names, actionsPane->paneId(), DropZone::Center));
         QCoreApplication::processEvents();
-        auto *splitter = qobject_cast<QSplitter *>(workspace->findPaneByContentId(notes)->parentWidget());
+        QVERIFY(workspace->findPaneByContentId(links));
+        auto *splitter = qobject_cast<QSplitter *>(workspace->findPaneByContentId(actions)->parentWidget());
         QVERIFY(splitter);
         splitter->setSizes({350, 450, 200});
         const auto defaultLayout = workspace->layoutTree().toJson();
@@ -143,14 +542,40 @@ void PersonPageTest::editorLayoutsPersistSeparately()
     QCoreApplication::processEvents();
     auto *actorWorkspace = restoredActor.findChild<WorkspaceWidget *>();
     QCOMPARE(actorWorkspace->findPaneByContentId(names), actorWorkspace->findPaneByContentId(actions));
-    auto *restoredNotes = actorWorkspace->findPaneByContentId(notes);
-    QVERIFY(restoredNotes);
-    auto *restoredSplitter = qobject_cast<QSplitter *>(restoredNotes->parentWidget());
+    QVERIFY(actorWorkspace->findPaneByContentId(links));
+    auto *restoredSplitter = qobject_cast<QSplitter *>(
+        actorWorkspace->findPaneByContentId(actions)->parentWidget());
     QVERIFY(restoredSplitter);
     const auto restoredSizes = restoredSplitter->sizes();
     QCOMPARE(restoredSizes.size(), actorSplitterSizes.size());
     for (qsizetype i = 0; i < restoredSizes.size(); ++i)
         QVERIFY(qAbs(restoredSizes.at(i) - actorSplitterSizes.at(i)) <= 2);
+
+    auto *actorLinks = actorWorkspace->findPaneByContentId(links);
+    auto *actorNotes = actorWorkspace->findPaneByContentId(notes);
+    QVERIFY(actorWorkspace->moveContent(actorLinks->paneId(), links, actorNotes->paneId(), DropZone::Center));
+    const QString legacyPath = data.filePath(QStringLiteral("legacy_actor.json"));
+    QVERIFY(actorWorkspace->saveLayout(legacyPath, [](const PaneWidget *, const QString &id) {
+        return QJsonObject{{QStringLiteral("content_id"), id}};
+    }, {}, nullptr));
+    QFile legacyFile(legacyPath);
+    QVERIFY(legacyFile.open(QIODevice::ReadOnly));
+    auto legacyLayout = QJsonDocument::fromJson(legacyFile.readAll()).object();
+    legacyFile.close();
+    auto legacyContents = legacyLayout.value(QStringLiteral("pane_contents")).toObject();
+    legacyContents.insert(actorNotes->paneId(), QJsonArray{QJsonObject{{QStringLiteral("content_id"), notes}}});
+    legacyLayout.insert(QStringLiteral("pane_contents"), legacyContents);
+    QVERIFY(legacyFile.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    QVERIFY(legacyFile.write(QJsonDocument(legacyLayout).toJson()) > 0);
+    legacyFile.close();
+
+    darkeye::ModifyActorPage legacyActor(connection.database(), themes, data.path());
+    legacyActor.enableLayoutPersistence(legacyPath);
+    legacyActor.initialize();
+    auto *legacyWorkspace = legacyActor.findChild<WorkspaceWidget *>();
+    QVERIFY(legacyWorkspace->findPaneByContentId(links));
+    QCOMPARE(legacyWorkspace->findPaneByContentId(links), legacyWorkspace->findPaneByContentId(notes));
+    QCOMPARE(legacyWorkspace->findPaneByContentId(names), legacyWorkspace->findPaneByContentId(actions));
 
     darkeye::ModifyActressPage restoredActress(connection.database(), themes, data.path(), nullptr, {}, navPath);
     restoredActress.enableLayoutPersistence(actressPath);

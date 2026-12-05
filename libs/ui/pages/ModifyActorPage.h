@@ -12,10 +12,13 @@ class ModifyActorPage final : public PersonEditorPage
 public:
     explicit ModifyActorPage(QSqlDatabase database, ThemeService &themes,
                              QString imageDirectory, QWidget *parent = nullptr,
-                             QString coverDirectory = {});
+                             QString coverDirectory = {}, QString navConfigFile = {});
 
 private:
     void buildEditorActions() override;
+    void chooseRedirectTarget();
+
+    QString m_navConfigFile;
 };
 
 } // namespace darkeye

@@ -64,6 +64,7 @@ public:
     void loadWorkAsync(qint64 workId);
     void refreshReferences(bool preserveSelection = false);
     void refreshAssociations();
+    void applyActorRedirect(qint64 sourceId, qint64 targetId);
     void refreshCompletions();
     [[nodiscard]] QString currentSerialNumber() const;
     QWidget *createCoverEditor(qint64 workId, std::function<void()> saved);
@@ -150,11 +151,13 @@ private:
     bool m_associationsLoaded = false;
     bool m_fanartDirty = false;
     bool m_loadingEditor = false;
+    bool m_loadingWorkAsync = false;
     bool m_normalizingSerial = false;
     quint64 m_loadRequestSequence = 0;
     quint64 m_referenceLoadSequence = 0;
     QList<qint64> m_loadedActressIds;
     QList<qint64> m_loadedActorIds;
+    QList<QPair<qint64, qint64>> m_actorRedirectsDuringLoad;
     QList<qint64> m_loadedTagIds;
     std::optional<qint64> m_serialLookupWorkId;
     ImageDropWidget *m_imageDrop = nullptr;

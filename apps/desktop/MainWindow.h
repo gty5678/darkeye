@@ -18,9 +18,11 @@
 #include <QSet>
 #include <QPointer>
 
+#include <array>
 #include <memory>
 #include <optional>
 
+class QAction;
 class QActionGroup;
 class QComboBox;
 class QLabel;
@@ -152,7 +154,10 @@ private:
     WorkFilter *m_workFilter = nullptr;
     WorkspaceSearch *m_globalSearch = nullptr;
     QActionGroup *m_shortcutActions = nullptr;
+    QList<QAction *> m_navigationActions;
     QElapsedTimer m_navigationPrefix;
+    std::array<QKeyCombination, 4> m_navigationKeys;
+    qsizetype m_navigationKeyCount = 0;
     QPointer<ShelfPage> m_shelfPage;
     QPointer<ForceDirectPage> m_localGraphPage;
     QPointer<QWidget> m_localGraphSource;

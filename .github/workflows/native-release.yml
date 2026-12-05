@@ -87,7 +87,7 @@ jobs:
           version: '6.12.0'
           arch: ${{ matrix.qt_arch }}
           # Qt SVG is included in the base installation, not an addon module.
-          modules: 'qthttpserver qtwebsockets qtshadertools'
+          modules: 'qthttpserver qtmultimedia qtwebsockets qtshadertools'
           setup-python: false
           aqtversion: '==3.3.0'
           aqtsource: ${{ matrix.aqt_source || '' }}

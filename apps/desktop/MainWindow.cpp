@@ -104,6 +104,15 @@ namespace
 
 constexpr qsizetype recentWorkspaceLimit = 9;
 
+bool startsWithTextKey(const QKeySequence &shortcut)
+{
+    if (shortcut.isEmpty()) return false;
+    const auto first = shortcut[0];
+    const auto modifiers = first.keyboardModifiers();
+    return first.key() >= Qt::Key_Space && first.key() < Qt::Key_Escape &&
+           (modifiers == Qt::NoModifier || modifiers == Qt::ShiftModifier);
+}
+
 class ExternalServiceStatus final : public QObject
 {
 public:
@@ -885,35 +894,43 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
     }
 
     const auto *key = static_cast<QKeyEvent *>(event);
-    // Shift may be pressed between g and the second key to reverse direction.
-    if (key->key() == Qt::Key_Shift) return false;
-    const auto modifiers = key->modifiers();
-    const bool prefixKey = key->key() == Qt::Key_G && modifiers == Qt::NoModifier;
+    if (key->key() >= Qt::Key_Shift && key->key() <= Qt::Key_Alt) return false;
     constexpr qint64 prefixTimeoutMs = 1500;
-    const bool awaitingSecondKey = m_navigationPrefix.isValid() &&
-                                   !m_navigationPrefix.hasExpired(prefixTimeoutMs);
-    QString actionId;
-    if (awaitingSecondKey && (modifiers == Qt::NoModifier || modifiers == Qt::ShiftModifier)) {
-        const bool reverse = modifiers == Qt::ShiftModifier;
-        if (key->key() == Qt::Key_T)
-            actionId = reverse ? QStringLiteral("previous_tab") : QStringLiteral("next_tab");
-        if (key->key() == Qt::Key_W)
-            actionId = reverse ? QStringLiteral("previous_pane") : QStringLiteral("next_pane");
+    const auto prefixLength = m_navigationPrefix.isValid() && !m_navigationPrefix.hasExpired(prefixTimeoutMs)
+                                  ? m_navigationKeyCount : 0;
+    QAction *match = nullptr;
+    bool ambiguous = false;
+    bool partialMatch = false;
+    for (auto *action : m_navigationActions) {
+        const auto shortcut = action->shortcut();
+        if (!action->isEnabled() || !action->isVisible() || !startsWithTextKey(shortcut) ||
+            shortcut.count() <= prefixLength || shortcut[prefixLength] != key->keyCombination())
+            continue;
+        qsizetype index = 0;
+        while (index < prefixLength && shortcut[index] == m_navigationKeys[index]) ++index;
+        if (index != prefixLength) continue;
+        if (shortcut.count() == prefixLength + 1) {
+            ambiguous |= match != nullptr;
+            match = action;
+        } else {
+            partialMatch = true;
+        }
     }
 
-    if (!prefixKey && actionId.isEmpty()) {
+    if (!match && !partialMatch) {
         m_navigationPrefix.invalidate();
         return false;
     }
     // Claim the second key before QAction processes single-key shortcuts such as W.
     event->accept();
     if (type == QEvent::ShortcutOverride || key->isAutoRepeat()) return true;
-    if (prefixKey) {
-        m_navigationPrefix.start();
-    } else {
+    if (match) {
         m_navigationPrefix.invalidate();
-        auto *action = m_shortcutActions->findChild<QAction *>(actionId);
-        if (action && action->isEnabled()) action->trigger();
+        if (!ambiguous) match->trigger();
+    } else {
+        m_navigationKeys[prefixLength] = key->keyCombination();
+        m_navigationKeyCount = prefixLength + 1;
+        m_navigationPrefix.start();
     }
     return true;
 }
@@ -951,6 +968,20 @@ void MainWindow::registerApplicationActions()
         connect(action, &QAction::triggered, this, callback);
         this->addAction(action);
         return action;
+    };
+    const auto addNavigationAction = [this, &createAction](const QString &id, const QString &title,
+                                                         const QKeySequence &defaultKey, auto callback) {
+        auto *action = createAction(id, title, defaultKey);
+        m_navigationActions.append(action);
+        connect(action, &QAction::triggered, this, callback);
+        const auto updateRegistration = [this, action] {
+            m_navigationPrefix.invalidate();
+            // Text sequences are matched only outside input widgets by the event filter.
+            if (startsWithTextKey(action->shortcut())) removeAction(action);
+            else if (!actions().contains(action)) this->addAction(action);
+        };
+        connect(action, &QAction::changed, this, updateRegistration);
+        updateRegistration();
     };
 
     // Qt maps Ctrl shortcuts to Command on macOS.
@@ -999,18 +1030,10 @@ void MainWindow::registerApplicationActions()
         const auto next = (current + offset + tabs.size()) % tabs.size();
         pane->setCurrentContentId(tabs.at(next));
     };
-#ifdef Q_OS_MACOS
-    // Command+Tab is reserved for switching apps.
-    const QKeySequence nextTab(Qt::CTRL | Qt::SHIFT | Qt::Key_BracketRight);
-    const QKeySequence previousTab(Qt::CTRL | Qt::SHIFT | Qt::Key_BracketLeft);
-#else
-    const QKeySequence nextTab(Qt::CTRL | Qt::Key_Tab);
-    const QKeySequence previousTab(Qt::CTRL | Qt::SHIFT | Qt::Key_Tab);
-#endif
-    addAction(QStringLiteral("next_tab"), QCoreApplication::translate("Darkeye", "当前窗格：下一个标签页"),
-              nextTab, [cycleActivePaneTab] { cycleActivePaneTab(1); });
-    addAction(QStringLiteral("previous_tab"), QCoreApplication::translate("Darkeye", "当前窗格：上一个标签页"),
-              previousTab, [cycleActivePaneTab] { cycleActivePaneTab(-1); });
+    addNavigationAction(QStringLiteral("next_tab"), QCoreApplication::translate("Darkeye", "当前窗格：下一个标签页"),
+                        QKeySequence(Qt::Key_G, Qt::Key_T), [cycleActivePaneTab] { cycleActivePaneTab(1); });
+    addNavigationAction(QStringLiteral("previous_tab"), QCoreApplication::translate("Darkeye", "当前窗格：上一个标签页"),
+                        QKeySequence(QKeyCombination(Qt::Key_G), Qt::ShiftModifier | Qt::Key_T), [cycleActivePaneTab] { cycleActivePaneTab(-1); });
     const auto cyclePane = [this](int offset) {
         const auto panes = m_workspace->visiblePaneIds();
         const auto *active = m_workspace->activePane();
@@ -1022,10 +1045,10 @@ void MainWindow::registerApplicationActions()
             m_workspace->setActivePane(pane);
         }
     };
-    addAction(QStringLiteral("next_pane"), QCoreApplication::translate("Darkeye", "切换到下一个窗格"),
-              QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_Right), [cyclePane] { cyclePane(1); });
-    addAction(QStringLiteral("previous_pane"), QCoreApplication::translate("Darkeye", "切换到上一个窗格"),
-              QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_Left), [cyclePane] { cyclePane(-1); });
+    addNavigationAction(QStringLiteral("next_pane"), QCoreApplication::translate("Darkeye", "切换到下一个窗格"),
+                        QKeySequence(Qt::Key_G, Qt::Key_W), [cyclePane] { cyclePane(1); });
+    addNavigationAction(QStringLiteral("previous_pane"), QCoreApplication::translate("Darkeye", "切换到上一个窗格"),
+                        QKeySequence(QKeyCombination(Qt::Key_G), Qt::ShiftModifier | Qt::Key_W), [cyclePane] { cyclePane(-1); });
 
     addAction(QStringLiteral("add_masturbation_record"), QCoreApplication::translate("Darkeye", "添加自慰记录"),
               QStringLiteral("M"), [this]

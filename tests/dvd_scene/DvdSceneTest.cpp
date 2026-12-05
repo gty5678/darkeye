@@ -624,6 +624,45 @@ private slots:
         QCOMPARE(cache.find(smallRequest.key)->image.size(),small.size());
     }
 
+    void soundFollowsCaseMotion()
+    {
+        using Sound = DvdInteractionController::Sound;
+        Scene scene;
+        DvdCaseFactory factory(model());
+        const auto item=sampleItems(1).first();
+        std::map<QString,DvdCaseInstance> cases;
+        cases.emplace(item.stableId,factory.create(scene,item,0,{}));
+        QList<Sound> played;
+        DvdInteractionController interaction(scene,cases,[&](Sound sound) { played.append(sound); });
+        Camera camera;
+
+        interaction.hover(item.stableId,0);
+        QVERIFY(!interaction.select(QStringLiteral("missing"),camera,0));
+        QVERIFY(interaction.select(item.stableId,camera,0));
+        QVERIFY(interaction.select(item.stableId,camera,0.1));
+        interaction.toggleOpen(0.1);
+        QCOMPARE(played,QList<Sound>{Sound::Pull});
+
+        interaction.advance(camera,0.2);
+        interaction.advance(camera,0.6);
+        interaction.toggleOpen(0.7);
+        interaction.closeToBack(1.3);
+        interaction.toggleOpen(1.9);
+        interaction.toggleOpen(2.5);
+        interaction.returnToShelf(2.6);
+        QCOMPARE(played,(QList<Sound>{Sound::Pull,Sound::Open,Sound::Close,Sound::Open,Sound::Close}));
+
+        interaction.reset();
+        played.clear();
+        QVERIFY(interaction.select(item.stableId,camera,3));
+        interaction.advance(camera,3.2);
+        interaction.advance(camera,3.6);
+        interaction.toggleOpen(3.7);
+        interaction.returnToShelf(3.8,3.0f);
+        interaction.returnToShelf(3.9);
+        QCOMPARE(played,(QList<Sound>{Sound::Pull,Sound::Open,Sound::Close}));
+    }
+
     void returnAlignsBeforeInsertion_data()
     {
         QTest::addColumn<double>("openSeconds");

@@ -58,7 +58,7 @@ ninja --version
 ### 3. 安装 Qt 6.12.0
 
 1. 运行 Windows x64 版 Qt Online Installer，登录 Qt Account 后选择 **自定义安装**，安装目录填写 `C:\Qt`。[Qt 在线安装说明](https://doc.qt.io/qt-6/qt-online-installation.html)
-2. 展开 **Qt 6.12.0**，勾选 **MSVC 2022 64-bit**，并在附加库中选择 **Qt HTTP Server**、**Qt WebSockets** 和 **Qt Shader Tools**。
+2. 展开 **Qt 6.12.0**，勾选 **MSVC 2022 64-bit**，并在附加库中选择 **Qt HTTP Server**、**Qt Multimedia**、**Qt WebSockets** 和 **Qt Shader Tools**。
    已有 Qt 安装时，可以通过 Qt Maintenance Tool 添加这些组件。
 3. 确认 `C:\Qt\6.12.0\msvc2022_64\lib\cmake\Qt6\Qt6Config.cmake` 存在。
 

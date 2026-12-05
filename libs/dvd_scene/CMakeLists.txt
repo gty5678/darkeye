@@ -19,8 +19,13 @@ set(dvd_model "${CMAKE_CURRENT_SOURCE_DIR}/../dvd/dvd.glb")
 set_source_files_properties("${dvd_model}" PROPERTIES QT_RESOURCE_ALIAS "dvd.glb")
 qt_add_resources(darkeye_dvd_scene dvd_scene_defaults
     PREFIX "/dvd_scene" BASE "${CMAKE_CURRENT_SOURCE_DIR}/../../resources"
-    FILES "${CMAKE_CURRENT_SOURCE_DIR}/../../resources/maps/0.png" "${dvd_model}")
+    FILES
+        "${CMAKE_CURRENT_SOURCE_DIR}/../../resources/maps/0.png"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../../resources/sounds/dvd-pull.wav"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../../resources/sounds/dvd-open.wav"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../../resources/sounds/dvd-close.wav"
+        "${dvd_model}")
 target_include_directories(darkeye_dvd_scene PUBLIC
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>")
-target_link_libraries(darkeye_dvd_scene PUBLIC darkeye::render3d)
+target_link_libraries(darkeye_dvd_scene PUBLIC darkeye::render3d PRIVATE Qt6::Multimedia)
 darkeye_apply_compiler_options(darkeye_dvd_scene)

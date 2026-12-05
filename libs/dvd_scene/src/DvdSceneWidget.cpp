@@ -1,6 +1,7 @@
 #include "dvd_scene/DvdSceneWidget.h"
 #include "dvd_scene/CoverTextureCache.h"
 #include "dvd_scene/DvdShelfController.h"
+#include "DvdSceneResources.h"
 #include "render3d/Raycaster.h"
 #include <QElapsedTimer>
 #include <QEnterEvent>
@@ -10,7 +11,9 @@
 #include <QPointer>
 #include <QSet>
 #include <QShowEvent>
+#include <QSoundEffect>
 #include <QTimer>
+#include <QUrl>
 #include <QVBoxLayout>
 #include <QWheelEvent>
 #include <algorithm>
@@ -25,12 +28,17 @@ constexpr float defaultCameraHeight=0.095f;
 }
 
 struct DvdSceneWidget::Impl {
+    using Sound = DvdInteractionController::Sound;
+
     DvdSceneWidget *owner;
     RhiSceneWidget *canvas;
     DvdShelfController shelf;
     std::shared_ptr<Scene> scene=std::make_shared<Scene>();
     std::map<QString,DvdCaseInstance> cases;
-    DvdInteractionController interaction{*scene,cases};
+    QSoundEffect pullSound;
+    QSoundEffect openSound;
+    QSoundEffect closeSound;
+    DvdInteractionController interaction{*scene,cases,[this](Sound sound) { playSound(sound); }};
     std::unique_ptr<DvdCaseFactory> factory;
     CoverTextureCache covers;
     QHash<NodeId,QString> primitiveIds;
@@ -59,6 +67,12 @@ struct DvdSceneWidget::Impl {
 
     explicit Impl(DvdSceneWidget *widget):owner(widget),canvas(new RhiSceneWidget(widget))
     {
+        initializeSceneResources();
+        pullSound.setSource(QUrl(QStringLiteral("qrc:/dvd_scene/sounds/dvd-pull.wav")));
+        openSound.setSource(QUrl(QStringLiteral("qrc:/dvd_scene/sounds/dvd-open.wav")));
+        closeSound.setSource(QUrl(QStringLiteral("qrc:/dvd_scene/sounds/dvd-close.wav")));
+        for(auto *effect:{&pullSound,&openSound,&closeSound}) effect->setVolume(0.45f);
+
         clock.start();
         camera.distance=defaultCameraDistance;
         camera.rotationMode=Camera::RotationMode::InPlace;
@@ -102,6 +116,16 @@ struct DvdSceneWidget::Impl {
             if(!warning.isEmpty()) emit owner->coverWarning(warning);
             if(changed) canvas->update();
         });
+    }
+
+    void playSound(Sound sound)
+    {
+        if(!owner->isVisible()) return;
+        switch(sound) {
+        case Sound::Pull: pullSound.play(); break;
+        case Sound::Open: openSound.play(); break;
+        case Sound::Close: closeSound.play(); break;
+        }
     }
 
     double now() const { return double(clock.nsecsElapsed())/1e9; }

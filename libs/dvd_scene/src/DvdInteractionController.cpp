@@ -1,11 +1,13 @@
 #include "dvd_scene/DvdInteractionController.h"
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace darkeye::dvd_scene {
 using namespace render3d;
-DvdInteractionController::DvdInteractionController(Scene &scene,std::map<QString,DvdCaseInstance> &cases)
-    :m_scene(scene),m_cases(cases) {}
+DvdInteractionController::DvdInteractionController(Scene &scene,std::map<QString,DvdCaseInstance> &cases,
+                                                   SoundPlayer playSound)
+    :m_scene(scene),m_cases(cases),m_playSound(std::move(playSound)) {}
 
 Transform DvdInteractionController::focusTransform(const Camera &camera) const
 {
@@ -38,14 +40,17 @@ bool DvdInteractionController::select(const QString &id,const Camera &,double no
     m_animator.animateTo(m_scene,it->second.root,pulled,now,0.18);
     m_pullingOut=true;
     m_state=State::Focusing;
+    if(m_playSound) m_playSound(Sound::Pull);
     return true;
 }
 
 void DvdInteractionController::close(DvdCaseInstance &instance,double now,double duration)
 {
+    const bool wasOpen=instance.expanded;
     instance.expanded=false;
     instance.backFolded=false;
     animateHinges(instance,now,duration);
+    if(wasOpen && m_playSound) m_playSound(Sound::Close);
 }
 
 void DvdInteractionController::animateHinges(DvdCaseInstance &instance,double now,double duration)
@@ -137,6 +142,7 @@ void DvdInteractionController::toggleOpen(double now)
         instance.backFolded=false;
         if(instance.disc) m_scene.setVisible(instance.disc,true);
         animateHinges(instance,now,0.5);
+        if(m_playSound) m_playSound(Sound::Open);
     }
 }
 
@@ -148,6 +154,7 @@ void DvdInteractionController::closeToBack(double now)
     instance.expanded=false;
     instance.backFolded=true;
     animateHinges(instance,now,0.5);
+    if(m_playSound) m_playSound(Sound::Close);
 }
 
 Transform DvdInteractionController::shelfPose(const DvdCaseInstance &instance) const

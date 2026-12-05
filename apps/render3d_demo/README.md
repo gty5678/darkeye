@@ -34,7 +34,7 @@ cmake --build build/render3d-debug --parallel 4
 ctest --test-dir build/render3d-debug --output-on-failure
 ```
 
-Release 把目录改为 `build/render3d-release`、构建类型改为 `Release`。`Embedded` 使用 `/Z7` 保留调试信息，避免共享编译 PDB 服务的环境错误。此独立入口只需 Qt 6.12.0 Core/Gui/Widgets/GuiPrivate/ShaderTools，测试另需 Test；不需 vcpkg、数据库、Quick 或 QML。`-DBUILD_TESTING=OFF` 可关闭测试。Windows 自动运行 `windeployqt`，模型及 qsb 已嵌入程序，无需复制原始 shader。
+Release 把目录改为 `build/render3d-release`、构建类型改为 `Release`。`Embedded` 使用 `/Z7` 保留调试信息，避免共享编译 PDB 服务的环境错误。此独立入口需要 Qt 6.12.0 Core/Gui/Widgets/GuiPrivate/Multimedia/ShaderTools，测试另需 Test；不需 vcpkg、数据库、Quick 或 QML。`-DBUILD_TESTING=OFF` 可关闭测试。Windows 自动运行 `windeployqt`，模型、qsb 和 DVD 音效已嵌入程序。
 
 完整仓库同时开启 `DARKEYE_BUILD_TESTS` 和 `DARKEYE_BUILD_DEMOS` 后，CTest 会注册这两个 Demo 的冒烟测试。渲染库由主程序书架复用。
 

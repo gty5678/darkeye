@@ -3247,6 +3247,15 @@ void MainWindowSmokeTest::nativeCommandShortcuts()
         {"close_tab", 13, "w"},
         {"open_settings", 43, ","},
     };
+    // Existing macOS bindings still work when selected as custom shortcuts.
+    window.findChild<QAction *>(QStringLiteral("next_tab"))->setShortcut(
+        QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_BracketRight));
+    window.findChild<QAction *>(QStringLiteral("previous_tab"))->setShortcut(
+        QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_BracketLeft));
+    window.findChild<QAction *>(QStringLiteral("next_pane"))->setShortcut(
+        QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_Right));
+    window.findChild<QAction *>(QStringLiteral("previous_pane"))->setShortcut(
+        QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_Left));
     for (const auto &shortcut : shortcuts) {
         auto *action = window.findChild<QAction *>(QString::fromLatin1(shortcut.action));
         QVERIFY(action);
@@ -3888,16 +3897,12 @@ void MainWindowSmokeTest::paneTabShortcutsCanBeCustomized()
     window.activateWindow();
     QTRY_VERIFY(window.isActiveWindow());
 
-#ifdef Q_OS_MACOS
-    constexpr auto nextKey = Qt::Key_BracketRight;
-    constexpr auto nextModifiers = Qt::ControlModifier | Qt::ShiftModifier;
-    constexpr auto previousKey = Qt::Key_BracketLeft;
-#else
-    constexpr auto nextKey = Qt::Key_Tab;
-    constexpr auto nextModifiers = Qt::ControlModifier;
-    constexpr auto previousKey = Qt::Key_Tab;
-#endif
-    constexpr auto previousModifiers = Qt::ControlModifier | Qt::ShiftModifier;
+    const QKeySequence nextDefault(Qt::Key_G, Qt::Key_T);
+    const QKeySequence previousDefault(QKeyCombination(Qt::Key_G), Qt::ShiftModifier | Qt::Key_T);
+    const auto cycleTab = [&window](Qt::KeyboardModifiers modifiers = Qt::NoModifier) {
+        QTest::keyClick(window.windowHandle(), Qt::Key_G);
+        QTest::keyClick(window.windowHandle(), Qt::Key_T, modifiers);
+    };
 
     auto *workspace = window.findChild<darkeye::myads::WorkspaceWidget *>(QStringLiteral("mainWorkspace"));
     QVERIFY(workspace);
@@ -3918,18 +3923,18 @@ void MainWindowSmokeTest::paneTabShortcutsCanBeCustomized()
     QVERIFY(right->addContent(fifth, fifth, new QWidget));
     QVERIFY(right->setCurrentContentId(fourth));
     QVERIFY(left->setCurrentContentId(first));
-    leftInput->setFocus();
+    left->focusTabBar();
     QCOMPARE(workspace->activePane(), left);
-    QTest::keyClick(window.windowHandle(), nextKey, nextModifiers);
+    cycleTab();
     QCOMPARE(left->currentContentId(), second);
-    QTest::keyClick(window.windowHandle(), previousKey, previousModifiers);
+    cycleTab(Qt::ShiftModifier);
     QCOMPARE(left->currentContentId(), first);
-    QTest::keyClick(window.windowHandle(), previousKey, previousModifiers);
+    cycleTab(Qt::ShiftModifier);
     QCOMPARE(left->currentContentId(), third);
     QCOMPARE(right->currentContentId(), fourth);
-    rightInput->setFocus();
+    right->focusTabBar();
     QCOMPARE(workspace->activePane(), right);
-    QTest::keyClick(window.windowHandle(), nextKey, nextModifiers);
+    cycleTab();
     QCOMPARE(right->currentContentId(), fifth);
     QCOMPARE(left->currentContentId(), third);
 
@@ -3949,9 +3954,8 @@ void MainWindowSmokeTest::paneTabShortcutsCanBeCustomized()
     auto *previousEditor = previousRow->findChild<QKeySequenceEdit *>();
     auto *reset = findSettingsButton(nextRow, QStringLiteral("恢复"));
     QVERIFY(nextEditor && previousEditor && reset);
-    const QKeySequence nextDefault(nextModifiers | nextKey);
     QCOMPARE(nextEditor->keySequence(), nextDefault);
-    QCOMPARE(previousEditor->keySequence(), QKeySequence(previousModifiers | previousKey));
+    QCOMPARE(previousEditor->keySequence(), previousDefault);
 
     nextEditor->setFocus();
     QTest::keyClick(nextEditor, Qt::Key_F8, Qt::ControlModifier);
@@ -3969,6 +3973,8 @@ void MainWindowSmokeTest::paneTabShortcutsCanBeCustomized()
     window.activateWindow();
     QTRY_VERIFY(window.isActiveWindow());
     workspace->setActivePane(right);
+    cycleTab();
+    QCOMPARE(right->currentContentId(), fifth);
     QTest::keyClick(window.windowHandle(), Qt::Key_F8, Qt::ControlModifier);
     QCOMPARE(right->currentContentId(), fourth);
     reset->click();
@@ -3976,7 +3982,7 @@ void MainWindowSmokeTest::paneTabShortcutsCanBeCustomized()
     QCOMPARE(nextAction->shortcut(), nextDefault);
     QTest::keyClick(window.windowHandle(), Qt::Key_F8, Qt::ControlModifier);
     QCOMPARE(right->currentContentId(), fourth);
-    QTest::keyClick(window.windowHandle(), nextKey, nextModifiers);
+    cycleTab();
     QCOMPARE(right->currentContentId(), fifth);
     QCOMPARE(left->currentContentId(), third);
 }
@@ -3998,8 +4004,12 @@ void MainWindowSmokeTest::paneShortcutsFollowLayoutOrder()
     auto *left = workspace->rootPane();
     auto *input = new QLineEdit;
     QVERIFY(left->addContent(QStringLiteral("left"), QStringLiteral("Left"), input));
-    constexpr auto modifiers = Qt::ControlModifier | Qt::AltModifier;
-    QTest::keyClick(window.windowHandle(), Qt::Key_Right, modifiers);
+    const auto cyclePane = [&window](Qt::KeyboardModifiers modifiers = Qt::NoModifier) {
+        QTest::keyClick(window.windowHandle(), Qt::Key_G);
+        QTest::keyClick(window.windowHandle(), Qt::Key_W, modifiers);
+    };
+    left->focusTabBar();
+    cyclePane();
     QCOMPARE(workspace->activePane(), left);
 
     auto *bottom = workspace->split(left, darkeye::myads::Placement::Bottom);
@@ -4009,18 +4019,19 @@ void MainWindowSmokeTest::paneShortcutsFollowLayoutOrder()
     QVERIFY(top->addContent(QStringLiteral("top"), QStringLiteral("Top"), new QWidget));
     QVERIFY(bottom->addContent(QStringLiteral("bottom"), QStringLiteral("Bottom"), new QWidget));
     QTRY_VERIFY(input->isVisible());
-    input->setFocus();
-    QTRY_VERIFY(input->hasFocus());
+    left->focusTabBar();
+    QCOMPARE(workspace->activePane(), left);
+    QTest::keyClick(window.windowHandle(), Qt::Key_Right, Qt::ControlModifier | Qt::AltModifier);
     QCOMPARE(workspace->activePane(), left);
 
-    QTest::keyClick(window.windowHandle(), Qt::Key_Right, modifiers);
+    cyclePane();
     QCOMPARE(workspace->activePane(), bottom);
     QCOMPARE(QApplication::focusWidget(), bottom->findChild<QTabBar *>());
-    QTest::keyClick(window.windowHandle(), Qt::Key_Right, modifiers);
+    cyclePane();
     QCOMPARE(workspace->activePane(), top);
-    QTest::keyClick(window.windowHandle(), Qt::Key_Left, modifiers);
+    cyclePane(Qt::ShiftModifier);
     QCOMPARE(workspace->activePane(), bottom);
-    QTest::keyClick(window.windowHandle(), Qt::Key_Left, modifiers);
+    cyclePane(Qt::ShiftModifier);
     QCOMPARE(workspace->activePane(), left);
     QCOMPARE(left->contentWidget(left->currentContentId()), input);
 
@@ -4036,6 +4047,29 @@ void MainWindowSmokeTest::paneShortcutsFollowLayoutOrder()
     auto *next = page->findChild<QWidget *>(QStringLiteral("ShortcutSettingRow_next_pane"));
     auto *previous = page->findChild<QWidget *>(QStringLiteral("ShortcutSettingRow_previous_pane"));
     QVERIFY(next && previous);
+    auto *nextEditor = next->findChild<QKeySequenceEdit *>();
+    auto *previousEditor = previous->findChild<QKeySequenceEdit *>();
+    QVERIFY(nextEditor && previousEditor);
+    QCOMPARE(nextEditor->keySequence(), QKeySequence(Qt::Key_G, Qt::Key_W));
+    QCOMPARE(previousEditor->keySequence(), QKeySequence(QKeyCombination(Qt::Key_G), Qt::ShiftModifier | Qt::Key_W));
+
+    nextEditor->setFocus();
+    QTest::keyClick(nextEditor, Qt::Key_G);
+    QTest::keyClick(nextEditor, Qt::Key_J);
+    auto *nextAction = window.findChild<QAction *>(QStringLiteral("next_pane"));
+    QVERIFY(nextAction);
+    QTRY_COMPARE(nextAction->shortcut(), QKeySequence(Qt::Key_G, Qt::Key_J));
+    QFile file(paths.shortcutsFile());
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QCOMPARE(QJsonDocument::fromJson(file.readAll()).object().value(QStringLiteral("next_pane")).toString(),
+             QStringLiteral("G, J"));
+    settings->hide();
+    window.activateWindow();
+    QTRY_VERIFY(window.isActiveWindow());
+    left->focusTabBar();
+    QTest::keyClick(window.windowHandle(), Qt::Key_G);
+    QTest::keyClick(window.windowHandle(), Qt::Key_J);
+    QCOMPARE(workspace->activePane(), bottom);
 }
 
 void MainWindowSmokeTest::vimNavigationShortcutsRespectTextInput()

@@ -2,12 +2,16 @@
 #include "DvdCaseFactory.h"
 #include "render3d/Animator.h"
 #include "render3d/Camera.h"
+#include <functional>
 
 namespace darkeye::dvd_scene {
 class DvdInteractionController {
 public:
     enum class State { Idle, Selected, Focusing, Focused, Returning };
-    DvdInteractionController(render3d::Scene &scene,std::map<QString,DvdCaseInstance> &cases);
+    enum class Sound { Pull, Open, Close };
+    using SoundPlayer = std::function<void(Sound)>;
+    DvdInteractionController(render3d::Scene &scene,std::map<QString,DvdCaseInstance> &cases,
+                             SoundPlayer playSound={});
     bool select(const QString &id,const render3d::Camera &camera,double now);
     void returnToShelf(double now,float closeSpeed=1.0f);
     void toggleOpen(double now);
@@ -33,6 +37,7 @@ private:
     void beginReturn(DvdCaseInstance &instance,double now);
     render3d::Scene &m_scene;
     std::map<QString,DvdCaseInstance> &m_cases;
+    SoundPlayer m_playSound;
     render3d::Animator m_animator;
     QString m_selected,m_hovered;
     State m_state=State::Idle;

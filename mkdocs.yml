@@ -1,8 +1,9 @@
 site_name: DarkEye
 site_description: DarkEye C++ documentation
+site_url: https://gty5678.github.io/darkeye/
 
 nav:
-  - C++ 版本概览: develop.md
+  - C++ 版本概览: index.md
   - 入门指南: usage.md
   - 版本更新记录: CHANGELOG.md
   - 常见问题: faq.md
@@ -38,8 +39,97 @@ theme:
 
 plugins:
   - search
+  - i18n:
+      docs_structure: suffix
+      fallback_to_default: true
+      languages:
+        - locale: zh
+          name: 简体中文
+          default: true
+        - locale: zh-TW
+          name: 繁體中文
+          nav_translations:
+            C++ 版本概览: C++ 版本概覽
+            入门指南: 入門指南
+            版本更新记录: 版本更新紀錄
+            常见问题: 常見問題
+            软件设置: 軟體設定
+            开发准备: 開發準備
+            双平台编译与打包: 雙平台編譯與打包
+            Windows 编译与打包: Windows 編譯與打包
+            macOS 编译与打包: macOS 編譯與打包
+            数据安全说明: 資料安全說明
+            整体架构: 整體架構
+            采集 HTTP 接口: 擷取 HTTP API
+            文档与网页: 文件與網頁
+          theme:
+            palette:
+              - scheme: default
+                primary: blue
+                accent: indigo
+              - scheme: slate
+                primary: black
+                accent: lime
+                toggle:
+                  icon: material/weather-night
+                  name: 切換深色模式
+        - locale: ja
+          name: 日本語
+          nav_translations:
+            C++ 版本概览: C++ 版の概要
+            入门指南: はじめに
+            版本更新记录: 更新履歴
+            常见问题: よくある質問
+            软件设置: アプリの設定
+            开发准备: 開発環境の準備
+            双平台编译与打包: 両プラットフォームのビルドとパッケージ化
+            Windows 编译与打包: Windows のビルドとパッケージ化
+            macOS 编译与打包: macOS のビルドとパッケージ化
+            数据安全说明: データの安全性
+            整体架构: 全体アーキテクチャ
+            采集 HTTP 接口: 収集用 HTTP API
+            文档与网页: ドキュメントサイト
+          theme:
+            palette:
+              - scheme: default
+                primary: blue
+                accent: indigo
+              - scheme: slate
+                primary: black
+                accent: lime
+                toggle:
+                  icon: material/weather-night
+                  name: ダークモードに切り替える
+        - locale: ko
+          name: 한국어
+          nav_translations:
+            C++ 版本概览: C++ 버전 개요
+            入门指南: 시작하기
+            版本更新记录: 변경 내역
+            常见问题: 자주 묻는 질문
+            软件设置: 앱 설정
+            开发准备: 개발 환경 준비
+            双平台编译与打包: 두 플랫폼의 빌드 및 패키징
+            Windows 编译与打包: Windows 빌드 및 패키징
+            macOS 编译与打包: macOS 빌드 및 패키징
+            数据安全说明: 데이터 보안
+            整体架构: 전체 아키텍처
+            采集 HTTP 接口: 수집용 HTTP API
+            文档与网页: 문서 사이트
+          theme:
+            palette:
+              - scheme: default
+                primary: blue
+                accent: indigo
+              - scheme: slate
+                primary: black
+                accent: lime
+                toggle:
+                  icon: material/weather-night
+                  name: 다크 모드로 전환
 
 markdown_extensions:
   - admonition
+  - attr_list
   - toc:
       permalink: true

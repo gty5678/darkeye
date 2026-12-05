@@ -3,7 +3,7 @@
 
 ![下载软件](assets/下载软件.JPG) 把下面的插件也下载了。
 
-## 安装桥接器与浏览器插件
+## 安装桥接器与浏览器插件 { #_2 }
 
 ### 启动桥接器
 
@@ -58,7 +58,7 @@ Edge 基于 Chromium，可以直接复用 `extensions/chrome_capture` 目录：
 ![](assets/choosefile.JPG)
 
 
-## 如何添加新作品信息
+## 如何添加新作品信息 { #_4 }
 目前有 三种主要方式，普通用户推荐第 1 种。
 
 ### 方式一：用浏览器插件采集（推荐）
@@ -114,7 +114,7 @@ Firefox 插件已加载（上一节的步骤）
 输入标准的番号一定要大写，然后点击添加，爬虫会自动的去整理
 
 
-### 导入 mdcz nfo文件
+### 导入 mdcz nfo文件 { #mdcz-nfo }
 
 ![](assets/mdcznfo导入.jpg)
 在设置的这个界面，可以现在视频地址上加入，然后扫描导入就行。
@@ -184,7 +184,7 @@ Firefox 插件已加载（上一节的步骤）
 
 
 
-### 从Jvedio把数据转过来
+### 从Jvedio把数据转过来 { #jvedio }
 目前感谢[4965898](https://github.com/4965898)老哥写了脚本，通过运行脚本可以把Jvedio的数据导出nfo，然后导入本软件
 
 https://raw.githubusercontent.com/de4321/darkeye/refs/heads/main/scripts/jvideo2nfo.py
@@ -360,7 +360,7 @@ https://huggingface.co/SakuraLLM/Sakura-14B-Qwen3-v1.5-GGUF
 
 下载q4量化的gguf文件，或者其他的LLM大模型，现在更强可以下载更大的。小的下载更好的
 
-#### llama.cpp
+#### llama.cpp { #llamacpp }
 
 先在软件中打开「设置 → 外部翻译服务」，进入 **llama.cpp 辅助启动**：
 

@@ -104,7 +104,7 @@
 
 ### 使用说明
 
-👉 [在线文档：使用](https://gty5678.github.io/darkeye/usage/#_3)
+👉 [在线文档：使用](https://gty5678.github.io/darkeye/usage/#_4)
 
 ### 版本与更新
 

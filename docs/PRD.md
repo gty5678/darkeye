@@ -212,12 +212,12 @@
 
 ### 7.1 相关文档
 
-- [开发白皮书 (develop.md)](develop.md)：愿景、功能矩阵、技术栈、路线图  
+- [旧版开发白皮书](develop_old.md)：愿景、功能矩阵、技术栈、路线图
 - [软件定位 (index.md)](index.md)：产品定位与优劣势  
 - [幻想功能 (future.md)](future.md)：长期构想  
 - [界面功能设计 (ui-design.md)](ui-design.md)：页面级功能清单  
 - [推荐算法 (recommendation.md)](recommendation.md)：分类与推荐思路  
-- [架构重构建议 (architecture-refactor-proposal.md)](architecture-refactor-proposal.md)：技术架构改进建议  
+- [整体架构](architecture.md)：当前技术架构
 
 ### 7.2 修订记录
 

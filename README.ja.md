@@ -80,11 +80,11 @@
 - **macOS ARM64 インストーラー版（Apple Silicon）**：`.dmg` を開き、`Darkeye.app` を `Applications` にドラッグしてから、`/Applications/Darkeye.app` を開いてください。
 - **macOS ARM64 ポータブル版（Apple Silicon）**：`.zip` 全体を展開し、`DarkEye` フォルダ全体を書き込み可能な場所に置いてから、中の `Darkeye.app` を開いてください。
 
-インストールとデータ移行の詳細は [Windows パッケージガイド（中国語）](docs/windows-packaging.md) と [macOS パッケージガイド（中国語）](docs/macos-packaging.md) を参照してください。
+インストールとデータ移行の詳細は [Windows パッケージガイド](https://gty5678.github.io/darkeye/ja/windows-packaging/) と [macOS パッケージガイド](https://gty5678.github.io/darkeye/ja/macos-packaging/) を参照してください。
 
 ### ブリッジとブラウザ拡張のインストール
 
-👉 [オンラインドキュメント：ブラウザ拡張のインストール](https://gty5678.github.io/darkeye/usage/#_2)
+👉 [オンラインドキュメント：ブラウザ拡張のインストール](https://gty5678.github.io/darkeye/ja/usage/#_2)
 
 本プロジェクトは機能を分離する設計を採用しており、情報取得サービスはすべて [mosaic](https://github.com/gty5678/mosaic.git) プロジェクトに切り出されています。
 
@@ -105,11 +105,11 @@
 
 ### 使い方
 
-👉 [オンラインドキュメント：使い方](https://gty5678.github.io/darkeye/usage/#_3)
+👉 [オンラインドキュメント：使い方](https://gty5678.github.io/darkeye/ja/usage/#_4)
 
 ### バージョンと更新
 
-👉 [FAQ：更新と移行](https://gty5678.github.io/darkeye/faq/)
+👉 [FAQ：更新と移行](https://gty5678.github.io/darkeye/ja/faq/)
 
 設定から**ソフト本体**を自動更新できます。ソフト自体は自動更新されませんが、**拡張機能**はソフトの `extensions` フォルダで更新されるため、ブラウザで**手動で再読み込み**が必要です。拡張機能は [Releases][link-releases] から手動でダウンロードすることもできます。
 
@@ -151,11 +151,11 @@
 
 [mdcz](https://github.com/ShotHeadman/mdcz) が出力した NFO のインポートに対応しています。
 
-👉 [オンラインドキュメント：mdcz NFO](https://gty5678.github.io/darkeye/usage/#mdcz-nfo)
+👉 [オンラインドキュメント：mdcz NFO](https://gty5678.github.io/darkeye/ja/usage/#mdcz-nfo)
 
 ### Jvedio からのデータ移行
 
-👉 [オンラインドキュメント：Jvedio](https://gty5678.github.io/darkeye/usage/#jvedio)
+👉 [オンラインドキュメント：Jvedio](https://gty5678.github.io/darkeye/ja/usage/#jvedio)
 
 ---
 
@@ -163,7 +163,7 @@
 
 ## プライバシーとデータ
 
-- **データと通信**：ポータブルモードのデータ保存先は `portable.ini` で指定します。Windows 版はルートの共有 `data/`、macOS 版は `.app` の外の `data/` を使用します。インストーラー版は OS のユーザーデータフォルダを使用し、実際のパスはソフトの設定で確認できます。ポータブル版の移行時はデータフォルダと `portable.ini` を保持してください。詳細は [Windows リリースガイド（中国語）](docs/windows-packaging.md) と [macOS 利用・パッケージガイド（中国語）](docs/macos-packaging.md) を参照してください。ローカル資料を第三者へ自動送信することはありません。通信は主にスクレイピングとリソース取得、任意の更新ダウンロード（Cloudflare R2）、翻訳（Google または設定した LLM API）などで発生します。サードパーティサービスは利用者が任意で有効化し、適法性の確認責任を負います。
+- **データと通信**：ポータブルモードのデータ保存先は `portable.ini` で指定します。Windows 版はルートの共有 `data/`、macOS 版は `.app` の外の `data/` を使用します。インストーラー版は OS のユーザーデータフォルダを使用し、実際のパスはソフトの設定で確認できます。ポータブル版の移行時はデータフォルダと `portable.ini` を保持してください。詳細は [Windows リリースガイド](https://gty5678.github.io/darkeye/ja/windows-packaging/) と [macOS 利用・パッケージガイド](https://gty5678.github.io/darkeye/ja/macos-packaging/) を参照してください。ローカル資料を第三者へ自動送信することはありません。通信は主にスクレイピングとリソース取得、任意の更新ダウンロード（Cloudflare R2）、翻訳（Google または設定した LLM API）などで発生します。サードパーティサービスは利用者が任意で有効化し、適法性の確認責任を負います。
 
 
 ---
@@ -226,11 +226,11 @@
 
 開発する場合は、まず以下のドキュメントを読み、ソフトを起動してください。
 
-👉 [開発ドキュメント](https://gty5678.github.io/darkeye/development/)
+👉 [開発ドキュメント](https://gty5678.github.io/darkeye/ja/development/)
 
-Windows x64 のインストーラー版とポータブル版の作成手順は [Windows パッケージガイド（中国語）](docs/windows-packaging.md) を参照してください。
+Windows x64 のインストーラー版とポータブル版の作成手順は [Windows パッケージガイド](https://gty5678.github.io/darkeye/ja/windows-packaging/) を参照してください。
 
-macOS（Apple Silicon）の依存ツール、Qt/vcpkg 設定、ビルド・起動コマンド、ポータブル ZIP とインストーラー PKG の作成手順は [macOS ビルド・実行・パッケージガイド（中国語）](docs/macos-packaging.md) を参照してください。ローカル環境を構築済みの場合は、ドキュメントの第 0 節のコマンドをそのまま使用できます。
+macOS（Apple Silicon）の依存ツール、Qt/vcpkg 設定、ビルド・起動コマンド、ポータブル ZIP とインストーラー PKG の作成手順は [macOS ビルド・実行・パッケージガイド](https://gty5678.github.io/darkeye/ja/macos-packaging/) を参照してください。ローカル環境を構築済みの場合は、ドキュメントの第 0 節のコマンドをそのまま使用できます。
 
 ---
 
@@ -299,7 +299,7 @@ macOS（Apple Silicon）の依存ツール、Qt/vcpkg 設定、ビルド・起�
 
 <!-- Links -->
 
-[link-docs]: https://gty5678.github.io/darkeye/
+[link-docs]: https://gty5678.github.io/darkeye/ja/
 [link-video]: https://youtu.be/VCsw1D0ccgY?si=e9typx4kPnzaVFZq
 [link-website]: https://gty5678.github.io/darkeye-webpage/
 [link-discord]: https://discord.gg/3thnEguWUk

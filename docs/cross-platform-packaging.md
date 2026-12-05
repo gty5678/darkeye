@@ -40,7 +40,7 @@ Qt 的最低运行系统随实际使用的 Qt kit 确定。使用更新版本时
 
 双平台的每周自动检查和设置页手动检查均使用独立更新器。用户确认后退出主程序，由更新器下载、校验 SHA-256、覆盖程序文件并重启；失败时回滚。不兼容旧的 `DarkEyeUpdater.exe` 和顶层 `package` 清单。
 
-### 自动更新发布
+### 自动更新发布 { #auto-update-release }
 
 - 更新包统一直接上传到 `https://darkeye.win/releases/`，不创建版本号子目录；文件名保留版本号，例如 `https://darkeye.win/releases/Darkeye-1.2.5-macos-arm64-update.tar.zst`。
 
@@ -54,7 +54,7 @@ Qt 的最低运行系统随实际使用的 Qt kit 确定。使用更新版本时
 - 包内文件递归覆盖，包外已有文件保留，`data` 和顶层 `portable.ini` 显式保护。重启时带回原来的数据、配置和知识库路径。
 - 程序目录必须可写；系统管理的只读安装位置需通过系统安装程序或包管理器更新。应用不自动提权。
 
-## 使用 uv 安装打包依赖
+## 使用 uv 安装打包依赖 { #packaging-dependencies }
 
 构建、测试和打包脚本统一通过 `uv run python` 运行。先安装 `uv`，并在项目根目录准备环境：
 

@@ -1,6 +1,6 @@
 # 文档与网页
 
-DarkEye 的文档网页由 MkDocs 和 Material 主题生成。修改 Markdown 源文件后，在本地通过 `uv run mkdocs gh-deploy` 构建并推送网页。当前不使用仓库中失败的文档 Actions 工作流作为发布方式。
+DarkEye 的文档网页由 MkDocs 和 Material 主题生成。修改 Markdown 源文件后，在本地通过 `uv run mkdocs gh-deploy` 构建并推送网页。
 
 ## 1. 文件和网页的位置
 
@@ -99,9 +99,15 @@ uv run mkdocs gh-deploy
 
 GitHub 仓库的 **Settings → Pages → Build and deployment → Source** 应选择 **Deploy from a branch**，分支选择 **`gh-pages`**，目录选择 **`/ (root)`**。首次发布生成该分支后即可选择。
 
-命令成功后，等待 GitHub Pages 更新，再打开[在线文档](https://gty5678.github.io/darkeye/)检查内容；如浏览器仍显示旧内容，可尝试强制刷新。`.github/workflows/docs.yml` 中现有的文档工作流目前失败，不作为本页发布流程的依据。
+命令成功后，等待 GitHub Pages 更新，再打开[在线文档](https://gty5678.github.io/darkeye/)检查内容；如浏览器仍显示旧内容，可尝试强制刷新。
 
-## 5. 常见问题
+## 5. 多语言文档
+
+以简体中文 Markdown 为原稿，例如 `docs/usage.md`。中文内容更新后，可让 Codex 把相同改动同步到同目录的 `usage.zh-TW.md`、`usage.ja.md` 和 `usage.ko.md`。译文和原稿一起提交。新增页面时，也在 `mkdocs.yml` 各语言的 `nav_translations` 中补上导航标题。
+
+发布路径分别是站点根目录、`/zh-TW/`、`/ja/` 和 `/ko/`（均相对于 GitHub Pages 的 `/darkeye/`）。暂缺译文时，站点在该语言的路径下显示简体中文原稿。相对链接继续写 `usage.md` 这类原稿文件名，截图可共用 `assets/`。翻译时保留命令、代码标识符、URL 和章节锚点，方便按语言切换和从 README 直达对应章节。
+
+## 6. 常见问题
 
 - **提示找不到 `mkdocs`**：确认在仓库根目录执行命令，已经创建 `.venv`，并重新执行 `uv pip install -r requirements-docs.txt`。
 - **本地端口被占用**：使用 `uv run mkdocs serve -a 127.0.0.1:8001`，然后访问 <http://127.0.0.1:8001/>。

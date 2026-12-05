@@ -79,11 +79,11 @@
 - **macOS ARM64 安裝版（Apple Silicon）**：開啟 `.dmg`，將 `Darkeye.app` 拖入 `Applications`，然後開啟 `/Applications/Darkeye.app`。
 - **macOS ARM64 便攜版（Apple Silicon）**：完整解壓縮 `.zip` 便攜包，將整個 `DarkEye` 資料夾放在可寫入的位置，再開啟其中的 `Darkeye.app`。
 
-安裝與資料遷移詳情見 [Windows 打包說明](docs/windows-packaging.md) 和 [macOS 打包說明](docs/macos-packaging.md)。
+安裝與資料遷移詳情見 [Windows 打包說明](https://gty5678.github.io/darkeye/zh-TW/windows-packaging/) 和 [macOS 打包說明](https://gty5678.github.io/darkeye/zh-TW/macos-packaging/)。
 
 ### 橋接器與瀏覽器擴充功能安裝
 
-👉 [線上文件：瀏覽器擴充功能安裝](https://gty5678.github.io/darkeye/usage/#_2)
+👉 [線上文件：瀏覽器擴充功能安裝](https://gty5678.github.io/darkeye/zh-TW/usage/#_2)
 
 專案採用分離設計，資訊取得服務已完全拆分至 [mosaic](https://github.com/gty5678/mosaic.git) 專案中。
 
@@ -104,11 +104,11 @@
 
 ### 使用說明
 
-👉 [線上文件：使用](https://gty5678.github.io/darkeye/usage/#_3)
+👉 [線上文件：使用](https://gty5678.github.io/darkeye/zh-TW/usage/#_4)
 
 ### 版本與更新
 
-👉 [常見問題：更新與遷移](https://gty5678.github.io/darkeye/faq/)
+👉 [常見問題：更新與遷移](https://gty5678.github.io/darkeye/zh-TW/faq/)
 
 設定中可自動更新**軟體本體**；軟體不會自動更新，但是**外掛**會在軟體 `extensions` 目錄更新，需要**手動到瀏覽器重新載入**。外掛另外可在 [Releases][link-releases] 手動下載。
 
@@ -150,11 +150,11 @@
 
 已支援 [mdcz](https://github.com/ShotHeadman/mdcz) 產出的 NFO 匯入。
 
-👉 [線上文件：mdcz NFO](https://gty5678.github.io/darkeye/usage/#mdcz-nfo)
+👉 [線上文件：mdcz NFO](https://gty5678.github.io/darkeye/zh-TW/usage/#mdcz-nfo)
 
 ### Jvedio 遷移資料
 
-👉 [線上文件：Jvedio](https://gty5678.github.io/darkeye/usage/#jvedio)
+👉 [線上文件：Jvedio](https://gty5678.github.io/darkeye/zh-TW/usage/#jvedio)
 
 ---
 
@@ -162,7 +162,7 @@
 
 ## 隱私與資料
 
-- **資料與連線**：便攜模式資料由 `portable.ini` 指定：Windows 便攜包使用根目錄共用的 `data/`，macOS 便攜包使用 `.app` 外的 `data/`。安裝版使用系統使用者資料目錄，實際路徑可在軟體設定中查看。遷移便攜版時請保留資料目錄與 `portable.ini`；詳情見 [Windows 發布說明](docs/windows-packaging.md) 和 [macOS 使用與打包說明](docs/macos-packaging.md)。不會主動向第三方上傳你的本機資料；連線主要來自刮削與資源拉取，以及選用的更新下載（Cloudflare R2）、翻譯（Google 或你自備的 LLM API）等。第三方服務由使用者自主啟用並自行承擔合規責任。
+- **資料與連線**：便攜模式資料由 `portable.ini` 指定：Windows 便攜包使用根目錄共用的 `data/`，macOS 便攜包使用 `.app` 外的 `data/`。安裝版使用系統使用者資料目錄，實際路徑可在軟體設定中查看。遷移便攜版時請保留資料目錄與 `portable.ini`；詳情見 [Windows 發布說明](https://gty5678.github.io/darkeye/zh-TW/windows-packaging/) 和 [macOS 使用與打包說明](https://gty5678.github.io/darkeye/zh-TW/macos-packaging/)。不會主動向第三方上傳你的本機資料；連線主要來自刮削與資源拉取，以及選用的更新下載（Cloudflare R2）、翻譯（Google 或你自備的 LLM API）等。第三方服務由使用者自主啟用並自行承擔合規責任。
 
 
 ---
@@ -225,11 +225,11 @@
 
 若想開發，請先閱讀以下文件，將軟體執行起來。
 
-👉 [開發文件](https://gty5678.github.io/darkeye/development/)
+👉 [開發文件](https://gty5678.github.io/darkeye/zh-TW/development/)
 
-Windows x64 安裝版與便攜版的產生步驟，請參閱 [Windows 打包與發布](docs/windows-packaging.md)。
+Windows x64 安裝版與便攜版的產生步驟，請參閱 [Windows 打包與發布](https://gty5678.github.io/darkeye/zh-TW/windows-packaging/)。
 
-macOS（Apple Silicon）所需工具、Qt/vcpkg 設定、編譯與啟動命令，以及便攜 ZIP 與安裝 PKG 的產生步驟，請參閱 [macOS 安裝依賴、編譯、執行與打包](docs/macos-packaging.md)。已有本機環境可直接使用文件第 0 節的命令。
+macOS（Apple Silicon）所需工具、Qt/vcpkg 設定、編譯與啟動命令，以及便攜 ZIP 與安裝 PKG 的產生步驟，請參閱 [macOS 安裝依賴、編譯、執行與打包](https://gty5678.github.io/darkeye/zh-TW/macos-packaging/)。已有本機環境可直接使用文件第 0 節的命令。
 
 ---
 
@@ -297,7 +297,7 @@ macOS（Apple Silicon）所需工具、Qt/vcpkg 設定、編譯與啟動命令�
 
 <!-- Links -->
 
-[link-docs]: https://gty5678.github.io/darkeye/
+[link-docs]: https://gty5678.github.io/darkeye/zh-TW/
 [link-video]: https://youtu.be/VCsw1D0ccgY?si=e9typx4kPnzaVFZq
 [link-website]: https://gty5678.github.io/darkeye-webpage/
 [link-discord]: https://discord.gg/3thnEguWUk

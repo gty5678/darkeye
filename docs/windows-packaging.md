@@ -59,7 +59,7 @@ DataDirectory=../data
 
 不要同时启动两个版本访问同一数据目录。程序目录可回退并不代表数据库可以降级；新版本迁移数据库前应备份，旧版是否能读取新数据库取决于数据库兼容性。
 
-标准模式和便携模式共用 `-update.tar.zst` 程序更新包，原目录递归覆盖，包外文件保留；不修改已有 `portable.ini` 或用户数据。自动更新使用随包部署的 `updater.exe`，从系统临时目录启动，不再调用旧的 `DarkEyeUpdater.exe`。首次分发的便携完整包和安装程序不作为自动更新包。发布步骤见[自动更新发布](cross-platform-packaging.md#自动更新发布)。
+标准模式和便携模式共用 `-update.tar.zst` 程序更新包，原目录递归覆盖，包外文件保留；不修改已有 `portable.ini` 或用户数据。自动更新使用随包部署的 `updater.exe`，从系统临时目录启动，不再调用旧的 `DarkEyeUpdater.exe`。首次分发的便携完整包和安装程序不作为自动更新包。发布步骤见[自动更新发布](cross-platform-packaging.md#auto-update-release)。
 
 ## 数据内部路径规则
 
@@ -105,7 +105,7 @@ uv venv
 uv pip install -r tools/requirements-packaging.txt
 ```
 
-使用虚拟环境运行打包脚本，无需手动激活。后续示例同样使用 `uv run`，详见[跨平台依赖安装说明](cross-platform-packaging.md#使用-uv-安装打包依赖)。
+使用虚拟环境运行打包脚本，无需手动激活。后续示例同样使用 `uv run`，详见[跨平台依赖安装说明](cross-platform-packaging.md#packaging-dependencies)。
 
 ```powershell
 # 默认：编译 Release，生成便携包和安装包

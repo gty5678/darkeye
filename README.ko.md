@@ -79,11 +79,11 @@
 - **macOS ARM64 설치판(Apple Silicon)**은 `.dmg` 파일을 열고 `Darkeye.app`을 `Applications` 폴더로 옮긴 뒤 `/Applications/Darkeye.app`을 실행하세요.
 - **macOS ARM64 포터블 버전(Apple Silicon)**은 `.zip` 파일의 압축을 모두 풀고 `DarkEye` 폴더 전체를 쓰기 가능한 위치에 둔 뒤 그 안의 `Darkeye.app`을 실행하세요.
 
-설치와 데이터 이전에 관한 자세한 내용은 [Windows 패키징 안내](docs/windows-packaging.md)와 [macOS 패키징 안내](docs/macos-packaging.md)를 참조하세요.
+설치와 데이터 이전에 관한 자세한 내용은 [Windows 패키징 안내](https://gty5678.github.io/darkeye/ko/windows-packaging/)와 [macOS 패키징 안내](https://gty5678.github.io/darkeye/ko/macos-packaging/)를 참조하세요.
 
 ### 브리지 및 브라우저 확장 프로그램 설치
 
-👉 [온라인 문서의 브라우저 확장 프로그램 설치 안내](https://gty5678.github.io/darkeye/usage/#_2)
+👉 [온라인 문서의 브라우저 확장 프로그램 설치 안내](https://gty5678.github.io/darkeye/ko/usage/#_2)
 
 정보 수집 서비스는 독립된 [mosaic](https://github.com/gty5678/mosaic.git) 프로젝트에서 제공합니다.
 
@@ -104,11 +104,11 @@
 
 ### 사용 방법
 
-👉 [온라인 사용 설명서](https://gty5678.github.io/darkeye/usage/#_3)
+👉 [온라인 사용 설명서](https://gty5678.github.io/darkeye/ko/usage/#_4)
 
 ### 버전 및 업데이트
 
-👉 [업데이트 및 이전 FAQ](https://gty5678.github.io/darkeye/faq/)
+👉 [업데이트 및 이전 FAQ](https://gty5678.github.io/darkeye/ko/faq/)
 
 설정에서 **앱 본체 업데이트**를 시작할 수 있습니다. **브라우저 확장 프로그램**은 앱의 `extensions` 폴더에서 업데이트되므로 브라우저에서 **수동으로 다시 불러와야** 합니다. 확장 프로그램은 [Releases][link-releases]에서 직접 다운로드할 수도 있습니다.
 
@@ -150,11 +150,11 @@
 
 [mdcz](https://github.com/ShotHeadman/mdcz)에서 생성한 NFO 파일을 가져올 수 있습니다.
 
-👉 [온라인 문서의 mdcz NFO 안내](https://gty5678.github.io/darkeye/usage/#mdcz-nfo)
+👉 [온라인 문서의 mdcz NFO 안내](https://gty5678.github.io/darkeye/ko/usage/#mdcz-nfo)
 
 ### Jvedio에서 데이터 이전
 
-👉 [온라인 문서의 Jvedio 이전 안내](https://gty5678.github.io/darkeye/usage/#jvedio)
+👉 [온라인 문서의 Jvedio 이전 안내](https://gty5678.github.io/darkeye/ko/usage/#jvedio)
 
 ---
 
@@ -162,7 +162,7 @@
 
 ## 개인정보 및 데이터
 
-- **데이터 저장 및 네트워크 사용**. 포터블 모드의 저장 위치는 `portable.ini`에서 지정합니다. Windows 포터블 버전은 최상위 폴더의 공용 `data/`를, macOS 포터블 버전은 `.app` 외부의 `data/`를 사용합니다. 설치판은 운영체제의 사용자 데이터 폴더를 사용하며, 실제 경로는 앱 설정에서 확인할 수 있습니다. 포터블 버전을 옮길 때는 데이터 폴더와 `portable.ini`를 함께 보관하세요. 앱은 로컬 자료를 제3자에게 자동으로 업로드하지 않습니다. 네트워크는 주로 스크래핑과 리소스 가져오기에 사용되며, 선택적으로 업데이트 다운로드(Cloudflare R2)와 번역(Google 또는 직접 구성한 LLM API)에도 사용됩니다. 제3자 서비스는 사용자가 직접 활성화하며 관련 규정 준수에 대한 책임도 사용자에게 있습니다. 저장 위치에 관한 자세한 내용은 [Windows 배포 안내](docs/windows-packaging.md)와 [macOS 사용 및 패키징 안내](docs/macos-packaging.md)를 참조하세요.
+- **데이터 저장 및 네트워크 사용**. 포터블 모드의 저장 위치는 `portable.ini`에서 지정합니다. Windows 포터블 버전은 최상위 폴더의 공용 `data/`를, macOS 포터블 버전은 `.app` 외부의 `data/`를 사용합니다. 설치판은 운영체제의 사용자 데이터 폴더를 사용하며, 실제 경로는 앱 설정에서 확인할 수 있습니다. 포터블 버전을 옮길 때는 데이터 폴더와 `portable.ini`를 함께 보관하세요. 앱은 로컬 자료를 제3자에게 자동으로 업로드하지 않습니다. 네트워크는 주로 스크래핑과 리소스 가져오기에 사용되며, 선택적으로 업데이트 다운로드(Cloudflare R2)와 번역(Google 또는 직접 구성한 LLM API)에도 사용됩니다. 제3자 서비스는 사용자가 직접 활성화하며 관련 규정 준수에 대한 책임도 사용자에게 있습니다. 저장 위치에 관한 자세한 내용은 [Windows 배포 안내](https://gty5678.github.io/darkeye/ko/windows-packaging/)와 [macOS 사용 및 패키징 안내](https://gty5678.github.io/darkeye/ko/macos-packaging/)를 참조하세요.
 
 
 ---
@@ -225,11 +225,11 @@ C++20 / Qt 6과 SQLite를 기반으로 하며, 로컬 HTTP API를 통해 브라�
 
 개발에 참여하려면 먼저 아래 문서를 참고해 앱을 실행하세요.
 
-👉 [개발 문서](https://gty5678.github.io/darkeye/development/)
+👉 [개발 문서](https://gty5678.github.io/darkeye/ko/development/)
 
-Windows x64 설치판과 포터블 버전을 만드는 방법은 [Windows 패키징 및 배포 안내](docs/windows-packaging.md)를 참조하세요.
+Windows x64 설치판과 포터블 버전을 만드는 방법은 [Windows 패키징 및 배포 안내](https://gty5678.github.io/darkeye/ko/windows-packaging/)를 참조하세요.
 
-macOS(Apple Silicon)에 필요한 도구, Qt/vcpkg 설정, 빌드 및 실행 명령, 포터블 ZIP과 설치용 PKG 생성 절차는 [macOS 빌드·실행·패키징 안내](docs/macos-packaging.md)를 참조하세요. 개발 환경이 이미 구성되어 있다면 문서의 0절에 있는 명령을 바로 실행할 수 있습니다.
+macOS(Apple Silicon)에 필요한 도구, Qt/vcpkg 설정, 빌드 및 실행 명령, 포터블 ZIP과 설치용 PKG 생성 절차는 [macOS 빌드·실행·패키징 안내](https://gty5678.github.io/darkeye/ko/macos-packaging/)를 참조하세요. 개발 환경이 이미 구성되어 있다면 문서의 0절에 있는 명령을 바로 실행할 수 있습니다.
 
 ---
 
@@ -297,7 +297,7 @@ macOS(Apple Silicon)에 필요한 도구, Qt/vcpkg 설정, 빌드 및 실행 명
 
 <!-- Links -->
 
-[link-docs]: https://gty5678.github.io/darkeye/
+[link-docs]: https://gty5678.github.io/darkeye/ko/
 [link-video]: https://youtu.be/VCsw1D0ccgY?si=e9typx4kPnzaVFZq
 [link-website]: https://gty5678.github.io/darkeye-webpage/
 [link-discord]: https://discord.gg/3thnEguWUk

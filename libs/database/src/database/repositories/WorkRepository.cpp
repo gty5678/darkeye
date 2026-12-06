@@ -12,6 +12,7 @@
 #include <QHash>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QScopeGuard>
 #include <QSet>
 #include <QSqlError>
 #include <QSqlQuery>
@@ -66,8 +67,9 @@ void appendCriteria(WorkSearchClause &clause, const darkeye::WorkCriteria &searc
     appendLike(QStringLiteral(" AND EXISTS (SELECT 1 FROM work_actress_relation war "
                               "JOIN actress_name an ON an.actress_id=war.actress_id "
                               "WHERE war.work_id=work.work_id AND (an.cn LIKE ? "
-                              "OR an.jp LIKE ? OR an.zh_tw LIKE ? OR an.ko LIKE ?))"),
-               search.actressName, 4);
+                              "OR an.jp LIKE ? OR an.zh_tw LIKE ? OR an.ko LIKE ? "
+                              "OR an.en LIKE ? OR an.kana LIKE ?))"),
+               search.actressName, 6);
     if (search.actorId)
     {
         clause.sql += QStringLiteral(" AND EXISTS (SELECT 1 FROM work_actor_relation wor "
@@ -119,6 +121,7 @@ void appendCriteria(WorkSearchClause &clause, const darkeye::WorkCriteria &searc
     }
     if (search.restrictToIncludedWorkIds)
         darkeye::querySql::restrictToIds(clause, QStringLiteral("work.work_id"), search.includedWorkIds);
+    darkeye::querySql::restrictToIds(clause, QStringLiteral("work.work_id"), search.excludedWorkIds, true);
     if (search.requireLocalVideo)
     {
         clause.sql += QStringLiteral(" AND COALESCE(TRIM(work.video_url), '')<>''");
@@ -373,6 +376,37 @@ QList<qint64> WorkRepository::allIds(bool includeDeleted, QString *errorMessage)
     while (query.next())
     {
         ids.append(query.value(0).toLongLong());
+    }
+    return ids;
+}
+
+QList<qint64> WorkRepository::workIdsWithoutAlternateCoverBefore(
+    const QString &releaseDate, QString *errorMessage) const
+{
+    QSqlQuery query(m_database);
+    query.prepare(QStringLiteral(
+        "SELECT work_id, image_url, image2_url FROM work WHERE IFNULL(is_deleted, 0)=0 "
+        "AND date(substr(trim(release_date), 1, 10), '+0 days')<? "
+        "ORDER BY substr(trim(release_date), 1, 10), work_id"));
+    query.addBindValue(releaseDate);
+    if (!query.exec())
+    {
+        if (errorMessage)
+            *errorMessage = query.lastError().text();
+        return {};
+    }
+
+    QList<qint64> ids;
+    while (query.next()) {
+        if (!query.value(1).toString().trimmed().isEmpty()
+            && query.value(2).toString().trimmed().isEmpty())
+            ids.append(query.value(0).toLongLong());
+    }
+    if (query.lastError().isValid())
+    {
+        if (errorMessage)
+            *errorMessage = query.lastError().text();
+        return {};
     }
     return ids;
 }
@@ -1055,7 +1089,7 @@ bool WorkRepository::permanentlyRemoveDeletedMany(const QList<qint64> &workIds,
     QStringList fanartFiles;
     QSqlQuery find(m_database);
     find.prepare(
-        QStringLiteral("SELECT image_url, fanart FROM work WHERE work_id=? AND is_deleted=1"));
+        QStringLiteral("SELECT image_url, fanart, image2_url FROM work WHERE work_id=? AND is_deleted=1"));
     for (const qint64 id : uniqueIds)
     {
         if (id <= 0)
@@ -1074,6 +1108,9 @@ bool WorkRepository::permanentlyRemoveDeletedMany(const QList<qint64> &workIds,
         const QString imageUrl = find.value(0).toString().trimmed();
         if (!imageUrl.isEmpty())
             imageUrls.append(imageUrl);
+        const QString alternateImageUrl = find.value(2).toString().trimmed();
+        if (!alternateImageUrl.isEmpty())
+            imageUrls.append(alternateImageUrl);
         QJsonParseError parseError;
         const QJsonDocument fanart =
             QJsonDocument::fromJson(find.value(1).toString().toUtf8(), &parseError);
@@ -1121,6 +1158,23 @@ bool WorkRepository::permanentlyRemoveDeletedMany(const QList<qint64> &workIds,
             return false;
         }
     }
+    // Legacy imports may point several works at the same managed cover.
+    imageUrls.removeDuplicates();
+    QSqlQuery retainedCover(m_database);
+    retainedCover.prepare(QStringLiteral(
+        "SELECT 1 FROM work WHERE image_url=? OR image2_url=? LIMIT 1"));
+    for (auto image = imageUrls.begin(); image != imageUrls.end();) {
+        retainedCover.bindValue(0, *image);
+        retainedCover.bindValue(1, *image);
+        if (!retainedCover.exec()) {
+            if (errorMessage)
+                *errorMessage = retainedCover.lastError().text();
+            return false;
+        }
+        const bool retained = retainedCover.next();
+        retainedCover.finish();
+        image = retained ? imageUrls.erase(image) : std::next(image);
+    }
     if (!transaction.commit())
     {
         if (errorMessage != nullptr)
@@ -1157,6 +1211,26 @@ bool WorkRepository::updateCustomCover(const Work &expected, const QString &path
     return false;
 }
 
+std::optional<bool> WorkRepository::hasCoverReference(const QStringList &paths, QString *errorMessage) const
+{
+    if (paths.isEmpty())
+        return false;
+
+    const QString placeholders = QStringList(paths.size(), QStringLiteral("?")).join(QLatin1Char(','));
+    QSqlQuery query(m_database);
+    query.prepare(QStringLiteral("SELECT 1 FROM work WHERE TRIM(image_url) IN (%1) "
+                                 "OR TRIM(image2_url) IN (%1) LIMIT 1").arg(placeholders));
+    for (const auto &path : paths)
+        query.addBindValue(path);
+    for (const auto &path : paths)
+        query.addBindValue(path);
+    if (query.exec())
+        return query.next();
+    if (errorMessage)
+        *errorMessage = query.lastError().text();
+    return std::nullopt;
+}
+
 bool WorkRepository::updateDetails(const Work &work, QString *errorMessage)
 {
     if (work.id <= 0)
@@ -1173,7 +1247,7 @@ bool WorkRepository::updateDetails(const Work &work, QString *errorMessage)
         "UPDATE work SET director=?, release_date=?, notes=?, runtime=?, cn_title=?, "
         "cn_story=?, jp_title=?, jp_story=?, image_url=?, video_url=?, maker_id=?, label_id=?, "
         "series_id=?, fanart=?, zh_tw_title=NULLIF(?,''), zh_tw_story=NULLIF(?,''), "
-        "ko_title=NULLIF(?,''), ko_story=NULLIF(?,'') WHERE work_id=?"));
+        "ko_title=NULLIF(?,''), ko_story=NULLIF(?,'') WHERE work_id=? AND IFNULL(is_deleted,0)=0"));
     query.addBindValue(work.director.trimmed());
     query.addBindValue(work.releaseDate.trimmed());
     query.addBindValue(work.notes);
@@ -1205,7 +1279,7 @@ bool WorkRepository::updateDetails(const Work &work, QString *errorMessage)
     {
         if (errorMessage != nullptr)
         {
-            *errorMessage = QStringLiteral("作品不存在：%1").arg(work.id);
+            *errorMessage = QStringLiteral("作品不存在或已移入回收站：%1").arg(work.id);
         }
         return false;
     }
@@ -1214,7 +1288,8 @@ bool WorkRepository::updateDetails(const Work &work, QString *errorMessage)
 
 bool WorkRepository::updateComplete(const Work &work, const QList<qint64> &actressIds,
                                     const QList<qint64> &actorIds, const QList<qint64> &tagIds,
-                                    QString *errorMessage)
+                                    QString *errorMessage, const QString &expectedSerial,
+                                    const QString &privateDatabasePath)
 {
     if (work.id <= 0)
     {
@@ -1222,6 +1297,26 @@ bool WorkRepository::updateComplete(const Work &work, const QList<qint64> &actre
             *errorMessage = QStringLiteral("作品 ID 无效");
         return false;
     }
+    const bool rename = !expectedSerial.isEmpty() && work.serialNumber != expectedSerial;
+    const bool updatePrivate = rename && !privateDatabasePath.isEmpty();
+    const auto execute = [this, errorMessage](const QString &sql, const QVariantList &values) {
+        QSqlQuery query(m_database);
+        query.prepare(sql);
+        for (const auto &value : values)
+            query.addBindValue(value);
+        if (query.exec())
+            return true;
+        if (errorMessage)
+            *errorMessage = query.lastError().text();
+        return false;
+    };
+    if (updatePrivate && !execute(QStringLiteral("ATTACH DATABASE ? AS work_rename_private"),
+                                  {privateDatabasePath}))
+        return false;
+    const auto detach = qScopeGuard([this, updatePrivate] {
+        if (updatePrivate)
+            QSqlQuery(m_database).exec(QStringLiteral("DETACH DATABASE work_rename_private"));
+    });
     Transaction transaction(m_database);
     if (!transaction.isActive())
     {
@@ -1231,6 +1326,26 @@ bool WorkRepository::updateComplete(const Work &work, const QList<qint64> &actre
     }
     if (!updateDetails(work, errorMessage))
         return false;
+    if (rename) {
+        const auto current = findById(work.id, errorMessage);
+        if (!current || current->serialNumber != expectedSerial || work.serialNumber.trimmed().isEmpty()) {
+            if (errorMessage)
+                *errorMessage = QCoreApplication::translate("Darkeye", "番号无效或已经变更，请重新打开作品。");
+            return false;
+        }
+        if (!execute(QStringLiteral("UPDATE work SET serial_number=? WHERE work_id=?"),
+                     {work.serialNumber, work.id}))
+            return false;
+        if (updatePrivate) {
+            // Match both the ID and the original serial so stale private links are left intact.
+            const QVariantList bindings{work.serialNumber, work.id, expectedSerial};
+            if (!execute(QStringLiteral("UPDATE work_rename_private.favorite_work SET serial_number=? "
+                                        "WHERE work_id=? AND serial_number=?"), bindings) ||
+                !execute(QStringLiteral("UPDATE work_rename_private.masturbation SET serial_number=? "
+                                        "WHERE work_id=? AND serial_number=?"), bindings))
+                return false;
+        }
+    }
 
     const auto replaceRelations =
         [&](const QString &table, const QString &idColumn, const QList<qint64> &ids)

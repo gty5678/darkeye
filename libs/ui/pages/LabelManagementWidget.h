@@ -30,6 +30,7 @@ public:
 
 signals:
     void referencesChanged(ReferenceKind kind);
+    void referenceRedirected(ReferenceKind kind, qint64 sourceId, qint64 targetId);
 
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;

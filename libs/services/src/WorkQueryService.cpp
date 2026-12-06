@@ -17,7 +17,7 @@ constexpr int largeOriginalCoverMinPixels = 1600;
 bool WorkQuery::usesPrivateDatabase() const
 {
     return scope == WorkQueryScope::Favorites || scope == WorkQueryScope::UnwatchedFavorites
-           || scope == WorkQueryScope::Watched;
+           || scope == WorkQueryScope::Watched || scope == WorkQueryScope::NonFavorites;
 }
 
 WorkQueryService::WorkQueryService(QSqlDatabase publicDatabase)
@@ -51,6 +51,12 @@ std::optional<WorkSearch> WorkQueryService::resolve(
         SqliteConnection connection;
         if (!connection.open(context.privateDatabasePath, true, &error)) return std::nullopt;
         const PrivateRepository repository(connection.database());
+        if (query.scope == Scope::NonFavorites) {
+            search.excludedWorkIds += repository.favoriteWorkIds(&error);
+            if (!error.isEmpty()) return std::nullopt;
+            return search;
+        }
+
         QList<qint64> ids;
         if (query.scope == Scope::Favorites)
             ids = repository.favoriteWorkIds(&error);

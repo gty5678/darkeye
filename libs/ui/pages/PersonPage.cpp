@@ -118,6 +118,12 @@ void PersonPage::buildUi()
                             static_cast<int>(PersonSortOrder::CreatedDescending));
     m_sortSelector->addItem(QCoreApplication::translate("Darkeye", "公共库出演次数降序"),
                             static_cast<int>(PersonSortOrder::PublicWorkCountDescending));
+    m_sortSelector->addItem(QCoreApplication::translate("Darkeye", "公共库出演次数升序"),
+                            static_cast<int>(PersonSortOrder::PublicWorkCountAscending));
+    m_sortSelector->addItem(QCoreApplication::translate("Darkeye", "私库出演次数降序"),
+                            static_cast<int>(PersonSortOrder::PrivateWorkCountDescending));
+    m_sortSelector->addItem(QCoreApplication::translate("Darkeye", "私库出演次数升序"),
+                            static_cast<int>(PersonSortOrder::PrivateWorkCountAscending));
     if (m_kind == PersonKind::Actress)
     {
         m_sortSelector->addItem(QCoreApplication::translate("Darkeye", "年龄顺序"),
@@ -174,6 +180,11 @@ void PersonPage::buildUi()
     connect(clearButton, &QPushButton::clicked, this, &PersonPage::clearFilters);
 }
 
+void PersonPage::scrollByStep(int direction)
+{
+    if (m_lazyArea) m_lazyArea->scrollByStep(direction);
+}
+
 void PersonPage::refresh()
 {
     initialize();
@@ -184,6 +195,15 @@ void PersonPage::refresh()
         m_randomSeed2 = QRandomGenerator::global()->generate();
     }
     applyFilters();
+}
+
+void PersonPage::refreshWorkCountSort(bool publicWorksChanged)
+{
+    const auto order = static_cast<PersonSortOrder>(m_sortSelector->currentData().toInt());
+    if (sortsByPrivateWorkCount(order) ||
+        (publicWorksChanged && (order == PersonSortOrder::PublicWorkCountAscending ||
+                                order == PersonSortOrder::PublicWorkCountDescending)))
+        applyFilters();
 }
 
 QWidget *PersonPage::captureContent()
@@ -287,7 +307,9 @@ QList<QWidget *> PersonPage::loadCardPage(int pageIndex, int pageSize)
             card->avatar()->setFocusPolicy(Qt::ClickFocus);
         }
         connect(card, &PersonCard::activated, this,
-                [this](qint64 personId) { emit detailRequested(m_kind, personId); });
+                [this, name = person.name](qint64 personId) {
+                    emit detailRequested(m_kind, personId, name);
+                });
         connect(card, &PersonCard::editRequested, this,
                 [this](qint64 personId) { emit editRequested(m_kind, personId); });
         cards.append(card);

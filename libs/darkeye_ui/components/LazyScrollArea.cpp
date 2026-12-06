@@ -4,6 +4,7 @@
 
 #include <QCoreApplication>
 #include <QEvent>
+#include <QGridLayout>
 #include <QLabel>
 #include <QScrollBar>
 #include <QResizeEvent>
@@ -40,17 +41,15 @@ void LazyScrollArea::setAsyncLoader(AsyncLoader loader)
     m_loader = {};
     m_asyncLoader = std::move(loader);
     if (m_asyncLoader && !m_loadStatus) {
-        auto *statusLayout = new QVBoxLayout(viewport());
+        auto *statusLayout = new QGridLayout(viewport());
         statusLayout->setSizeConstraint(QLayout::SetNoConstraint);
-        statusLayout->setContentsMargins(0, 0, 0, 12);
-        statusLayout->addStretch();
         m_loadStatus = new QLabel(viewport());
         m_loadStatus->setObjectName(QStringLiteral("LazyScrollLoadStatus"));
         m_loadStatus->setTextFormat(Qt::RichText);
         m_loadStatus->setTextInteractionFlags(Qt::LinksAccessibleByMouse | Qt::LinksAccessibleByKeyboard);
         m_loadStatus->setAutoFillBackground(true);
         m_loadStatus->setMargin(8);
-        statusLayout->addWidget(m_loadStatus, 0, Qt::AlignHCenter);
+        statusLayout->addWidget(m_loadStatus, 0, 0, Qt::AlignHCenter | Qt::AlignBottom);
         connect(m_loadStatus, &QLabel::linkActivated, this, [this] { loadNextPage(); });
     }
     reset();
@@ -113,6 +112,9 @@ bool LazyScrollArea::loadNextPage()
     m_loadFailed = false;
     const quint64 request = ++m_generation;
     if (m_asyncLoader) {
+        auto *statusLayout = viewport()->layout();
+        statusLayout->setContentsMargins(0, 0, 0, 12);
+        statusLayout->setAlignment(m_loadStatus, Qt::AlignHCenter | Qt::AlignBottom);
         m_loadStatus->setText(QCoreApplication::translate("Darkeye", "正在加载…"));
         m_loadStatus->show();
         m_loadStatus->raise();
@@ -176,10 +178,16 @@ void LazyScrollArea::finishPage(int itemCount, bool hasMore)
     m_reachedEnd = !hasMore;
     if (itemCount > 0) ++m_currentPage;
     if (m_asyncLoader) {
-        if (m_currentPage == 0 && m_reachedEnd)
+        if (m_currentPage == 0 && m_reachedEnd) {
+            if (m_centerEmptyStatus) {
+                auto *statusLayout = viewport()->layout();
+                statusLayout->setContentsMargins(0, 0, 0, 0);
+                statusLayout->setAlignment(m_loadStatus, Qt::AlignCenter);
+            }
             m_loadStatus->setText(QCoreApplication::translate("Darkeye", "没有匹配结果"));
-        else
+        } else {
             m_loadStatus->hide();
+        }
     }
     m_layout->invalidate();
     updateContentGeometry();
@@ -308,6 +316,12 @@ void LazyScrollArea::updateViewportItems()
     for (QWidget *widget : std::as_const(active))
         if (!m_activeItems.contains(widget)) m_viewportItemHandler(widget, true);
     m_activeItems = std::move(active);
+}
+
+void LazyScrollArea::scrollByStep(int direction)
+{
+    auto *bar = verticalScrollBar();
+    bar->setValue(bar->value() + direction * 3 * bar->singleStep());
 }
 
 void LazyScrollArea::handleScroll(int value)

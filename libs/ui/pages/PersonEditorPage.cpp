@@ -23,6 +23,9 @@
 
 #include <QCheckBox>
 #include <QComboBox>
+#include <QCompleter>
+#include <QDialogButtonBox>
+#include <QLabel>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QFormLayout>
@@ -44,6 +47,7 @@
 
 #include <algorithm>
 #include <functional>
+#include <limits>
 
 namespace
 {
@@ -547,14 +551,89 @@ void PersonEditorPage::confirmPersonDeletion(const QString &title)
     emit personDeleted(details.kind, details.id);
 }
 
-void PersonEditorPage::redirectCurrentActor(qint64 targetId)
+void PersonEditorPage::chooseRedirectTarget(const QString &title, const QString &privateDatabasePath)
 {
-    if (!m_original || m_original->kind != PersonKind::Actor)
+    if (!m_original)
+        return;
+    const auto kind = m_original->kind;
+    const qint64 sourceId = m_original->id;
+    const bool actress = kind == PersonKind::Actress;
+    const QString prefix = actress ? QStringLiteral("Actress") : QStringLiteral("Actor");
+
+    PersonSearch search;
+    search.kind = kind;
+    search.interfaceLocale = settings::activeInterfaceLocale();
+    search.limit = std::numeric_limits<int>::max();
+    QString errorMessage;
+    const auto people = m_repository.search(search, &errorMessage);
+    if (!errorMessage.isEmpty())
+    {
+        Toast::showWarning(window(), errorMessage, &themeService());
+        return;
+    }
+
+    QDialog dialog(this);
+    dialog.setObjectName(prefix + QStringLiteral("RedirectDialog"));
+    dialog.setWindowTitle(title);
+    dialog.setMinimumWidth(440);
+    auto *layout = new QVBoxLayout(&dialog);
+    auto *description = new QLabel(QCoreApplication::translate(
+        "Darkeye", "当前人物的已保存姓名将追加为别名，关联作品将转给保留的人物。当前人物的其余资料和头像将删除。"), &dialog);
+    description->setWordWrap(true);
+    layout->addWidget(description);
+
+    auto *target = new DesignComboBox(&dialog);
+    target->setObjectName(prefix + QStringLiteral("RedirectTarget"));
+    target->setEditable(true);
+    target->setInsertPolicy(QComboBox::NoInsert);
+    target->lineEdit()->setPlaceholderText(QCoreApplication::translate("Darkeye", "请选择保留%1")
+                                           .arg(actress ? QCoreApplication::translate("Darkeye", "女优")
+                                                        : QCoreApplication::translate("Darkeye", "男优")));
+    target->completer()->setCompletionMode(QCompleter::PopupCompletion);
+    target->completer()->setFilterMode(Qt::MatchContains);
+    for (const PersonSummary &person : people)
+    {
+        if (person.id == sourceId)
+            continue;
+        QString name = person.name;
+        if (!person.alternateNames.isEmpty())
+            name += QStringLiteral(" / ") + person.alternateNames.join(QStringLiteral(" / "));
+        target->addItem(QStringLiteral("%1 (#%2)").arg(name).arg(person.id), person.id);
+    }
+    target->setCurrentIndex(-1);
+    layout->addWidget(target);
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    layout->addWidget(buttons);
+    auto *confirm = buttons->button(QDialogButtonBox::Ok);
+    confirm->setText(QCoreApplication::translate("Darkeye", "确认重定向"));
+    confirm->setAutoDefault(false);
+    buttons->button(QDialogButtonBox::Cancel)->setDefault(true);
+    const auto selectedId = [target] {
+        return target->currentText() == target->itemText(target->currentIndex())
+            ? target->currentData().toLongLong() : 0;
+    };
+    const auto updateConfirm = [confirm, selectedId] {
+        confirm->setEnabled(selectedId() > 0);
+    };
+    updateConfirm();
+    connect(target, &QComboBox::editTextChanged, &dialog, updateConfirm);
+    connect(target, &QComboBox::currentIndexChanged, &dialog, updateConfirm);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    if (dialog.exec() == QDialog::Accepted && m_original && m_original->kind == kind
+        && m_original->id == sourceId && selectedId() > 0)
+        redirectCurrentPerson(selectedId(), privateDatabasePath);
+}
+
+void PersonEditorPage::redirectCurrentPerson(qint64 targetId, const QString &privateDatabasePath)
+{
+    if (!m_original)
         return;
 
+    const PersonKind kind = m_original->kind;
     const qint64 sourceId = m_original->id;
     QString errorMessage;
-    const auto result = m_repository.redirectActor(sourceId, targetId, &errorMessage);
+    const auto result = m_repository.redirectPerson(kind, sourceId, targetId, &errorMessage, privateDatabasePath);
     if (!result)
     {
         Toast::showWarning(window(), errorMessage, &m_themes);
@@ -563,19 +642,19 @@ void PersonEditorPage::redirectCurrentActor(qint64 targetId)
 
     clearRemovedPerson();
     if (removeStoredAvatar(result->sourceImagePath, result->targetImagePath))
-        Toast::showSuccess(window(), QCoreApplication::translate("Darkeye", "男优重定向完成"),
+        Toast::showSuccess(window(), QCoreApplication::translate("Darkeye", "重定向完成"),
                            &m_themes);
     else
         Toast::showWarning(window(), QCoreApplication::translate("Darkeye", "人物资料已删除，但无法删除头像文件。"),
                            &m_themes);
-    emit actorRedirected(sourceId, targetId);
+    emit personRedirected(kind, sourceId, targetId);
 }
 
-void PersonEditorPage::refreshRedirectedActor(qint64 actorId)
+void PersonEditorPage::refreshRedirectedPerson(PersonKind kind, qint64 personId)
 {
-    if (!m_original || m_original->kind != PersonKind::Actor || m_original->id != actorId)
+    if (!m_original || m_original->kind != kind || m_original->id != personId)
         return;
-    const auto details = m_repository.findDetails(PersonKind::Actor, actorId);
+    const auto details = m_repository.findDetails(kind, personId);
     if (!details)
         return;
 

@@ -25,9 +25,11 @@ public:
     explicit LazyScrollArea(int columnWidth = 220, QWidget *parent = nullptr, int spacing = 10,
                             int verticalSpacing = -1);
 
+    void scrollByStep(int direction);
     void setLoader(Loader loader);
     // Finish an async request on the UI thread. The factory runs there in batches.
     void setAsyncLoader(AsyncLoader loader);
+    void setCenterEmptyStatus(bool enabled) { m_centerEmptyStatus = enabled; }
     bool isCurrentRequest(quint64 request) const;
     void completePage(quint64 request, int itemCount, bool hasMore, ItemFactory factory);
     void failPage(quint64 request);
@@ -86,6 +88,7 @@ private:
     bool m_reachedEnd = false;
     bool m_loading = false;
     bool m_loadFailed = false;
+    bool m_centerEmptyStatus = false;
 };
 
 } // namespace darkeye

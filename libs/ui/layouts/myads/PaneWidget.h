@@ -56,6 +56,7 @@ public:
     [[nodiscard]] int contentCount() const;
     [[nodiscard]] QString currentContentId() const;
     bool setCurrentContentId(const QString &contentId);
+    void setContentTitle(const QString &contentId, const QString &title);
     void focusTabBar();
     void addTabBarButton(QWidget *button, Qt::Edge edge);
     [[nodiscard]] QString contentTitle(const QString &contentId) const;
@@ -90,6 +91,7 @@ protected:
 
 private:
     friend class WorkspaceWidget;
+    void setActiveTabEmphasis(bool active);
     bool requestContentClose(const QString &contentId);
     bool disposeContent(const QString &contentId);
     [[nodiscard]] int indexOf(const QString &contentId) const;

@@ -4,7 +4,6 @@
 
 #include "ui/pages/AvPage.h"
 #include "ui/pages/ForceDirectPage.h"
-#include "ui/pages/FanartBrowserPage.h"
 #include "ui/pages/InboxPage.h"
 #include "ui/pages/HomePage.h"
 #include "ui/pages/PersonDetailPage.h"
@@ -23,6 +22,8 @@
 #include "ui/pages/WorkBatchStateWidget.h"
 #include "ui/components/WorkFilter.h"
 #include "cover_maker/UpscaleService.h"
+#include "cover_maker/UpscaleClient.h"
+#include "ui/components/BatchCoverUpscale.h"
 #include "crawler/CrawlerScheduler.h"
 #include "crawler/ManagedCollector.h"
 #include "http/LocalApiServer.h"
@@ -51,6 +52,7 @@
 #include <QAction>
 #include <QActionGroup>
 #include <QSettings>
+#include <QSqlQuery>
 #include <QDir>
 #include <QFileInfo>
 #include <QMessageBox>
@@ -206,7 +208,7 @@ private:
 
     QMainWindow &m_window;
     const QString m_settingsFile;
-    const QString m_versionTitle = QCoreApplication::translate("Darkeye", "暗之眼 V%1")
+    const QString m_versionTitle = QStringLiteral("DarkEye V%1")
         .arg(QStringLiteral(DARKEYE_VERSION));
     cover_maker::UpscaleService &m_upscale;
     QNetworkAccessManager m_network;
@@ -246,6 +248,8 @@ private:
 };
 
 const auto actressSwitchRoute = QStringLiteral("actress_detail/switch");
+const auto newWorkRoute = QStringLiteral("new_work");
+const auto batchCoverUpscaleRoute = QStringLiteral("batch_cover_upscale_before_2019_10");
 const auto coverEditorRoutePrefix = QStringLiteral("work_cover/");
 struct WorkspacePreset {
     QString command;
@@ -511,6 +515,7 @@ void MainWindow::buildUi()
     updateSidebarSettings(appSettings);
     myads::bindDarkeyeTheme(m_workspace, &m_themeService);
     connect(m_workspace, &myads::WorkspaceWidget::contentClosed, this, [this](const QString &route) {
+        m_recentlyActiveTabs.removeAll(route);
         if (m_routePages.value(route) == m_localGraphSource && m_localGraphSource) {
             m_localGraphSource.clear();
             updateLocalGraph();
@@ -540,6 +545,13 @@ void MainWindow::buildUi()
             navigateTo(personRoute, true, ActressOpenMode::Independent);
         });
     });
+    // A click in another pane can activate the pane before selecting the clicked tab.
+    connect(m_workspace, &myads::WorkspaceWidget::activePaneChanged,
+            this, &MainWindow::recordActiveTab, Qt::QueuedConnection);
+    connect(m_workspace, &myads::WorkspaceWidget::activeContentChanged,
+            this, &MainWindow::recordActiveTab, Qt::QueuedConnection);
+    connect(m_workspace, &myads::WorkspaceWidget::layoutChanged,
+            this, &MainWindow::recordActiveTab, Qt::QueuedConnection);
     connect(m_workspace, &myads::WorkspaceWidget::activePaneChanged,
             this, &MainWindow::updateLocalGraphFocus);
     connect(m_workspace, &myads::WorkspaceWidget::activeContentChanged,
@@ -562,7 +574,6 @@ void MainWindow::buildUi()
     registerPage(QCoreApplication::translate("Darkeye", "统计"), QStringLiteral("chart"), QStringLiteral("chart_line"));
     registerPage(QCoreApplication::translate("Darkeye", "暗黑界知识库"), QStringLiteral("av"), QStringLiteral("book_open_text"));
     registerPage(QCoreApplication::translate("Darkeye", "采集任务"), QStringLiteral("inbox"), QStringLiteral("list_todo"));
-    registerPage(QCoreApplication::translate("Darkeye", "剧照浏览"), QStringLiteral("fanart"));
     registerPage(QCoreApplication::translate("Darkeye", "女演员详情（跟随切换）"), QStringLiteral("actress_detail"), QStringLiteral("scan_face"));
     registerPage(QCoreApplication::translate("Darkeye", "修改女演员"), QStringLiteral("modify_actress"), QStringLiteral("user_round_pen"));
     registerPage(QCoreApplication::translate("Darkeye", "修改男演员"), QStringLiteral("modify_actor"), QStringLiteral("user_round_pen"));
@@ -582,6 +593,9 @@ void MainWindow::buildUi()
     registerPage(m_workFilter->windowTitle(), QStringLiteral("work_filters"), QStringLiteral("funnel"));
     m_globalSearch = new WorkspaceSearch(m_publicDatabase, workspaceCommandPages(), centralWidget);
     auto commands = SettingsDialog::workspaceCommands();
+    commands.insert(batchCoverUpscaleRoute,
+                    QCoreApplication::translate("Darkeye", "批量超分 2019 年 10 月前的作品封面"));
+    commands.insert(newWorkRoute, QCoreApplication::translate("Darkeye", "新建作品"));
     commands.insert(QStringLiteral("open_help"), QCoreApplication::translate("Darkeye", "帮助"));
     commands.insert(QStringLiteral("open_github"), QCoreApplication::translate("Darkeye", "GitHub 项目仓库"));
     commands.insert(QStringLiteral("open_changelog"), QCoreApplication::translate("Darkeye", "版本记录"));
@@ -651,6 +665,7 @@ void MainWindow::buildUi()
     connect(m_workspace, &myads::WorkspaceWidget::layoutChanged, emptyState, updateEmptyHint);
     updateEmptyHint();
     restoreWorkspace();
+    recordActiveTab();
 
     m_workspaceSaveTimer = new QTimer(this);
     m_workspaceSaveTimer->setSingleShot(true);
@@ -921,9 +936,10 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
         m_navigationPrefix.invalidate();
         return false;
     }
-    // Claim the second key before QAction processes single-key shortcuts such as W.
+    // Claim matching keys before QAction processes shortcuts such as the standalone W.
     event->accept();
-    if (type == QEvent::ShortcutOverride || key->isAutoRepeat()) return true;
+    if (type == QEvent::ShortcutOverride) return true;
+    if (key->isAutoRepeat() && (prefixLength != 0 || !m_repeatingTextActions.contains(match))) return true;
     if (match) {
         m_navigationPrefix.invalidate();
         if (!ambiguous) match->trigger();
@@ -933,6 +949,49 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
         m_navigationPrefix.start();
     }
     return true;
+}
+
+void MainWindow::recordActiveTab()
+{
+    const auto *pane = m_workspace->activePane();
+    if (!pane) return;
+    const auto id = pane->currentContentId();
+    if (id.isEmpty() || m_recentlyActiveTabs.value(0) == id) return;
+    m_recentlyActiveTabs.removeAll(id);
+    m_recentlyActiveTabs.prepend(id);
+}
+
+void MainWindow::returnToPreviousActiveTab()
+{
+    recordActiveTab();
+    const auto *activePane = m_workspace->activePane();
+    const auto currentId = activePane ? activePane->currentContentId() : QString();
+    for (const auto &previousId : std::as_const(m_recentlyActiveTabs)) {
+        if (previousId == currentId) continue;
+        if (auto *pane = m_workspace->findPaneByContentId(previousId)) {
+            if (!pane->setCurrentContentId(previousId)) continue;
+            m_workspace->setActivePane(pane);
+            pane->focusTabBar();
+            return;
+        }
+    }
+}
+
+QWidget *MainWindow::activeBrowsePage() const
+{
+    auto *pane = m_workspace->activePane();
+    auto *page = pane ? pane->contentWidget(pane->currentContentId()) : nullptr;
+    if (qobject_cast<ShelfPage *>(page) || qobject_cast<WorkPage *>(page) || qobject_cast<PersonPage *>(page))
+        return page;
+    return nullptr;
+}
+
+void MainWindow::scrollActiveBrowsePage(int direction)
+{
+    auto *page = activeBrowsePage();
+    if (auto *shelf = qobject_cast<ShelfPage *>(page)) shelf->scrollByStep(direction);
+    else if (auto *works = qobject_cast<WorkPage *>(page)) works->scrollByStep(direction);
+    else if (auto *people = qobject_cast<PersonPage *>(page)) people->scrollByStep(direction);
 }
 
 void MainWindow::registerApplicationActions()
@@ -982,6 +1041,7 @@ void MainWindow::registerApplicationActions()
         };
         connect(action, &QAction::changed, this, updateRegistration);
         updateRegistration();
+        return action;
     };
 
     // Qt maps Ctrl shortcuts to Command on macOS.
@@ -1034,6 +1094,8 @@ void MainWindow::registerApplicationActions()
                         QKeySequence(Qt::Key_G, Qt::Key_T), [cycleActivePaneTab] { cycleActivePaneTab(1); });
     addNavigationAction(QStringLiteral("previous_tab"), QCoreApplication::translate("Darkeye", "当前窗格：上一个标签页"),
                         QKeySequence(QKeyCombination(Qt::Key_G), Qt::ShiftModifier | Qt::Key_T), [cycleActivePaneTab] { cycleActivePaneTab(-1); });
+    addNavigationAction(QStringLiteral("previous_active_tab"), QCoreApplication::translate("Darkeye", "返回上一个激活的标签页"),
+                        QKeySequence(Qt::Key_G, Qt::Key_B), &MainWindow::returnToPreviousActiveTab);
     const auto cyclePane = [this](int offset) {
         const auto panes = m_workspace->visiblePaneIds();
         const auto *active = m_workspace->activePane();
@@ -1049,6 +1111,22 @@ void MainWindow::registerApplicationActions()
                         QKeySequence(Qt::Key_G, Qt::Key_W), [cyclePane] { cyclePane(1); });
     addNavigationAction(QStringLiteral("previous_pane"), QCoreApplication::translate("Darkeye", "切换到上一个窗格"),
                         QKeySequence(QKeyCombination(Qt::Key_G), Qt::ShiftModifier | Qt::Key_W), [cyclePane] { cyclePane(-1); });
+    auto *scrollDown = addNavigationAction(QStringLiteral("browse_scroll_down"),
+        QCoreApplication::translate("Darkeye", "浏览页面向下滚动"),
+        QKeySequence(Qt::Key_J), [this] { scrollActiveBrowsePage(1); });
+    auto *scrollUp = addNavigationAction(QStringLiteral("browse_scroll_up"),
+        QCoreApplication::translate("Darkeye", "浏览页面向上滚动"),
+        QKeySequence(Qt::Key_K), [this] { scrollActiveBrowsePage(-1); });
+    m_repeatingTextActions = {scrollDown, scrollUp};
+    const auto updateScrollActions = [this, scrollDown, scrollUp] {
+        const bool enabled = activeBrowsePage() != nullptr;
+        scrollDown->setEnabled(enabled);
+        scrollUp->setEnabled(enabled);
+    };
+    connect(m_workspace, &myads::WorkspaceWidget::activePaneChanged, this, updateScrollActions);
+    connect(m_workspace, &myads::WorkspaceWidget::activeContentChanged, this, updateScrollActions);
+    connect(m_workspace, &myads::WorkspaceWidget::layoutChanged, this, updateScrollActions);
+    updateScrollActions();
 
     addAction(QStringLiteral("add_masturbation_record"), QCoreApplication::translate("Darkeye", "添加自慰记录"),
               QStringLiteral("M"), [this]
@@ -1103,8 +1181,15 @@ void MainWindow::openWorkspaceSearch(bool commands)
     QList<QPair<QString, QString>> recent;
     for (const auto &route : routes) {
         if (!isRecentEntityRoute(route)) continue;
-        const auto title = settings.value(QStringLiteral("workspace/titles/") + route,
-                                          m_routeTitles.value(route)).toString();
+        const auto base = route.section(u'/', 0, 0);
+        QString title = settings.value(QStringLiteral("workspace/titles/") + route,
+                                       m_routeTitles.value(route)).toString();
+        if (base == QStringLiteral("work_detail") || base == QStringLiteral("work_edit")) {
+            const auto work = WorkRepository(m_publicDatabase).findById(route.section(u'/', 1, 1).toLongLong());
+            if (!work || work->deleted) continue;
+            title = base == QStringLiteral("work_edit")
+                ? QCoreApplication::translate("Darkeye", "编辑 · ") + work->serialNumber : work->serialNumber;
+        }
         if (title.isEmpty()) continue;
         recent.append({route, title});
         if (recent.size() == recentWorkspaceLimit) break;
@@ -1115,6 +1200,84 @@ void MainWindow::openWorkspaceSearch(bool commands)
 void MainWindow::openWorkspaceSearchResult(const QString &route)
 {
     navigateTo(route, true, ActressOpenMode::Automatic, nullptr, ShelfFilterPolicy::ResetToRandomIfExcluded);
+}
+
+QString MainWindow::resolveWorkspaceRoute(const QString &route) const
+{
+    const auto base = route.section(u'/', 0, 0);
+    qint64 id = route.section(u'/', 1, 1).toLongLong();
+    if (id <= 0) return route;
+    const qint64 originalId = id;
+    if (base == QStringLiteral("tag")) {
+        id = ReferenceRepository(m_publicDatabase).resolveTagId(id).value_or(id);
+    } else if (shelfReferenceRoutes.contains(base) || base == QStringLiteral("actress_detail")
+               || base == QStringLiteral("actor_works") || base == QStringLiteral("modify_actress")
+               || base == QStringLiteral("modify_actor")) {
+        const QSettings settings(m_paths.settingsFile(), QSettings::IniFormat);
+        const auto prefix = QStringLiteral("workspace/entityRedirects/") + base + u'/';
+        const auto table = shelfReferenceRoutes.contains(base) ? base
+            : (base == QStringLiteral("actress_detail") || base == QStringLiteral("modify_actress"))
+                ? QStringLiteral("actress") : QStringLiteral("actor");
+        QSet<qint64> visited;
+        while (!visited.contains(id)) {
+            visited.insert(id);
+            const auto target = settings.value(prefix + QString::number(id)).toLongLong();
+            if (target <= 0) break;
+            // A replacement public database may contain a real entity with the old ID.
+            QSqlQuery exists(m_publicDatabase);
+            exists.prepare(QStringLiteral("SELECT 1 FROM %1 WHERE %1_id=?").arg(table));
+            exists.addBindValue(id);
+            if (!exists.exec() || exists.next()) break;
+            id = target;
+        }
+    }
+    if (id == originalId) return route;
+    const auto suffix = route.section(u'/', 2);
+    auto resolved = base + u'/' + QString::number(id);
+    if (!suffix.isEmpty()) resolved += u'/' + suffix;
+    return resolved;
+}
+
+void MainWindow::rememberWorkspaceRedirect(const QString &base, qint64 sourceId, qint64 targetId)
+{
+    QSettings settings(m_paths.settingsFile(), QSettings::IniFormat);
+    const auto sourceRoute = base + u'/' + QString::number(sourceId);
+    if (targetId > 0)
+        settings.setValue(QStringLiteral("workspace/entityRedirects/") + sourceRoute, targetId);
+    auto recent = settings.value(QStringLiteral("workspace/recentPages")).toStringList();
+    if (recent.removeAll(sourceRoute)) {
+        settings.setValue(QStringLiteral("workspace/recentPages"), recent);
+        settings.remove(QStringLiteral("workspace/titles/") + sourceRoute);
+    }
+}
+
+void MainWindow::updateRemovedPersonDetails(qint64 sourceId, qint64 targetId)
+{
+    const auto routes = m_routePages.keys();
+    for (const auto &route : routes) {
+        auto *detail = qobject_cast<PersonDetailPage *>(m_routePages.value(route).data());
+        if (!detail || detail->currentPersonId() != sourceId) continue;
+        if (route == actressSwitchRoute) {
+            if (targetId <= 0 || !detail->showPerson(targetId, false))
+                detail->clearPerson();
+            scheduleWorkspaceSave();
+        } else if (auto *pane = m_workspace->findPaneByContentId(route)) {
+            pane->removeContent(route);
+        }
+    }
+}
+
+void MainWindow::referenceRedirected(ReferenceKind kind, qint64 sourceId, qint64 targetId)
+{
+    rememberWorkspaceRedirect(reference_schema::tableName(kind), sourceId, targetId);
+    m_workFilter->redirectReference(kind, sourceId, targetId);
+    const auto pages = m_routePages.values();
+    for (const auto &page : pages) {
+        if (auto *editor = qobject_cast<AddWorkTabPage3 *>(page.data()))
+            editor->applyReferenceRedirect(kind, sourceId, targetId);
+        else if (auto *shelf = qobject_cast<ShelfPage *>(page.data()))
+            shelf->redirectReference(kind, sourceId, targetId);
+    }
 }
 
 QWidget *MainWindow::partialCaptureTarget()
@@ -1186,6 +1349,7 @@ void MainWindow::changeTheme(int index)
 
 void MainWindow::refreshPersonalRecordPanels()
 {
+    queueWorkspaceRefresh(PersonalRecordsChanged);
     if (auto *page = qobject_cast<StatisticsChartPage *>(m_routePages.value(QStringLiteral("chart")).data()))
         page->refreshWorkQuery();
     if (auto *page = qobject_cast<TopActressesPage *>(m_routePages.value(topActressesRoute).data()))
@@ -1221,6 +1385,7 @@ void MainWindow::refreshWorkspace()
     const bool references = changes.testFlag(ReferencesChanged);
     const bool workFavorites = changes.testFlag(WorkFavoritesChanged);
     const bool actressFavorites = changes.testFlag(ActressFavoritesChanged);
+    const bool personalRecords = changes.testFlag(PersonalRecordsChanged);
     const bool workDataChanged = works || people || tags || references;
     if (tags || references) m_workFilter->refreshOptions(tags, references);
 
@@ -1248,9 +1413,13 @@ void MainWindow::refreshWorkspace()
         } else if (auto *personPage = qobject_cast<PersonPage *>(lazyPage)) {
             if (personPage->kind() == PersonKind::Actress ? actresses || actressFavorites : actors)
                 personPage->refresh();
+            else if (works || workFavorites || personalRecords)
+                personPage->refreshWorkCountSort(works);
         } else if (auto *detail = qobject_cast<PersonDetailPage *>(lazyPage)) {
-            if ((actresses || works || tags || references) && detail->currentPersonId() > 0)
-                detail->showPerson(detail->currentPersonId());
+            if ((actresses || works || tags || references) && detail->currentPersonId() > 0) {
+                if (!detail->showPerson(detail->currentPersonId(), false))
+                    detail->clearPerson();
+            }
             else if (actressFavorites)
                 detail->refreshFavorite();
         } else if (auto *editor = qobject_cast<AddWorkTabPage3 *>(lazyPage)) {
@@ -1258,8 +1427,10 @@ void MainWindow::refreshWorkspace()
                 editor->refreshAssociations();
             if (references)
                 editor->refreshReferences(true);
-            if (works)
+            if (works) {
                 editor->refreshCompletions();
+                editor->refreshWorkState();
+            }
         } else if (auto *chart = qobject_cast<StatisticsChartPage *>(lazyPage)) {
             if (workDataChanged || workFavorites)
                 chart->refreshWorkQuery();
@@ -1512,6 +1683,7 @@ QString MainWindow::workspaceFile() const
 std::optional<myads::ContentConfig> MainWindow::workspaceContent(const QJsonObject &descriptor)
 {
     const auto route = descriptor.value(QStringLiteral("content_id")).toString();
+    if (route == newWorkRoute) return std::nullopt;
     const bool existingPage = !m_routePages.value(route).isNull();
     auto *page = ensurePage(route, descriptor.value(QStringLiteral("actress_id")).toString().toLongLong());
     if (!page) return std::nullopt;
@@ -1558,8 +1730,7 @@ QMap<QString, QString> MainWindow::workspaceCommandPages() const
     auto pages = m_routeTitles;
     pages.insert(QStringLiteral("setting"), QCoreApplication::translate("Darkeye", "设置"));
     pages.insert(WorkspaceSearch::independentActressCommand, QCoreApplication::translate("Darkeye", "女演员详情（独立页）"));
-    for (const auto &route : {QStringLiteral("fanart"),
-                              QStringLiteral("modify_actress"), QStringLiteral("modify_actor")})
+    for (const auto &route : {QStringLiteral("modify_actress"), QStringLiteral("modify_actor")})
         pages.remove(route);
     return pages;
 }
@@ -1568,8 +1739,9 @@ QWidget *MainWindow::ensurePage(const QString &routeName, qint64 switchActressId
 {
     if (routeName == QStringLiteral("work_filters")) return m_workFilter;
     if (m_routePages.value(routeName)) return m_routePages.value(routeName);
-    const QString base = routeName.section('/', 0, 0);
-    const QString argument = routeName.section('/', 1);
+    const QString resolvedRoute = resolveWorkspaceRoute(routeName);
+    const QString base = resolvedRoute.section('/', 0, 0);
+    const QString argument = resolvedRoute.section('/', 1);
     const qint64 id = argument.toLongLong();
     QWidget *widget = nullptr;
     QString title = m_routeTitles.value(base);
@@ -1581,16 +1753,11 @@ QWidget *MainWindow::ensurePage(const QString &routeName, qint64 switchActressId
         results->search(query);
         widget = results;
         title = QCoreApplication::translate("Darkeye", "搜索 · ") + query;
-    } else if (base == QStringLiteral("fanart_work") && id > 0) {
-        const auto work = WorkRepository(m_publicDatabase).findById(id);
-        if (!work) return nullptr;
-        auto *fanart = static_cast<FanartBrowserPage *>(createPage(QStringLiteral("fanart"), nullptr));
-        fanart->showWork(id);
-        widget = fanart;
-        title = work->serialNumber + QCoreApplication::translate("Darkeye", " · 剧照");
     } else if (base == QStringLiteral("actress_detail")) {
         const bool switching = routeName == actressSwitchRoute;
-        const auto personId = switching ? switchActressId : argument.section(u'/', 0, 0).toLongLong();
+        const auto personId = switching && switchActressId > 0
+            ? resolveWorkspaceRoute(QStringLiteral("actress_detail/%1").arg(switchActressId)).section(u'/', 1, 1).toLongLong()
+            : argument.section(u'/', 0, 0).toLongLong();
         if (!switching && personId <= 0) return nullptr;
         auto *detail = static_cast<PersonDetailPage *>(createPage(base, nullptr));
         const bool loaded = personId > 0 && detail->showPerson(personId, false);
@@ -1615,10 +1782,14 @@ QWidget *MainWindow::ensurePage(const QString &routeName, qint64 switchActressId
         title = QCoreApplication::translate("Darkeye", "编辑 · ") + people.first().name;
     } else if (base == QStringLiteral("work_edit") && id > 0) {
         const auto work = WorkRepository(m_publicDatabase).findById(id);
-        if (!work) return nullptr;
+        if (!work || work->deleted) return nullptr;
         auto *editor = static_cast<AddWorkTabPage3 *>(createPage(base, nullptr));
         editor->loadWorkAsync(id);
         title = QCoreApplication::translate("Darkeye", "编辑 · ") + work->serialNumber;
+        widget = editor;
+    } else if (routeName == newWorkRoute) {
+        auto *editor = static_cast<AddWorkTabPage3 *>(createPage(routeName, nullptr));
+        title = QCoreApplication::translate("Darkeye", "新建作品");
         widget = editor;
     } else if ((base == QStringLiteral("tag") || shelfReferenceRoutes.contains(base)) && id > 0) {
         auto *shelf = new ShelfPage(m_publicDatabase, m_privateDatabase, m_themeService,
@@ -1662,20 +1833,6 @@ QWidget *MainWindow::createPage(const QString &routeName, QWidget *parent)
         connectWorkPage(works);
         return works;
     }
-    if (routeName == QStringLiteral("fanart"))
-    {
-        auto *fanart = new FanartBrowserPage(
-            m_publicDatabase, m_themeService, m_paths.fanartDirectory(),
-            m_paths.workCoverDirectory(), settings::crawler().coverFetchApiUrl, parent);
-        connect(fanart, &FanartBrowserPage::closeRequested, this, [this, fanart] {
-            const auto route = fanart->property("workspaceRoute").toString();
-            if (auto *pane = m_workspace->findPaneByContentId(route)) pane->removeContent(route);
-        });
-        connect(fanart, &FanartBrowserPage::fanartChanged, this, [this](qint64 workId) {
-            queueWorkspaceRefresh(WorksChanged, workId);
-        });
-        return fanart;
-    }
     if (routeName == QStringLiteral("actress") || routeName == QStringLiteral("actor"))
     {
         const bool isActress = routeName == QStringLiteral("actress");
@@ -1688,11 +1845,12 @@ QWidget *MainWindow::createPage(const QString &routeName, QWidget *parent)
             if (m_localGraphSource == people) updateLocalGraph();
         });
         if (isActress) {
-            connect(people, &PersonPage::detailRequested, this, [this](PersonKind, qint64 id) {
+            connect(people, &PersonPage::detailRequested, this, [this](PersonKind, qint64 id, const QString &name) {
                 if (id <= 0) return;
                 auto *pane = m_workspace->findPaneByContentId(QStringLiteral("actress"));
                 navigateTo(QStringLiteral("actress_detail/%1").arg(id), true,
                            ActressOpenMode::Automatic, pane);
+                if (!name.trimmed().isEmpty()) m_workFilter->filterByActress(name);
             });
         } else {
             connect(people, &PersonPage::detailRequested, this, &MainWindow::openPerson);
@@ -1705,9 +1863,7 @@ QWidget *MainWindow::createPage(const QString &routeName, QWidget *parent)
             m_publicDatabase, m_privateDatabase, m_themeService,
             m_paths.actressImageDirectory(), parent);
         connect(detail, &PersonDetailPage::editRequested, this, &MainWindow::openPersonEditor);
-        connect(detail, &PersonDetailPage::workRequested, this, [this](qint64 workId) {
-            showWorkInShelf(workId);
-        });
+        connect(detail, &PersonDetailPage::workRequested, this, &MainWindow::showWorkInShelfWithFilterFallback);
         connect(detail, &PersonDetailPage::favoriteChanged, this, [this] {
             queueWorkspaceRefresh(ActressFavoritesChanged);
         });
@@ -1725,7 +1881,7 @@ QWidget *MainWindow::createPage(const QString &routeName, QWidget *parent)
         {
             m_actressEditorPage = new ModifyActressPage(
                 m_publicDatabase, m_themeService, imageDirectory, parent,
-                m_paths.workCoverDirectory(), m_paths.actressNavButtonsFile());
+                m_paths.workCoverDirectory(), m_paths.actressNavButtonsFile(), m_privateDatabase.databaseName());
             editor = m_actressEditorPage;
         }
         else
@@ -1740,9 +1896,7 @@ QWidget *MainWindow::createPage(const QString &routeName, QWidget *parent)
         connect(editor, &PersonEditorPage::personSaved, this, [this](PersonKind kind, qint64) {
             queueWorkspaceRefresh(kind == PersonKind::Actress ? ActressesChanged : ActorsChanged);
         });
-        connect(editor, &PersonEditorPage::workLinkRequested, this, [this](qint64 workId) {
-            showWorkInShelf(workId);
-        });
+        connect(editor, &PersonEditorPage::workLinkRequested, this, &MainWindow::showWorkInShelfWithFilterFallback);
         connect(editor, &PersonEditorPage::actressLinkRequested, this, [this](qint64 actressId) {
             openPerson(PersonKind::Actress, actressId);
         });
@@ -1751,30 +1905,43 @@ QWidget *MainWindow::createPage(const QString &routeName, QWidget *parent)
                     openPerson(requestedKind, personId);
                 });
         connect(editor, &PersonEditorPage::personDeleted, this,
-                [this](PersonKind deletedKind, qint64 personId) {
+                [this, editor](PersonKind deletedKind, qint64 personId) {
                     const bool actress = deletedKind == PersonKind::Actress;
+                    const QString editorRoute = editor->property("workspaceRoute").toString();
                     const QString listRoute = actress ? QStringLiteral("actress") : QStringLiteral("actor");
-                    const QString detailRoute = listRoute + QStringLiteral("_detail/")
-                                              + QString::number(personId);
-                    if (auto *pane = m_workspace->findPaneByContentId(detailRoute))
-                        pane->removeContent(detailRoute);
+                    if (actress) updateRemovedPersonDetails(personId);
+                    else m_workFilter->updateRemovedActor(personId);
+                    rememberWorkspaceRedirect(actress ? QStringLiteral("actress_detail") : QStringLiteral("actor_works"),
+                                              personId, 0);
+                    rememberWorkspaceRedirect(actress ? QStringLiteral("modify_actress") : QStringLiteral("modify_actor"),
+                                              personId, 0);
                     queueWorkspaceRefresh(actress ? ActressesChanged : ActorsChanged);
                     navigateTo(listRoute);
+                    if (auto *pane = m_workspace->findPaneByContentId(editorRoute))
+                        pane->removeContent(editorRoute);
                 });
-        connect(editor, &PersonEditorPage::actorRedirected, this,
-                [this, editor](qint64 sourceId, qint64 targetId) {
+        connect(editor, &PersonEditorPage::personRedirected, this,
+                [this, editor](PersonKind kind, qint64 sourceId, qint64 targetId) {
+                    const bool actress = kind == PersonKind::Actress;
                     const QString sourceRoute = editor->property("workspaceRoute").toString();
-                    const QString targetRoute = QStringLiteral("modify_actor/") + QString::number(targetId);
+                    const QString targetRoute = (actress ? QStringLiteral("modify_actress/")
+                                                         : QStringLiteral("modify_actor/")) + QString::number(targetId);
+                    rememberWorkspaceRedirect(targetRoute.section(u'/', 0, 0), sourceId, targetId);
+                    rememberWorkspaceRedirect(actress ? QStringLiteral("actress_detail") : QStringLiteral("actor_works"),
+                                              sourceId, targetId);
+                    if (!actress) m_workFilter->updateRemovedActor(sourceId, targetId);
                     if (auto *targetEditor = qobject_cast<PersonEditorPage *>(m_routePages.value(targetRoute).data()))
-                        targetEditor->refreshRedirectedActor(targetId);
+                        targetEditor->refreshRedirectedPerson(kind, targetId);
                     const auto pages = m_routePages.values();
                     for (const auto &page : pages)
                         if (auto *workEditor = qobject_cast<AddWorkTabPage3 *>(page.data()))
-                            workEditor->applyActorRedirect(sourceId, targetId);
-                    queueWorkspaceRefresh(WorkspaceChanges(ActorsChanged) | WorksChanged);
-                    openPersonEditor(PersonKind::Actor, targetId);
+                            workEditor->applyPersonRedirect(kind, sourceId, targetId);
+                    queueWorkspaceRefresh(actress ? (WorkspaceChanges(ActressesChanged) | ActressFavoritesChanged | WorksChanged)
+                                                  : (WorkspaceChanges(ActorsChanged) | WorksChanged));
+                    openPersonEditor(kind, targetId);
                     if (auto *pane = m_workspace->findPaneByContentId(sourceRoute))
                         pane->removeContent(sourceRoute);
+                    if (actress) updateRemovedPersonDetails(sourceId, targetId);
                 });
         connect(editor, &PersonEditorPage::closeRequested, this, [this, editor] {
             auto route = editor->property("workspaceRoute").toString();
@@ -1782,15 +1949,34 @@ QWidget *MainWindow::createPage(const QString &routeName, QWidget *parent)
         });
         return editor;
     }
-    if (routeName == QStringLiteral("work_edit"))
+    if (routeName == QStringLiteral("work_edit") || routeName == newWorkRoute)
     {
         auto *editor = new AddWorkTabPage3(m_publicDatabase, m_themeService, *m_crawlerScheduler,
                                           m_paths.workCoverDirectory(), m_paths.fanartDirectory(),
                                           settings::crawler().coverFetchApiUrl, parent,
                                           m_paths.actressImageDirectory(), m_paths.actorImageDirectory());
-        editor->setWorkCreationEnabled(false);
+        editor->setWorkCreationEnabled(routeName == newWorkRoute);
+        if (m_privateDatabase.isOpen())
+            editor->setPrivateDatabasePath(m_privateDatabase.databaseName());
         connect(editor, &AddWorkTabPage3::workSaved, this,
-                [this](qint64 workId, bool) { queueWorkspaceRefresh(WorksChanged, workId); });
+                [this, editor](qint64 workId, bool created) {
+                    queueWorkspaceRefresh(WorksChanged, workId);
+                    if (!created) {
+                        const auto route = editor->property("workspaceRoute").toString();
+                        const auto title = QCoreApplication::translate("Darkeye", "编辑 · ") + editor->currentSerialNumber();
+                        editor->setWindowTitle(title);
+                        if (auto *pane = m_workspace->findPaneByContentId(route))
+                            pane->setContentTitle(route, title);
+                        return;
+                    }
+                    QTimer::singleShot(0, this, [this, source = QPointer(editor), workId] {
+                        if (source && m_routePages.value(newWorkRoute) == source) {
+                            openWorkEditor(workId);
+                            if (auto *pane = m_workspace->findPaneByContentId(newWorkRoute))
+                                pane->removeContent(newWorkRoute);
+                        }
+                    });
+                });
         connect(editor, &AddWorkTabPage3::coverEditorRequested, this, [this, editor](qint64 workId) {
             const auto route = coverEditorRoutePrefix + QString::number(workId);
             auto *pane = m_workspace->findPaneByContentId(route);
@@ -1842,6 +2028,7 @@ QWidget *MainWindow::createPage(const QString &routeName, QWidget *parent)
         const auto refreshReferences = [this] { queueWorkspaceRefresh(ReferencesChanged); };
         connect(page, &MakerManagementWidget::referencesChanged, this, refreshReferences);
         connect(page, &MakerManagementWidget::prefixesChanged, this, refreshReferences);
+        connect(page, &MakerManagementWidget::referenceRedirected, this, &MainWindow::referenceRedirected);
         return page;
     }
     if (routeName == QStringLiteral("manage_labels") || routeName == QStringLiteral("manage_series"))
@@ -1850,6 +2037,7 @@ QWidget *MainWindow::createPage(const QString &routeName, QWidget *parent)
         auto *page = new LabelManagementWidget(kind, m_publicDatabase, m_themeService, parent);
         connect(page, &LabelManagementWidget::referencesChanged, this,
                 [this] { queueWorkspaceRefresh(ReferencesChanged); });
+        connect(page, &LabelManagementWidget::referenceRedirected, this, &MainWindow::referenceRedirected);
         return page;
     }
     if (routeName == QStringLiteral("manage_summary"))
@@ -1941,9 +2129,60 @@ QWidget *MainWindow::createPage(const QString &routeName, QWidget *parent)
     return nullptr;
 }
 
-void MainWindow::navigateTo(const QString &routeName, bool recordRecent, ActressOpenMode actressMode,
+void MainWindow::startBatchCoverUpscale()
+{
+    if (m_batchCoverUpscale) {
+        Toast::showWarning(this, QCoreApplication::translate("Darkeye", "批量封面超分正在运行"), &m_themeService);
+        return;
+    }
+
+    const QDate cutoff(2019, 10, 1);
+    QString error;
+    auto ids = WorkRepository(m_publicDatabase)
+                   .workIdsWithoutAlternateCoverBefore(cutoff.toString(Qt::ISODate), &error);
+    if (!error.isEmpty()) {
+        Toast::showError(this, error, &m_themeService);
+        return;
+    }
+    if (ids.isEmpty()) {
+        Toast::showMessage(this, QCoreApplication::translate("Darkeye", "没有符合条件的待超分封面"),
+                           Toast::Level::Info, 2500, &m_themeService);
+        return;
+    }
+    if (!cover_maker::UpscaleClient::validEndpoint(QUrl(cover_maker::UpscaleClient::configuredUrl()))) {
+        Toast::showError(this, QCoreApplication::translate("Darkeye", "请先在设置中配置有效的超分服务地址"),
+                         &m_themeService);
+        return;
+    }
+
+    Toast::showMessage(this, QCoreApplication::translate("Darkeye", "开始批量超分封面，共 %1 部作品").arg(ids.size()),
+                       Toast::Level::Info, 3500, &m_themeService);
+    auto *batch = new BatchCoverUpscale(m_publicDatabase, m_paths.workCoverDirectory(),
+                                        cutoff, std::move(ids), this);
+    m_batchCoverUpscale = batch;
+    connect(batch, &BatchCoverUpscale::coverSaved, this, [this](qint64 workId) {
+        queueWorkspaceRefresh(WorksChanged, workId);
+    });
+    connect(batch, &BatchCoverUpscale::finished, this, [this, batch](qsizetype saved, qsizetype skipped, qsizetype failed) {
+        m_batchCoverUpscale = nullptr;
+        batch->deleteLater();
+        Toast::showMessage(this, QCoreApplication::translate("Darkeye",
+                               "批量封面超分结束：已保存 %1 部，运行中跳过 %2 部，失败 %3 部")
+                               .arg(saved).arg(skipped).arg(failed),
+                           failed ? Toast::Level::Warning : Toast::Level::Success, 6000, &m_themeService);
+    });
+    batch->start();
+}
+
+void MainWindow::navigateTo(const QString &requestedRoute, bool recordRecent, ActressOpenMode actressMode,
                             myads::PaneWidget *preferredPane, ShelfFilterPolicy shelfFilter)
 {
+    const QString routeName = recordRecent ? resolveWorkspaceRoute(requestedRoute) : requestedRoute;
+    if (routeName == batchCoverUpscaleRoute) {
+        m_globalSearch->hide();
+        startBatchCoverUpscale();
+        return;
+    }
     for (const auto &preset : workspacePresets) {
         if (routeName == preset.command) {
             m_globalSearch->hide();
@@ -1999,7 +2238,7 @@ void MainWindow::navigateTo(const QString &routeName, bool recordRecent, Actress
         const auto workId = argument.toLongLong();
         if (workId <= 0) return;
         work = WorkRepository(m_publicDatabase).findById(workId);
-        if (!work) return;
+        if (!work || work->deleted) return;
         recentTitle = work->serialNumber;
     } else if (filtersReference) {
         referenceId = argument.toLongLong();
@@ -2185,7 +2424,8 @@ void MainWindow::saveWorkspace() const
 {
     QString error;
     if (!m_workspace->saveLayout(workspaceFile(), [](const myads::PaneWidget *pane, const QString &route) {
-            if (route.startsWith(coverEditorRoutePrefix)) return QJsonObject{};
+            if (route.startsWith(coverEditorRoutePrefix) || route == newWorkRoute)
+                return QJsonObject{};
             QJsonObject descriptor{{QStringLiteral("content_id"), route}};
             if (route == actressSwitchRoute) {
                 auto *detail = qobject_cast<PersonDetailPage *>(pane->contentWidget(route));

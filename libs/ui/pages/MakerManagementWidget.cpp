@@ -669,6 +669,7 @@ void MakerManagementWidget::redirectMaker()
         return;
     }
     refresh();
+    emit referenceRedirected(ReferenceKind::Maker, source, target);
     emit referencesChanged(ReferenceKind::Maker);
     emit prefixesChanged();
 }

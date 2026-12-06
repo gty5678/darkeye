@@ -107,6 +107,7 @@ private:
     class PreviewOverlay;
     WorkspaceWidget(QWidget *parent, const DockTheme &theme, bool createSidebars);
     void updateWorkspaceMargins();
+    void updateActiveTabEmphasis();
     struct Sidebar {
         LayoutTree tree;
         QWidget *host = nullptr;
@@ -164,6 +165,7 @@ private:
     QPointer<QWidget> m_dockDragTarget;
     DockTheme m_theme;
     QString m_activePaneId;
+    bool m_nestedWorkspace = false;
     int m_contentCounter = 0;
     int m_layoutUpdateDepth = 0;
     QSet<LayoutTree *> m_pendingLayoutRebuilds;

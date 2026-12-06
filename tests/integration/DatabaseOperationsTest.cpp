@@ -297,6 +297,17 @@ void DatabaseOperationsTest::sortsPeopleByPublicWorkCount()
         QCOMPARE(secondPage.size(), 1);
         QCOMPARE(secondPage[0].id, *(kind == PersonKind::Actress ? actressZero : actorZero));
         QCOMPARE(people.count(search, &m_error), std::optional<int>{3});
+
+        search.sortOrder = darkeye::PersonSortOrder::PublicWorkCountAscending;
+        search.offset = 0;
+        const auto ascendingFirstPage = people.search(search, &m_error);
+        QCOMPARE(ascendingFirstPage.size(), 2);
+        QCOMPARE(ascendingFirstPage[0].id, *(kind == PersonKind::Actress ? actressZero : actorZero));
+        QCOMPARE(ascendingFirstPage[1].id, *(kind == PersonKind::Actress ? actressOne : actorOne));
+        search.offset = 2;
+        const auto ascendingSecondPage = people.search(search, &m_error);
+        QCOMPARE(ascendingSecondPage.size(), 1);
+        QCOMPARE(ascendingSecondPage[0].id, *(kind == PersonKind::Actress ? actressTwo : actorTwo));
     }
 }
 
@@ -351,12 +362,12 @@ void DatabaseOperationsTest::actorRedirectRollsBackIfSourceCannotBeDeleted()
     work.serialNumber = QStringLiteral("REDIRECT-001");
     const auto workId = works.insertComplete(work, {}, {*source}, {});
     QVERIFY(workId);
-    QVERIFY(!people.redirectActor(*source, *source, &m_error));
-    QVERIFY(!people.redirectActor(*source, *target + 1, &m_error));
+    QVERIFY(!people.redirectPerson(actor, *source, *source, &m_error));
+    QVERIFY(!people.redirectPerson(actor, *source, *target + 1, &m_error));
     QSqlQuery query(m_public.database());
     QVERIFY(query.exec(QStringLiteral("CREATE TRIGGER reject_actor_delete BEFORE DELETE ON actor "
                                       "BEGIN SELECT RAISE(ABORT, 'delete failed'); END")));
-    QVERIFY(!people.redirectActor(*source, *target, &m_error));
+    QVERIFY(!people.redirectPerson(actor, *source, *target, &m_error));
     QVERIFY(m_error.contains(QStringLiteral("delete failed")));
     QVERIFY(people.findDetails(actor, *source));
     const auto retained = people.findDetails(actor, *target);

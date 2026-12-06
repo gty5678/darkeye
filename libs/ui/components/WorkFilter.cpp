@@ -10,6 +10,7 @@
 #include "darkeye_ui/components/MakerSelector.h"
 #include "darkeye_ui/components/ToastNotification.h"
 #include "database/SqliteConnection.h"
+#include "database/repositories/PersonRepository.h"
 #include "database/repositories/ReferenceRepository.h"
 #include "database/repositories/WorkRepository.h"
 #include "settings/Settings.h"
@@ -97,6 +98,7 @@ void WorkFilter::setupScopeSelector(QComboBox &selector, int initialScope)
     selector.addItem(QCoreApplication::translate("Darkeye", "原生小图，不带超分"),
                      static_cast<int>(Scope::SmallOriginalCoverWithoutUpscale));
     selector.addItem(QCoreApplication::translate("Darkeye", "原生大图"), static_cast<int>(Scope::LargeOriginalCover));
+    selector.addItem(QCoreApplication::translate("Darkeye", "非收藏库范围"), static_cast<int>(Scope::NonFavorites));
 
     const int index = selector.findData(initialScope);
     selector.setCurrentIndex(index >= 0 ? index : selector.findData(static_cast<int>(Scope::Public)));
@@ -186,12 +188,33 @@ void WorkFilter::refreshOptions(bool tagsChanged, bool referencesChanged)
     if (!isInitialized()) return;
     if (referencesChanged) reloadReferenceOptions();
     if (tagsChanged) {
+        const ReferenceRepository references(m_database);
+        QList<qint64> selected;
+        for (qint64 id : m_tagSelector->selectedIds())
+            if (const auto target = references.resolveTagId(id))
+                selected.append(*target);
         const QSignalBlocker blocker(m_tagSelector);
         m_tagSelector->reloadTags();
+        m_tagSelector->setSelectedIds(selected);
         if (m_routeTagId > 0)
             selectRouteTag();
     }
     m_filterTimer->stop();
+}
+
+void WorkFilter::redirectReference(ReferenceKind kind, qint64 sourceId, qint64 targetId)
+{
+    if (!isInitialized()) return;
+    auto *selector = m_makerFilter;
+    switch (kind) {
+    case ReferenceKind::Maker: break;
+    case ReferenceKind::Label: selector = m_labelFilter; break;
+    case ReferenceKind::Series: selector = m_seriesFilter; break;
+    }
+    if (selector->maker() != sourceId) return;
+    reloadReferenceOptions();
+    const QSignalBlocker blocker(selector);
+    selector->setMaker(targetId);
 }
 
 void WorkFilter::filterByReference(Reference reference, qint64 id)
@@ -222,6 +245,14 @@ void WorkFilter::filterByDirector(const QString &director)
     applyFilters();
 }
 
+void WorkFilter::filterByActress(const QString &name)
+{
+    initialize();
+    m_moreFilters->expand();
+    m_actressFilter->setText(name);
+    applyFilters();
+}
+
 void WorkFilter::filterByActor(qint64 id, const QString &name)
 {
     initialize();
@@ -230,6 +261,27 @@ void WorkFilter::filterByActor(qint64 id, const QString &name)
     m_actorFilter->setText(name);
     m_actorId = id;
     applyFilters();
+}
+
+void WorkFilter::updateRemovedActor(qint64 sourceId, qint64 targetId)
+{
+    if (m_actorId != sourceId) return;
+    const QSignalBlocker blocker(m_actorFilter);
+    m_actorId.reset();
+    if (targetId > 0) {
+        PersonSearch query;
+        query.kind = PersonKind::Actor;
+        query.includedIds = {targetId};
+        query.restrictToIncludedIds = true;
+        query.limit = 1;
+        const auto matches = PersonRepository(m_database).search(query);
+        if (!matches.isEmpty()) {
+            m_actorId = targetId;
+            m_actorFilter->setText(matches.first().name);
+            return;
+        }
+    }
+    m_actorFilter->clear();
 }
 
 void WorkFilter::filterByTag(qint64 id)
@@ -517,10 +569,11 @@ void WorkFilter::applyInitialDefaultTagFilter(const QList<TagOption> &tags)
 
 void WorkFilter::loadReferenceOptionsAsync()
 {
+    const auto sequence = ++m_referenceLoadSequence;
     const QString databasePath = m_database.databaseName();
     QPointer<WorkFilter> guard(this);
     QThreadPool::globalInstance()->start(
-        [guard, databasePath]
+        [guard, databasePath, sequence]
         {
             SqliteConnection connection;
             QString errorMessage;
@@ -537,9 +590,9 @@ void WorkFilter::loadReferenceOptionsAsync()
                 return;
             QMetaObject::invokeMethod(
                 guard,
-                [guard, makers, labels, series]
+                [guard, makers, labels, series, sequence]
                 {
-                    if (guard.isNull())
+                    if (guard.isNull() || guard->m_referenceLoadSequence != sequence)
                         return;
                     populateSelector(guard->m_makerFilter, makers);
                     populateSelector(guard->m_labelFilter, labels);
@@ -579,6 +632,7 @@ void WorkFilter::clearInputs()
 
 void WorkFilter::reloadReferenceOptions()
 {
+    ++m_referenceLoadSequence;
     QString errorMessage;
     SqliteConnection connection;
     if (!connection.open(m_database.databaseName(), true, &errorMessage))

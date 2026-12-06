@@ -14,14 +14,17 @@
 #include <QCoreApplication>
 #include <QAbstractItemView>
 #include <QComboBox>
+#include <QCloseEvent>
 #include <QFileDialog>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLineEdit>
+#include <QMessageBox>
 #include <QModelIndexList>
 #include <QSqlError>
 #include <QSqlRecord>
 #include <QSqlTableModel>
+#include <QSignalBlocker>
 #include <QTableView>
 #include <QVBoxLayout>
 
@@ -91,7 +94,9 @@ void PersonalRecordManagementWidget::lazyLoad()
     connect(saveButton, &QPushButton::clicked, this, &PersonalRecordManagementWidget::saveChanges);
     connect(revertButton, &QPushButton::clicked, this,
             &PersonalRecordManagementWidget::revertChanges);
-    connect(refreshButton, &QPushButton::clicked, this, &PersonalRecordManagementWidget::refresh);
+    connect(refreshButton, &QPushButton::clicked, this, [this] {
+        if (confirmPendingChanges()) refresh();
+    });
     connect(exportButton, &QPushButton::clicked, this, &PersonalRecordManagementWidget::exportCsv);
 
     loadTable(m_tableChoice->currentText());
@@ -107,7 +112,11 @@ void PersonalRecordManagementWidget::refresh()
 
 void PersonalRecordManagementWidget::loadTable(const QString &tableName)
 {
-    m_model->revertAll();
+    if (!confirmPendingChanges()) {
+        const QSignalBlocker blocker(m_tableChoice);
+        m_tableChoice->setCurrentText(m_model->tableName());
+        return;
+    }
     m_model->setTable(tableName);
     if (!m_model->select())
     {
@@ -158,17 +167,36 @@ void PersonalRecordManagementWidget::deleteSelectedRows()
         }
 }
 
-void PersonalRecordManagementWidget::saveChanges()
+bool PersonalRecordManagementWidget::saveChanges()
 {
     if (!m_model->submitAll())
     {
         Toast::showError(window(), QCoreApplication::translate("Darkeye", "保存失败: %1").arg(m_model->lastError().text()),
                          &m_themes);
-        return;
+        return false;
     }
     refresh();
     Toast::showSuccess(window(), QCoreApplication::translate("Darkeye", "保存成功"), &m_themes);
     emit recordsChanged();
+    return true;
+}
+
+bool PersonalRecordManagementWidget::confirmPendingChanges()
+{
+    if (!m_model || !m_model->isDirty()) return true;
+    const auto choice = QMessageBox::question(this,
+        QCoreApplication::translate("Darkeye", "未保存的修改"),
+        QCoreApplication::translate("Darkeye", "保存个人记录的修改？"),
+        QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Save);
+    if (choice == QMessageBox::Save) return saveChanges();
+    if (choice == QMessageBox::Cancel) return false;
+    m_model->revertAll();
+    return true;
+}
+
+void PersonalRecordManagementWidget::closeEvent(QCloseEvent *event)
+{
+    event->setAccepted(confirmPendingChanges());
 }
 
 void PersonalRecordManagementWidget::revertChanges()

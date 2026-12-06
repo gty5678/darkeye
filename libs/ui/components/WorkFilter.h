@@ -17,6 +17,7 @@ class MakerSelector;
 class ThemeService;
 class TokenCollapsibleSection;
 class WorkTagSelector;
+enum class ReferenceKind;
 
 class WorkFilter final : public LazyWidget
 {
@@ -40,8 +41,11 @@ public:
     bool flush();
     void updateCount(int total);
     void refreshOptions(bool tagsChanged, bool referencesChanged);
+    void redirectReference(ReferenceKind kind, qint64 sourceId, qint64 targetId);
+    void updateRemovedActor(qint64 sourceId, qint64 targetId = 0);
     void filterByReference(Reference reference, qint64 id);
     void filterByDirector(const QString &director);
+    void filterByActress(const QString &name);
     void filterByActor(qint64 id, const QString &name);
     void filterByTag(qint64 id);
     void resetToPublicLibrary(std::optional<WorkSortOrder> order = std::nullopt);
@@ -70,6 +74,7 @@ private:
     QString m_coverDirectory;
     std::optional<qint64> m_actorId;
     qint64 m_routeTagId = 0;
+    quint64 m_referenceLoadSequence = 0;
     DesignLineEdit *m_searchInput = nullptr;
     CompleterLineEdit *m_serialFilter = nullptr;
     DesignLineEdit *m_titleFilter = nullptr;

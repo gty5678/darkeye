@@ -27,13 +27,15 @@ public:
                         QWidget *parent = nullptr);
 
     void refresh();
+    void refreshWorkCountSort(bool publicWorksChanged);
+    void scrollByStep(int direction);
     [[nodiscard]] QWidget *captureContent();
     [[nodiscard]] PersonKind kind() const noexcept;
     [[nodiscard]] QSet<qint64> filteredPersonIds();
     [[nodiscard]] QSet<qint64> relatedWorkIds();
 
 signals:
-    void detailRequested(PersonKind kind, qint64 personId);
+    void detailRequested(PersonKind kind, qint64 personId, const QString &name = {});
     void editRequested(PersonKind kind, qint64 personId);
     void filteredPeopleChanged();
 

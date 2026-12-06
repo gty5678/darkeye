@@ -15,6 +15,10 @@ std::optional<PersonSearch> PersonQueryService::resolve(const PersonQuery &query
 {
     error.clear();
     PersonSearch search = query.filters;
+    if (sortsByPrivateWorkCount(search.sortOrder)) {
+        search.privateWorkIds = m_privateData.referencedWorkIds(&error);
+        if (!error.isEmpty()) return std::nullopt;
+    }
     if (query.scope == PersonQueryScope::Public) return search;
     if (search.kind != PersonKind::Actress) {
         error = QCoreApplication::translate("Darkeye", "收藏范围仅适用于女优查询");

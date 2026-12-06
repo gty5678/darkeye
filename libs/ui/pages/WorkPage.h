@@ -30,6 +30,7 @@ public:
     ~WorkPage() override;
 
     void refresh();
+    void scrollByStep(int direction);
     void refreshFromWorkspace(bool tagsChanged, bool referencesChanged);
     void focusSearch();
     [[nodiscard]] QWidget *captureContent();

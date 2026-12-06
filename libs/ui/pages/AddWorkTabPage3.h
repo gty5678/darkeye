@@ -13,6 +13,7 @@
 #include <functional>
 #include <optional>
 
+class QAction;
 class QComboBox;
 class QImage;
 class QLineEdit;
@@ -58,13 +59,16 @@ public:
     ~AddWorkTabPage3() override;
 
     void setWorkCreationEnabled(bool enabled);
+    void setPrivateDatabasePath(QString path) { m_privateDatabasePath = std::move(path); }
     void beginCreate();
     bool loadWork(qint64 workId);
     /// Mirrors Python's asynchronous editor load used by route-based work editing.
     void loadWorkAsync(qint64 workId);
     void refreshReferences(bool preserveSelection = false);
     void refreshAssociations();
-    void applyActorRedirect(qint64 sourceId, qint64 targetId);
+    void applyPersonRedirect(PersonKind kind, qint64 sourceId, qint64 targetId);
+    void applyReferenceRedirect(ReferenceKind kind, qint64 sourceId, qint64 targetId);
+    void refreshWorkState();
     void refreshCompletions();
     [[nodiscard]] QString currentSerialNumber() const;
     QWidget *createCoverEditor(qint64 workId, std::function<void()> saved);
@@ -103,6 +107,7 @@ private:
     void saveWorkspaceLayout();
     void openCurrentWorkDetail();
     void checkSerialAvailability();
+    [[nodiscard]] QList<qint64> resolveTagSelections(const QList<qint64> &ids) const;
     void updateEditorActions();
     void updateModifiedFieldHighlights();
     void markEditorChanged();
@@ -117,10 +122,9 @@ private:
     QWidget *createCoverAssetStrip(cover_maker::SleeveEditor &editor, const Work &work,
                                    const QTemporaryDir &temporaryFiles);
     void upscaleCover();
+    void deleteAlternateCover();
+    void updateDeleteAlternateCoverAction();
     void alternateCoverSaved(qint64 workId, const QString &path);
-    static bool saveAlternateCover(const QString &databasePath, const QString &coverDirectory,
-                                   const Work &work, const QString &path, const QImage &image,
-                                   QString *errorMessage);
     [[nodiscard]] myads::ContentConfig contentConfig(const QString &slot) const;
     [[nodiscard]] std::optional<myads::ContentConfig>
     createWorkspaceContent(const QJsonObject &descriptor) const;
@@ -134,6 +138,7 @@ private:
     QString m_actorPortraitDirectory;
     QString m_coverDirectory;
     QString m_fanartDirectory;
+    QString m_privateDatabasePath;
     QUrl m_imageFetchEndpoint;
     CrawlerScheduler &m_crawlerScheduler;
     ImageFetchService *m_crawlerImageFetch = nullptr;
@@ -145,6 +150,7 @@ private:
     QString m_workspaceLayoutPath;
     QTimer *m_workspaceSaveTimer = nullptr;
     cover_maker::UpscaleClient *m_coverUpscaler = nullptr;
+    QAction *m_deleteAlternateCoverAction = nullptr;
     std::optional<Work> m_upscaleWork;
     std::optional<Work> m_currentWork;
     bool m_workCreationEnabled = true;
@@ -152,12 +158,16 @@ private:
     bool m_fanartDirty = false;
     bool m_loadingEditor = false;
     bool m_loadingWorkAsync = false;
+    bool m_workUnavailable = false;
+    bool m_hasUnsavedChanges = false;
+    qint64 m_loadingWorkId = 0;
     bool m_normalizingSerial = false;
     quint64 m_loadRequestSequence = 0;
     quint64 m_referenceLoadSequence = 0;
     QList<qint64> m_loadedActressIds;
     QList<qint64> m_loadedActorIds;
     QList<QPair<qint64, qint64>> m_actorRedirectsDuringLoad;
+    QList<QPair<qint64, qint64>> m_actressRedirectsDuringLoad;
     QList<qint64> m_loadedTagIds;
     std::optional<qint64> m_serialLookupWorkId;
     ImageDropWidget *m_imageDrop = nullptr;

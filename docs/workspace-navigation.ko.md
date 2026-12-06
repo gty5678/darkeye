@@ -46,7 +46,6 @@ Sidebar/mainPages의 원본 단일 페이지 전환 컨테이너가 삭제되었
 | modify_actress/ID / modify_actor/ID | 독립적인 인물 편집 |
 | local_graph | 포커스 및 필터링으로 업데이트된 동적 관계 차트 |
 | timeline / work_filters | 작업 시간축 및 작업 필터 |
-| fanart_work/ID | 작품의 시나리오 |
 | tag/ID | 라벨 작품의 시각 |
 | maker/ID / label/ID / series/ID / director/ENCODED_NAME | DVD에서 작품들을 검색 |
 | search/ENCODED_QUERY | 전체 검색 결과, 지원 계속 로드 |

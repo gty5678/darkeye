@@ -40,7 +40,7 @@ public:
     void setInitialPerson(PersonKind kind, qint64 personId);
     bool loadPerson(PersonKind kind, qint64 personId);
     bool savePerson();
-    void refreshRedirectedActor(qint64 actorId);
+    void refreshRedirectedPerson(PersonKind kind, qint64 personId);
     [[nodiscard]] qint64 personId() const noexcept;
 
 signals:
@@ -50,13 +50,12 @@ signals:
     void namesChanged();
     void personViewRequested(PersonKind kind, qint64 personId);
     void personDeleted(PersonKind kind, qint64 personId);
-    void actorRedirected(qint64 sourceId, qint64 targetId);
+    void personRedirected(PersonKind kind, qint64 sourceId, qint64 targetId);
     void closeRequested();
 
 protected:
     virtual void buildEditorActions() {}
     ThemeService &themeService() const noexcept { return m_themes; }
-    const PersonRepository &personRepository() const noexcept { return m_repository; }
     void closeEvent(QCloseEvent *event) override;
     void addExternalLinksPanel(QString configFile, const QString &testIdPrefix);
     void addNameTranslationActions(const QString &testIdPrefix);
@@ -66,10 +65,11 @@ protected:
     void addActionButton(QWidget *widget);
     void setCancelButtonVisible(bool visible);
     void confirmPersonDeletion(const QString &title);
-    void redirectCurrentActor(qint64 targetId);
+    void chooseRedirectTarget(const QString &title, const QString &privateDatabasePath = {});
     [[nodiscard]] QString primaryJapaneseName() const;
     [[nodiscard]] QString primaryChineseName() const;
 private:
+    void redirectCurrentPerson(qint64 targetId, const QString &privateDatabasePath);
     void translateNames(bool overwrite);
     void translateNextName();
     void resetNameTranslation();

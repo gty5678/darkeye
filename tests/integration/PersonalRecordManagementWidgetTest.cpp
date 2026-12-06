@@ -10,6 +10,7 @@
 #include <QComboBox>
 #include <QLineEdit>
 #include <QLabel>
+#include <QMessageBox>
 #include <QPushButton>
 #include <QSqlQuery>
 #include <QSqlRecord>
@@ -17,6 +18,7 @@
 #include <QTableView>
 #include <QStandardItemModel>
 #include <QTemporaryDir>
+#include <QTimer>
 #include <QtTest>
 
 class PersonalRecordManagementWidgetTest final : public QObject
@@ -80,6 +82,25 @@ void PersonalRecordManagementWidgetTest::editsSearchesAndSavesPrivateRecords()
     QVERIFY(query.next());
     QCOMPARE(query.value(0).toString(), QStringLiteral("2026-10-01 12:00"));
     QCOMPARE(query.value(1).toInt(), 4);
+
+    const auto rating = model->index(0, model->record().indexOf(QStringLiteral("rating")));
+    QVERIFY(model->setData(rating, 5));
+    QTimer::singleShot(0, &widget, [] {
+        if (auto *dialog = qobject_cast<QMessageBox *>(QApplication::activeModalWidget()))
+            dialog->button(QMessageBox::Cancel)->click();
+    });
+    tableChoice->setCurrentIndex(1);
+    QCOMPARE(tableChoice->currentIndex(), 0);
+    QCOMPARE(model->tableName(), QStringLiteral("love_making"));
+    QCOMPARE(model->data(rating).toInt(), 5);
+    QTimer::singleShot(0, &widget, [] {
+        if (auto *dialog = qobject_cast<QMessageBox *>(QApplication::activeModalWidget()))
+            dialog->button(QMessageBox::Discard)->click();
+    });
+    tableChoice->setCurrentIndex(1);
+    QCOMPARE(model->tableName(), QStringLiteral("masturbation"));
+    tableChoice->setCurrentIndex(0);
+    QCOMPARE(model->data(model->index(0, rating.column())).toInt(), 4);
 
     const QString primary = QStringLiteral("#a13a59");
     QVERIFY(themes.setTheme(darkeye::ThemeId::Light, primary));

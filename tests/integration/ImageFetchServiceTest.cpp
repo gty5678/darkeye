@@ -335,13 +335,16 @@ void ImageFetchServiceTest::previewNavigatesWhileDownloading()
         QVERIFY(strip.downloadInProgress());
         auto *previous = dialog->findChild<QPushButton *>(QStringLiteral("FanartPrevious"));
         auto *next = dialog->findChild<QPushButton *>(QStringLiteral("FanartNext"));
+        auto *reveal = dialog->findChild<QPushButton *>(QStringLiteral("FanartRevealButton"));
         auto *image = dialog->findChild<QLabel *>(QStringLiteral("FanartPreviewImage"));
         auto *url = dialog->findChild<QLineEdit *>();
-        QVERIFY(previous && next && image && url);
+        QVERIFY(previous && next && reveal && image && url);
+        QVERIFY(reveal->isHidden());
         QVERIFY(previous->isEnabled());
         QVERIFY(next->isEnabled());
         next->click();
         QVERIFY(!image->pixmap().isNull());
+        QVERIFY(reveal->isVisible());
         const QSize beforeResize = image->pixmap().size();
         dialog->resize(dialog->width() + 120, dialog->height() + 120);
         QTRY_VERIFY(image->pixmap().width() > beforeResize.width());
@@ -352,6 +355,7 @@ void ImageFetchServiceTest::previewNavigatesWhileDownloading()
         next->setFocus();
         QTest::keyClick(next, Qt::Key_Right);
         QCOMPARE(url->text(), QStringLiteral("https://images.example.test/third.png"));
+        QVERIFY(reveal->isHidden());
         // Completion belongs to the original entry; the selected remote entry
         // starts once it finishes, without moving the preview back.
         QTRY_VERIFY(!strip.entries().at(0).file.isEmpty());
@@ -359,6 +363,7 @@ void ImageFetchServiceTest::previewNavigatesWhileDownloading()
         QTRY_VERIFY(!strip.entries().at(2).file.isEmpty());
         QTRY_VERIFY(!strip.downloadInProgress());
         QVERIFY(!image->pixmap().isNull());
+        QVERIFY(reveal->isVisible());
         next->click();
         QCOMPARE(url->text(), QStringLiteral("https://images.example.test/first.png"));
         previous->click();

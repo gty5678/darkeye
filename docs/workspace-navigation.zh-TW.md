@@ -46,7 +46,6 @@
 | modify_actress/ID / modify_actor/ID | 獨立人物編輯 |
 | local_graph | 隨焦點和篩選更新的動態關係圖 |
 | timeline / work_filters | 作品時間軸和作品過濾器 |
-| fanart_work/ID | 作品劇照 |
 | tag/ID | 標籤作品檢視 |
 | maker/ID / label/ID / series/ID / director/ENCODED_NAME | 在 DVD 瀏覽篩選作品 |
 | search/ENCODED_QUERY | 完整搜尋結果，支援繼續載入 |

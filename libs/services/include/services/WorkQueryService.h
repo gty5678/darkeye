@@ -8,7 +8,8 @@ namespace darkeye
 enum class WorkQueryScope
 {
     Public, Favorites, UnwatchedFavorites, Watched, LocalVideo,
-    SmallOriginalCoverWithoutUpscale, LargeOriginalCover, SmallOriginalCoverWithUpscale
+    SmallOriginalCoverWithoutUpscale, LargeOriginalCover, SmallOriginalCoverWithUpscale,
+    NonFavorites
 };
 
 struct WorkQuery final

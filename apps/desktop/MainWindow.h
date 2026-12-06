@@ -36,6 +36,7 @@ namespace darkeye
 
 namespace myads { struct ContentConfig; class PaneWidget; class WorkspaceWidget; }
 class WorkspaceSearch;
+class BatchCoverUpscale;
 class SettingsDialog;
 class ActressWorkTimeline;
 class PersonDetailPage;
@@ -46,6 +47,7 @@ class WorkFilter;
 class WorkPage;
 class ForceDirectPage;
 class LocalApiServer;
+enum class ReferenceKind;
 
 class MainWindow final : public QMainWindow
 {
@@ -79,6 +81,8 @@ private:
     void openPerson(PersonKind kind, qint64 personId);
     void openWorkEditor(qint64 workId);
     void closeCurrentTab();
+    void recordActiveTab();
+    void returnToPreviousActiveTab();
     void restoreWorkspace();
     bool restoreWorkspacePreset(const QString &resource, bool showFailureDialog = true);
     QString workspaceFile() const;
@@ -97,6 +101,7 @@ private:
     QMap<QString, QString> workspaceCommandPages() const;
     void ensureSettingsDialog();
     void openSettings();
+    void startBatchCoverUpscale();
     void populateThemeSelector();
     void changeTheme(int index);
     enum class ActressOpenMode { Automatic, Switching, Independent };
@@ -106,6 +111,10 @@ private:
                     myads::PaneWidget *preferredPane = nullptr,
                     ShelfFilterPolicy shelfFilter = ShelfFilterPolicy::Keep);
     void openPersonEditor(PersonKind kind, qint64 personId);
+    [[nodiscard]] QString resolveWorkspaceRoute(const QString &route) const;
+    void rememberWorkspaceRedirect(const QString &base, qint64 sourceId, qint64 targetId);
+    void updateRemovedPersonDetails(qint64 sourceId, qint64 targetId = 0);
+    void referenceRedirected(ReferenceKind kind, qint64 sourceId, qint64 targetId);
     enum WorkspaceChange {
         WorksChanged = 0x01,
         ActressesChanged = 0x02,
@@ -114,6 +123,7 @@ private:
         ReferencesChanged = 0x10,
         WorkFavoritesChanged = 0x20,
         ActressFavoritesChanged = 0x40,
+        PersonalRecordsChanged = 0x80,
     };
     Q_DECLARE_FLAGS(WorkspaceChanges, WorkspaceChange)
     void queueWorkspaceRefresh(WorkspaceChanges changes, qint64 workId = 0);
@@ -128,6 +138,8 @@ private:
     void showWorkInShelf(qint64 workId);
     void showWorkInShelfWithFilterFallback(qint64 workId);
     void registerApplicationActions();
+    [[nodiscard]] QWidget *activeBrowsePage() const;
+    void scrollActiveBrowsePage(int direction);
     void openWorkspaceSearch(bool commands);
     void openWorkspaceSearchResult(const QString &route);
     [[nodiscard]] QWidget *partialCaptureTarget();
@@ -137,6 +149,7 @@ private:
 
     ThemeService &m_themeService;
     settings::Paths m_paths;
+    BatchCoverUpscale *m_batchCoverUpscale = nullptr;
     QSqlDatabase m_publicDatabase;
     QSqlDatabase m_privateDatabase;
     std::unique_ptr<graph::GraphManager> m_graphManager;
@@ -155,9 +168,11 @@ private:
     WorkspaceSearch *m_globalSearch = nullptr;
     QActionGroup *m_shortcutActions = nullptr;
     QList<QAction *> m_navigationActions;
+    QSet<QAction *> m_repeatingTextActions;
     QElapsedTimer m_navigationPrefix;
     std::array<QKeyCombination, 4> m_navigationKeys;
     qsizetype m_navigationKeyCount = 0;
+    QStringList m_recentlyActiveTabs;
     QPointer<ShelfPage> m_shelfPage;
     QPointer<ForceDirectPage> m_localGraphPage;
     QPointer<QWidget> m_localGraphSource;

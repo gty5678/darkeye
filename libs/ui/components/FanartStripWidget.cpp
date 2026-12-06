@@ -2,6 +2,7 @@
 
 #include "services/ImageFetchService.h"
 #include "darkeye_ui/theme/IconProvider.h"
+#include "utils/MediaUtils.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -684,7 +685,15 @@ void FanartStripWidget::showPreview(int index)
     // preview needs its own opaque surface instead of inheriting that rule.
     dialog.setStyleSheet(QStringLiteral(
         "QDialog#FanartPreviewDialog { background-color: palette(window); color: palette(window-text); }"
-        "QDialog#FanartPreviewDialog QLabel { color: palette(window-text); }"));
+        "QDialog#FanartPreviewDialog QLabel { color: palette(window-text); }"
+        "QPushButton#FanartRevealButton {"
+        "  background-color: palette(button); color: palette(button-text);"
+        "  border: 1px solid palette(mid); border-radius: 6px; padding: 5px 12px;"
+        "}"
+        "QPushButton#FanartRevealButton:hover, QPushButton#FanartRevealButton:focus {"
+        "  border-color: palette(highlight);"
+        "}"
+        "QPushButton#FanartRevealButton:pressed { background-color: palette(midlight); }"));
     dialog.setAutoFillBackground(true);
     dialog.setWindowTitle(QStringLiteral("Fanart"));
     dialog.resize(440, 560);
@@ -734,6 +743,10 @@ void FanartStripWidget::showPreview(int index)
     layout->addLayout(urlRow);
 
     auto *actions = new QHBoxLayout;
+    auto *reveal = new QPushButton(QCoreApplication::translate("Darkeye", "打开图片所在位置"), &dialog);
+    reveal->setObjectName(QStringLiteral("FanartRevealButton"));
+    reveal->setAutoDefault(false);
+    actions->addWidget(reveal);
     actions->addStretch();
     auto *confirm = new QPushButton(QCoreApplication::translate("Darkeye", "确定"), &dialog);
     confirm->setObjectName(QStringLiteral("DesignButton"));
@@ -760,11 +773,12 @@ void FanartStripWidget::showPreview(int index)
     });
     QSet<int> autoDownloadAttempted;
     const auto refresh = [this, &currentIndex, &draftUrls, &autoDownloadAttempted, image, position,
-                          previous, next, url, download] {
+                          previous, next, url, download, reveal] {
         if (currentIndex < 0 || currentIndex >= m_entries.size())
             return;
         const FanartEntry &entry = m_entries.at(currentIndex);
         const QString path = entry.resolvedPath(m_fanartDirectory, m_legacyCoverDirectory);
+        reveal->setVisible(!path.isEmpty());
         const QPixmap pixmap(path);
         image->showImage(pixmap, draftUrls.at(currentIndex).isEmpty()
                                     ? QCoreApplication::translate("Darkeye", "无预览")
@@ -797,6 +811,13 @@ void FanartStripWidget::showPreview(int index)
     };
     connect(previous, &QPushButton::clicked, &dialog, [&dialog] { dialog.navigate(-1); });
     connect(next, &QPushButton::clicked, &dialog, [&dialog] { dialog.navigate(1); });
+    connect(reveal, &QPushButton::clicked, &dialog, [this, &currentIndex, refresh] {
+        const QString path = m_entries.at(currentIndex).resolvedPath(m_fanartDirectory, m_legacyCoverDirectory);
+        if (path.isEmpty())
+            refresh();
+        else
+            utils::revealInFileManager(path);
+    });
     connect(download, &QPushButton::clicked, &dialog,
             [this, &currentIndex, &draftUrls, &autoDownloadAttempted, refresh] {
         if (!downloadInProgress())

@@ -624,6 +624,36 @@ private slots:
         QCOMPARE(cache.find(smallRequest.key)->image.size(),small.size());
     }
 
+    void hoverSoundsFollowCaseMotion()
+    {
+        using Sound = DvdInteractionController::Sound;
+        Scene scene;
+        DvdCaseFactory factory(model());
+        const auto items=sampleItems(2);
+        std::map<QString,DvdCaseInstance> cases;
+        for(int index=0;index<items.size();++index)
+            cases.emplace(items[index].stableId,factory.create(scene,items[index],index,{}));
+        QList<Sound> played;
+        DvdInteractionController interaction(scene,cases,[&](Sound sound) { played.append(sound); });
+        const auto first=items[0].stableId;
+        const auto second=items[1].stableId;
+
+        interaction.hover(first,0);
+        interaction.hover(first,0.02);
+        QCOMPARE(played,QList<Sound>{Sound::HoverOut});
+        interaction.hover(second,0.04);
+        interaction.hover({},0.06);
+        interaction.hover({},0.08);
+        QCOMPARE(played,(QList<Sound>{Sound::HoverOut,Sound::HoverIn,Sound::HoverOut,Sound::HoverIn}));
+
+        interaction.hover(second,0.10);
+        played.clear();
+        QVERIFY(interaction.select(second,Camera{},0.12));
+        interaction.hover(second,0.14);
+        interaction.hover({},0.16);
+        QCOMPARE(played,QList<Sound>{Sound::Pull});
+    }
+
     void soundFollowsCaseMotion()
     {
         using Sound = DvdInteractionController::Sound;
@@ -636,7 +666,6 @@ private slots:
         DvdInteractionController interaction(scene,cases,[&](Sound sound) { played.append(sound); });
         Camera camera;
 
-        interaction.hover(item.stableId,0);
         QVERIFY(!interaction.select(QStringLiteral("missing"),camera,0));
         QVERIFY(interaction.select(item.stableId,camera,0));
         QVERIFY(interaction.select(item.stableId,camera,0.1));
@@ -646,10 +675,23 @@ private slots:
         interaction.advance(camera,0.2);
         interaction.advance(camera,0.6);
         interaction.toggleOpen(0.7);
+        interaction.advance(camera,1.19);
+        QCOMPARE(played,QList<Sound>{Sound::Pull});
+        interaction.advance(camera,1.21);
+        QCOMPARE(played,(QList<Sound>{Sound::Pull,Sound::Open}));
+
         interaction.closeToBack(1.3);
+        interaction.advance(camera,1.79);
+        QCOMPARE(played,(QList<Sound>{Sound::Pull,Sound::Open}));
+        interaction.advance(camera,1.81);
+        QCOMPARE(played,(QList<Sound>{Sound::Pull,Sound::Open,Sound::Close}));
+
         interaction.toggleOpen(1.9);
+        interaction.advance(camera,2.41);
         interaction.toggleOpen(2.5);
         interaction.returnToShelf(2.6);
+        QCOMPARE(played,(QList<Sound>{Sound::Pull,Sound::Open,Sound::Close,Sound::Open}));
+        interaction.advance(camera,3.11);
         QCOMPARE(played,(QList<Sound>{Sound::Pull,Sound::Open,Sound::Close,Sound::Open,Sound::Close}));
 
         interaction.reset();
@@ -660,7 +702,24 @@ private slots:
         interaction.toggleOpen(3.7);
         interaction.returnToShelf(3.8,3.0f);
         interaction.returnToShelf(3.9);
-        QCOMPARE(played,(QList<Sound>{Sound::Pull,Sound::Open,Sound::Close}));
+        interaction.advance(camera,3.96);
+        QCOMPARE(played,QList<Sound>{Sound::Pull});
+        interaction.advance(camera,3.97);
+        QCOMPARE(played,(QList<Sound>{Sound::Pull,Sound::Close}));
+        interaction.advance(camera,4.28);
+        QCOMPARE(played,(QList<Sound>{Sound::Pull,Sound::Close}));
+        interaction.advance(camera,4.30);
+        QCOMPARE(played,(QList<Sound>{Sound::Pull,Sound::Close,Sound::Insert}));
+        interaction.advance(camera,4.50);
+        QCOMPARE(played.count(Sound::Insert),1);
+
+        played.clear();
+        QVERIFY(interaction.select(item.stableId,camera,5.0));
+        interaction.advance(camera,5.2);
+        interaction.advance(camera,5.6);
+        interaction.returnToShelf(5.7);
+        interaction.advance(camera,6.03);
+        QCOMPARE(played,(QList<Sound>{Sound::Pull,Sound::Insert}));
     }
 
     void returnAlignsBeforeInsertion_data()

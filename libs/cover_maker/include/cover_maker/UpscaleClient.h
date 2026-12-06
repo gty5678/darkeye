@@ -11,6 +11,7 @@ public:
     enum class Scale { X2 = 2, X3 = 3 };
 
     explicit UpscaleClient(QObject *parent = nullptr);
+    ~UpscaleClient() override;
     bool busy() const { return m_reply != nullptr; }
     void startConfigured(const QImage &image, Scale scale = Scale::X2);
     void start(const QUrl &url, const QImage &image, Scale scale = Scale::X2);

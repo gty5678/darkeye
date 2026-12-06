@@ -386,7 +386,6 @@ TagDisplayPreview::TagDisplayPreview(ThemeService *themes, QWidget *parent)
 {
     setAttribute(Qt::WA_StyledBackground);
     setObjectName(QStringLiteral("TagDisplayPreview"));
-    setFixedWidth(60);
     setMinimumHeight(100);
     setStyleSheet(QStringLiteral(
         "#TagDisplayPreview { border-radius: 12px; border: 3px dashed #cccccc; }"

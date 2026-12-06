@@ -46,7 +46,6 @@ Ctrl/CmdはWindowsとLinuxがCtrlを使用し,macOSはCmdを使用している.�
 | modify_actress/ID / modify_actor/ID | 独立人物編集 |
 | local_graph | 焦点とスクリーニングで更新されたダイナミック関係図 |
 | timeline / work_filters | 作品の時間軸と作品フィルター |
-| fanart_work/ID | 劇場版 |
 | tag/ID | タグ作品のビュー |
 | maker/ID / label/ID / series/ID / director/ENCODED_NAME | DVDで作品を閲覧する |
 | search/ENCODED_QUERY | 完全な検索結果,サポート継続加載 |

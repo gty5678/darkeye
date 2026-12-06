@@ -147,6 +147,7 @@ struct WorkCriteria
     QList<qint64> includedWorkIds;
     bool restrictToIncludedWorkIds = false;
     bool requireLocalVideo = false;
+    QList<qint64> excludedWorkIds;
 };
 
 using WorkCondition = QueryCondition<WorkCriteria>;

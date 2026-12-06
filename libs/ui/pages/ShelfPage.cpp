@@ -55,6 +55,11 @@ void ShelfPage::lazyLoad()
     refreshData();
 }
 
+void ShelfPage::scrollByStep(int direction)
+{
+    if (m_shelfView) m_shelfView->scrollByStep(direction);
+}
+
 void ShelfPage::refresh()
 {
     const bool initialized = isInitialized();
@@ -68,6 +73,12 @@ void ShelfPage::refreshFromWorkspace(bool tagsChanged, bool referencesChanged)
     if (m_filter && isAncestorOf(m_filter))
         m_filter->refreshOptions(tagsChanged, referencesChanged);
     refreshData(true);
+}
+
+void ShelfPage::redirectReference(ReferenceKind kind, qint64 sourceId, qint64 targetId)
+{
+    if (m_filter && isAncestorOf(m_filter))
+        m_filter->redirectReference(kind, sourceId, targetId);
 }
 
 void ShelfPage::refreshCurrentFavorite()

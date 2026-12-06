@@ -60,6 +60,7 @@ void WorkPage::buildUi()
     auto *overlay = new QGridLayout(body);
     overlay->setContentsMargins(0, 0, 0, 0);
     m_lazyArea = new LazyScrollArea(m_largeCoverView ? 250 : 220, body);
+    m_lazyArea->setCenterEmptyStatus(true);
     m_lazyArea->setPageSize(70);
     m_lazyArea->setUniformRows(m_largeCoverView);
     overlay->addWidget(m_lazyArea, 0, 0);
@@ -97,6 +98,11 @@ void WorkPage::toggleCoverSize()
     appSettings.workLargeCoverView = m_largeCoverView;
     settings::saveApp(appSettings);
     refresh();
+}
+
+void WorkPage::scrollByStep(int direction)
+{
+    if (m_lazyArea) m_lazyArea->scrollByStep(direction);
 }
 
 void WorkPage::refresh()

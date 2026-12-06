@@ -4,6 +4,7 @@
 #include "database/Transaction.h"
 
 #include <QCoreApplication>
+#include <QScopeGuard>
 #include <QSqlError>
 #include <QSqlQuery>
 #include <QSet>
@@ -158,9 +159,15 @@ QString sortClause(const darkeye::PersonSearch &search, const QString &table,
         return QStringLiteral(" ORDER BY ROUND(%1.waist * 1.0 / NULLIF(%1.hip, 0), "
                               "2) DESC, %1.%2")
             .arg(table, idColumn);
+    case PersonSortOrder::PublicWorkCountAscending:
     case PersonSortOrder::PublicWorkCountDescending:
-        return QStringLiteral(" ORDER BY COALESCE(public_works.work_count, 0) DESC, %1.%2")
-            .arg(table, idColumn);
+    case PersonSortOrder::PrivateWorkCountAscending:
+    case PersonSortOrder::PrivateWorkCountDescending: {
+        const bool ascending = search.sortOrder == PersonSortOrder::PublicWorkCountAscending ||
+                               search.sortOrder == PersonSortOrder::PrivateWorkCountAscending;
+        return QStringLiteral(" ORDER BY COALESCE(appearances.work_count, 0) %3, %1.%2")
+            .arg(table, idColumn, ascending ? QStringLiteral("ASC") : QStringLiteral("DESC"));
+    }
     case PersonSortOrder::CreatedDescending:
     default:
         return QStringLiteral(" ORDER BY %1.create_time DESC, %1.%2").arg(table, idColumn);
@@ -272,24 +279,32 @@ QList<PersonSummary> PersonRepository::search(const PersonSearch &search,
         "FROM %1 LEFT JOIN %4 names ON names.%5 = (SELECT primary_name.%5 FROM %4 primary_name "
         "WHERE primary_name.%2=%1.%2 ORDER BY primary_name.name_type DESC, primary_name.%5 LIMIT 1)")
         .arg(entityTable, idColumn, imageColumn, nameTable, nameIdColumn);
-    if (search.sortOrder == PersonSortOrder::PublicWorkCountDescending)
+    QVariantList values;
+    const bool privateCount = sortsByPrivateWorkCount(search.sortOrder);
+    if (privateCount || search.sortOrder == PersonSortOrder::PublicWorkCountAscending ||
+        search.sortOrder == PersonSortOrder::PublicWorkCountDescending)
     {
         const QString relationTable = actress ? QStringLiteral("work_actress_relation")
                                               : QStringLiteral("work_actor_relation");
+        PersonSearchClause workFilter{QStringLiteral(" WHERE work.is_deleted=0"), {}};
+        if (privateCount)
+            querySql::restrictToIds(workFilter, QStringLiteral("work.work_id"), search.privateWorkIds);
         sql += QStringLiteral(
             " LEFT JOIN (SELECT cast_member.%2, COUNT(DISTINCT work.work_id) AS work_count "
-            "FROM %3 cast_member JOIN work ON work.work_id=cast_member.work_id "
-            "WHERE work.is_deleted=0 GROUP BY cast_member.%2) public_works "
-            "ON public_works.%2=%1.%2").arg(entityTable, idColumn, relationTable);
+            "FROM %3 cast_member JOIN work ON work.work_id=cast_member.work_id%4 "
+            "GROUP BY cast_member.%2) appearances ON appearances.%2=%1.%2")
+                   .arg(entityTable, idColumn, relationTable, workFilter.sql);
+        values = std::move(workFilter.values);
     }
     sql += clause.sql;
-    sql += sortClause(search, entityTable, idColumn, clause.values);
+    values += clause.values;
+    sql += sortClause(search, entityTable, idColumn, values);
     sql += QStringLiteral(" LIMIT ? OFFSET ?");
-    clause.values.append(qMax(1, search.limit));
-    clause.values.append(qMax(0, search.offset));
+    values.append(qMax(1, search.limit));
+    values.append(qMax(0, search.offset));
 
     QSqlQuery query(m_database);
-    if (!bindAndExec(query, sql, clause.values, errorMessage))
+    if (!bindAndExec(query, sql, values, errorMessage))
         return {};
     QList<PersonSummary> people;
     while (query.next())
@@ -864,16 +879,34 @@ bool PersonRepository::deletePerson(PersonKind kind, qint64 personId, QString *e
     return true;
 }
 
-std::optional<ActorRedirectResult> PersonRepository::redirectActor(qint64 sourceId, qint64 targetId,
-                                                                 QString *errorMessage)
+std::optional<PersonRedirectResult> PersonRepository::redirectPerson(
+    PersonKind kind, qint64 sourceId, qint64 targetId, QString *errorMessage,
+    const QString &privateDatabasePath)
 {
-    const auto invalidActors = [errorMessage]() -> std::optional<ActorRedirectResult> {
+    const auto invalidPeople = [errorMessage]() -> std::optional<PersonRedirectResult> {
         if (errorMessage != nullptr)
-            *errorMessage = QCoreApplication::translate("Darkeye", "请选择两位不同且存在的男优进行重定向。");
+            *errorMessage = QCoreApplication::translate("Darkeye", "请选择两位不同且存在的人物进行重定向。");
         return std::nullopt;
     };
     if (sourceId <= 0 || targetId <= 0 || sourceId == targetId)
-        return invalidActors();
+        return invalidPeople();
+
+    const bool actress = kind == PersonKind::Actress;
+    const QString table = actress ? QStringLiteral("actress") : QStringLiteral("actor");
+    const QString id = table + QStringLiteral("_id");
+    const QString image = actress ? QStringLiteral("image_urlA") : QStringLiteral("image_url");
+    const bool migrateFavorites = actress && !privateDatabasePath.isEmpty();
+    if (migrateFavorites)
+    {
+        QSqlQuery attach(m_database);
+        if (!bindAndExec(attach, QStringLiteral("ATTACH DATABASE ? AS person_redirect_private"),
+                         {privateDatabasePath}, errorMessage))
+            return std::nullopt;
+    }
+    const auto detachPrivate = qScopeGuard([this, migrateFavorites] {
+        if (migrateFavorites)
+            QSqlQuery(m_database).exec(QStringLiteral("DETACH DATABASE person_redirect_private"));
+    });
 
     Transaction transaction(m_database);
     if (!transaction.isActive())
@@ -884,33 +917,80 @@ std::optional<ActorRedirectResult> PersonRepository::redirectActor(qint64 source
 
     QSqlQuery query(m_database);
     if (!bindAndExec(query, QStringLiteral(
-            "SELECT source.image_url, target.image_url FROM actor AS source, actor AS target "
-            "WHERE source.actor_id=? AND target.actor_id=?"), {sourceId, targetId}, errorMessage))
+            "SELECT source.%1, target.%1 FROM %2 AS source, %2 AS target "
+            "WHERE source.%3=? AND target.%3=?").arg(image, table, id), {sourceId, targetId}, errorMessage))
         return std::nullopt;
     if (!query.next())
-        return invalidActors();
-    const ActorRedirectResult result{query.value(0).toString(), query.value(1).toString()};
+        return invalidPeople();
+    const PersonRedirectResult result{query.value(0).toString(), query.value(1).toString()};
     query.finish();
 
-    if (!bindAndExec(query, QStringLiteral(
+    if (actress)
+    {
+        // Append the source names to the target's existing chain in editor order.
+        const QString orderedNames = QStringLiteral(
+            "WITH RECURSIVE chain(id,level) AS ("
+            "SELECT actress_name_id,1 FROM actress_name WHERE actress_id=? "
+            "AND redirect_actress_name_id IS NULL UNION ALL "
+            "SELECT name.actress_name_id,chain.level+1 FROM actress_name AS name "
+            "JOIN chain ON name.redirect_actress_name_id=chain.id WHERE name.actress_id=?) "
+            "SELECT name.actress_name_id,chain.level FROM actress_name AS name LEFT JOIN chain ON chain.id=name.actress_name_id "
+            "WHERE name.actress_id=? ORDER BY COALESCE(chain.level,2147483647),name.name_type DESC,name.actress_name_id");
+        if (!bindAndExec(query, orderedNames, {targetId, targetId, targetId}, errorMessage))
+            return std::nullopt;
+        QVariant previousNameId;
+        while (query.next())
+            if (!query.isNull(1))
+                previousNameId = query.value(0);
+        if (!bindAndExec(query, orderedNames, {sourceId, sourceId, sourceId}, errorMessage))
+            return std::nullopt;
+        QList<qint64> sourceNames;
+        while (query.next())
+            sourceNames.append(query.value(0).toLongLong());
+        query.finish();
+        for (qint64 nameId : sourceNames)
+        {
+            if (!bindAndExec(query, QStringLiteral(
+                    "UPDATE actress_name SET actress_id=?,name_type=?,redirect_actress_name_id=? "
+                    "WHERE actress_name_id=?"),
+                    {targetId, previousNameId.isValid() ? 0 : 1, previousNameId, nameId}, errorMessage))
+                return std::nullopt;
+            previousNameId = nameId;
+        }
+    }
+    else if (!bindAndExec(query, QStringLiteral(
             "INSERT INTO actor_name(actor_id,name_type,cn,jp,en,kana,zh_tw,ko) "
             "SELECT ?,0,cn,jp,en,kana,zh_tw,ko FROM actor_name WHERE actor_id=? "
             "ORDER BY name_type DESC,actor_name_id"), {targetId, sourceId}, errorMessage)
-        || !bindAndExec(query, QStringLiteral(
-            "INSERT INTO work_actor_relation(work_id,actor_id) "
-            "SELECT DISTINCT source.work_id,? FROM work_actor_relation AS source "
-            "WHERE source.actor_id=? AND NOT EXISTS (SELECT 1 FROM work_actor_relation AS target "
-            "WHERE target.work_id=source.work_id AND target.actor_id=?)"),
-            {targetId, sourceId, targetId}, errorMessage)
-        || !bindAndExec(query, QStringLiteral("DELETE FROM work_actor_relation WHERE actor_id=?"),
-                        {sourceId}, errorMessage)
-        || !bindAndExec(query, QStringLiteral("DELETE FROM actor_name WHERE actor_id=?"),
-                        {sourceId}, errorMessage)
-        || !bindAndExec(query, QStringLiteral("DELETE FROM actor WHERE actor_id=?"),
-                        {sourceId}, errorMessage))
+        || !bindAndExec(query, QStringLiteral("DELETE FROM actor_name WHERE actor_id=?"), {sourceId}, errorMessage))
+        return std::nullopt;
+
+    const QString relation = QStringLiteral("work_%1_relation").arg(table);
+    const QString relationId = relation + QStringLiteral("_id");
+    if (!bindAndExec(query, QStringLiteral(
+            "DELETE FROM %1 AS source WHERE source.%2=? AND EXISTS (SELECT 1 FROM %1 AS other "
+            "WHERE other.work_id=source.work_id AND (other.%2=? OR "
+            "(other.%2=source.%2 AND other.%3<source.%3)))").arg(relation, id, relationId),
+            {sourceId, targetId}, errorMessage)
+        || !bindAndExec(query, QStringLiteral("UPDATE %1 SET %2=? WHERE %2=?").arg(relation, id),
+                        {targetId, sourceId}, errorMessage))
+        return std::nullopt;
+    if (migrateFavorites &&
+        (!bindAndExec(query, QStringLiteral(
+             "UPDATE person_redirect_private.favorite_actress SET actress_id=?, jp_name=COALESCE("
+             "(SELECT COALESCE(NULLIF(jp,''),NULLIF(cn,''),NULLIF(en,''),NULLIF(kana,''),NULLIF(zh_tw,''),NULLIF(ko,'')) "
+             "FROM actress_name WHERE actress_id=? ORDER BY name_type DESC,actress_name_id LIMIT 1),jp_name) "
+             "WHERE favorite_actress_id=(SELECT MIN(favorite_actress_id) "
+             "FROM person_redirect_private.favorite_actress WHERE actress_id=?) "
+             "AND NOT EXISTS (SELECT 1 FROM person_redirect_private.favorite_actress WHERE actress_id=?)"),
+             {targetId, targetId, sourceId, targetId}, errorMessage)
+         || !bindAndExec(query, QStringLiteral("DELETE FROM person_redirect_private.favorite_actress WHERE actress_id=?"),
+                         {sourceId}, errorMessage)))
+        return std::nullopt;
+    if (!bindAndExec(query, QStringLiteral("DELETE FROM %1 WHERE %2=?").arg(table, id), {sourceId}, errorMessage))
         return std::nullopt;
     if (query.numRowsAffected() != 1)
-        return invalidActors();
+        return invalidPeople();
     if (!transaction.commit())
     {
         if (errorMessage != nullptr) *errorMessage = transaction.errorString();

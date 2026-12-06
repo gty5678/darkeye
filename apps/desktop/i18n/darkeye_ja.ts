@@ -4,6 +4,26 @@
 <context>
     <name>Darkeye</name>
     <message>
+        <source>删除超分或自制封面…</source>
+        <translation>超解像・自作カバーを削除…</translation>
+    </message>
+    <message>
+        <source>删除超分或自制封面</source>
+        <translation>超解像・自作カバーを削除</translation>
+    </message>
+    <message>
+        <source>确定删除当前作品的超分或自制封面？</source>
+        <translation>この作品の超解像・自作カバーを削除しますか？</translation>
+    </message>
+    <message>
+        <source>无法删除封面文件：%1</source>
+        <translation>カバーファイルを削除できません：%1</translation>
+    </message>
+    <message>
+        <source>已删除超分或自制封面</source>
+        <translation>超解像・自作カバーを削除しました</translation>
+    </message>
+    <message>
         <source>收藏范围仅适用于女优查询</source>
         <translation>お気に入りの範囲は女優検索にのみ適用できます</translation>
     </message>
@@ -100,10 +120,6 @@
         <translation>シリーズ</translation>
     </message>
     <message>
-        <source>暗之眼 V%1</source>
-        <translation>Darkeye V%1</translation>
-    </message>
-    <message>
         <source>%1 爬虫标签已积压 %2 个，请处理验证页。</source>
         <translation>%1 の収集用タブが %2 件待機中です。認証ページを処理してください。</translation>
     </message>
@@ -158,10 +174,6 @@
     <message>
         <source>采集任务</source>
         <translation>取得タスク</translation>
-    </message>
-    <message>
-        <source>剧照浏览</source>
-        <translation>場面写真の閲覧</translation>
     </message>
     <message>
         <source>女演员详情（跟随切换）</source>
@@ -312,6 +324,18 @@
         <translation>現在のペイン：前のタブ</translation>
     </message>
     <message>
+        <source>返回上一个激活的标签页</source>
+        <translation>直前にアクティブだったタブに戻る</translation>
+    </message>
+    <message>
+        <source>浏览页面向下滚动</source>
+        <translation>閲覧ページを下にスクロール</translation>
+    </message>
+    <message>
+        <source>浏览页面向上滚动</source>
+        <translation>閲覧ページを上にスクロール</translation>
+    </message>
+    <message>
         <source>切换到下一个窗格</source>
         <translation>次のペインに切り替え</translation>
     </message>
@@ -394,10 +418,6 @@
     <message>
         <source>搜索 · </source>
         <translation>検索 · </translation>
-    </message>
-    <message>
-        <source> · 剧照</source>
-        <translation> · 場面写真</translation>
     </message>
     <message>
         <source>编辑 · </source>
@@ -1120,6 +1140,10 @@
         <translation>お気に入りライブラリ</translation>
     </message>
     <message>
+        <source>非收藏库范围</source>
+        <translation>お気に入り未登録の作品</translation>
+    </message>
+    <message>
         <source>收藏未观看</source>
         <translation>未視聴のお気に入り</translation>
     </message>
@@ -1150,6 +1174,18 @@
     <message>
         <source>公共库出演次数降序</source>
         <translation>公開庫の出演数が多い順</translation>
+    </message>
+    <message>
+        <source>公共库出演次数升序</source>
+        <translation>公開庫の出演数が少ない順</translation>
+    </message>
+    <message>
+        <source>私库出演次数降序</source>
+        <translation>プライベートライブラリの出演数が多い順</translation>
+    </message>
+    <message>
+        <source>私库出演次数升序</source>
+        <translation>プライベートライブラリの出演数が少ない順</translation>
     </message>
     <message>
         <source>添加逆序</source>
@@ -2096,50 +2132,6 @@
         <translation>自動保存できませんでした：%1</translation>
     </message>
     <message>
-        <source>返回作品</source>
-        <translation>作品に戻る</translation>
-    </message>
-    <message>
-        <source>没有可显示的剧照</source>
-        <translation>表示できる場面写真がありません</translation>
-    </message>
-    <message>
-        <source>剧照下载失败</source>
-        <translation>場面写真をダウンロードできませんでした</translation>
-    </message>
-    <message>
-        <source>剧照已下载</source>
-        <translation>場面写真をダウンロードしました</translation>
-    </message>
-    <message>
-        <source>剧照 0 / 0</source>
-        <translation>場面写真 0 / 0</translation>
-    </message>
-    <message>
-        <source>该作品还没有剧照</source>
-        <translation>この作品に場面写真はありません</translation>
-    </message>
-    <message>
-        <source>%1 · 剧照 %2 / %3</source>
-        <translation>%1 · 場面写真 %2 / %3</translation>
-    </message>
-    <message>
-        <source>远程剧照尚未下载</source>
-        <translation>場面写真が未ダウンロードです</translation>
-    </message>
-    <message>
-        <source>正在下载剧照…</source>
-        <translation>場面写真をダウンロードしています…</translation>
-    </message>
-    <message>
-        <source>确定删除当前剧照吗？</source>
-        <translation>現在の場面写真を削除しますか？</translation>
-    </message>
-    <message>
-        <source>剧照已删除</source>
-        <translation>場面写真を削除しました</translation>
-    </message>
-    <message>
         <source>正在生成力导向图...</source>
         <translation>力指向グラフを生成しています…</translation>
     </message>
@@ -2554,16 +2546,16 @@
         <translation>男優を統合</translation>
     </message>
     <message>
-        <source>当前男优的已保存姓名将追加为别名，关联作品将转给保留的男优。当前男优的其余资料和头像将删除。</source>
-        <translation>現在の男優の保存済みの名前を別名として追加し、関連作品を残す男優に移します。現在の男優のその他の情報とプロフィール画像は削除されます。</translation>
+        <source>当前人物的已保存姓名将追加为别名，关联作品将转给保留的人物。当前人物的其余资料和头像将删除。</source>
+        <translation>現在の人物の保存済みの名前を別名として追加し、関連作品を残す人物に移します。現在の人物のその他の情報とプロフィール画像は削除されます。</translation>
     </message>
     <message>
-        <source>请选择两位不同且存在的男优进行重定向。</source>
-        <translation>統合するには、登録済みの異なる男優を2人選択してください。</translation>
+        <source>请选择两位不同且存在的人物进行重定向。</source>
+        <translation>統合するには、登録済みの異なる人物を2人選択してください。</translation>
     </message>
     <message>
-        <source>男优重定向完成</source>
-        <translation>男優の統合が完了しました</translation>
+        <source>重定向完成</source>
+        <translation>統合が完了しました</translation>
     </message>
     <message>
         <source>移除男优</source>

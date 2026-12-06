@@ -27,6 +27,7 @@
 #include <QContextMenuEvent>
 #include <QMenu>
 #include <QPainter>
+#include <QPointer>
 #include <QElapsedTimer>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -672,6 +673,27 @@ void ShelfPageTest::nativeRenderingAndActions()
     QVERIFY(resizedFront->adjusted(-1,-1,1,1).contains(info->geometry().adjusted(12,12,-12,-12)));
     QVERIFY(view->rect().contains(info->geometry()));
     QCOMPARE(info->verticalScrollBar()->maximum(),qMax(0,info->widget()->height()-info->viewport()->height()));
+    struct CoverLayoutEvents : QObject {
+        int restacks = 0;
+        bool eventFilter(QObject *, QEvent *event) override
+        {
+            if (event->type() == QEvent::ZOrderChange) ++restacks;
+            return false;
+        }
+    } coverEvents;
+    info->installEventFilter(&coverEvents);
+    const QPointer<QWidget> coverContent = info->widget();
+    const QRect coverGeometry = info->geometry();
+    auto *scrollBar = info->verticalScrollBar();
+    scrollBar->setValue(scrollBar->maximum());
+    const int scrollPosition = scrollBar->value();
+    for (int i = 0; i < 8; ++i)
+        scene->setCameraX(scene->cameraX(),true);
+    QCOMPARE(info->widget(),coverContent.data());
+    QCOMPARE(info->geometry(),coverGeometry);
+    QCOMPARE(scrollBar->value(),scrollPosition);
+    QCOMPARE(coverEvents.restacks,0);
+    info->removeEventFilter(&coverEvents);
     QVERIFY(view->findChild<QScrollArea *>("ShelfWorkPanel")==nullptr);
     page.resize(1280,800);
     QTest::qWait(100);

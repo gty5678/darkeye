@@ -55,6 +55,16 @@ QNetworkRequest upscaleRequest(const QUrl &url, int timeout)
 }
 
 UpscaleClient::UpscaleClient(QObject *parent) : QObject(parent), m_network(new QNetworkAccessManager(this)) {}
+
+UpscaleClient::~UpscaleClient()
+{
+    if (m_reply) {
+        // Aborting can emit finished synchronously while the editor is being destroyed.
+        disconnect(m_reply, nullptr, this, nullptr);
+        m_reply->abort();
+    }
+}
+
 bool UpscaleClient::validEndpoint(const QUrl &url)
 {
     if (!url.isValid() || url.host().isEmpty() || !url.userInfo().isEmpty() || url.hasFragment())

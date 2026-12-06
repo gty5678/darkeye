@@ -544,20 +544,31 @@ void WorkspaceWidget::setActivePane(PaneWidget *target)
         placeSidebarToggles();
         updateSidebarToggles();
     }
-    if (m_activePaneId == target->paneId()) return;
+    const bool changed = m_activePaneId != target->paneId();
     m_activePaneId = target->paneId();
-    emit activePaneChanged(m_activePaneId);
+    updateActiveTabEmphasis();
+    if (changed) emit activePaneChanged(m_activePaneId);
 }
 
 void WorkspaceWidget::updateWorkspaceMargins()
 {
+    bool nested = false;
     for (auto *parent = parentWidget(); parent; parent = parent->parentWidget()) {
         if (qobject_cast<WorkspaceWidget *>(parent)) {
-            layout()->setContentsMargins(0, 0, 0, 0);
-            return;
+            nested = true;
+            break;
         }
     }
-    layout()->setContentsMargins(DockGap, DockGap, DockGap, DockGap);
+    const int margin = nested ? 0 : DockGap;
+    layout()->setContentsMargins(margin, margin, margin, margin);
+    if (std::exchange(m_nestedWorkspace, nested) != nested) updateActiveTabEmphasis();
+}
+
+void WorkspaceWidget::updateActiveTabEmphasis()
+{
+    // Embedded workspaces organize a page; the outer workspace owns pane navigation.
+    const auto *active = m_nestedWorkspace ? nullptr : activePane();
+    for (auto *item : m_panes) item->setActiveTabEmphasis(item == active);
 }
 
 bool WorkspaceWidget::eventFilter(QObject *watched, QEvent *event)
@@ -872,14 +883,10 @@ void WorkspaceWidget::rebuild(LayoutTree &tree, bool preserveContents)
         setActivePane(remaining);
         if (restoreFocus) remaining->focusTabBar();
     }
-    if (!pane(m_activePaneId)) {
-        const QList<QString> ids = m_tree.paneIds();
-        const QString nextActiveId = ids.isEmpty() ? QString() : ids.first();
-        if (m_activePaneId != nextActiveId) {
-            m_activePaneId = nextActiveId;
-            emit activePaneChanged(m_activePaneId);
-        }
-    }
+    const QString previousActiveId = m_activePaneId;
+    if (!pane(m_activePaneId)) m_activePaneId = m_tree.paneIds().value(0);
+    updateActiveTabEmphasis();
+    if (previousActiveId != m_activePaneId) emit activePaneChanged(m_activePaneId);
     if (m_preview) m_preview->raise();
 }
 

@@ -4,6 +4,26 @@
 <context>
     <name>Darkeye</name>
     <message>
+        <source>删除超分或自制封面…</source>
+        <translation>刪除超分或自製封面…</translation>
+    </message>
+    <message>
+        <source>删除超分或自制封面</source>
+        <translation>刪除超分或自製封面</translation>
+    </message>
+    <message>
+        <source>确定删除当前作品的超分或自制封面？</source>
+        <translation>確定刪除目前作品的超分或自製封面？</translation>
+    </message>
+    <message>
+        <source>无法删除封面文件：%1</source>
+        <translation>無法刪除封面檔案：%1</translation>
+    </message>
+    <message>
+        <source>已删除超分或自制封面</source>
+        <translation>已刪除超分或自製封面</translation>
+    </message>
+    <message>
         <source>收藏范围仅适用于女优查询</source>
         <translation>收藏範圍僅適用於女優查詢</translation>
     </message>
@@ -100,10 +120,6 @@
         <translation>系列</translation>
     </message>
     <message>
-        <source>暗之眼 V%1</source>
-        <translation>暗之眼 V%1</translation>
-    </message>
-    <message>
         <source>%1 爬虫标签已积压 %2 个，请处理验证页。</source>
         <translation>%1 爬蟲標籤已積壓 %2 個，請處理驗證頁。</translation>
     </message>
@@ -158,10 +174,6 @@
     <message>
         <source>采集任务</source>
         <translation>採集任務</translation>
-    </message>
-    <message>
-        <source>剧照浏览</source>
-        <translation>劇照瀏覽</translation>
     </message>
     <message>
         <source>女演员详情（跟随切换）</source>
@@ -312,6 +324,18 @@
         <translation>當前窗格：上一個標籤頁</translation>
     </message>
     <message>
+        <source>返回上一个激活的标签页</source>
+        <translation>返回上一個啟用的分頁</translation>
+    </message>
+    <message>
+        <source>浏览页面向下滚动</source>
+        <translation>瀏覽頁面向下捲動</translation>
+    </message>
+    <message>
+        <source>浏览页面向上滚动</source>
+        <translation>瀏覽頁面向上捲動</translation>
+    </message>
+    <message>
         <source>切换到下一个窗格</source>
         <translation>切換到下一個窗格</translation>
     </message>
@@ -394,10 +418,6 @@
     <message>
         <source>搜索 · </source>
         <translation>搜索 · </translation>
-    </message>
-    <message>
-        <source> · 剧照</source>
-        <translation> · 劇照</translation>
     </message>
     <message>
         <source>编辑 · </source>
@@ -1120,6 +1140,10 @@
         <translation>收藏庫範圍</translation>
     </message>
     <message>
+        <source>非收藏库范围</source>
+        <translation>非收藏庫範圍</translation>
+    </message>
+    <message>
         <source>收藏未观看</source>
         <translation>收藏未觀看</translation>
     </message>
@@ -1150,6 +1174,18 @@
     <message>
         <source>公共库出演次数降序</source>
         <translation>公共庫出演次數降冪</translation>
+    </message>
+    <message>
+        <source>公共库出演次数升序</source>
+        <translation>公共庫出演次數升冪</translation>
+    </message>
+    <message>
+        <source>私库出演次数降序</source>
+        <translation>私庫出演次數降冪</translation>
+    </message>
+    <message>
+        <source>私库出演次数升序</source>
+        <translation>私庫出演次數升冪</translation>
     </message>
     <message>
         <source>添加逆序</source>
@@ -2096,50 +2132,6 @@
         <translation>自動儲存失敗：%1</translation>
     </message>
     <message>
-        <source>返回作品</source>
-        <translation>返回作品</translation>
-    </message>
-    <message>
-        <source>没有可显示的剧照</source>
-        <translation>沒有可顯示的劇照</translation>
-    </message>
-    <message>
-        <source>剧照下载失败</source>
-        <translation>劇照下載失敗</translation>
-    </message>
-    <message>
-        <source>剧照已下载</source>
-        <translation>劇照已下載</translation>
-    </message>
-    <message>
-        <source>剧照 0 / 0</source>
-        <translation>劇照 0 / 0</translation>
-    </message>
-    <message>
-        <source>该作品还没有剧照</source>
-        <translation>該作品還沒有劇照</translation>
-    </message>
-    <message>
-        <source>%1 · 剧照 %2 / %3</source>
-        <translation>%1 · 劇照 %2 / %3</translation>
-    </message>
-    <message>
-        <source>远程剧照尚未下载</source>
-        <translation>遠程劇照尚未下載</translation>
-    </message>
-    <message>
-        <source>正在下载剧照…</source>
-        <translation>正在下載劇照…</translation>
-    </message>
-    <message>
-        <source>确定删除当前剧照吗？</source>
-        <translation>確定刪除當前劇照嗎？</translation>
-    </message>
-    <message>
-        <source>剧照已删除</source>
-        <translation>劇照已刪除</translation>
-    </message>
-    <message>
         <source>正在生成力导向图...</source>
         <translation>正在生成力導向圖...</translation>
     </message>
@@ -2554,16 +2546,16 @@
         <translation>重新導向男優</translation>
     </message>
     <message>
-        <source>当前男优的已保存姓名将追加为别名，关联作品将转给保留的男优。当前男优的其余资料和头像将删除。</source>
-        <translation>目前男優已儲存的姓名將加為別名，關聯作品將轉給保留的男優。目前男優的其餘資料和頭像將刪除。</translation>
+        <source>当前人物的已保存姓名将追加为别名，关联作品将转给保留的人物。当前人物的其余资料和头像将删除。</source>
+        <translation>目前人物已儲存的姓名將加為別名，關聯作品將轉給保留的人物。目前人物的其餘資料和頭像將刪除。</translation>
     </message>
     <message>
-        <source>请选择两位不同且存在的男优进行重定向。</source>
-        <translation>請選擇兩位不同且存在的男優進行重新導向。</translation>
+        <source>请选择两位不同且存在的人物进行重定向。</source>
+        <translation>請選擇兩位不同且存在的人物進行重定向。</translation>
     </message>
     <message>
-        <source>男优重定向完成</source>
-        <translation>男優重新導向完成</translation>
+        <source>重定向完成</source>
+        <translation>重定向完成</translation>
     </message>
     <message>
         <source>移除男优</source>

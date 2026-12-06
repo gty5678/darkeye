@@ -112,8 +112,7 @@ void TagManagementWidget::buildUi()
     auto *previewPanel = new QWidget(this);
     auto *previewLayout = new QVBoxLayout(previewPanel);
     m_preview = new TagDisplayPreview(&m_themes, previewPanel);
-    previewLayout->addWidget(m_preview, 0, Qt::AlignTop);
-    previewLayout->addStretch();
+    previewLayout->addWidget(m_preview);
 
     auto *detailsPanel = new QWidget(this);
     auto *detailsLayout = new QVBoxLayout(detailsPanel);
@@ -301,8 +300,8 @@ void TagManagementWidget::buildUi()
     {
         m_workspace->beginLayoutUpdate();
         auto *editor = m_workspace->split(root, myads::Placement::Right, 43);
-        auto *previewPane = m_workspace->split(editor, myads::Placement::Bottom, 32);
-        auto *batchPane = m_workspace->split(previewPane, myads::Placement::Right, 74);
+        auto *previewPane = m_workspace->split(editor, myads::Placement::Bottom, 40);
+        auto *batchPane = m_workspace->split(previewPane, myads::Placement::Right, 60);
         m_workspace->endLayoutUpdate();
         m_workspace->fillPane(root, tags);
         m_workspace->fillPane(root, types);

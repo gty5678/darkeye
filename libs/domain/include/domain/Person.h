@@ -34,7 +34,16 @@ enum class PersonSortOrder
     WaistHipRatioAscending,
     WaistHipRatioDescending,
     PublicWorkCountDescending,
+    PublicWorkCountAscending,
+    PrivateWorkCountDescending,
+    PrivateWorkCountAscending,
 };
+
+constexpr bool sortsByPrivateWorkCount(PersonSortOrder order) noexcept
+{
+    return order == PersonSortOrder::PrivateWorkCountAscending ||
+           order == PersonSortOrder::PrivateWorkCountDescending;
+}
 
 struct PersonSummary final
 {
@@ -121,6 +130,7 @@ struct PersonSearch final : PersonCriteria
     quint32 randomSeed = 1;
     quint32 randomSeed2 = 1;
     QString interfaceLocale;
+    QList<qint64> privateWorkIds;
 };
 
 } // namespace darkeye

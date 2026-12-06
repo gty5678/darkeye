@@ -20,6 +20,7 @@ public:
     void toggleOpen();
     [[nodiscard]] bool canExpand() const;
     void scrollToIndex(int index);
+    void scrollShelf(float steps);
     void setCameraX(float x, bool immediate=false);
     [[nodiscard]] float cameraX() const;
     [[nodiscard]] float cameraTargetX() const;

@@ -379,6 +379,7 @@ void LabelManagementWidget::redirectCurrent()
         return;
     }
     refresh();
+    emit referenceRedirected(m_kind, source, target);
     emit referencesChanged(m_kind);
 }
 

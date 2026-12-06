@@ -12,6 +12,7 @@ namespace darkeye
 
 class DvdShelfView;
 class WorkFilter;
+enum class ReferenceKind;
 
 // Uses the same filtering contract as Python's DVD shelf.  The native 3D
 // renderer is intentionally isolated from this data and interaction layer.
@@ -26,7 +27,9 @@ public:
                        QWidget *parent = nullptr, WorkFilter *filter = nullptr);
 
     void refresh();
+    void scrollByStep(int direction);
     void refreshFromWorkspace(bool tagsChanged, bool referencesChanged);
+    void redirectReference(ReferenceKind kind, qint64 sourceId, qint64 targetId);
     void refreshCurrentFavorite();
     void filterByDirector(const QString &director);
     void filterByActor(qint64 actorId, const QString &name);

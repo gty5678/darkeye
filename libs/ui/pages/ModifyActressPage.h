@@ -17,7 +17,8 @@ class ModifyActressPage final : public PersonEditorPage
 public:
     explicit ModifyActressPage(QSqlDatabase database, ThemeService &themes,
                                QString imageDirectory, QWidget *parent = nullptr,
-                               QString coverDirectory = {}, QString navConfigFile = {});
+                               QString coverDirectory = {}, QString navConfigFile = {},
+                               QString privateDatabasePath = {});
 
     bool loadActress(qint64 actressId);
     /// Applies a browser/Collector capture to the open form without saving it.
@@ -29,6 +30,7 @@ private:
 
     QSqlDatabase m_database;
     QString m_navConfigFile;
+    QString m_privateDatabasePath;
     ActressSyncService *m_sync = nullptr;
     ImageFetchService *m_avatarFetch = nullptr;
     quint64 m_avatarFetchRequestId = 0;

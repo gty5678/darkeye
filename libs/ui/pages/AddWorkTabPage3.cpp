@@ -30,6 +30,7 @@
 #include "domain/SerialNumber.h"
 #include "database/SqliteConnection.h"
 #include "database/Transaction.h"
+#include "services/WorkCoverStorage.h"
 #include "cover_maker/SleeveEditor.h"
 #include "cover_maker/UpscaleClient.h"
 #include "crawler/CrawlerScheduler.h"
@@ -53,7 +54,6 @@
 #include <QPlainTextEdit>
 #include <QPointer>
 #include <QPushButton>
-#include <QSaveFile>
 #include <QSet>
 #include <QShowEvent>
 #include <QScrollArea>
@@ -76,7 +76,7 @@ namespace darkeye
 namespace
 {
 
-void replaceActorId(QList<qint64> &ids, qint64 sourceId, qint64 targetId)
+void replacePersonId(QList<qint64> &ids, qint64 sourceId, qint64 targetId)
 {
     const qsizetype sourceIndex = ids.indexOf(sourceId);
     if (sourceIndex < 0)
@@ -120,20 +120,6 @@ auto withShortDatabase(const QString &databasePath, bool readOnly, QString *erro
     if (!connection.open(databasePath, readOnly, errorMessage))
         return Result{};
     return callback(connection.database());
-}
-QString alternateCoverPath(const Work &work, const QString &extension)
-{
-    const QString originalPath = work.imageUrl.trimmed();
-    const QUrl url(originalPath);
-    const QFileInfo original(url.isLocalFile() ? url.toLocalFile() : originalPath);
-    QString baseName = original.completeBaseName();
-    if (baseName.isEmpty())
-    {
-        baseName = work.serialNumber;
-        for (const QChar character : QStringLiteral("\\/:*?\"<>|"))
-            baseName.replace(character, QChar('_'));
-    }
-    return QDir::cleanPath(original.dir().filePath(baseName + QStringLiteral("-upscale.") + extension));
 }
 } // namespace
 
@@ -209,10 +195,15 @@ void AddWorkTabPage3::lazyLoad()
     auto *upscale = m_imageDrop->addAction(QCoreApplication::translate("Darkeye", "一键 2 倍超分"),
                                           this, &AddWorkTabPage3::upscaleCover);
     upscale->setObjectName(QStringLiteral("WorkUpscaleCoverAction"));
+    m_deleteAlternateCoverAction = m_imageDrop->addAction(
+        QCoreApplication::translate("Darkeye", "删除超分或自制封面…"), this, &AddWorkTabPage3::deleteAlternateCover);
+    m_deleteAlternateCoverAction->setObjectName(QStringLiteral("WorkDeleteAlternateCoverAction"));
     m_coverUpscaler = new cover_maker::UpscaleClient(this);
-    connect(m_coverUpscaler, &cover_maker::UpscaleClient::busyChanged, this, [editCover, upscale](bool busy) {
+    updateDeleteAlternateCoverAction();
+    connect(m_coverUpscaler, &cover_maker::UpscaleClient::busyChanged, this, [this, editCover, upscale](bool busy) {
         editCover->setEnabled(!busy);
         upscale->setEnabled(!busy);
+        updateDeleteAlternateCoverAction();
         upscale->setText(busy ? QCoreApplication::translate("Darkeye", "正在超分…")
                               : QCoreApplication::translate("Darkeye", "一键 2 倍超分"));
     });
@@ -821,7 +812,7 @@ void AddWorkTabPage3::checkSerialAvailability()
 
     const bool isCurrentWork = m_currentWork.has_value() && m_currentWork->id > 0
         && serial::equal(serial, m_currentWork->serialNumber);
-    if (!isCurrentWork)
+    if (!isCurrentWork && (!m_currentWork || m_currentWork->id <= 0))
     {
         // An unknown serial starts a clean add form while retaining the serial.
         m_currentWork = Work{};
@@ -860,6 +851,7 @@ void AddWorkTabPage3::beginCreate()
         refreshAssociations();
     m_loadingEditor = true;
     m_currentWork = Work{};
+    m_workUnavailable = false;
     m_serialLookupWorkId.reset();
     clearEditor();
     m_loadingEditor = false;
@@ -887,6 +879,7 @@ bool AddWorkTabPage3::loadWork(qint64 workId)
     }
     m_loadingEditor = true;
     m_currentWork = details->work;
+    m_workUnavailable = details->work.deleted;
     m_serialLookupWorkId.reset();
     applyWork(details->work);
     QList<qint64> actressIds;
@@ -917,8 +910,11 @@ void AddWorkTabPage3::loadWorkAsync(qint64 workId)
         refreshAssociations();
 
     const quint64 requestSequence = ++m_loadRequestSequence;
+    m_loadingWorkId = workId;
     m_loadingWorkAsync = true;
+    updateEditorActions();
     m_actorRedirectsDuringLoad.clear();
+    m_actressRedirectsDuringLoad.clear();
     const QString databasePath = m_database.databaseName();
     QPointer<AddWorkTabPage3> target(this);
     QThreadPool::globalInstance()->start(
@@ -950,8 +946,10 @@ void AddWorkTabPage3::applyLoadedWork(std::optional<WorkDetails> details, QStrin
         return;
     m_loadingWorkAsync = false;
     const auto actorRedirects = std::exchange(m_actorRedirectsDuringLoad, {});
+    const auto actressRedirects = std::exchange(m_actressRedirectsDuringLoad, {});
     if (!details.has_value())
     {
+        updateEditorActions();
         Toast::showError(window(),
                          errorMessage.isEmpty() ? QCoreApplication::translate("Darkeye", "作品不存在") : errorMessage,
                          &m_themes);
@@ -960,6 +958,7 @@ void AddWorkTabPage3::applyLoadedWork(std::optional<WorkDetails> details, QStrin
 
     m_loadingEditor = true;
     m_currentWork = details->work;
+    m_workUnavailable = details->work.deleted;
     m_serialLookupWorkId.reset();
     applyWork(details->work);
     QList<qint64> actressIds;
@@ -969,12 +968,15 @@ void AddWorkTabPage3::applyLoadedWork(std::optional<WorkDetails> details, QStrin
     for (const WorkPersonReference &person : details->actors)
         actorIds.append(person.id);
     for (const auto &[sourceId, targetId] : actorRedirects)
-        replaceActorId(actorIds, sourceId, targetId);
+        replacePersonId(actorIds, sourceId, targetId);
+    for (const auto &[sourceId, targetId] : actressRedirects)
+        replacePersonId(actressIds, sourceId, targetId);
     QList<qint64> tagIds;
     for (const TagOption &tag : details->tags)
         tagIds.append(tag.id);
     m_actresses->setSelectedIds(actressIds);
     m_actors->setSelectedIds(actorIds);
+    tagIds = resolveTagSelections(tagIds);
     m_tags->setSelectedIds(tagIds);
     m_loadedActressIds = actressIds;
     m_loadedActorIds = actorIds;
@@ -984,19 +986,75 @@ void AddWorkTabPage3::applyLoadedWork(std::optional<WorkDetails> details, QStrin
     updateEditorActions();
 }
 
-void AddWorkTabPage3::applyActorRedirect(qint64 sourceId, qint64 targetId)
+void AddWorkTabPage3::applyPersonRedirect(PersonKind kind, qint64 sourceId, qint64 targetId)
 {
     if (!isInitialized())
         return;
+    const bool actress = kind == PersonKind::Actress;
     if (m_loadingWorkAsync)
-        m_actorRedirectsDuringLoad.append({sourceId, targetId});
-    auto selected = m_actors->selectedIds();
-    replaceActorId(selected, sourceId, targetId);
-    replaceActorId(m_loadedActorIds, sourceId, targetId);
-    if (selected != m_actors->selectedIds())
+        (actress ? m_actressRedirectsDuringLoad : m_actorRedirectsDuringLoad).append({sourceId, targetId});
+    auto *selector = actress ? m_actresses : m_actors;
+    const auto previousSelection = selector->selectedIds();
+    auto selected = previousSelection;
+    replacePersonId(selected, sourceId, targetId);
+    replacePersonId(actress ? m_loadedActressIds : m_loadedActorIds, sourceId, targetId);
+    if (selected != previousSelection)
     {
         refreshAssociations();
-        m_actors->setSelectedIds(selected);
+        selector->setSelectedIds(selected);
+    }
+    updateEditorActions();
+}
+
+void AddWorkTabPage3::applyReferenceRedirect(ReferenceKind kind, qint64 sourceId, qint64 targetId)
+{
+    if (!isInitialized())
+        return;
+    if (m_loadingWorkAsync) {
+        loadWorkAsync(m_loadingWorkId);
+        return;
+    }
+    ++m_referenceLoadSequence;
+
+    auto *combo = m_maker;
+    auto field = &Work::makerId;
+    switch (kind) {
+    case ReferenceKind::Maker: break;
+    case ReferenceKind::Label: combo = m_label; field = &Work::labelId; break;
+    case ReferenceKind::Series: combo = m_series; field = &Work::seriesId; break;
+    }
+    if (m_currentWork && (*m_currentWork).*field == sourceId)
+        (*m_currentWork).*field = targetId;
+    if (combo->currentData().toLongLong() == sourceId) {
+        const QSignalBlocker blocker(combo);
+        populateReferenceCombo(combo, kind, targetId);
+    }
+    markEditorChanged();
+}
+
+QList<qint64> AddWorkTabPage3::resolveTagSelections(const QList<qint64> &ids) const
+{
+    QList<qint64> resolved;
+    for (qint64 id : ids)
+        if (const auto target = m_references.resolveTagId(id); target && !resolved.contains(*target))
+            resolved.append(*target);
+    return resolved;
+}
+
+void AddWorkTabPage3::refreshWorkState()
+{
+    if (!m_currentWork || m_currentWork->id <= 0)
+        return;
+    QString error;
+    const auto work = m_repository.findById(m_currentWork->id, &error);
+    if (!error.isEmpty())
+        return;
+    m_workUnavailable = !work || work->deleted;
+    if (!m_workUnavailable && m_currentWork->image2Url != work->image2Url)
+    {
+        m_currentWork->image2Url = work->image2Url;
+        m_imageDrop->setAlternateImagePath(work->image2Url);
+        updateDeleteAlternateCoverAction();
     }
     updateEditorActions();
 }
@@ -1044,9 +1102,15 @@ void AddWorkTabPage3::refreshAssociations()
     // that initial population when opening an editor, so avoid constructing
     // every tag scene twice on the first visit.  Later refreshes still reload
     // tags after a tag/person change signal.
-    if (m_associationsLoaded)
+    if (m_associationsLoaded) {
+        const auto selected = resolveTagSelections(m_tags->selectedIds());
+        m_loadedTagIds = resolveTagSelections(m_loadedTagIds);
+        const QSignalBlocker blocker(m_tags);
         m_tags->reloadTags();
+        m_tags->setSelectedIds(selected);
+    }
     m_associationsLoaded = true;
+    markEditorChanged();
 }
 
 void AddWorkTabPage3::showEvent(QShowEvent *event)
@@ -1721,67 +1785,95 @@ void AddWorkTabPage3::alternateCoverSaved(qint64 workId, const QString &path)
     {
         m_currentWork->image2Url = path;
         m_imageDrop->setAlternateImagePath(path);
+        updateDeleteAlternateCoverAction();
     }
     emit workSaved(workId, false);
 }
 
-bool AddWorkTabPage3::saveAlternateCover(const QString &databasePath, const QString &coverDirectory,
-                                       const Work &work, const QString &path, const QImage &image,
-                                       QString *errorMessage)
+void AddWorkTabPage3::updateDeleteAlternateCoverAction()
 {
-    const QDir covers(coverDirectory);
-    const QFileInfo target(covers.absoluteFilePath(path));
-    const QString targetPath = target.absoluteFilePath();
-    const QString currentPath = QDir::cleanPath(covers.absoluteFilePath(work.image2Url.trimmed()));
-    return withShortDatabase(databasePath, false, errorMessage, [&](QSqlDatabase database) {
+    m_deleteAlternateCoverAction->setEnabled(m_currentWork && m_currentWork->id > 0
+        && !m_currentWork->image2Url.trimmed().isEmpty() && !m_workUnavailable
+        && !m_loadingWorkAsync && !m_coverUpscaler->busy());
+}
+
+void AddWorkTabPage3::deleteAlternateCover()
+{
+    if (!m_deleteAlternateCoverAction->isEnabled())
+        return;
+
+    const Work work = *m_currentWork;
+    const QString title = QCoreApplication::translate("Darkeye", "删除超分或自制封面");
+    if (QMessageBox::question(this, title,
+            QCoreApplication::translate("Darkeye", "确定删除当前作品的超分或自制封面？"),
+            QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
+        return;
+
+    const QDir covers(m_coverDirectory);
+    const QString storedPath = work.image2Url.trimmed();
+    const QString resolvedPath = utils::preferredCoverPath(m_coverDirectory, storedPath, {});
+    const QFileInfo target(resolvedPath);
+    const QFileInfo original(utils::preferredCoverPath(m_coverDirectory, work.imageUrl, {}));
+    QString error;
+    const bool deleted = withShortDatabase(m_database.databaseName(), false, &error, [&](QSqlDatabase database) {
         Transaction transaction(database);
+        WorkRepository repository(database);
         if (!transaction.isActive())
         {
-            *errorMessage = transaction.errorString();
+            error = transaction.errorString();
             return false;
         }
-        if (!WorkRepository(database).updateCustomCover(work, path, errorMessage))
+        if (!repository.updateCustomCover(work, {}, &error))
             return false;
 
-        const bool exists = target.exists();
-        if (target.isSymLink() || (exists && (!target.isFile() || targetPath != currentPath)))
-        {
-            *errorMessage = QCoreApplication::translate("Darkeye", "同名文件已存在：%1").arg(targetPath);
+        const auto commit = [&] {
+            if (transaction.commit())
+                return true;
+            error = transaction.errorString();
             return false;
-        }
-        if (!QDir().mkpath(target.absolutePath()))
-        {
-            *errorMessage = QCoreApplication::translate("Darkeye", "无法创建封面目录：%1").arg(target.absolutePath());
-            return false;
-        }
+        };
+        if (!target.isFile() || target.absoluteFilePath().startsWith(QStringLiteral(":/"))
+            || target.canonicalFilePath() == original.canonicalFilePath())
+            return commit();
 
-        QTemporaryDir backup;
-        const QString backupPath = backup.filePath(target.fileName());
-        if (exists && (!backup.isValid() || !QFile::copy(targetPath, backupPath)))
+        const QString path = target.absoluteFilePath();
+        const QString relative = covers.relativeFilePath(path);
+        const auto referenced = repository.hasCoverReference(
+            {storedPath, path, relative, QUrl::fromLocalFile(path).toString()}, &error);
+        if (!referenced)
+            return false;
+        if (*referenced)
+            return commit();
+
+        // Stage the file on the same volume so a failed database commit can restore it.
+        QTemporaryDir staging(target.dir().filePath(QStringLiteral(".darkeye-cover-XXXXXX")));
+        const QString stagedPath = staging.filePath(target.fileName());
+        QFile image(path);
+        if (!staging.isValid() || !image.rename(stagedPath))
         {
-            *errorMessage = QCoreApplication::translate("Darkeye", "无法备份现有的自制封面");
+            error = QCoreApplication::translate("Darkeye", "无法删除封面文件：%1").arg(path);
             return false;
         }
-
-        const bool jpeg = target.suffix() == QStringLiteral("jpg");
-        QSaveFile output(targetPath);
-        if (!output.open(QIODevice::WriteOnly)
-            || !image.save(&output, jpeg ? "JPEG" : "PNG", jpeg ? 92 : -1)
-            || !output.commit())
+        if (!commit())
         {
-            *errorMessage = output.error() == QFileDevice::NoError
-                ? QCoreApplication::translate("Darkeye", "无法写入封面：%1").arg(targetPath)
-                : output.errorString();
+            if (!image.rename(path))
+            {
+                staging.setAutoRemove(false);
+                error += QCoreApplication::translate("Darkeye", "；图片回滚失败");
+                error += QStringLiteral(" (%1)").arg(stagedPath);
+            }
             return false;
         }
-        if (transaction.commit())
-            return true;
-
-        *errorMessage = transaction.errorString();
-        if (!QFile::remove(targetPath) || (exists && !QFile::copy(backupPath, targetPath)))
-            *errorMessage += QCoreApplication::translate("Darkeye", "；图片回滚失败");
-        return false;
+        if (!staging.remove())
+            error = QCoreApplication::translate("Darkeye", "无法删除封面文件：%1").arg(stagedPath);
+        return true;
     });
+    if (deleted)
+        alternateCoverSaved(work.id, {});
+    if (!error.isEmpty())
+        Toast::showError(window(), error, &m_themes);
+    else if (deleted)
+        Toast::showSuccess(window(), QCoreApplication::translate("Darkeye", "已删除超分或自制封面"), &m_themes);
 }
 
 Work AddWorkTabPage3::editorWork() const
@@ -1816,11 +1908,17 @@ Work AddWorkTabPage3::editorWork() const
 void AddWorkTabPage3::save()
 {
     Work work = editorWork();
+    if (m_workUnavailable || m_loadingWorkAsync)
+        return;
     if (work.id <= 0 && !m_workCreationEnabled)
         return;
     if (work.serialNumber.isEmpty())
     {
         Toast::showWarning(window(), QCoreApplication::translate("Darkeye", "番号不能为空"), &m_themes);
+        return;
+    }
+    if (m_serialLookupWorkId && *m_serialLookupWorkId != work.id) {
+        Toast::showWarning(window(), QCoreApplication::translate("Darkeye", "该番号已存在"), &m_themes);
         return;
     }
     QString errorMessage;
@@ -1930,7 +2028,8 @@ void AddWorkTabPage3::save()
                  {
                      return WorkRepository(connection).updateComplete(
                          work, m_actresses->selectedIds(), m_actors->selectedIds(),
-                         m_tags->selectedIds(), &errorMessage);
+                         m_tags->selectedIds(), &errorMessage, m_currentWork->serialNumber,
+                         m_privateDatabasePath);
                  }))
     {
         if (!rollbackFiles())
@@ -2031,6 +2130,7 @@ void AddWorkTabPage3::markEditorChanged()
 
 void AddWorkTabPage3::updateEditorActions()
 {
+    updateDeleteAlternateCoverAction();
     const auto sameIds = [](QList<qint64> first, QList<qint64> second) {
         std::sort(first.begin(), first.end());
         std::sort(second.begin(), second.end());
@@ -2038,50 +2138,49 @@ void AddWorkTabPage3::updateEditorActions()
     };
     const bool hasSavedWork = m_currentWork.has_value() && m_currentWork->id > 0;
     const bool hasSerialNumber = !currentSerialNumber().isEmpty();
-    const bool hasExistingSerial = m_serialLookupWorkId.has_value();
+    const bool hasExistingSerial = m_serialLookupWorkId && (!hasSavedWork || *m_serialLookupWorkId != m_currentWork->id);
 
-    m_detailButton->setEnabled(hasSavedWork || hasExistingSerial);
+    m_detailButton->setEnabled(!m_workUnavailable && (hasSavedWork || hasExistingSerial));
+    m_saveButton->setToolTip(m_workUnavailable
+        ? QCoreApplication::translate("Darkeye", "作品在回收站中或已被删除") : QString{});
 
-    if (!hasSavedWork)
-    {
-        updateModifiedFieldHighlights();
-        const bool canCreate = m_workCreationEnabled && hasSerialNumber && !hasExistingSerial;
-        m_saveButton->setText(canCreate ? QCoreApplication::translate("Darkeye", "添加") : QStringLiteral("----"));
-        m_saveButton->setVariant(canCreate ? QStringLiteral("add")
-                                            : QStringLiteral("disabled"));
-        m_saveButton->setEnabled(canCreate);
-        return;
-    }
-
-    // The Python editor only enables the modify action when a loaded work has
-    // changed.  Its disabled state deliberately has no action label.
+    const Work original = m_currentWork.value_or(Work{});
     const Work editedWork = editorWork();
-    const bool changed = editedWork.serialNumber != m_currentWork->serialNumber
-        || !samePlainText(editedWork.chineseTitle, m_currentWork->chineseTitle)
-        || !samePlainText(editedWork.japaneseTitle, m_currentWork->japaneseTitle)
-        || editedWork.director != m_currentWork->director
-        || editedWork.releaseDate != m_currentWork->releaseDate
-        || !sameRuntime(editedWork.runtime, m_currentWork->runtime)
-        || editedWork.imageUrl != m_currentWork->imageUrl
-        || !samePlainText(editedWork.notes, m_currentWork->notes)
-        || !samePlainText(editedWork.chineseStory, m_currentWork->chineseStory)
-        || !samePlainText(editedWork.japaneseStory, m_currentWork->japaneseStory)
+    const bool changed = editedWork.serialNumber != original.serialNumber
+        || !samePlainText(editedWork.chineseTitle, original.chineseTitle)
+        || !samePlainText(editedWork.japaneseTitle, original.japaneseTitle)
+        || editedWork.director != original.director
+        || editedWork.releaseDate != original.releaseDate
+        || !sameRuntime(editedWork.runtime, original.runtime)
+        || editedWork.imageUrl != original.imageUrl
+        || !samePlainText(editedWork.notes, original.notes)
+        || !samePlainText(editedWork.chineseStory, original.chineseStory)
+        || !samePlainText(editedWork.japaneseStory, original.japaneseStory)
         || (m_localizedTitle
-            && (!samePlainText(editedWork.*m_localizedTitleField, (*m_currentWork).*m_localizedTitleField)
-                || !samePlainText(editedWork.*m_localizedStoryField, (*m_currentWork).*m_localizedStoryField)))
-        || editedWork.makerId != m_currentWork->makerId
-        || editedWork.labelId != m_currentWork->labelId
-        || editedWork.seriesId != m_currentWork->seriesId
+            && (!samePlainText(editedWork.*m_localizedTitleField, original.*m_localizedTitleField)
+                || !samePlainText(editedWork.*m_localizedStoryField, original.*m_localizedStoryField)))
+        || editedWork.makerId != original.makerId
+        || editedWork.labelId != original.labelId
+        || editedWork.seriesId != original.seriesId
         || !sameIds(m_actresses->selectedIds(), m_loadedActressIds)
         || !sameIds(m_actors->selectedIds(), m_loadedActorIds)
         || !sameIds(m_tags->selectedIds(), m_loadedTagIds)
         || m_fanartDirty
         || m_imageDrop->isDirty();
     updateModifiedFieldHighlights();
+    m_hasUnsavedChanges = changed && (hasSavedWork || m_workCreationEnabled);
+    const bool canSave = changed && hasSerialNumber && !hasExistingSerial
+        && (hasSavedWork || m_workCreationEnabled) && !m_workUnavailable && !m_loadingWorkAsync;
+    if (!hasSavedWork) {
+        m_saveButton->setText(canSave ? QCoreApplication::translate("Darkeye", "添加") : QStringLiteral("----"));
+        m_saveButton->setVariant(canSave ? QStringLiteral("add") : QStringLiteral("disabled"));
+        m_saveButton->setEnabled(canSave);
+        return;
+    }
     m_saveButton->setText(changed ? QCoreApplication::translate("Darkeye", "修改") : QStringLiteral("----"));
     m_saveButton->setVariant(changed ? QStringLiteral("modify")
                                      : QStringLiteral("disabled"));
-    m_saveButton->setEnabled(changed);
+    m_saveButton->setEnabled(canSave);
 }
 
 void AddWorkTabPage3::updateModifiedFieldHighlights()
@@ -2189,15 +2288,22 @@ namespace darkeye {
 void AddWorkTabPage3::closeEvent(QCloseEvent *event) {
     if (!isInitialized()) { event->accept(); return; }
     updateEditorActions();
-    if (!m_saveButton->isEnabled()) { event->accept(); return; }
-    const auto choice = QMessageBox::question(this, QCoreApplication::translate("Darkeye", "未保存的修改"),
-        QCoreApplication::translate("Darkeye", "关闭前保存作品资料的修改？"), QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Save);
-    if (choice == QMessageBox::Cancel) { event->ignore(); return; }
-    if (choice == QMessageBox::Save) {
-        save();
-        updateEditorActions();
-        if (m_saveButton->isEnabled()) { event->ignore(); return; }
+    if (m_hasUnsavedChanges) {
+        const bool canSave = m_saveButton->isEnabled();
+        const auto buttons = !canSave ? QMessageBox::Discard | QMessageBox::Cancel
+            : QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel;
+        const auto choice = QMessageBox::question(this, QCoreApplication::translate("Darkeye", "未保存的修改"),
+            QCoreApplication::translate("Darkeye", "关闭前保存作品资料的修改？"), buttons,
+            canSave ? QMessageBox::Save : QMessageBox::Cancel);
+        if (choice != QMessageBox::Save && choice != QMessageBox::Discard) { event->ignore(); return; }
+        if (choice == QMessageBox::Save) {
+            save();
+            updateEditorActions();
+            if (m_hasUnsavedChanges) { event->ignore(); return; }
+        }
     }
+    m_upscaleWork.reset();
+    m_coverUpscaler->cancel();
     event->accept();
 }
 }

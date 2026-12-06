@@ -21,10 +21,12 @@ namespace darkeye
 
 ModifyActressPage::ModifyActressPage(QSqlDatabase database, ThemeService &themes,
                                      QString imageDirectory, QWidget *parent,
-                                     QString coverDirectory, QString navConfigFile)
+                                     QString coverDirectory, QString navConfigFile,
+                                     QString privateDatabasePath)
     : PersonEditorPage(database, themes, std::move(imageDirectory), parent,
                        std::move(coverDirectory)),
-      m_database(std::move(database)), m_navConfigFile(std::move(navConfigFile))
+      m_database(std::move(database)), m_navConfigFile(std::move(navConfigFile)),
+      m_privateDatabasePath(std::move(privateDatabasePath))
 {
     setObjectName(QStringLiteral("ModifyActressPage"));
 }
@@ -75,9 +77,6 @@ void ModifyActressPage::buildEditorActions()
 
     addExternalLinksPanel(std::move(m_navConfigFile), QStringLiteral("Actress"));
 
-    // Keep the operation pane in the exact order and roles of Python's
-    // ModifyActressPage.  The crawler action is deliberately not an external
-    // link: it fills this form and still requires an explicit submit.
     setCancelButtonVisible(false);
     auto *crawlerUpdate = new DesignButton(QCoreApplication::translate("Darkeye", "爬虫尝试更新(需手动提交)"), this);
     crawlerUpdate->setProperty("testId", QStringLiteral("ActressCrawlerUpdateButton"));
@@ -94,8 +93,14 @@ void ModifyActressPage::buildEditorActions()
     auto *remove = new IconButton(QStringLiteral("trash_2"), &themes, smallActions);
     remove->setToolTip(QCoreApplication::translate("Darkeye", "删除女优"));
     remove->setProperty("testId", QStringLiteral("ActressDeleteButton"));
+    auto *redirect = new IconButton(QStringLiteral("merge"), &themes, smallActions);
+    redirect->setToolTip(QCoreApplication::translate("Darkeye", "重定向%1")
+                         .arg(QCoreApplication::translate("Darkeye", "女优")));
+    redirect->setAccessibleName(redirect->toolTip());
+    redirect->setProperty("testId", QStringLiteral("ActressRedirectButton"));
     smallActionsLayout->addWidget(show);
     smallActionsLayout->addWidget(remove);
+    smallActionsLayout->addWidget(redirect);
     smallActionsLayout->addStretch();
     addActionButton(crawlerUpdate);
     addNameTranslationActions(QStringLiteral("Actress"));
@@ -117,6 +122,9 @@ void ModifyActressPage::buildEditorActions()
     });
     connect(remove, &QPushButton::clicked, this, [this, remove] {
         confirmPersonDeletion(remove->toolTip());
+    });
+    connect(redirect, &QPushButton::clicked, this, [this, redirect] {
+        chooseRedirectTarget(redirect->toolTip(), m_privateDatabasePath);
     });
 }
 

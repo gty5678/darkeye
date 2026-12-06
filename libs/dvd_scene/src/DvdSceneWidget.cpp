@@ -38,6 +38,9 @@ struct DvdSceneWidget::Impl {
     QSoundEffect pullSound;
     QSoundEffect openSound;
     QSoundEffect closeSound;
+    QSoundEffect insertSound;
+    QSoundEffect hoverOutSound;
+    QSoundEffect hoverInSound;
     DvdInteractionController interaction{*scene,cases,[this](Sound sound) { playSound(sound); }};
     std::unique_ptr<DvdCaseFactory> factory;
     CoverTextureCache covers;
@@ -71,7 +74,11 @@ struct DvdSceneWidget::Impl {
         pullSound.setSource(QUrl(QStringLiteral("qrc:/dvd_scene/sounds/dvd-pull.wav")));
         openSound.setSource(QUrl(QStringLiteral("qrc:/dvd_scene/sounds/dvd-open.wav")));
         closeSound.setSource(QUrl(QStringLiteral("qrc:/dvd_scene/sounds/dvd-close.wav")));
-        for(auto *effect:{&pullSound,&openSound,&closeSound}) effect->setVolume(0.45f);
+        insertSound.setSource(QUrl(QStringLiteral("qrc:/dvd_scene/sounds/dvd-insert.wav")));
+        hoverOutSound.setSource(QUrl(QStringLiteral("qrc:/dvd_scene/sounds/dvd-hover-out.wav")));
+        hoverInSound.setSource(QUrl(QStringLiteral("qrc:/dvd_scene/sounds/dvd-hover-in.wav")));
+        for(auto *effect:{&pullSound,&openSound,&closeSound,&insertSound}) effect->setVolume(0.45f);
+        for(auto *effect:{&hoverOutSound,&hoverInSound}) effect->setVolume(0.13f);
 
         clock.start();
         camera.distance=defaultCameraDistance;
@@ -125,6 +132,13 @@ struct DvdSceneWidget::Impl {
         case Sound::Pull: pullSound.play(); break;
         case Sound::Open: openSound.play(); break;
         case Sound::Close: closeSound.play(); break;
+        case Sound::Insert: insertSound.play(); break;
+        case Sound::HoverOut:
+            if(!hoverOutSound.isPlaying()) hoverOutSound.play();
+            break;
+        case Sound::HoverIn:
+            if(!hoverInSound.isPlaying()) hoverInSound.play();
+            break;
         }
     }
 
@@ -639,6 +653,14 @@ void DvdSceneWidget::setCameraX(float x,bool immediate)
     if(immediate) { d->camera.target.setX(d->cameraTargetX); d->cameraChanged(); }
     d->notify(); d->updateTimer();
 }
+void DvdSceneWidget::scrollShelf(float steps)
+{
+    d->interaction.returnToShelf(d->now(), 3.0f);
+    d->notify();
+    d->cameraTargetX = d->shelf.clampCameraX(d->cameraTargetX + steps * 3 * DvdShelfController::spacing);
+    d->refreshHover();
+    d->updateTimer();
+}
 void DvdSceneWidget::scrollToIndex(int index)
 {
     d->cameraTargetX=d->shelf.clampCameraX(index*DvdShelfController::spacing);
@@ -798,11 +820,7 @@ bool DvdSceneWidget::eventFilter(QObject *object,QEvent *event)
             d->camera.distance=std::clamp(d->camera.distance,0.08f,2.0f);
             d->cameraChanged();
         } else {
-            d->interaction.returnToShelf(d->now(),3.0f);
-            d->notify();
-            d->cameraTargetX=d->shelf.clampCameraX(d->cameraTargetX-steps*3*DvdShelfController::spacing);
-            d->refreshHover();
-            d->updateTimer();
+            scrollShelf(-steps);
         }
         return true;
     }

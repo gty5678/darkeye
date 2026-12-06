@@ -3,12 +3,13 @@
 #include "render3d/Animator.h"
 #include "render3d/Camera.h"
 #include <functional>
+#include <optional>
 
 namespace darkeye::dvd_scene {
 class DvdInteractionController {
 public:
     enum class State { Idle, Selected, Focusing, Focused, Returning };
-    enum class Sound { Pull, Open, Close };
+    enum class Sound { Pull, Open, Close, Insert, HoverOut, HoverIn };
     using SoundPlayer = std::function<void(Sound)>;
     DvdInteractionController(render3d::Scene &scene,std::map<QString,DvdCaseInstance> &cases,
                              SoundPlayer playSound={});
@@ -31,7 +32,8 @@ public:
     [[nodiscard]] static QString stateName(State state);
 private:
     render3d::Transform focusTransform(const render3d::Camera &camera) const;
-    void animateHinges(DvdCaseInstance &instance,double now,double duration);
+    void animateHinges(DvdCaseInstance &instance,double now,double duration,std::optional<Sound> sound);
+    std::vector<render3d::NodeId> advanceAnimations(double now);
     void pinFrontHinge(const DvdCaseInstance &instance);
     void close(DvdCaseInstance &instance,double now,double duration=0.35);
     void beginReturn(DvdCaseInstance &instance,double now);
@@ -39,6 +41,7 @@ private:
     std::map<QString,DvdCaseInstance> &m_cases;
     SoundPlayer m_playSound;
     render3d::Animator m_animator;
+    std::map<render3d::NodeId,Sound> m_hingeSounds;
     QString m_selected,m_hovered;
     State m_state=State::Idle;
     bool m_pullingOut=false;

@@ -38,6 +38,8 @@ public:
     [[nodiscard]] QList<qint64> matchingOriginalCoverWorkIds(
         const WorkSearch &search, const std::function<bool(const QString &, const QString &)> &matches,
         QString *errorMessage = nullptr) const;
+    [[nodiscard]] QList<qint64> workIdsWithoutAlternateCoverBefore(
+        const QString &releaseDate, QString *errorMessage = nullptr) const;
     [[nodiscard]] std::optional<int> count(const WorkSearch &search,
                                            QString *errorMessage = nullptr) const;
     [[nodiscard]] bool existsSerial(const QString &serialNumber,
@@ -76,10 +78,13 @@ public:
                                       QStringList *removedFanartFiles = nullptr);
     bool updateCustomCover(const Work &expected, const QString &path,
                            QString *errorMessage = nullptr);
+    [[nodiscard]] std::optional<bool> hasCoverReference(const QStringList &paths,
+                                                       QString *errorMessage = nullptr) const;
     bool updateDetails(const Work &work, QString *errorMessage = nullptr);
     bool updateComplete(const Work &work, const QList<qint64> &actressIds,
                         const QList<qint64> &actorIds, const QList<qint64> &tagIds,
-                        QString *errorMessage = nullptr);
+                        QString *errorMessage = nullptr, const QString &expectedSerial = {},
+                        const QString &privateDatabasePath = {});
 
 private:
     QSqlDatabase m_database;

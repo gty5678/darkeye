@@ -16,7 +16,6 @@ public:
 
 private:
     void buildEditorActions() override;
-    void chooseRedirectTarget();
 
     QString m_navConfigFile;
 };

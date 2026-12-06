@@ -30,6 +30,7 @@ public:
                           const QString &coverDirectory,
                           const QString &fanartDirectory, QWidget *parent = nullptr);
     void bindTheme(ThemeService &themes);
+    void scrollByStep(int direction);
     void setWorks(const QList<WorkSummary> &works, bool preserveView = false);
     bool openWork(qint64 workId);
     void refreshCurrentFavorite();
@@ -126,7 +127,8 @@ private:
     [[nodiscard]] qreal initialCameraX() const;
     void updateSelection();
     void updateActions();
-    void updateCoverInfo();
+    void updateCoverInfo(int width, int maxHeight);
+    QWidget *createCoverContent(int textWidth);
     void layoutOverlays();
     void layoutWorkNavigation(const QPoint &offset);
     void recordOpenedWork();
@@ -171,13 +173,12 @@ private:
     bool m_rightDragged = false;
     QLabel *m_sceneError = nullptr;
     QScrollArea *m_coverInfo = nullptr;
-    QWidget *m_coverContent = nullptr;
     QWidget *m_coverActions = nullptr;
     QToolButton *m_coverFavorite = nullptr;
     QToolButton *m_previousWork = nullptr;
     QToolButton *m_nextWork = nullptr;
     QByteArray m_coverInfoSignature;
-    int m_coverTextWidth = 320;
+    QSize m_fullWidthCoverSize;
     QString m_title, m_story, m_code, m_releaseDate, m_director, m_studio, m_label, m_series;
     QVariantList m_actresses, m_actors, m_tags;
     qint64 m_makerId = -1, m_labelId = -1, m_seriesId = -1;

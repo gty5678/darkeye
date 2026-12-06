@@ -19,10 +19,53 @@ private slots:
     void transactionRollsBackUnlessCommitted();
     void completeInsertCommitsRelationsAtomically();
     void searchesAndUpdatesWorkDetails();
+    void renamesWorkAndPreservesPrivateLinksThroughDeletion();
     void filtersRelationsAndPaginates();
     void filtersWorksWithLocalVideo();
     void tagOptionsKeepPythonColorOrder();
 };
+
+void WorkRepositoryTest::renamesWorkAndPreservesPrivateLinksThroughDeletion()
+{
+    QTemporaryDir directory;
+    darkeye::SqliteConnection connection, privateConnection;
+    QString error;
+    const auto privatePath = directory.filePath(QStringLiteral("private.db"));
+    QVERIFY(connection.open(directory.filePath(QStringLiteral("public.db")), false, &error));
+    QVERIFY(privateConnection.open(privatePath, false, &error));
+    QVERIFY(darkeye::SchemaManager::initializeEmptyDatabase(connection, darkeye::DatabaseKind::Public, &error));
+    QVERIFY(darkeye::SchemaManager::initializeEmptyDatabase(privateConnection, darkeye::DatabaseKind::Private, &error));
+
+    darkeye::WorkRepository works(connection.database());
+    const auto id = works.insertSerial(QStringLiteral("OLD-001"), &error);
+    QVERIFY(id);
+    QVERIFY(works.insertSerial(QStringLiteral("EXISTING-001"), &error));
+    QSqlQuery record(privateConnection.database());
+    record.prepare(QStringLiteral("INSERT INTO favorite_work(work_id,serial_number) VALUES(?,?)"));
+    record.addBindValue(*id);
+    record.addBindValue(QStringLiteral("OLD-001"));
+    QVERIFY(record.exec());
+    record.finish();
+
+    auto work = *works.findById(*id, &error);
+    const auto oldSerial = work.serialNumber;
+    work.serialNumber = QStringLiteral("EXISTING-001");
+    QVERIFY(!works.updateComplete(work, {}, {}, {}, &error, oldSerial, privatePath));
+    QCOMPARE(works.findById(*id)->serialNumber, oldSerial);
+    work.serialNumber = QStringLiteral("NEW-001");
+    QVERIFY2(works.updateComplete(work, {}, {}, {}, &error, oldSerial, privatePath), qPrintable(error));
+    QCOMPARE(works.findIdBySerial(work.serialNumber), id);
+    QVERIFY(works.updateCustomCover(*works.findById(*id), QStringLiteral("alternate.png"), &error));
+    QVERIFY(works.setDeleted(*id, true, &error));
+    QVERIFY(!works.updateComplete(work, {}, {}, {}, &error));
+    QStringList images;
+    QVERIFY(works.permanentlyRemoveDeletedMany({*id}, &images, &error));
+    QCOMPARE(images, QStringList{QStringLiteral("alternate.png")});
+    QVERIFY(record.exec(QStringLiteral("SELECT work_id,serial_number FROM favorite_work")));
+    QVERIFY(record.next());
+    QCOMPARE(record.value(0).toLongLong(), *id);
+    QCOMPARE(record.value(1).toString(), work.serialNumber);
+}
 
 void WorkRepositoryTest::tagOptionsKeepPythonColorOrder()
 {

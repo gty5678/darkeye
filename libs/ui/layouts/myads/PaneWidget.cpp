@@ -124,6 +124,14 @@ public:
         m_selected = theme.tabSelected;
         m_border = theme.border;
         m_gap = theme.background;
+        m_primary = theme.primary;
+    }
+
+    bool setActivePane(bool active)
+    {
+        if (m_activePane == active) return false;
+        m_activePane = active;
+        return true;
     }
 
     void drawStrip(QPainter &painter, int width) const
@@ -196,13 +204,15 @@ public:
                      const QWidget *widget) const override
     {
         const auto *tab = qstyleoption_cast<const QStyleOptionTab *>(option);
-        if (element == CE_TabBarTabLabel && tab && tab->state.testFlag(State_Selected)) {
+        if (element == CE_TabBarTabLabel && tab && m_activePane && tab->state.testFlag(State_Selected)) {
             painter->save();
             QFont titleFont = painter->font();
             titleFont.setBold(true);
             painter->setFont(titleFont);
 
             QStyleOptionTab label = *tab;
+            label.palette.setColor(QPalette::WindowText, m_primary);
+            label.palette.setColor(QPalette::ButtonText, m_primary);
             label.fontMetrics = painter->fontMetrics();
             const int textWidth = subElementRect(SE_TabBarTabText, &label, widget).width();
             label.text = label.fontMetrics.elidedText(label.text, Qt::ElideRight, textWidth, Qt::TextShowMnemonic);
@@ -244,6 +254,8 @@ private:
     QColor m_selected;
     QColor m_border;
     QColor m_gap;
+    QColor m_primary;
+    bool m_activePane = false;
     QStyleOptionTab::TabPosition m_dragPosition = QStyleOptionTab::OnlyOneTab;
 };
 
@@ -436,6 +448,13 @@ public:
     {
         m_reorderAnimation->finish();
         m_tabStyle->setColors(theme);
+        update();
+    }
+
+    void setActivePane(bool active)
+    {
+        if (!m_tabStyle->setActivePane(active)) return;
+        m_reorderAnimation->finish();
         update();
     }
 
@@ -875,6 +894,11 @@ void PaneWidget::applyTheme(const DockTheme &theme)
     update();
 }
 
+void PaneWidget::setActiveTabEmphasis(bool active)
+{
+    static_cast<DraggableTabBar *>(m_tabBar)->setActivePane(active);
+}
+
 bool PaneWidget::iconOnly() const noexcept { return m_iconOnly; }
 
 void PaneWidget::setIconOnly(bool iconOnly)
@@ -1066,6 +1090,15 @@ bool PaneWidget::setCurrentContentId(const QString &contentId)
     switchContent(index);
     if (isVisible()) emit activationRequested();
     return true;
+}
+
+void PaneWidget::setContentTitle(const QString &contentId, const QString &title)
+{
+    const int index = indexOf(contentId);
+    if (index < 0 || m_titles.value(contentId) == title) return;
+    m_titles.insert(contentId, title);
+    m_tabBar->setTabText(index, m_iconOnly ? QString{} : title);
+    m_tabBar->setTabToolTip(index, title);
 }
 
 void PaneWidget::paintEvent(QPaintEvent *)

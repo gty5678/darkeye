@@ -65,7 +65,7 @@ private slots:
     void closeButtonsFollowSelectionAndHover();
     void tabClickSwitchesPageWhenReleaseLeavesTab();
     void closingTabsKeepsWidthsUntilPointerLeaves();
-    void selectedTabLooksTheSameWhenPaneFocusChanges();
+    void primaryTabTitleFollowsActivePane();
     void draggingTabFollowsPointer();
     void cancelledTabDragReturnsToOriginalPosition_data();
     void cancelledTabDragReturnsToOriginalPosition();
@@ -402,11 +402,18 @@ void MyAdsTest::closingTabsKeepsWidthsUntilPointerLeaves()
     QTRY_VERIFY(bar->tabRect(0).width() > thirdWidth);
 }
 
-void MyAdsTest::selectedTabLooksTheSameWhenPaneFocusChanges()
+void MyAdsTest::primaryTabTitleFollowsActivePane()
 {
-    WorkspaceWidget workspace;
+    DockTheme theme;
+    theme.primary = QColor(QStringLiteral("#aa00dd"));
+    theme.tabFontSize = 19;
+    WorkspaceWidget workspace(nullptr, theme);
     auto *left = workspace.rootPane();
-    QVERIFY(left->addContent("left", "Left tab", new QLabel));
+    auto *nested = new WorkspaceWidget(nullptr, theme);
+    QVERIFY(nested->rootPane()->addContent("nested", "Nested tab", new QLabel));
+    QVERIFY(left->addContent("left", "Left tab", nested));
+    QVERIFY(left->addContent("second", "Second tab", new QLabel));
+    QVERIFY(left->setCurrentContentId("left"));
     auto *right = workspace.split(left, Placement::Right);
     QVERIFY(right);
     QVERIFY(right->addContent("right", "Right tab", new QLabel));
@@ -419,13 +426,33 @@ void MyAdsTest::selectedTabLooksTheSameWhenPaneFocusChanges()
     auto *rightBar = right->findChild<QTabBar *>();
     QVERIFY(leftBar);
     QVERIFY(rightBar);
+    auto *nestedBar = nested->rootPane()->findChild<QTabBar *>();
+    QVERIFY(nestedBar);
+    const auto hasPrimaryTitle = [&theme](QTabBar *bar, int index) {
+        const auto image = bar->grab(bar->tabRect(index)).toImage();
+        for (int y = 0; y < image.height(); ++y)
+            for (int x = 0; x < image.width(); ++x)
+                if (image.pixelColor(x, y) == theme.primary) return true;
+        return false;
+    };
 
     right->focusTabBar();
     QTRY_VERIFY(rightBar->hasFocus());
-    const QImage unfocused = leftBar->grab().toImage();
+    QVERIFY(hasPrimaryTitle(rightBar, 0));
+    QVERIFY(!hasPrimaryTitle(leftBar, 0));
     left->focusTabBar();
     QTRY_VERIFY(leftBar->hasFocus());
-    QCOMPARE(leftBar->grab().toImage(), unfocused);
+    QVERIFY(hasPrimaryTitle(leftBar, 0));
+    QVERIFY(!hasPrimaryTitle(leftBar, 1));
+    QVERIFY(!hasPrimaryTitle(rightBar, 0));
+    nested->rootPane()->focusTabBar();
+    QTRY_VERIFY(nestedBar->hasFocus());
+    QVERIFY(hasPrimaryTitle(leftBar, 0));
+    QVERIFY(!hasPrimaryTitle(nestedBar, 0));
+
+    QVERIFY(left->setCurrentContentId("second"));
+    QVERIFY(!hasPrimaryTitle(leftBar, 0));
+    QVERIFY(hasPrimaryTitle(leftBar, 1));
 }
 
 void MyAdsTest::draggingTabFollowsPointer()

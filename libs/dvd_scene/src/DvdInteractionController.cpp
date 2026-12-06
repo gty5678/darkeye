@@ -29,7 +29,7 @@ bool DvdInteractionController::select(const QString &id,const Camera &,double no
         close(previous->second,now);
         m_animator.animateTo(m_scene,previous->second.root,previous->second.home,now,0.5);
     }
-    hover({},now);
+    if(m_hovered!=id) hover({},now);
     m_selected=id;
     m_waitingForClose=false;
     m_inserting=false;
@@ -46,15 +46,16 @@ bool DvdInteractionController::select(const QString &id,const Camera &,double no
 
 void DvdInteractionController::close(DvdCaseInstance &instance,double now,double duration)
 {
-    const bool wasOpen=instance.expanded;
+    const bool needsCloseSound=instance.expanded || m_hingeSounds.contains(instance.front);
     instance.expanded=false;
     instance.backFolded=false;
-    animateHinges(instance,now,duration);
-    if(wasOpen && m_playSound) m_playSound(Sound::Close);
+    animateHinges(instance,now,duration,needsCloseSound?std::optional{Sound::Close}:std::nullopt);
 }
 
-void DvdInteractionController::animateHinges(DvdCaseInstance &instance,double now,double duration)
+void DvdInteractionController::animateHinges(DvdCaseInstance &instance,double now,double duration,
+                                             std::optional<Sound> sound)
 {
+    m_hingeSounds.erase(instance.front);
     const auto openRotation=QQuaternion::fromAxisAndAngle(0,1,0,-90);
     // Use exact zero for the half-turn so interpolation consistently swings
     // the right panel toward the viewer before it settles over the left.
@@ -71,7 +72,9 @@ void DvdInteractionController::animateHinges(DvdCaseInstance &instance,double no
                 // the front stays facing the viewer on the left.
                 transform.rotation=openRotation;
             }
-            m_animator.animateTo(m_scene,id,transform,now,duration);
+            if(m_animator.animateTo(m_scene,id,transform,now,duration)
+                && id==instance.front && sound && m_playSound)
+                m_hingeSounds.emplace(id,*sound);
         }
     }
     // Retargeting can sample an in-flight track before the next frame.
@@ -114,7 +117,7 @@ void DvdInteractionController::returnToShelf(double now,float closeSpeed)
     const bool closing=it->second.expanded || it->second.backFolded
         || m_animator.active(it->second.back) || m_animator.active(it->second.spine)
         || m_animator.active(it->second.front);
-    m_animator.advance(m_scene,now);
+    advanceAnimations(now);
     m_animator.cancel(it->second.root);
     m_inserting=false;
     if(closing) {
@@ -141,8 +144,7 @@ void DvdInteractionController::toggleOpen(double now)
         instance.expanded=true;
         instance.backFolded=false;
         if(instance.disc) m_scene.setVisible(instance.disc,true);
-        animateHinges(instance,now,0.5);
-        if(m_playSound) m_playSound(Sound::Open);
+        animateHinges(instance,now,0.5,Sound::Open);
     }
 }
 
@@ -153,8 +155,7 @@ void DvdInteractionController::closeToBack(double now)
     auto &instance=it->second;
     instance.expanded=false;
     instance.backFolded=true;
-    animateHinges(instance,now,0.5);
-    if(m_playSound) m_playSound(Sound::Close);
+    animateHinges(instance,now,0.5,Sound::Close);
 }
 
 Transform DvdInteractionController::shelfPose(const DvdCaseInstance &instance) const
@@ -179,21 +180,35 @@ void DvdInteractionController::setDiscHasLocalVideo(DvdCaseInstance &instance,bo
 void DvdInteractionController::hover(const QString &id,double now)
 {
     if(id==m_hovered) return;
-    if(auto previous=m_cases.find(m_hovered);previous!=m_cases.end() && previous->first!=m_selected)
-        m_animator.animateTo(m_scene,previous->second.root,previous->second.home,now,0.2);
+    if(auto previous=m_cases.find(m_hovered);previous!=m_cases.end() && previous->first!=m_selected) {
+        if(m_animator.animateTo(m_scene,previous->second.root,previous->second.home,now,0.2) && m_playSound)
+            m_playSound(Sound::HoverIn);
+    }
     m_hovered=id;
     if(auto current=m_cases.find(id);current!=m_cases.end() && current->first!=m_selected) {
-        m_animator.animateTo(m_scene,current->second.root,shelfPose(current->second),now,0.2);
+        if(m_animator.animateTo(m_scene,current->second.root,shelfPose(current->second),now,0.2) && m_playSound)
+            m_playSound(Sound::HoverOut);
     }
+}
+
+std::vector<NodeId> DvdInteractionController::advanceAnimations(double now)
+{
+    auto finished=m_animator.advance(m_scene,now);
+    for(const auto id:finished) {
+        if(const auto sound=m_hingeSounds.extract(id);!sound.empty())
+            m_playSound(sound.mapped());
+    }
+    std::erase_if(m_hingeSounds,[this](const auto &cue) { return !m_scene.node(cue.first); });
+    return finished;
 }
 
 void DvdInteractionController::advance(const Camera &camera,double now)
 {
-    auto finished=m_animator.advance(m_scene,now);
+    auto finished=advanceAnimations(now);
     const auto it=m_cases.find(m_selected);
     if(m_waitingForClose && it!=m_cases.end() && now>=m_closeDeadline) {
         beginReturn(it->second,m_closeDeadline);
-        const auto returned=m_animator.advance(m_scene,now);
+        const auto returned=advanceAnimations(now);
         finished.insert(finished.end(),returned.begin(),returned.end());
     }
     if(m_state==State::Returning && !m_waitingForClose && !m_inserting
@@ -201,7 +216,8 @@ void DvdInteractionController::advance(const Camera &camera,double now)
         // Finish rotation/alignment outside the shelf, then slide straight in.
         m_inserting=true;
         m_animator.animateTo(m_scene,it->second.root,it->second.home,m_alignmentDeadline,0.18);
-        const auto inserted=m_animator.advance(m_scene,now);
+        if(m_playSound) m_playSound(Sound::Insert);
+        const auto inserted=advanceAnimations(now);
         finished.insert(finished.end(),inserted.begin(),inserted.end());
     }
     if(it!=m_cases.end() && std::find(finished.begin(),finished.end(),it->second.root)!=finished.end()) {
@@ -232,6 +248,7 @@ void DvdInteractionController::followCamera(const Camera &camera)
 void DvdInteractionController::reset()
 {
     m_animator.clear();
+    m_hingeSounds.clear();
     m_selected.clear();
     m_hovered.clear();
     m_state=State::Idle;

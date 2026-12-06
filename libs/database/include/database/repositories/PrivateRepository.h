@@ -42,6 +42,7 @@ public:
     [[nodiscard]] QMap<QDate, int> dailyCounts(int year, PersonalRecordKind kind,
                                                QString *errorMessage = nullptr) const;
     [[nodiscard]] QList<qint64> favoriteWorkIds(QString *errorMessage = nullptr) const;
+    [[nodiscard]] QList<qint64> referencedWorkIds(QString *errorMessage = nullptr) const;
     [[nodiscard]] QList<qint64> favoriteActressIds(QString *errorMessage = nullptr) const;
     [[nodiscard]] QList<qint64> masturbationWorkIds(QString *errorMessage = nullptr) const;
     [[nodiscard]] QList<qint64> favoriteUnwatchedWorkIds(QString *errorMessage = nullptr) const;

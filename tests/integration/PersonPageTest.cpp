@@ -14,6 +14,7 @@
 #include "darkeye_ui/components/Charts.h"
 #include "darkeye_ui/components/CollapsibleSection.h"
 #include "darkeye_ui/components/HeartLabel.h"
+#include "darkeye_ui/components/IconButton.h"
 #include "darkeye_ui/components/LazyScrollArea.h"
 #include "darkeye_ui/components/OctImage.h"
 #include "ui/components/ImageDropWidget.h"
@@ -79,6 +80,7 @@ private slots:
     void pageSwitchDoesNotFocusNameFilter_data();
     void pageSwitchDoesNotFocusNameFilter();
     void filtersActressesAndRespectsFavoriteScope();
+    void sortsPeopleByPrivateWorkCount();
     void filterBarsShareGeometry();
     void actressDetailDatesAlign();
     void actressDetailUsesLocalizedName();
@@ -86,7 +88,8 @@ private slots:
     void detailAndEditorCompletePersonRoundTrip();
     void editorDeletesUnlinkedPersonAndAvatar_data();
     void editorDeletesUnlinkedPersonAndAvatar();
-    void actorEditorRedirectsNamesWorksAndAvatar();
+    void editorRedirectsNamesWorksAndAvatar_data();
+    void editorRedirectsNamesWorksAndAvatar();
     void editorLayoutsPersistSeparately();
     void actorEditorOpensCustomExternalLinks();
     void editorTranslatesNamesForInterfaceLanguage_data();
@@ -185,18 +188,34 @@ void PersonPageTest::editorDeletesUnlinkedPersonAndAvatar()
     QVERIFY(!QFileInfo::exists(avatarPath));
 }
 
-void PersonPageTest::actorEditorRedirectsNamesWorksAndAvatar()
+void PersonPageTest::editorRedirectsNamesWorksAndAvatar_data()
 {
-    constexpr auto kind = darkeye::PersonKind::Actor;
+    QTest::addColumn<bool>("actress");
+    QTest::newRow("actor") << false;
+    QTest::newRow("actress") << true;
+}
+
+void PersonPageTest::editorRedirectsNamesWorksAndAvatar()
+{
+    QFETCH(bool, actress);
+    const auto kind = actress ? darkeye::PersonKind::Actress : darkeye::PersonKind::Actor;
+    const QString prefix = actress ? QStringLiteral("Actress") : QStringLiteral("Actor");
     QTemporaryDir data;
     QVERIFY(data.isValid());
     darkeye::SqliteConnection connection;
     QVERIFY(connection.open(data.filePath(QStringLiteral("public.db")), false));
     QVERIFY(darkeye::SchemaManager::initializeEmptyDatabase(connection, darkeye::DatabaseKind::Public));
+    const QString privatePath = data.filePath(QStringLiteral("private.db"));
+    darkeye::SqliteConnection privateConnection;
+    QVERIFY(privateConnection.open(privatePath, false));
+    QVERIFY(darkeye::SchemaManager::initializeEmptyDatabase(privateConnection, darkeye::DatabaseKind::Private));
+    darkeye::PrivateRepository favorites(privateConnection.database());
     darkeye::PersonRepository people(connection.database());
     const auto source = people.create(kind, QStringLiteral("原男优"), {});
     const auto target = people.create(kind, QStringLiteral("保留男优"), {});
     QVERIFY(source && target);
+    if (actress)
+        QVERIFY(favorites.addFavoriteActress(*source, QStringLiteral("原男优")));
     auto sourceDetails = people.findDetails(kind, *source);
     auto targetDetails = people.findDetails(kind, *target);
     QVERIFY(sourceDetails && targetDetails);
@@ -218,33 +237,53 @@ void PersonPageTest::actorEditorRedirectsNamesWorksAndAvatar()
     darkeye::WorkRepository works(connection.database());
     darkeye::Work work;
     work.serialNumber = QStringLiteral("ACTOR-SOURCE-001");
-    const auto sourceWork = works.insertComplete(work, {}, {*source}, {});
+    const auto insertWork = [&](const QList<qint64> &cast) {
+        const QList<qint64> empty;
+        return works.insertComplete(work, actress ? cast : empty, actress ? empty : cast, {});
+    };
+    const auto sourceWork = insertWork({*source});
     work.serialNumber = QStringLiteral("ACTOR-SHARED-001");
-    const auto sharedWork = works.insertComplete(work, {}, {*target, *source}, {});
+    const auto sharedWork = insertWork({*target, *source});
     QVERIFY(sourceWork && sharedWork);
 
     darkeye::ThemeService themes(*qApp);
-    darkeye::ModifyActorPage editor(connection.database(), themes, data.path());
-    darkeye::ModifyActorPage retainedEditor(connection.database(), themes, data.path());
+    darkeye::ModifyActorPage actorEditor(connection.database(), themes, data.path());
+    darkeye::ModifyActorPage retainedActor(connection.database(), themes, data.path());
+    darkeye::ModifyActressPage actressEditor(connection.database(), themes, data.path(), nullptr, {}, {}, privatePath);
+    darkeye::ModifyActressPage retainedActress(connection.database(), themes, data.path());
+    auto &editor = actress ? static_cast<darkeye::PersonEditorPage &>(actressEditor) : actorEditor;
+    auto &retainedEditor = actress ? static_cast<darkeye::PersonEditorPage &>(retainedActress) : retainedActor;
     QVERIFY(editor.loadPerson(kind, *source));
     QVERIFY(retainedEditor.loadPerson(kind, *target));
     auto *retainedNotes = retainedEditor.findChild<darkeye::WikiTextEdit *>();
     QVERIFY(retainedNotes);
     retainedNotes->setPlainText(QStringLiteral("保留编辑器中的未提交备注"));
-    connect(&editor, &darkeye::PersonEditorPage::actorRedirected, &retainedEditor,
-            [&retainedEditor](qint64, qint64 targetId) { retainedEditor.refreshRedirectedActor(targetId); });
+    connect(&editor, &darkeye::PersonEditorPage::personRedirected, &retainedEditor,
+            [&retainedEditor](darkeye::PersonKind kind, qint64, qint64 targetId) {
+                retainedEditor.refreshRedirectedPerson(kind, targetId);
+            });
     const auto buttons = editor.findChildren<QPushButton *>();
-    const auto redirect = std::find_if(buttons.cbegin(), buttons.cend(), [](QPushButton *button) {
-        return button->property("testId") == QStringLiteral("ActorRedirectButton");
-    });
-    QVERIFY(redirect != buttons.cend());
-    QSignalSpy redirected(&editor, &darkeye::PersonEditorPage::actorRedirected);
+    const auto findButton = [&](const QString &id) -> QPushButton * {
+        const auto match = std::find_if(buttons.cbegin(), buttons.cend(), [&id](QPushButton *button) {
+            return button->property("testId") == id;
+        });
+        return match == buttons.cend() ? nullptr : *match;
+    };
+    const auto *cancel = findButton(QStringLiteral("PersonCancelButton"));
+    QVERIFY(cancel && cancel->isHidden());
+    const auto *remove = qobject_cast<darkeye::IconButton *>(findButton(prefix + QStringLiteral("DeleteButton")));
+    QVERIFY(remove);
+    QCOMPARE(remove->iconName(), QStringLiteral("trash_2"));
+    auto *redirect = qobject_cast<darkeye::IconButton *>(findButton(prefix + QStringLiteral("RedirectButton")));
+    QVERIFY(redirect);
+    QCOMPARE(redirect->iconName(), QStringLiteral("merge"));
+    QSignalSpy redirected(&editor, &darkeye::PersonEditorPage::personRedirected);
     const auto chooseTarget = [&](bool confirm) {
         QTimer::singleShot(0, &editor, [&, confirm] {
-            auto *dialog = editor.findChild<QDialog *>(QStringLiteral("ActorRedirectDialog"));
+            auto *dialog = editor.findChild<QDialog *>(prefix + QStringLiteral("RedirectDialog"));
             QVERIFY(dialog);
             auto rejectOnFailure = qScopeGuard([dialog] { dialog->reject(); });
-            auto *picker = dialog->findChild<QComboBox *>(QStringLiteral("ActorRedirectTarget"));
+            auto *picker = dialog->findChild<QComboBox *>(prefix + QStringLiteral("RedirectTarget"));
             auto *actions = dialog->findChild<QDialogButtonBox *>();
             QVERIFY(picker && actions);
             QVERIFY(picker->findData(*source) < 0);
@@ -256,14 +295,14 @@ void PersonPageTest::actorEditorRedirectsNamesWorksAndAvatar()
             actions->button(confirm ? QDialogButtonBox::Ok : QDialogButtonBox::Cancel)->click();
             rejectOnFailure.dismiss();
         });
-        (*redirect)->click();
+        redirect->click();
     };
     chooseTarget(false);
     QCOMPARE(redirected.count(), 0);
     QVERIFY(people.findDetails(kind, *source));
     chooseTarget(true);
     QCOMPARE(redirected.count(), 1);
-    QCOMPARE(redirected.first(), (QList<QVariant>{*source, *target}));
+    QCOMPARE(redirected.first(), (QList<QVariant>{QVariant::fromValue(kind), *source, *target}));
     QVERIFY(!people.findDetails(kind, *source));
     const auto merged = people.findDetails(kind, *target);
     QVERIFY(merged);
@@ -280,8 +319,14 @@ void PersonPageTest::actorEditorRedirectsNamesWorksAndAvatar()
     {
         const auto details = works.findDetailsById(workId);
         QVERIFY(details);
-        QCOMPARE(details->actors.size(), 1);
-        QCOMPARE(details->actors.first().id, *target);
+        const auto &cast = actress ? details->actresses : details->actors;
+        QCOMPARE(cast.size(), 1);
+        QCOMPARE(cast.first().id, *target);
+    }
+    if (actress)
+    {
+        QVERIFY(!favorites.isFavoriteActress(*source));
+        QVERIFY(favorites.isFavoriteActress(*target));
     }
     QCOMPARE(retainedNotes->toPlainText(), QStringLiteral("保留编辑器中的未提交备注"));
     QVERIFY(retainedEditor.savePerson());
@@ -298,6 +343,11 @@ void PersonPageTest::actorEditorOpensCustomExternalLinks()
     QVERIFY(connection.open(data.filePath(QStringLiteral("public.db")), false));
     QVERIFY(darkeye::SchemaManager::initializeEmptyDatabase(connection, darkeye::DatabaseKind::Public));
     const auto kind = darkeye::PersonKind::Actor;
+    const QString privatePath = data.filePath(QStringLiteral("private.db"));
+    darkeye::SqliteConnection privateConnection;
+    QVERIFY(privateConnection.open(privatePath, false));
+    QVERIFY(darkeye::SchemaManager::initializeEmptyDatabase(privateConnection, darkeye::DatabaseKind::Private));
+    darkeye::PrivateRepository favorites(privateConnection.database());
     darkeye::PersonRepository people(connection.database());
     const auto id = people.create(kind, QStringLiteral("中文名"), QStringLiteral("日本語の名前"));
     QVERIFY(id);
@@ -410,6 +460,11 @@ void PersonPageTest::editorTranslatesNamesForInterfaceLanguage()
     darkeye::SqliteConnection connection;
     QVERIFY(connection.open(data.filePath(QStringLiteral("public.db")), false));
     QVERIFY(darkeye::SchemaManager::initializeEmptyDatabase(connection, darkeye::DatabaseKind::Public));
+    const QString privatePath = data.filePath(QStringLiteral("private.db"));
+    darkeye::SqliteConnection privateConnection;
+    QVERIFY(privateConnection.open(privatePath, false));
+    QVERIFY(darkeye::SchemaManager::initializeEmptyDatabase(privateConnection, darkeye::DatabaseKind::Private));
+    darkeye::PrivateRepository favorites(privateConnection.database());
     darkeye::PersonRepository people(connection.database());
     const auto kind = actress ? darkeye::PersonKind::Actress : darkeye::PersonKind::Actor;
     const auto id = people.create(kind, QStringLiteral("已有中文名"), QStringLiteral("メイン"));
@@ -1173,6 +1228,84 @@ void PersonPageTest::actressTimelineZoomKeepsPointerAnchor()
     const int maximumAnchor = visibleX();
     zoom(120);
     QVERIFY(qAbs(visibleX() - maximumAnchor) <= 2);
+}
+
+void PersonPageTest::sortsPeopleByPrivateWorkCount()
+{
+    using darkeye::PersonKind;
+    using darkeye::PersonSortOrder;
+    QTemporaryDir data;
+    QVERIFY(data.isValid());
+    darkeye::SqliteConnection publicConnection;
+    darkeye::SqliteConnection privateConnection;
+    QVERIFY(publicConnection.open(data.filePath(QStringLiteral("public.db")), false));
+    QVERIFY(privateConnection.open(data.filePath(QStringLiteral("private.db")), false));
+    QVERIFY(darkeye::SchemaManager::initializeEmptyDatabase(publicConnection, darkeye::DatabaseKind::Public));
+    QVERIFY(darkeye::SchemaManager::initializeEmptyDatabase(privateConnection, darkeye::DatabaseKind::Private));
+
+    darkeye::PersonRepository people(publicConnection.database());
+    darkeye::WorkRepository works(publicConnection.database());
+    darkeye::PrivateRepository privateData(privateConnection.database());
+    darkeye::PersonQueryService queries(publicConnection.database(), privateConnection.database());
+    darkeye::ThemeService themes(*qApp);
+    QString error;
+    for (const auto kind : {PersonKind::Actress, PersonKind::Actor}) {
+        const auto zero = people.create(kind, QStringLiteral("Count zero"), {});
+        const auto one = people.create(kind, QStringLiteral("Count one"), {});
+        const auto two = people.create(kind, QStringLiteral("Count two"), {});
+        QVERIFY(zero && one && two);
+        const auto insert = [&](const QString &suffix, qint64 personId) {
+            darkeye::Work work;
+            work.serialNumber = (kind == PersonKind::Actress ? QStringLiteral("WA-") : QStringLiteral("MA-")) + suffix;
+            const QList<qint64> ids{personId};
+            return works.insertComplete(work, kind == PersonKind::Actress ? ids : QList<qint64>{},
+                                        kind == PersonKind::Actor ? ids : QList<qint64>{}, {}, &error);
+        };
+        const auto publicOnly = insert(QStringLiteral("001"), *zero);
+        const auto favoriteAndWatched = insert(QStringLiteral("002"), *one);
+        const auto favorite = insert(QStringLiteral("003"), *two);
+        const auto watched = insert(QStringLiteral("004"), *two);
+        const auto deleted = insert(QStringLiteral("005"), *one);
+        QVERIFY2(publicOnly && favoriteAndWatched && favorite && watched && deleted, qPrintable(error));
+        QVERIFY(works.setDeleted(*deleted, true));
+        const QString prefix = kind == PersonKind::Actress ? QStringLiteral("WA-") : QStringLiteral("MA-");
+        QVERIFY(privateData.addFavoriteWork(*favoriteAndWatched, prefix + QStringLiteral("002")));
+        QVERIFY(privateData.addFavoriteWork(*favorite, prefix + QStringLiteral("003")));
+        QVERIFY(privateData.addFavoriteWork(*deleted, prefix + QStringLiteral("005")));
+        const QString timestamp = QStringLiteral("2026-12-01 12:00:00");
+        QVERIFY(privateData.addMasturbationRecord(*favoriteAndWatched, prefix + QStringLiteral("002"),
+                                                  timestamp, {}, 3, {}));
+        QVERIFY(privateData.addMasturbationRecord(*watched, prefix + QStringLiteral("004"),
+                                                  timestamp, {}, 3, {}));
+
+        darkeye::PersonPage page(kind, publicConnection.database(), privateConnection.database(), themes);
+        page.initialize();
+        const auto combos = page.findChildren<QComboBox *>();
+        const auto sort = std::find_if(combos.cbegin(), combos.cend(), [](const QComboBox *combo) {
+            return combo->findData(static_cast<int>(PersonSortOrder::PrivateWorkCountDescending)) >= 0;
+        });
+        QVERIFY(sort != combos.cend());
+        QVERIFY((*sort)->findData(static_cast<int>(PersonSortOrder::PrivateWorkCountAscending)) >= 0);
+
+        darkeye::PersonQuery query;
+        query.filters.kind = kind;
+        query.filters.name = QStringLiteral("Count");
+        for (const auto order : {PersonSortOrder::PrivateWorkCountDescending,
+                                 PersonSortOrder::PrivateWorkCountAscending}) {
+            query.filters.sortOrder = order;
+            const auto resolved = queries.resolve(query, error);
+            QVERIFY2(resolved, qPrintable(error));
+            const auto first = queries.page(*resolved, 2, 0, &error);
+            const auto second = queries.page(*resolved, 2, 2, &error);
+            QCOMPARE(first.size(), 2);
+            QCOMPARE(second.size(), 1);
+            const bool ascending = order == PersonSortOrder::PrivateWorkCountAscending;
+            QCOMPARE(first[0].id, ascending ? *zero : *two);
+            QCOMPARE(first[1].id, *one);
+            QCOMPARE(second[0].id, ascending ? *two : *zero);
+            QCOMPARE(queries.count(*resolved), std::optional<int>{3});
+        }
+    }
 }
 
 void PersonPageTest::filtersActressesAndRespectsFavoriteScope()

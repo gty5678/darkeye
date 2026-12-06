@@ -256,6 +256,14 @@ QList<qint64> PrivateRepository::favoriteActressIds(QString *errorMessage) const
                         errorMessage);
 }
 
+QList<qint64> PrivateRepository::referencedWorkIds(QString *errorMessage) const
+{
+    return queryWorkIds(
+        QStringLiteral("SELECT work_id FROM favorite_work WHERE work_id IS NOT NULL "
+                       "UNION SELECT work_id FROM masturbation WHERE work_id IS NOT NULL"),
+        errorMessage);
+}
+
 QList<qint64> PrivateRepository::masturbationWorkIds(QString *errorMessage) const
 {
     return queryWorkIds(QStringLiteral("SELECT DISTINCT work_id FROM "

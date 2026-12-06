@@ -29,12 +29,16 @@ public:
 signals:
     void recordsChanged();
 
+protected:
+    void closeEvent(QCloseEvent *event) override;
+
 private:
     void lazyLoad() override;
     void loadTable(const QString &tableName);
     void addRow();
     void deleteSelectedRows();
-    void saveChanges();
+    bool saveChanges();
+    bool confirmPendingChanges();
     void revertChanges();
     void exportCsv();
 

@@ -490,6 +490,23 @@ void WorkPageTest::loadsOneDatabasePageAtATime()
     QTRY_COMPARE(lazyArea->itemCount(), 7);
     QVERIFY(scrollBar->maximum() > 0);
     QCOMPARE(scrollBar->value(), 0);
+
+    auto *status = lazyArea->findChild<QLabel *>(QStringLiteral("LazyScrollLoadStatus"));
+    QVERIFY(status);
+    serialFilter->setText(QStringLiteral("NO-SUCH-WORK"));
+    QTRY_VERIFY(status->isVisible() && lazyArea->reachedEnd() && !lazyArea->loading());
+    QCOMPARE(lazyArea->itemCount(), 0);
+    const auto statusIsCentered = [&] {
+        const QPoint offset = status->geometry().center() - lazyArea->viewport()->rect().center();
+        return qAbs(offset.x()) <= 1 && qAbs(offset.y()) <= 1;
+    };
+    QTRY_VERIFY(statusIsCentered());
+    page.resize(620, 480);
+    QTRY_VERIFY(statusIsCentered());
+
+    serialFilter->setText(QStringLiteral("PAGE-076"));
+    QTRY_COMPARE(lazyArea->itemCount(), 1);
+    QTRY_VERIFY(!status->isVisible());
 }
 
 void WorkPageTest::filtersByPrivateScope()
@@ -515,8 +532,12 @@ void WorkPageTest::filtersByPrivateScope()
     darkeye::Work second;
     second.serialNumber = QStringLiteral("SCOPE-002");
     const auto secondId = works.insertComplete(second, {}, {}, {}, &errorMessage);
+    darkeye::Work third;
+    third.serialNumber = QStringLiteral("SCOPE-003");
+    const auto thirdId = works.insertComplete(third, {}, {}, {}, &errorMessage);
     QVERIFY(firstId.has_value());
     QVERIFY(secondId.has_value());
+    QVERIFY(thirdId.has_value());
     darkeye::PrivateRepository privateData(privateConnection.database());
     QVERIFY(privateData.addFavoriteWork(*firstId, first.serialNumber, &errorMessage));
     QVERIFY(privateData.addFavoriteWork(*secondId, second.serialNumber, &errorMessage));
@@ -544,6 +565,13 @@ void WorkPageTest::filtersByPrivateScope()
     QVERIFY(!queries.resolve(query, {temporaryDirectory.filePath("missing.db"), {}}, errorMessage));
     QVERIFY(!errorMessage.isEmpty());
 
+    query.scope = darkeye::WorkQueryScope::NonFavorites;
+    query.filters.includedWorkIds = {*firstId, *thirdId};
+    resolved = queries.resolve(query, context, errorMessage);
+    QVERIFY2(resolved.has_value(), qPrintable(errorMessage));
+    QCOMPARE(queries.count(*resolved), std::optional<int>{1});
+    QCOMPARE(queries.matchingIds(*resolved), std::optional{QSet<qint64>{*thirdId}});
+
     auto *application = qobject_cast<QApplication *>(QCoreApplication::instance());
     QVERIFY(application != nullptr);
     darkeye::ThemeService themeService(*application);
@@ -558,7 +586,7 @@ void WorkPageTest::filtersByPrivateScope()
     page.refresh();
     auto *scope = findWorkControl<QComboBox>(&page, QStringLiteral("WorkScopeSelector"));
     QVERIFY(scope != nullptr);
-    QTRY_COMPARE(page.findChildren<darkeye::WorkCard *>().size(), 2);
+    QTRY_COMPARE(page.findChildren<darkeye::WorkCard *>().size(), 3);
     scope->setCurrentText(QStringLiteral("收藏未观看"));
     QTRY_COMPARE(page.findChildren<darkeye::WorkCard *>().size(), 1);
     auto *serial = page.findChild<darkeye::ClickableLabel *>(
@@ -575,6 +603,13 @@ void WorkPageTest::filtersByPrivateScope()
     serial = page.findChild<darkeye::ClickableLabel *>(QStringLiteral("WorkCardSerialNumber"));
     QVERIFY(serial != nullptr);
     QCOMPARE(serial->text(), QStringLiteral("SCOPE-001"));
+
+    scope->setCurrentText(QStringLiteral("非收藏库范围"));
+    QTRY_COMPARE(page.filteredWorkIds(), QSet<qint64>{*thirdId});
+    auto *serialFilter = findWorkControl<QLineEdit>(&page, QStringLiteral("WorkSerialFilter"));
+    QVERIFY(serialFilter);
+    serialFilter->setText(first.serialNumber);
+    QTRY_VERIFY(page.filteredWorkIds().isEmpty());
 }
 
 void WorkPageTest::filtersByLocalVideoScope()
@@ -1265,8 +1300,8 @@ void WorkPageTest::openWorkEditorPreservesActorRedirectWhenSaving()
     QVERIFY(title);
     title->setPlainText(QStringLiteral("未保存标题"));
 
-    QVERIFY(people.redirectActor(*source, *target));
-    editor.applyActorRedirect(*source, *target);
+    QVERIFY(people.redirectPerson(darkeye::PersonKind::Actor, *source, *target));
+    editor.applyPersonRedirect(darkeye::PersonKind::Actor, *source, *target);
     QCOMPARE(actors->selectedIds(), QList<qint64>{*target});
     QVERIFY(save->isEnabled());
     save->click();

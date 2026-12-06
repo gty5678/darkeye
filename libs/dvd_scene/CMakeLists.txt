@@ -24,6 +24,9 @@ qt_add_resources(darkeye_dvd_scene dvd_scene_defaults
         "${CMAKE_CURRENT_SOURCE_DIR}/../../resources/sounds/dvd-pull.wav"
         "${CMAKE_CURRENT_SOURCE_DIR}/../../resources/sounds/dvd-open.wav"
         "${CMAKE_CURRENT_SOURCE_DIR}/../../resources/sounds/dvd-close.wav"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../../resources/sounds/dvd-insert.wav"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../../resources/sounds/dvd-hover-out.wav"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../../resources/sounds/dvd-hover-in.wav"
         "${dvd_model}")
 target_include_directories(darkeye_dvd_scene PUBLIC
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>")

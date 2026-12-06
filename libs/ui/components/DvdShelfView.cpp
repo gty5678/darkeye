@@ -47,6 +47,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <memory>
 
 namespace darkeye
 {
@@ -205,8 +206,19 @@ DvdShelfView::DvdShelfView(QSqlDatabase database, QSqlDatabase privateDatabase,
         QStringLiteral("chevron_left"), QCoreApplication::translate("Darkeye", "上一部"), -1);
     m_nextWork = navigationButton(QStringLiteral("ShelfNextWork"),
         QStringLiteral("chevron_right"), QCoreApplication::translate("Darkeye", "下一部"), 1);
-    connect(this,&DvdShelfView::expandedWorkMetaChanged,this,&DvdShelfView::updateCoverInfo);
-    connect(this,&DvdShelfView::expandedWorkMetaChanged,this,&DvdShelfView::layoutOverlays);
+    connect(this,&DvdShelfView::expandedWorkMetaChanged,this,[this] {
+        const QVariantList signature{m_title,m_story,m_code,m_releaseDate,m_director,m_studio,
+            m_label,m_series,m_makerId,m_labelId,m_seriesId,m_actresses,m_actors,m_tags};
+        const auto key=QJsonDocument(QJsonArray::fromVariantList(signature)).toJson(QJsonDocument::Compact);
+        if(key!=m_coverInfoSignature) {
+            m_coverInfoSignature=key;
+            const int previousWidth=m_fullWidthCoverSize.width();
+            m_fullWidthCoverSize={};
+            if(!m_scene->isFullyExpanded() || (m_code.isEmpty() && m_title.isEmpty()))
+                updateCoverInfo(previousWidth>0?previousWidth:344,std::max(1,m_scene->height()));
+        }
+        layoutOverlays();
+    });
     connect(m_scene,&dvd_scene::DvdSceneWidget::presentationChanged,this,&DvdShelfView::layoutOverlays);
     m_sceneError = new QLabel(this);
     m_sceneError->setObjectName(QStringLiteral("ShelfSceneError"));
@@ -501,36 +513,30 @@ void DvdShelfView::updateActions()
         m_coverFavorite->iconSize(), {}, m_coverFavorite->devicePixelRatioF()));
     m_coverFavorite->setToolTip(m_favoriteAction->text());
 }
-void DvdShelfView::updateCoverInfo()
+QWidget *DvdShelfView::createCoverContent(int textWidth)
 {
-    QVariantList signature{m_title,m_story,m_code,m_releaseDate,m_director,m_studio,m_label,m_series,
-        m_makerId,m_labelId,m_seriesId,m_coverTextWidth,m_actresses,m_actors,m_tags};
-    const auto key=QJsonDocument(QJsonArray::fromVariantList(signature)).toJson(QJsonDocument::Compact);
-    if(key==m_coverInfoSignature) return;
-    m_coverInfoSignature=key;
-    delete m_coverInfo->takeWidget();
-    m_coverContent=new QWidget;
-    m_coverContent->setObjectName("ShelfCoverContent");
-    m_coverContent->setStyleSheet(QStringLiteral(
+    auto *content=new QWidget(m_coverInfo->viewport());
+    content->setObjectName("ShelfCoverContent");
+    content->setStyleSheet(QStringLiteral(
         "QWidget#ShelfCoverContent, QWidget#ShelfCoverContent QWidget { background:transparent; }"
         "QLabel { color:#263140; background:transparent; border:0; font-size:14px; }"));
-    auto *column=new QVBoxLayout(m_coverContent);
+    auto *column=new QVBoxLayout(content);
     column->setContentsMargins(12,12,12,12); column->setSpacing(8);
     column->setAlignment(Qt::AlignTop);
     auto titleFont=m_coverInfo->font(); titleFont.setPixelSize(18); titleFont.setBold(true);
     auto bodyFont=m_coverInfo->font(); bodyFont.setPixelSize(14); bodyFont.setBold(false);
     const auto label=[&](const QString &text,const QString &name,const QString &color=QStringLiteral("#263140")) {
-        auto *widget=new QLabel(text,m_coverContent);
+        auto *widget=new QLabel(text,content);
         widget->setObjectName(name); widget->setTextFormat(Qt::PlainText);
         widget->setFont(bodyFont);
         widget->setWordWrap(true); widget->setStyleSheet(QStringLiteral("color:%1;").arg(color));
         column->addWidget(widget); return widget;
     };
-    auto *title=label(coverExcerpt(m_title,titleFont,m_coverTextWidth,2),"ShelfCoverTitle","#202938");
+    auto *title=label(coverExcerpt(m_title,titleFont,textWidth,2),"ShelfCoverTitle","#202938");
     title->setFont(titleFont); title->setStyleSheet("color:#202938;font-size:18px;font-weight:bold;");
-    if(!m_story.isEmpty()) label(coverExcerpt(m_story,bodyFont,m_coverTextWidth,6),"ShelfCoverStory");
+    if(!m_story.isEmpty()) label(coverExcerpt(m_story,bodyFont,textWidth,6),"ShelfCoverStory");
     const auto button=[&](const QString &text,const QString &name,auto handler,const QString &background=QString()) {
-        auto *widget=new QToolButton(m_coverContent); widget->setText(text); widget->setObjectName(name);
+        auto *widget=new QToolButton(content); widget->setText(text); widget->setObjectName(name);
         widget->setFont(bodyFont);
         widget->setToolTip(text);
         const QString &fill=background;
@@ -542,21 +548,21 @@ void DvdShelfView::updateCoverInfo()
         // Reserve the chip border in both states so hovering cannot elide the text.
         const int padding=fill.isEmpty()?0:6;
         widget->setFixedHeight(qCeil(metrics.height())+padding);
-        widget->setFixedWidth(std::min(m_coverTextWidth,qCeil(metrics.horizontalAdvance(text))+(fill.isEmpty()?0:12)));
+        widget->setFixedWidth(std::min(textWidth,qCeil(metrics.horizontalAdvance(text))+(fill.isEmpty()?0:12)));
         connect(widget,&QToolButton::clicked,this,handler); return widget;
     };
     const auto row=[&](const QString &prefix,QToolButton *value) {
         auto *line=new QHBoxLayout; line->setSpacing(4); line->setContentsMargins(0,0,0,0);
-        auto *caption=new QLabel(prefix,m_coverContent); caption->setStyleSheet("color:#687080;");
+        auto *caption=new QLabel(prefix,content); caption->setStyleSheet("color:#687080;");
         caption->setFont(bodyFont);
-        value->setFixedWidth(std::min(value->width(),std::max(24,m_coverTextWidth-caption->sizeHint().width()-4)));
+        value->setFixedWidth(std::min(value->width(),std::max(24,textWidth-caption->sizeHint().width()-4)));
         line->addWidget(caption); line->addWidget(value); line->addStretch(); column->addLayout(line);
     };
     if(!m_code.isEmpty()) row(QCoreApplication::translate("Darkeye", "番号: "),button(m_code,"ShelfCode",[this]{copy_to_clipboard(m_code);}));
     if(!m_releaseDate.isEmpty()) label(QCoreApplication::translate("Darkeye", "发布日期: ")+m_releaseDate,"ShelfReleaseDate","#687080");
     const auto people=[&](const QVariantList &list,const QString &kind,const QString &caption,const QString &idKey,const QString &nameKey) {
         if(list.isEmpty()) return;
-        auto *section=new QWidget(m_coverContent); auto *stack=new QVBoxLayout(section);
+        auto *section=new QWidget(content); auto *stack=new QVBoxLayout(section);
         stack->setContentsMargins(0,0,0,0); stack->setSpacing(4);
         auto *heading=new QLabel(caption,section); heading->setStyleSheet("color:#687080;"); stack->addWidget(heading);
         auto *chips=new QWidget(section); auto *flow=new FlowLayout(chips,0,4);
@@ -588,7 +594,34 @@ void DvdShelfView::updateCoverInfo()
     reference(QCoreApplication::translate("Darkeye", "厂牌: "), m_label, "ShelfLabel", [this] { on_label_clicked(); });
     reference(QCoreApplication::translate("Darkeye", "系列: "), m_series, "ShelfSeries", [this] { on_series_clicked(); });
     people(m_tags,"tag",QCoreApplication::translate("Darkeye", "作品标签"),"tag_id","tag_name");
-    m_coverInfo->setWidget(m_coverContent);
+    return content;
+}
+
+void DvdShelfView::updateCoverInfo(int width, int maxHeight)
+{
+    const auto measureHeight=[](QWidget *content,int contentWidth) {
+        content->ensurePolished();
+        const auto *layout=content->layout();
+        return layout->hasHeightForWidth()
+            ?layout->totalHeightForWidth(contentWidth):layout->sizeHint().height();
+    };
+    // Use a fresh full-width layout for the scrollbar decision. The displayed
+    // layout may already have shortened text and wrapped chips for the gutter.
+    std::unique_ptr<QWidget> content;
+    if(m_fullWidthCoverSize.width()!=width) {
+        content.reset(createCoverContent(std::max(40,width-24)));
+        m_fullWidthCoverSize=QSize(width,measureHeight(content.get(),width));
+    }
+    const bool needsScroll=m_fullWidthCoverSize.height()>maxHeight;
+    const auto policy=needsScroll?Qt::ScrollBarAsNeeded:Qt::ScrollBarAlwaysOff;
+    if(!content && m_coverInfo->verticalScrollBarPolicy()==policy) return;
+    const int contentWidth=width-(needsScroll?8:0);
+    if(needsScroll || !content)
+        content.reset(createCoverContent(std::max(40,contentWidth-24)));
+    const int contentHeight=needsScroll?measureHeight(content.get(),contentWidth):m_fullWidthCoverSize.height();
+    content->resize(contentWidth,contentHeight);
+    m_coverInfo->setVerticalScrollBarPolicy(policy);
+    m_coverInfo->setWidget(content.release());
 }
 void DvdShelfView::layoutOverlays()
 {
@@ -617,34 +650,17 @@ void DvdShelfView::layoutOverlays()
     }
     const int width=int(std::floor(std::min(availableCover.width(),std::clamp(m_scene->height()*0.55,240.0,600.0))));
     const int maxHeight=std::max(1,int(std::floor(availableCover.height())));
-    const int fullTextWidth=std::max(40,width-24);
-    const auto measureHeight=[&](int available) {
-        const auto *contentLayout=m_coverContent->layout();
-        return contentLayout->hasHeightForWidth()
-            ?contentLayout->totalHeightForWidth(available):contentLayout->sizeHint().height();
-    };
-    const bool needsScroll=measureHeight(width)>maxHeight;
-    m_coverInfo->setVerticalScrollBarPolicy(needsScroll?Qt::ScrollBarAsNeeded:Qt::ScrollBarAlwaysOff);
-    const int scrollWidth=needsScroll?8:0;
-    const int textWidth=std::max(40,fullTextWidth-scrollWidth);
-    if(m_coverTextWidth!=textWidth) {
-        m_coverTextWidth=textWidth;
-        updateCoverInfo();
-    }
-    const int naturalHeight=measureHeight(width-scrollWidth);
-    // QScrollArea's automatic sizing can add a scrollbar-width reflow even
-    // when the measured content fits. Use the same explicit width and height.
-    m_coverContent->resize(width-scrollWidth,naturalHeight);
-    const int height=std::min(maxHeight,naturalHeight);
+    updateCoverInfo(width,maxHeight);
+    const int height=std::min(maxHeight,m_coverInfo->widget()->height());
     auto center=m_scene->selectedInfoAnchor().value_or(front->center())+QPointF(offset);
     center.setX(std::clamp(center.x(),availableCover.left()+width*0.5,availableCover.right()-width*0.5));
     center.setY(std::clamp(center.y(),availableCover.top()+height*0.5,availableCover.bottom()-height*0.5));
     m_coverInfo->setGeometry(qRound(center.x()-width*0.5),qRound(center.y()-height*0.5),width,height);
-    m_coverInfo->show(); m_coverInfo->raise();
+    if(m_coverInfo->isHidden()) { m_coverInfo->raise(); m_coverInfo->show(); }
     if(const auto spine=m_scene->selectedSpineCenter()) {
         m_coverActions->move(qRound(spine->x()+offset.x()-m_coverActions->width()*0.5),
                              qRound(spine->y()+offset.y()-m_coverActions->height()*0.5));
-        m_coverActions->show(); m_coverActions->raise();
+        if(m_coverActions->isHidden()) { m_coverActions->raise(); m_coverActions->show(); }
     }
     if(const auto disc=m_scene->selectedDiscCenter())
         set_fanart_strip_layout(disc->x()+offset.x()-width*0.5,
@@ -666,8 +682,8 @@ void DvdShelfView::layoutWorkNavigation(const QPoint &offset)
         const int y = std::clamp(qRound(box.center().y() - buttonSize * 0.5), margin, bottom);
         m_previousWork->move(std::clamp(qRound(box.left()) - gap - buttonSize, margin, right), y);
         m_nextWork->move(std::clamp(qRound(box.right()) + gap, margin, right), y);
-        m_previousWork->raise();
-        m_nextWork->raise();
+        if(m_previousWork->isHidden()) m_previousWork->raise();
+        if(m_nextWork->isHidden()) m_nextWork->raise();
     }
     m_previousWork->setVisible(visible);
     m_nextWork->setVisible(visible);
@@ -1043,7 +1059,7 @@ void DvdShelfView::set_fanart_strip_layout(qreal left, qreal top, qreal width)
     m_fanartTop = top;
     m_fanartWidth = width;
     if (m_fanartStrip == nullptr || m_fanartStrip->entries().isEmpty()) return;
-    m_fanartContainer->show();
+    if(m_fanartContainer->isHidden()) { m_fanartContainer->raise(); m_fanartContainer->show(); }
     updateFanartGeometry(left, top, width);
 }
 
@@ -1056,7 +1072,6 @@ void DvdShelfView::updateFanartGeometry(qreal left, qreal top, qreal width)
     stripWidth = qMin(stripWidth, this->width() - stripLeft);
     const int stripTop = qBound(0, qRound(top), qMax(0, height() - stripHeight));
     m_fanartContainer->setGeometry(stripLeft, stripTop, stripWidth, stripHeight);
-    m_fanartContainer->raise();
 }
 
 void DvdShelfView::persistFanartPreview()
@@ -1090,6 +1105,17 @@ void DvdShelfView::showContextMenu(const QPoint &position)
         menu.addAction(m_scene->renderWidget()->statisticsAction());
         menu.exec(position);
     }
+}
+
+void DvdShelfView::scrollByStep(int direction)
+{
+    auto *bar = m_coverInfo->verticalScrollBar();
+    if (m_coverInfo->isVisible() && bar->minimum() < bar->maximum()) {
+        bar->setValue(bar->value() + direction * 3 * bar->singleStep());
+        return;
+    }
+    m_useInitialCamera = false;
+    m_scene->scrollShelf(direction);
 }
 
 bool DvdShelfView::eventFilter(QObject *object,QEvent *event)

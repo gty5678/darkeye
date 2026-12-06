@@ -4,6 +4,26 @@
 <context>
     <name>Darkeye</name>
     <message>
+        <source>删除超分或自制封面…</source>
+        <translation>초해상도 또는 사용자 제작 표지 삭제…</translation>
+    </message>
+    <message>
+        <source>删除超分或自制封面</source>
+        <translation>초해상도 또는 사용자 제작 표지 삭제</translation>
+    </message>
+    <message>
+        <source>确定删除当前作品的超分或自制封面？</source>
+        <translation>이 작품의 초해상도 또는 사용자 제작 표지를 삭제하시겠습니까?</translation>
+    </message>
+    <message>
+        <source>无法删除封面文件：%1</source>
+        <translation>표지 파일을 삭제할 수 없습니다: %1</translation>
+    </message>
+    <message>
+        <source>已删除超分或自制封面</source>
+        <translation>초해상도 또는 사용자 제작 표지를 삭제했습니다</translation>
+    </message>
+    <message>
         <source>收藏范围仅适用于女优查询</source>
         <translation>즐겨찾기 범위는 여배우 검색에만 적용됩니다</translation>
     </message>
@@ -100,10 +120,6 @@
         <translation>시리즈</translation>
     </message>
     <message>
-        <source>暗之眼 V%1</source>
-        <translation>Darkeye V%1</translation>
-    </message>
-    <message>
         <source>%1 爬虫标签已积压 %2 个，请处理验证页。</source>
         <translation>%1 크롤러 탭 %2개가 대기 중입니다. 인증 페이지를 확인하세요.</translation>
     </message>
@@ -158,10 +174,6 @@
     <message>
         <source>采集任务</source>
         <translation>수집 작업</translation>
-    </message>
-    <message>
-        <source>剧照浏览</source>
-        <translation>스틸컷 둘러보기</translation>
     </message>
     <message>
         <source>女演员详情（跟随切换）</source>
@@ -312,6 +324,18 @@
         <translation>현재 창틀의 이전 탭</translation>
     </message>
     <message>
+        <source>返回上一个激活的标签页</source>
+        <translation>직전에 활성화한 탭으로 돌아가기</translation>
+    </message>
+    <message>
+        <source>浏览页面向下滚动</source>
+        <translation>탐색 페이지 아래로 스크롤</translation>
+    </message>
+    <message>
+        <source>浏览页面向上滚动</source>
+        <translation>탐색 페이지 위로 스크롤</translation>
+    </message>
+    <message>
         <source>切换到下一个窗格</source>
         <translation>다음 창틀로 전환</translation>
     </message>
@@ -394,10 +418,6 @@
     <message>
         <source>搜索 · </source>
         <translation>검색 · </translation>
-    </message>
-    <message>
-        <source> · 剧照</source>
-        <translation> · 스틸컷</translation>
     </message>
     <message>
         <source>编辑 · </source>
@@ -1120,6 +1140,10 @@
         <translation>즐겨찾기 라이브러리</translation>
     </message>
     <message>
+        <source>非收藏库范围</source>
+        <translation>즐겨찾기에 없는 작품</translation>
+    </message>
+    <message>
         <source>收藏未观看</source>
         <translation>시청하지 않은 즐겨찾기</translation>
     </message>
@@ -1150,6 +1174,18 @@
     <message>
         <source>公共库出演次数降序</source>
         <translation>공용 라이브러리 출연 횟수순</translation>
+    </message>
+    <message>
+        <source>公共库出演次数升序</source>
+        <translation>공용 라이브러리 출연 횟수 오름차순</translation>
+    </message>
+    <message>
+        <source>私库出演次数降序</source>
+        <translation>개인 라이브러리 출연 횟수 내림차순</translation>
+    </message>
+    <message>
+        <source>私库出演次数升序</source>
+        <translation>개인 라이브러리 출연 횟수 오름차순</translation>
     </message>
     <message>
         <source>添加逆序</source>
@@ -2096,50 +2132,6 @@
         <translation>자동 저장 실패: %1</translation>
     </message>
     <message>
-        <source>返回作品</source>
-        <translation>작품으로 돌아가기</translation>
-    </message>
-    <message>
-        <source>没有可显示的剧照</source>
-        <translation>표시할 스틸컷이 없습니다</translation>
-    </message>
-    <message>
-        <source>剧照下载失败</source>
-        <translation>스틸컷 다운로드 실패</translation>
-    </message>
-    <message>
-        <source>剧照已下载</source>
-        <translation>스틸컷을 다운로드했습니다</translation>
-    </message>
-    <message>
-        <source>剧照 0 / 0</source>
-        <translation>스틸컷 0 / 0</translation>
-    </message>
-    <message>
-        <source>该作品还没有剧照</source>
-        <translation>이 작품에는 스틸컷이 없습니다</translation>
-    </message>
-    <message>
-        <source>%1 · 剧照 %2 / %3</source>
-        <translation>%1 · 스틸컷 %2 / %3</translation>
-    </message>
-    <message>
-        <source>远程剧照尚未下载</source>
-        <translation>원격 스틸컷을 아직 다운로드하지 않았습니다</translation>
-    </message>
-    <message>
-        <source>正在下载剧照…</source>
-        <translation>스틸컷 다운로드 중…</translation>
-    </message>
-    <message>
-        <source>确定删除当前剧照吗？</source>
-        <translation>현재 스틸컷을 삭제할까요?</translation>
-    </message>
-    <message>
-        <source>剧照已删除</source>
-        <translation>스틸컷을 삭제했습니다</translation>
-    </message>
-    <message>
         <source>正在生成力导向图...</source>
         <translation>힘 지향 그래프를 생성하는 중…</translation>
     </message>
@@ -2554,16 +2546,16 @@
         <translation>남자 배우 통합</translation>
     </message>
     <message>
-        <source>当前男优的已保存姓名将追加为别名，关联作品将转给保留的男优。当前男优的其余资料和头像将删除。</source>
-        <translation>현재 배우의 저장된 이름을 별칭으로 추가하고 연결된 작품을 유지할 배우에게 옮깁니다. 현재 배우의 나머지 정보와 프로필 이미지는 삭제됩니다.</translation>
+        <source>当前人物的已保存姓名将追加为别名，关联作品将转给保留的人物。当前人物的其余资料和头像将删除。</source>
+        <translation>현재 인물의 저장된 이름을 별칭으로 추가하고 연결된 작품을 유지할 인물에게 옮깁니다. 현재 인물의 나머지 정보와 프로필 이미지는 삭제됩니다.</translation>
     </message>
     <message>
-        <source>请选择两位不同且存在的男优进行重定向。</source>
-        <translation>통합할 서로 다른 기존 남자 배우 두 명을 선택하세요.</translation>
+        <source>请选择两位不同且存在的人物进行重定向。</source>
+        <translation>통합할 서로 다른 기존 인물 두 명을 선택하세요.</translation>
     </message>
     <message>
-        <source>男优重定向完成</source>
-        <translation>남자 배우 통합이 완료되었습니다</translation>
+        <source>重定向完成</source>
+        <translation>통합이 완료되었습니다</translation>
     </message>
     <message>
         <source>移除男优</source>

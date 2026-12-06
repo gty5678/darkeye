@@ -17,17 +17,18 @@ struct Clause final
 };
 
 template <typename Ids>
-void restrictToIds(Clause &clause, const QString &idColumn, const Ids &ids)
+void restrictToIds(Clause &clause, const QString &idColumn, const Ids &ids, bool exclude = false)
 {
     if (ids.isEmpty()) {
-        clause.sql += QStringLiteral(" AND 0");
+        if (!exclude) clause.sql += QStringLiteral(" AND 0");
         return;
     }
 
     // Keep large ID sets within SQLite's host-parameter limit.
     QJsonArray array;
     for (const qint64 id : ids) array.append(id);
-    clause.sql += QStringLiteral(" AND %1 IN (SELECT value FROM json_each(?))").arg(idColumn);
+    clause.sql += QStringLiteral(" AND %1 %2 (SELECT value FROM json_each(?))")
+                      .arg(idColumn, exclude ? QStringLiteral("NOT IN") : QStringLiteral("IN"));
     clause.values.append(QString::fromUtf8(QJsonDocument(array).toJson(QJsonDocument::Compact)));
 }
 

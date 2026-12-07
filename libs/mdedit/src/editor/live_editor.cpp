@@ -1,5 +1,6 @@
 #include "live_editor.h"
 #include "../markdown/renderer.h"
+#include "../markdown/scanner.h"
 
 LiveEditor::LiveEditor(){
         initialRenderTimer.setSingleShot(true);
@@ -97,7 +98,7 @@ LiveEditor::LiveEditor(){
             int a=r.start,b=r.end,c=r.end+delta;
             while(a<b&&a<c&&oldText[a]==now[a])++a;
             while(b>a&&c>a&&oldText[b-1]==now[c-1]){--b;--c;}
-            source.replace(r.sourceStart+a-r.start,b-a,now.mid(a,c-a));
+            replaceMarkdown(r.sourceStart+a-r.start,b-a,now.mid(a,c-a));
             r.sourceEnd+=delta;r.end+=delta;if(r.contentEnd>=0)r.contentEnd+=delta;
             for(int i=active+1;i<regions.size();++i){regions[i].sourceStart+=delta;regions[i].sourceEnd+=delta;if(regions[i].contentEnd>=0)regions[i].contentEnd+=delta;regions[i].start+=delta;regions[i].end+=delta;}
             oldText=now;styleActiveSource();preserveResourceSlot();refreshLineNumbers();if(sourceChanged)sourceChanged(source);
@@ -124,9 +125,10 @@ void LiveEditor::setSource(const QString &text,bool resetCursor){
     if(resetCursor){
         // The old document's source offsets and viewport do not apply to a file switch.
         regions.clear();
+        foldedHeadings.clear();
         active=-1;
     }
-    source=text;
+    updateMarkdown(text);
     // Render complete opening blocks first; keep source authoritative throughout.
     initialRenderLimit=resetCursor&&text.size()>6000?2500:0;
     const bool staged=initialRenderLimit>0;
@@ -172,4 +174,37 @@ void LiveEditor::updateResourceWindow(){
     const bool changed=resourceManager.setActiveUrls(urls)||activeResourceTexts!=texts;
     activeResourceTexts=texts;
     if(changed)resourceRefreshTimer.start();
+}
+
+void LiveEditor::replaceMarkdown(int start,int length,const QString &text){
+    if(!foldedHeadings.isEmpty()){
+        const int end=start+length;
+        const int delta=text.size()-length;
+        QSet<int> shifted;
+        for(int heading:foldedHeadings){
+            if(heading<start||(heading==start&&!length&&!text.contains('\n')))shifted.insert(heading);
+            else if(heading>=end)shifted.insert(heading+delta);
+            else if(heading==start&&!text.isEmpty())shifted.insert(start);
+        }
+        foldedHeadings.swap(shifted);
+        // QTextControl can still be using its old positions during textChanged.
+        // Reconcile the visible ranges after the edit handler returns.
+        QTimer::singleShot(0,this,[this]{
+            if(headingSource==source||sourceExposed||selectionSourceExpanded)return;
+            const int position=sourceSelection().second;
+            rebuild(-1,0,position);
+        });
+    }
+    source.replace(start,length,text);
+}
+
+void LiveEditor::updateMarkdown(const QString &text){
+    if(foldedHeadings.isEmpty()){
+        source=text;
+        return;
+    }
+    int start=0,oldEnd=source.size(),newEnd=text.size();
+    while(start<oldEnd&&start<newEnd&&source[start]==text[start])++start;
+    while(oldEnd>start&&newEnd>start&&source[oldEnd-1]==text[newEnd-1]){--oldEnd;--newEnd;}
+    replaceMarkdown(start,oldEnd-start,text.mid(start,newEnd-start));
 }

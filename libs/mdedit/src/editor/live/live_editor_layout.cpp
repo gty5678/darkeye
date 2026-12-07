@@ -4,6 +4,52 @@
 #include <limits>
 #include <utility>
 
+void LiveEditor::updateHeadingSections(const QList<Span> &spans){
+    if(headingSource==source)return;
+    headingSource=source;
+    headingSections.clear();
+    static const QRegularExpression heading(R"(^ {0,3}(#{1,6})(?:[\t ]+|$))");
+    QList<int> open;
+    QList<Span> atomic;
+    for(const auto &span:spans)
+        if(span.fenced||span.kind==SpanKind::DisplayMath)atomic.append(span);
+    auto span=atomic.cbegin();
+    for(int start=0;start<source.size();){
+        const int newline=source.indexOf('\n',start);
+        const int end=newline<0?int(source.size()):newline;
+        const int body=newline<0?end:end+1;
+        while(span!=atomic.cend()&&span->start+span->length<=start)++span;
+        const bool protectedLine=span!=atomic.cend()&&span->start<body&&
+            (span->start<start||span->start+span->length>end);
+        const auto match=heading.matchView(QStringView(source).mid(start,end-start));
+        if(!protectedLine&&match.hasMatch()&&
+           (match.capturedStart(1)==0||!enclosingListIndent(source,start,match.capturedStart(1)))){
+            const int level=match.capturedLength(1);
+            while(!open.isEmpty()&&headingSections[open.last()].level>=level)
+                headingSections[open.takeLast()].end=start;
+            open.append(headingSections.size());
+            headingSections.append({start,body,int(source.size()),level});
+        }
+        start=body;
+    }
+    QSet<int> available;
+    for(const auto &section:headingSections)
+        if(section.level<=4&&section.body<section.end)available.insert(section.start);
+    foldedHeadings.intersect(available);
+}
+
+void LiveEditor::toggleHeading(const FoldControl &control){
+    const int start=control.start;
+    const int previousY=control.rect.top();
+    if(!foldedHeadings.remove(start))foldedHeadings.insert(start);
+    rebuild(-1,0,start,false);
+    for(const auto &item:foldControls())if(item.start==start){
+        auto *bar=verticalScrollBar();
+        bar->setValue(bar->value()+item.rect.top()-previousY);
+        break;
+    }
+}
+
 void LiveEditor::rebuild(int chosen,int offset,int forcedTarget,bool editTarget){
         initialRenderTimer.stop();
         const int openingLimit=std::exchange(initialRenderLimit,0);
@@ -64,6 +110,22 @@ void LiveEditor::rebuild(int chosen,int offset,int forcedTarget,bool editTarget)
         // Build real block geometry before scrolling. Estimated placeholders
         // change both the document height and visible content when replaced.
         const auto spans=scanSpans(source);
+        updateHeadingSections(spans);
+        int target=forcedTarget>=0?forcedTarget:(chosen>=0&&chosen<regions.size()?regions[chosen].sourceStart+offset:-1);
+        QList<QPair<int,int>> hidden;
+        QList<int> headingBoundaries;
+        for(const auto &section:headingSections){
+            headingBoundaries.append(section.start);
+            headingBoundaries.append(section.body);
+            if(!foldedHeadings.contains(section.start))continue;
+            if(target>=section.body&&(target<section.end||
+                (target==section.end&&section.end==source.size()))){
+                // Navigation from Find or the source editor must reach its target.
+                foldedHeadings.remove(section.start);
+            }else if(hidden.isEmpty()||section.start>=hidden.last().second){
+                hidden.append({section.body,section.end});
+            }
+        }
         QList<QPair<int,int>> units;
         int begin=0;
         static const QRegularExpression blankLine("(?:^|(?<=\\n))[ \\t]*\\n");
@@ -89,8 +151,31 @@ void LiveEditor::rebuild(int chosen,int offset,int forcedTarget,bool editTarget)
             }
             units=units.mid(0,count);
         }
+        // Isolate each heading before mapping rendered blocks to source lines.
+        // Qt may omit an ATX heading after its title is deleted. Keep that
+        // empty heading editable without exposing the preceding list as source.
+        // These boundaries also keep folded ranges clear of adjacent blocks.
+        QList<QPair<int,int>> visibleUnits;
+        auto boundary=headingBoundaries.cbegin();
+        auto fold=hidden.cbegin();
+        auto appendVisible=[&](int start,int end){
+            while(fold!=hidden.cend()&&fold->second<=start){
+                if(start==end&&start==source.size()&&fold->second==start)return;
+                ++fold;
+            }
+            if(fold==hidden.cend()||start<fold->first)visibleUnits.append({start,end});
+        };
+        for(const auto &unit:units){
+            int start=unit.first;
+            while(boundary!=headingBoundaries.cend()&&*boundary<unit.second){
+                if(*boundary>start){appendVisible(start,*boundary);start=*boundary;}
+                ++boundary;
+            }
+            appendVisible(start,unit.second);
+        }
+        units.swap(visibleUnits);
         // Split text and headings when each source line can render independently.
-        struct ListItem { QString listSource; int blockNumber; };
+        struct ListItem { QString listSource; int blockNumber, number; bool hasMarker; };
         QHash<int,ListItem> listItems;
         QList<QPair<int,int>> lineUnits;
         QSet<int> continuations;
@@ -115,6 +200,7 @@ void LiveEditor::rebuild(int chosen,int offset,int forcedTarget,bool editTarget)
         for(const auto &unit:units){
             int start=unit.first;
             for(;fence!=fenceUnits.cend()&&fence->first<unit.second;++fence){
+                if(fence->first<start)continue;
                 if(start<fence->first)splitUnits.append({start,fence->first});
                 splitUnits.append(*fence);
                 start=fence->second;
@@ -212,10 +298,21 @@ void LiveEditor::rebuild(int chosen,int offset,int forcedTarget,bool editTarget)
                 lineUnits.append(unit);
                 continue;
             }
-            const auto *rendered=renderedDocument(text,false);
+            // Qt omits a list item with no body. Give it a temporary body
+            // to recover its list format, then render the actual source below.
+            QString listText=text;
+            int lineEnd=text.size();
+            for(auto line=lines.crbegin();line!=lines.crend();++line){
+                if(!line->isEmpty()&&(line->back()==' '||line->back()=='\t')&&
+                   listMarker().match(*line).capturedLength()==line->size())
+                    listText.insert(lineEnd,QStringLiteral("MdEditListItem"));
+                lineEnd-=line->size()+1;
+            }
+            const auto *rendered=renderedDocument(listText,false);
             {
                 QList<QPair<int,int>> items;
                 QHash<int,ListItem> renderedItems;
+                QHash<QTextList *,int> continuationCounts;
                 int line=0;
                 int start=unit.first;
                 // Qt omits empty ATX headings from its rendered blocks.
@@ -231,10 +328,14 @@ void LiveEditor::rebuild(int chosen,int offset,int forcedTarget,bool editTarget)
                 for(;block.isValid();block=block.next()){
                     appendEmptyHeadings();
                     if(line>=lines.size())break;
-                    if(block.textList()){
-                        // Qt also produces list blocks for continuation lines
-                        // without a source marker. Keep their format and offsets.
-                        renderedItems.insert(start,{text,block.blockNumber()});
+                    if(auto *list=block.textList()){
+                        // Qt assigns list membership to hard breaks within an
+                        // item. A continuation does not get its own marker or number.
+                        const bool hasMarker=listMarker().match(lines[line]).hasMatch();
+                        int &precedingContinuations=continuationCounts[list];
+                        renderedItems.insert(start,{listText,block.blockNumber(),
+                            list->format().start()+list->itemNumber(block)-precedingContinuations,hasMarker});
+                        if(!hasMarker)++precedingContinuations;
                     }else if(!isTextBlock(block))break;
                     const int next=line+block.text().count(QChar::LineSeparator)+1;
                     if(next>lines.size())break;
@@ -281,8 +382,6 @@ void LiveEditor::rebuild(int chosen,int offset,int forcedTarget,bool editTarget)
         // Retain the working document's fragments across caret changes. A
         // fixed 128-entry LRU thrashes when a document has more than 128 units.
         renderedMarkdown.setMaxCost(qBound(128,int(units.size())*4,8192));
-        // Recover chosen unit by source position after edits changed the boundaries.
-        int target=forcedTarget>=0?forcedTarget:(chosen>=0&&chosen<regions.size()?regions[chosen].sourceStart+offset:-1);
         // Defer layout until all fragments and formats have been installed.
         // Otherwise each insertion lays out the growing document again.
         const bool layoutEnabled=document()->isLayoutEnabled();
@@ -294,6 +393,20 @@ void LiveEditor::rebuild(int chosen,int offset,int forcedTarget,bool editTarget)
         document()->setLayoutEnabled(false);
         mathPreviewVisible=false;
         active=-1;regions.clear();document()->clear();QTextCursor out(document());
+        const auto listBlockFormat=[this](const QTextBlock &block,const ListItem &item){
+            if(!item.hasMarker)return listSourceFormat(block);
+            auto format=block.blockFormat();
+            format.setObjectIndex(-1);
+            return format;
+        };
+        const auto insertListBlock=[&](const QTextBlock &block,const ListItem &item){
+            out.setBlockFormat(listBlockFormat(block,item));
+            if(item.hasMarker){
+                auto format=block.textList()->format();
+                format.setStart(item.number);
+                out.createList(format);
+            }
+        };
         for(qsizetype unitIndex=0;unitIndex<units.size();++unitIndex){
             const auto &unit=units[unitIndex];
             int i=regions.size();bool editing=editTarget&&target>=unit.first&&(target<unit.second||unitIndex==units.size()-1)&&active<0;
@@ -348,11 +461,18 @@ void LiveEditor::rebuild(int chosen,int offset,int forcedTarget,bool editTarget)
             if(item!=listItems.cend()&&!text.contains('\n')){
                 bodyOffset=listMarker().match(text).capturedLength();
                 const QString body=text.mid(bodyOffset);
-                pieces=inlinePieces(body);
-                // Plain list text is also an independent editing region.
-                // Keep complex Markdown on the parser's existing fallback.
-                if(pieces.isEmpty()&&renderedDocument(body,false,true)->toPlainText()==body)
-                    pieces.append({int(body.size()),false});
+                const auto *renderedBody=renderedDocument(body,false,true);
+                bool hasLink=false;
+                for(auto fragment=renderedBody->begin().begin();!fragment.atEnd();++fragment){
+                    if(fragment.fragment().charFormat().isAnchor()){hasLink=true;break;}
+                }
+                // Split standard links from their surrounding text so editing
+                // a description leaves the link rendered and clickable.
+                pieces=inlinePieces(body,hasLink);
+                if(pieces.isEmpty()&&renderedBody->blockCount()==1){
+                    if(hasLink)pieces={{int(body.size()),true}};
+                    else if(renderedBody->toPlainText()==body)pieces={{int(body.size()),false}};
+                }
             }
             if(!pieces.isEmpty()){
                 const bool editingPrefix=editing&&bodyOffset>0&&target<unit.first+bodyOffset;
@@ -361,20 +481,15 @@ void LiveEditor::rebuild(int chosen,int offset,int forcedTarget,bool editTarget)
                 if(item!=listItems.cend()){
                     const auto *rendered=renderedDocument(item->listSource,false);
                     const auto block=rendered->findBlockByNumber(item->blockNumber);
-                    format=block.blockFormat();
-                    format.setObjectIndex(-1);
-                    out.setBlockFormat(format);
-                    auto listFormat=block.textList()->format();
-                    listFormat.setStart(listFormat.start()+block.textList()->itemNumber(block));
-                    out.createList(listFormat);
+                    insertListBlock(block,*item);
                     format=out.blockFormat();
                     if(editingPrefix){
                         // Replace the painted bullet with its editable source,
                         // keeping the list body at the same horizontal position.
-                        format.setObjectIndex(-1);
-                        format.clearProperty(QTextFormat::BlockMarker);
-                        format.setLeftMargin(format.leftMargin()+listFormat.indent()*document()->indentWidth());
-                        format.setTextIndent(-QFontMetricsF(font()).horizontalAdvance(text.left(bodyOffset)));
+                        const auto sourceFormat=listSourceFormat(block);
+                        out.block().setUserData(new ListSourceLayout(sourceFormat));
+                        format=sourceFormat;
+                        format.setTextIndent(format.textIndent()-QFontMetricsF(font()).horizontalAdvance(text.left(bodyOffset)));
                     }
                 }
                 setBodyLineHeight(format,font());
@@ -426,9 +541,8 @@ void LiveEditor::rebuild(int chosen,int offset,int forcedTarget,bool editTarget)
                 if(item!=listItems.cend()){
                     const auto *rendered=renderedDocument(item->listSource,false);
                     const auto block=rendered->findBlockByNumber(item->blockNumber);
-                    listItemFormat=block.blockFormat();
-                    listItemFormat->setObjectIndex(-1);
-                    listItemFormat->clearProperty(QTextFormat::BlockMarker);
+                    listItemFormat=listSourceFormat(block);
+                    out.block().setUserData(new ListSourceLayout(*listItemFormat));
                 }
             }else if(resourceNodes.size()==1&&resourceNodes.first().kind==mdedit::BlockKind::Rule){
                 // Importing Qt's Markdown fragment adds empty paragraphs around
@@ -447,12 +561,7 @@ void LiveEditor::rebuild(int chosen,int offset,int forcedTarget,bool editTarget)
             }else if(item!=listItems.cend()){
                 const auto *rendered=renderedDocument(item->listSource,false);
                 const auto block=rendered->findBlockByNumber(item->blockNumber);
-                auto blockFormat=block.blockFormat();
-                blockFormat.setObjectIndex(-1);
-                out.setBlockFormat(blockFormat);
-                auto listFormat=block.textList()->format();
-                listFormat.setStart(listFormat.start()+block.textList()->itemNumber(block));
-                out.createList(listFormat);
+                insertListBlock(block,*item);
                 for(auto it=block.begin();!it.atEnd();++it){
                     const auto fragment=it.fragment();
                     const auto format=fragment.charFormat();

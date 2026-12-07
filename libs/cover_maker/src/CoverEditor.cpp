@@ -440,8 +440,10 @@ public:
             const qreal maximum = maxImageScale(layer, framePixels);
             if (maximum <= 0) return;
             const qreal minimum = std::min({1., maximum, 1. / std::min(framePixels.width(), framePixels.height())});
+            // A canvas fit can start above native resolution. Keep that size reachable during the drag.
+            const qreal dragMaximum = std::max(1., maximum);
             const qreal projection = QPointF::dotProduct(current, vector) / QPointF::dotProduct(vector, vector);
-            const auto frame = QRectF(anchor, anchor + vector * std::clamp(projection, minimum, maximum)).normalized();
+            const auto frame = QRectF(anchor, anchor + vector * std::clamp(projection, minimum, dragMaximum)).normalized();
             layer.frame = {frame.x() / doc.outputSize.width(), frame.y() / doc.outputSize.height(),
                            frame.width() / doc.outputSize.width(), frame.height() / doc.outputSize.height()};
         } else {
@@ -679,12 +681,10 @@ CoverEditor::CoverEditor(QWidget *parent, bool panelMode, QVBoxLayout *sidebar, 
     fitPriority->setAccessibleName(QStringLiteral("画布适应方式"));
     fitPriority->addItem(QStringLiteral("宽度优先"), QVariant::fromValue(Qt::Horizontal));
     fitPriority->addItem(QStringLiteral("高度优先"), QVariant::fromValue(Qt::Vertical));
+    imageForm->addRow(QStringLiteral("适应方式"), fitPriority);
     auto *reset = new QPushButton(QStringLiteral("完整原图适应画布"));
     reset->setObjectName(QStringLiteral("resetImage"));
-    auto *fitCanvasRow = new QHBoxLayout;
-    fitCanvasRow->addWidget(reset, 1);
-    fitCanvasRow->addWidget(fitPriority);
-    imageForm->addRow(fitCanvasRow);
+    imageForm->addRow(reset);
     auto *fitLeft = new QPushButton(QStringLiteral("适应左半封面"));
     fitLeft->setObjectName(QStringLiteral("fitImageLeft"));
     auto *fitRight = new QPushButton(QStringLiteral("适应右半封面"));
@@ -781,7 +781,7 @@ CoverEditor::CoverEditor(QWidget *parent, bool panelMode, QVBoxLayout *sidebar, 
             this, QStringLiteral("添加图片"), {}, QStringLiteral("图片 (*.png *.jpg *.jpeg *.webp *.bmp)"));
         addImages(paths);
     });
-    const auto fitOriginal=[this,canvas](int region, Qt::Orientation priority = Qt::Horizontal){
+    const auto fitOriginal=[this,canvas,fitPriority](int region){
         const int i=canvas->selected;if(i<0 || i>=m_document.imageLayers.size())return;
         if(!canvas->editableSelection() || canvas->cropping)return;
         auto &layer=m_document.imageLayers[i];
@@ -789,19 +789,17 @@ CoverEditor::CoverEditor(QWidget *parent, bool panelMode, QVBoxLayout *sidebar, 
         qreal left=0,width=1;
         if(region==1)width=canvas->guides.size()==2?canvas->guides[0]:.5;
         if(region==2){left=canvas->guides.size()==2?canvas->guides[1]:.5;width=1-left;}
-        const qreal targetScale = priority == Qt::Vertical
+        const auto priority = fitPriority->currentData().value<Qt::Orientation>();
+        const qreal scale = priority == Qt::Vertical
             ? qreal(m_document.outputSize.height()) / layer.image.height()
             : m_document.outputSize.width() * width / layer.image.width();
-        const qreal scale = std::min(1., targetScale);
         const qreal fittedWidth = layer.image.width() * scale / m_document.outputSize.width();
         const qreal fittedHeight = layer.image.height() * scale / m_document.outputSize.height();
         layer.crop=QRectF(0,0,1,1);
         layer.frame=QRectF(left + (width - fittedWidth) / 2, (1 - fittedHeight) / 2, fittedWidth, fittedHeight);
         refresh();
     };
-    connect(reset, &QPushButton::clicked, this, [fitOriginal, fitPriority] {
-        fitOriginal(0, fitPriority->currentData().value<Qt::Orientation>());
-    });
+    connect(reset, &QPushButton::clicked, this, [fitOriginal] { fitOriginal(0); });
     connect(fitLeft,&QPushButton::clicked,this,[fitOriginal]{fitOriginal(1);});
     connect(fitRight,&QPushButton::clicked,this,[fitOriginal]{fitOriginal(2);});
     connect(clear,&QPushButton::clicked,this,[this,canvas,syncImages]{

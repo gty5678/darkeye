@@ -22,7 +22,7 @@ QUrl normalizedWebLink(const QUrl &url){
 QList<InlineEditingStyle> linkEditingStyles(const QString &source, const std::optional<QPalette> &theme){
     QList<InlineEditingStyle> styles;
     const auto spans=scanSpans(source);
-    static const QRegularExpression links(R"((?<![!\\])\[(?:\\.|[^\]\n])+\]\((?:\\.|[^()\n]|\([^()\n]*\))*\)|(?<![!\\])\[[^\]\n]+\]\[[^\]\n]*\]|<(?:(?:https?://|mailto:)[^<>\s]+)>|https?://[^\s<>\[\]]+)");
+    static const QRegularExpression links(R"((?<![!\\])\[(?:\\.|[^\]\n])+\]\((?:\\.|[^()\n]|\([^()\n]*\))*\)|(?<![!\\])\[[^\]\n]+\]\[[^\]\n]*\]|<(?:(?:https?://|mailto:)[^<>\s]+)>|(?:https?(?:\\)?://|www\.)[^\s<>\[\]]+)",QRegularExpression::UseUnicodePropertiesOption);
     auto matches=links.globalMatch(source);
     while(matches.hasNext()){
         const auto match=matches.next();
@@ -228,19 +228,52 @@ static QString expandWikiLinks(const QString &source){
 static QString preserveLineBreaks(const QString &source){
     const auto spans=scanSpans(source);
     auto span=spans.cbegin();
+    static const QRegularExpression listItem(R"(^([ \t]*)(?:[-+*]|[0-9]{1,9}[.)])([ \t]+|$))");
+    const auto columns=[](QStringView whitespace,int column=0){
+        for(const QChar ch:whitespace)column+=ch=='\t'?4-column%4:1;
+        return column;
+    };
     QString result;
-    int start=0;
-    for(int end=source.indexOf('\n');end>=0;end=source.indexOf('\n',start)){
+    int listContentIndent=0;
+    for(int start=0;start<source.size();){
+        const int newline=source.indexOf('\n',start);
+        const int end=newline<0?int(source.size()):newline;
+        const auto line=QStringView(source).mid(start,end-start);
+        while(span!=spans.cend()&&span->start+span->length<=start)++span;
+        const bool inCode=span!=spans.cend()&&span->kind==SpanKind::Code&&
+            (span->start<start||(span->fenced&&span->start<end));
+        const bool blank=line.trimmed().isEmpty();
+        if(!inCode&&blank)listContentIndent=0;
+        else if(!inCode){
+            const auto item=listItem.matchView(line);
+            if(item.hasMatch()){
+                const int indent=columns(item.capturedView(1));
+                if(indent<4&&(!listContentIndent||indent<listContentIndent)){
+                    const int markerEnd=indent+item.capturedStart(2)-item.capturedLength(1);
+                    const int padding=columns(item.capturedView(2),markerEnd)-markerEnd;
+                    listContentIndent=markerEnd+(padding>=1&&padding<=4?padding:1);
+                }
+            }else if(listContentIndent){
+                qsizetype leading=0;
+                while(leading<line.size()&&(line[leading]==' '||line[leading]=='\t'))++leading;
+                if(columns(line.first(leading))<listContentIndent){
+                    // MdEdit treats an unindented line after a list as a new
+                    // paragraph. Give Qt a boundary in the rendered copy.
+                    result+='\n';
+                    listContentIndent=0;
+                }
+            }
+        }
+        result+=line;
+        if(newline<0)break;
         while(span!=spans.cend()&&span->start+span->length<=end)++span;
         const bool insideCode=span!=spans.cend()&&span->start<=end&&span->kind==SpanKind::Code;
-        const auto line=QStringView(source).mid(start,end-start);
-        result+=line;
         const bool hardBreak=end>start&&source[end-1]=='\\'&&!escaped(source,end-1);
-        if(!insideCode&&!hardBreak&&!line.trimmed().isEmpty())result+="  ";
+        if(!insideCode&&!hardBreak&&!blank)result+="  ";
         result+='\n';
         start=end+1;
     }
-    return result+source.mid(start);
+    return result;
 }
 
 // Use an explicit hierarchy: Qt's default H4-H6 share the body size.
@@ -281,6 +314,31 @@ void restoreImageLinks(QTextDocument *document,const QString &source){
             if(found)break;
         }
     }
+}
+
+// An escaped colon displays as a colon but prevents Qt's bare URL parser
+// from recognizing the scheme. Remove the escape only in the preview input.
+static QString normalizeEscapedWebSchemes(QString source){
+    static const QRegularExpression pattern(R"((?<!\S)https?\\(?=://))",
+        QRegularExpression::CaseInsensitiveOption);
+    auto matches=pattern.globalMatch(source);
+    if(!matches.hasNext())return source;
+
+    const auto spans=scanSpans(source);
+    static const QRegularExpression indentedCode(R"(^(?: {0,3}\t| {4}))");
+    QList<int> escapes;
+    while(matches.hasNext()){
+        const auto match=matches.next();
+        const int start=match.capturedStart();
+        if(std::any_of(spans.cbegin(),spans.cend(),[&](const Span &span){
+            return start>=span.start&&start<span.start+span.length;
+        }))continue;
+        const int lineStart=start==0?0:source.lastIndexOf('\n',start-1)+1;
+        if(indentedCode.matchView(QStringView(source).mid(lineStart,start-lineStart)).hasMatch())continue;
+        escapes.append(match.capturedEnd()-1);
+    }
+    for(auto it=escapes.crbegin();it!=escapes.crend();++it)source.remove(*it,1);
+    return source;
 }
 
 static QString normalizeFileLinkSeparators(QString source){
@@ -330,7 +388,8 @@ int renderMarkdown(QTextDocument *document,const QString &source,[[maybe_unused]
         marked.replace(ranges[i].first,2,begin);
         markers.append({begin,end});
     }
-    document->setMarkdown(preserveLineBreaks(protectMath(markdownWithoutSetext(expandWikiLinks(normalizeFileLinkSeparators(marked))),math)));
+    marked=normalizeEscapedWebSchemes(normalizeFileLinkSeparators(marked));
+    document->setMarkdown(preserveLineBreaks(protectMath(markdownWithoutSetext(expandWikiLinks(marked)),math)));
     restoreImageLinks(document,source);
     for(const auto &marker:markers){
         auto begin=document->find(marker.first),end=document->find(marker.second);

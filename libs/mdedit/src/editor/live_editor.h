@@ -7,6 +7,8 @@
 #include "view/pdf_preview_panel.h"
 #include "view/math_preview_widget.h"
 
+struct Span;
+
 // The source remains authoritative; inline editing exposes just the active span.
 class LiveEditor : public NumberedEditor<QTextBrowser> {
     // Implementation units under live/ share this viewport state.
@@ -19,6 +21,17 @@ class LiveEditor : public NumberedEditor<QTextBrowser> {
         int codeFenceStart=-1;
         bool listItem=false;
     };
+    struct HeadingSection { int start, body, end, level; };
+    struct FoldControl { int start; QRect rect; };
+    QList<HeadingSection> headingSections;
+    QSet<int> foldedHeadings;
+    QString headingSource;
+    void updateHeadingSections(const QList<Span> &spans);
+    QList<FoldControl> foldControls() const;
+    void toggleHeading(const FoldControl &control);
+    bool foldPressActive=false;
+    void replaceMarkdown(int start,int length,const QString &text);
+    void updateMarkdown(const QString &text);
     QList<Region> regions;
     QString source;
     mutable QString numberedSource;
@@ -148,12 +161,19 @@ private:
     void activateCaretRegion();
     bool isResourceRegion(int index) const;
     void preserveResourceSlot();
-    static QList<QPair<int,bool>> inlinePieces(const QString &text);
+    static QList<QPair<int,bool>> inlinePieces(const QString &text,bool includeLinks=false);
     static bool isTextBlock(const QTextBlock &block);
     static const QRegularExpression &listMarker();
     static bool isMultilineParagraph(const QString &text);
     void styleActiveSource();
     int sourcePosition(int pos)const;
+    struct ListSourceLayout : QTextBlockUserData {
+        QTextBlockFormat format;
+        explicit ListSourceLayout(const QTextBlockFormat &format):format(format){}
+    };
+    QTextBlockFormat listSourceFormat(const QTextBlock &block) const;
+    QMap<int,QTextBlockFormat> listSourceLayouts(int start,int end) const;
+    void restoreListSourceLayouts(const QMap<int,QTextBlockFormat> &layouts,int start,int sourceStart,int sourceEnd);
     void exposeSource(int begin,int end);
     void prepareSelection();
     void exposeSelectedRegions();

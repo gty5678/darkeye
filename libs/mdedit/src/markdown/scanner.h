@@ -10,6 +10,7 @@ struct CodeBody {
 };
 
 bool escaped(const QString &s,int pos);
+int enclosingListIndent(const QString &source,int lineStart,int indent);
 QList<Span> scanSpans(const QString &s);
 QList<QPair<int,int>> highlightRanges(const QString &source);
 CodeBody codeBody(const QString &text,int fenceStart=-1);

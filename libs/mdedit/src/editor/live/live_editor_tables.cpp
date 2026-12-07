@@ -22,7 +22,7 @@ bool LiveEditor::moveTableBlockAt(int offset,int direction){
     const auto &a=nodes[qMin(index,index+direction)],&b=nodes[qMax(index,index+direction)];
     const QString first=source.mid(a.source.begin,a.source.end-a.source.begin),second=source.mid(b.source.begin,b.source.end-b.source.begin);
     const QString gap=source.mid(a.source.end,b.source.begin-a.source.end);
-    source.replace(a.source.begin,b.source.end-a.source.begin,second+gap+first);
+    replaceMarkdown(a.source.begin,b.source.end-a.source.begin,second+gap+first);
     const int scroll=verticalScrollBar()->value();rebuild(-1,0);verticalScrollBar()->setValue(scroll);
     if(sourceChanged)sourceChanged(source);return true;
 }
@@ -92,7 +92,7 @@ bool LiveEditor::editSelectedCells(bool copy,bool clear){
     if(clear){
         const int scroll=verticalScrollBar()->value();
         const bool wholeTable=top==0&&left==0&&bottom==tableData.rows.size()-1&&right==tableData.rows.first().size()-1;
-        source.replace(node->source.begin,node->source.end-node->source.begin,
+        replaceMarkdown(node->source.begin,node->source.end-node->source.begin,
                        wholeTable?QString():mdedit::writeMarkdownTable(tableData));
         cellRangeTable.clear();cellRangeDragging=cellRangePressed=false;
         rebuild(-1,0);verticalScrollBar()->setValue(scroll);if(sourceChanged)sourceChanged(source);
@@ -258,7 +258,7 @@ bool LiveEditor::syncNativeTable(){
     }
     nativeData.rows=rows;const QString replacement=mdedit::writeMarkdownTable(nativeData);
     const int delta=replacement.size()-(nativeEnd-nativeStart),visualDelta=toPlainText().size()-oldText.size();
-    source.replace(nativeStart,nativeEnd-nativeStart,replacement);nativeEnd+=delta;
+    replaceMarkdown(nativeStart,nativeEnd-nativeStart,replacement);nativeEnd+=delta;
     auto &region=regions[index];region.sourceEnd+=delta;region.end+=visualDelta;if(region.contentEnd>=0)region.contentEnd+=delta;
     for(int i=index+1;i<regions.size();++i){regions[i].sourceStart+=delta;regions[i].sourceEnd+=delta;if(regions[i].contentEnd>=0)regions[i].contentEnd+=delta;regions[i].start+=visualDelta;regions[i].end+=visualDelta;}
     {QScopedValueRollback<bool> guard(rebuilding,true);layoutNativeTable(nativeTable);}
@@ -290,7 +290,7 @@ bool LiveEditor::changeMarkdownTableAt(int offset,int row,int column,const QStri
         for(auto &cells:tableData.rows)cells.swapItemsAt(column,to);tableData.separators.swapItemsAt(column,to);
     }else return false;
     const int scroll=verticalScrollBar()->value();
-    source.replace(node->source.begin,node->source.end-node->source.begin,mdedit::writeMarkdownTable(tableData));
+    replaceMarkdown(node->source.begin,node->source.end-node->source.begin,mdedit::writeMarkdownTable(tableData));
     rebuild(-1,0);verticalScrollBar()->setValue(scroll);if(sourceChanged)sourceChanged(source);return true;
 }
 void LiveEditor::mouseDoubleClickEvent(QMouseEvent *event){
@@ -450,7 +450,7 @@ bool LiveEditor::removeSelectedAxes(){
     }
     const QString replacement=last-first+1==total?QString():mdedit::writeMarkdownTable(tableData);
     const int scroll=verticalScrollBar()->value();
-    source.replace(node->source.begin,node->source.end-node->source.begin,replacement);
+    replaceMarkdown(node->source.begin,node->source.end-node->source.begin,replacement);
     axisSource=axisIndex=axisLast=-1;
     rebuild(-1,0);verticalScrollBar()->setValue(scroll);if(sourceChanged)sourceChanged(source);return true;
 }
@@ -470,7 +470,7 @@ bool LiveEditor::reorderMarkdownAxisAt(int offset,bool row,int from,int boundary
     if(row)moveRange(tableData.rows);
     else{for(auto &cells:tableData.rows){while(cells.size()<columns)cells.append(QString());moveRange(cells);}
         while(tableData.separators.size()<columns)tableData.separators.append("---");moveRange(tableData.separators);}
-    const int scroll=verticalScrollBar()->value();source.replace(node->source.begin,node->source.end-node->source.begin,mdedit::writeMarkdownTable(tableData));
+    const int scroll=verticalScrollBar()->value();replaceMarkdown(node->source.begin,node->source.end-node->source.begin,mdedit::writeMarkdownTable(tableData));
     rebuild(-1,0);verticalScrollBar()->setValue(scroll);if(sourceChanged)sourceChanged(source);return true;
 }
 bool LiveEditor::moveMarkdownTableTo(int offset,int boundary){
@@ -485,6 +485,6 @@ bool LiveEditor::moveMarkdownTableTo(int offset,int boundary){
     QString result=source.left(nodes.first().source.begin);
     for(int i=0;i<blocks.size();++i){result+=blocks[i];if(i<gaps.size())result+=(order[i+1]==order[i]+1||gaps[i].contains("\n\n"))?gaps[i]:QString("\n\n");}
     result+=source.mid(nodes.last().source.end);const int scroll=verticalScrollBar()->value();
-    source=result;rebuild(-1,0);verticalScrollBar()->setValue(scroll);if(sourceChanged)sourceChanged(source);return true;
+    updateMarkdown(result);rebuild(-1,0);verticalScrollBar()->setValue(scroll);if(sourceChanged)sourceChanged(source);return true;
 }
 

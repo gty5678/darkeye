@@ -25,6 +25,12 @@ void LiveEditor::mouseMoveEvent(QMouseEvent *event){
             }
             event->accept();return;
         }
+        if(event->buttons()==Qt::NoButton)
+            for(const auto &item:foldControls())if(item.rect.contains(tableHoverPoint)){
+                viewport()->setCursor(Qt::PointingHandCursor);
+                viewport()->setToolTip(foldedHeadings.contains(item.start)?"展开章节":"折叠章节");
+                return;
+            }
         for(const auto &item:codeCopyControls())if(item.rect.contains(tableHoverPoint)){
             viewport()->setCursor(Qt::PointingHandCursor);viewport()->setToolTip(QCoreApplication::translate("MdEdit", "复制代码"));return;
         }
@@ -309,7 +315,7 @@ void LiveEditor::keyPressEvent(QKeyEvent *event){
                 }
             }
             if(start>=0){
-                source.remove(start,end-start);
+                replaceMarkdown(start,end-start,{});
                 rebuild(-1,0,start);
                 if(sourceChanged)sourceChanged(source);
                 event->accept();return;
@@ -399,7 +405,7 @@ void LiveEditor::keyPressEvent(QKeyEvent *event){
                     }
                 }
             }
-            source.replace(replaceStart,qMax(0,end-replaceStart),insertion);
+            replaceMarkdown(replaceStart,qMax(0,end-replaceStart),insertion);
             rebuild(-1,0,replaceStart+insertion.size());
             if(sourceChanged)sourceChanged(source);
             event->accept();
@@ -408,6 +414,18 @@ void LiveEditor::keyPressEvent(QKeyEvent *event){
         if(event->matches(QKeySequence::Undo)||event->matches(QKeySequence::Redo)){
             if(history)history(event->matches(QKeySequence::Redo));
             event->accept();return;
+        }
+        if(!textCursor().hasSelection()&&(event->key()==Qt::Key_Backspace||event->key()==Qt::Key_Delete)){
+            const int at=sourcePosition(textCursor().position());
+            for(const auto &section:headingSections){
+                if(!foldedHeadings.contains(section.start))continue;
+                if((event->key()==Qt::Key_Backspace&&at==section.end)||
+                   (event->key()==Qt::Key_Delete&&at==section.body-1)){
+                    foldedHeadings.remove(section.start);
+                    rebuild(-1,0,at);
+                    event->accept();return;
+                }
+            }
         }
         // A plain newline deletion has no grapheme or word-boundary rules to
         // delegate to QTextControl. Apply it to the authoritative source before
@@ -418,7 +436,7 @@ void LiveEditor::keyPressEvent(QKeyEvent *event){
             const int at=sourcePosition(textCursor().position());
             const int removeAt=event->key()==Qt::Key_Backspace?at-1:at;
             if(removeAt>=0&&removeAt<source.size()&&source[removeAt]=='\n'){
-                source.remove(removeAt,1);
+                replaceMarkdown(removeAt,1,{});
                 rebuild(-1,0,removeAt);
                 verticalScrollBar()->setValue(scrollBeforeEdit);
                 const QRect caret=cursorRect();
@@ -463,7 +481,9 @@ void LiveEditor::keyPressEvent(QKeyEvent *event){
                         }
                     }
                 }
-                const int offset=enterLeft?contentStart:contentEnd;
+                // A link style includes its closing delimiter. Stay inside
+                // this span when entering from the following text.
+                const int offset=enterLeft?contentStart:qMin(contentEnd,int(raw.size())-1);
                 // Expand at the content edge without taking a visual step,
                 // which would consume the first or last content character.
                 rebuild(i,offset);
@@ -513,6 +533,12 @@ void LiveEditor::keyPressEvent(QKeyEvent *event){
         // A source line start must stay a line start even when the next
         // rendered block has a different indent or hidden Markdown prefix.
         const int beforeMove=sourcePosition(textCursor().position());
+        bool startsBullet=false;
+        if(event->text()==" "&&!regions[active].codeBlock&&beforeMove>0&&source[beforeMove-1]=='-'){
+            const int lineStart=beforeMove==1?0:source.lastIndexOf('\n',beforeMove-2)+1;
+            static const QRegularExpression dash(R"(^[ \t]*-$)");
+            startsBullet=dash.matchView(QStringView(source).mid(lineStart,beforeMove-lineStart)).hasMatch();
+        }
         const bool keepLineStart=movingVertically&&navigationModifiers==Qt::NoModifier&&
             !textCursor().hasSelection()&&(beforeMove==0||source[beforeMove-1]=='\n');
         std::optional<QPair<int,int>> verticalPrefix;
@@ -587,7 +613,7 @@ void LiveEditor::keyPressEvent(QKeyEvent *event){
                 event->accept();return;
             }
         }
-        if(sourceExposed||(deleting&&!incrementalDeletion))rebuild(-1,0,sourcePosition(textCursor().position()));
+        if(sourceExposed||startsBullet||(deleting&&!incrementalDeletion))rebuild(-1,0,sourcePosition(textCursor().position()));
         else if(toPlainText()==oldText){
             // Expand on arrival at the inward edge, before generic region
             // activation can map the caret past a content character.

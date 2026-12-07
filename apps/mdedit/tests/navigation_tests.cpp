@@ -164,5 +164,254 @@ int main(int argc,char **argv){
             }
         }
     }
+    for(const QString &start:{QString("- alpha\n- beta"),QString("1. alpha\n2. beta"),
+                              QString("- alpha\n  - beta"),QString("- alpha\n- [x] beta"),
+                              QString("- alpha\n- beta\n  continuation"),
+                              QString("1. alpha\n2. beta\n   continuation\n3. gamma")}){
+        for(const QString &separator:{QString("\n"),QString("\n\n")}){
+            LiveEditor editor;
+            editor.resize(640,360);
+            editor.show();
+            const QString text=start+separator+"plain paragraph\nnext line";
+            editor.setSource(text);
+            const auto item=editor.document()->find("beta");
+            const auto paragraph=editor.document()->find("plain paragraph");
+            if(item.isNull()||!item.block().textList()||paragraph.isNull()||paragraph.block().textList()||
+               editor.markdown()!=text){
+                qWarning()<<"paragraph after list"<<text<<editor.toPlainText();
+                return 21;
+            }
+            const auto continuation=editor.document()->find("continuation");
+            if(!continuation.isNull()&&continuation.block()!=item.block()&&continuation.block().textList()){
+                qWarning()<<"list marker on a continuation"<<text;
+                return 22;
+            }
+            const auto lastItem=editor.document()->find("gamma");
+            if(text.contains("gamma")&&(lastItem.isNull()||!lastItem.block().textList()||
+               lastItem.block().textList()->format().start()!=3))return 24;
+            const int position=text.indexOf("plain paragraph");
+            editor.restoreSourceSelection(position,position);
+            if(editor.textCursor().block().textList()||editor.sourceSelection()!=qMakePair(position,position)||
+               editor.markdown()!=text)return 23;
+        }
+    }
+    for(const QString &prefix:{QString("- "),QString("  - "),QString("1. "),QString("- [ ] ")}){
+        LiveEditor editor;
+        editor.resize(700,400);
+        editor.show();
+        const QString label="website";
+        const QString row=prefix+"[website](https://example.com/) description";
+        const QString text="- previous\n"+row+"\n- next";
+        editor.setSource(text);
+        const int rowStart=text.indexOf('\n')+1;
+        const auto preview=editor.document()->find(label);
+        if(preview.isNull()||!preview.block().textList())return 25;
+        const int bodyX=editor.cursorRect(QTextCursor(preview.block())).left();
+        for(bool wholeDocument:{false,true}){
+            const int start=wholeDocument?0:rowStart,end=wholeDocument?int(text.size()):rowStart+int(row.size());
+            if(wholeDocument)editor.selectAll();
+            else{
+                auto selection=editor.document()->find(label);
+                selection.setPosition(selection.selectionStart());
+                selection.movePosition(QTextCursor::EndOfBlock,QTextCursor::KeepAnchor);
+                editor.setTextCursor(selection);
+            }
+            const auto syntax=editor.document()->find("[website]");
+            if(syntax.isNull()||syntax.block().textList())return 26;
+            QTextCursor body(editor.document());body.setPosition(syntax.selectionStart());
+            if(qAbs(editor.cursorRect(body).left()-bodyX)>1||
+               editor.sourceSelection()!=qMakePair(start,end)||editor.markdown()!=text){
+                qWarning()<<"list source alignment"<<prefix<<wholeDocument<<bodyX<<editor.cursorRect(body).left();
+                return 27;
+            }
+            editor.restoreSourceSelection(0,0);
+        }
+    }
+    for(const QString &body:{QString("[website](https://example.com/) description after link"),
+                             QString("**note** <https://example.com/> description after link"),
+                             QString(R"(https\://example.com/ description after link)")}){
+        LiveEditor editor;
+        editor.resize(700,400);
+        editor.show();
+        const QString text="Heading\n\n- "+body+"\n- following item";
+        editor.setSource(text);
+        const auto description=editor.document()->find("after link");
+        if(description.isNull())return 28;
+        QTextCursor hit=description;
+        hit.setPosition(description.selectionStart()+2);
+        const QPoint point=editor.cursorRect(hit).center();
+        const QPoint global=editor.viewport()->mapToGlobal(point);
+        QMouseEvent press(QEvent::MouseButtonPress,point,global,Qt::LeftButton,Qt::LeftButton,Qt::NoModifier);
+        QApplication::sendEvent(editor.viewport(),&press);
+        QMouseEvent release(QEvent::MouseButtonRelease,point,global,Qt::LeftButton,Qt::NoButton,Qt::NoModifier);
+        QApplication::sendEvent(editor.viewport(),&release);
+        const QString label=body.startsWith('[')?"website":"https://example.com/";
+        const auto link=editor.document()->find(label);
+        if(link.isNull()||!link.charFormat().isAnchor()||editor.toPlainText().contains("[website]")){
+            qWarning()<<"editing after a list link exposed it"<<editor.toPlainText();
+            return 29;
+        }
+        const int position=text.indexOf("after link")+2;
+        QKeyEvent type(QEvent::KeyPress,Qt::Key_X,Qt::NoModifier,"X");
+        QApplication::sendEvent(&editor,&type);
+        QString edited=text;
+        edited.insert(position,'X');
+        if(editor.markdown()!=edited||editor.sourceSelection()!=qMakePair(position+1,position+1))return 30;
+        const int linkEnd=edited.indexOf(" description");
+        editor.restoreSourceSelection(linkEnd,linkEnd);
+        for(const auto [key,expected]:{qMakePair(Qt::Key_Left,linkEnd-1),qMakePair(Qt::Key_Right,linkEnd)}){
+            QKeyEvent move(QEvent::KeyPress,key,Qt::NoModifier);
+            QApplication::sendEvent(&editor,&move);
+            if(editor.sourceSelection()!=qMakePair(expected,expected)||editor.markdown()!=edited)return 31;
+        }
+        if(!editor.document()->find(label).charFormat().isAnchor())return 32;
+
+    }
+    for(const QString &before:{QString(),QString("intro\n\n"),QString("- first\n")}){
+        LiveEditor editor;
+        editor.resize(640,360);
+        editor.show();
+        editor.setSource(before);
+        editor.restoreSourceSelection(before.size(),before.size());
+        auto key=[&](int code,const QString &text={}){
+            QKeyEvent event(QEvent::KeyPress,code,Qt::NoModifier,text);
+            QApplication::sendEvent(&editor,&event);
+        };
+        key(Qt::Key_Minus,"-");
+        if(editor.markdown()!=before+"-"||editor.textCursor().block().textList())return 33;
+        key(Qt::Key_Space," ");
+        if(editor.markdown()!=before+"- "||!editor.textCursor().block().textList()||
+           !editor.textCursor().block().text().isEmpty()||
+           editor.sourceSelection()!=qMakePair(int(before.size())+2,int(before.size())+2)){
+            qWarning()<<"list shortcut"<<before<<editor.markdown()<<editor.toPlainText()<<editor.sourceSelection();
+            return 34;
+        }
+        key(Qt::Key_Backspace);
+        if(editor.markdown()!=before+"-"||editor.textCursor().block().textList())return 38;
+        key(Qt::Key_Space," ");
+        if(editor.markdown()!=before+"- "||!editor.textCursor().block().textList())return 39;
+        key(Qt::Key_A,"a");
+        if(editor.markdown()!=before+"- a"||!editor.textCursor().block().textList()||
+           editor.textCursor().block().text()!="a")return 35;
+        key(Qt::Key_Return);
+        if(editor.markdown()!=before+"- a\n- "||!editor.textCursor().block().textList()||
+           !editor.textCursor().block().text().isEmpty())return 36;
+        key(Qt::Key_Return);
+        if(editor.markdown()!=before+"- a\n"||editor.textCursor().block().textList())return 37;
+    }
+    for(const QString &text:{QString("ordinary -"),QString("```text\n-\n```")}){
+        LiveEditor editor;
+        editor.resize(640,360);
+        editor.show();
+        editor.setSource(text);
+        const int position=text.indexOf('-')+1;
+        editor.restoreSourceSelection(position,position);
+        QKeyEvent space(QEvent::KeyPress,Qt::Key_Space,Qt::NoModifier," ");
+        QApplication::sendEvent(&editor,&space);
+        QString edited=text;
+        edited.insert(position,' ');
+        if(editor.markdown()!=edited||editor.textCursor().block().textList())return 40;
+    }
+    {
+        LiveEditor editor;
+        editor.resize(640,500);
+        editor.document()->setDocumentMargin(40);
+        editor.show();
+        const QString source="# Parent\n## Child\n### Detail\n#### Leaf\n"
+            "leaf body\n```md\n# Code sample\n```\n"
+            "#### Sibling\nsibling body\n# Next\nnext body";
+        editor.setSource(source,true);
+        auto clickFold=[&](const QString &label){
+            const auto title=editor.document()->find(label);
+            if(title.isNull())return false;
+            const QPointF point(19,editor.cursorRect(title).center().y());
+            QMouseEvent press(QEvent::MouseButtonPress,point,point,Qt::LeftButton,Qt::LeftButton,Qt::NoModifier);
+            QApplication::sendEvent(editor.viewport(),&press);
+            QMouseEvent release(QEvent::MouseButtonRelease,point,point,Qt::LeftButton,Qt::NoButton,Qt::NoModifier);
+            QApplication::sendEvent(editor.viewport(),&release);
+            return editor.markdown()==source;
+        };
+        auto visible=[&](const QString &label){return editor.toPlainText().contains(label);};
+        if(!clickFold("Leaf")||visible("leaf body")||visible("Code sample")||!visible("sibling body")||
+           !clickFold("Detail")||visible("Sibling")||!visible("next body")||
+           !clickFold("Child")||visible("Detail")||
+           !clickFold("Parent")||visible("Child")||
+           !clickFold("Parent")||!visible("Child")||visible("Detail")||
+           !clickFold("Child")||!visible("Detail")||visible("Leaf")||
+           !clickFold("Detail")||!visible("Leaf")||visible("leaf body")||
+           !clickFold("Leaf")||!visible("leaf body")||!visible("Code sample")){
+            qWarning()<<"heading fold hierarchy"<<editor.toPlainText();return 46;
+        }
+        if(!clickFold("Parent"))return 47;
+        const int next=source.indexOf("# Next");
+        editor.restoreSourceSelection(next,next);
+        QKeyEvent backspace(QEvent::KeyPress,Qt::Key_Backspace,Qt::NoModifier);
+        QApplication::sendEvent(&editor,&backspace);
+        if(!visible("leaf body")||editor.markdown()!=source)return 48;
+        if(!clickFold("Parent"))return 49;
+        const int body=source.indexOf("leaf body");
+        editor.restoreSourceSelection(body,body);
+        if(!visible("leaf body")||editor.sourceSelection()!=qMakePair(body,body))return 50;
+        if(!clickFold("Next")||visible("next body"))return 51;
+        const int parentTitle=source.indexOf("Parent");
+        editor.restoreSourceSelection(parentTitle,parentTitle);
+        QKeyEvent type(QEvent::KeyPress,Qt::Key_X,Qt::NoModifier,"X");
+        QApplication::sendEvent(&editor,&type);
+        QApplication::processEvents();
+        QString edited=source;
+        edited.insert(parentTitle,'X');
+        if(visible("next body")||editor.markdown()!=edited)return 52;
+        editor.setSource(edited,true);
+        if(!visible("next body"))return 53;
+    }
+    for(const QString &suffix:{QString(),QString("\n\n# Following\ntext")}){
+        const QString before="Opening\n\n## Earlier heading\n- First item\n- Last item\n";
+        const QString heading="## Title";
+        const int end=before.size()+heading.size();
+        for(bool deleteSelection:{false,true}){
+            LiveEditor editor;
+            editor.resize(640,400);
+            editor.show();
+            editor.setSource(before+heading+suffix,true);
+            editor.restoreSourceSelection(deleteSelection?int(before.size())+2:end,end);
+            for(int length=deleteSelection?2:int(heading.size())-1;length>=2;--length){
+                QKeyEvent backspace(QEvent::KeyPress,Qt::Key_Backspace,Qt::NoModifier);
+                QApplication::sendEvent(&editor,&backspace);
+                const auto previous=editor.document()->find("Earlier heading").block();
+                const auto item=editor.document()->find("Last item").block();
+                const int position=before.size()+length;
+                if(editor.markdown()!=before+heading.left(length)+suffix||
+                   editor.sourceSelection()!=qMakePair(position,position)||
+                   previous.text()!="Earlier heading"||!item.textList()||
+                   editor.textCursor().block().text()!=heading.left(length)){
+                    qWarning()<<"deleting heading title"<<suffix<<deleteSelection<<length<<editor.toPlainText();
+                    return 54;
+                }
+            }
+        }
+    }
+    for(int level=1;level<=4;++level){
+        LiveEditor editor;
+        editor.resize(640,360);
+        editor.document()->setDocumentMargin(40);
+        editor.show();
+        const QString text=QString(level,'#')+" Title\nParagraph";
+        editor.setSource(text,true);
+        const auto title=editor.document()->find("Title").block();
+        const QPoint point(19,editor.cursorRect(QTextCursor(title)).center().y());
+        const QPoint global=editor.viewport()->mapToGlobal(point);
+        const QEvent::Type clicks[]={QEvent::MouseButtonPress,QEvent::MouseButtonDblClick,QEvent::MouseButtonPress};
+        for(int i=0;i<3;++i){
+            QMouseEvent press(clicks[i],point,global,Qt::LeftButton,Qt::LeftButton,Qt::NoModifier);
+            QApplication::sendEvent(editor.viewport(),&press);
+            QMouseEvent release(QEvent::MouseButtonRelease,point,global,Qt::LeftButton,Qt::NoButton,Qt::NoModifier);
+            QApplication::sendEvent(editor.viewport(),&release);
+            if(editor.textCursor().hasSelection()||editor.toPlainText().contains("Paragraph")!=(i==1)||
+               editor.toPlainText().contains('#')||editor.markdown()!=text){
+                qWarning()<<"rapid heading fold"<<level<<i<<editor.toPlainText()<<editor.textCursor().selectedText();
+                return 56;
+            }
+        }
+    }
     return 0;
 }

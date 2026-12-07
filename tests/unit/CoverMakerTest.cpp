@@ -38,8 +38,9 @@ private slots:
         QTest::addColumn<QSize>("sourceSize");
         QTest::addColumn<QSizeF>("widthFit");
         QTest::addColumn<QSizeF>("heightFit");
-        QTest::newRow("portrait") << QSize(400, 1200) << QSizeF(400, 1200) << QSizeF(300, 900);
-        QTest::newRow("landscape") << QSize(1200, 600) << QSizeF(600, 300) << QSizeF(1200, 600);
+        QTest::newRow("portrait") << QSize(400, 1200) << QSizeF(600, 1800) << QSizeF(300, 900);
+        QTest::newRow("landscape") << QSize(1200, 600) << QSizeF(600, 300) << QSizeF(1800, 900);
+        QTest::newRow("small") << QSize(200, 200) << QSizeF(600, 600) << QSizeF(900, 900);
     }
     void fitOriginalToCanvas() {
         QFETCH(QSize, sourceSize);
@@ -68,6 +69,9 @@ private slots:
         const auto widthRect = imageLayerRect(widthFitted.imageLayers[0], document.outputSize);
         QCOMPARE(widthRect.size(), widthFit);
         QCOMPARE(widthRect.center(), QPointF(300, 450));
+        const auto widthRender = renderCover(widthFitted);
+        QCOMPARE(widthRender.pixelColor(0, 450), QColor(Qt::red));
+        QCOMPARE(widthRender.pixelColor(599, 450), QColor(Qt::red));
 
         editor.undoStack()->undo();
         QCOMPARE(editor.document(), baseline);
@@ -79,6 +83,9 @@ private slots:
         const auto heightRect = imageLayerRect(heightFitted.imageLayers[0], document.outputSize);
         QCOMPARE(heightRect.size(), heightFit);
         QCOMPARE(heightRect.center(), QPointF(300, 450));
+        const auto heightRender = renderCover(heightFitted);
+        QCOMPARE(heightRender.pixelColor(300, 0), QColor(Qt::red));
+        QCOMPARE(heightRender.pixelColor(300, 899), QColor(Qt::red));
         editor.undoStack()->undo();
         QCOMPARE(editor.document(), baseline);
     }
@@ -90,20 +97,27 @@ private slots:
         const auto baseline=editor.document();
         auto *left=editor.findChild<QPushButton *>(QStringLiteral("fitImageLeft"));
         auto *right=editor.findChild<QPushButton *>(QStringLiteral("fitImageRight"));
-        QVERIFY(left);QVERIFY(right);
+        auto *priority = editor.findChild<QComboBox *>(QStringLiteral("fitImagePriority"));
+        QVERIFY(left);QVERIFY(right);QVERIFY(priority);
         left->click();
-        QCOMPARE(editor.document().imageLayers[0].frame,QRectF(.15,1./6,.2,2./3));
+        QCOMPARE(imageLayerRect(editor.document().imageLayers[0],d.outputSize),QRectF(0,-200,500,1000));
         QCOMPARE(editor.document().imageLayers[0].crop,QRectF(0,0,1,1));
         QCOMPARE(editor.document().imageLayers[0].z,baseline.imageLayers[0].z);
         editor.undoStack()->undo();QVERIFY(editor.document()==baseline);
-        editor.setGuideLines({.4,.6});
+        editor.setGuideLines({.35,.55});
+        const auto fittedRect = [&editor, &d] {
+            return imageLayerRect(editor.document().imageLayers[0], d.outputSize);
+        };
         right->click();
-        const auto fitted=editor.document().imageLayers[0];
-        QCOMPARE(fitted.frame.x(),.7);QCOMPARE(fitted.frame.width(),.2);
-        QCOMPARE(fitted.frame.center().y(),.5);
-        const auto pixels=imageLayerRect(fitted,d.outputSize);
-        QVERIFY(qAbs(pixels.height()/pixels.width()-2)<1e-9);
-        left->click();QCOMPARE(editor.document().imageLayers[0].frame.width(),.2);
+        QCOMPARE(fittedRect(), QRectF(550, -150, 450, 900));
+        left->click();
+        QCOMPARE(fittedRect(), QRectF(0, -50, 350, 700));
+
+        priority->setCurrentIndex(1);
+        right->click();
+        QCOMPARE(fittedRect(), QRectF(625, 0, 300, 600));
+        left->click();
+        QCOMPARE(fittedRect(), QRectF(25, 0, 300, 600));
     }
     void wheelZoomsViewWithoutEditingImage() {
         CoverEditor editor;CoverDocument d;d.outputSize={600,900};d.editableImageLayers=true;
@@ -748,8 +762,18 @@ private slots:
         auto *reset=editor.findChild<QPushButton *>(QStringLiteral("resetImage"));QVERIFY(reset);reset->click();
         QCOMPARE(editor.document().imageLayers[0].crop,QRectF(0,0,1,1));
         const auto fitted=imageLayerRect(editor.document().imageLayers[0],d.outputSize);
-        QCOMPARE(fitted.size(), QSizeF(source.size()));
+        QCOMPARE(fitted.size(), QSizeF(600, 300));
         QCOMPARE(fitted.center(),QPointF(300,450));
+
+        corner = screenCorner(editor.document().imageLayers[0].frame);
+        const QPoint inward = corner - QPoint(12, 6);
+        QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, corner);
+        QTest::mouseMove(canvas, inward);
+        QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, inward);
+        const auto afterFitDrag = imageLayerRect(editor.document().imageLayers[0], d.outputSize);
+        QVERIFY(afterFitDrag.width() < fitted.width());
+        QVERIFY(afterFitDrag.width() > fitted.width() * .9);
+
         auto *remove=editor.findChild<QPushButton *>(QStringLiteral("removeImage"));QVERIFY(remove);remove->click();
         const auto saved=editor.document();editor.setDocument(saved);QVERIFY(editor.document().imageLayers.isEmpty());
     }

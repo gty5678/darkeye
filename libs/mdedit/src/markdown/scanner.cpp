@@ -14,7 +14,7 @@ static int quotePrefixLength(QStringView line,int depth){
     return offset;
 }
 
-static int enclosingListIndent(const QString &source,int lineStart,int indent){
+int enclosingListIndent(const QString &source,int lineStart,int indent){
     static const QRegularExpression item(R"(^( *)(?:[-+*]|[0-9]{1,9}[.)])[ \t]+)");
     int end=lineStart-1;
     while(end>=0){

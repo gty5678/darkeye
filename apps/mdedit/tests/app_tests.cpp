@@ -16,19 +16,29 @@ std::optional<int> runAppTests(QApplication &app){
         const QUrl local=QUrl::fromLocalFile(folders.filePath("项目 资料"));
         const QString nativeSeparators="file:"+local.path(QUrl::FullyEncoded).replace('/','\\');
         const QUrl web("https://www.baidu.com");
-        const QList<QPair<QString,QUrl>> cases={
+        const QList<QPair<QString,QUrl>> destinations={
             {"www.baidu.com",web},{"www\\.baidu.com",web},{web.toString(),web},
             {local.toString(QUrl::FullyEncoded),local},{nativeSeparators,local},
             {"<"+QUrl::fromPercentEncoding(nativeSeparators.toUtf8())+">",local}
         };
+        struct LinkCase { QString markdown, label; QUrl expected; bool firstLine=false; };
+        QList<LinkCase> cases;
+        for(const auto &[target,expected]:destinations)cases.append({"[打开]("+target+")","打开",expected});
+        for(const QString &prefix:{QString(),QString("- "),QString("1. ")}){
+            for(const QString &url:{QString("https://example.com/"),QString(R"(https\://example.com/)")})
+                cases.append({prefix+url+QChar(0x00a0),"https://example.com/",QUrl("https://example.com/")});
+        }
+        cases.append({R"(- https\://example.com/)", "https://example.com/", QUrl("https://example.com/"), true});
+        cases.append({R"(- [ ] **链接** https\://example.com/)", "https://example.com/", QUrl("https://example.com/")});
         QDesktopServices::setUrlHandler("https",&capture,"anchorClicked");
         QDesktopServices::setUrlHandler("file",&capture,"anchorClicked");
-        for(const auto &[target,expected]:cases){
+        for(const auto &[markdown,labelText,expected,firstLine]:cases){
             MarkdownEditorWidget widget;widget.resize(640,360);widget.show();
-            const QString source="intro\n\n[打开]("+target+")\n\nend";
+            const QString source=firstLine?markdown:"intro\n\n"+markdown+"\n\nend";
             widget.setMarkdown(source);app.processEvents();
+            const QString loaded=widget.markdown();
             auto *view=widget.findChild<QTextBrowser *>("markdownPreview");
-            auto label=view->document()->find("打开");if(label.isNull())return 1;
+            auto label=view->document()->find(labelText);if(label.isNull()){qWarning()<<markdown<<view->toPlainText();return 1;}
             label.setPosition(label.selectionStart()+1);
             const QPoint point=view->cursorRect(label).center();
             opened=QUrl();
@@ -36,7 +46,7 @@ std::optional<int> runAppTests(QApplication &app){
             QApplication::sendEvent(view->viewport(),&press);
             QMouseEvent release(QEvent::MouseButtonRelease,point,view->viewport()->mapToGlobal(point),Qt::LeftButton,Qt::NoButton,Qt::NoModifier);
             QApplication::sendEvent(view->viewport(),&release);
-            if(opened!=expected||widget.markdown()!=source){qWarning()<<target<<opened;return 2;}
+            if(opened!=expected||widget.markdown()!=loaded){qWarning()<<markdown<<opened;return 2;}
         }
         QDesktopServices::unsetUrlHandler("file");
         QDesktopServices::unsetUrlHandler("https");
@@ -48,6 +58,15 @@ std::optional<int> runAppTests(QApplication &app){
             if(cursor.charFormat().anchorHref()!="file:///C:/Users/Notes")return 4;
         }
         if(!driveLinks.toPlainText().contains(R"([三](file:C:\Users\Notes))"))return 5;
+        const QString escapedUrl=R"(https\://example.com/)";
+        const QString tick(1,QLatin1Char('`'));
+        QTextDocument literalUrls;
+        renderMarkdown(&literalUrls,"- "+tick+escapedUrl+tick+"\n\n"+tick.repeated(3)+"\n"+
+                       escapedUrl+"\n"+tick.repeated(3),errors);
+        const auto inlineCode=literalUrls.find(escapedUrl);
+        const auto fencedCode=literalUrls.find(escapedUrl,inlineCode);
+        if(inlineCode.isNull()||fencedCode.isNull()||inlineCode.charFormat().isAnchor()||
+           fencedCode.charFormat().isAnchor())return 6;
         return 0;
     }
     if(app.arguments().contains("--selection-menu-test")){

@@ -152,11 +152,11 @@ bool LiveEditor::isResourceRegion(int index) const{
         return nodes.size()==1&&nodes.first().resource.has_value();
     }
 
-QList<QPair<int,bool>> LiveEditor::inlinePieces(const QString &text){
+QList<QPair<int,bool>> LiveEditor::inlinePieces(const QString &text,bool includeLinks){
         // Use independent inline spans only where they don't change the
         // surrounding Markdown structure. Complex blocks use the full parser.
         if(text.startsWith(' ')||text.startsWith('\t'))return {};
-        static const QRegularExpression blockMarker(R"((?:^|\n)(?: {0,3}(?:#{1,6}(?: |$)|>|[-+*](?: |$)|\d+[.)] )| {4}|\t))");
+        static const QRegularExpression blockMarker(R"((?:^|\n)(?: {0,3}(?:#{1,6}(?:[ \t]|$)|>|[-+*](?: |$)|\d+[.)] )| {4}|\t))");
         if(blockMarker.match(text).hasMatch())return {};
 
         if(text.contains('\n')&&!isMultilineParagraph(text))return {};
@@ -170,6 +170,8 @@ QList<QPair<int,bool>> LiveEditor::inlinePieces(const QString &text){
         for(int i=1;i<styledRanges.size();++i)
             if(styledRanges[i].first<styledRanges[i-1].second)return {};
         QList<QPair<int,int>> tokens;
+        if(includeLinks)
+            for(const auto &link:linkEditingStyles(text))tokens.append({link.start,link.start+link.length});
         for(const auto &span:scanSpans(text)){
             if(span.kind==SpanKind::DisplayMath)return {};
             if(span.kind==SpanKind::Code&&text.mid(span.start,span.length).contains('\n'))return {};
@@ -191,7 +193,9 @@ QList<QPair<int,bool>> LiveEditor::inlinePieces(const QString &text){
             tokens.append({match.capturedStart(),match.capturedEnd()});
         }
         if(tokens.isEmpty())return {};
-        std::sort(tokens.begin(),tokens.end());
+        std::sort(tokens.begin(),tokens.end(),[](const auto &left,const auto &right){
+            return left.first!=right.first?left.first<right.first:left.second>right.second;
+        });
         static const QRegularExpression otherMarkup(R"([#>*_`~\[\]<&\\$]|^[-+ ]|^\d+[.)] )");
         const auto literalGap=[&](const QString &gap){
             if(!otherMarkup.match(gap.trimmed()).hasMatch())return true;
@@ -203,6 +207,7 @@ QList<QPair<int,bool>> LiveEditor::inlinePieces(const QString &text){
         QList<QPair<int,bool>> pieces;
         int at=0;
         for(const auto &token:tokens){
+            if(includeLinks&&token.second<=at)continue;
             if(token.first<at)return {};
             if(token.first>at){
                 if(!literalGap(text.mid(at,token.first-at)))return {};
@@ -289,10 +294,14 @@ void LiveEditor::styleActiveSource(){
         for(auto block=document()->findBlock(region.start);!region.inlinePart&&block.isValid()&&block.position()<=region.end;block=block.next()){
             QTextCharFormat characters;characters.setFont(font());
             QTextBlockFormat paragraph=bodyStyle.begin().blockFormat();
-            if(region.listItemFormat){
-                paragraph=*region.listItemFormat;
-                if(block.position()>region.start)paragraph.setTopMargin(0);
-                if(block.next().isValid()&&block.next().position()<=region.end)paragraph.setBottomMargin(0);
+            const auto *listLayout=dynamic_cast<const ListSourceLayout *>(block.userData());
+            if(listLayout||region.listItemFormat){
+                paragraph=listLayout?listLayout->format:*region.listItemFormat;
+                const auto marker=listMarker().match(block.text());
+                if(marker.hasMatch())
+                    paragraph.setTextIndent(paragraph.textIndent()-QFontMetricsF(font()).horizontalAdvance(marker.captured()));
+                if(!listLayout&&block.position()>region.start)paragraph.setTopMargin(0);
+                if(!listLayout&&block.next().isValid()&&block.next().position()<=region.end)paragraph.setBottomMargin(0);
             }
             if(region.continuesBefore)paragraph.setTopMargin(0);
             if(region.continuesAfter)paragraph.setBottomMargin(0);
@@ -415,8 +424,42 @@ int LiveEditor::sourcePosition(int pos)const{
         }return int(source.size());
     }
 
+QTextBlockFormat LiveEditor::listSourceFormat(const QTextBlock &block) const{
+    auto format=block.blockFormat();
+    format.setObjectIndex(-1);
+    format.clearProperty(QTextFormat::BlockMarker);
+    if(const auto *list=block.textList())
+        format.setLeftMargin(format.leftMargin()+list->format().indent()*document()->indentWidth());
+    return format;
+}
+
+QMap<int,QTextBlockFormat> LiveEditor::listSourceLayouts(int start,int end) const{
+    QMap<int,QTextBlockFormat> layouts;
+    qsizetype region=0;
+    for(auto block=document()->findBlock(start);block.isValid()&&block.position()<=end;block=block.next()){
+        const auto *saved=dynamic_cast<const ListSourceLayout *>(block.userData());
+        if(!saved&&!block.textList())continue;
+        while(region+1<regions.size()&&regions[region+1].start<=block.position())++region;
+        const int at=region<regions.size()&&regions[region].start==block.position()?
+            regions[region].sourceStart:sourcePosition(block.position());
+        const int lineStart=at==0?0:source.lastIndexOf('\n',at-1)+1;
+        layouts.insert(lineStart,saved?saved->format:listSourceFormat(block));
+    }
+    return layouts;
+}
+
+void LiveEditor::restoreListSourceLayouts(const QMap<int,QTextBlockFormat> &layouts,int start,int sourceStart,int sourceEnd){
+    for(auto it=layouts.lowerBound(sourceStart);it!=layouts.cend()&&it.key()<sourceEnd;++it){
+        const int position=start+it.key()-sourceStart;
+        auto block=document()->findBlock(position);
+        if(block.isValid()&&block.position()==position)block.setUserData(new ListSourceLayout(it.value()));
+    }
+}
+
 void LiveEditor::exposeSource(int begin,int end){
+        const auto layouts=listSourceLayouts(0,document()->characterCount()-1);
         rebuilding=true;setPlainText(source);
+        restoreListSourceLayouts(layouts,0,0,source.size());
         sourceExposed=true;selectionSourceExpanded=true;
         expandedSelectionPieces={{0,int(source.size())}};
         regions={{0,int(source.size()),0,int(source.size())}};active=0;oldText=source;
@@ -490,6 +533,7 @@ void LiveEditor::exposeSelectedRegions(){
         const int sourceStart=regionSourceStart(regions[first]);
         const int sourceEnd=regions[last].contentEnd>=0?regions[last].contentEnd:regions[last].sourceEnd;
         const QString raw=source.mid(sourceStart,sourceEnd-sourceStart);
+        const auto layouts=listSourceLayouts(start,end);
         const int delta=raw.size()-(end-start);
         // Preserve the original fragment boundaries before merging them. They
         // determine when a shrinking selection actually leaves a preview.
@@ -504,6 +548,7 @@ void LiveEditor::exposeSelectedRegions(){
         QTextCursor replacement(document());replacement.setPosition(start);
         replacement.setPosition(end,QTextCursor::KeepAnchor);
         replacement.insertText(raw,QTextCharFormat());
+        restoreListSourceLayouts(layouts,start,sourceStart,sourceEnd);
         Region merged=regions[first];merged.sourceStart=sourceStart;
         merged.end=start+raw.size();merged.sourceEnd=regions[last].sourceEnd;
         merged.contentEnd=sourceEnd;

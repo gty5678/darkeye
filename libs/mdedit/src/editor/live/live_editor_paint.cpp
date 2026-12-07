@@ -14,13 +14,66 @@ QTextCharFormat LiveEditor::codeCharacters()const{
     }
 
 bool LiveEditor::viewportEvent(QEvent *event){
+    // Qt reports the second click as a double-click event. Keep the entire
+    // arrow gesture out of QTextBrowser's word and paragraph selection logic.
+    if(event->type()==QEvent::MouseButtonPress||event->type()==QEvent::MouseButtonDblClick){
+        auto *mouse=static_cast<QMouseEvent *>(event);
+        if(mouse->button()==Qt::LeftButton){
+            foldPressActive=false;
+            if(mouse->modifiers()==Qt::NoModifier)for(const auto &control:foldControls()){
+                if(!control.rect.contains(mouse->position().toPoint()))continue;
+                foldPressActive=true;
+                selectionDragPointValid=false;
+                cellRangeTable.clear();
+                cellRangePressed=cellRangeDragging=false;
+                pressedLink.clear();
+                QScopedValueRollback<bool> mouseActivation(mouseActivating,true);
+                toggleHeading(control);
+                viewport()->setToolTip(foldedHeadings.contains(control.start)?"展开章节":"折叠章节");
+                event->accept();
+                return true;
+            }
+        }
+    }
+    if(foldPressActive){
+        if(event->type()==QEvent::MouseMove){
+            event->accept();
+            return true;
+        }
+        if(event->type()==QEvent::MouseButtonRelease&&static_cast<QMouseEvent *>(event)->button()==Qt::LeftButton){
+            foldPressActive=false;
+            event->accept();
+            return true;
+        }
+    }
     if(event->type()==QEvent::Resize||event->type()==QEvent::Show){
         QTimer::singleShot(0,this,[this]{if(!rebuilding){layoutNativeTables();styleActiveSource();resourceWindowTimer.start();}});
     }
-    if(event->type()==QEvent::Hide)resourceWindowTimer.start();
+    if(event->type()==QEvent::Hide){
+        foldPressActive=false;
+        resourceWindowTimer.start();
+    }
     if(event->type()==QEvent::Hide&&mathPreviewPanel)mathPreviewPanel->hide();
     if(event->type()==QEvent::Leave){tableHoverPoint=QPoint(-100,-100);viewport()->update();}
     return QTextBrowser::viewportEvent(event);
+}
+
+QList<LiveEditor::FoldControl> LiveEditor::foldControls() const{
+    QList<FoldControl> controls;
+    if(sourceExposed||selectionSourceExpanded)return controls;
+    const int x=document()->documentMargin()>=24?12:viewport()->width()-22;
+    auto section=headingSections.cbegin();
+    for(const auto &region:regions){
+        while(section!=headingSections.cend()&&section->start<region.sourceStart)++section;
+        if(section==headingSections.cend())break;
+        if(section->start!=region.sourceStart||section->level>4||section->body>=section->end)continue;
+        if(region.contentEnd<0||region.contentEnd+1<section->body)continue;
+        const auto caret=cursorRect(QTextCursor(document()->findBlock(region.start)));
+        const QRect hit(x,caret.center().y()-8,16,16);
+        if(hit.top()>=viewport()->height())break;
+        if(hit.bottom()>=0)controls.append({section->start,hit});
+    }
+    return controls;
 }
 
 void LiveEditor::paintEvent(QPaintEvent *event){
@@ -46,9 +99,28 @@ void LiveEditor::paintEvent(QPaintEvent *event){
             }
         }
         NumberedEditor<QTextBrowser>::paintEvent(event);
+        if(foldedHeadings.isEmpty()&&headingSource!=source)updateHeadingSections(scanSpans(source));
         QColor selectionTint=mdedit::themeColor(theme,QPalette::Highlight,QColor(137,102,194));
         selectionTint.setAlpha(40);
         QPainter controls(viewport());controls.setRenderHint(QPainter::Antialiasing);
+        for(const auto &item:foldControls()){
+            const bool folded=foldedHeadings.contains(item.start);
+            const bool hovered=item.rect.contains(tableHoverPoint);
+            if(hovered){
+                controls.setPen(Qt::NoPen);
+                controls.setBrush(mdedit::themeColor(theme,QPalette::AlternateBase,QColor("#eee9f7")));
+                controls.drawRoundedRect(item.rect,4,4);
+            }
+            controls.setPen(QPen(mdedit::themeColor(theme,folded||hovered?QPalette::Link:QPalette::Text,QColor(folded||hovered?"#655080":"#82798d")),
+                                 1.5,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
+            controls.setBrush(Qt::NoBrush);
+            const QPointF center=item.rect.center();
+            QPainterPath chevron;
+            chevron.moveTo(center+(folded?QPointF(-2,-4):QPointF(-4,-2)));
+            chevron.lineTo(center+(folded?QPointF(2,0):QPointF(0,2)));
+            chevron.lineTo(center+(folded?QPointF(-2,4):QPointF(4,-2)));
+            controls.drawPath(chevron);
+        }
         // Qt's built-in task marker is a small, hairline square. Replace its
         // ink in the list gutter without changing the document or source map.
         for(auto block=document()->begin();block.isValid();block=block.next()){

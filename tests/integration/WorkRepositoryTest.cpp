@@ -56,11 +56,20 @@ void WorkRepositoryTest::renamesWorkAndPreservesPrivateLinksThroughDeletion()
     QVERIFY2(works.updateComplete(work, {}, {}, {}, &error, oldSerial, privatePath), qPrintable(error));
     QCOMPARE(works.findIdBySerial(work.serialNumber), id);
     QVERIFY(works.updateCustomCover(*works.findById(*id), QStringLiteral("alternate.png"), &error));
+    QSqlQuery covers(connection.database());
+    QVERIFY(covers.exec(QStringLiteral(
+        "INSERT INTO work_cover_source(work_id, url) VALUES "
+        "(%1, 'https://invalid.example/front.jpg'), (%1, 'https://invalid.example/back.jpg')").arg(*id)));
+    QVERIFY(!covers.exec(QStringLiteral(
+        "INSERT INTO work_cover_source(work_id, url) VALUES(-1, 'https://invalid.example/orphan.jpg')")));
     QVERIFY(works.setDeleted(*id, true, &error));
     QVERIFY(!works.updateComplete(work, {}, {}, {}, &error));
     QStringList images;
     QVERIFY(works.permanentlyRemoveDeletedMany({*id}, &images, &error));
     QCOMPARE(images, QStringList{QStringLiteral("alternate.png")});
+    QVERIFY(covers.exec(QStringLiteral("SELECT COUNT(*) FROM work_cover_source")));
+    QVERIFY(covers.next());
+    QCOMPARE(covers.value(0).toInt(), 0);
     QVERIFY(record.exec(QStringLiteral("SELECT work_id,serial_number FROM favorite_work")));
     QVERIFY(record.next());
     QCOMPARE(record.value(0).toLongLong(), *id);
@@ -174,6 +183,10 @@ void WorkRepositoryTest::completeInsertCommitsRelationsAtomically()
     work.serialNumber = QStringLiteral("FULL-1");
     work.runtime = 120;
     work.notes = QStringLiteral("notes");
+    work.fanzaVideoId = QStringLiteral("sample00001");
+    work.fanzaDvdId = QStringLiteral("00001");
+    work.dugaId = QStringLiteral("sample-0001");
+    work.mgsId = QStringLiteral("001sample00001");
     darkeye::WorkRepository repository(connection.database());
     const auto workId =
         repository.insertComplete(work, {actressId, actressId}, {actorId}, {tagId}, &errorMessage);
@@ -194,6 +207,13 @@ void WorkRepositoryTest::completeInsertCommitsRelationsAtomically()
     QVERIFY(!repository.existsSerial(QStringLiteral("ROLLBACK-FK"), &errorMessage));
 
     darkeye::Work updated = *repository.findById(*workId, &errorMessage);
+    QCOMPARE(updated.fanzaVideoId, work.fanzaVideoId);
+    QCOMPARE(updated.fanzaDvdId, work.fanzaDvdId);
+    QCOMPARE(updated.dugaId, work.dugaId);
+    QCOMPARE(updated.mgsId, work.mgsId);
+    updated.fanzaVideoId = QStringLiteral("sample00002");
+    updated.fanzaDvdId.clear();
+    updated.mgsId = QStringLiteral("001sample00002");
     updated.notes = QStringLiteral("事务内更新");
     QVERIFY(!repository.updateComplete(updated, {999999}, {}, {}, &errorMessage));
     QCOMPARE(repository.findById(*workId)->notes, QStringLiteral("notes"));
@@ -203,6 +223,10 @@ void WorkRepositoryTest::completeInsertCommitsRelationsAtomically()
     const auto updatedDetails = repository.findDetailsById(*workId, &errorMessage);
     QVERIFY(updatedDetails.has_value());
     QCOMPARE(updatedDetails->work.notes, QStringLiteral("事务内更新"));
+    QCOMPARE(updatedDetails->work.fanzaVideoId, updated.fanzaVideoId);
+    QVERIFY(updatedDetails->work.fanzaDvdId.isNull());
+    QCOMPARE(updatedDetails->work.dugaId, work.dugaId);
+    QCOMPARE(updatedDetails->work.mgsId, updated.mgsId);
     QCOMPARE(updatedDetails->actresses.size(), 1);
     QCOMPARE(updatedDetails->actresses.first().id, secondActressId);
     QVERIFY(updatedDetails->actors.isEmpty());

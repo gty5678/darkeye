@@ -1845,6 +1845,7 @@ void WorkPageTest::addWorkBasicInfoKeepsRowsHorizontalWhenNarrow()
         QUrl(QStringLiteral("http://127.0.0.1:56790/api/v1/work")));
     darkeye::AddWorkTabPage3 editor(connection.database(), themeService, crawlerScheduler);
 
+    QVERIFY(themeService.setTheme(darkeye::ThemeId::Light));
     editor.initialize();
     QWidget *basicPane = nullptr;
     for (QWidget *widget : editor.findChildren<QWidget *>())
@@ -1859,6 +1860,19 @@ void WorkPageTest::addWorkBasicInfoKeepsRowsHorizontalWhenNarrow()
     auto *form = basicPane->findChild<QFormLayout *>();
     QVERIFY(form != nullptr);
     QCOMPARE(form->rowWrapPolicy(), QFormLayout::DontWrapRows);
+
+    auto *scrollArea = basicPane->findChild<QScrollArea *>();
+    QVERIFY(scrollArea != nullptr);
+    scrollArea->setFixedSize(330, 240);
+    editor.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&editor));
+    QVERIFY(scrollArea->verticalScrollBar()->maximum() > 0);
+    for (int row = 1; row < form->rowCount(); ++row) {
+        const QRect previous = form->itemAt(row - 1, QFormLayout::FieldRole)->widget()->geometry();
+        const QRect current = form->itemAt(row, QFormLayout::FieldRole)->widget()->geometry();
+        const int gap = current.top() - previous.bottom() - 1;
+        QCOMPARE(gap, 2);
+    }
 }
 
 void WorkPageTest::editorAutomaticallySavesLayoutWithoutSettings()

@@ -165,6 +165,7 @@ DatabaseMaintenanceResult DatabaseMaintenanceService::restoreBackup(QSqlDatabase
     if (tables.isEmpty())
         return fail(QStringLiteral("备份中没有可恢复的数据表。"));
     bool seedTagTypeTranslations = false;
+    bool restoreLegacyCoverUrls = false;
     for (const QString &table : tables)
     {
         const QString identifier = quotedIdentifier(table);
@@ -180,13 +181,20 @@ DatabaseMaintenanceResult DatabaseMaintenanceService::restoreBackup(QSqlDatabase
         else if (table == QStringLiteral("work"))
             addedColumns = {QStringLiteral("zh_tw_title"), QStringLiteral("zh_tw_story"),
                             QStringLiteral("ko_title"), QStringLiteral("ko_story"),
-                            QStringLiteral("image2_url")};
+                            QStringLiteral("image2_url"), QStringLiteral("fanza_video_id"),
+                            QStringLiteral("fanza_dvd_id"), QStringLiteral("duga_id"),
+                            QStringLiteral("mgs_id")};
         const bool hasSingleName = table == QStringLiteral("maker") || table == QStringLiteral("label");
-        if (!addedColumns.isEmpty() || hasSingleName) {
+        const bool isCoverSource = table == QStringLiteral("work_cover_source");
+        if (!addedColumns.isEmpty() || hasSingleName || isCoverSource) {
             auto expected = tableColumns(database, QStringLiteral("main"), table);
             auto source = tableColumns(database, QStringLiteral("restore_source"), table);
+            if (table == QStringLiteral("work") && !expected.contains(QStringLiteral("fcover_url")))
+                restoreLegacyCoverUrls = source.removeAll(QStringLiteral("fcover_url")) > 0;
             if (table == QStringLiteral("tag") && !expected.contains(QStringLiteral("group_id")))
                 source.removeAll(QStringLiteral("group_id"));
+            if (isCoverSource && !expected.contains(QStringLiteral("source")))
+                source.removeAll(QStringLiteral("source"));
             const bool hasLegacyChineseName = hasSingleName && !expected.contains(QStringLiteral("cn_name"))
                 && source.removeAll(QStringLiteral("cn_name")) > 0;
             if (table == QStringLiteral("tag_type"))
@@ -216,6 +224,18 @@ DatabaseMaintenanceResult DatabaseMaintenanceService::restoreBackup(QSqlDatabase
         QSqlQuery query(database);
         if (!query.exec(QStringLiteral("DELETE FROM %1").arg(identifier)) || !query.exec(insert))
             return fail(QStringLiteral("恢复失败：%1").arg(query.lastError().text()));
+    }
+    if (tables.contains(QStringLiteral("work"))
+        && database.tables(QSql::Tables).contains(QStringLiteral("work_cover_source"))) {
+        QSqlQuery covers(database);
+        if (!tables.contains(QStringLiteral("work_cover_source"))
+            && !covers.exec(QStringLiteral("DELETE FROM work_cover_source")))
+            return fail(QStringLiteral("恢复封面来源失败：%1").arg(covers.lastError().text()));
+        if (restoreLegacyCoverUrls && !covers.exec(QStringLiteral(
+                "INSERT INTO work_cover_source(work_id, url) "
+                "SELECT work_id, fcover_url FROM restore_source.work WHERE trim(fcover_url) <> '' "
+                "ON CONFLICT(work_id, url) DO NOTHING")))
+            return fail(QStringLiteral("恢复封面来源失败：%1").arg(covers.lastError().text()));
     }
     QString translationError;
     if (seedTagTypeTranslations

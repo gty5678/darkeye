@@ -1920,6 +1920,50 @@
         <translation>시리즈:</translation>
     </message>
     <message>
+        <source>FANZA 视频 ID：</source>
+        <translation>FANZA 동영상 ID:</translation>
+    </message>
+    <message>
+        <source>FANZA DVD ID：</source>
+        <translation>FANZA DVD ID:</translation>
+    </message>
+    <message>
+        <source>DUGA ID：</source>
+        <translation>DUGA ID:</translation>
+    </message>
+    <message>
+        <source>MGS ID：</source>
+        <translation>MGS ID:</translation>
+    </message>
+    <message>
+        <source>封面来源</source>
+        <translation>표지 출처</translation>
+    </message>
+    <message>
+        <source>封面 URL</source>
+        <translation>표지 URL</translation>
+    </message>
+    <message>
+        <source>请输入有效的 HTTP 或 HTTPS 封面 URL</source>
+        <translation>올바른 HTTP 또는 HTTPS 표지 URL을 입력하세요</translation>
+    </message>
+    <message>
+        <source>无法创建封面下载临时目录</source>
+        <translation>표지 다운로드용 임시 폴더를 만들 수 없습니다</translation>
+    </message>
+    <message>
+        <source>正在下载封面…</source>
+        <translation>표지 다운로드 중…</translation>
+    </message>
+    <message>
+        <source>原封面已替换，请保存作品</source>
+        <translation>원본 표지를 교체했습니다. 작품을 저장하세요</translation>
+    </message>
+    <message>
+        <source>封面下载失败：%1</source>
+        <translation>표지 다운로드 실패: %1</translation>
+    </message>
+    <message>
         <source>播放本地视频（与 DVD 浏览相同，按 video_url）</source>
         <translation>로컬 동영상 재생(DVD 둘러보기와 동일한 video_url 사용)</translation>
     </message>

@@ -68,7 +68,7 @@ public:
                                        QString *errorMessage = nullptr);
     std::optional<qint64> insertComplete(const Work &work, const QList<qint64> &actressIds,
                                          const QList<qint64> &actorIds, const QList<qint64> &tagIds,
-                                         QString *errorMessage = nullptr);
+                                         QString *errorMessage = nullptr, const QStringList &coverSourceUrls = {});
     bool setDeleted(qint64 workId, bool deleted, QString *errorMessage = nullptr);
     bool setDeletedMany(const QList<qint64> &workIds, bool deleted,
                         QString *errorMessage = nullptr);
@@ -84,7 +84,8 @@ public:
     bool updateComplete(const Work &work, const QList<qint64> &actressIds,
                         const QList<qint64> &actorIds, const QList<qint64> &tagIds,
                         QString *errorMessage = nullptr, const QString &expectedSerial = {},
-                        const QString &privateDatabasePath = {});
+                        const QString &privateDatabasePath = {},
+                        const std::optional<QStringList> &coverSourceUrls = std::nullopt);
 
 private:
     QSqlDatabase m_database;

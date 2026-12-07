@@ -11,6 +11,7 @@ QPair<int,int> LiveEditor::sourceSelection()const{
     }
 
 void LiveEditor::restoreSourceSelection(int anchor,int position){
+        foldedCaret.reset();
         if(resourceSourceEditStart>=0){
             bool inside=false;
             for(const auto &node:mdedit::MarkdownParser::parse(source))
@@ -494,11 +495,25 @@ void LiveEditor::exposeSelectedRegions(){
                          caret.anchor()<caret.position()?int(source.size()):0);
             return;
         }
-        // The first inline region of a list item starts after its painted
-        // marker. Include that hidden prefix when exposing the item's source.
+        // The first inline region starts after the painted list marker.
+        // Expose the marker only when selecting the item as a whole.
         auto regionSourceStart=[&](const Region &region){
-            if(!region.listItem||document()->findBlock(region.start).position()!=region.start)
+            if(!region.listItem)return region.sourceStart;
+            const auto block=document()->findBlock(region.start);
+            const int blockEnd=block.position()+block.length()-1;
+            if(block.position()!=region.start||caret.selectionStart()>region.start||caret.selectionEnd()<blockEnd)
                 return region.sourceStart;
+
+            // A single link can occupy the entire item. Its visible range
+            // is still a link selection if it does not cross the paragraph.
+            if(caret.selectionStart()==region.start&&caret.selectionEnd()==blockEnd){
+                auto fragment=block.begin();
+                const QString href=fragment.atEnd()?QString():fragment.fragment().charFormat().anchorHref();
+                if(!href.isEmpty()){
+                    while(!fragment.atEnd()&&fragment.fragment().charFormat().anchorHref()==href)++fragment;
+                    if(fragment.atEnd())return region.sourceStart;
+                }
+            }
             const int lineStart=region.sourceStart==0?0:source.lastIndexOf('\n',region.sourceStart-1)+1;
             const auto marker=listMarker().match(source.mid(lineStart).section('\n',0,0));
             return marker.hasMatch()&&lineStart+marker.capturedLength()==region.sourceStart?

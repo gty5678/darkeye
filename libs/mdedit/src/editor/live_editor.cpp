@@ -76,6 +76,7 @@ LiveEditor::LiveEditor(){
         setReadOnly(false);setAcceptRichText(false);setUndoRedoEnabled(false);setAcceptDrops(false);setContextMenuPolicy(Qt::DefaultContextMenu);
         viewport()->setMouseTracking(true);
         connect(this,&QTextEdit::cursorPositionChanged,this,[this]{
+            if(!rebuilding)foldedCaret.reset();
             // Cursor signals can arrive before textChanged during a multiline edit.
             // Wait for source/region offsets to catch up before switching units.
             if(rebuilding||movingCursor||textCursor().hasSelection()||toPlainText()!=oldText)return;
@@ -109,6 +110,7 @@ void LiveEditor::setSource(const QString &text,bool resetCursor){
     const bool changed=text!=source||renderedBaseUrl!=document()->baseUrl();
     if(!changed&&!resetCursor&&!regions.isEmpty())return;
 
+    foldedCaret.reset();
     cancelAxisDrag();
     cellRangeTable.clear();cellRangePressed=cellRangeDragging=false;
     axisSource=axisIndex=-1;resourceSourceEditStart=-1;
@@ -177,6 +179,7 @@ void LiveEditor::updateResourceWindow(){
 }
 
 void LiveEditor::replaceMarkdown(int start,int length,const QString &text){
+    foldedCaret.reset();
     if(!foldedHeadings.isEmpty()){
         const int end=start+length;
         const int delta=text.size()-length;

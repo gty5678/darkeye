@@ -30,6 +30,8 @@ class LiveEditor : public NumberedEditor<QTextBrowser> {
     QList<FoldControl> foldControls() const;
     void toggleHeading(const FoldControl &control);
     bool foldPressActive=false;
+    struct FoldedCaret { int position; bool editing; };
+    std::optional<FoldedCaret> foldedCaret;
     void replaceMarkdown(int start,int length,const QString &text);
     void updateMarkdown(const QString &text);
     QList<Region> regions;

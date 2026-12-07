@@ -42,6 +42,7 @@
 #include <QComboBox>
 #include <QCompleter>
 #include <QDebug>
+#include <QDialog>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -87,7 +88,6 @@ void replacePersonId(QList<qint64> &ids, qint64 sourceId, qint64 targetId)
         ids[sourceIndex] = targetId;
 }
 constexpr int kFormControlMinimumHeight = 32;
-constexpr int kBasicPaneMinimumHeight = 360;
 
 // Python stores an unknown runtime as 0, while the C++ repository also has to
 // handle older rows where the column is NULL.  Both values render as "未知" in
@@ -189,6 +189,10 @@ void AddWorkTabPage3::lazyLoad()
         showAlternate->setEnabled(alternateAvailable);
         (showingAlternate ? showAlternate : showOriginal)->setChecked(true);
     });
+    m_coverSourcesDialog = createCoverSourcesDialog();
+    m_coverSourcesAction = m_imageDrop->addAction(QCoreApplication::translate("Darkeye", "封面来源"),
+        this, [this] { m_coverSourcesDialog->open(); });
+    m_coverSourcesAction->setObjectName(QStringLiteral("WorkCoverSourcesAction"));
     auto *editCover = m_imageDrop->addAction(QCoreApplication::translate("Darkeye", "制作封面…"),
                                            this, &AddWorkTabPage3::openCoverEditor);
     editCover->setObjectName(QStringLiteral("WorkCustomCoverAction"));
@@ -246,6 +250,27 @@ void AddWorkTabPage3::lazyLoad()
             });
     m_crawlerImageFetch = new ImageFetchService(m_imageFetchEndpoint, this);
     m_highQualityCoverFetch = new ImageFetchService(m_imageFetchEndpoint, this);
+    m_coverSourceFetch = new ImageFetchService(m_imageFetchEndpoint, this);
+    connect(m_coverSourceFetch, &ImageFetchService::requestFinished, this,
+            [this](quint64 requestId, bool succeeded, const QString &path, const QString &error) {
+                if (requestId != m_coverSourceRequestId)
+                    return;
+                m_coverSourceRequestId = 0;
+                refreshCoverSourceRows();
+                if (!succeeded) {
+                    auto *anchor = m_coverSourcesDialog->isVisible() ? m_coverSourcesDialog : window();
+                    Toast::showError(anchor, QCoreApplication::translate("Darkeye", "封面下载失败：%1").arg(error),
+                                     &m_themes);
+                    return;
+                }
+                if (!m_workUnavailable && m_imageDrop->setPendingImagePath(path)) {
+                    m_imageDrop->setPreferAlternatePreview(false);
+                    m_coverSourcesDialog->accept();
+                    Toast::showSuccess(window(), QCoreApplication::translate("Darkeye", "原封面已替换，请保存作品"),
+                                       &m_themes);
+                }
+                QFile::remove(path);
+            });
     connect(m_crawlerImageFetch, &ImageFetchService::requestFinished, this,
             [this](quint64, bool succeeded, const QString &destinationPath,
                    const QString &errorMessage)
@@ -387,39 +412,40 @@ void AddWorkTabPage3::lazyLoad()
         widget->setMinimumHeight(kFormControlMinimumHeight);
         widget->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     };
+    const auto createIdInput = [this, &configureFormField](const QString &controlId) {
+        auto *input = new DesignLineEdit(this);
+        input->setProperty("workControlId", controlId);
+        configureFormField(input);
+        return input;
+    };
+    m_fanzaVideoId = createIdInput(QStringLiteral("WorkFanzaVideoIdInput"));
+    m_fanzaDvdId = createIdInput(QStringLiteral("WorkFanzaDvdIdInput"));
+    m_dugaId = createIdInput(QStringLiteral("WorkDugaIdInput"));
+    m_mgsId = createIdInput(QStringLiteral("WorkMgsIdInput"));
     for (QWidget *field : {static_cast<QWidget *>(m_serialNumber),
                            static_cast<QWidget *>(m_director),
                            static_cast<QWidget *>(m_releaseDate),
                            static_cast<QWidget *>(m_runtime)})
         configureFormField(field);
 
-    auto *serialRow = new QWidget(this);
-    serialRow->setMinimumHeight(kFormControlMinimumHeight);
-    serialRow->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-    auto *serialLayout = new QHBoxLayout(serialRow);
-    serialLayout->setContentsMargins(0, 0, 0, 0);
-    serialLayout->addWidget(m_serialNumber, 1);
-    m_detailButton = new IconButton(QStringLiteral("eye"), &m_themes, serialRow);
-    auto *detailButton = m_detailButton;
-    detailButton->setToolTip(QCoreApplication::translate("Darkeye", "查看作品详情"));
-    detailButton->setIconPixelSize(16);
-    detailButton->setButtonPixelSize(28);
-    serialLayout->addWidget(detailButton);
     const auto addFormRow = [form, this](const QString &label, QWidget *field) {
         auto *formLabel = new DesignLabel(label, this);
         formLabel->setFormLabelColumn();
         form->addRow(formLabel, field);
     };
-    // Keep the content and order identical to Python's basic_info_container.
     // Cover/video paths remain backing fields for the cover and local-video
     // features, but are deliberately not rows in this pane.
-    addFormRow(QCoreApplication::translate("Darkeye", "番号："), serialRow);
+    addFormRow(QCoreApplication::translate("Darkeye", "番号："), m_serialNumber);
     addFormRow(QCoreApplication::translate("Darkeye", "发布日期："), m_releaseDate);
     addFormRow(QCoreApplication::translate("Darkeye", "导演："), m_director);
     addFormRow(QCoreApplication::translate("Darkeye", "影片长度："), m_runtime);
     addFormRow(QCoreApplication::translate("Darkeye", "片商："), m_maker);
     addFormRow(QCoreApplication::translate("Darkeye", "厂牌："), m_label);
     addFormRow(QCoreApplication::translate("Darkeye", "系列："), m_series);
+    addFormRow(QCoreApplication::translate("Darkeye", "FANZA 视频 ID："), m_fanzaVideoId);
+    addFormRow(QCoreApplication::translate("Darkeye", "FANZA DVD ID："), m_fanzaDvdId);
+    addFormRow(QCoreApplication::translate("Darkeye", "DUGA ID："), m_dugaId);
+    addFormRow(QCoreApplication::translate("Darkeye", "MGS ID："), m_mgsId);
     m_actresses = new PersonTransferSelector(QCoreApplication::translate("Darkeye", "女优"), this, &m_themes);
     m_actresses->setObjectName(QStringLiteral("WorkActressSelector"));
     m_actors = new PersonTransferSelector(QCoreApplication::translate("Darkeye", "男优"), this, &m_themes);
@@ -487,8 +513,12 @@ void AddWorkTabPage3::lazyLoad()
     saveButton->setObjectName(QStringLiteral("WorkSaveButton"));
     saveButton->setMinimumHeight(kFormControlMinimumHeight);
     saveButton->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    m_detailButton = new IconButton(QStringLiteral("eye"), &m_themes, this);
+    m_detailButton->setToolTip(QCoreApplication::translate("Darkeye", "查看作品详情"));
+    m_detailButton->setIconPixelSize(16);
+    m_detailButton->setButtonPixelSize(28);
     connect(saveButton, &QPushButton::clicked, this, &AddWorkTabPage3::save);
-    connect(detailButton, &QPushButton::clicked, this, &AddWorkTabPage3::openCurrentWorkDetail);
+    connect(m_detailButton, &QPushButton::clicked, this, &AddWorkTabPage3::openCurrentWorkDetail);
     connect(crawlButton, &QPushButton::clicked, this, &AddWorkTabPage3::crawlSelectedFields);
     connect(&m_crawlerScheduler, &CrawlerScheduler::workFetched, this,
             &AddWorkTabPage3::applyCrawledData);
@@ -548,6 +578,8 @@ void AddWorkTabPage3::lazyLoad()
     connect(m_maker, qOverload<int>(&QComboBox::currentIndexChanged), this, trackEditorChange);
     connect(m_label, qOverload<int>(&QComboBox::currentIndexChanged), this, trackEditorChange);
     connect(m_series, qOverload<int>(&QComboBox::currentIndexChanged), this, trackEditorChange);
+    for (auto *input : {m_fanzaVideoId, m_fanzaDvdId, m_dugaId, m_mgsId})
+        connect(input, &QLineEdit::textChanged, this, trackEditorChange);
     connect(m_notes, &QTextEdit::textChanged, this, trackEditorChange);
     connect(m_chineseStory, &QPlainTextEdit::textChanged, this, trackEditorChange);
     connect(m_japaneseStory, &QPlainTextEdit::textChanged, this, trackEditorChange);
@@ -576,7 +608,6 @@ void AddWorkTabPage3::lazyLoad()
     auto *coverLayout = container(QStringLiteral("cover"), QCoreApplication::translate("Darkeye", "封面栏"));
     coverLayout->addWidget(m_imageDrop, 1);
     auto *basicLayout = container(QStringLiteral("basic"), QCoreApplication::translate("Darkeye", "基础信息"));
-    basicLayout->parentWidget()->setMinimumHeight(kBasicPaneMinimumHeight);
     // Python builds each base-information entry as a QHBoxLayout: its label
     // and editor always stay on the same line.  WrapLongRows made the C++
     // QFormLayout move an editor below its label as a dock was narrowed,
@@ -585,8 +616,12 @@ void AddWorkTabPage3::lazyLoad()
     form->setRowWrapPolicy(QFormLayout::DontWrapRows);
     form->setLabelAlignment(Qt::AlignRight | Qt::AlignVCenter);
     form->setHorizontalSpacing(6);
+    form->setVerticalSpacing(2);
     basicLayout->addLayout(form);
-    basicLayout->addWidget(saveButton);
+    auto *actionLayout = new QHBoxLayout();
+    actionLayout->addWidget(saveButton, 1);
+    actionLayout->addWidget(m_detailButton, 0, Qt::AlignVCenter);
+    basicLayout->addLayout(actionLayout);
     basicLayout->addStretch();
     if (japaneseInterface || m_localizedTitleField) {
         m_chineseTitle->hide();
@@ -719,6 +754,8 @@ void AddWorkTabPage3::lazyLoad()
 
 AddWorkTabPage3::~AddWorkTabPage3()
 {
+    if (m_coverSourceFetch)
+        cancelCoverSourceDownload();
     if (m_workspaceSaveTimer && m_workspaceSaveTimer->isActive())
         saveWorkspaceLayout();
 }
@@ -882,6 +919,7 @@ bool AddWorkTabPage3::loadWork(qint64 workId)
     m_workUnavailable = details->work.deleted;
     m_serialLookupWorkId.reset();
     applyWork(details->work);
+    loadCoverSources(details->coverSourceUrls);
     QList<qint64> actressIds;
     for (const WorkPersonReference &person : details->actresses)
         actressIds.append(person.id);
@@ -906,6 +944,8 @@ bool AddWorkTabPage3::loadWork(qint64 workId)
 void AddWorkTabPage3::loadWorkAsync(qint64 workId)
 {
     initialize();
+    cancelCoverSourceDownload();
+    refreshCoverSourceRows();
     if (!m_associationsLoaded)
         refreshAssociations();
 
@@ -961,6 +1001,7 @@ void AddWorkTabPage3::applyLoadedWork(std::optional<WorkDetails> details, QStrin
     m_workUnavailable = details->work.deleted;
     m_serialLookupWorkId.reset();
     applyWork(details->work);
+    loadCoverSources(details->coverSourceUrls);
     QList<qint64> actressIds;
     for (const WorkPersonReference &person : details->actresses)
         actressIds.append(person.id);
@@ -1263,6 +1304,10 @@ void AddWorkTabPage3::applyWork(const Work &work)
     m_director->setText(work.director);
     m_releaseDate->setText(work.releaseDate);
     m_runtime->setValue(work.runtime.value_or(0));
+    m_fanzaVideoId->setText(work.fanzaVideoId);
+    m_fanzaDvdId->setText(work.fanzaDvdId);
+    m_dugaId->setText(work.dugaId);
+    m_mgsId->setText(work.mgsId);
     m_imageUrl = work.imageUrl;
     m_imageDrop->setImagePath(work.imageUrl, work.image2Url);
     m_videoUrl = work.videoUrl;
@@ -1519,6 +1564,133 @@ void AddWorkTabPage3::fetchHighQualityCover()
     const quint64 requestId = m_highQualityCoverFetch->fetchToJpeg(
         sourceUrl, QDir(highQualityDirectory).filePath(safeFileName + QStringLiteral(".jpg")));
     Q_UNUSED(requestId);
+}
+
+QDialog *AddWorkTabPage3::createCoverSourcesDialog()
+{
+    auto *editor = new QDialog(this);
+    editor->setObjectName(QStringLiteral("WorkCoverSourcesEditor"));
+    editor->setWindowTitle(QCoreApplication::translate("Darkeye", "封面来源"));
+    editor->resize(620, 300);
+    auto *layout = new QVBoxLayout(editor);
+
+    auto *addRow = new QHBoxLayout;
+    m_coverSourceInput = new DesignLineEdit(editor);
+    m_coverSourceInput->setProperty("workControlId", QStringLiteral("WorkCoverSourceUrlInput"));
+    m_coverSourceInput->setPlaceholderText(QStringLiteral("https://…"));
+    m_coverSourceInput->setAccessibleName(QCoreApplication::translate("Darkeye", "封面 URL"));
+    auto *add = new DesignButton(QCoreApplication::translate("Darkeye", "添加"), editor);
+    add->setAutoDefault(false);
+    add->setObjectName(QStringLiteral("WorkCoverSourceAddButton"));
+    addRow->addWidget(m_coverSourceInput, 1);
+    addRow->addWidget(add);
+    layout->addLayout(addRow);
+
+    auto *scrollContainer = new QWidget(editor);
+    auto *content = addPageScrollArea(scrollContainer);
+    auto *contentLayout = new QVBoxLayout(content);
+    contentLayout->setContentsMargins(0, 0, 0, 0);
+    m_coverSourceRows = new QVBoxLayout;
+    contentLayout->addLayout(m_coverSourceRows);
+    contentLayout->addStretch();
+    layout->addWidget(scrollContainer, 1);
+    auto *close = new DesignButton(QCoreApplication::translate("Darkeye", "关闭"), editor);
+    close->setAutoDefault(false);
+    layout->addWidget(close, 0, Qt::AlignRight);
+    connect(close, &QPushButton::clicked, editor, &QDialog::accept);
+
+    const auto addUrl = [this] {
+        const QString text = m_coverSourceInput->text().trimmed();
+        if (text.isEmpty())
+            return;
+        const QUrl url(text, QUrl::StrictMode);
+        if (!url.isValid() || url.host().isEmpty()
+            || (url.scheme() != QStringLiteral("http") && url.scheme() != QStringLiteral("https"))) {
+            Toast::showWarning(m_coverSourcesDialog, QCoreApplication::translate("Darkeye", "请输入有效的 HTTP 或 HTTPS 封面 URL"),
+                               &m_themes);
+            return;
+        }
+        m_coverSourceInput->clear();
+        if (m_coverSourceUrls.contains(text))
+            return;
+        m_coverSourceUrls.append(text);
+        m_coverSourceUrls.sort();
+        refreshCoverSourceRows();
+        markEditorChanged();
+    };
+    connect(add, &QPushButton::clicked, this, addUrl);
+    connect(m_coverSourceInput, &QLineEdit::returnPressed, this, addUrl);
+    return editor;
+}
+
+void AddWorkTabPage3::refreshCoverSourceRows()
+{
+    while (auto *item = m_coverSourceRows->takeAt(0)) {
+        item->widget()->hide();
+        item->widget()->deleteLater();
+        delete item;
+    }
+    for (const QString &url : std::as_const(m_coverSourceUrls)) {
+        auto *row = new QWidget(m_coverSourceRows->parentWidget());
+        auto *layout = new QHBoxLayout(row);
+        layout->setContentsMargins(0, 0, 0, 0);
+        auto *address = new DesignLineEdit(row);
+        address->setReadOnly(true);
+        address->setText(url);
+        address->setToolTip(url);
+        address->setAccessibleName(QCoreApplication::translate("Darkeye", "封面 URL"));
+        auto *download = new DesignButton(QCoreApplication::translate("Darkeye", "下载"), row);
+        download->setAutoDefault(false);
+        download->setObjectName(QStringLiteral("WorkCoverSourceDownloadButton"));
+        download->setEnabled(m_coverSourceRequestId == 0);
+        auto *remove = new DesignButton(QCoreApplication::translate("Darkeye", "删除"), row);
+        remove->setAutoDefault(false);
+        remove->setObjectName(QStringLiteral("WorkCoverSourceRemoveButton"));
+        layout->addWidget(address, 1);
+        layout->addWidget(download);
+        layout->addWidget(remove);
+        m_coverSourceRows->addWidget(row);
+        connect(download, &QPushButton::clicked, this, [this, url] { downloadCoverSource(url); });
+        connect(remove, &QPushButton::clicked, this, [this, url] {
+            m_coverSourceUrls.removeAll(url);
+            refreshCoverSourceRows();
+            markEditorChanged();
+        });
+    }
+}
+
+void AddWorkTabPage3::loadCoverSources(const QStringList &urls)
+{
+    cancelCoverSourceDownload();
+    m_coverSourceUrls = urls;
+    m_coverSourceUrls.sort();
+    m_loadedCoverSourceUrls = m_coverSourceUrls;
+    m_coverSourceInput->clear();
+    refreshCoverSourceRows();
+}
+
+void AddWorkTabPage3::downloadCoverSource(const QString &url)
+{
+    if (m_coverSourceRequestId || m_workUnavailable || m_loadingWorkAsync)
+        return;
+    if (!m_coverSourceDownloadDirectory || !m_coverSourceDownloadDirectory->isValid())
+        m_coverSourceDownloadDirectory = std::make_unique<QTemporaryDir>();
+    if (!m_coverSourceDownloadDirectory->isValid()) {
+        Toast::showError(m_coverSourcesDialog, QCoreApplication::translate("Darkeye", "无法创建封面下载临时目录"), &m_themes);
+        return;
+    }
+    m_coverSourceRequestId = m_coverSourceFetch->fetchToJpeg(
+        QUrl(url.trimmed()), m_coverSourceDownloadDirectory->filePath(QStringLiteral("cover.jpg")));
+    refreshCoverSourceRows();
+    Toast::showMessage(m_coverSourcesDialog, QCoreApplication::translate("Darkeye", "正在下载封面…"),
+                       Toast::Level::Info, 2500, &m_themes);
+}
+
+void AddWorkTabPage3::cancelCoverSourceDownload()
+{
+    const quint64 requestId = std::exchange(m_coverSourceRequestId, 0);
+    if (requestId)
+        m_coverSourceFetch->cancel(requestId);
 }
 
 void AddWorkTabPage3::openCoverEditor()
@@ -1902,6 +2074,10 @@ Work AddWorkTabPage3::editorWork() const
     work.makerId = selectedId(m_maker);
     work.labelId = selectedId(m_label);
     work.seriesId = selectedId(m_series);
+    work.fanzaVideoId = m_fanzaVideoId->text();
+    work.fanzaDvdId = m_fanzaDvdId->text();
+    work.dugaId = m_dugaId->text();
+    work.mgsId = m_mgsId->text();
     return work;
 }
 
@@ -1999,6 +2175,8 @@ void AddWorkTabPage3::save()
         return succeeded && removed && restored;
     };
     const bool created = work.id <= 0;
+    const std::optional<QStringList> changedCoverSources = m_coverSourceUrls == m_loadedCoverSourceUrls
+        ? std::nullopt : std::optional<QStringList>(m_coverSourceUrls);
     qint64 workId = work.id;
     if (created)
     {
@@ -2008,7 +2186,7 @@ void AddWorkTabPage3::save()
             {
                 return WorkRepository(connection).insertComplete(
                     work, m_actresses->selectedIds(), m_actors->selectedIds(),
-                    m_tags->selectedIds(), &errorMessage);
+                    m_tags->selectedIds(), &errorMessage, m_coverSourceUrls);
             });
         if (!inserted.has_value())
         {
@@ -2024,12 +2202,12 @@ void AddWorkTabPage3::save()
     }
     else if (!withShortDatabase(
                  m_database.databaseName(), false, &errorMessage,
-                 [&work, this, &errorMessage](QSqlDatabase connection)
+                 [&work, this, &errorMessage, &changedCoverSources](QSqlDatabase connection)
                  {
                      return WorkRepository(connection).updateComplete(
                          work, m_actresses->selectedIds(), m_actors->selectedIds(),
                          m_tags->selectedIds(), &errorMessage, m_currentWork->serialNumber,
-                         m_privateDatabasePath);
+                         m_privateDatabasePath, changedCoverSources);
                  }))
     {
         if (!rollbackFiles())
@@ -2076,6 +2254,7 @@ void AddWorkTabPage3::save()
     m_loadedActressIds = m_actresses->selectedIds();
     m_loadedActorIds = m_actors->selectedIds();
     m_loadedTagIds = m_tags->selectedIds();
+    m_loadedCoverSourceUrls = m_coverSourceUrls;
     updateEditorActions();
     refreshCompletions();
     emit workSaved(workId, created);
@@ -2086,7 +2265,9 @@ void AddWorkTabPage3::save()
 
 void AddWorkTabPage3::clearEditor()
 {
-    for (QLineEdit *edit : QList<QLineEdit *>{m_serialNumber, m_director, m_releaseDate})
+    loadCoverSources({});
+    for (QLineEdit *edit : QList<QLineEdit *>{m_serialNumber, m_director, m_releaseDate,
+                                            m_fanzaVideoId, m_fanzaDvdId, m_dugaId, m_mgsId})
         edit->clear();
     m_imageUrl.clear();
     m_videoUrl.clear();
@@ -2141,6 +2322,11 @@ void AddWorkTabPage3::updateEditorActions()
     const bool hasExistingSerial = m_serialLookupWorkId && (!hasSavedWork || *m_serialLookupWorkId != m_currentWork->id);
 
     m_detailButton->setEnabled(!m_workUnavailable && (hasSavedWork || hasExistingSerial));
+    const bool canEditCoverSources = !m_workUnavailable && !m_loadingWorkAsync
+        && (hasSavedWork || m_workCreationEnabled);
+    m_coverSourcesAction->setEnabled(canEditCoverSources);
+    if (!canEditCoverSources && m_coverSourcesDialog->isVisible())
+        m_coverSourcesDialog->reject();
     m_saveButton->setToolTip(m_workUnavailable
         ? QCoreApplication::translate("Darkeye", "作品在回收站中或已被删除") : QString{});
 
@@ -2162,9 +2348,14 @@ void AddWorkTabPage3::updateEditorActions()
         || editedWork.makerId != original.makerId
         || editedWork.labelId != original.labelId
         || editedWork.seriesId != original.seriesId
+        || editedWork.fanzaVideoId != original.fanzaVideoId
+        || editedWork.fanzaDvdId != original.fanzaDvdId
+        || editedWork.dugaId != original.dugaId
+        || editedWork.mgsId != original.mgsId
         || !sameIds(m_actresses->selectedIds(), m_loadedActressIds)
         || !sameIds(m_actors->selectedIds(), m_loadedActorIds)
         || !sameIds(m_tags->selectedIds(), m_loadedTagIds)
+        || m_coverSourceUrls != m_loadedCoverSourceUrls
         || m_fanartDirty
         || m_imageDrop->isDirty();
     updateModifiedFieldHighlights();
@@ -2206,6 +2397,10 @@ void AddWorkTabPage3::updateModifiedFieldHighlights()
                                 static_cast<QWidget *>(m_maker),
                                 static_cast<QWidget *>(m_label),
                                 static_cast<QWidget *>(m_series),
+                                static_cast<QWidget *>(m_fanzaVideoId),
+                                static_cast<QWidget *>(m_fanzaDvdId),
+                                static_cast<QWidget *>(m_dugaId),
+                                static_cast<QWidget *>(m_mgsId),
                                 static_cast<QWidget *>(m_notes),
                                 static_cast<QWidget *>(m_chineseStory),
                                 static_cast<QWidget *>(m_japaneseStory),
@@ -2238,6 +2433,10 @@ void AddWorkTabPage3::updateModifiedFieldHighlights()
     setModified(m_maker, editedWork.makerId != m_currentWork->makerId);
     setModified(m_label, editedWork.labelId != m_currentWork->labelId);
     setModified(m_series, editedWork.seriesId != m_currentWork->seriesId);
+    setModified(m_fanzaVideoId, editedWork.fanzaVideoId != m_currentWork->fanzaVideoId);
+    setModified(m_fanzaDvdId, editedWork.fanzaDvdId != m_currentWork->fanzaDvdId);
+    setModified(m_dugaId, editedWork.dugaId != m_currentWork->dugaId);
+    setModified(m_mgsId, editedWork.mgsId != m_currentWork->mgsId);
     setModified(m_notes, !samePlainText(editedWork.notes, m_currentWork->notes));
     setModified(m_chineseStory,
                 !samePlainText(editedWork.chineseStory, m_currentWork->chineseStory));

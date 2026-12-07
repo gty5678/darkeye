@@ -1920,6 +1920,50 @@
         <translation>シリーズ：</translation>
     </message>
     <message>
+        <source>FANZA 视频 ID：</source>
+        <translation>FANZA 動画 ID：</translation>
+    </message>
+    <message>
+        <source>FANZA DVD ID：</source>
+        <translation>FANZA DVD ID：</translation>
+    </message>
+    <message>
+        <source>DUGA ID：</source>
+        <translation>DUGA ID：</translation>
+    </message>
+    <message>
+        <source>MGS ID：</source>
+        <translation>MGS ID：</translation>
+    </message>
+    <message>
+        <source>封面来源</source>
+        <translation>カバー画像の取得元</translation>
+    </message>
+    <message>
+        <source>封面 URL</source>
+        <translation>カバー画像の URL</translation>
+    </message>
+    <message>
+        <source>请输入有效的 HTTP 或 HTTPS 封面 URL</source>
+        <translation>有効な HTTP または HTTPS のカバー画像 URL を入力してください</translation>
+    </message>
+    <message>
+        <source>无法创建封面下载临时目录</source>
+        <translation>カバー画像のダウンロード用一時フォルダーを作成できません</translation>
+    </message>
+    <message>
+        <source>正在下载封面…</source>
+        <translation>カバー画像をダウンロード中…</translation>
+    </message>
+    <message>
+        <source>原封面已替换，请保存作品</source>
+        <translation>元のカバー画像を差し替えました。作品を保存してください</translation>
+    </message>
+    <message>
+        <source>封面下载失败：%1</source>
+        <translation>カバー画像のダウンロードに失敗しました：%1</translation>
+    </message>
+    <message>
         <source>播放本地视频（与 DVD 浏览相同，按 video_url）</source>
         <translation>ローカル動画を再生（DVD ブラウザーと同じ video_url を使用）</translation>
     </message>

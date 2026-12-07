@@ -1920,6 +1920,50 @@
         <translation>系列：</translation>
     </message>
     <message>
+        <source>FANZA 视频 ID：</source>
+        <translation>FANZA 影片 ID：</translation>
+    </message>
+    <message>
+        <source>FANZA DVD ID：</source>
+        <translation>FANZA DVD ID：</translation>
+    </message>
+    <message>
+        <source>DUGA ID：</source>
+        <translation>DUGA ID：</translation>
+    </message>
+    <message>
+        <source>MGS ID：</source>
+        <translation>MGS ID：</translation>
+    </message>
+    <message>
+        <source>封面来源</source>
+        <translation>封面來源</translation>
+    </message>
+    <message>
+        <source>封面 URL</source>
+        <translation>封面網址</translation>
+    </message>
+    <message>
+        <source>请输入有效的 HTTP 或 HTTPS 封面 URL</source>
+        <translation>請輸入有效的 HTTP 或 HTTPS 封面網址</translation>
+    </message>
+    <message>
+        <source>无法创建封面下载临时目录</source>
+        <translation>無法建立封面下載暫存資料夾</translation>
+    </message>
+    <message>
+        <source>正在下载封面…</source>
+        <translation>正在下載封面…</translation>
+    </message>
+    <message>
+        <source>原封面已替换，请保存作品</source>
+        <translation>原封面已替換，請儲存作品</translation>
+    </message>
+    <message>
+        <source>封面下载失败：%1</source>
+        <translation>封面下載失敗：%1</translation>
+    </message>
+    <message>
         <source>播放本地视频（与 DVD 浏览相同，按 video_url）</source>
         <translation>播放本機影片（與 DVD 瀏覽相同，按 video_url）</translation>
     </message>

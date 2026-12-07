@@ -42,7 +42,8 @@ VALUES(
     '示例作品一', 'サンプル作品一', '中文简介', '日本語の概要',
     1, 1, 1,
     '[{"url":"https://invalid.example/fanart-1.jpg","file":"DEMO-001-1.jpg"}]',
-    '2026-01-01 00:00:00', '2026-01-01 00:00:00', 0, NULL, NULL, 0),
+    '2026-01-01 00:00:00', '2026-01-01 00:00:00', 0, NULL,
+    'https://invalid.example/old-cover.jpg?size=400,600', 0),
     (
     2, 'DEMO-002', NULL, NULL, '', '2025-02-03', NULL, NULL,
     '已删除示例', '', '', '', NULL, NULL, NULL, '[]',

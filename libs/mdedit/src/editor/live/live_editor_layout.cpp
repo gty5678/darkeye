@@ -41,8 +41,58 @@ void LiveEditor::updateHeadingSections(const QList<Span> &spans){
 void LiveEditor::toggleHeading(const FoldControl &control){
     const int start=control.start;
     const int previousY=control.rect.top();
+    const auto [anchor,position]=sourceSelection();
+    const auto caret=textCursor();
+    const FoldedCaret original=foldedCaret.value_or(FoldedCaret{position,active>=0});
+
+    // Keep positions within rendered spans and table cells when their regions
+    // are unchanged by the fold.
+    const auto bookmark=[&](int visiblePosition){
+        const int index=regionAt(visiblePosition);
+        return index<0?qMakePair(-1,0):
+            qMakePair(regions[index].sourceStart,visiblePosition-regions[index].start);
+    };
+    const auto anchorMark=bookmark(caret.anchor());
+    const auto positionMark=bookmark(caret.position());
+
     if(!foldedHeadings.remove(start))foldedHeadings.insert(start);
-    rebuild(-1,0,start,false);
+    int target=original.position;
+    foldedCaret.reset();
+    for(const auto &section:headingSections){
+        if(foldedHeadings.contains(section.start)&&target>=section.body&&
+           (target<section.end||(target==section.end&&section.end==source.size()))){
+            // The caret cannot stay in invisible text. Park it at the visible
+            // heading until the original location becomes visible again.
+            foldedCaret=original;
+            target=section.start;
+            break;
+        }
+    }
+    const int horizontal=horizontalScrollBar()->value();
+    QScopedValueRollback<bool> refreshing(backgroundRefresh,true);
+    rebuild(-1,0,target,!foldedCaret&&original.editing);
+    if(!foldedCaret&&target==position){
+        const auto resolve=[&](const QPair<int,int> &mark,int sourceOffset){
+            for(const auto &region:regions){
+                if(region.sourceStart!=mark.first||region.start+mark.second>region.end)continue;
+                const int candidate=region.start+mark.second;
+                if(sourcePosition(candidate)==sourceOffset)return candidate;
+            }
+            return -1;
+        };
+        const int restoredPosition=resolve(positionMark,position);
+        const int restoredAnchor=resolve(anchorMark,anchor);
+        if(restoredPosition>=0&&restoredAnchor>=0){
+            const QSignalBlocker blockedSignals(this);
+            const int scroll=verticalScrollBar()->value();
+            QTextCursor restored(document());
+            restored.setPosition(restoredAnchor);
+            restored.setPosition(restoredPosition,QTextCursor::KeepAnchor);
+            setTextCursor(restored);
+            verticalScrollBar()->setValue(scroll);
+        }
+    }
+    horizontalScrollBar()->setValue(horizontal);
     for(const auto &item:foldControls())if(item.start==start){
         auto *bar=verticalScrollBar();
         bar->setValue(bar->value()+item.rect.top()-previousY);

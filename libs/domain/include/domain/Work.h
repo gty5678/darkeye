@@ -34,6 +34,10 @@ struct Work final
     QString koreanTitle;
     QString koreanStory;
     QString image2Url;
+    QString fanzaVideoId;
+    QString fanzaDvdId;
+    QString dugaId;
+    QString mgsId;
 
     [[nodiscard]] QString titleForLocale(const QString &locale) const;
     [[nodiscard]] QString storyForLocale(const QString &locale) const;
@@ -106,6 +110,7 @@ struct WorkDetails final
     QList<WorkPersonReference> actresses;
     QList<WorkPersonReference> actors;
     QList<TagOption> tags;
+    QStringList coverSourceUrls;
 };
 
 enum class WorkSortOrder

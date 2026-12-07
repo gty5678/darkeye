@@ -139,13 +139,16 @@ CREATE TABLE IF NOT EXISTS "work" (--公有作品表新的表
     update_time TEXT DEFAULT (datetime('now', 'localtime')), --更新时间
 	is_deleted INTEGER DEFAULT 0,       --是否删除，0代表未删除，1代表删除
 	javtxt_id INT, --javtxt_id ，缓存的
-	fcover_url TEXT, --封面图片地址，缓存的
 	on_dan INTEGER, --是否在avdanyuwiki上找到，缓存的
 	zh_tw_title TEXT,
 	zh_tw_story TEXT,
 	ko_title TEXT,
 	ko_story TEXT,
 	image2_url TEXT,                    --超分或自制封面的地址
+	fanza_video_id TEXT,                --FANZA 在线视频商品 ID
+	fanza_dvd_id TEXT,                  --FANZA DVD 商品 ID
+	duga_id TEXT,                       --DUGA 商品 ID
+	mgs_id TEXT,                        --MGS 商品 ID
 	FOREIGN KEY(maker_id) REFERENCES maker(maker_id),
 	FOREIGN KEY(label_id) REFERENCES label(label_id),
 	FOREIGN KEY(series_id) REFERENCES series(series_id)

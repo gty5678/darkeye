@@ -60,6 +60,7 @@
 #include "darkeye_ui/components/TokenViews.h"
 #include "ui/pages/WorkBatchStateWidget.h"
 #include "ui/pages/AddWorkTabPage3.h"
+#include "crawler/CrawlerScheduler.h"
 #include "ui/pages/SummaryQueryWidget.h"
 #include "ui/pages/PersonalRecordManagementWidget.h"
 
@@ -197,6 +198,7 @@ private slots:
     void vimNavigationShortcutsRespectTextInput();
     void previousActiveTabShortcutFollowsActivationHistory();
     void browseScrollShortcutsMoveActivePage();
+    void dvdCoverRoutesWheelAndRightDragToScene();
     void restoredTabsDeferInitialization();
     void workspaceRecoversWithoutWindowClose();
     void workspaceSearchAndSessionLifecycle();
@@ -209,6 +211,7 @@ private slots:
     void openingPagesLeavesFocusUnset();
     void statisticsPagesOpenIndependentlyAndScroll();
     void managementWorkFormScrollsInShortWindow();
+    void editsCoverSourcesAndDownloadsOriginalCover();
     void savesCustomCoverFromWorkEditorContextMenu();
     void backgroundChangesRefreshOpenPages();
     void workspaceChangesRefreshAllShelvesAndGraph();
@@ -4440,6 +4443,62 @@ void MainWindowSmokeTest::previousActiveTabShortcutFollowsActivationHistory()
     QCOMPARE(left->currentContentId(), leftFirst);
 }
 
+void MainWindowSmokeTest::dvdCoverRoutesWheelAndRightDragToScene()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    darkeye::SqliteConnection database, privateDatabase;
+    QString error;
+    QVERIFY(database.open(directory.filePath(QStringLiteral("public.db")), false, &error));
+    QVERIFY(privateDatabase.open(directory.filePath(QStringLiteral("private.db")), false, &error));
+    QVERIFY(darkeye::SchemaManager::initializeEmptyDatabase(database, darkeye::DatabaseKind::Public, &error));
+    QVERIFY(darkeye::SchemaManager::initializeEmptyDatabase(privateDatabase, darkeye::DatabaseKind::Private, &error));
+
+    darkeye::Work work;
+    work.serialNumber = QStringLiteral("WHEEL-001");
+    const auto id = darkeye::WorkRepository(database.database()).insertComplete(work, {}, {}, {}, &error);
+    QVERIFY(id);
+    QList<darkeye::WorkSummary> works;
+    for (int i = 1; i <= 21; ++i)
+        works.append(darkeye::WorkSummary{.id = *id + i, .serialNumber = QString::number(i)});
+    works[10] = darkeye::WorkSummary{.id = *id, .serialNumber = work.serialNumber};
+
+    darkeye::DvdShelfView view(database.database(), privateDatabase.database(), directory.path(), directory.path());
+    view.resize(1280, 800);
+    view.setWorks(works);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    auto *scene = view.findChild<darkeye::dvd_scene::DvdSceneWidget *>();
+    auto *cover = view.findChild<QScrollArea *>(QStringLiteral("ShelfCoverInfo"));
+    QVERIFY(scene && cover);
+    QVERIFY(view.openWork(*id));
+    QTRY_VERIFY(cover->isVisible());
+    QCOMPARE(cover->verticalScrollBar()->maximum(), cover->verticalScrollBar()->minimum());
+
+    auto *code = cover->findChild<QToolButton *>(QStringLiteral("ShelfCode"));
+    QVERIFY(code);
+    const auto dragStart = code->mapTo(&view, code->rect().center());
+    QCOMPARE(view.childAt(dragStart), code);
+    const auto yaw = scene->renderWidget()->camera().yaw;
+    const auto dragEnd = dragStart + QPoint(40, 20);
+    QTest::mousePress(view.windowHandle(), Qt::RightButton, Qt::NoModifier, dragStart);
+    QTest::mouseMove(view.windowHandle(), dragEnd);
+    QTest::mouseRelease(view.windowHandle(), Qt::RightButton, Qt::NoModifier, dragEnd);
+    QCOMPARE(scene->renderWidget()->camera().yaw, yaw - 6.0f);
+    QVERIFY(scene->isFullyExpanded());
+
+    scene->resetCamera();
+    QTRY_VERIFY(cover->isVisible());
+    code = cover->findChild<QToolButton *>(QStringLiteral("ShelfCode"));
+    QVERIFY(code);
+    const auto point = code->mapTo(&view, code->rect().center());
+    QCOMPARE(view.childAt(point), code);
+    const float cameraTarget = scene->cameraTargetX();
+    QTest::wheelEvent(view.windowHandle(), point, QPoint(0, -120));
+    QVERIFY(scene->cameraTargetX() > cameraTarget);
+    QTRY_VERIFY(!scene->isExpanded());
+}
+
 void MainWindowSmokeTest::browseScrollShortcutsMoveActivePage()
 {
     QTemporaryDir temp;
@@ -5335,7 +5394,12 @@ void MainWindowSmokeTest::managementWorkFormScrollsInShortWindow()
     QVERIFY(darkeye::SchemaManager::initializeEmptyDatabase(privateDatabase, darkeye::DatabaseKind::Private, &error));
     darkeye::Work work;
     work.serialNumber = QStringLiteral("SCROLL-001");
-    const auto workId = darkeye::WorkRepository(database.database()).insertComplete(work, {}, {}, {}, &error);
+    work.fanzaVideoId = QStringLiteral("video00001");
+    work.fanzaDvdId = QStringLiteral("00001");
+    work.dugaId = QStringLiteral("duga-0001");
+    work.mgsId = QStringLiteral("001mgs00001");
+    darkeye::WorkRepository repository(database.database());
+    const auto workId = repository.insertComplete(work, {}, {}, {}, &error);
     QVERIFY2(workId, qPrintable(error));
     darkeye::ThemeService themes(*qobject_cast<QApplication *>(QCoreApplication::instance()));
     darkeye::MainWindow window(themes, database.database(), privateDatabase.database(), paths);
@@ -5364,6 +5428,133 @@ void MainWindowSmokeTest::managementWorkFormScrollsInShortWindow()
     formScroll->verticalScrollBar()->setValue(formScroll->verticalScrollBar()->maximum());
     QVERIFY(formScroll->widget()->y() < 0);
 
+    auto *saveButton = editor->findChild<QPushButton *>(QStringLiteral("WorkSaveButton"));
+    QVERIFY(saveButton);
+    QTRY_COMPARE(editor->currentSerialNumber(), work.serialNumber);
+    auto *fanzaVideoId = findWorkControl<QLineEdit>(formScroll, QStringLiteral("WorkFanzaVideoIdInput"));
+    auto *fanzaDvdId = findWorkControl<QLineEdit>(formScroll, QStringLiteral("WorkFanzaDvdIdInput"));
+    auto *dugaId = findWorkControl<QLineEdit>(formScroll, QStringLiteral("WorkDugaIdInput"));
+    auto *mgsId = findWorkControl<QLineEdit>(formScroll, QStringLiteral("WorkMgsIdInput"));
+    QVERIFY(fanzaVideoId && fanzaDvdId && dugaId && mgsId);
+    QCOMPARE(fanzaVideoId->text(), work.fanzaVideoId);
+    QCOMPARE(fanzaDvdId->text(), work.fanzaDvdId);
+    QCOMPARE(dugaId->text(), work.dugaId);
+    QCOMPARE(mgsId->text(), work.mgsId);
+    QVERIFY(!saveButton->isEnabled());
+    fanzaVideoId->setText(QStringLiteral("video00002"));
+    fanzaDvdId->setText(QStringLiteral("00002"));
+    dugaId->setText(QStringLiteral("duga-0002"));
+    mgsId->clear();
+    QVERIFY(saveButton->isEnabled());
+    saveButton->click();
+    QTRY_VERIFY(!saveButton->isEnabled());
+    const auto workWithUpdatedIds = repository.findById(*workId);
+    QVERIFY(workWithUpdatedIds);
+    QCOMPARE(workWithUpdatedIds->fanzaVideoId, QStringLiteral("video00002"));
+    QCOMPARE(workWithUpdatedIds->fanzaDvdId, QStringLiteral("00002"));
+    QCOMPARE(workWithUpdatedIds->dugaId, QStringLiteral("duga-0002"));
+    QVERIFY(workWithUpdatedIds->mgsId.isNull());
+}
+
+void MainWindowSmokeTest::editsCoverSourcesAndDownloadsOriginalCover()
+{
+    QTemporaryDir directory;
+    darkeye::SqliteConnection database;
+    QString error;
+    QVERIFY(database.open(directory.filePath(QStringLiteral("public.db")), false, &error));
+    QVERIFY(darkeye::SchemaManager::initializeEmptyDatabase(database, darkeye::DatabaseKind::Public, &error));
+    darkeye::WorkRepository repository(database.database());
+    darkeye::Work work;
+    work.serialNumber = QStringLiteral("SOURCE-001");
+    const QString previousUrl = QStringLiteral("https://example.invalid/old.jpg");
+    const auto workId = repository.insertComplete(work, {}, {}, {}, &error, {previousUrl});
+    QVERIFY2(workId, qPrintable(error));
+    QImage alternate(12, 8, QImage::Format_RGB32);
+    alternate.fill(Qt::green);
+    QVERIFY(alternate.save(directory.filePath(QStringLiteral("alternate.png"))));
+    QVERIFY(repository.updateCustomCover(*repository.findById(*workId), QStringLiteral("alternate.png"), &error));
+
+    QImage original(24, 16, QImage::Format_RGB32);
+    original.fill(Qt::blue);
+    QByteArray png;
+    QBuffer buffer(&png);
+    QVERIFY(buffer.open(QIODevice::WriteOnly));
+    QVERIFY(original.save(&buffer, "PNG"));
+    const QByteArray response = QJsonDocument(QJsonObject{
+        {QStringLiteral("success"), true},
+        {QStringLiteral("image"), QString::fromLatin1(png.toBase64())}}).toJson(QJsonDocument::Compact);
+    QByteArray request;
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    const QString newUrl = QStringLiteral("https://example.invalid/new.jpg?size=24,16");
+    connect(&server, &QTcpServer::newConnection, &server, [&] {
+        auto *socket = server.nextPendingConnection();
+        connect(socket, &QTcpSocket::readyRead, &server, [&, socket] {
+            request += socket->readAll();
+            if (!request.contains(newUrl.toUtf8()))
+                return;
+            socket->write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: "
+                          + QByteArray::number(response.size()) + "\r\nConnection: close\r\n\r\n" + response);
+            socket->disconnectFromHost();
+        });
+    });
+
+    darkeye::ThemeService themes(*qApp);
+    darkeye::CrawlerScheduler crawler(QUrl{});
+    darkeye::AddWorkTabPage3 editor(database.database(), themes, crawler, directory.path(), directory.path(),
+        QUrl(QStringLiteral("http://127.0.0.1:%1/image").arg(server.serverPort())));
+    editor.show();
+    QVERIFY(editor.loadWork(*workId));
+    auto *sources = editor.findChild<QDialog *>(QStringLiteral("WorkCoverSourcesEditor"));
+    auto *save = editor.findChild<QPushButton *>(QStringLiteral("WorkSaveButton"));
+    auto *cover = editor.findChild<QWidget *>(QStringLiteral("WorkCoverDropWidget"));
+    QVERIFY(sources && save && cover);
+    QVERIFY(!sources->isVisible());
+    auto *preview = cover->findChild<darkeye::AsyncImageLabel *>(QStringLiteral("ImageDropPreview"));
+    auto *sourcesAction = cover->findChild<QAction *>(QStringLiteral("WorkCoverSourcesAction"));
+    QVERIFY(preview && sourcesAction);
+    QTimer::singleShot(0, cover, [cover, sourcesAction] {
+        if (auto *menu = cover->findChild<QMenu *>()) {
+            if (menu->actions().contains(sourcesAction)) {
+                menu->setActiveAction(sourcesAction);
+                QTest::keyClick(menu, Qt::Key_Return);
+            }
+            menu->close();
+        }
+    });
+    const QPoint position = preview->rect().center();
+    QContextMenuEvent context(QContextMenuEvent::Mouse, position, preview->mapToGlobal(position));
+    QApplication::sendEvent(preview, &context);
+    QTRY_VERIFY(sources->isVisible());
+    auto *input = findWorkControl<QLineEdit>(sources, QStringLiteral("WorkCoverSourceUrlInput"));
+    auto *add = sources->findChild<QPushButton *>(QStringLiteral("WorkCoverSourceAddButton"));
+    auto *remove = sources->findChild<QPushButton *>(QStringLiteral("WorkCoverSourceRemoveButton"));
+    QVERIFY(input && add && remove);
+    remove->click();
+    input->setText(newUrl);
+    add->click();
+    QTRY_COMPARE(sources->findChildren<QPushButton *>(QStringLiteral("WorkCoverSourceDownloadButton")).size(), 1);
+    sources->close();
+    QVERIFY(save->isEnabled());
+    save->click();
+    QCOMPARE(repository.findDetailsById(*workId)->coverSourceUrls, QStringList{newUrl});
+
+    sourcesAction->trigger();
+    QTRY_VERIFY(sources->isVisible());
+    auto *download = sources->findChild<QPushButton *>(QStringLiteral("WorkCoverSourceDownloadButton"));
+    QVERIFY(download);
+    QCOMPARE(preview->source(), directory.filePath(QStringLiteral("alternate.png")));
+    download->click();
+    QTRY_VERIFY(save->isEnabled());
+    QVERIFY(!sources->isVisible());
+    QCOMPARE(QImage(preview->source()).size(), original.size());
+    save->click();
+    const auto saved = repository.findById(*workId);
+    QVERIFY(saved);
+    QCOMPARE(saved->image2Url, QStringLiteral("alternate.png"));
+    const QImage savedOriginal(directory.filePath(saved->imageUrl));
+    QCOMPARE(savedOriginal.size(), original.size());
+    QVERIFY(savedOriginal.pixelColor(0, 0).blue() > 245);
 }
 
 void MainWindowSmokeTest::savesCustomCoverFromWorkEditorContextMenu()

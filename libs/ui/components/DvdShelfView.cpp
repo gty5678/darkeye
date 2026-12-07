@@ -31,6 +31,7 @@
 #include <QHBoxLayout>
 #include <QContextMenuEvent>
 #include <QMouseEvent>
+#include <QWheelEvent>
 #include <QScrollArea>
 #include <QToolButton>
 #include <QJsonArray>
@@ -1120,11 +1121,34 @@ void DvdShelfView::scrollByStep(int direction)
 
 bool DvdShelfView::eventFilter(QObject *object,QEvent *event)
 {
-    if(m_coverInfo && object==m_coverInfo->viewport()
+    const bool onCoverViewport=m_coverInfo && object==m_coverInfo->viewport();
+    if(onCoverViewport && event->type()==QEvent::Wheel) {
+        const auto *bar=m_coverInfo->verticalScrollBar();
+        if(bar->minimum()==bar->maximum()) {
+            auto *wheel=static_cast<QWheelEvent *>(event);
+            if(!wheel->angleDelta().isNull() || !wheel->pixelDelta().isNull()) {
+                auto *canvas=m_scene->renderWidget();
+                QWheelEvent forwarded(canvas->mapFromGlobal(wheel->globalPosition()),
+                    wheel->globalPosition(),wheel->pixelDelta(),wheel->angleDelta(),
+                    wheel->buttons(),wheel->modifiers(),wheel->phase(),wheel->inverted(),
+                    wheel->source(),wheel->pointingDevice());
+                QApplication::sendEvent(canvas,&forwarded);
+            }
+            wheel->accept();
+            return true;
+        }
+    }
+    if(onCoverViewport && event->type()==QEvent::ContextMenu
+        && static_cast<QContextMenuEvent *>(event)->reason()==QContextMenuEvent::Mouse) {
+        // The scene decides on right-button release whether to open its menu.
+        return true;
+    }
+    if(onCoverViewport
         && (event->type()==QEvent::MouseButtonPress || event->type()==QEvent::MouseButtonRelease
             || event->type()==QEvent::MouseMove)) {
         const auto *mouse=static_cast<QMouseEvent *>(event);
-        if(mouse->button()==Qt::LeftButton || mouse->buttons().testFlag(Qt::LeftButton)) {
+        const auto sceneButtons=Qt::LeftButton | Qt::RightButton;
+        if((mouse->button() | mouse->buttons()) & sceneButtons) {
             auto *canvas=m_scene->renderWidget();
             QMouseEvent forwarded(event->type(),canvas->mapFromGlobal(mouse->globalPosition()),
                 mouse->globalPosition(),mouse->button(),mouse->buttons(),mouse->modifiers());

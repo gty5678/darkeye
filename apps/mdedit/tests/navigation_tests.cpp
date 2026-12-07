@@ -332,6 +332,28 @@ int main(int argc,char **argv){
             return editor.markdown()==source;
         };
         auto visible=[&](const QString &label){return editor.toPlainText().contains(label);};
+        const int outside=source.indexOf("next body")+4;
+        editor.restoreSourceSelection(outside,outside);
+        for(bool folded:{true,false}){
+            if(!clickFold("Parent")||visible("leaf body")==folded||
+               editor.sourceSelection()!=qMakePair(outside,outside)){
+                qWarning()<<"fold moved the caret outside the chapter"<<editor.sourceSelection();
+                return 57;
+            }
+        }
+        const int inside=source.indexOf("leaf body")+4;
+        editor.restoreSourceSelection(inside,inside);
+        if(!clickFold("Parent")||visible("leaf body")||!clickFold("Parent")||
+           editor.sourceSelection()!=qMakePair(inside,inside)){
+            qWarning()<<"fold lost the caret inside the chapter"<<editor.sourceSelection();
+            return 58;
+        }
+        editor.restoreSourceSelection(outside+2,outside);
+        for(bool folded:{true,false}){
+            if(!clickFold("Parent")||visible("leaf body")==folded||
+               editor.sourceSelection()!=qMakePair(outside+2,outside))return 59;
+        }
+        editor.restoreSourceSelection(outside,outside);
         if(!clickFold("Leaf")||visible("leaf body")||visible("Code sample")||!visible("sibling body")||
            !clickFold("Detail")||visible("Sibling")||!visible("next body")||
            !clickFold("Child")||visible("Detail")||
@@ -410,6 +432,32 @@ int main(int argc,char **argv){
                editor.toPlainText().contains('#')||editor.markdown()!=text){
                 qWarning()<<"rapid heading fold"<<level<<i<<editor.toPlainText()<<editor.textCursor().selectedText();
                 return 56;
+            }
+        }
+    }
+    for(const QString &body:{QString("[website](https://example.com/) description"),
+                             QString("https://example.com/ description"),
+                             QString("[website](https://example.com/)")}){
+        for(bool extendToDescription:{false,true}){
+            if(extendToDescription&&!body.endsWith("description"))continue;
+            LiveEditor editor;
+            editor.resize(640,360);
+            editor.show();
+            const QString source="- previous\n- "+body+"\n- next";
+            editor.setSource(source,true);
+            const auto link=editor.document()->find(body.startsWith('[')?"website":"https://example.com/");
+            if(link.isNull())return 60;
+            QTextCursor selected=link;
+            if(extendToDescription){
+                selected.setPosition(link.selectionStart()+2);
+                selected.movePosition(QTextCursor::EndOfBlock,QTextCursor::KeepAnchor);
+            }
+            editor.setTextCursor(selected);
+            const auto row=editor.textCursor().block();
+            if(!row.textList()||row.text().startsWith('-')||!editor.textCursor().hasSelection()||
+               editor.textCursor().selectedText().startsWith("- ")||editor.markdown()!=source){
+                qWarning()<<"list marker appeared during link selection"<<body<<editor.toPlainText();
+                return 61;
             }
         }
     }

@@ -237,6 +237,17 @@ void SchemaManagerTest::migratesPublicV2AndRestoresLegacyBackup()
     QVERIFY(covers.next());
     const QVariant originalCover = covers.value(0);
     covers.finish();
+    const auto verifyLegacyCover = [&connection] {
+        QVERIFY(!connection.database().record(QStringLiteral("work")).contains(QStringLiteral("fcover_url")));
+        const auto columns = connection.database().record(QStringLiteral("work_cover_source"));
+        QCOMPARE(columns.count(), 2);
+        QSqlQuery query(connection.database());
+        QVERIFY(query.exec(QStringLiteral("SELECT work_id, url FROM work_cover_source")));
+        QVERIFY(query.next());
+        QCOMPARE(query.value(0).toInt(), 1);
+        QCOMPARE(query.value(1).toString(), QStringLiteral("https://invalid.example/old-cover.jpg?size=400,600"));
+        QVERIFY(!query.next());
+    };
 
     const auto nameRows = [&connection](const QString &table) {
         QSqlQuery query(connection.database());
@@ -264,6 +275,7 @@ void SchemaManagerTest::migratesPublicV2AndRestoresLegacyBackup()
     QVERIFY(tags.exec(QStringLiteral(
         "INSERT INTO work_tag_relation(work_id, tag_id) VALUES(1, 900001)")));
     QVERIFY2(SchemaManager::migrateToCurrent(connection, DatabaseKind::Public, &error), qPrintable(error));
+    verifyLegacyCover();
     QCOMPARE(connection.schemaVersion(), QStringLiteral("3"));
     QVERIFY(!SchemaManager::needsTagGroupRemoval(connection));
     QVERIFY(tags.exec(QStringLiteral(
@@ -327,6 +339,17 @@ void SchemaManagerTest::migratesPublicV2AndRestoresLegacyBackup()
     QVERIFY(covers.value(1).isNull());
     covers.finish();
     QVERIFY(covers.exec(QStringLiteral("UPDATE work SET image2_url='custom-cover.jpg' WHERE work_id=1")));
+    QSqlQuery externalIds(connection.database());
+    const QString selectExternalIds = QStringLiteral(
+        "SELECT fanza_video_id, fanza_dvd_id, duga_id, mgs_id FROM work WHERE work_id=1");
+    QVERIFY(externalIds.exec(selectExternalIds));
+    QVERIFY(externalIds.next());
+    for (int column = 0; column < 4; ++column)
+        QVERIFY(externalIds.value(column).isNull());
+    externalIds.finish();
+    QVERIFY(externalIds.exec(QStringLiteral(
+        "UPDATE work SET fanza_video_id='sample00001', fanza_dvd_id='00001', "
+        "duga_id='sample-0001', mgs_id='001sample00001' WHERE work_id=1")));
     QVERIFY2(SchemaManager::migrateToCurrent(connection, DatabaseKind::Public, &error), qPrintable(error));
     QVERIFY(covers.exec(QStringLiteral("SELECT image_url, image2_url FROM work WHERE work_id=1")));
     QVERIFY(covers.next());
@@ -345,9 +368,17 @@ void SchemaManagerTest::migratesPublicV2AndRestoresLegacyBackup()
 
     QVERIFY(!SchemaManager::needsTagLanguageUpgrade(connection));
     QVERIFY(tags.exec(QStringLiteral("UPDATE tag SET name_language='ja' WHERE tag_id=1")));
+    QVERIFY(covers.exec(QStringLiteral(
+        "INSERT INTO work_cover_source(work_id, url) VALUES(1, 'https://invalid.example/extra.jpg')")));
 
     const auto restored = darkeye::DatabaseMaintenanceService::restoreBackup(connection.database(), fixture);
     QVERIFY2(restored.succeeded, qPrintable(restored.message));
+    verifyLegacyCover();
+    QVERIFY(externalIds.exec(selectExternalIds));
+    QVERIFY(externalIds.next());
+    for (int column = 0; column < 4; ++column)
+        QVERIFY(externalIds.value(column).isNull());
+    externalIds.finish();
     QVERIFY(label.exec(QStringLiteral("SELECT jp_name FROM label WHERE label_id=1")));
     QVERIFY(label.next());
     QCOMPARE(label.value(0).toString(), QStringLiteral("サンプルレーベル"));
@@ -394,6 +425,28 @@ void SchemaManagerTest::completesPartiallyUpgradedPublicV3()
     QVERIFY2(SchemaManager::migrateToCurrent(connection, DatabaseKind::Public, &error), qPrintable(error));
     QVERIFY(!SchemaManager::needsWorkV3Upgrade(connection));
     QCOMPARE(connection.schemaVersion(), QStringLiteral("3"));
+    QVERIFY(query.exec(QStringLiteral("ALTER TABLE work_cover_source ADD COLUMN source TEXT")));
+    QVERIFY(query.exec(QStringLiteral("UPDATE work_cover_source SET source='legacy' WHERE work_id=1")));
+    const auto legacyBackup = darkeye::DatabaseMaintenanceService::createBackup(
+        connection.database(), directory.path(), QStringLiteral("legacy-cover-source"));
+    QVERIFY2(legacyBackup.succeeded, qPrintable(legacyBackup.message));
+    QVERIFY(SchemaManager::needsWorkV3Upgrade(connection));
+    QVERIFY2(SchemaManager::migrateToCurrent(connection, DatabaseKind::Public, &error), qPrintable(error));
+    QVERIFY(!SchemaManager::needsWorkV3Upgrade(connection));
+    const QString selectCoverUrl = QStringLiteral("SELECT url FROM work_cover_source WHERE work_id=1");
+    QVERIFY(query.exec(selectCoverUrl));
+    QVERIFY(query.next());
+    QCOMPARE(query.value(0).toString(), QStringLiteral("https://invalid.example/old-cover.jpg?size=400,600"));
+    query.finish();
+    QVERIFY(query.exec(QStringLiteral("DELETE FROM work_cover_source")));
+    const auto restored = darkeye::DatabaseMaintenanceService::restoreBackup(
+        connection.database(), legacyBackup.outputPath);
+    QVERIFY2(restored.succeeded, qPrintable(restored.message));
+    QVERIFY(!SchemaManager::needsWorkV3Upgrade(connection));
+    QVERIFY(query.exec(selectCoverUrl));
+    QVERIFY(query.next());
+    QCOMPARE(query.value(0).toString(), QStringLiteral("https://invalid.example/old-cover.jpg?size=400,600"));
+    query.finish();
     QVERIFY(query.exec(QStringLiteral("ALTER TABLE tag_type DROP COLUMN name_ko")));
     QVERIFY(query.exec(QStringLiteral(
         "UPDATE tag_type SET tag_type_name='基本信息', name_ja='カスタム名' WHERE tag_type_id=1")));
@@ -429,6 +482,20 @@ void SchemaManagerTest::completesPartiallyUpgradedPublicV3()
     QVERIFY2(SchemaManager::migrateToCurrent(connection, DatabaseKind::Public, &error), qPrintable(error));
     QVERIFY(!SchemaManager::needsWorkV3Upgrade(connection));
     QCOMPARE(connection.schemaVersion(), QStringLiteral("3"));
+
+    QVERIFY(query.exec(QStringLiteral("ALTER TABLE work DROP COLUMN mgs_id")));
+    QVERIFY(query.exec(QStringLiteral(
+        "UPDATE work SET fanza_video_id='sample00001', fanza_dvd_id='00001' WHERE work_id=1")));
+    QVERIFY(SchemaManager::needsWorkV3Upgrade(connection));
+    QVERIFY2(SchemaManager::migrateToCurrent(connection, DatabaseKind::Public, &error), qPrintable(error));
+    QVERIFY(!SchemaManager::needsWorkV3Upgrade(connection));
+    QVERIFY(query.exec(QStringLiteral(
+        "SELECT fanza_video_id, fanza_dvd_id, mgs_id FROM work WHERE work_id=1")));
+    QVERIFY(query.next());
+    QCOMPARE(query.value(0).toString(), QStringLiteral("sample00001"));
+    QCOMPARE(query.value(1).toString(), QStringLiteral("00001"));
+    QVERIFY(query.value(2).isNull());
+    query.finish();
 
     QVERIFY(query.exec(QStringLiteral("ALTER TABLE label ADD COLUMN cn_name TEXT")));
     QVERIFY(query.exec(QStringLiteral("INSERT INTO label(cn_name) VALUES ('旧版 v3 厂牌')")));

@@ -11,10 +11,12 @@
 #include <QUrl>
 #include <QHash>
 #include <functional>
+#include <memory>
 #include <optional>
 
 class QAction;
 class QComboBox;
+class QDialog;
 class QImage;
 class QLineEdit;
 class QPlainTextEdit;
@@ -22,6 +24,7 @@ class QShowEvent;
 class QSpinBox;
 class QTimer;
 class QTemporaryDir;
+class QVBoxLayout;
 
 namespace darkeye
 {
@@ -118,6 +121,11 @@ private:
                           const QSet<QString> &selectedFields, bool withGui);
     void fetchNextCrawledCover();
     void fetchHighQualityCover();
+    QDialog *createCoverSourcesDialog();
+    void refreshCoverSourceRows();
+    void loadCoverSources(const QStringList &urls);
+    void downloadCoverSource(const QString &url);
+    void cancelCoverSourceDownload();
     void openCoverEditor();
     QWidget *createCoverAssetStrip(cover_maker::SleeveEditor &editor, const Work &work,
                                    const QTemporaryDir &temporaryFiles);
@@ -143,6 +151,9 @@ private:
     CrawlerScheduler &m_crawlerScheduler;
     ImageFetchService *m_crawlerImageFetch = nullptr;
     ImageFetchService *m_highQualityCoverFetch = nullptr;
+    ImageFetchService *m_coverSourceFetch = nullptr;
+    std::unique_ptr<QTemporaryDir> m_coverSourceDownloadDirectory;
+    quint64 m_coverSourceRequestId = 0;
     QString m_crawlSerial;
     QStringList m_crawlCoverUrls;
     int m_crawlCoverIndex = 0;
@@ -171,6 +182,12 @@ private:
     QList<qint64> m_loadedTagIds;
     std::optional<qint64> m_serialLookupWorkId;
     ImageDropWidget *m_imageDrop = nullptr;
+    QAction *m_coverSourcesAction = nullptr;
+    QDialog *m_coverSourcesDialog = nullptr;
+    QLineEdit *m_coverSourceInput = nullptr;
+    QVBoxLayout *m_coverSourceRows = nullptr;
+    QStringList m_coverSourceUrls;
+    QStringList m_loadedCoverSourceUrls;
     CompleterLineEdit *m_serialNumber = nullptr;
     QPlainTextEdit *m_chineseTitle = nullptr;
     QPlainTextEdit *m_localizedTitle = nullptr;
@@ -187,6 +204,10 @@ private:
     QComboBox *m_maker = nullptr;
     QComboBox *m_label = nullptr;
     QComboBox *m_series = nullptr;
+    QLineEdit *m_fanzaVideoId = nullptr;
+    QLineEdit *m_fanzaDvdId = nullptr;
+    QLineEdit *m_dugaId = nullptr;
+    QLineEdit *m_mgsId = nullptr;
     WikiTextEdit *m_notes = nullptr;
     QPlainTextEdit *m_chineseStory = nullptr;
     QPlainTextEdit *m_japaneseStory = nullptr;

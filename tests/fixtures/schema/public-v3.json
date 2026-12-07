@@ -1156,22 +1156,13 @@
                     "cid": 20,
                     "default": null,
                     "hidden": 0,
-                    "name": "fcover_url",
-                    "notNull": false,
-                    "primaryKey": 0,
-                    "type": "TEXT"
-                },
-                {
-                    "cid": 21,
-                    "default": null,
-                    "hidden": 0,
                     "name": "on_dan",
                     "notNull": false,
                     "primaryKey": 0,
                     "type": "INTEGER"
                 },
                 {
-                    "cid": 22,
+                    "cid": 21,
                     "default": null,
                     "hidden": 0,
                     "name": "zh_tw_title",
@@ -1180,7 +1171,7 @@
                     "type": "TEXT"
                 },
                 {
-                    "cid": 23,
+                    "cid": 22,
                     "default": null,
                     "hidden": 0,
                     "name": "zh_tw_story",
@@ -1189,7 +1180,7 @@
                     "type": "TEXT"
                 },
                 {
-                    "cid": 24,
+                    "cid": 23,
                     "default": null,
                     "hidden": 0,
                     "name": "ko_title",
@@ -1198,7 +1189,7 @@
                     "type": "TEXT"
                 },
                 {
-                    "cid": 25,
+                    "cid": 24,
                     "default": null,
                     "hidden": 0,
                     "name": "ko_story",
@@ -1207,10 +1198,46 @@
                     "type": "TEXT"
                 },
                 {
-                    "cid": 26,
+                    "cid": 25,
                     "default": null,
                     "hidden": 0,
                     "name": "image2_url",
+                    "notNull": false,
+                    "primaryKey": 0,
+                    "type": "TEXT"
+                },
+                {
+                    "cid": 26,
+                    "default": null,
+                    "hidden": 0,
+                    "name": "fanza_video_id",
+                    "notNull": false,
+                    "primaryKey": 0,
+                    "type": "TEXT"
+                },
+                {
+                    "cid": 27,
+                    "default": null,
+                    "hidden": 0,
+                    "name": "fanza_dvd_id",
+                    "notNull": false,
+                    "primaryKey": 0,
+                    "type": "TEXT"
+                },
+                {
+                    "cid": 28,
+                    "default": null,
+                    "hidden": 0,
+                    "name": "duga_id",
+                    "notNull": false,
+                    "primaryKey": 0,
+                    "type": "TEXT"
+                },
+                {
+                    "cid": 29,
+                    "default": null,
+                    "hidden": 0,
+                    "name": "mgs_id",
                     "notNull": false,
                     "primaryKey": 0,
                     "type": "TEXT"
@@ -1276,7 +1303,7 @@
                 }
             ],
             "name": "work",
-            "sql": "CREATE TABLE \"work\" (--公有作品表新的表\n    work_id INTEGER PRIMARY KEY AUTOINCREMENT,--不重复主键\n    serial_number TEXT NOT NULL UNIQUE,--番号不能空不能重复\n    director TEXT,                     --导演\n    runtime INTEGER,                   --时长，单位是分钟\n    notes TEXT,                        --这个主要是自己写的剧情\n    release_date TEXT,                 --发布时间\n    image_url TEXT,                    --图片地址\n    video_url TEXT,                    --视频地址\n\tcn_title TEXT,                     --翻译标题\n\tjp_title TEXT,                     --官方标题\n\tcn_story TEXT,                     --翻译剧情\n\tjp_story TEXT,                     --官方剧情\n\tmaker_id INTEGER,                  --制作商id\n\tlabel_id INTEGER,                  --厂牌id\n\tseries_id INTEGER,                  --系列id\n\tfanart TEXT,                        --json格式，存储其他的图片，主要是兼容nfo,[{\"url\":\"htpps://xxx.jpg\",\"file\":\"xxx.jpg\"},{\"url\":\"htpps://xxx.jpg\",\"file\":\"xxx.jpg\"}]\n\tcreate_time TEXT DEFAULT (datetime('now', 'localtime')), --创建时间\n    update_time TEXT DEFAULT (datetime('now', 'localtime')), --更新时间\n\tis_deleted INTEGER DEFAULT 0,       --是否删除，0代表未删除，1代表删除\n\tjavtxt_id INT, --javtxt_id ，缓存的\n\tfcover_url TEXT, --封面图片地址，缓存的\n\ton_dan INTEGER, --是否在avdanyuwiki上找到，缓存的\n\tzh_tw_title TEXT,\n\tzh_tw_story TEXT,\n\tko_title TEXT,\n\tko_story TEXT,\n\timage2_url TEXT,                    --超分或自制封面的地址\n\tFOREIGN KEY(maker_id) REFERENCES maker(maker_id),\n\tFOREIGN KEY(label_id) REFERENCES label(label_id),\n\tFOREIGN KEY(series_id) REFERENCES series(series_id)\n)",
+            "sql": "CREATE TABLE \"work\" (--公有作品表新的表\n    work_id INTEGER PRIMARY KEY AUTOINCREMENT,--不重复主键\n    serial_number TEXT NOT NULL UNIQUE,--番号不能空不能重复\n    director TEXT,                     --导演\n    runtime INTEGER,                   --时长，单位是分钟\n    notes TEXT,                        --这个主要是自己写的剧情\n    release_date TEXT,                 --发布时间\n    image_url TEXT,                    --图片地址\n    video_url TEXT,                    --视频地址\n\tcn_title TEXT,                     --翻译标题\n\tjp_title TEXT,                     --官方标题\n\tcn_story TEXT,                     --翻译剧情\n\tjp_story TEXT,                     --官方剧情\n\tmaker_id INTEGER,                  --制作商id\n\tlabel_id INTEGER,                  --厂牌id\n\tseries_id INTEGER,                  --系列id\n\tfanart TEXT,                        --json格式，存储其他的图片，主要是兼容nfo,[{\"url\":\"htpps://xxx.jpg\",\"file\":\"xxx.jpg\"},{\"url\":\"htpps://xxx.jpg\",\"file\":\"xxx.jpg\"}]\n\tcreate_time TEXT DEFAULT (datetime('now', 'localtime')), --创建时间\n    update_time TEXT DEFAULT (datetime('now', 'localtime')), --更新时间\n\tis_deleted INTEGER DEFAULT 0,       --是否删除，0代表未删除，1代表删除\n\tjavtxt_id INT, --javtxt_id ，缓存的\n\ton_dan INTEGER, --是否在avdanyuwiki上找到，缓存的\n\tzh_tw_title TEXT,\n\tzh_tw_story TEXT,\n\tko_title TEXT,\n\tko_story TEXT,\n\timage2_url TEXT,                    --超分或自制封面的地址\n\tfanza_video_id TEXT,                --FANZA 在线视频商品 ID\n\tfanza_dvd_id TEXT,                  --FANZA DVD 商品 ID\n\tduga_id TEXT,                       --DUGA 商品 ID\n\tmgs_id TEXT,                        --MGS 商品 ID\n\tFOREIGN KEY(maker_id) REFERENCES maker(maker_id),\n\tFOREIGN KEY(label_id) REFERENCES label(label_id),\n\tFOREIGN KEY(series_id) REFERENCES series(series_id)\n)",
             "table": "work",
             "type": "table"
         },
@@ -1432,6 +1459,79 @@
             "name": "work_actress_relation",
             "sql": "CREATE TABLE \"work_actress_relation\"(  --作品女演员表，主要解决一个作品有多个女演员的问题，多对多\n\twork_actress_relation_id INTEGER PRIMARY KEY AUTOINCREMENT, --自增主键\n\twork_id INTEGER NOT NULL, --外键，这个要与work表中的work_id对应\n\tactress_id INTEGER NOT NULL, --外键，这个要与actress表中的actress_id对应\n\tjob TEXT,                    --\"职员\"\"上司\"\"老板\"\n\tage TEXT,                    --\"年轻\"\n\tmarried TEXT,                --\"人妻\" \"女友\"\n\tstate TEXT,                  --\"主动\"\n\tFOREIGN KEY(work_id) REFERENCES work(work_id),\n\tFOREIGN KEY(actress_id) REFERENCES actress(actress_id)\n)",
             "table": "work_actress_relation",
+            "type": "table"
+        },
+        {
+            "columns": [
+                {
+                    "cid": 0,
+                    "default": null,
+                    "hidden": 0,
+                    "name": "work_id",
+                    "notNull": true,
+                    "primaryKey": 1,
+                    "type": "INTEGER"
+                },
+                {
+                    "cid": 1,
+                    "default": null,
+                    "hidden": 0,
+                    "name": "url",
+                    "notNull": true,
+                    "primaryKey": 2,
+                    "type": "TEXT"
+                }
+            ],
+            "foreignKeys": [
+                {
+                    "from": "work_id",
+                    "id": 0,
+                    "match": "NONE",
+                    "onDelete": "CASCADE",
+                    "onUpdate": "NO ACTION",
+                    "seq": 0,
+                    "table": "work",
+                    "to": "work_id"
+                }
+            ],
+            "indexes": [
+                {
+                    "columns": [
+                        {
+                            "cid": 0,
+                            "collation": "BINARY",
+                            "descending": false,
+                            "key": true,
+                            "name": "work_id",
+                            "seq": 0
+                        },
+                        {
+                            "cid": 1,
+                            "collation": "BINARY",
+                            "descending": false,
+                            "key": true,
+                            "name": "url",
+                            "seq": 1
+                        },
+                        {
+                            "cid": -1,
+                            "collation": "BINARY",
+                            "descending": false,
+                            "key": false,
+                            "name": null,
+                            "seq": 2
+                        }
+                    ],
+                    "name": "sqlite_autoindex_work_cover_source_1",
+                    "origin": "pk",
+                    "partial": false,
+                    "seq": 0,
+                    "unique": true
+                }
+            ],
+            "name": "work_cover_source",
+            "sql": "CREATE TABLE work_cover_source (\n    work_id INTEGER NOT NULL,\n    url TEXT NOT NULL CHECK (trim(url) <> ''),\n    PRIMARY KEY (work_id, url),\n    FOREIGN KEY (work_id) REFERENCES work(work_id) ON DELETE CASCADE\n)",
+            "table": "work_cover_source",
             "type": "table"
         },
         {

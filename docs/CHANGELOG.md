@@ -164,7 +164,7 @@ PyQt/PySide 中可以用 QListView + QAbstractListModel + delegate 模拟瀑布�
  - [x] 封面制作器
 
 ### 优化
- - [x] dvd盒子声音处理，更真实
+ - [x] dvd盒子声音处理，更真实11
  - [x] 更多过滤条件可用
  - [x] 更多页面联动
  - [x] 预载更多的男优与女优数据

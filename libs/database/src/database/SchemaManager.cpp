@@ -23,6 +23,7 @@ namespace {
 
 constexpr int kRequiredPublicDbVersion = 3;
 constexpr char kRequiredPrivateDbVersion[] = "1.1";
+constexpr char kWorkCoverSourceSchema[] = ":/sql/public/v2-v3/work-cover-source.sql";
 
 const QStringList &tagTypeLanguageColumns()
 {
@@ -37,6 +38,8 @@ const QStringList &workV3Columns()
         QStringLiteral("zh_tw_title"), QStringLiteral("zh_tw_story"),
         QStringLiteral("ko_title"), QStringLiteral("ko_story"),
         QStringLiteral("image2_url"),
+        QStringLiteral("fanza_video_id"), QStringLiteral("fanza_dvd_id"),
+        QStringLiteral("duga_id"), QStringLiteral("mgs_id"),
     };
     return columns;
 }
@@ -51,6 +54,8 @@ QMap<QString, QStringList> requiredColumns(DatabaseKind kind)
               QStringLiteral("maker_id"), QStringLiteral("label_id"),
               QStringLiteral("series_id"), QStringLiteral("fanart"),
               QStringLiteral("is_deleted")} + workV3Columns()},
+            {QStringLiteral("work_cover_source"),
+             {QStringLiteral("work_id"), QStringLiteral("url")}},
             {QStringLiteral("actress"),
              {QStringLiteral("actress_id"), QStringLiteral("notes"),
               QStringLiteral("need_update")}},
@@ -224,6 +229,7 @@ QStringList SchemaManager::requiredTables(DatabaseKind kind)
             QStringLiteral("work"),
             QStringLiteral("work_actor_relation"),
             QStringLiteral("work_actress_relation"),
+            QStringLiteral("work_cover_source"),
             QStringLiteral("work_tag_relation"),
         };
     }
@@ -240,7 +246,10 @@ QStringList SchemaManager::requiredTables(DatabaseKind kind)
 bool SchemaManager::needsWorkV3Upgrade(const SqliteConnection &connection)
 {
     const auto columns = connection.database().record(QStringLiteral("work"));
-    return std::any_of(workV3Columns().cbegin(), workV3Columns().cend(),
+    const auto coverColumns = connection.database().record(QStringLiteral("work_cover_source"));
+    return columns.contains(QStringLiteral("fcover_url"))
+        || coverColumns.isEmpty() || coverColumns.contains(QStringLiteral("source"))
+        || std::any_of(workV3Columns().cbegin(), workV3Columns().cend(),
                        [&columns](const QString &column) { return !columns.contains(column); });
 }
 
@@ -293,6 +302,10 @@ bool SchemaManager::initializeEmptyDatabase(SqliteConnection &connection, Databa
     if (!SqlScriptRunner::executeResource(connection.database(), resourcePath, errorMessage)) {
         return false;
     }
+    if (kind == DatabaseKind::Public
+        && !SqlScriptRunner::executeResource(connection.database(),
+                                              QString::fromLatin1(kWorkCoverSourceSchema), errorMessage))
+        return false;
     if (kind == DatabaseKind::Public
         && !SqlScriptRunner::executeResource(connection.database(),
                                               QStringLiteral(":/sql/work-all-info-view.sql"),
@@ -356,6 +369,23 @@ bool SchemaManager::migrateToCurrent(SqliteConnection &connection, DatabaseKind 
             if (!columns.contains(column)
                 && !addColumn.exec(QStringLiteral("ALTER TABLE work ADD COLUMN %1 TEXT").arg(column)))
                 return setError(errorMessage, addColumn.lastError().text());
+        }
+        if (!SqlScriptRunner::executeResource(connection.database(),
+                                              QString::fromLatin1(kWorkCoverSourceSchema), errorMessage))
+            return false;
+        if (connection.database().record(QStringLiteral("work_cover_source")).contains(QStringLiteral("source"))) {
+            QSqlQuery dropColumn(connection.database());
+            if (!dropColumn.exec(QStringLiteral("ALTER TABLE work_cover_source DROP COLUMN source")))
+                return setError(errorMessage, dropColumn.lastError().text());
+        }
+        if (columns.contains(QStringLiteral("fcover_url"))) {
+            QSqlQuery migrateCoverUrls(connection.database());
+            if (!migrateCoverUrls.exec(QStringLiteral(
+                    "INSERT INTO work_cover_source(work_id, url) "
+                    "SELECT work_id, fcover_url FROM work WHERE trim(fcover_url) <> '' "
+                    "ON CONFLICT(work_id, url) DO NOTHING"))
+                || !migrateCoverUrls.exec(QStringLiteral("ALTER TABLE work DROP COLUMN fcover_url")))
+                return setError(errorMessage, migrateCoverUrls.lastError().text());
         }
         if (needsTagLanguageUpgrade(connection)
             && !addColumn.exec(QStringLiteral(

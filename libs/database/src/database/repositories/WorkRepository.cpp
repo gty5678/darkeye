@@ -22,6 +22,26 @@
 namespace
 {
 
+bool insertCoverSources(QSqlDatabase database, qint64 workId, const QStringList &urls,
+                        QString *errorMessage)
+{
+    if (urls.isEmpty())
+        return true;
+    QSqlQuery query(database);
+    query.prepare(QStringLiteral("INSERT INTO work_cover_source(work_id, url) VALUES(?, ?) "
+                                 "ON CONFLICT(work_id, url) DO NOTHING"));
+    for (const QString &url : urls) {
+        query.bindValue(0, workId);
+        query.bindValue(1, url);
+        if (!query.exec()) {
+            if (errorMessage)
+                *errorMessage = query.lastError().text();
+            return false;
+        }
+    }
+    return true;
+}
+
 std::optional<qint64> optionalId(const QVariant &value)
 {
     return value.isNull() ? std::nullopt : std::optional<qint64>(value.toLongLong());
@@ -248,6 +268,10 @@ std::optional<Work> WorkRepository::findById(qint64 workId, QString *errorMessag
     work.koreanTitle = fields.value(QStringLiteral("ko_title")).toString();
     work.koreanStory = fields.value(QStringLiteral("ko_story")).toString();
     work.image2Url = fields.value(QStringLiteral("image2_url")).toString();
+    work.fanzaVideoId = fields.value(QStringLiteral("fanza_video_id")).toString();
+    work.fanzaDvdId = fields.value(QStringLiteral("fanza_dvd_id")).toString();
+    work.dugaId = fields.value(QStringLiteral("duga_id")).toString();
+    work.mgsId = fields.value(QStringLiteral("mgs_id")).toString();
     return work;
 }
 
@@ -278,6 +302,17 @@ std::optional<WorkDetails> WorkRepository::findDetailsById(qint64 workId,
     details.makerName = references.value(0).toString();
     details.labelName = references.value(1).toString();
     details.seriesName = references.value(2).toString();
+
+    QSqlQuery coverSources(m_database);
+    coverSources.prepare(QStringLiteral("SELECT url FROM work_cover_source WHERE work_id=? ORDER BY url"));
+    coverSources.addBindValue(workId);
+    if (!coverSources.exec()) {
+        if (errorMessage)
+            *errorMessage = coverSources.lastError().text();
+        return std::nullopt;
+    }
+    while (coverSources.next())
+        details.coverSourceUrls.append(coverSources.value(0).toString());
 
     const auto loadPeople = [this, workId, errorMessage, &interfaceLocale](bool actress)
     {
@@ -852,7 +887,8 @@ std::optional<qint64> WorkRepository::insertComplete(const Work &work,
                                                      const QList<qint64> &actressIds,
                                                      const QList<qint64> &actorIds,
                                                      const QList<qint64> &tagIds,
-                                                     QString *errorMessage)
+                                                     QString *errorMessage,
+                                                     const QStringList &coverSourceUrls)
 {
     const QString serialNumber = work.serialNumber.trimmed();
     if (serialNumber.isEmpty())
@@ -878,8 +914,10 @@ std::optional<qint64> WorkRepository::insertComplete(const Work &work,
     workQuery.prepare(QStringLiteral(
         "INSERT INTO work(serial_number, director, runtime, notes, release_date, image_url, "
         "video_url, cn_title, jp_title, cn_story, jp_story, maker_id, label_id, series_id, "
-        "fanart, is_deleted, zh_tw_title, zh_tw_story, ko_title, ko_story) "
+        "fanart, is_deleted, zh_tw_title, zh_tw_story, ko_title, ko_story, "
+        "fanza_video_id, fanza_dvd_id, duga_id, mgs_id) "
         "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, "
+        "NULLIF(?,''), NULLIF(?,''), NULLIF(?,''), NULLIF(?,''), "
         "NULLIF(?,''), NULLIF(?,''), NULLIF(?,''), NULLIF(?,''))"));
     workQuery.addBindValue(serialNumber);
     workQuery.addBindValue(work.director);
@@ -901,6 +939,10 @@ std::optional<qint64> WorkRepository::insertComplete(const Work &work,
     workQuery.addBindValue(work.traditionalChineseStory);
     workQuery.addBindValue(work.koreanTitle);
     workQuery.addBindValue(work.koreanStory);
+    workQuery.addBindValue(work.fanzaVideoId);
+    workQuery.addBindValue(work.fanzaDvdId);
+    workQuery.addBindValue(work.dugaId);
+    workQuery.addBindValue(work.mgsId);
     if (!workQuery.exec())
     {
         if (errorMessage != nullptr)
@@ -943,6 +985,8 @@ std::optional<qint64> WorkRepository::insertComplete(const Work &work,
     {
         return std::nullopt;
     }
+    if (!insertCoverSources(m_database, workId, coverSourceUrls, errorMessage))
+        return std::nullopt;
     if (!transaction.commit())
     {
         if (errorMessage != nullptr)
@@ -1247,7 +1291,9 @@ bool WorkRepository::updateDetails(const Work &work, QString *errorMessage)
         "UPDATE work SET director=?, release_date=?, notes=?, runtime=?, cn_title=?, "
         "cn_story=?, jp_title=?, jp_story=?, image_url=?, video_url=?, maker_id=?, label_id=?, "
         "series_id=?, fanart=?, zh_tw_title=NULLIF(?,''), zh_tw_story=NULLIF(?,''), "
-        "ko_title=NULLIF(?,''), ko_story=NULLIF(?,'') WHERE work_id=? AND IFNULL(is_deleted,0)=0"));
+        "ko_title=NULLIF(?,''), ko_story=NULLIF(?,''), fanza_video_id=NULLIF(?,''), "
+        "fanza_dvd_id=NULLIF(?,''), duga_id=NULLIF(?,''), mgs_id=NULLIF(?,'') "
+        "WHERE work_id=? AND IFNULL(is_deleted,0)=0"));
     query.addBindValue(work.director.trimmed());
     query.addBindValue(work.releaseDate.trimmed());
     query.addBindValue(work.notes);
@@ -1266,6 +1312,10 @@ bool WorkRepository::updateDetails(const Work &work, QString *errorMessage)
     query.addBindValue(work.traditionalChineseStory);
     query.addBindValue(work.koreanTitle);
     query.addBindValue(work.koreanStory);
+    query.addBindValue(work.fanzaVideoId);
+    query.addBindValue(work.fanzaDvdId);
+    query.addBindValue(work.dugaId);
+    query.addBindValue(work.mgsId);
     query.addBindValue(work.id);
     if (!query.exec())
     {
@@ -1289,7 +1339,8 @@ bool WorkRepository::updateDetails(const Work &work, QString *errorMessage)
 bool WorkRepository::updateComplete(const Work &work, const QList<qint64> &actressIds,
                                     const QList<qint64> &actorIds, const QList<qint64> &tagIds,
                                     QString *errorMessage, const QString &expectedSerial,
-                                    const QString &privateDatabasePath)
+                                    const QString &privateDatabasePath,
+                                    const std::optional<QStringList> &coverSourceUrls)
 {
     if (work.id <= 0)
     {
@@ -1384,6 +1435,10 @@ bool WorkRepository::updateComplete(const Work &work, const QList<qint64> &actre
     {
         return false;
     }
+    if (coverSourceUrls
+        && (!execute(QStringLiteral("DELETE FROM work_cover_source WHERE work_id=?"), {work.id})
+            || !insertCoverSources(m_database, work.id, *coverSourceUrls, errorMessage)))
+        return false;
     if (!transaction.commit())
     {
         if (errorMessage != nullptr)

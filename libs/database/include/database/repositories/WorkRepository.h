@@ -80,12 +80,19 @@ public:
                            QString *errorMessage = nullptr);
     [[nodiscard]] std::optional<bool> hasCoverReference(const QStringList &paths,
                                                        QString *errorMessage = nullptr) const;
-    bool updateDetails(const Work &work, QString *errorMessage = nullptr);
+    [[nodiscard]] QStringList unreferencedFanartFiles(const QStringList &files,
+                                                       QString *errorMessage = nullptr) const;
+    bool updateFanart(qint64 workId, const QString &expectedSerial, const QString &expectedJson,
+                      const QString &updatedJson, QString *errorMessage = nullptr);
+    bool updateDetails(const Work &work, QString *errorMessage = nullptr,
+                       bool preserveFanart = false);
     bool updateComplete(const Work &work, const QList<qint64> &actressIds,
                         const QList<qint64> &actorIds, const QList<qint64> &tagIds,
                         QString *errorMessage = nullptr, const QString &expectedSerial = {},
                         const QString &privateDatabasePath = {},
-                        const std::optional<QStringList> &coverSourceUrls = std::nullopt);
+                        const std::optional<QStringList> &coverSourceUrls = std::nullopt,
+                        const QString *expectedFanart = nullptr,
+                        bool preserveFanart = false);
 
 private:
     QSqlDatabase m_database;

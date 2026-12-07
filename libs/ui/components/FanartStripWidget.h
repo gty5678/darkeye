@@ -2,6 +2,9 @@
 
 #include <QList>
 #include <QString>
+#include <QTemporaryDir>
+
+#include <functional>
 #include <QUrl>
 #include <QWidget>
 
@@ -38,12 +41,16 @@ public:
     void setEntries(const QList<FanartEntry> &entries);
     [[nodiscard]] QList<FanartEntry> entries() const;
     void setCanAdd(bool canAdd);
+    using DownloadCommit = std::function<bool(int, const FanartEntry &, const FanartEntry &, QString *)>;
+    void setDownloadCommit(const QString &serial, DownloadCommit commit);
+    static void sortNumberedEntries(const QString &serial, QList<FanartEntry> &entries);
     enum class Mode { Edit, Display };
     void setMode(Mode mode);
     [[nodiscard]] Mode mode() const noexcept { return m_mode; }
 
     bool addLocalImage(const QString &path, QString *errorMessage = nullptr);
     bool addImageUrl(const QString &url, QString *errorMessage = nullptr);
+    void mergeRemoteUrls(const QStringList &urls);
     bool removeEntry(int index);
     bool moveEntry(int from, int to);
     bool downloadEntry(int index);
@@ -66,8 +73,9 @@ private:
     void chooseImage();
     void showPreview(int index);
     void rebuild();
-    [[nodiscard]] static bool saveAsJpeg(const QString &sourcePath, const QString &targetPath,
-                                         QString *errorMessage);
+    bool startDownload(int index, const QString &url);
+    void removeStagedImage(const QString &path);
+    [[nodiscard]] bool isStagedImage(const QString &path) const;
 
     QString m_fanartDirectory;
     QString m_legacyCoverDirectory;
@@ -75,9 +83,14 @@ private:
     QList<FanartEntry> m_entries;
     QHBoxLayout *m_stripLayout = nullptr;
     bool m_canAdd = true;
+    bool m_previewOpen = false;
     Mode m_mode = Mode::Edit;
     int m_activeDownloadIndex = -1;
     quint64 m_activeRequestId = 0;
+    QTemporaryDir m_downloadDirectory;
+    QString m_downloadUrl;
+    QString m_serial;
+    DownloadCommit m_commitDownload;
 };
 
 } // namespace darkeye

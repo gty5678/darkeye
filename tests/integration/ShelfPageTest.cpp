@@ -1129,6 +1129,10 @@ void ShelfPageTest::tagFiltersCurrentShelfAndNavigationFollowsHistory()
     QVERIFY(previous && next);
     QVERIFY(previous->isVisible() && next->isVisible());
     QVERIFY(previous->text().isEmpty() && next->text().isEmpty());
+    QCOMPARE(previous->toolTip(), QStringLiteral("上一个查看的作品"));
+    QCOMPARE(next->toolTip(), QStringLiteral("下一个查看的作品"));
+    QCOMPARE(previous->accessibleName(), previous->toolTip());
+    QCOMPARE(next->accessibleName(), next->toolTip());
     QVERIFY(!previous->icon().pixmap(20, 20).isNull() && !next->icon().pixmap(20, 20).isNull());
     const auto caseBounds = scene->selectedCaseRect();
     QVERIFY(caseBounds);
@@ -1136,28 +1140,20 @@ void ShelfPageTest::tagFiltersCurrentShelfAndNavigationFollowsHistory()
     const auto box = caseBounds->translated(offset);
     QVERIFY(previous->geometry().center().x() < box.left());
     QVERIFY(next->geometry().center().x() > box.right());
-    const auto toast = [](const QString &message) -> QWidget * {
-        for (auto *widget : QApplication::topLevelWidgets()) {
-            auto *label = widget->findChild<QLabel *>(QStringLiteral("DesignToastLabel"));
-            if (widget->isVisible() && label && label->text() == message) return widget;
-        }
-        return nullptr;
-    };
-    const auto noNext = QStringLiteral("没有下一部");
+    QVERIFY(previous->isEnabled());
+    QVERIFY(!next->isEnabled());
     QTest::mouseClick(next, Qt::LeftButton);
-    QTRY_VERIFY(toast(noNext));
-    toast(noNext)->close();
     QCOMPARE(page.expandedWorkId(), *second);
     QTest::mouseClick(previous, Qt::LeftButton);
     QTRY_COMPARE(page.expandedWorkId(), *first);
     QTRY_VERIFY(info->isVisible());
+    QVERIFY(previous->isEnabled() && next->isEnabled());
     QTest::mouseClick(previous, Qt::LeftButton);
     QTRY_COMPARE(page.expandedWorkId(), *excluded);
     QTRY_VERIFY(info->isVisible());
-    const auto noPrevious = QStringLiteral("没有上一部");
+    QVERIFY(!previous->isEnabled());
+    QVERIFY(next->isEnabled());
     QTest::mouseClick(previous, Qt::LeftButton);
-    QTRY_VERIFY(toast(noPrevious));
-    toast(noPrevious)->close();
     QCOMPARE(page.expandedWorkId(), *excluded);
     QCOMPARE(page.filteredWorkIds(), matching);
     QTest::mouseClick(next, Qt::LeftButton);
@@ -1172,14 +1168,19 @@ void ShelfPageTest::tagFiltersCurrentShelfAndNavigationFollowsHistory()
     QVERIFY(page.showWork(*third));
     QTRY_VERIFY(info->isVisible());
     QCOMPARE(page.expandedWorkId(), *third);
-    QTest::mouseClick(next, Qt::LeftButton);
-    QTRY_VERIFY(toast(noNext));
-    toast(noNext)->close();
-    QCOMPARE(page.expandedWorkId(), *third);
+    QVERIFY(previous->isEnabled());
+    QVERIFY(!next->isEnabled());
     scene->returnToShelf();
     QTRY_COMPARE(page.currentWorkId(), 0);
     QCOMPARE(scene->itemCount(), matching.size());
     QVERIFY(previous->isHidden() && next->isHidden());
+
+    QVERIFY(repository.setDeleted(*first, true, &error));
+    QVERIFY(repository.setDeleted(*excluded, true, &error));
+    page.refreshFromWorkspace(false, false);
+    QVERIFY(page.showWork(*third));
+    QTRY_VERIFY(info->isVisible());
+    QVERIFY(!previous->isEnabled() && !next->isEnabled());
 }
 
 void ShelfPageTest::routeJumpReplacesAnAlreadyExpandedWork()

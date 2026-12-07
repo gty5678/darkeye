@@ -55,6 +55,7 @@
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QScopeGuard>
+#include <QSpinBox>
 #include <QSqlQuery>
 #include <QTabBar>
 #include <QTabWidget>
@@ -109,6 +110,7 @@ class WorkPageTest final : public QObject
     void importsCoverAndRollsBackOnDatabaseFailure();
     void loadingCrLfStoriesDoesNotMarkWorkModified();
     void personSelectionChangesRenderWarningFrame();
+    void removingPersonKeepsFocusOffOtherRemoveButtons();
     void openWorkEditorPreservesActorRedirectWhenSaving();
     void workCastAndSelectorsUseCurrentLanguage();
     void tagSelectionChangesRenderWarningFrame();
@@ -1177,6 +1179,7 @@ void WorkPageTest::editorSearchesAndSavesWorkReferences()
     darkeye::WorkRepository repository(connection.database());
     darkeye::Work work;
     work.serialNumber = QStringLiteral("DEMO-001");
+    work.runtime = 90;
     const auto workId = repository.insertComplete(work, {}, {}, {}, &errorMessage);
     QVERIFY2(workId.has_value(), qPrintable(errorMessage));
 
@@ -1184,6 +1187,18 @@ void WorkPageTest::editorSearchesAndSavesWorkReferences()
     darkeye::CrawlerScheduler scheduler(QUrl(QStringLiteral("http://127.0.0.1:56790/api/v1/work")));
     darkeye::AddWorkTabPage3 editor(connection.database(), themes, scheduler);
     QVERIFY(editor.loadWork(*workId));
+
+    const auto wheelUp = [](QWidget *field) {
+        const QPoint center = field->rect().center();
+        QWheelEvent event(center, field->mapToGlobal(center), QPoint(), QPoint(0, 120),
+                          Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+        QApplication::sendEvent(field, &event);
+        return event.isAccepted();
+    };
+    auto *runtime = editor.findChild<QSpinBox *>();
+    QVERIFY(runtime != nullptr);
+    QVERIFY(!wheelUp(runtime));
+    QCOMPARE(runtime->value(), 90);
 
     for (const QString &control : {QStringLiteral("WorkMakerInput"),
                                   QStringLiteral("WorkLabelInput"),
@@ -1199,6 +1214,8 @@ void WorkPageTest::editorSearchesAndSavesWorkReferences()
         QCOMPARE(completer->completionCount(), 1);
         QVERIFY(QMetaObject::invokeMethod(completer, "activated",
                                          Q_ARG(QModelIndex, completer->currentIndex())));
+        QCOMPARE(combo->currentData().toLongLong(), 900001);
+        QVERIFY(!wheelUp(combo));
         QCOMPARE(combo->currentData().toLongLong(), 900001);
 
         const QString selectedName = combo->currentText();
@@ -1366,20 +1383,83 @@ void WorkPageTest::personSelectionChangesRenderWarningFrame()
             };
             QVERIFY(!selector->property("addWorkModified").toBool());
             QVERIFY(!hasOrangeEdges(selected));
-            selector->selectId(1);
+            auto *available = lists.constFirst();
+            auto *add = qobject_cast<QPushButton *>(selected->itemWidget(selected->item(0)));
+            auto *search = selector->findChild<QLineEdit *>();
+            QVERIFY(add && search);
+            QCOMPARE(add->text(), QStringLiteral("+"));
+            QVERIFY(!add->accessibleName().isEmpty());
+            QCOMPARE(add->toolTip(), add->accessibleName());
+            QVERIFY(available->parentWidget()->isHidden());
+            add->click();
+            auto *popup = available->parentWidget();
+            QVERIFY(popup->isVisible());
+            QVERIFY(popup->isWindow());
+            const auto popupImage = popup->grab().toImage();
+            QCOMPARE(popupImage.pixelColor(0, 0).alpha(), 0);
+            QCOMPARE(popupImage.pixelColor(popupImage.width() / 2, 0).alpha(), 255);
+            QCOMPARE(search->geometry().topLeft(), QPoint(4, 4));
+            QCOMPARE(available->y() - search->geometry().bottom() - 1, 3);
+            if (theme == darkeye::ThemeId::Light) {
+                QTest::keyClick(search, Qt::Key_Return);
+            } else {
+                const QRect result = available->visualItemRect(available->item(0));
+                QVERIFY(result.isValid());
+                QTest::mouseClick(available->viewport(), Qt::LeftButton, Qt::NoModifier, result.center());
+            }
+            QCOMPARE(selector->selectedIds(), QList<qint64>{1});
+            QCOMPARE(available->count(), 0);
+            QVERIFY(available->parentWidget()->isHidden());
             QVERIFY(selector->property("addWorkModified").toBool());
             QVERIFY(save->isEnabled());
             selected->setFocus();
             QApplication::processEvents();
             QVERIFY(hasOrangeEdges(selected));
             QVERIFY(!hasOrangeEdges(lists.constFirst()));
-            QVERIFY(!hasOrangeEdges(selector));
-            selector->clearSelection();
+            auto *chip = selected->itemWidget(selected->item(0));
+            QVERIFY(chip);
+            const int inset = darkeye::ThemeTokens::defaultBorderWidth + selected->spacing();
+            QCOMPARE(chip->mapTo(selected, QPoint()), QPoint(inset, inset));
+            auto *remove = chip->findChild<QPushButton *>(QStringLiteral("PersonSelectionRemove"));
+            QVERIFY(remove);
+            remove->click();
+            QVERIFY(selector->selectedIds().isEmpty());
+            QCOMPARE(available->count(), 1);
             QVERIFY(!selector->property("addWorkModified").toBool());
             QVERIFY(!save->isEnabled());
             QVERIFY(!hasOrangeEdges(selected));
         }
     }
+}
+
+void WorkPageTest::removingPersonKeepsFocusOffOtherRemoveButtons()
+{
+    darkeye::PersonTransferSelector selector(QStringLiteral("男优"));
+    selector.setOptions({{1, QStringLiteral("First"), {}},
+                         {2, QStringLiteral("Second"), {}},
+                         {3, QStringLiteral("Third"), {}}});
+    selector.setSelectedIds({1, 2, 3});
+    selector.resize(440, 160);
+    selector.show();
+    selector.activateWindow();
+
+    auto *selected = selector.findChildren<QListWidget *>().constLast();
+    auto *first = selected->itemWidget(selected->item(0));
+    auto *second = selected->itemWidget(selected->item(1));
+    auto *third = selected->itemWidget(selected->item(2));
+    QVERIFY(first && second && third);
+    auto *remove = second->findChild<QPushButton *>(QStringLiteral("PersonSelectionRemove"));
+    QVERIFY(remove);
+    remove->setFocus();
+    QTRY_COMPARE(QApplication::focusWidget(), remove);
+
+    QTest::keyClick(remove, Qt::Key_Space);
+    QCOMPARE(selector.selectedIds(), (QList<qint64>{1, 3}));
+    QCOMPARE(selected->itemWidget(selected->item(0)), first);
+    QCOMPARE(selected->itemWidget(selected->item(1)), third);
+    QCOMPARE(QApplication::focusWidget(), selected);
+    QTest::keyClick(selected, Qt::Key_Space);
+    QCOMPARE(selector.selectedIds(), (QList<qint64>{1, 3}));
 }
 
 void WorkPageTest::workCastAndSelectorsUseCurrentLanguage()
@@ -1444,8 +1524,9 @@ void WorkPageTest::workCastAndSelectorsUseCurrentLanguage()
             const auto lists = selector->findChildren<QListWidget *>();
             QCOMPARE(lists.size(), 2);
             auto *selected = lists.last();
-            QCOMPARE(selected->count(), 1);
+            QCOMPARE(selected->count(), 2);
             QCOMPARE(selected->item(0)->text(), displayedName);
+            QVERIFY(qobject_cast<QPushButton *>(selected->itemWidget(selected->item(1))));
             QCOMPARE(selected->item(0)->data(Qt::UserRole).toLongLong(), selectedId);
             selector->clearSelection();
             auto *search = selector->findChild<QLineEdit *>();
@@ -1454,6 +1535,8 @@ void WorkPageTest::workCastAndSelectorsUseCurrentLanguage()
             auto *available = lists.first();
             QCOMPARE(available->count(), 1);
             QCOMPARE(available->item(0)->text(), displayedName);
+            const QString matchedName = displayedName.contains(searchName) ? QString{} : searchName;
+            QCOMPARE(available->item(0)->data(Qt::UserRole + 2).toString(), matchedName);
         };
         checkSelector(QStringLiteral("WorkActressSelector"), locale.value().first, actressJapanese, *actressId);
         checkSelector(QStringLiteral("WorkActorSelector"), locale.value().second, actorChinese, *actorId);
@@ -1890,7 +1973,10 @@ void WorkPageTest::editorAutomaticallySavesLayoutWithoutSettings()
     const darkeye::settings::Paths paths;
     QFile navigationFile(paths.crawlerNavButtonsFile());
     QVERIFY(navigationFile.open(QIODevice::WriteOnly));
-    const QByteArray navigationConfig = R"([{"name":"Test link","url":"https://example.com"}])";
+    const QByteArray navigationConfig = R"([
+        {"name":"First link","url":"https://example.com"},
+        {"name":"Second link","url":"https://example.org"}
+    ])";
     QCOMPARE(navigationFile.write(navigationConfig), navigationConfig.size());
     navigationFile.close();
     const QString path = paths.addWorkWorkspaceLayoutFile();
@@ -1919,6 +2005,18 @@ void WorkPageTest::editorAutomaticallySavesLayoutWithoutSettings()
         auto *navigationScroll = qobject_cast<QScrollArea *>(navigation->contentWidget(navigationId));
         QVERIFY(navigationScroll);
         QCOMPARE(navigationScroll->verticalScrollBarPolicy(), Qt::ScrollBarAsNeeded);
+        auto *navigationLayout = navigationScroll->widget()->layout();
+        auto *link = navigationLayout->itemAt(0)->widget();
+        auto *secondLink = navigationLayout->itemAt(1)->widget();
+        auto *reveal = navigationLayout->itemAt(2)->widget();
+        for (const int height : {160, 360}) {
+            navigationLayout->setGeometry(QRect(0, 0, 300, height));
+            QCOMPARE(link->geometry().topLeft(), QPoint(0, 0));
+            QCOMPARE(secondLink->geometry().left() - link->geometry().right() - 1, 2);
+            QCOMPARE(reveal->geometry().top() - link->geometry().bottom() - 1, 2);
+            QCOMPARE(reveal->height(), reveal->sizeHint().height());
+            QVERIFY(reveal->geometry().bottom() < height / 2);
+        }
         destinationId = basic->paneId();
         QVERIFY(workspace->moveContent(navigation->paneId(), navigationId, destinationId,
                                        darkeye::myads::DropZone::Center));
@@ -2137,7 +2235,7 @@ void WorkPageTest::importsCoverAndRollsBackOnDatabaseFailure()
     QVERIFY(darkeye::FanartStripWidget::parseJson(saved->fanartJson, &savedFanart, &errorMessage));
     QCOMPARE(savedFanart.size(), 2);
     QCOMPARE(savedFanart.at(0).url, QStringLiteral("https://example.invalid/scene.jpg"));
-    QVERIFY(savedFanart.at(1).file.startsWith(QStringLiteral("cover001_fa_")));
+    QCOMPARE(savedFanart.at(1).file, QStringLiteral("COVER-001-fanart-2.jpg"));
     const QString importedFanart = QDir(fanartDirectory).filePath(savedFanart.at(1).file);
     QVERIFY(QFileInfo::exists(importedFanart));
 

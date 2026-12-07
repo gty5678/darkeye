@@ -197,7 +197,7 @@ AddQuickWorkDialog::AddQuickWorkDialog(QSqlDatabase publicDatabase,
       m_crawlerScheduler(crawlerScheduler), m_themes(themes)
 {
     setObjectName(QStringLiteral("AddQuickWorkDialog"));
-    setWindowTitle(QCoreApplication::translate("Darkeye", "批量录入与补全作品"));
+    setWindowTitle(QCoreApplication::translate("Darkeye", "添加作品与补全信息"));
     setWindowIcon(IconProvider::builtIn(QStringLiteral("film")));
     setMinimumSize(780, 520);
     resize(800, 540);

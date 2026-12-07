@@ -233,6 +233,13 @@ void ImageFetchServiceTest::updatesFanartEntryAfterDownload()
     FakeImageProxy proxy(proxyResponse(true, pngPayload()));
     QTemporaryDir directory;
     darkeye::FanartStripWidget strip(directory.path(), {}, proxy.endpoint());
+    strip.setMode(darkeye::FanartStripWidget::Mode::Display);
+    strip.setDownloadCommit(QStringLiteral("IPX-247"), {});
+    const QString occupied = directory.filePath(QStringLiteral("IPX-247-fanart-1.jpg"));
+    QFile existing(occupied);
+    QVERIFY(existing.open(QIODevice::WriteOnly));
+    QCOMPARE(existing.write("existing"), 8);
+    existing.close();
     strip.setEntries({{QStringLiteral("https://images.example.test/remote.png"), {}, {}}});
     QSignalSpy changed(&strip, &darkeye::FanartStripWidget::fanartChanged);
     QSignalSpy downloadState(&strip, &darkeye::FanartStripWidget::downloadStateChanged);
@@ -241,11 +248,24 @@ void ImageFetchServiceTest::updatesFanartEntryAfterDownload()
     QVERIFY(strip.downloadInProgress());
     QVERIFY(changed.wait(2000));
     QVERIFY(!strip.downloadInProgress());
-    QCOMPARE(strip.entries().at(0).file, QStringLiteral("remote.jpg"));
-    QVERIFY(QFileInfo::exists(directory.filePath(QStringLiteral("remote.jpg"))));
+    QCOMPARE(strip.entries().at(0).file, QStringLiteral("IPX-247-fanart-2.jpg"));
+    QVERIFY(QFileInfo::exists(directory.filePath(QStringLiteral("IPX-247-fanart-2.jpg"))));
+    QVERIFY(existing.open(QIODevice::ReadOnly));
+    QCOMPARE(existing.readAll(), QByteArray("existing"));
     QCOMPARE(downloadState.count(), 2);
     QVERIFY(downloadState.at(0).at(0).toBool());
     QVERIFY(!downloadState.at(1).at(0).toBool());
+
+    strip.setDownloadCommit(QStringLiteral("IPX-247"),
+        [](int, const darkeye::FanartEntry &, const darkeye::FanartEntry &, QString *error) {
+            *error = QStringLiteral("DB write failed");
+            return false;
+        });
+    QSignalSpy rejected(&strip, &darkeye::FanartStripWidget::imageRejected);
+    QVERIFY(strip.downloadEntry(0));
+    QVERIFY(rejected.wait(2000));
+    QCOMPARE(strip.entries().at(0).file, QStringLiteral("IPX-247-fanart-2.jpg"));
+    QVERIFY(!QFileInfo::exists(directory.filePath(QStringLiteral("IPX-247-fanart-3.jpg"))));
 }
 
 void ImageFetchServiceTest::changingEntriesAbandonsOldDownload()
@@ -271,6 +291,7 @@ void ImageFetchServiceTest::displayPreviewPublishesDownloadWithoutConfirmation()
     QTemporaryDir directory;
     darkeye::FanartStripWidget strip(directory.path(), {}, proxy.endpoint());
     strip.setMode(darkeye::FanartStripWidget::Mode::Display);
+    strip.setDownloadCommit(QStringLiteral("IPX-247"), {});
     strip.setStyleSheet(QStringLiteral("QWidget { background: transparent; } QLabel { color: #354052; }"));
     strip.setEntries({{QStringLiteral("https://images.example.test/scene.png"), {}, {}}});
     strip.show();
@@ -358,9 +379,9 @@ void ImageFetchServiceTest::previewNavigatesWhileDownloading()
         QVERIFY(reveal->isHidden());
         // Completion belongs to the original entry; the selected remote entry
         // starts once it finishes, without moving the preview back.
-        QTRY_VERIFY(!strip.entries().at(0).file.isEmpty());
+        QTRY_VERIFY(QFileInfo::exists(strip.entries().at(0).localPath));
         QCOMPARE(url->text(), QStringLiteral("https://images.example.test/third.png"));
-        QTRY_VERIFY(!strip.entries().at(2).file.isEmpty());
+        QTRY_VERIFY(QFileInfo::exists(strip.entries().at(2).localPath));
         QTRY_VERIFY(!strip.downloadInProgress());
         QVERIFY(!image->pixmap().isNull());
         QVERIFY(reveal->isVisible());

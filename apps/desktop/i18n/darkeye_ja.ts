@@ -348,8 +348,16 @@
         <translation>自慰の記録を追加</translation>
     </message>
     <message>
-        <source>批量录入与补全作品</source>
-        <translation>作品の一括登録と補完</translation>
+        <source>添加作品与补全信息</source>
+        <translation>作品の追加と情報の補完</translation>
+    </message>
+    <message>
+        <source>添加女优</source>
+        <translation>女優を追加</translation>
+    </message>
+    <message>
+        <source>添加男优</source>
+        <translation>男優を追加</translation>
     </message>
     <message>
         <source>添加做爱记录</source>
@@ -548,12 +556,12 @@
         <translation>棚に戻す（Esc）</translation>
     </message>
     <message>
-        <source>上一部</source>
-        <translation>前の作品</translation>
+        <source>上一个查看的作品</source>
+        <translation>履歴の前の作品</translation>
     </message>
     <message>
-        <source>下一部</source>
-        <translation>次の作品</translation>
+        <source>下一个查看的作品</source>
+        <translation>履歴の次の作品</translation>
     </message>
     <message>
         <source>DVD 模型载入失败：%1</source>
@@ -622,14 +630,6 @@
     <message>
         <source>番号已复制</source>
         <translation>品番をコピーしました</translation>
-    </message>
-    <message>
-        <source>没有上一部</source>
-        <translation>前の作品がありません</translation>
-    </message>
-    <message>
-        <source>没有下一部</source>
-        <translation>次の作品がありません</translation>
     </message>
     <message>
         <source>删除剧照</source>
@@ -1022,6 +1022,30 @@
     <message>
         <source>搜索姓名</source>
         <translation>名前を検索</translation>
+    </message>
+    <message>
+        <source>添加%1</source>
+        <translation>%1を追加</translation>
+    </message>
+    <message>
+        <source>搜索姓名或别名</source>
+        <translation>名前や別名を検索</translation>
+    </message>
+    <message>
+        <source>新建人物</source>
+        <translation>人物を新規登録</translation>
+    </message>
+    <message>
+        <source>暂无可选人物</source>
+        <translation>選択できる人物がいません</translation>
+    </message>
+    <message>
+        <source>没有匹配的人物</source>
+        <translation>該当する人物がいません</translation>
+    </message>
+    <message>
+        <source>移除%1</source>
+        <translation>%1を外す</translation>
     </message>
     <message>
         <source>添加%1并选择</source>

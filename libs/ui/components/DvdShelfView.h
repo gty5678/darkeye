@@ -18,6 +18,7 @@ class QToolButton;
 namespace darkeye
 {
 
+struct FanartEntry;
 class FanartStripWidget;
 class ThemeService;
 namespace dvd_scene { class DvdSceneWidget; struct DvdItemViewModel; }
@@ -132,6 +133,8 @@ private:
     void layoutOverlays();
     void layoutWorkNavigation(const QPoint &offset);
     void recordOpenedWork();
+    void updateWorkNavigation();
+    [[nodiscard]] std::optional<qsizetype> nextHistoryIndex(qsizetype from, int step) const;
     void navigateWorkHistory(int step);
     void clearTemporaryWorks();
     int ensureHistoryWork(qint64 workId);
@@ -145,7 +148,9 @@ private:
     void clearFanartOverlay();
     void hideOverlays();
     void updateFanartGeometry(qreal left, qreal top, qreal width);
-    void persistFanartPreview();
+    bool persistFanartPreview(qint64 workId, const QString &serial, int index,
+                              const FanartEntry &previous, const FanartEntry &updated,
+                              QString *error);
 
     QSqlDatabase m_database;
     QSqlDatabase m_privateDatabase;
@@ -186,7 +191,6 @@ private:
     bool m_hasLocalVideo = false;
     FanartStripWidget *m_fanartStrip = nullptr;
     QWidget *m_fanartContainer = nullptr;
-    qint64 m_overlayWorkId = 0;
     qreal m_fanartLeft = -1;
     qreal m_fanartTop = -1;
     qreal m_fanartWidth = 0;

@@ -1,7 +1,10 @@
 #include "ui/pages/NfoImport.h"
+#include "ui/components/FanartFiles.h"
 #include "database/repositories/PersonRepository.h"
 #include "database/repositories/ReferenceRepository.h"
 #include "database/repositories/WorkRepository.h"
+#include <QCollator>
+#include <QLocale>
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
@@ -214,59 +217,69 @@ QString safeFanartStem(QString stem)
 }
 
 QList<ParsedNfo::Fanart> migrateMdczFanart(const QList<ParsedNfo::Fanart> &scenes,
-                                         const QString &path, const settings::Paths &paths)
+                                         const QString &path, const settings::Paths &paths,
+                                         const QString &serial, QStringList &sourceFiles,
+                                         QStringList &createdFiles)
 {
-    struct Pair { QString url, name, source; };
-    QList<Pair> pairs, unresolved;
-    QList<ParsedNfo::Fanart> items;
-    QSet<QString> seenUrls, seenNames, usedSources;
+    struct Pair { QString url, source; };
+    QList<Pair> pairs;
+    QStringList unresolved;
+    QList<ParsedNfo::Fanart> remote;
+    QSet<QString> seenUrls, usedSources;
     const QDir sourceDir(QDir(QFileInfo(path).absolutePath()).filePath(QStringLiteral("extrafanart")));
-    for (const auto &scene : scenes) {
+    for (const auto &scene : scenes)
+    {
+        if (seenUrls.contains(scene.url))
+            continue;
+        seenUrls.insert(scene.url);
         const QString basename = QFileInfo(QUrl(scene.url).path(QUrl::FullyDecoded)).fileName();
         const QString name = basename.isEmpty() || basename == QStringLiteral(".") || basename == QStringLiteral("..")
             ? QString{} : safeFanartStem(QFileInfo(basename).completeBaseName()) + QStringLiteral(".jpg");
         const QFileInfo source(sourceDir.filePath(name));
-        if (!name.isEmpty() && source.isFile()) {
-            if (!seenNames.contains(name)) {
-                items.append({scene.url, name});
-                pairs.append({scene.url, name, source.absoluteFilePath()});
-                seenNames.insert(name);
-                seenUrls.insert(scene.url);
-                usedSources.insert(source.absoluteFilePath());
-            }
-        } else unresolved.append({scene.url, name, {}});
+        const QString sourcePath = source.absoluteFilePath();
+        if (!name.isEmpty() && source.isFile() && !usedSources.contains(sourcePath))
+        {
+            pairs.append({scene.url, sourcePath});
+            usedSources.insert(sourcePath);
+        }
+        else
+        {
+            unresolved.append(scene.url);
+        }
     }
     QFileInfoList freeFiles;
     const QSet<QString> extensions{QStringLiteral("jpg"), QStringLiteral("jpeg"), QStringLiteral("png"), QStringLiteral("webp")};
     for (const auto &file : sourceDir.entryInfoList(QDir::Files, QDir::NoSort))
-        if (extensions.contains(file.suffix().toLower()) && !usedSources.contains(file.absoluteFilePath())) freeFiles.append(file);
-    std::sort(freeFiles.begin(), freeFiles.end(), [](const QFileInfo &a, const QFileInfo &b) {
-        return a.fileName().toLower() < b.fileName().toLower();
+        if (extensions.contains(file.suffix().toLower()) && !usedSources.contains(file.absoluteFilePath()))
+            freeFiles.append(file);
+    QCollator fileOrder{QLocale(QLocale::English)};
+    fileOrder.setNumericMode(true);
+    fileOrder.setCaseSensitivity(Qt::CaseInsensitive);
+    std::sort(freeFiles.begin(), freeFiles.end(), [&fileOrder](const QFileInfo &a, const QFileInfo &b) {
+        const int order = fileOrder.compare(a.fileName(), b.fileName());
+        return order == 0 ? a.fileName() < b.fileName() : order < 0;
     });
-    int index = 0;
-    for (const auto &scene : unresolved) {
-        if (seenUrls.contains(scene.url)) continue;
-        QString name;
-        if (index < freeFiles.size()) {
-            const auto source = freeFiles.at(index++);
-            name = scene.name.isEmpty() ? safeFanartStem(source.completeBaseName()) + QStringLiteral(".jpg") : scene.name;
-            if (seenNames.contains(name)) name = safeFanartStem(source.completeBaseName()) + QStringLiteral("_%1.jpg").arg(index);
-            pairs.append({scene.url, name, source.absoluteFilePath()});
-            seenNames.insert(name);
-        }
-        items.append({scene.url, name});
-        seenUrls.insert(scene.url);
+    for (qsizetype index = 0; index < unresolved.size(); ++index)
+    {
+        const QString &url = unresolved.at(index);
+        if (index < freeFiles.size())
+            pairs.append({url, freeFiles.at(index).absoluteFilePath()});
+        else
+            remote.append({url, {}});
     }
     // Python puts migrated entries first, followed by unresolved remote entries.
     QList<ParsedNfo::Fanart> migrated;
-    QSet<QString> migratedUrls;
     for (const auto &pair : pairs) {
-        const bool saved = saveImageAsJpeg(pair.source, QDir(paths.fanartDirectory()).filePath(pair.name));
-        migrated.append({pair.url, saved ? pair.name : QString{}});
-        migratedUrls.insert(pair.url);
-        if (saved) QFile::remove(pair.source);
+        const QString file = fanart::storeImage(paths.fanartDirectory(), serial, migrated.size() + 1,
+                                                pair.source, nullptr);
+        migrated.append({pair.url, file});
+        if (!file.isEmpty())
+        {
+            sourceFiles.append(pair.source);
+            createdFiles.append(QDir(paths.fanartDirectory()).filePath(file));
+        }
     }
-    for (const auto &item : items) if (!migratedUrls.contains(item.url)) migrated.append(item);
+    migrated.append(remote);
     return migrated;
 }
 } // namespace
@@ -330,8 +343,24 @@ bool importNfo(QSqlDatabase database, const QString &path, bool mdcz,
     }
     const QString cover = mdcz ? QDir(QFileInfo(path).absolutePath()).filePath(QStringLiteral("fanart.jpg")) : pickCover(*parsed); const QString localCover = isRemoteImage(cover) ? QString{} : resolveLocalImage(cover); if (!cover.isEmpty() && (isRemoteImage(cover) || !localCover.isEmpty())) { const QString destination = QDir(paths.workCoverDirectory()).filePath(parsed->serial + QStringLiteral(".jpg")); if ((isRemoteImage(cover) ? downloadImageAsJpeg(cover, destination) : saveImageAsJpeg(localCover, destination))) work.imageUrl = QFileInfo(destination).fileName(); }
     QList<ParsedNfo::Fanart> fanart = parsed->fanart;
-    if (mdcz) fanart = migrateMdczFanart(fanart, path, paths);
-    work.fanartJson = fanartJson(fanart); QString error; if (!works.insertComplete(work, actressIds, actorIds, tagIds, &error)) { *message = error.isEmpty() ? QCoreApplication::translate("Darkeye", "写入数据库失败") : error; return false; } *message = QCoreApplication::translate("Darkeye", "已从 NFO 导入作品：%1").arg(parsed->serial); return true;
+    QStringList sourceFanartFiles;
+    QStringList createdFanartFiles;
+    if (mdcz)
+        fanart = migrateMdczFanart(fanart, path, paths, work.serialNumber,
+                                   sourceFanartFiles, createdFanartFiles);
+    work.fanartJson = fanartJson(fanart);
+    QString error;
+    if (!works.insertComplete(work, actressIds, actorIds, tagIds, &error))
+    {
+        for (const QString &created : std::as_const(createdFanartFiles))
+            QFile::remove(created);
+        *message = error.isEmpty() ? QCoreApplication::translate("Darkeye", "写入数据库失败") : error;
+        return false;
+    }
+    for (const QString &source : std::as_const(sourceFanartFiles))
+        QFile::remove(source);
+    *message = QCoreApplication::translate("Darkeye", "已从 NFO 导入作品：%1").arg(parsed->serial);
+    return true;
 }
 
 } // namespace darkeye::nfo

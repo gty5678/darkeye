@@ -115,13 +115,25 @@ QList<qint64> existingTagIds(ReferenceRepository &repository, const QStringList 
     return ids;
 }
 
-QString fanartJson(const QJsonObject &payload)
+QString mergeFanartUrls(const QString &existing, const QStringList &urls)
 {
-    QJsonArray entries;
-    for (const QString &url : strings(payload, QStringLiteral("fanart_url_list")))
-        entries.append(QJsonObject{{QStringLiteral("url"), url}, {QStringLiteral("file"), {}}});
-    return entries.isEmpty()
-        ? QString()
+    if (urls.isEmpty())
+        return existing;
+    const QJsonDocument document = QJsonDocument::fromJson(existing.toUtf8());
+    if (!existing.trimmed().isEmpty() && !document.isArray())
+        return existing;
+
+    QJsonArray entries = document.array();
+    QSet<QString> seen;
+    for (const QJsonValue &entry : entries)
+        seen.insert(entry.toObject().value(QStringLiteral("url")).toString().trimmed());
+    const qsizetype originalSize = entries.size();
+    for (const QString &url : urls)
+    {
+        if (!seen.contains(url))
+            entries.append(QJsonObject{{QStringLiteral("url"), url}, {QStringLiteral("file"), {}}});
+    }
+    return entries.size() == originalSize ? existing
         : QString::fromUtf8(QJsonDocument(entries).toJson(QJsonDocument::Compact));
 }
 
@@ -210,7 +222,7 @@ CrawlerPersistenceService::CrawlerPersistenceService(QString databasePath, QStri
                         {
                             Work value = *work;
                             value.imageUrl = serial.toUpper() + QStringLiteral(".jpg");
-                            updated = works.updateDetails(value, &updateError);
+                            updated = works.updateDetails(value, &updateError, true);
                         }
                         if (updated)
                         {
@@ -369,7 +381,9 @@ bool CrawlerPersistenceService::persistDatabase(const QString &serialNumber,
     if (wants(selectedFields, QStringLiteral("jp_title"))) value.japaneseTitle = text(QStringLiteral("jp_title"));
     if (wants(selectedFields, QStringLiteral("cn_story"))) value.chineseStory = text(QStringLiteral("cn_story"));
     if (wants(selectedFields, QStringLiteral("jp_story"))) value.japaneseStory = text(QStringLiteral("jp_story"));
-    if (wants(selectedFields, QStringLiteral("fanart"))) value.fanartJson = fanartJson(payload);
+    const QString oldFanart = value.fanartJson;
+    if (wants(selectedFields, QStringLiteral("fanart")))
+        value.fanartJson = mergeFanartUrls(oldFanart, strings(payload, QStringLiteral("fanart_url_list")));
     if (wants(selectedFields, QStringLiteral("maker"))) value.makerId = ensureReference(references, ReferenceKind::Maker, text(QStringLiteral("maker")), errorMessage);
     if (wants(selectedFields, QStringLiteral("label"))) value.labelId = ensureReference(references, ReferenceKind::Label, text(QStringLiteral("label")), errorMessage);
     if (wants(selectedFields, QStringLiteral("series"))) value.seriesId = ensureReference(references, ReferenceKind::Series, text(QStringLiteral("series")), errorMessage);
@@ -409,7 +423,9 @@ bool CrawlerPersistenceService::persistDatabase(const QString &serialNumber,
 
     if (existingId.has_value())
     {
-        if (!works.updateComplete(value, actressIds, actorIds, tagIds, errorMessage))
+        const bool fanartChanged = value.fanartJson != oldFanart;
+        if (!works.updateComplete(value, actressIds, actorIds, tagIds, errorMessage, {}, {},
+                                  std::nullopt, fanartChanged ? &oldFanart : nullptr, !fanartChanged))
             return false;
         *workId = *existingId;
     }

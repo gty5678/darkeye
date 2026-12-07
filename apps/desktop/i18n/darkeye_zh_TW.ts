@@ -348,8 +348,16 @@
         <translation>添加自慰記錄</translation>
     </message>
     <message>
-        <source>批量录入与补全作品</source>
-        <translation>批量錄入與補全作品</translation>
+        <source>添加作品与补全信息</source>
+        <translation>添加作品與補全資訊</translation>
+    </message>
+    <message>
+        <source>添加女优</source>
+        <translation>添加女優</translation>
+    </message>
+    <message>
+        <source>添加男优</source>
+        <translation>添加男優</translation>
     </message>
     <message>
         <source>添加做爱记录</source>
@@ -548,12 +556,12 @@
         <translation>放回書架（Esc）</translation>
     </message>
     <message>
-        <source>上一部</source>
-        <translation>上一部</translation>
+        <source>上一个查看的作品</source>
+        <translation>上一個查看的作品</translation>
     </message>
     <message>
-        <source>下一部</source>
-        <translation>下一部</translation>
+        <source>下一个查看的作品</source>
+        <translation>下一個查看的作品</translation>
     </message>
     <message>
         <source>DVD 模型载入失败：%1</source>
@@ -622,14 +630,6 @@
     <message>
         <source>番号已复制</source>
         <translation>番號已複製</translation>
-    </message>
-    <message>
-        <source>没有上一部</source>
-        <translation>沒有上一部</translation>
-    </message>
-    <message>
-        <source>没有下一部</source>
-        <translation>沒有下一部</translation>
     </message>
     <message>
         <source>删除剧照</source>
@@ -1022,6 +1022,30 @@
     <message>
         <source>搜索姓名</source>
         <translation>搜尋姓名</translation>
+    </message>
+    <message>
+        <source>添加%1</source>
+        <translation>新增%1</translation>
+    </message>
+    <message>
+        <source>搜索姓名或别名</source>
+        <translation>搜尋姓名或別名</translation>
+    </message>
+    <message>
+        <source>新建人物</source>
+        <translation>新增人物資料</translation>
+    </message>
+    <message>
+        <source>暂无可选人物</source>
+        <translation>暫無可選人物</translation>
+    </message>
+    <message>
+        <source>没有匹配的人物</source>
+        <translation>找不到相符的人物</translation>
+    </message>
+    <message>
+        <source>移除%1</source>
+        <translation>移除%1</translation>
     </message>
     <message>
         <source>添加%1并选择</source>

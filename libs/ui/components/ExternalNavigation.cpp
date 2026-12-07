@@ -29,7 +29,6 @@ QWidget *createExternalNavigation(QWidget *parent, std::function<QString()> curr
     {
         auto *message = new QLabel(QCoreApplication::translate("Darkeye", "未找到 crawler_nav_buttons.json"), parent);
         message->setAlignment(Qt::AlignCenter);
-        message->setMargin(8);
         return message;
     }
     QJsonParseError parseError;
@@ -39,7 +38,6 @@ QWidget *createExternalNavigation(QWidget *parent, std::function<QString()> curr
         auto *message = new QLabel(QCoreApplication::translate("Darkeye", "导航配置格式无效：%1").arg(parseError.errorString()),
                                    parent);
         message->setWordWrap(true);
-        message->setMargin(8);
         return message;
     }
     // 与 Python CrawlerManualNavPage 相同：按钮网格位于滚动区内，不能把 MyADS 窗格
@@ -52,6 +50,7 @@ QWidget *createExternalNavigation(QWidget *parent, std::function<QString()> curr
     auto *gridHost = new QWidget(scroll);
     auto *grid = new QGridLayout(gridHost);
     grid->setContentsMargins(0, 0, 0, 0);
+    grid->setSpacing(2);
     constexpr int columns = 2;
     int count = 0;
     for (const QJsonValue &value : document.array())
@@ -86,7 +85,9 @@ QWidget *createExternalNavigation(QWidget *parent, std::function<QString()> curr
     }
     auto *reveal = new DesignButton(QCoreApplication::translate("Darkeye", "定位 JSON 配置文件"), gridHost);
     reveal->setToolTip(QCoreApplication::translate("Darkeye", "在文件管理器中选中 crawler_nav_buttons.json"));
-    grid->addWidget(reveal, (count + columns - 1) / columns, 0, 1, columns);
+    const int revealRow = (count + columns - 1) / columns;
+    grid->addWidget(reveal, revealRow, 0, 1, columns);
+    grid->setRowStretch(revealRow + 1, 1);
     QObject::connect(reveal, &QPushButton::clicked, scroll, [scroll, themes, configPath] {
         if (!utils::revealInFileManager(configPath))
             Toast::showError(scroll->window(), QCoreApplication::translate("Darkeye", "无法打开配置文件位置"), themes);

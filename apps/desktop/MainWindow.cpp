@@ -40,6 +40,8 @@
 #include "ui/pages/ModifyActorPage.h"
 #include "ui/pages/ModifyActressPage.h"
 #include "ui/pages/PersonEditorPage.h"
+#include "ui/dialogs/AddActorDialog.h"
+#include "ui/dialogs/AddActressDialog.h"
 #include "ui/dialogs/AddMakeLoveDialog.h"
 #include "ui/dialogs/AddMasturbationDialog.h"
 #include "ui/dialogs/AddSexualArousalDialog.h"
@@ -271,6 +273,8 @@ const WorkspacePreset workspacePresets[]{
 
 const QList<QPair<QString, QString>> dialogNavigationActions{
     {QStringLiteral("add_quick_work"), QStringLiteral("file_plus")},
+    {QStringLiteral("add_actress"), QStringLiteral("venus")},
+    {QStringLiteral("add_actor"), QStringLiteral("mars")},
     {QStringLiteral("add_sexual_rousal_record"), QStringLiteral("sprout")},
     {QStringLiteral("add_makelove_record"), QStringLiteral("love_off")},
     {QStringLiteral("add_masturbation_record"), QStringLiteral("note_pen")},
@@ -1136,9 +1140,23 @@ void MainWindow::registerApplicationActions()
                           &MainWindow::refreshPersonalRecordPanels);
                   dialog.exec();
               });
-    addAction(QStringLiteral("add_quick_work"), QCoreApplication::translate("Darkeye", "批量录入与补全作品"),
+    addAction(QStringLiteral("add_quick_work"), QCoreApplication::translate("Darkeye", "添加作品与补全信息"),
               QStringLiteral("W"), [this] {
                   AddQuickWorkDialog dialog(m_publicDatabase, *m_crawlerScheduler, m_themeService, this);
+                  dialog.exec();
+              });
+    addAction(QStringLiteral("add_actress"), QCoreApplication::translate("Darkeye", "添加女优"),
+              QKeySequence(), [this] {
+                  AddActressDialog dialog(m_publicDatabase, this);
+                  connect(&dialog, &AddActressDialog::personAdded, this,
+                          [this] { queueWorkspaceRefresh(ActressesChanged); });
+                  dialog.exec();
+              });
+    addAction(QStringLiteral("add_actor"), QCoreApplication::translate("Darkeye", "添加男优"),
+              QKeySequence(), [this] {
+                  AddActorDialog dialog(m_publicDatabase, this);
+                  connect(&dialog, &AddActorDialog::personAdded, this,
+                          [this] { queueWorkspaceRefresh(ActorsChanged); });
                   dialog.exec();
               });
     addAction(QStringLiteral("add_makelove_record"), QCoreApplication::translate("Darkeye", "添加做爱记录"),

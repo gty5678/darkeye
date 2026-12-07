@@ -20,6 +20,7 @@
 #include <QColor>
 #include <QCursor>
 #include <QDialog>
+#include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QMenu>
@@ -36,6 +37,7 @@
 #include <QToolButton>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QJsonObject>
 #include "darkeye_ui/layouts/FlowLayout.h"
 #include <QTextLayout>
 #include <QFontMetricsF>
@@ -187,26 +189,31 @@ DvdShelfView::DvdShelfView(QSqlDatabase database, QSqlDatabase privateDatabase,
         button->setObjectName(name);
         button->setFixedSize(36, 36);
         button->setIconSize(QSize(20, 20));
-        button->setIcon(IconProvider::builtIn(icon, button->iconSize(), Qt::white,
-                                            button->devicePixelRatioF()));
+        const auto ratio = button->devicePixelRatioF();
+        auto arrow = IconProvider::builtIn(icon, button->iconSize(), Qt::white, ratio);
+        const auto disabledArrow = IconProvider::builtIn(icon, button->iconSize(), QColor(148, 152, 159), ratio);
+        arrow.addPixmap(disabledArrow.pixmap(button->iconSize(), ratio), QIcon::Disabled);
+        button->setIcon(arrow);
         button->setAccessibleName(label);
         button->setToolTip(label);
         button->setCursor(Qt::PointingHandCursor);
         button->setStyleSheet(QStringLiteral(
             "QToolButton { background:rgba(26,34,48,175); border:1px solid rgba(255,255,255,55);"
             "border-radius:18px; }"
-            "QToolButton:hover, QToolButton:focus { background:rgba(26,34,48,230);"
-            "border-color:rgba(255,255,255,155); }"));
+            "QToolButton:enabled:hover, QToolButton:enabled:focus { background:rgba(26,34,48,230);"
+            "border-color:rgba(255,255,255,155); }"
+            "QToolButton:disabled { background:rgba(26,34,48,85); border-color:rgba(255,255,255,35); }"));
         connect(button, &QToolButton::clicked, this, [this, step] {
             navigateWorkHistory(step);
         });
+        button->setEnabled(false);
         button->hide();
         return button;
     };
     m_previousWork = navigationButton(QStringLiteral("ShelfPreviousWork"),
-        QStringLiteral("chevron_left"), QCoreApplication::translate("Darkeye", "上一部"), -1);
+        QStringLiteral("chevron_left"), QCoreApplication::translate("Darkeye", "上一个查看的作品"), -1);
     m_nextWork = navigationButton(QStringLiteral("ShelfNextWork"),
-        QStringLiteral("chevron_right"), QCoreApplication::translate("Darkeye", "下一部"), 1);
+        QStringLiteral("chevron_right"), QCoreApplication::translate("Darkeye", "下一个查看的作品"), 1);
     connect(this,&DvdShelfView::expandedWorkMetaChanged,this,[this] {
         const QVariantList signature{m_title,m_story,m_code,m_releaseDate,m_director,m_studio,
             m_label,m_series,m_makerId,m_labelId,m_seriesId,m_actresses,m_actors,m_tags};
@@ -280,7 +287,10 @@ DvdShelfView::DvdShelfView(QSqlDatabase database, QSqlDatabase privateDatabase,
         updateSelection();
     });
     connect(m_scene, &dvd_scene::DvdSceneWidget::expandedChanged, this, [this] {
-        if (!m_settingWorks) recordOpenedWork();
+        if (!m_settingWorks) {
+            recordOpenedWork();
+            updateWorkNavigation();
+        }
         updateSelection();
         if (!m_settingWorks) emit expandedWorkChanged();
     });
@@ -311,8 +321,9 @@ DvdShelfView::DvdShelfView(QSqlDatabase database, QSqlDatabase privateDatabase,
     }
     fanartLayout->addWidget(m_fanartStrip);
     m_fanartContainer->hide();
-    connect(m_fanartStrip, &FanartStripWidget::fanartChanged,
-            this, &DvdShelfView::persistFanartPreview);
+    connect(m_fanartStrip, &FanartStripWidget::imageRejected, this, [this](const QString &error) {
+        Toast::showError(window(), error);
+    });
     render3d::GltfLoader loader;
     const auto model=dvd_scene::loadDvdModel(loader);
     auto shelfModel=model?std::make_shared<render3d::ModelAsset>(*model.asset):nullptr;
@@ -417,6 +428,7 @@ void DvdShelfView::setWorks(const QList<WorkSummary> &works, bool preserveView)
     m_scene->setItems(std::move(items));
     if (!preserveView || (wasEmpty && m_useInitialCamera)) updateInitialCamera();
     m_settingWorks = false;
+    updateWorkNavigation();
     if (!preserveView || currentWorkId() > 0) updateSelection();
 }
 
@@ -747,8 +759,14 @@ void DvdShelfView::refresh_expanded_work_meta(int virtualIndex)
     if (m_fanartStrip != nullptr &&
         FanartStripWidget::parseJson(value.work.fanartJson, &fanartEntries, &fanartError))
     {
-        m_overlayWorkId = workId;
+        const QString serial = value.work.serialNumber;
+        FanartStripWidget::sortNumberedEntries(serial, fanartEntries);
         m_fanartStrip->setEntries(fanartEntries);
+        m_fanartStrip->setDownloadCommit(serial,
+            [this, workId, serial](int index, const FanartEntry &previous,
+                                   const FanartEntry &updated, QString *error) {
+                return persistFanartPreview(workId, serial, index, previous, updated, error);
+            });
     }
     else if (m_fanartStrip != nullptr)
     {
@@ -994,20 +1012,43 @@ void DvdShelfView::recordOpenedWork()
     m_historyIndex = m_workHistory.size() - 1;
 }
 
+std::optional<qsizetype> DvdShelfView::nextHistoryIndex(qsizetype from, int step) const
+{
+    const auto current = expandedWorkId();
+    if (current <= 0) return std::nullopt;
+    const auto &items = m_scene->items();
+    for (auto index = from + step; index >= 0 && index < m_workHistory.size(); index += step) {
+        const auto workId = m_workHistory[index];
+        if (workId == current) continue;
+        const auto id = QString::number(workId);
+        if (std::any_of(items.cbegin(), items.cend(), [&id](const auto &item) { return item.stableId == id; })
+            || findShelfWork(workId))
+            return index;
+    }
+    return std::nullopt;
+}
+
+void DvdShelfView::updateWorkNavigation()
+{
+    const auto update = [this](QToolButton *button, int step) {
+        const bool enabled = nextHistoryIndex(m_historyIndex, step).has_value();
+        button->setEnabled(enabled);
+        button->setCursor(enabled ? Qt::PointingHandCursor : Qt::ArrowCursor);
+    };
+    update(m_previousWork, -1);
+    update(m_nextWork, 1);
+}
+
 void DvdShelfView::navigateWorkHistory(int step)
 {
-    if (expandedWorkId() <= 0) return;
-    for (auto index = m_historyIndex + step; index >= 0 && index < m_workHistory.size(); index += step) {
-        const auto workId = m_workHistory[index];
-        if (workId == expandedWorkId()) continue;
-        const int workIndex = ensureHistoryWork(workId);
+    for (auto index = nextHistoryIndex(m_historyIndex, step); index; index = nextHistoryIndex(*index, step)) {
+        const int workIndex = ensureHistoryWork(m_workHistory[*index]);
         if (workIndex < 0) continue;
-        m_pendingHistoryIndex = index;
+        m_pendingHistoryIndex = *index;
         if (focusWork(workIndex, true)) return;
         m_pendingHistoryIndex.reset();
     }
-    ToastNotification::showMessage(window(), step < 0 ? QCoreApplication::translate("Darkeye", "没有上一部") : QCoreApplication::translate("Darkeye", "没有下一部"),
-                                   ToastNotification::Level::Info, 1800);
+    updateWorkNavigation();
 }
 
 int DvdShelfView::ensureHistoryWork(qint64 workId)
@@ -1050,7 +1091,6 @@ void DvdShelfView::clearTemporaryWorks()
 
 void DvdShelfView::hideOverlays()
 {
-    m_overlayWorkId = 0;
     clearFanartOverlay();
 }
 
@@ -1075,18 +1115,71 @@ void DvdShelfView::updateFanartGeometry(qreal left, qreal top, qreal width)
     m_fanartContainer->setGeometry(stripLeft, stripTop, stripWidth, stripHeight);
 }
 
-void DvdShelfView::persistFanartPreview()
+bool DvdShelfView::persistFanartPreview(qint64 workId, const QString &serial, int index,
+                                        const FanartEntry &previous, const FanartEntry &updated,
+                                        QString *error)
 {
-    if (m_overlayWorkId <= 0 || m_fanartStrip == nullptr) return;
-    QString error;
     SqliteConnection connection;
-    if (!connection.open(m_database.databaseName(), false, &error)) return;
+    if (!connection.open(m_database.databaseName(), false, error))
+        return false;
     WorkRepository repository(connection.database());
-    const auto work = repository.findById(m_overlayWorkId, &error);
-    if (!work.has_value()) return;
-    Work updated = *work;
-    updated.fanartJson = FanartStripWidget::toJson(m_fanartStrip->entries());
-    repository.updateDetails(updated, &error);
+    const auto work = repository.findById(workId, error);
+    if (!work)
+    {
+        if (error->isEmpty())
+            *error = QCoreApplication::translate("Darkeye", "剧照已变更，请重新打开作品。");
+        return false;
+    }
+
+    QJsonArray entries = QJsonDocument::fromJson(work->fanartJson.toUtf8()).array();
+    const auto matches = [&previous](const QJsonValue &value) {
+        const QJsonObject entry = value.toObject();
+        return value.isObject() && entry.value(QStringLiteral("url")).toString().trimmed() == previous.url &&
+               entry.value(QStringLiteral("file")).toString().trimmed() == previous.file;
+    };
+    qsizetype target = index;
+    if (target >= entries.size() || !matches(entries.at(target)))
+    {
+        target = -1;
+        for (qsizetype candidate = 0; candidate < entries.size(); ++candidate)
+        {
+            if (!matches(entries.at(candidate)))
+                continue;
+            if (target >= 0)
+            {
+                target = -1;
+                break;
+            }
+            target = candidate;
+        }
+    }
+    if (target < 0)
+    {
+        *error = QCoreApplication::translate("Darkeye", "剧照已变更，请重新打开作品。");
+        return false;
+    }
+
+    QJsonObject entry = entries.at(target).toObject();
+    entry.insert(QStringLiteral("url"), updated.url);
+    entry.insert(QStringLiteral("file"), updated.file);
+    entries.replace(target, entry);
+    const QString json = QString::fromUtf8(QJsonDocument(entries).toJson(QJsonDocument::Compact));
+    if (!repository.updateFanart(workId, serial, work->fanartJson, json, error))
+        return false;
+
+    if (!previous.file.isEmpty())
+    {
+        QString cleanupError;
+        for (const QString &file : repository.unreferencedFanartFiles({previous.file}, &cleanupError))
+        {
+            const QString path = QDir(m_fanartDirectory).filePath(file);
+            if (QFileInfo::exists(path) && !QFile::remove(path))
+                cleanupError = QCoreApplication::translate("Darkeye", "无法删除剧照：%1").arg(path);
+        }
+        if (!cleanupError.isEmpty())
+            Toast::showWarning(window(), cleanupError);
+    }
+    return true;
 }
 
 void DvdShelfView::resizeEvent(QResizeEvent *event)

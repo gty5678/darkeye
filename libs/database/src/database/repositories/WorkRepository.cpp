@@ -10,6 +10,7 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QHash>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QScopeGuard>
@@ -1219,6 +1220,17 @@ bool WorkRepository::permanentlyRemoveDeletedMany(const QList<qint64> &workIds,
         retainedCover.finish();
         image = retained ? imageUrls.erase(image) : std::next(image);
     }
+    if (removedFanartFiles && !fanartFiles.isEmpty())
+    {
+        QString referenceError;
+        fanartFiles = unreferencedFanartFiles(fanartFiles, &referenceError);
+        if (!referenceError.isEmpty())
+        {
+            if (errorMessage)
+                *errorMessage = referenceError;
+            return false;
+        }
+    }
     if (!transaction.commit())
     {
         if (errorMessage != nullptr)
@@ -1275,7 +1287,72 @@ std::optional<bool> WorkRepository::hasCoverReference(const QStringList &paths, 
     return std::nullopt;
 }
 
-bool WorkRepository::updateDetails(const Work &work, QString *errorMessage)
+QStringList WorkRepository::unreferencedFanartFiles(const QStringList &files,
+                                                      QString *errorMessage) const
+{
+    if (files.isEmpty())
+        return {};
+
+    QSqlQuery query(m_database);
+    if (!query.exec(QStringLiteral(
+            "SELECT image_url, image2_url, fanart FROM work")))
+    {
+        if (errorMessage)
+            *errorMessage = query.lastError().text();
+        return {};
+    }
+    QSet<QString> referenced;
+    while (query.next())
+    {
+        referenced.insert(query.value(0).toString().trimmed().toCaseFolded());
+        referenced.insert(query.value(1).toString().trimmed().toCaseFolded());
+        const QJsonDocument fanart = QJsonDocument::fromJson(query.value(2).toByteArray());
+        for (const QJsonValue &entry : fanart.array())
+            referenced.insert(entry.toObject().value(QStringLiteral("file")).toString()
+                                  .trimmed().toCaseFolded());
+    }
+    if (query.lastError().isValid())
+    {
+        if (errorMessage)
+            *errorMessage = query.lastError().text();
+        return {};
+    }
+
+    QStringList result;
+    for (const QString &file : files)
+    {
+        if (!file.isEmpty() && file != QStringLiteral(".") && file != QStringLiteral("..") &&
+            !file.contains(u'/') && !file.contains(u'\\') && !QFileInfo(file).isAbsolute() &&
+            !referenced.contains(file.toCaseFolded()) && !result.contains(file))
+            result.append(file);
+    }
+    return result;
+}
+
+bool WorkRepository::updateFanart(qint64 workId, const QString &expectedSerial,
+                                  const QString &expectedJson, const QString &updatedJson,
+                                  QString *errorMessage)
+{
+    QSqlQuery query(m_database);
+    query.prepare(QStringLiteral(
+        "UPDATE work SET fanart=? WHERE work_id=? AND IFNULL(is_deleted,0)=0 "
+        "AND serial_number=? AND COALESCE(fanart,'')=?"));
+    query.addBindValue(updatedJson);
+    query.addBindValue(workId);
+    query.addBindValue(expectedSerial);
+    query.addBindValue(expectedJson.isNull() ? QStringLiteral("") : expectedJson);
+    if (!query.exec() || query.numRowsAffected() != 1)
+    {
+        if (errorMessage)
+            *errorMessage = query.lastError().isValid()
+                ? query.lastError().text()
+                : QCoreApplication::translate("Darkeye", "剧照已变更，请重新打开作品。");
+        return false;
+    }
+    return true;
+}
+
+bool WorkRepository::updateDetails(const Work &work, QString *errorMessage, bool preserveFanart)
 {
     if (work.id <= 0)
     {
@@ -1290,7 +1367,8 @@ bool WorkRepository::updateDetails(const Work &work, QString *errorMessage)
     query.prepare(QStringLiteral(
         "UPDATE work SET director=?, release_date=?, notes=?, runtime=?, cn_title=?, "
         "cn_story=?, jp_title=?, jp_story=?, image_url=?, video_url=?, maker_id=?, label_id=?, "
-        "series_id=?, fanart=?, zh_tw_title=NULLIF(?,''), zh_tw_story=NULLIF(?,''), "
+        "series_id=?, fanart=CASE WHEN ? THEN fanart ELSE ? END, "
+        "zh_tw_title=NULLIF(?,''), zh_tw_story=NULLIF(?,''), "
         "ko_title=NULLIF(?,''), ko_story=NULLIF(?,''), fanza_video_id=NULLIF(?,''), "
         "fanza_dvd_id=NULLIF(?,''), duga_id=NULLIF(?,''), mgs_id=NULLIF(?,'') "
         "WHERE work_id=? AND IFNULL(is_deleted,0)=0"));
@@ -1307,6 +1385,7 @@ bool WorkRepository::updateDetails(const Work &work, QString *errorMessage)
     query.addBindValue(work.makerId.has_value() ? QVariant(*work.makerId) : QVariant());
     query.addBindValue(work.labelId.has_value() ? QVariant(*work.labelId) : QVariant());
     query.addBindValue(work.seriesId.has_value() ? QVariant(*work.seriesId) : QVariant());
+    query.addBindValue(preserveFanart);
     query.addBindValue(work.fanartJson);
     query.addBindValue(work.traditionalChineseTitle);
     query.addBindValue(work.traditionalChineseStory);
@@ -1340,7 +1419,8 @@ bool WorkRepository::updateComplete(const Work &work, const QList<qint64> &actre
                                     const QList<qint64> &actorIds, const QList<qint64> &tagIds,
                                     QString *errorMessage, const QString &expectedSerial,
                                     const QString &privateDatabasePath,
-                                    const std::optional<QStringList> &coverSourceUrls)
+                                    const std::optional<QStringList> &coverSourceUrls,
+                                    const QString *expectedFanart, bool preserveFanart)
 {
     if (work.id <= 0)
     {
@@ -1375,15 +1455,26 @@ bool WorkRepository::updateComplete(const Work &work, const QList<qint64> &actre
             *errorMessage = transaction.errorString();
         return false;
     }
-    if (!updateDetails(work, errorMessage))
-        return false;
-    if (rename) {
+    if (rename || expectedFanart)
+    {
         const auto current = findById(work.id, errorMessage);
-        if (!current || current->serialNumber != expectedSerial || work.serialNumber.trimmed().isEmpty()) {
+        if (!current || (rename && (current->serialNumber != expectedSerial ||
+                                    work.serialNumber.trimmed().isEmpty())))
+        {
             if (errorMessage)
                 *errorMessage = QCoreApplication::translate("Darkeye", "番号无效或已经变更，请重新打开作品。");
             return false;
         }
+        if (expectedFanart && current->fanartJson != *expectedFanart)
+        {
+            if (errorMessage)
+                *errorMessage = QCoreApplication::translate("Darkeye", "剧照已变更，请重新打开作品。");
+            return false;
+        }
+    }
+    if (!updateDetails(work, errorMessage, preserveFanart))
+        return false;
+    if (rename) {
         if (!execute(QStringLiteral("UPDATE work SET serial_number=? WHERE work_id=?"),
                      {work.serialNumber, work.id}))
             return false;

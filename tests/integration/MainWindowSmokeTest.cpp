@@ -3725,7 +3725,9 @@ void MainWindowSmokeTest::navigationBarOpensPages()
         {QStringLiteral("add_sexual_rousal_record"), QStringLiteral("晨勃"),
          QStringLiteral("添加无意识性器官唤醒记录")},
         {QStringLiteral("add_quick_work"), QStringLiteral("添加作品"),
-         QStringLiteral("批量录入与补全作品")},
+         QStringLiteral("添加作品与补全信息")},
+        {QStringLiteral("add_actress"), QStringLiteral("添加女优"), QStringLiteral("添加新女优")},
+        {QStringLiteral("add_actor"), QStringLiteral("添加男优"), QStringLiteral("添加新男优")},
         {QStringLiteral("add_makelove_record"), QStringLiteral("做爱"), QStringLiteral("添加做爱记录")},
         {QStringLiteral("add_masturbation_record"), QStringLiteral("自慰"), QStringLiteral("添加自慰记录")},
     };

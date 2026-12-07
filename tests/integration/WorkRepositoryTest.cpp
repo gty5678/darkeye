@@ -20,10 +20,36 @@ private slots:
     void completeInsertCommitsRelationsAtomically();
     void searchesAndUpdatesWorkDetails();
     void renamesWorkAndPreservesPrivateLinksThroughDeletion();
+    void keepsFanartWhileAnotherWorkReferencesIt();
     void filtersRelationsAndPaginates();
     void filtersWorksWithLocalVideo();
     void tagOptionsKeepPythonColorOrder();
 };
+
+void WorkRepositoryTest::keepsFanartWhileAnotherWorkReferencesIt()
+{
+    QTemporaryDir directory;
+    darkeye::SqliteConnection connection;
+    QString error;
+    QVERIFY(connection.open(directory.filePath(QStringLiteral("public.db")), false, &error));
+    QVERIFY(darkeye::SchemaManager::initializeEmptyDatabase(
+        connection, darkeye::DatabaseKind::Public, &error));
+    darkeye::WorkRepository works(connection.database());
+    darkeye::Work work;
+    work.fanartJson = QStringLiteral(R"([{"file":"shared.jpg"}])");
+    work.serialNumber = QStringLiteral("FANART-001");
+    const auto first = works.insertComplete(work, {}, {}, {}, &error);
+    work.serialNumber = QStringLiteral("FANART-002");
+    const auto second = works.insertComplete(work, {}, {}, {}, &error);
+    QVERIFY(first && second);
+    QVERIFY(works.setDeletedMany({*first, *second}, true, &error));
+
+    QStringList files;
+    QVERIFY(works.permanentlyRemoveDeletedMany({*first}, nullptr, &error, &files));
+    QVERIFY(files.isEmpty());
+    QVERIFY(works.permanentlyRemoveDeletedMany({*second}, nullptr, &error, &files));
+    QCOMPARE(files, QStringList{QStringLiteral("shared.jpg")});
+}
 
 void WorkRepositoryTest::renamesWorkAndPreservesPrivateLinksThroughDeletion()
 {

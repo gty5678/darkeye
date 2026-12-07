@@ -7,13 +7,14 @@
 
 class QLineEdit;
 class QListWidget;
+class QPushButton;
 
 namespace darkeye
 {
 class ThemeService;
 class OctImage;
+class DesignLabel;
 
-// Python ActressSelector / ActorSelector 对应控件：上方待选、下方已选，使用按钮移动条目。
 class PersonTransferSelector final : public QWidget
 {
     Q_OBJECT
@@ -37,14 +38,24 @@ signals:
 
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
+    void hideEvent(QHideEvent *event) override;
 
 private:
     void rebuildAvailable();
     void rebuildSelected();
+    void updateEmptyResults();
     void chooseCurrent();
-    void removeCurrent();
+    void removeId(qint64 id);
+    void openPicker();
+    void showPortrait(const QString &imagePath, const QRect &anchor);
+    void showPersonMenu(qint64 id, const QPoint &position);
     [[nodiscard]] QString optionText(const IdLabelOption &option) const;
 
+    ThemeService *m_themes = nullptr;
+    QString m_addLabel;
+    QWidget *m_picker = nullptr;
+    QPushButton *m_addButton = nullptr;
+    DesignLabel *m_emptyResults = nullptr;
     OctImage *m_portrait = nullptr;
     QList<IdLabelOption> m_options;
     QList<qint64> m_selectedIds;

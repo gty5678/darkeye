@@ -43,6 +43,7 @@ private slots:
     void imageDropPreservesOriginalJpegBytes();
     void fanartPreservesJsonOrderAndRemoteState();
     void fanartFinalizesPendingLocalImages();
+    void fanartSortsNumericSuffixes();
     void fanartAddIsAccessibleWithoutLongPress();
     void fanartAddsImageUrl();
     void crawlerFieldsKeepPythonSelectionContract();
@@ -570,11 +571,25 @@ void MediaComponentTest::fanartFinalizesPendingLocalImages()
     QCOMPARE(finalized.size(), 2);
     QCOMPARE(finalized.at(0).url, QStringLiteral("https://example.invalid/remote.jpg"));
     QCOMPARE(finalized.at(1).localPath, QString());
-    QVERIFY(finalized.at(1).file.startsWith(QStringLiteral("abc123_fa_")));
-    QVERIFY(finalized.at(1).file.endsWith(QStringLiteral(".jpg")));
+    QCOMPARE(finalized.at(1).file, QStringLiteral("ABC-123-fanart-2.jpg"));
     QCOMPARE(createdFiles.size(), 1);
     QVERIFY(QFileInfo::exists(createdFiles.first()));
     QVERIFY(!QImage(createdFiles.first()).isNull());
+}
+
+void MediaComponentTest::fanartSortsNumericSuffixes()
+{
+    QList<darkeye::FanartEntry> entries{
+        {{}, QStringLiteral("IPX-247-fanart-10.jpg"), {}},
+        {QStringLiteral("https://example.invalid/remote.jpg"), {}, {}},
+        {{}, QStringLiteral("legacy.jpg"), {}},
+        {{}, QStringLiteral("IPX-247-fanart-2.jpg"), {}}
+    };
+    darkeye::FanartStripWidget::sortNumberedEntries(QStringLiteral("IPX-247"), entries);
+    QCOMPARE(entries.at(0).file, QStringLiteral("IPX-247-fanart-2.jpg"));
+    QCOMPARE(entries.at(1).url, QStringLiteral("https://example.invalid/remote.jpg"));
+    QCOMPARE(entries.at(2).file, QStringLiteral("legacy.jpg"));
+    QCOMPARE(entries.at(3).file, QStringLiteral("IPX-247-fanart-10.jpg"));
 }
 
 void MediaComponentTest::crawlerFieldsKeepPythonSelectionContract()

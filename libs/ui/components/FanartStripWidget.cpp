@@ -1,4 +1,5 @@
 #include "ui/components/FanartStripWidget.h"
+#include "ui/components/FanartFiles.h"
 
 #include "services/ImageFetchService.h"
 #include "darkeye_ui/theme/IconProvider.h"
@@ -26,7 +27,6 @@
 #include <QPixmap>
 #include <QPushButton>
 #include <QResizeEvent>
-#include <QSaveFile>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QSet>
@@ -36,6 +36,7 @@
 #include <QUuid>
 #include <QVBoxLayout>
 #include <QWheelEvent>
+#include <algorithm>
 #include <functional>
 #include <utility>
 
@@ -356,26 +357,44 @@ FanartStripWidget::FanartStripWidget(QString fanartDirectory, QString legacyCove
     m_imageFetch = new ImageFetchService(std::move(imageFetchEndpoint), this);
     connect(m_imageFetch, &ImageFetchService::requestFinished, this,
             [this](quint64 requestId, bool succeeded, const QString &destinationPath,
-                   const QString &errorMessage)
+                   QString errorMessage)
             {
                 if (requestId != m_activeRequestId)
                     return;
                 const int index = m_activeDownloadIndex;
                 m_activeRequestId = 0;
                 m_activeDownloadIndex = -1;
-                if (succeeded && index >= 0 && index < m_entries.size())
+                if (succeeded)
                 {
-                    m_entries[index].file = QFileInfo(destinationPath).fileName();
-                    m_entries[index].localPath.clear();
-                    rebuild();
+                    const FanartEntry previous = m_entries.at(index);
+                    FanartEntry entry{m_downloadUrl, previous.file, destinationPath};
+                    if (m_mode == Mode::Display)
+                    {
+                        entry.file = fanart::storeImage(m_fanartDirectory, m_serial, index + 1,
+                                                       destinationPath, &errorMessage, true);
+                        entry.localPath.clear();
+                        QFile::remove(destinationPath);
+                        succeeded = !entry.file.isEmpty();
+                        if (succeeded && m_commitDownload &&
+                            !m_commitDownload(index, previous, entry, &errorMessage))
+                        {
+                            QFile::remove(QDir(m_fanartDirectory).filePath(entry.file));
+                            succeeded = false;
+                        }
+                    }
+                    if (succeeded)
+                    {
+                        removeStagedImage(previous.localPath);
+                        m_entries[index] = entry;
+                        if (m_mode == Mode::Display && !m_previewOpen)
+                            sortNumberedEntries(m_serial, m_entries);
+                    }
+                }
+                rebuild();
+                if (succeeded)
                     emit fanartChanged(m_entries);
-                }
-                else
-                {
-                    rebuild();
-                    if (!errorMessage.isEmpty())
-                        emit imageRejected(errorMessage);
-                }
+                else if (!errorMessage.isEmpty())
+                    emit imageRejected(errorMessage);
                 // A preview may start the newly selected image from fanartChanged.
                 emit downloadStateChanged(downloadInProgress());
             });
@@ -392,6 +411,14 @@ void FanartStripWidget::setEntries(const QList<FanartEntry> &entries)
         m_imageFetch->cancel(requestId);
         emit downloadStateChanged(false);
     }
+    for (const auto &existing : std::as_const(m_entries))
+    {
+        if (isStagedImage(existing.localPath) &&
+            std::none_of(entries.cbegin(), entries.cend(), [&existing](const FanartEntry &entry) {
+                return entry.localPath == existing.localPath;
+            }))
+            removeStagedImage(existing.localPath);
+    }
     m_entries = entries;
     rebuild();
 }
@@ -399,6 +426,52 @@ void FanartStripWidget::setEntries(const QList<FanartEntry> &entries)
 QList<FanartEntry> FanartStripWidget::entries() const
 {
     return m_entries;
+}
+
+void FanartStripWidget::setDownloadCommit(const QString &serial, DownloadCommit commit)
+{
+    m_serial = serial;
+    m_commitDownload = std::move(commit);
+}
+
+void FanartStripWidget::sortNumberedEntries(const QString &serial, QList<FanartEntry> &entries)
+{
+    const QString prefix = fanart::filePrefix(serial);
+    if (prefix.isEmpty())
+        return;
+
+    QList<qsizetype> positions;
+    QList<std::pair<qlonglong, FanartEntry>> numbered;
+    for (qsizetype index = 0; index < entries.size(); ++index)
+    {
+        const QString &file = entries.at(index).file;
+        if (!file.startsWith(prefix) || !file.endsWith(QStringLiteral(".jpg")))
+            continue;
+        bool valid = false;
+        const auto number = file.sliced(prefix.size(), file.size() - prefix.size() - 4)
+                                .toLongLong(&valid);
+        if (!valid || number <= 0)
+            continue;
+        positions.append(index);
+        numbered.append({number, entries.at(index)});
+    }
+    std::stable_sort(numbered.begin(), numbered.end(), [](const auto &left, const auto &right) {
+        return left.first < right.first;
+    });
+    for (qsizetype index = 0; index < positions.size(); ++index)
+        entries[positions.at(index)] = numbered.at(index).second;
+}
+
+bool FanartStripWidget::isStagedImage(const QString &path) const
+{
+    return !path.isEmpty() && m_downloadDirectory.isValid() &&
+           QFileInfo(path).absolutePath() == m_downloadDirectory.path();
+}
+
+void FanartStripWidget::removeStagedImage(const QString &path)
+{
+    if (isStagedImage(path))
+        QFile::remove(path);
 }
 
 void FanartStripWidget::setCanAdd(bool canAdd)
@@ -467,11 +540,32 @@ bool FanartStripWidget::addImageUrl(const QString &url, QString *errorMessage)
     return true;
 }
 
+void FanartStripWidget::mergeRemoteUrls(const QStringList &urls)
+{
+    QSet<QString> seen;
+    for (const FanartEntry &entry : std::as_const(m_entries))
+        seen.insert(entry.url);
+    const qsizetype originalSize = m_entries.size();
+    for (const QString &url : urls)
+    {
+        if (!url.isEmpty() && !seen.contains(url))
+        {
+            m_entries.append({url, {}, {}});
+            seen.insert(url);
+        }
+    }
+    if (m_entries.size() != originalSize)
+    {
+        rebuild();
+        emit fanartChanged(m_entries);
+    }
+}
+
 bool FanartStripWidget::removeEntry(int index)
 {
     if (downloadInProgress() || index < 0 || index >= m_entries.size())
         return false;
-    m_entries.removeAt(index);
+    removeStagedImage(m_entries.takeAt(index).localPath);
     rebuild();
     emit fanartChanged(m_entries);
     return true;
@@ -490,18 +584,23 @@ bool FanartStripWidget::moveEntry(int from, int to)
 
 bool FanartStripWidget::downloadEntry(int index)
 {
-    if (downloadInProgress() || index < 0 || index >= m_entries.size())
+    return index >= 0 && index < m_entries.size() && startDownload(index, m_entries.at(index).url);
+}
+
+bool FanartStripWidget::startDownload(int index, const QString &url)
+{
+    if (downloadInProgress())
         return false;
-    const QUrl sourceUrl(m_entries.at(index).url.trimmed());
-    const QString fileName = ImageFetchService::suggestedJpegFileName(sourceUrl);
-    if (fileName.isEmpty())
+    if (!m_downloadDirectory.isValid())
     {
-        emit imageRejected(QCoreApplication::translate("Darkeye", "剧照网址没有可用的文件名"));
+        emit imageRejected(m_downloadDirectory.errorString());
         return false;
     }
+    m_downloadUrl = url.trimmed();
     m_activeDownloadIndex = index;
-    m_activeRequestId =
-        m_imageFetch->fetchToJpeg(sourceUrl, QDir(m_fanartDirectory).filePath(fileName));
+    const QString staging = m_downloadDirectory.filePath(
+        QUuid::createUuid().toString(QUuid::WithoutBraces) + QStringLiteral(".jpg"));
+    m_activeRequestId = m_imageFetch->fetchToJpeg(QUrl(m_downloadUrl), staging);
     rebuild();
     emit downloadStateChanged(true);
     return true;
@@ -530,35 +629,25 @@ bool FanartStripWidget::finalizedEntries(const QString &serialNumber,
     }
     finalEntries->clear();
     createdFiles->clear();
-    QString serialBase = serialNumber.trimmed().toLower();
-    serialBase.remove(QChar('-'));
-    for (const QChar character : QStringLiteral("\\/:*?\"<>|"))
-        serialBase.replace(character, QChar('_'));
-    if (serialBase.isEmpty())
+    if (serialNumber.trimmed().isEmpty())
     {
-        if (errorMessage != nullptr)
+        if (errorMessage)
             *errorMessage = QCoreApplication::translate("Darkeye", "番号不能为空");
         return false;
     }
-    if (!QDir().mkpath(m_fanartDirectory))
-    {
-        if (errorMessage != nullptr)
-            *errorMessage = QCoreApplication::translate("Darkeye", "无法创建剧照目录：%1").arg(m_fanartDirectory);
-        return false;
-    }
 
-    for (FanartEntry entry : m_entries)
+    for (qsizetype index = 0; index < m_entries.size(); ++index)
     {
+        FanartEntry entry = m_entries.at(index);
         entry.url = entry.url.trimmed();
         entry.file = entry.file.trimmed();
         entry.localPath = entry.localPath.trimmed();
         if (!entry.localPath.isEmpty())
         {
-            const QString name =
-                QStringLiteral("%1_fa_%2.jpg")
-                    .arg(serialBase, QUuid::createUuid().toString(QUuid::WithoutBraces).left(8));
-            const QString targetPath = QDir(m_fanartDirectory).filePath(name);
-            if (!saveAsJpeg(entry.localPath, targetPath, errorMessage))
+            const QString name = fanart::storeImage(m_fanartDirectory, serialNumber, index + 1,
+                                                    entry.localPath, errorMessage,
+                                                    isStagedImage(entry.localPath));
+            if (name.isEmpty())
             {
                 for (const QString &created : std::as_const(*createdFiles))
                     QFile::remove(created);
@@ -566,7 +655,7 @@ bool FanartStripWidget::finalizedEntries(const QString &serialNumber,
                 createdFiles->clear();
                 return false;
             }
-            createdFiles->append(targetPath);
+            createdFiles->append(QDir(m_fanartDirectory).filePath(name));
             entry.file = name;
             entry.localPath.clear();
         }
@@ -776,6 +865,8 @@ void FanartStripWidget::showPreview(int index)
                           previous, next, url, download, reveal] {
         if (currentIndex < 0 || currentIndex >= m_entries.size())
             return;
+        while (draftUrls.size() < m_entries.size())
+            draftUrls.append(m_entries.at(draftUrls.size()).url);
         const FanartEntry &entry = m_entries.at(currentIndex);
         const QString path = entry.resolvedPath(m_fanartDirectory, m_legacyCoverDirectory);
         reveal->setVisible(!path.isEmpty());
@@ -798,8 +889,7 @@ void FanartStripWidget::showPreview(int index)
             !autoDownloadAttempted.contains(currentIndex))
         {
             autoDownloadAttempted.insert(currentIndex);
-            m_entries[currentIndex].url = draftUrls.at(currentIndex);
-            downloadEntry(currentIndex);
+            startDownload(currentIndex, draftUrls.at(currentIndex));
         }
     };
 
@@ -822,9 +912,8 @@ void FanartStripWidget::showPreview(int index)
             [this, &currentIndex, &draftUrls, &autoDownloadAttempted, refresh] {
         if (!downloadInProgress())
         {
-            m_entries[currentIndex].url = draftUrls.at(currentIndex);
             autoDownloadAttempted.insert(currentIndex);
-            downloadEntry(currentIndex);
+            startDownload(currentIndex, draftUrls.at(currentIndex));
         }
         refresh();
     });
@@ -844,8 +933,15 @@ void FanartStripWidget::showPreview(int index)
     connect(cancel, &QPushButton::clicked, &dialog, &QDialog::reject);
     for (auto *widget : dialog.findChildren<QWidget *>())
         widget->installEventFilter(&dialog);
+    m_previewOpen = true;
     refresh();
     dialog.exec();
+    m_previewOpen = false;
+    if (m_mode == Mode::Display)
+    {
+        sortNumberedEntries(m_serial, m_entries);
+        rebuild();
+    }
 }
 
 void FanartStripWidget::rebuild()
@@ -881,37 +977,6 @@ void FanartStripWidget::rebuild()
         m_stripLayout->addWidget(addCell);
     }
     m_stripLayout->addStretch();
-}
-
-bool FanartStripWidget::saveAsJpeg(const QString &sourcePath, const QString &targetPath,
-                                   QString *errorMessage)
-{
-    QImageReader reader(sourcePath);
-    reader.setAutoTransform(true);
-    QImage image = reader.read();
-    if (image.isNull())
-    {
-        if (errorMessage != nullptr)
-            *errorMessage = QCoreApplication::translate("Darkeye", "无法读取剧照：%1").arg(reader.errorString());
-        return false;
-    }
-    if (image.hasAlphaChannel())
-    {
-        QImage flattened(image.size(), QImage::Format_RGB32);
-        flattened.fill(Qt::white);
-        QPainter painter(&flattened);
-        painter.drawImage(0, 0, image);
-        image = flattened;
-    }
-    QSaveFile output(targetPath);
-    if (!output.open(QIODevice::WriteOnly) || !image.save(&output, "JPEG", 92) || !output.commit())
-    {
-        if (errorMessage != nullptr)
-            *errorMessage = output.errorString().isEmpty() ? QCoreApplication::translate("Darkeye", "剧照写入失败")
-                                                           : output.errorString();
-        return false;
-    }
-    return true;
 }
 
 } // namespace darkeye

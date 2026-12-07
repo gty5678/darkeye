@@ -168,6 +168,7 @@ PyQt/PySide 中可以用 QListView + QAbstractListModel + delegate 模拟瀑布�
  - [x] 更多过滤条件可用
  - [x] 更多页面联动
  - [x] 预载更多的男优与女优数据
+ - [x] 男女优选择器
  
 ### 修bug
  - [x] macos上播放器设置问题

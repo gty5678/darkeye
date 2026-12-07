@@ -8,6 +8,8 @@
 #include "ui/pages/InboxPage.h"
 
 #include <QAbstractItemModel>
+#include <QJsonArray>
+#include <QJsonDocument>
 #include <QListWidget>
 #include <QScrollArea>
 #include <QScrollBar>
@@ -25,6 +27,7 @@ private slots:
     void snapshotRepairsMissedQueueSignal();
     void publishesCommittedChangesOnly();
     void persistsWholeTitleMappedTags();
+    void recrawlKeepsDownloadedFanart();
 };
 
 void CrawlerRefreshTest::retainsHistoryAndAvoidsUnchangedRebuilds()
@@ -159,6 +162,41 @@ void CrawlerRefreshTest::persistsWholeTitleMappedTags()
     QVERIFY(names.contains(QStringLiteral("中出")));
     QVERIFY(!names.contains(QStringLiteral("中")));
     QVERIFY(!names.contains(QStringLiteral("出")));
+}
+
+void CrawlerRefreshTest::recrawlKeepsDownloadedFanart()
+{
+    QTemporaryDir directory;
+    darkeye::SqliteConnection connection;
+    QString error;
+    const QString path = directory.filePath(QStringLiteral("public.db"));
+    QVERIFY(connection.open(path, false, &error));
+    QVERIFY(darkeye::SchemaManager::initializeEmptyDatabase(connection, darkeye::DatabaseKind::Public, &error));
+    darkeye::Work work;
+    work.serialNumber = QStringLiteral("IPX-247");
+    work.fanartJson = QString::fromUtf8(QJsonDocument(QJsonArray{QJsonObject{
+        {QStringLiteral("url"), QStringLiteral("https://example.test/old.jpg")},
+        {QStringLiteral("file"), QStringLiteral("IPX-247-fanart-1.jpg")}
+    }}).toJson(QJsonDocument::Compact));
+    darkeye::WorkRepository repository(connection.database());
+    const auto id = repository.insertComplete(work, {}, {}, {}, &error);
+    QVERIFY(id);
+
+    darkeye::CrawlerPersistenceService persistence(path, {}, {}, darkeye::TranslationSettings{});
+    QSignalSpy finished(&persistence, &darkeye::CrawlerPersistenceService::finished);
+    const QJsonArray urls{QStringLiteral("https://example.test/new.jpg"),
+                          QStringLiteral("https://example.test/old.jpg")};
+    persistence.persist(work.serialNumber, {{QStringLiteral("fanart_url_list"), urls}},
+                        {QStringLiteral("fanart")});
+    QTRY_COMPARE(finished.count(), 1);
+    QVERIFY2(finished.first().at(1).toBool(), qPrintable(finished.first().at(2).toString()));
+    const auto saved = repository.findById(*id);
+    QVERIFY(saved);
+    const auto entries = QJsonDocument::fromJson(saved->fanartJson.toUtf8()).array();
+    QCOMPARE(entries.size(), 2);
+    QCOMPARE(entries.at(0).toObject().value(QStringLiteral("file")).toString(),
+             QStringLiteral("IPX-247-fanart-1.jpg"));
+    QCOMPARE(entries.at(1).toObject().value(QStringLiteral("url")), urls.at(0));
 }
 
 DARKEYE_TEST_MAIN(CrawlerRefreshTest, QApplication)

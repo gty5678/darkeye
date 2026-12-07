@@ -348,8 +348,16 @@
         <translation>자위 기록 추가</translation>
     </message>
     <message>
-        <source>批量录入与补全作品</source>
-        <translation>작품 일괄 등록 및 보완</translation>
+        <source>添加作品与补全信息</source>
+        <translation>작품 추가 및 정보 보완</translation>
+    </message>
+    <message>
+        <source>添加女优</source>
+        <translation>여배우 추가</translation>
+    </message>
+    <message>
+        <source>添加男优</source>
+        <translation>남배우 추가</translation>
     </message>
     <message>
         <source>添加做爱记录</source>
@@ -548,12 +556,12 @@
         <translation>책장에 돌려놓기(Esc)</translation>
     </message>
     <message>
-        <source>上一部</source>
-        <translation>이전 작품</translation>
+        <source>上一个查看的作品</source>
+        <translation>이전에 본 작품</translation>
     </message>
     <message>
-        <source>下一部</source>
-        <translation>다음 작품</translation>
+        <source>下一个查看的作品</source>
+        <translation>열람 기록의 다음 작품</translation>
     </message>
     <message>
         <source>DVD 模型载入失败：%1</source>
@@ -622,14 +630,6 @@
     <message>
         <source>番号已复制</source>
         <translation>품번을 복사했습니다</translation>
-    </message>
-    <message>
-        <source>没有上一部</source>
-        <translation>이전 작품이 없습니다</translation>
-    </message>
-    <message>
-        <source>没有下一部</source>
-        <translation>다음 작품이 없습니다</translation>
     </message>
     <message>
         <source>删除剧照</source>
@@ -1022,6 +1022,30 @@
     <message>
         <source>搜索姓名</source>
         <translation>이름 검색</translation>
+    </message>
+    <message>
+        <source>添加%1</source>
+        <translation>%1 추가</translation>
+    </message>
+    <message>
+        <source>搜索姓名或别名</source>
+        <translation>이름 또는 별칭 검색</translation>
+    </message>
+    <message>
+        <source>新建人物</source>
+        <translation>인물 새로 만들기</translation>
+    </message>
+    <message>
+        <source>暂无可选人物</source>
+        <translation>선택할 수 있는 인물이 없습니다</translation>
+    </message>
+    <message>
+        <source>没有匹配的人物</source>
+        <translation>일치하는 인물이 없습니다</translation>
+    </message>
+    <message>
+        <source>移除%1</source>
+        <translation>%1 제거</translation>
     </message>
     <message>
         <source>添加%1并选择</source>

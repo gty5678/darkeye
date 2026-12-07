@@ -696,7 +696,7 @@ QListWidget#DesignListWidget {
     selection-background-color: {{color_primary}};
     outline: none;
 }
-/* Person selectors use compact text rows within the themed list frame. */
+/* Person search results and selected cast share the themed list frame. */
 QListWidget#DesignListWidget[personSelectorList="true"] {
     background-color: {{color_bg}};
     color: {{color_text}};
@@ -727,7 +727,43 @@ QListWidget#DesignListWidget[personSelectorList="true"]:disabled {
     color: {{color_text_disabled}};
     border-color: {{color_border}};
 }
-/* Match Python: warn on the selected people list, including while focused. */
+QListWidget#DesignListWidget[personSelectedList="true"] {
+    padding: 0;
+}
+QListWidget#DesignListWidget[personSelectedList="true"]::item {
+    padding: 0;
+    background-color: transparent;
+}
+QWidget#PersonSelectionChip {
+    background-color: {{color_bg_input}};
+    border: {{border_width_thin}} solid {{color_border}};
+    border-radius: {{radius_sm}};
+}
+QPushButton#PersonSelectionRemove {
+    background-color: transparent;
+    border: {{border_width_thin}} solid transparent;
+    border-radius: {{radius_sm}};
+}
+QPushButton#PersonSelectionRemove:hover,
+QPushButton#PersonSelectionRemove:focus {
+    background-color: {{color_bg_page}};
+    border-color: {{color_border_focus}};
+}
+QPushButton#PersonPickerAddButton {
+    background-color: {{color_bg_input}};
+    color: {{color_text}};
+    border: {{border_width_thin}} solid {{color_border}};
+    border-radius: {{radius_sm}};
+    padding: 0;
+}
+QPushButton#PersonPickerAddButton:hover,
+QPushButton#PersonPickerAddButton:focus {
+    border-color: {{color_border_focus}};
+}
+QPushButton#PersonPickerAddButton:pressed {
+    background-color: {{color_bg_page}};
+}
+/* Highlight changes on the selected cast frame, including while focused. */
 QListWidget#DesignListWidget[personSelectedList="true"][addWorkModified="true"] {
     border: {{border_width}} solid {{color_modified}};
 }

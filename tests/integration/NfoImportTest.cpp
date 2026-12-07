@@ -202,6 +202,16 @@ void NfoImportTest::mdczFanartMigration()
     const QString matched = temp.filePath(QStringLiteral("movie/extrafanart/matched.jpg"));
     const QString fallback = temp.filePath(QStringLiteral("movie/extrafanart/a.png"));
     QVERIFY(image(matched)); QVERIFY(image(fallback));
+    QSqlQuery query(connection.database());
+    QVERIFY(query.exec(QStringLiteral(
+        "CREATE TRIGGER reject_work BEFORE INSERT ON work "
+        "BEGIN SELECT RAISE(ABORT, 'test failure'); END")));
+    QVERIFY(!nfo::importNfo(connection.database(), path, true, paths, &error));
+    QVERIFY(QFileInfo::exists(matched));
+    QVERIFY(QFileInfo::exists(fallback));
+    QVERIFY(QDir(paths.fanartDirectory()).entryList(QDir::Files).isEmpty());
+    QVERIFY(query.exec(QStringLiteral("DROP TRIGGER reject_work")));
+    error.clear();
     QVERIFY2(nfo::importNfo(connection.database(), path, true, paths, &error), qPrintable(error));
     WorkRepository works(connection.database());
     const auto id = works.findIdBySerial(QStringLiteral("MDCZ-40")); QVERIFY(id);
@@ -209,12 +219,12 @@ void NfoImportTest::mdczFanartMigration()
     const auto fanart = QJsonDocument::fromJson(work->fanartJson.toUtf8()).array();
     QCOMPARE(fanart.size(), 3);
     QCOMPARE(fanart[0].toObject().value(QStringLiteral("url")).toString(), QStringLiteral("https://example.test/matched.jpg"));
-    QCOMPARE(fanart[0].toObject().value(QStringLiteral("file")).toString(), QStringLiteral("matched.jpg"));
-    QCOMPARE(fanart[1].toObject().value(QStringLiteral("file")).toString(), QStringLiteral("unmatched.jpg"));
+    QCOMPARE(fanart[0].toObject().value(QStringLiteral("file")).toString(), QStringLiteral("MDCZ-40-fanart-1.jpg"));
+    QCOMPARE(fanart[1].toObject().value(QStringLiteral("file")).toString(), QStringLiteral("MDCZ-40-fanart-2.jpg"));
     QCOMPARE(fanart[2].toObject().value(QStringLiteral("file")).toString(), QString{});
     QVERIFY(!QFileInfo::exists(matched)); QVERIFY(!QFileInfo::exists(fallback));
-    QVERIFY(QFileInfo::exists(QDir(paths.fanartDirectory()).filePath(QStringLiteral("matched.jpg"))));
-    QVERIFY(QFileInfo::exists(QDir(paths.fanartDirectory()).filePath(QStringLiteral("unmatched.jpg"))));
+    QVERIFY(QFileInfo::exists(QDir(paths.fanartDirectory()).filePath(QStringLiteral("MDCZ-40-fanart-1.jpg"))));
+    QVERIFY(QFileInfo::exists(QDir(paths.fanartDirectory()).filePath(QStringLiteral("MDCZ-40-fanart-2.jpg"))));
 }
 DARKEYE_TEST_MAIN(NfoImportTest, QCoreApplication)
 #include "NfoImportTest.moc"

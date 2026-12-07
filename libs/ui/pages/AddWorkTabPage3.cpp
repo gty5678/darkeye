@@ -44,6 +44,7 @@
 #include <QDebug>
 #include <QDialog>
 #include <QDir>
+#include <QEvent>
 #include <QFile>
 #include <QFileInfo>
 #include <QFormLayout>
@@ -346,6 +347,7 @@ void AddWorkTabPage3::lazyLoad()
     // Keep the same upper bound as Python's AddWorkTabPage3.  Imported works
     // occasionally contain long-running compilation or bonus-disc durations.
     m_runtime->setRange(0, 9999);
+    m_runtime->installEventFilter(this);
     m_maker = new DesignComboBox(this);
     m_label = new DesignComboBox(this);
     m_series = new DesignComboBox(this);
@@ -356,6 +358,7 @@ void AddWorkTabPage3::lazyLoad()
     // Python fields have no explicit minimum width, so the dock decides it.
     for (QComboBox *combo : {m_maker, m_label, m_series})
     {
+        combo->installEventFilter(this);
         combo->setEditable(true);
         combo->setInsertPolicy(QComboBox::NoInsert);
         combo->completer()->setCompletionMode(QCompleter::PopupCompletion);
@@ -637,6 +640,9 @@ void AddWorkTabPage3::lazyLoad()
     }
     auto *translationTitle = m_localizedTitle ? m_localizedTitle : m_chineseTitle;
     auto *translationStory = m_localizedStory ? m_localizedStory : m_chineseStory;
+    const QMargins paneMargins;
+    constexpr int fieldSpacing = 4;
+    constexpr int captionInset = 4;
     if (!japaneseInterface) {
         QString tabTitle = QCoreApplication::translate("Darkeye", "中文标题与剧情");
         QString titleLabel = QCoreApplication::translate("Darkeye", "中文标题");
@@ -650,15 +656,23 @@ void AddWorkTabPage3::lazyLoad()
         }
         // Keep the original slot ID so layouts also restore in the new languages.
         auto *translations = container(QStringLiteral("cn_text"), tabTitle);
-        translations->addWidget(new QLabel(titleLabel, translations->parentWidget()));
+        translations->setContentsMargins(paneMargins);
+        translations->setSpacing(fieldSpacing);
+        auto *titleCaption = new QLabel(titleLabel, translations->parentWidget());
+        titleCaption->setIndent(captionInset);
+        translations->addWidget(titleCaption);
         translations->addWidget(translationTitle, 1);
-        translations->addWidget(new QLabel(storyLabel, translations->parentWidget()));
+        auto *storyCaption = new QLabel(storyLabel, translations->parentWidget());
+        storyCaption->setIndent(captionInset);
+        translations->addWidget(storyCaption);
         translations->addWidget(translationStory, 3);
     }
     auto *jpLayout = container(QStringLiteral("jp_text"), QCoreApplication::translate("Darkeye", "日文标题与剧情"));
+    jpLayout->setContentsMargins(paneMargins);
+    jpLayout->setSpacing(fieldSpacing);
     auto *japaneseTitleRow = new QWidget(m_slotWidgets.value("jp_text"));
     auto *japaneseTitleLayout = new QHBoxLayout(japaneseTitleRow);
-    japaneseTitleLayout->setContentsMargins(0, 0, 0, 0);
+    japaneseTitleLayout->setContentsMargins(captionInset, 0, captionInset, 0);
     japaneseTitleLayout->addWidget(new QLabel(QCoreApplication::translate("Darkeye", "日文标题"), japaneseTitleRow));
     japaneseTitleLayout->addStretch();
     if (!japaneseInterface) {
@@ -678,7 +692,7 @@ void AddWorkTabPage3::lazyLoad()
     jpLayout->addWidget(m_japaneseTitle, 1);
     auto *japaneseStoryRow = new QWidget(m_slotWidgets.value("jp_text"));
     auto *japaneseStoryLayout = new QHBoxLayout(japaneseStoryRow);
-    japaneseStoryLayout->setContentsMargins(0, 0, 0, 0);
+    japaneseStoryLayout->setContentsMargins(captionInset, 0, captionInset, 0);
     japaneseStoryLayout->addWidget(new QLabel(QCoreApplication::translate("Darkeye", "日文简介"), japaneseStoryRow));
     japaneseStoryLayout->addStretch();
     if (!japaneseInterface) {
@@ -696,9 +710,14 @@ void AddWorkTabPage3::lazyLoad()
     }
     jpLayout->addWidget(japaneseStoryRow);
     jpLayout->addWidget(m_japaneseStory, 3);
-    auto *actressLayout = container(QStringLiteral("actress"), QCoreApplication::translate("Darkeye", "女优选择器"));
+    const QString castTitle = QCoreApplication::translate("Darkeye", "参演%1");
+    auto *actressLayout = container(QStringLiteral("actress"),
+                                    castTitle.arg(QCoreApplication::translate("Darkeye", "女优")));
+    actressLayout->setContentsMargins(paneMargins);
     actressLayout->addWidget(m_actresses);
-    auto *actorLayout = container(QStringLiteral("actor"), QCoreApplication::translate("Darkeye", "男优选择器"));
+    auto *actorLayout = container(QStringLiteral("actor"),
+                                  castTitle.arg(QCoreApplication::translate("Darkeye", "男优")));
+    actorLayout->setContentsMargins(paneMargins);
     actorLayout->addWidget(m_actors);
     auto *tagLayout = container(QStringLiteral("tag"), QCoreApplication::translate("Darkeye", "标签选择器"), false);
     tagLayout->setContentsMargins(0, 0, 0, 0);
@@ -715,7 +734,7 @@ void AddWorkTabPage3::lazyLoad()
     auto *crawlerLayout = container(QStringLiteral("crawler"), QCoreApplication::translate("Darkeye", "信息补充区"));
     crawlerLayout->addWidget(m_crawlerFields);
     auto *editorLayout = container(QStringLiteral("editor"), QCoreApplication::translate("Darkeye", "自由记录区"));
-    editorLayout->setContentsMargins(0, 0, 0, 0);
+    editorLayout->setContentsMargins(paneMargins);
     editorLayout->addWidget(m_notes);
     auto *navigation = createExternalNavigation(this, [this] { return currentSerialNumber(); }, &m_themes);
     navigation->setProperty("addwork_slot", QStringLiteral("nav"));
@@ -1154,6 +1173,16 @@ void AddWorkTabPage3::refreshAssociations()
     markEditorChanged();
 }
 
+bool AddWorkTabPage3::eventFilter(QObject *watched, QEvent *event)
+{
+    if (event->type() == QEvent::Wheel
+        && (watched == m_runtime || watched == m_maker || watched == m_label || watched == m_series)) {
+        event->ignore();
+        return true;
+    }
+    return LazyWidget::eventFilter(watched, event);
+}
+
 void AddWorkTabPage3::showEvent(QShowEvent *event)
 {
     LazyWidget::showEvent(event);
@@ -1322,6 +1351,7 @@ void AddWorkTabPage3::applyWork(const Work &work)
     QString fanartError;
     if (!FanartStripWidget::parseJson(work.fanartJson, &fanartEntries, &fanartError))
         Toast::showWarning(window(), fanartError, &m_themes);
+    FanartStripWidget::sortNumberedEntries(work.serialNumber, fanartEntries);
     m_fanart->setEntries(fanartEntries);
     m_fanartDirty = false;
     refreshReferences();
@@ -1501,6 +1531,8 @@ void AddWorkTabPage3::applyCrawledData(const QString &serialNumber, const QJsonO
     if (createdTags)
         emit tagsChanged();
     m_loadingEditor = false;
+    if (wants(QStringLiteral("fanart")))
+        m_fanart->mergeRemoteUrls(jsonStrings(QStringLiteral("fanart_url_list")));
     markEditorChanged();
     if (wants(QStringLiteral("cover")))
     {
@@ -2109,6 +2141,7 @@ void AddWorkTabPage3::save()
             Toast::showError(window(), QCoreApplication::translate("Darkeye", "保存失败：%1").arg(errorMessage), &m_themes);
             return;
         }
+        FanartStripWidget::sortNumberedEntries(work.serialNumber, finalizedFanart);
         work.fanartJson = FanartStripWidget::toJson(finalizedFanart);
     }
     const auto rollbackFanart = [&]()
@@ -2202,12 +2235,21 @@ void AddWorkTabPage3::save()
     }
     else if (!withShortDatabase(
                  m_database.databaseName(), false, &errorMessage,
-                 [&work, this, &errorMessage, &changedCoverSources](QSqlDatabase connection)
+                 [&work, this, &errorMessage, &changedCoverSources, &oldFanartJson](QSqlDatabase connection)
                  {
-                     return WorkRepository(connection).updateComplete(
-                         work, m_actresses->selectedIds(), m_actors->selectedIds(),
-                         m_tags->selectedIds(), &errorMessage, m_currentWork->serialNumber,
-                         m_privateDatabasePath, changedCoverSources);
+                     WorkRepository repository(connection);
+                     if (!repository.updateComplete(
+                             work, m_actresses->selectedIds(), m_actors->selectedIds(),
+                             m_tags->selectedIds(), &errorMessage, m_currentWork->serialNumber,
+                             m_privateDatabasePath, changedCoverSources,
+                             m_fanartDirty ? &oldFanartJson : nullptr, !m_fanartDirty))
+                         return false;
+                     if (!m_fanartDirty)
+                     {
+                         if (const auto saved = repository.findById(work.id))
+                             work.fanartJson = saved->fanartJson;
+                     }
+                     return true;
                  }))
     {
         if (!rollbackFiles())
@@ -2226,29 +2268,43 @@ void AddWorkTabPage3::save()
         m_fanart->setEntries(finalizedFanart);
         m_fanartDirty = false;
         QList<FanartEntry> oldEntries;
-        QList<FanartEntry> newEntries;
-        if (FanartStripWidget::parseJson(oldFanartJson, &oldEntries) &&
-            FanartStripWidget::parseJson(work.fanartJson, &newEntries))
+        if (FanartStripWidget::parseJson(oldFanartJson, &oldEntries))
         {
             QSet<QString> retained;
-            for (const FanartEntry &entry : std::as_const(newEntries))
+            for (const FanartEntry &entry : std::as_const(finalizedFanart))
                 retained.insert(entry.file);
+            QStringList removed;
             for (const FanartEntry &entry : std::as_const(oldEntries))
             {
-                const QString file = QDir::cleanPath(entry.file);
-                if (file.isEmpty() || retained.contains(file) || QFileInfo(file).isAbsolute() ||
-                    file == QStringLiteral("..") || file.startsWith(QStringLiteral("../")))
-                    continue;
-                const QString fanartPath = QDir(m_fanartDirectory).filePath(file);
-                if (QFileInfo::exists(fanartPath))
-                    QFile::remove(fanartPath);
-                else
-                {
-                    const QString legacyPath = QDir(m_coverDirectory).filePath(file);
-                    if (QFileInfo::exists(legacyPath))
-                        QFile::remove(legacyPath);
-                }
+                if (!entry.file.isEmpty() && !retained.contains(entry.file))
+                    removed.append(entry.file);
             }
+            if (!removed.isEmpty())
+            {
+                QString cleanupError;
+                const auto files = withShortDatabase(
+                    m_database.databaseName(), true, &cleanupError,
+                    [&removed, &cleanupError](QSqlDatabase connection) {
+                        return WorkRepository(connection).unreferencedFanartFiles(removed, &cleanupError);
+                    });
+                for (const QString &file : files)
+                {
+                    const QString path = QDir(m_fanartDirectory).filePath(file);
+                    if (QFileInfo::exists(path) && !QFile::remove(path))
+                        cleanupError = QCoreApplication::translate("Darkeye", "无法删除剧照：%1").arg(path);
+                }
+                if (!cleanupError.isEmpty())
+                    Toast::showWarning(window(), cleanupError, &m_themes);
+            }
+        }
+    }
+    else if (work.fanartJson != oldFanartJson)
+    {
+        QList<FanartEntry> latest;
+        if (FanartStripWidget::parseJson(work.fanartJson, &latest))
+        {
+            FanartStripWidget::sortNumberedEntries(work.serialNumber, latest);
+            m_fanart->setEntries(latest);
         }
     }
     m_loadedActressIds = m_actresses->selectedIds();

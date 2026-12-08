@@ -23,6 +23,13 @@ namespace darkeye
 namespace
 {
 
+QFileInfo configuredExecutableFile(const QString &path)
+{
+    const QString trimmed = path.trimmed();
+    if (trimmed.isEmpty()) return {};
+    return QFileInfo(QDir(QCoreApplication::applicationDirPath()), trimmed);
+}
+
 QString executablePath(const QString &path)
 {
     if (path.isEmpty()) return {};
@@ -113,7 +120,7 @@ ManagedCollector::~ManagedCollector()
 bool ManagedCollector::start(const QString &executable, QString *errorMessage)
 {
     if (isRunning()) return true;
-    const QFileInfo file(executable.trimmed());
+    const QFileInfo file = configuredExecutableFile(executable);
     if (file.filePath().isEmpty() || !file.exists() || !file.isFile())
     {
         if (errorMessage != nullptr)
@@ -145,7 +152,7 @@ bool ManagedCollector::start(const QString &executable, QString *errorMessage)
 
 bool ManagedCollector::startDetached(const QString &executable)
 {
-    const QFileInfo file(executable);
+    const QFileInfo file = configuredExecutableFile(executable);
     qint64 pid = 0;
     if (!file.isFile()
         || !QProcess::startDetached(file.absoluteFilePath(), {}, file.absolutePath(), &pid))
@@ -166,7 +173,7 @@ ManagedCollector::StopResult ManagedCollector::stopRunning(const QString &config
         failed = !stopped;
     }
 
-    const QString configuredPath = executablePath(configuredExecutable);
+    const QString configuredPath = executablePath(configuredExecutableFile(configuredExecutable).filePath());
     if (!configuredPath.isEmpty() || !m_detachedExecutables.isEmpty()) {
         const auto pids = runningProcessIds();
         failed |= pids.isEmpty();

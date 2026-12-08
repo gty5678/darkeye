@@ -228,8 +228,7 @@ public:
                 return;
             }
             for (const auto &prefecture : std::as_const(m_prefectures)) {
-                if (prefecture.code != QStringLiteral("47"))
-                    m_mainMapBounds = m_mainMapBounds.united(prefecture.boundary.boundingRect());
+                m_mapBounds = m_mapBounds.united(prefecture.boundary.boundingRect());
             }
         }
         for (auto &prefecture : m_prefectures)
@@ -301,19 +300,18 @@ protected:
 
     void wheelEvent(QWheelEvent *event) override
     {
-        const auto panel = mapPanelAt(event->position());
         const qreal steps = !event->pixelDelta().isNull()
             ? event->pixelDelta().y() / 60.0 : event->angleDelta().y() / 120.0;
-        if (!panel || steps == 0) {
+        if (!isInsideMap(event->position()) || steps == 0) {
             QWidget::wheelEvent(event);
             return;
         }
-        auto &view = mapView(*panel);
+        auto &view = m_mapView;
         const qreal zoom = qBound<qreal>(1, view.zoom * std::pow(1.25, steps), 16);
-        const QPointF anchor = event->position() - mapViewport(*panel).center();
+        const QPointF anchor = event->position() - mapViewport().center();
         view.offset = zoom <= 1 ? QPointF{} : anchor + (view.offset - anchor) * (zoom / view.zoom);
         view.zoom = zoom;
-        constrainMapView(*panel);
+        constrainMapView();
         QToolTip::hideText();
         update();
         event->accept();
@@ -321,12 +319,10 @@ protected:
 
     void mousePressEvent(QMouseEvent *event) override
     {
-        if (event->button() == Qt::LeftButton) {
-            if (const auto panel = mapPanelAt(event->position())) {
-                m_panPress = PanPress{*panel, event->position(), mapView(*panel).offset};
-                event->accept();
-                return;
-            }
+        if (event->button() == Qt::LeftButton && isInsideMap(event->position())) {
+            m_panPress = PanPress{event->position(), m_mapView.offset};
+            event->accept();
+            return;
         }
         QWidget::mousePressEvent(event);
     }
@@ -341,11 +337,11 @@ protected:
         const QPointF delta = event->position() - pan.position;
         if (pan.dragging || delta.manhattanLength() >= QApplication::startDragDistance()) {
             pan.dragging = true;
-            auto &view = mapView(pan.panel);
+            auto &view = m_mapView;
             if (view.zoom > 1) {
                 setCursor(Qt::ClosedHandCursor);
                 view.offset = pan.offset + delta;
-                constrainMapView(pan.panel);
+                constrainMapView();
                 QToolTip::hideText();
                 update();
             }
@@ -359,7 +355,7 @@ protected:
             const auto pan = *m_panPress;
             m_panPress.reset();
             unsetCursor();
-            if (!pan.dragging && mapPanelAt(event->position()) == pan.panel) {
+            if (!pan.dragging) {
                 if (const auto *prefecture = prefectureAt(event->position()))
                     showPrefecturePeople(*prefecture);
             }
@@ -467,92 +463,57 @@ private:
         return tint(m_themes.currentTokens().text, .72);
     }
 
-    QRectF insetFrame() const
-    {
-        const qreal insetWidth = qBound<qreal>(94, width() * .24, 180);
-        return QRectF(width() - insetWidth - 20, height() - 190, insetWidth, 100);
-    }
-
-    enum class MapPanel { Main, Okinawa };
-
     struct MapView {
         qreal zoom = 1;
         QPointF offset;
     };
 
     struct PanPress {
-        MapPanel panel;
         QPointF position;
         QPointF offset;
         bool dragging = false;
     };
 
-    QRectF mapViewport(MapPanel panel) const
+    QRectF mapViewport() const
     {
-        if (panel == MapPanel::Okinawa)
-            return insetFrame().adjusted(8, 24, -8, -8);
-        return QRectF(rect()).adjusted(20, 12, -insetFrame().width() - 28, -90);
+        return QRectF(rect()).adjusted(20, 12, -20, -90);
     }
 
-    std::optional<MapPanel> mapPanelAt(const QPointF &point) const
+    bool isInsideMap(const QPointF &point) const
     {
-        if (m_type != Type::BirthplaceMap) return {};
-        if (mapViewport(MapPanel::Okinawa).contains(point)) return MapPanel::Okinawa;
-        if (mapViewport(MapPanel::Main).contains(point)) return MapPanel::Main;
-        return {};
+        return m_type == Type::BirthplaceMap && mapViewport().contains(point);
     }
 
-    MapView &mapView(MapPanel panel)
+    QTransform mapTransform(const QPointF &offset) const
     {
-        return panel == MapPanel::Okinawa ? m_okinawaView : m_mainView;
-    }
-
-    QRectF mapBounds(MapPanel panel) const
-    {
-        return panel == MapPanel::Okinawa ? m_prefectures.last().boundary.boundingRect()
-                                         : m_mainMapBounds;
-    }
-
-    QTransform mapTransform(MapPanel panel, const QPointF &offset) const
-    {
-        const auto &view = panel == MapPanel::Okinawa ? m_okinawaView : m_mainView;
-        const auto bounds = mapBounds(panel);
-        const auto viewport = mapViewport(panel);
+        const auto viewport = mapViewport();
         const auto center = viewport.center() + offset;
-        const qreal scale = qMin(viewport.width() / bounds.width(),
-                                 viewport.height() / bounds.height()) * view.zoom;
+        const qreal scale = qMin(viewport.width() / m_mapBounds.width(),
+                                 viewport.height() / m_mapBounds.height()) * m_mapView.zoom;
         QTransform transform;
         transform.translate(center.x(), center.y());
         transform.scale(scale, scale);
-        transform.translate(-bounds.center().x(), -bounds.center().y());
+        transform.translate(-m_mapBounds.center().x(), -m_mapBounds.center().y());
         return transform;
     }
 
-    QTransform mapTransform(MapPanel panel) const
+    void constrainMapView()
     {
-        const auto &view = panel == MapPanel::Okinawa ? m_okinawaView : m_mainView;
-        return mapTransform(panel, view.offset);
-    }
-
-    void constrainMapView(MapPanel panel)
-    {
-        auto &view = mapView(panel);
-        const auto viewport = mapViewport(panel);
-        const auto bounds = mapTransform(panel, {}).mapRect(mapBounds(panel));
+        const auto viewport = mapViewport();
+        const auto bounds = mapTransform({}).mapRect(m_mapBounds);
         const qreal margin = std::min({qreal(20), viewport.width() / 4, viewport.height() / 4});
-        view.offset.setX(qBound(viewport.left() + margin - bounds.right(), view.offset.x(),
-                                viewport.right() - margin - bounds.left()));
-        view.offset.setY(qBound(viewport.top() + margin - bounds.bottom(), view.offset.y(),
-                                viewport.bottom() - margin - bounds.top()));
+        auto &offset = m_mapView.offset;
+        offset.setX(qBound(viewport.left() + margin - bounds.right(), offset.x(),
+                           viewport.right() - margin - bounds.left()));
+        offset.setY(qBound(viewport.top() + margin - bounds.bottom(), offset.y(),
+                           viewport.bottom() - margin - bounds.top()));
     }
 
     const Prefecture *prefectureAt(const QPointF &point) const
     {
-        const auto panel = mapPanelAt(point);
-        if (!panel) return nullptr;
-        const QPointF mapPoint = mapTransform(*panel).inverted().map(point);
+        if (!isInsideMap(point)) return nullptr;
+        const QPointF mapPoint = mapTransform(m_mapView.offset).inverted().map(point);
         for (const auto &prefecture : m_prefectures) {
-            if ((prefecture.code == QStringLiteral("47")) != (*panel == MapPanel::Okinawa)) continue;
             if (prefecture.boundary.boundingRect().contains(mapPoint)
                 && prefecture.boundary.contains(mapPoint))
                 return &prefecture;
@@ -603,29 +564,19 @@ private:
     void paintBirthplaceMap(QPainter &p)
     {
         const auto tokens = m_themes.currentTokens();
-        const auto frame = insetFrame();
-        p.setPen(QColor(tokens.border));
-        p.setBrush(Qt::NoBrush);
-        p.drawRoundedRect(frame, 4, 4);
-        p.setPen(secondaryTextColor());
-        p.drawText(frame.adjusted(8, 3, -8, -76), Qt::AlignLeft | Qt::AlignVCenter,
-                   QCoreApplication::translate("Darkeye", "冲绳插图"));
         const auto colorFor = [this, &tokens](qreal count) {
             return count <= 0 ? tint(tokens.text, .09)
                               : primaryTint(.26 + .74 * std::sqrt(count / qMax<qsizetype>(1, m_largestPrefecture)));
         };
         p.setPen(QPen(QColor(tokens.text), .55));
-        for (const auto panel : {MapPanel::Main, MapPanel::Okinawa}) {
-            p.save();
-            p.setClipRect(mapViewport(panel));
-            const auto transform = mapTransform(panel);
-            for (const auto &prefecture : m_prefectures) {
-                if ((prefecture.code == QStringLiteral("47")) != (panel == MapPanel::Okinawa)) continue;
-                p.setBrush(colorFor(prefecture.actressIds.size()));
-                p.drawPath(transform.map(prefecture.boundary));
-            }
-            p.restore();
+        p.save();
+        p.setClipRect(mapViewport());
+        const auto transform = mapTransform(m_mapView.offset);
+        for (const auto &prefecture : m_prefectures) {
+            p.setBrush(colorFor(prefecture.actressIds.size()));
+            p.drawPath(transform.map(prefecture.boundary));
         }
+        p.restore();
 
         const QLocale locale;
         p.setPen(secondaryTextColor());
@@ -648,9 +599,8 @@ private:
 
     ThemeService &m_themes;
     QList<Prefecture> m_prefectures;
-    QRectF m_mainMapBounds;
-    MapView m_mainView;
-    MapView m_okinawaView;
+    QRectF m_mapBounds;
+    MapView m_mapView;
     std::optional<PanPress> m_panPress;
     bool m_headingVisible = true;
     QString m_birthplaceSummary;

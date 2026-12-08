@@ -4388,10 +4388,6 @@
         <translation>%1 · %2 人</translation>
     </message>
     <message>
-        <source>冲绳插图</source>
-        <translation>沖繩插圖</translation>
-    </message>
-    <message>
         <source>%1 人</source>
         <translation>%1 人</translation>
     </message>

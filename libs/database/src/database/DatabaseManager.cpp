@@ -2,17 +2,117 @@
 
 #include "database/DatabaseBackupService.h"
 #include "database/SchemaManager.h"
+#include "database/SqlScriptRunner.h"
 
 #include <QDateTime>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QRegularExpression>
+#include <QTemporaryFile>
+
+static void initializePeopleSeedResources()
+{
+    Q_INIT_RESOURCE(initial_people);
+}
 
 namespace darkeye {
+namespace {
+
+bool seedError(QString *errorMessage, const QString &message)
+{
+    if (errorMessage)
+        *errorMessage = message;
+    return false;
+}
+
+bool copySeedImages(const QString &category, const QString &destination, QString *errorMessage)
+{
+    const QDir source(QStringLiteral(":/initial-people/") + category);
+    const QStringList images = source.entryList(QDir::Files);
+    if (images.isEmpty())
+        return true;
+    if (!QDir().mkpath(destination))
+        return seedError(errorMessage, QStringLiteral("无法创建演员头像目录：%1").arg(destination));
+
+    for (const QString &image : images) {
+        const QString target = QDir(destination).filePath(image);
+        QFile bundled(source.filePath(image));
+        if (!bundled.open(QIODevice::ReadOnly))
+            return seedError(errorMessage, QStringLiteral("无法读取内置头像：%1").arg(image));
+        const QByteArray contents = bundled.readAll();
+        if (bundled.error() != QFileDevice::NoError)
+            return seedError(errorMessage, QStringLiteral("无法读取内置头像：%1").arg(image));
+
+        QFile existing(target);
+        if (existing.exists()) {
+            if (existing.open(QIODevice::ReadOnly) && existing.readAll() == contents)
+                continue;
+            return seedError(errorMessage, QStringLiteral("演员头像文件已存在且内容不同：%1").arg(target));
+        }
+
+        QTemporaryFile staged(QDir(destination).filePath(QStringLiteral(".seed-image-XXXXXX")));
+        if (!staged.open() || staged.write(contents) != contents.size() || !staged.flush())
+            return seedError(errorMessage, QStringLiteral("无法写入演员头像：%1").arg(target));
+        const QString stagedPath = staged.fileName();
+        staged.close();
+        if (!QFile::rename(stagedPath, target))
+            return seedError(errorMessage, QStringLiteral("无法保存演员头像：%1").arg(target));
+    }
+    return true;
+}
+
+bool createSeededPublicDatabase(const settings::Paths &paths, const QString &databasePath,
+                                QString *errorMessage)
+{
+    static const bool resourcesReady = [] {
+        initializePeopleSeedResources();
+        return true;
+    }();
+    Q_UNUSED(resourcesReady);
+    const auto sql = SqlScriptRunner::readResource(
+        QStringLiteral(":/initial-people/Init-people.sql"), errorMessage);
+    if (!sql)
+        return false;
+    if (sql->trimmed().isEmpty())
+        return true;
+
+    const QDir directory = QFileInfo(databasePath).absoluteDir();
+    if (!QDir().mkpath(directory.absolutePath()))
+        return seedError(errorMessage, QStringLiteral("无法创建数据库目录：%1").arg(directory.absolutePath()));
+
+    // Publish the database only after the seed and its referenced images are ready.
+    QTemporaryFile staged(directory.filePath(QStringLiteral(".public-seed-XXXXXX")));
+    if (!staged.open())
+        return seedError(errorMessage, QStringLiteral("无法创建临时公库：%1").arg(staged.errorString()));
+    const QString stagedPath = staged.fileName();
+    staged.close();
+
+    SqliteConnection connection;
+    if (!connection.open(stagedPath, false, errorMessage)
+        || !SqlScriptRunner::execute(connection.database(), QStringLiteral("PRAGMA journal_mode=DELETE"), errorMessage)
+        || !SchemaManager::initializeEmptyDatabase(connection, DatabaseKind::Public, errorMessage)
+        || !SqlScriptRunner::execute(connection.database(), *sql, errorMessage))
+        return false;
+    connection.close();
+
+    if (!copySeedImages(QStringLiteral("actressimages"), paths.actressImageDirectory(), errorMessage)
+        || !copySeedImages(QStringLiteral("actorimages"), paths.actorImageDirectory(), errorMessage))
+        return false;
+
+    if (!QFile::rename(stagedPath, databasePath))
+        return seedError(errorMessage, QStringLiteral("无法保存初始化后的公库：%1").arg(databasePath));
+    return true;
+}
+
+} // namespace
 
 bool DatabaseManager::initialize(const settings::Paths &paths, QString *errorMessage)
 {
-    if (!prepareDatabase(m_publicConnection, paths.publicDatabase(),
+    const QString publicPath = paths.publicDatabase();
+    if (!QFileInfo::exists(publicPath) && !createSeededPublicDatabase(paths, publicPath, errorMessage))
+        return false;
+    if (!prepareDatabase(m_publicConnection, publicPath,
                          paths.publicBackupDirectory(), DatabaseKind::Public,
                          errorMessage)) {
         return false;

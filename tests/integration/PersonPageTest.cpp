@@ -1959,7 +1959,7 @@ void PersonPageTest::detailAndEditorCompletePersonRoundTrip()
     }
     QVERIFY(cup != nullptr);
     QVERIFY(!cup->isEditable());
-    QCOMPARE(cup->count(), 13);
+    QCOMPARE(cup->count(), 17);
     for (int index = 0; index < cup->count(); ++index)
         QCOMPARE(cup->itemText(index), QString(QChar('A' + index)));
     QJsonObject alias;
@@ -1974,7 +1974,7 @@ void PersonPageTest::detailAndEditorCompletePersonRoundTrip()
     captureData.insert(QStringLiteral("胸围"), 88);
     captureData.insert(QStringLiteral("腰围"), 57);
     captureData.insert(QStringLiteral("臀围"), 86);
-    captureData.insert(QStringLiteral("罩杯"), QStringLiteral("F"));
+    captureData.insert(QStringLiteral("罩杯"), QStringLiteral("Q"));
     captureData.insert(QStringLiteral("出生日期"), QStringLiteral("2000-01-02"));
     captureData.insert(QStringLiteral("出身地"), QStringLiteral(" 東京都 "));
     captureData.insert(QStringLiteral("出道日期"), QStringLiteral("2020-03-04"));
@@ -1987,7 +1987,7 @@ void PersonPageTest::detailAndEditorCompletePersonRoundTrip()
     capture.insert(QStringLiteral("data"), captureData);
     QString captureError;
     QVERIFY2(editor.applyCapture(capture, &captureError), qPrintable(captureError));
-    QCOMPARE(cup->currentText(), QStringLiteral("F"));
+    QCOMPARE(cup->currentText(), QStringLiteral("Q"));
     QSpinBox *capturedHeight = nullptr;
     QLineEdit *capturedMinnano = nullptr;
     QLineEdit *birthplace = nullptr;
@@ -2053,13 +2053,13 @@ void PersonPageTest::detailAndEditorCompletePersonRoundTrip()
     QVERIFY(save != nullptr);
     QVERIFY(!save->isEnabled());
     const QString originalCup = cup->currentText();
-    cup->setCurrentText(QStringLiteral("M"));
+    cup->setCurrentText(QStringLiteral("Q"));
     QVERIFY(save->isEnabled());
     QVERIFY(cup->property("personModified").toBool());
     cup->setCurrentIndex(cup->findText(originalCup));
     QVERIFY(!save->isEnabled());
     QVERIFY(!cup->property("personModified").toBool());
-    cup->setCurrentText(QStringLiteral("M"));
+    cup->setCurrentText(QStringLiteral("Q"));
     nameTable->item(0, 0)->setText(QStringLiteral("修改后姓名"));
     QVERIFY(save->isEnabled());
     addName->click();
@@ -2087,8 +2087,8 @@ void PersonPageTest::detailAndEditorCompletePersonRoundTrip()
     QCOMPARE(saved->notes, QStringLiteral("修改后的备注"));
     QCOMPARE(saved->birthplace, QStringLiteral("大阪府"));
     QCOMPARE(birthplace->text(), saved->birthplace);
-    QCOMPARE(saved->cup, QStringLiteral("M"));
-    QCOMPARE(cup->currentText(), QStringLiteral("M"));
+    QCOMPARE(saved->cup, QStringLiteral("Q"));
+    QCOMPARE(cup->currentText(), QStringLiteral("Q"));
     QVERIFY(cup->styleSheet().isEmpty());
     QCOMPARE(saved->imagePath, QStringLiteral("%1-旧艺名.jpg").arg(*actressId));
     const QString storedImage = QDir(imageDirectory).filePath(saved->imagePath);

@@ -37,33 +37,67 @@ protected:
         painter.drawPath(glyph);
     }
 };
+}
 
-class OutlineResizeHandle final : public QFrame {
+class MarkdownEditorWidget::OutlineResizeHandle final : public QWidget {
 public:
-    using QFrame::QFrame;
+    using QWidget::QWidget;
     std::function<void(int)> resizeOutline;
+    QColor background, line, hover, pressed;
 
 protected:
+    bool event(QEvent *event) override
+    {
+        if (event->type() == QEvent::UngrabMouse || event->type() == QEvent::EnabledChange)
+            dragging = false;
+        if (event->type() == QEvent::Enter || event->type() == QEvent::Leave ||
+            event->type() == QEvent::UngrabMouse || event->type() == QEvent::EnabledChange)
+            update();
+        return QWidget::event(event);
+    }
+
+    void paintEvent(QPaintEvent *) override
+    {
+        QPainter painter(this);
+        painter.fillRect(rect(), background.isValid() ? background : palette().color(QPalette::Base));
+        QColor color = line.isValid() ? line : palette().color(QPalette::Mid);
+        if (dragging)
+            color = pressed.isValid() ? pressed : palette().color(QPalette::Highlight);
+        else if (isEnabled() && underMouse())
+            color = hover.isValid() ? hover : palette().color(QPalette::Highlight);
+        painter.fillRect(rect().center().x(), 0, 1, height(), color);
+    }
+
     void mousePressEvent(QMouseEvent *event) override
     {
         if (event->button() != Qt::LeftButton) return;
         startX = event->globalPosition().x();
         startWidth = parentWidget()->width();
+        dragging = true;
+        update();
         event->accept();
     }
 
     void mouseMoveEvent(QMouseEvent *event) override
     {
-        if (!(event->buttons() & Qt::LeftButton)) return;
+        if (!dragging) return;
         resizeOutline(startWidth + qRound(startX - event->globalPosition().x()));
         event->accept();
     }
 
+    void mouseReleaseEvent(QMouseEvent *event) override
+    {
+        if (event->button() != Qt::LeftButton) return;
+        dragging = false;
+        update();
+        event->accept();
+    }
+
 private:
+    bool dragging = false;
     qreal startX = 0;
     int startWidth = 0;
 };
-}
 
 MarkdownEditorWidget::MarkdownEditorWidget(QWidget *parent):QWidget(parent){
     auto *layout=new QHBoxLayout(this);layout->setContentsMargins(0,0,0,0);layout->setSpacing(0);layout->addWidget(pages,1);
@@ -251,12 +285,11 @@ void MarkdownEditorWidget::enableOutline()
     if (outline) return;
 
     const QString title = QCoreApplication::translate("MdEdit", "目录");
-    constexpr int collapsedWidth = 37;
+    constexpr int collapsedWidth = 36;
     auto *panel = new QWidget(this);
     panel->setObjectName("markdownOutlinePanel");
     panel->setStyleSheet(R"(
-        #markdownOutlinePanel { background: palette(base); border-left: 1px solid palette(mid); }
-        #markdownOutlineResizeHandle:enabled:hover { background: palette(highlight); }
+        #markdownOutlinePanel { background: palette(base); }
         #markdownOutlineToggle { background: transparent; border: 1px solid transparent; border-radius: 5px; }
         #markdownOutlineToggle:hover, #markdownOutlineToggle:pressed { background: palette(alternate-base); }
         #markdownOutlineToggle:focus { border-color: palette(highlight); }
@@ -268,9 +301,9 @@ void MarkdownEditorWidget::enableOutline()
     auto *panelRow = new QHBoxLayout(panel);
     panelRow->setContentsMargins(0, 0, 0, 0);
     panelRow->setSpacing(0);
-    auto *resizeHandle = new OutlineResizeHandle(panel);
+    auto *resizeHandle = outlineResizeHandle = new OutlineResizeHandle(panel);
     resizeHandle->setObjectName("markdownOutlineResizeHandle");
-    resizeHandle->setFixedWidth(6);
+    resizeHandle->setFixedWidth(5);
     resizeHandle->setCursor(Qt::SplitHCursor);
     panelRow->addWidget(resizeHandle);
     auto *panelLayout = new QVBoxLayout;
@@ -383,6 +416,17 @@ void MarkdownEditorWidget::enableOutline()
     connect(editor, &QPlainTextEdit::textChanged, this, [this] { outlineTimer.start(); });
     connect(&outlineTimer, &QTimer::timeout, this, &MarkdownEditorWidget::refreshOutline);
     refreshOutline();
+}
+
+void MarkdownEditorWidget::setOutlineDividerColors(const QColor &background, const QColor &line,
+                                                  const QColor &hover, const QColor &pressed)
+{
+    if (!outlineResizeHandle) return;
+    outlineResizeHandle->background = background;
+    outlineResizeHandle->line = line;
+    outlineResizeHandle->hover = hover;
+    outlineResizeHandle->pressed = pressed;
+    outlineResizeHandle->update();
 }
 
 void MarkdownEditorWidget::refreshOutline()

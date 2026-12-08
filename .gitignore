@@ -11,6 +11,9 @@
 /install_manifest.txt
 /compile_commands.json
 
+
+/resources/people-seed/
+
 # Visual Studio and VS Code
 /.vs/
 /.idea/

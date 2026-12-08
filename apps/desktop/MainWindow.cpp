@@ -644,7 +644,7 @@ void MainWindow::buildUi()
     registerPage(QCoreApplication::translate("Darkeye", "女演员"), QStringLiteral("actress"), QStringLiteral("venus"));
     registerPage(QCoreApplication::translate("Darkeye", "男演员"), QStringLiteral("actor"), QStringLiteral("mars"));
     registerPage(QCoreApplication::translate("Darkeye", "统计"), QStringLiteral("chart"), QStringLiteral("chart_line"));
-    registerPage(QCoreApplication::translate("Darkeye", "出身地分布"), actressBirthplaceRoute, {});
+    registerPage(QCoreApplication::translate("Darkeye", "出身地分布"), actressBirthplaceRoute, QStringLiteral("map_pin"));
     registerPage(QCoreApplication::translate("Darkeye", "暗黑界知识库"), QStringLiteral("av"), QStringLiteral("book_open_text"));
     registerPage(QCoreApplication::translate("Darkeye", "帮助"), QStringLiteral("help"), {});
     registerPage(QCoreApplication::translate("Darkeye", "采集任务"), QStringLiteral("inbox"), QStringLiteral("list_todo"));

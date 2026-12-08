@@ -439,7 +439,7 @@ void PersonInfoPanel::rebuildRadar(const PersonDetails &details)
         {QStringLiteral("J"), 32.5}, {QStringLiteral("K"), 35.0},
         {QStringLiteral("L"), 37.5}, {QStringLiteral("M"), 40.0},
         {QStringLiteral("N"), 42.5}, {QStringLiteral("O"), 45.0},
-        {QStringLiteral("P"), 47.5}};
+        {QStringLiteral("P"), 47.5}, {QStringLiteral("Q"), 50.0}};
     QList<double> bustRatios;
     for (const auto &item : details.bodyReference)
     {

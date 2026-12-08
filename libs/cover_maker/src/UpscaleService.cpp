@@ -24,7 +24,8 @@ bool supportsLocalStart(const QUrl &endpoint)
 {
     const auto host = endpoint.host().toLower();
     return endpoint.scheme() == QStringLiteral("http") && UpscaleClient::validEndpoint(endpoint)
-        && (host == QStringLiteral("localhost") || host == QStringLiteral("127.0.0.1")
+        && (host == QStringLiteral("localhost") || host == QStringLiteral("127.0.0.0")
+            || host == QStringLiteral("127.0.0.1")
             || host == QStringLiteral("::1"));
 }
 }

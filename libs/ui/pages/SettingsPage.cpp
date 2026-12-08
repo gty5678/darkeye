@@ -1232,6 +1232,7 @@ void CrawlerSettingsPage::lazyLoad()
     m_collectorExecutable = new DesignLineEdit(this);
     m_collectorExecutable->setText(values.collectorExecutable);
     m_collectorExecutable->setPlaceholderText(QCoreApplication::translate("Darkeye", "可选：信息补充器的可执行文件"));
+    m_collectorExecutable->setToolTip(QCoreApplication::translate("Darkeye", "相对路径以 DarkEye 主程序所在目录为基准。"));
     m_collectorExecutable->setClearButtonEnabled(true);
     auto *collectorRow = new QHBoxLayout;
     collectorRow->addWidget(m_collectorExecutable, 1);

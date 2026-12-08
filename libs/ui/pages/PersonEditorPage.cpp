@@ -999,7 +999,8 @@ void PersonEditorPage::ensureKindFields(PersonKind kind)
                          QStringLiteral("D"), QStringLiteral("E"), QStringLiteral("F"),
                          QStringLiteral("G"), QStringLiteral("H"), QStringLiteral("I"),
                          QStringLiteral("J"), QStringLiteral("K"), QStringLiteral("L"),
-                         QStringLiteral("M")});
+                         QStringLiteral("M"), QStringLiteral("N"), QStringLiteral("O"),
+                         QStringLiteral("P"), QStringLiteral("Q")});
         m_cup->setCurrentIndex(-1);
         m_debutDate = new DesignLineEdit(m_kindFields);
         m_debutDate->setProperty("testId", QStringLiteral("PersonDebutDateInput"));

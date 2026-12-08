@@ -5,6 +5,7 @@
 #include "editor/markdown_editor_widget.h"
 #include "editor/project_file_tree.h"
 #include "settings/Settings.h"
+#include "ui/layouts/myads/DockTheme.h"
 #include "ui/layouts/myads/PaneWidget.h"
 #include "ui/layouts/myads/ThemeAdapter.h"
 #include "ui/layouts/myads/WorkspaceWidget.h"
@@ -559,10 +560,28 @@ void AvPageTest::followsDarkeyeThemeWhileEditing()
     QVERIFY(editor->document()->isModified());
     const QString edited = editor->markdown();
 
+    auto *divider = editor->findChild<QWidget *>(QStringLiteral("markdownOutlineResizeHandle"));
+    QVERIFY(divider);
+    const auto checkDivider = [&] {
+        const auto theme = darkeye::myads::dockThemeFromTokens(themes.currentTokens());
+        const QImage rendered = divider->grab().toImage();
+        QVERIFY(!rendered.isNull());
+        QImage expectedLine(1, 1, QImage::Format_RGB32);
+        expectedLine.fill(theme.background);
+        {
+            QPainter painter(&expectedLine);
+            painter.fillRect(expectedLine.rect(), theme.splitterLine());
+        }
+        QCOMPARE(rendered.pixelColor(0, rendered.height() / 2), theme.background);
+        QCOMPARE(rendered.pixelColor(rendered.width() / 2, rendered.height() / 2),
+                 expectedLine.pixelColor(0, 0));
+    };
+    checkDivider();
     const QColor lightBase = live->palette().color(QPalette::Base);
     QCOMPARE(lightBase, QColor(themes.currentTokens().inputBackground));
     const QColor lightLink = live->document()->find(QStringLiteral("Reference")).charFormat().foreground().color();
     QVERIFY(themes.setTheme(darkeye::ThemeId::Dark));
+    checkDivider();
     const auto dark = themes.currentTokens();
     QCOMPARE(page.palette().color(QPalette::Window), QColor(dark.pageBackground));
     QCOMPARE(live->palette().color(QPalette::Base), QColor(dark.inputBackground));

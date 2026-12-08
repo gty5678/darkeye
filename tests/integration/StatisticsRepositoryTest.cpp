@@ -68,8 +68,11 @@ void StatisticsRepositoryTest::birthplaceMapCountsAndListsActressesByPrefecture(
     QVERIFY(chart->accessibleDescription().contains(QStringLiteral("已定位 3 / 6 人 · 未填写 2 · 其他或未识别 1")));
     QCoreApplication::processEvents();
 
-    // A point on Okinawa's main island in the lower-right inset at this page width.
-    const QPoint island(chart->width() - 99, chart->height() - 141);
+    // Project a point on Okinawa's main island from the nationwide GeoJSON bounds.
+    const QRectF viewport = QRectF(chart->rect()).adjusted(20, 12, -20, -90);
+    const QRectF japan(QPointF(122.93826 * .8, -45.55682), QPointF(153.98607 * .8, -24.04588));
+    const qreal scale = qMin(viewport.width() / japan.width(), viewport.height() / japan.height());
+    const QPoint island = (viewport.center() + (QPointF(127.91 * .8, -26.49) - japan.center()) * scale).toPoint();
     const auto wheelAt = [chart, island](int delta) {
         QWheelEvent event(island, chart->mapToGlobal(island), {}, {0, delta},
                           Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);

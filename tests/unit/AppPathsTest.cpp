@@ -55,6 +55,11 @@ void AppPathsTest::usesPortableLayoutByDefault()
     QCOMPARE(QDir::fromNativeSeparators(paths.fanartDirectory()),
              QDir(applicationDirectory).filePath(QStringLiteral("data/public/fanart")));
     const darkeye::CrawlerSettings crawler = darkeye::settings::crawler(paths.settingsFile());
+#ifdef Q_OS_WIN
+    QCOMPARE(crawler.collectorExecutable, QStringLiteral("mosaic.exe"));
+#elif defined(Q_OS_MACOS)
+    QCOMPARE(crawler.collectorExecutable, QStringLiteral("mosaic"));
+#endif
     QCOMPARE(crawler.coverFetchApiUrl, QUrl(QStringLiteral("http://127.0.0.1:56790/api/v1/image")));
     QCOMPARE(crawler.workApiBaseUrl, QUrl(QStringLiteral("http://127.0.0.1:56790/api/v1/work")));
     QCOMPARE(crawler.actressApiBaseUrl,
@@ -584,6 +589,7 @@ void AppPathsTest::readsAndWritesTypedSettings()
 
     darkeye::CrawlerSettings crawler = darkeye::settings::crawler(settingsFile);
     crawler.workApiBaseUrl = QUrl(QStringLiteral("http://127.0.0.1:61234/work"));
+    crawler.collectorExecutable = QStringLiteral("tools/custom-collector");
     crawler.autoStartCollector = true;
     crawler.webDav.remoteRoot = QStringLiteral("/darkeye/backups/");
     crawler.webDav.timeoutSeconds = 30;
@@ -591,6 +597,7 @@ void AppPathsTest::readsAndWritesTypedSettings()
     const darkeye::CrawlerSettings loadedCrawler = darkeye::settings::crawler(settingsFile);
     QCOMPARE(loadedCrawler.workApiBaseUrl,
              QUrl(QStringLiteral("http://127.0.0.1:61234/work")));
+    QCOMPARE(loadedCrawler.collectorExecutable, crawler.collectorExecutable);
     QVERIFY(loadedCrawler.autoStartCollector);
     QCOMPARE(loadedCrawler.webDav.remoteRoot, QStringLiteral("/darkeye/backups"));
     QCOMPARE(loadedCrawler.webDav.timeoutSeconds, 30);

@@ -7,6 +7,16 @@ qt_add_library(darkeye_database STATIC
     "${PROJECT_SOURCE_DIR}/resources/database_sql.qrc"
 )
 add_library(darkeye::database ALIAS darkeye_database)
+
+set(people_seed_directory "${PROJECT_SOURCE_DIR}/resources/people-seed")
+file(GLOB people_seed_images LIST_DIRECTORIES false CONFIGURE_DEPENDS
+    "${people_seed_directory}/actressimages/seed-*"
+    "${people_seed_directory}/actorimages/seed-*")
+qt_add_resources(darkeye_database "initial_people"
+    PREFIX "/initial-people"
+    BASE "${people_seed_directory}"
+    FILES "${people_seed_directory}/Init-people.sql" ${people_seed_images})
+
 target_include_directories(darkeye_database PUBLIC
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>"
 )

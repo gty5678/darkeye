@@ -59,6 +59,7 @@
         <file alias="list_plus.svg">icons/list_plus.svg</file>
         <file alias="list_todo.svg">icons/list_todo.svg</file>
         <file alias="list_x.svg">icons/list_x.svg</file>
+        <file alias="map_pin.svg">icons/map_pin.svg</file>
         <file alias="love_off.svg">icons/love_off.svg</file>
         <file alias="love_on.svg">icons/love_on.svg</file>
         <file alias="mars.svg">icons/mars.svg</file>

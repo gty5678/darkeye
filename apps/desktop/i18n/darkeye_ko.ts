@@ -4388,10 +4388,6 @@
         <translation>%1 · %2명</translation>
     </message>
     <message>
-        <source>冲绳插图</source>
-        <translation>오키나와 삽입 지도</translation>
-    </message>
-    <message>
         <source>%1 人</source>
         <translation>%1명</translation>
     </message>

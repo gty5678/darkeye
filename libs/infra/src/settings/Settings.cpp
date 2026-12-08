@@ -273,16 +273,15 @@ CrawlerSettings crawler(QString settingsFile)
                       settings.topActressesApiUrl.toString())
             .toString(),
         settings.topActressesApiUrl));
-    const QString bundledCollector = bundledCollectorPath();
     const QString configuredCollector =
         m_store.value(QStringLiteral("Crawler/CollectorExe")).toString().trimmed();
     const bool useBundledCollector =
         configuredCollector.isEmpty() || configuredCollector == bundledCollectorName()
         || configuredCollector == bundledCollectorName(true);
-    settings.collectorExecutable = useBundledCollector ? bundledCollector : configuredCollector;
+    settings.collectorExecutable = useBundledCollector ? bundledCollectorName() : configuredCollector;
     settings.autoStartCollector =
         m_store.value(QStringLiteral("Crawler/AutoStartCollector"),
-                      useBundledCollector && !bundledCollector.isEmpty())
+                      useBundledCollector && !bundledCollectorPath().isEmpty())
             .toBool();
     settings.unfinishedSerials = readUnfinishedSerials(
         m_store.value(QStringLiteral("Inbox/UnfinishedSerials")).toString());

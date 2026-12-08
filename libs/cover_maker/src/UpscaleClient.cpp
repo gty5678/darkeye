@@ -29,7 +29,7 @@ QString UpscaleClient::configuredUrl()
 {
     return sessionUrl ? *sessionUrl
         : qEnvironmentVariable("DARKEYE_SR_URL", QSettings().value(
-            urlSetting, QStringLiteral("http://127.0.0.1:8443/v1/upscale")).toString());
+            urlSetting, QStringLiteral("http://127.0.0.0:8443/v1/upscale")).toString());
 }
 
 void UpscaleClient::setConfiguredUrl(const QString &url)

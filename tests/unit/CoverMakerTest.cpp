@@ -358,6 +358,7 @@ private slots:
     }
     void upscaleCancellationAndEndpoint() {
         QVERIFY(UpscaleClient::validEndpoint(QUrl("https://example.com/v1/upscale")));
+        QVERIFY(UpscaleClient::validEndpoint(QUrl("http://127.0.0.0:8443/v1/upscale")));
         QVERIFY(UpscaleClient::validEndpoint(QUrl("http://192.168.8.119:8843/v1/upscale")));
         QVERIFY(UpscaleClient::validEndpoint(QUrl("http://10.0.0.5/v1/upscale")));
         QVERIFY(UpscaleClient::validEndpoint(QUrl("http://172.31.0.5/v1/upscale")));

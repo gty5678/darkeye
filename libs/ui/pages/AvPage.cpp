@@ -420,6 +420,7 @@ void AvPage::applyTheme()
     // MdEdit uses the Button role for code block backgrounds.
     themed.setColor(QPalette::Button, pageBackground);
     m_editor->setThemePalette(themed);
+    m_editor->setOutlineDividerColors(dockTheme.background, line, dockTheme.primary, dockTheme.primaryHover);
 }
 
 QString AvPage::resolveWikiDirectory() const

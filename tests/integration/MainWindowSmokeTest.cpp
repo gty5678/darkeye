@@ -1366,22 +1366,22 @@ void MainWindowSmokeTest::interfaceLanguageIsPackagedAndSaved()
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     const QString settingsFile = directory.filePath(QStringLiteral("settings.ini"));
-    QCOMPARE(darkeye::settings::app(settingsFile).interfaceLanguage, QStringLiteral("zh_CN"));
+    QCOMPARE(darkeye::settings::app(settingsFile).interfaceLanguage, QStringLiteral("zh_TW"));
     QSettings(settingsFile, QSettings::IniFormat)
         .setValue(QStringLiteral("App/InterfaceLanguage"), QStringLiteral("system"));
-    QCOMPARE(darkeye::settings::app(settingsFile).interfaceLanguage, QStringLiteral("zh_CN"));
+    QCOMPARE(darkeye::settings::app(settingsFile).interfaceLanguage, QStringLiteral("zh_TW"));
     darkeye::ThemeService themes(*qApp);
     darkeye::CommonSettingsPage page(themes, nullptr, settingsFile);
     page.initialize();
     auto *selector = page.findChild<QComboBox *>(QStringLiteral("interfaceLanguageSelector"));
     QVERIFY(selector);
-    QCOMPARE(selector->currentData().toString(), QStringLiteral("zh_CN"));
+    QCOMPARE(selector->currentData().toString(), QStringLiteral("zh_TW"));
     QCOMPARE(selector->findData(QStringLiteral("system")), -1);
 
     const QList<QPair<QString, QString>> languages{
+        {QStringLiteral("zh_CN"), {}},
         {QStringLiteral("zh_TW"), QStringLiteral("介面語言")},
         {QStringLiteral("ja"), QStringLiteral("表示言語")},
-        {QStringLiteral("zh_CN"), {}},
         {QStringLiteral("ko"), QStringLiteral("인터페이스 언어")},
     };
     QCOMPARE(selector->count(), languages.size());
@@ -3642,7 +3642,7 @@ void MainWindowSmokeTest::navigationBarOpensPages()
     }
     const QStringList pageRoutes{
         QStringLiteral("home"), QStringLiteral("mutiwork"), QStringLiteral("shelf"),
-        QStringLiteral("actress"), QStringLiteral("actor"), QStringLiteral("chart"),
+        QStringLiteral("actress"), QStringLiteral("actor"), QStringLiteral("chart"), QStringLiteral("actress_birthplace"),
         QStringLiteral("av"), QStringLiteral("inbox"),
         QStringLiteral("actress_detail"),
         darkeye::WorkspaceSearch::independentActressCommand,
@@ -3853,6 +3853,14 @@ void MainWindowSmokeTest::navigationBarOpensPages()
     QVERIFY(help->mapTo(bar, QPoint()).y() < settingsButton->mapTo(bar, QPoint()).y());
     QTest::mouseClick(help, Qt::LeftButton);
     QTRY_COMPARE(workspace->activePane()->currentContentId(), QStringLiteral("help"));
+    const auto birthplaceRoute = QStringLiteral("actress_birthplace");
+    auto *birthplaceButton = buttons.value(birthplaceRoute);
+    scroll->ensureWidgetVisible(birthplaceButton, 0, 0);
+    QTest::mouseClick(birthplaceButton, Qt::LeftButton);
+    auto *birthplacePane = workspace->findPaneByContentId(birthplaceRoute);
+    QVERIFY(birthplacePane);
+    QCOMPARE(birthplacePane->currentContentId(), birthplaceRoute);
+    QVERIFY(qobject_cast<darkeye::ActressBirthplacePage *>(birthplacePane->contentWidget(birthplaceRoute)));
 }
 
 void MainWindowSmokeTest::navigationBarSettingsRememberVisibility()

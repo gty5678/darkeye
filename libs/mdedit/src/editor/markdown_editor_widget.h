@@ -20,6 +20,8 @@ class MarkdownEditorWidget : public QWidget {
     QTimer timer;
     QTimer outlineTimer;
     QTreeWidget *outline=nullptr;
+    class OutlineResizeHandle;
+    OutlineResizeHandle *outlineResizeHandle=nullptr;
     int outlineWidth=216;
     void refreshOutline();
     QUrl baseUrl;
@@ -55,6 +57,8 @@ public:
     void setBaseUrl(const QUrl &url);
     void setThemePalette(const QPalette &palette);
     void enableOutline();
+    void setOutlineDividerColors(const QColor &background, const QColor &line,
+                                 const QColor &hover, const QColor &pressed);
     void setProjectRoot(const QString &root);
     QStringList wikiLinkCandidates(const QString &target) const;
     bool registerWikiLinkProvider(const QString &prefix,WikiLinkProvider provider);

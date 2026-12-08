@@ -15,7 +15,7 @@ struct AppSettings final
         bool checkAndNotify = false;
     };
 
-    QString interfaceLanguage = QStringLiteral("zh_CN");
+    QString interfaceLanguage = QStringLiteral("zh_TW");
     QString themeId = QStringLiteral("LIGHT");
     QString customPrimary;
     QString customPrimaryOklch;

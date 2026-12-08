@@ -119,7 +119,7 @@ uv run python tools/package.py --skip-build --build-dir build/windows-msvc-relea
 uv run python tools/package.py --skip-build --build-dir build/macos-arm64-release-tests
 ```
 
-`--test` 会在打包前构建和运行全套测试，失败时停止打包。`--skip-build` 明确跳过构建和测试，适合在独立验证通过后使用。两者不能同时使用。
+`--test` 会在打包前构建并运行 DarkEye 测试和 Mosaic 协议冒烟测试，失败时停止打包。`--skip-build` 复用已验证的 DarkEye 构建。两者不能同时使用。打包始终从 `apps/mosaic` 独立构建 Mosaic，并将生成的 `mosaic.exe` 或 `mosaic` 放在 DarkEye 主程序旁。
 
 - `--format portable|installer|both`：默认 both。
 - `--destination out/某目录/Darkeye-版本-平台-架构`：隔离发布暂存目录与产物。

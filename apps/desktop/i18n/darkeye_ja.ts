@@ -5297,6 +5297,14 @@
         <translation>フォルダーを追加…</translation>
     </message>
     <message>
+        <source>在文件管理器中显示</source>
+        <translation>ファイルマネージャーに表示</translation>
+    </message>
+    <message>
+        <source>无法打开文件位置</source>
+        <translation>ファイルの場所を開けません</translation>
+    </message>
+    <message>
         <source>重命名…</source>
         <translation>名前を変更…</translation>
     </message>

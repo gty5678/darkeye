@@ -5297,6 +5297,14 @@
         <translation>添加資料夾…</translation>
     </message>
     <message>
+        <source>在文件管理器中显示</source>
+        <translation>在檔案管理員中顯示</translation>
+    </message>
+    <message>
+        <source>无法打开文件位置</source>
+        <translation>無法開啟檔案位置</translation>
+    </message>
+    <message>
         <source>重命名…</source>
         <translation>重命名…</translation>
     </message>

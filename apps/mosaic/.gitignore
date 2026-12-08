@@ -1,0 +1,54 @@
+# CMake, Ninja and vcpkg
+/build/
+/out/
+/cmake-build-*/
+/vcpkg_installed/
+/CMakeUserPresets.json
+/CMakeCache.txt
+/CMakeFiles/
+/cmake_install.cmake
+/install_manifest.txt
+/compile_commands.json
+/build.ninja
+/rules.ninja
+/.ninja_deps
+/.ninja_log
+/Testing/
+
+# Native binaries and debugger output
+*.o
+*.obj
+*.a
+*.lib
+*.so
+*.so.*
+*.dylib
+*.dll
+*.exe
+*.pdb
+*.ilk
+*.dSYM/
+*.dmp
+
+# Local IDE state
+/.vs/
+*.suo
+*.vcxproj.user
+/.vscode/*
+!/.vscode/extensions.json
+!/.vscode/launch.json
+!/.vscode/tasks.json
+/.cache/
+
+# Python smoke test and local environment
+__pycache__/
+*.pyc
+/.venv/
+/.env
+/.env.*
+!/.env.example
+
+# OS files
+.DS_Store
+Thumbs.db
+Desktop.ini

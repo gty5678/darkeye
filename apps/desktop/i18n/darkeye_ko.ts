@@ -5297,6 +5297,14 @@
         <translation>폴더 추가…</translation>
     </message>
     <message>
+        <source>在文件管理器中显示</source>
+        <translation>파일 관리자에서 표시</translation>
+    </message>
+    <message>
+        <source>无法打开文件位置</source>
+        <translation>파일 위치를 열 수 없음</translation>
+    </message>
+    <message>
         <source>重命名…</source>
         <translation>이름 변경…</translation>
     </message>

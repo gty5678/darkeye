@@ -17,7 +17,7 @@ import sys
 import tempfile
 import time
 
-from build import PROJECT_ROOT, build_project, run
+from build import PROJECT_ROOT, build_project, clean_build_directory, run
 
 
 EXCLUDED_RUNTIME_FILES = (
@@ -38,6 +38,12 @@ EXCLUDED_RUNTIME_FILES = (
     "plugins/sqldrivers/qsqlpsql.dll",
 )
 EXCLUDED_RUNTIME_DIRECTORIES = ("plugins/qmltooling",)
+FFMPEG_RUNTIME_NAME = re.compile(
+    r"(?:lib)?ffmpegmediaplugind?\.(?:dll|dylib)"
+    r"|(?:lib)?(?:avcodec|avdevice|avfilter|avformat|avutil|postproc|swresample|swscale)"
+    r"(?:-\d+)?(?:\.\d+)*\.(?:dll|dylib)",
+    re.IGNORECASE,
+)
 
 
 def create_macos_dmg(command, env, dry_run=False):
@@ -116,6 +122,17 @@ def remove_unused_runtime(destination, dry_run=False):
         print(f"移除安装后的 QML 类型元数据：{destination / 'qml'}/**/*.qmltypes")
 
 
+def remove_ffmpeg_runtime(payload, dry_run=False):
+    """QSoundEffect uses Qt Multimedia's core audio playback."""
+    payload = safe_output(payload)
+    for path in sorted(payload.rglob("*")):
+        if FFMPEG_RUNTIME_NAME.fullmatch(path.name) and (path.is_symlink() or path.is_file()):
+            safe_output(path.parent)
+            print(f"移除{'（预览）' if dry_run else ''}：{path}")
+            if not dry_run:
+                path.unlink()
+
+
 def find_seven_zip():
     for name in ("7zz", "7z", "7za"):
         executable = shutil.which(name)
@@ -167,7 +184,8 @@ def main():
     parser.add_argument("--build-dir", type=Path, help="Use a specific native build directory")
     parser.add_argument("--test", action="store_true", help="Build and run tests before packaging")
     parser.add_argument("--mac-sign-identity", help="Developer ID Application identity (otherwise ad-hoc)")
-    parser.add_argument("--skip-build", action="store_true", help="Use the existing Release build")
+    parser.add_argument("--skip-build", action="store_true",
+                        help="Reuse the DarkEye Release build and build Mosaic from source")
     parser.add_argument("--clean", action="store_true", help="Rebuild Release from scratch")
     args = parser.parse_args()
     return package_project(args)
@@ -182,6 +200,43 @@ def find_iscc(explicit=None):
         if path and Path(path).is_file():
             return str(Path(path).absolute())
     raise RuntimeError("找不到 Inno Setup 编译器，请安装 Inno Setup 或使用 --iscc 指定 ISCC.exe。")
+
+
+def install_mosaic(cmake, env, destination, system, args):
+    preset = "windows-x64-release" if system == "windows" else "macos-arm64-release"
+    source = PROJECT_ROOT / "apps/mosaic"
+    build_dir = PROJECT_ROOT / "build" / f"mosaic-{preset}"
+    if args.clean:
+        clean_build_directory(build_dir, args.dry_run)
+
+    configure = [cmake, "--preset", preset, "-S", str(source), "-B", str(build_dir)]
+    if system == "macos":
+        configure.extend([
+            "-DCMAKE_OSX_DEPLOYMENT_TARGET=14.4",
+            "-DMOSAIC_RUNTIME_DESTINATION=Darkeye.app/Contents/MacOS",
+            "-DMOSAIC_LICENSE_DESTINATION=Darkeye.app/Contents/Resources/licenses/mosaic",
+            "-DMOSAIC_EXTENSIONS_DESTINATION=Darkeye.app/Contents/Resources/extensions",
+        ])
+    if env.get("CMAKE_TOOLCHAIN_FILE"):
+        configure.append(f"-DCMAKE_TOOLCHAIN_FILE={env['CMAKE_TOOLCHAIN_FILE']}")
+    run(configure, env, args.dry_run)
+    run([cmake, "--build", str(build_dir), "--parallel"], env, args.dry_run)
+    if args.test:
+        executable = "mosaic.exe" if system == "windows" else "mosaic"
+        run([sys.executable, str(source / "tests/smoke.py"), str(build_dir / executable)],
+            env, args.dry_run)
+    run([cmake, "--install", str(build_dir), "--component", "mosaic-runtime",
+         "--prefix", str(destination)], env, args.dry_run)
+    executable_dir = destination
+    if system == "macos":
+        executable_dir = destination / "Darkeye.app/Contents/MacOS"
+        run([cmake, "-E", "create_symlink", "../Resources/extensions",
+             str(executable_dir / "extensions")], env, args.dry_run)
+    if not args.dry_run:
+        for browser in ("chrome_capture", "firefox_capture"):
+            manifest = executable_dir / "extensions" / browser / "manifest.json"
+            if not manifest.is_file():
+                raise RuntimeError(f"Missing browser extension manifest: {manifest}")
 
 
 def package_windows(args, on_build_time=None):
@@ -208,9 +263,11 @@ def package_windows(args, on_build_time=None):
         destination.mkdir(parents=True)
     run([cmake, "--install", str(build_dir), "--config", "Release",
          "--prefix", str(destination)], env, args.dry_run)
+    install_mosaic(cmake, env, destination, "windows", args)
     remove_unused_runtime(destination, dry_run=args.dry_run)
+    remove_ffmpeg_runtime(destination, args.dry_run)
     if not args.dry_run:
-        for relative in ("Darkeye.exe", "updater.exe", "mosaic-bridge.exe", "Qt6Core.dll", "Qt6Gui.dll",
+        for relative in ("Darkeye.exe", "updater.exe", "mosaic.exe", "Qt6Core.dll", "Qt6Gui.dll",
                          "Qt6Widgets.dll", "plugins/platforms/qwindows.dll",
                          "plugins/sqldrivers/qsqlite.dll", "LICENSE", "config/update.ini",
                          "docs/zh/usage.md"):
@@ -297,7 +354,7 @@ def validate_payload(destination, system):
     resources = destination / "Darkeye.app/Contents/Resources"
     executable = destination / "Darkeye.app/Contents/MacOS/Darkeye"
     plugins = destination / "Darkeye.app/Contents/PlugIns"
-    for required in (executable, executable.parent / "updater",
+    for required in (executable, executable.parent / "updater", executable.parent / "mosaic",
                      plugins / "platforms/libqcocoa.dylib",
                      plugins / "sqldrivers/libqsqlite.dylib",
                      resources / "config/update.ini", resources / "LICENSE",
@@ -361,6 +418,7 @@ def package_macos(args, destination, portable, base, version, cmake, env):
         for driver in (app / "Contents/PlugIns/sqldrivers").glob("libqsql*.dylib"):
             if driver.name != "libqsqlite.dylib":
                 driver.unlink()
+    remove_ffmpeg_runtime(app, args.dry_run)
     identity = args.mac_sign_identity or "-"
     thin_macos_arm64(app, env, args.dry_run)
     # Deployment has finished: seal nested code first, then the outer app.
@@ -544,6 +602,7 @@ def package_project(args):
         if not args.dry_run:
             destination.mkdir(parents=True)
         run([cmake, "--install", str(build_dir), "--config", "Release", "--prefix", str(destination)], env, args.dry_run)
+        install_mosaic(cmake, env, destination, "macos", args)
         outputs = package_macos(args, destination, portable, base, version, cmake, env)
     version = project_version()
     base = safe_output((args.destination or PROJECT_ROOT / "out" / f"Darkeye-{version}-{system}-{arch}").absolute())

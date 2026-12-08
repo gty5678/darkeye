@@ -1,0 +1,12 @@
+{
+  "name": "mosaic",
+  "version-string": "0.1.0",
+  "builtin-baseline": "64adda19c86e89526b5e27703a193c14477cce07",
+  "vcpkg-configuration": {
+    "overlay-ports": ["cmake/vcpkg-ports"]
+  },
+  "dependencies": [
+    { "name": "libevent", "default-features": false },
+    "yyjson"
+  ]
+}

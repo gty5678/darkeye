@@ -20,6 +20,7 @@ class MarkdownEditorWidget : public QWidget {
     QTimer timer;
     QTimer outlineTimer;
     QTreeWidget *outline=nullptr;
+    int outlineWidth=216;
     void refreshOutline();
     QUrl baseUrl;
     QString projectRoot;

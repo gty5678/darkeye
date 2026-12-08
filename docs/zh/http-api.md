@@ -1,6 +1,6 @@
 # DarkEye 采集 HTTP 接口
 
-DarkEye 桌面端在 `http://127.0.0.1:56789` 接收浏览器扩展和本机工具的请求。DarkEye 发起爬取时，默认调用 `http://127.0.0.1:56790` 上的 Mosaic Bridge（`jav-server`）。
+DarkEye 桌面端在 `http://127.0.0.1:56789` 接收浏览器扩展和本机工具的请求。DarkEye 发起爬取时，默认调用 `http://127.0.0.1:56790` 上的 Mosaic Bridge。
 
 ## DarkEye 提供的接口
 

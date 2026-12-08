@@ -1,0 +1,1320 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Mosaic Bridge",
+    "description": "DarkEye \u6d4f\u89c8\u5668\u6269\u5c55\u672c\u5730 Worker\u3002REST \u8c03\u7528\u901a\u8fc7 SSE \u6307\u6325\u5df2\u8fde\u63a5\u7684\u6d4f\u89c8\u5668\u6269\u5c55\uff1b\u90e8\u5206 `/api/v1/*` \u8def\u5f84\u539f\u6837\u4ee3\u7406\u81f3\u684c\u9762\u4e3b\u7a0b\u5e8f\u3002\n\n\u8c03\u7528\u91c7\u96c6\u63a5\u53e3\u524d\uff0c\u6269\u5c55\u5fc5\u987b\u5df2\u8fde\u63a5 `GET /events`\u3002\u8bf7\u6c42\u4e0e\u6269\u5c55\u56de\u8c03\u901a\u8fc7 `request_id` \u914d\u5bf9\u3002",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/api/v1/health": {
+      "get": {
+        "tags": [
+          "\u670d\u52a1"
+        ],
+        "summary": "\u5065\u5eb7\u68c0\u67e5",
+        "operationId": "health_api_v1_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/exist": {
+      "get": {
+        "tags": [
+          "\u670d\u52a1"
+        ],
+        "summary": "\u8f7b\u91cf\u5b58\u6d3b\u63a2\u6d4b",
+        "description": "\u4f9b\u5916\u90e8\u8f6f\u4ef6\u63a2\u6d4b\u672c\u670d\u52a1\u662f\u5426\u5728\u7ebf\uff08\u8f7b\u91cf\u3001\u65e0\u526f\u903b\u8f91\uff09\u3002",
+        "operationId": "exist_api_v1_exist_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExistResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/navigate": {
+      "post": {
+        "tags": [
+          "\u6269\u5c55\u547d\u4ee4"
+        ],
+        "summary": "\u5411\u5df2\u8fde\u63a5\u6269\u5c55\u5e7f\u64ad\u6253\u5f00\u9875\u9762\u547d\u4ee4",
+        "description": "\u5411\u672c\u673a\u5df2\u8fde\u63a5 SSE \u7684\u6269\u5c55\u5e7f\u64ad\u5bfc\u822a\uff08\u6269\u5c55\u5728 56790 /events \u8fde\u63a5\uff0c\u4e0d\u7531\u4e3b\u670d\u52a1 56789 \u63a8\u9001\uff09\u3002",
+        "operationId": "send_navigate_api_v1_navigate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NavigateCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NavigateResponse",
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Send Navigate Api V1 Navigate Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/work/{serial_number}": {
+      "get": {
+        "tags": [
+          "\u6269\u5c55\u547d\u4ee4"
+        ],
+        "summary": "\u6293\u53d6\u5e76\u5408\u5e76\u6307\u5b9a\u756a\u53f7\u7684\u591a\u7ad9\u6570\u636e",
+        "description": "\u4e0b\u53d1 `work_merge_fetch` SSE \u4e8b\u4ef6\u5e76\u7b49\u5f85\u6269\u5c55\u56de\u8c03\uff0c\u6700\u957f 120 \u79d2\u3002",
+        "operationId": "get_work_merge_api_v1_work__serial_number__get",
+        "parameters": [
+          {
+            "name": "serial_number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Serial Number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkMergeResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Gateway Timeout"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/work-merge-result": {
+      "post": {
+        "tags": [
+          "\u6269\u5c55\u56de\u8c03"
+        ],
+        "summary": "\u56de\u4f20\u591a\u7ad9\u5408\u5e76\u6293\u53d6\u7ed3\u679c",
+        "description": "\u4ec5\u63a5\u53d7\u4e0e\u7b49\u5f85\u4e2d\u7684 `request_id` \u5339\u914d\u7684\u7ed3\u679c\uff1b\u672a\u77e5\u6216\u5df2\u5b8c\u6210\u7684 ID \u8fd4\u56de `ignored`\u3002",
+        "operationId": "receive_work_merge_result_api_v1_work_merge_result_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkMergeResultBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/actress/{actress_jp_name}": {
+      "get": {
+        "tags": [
+          "\u6269\u5c55\u547d\u4ee4"
+        ],
+        "summary": "\u6293\u53d6 Minnano \u5973\u4f18\u8d44\u6599",
+        "description": "\u4e0b\u53d1 `minnano_actress_fetch` SSE \u4e8b\u4ef6\u5e76\u7b49\u5f85\u6269\u5c55\u56de\u8c03\uff0c\u6700\u957f 120 \u79d2\u3002",
+        "operationId": "get_actress_minnano_api_v1_actress__actress_jp_name__get",
+        "parameters": [
+          {
+            "name": "actress_jp_name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Actress Jp Name"
+            }
+          },
+          {
+            "name": "minnano_url",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "\u7f13\u5b58\u7684 minnano \u8be6\u60c5 id\uff08\u6570\u5b57\u7247\u6bb5\uff09\uff0c\u975e\u7a7a\u5219\u76f4\u8fbe actress{id}.html",
+              "title": "Minnano Url"
+            },
+            "description": "\u7f13\u5b58\u7684 minnano \u8be6\u60c5 id\uff08\u6570\u5b57\u7247\u6bb5\uff09\uff0c\u975e\u7a7a\u5219\u76f4\u8fbe actress{id}.html"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActressFetchResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Gateway Timeout"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/actress-fetch-result": {
+      "post": {
+        "tags": [
+          "\u6269\u5c55\u56de\u8c03"
+        ],
+        "summary": "\u56de\u4f20 Minnano \u5973\u4f18\u6293\u53d6\u7ed3\u679c",
+        "description": "\u4ec5\u63a5\u53d7\u4e0e\u7b49\u5f85\u4e2d\u7684 `request_id` \u5339\u914d\u7684\u7ed3\u679c\uff1b\u672a\u77e5\u6216\u5df2\u5b8c\u6210\u7684 ID \u8fd4\u56de `ignored`\u3002",
+        "operationId": "receive_actress_fetch_result_api_v1_actress_fetch_result_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActressFetchResultBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/top-actresses": {
+      "get": {
+        "tags": [
+          "\u6269\u5c55\u547d\u4ee4"
+        ],
+        "summary": "\u6293\u53d6 Javtxt \u70ed\u95e8\u5973\u4f18\u5217\u8868",
+        "description": "\u4e0b\u53d1 `javtxt_top_actresses_fetch` SSE \u4e8b\u4ef6\u5e76\u7b49\u5f85\u6269\u5c55\u56de\u8c03\uff0c\u6700\u957f 120 \u79d2\u3002",
+        "operationId": "get_top_actresses_api_v1_top_actresses_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TopActressesResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Gateway Timeout",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/top-actresses-result": {
+      "post": {
+        "tags": [
+          "\u6269\u5c55\u56de\u8c03"
+        ],
+        "summary": "\u56de\u4f20\u70ed\u95e8\u5973\u4f18\u5217\u8868",
+        "description": "\u4ec5\u63a5\u53d7\u4e0e\u7b49\u5f85\u4e2d\u7684 `request_id` \u5339\u914d\u7684\u7ed3\u679c\uff1b\u672a\u77e5\u6216\u5df2\u5b8c\u6210\u7684 ID \u8fd4\u56de `ignored`\u3002",
+        "operationId": "receive_top_actresses_result_api_v1_top_actresses_result_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TopActressesResultBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/image": {
+      "post": {
+        "tags": [
+          "\u6269\u5c55\u547d\u4ee4"
+        ],
+        "summary": "\u901a\u8fc7\u6d4f\u89c8\u5668\u4e0b\u8f7d\u5c01\u9762\u56fe",
+        "description": "\u4e0b\u53d1 `fetch_cover_image` SSE \u4e8b\u4ef6\u3002\u65e0\u6269\u5c55\u8fde\u63a5\u6216\u5728 30 \u79d2\u5185\u8d85\u65f6\u5747\u8fd4\u56de HTTP 200 \u4e0e `success=false`\u3002",
+        "operationId": "image_by_url_api_v1_image_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImageByUrlBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImageResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/cover-image-fetch-result": {
+      "post": {
+        "tags": [
+          "\u6269\u5c55\u56de\u8c03"
+        ],
+        "summary": "\u56de\u4f20\u5c01\u9762\u56fe Base64 \u6570\u636e",
+        "description": "Base64 \u89e3\u7801\u540e\u7684\u56fe\u7247\u5fc5\u987b\u4ecb\u4e8e 5 KiB \u4e0e 30 MiB \u4e4b\u95f4\u3002",
+        "operationId": "receive_cover_image_fetch_result_api_v1_cover_image_fetch_result_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CoverImageFetchResult"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/check_existence": {
+      "post": {
+        "tags": [
+          "\u4e3b\u7a0b\u5e8f\u4ee3\u7406"
+        ],
+        "summary": "\u4ee3\u7406\u4e3b\u7a0b\u5e8f\u7684\u6279\u91cf\u67e5\u91cd\u63a5\u53e3",
+        "description": "\u8bf7\u6c42\u4f53\u3001\u54cd\u5e94\u4f53\u4e0e\u72b6\u6001\u7801\u539f\u6837\u8f6c\u53d1\u81f3\u684c\u9762\u4e3b\u7a0b\u5e8f\uff1b\u8bf7\u4ee5\u4e3b\u7a0b\u5e8f\u63a5\u53e3\u6587\u6863\u4e3a\u51c6\u3002\u4e0a\u6e38\u4e0d\u53ef\u7528\u65f6\u8fd4\u56de 502\u3002",
+        "operationId": "proxy_check_existence_api_v1_check_existence_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/minnano-actress-capture": {
+      "post": {
+        "tags": [
+          "\u4e3b\u7a0b\u5e8f\u4ee3\u7406"
+        ],
+        "summary": "\u4ee3\u7406 Minnano \u91c7\u96c6\u63d0\u793a",
+        "description": "\u8bf7\u6c42\u4f53\u3001\u54cd\u5e94\u4f53\u4e0e\u72b6\u6001\u7801\u7531\u684c\u9762\u4e3b\u7a0b\u5e8f\u5b9a\u4e49\u5e76\u539f\u6837\u900f\u4f20\uff1b\u4e0a\u6e38\u4e0d\u53ef\u7528\u65f6\u8fd4\u56de 502\u3002",
+        "operationId": "proxy_minnano_actress_capture_api_v1_minnano_actress_capture_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/capture/one": {
+      "post": {
+        "tags": [
+          "\u4e3b\u7a0b\u5e8f\u4ee3\u7406"
+        ],
+        "summary": "\u4ee3\u7406\u4e00\u952e\u91c7\u96c6\u63d0\u793a",
+        "description": "\u8bf7\u6c42\u4f53\u3001\u54cd\u5e94\u4f53\u4e0e\u72b6\u6001\u7801\u7531\u684c\u9762\u4e3b\u7a0b\u5e8f\u5b9a\u4e49\u5e76\u539f\u6837\u900f\u4f20\uff1b\u4e0a\u6e38\u4e0d\u53ef\u7528\u65f6\u8fd4\u56de 502\u3002",
+        "operationId": "proxy_capture_one_api_v1_capture_one_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/crawler-backlog-warning": {
+      "post": {
+        "tags": [
+          "\u4e3b\u7a0b\u5e8f\u4ee3\u7406"
+        ],
+        "summary": "\u4ee3\u7406\u91c7\u96c6\u62e5\u585e\u63d0\u793a",
+        "description": "\u8bf7\u6c42\u4f53\u3001\u54cd\u5e94\u4f53\u4e0e\u72b6\u6001\u7801\u7531\u684c\u9762\u4e3b\u7a0b\u5e8f\u5b9a\u4e49\u5e76\u539f\u6837\u900f\u4f20\uff1b\u4e0a\u6e38\u4e0d\u53ef\u7528\u65f6\u8fd4\u56de 502\u3002",
+        "operationId": "proxy_crawler_backlog_warning_api_v1_crawler_backlog_warning_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/cloudflare-challenge-notify": {
+      "post": {
+        "tags": [
+          "\u4e3b\u7a0b\u5e8f\u4ee3\u7406"
+        ],
+        "summary": "\u4ee3\u7406 Cloudflare \u6311\u6218\u63d0\u793a",
+        "description": "\u8bf7\u6c42\u4f53\u3001\u54cd\u5e94\u4f53\u4e0e\u72b6\u6001\u7801\u7531\u684c\u9762\u4e3b\u7a0b\u5e8f\u5b9a\u4e49\u5e76\u539f\u6837\u900f\u4f20\uff1b\u4e0a\u6e38\u4e0d\u53ef\u7528\u65f6\u8fd4\u56de 502\u3002",
+        "operationId": "proxy_cloudflare_challenge_notify_api_v1_cloudflare_challenge_notify_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/events": {
+      "get": {
+        "tags": [
+          "\u4e8b\u4ef6\u6d41"
+        ],
+        "summary": "\u5efa\u7acb\u6d4f\u89c8\u5668\u6269\u5c55 SSE \u957f\u8fde\u63a5",
+        "description": "\u54cd\u5e94\u4e3a `text/event-stream`\u3002Worker \u4e0b\u53d1 `navigate`\u3001`work_merge_fetch`\u3001`minnano_actress_fetch`\u3001`javtxt_top_actresses_fetch` \u6216 `fetch_cover_image` JSON \u4e8b\u4ef6\u3002",
+        "operationId": "sse_endpoint_events_get",
+        "responses": {
+          "200": {
+            "description": "\u6301\u7eed\u8f93\u51fa SSE `data: <JSON>\\n\\n` \u5e27\u3002",
+            "content": {
+              "application/json": {
+                "schema": {}
+              },
+              "text/event-stream": {}
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ActressFetchResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          },
+          "actress_jp_name": {
+            "type": "string",
+            "title": "Actress Jp Name"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data",
+            "description": "\u6269\u5c55\u56de\u4f20\u7684\u5973\u4f18\u8d44\u6599\u3002"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "actress_jp_name",
+          "data"
+        ],
+        "title": "ActressFetchResponse"
+      },
+      "ActressFetchResultBody": {
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "title": "Request Id",
+            "description": "Worker \u4e0b\u53d1 `minnano_actress_fetch` \u65f6\u751f\u6210\u7684 UUID\u3002"
+          },
+          "ok": {
+            "type": "boolean",
+            "title": "Ok",
+            "description": "\u6269\u5c55\u91c7\u96c6\u662f\u5426\u6210\u529f\u3002"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data",
+            "description": "\u5973\u4f18\u8d44\u6599\uff1b\u5b57\u6bb5\u7531 Minnano \u9875\u9762\u89e3\u6790\u5668\u51b3\u5b9a\u3002"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error",
+            "description": "\u5931\u8d25\u539f\u56e0\uff1b`ok=false` \u65f6\u5efa\u8bae\u63d0\u4f9b\u3002"
+          },
+          "actress_jp_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actress Jp Name",
+            "description": "\u5973\u4f18\u65e5\u6587\u540d\uff1b\u7701\u7565\u65f6 Worker \u4f7f\u7528\u539f\u8bf7\u6c42\u4e2d\u7684\u8def\u5f84\u53c2\u6570\u3002"
+          }
+        },
+        "type": "object",
+        "required": [
+          "request_id",
+          "ok"
+        ],
+        "title": "ActressFetchResultBody"
+      },
+      "CoverImageFetchResult": {
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "title": "Request Id",
+            "description": "Worker \u4e0b\u53d1 `fetch_cover_image` \u65f6\u751f\u6210\u7684 UUID\u3002"
+          },
+          "ok": {
+            "type": "boolean",
+            "title": "Ok",
+            "description": "\u4e0b\u8f7d\u662f\u5426\u6210\u529f\u3002"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error",
+            "description": "\u4e0b\u8f7d\u6216\u7f16\u7801\u5931\u8d25\u539f\u56e0\u3002"
+          },
+          "content_base64": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content Base64",
+            "description": "\u56fe\u7247\u539f\u59cb\u5b57\u8282\u7684\u6807\u51c6 Base64\uff1b\u4ec5 `ok=true` \u65f6\u4f20\u5165\u3002"
+          }
+        },
+        "type": "object",
+        "required": [
+          "request_id",
+          "ok"
+        ],
+        "title": "CoverImageFetchResult"
+      },
+      "ErrorResponse": {
+        "properties": {
+          "detail": {
+            "type": "string",
+            "title": "Detail",
+            "description": "\u9519\u8bef\u7684\u673a\u5668\u53ef\u8bfb\u8bf4\u660e\u3002"
+          }
+        },
+        "type": "object",
+        "required": [
+          "detail"
+        ],
+        "title": "ErrorResponse"
+      },
+      "ExistResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok"
+        ],
+        "title": "ExistResponse"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "HealthResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "service": {
+            "type": "string",
+            "title": "Service"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "service"
+        ],
+        "title": "HealthResponse"
+      },
+      "ImageByUrlBody": {
+        "properties": {
+          "url": {
+            "type": "string",
+            "title": "Url",
+            "description": "\u5f85\u7531\u6d4f\u89c8\u5668\u4e0b\u8f7d\u7684\u5b8c\u6574 HTTP \u6216 HTTPS \u56fe\u7247 URL\u3002"
+          }
+        },
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "title": "ImageByUrlBody"
+      },
+      "ImageResponse": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          },
+          "image": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image",
+            "description": "\u56fe\u7247\u539f\u59cb\u5b57\u8282\u7684 Base64\uff1b\u5931\u8d25\u65f6\u4e3a null\u3002"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message",
+            "description": "\u5931\u8d25\u6216\u8d85\u65f6\u7684\u4e2d\u6587\u8bf4\u660e\u3002"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "image"
+        ],
+        "title": "ImageResponse"
+      },
+      "NavigateCommand": {
+        "properties": {
+          "url": {
+            "type": "string",
+            "title": "Url",
+            "description": "\u6269\u5c55\u5e94\u6253\u5f00\u7684\u5b8c\u6574 URL\u3002"
+          },
+          "target": {
+            "type": "string",
+            "title": "Target",
+            "description": "`new_tab` \u65b0\u5efa\u6807\u7b7e\u9875\uff1b`current_tab` \u5728\u5f53\u524d\u6807\u7b7e\u9875\u6253\u5f00\u3002",
+            "default": "new_tab"
+          },
+          "context": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Context",
+            "description": "\u539f\u6837\u4f20\u7ed9\u6269\u5c55\u7684\u53ef\u9009\u4e1a\u52a1\u4e0a\u4e0b\u6587\u3002"
+          }
+        },
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "title": "NavigateCommand"
+      },
+      "NavigateResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count",
+            "description": "\u547d\u4ee4\u5df2\u5e7f\u64ad\u5230\u7684\u5f53\u524d SSE \u5ba2\u6237\u7aef\u6570\u91cf\u3002"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "count"
+        ],
+        "title": "NavigateResponse"
+      },
+      "StatusResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "description": "\u5904\u7406\u72b6\u6001\uff0c\u5982 `success` \u6216 `ignored`\u3002"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "StatusResponse"
+      },
+      "TopActressesResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          },
+          "names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Names"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "names"
+        ],
+        "title": "TopActressesResponse"
+      },
+      "TopActressesResultBody": {
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "title": "Request Id",
+            "description": "Worker \u4e0b\u53d1 `javtxt_top_actresses_fetch` \u65f6\u751f\u6210\u7684 UUID\u3002"
+          },
+          "ok": {
+            "type": "boolean",
+            "title": "Ok",
+            "description": "\u6269\u5c55\u91c7\u96c6\u662f\u5426\u6210\u529f\u3002"
+          },
+          "names": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Names",
+            "description": "\u70ed\u95e8\u5973\u4f18\u540d\u79f0\u5217\u8868\u3002"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error",
+            "description": "\u5931\u8d25\u539f\u56e0\uff1b`ok=false` \u65f6\u5efa\u8bae\u63d0\u4f9b\u3002"
+          }
+        },
+        "type": "object",
+        "required": [
+          "request_id",
+          "ok"
+        ],
+        "title": "TopActressesResultBody"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      },
+      "WorkMergeResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          },
+          "serial_number": {
+            "type": "string",
+            "title": "Serial Number"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data",
+            "description": "\u6269\u5c55\u56de\u4f20\u7684 `merged` \u5bf9\u8c61\u3002"
+          },
+          "per_site": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Per Site",
+            "description": "\u6269\u5c55\u56de\u4f20\u7684 `per_site` \u5bf9\u8c61\uff1b\u65e0\u503c\u65f6\u4e3a\u7a7a\u5bf9\u8c61\u3002"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "serial_number",
+          "data",
+          "per_site"
+        ],
+        "title": "WorkMergeResponse"
+      },
+      "WorkMergeResultBody": {
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "title": "Request Id",
+            "description": "Worker \u4e0b\u53d1 `work_merge_fetch` \u65f6\u751f\u6210\u7684 UUID\u3002"
+          },
+          "ok": {
+            "type": "boolean",
+            "title": "Ok",
+            "description": "\u6269\u5c55\u91c7\u96c6\u662f\u5426\u6210\u529f\u3002"
+          },
+          "merged": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Merged",
+            "description": "\u5408\u5e76\u540e\u7684\u5f71\u7247\u6570\u636e\uff1b\u5b57\u6bb5\u7531\u6269\u5c55\u7684\u7ad9\u70b9\u89e3\u6790\u5668\u51b3\u5b9a\u3002"
+          },
+          "per_site": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Per Site",
+            "description": "\u6309\u7ad9\u70b9\u5206\u7ec4\u7684\u539f\u59cb/\u4e2d\u95f4\u91c7\u96c6\u7ed3\u679c\u3002"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error",
+            "description": "\u5931\u8d25\u539f\u56e0\uff1b`ok=false` \u65f6\u5efa\u8bae\u63d0\u4f9b\u3002"
+          },
+          "serial_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Serial Number",
+            "description": "\u91c7\u96c6\u7684\u756a\u53f7\uff1b\u672a\u4f20\u65f6\u54cd\u5e94\u4e2d\u4e3a\u7a7a\u5b57\u7b26\u4e32\u3002"
+          }
+        },
+        "type": "object",
+        "required": [
+          "request_id",
+          "ok"
+        ],
+        "title": "WorkMergeResultBody"
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "\u670d\u52a1",
+      "description": "Worker \u5b58\u6d3b\u63a2\u6d4b\u3002"
+    },
+    {
+      "name": "\u6269\u5c55\u547d\u4ee4",
+      "description": "\u5411\u6d4f\u89c8\u5668\u6269\u5c55\u4e0b\u53d1\u547d\u4ee4\u6216\u7b49\u5f85\u91c7\u96c6\u7ed3\u679c\u3002"
+    },
+    {
+      "name": "\u6269\u5c55\u56de\u8c03",
+      "description": "\u4ec5\u4f9b\u6d4f\u89c8\u5668\u6269\u5c55\u56de\u4f20 SSE \u547d\u4ee4\u7684\u5904\u7406\u7ed3\u679c\u3002"
+    },
+    {
+      "name": "\u4e8b\u4ef6\u6d41",
+      "description": "\u6d4f\u89c8\u5668\u6269\u5c55\u5efa\u7acb\u7684 SSE \u957f\u8fde\u63a5\u3002"
+    },
+    {
+      "name": "\u4e3b\u7a0b\u5e8f\u4ee3\u7406",
+      "description": "\u8bf7\u6c42\u548c\u54cd\u5e94\u4f53\u5747\u7531\u684c\u9762\u4e3b\u7a0b\u5e8f\u5b9a\u4e49\uff0cWorker \u4e0d\u89e3\u6790\u6216\u6539\u5199\u4e1a\u52a1 JSON\u3002"
+    }
+  ]
+}

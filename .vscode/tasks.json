@@ -2,6 +2,26 @@
   "version": "2.0.0",
   "tasks": [
     {
+      "label": "Mosaic: build macOS Debug",
+      "type": "process",
+      "command": "bash",
+      "args": ["./build-macos.sh", "arm64", "debug"],
+      "options": {
+        "cwd": "${workspaceFolder}/apps/mosaic"
+      },
+      "problemMatcher": ["$gcc"]
+    },
+    {
+      "label": "Mosaic: build MSVC Debug",
+      "type": "process",
+      "command": "cmd.exe",
+      "args": ["/d", "/c", "build-windows.cmd", "debug"],
+      "options": {
+        "cwd": "${workspaceFolder}/apps/mosaic"
+      },
+      "problemMatcher": ["$msCompile"]
+    },
+    {
       "label": "Darkeye: build MSVC Debug",
       "type": "process",
       "command": "uv",

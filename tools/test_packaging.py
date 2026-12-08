@@ -118,6 +118,29 @@ class PackagingTest(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 package.release_platform(system, arch)
 
+    def test_release_prunes_ffmpeg_and_keeps_native_audio(self):
+        for platform, excluded, kept in (
+            ("windows",
+             ("plugins/multimedia/ffmpegmediaplugin.dll", "avcodec-63.dll", "swresample-7.dll"),
+             ("plugins/multimedia/windowsmediaplugin.dll", "Qt6Multimedia.dll")),
+            ("macos",
+             ("Contents/PlugIns/multimedia/libffmpegmediaplugin.dylib",
+              "Contents/Frameworks/libavcodec.63.dylib", "Contents/Frameworks/libswscale.dylib"),
+             ("Contents/PlugIns/multimedia/libdarwinmediaplugin.dylib",
+              "Contents/Frameworks/QtMultimedia.framework/Versions/A/QtMultimedia")),
+        ):
+            with self.subTest(platform=platform):
+                payload = self.root / "out" / platform
+                for name in (*excluded, *kept):
+                    path = payload / name
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.touch()
+                package.remove_ffmpeg_runtime(payload, dry_run=True)
+                self.assertTrue(all((payload / name).is_file() for name in excluded))
+                package.remove_ffmpeg_runtime(payload)
+                self.assertFalse(any((payload / name).exists() for name in excluded))
+                self.assertTrue(all((payload / name).is_file() for name in kept))
+
     def test_staging_cleanup_preserves_user_data_and_rejects_escape(self):
         stage = self.root / "out/stage"
         profile = stage / "DarkEye/data"
@@ -159,8 +182,10 @@ class PackagingTest(unittest.TestCase):
              patch.object(package, "project_version", return_value="1.2.5"), \
              patch.object(package, "build_project", return_value=("cmake", {}, self.root)), \
              patch.object(package, "run", side_effect=install), \
+             patch.object(package, "install_mosaic") as install_mosaic, \
              patch.object(package, "package_macos", side_effect=distribute):
             self.assertEqual(package.package_project(args), 0)
+        install_mosaic.assert_called_once_with("cmake", {}, destination, "macos", args)
         self.assertEqual({p.name for p in base.parent.iterdir()}, {
             base.name + "-portable.zip", base.name + "-setup.dmg",
             base.name + "-update.tar.zst", "latest.json"})

@@ -166,7 +166,7 @@ jobs:
         run: python tools/test_packaging.py
       - name: Native Release build and tests
         run: python tools/build.py --config Release --test
-      - name: Package portable and installer artifacts
+      - name: Build Mosaic and package portable and installer artifacts
         run: python tools/package.py --skip-build --build-dir build/${{ matrix.preset }}
       - name: Upload packages and checksums
         uses: actions/upload-artifact@v4
@@ -191,6 +191,7 @@ jobs:
             build/${{ matrix.preset }}/tests/gpu-simulation-results.txt
             build/${{ matrix.preset }}/CMakeFiles/CMakeConfigureLog.yaml
             build/${{ matrix.preset }}/vcpkg-manifest-install.log
+            build/mosaic-*/vcpkg-manifest-install.log
             build/${{ matrix.preset }}/vcpkg-bootstrap.log
             build/${{ matrix.preset }}/vcpkg_installed/vcpkg/issue_body.md
             ${{ runner.temp }}/vcpkg-bootstrap.log

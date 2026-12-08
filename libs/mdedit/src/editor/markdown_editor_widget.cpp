@@ -1,10 +1,69 @@
 #include <QCoreApplication>
 #include <QTreeWidget>
 #include <QTreeWidgetItemIterator>
+#include <QVariantAnimation>
 #include "markdown_editor_widget.h"
 #include "highlighter.h"
 #include "project_file_tree.h"
 #include "../markdown/renderer.h"
+
+namespace {
+class OutlineToggle final : public QToolButton {
+public:
+    using QToolButton::QToolButton;
+
+protected:
+    void paintEvent(QPaintEvent *event) override
+    {
+        QToolButton::paintEvent(event);
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.setPen(QPen(palette().color(QPalette::ButtonText), 2,
+                            Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        painter.translate(QRectF(rect()).center());
+        constexpr qreal scale = 20.0 / 24.0;
+        painter.scale(scale, scale);
+        painter.translate(-12, -12);
+
+        // Match Darkeye's sidebar glyph on a centered, square 24-unit grid.
+        QPainterPath glyph;
+        glyph.addRoundedRect(QRectF(3, 3, 18, 18), 2, 2);
+        glyph.moveTo(15, 3);
+        glyph.lineTo(15, 21);
+        const qreal direction = isChecked() ? 1 : -1;
+        glyph.moveTo(9 - 1.5 * direction, 9);
+        glyph.lineTo(9 + 1.5 * direction, 12);
+        glyph.lineTo(9 - 1.5 * direction, 15);
+        painter.drawPath(glyph);
+    }
+};
+
+class OutlineResizeHandle final : public QFrame {
+public:
+    using QFrame::QFrame;
+    std::function<void(int)> resizeOutline;
+
+protected:
+    void mousePressEvent(QMouseEvent *event) override
+    {
+        if (event->button() != Qt::LeftButton) return;
+        startX = event->globalPosition().x();
+        startWidth = parentWidget()->width();
+        event->accept();
+    }
+
+    void mouseMoveEvent(QMouseEvent *event) override
+    {
+        if (!(event->buttons() & Qt::LeftButton)) return;
+        resizeOutline(startWidth + qRound(startX - event->globalPosition().x()));
+        event->accept();
+    }
+
+private:
+    qreal startX = 0;
+    int startWidth = 0;
+};
+}
 
 MarkdownEditorWidget::MarkdownEditorWidget(QWidget *parent):QWidget(parent){
     auto *layout=new QHBoxLayout(this);layout->setContentsMargins(0,0,0,0);layout->setSpacing(0);layout->addWidget(pages,1);
@@ -192,42 +251,115 @@ void MarkdownEditorWidget::enableOutline()
     if (outline) return;
 
     const QString title = QCoreApplication::translate("MdEdit", "目录");
+    constexpr int collapsedWidth = 37;
     auto *panel = new QWidget(this);
     panel->setObjectName("markdownOutlinePanel");
-    panel->setStyleSheet("#markdownOutlinePanel { border-left: 1px solid palette(mid); }");
-    auto *panelLayout = new QVBoxLayout(panel);
-    panelLayout->setContentsMargins(5, 5, 4, 5);
-    panelLayout->setSpacing(4);
+    panel->setStyleSheet(R"(
+        #markdownOutlinePanel { background: palette(base); border-left: 1px solid palette(mid); }
+        #markdownOutlineResizeHandle:enabled:hover { background: palette(highlight); }
+        #markdownOutlineToggle { background: transparent; border: 1px solid transparent; border-radius: 5px; }
+        #markdownOutlineToggle:hover, #markdownOutlineToggle:pressed { background: palette(alternate-base); }
+        #markdownOutlineToggle:focus { border-color: palette(highlight); }
+        #markdownOutline { background: palette(base); }
+        #markdownOutline::item { padding: 4px 4px; border-radius: 4px; }
+        #markdownOutline::item:hover { background: palette(alternate-base); }
+        #markdownOutline::item:selected { background: palette(highlight); color: palette(highlighted-text); }
+    )");
+    auto *panelRow = new QHBoxLayout(panel);
+    panelRow->setContentsMargins(0, 0, 0, 0);
+    panelRow->setSpacing(0);
+    auto *resizeHandle = new OutlineResizeHandle(panel);
+    resizeHandle->setObjectName("markdownOutlineResizeHandle");
+    resizeHandle->setFixedWidth(6);
+    resizeHandle->setCursor(Qt::SplitHCursor);
+    panelRow->addWidget(resizeHandle);
+    auto *panelLayout = new QVBoxLayout;
+    panelLayout->setContentsMargins(0, 5, 5, 5);
+    panelLayout->setSpacing(6);
+    panelRow->addLayout(panelLayout, 1);
 
-    auto *toggle = new QToolButton(panel);
+    auto *headerWidget = new QWidget(panel);
+    auto *header = new QHBoxLayout(headerWidget);
+    header->setContentsMargins(0, 0, 0, 0);
+    auto *heading = new QLabel(title, headerWidget);
+    auto headingFont = heading->font();
+    headingFont.setWeight(QFont::DemiBold);
+    heading->setFont(headingFont);
+    heading->setIndent(6);
+    heading->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    header->addWidget(heading, 1);
+    auto *toggle = new OutlineToggle(headerWidget);
     toggle->setObjectName("markdownOutlineToggle");
-    toggle->setText(title);
+    toggle->setFixedSize(26, 26);
     toggle->setCheckable(true);
     toggle->setAutoRaise(true);
-    panelLayout->addWidget(toggle, 0, Qt::AlignLeft);
+    header->addWidget(toggle, 0, Qt::AlignRight | Qt::AlignTop);
+    headerWidget->setFixedHeight(toggle->height());
+    panelLayout->addWidget(headerWidget, 0, Qt::AlignTop);
 
     outline = new QTreeWidget(panel);
     outline->setObjectName("markdownOutline");
     outline->setAccessibleName(title);
     outline->setHeaderHidden(true);
     outline->setFrameShape(QFrame::NoFrame);
-    outline->setIndentation(14);
+    outline->setIndentation(19);
     outline->setUniformRowHeights(true);
+    outline->setAnimated(true);
+    outline->setMouseTracking(true);
     outline->setExpandsOnDoubleClick(false);
     outline->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    outline->header()->setMinimumSectionSize(0);
     panelLayout->addWidget(outline, 1);
+    panel->setFixedWidth(outlineWidth);
     static_cast<QHBoxLayout *>(layout())->addWidget(panel);
 
-    connect(toggle, &QToolButton::toggled, panel, [this, panel, panelLayout, toggle](bool expanded) {
+    const auto boundedWidth = [this](int requested) {
+        constexpr int minimumOutlineWidth = 144;
+        const int editorSpace = qMax(240, pages->minimumSizeHint().width());
+        return qBound(minimumOutlineWidth, requested, qMax(minimumOutlineWidth, width() - editorSpace));
+    };
+    resizeHandle->resizeOutline = [this, panel, boundedWidth](int requested) {
+        outlineWidth = boundedWidth(requested);
+        panel->setFixedWidth(outlineWidth);
+        layout()->activate();
+    };
+    auto *slide = new QVariantAnimation(panel);
+    slide->setDuration(180);
+    slide->setEasingCurve(QEasingCurve::OutCubic);
+    connect(slide, &QVariantAnimation::valueChanged, panel, [panel, heading](const QVariant &value) {
+        const int width = value.toInt();
+        panel->setFixedWidth(width);
+        heading->setVisible(width >= 76);
+    });
+    connect(slide, &QVariantAnimation::finished, panel, [this, toggle, resizeHandle] {
+        outline->setVisible(toggle->isChecked());
+        resizeHandle->setEnabled(toggle->isChecked());
+    });
+    connect(toggle, &QToolButton::toggled, panel, [this, panel, heading, toggle, slide, resizeHandle, boundedWidth](bool expanded) {
         const QString action = expanded ? QCoreApplication::translate("MdEdit", "收起目录")
                                         : QCoreApplication::translate("MdEdit", "展开目录");
         toggle->setAccessibleName(action);
         toggle->setToolTip(action);
-        toggle->setArrowType(expanded ? Qt::RightArrow : Qt::LeftArrow);
-        toggle->setToolButtonStyle(expanded ? Qt::ToolButtonTextBesideIcon : Qt::ToolButtonIconOnly);
-        outline->setVisible(expanded);
-        panel->setFixedWidth(expanded ? 192 : toggle->sizeHint().width()
-            + panelLayout->contentsMargins().left() + panelLayout->contentsMargins().right());
+        if (!expanded && outline->hasFocus()) toggle->setFocus(Qt::OtherFocusReason);
+        slide->stop();
+        const bool visible = panel->isVisible();
+        const int target = expanded ? (visible ? boundedWidth(outlineWidth) : outlineWidth) : collapsedWidth;
+        const int width = panel->width();
+        if (!visible || width == target) {
+            panel->setFixedWidth(target);
+            heading->setVisible(expanded);
+            outline->setVisible(expanded);
+            resizeHandle->setEnabled(expanded);
+            return;
+        }
+        resizeHandle->setEnabled(false);
+        if (expanded) outline->show();
+        {
+            const QSignalBlocker block(slide);
+            slide->setStartValue(width);
+            slide->setEndValue(target);
+        }
+        slide->start();
     });
     toggle->setChecked(true);
 
@@ -296,6 +428,9 @@ void MarkdownEditorWidget::refreshOutline()
         empty->setText(0, QCoreApplication::translate("MdEdit", "没有标题"));
         empty->setDisabled(true);
     }
+    // Restoring a selection inside a collapsed branch would open it again.
+    for (auto *parent = current ? current->parent() : nullptr; parent; parent = parent->parent())
+        if (!parent->isExpanded()) current = parent;
     if (current) outline->setCurrentItem(current);
     outline->verticalScrollBar()->setValue(scroll);
 }

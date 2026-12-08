@@ -85,15 +85,9 @@
 
 👉 [온라인 문서의 브라우저 확장 프로그램 설치 안내](https://gty5678.github.io/darkeye/ko/usage/#_2)
 
-정보 수집 서비스는 독립된 [mosaic](https://github.com/gty5678/mosaic.git) 프로젝트에서 제공합니다.
+정보 수집 서비스 [Mosaic](apps/mosaic)은 DarkEye 설치 패키지에 포함되며 별도 프로세스로 실행됩니다. 브라우저 확장도 Mosaic 디렉터리에서 관리합니다.
 
 <div align="center">
-  <a href="https://github.com/gty5678/mosaic/releases/download/v1.0/mosic-win-x64.exe">
-    <img src="https://img.shields.io/badge/%EB%8B%A4%EC%9A%B4%EB%A1%9C%EB%93%9C-Windows%20x64%20%EB%B8%8C%EB%A6%AC%EC%A7%80-blue?style=for-the-badge&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0wIDBoMTF2MTFIMHptMTMgMGgxMXYxMUgxM3pNMCAxM2gxMXYxMUgwem0xMyAwaDExdjExSDEzeiIvPjwvc3ZnPg%3D%3D" alt="Windows x64 브리지 다운로드" />
-  </a>
-  <a href="https://github.com/gty5678/mosaic/releases/download/v1.0/mosic-macos-arm64">
-    <img src="https://img.shields.io/badge/%EB%8B%A4%EC%9A%B4%EB%A1%9C%EB%93%9C-macOS%20ARM64%20%EB%B8%8C%EB%A6%AC%EC%A7%80-black?style=for-the-badge&logo=apple" alt="macOS ARM64 브리지 다운로드" />
-  </a>
   <a href="https://github.com/gty5678/mosaic/releases/download/v1.0/firefox.zip">
     <img src="https://img.shields.io/badge/%EB%8B%A4%EC%9A%B4%EB%A1%9C%EB%93%9C-Firefox%20%EB%B8%8C%EB%9D%BC%EC%9A%B0%EC%A0%80%20%ED%99%95%EC%9E%A5%20%ED%94%84%EB%A1%9C%EA%B7%B8%EB%9E%A8-orange?style=for-the-badge&logo=firefoxbrowser" alt="Firefox 브라우저 확장 프로그램 다운로드" />
   </a>

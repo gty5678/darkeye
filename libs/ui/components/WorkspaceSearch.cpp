@@ -295,6 +295,8 @@ void WorkspaceSearch::updateResults() {
         static const QMap<QString, QString> aliases{
             {QCoreApplication::translate("Darkeye", "女优"), QStringLiteral("actress")},
             {QCoreApplication::translate("Darkeye", "女优库"), QStringLiteral("actress")},
+            {QCoreApplication::translate("Darkeye", "出生地"), QStringLiteral("actress_birthplace")},
+            {QStringLiteral("出生地分布"), QStringLiteral("actress_birthplace")},
             {QCoreApplication::translate("Darkeye", "男优"), QStringLiteral("actor")},
             {QCoreApplication::translate("Darkeye", "男优库"), QStringLiteral("actor")},
             {QCoreApplication::translate("Darkeye", "商店"), QStringLiteral("home")},

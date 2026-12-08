@@ -15,12 +15,12 @@ namespace darkeye::settings
 namespace
 {
 
-QString bundledCollectorName()
+QString bundledCollectorName(bool legacy = false)
 {
 #if defined(Q_OS_WIN)
-    return QStringLiteral("mosaic-bridge.exe");
+    return legacy ? QStringLiteral("mosaic-bridge.exe") : QStringLiteral("mosaic.exe");
 #elif defined(Q_OS_MACOS)
-    return QStringLiteral("mosaic-bridge");
+    return legacy ? QStringLiteral("mosaic-bridge") : QStringLiteral("mosaic");
 #else
     return {};
 #endif
@@ -277,7 +277,8 @@ CrawlerSettings crawler(QString settingsFile)
     const QString configuredCollector =
         m_store.value(QStringLiteral("Crawler/CollectorExe")).toString().trimmed();
     const bool useBundledCollector =
-        configuredCollector.isEmpty() || configuredCollector == bundledCollectorName();
+        configuredCollector.isEmpty() || configuredCollector == bundledCollectorName()
+        || configuredCollector == bundledCollectorName(true);
     settings.collectorExecutable = useBundledCollector ? bundledCollector : configuredCollector;
     settings.autoStartCollector =
         m_store.value(QStringLiteral("Crawler/AutoStartCollector"),

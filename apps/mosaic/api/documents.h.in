@@ -1,0 +1,10 @@
+#pragma once
+
+#include <string_view>
+
+namespace api_documents {
+inline constexpr std::string_view swagger = @swagger@;
+inline constexpr std::string_view swagger_oauth2_redirect = @swagger_oauth2_redirect@;
+inline constexpr std::string_view redoc = @redoc@;
+inline constexpr std::string_view openapi = @openapi@;
+}

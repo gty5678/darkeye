@@ -1,0 +1,16 @@
+get_filename_component(install_dir "$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}" ABSOLUTE)
+foreach(browser IN ITEMS chrome firefox)
+    set(source "@CMAKE_CURRENT_SOURCE_DIR@/extensions/${browser}_capture")
+    if(NOT EXISTS "${source}/manifest.json")
+        message(FATAL_ERROR "Missing browser extension manifest: ${source}/manifest.json")
+    endif()
+    file(GLOB_RECURSE files LIST_DIRECTORIES false RELATIVE "${source}" "${source}/*")
+    list(FILTER files EXCLUDE REGEX "(^|/)([.]DS_Store|Thumbs[.]db|Desktop[.]ini)$")
+    set(archive "${install_dir}/${browser}.zip")
+    execute_process(
+        COMMAND "@CMAKE_COMMAND@" -E tar cf "${archive}.tmp" --format=zip -- ${files}
+        WORKING_DIRECTORY "${source}"
+        COMMAND_ERROR_IS_FATAL ANY
+    )
+    file(RENAME "${archive}.tmp" "${archive}")
+endforeach()

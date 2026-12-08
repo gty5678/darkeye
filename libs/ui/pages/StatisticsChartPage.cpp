@@ -1,4 +1,5 @@
 #include "ui/pages/StatisticsChartPage.h"
+#include "ui/pages/ActressBirthplacePage.h"
 
 #include "ui/pages/PageScrollArea.h"
 #include "app/Resources.h"
@@ -13,6 +14,7 @@
 #include "darkeye_ui/theme/ChamferPath.h"
 #include "darkeye_ui/theme/ThemeService.h"
 
+#include <QApplication>
 #include <QCoreApplication>
 #include <QDate>
 #include <QDialog>
@@ -33,6 +35,7 @@
 #include <QSignalBlocker>
 #include <QToolTip>
 #include <QVBoxLayout>
+#include <QWheelEvent>
 #include <QtMath>
 
 #include <algorithm>
@@ -143,16 +146,6 @@ QString prefectureCodeForPlace(const QString &place, const QList<Prefecture> &pr
     return cityCodes.value(place);
 }
 
-QTransform fitMap(const QRectF &bounds, const QRectF &viewport)
-{
-    const qreal scale = qMin(viewport.width() / bounds.width(), viewport.height() / bounds.height());
-    QTransform transform;
-    transform.translate(viewport.center().x(), viewport.center().y());
-    transform.scale(scale, scale);
-    transform.translate(-bounds.center().x(), -bounds.center().y());
-    return transform;
-}
-
 class StatisticsChart final : public QWidget
 {
 public:
@@ -165,10 +158,11 @@ public:
         connect(&m_themes, &ThemeService::themeChanged, this, [this] { update(); });
     }
 
-    void setHeading(const QString &title, const QString &description)
+    void setHeading(const QString &title, const QString &description, bool visible = true)
     {
         m_title = title;
         m_description = description;
+        m_headingVisible = visible;
         setAccessibleName(title);
         setAccessibleDescription(description);
     }
@@ -274,7 +268,7 @@ public:
 protected:
     bool event(QEvent *event) override
     {
-        if (event->type() == QEvent::ToolTip && m_type == Type::BirthplaceMap) {
+        if (event->type() == QEvent::ToolTip && m_type == Type::BirthplaceMap && !m_panPress) {
             const auto &help = *static_cast<QHelpEvent *>(event);
             if (const auto *prefecture = prefectureAt(help.pos())) {
                 QToolTip::showText(help.globalPos(), prefectureLabel(*prefecture), this);
@@ -305,14 +299,72 @@ protected:
         return QWidget::event(event);
     }
 
-    void mouseReleaseEvent(QMouseEvent *event) override
+    void wheelEvent(QWheelEvent *event) override
     {
-        if (m_type == Type::BirthplaceMap && event->button() == Qt::LeftButton) {
-            if (const auto *prefecture = prefectureAt(event->position())) {
-                showPrefecturePeople(*prefecture);
+        const auto panel = mapPanelAt(event->position());
+        const qreal steps = !event->pixelDelta().isNull()
+            ? event->pixelDelta().y() / 60.0 : event->angleDelta().y() / 120.0;
+        if (!panel || steps == 0) {
+            QWidget::wheelEvent(event);
+            return;
+        }
+        auto &view = mapView(*panel);
+        const qreal zoom = qBound<qreal>(1, view.zoom * std::pow(1.25, steps), 16);
+        const QPointF anchor = event->position() - mapViewport(*panel).center();
+        view.offset = zoom <= 1 ? QPointF{} : anchor + (view.offset - anchor) * (zoom / view.zoom);
+        view.zoom = zoom;
+        constrainMapView(*panel);
+        QToolTip::hideText();
+        update();
+        event->accept();
+    }
+
+    void mousePressEvent(QMouseEvent *event) override
+    {
+        if (event->button() == Qt::LeftButton) {
+            if (const auto panel = mapPanelAt(event->position())) {
+                m_panPress = PanPress{*panel, event->position(), mapView(*panel).offset};
                 event->accept();
                 return;
             }
+        }
+        QWidget::mousePressEvent(event);
+    }
+
+    void mouseMoveEvent(QMouseEvent *event) override
+    {
+        if (!m_panPress) {
+            QWidget::mouseMoveEvent(event);
+            return;
+        }
+        auto &pan = *m_panPress;
+        const QPointF delta = event->position() - pan.position;
+        if (pan.dragging || delta.manhattanLength() >= QApplication::startDragDistance()) {
+            pan.dragging = true;
+            auto &view = mapView(pan.panel);
+            if (view.zoom > 1) {
+                setCursor(Qt::ClosedHandCursor);
+                view.offset = pan.offset + delta;
+                constrainMapView(pan.panel);
+                QToolTip::hideText();
+                update();
+            }
+        }
+        event->accept();
+    }
+
+    void mouseReleaseEvent(QMouseEvent *event) override
+    {
+        if (m_panPress && event->button() == Qt::LeftButton) {
+            const auto pan = *m_panPress;
+            m_panPress.reset();
+            unsetCursor();
+            if (!pan.dragging && mapPanelAt(event->position()) == pan.panel) {
+                if (const auto *prefecture = prefectureAt(event->position()))
+                    showPrefecturePeople(*prefecture);
+            }
+            event->accept();
+            return;
         }
         QWidget::mouseReleaseEvent(event);
     }
@@ -326,6 +378,31 @@ protected:
         p.setBrush(QColor(tokens.background));
         p.drawPath(chamferPath(QRectF(rect()).adjusted(.5, .5, -.5, -.5)));
 
+        if (m_headingVisible)
+            paintHeading(p);
+        if (m_type == Type::Message || isEmpty()) {
+            p.setPen(secondaryTextColor());
+            p.drawText(rect().adjusted(20, m_headingVisible ? chartHeaderBottom + 2 : 20, -20, -20),
+                       Qt::AlignCenter,
+                       m_type == Type::Message ? m_message : QCoreApplication::translate("Darkeye", "当前范围暂无数据"));
+            return;
+        }
+        switch (m_type) {
+        case Type::Bars: paintBars(p); break;
+        case Type::Histogram: paintHistogram(p); break;
+        case Type::Pie: paintPie(p); break;
+        case Type::Bubbles: paintBubbles(p); break;
+        case Type::Line: paintLine(p); break;
+        case Type::BirthplaceMap: paintBirthplaceMap(p); break;
+        case Type::Message: break;
+        }
+    }
+
+private:
+    void paintHeading(QPainter &p)
+    {
+        p.save();
+        const auto tokens = m_themes.currentTokens();
         p.setPen(QColor(tokens.text));
         QFont heading = font();
         heading.setPixelSize(21);
@@ -346,25 +423,9 @@ protected:
         }
         p.setPen(QColor(tokens.border));
         p.drawLine(inset, chartHeaderBottom, width() - inset, chartHeaderBottom);
-
-        if (m_type == Type::Message || isEmpty()) {
-            p.setPen(secondaryTextColor());
-            p.drawText(rect().adjusted(20, chartHeaderBottom + 2, -20, -20), Qt::AlignCenter,
-                       m_type == Type::Message ? m_message : QCoreApplication::translate("Darkeye", "当前范围暂无数据"));
-            return;
-        }
-        switch (m_type) {
-        case Type::Bars: paintBars(p); break;
-        case Type::Histogram: paintHistogram(p); break;
-        case Type::Pie: paintPie(p); break;
-        case Type::Bubbles: paintBubbles(p); break;
-        case Type::Line: paintLine(p); break;
-        case Type::BirthplaceMap: paintBirthplaceMap(p); break;
-        case Type::Message: break;
-        }
+        p.restore();
     }
 
-private:
     void showChart(Type type, qsizetype minimumHeight = 336)
     {
         m_type = type;
@@ -412,19 +473,86 @@ private:
         return QRectF(width() - insetWidth - 20, height() - 190, insetWidth, 100);
     }
 
-    QTransform prefectureTransform(const Prefecture &prefecture) const
+    enum class MapPanel { Main, Okinawa };
+
+    struct MapView {
+        qreal zoom = 1;
+        QPointF offset;
+    };
+
+    struct PanPress {
+        MapPanel panel;
+        QPointF position;
+        QPointF offset;
+        bool dragging = false;
+    };
+
+    QRectF mapViewport(MapPanel panel) const
     {
-        if (prefecture.code == QStringLiteral("47"))
-            return fitMap(prefecture.boundary.boundingRect(), insetFrame().adjusted(8, 24, -8, -8));
-        const QRectF area = QRectF(rect()).adjusted(20, chartHeaderBottom + 12,
-                                                   -insetFrame().width() - 28, -90);
-        return fitMap(m_mainMapBounds, area);
+        if (panel == MapPanel::Okinawa)
+            return insetFrame().adjusted(8, 24, -8, -8);
+        return QRectF(rect()).adjusted(20, 12, -insetFrame().width() - 28, -90);
+    }
+
+    std::optional<MapPanel> mapPanelAt(const QPointF &point) const
+    {
+        if (m_type != Type::BirthplaceMap) return {};
+        if (mapViewport(MapPanel::Okinawa).contains(point)) return MapPanel::Okinawa;
+        if (mapViewport(MapPanel::Main).contains(point)) return MapPanel::Main;
+        return {};
+    }
+
+    MapView &mapView(MapPanel panel)
+    {
+        return panel == MapPanel::Okinawa ? m_okinawaView : m_mainView;
+    }
+
+    QRectF mapBounds(MapPanel panel) const
+    {
+        return panel == MapPanel::Okinawa ? m_prefectures.last().boundary.boundingRect()
+                                         : m_mainMapBounds;
+    }
+
+    QTransform mapTransform(MapPanel panel, const QPointF &offset) const
+    {
+        const auto &view = panel == MapPanel::Okinawa ? m_okinawaView : m_mainView;
+        const auto bounds = mapBounds(panel);
+        const auto viewport = mapViewport(panel);
+        const auto center = viewport.center() + offset;
+        const qreal scale = qMin(viewport.width() / bounds.width(),
+                                 viewport.height() / bounds.height()) * view.zoom;
+        QTransform transform;
+        transform.translate(center.x(), center.y());
+        transform.scale(scale, scale);
+        transform.translate(-bounds.center().x(), -bounds.center().y());
+        return transform;
+    }
+
+    QTransform mapTransform(MapPanel panel) const
+    {
+        const auto &view = panel == MapPanel::Okinawa ? m_okinawaView : m_mainView;
+        return mapTransform(panel, view.offset);
+    }
+
+    void constrainMapView(MapPanel panel)
+    {
+        auto &view = mapView(panel);
+        const auto viewport = mapViewport(panel);
+        const auto bounds = mapTransform(panel, {}).mapRect(mapBounds(panel));
+        const qreal margin = std::min({qreal(20), viewport.width() / 4, viewport.height() / 4});
+        view.offset.setX(qBound(viewport.left() + margin - bounds.right(), view.offset.x(),
+                                viewport.right() - margin - bounds.left()));
+        view.offset.setY(qBound(viewport.top() + margin - bounds.bottom(), view.offset.y(),
+                                viewport.bottom() - margin - bounds.top()));
     }
 
     const Prefecture *prefectureAt(const QPointF &point) const
     {
+        const auto panel = mapPanelAt(point);
+        if (!panel) return nullptr;
+        const QPointF mapPoint = mapTransform(*panel).inverted().map(point);
         for (const auto &prefecture : m_prefectures) {
-            const QPointF mapPoint = prefectureTransform(prefecture).inverted().map(point);
+            if ((prefecture.code == QStringLiteral("47")) != (*panel == MapPanel::Okinawa)) continue;
             if (prefecture.boundary.boundingRect().contains(mapPoint)
                 && prefecture.boundary.contains(mapPoint))
                 return &prefecture;
@@ -487,9 +615,16 @@ private:
                               : primaryTint(.26 + .74 * std::sqrt(count / qMax<qsizetype>(1, m_largestPrefecture)));
         };
         p.setPen(QPen(QColor(tokens.text), .55));
-        for (const auto &prefecture : m_prefectures) {
-            p.setBrush(colorFor(prefecture.actressIds.size()));
-            p.drawPath(prefectureTransform(prefecture).map(prefecture.boundary));
+        for (const auto panel : {MapPanel::Main, MapPanel::Okinawa}) {
+            p.save();
+            p.setClipRect(mapViewport(panel));
+            const auto transform = mapTransform(panel);
+            for (const auto &prefecture : m_prefectures) {
+                if ((prefecture.code == QStringLiteral("47")) != (panel == MapPanel::Okinawa)) continue;
+                p.setBrush(colorFor(prefecture.actressIds.size()));
+                p.drawPath(transform.map(prefecture.boundary));
+            }
+            p.restore();
         }
 
         const QLocale locale;
@@ -514,6 +649,10 @@ private:
     ThemeService &m_themes;
     QList<Prefecture> m_prefectures;
     QRectF m_mainMapBounds;
+    MapView m_mainView;
+    MapView m_okinawaView;
+    std::optional<PanPress> m_panPress;
+    bool m_headingVisible = true;
     QString m_birthplaceSummary;
     QSqlDatabase m_birthplaceDatabase;
     qsizetype m_largestPrefecture = 0;
@@ -1075,17 +1214,12 @@ void StatisticsChartPage::refreshWorkQuery()
     if (m_refreshWorkQuery) m_refreshWorkQuery();
 }
 
-void StatisticsChartPage::refreshActressBirthplaces()
-{
-    if (m_refreshActressBirthplaces) m_refreshActressBirthplaces();
-}
-
 void StatisticsChartPage::lazyLoad()
 {
     constexpr int currentWorkQuery = 3;
     enum class Metric {
         ReleaseYears, WorkAge, AddedDates, DebutYears, DebutAge, Height, WaistHip,
-        Cup, BirthplaceMap, Directors, Makers, RecordedActresses
+        Cup, Directors, Makers, RecordedActresses
     };
     struct ChartOption {
         Metric metric;
@@ -1105,7 +1239,6 @@ void StatisticsChartPage::lazyLoad()
             {Metric::Height, QCoreApplication::translate("Darkeye", "身高分布"), QCoreApplication::translate("Darkeye", "按身高统计女优")},
             {Metric::WaistHip, QCoreApplication::translate("Darkeye", "腰臀比分布"), QCoreApplication::translate("Darkeye", "颜色表示腰臀比，气泡大小表示数量")},
             {Metric::Cup, QCoreApplication::translate("Darkeye", "罩杯分布"), QCoreApplication::translate("Darkeye", "按资料中记录的罩杯统计占比")},
-            {Metric::BirthplaceMap, QCoreApplication::translate("Darkeye", "出身地分布"), QCoreApplication::translate("Darkeye", "公共数据库 · 按日本都道府县统计女优"), false},
         },
         {
             {Metric::Directors, QCoreApplication::translate("Darkeye", "导演排名"), QCoreApplication::translate("Darkeye", "按作品统计导演")},
@@ -1218,12 +1351,6 @@ void StatisticsChartPage::lazyLoad()
         case Metric::Cup:
             canvas->pie(repository.cupDistribution(filter, &error));
             break;
-        case Metric::BirthplaceMap: {
-            const auto birthplaces = repository.actressBirthplaces(&error);
-            if (error.isEmpty())
-                canvas->birthplaceMap(birthplaces, m_publicDatabase);
-            break;
-        }
         case Metric::Directors:
             canvas->bars(repository.topDirectors(filter, &error), true);
             break;
@@ -1252,16 +1379,48 @@ void StatisticsChartPage::lazyLoad()
     m_refreshWorkQuery = [scope, refresh] {
         if (scope->currentData().toInt() == currentWorkQuery) refresh();
     };
-    m_refreshActressBirthplaces = [categories, category, metric, refresh] {
-        if (categories.at(category->currentIndex()).at(metric->currentIndex()).metric == Metric::BirthplaceMap)
-            refresh();
-    };
     if (m_workFilter)
         connect(m_workFilter, &WorkFilter::changed, this, &StatisticsChartPage::refreshWorkQuery);
     selectCategory(category->currentIndex());
 }
 
 QWidget *StatisticsChartPage::captureContent()
+{
+    initialize();
+    return m_chart;
+}
+
+ActressBirthplacePage::ActressBirthplacePage(QSqlDatabase publicDatabase, ThemeService &themeService,
+                                           QWidget *parent)
+    : LazyWidget(parent), m_publicDatabase(std::move(publicDatabase)), m_themeService(themeService)
+{
+}
+
+void ActressBirthplacePage::lazyLoad()
+{
+    auto *content = addPageScrollArea(this);
+    auto *layout = new QVBoxLayout(content);
+    layout->setContentsMargins(0, 0, 0, 0);
+    m_chart = new StatisticsChart(m_themeService, content);
+    layout->addWidget(m_chart, 1);
+    refresh();
+}
+
+void ActressBirthplacePage::refresh()
+{
+    if (!m_chart) return;
+    auto *canvas = static_cast<StatisticsChart *>(m_chart);
+    canvas->setHeading(QCoreApplication::translate("Darkeye", "出身地分布"),
+                       QCoreApplication::translate("Darkeye", "公共数据库 · 按日本都道府县统计女优"), false);
+    QString error;
+    const auto birthplaces = StatisticsRepository(m_publicDatabase, {}).actressBirthplaces(&error);
+    if (error.isEmpty())
+        canvas->birthplaceMap(birthplaces, m_publicDatabase);
+    else
+        canvas->message(QCoreApplication::translate("Darkeye", "图表数据加载失败"));
+}
+
+QWidget *ActressBirthplacePage::captureContent()
 {
     initialize();
     return m_chart;

@@ -45,6 +45,7 @@
 #include <QScopeGuard>
 #include <QSplitter>
 #include "ui/pages/StatisticsChartPage.h"
+#include "ui/pages/ActressBirthplacePage.h"
 #include "ui/pages/SettingsPage.h"
 #include "ui/pages/ShelfPage.h"
 #include "ui/pages/WorkPage.h"
@@ -6189,6 +6190,7 @@ void MainWindowSmokeTest::statisticsPagesOpenIndependentlyAndScroll()
     const auto overviewRoute = QStringLiteral("library_overview");
     const auto favoritesRoute = QStringLiteral("top_actresses");
     const auto heatmapRoute = QStringLiteral("record_heatmap");
+    const auto birthplaceRoute = QStringLiteral("actress_birthplace");
     const auto legacyRoute = QStringLiteral("information");
     const auto paneId = QStringLiteral("pane_1");
     darkeye::myads::LayoutTree tree;
@@ -6235,6 +6237,22 @@ void MainWindowSmokeTest::statisticsPagesOpenIndependentlyAndScroll()
     QTRY_VERIFY(plotScroll->verticalScrollBar()->maximum() > 0);
     window.resize(1100, 300);
     QTRY_COMPARE(window.height(), 300);
+    search->open(darkeye::WorkspaceSearch::Mode::Commands, {});
+    search->search(QStringLiteral("出生地分布"));
+    auto *results = search->findChild<QListWidget *>(QStringLiteral("workspaceSearchResults"));
+    QVERIFY(results);
+    QVERIFY(results->count() > 0);
+    QCOMPARE(results->item(0)->text(), QStringLiteral("命令 · 出身地分布"));
+    auto *input = search->findChild<QLineEdit *>(QStringLiteral("workspaceSearchInput"));
+    QVERIFY(input);
+    QTest::keyClick(input, Qt::Key_Return);
+    QCOMPARE(pane->currentContentId(), birthplaceRoute);
+    auto *birthplace = qobject_cast<darkeye::ActressBirthplacePage *>(pane->contentWidget(birthplaceRoute));
+    QVERIFY(birthplace);
+    QCOMPARE(birthplace->windowTitle(), QStringLiteral("出身地分布"));
+    QCOMPARE(birthplace->captureContent()->accessibleName(), birthplace->windowTitle());
+    search->openRequested(birthplaceRoute);
+    QCOMPARE(pane->contentWidget(birthplaceRoute), birthplace);
     search->openRequested(favoritesRoute);
     auto *favorites = qobject_cast<darkeye::TopActressesPage *>(pane->contentWidget(favoritesRoute));
     QVERIFY(favorites);
@@ -6251,6 +6269,7 @@ void MainWindowSmokeTest::statisticsPagesOpenIndependentlyAndScroll()
     QCOMPARE(workspace->panes().size(), 2);
     QVERIFY(pane->removeContent(QStringLiteral("chart")));
     QVERIFY(!workspace->findPaneByContentId(QStringLiteral("chart")));
+    QCOMPARE(workspace->findPaneByContentId(birthplaceRoute), pane);
     QCOMPARE(workspace->findPaneByContentId(overviewRoute), pane);
     QCOMPARE(workspace->findPaneByContentId(favoritesRoute), pane);
     search->openRequested(favoritesRoute);

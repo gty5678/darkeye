@@ -174,9 +174,12 @@ int main(int argc,char **argv){
         const auto folder=model->index(root.filePath("notes"));
         CHECK(waitFor([&]{return tree->visualRect(folder).isValid();}));
         const auto showNewFileDialog=[&](const QPoint &position){
+            bool canReveal=false;
             QTimer::singleShot(0,&window,[&]{
                 auto *menu=qobject_cast<QMenu *>(app.activePopupWidget());
                 if(!menu)return;
+                for(auto *action:menu->actions())
+                    if(action->text()=="在文件管理器中显示")canReveal=true;
                 menu->setActiveAction(menu->actions().first());
                 QKeyEvent enter(QEvent::KeyPress,Qt::Key_Return,Qt::NoModifier);
                 QApplication::sendEvent(menu,&enter);
@@ -186,6 +189,7 @@ int main(int argc,char **argv){
                 if(auto *popup=app.activePopupWidget())popup->close();
             });
             tree->customContextMenuRequested(position);
+            if(!canReveal)return static_cast<QInputDialog *>(nullptr);
             return window.findChild<QInputDialog *>("newMarkdownFileDialog");
         };
         auto *newFile=showNewFileDialog(tree->visualRect(folder).center());CHECK(newFile);

@@ -2,6 +2,25 @@
   "version": "0.2.0",
   "configurations": [
     {
+      "name": "Mosaic macOS Debug",
+      "type": "lldb",
+      "request": "launch",
+      "program": "${workspaceFolder}/apps/mosaic/build/macos-arm64-debug/mosaic",
+      "cwd": "${workspaceFolder}/apps/mosaic",
+      "preLaunchTask": "Mosaic: build macOS Debug",
+      "terminal": "console",
+      "stopOnEntry": false
+    },
+    {
+      "name": "Mosaic MSVC Debug",
+      "type": "cppvsdbg",
+      "request": "launch",
+      "program": "${workspaceFolder}/apps/mosaic/build/windows-x64-debug/mosaic.exe",
+      "cwd": "${workspaceFolder}/apps/mosaic",
+      "preLaunchTask": "Mosaic: build MSVC Debug",
+      "stopAtEntry": false
+    },
+    {
       "name": "Darkeye MSVC Debug",
       "type": "cppvsdbg",
       "request": "launch",

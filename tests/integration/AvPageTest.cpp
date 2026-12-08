@@ -66,9 +66,11 @@ void AvPageTest::navigatesAndCollapsesDocumentOutline()
     auto *files = page.findChild<mdedit::ProjectFileTree *>();
     auto *editor = page.findChild<MarkdownEditorWidget *>();
     auto *outline = page.findChild<QTreeWidget *>(QStringLiteral("markdownOutline"));
+    auto *panel = page.findChild<QWidget *>(QStringLiteral("markdownOutlinePanel"));
+    auto *resizeHandle = page.findChild<QWidget *>(QStringLiteral("markdownOutlineResizeHandle"));
     auto *toggle = page.findChild<QToolButton *>(QStringLiteral("markdownOutlineToggle"));
     auto *live = page.findChild<QTextBrowser *>(QStringLiteral("markdownPreview"));
-    QVERIFY(files && editor && outline && toggle && live);
+    QVERIFY(files && editor && outline && panel && resizeHandle && toggle && live);
     QTRY_VERIFY(files->fileModel()->index(file.fileName()).isValid());
     files->clicked(files->fileModel()->index(file.fileName()));
 
@@ -85,25 +87,54 @@ void AvPageTest::navigatesAndCollapsesDocumentOutline()
     QVERIFY(live->viewport()->rect().contains(live->cursorRect().center()));
     QVERIFY(!editor->document()->isModified());
 
-    start->setExpanded(false);
+    const QRect headingRow = outline->visualItemRect(start);
+    QTest::mouseClick(outline->viewport(), Qt::LeftButton, Qt::NoModifier,
+                      QPoint(headingRow.left() - outline->indentation() / 2, headingRow.center().y()));
+    QVERIFY(!start->isExpanded());
+    const int originalWidth = panel->width();
+    const QPoint togglePosition = toggle->mapTo(&page, QPoint());
+    const QPoint handleCenter = resizeHandle->rect().center();
+    const QPoint dragTarget = handleCenter - QPoint(64, 0);
+    QTest::mousePress(resizeHandle, Qt::LeftButton, Qt::NoModifier, handleCenter);
+    QMouseEvent resizeEvent(QEvent::MouseMove, dragTarget, resizeHandle->mapToGlobal(dragTarget),
+                            Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(resizeHandle, &resizeEvent);
+    QTest::mouseRelease(resizeHandle, Qt::LeftButton);
+    QTRY_COMPARE(panel->width(), originalWidth + 64);
+    QCOMPARE(toggle->mapTo(&page, QPoint()), togglePosition);
+
+    const int expandedWidth = panel->width();
     toggle->click();
-    QVERIFY(!outline->isVisible());
+    QTRY_VERIFY(!outline->isVisible());
+    QVERIFY(panel->width() < expandedWidth);
+    QCOMPARE(toggle->mapTo(&page, QPoint()), togglePosition);
     toggle->click();
+    QTRY_COMPARE(panel->width(), expandedWidth);
+    QCOMPARE(toggle->mapTo(&page, QPoint()), togglePosition);
     QVERIFY(outline->isVisible());
     QVERIFY(!start->isExpanded());
 
-    editor->setLiveMode(false);
-    editor->replaceSource(0, 0, QStringLiteral("Intro\n\n"), 0, 0);
-    const int secondHeading = editor->markdown().lastIndexOf(QStringLiteral("# Start"));
-    QTest::mouseClick(outline->viewport(), Qt::LeftButton, Qt::NoModifier,
-                      outline->visualItemRect(outline->topLevelItem(1)).center());
-    QCOMPARE(editor->selection().second, secondHeading);
+    toggle->click();
+    QTRY_VERIFY(panel->width() < expandedWidth && outline->isVisible());
+    QCOMPARE(toggle->mapTo(&page, QPoint()), togglePosition);
+    toggle->click();
+    QTRY_COMPARE(panel->width(), expandedWidth);
+    QVERIFY(outline->isVisible());
 
+    editor->setLiveMode(false);
+    outline->setCurrentItem(start->child(0));
+    start->setExpanded(false);
+    editor->replaceSource(0, 0, QStringLiteral("Intro\n\n"), 0, 0);
     const auto oldLabel = QStringLiteral("Details");
     const int detail = editor->markdown().indexOf(oldLabel);
     editor->replaceSource(detail, detail + oldLabel.size(), QStringLiteral("Updated"), detail, detail);
     QTRY_COMPARE(outline->topLevelItem(0)->child(0)->text(0), QStringLiteral("Updated"));
     QVERIFY(!outline->topLevelItem(0)->isExpanded());
+
+    const int secondHeading = editor->markdown().lastIndexOf(QStringLiteral("# Start"));
+    QTest::mouseClick(outline->viewport(), Qt::LeftButton, Qt::NoModifier,
+                      outline->visualItemRect(outline->topLevelItem(1)).center());
+    QCOMPARE(editor->selection().second, secondHeading);
 }
 
 void AvPageTest::rendersCommonMarkReferenceImages()

@@ -15,11 +15,13 @@
 
 
 这里以「本地加载已解压扩展」为主，不需要商店账号。三种浏览器可以同时安装，但**建议只启用一种进行自动采集**，避免重复打开页面。
+
+安装包附带已解压的扩展。Windows 上的 `extensions` 与 `Darkeye.exe` 同目录；macOS 上在 Finder 中右键单击 `Darkeye.app`，选择「显示包内容」，打开 `Contents/MacOS/extensions`。
 ### Firefox 插件
 
 1. 打开 Firefox，地址栏输入：`about:debugging#/runtime/this-firefox`
 2. 点击页面中的 **「临时加载附加组件」**（或「Load Temporary Add-on」）。
-3. 在文件选择对话框中，定位到仓库目录下：`extensions/firefox_capture/manifest.json`，选中并打开。
+3. 在文件选择对话框中，打开 `extensions/firefox_capture/manifest.json`。
 4. 右上角会出现 `DarkEye Capture` 图标：
    - 看到图标说明加载成功。
    - 关闭浏览器或重启后需要**重新临时加载**
@@ -64,7 +66,7 @@ Edge 基于 Chromium，可以直接复用 `extensions/chrome_capture` 目录：
 ![](../assets/choosefile.JPG)
 
 
-## 如何添加新作品信息 { #_4 }
+## 如何添加新作品信息
 目前有 三种主要方式，普通用户推荐第 1 种。
 
 ### 方式一：用浏览器插件采集（推荐）

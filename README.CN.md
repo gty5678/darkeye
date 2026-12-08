@@ -85,15 +85,9 @@
 
 👉 [在线文档：浏览器扩展安装](https://gty5678.github.io/darkeye/usage/#_2)
 
-项目采用分离设计，信息获取服务完全拆分到[mosaic](https://github.com/gty5678/mosaic.git)项目中
+信息获取服务 [Mosaic](apps/mosaic) 随 DarkEye 安装包提供，以独立进程运行。浏览器扩展也在 Mosaic 目录下维护。
 
 <div align="center">
-  <a href="https://github.com/gty5678/mosaic/releases/download/v1.0/mosic-win-x64.exe">
-    <img src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD-Windows%20x64%20%E6%A1%A5%E6%8E%A5%E5%99%A8-blue?style=for-the-badge&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0wIDBoMTF2MTFIMHptMTMgMGgxMXYxMUgxM3pNMCAxM2gxMXYxMUgwem0xMyAwaDExdjExSDEzeiIvPjwvc3ZnPg%3D%3D" alt="下载 Windows x64 桥接器" />
-  </a>
-  <a href="https://github.com/gty5678/mosaic/releases/download/v1.0/mosic-macos-arm64">
-    <img src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD-macOS%20ARM64%20%E6%A1%A5%E6%8E%A5%E5%99%A8-black?style=for-the-badge&logo=apple" alt="下载 macOS ARM64 桥接器" />
-  </a>
   <a href="https://github.com/gty5678/mosaic/releases/download/v1.0/firefox.zip">
     <img src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD-Firefox%20%E6%B5%8F%E8%A7%88%E5%99%A8%E6%89%A9%E5%B1%95-orange?style=for-the-badge&logo=firefoxbrowser" alt="下载 Firefox 浏览器扩展" />
   </a>

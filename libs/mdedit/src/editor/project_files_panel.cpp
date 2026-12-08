@@ -2,15 +2,19 @@
 #include "project_files_panel.h"
 
 #include <QAction>
+#include <QDesktopServices>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QFileSystemModel>
 #include <QHBoxLayout>
 #include <QInputDialog>
 #include <QMenu>
 #include <QMessageBox>
+#include <QProcess>
 #include <QRegularExpression>
 #include <QToolButton>
+#include <QUrl>
 #include <QVBoxLayout>
 
 #include <utility>
@@ -32,6 +36,23 @@ QInputDialog *nameDialog(QWidget *parent, const QString &id, const QString &titl
     dialog->setLabelText(label);
     dialog->setTextValue(initialName);
     return dialog;
+}
+
+bool revealProjectEntry(const QString &path)
+{
+    const QFileInfo entry(path);
+    if (!entry.exists() && !entry.isSymLink()) return false;
+#if defined(Q_OS_WIN)
+    QProcess explorer;
+    explorer.setProgram(QStringLiteral("explorer.exe"));
+    explorer.setNativeArguments(QStringLiteral("/select,\"%1\"")
+                                    .arg(QDir::toNativeSeparators(entry.absoluteFilePath())));
+    if (explorer.startDetached()) return true;
+#elif defined(Q_OS_MACOS)
+    if (QProcess::startDetached(QStringLiteral("/usr/bin/open"),
+                                {QStringLiteral("-R"), entry.absoluteFilePath()})) return true;
+#endif
+    return QDesktopServices::openUrl(QUrl::fromLocalFile(entry.absolutePath()));
 }
 } // namespace
 
@@ -100,10 +121,14 @@ ProjectFilesPanel::ProjectFilesPanel(QWidget *parent, ProjectIconProvider icons)
         QMenu menu(m_tree);
         auto *create = menu.addAction(QCoreApplication::translate("MdEdit", "新建 Markdown 文件…"));
         auto *folder = menu.addAction(QCoreApplication::translate("MdEdit", "添加文件夹…"));
+        QAction *reveal = nullptr;
         QAction *rename = nullptr;
         QAction *remove = nullptr;
         const QString entry = m_tree->fileModel()->filePath(index);
         if (containsEntry(entry)) {
+            m_tree->setCurrentIndex(index);
+            menu.addSeparator();
+            reveal = menu.addAction(QCoreApplication::translate("MdEdit", "在文件管理器中显示"));
             menu.addSeparator();
             rename = menu.addAction(QCoreApplication::translate("MdEdit", "重命名…"));
             remove = menu.addAction(QCoreApplication::translate("MdEdit", "删除…"));
@@ -111,7 +136,12 @@ ProjectFilesPanel::ProjectFilesPanel(QWidget *parent, ProjectIconProvider icons)
         auto *chosen = menu.exec(m_tree->viewport()->mapToGlobal(position));
         if (chosen == create) requestFile(directory);
         else if (chosen == folder) createFolder(directory);
-        else if (chosen && chosen == rename) renameEntry(entry);
+        else if (chosen && chosen == reveal) {
+            if (!revealProjectEntry(entry)) {
+                QMessageBox::warning(this, QCoreApplication::translate("MdEdit", "无法打开文件位置"),
+                                     QDir::toNativeSeparators(entry));
+            }
+        } else if (chosen && chosen == rename) renameEntry(entry);
         else if (chosen && chosen == remove) trashEntry(entry);
     });
 }

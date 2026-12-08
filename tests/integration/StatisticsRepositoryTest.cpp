@@ -8,6 +8,7 @@
 #include "darkeye_ui/components/Charts.h"
 #include "ui/pages/PersonalDataPanels.h"
 #include "ui/pages/StatisticsChartPage.h"
+#include "ui/pages/ActressBirthplacePage.h"
 #include "ui/components/WorkFilter.h"
 #include "ui/components/WorkTagSelector.h"
 #include "darkeye_ui/theme/ThemeService.h"
@@ -25,6 +26,7 @@
 #include <QSqlQuery>
 #include <QSqlError>
 #include <QTemporaryDir>
+#include <QWheelEvent>
 #include <QtTest>
 
 class StatisticsRepositoryTest final : public QObject
@@ -58,27 +60,35 @@ void StatisticsRepositoryTest::birthplaceMapCountsAndListsActressesByPrefecture(
         "(1, 'Okinawa One', 1), (1, 'Alternate Name', 0), (2, 'Okinawa Two', 1)")));
 
     darkeye::ThemeService themes(*qobject_cast<QApplication *>(QCoreApplication::instance()));
-    darkeye::StatisticsChartPage page(connection.database(), {}, themes);
+    darkeye::ActressBirthplacePage page(connection.database(), themes);
     page.resize(1100, 680);
     page.show();
     auto *chart = page.captureContent();
-    for (auto *selector : page.findChildren<QComboBox *>()) {
-        const int actresses = selector->findText(QStringLiteral("女优"));
-        if (actresses >= 0)
-            selector->setCurrentIndex(actresses);
-    }
-    for (auto *selector : page.findChildren<QComboBox *>()) {
-        const int metric = selector->findText(QStringLiteral("出身地分布"));
-        if (metric >= 0)
-            selector->setCurrentIndex(metric);
-    }
     QTRY_COMPARE(chart->accessibleName(), QStringLiteral("出身地分布"));
     QVERIFY(chart->accessibleDescription().contains(QStringLiteral("已定位 3 / 6 人 · 未填写 2 · 其他或未识别 1")));
     QCoreApplication::processEvents();
 
     // A point on Okinawa's main island in the lower-right inset at this page width.
-    QTest::mouseClick(chart, Qt::LeftButton, Qt::NoModifier,
-                      QPoint(chart->width() - 99, chart->height() - 141));
+    const QPoint island(chart->width() - 99, chart->height() - 141);
+    const auto wheelAt = [chart, island](int delta) {
+        QWheelEvent event(island, chart->mapToGlobal(island), {}, {0, delta},
+                          Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+        QApplication::sendEvent(chart, &event);
+        QVERIFY(event.isAccepted());
+    };
+    const auto overview = chart->grab().toImage();
+    wheelAt(240);
+    const auto enlarged = chart->grab().toImage();
+    QVERIFY(enlarged != overview);
+    const QPoint dragged = island + QPoint(20, 0);
+    QTest::mousePress(chart, Qt::LeftButton, Qt::NoModifier, island);
+    QMouseEvent move(QEvent::MouseMove, dragged, chart->mapToGlobal(dragged),
+                     Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(chart, &move);
+    QTest::mouseRelease(chart, Qt::LeftButton, Qt::NoModifier, dragged);
+    QVERIFY(chart->grab().toImage() != enlarged);
+    QVERIFY(!chart->findChild<QDialog *>());
+    QTest::mouseClick(chart, Qt::LeftButton, Qt::NoModifier, dragged);
     auto *dialog = chart->findChild<QDialog *>();
     QVERIFY(dialog);
     QCOMPARE(dialog->windowTitle(), QStringLiteral("沖縄県 · 2 人"));
@@ -88,9 +98,11 @@ void StatisticsRepositoryTest::birthplaceMapCountsAndListsActressesByPrefecture(
     QCOMPARE(names->item(0)->text(), QStringLiteral("Okinawa One"));
     QCOMPARE(names->item(1)->text(), QStringLiteral("Okinawa Two"));
     dialog->reject();
+    wheelAt(-240);
+    QCOMPARE(chart->grab().toImage(), overview);
 
     QVERIFY(query.exec(QStringLiteral("UPDATE actress SET birthplace='東京都' WHERE actress_id=5")));
-    page.refreshActressBirthplaces();
+    page.refresh();
     QVERIFY(chart->accessibleDescription().contains(QStringLiteral("已定位 4 / 6 人 · 未填写 1 · 其他或未识别 1")));
 }
 

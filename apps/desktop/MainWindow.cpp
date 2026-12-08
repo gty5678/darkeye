@@ -10,6 +10,7 @@
 #include "ui/pages/PersonPage.h"
 #include "ui/pages/PersonalDataPanels.h"
 #include "ui/pages/StatisticsChartPage.h"
+#include "ui/pages/ActressBirthplacePage.h"
 #include "ui/pages/SettingsPage.h"
 #include "ui/pages/ShelfPage.h"
 #include "ui/pages/WorkPage.h"
@@ -304,6 +305,7 @@ const QList<QPair<QString, QString>> dialogNavigationActions{
 const auto libraryOverviewRoute = QStringLiteral("library_overview");
 const auto topActressesRoute = QStringLiteral("top_actresses");
 const auto recordHeatmapRoute = QStringLiteral("record_heatmap");
+const auto actressBirthplaceRoute = QStringLiteral("actress_birthplace");
 
 struct ShelfReferenceRoute
 {
@@ -642,6 +644,7 @@ void MainWindow::buildUi()
     registerPage(QCoreApplication::translate("Darkeye", "女演员"), QStringLiteral("actress"), QStringLiteral("venus"));
     registerPage(QCoreApplication::translate("Darkeye", "男演员"), QStringLiteral("actor"), QStringLiteral("mars"));
     registerPage(QCoreApplication::translate("Darkeye", "统计"), QStringLiteral("chart"), QStringLiteral("chart_line"));
+    registerPage(QCoreApplication::translate("Darkeye", "出身地分布"), actressBirthplaceRoute, {});
     registerPage(QCoreApplication::translate("Darkeye", "暗黑界知识库"), QStringLiteral("av"), QStringLiteral("book_open_text"));
     registerPage(QCoreApplication::translate("Darkeye", "帮助"), QStringLiteral("help"), {});
     registerPage(QCoreApplication::translate("Darkeye", "采集任务"), QStringLiteral("inbox"), QStringLiteral("list_todo"));
@@ -664,6 +667,7 @@ void MainWindow::buildUi()
     registerPage(m_workFilter->windowTitle(), QStringLiteral("work_filters"), QStringLiteral("funnel"));
     m_globalSearch = new WorkspaceSearch(m_publicDatabase, workspaceCommandPages(), centralWidget);
     auto commands = SettingsDialog::workspaceCommands();
+    commands.insert(actressBirthplaceRoute, m_routeTitles.value(actressBirthplaceRoute));
     commands.insert(lockAllActressAvatarsRoute,
                     QCoreApplication::translate("Darkeye", "锁定所有女优头像"));
     commands.insert(batchCoverUpscaleRoute,
@@ -1405,6 +1409,8 @@ QWidget *MainWindow::partialCaptureTarget()
         return detail->captureContent();
     if (auto *chart = qobject_cast<StatisticsChartPage *>(page))
         return chart->captureContent();
+    if (auto *birthplace = qobject_cast<ActressBirthplacePage *>(page))
+        return birthplace->captureContent();
     return page;
 }
 
@@ -1547,8 +1553,9 @@ void MainWindow::refreshWorkspace()
         } else if (auto *chart = qobject_cast<StatisticsChartPage *>(lazyPage)) {
             if (workDataChanged || workFavorites)
                 chart->refreshWorkQuery();
+        } else if (auto *birthplace = qobject_cast<ActressBirthplacePage *>(lazyPage)) {
             if (actresses)
-                chart->refreshActressBirthplaces();
+                birthplace->refresh();
         } else if (auto *overview = qobject_cast<LibraryOverviewPage *>(lazyPage)) {
             if (works || people || tags || workFavorites || actressFavorites)
                 overview->refresh();
@@ -2180,6 +2187,8 @@ QWidget *MainWindow::createPage(const QString &routeName, QWidget *parent)
     }
     if (routeName == QStringLiteral("chart"))
         return new StatisticsChartPage(m_publicDatabase, m_privateDatabase, m_themeService, parent, m_workFilter);
+    if (routeName == actressBirthplaceRoute)
+        return new ActressBirthplacePage(m_publicDatabase, m_themeService, parent);
     if (routeName == libraryOverviewRoute)
         return new LibraryOverviewPage(m_publicDatabase, m_privateDatabase, m_themeService, parent);
     if (routeName == recordHeatmapRoute)

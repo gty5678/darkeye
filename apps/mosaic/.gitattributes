@@ -1,0 +1,3 @@
+# Keep build scripts usable on their target platforms.
+*.sh text eol=lf
+*.cmd text eol=crlf

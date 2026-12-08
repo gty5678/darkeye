@@ -83,7 +83,7 @@ LocalApiServer ── Qt 信号 ──► MainWindow / CrawlerScheduler
 ```
 
 `LocalApiServer` 提供本地查重、采集提交和扩展通知。`CrawlerScheduler` 负责排队、暂停、取消及处理执行结果。
-`CollectorClient` 按配置调用外部信息补充器，默认使用独立运行的 Mosaic Bridge（`jav-server`）。
+`CollectorClient` 按配置调用外部信息补充器，默认使用独立运行的 Mosaic Bridge。Mosaic 源码位于仓库的 `apps/mosaic`，发布打包时独立编译，再将可执行文件装入 DarkEye。
 请求参数、响应和端口见[采集 HTTP 接口](http-api.md)。
 
 数据库由 `DatabaseManager` 管理公共和私有连接。领域仓储覆盖作品、人物、统计、引用和私有数据；

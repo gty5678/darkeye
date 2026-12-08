@@ -92,7 +92,7 @@ public:
                         const QString &privateDatabasePath = {},
                         const std::optional<QStringList> &coverSourceUrls = std::nullopt,
                         const QString *expectedFanart = nullptr,
-                        bool preserveFanart = false);
+                        bool preserveFanart = false, const QString *expectedAlternateCover = nullptr);
 
 private:
     QSqlDatabase m_database;

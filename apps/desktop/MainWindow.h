@@ -142,6 +142,7 @@ private:
     void scrollActiveBrowsePage(int direction);
     void openWorkspaceSearch(bool commands);
     void openWorkspaceSearchResult(const QString &route);
+    void updatePopupBackdrop(const QWidget *hiding);
     [[nodiscard]] QWidget *partialCaptureTarget();
     void captureWidget(QWidget *widget);
     void startNextActressSync();
@@ -166,6 +167,7 @@ private:
     QTimer *m_workspaceSaveTimer = nullptr;
     WorkFilter *m_workFilter = nullptr;
     WorkspaceSearch *m_globalSearch = nullptr;
+    QWidget *m_popupBackdrop = nullptr;
     QActionGroup *m_shortcutActions = nullptr;
     QList<QAction *> m_navigationActions;
     QSet<QAction *> m_repeatingTextActions;

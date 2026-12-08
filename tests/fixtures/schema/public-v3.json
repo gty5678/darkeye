@@ -333,6 +333,15 @@
                     "notNull": false,
                     "primaryKey": 0,
                     "type": "TEXT"
+                },
+                {
+                    "cid": 15,
+                    "default": null,
+                    "hidden": 0,
+                    "name": "birthplace",
+                    "notNull": false,
+                    "primaryKey": 0,
+                    "type": "TEXT"
                 }
             ],
             "foreignKeys": [
@@ -340,7 +349,7 @@
             "indexes": [
             ],
             "name": "actress",
-            "sql": "CREATE TABLE \"actress\"(\n\tactress_id INTEGER PRIMARY KEY AUTOINCREMENT,\n\tbirthday TEXT,                                    --出生日期\n\theight INTEGER,                                   --身高\n\tbust INTEGER,                                     --胸围\n\twaist INTEGER,                                    --腰围\n\thip INTEGER,                                      --臀围\n\tcup TEXT,                                         --罩杯\n\tdebut_date TEXT,                                  --出道日期\n\tnotes TEXT,                                       --这个主要是自己写的备注,自由的的记录\n\tneed_update INTEGER DEFAULT 1,                    --是否需要爬虫更新数据,创建后默认需要更新 1代表需要更新 0代表不需要\n\tcreate_time TEXT DEFAULT (datetime('now', 'localtime')),\n    update_time TEXT DEFAULT (datetime('now', 'localtime'))\n, image_urlA TEXT, image_urlB TEXT, minnano_url TEXT)",
+            "sql": "CREATE TABLE \"actress\"(\n\tactress_id INTEGER PRIMARY KEY AUTOINCREMENT,\n\tbirthday TEXT,                                    --出生日期\n\theight INTEGER,                                   --身高\n\tbust INTEGER,                                     --胸围\n\twaist INTEGER,                                    --腰围\n\thip INTEGER,                                      --臀围\n\tcup TEXT,                                         --罩杯\n\tdebut_date TEXT,                                  --出道日期\n\tnotes TEXT,                                       --这个主要是自己写的备注,自由的的记录\n\tneed_update INTEGER DEFAULT 1,                    --是否需要爬虫更新数据,创建后默认需要更新 1代表需要更新 0代表不需要\n\tcreate_time TEXT DEFAULT (datetime('now', 'localtime')),\n    update_time TEXT DEFAULT (datetime('now', 'localtime'))\n, image_urlA TEXT, image_urlB TEXT, minnano_url TEXT, birthplace TEXT)",
             "table": "actress",
             "type": "table"
         },

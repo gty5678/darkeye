@@ -4,24 +4,8 @@
 <context>
     <name>Darkeye</name>
     <message>
-        <source>删除超分或自制封面…</source>
-        <translation>초해상도 또는 사용자 제작 표지 삭제…</translation>
-    </message>
-    <message>
-        <source>删除超分或自制封面</source>
-        <translation>초해상도 또는 사용자 제작 표지 삭제</translation>
-    </message>
-    <message>
-        <source>确定删除当前作品的超分或自制封面？</source>
-        <translation>이 작품의 초해상도 또는 사용자 제작 표지를 삭제하시겠습니까?</translation>
-    </message>
-    <message>
         <source>无法删除封面文件：%1</source>
         <translation>표지 파일을 삭제할 수 없습니다: %1</translation>
-    </message>
-    <message>
-        <source>已删除超分或自制封面</source>
-        <translation>초해상도 또는 사용자 제작 표지를 삭제했습니다</translation>
     </message>
     <message>
         <source>收藏范围仅适用于女优查询</source>
@@ -2002,6 +1986,46 @@
     <message>
         <source>采集失败：%1</source>
         <translation>수집 실패: %1</translation>
+    </message>
+    <message>
+        <source>原封面</source>
+        <translation>원본 표지</translation>
+    </message>
+    <message>
+        <source>处理后封面</source>
+        <translation>처리된 표지</translation>
+    </message>
+    <message>
+        <source>处理后封面（选填）</source>
+        <translation>처리된 표지(선택)</translation>
+    </message>
+    <message>
+        <source>可制作或超分封面，生成后将优先显示在作品卡片上。</source>
+        <translation>표지를 제작하거나 업스케일할 수 있습니다. 생성된 표지는 작품 카드에 우선 표시됩니다.</translation>
+    </message>
+    <message>
+        <source>制作封面…</source>
+        <translation>표지 제작…</translation>
+    </message>
+    <message>
+        <source>一键 2 倍超分</source>
+        <translation>2배 업스케일</translation>
+    </message>
+    <message>
+        <source>正在超分…</source>
+        <translation>업스케일 중…</translation>
+    </message>
+    <message>
+        <source>无法暂存%1图片</source>
+        <translation>%1 이미지를 임시 저장할 수 없습니다</translation>
+    </message>
+    <message>
+        <source>当前无法暂存封面，请返回作品编辑页检查状态。</source>
+        <translation>지금은 표지를 임시 저장할 수 없습니다. 작품 편집 페이지에서 상태를 확인해 주세요.</translation>
+    </message>
+    <message>
+        <source>自制封面已暂存，请保存作品</source>
+        <translation>직접 만든 표지를 임시 저장했습니다. 작품을 저장해 주세요</translation>
     </message>
     <message>
         <source>封面栏</source>

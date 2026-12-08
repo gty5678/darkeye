@@ -1,5 +1,6 @@
 #include "ui/components/ActressWorkTimeline.h"
 #include "ui/components/AsyncImageLabel.h"
+#include "ui/components/ImageDropWidget.h"
 #include "ui/components/WorkCard.h"
 #include "ui/components/WorkspaceSearch.h"
 #include "ui/components/WorkMaintenanceActions.h"
@@ -10,7 +11,6 @@
 #include <QMessageBox>
 #include <QTabBar>
 #include <QTextBrowser>
-#include <QToolButton>
 #include <QTreeView>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -72,6 +72,9 @@
 #include <QComboBox>
 #include <QCompleter>
 #include <QContextMenuEvent>
+#include <QDragEnterEvent>
+#include <QDropEvent>
+#include <QMimeData>
 #include <QActionGroup>
 #include <QDialog>
 #include <QDesktopServices>
@@ -83,6 +86,7 @@
 #include <QLayout>
 #include <QLineEdit>
 #include <QLabel>
+#include <QToolButton>
 #include <QMenu>
 #include <QMouseEvent>
 #include <QPlainTextEdit>
@@ -212,7 +216,7 @@ private slots:
     void statisticsPagesOpenIndependentlyAndScroll();
     void managementWorkFormScrollsInShortWindow();
     void editsCoverSourcesAndDownloadsOriginalCover();
-    void savesCustomCoverFromWorkEditorContextMenu();
+    void savesAndPreviewsProcessedWorkCover();
     void backgroundChangesRefreshOpenPages();
     void workspaceChangesRefreshAllShelvesAndGraph();
     void openWorkEditorKeepsMergedAssociations();
@@ -1316,11 +1320,14 @@ void MainWindowSmokeTest::settingsDialogClosesWithoutTitleBar()
     darkeye::ThemeService themes(*qApp);
     QVERIFY(themes.setTheme(darkeye::ThemeId::Dark));
     darkeye::MainWindow window(themes, {}, {}, paths);
+    auto *backdrop = window.findChild<QWidget *>(QStringLiteral("workspacePopupBackdrop"));
+    QVERIFY(backdrop && backdrop->isHidden());
     auto *openSettings = window.findChild<QAction *>(QStringLiteral("open_settings"));
     QVERIFY(openSettings);
     openSettings->trigger();
     auto *settings = window.findChild<darkeye::SettingsDialog *>();
     QVERIFY(settings && settings->isVisible());
+    QVERIFY(!backdrop->isHidden());
     auto &dialog = *settings;
 
     QVERIFY(dialog.windowFlags().testFlag(Qt::FramelessWindowHint));
@@ -1338,11 +1345,14 @@ void MainWindowSmokeTest::settingsDialogClosesWithoutTitleBar()
     QVERIFY(!closeButton->icon().isNull());
     QTest::mouseClick(closeButton, Qt::LeftButton);
     QVERIFY(dialog.isHidden());
+    QVERIFY(backdrop->isHidden());
 
     openSettings->trigger();
     QVERIFY(dialog.isVisible());
+    QVERIFY(!backdrop->isHidden());
     QTest::keyClick(&dialog, Qt::Key_Escape);
     QVERIFY(dialog.isHidden());
+    QVERIFY(backdrop->isHidden());
 }
 
 void MainWindowSmokeTest::interfaceLanguageIsPackagedAndSaved()
@@ -3010,22 +3020,27 @@ void MainWindowSmokeTest::workspaceSearchShortcutsOpenBothModes()
 #endif
     auto *search = window.findChild<darkeye::WorkspaceSearch *>();
     QVERIFY(search && !search->isVisible());
+    auto *backdrop = window.findChild<QWidget *>(QStringLiteral("workspacePopupBackdrop"));
+    QVERIFY(backdrop && !backdrop->isVisible());
     auto *input = search->findChild<QLineEdit *>(QStringLiteral("workspaceSearchInput"));
     auto *results = search->findChild<QListWidget *>(QStringLiteral("workspaceSearchResults"));
     QVERIFY(input && results);
 
     QTest::keyClick(window.windowHandle(), Qt::Key_O, Qt::ControlModifier);
     QTRY_VERIFY(input->hasFocus());
+    QVERIFY(backdrop->isVisible());
     QVERIFY(results->isHidden());
     QCOMPARE(search->y(), window.centralWidget()->height() / 6);
     QTest::keyClick(window.windowHandle(), Qt::Key_P, Qt::ControlModifier);
     QTRY_VERIFY(input->hasFocus() && results->isVisible());
+    QVERIFY(backdrop->isVisible());
     QVERIFY(results->count() > 0);
     QCOMPARE(search->y(), window.centralWidget()->height() / 6);
     QVERIFY(search->y() + search->height() <= window.centralWidget()->height() - search->y());
 
     window.resize(1200, 600);
     QTRY_COMPARE(search->y(), window.centralWidget()->height() / 6);
+    QCOMPARE(backdrop->geometry(), window.centralWidget()->rect());
     QCOMPARE(search->y() + search->height(), window.centralWidget()->height() - search->y());
     QTRY_VERIFY(results->verticalScrollBar()->maximum() > 0);
 
@@ -3089,6 +3104,7 @@ void MainWindowSmokeTest::workspaceSearchShortcutsOpenBothModes()
     QDesktopServices::unsetUrlHandler(QStringLiteral("https"));
     QCOMPARE(m_openedUrl, QUrl(QStringLiteral("https://github.com/gty5678/darkeye")));
     QVERIFY(search->isHidden());
+    QVERIFY(backdrop->isHidden());
 }
 
 void MainWindowSmokeTest::settingsThemeSwitchPreservesCustomPrimary()
@@ -5514,7 +5530,18 @@ void MainWindowSmokeTest::editsCoverSourcesAndDownloadsOriginalCover()
     QVERIFY(!sources->isVisible());
     auto *preview = cover->findChild<darkeye::AsyncImageLabel *>(QStringLiteral("ImageDropPreview"));
     auto *sourcesAction = cover->findChild<QAction *>(QStringLiteral("WorkCoverSourcesAction"));
-    QVERIFY(preview && sourcesAction);
+    const QString originalCoverId = QStringLiteral("addwork_cover");
+    auto *editorWorkspace = editor.findChild<darkeye::myads::WorkspaceWidget *>();
+    QVERIFY(editorWorkspace);
+    auto *coverPane = editorWorkspace->findPaneByContentId(originalCoverId);
+    auto *alternateDrop = editor.findChild<darkeye::ImageDropWidget *>(
+        QStringLiteral("WorkAlternateCoverDropWidget"));
+    QVERIFY(alternateDrop);
+    auto *alternatePreview = alternateDrop->findChild<darkeye::AsyncImageLabel *>(
+        QStringLiteral("ImageDropPreview"));
+    QVERIFY(preview && sourcesAction && coverPane && alternatePreview);
+    QCOMPARE(alternatePreview->source(), directory.filePath(QStringLiteral("alternate.png")));
+    QVERIFY(coverPane->setCurrentContentId(originalCoverId));
     QTimer::singleShot(0, cover, [cover, sourcesAction] {
         if (auto *menu = cover->findChild<QMenu *>()) {
             if (menu->actions().contains(sourcesAction)) {
@@ -5545,10 +5572,11 @@ void MainWindowSmokeTest::editsCoverSourcesAndDownloadsOriginalCover()
     QTRY_VERIFY(sources->isVisible());
     auto *download = sources->findChild<QPushButton *>(QStringLiteral("WorkCoverSourceDownloadButton"));
     QVERIFY(download);
-    QCOMPARE(preview->source(), directory.filePath(QStringLiteral("alternate.png")));
     download->click();
     QTRY_VERIFY(save->isEnabled());
     QVERIFY(!sources->isVisible());
+    QCOMPARE(coverPane->currentContentId(), originalCoverId);
+    QCOMPARE(alternatePreview->source(), directory.filePath(QStringLiteral("alternate.png")));
     QCOMPARE(QImage(preview->source()).size(), original.size());
     save->click();
     const auto saved = repository.findById(*workId);
@@ -5559,7 +5587,7 @@ void MainWindowSmokeTest::editsCoverSourcesAndDownloadsOriginalCover()
     QVERIFY(savedOriginal.pixelColor(0, 0).blue() > 245);
 }
 
-void MainWindowSmokeTest::savesCustomCoverFromWorkEditorContextMenu()
+void MainWindowSmokeTest::savesAndPreviewsProcessedWorkCover()
 {
     QTemporaryDir directory;
     darkeye::settings::Paths paths(directory.path(), directory.filePath(QStringLiteral("data")));
@@ -5611,16 +5639,35 @@ void MainWindowSmokeTest::savesCustomCoverFromWorkEditorContextMenu()
     auto *preview = cover->findChild<darkeye::AsyncImageLabel *>(QStringLiteral("ImageDropPreview"));
     QVERIFY(preview);
     QCOMPARE(preview->source(), originalPath);
-    auto *showOriginal = cover->findChild<QAction *>(QStringLiteral("WorkShowOriginalCoverAction"));
-    auto *showAlternate = cover->findChild<QAction *>(QStringLiteral("WorkShowAlternateCoverAction"));
-    auto *deleteAlternate = cover->findChild<QAction *>(QStringLiteral("WorkDeleteAlternateCoverAction"));
-    QVERIFY(showOriginal && showAlternate && deleteAlternate);
-    QVERIFY(showOriginal->isChecked());
-    QVERIFY(!showAlternate->isEnabled());
-    QVERIFY(!deleteAlternate->isEnabled());
+    const QString originalCoverId = QStringLiteral("addwork_cover");
+    const QString alternateCoverId = QStringLiteral("addwork_alternate_cover");
+    auto *editorWorkspace = editor->findChild<darkeye::myads::WorkspaceWidget *>();
+    QVERIFY(editorWorkspace);
+    auto *coverPane = editorWorkspace->findPaneByContentId(originalCoverId);
+    auto *alternateDrop = editor->findChild<darkeye::ImageDropWidget *>(
+        QStringLiteral("WorkAlternateCoverDropWidget"));
+    QVERIFY(alternateDrop);
+    auto *alternatePreview = alternateDrop->findChild<darkeye::AsyncImageLabel *>(
+        QStringLiteral("ImageDropPreview"));
+    QVERIFY(coverPane && alternatePreview);
+    QVERIFY(!cover->findChild<QAction *>(QStringLiteral("WorkDeleteAlternateCoverAction")));
+    QCOMPARE(alternatePreview->fitMode(), preview->fitMode());
+    QCOMPARE(editorWorkspace->findPaneByContentId(alternateCoverId), coverPane);
+    const auto coverIds = coverPane->contentIds();
+    QCOMPARE(coverIds.indexOf(alternateCoverId), coverIds.indexOf(originalCoverId) + 1);
+    QCOMPARE(coverPane->contentTitle(originalCoverId), QCoreApplication::translate("Darkeye", "原封面"));
+    QCOMPARE(coverPane->contentTitle(alternateCoverId), QCoreApplication::translate("Darkeye", "处理后封面（选填）"));
+    QVERIFY(coverPane->setCurrentContentId(alternateCoverId));
+    QVERIFY(alternatePreview->isVisible());
+    QVERIFY(alternatePreview->source().isEmpty());
+    QCOMPARE(alternatePreview->text(), QCoreApplication::translate(
+        "Darkeye", "可制作或超分封面，生成后将优先显示在作品卡片上。"));
+    QVERIFY(coverPane->setCurrentContentId(originalCoverId));
     title->setPlainText(QStringLiteral("尚未保存的标题"));
 
-    const auto selectCoverAction = [cover, preview](QAction *action) {
+    const auto selectCoverAction = [cover, preview, coverPane, &originalCoverId](QAction *action) {
+        if (!coverPane->setCurrentContentId(originalCoverId))
+            return false;
         bool selected = false;
         QTimer::singleShot(0, cover, [&] {
             auto *menu = cover->findChild<QMenu *>();
@@ -5640,8 +5687,8 @@ void MainWindowSmokeTest::savesCustomCoverFromWorkEditorContextMenu()
         return selected;
     };
     auto *customCover = cover->findChild<QAction *>(QStringLiteral("WorkCustomCoverAction"));
+    QVERIFY(customCover);
     const auto coverRoute = QStringLiteral("work_cover/%1").arg(*workId);
-    const QString expected = QStringLiteral("nested/original-upscale.png");
     QSignalSpy saves(editor, &darkeye::AddWorkTabPage3::workSaved);
     for (int attempt = 0; attempt < 2; ++attempt)
     {
@@ -5701,28 +5748,37 @@ void MainWindowSmokeTest::savesCustomCoverFromWorkEditorContextMenu()
         QVERIFY2(warningText.isEmpty(), qPrintable(warningText));
         QVERIFY(!workspace->findPaneByContentId(coverRoute));
         QCOMPARE(editorPane->currentContentId(), editorRoute);
-        QCOMPARE(saves.size(), attempt + 1);
-        const auto saved = repository.findById(*workId);
-        QVERIFY(saved);
-        QCOMPARE(saved->image2Url, expected);
-        QCOMPARE(saved->imageUrl, work.imageUrl);
-        QVERIFY(saved->chineseTitle.isEmpty());
+        QCOMPARE(saves.size(), 0);
+        const auto beforeSave = repository.findById(*workId);
+        QVERIFY(beforeSave);
+        QVERIFY(beforeSave->image2Url.isEmpty());
+        QCOMPARE(beforeSave->imageUrl, work.imageUrl);
+        QVERIFY(beforeSave->chineseTitle.isEmpty());
         QCOMPARE(title->toPlainText(), QStringLiteral("尚未保存的标题"));
         QCOMPARE(QImage(originalPath).convertToFormat(original.format()), original);
-        QCOMPARE(QImage(covers.filePath(expected)).size(), QSize(2184, 1468));
-        QCOMPARE(covers.entryList({QStringLiteral("*")}, QDir::Files).size(), 0);
-        QCOMPARE(QDir(covers.filePath(QStringLiteral("nested"))).entryList(QDir::Files).size(), 2);
-        QCOMPARE(preview->source(), covers.filePath(expected));
-        if (attempt == 0)
-        {
-            const QImage composition(covers.filePath(expected));
-            QCOMPARE(composition.pixelColor(composition.rect().center()), QColor(Qt::magenta));
-            QCOMPARE(saved->fanartJson, work.fanartJson);
-            QImage legacyCover(3200, 2160, QImage::Format_RGB32);
-            legacyCover.fill(Qt::red);
-            QVERIFY(legacyCover.save(covers.filePath(expected)));
-        }
+        QVERIFY(covers.entryList(QDir::Files).isEmpty());
+        QCOMPARE(QDir(covers.filePath(QStringLiteral("nested"))).entryList(QDir::Files).size(), 1);
+        QCOMPARE(coverPane->currentContentId(), alternateCoverId);
+        QCOMPARE(preview->source(), originalPath);
+        QVERIFY(alternateDrop->isDirty());
+        const QImage composition(alternatePreview->source());
+        QCOMPARE(composition.size(), QSize(2184, 1468));
+        QCOMPARE(composition.pixelColor(composition.rect().center()), QColor(Qt::magenta));
     }
+
+    auto *saveWork = editor->findChild<QPushButton *>(QStringLiteral("WorkSaveButton"));
+    QVERIFY(saveWork && saveWork->isEnabled());
+    saveWork->click();
+    QCOMPARE(saves.size(), 1);
+    const auto saved = repository.findById(*workId);
+    QVERIFY(saved && !saved->image2Url.isEmpty());
+    QCOMPARE(saved->imageUrl, work.imageUrl);
+    QCOMPARE(saved->chineseTitle, title->toPlainText());
+    QCOMPARE(saved->fanartJson, work.fanartJson);
+    const QString customCoverPath = saved->image2Url;
+    QCOMPARE(alternatePreview->source(), covers.filePath(customCoverPath));
+    QCOMPARE(QImage(covers.filePath(customCoverPath)).size(), QSize(2184, 1468));
+    QVERIFY(!alternateDrop->isDirty());
 
     QTcpServer server;
     QVERIFY(server.listen(QHostAddress::LocalHost));
@@ -5768,7 +5824,7 @@ void MainWindowSmokeTest::savesCustomCoverFromWorkEditorContextMenu()
     QVERIFY(selectCoverAction(upscaleAction));
     QCOMPARE(upscaleTriggered.size(), 1);
     QTRY_VERIFY_WITH_TIMEOUT(request.startsWith("POST /v1/upscale "), 5000);
-    QTRY_COMPARE_WITH_TIMEOUT(saves.size(), 3, 5000);
+    QTRY_COMPARE_WITH_TIMEOUT(saves.size(), 2, 5000);
     const QString enhancedPath = QStringLiteral("nested/original-upscale.jpg");
     const auto isEnhanced = [](const QImage &image) {
         if (image.isNull())
@@ -5782,21 +5838,19 @@ void MainWindowSmokeTest::savesCustomCoverFromWorkEditorContextMenu()
         QCOMPARE(savedImage.size(), enhanced.size());
         QVERIFY(isEnhanced(savedImage.read()));
     }
-    QCOMPARE(preview->source(), covers.filePath(enhancedPath));
-    QTRY_VERIFY(isEnhanced(preview->pixmap().toImage()));
-    QVERIFY(showAlternate->isChecked());
-    QVERIFY(!showOriginal->isChecked());
-    QVERIFY(selectCoverAction(showOriginal));
-    QVERIFY(showOriginal->isChecked());
-    QVERIFY(!showAlternate->isChecked());
+    QCOMPARE(alternatePreview->source(), covers.filePath(enhancedPath));
+    QTRY_VERIFY(isEnhanced(alternatePreview->pixmap().toImage()));
+    QCOMPARE(coverPane->currentContentId(), alternateCoverId);
+    QVERIFY(coverPane->setCurrentContentId(originalCoverId));
+    QVERIFY(preview->isVisible());
+    QVERIFY(!alternatePreview->isVisible());
     QCOMPARE(preview->source(), originalPath);
-    QVERIFY(selectCoverAction(showAlternate));
-    QVERIFY(showAlternate->isChecked());
-    QVERIFY(!showOriginal->isChecked());
-    QCOMPARE(preview->source(), covers.filePath(enhancedPath));
-    QCOMPARE(saves.size(), 3);
+    QVERIFY(coverPane->setCurrentContentId(alternateCoverId));
+    QVERIFY(alternatePreview->isVisible());
+    QCOMPARE(alternatePreview->source(), covers.filePath(enhancedPath));
+    QCOMPARE(saves.size(), 2);
     QCOMPARE(QImage(originalPath).convertToFormat(original.format()), original);
-    QCOMPARE(QImage(covers.filePath(expected)).size(), QSize(2184, 1468));
+    QCOMPARE(QImage(covers.filePath(customCoverPath)).size(), QSize(2184, 1468));
     QCOMPARE(repository.findById(*workId)->image2Url, enhancedPath);
     const auto works = repository.search({}, &error);
     QCOMPARE(works.size(), 1);
@@ -5807,21 +5861,41 @@ void MainWindowSmokeTest::savesCustomCoverFromWorkEditorContextMenu()
         return card.findChild<darkeye::AsyncImageLabel *>(QStringLiteral("WorkCardCover"))->source();
     };
     QCOMPARE(coverSource(preferred), covers.filePath(enhancedPath));
-    const auto chooseDelete = [&](QMessageBox::StandardButton button) {
-        QTimer confirmation;
-        connect(&confirmation, &QTimer::timeout, editor, [&] {
-            if (auto *dialog = qobject_cast<QMessageBox *>(QApplication::activeModalWidget()))
-                dialog->button(button)->click();
+    const auto clearAlternateCover = [&] {
+        if (!coverPane->setCurrentContentId(alternateCoverId))
+            return false;
+        const QString clearText = QCoreApplication::translate("Darkeye", "清除%1")
+            .arg(QCoreApplication::translate("Darkeye", "处理后封面"));
+        bool selected = false;
+        QTimer::singleShot(0, alternateDrop, [&] {
+            if (auto *menu = alternateDrop->findChild<QMenu *>())
+            {
+                for (auto *action : menu->actions())
+                {
+                    if (action->text() == clearText && action->isEnabled())
+                    {
+                        selected = true;
+                        menu->setActiveAction(action);
+                        QTest::keyClick(menu, Qt::Key_Return);
+                        break;
+                    }
+                }
+                menu->close();
+            }
         });
-        confirmation.start(0);
-        return selectCoverAction(deleteAlternate);
+        const QPoint position = alternatePreview->rect().center();
+        QContextMenuEvent clearMenu(QContextMenuEvent::Mouse, position, alternatePreview->mapToGlobal(position));
+        QApplication::sendEvent(alternatePreview, &clearMenu);
+        return selected;
     };
-    QVERIFY(chooseDelete(QMessageBox::No));
+    QVERIFY(clearAlternateCover());
+    QVERIFY(alternateDrop->isDirty());
     QVERIFY(QFileInfo::exists(covers.filePath(enhancedPath)));
     QCOMPARE(repository.findById(*workId)->image2Url, enhancedPath);
+    QCOMPARE(saves.size(), 2);
+    QVERIFY(saveWork->isEnabled());
+    saveWork->click();
     QCOMPARE(saves.size(), 3);
-    QVERIFY(chooseDelete(QMessageBox::Yes));
-    QCOMPARE(saves.size(), 4);
     QVERIFY(!QFileInfo::exists(covers.filePath(enhancedPath)));
     const auto afterDelete = repository.findById(*workId);
     QVERIFY(afterDelete);
@@ -5830,9 +5904,9 @@ void MainWindowSmokeTest::savesCustomCoverFromWorkEditorContextMenu()
     QCOMPARE(QImage(originalPath).convertToFormat(original.format()), original);
     QCOMPARE(title->toPlainText(), QStringLiteral("尚未保存的标题"));
     QCOMPARE(preview->source(), originalPath);
-    QVERIFY(showOriginal->isChecked());
-    QVERIFY(!showAlternate->isEnabled());
-    QVERIFY(!deleteAlternate->isEnabled());
+    QCOMPARE(coverPane->currentContentId(), alternateCoverId);
+    QVERIFY(alternatePreview->source().isEmpty());
+    QCOMPARE(alternatePreview->text(), alternatePreview->placeholderText());
     const auto worksAfterDelete = repository.search({}, &error);
     QCOMPARE(worksAfterDelete.size(), 1);
     QVERIFY(worksAfterDelete.first().image2Url.isEmpty());
@@ -5840,18 +5914,81 @@ void MainWindowSmokeTest::savesCustomCoverFromWorkEditorContextMenu()
     QCOMPARE(coverSource(fallback), originalPath);
 
     // A missing file still leaves a database reference the user can clear.
-    for (const auto &alternatePath : {expected, QStringLiteral("nested/missing.png")})
+    for (const auto &alternatePath : {customCoverPath, QStringLiteral("nested/missing.png")})
     {
         const auto current = repository.findById(*workId);
         QVERIFY(current);
         QVERIFY2(repository.updateCustomCover(*current, alternatePath, &error), qPrintable(error));
         QVERIFY(editor->loadWork(*workId));
-        QVERIFY(chooseDelete(QMessageBox::Yes));
+        QVERIFY(clearAlternateCover());
+        QVERIFY(saveWork->isEnabled());
+        saveWork->click();
         QVERIFY(!QFileInfo::exists(covers.filePath(alternatePath)));
         QVERIFY(repository.findById(*workId)->image2Url.isEmpty());
         QCOMPARE(preview->source(), originalPath);
-        QVERIFY(!deleteAlternate->isEnabled());
     }
+
+    QVERIFY(coverPane->setCurrentContentId(alternateCoverId));
+    QMimeData mime;
+    mime.setUrls({QUrl::fromLocalFile(fanartPath)});
+    const QPoint position = alternatePreview->rect().center();
+    const QPointF dropPosition(alternatePreview->mapTo(alternateDrop, position));
+    QDragEnterEvent enter(dropPosition, Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(alternateDrop, &enter);
+    QVERIFY(enter.isAccepted());
+    QDropEvent drop(dropPosition, Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(alternateDrop, &drop);
+    QVERIFY(drop.isAccepted());
+    QVERIFY(alternateDrop->isDirty());
+    QCOMPARE(QImage(alternatePreview->source()).size(), still.size());
+
+    {
+        const bool nativeDialogsDisabled = QApplication::testAttribute(Qt::AA_DontUseNativeDialogs);
+        QApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
+        const auto restoreDialogs = qScopeGuard([nativeDialogsDisabled] {
+            QApplication::setAttribute(Qt::AA_DontUseNativeDialogs, nativeDialogsDisabled);
+        });
+        QTimer selectFile;
+        QElapsedTimer pickerWait;
+        pickerWait.start();
+        connect(&selectFile, &QTimer::timeout, alternateDrop, [&] {
+            auto *dialog = alternateDrop->findChild<QFileDialog *>();
+            if (!dialog || !dialog->isVisible())
+                return;
+            if (pickerWait.hasExpired(3000))
+            {
+                dialog->reject();
+                return;
+            }
+            dialog->setDirectory(QFileInfo(originalPath).absolutePath());
+            if (auto *fileName = dialog->findChild<QLineEdit *>(QStringLiteral("fileNameEdit")))
+                fileName->setText(QFileInfo(originalPath).fileName());
+            QMetaObject::invokeMethod(dialog, "accept", Qt::DirectConnection);
+        });
+        selectFile.start(20);
+        QTest::mouseClick(alternatePreview, Qt::LeftButton, Qt::NoModifier, position);
+    }
+    QCOMPARE(QImage(alternatePreview->source()).size(), original.size());
+    QVERIFY(repository.findById(*workId)->image2Url.isEmpty());
+    QVERIFY(saveWork->isEnabled());
+    saveWork->click();
+    QCOMPARE(saves.size(), 6);
+    const auto afterImport = repository.findById(*workId);
+    QVERIFY(afterImport && !afterImport->image2Url.isEmpty());
+    QCOMPARE(afterImport->imageUrl, work.imageUrl);
+    const QString importedPath = covers.filePath(afterImport->image2Url);
+    QCOMPARE(QImage(importedPath).size(), original.size());
+    QCOMPARE(alternatePreview->source(), importedPath);
+
+    QVERIFY(clearAlternateCover());
+    QVERIFY(alternateDrop->isDirty());
+    QVERIFY(alternatePreview->source().isEmpty());
+    QVERIFY(saveWork->isEnabled());
+    saveWork->click();
+    QCOMPARE(saves.size(), 7);
+    QVERIFY(!QFileInfo::exists(importedPath));
+    QVERIFY(QFileInfo::exists(fanartPath));
+    QVERIFY(repository.findById(*workId)->image2Url.isEmpty());
 
     title->setPlainText(QStringLiteral("待保存的修改"));
     replyToUpscale = false;
@@ -5869,13 +6006,13 @@ void MainWindowSmokeTest::savesCustomCoverFromWorkEditorContextMenu()
     QVERIFY(!upscaleAction->isEnabled());
     QCOMPARE(upscaleSocket->state(), QAbstractSocket::ConnectedState);
 
-    title->clear();
+    title->setPlainText(QStringLiteral("尚未保存的标题"));
     QVERIFY(editorPane->removeContent(editorRoute));
     QVERIFY(closingEditor);
     QVERIFY(upscaleAction->isEnabled());
     QTRY_VERIFY(!closingEditor);
     QTRY_COMPARE(upscaleSocket->state(), QAbstractSocket::UnconnectedState);
-    QCOMPARE(saves.size(), 6);
+    QCOMPARE(saves.size(), 7);
     QVERIFY(!QFileInfo::exists(covers.filePath(enhancedPath)));
     QVERIFY(repository.findById(*workId)->image2Url.isEmpty());
 }

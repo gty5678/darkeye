@@ -70,6 +70,7 @@ SQLite要设置utf8
 |------|------|------|------|
 | actress_id | INTEGER | PK, AUTOINCREMENT | 主键 |
 | birthday | TEXT | | 出生日期 |
+| birthplace | TEXT | | 出生地 |
 | height | INTEGER | | 身高 (cm) |
 | bust | INTEGER | | 胸围 |
 | waist | INTEGER | | 腰围 |

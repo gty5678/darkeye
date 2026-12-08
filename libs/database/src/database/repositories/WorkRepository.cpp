@@ -916,10 +916,10 @@ std::optional<qint64> WorkRepository::insertComplete(const Work &work,
         "INSERT INTO work(serial_number, director, runtime, notes, release_date, image_url, "
         "video_url, cn_title, jp_title, cn_story, jp_story, maker_id, label_id, series_id, "
         "fanart, is_deleted, zh_tw_title, zh_tw_story, ko_title, ko_story, "
-        "fanza_video_id, fanza_dvd_id, duga_id, mgs_id) "
+        "fanza_video_id, fanza_dvd_id, duga_id, mgs_id, image2_url) "
         "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, "
         "NULLIF(?,''), NULLIF(?,''), NULLIF(?,''), NULLIF(?,''), "
-        "NULLIF(?,''), NULLIF(?,''), NULLIF(?,''), NULLIF(?,''))"));
+        "NULLIF(?,''), NULLIF(?,''), NULLIF(?,''), NULLIF(?,''), NULLIF(?,''))"));
     workQuery.addBindValue(serialNumber);
     workQuery.addBindValue(work.director);
     workQuery.addBindValue(work.runtime.has_value() ? QVariant(*work.runtime) : QVariant());
@@ -944,6 +944,7 @@ std::optional<qint64> WorkRepository::insertComplete(const Work &work,
     workQuery.addBindValue(work.fanzaDvdId);
     workQuery.addBindValue(work.dugaId);
     workQuery.addBindValue(work.mgsId);
+    workQuery.addBindValue(work.image2Url);
     if (!workQuery.exec())
     {
         if (errorMessage != nullptr)
@@ -1420,7 +1421,8 @@ bool WorkRepository::updateComplete(const Work &work, const QList<qint64> &actre
                                     QString *errorMessage, const QString &expectedSerial,
                                     const QString &privateDatabasePath,
                                     const std::optional<QStringList> &coverSourceUrls,
-                                    const QString *expectedFanart, bool preserveFanart)
+                                    const QString *expectedFanart, bool preserveFanart,
+                                    const QString *expectedAlternateCover)
 {
     if (work.id <= 0)
     {
@@ -1455,13 +1457,13 @@ bool WorkRepository::updateComplete(const Work &work, const QList<qint64> &actre
             *errorMessage = transaction.errorString();
         return false;
     }
-    if (rename || expectedFanart)
+    if (rename || expectedFanart || expectedAlternateCover)
     {
         const auto current = findById(work.id, errorMessage);
         if (!current || (rename && (current->serialNumber != expectedSerial ||
                                     work.serialNumber.trimmed().isEmpty())))
         {
-            if (errorMessage)
+            if (errorMessage && rename)
                 *errorMessage = QCoreApplication::translate("Darkeye", "番号无效或已经变更，请重新打开作品。");
             return false;
         }
@@ -1470,6 +1472,17 @@ bool WorkRepository::updateComplete(const Work &work, const QList<qint64> &actre
             if (errorMessage)
                 *errorMessage = QCoreApplication::translate("Darkeye", "剧照已变更，请重新打开作品。");
             return false;
+        }
+        if (expectedAlternateCover)
+        {
+            if (current->image2Url != *expectedAlternateCover)
+            {
+                if (errorMessage)
+                    *errorMessage = QCoreApplication::translate("Darkeye", "作品或封面已变更，请重新打开封面编辑器");
+                return false;
+            }
+            if (!updateCustomCover(*current, work.image2Url, errorMessage))
+                return false;
         }
     }
     if (!updateDetails(work, errorMessage, preserveFanart))

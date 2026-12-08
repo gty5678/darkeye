@@ -216,6 +216,7 @@ void SchemaManagerTest::migratesPublicV2AndRestoresLegacyBackup()
     QString error;
     QVERIFY2(connection.open(path, false, &error), qPrintable(error));
     QCOMPARE(connection.schemaVersion(), QStringLiteral("2"));
+    QVERIFY(SchemaManager::needsActressBirthplaceUpgrade(connection));
     QVERIFY(SchemaManager::needsTagLanguageUpgrade(connection));
     QVERIFY(SchemaManager::needsTagTypeLanguageUpgrade(connection));
     QVERIFY(SchemaManager::needsMakerNameUpgrade(connection));
@@ -277,6 +278,13 @@ void SchemaManagerTest::migratesPublicV2AndRestoresLegacyBackup()
     QVERIFY2(SchemaManager::migrateToCurrent(connection, DatabaseKind::Public, &error), qPrintable(error));
     verifyLegacyCover();
     QCOMPARE(connection.schemaVersion(), QStringLiteral("3"));
+    QVERIFY(!SchemaManager::needsActressBirthplaceUpgrade(connection));
+    QSqlQuery actress(connection.database());
+    QVERIFY(actress.exec(QStringLiteral("SELECT birthplace FROM actress WHERE actress_id=1")));
+    QVERIFY(actress.next());
+    QVERIFY(actress.value(0).isNull());
+    actress.finish();
+    QVERIFY(actress.exec(QStringLiteral("UPDATE actress SET birthplace='東京都' WHERE actress_id=1")));
     QVERIFY(!SchemaManager::needsTagGroupRemoval(connection));
     QVERIFY(tags.exec(QStringLiteral(
         "SELECT tag.tag_name, alias.tag_name FROM work_tag_relation "
@@ -351,6 +359,10 @@ void SchemaManagerTest::migratesPublicV2AndRestoresLegacyBackup()
         "UPDATE work SET fanza_video_id='sample00001', fanza_dvd_id='00001', "
         "duga_id='sample-0001', mgs_id='001sample00001' WHERE work_id=1")));
     QVERIFY2(SchemaManager::migrateToCurrent(connection, DatabaseKind::Public, &error), qPrintable(error));
+    QVERIFY(actress.exec(QStringLiteral("SELECT birthplace FROM actress WHERE actress_id=1")));
+    QVERIFY(actress.next());
+    QCOMPARE(actress.value(0).toString(), QStringLiteral("東京都"));
+    actress.finish();
     QVERIFY(covers.exec(QStringLiteral("SELECT image_url, image2_url FROM work WHERE work_id=1")));
     QVERIFY(covers.next());
     QCOMPARE(covers.value(0), originalCover);
@@ -374,6 +386,10 @@ void SchemaManagerTest::migratesPublicV2AndRestoresLegacyBackup()
     const auto restored = darkeye::DatabaseMaintenanceService::restoreBackup(connection.database(), fixture);
     QVERIFY2(restored.succeeded, qPrintable(restored.message));
     verifyLegacyCover();
+    QVERIFY(actress.exec(QStringLiteral("SELECT birthplace FROM actress WHERE actress_id=1")));
+    QVERIFY(actress.next());
+    QVERIFY(actress.value(0).isNull());
+    actress.finish();
     QVERIFY(externalIds.exec(selectExternalIds));
     QVERIFY(externalIds.next());
     for (int column = 0; column < 4; ++column)
@@ -525,6 +541,13 @@ void SchemaManagerTest::completesPartiallyUpgradedPublicV3()
     QVERIFY(query.exec(QStringLiteral("SELECT name_language FROM tag WHERE tag_id=1")));
     QVERIFY(query.next());
     QCOMPARE(query.value(0).toString(), QStringLiteral("ja"));
+    query.finish();
+
+    QVERIFY(query.exec(QStringLiteral("ALTER TABLE actress DROP COLUMN birthplace")));
+    QVERIFY(SchemaManager::needsActressBirthplaceUpgrade(connection));
+    QVERIFY2(SchemaManager::migrateToCurrent(connection, DatabaseKind::Public, &error), qPrintable(error));
+    QVERIFY(!SchemaManager::needsActressBirthplaceUpgrade(connection));
+    QCOMPARE(connection.schemaVersion(), QStringLiteral("3"));
 }
 
 void SchemaManagerTest::migratesPrivateV1DataToV11()

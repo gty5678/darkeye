@@ -58,7 +58,7 @@ QMap<QString, QStringList> requiredColumns(DatabaseKind kind)
              {QStringLiteral("work_id"), QStringLiteral("url")}},
             {QStringLiteral("actress"),
              {QStringLiteral("actress_id"), QStringLiteral("notes"),
-              QStringLiteral("need_update")}},
+              QStringLiteral("need_update"), QStringLiteral("birthplace")}},
             {QStringLiteral("actor"),
              {QStringLiteral("actor_id"), QStringLiteral("notes")}},
             {QStringLiteral("actress_name"), {QStringLiteral("zh_tw"), QStringLiteral("ko")}},
@@ -270,6 +270,11 @@ bool SchemaManager::needsTagTypeLanguageUpgrade(const SqliteConnection &connecti
                        [&columns](const QString &column) { return !columns.contains(column); });
 }
 
+bool SchemaManager::needsActressBirthplaceUpgrade(const SqliteConnection &connection)
+{
+    return !connection.database().record(QStringLiteral("actress")).contains(QStringLiteral("birthplace"));
+}
+
 bool SchemaManager::needsLabelNameUpgrade(const SqliteConnection &connection)
 {
     return connection.database().record(QStringLiteral("label")).contains(QStringLiteral("cn_name"));
@@ -340,7 +345,8 @@ bool SchemaManager::migrateToCurrent(SqliteConnection &connection, DatabaseKind 
 
     const QString currentVersion = connection.schemaVersion(errorMessage).trimmed();
     const bool completePublicV3 = kind == DatabaseKind::Public && currentVersion == QStringLiteral("3")
-        && (needsWorkV3Upgrade(connection) || needsTagLanguageUpgrade(connection)
+        && (needsWorkV3Upgrade(connection) || needsActressBirthplaceUpgrade(connection)
+            || needsTagLanguageUpgrade(connection)
             || needsTagGroupRemoval(connection)
             || needsTagTypeLanguageUpgrade(connection) || needsMakerNameUpgrade(connection)
             || needsLabelNameUpgrade(connection));
@@ -363,6 +369,10 @@ bool SchemaManager::migrateToCurrent(SqliteConnection &connection, DatabaseKind 
                     QStringLiteral(":/sql/tag-type-translations.sql"), errorMessage))
                 return false;
         }
+        if (needsActressBirthplaceUpgrade(connection)
+            && !SqlScriptRunner::executeResource(connection.database(),
+                    QStringLiteral(":/sql/public/v2-v3/actress-birthplace.sql"), errorMessage))
+            return false;
         const auto columns = connection.database().record(QStringLiteral("work"));
         QSqlQuery addColumn(connection.database());
         for (const QString &column : workV3Columns()) {

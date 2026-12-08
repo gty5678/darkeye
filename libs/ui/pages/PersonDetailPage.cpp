@@ -32,6 +32,7 @@ void PersonDetailPage::lazyLoad()
     root->setContentsMargins(0, 0, 0, 0);
 
     m_panel = new PersonInfoPanel(m_themes, std::move(m_imageDirectory), this);
+    m_panel->setFixedWidth(360);
     auto *cardRow = new QHBoxLayout;
     cardRow->addStretch();
     cardRow->addWidget(m_panel, 1);

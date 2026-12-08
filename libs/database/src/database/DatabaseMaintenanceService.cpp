@@ -173,6 +173,8 @@ DatabaseMaintenanceResult DatabaseMaintenanceService::restoreBackup(QSqlDatabase
         QStringList addedColumns;
         if (table == QStringLiteral("actor_name") || table == QStringLiteral("actress_name"))
             addedColumns = {QStringLiteral("zh_tw"), QStringLiteral("ko")};
+        else if (table == QStringLiteral("actress"))
+            addedColumns = {QStringLiteral("birthplace")};
         else if (table == QStringLiteral("tag"))
             addedColumns = {QStringLiteral("name_language")};
         else if (table == QStringLiteral("tag_type"))

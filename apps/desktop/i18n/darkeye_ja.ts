@@ -4,24 +4,8 @@
 <context>
     <name>Darkeye</name>
     <message>
-        <source>删除超分或自制封面…</source>
-        <translation>超解像・自作カバーを削除…</translation>
-    </message>
-    <message>
-        <source>删除超分或自制封面</source>
-        <translation>超解像・自作カバーを削除</translation>
-    </message>
-    <message>
-        <source>确定删除当前作品的超分或自制封面？</source>
-        <translation>この作品の超解像・自作カバーを削除しますか？</translation>
-    </message>
-    <message>
         <source>无法删除封面文件：%1</source>
         <translation>カバーファイルを削除できません：%1</translation>
-    </message>
-    <message>
-        <source>已删除超分或自制封面</source>
-        <translation>超解像・自作カバーを削除しました</translation>
     </message>
     <message>
         <source>收藏范围仅适用于女优查询</source>
@@ -2002,6 +1986,46 @@
     <message>
         <source>采集失败：%1</source>
         <translation>取得に失敗しました：%1</translation>
+    </message>
+    <message>
+        <source>原封面</source>
+        <translation>元のカバー</translation>
+    </message>
+    <message>
+        <source>处理后封面</source>
+        <translation>加工後のカバー</translation>
+    </message>
+    <message>
+        <source>处理后封面（选填）</source>
+        <translation>加工後のカバー（任意）</translation>
+    </message>
+    <message>
+        <source>可制作或超分封面，生成后将优先显示在作品卡片上。</source>
+        <translation>カバーを作成したり高解像度化したりできます。生成後は作品カードに優先して表示されます。</translation>
+    </message>
+    <message>
+        <source>制作封面…</source>
+        <translation>カバーを作成…</translation>
+    </message>
+    <message>
+        <source>一键 2 倍超分</source>
+        <translation>2 倍に高解像度化</translation>
+    </message>
+    <message>
+        <source>正在超分…</source>
+        <translation>高解像度化中…</translation>
+    </message>
+    <message>
+        <source>无法暂存%1图片</source>
+        <translation>%1の画像を一時保存できません</translation>
+    </message>
+    <message>
+        <source>当前无法暂存封面，请返回作品编辑页检查状态。</source>
+        <translation>現在カバーを一時保存できません。作品編集画面で状態を確認してください。</translation>
+    </message>
+    <message>
+        <source>自制封面已暂存，请保存作品</source>
+        <translation>自作カバーを一時保存しました。作品を保存してください</translation>
     </message>
     <message>
         <source>封面栏</source>

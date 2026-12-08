@@ -19,6 +19,7 @@ public:
     static QString requiredVersion(DatabaseKind kind);
     static QStringList requiredTables(DatabaseKind kind);
     static bool needsWorkV3Upgrade(const SqliteConnection &connection);
+    static bool needsActressBirthplaceUpgrade(const SqliteConnection &connection);
     static bool needsTagLanguageUpgrade(const SqliteConnection &connection);
     static bool needsTagGroupRemoval(const SqliteConnection &connection);
     static bool needsLabelNameUpgrade(const SqliteConnection &connection);

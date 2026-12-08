@@ -65,6 +65,7 @@ bool DatabaseManager::prepareDatabase(SqliteConnection &connection,
         const QString currentVersion = connection.schemaVersion(errorMessage).trimmed();
         if (currentVersion != SchemaManager::requiredVersion(kind)
             || (kind == DatabaseKind::Public && (SchemaManager::needsWorkV3Upgrade(connection)
+                                                 || SchemaManager::needsActressBirthplaceUpgrade(connection)
                                                  || SchemaManager::needsTagLanguageUpgrade(connection)
                                                  || SchemaManager::needsTagGroupRemoval(connection)
                                                  || SchemaManager::needsTagTypeLanguageUpgrade(connection)

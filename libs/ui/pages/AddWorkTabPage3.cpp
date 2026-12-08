@@ -29,7 +29,6 @@
 #include "utils/MediaUtils.h"
 #include "domain/SerialNumber.h"
 #include "database/SqliteConnection.h"
-#include "database/Transaction.h"
 #include "services/WorkCoverStorage.h"
 #include "cover_maker/SleeveEditor.h"
 #include "cover_maker/UpscaleClient.h"
@@ -38,7 +37,7 @@
 #include "services/LlmTranslationService.h"
 
 #include <QAbstractItemView>
-#include <QActionGroup>
+#include <QAction>
 #include <QComboBox>
 #include <QCompleter>
 #include <QDebug>
@@ -65,6 +64,7 @@
 #include <QThreadPool>
 #include <QTimer>
 #include <QUrl>
+#include <QUuid>
 #include <QTemporaryDir>
 #include <QTextEdit>
 #include <QVBoxLayout>
@@ -89,6 +89,8 @@ void replacePersonId(QList<qint64> &ids, qint64 sourceId, qint64 targetId)
         ids[sourceIndex] = targetId;
 }
 constexpr int kFormControlMinimumHeight = 32;
+const auto originalCoverSlot = QStringLiteral("cover");
+const auto alternateCoverSlot = QStringLiteral("alternate_cover");
 
 // Python stores an unknown runtime as 0, while the C++ repository also has to
 // handle older rows where the column is NULL.  Both values render as "未知" in
@@ -170,47 +172,29 @@ void AddWorkTabPage3::lazyLoad()
     m_imageDrop->setPreviewAspectRatio(0.7);
     m_imageDrop->setFitMode(ImageFitMode::RightCover);
     m_imageDrop->setQualityBadgeEnabled(true);
-    auto *previewActions = new QActionGroup(m_imageDrop);
-    auto *showOriginal = m_imageDrop->addAction(QCoreApplication::translate("Darkeye", "原封面"),
-        m_imageDrop, [this] { m_imageDrop->setPreferAlternatePreview(false); });
-    auto *showAlternate = m_imageDrop->addAction(QCoreApplication::translate("Darkeye", "处理后封面"),
-        m_imageDrop, [this] { m_imageDrop->setPreferAlternatePreview(true); });
-    showOriginal->setObjectName(QStringLiteral("WorkShowOriginalCoverAction"));
-    showAlternate->setObjectName(QStringLiteral("WorkShowAlternateCoverAction"));
-    for (auto *action : {showOriginal, showAlternate})
-    {
-        action->setCheckable(true);
-        action->setEnabled(false);
-        previewActions->addAction(action);
-    }
-    showOriginal->setChecked(true);
-    connect(m_imageDrop, &ImageDropWidget::previewOptionsChanged, this,
-            [showOriginal, showAlternate](bool alternateAvailable, bool showingAlternate) {
-        showOriginal->setEnabled(alternateAvailable);
-        showAlternate->setEnabled(alternateAvailable);
-        (showingAlternate ? showAlternate : showOriginal)->setChecked(true);
-    });
+    m_alternateCoverDrop = new ImageDropWidget(m_coverDirectory, this);
+    m_alternateCoverDrop->setObjectName(QStringLiteral("WorkAlternateCoverDropWidget"));
+    m_alternateCoverDrop->setPurpose(QCoreApplication::translate("Darkeye", "处理后封面"),
+        QCoreApplication::translate("Darkeye", "可制作或超分封面，生成后将优先显示在作品卡片上。"));
+    m_alternateCoverDrop->setPreviewAspectRatio(0.7);
+    m_alternateCoverDrop->setFitMode(ImageFitMode::RightCover);
+
     m_coverSourcesDialog = createCoverSourcesDialog();
     m_coverSourcesAction = m_imageDrop->addAction(QCoreApplication::translate("Darkeye", "封面来源"),
         this, [this] { m_coverSourcesDialog->open(); });
     m_coverSourcesAction->setObjectName(QStringLiteral("WorkCoverSourcesAction"));
-    auto *editCover = m_imageDrop->addAction(QCoreApplication::translate("Darkeye", "制作封面…"),
+    m_editCoverAction = m_imageDrop->addAction(QCoreApplication::translate("Darkeye", "制作封面…"),
                                            this, &AddWorkTabPage3::openCoverEditor);
-    editCover->setObjectName(QStringLiteral("WorkCustomCoverAction"));
-    auto *upscale = m_imageDrop->addAction(QCoreApplication::translate("Darkeye", "一键 2 倍超分"),
+    m_editCoverAction->setObjectName(QStringLiteral("WorkCustomCoverAction"));
+    m_upscaleCoverAction = m_imageDrop->addAction(QCoreApplication::translate("Darkeye", "一键 2 倍超分"),
                                           this, &AddWorkTabPage3::upscaleCover);
-    upscale->setObjectName(QStringLiteral("WorkUpscaleCoverAction"));
-    m_deleteAlternateCoverAction = m_imageDrop->addAction(
-        QCoreApplication::translate("Darkeye", "删除超分或自制封面…"), this, &AddWorkTabPage3::deleteAlternateCover);
-    m_deleteAlternateCoverAction->setObjectName(QStringLiteral("WorkDeleteAlternateCoverAction"));
+    m_upscaleCoverAction->setObjectName(QStringLiteral("WorkUpscaleCoverAction"));
     m_coverUpscaler = new cover_maker::UpscaleClient(this);
-    updateDeleteAlternateCoverAction();
-    connect(m_coverUpscaler, &cover_maker::UpscaleClient::busyChanged, this, [this, editCover, upscale](bool busy) {
-        editCover->setEnabled(!busy);
-        upscale->setEnabled(!busy);
-        updateDeleteAlternateCoverAction();
-        upscale->setText(busy ? QCoreApplication::translate("Darkeye", "正在超分…")
-                              : QCoreApplication::translate("Darkeye", "一键 2 倍超分"));
+    updateAlternateCoverActions();
+    connect(m_coverUpscaler, &cover_maker::UpscaleClient::busyChanged, this, [this](bool busy) {
+        updateAlternateCoverActions();
+        m_upscaleCoverAction->setText(busy ? QCoreApplication::translate("Darkeye", "正在超分…")
+                                           : QCoreApplication::translate("Darkeye", "一键 2 倍超分"));
     });
     connect(m_coverUpscaler, &cover_maker::UpscaleClient::failed, this, [this](const QString &error) {
         m_upscaleWork.reset();
@@ -265,7 +249,7 @@ void AddWorkTabPage3::lazyLoad()
                     return;
                 }
                 if (!m_workUnavailable && m_imageDrop->setPendingImagePath(path)) {
-                    m_imageDrop->setPreferAlternatePreview(false);
+                    showCoverTab(originalCoverSlot);
                     m_coverSourcesDialog->accept();
                     Toast::showSuccess(window(), QCoreApplication::translate("Darkeye", "原封面已替换，请保存作品"),
                                        &m_themes);
@@ -534,6 +518,10 @@ void AddWorkTabPage3::lazyLoad()
             });
     connect(m_imageDrop, &ImageDropWidget::imageRejected, this,
             [this](const QString &message) { Toast::showError(window(), message, &m_themes); });
+    connect(m_alternateCoverDrop, &ImageDropWidget::imageRejected, this,
+            [this](const QString &message) { Toast::showError(window(), message, &m_themes); });
+    connect(m_alternateCoverDrop, &ImageDropWidget::dirtyChanged, this,
+            [this](bool) { markEditorChanged(); });
     connect(m_imageDrop, &ImageDropWidget::qualityBadgeClicked, this,
             &AddWorkTabPage3::fetchHighQualityCover);
     connect(m_fanart, &FanartStripWidget::fanartChanged, this,
@@ -608,8 +596,12 @@ void AddWorkTabPage3::lazyLoad()
         m_slotWidgets.insert(slot, widget);
         return layout;
     };
-    auto *coverLayout = container(QStringLiteral("cover"), QCoreApplication::translate("Darkeye", "封面栏"));
+    auto *coverLayout = container(originalCoverSlot, QCoreApplication::translate("Darkeye", "原封面"));
     coverLayout->addWidget(m_imageDrop, 1);
+    auto *alternateCoverLayout = container(
+        alternateCoverSlot, QCoreApplication::translate("Darkeye", "处理后封面（选填）"));
+    alternateCoverLayout->addWidget(m_alternateCoverDrop, 1);
+
     auto *basicLayout = container(QStringLiteral("basic"), QCoreApplication::translate("Darkeye", "基础信息"));
     // Python builds each base-information entry as a QHBoxLayout: its label
     // and editor always stay on the same line.  WrapLongRows made the C++
@@ -750,9 +742,23 @@ void AddWorkTabPage3::lazyLoad()
         return QFileInfo::exists(path) && m_workspace->loadLayout(path,
             [this](const QJsonObject &descriptor) { return createWorkspaceContent(descriptor); });
     };
-    if (!restoreLayout(m_workspaceLayoutPath)
-        && !(japaneseInterface && restoreLayout(sharedLayoutPath))) {
+    const bool restored = restoreLayout(m_workspaceLayoutPath)
+        || (japaneseInterface && restoreLayout(sharedLayoutPath));
+    if (!restored)
         buildDefaultWorkspace();
+    const auto alternateCover = contentConfig(alternateCoverSlot);
+    const bool addedCoverTab = restored && !m_workspace->findPaneByContentId(alternateCover.contentId);
+    if (addedCoverTab)
+    {
+        const QString originalId = contentConfig(originalCoverSlot).contentId;
+        auto *originalPane = m_workspace->findPaneByContentId(originalId);
+        auto *target = originalPane ? originalPane : m_workspace->rootPane();
+        const QString selectedId = target->currentContentId();
+        const int index = originalPane ? target->contentIds().indexOf(originalId) + 1 : -1;
+        target->addContent(alternateCover.contentId, alternateCover.title, alternateCover.widget,
+                           alternateCover.icon, alternateCover.closeable, index, alternateCover.closePolicy);
+        if (!selectedId.isEmpty())
+            target->setCurrentContentId(selectedId);
     }
     m_workspaceSaveTimer = new QTimer(this);
     m_workspaceSaveTimer->setSingleShot(true);
@@ -761,6 +767,8 @@ void AddWorkTabPage3::lazyLoad()
     const auto scheduleWorkspaceSave = [this] { m_workspaceSaveTimer->start(); };
     connect(m_workspace, &myads::WorkspaceWidget::layoutChanged, this, scheduleWorkspaceSave);
     connect(m_workspace, &myads::WorkspaceWidget::layoutPreferencesChanged, this, scheduleWorkspaceSave);
+    if (addedCoverTab)
+        scheduleWorkspaceSave();
     // Python's Maker/Label/Series selectors dispatch their initial reloads to
     // QThreadPool.  Keep the first management frame independent of these
     // reference queries and populate the combos when the worker completes.
@@ -815,9 +823,11 @@ void AddWorkTabPage3::buildDefaultWorkspace()
     auto *editor = m_workspace->split(tag, myads::Placement::Bottom, 33);
     auto *actress = m_workspace->split(root, myads::Placement::Bottom, 50);
     m_workspace->endLayoutUpdate();
+    m_workspace->fillPane(root, contentConfig(originalCoverSlot));
+    m_workspace->fillPane(root, contentConfig(alternateCoverSlot));
     m_workspace->fillPane(root, contentConfig(QStringLiteral("crawler")));
     m_workspace->fillPane(root, contentConfig(QStringLiteral("nav")));
-    m_workspace->fillPane(root, contentConfig(QStringLiteral("cover")));
+    showCoverTab(originalCoverSlot);
     m_workspace->fillPane(basic, contentConfig(QStringLiteral("basic")));
     m_workspace->fillPane(story, contentConfig(QStringLiteral("jp_text")));
     if (m_slotWidgets.contains(QStringLiteral("cn_text")))
@@ -1110,11 +1120,11 @@ void AddWorkTabPage3::refreshWorkState()
     if (!error.isEmpty())
         return;
     m_workUnavailable = !work || work->deleted;
-    if (!m_workUnavailable && m_currentWork->image2Url != work->image2Url)
+    if (!m_workUnavailable && !m_alternateCoverDrop->isDirty()
+        && m_currentWork->image2Url != work->image2Url)
     {
         m_currentWork->image2Url = work->image2Url;
-        m_imageDrop->setAlternateImagePath(work->image2Url);
-        updateDeleteAlternateCoverAction();
+        m_alternateCoverDrop->setImagePath(work->image2Url);
     }
     updateEditorActions();
 }
@@ -1326,7 +1336,6 @@ void AddWorkTabPage3::translateJapanese(const QPlainTextEdit &source, QPlainText
 
 void AddWorkTabPage3::applyWork(const Work &work)
 {
-    m_imageDrop->setPreferAlternatePreview(true);
     m_serialNumber->setText(work.serialNumber);
     m_chineseTitle->setPlainText(work.chineseTitle);
     m_japaneseTitle->setPlainText(work.japaneseTitle);
@@ -1338,7 +1347,8 @@ void AddWorkTabPage3::applyWork(const Work &work)
     m_dugaId->setText(work.dugaId);
     m_mgsId->setText(work.mgsId);
     m_imageUrl = work.imageUrl;
-    m_imageDrop->setImagePath(work.imageUrl, work.image2Url);
+    m_imageDrop->setImagePath(work.imageUrl);
+    m_alternateCoverDrop->setImagePath(work.image2Url);
     m_videoUrl = work.videoUrl;
     m_notes->setPlainText(work.notes);
     m_chineseStory->setPlainText(work.chineseStory);
@@ -1747,13 +1757,6 @@ QWidget *AddWorkTabPage3::createCoverEditor(qint64 workId, std::function<void()>
         return nullptr;
     }
 
-    const QString extension = work->image2Url.trimmed().endsWith(QStringLiteral(".jpg"), Qt::CaseInsensitive)
-        ? QStringLiteral("jpg") : QStringLiteral("png");
-    const QString storagePath = alternateCoverPath(*work, extension);
-    const auto resolvePath = [this](const QString &value) {
-        return QFileInfo(value).isAbsolute() ? value : QDir(m_coverDirectory).filePath(value);
-    };
-
     const auto readImage = [](const QString &filePath) {
         QImageReader reader(filePath);
         reader.setAutoTransform(true);
@@ -1761,26 +1764,17 @@ QWidget *AddWorkTabPage3::createCoverEditor(qint64 workId, std::function<void()>
     };
     using namespace cover_maker;
     SleeveDocument document;
-    QImage image;
-    const QString savedPath = work->image2Url.trimmed();
-    if (!savedPath.isEmpty())
-        image = readImage(resolvePath(savedPath));
+    QString coverPath = utils::preferredCoverPath(m_coverDirectory, {}, m_alternateCoverDrop->imagePath());
+    QImage image = coverPath.isEmpty() ? QImage() : readImage(coverPath);
+    if (image.isNull())
+    {
+        coverPath = m_imageDrop->resolvedImagePath();
+        if (!coverPath.isEmpty())
+            image = readImage(coverPath);
+    }
     if (!image.isNull())
-    {
         document.composition.imageLayers.append(
-            makeImageLayer(image, document.outputSize(), QFileInfo(savedPath).fileName()));
-    }
-    else
-    {
-        const QString source = m_imageDrop->resolvedImagePath();
-        if (!source.isEmpty())
-        {
-            const QImage originalImage = readImage(source);
-            if (!originalImage.isNull())
-                document.composition.imageLayers.append(
-                    makeImageLayer(originalImage, document.outputSize(), QFileInfo(source).fileName()));
-        }
-    }
+            makeImageLayer(image, document.outputSize(), QFileInfo(coverPath).fileName()));
     document.unified = true;
     document.composition.editableImageLayers = true;
     document.composition.showImagePlaceholders = false;
@@ -1797,18 +1791,20 @@ QWidget *AddWorkTabPage3::createCoverEditor(qint64 workId, std::function<void()>
     editor->addAssetStrip(createCoverAssetStrip(*editor, *work, *assetFiles));
     layout->addWidget(editor, 1);
     connect(editor, &SleeveEditor::applyRequested, page,
-            [source = QPointer(this), page, work = *work, storagePath,
-             databasePath = m_database.databaseName(), coverDirectory = m_coverDirectory,
-             themes = &m_themes, saved = std::move(saved), assetFiles](const QImage &rendered) {
-        QString error;
-        if (!saveAlternateCover(databasePath, coverDirectory, work, storagePath, rendered, &error))
+            [source = QPointer(this), page, workId, saved = std::move(saved), assetFiles](const QImage &rendered) {
+        if (!source || !source->m_currentWork || source->m_currentWork->id != workId
+            || source->m_workUnavailable || source->m_loadingWorkAsync || source->m_coverUpscaler->busy())
         {
-            QMessageBox::warning(page, QCoreApplication::translate("Darkeye", "保存封面失败"), error);
+            QMessageBox::warning(page, QCoreApplication::translate("Darkeye", "保存封面失败"),
+                QCoreApplication::translate("Darkeye", "当前无法暂存封面，请返回作品编辑页检查状态。"));
             return;
         }
-        if (source)
-            source->alternateCoverSaved(work.id, storagePath);
-        Toast::showSuccess(page->window(), QCoreApplication::translate("Darkeye", "自制封面已保存"), themes);
+        if (!source->m_alternateCoverDrop->setPendingImage(rendered))
+            return;
+
+        source->showCoverTab(alternateCoverSlot);
+        Toast::showSuccess(page->window(), QCoreApplication::translate("Darkeye", "自制封面已暂存，请保存作品"),
+                           &source->m_themes);
         saved();
     });
     return page;
@@ -1983,101 +1979,58 @@ void AddWorkTabPage3::upscaleCover()
     }
 }
 
+void AddWorkTabPage3::showCoverTab(const QString &slot)
+{
+    const QString id = contentConfig(slot).contentId;
+    if (auto *pane = m_workspace->findPaneByContentId(id))
+        pane->setCurrentContentId(id);
+}
+
 void AddWorkTabPage3::alternateCoverSaved(qint64 workId, const QString &path)
 {
-    if (m_currentWork && m_currentWork->id == workId)
+    if (m_currentWork && m_currentWork->id == workId && !m_alternateCoverDrop->isDirty())
     {
         m_currentWork->image2Url = path;
-        m_imageDrop->setAlternateImagePath(path);
-        updateDeleteAlternateCoverAction();
+        m_alternateCoverDrop->setImagePath(path);
+        if (!path.isEmpty())
+            showCoverTab(alternateCoverSlot);
+        updateAlternateCoverActions();
     }
     emit workSaved(workId, false);
 }
 
-void AddWorkTabPage3::updateDeleteAlternateCoverAction()
+void AddWorkTabPage3::updateAlternateCoverActions()
 {
-    m_deleteAlternateCoverAction->setEnabled(m_currentWork && m_currentWork->id > 0
-        && !m_currentWork->image2Url.trimmed().isEmpty() && !m_workUnavailable
-        && !m_loadingWorkAsync && !m_coverUpscaler->busy());
+    const bool canEdit = !m_coverUpscaler->busy() && !m_workUnavailable && !m_loadingWorkAsync;
+    m_editCoverAction->setEnabled(canEdit);
+    m_upscaleCoverAction->setEnabled(canEdit && !m_alternateCoverDrop->isDirty());
+    m_alternateCoverDrop->setEnabled(canEdit);
 }
 
-void AddWorkTabPage3::deleteAlternateCover()
+void AddWorkTabPage3::cleanUpReplacedAlternateCover(const QString &storedPath)
 {
-    if (!m_deleteAlternateCoverAction->isEnabled())
-        return;
-
-    const Work work = *m_currentWork;
-    const QString title = QCoreApplication::translate("Darkeye", "删除超分或自制封面");
-    if (QMessageBox::question(this, title,
-            QCoreApplication::translate("Darkeye", "确定删除当前作品的超分或自制封面？"),
-            QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
-        return;
-
     const QDir covers(m_coverDirectory);
-    const QString storedPath = work.image2Url.trimmed();
-    const QString resolvedPath = utils::preferredCoverPath(m_coverDirectory, storedPath, {});
-    const QFileInfo target(resolvedPath);
-    const QFileInfo original(utils::preferredCoverPath(m_coverDirectory, work.imageUrl, {}));
+    const QFileInfo target(utils::preferredCoverPath(m_coverDirectory, {}, storedPath));
+    if (!target.isFile() || target.isSymLink())
+        return;
+    const QString path = target.absoluteFilePath();
+    const QString relative = covers.relativeFilePath(path);
+    const QDir canonicalCovers(QFileInfo(covers.absolutePath()).canonicalFilePath());
+    const QString canonicalRelative = canonicalCovers.relativeFilePath(target.canonicalFilePath());
+    if (relative.startsWith(QStringLiteral("../")) || QDir::isAbsolutePath(relative)
+        || canonicalRelative.startsWith(QStringLiteral("../")) || QDir::isAbsolutePath(canonicalRelative))
+        return;
+
     QString error;
-    const bool deleted = withShortDatabase(m_database.databaseName(), false, &error, [&](QSqlDatabase database) {
-        Transaction transaction(database);
-        WorkRepository repository(database);
-        if (!transaction.isActive())
-        {
-            error = transaction.errorString();
-            return false;
-        }
-        if (!repository.updateCustomCover(work, {}, &error))
-            return false;
-
-        const auto commit = [&] {
-            if (transaction.commit())
-                return true;
-            error = transaction.errorString();
-            return false;
-        };
-        if (!target.isFile() || target.absoluteFilePath().startsWith(QStringLiteral(":/"))
-            || target.canonicalFilePath() == original.canonicalFilePath())
-            return commit();
-
-        const QString path = target.absoluteFilePath();
-        const QString relative = covers.relativeFilePath(path);
-        const auto referenced = repository.hasCoverReference(
-            {storedPath, path, relative, QUrl::fromLocalFile(path).toString()}, &error);
-        if (!referenced)
-            return false;
-        if (*referenced)
-            return commit();
-
-        // Stage the file on the same volume so a failed database commit can restore it.
-        QTemporaryDir staging(target.dir().filePath(QStringLiteral(".darkeye-cover-XXXXXX")));
-        const QString stagedPath = staging.filePath(target.fileName());
-        QFile image(path);
-        if (!staging.isValid() || !image.rename(stagedPath))
-        {
-            error = QCoreApplication::translate("Darkeye", "无法删除封面文件：%1").arg(path);
-            return false;
-        }
-        if (!commit())
-        {
-            if (!image.rename(path))
-            {
-                staging.setAutoRemove(false);
-                error += QCoreApplication::translate("Darkeye", "；图片回滚失败");
-                error += QStringLiteral(" (%1)").arg(stagedPath);
-            }
-            return false;
-        }
-        if (!staging.remove())
-            error = QCoreApplication::translate("Darkeye", "无法删除封面文件：%1").arg(stagedPath);
-        return true;
-    });
-    if (deleted)
-        alternateCoverSaved(work.id, {});
+    const auto referenced = withShortDatabase(m_database.databaseName(), true, &error,
+        [&error, &storedPath, &path, &relative](QSqlDatabase database) {
+            return WorkRepository(database).hasCoverReference(
+                {storedPath, path, relative, QUrl::fromLocalFile(path).toString()}, &error);
+        });
+    if (referenced && !*referenced && !QFile::remove(path))
+        error = QCoreApplication::translate("Darkeye", "无法删除封面文件：%1").arg(path);
     if (!error.isEmpty())
-        Toast::showError(window(), error, &m_themes);
-    else if (deleted)
-        Toast::showSuccess(window(), QCoreApplication::translate("Darkeye", "已删除超分或自制封面"), &m_themes);
+        Toast::showWarning(window(), error, &m_themes);
 }
 
 Work AddWorkTabPage3::editorWork() const
@@ -2131,6 +2084,9 @@ void AddWorkTabPage3::save()
     }
     QString errorMessage;
     const QString oldFanartJson = work.fanartJson;
+    const QString oldAlternateCover = work.image2Url;
+    const bool alternateCoverChanged = m_alternateCoverDrop->isDirty();
+    QString importedCoverPath;
     QList<FanartEntry> finalizedFanart;
     QStringList createdFanartFiles;
     if (m_fanartDirty)
@@ -2201,12 +2157,30 @@ void AddWorkTabPage3::save()
     const auto rollbackFiles = [&]()
     {
         const bool succeeded = rollbackFanart();
+        const bool removedImport = importedCoverPath.isEmpty() || QFile::remove(importedCoverPath);
         if (!coverWritten)
-            return succeeded;
+            return succeeded && removedImport;
         const bool removed = !QFileInfo::exists(coverTargetPath) || QFile::remove(coverTargetPath);
         const bool restored = !hadExistingCover || QFile::copy(coverBackupPath, coverTargetPath);
-        return succeeded && removed && restored;
+        return succeeded && removedImport && removed && restored;
     };
+    if (alternateCoverChanged)
+    {
+        work.image2Url.clear();
+        if (!m_alternateCoverDrop->imagePath().isEmpty())
+        {
+            const QString fileName = QStringLiteral("cover-%1.jpg")
+                .arg(QUuid::createUuid().toString(QUuid::WithoutBraces));
+            if (!m_alternateCoverDrop->persistAsJpeg(fileName, &work.image2Url, &errorMessage))
+            {
+                if (!rollbackFiles())
+                    errorMessage += QCoreApplication::translate("Darkeye", "；图片回滚失败");
+                Toast::showError(window(), QCoreApplication::translate("Darkeye", "保存失败：%1").arg(errorMessage), &m_themes);
+                return;
+            }
+            importedCoverPath = QDir(m_coverDirectory).filePath(work.image2Url);
+        }
+    }
     const bool created = work.id <= 0;
     const std::optional<QStringList> changedCoverSources = m_coverSourceUrls == m_loadedCoverSourceUrls
         ? std::nullopt : std::optional<QStringList>(m_coverSourceUrls);
@@ -2235,19 +2209,23 @@ void AddWorkTabPage3::save()
     }
     else if (!withShortDatabase(
                  m_database.databaseName(), false, &errorMessage,
-                 [&work, this, &errorMessage, &changedCoverSources, &oldFanartJson](QSqlDatabase connection)
+                 [&work, this, &errorMessage, &changedCoverSources, &oldFanartJson,
+                  &oldAlternateCover, alternateCoverChanged](QSqlDatabase connection)
                  {
                      WorkRepository repository(connection);
                      if (!repository.updateComplete(
                              work, m_actresses->selectedIds(), m_actors->selectedIds(),
                              m_tags->selectedIds(), &errorMessage, m_currentWork->serialNumber,
                              m_privateDatabasePath, changedCoverSources,
-                             m_fanartDirty ? &oldFanartJson : nullptr, !m_fanartDirty))
+                             m_fanartDirty ? &oldFanartJson : nullptr, !m_fanartDirty,
+                             alternateCoverChanged ? &oldAlternateCover : nullptr))
                          return false;
-                     if (!m_fanartDirty)
+                     if (const auto saved = repository.findById(work.id))
                      {
-                         if (const auto saved = repository.findById(work.id))
+                         if (!m_fanartDirty)
                              work.fanartJson = saved->fanartJson;
+                         if (!alternateCoverChanged)
+                             work.image2Url = saved->image2Url;
                      }
                      return true;
                  }))
@@ -2262,7 +2240,10 @@ void AddWorkTabPage3::save()
         m_currentWork = work;
     }
     m_imageUrl = work.imageUrl;
-    m_imageDrop->setImagePath(work.imageUrl, work.image2Url);
+    m_imageDrop->setImagePath(work.imageUrl);
+    m_alternateCoverDrop->setImagePath(work.image2Url);
+    if (alternateCoverChanged && !oldAlternateCover.isEmpty())
+        cleanUpReplacedAlternateCover(oldAlternateCover);
     if (m_fanartDirty)
     {
         m_fanart->setEntries(finalizedFanart);
@@ -2336,7 +2317,7 @@ void AddWorkTabPage3::clearEditor()
     m_label->setCurrentIndex(0);
     m_series->setCurrentIndex(0);
     m_imageDrop->setImagePath({});
-    m_imageDrop->setPreferAlternatePreview(true);
+    m_alternateCoverDrop->setImagePath({});
     m_fanart->setEntries({});
     m_fanartDirty = false;
     m_actresses->clearSelection();
@@ -2367,7 +2348,7 @@ void AddWorkTabPage3::markEditorChanged()
 
 void AddWorkTabPage3::updateEditorActions()
 {
-    updateDeleteAlternateCoverAction();
+    updateAlternateCoverActions();
     const auto sameIds = [](QList<qint64> first, QList<qint64> second) {
         std::sort(first.begin(), first.end());
         std::sort(second.begin(), second.end());
@@ -2413,7 +2394,8 @@ void AddWorkTabPage3::updateEditorActions()
         || !sameIds(m_tags->selectedIds(), m_loadedTagIds)
         || m_coverSourceUrls != m_loadedCoverSourceUrls
         || m_fanartDirty
-        || m_imageDrop->isDirty();
+        || m_imageDrop->isDirty()
+        || m_alternateCoverDrop->isDirty();
     updateModifiedFieldHighlights();
     m_hasUnsavedChanges = changed && (hasSavedWork || m_workCreationEnabled);
     const bool canSave = changed && hasSerialNumber && !hasExistingSerial
@@ -2461,6 +2443,7 @@ void AddWorkTabPage3::updateModifiedFieldHighlights()
                                 static_cast<QWidget *>(m_chineseStory),
                                 static_cast<QWidget *>(m_japaneseStory),
                                 static_cast<QWidget *>(m_imageDrop),
+                                static_cast<QWidget *>(m_alternateCoverDrop),
                                 static_cast<QWidget *>(m_actresses),
                                 static_cast<QWidget *>(m_actors),
                                 static_cast<QWidget *>(m_tags),
@@ -2505,6 +2488,7 @@ void AddWorkTabPage3::updateModifiedFieldHighlights()
                     !samePlainText(editedWork.*m_localizedStoryField, (*m_currentWork).*m_localizedStoryField));
     }
     setModified(m_imageDrop, m_imageDrop->isDirty());
+    setModified(m_alternateCoverDrop, m_alternateCoverDrop->isDirty());
     setModified(m_actresses, !sameIds(m_actresses->selectedIds(), m_loadedActressIds));
     setModified(m_actors, !sameIds(m_actors->selectedIds(), m_loadedActorIds));
     setModified(m_tags, !sameIds(m_tags->selectedIds(), m_loadedTagIds));

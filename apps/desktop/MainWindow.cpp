@@ -61,6 +61,7 @@
 #include <QCloseEvent>
 #include <QComboBox>
 #include <QDesktopServices>
+#include <QDialog>
 #include <QFile>
 #include <QFileDialog>
 #include <QHBoxLayout>
@@ -107,6 +108,25 @@ namespace
 {
 
 constexpr qsizetype recentWorkspaceLimit = 9;
+
+class PopupBackdrop final : public QWidget
+{
+public:
+    explicit PopupBackdrop(QWidget *parent)
+        : QWidget(parent)
+    {
+        setObjectName(QStringLiteral("workspacePopupBackdrop"));
+        setAttribute(Qt::WA_TransparentForMouseEvents);
+        hide();
+    }
+
+protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        QPainter painter(this);
+        painter.fillRect(rect(), QColor(0, 0, 0, 102));
+    }
+};
 
 bool startsWithTextKey(const QKeySequence &shortcut)
 {
@@ -608,6 +628,7 @@ void MainWindow::buildUi()
     m_globalSearch->addCommands(commands);
     m_globalSearch->hide();
     m_globalSearch->setAutoFillBackground(true);
+    m_popupBackdrop = new PopupBackdrop(centralWidget);
     connect(m_globalSearch, &WorkspaceSearch::openRequested, this, &MainWindow::openWorkspaceSearchResult);
     connect(m_globalSearch, &WorkspaceSearch::independentActressRequested, this, [this](qint64 id) {
         navigateTo(QStringLiteral("actress_detail/%1").arg(id), true, ActressOpenMode::Independent);
@@ -896,9 +917,38 @@ void MainWindow::updateNavigationBar(const AppSettings &settings)
     m_navigationHint->setVisible(settings.navigationBarVisible && hasVisibleItem);
 }
 
+void MainWindow::updatePopupBackdrop(const QWidget *hiding)
+{
+    const bool searchVisible = m_globalSearch != hiding && m_globalSearch->isVisible();
+    const bool modalVisible = std::ranges::any_of(findChildren<QDialog *>(), [hiding](const QDialog *dialog) {
+        return dialog != hiding && dialog->isWindow() && dialog->isModal() && dialog->isVisible();
+    });
+    if (searchVisible || modalVisible) {
+        m_popupBackdrop->setGeometry(centralWidget()->rect());
+        m_popupBackdrop->raise();
+        if (searchVisible) m_globalSearch->raise();
+        m_popupBackdrop->show();
+    } else {
+        m_popupBackdrop->hide();
+    }
+}
+
 bool MainWindow::eventFilter(QObject *watched, QEvent *event)
 {
     const auto type = event->type();
+    if (type == QEvent::Resize && watched == centralWidget()) {
+        m_popupBackdrop->setGeometry(centralWidget()->rect());
+    } else if (type == QEvent::Show || type == QEvent::Hide) {
+        if (watched == m_globalSearch) {
+            updatePopupBackdrop(type == QEvent::Hide ? m_globalSearch : nullptr);
+        } else if (auto *dialog = qobject_cast<QDialog *>(watched); dialog && dialog->isWindow()) {
+            for (auto *parent = dialog->parentWidget(); parent; parent = parent->parentWidget()) {
+                if (parent != this) continue;
+                updatePopupBackdrop(type == QEvent::Hide ? dialog : nullptr);
+                break;
+            }
+        }
+    }
     if (type == QEvent::FocusOut || type == QEvent::WindowDeactivate || type == QEvent::MouseButtonPress)
         m_navigationPrefix.invalidate();
     if (type != QEvent::ShortcutOverride && type != QEvent::KeyPress)
@@ -2001,8 +2051,7 @@ QWidget *MainWindow::createPage(const QString &routeName, QWidget *parent)
             if (!pane) {
                 pane = m_workspace->findPaneByContentId(editor->property("workspaceRoute").toString());
                 if (!pane) return;
-                auto *page = editor->createCoverEditor(workId, [this, source = QPointer(editor), route, workId] {
-                    if (!source) queueWorkspaceRefresh(WorksChanged, workId);
+                auto *page = editor->createCoverEditor(workId, [this, route] {
                     if (auto *coverPane = m_workspace->findPaneByContentId(route))
                         coverPane->removeContent(route);
                 });

@@ -1,7 +1,9 @@
 #include "QtTestEntry.h"
 
-#include "darkeye_ui/theme/ThemeService.h"
+#include "darkeye_ui/components/CollapsibleSection.h"
+#include "darkeye_ui/components/StateToggleButton.h"
 #include "darkeye_ui/components/TokenControls.h"
+#include "darkeye_ui/theme/ThemeService.h"
 #include "graph/GraphManager.h"
 #include "graph_view/ForceViewRhiWidget.h"
 #include "graph_view/GraphViewWidget.h"
@@ -18,6 +20,7 @@
 #include <QMainWindow>
 #include <QMenu>
 #include <QPushButton>
+#include <QScrollBar>
 #include <QSignalSpy>
 #include <QSqlDatabase>
 #include <QSqlError>
@@ -39,7 +42,52 @@ private slots:
     void changingNodeColorsPreservesLayout();
     void hiddenManagerChangesPreserveLayout();
     void clickingWorkHidesPreviewBeforeNavigation();
+    void settingsSectionsResizePanelImmediately();
 };
+
+void GraphPageRenderingTest::settingsSectionsResizePanelImmediately()
+{
+    darkeye::ThemeService themes(*qApp);
+    QVERIFY(themes.setTheme(darkeye::ThemeId::Light));
+    darkeye::graph::GraphManager manager({}, {});
+    darkeye::ForceDirectPage page(themes, manager);
+    page.resize(600, 800);
+    page.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&page));
+
+    auto *panel = page.findChild<darkeye::ForceViewSettingsPanel *>();
+    auto *button = page.findChild<darkeye::StateToggleButton *>();
+    QVERIFY(panel && button);
+    button->click();
+    QVERIFY(panel->isVisible());
+    const auto sections = panel->findChildren<darkeye::TokenCollapsibleSection *>();
+    QCOMPARE(sections.size(), 2);
+    const int collapsedHeight = panel->height();
+
+    for (auto *section : sections) {
+        section->expand();
+        QVERIFY(panel->height() > collapsedHeight);
+        QCOMPARE(panel->height(), panel->preferredHeight());
+        QVERIFY(!panel->verticalScrollBar()->isVisible());
+        section->collapse();
+        QCOMPARE(panel->height(), collapsedHeight);
+    }
+
+    page.resize(600, collapsedHeight + 40);
+    sections.last()->expand();
+    QCOMPARE(panel->height(), page.height() - 4);
+    QTRY_VERIFY(panel->verticalScrollBar()->isVisible());
+    QTRY_COMPARE(panel->widget()->width(), panel->viewport()->width());
+    page.resize(600, 800);
+    QTRY_VERIFY(!panel->verticalScrollBar()->isVisible());
+    QTRY_COMPARE(panel->widget()->width(), panel->viewport()->width());
+
+    const int displayHeight = panel->height();
+    panel->setGraphNeighborDepthVisible(true);
+    QVERIFY(panel->height() > displayHeight);
+    panel->setGraphNeighborDepthVisible(false);
+    QCOMPARE(panel->height(), displayHeight);
+}
 
 void GraphPageRenderingTest::clickingWorkHidesPreviewBeforeNavigation()
 {

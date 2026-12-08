@@ -4,24 +4,8 @@
 <context>
     <name>Darkeye</name>
     <message>
-        <source>删除超分或自制封面…</source>
-        <translation>刪除超分或自製封面…</translation>
-    </message>
-    <message>
-        <source>删除超分或自制封面</source>
-        <translation>刪除超分或自製封面</translation>
-    </message>
-    <message>
-        <source>确定删除当前作品的超分或自制封面？</source>
-        <translation>確定刪除目前作品的超分或自製封面？</translation>
-    </message>
-    <message>
         <source>无法删除封面文件：%1</source>
         <translation>無法刪除封面檔案：%1</translation>
-    </message>
-    <message>
-        <source>已删除超分或自制封面</source>
-        <translation>已刪除超分或自製封面</translation>
     </message>
     <message>
         <source>收藏范围仅适用于女优查询</source>
@@ -2002,6 +1986,46 @@
     <message>
         <source>采集失败：%1</source>
         <translation>採集失敗：%1</translation>
+    </message>
+    <message>
+        <source>原封面</source>
+        <translation>原封面</translation>
+    </message>
+    <message>
+        <source>处理后封面</source>
+        <translation>處理後封面</translation>
+    </message>
+    <message>
+        <source>处理后封面（选填）</source>
+        <translation>處理後封面（選填）</translation>
+    </message>
+    <message>
+        <source>可制作或超分封面，生成后将优先显示在作品卡片上。</source>
+        <translation>可製作或超分封面，生成後將優先顯示在作品卡片上。</translation>
+    </message>
+    <message>
+        <source>制作封面…</source>
+        <translation>製作封面…</translation>
+    </message>
+    <message>
+        <source>一键 2 倍超分</source>
+        <translation>一鍵 2 倍超分</translation>
+    </message>
+    <message>
+        <source>正在超分…</source>
+        <translation>正在超分…</translation>
+    </message>
+    <message>
+        <source>无法暂存%1图片</source>
+        <translation>無法暫存%1圖片</translation>
+    </message>
+    <message>
+        <source>当前无法暂存封面，请返回作品编辑页检查状态。</source>
+        <translation>目前無法暫存封面，請返回作品編輯頁檢查狀態。</translation>
+    </message>
+    <message>
+        <source>自制封面已暂存，请保存作品</source>
+        <translation>自製封面已暫存，請儲存作品</translation>
     </message>
     <message>
         <source>封面栏</source>

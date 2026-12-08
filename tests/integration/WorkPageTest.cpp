@@ -1823,9 +1823,9 @@ void WorkPageTest::downloadedCoverEnablesModifyAction()
     QVERIFY(editor.loadWork(*workId));
     auto *imageDrop = editor.findChild<darkeye::ImageDropWidget *>(
         QStringLiteral("WorkCoverDropWidget"));
-    auto *qualityBadge = editor.findChild<QLabel *>(QStringLiteral("coverQualityBadge"));
-    auto *save = editor.findChild<QPushButton *>(QStringLiteral("WorkSaveButton"));
     QVERIFY(imageDrop != nullptr);
+    auto *qualityBadge = imageDrop->findChild<QLabel *>(QStringLiteral("coverQualityBadge"));
+    auto *save = editor.findChild<QPushButton *>(QStringLiteral("WorkSaveButton"));
     QVERIFY(qualityBadge != nullptr);
     QVERIFY(save != nullptr);
     const auto tokens = themeService.currentTokens();
@@ -1991,13 +1991,20 @@ void WorkPageTest::editorAutomaticallySavesLayoutWithoutSettings()
     const QString settingsId = QStringLiteral("addwork_settings");
     const QString navigationId = QStringLiteral("addwork_nav");
     const QString basicId = QStringLiteral("addwork_basic");
+    const QString originalCoverId = QStringLiteral("addwork_cover");
+    const QString alternateCoverId = QStringLiteral("addwork_alternate_cover");
     QString destinationId;
+    QString coverPaneId;
     {
         darkeye::AddWorkTabPage3 editor(connection.database(), themes, scheduler);
         editor.initialize();
         auto *workspace = editor.findChild<darkeye::myads::WorkspaceWidget *>();
         QVERIFY(workspace);
         QVERIFY(!workspace->findPaneByContentId(settingsId));
+        auto *coverPane = workspace->findPaneByContentId(originalCoverId);
+        QVERIFY(coverPane);
+        coverPaneId = coverPane->paneId();
+        QCOMPARE(workspace->findPaneByContentId(alternateCoverId), coverPane);
         auto *navigation = workspace->findPaneByContentId(navigationId);
         auto *basic = workspace->findPaneByContentId(basicId);
         QVERIFY(navigation);
@@ -2028,6 +2035,16 @@ void WorkPageTest::editorAutomaticallySavesLayoutWithoutSettings()
     auto saved = QJsonDocument::fromJson(layoutFile.readAll()).object();
     layoutFile.close();
     auto contents = saved.value(QStringLiteral("pane_contents")).toObject();
+    auto coverTabs = contents.value(coverPaneId).toArray();
+    for (qsizetype i = 0; i < coverTabs.size(); ++i) {
+        auto tab = coverTabs.at(i).toObject();
+        const auto id = tab.value(QStringLiteral("content_id")).toString();
+        if (id == alternateCoverId) {
+            coverTabs.removeAt(i);
+            break;
+        }
+    }
+    contents.insert(coverPaneId, coverTabs);
     auto tabs = contents.value(destinationId).toArray();
     bool foundNavigation = false;
     for (qsizetype i = 0; i < tabs.size(); ++i) {
@@ -2074,12 +2091,20 @@ void WorkPageTest::editorAutomaticallySavesLayoutWithoutSettings()
         QCOMPARE(workspace->findPaneByContentId(navigationId), destination);
         QCOMPARE(destination->currentContentId(), navigationId);
         QCOMPARE(destination->contentTitle(navigationId), QStringLiteral("外部サイト"));
+        auto *coverPane = workspace->pane(coverPaneId);
+        QVERIFY(coverPane);
+        QCOMPARE(workspace->findPaneByContentId(originalCoverId), coverPane);
+        QCOMPARE(workspace->findPaneByContentId(alternateCoverId), coverPane);
+        const auto ids = coverPane->contentIds();
+        QCOMPARE(ids.indexOf(alternateCoverId), ids.indexOf(originalCoverId) + 1);
+        QCOMPARE(coverPane->currentContentId(), originalCoverId);
         destination->setCurrentContentId(basicId);
     }
 
     QVERIFY(layoutFile.open(QIODevice::ReadOnly));
     const QByteArray updatedLayout = layoutFile.readAll();
     QVERIFY(!updatedLayout.contains(settingsId.toUtf8()));
+    QVERIFY(updatedLayout.contains(alternateCoverId.toUtf8()));
     const auto metadata = QJsonDocument::fromJson(updatedLayout).object()
         .value(QStringLiteral("pane_metadata")).toObject();
     QCOMPARE(metadata.value(destinationId).toObject().value(QStringLiteral("current_content_id")).toString(),
@@ -2203,12 +2228,14 @@ void WorkPageTest::importsCoverAndRollsBackOnDatabaseFailure()
     auto *title = findWorkControl<QPlainTextEdit>(
         &editor, QStringLiteral("WorkChineseTitleInput"));
     auto *imageDrop = editor.findChild<darkeye::ImageDropWidget *>(QStringLiteral("WorkCoverDropWidget"));
+    auto *alternateDrop = editor.findChild<darkeye::ImageDropWidget *>(QStringLiteral("WorkAlternateCoverDropWidget"));
     auto *fanart = findWorkControl<darkeye::FanartStripWidget>(
         &editor, QStringLiteral("WorkFanartStrip"));
     auto *save = editor.findChild<QPushButton *>(QStringLiteral("WorkSaveButton"));
     QVERIFY(serial != nullptr);
     QVERIFY(title != nullptr);
     QVERIFY(imageDrop != nullptr);
+    QVERIFY(alternateDrop != nullptr);
     QVERIFY(fanart != nullptr);
     QVERIFY(save != nullptr);
     QSignalSpy savedSpy(&editor, &darkeye::AddWorkTabPage3::workSaved);
@@ -2216,6 +2243,7 @@ void WorkPageTest::importsCoverAndRollsBackOnDatabaseFailure()
     title->setPlainText(QStringLiteral("封面导入"));
     imageDrop->setImagePath(sourcePath);
     imageDrop->setDirty(true);
+    QVERIFY(alternateDrop->setPendingImagePath(sourcePath));
     QVERIFY(fanart->addImageUrl(QStringLiteral("https://example.invalid/scene.jpg"), &errorMessage));
     QVERIFY(fanart->addLocalImage(sourcePath, &errorMessage));
     // 保存按钮位于可停靠工作区的基础信息窗格；测试业务行为时直接触发其槽，
@@ -2231,6 +2259,10 @@ void WorkPageTest::importsCoverAndRollsBackOnDatabaseFailure()
     QVERIFY(QFileInfo::exists(savedCover));
     QImage imported(savedCover);
     QVERIFY(!imported.isNull());
+    QVERIFY(!saved->image2Url.isEmpty());
+    QVERIFY(saved->image2Url != saved->imageUrl);
+    const QString savedAlternateCover = QDir(coverDirectory).filePath(saved->image2Url);
+    QCOMPARE(QImage(savedAlternateCover).size(), source.size());
     QList<darkeye::FanartEntry> savedFanart;
     QVERIFY(darkeye::FanartStripWidget::parseJson(saved->fanartJson, &savedFanart, &errorMessage));
     QCOMPARE(savedFanart.size(), 2);
@@ -2262,6 +2294,22 @@ void WorkPageTest::importsCoverAndRollsBackOnDatabaseFailure()
     QVERIFY(!restored.isNull());
     const QColor restoredColor = restored.pixelColor(restored.width() / 2, restored.height() / 2);
     QVERIFY(restoredColor.green() > restoredColor.blue());
+
+    QVERIFY(editor.loadWork(savedId));
+    QVERIFY(alternateDrop->setPendingImagePath(existingCover));
+    QVERIFY(alternateDrop->isDirty());
+    QVERIFY(save->isEnabled());
+    QSqlQuery failedCoverUpdate(connection.database());
+    QVERIFY(failedCoverUpdate.exec(QStringLiteral(
+        "CREATE TRIGGER reject_cover_update BEFORE UPDATE OF image2_url ON work "
+        "BEGIN SELECT RAISE(ABORT, 'test cover save failure'); END")));
+    const auto filesBeforeFailure = QDir(coverDirectory).entryList(QDir::Files);
+    save->click();
+    QCOMPARE(savedSpy.count(), 1);
+    QCOMPARE(QDir(coverDirectory).entryList(QDir::Files), filesBeforeFailure);
+    QCOMPARE(repository.findById(savedId)->image2Url, saved->image2Url);
+    QVERIFY(alternateDrop->isDirty());
+    QVERIFY(failedCoverUpdate.exec(QStringLiteral("DROP TRIGGER reject_cover_update")));
 
     QVERIFY(editor.loadWork(savedId));
     QVERIFY(fanart->removeEntry(1));

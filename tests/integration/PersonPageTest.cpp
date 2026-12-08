@@ -1680,6 +1680,8 @@ void PersonPageTest::detailAndEditorCompletePersonRoundTrip()
     QVERIFY(aliases->graphicsEffect() == nullptr);
     QVERIFY(aliasToggle->graphicsEffect() == nullptr);
     QVERIFY(panel->height() > panel->width());
+    QCOMPARE(panel->width(), 360);
+    QVERIFY(!scroll->horizontalScrollBar()->isVisible());
     QVERIFY(qAbs(panel->geometry().center().x() - scroll->widget()->rect().center().x()) <= 1);
     QVERIFY(portrait->geometry().bottom() < radar->geometry().top());
     QCOMPARE(portrait->geometry().center().x(), radar->geometry().center().x());
@@ -1704,12 +1706,19 @@ void PersonPageTest::detailAndEditorCompletePersonRoundTrip()
     QCOMPARE(verticalBar->maximum(), 0);
     QCOMPARE(verticalBar->value(), 0);
     QCOMPARE(QRect(aliasToggle->mapTo(&detail, QPoint()), aliasToggle->size()), collapsedToggle);
-    const int wideCardWidth = panel->width();
     detail.resize(340, 330);
-    QCoreApplication::processEvents();
-    QVERIFY(panel->width() < wideCardWidth);
-    QCOMPARE(scroll->horizontalScrollBar()->maximum(), 0);
+    auto *horizontalBar = scroll->horizontalScrollBar();
+    QTRY_VERIFY(horizontalBar->isVisible());
+    QCOMPARE(panel->width(), 360);
+    QCOMPARE(horizontalBar->maximum(), 360 - scroll->viewport()->width());
+    QVERIFY(horizontalBar->maximum() > 0);
     QVERIFY(scroll->verticalScrollBar()->maximum() > 0);
+    horizontalBar->setValue(horizontalBar->maximum());
+    QCOMPARE(panel->mapTo(scroll->viewport(), panel->rect().topRight()).x(),
+             scroll->viewport()->rect().right());
+    detail.resize(360, 330);
+    QTRY_VERIFY(!horizontalBar->isVisible());
+    QCOMPARE(panel->width(), 360);
 
     QCOMPARE(workTable->rowCount(), 3);
     auto *radarChart = static_cast<darkeye::RadarChartWidget *>(radar);

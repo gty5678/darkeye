@@ -3,7 +3,6 @@
 #include <QScrollArea>
 
 class QFormLayout;
-class QResizeEvent;
 class QSettings;
 class QSlider;
 
@@ -30,8 +29,7 @@ signals:
     void contentSizeChanged();
 
 private:
-    void resizeEvent(QResizeEvent *event) override;
-    void updateContentWidth();
+    void notifyContentSizeChanged(QWidget *changed);
     QFormLayout *m_displayForm = nullptr;
     QSlider *m_graphNeighborDepth = nullptr;
 };

@@ -131,8 +131,9 @@ private:
     QWidget *createCoverAssetStrip(cover_maker::SleeveEditor &editor, const Work &work,
                                    const QTemporaryDir &temporaryFiles);
     void upscaleCover();
-    void deleteAlternateCover();
-    void updateDeleteAlternateCoverAction();
+    void updateAlternateCoverActions();
+    void showCoverTab(const QString &slot);
+    void cleanUpReplacedAlternateCover(const QString &storedPath);
     void alternateCoverSaved(qint64 workId, const QString &path);
     [[nodiscard]] myads::ContentConfig contentConfig(const QString &slot) const;
     [[nodiscard]] std::optional<myads::ContentConfig>
@@ -162,7 +163,6 @@ private:
     QString m_workspaceLayoutPath;
     QTimer *m_workspaceSaveTimer = nullptr;
     cover_maker::UpscaleClient *m_coverUpscaler = nullptr;
-    QAction *m_deleteAlternateCoverAction = nullptr;
     std::optional<Work> m_upscaleWork;
     std::optional<Work> m_currentWork;
     bool m_workCreationEnabled = true;
@@ -183,6 +183,9 @@ private:
     QList<qint64> m_loadedTagIds;
     std::optional<qint64> m_serialLookupWorkId;
     ImageDropWidget *m_imageDrop = nullptr;
+    ImageDropWidget *m_alternateCoverDrop = nullptr;
+    QAction *m_editCoverAction = nullptr;
+    QAction *m_upscaleCoverAction = nullptr;
     QAction *m_coverSourcesAction = nullptr;
     QDialog *m_coverSourcesDialog = nullptr;
     QLineEdit *m_coverSourceInput = nullptr;

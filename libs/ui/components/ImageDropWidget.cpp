@@ -103,6 +103,8 @@ ImageDropWidget::ImageDropWidget(QString managedDirectory, QWidget *parent)
     // 预览图的像素尺寸不应参与 MyADS 工作区的尺寸协商；否则图片加载完成后会
     // 改变 sizeHint，触发布局、resizeEvent 和下一次异步加载，形成可见的闪烁循环。
     m_preview->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
+    m_preview->setWordWrap(true);
+    m_preview->setCursor(Qt::PointingHandCursor);
     m_preview->installEventFilter(this);
     m_qualityBadge = new QLabel(QCoreApplication::translate("Darkeye", "非高清图"), this);
     m_qualityBadge->setObjectName(QStringLiteral("coverQualityBadge"));
@@ -173,37 +175,17 @@ void ImageDropWidget::setQualityBadgeStyleSheet(const QString &styleSheet,
     updateQualityBadge();
 }
 
-void ImageDropWidget::setImagePath(const QString &path, const QString &alternatePath)
+void ImageDropWidget::setImagePath(const QString &path)
 {
     m_originalImagePath = path.trimmed();
     m_imagePath = m_originalImagePath;
-    m_alternateImagePath = alternatePath;
     refreshPreview();
     setDirty(false);
 }
 
-void ImageDropWidget::setAlternateImagePath(const QString &path)
-{
-    m_alternateImagePath = path;
-    if (!m_dirty)
-        refreshPreview();
-}
-
-void ImageDropWidget::setPreferAlternatePreview(bool preferred)
-{
-    if (m_preferAlternatePreview == preferred)
-        return;
-    m_preferAlternatePreview = preferred;
-    refreshPreview();
-}
-
 void ImageDropWidget::refreshPreview()
 {
-    const QString alternate = m_imagePath == m_originalImagePath
-        ? utils::preferredCoverPath(m_managedDirectory, {}, m_alternateImagePath) : QString();
-    const bool showingAlternate = m_preferAlternatePreview && !alternate.isEmpty();
-    const QString source = showingAlternate ? alternate
-        : utils::preferredCoverPath(m_managedDirectory, m_imagePath, {});
+    const QString source = utils::preferredCoverPath(m_managedDirectory, m_imagePath, {});
     if (source.isEmpty())
         m_preview->clearSource();
     else if (m_preview->source() == source)
@@ -211,13 +193,28 @@ void ImageDropWidget::refreshPreview()
     else
         m_preview->setSource(source);
     updateQualityBadge();
-    emit previewOptionsChanged(!alternate.isEmpty(), showingAlternate);
 }
 
 bool ImageDropWidget::setPendingImagePath(const QString &path)
 {
     const QFileInfo info(path);
     return acceptImage(info.isAbsolute() ? path : QDir(m_managedDirectory).filePath(path));
+}
+
+bool ImageDropWidget::setPendingImage(const QImage &image)
+{
+    if (!image.isNull() && m_pendingImages.isValid())
+    {
+        const QString path = m_pendingImages.filePath(
+            QUuid::createUuid().toString(QUuid::WithoutBraces) + QStringLiteral(".png"));
+        if (image.save(path, "PNG"))
+        {
+            showAcceptedImage(path);
+            return true;
+        }
+    }
+    emit imageRejected(QCoreApplication::translate("Darkeye", "无法暂存%1图片").arg(m_purpose));
+    return false;
 }
 
 QString ImageDropWidget::imagePath() const
@@ -401,19 +398,9 @@ void ImageDropWidget::dropEvent(QDropEvent *event)
         }
     }
     // Some browsers supply bitmap data rather than a usable local file URL.
-    if (event->mimeData()->hasImage())
-    {
-        const QImage image = qvariant_cast<QImage>(event->mimeData()->imageData());
-        const QString path = m_pendingImages.filePath(
-            QUuid::createUuid().toString(QUuid::WithoutBraces) + QStringLiteral(".png"));
-        if (!image.isNull() && m_pendingImages.isValid() && image.save(path, "PNG"))
-        {
-            showAcceptedImage(path);
-            event->acceptProposedAction();
-            return;
-        }
-        emit imageRejected(QCoreApplication::translate("Darkeye", "无法保存拖入的%1图片数据").arg(m_purpose));
-    }
+    if (event->mimeData()->hasImage()
+        && setPendingImage(qvariant_cast<QImage>(event->mimeData()->imageData())))
+        event->acceptProposedAction();
 }
 
 void ImageDropWidget::contextMenuEvent(QContextMenuEvent *event)

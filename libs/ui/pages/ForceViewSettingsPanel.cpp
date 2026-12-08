@@ -13,8 +13,8 @@
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QSettings>
+#include <QSizePolicy>
 #include <QSlider>
-#include <QTimer>
 #include <QVBoxLayout>
 #include <QWidget>
 
@@ -36,6 +36,9 @@ ForceViewSettingsPanel::ForceViewSettingsPanel(ThemeService &themeService,
     auto *content = new QWidget(this);
     auto *layout = new QVBoxLayout(content);
     content->setObjectName(QStringLiteral("ForceViewSettingsContent"));
+    // Let the scroll area fit the content to the viewport as the scrollbar changes.
+    content->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    layout->setHorizontalSizeConstraint(QLayout::SetNoConstraint);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
 
@@ -155,56 +158,34 @@ ForceViewSettingsPanel::ForceViewSettingsPanel(ThemeService &themeService,
     layout->addWidget(display);
     layout->addStretch();
     setWidget(content);
-    updateContentWidth();
 
-    // Match the Python panel: a section toggle is measured after Qt has
-    // committed the layout, then the parent repositions/resizes this overlay.
-    const auto notifyContentSizeChanged = [this, content] {
-        QTimer::singleShot(0, this, [this, content] {
-            content->updateGeometry();
-            if (content->layout() != nullptr) content->layout()->activate();
-            updateGeometry();
-            emit contentSizeChanged();
-        });
-    };
     connect(effects, &TokenCollapsibleSection::toggled, this,
-            [notifyContentSizeChanged](bool) { notifyContentSizeChanged(); });
+            [this, effects] { notifyContentSizeChanged(effects); });
     connect(display, &TokenCollapsibleSection::toggled, this,
-            [notifyContentSizeChanged](bool) { notifyContentSizeChanged(); });
+            [this, display] { notifyContentSizeChanged(display); });
 }
 
 void ForceViewSettingsPanel::setGraphNeighborDepthVisible(bool visible)
 {
+    if (m_displayForm->isRowVisible(m_graphNeighborDepth) == visible) return;
     m_displayForm->setRowVisible(m_graphNeighborDepth, visible);
-    QTimer::singleShot(0, this, [this] {
-        widget()->updateGeometry();
-        widget()->layout()->activate();
-        updateGeometry();
-        emit contentSizeChanged();
-    });
+    notifyContentSizeChanged(m_displayForm->parentWidget());
+}
+
+void ForceViewSettingsPanel::notifyContentSizeChanged(QWidget *changed)
+{
+    // A hidden child can leave its ancestors' size hints cached until the
+    // next layout request. Invalidate them before sizing the overlay.
+    for (QWidget *container = changed; container != viewport(); container = container->parentWidget()) {
+        container->layout()->invalidate();
+        container->updateGeometry();
+    }
+    emit contentSizeChanged();
 }
 
 int ForceViewSettingsPanel::graphNeighborDepth() const
 {
     return m_graphNeighborDepth->value();
-}
-
-void ForceViewSettingsPanel::resizeEvent(QResizeEvent *event)
-{
-    QScrollArea::resizeEvent(event);
-    updateContentWidth();
-}
-
-void ForceViewSettingsPanel::updateContentWidth()
-{
-    QWidget *content = widget();
-    if (content == nullptr || viewport()->width() <= 0) return;
-    // Same as Python's _update_content_width(): when the vertical scrollbar
-    // consumes space, reflow the form to the remaining viewport width instead
-    // of keeping a wider child clipped on the right.
-    content->setFixedWidth(viewport()->width());
-    content->setMinimumHeight(0);
-    if (content->layout() != nullptr) content->layout()->activate();
 }
 
 int ForceViewSettingsPanel::preferredHeight() const

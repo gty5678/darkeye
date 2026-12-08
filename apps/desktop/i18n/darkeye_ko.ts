@@ -4,6 +4,22 @@
 <context>
     <name>Darkeye</name>
     <message>
+        <source>锁定所有女优头像</source>
+        <translation>모든 여배우 프로필 사진 잠금</translation>
+    </message>
+    <message>
+        <source>所有女优头像已锁定，本次新增 %1 人</source>
+        <translation>모든 여배우의 프로필 사진을 잠갔습니다. 이번에 %1명을 새로 잠갔습니다.</translation>
+    </message>
+    <message>
+        <source>锁定头像</source>
+        <translation>프로필 사진 잠금</translation>
+    </message>
+    <message>
+        <source>提交锁定后，采集时跳过头像，仍可手动更换</source>
+        <translation>잠금을 저장하면 수집 시 프로필 사진을 건너뜁니다. 수동으로는 변경할 수 있습니다.</translation>
+    </message>
+    <message>
         <source>无法删除封面文件：%1</source>
         <translation>표지 파일을 삭제할 수 없습니다: %1</translation>
     </message>
@@ -978,6 +994,10 @@
     <message>
         <source>生日</source>
         <translation>생일</translation>
+    </message>
+    <message>
+        <source>出生地</source>
+        <translation>출생지</translation>
     </message>
     <message>
         <source>出道日期</source>
@@ -4346,6 +4366,34 @@
     <message>
         <source>按资料中记录的罩杯统计占比</source>
         <translation>등록된 컵 사이즈별 비율</translation>
+    </message>
+    <message>
+        <source>出身地分布</source>
+        <translation>출신지 분포</translation>
+    </message>
+    <message>
+        <source>公共数据库 · 按日本都道府县统计女优</source>
+        <translation>공개 데이터베이스 · 일본 도도부현별 여배우 수</translation>
+    </message>
+    <message>
+        <source>地图资源加载失败</source>
+        <translation>지도 데이터를 불러오지 못했습니다</translation>
+    </message>
+    <message>
+        <source>已定位 %1 / %2 人 · 未填写 %3 · 其他或未识别 %4</source>
+        <translation>지도에 표시 %1 / %2명 · 미기입 %3명 · 기타 또는 확인 불가 %4명</translation>
+    </message>
+    <message>
+        <source>%1 · %2 人</source>
+        <translation>%1 · %2명</translation>
+    </message>
+    <message>
+        <source>冲绳插图</source>
+        <translation>오키나와 삽입 지도</translation>
+    </message>
+    <message>
+        <source>%1 人</source>
+        <translation>%1명</translation>
     </message>
     <message>
         <source>导演排名</source>

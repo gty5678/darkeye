@@ -83,6 +83,15 @@
                     "notNull": false,
                     "primaryKey": 0,
                     "type": "TEXT"
+                },
+                {
+                    "cid": 9,
+                    "default": "0",
+                    "hidden": 0,
+                    "name": "avatar_locked",
+                    "notNull": true,
+                    "primaryKey": 0,
+                    "type": "INTEGER"
                 }
             ],
             "foreignKeys": [
@@ -90,7 +99,7 @@
             "indexes": [
             ],
             "name": "actor",
-            "sql": "CREATE TABLE actor(    \t\t\t\t--男优表，主要是筛选男的帅不帅，有的实在是太丑了，又丑又胖,\n\tactor_id INTEGER PRIMARY KEY AUTOINCREMENT,\t\t\t--自增id\n\tbirthday   TEXT,                                    --出生年份-大致的\n\theight   INTEGER,                                   --身高\n\thandsome  INTEGER,\t\t--0分丑，1分正常，2分帅\n\tfat       INTEGER,       --0分胖，1分正常，2分瘦\n\tnotes TEXT,              --这个主要是自己写的备注\n\tneed_update INTEGER DEFAULT 1,                    --男优数据没有地方去查，默认都没有，但是留着吧\n\tcreate_time TEXT DEFAULT (datetime('now', 'localtime'))\n, image_url TEXT)",
+            "sql": "CREATE TABLE actor(    \t\t\t\t--男优表，主要是筛选男的帅不帅，有的实在是太丑了，又丑又胖,\n\tactor_id INTEGER PRIMARY KEY AUTOINCREMENT,\t\t\t--自增id\n\tbirthday   TEXT,                                    --出生年份-大致的\n\theight   INTEGER,                                   --身高\n\thandsome  INTEGER,\t\t--0分丑，1分正常，2分帅\n\tfat       INTEGER,       --0分胖，1分正常，2分瘦\n\tnotes TEXT,              --这个主要是自己写的备注\n\tneed_update INTEGER DEFAULT 1,                    --男优数据没有地方去查，默认都没有，但是留着吧\n\tcreate_time TEXT DEFAULT (datetime('now', 'localtime'))\n, image_url TEXT, avatar_locked INTEGER NOT NULL DEFAULT 0 CHECK (avatar_locked IN (0, 1)))",
             "table": "actor",
             "type": "table"
         },
@@ -342,6 +351,15 @@
                     "notNull": false,
                     "primaryKey": 0,
                     "type": "TEXT"
+                },
+                {
+                    "cid": 16,
+                    "default": "0",
+                    "hidden": 0,
+                    "name": "avatar_locked",
+                    "notNull": true,
+                    "primaryKey": 0,
+                    "type": "INTEGER"
                 }
             ],
             "foreignKeys": [
@@ -349,7 +367,7 @@
             "indexes": [
             ],
             "name": "actress",
-            "sql": "CREATE TABLE \"actress\"(\n\tactress_id INTEGER PRIMARY KEY AUTOINCREMENT,\n\tbirthday TEXT,                                    --出生日期\n\theight INTEGER,                                   --身高\n\tbust INTEGER,                                     --胸围\n\twaist INTEGER,                                    --腰围\n\thip INTEGER,                                      --臀围\n\tcup TEXT,                                         --罩杯\n\tdebut_date TEXT,                                  --出道日期\n\tnotes TEXT,                                       --这个主要是自己写的备注,自由的的记录\n\tneed_update INTEGER DEFAULT 1,                    --是否需要爬虫更新数据,创建后默认需要更新 1代表需要更新 0代表不需要\n\tcreate_time TEXT DEFAULT (datetime('now', 'localtime')),\n    update_time TEXT DEFAULT (datetime('now', 'localtime'))\n, image_urlA TEXT, image_urlB TEXT, minnano_url TEXT, birthplace TEXT)",
+            "sql": "CREATE TABLE \"actress\"(\n\tactress_id INTEGER PRIMARY KEY AUTOINCREMENT,\n\tbirthday TEXT,                                    --出生日期\n\theight INTEGER,                                   --身高\n\tbust INTEGER,                                     --胸围\n\twaist INTEGER,                                    --腰围\n\thip INTEGER,                                      --臀围\n\tcup TEXT,                                         --罩杯\n\tdebut_date TEXT,                                  --出道日期\n\tnotes TEXT,                                       --这个主要是自己写的备注,自由的的记录\n\tneed_update INTEGER DEFAULT 1,                    --是否需要爬虫更新数据,创建后默认需要更新 1代表需要更新 0代表不需要\n\tcreate_time TEXT DEFAULT (datetime('now', 'localtime')),\n    update_time TEXT DEFAULT (datetime('now', 'localtime'))\n, image_urlA TEXT, image_urlB TEXT, minnano_url TEXT, birthplace TEXT, avatar_locked INTEGER NOT NULL DEFAULT 0 CHECK (avatar_locked IN (0, 1)))",
             "table": "actress",
             "type": "table"
         },

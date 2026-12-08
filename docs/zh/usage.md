@@ -422,11 +422,11 @@ http://127.0.0.1:8080/v1
 
 备份、恢复、迁移及 WebDAV 操作见[备份与恢复](security.md#backup-restore)。
 
-### WebDAV 云备份 { #webdav-云备份windows }
+### WebDAV 云备份
 
 [配置和恢复步骤](security.md#webdav-backup)。
 
-## 工作区 { #workspace }
+## 工作区
 
 在 Windows 用 Ctrl，在 macOS 用 Cmd。按 Ctrl/Cmd+O 搜索，按 Ctrl/Cmd+P 打开命令面板，按 `Ctrl+,` 或 `Cmd+,` 打开设置。快捷键可在「设置 → 快捷键」修改。
 

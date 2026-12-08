@@ -136,6 +136,25 @@ std::optional<OverviewStatistics> StatisticsRepository::overview(QString *errorM
     return statistics;
 }
 
+QVector<ActressBirthplace> StatisticsRepository::actressBirthplaces(QString *errorMessage) const
+{
+    QSqlQuery query(m_publicDatabase);
+    if (!query.exec(QStringLiteral("SELECT actress_id, birthplace FROM actress")))
+    {
+        if (errorMessage) *errorMessage = query.lastError().text();
+        return {};
+    }
+    QVector<ActressBirthplace> result;
+    while (query.next())
+        result.append({query.value(0).toLongLong(), query.value(1).toString()});
+    if (query.lastError().isValid())
+    {
+        if (errorMessage) *errorMessage = query.lastError().text();
+        return {};
+    }
+    return result;
+}
+
 std::optional<TopActressStatistic> StatisticsRepository::topActress(
     std::optional<int> days, QString *errorMessage) const
 {

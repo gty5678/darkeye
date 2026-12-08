@@ -8,11 +8,9 @@
 #include "settings/Settings.h"
 
 #include <QCoreApplication>
-#include <QDesktopServices>
-#include <QDir>
+#include <QFile>
 #include <QLabel>
 #include <QHBoxLayout>
-#include "settings/Paths.h"
 #include <QUrl>
 #include <QUuid>
 
@@ -40,6 +38,8 @@ void ModifyActressPage::buildEditorActions()
     connect(m_sync, &ActressSyncService::finished, this,
             [this, &themes](const ActressSyncResult &result)
     {
+        if (result.actressId != personId())
+            return;
         if (!result.succeeded)
         {
             Toast::showError(window(), QCoreApplication::translate("Darkeye", "女优采集失败：%1").arg(result.errorMessage),
@@ -63,15 +63,19 @@ void ModifyActressPage::buildEditorActions()
         m_avatarFetchRequestId = 0;
         const bool belongsToCurrentPerson = m_avatarFetchPersonId == personId();
         m_avatarFetchPersonId = 0;
-        if (!belongsToCurrentPerson)
+        if (!belongsToCurrentPerson || !allowsCapturedAvatar())
+        {
+            if (succeeded)
+                QFile::remove(destination);
             return;
+        }
         if (!succeeded)
         {
             Toast::showWarning(window(), QCoreApplication::translate("Darkeye", "女优头像下载失败：%1").arg(errorMessage),
                                &themes);
             return;
         }
-        setAvatarImagePath(destination);
+        setCapturedAvatar(destination);
         Toast::showSuccess(window(), QCoreApplication::translate("Darkeye", "已下载头像，请核对后提交修改"), &themes);
     });
 
@@ -113,8 +117,8 @@ void ModifyActressPage::buildEditorActions()
     });
     connect(openMinnano, &QPushButton::clicked, this, [this] {
         const QString name = primaryJapaneseName();
-        if (!name.isEmpty())
-            QDesktopServices::openUrl(QUrl(QStringLiteral("https://www.minnano-av.com/search_result.php?search_scope=actress&search_word=%1&search=+Go")
+        if (personId() > 0 && !name.isEmpty())
+            emit manualCaptureRequested(personId(), QUrl(QStringLiteral("https://www.minnano-av.com/search_result.php?search_scope=actress&search_word=%1&search=+Go")
                                                 .arg(QString::fromUtf8(QUrl::toPercentEncoding(name)))));
     });
     connect(show, &QPushButton::clicked, this, [this] {
@@ -166,14 +170,15 @@ bool ModifyActressPage::applyCapture(const QJsonObject &payload, QString *errorM
 
 void ModifyActressPage::downloadCapturedAvatar(const QJsonObject &capture)
 {
+    if (!m_avatarDownloads.isValid() || !allowsCapturedAvatar())
+        return;
     const QUrl source(capture.value(QStringLiteral("头像地址")).toString().trimmed());
     if (!source.isValid() || source.scheme().isEmpty())
         return;
     if (m_avatarFetchRequestId != 0)
         m_avatarFetch->cancel(m_avatarFetchRequestId);
-    const QString temporaryRoot = settings::Paths().temporaryDirectory();
-    const QString destination = QDir(temporaryRoot).filePath(
-        QStringLiteral("darkeye/minnano_%1_%2.jpg").arg(personId()).arg(QUuid::createUuid().toString(QUuid::Id128)));
+    const QString destination = m_avatarDownloads.filePath(
+        QUuid::createUuid().toString(QUuid::Id128) + QStringLiteral(".jpg"));
     m_avatarFetchRequestId = m_avatarFetch->fetchToJpeg(source, destination);
     m_avatarFetchPersonId = personId();
 }

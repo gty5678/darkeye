@@ -96,16 +96,21 @@ void OctImage::setImageActive(bool active)
     }
 }
 
-void OctImage::updateImage(const QString &imagePath)
+void OctImage::updateImage(const QString &imagePath, bool keepCurrentImage)
 {
     initializeUiResources();
+    const QString previousSource = m_source;
     m_source = resolvedPath(imagePath);
     if (m_source.isEmpty() || !QFileInfo::exists(m_source)) {
         m_source = QString::fromLatin1(kAnonymousImagePath);
     }
+    if (keepCurrentImage && m_source == previousSource && m_source == QLatin1String(kAnonymousImagePath))
+        return;
     ++m_request;
-    clear();
-    m_renderCache = {};
+    if (!keepCurrentImage) {
+        clear();
+        m_renderCache = {};
+    }
     startLoad();
 }
 
@@ -155,6 +160,7 @@ void OctImage::applyImage(quint64 request, const QString &path, const QImage &im
         return;
     }
     if (image.isNull()) {
+        m_renderCache = {};
         setText(QCoreApplication::translate("Darkeye", "无图片"));
         return;
     }

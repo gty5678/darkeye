@@ -19,7 +19,7 @@ CREATE TABLE IF NOT EXISTS actor(    				--男优表，主要是筛选男的帅�
 	notes TEXT,              --这个主要是自己写的备注
 	need_update INTEGER DEFAULT 1,                    --男优数据没有地方去查，默认都没有，但是留着吧
 	create_time TEXT DEFAULT (datetime('now', 'localtime'))
-, image_url TEXT);
+, image_url TEXT, avatar_locked INTEGER NOT NULL DEFAULT 0 CHECK (avatar_locked IN (0, 1)));
 CREATE TABLE IF NOT EXISTS actor_name(   --男优姓名表,解决男优多艺名问题
 	actor_name_id INTEGER PRIMARY KEY AUTOINCREMENT,--不重复主键
 	actor_id INTEGER,--男id-这个是外键
@@ -45,7 +45,7 @@ CREATE TABLE IF NOT EXISTS "actress"(
 	need_update INTEGER DEFAULT 1,                    --是否需要爬虫更新数据,创建后默认需要更新 1代表需要更新 0代表不需要
 	create_time TEXT DEFAULT (datetime('now', 'localtime')),
     update_time TEXT DEFAULT (datetime('now', 'localtime'))
-, image_urlA TEXT, image_urlB TEXT, minnano_url TEXT, birthplace TEXT);
+, image_urlA TEXT, image_urlB TEXT, minnano_url TEXT, birthplace TEXT, avatar_locked INTEGER NOT NULL DEFAULT 0 CHECK (avatar_locked IN (0, 1)));
 CREATE TABLE IF NOT EXISTS "actress_name"(   --女优姓名表,解决女优多艺名问题
 	actress_name_id INTEGER PRIMARY KEY AUTOINCREMENT,--不重复主键
 	actress_id INTEGER,--女优id-这个是外键

@@ -4,6 +4,22 @@
 <context>
     <name>Darkeye</name>
     <message>
+        <source>锁定所有女优头像</source>
+        <translation>すべての女優のプロフィール画像をロック</translation>
+    </message>
+    <message>
+        <source>所有女优头像已锁定，本次新增 %1 人</source>
+        <translation>すべての女優のプロフィール画像をロックしました。今回新たにロックした人数は %1 人です。</translation>
+    </message>
+    <message>
+        <source>锁定头像</source>
+        <translation>プロフィール画像をロック</translation>
+    </message>
+    <message>
+        <source>提交锁定后，采集时跳过头像，仍可手动更换</source>
+        <translation>ロックを保存すると、収集時にプロフィール画像をスキップします。手動での変更は可能です。</translation>
+    </message>
+    <message>
         <source>无法删除封面文件：%1</source>
         <translation>カバーファイルを削除できません：%1</translation>
     </message>
@@ -978,6 +994,10 @@
     <message>
         <source>生日</source>
         <translation>誕生日</translation>
+    </message>
+    <message>
+        <source>出生地</source>
+        <translation>出身地</translation>
     </message>
     <message>
         <source>出道日期</source>
@@ -4346,6 +4366,34 @@
     <message>
         <source>按资料中记录的罩杯统计占比</source>
         <translation>登録されているカップサイズの割合</translation>
+    </message>
+    <message>
+        <source>出身地分布</source>
+        <translation>出身地の分布</translation>
+    </message>
+    <message>
+        <source>公共数据库 · 按日本都道府县统计女优</source>
+        <translation>公開データベース · 都道府県別の女優数</translation>
+    </message>
+    <message>
+        <source>地图资源加载失败</source>
+        <translation>地図データを読み込めませんでした</translation>
+    </message>
+    <message>
+        <source>已定位 %1 / %2 人 · 未填写 %3 · 其他或未识别 %4</source>
+        <translation>地図に表示 %1 / %2 人 · 未入力 %3 · その他・特定不能 %4</translation>
+    </message>
+    <message>
+        <source>%1 · %2 人</source>
+        <translation>%1 · %2 人</translation>
+    </message>
+    <message>
+        <source>冲绳插图</source>
+        <translation>沖縄の拡大図</translation>
+    </message>
+    <message>
+        <source>%1 人</source>
+        <translation>%1 人</translation>
     </message>
     <message>
         <source>导演排名</source>

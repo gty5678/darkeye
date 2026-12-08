@@ -1,4 +1,7 @@
 <RCC>
+    <qresource prefix="/maps">
+        <file alias="japan-prefectures.geojson">maps/japan-prefectures.geojson</file>
+    </qresource>
     <qresource prefix="/workspace">
         <file alias="browsing.json">workspace/browsing.json</file>
         <file alias="pure-browsing.json">workspace/pure-browsing.json</file>

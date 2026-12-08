@@ -1,13 +1,12 @@
 #pragma once
 #include "numbered_editor.h"
+#include "../markdown/scanner.h"
 #include <optional>
 #include "resources/resource_manager.h"
 #include "tables/table_data.h"
 #include "markdown/block_parser.h"
 #include "view/pdf_preview_panel.h"
 #include "view/math_preview_widget.h"
-
-struct Span;
 
 // The source remains authoritative; inline editing exposes just the active span.
 class LiveEditor : public NumberedEditor<QTextBrowser> {
@@ -21,7 +20,6 @@ class LiveEditor : public NumberedEditor<QTextBrowser> {
         int codeFenceStart=-1;
         bool listItem=false;
     };
-    struct HeadingSection { int start, body, end, level; };
     struct FoldControl { int start; QRect rect; };
     QList<HeadingSection> headingSections;
     QSet<int> foldedHeadings;

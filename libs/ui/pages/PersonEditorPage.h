@@ -40,6 +40,7 @@ public:
     void setInitialPerson(PersonKind kind, qint64 personId);
     bool loadPerson(PersonKind kind, qint64 personId);
     bool savePerson();
+    void markAvatarLocked();
     void refreshRedirectedPerson(PersonKind kind, qint64 personId);
     [[nodiscard]] qint64 personId() const noexcept;
 
@@ -60,7 +61,8 @@ protected:
     void addExternalLinksPanel(QString configFile, const QString &testIdPrefix);
     void addNameTranslationActions(const QString &testIdPrefix);
     void configureAvatar(const QString &purpose, const QString &placeholder);
-    void setAvatarImagePath(const QString &path);
+    [[nodiscard]] bool allowsCapturedAvatar() const;
+    void setCapturedAvatar(const QString &path);
     void applyActressCaptureFields(const QJsonObject &capture);
     void addActionButton(QWidget *widget);
     void setCancelButtonVisible(bool visible);
@@ -105,7 +107,10 @@ private:
     bool m_populating = false;
     QTableWidget *m_names = nullptr;
     ImageDropWidget *m_imageDrop = nullptr;
+    QCheckBox *m_avatarLocked = nullptr;
+    QString m_capturedAvatarPath;
     QLineEdit *m_birthday = nullptr;
+    QLineEdit *m_birthplace = nullptr;
     QSpinBox *m_height = nullptr;
     QSpinBox *m_bust = nullptr;
     QSpinBox *m_waist = nullptr;

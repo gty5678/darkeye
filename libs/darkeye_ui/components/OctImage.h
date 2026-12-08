@@ -17,7 +17,7 @@ public:
                       Qt::AlignmentFlag verticalAlignment = Qt::AlignVCenter);
     QString source() const;
     void setImageActive(bool active);
-    void updateImage(const QString &imagePath);
+    void updateImage(const QString &imagePath, bool keepCurrentImage = false);
     bool containsAvatarPoint(const QPointF &point) const;
 
 signals:

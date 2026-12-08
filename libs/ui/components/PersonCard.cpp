@@ -59,10 +59,11 @@ OctImage *PersonCard::avatar() const
 
 void PersonCard::updateData(qint64 personId, const QString &name, const QString &imagePath)
 {
+    const bool samePerson = m_personId == personId;
     m_personId = personId;
     m_nameLabel->setText(name);
     setAccessibleName(name);
-    m_avatar->updateImage(imagePath);
+    m_avatar->updateImage(imagePath, samePerson);
 }
 
 bool PersonCard::eventFilter(QObject *watched, QEvent *event)

@@ -20,6 +20,7 @@ private slots:
     void personDisplayFormatting();
     void mediaScanMatchesPythonContract();
     void crawledPersonNamesTrimOnlyEdgeMarks();
+    void crawledPersonNamesDropStandaloneAges();
     void genreExclusionsIgnoreNulls();
     void titleTagMappingMatchesPythonCrawlerContract();
     void csvExportsQuoteFieldsAndPreserveUtf8();
@@ -81,6 +82,27 @@ void UtilsCompatibilityTest::crawledPersonNamesTrimOnlyEdgeMarks()
         QStringLiteral("山田"),
         QStringLiteral("田中"),
         QStringLiteral("佐藤 x 鈴木×高橋"),
+    };
+    QCOMPARE(darkeye::utils::cleanCrawledPersonNames(names), expected);
+}
+
+void UtilsCompatibilityTest::crawledPersonNamesDropStandaloneAges()
+{
+    const QJsonArray names{
+        QStringLiteral("17歳"),
+        QStringLiteral("18歳"),
+        QStringLiteral(" ✖ １９　歳 × "),
+        QStringLiteral("20才"),
+        QStringLiteral("21岁"),
+        QStringLiteral("22歲"),
+        QStringLiteral("山田"),
+        QStringLiteral("18号"),
+        QStringLiteral("山田18歳"),
+    };
+    const QStringList expected{
+        QStringLiteral("山田"),
+        QStringLiteral("18号"),
+        QStringLiteral("山田18歳"),
     };
     QCOMPARE(darkeye::utils::cleanCrawledPersonNames(names), expected);
 }

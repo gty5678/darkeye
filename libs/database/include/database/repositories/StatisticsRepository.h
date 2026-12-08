@@ -52,6 +52,12 @@ struct WaistHipChartValue final
     qreal ratio = 0;
 };
 
+struct ActressBirthplace final
+{
+    qint64 actressId = 0;
+    QString birthplace;
+};
+
 class StatisticsRepository final
 {
 public:
@@ -93,6 +99,7 @@ public:
     [[nodiscard]] QVector<ChartValue> mostRecordedActresses(
         QString *errorMessage = nullptr, const QString &interfaceLocale = {}) const;
     [[nodiscard]] QVector<QDate> workAddedDates(QString *errorMessage = nullptr) const;
+    [[nodiscard]] QVector<ActressBirthplace> actressBirthplaces(QString *errorMessage = nullptr) const;
 
 private:
     [[nodiscard]] QVector<WeightedChartValue> workActressAges(

@@ -271,6 +271,7 @@ private:
 
 const auto actressSwitchRoute = QStringLiteral("actress_detail/switch");
 const auto newWorkRoute = QStringLiteral("new_work");
+const auto lockAllActressAvatarsRoute = QStringLiteral("lock_all_actress_avatars");
 const auto batchCoverUpscaleRoute = QStringLiteral("batch_cover_upscale_before_2019_10");
 const auto coverEditorRoutePrefix = QStringLiteral("work_cover/");
 struct WorkspacePreset {
@@ -482,11 +483,56 @@ void MainWindow::setLocalApiServer(LocalApiServer &api)
     connect(&api, &LocalApiServer::minnanoActressCaptureReceived, this,
             [this](const QJsonObject &payload)
             {
+                const auto actressId = payload.value(QStringLiteral("context")).toObject()
+                    .value(QStringLiteral("actress_id")).toVariant().toString().toLongLong();
+                if (actressId <= 0 || payload.value(QStringLiteral("data")).toObject().isEmpty()
+                    || payload.contains(QStringLiteral("error")))
+                    return;
+
+                const auto route = QStringLiteral("modify_actress/%1").arg(actressId);
+                auto *editor = qobject_cast<ModifyActressPage *>(m_routePages.value(route).data());
+                if (!editor || !m_workspace->findPaneByContentId(route))
+                    return;
+
                 QString errorMessage;
-                if (m_actressEditorPage == nullptr ||
-                    !m_actressEditorPage->applyCapture(payload, &errorMessage))
+                if (!editor->applyCapture(payload, &errorMessage)) {
                     qWarning() << "Minnano actress capture ignored:" << errorMessage;
+                    return;
+                }
+                navigateTo(route, false);
+                if (isMinimized()) showNormal();
+                raise();
+                activateWindow();
             });
+}
+
+void MainWindow::openManualActressCapture(qint64 actressId, const QUrl &url)
+{
+    const auto crawler = settings::crawler(m_paths.settingsFile());
+    QUrl endpoint(collectorBridgeUrl(crawler.workApiBaseUrl));
+    endpoint.setPath(endpoint.path() + QStringLiteral("/api/v1/navigate"));
+
+    QNetworkRequest request(endpoint);
+    request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
+    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
+    request.setTransferTimeout(5000);
+    const QJsonObject body{
+        {QStringLiteral("url"), url.toString(QUrl::FullyEncoded)},
+        {QStringLiteral("target"), QStringLiteral("new_tab")},
+        {QStringLiteral("context"), QJsonObject{{QStringLiteral("actress_id"), QString::number(actressId)}}},
+    };
+    if (!m_manualCaptureNetwork)
+        m_manualCaptureNetwork = new QNetworkAccessManager(this);
+    auto *reply = m_manualCaptureNetwork->post(request, QJsonDocument(body).toJson(QJsonDocument::Compact));
+    connect(reply, &QNetworkReply::finished, this, [this, reply] {
+        const auto response = QJsonDocument::fromJson(reply->readAll()).object();
+        const bool opened = reply->error() == QNetworkReply::NoError
+            && response.value(QStringLiteral("count")).toInt() > 0;
+        reply->deleteLater();
+        if (!opened)
+            Toast::showWarning(this, QCoreApplication::translate("Darkeye", "无法打开 Minnano，请确认 Mosaic Bridge 和浏览器扩展已连接"),
+                               &m_themeService);
+    });
 }
 
 void MainWindow::changeEvent(QEvent *event)
@@ -618,6 +664,8 @@ void MainWindow::buildUi()
     registerPage(m_workFilter->windowTitle(), QStringLiteral("work_filters"), QStringLiteral("funnel"));
     m_globalSearch = new WorkspaceSearch(m_publicDatabase, workspaceCommandPages(), centralWidget);
     auto commands = SettingsDialog::workspaceCommands();
+    commands.insert(lockAllActressAvatarsRoute,
+                    QCoreApplication::translate("Darkeye", "锁定所有女优头像"));
     commands.insert(batchCoverUpscaleRoute,
                     QCoreApplication::translate("Darkeye", "批量超分 2019 年 10 月前的作品封面"));
     commands.insert(newWorkRoute, QCoreApplication::translate("Darkeye", "新建作品"));
@@ -1418,7 +1466,6 @@ void MainWindow::changeTheme(int index)
 
 void MainWindow::refreshPersonalRecordPanels()
 {
-    queueWorkspaceRefresh(PersonalRecordsChanged);
     if (auto *page = qobject_cast<StatisticsChartPage *>(m_routePages.value(QStringLiteral("chart")).data()))
         page->refreshWorkQuery();
     if (auto *page = qobject_cast<TopActressesPage *>(m_routePages.value(topActressesRoute).data()))
@@ -1454,7 +1501,6 @@ void MainWindow::refreshWorkspace()
     const bool references = changes.testFlag(ReferencesChanged);
     const bool workFavorites = changes.testFlag(WorkFavoritesChanged);
     const bool actressFavorites = changes.testFlag(ActressFavoritesChanged);
-    const bool personalRecords = changes.testFlag(PersonalRecordsChanged);
     const bool workDataChanged = works || people || tags || references;
     if (tags || references) m_workFilter->refreshOptions(tags, references);
 
@@ -1482,8 +1528,6 @@ void MainWindow::refreshWorkspace()
         } else if (auto *personPage = qobject_cast<PersonPage *>(lazyPage)) {
             if (personPage->kind() == PersonKind::Actress ? actresses || actressFavorites : actors)
                 personPage->refresh();
-            else if (works || workFavorites || personalRecords)
-                personPage->refreshWorkCountSort(works);
         } else if (auto *detail = qobject_cast<PersonDetailPage *>(lazyPage)) {
             if ((actresses || works || tags || references) && detail->currentPersonId() > 0) {
                 if (!detail->showPerson(detail->currentPersonId(), false))
@@ -1503,6 +1547,8 @@ void MainWindow::refreshWorkspace()
         } else if (auto *chart = qobject_cast<StatisticsChartPage *>(lazyPage)) {
             if (workDataChanged || workFavorites)
                 chart->refreshWorkQuery();
+            if (actresses)
+                chart->refreshActressBirthplaces();
         } else if (auto *overview = qobject_cast<LibraryOverviewPage *>(lazyPage)) {
             if (works || people || tags || workFavorites || actressFavorites)
                 overview->refresh();
@@ -1949,17 +1995,18 @@ QWidget *MainWindow::createPage(const QString &routeName, QWidget *parent)
         PersonEditorPage *editor = nullptr;
         if (kind == PersonKind::Actress)
         {
-            m_actressEditorPage = new ModifyActressPage(
+            auto *actressEditor = new ModifyActressPage(
                 m_publicDatabase, m_themeService, imageDirectory, parent,
                 m_paths.workCoverDirectory(), m_paths.actressNavButtonsFile(), m_privateDatabase.databaseName());
-            editor = m_actressEditorPage;
+            connect(actressEditor, &ModifyActressPage::manualCaptureRequested,
+                    this, &MainWindow::openManualActressCapture);
+            editor = actressEditor;
         }
         else
         {
-            m_actorEditorPage = new ModifyActorPage(
+            editor = new ModifyActorPage(
                 m_publicDatabase, m_themeService, imageDirectory, parent,
                 m_paths.workCoverDirectory(), m_paths.actorNavButtonsFile());
-            editor = m_actorEditorPage;
         }
         editor->enableLayoutPersistence(QDir(m_paths.dataDirectory()).filePath(
             routeName + QStringLiteral("_workspace_layout.json")));
@@ -2251,6 +2298,20 @@ void MainWindow::navigateTo(const QString &requestedRoute, bool recordRecent, Ac
                             myads::PaneWidget *preferredPane, ShelfFilterPolicy shelfFilter)
 {
     const QString routeName = recordRecent ? resolveWorkspaceRoute(requestedRoute) : requestedRoute;
+    if (routeName == lockAllActressAvatarsRoute) {
+        m_globalSearch->hide();
+        QString error;
+        const auto locked = PersonRepository(m_publicDatabase).lockAllActressAvatars(&error);
+        if (!locked) {
+            Toast::showError(this, error, &m_themeService);
+            return;
+        }
+        for (auto *editor : findChildren<ModifyActressPage *>())
+            editor->markAvatarLocked();
+        Toast::showSuccess(this, QCoreApplication::translate("Darkeye", "所有女优头像已锁定，本次新增 %1 人")
+                                     .arg(*locked), &m_themeService);
+        return;
+    }
     if (routeName == batchCoverUpscaleRoute) {
         m_globalSearch->hide();
         startBatchCoverUpscale();

@@ -27,7 +27,6 @@ public:
                         QWidget *parent = nullptr);
 
     void refresh();
-    void refreshWorkCountSort(bool publicWorksChanged);
     void scrollByStep(int direction);
     [[nodiscard]] QWidget *captureContent();
     [[nodiscard]] PersonKind kind() const noexcept;
@@ -43,10 +42,12 @@ private:
     void lazyLoad() override;
     void buildUi();
     void applyFilters();
+    void refreshCards();
+    bool updateMembership();
     void clearFilters();
     void updateCount(QString error);
     [[nodiscard]] PersonQuery currentQuery() const;
-    [[nodiscard]] QList<QWidget *> loadCardPage(int pageIndex, int pageSize);
+    [[nodiscard]] QList<QWidget *> loadCardPage(int pageSize);
 
     PersonKind m_kind;
     PersonRepository m_repository;
@@ -62,6 +63,9 @@ private:
     QTimer *m_filterTimer = nullptr;
     std::optional<PersonSearch> m_appliedSearch;
     std::optional<QSet<qint64>> m_filteredPersonIds;
+    std::optional<QSet<qint64>> m_personIds;
+    std::optional<QSet<qint64>> m_favoriteIds;
+    QList<qint64> m_loadedPersonIds;
     quint32 m_randomSeed = 1;
     quint32 m_randomSeed2 = 1;
 };

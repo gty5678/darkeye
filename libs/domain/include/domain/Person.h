@@ -94,6 +94,7 @@ struct PersonDetails final
     QList<PersonName> names;
     QString imagePath;
     QString birthday;
+    QString birthplace;
     std::optional<int> height;
     std::optional<int> bust;
     std::optional<int> waist;
@@ -107,6 +108,7 @@ struct PersonDetails final
     QString notes;
     QList<PersonWorkSummary> works;
     QList<PersonBodyMetrics> bodyReference;
+    bool avatarLocked = false;
 };
 
 struct PersonCriteria

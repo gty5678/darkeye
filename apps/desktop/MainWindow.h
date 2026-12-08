@@ -27,9 +27,11 @@ class QActionGroup;
 class QComboBox;
 class QLabel;
 class QJsonObject;
+class QNetworkAccessManager;
 class QPushButton;
 class QVBoxLayout;
 class QTimer;
+class QUrl;
 
 namespace darkeye
 {
@@ -40,8 +42,6 @@ class BatchCoverUpscale;
 class SettingsDialog;
 class ActressWorkTimeline;
 class PersonDetailPage;
-class ModifyActressPage;
-class ModifyActorPage;
 class ShelfPage;
 class WorkFilter;
 class WorkPage;
@@ -79,6 +79,7 @@ private:
     void updateNavigationBar(const AppSettings &settings);
     void updateSidebarSettings(const AppSettings &settings);
     void openPerson(PersonKind kind, qint64 personId);
+    void openManualActressCapture(qint64 actressId, const QUrl &url);
     void openWorkEditor(qint64 workId);
     void closeCurrentTab();
     void recordActiveTab();
@@ -123,7 +124,6 @@ private:
         ReferencesChanged = 0x10,
         WorkFavoritesChanged = 0x20,
         ActressFavoritesChanged = 0x40,
-        PersonalRecordsChanged = 0x80,
     };
     Q_DECLARE_FLAGS(WorkspaceChanges, WorkspaceChange)
     void queueWorkspaceRefresh(WorkspaceChanges changes, qint64 workId = 0);
@@ -181,8 +181,7 @@ private:
     bool m_openingWorkFromGraph = false;
     QPointer<ActressWorkTimeline> m_timelinePage;
     QPointer<QWidget> m_timelineSource;
-    QPointer<ModifyActressPage> m_actressEditorPage;
-    QPointer<ModifyActorPage> m_actorEditorPage;
+    QNetworkAccessManager *m_manualCaptureNetwork = nullptr;
     QPointer<SettingsDialog> m_settingsDialog;
     QPointer<QComboBox> m_themeSelector;
     WorkspaceChanges m_pendingWorkspaceChanges;

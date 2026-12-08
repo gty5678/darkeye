@@ -13,6 +13,7 @@
 
 #include <QCoreApplication>
 #include <QComboBox>
+#include <QHash>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QRandomGenerator>
@@ -35,13 +36,13 @@ void PersonPage::lazyLoad()
     m_randomSeed = QRandomGenerator::global()->generate();
     m_randomSeed2 = QRandomGenerator::global()->generate();
     buildUi();
+    updateMembership();
     m_lazyArea->setViewportItemHandler([](QWidget *widget, bool active) {
         static_cast<PersonCard *>(widget)->avatar()->setImageActive(active);
     });
     QString error;
     m_appliedSearch = m_queries.resolve(currentQuery(), error);
-    m_lazyArea->setLoader([this](int pageIndex, int pageSize)
-                          { return loadCardPage(pageIndex, pageSize); });
+    m_lazyArea->setLoader([this](int, int pageSize) { return loadCardPage(pageSize); });
     updateCount(std::move(error));
 }
 
@@ -187,9 +188,18 @@ void PersonPage::scrollByStep(int direction)
 
 void PersonPage::refresh()
 {
-    initialize();
-    if (static_cast<PersonSortOrder>(m_sortSelector->currentData().toInt()) ==
-        PersonSortOrder::Random)
+    if (!isInitialized()) {
+        initialize();
+        return;
+    }
+
+    if (!updateMembership()) {
+        refreshCards();
+        return;
+    }
+
+    const auto order = static_cast<PersonSortOrder>(m_sortSelector->currentData().toInt());
+    if (order == PersonSortOrder::Random)
     {
         m_randomSeed = QRandomGenerator::global()->generate();
         m_randomSeed2 = QRandomGenerator::global()->generate();
@@ -197,13 +207,46 @@ void PersonPage::refresh()
     applyFilters();
 }
 
-void PersonPage::refreshWorkCountSort(bool publicWorksChanged)
+void PersonPage::refreshCards()
 {
-    const auto order = static_cast<PersonSortOrder>(m_sortSelector->currentData().toInt());
-    if (sortsByPrivateWorkCount(order) ||
-        (publicWorksChanged && (order == PersonSortOrder::PublicWorkCountAscending ||
-                                order == PersonSortOrder::PublicWorkCountDescending)))
-        applyFilters();
+    const auto cards = m_lazyArea->findChildren<PersonCard *>();
+    if (cards.isEmpty()) return;
+
+    PersonSearch search;
+    search.kind = m_kind;
+    search.interfaceLocale = settings::activeInterfaceLocale();
+    search.restrictToIncludedIds = true;
+    QHash<qint64, PersonCard *> cardsById;
+    for (auto *card : cards) {
+        search.includedIds.append(card->personId());
+        cardsById.insert(card->personId(), card);
+    }
+    const auto people = m_queries.page(search, search.includedIds.size(), 0);
+    for (const auto &person : people)
+        cardsById.value(person.id)->updateData(person.id, person.name, person.imagePath);
+}
+
+bool PersonPage::updateMembership()
+{
+    // Compare the full sets so that active filters do not hide additions or removals.
+    PersonQuery query;
+    query.filters.kind = m_kind;
+    bool changed = false;
+    if (auto ids = m_queries.matchingIds(query.filters)) {
+        changed = m_personIds && *m_personIds != *ids;
+        m_personIds = std::move(ids);
+    }
+
+    if (m_kind == PersonKind::Actress) {
+        query.scope = PersonQueryScope::Favorites;
+        QString error;
+        if (const auto favorites = m_queries.resolve(query, error)) {
+            QSet<qint64> ids(favorites->includedIds.cbegin(), favorites->includedIds.cend());
+            changed |= m_favoriteIds && *m_favoriteIds != ids;
+            m_favoriteIds = std::move(ids);
+        }
+    }
+    return changed;
 }
 
 QWidget *PersonPage::captureContent()
@@ -239,6 +282,7 @@ void PersonPage::applyFilters()
     QString error;
     m_appliedSearch = m_queries.resolve(currentQuery(), error);
     m_filteredPersonIds.reset();
+    m_loadedPersonIds.clear();
     m_lazyArea->reset();
     updateCount(std::move(error));
     emit filteredPeopleChanged();
@@ -284,12 +328,20 @@ PersonQuery PersonPage::currentQuery() const
     return query;
 }
 
-QList<QWidget *> PersonPage::loadCardPage(int pageIndex, int pageSize)
+QList<QWidget *> PersonPage::loadCardPage(int pageSize)
 {
     if (!m_appliedSearch) return {};
+    PersonSearch search = *m_appliedSearch;
+    if (!m_loadedPersonIds.isEmpty()) {
+        // Keep existing cards in place even if an edit changed their sort order.
+        PersonCriteria shown;
+        shown.includedIds = m_loadedPersonIds;
+        shown.restrictToIncludedIds = true;
+        search.condition = PersonCondition{PersonCondition::Group{
+            PersonCondition::Group::Operation::None, {PersonCondition{shown}}}};
+    }
     QString errorMessage;
-    const QList<PersonSummary> people =
-        m_queries.page(*m_appliedSearch, pageSize, pageIndex * pageSize, &errorMessage);
+    const auto people = m_queries.page(search, pageSize, 0, &errorMessage);
     if (!errorMessage.isEmpty())
     {
         Toast::showError(this, errorMessage, &m_themeService);
@@ -299,6 +351,7 @@ QList<QWidget *> PersonPage::loadCardPage(int pageIndex, int pageSize)
     cards.reserve(people.size());
     for (const PersonSummary &person : people)
     {
+        m_loadedPersonIds.append(person.id);
         auto *card = new PersonCard(person.id, person.name, person.imagePath,
                                     m_imageDirectory, nullptr, true, Qt::AlignTop);
         if (m_kind == PersonKind::Actress) {
@@ -307,8 +360,8 @@ QList<QWidget *> PersonPage::loadCardPage(int pageIndex, int pageSize)
             card->avatar()->setFocusPolicy(Qt::ClickFocus);
         }
         connect(card, &PersonCard::activated, this,
-                [this, name = person.name](qint64 personId) {
-                    emit detailRequested(m_kind, personId, name);
+                [this, card](qint64 personId) {
+                    emit detailRequested(m_kind, personId, card->name());
                 });
         connect(card, &PersonCard::editRequested, this,
                 [this](qint64 personId) { emit editRequested(m_kind, personId); });

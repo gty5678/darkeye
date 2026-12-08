@@ -23,6 +23,7 @@ public:
 
     [[nodiscard]] QWidget *captureContent();
     void refreshWorkQuery();
+    void refreshActressBirthplaces();
 
 private:
     void lazyLoad() override;
@@ -32,6 +33,7 @@ private:
     ThemeService &m_themeService;
     QPointer<WorkFilter> m_workFilter;
     std::function<void()> m_refreshWorkQuery;
+    std::function<void()> m_refreshActressBirthplaces;
     QWidget *m_chart = nullptr;
 };
 

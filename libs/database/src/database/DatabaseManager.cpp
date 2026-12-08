@@ -66,6 +66,7 @@ bool DatabaseManager::prepareDatabase(SqliteConnection &connection,
         if (currentVersion != SchemaManager::requiredVersion(kind)
             || (kind == DatabaseKind::Public && (SchemaManager::needsWorkV3Upgrade(connection)
                                                  || SchemaManager::needsActressBirthplaceUpgrade(connection)
+                                                 || SchemaManager::needsPersonAvatarLockUpgrade(connection)
                                                  || SchemaManager::needsTagLanguageUpgrade(connection)
                                                  || SchemaManager::needsTagGroupRemoval(connection)
                                                  || SchemaManager::needsTagTypeLanguageUpgrade(connection)

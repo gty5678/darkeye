@@ -25,6 +25,9 @@ constexpr int kRequiredPublicDbVersion = 3;
 constexpr char kRequiredPrivateDbVersion[] = "1.1";
 constexpr char kWorkCoverSourceSchema[] = ":/sql/public/v2-v3/work-cover-source.sql";
 
+const QStringList kPersonTables{QStringLiteral("actress"), QStringLiteral("actor")};
+constexpr char kAvatarLockColumn[] = "avatar_locked INTEGER NOT NULL DEFAULT 0 CHECK (avatar_locked IN (0, 1))";
+
 const QStringList &tagTypeLanguageColumns()
 {
     static const QStringList columns{
@@ -58,9 +61,9 @@ QMap<QString, QStringList> requiredColumns(DatabaseKind kind)
              {QStringLiteral("work_id"), QStringLiteral("url")}},
             {QStringLiteral("actress"),
              {QStringLiteral("actress_id"), QStringLiteral("notes"),
-              QStringLiteral("need_update"), QStringLiteral("birthplace")}},
+              QStringLiteral("need_update"), QStringLiteral("birthplace"), QStringLiteral("avatar_locked")}},
             {QStringLiteral("actor"),
-             {QStringLiteral("actor_id"), QStringLiteral("notes")}},
+             {QStringLiteral("actor_id"), QStringLiteral("notes"), QStringLiteral("avatar_locked")}},
             {QStringLiteral("actress_name"), {QStringLiteral("zh_tw"), QStringLiteral("ko")}},
             {QStringLiteral("actor_name"), {QStringLiteral("zh_tw"), QStringLiteral("ko")}},
             {QStringLiteral("maker"),
@@ -275,6 +278,13 @@ bool SchemaManager::needsActressBirthplaceUpgrade(const SqliteConnection &connec
     return !connection.database().record(QStringLiteral("actress")).contains(QStringLiteral("birthplace"));
 }
 
+bool SchemaManager::needsPersonAvatarLockUpgrade(const SqliteConnection &connection)
+{
+    return std::any_of(kPersonTables.cbegin(), kPersonTables.cend(), [&connection](const QString &table) {
+        return !connection.database().record(table).contains(QStringLiteral("avatar_locked"));
+    });
+}
+
 bool SchemaManager::needsLabelNameUpgrade(const SqliteConnection &connection)
 {
     return connection.database().record(QStringLiteral("label")).contains(QStringLiteral("cn_name"));
@@ -346,7 +356,7 @@ bool SchemaManager::migrateToCurrent(SqliteConnection &connection, DatabaseKind 
     const QString currentVersion = connection.schemaVersion(errorMessage).trimmed();
     const bool completePublicV3 = kind == DatabaseKind::Public && currentVersion == QStringLiteral("3")
         && (needsWorkV3Upgrade(connection) || needsActressBirthplaceUpgrade(connection)
-            || needsTagLanguageUpgrade(connection)
+            || needsPersonAvatarLockUpgrade(connection) || needsTagLanguageUpgrade(connection)
             || needsTagGroupRemoval(connection)
             || needsTagTypeLanguageUpgrade(connection) || needsMakerNameUpgrade(connection)
             || needsLabelNameUpgrade(connection));
@@ -375,6 +385,12 @@ bool SchemaManager::migrateToCurrent(SqliteConnection &connection, DatabaseKind 
             return false;
         const auto columns = connection.database().record(QStringLiteral("work"));
         QSqlQuery addColumn(connection.database());
+        for (const QString &table : kPersonTables) {
+            if (!connection.database().record(table).contains(QStringLiteral("avatar_locked"))
+                && !addColumn.exec(QStringLiteral("ALTER TABLE %1 ADD COLUMN %2")
+                                       .arg(table, QString::fromLatin1(kAvatarLockColumn))))
+                return setError(errorMessage, addColumn.lastError().text());
+        }
         for (const QString &column : workV3Columns()) {
             if (!columns.contains(column)
                 && !addColumn.exec(QStringLiteral("ALTER TABLE work ADD COLUMN %1 TEXT").arg(column)))

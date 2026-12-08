@@ -1,11 +1,13 @@
 #include "ui/pages/StatisticsChartPage.h"
 
 #include "ui/pages/PageScrollArea.h"
+#include "app/Resources.h"
 #include "ui/components/WorkFilter.h"
 #include "services/WorkQueryService.h"
 #include "settings/Settings.h"
 
 #include "database/repositories/StatisticsRepository.h"
+#include "database/repositories/PersonRepository.h"
 #include "darkeye_ui/components/DesignComboBox.h"
 #include "darkeye_ui/components/DesignLabel.h"
 #include "darkeye_ui/theme/ChamferPath.h"
@@ -13,10 +15,18 @@
 
 #include <QCoreApplication>
 #include <QDate>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QFile>
 #include <QHelpEvent>
 #include <QHBoxLayout>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QListWidget>
 #include <QLocale>
 #include <QMap>
+#include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
 #include <QSet>
@@ -29,6 +39,7 @@
 #include <cmath>
 #include <numbers>
 #include <optional>
+#include <utility>
 
 namespace darkeye
 {
@@ -38,10 +49,114 @@ namespace
 constexpr int chartHeaderBottom = 56;
 constexpr int pieLabelRowHeight = 22;
 
+struct Prefecture
+{
+    QString code;
+    QString name;
+    QPainterPath boundary;
+    QList<qint64> actressIds;
+};
+
+QList<Prefecture> loadPrefectures()
+{
+    initializeResources();
+    QFile file(QStringLiteral(":/maps/japan-prefectures.geojson"));
+    if (!file.open(QIODevice::ReadOnly))
+        return {};
+
+    QList<Prefecture> prefectures;
+    const auto features = QJsonDocument::fromJson(file.readAll()).object()
+                              .value(QStringLiteral("features")).toArray();
+    for (const auto &value : features) {
+        const auto feature = value.toObject();
+        const auto properties = feature.value(QStringLiteral("properties")).toObject();
+        Prefecture prefecture;
+        prefecture.code = properties.value(QStringLiteral("code")).toString();
+        prefecture.name = properties.value(QStringLiteral("name")).toString();
+        const auto polygons = feature.value(QStringLiteral("geometry")).toObject()
+                                  .value(QStringLiteral("coordinates")).toArray();
+        prefecture.boundary.setFillRule(Qt::OddEvenFill);
+        for (const auto &polygon : polygons) {
+            const auto rings = polygon.toArray();
+            for (const auto &ring : rings) {
+                const auto points = ring.toArray();
+                QPolygonF path;
+                path.reserve(points.size());
+                for (const auto &point : points) {
+                    const auto coordinate = point.toArray();
+                    if (coordinate.size() != 2)
+                        return {};
+                    path.append(QPointF(coordinate[0].toDouble() * .8, -coordinate[1].toDouble()));
+                }
+                if (path.size() < 4 || path.first() != path.last())
+                    return {};
+                prefecture.boundary.addPolygon(path);
+                prefecture.boundary.closeSubpath();
+            }
+        }
+        if (prefecture.code != QStringLiteral("%1").arg(prefectures.size() + 1, 2, 10, QLatin1Char('0'))
+            || prefecture.name.isEmpty() || prefecture.boundary.isEmpty())
+            return {};
+        prefectures.append(std::move(prefecture));
+    }
+    return prefectures.size() == 47 ? prefectures : QList<Prefecture>{};
+}
+
+QString normalizedBirthplace(QString place)
+{
+    place = place.normalized(QString::NormalizationForm_KC).simplified();
+    const QString simplified = QStringLiteral("东广冈岛县滨爱长库鸟德黑枥冲绳贺马泽宫叶戶");
+    const QString japanese = QStringLiteral("東広岡島県浜愛長庫鳥徳黒栃沖縄賀馬沢宮葉戸");
+    for (qsizetype index = 0; index < simplified.size(); ++index)
+        place.replace(simplified[index], japanese[index]);
+    place.replace(QStringLiteral("廣"), QStringLiteral("広"));
+    place.replace(QStringLiteral("縣"), QStringLiteral("県"));
+    place.replace(QStringLiteral("繩"), QStringLiteral("縄"));
+    place.replace(QStringLiteral("琦玉"), QStringLiteral("埼玉"));
+    if (place.size() > 2 && place.startsWith(QStringLiteral("日本"))) {
+        place = place.mid(2).trimmed();
+        if (place.startsWith(u':') || place.startsWith(u',') || place.startsWith(u'、'))
+            place = place.mid(1).trimmed();
+    }
+    return place;
+}
+
+QString prefectureCodeForPlace(const QString &place, const QList<Prefecture> &prefectures)
+{
+    // Keep ambiguous standalone city names out of the prefecture totals.
+    static const QHash<QString, QString> cityCodes{
+        {QStringLiteral("札幌"), QStringLiteral("01")}, {QStringLiteral("札幌市"), QStringLiteral("01")},
+        {QStringLiteral("仙台"), QStringLiteral("04")}, {QStringLiteral("仙台市"), QStringLiteral("04")},
+        {QStringLiteral("横浜"), QStringLiteral("14")}, {QStringLiteral("横浜市"), QStringLiteral("14")},
+        {QStringLiteral("名古屋"), QStringLiteral("23")}, {QStringLiteral("名古屋市"), QStringLiteral("23")},
+        {QStringLiteral("神戸"), QStringLiteral("28")}, {QStringLiteral("神戸市"), QStringLiteral("28")},
+        {QStringLiteral("北九州市"), QStringLiteral("40")}, {QStringLiteral("那覇市"), QStringLiteral("47")},
+    };
+    if (place.contains(u'/') || place.contains(u'、') || place.contains(u',') || place.contains(u'・'))
+        return {};
+
+    for (const auto &prefecture : prefectures) {
+        if (place.startsWith(prefecture.name)
+            || (prefecture.code != QStringLiteral("01") && place == prefecture.name.chopped(1)))
+            return prefecture.code;
+    }
+    return cityCodes.value(place);
+}
+
+QTransform fitMap(const QRectF &bounds, const QRectF &viewport)
+{
+    const qreal scale = qMin(viewport.width() / bounds.width(), viewport.height() / bounds.height());
+    QTransform transform;
+    transform.translate(viewport.center().x(), viewport.center().y());
+    transform.scale(scale, scale);
+    transform.translate(-bounds.center().x(), -bounds.center().y());
+    return transform;
+}
+
 class StatisticsChart final : public QWidget
 {
 public:
-    enum class Type { Message, Bars, Histogram, Pie, Bubbles, Line };
+    enum class Type { Message, Bars, Histogram, Pie, Bubbles, Line, BirthplaceMap };
     explicit StatisticsChart(ThemeService &themes, QWidget *parent = nullptr)
         : QWidget(parent), m_themes(themes)
     {
@@ -110,9 +225,65 @@ public:
         showChart(Type::Line);
     }
 
+    void birthplaceMap(const QVector<ActressBirthplace> &birthplaces, QSqlDatabase database)
+    {
+        if (m_prefectures.isEmpty()) {
+            m_prefectures = loadPrefectures();
+            if (m_prefectures.isEmpty()) {
+                message(QCoreApplication::translate("Darkeye", "地图资源加载失败"));
+                return;
+            }
+            for (const auto &prefecture : std::as_const(m_prefectures)) {
+                if (prefecture.code != QStringLiteral("47"))
+                    m_mainMapBounds = m_mainMapBounds.united(prefecture.boundary.boundingRect());
+            }
+        }
+        for (auto &prefecture : m_prefectures)
+            prefecture.actressIds.clear();
+        m_birthplaceDatabase = std::move(database);
+        int missing = 0;
+        int unassigned = 0;
+        int mapped = 0;
+        m_largestPrefecture = 0;
+        for (const auto &birthplace : birthplaces) {
+            const QString place = normalizedBirthplace(birthplace.birthplace);
+            if (place.isEmpty() || place == QStringLiteral("不明") || place == QStringLiteral("非公開")
+                || place == QStringLiteral("未公開") || place == QStringLiteral("未知")
+                || place == QStringLiteral("-") || place == QStringLiteral("未填写")) {
+                ++missing;
+                continue;
+            }
+            const QString code = prefectureCodeForPlace(place, m_prefectures);
+            if (code.isEmpty()) {
+                ++unassigned;
+                continue;
+            }
+            auto &ids = m_prefectures[code.toInt() - 1].actressIds;
+            ids.append(birthplace.actressId);
+            m_largestPrefecture = qMax(m_largestPrefecture, ids.size());
+            ++mapped;
+        }
+        const QLocale locale;
+        m_birthplaceSummary = QCoreApplication::translate("Darkeye", "已定位 %1 / %2 人 · 未填写 %3 · 其他或未识别 %4")
+            .arg(locale.toString(mapped), locale.toString(birthplaces.size()),
+                 locale.toString(missing), locale.toString(unassigned));
+        setAccessibleDescription(m_description + QStringLiteral(" · ") + m_birthplaceSummary);
+        showChart(Type::BirthplaceMap, 450);
+    }
+
 protected:
     bool event(QEvent *event) override
     {
+        if (event->type() == QEvent::ToolTip && m_type == Type::BirthplaceMap) {
+            const auto &help = *static_cast<QHelpEvent *>(event);
+            if (const auto *prefecture = prefectureAt(help.pos())) {
+                QToolTip::showText(help.globalPos(), prefectureLabel(*prefecture), this);
+            } else {
+                QToolTip::hideText();
+                event->ignore();
+            }
+            return true;
+        }
         if (event->type() == QEvent::ToolTip && m_type == Type::Bars && !m_values.isEmpty()) {
             const auto &help = *static_cast<QHelpEvent *>(event);
             const QRectF area = barPlot();
@@ -132,6 +303,18 @@ protected:
             return true;
         }
         return QWidget::event(event);
+    }
+
+    void mouseReleaseEvent(QMouseEvent *event) override
+    {
+        if (m_type == Type::BirthplaceMap && event->button() == Qt::LeftButton) {
+            if (const auto *prefecture = prefectureAt(event->position())) {
+                showPrefecturePeople(*prefecture);
+                event->accept();
+                return;
+            }
+        }
+        QWidget::mouseReleaseEvent(event);
     }
 
     void paintEvent(QPaintEvent *) override
@@ -176,6 +359,7 @@ protected:
         case Type::Pie: paintPie(p); break;
         case Type::Bubbles: paintBubbles(p); break;
         case Type::Line: paintLine(p); break;
+        case Type::BirthplaceMap: paintBirthplaceMap(p); break;
         case Type::Message: break;
         }
     }
@@ -196,6 +380,7 @@ private:
         case Type::Histogram: return m_weighted.isEmpty();
         case Type::Bubbles: return m_bubbles.isEmpty();
         case Type::Line: return m_dates.isEmpty();
+        case Type::BirthplaceMap: return m_prefectures.isEmpty();
         case Type::Message: return true;
         }
         return true;
@@ -221,7 +406,117 @@ private:
         return tint(m_themes.currentTokens().text, .72);
     }
 
+    QRectF insetFrame() const
+    {
+        const qreal insetWidth = qBound<qreal>(94, width() * .24, 180);
+        return QRectF(width() - insetWidth - 20, height() - 190, insetWidth, 100);
+    }
+
+    QTransform prefectureTransform(const Prefecture &prefecture) const
+    {
+        if (prefecture.code == QStringLiteral("47"))
+            return fitMap(prefecture.boundary.boundingRect(), insetFrame().adjusted(8, 24, -8, -8));
+        const QRectF area = QRectF(rect()).adjusted(20, chartHeaderBottom + 12,
+                                                   -insetFrame().width() - 28, -90);
+        return fitMap(m_mainMapBounds, area);
+    }
+
+    const Prefecture *prefectureAt(const QPointF &point) const
+    {
+        for (const auto &prefecture : m_prefectures) {
+            const QPointF mapPoint = prefectureTransform(prefecture).inverted().map(point);
+            if (prefecture.boundary.boundingRect().contains(mapPoint)
+                && prefecture.boundary.contains(mapPoint))
+                return &prefecture;
+        }
+        return nullptr;
+    }
+
+    QString prefectureLabel(const Prefecture &prefecture) const
+    {
+        return QCoreApplication::translate("Darkeye", "%1 · %2 人")
+            .arg(prefecture.name, QLocale().toString(prefecture.actressIds.size()));
+    }
+
+    void showPrefecturePeople(const Prefecture &prefecture)
+    {
+        PersonSearch search;
+        search.includedIds = prefecture.actressIds;
+        search.restrictToIncludedIds = true;
+        search.limit = static_cast<int>(prefecture.actressIds.size());
+        search.interfaceLocale = settings::activeInterfaceLocale();
+        QString error;
+        const auto people = prefecture.actressIds.isEmpty() ? QList<PersonSummary>{}
+            : PersonRepository(m_birthplaceDatabase).search(search, &error);
+
+        auto *dialog = new QDialog(this);
+        dialog->setAttribute(Qt::WA_DeleteOnClose);
+        dialog->setWindowTitle(prefectureLabel(prefecture));
+        dialog->resize(360, 420);
+        auto *layout = new QVBoxLayout(dialog);
+        if (people.isEmpty()) {
+            layout->addWidget(new DesignLabel(error.isEmpty()
+                ? QCoreApplication::translate("Darkeye", "当前范围暂无数据")
+                : QCoreApplication::translate("Darkeye", "图表数据加载失败"), dialog));
+        } else {
+            auto *list = new QListWidget(dialog);
+            list->setAccessibleName(prefecture.name);
+            for (const auto &person : people)
+                list->addItem(person.name);
+            list->sortItems();
+            layout->addWidget(list);
+        }
+        auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close, dialog);
+        connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
+        layout->addWidget(buttons);
+        dialog->open();
+    }
+
+    void paintBirthplaceMap(QPainter &p)
+    {
+        const auto tokens = m_themes.currentTokens();
+        const auto frame = insetFrame();
+        p.setPen(QColor(tokens.border));
+        p.setBrush(Qt::NoBrush);
+        p.drawRoundedRect(frame, 4, 4);
+        p.setPen(secondaryTextColor());
+        p.drawText(frame.adjusted(8, 3, -8, -76), Qt::AlignLeft | Qt::AlignVCenter,
+                   QCoreApplication::translate("Darkeye", "冲绳插图"));
+        const auto colorFor = [this, &tokens](qreal count) {
+            return count <= 0 ? tint(tokens.text, .09)
+                              : primaryTint(.26 + .74 * std::sqrt(count / qMax<qsizetype>(1, m_largestPrefecture)));
+        };
+        p.setPen(QPen(QColor(tokens.text), .55));
+        for (const auto &prefecture : m_prefectures) {
+            p.setBrush(colorFor(prefecture.actressIds.size()));
+            p.drawPath(prefectureTransform(prefecture).map(prefecture.boundary));
+        }
+
+        const QLocale locale;
+        p.setPen(secondaryTextColor());
+        const int legendY = height() - 72;
+        p.drawText(20, legendY + 10, QStringLiteral("0"));
+        p.fillRect(QRect(34, legendY, 16, 12), colorFor(0));
+        if (m_largestPrefecture > 0) {
+            for (int i = 1; i <= 5; ++i) {
+                const qreal fraction = i / 5.0;
+                p.fillRect(QRect(45 + i * 16, legendY, 16, 12),
+                           colorFor(m_largestPrefecture * fraction * fraction));
+            }
+            p.drawText(149, legendY + 10, QCoreApplication::translate("Darkeye", "%1 人")
+                           .arg(locale.toString(m_largestPrefecture)));
+        }
+        p.drawText(QRect(20, height() - 55, width() - 40, 32),
+                   Qt::AlignLeft | Qt::AlignVCenter | Qt::TextWordWrap, m_birthplaceSummary);
+        p.drawText(20, height() - 13, QStringLiteral("© MLIT N03 (2026) · CC BY 4.0"));
+    }
+
     ThemeService &m_themes;
+    QList<Prefecture> m_prefectures;
+    QRectF m_mainMapBounds;
+    QString m_birthplaceSummary;
+    QSqlDatabase m_birthplaceDatabase;
+    qsizetype m_largestPrefecture = 0;
 
     void paintBubbles(QPainter &p)
     {
@@ -780,12 +1075,17 @@ void StatisticsChartPage::refreshWorkQuery()
     if (m_refreshWorkQuery) m_refreshWorkQuery();
 }
 
+void StatisticsChartPage::refreshActressBirthplaces()
+{
+    if (m_refreshActressBirthplaces) m_refreshActressBirthplaces();
+}
+
 void StatisticsChartPage::lazyLoad()
 {
     constexpr int currentWorkQuery = 3;
     enum class Metric {
         ReleaseYears, WorkAge, AddedDates, DebutYears, DebutAge, Height, WaistHip,
-        Cup, Directors, Makers, RecordedActresses
+        Cup, BirthplaceMap, Directors, Makers, RecordedActresses
     };
     struct ChartOption {
         Metric metric;
@@ -805,6 +1105,7 @@ void StatisticsChartPage::lazyLoad()
             {Metric::Height, QCoreApplication::translate("Darkeye", "身高分布"), QCoreApplication::translate("Darkeye", "按身高统计女优")},
             {Metric::WaistHip, QCoreApplication::translate("Darkeye", "腰臀比分布"), QCoreApplication::translate("Darkeye", "颜色表示腰臀比，气泡大小表示数量")},
             {Metric::Cup, QCoreApplication::translate("Darkeye", "罩杯分布"), QCoreApplication::translate("Darkeye", "按资料中记录的罩杯统计占比")},
+            {Metric::BirthplaceMap, QCoreApplication::translate("Darkeye", "出身地分布"), QCoreApplication::translate("Darkeye", "公共数据库 · 按日本都道府县统计女优"), false},
         },
         {
             {Metric::Directors, QCoreApplication::translate("Darkeye", "导演排名"), QCoreApplication::translate("Darkeye", "按作品统计导演")},
@@ -917,6 +1218,12 @@ void StatisticsChartPage::lazyLoad()
         case Metric::Cup:
             canvas->pie(repository.cupDistribution(filter, &error));
             break;
+        case Metric::BirthplaceMap: {
+            const auto birthplaces = repository.actressBirthplaces(&error);
+            if (error.isEmpty())
+                canvas->birthplaceMap(birthplaces, m_publicDatabase);
+            break;
+        }
         case Metric::Directors:
             canvas->bars(repository.topDirectors(filter, &error), true);
             break;
@@ -944,6 +1251,10 @@ void StatisticsChartPage::lazyLoad()
     connect(scope, &QComboBox::currentIndexChanged, canvas, refresh);
     m_refreshWorkQuery = [scope, refresh] {
         if (scope->currentData().toInt() == currentWorkQuery) refresh();
+    };
+    m_refreshActressBirthplaces = [categories, category, metric, refresh] {
+        if (categories.at(category->currentIndex()).at(metric->currentIndex()).metric == Metric::BirthplaceMap)
+            refresh();
     };
     if (m_workFilter)
         connect(m_workFilter, &WorkFilter::changed, this, &StatisticsChartPage::refreshWorkQuery);

@@ -33,6 +33,7 @@
 #include "ui/layouts/myads/WorkspaceWidget.h"
 
 #include <QApplication>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QCompleter>
 #include <QDialogButtonBox>
@@ -52,6 +53,7 @@
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QMouseEvent>
+#include <QPointer>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QScrollBar>
@@ -80,12 +82,17 @@ private slots:
     void pageSwitchDoesNotFocusNameFilter_data();
     void pageSwitchDoesNotFocusNameFilter();
     void filtersActressesAndRespectsFavoriteScope();
+    void refreshScrollPosition_data();
+    void refreshScrollPosition();
     void sortsPeopleByPrivateWorkCount();
     void filterBarsShareGeometry();
     void actressDetailDatesAlign();
     void actressDetailUsesLocalizedName();
     void nameEditorUsesInterfaceLanguageColumns();
     void detailAndEditorCompletePersonRoundTrip();
+    void actressCaptureMatchesAliasesByName();
+    void editorPersistsAvatarLock_data();
+    void editorPersistsAvatarLock();
     void editorDeletesUnlinkedPersonAndAvatar_data();
     void editorDeletesUnlinkedPersonAndAvatar();
     void editorRedirectsNamesWorksAndAvatar_data();
@@ -106,6 +113,119 @@ private slots:
 private:
     QUrl m_externalUrl;
 };
+
+void PersonPageTest::actressCaptureMatchesAliasesByName()
+{
+    using namespace darkeye;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    SqliteConnection connection;
+    QVERIFY(connection.open(directory.filePath(QStringLiteral("public.db")), false));
+    QVERIFY(SchemaManager::initializeEmptyDatabase(connection, DatabaseKind::Public));
+    PersonRepository people(connection.database());
+    const auto id = people.create(PersonKind::Actress, QStringLiteral("主译名"), QStringLiteral("現在名"));
+    QVERIFY(id);
+    auto details = people.findDetails(PersonKind::Actress, *id);
+    QVERIFY(details);
+    details->names.append({.chinese = QStringLiteral("甲译名"), .japanese = QStringLiteral("旧名甲"),
+                           .english = QStringLiteral("Local A"), .traditionalChinese = QStringLiteral("甲譯名")});
+    details->names.append({.chinese = QStringLiteral("乙译名"), .japanese = QStringLiteral("旧名乙"),
+                           .korean = QStringLiteral("이전 이름")});
+    details->names.append({.chinese = QStringLiteral("手填译名"), .japanese = QStringLiteral("手入力名")});
+    QVERIFY(people.updateDetails(*details));
+    details = people.findDetails(PersonKind::Actress, *id);
+    QVERIFY(details);
+    QCOMPARE(details->names.size(), 4);
+
+    ThemeService themes(*qApp);
+    ModifyActressPage editor(connection.database(), themes, directory.path());
+    QVERIFY(editor.loadActress(*id));
+    const QJsonObject capture{
+        {QStringLiteral("日文名"), QStringLiteral("現在名")},
+        {QStringLiteral("alias_chain"), QJsonArray{
+             QJsonObject{{QStringLiteral("jp"), QStringLiteral("旧名甲")}},
+             QJsonObject{{QStringLiteral("jp"), QStringLiteral("新たな別名")}},
+             QJsonObject{{QStringLiteral("jp"), QStringLiteral(" 旧名乙 ")},
+                         {QStringLiteral("en"), QStringLiteral("Captured B")}}}}
+    };
+    QVERIFY(editor.applyCapture(capture));
+    QVERIFY(editor.applyCapture(capture));
+    QVERIFY(editor.savePerson());
+
+    const auto saved = people.findDetails(PersonKind::Actress, *id);
+    QVERIFY(saved);
+    QCOMPARE(saved->names.size(), 5);
+    QCOMPARE(saved->names.at(0).id, details->names.at(0).id);
+    QCOMPARE(saved->names.at(1).id, details->names.at(2).id);
+    QCOMPARE(saved->names.at(1).chinese, QStringLiteral("乙译名"));
+    QCOMPARE(saved->names.at(1).korean, QStringLiteral("이전 이름"));
+    QCOMPARE(saved->names.at(1).english, QStringLiteral("Captured B"));
+    QCOMPARE(saved->names.at(2).japanese, QStringLiteral("新たな別名"));
+    QVERIFY(saved->names.at(2).chinese.isEmpty());
+    QCOMPARE(saved->names.at(3).id, details->names.at(1).id);
+    QCOMPARE(saved->names.at(3).chinese, QStringLiteral("甲译名"));
+    QCOMPARE(saved->names.at(3).traditionalChinese, QStringLiteral("甲譯名"));
+    QCOMPARE(saved->names.at(3).english, QStringLiteral("Local A"));
+    QCOMPARE(saved->names.at(4).id, details->names.at(3).id);
+    QCOMPARE(saved->names.at(4).chinese, QStringLiteral("手填译名"));
+}
+
+void PersonPageTest::editorPersistsAvatarLock_data()
+{
+    QTest::addColumn<bool>("actress");
+    QTest::newRow("actor") << false;
+    QTest::newRow("actress") << true;
+}
+
+void PersonPageTest::editorPersistsAvatarLock()
+{
+    QFETCH(bool, actress);
+    using namespace darkeye;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    SqliteConnection connection;
+    QVERIFY(connection.open(directory.filePath(QStringLiteral("public.db")), false));
+    QVERIFY(SchemaManager::initializeEmptyDatabase(connection, DatabaseKind::Public));
+    PersonRepository people(connection.database());
+    const auto kind = actress ? PersonKind::Actress : PersonKind::Actor;
+    const auto id = people.create(kind, QStringLiteral("演员"), {});
+    QVERIFY(id);
+
+    ThemeService themes(*qApp);
+    ModifyActressPage actressEditor(connection.database(), themes, directory.path());
+    ModifyActorPage actorEditor(connection.database(), themes, directory.path());
+    auto &editor = actress ? static_cast<PersonEditorPage &>(actressEditor) : actorEditor;
+    QVERIFY(editor.loadPerson(kind, *id));
+    const auto boxes = editor.findChildren<QCheckBox *>();
+    const auto avatarLock = std::find_if(boxes.cbegin(), boxes.cend(), [](const QCheckBox *box) {
+        return box->property("testId") == QStringLiteral("PersonAvatarLockInput");
+    });
+    QVERIFY(avatarLock != boxes.cend());
+    QVERIFY(!(*avatarLock)->isChecked());
+    (*avatarLock)->click();
+    QVERIFY(editor.savePerson());
+    QVERIFY(!people.allowsCrawledAvatar(kind, *id));
+    QVERIFY(editor.loadPerson(kind, *id));
+    QVERIFY((*avatarLock)->isChecked());
+
+    const QString source = directory.filePath(QStringLiteral("replacement.png"));
+    QImage replacement(8, 8, QImage::Format_RGB32);
+    replacement.fill(Qt::blue);
+    QVERIFY(replacement.save(source));
+    auto *imageDrop = editor.findChild<ImageDropWidget *>(QStringLiteral("PersonImageDropWidget"));
+    QVERIFY(imageDrop);
+    imageDrop->setImagePath(source);
+    QVERIFY(editor.savePerson());
+    const auto details = people.findDetails(kind, *id);
+    QVERIFY(details);
+    QVERIFY(details->avatarLocked);
+    QVERIFY(QFileInfo::exists(directory.filePath(details->imagePath)));
+
+    (*avatarLock)->click();
+    QVERIFY(editor.savePerson());
+    QVERIFY(people.allowsCrawledAvatar(kind, *id));
+    QCOMPARE(imageDrop->imagePath(), details->imagePath);
+}
 
 void PersonPageTest::editorDeletesUnlinkedPersonAndAvatar_data()
 {
@@ -1308,6 +1428,97 @@ void PersonPageTest::sortsPeopleByPrivateWorkCount()
     }
 }
 
+void PersonPageTest::refreshScrollPosition_data()
+{
+    QTest::addColumn<bool>("actress");
+    QTest::newRow("actress") << true;
+    QTest::newRow("actor") << false;
+}
+
+void PersonPageTest::refreshScrollPosition()
+{
+    QFETCH(bool, actress);
+    using namespace darkeye;
+    const auto kind = actress ? PersonKind::Actress : PersonKind::Actor;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    SqliteConnection publicConnection;
+    SqliteConnection privateConnection;
+    QVERIFY(publicConnection.open(directory.filePath(QStringLiteral("public.db")), false));
+    QVERIFY(privateConnection.open(directory.filePath(QStringLiteral("private.db")), false));
+    QVERIFY(SchemaManager::initializeEmptyDatabase(publicConnection, DatabaseKind::Public));
+    QVERIFY(SchemaManager::initializeEmptyDatabase(privateConnection, DatabaseKind::Private));
+    PersonRepository people(publicConnection.database());
+    PrivateRepository privateData(privateConnection.database());
+    for (int index = 0; index < 150; ++index) {
+        QVERIFY(people.create(kind, QStringLiteral("Person %1").arg(index), {}));
+    }
+
+    ThemeService themes(*qApp);
+    PersonPage page(kind, publicConnection.database(), privateConnection.database(), themes);
+    page.resize(400, 400);
+    page.show();
+    auto *area = dynamic_cast<LazyScrollArea *>(page.findChild<QScrollArea *>());
+    QVERIFY(area);
+    auto *bar = area->verticalScrollBar();
+    QTRY_VERIFY(bar->maximum() > 0);
+    const int firstPageMaximum = bar->maximum();
+    QVERIFY(area->loadNextPage());
+    QTRY_VERIFY(bar->maximum() > firstPageMaximum);
+    const int position = firstPageMaximum + 1;
+    bar->setValue(position);
+
+    const auto cards = area->findChildren<PersonCard *>();
+    QSet<qint64> cardIds;
+    for (const auto *card : cards) cardIds.insert(card->personId());
+    QCOMPARE(cardIds.size(), cards.size());
+    const QPointer<PersonCard> loadedCard(area->findChild<PersonCard *>());
+    QVERIFY(loadedCard);
+    const qint64 editedId = loadedCard->personId();
+    auto details = people.findDetails(kind, editedId);
+    QVERIFY(details && !details->names.isEmpty());
+    const auto updatedName = QStringLiteral("Updated name");
+    details->names.first().chinese = updatedName;
+    const auto imagePath = directory.filePath(QStringLiteral("avatar.png"));
+    QImage avatar(8, 8, QImage::Format_RGB32);
+    avatar.fill(Qt::blue);
+    QVERIFY(avatar.save(imagePath));
+    details->imagePath = imagePath;
+    QVERIFY(people.updateDetails(*details));
+    if (actress) page.hide();
+    page.refresh();
+    QCOMPARE(bar->value(), position);
+    QVERIFY(loadedCard);
+    QCOMPARE(area->findChildren<PersonCard *>(), cards);
+    QCOMPARE(loadedCard->name(), updatedName);
+    QCOMPARE(loadedCard->avatar()->source(), imagePath);
+    if (actress) page.show();
+    QCOMPARE(bar->value(), position);
+
+    const auto added = people.create(kind, QStringLiteral("Added person"), {});
+    QVERIFY(added);
+    page.refresh();
+    QTRY_COMPARE(bar->value(), 0);
+    QTRY_VERIFY(bar->maximum() > 0);
+    bar->setValue(bar->maximum() / 2);
+    QVERIFY(people.deletePerson(kind, *added));
+    page.refresh();
+    QTRY_COMPARE(bar->value(), 0);
+
+    if (actress) {
+        QTRY_VERIFY(bar->maximum() > 0);
+        bar->setValue(bar->maximum() / 2);
+        QVERIFY(privateData.addFavoriteActress(editedId, QStringLiteral("好き")));
+        page.refresh();
+        QTRY_COMPARE(bar->value(), 0);
+        QTRY_VERIFY(bar->maximum() > 0);
+        bar->setValue(bar->maximum() / 2);
+        QVERIFY(privateData.removeFavoriteActress(editedId));
+        page.refresh();
+        QTRY_COMPARE(bar->value(), 0);
+    }
+}
+
 void PersonPageTest::filtersActressesAndRespectsFavoriteScope()
 {
     QTemporaryDir temporaryDirectory;
@@ -1765,6 +1976,7 @@ void PersonPageTest::detailAndEditorCompletePersonRoundTrip()
     captureData.insert(QStringLiteral("臀围"), 86);
     captureData.insert(QStringLiteral("罩杯"), QStringLiteral("F"));
     captureData.insert(QStringLiteral("出生日期"), QStringLiteral("2000-01-02"));
+    captureData.insert(QStringLiteral("出身地"), QStringLiteral(" 東京都 "));
     captureData.insert(QStringLiteral("出道日期"), QStringLiteral("2020-03-04"));
     captureData.insert(QStringLiteral("minnano_actress_id"), QStringLiteral("12345"));
     captureData.insert(QStringLiteral("alias_chain"), QJsonArray{alias});
@@ -1778,6 +1990,7 @@ void PersonPageTest::detailAndEditorCompletePersonRoundTrip()
     QCOMPARE(cup->currentText(), QStringLiteral("F"));
     QSpinBox *capturedHeight = nullptr;
     QLineEdit *capturedMinnano = nullptr;
+    QLineEdit *birthplace = nullptr;
     for (QSpinBox *spinBox : editor.findChildren<QSpinBox *>())
     {
         if (spinBox->property("testId") == QStringLiteral("PersonHeightInput"))
@@ -1787,11 +2000,21 @@ void PersonPageTest::detailAndEditorCompletePersonRoundTrip()
     {
         if (lineEdit->property("testId") == QStringLiteral("PersonMinnanoInput"))
             capturedMinnano = lineEdit;
+        if (lineEdit->property("testId") == QStringLiteral("PersonBirthplaceInput"))
+            birthplace = lineEdit;
     }
     QVERIFY(capturedHeight != nullptr);
     QCOMPARE(capturedHeight->value(), 166);
     QVERIFY(capturedMinnano != nullptr);
     QCOMPARE(capturedMinnano->text(), QStringLiteral("12345"));
+    QVERIFY(birthplace);
+    QCOMPARE(birthplace->text(), QStringLiteral("東京都"));
+    captureData.remove(QStringLiteral("出身地"));
+    QVERIFY(editor.applyCapture(captureData, &captureError));
+    QCOMPARE(birthplace->text(), QStringLiteral("東京都"));
+    captureData.insert(QStringLiteral("出身地"), QStringLiteral(""));
+    QVERIFY(editor.applyCapture(captureData, &captureError));
+    QVERIFY(birthplace->text().isEmpty());
     auto *capturedNames = editor.findChild<QTableWidget *>(QStringLiteral("DesignTableWidget"));
     QVERIFY(capturedNames != nullptr);
     QCOMPARE(capturedNames->item(0, 1)->text(), QStringLiteral("采集日文名"));
@@ -1801,6 +2024,7 @@ void PersonPageTest::detailAndEditorCompletePersonRoundTrip()
         people.findDetails(darkeye::PersonKind::Actress, *actressId, &errorMessage);
     QVERIFY2(uncommitted.has_value(), qPrintable(errorMessage));
     QVERIFY(uncommitted->height != 166);
+    QVERIFY(birthplace->text().isEmpty());
     auto *nameTable = editor.findChild<QTableWidget *>(QStringLiteral("DesignTableWidget"));
     QPushButton *addName = nullptr;
     QPushButton *moveNameUp = nullptr;
@@ -1843,6 +2067,7 @@ void PersonPageTest::detailAndEditorCompletePersonRoundTrip()
     nameTable->selectRow(1);
     moveNameUp->click();
     notes->setPlainText(QStringLiteral("修改后的备注"));
+    birthplace->setText(QStringLiteral(" 大阪府 "));
     const QString sourceImage =
         QDir(temporaryDirectory.path()).filePath(QStringLiteral("source-avatar.png"));
     QImage avatar(24, 32, QImage::Format_ARGB32);
@@ -1860,6 +2085,8 @@ void PersonPageTest::detailAndEditorCompletePersonRoundTrip()
     QCOMPARE(saved->names.first().japanese, QStringLiteral("旧艺名"));
     QCOMPARE(saved->names.last().chinese, QStringLiteral("修改后姓名"));
     QCOMPARE(saved->notes, QStringLiteral("修改后的备注"));
+    QCOMPARE(saved->birthplace, QStringLiteral("大阪府"));
+    QCOMPARE(birthplace->text(), saved->birthplace);
     QCOMPARE(saved->cup, QStringLiteral("M"));
     QCOMPARE(cup->currentText(), QStringLiteral("M"));
     QVERIFY(cup->styleSheet().isEmpty());

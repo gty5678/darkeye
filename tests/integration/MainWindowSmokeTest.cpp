@@ -8,6 +8,7 @@
 #include "ui/components/DvdShelfView.h"
 #include "app/Resources.h"
 #include <QListWidget>
+#include <QCheckBox>
 #include <QMessageBox>
 #include <QTabBar>
 #include <QTextBrowser>
@@ -30,6 +31,7 @@
 #include "database/repositories/WorkRepository.h"
 #include "dvd_scene/DvdSceneWidget.h"
 #include "MainWindow.h"
+#include "http/LocalApiServer.h"
 #include "ui/pages/HomePage.h"
 #include "ui/components/ShopSceneWidget.h"
 #include "ui/pages/PersonDetailPage.h"
@@ -66,6 +68,7 @@
 
 #include <QApplication>
 #include <QBuffer>
+#include <QHttpServer>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QAction>
@@ -187,6 +190,7 @@ private slots:
     void settingsThemeSwitchPreservesCustomPrimary();
     void workspaceSearchShortcutsOpenBothModes();
     void settingsCommandsOpenExistingOperations();
+    void commandLocksAllActressAvatars();
     void batchCoverUpscaleSavesOldestEligibleWork();
     void restoresBrowsingWorkspacePreset();
     void fallsBackWhenWorkspaceRestoreFails_data();
@@ -207,6 +211,7 @@ private slots:
     void workspaceRecoversWithoutWindowClose();
     void workspaceSearchAndSessionLifecycle();
     void actressDetailOpenModes();
+    void manualActressCaptureReturnsToSourceEditor();
     void actressListScrollsOverAvatar();
     void actressPartialCaptureSavesCard();
     void localRelationshipGraphFollowsActiveContent();
@@ -3145,6 +3150,72 @@ void MainWindowSmokeTest::settingsThemeSwitchPreservesCustomPrimary()
     QCOMPARE(saved.customPrimary, color.hex(darkeye::ThemeTokens::defaultColorSpace));
 }
 
+void MainWindowSmokeTest::commandLocksAllActressAvatars()
+{
+    using namespace darkeye;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const settings::Paths paths(directory.path(), directory.filePath(QStringLiteral("data")));
+    QVERIFY(paths.ensureRuntimeDirectories());
+    QVERIFY(saveEmptyWorkspace(paths));
+    SqliteConnection database, privateDatabase;
+    QVERIFY(database.open(paths.publicDatabase(), false));
+    QVERIFY(privateDatabase.open(paths.privateDatabase(), false));
+    QVERIFY(SchemaManager::initializeEmptyDatabase(database, DatabaseKind::Public));
+    QVERIFY(SchemaManager::initializeEmptyDatabase(privateDatabase, DatabaseKind::Private));
+
+    PersonRepository people(database.database());
+    const auto first = people.create(PersonKind::Actress, QStringLiteral("甲"), {});
+    const auto second = people.create(PersonKind::Actress, QStringLiteral("乙"), {});
+    const auto actor = people.create(PersonKind::Actor, QStringLiteral("丙"), {});
+    QVERIFY(first && second && actor);
+    auto actress = people.findDetails(PersonKind::Actress, *first);
+    QVERIFY(actress);
+    actress->imagePath = QStringLiteral("portrait.jpg");
+    QVERIFY(people.updateDetails(*actress));
+
+    ThemeService themes(*qApp);
+    MainWindow window(themes, database.database(), privateDatabase.database(), paths);
+    window.show();
+    auto *commands = window.findChild<QAction *>(QStringLiteral("workspace_commands"));
+    auto *search = window.findChild<WorkspaceSearch *>();
+    QVERIFY(commands && search);
+    auto *input = search->findChild<QLineEdit *>(QStringLiteral("workspaceSearchInput"));
+    auto *results = search->findChild<QListWidget *>(QStringLiteral("workspaceSearchResults"));
+    QVERIFY(input && results);
+
+    search->openRequested(QStringLiteral("modify_actress/%1").arg(*first));
+    auto *editor = window.findChild<QWidget *>(QStringLiteral("ModifyActressPage"));
+    QVERIFY(editor);
+    QCheckBox *avatarLock = nullptr;
+    for (auto *box : editor->findChildren<QCheckBox *>())
+        if (box->property("testId") == QStringLiteral("PersonAvatarLockInput"))
+            avatarLock = box;
+    QVERIFY(avatarLock && !avatarLock->isChecked());
+    QLineEdit *birthday = nullptr;
+    for (auto *field : editor->findChildren<QLineEdit *>())
+        if (field->property("testId") == QStringLiteral("PersonBirthdayInput"))
+            birthday = field;
+    QVERIFY(birthday);
+    birthday->setText(QStringLiteral("2000-01-01"));
+
+    commands->trigger();
+    input->setText(QStringLiteral("锁定所有女优头像"));
+    QTRY_COMPARE(results->count(), 1);
+    QTest::keyClick(input, Qt::Key_Return);
+
+    QVERIFY(avatarLock->isChecked());
+    QCOMPARE(birthday->text(), QStringLiteral("2000-01-01"));
+    QVERIFY(!people.allowsCrawledAvatar(PersonKind::Actress, *first));
+    QVERIFY(!people.allowsCrawledAvatar(PersonKind::Actress, *second));
+    QVERIFY(people.allowsCrawledAvatar(PersonKind::Actor, *actor));
+    const auto saved = people.findDetails(PersonKind::Actress, *first);
+    QVERIFY(saved);
+    QCOMPARE(saved->imagePath, actress->imagePath);
+    QVERIFY(saved->birthday.isEmpty());
+    QCOMPARE(people.lockAllActressAvatars(), std::optional<qint64>(0));
+}
+
 void MainWindowSmokeTest::settingsCommandsOpenExistingOperations()
 {
     const bool usedQtDialogs = QCoreApplication::testAttribute(Qt::AA_DontUseNativeDialogs);
@@ -5163,6 +5234,97 @@ void MainWindowSmokeTest::actressListScrollsOverAvatar()
     QCOMPARE(page.childAt(position), avatar);
     QTest::wheelEvent(page.windowHandle(), position, QPoint(0, 40));
     QVERIFY(bar->value() < afterDown);
+}
+
+void MainWindowSmokeTest::manualActressCaptureReturnsToSourceEditor()
+{
+    QTemporaryDir directory;
+    const darkeye::settings::Paths paths(directory.path(), directory.filePath(QStringLiteral("data")));
+    QVERIFY(paths.ensureRuntimeDirectories());
+    QVERIFY(saveEmptyWorkspace(paths));
+    darkeye::SqliteConnection database, privateDatabase;
+    QString error;
+    QVERIFY(database.open(paths.publicDatabase(), false, &error));
+    QVERIFY(privateDatabase.open(paths.privateDatabase(), false, &error));
+    QVERIFY(darkeye::SchemaManager::initializeEmptyDatabase(database, darkeye::DatabaseKind::Public, &error));
+    QVERIFY(darkeye::SchemaManager::initializeEmptyDatabase(privateDatabase, darkeye::DatabaseKind::Private, &error));
+    darkeye::PersonRepository people(database.database());
+    const auto first = people.create(darkeye::PersonKind::Actress, QStringLiteral("甲"), QStringLiteral("First"), &error);
+    const auto second = people.create(darkeye::PersonKind::Actress, QStringLiteral("乙"), QStringLiteral("Second"), &error);
+    QVERIFY2(first && second, qPrintable(error));
+
+    QList<QJsonObject> requests;
+    QHttpServer bridge;
+    auto *listener = new QTcpServer(&bridge);
+    QVERIFY(listener->listen(QHostAddress::LocalHost));
+    QVERIFY(bridge.bind(listener));
+    QVERIFY(bridge.route(QStringLiteral("/bridge/api/v1/navigate"), QHttpServerRequest::Method::Post,
+                         [&requests](const QHttpServerRequest &request) {
+        requests.append(QJsonDocument::fromJson(request.body()).object());
+        return QJsonObject{{QStringLiteral("count"), 1}};
+    }));
+    auto crawler = darkeye::settings::crawler(paths.settingsFile());
+    crawler.workApiBaseUrl = QUrl(QStringLiteral("http://127.0.0.1:%1/bridge/api/v1/work").arg(listener->serverPort()));
+    darkeye::settings::saveCrawler(crawler, paths.settingsFile());
+
+    darkeye::ThemeService themes(*qobject_cast<QApplication *>(QCoreApplication::instance()));
+    darkeye::MainWindow window(themes, database.database(), privateDatabase.database(), paths);
+    darkeye::LocalApiServer api({});
+    window.setLocalApiServer(api);
+    window.show();
+    auto *workspace = window.findChild<darkeye::myads::WorkspaceWidget *>();
+    auto *search = window.findChild<darkeye::WorkspaceSearch *>();
+    auto *pane = workspace->rootPane();
+    const auto firstRoute = QStringLiteral("modify_actress/%1").arg(*first);
+    const auto secondRoute = QStringLiteral("modify_actress/%1").arg(*second);
+    const auto launch = [&](const QString &route) {
+        search->openRequested(route);
+        auto *editor = pane->contentWidget(route);
+        QVERIFY(editor);
+        for (auto *button : editor->findChildren<QPushButton *>()) {
+            if (button->property("testId").toString() == QStringLiteral("ActressManualMinnanoButton")) {
+                button->click();
+                return;
+            }
+        }
+        QFAIL("Missing manual capture button");
+    };
+    launch(firstRoute);
+    QTRY_COMPARE(requests.size(), 1);
+    launch(secondRoute);
+    QTRY_COMPARE(requests.size(), 2);
+    const auto firstContext = requests.at(0).value(QStringLiteral("context")).toObject();
+    const auto secondContext = requests.at(1).value(QStringLiteral("context")).toObject();
+    QCOMPARE(firstContext.value(QStringLiteral("actress_id")).toString(), QString::number(*first));
+    QCOMPARE(secondContext.value(QStringLiteral("actress_id")).toString(), QString::number(*second));
+    QVERIFY(requests.at(0).value(QStringLiteral("url")).toString().contains(QStringLiteral("search_word=First")));
+    const auto heightInput = [pane](const QString &route) -> QSpinBox * {
+        for (auto *input : pane->contentWidget(route)->findChildren<QSpinBox *>())
+            if (input->property("testId").toString() == QStringLiteral("PersonHeightInput"))
+                return input;
+        return nullptr;
+    };
+    auto *firstHeight = heightInput(firstRoute);
+    auto *secondHeight = heightInput(secondRoute);
+    QVERIFY(firstHeight && secondHeight);
+    const auto capture = [&](const QJsonObject &context, int height) {
+        emit api.minnanoActressCaptureReceived({
+            {QStringLiteral("context"), context},
+            {QStringLiteral("data"), QJsonObject{{QStringLiteral("身高"), height}}},
+        });
+    };
+    capture(firstContext, 161);
+    QCOMPARE(pane->currentContentId(), firstRoute);
+    QCOMPARE(firstHeight->value(), 161);
+    QVERIFY(secondHeight->value() != 161);
+    capture(secondContext, 172);
+    QCOMPARE(pane->currentContentId(), secondRoute);
+    QCOMPARE(secondHeight->value(), 172);
+    QCOMPARE(firstHeight->value(), 161);
+    capture({}, 180);
+    QCOMPARE(secondHeight->value(), 172);
+    const auto saved = people.findDetails(darkeye::PersonKind::Actress, *first);
+    QVERIFY(saved && !saved->height.has_value());
 }
 
 void MainWindowSmokeTest::actressDetailOpenModes()

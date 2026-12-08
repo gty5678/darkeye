@@ -443,12 +443,12 @@ std::optional<PersonDetails> PersonRepository::findDetails(PersonKind kind, qint
     {
         entity.prepare(
             QStringLiteral("SELECT image_urlA,birthday,height,bust,waist,hip,cup,debut_date,"
-                           "need_update,minnano_url,notes FROM actress WHERE actress_id=?"));
+                           "need_update,minnano_url,notes,birthplace,avatar_locked FROM actress WHERE actress_id=?"));
     }
     else
     {
         entity.prepare(
-            QStringLiteral("SELECT image_url,birthday,height,handsome,fat,need_update,notes "
+            QStringLiteral("SELECT image_url,birthday,height,handsome,fat,need_update,notes,avatar_locked "
                            "FROM actor WHERE actor_id=?"));
     }
     entity.addBindValue(personId);
@@ -465,6 +465,7 @@ std::optional<PersonDetails> PersonRepository::findDetails(PersonKind kind, qint
     details.kind = kind;
     details.id = personId;
     details.imagePath = entity.value(0).toString();
+    details.avatarLocked = entity.value(actress ? 12 : 7).toBool();
     details.birthday = entity.value(1).toString();
     if (!entity.value(2).isNull())
         details.height = entity.value(2).toInt();
@@ -481,6 +482,7 @@ std::optional<PersonDetails> PersonRepository::findDetails(PersonKind kind, qint
         details.needUpdate = entity.value(8).toBool();
         details.minnanoUrl = entity.value(9).toString();
         details.notes = entity.value(10).toString();
+        details.birthplace = entity.value(11).toString();
     }
     else
     {
@@ -592,7 +594,30 @@ std::optional<PersonDetails> PersonRepository::findDetails(PersonKind kind, qint
     return details;
 }
 
-bool PersonRepository::updateDetails(const PersonDetails &details, QString *errorMessage)
+std::optional<qint64> PersonRepository::lockAllActressAvatars(QString *errorMessage)
+{
+    QSqlQuery query(m_database);
+    if (!query.exec(QStringLiteral("UPDATE actress SET avatar_locked=1 WHERE avatar_locked=0")))
+    {
+        if (errorMessage != nullptr)
+            *errorMessage = query.lastError().text();
+        return std::nullopt;
+    }
+    return query.numRowsAffected();
+}
+
+bool PersonRepository::allowsCrawledAvatar(PersonKind kind, qint64 personId) const
+{
+    QSqlQuery query(m_database);
+    query.prepare(kind == PersonKind::Actress
+                      ? QStringLiteral("SELECT avatar_locked FROM actress WHERE actress_id=?")
+                      : QStringLiteral("SELECT avatar_locked FROM actor WHERE actor_id=?"));
+    query.addBindValue(personId);
+    return query.exec() && query.next() && !query.value(0).toBool();
+}
+
+bool PersonRepository::updateDetails(const PersonDetails &details, QString *errorMessage,
+                                     PersonUpdateOptions options)
 {
     if (details.id <= 0 || details.names.isEmpty())
     {
@@ -624,15 +649,19 @@ bool PersonRepository::updateDetails(const PersonDetails &details, QString *erro
         return false;
     }
     const bool actress = details.kind == PersonKind::Actress;
+    const QString imagePath = details.imagePath.trimmed();
+    const QVariant avatar = options.updateAvatar
+        ? QVariant(imagePath.isEmpty() ? QStringLiteral("") : imagePath) : QVariant();
     QSqlQuery entity(m_database);
     if (actress)
     {
         entity.prepare(QStringLiteral(
-            "UPDATE actress SET image_urlA=?,birthday=?,height=?,bust=?,waist=?,hip=?,"
-            "cup=?,debut_date=?,need_update=?,minnano_url=?,notes=?,"
-            "update_time=datetime('now','localtime') WHERE actress_id=?"));
-        entity.addBindValue(details.imagePath.trimmed());
+            "UPDATE actress SET image_urlA=COALESCE(?,image_urlA),birthday=?,birthplace=?,height=?,bust=?,waist=?,hip=?,"
+            "cup=?,debut_date=?,need_update=?,minnano_url=?,notes=?,avatar_locked=COALESCE(?,avatar_locked),"
+            "update_time=datetime('now','localtime') WHERE actress_id=? AND (?=0 OR avatar_locked=0)"));
+        entity.addBindValue(avatar);
         entity.addBindValue(details.birthday.trimmed());
+        entity.addBindValue(details.birthplace.trimmed());
         entity.addBindValue(details.height.has_value() ? QVariant(*details.height) : QVariant());
         entity.addBindValue(details.bust.has_value() ? QVariant(*details.bust) : QVariant());
         entity.addBindValue(details.waist.has_value() ? QVariant(*details.waist) : QVariant());
@@ -642,14 +671,14 @@ bool PersonRepository::updateDetails(const PersonDetails &details, QString *erro
         entity.addBindValue(details.needUpdate ? 1 : 0);
         entity.addBindValue(details.minnanoUrl.trimmed());
         entity.addBindValue(details.notes.trimmed());
-        entity.addBindValue(details.id);
     }
     else
     {
         entity.prepare(
-            QStringLiteral("UPDATE actor SET image_url=?,birthday=?,height=?,handsome=?,fat=?,"
-                           "need_update=?,notes=? WHERE actor_id=?"));
-        entity.addBindValue(details.imagePath.trimmed());
+            QStringLiteral("UPDATE actor SET image_url=COALESCE(?,image_url),birthday=?,height=?,handsome=?,fat=?,"
+                           "need_update=?,notes=?,avatar_locked=COALESCE(?,avatar_locked) "
+                           "WHERE actor_id=? AND (?=0 OR avatar_locked=0)"));
+        entity.addBindValue(avatar);
         entity.addBindValue(details.birthday.trimmed());
         entity.addBindValue(details.height.has_value() ? QVariant(*details.height) : QVariant());
         entity.addBindValue(details.handsome.has_value() ? QVariant(*details.handsome)
@@ -657,13 +686,16 @@ bool PersonRepository::updateDetails(const PersonDetails &details, QString *erro
         entity.addBindValue(details.fat.has_value() ? QVariant(*details.fat) : QVariant());
         entity.addBindValue(details.needUpdate ? 1 : 0);
         entity.addBindValue(details.notes.trimmed());
-        entity.addBindValue(details.id);
     }
+    entity.addBindValue(options.updateAvatarLock ? QVariant(details.avatarLocked ? 1 : 0) : QVariant());
+    entity.addBindValue(details.id);
+    entity.addBindValue(options.crawledAvatar ? 1 : 0);
     if (!entity.exec() || entity.numRowsAffected() != 1)
     {
         if (errorMessage != nullptr)
-            *errorMessage = entity.lastError().text().isEmpty() ? QStringLiteral("人物不存在")
-                                                                : entity.lastError().text();
+            *errorMessage = entity.lastError().isValid() ? entity.lastError().text()
+                : options.crawledAvatar ? QStringLiteral("头像已锁定或人物不存在，请重新提交修改")
+                                : QStringLiteral("人物不存在");
         return false;
     }
 

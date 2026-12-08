@@ -1,11 +1,13 @@
 #include <QCoreApplication>
+#include <QTreeWidget>
+#include <QTreeWidgetItemIterator>
 #include "markdown_editor_widget.h"
 #include "highlighter.h"
 #include "project_file_tree.h"
 #include "../markdown/renderer.h"
 
 MarkdownEditorWidget::MarkdownEditorWidget(QWidget *parent):QWidget(parent){
-    auto *layout=new QVBoxLayout(this);layout->setContentsMargins(0,0,0,0);layout->setSpacing(0);layout->addWidget(pages);
+    auto *layout=new QHBoxLayout(this);layout->setContentsMargins(0,0,0,0);layout->setSpacing(0);layout->addWidget(pages,1);
     editor->viewport()->installEventFilter(this);
     preview->setAcceptDrops(true);
     preview->viewport()->installEventFilter(this);
@@ -185,6 +187,119 @@ MarkdownEditorWidget::MarkdownEditorWidget(QWidget *parent):QWidget(parent){
 
 QString MarkdownEditorWidget::markdown() const { return editor->toPlainText(); }
 
+void MarkdownEditorWidget::enableOutline()
+{
+    if (outline) return;
+
+    const QString title = QCoreApplication::translate("MdEdit", "目录");
+    auto *panel = new QWidget(this);
+    panel->setObjectName("markdownOutlinePanel");
+    panel->setStyleSheet("#markdownOutlinePanel { border-left: 1px solid palette(mid); }");
+    auto *panelLayout = new QVBoxLayout(panel);
+    panelLayout->setContentsMargins(5, 5, 4, 5);
+    panelLayout->setSpacing(4);
+
+    auto *toggle = new QToolButton(panel);
+    toggle->setObjectName("markdownOutlineToggle");
+    toggle->setText(title);
+    toggle->setCheckable(true);
+    toggle->setAutoRaise(true);
+    panelLayout->addWidget(toggle, 0, Qt::AlignLeft);
+
+    outline = new QTreeWidget(panel);
+    outline->setObjectName("markdownOutline");
+    outline->setAccessibleName(title);
+    outline->setHeaderHidden(true);
+    outline->setFrameShape(QFrame::NoFrame);
+    outline->setIndentation(14);
+    outline->setUniformRowHeights(true);
+    outline->setExpandsOnDoubleClick(false);
+    outline->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    panelLayout->addWidget(outline, 1);
+    static_cast<QHBoxLayout *>(layout())->addWidget(panel);
+
+    connect(toggle, &QToolButton::toggled, panel, [this, panel, panelLayout, toggle](bool expanded) {
+        const QString action = expanded ? QCoreApplication::translate("MdEdit", "收起目录")
+                                        : QCoreApplication::translate("MdEdit", "展开目录");
+        toggle->setAccessibleName(action);
+        toggle->setToolTip(action);
+        toggle->setArrowType(expanded ? Qt::RightArrow : Qt::LeftArrow);
+        toggle->setToolButtonStyle(expanded ? Qt::ToolButtonTextBesideIcon : Qt::ToolButtonIconOnly);
+        outline->setVisible(expanded);
+        panel->setFixedWidth(expanded ? 192 : toggle->sizeHint().width()
+            + panelLayout->contentsMargins().left() + panelLayout->contentsMargins().right());
+    });
+    toggle->setChecked(true);
+
+    const auto jump = [this](QTreeWidgetItem *item) {
+        const auto target = item->data(0, Qt::UserRole).value<QTextCursor>();
+        if (target.isNull()) return;
+        const int position = target.block().position();
+        selectSource(position, position);
+        if (isLiveMode()) {
+            auto *bar = preview->verticalScrollBar();
+            bar->setValue(bar->value() + preview->cursorRect().center().y() - preview->viewport()->height() / 2);
+        } else {
+            editor->centerCursor();
+        }
+    };
+    connect(outline, &QTreeWidget::itemClicked, this, jump);
+    connect(outline, &QTreeWidget::itemActivated, this, jump);
+
+    outlineTimer.setSingleShot(true);
+    outlineTimer.setInterval(150);
+    connect(editor, &QPlainTextEdit::textChanged, this, [this] { outlineTimer.start(); });
+    connect(&outlineTimer, &QTimer::timeout, this, &MarkdownEditorWidget::refreshOutline);
+    refreshOutline();
+}
+
+void MarkdownEditorWidget::refreshOutline()
+{
+    const QString source = markdown();
+    const auto sections = scanHeadingSections(source, scanSpans(source));
+    QSet<int> collapsed;
+    const auto selected = outline->currentItem()
+        ? outline->currentItem()->data(0, Qt::UserRole).value<QTextCursor>() : QTextCursor{};
+    for (QTreeWidgetItemIterator it(outline); *it; ++it) {
+        auto *item = *it;
+        if (item->childCount() && !item->isExpanded())
+            collapsed.insert(item->data(0, Qt::UserRole).value<QTextCursor>().block().position());
+    }
+    const int scroll = outline->verticalScrollBar()->value();
+    outline->clear();
+    QList<QPair<int, QTreeWidgetItem *>> parents;
+    static const QRegularExpression closingMarkers(R"((?:^|[ \t])#+[ \t]*$)");
+    QTreeWidgetItem *current = nullptr;
+    for (const auto &section : sections) {
+        QString label = source.mid(section.start, section.body - section.start).trimmed();
+        label = label.mid(section.level).trimmed();
+        label.remove(closingMarkers);
+        label = label.trimmed();
+        if (label.isEmpty()) continue;
+
+        while (!parents.isEmpty() && parents.last().first >= section.level)
+            parents.removeLast();
+        auto *item = parents.isEmpty() ? new QTreeWidgetItem(outline)
+                                       : new QTreeWidgetItem(parents.last().second);
+        parents.append({section.level, item});
+        item->setText(0, label);
+        item->setToolTip(0, label);
+        QTextCursor target(editor->document());
+        target.setPosition(section.start + section.level);
+        item->setData(0, Qt::UserRole, QVariant::fromValue(target));
+        item->setExpanded(!collapsed.contains(section.start));
+        if (!selected.isNull() && selected.block().position() == section.start)
+            current = item;
+    }
+    if (!outline->topLevelItemCount()) {
+        auto *empty = new QTreeWidgetItem(outline);
+        empty->setText(0, QCoreApplication::translate("MdEdit", "没有标题"));
+        empty->setDisabled(true);
+    }
+    if (current) outline->setCurrentItem(current);
+    outline->verticalScrollBar()->setValue(scroll);
+}
+
 void MarkdownEditorWidget::setThemePalette(const QPalette &palette)
 {
     setPalette(palette);
@@ -212,6 +327,11 @@ void MarkdownEditorWidget::setMarkdown(const QString &text){
     resetWikiNavigation();
     editor->setPlainText(text);editor->document()->setModified(false);
     timer.stop();
+    if (outline) {
+        outlineTimer.stop();
+        outline->clear();
+        refreshOutline();
+    }
     editor->verticalScrollBar()->setValue(0);
     if(isLiveMode()){
         preview->document()->setBaseUrl(baseUrl);

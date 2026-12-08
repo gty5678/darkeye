@@ -55,7 +55,6 @@ private:
     qint64 m_actressId = 0;
     bool m_persistCapture = true;
     QString m_actressImageDirectory;
-    QString m_avatarFileName;
     ActressSyncResult m_pendingResult;
 };
 

@@ -15,8 +15,10 @@
 #include <QApplication>
 #include <QComboBox>
 #include <QDateTime>
+#include <QDialog>
 #include <QDir>
 #include <QLabel>
+#include <QListWidget>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QScrollBar>
@@ -33,9 +35,64 @@ private slots:
     void reproducesOverviewAndPersonalStatistics();
     void rendersPersonalDataPanels();
     void shootingAgeHistogramKeepsBarsVisibleUnderCurve();
+    void birthplaceMapCountsAndListsActressesByPrefecture();
     void workChartFollowsWorkTagQuery_data();
     void workChartFollowsWorkTagQuery();
 };
+
+void StatisticsRepositoryTest::birthplaceMapCountsAndListsActressesByPrefecture()
+{
+    QTemporaryDir directory;
+    darkeye::SqliteConnection connection;
+    QString error;
+    QVERIFY(connection.open(directory.filePath(QStringLiteral("public.db")), false, &error));
+    QVERIFY(darkeye::SchemaManager::initializeEmptyDatabase(
+        connection, darkeye::DatabaseKind::Public, &error));
+    QSqlQuery query(connection.database());
+    QVERIFY(query.exec(QStringLiteral(
+        "INSERT INTO actress(actress_id, birthplace) VALUES "
+        "(1, '冲绳县'), (2, '日本 沖縄県那覇市'), (3, '横浜市'), "
+        "(4, '東京都/大阪府'), (5, NULL), (6, '非公開')")));
+    QVERIFY(query.exec(QStringLiteral(
+        "INSERT INTO actress_name(actress_id, jp, name_type) VALUES "
+        "(1, 'Okinawa One', 1), (1, 'Alternate Name', 0), (2, 'Okinawa Two', 1)")));
+
+    darkeye::ThemeService themes(*qobject_cast<QApplication *>(QCoreApplication::instance()));
+    darkeye::StatisticsChartPage page(connection.database(), {}, themes);
+    page.resize(1100, 680);
+    page.show();
+    auto *chart = page.captureContent();
+    for (auto *selector : page.findChildren<QComboBox *>()) {
+        const int actresses = selector->findText(QStringLiteral("女优"));
+        if (actresses >= 0)
+            selector->setCurrentIndex(actresses);
+    }
+    for (auto *selector : page.findChildren<QComboBox *>()) {
+        const int metric = selector->findText(QStringLiteral("出身地分布"));
+        if (metric >= 0)
+            selector->setCurrentIndex(metric);
+    }
+    QTRY_COMPARE(chart->accessibleName(), QStringLiteral("出身地分布"));
+    QVERIFY(chart->accessibleDescription().contains(QStringLiteral("已定位 3 / 6 人 · 未填写 2 · 其他或未识别 1")));
+    QCoreApplication::processEvents();
+
+    // A point on Okinawa's main island in the lower-right inset at this page width.
+    QTest::mouseClick(chart, Qt::LeftButton, Qt::NoModifier,
+                      QPoint(chart->width() - 99, chart->height() - 141));
+    auto *dialog = chart->findChild<QDialog *>();
+    QVERIFY(dialog);
+    QCOMPARE(dialog->windowTitle(), QStringLiteral("沖縄県 · 2 人"));
+    auto *names = dialog->findChild<QListWidget *>();
+    QVERIFY(names);
+    QCOMPARE(names->count(), 2);
+    QCOMPARE(names->item(0)->text(), QStringLiteral("Okinawa One"));
+    QCOMPARE(names->item(1)->text(), QStringLiteral("Okinawa Two"));
+    dialog->reject();
+
+    QVERIFY(query.exec(QStringLiteral("UPDATE actress SET birthplace='東京都' WHERE actress_id=5")));
+    page.refreshActressBirthplaces();
+    QVERIFY(chart->accessibleDescription().contains(QStringLiteral("已定位 4 / 6 人 · 未填写 1 · 其他或未识别 1")));
+}
 
 void StatisticsRepositoryTest::workChartFollowsWorkTagQuery_data()
 {

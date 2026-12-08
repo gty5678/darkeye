@@ -2,10 +2,13 @@
 
 #include "crawler/CollectorClient.h"
 #include "database/Transaction.h"
+#include "database/repositories/PersonRepository.h"
 #include "services/ImageFetchService.h"
 
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
+#include <QUuid>
 #include <QJsonArray>
 #include <QSqlError>
 #include <QSqlQuery>
@@ -40,7 +43,7 @@ ActressSyncService::ActressSyncService(QSqlDatabase database, QUrl endpoint,
                                        QString actressImageDirectory, QUrl imageFetchEndpoint,
                                        QObject *parent)
     : QObject(parent), m_database(std::move(database)),
-      m_actressImageDirectory(QDir::cleanPath(std::move(actressImageDirectory)))
+      m_actressImageDirectory(std::move(actressImageDirectory))
 {
     qRegisterMetaType<ActressSyncResult>();
     m_collector = new CollectorClient({}, std::move(endpoint), {}, this);
@@ -48,7 +51,7 @@ ActressSyncService::ActressSyncService(QSqlDatabase database, QUrl endpoint,
     {
         m_imageFetch = new ImageFetchService(std::move(imageFetchEndpoint), this);
         connect(m_imageFetch, &ImageFetchService::requestFinished, this,
-                [this](quint64 requestId, bool succeeded, const QString &, const QString &errorMessage)
+                [this](quint64 requestId, bool succeeded, const QString &destination, const QString &errorMessage)
         {
             if (requestId != m_avatarRequestId)
                 return;
@@ -58,12 +61,14 @@ ActressSyncService::ActressSyncService(QSqlDatabase database, QUrl endpoint,
             {
                 QSqlQuery image(m_database);
                 image.prepare(QStringLiteral("UPDATE actress SET image_urlA=?,"
-                                             "update_time=datetime('now','localtime') WHERE actress_id=?"));
-                image.addBindValue(m_avatarFileName);
+                                             "update_time=datetime('now','localtime') "
+                                             "WHERE actress_id=? AND avatar_locked=0"));
+                image.addBindValue(QFileInfo(destination).fileName());
                 image.addBindValue(result.actressId);
-                if (!image.exec() || image.numRowsAffected() != 1)
-                    result.errorMessage = image.lastError().text().isEmpty()
-                        ? QStringLiteral("头像已下载，但写入数据库失败") : image.lastError().text();
+                if (!image.exec())
+                    result.errorMessage = image.lastError().text();
+                if (image.numRowsAffected() != 1)
+                    QFile::remove(destination);
             }
             else
             {
@@ -111,7 +116,6 @@ void ActressSyncService::finish(const ActressSyncResult &result)
     m_requestId = 0;
     m_actressId = 0;
     m_persistCapture = true;
-    m_avatarFileName.clear();
     if (changed)
         emit actressesChanged();
     emit finished(result);
@@ -167,7 +171,7 @@ bool ActressSyncService::persist(qint64 actressId, const QJsonObject &data, QStr
     QSqlQuery entity(m_database);
     entity.prepare(QStringLiteral(
         "UPDATE actress SET birthday=?,height=?,bust=?,waist=?,hip=?,cup=?,debut_date=?,"
-        "need_update=0,minnano_url=CASE WHEN ?='' THEN minnano_url ELSE ? END,"
+        "birthplace=COALESCE(?,birthplace),need_update=0,minnano_url=CASE WHEN ?='' THEN minnano_url ELSE ? END,"
         "update_time=datetime('now','localtime') WHERE actress_id=?"));
     entity.addBindValue(text(data, QStringLiteral("出生日期")));
     entity.addBindValue(number(data, QStringLiteral("身高")));
@@ -176,6 +180,8 @@ bool ActressSyncService::persist(qint64 actressId, const QJsonObject &data, QStr
     entity.addBindValue(number(data, QStringLiteral("臀围")));
     entity.addBindValue(text(data, QStringLiteral("罩杯")));
     entity.addBindValue(text(data, QStringLiteral("出道日期")));
+    const QJsonValue birthplace = data.value(QStringLiteral("出身地"));
+    entity.addBindValue(birthplace.isString() ? QVariant(birthplace.toString().trimmed()) : QVariant());
     const QString minnanoId = text(data, QStringLiteral("minnano_actress_id"));
     entity.addBindValue(minnanoId);
     entity.addBindValue(minnanoId);
@@ -277,7 +283,8 @@ bool ActressSyncService::persist(qint64 actressId, const QJsonObject &data, QStr
 
 bool ActressSyncService::downloadAvatar(qint64 actressId, const QJsonObject &data)
 {
-    if (m_imageFetch == nullptr || m_avatarRequestId != 0)
+    if (m_imageFetch == nullptr || m_avatarRequestId != 0 ||
+        !PersonRepository(m_database).allowsCrawledAvatar(PersonKind::Actress, actressId))
         return false;
     const QUrl source(text(data, QStringLiteral("头像地址")));
     if (!source.isValid() || (source.scheme() != QStringLiteral("http") &&
@@ -288,9 +295,10 @@ bool ActressSyncService::downloadAvatar(qint64 actressId, const QJsonObject &dat
         japanese = QStringLiteral("actress");
     for (const QChar character : QStringLiteral("\\/:*?\"<>|"))
         japanese.replace(character, QChar('_'));
-    m_avatarFileName = QStringLiteral("%1-%2.jpg").arg(actressId).arg(japanese);
+    const QString fileName = QStringLiteral("%1-%2-%3.jpg").arg(actressId).arg(japanese)
+                           .arg(QUuid::createUuid().toString(QUuid::Id128));
     m_avatarRequestId = m_imageFetch->fetchToJpeg(
-        source, QDir(m_actressImageDirectory).filePath(m_avatarFileName));
+        source, QDir(m_actressImageDirectory).filePath(fileName));
     return m_avatarRequestId != 0;
 }
 

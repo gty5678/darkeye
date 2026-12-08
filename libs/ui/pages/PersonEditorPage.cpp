@@ -36,6 +36,7 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QFile>
+#include <QUuid>
 #include <QPushButton>
 #include <QSet>
 #include <QSpinBox>
@@ -228,7 +229,15 @@ void PersonEditorPage::buildUi()
     root->addWidget(m_workspace);
 
     auto *commonForm = new QFormLayout;
-    m_imageDrop = new ImageDropWidget(m_imageDirectory, m_workspace);
+    auto *avatarPanel = new QWidget(m_workspace);
+    auto *avatarLayout = new QVBoxLayout(avatarPanel);
+    avatarLayout->setContentsMargins(0, 0, 0, 0);
+    m_imageDrop = new ImageDropWidget(m_imageDirectory, avatarPanel);
+    m_avatarLocked = new TokenCheckBox(QCoreApplication::translate("Darkeye", "锁定头像"), avatarPanel);
+    m_avatarLocked->setProperty("testId", QStringLiteral("PersonAvatarLockInput"));
+    m_avatarLocked->setToolTip(QCoreApplication::translate("Darkeye", "提交锁定后，采集时跳过头像，仍可手动更换"));
+    avatarLayout->addWidget(m_imageDrop, 1);
+    avatarLayout->addWidget(m_avatarLocked);
     m_imageDrop->setObjectName(QStringLiteral("PersonImageDropWidget"));
     m_birthday = new DesignLineEdit(m_workspace);
     m_birthday->setProperty("testId", QStringLiteral("PersonBirthdayInput"));
@@ -347,7 +356,7 @@ void PersonEditorPage::buildUi()
     const auto fill = [this](myads::PaneWidget *pane, const QString &id, const QString &title, QWidget *widget) {
         m_workspace->fillPane(pane, {.contentId = id, .widget = widget, .title = title, .closeable = false});
     };
-    fill(avatarPane, QStringLiteral("avatar"), QCoreApplication::translate("Darkeye", "头像"), m_imageDrop);
+    fill(avatarPane, QStringLiteral("avatar"), QCoreApplication::translate("Darkeye", "头像"), avatarPanel);
     fill(basePane, QStringLiteral("basic"), QCoreApplication::translate("Darkeye", "基础信息"), basePanel);
     fill(rightPane, QStringLiteral("names"), QCoreApplication::translate("Darkeye", "名字表"), namePanel);
     fill(notesPane, QStringLiteral("notes"), QCoreApplication::translate("Darkeye", "自由记录"), notesPanel);
@@ -360,6 +369,12 @@ void PersonEditorPage::buildUi()
             [this](const QString &message) { Toast::showError(this, message, &m_themes); });
     connect(m_imageDrop, &ImageDropWidget::imageChanged,
             this, [this](const QString &) { updateDirtyState(); });
+    connect(m_avatarLocked, &QCheckBox::toggled, this, [this](bool locked) {
+        if (locked && !m_populating && m_original && !m_capturedAvatarPath.isEmpty()
+            && m_imageDrop->imagePath() == m_capturedAvatarPath)
+            m_imageDrop->setImagePath(m_original->imagePath);
+        updateDirtyState();
+    });
     const auto updateOnChange = [this] { updateDirtyState(); };
     connect(m_birthday, &QLineEdit::textChanged, this, updateOnChange);
     connect(m_height, QOverload<int>::of(&QSpinBox::valueChanged), this, updateOnChange);
@@ -496,8 +511,15 @@ void PersonEditorPage::configureAvatar(const QString &purpose, const QString &pl
     m_imageDrop->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
 }
 
-void PersonEditorPage::setAvatarImagePath(const QString &path)
+bool PersonEditorPage::allowsCapturedAvatar() const
 {
+    return m_original && !m_avatarLocked->isChecked()
+        && m_repository.allowsCrawledAvatar(m_original->kind, m_original->id);
+}
+
+void PersonEditorPage::setCapturedAvatar(const QString &path)
+{
+    m_capturedAvatarPath = path;
     m_imageDrop->setImagePath(path);
     updateDirtyState();
 }
@@ -676,6 +698,8 @@ void PersonEditorPage::clearRemovedPerson()
 {
     resetNameTranslation();
     m_original.reset();
+    m_capturedAvatarPath.clear();
+    m_avatarLocked->setChecked(false);
     m_imageDrop->setImagePath({});
     resetDirtyState();
 }
@@ -718,38 +742,75 @@ void PersonEditorPage::applyActressCaptureFields(const QJsonObject &capture)
     m_hip->setValue(number(QStringLiteral("臀围")));
     m_cup->setCurrentIndex(m_cup->findText(text(QStringLiteral("罩杯"))));
     m_birthday->setText(text(QStringLiteral("出生日期")));
+    const QJsonValue birthplace = capture.value(QStringLiteral("出身地"));
+    if (birthplace.isString())
+        m_birthplace->setText(birthplace.toString().trimmed());
     m_debutDate->setText(text(QStringLiteral("出道日期")));
     const QString minnanoId = text(QStringLiteral("minnano_actress_id"));
     if (!minnanoId.isEmpty())
         m_minnanoUrl->setText(minnanoId);
     m_needUpdate->setChecked(false);
 
-    QList<PersonName> names = editorDetails().names;
-    if (names.isEmpty())
-        names.append(PersonName{});
+    QList<PersonName> remainingNames = editorDetails().names;
+    QList<PersonName> names;
+    const auto applyNameFields = [](PersonName &name, const QString &jp, const QString &kana,
+                                    const QString &en)
+    {
+        if (!jp.isEmpty())
+            name.japanese = jp;
+        if (!kana.isEmpty())
+            name.kana = kana;
+        if (!en.isEmpty())
+            name.english = en;
+    };
+    const auto appendCapturedName = [&](const QString &jp, const QString &kana, const QString &en)
+    {
+        if (jp.isEmpty() && kana.isEmpty() && en.isEmpty())
+            return;
+
+        const QString japaneseKey = jp.normalized(QString::NormalizationForm_C);
+        const auto matches = [&](const PersonName &name)
+        {
+            if (!jp.isEmpty())
+                return name.japanese.normalized(QString::NormalizationForm_C) == japaneseKey;
+            return name.japanese.isEmpty() && name.kana == kana && name.english == en;
+        };
+        if (std::any_of(names.cbegin(), names.cend(), matches))
+            return;
+
+        const auto match = std::find_if(remainingNames.cbegin(), remainingNames.cend(), matches);
+        // With multiple local matches, keep the rows intact rather than choose whose translations to use.
+        if (match != remainingNames.cend() && std::any_of(match + 1, remainingNames.cend(), matches))
+            return;
+
+        PersonName name;
+        if (match != remainingNames.cend())
+            name = remainingNames.takeAt(match - remainingNames.cbegin());
+        applyNameFields(name, jp, kana, en);
+        names.append(name);
+    };
     const QString japanese = text(QStringLiteral("日文名"));
     const QString kana = text(QStringLiteral("假名"));
     const QString english = text(QStringLiteral("英文名"));
     if (!japanese.isEmpty())
-        names[0].japanese = japanese;
-    if (!kana.isEmpty())
-        names[0].kana = kana;
-    if (!english.isEmpty())
-        names[0].english = english;
-    const QJsonArray aliases = capture.value(QStringLiteral("alias_chain")).toArray();
-    for (qsizetype index = 0; index < aliases.size(); ++index)
+        appendCapturedName(japanese, kana, english);
+    if (names.isEmpty())
     {
-        const QJsonObject alias = aliases.at(index).toObject();
-        const qsizetype row = index + 1;
-        if (row >= names.size())
-            names.append(PersonName{});
-        const QString aliasJapanese = alias.value(QStringLiteral("jp")).toString().trimmed();
-        const QString aliasKana = alias.value(QStringLiteral("kana")).toString().trimmed();
-        const QString aliasEnglish = alias.value(QStringLiteral("en")).toString().trimmed();
-        if (!aliasJapanese.isEmpty()) names[row].japanese = aliasJapanese;
-        if (!aliasKana.isEmpty()) names[row].kana = aliasKana;
-        if (!aliasEnglish.isEmpty()) names[row].english = aliasEnglish;
+        PersonName primary = remainingNames.isEmpty() ? PersonName{} : remainingNames.takeFirst();
+        if (japanese.isEmpty())
+            applyNameFields(primary, japanese, kana, english);
+        names.append(primary);
     }
+    const QJsonArray aliases = capture.value(QStringLiteral("alias_chain")).toArray();
+    // The source lists aliases oldest first. The editor shows the most recent alias first.
+    for (qsizetype index = aliases.size(); index > 0; --index)
+    {
+        const QJsonObject alias = aliases.at(index - 1).toObject();
+        appendCapturedName(alias.value(QStringLiteral("jp")).toString().trimmed(),
+                           alias.value(QStringLiteral("kana")).toString().trimmed(),
+                           alias.value(QStringLiteral("en")).toString().trimmed());
+    }
+    names.append(remainingNames);
     m_names->setRowCount(0);
     for (const PersonName &name : names)
         addNameRow(name);
@@ -832,12 +893,29 @@ bool PersonEditorPage::loadPerson(PersonKind kind, qint64 personId)
     return true;
 }
 
+void PersonEditorPage::markAvatarLocked()
+{
+    if (!m_original)
+        return;
+    m_original->avatarLocked = true;
+    m_avatarLocked->setChecked(true);
+    updateDirtyState();
+}
+
 bool PersonEditorPage::savePerson()
 {
     if (!m_original.has_value())
         return false;
     QString errorMessage;
     PersonDetails details = editorDetails();
+    bool crawledAvatar = !m_capturedAvatarPath.isEmpty() && details.imagePath == m_capturedAvatarPath;
+    if (crawledAvatar && !allowsCapturedAvatar())
+    {
+        m_imageDrop->setImagePath(m_original->imagePath);
+        details.imagePath = m_original->imagePath;
+        crawledAvatar = false;
+    }
+    const bool updateAvatar = details.imagePath != m_original->imagePath;
     const PersonName primary = details.names.isEmpty() ? PersonName{} : details.names.first();
     QString fileNamePart = primary.japanese.trimmed();
     if (fileNamePart.isEmpty())
@@ -846,16 +924,25 @@ bool PersonEditorPage::savePerson()
         fileNamePart = primary.english.trimmed();
     if (fileNamePart.isEmpty())
         fileNamePart = QStringLiteral("person");
+    if (crawledAvatar)
+        fileNamePart += QStringLiteral("-%1").arg(QUuid::createUuid().toString(QUuid::Id128));
     QString storedImagePath;
-    if (!m_imageDrop->persistAsJpeg(QStringLiteral("%1-%2.jpg").arg(details.id).arg(fileNamePart),
-                                    &storedImagePath, &errorMessage))
+    if (updateAvatar
+        && !m_imageDrop->persistAsJpeg(QStringLiteral("%1-%2.jpg").arg(details.id).arg(fileNamePart),
+                                      &storedImagePath, &errorMessage))
     {
         Toast::showError(this, errorMessage, &m_themes);
         return false;
     }
-    details.imagePath = storedImagePath;
-    if (!m_repository.updateDetails(details, &errorMessage))
+    if (updateAvatar)
+        details.imagePath = storedImagePath;
+    if (!m_repository.updateDetails(details, &errorMessage,
+                                    {.crawledAvatar = crawledAvatar,
+                                     .updateAvatar = updateAvatar,
+                                     .updateAvatarLock = details.avatarLocked != m_original->avatarLocked}))
     {
+        if (crawledAvatar)
+            QFile::remove(QDir(m_imageDirectory).filePath(storedImagePath));
         Toast::showError(this, errorMessage, &m_themes);
         return false;
     }
@@ -883,6 +970,7 @@ void PersonEditorPage::ensureKindFields(PersonKind kind)
         return;
 
     delete m_kindFields;
+    m_birthplace = nullptr;
     m_bust = nullptr;
     m_waist = nullptr;
     m_hip = nullptr;
@@ -898,6 +986,10 @@ void PersonEditorPage::ensureKindFields(PersonKind kind)
     if (kind == PersonKind::Actress)
     {
         auto *actressForm = new QFormLayout(m_kindFields);
+        m_birthplace = new DesignLineEdit(m_kindFields);
+        m_birthplace->setProperty("testId", QStringLiteral("PersonBirthplaceInput"));
+        actressForm->addRow(QCoreApplication::translate("Darkeye", "出生地"), m_birthplace);
+        connect(m_birthplace, &QLineEdit::textChanged, this, updateOnChange);
         m_bust = measurementSpin(m_kindFields, QStringLiteral("PersonBustInput"));
         m_waist = measurementSpin(m_kindFields, QStringLiteral("PersonWaistInput"));
         m_hip = measurementSpin(m_kindFields, QStringLiteral("PersonHipInput"));
@@ -925,7 +1017,7 @@ void PersonEditorPage::ensureKindFields(PersonKind kind)
         connect(m_bust, QOverload<int>::of(&QSpinBox::valueChanged), this, updateOnChange);
         connect(m_waist, QOverload<int>::of(&QSpinBox::valueChanged), this, updateOnChange);
         connect(m_hip, QOverload<int>::of(&QSpinBox::valueChanged), this, updateOnChange);
-        setTabOrder({m_needUpdate, m_bust, m_waist, m_hip, m_cup, m_debutDate, m_minnanoUrl});
+        setTabOrder({m_needUpdate, m_birthplace, m_bust, m_waist, m_hip, m_cup, m_debutDate, m_minnanoUrl});
     }
     else
     {
@@ -945,6 +1037,8 @@ void PersonEditorPage::ensureKindFields(PersonKind kind)
 
 void PersonEditorPage::populate(const PersonDetails &details)
 {
+    m_capturedAvatarPath.clear();
+    m_avatarLocked->setChecked(details.avatarLocked);
     m_imageDrop->setImagePath(details.imagePath);
     m_birthday->setText(details.birthday);
     setOptionalSpin(m_height, details.height);
@@ -953,6 +1047,7 @@ void PersonEditorPage::populate(const PersonDetails &details)
     ensureKindFields(details.kind);
     if (details.kind == PersonKind::Actress)
     {
+        m_birthplace->setText(details.birthplace);
         setOptionalSpin(m_bust, details.bust);
         setOptionalSpin(m_waist, details.waist);
         setOptionalSpin(m_hip, details.hip);
@@ -978,6 +1073,7 @@ PersonDetails PersonEditorPage::editorDetails() const
 {
     PersonDetails details = *m_original;
     details.imagePath = m_imageDrop->imagePath();
+    details.avatarLocked = m_avatarLocked->isChecked();
     details.birthday = m_birthday->text();
     details.height = optionalSpinValue(m_height);
     details.needUpdate = m_needUpdate->isChecked();
@@ -1000,6 +1096,7 @@ PersonDetails PersonEditorPage::editorDetails() const
     }
     if (details.kind == PersonKind::Actress)
     {
+        details.birthplace = m_birthplace->text();
         details.bust = optionalSpinValue(m_bust);
         details.waist = optionalSpinValue(m_waist);
         details.hip = optionalSpinValue(m_hip);
@@ -1027,6 +1124,7 @@ void PersonEditorPage::updateDirtyState()
 
     const PersonDetails current = editorDetails();
     const PersonDetails &original = *m_original;
+    const bool avatarLockDirty = current.avatarLocked != original.avatarLocked;
     const bool imageDirty = current.imagePath != original.imagePath;
     const bool birthdayDirty = current.birthday != original.birthday;
     const bool heightDirty = current.height != original.height;
@@ -1035,29 +1133,32 @@ void PersonEditorPage::updateDirtyState()
     const bool namesDirty = !sameNames(current.names, original.names);
 
     m_imageDrop->setDirty(imageDirty);
+    setDirtyStyle(m_avatarLocked, avatarLockDirty);
     setDirtyStyle(m_birthday, birthdayDirty);
     setDirtyStyle(m_height, heightDirty);
     setDirtyStyle(m_needUpdate, needUpdateDirty);
     setDirtyStyle(m_notes, notesDirty);
     setDirtyStyle(m_names, namesDirty);
 
-    bool hasChanges = imageDirty || birthdayDirty || heightDirty || needUpdateDirty || notesDirty ||
+    bool hasChanges = avatarLockDirty || imageDirty || birthdayDirty || heightDirty || needUpdateDirty || notesDirty ||
                       namesDirty;
     if (original.kind == PersonKind::Actress)
     {
+        const bool birthplaceDirty = current.birthplace != original.birthplace;
         const bool bustDirty = current.bust != original.bust;
         const bool waistDirty = current.waist != original.waist;
         const bool hipDirty = current.hip != original.hip;
         const bool cupDirty = current.cup != original.cup;
         const bool debutDateDirty = current.debutDate != original.debutDate;
         const bool minnanoDirty = current.minnanoUrl != original.minnanoUrl;
+        setDirtyStyle(m_birthplace, birthplaceDirty);
         setDirtyStyle(m_bust, bustDirty);
         setDirtyStyle(m_waist, waistDirty);
         setDirtyStyle(m_hip, hipDirty);
         setDirtyStyle(m_cup, cupDirty);
         setDirtyStyle(m_debutDate, debutDateDirty);
         setDirtyStyle(m_minnanoUrl, minnanoDirty);
-        hasChanges = hasChanges || bustDirty || waistDirty || hipDirty || cupDirty ||
+        hasChanges = hasChanges || birthplaceDirty || bustDirty || waistDirty || hipDirty || cupDirty ||
                      debutDateDirty || minnanoDirty;
     }
     else
@@ -1075,8 +1176,10 @@ void PersonEditorPage::updateDirtyState()
 void PersonEditorPage::resetDirtyState()
 {
     m_imageDrop->setDirty(false);
+    setDirtyStyle(m_avatarLocked, false);
     setDirtyStyle(m_birthday, false);
     setDirtyStyle(m_height, false);
+    setDirtyStyle(m_birthplace, false);
     setDirtyStyle(m_bust, false);
     setDirtyStyle(m_waist, false);
     setDirtyStyle(m_hip, false);

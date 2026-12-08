@@ -286,6 +286,7 @@ void AvPage::lazyLoad()
         registerPersonLinks(PersonKind::Actor);
     }
     m_editor->setObjectName(QStringLiteral("AvWikiEditor"));
+    m_editor->enableOutline();
     m_editor->applyBaseFontSize(13);
     m_editor->setLiveMode(true);
     m_editor->liveModeAction()->setEnabled(false);

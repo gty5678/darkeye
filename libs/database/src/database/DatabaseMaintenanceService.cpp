@@ -174,7 +174,9 @@ DatabaseMaintenanceResult DatabaseMaintenanceService::restoreBackup(QSqlDatabase
         if (table == QStringLiteral("actor_name") || table == QStringLiteral("actress_name"))
             addedColumns = {QStringLiteral("zh_tw"), QStringLiteral("ko")};
         else if (table == QStringLiteral("actress"))
-            addedColumns = {QStringLiteral("birthplace")};
+            addedColumns = {QStringLiteral("birthplace"), QStringLiteral("avatar_locked")};
+        else if (table == QStringLiteral("actor"))
+            addedColumns = {QStringLiteral("avatar_locked")};
         else if (table == QStringLiteral("tag"))
             addedColumns = {QStringLiteral("name_language")};
         else if (table == QStringLiteral("tag_type"))

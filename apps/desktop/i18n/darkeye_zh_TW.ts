@@ -4,6 +4,22 @@
 <context>
     <name>Darkeye</name>
     <message>
+        <source>锁定所有女优头像</source>
+        <translation>鎖定所有女優頭像</translation>
+    </message>
+    <message>
+        <source>所有女优头像已锁定，本次新增 %1 人</source>
+        <translation>所有女優頭像已鎖定，本次新增 %1 人</translation>
+    </message>
+    <message>
+        <source>锁定头像</source>
+        <translation>鎖定頭像</translation>
+    </message>
+    <message>
+        <source>提交锁定后，采集时跳过头像，仍可手动更换</source>
+        <translation>提交鎖定後，擷取時會略過頭像，仍可手動更換</translation>
+    </message>
+    <message>
         <source>无法删除封面文件：%1</source>
         <translation>無法刪除封面檔案：%1</translation>
     </message>
@@ -978,6 +994,10 @@
     <message>
         <source>生日</source>
         <translation>生日</translation>
+    </message>
+    <message>
+        <source>出生地</source>
+        <translation>出生地</translation>
     </message>
     <message>
         <source>出道日期</source>
@@ -4346,6 +4366,34 @@
     <message>
         <source>按资料中记录的罩杯统计占比</source>
         <translation>按資料中記錄的罩杯統計佔比</translation>
+    </message>
+    <message>
+        <source>出身地分布</source>
+        <translation>出身地分布</translation>
+    </message>
+    <message>
+        <source>公共数据库 · 按日本都道府县统计女优</source>
+        <translation>公共資料庫 · 按日本都道府縣統計女優</translation>
+    </message>
+    <message>
+        <source>地图资源加载失败</source>
+        <translation>地圖資源載入失敗</translation>
+    </message>
+    <message>
+        <source>已定位 %1 / %2 人 · 未填写 %3 · 其他或未识别 %4</source>
+        <translation>已定位 %1 / %2 人 · 未填寫 %3 · 其他或無法識別 %4</translation>
+    </message>
+    <message>
+        <source>%1 · %2 人</source>
+        <translation>%1 · %2 人</translation>
+    </message>
+    <message>
+        <source>冲绳插图</source>
+        <translation>沖繩插圖</translation>
+    </message>
+    <message>
+        <source>%1 人</source>
+        <translation>%1 人</translation>
     </message>
     <message>
         <source>导演排名</source>

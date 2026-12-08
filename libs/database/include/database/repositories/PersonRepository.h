@@ -17,6 +17,13 @@ struct PersonRedirectResult
     QString targetImagePath;
 };
 
+struct PersonUpdateOptions
+{
+    bool crawledAvatar = false;
+    bool updateAvatar = true;
+    bool updateAvatarLock = true;
+};
+
 class PersonRepository final
 {
 public:
@@ -39,7 +46,10 @@ public:
     [[nodiscard]] QStringList cupOptions() const;
     [[nodiscard]] std::optional<PersonDetails> findDetails(PersonKind kind, qint64 personId,
                                                            QString *errorMessage = nullptr) const;
-    bool updateDetails(const PersonDetails &details, QString *errorMessage = nullptr);
+    [[nodiscard]] std::optional<qint64> lockAllActressAvatars(QString *errorMessage = nullptr);
+    [[nodiscard]] bool allowsCrawledAvatar(PersonKind kind, qint64 personId) const;
+    bool updateDetails(const PersonDetails &details, QString *errorMessage = nullptr,
+                       PersonUpdateOptions options = {});
     bool deletePerson(PersonKind kind, qint64 personId, QString *errorMessage = nullptr);
     std::optional<PersonRedirectResult> redirectPerson(PersonKind kind, qint64 sourceId, qint64 targetId,
                                                       QString *errorMessage = nullptr,

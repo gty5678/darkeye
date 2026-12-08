@@ -26,6 +26,7 @@
 #include <QTextBrowser>
 #include <QTimer>
 #include <QToolButton>
+#include <QTreeWidget>
 #include <QUrl>
 #include <QtTest>
 
@@ -35,6 +36,7 @@ class AvPageTest final : public QObject
 
 private slots:
     void buildsDocumentTreeAndRendersMarkdown();
+    void navigatesAndCollapsesDocumentOutline();
     void editsAndCreatesLocalHelpInInterfaceLanguage();
     void rendersHelpScreenshotsFromSharedAssets();
     void editsAndAutomaticallySavesMarkdown();
@@ -44,6 +46,65 @@ private slots:
     void followsDarkeyeThemeWhileEditing();
     void scrollsInsideChamferedDocumentPanel();
 };
+
+void AvPageTest::navigatesAndCollapsesDocumentOutline()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QFile file(directory.filePath(QStringLiteral("outline.md")));
+    const QString source = QStringLiteral("# Start\n\n```md\n# Hidden\n```\n\n")
+        + QStringLiteral("Paragraph.\n\n").repeated(40)
+        + QStringLiteral("### Details ###\n\nTail\n\n# Start\n\nEnd");
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    QCOMPARE(file.write(source.toUtf8()), source.toUtf8().size());
+    file.close();
+
+    darkeye::AvPage page(directory.path());
+    page.initialize();
+    page.resize(960, 560);
+    page.show();
+    auto *files = page.findChild<mdedit::ProjectFileTree *>();
+    auto *editor = page.findChild<MarkdownEditorWidget *>();
+    auto *outline = page.findChild<QTreeWidget *>(QStringLiteral("markdownOutline"));
+    auto *toggle = page.findChild<QToolButton *>(QStringLiteral("markdownOutlineToggle"));
+    auto *live = page.findChild<QTextBrowser *>(QStringLiteral("markdownPreview"));
+    QVERIFY(files && editor && outline && toggle && live);
+    QTRY_VERIFY(files->fileModel()->index(file.fileName()).isValid());
+    files->clicked(files->fileModel()->index(file.fileName()));
+
+    QCOMPARE(outline->topLevelItemCount(), 2);
+    auto *start = outline->topLevelItem(0);
+    QCOMPARE(start->childCount(), 1);
+    QCOMPARE(start->child(0)->text(0), QStringLiteral("Details"));
+    QVERIFY(start->isExpanded());
+
+    QTest::mouseClick(outline->viewport(), Qt::LeftButton, Qt::NoModifier,
+                      outline->visualItemRect(start->child(0)).center());
+    QVERIFY(live->textCursor().block().text().contains(QStringLiteral("Details")));
+    QVERIFY(live->verticalScrollBar()->value() > 0);
+    QVERIFY(live->viewport()->rect().contains(live->cursorRect().center()));
+    QVERIFY(!editor->document()->isModified());
+
+    start->setExpanded(false);
+    toggle->click();
+    QVERIFY(!outline->isVisible());
+    toggle->click();
+    QVERIFY(outline->isVisible());
+    QVERIFY(!start->isExpanded());
+
+    editor->setLiveMode(false);
+    editor->replaceSource(0, 0, QStringLiteral("Intro\n\n"), 0, 0);
+    const int secondHeading = editor->markdown().lastIndexOf(QStringLiteral("# Start"));
+    QTest::mouseClick(outline->viewport(), Qt::LeftButton, Qt::NoModifier,
+                      outline->visualItemRect(outline->topLevelItem(1)).center());
+    QCOMPARE(editor->selection().second, secondHeading);
+
+    const auto oldLabel = QStringLiteral("Details");
+    const int detail = editor->markdown().indexOf(oldLabel);
+    editor->replaceSource(detail, detail + oldLabel.size(), QStringLiteral("Updated"), detail, detail);
+    QTRY_COMPARE(outline->topLevelItem(0)->child(0)->text(0), QStringLiteral("Updated"));
+    QVERIFY(!outline->topLevelItem(0)->isExpanded());
+}
 
 void AvPageTest::rendersCommonMarkReferenceImages()
 {

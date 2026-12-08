@@ -7,31 +7,7 @@
 void LiveEditor::updateHeadingSections(const QList<Span> &spans){
     if(headingSource==source)return;
     headingSource=source;
-    headingSections.clear();
-    static const QRegularExpression heading(R"(^ {0,3}(#{1,6})(?:[\t ]+|$))");
-    QList<int> open;
-    QList<Span> atomic;
-    for(const auto &span:spans)
-        if(span.fenced||span.kind==SpanKind::DisplayMath)atomic.append(span);
-    auto span=atomic.cbegin();
-    for(int start=0;start<source.size();){
-        const int newline=source.indexOf('\n',start);
-        const int end=newline<0?int(source.size()):newline;
-        const int body=newline<0?end:end+1;
-        while(span!=atomic.cend()&&span->start+span->length<=start)++span;
-        const bool protectedLine=span!=atomic.cend()&&span->start<body&&
-            (span->start<start||span->start+span->length>end);
-        const auto match=heading.matchView(QStringView(source).mid(start,end-start));
-        if(!protectedLine&&match.hasMatch()&&
-           (match.capturedStart(1)==0||!enclosingListIndent(source,start,match.capturedStart(1)))){
-            const int level=match.capturedLength(1);
-            while(!open.isEmpty()&&headingSections[open.last()].level>=level)
-                headingSections[open.takeLast()].end=start;
-            open.append(headingSections.size());
-            headingSections.append({start,body,int(source.size()),level});
-        }
-        start=body;
-    }
+    headingSections = scanHeadingSections(source, spans);
     QSet<int> available;
     for(const auto &section:headingSections)
         if(section.level<=4&&section.body<section.end)available.insert(section.start);

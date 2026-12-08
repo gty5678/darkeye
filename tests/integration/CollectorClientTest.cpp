@@ -5,8 +5,12 @@
 #include "database/SchemaManager.h"
 #include "database/SqliteConnection.h"
 #include "database/repositories/PersonRepository.h"
+#include "services/ActressSyncService.h"
 #include "services/TopActressSyncService.h"
 
+#include <QBuffer>
+#include <QDir>
+#include <QImage>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -16,6 +20,7 @@
 #include <QTemporaryDir>
 #include <QUrlQuery>
 #include <QtTest>
+#include <functional>
 
 namespace
 {
@@ -36,6 +41,8 @@ public:
                                 m_request += socket->readAll();
                                 if (!m_request.contains("\r\n\r\n"))
                                     return;
+                                if (beforeReply)
+                                    beforeReply();
                                 const QByteArray reason = m_status == 200
                                                               ? QByteArrayLiteral("OK")
                                                               : QByteArrayLiteral("Error");
@@ -64,6 +71,8 @@ public:
         return m_request.left(m_request.indexOf("\r\n"));
     }
 
+    std::function<void()> beforeReply;
+
 private:
     QTcpServer m_server;
     QByteArray m_responseBody;
@@ -86,6 +95,9 @@ private slots:
     void encodesActressPathAndQuery();
     void exposesHttpDetailError();
     void keepsWorkFieldsAliveAfterSynchronousCompletion();
+    void syncsActressBirthplace();
+    void respectsActressAvatarLock_data();
+    void respectsActressAvatarLock();
     void syncsOnlyFirstFiftyPopularActresses();
 };
 
@@ -147,6 +159,123 @@ void CollectorClientTest::keepsWorkFieldsAliveAfterSynchronousCompletion()
             });
     scheduler.enqueue({serial}, true, {field}, true);
     QTRY_VERIFY(received);
+}
+
+void CollectorClientTest::syncsActressBirthplace()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    darkeye::SqliteConnection connection;
+    QVERIFY(connection.open(directory.filePath(QStringLiteral("public.db")), false));
+    QVERIFY(darkeye::SchemaManager::initializeEmptyDatabase(connection, darkeye::DatabaseKind::Public));
+    darkeye::PersonRepository people(connection.database());
+    const auto id = people.create(darkeye::PersonKind::Actress, {}, QStringLiteral("テスト"));
+    QVERIFY(id);
+
+    const QString key = QStringLiteral("出身地");
+    const QString place = QStringLiteral("東京都");
+    const QList<std::pair<QJsonObject, QString>> cases{
+        {QJsonObject{{key, QStringLiteral(" 東京都 ")}}, place},
+        {QJsonObject{{QStringLiteral("日文名"), QStringLiteral("テスト")}}, place},
+        {QJsonObject{{key, QStringLiteral("")}}, QString()},
+    };
+    for (const auto &[capture, expected] : cases)
+    {
+        FakeCollector server(json({{QStringLiteral("ok"), true}, {QStringLiteral("data"), capture}}));
+        darkeye::ActressSyncService service(connection.database(), server.url(QStringLiteral("/api/v1/actress")));
+        QSignalSpy finished(&service, &darkeye::ActressSyncService::finished);
+        QVERIFY(service.start(*id));
+        QVERIFY(finished.wait(3000));
+        const auto result = finished.first().at(0).value<darkeye::ActressSyncResult>();
+        QVERIFY2(result.succeeded, qPrintable(result.errorMessage));
+        const auto details = people.findDetails(darkeye::PersonKind::Actress, *id);
+        QVERIFY(details);
+        QCOMPARE(details->birthplace, expected);
+    }
+}
+
+void CollectorClientTest::respectsActressAvatarLock_data()
+{
+    QTest::addColumn<bool>("lockedBeforeSync");
+    QTest::addColumn<bool>("lockedWhileDownloading");
+    QTest::newRow("unlocked") << false << false;
+    QTest::newRow("already locked") << true << false;
+    QTest::newRow("locked during download") << false << true;
+}
+
+void CollectorClientTest::respectsActressAvatarLock()
+{
+    QFETCH(bool, lockedBeforeSync);
+    QFETCH(bool, lockedWhileDownloading);
+    using namespace darkeye;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    SqliteConnection connection;
+    QVERIFY(connection.open(directory.filePath(QStringLiteral("public.db")), false));
+    QVERIFY(SchemaManager::initializeEmptyDatabase(connection, DatabaseKind::Public));
+    PersonRepository people(connection.database());
+    const auto id = people.create(PersonKind::Actress, {}, QStringLiteral("テスト"));
+    QVERIFY(id);
+    auto details = people.findDetails(PersonKind::Actress, *id);
+    QVERIFY(details);
+    details->avatarLocked = lockedBeforeSync;
+    details->imagePath = QStringLiteral("%1-テスト.jpg").arg(*id);
+    QVERIFY(people.updateDetails(*details));
+
+    const QString avatarDirectory = directory.filePath(QStringLiteral("avatars"));
+    QVERIFY(QDir().mkpath(avatarDirectory));
+    QImage original(8, 8, QImage::Format_RGB32);
+    original.fill(Qt::red);
+    const QString originalPath = QDir(avatarDirectory).filePath(details->imagePath);
+    QVERIFY(original.save(originalPath));
+    const QImage savedOriginal(originalPath);
+
+    QBuffer replacementBytes;
+    QVERIFY(replacementBytes.open(QIODevice::WriteOnly));
+    QImage replacement(8, 8, QImage::Format_RGB32);
+    replacement.fill(Qt::blue);
+    QVERIFY(replacement.save(&replacementBytes, "PNG"));
+    FakeCollector images(json({{QStringLiteral("success"), true},
+                               {QStringLiteral("image"), QString::fromLatin1(replacementBytes.data().toBase64())}}));
+    if (lockedWhileDownloading)
+    {
+        images.beforeReply = [&] {
+            auto current = people.findDetails(PersonKind::Actress, *id);
+            QVERIFY(current);
+            current->avatarLocked = true;
+            QVERIFY(people.updateDetails(*current));
+        };
+    }
+    const QJsonObject capture{{QStringLiteral("日文名"), QStringLiteral("テスト")},
+                              {QStringLiteral("身高"), 165},
+                              {QStringLiteral("头像地址"), QStringLiteral("https://example.com/avatar.jpg")}};
+    FakeCollector collector(json({{QStringLiteral("ok"), true}, {QStringLiteral("data"), capture}}));
+    ActressSyncService service(connection.database(), collector.url(QStringLiteral("/actress")),
+                               avatarDirectory, images.url(QStringLiteral("/image")));
+    QSignalSpy finished(&service, &ActressSyncService::finished);
+    QVERIFY(service.start(*id));
+    QVERIFY(finished.wait(3000));
+    const auto result = finished.first().at(0).value<ActressSyncResult>();
+    QVERIFY2(result.succeeded && result.errorMessage.isEmpty(), qPrintable(result.errorMessage));
+    const auto saved = people.findDetails(PersonKind::Actress, *id);
+    QVERIFY(saved);
+    QCOMPARE(saved->height.value_or(0), 165);
+    QCOMPARE(images.requestLine().isEmpty(), lockedBeforeSync);
+    QCOMPARE(QImage(originalPath), savedOriginal);
+    if (lockedBeforeSync || lockedWhileDownloading)
+    {
+        QVERIFY(saved->avatarLocked);
+        QCOMPARE(saved->imagePath, details->imagePath);
+        QCOMPARE(QDir(avatarDirectory).entryList(QDir::Files).size(), 1);
+    }
+    else
+    {
+        QVERIFY(!saved->avatarLocked);
+        QVERIFY(saved->imagePath != details->imagePath);
+        const QImage downloaded(QDir(avatarDirectory).filePath(saved->imagePath));
+        QVERIFY(!downloaded.isNull());
+        QVERIFY(downloaded.pixelColor(0, 0).blue() > 230);
+    }
 }
 
 void CollectorClientTest::syncsOnlyFirstFiftyPopularActresses()

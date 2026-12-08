@@ -31,12 +31,15 @@ QStringList cleanCrawledPersonNames(const QJsonArray &names)
         QStringLiteral(R"(\A%1+|%1+\z)")
             .arg(QStringLiteral(R"((?:\s|[xXｘＸ×✕✖✗✘❌❎╳⨯☓][\x{FE0E}\x{FE0F}]?))")),
         QRegularExpression::UseUnicodePropertiesOption);
+    static const QRegularExpression ageOnly(
+        QStringLiteral(R"(\A\p{Nd}+\s*[歳才岁歲]\z)"),
+        QRegularExpression::UseUnicodePropertiesOption);
     QStringList result;
     for (const QJsonValue &value : names)
     {
         QString name = value.toString();
         name.remove(edgeMarks);
-        if (!name.isEmpty() && !result.contains(name))
+        if (!name.isEmpty() && !ageOnly.match(name).hasMatch() && !result.contains(name))
             result.append(name);
     }
     return result;

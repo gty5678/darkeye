@@ -6,6 +6,7 @@
 #include <QPointer>
 
 class Highlighter;
+class QTreeWidget;
 
 // A complete editor surface with host-controlled document opening and saving.
 class MarkdownEditorWidget : public QWidget {
@@ -17,6 +18,9 @@ class MarkdownEditorWidget : public QWidget {
     QAction *previewAction;
     QList<QAction *> commands;
     QTimer timer;
+    QTimer outlineTimer;
+    QTreeWidget *outline=nullptr;
+    void refreshOutline();
     QUrl baseUrl;
     QString projectRoot;
     QString indexedDirectory;
@@ -49,6 +53,7 @@ public:
     QTextDocument *document() const;
     void setBaseUrl(const QUrl &url);
     void setThemePalette(const QPalette &palette);
+    void enableOutline();
     void setProjectRoot(const QString &root);
     QStringList wikiLinkCandidates(const QString &target) const;
     bool registerWikiLinkProvider(const QString &prefix,WikiLinkProvider provider);

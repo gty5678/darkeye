@@ -216,6 +216,7 @@ void SchemaManagerTest::migratesPublicV2AndRestoresLegacyBackup()
     QString error;
     QVERIFY2(connection.open(path, false, &error), qPrintable(error));
     QCOMPARE(connection.schemaVersion(), QStringLiteral("2"));
+    QVERIFY(SchemaManager::needsPersonAvatarLockUpgrade(connection));
     QVERIFY(SchemaManager::needsActressBirthplaceUpgrade(connection));
     QVERIFY(SchemaManager::needsTagLanguageUpgrade(connection));
     QVERIFY(SchemaManager::needsTagTypeLanguageUpgrade(connection));
@@ -278,6 +279,14 @@ void SchemaManagerTest::migratesPublicV2AndRestoresLegacyBackup()
     QVERIFY2(SchemaManager::migrateToCurrent(connection, DatabaseKind::Public, &error), qPrintable(error));
     verifyLegacyCover();
     QCOMPARE(connection.schemaVersion(), QStringLiteral("3"));
+    QVERIFY(!SchemaManager::needsPersonAvatarLockUpgrade(connection));
+    for (const QString &table : {QStringLiteral("actor"), QStringLiteral("actress")}) {
+        QSqlQuery avatars(connection.database());
+        QVERIFY(avatars.exec(QStringLiteral("SELECT DISTINCT avatar_locked FROM %1").arg(table)));
+        QVERIFY(avatars.next());
+        QCOMPARE(avatars.value(0).toInt(), 0);
+        QVERIFY(!avatars.next());
+    }
     QVERIFY(!SchemaManager::needsActressBirthplaceUpgrade(connection));
     QSqlQuery actress(connection.database());
     QVERIFY(actress.exec(QStringLiteral("SELECT birthplace FROM actress WHERE actress_id=1")));
@@ -386,9 +395,10 @@ void SchemaManagerTest::migratesPublicV2AndRestoresLegacyBackup()
     const auto restored = darkeye::DatabaseMaintenanceService::restoreBackup(connection.database(), fixture);
     QVERIFY2(restored.succeeded, qPrintable(restored.message));
     verifyLegacyCover();
-    QVERIFY(actress.exec(QStringLiteral("SELECT birthplace FROM actress WHERE actress_id=1")));
+    QVERIFY(actress.exec(QStringLiteral("SELECT birthplace, avatar_locked FROM actress WHERE actress_id=1")));
     QVERIFY(actress.next());
     QVERIFY(actress.value(0).isNull());
+    QCOMPARE(actress.value(1).toInt(), 0);
     actress.finish();
     QVERIFY(externalIds.exec(selectExternalIds));
     QVERIFY(externalIds.next());
@@ -541,6 +551,16 @@ void SchemaManagerTest::completesPartiallyUpgradedPublicV3()
     QVERIFY(query.exec(QStringLiteral("SELECT name_language FROM tag WHERE tag_id=1")));
     QVERIFY(query.next());
     QCOMPARE(query.value(0).toString(), QStringLiteral("ja"));
+    query.finish();
+
+    QVERIFY(query.exec(QStringLiteral("ALTER TABLE actress DROP COLUMN avatar_locked")));
+    QVERIFY(query.exec(QStringLiteral("UPDATE actor SET avatar_locked=1")));
+    QVERIFY(SchemaManager::needsPersonAvatarLockUpgrade(connection));
+    QVERIFY2(SchemaManager::migrateToCurrent(connection, DatabaseKind::Public, &error), qPrintable(error));
+    QVERIFY(!SchemaManager::needsPersonAvatarLockUpgrade(connection));
+    QVERIFY(query.exec(QStringLiteral("SELECT avatar_locked FROM actor LIMIT 1")));
+    QVERIFY(query.next());
+    QCOMPARE(query.value(0).toInt(), 1);
     query.finish();
 
     QVERIFY(query.exec(QStringLiteral("ALTER TABLE actress DROP COLUMN birthplace")));

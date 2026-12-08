@@ -18,6 +18,15 @@ QUrl normalizedWebLink(const QUrl &url){
     return url;
 }
 
+bool isRelativeMarkdownLink(const QUrl &url)
+{
+    if (!url.isRelative() || !url.authority().isEmpty() || url.path().startsWith(u'/'))
+        return false;
+    const QString path = url.path();
+    return path.endsWith(QStringLiteral(".md"), Qt::CaseInsensitive)
+        || path.endsWith(QStringLiteral(".markdown"), Qt::CaseInsensitive);
+}
+
 // Color source syntax without turning editable text into clickable anchors.
 QList<InlineEditingStyle> linkEditingStyles(const QString &source, const std::optional<QPalette> &theme){
     QList<InlineEditingStyle> styles;
@@ -369,7 +378,52 @@ static QString normalizeFileLinkSeparators(QString source){
     return source;
 }
 
-int renderMarkdown(QTextDocument *document,const QString &source,[[maybe_unused]] QStringList &errors,bool live, const std::optional<QPalette> &theme){
+QString markdownReferenceDefinitions(const QString &source){
+    // Locate candidate labels, then let Qt resolve them against the original
+    // document, where code blocks, containers and duplicate definitions matter.
+    static const QRegularExpression candidate(R"(\[((?:\\[^\n]|[^\[\]\\]){1,999})\]:)");
+    QStringList labels;
+    QSet<QString> seen;
+    QString probes;
+    const QString marker="MdEditRef"+QUuid::createUuid().toString(QUuid::Id128);
+    auto matches=candidate.globalMatch(source);
+    while(matches.hasNext()){
+        const QString label=matches.next().captured(1);
+        if(label.trimmed().isEmpty()||seen.contains(label))continue;
+        seen.insert(label);
+        probes+="!["+marker+QString::number(labels.size())+"]["+label+"]\n\n";
+        labels.append(label);
+    }
+    if(labels.isEmpty())return {};
+
+    QTextDocument parsed;
+    parsed.setLayoutEnabled(false);
+    parsed.setMarkdown(probes+source);
+    const auto escape=[](QString value){
+        return value.replace('&',"&amp;").replace('\\',"&#92;").replace('<',"&lt;")
+            .replace('>',"&gt;").replace('"',"&quot;").replace('\n',"&#10;");
+    };
+    QStringList definitions(labels.size());
+    for(auto block=parsed.begin();block.isValid();block=block.next()){
+        for(auto fragment=block.begin();!fragment.atEnd();++fragment){
+            const auto image=fragment.fragment().charFormat().toImageFormat();
+            if(!image.isValid())continue;
+            const QString alt=image.stringProperty(QTextFormat::ImageAltText);
+            if(!alt.startsWith(marker))continue;
+            bool valid=false;
+            const int index=QStringView(alt).sliced(marker.size()).toInt(&valid);
+            if(!valid||index<0||index>=labels.size())continue;
+            QString definition='['+labels[index]+"]: <"+escape(image.name())+'>';
+            const QString title=image.stringProperty(QTextFormat::ImageTitle);
+            if(!title.isEmpty())definition+=" \""+escape(title)+'"';
+            definitions[index]=definition+'\n';
+        }
+    }
+    const QString joined=definitions.join(QString());
+    return joined.isEmpty()?joined:joined+'\n';
+}
+
+int renderMarkdown(QTextDocument *document,const QString &source,[[maybe_unused]] QStringList &errors,bool live, const std::optional<QPalette> &theme,const QString &referenceDefinitions){
     document->setIndentWidth(24);
     auto *layout=document->documentLayout();
     if(!live&&!dynamic_cast<FormulaImageHandler *>(layout->handlerForObject(QTextFormat::ImageObject)))
@@ -389,7 +443,7 @@ int renderMarkdown(QTextDocument *document,const QString &source,[[maybe_unused]
         markers.append({begin,end});
     }
     marked=normalizeEscapedWebSchemes(normalizeFileLinkSeparators(marked));
-    document->setMarkdown(preserveLineBreaks(protectMath(markdownWithoutSetext(expandWikiLinks(marked)),math)));
+    document->setMarkdown(referenceDefinitions+preserveLineBreaks(protectMath(markdownWithoutSetext(expandWikiLinks(marked)),math)));
     restoreImageLinks(document,source);
     for(const auto &marker:markers){
         auto begin=document->find(marker.first),end=document->find(marker.second);

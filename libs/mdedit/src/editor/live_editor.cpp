@@ -168,7 +168,18 @@ void LiveEditor::updateResourceWindow(){
             const auto first=document()->findBlock(region.start),last=document()->findBlock(region.end);
             if(layout->blockBoundingRect(last).bottom()<top||layout->blockBoundingRect(first).top()>bottom)continue;
             const auto text=source.mid(region.sourceStart,region.sourceEnd-region.sourceStart);
-            const auto referenced=mdedit::ResourceManager::referencedUrls(text,document()->baseUrl());
+            auto referenced=mdedit::ResourceManager::referencedUrls(text,document()->baseUrl());
+            if(!referenceDefinitions.isEmpty()&&text.contains("![")){
+                for(auto block=first;block.isValid()&&block.position()<=last.position();block=block.next()){
+                    for(auto it=block.begin();!it.atEnd();++it){
+                        const auto image=it.fragment().charFormat().toImageFormat();
+                        if(!image.isValid())continue;
+                        const QUrl url(image.name());
+                        if(url.isRelative()||url.isLocalFile()||url.scheme()=="http"||url.scheme()=="https")
+                            referenced.insert(document()->baseUrl().resolved(url));
+                    }
+                }
+            }
             if(!referenced.isEmpty())texts.insert(text.trimmed());
             urls.unite(referenced);
         }

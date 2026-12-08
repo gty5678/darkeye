@@ -27,6 +27,7 @@
 #include "settings/Paths.h"
 #include "settings/Settings.h"
 #include "utils/MediaUtils.h"
+#include "utils/TextUtils.h"
 #include "domain/SerialNumber.h"
 #include "database/SqliteConnection.h"
 #include "services/WorkCoverStorage.h"
@@ -1492,12 +1493,16 @@ void AddWorkTabPage3::applyCrawledData(const QString &serialNumber, const QJsonO
     QList<qint64> createdActressIds;
     QList<qint64> createdActorIds;
     const QList<qint64> actressIds = wants(QStringLiteral("actress"))
-        ? ensurePeople(PersonKind::Actress, jsonStrings(QStringLiteral("actress_list")),
-                       createdActressIds)
+        ? ensurePeople(
+            PersonKind::Actress,
+            utils::cleanCrawledPersonNames(payload.value(QStringLiteral("actress_list")).toArray()),
+            createdActressIds)
         : QList<qint64>{};
     const QList<qint64> actorIds = wants(QStringLiteral("actor"))
-        ? ensurePeople(PersonKind::Actor, jsonStrings(QStringLiteral("actor_list")),
-                       createdActorIds)
+        ? ensurePeople(
+            PersonKind::Actor,
+            utils::cleanCrawledPersonNames(payload.value(QStringLiteral("actor_list")).toArray()),
+            createdActorIds)
         : QList<qint64>{};
 
     QList<qint64> tagIds;

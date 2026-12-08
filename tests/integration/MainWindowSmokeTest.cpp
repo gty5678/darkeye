@@ -3779,6 +3779,8 @@ void MainWindowSmokeTest::navigationBarOpensPages()
     auto *settingsButton = buttons.value(QStringLiteral("open_settings"));
     QVERIFY(help && settingsButton && help->isVisible() && settingsButton->isVisible());
     QVERIFY(help->mapTo(bar, QPoint()).y() < settingsButton->mapTo(bar, QPoint()).y());
+    QTest::mouseClick(help, Qt::LeftButton);
+    QTRY_COMPARE(workspace->activePane()->currentContentId(), QStringLiteral("help"));
 }
 
 void MainWindowSmokeTest::navigationBarSettingsRememberVisibility()

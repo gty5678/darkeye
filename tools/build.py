@@ -128,7 +128,7 @@ def build_project(configuration="Release", run_tests=False, dry_run=False, clean
         if not skip_build and not env.get("CMAKE_TOOLCHAIN_FILE"):
             toolchain = Path(env.get("VCPKG_ROOT", "/")) / "scripts/buildsystems/vcpkg.cmake"
             if not toolchain.is_file():
-                raise RuntimeError("找不到 vcpkg：请设置 VCPKG_ROOT 为 vcpkg 根目录，或设置 CMAKE_TOOLCHAIN_FILE。详见 docs/macos-packaging.md。")
+                raise RuntimeError("找不到 vcpkg：请设置 VCPKG_ROOT 为 vcpkg 根目录，或设置 CMAKE_TOOLCHAIN_FILE。详见 docs/zh/macos-packaging.md。")
 
     if system == "windows":
         root = visual_studio_root(env)

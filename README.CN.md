@@ -79,7 +79,7 @@
 - **macOS ARM64 安装版（Apple Silicon）**：打开 `.dmg`，将 `Darkeye.app` 拖入 `Applications`，然后打开 `/Applications/Darkeye.app`。
 - **macOS ARM64 便携版（Apple Silicon）**：完整解压 `.zip` 便携包，将整个 `DarkEye` 文件夹放在可写位置，再打开其中的 `Darkeye.app`。
 
-安装与数据迁移详情见 [Windows 打包说明](docs/windows-packaging.md) 和 [macOS 打包说明](docs/macos-packaging.md)。
+安装与数据迁移详情见 [Windows 打包说明](docs/zh/windows-packaging.md) 和 [macOS 打包说明](docs/zh/macos-packaging.md)。
 
 ### 桥接器与浏览器扩展安装
 
@@ -161,7 +161,7 @@
 
 ## 隐私与数据
 
-- **数据与联网**：便携模式数据由 `portable.ini` 指定：Windows 便携包使用根目录共享的 `data/`，macOS 便携包使用 `.app` 外的 `data/`。安装版使用系统用户数据目录，实际路径可在软件设置中查看。迁移便携版时请保留数据目录与 `portable.ini`；详情见 [Windows 发布说明](docs/windows-packaging.md) 和 [macOS 使用与打包说明](docs/macos-packaging.md)。不会主动向第三方上传你的本地资料；联网主要来自刮削与资源拉取，以及可选的更新下载（Cloudflare R2）、翻译（Google 或你自配的 LLM API）等。第三方服务由用户自主启用并自行承担合规责任。
+- **数据与联网**：便携模式数据由 `portable.ini` 指定：Windows 便携包使用根目录共享的 `data/`，macOS 便携包使用 `.app` 外的 `data/`。安装版使用系统用户数据目录，实际路径可在软件设置中查看。迁移便携版时请保留数据目录与 `portable.ini`；详情见 [Windows 发布说明](docs/zh/windows-packaging.md) 和 [macOS 使用与打包说明](docs/zh/macos-packaging.md)。不会主动向第三方上传你的本地资料；联网主要来自刮削与资源拉取，以及可选的更新下载（Cloudflare R2）、翻译（Google 或你自配的 LLM API）等。第三方服务由用户自主启用并自行承担合规责任。
 
 
 ---
@@ -224,9 +224,9 @@
 若想开发，请先阅读下面的文档将软件运行起来。
 👉 [开发文档](https://gty5678.github.io/darkeye/development/)
 
-Windows x64 安装版与便携版的生成步骤见 [Windows 打包与发布](docs/windows-packaging.md)。
+Windows x64 安装版与便携版的生成步骤见 [Windows 打包与发布](docs/zh/windows-packaging.md)。
 
-macOS（Apple Silicon）需要安装的工具、Qt/vcpkg 配置、编译与启动命令，以及便携 ZIP 和安装 PKG 的生成步骤见 [macOS 安装依赖、编译、运行与打包](docs/macos-packaging.md)。已有本机环境可直接使用文档第 0 节的命令。
+macOS（Apple Silicon）需要安装的工具、Qt/vcpkg 配置、编译与启动命令，以及便携 ZIP 和安装 PKG 的生成步骤见 [macOS 安装依赖、编译、运行与打包](docs/zh/macos-packaging.md)。已有本机环境可直接使用文档第 0 节的命令。
 
 ---
 

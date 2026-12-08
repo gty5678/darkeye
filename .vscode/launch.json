@@ -10,6 +10,7 @@
       "args": [
         "--config-dir", "${workspaceFolder}/config",
         "--avwiki-dir", "${workspaceFolder}/avwiki",
+        "--docs-dir", "${workspaceFolder}/docs",
         "--data-dir", "${workspaceFolder}/data"
       ],
       "preLaunchTask": "Darkeye: build MSVC Debug",
@@ -24,6 +25,7 @@
       "args": [
         "--config-dir", "${workspaceFolder}/config",
         "--avwiki-dir", "${workspaceFolder}/avwiki",
+        "--docs-dir", "${workspaceFolder}/docs",
         "--data-dir", "${workspaceFolder}/data"
       ],
       "preLaunchTask": "Darkeye: build MSVC Release",
@@ -48,6 +50,8 @@
         "${workspaceFolder}/config",
         "--avwiki-dir",
         "${workspaceFolder}/avwiki",
+        "--docs-dir",
+        "${workspaceFolder}/docs",
         "--data-dir",
         "${workspaceFolder}/data"
       ],
@@ -65,6 +69,8 @@
         "${workspaceFolder}/config",
         "--avwiki-dir",
         "${workspaceFolder}/avwiki",
+        "--docs-dir",
+        "${workspaceFolder}/docs",
         "--data-dir",
         "${workspaceFolder}/data"
       ],
@@ -78,6 +84,9 @@
       "program": "${workspaceFolder}/build/mdedit-full/MdEdit.app/Contents/MacOS/MdEdit",
       "cwd": "${workspaceFolder}/apps/mdedit",
       "preLaunchTask": "MdEdit: build macOS Release",
+      "preRunCommands": [
+        "command script import \"${workspaceFolder}/.vscode/mdedit_lldb.py\""
+      ],
       "stopOnEntry": false
     },
     {

@@ -150,6 +150,15 @@ void LiveEditor::rebuild(int chosen,int offset,int forcedTarget,bool editTarget)
         const int topSource=topRegion>=0?regions[topRegion].sourceStart:-1;
         const qreal topOffset=topRegion>=0?document()->documentLayout()->blockBoundingRect(document()->findBlock(regions[topRegion].start)).top()-scroll:0;
         const int preferredX=movingVertically?textCursor().verticalMovementX():-1;
+        if(referenceSource!=source){
+            referenceSource=source;
+            QString definitions=source.contains("![")?markdownReferenceDefinitions(source):QString();
+            if(definitions!=referenceDefinitions){
+                referenceDefinitions=std::move(definitions);
+                renderedMarkdown.clear();
+                resourceRenderKeys.clear();
+            }
+        }
         if(renderedFont!=font()||renderedBaseUrl!=document()->baseUrl()){
             renderedMarkdown.clear();
             renderedFont=font();
@@ -507,7 +516,10 @@ void LiveEditor::rebuild(int chosen,int offset,int forcedTarget,bool editTarget)
             const auto item=listItems.constFind(unit.first);
             std::optional<QTextBlockFormat> listItemFormat;
             int bodyOffset=0;
-            auto pieces=inlinePieces(text);
+            // A literal gap in an independently rendered span can contain
+            // an image reference that only resolves in document context.
+            const bool canSplit=referenceDefinitions.isEmpty()||!text.contains("![");
+            auto pieces=canSplit?inlinePieces(text):QList<QPair<int,bool>>{};
             if(item!=listItems.cend()&&!text.contains('\n')){
                 bodyOffset=listMarker().match(text).capturedLength();
                 const QString body=text.mid(bodyOffset);
@@ -518,7 +530,7 @@ void LiveEditor::rebuild(int chosen,int offset,int forcedTarget,bool editTarget)
                 }
                 // Split standard links from their surrounding text so editing
                 // a description leaves the link rendered and clickable.
-                pieces=inlinePieces(body,hasLink);
+                if(canSplit)pieces=inlinePieces(body,hasLink);
                 if(pieces.isEmpty()&&renderedBody->blockCount()==1){
                     if(hasLink)pieces={{int(body.size()),true}};
                     else if(renderedBody->toPlainText()==body)pieces={{int(body.size()),false}};

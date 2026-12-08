@@ -17,7 +17,8 @@ public:
     static bool configureFromArguments(const QStringList &arguments, QString *errorMessage = nullptr);
     /// 指定程序目录；可选的数据目录覆盖用于测试和独立工具。
     explicit Paths(QString applicationDirectory, QString dataDirectoryOverride = {},
-                   QString configDirectoryOverride = {}, QString wikiDirectoryOverride = {});
+                   QString configDirectoryOverride = {}, QString wikiDirectoryOverride = {},
+                   QString documentationDirectoryOverride = {});
     [[nodiscard]] bool isPortable() const;
 
     /// 返回该对象使用的程序根目录。
@@ -27,6 +28,7 @@ public:
     [[nodiscard]] QString cacheDirectory() const;
     [[nodiscard]] QString temporaryDirectory() const;
     [[nodiscard]] QString wikiDirectory() const;
+    [[nodiscard]] QString documentationDirectory() const;
     /// 随程序分发的只读知识库，仅用于首次初始化。
     [[nodiscard]] QString bundledWikiDirectory() const;
     /// 返回固定配置文件及各类 JSON、日志文件路径。
@@ -65,6 +67,7 @@ private:
     QString m_dataDirectoryOverride;
     QString m_configDirectoryOverride;
     QString m_wikiDirectoryOverride;
+    QString m_documentationDirectoryOverride;
 };
 
 } // namespace darkeye::settings

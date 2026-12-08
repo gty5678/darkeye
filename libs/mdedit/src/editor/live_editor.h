@@ -36,6 +36,8 @@ class LiveEditor : public NumberedEditor<QTextBrowser> {
     void updateMarkdown(const QString &text);
     QList<Region> regions;
     QString source;
+    QString referenceSource;
+    QString referenceDefinitions;
     mutable QString numberedSource;
     mutable QList<int> liveLineStarts;
     mutable QList<QPair<int,int>> numberedAtomicRanges;

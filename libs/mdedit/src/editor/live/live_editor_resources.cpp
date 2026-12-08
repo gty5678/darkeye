@@ -22,7 +22,8 @@ QString LiveEditor::clickableAnchorAt(const QPoint &point) const{
         }
         const QString anchor=anchorAt(point);
         const QUrl url=normalizedWebLink(QUrl(anchor));
-        if(url.scheme()=="mdedit-pdf"||url.scheme()=="mdedit-wiki"||url.isLocalFile())return anchor;
+        if(url.scheme()=="mdedit-pdf"||url.scheme()=="mdedit-wiki"||url.isLocalFile()
+           ||isRelativeMarkdownLink(url))return anchor;
         if((url.isRelative()&&anchor.startsWith('#')&&!url.fragment().isEmpty())||
            ((url.scheme()=="http"||url.scheme()=="https")&&url.isValid()&&!url.host().isEmpty()))
             return anchor;

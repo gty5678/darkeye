@@ -8,6 +8,7 @@
 #include <QStandardPaths>
 #include <QSaveFile>
 #include <QTemporaryFile>
+#include <QTemporaryDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
@@ -21,6 +22,7 @@ struct DirectoryOverrides {
     QString data;
     QString config;
     QString wiki;
+    QString docs;
 };
 
 DirectoryOverrides runtimeDirectories;
@@ -57,15 +59,15 @@ bool createNavigationExampleIfMissing(const QString &filePath, const QJsonObject
 bool initializeDirectory(const QString &source, const QString &target, QString *errorMessage)
 {
     if (QFileInfo::exists(target)) return true;
-    const QString staging = target + QStringLiteral(".initializing");
-    if (!QDir().mkpath(staging)) {
-        if (errorMessage) *errorMessage = QStringLiteral("无法创建初始化目录：%1").arg(staging);
+    const QTemporaryDir staging(target + QStringLiteral(".initializing-XXXXXX"));
+    if (!staging.isValid()) {
+        if (errorMessage) *errorMessage = QStringLiteral("无法创建初始化目录：%1").arg(target);
         return false;
     }
     QDirIterator files(source, QDir::Files | QDir::NoSymLinks, QDirIterator::Subdirectories);
     while (files.hasNext()) {
         const QString from = files.next();
-        const QString to = QDir(staging).filePath(QDir(source).relativeFilePath(from));
+        const QString to = staging.filePath(QDir(source).relativeFilePath(from));
         QFile input(from);
         QSaveFile output(to);
         if (!QDir().mkpath(QFileInfo(to).absolutePath()) || !input.open(QIODevice::ReadOnly)
@@ -79,7 +81,7 @@ bool initializeDirectory(const QString &source, const QString &target, QString *
             return false;
         }
     }
-    if (!QDir().rename(staging, target)) {
+    if (!QDir().rename(staging.path(), target) && !QFileInfo(target).isDir()) {
         if (errorMessage) *errorMessage = QStringLiteral("无法完成数据初始化：%1").arg(target);
         return false;
     }
@@ -94,7 +96,7 @@ namespace darkeye::settings
 {
 
 Paths::Paths() : Paths(QCoreApplication::applicationDirPath(), runtimeDirectories.data,
-                       runtimeDirectories.config, runtimeDirectories.wiki)
+                       runtimeDirectories.config, runtimeDirectories.wiki, runtimeDirectories.docs)
 {
 }
 
@@ -104,6 +106,7 @@ bool Paths::configureFromArguments(const QStringList &arguments, QString *errorM
     parser.addOptions({
         {QStringLiteral("config-dir"), QStringLiteral("配置资源目录"), QStringLiteral("directory")},
         {QStringLiteral("avwiki-dir"), QStringLiteral("知识库目录"), QStringLiteral("directory")},
+        {QStringLiteral("docs-dir"), QStringLiteral("帮助文档目录"), QStringLiteral("directory")},
         {QStringLiteral("data-dir"), QStringLiteral("运行数据目录"), QStringLiteral("directory")},
     });
     if (!parser.parse(arguments)) {
@@ -123,19 +126,21 @@ bool Paths::configureFromArguments(const QStringList &arguments, QString *errorM
     };
     if (!read(QStringLiteral("config-dir"), directories.config)
         || !read(QStringLiteral("avwiki-dir"), directories.wiki)
+        || !read(QStringLiteral("docs-dir"), directories.docs)
         || !read(QStringLiteral("data-dir"), directories.data)) return false;
     runtimeDirectories = std::move(directories);
     return true;
 }
 
 Paths::Paths(QString applicationDirectory, QString dataDirectoryOverride,
-             QString configDirectoryOverride, QString wikiDirectoryOverride)
+             QString configDirectoryOverride, QString wikiDirectoryOverride, QString documentationDirectoryOverride)
     : m_applicationDirectory(applicationDirectory.isEmpty()
                                  ? QCoreApplication::applicationDirPath()
                                  : QDir(applicationDirectory).absolutePath()),
       m_dataDirectoryOverride(absoluteOverride(dataDirectoryOverride)),
       m_configDirectoryOverride(absoluteOverride(configDirectoryOverride)),
-      m_wikiDirectoryOverride(absoluteOverride(wikiDirectoryOverride))
+      m_wikiDirectoryOverride(absoluteOverride(wikiDirectoryOverride)),
+      m_documentationDirectoryOverride(absoluteOverride(documentationDirectoryOverride))
 {
 }
 
@@ -232,6 +237,12 @@ QString Paths::dataDirectory() const
 }
 QString Paths::cacheDirectory() const { return QDir(dataDirectory()).filePath(QStringLiteral("cache")); }
 QString Paths::temporaryDirectory() const { return QDir(dataDirectory()).filePath(QStringLiteral("temp")); }
+QString Paths::documentationDirectory() const
+{
+    return m_documentationDirectoryOverride.isEmpty()
+        ? QDir(dataDirectory()).filePath(QStringLiteral("docs")) : m_documentationDirectoryOverride;
+}
+
 QString Paths::wikiDirectory() const
 {
     return m_wikiDirectoryOverride.isEmpty()
@@ -295,6 +306,16 @@ bool Paths::ensureRuntimeDirectories(QString *errorMessage) const
             if (!initializeDirectory(bundledWikiDirectory(), wikiDirectory(), errorMessage)) return false;
         } else if (!QDir().mkpath(wikiDirectory())) {
             if (errorMessage) *errorMessage = QStringLiteral("无法创建知识库目录：%1").arg(wikiDirectory());
+            return false;
+        }
+    }
+
+    const QString bundledDocs = QDir(resourceRootDirectory()).filePath(QStringLiteral("docs"));
+    if (m_documentationDirectoryOverride.isEmpty() && !QFileInfo::exists(documentationDirectory())) {
+        if (QFileInfo(bundledDocs).isDir()) {
+            if (!initializeDirectory(bundledDocs, documentationDirectory(), errorMessage)) return false;
+        } else if (!dataRoot.mkpath(QStringLiteral("docs"))) {
+            if (errorMessage) *errorMessage = QStringLiteral("无法创建帮助文档目录：%1").arg(documentationDirectory());
             return false;
         }
     }

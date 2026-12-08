@@ -4,6 +4,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QRegularExpression>
 
 #include <algorithm>
 
@@ -22,6 +23,23 @@ QJsonDocument readJson(const QString &filePath, QString *errorMessage)
         *errorMessage = error.errorString();
     return error.error == QJsonParseError::NoError ? document : QJsonDocument();
 }
+}
+
+QStringList cleanCrawledPersonNames(const QJsonArray &names)
+{
+    static const QRegularExpression edgeMarks(
+        QStringLiteral(R"(\A%1+|%1+\z)")
+            .arg(QStringLiteral(R"((?:\s|[xXｘＸ×✕✖✗✘❌❎╳⨯☓][\x{FE0E}\x{FE0F}]?))")),
+        QRegularExpression::UseUnicodePropertiesOption);
+    QStringList result;
+    for (const QJsonValue &value : names)
+    {
+        QString name = value.toString();
+        name.remove(edgeMarks);
+        if (!name.isEmpty() && !result.contains(name))
+            result.append(name);
+    }
+    return result;
 }
 
 QVariantMap loadTagMap(const QString &filePath, QString *errorMessage)

@@ -4,8 +4,11 @@
 #include <QStringList>
 #include <QVariantMap>
 
+class QJsonArray;
+
 namespace darkeye::utils {
 
+[[nodiscard]] QStringList cleanCrawledPersonNames(const QJsonArray &names);
 [[nodiscard]] QVariantMap loadTagMap(const QString &filePath,
                                      QString *errorMessage = nullptr);
 /// Returns tag names whose configured keywords occur in text. A key containing

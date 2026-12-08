@@ -6,6 +6,7 @@
 #include "database/SqliteConnection.h"
 
 #include <QFile>
+#include <QJsonArray>
 #include <QSqlQuery>
 #include <QStandardItemModel>
 #include <QTemporaryDir>
@@ -18,6 +19,7 @@ class UtilsCompatibilityTest final : public QObject
 private slots:
     void personDisplayFormatting();
     void mediaScanMatchesPythonContract();
+    void crawledPersonNamesTrimOnlyEdgeMarks();
     void genreExclusionsIgnoreNulls();
     void titleTagMappingMatchesPythonCrawlerContract();
     void csvExportsQuoteFieldsAndPreserveUtf8();
@@ -62,6 +64,25 @@ void UtilsCompatibilityTest::mediaScanMatchesPythonContract()
     QCOMPARE(scan.filesWithoutSerial.size(), 1);
     QVERIFY(std::any_of(scan.filesWithoutSerial.cbegin(), scan.filesWithoutSerial.cend(),
                         [](const auto &entry) { return entry.first == QStringLiteral("holiday"); }));
+}
+
+void UtilsCompatibilityTest::crawledPersonNamesTrimOnlyEdgeMarks()
+{
+    const QJsonArray names{
+        QStringLiteral("　x × 山田 ✖️ Ｘ "),
+        QStringLiteral("山田"),
+        QStringLiteral("ｘX田中❌⨯"),
+        QStringLiteral(" 佐藤 x 鈴木×高橋 "),
+        QStringLiteral(" ✗　╳ ✘ ❎ ✕ ☓ "),
+        QJsonValue(),
+        42,
+    };
+    const QStringList expected{
+        QStringLiteral("山田"),
+        QStringLiteral("田中"),
+        QStringLiteral("佐藤 x 鈴木×高橋"),
+    };
+    QCOMPARE(darkeye::utils::cleanCrawledPersonNames(names), expected);
 }
 
 void UtilsCompatibilityTest::genreExclusionsIgnoreNulls()

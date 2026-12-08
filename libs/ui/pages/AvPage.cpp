@@ -12,12 +12,14 @@
 #include "settings/Paths.h"
 #include "settings/Settings.h"
 #include "ui/layouts/myads/ThemeAdapter.h"
+#include "utils/Documentation.h"
 
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QFileSystemModel>
+#include <QFileSystemWatcher>
 #include <QImageReader>
 #include <QLabel>
 #include <QPaintEvent>
@@ -31,6 +33,7 @@
 #include <QVBoxLayout>
 
 #include <utility>
+#include <optional>
 
 namespace darkeye
 {
@@ -103,6 +106,17 @@ QString normalizedPath(const QString &path)
     return QDir::cleanPath(QFileInfo(path).absoluteFilePath());
 }
 
+std::optional<QByteArray> readMarkdownFile(const QString &path, QString *error = nullptr)
+{
+    QFile file(path);
+    if (file.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        const QByteArray contents = file.readAll();
+        if (file.error() == QFileDevice::NoError) return contents;
+    }
+    if (error) *error = file.errorString();
+    return std::nullopt;
+}
+
 QIcon wikiProjectIcon(mdedit::ProjectIcon icon, const std::optional<QPalette> &palette)
 {
     using mdedit::ProjectIcon;
@@ -134,6 +148,12 @@ AvPage::AvPage(QString wikiDirectory, ThemeService &themes, QWidget *parent)
     : AvPage(std::move(wikiDirectory), parent)
 {
     m_themes = &themes;
+}
+
+AvPage::AvPage(QString directory, ThemeService &themes, Mode mode, QWidget *parent)
+    : AvPage(std::move(directory), themes, parent)
+{
+    m_mode = mode;
 }
 
 AvPage::AvPage(QString wikiDirectory, ThemeService &themes, QSqlDatabase database, QWidget *parent)
@@ -237,6 +257,7 @@ void AvPage::paintEvent(QPaintEvent *event)
 
 void AvPage::lazyLoad()
 {
+    const bool help = m_mode == Mode::Help;
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
 
@@ -303,6 +324,7 @@ void AvPage::lazyLoad()
         m_currentPath = mdedit::relocatedPath(m_currentPath, source, destination);
         if (!m_imagePreview->hasImage())
             m_editor->setBaseUrl(QUrl::fromLocalFile(QFileInfo(m_currentPath).absolutePath() + '/'));
+        watchOpenDocument();
         m_tree->selectFile(m_currentPath);
     });
     connect(m_editor, &MarkdownEditorWidget::fileLinkActivated, this, &AvPage::openDocument);
@@ -324,6 +346,9 @@ void AvPage::lazyLoad()
     m_saveTimer->setSingleShot(true);
     connect(m_saveTimer, &QTimer::timeout, this, &AvPage::autoSave);
     connect(QCoreApplication::instance(), &QCoreApplication::aboutToQuit, this, &AvPage::autoSave);
+    m_documentWatcher = new QFileSystemWatcher(this);
+    connect(m_documentWatcher, &QFileSystemWatcher::fileChanged, this, &AvPage::refreshOpenDocument);
+    connect(m_documentWatcher, &QFileSystemWatcher::directoryChanged, this, &AvPage::refreshOpenDocument);
 
     m_wikiDirectory = resolveWikiDirectory();
     m_editor->setProjectRoot(m_wikiDirectory);
@@ -333,11 +358,17 @@ void AvPage::lazyLoad()
     m_filesFrame->setVisible(exists);
     m_emptyMessage->setTextFormat(Qt::PlainText);
     m_emptyMessage->setText(exists ? QCoreApplication::translate("Darkeye", "请选择文档或图片")
-                                  : QCoreApplication::translate("Darkeye", "未找到知识库目录：%1").arg(m_wikiDirectory));
+        : (help ? QCoreApplication::translate("Darkeye", "未找到帮助文档：%1")
+                : QCoreApplication::translate("Darkeye", "未找到知识库目录：%1")).arg(m_wikiDirectory));
     if (m_themes)
     {
         connect(m_themes, &ThemeService::themeChanged, this, &AvPage::applyTheme);
         applyTheme();
+    }
+    if (help && exists) {
+        const QDir docs(m_wikiDirectory);
+        const QString startPage = docs.filePath(utils::documentationLocale() + QStringLiteral("/usage.md"));
+        openDocument(QFileInfo::exists(startPage) ? startPage : docs.filePath(QStringLiteral("zh/usage.md")));
     }
 }
 
@@ -401,7 +432,10 @@ QString AvPage::resolveWikiDirectory() const
 void AvPage::openDocument(const QString &filePath)
 {
     const QString path = normalizedPath(filePath);
-    if (path == m_currentPath && !m_imagePreview->hasImage()) return;
+    if (path == m_currentPath && !m_imagePreview->hasImage()) {
+        refreshOpenDocument();
+        return;
+    }
 
     const QFileInfo file(path);
     const QString suffix = file.suffix();
@@ -418,6 +452,7 @@ void AvPage::openDocument(const QString &filePath)
     m_currentPath = path;
     m_emptyMessage->hide();
     m_imagePreview->setImage({});
+    watchOpenDocument();
     m_editor->show();
     m_tree->selectFile(path);
 }
@@ -449,6 +484,7 @@ void AvPage::openImage(const QString &filePath)
     m_emptyMessage->hide();
     m_editor->hide();
     m_imagePreview->setImage(std::move(image));
+    watchOpenDocument();
     m_tree->selectFile(path);
 }
 
@@ -468,6 +504,8 @@ void AvPage::createDocument(const QString &filePath)
 void AvPage::closeDocument()
 {
     m_currentPath.clear();
+    m_diskContents.clear();
+    watchOpenDocument();
     m_tree->selectFile({});
     m_editor->hide();
     m_imagePreview->setImage({});
@@ -476,25 +514,62 @@ void AvPage::closeDocument()
 
 bool AvPage::loadEditor(const QString &filePath)
 {
-    QFile file(filePath);
-    QByteArray contents;
-    if (file.open(QIODevice::ReadOnly | QIODevice::Text))
-        contents = file.readAll();
-    if (file.error() != QFileDevice::NoError)
+    QString error;
+    const auto contents = readMarkdownFile(filePath, &error);
+    if (!contents)
     {
-        Toast::showError(window(), QCoreApplication::translate("Darkeye", "读取失败：%1").arg(file.errorString()));
+        Toast::showError(window(), QCoreApplication::translate("Darkeye", "读取失败：%1").arg(error));
         return false;
     }
+    displayMarkdown(filePath, *contents);
+    return true;
+}
+
+void AvPage::displayMarkdown(const QString &filePath, const QByteArray &contents)
+{
+    m_diskContents = contents;
     const QSignalBlocker blocker(m_editor);
     m_editor->setMarkdown(QString::fromUtf8(contents),
                           QUrl::fromLocalFile(QFileInfo(filePath).absolutePath() + '/'));
-    return true;
+}
+
+void AvPage::watchOpenDocument()
+{
+    QString file;
+    QString directory;
+    if (!m_currentPath.isEmpty() && !m_imagePreview->hasImage()) {
+        const QFileInfo info(m_currentPath);
+        directory = info.absolutePath();
+        if (info.isFile()) file = m_currentPath;
+    }
+    const auto updateWatch = [this](const QStringList &paths, const QString &wanted) {
+        for (const QString &path : paths)
+            if (path != wanted) m_documentWatcher->removePath(path);
+        if (!wanted.isEmpty() && !paths.contains(wanted)) m_documentWatcher->addPath(wanted);
+    };
+    updateWatch(m_documentWatcher->files(), file);
+    // The parent watch catches replacements made by editors that save atomically.
+    updateWatch(m_documentWatcher->directories(), directory);
+}
+
+void AvPage::refreshOpenDocument()
+{
+    watchOpenDocument();
+    if (m_currentPath.isEmpty() || m_imagePreview->hasImage() || m_editor->document()->isModified()) return;
+    if (!mdedit::pathIsWithin(QFileInfo(m_currentPath).canonicalFilePath(),
+                              QFileInfo(m_wikiDirectory).canonicalFilePath())) return;
+    const auto contents = readMarkdownFile(m_currentPath);
+    if (contents && *contents != m_diskContents) displayMarkdown(m_currentPath, *contents);
 }
 
 bool AvPage::autoSave()
 {
     if (m_currentPath.isEmpty() || m_imagePreview->hasImage() || !m_editor->document()->isModified()) return true;
     m_saveTimer->stop();
+    if (readMarkdownFile(m_currentPath) != std::optional{m_diskContents}) {
+        Toast::showError(window(), QCoreApplication::translate("Darkeye", "文件已在磁盘上更改，无法自动保存：%1").arg(m_currentPath));
+        return false;
+    }
     const auto contents = m_editor->markdown().toUtf8();
     QSaveFile file(m_currentPath);
     if (!file.open(QIODevice::WriteOnly | QIODevice::Text)
@@ -503,6 +578,7 @@ bool AvPage::autoSave()
         Toast::showError(window(), QCoreApplication::translate("Darkeye", "自动保存失败：%1").arg(file.errorString()));
         return false;
     }
+    m_diskContents = contents;
     m_editor->document()->setModified(false);
     return true;
 }

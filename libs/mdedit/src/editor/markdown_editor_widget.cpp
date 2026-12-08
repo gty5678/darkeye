@@ -1,6 +1,7 @@
 #include <QCoreApplication>
 #include "markdown_editor_widget.h"
 #include "highlighter.h"
+#include "project_file_tree.h"
 #include "../markdown/renderer.h"
 
 MarkdownEditorWidget::MarkdownEditorWidget(QWidget *parent):QWidget(parent){
@@ -87,7 +88,12 @@ MarkdownEditorWidget::MarkdownEditorWidget(QWidget *parent):QWidget(parent){
             emit liveModeChanged(enabled);
         });
         connect(preview,&QTextBrowser::anchorClicked,this,[this](const QUrl &url){
-            if(url.scheme()=="mdedit-wiki"){
+            if (isRelativeMarkdownLink(normalizedWebLink(url))) {
+                const QFileInfo file(baseUrl.resolved(url).toLocalFile());
+                const QString root = projectRoot.isEmpty() ? QString{} : QDir(projectRoot).canonicalPath();
+                if (mdedit::pathIsWithin(file.canonicalFilePath(), root))
+                    emit fileLinkActivated(file.absoluteFilePath());
+            }else if(url.scheme()=="mdedit-wiki"){
                 followWikiLink(QUrl::fromPercentEncoding(url.path(QUrl::FullyEncoded).mid(1).toUtf8()));
             }else if(url.isLocalFile()){
                 const QFileInfo folder(url.toLocalFile());

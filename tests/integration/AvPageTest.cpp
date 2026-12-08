@@ -4,6 +4,7 @@
 #include "darkeye_ui/theme/ThemeService.h"
 #include "editor/markdown_editor_widget.h"
 #include "editor/project_file_tree.h"
+#include "settings/Settings.h"
 #include "ui/layouts/myads/PaneWidget.h"
 #include "ui/layouts/myads/ThemeAdapter.h"
 #include "ui/layouts/myads/WorkspaceWidget.h"
@@ -17,11 +18,13 @@
 #include <QMimeData>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QSaveFile>
 #include <QScrollBar>
 #include <QSplitter>
 #include <QTabBar>
 #include <QTemporaryDir>
 #include <QTextBrowser>
+#include <QTimer>
 #include <QToolButton>
 #include <QUrl>
 #include <QtTest>
@@ -32,11 +35,173 @@ class AvPageTest final : public QObject
 
 private slots:
     void buildsDocumentTreeAndRendersMarkdown();
+    void editsAndCreatesLocalHelpInInterfaceLanguage();
+    void rendersHelpScreenshotsFromSharedAssets();
     void editsAndAutomaticallySavesMarkdown();
+    void refreshesFilesChangedOnDisk();
     void importsDroppedImagesInBothEditorModes();
+    void rendersCommonMarkReferenceImages();
     void followsDarkeyeThemeWhileEditing();
     void scrollsInsideChamferedDocumentPanel();
 };
+
+void AvPageTest::rendersCommonMarkReferenceImages()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QImage picture(28, 18, QImage::Format_RGB32);
+    picture.fill(Qt::red);
+    QVERIFY(picture.save(directory.filePath(QStringLiteral("picture.png"))));
+    QVERIFY(picture.save(directory.filePath(QStringLiteral("other.png"))));
+
+    MarkdownEditorWidget editor;
+    editor.resize(700, 600);
+    editor.show();
+    const auto baseUrl = QUrl::fromLocalFile(directory.filePath(QStringLiteral("note.md")));
+    const QString source = QStringLiteral(
+        "![foo][BAR]\n\n**Caption** ![bar][] ![bar]\n\n"
+        "![**quoted**][a   label]\n\n> [A label]: picture.png 'Title'\n\n"
+        "[bar]: <picture.png> \"Title\"\n[BAR]: other.png\n\n"
+        "![unknown][fake]\n\n```\n[fake]: other.png\n```");
+    editor.setMarkdown(source, baseUrl);
+    auto *preview = editor.findChild<QTextBrowser *>(QStringLiteral("markdownPreview"));
+    QVERIFY(preview);
+    const auto images = [&] {
+        QList<QTextImageFormat> result;
+        for (auto block = preview->document()->begin(); block.isValid(); block = block.next()) {
+            for (auto fragment = block.begin(); !fragment.atEnd(); ++fragment) {
+                const auto format = fragment.fragment().charFormat();
+                if (format.isImageFormat())
+                    result.append(format.toImageFormat());
+            }
+        }
+        return result;
+    };
+
+    QCOMPARE(images().size(), 4);
+    for (const auto &image : images()) {
+        QCOMPARE(image.name(), QStringLiteral("picture.png"));
+        QCOMPARE(image.stringProperty(QTextFormat::ImageTitle), QStringLiteral("Title"));
+    }
+    QCOMPARE(images().first().stringProperty(QTextFormat::ImageAltText), QStringLiteral("foo"));
+    QCOMPARE(images().last().stringProperty(QTextFormat::ImageAltText), QStringLiteral("quoted"));
+    QVERIFY(preview->toPlainText().contains(QStringLiteral("![unknown][fake]")));
+    QCOMPARE(editor.markdown(), source);
+    QTRY_COMPARE(qvariant_cast<QImage>(preview->document()->resource(
+        QTextDocument::ImageResource, QUrl(QStringLiteral("picture.png")))).size(), picture.size());
+
+    QString updated = source;
+    updated.replace(QStringLiteral("<picture.png>"), QStringLiteral("<other.png>"));
+    editor.setMarkdown(updated, baseUrl);
+    QCOMPARE(images().size(), 4);
+    QCOMPARE(images().first().name(), QStringLiteral("other.png"));
+    QCOMPARE(editor.markdown(), updated);
+}
+
+void AvPageTest::editsAndCreatesLocalHelpInInterfaceLanguage()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QVERIFY(QDir(directory.path()).mkpath(QStringLiteral("ja")));
+    QFile guide(directory.filePath(QStringLiteral("ja/usage.md")));
+    QVERIFY(guide.open(QIODevice::WriteOnly));
+    const QByteArray guideText = "# はじめに\n\n[FAQ](faq.md)";
+    QCOMPARE(guide.write(guideText), guideText.size());
+    guide.close();
+    QFile faq(directory.filePath(QStringLiteral("ja/faq.md")));
+    QVERIFY(faq.open(QIODevice::WriteOnly));
+    QVERIFY(faq.write("# よくある質問") > 0);
+    faq.close();
+
+    darkeye::ThemeService themes(*qApp);
+    darkeye::AvPage page(directory.path(), themes, darkeye::AvPage::Mode::Help);
+    const auto localeProperty = darkeye::settings::activeInterfaceLocaleProperty;
+    const auto previousLocale = qApp->property(localeProperty);
+    qApp->setProperty(localeProperty, QStringLiteral("ja"));
+    page.initialize();
+    qApp->setProperty(localeProperty, previousLocale);
+    page.resize(900, 600);
+    page.show();
+
+    auto *browser = page.findChild<QTextBrowser *>(QStringLiteral("markdownPreview"));
+    QVERIFY(browser);
+    QVERIFY(!browser->isReadOnly());
+    QVERIFY(browser->toPlainText().contains(QStringLiteral("はじめに")));
+
+    const auto link = browser->document()->find(QStringLiteral("FAQ"));
+    QVERIFY(link.charFormat().isAnchor());
+    const auto end = browser->cursorRect(link).center();
+    auto linkStart = link;
+    linkStart.setPosition(link.selectionStart());
+    const auto start = browser->cursorRect(linkStart).center();
+    QTest::mouseClick(browser->viewport(), Qt::LeftButton, Qt::NoModifier, (start + end) / 2);
+    QTRY_VERIFY(browser->toPlainText().contains(QStringLiteral("よくある質問")));
+    auto *editor = page.findChild<MarkdownEditorWidget *>();
+    QVERIFY(editor);
+    editor->selectSource(editor->markdown().size(), editor->markdown().size());
+    QTest::keyClicks(browser, "!");
+    QCOMPARE(editor->markdown(), QStringLiteral("# よくある質問!"));
+
+    auto *addFile = page.findChild<QToolButton *>(QStringLiteral("newProjectFileButton"));
+    auto *tree = page.findChild<mdedit::ProjectFileTree *>();
+    QVERIFY(addFile && tree);
+    QTRY_VERIFY(tree->visualRect(tree->currentIndex()).isValid());
+    addFile->click();
+    auto *dialog = page.findChild<QInputDialog *>(QStringLiteral("newMarkdownFileDialog"));
+    QVERIFY(dialog);
+    dialog->setTextValue(QStringLiteral("notes"));
+    dialog->accept();
+    const QString notesPath = directory.filePath(QStringLiteral("ja/notes.md"));
+    QTRY_COMPARE(tree->fileModel()->filePath(tree->currentIndex()), notesPath);
+    QVERIFY(faq.open(QIODevice::ReadOnly));
+    QCOMPARE(QString::fromUtf8(faq.readAll()), QStringLiteral("# よくある質問!"));
+
+    QTest::keyClicks(browser, "Local notes");
+    QTRY_VERIFY([&] {
+        QFile notes(notesPath);
+        return notes.open(QIODevice::ReadOnly) && notes.readAll() == "Local notes";
+    }());
+}
+
+void AvPageTest::rendersHelpScreenshotsFromSharedAssets()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QDir docs(directory.path());
+    QVERIFY(docs.mkpath(QStringLiteral("zh")));
+    QVERIFY(docs.mkpath(QStringLiteral("assets")));
+    QImage image(320, 100, QImage::Format_RGB32);
+    image.fill(Qt::red);
+    QVERIFY(image.save(docs.filePath(QStringLiteral("assets/截图.JPG"))));
+    image.fill(Qt::green);
+    QVERIFY(image.save(docs.filePath(QStringLiteral("assets/sample.jpg"))));
+    QFile guide(docs.filePath(QStringLiteral("zh/usage.md")));
+    QVERIFY(guide.open(QIODevice::WriteOnly));
+    QVERIFY(guide.write(QStringLiteral("# 帮助\n\n![截图](../assets/截图.JPG) 说明。\n\n![](../assets/sample.jpg)\n").toUtf8()) > 0);
+    guide.close();
+
+    darkeye::ThemeService themes(*qApp);
+    darkeye::AvPage page(directory.path(), themes, darkeye::AvPage::Mode::Help);
+    page.resize(900, 600);
+    page.initialize();
+    page.show();
+    auto *browser = page.findChild<QTextBrowser *>(QStringLiteral("markdownPreview"));
+    QVERIFY(browser);
+    const auto screenshotsVisible = [browser] {
+        const QImage rendered = browser->viewport()->grab().toImage();
+        bool hasRed = false;
+        bool hasGreen = false;
+        for (int y = 0; y < rendered.height(); y += 2) {
+            for (int x = 0; x < rendered.width(); x += 2) {
+                const QColor color = rendered.pixelColor(x, y);
+                hasRed |= color.red() > 240 && color.green() < 15 && color.blue() < 15;
+                hasGreen |= color.green() > 240 && color.red() < 15 && color.blue() < 15;
+            }
+        }
+        return hasRed && hasGreen;
+    };
+    QTRY_VERIFY(screenshotsVisible());
+}
 
 void AvPageTest::buildsDocumentTreeAndRendersMarkdown()
 {
@@ -186,6 +351,47 @@ void AvPageTest::editsAndAutomaticallySavesMarkdown()
     QTRY_COMPARE(tree->fileModel()->filePath(tree->currentIndex()), newFile);
     QVERIFY(QFileInfo(newFile).isFile());
     QVERIFY(editor->markdown().isEmpty());
+}
+
+void AvPageTest::refreshesFilesChangedOnDisk()
+{
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    const QString path = root.filePath(QStringLiteral("guide.md"));
+    const auto write = [](const QString &name, const QByteArray &contents) {
+        QSaveFile file(name);
+        return file.open(QIODevice::WriteOnly) && file.write(contents) == contents.size() && file.commit();
+    };
+    QVERIFY(write(path, "# Original"));
+
+    darkeye::AvPage page(root.path());
+    page.initialize();
+    auto *tree = page.findChild<mdedit::ProjectFileTree *>();
+    auto *editor = page.findChild<MarkdownEditorWidget *>(QStringLiteral("AvWikiEditor"));
+    QVERIFY(tree && editor);
+    QTRY_COMPARE(tree->fileModel()->rowCount(tree->rootIndex()), 1);
+    tree->clicked(tree->fileModel()->index(0, 0, tree->rootIndex()));
+    QCOMPARE(editor->markdown(), QStringLiteral("# Original"));
+
+    QVERIFY(write(path, "# First replacement"));
+    QTRY_COMPARE(editor->markdown(), QStringLiteral("# First replacement"));
+    QVERIFY(write(path, "# Second replacement"));
+    QTRY_COMPARE(editor->markdown(), QStringLiteral("# Second replacement"));
+    QVERIFY(write(root.filePath(QStringLiteral("new.md")), "# New file"));
+    QTRY_COMPARE(tree->fileModel()->rowCount(tree->rootIndex()), 2);
+
+    const int end = editor->markdown().size();
+    editor->replaceSource(end, end, QStringLiteral(" edited"), end + 7, end + 7);
+    QVERIFY(editor->document()->isModified());
+    QVERIFY(write(path, "# External change"));
+    auto *timer = page.findChild<QTimer *>(QString(), Qt::FindDirectChildrenOnly);
+    QVERIFY(timer);
+    QVERIFY(timer->isActive());
+    QTRY_VERIFY(!timer->isActive());
+    QCOMPARE(editor->markdown(), QStringLiteral("# Second replacement edited"));
+    QFile disk(path);
+    QVERIFY(disk.open(QIODevice::ReadOnly));
+    QCOMPARE(disk.readAll(), QByteArray("# External change"));
 }
 
 void AvPageTest::importsDroppedImagesInBothEditorModes()

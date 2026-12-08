@@ -389,10 +389,15 @@ bool CrawlerPersistenceService::persistDatabase(const QString &serialNumber,
     if (wants(selectedFields, QStringLiteral("series"))) value.seriesId = ensureReference(references, ReferenceKind::Series, text(QStringLiteral("series")), errorMessage);
     if (errorMessage != nullptr && !errorMessage->isEmpty()) return false;
     if (wants(selectedFields, QStringLiteral("actress")))
-        actressIds = ensurePeople(people, PersonKind::Actress,
-                                  strings(payload, QStringLiteral("actress_list")), errorMessage,
-                                  createdActressIds);
-    if (wants(selectedFields, QStringLiteral("actor"))) actorIds = ensurePeople(people, PersonKind::Actor, strings(payload, QStringLiteral("actor_list")), errorMessage);
+        actressIds = ensurePeople(
+            people, PersonKind::Actress,
+            utils::cleanCrawledPersonNames(payload.value(QStringLiteral("actress_list")).toArray()),
+            errorMessage, createdActressIds);
+    if (wants(selectedFields, QStringLiteral("actor")))
+        actorIds = ensurePeople(
+            people, PersonKind::Actor,
+            utils::cleanCrawledPersonNames(payload.value(QStringLiteral("actor_list")).toArray()),
+            errorMessage);
     if (wants(selectedFields, QStringLiteral("tag")))
     {
         const QDir configDirectory(settings::Paths().configDirectory());

@@ -212,7 +212,8 @@ def package_windows(args, on_build_time=None):
     if not args.dry_run:
         for relative in ("Darkeye.exe", "updater.exe", "mosaic-bridge.exe", "Qt6Core.dll", "Qt6Gui.dll",
                          "Qt6Widgets.dll", "plugins/platforms/qwindows.dll",
-                         "plugins/sqldrivers/qsqlite.dll", "LICENSE", "config/update.ini"):
+                         "plugins/sqldrivers/qsqlite.dll", "LICENSE", "config/update.ini",
+                         "docs/zh/usage.md"):
             if not (destination / relative).is_file():
                 raise RuntimeError(f"安装缺少必要文件：{relative}")
         if any((destination / name).exists() for name in ("portable.ini", "data", "seed-data")):
@@ -299,7 +300,8 @@ def validate_payload(destination, system):
     for required in (executable, executable.parent / "updater",
                      plugins / "platforms/libqcocoa.dylib",
                      plugins / "sqldrivers/libqsqlite.dylib",
-                     resources / "config/update.ini", resources / "LICENSE"):
+                     resources / "config/update.ini", resources / "LICENSE",
+                     resources / "docs/zh/usage.md"):
         if not required.is_file():
             raise RuntimeError(f"Missing deployed file: {required}")
     if not (resources / "avwiki").is_dir():

@@ -597,6 +597,7 @@ void MainWindow::buildUi()
     registerPage(QCoreApplication::translate("Darkeye", "男演员"), QStringLiteral("actor"), QStringLiteral("mars"));
     registerPage(QCoreApplication::translate("Darkeye", "统计"), QStringLiteral("chart"), QStringLiteral("chart_line"));
     registerPage(QCoreApplication::translate("Darkeye", "暗黑界知识库"), QStringLiteral("av"), QStringLiteral("book_open_text"));
+    registerPage(QCoreApplication::translate("Darkeye", "帮助"), QStringLiteral("help"), {});
     registerPage(QCoreApplication::translate("Darkeye", "采集任务"), QStringLiteral("inbox"), QStringLiteral("list_todo"));
     registerPage(QCoreApplication::translate("Darkeye", "女演员详情（跟随切换）"), QStringLiteral("actress_detail"), QStringLiteral("scan_face"));
     registerPage(QCoreApplication::translate("Darkeye", "修改女演员"), QStringLiteral("modify_actress"), QStringLiteral("user_round_pen"));
@@ -1226,7 +1227,7 @@ void MainWindow::registerApplicationActions()
                   dialog.exec();
               });
     addAction(QStringLiteral("open_help"), QCoreApplication::translate("Darkeye", "打开文档"), QStringLiteral("H"),
-              [] { QDesktopServices::openUrl(utils::documentationUrl()); });
+              [this] { navigateTo(QStringLiteral("help")); });
     addAction(QStringLiteral("allcapture"), QCoreApplication::translate("Darkeye", "全软件截图"),
               QStringLiteral("Shift+C"), [this] { captureWidget(this); });
     addAction(QStringLiteral("capture"), QCoreApplication::translate("Darkeye", "部分截图"), QStringLiteral("C"),
@@ -1796,6 +1797,7 @@ void MainWindow::registerPage(const QString &menuTitle, const QString &routeName
 QMap<QString, QString> MainWindow::workspaceCommandPages() const
 {
     auto pages = m_routeTitles;
+    pages.remove(QStringLiteral("help")); // Already available as the open_help command.
     pages.insert(QStringLiteral("setting"), QCoreApplication::translate("Darkeye", "设置"));
     pages.insert(WorkspaceSearch::independentActressCommand, QCoreApplication::translate("Darkeye", "女演员详情（独立页）"));
     for (const auto &route : {QStringLiteral("modify_actress"), QStringLiteral("modify_actor")})
@@ -2188,6 +2190,10 @@ QWidget *MainWindow::createPage(const QString &routeName, QWidget *parent)
         connect(page, &AvPage::workRequested, this, &MainWindow::showWorkInShelfWithFilterFallback);
         connect(page, &AvPage::personRequested, this, &MainWindow::openPerson);
         return page;
+    }
+    if (routeName == QStringLiteral("help"))
+    {
+        return new AvPage(m_paths.documentationDirectory(), m_themeService, AvPage::Mode::Help, parent);
     }
     if (routeName == QStringLiteral("inbox"))
     {

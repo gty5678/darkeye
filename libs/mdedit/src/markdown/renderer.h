@@ -19,9 +19,11 @@ bool isCodeBlock(const QTextBlockFormat &format);
 QTextCharFormat headingCharacters(int level,const QFont &base);
 void installFormulaImageHandler(QTextDocument *document);
 QString markdownWithoutSetext(const QString &source);
+QString markdownReferenceDefinitions(const QString &source);
 int renderMarkdown(QTextDocument *document,const QString &source,QStringList &errors,bool live=false,
-                   const std::optional<QPalette> &theme = {});
+                   const std::optional<QPalette> &theme = {},const QString &referenceDefinitions = {});
 
 void restoreImageLinks(QTextDocument *document,const QString &source);
 
 QUrl normalizedWebLink(const QUrl &url);
+bool isRelativeMarkdownLink(const QUrl &url);

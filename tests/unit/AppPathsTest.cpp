@@ -26,7 +26,7 @@ private slots:
     void honorsCommandLineDirectoriesAcrossModules();
     void sharesPortableDataAcrossVersionsAndRelocation();
     void rejectsInvalidPortableConfiguration();
-    void separatesInstalledDataAndPreservesWikiEdits();
+    void separatesInstalledDataAndPreservesDocumentEdits();
     void migratesLegacyPathsAndResolvesNewRelativePaths();
     void rejectsUnusableDataDirectory();
     void createsEveryRuntimeDirectory();
@@ -240,7 +240,7 @@ void AppPathsTest::rejectsInvalidPortableConfiguration()
     QCOMPARE(child.dataDirectory(), root.filePath(QStringLiteral("data")));
 }
 
-void AppPathsTest::separatesInstalledDataAndPreservesWikiEdits()
+void AppPathsTest::separatesInstalledDataAndPreservesDocumentEdits()
 {
     QTemporaryDir root;
     QVERIFY(root.isValid());
@@ -251,6 +251,11 @@ void AppPathsTest::separatesInstalledDataAndPreservesWikiEdits()
     QVERIFY(seed.open(QIODevice::WriteOnly));
     QCOMPARE(seed.write("# Seed"), qint64(6));
     seed.close();
+    QVERIFY(QDir().mkpath(QDir(app).filePath(QStringLiteral("docs/zh"))));
+    QFile bundledHelp(QDir(app).filePath(QStringLiteral("docs/zh/usage.md")));
+    QVERIFY(bundledHelp.open(QIODevice::WriteOnly));
+    QCOMPARE(bundledHelp.write("# Help"), qint64(6));
+    bundledHelp.close();
     const darkeye::settings::Paths paths(app, data);
     QString error;
     QVERIFY2(paths.ensureRuntimeDirectories(&error), qPrintable(error));
@@ -260,6 +265,12 @@ void AppPathsTest::separatesInstalledDataAndPreservesWikiEdits()
     QCOMPARE(paths.configDirectory(), QDir(app).filePath(QStringLiteral("config")));
     QCOMPARE(paths.wikiDirectory(), QDir(data).filePath(QStringLiteral("avwiki")));
     QCOMPARE(paths.bundledWikiDirectory(), QDir(app).filePath(QStringLiteral("avwiki")));
+    QCOMPARE(paths.documentationDirectory(), QDir(data).filePath(QStringLiteral("docs")));
+    QFile help(QDir(paths.documentationDirectory()).filePath(QStringLiteral("zh/usage.md")));
+    QVERIFY(help.open(QIODevice::ReadWrite));
+    QCOMPARE(help.readAll(), QByteArray("# Help"));
+    QCOMPARE(help.write(" edited"), qint64(7));
+    help.close();
     QVERIFY(QFileInfo(QDir(data).filePath(QStringLiteral("avwiki"))).isDir());
     QFile wiki(QDir(paths.wikiDirectory()).filePath(QStringLiteral("page.md")));
     QVERIFY(wiki.open(QIODevice::ReadOnly));
@@ -269,6 +280,10 @@ void AppPathsTest::separatesInstalledDataAndPreservesWikiEdits()
     wiki.write("User edit");
     wiki.close();
     QVERIFY(paths.ensureRuntimeDirectories());
+    QVERIFY(help.open(QIODevice::ReadOnly));
+    QCOMPARE(help.readAll(), QByteArray("# Help edited"));
+    QVERIFY(bundledHelp.open(QIODevice::ReadOnly));
+    QCOMPARE(bundledHelp.readAll(), QByteArray("# Help"));
     QVERIFY(wiki.open(QIODevice::ReadOnly));
     QCOMPARE(wiki.readAll(), QByteArray("User edit"));
     wiki.close();
@@ -290,21 +305,25 @@ void AppPathsTest::honorsCommandLineDirectoriesAcrossModules()
     QVERIFY(QDir::setCurrent(root.path()));
     const QString config = QDir::current().filePath(QStringLiteral("dev config"));
     const QString wiki = root.filePath(QStringLiteral("dev wiki"));
+    const QString docs = QDir::current().filePath(QStringLiteral("dev docs"));
     const QString data = root.filePath(QStringLiteral("dev data"));
     QString error;
     QVERIFY2(darkeye::settings::Paths::configureFromArguments(
         {QStringLiteral("Darkeye"), QStringLiteral("--config-dir"), QStringLiteral("dev config"),
-         QStringLiteral("--avwiki-dir=") + wiki, QStringLiteral("--data-dir"), data}, &error),
+         QStringLiteral("--avwiki-dir=") + wiki, QStringLiteral("--docs-dir"),
+         QStringLiteral("dev docs"), QStringLiteral("--data-dir"), data}, &error),
         qPrintable(error));
     QVERIFY(QDir::setCurrent(previousCwd));
     const darkeye::settings::Paths paths;
     QCOMPARE(paths.configDirectory(), config);
     QCOMPARE(paths.wikiDirectory(), wiki);
+    QCOMPARE(paths.documentationDirectory(), docs);
     QCOMPARE(paths.dataDirectory(), data); // Wins over the test runner's environment override.
     QCOMPARE(darkeye::settings::Paths().settingsFile(), QDir(data).filePath(QStringLiteral("settings.ini")));
     QVERIFY2(paths.ensureRuntimeDirectories(&error), qPrintable(error));
     QVERIFY(QFileInfo(QDir(data).filePath(QStringLiteral("public/workcovers"))).isDir());
     QVERIFY(!QFileInfo::exists(QDir(data).filePath(QStringLiteral("avwiki"))));
+    QVERIFY(!QFileInfo::exists(QDir(data).filePath(QStringLiteral("docs"))));
     QVERIFY(!darkeye::settings::Paths::configureFromArguments(
         {QStringLiteral("Darkeye"), QStringLiteral("--data-dir")}, &error));
     QVERIFY(!error.isEmpty());

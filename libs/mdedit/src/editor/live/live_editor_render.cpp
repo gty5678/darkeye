@@ -91,7 +91,7 @@ const QTextDocument *LiveEditor::renderedDocument(const QString &text,bool joine
 
 
             }
-        }else renderMarkdown(rendered,text,errors,true,theme);
+        }else renderMarkdown(rendered,text,errors,true,theme,referenceDefinitions);
         QSet<QTextTable *> sizedTables;
         for(auto block=rendered->begin();block.isValid();block=block.next()){
             if(auto *table=QTextCursor(block).currentTable();table&&!sizedTables.contains(table)){

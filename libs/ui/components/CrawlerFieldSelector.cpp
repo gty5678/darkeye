@@ -11,7 +11,8 @@
 namespace darkeye
 {
 
-CrawlerFieldSelector::CrawlerFieldSelector(QWidget *parent) : QWidget(parent)
+CrawlerFieldSelector::CrawlerFieldSelector(QWidget *parent, bool includeHiddenInformation)
+    : QWidget(parent)
 {
     setObjectName(QStringLiteral("CrawlerFieldSelector"));
     m_layout = new QGridLayout(this);
@@ -23,7 +24,9 @@ CrawlerFieldSelector::CrawlerFieldSelector(QWidget *parent) : QWidget(parent)
     // requested two-column layout so a third intrinsic column cannot force
     // the entire workspace wider.
     constexpr int columns = 2;
-    const QList<CrawlerFieldDefinition> fields = availableFields();
+    QList<CrawlerFieldDefinition> fields = availableFields();
+    if (includeHiddenInformation)
+        fields.append({QStringLiteral("hidden_info"), QCoreApplication::translate("Darkeye", "隐藏信息")});
     for (int index = 0; index < fields.size(); ++index)
     {
         const CrawlerFieldDefinition &field = fields.at(index);
@@ -92,8 +95,8 @@ bool CrawlerFieldSelector::isFieldChecked(const QString &field) const
 void CrawlerFieldSelector::selectAll()
 {
     QSet<QString> fields;
-    for (const CrawlerFieldDefinition &field : availableFields())
-        fields.insert(field.key);
+    for (const QString &key : m_checkBoxes.keys())
+        fields.insert(key);
     applySelection(fields);
 }
 
@@ -105,10 +108,10 @@ void CrawlerFieldSelector::clearSelection()
 void CrawlerFieldSelector::invertSelection()
 {
     QSet<QString> fields;
-    for (const CrawlerFieldDefinition &field : availableFields())
+    for (const QString &key : m_checkBoxes.keys())
     {
-        if (!isFieldChecked(field.key))
-            fields.insert(field.key);
+        if (!isFieldChecked(key))
+            fields.insert(key);
     }
     applySelection(fields);
 }

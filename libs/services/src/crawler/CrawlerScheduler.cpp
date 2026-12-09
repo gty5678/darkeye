@@ -3,6 +3,7 @@
 #include "crawler/CollectorClient.h"
 
 #include <QDateTime>
+#include <QJsonArray>
 #include <QRandomGenerator>
 #include <utility>
 
@@ -201,7 +202,7 @@ void CrawlerScheduler::onCollectorFinished(quint64, CollectorRequestKind kind, b
     auto iterator = m_activeTasks.find(serial);
     if (iterator == m_activeTasks.end())
         return;
-    const QJsonObject data = payload.value(QStringLiteral("data")).toObject();
+    QJsonObject data = payload.value(QStringLiteral("data")).toObject();
     if (!succeeded || !payload.value(QStringLiteral("ok")).toBool() || data.isEmpty())
     {
         const QString detail = errorMessage.isEmpty()
@@ -215,6 +216,24 @@ void CrawlerScheduler::onCollectorFinished(quint64, CollectorRequestKind kind, b
         if (!m_paused && !m_queue.isEmpty())
             scheduleNext();
         return;
+    }
+    // Older AVBase extensions only return the IDs in per_site.avbase.
+    const QJsonObject avbase = payload.value(QStringLiteral("per_site")).toObject()
+                                  .value(QStringLiteral("avbase")).toObject();
+    for (const QString &key : {QStringLiteral("fanza_video_id"), QStringLiteral("fanza_dvd_id"),
+                               QStringLiteral("duga_id"), QStringLiteral("mgs_id")})
+    {
+        if (!data.value(key).toString().trimmed().isEmpty())
+            continue;
+        for (const QJsonValue &value : avbase.value(key + u's').toArray())
+        {
+            const QString id = value.toString().trimmed();
+            if (!id.isEmpty())
+            {
+                data.insert(key, id);
+                break;
+            }
+        }
     }
     iterator->state = CrawlWorkflowState::Persisting;
     // A direct slot can complete the task and remove it before later slots run.

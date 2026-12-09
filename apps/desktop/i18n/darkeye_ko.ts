@@ -2096,6 +2096,10 @@
         <translation>태그 선택</translation>
     </message>
     <message>
+        <source>隐藏信息</source>
+        <translation>숨김 정보</translation>
+    </message>
+    <message>
         <source>信息补充区</source>
         <translation>정보 보완</translation>
     </message>

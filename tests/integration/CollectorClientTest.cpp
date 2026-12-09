@@ -140,14 +140,20 @@ void CollectorClientTest::keepsWorkFieldsAliveAfterSynchronousCompletion()
 {
     const QString serial = QStringLiteral("TEST-001");
     const QString field = QStringLiteral("director");
-    FakeCollector server(json({{QStringLiteral("ok"), true},
-                               {QStringLiteral("data"), QJsonObject{{field, QStringLiteral("Test")}}}}));
+    const QJsonObject avbase{
+        {QStringLiteral("fanza_video_ids"), QJsonArray{QStringLiteral("1start00237")}},
+        {QStringLiteral("mgs_ids"), QJsonArray{QStringLiteral("older-id")}}};
+    FakeCollector server(json({
+        {QStringLiteral("ok"), true},
+        {QStringLiteral("data"), QJsonObject{{field, QStringLiteral("Test")},
+                                            {QStringLiteral("mgs_id"), QStringLiteral("107START-237")}}},
+        {QStringLiteral("per_site"), QJsonObject{{QStringLiteral("avbase"), avbase}}}}));
     darkeye::CrawlerScheduler scheduler(server.url(QStringLiteral("/api/v1/work")));
     bool received = false;
     connect(&scheduler, &darkeye::CrawlerScheduler::workFetched, this,
             [&scheduler](const QString &finishedSerial) { scheduler.complete(finishedSerial, true); });
     connect(&scheduler, &darkeye::CrawlerScheduler::workFetched, this,
-            [&](const QString &finishedSerial, const QJsonObject &, const QSet<QString> &fields,
+            [&](const QString &finishedSerial, const QJsonObject &data, const QSet<QString> &fields,
                 bool withGui)
             {
                 received = true;
@@ -156,6 +162,9 @@ void CollectorClientTest::keepsWorkFieldsAliveAfterSynchronousCompletion()
                 QVERIFY(withGui);
                 QVERIFY(fields.contains(field));
                 QCOMPARE(fields.size(), 1);
+                QCOMPARE(data.value(QStringLiteral("fanza_video_id")).toString(),
+                         QStringLiteral("1start00237"));
+                QCOMPARE(data.value(QStringLiteral("mgs_id")).toString(), QStringLiteral("107START-237"));
             });
     scheduler.enqueue({serial}, true, {field}, true);
     QTRY_VERIFY(received);

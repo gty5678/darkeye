@@ -19,6 +19,7 @@
     "default_popup": "popup/popup.html"
   },
   "content_scripts": [
+    { "matches": ["https://www.avbase.net/works*"], "js": ["content/sites/avbase.js"] },
     { "matches": ["*://javdb.com/*", "*://www.javdb.com/*"], "js": ["content/sites/javdb.js"] },
     { "matches": ["*://www.javlibrary.com/*"], "js": ["content/sites/javlibrary.js"] },
     { "matches": ["*://javtxt.com/*", "*://www.javtxt.com/*"], "js": ["content/sites/javtxt.js"] },

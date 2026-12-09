@@ -2096,6 +2096,10 @@
         <translation>標籤選擇器</translation>
     </message>
     <message>
+        <source>隐藏信息</source>
+        <translation>隱藏資訊</translation>
+    </message>
+    <message>
         <source>信息补充区</source>
         <translation>資訊補充區</translation>
     </message>

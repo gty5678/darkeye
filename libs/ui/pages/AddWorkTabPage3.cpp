@@ -92,6 +92,7 @@ void replacePersonId(QList<qint64> &ids, qint64 sourceId, qint64 targetId)
 constexpr int kFormControlMinimumHeight = 32;
 const auto originalCoverSlot = QStringLiteral("cover");
 const auto alternateCoverSlot = QStringLiteral("alternate_cover");
+const auto hiddenInformationSlot = QStringLiteral("hidden_info");
 
 // Python stores an unknown runtime as 0, while the C++ repository also has to
 // handle older rows where the column is NULL.  Both values render as "未知" in
@@ -416,24 +417,20 @@ void AddWorkTabPage3::lazyLoad()
                            static_cast<QWidget *>(m_runtime)})
         configureFormField(field);
 
-    const auto addFormRow = [form, this](const QString &label, QWidget *field) {
+    const auto addFormRow = [this](QFormLayout *target, const QString &label, QWidget *field) {
         auto *formLabel = new DesignLabel(label, this);
         formLabel->setFormLabelColumn();
-        form->addRow(formLabel, field);
+        target->addRow(formLabel, field);
     };
     // Cover/video paths remain backing fields for the cover and local-video
     // features, but are deliberately not rows in this pane.
-    addFormRow(QCoreApplication::translate("Darkeye", "番号："), m_serialNumber);
-    addFormRow(QCoreApplication::translate("Darkeye", "发布日期："), m_releaseDate);
-    addFormRow(QCoreApplication::translate("Darkeye", "导演："), m_director);
-    addFormRow(QCoreApplication::translate("Darkeye", "影片长度："), m_runtime);
-    addFormRow(QCoreApplication::translate("Darkeye", "片商："), m_maker);
-    addFormRow(QCoreApplication::translate("Darkeye", "厂牌："), m_label);
-    addFormRow(QCoreApplication::translate("Darkeye", "系列："), m_series);
-    addFormRow(QCoreApplication::translate("Darkeye", "FANZA 视频 ID："), m_fanzaVideoId);
-    addFormRow(QCoreApplication::translate("Darkeye", "FANZA DVD ID："), m_fanzaDvdId);
-    addFormRow(QCoreApplication::translate("Darkeye", "DUGA ID："), m_dugaId);
-    addFormRow(QCoreApplication::translate("Darkeye", "MGS ID："), m_mgsId);
+    addFormRow(form, QCoreApplication::translate("Darkeye", "番号："), m_serialNumber);
+    addFormRow(form, QCoreApplication::translate("Darkeye", "发布日期："), m_releaseDate);
+    addFormRow(form, QCoreApplication::translate("Darkeye", "导演："), m_director);
+    addFormRow(form, QCoreApplication::translate("Darkeye", "影片长度："), m_runtime);
+    addFormRow(form, QCoreApplication::translate("Darkeye", "片商："), m_maker);
+    addFormRow(form, QCoreApplication::translate("Darkeye", "厂牌："), m_label);
+    addFormRow(form, QCoreApplication::translate("Darkeye", "系列："), m_series);
     m_actresses = new PersonTransferSelector(QCoreApplication::translate("Darkeye", "女优"), this, &m_themes);
     m_actresses->setObjectName(QStringLiteral("WorkActressSelector"));
     m_actors = new PersonTransferSelector(QCoreApplication::translate("Darkeye", "男优"), this, &m_themes);
@@ -487,7 +484,7 @@ void AddWorkTabPage3::lazyLoad()
     m_fanart->setProperty("workControlId", QStringLiteral("WorkFanartStrip"));
     m_fanart->setMode(FanartStripWidget::Mode::Edit);
     m_fanart->setCanAdd(true);
-    m_crawlerFields = new CrawlerFieldSelector(this);
+    m_crawlerFields = new CrawlerFieldSelector(this, true);
     // Python uses a compact 32 px IconPushButton here.  A text button makes
     // the second grid column determine the crawler pane's minimum width.
     auto *crawlButton = new IconButton(QStringLiteral("arrow_down_to_line"), &m_themes,
@@ -553,6 +550,7 @@ void AddWorkTabPage3::lazyLoad()
         }
         if (!m_loadingEditor)
         {
+            m_pendingCrawledCoverSources.clear();
             m_serialLookupWorkId.reset();
             checkSerialAvailability();
         }
@@ -608,17 +606,29 @@ void AddWorkTabPage3::lazyLoad()
     // and editor always stay on the same line.  WrapLongRows made the C++
     // QFormLayout move an editor below its label as a dock was narrowed,
     // producing a different (and unstable) compact layout.
-    form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
-    form->setRowWrapPolicy(QFormLayout::DontWrapRows);
-    form->setLabelAlignment(Qt::AlignRight | Qt::AlignVCenter);
-    form->setHorizontalSpacing(6);
-    form->setVerticalSpacing(2);
+    const auto configureForm = [](QFormLayout *layout) {
+        layout->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+        layout->setRowWrapPolicy(QFormLayout::DontWrapRows);
+        layout->setLabelAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        layout->setHorizontalSpacing(6);
+        layout->setVerticalSpacing(2);
+    };
+    configureForm(form);
     basicLayout->addLayout(form);
     auto *actionLayout = new QHBoxLayout();
     actionLayout->addWidget(saveButton, 1);
     actionLayout->addWidget(m_detailButton, 0, Qt::AlignVCenter);
     basicLayout->addLayout(actionLayout);
     basicLayout->addStretch();
+    auto *hiddenLayout = container(hiddenInformationSlot, QCoreApplication::translate("Darkeye", "隐藏信息"));
+    auto *hiddenForm = new QFormLayout;
+    configureForm(hiddenForm);
+    addFormRow(hiddenForm, QCoreApplication::translate("Darkeye", "FANZA 视频 ID："), m_fanzaVideoId);
+    addFormRow(hiddenForm, QCoreApplication::translate("Darkeye", "FANZA DVD ID："), m_fanzaDvdId);
+    addFormRow(hiddenForm, QCoreApplication::translate("Darkeye", "DUGA ID："), m_dugaId);
+    addFormRow(hiddenForm, QCoreApplication::translate("Darkeye", "MGS ID："), m_mgsId);
+    hiddenLayout->addLayout(hiddenForm);
+    hiddenLayout->addStretch();
     if (japaneseInterface || m_localizedTitleField) {
         m_chineseTitle->hide();
         m_chineseStory->hide();
@@ -747,20 +757,22 @@ void AddWorkTabPage3::lazyLoad()
         || (japaneseInterface && restoreLayout(sharedLayoutPath));
     if (!restored)
         buildDefaultWorkspace();
-    const auto alternateCover = contentConfig(alternateCoverSlot);
-    const bool addedCoverTab = restored && !m_workspace->findPaneByContentId(alternateCover.contentId);
-    if (addedCoverTab)
-    {
-        const QString originalId = contentConfig(originalCoverSlot).contentId;
-        auto *originalPane = m_workspace->findPaneByContentId(originalId);
-        auto *target = originalPane ? originalPane : m_workspace->rootPane();
+    const auto restoreMissingTab = [this, restored](const QString &slot, const QString &neighborSlot) {
+        const auto tab = contentConfig(slot);
+        if (!restored || m_workspace->findPaneByContentId(tab.contentId))
+            return false;
+        const QString neighborId = contentConfig(neighborSlot).contentId;
+        auto *neighborPane = m_workspace->findPaneByContentId(neighborId);
+        auto *target = neighborPane ? neighborPane : m_workspace->rootPane();
         const QString selectedId = target->currentContentId();
-        const int index = originalPane ? target->contentIds().indexOf(originalId) + 1 : -1;
-        target->addContent(alternateCover.contentId, alternateCover.title, alternateCover.widget,
-                           alternateCover.icon, alternateCover.closeable, index, alternateCover.closePolicy);
+        const int index = neighborPane ? target->contentIds().indexOf(neighborId) + 1 : -1;
+        target->addContent(tab.contentId, tab.title, tab.widget, tab.icon, tab.closeable, index, tab.closePolicy);
         if (!selectedId.isEmpty())
             target->setCurrentContentId(selectedId);
-    }
+        return true;
+    };
+    const bool addedCoverTab = restoreMissingTab(alternateCoverSlot, originalCoverSlot);
+    const bool addedHiddenTab = restoreMissingTab(hiddenInformationSlot, QStringLiteral("basic"));
     m_workspaceSaveTimer = new QTimer(this);
     m_workspaceSaveTimer->setSingleShot(true);
     m_workspaceSaveTimer->setInterval(250);
@@ -768,7 +780,7 @@ void AddWorkTabPage3::lazyLoad()
     const auto scheduleWorkspaceSave = [this] { m_workspaceSaveTimer->start(); };
     connect(m_workspace, &myads::WorkspaceWidget::layoutChanged, this, scheduleWorkspaceSave);
     connect(m_workspace, &myads::WorkspaceWidget::layoutPreferencesChanged, this, scheduleWorkspaceSave);
-    if (addedCoverTab)
+    if (addedCoverTab || addedHiddenTab)
         scheduleWorkspaceSave();
     // Python's Maker/Label/Series selectors dispatch their initial reloads to
     // QThreadPool.  Keep the first management frame independent of these
@@ -830,6 +842,8 @@ void AddWorkTabPage3::buildDefaultWorkspace()
     m_workspace->fillPane(root, contentConfig(QStringLiteral("nav")));
     showCoverTab(originalCoverSlot);
     m_workspace->fillPane(basic, contentConfig(QStringLiteral("basic")));
+    m_workspace->fillPane(basic, contentConfig(hiddenInformationSlot));
+    basic->setCurrentContentId(contentConfig(QStringLiteral("basic")).contentId);
     m_workspace->fillPane(story, contentConfig(QStringLiteral("jp_text")));
     if (m_slotWidgets.contains(QStringLiteral("cn_text")))
         m_workspace->fillPane(story, contentConfig(QStringLiteral("cn_text")));
@@ -1337,6 +1351,7 @@ void AddWorkTabPage3::translateJapanese(const QPlainTextEdit &source, QPlainText
 
 void AddWorkTabPage3::applyWork(const Work &work)
 {
+    m_pendingCrawledCoverSources.clear();
     m_serialNumber->setText(work.serialNumber);
     m_chineseTitle->setPlainText(work.chineseTitle);
     m_japaneseTitle->setPlainText(work.japaneseTitle);
@@ -1409,6 +1424,19 @@ void AddWorkTabPage3::applyCrawledData(const QString &serialNumber, const QJsonO
         m_chineseStory->setPlainText(text(QStringLiteral("cn_story")));
     if (wants(QStringLiteral("jp_story")))
         m_japaneseStory->setPlainText(text(QStringLiteral("jp_story")));
+
+    if (selectedFields.contains(QStringLiteral("hidden_info")))
+    {
+        const auto applyPlatformId = [&text](QLineEdit *input, const QString &key) {
+            const QString id = text(key).trimmed();
+            if (!id.isEmpty())
+                input->setText(id);
+        };
+        applyPlatformId(m_fanzaVideoId, QStringLiteral("fanza_video_id"));
+        applyPlatformId(m_fanzaDvdId, QStringLiteral("fanza_dvd_id"));
+        applyPlatformId(m_dugaId, QStringLiteral("duga_id"));
+        applyPlatformId(m_mgsId, QStringLiteral("mgs_id"));
+    }
 
     const auto jsonStrings = [&payload](const QString &key)
     {
@@ -1548,20 +1576,58 @@ void AddWorkTabPage3::applyCrawledData(const QString &serialNumber, const QJsonO
     m_loadingEditor = false;
     if (wants(QStringLiteral("fanart")))
         m_fanart->mergeRemoteUrls(jsonStrings(QStringLiteral("fanart_url_list")));
-    markEditorChanged();
     if (wants(QStringLiteral("cover")))
     {
         m_crawlCoverUrls = jsonStrings(QStringLiteral("cover_url_list"));
         if (!m_crawlCoverUrls.isEmpty())
         {
+            storeCrawledCoverSources(serialNumber, m_crawlCoverUrls);
+            markEditorChanged();
             m_crawlSerial = serialNumber;
             m_crawlCoverIndex = 0;
             fetchNextCrawledCover();
             return;
         }
     }
+    markEditorChanged();
     m_crawlerScheduler.complete(serialNumber, true);
     Toast::showSuccess(window(), QCoreApplication::translate("Darkeye", "采集完成"), &m_themes);
+}
+
+void AddWorkTabPage3::storeCrawledCoverSources(const QString &serialNumber, const QStringList &urls)
+{
+    if (!m_currentWork || m_currentWork->id <= 0 || m_currentWork->serialNumber != serialNumber)
+    {
+        m_pendingCrawledCoverSources.append(urls);
+        m_pendingCrawledCoverSources.removeDuplicates();
+        return;
+    }
+
+    QString errorMessage;
+    const bool stored = withShortDatabase(
+        m_database.databaseName(), false, &errorMessage,
+        [workId = m_currentWork->id, &serialNumber, &urls, &errorMessage](QSqlDatabase connection) {
+            return WorkRepository(connection).appendCoverSources(workId, serialNumber, urls, &errorMessage);
+        });
+    if (!stored)
+    {
+        Toast::showWarning(window(), QCoreApplication::translate("Darkeye", "封面来源写入失败：%1").arg(errorMessage),
+                           &m_themes);
+        return;
+    }
+
+    // Keep existing edits in the source dialog while incorporating the saved URLs.
+    for (const QString &url : urls)
+    {
+        if (m_loadedCoverSourceUrls.contains(url))
+            continue;
+        m_loadedCoverSourceUrls.append(url);
+        if (!m_coverSourceUrls.contains(url))
+            m_coverSourceUrls.append(url);
+    }
+    m_loadedCoverSourceUrls.sort();
+    m_coverSourceUrls.sort();
+    refreshCoverSourceRows();
 }
 
 void AddWorkTabPage3::fetchNextCrawledCover()
@@ -2198,7 +2264,8 @@ void AddWorkTabPage3::save()
             {
                 return WorkRepository(connection).insertComplete(
                     work, m_actresses->selectedIds(), m_actors->selectedIds(),
-                    m_tags->selectedIds(), &errorMessage, m_coverSourceUrls);
+                    m_tags->selectedIds(), &errorMessage,
+                    m_coverSourceUrls + m_pendingCrawledCoverSources);
             });
         if (!inserted.has_value())
         {
@@ -2223,7 +2290,8 @@ void AddWorkTabPage3::save()
                              m_tags->selectedIds(), &errorMessage, m_currentWork->serialNumber,
                              m_privateDatabasePath, changedCoverSources,
                              m_fanartDirty ? &oldFanartJson : nullptr, !m_fanartDirty,
-                             alternateCoverChanged ? &oldAlternateCover : nullptr))
+                             alternateCoverChanged ? &oldAlternateCover : nullptr,
+                             m_pendingCrawledCoverSources))
                          return false;
                      if (const auto saved = repository.findById(work.id))
                      {
@@ -2296,6 +2364,13 @@ void AddWorkTabPage3::save()
     m_loadedActressIds = m_actresses->selectedIds();
     m_loadedActorIds = m_actors->selectedIds();
     m_loadedTagIds = m_tags->selectedIds();
+    if (!m_pendingCrawledCoverSources.isEmpty()) {
+        m_coverSourceUrls.append(m_pendingCrawledCoverSources);
+        m_coverSourceUrls.removeDuplicates();
+        m_coverSourceUrls.sort();
+        m_pendingCrawledCoverSources.clear();
+        refreshCoverSourceRows();
+    }
     m_loadedCoverSourceUrls = m_coverSourceUrls;
     updateEditorActions();
     refreshCompletions();
@@ -2307,6 +2382,7 @@ void AddWorkTabPage3::save()
 
 void AddWorkTabPage3::clearEditor()
 {
+    m_pendingCrawledCoverSources.clear();
     loadCoverSources({});
     for (QLineEdit *edit : QList<QLineEdit *>{m_serialNumber, m_director, m_releaseDate,
                                             m_fanzaVideoId, m_fanzaDvdId, m_dugaId, m_mgsId})
@@ -2398,6 +2474,7 @@ void AddWorkTabPage3::updateEditorActions()
         || !sameIds(m_actors->selectedIds(), m_loadedActorIds)
         || !sameIds(m_tags->selectedIds(), m_loadedTagIds)
         || m_coverSourceUrls != m_loadedCoverSourceUrls
+        || !m_pendingCrawledCoverSources.isEmpty()
         || m_fanartDirty
         || m_imageDrop->isDirty()
         || m_alternateCoverDrop->isDirty();

@@ -5622,10 +5622,16 @@ void MainWindowSmokeTest::managementWorkFormScrollsInShortWindow()
     auto *saveButton = editor->findChild<QPushButton *>(QStringLiteral("WorkSaveButton"));
     QVERIFY(saveButton);
     QTRY_COMPARE(editor->currentSerialNumber(), work.serialNumber);
-    auto *fanzaVideoId = findWorkControl<QLineEdit>(formScroll, QStringLiteral("WorkFanzaVideoIdInput"));
-    auto *fanzaDvdId = findWorkControl<QLineEdit>(formScroll, QStringLiteral("WorkFanzaDvdIdInput"));
-    auto *dugaId = findWorkControl<QLineEdit>(formScroll, QStringLiteral("WorkDugaIdInput"));
-    auto *mgsId = findWorkControl<QLineEdit>(formScroll, QStringLiteral("WorkMgsIdInput"));
+    const QString hiddenId = QStringLiteral("addwork_hidden_info");
+    QCOMPARE(editorWorkspace->findPaneByContentId(hiddenId), formPane);
+    auto *hiddenTab = formPane->contentWidget(hiddenId);
+    QVERIFY(hiddenTab);
+    QVERIFY(!findWorkControl<QLineEdit>(formScroll, QStringLiteral("WorkFanzaVideoIdInput")));
+    QVERIFY(formPane->setCurrentContentId(hiddenId));
+    auto *fanzaVideoId = findWorkControl<QLineEdit>(hiddenTab, QStringLiteral("WorkFanzaVideoIdInput"));
+    auto *fanzaDvdId = findWorkControl<QLineEdit>(hiddenTab, QStringLiteral("WorkFanzaDvdIdInput"));
+    auto *dugaId = findWorkControl<QLineEdit>(hiddenTab, QStringLiteral("WorkDugaIdInput"));
+    auto *mgsId = findWorkControl<QLineEdit>(hiddenTab, QStringLiteral("WorkMgsIdInput"));
     QVERIFY(fanzaVideoId && fanzaDvdId && dugaId && mgsId);
     QCOMPARE(fanzaVideoId->text(), work.fanzaVideoId);
     QCOMPARE(fanzaDvdId->text(), work.fanzaDvdId);
@@ -5636,6 +5642,7 @@ void MainWindowSmokeTest::managementWorkFormScrollsInShortWindow()
     fanzaDvdId->setText(QStringLiteral("00002"));
     dugaId->setText(QStringLiteral("duga-0002"));
     mgsId->clear();
+    QVERIFY(formPane->setCurrentContentId(formId));
     QVERIFY(saveButton->isEnabled());
     saveButton->click();
     QTRY_VERIFY(!saveButton->isEnabled());
@@ -5667,13 +5674,17 @@ void MainWindowSmokeTest::editsCoverSourcesAndDownloadsOriginalCover()
 
     QImage original(24, 16, QImage::Format_RGB32);
     original.fill(Qt::blue);
-    QByteArray png;
-    QBuffer buffer(&png);
-    QVERIFY(buffer.open(QIODevice::WriteOnly));
-    QVERIFY(original.save(&buffer, "PNG"));
-    const QByteArray response = QJsonDocument(QJsonObject{
-        {QStringLiteral("success"), true},
-        {QStringLiteral("image"), QString::fromLatin1(png.toBase64())}}).toJson(QJsonDocument::Compact);
+    const auto imageResponse = [](const QImage &image) {
+        QByteArray png;
+        QBuffer buffer(&png);
+        if (!buffer.open(QIODevice::WriteOnly) || !image.save(&buffer, "PNG"))
+            return QByteArray{};
+        return QJsonDocument(QJsonObject{
+            {QStringLiteral("success"), true},
+            {QStringLiteral("image"), QString::fromLatin1(png.toBase64())}}).toJson(QJsonDocument::Compact);
+    };
+    QByteArray response = imageResponse(original);
+    QVERIFY(!response.isEmpty());
     QByteArray request;
     QTcpServer server;
     QVERIFY(server.listen(QHostAddress::LocalHost));
@@ -5758,6 +5769,47 @@ void MainWindowSmokeTest::editsCoverSourcesAndDownloadsOriginalCover()
     const QImage savedOriginal(directory.filePath(saved->imageUrl));
     QCOMPARE(savedOriginal.size(), original.size());
     QVERIFY(savedOriginal.pixelColor(0, 0).blue() > 245);
+
+    auto *hiddenOption = editor.findChild<QCheckBox *>(QStringLiteral("CrawlerField_hidden_info"));
+    QVERIFY(hiddenOption);
+    QVERIFY(!hiddenOption->isChecked());
+    const QJsonObject crawledMetadata{
+        {QStringLiteral("fanza_video_id"), QStringLiteral("sample00001")},
+        {QStringLiteral("cover_url_list"), QJsonArray{newUrl, previousUrl, previousUrl}}};
+    hiddenOption->setChecked(true);
+    request.clear();
+    crawler.workFetched(work.serialNumber, crawledMetadata, {QStringLiteral("hidden_info")}, true);
+    QVERIFY(save->isEnabled());
+    save->click();
+    const auto crawled = repository.findDetailsById(*workId);
+    QVERIFY(crawled);
+    QCOMPARE(crawled->work.fanzaVideoId, QStringLiteral("sample00001"));
+    QCOMPARE(crawled->coverSourceUrls, QStringList{newUrl});
+    QVERIFY(request.isEmpty());
+
+    hiddenOption->setChecked(false);
+    QImage replacement(original.size(), QImage::Format_RGB32);
+    replacement.fill(Qt::red);
+    response = imageResponse(replacement);
+    QVERIFY(!response.isEmpty());
+    const QString savedPreview = preview->source();
+    QJsonObject coverMetadata = crawledMetadata;
+    coverMetadata.insert(QStringLiteral("fanza_video_id"), QStringLiteral("different-id"));
+    crawler.workFetched(work.serialNumber, coverMetadata, {QStringLiteral("cover")}, true);
+    const auto sourcesBeforeSave = repository.findDetailsById(*workId);
+    QVERIFY(sourcesBeforeSave);
+    QCOMPARE(sourcesBeforeSave->coverSourceUrls, QStringList({newUrl, previousUrl}));
+    QTRY_VERIFY(request.contains(newUrl.toUtf8()));
+    QTRY_VERIFY(preview->source() != savedPreview);
+    const QImage downloadedPreview(preview->source());
+    QCOMPARE(downloadedPreview.size(), original.size());
+    QVERIFY(downloadedPreview.pixelColor(0, 0).red() > 245);
+    QVERIFY(save->isEnabled());
+    save->click();
+    const auto downloaded = repository.findDetailsById(*workId);
+    QVERIFY(downloaded);
+    QCOMPARE(downloaded->work.fanzaVideoId, QStringLiteral("sample00001"));
+    QCOMPARE(downloaded->coverSourceUrls, QStringList({newUrl, previousUrl}));
 }
 
 void MainWindowSmokeTest::savesAndPreviewsProcessedWorkCover()

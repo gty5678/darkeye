@@ -243,7 +243,7 @@
   }
 
   /**
-   * @param {Record<string, object>} results — 键：javlib | javdb | javtxt | avdanyuwiki
+   * @param {Record<string, object>} results — 键：javlib | javdb | javtxt | avdanyuwiki | avbase
    * @param {string} canonicalSerial
    * @returns {object} CrawledWorkData 形状（含 tag_list = 合并后类别）
    */
@@ -253,6 +253,7 @@
     const javtxtResult = mergedIn.javtxt || {};
     const avdanyuwikiResult = mergedIn.avdanyuwiki || {};
     const javdbResult = mergedIn.javdb || {};
+    const avbaseResult = mergedIn.avbase || {};
 
     const releaseDate =
       javlibResult.release_date ||
@@ -316,6 +317,12 @@
     ]);
     const javdburl = javdbResult.cover || "";
     if (javdburl) coverList = coverList.concat([javdburl]);
+    const avbaseCovers = urls(avbaseResult.cover_url_list).filter(
+      (url) => typeof url === "string" && /^https?:\/\//i.test(url)
+    );
+    if (avbaseCovers.length) {
+      coverList = [...new Set([...avbaseCovers, ...coverList])];
+    }
 
     const series = firstNonEmptyText(
       avdanyuwikiResult.series,
@@ -378,6 +385,10 @@
       actress_list: Array.isArray(actressList) ? actressList : [],
       actor_list: avdanyuwikiResult.actor_list || [],
       cover_url_list: coverList,
+      fanza_video_id: firstNonEmptyText(...urls(avbaseResult.fanza_video_ids)),
+      fanza_dvd_id: firstNonEmptyText(...urls(avbaseResult.fanza_dvd_ids)),
+      duga_id: firstNonEmptyText(...urls(avbaseResult.duga_ids)),
+      mgs_id: firstNonEmptyText(...urls(avbaseResult.mgs_ids)),
       fanart_url_list: Array.isArray(fanartList) ? fanartList : [],
     };
   }

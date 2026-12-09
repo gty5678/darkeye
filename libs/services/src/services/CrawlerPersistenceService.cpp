@@ -374,6 +374,20 @@ bool CrawlerPersistenceService::persistDatabase(const QString &serialNumber,
     }
     value.serialNumber = serialNumber;
     const auto text = [&payload](const QString &key) { return payload.value(key).toString(); };
+    if (selectedFields.contains(QStringLiteral("hidden_info")))
+    {
+        const auto applyPlatformId = [&text](QString &field, const QString &key) {
+            const QString id = text(key).trimmed();
+            if (!id.isEmpty())
+                field = id;
+        };
+        applyPlatformId(value.fanzaVideoId, QStringLiteral("fanza_video_id"));
+        applyPlatformId(value.fanzaDvdId, QStringLiteral("fanza_dvd_id"));
+        applyPlatformId(value.dugaId, QStringLiteral("duga_id"));
+        applyPlatformId(value.mgsId, QStringLiteral("mgs_id"));
+    }
+    const QStringList coverSourceUrls = wants(selectedFields, QStringLiteral("cover"))
+        ? strings(payload, QStringLiteral("cover_url_list")) : QStringList{};
     if (wants(selectedFields, QStringLiteral("director"))) value.director = text(QStringLiteral("director"));
     if (wants(selectedFields, QStringLiteral("release_date"))) value.releaseDate = text(QStringLiteral("release_date"));
     if (wants(selectedFields, QStringLiteral("runtime"))) value.runtime = payload.value(QStringLiteral("runtime")).toInt();
@@ -430,13 +444,15 @@ bool CrawlerPersistenceService::persistDatabase(const QString &serialNumber,
     {
         const bool fanartChanged = value.fanartJson != oldFanart;
         if (!works.updateComplete(value, actressIds, actorIds, tagIds, errorMessage, {}, {},
-                                  std::nullopt, fanartChanged ? &oldFanart : nullptr, !fanartChanged))
+                                  std::nullopt, fanartChanged ? &oldFanart : nullptr, !fanartChanged,
+                                  nullptr, coverSourceUrls))
             return false;
         *workId = *existingId;
     }
     else
     {
-        const auto created = works.insertComplete(value, actressIds, actorIds, tagIds, errorMessage);
+        const auto created = works.insertComplete(value, actressIds, actorIds, tagIds, errorMessage,
+                                                  coverSourceUrls);
         if (!created.has_value())
             return false;
         *workId = *created;

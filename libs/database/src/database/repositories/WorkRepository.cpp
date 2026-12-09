@@ -1416,13 +1416,37 @@ bool WorkRepository::updateDetails(const Work &work, QString *errorMessage, bool
     return true;
 }
 
+bool WorkRepository::appendCoverSources(qint64 workId, const QString &expectedSerial, const QStringList &urls,
+                                        QString *errorMessage)
+{
+    if (urls.isEmpty())
+        return true;
+    Transaction transaction(m_database);
+    if (transaction.isActive()) {
+        const auto work = findById(workId, errorMessage);
+        if (!work || work->deleted || work->serialNumber != expectedSerial) {
+            if (errorMessage && errorMessage->isEmpty())
+                *errorMessage = QStringLiteral("作品不存在、已移入回收站或番号已修改");
+            return false;
+        }
+        if (!insertCoverSources(m_database, workId, urls, errorMessage))
+            return false;
+        if (transaction.commit())
+            return true;
+    }
+    if (errorMessage)
+        *errorMessage = transaction.errorString();
+    return false;
+}
+
 bool WorkRepository::updateComplete(const Work &work, const QList<qint64> &actressIds,
                                     const QList<qint64> &actorIds, const QList<qint64> &tagIds,
                                     QString *errorMessage, const QString &expectedSerial,
                                     const QString &privateDatabasePath,
                                     const std::optional<QStringList> &coverSourceUrls,
                                     const QString *expectedFanart, bool preserveFanart,
-                                    const QString *expectedAlternateCover)
+                                    const QString *expectedAlternateCover,
+                                    const QStringList &additionalCoverSourceUrls)
 {
     if (work.id <= 0)
     {
@@ -1542,6 +1566,8 @@ bool WorkRepository::updateComplete(const Work &work, const QList<qint64> &actre
     if (coverSourceUrls
         && (!execute(QStringLiteral("DELETE FROM work_cover_source WHERE work_id=?"), {work.id})
             || !insertCoverSources(m_database, work.id, *coverSourceUrls, errorMessage)))
+        return false;
+    if (!insertCoverSources(m_database, work.id, additionalCoverSourceUrls, errorMessage))
         return false;
     if (!transaction.commit())
     {

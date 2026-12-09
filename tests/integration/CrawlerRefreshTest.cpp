@@ -28,6 +28,7 @@ private slots:
     void publishesCommittedChangesOnly();
     void persistsWholeTitleMappedTags();
     void recrawlKeepsDownloadedFanart();
+    void savesPlatformIdsAndCoverSources();
 };
 
 void CrawlerRefreshTest::retainsHistoryAndAvoidsUnchangedRebuilds()
@@ -197,6 +198,79 @@ void CrawlerRefreshTest::recrawlKeepsDownloadedFanart()
     QCOMPARE(entries.at(0).toObject().value(QStringLiteral("file")).toString(),
              QStringLiteral("IPX-247-fanart-1.jpg"));
     QCOMPARE(entries.at(1).toObject().value(QStringLiteral("url")), urls.at(0));
+}
+
+void CrawlerRefreshTest::savesPlatformIdsAndCoverSources()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString path = directory.filePath(QStringLiteral("public.db"));
+    darkeye::SqliteConnection connection;
+    QString error;
+    QVERIFY(connection.open(path, false, &error));
+    QVERIFY(darkeye::SchemaManager::initializeEmptyDatabase(connection, darkeye::DatabaseKind::Public,
+                                                            &error));
+    darkeye::WorkRepository repository(connection.database());
+    darkeye::CrawlerPersistenceService persistence(path, {}, {}, darkeye::TranslationSettings{});
+    QSignalSpy finished(&persistence, &darkeye::CrawlerPersistenceService::finished);
+    QSignalSpy downloads(&persistence, &darkeye::CrawlerPersistenceService::coverDownloadStarted);
+    const QString serial = QStringLiteral("START-237");
+    const QString first = QStringLiteral("https://example.test/z.jpg");
+    const QString second = QStringLiteral("https://example.test/a.jpg");
+    const QSet<QString> hiddenOnly{QStringLiteral("hidden_info")};
+    const QSet<QString> coverOnly{QStringLiteral("cover")};
+    persistence.persist(serial, {{QStringLiteral("fanza_video_id"), QStringLiteral("1start00237")},
+                                 {QStringLiteral("fanza_dvd_id"), QStringLiteral("1start237")},
+                                 {QStringLiteral("duga_id"), QStringLiteral("sodcreate-8581")},
+                                 {QStringLiteral("mgs_id"), QStringLiteral("107START-237")},
+                                 {QStringLiteral("cover_url_list"), QJsonArray{first, second, first}}},
+                        hiddenOnly);
+    QTRY_COMPARE(finished.count(), 1);
+    QVERIFY2(finished.last().at(1).toBool(), qPrintable(finished.last().at(2).toString()));
+    const auto id = repository.findIdBySerial(serial);
+    QVERIFY(id);
+    const auto work = repository.findById(*id);
+    QVERIFY(work);
+    QCOMPARE(work->fanzaVideoId, QStringLiteral("1start00237"));
+    QCOMPARE(work->fanzaDvdId, QStringLiteral("1start237"));
+    QCOMPARE(work->dugaId, QStringLiteral("sodcreate-8581"));
+    QCOMPARE(work->mgsId, QStringLiteral("107START-237"));
+
+    const auto readSources = [&repository, id]() {
+        const auto details = repository.findDetailsById(*id);
+        return details ? details->coverSourceUrls : QStringList{};
+    };
+    QVERIFY(readSources().isEmpty());
+    QCOMPARE(downloads.count(), 0);
+
+    const QString third = QStringLiteral("https://example.test/m.jpg");
+    persistence.persist(serial, {{QStringLiteral("mgs_id"), QStringLiteral("updated-mgs")},
+                                 {QStringLiteral("cover_url_list"), QJsonArray{first, second, first}}},
+                        coverOnly);
+    QTRY_COMPARE(finished.count(), 2);
+    QVERIFY2(finished.last().at(1).toBool(), qPrintable(finished.last().at(2).toString()));
+    const auto updated = repository.findById(*id);
+    QVERIFY(updated);
+    QCOMPARE(updated->fanzaVideoId, work->fanzaVideoId);
+    QCOMPARE(updated->mgsId, work->mgsId);
+    QCOMPARE(readSources(), QStringList({second, first}));
+    QCOMPARE(downloads.count(), 1);
+    QCOMPARE(downloads.last().at(1).toInt(), 2);
+
+    persistence.persist(serial, {{QStringLiteral("mgs_id"), QStringLiteral("updated-mgs")},
+                                 {QStringLiteral("cover_url_list"), QJsonArray{third}}},
+                        hiddenOnly);
+    QTRY_COMPARE(finished.count(), 3);
+    QVERIFY2(finished.last().at(1).toBool(), qPrintable(finished.last().at(2).toString()));
+    QCOMPARE(repository.findById(*id)->mgsId, QStringLiteral("updated-mgs"));
+    QCOMPARE(readSources(), QStringList({second, first}));
+    QCOMPARE(downloads.count(), 1);
+
+    persistence.persist(serial, {{QStringLiteral("cover_url_list"), QJsonArray{second, third}}},
+                        coverOnly);
+    QTRY_COMPARE(finished.count(), 4);
+    QVERIFY2(finished.last().at(1).toBool(), qPrintable(finished.last().at(2).toString()));
+    QCOMPARE(readSources(), QStringList({second, third, first}));
 }
 
 DARKEYE_TEST_MAIN(CrawlerRefreshTest, QApplication)

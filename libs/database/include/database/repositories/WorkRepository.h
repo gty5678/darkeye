@@ -86,13 +86,16 @@ public:
                       const QString &updatedJson, QString *errorMessage = nullptr);
     bool updateDetails(const Work &work, QString *errorMessage = nullptr,
                        bool preserveFanart = false);
+    bool appendCoverSources(qint64 workId, const QString &expectedSerial, const QStringList &urls,
+                            QString *errorMessage = nullptr);
     bool updateComplete(const Work &work, const QList<qint64> &actressIds,
                         const QList<qint64> &actorIds, const QList<qint64> &tagIds,
                         QString *errorMessage = nullptr, const QString &expectedSerial = {},
                         const QString &privateDatabasePath = {},
                         const std::optional<QStringList> &coverSourceUrls = std::nullopt,
                         const QString *expectedFanart = nullptr,
-                        bool preserveFanart = false, const QString *expectedAlternateCover = nullptr);
+                        bool preserveFanart = false, const QString *expectedAlternateCover = nullptr,
+                        const QStringList &additionalCoverSourceUrls = {});
 
 private:
     QSqlDatabase m_database;

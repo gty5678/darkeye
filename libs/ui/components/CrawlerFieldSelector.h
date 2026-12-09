@@ -25,7 +25,7 @@ class CrawlerFieldSelector final : public QWidget
     Q_OBJECT
 
 public:
-    explicit CrawlerFieldSelector(QWidget *parent = nullptr);
+    explicit CrawlerFieldSelector(QWidget *parent = nullptr, bool includeHiddenInformation = false);
 
     [[nodiscard]] static QList<CrawlerFieldDefinition> availableFields();
     [[nodiscard]] QSet<QString> selectedFields() const;

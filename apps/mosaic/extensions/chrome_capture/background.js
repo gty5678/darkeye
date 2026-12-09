@@ -144,8 +144,7 @@ function tryAutoReloadPendingCrawlerTab(tabId, errorOrUrl, kind) {
 
 /** work_merge_fetch：request_id -> { serial, perSite, tabIds, mergeRequestId, ... } */
 const workMergeJobs = new Map();
-/** 合并层需要的四站键（merge_work.js 与 tests/support/merge_crawl_legacy 单测思路一致） */
-const WORK_MERGE_SITES_ALL = ["javlib", "javdb", "javtxt", "avdanyuwiki"];
+const WORK_MERGE_SITES_ALL = ["javlib", "javdb", "javtxt", "avdanyuwiki", "avbase"];
 
 /** 以下前缀只开 javdb + javtxt + avdanyuwiki（不开 javlib） */
 const MERGE_PREFIX_THREE_NO_JAVLIB = [
@@ -175,21 +174,20 @@ function isDigitsOnlyAfterStripHyphens(serial) {
 }
 
 /**
- * 按番号前缀决定要开的爬虫标签（未匹配的番号默认四站全开）。
- * 例：FC2/HEYZO 只 javdb；纯数字只 javdb；MERGE_PREFIX_THREE_NO_JAVLIB 只三站（不开 javlib）。
+ * AVBase 总是参与，其他采集站按番号前缀决定。
  */
 function resolveMergeSitesForSerial(serial) {
   const raw = String(serial).trim();
   if (!raw) return WORK_MERGE_SITES_ALL.slice();
   const u = raw.toUpperCase();
   if (u.startsWith("FC2") || u.startsWith("HEYZO")) {
-    return ["javdb"];
+    return ["javdb", "avbase"];
   }
   if (isDigitsOnlyAfterStripHyphens(raw)) {
-    return ["javdb"];
+    return ["javdb", "avbase"];
   }
   if (MERGE_PREFIX_THREE_NO_JAVLIB.some((p) => u.startsWith(p))) {
-    return ["javdb", "javtxt", "avdanyuwiki"];
+    return ["javdb", "javtxt", "avdanyuwiki", "avbase"];
   }
   return WORK_MERGE_SITES_ALL.slice();
 }
@@ -403,12 +401,13 @@ function scheduleCloseWorkMergeCrawlerTab(tabId) {
 function finishWorkMergeJob(requestId, ok, merged, serial, error) {
   const job = workMergeJobs.get(requestId);
   if (job) clearWorkMergeTimer(job);
+  const avbase = job?.perSite.avbase;
   workMergeJobs.delete(requestId);
   postWorkMergeResult({
     request_id: requestId,
     ok,
     merged: merged || null,
-    per_site: {},
+    per_site: avbase?.cover_url_list ? { avbase } : {},
     error: error || null,
     serial_number: serial || "",
   }).catch(() => {});
@@ -473,6 +472,7 @@ function onWorkMergeSiteResult(requestId, web, data, sourceTabId) {
 function onWorkMergePerSiteTimeout(requestId) {
   const job = workMergeJobs.get(requestId);
   if (!job || job.finalized) return;
+  if (!job.perSite.avbase) scheduleCloseWorkMergeCrawlerTab(job.avbaseTabId);
   console.warn(
     "DarkEye: work_merge 单站 " +
       WORK_MERGE_PER_SITE_MS / 1000 +
@@ -495,6 +495,7 @@ function startWorkMergeFetch(requestId, serial) {
   });
   console.log("DarkEye: 爬虫任务启用站点", sites.join(","), "serial=", serial);
   const urls = {
+    avbase: "https://www.avbase.net/works?q=" + encodeURIComponent(String(serial).trim()),
     javlib:
       "https://www.javlibrary.com/cn/vl_searchbyid.php?keyword=" +
       String(serial),
@@ -520,7 +521,12 @@ function startWorkMergeFetch(requestId, serial) {
       },
       (tabId) => {
         const job = workMergeJobs.get(requestId);
-        if (job) job.tabIds.push(tabId);//新开的tab成功后把tabId加入到job中
+        if (job) {
+          job.tabIds.push(tabId);
+          if (w === "avbase") job.avbaseTabId = tabId;
+        } else if (w === "avbase") {
+          scheduleCloseWorkMergeCrawlerTab(tabId);
+        }
       }
     );
   });
@@ -844,7 +850,13 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
 
     const task = pendingCrawlers.get(tabId);
     // 根据任务类型分发不同的指令，并透传 serial
-    if (task.type === "javlib") {
+    if (task.type === "avbase") {
+      sendCrawlerMessageWithRetry(
+        tabId,
+        { command: "avbase-dvdid", serial: task.serial, mergeRequestId: task.mergeRequestId },
+        "avbase"
+      );
+    } else if (task.type === "javlib") {
         const msg = { command: "javlibrary-dvdid", serial: task.serial };
         if (task.mergeRequestId) msg.mergeRequestId = task.mergeRequestId;
         sendCrawlerMessageWithRetry(tabId, msg, "javlib");
@@ -1069,7 +1081,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         });
         return false;
     }
-    // send_crawler_result：① merge_request_id + 四站 → work_merge；② 热门女优带 request_id → top-actresses-result；③ 其余不再 POST（已无对应接口）。
+    // send_crawler_result：作品任务回传走 work_merge，热门女优任务走 top-actresses-result。
     if (message.command === "send_crawler_result") {
         if (message.merge_request_id && message.web) {
             const rid = message.merge_request_id;
@@ -1085,6 +1097,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                         sender.tab && sender.tab.id !== undefined
                             ? sender.tab.id
                             : undefined;
+                    if (web === "avbase") {
+                        const url = sender.url || sender.tab?.url || "";
+                        if (srcTid === undefined || srcTid !== job.avbaseTabId ||
+                            !url.startsWith("https://www.avbase.net/works")) return false;
+                        sendResponse({ ok: true });
+                    }
                     onWorkMergeSiteResult(
                         rid,
                         web,

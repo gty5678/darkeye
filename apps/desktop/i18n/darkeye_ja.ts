@@ -2096,6 +2096,10 @@
         <translation>タグの選択</translation>
     </message>
     <message>
+        <source>隐藏信息</source>
+        <translation>非表示情報</translation>
+    </message>
+    <message>
         <source>信息补充区</source>
         <translation>情報取得</translation>
     </message>

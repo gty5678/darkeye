@@ -120,6 +120,7 @@ private:
                            const QString &variant);
     void applyCrawledData(const QString &serialNumber, const QJsonObject &payload,
                           const QSet<QString> &selectedFields, bool withGui);
+    void storeCrawledCoverSources(const QString &serialNumber, const QStringList &urls);
     void fetchNextCrawledCover();
     void fetchHighQualityCover();
     QDialog *createCoverSourcesDialog();
@@ -158,6 +159,7 @@ private:
     quint64 m_coverSourceRequestId = 0;
     QString m_crawlSerial;
     QStringList m_crawlCoverUrls;
+    QStringList m_pendingCrawledCoverSources;
     int m_crawlCoverIndex = 0;
     bool m_highQualityCoverFetching = false;
     QString m_workspaceLayoutPath;

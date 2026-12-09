@@ -7,54 +7,6 @@
                     "cid": 0,
                     "default": null,
                     "hidden": 0,
-                    "name": "id",
-                    "notNull": false,
-                    "primaryKey": 1,
-                    "type": "INTEGER"
-                },
-                {
-                    "cid": 1,
-                    "default": null,
-                    "hidden": 0,
-                    "name": "version",
-                    "notNull": true,
-                    "primaryKey": 0,
-                    "type": "TEXT"
-                },
-                {
-                    "cid": 2,
-                    "default": "datetime('now', 'localtime')",
-                    "hidden": 0,
-                    "name": "applied_at",
-                    "notNull": false,
-                    "primaryKey": 0,
-                    "type": "DATETIME"
-                },
-                {
-                    "cid": 3,
-                    "default": null,
-                    "hidden": 0,
-                    "name": "description",
-                    "notNull": false,
-                    "primaryKey": 0,
-                    "type": "TEXT"
-                }
-            ],
-            "foreignKeys": [
-            ],
-            "indexes": [
-            ],
-            "name": "db_version",
-            "sql": "CREATE TABLE db_version (\n    id INTEGER PRIMARY KEY AUTOINCREMENT,\n    version TEXT NOT NULL,\n    applied_at DATETIME DEFAULT (datetime('now', 'localtime')),\n    description TEXT\n)",
-            "table": "db_version",
-            "type": "table"
-        },
-        {
-            "columns": [
-                {
-                    "cid": 0,
-                    "default": null,
-                    "hidden": 0,
                     "name": "favorite_actress_id",
                     "notNull": false,
                     "primaryKey": 1,
@@ -399,5 +351,5 @@
             "type": "trigger"
         }
     ],
-    "userVersion": 0
+    "userVersion": 2
 }

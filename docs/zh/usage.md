@@ -1,15 +1,15 @@
 
 ## 下载软件
 
-![下载软件](../assets/下载软件.JPG)
+![下载软件](../resources/下载软件.JPG)
 
-把下面的插件也下载了。
+请从 [Releases](https://github.com/gty5678/darkeye/releases) 下载。安装及便携版说明见 [Windows](windows-packaging.md) 和 [macOS](macos-packaging.md)。
 
 ## 安装桥接器与浏览器插件
 
 ### 启动桥接器
 
-![](../assets/mosic.jpg)
+![](../resources/mosic.jpg)
 
 上面指定好下载的桥接器，然后点击自启就可以了。
 
@@ -26,9 +26,9 @@
    - 看到图标说明加载成功。
    - 关闭浏览器或重启后需要**重新临时加载**
 
-![](../assets/firefox.JPG)
+![](../resources/firefox.JPG)
 
-![](../assets/choosefile_firefox.JPG)
+![](../resources/choosefile_firefox.JPG)
 
 
 ### Chrome 插件
@@ -43,9 +43,9 @@
      - 背景页类型为 *Service Worker*；
      - 有一个 Offscreen 文档在运行（用于接收软件端下发的自动采集指令）。
 
-![](../assets/chrome.JPG)
+![](../resources/chrome.JPG)
 
-![](../assets/choosefile.JPG)
+![](../resources/choosefile.JPG)
 
 ### Edge 插件
 
@@ -61,9 +61,9 @@ Edge 基于 Chromium，可以直接复用 `extensions/chrome_capture` 目录：
 > - 若你只想让 **Firefox 自动采集**，可以在 Chrome / Edge 中关闭 `DarkEye Capture` 扩展的开关；  
 > - 若只想用 **Chrome/Edge 自动采集**，可以在 Firefox 的附加组件管理中禁用 `DarkEye Capture`，避免多个浏览器同时响应同一条爬虫指令。
 
-![](../assets/edge.JPG)
+![](../resources/edge.JPG)
 
-![](../assets/choosefile.JPG)
+![](../resources/choosefile.JPG)
 
 
 ## 如何添加新作品信息
@@ -79,11 +79,13 @@ DarkEye 软件已启动
 Firefox 插件已加载（上一节的步骤）
 在 Firefox 打开其中任意一个网站，例如 javdb
 
-![](../assets/javdb.JPG)
+![](../resources/javdb.JPG)
 
 在网页上浏览某个作品详情页
 
-![](../assets/javdb_detail.JPG)
+![](../resources/javdb_detail.JPG)
+
+![浏览器扩展联动示例](../resources/capture.JPG)
 
 如果插件与软件都正常启动，软件有收藏按钮悬浮于作品上，点击收藏开始开始爬取该作品的信息，写入本地数据库。
 
@@ -98,7 +100,7 @@ Firefox 插件已加载（上一节的步骤）
 添加你存放影片的文件夹路径（可以多个）
 在路径列表下方点击「扫描本地视频提取番号并录入数据库」。
 
-![](../assets/扫描视频.jpg)
+![](../resources/扫描视频.jpg)
 
 软件会：
 
@@ -122,14 +124,14 @@ Firefox 插件已加载（上一节的步骤）
 在软件任何地方按下快捷键：W
 会弹出「添加作品与补全信息」窗口
 
-![](../assets/add_work.JPG)
+![](../resources/add_work.JPG)
 
 输入标准的番号一定要大写，然后点击添加，爬虫会自动的去整理
 
 
 ### 导入 mdcz nfo文件 { #mdcz-nfo }
 
-![](../assets/mdcznfo导入.jpg)
+![](../resources/mdcznfo导入.jpg)
 
 在设置的这个界面，可以现在视频地址上加入，然后扫描导入就行。
 
@@ -203,11 +205,11 @@ Firefox 插件已加载（上一节的步骤）
 ## 作品信息不完整？
 比如没有封面的，没有标题的，还有fc2那种啥都没有的，因为爬虫的网站没有对应的信息。此时可以右键点击进入编辑区
 
-![](../assets/作品信息不完整.JPG)
+![](../resources/作品信息不完整.JPG)
 
 点击下面的四个链接看看有没有信息，如果没有就代表爬虫无这部作品的信息源，如果有代表爬虫有问题或者是网络问题，此时可以在左边的爬虫区补数据。
 
-![](../assets/外部链接区.JPG)
+![](../resources/外部链接区.JPG)
 
 ## 如何补充快速缺失的信息？
 
@@ -215,7 +217,7 @@ Firefox 插件已加载（上一节的步骤）
 
 按W键，弹出下面的界面
 
-![](../assets/补充缺失信息.jpg)
+![](../resources/补充缺失信息.jpg)
 
 在右侧选择要补充的信息，然后点击漏斗就行了，注意建议左侧排除那些没有信息的，比如FC2等等。
 
@@ -226,7 +228,7 @@ Firefox 插件已加载（上一节的步骤）
 
 ## 如何修改作品信息？
 
-![](../assets/作品页.jpg)
+![](../resources/作品页.jpg)
 
 - 点击番号可复制
 
@@ -234,7 +236,9 @@ Firefox 插件已加载（上一节的步骤）
 
 - 右键点击是跳转作品修改页
 
-![](../assets/作品修改页.jpg)
+![](../resources/作品修改页.jpg)
+
+![编辑界面](../resources/edit.jpg)
 
 1. 封面栏可点击找本地的图片或者直接把javlib的图片拖进来，右键可以打开本地的图片位置
 
@@ -260,7 +264,7 @@ Firefox 插件已加载（上一节的步骤）
 
 修改可以自由的编辑，主要是这个爬虫区
 
-![](../assets/爬虫区.JPG)
+![](../resources/爬虫区.JPG)
 
 这个爬虫区可以补充信息，如果这个信息是网上有的只是因为网络问题没下来，选合适的，然后点击下载。更新后会有橙色的提示。然后可以提交并修改。
 
@@ -268,44 +272,46 @@ Firefox 插件已加载（上一节的步骤）
 ## 如何修改女优信息？
 当你看见大量的灰色按钮时？不要慌，按 Ctrl/Cmd+P，选择「更新标记需要更新的女优数据」。爬虫会自动处理，但是爬虫不是万能的会有问题，比如遇到下面的奇怪的情况。左键进入
 
-![](../assets/女优区.jpg)
+![](../resources/女优区.jpg)
+
+![女优](../resources/actress.jpg)
 
 右键进入作品编辑区
 
-![](../assets/更新女优2.jpg)
+![](../resources/更新女优2.jpg)
 
 在下面的女优选择区把奇怪的东西全移出，然后保存。
 
-![](../assets/更新女优3.jpg)
+![](../resources/更新女优3.jpg)
 
 然后回到这个奇怪的女优区，右键进入编辑
 
-![](../assets/更新女优4.jpg)
+![](../resources/更新女优4.jpg)
 
 点击删除按钮，把女优删除
 
-![](../assets/更新女优5.jpg)
+![](../resources/更新女优5.jpg)
 
 ## 女优爬虫后还是灰色的？
 说明要么是错误爬虫，要么是遇到搜索结果很多的情况了，右键点击编辑
 
-![](../assets/爬虫后灰色女优.jpg)
+![](../resources/爬虫后灰色女优.jpg)
 
 点击跳转
 
-![](../assets/手动选择女优1.jpg)
+![](../resources/手动选择女优1.jpg)
 
 选择正确的女优，点击
 
-![](../assets/手动选择女优2.jpg)
+![](../resources/手动选择女优2.jpg)
 
 如果装了插件，右下角会有一个采集按钮，点击
 
-![](../assets/手动选择女优3.jpg)
+![](../resources/手动选择女优3.jpg)
 
 采集后信息会更新到面板上，然后点击提交就行，右边的中文需要自己慢慢编辑，最顶上的就是有优先显示的。现在默认显示的名字是cn最上面一栏，现在就是白石もも
 
-![](../assets/手动选择女优4.jpg)
+![](../resources/手动选择女优4.jpg)
 
 
 
@@ -317,12 +323,12 @@ Firefox 插件已加载（上一节的步骤）
 ## 自定义外部链接
 现在的外部链接是json驱动的
 
-![](../assets/自定义编辑外链1.JPG)
+![](../resources/自定义编辑外链1.JPG)
 
 
 要自定义，就打开`data/crawler_nav_buttons.json`这个json文件
 
-![](../assets/自定义编辑外链2.JPG)
+![](../resources/自定义编辑外链2.JPG)
 
 单个的例子，包括名字，要跳转的url与description,包括{serial}特殊记号，有了这个记号，就会从当前页面中取出这个番号输入
 ```
@@ -411,7 +417,7 @@ http://127.0.0.1:8080/v1
 模型的名字一般就是本地那个gguf的名字
 或者可以在浏览器输入`http://127.0.0.1:8080/v1/models`查看模型的名字
 
-![](../assets/LLM设置.jpg)
+![](../resources/LLM设置.jpg)
 
 其中本地运行时没密码，随便输入一个，然后测试一下翻译的好坏。
 
@@ -454,6 +460,14 @@ http://127.0.0.1:8080/v1
 - 人物和作品编辑页关闭时支持保存、放弃和取消；应用退出也会先执行关闭检查。
 
 ### 浏览、整理和统计
+
+![收藏](../resources/dvd.jpg)
+
+![展开](../resources/dvd2.jpg)
+
+![多作品](../resources/mutiwork.jpg)
+
+![图表](../resources/chart.jpg)
 
 - 在「作品展厅」点击刷新更换展示作品，点击封面可在「DVD 浏览」中打开对应作品。在平铺浏览或 DVD 浏览中使用「作品过滤器」调整筛选和排序。
 - 从命令面板打开「作品标签管理」「片商管理」或「厂牌管理」维护元数据。打开「资料汇总」查看、搜索和导出作品及人物的 CSV。作品可经「批量移入回收站」移除，再在「回收站」恢复或彻底删除。

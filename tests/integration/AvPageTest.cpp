@@ -43,6 +43,7 @@ private slots:
     void editsAndAutomaticallySavesMarkdown();
     void refreshesFilesChangedOnDisk();
     void importsDroppedImagesInBothEditorModes();
+    void referencesImagesDroppedFromProjectTree();
     void rendersCommonMarkReferenceImages();
     void followsDarkeyeThemeWhileEditing();
     void scrollsInsideChamferedDocumentPanel();
@@ -533,6 +534,55 @@ void AvPageTest::importsDroppedImagesInBothEditorModes()
         QVERIFY(editor.markdown().contains(reference));
     }
     QVERIFY(editor.document()->isModified());
+}
+
+void AvPageTest::referencesImagesDroppedFromProjectTree()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QDir project(directory.path());
+    QVERIFY(project.mkpath(QStringLiteral("notes")));
+    QVERIFY(project.mkpath(QStringLiteral("assets")));
+    const QString imagePath = project.filePath(QStringLiteral("assets/样图 (1)#.png"));
+    QImage image(4, 4, QImage::Format_RGB32);
+    image.fill(Qt::red);
+    QVERIFY(image.save(imagePath));
+
+    MarkdownEditorWidget editor;
+    editor.resize(640, 480);
+    editor.show();
+    const QString notes = project.filePath(QStringLiteral("notes"));
+    const QUrl base = QUrl::fromLocalFile(notes + '/');
+    const QString link = QStringLiteral("../assets/%E6%A0%B7%E5%9B%BE%20%281%29%23.png");
+    QMimeData mime;
+    mime.setData(mdedit::ProjectFileTree::entryMimeType, imagePath.toUtf8());
+    const auto actions = Qt::MoveAction | Qt::CopyAction;
+    for (const bool live : {true, false}) {
+        editor.setMarkdown({}, base);
+        editor.setLiveMode(live);
+        auto *view = editor.findChild<QAbstractScrollArea *>(
+            live ? QStringLiteral("markdownPreview") : QStringLiteral("markdownEditor"));
+        QVERIFY(view);
+        const QPointF point(20, 20);
+        QDragEnterEvent enter(point, actions, &mime, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(view->viewport(), &enter);
+        QVERIFY(enter.isAccepted());
+        QDropEvent drop(point, actions, &mime, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(view->viewport(), &drop);
+        QVERIFY(drop.isAccepted());
+        QCOMPARE(drop.dropAction(), Qt::CopyAction);
+        QCOMPARE(editor.markdown(), QStringLiteral("![](%1)").arg(link));
+    }
+    const auto references = mdedit::ResourceManager::referencedUrls(editor.markdown(), base);
+    QCOMPARE(references.size(), 1);
+    QCOMPARE(references.begin()->toLocalFile(), imagePath);
+    editor.setLiveMode(true);
+    auto *preview = editor.findChild<QTextBrowser *>(QStringLiteral("markdownPreview"));
+    QVERIFY(preview);
+    QTRY_COMPARE(qvariant_cast<QImage>(preview->document()->resource(
+        QTextDocument::ImageResource, QUrl(link))).size(), image.size());
+    QVERIFY(QFile::exists(imagePath));
+    QVERIFY(!QDir(notes).exists(QStringLiteral("resources")));
 }
 
 void AvPageTest::followsDarkeyeThemeWhileEditing()

@@ -3,55 +3,15 @@
     <img src="https://raw.githubusercontent.com/gty5678/darkeye/main/resources/icons/logo.svg" alt="DarkEye" width="128" />
   </a>
   <h1>DarkEye</h1>
-  <p><strong>洞察と秩序</strong></p>
-  <p>完全ローカルの個人向けメディアライブラリ、メタデータエディタ、関係分析ツール、アーカイブブラウザです。</p>
-  <br />
+  <p>DVD 棚で作品を眺め、メタデータを編集し、人物とのつながりをたどれるローカルメディア管理ツールです。</p>
 
-[![README · 繁體中文][badge-readme-zh-TW]](README.md)
-[![README · 日本語][badge-readme-ja]](README.ja.md)
-[![README · 简体中文][badge-readme-zh-CN]](README.CN.md)
-[![README · 한국어][badge-readme-ko]](README.ko.md)
+[繁體中文](README.md) · [简体中文](README.CN.md) · 日本語 · [한국어](README.ko.md)
 
-
-![Qt 6.12.0][badge-qt]
-![C++][badge-cpp]
-![CMake 3.25+][badge-cmake]
-![MSVC 2022][badge-msvc]
-![Apple Clang][badge-clang]
-[![SQLite][badge-sqlite]](https://sqlite.org/)
-![Platform][badge-platform]
-![License][badge-license]
-![GitHub last commit][badge-last-commit]
 ![GitHub release][badge-release]
-![GitHub Repo stars][badge-stars]
-![GitHub all releases][badge-downloads]
+![License][badge-license]
 
-<br />
+[**ダウンロード**](#download) · [使い方](https://gty5678.github.io/darkeye/ja/usage/) · [Discord][link-discord]
 
-[📖 オンラインドキュメント][link-docs]
-[🎥 動画紹介][link-video]
-[🌐 公式サイト][link-website]
-[💬 Discord][link-discord]
-
-</div>
-
-<p align="center">
-  <a href="#download">ダウンロードと利用</a> •
-  <a href="#compliance">適法利用に関する声明</a> •
-  <a href="#features">DarkEye を選ぶ理由</a> •
-  <a href="#screenshots">画面プレビュー</a> •
-  <a href="#privacy">プライバシーとデータ</a> •
-  <a href="#migration">移行とインポート</a> •
-  <a href="#crawler">スクレイピング</a> •
-  <a href="#development">開発と技術</a> •
-  <a href="#community">コミュニティ</a> •
-  <a href="#references">参考プロジェクト</a>
-</p>
-
-<div align="center">
-  <a href="https://github.com/gty5678/darkeye/releases" target="_blank">
-    <img src="./docs/assets/show.jpg" alt="DarkEye 実物風 DVD の展示" width="100%" />
-  </a>
 </div>
 
 <a id="download"></a>
@@ -75,174 +35,59 @@
   </a>
 </div>
 
-- **Windows x64 インストーラー版**：`.exe` インストーラーを実行してください。
-- **Windows x64 ポータブル版**：`.7z` パッケージ全体を展開して `app-<バージョン>/Darkeye.exe` を実行してください。
-- **macOS ARM64 インストーラー版（Apple Silicon）**：`.dmg` を開き、`Darkeye.app` を `Applications` にドラッグしてから、`/Applications/Darkeye.app` を開いてください。
-- **macOS ARM64 ポータブル版（Apple Silicon）**：`.zip` 全体を展開し、`DarkEye` フォルダ全体を書き込み可能な場所に置いてから、中の `Darkeye.app` を開いてください。
-
-インストールとデータ移行の詳細は [Windows パッケージガイド](https://gty5678.github.io/darkeye/ja/windows-packaging/) と [macOS パッケージガイド](https://gty5678.github.io/darkeye/ja/macos-packaging/) を参照してください。
-
-### ブリッジとブラウザ拡張のインストール
-
-👉 [オンラインドキュメント：ブラウザ拡張のインストール](https://gty5678.github.io/darkeye/ja/usage/#_2)
-
-情報取得サービス [Mosaic](apps/mosaic) は DarkEye のパッケージに同梱され、独立したプロセスとして動作します。ブラウザー拡張機能も Mosaic ディレクトリで管理しています。
+[ブラウザ拡張のインストール](https://gty5678.github.io/darkeye/ja/usage/#_2) · [更新と移行](docs/ja/faq.md)
 
 <div align="center">
-  <a href="https://github.com/gty5678/mosaic/releases/download/v1.0/firefox.zip">
-    <img src="https://img.shields.io/badge/%E3%83%80%E3%82%A6%E3%83%B3%E3%83%AD%E3%83%BC%E3%83%89-Firefox%20%E3%83%96%E3%83%A9%E3%82%A6%E3%82%B6%E6%8B%A1%E5%BC%B5-orange?style=for-the-badge&logo=firefoxbrowser" alt="ダウンロード Firefox ブラウザ拡張" />
-  </a>
-  <a href="https://github.com/gty5678/mosaic/releases/download/v1.0/chrome.zip">
-    <img src="https://img.shields.io/badge/%E3%83%80%E3%82%A6%E3%83%B3%E3%83%AD%E3%83%BC%E3%83%89-Chrome%20%2F%20Edge%20%E3%83%96%E3%83%A9%E3%82%A6%E3%82%B6%E6%8B%A1%E5%BC%B5-blue?style=for-the-badge&logo=googlechrome" alt="ダウンロード Chrome / Edge ブラウザ拡張" />
+  <a href="https://github.com/gty5678/darkeye/releases" target="_blank">
+    <img src="./docs/resources/show.jpg" alt="DarkEye 実物風 DVD の展示" width="100%" />
   </a>
 </div>
 
-### 使い方
-
-👉 [オンラインドキュメント：使い方](https://gty5678.github.io/darkeye/ja/usage/#_4)
-
-### バージョンと更新
-
-👉 [FAQ：更新と移行](https://gty5678.github.io/darkeye/ja/faq/)
-
-設定から**ソフト本体**を自動更新できます。ソフト自体は自動更新されませんが、**拡張機能**はソフトの `extensions` フォルダで更新されるため、ブラウザで**手動で再読み込み**が必要です。拡張機能は [Releases][link-releases] から手動でダウンロードすることもできます。
-
-バージョン移行時は**ブラウザ拡張の更新**にご注意ください。クローラーはサイト側の都合ですぐ失効することがあり、フィードバックを受けて手作業で保守します。プロキシの問題はソフト側では解決しません。対象サイトがブラウザで開ければ、通常は取得できます。
-
----
-
-<a id="compliance"></a>
-
-## 適法利用に関する声明
-
-- 本ツールは、利用者が法令に基づき保有している、利用許諾を得ている、または適法に処理可能なデータおよびメタ情報の管理にのみ使用してください。
-- 利用にあたっては、各国の現行法令および関連規定を遵守してください。
-- 違法な取得、権利侵害となる配布、サイトのアクセス制御回避、無断での他者データ処理などへの利用を禁止します。
-- サードパーティサイトのコンテンツ、API、アクセスルールは各プラットフォームの利用規約に従い、利用者自身で権限範囲を確認のうえ責任を負ってください。
-
----
-
 <a id="features"></a>
 
-## DarkEye を選ぶ理由
+## 主な機能
 
-- 実物の DVD を並べるような感覚で、仮想コレクションを楽しめます。
-- 自由に構成できるワークスペースで、編集・検索・閲覧を切り替えられます。
-- 作品や女優などを軸に分析でき、関連する画面が連動します。
-- macOS と Windows に対応しています。
-- スクレイピング、翻訳、超解像処理、動画を開く機能を自由に組み合わせられます。
-- 上級ユーザーはデータを深く掘り下げられます。
-- データベースはすべてローカルに保存され、データは利用者自身が所有します。
-- 標準のインポート・エクスポートに対応し、ほかの管理ソフトから簡単に移行できます。
+- **実物風の DVD 棚**で、ディスクを手に取るように作品を閲覧できます。
+- **設定可能なワークスペース**で、閲覧・検索・編集画面を自由に組み合わせられます。
+- **作品と人物の関係分析**では、関係グラフや統計チャートを使ってコレクションを探索できます。
+- **ローカル保存とデータ移行**に対応し、NFO のインポートや CSV のエクスポートができます。
 
----
+<a id="screenshots"></a>
+
+![フォースレイアウト・グラフ](docs/resources/directforceview.jpg)
 
 <a id="migration"></a>
 
 ## 移行とインポート
 
-### mdcz プロジェクトの NFO インポート
+- [mdcz NFO](https://gty5678.github.io/darkeye/ja/usage/#mdcz-nfo)
+- [Jvedio NFO](https://gty5678.github.io/darkeye/ja/usage/#jvedio)
 
-[mdcz](https://github.com/ShotHeadman/mdcz) が出力した NFO のインポートに対応しています。
-
-👉 [オンラインドキュメント：mdcz NFO](https://gty5678.github.io/darkeye/ja/usage/#mdcz-nfo)
-
-### Jvedio からのデータ移行
-
-👉 [オンラインドキュメント：Jvedio](https://gty5678.github.io/darkeye/ja/usage/#jvedio)
-
----
-
+<a id="compliance"></a>
 <a id="privacy"></a>
 
 ## プライバシーとデータ
 
-- **データと通信**：ポータブルモードのデータ保存先は `portable.ini` で指定します。Windows 版はルートの共有 `data/`、macOS 版は `.app` の外の `data/` を使用します。インストーラー版は OS のユーザーデータフォルダを使用し、実際のパスはソフトの設定で確認できます。ポータブル版の移行時はデータフォルダと `portable.ini` を保持してください。詳細は [Windows リリースガイド](https://gty5678.github.io/darkeye/ja/windows-packaging/) と [macOS 利用・パッケージガイド](https://gty5678.github.io/darkeye/ja/macos-packaging/) を参照してください。ローカル資料を第三者へ自動送信することはありません。通信は主にスクレイピングとリソース取得、任意の更新ダウンロード（Cloudflare R2）、翻訳（Google または設定した LLM API）などで発生します。サードパーティサービスは利用者が任意で有効化し、適法性の確認責任を負います。
+データベースはローカルに保存されます。メタデータの取得や、任意で使う翻訳・更新機能にはインターネット接続が必要です。
 
-
----
-
-<a id="screenshots"></a>
-
-## 画面プレビュー
-
-### 実物風 DVD
-
-![コレクション](docs/assets/dvd.jpg)
-
-![展開](docs/assets/dvd2.jpg)
-
-![女優](docs/assets/actress.jpg)
-
-### フォースレイアウト・グラフ
-
-![フォースレイアウト・グラフ](docs/assets/directforceview.jpg)
-
-### 分析チャート
-
-![チャート](docs/assets/chart.jpg)
-
-### 複数作品（瀑布流）
-
-![複数作品](docs/assets/mutiwork.jpg)
-
-### 編集画面
-
-![編集画面](docs/assets/edit.jpg)
-
-### ブラウザ拡張（サイト例）
-
-拡張を開くとローカルアプリと連携し、「追加」をクリックするとクローラーが動いてローカルに取り込みます。画面上の「お気に入り／収録」などの機能は、本機のソフトと接続しているときのみ利用できます。
-
-![ブラウザ拡張の連携例](docs/assets/capture.JPG)
-
----
-
-<a id="crawler"></a>
-
-## スクレイピングについて
-
-現在のスクレイピングでは、作品について公開日、監督、中日タイトルとあらすじ、女優・男優（該当時）、タグ、カバー、再生時間、メーカー、レーベル、シリーズ、スチルなどの取得を試みます。
-
-女優情報は、アイコン、生年月日、デビュー日、スリーサイズ、身長・カップ、旧名などを主に取得します（旧名の更新ルートは未実装のため、初回に旧名で登録すると不整合が発生する場合があります）。
-
-初回取得時には、対象サイトのアクセス方針により検証や制限が表示される場合があります。継続可否はサイト規則と利用者のアクセス権限に依存します。
-
-現在は複数の公開データサイトに対応しています。実際に利用可能なサイトは、バージョンと対象サイト側の方針により変動するため、最新のオンラインドキュメントを参照してください。
-
----
+適法に保有しているデータや、許諾を得たデータ、その他適法に処理できるデータに限ってご利用ください。収集時は適用される法令とサイトの利用規約を守り、アクセス制御の回避は行わないでください。 [データ保存とプライバシーの詳細](docs/ja/security.md)
 
 <a id="development"></a>
 
 ## 開発と技術
 
-主な技術は C++20 / Qt 6、SQLite、ローカル HTTP API とブラウザ拡張の協調、および QRhi による力指向グラフのレンダリングです。
+C++20、Qt 6、SQLite を使用しています。 [開発ドキュメント](docs/ja/development.md)
 
-開発する場合は、まず以下のドキュメントを読み、ソフトを起動してください。
+<a id="license"></a>
 
-👉 [開発ドキュメント](https://gty5678.github.io/darkeye/ja/development/)
+## ライセンス
 
-Windows x64 のインストーラー版とポータブル版の作成手順は [Windows パッケージガイド](https://gty5678.github.io/darkeye/ja/windows-packaging/) を参照してください。
-
-macOS（Apple Silicon）の依存ツール、Qt/vcpkg 設定、ビルド・起動コマンド、ポータブル ZIP とインストーラー PKG の作成手順は [macOS ビルド・実行・パッケージガイド](https://gty5678.github.io/darkeye/ja/macos-packaging/) を参照してください。ローカル環境を構築済みの場合は、ドキュメントの第 0 節のコマンドをそのまま使用できます。
-
----
-
-<a id="community"></a>
-
-## コミュニティ
-
-質問やアイデアは Discord へ：[参加する][link-discord]
-
-- **サポート**：ドキュメントで分からない点はお気軽に。内容は順次更新しています。
-- **進捗**：新機能・開発状況・プレリリースはまず Discord で共有します。
-- **参加**：ロードマップに影響したい方も、ぜひ議論に参加してください。
-
----
+本プロジェクトは [GNU General Public License v3.0](LICENSE) の下で提供されます。
 
 <a id="references"></a>
 
-## 参考プロジェクト
+<details>
+<summary>参考プロジェクトとコントリビューター</summary>
 
 - [mdcz](https://github.com/ShotHeadman/mdcz)（移行互換の参考）
 - [Jvedio](https://github.com/hitchao/Jvedio)（移行互換の参考）
@@ -253,50 +98,13 @@ macOS（Apple Silicon）の依存ツール、Qt/vcpkg 設定、ビルド・起�
 - [AMMDS](https://github.com/QYG2297248353/AMMDS-Docker)
 - [mdc-ng](https://github.com/mdc-ng/mdc-ng)
 
----
-
-<a id="license"></a>
-
-## ライセンス
-
-本プロジェクトは [GNU General Public License v3.0](LICENSE) の下で提供されます。
-
----
-
-## コントリビューター
-
 <a href="https://github.com/gty5678/darkeye/graphs/contributors">
   <img src="https://contrib.rocks/image?repo=gty5678/darkeye" alt="Contributors" width="500" />
 </a>
 
----
+</details>
 
-<div align="center" style="color: gray;">DarkEye — ローカル資料の本棚を、安全に管理。</div>
-
-<!-- Badge images -->
-
-[badge-readme-zh-CN]: https://img.shields.io/badge/README%20%C2%B7%20%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-555555?style=for-the-badge
-[badge-readme-zh-TW]: https://img.shields.io/badge/README%20%C2%B7%20%E7%B9%81%E9%AB%94%E4%B8%AD%E6%96%87-555555?style=for-the-badge
-[badge-readme-ja]: https://img.shields.io/badge/README%20%C2%B7%20%E6%97%A5%E6%9C%AC%E8%AA%9E-2ea44f?style=for-the-badge
-[badge-readme-ko]: https://img.shields.io/badge/README%20%C2%B7%20%ED%95%9C%EA%B5%AD%EC%96%B4-555555?style=for-the-badge
-[badge-qt]: https://img.shields.io/badge/Qt-6.12.0-41CD52?logo=qt&logoColor=white
-[badge-cpp]: https://img.shields.io/badge/C%2B%2B-20-00599C?logo=cplusplus
-[badge-cmake]: https://img.shields.io/badge/CMake-3.25%2B-064F8C?logo=cmake&logoColor=white
-[badge-msvc]: https://img.shields.io/badge/MSVC-2022-5C2D91?logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB2aWV3Qm94PSIwIDAgMjQgMjQiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI%2BPHBhdGggZmlsbD0iI0YyNTAyMiIgZD0iTTEgMWgxMHYxMEgxeiIvPjxwYXRoIGZpbGw9IiM3RkJBMDAiIGQ9Ik0xMyAxaDEwdjEwSDEzeiIvPjxwYXRoIGZpbGw9IiMwMEE0RUYiIGQ9Ik0xIDEzaDEwdjEwSDF6Ii8%2BPHBhdGggZmlsbD0iI0ZGQjkwMCIgZD0iTTEzIDEzaDEwdjEwSDEzeiIvPjwvc3ZnPg%3D%3D
-[badge-sqlite]: https://img.shields.io/badge/SQLite-local%20storage-003B57?logo=sqlite&logoColor=white
-[badge-platform]: https://img.shields.io/badge/Platform-Windows%20x64%20%7C%20macOS%20ARM64-0078D4
 [badge-license]: https://img.shields.io/github/license/gty5678/darkeye
-[badge-last-commit]: https://img.shields.io/github/last-commit/gty5678/darkeye
 [badge-release]: https://img.shields.io/github/v/release/gty5678/darkeye
-[badge-stars]: https://img.shields.io/github/stars/gty5678/darkeye?style=social
-[badge-downloads]: https://img.shields.io/github/downloads/gty5678/darkeye/total
-
-<!-- Links -->
-
-[link-docs]: https://gty5678.github.io/darkeye/ja/
-[link-video]: https://youtu.be/VCsw1D0ccgY?si=e9typx4kPnzaVFZq
-[link-website]: https://gty5678.github.io/darkeye-webpage/
-[link-discord]: https://discord.gg/3thnEguWUk
 [link-releases]: https://github.com/gty5678/darkeye/releases
-
-[badge-clang]: https://img.shields.io/badge/Apple%20Clang-arm64-black?logo=apple
+[link-discord]: https://discord.gg/3thnEguWUk

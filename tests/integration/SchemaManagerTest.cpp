@@ -29,7 +29,8 @@ private slots:
     void migratesPublicV1DataToV3();
     void migratesPublicV2AndRestoresLegacyBackup();
     void completesPartiallyUpgradedPublicV3();
-    void migratesPrivateV1DataToV11();
+    void migratesPrivateLegacyDataToV2_data();
+    void migratesPrivateLegacyDataToV2();
     void rejectsUnknownNonEmptySchema();
     void migratesFrozenLegacyDatabase_data();
     void migratesFrozenLegacyDatabase();
@@ -109,7 +110,8 @@ void SchemaManagerTest::initializesAndValidatesPrivateDatabase()
     QVERIFY2(darkeye::SchemaManager::migrateToCurrent(
                  connection, darkeye::DatabaseKind::Private, &errorMessage),
              qPrintable(errorMessage));
-    QCOMPARE(connection.schemaVersion(), QStringLiteral("1.1"));
+    QCOMPARE(connection.schemaVersion(), QStringLiteral("2"));
+    QVERIFY(!connection.database().tables(QSql::Tables).contains(QStringLiteral("db_version")));
     QVERIFY(connection.database().tables(QSql::Tables).contains(QStringLiteral("masturbation")));
 }
 
@@ -570,8 +572,16 @@ void SchemaManagerTest::completesPartiallyUpgradedPublicV3()
     QCOMPARE(connection.schemaVersion(), QStringLiteral("3"));
 }
 
-void SchemaManagerTest::migratesPrivateV1DataToV11()
+void SchemaManagerTest::migratesPrivateLegacyDataToV2_data()
 {
+    QTest::addColumn<QString>("legacyVersion");
+    QTest::newRow("v1.0") << QStringLiteral("1.0");
+    QTest::newRow("v1.1") << QStringLiteral("1.1");
+}
+
+void SchemaManagerTest::migratesPrivateLegacyDataToV2()
+{
+    QFETCH(QString, legacyVersion);
     QTemporaryDir temporaryDirectory;
     QVERIFY(temporaryDirectory.isValid());
     const QString path = QDir(temporaryDirectory.path()).filePath(QStringLiteral("private-v1.db"));
@@ -580,10 +590,10 @@ void SchemaManagerTest::migratesPrivateV1DataToV11()
     QString errorMessage;
     QVERIFY2(connection.open(path, false, &errorMessage), qPrintable(errorMessage));
     QVERIFY2(darkeye::SqlScriptRunner::executeResource(
-                 connection.database(), QStringLiteral(":/sql/fixtures/initPrivateTable-v1.0.sql"),
+                 connection.database(), QStringLiteral(":/sql/fixtures/initPrivateTable-v%1.sql").arg(legacyVersion),
                  &errorMessage),
              qPrintable(errorMessage));
-    QCOMPARE(connection.schemaVersion(), QStringLiteral("1.0"));
+    QCOMPARE(connection.schemaVersion(), legacyVersion);
 
     QSqlQuery insertQuery(connection.database());
     QVERIFY(insertQuery.exec(QStringLiteral(
@@ -617,7 +627,8 @@ void SchemaManagerTest::migratesPrivateV1DataToV11()
     QVERIFY2(darkeye::SchemaManager::migrateToCurrent(
                  connection, darkeye::DatabaseKind::Private, &errorMessage),
              qPrintable(errorMessage));
-    QCOMPARE(connection.schemaVersion(), QStringLiteral("1.1"));
+    QCOMPARE(connection.schemaVersion(), QStringLiteral("2"));
+    QVERIFY(!connection.database().tables(QSql::Tables).contains(QStringLiteral("db_version")));
     for (const QString &table : tables) {
         QVERIFY(insertQuery.exec(QStringLiteral("SELECT * FROM %1 ORDER BY 1").arg(table)));
         QList<QVariantList> migratedRows;
@@ -685,8 +696,10 @@ void SchemaManagerTest::migratesFrozenLegacyDatabase()
 void SchemaManagerTest::managerBacksUpBeforeMigratingLegacyDatabase_data()
 {
     QTest::addColumn<bool>("privateDatabase");
-    QTest::newRow("public") << false;
-    QTest::newRow("private") << true;
+    QTest::addColumn<QString>("legacyVersion");
+    QTest::newRow("public-v1.0") << false << QStringLiteral("1.0");
+    QTest::newRow("private-v1.0") << true << QStringLiteral("1.0");
+    QTest::newRow("private-v1.1") << true << QStringLiteral("1.1");
 }
 
 void SchemaManagerTest::rejectsUnknownNonEmptySchema()
@@ -709,6 +722,7 @@ void SchemaManagerTest::rejectsUnknownNonEmptySchema()
 void SchemaManagerTest::managerBacksUpBeforeMigratingLegacyDatabase()
 {
     QFETCH(bool, privateDatabase);
+    QFETCH(QString, legacyVersion);
     QTemporaryDir temporaryDirectory;
     QVERIFY(temporaryDirectory.isValid());
     const QString applicationDirectory = temporaryDirectory.path();
@@ -724,7 +738,7 @@ void SchemaManagerTest::managerBacksUpBeforeMigratingLegacyDatabase()
                  qPrintable(errorMessage));
         QVERIFY2(darkeye::SqlScriptRunner::executeResource(
                      legacyConnection.database(),
-                     privateDatabase ? QStringLiteral(":/sql/fixtures/initPrivateTable-v1.0.sql")
+                     privateDatabase ? QStringLiteral(":/sql/fixtures/initPrivateTable-v%1.sql").arg(legacyVersion)
                                      : QStringLiteral(":/sql/fixtures/initPublicTable-v1.0.sql"),
                      &errorMessage),
                  qPrintable(errorMessage));
@@ -738,7 +752,7 @@ void SchemaManagerTest::managerBacksUpBeforeMigratingLegacyDatabase()
     QString errorMessage;
     QVERIFY2(manager.initialize(paths, &errorMessage), qPrintable(errorMessage));
     QCOMPARE(manager.publicConnection().schemaVersion(), QStringLiteral("3"));
-    QCOMPARE(manager.privateConnection().schemaVersion(), QStringLiteral("1.1"));
+    QCOMPARE(manager.privateConnection().schemaVersion(), QStringLiteral("2"));
     const QString backupDirectory = privateDatabase ? paths.privateBackupDirectory()
                                                     : paths.publicBackupDirectory();
     const QString pattern = privateDatabase ? QStringLiteral("private-pre-migration-*.db")
@@ -752,7 +766,7 @@ void SchemaManagerTest::managerBacksUpBeforeMigratingLegacyDatabase()
                  QDir(backupDirectory).filePath(backups.constFirst()), true,
                  &errorMessage),
              qPrintable(errorMessage));
-    QCOMPARE(backupConnection.schemaVersion(), QStringLiteral("1.0"));
+    QCOMPARE(backupConnection.schemaVersion(), legacyVersion);
     QSqlQuery backupQuery(backupConnection.database());
     QVERIFY(backupQuery.exec(privateDatabase ? QStringLiteral(
         "SELECT serial_number FROM favorite_work WHERE work_id=42")

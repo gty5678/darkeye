@@ -1,4 +1,5 @@
 #include "project_file_tree.h"
+#include "resources/resource_manager.h"
 
 #include <QDir>
 #include <QDrag>
@@ -10,6 +11,7 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QTimer>
+#include <QUrl>
 
 #include <utility>
 
@@ -85,7 +87,7 @@ ProjectFileTree::ProjectFileTree(QWidget *parent, ProjectIconProvider icons)
     : QTreeView(parent), iconProvider(icons)
 {
     setObjectName(QStringLiteral("projectFileTree"));
-    setIndentation(18);
+    setIndentation(14);
     setIconSize(QSize(16,16));
     setUniformRowHeights(true);
     setMouseTracking(true);
@@ -108,8 +110,8 @@ ProjectFileTree::ProjectFileTree(QWidget *parent, ProjectIconProvider icons)
                 selection-color: #4f2f74; show-decoration-selected: 0;
             }
             QTreeView#projectFileTree::item {
-                padding: 4px 6px; min-height: 18px;
-                margin: 1px 0; border: 1px solid transparent; border-radius: 6px;
+                padding: 1px 6px; min-height: 18px;
+                border: 1px solid transparent; border-radius: 6px;
             }
             QTreeView#projectFileTree::item:hover { background: #f1ebf7; }
             QTreeView#projectFileTree::item:selected {
@@ -152,8 +154,8 @@ void ProjectFileTree::setThemePalette(const QPalette &palette)
             background: %1; color: %2; border: 0; outline: 0; show-decoration-selected: 0;
         }
         QTreeView#projectFileTree::item {
-            padding: 4px 6px; min-height: 18px;
-            margin: 1px 0; border: 1px solid transparent;
+            padding: 1px 6px; min-height: 18px;
+            border: 1px solid transparent;
         }
         QTreeView#projectFileTree::item:hover { background: %3; }
         QTreeView#projectFileTree::item:selected { background: %4; border-color: %5; color: %6; }
@@ -219,20 +221,27 @@ void ProjectFileTree::startDrag(Qt::DropActions) {
     const auto index=currentIndex();
     if(!moveEntry||!index.isValid()||index==rootIndex())return;
     auto *files=fileModel();
+    const auto entry = files->fileInfo(index);
+    const bool image = entry.isFile() && ResourceResolver::isImageResource(QUrl::fromLocalFile(entry.absoluteFilePath()));
     auto *mime=new QMimeData;
     mime->setData(entryMimeType,files->filePath(index).toUtf8());
     auto *drag=new QDrag(this);
     drag->setMimeData(mime);
     drag->setPixmap(files->fileIcon(index).pixmap(24,24));
-    drag->exec(Qt::MoveAction);
+    Qt::DropActions actions = Qt::MoveAction;
+    if (image) actions |= Qt::CopyAction;
+    drag->exec(actions, Qt::MoveAction);
     stopAutoScroll();
     dropHighlight={};
     viewport()->update();
 }
 
 void ProjectFileTree::dragEnterEvent(QDragEnterEvent *event) {
-    if(moveEntry&&event->source()==this&&event->mimeData()->hasFormat(entryMimeType))event->acceptProposedAction();
-    else event->ignore();
+    if (moveEntry && event->source() == this && event->mimeData()->hasFormat(entryMimeType)
+        && event->possibleActions().testFlag(Qt::MoveAction)) {
+        event->setDropAction(Qt::MoveAction);
+        event->accept();
+    } else event->ignore();
 }
 
 void ProjectFileTree::dragMoveEvent(QDragMoveEvent *event) {
@@ -247,7 +256,10 @@ void ProjectFileTree::dragMoveEvent(QDragMoveEvent *event) {
     else dropHighlight=visualRect(indexAt(position));
     viewport()->update();
     if(destination.isEmpty())event->ignore();
-    else event->acceptProposedAction();
+    else {
+        event->setDropAction(Qt::MoveAction);
+        event->accept();
+    }
 }
 
 void ProjectFileTree::dragLeaveEvent(QDragLeaveEvent *event) {
@@ -262,7 +274,8 @@ void ProjectFileTree::dropEvent(QDropEvent *event) {
     viewport()->update();
     const auto destination=dropDestination(event,event->position().toPoint());
     if(destination.isEmpty()){event->ignore();return;}
-    event->acceptProposedAction();
+    event->setDropAction(Qt::MoveAction);
+    event->accept();
     const QString source=QString::fromUtf8(event->mimeData()->data(entryMimeType));
     // Finish the drag before showing any filesystem error dialog.
     QTimer::singleShot(0,this,[this,source,destination]{if(moveEntry)moveEntry(source,destination);});
@@ -277,7 +290,8 @@ void ProjectFileTree::paintEvent(QPaintEvent *event) {
 }
 
 QString ProjectFileTree::dropDestination(const QDropEvent *event,const QPoint &position) const {
-    if(!moveEntry||event->source()!=this||!rootIndex().isValid())return {};
+    if(!moveEntry||event->source()!=this||!rootIndex().isValid()
+        || !event->possibleActions().testFlag(Qt::MoveAction))return {};
     auto *files=fileModel();
     const auto index=indexAt(position);
     auto target=index.isValid()?(files->isDir(index)?index:index.parent()):rootIndex();

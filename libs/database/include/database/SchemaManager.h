@@ -37,7 +37,8 @@ public:
 private:
     static bool isEmpty(const QSqlDatabase &database);
     static bool migratePublicFromV1(SqliteConnection &connection, QString *errorMessage);
-    static bool migratePrivateFromV1(SqliteConnection &connection, QString *errorMessage);
+    static bool migratePrivateToV2(SqliteConnection &connection, bool rebuildFavorites,
+                                   QString *errorMessage);
 };
 
 } // namespace darkeye

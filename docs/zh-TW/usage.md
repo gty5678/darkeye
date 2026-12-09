@@ -1,15 +1,15 @@
 
 ## 下載軟體 { #_1 }
 
-![下載軟體](../assets/下载软件.JPG)
+![下載軟體](../resources/下载软件.JPG)
 
-把下面的外掛也下載了。
+請從 [Releases](https://github.com/gty5678/darkeye/releases) 下載。安裝及便攜版說明見 [Windows](windows-packaging.md) 和 [macOS](macos-packaging.md)。
 
 ## 安裝橋接器與瀏覽器外掛 { #_2 }
 
 ### 啟動橋接器 { #_3 }
 
-![](../assets/mosic.jpg)
+![](../resources/mosic.jpg)
 
 上面指定好下載的橋接器，然後點選自啟就可以了。
 
@@ -24,9 +24,9 @@
    - 看到圖示說明載入成功。
    - 關閉瀏覽器或重啟後需要**重新臨時載入**
 
-![](../assets/firefox.JPG)
+![](../resources/firefox.JPG)
 
-![](../assets/choosefile_firefox.JPG)
+![](../resources/choosefile_firefox.JPG)
 
 
 ### Chrome 外掛 { #chrome }
@@ -41,9 +41,9 @@
      - 背景頁型別為 *Service Worker*；
      - 有一個 Offscreen 文件在執行（用於接收軟體端下發的自動採集指令）。
 
-![](../assets/chrome.JPG)
+![](../resources/chrome.JPG)
 
-![](../assets/choosefile.JPG)
+![](../resources/choosefile.JPG)
 
 ### Edge 外掛 { #edge }
 
@@ -59,9 +59,9 @@ Edge 基於 Chromium，可以直接複用 `extensions/chrome_capture` 目錄：
 > - 若你只想讓 **Firefox 自動採集**，可以在 Chrome / Edge 中關閉 `DarkEye Capture` 擴充套件的開關；
 > - 若只想用 **Chrome/Edge 自動採集**，可以在 Firefox 的附加元件管理中禁用 `DarkEye Capture`，避免多個瀏覽器同時響應同一條爬蟲指令。
 
-![](../assets/edge.JPG)
+![](../resources/edge.JPG)
 
-![](../assets/choosefile.JPG)
+![](../resources/choosefile.JPG)
 
 
 ## 如何新增新作品資訊 { #_4 }
@@ -77,11 +77,13 @@ DarkEye 軟體已啟動
 Firefox 外掛已載入（上一節的步驟）
 在 Firefox 開啟其中任意一個網站，例如 javdb
 
-![](../assets/javdb.JPG)
+![](../resources/javdb.JPG)
 
 在網頁上瀏覽某個作品詳情頁
 
-![](../assets/javdb_detail.JPG)
+![](../resources/javdb_detail.JPG)
+
+![瀏覽器擴充功能連動範例](../resources/capture.JPG)
 
 如果外掛與軟體都正常啟動，軟體有收藏按鈕懸浮於作品上，點選收藏開始開始爬取該作品的資訊，寫入本地資料庫。
 
@@ -96,7 +98,7 @@ Firefox 外掛已載入（上一節的步驟）
 新增你存放影片的資料夾路徑（可以多個）
 在路徑列表下方點選「掃描本地影片提取番號並錄入資料庫」。
 
-![](../assets/扫描视频.jpg)
+![](../resources/扫描视频.jpg)
 
 軟體會：
 
@@ -120,14 +122,14 @@ Firefox 外掛已載入（上一節的步驟）
 在軟體任何地方按下快捷鍵：W
 會彈出「添加作品與補全資訊」視窗
 
-![](../assets/add_work.JPG)
+![](../resources/add_work.JPG)
 
 輸入標準的番號一定要大寫，然後點選新增，爬蟲會自動的去整理
 
 
 ### 匯入 mdcz nfo檔案 { #mdcz-nfo }
 
-![](../assets/mdcznfo导入.jpg)
+![](../resources/mdcznfo导入.jpg)
 
 在設定的這個介面，可以現在影片地址上加入，然後掃描匯入就行。
 
@@ -201,11 +203,11 @@ Firefox 外掛已載入（上一節的步驟）
 ## 作品資訊不完整？ { #_8 }
 比如沒有封面的，沒有標題的，還有fc2那種啥都沒有的，因為爬蟲的網站沒有對應的資訊。此時可以右鍵點選進入編輯區
 
-![](../assets/作品信息不完整.JPG)
+![](../resources/作品信息不完整.JPG)
 
 點選下面的四個連結看看有沒有資訊，如果沒有就代表爬蟲無這部作品的資訊源，如果有代表爬蟲有問題或者是網路問題，此時可以在左邊的爬蟲區補資料。
 
-![](../assets/外部链接区.JPG)
+![](../resources/外部链接区.JPG)
 
 ## 如何補充快速缺失的資訊？ { #_9 }
 
@@ -213,7 +215,7 @@ Firefox 外掛已載入（上一節的步驟）
 
 按W鍵，彈出下面的介面
 
-![](../assets/补充缺失信息.jpg)
+![](../resources/补充缺失信息.jpg)
 
 在右側選擇要補充的資訊，然後點選漏斗就行了，注意建議左側排除那些沒有資訊的，比如FC2等等。
 
@@ -224,7 +226,7 @@ Firefox 外掛已載入（上一節的步驟）
 
 ## 如何修改作品資訊？ { #_10 }
 
-![](../assets/作品页.jpg)
+![](../resources/作品页.jpg)
 
 - 點選番號可複製
 
@@ -232,7 +234,9 @@ Firefox 外掛已載入（上一節的步驟）
 
 - 右鍵點選是跳轉作品修改頁
 
-![](../assets/作品修改页.jpg)
+![](../resources/作品修改页.jpg)
+
+![編輯介面](../resources/edit.jpg)
 
 1. 封面欄可點選找本地的圖片或者直接把javlib的圖片拖進來，右鍵可以開啟本地的圖片位置
 
@@ -258,7 +262,7 @@ Firefox 外掛已載入（上一節的步驟）
 
 修改可以自由的編輯，主要是這個爬蟲區
 
-![](../assets/爬虫区.JPG)
+![](../resources/爬虫区.JPG)
 
 這個爬蟲區可以補充資訊，如果這個資訊是網上有的只是因為網路問題沒下來，選合適的，然後點選下載。更新後會有橙色的提示。然後可以提交併修改。
 
@@ -266,44 +270,46 @@ Firefox 外掛已載入（上一節的步驟）
 ## 如何修改女優資訊？ { #_11 }
 當你看見大量的灰色按鈕時？不要慌，按 Ctrl/Cmd+P，選擇「更新標記需要更新的女優資料」。爬蟲會自動處理，但是爬蟲不是萬能的會有問題，比如遇到下面的奇怪的情況。左鍵進入
 
-![](../assets/女优区.jpg)
+![](../resources/女优区.jpg)
+
+![女優](../resources/actress.jpg)
 
 右鍵進入作品編輯區
 
-![](../assets/更新女优2.jpg)
+![](../resources/更新女优2.jpg)
 
 在下面的女優選擇區把奇怪的東西全移出，然後儲存。
 
-![](../assets/更新女优3.jpg)
+![](../resources/更新女优3.jpg)
 
 然後回到這個奇怪的女優區，右鍵進入編輯
 
-![](../assets/更新女优4.jpg)
+![](../resources/更新女优4.jpg)
 
 點選刪除按鈕，把女優刪除
 
-![](../assets/更新女优5.jpg)
+![](../resources/更新女优5.jpg)
 
 ## 女優爬蟲後還是灰色的？ { #_12 }
 說明要麼是錯誤爬蟲，要麼是遇到搜尋結果很多的情況了，右鍵點選編輯
 
-![](../assets/爬虫后灰色女优.jpg)
+![](../resources/爬虫后灰色女优.jpg)
 
 點選跳轉
 
-![](../assets/手动选择女优1.jpg)
+![](../resources/手动选择女优1.jpg)
 
 選擇正確的女優，點選
 
-![](../assets/手动选择女优2.jpg)
+![](../resources/手动选择女优2.jpg)
 
 如果裝了外掛，右下角會有一個採集按鈕，點選
 
-![](../assets/手动选择女优3.jpg)
+![](../resources/手动选择女优3.jpg)
 
 採集後資訊會更新到面板上，然後點選提交就行，右邊的中文需要自己慢慢編輯，最頂上的就是有優先顯示的。現在預設顯示的名字是cn最上面一欄，現在就是白石もも
 
-![](../assets/手动选择女优4.jpg)
+![](../resources/手动选择女优4.jpg)
 
 
 
@@ -315,12 +321,12 @@ Firefox 外掛已載入（上一節的步驟）
 ## 自定義外部連結 { #_14 }
 現在的外部連結是json驅動的
 
-![](../assets/自定义编辑外链1.JPG)
+![](../resources/自定义编辑外链1.JPG)
 
 
 要自定義，就開啟`data/crawler_nav_buttons.json`這個json檔案
 
-![](../assets/自定义编辑外链2.JPG)
+![](../resources/自定义编辑外链2.JPG)
 
 單個的例子，包括名字，要跳轉的url與description,包括{serial}特殊記號，有了這個記號，就會從當前頁面中取出這個番號輸入
 ```
@@ -409,7 +415,7 @@ http://127.0.0.1:8080/v1
 模型的名字一般就是本地那個gguf的名字
 或者可以在瀏覽器輸入`http://127.0.0.1:8080/v1/models`檢視模型的名字
 
-![](../assets/LLM设置.jpg)
+![](../resources/LLM设置.jpg)
 
 其中本地執行時沒密碼，隨便輸入一個，然後測試一下翻譯的好壞。
 
@@ -452,6 +458,14 @@ Windows 使用 Ctrl，macOS 使用 Cmd。按 Ctrl/Cmd+O 搜尋、Ctrl/Cmd+P 開�
 - 人物和作品編輯頁關閉時支援儲存、放棄和取消；應用退出也會先執行關閉檢查。
 
 ### 瀏覽、整理與統計
+
+![收藏](../resources/dvd.jpg)
+
+![展開](../resources/dvd2.jpg)
+
+![多作品](../resources/mutiwork.jpg)
+
+![圖表](../resources/chart.jpg)
 
 - 在「作品展廳」按重新整理更換展示作品，按封面即可在「DVD 瀏覽」開啟作品。平鋪瀏覽和 DVD 瀏覽共用「作品篩選器」的篩選和排序。
 - 用命令面板開啟標籤、片商或廠牌管理維護中繼資料。「資料彙總」可查看、搜尋和匯出作品與人物的 CSV。「批次移入資源回收筒」可移除作品，在「資源回收筒」可還原或永久刪除。

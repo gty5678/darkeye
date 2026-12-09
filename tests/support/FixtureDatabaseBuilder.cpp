@@ -50,11 +50,12 @@ bool buildCurrent(const QString &path, darkeye::DatabaseKind kind,
     if (!connection.open(path, false, errorMessage)) {
         return false;
     }
-    // Public compatibility fixtures target v2 and supply their own seed data.
-    const bool initialized = kind == darkeye::DatabaseKind::Public
-        ? darkeye::SqlScriptRunner::executeResource(connection.database(),
-              QStringLiteral(":/sql/fixtures/initPublicTable-v2.sql"), errorMessage)
-        : darkeye::SchemaManager::initializeEmptyDatabase(connection, kind, errorMessage);
+    // Keep compatibility fixtures on their historical schema versions.
+    const QString resource = kind == darkeye::DatabaseKind::Public
+        ? QStringLiteral(":/sql/fixtures/initPublicTable-v2.sql")
+        : QStringLiteral(":/sql/fixtures/initPrivateTable-v1.1.sql");
+    const bool initialized = darkeye::SqlScriptRunner::executeResource(
+        connection.database(), resource, errorMessage);
     if (!initialized) {
         return false;
     }

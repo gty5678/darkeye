@@ -6,7 +6,7 @@ DarkEye 的文档网页由 MkDocs 和 Material 主题生成。修改 Markdown �
 
 | 内容 | 仓库内的位置 / 地址 |
 | --- | --- |
-| 文档源文件 | `docs/zh/`、`docs/zh-TW/`、`docs/ja/`、`docs/ko/` 存放同名 Markdown 文件，共用 `docs/assets/` 中的截图；文档也随软件打包，供「帮助」标签页离线阅读。 |
+| 文档源文件 | `docs/zh/`、`docs/zh-TW/`、`docs/ja/`、`docs/ko/` 存放同名 Markdown 文件，共用 `docs/resources/` 中的截图；文档也随软件打包，供「帮助」标签页离线阅读。 |
 | 当前页面 | `docs/zh/doc-webpage.md` |
 | 网站名称、导航、主题配置 | `mkdocs.yml` |
 | Python 文档依赖 | `requirements-docs.txt` |
@@ -105,7 +105,7 @@ GitHub 仓库的 **Settings → Pages → Build and deployment → Source** 应�
 
 以 `docs/zh/usage.md` 为原稿，将改动同步到 `docs/zh-TW/usage.md`、`docs/ja/usage.md` 和 `docs/ko/usage.md`。译文和原稿一起提交。新增页面时，也在 `mkdocs.yml` 各语言的 `nav_translations` 中补上导航标题。
 
-发布路径分别是站点根目录、`/zh-TW/`、`/ja/` 和 `/ko/`（均相对于 GitHub Pages 的 `/darkeye/`）。暂缺译文时，站点在该语言的路径下显示简体中文原稿。相对链接继续写 `usage.md` 这类原稿文件名，截图可共用 `assets/`。翻译时保留命令、代码标识符、URL 和章节锚点，方便按语言切换和从 README 直达对应章节。
+发布路径分别是站点根目录、`/zh-TW/`、`/ja/` 和 `/ko/`（均相对于 GitHub Pages 的 `/darkeye/`）。暂缺译文时，站点在该语言的路径下显示简体中文原稿。相对链接继续写 `usage.md` 这类原稿文件名，截图可共用 `resources/`。翻译时保留命令、代码标识符、URL 和章节锚点，方便按语言切换和从 README 直达对应章节。
 
 ## 6. 常见问题
 

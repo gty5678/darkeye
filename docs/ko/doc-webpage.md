@@ -6,7 +6,7 @@ DarkEye 문서 사이트는 MkDocs와 Material 테마로 생성합니다. Markdo
 
 | 항목 | 저장소 내 경로 또는 주소 |
 | --- | --- |
-| 문서 원본 | `docs/zh/`, `docs/zh-TW/`, `docs/ja/`, `docs/ko/`에 이름이 같은 Markdown 파일을 두고 이미지는 `docs/assets/`에서 공유합니다. 같은 문서는 앱의 도움말 탭에서 오프라인으로 볼 수 있습니다. |
+| 문서 원본 | `docs/zh/`, `docs/zh-TW/`, `docs/ja/`, `docs/ko/`에 이름이 같은 Markdown 파일을 두고 이미지는 `docs/resources/`에서 공유합니다. 같은 문서는 앱의 도움말 탭에서 오프라인으로 볼 수 있습니다. |
 | 이 페이지 | `docs/ko/doc-webpage.md` |
 | 사이트 이름, 메뉴, 테마 설정 | `mkdocs.yml` |
 | Python 문서 의존성 | `requirements-docs.txt` |
@@ -107,7 +107,7 @@ GitHub Pages가 갱신되면 [온라인 문서](https://gty5678.github.io/darkey
 
 GitHub Pages의 `/darkeye/`를 기준으로 간체 중국어는 루트, 번체 중국어는 `/zh-TW/`, 일본어는 `/ja/`, 한국어는 `/ko/`에 게시됩니다. 번역이 없는 페이지에는 간체 중국어 원문이 표시됩니다.
 
-상대 링크에는 `usage.md`처럼 원본 파일 이름을 사용합니다. 스크린샷은 `assets/`에서 공유할 수 있습니다. 번역할 때는 명령, 코드 식별자, URL, 제목 앵커를 유지하세요.
+상대 링크에는 `usage.md`처럼 원본 파일 이름을 사용합니다. 스크린샷은 `resources/`에서 공유할 수 있습니다. 번역할 때는 명령, 코드 식별자, URL, 제목 앵커를 유지하세요.
 
 ## 6. 자주 묻는 질문 { #6 }
 

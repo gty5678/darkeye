@@ -311,10 +311,6 @@
     }
     const avdanurl = avdanyuwikiResult.cover || "";
     if (avdanurl) coverList = coverList.concat([avdanurl]);
-    const serialLower = canonicalSerial.toLowerCase();
-    coverList = coverList.concat([
-      "https://fourhoi.com/" + serialLower + "/cover-n.jpg",
-    ]);
     const javdburl = javdbResult.cover || "";
     if (javdburl) coverList = coverList.concat([javdburl]);
     const avbaseCovers = urls(avbaseResult.cover_url_list).filter(

@@ -472,7 +472,9 @@ function onWorkMergeSiteResult(requestId, web, data, sourceTabId) {
 function onWorkMergePerSiteTimeout(requestId) {
   const job = workMergeJobs.get(requestId);
   if (!job || job.finalized) return;
-  if (!job.perSite.avbase) scheduleCloseWorkMergeCrawlerTab(job.avbaseTabId);
+  if (!job.perSite.avbase && !job.avbaseChallengeShown) {
+    scheduleCloseWorkMergeCrawlerTab(job.avbaseTabId);
+  }
   console.warn(
     "DarkEye: work_merge 单站 " +
       WORK_MERGE_PER_SITE_MS / 1000 +
@@ -1062,6 +1064,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (message.command === "notify-cloudflare-challenge") {
         const tabUrl =
             sender.tab && sender.tab.url ? String(sender.tab.url) : "";
+        if (message.site === "avbase") {
+            const job = workMergeJobs.get(message.merge_request_id);
+            const tabId = sender.tab?.id;
+            if (!job || job.finalized || tabId === undefined || tabId !== job.avbaseTabId ||
+                !tabUrl.startsWith("https://www.avbase.net/works")) return false;
+            job.avbaseChallengeShown = true;
+        }
         const body = {
             url: tabUrl,
             site: message.site != null ? String(message.site) : "",

@@ -22,6 +22,7 @@ class ProjectFileTree final : public QTreeView
 
 public:
     explicit ProjectFileTree(QWidget *parent = nullptr, ProjectIconProvider icons = projectIcon);
+    static constexpr auto entryMimeType = "application/x-mdedit-project-entry";
     QFileSystemModel *fileModel() const;
     void setShowAllFiles(bool showAll);
     void setDirectory(const QString &directory);
@@ -43,7 +44,6 @@ protected:
     void paintEvent(QPaintEvent *event) override;
 
 private:
-    static constexpr auto entryMimeType = "application/x-mdedit-project-entry";
     QString dropDestination(const QDropEvent *event, const QPoint &position) const;
     std::function<void(const QString &, const QString &)> moveEntry;
     QRect dropHighlight;

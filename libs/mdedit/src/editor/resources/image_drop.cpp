@@ -1,5 +1,6 @@
 #include <QCoreApplication>
 #include "../markdown_editor_widget.h"
+#include "../project_file_tree.h"
 
 #include <QDir>
 #include <QDropEvent>
@@ -14,6 +15,14 @@ namespace {
 
 QStringList localImages(const QMimeData &mime)
 {
+    if (mime.hasFormat(mdedit::ProjectFileTree::entryMimeType)) {
+        const QString path = QString::fromUtf8(mime.data(mdedit::ProjectFileTree::entryMimeType));
+        if (QDir::isAbsolutePath(path) && QFileInfo(path).isFile()
+            && mdedit::ResourceResolver::isImageResource(QUrl::fromLocalFile(path)))
+            return {path};
+        return {};
+    }
+
     QStringList paths;
     for (const auto &url : mime.urls()) {
         if (url.isLocalFile() && mdedit::ResourceResolver::isImageResource(url)
@@ -86,24 +95,32 @@ bool MarkdownEditorWidget::eventFilter(QObject *watched, QEvent *event)
         return true;
     }
     const QDir directory(baseUrl.toLocalFile());
-    if (!directory.mkpath(QStringLiteral("resources"))) {
-        showImportError(this, QCoreApplication::translate("MdEdit", "无法创建 resources 文件夹。请检查目录权限。"));
-        return true;
-    }
-    const QDir resources(directory.filePath(QStringLiteral("resources")));
     QStringList links;
     QStringList failures;
-    const auto appendImage = [&](const QString &source, const QImage &image) {
-        const QString name = storeImage(resources, source, image);
-        if (name.isEmpty())
-            failures.append(source.isEmpty() ? QCoreApplication::translate("MdEdit", "拖入的图片") : QFileInfo(source).fileName());
-        else
-            links.append(QStringLiteral("![](resources/%1)").arg(QString::fromLatin1(QUrl::toPercentEncoding(name))));
+    const auto appendLink = [&](const QString &path) {
+        links.append(QStringLiteral("![](%1)").arg(QString::fromLatin1(QUrl::toPercentEncoding(path, "/"))));
     };
-    for (const auto &path : paths)
-        appendImage(path, {});
-    if (paths.isEmpty())
-        appendImage({}, qvariant_cast<QImage>(mime.imageData()));
+    if (mime.hasFormat(mdedit::ProjectFileTree::entryMimeType)) {
+        for (const auto &path : paths)
+            appendLink(directory.relativeFilePath(path));
+    } else {
+        if (!directory.mkpath(QStringLiteral("resources"))) {
+            showImportError(this, QCoreApplication::translate("MdEdit", "无法创建 resources 文件夹。请检查目录权限。"));
+            return true;
+        }
+        const QDir resources(directory.filePath(QStringLiteral("resources")));
+        const auto appendImage = [&](const QString &source, const QImage &image) {
+            const QString name = storeImage(resources, source, image);
+            if (name.isEmpty())
+                failures.append(source.isEmpty() ? QCoreApplication::translate("MdEdit", "拖入的图片") : QFileInfo(source).fileName());
+            else
+                appendLink(QStringLiteral("resources/") + name);
+        };
+        for (const auto &path : paths)
+            appendImage(path, {});
+        if (paths.isEmpty())
+            appendImage({}, qvariant_cast<QImage>(mime.imageData()));
+    }
 
     if (!links.isEmpty()) {
         const QPoint point = drop->position().toPoint();

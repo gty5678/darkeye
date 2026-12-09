@@ -6,7 +6,7 @@ DarkEye 的文件網頁由 MkDocs 和 Material 主題生成。修改 Markdown �
 
 | 內容 | 倉庫內的位置 / 地址 |
 | --- | --- |
-| 文件原始檔 | `docs/zh/`、`docs/zh-TW/`、`docs/ja/`、`docs/ko/` 存放同名 Markdown 檔案，共用 `docs/assets/` 的畫面擷取；文件也隨軟體封裝，可在「說明」分頁離線閱讀。 |
+| 文件原始檔 | `docs/zh/`、`docs/zh-TW/`、`docs/ja/`、`docs/ko/` 存放同名 Markdown 檔案，共用 `docs/resources/` 的畫面擷取；文件也隨軟體封裝，可在「說明」分頁離線閱讀。 |
 | 當前頁面 | `docs/zh-TW/doc-webpage.md` |
 | 網站名稱、導航、主題配置 | `mkdocs.yml` |
 | Python 文件依賴 | `requirements-docs.txt` |
@@ -107,7 +107,7 @@ GitHub 倉庫的 **Settings → Pages → Build and deployment → Source** 應�
 
 各語言分別發布於網站根目錄、`/zh-TW/`、`/ja/` 和 `/ko/`，路徑皆相對於 GitHub Pages 的 `/darkeye/`。暫無譯文的頁面會顯示簡體中文原稿。
 
-相對連結沿用 `usage.md` 等原稿檔名，螢幕截圖可共用 `assets/`。翻譯時保留命令、程式碼識別碼、URL 和章節錨點，讓各語言的連結都能抵達同一節。
+相對連結沿用 `usage.md` 等原稿檔名，螢幕截圖可共用 `resources/`。翻譯時保留命令、程式碼識別碼、URL 和章節錨點，讓各語言的連結都能抵達同一節。
 
 ## 6. 常見問題 { #6 }
 

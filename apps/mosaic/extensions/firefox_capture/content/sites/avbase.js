@@ -5,6 +5,36 @@
   const coverSelector = "div.flex.h-full.w-full.items-center.justify-center img[src]";
   const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+  function isCloudflareChallenge() {
+    return /just a moment|attention required|checking your browser|verify you are human|请稍候|安全验证/i.test(document.title)
+      || Boolean(document.querySelector(
+        "#challenge-running, #challenge-form, #cf-wrapper, .cf-browser-verification, .cf-turnstile, iframe[src*='challenges.cloudflare.com']"
+      ));
+  }
+
+  function storeTask(task) {
+    sessionStorage.setItem(taskKey, JSON.stringify(task));
+  }
+
+  async function waitForVerification(task) {
+    while (Date.now() < task.deadline) {
+      if (!isCloudflareChallenge()) return true;
+      if (!task.notified && task.requestId) {
+        task.notified = true;
+        storeTask(task);
+        runtime.sendMessage({
+          command: "notify-cloudflare-challenge",
+          site: "avbase",
+          phase: task.phase,
+          serial: task.serial,
+          merge_request_id: task.requestId,
+        }).catch(() => {});
+      }
+      await wait(500);
+    }
+    return false;
+  }
+
   function platformTabs() {
     const tabs = document.querySelectorAll('div.relative.min-w-0 [role="tab"][aria-label]');
     const entries = [];
@@ -69,6 +99,8 @@
   }
 
   function reportResult(requestId, data) {
+    sessionStorage.removeItem(taskKey);
+    if (!requestId) return;
     runtime.sendMessage({
       command: "send_crawler_result",
       web: "avbase",
@@ -79,7 +111,7 @@
     });
   }
 
-  async function captureWork(requestId) {
+  async function captureWork(task) {
     // 对象内的顺序就是封面的优先级。
     const ids = {
       fanza_video_ids: [],
@@ -88,8 +120,8 @@
       fanza_dvd_ids: [],
     };
     const covers = Object.fromEntries(Object.keys(ids).map((group) => [group, []]));
-    const discoveryDeadline = Date.now() + 8000;
-    const captureDeadline = Date.now() + 18000;
+    const discoveryDeadline = Math.min(Date.now() + 8000, task.deadline);
+    const captureDeadline = Math.min(Date.now() + 18000, task.deadline);
 
     while (Date.now() < captureDeadline) {
       const entry = platformTabs().find(({ id, group }) => !ids[group].includes(id));
@@ -109,24 +141,55 @@
       console.warn("DarkEye: AVBase 详情页未找到平台封面", location.pathname);
     }
     console.log("DarkEye: AVBase 作品平台 ID", location.pathname, ids, coverUrlList);
-    reportResult(requestId, { ...ids, cover_url_list: coverUrlList });
+    reportResult(task.requestId, { ...ids, cover_url_list: coverUrlList });
   }
 
-  if (workPath.test(location.pathname)) {
-    const savedTask = sessionStorage.getItem(taskKey);
-    if (savedTask) {
+  async function runTask(task) {
+    if (!(await waitForVerification(task))) {
       sessionStorage.removeItem(taskKey);
-      try {
-        const { requestId, pathname } = JSON.parse(savedTask);
-        if (pathname === location.pathname && requestId) {
-          captureWork(requestId).catch((error) => {
-            console.warn("DarkEye: AVBase 详情页采集失败", error);
-            reportResult(requestId, {});
-          });
-        }
-      } catch (error) {
-        console.warn("DarkEye: AVBase 无法恢复详情页采集任务", error);
+      return;
+    }
+    if (task.phase === "detail") {
+      await captureWork(task);
+      return;
+    }
+
+    const encodedSerial = encodeURIComponent(task.serial).toUpperCase();
+    const links = document.querySelectorAll('a[href^="/works/"]');
+    for (const link of links) {
+      const url = new URL(link.getAttribute("href"), location.origin);
+      // AVBase 作品路径既有 /works/品牌:番号，也有 /works/番号。
+      const match = workPath.exec(url.pathname);
+      if (url.origin === location.origin && match?.[1].toUpperCase() === encodedSerial) {
+        storeTask({ ...task, phase: "detail", pathname: url.pathname });
+        location.assign(url.href);
+        return;
       }
+    }
+
+    console.info("DarkEye: AVBase 未找到匹配作品", task.serial);
+    reportResult(task.requestId, {});
+  }
+
+  let activeTask;
+
+  function startTask(task) {
+    activeTask = task;
+    storeTask(task);
+    runTask(task).catch((error) => {
+      console.warn("DarkEye: AVBase 采集失败", error);
+      reportResult(task.requestId, {});
+    });
+  }
+
+  const savedTask = sessionStorage.getItem(taskKey);
+  if (savedTask) {
+    try {
+      const task = JSON.parse(savedTask);
+      if (task.pathname === location.pathname) startTask(task);
+    } catch (error) {
+      sessionStorage.removeItem(taskKey);
+      console.warn("DarkEye: AVBase 无法恢复采集任务", error);
     }
   }
 
@@ -135,32 +198,20 @@
 
     const serial = String(message.serial || "").trim().toUpperCase();
     if (!serial || !["/works", "/works/"].includes(location.pathname)) {
-      sendResponse({ found: false });
-      if (message.mergeRequestId) reportResult(message.mergeRequestId, {});
+      sendResponse({ accepted: false });
+      reportResult(message.mergeRequestId, {});
       return;
     }
 
-    const encodedSerial = encodeURIComponent(serial).toUpperCase();
-    const links = document.querySelectorAll('a[href^="/works/"]');
-    for (const link of links) {
-      const url = new URL(link.getAttribute("href"), location.origin);
-      // AVBase 作品路径既有 /works/品牌:番号，也有 /works/番号。
-      const match = workPath.exec(url.pathname);
-      if (url.origin === location.origin && match?.[1].toUpperCase() === encodedSerial) {
-        if (message.mergeRequestId) {
-          sessionStorage.setItem(taskKey, JSON.stringify({
-            requestId: message.mergeRequestId,
-            pathname: url.pathname,
-          }));
-        }
-        sendResponse({ found: true });
-        location.assign(url.href);
-        return;
-      }
-    }
+    sendResponse({ accepted: true });
+    if (activeTask && activeTask.requestId === message.mergeRequestId) return;
 
-    console.info("DarkEye: AVBase 未找到匹配作品", message.serial);
-    sendResponse({ found: false });
-    if (message.mergeRequestId) reportResult(message.mergeRequestId, {});
+    startTask({
+      requestId: message.mergeRequestId,
+      serial,
+      phase: "search",
+      pathname: location.pathname,
+      deadline: Date.now() + 30000,
+    });
   });
 })();

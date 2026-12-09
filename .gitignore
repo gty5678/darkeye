@@ -46,8 +46,8 @@
 
 # Local databases, logs, and test artifacts
 # Documentation assets should not contain raw test output.
-/docs/assets/qrhi3d/**/*.txt
-/docs/assets/qrhi3d/**/*.log
+/docs/resources/qrhi3d/**/*.txt
+/docs/resources/qrhi3d/**/*.log
 *.db
 *.db-wal
 *.db-shm

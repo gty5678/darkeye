@@ -24,8 +24,8 @@ void SchemaSnapshotTest::currentSchemaMatchesFrozenSnapshot_data()
     QTest::addColumn<QString>("fixtureName");
     QTest::newRow("public-v3") << static_cast<int>(darkeye::DatabaseKind::Public)
                                << QStringLiteral("public-v3.json");
-    QTest::newRow("private-v1.1") << static_cast<int>(darkeye::DatabaseKind::Private)
-                                  << QStringLiteral("private-v1.1.json");
+    QTest::newRow("private-v2") << static_cast<int>(darkeye::DatabaseKind::Private)
+                                  << QStringLiteral("private-v2.json");
 }
 
 void SchemaSnapshotTest::currentSchemaMatchesFrozenSnapshot()

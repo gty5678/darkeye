@@ -22,7 +22,7 @@ namespace darkeye {
 namespace {
 
 constexpr int kRequiredPublicDbVersion = 3;
-constexpr char kRequiredPrivateDbVersion[] = "1.1";
+constexpr int kRequiredPrivateDbVersion = 2;
 constexpr char kWorkCoverSourceSchema[] = ":/sql/public/v2-v3/work-cover-source.sql";
 
 const QStringList kPersonTables{QStringLiteral("actress"), QStringLiteral("actor")};
@@ -211,8 +211,8 @@ bool importConfigPublicReferences(QSqlDatabase database, QString *errorMessage)
 
 QString SchemaManager::requiredVersion(DatabaseKind kind)
 {
-    return kind == DatabaseKind::Public ? QString::number(kRequiredPublicDbVersion)
-                                         : QString::fromLatin1(kRequiredPrivateDbVersion);
+    return QString::number(kind == DatabaseKind::Public ? kRequiredPublicDbVersion
+                                                        : kRequiredPrivateDbVersion);
 }
 
 QStringList SchemaManager::requiredTables(DatabaseKind kind)
@@ -237,7 +237,6 @@ QStringList SchemaManager::requiredTables(DatabaseKind kind)
         };
     }
     return {
-        QStringLiteral("db_version"),
         QStringLiteral("favorite_actress"),
         QStringLiteral("favorite_work"),
         QStringLiteral("love_making"),
@@ -448,9 +447,9 @@ bool SchemaManager::migrateToCurrent(SqliteConnection &connection, DatabaseKind 
         return transaction.commit() || setError(errorMessage, transaction.errorString());
     }
 
-    if (kind == DatabaseKind::Private && currentVersion == QStringLiteral("1.0"))
-        return migratePrivateFromV1(connection, errorMessage)
-            && validateCurrentSchema(connection, kind, errorMessage);
+    if (kind == DatabaseKind::Private
+        && (currentVersion == QStringLiteral("1.0") || currentVersion == QStringLiteral("1.1")))
+        return migratePrivateToV2(connection, currentVersion == QStringLiteral("1.0"), errorMessage);
 
     return setError(errorMessage, QStringLiteral("不支持的数据库版本：%1（目标版本 %2）")
         .arg(currentVersion.isEmpty() ? QStringLiteral("未知") : currentVersion, requiredVersion(kind)));
@@ -605,47 +604,29 @@ bool SchemaManager::migratePublicFromV1(SqliteConnection &connection, QString *e
     return true;
 }
 
-bool SchemaManager::migratePrivateFromV1(SqliteConnection &connection, QString *errorMessage)
+bool SchemaManager::migratePrivateToV2(SqliteConnection &connection, bool rebuildFavorites,
+                                       QString *errorMessage)
 {
-    QSqlDatabase database = connection.database();
-    if (!database.transaction()) {
-        if (errorMessage != nullptr) {
-            *errorMessage = database.lastError().text();
-        }
+    const QSqlDatabase database = connection.database();
+    Transaction transaction(database);
+    if (!transaction.isActive())
+        return setError(errorMessage, transaction.errorString());
+
+    if (rebuildFavorites
+        && (!SqlScriptRunner::executeResource(
+                database, QStringLiteral(":/sql/private/v1.0-v1.1/RBfavorite_actress.sql"),
+                errorMessage)
+            || !SqlScriptRunner::executeResource(
+                database, QStringLiteral(":/sql/private/v1.0-v1.1/RBfavorite_work.sql"),
+                errorMessage)))
         return false;
-    }
 
     if (!SqlScriptRunner::executeResource(
-            database, QStringLiteral(":/sql/private/v1.0-v1.1/RBfavorite_actress.sql"),
-            errorMessage)
-        || !SqlScriptRunner::executeResource(
-            database, QStringLiteral(":/sql/private/v1.0-v1.1/RBfavorite_work.sql"),
-            errorMessage)) {
-        database.rollback();
+            database, QStringLiteral(":/sql/private/v1.1-v2/migration.sql"), errorMessage)
+        || !validateCurrentSchema(connection, DatabaseKind::Private, errorMessage))
         return false;
-    }
 
-    QSqlQuery versionQuery(database);
-    versionQuery.prepare(QStringLiteral(
-        "INSERT INTO db_version(version, description) VALUES(?, ?)"));
-    // Record the schema produced by this migration.
-    versionQuery.addBindValue(QStringLiteral("1.1"));
-    versionQuery.addBindValue(QStringLiteral("重建收藏表，取消旧唯一约束"));
-    if (!versionQuery.exec()) {
-        database.rollback();
-        if (errorMessage != nullptr) {
-            *errorMessage = versionQuery.lastError().text();
-        }
-        return false;
-    }
-
-    if (!database.commit()) {
-        if (errorMessage != nullptr) {
-            *errorMessage = database.lastError().text();
-        }
-        return false;
-    }
-    return true;
+    return transaction.commit() || setError(errorMessage, transaction.errorString());
 }
 
 } // namespace darkeye

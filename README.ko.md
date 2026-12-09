@@ -5,10 +5,23 @@
   <h1>DarkEye</h1>
   <p>DVD 진열장에서 작품을 둘러보고 메타데이터를 편집하며 인물 관계를 탐색할 수 있는 로컬 미디어 관리 도구입니다.</p>
 
-[繁體中文](README.md) · [简体中文](README.CN.md) · [日本語](README.ja.md) · 한국어
+[![README · 繁體中文][badge-readme-zh-TW]](README.md)
+[![README · 日本語][badge-readme-ja]](README.ja.md)
+[![README · 简体中文][badge-readme-zh-CN]](README.CN.md)
+[![README · 한국어][badge-readme-ko]](README.ko.md)
 
-![GitHub release][badge-release]
+![Qt 6.12.0][badge-qt]
+![C++][badge-cpp]
+![CMake 3.25+][badge-cmake]
+![MSVC 2022][badge-msvc]
+![Apple Clang][badge-clang]
+[![SQLite][badge-sqlite]](https://sqlite.org/)
+![Platform][badge-platform]
 ![License][badge-license]
+![GitHub last commit][badge-last-commit]
+![GitHub release][badge-release]
+![GitHub Repo stars][badge-stars]
+![GitHub all releases][badge-downloads]
 
 [**다운로드**](#download) · [사용 가이드](https://gty5678.github.io/darkeye/ko/usage/) · [Discord][link-discord]
 
@@ -36,6 +49,15 @@
 </div>
 
 [브라우저 확장 프로그램 설치](https://gty5678.github.io/darkeye/ko/usage/#_2) · [업데이트 및 이전](docs/ko/faq.md)
+
+<div align="center">
+  <a href="https://github.com/gty5678/mosaic/releases/download/v1.0/firefox.zip">
+    <img src="https://img.shields.io/badge/%EB%8B%A4%EC%9A%B4%EB%A1%9C%EB%93%9C-Firefox%20%EB%B8%8C%EB%9D%BC%EC%9A%B0%EC%A0%80%20%ED%99%95%EC%9E%A5%20%ED%94%84%EB%A1%9C%EA%B7%B8%EB%9E%A8-orange?style=for-the-badge&logo=firefoxbrowser" alt="Firefox 브라우저 확장 프로그램 다운로드" />
+  </a>
+  <a href="https://github.com/gty5678/mosaic/releases/download/v1.0/chrome.zip">
+    <img src="https://img.shields.io/badge/%EB%8B%A4%EC%9A%B4%EB%A1%9C%EB%93%9C-Chrome%20%2F%20Edge%20%EB%B8%8C%EB%9D%BC%EC%9A%B0%EC%A0%80%20%ED%99%95%EC%9E%A5%20%ED%94%84%EB%A1%9C%EA%B7%B8%EB%9E%A8-blue?style=for-the-badge&logo=googlechrome" alt="Chrome / Edge 브라우저 확장 프로그램 다운로드" />
+  </a>
+</div>
 
 <div align="center">
   <a href="https://github.com/gty5678/darkeye/releases" target="_blank">
@@ -104,7 +126,21 @@ C++20, Qt 6, SQLite를 사용합니다. [개발 문서](docs/ko/development.md)
 
 </details>
 
+[badge-readme-zh-CN]: https://img.shields.io/badge/README%20%C2%B7%20%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-555555?style=for-the-badge
+[badge-readme-zh-TW]: https://img.shields.io/badge/README%20%C2%B7%20%E7%B9%81%E9%AB%94%E4%B8%AD%E6%96%87-555555?style=for-the-badge
+[badge-readme-ja]: https://img.shields.io/badge/README%20%C2%B7%20%E6%97%A5%E6%9C%AC%E8%AA%9E-555555?style=for-the-badge
+[badge-readme-ko]: https://img.shields.io/badge/README%20%C2%B7%20%ED%95%9C%EA%B5%AD%EC%96%B4-2ea44f?style=for-the-badge
+[badge-qt]: https://img.shields.io/badge/Qt-6.12.0-41CD52?logo=qt&logoColor=white
+[badge-cpp]: https://img.shields.io/badge/C%2B%2B-20-00599C?logo=cplusplus
+[badge-cmake]: https://img.shields.io/badge/CMake-3.25%2B-064F8C?logo=cmake&logoColor=white
+[badge-msvc]: https://img.shields.io/badge/MSVC-2022-5C2D91?logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB2aWV3Qm94PSIwIDAgMjQgMjQiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI%2BPHBhdGggZmlsbD0iI0YyNTAyMiIgZD0iTTEgMWgxMHYxMEgxeiIvPjxwYXRoIGZpbGw9IiM3RkJBMDAiIGQ9Ik0xMyAxaDEwdjEwSDEzeiIvPjxwYXRoIGZpbGw9IiMwMEE0RUYiIGQ9Ik0xIDEzaDEwdjEwSDF6Ii8%2BPHBhdGggZmlsbD0iI0ZGQjkwMCIgZD0iTTEzIDEzaDEwdjEwSDEzeiIvPjwvc3ZnPg%3D%3D
+[badge-sqlite]: https://img.shields.io/badge/SQLite-local%20storage-003B57?logo=sqlite&logoColor=white
+[badge-platform]: https://img.shields.io/badge/Platform-Windows%20x64%20%7C%20macOS%20ARM64-0078D4
 [badge-license]: https://img.shields.io/github/license/gty5678/darkeye
+[badge-last-commit]: https://img.shields.io/github/last-commit/gty5678/darkeye
 [badge-release]: https://img.shields.io/github/v/release/gty5678/darkeye
+[badge-stars]: https://img.shields.io/github/stars/gty5678/darkeye?style=social
+[badge-downloads]: https://img.shields.io/github/downloads/gty5678/darkeye/total
+[badge-clang]: https://img.shields.io/badge/Apple%20Clang-arm64-black?logo=apple
 [link-releases]: https://github.com/gty5678/darkeye/releases
 [link-discord]: https://discord.gg/3thnEguWUk

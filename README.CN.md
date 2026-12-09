@@ -76,7 +76,7 @@
 
 <a id="screenshots"></a>
 
-![力导向图](docs/resources/directforceview.jpg)
+![力导向图](docs/resources/dvd.jpg)
 
 <a id="migration"></a>
 

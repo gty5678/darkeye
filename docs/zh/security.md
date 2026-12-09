@@ -79,16 +79,53 @@
 ├── shortcuts.json                 # 自定义快捷键
 ├── crawler_nav_buttons.json       # 作品外链配置
 ├── actress_nav_buttons.json       # 女优外链配置
+├── actor_nav_buttons.json         # 男优外链配置
 ├── add_work_workspace_layout.json # 添加作品工作区布局
+├── tag_management_workspace_layout.json # 标签管理工作区布局
 ├── logs/darkeye.log               # 运行日志
 ├── cache/                        # 图片、图谱、翻译等缓存
 └── temp/                         # 临时文件
 ```
 
-- **结构化数据**保存在本地 SQLite 文件中：`public.db` 存作品、人物等元数据，`private.db` 存收藏和个人行为记录等私有信息。“公共库”表示数据分类，不表示对外公开或上传。
+- **结构化数据**保存在本地 SQLite 文件中。公共库存作品、人物等元数据，私有库存收藏和个人记录。两份库的表和跨库关系见下文。
 - **封面、剧照和人物图片**作为独立文件保存在图片目录中，数据库保存相关记录。仅复制 `.db` 文件不包含这些图片。
-- **设置和界面配置**分别使用 INI、JSON 文件保存。
+- **设置和界面配置**分别使用 INI、JSON 文件保存。如果配置了翻译 API 密钥，`settings.ini` 会在 `Translation` 分组的 `ApiKey` 项保存该密钥。
 - **私有库并不等于加密库**：当前数据库使用普通 SQLite 存储，INI、JSON、图片和日志也是本地普通文件，不能仅靠目录名称保护隐私。WebDAV 密码由系统凭据存储保存，通常不随便携目录迁移，换机器可能需要重新输入。
+
+#### 公共库 `public/public.db`（结构版本 3）
+
+| 表 | 保存的数据 | 字段 |
+| --- | --- | --- |
+| `work` | 作品元数据。`serial_number` 是唯一番号，`is_deleted` 标记软删除 | `work_id`, `serial_number`, `director`, `runtime`, `notes`, `release_date`, `image_url`, `video_url`, `cn_title`, `jp_title`, `cn_story`, `jp_story`, `maker_id`, `label_id`, `series_id`, `fanart`, `create_time`, `update_time`, `is_deleted`, `javtxt_id`, `on_dan`, `zh_tw_title`, `zh_tw_story`, `ko_title`, `ko_story`, `image2_url`, `fanza_video_id`, `fanza_dvd_id`, `duga_id`, `mgs_id` |
+| `work_cover_source` | 封面来源网址，以 `work_id` 和 `url` 为联合主键 | `work_id`, `url` |
+| `actor` | 男优资料、备注和头像 | `actor_id`, `birthday`, `height`, `handsome`, `fat`, `notes`, `need_update`, `create_time`, `image_url`, `avatar_locked` |
+| `actor_name` | 男优的主名、别名及多语种写法 | `actor_name_id`, `actor_id`, `name_type`, `cn`, `jp`, `en`, `kana`, `zh_tw`, `ko` |
+| `actress` | 女优资料、备注、图片和来源网址 | `actress_id`, `birthday`, `height`, `bust`, `waist`, `hip`, `cup`, `debut_date`, `notes`, `need_update`, `create_time`, `update_time`, `image_urlA`, `image_urlB`, `minnano_url`, `birthplace`, `avatar_locked` |
+| `actress_name` | 女优的主名、别名及多语种写法，支持姓名重定向 | `actress_name_id`, `actress_id`, `name_type`, `cn`, `jp`, `en`, `kana`, `redirect_actress_name_id`, `zh_tw`, `ko` |
+| `maker` | 片商名称、别名、说明和标志网址 | `maker_id`, `jp_name`, `aliases`, `detail`, `logo_url` |
+| `label` | 厂牌名称、别名和说明 | `label_id`, `jp_name`, `aliases`, `detail` |
+| `series` | 系列名称、别名、说明及相关系列 ID | `series_id`, `cn_name`, `jp_name`, `aliases`, `detail`, `related_series` |
+| `prefix_maker_relation` | 番号前缀与片商的对应关系 | `prefix_maker_relation_id`, `prefix`, `maker_id` |
+| `tag` | 标签、类型、颜色、语言、说明和重定向 | `tag_id`, `tag_name`, `tag_type_id`, `color`, `redirect_tag_id`, `detail`, `name_language` |
+| `tag_type` | 标签分类、排序和多语种名称 | `tag_type_id`, `tag_type_name`, `tag_order`, `name_ja`, `name_zh_tw`, `name_ko` |
+| `work_actor_relation` | 作品与男优的多对多关联 | `work_actor_relation_id`, `work_id`, `actor_id` |
+| `work_actress_relation` | 作品与女优的多对多关联，以及该作品中的角色属性 | `work_actress_relation_id`, `work_id`, `actress_id`, `job`, `age`, `married`, `state` |
+| `work_tag_relation` | 作品与标签的多对多关联，作品和标签的组合唯一 | `work_tag_id`, `work_id`, `tag_id` |
+| `db_version` | 公共库的结构版本和迁移记录 | `id`, `version`, `applied_at`, `description` |
+
+每部作品可分别关联一个片商、一个厂牌和一个系列，也可关联多个演员、标签和封面来源。演员的多条姓名记录通过 `actor_id` 或 `actress_id` 归属到对应人物。`redirect_actress_name_id` 和 `redirect_tag_id` 分别引用所在表中的另一条记录。`work.fanart` 以 JSON 文本保存剧照条目，条目可包含来源网址 `url` 和本地文件名 `file`。
+
+#### 私有库 `private/private.db`（结构版本 2）
+
+| 表 | 保存的数据 | 字段 |
+| --- | --- | --- |
+| `favorite_work` | 作品收藏、用于恢复关联的番号及收藏时间 | `favorite_work_id`, `work_id`, `serial_number`, `added_time` |
+| `favorite_actress` | 女优收藏、用于恢复关联的日文名及收藏时间 | `favorite_actress_id`, `actress_id`, `jp_name`, `added_time` |
+| `love_making` | 性生活记录，含发生时间、评分和备注 | `love_making_id`, `event_time`, `rating`, `comment`, `create_time`, `update_time` |
+| `masturbation` | 自慰记录，含可选的关联作品、开始时间、用品、评分和备注 | `masturbation_id`, `work_id`, `serial_number`, `start_time`, `tool_name`, `rating`, `comment`, `create_time`, `update_time` |
+| `sexual_arousal` | 晨勃记录，含发生时间和备注 | `sexual_arousal_id`, `arousal_time`, `comment`, `create_time`, `update_time` |
+
+跨库关联由应用维护。`favorite_work.work_id` 和 `masturbation.work_id` 对应公共库的 `work.work_id`，`favorite_actress.actress_id` 对应 `actress.actress_id`。替换公共库后，应用可用私有库保存的番号匹配 `work.serial_number`，用保存的日文名匹配 `actress_name.jp`，以重建这些关联。建库和迁移入口见[数据库导读](SCHEMA.md)。
 
 #### 旧数据迁移与备份
 
@@ -133,29 +170,3 @@
   - 当前数据目录下 `public/` 与 `private/` 中的数据文件与图片，以及路径配置指定的外部位置；
   - 配置文件与缓存目录（如 `settings.ini`、日志文件等）。
 - 桌面端通过 Qt HTTP Server 在本机接收浏览器扩展的采集请求，默认监听 `127.0.0.1:56789`。外部采集桥接器默认位于 `127.0.0.1:56790`。见[采集 HTTP 接口](http-api.md)。
-
-## 非安全目标与限制（Out of Scope）
-
-以下情况通常不被视为本项目的安全漏洞：
-
-- 用户以管理员 / root 权限运行程序导致的系统破坏；
-- 用户修改源码或编写自定义脚本 / 插件引入的任意代码执行风险；
-- 用户自行下载的恶意数据文件（含恶意元数据、图片等）；
-- 第三方依赖库本身的安全问题（请直接向对应项目报告）。
-
-## 报告安全问题（Reporting a Vulnerability）
-
-如果你认为 DarkEye 存在潜在的安全问题，**请不要在公开 issue 中直接披露细节**。
-
-你可以通过以下方式私下联系我们：
-
-- 邮箱：`security@example.com`（请根据实际情况替换）
-
-在报告时，请尽量包括：
-
-- 使用的操作系统与 DarkEye 版本；
-- 复现步骤（最好包含最小复现用例）；
-- 预期行为与实际行为；
-- 如果可以，提供 PoC（Proof of Concept）代码或脚本。
-
-我们会尽力在合理时间内回复并评估问题，必要时发布修复版本，并在得到你许可的前提下在变更日志中致谢。

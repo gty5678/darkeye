@@ -76,7 +76,7 @@
 
 <a id="screenshots"></a>
 
-![力導向圖](docs/resources/directforceview.jpg)
+![DVD 收藏介面](docs/resources/dvd.jpg)
 
 <a id="migration"></a>
 

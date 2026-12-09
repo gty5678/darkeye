@@ -10,7 +10,6 @@
 [![README · 简体中文][badge-readme-zh-CN]](README.CN.md)
 [![README · 한국어][badge-readme-ko]](README.ko.md)
 
-
 ![Qt 6.12.0][badge-qt]
 ![C++][badge-cpp]
 ![CMake 3.25+][badge-cmake]
@@ -77,7 +76,7 @@
 
 <a id="screenshots"></a>
 
-![フォースレイアウト・グラフ](docs/resources/directforceview.jpg)
+![DVD コレクション画面](docs/resources/dvd.jpg)
 
 <a id="migration"></a>
 

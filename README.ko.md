@@ -76,7 +76,7 @@
 
 <a id="screenshots"></a>
 
-![힘 기반 배치 그래프](docs/resources/directforceview.jpg)
+![DVD 컬렉션 화면](docs/resources/dvd.jpg)
 
 <a id="migration"></a>
 

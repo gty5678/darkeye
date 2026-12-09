@@ -9,13 +9,22 @@ qt_add_library(darkeye_database STATIC
 add_library(darkeye::database ALIAS darkeye_database)
 
 set(people_seed_directory "${PROJECT_SOURCE_DIR}/resources/people-seed")
-file(GLOB people_seed_images LIST_DIRECTORIES false CONFIGURE_DEPENDS
-    "${people_seed_directory}/actressimages/seed-*"
-    "${people_seed_directory}/actorimages/seed-*")
+file(GLOB people_seed_sql LIST_DIRECTORIES false CONFIGURE_DEPENDS
+    "${people_seed_directory}/Init-people.sql")
+if(people_seed_sql)
+    file(GLOB people_seed_images LIST_DIRECTORIES false CONFIGURE_DEPENDS
+        "${people_seed_directory}/actressimages/seed-*"
+        "${people_seed_directory}/actorimages/seed-*")
+else()
+    # The local seed export is optional. An empty script skips seeding at startup.
+    set(people_seed_directory "${CMAKE_CURRENT_BINARY_DIR}/people-seed")
+    set(people_seed_sql "${people_seed_directory}/Init-people.sql")
+    file(CONFIGURE OUTPUT "${people_seed_sql}" CONTENT "")
+endif()
 qt_add_resources(darkeye_database "initial_people"
     PREFIX "/initial-people"
     BASE "${people_seed_directory}"
-    FILES "${people_seed_directory}/Init-people.sql" ${people_seed_images})
+    FILES ${people_seed_sql} ${people_seed_images})
 
 target_include_directories(darkeye_database PUBLIC
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>"

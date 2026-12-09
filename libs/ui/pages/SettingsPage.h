@@ -130,13 +130,20 @@ private:
     QString m_settingsFile;
 };
 
+struct NavigationSettingsItem
+{
+    QString id;
+    QString title;
+    QString iconName;
+};
+
 class NavigationSettingsPage final : public LazyWidget
 {
     Q_OBJECT
 
 public:
     NavigationSettingsPage(ThemeService &themeService, QString settingsFile,
-                           QList<QPair<QString, QString>> items, QWidget *parent);
+                           QList<NavigationSettingsItem> items, QWidget *parent);
 
 signals:
     void navigationBarSettingsChanged();
@@ -146,7 +153,7 @@ private:
 
     ThemeService &m_themeService;
     QString m_settingsFile;
-    QList<QPair<QString, QString>> m_items;
+    QList<NavigationSettingsItem> m_items;
 };
 
 class CrawlerSettingsPage final : public LazyWidget
@@ -309,7 +316,7 @@ public:
                           QSqlDatabase publicDatabase = {}, QSqlDatabase privateDatabase = {},
                           settings::Paths paths = {},
                           QWidget *parent = nullptr,
-                          const QList<QPair<QString, QString>> &navigationItems = {});
+                          const QList<NavigationSettingsItem> &navigationItems = {});
 
     static constexpr QLatin1StringView workspaceCommandPrefix{"settings_command_"};
     static QMap<QString, QString> workspaceCommands();

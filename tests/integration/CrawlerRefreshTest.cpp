@@ -271,6 +271,19 @@ void CrawlerRefreshTest::savesPlatformIdsAndCoverSources()
     QTRY_COMPARE(finished.count(), 4);
     QVERIFY2(finished.last().at(1).toBool(), qPrintable(finished.last().at(2).toString()));
     QCOMPARE(readSources(), QStringList({second, third, first}));
+
+    persistence.persist(serial, {{QStringLiteral("fanza_video_id"), QStringLiteral("updated-video")},
+                                 {QStringLiteral("fanza_dvd_id"), QStringLiteral(" ")},
+                                 {QStringLiteral("duga_id"), QStringLiteral("updated-duga")},
+                                 {QStringLiteral("mgs_id"), QStringLiteral(" updated-again ")}}, {});
+    QTRY_COMPARE(finished.count(), 5);
+    QVERIFY2(finished.last().at(1).toBool(), qPrintable(finished.last().at(2).toString()));
+    const auto refreshed = repository.findById(*id);
+    QVERIFY(refreshed);
+    QCOMPARE(refreshed->fanzaVideoId, QStringLiteral("updated-video"));
+    QCOMPARE(refreshed->fanzaDvdId, work->fanzaDvdId);
+    QCOMPARE(refreshed->dugaId, QStringLiteral("updated-duga"));
+    QCOMPARE(refreshed->mgsId, QStringLiteral("updated-again"));
 }
 
 DARKEYE_TEST_MAIN(CrawlerRefreshTest, QApplication)

@@ -269,20 +269,12 @@ void AddWorkTabPage3::lazyLoad()
                     m_imageDrop->setPendingImagePath(destinationPath);
                     const QString serial = m_crawlSerial;
                     m_crawlSerial.clear();
-                    m_crawlCoverUrls.clear();
                     m_crawlerScheduler.complete(serial, true);
                     Toast::showSuccess(window(), QCoreApplication::translate("Darkeye", "采集与封面下载完成"), &m_themes);
                     return;
                 }
-                ++m_crawlCoverIndex;
-                if (m_crawlCoverIndex < m_crawlCoverUrls.size())
-                {
-                    fetchNextCrawledCover();
-                    return;
-                }
                 const QString serial = m_crawlSerial;
                 m_crawlSerial.clear();
-                m_crawlCoverUrls.clear();
                 m_crawlerScheduler.complete(serial, false);
                 Toast::showWarning(window(), QCoreApplication::translate("Darkeye", "信息已采集，但封面下载失败：%1")
                                        .arg(errorMessage), &m_themes);
@@ -1578,14 +1570,13 @@ void AddWorkTabPage3::applyCrawledData(const QString &serialNumber, const QJsonO
         m_fanart->mergeRemoteUrls(jsonStrings(QStringLiteral("fanart_url_list")));
     if (wants(QStringLiteral("cover")))
     {
-        m_crawlCoverUrls = jsonStrings(QStringLiteral("cover_url_list"));
-        if (!m_crawlCoverUrls.isEmpty())
+        QStringList coverUrls = jsonStrings(QStringLiteral("cover_url_list"));
+        if (!coverUrls.isEmpty())
         {
-            storeCrawledCoverSources(serialNumber, m_crawlCoverUrls);
+            storeCrawledCoverSources(serialNumber, coverUrls);
             markEditorChanged();
             m_crawlSerial = serialNumber;
-            m_crawlCoverIndex = 0;
-            fetchNextCrawledCover();
+            fetchCrawledCover(std::move(coverUrls));
             return;
         }
     }
@@ -1630,19 +1621,15 @@ void AddWorkTabPage3::storeCrawledCoverSources(const QString &serialNumber, cons
     refreshCoverSourceRows();
 }
 
-void AddWorkTabPage3::fetchNextCrawledCover()
+void AddWorkTabPage3::fetchCrawledCover(QStringList urls)
 {
-    if (m_crawlSerial.isEmpty() || m_crawlCoverIndex < 0
-        || m_crawlCoverIndex >= m_crawlCoverUrls.size())
-        return;
     const QString cacheRoot = settings::Paths().cacheDirectory();
     const QString crawlDirectory = QDir(cacheRoot).filePath(QStringLiteral("crawler-covers"));
     QDir().mkpath(crawlDirectory);
     const QString destination = QDir(crawlDirectory).filePath(
         QStringLiteral("%1.jpg").arg(m_crawlSerial.toUpper()));
-    const quint64 requestId = m_crawlerImageFetch->fetchToJpeg(
-        QUrl(m_crawlCoverUrls.at(m_crawlCoverIndex)), destination);
-    Q_UNUSED(requestId);
+    [[maybe_unused]] const auto requestId = m_crawlerImageFetch->fetchCoverToJpeg(
+        std::move(urls), destination, ImageFetchService::coverSelection(m_database, m_crawlSerial));
 }
 
 void AddWorkTabPage3::fetchHighQualityCover()

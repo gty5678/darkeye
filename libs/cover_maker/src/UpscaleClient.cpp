@@ -14,14 +14,15 @@
 #include <QFile>
 #include <QSettings>
 #include <QUrlQuery>
+#include <algorithm>
 #include <optional>
 
 namespace darkeye::cover_maker {
 namespace {
 constexpr qsizetype maxResponse = 256 * 1024 * 1024;
-// Allow SRkit's 10-minute HAT inference limit plus queueing and image encoding.
-constexpr int upscaleTransferTimeoutMs = 12 * 60 * 1000;
+constexpr int defaultResponseTimeoutSeconds = 120;
 const auto urlSetting = QStringLiteral("coverMaker/srUrl");
+const auto responseTimeoutSetting = QStringLiteral("coverMaker/srResponseTimeoutSeconds");
 std::optional<QString> sessionUrl;
 }
 
@@ -37,6 +38,20 @@ void UpscaleClient::setConfiguredUrl(const QString &url)
     sessionUrl = url;
     QSettings().setValue(urlSetting, url);
 }
+
+int UpscaleClient::responseTimeoutSeconds()
+{
+    const int seconds = QSettings().value(responseTimeoutSetting).toInt();
+    return seconds >= minResponseTimeoutSeconds && seconds <= maxResponseTimeoutSeconds
+        ? seconds : defaultResponseTimeoutSeconds;
+}
+
+void UpscaleClient::setResponseTimeoutSeconds(int seconds)
+{
+    QSettings().setValue(responseTimeoutSetting,
+                         std::clamp(seconds, minResponseTimeoutSeconds, maxResponseTimeoutSeconds));
+}
+
 QNetworkRequest upscaleRequest(const QUrl &url, int timeout)
 {
     QNetworkRequest request(url);
@@ -105,7 +120,7 @@ void UpscaleClient::start(const QUrl &url, const QImage &image, Scale scale)
         query.addQueryItem(QStringLiteral("scale"), QString::number(factor));
         requestUrl.setQuery(query);
     }
-    const auto request = upscaleRequest(requestUrl, upscaleTransferTimeoutMs);
+    const auto request = upscaleRequest(requestUrl, responseTimeoutSeconds() * 1000);
     m_data.clear();m_cancelled=false;m_tooLarge=false;m_expected=image.size()*factor;
     auto *reply=m_network->post(request,multipart);multipart->setParent(reply);m_reply=reply;
     connect(reply,&QNetworkReply::readyRead,this,[this,reply]{
@@ -123,9 +138,8 @@ void UpscaleClient::start(const QUrl &url, const QImage &image, Scale scale)
             emit failed(QStringLiteral("超分服务处理超时，请缩小图片后重试。"));
             return;
         }
-        if (status == 0 && (error == QNetworkReply::TimeoutError
-                           || error == QNetworkReply::OperationCanceledError)) {
-            emit failed(QStringLiteral("等待超分服务响应超时，请检查服务状态后重试。"));
+        if (error == QNetworkReply::TimeoutError || error == QNetworkReply::OperationCanceledError) {
+            emit failed(QStringLiteral("等待超分服务响应超时，可在超分设置中延长返回超时后重试。"));
             return;
         }
         if(error!=QNetworkReply::NoError || status!=200) {

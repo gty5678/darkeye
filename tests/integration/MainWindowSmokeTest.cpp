@@ -18,6 +18,7 @@
 #include <QJsonObject>
 #include "settings/Paths.h"
 #include "settings/Settings.h"
+#include "utils/Documentation.h"
 #include "darkeye_ui/theme/ThemeService.h"
 #include "darkeye_ui/base/LazyWidget.h"
 #include "darkeye_ui/components/AnimatedIndicators.h"
@@ -3088,15 +3089,15 @@ void MainWindowSmokeTest::workspaceSearchShortcutsOpenBothModes()
         QTRY_COMPARE(rowColor(secondHoverRow), palette.color(QPalette::Base));
     }
 
-    auto *helpAction = window.findChild<QAction *>(QStringLiteral("open_help"));
-    QVERIFY(helpAction);
-    helpAction->disconnect(&window); // Verify dispatch without launching the browser.
-    QSignalSpy helpTriggered(helpAction, &QAction::triggered);
     input->setText(QStringLiteral("帮助"));
-    QTRY_COMPARE(results->count(), 1);
-    QCOMPARE(results->item(0)->text(), QStringLiteral("命令 · 帮助"));
+    QTRY_COMPARE(results->count(), 2);
+    input->setText(QStringLiteral("在线帮助"));
+    QTRY_VERIFY(results->count() == 1 &&
+                results->item(0)->text() == QStringLiteral("命令 · 在线帮助"));
+    QDesktopServices::setUrlHandler(QStringLiteral("https"), this, "captureOpenedUrl");
     QTest::keyClick(input, Qt::Key_Return);
-    QCOMPARE(helpTriggered.size(), 1);
+    QDesktopServices::unsetUrlHandler(QStringLiteral("https"));
+    QCOMPARE(m_openedUrl, darkeye::utils::documentationUrl());
     QVERIFY(search->isHidden());
 
     QTest::keyClick(window.windowHandle(), Qt::Key_P, Qt::ControlModifier);
@@ -3851,7 +3852,19 @@ void MainWindowSmokeTest::navigationBarOpensPages()
     auto *settingsButton = buttons.value(QStringLiteral("open_settings"));
     QVERIFY(help && settingsButton && help->isVisible() && settingsButton->isVisible());
     QVERIFY(help->mapTo(bar, QPoint()).y() < settingsButton->mapTo(bar, QPoint()).y());
+    m_openedUrl.clear();
+    QDesktopServices::setUrlHandler(QStringLiteral("https"), this, "captureOpenedUrl");
     QTest::mouseClick(help, Qt::LeftButton);
+    QDesktopServices::unsetUrlHandler(QStringLiteral("https"));
+    QCOMPARE(m_openedUrl, darkeye::utils::documentationUrl());
+    QVERIFY(!workspace->findPaneByContentId(QStringLiteral("help")));
+
+    commands->trigger();
+    QTRY_VERIFY(search->isVisible());
+    input->setText(QStringLiteral("离线帮助"));
+    QTRY_VERIFY(results->count() == 1 &&
+                results->item(0)->text() == QStringLiteral("命令 · 离线帮助"));
+    QTest::keyClick(input, Qt::Key_Return);
     QTRY_COMPARE(workspace->activePane()->currentContentId(), QStringLiteral("help"));
     const auto birthplaceRoute = QStringLiteral("actress_birthplace");
     auto *birthplaceButton = buttons.value(birthplaceRoute);
@@ -3903,6 +3916,9 @@ void MainWindowSmokeTest::navigationBarSettingsRememberVisibility()
     for (int row = 0; row < items->count(); ++row) {
         auto *item = items->item(row);
         const auto id = item->data(Qt::UserRole).toString();
+        QVERIFY(buttons.contains(id));
+        QCOMPARE(item->text(), buttons.value(id)->accessibleName());
+        QVERIFY2(!item->icon().isNull(), qPrintable(id));
         QCOMPARE(item->checkState(), Qt::Checked);
         configurableItems.insert(id);
         if (id == QStringLiteral("open_help"))
@@ -3916,6 +3932,8 @@ void MainWindowSmokeTest::navigationBarSettingsRememberVisibility()
     QVERIFY(moveDown->isEnabled());
     moveDown->click();
     QCOMPARE(items->row(helpItem), items->count() - 1);
+    QCOMPARE(items->currentItem(), helpItem);
+    QVERIFY(!moveDown->isEnabled());
     const auto savedOrder = darkeye::settings::app(paths.settingsFile()).navigationItemOrder;
     QCOMPARE(savedOrder.size(), items->count());
     QCOMPARE(savedOrder.last(), QStringLiteral("open_help"));
@@ -4754,6 +4772,26 @@ void MainWindowSmokeTest::restoredTabsDeferInitialization()
     QCOMPARE(pane->contentTitle(actressRoute), QStringLiteral("编辑 · Test Actress"));
     QCOMPARE(qobject_cast<darkeye::PersonEditorPage *>(pane->contentWidget(actressRoute))->personId(), *actress);
     QCOMPARE(qobject_cast<darkeye::PersonEditorPage *>(pane->contentWidget(actorRoute))->personId(), *actor);
+
+    const auto summaryRoute = QStringLiteral("manage_summary");
+    auto *summary = qobject_cast<darkeye::SummaryQueryWidget *>(pane->contentWidget(summaryRoute));
+    QVERIFY(summary);
+    auto *queryType = summary->findChild<QComboBox *>();
+    auto *table = summary->findChild<QTableView *>();
+    QVERIFY(queryType && table);
+    const QStringList personEditorRoutes{actressRoute, actorRoute};
+    for (qsizetype i = 0; i < personEditorRoutes.size(); ++i) {
+        QVERIFY(pane->setCurrentContentId(summaryRoute));
+        queryType->setCurrentIndex(int(i) + 1);
+        QCOMPARE(table->model()->rowCount(), 1);
+        const auto editCell = table->model()->index(0, 0);
+        table->scrollTo(editCell);
+        QTRY_VERIFY(table->viewport()->rect().contains(table->visualRect(editCell).center()));
+        QTest::mouseClick(table->viewport(), Qt::LeftButton, Qt::NoModifier,
+                          table->visualRect(editCell).center());
+        QCOMPARE(pane->currentContentId(), personEditorRoutes.at(i));
+    }
+
     QVERIFY(pane->setCurrentContentId(searchRoute));
     const auto *results = search->findChild<QListWidget *>();
     QVERIFY(results);

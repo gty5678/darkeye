@@ -57,7 +57,7 @@ void writeRow(QTextStream &stream, const QStringList &fields)
 }
 
 bool exportModelToCsv(const QAbstractItemModel *model, const QString &csvFilePath,
-                      QString *errorMessage)
+                      QString *errorMessage, int firstColumn)
 {
     if (!model) {
         if (errorMessage) *errorMessage = QStringLiteral("当前没有可导出的表格数据。");
@@ -67,12 +67,12 @@ bool exportModelToCsv(const QAbstractItemModel *model, const QString &csvFilePat
     QTextStream stream;
     if (!openOutput(file, stream, errorMessage)) return false;
     QStringList headers;
-    for (int column = 0; column < model->columnCount(); ++column)
+    for (int column = firstColumn; column < model->columnCount(); ++column)
         headers.append(model->headerData(column, Qt::Horizontal).toString());
     writeRow(stream, headers);
     for (int row = 0; row < model->rowCount(); ++row) {
         QStringList fields;
-        for (int column = 0; column < model->columnCount(); ++column)
+        for (int column = firstColumn; column < model->columnCount(); ++column)
             fields.append(model->data(model->index(row, column)).toString());
         writeRow(stream, fields);
     }

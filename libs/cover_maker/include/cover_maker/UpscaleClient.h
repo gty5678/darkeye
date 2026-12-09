@@ -19,6 +19,10 @@ public:
     static bool validEndpoint(const QUrl &url);
     static QString configuredUrl();
     static void setConfiguredUrl(const QString &url);
+    static constexpr int minResponseTimeoutSeconds = 1;
+    static constexpr int maxResponseTimeoutSeconds = 3600;
+    static int responseTimeoutSeconds();
+    static void setResponseTimeoutSeconds(int seconds);
 signals:
     void completed(const QImage &image);
     void failed(const QString &message);

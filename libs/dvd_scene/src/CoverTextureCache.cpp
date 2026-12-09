@@ -13,9 +13,7 @@ namespace darkeye::dvd_scene {
 CoverTextureCache::CoverTextureCache(QObject *parent):QObject(parent)
 {
     initializeSceneResources();
-    // Match card loading concurrency on smaller machines, while bounding
-    // decoded RGBA buffers and GPU upload pressure on many-core systems.
-    m_pool.setMaxThreadCount(std::clamp(QThread::idealThreadCount(), 2, 8));
+    m_pool.setMaxThreadCount(std::max(1,QThread::idealThreadCount()));
     auto texture=std::make_shared<render3d::TextureData>();
     texture->source=QStringLiteral("DVD placeholder");
     texture->mipmap=render3d::TextureData::Mipmap::Linear;
@@ -33,17 +31,18 @@ CoverTextureCache::~CoverTextureCache()
     m_pool.waitForDone();
 }
 
-CoverTextureCache::Request CoverTextureCache::request(const QString &path,int pixels)
+CoverTextureCache::Request CoverTextureCache::request(const QString &path,int pixels,const QString &alternatePath)
 {
-    if (path.isEmpty()) return {{},m_placeholder};
+    const QFileInfo alternate(alternatePath);
+    const QFileInfo file(!alternatePath.isEmpty() && alternate.isFile() ? alternate : QFileInfo(path));
+    if (file.filePath().isEmpty()) return {{},m_placeholder};
     pixels=std::clamp(pixels,64,4096);
-    const QFileInfo file(path);
     const QString key=QStringLiteral("%1|%2|%3|%4")
         .arg(file.absoluteFilePath()).arg(file.lastModified().toMSecsSinceEpoch()).arg(file.size()).arg(pixels);
     if (auto texture=find(key)) return {key,std::move(texture)};
     m_obsolete.remove(key);
     if (!m_running.contains(key) && !m_queued.contains(key)) {
-        m_queued.insert(key, {path, pixels});
+        m_queued.insert(key, {file.filePath(), pixels, ++m_requestOrder});
         startDecodes();
     }
     return {key,m_placeholder};
@@ -64,7 +63,9 @@ void CoverTextureCache::startDecodes()
     // both active decodes and decoded images waiting for delivery.
     while (!m_queued.isEmpty() && m_running.size() < m_pool.maxThreadCount()) {
         const auto next = std::max_element(m_queued.cbegin(), m_queued.cend(),
-            [](const DecodeRequest &a, const DecodeRequest &b) { return a.pixels < b.pixels; });
+            [](const DecodeRequest &a, const DecodeRequest &b) {
+                return a.pixels == b.pixels ? a.order > b.order : a.pixels < b.pixels;
+            });
         const QString key = next.key();
         const DecodeRequest request = m_queued.take(key);
         m_running.insert(key);

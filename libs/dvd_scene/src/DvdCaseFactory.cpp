@@ -79,10 +79,12 @@ DvdCaseInstance DvdCaseFactory::create(Scene &scene,const DvdItemViewModel &item
         }
     }
     if(result.disc) {
-        // The disc is authored beside the back panel. Attach it to the back
-        // hinge in the same resting position so it follows the panel when folded.
+        // Attach the disc to the back hinge so the clearance follows the panel when folded.
         if(const auto *back=scene.node(result.back)) {
             result.discHome.translation-=back->transform.translation;
+            constexpr float discLiftMeters=0.001f;
+            // Positive local X points from the tray floor into the case.
+            result.discHome.translation+=QVector3D(discLiftMeters,0,0);
             scene.setParent(result.disc,result.back);
         }
         auto pose=result.discHome;

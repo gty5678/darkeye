@@ -6,6 +6,7 @@ LiveEditor::LiveEditor(){
         initialRenderTimer.setSingleShot(true);
         initialRenderTimer.setInterval(80);
         connect(&initialRenderTimer,&QTimer::timeout,this,[this]{
+            if(textSelectionPressed){initialRenderTimer.start();return;}
             const auto caret=textCursor();
             const int position=sourcePosition(caret.position());
             const int anchor=sourcePosition(caret.anchor());
@@ -39,15 +40,21 @@ LiveEditor::LiveEditor(){
             if(!resourceRefreshTimer.isActive())resourceRefreshTimer.start();
         });
         connect(&resourceRefreshTimer,&QTimer::timeout,this,[this]{
+            if(textSelectionPressed){resourceRefreshTimer.start();return;}
             for(const auto &key:resourceRenderKeys)renderedMarkdown.remove(key);
             resourceRenderKeys.clear();
             if(sourceExposed)return;
+            QScopedValueRollback<bool> refreshing(backgroundRefresh,true);
+            if(selectionSourceExpanded&&textCursor().hasSelection()){
+                const auto [anchor,position]=sourceSelection();
+                restoreSourceSelection(anchor,position);
+                return;
+            }
             const auto selection=textCursor();
             const int anchor=sourcePosition(selection.anchor());
             const int position=sourcePosition(selection.position());
             const int chosen=active;
             const int offset=chosen>=0?position-regions[chosen].sourceStart:0;
-            QScopedValueRollback<bool> refreshing(backgroundRefresh,true);
             rebuild(chosen,offset);
             const int scroll=verticalScrollBar()->value();
             if(selection.hasSelection()){
@@ -79,11 +86,11 @@ LiveEditor::LiveEditor(){
             if(!rebuilding)foldedCaret.reset();
             // Cursor signals can arrive before textChanged during a multiline edit.
             // Wait for source/region offsets to catch up before switching units.
-            if(rebuilding||movingCursor||textCursor().hasSelection()||toPlainText()!=oldText)return;
+            if(rebuilding||movingCursor||textSelectionPressed||textCursor().hasSelection()||toPlainText()!=oldText)return;
             activateCaretRegion();
         });
         connect(this,&QTextEdit::selectionChanged,this,[this]{
-            if(rebuilding||movingCursor||toPlainText()!=oldText)return;
+            if(rebuilding||movingCursor||textSelectionPressed||toPlainText()!=oldText)return;
             if(textCursor().hasSelection())exposeSelectedRegions();
             else if(selectionSourceExpanded)activateCaretRegion();
         });
@@ -111,6 +118,7 @@ void LiveEditor::setSource(const QString &text,bool resetCursor){
     if(!changed&&!resetCursor&&!regions.isEmpty())return;
 
     foldedCaret.reset();
+    textSelectionPressed=false;
     cancelAxisDrag();
     cellRangeTable.clear();cellRangePressed=cellRangeDragging=false;
     axisSource=axisIndex=-1;resourceSourceEditStart=-1;

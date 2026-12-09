@@ -36,6 +36,19 @@ inline darkeye::render3d::ModelLoadResult loadDvdModel(
                 label->name=QStringLiteral("disc-cover");
                 primitive.material=std::move(label);
             }
+            if(source.name=="disc" && primitive.material && primitive.material->name=="transparent") {
+                // The rim and hub share a closed polycarbonate mesh. Shade its
+                // entry surface once, with transmission carrying the background.
+                auto plastic=std::make_shared<Material>(*primitive.material);
+                plastic->baseColor={1,1,1,1};
+                plastic->alphaMode=Material::AlphaMode::Opaque;
+                plastic->doubleSided=false;
+                plastic->transmission=1;
+                plastic->ior=1.58f;
+                plastic->thickness=0.0012f;
+                plastic->roughness=0.09f;
+                primitive.material=std::move(plastic);
+            }
             if (!primitive.material || primitive.material->name != "pic") continue;
             auto &cover = materials[primitive.material.get()];
             if (!cover) {

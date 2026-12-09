@@ -5,6 +5,7 @@
 #include <QTcpSocket>
 #include <QBuffer>
 #include <QScopeGuard>
+#include <QSettings>
 #include <QTimer>
 #include <QToolButton>
 #include <QMimeData>
@@ -33,7 +34,18 @@
 using namespace darkeye::cover_maker;
 class CoverMakerTest : public QObject {
     Q_OBJECT
+
+    QTemporaryDir m_settingsDir;
+
 private slots:
+    void initTestCase() {
+        QVERIFY(m_settingsDir.isValid());
+        QCoreApplication::setOrganizationName(QStringLiteral("CoverMakerTest"));
+        QSettings::setDefaultFormat(QSettings::IniFormat);
+        QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, m_settingsDir.path());
+        QSettings::setPath(QSettings::IniFormat, QSettings::SystemScope, m_settingsDir.path());
+    }
+
     void fitOriginalToCanvas_data() {
         QTest::addColumn<QSize>("sourceSize");
         QTest::addColumn<QSizeF>("widthFit");
@@ -355,6 +367,28 @@ private slots:
             enlarge->click();
         QCOMPARE(imageLayerRect(editor.document().imageLayers[0], document.outputSize).size(),
                  QSizeF(6 * factor, 4 * factor));
+    }
+    void upscaleUsesConfiguredResponseTimeout() {
+        QCOMPARE(UpscaleClient::responseTimeoutSeconds(), 120);
+        const auto restore = qScopeGuard([] { QSettings().remove(QStringLiteral("coverMaker/srResponseTimeoutSeconds")); });
+        UpscaleClient::setResponseTimeoutSeconds(1);
+        QCOMPARE(UpscaleClient::responseTimeoutSeconds(), 1);
+
+        QTcpServer server;
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        UpscaleClient client;
+        QSignalSpy failed(&client, &UpscaleClient::failed);
+        QImage image(10, 10, QImage::Format_RGB32);
+        image.fill(Qt::white);
+        const QUrl endpoint(QStringLiteral("http://127.0.0.1:%1/v1/upscale").arg(server.serverPort()));
+        client.start(endpoint, image);
+        QTRY_VERIFY(server.hasPendingConnections());
+        QVERIFY(server.nextPendingConnection());
+        QVERIFY(failed.wait(5000));
+        QCOMPARE(failed.count(), 1);
+        QCOMPARE(failed.first().first().toString(),
+                 QStringLiteral("等待超分服务响应超时，可在超分设置中延长返回超时后重试。"));
+        QVERIFY(!client.busy());
     }
     void upscaleCancellationAndEndpoint() {
         QVERIFY(UpscaleClient::validEndpoint(QUrl("https://example.com/v1/upscale")));

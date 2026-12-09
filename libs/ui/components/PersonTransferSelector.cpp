@@ -6,6 +6,8 @@
 #include "darkeye_ui/components/IconButton.h"
 #include "darkeye_ui/components/OctImage.h"
 #include "darkeye_ui/components/TokenViews.h"
+#include "darkeye_ui/components/VerticalText.h"
+#include "darkeye_ui/layouts/VerticalTextLayout.h"
 #include "darkeye_ui/theme/ChamferPath.h"
 #include "darkeye_ui/theme/ThemeService.h"
 
@@ -35,6 +37,37 @@ namespace
 constexpr int kImagePathRole = Qt::UserRole + 1;
 constexpr int kMatchedNameRole = Qt::UserRole + 2;
 constexpr int kAvatarSize = 32;
+
+class PersonSelectionChip final : public QWidget
+{
+public:
+    static constexpr int borderWidth = 1;
+
+    PersonSelectionChip(ThemeService *themes, QWidget *parent)
+        : QWidget(parent), m_themes(themes)
+    {
+        setObjectName(QStringLiteral("PersonSelectionChip"));
+        if (m_themes)
+            connect(m_themes, &ThemeService::themeChanged, this, [this] { update(); });
+    }
+
+protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        const auto tokens = m_themes ? m_themes->currentTokens() : ThemeService::tokens(ThemeId::Light);
+        const auto inner = QRectF(rect()).adjusted(borderWidth, borderWidth, -borderWidth, -borderWidth);
+        const auto outline = chamferPath(inner, regularOctagonCut(inner.width()));
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing);
+        // Keep the border outside the contour shared with the avatar.
+        painter.strokePath(outline, QPen(QColor(tokens.border), 2 * borderWidth, Qt::SolidLine,
+                                        Qt::SquareCap, Qt::MiterJoin));
+        painter.fillPath(outline, QColor(tokens.inputBackground));
+    }
+
+private:
+    ThemeService *m_themes;
+};
 
 class PersonPickerPopup final : public QWidget
 {
@@ -389,19 +422,22 @@ void PersonTransferSelector::rebuildSelected()
         const QString name = optionText(*found);
         auto *item = new QListWidgetItem(name, m_selected);
         item->setData(Qt::UserRole, id);
-        auto *chip = new QWidget(m_selected->viewport());
-        chip->setObjectName(QStringLiteral("PersonSelectionChip"));
-        auto *row = new QHBoxLayout(chip);
-        row->setContentsMargins(4, 2, 4, 2);
-        row->setSpacing(5);
-        const int avatarSize = 26;
+        auto *chip = new PersonSelectionChip(m_themes, m_selected->viewport());
+        auto *column = new QVBoxLayout(chip);
+        constexpr int border = PersonSelectionChip::borderWidth;
+        column->setContentsMargins(border, border, border, 6);
+        column->setSpacing(2);
+        auto *label = new VerticalTextLabel(name, {}, m_themes, chip);
+        label->setFont(chip->font());
+        label->ensurePolished();
+        const auto metrics = label->fontMetrics();
+        const VerticalTextLayout textLayout(metrics, metrics.height() * 0.05, metrics.height() * 0.1);
+        const QSize textSize = textLayout.calculateSize(label->text(), 0);
+        label->setFixedSize(textSize);
+        label->setAttribute(Qt::WA_TransparentForMouseEvents);
+        const int avatarSize = qMax(kAvatarSize, textSize.width() + 4);
         auto *avatar = new OctImage(found->imagePath, {}, avatarSize, false, chip);
         avatar->setAttribute(Qt::WA_TransparentForMouseEvents);
-        auto *label = new DesignLabel({}, chip);
-        label->ensurePolished();
-        label->setText(label->fontMetrics().elidedText(name, Qt::ElideRight, 128));
-        label->setFixedWidth(label->sizeHint().width() + 2);
-        label->setAttribute(Qt::WA_TransparentForMouseEvents);
         auto *remove = new IconButton(QStringLiteral("x"), m_themes, chip);
         remove->setObjectName(QStringLiteral("PersonSelectionRemove"));
         remove->setButtonPixelSize(22);
@@ -409,9 +445,10 @@ void PersonTransferSelector::rebuildSelected()
         remove->setAccessibleName(QCoreApplication::translate("Darkeye", "移除%1").arg(name));
         chip->setAccessibleName(name);
         remove->setToolTip(remove->accessibleName());
-        row->addWidget(avatar);
-        row->addWidget(label);
-        row->addWidget(remove);
+        column->addWidget(avatar, 0, Qt::AlignHCenter);
+        column->addWidget(label, 0, Qt::AlignHCenter);
+        column->addWidget(remove, 0, Qt::AlignHCenter);
+        chip->setFixedSize(column->sizeHint());
         chip->setProperty("personImagePath", found->imagePath);
         chip->setMouseTracking(true);
         chip->installEventFilter(this);
@@ -420,7 +457,7 @@ void PersonTransferSelector::rebuildSelected()
             showPersonMenu(id, chip->mapToGlobal(pos));
         });
         connect(remove, &QPushButton::clicked, this, [this, id] { removeId(id); });
-        item->setSizeHint(chip->sizeHint());
+        item->setSizeHint(chip->size());
         m_selected->setItemWidget(item, chip);
     }
     auto *addItem = new QListWidgetItem(m_selected);

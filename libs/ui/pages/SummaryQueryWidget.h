@@ -1,6 +1,7 @@
 #pragma once
 
 #include "darkeye_ui/base/LazyWidget.h"
+#include "domain/Person.h"
 
 #include <QModelIndex>
 #include <QSqlDatabase>
@@ -20,8 +21,7 @@ namespace darkeye
 
 class ThemeService;
 
-/** Read-only work, actress, and actor summary queries, matching Python's
- *  "汇总查询表" management tab. */
+/** Work, actress, and actor summary queries with links to their editors. */
 class SummaryQueryWidget final : public LazyWidget
 {
     Q_OBJECT
@@ -34,6 +34,7 @@ public:
 
 signals:
     void workRequested(qint64 workId);
+    void personEditRequested(PersonKind kind, qint64 personId);
 
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;

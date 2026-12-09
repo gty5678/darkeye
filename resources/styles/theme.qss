@@ -734,11 +734,6 @@ QListWidget#DesignListWidget[personSelectedList="true"]::item {
     padding: 0;
     background-color: transparent;
 }
-QWidget#PersonSelectionChip {
-    background-color: {{color_bg_input}};
-    border: {{border_width_thin}} solid {{color_border}};
-    border-radius: {{radius_sm}};
-}
 QPushButton#PersonSelectionRemove {
     background-color: transparent;
     border: {{border_width_thin}} solid transparent;
@@ -902,6 +897,47 @@ QDialog#SettingsDialog QLabel { background-color: transparent; }
 QDialog#SettingsDialog QListWidget#DesignListWidget::item { padding: 0 {{space_10}}; }
 QDialog#SettingsDialog QListWidget#DesignListWidget::item:hover:!selected {
     background-color: {{color_bg_page}};
+}
+QDialog#SettingsDialog QLabel#navigationItemsHint {
+    color: {{color_text_placeholder}};
+}
+QDialog#SettingsDialog QListWidget#navigationItems {
+    background-color: {{color_bg}};
+    color: {{color_text}};
+    border: {{border_width_thin}} solid {{color_border}};
+    border-radius: {{radius_md}};
+    padding: {{space_4}};
+    selection-color: {{color_text}};
+    selection-background-color: {{color_bg_input}};
+    outline: none;
+}
+QDialog#SettingsDialog QListWidget#navigationItems:focus {
+    border-color: {{color_border_focus}};
+}
+QDialog#SettingsDialog QListWidget#navigationItems::item {
+    min-height: 34px;
+    padding: 0 {{space_10}};
+    border-left: {{border_width_indicator}} solid transparent;
+    border-radius: {{radius_compact}};
+}
+QDialog#SettingsDialog QListWidget#navigationItems::item:hover:!selected {
+    background-color: {{color_bg_page}};
+}
+QDialog#SettingsDialog QListWidget#navigationItems::item:selected {
+    background-color: {{color_bg_input}};
+    border-left-color: {{color_primary}};
+    color: {{color_text}};
+}
+QDialog#SettingsDialog QListWidget#navigationItems::indicator {
+    width: 15px;
+    height: 15px;
+    border: {{border_width_thin}} solid {{color_text_placeholder}};
+    border-radius: {{radius_compact}};
+}
+QDialog#SettingsDialog QListWidget#navigationItems::indicator:checked {
+    background-color: white;
+    border-color: {{color_primary}};
+    image: url(:/darkeye_ui/icons/check.svg);
 }
 QFrame#AboutSoftwarePanel {
     background-color: {{color_bg_page}};

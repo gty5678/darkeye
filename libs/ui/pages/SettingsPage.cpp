@@ -13,6 +13,7 @@
 #include "darkeye_ui/components/TokenControls.h"
 #include "darkeye_ui/components/ToastNotification.h"
 #include "darkeye_ui/theme/ChamferPath.h"
+#include "darkeye_ui/theme/IconProvider.h"
 #include "ui/components/PathManagement.h"
 #include "ui/components/WorkFilter.h"
 #include "darkeye_ui/components/TokenViews.h"
@@ -67,6 +68,7 @@
 #include <QScreen>
 #include <QScrollArea>
 #include <QShortcut>
+#include <QSignalBlocker>
 #include <QSpinBox>
 #include <QStackedWidget>
 #include <QTableWidget>
@@ -296,6 +298,17 @@ private:
         auto *url = m_url = new DesignLineEdit(this);
         url->setText(UpscaleClient::configuredUrl());
         form->addRow(new DesignLabel(QCoreApplication::translate("Darkeye", "超分服务地址"), this), url);
+
+        auto *responseTimeout = new TokenSpinBox(this);
+        responseTimeout->setRange(UpscaleClient::minResponseTimeoutSeconds, UpscaleClient::maxResponseTimeoutSeconds);
+        responseTimeout->setSuffix(QCoreApplication::translate("Darkeye", " 秒"));
+        responseTimeout->setKeyboardTracking(false);
+        responseTimeout->setValue(UpscaleClient::responseTimeoutSeconds());
+        responseTimeout->setToolTip(QCoreApplication::translate("Darkeye",
+            "超分请求在这段时间内没有数据传输时会超时。修改后自动保存，对新请求生效。"));
+        addRightAlignedField(form, new DesignLabel(QCoreApplication::translate("Darkeye", "返回超时"), this),
+                             responseTimeout);
+        connect(responseTimeout, &QSpinBox::valueChanged, this, &UpscaleClient::setResponseTimeoutSeconds);
 
         auto *autoStart = new ToggleSwitch(40, 24, &m_theme, this);
         autoStart->setChecked(UpscaleService::autoStart());
@@ -1088,7 +1101,7 @@ void SidebarSettingsPage::lazyLoad()
 }
 
 NavigationSettingsPage::NavigationSettingsPage(ThemeService &themeService, QString settingsFile,
-                                               QList<QPair<QString, QString>> items, QWidget *parent)
+                                               QList<NavigationSettingsItem> items, QWidget *parent)
     : LazyWidget(parent), m_themeService(themeService), m_settingsFile(std::move(settingsFile)),
       m_items(std::move(items))
 {
@@ -1097,6 +1110,7 @@ NavigationSettingsPage::NavigationSettingsPage(ThemeService &themeService, QStri
 void NavigationSettingsPage::lazyLoad()
 {
     auto *layout = new QFormLayout(this);
+    layout->setVerticalSpacing(10);
     const auto appSettings = settings::app(m_settingsFile);
     auto *navigationBar = addSwitchRow(layout, new DesignLabel(QCoreApplication::translate("Darkeye", navigationBarVisibilityLabel), this),
                                        m_themeService);
@@ -1112,10 +1126,29 @@ void NavigationSettingsPage::lazyLoad()
     auto *items = new TokenListWidget(this);
     items->setObjectName(QStringLiteral("navigationItems"));
     items->setAccessibleName(QCoreApplication::translate("Darkeye", "导航栏"));
+    const auto instructions = QCoreApplication::translate("Darkeye", "勾选要显示的项目，可拖动调整顺序。");
+    items->setAccessibleDescription(instructions);
+    auto *hint = new DesignLabel(instructions, this);
+    hint->setObjectName(QStringLiteral("navigationItemsHint"));
+    hint->setWordWrap(true);
+    layout->addRow(hint);
+
     items->setUniformItemSizes(true);
-    for (const auto &[id, title] : m_items) {
+    items->setIconSize(QSize(18, 18));
+    items->setMouseTracking(true);
+    items->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    items->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+    items->setDragDropMode(QAbstractItemView::InternalMove);
+    items->setDragDropOverwriteMode(false);
+    items->setDefaultDropAction(Qt::MoveAction);
+    items->setDropIndicatorShown(true);
+    constexpr int iconNameRole = Qt::UserRole + 1;
+    for (const auto &[id, title, iconName] : m_items) {
         auto *item = new QListWidgetItem(title, items);
+        item->setFlags(item->flags() & ~Qt::ItemIsDropEnabled);
         item->setData(Qt::UserRole, id);
+        item->setData(iconNameRole, iconName);
+        item->setToolTip(title);
         item->setCheckState(appSettings.hiddenNavigationItems.contains(id) ? Qt::Unchecked : Qt::Checked);
     }
     layout->addRow(items);
@@ -1123,7 +1156,24 @@ void NavigationSettingsPage::lazyLoad()
     auto *buttons = new QHBoxLayout;
     auto *moveUp = new DesignButton(QCoreApplication::translate("Darkeye", "上移"), this);
     auto *moveDown = new DesignButton(QCoreApplication::translate("Darkeye", "下移"), this);
+    moveUp->setObjectName(QStringLiteral("navigationMoveUp"));
     moveDown->setObjectName(QStringLiteral("navigationMoveDown"));
+    for (auto *button : {moveUp, moveDown}) {
+        button->setIconSize(QSize(16, 16));
+        button->setAutoDefault(false);
+    }
+    const auto refreshIcons = [this, items, moveUp, moveDown] {
+        const QColor color(m_themeService.currentTokens().icon);
+        const QSignalBlocker blocker(items);
+        for (int row = 0; row < items->count(); ++row) {
+            auto *item = items->item(row);
+            item->setIcon(IconProvider::builtIn(item->data(iconNameRole).toString(), items->iconSize(), color));
+        }
+        moveUp->setIcon(IconProvider::builtIn(QStringLiteral("arrow_up"), moveUp->iconSize(), color));
+        moveDown->setIcon(IconProvider::builtIn(QStringLiteral("arrow_down"), moveDown->iconSize(), color));
+    };
+    refreshIcons();
+    connect(&m_themeService, &ThemeService::themeChanged, this, refreshIcons);
     buttons->addWidget(moveUp);
     buttons->addWidget(moveDown);
     buttons->addStretch();
@@ -1134,6 +1184,9 @@ void NavigationSettingsPage::lazyLoad()
         moveDown->setEnabled(row >= 0 && row + 1 < items->count());
     };
     connect(items, &QListWidget::currentRowChanged, this, updateMoveButtons);
+    connect(items->model(), &QAbstractItemModel::rowsMoved, this, [items, updateMoveButtons] {
+        updateMoveButtons(items->currentRow());
+    });
     updateMoveButtons(items->currentRow());
 
     connect(items, &QListWidget::itemChanged, this, [this](const QListWidgetItem *item) {
@@ -1146,22 +1199,25 @@ void NavigationSettingsPage::lazyLoad()
         emit navigationBarSettingsChanged();
     });
 
-    const auto moveItem = [this, items](int offset) {
-        const int row = items->currentRow();
-        const int destination = row + offset;
-        if (row < 0 || destination < 0 || destination >= items->count())
-            return;
-
-        auto *item = items->takeItem(row);
-        items->insertItem(destination, item);
-        items->setCurrentItem(item);
-        items->scrollToItem(item);
+    connect(items->model(), &QAbstractItemModel::rowsMoved, this, [this, items] {
         auto appSettings = settings::app(m_settingsFile);
         appSettings.navigationItemOrder.clear();
         for (int index = 0; index < items->count(); ++index)
             appSettings.navigationItemOrder.append(items->item(index)->data(Qt::UserRole).toString());
         settings::saveApp(appSettings, m_settingsFile);
         emit navigationBarSettingsChanged();
+    });
+
+    const auto moveItem = [items](int offset) {
+        const int row = items->currentRow();
+        const int destination = row + offset;
+        if (row < 0 || destination < 0 || destination >= items->count())
+            return;
+
+        // Moving down inserts before the row after the destination.
+        const int insertionRow = offset > 0 ? destination + 1 : destination;
+        if (items->model()->moveRow({}, row, {}, insertionRow))
+            items->scrollToItem(items->currentItem());
     };
     connect(moveUp, &QPushButton::clicked, this, [moveItem] { moveItem(-1); });
     connect(moveDown, &QPushButton::clicked, this, [moveItem] { moveItem(1); });
@@ -2045,7 +2101,7 @@ void DatabaseSettingsPage::restoreWebDavBackup()
 SettingsDialog::SettingsDialog(ThemeService &themeService, const QActionGroup &shortcutActions,
                                QSqlDatabase publicDatabase, QSqlDatabase privateDatabase,
                                settings::Paths paths, QWidget *parent,
-                               const QList<QPair<QString, QString>> &navigationItems)
+                               const QList<NavigationSettingsItem> &navigationItems)
     : QDialog(parent, Qt::Dialog | Qt::FramelessWindowHint | Qt::NoDropShadowWindowHint),
       m_themeService(themeService)
 {
@@ -2077,7 +2133,7 @@ SettingsDialog::SettingsDialog(ThemeService &themeService, const QActionGroup &s
         shortcutLabels.append(action->text());
     QStringList navigationLabels{QCoreApplication::translate("Darkeye", navigationBarVisibilityLabel)};
     for (const auto &item : navigationItems)
-        navigationLabels.append(item.second);
+        navigationLabels.append(item.title);
     QStringList sidebarLabels;
     for (const auto &setting : sidebarSettings)
         sidebarLabels.append(QCoreApplication::translate("Darkeye", setting.label));

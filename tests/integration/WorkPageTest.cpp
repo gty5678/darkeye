@@ -10,6 +10,8 @@
 #include "darkeye_ui/components/IconButton.h"
 #include "darkeye_ui/components/MakerSelector.h"
 #include "darkeye_ui/components/LazyScrollArea.h"
+#include "darkeye_ui/components/OctImage.h"
+#include "darkeye_ui/components/VerticalText.h"
 #include "darkeye_ui/theme/ThemeService.h"
 #include "database/SchemaManager.h"
 #include "database/SqliteConnection.h"
@@ -1420,8 +1422,17 @@ void WorkPageTest::personSelectionChangesRenderWarningFrame()
             QVERIFY(chip);
             const int inset = darkeye::ThemeTokens::defaultBorderWidth + selected->spacing();
             QCOMPARE(chip->mapTo(selected, QPoint()), QPoint(inset, inset));
+            const auto *avatar = chip->findChild<darkeye::OctImage *>();
+            const auto *label = dynamic_cast<darkeye::VerticalTextLabel *>(
+                chip->findChild<QWidget *>(QStringLiteral("DesignVerticalTextLabel")));
             auto *remove = chip->findChild<QPushButton *>(QStringLiteral("PersonSelectionRemove"));
-            QVERIFY(remove);
+            QVERIFY(avatar && label && remove);
+            QCOMPARE(avatar->pos(), QPoint(1, 1));
+            QCOMPARE(avatar->width(), chip->width() - 2);
+            QCOMPARE(label->text(), QStringLiteral("Test person"));
+            QVERIFY(label->height() > label->width());
+            QVERIFY(label->y() > avatar->geometry().bottom());
+            QVERIFY(remove->y() > label->geometry().bottom());
             remove->click();
             QVERIFY(selector->selectedIds().isEmpty());
             QCOMPARE(available->count(), 1);

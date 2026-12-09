@@ -55,8 +55,8 @@ class LiveEditor : public NumberedEditor<QTextBrowser> {
     bool sourceExposed=false;
     bool selectionSourceExpanded=false;
     QList<QPair<int,int>> expandedSelectionPieces;
-    QPoint lastSelectionDragPoint;
-    bool selectionDragPointValid=false;
+    bool textSelectionPressed=false;
+    int pressedFormulaRegion=-1;
     qreal resourceEditSlotHeight=0;
     qreal mathEditSlotHeight=0;
     int mathEditSourceStart=-1;

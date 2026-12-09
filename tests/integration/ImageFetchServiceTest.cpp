@@ -1,11 +1,15 @@
 #include "QtTestEntry.h"
 
+#include "database/SchemaManager.h"
+#include "database/SqliteConnection.h"
+#include "database/repositories/ReferenceRepository.h"
 #include "services/ImageFetchService.h"
 #include "ui/components/FanartStripWidget.h"
 
 #include <QBuffer>
 #include <QDialog>
 #include <QFile>
+#include <QHash>
 #include <QImage>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -53,12 +57,15 @@ public:
                             }
                             if (m_request.size() - headerEnd - 4 < contentLength || !m_respond)
                                 return;
+                            const QString url = QJsonDocument::fromJson(requestBody()).object()
+                                                    .value(QStringLiteral("url")).toString();
+                            const QByteArray body = m_responses.value(url, m_responseBody);
                             const QByteArray response =
                                 QByteArrayLiteral(
                                     "HTTP/1.1 200 OK\r\nContent-Type: "
                                     "application/json\r\nConnection: close\r\nContent-Length: ") +
-                                QByteArray::number(m_responseBody.size()) +
-                                QByteArrayLiteral("\r\n\r\n") + m_responseBody;
+                                QByteArray::number(body.size()) +
+                                QByteArrayLiteral("\r\n\r\n") + body;
                             QTimer::singleShot(m_delayMs, socket, [socket, response] {
                                 socket->write(response);
                                 socket->disconnectFromHost();
@@ -85,17 +92,20 @@ public:
         return m_request.left(m_request.indexOf("\r\n"));
     }
 
+    void respondTo(const QString &url, const QByteArray &body) { m_responses.insert(url, body); }
+
 private:
     QTcpServer m_server;
     QByteArray m_responseBody;
     QByteArray m_request;
+    QHash<QString, QByteArray> m_responses;
     bool m_respond = true;
     int m_delayMs = 0;
 };
 
-QByteArray pngPayload()
+QByteArray pngPayload(QSize size = QSize(3, 2))
 {
-    QImage image(3, 2, QImage::Format_ARGB32);
+    QImage image(size, QImage::Format_ARGB32);
     image.fill(QColor(20, 80, 160, 120));
     QByteArray bytes;
     QBuffer buffer(&bytes);
@@ -122,6 +132,9 @@ class ImageFetchServiceTest final : public QObject
 
 private slots:
     void downloadsThroughProxyAsJpeg();
+    void recognizesCoverMakerBySerialPrefix();
+    void selectsCrawlerCover_data();
+    void selectsCrawlerCover();
     void reportsProxyFailure();
     void preservesExistingFileForInvalidImage();
     void timesOutStalledRequest();
@@ -157,6 +170,119 @@ void ImageFetchServiceTest::downloadsThroughProxyAsJpeg()
     QVERIFY(!saved.isNull());
     QCOMPARE(saved.size(), QSize(3, 2));
     QCOMPARE(QFileInfo(destination).suffix().toLower(), QStringLiteral("jpg"));
+}
+
+void ImageFetchServiceTest::recognizesCoverMakerBySerialPrefix()
+{
+    using Service = darkeye::ImageFetchService;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    darkeye::SqliteConnection connection;
+    QString error;
+    QVERIFY2(connection.open(directory.filePath(QStringLiteral("public.db")), false, &error),
+             qPrintable(error));
+    QVERIFY2(darkeye::SchemaManager::initializeEmptyDatabase(connection, darkeye::DatabaseKind::Public,
+                                                            &error), qPrintable(error));
+    darkeye::ReferenceRepository references(connection.database());
+    const auto sod = references.create({.kind = darkeye::ReferenceKind::Maker,
+                                        .japaneseName = QStringLiteral("SOD Create")}, &error);
+    const auto prestige = references.create({.kind = darkeye::ReferenceKind::Maker,
+                                             .japaneseName = QStringLiteral("prestige")}, &error);
+    QVERIFY2(sod && prestige, qPrintable(error));
+    QVERIFY(references.createMakerPrefix(QStringLiteral("STARS"), *sod));
+    QVERIFY(references.createMakerPrefix(QStringLiteral("ABP"), *prestige));
+
+    QCOMPARE(Service::coverSelection(connection.database(), QStringLiteral("stars-123")),
+             Service::CoverSelection::Sod);
+    QCOMPARE(Service::coverSelection(connection.database(), QStringLiteral("ABP123")),
+             Service::CoverSelection::Prestige);
+    QCOMPARE(Service::coverSelection(connection.database(), QStringLiteral("STARSX-123")),
+             Service::CoverSelection::FirstAvailable);
+}
+
+void ImageFetchServiceTest::selectsCrawlerCover_data()
+{
+    using Selection = darkeye::ImageFetchService::CoverSelection;
+    QTest::addColumn<int>("selection");
+    QTest::addColumn<QStringList>("urls");
+    QTest::addColumn<QSize>("expectedSize");
+
+    const QString oddFanza = QStringLiteral("https://awsimgsrc.dmm.co.jp/nonstandard.jpg");
+    const QString normalFanza = QStringLiteral("https://awsimgsrc.dmm.co.jp/standard.jpg");
+    const QString smallFanza = QStringLiteral("https://awsimgsrc.dmm.co.jp/small.jpg");
+    const QString duga = QStringLiteral("https://pic.duga.jp/cover.jpg");
+    const QString badDuga = QStringLiteral("https://pic.duga.jp/unavailable.jpg");
+    const QString mgs = QStringLiteral("https://image.mgstage.com/cover.jpg");
+    const QString badMgs = QStringLiteral("https://image.mgstage.com/unavailable.jpg");
+    const QString other = QStringLiteral("https://example.test/cover.jpg");
+    const QString largePortrait = QStringLiteral("https://example.test/portrait.jpg");
+    const QString smallNonstandard = QStringLiteral("https://example.test/small.jpg");
+    QTest::newRow("SOD prefers a standard FANZA large cover") << int(Selection::Sod)
+        << QStringList{duga, smallFanza, normalFanza} << QSize(2184, 1480);
+    QTest::newRow("SOD prefers DUGA to a small or nonstandard FANZA cover") << int(Selection::Sod)
+        << QStringList{smallFanza, oddFanza, mgs, duga} << QSize(1400, 940);
+    QTest::newRow("SOD uses MGS when DUGA is missing") << int(Selection::Sod)
+        << QStringList{smallFanza, oddFanza, mgs} << QSize(1300, 1100);
+    QTest::newRow("SOD uses MGS when DUGA fails") << int(Selection::Sod)
+        << QStringList{smallFanza, badDuga, mgs} << QSize(1300, 1100);
+    QTest::newRow("SOD uses a small FANZA cover with no DUGA or MGS candidate") << int(Selection::Sod)
+        << QStringList{oddFanza, smallFanza} << QSize(800, 540);
+    QTest::newRow("SOD uses a small FANZA cover if DUGA and MGS fail") << int(Selection::Sod)
+        << QStringList{other, smallFanza, badDuga, badMgs} << QSize(800, 540);
+    QTest::newRow("SOD skips nonstandard FANZA and allows a small ratio difference")
+        << int(Selection::Sod) << QStringList{oddFanza, normalFanza} << QSize(2184, 1480);
+    QTest::newRow("SOD rejects a lone nonstandard cover") << int(Selection::Sod)
+        << QStringList{oddFanza} << QSize();
+    QTest::newRow("Prestige chooses larger MGS by pixel area") << int(Selection::Prestige)
+        << QStringList{other, duga, mgs} << QSize(1300, 1100);
+    QTest::newRow("Prestige uses DUGA if MGS fails") << int(Selection::Prestige)
+        << QStringList{badMgs, duga} << QSize(1400, 940);
+    QTest::newRow("other makers skip a nonstandard large cover and use a smaller one")
+        << int(Selection::FirstAvailable) << QStringList{oddFanza, smallNonstandard} << QSize(1999, 1541);
+    QTest::newRow("other makers check the long edge at 2000 pixels")
+        << int(Selection::FirstAvailable) << QStringList{largePortrait, duga} << QSize(1400, 940);
+    QTest::newRow("other makers accept a standard large cover")
+        << int(Selection::FirstAvailable) << QStringList{normalFanza, duga} << QSize(2184, 1480);
+}
+
+void ImageFetchServiceTest::selectsCrawlerCover()
+{
+    using Selection = darkeye::ImageFetchService::CoverSelection;
+    QFETCH(int, selection);
+    QFETCH(QStringList, urls);
+    QFETCH(QSize, expectedSize);
+    FakeImageProxy proxy(proxyResponse(false));
+    proxy.respondTo(QStringLiteral("https://awsimgsrc.dmm.co.jp/nonstandard.jpg"),
+                    proxyResponse(true, pngPayload(QSize(2184, 1541))));
+    proxy.respondTo(QStringLiteral("https://awsimgsrc.dmm.co.jp/standard.jpg"),
+                    proxyResponse(true, pngPayload(QSize(2184, 1480))));
+    proxy.respondTo(QStringLiteral("https://awsimgsrc.dmm.co.jp/small.jpg"),
+                    proxyResponse(true, pngPayload(QSize(800, 540))));
+    proxy.respondTo(QStringLiteral("https://pic.duga.jp/cover.jpg"),
+                    proxyResponse(true, pngPayload(QSize(1400, 940))));
+    proxy.respondTo(QStringLiteral("https://image.mgstage.com/cover.jpg"),
+                    proxyResponse(true, pngPayload(QSize(1300, 1100))));
+    proxy.respondTo(QStringLiteral("https://example.test/cover.jpg"),
+                    proxyResponse(true, pngPayload(QSize(2184, 1468))));
+    proxy.respondTo(QStringLiteral("https://example.test/portrait.jpg"),
+                    proxyResponse(true, pngPayload(QSize(1400, 2000))));
+    proxy.respondTo(QStringLiteral("https://example.test/small.jpg"),
+                    proxyResponse(true, pngPayload(QSize(1999, 1541))));
+
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString destination = directory.filePath(QStringLiteral("cover.jpg"));
+    darkeye::ImageFetchService service(proxy.endpoint());
+    QSignalSpy finished(&service, &darkeye::ImageFetchService::requestFinished);
+    const auto requestId = service.fetchCoverToJpeg(urls, destination, static_cast<Selection>(selection));
+    QVERIFY(finished.wait(5000));
+    QCOMPARE(finished.count(), 1);
+    QCOMPARE(finished.first().at(0).toULongLong(), requestId);
+    QCOMPARE(finished.first().at(1).toBool(), expectedSize.isValid());
+    if (expectedSize.isValid())
+        QCOMPARE(QImage(destination).size(), expectedSize);
+    else
+        QVERIFY(!QFile::exists(destination));
 }
 
 void ImageFetchServiceTest::reportsProxyFailure()

@@ -240,8 +240,12 @@
         <translation>回收站</translation>
     </message>
     <message>
-        <source>帮助</source>
-        <translation>幫助</translation>
+        <source>离线帮助</source>
+        <translation>離線幫助</translation>
+    </message>
+    <message>
+        <source>在线帮助</source>
+        <translation>線上幫助</translation>
     </message>
     <message>
         <source>GitHub 项目仓库</source>
@@ -366,10 +370,6 @@
     <message>
         <source>添加晨勃记录</source>
         <translation>添加晨勃記錄</translation>
-    </message>
-    <message>
-        <source>打开文档</source>
-        <translation>打開文檔</translation>
     </message>
     <message>
         <source>全软件截图</source>
@@ -2984,6 +2984,10 @@
     <message>
         <source>显示左侧页面导航栏</source>
         <translation>顯示左側頁面導航欄</translation>
+    </message>
+    <message>
+        <source>勾选要显示的项目，可拖动调整顺序。</source>
+        <translation>勾選要顯示的項目，可拖曳調整順序。</translation>
     </message>
     <message>
         <source>显示左边栏展开／收起按钮</source>

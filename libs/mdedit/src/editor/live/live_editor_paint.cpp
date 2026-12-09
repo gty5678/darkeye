@@ -23,7 +23,7 @@ bool LiveEditor::viewportEvent(QEvent *event){
             if(mouse->modifiers()==Qt::NoModifier)for(const auto &control:foldControls()){
                 if(!control.rect.contains(mouse->position().toPoint()))continue;
                 foldPressActive=true;
-                selectionDragPointValid=false;
+                textSelectionPressed=false;
                 cellRangeTable.clear();
                 cellRangePressed=cellRangeDragging=false;
                 pressedLink.clear();
@@ -51,6 +51,7 @@ bool LiveEditor::viewportEvent(QEvent *event){
     }
     if(event->type()==QEvent::Hide){
         foldPressActive=false;
+        textSelectionPressed=false;
         resourceWindowTimer.start();
     }
     if(event->type()==QEvent::Hide&&mathPreviewPanel)mathPreviewPanel->hide();

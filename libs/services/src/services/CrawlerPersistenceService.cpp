@@ -232,22 +232,14 @@ CrawlerPersistenceService::CrawlerPersistenceService(QString databasePath, QStri
                         }
                     }
                     m_activeSerial.clear();
-                    m_coverUrls.clear();
                     m_busy = false;
                     if (updated)
                         emit worksChanged();
                     emit finished(serial, updated, updateError);
                     return;
                 }
-                ++m_coverIndex;
-                if (m_coverIndex < m_coverUrls.size())
-                {
-                    fetchNextCover();
-                    return;
-                }
                 const QString serial = m_activeSerial;
                 m_activeSerial.clear();
-                m_coverUrls.clear();
                 m_busy = false;
                 // Metadata has already been committed.  Python treats an exhausted cover
                 // sequence as a completed workflow rather than rolling it back.
@@ -328,8 +320,8 @@ void CrawlerPersistenceService::persistTranslatedPayload()
         emit finished(serial, true, {});
         return;
     }
-    m_coverUrls = strings(payload, QStringLiteral("cover_url_list"));
-    if (m_coverUrls.isEmpty())
+    QStringList coverUrls = strings(payload, QStringLiteral("cover_url_list"));
+    if (coverUrls.isEmpty())
     {
         m_busy = false;
         emit finished(serial, true, {});
@@ -337,9 +329,16 @@ void CrawlerPersistenceService::persistTranslatedPayload()
     }
     m_activeSerial = serial;
     m_activeWorkId = workId;
-    m_coverIndex = 0;
-    emit coverDownloadStarted(serial, m_coverUrls.size());
-    fetchNextCover();
+    auto selection = ImageFetchService::CoverSelection::FirstAvailable;
+    {
+        SqliteConnection connection;
+        if (connection.open(m_databasePath, true))
+            selection = ImageFetchService::coverSelection(connection.database(), serial);
+    }
+    emit coverDownloadStarted(serial, coverUrls.size());
+    const QString destination = QDir(m_coverDirectory).filePath(serial.toUpper() + QStringLiteral(".jpg"));
+    [[maybe_unused]] const auto requestId =
+        m_imageFetch->fetchCoverToJpeg(std::move(coverUrls), destination, selection);
 }
 
 bool CrawlerPersistenceService::persistDatabase(const QString &serialNumber,
@@ -374,7 +373,7 @@ bool CrawlerPersistenceService::persistDatabase(const QString &serialNumber,
     }
     value.serialNumber = serialNumber;
     const auto text = [&payload](const QString &key) { return payload.value(key).toString(); };
-    if (selectedFields.contains(QStringLiteral("hidden_info")))
+    if (wants(selectedFields, QStringLiteral("hidden_info")))
     {
         const auto applyPlatformId = [&text](QString &field, const QString &key) {
             const QString id = text(key).trimmed();
@@ -458,14 +457,6 @@ bool CrawlerPersistenceService::persistDatabase(const QString &serialNumber,
         *workId = *created;
     }
     return true;
-}
-
-void CrawlerPersistenceService::fetchNextCover()
-{
-    const QString destination = QDir(m_coverDirectory).filePath(
-        m_activeSerial.toUpper() + QStringLiteral(".jpg"));
-    const quint64 requestId = m_imageFetch->fetchToJpeg(QUrl(m_coverUrls.at(m_coverIndex)), destination);
-    Q_UNUSED(requestId);
 }
 
 } // namespace darkeye

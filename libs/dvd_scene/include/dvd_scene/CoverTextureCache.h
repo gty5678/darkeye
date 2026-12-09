@@ -12,7 +12,7 @@ public:
     struct Request { QString key; std::shared_ptr<const render3d::TextureData> texture; };
     explicit CoverTextureCache(QObject *parent=nullptr);
     ~CoverTextureCache() override;
-    Request request(const QString &path,int pixels=256);
+    Request request(const QString &path,int pixels=256,const QString &alternatePath={});
     void retainRequests(const QSet<QString> &keys);
     [[nodiscard]] std::shared_ptr<const render3d::TextureData> find(const QString &key);
     [[nodiscard]] std::shared_ptr<const render3d::TextureData> placeholder() const { return m_placeholder; }
@@ -28,7 +28,7 @@ private:
         QString error;
         quint64 bytes=0,lastUse=0;
     };
-    struct DecodeRequest { QString path; int pixels; };
+    struct DecodeRequest { QString path; int pixels; quint64 order; };
     void startDecodes();
     void decode(const QString &key, const DecodeRequest &request);
     void evict();
@@ -39,5 +39,6 @@ private:
     QSet<QString> m_obsolete;
     std::shared_ptr<const render3d::TextureData> m_placeholder;
     quint64 m_budget=32*1024*1024,m_bytes=0,m_clock=0;
+    quint64 m_requestOrder=0;
 };
 } // namespace darkeye::dvd_scene

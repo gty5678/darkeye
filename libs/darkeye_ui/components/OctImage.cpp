@@ -1,6 +1,7 @@
 #include "darkeye_ui/components/OctImage.h"
 #include "darkeye_ui/UiResources.h"
 #include "darkeye_ui/components/SoftShadow.h"
+#include "darkeye_ui/theme/ChamferPath.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -13,8 +14,6 @@
 #include <QMetaObject>
 #include <QPointer>
 #include <QThreadPool>
-
-#include <cmath>
 
 namespace darkeye {
 
@@ -200,18 +199,7 @@ QPainterPath OctImage::avatarPath() const
                         .adjusted(margin, margin, -margin, -margin);
     if (m_verticalAlignment == Qt::AlignTop)
         bounds.moveTop(0);
-    const qreal cut = bounds.width() / (2.0 + std::sqrt(2.0));
-    QPainterPath path;
-    path.moveTo(bounds.left() + cut, bounds.top());
-    path.lineTo(bounds.right() - cut, bounds.top());
-    path.lineTo(bounds.right(), bounds.top() + cut);
-    path.lineTo(bounds.right(), bounds.bottom() - cut);
-    path.lineTo(bounds.right() - cut, bounds.bottom());
-    path.lineTo(bounds.left() + cut, bounds.bottom());
-    path.lineTo(bounds.left(), bounds.bottom() - cut);
-    path.lineTo(bounds.left(), bounds.top() + cut);
-    path.closeSubpath();
-    return path;
+    return chamferPath(bounds, regularOctagonCut(bounds.width()));
 }
 
 bool OctImage::containsAvatarPoint(const QPointF &point) const

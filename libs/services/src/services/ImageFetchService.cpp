@@ -1,5 +1,8 @@
 #include "services/ImageFetchService.h"
 
+#include "database/repositories/ReferenceRepository.h"
+#include "domain/SerialNumber.h"
+
 #include <QDir>
 #include <QFileInfo>
 #include <QHash>
@@ -12,8 +15,12 @@
 #include <QNetworkRequest>
 #include <QPainter>
 #include <QPointer>
+#include <QRegularExpression>
 #include <QSaveFile>
 #include <QTimer>
+#include <algorithm>
+#include <cmath>
+#include <memory>
 #include <utility>
 
 namespace darkeye
@@ -23,16 +30,11 @@ namespace
 {
 
 constexpr qsizetype maximumResponseBytes = 64 * 1024 * 1024;
+constexpr int maximumSmallFanzaCoverWidth = 800;
+constexpr int minimumLargeCoverEdge = 2000;
 
-bool writeJpeg(const QByteArray &bytes, const QString &destinationPath, QString *errorMessage)
+bool writeJpeg(QImage image, const QString &destinationPath, QString *errorMessage)
 {
-    QImage image;
-    if (!image.loadFromData(bytes))
-    {
-        if (errorMessage != nullptr)
-            *errorMessage = QStringLiteral("下载内容不是可读取的图片");
-        return false;
-    }
     if (image.hasAlphaChannel())
     {
         QImage flattened(image.size(), QImage::Format_RGB32);
@@ -58,6 +60,47 @@ bool writeJpeg(const QByteArray &bytes, const QString &destinationPath, QString 
     return true;
 }
 
+bool matchesDomain(const QUrl &url, const QString &domain)
+{
+    const QString host = url.host();
+    return host == domain || host.endsWith(QLatin1Char('.') + domain);
+}
+
+bool isDuga(const QUrl &url)
+{
+    return matchesDomain(url, QStringLiteral("duga.jp"));
+}
+
+bool isFanza(const QUrl &url)
+{
+    return matchesDomain(url, QStringLiteral("dmm.co.jp"))
+        || matchesDomain(url, QStringLiteral("dmm.com"))
+        || matchesDomain(url, QStringLiteral("fanza.com"));
+}
+
+bool isMgs(const QUrl &url)
+{
+    return matchesDomain(url, QStringLiteral("mgstage.com"));
+}
+
+bool isPrestigeCandidate(const QUrl &url)
+{
+    return isDuga(url) || isMgs(url);
+}
+
+bool isStandardCover(const QImage &image)
+{
+    constexpr double standardRatio = 2184.0 / 1468.0;
+    constexpr double tolerance = 0.02;
+    const double ratio = static_cast<double>(image.width()) / image.height();
+    return std::abs(ratio / standardRatio - 1.0) <= tolerance;
+}
+
+qint64 pixelCount(const QImage &image)
+{
+    return static_cast<qint64>(image.width()) * image.height();
+}
+
 } // namespace
 
 class ImageFetchService::Private final : public QObject
@@ -68,10 +111,21 @@ public:
         QPointer<QNetworkReply> reply;
         QPointer<QTimer> timer;
         QByteArray response;
-        QString destinationPath;
+        ImageResult result;
         bool tooLarge = false;
         bool timedOut = false;
         bool cancelled = false;
+    };
+
+    struct CoverDownload final
+    {
+        QStringList urls;
+        QString destination;
+        CoverSelection selection;
+        QImage largest;
+        QImage smallFanza;
+        QString error;
+        qsizetype next = 0;
     };
 
     explicit Private(ImageFetchService *owner, QUrl endpoint)
@@ -94,7 +148,7 @@ public:
                 state.tooLarge = true;
         }
         QString errorMessage;
-        bool succeeded = false;
+        QImage image;
         if (state.cancelled)
             errorMessage = QStringLiteral("图片下载已取消");
         else if (state.timedOut)
@@ -142,14 +196,87 @@ public:
                         errorMessage = QStringLiteral("无图片数据");
                     else if (raw.isEmpty())
                         errorMessage = QStringLiteral("图片 Base64 解码失败");
-                    else
-                        succeeded = writeJpeg(raw, state.destinationPath, &errorMessage);
+                    else if (!image.loadFromData(raw))
+                        errorMessage = QStringLiteral("下载内容不是可读取的图片");
                 }
             }
         }
         if (reply != nullptr)
             reply->deleteLater();
-        emit owner->requestFinished(requestId, succeeded, state.destinationPath, errorMessage);
+        state.result(std::move(image), std::move(errorMessage), state.cancelled);
+    }
+
+    void finishCover(quint64 requestId, const CoverDownload &cover, QImage image, QString error)
+    {
+        const bool succeeded = !image.isNull() && writeJpeg(std::move(image), cover.destination, &error);
+        emit owner->requestFinished(requestId, succeeded, cover.destination, error);
+    }
+
+    void fetchNextCover(quint64 requestId, const std::shared_ptr<CoverDownload> &cover)
+    {
+        if (cover->next == cover->urls.size())
+        {
+            if (!cover->smallFanza.isNull())
+                finishCover(requestId, *cover, std::move(cover->smallFanza), {});
+            else
+                finishCover(requestId, *cover, std::move(cover->largest), cover->error);
+            return;
+        }
+
+        const QUrl url(cover->urls.at(cover->next++));
+        const bool sod = cover->selection == CoverSelection::Sod;
+        const bool checkFanza = sod && isFanza(url);
+        const bool compare = cover->selection == CoverSelection::Prestige && isPrestigeCandidate(url);
+        if (!compare && !cover->largest.isNull())
+        {
+            finishCover(requestId, *cover, std::move(cover->largest), {});
+            return;
+        }
+        if (!cover->smallFanza.isNull() && !checkFanza && !isDuga(url) && !isMgs(url))
+        {
+            finishCover(requestId, *cover, std::move(cover->smallFanza), {});
+            return;
+        }
+
+        owner->fetchImage(requestId, url, [this, requestId, cover, checkFanza, compare](QImage image, QString error,
+                                                                                    bool cancelled)
+        {
+            if (cancelled)
+            {
+                finishCover(requestId, *cover, {}, std::move(error));
+                return;
+            }
+            if (checkFanza && !image.isNull() && image.width() <= maximumSmallFanzaCoverWidth)
+            {
+                if (cover->smallFanza.isNull())
+                    cover->smallFanza = std::move(image);
+                fetchNextCover(requestId, cover);
+                return;
+            }
+            const bool checkLargeCover = cover->selection == CoverSelection::FirstAvailable
+                && std::max(image.width(), image.height()) >= minimumLargeCoverEdge;
+            if (!image.isNull() && (checkFanza || checkLargeCover) && !isStandardCover(image))
+            {
+                image = {};
+                error = checkFanza ? QStringLiteral("FANZA 封面比例不符合 SOD 封面标准")
+                                   : QStringLiteral("大图比例不符合封面标准");
+            }
+            if (!image.isNull())
+            {
+                if (!compare)
+                {
+                    finishCover(requestId, *cover, std::move(image), {});
+                    return;
+                }
+                if (pixelCount(image) > pixelCount(cover->largest))
+                    cover->largest = std::move(image);
+            }
+            else
+            {
+                cover->error = std::move(error);
+            }
+            fetchNextCover(requestId, cover);
+        }, false);
     }
 
     ImageFetchService *owner;
@@ -168,27 +295,90 @@ ImageFetchService::ImageFetchService(QUrl endpoint, QObject *parent)
 quint64 ImageFetchService::fetchToJpeg(const QUrl &sourceUrl, const QString &destinationPath)
 {
     const quint64 requestId = d->nextRequestId++;
+    fetchImage(requestId, sourceUrl,
+               [this, requestId, destination = QDir::cleanPath(destinationPath)](QImage image, QString error, bool)
+    {
+        const bool succeeded = !image.isNull() && writeJpeg(std::move(image), destination, &error);
+        emit requestFinished(requestId, succeeded, destination, error);
+    }, true);
+    return requestId;
+}
+
+ImageFetchService::CoverSelection ImageFetchService::coverSelection(
+    const QSqlDatabase &database, const QString &serialNumber)
+{
+    static const QRegularExpression prefixPattern(QStringLiteral(R"(^([A-Z]+)-?\d)"));
+    const QString prefix = prefixPattern.match(serial::normalizeNumber(serialNumber).toUpper()).captured(1);
+    if (prefix.isEmpty())
+        return CoverSelection::FirstAvailable;
+
+    for (const MakerPrefixRecord &record : ReferenceRepository(database).listMakerPrefixes())
+    {
+        if (record.prefix.compare(prefix, Qt::CaseInsensitive) != 0)
+            continue;
+        const QString maker = record.makerName.trimmed().toLower();
+        if (maker == QStringLiteral("sod create"))
+            return CoverSelection::Sod;
+        if (maker == QStringLiteral("prestige"))
+            return CoverSelection::Prestige;
+    }
+    return CoverSelection::FirstAvailable;
+}
+
+quint64 ImageFetchService::fetchCoverToJpeg(QStringList urls, const QString &destinationPath,
+                                           CoverSelection selection)
+{
+    if (selection == CoverSelection::Sod)
+    {
+        const auto afterFanza = std::stable_partition(urls.begin(), urls.end(), [](const QString &url)
+        {
+            return isFanza(QUrl(url));
+        });
+        const auto afterDuga = std::stable_partition(afterFanza, urls.end(), [](const QString &url)
+        {
+            return isDuga(QUrl(url));
+        });
+        std::stable_partition(afterDuga, urls.end(), [](const QString &url) { return isMgs(QUrl(url)); });
+    }
+    else if (selection == CoverSelection::Prestige)
+        std::stable_partition(urls.begin(), urls.end(), [](const QString &url) { return isPrestigeCandidate(QUrl(url)); });
+
+    const quint64 requestId = d->nextRequestId++;
+    auto cover = std::make_shared<Private::CoverDownload>();
+    cover->urls = std::move(urls);
+    cover->destination = QDir::cleanPath(destinationPath);
+    cover->selection = selection;
+    if (cover->urls.isEmpty())
+    {
+        QTimer::singleShot(0, this, [this, requestId, cover] { d->fetchNextCover(requestId, cover); });
+        return requestId;
+    }
+    d->fetchNextCover(requestId, cover);
+    emit requestStarted(requestId);
+    return requestId;
+}
+
+void ImageFetchService::fetchImage(quint64 requestId, const QUrl &sourceUrl, ImageResult result, bool notifyStarted)
+{
     if (!sourceUrl.isValid() || (sourceUrl.scheme() != QStringLiteral("http") &&
                                  sourceUrl.scheme() != QStringLiteral("https")))
     {
         QTimer::singleShot(0, this,
-                           [this, requestId, destinationPath]()
+                           [result = std::move(result)]()
                            {
-                               emit requestFinished(requestId, false, destinationPath,
-                                                    QStringLiteral("网址需要以 http(s) 开头"));
+                               result({}, QStringLiteral("网址需要以 http(s) 开头"), false);
                            });
-        return requestId;
+        return;
     }
     if (!d->endpoint.isValid() || (d->endpoint.scheme() != QStringLiteral("http") &&
                                    d->endpoint.scheme() != QStringLiteral("https")))
     {
         QTimer::singleShot(0, this,
-                           [this, requestId, destinationPath]()
+                           [result = std::move(result)]()
                            {
-                               emit requestFinished(requestId, false, destinationPath,
-                                                    QStringLiteral("图片服务地址无效"));
+                               result({}, QStringLiteral("图片服务地址无效"), false);
                            });
-        return requestId;
+        return;
     }
 
     QNetworkRequest request(d->endpoint);
@@ -202,7 +392,7 @@ quint64 ImageFetchService::fetchToJpeg(const QUrl &sourceUrl, const QString &des
     Private::Pending state;
     state.reply = reply;
     state.timer = timer;
-    state.destinationPath = QDir::cleanPath(destinationPath);
+    state.result = std::move(result);
     d->pending.insert(requestId, state);
     connect(reply, &QIODevice::readyRead, this,
             [this, requestId]()
@@ -230,8 +420,8 @@ quint64 ImageFetchService::fetchToJpeg(const QUrl &sourceUrl, const QString &des
                     d->pending[requestId].reply->abort();
             });
     timer->start(d->timeoutMilliseconds);
-    emit requestStarted(requestId);
-    return requestId;
+    if (notifyStarted)
+        emit requestStarted(requestId);
 }
 
 bool ImageFetchService::cancel(quint64 requestId)

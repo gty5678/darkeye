@@ -2,7 +2,17 @@
   const runtime = (globalThis.browser || globalThis.chrome).runtime;
   const workPath = /^\/works\/(?:[^/:]+(?::|%3A))?([^/:]+)\/?$/i;
   const taskKey = "darkeye-avbase-cover-task";
+  const titleSelector = 'a.block[rel~="sponsored"] > h1.text-base.font-semibold';
   const coverSelector = "div.flex.h-full.w-full.items-center.justify-center img[src]";
+  const fanartSelector =
+    'div.h-40.border-t.border-border > div.overflow-x-auto[draggable="true"] > div.flex-none > a[href] > img';
+  const detailFields = new Map([
+    ["発売日", "release_date"],
+    ["メーカー", "maker"],
+    ["レーベル", "label"],
+    ["シリーズ", "series"],
+    ["監督", "director"],
+  ]);
   const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
   function isCloudflareChallenge() {
@@ -73,6 +83,43 @@
     return images.length === 1 ? imageUrl(images[0]) : "";
   }
 
+  function readFanartUrls() {
+    const urls = [...document.querySelectorAll(fanartSelector)]
+      .map((image) => image.parentElement.href)
+      .filter((url) => /^https?:\/\//i.test(url));
+    return [...new Set(urls)];
+  }
+
+  function readSectionTexts(headingPattern, selector) {
+    const heading = [...document.querySelectorAll("section.p-3 > div > h2")].find(
+      (element) => headingPattern.test(element.textContent.trim())
+    );
+    const section = heading?.closest("section");
+    if (!section) return [];
+
+    const texts = [...section.querySelectorAll(selector)]
+      .map((element) => element.textContent.trim())
+      .filter(Boolean);
+    return [...new Set(texts)];
+  }
+
+  function readWorkDetails(details) {
+    for (const term of document.querySelectorAll("div.flex.flex-col > dt")) {
+      const field = detailFields.get(term.textContent.trim());
+      const definition = term.nextElementSibling;
+      if (!field || details[field] || definition?.localName !== "dd") continue;
+
+      const text = definition.textContent.trim();
+      if (!text || /^[-—–－\s]+$/.test(text)) continue;
+      if (field === "release_date") {
+        if (!/^\d{4}[-/]\d{2}[-/]\d{2}$/.test(text)) continue;
+        details.release_date = text.replaceAll("/", "-");
+      } else {
+        details[field] = text;
+      }
+    }
+  }
+
   async function readTabCover(tab) {
     const isActive = () => tab.getAttribute("aria-selected") === "true";
     const wasActive = isActive();
@@ -100,6 +147,7 @@
 
   function reportResult(requestId, data) {
     sessionStorage.removeItem(taskKey);
+    console.log("DarkEye avbase:", data);
     if (!requestId) return;
     runtime.sendMessage({
       command: "send_crawler_result",
@@ -107,7 +155,7 @@
       merge_request_id: requestId,
       data,
     }).catch((error) => {
-      console.warn("DarkEye: AVBase 无法将封面结果发到扩展后台", error);
+      console.warn("DarkEye: AVBase 无法将采集结果发到扩展后台", error);
     });
   }
 
@@ -122,8 +170,29 @@
     const covers = Object.fromEntries(Object.keys(ids).map((group) => [group, []]));
     const discoveryDeadline = Math.min(Date.now() + 8000, task.deadline);
     const captureDeadline = Math.min(Date.now() + 18000, task.deadline);
+    let jpTitle = "";
+    let fanartUrls = [];
+    let actressNames = [];
+    let tags = [];
+    const details = {};
 
     while (Date.now() < captureDeadline) {
+      // 优先读取详情页初始平台的标题和剧照，兼容延迟渲染。
+      jpTitle ||= document.querySelector(titleSelector)?.textContent.trim() || "";
+      readWorkDetails(details);
+      if (fanartUrls.length === 0) fanartUrls = readFanartUrls();
+      if (actressNames.length === 0) {
+        actressNames = readSectionTexts(
+          /^出演者(?:\s*・\s*メモ)?$/,
+          'a[href^="/talents/"] > span.truncate.font-medium'
+        );
+      }
+      if (tags.length === 0) {
+        tags = readSectionTexts(
+          /^タグ\s*・\s*説明文$/,
+          '.mt-3 > div.flex-wrap > a[href^="/tags/"]'
+        );
+      }
       const entry = platformTabs().find(({ id, group }) => !ids[group].includes(id));
       if (!entry) {
         if (Date.now() >= discoveryDeadline) break;
@@ -140,8 +209,15 @@
     if (coverUrlList.length === 0) {
       console.warn("DarkEye: AVBase 详情页未找到平台封面", location.pathname);
     }
-    console.log("DarkEye: AVBase 作品平台 ID", location.pathname, ids, coverUrlList);
-    reportResult(task.requestId, { ...ids, cover_url_list: coverUrlList });
+    reportResult(task.requestId, {
+      ...ids,
+      ...details,
+      jp_title: jpTitle,
+      actress_list: actressNames,
+      tag_list: tags,
+      cover_url_list: coverUrlList,
+      fanart_url_list: fanartUrls,
+    });
   }
 
   async function runTask(task) {

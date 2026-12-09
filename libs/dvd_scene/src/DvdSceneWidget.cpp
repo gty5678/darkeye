@@ -44,6 +44,8 @@ struct DvdSceneWidget::Impl {
     DvdInteractionController interaction{*scene,cases,[this](Sound sound) { playSound(sound); }};
     std::unique_ptr<DvdCaseFactory> factory;
     CoverTextureCache covers;
+    QList<CoverTextureCache::Request> readyCovers;
+    QTimer coverUploadTimer;
     QHash<NodeId,QString> primitiveIds;
     QHash<QString,QString> coverKeys;
     QHash<QString,int> coverSizes;
@@ -110,19 +112,45 @@ struct DvdSceneWidget::Impl {
             if(needsAnimationTick()) timer.start(0);
         });
         QObject::connect(canvas,&RhiSceneWidget::renderingError,owner,&DvdSceneWidget::sceneError);
+        coverUploadTimer.setSingleShot(true);
+        coverUploadTimer.setInterval(16);
+        QObject::connect(&coverUploadTimer,&QTimer::timeout,owner,[this] { applyReadyCovers(); });
         QObject::connect(&covers,&CoverTextureCache::textureReady,owner,[this](const QString &key) {
             const auto texture=covers.find(key);
             if(!texture || !factory) return;
-            bool changed=false;
-            for(const auto &[id,instance]:cases)
-                if(coverKeys.value(id)==key) {
-                    factory->setCover(*scene,instance,texture);
-                    changed=true;
-                }
+            readyCovers.append({key,texture});
+            if(!coverUploadTimer.isActive()) coverUploadTimer.start();
             const auto warning=covers.error(key);
             if(!warning.isEmpty()) emit owner->coverWarning(warning);
-            if(changed) canvas->update();
         });
+    }
+
+    void applyReadyCovers()
+    {
+        if(!factory) {
+            readyCovers.clear();
+            return;
+        }
+        const auto selectedKey=coverKeys.value(interaction.selectedId());
+        const auto selected=std::find_if(readyCovers.begin(),readyCovers.end(),
+            [&selectedKey](const auto &cover) { return cover.key==selectedKey; });
+        if(selected!=readyCovers.end()) std::rotate(readyCovers.begin(),selected,selected+1);
+
+        // Leave room between batches for the renderer to create textures and mipmaps.
+        constexpr int maxCoversPerBatch=4;
+        int applied=0;
+        while(!readyCovers.isEmpty() && applied<maxCoversPerBatch) {
+            const auto cover=readyCovers.takeFirst();
+            bool changed=false;
+            for(const auto &[id,instance]:cases) {
+                if(coverKeys.value(id)!=cover.key) continue;
+                factory->setCover(*scene,instance,cover.texture);
+                changed=true;
+            }
+            if(changed) ++applied;
+        }
+        if(applied>0) canvas->update();
+        if(!readyCovers.isEmpty()) coverUploadTimer.start();
     }
 
     void playSound(Sound sound)
@@ -316,7 +344,7 @@ struct DvdSceneWidget::Impl {
                 && center.y()>=-viewport.height() && center.y()<=viewport.height()*2;
             const int pixels=id==selected?focusedPixels:(nearViewport?shelfPixels:0);
             const bool request=pixels!=previousPixels;
-            const auto cover=request && pixels>0?covers.request(item.coverPath,pixels)
+            const auto cover=request && pixels>0?covers.request(item.coverPath,pixels,item.alternateCoverPath)
                 :CoverTextureCache::Request{pixels>0?coverKeys.value(id):QString(),covers.placeholder()};
             if(request) coverSizes.insert(id,pixels);
             if(it==cases.end()) {
@@ -339,7 +367,11 @@ struct DvdSceneWidget::Impl {
                 }
             }
         }
-        covers.retainRequests(QSet<QString>(coverKeys.cbegin(), coverKeys.cend()));
+        const QSet<QString> activeCoverKeys(coverKeys.cbegin(),coverKeys.cend());
+        covers.retainRequests(activeCoverKeys);
+        readyCovers.removeIf([&activeCoverKeys](const auto &cover) {
+            return !activeCoverKeys.contains(cover.key);
+        });
         for(const auto &[id,instance]:cases) factory->updateSparkle(*scene,instance,now());
     }
 
@@ -690,7 +722,7 @@ QString DvdSceneWidget::selectedId() const { return d->interaction.selectedId();
 DvdInteractionController::State DvdSceneWidget::state() const { return d->interaction.state(); }
 int DvdSceneWidget::itemCount() const { return int(d->shelf.items().size()); }
 int DvdSceneWidget::visibleItemCount() const { return int(d->cases.size()); }
-int DvdSceneWidget::pendingCovers() const { return d->covers.pendingCount(); }
+int DvdSceneWidget::pendingCovers() const { return d->covers.pendingCount()+int(d->readyCovers.size()); }
 quint64 DvdSceneWidget::cachedCoverBytes() const { return d->covers.bytes(); }
 RhiSceneWidget *DvdSceneWidget::renderWidget() const { return d->canvas; }
 const QList<DvdItemViewModel> &DvdSceneWidget::items() const { return d->shelf.items(); }

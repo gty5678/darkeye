@@ -646,7 +646,7 @@ void MainWindow::buildUi()
     registerPage(QCoreApplication::translate("Darkeye", "统计"), QStringLiteral("chart"), QStringLiteral("chart_line"));
     registerPage(QCoreApplication::translate("Darkeye", "出身地分布"), actressBirthplaceRoute, QStringLiteral("map_pin"));
     registerPage(QCoreApplication::translate("Darkeye", "暗黑界知识库"), QStringLiteral("av"), QStringLiteral("book_open_text"));
-    registerPage(QCoreApplication::translate("Darkeye", "帮助"), QStringLiteral("help"), {});
+    registerPage(QCoreApplication::translate("Darkeye", "离线帮助"), QStringLiteral("help"), {});
     registerPage(QCoreApplication::translate("Darkeye", "采集任务"), QStringLiteral("inbox"), QStringLiteral("list_todo"));
     registerPage(QCoreApplication::translate("Darkeye", "女演员详情（跟随切换）"), QStringLiteral("actress_detail"), QStringLiteral("scan_face"));
     registerPage(QCoreApplication::translate("Darkeye", "修改女演员"), QStringLiteral("modify_actress"), QStringLiteral("user_round_pen"));
@@ -673,7 +673,8 @@ void MainWindow::buildUi()
     commands.insert(batchCoverUpscaleRoute,
                     QCoreApplication::translate("Darkeye", "批量超分 2019 年 10 月前的作品封面"));
     commands.insert(newWorkRoute, QCoreApplication::translate("Darkeye", "新建作品"));
-    commands.insert(QStringLiteral("open_help"), QCoreApplication::translate("Darkeye", "帮助"));
+    commands.insert(QStringLiteral("open_help"), QCoreApplication::translate("Darkeye", "在线帮助"));
+    commands.insert(QStringLiteral("help"), m_routeTitles.value(QStringLiteral("help")));
     commands.insert(QStringLiteral("open_github"), QCoreApplication::translate("Darkeye", "GitHub 项目仓库"));
     commands.insert(QStringLiteral("open_changelog"), QCoreApplication::translate("Darkeye", "版本记录"));
     for (const auto &preset : workspacePresets)
@@ -864,7 +865,7 @@ QWidget *MainWindow::buildNavigationBar(QWidget *parent)
     addPicker(QStringLiteral("work_edit"), QCoreApplication::translate("Darkeye", "编辑作品"),
               QStringLiteral("file_pen_line"), SearchMode::EditWork);
     addActionButton(layout, QStringLiteral("workspace_commands"), QCoreApplication::translate("Darkeye", "更多页面与命令"), QStringLiteral("terminal"));
-    addActionButton(layout, QStringLiteral("open_help"), QCoreApplication::translate("Darkeye", "帮助"), QStringLiteral("circle_question_mark"));
+    addActionButton(layout, QStringLiteral("open_help"), QCoreApplication::translate("Darkeye", "在线帮助"), QStringLiteral("circle_question_mark"));
     addActionButton(layout, QStringLiteral("open_settings"), QCoreApplication::translate("Darkeye", "设置"), QStringLiteral("settings"));
 
     const auto updateToggle = [bar, toggle](bool expanded) {
@@ -914,10 +915,10 @@ QWidget *MainWindow::buildNavigationBar(QWidget *parent)
     return bar;
 }
 
-QList<QPushButton *> MainWindow::orderedNavigationButtons(const AppSettings &settings) const
+QList<IconButton *> MainWindow::orderedNavigationButtons(const AppSettings &settings) const
 {
     auto remaining = m_navigationButtons;
-    QList<QPushButton *> ordered;
+    QList<IconButton *> ordered;
     for (const auto &id : settings.navigationItemOrder) {
         const auto match = std::ranges::find_if(remaining, [&id](const QPushButton *button) {
             return button->property("navigationId").toString() == id;
@@ -1278,8 +1279,8 @@ void MainWindow::registerApplicationActions()
                           &MainWindow::refreshPersonalRecordPanels);
                   dialog.exec();
               });
-    addAction(QStringLiteral("open_help"), QCoreApplication::translate("Darkeye", "打开文档"), QStringLiteral("H"),
-              [this] { navigateTo(QStringLiteral("help")); });
+    addAction(QStringLiteral("open_help"), QCoreApplication::translate("Darkeye", "在线帮助"), QStringLiteral("H"),
+              [] { QDesktopServices::openUrl(utils::documentationUrl()); });
     addAction(QStringLiteral("allcapture"), QCoreApplication::translate("Darkeye", "全软件截图"),
               QStringLiteral("Shift+C"), [this] { captureWidget(this); });
     addAction(QStringLiteral("capture"), QCoreApplication::translate("Darkeye", "部分截图"), QStringLiteral("C"),
@@ -1534,6 +1535,9 @@ void MainWindow::refreshWorkspace()
         } else if (auto *personPage = qobject_cast<PersonPage *>(lazyPage)) {
             if (personPage->kind() == PersonKind::Actress ? actresses || actressFavorites : actors)
                 personPage->refresh();
+        } else if (auto *summary = qobject_cast<SummaryQueryWidget *>(lazyPage)) {
+            if (people)
+                summary->refresh();
         } else if (auto *detail = qobject_cast<PersonDetailPage *>(lazyPage)) {
             if ((actresses || works || tags || references) && detail->currentPersonId() > 0) {
                 if (!detail->showPerson(detail->currentPersonId(), false))
@@ -1850,7 +1854,7 @@ void MainWindow::registerPage(const QString &menuTitle, const QString &routeName
 QMap<QString, QString> MainWindow::workspaceCommandPages() const
 {
     auto pages = m_routeTitles;
-    pages.remove(QStringLiteral("help")); // Already available as the open_help command.
+    pages.remove(QStringLiteral("help")); // Listed as a command.
     pages.insert(QStringLiteral("setting"), QCoreApplication::translate("Darkeye", "设置"));
     pages.insert(WorkspaceSearch::independentActressCommand, QCoreApplication::translate("Darkeye", "女演员详情（独立页）"));
     for (const auto &route : {QStringLiteral("modify_actress"), QStringLiteral("modify_actor")})
@@ -2167,6 +2171,7 @@ QWidget *MainWindow::createPage(const QString &routeName, QWidget *parent)
     {
         auto *page = new SummaryQueryWidget(m_publicDatabase, m_themeService, parent);
         connect(page, &SummaryQueryWidget::workRequested, this, &MainWindow::openWorkEditor);
+        connect(page, &SummaryQueryWidget::personEditRequested, this, &MainWindow::openPersonEditor);
         return page;
     }
     if (routeName == QStringLiteral("manage_records")) {
@@ -2500,9 +2505,10 @@ void MainWindow::updateSidebarSettings(const AppSettings &settings)
 void MainWindow::ensureSettingsDialog()
 {
     if (!m_settingsDialog) {
-        QList<QPair<QString, QString>> navigationItems;
+        QList<NavigationSettingsItem> navigationItems;
         for (const auto *button : orderedNavigationButtons(settings::app(m_paths.settingsFile()))) {
-            navigationItems.append({button->property("navigationId").toString(), button->accessibleName()});
+            navigationItems.append({button->property("navigationId").toString(),
+                                    button->accessibleName(), button->iconName()});
         }
         auto *settings = new SettingsDialog(m_themeService, *m_shortcutActions,
                                             m_publicDatabase, m_privateDatabase, m_paths, this,

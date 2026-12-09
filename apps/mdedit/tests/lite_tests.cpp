@@ -2,7 +2,58 @@
 #include "editor/live_editor.h"
 #include "markdown/renderer.h"
 #include "markdown/scanner.h"
+#include <QTemporaryDir>
 #include <QTextTable>
+
+static bool dragAcrossRenderedBlocks(){
+    QTemporaryDir files;
+    QImage image(180,120,QImage::Format_RGB32);
+    image.fill(Qt::blue);
+    if(!files.isValid()||!image.save(files.filePath("picture.png")))return false;
+
+    LiveEditor live;
+    live.resize(640,520);
+    live.document()->setBaseUrl(QUrl::fromLocalFile(files.path()+"/"));
+    const QString source="Opening paragraph\n\n![picture](picture.png)\n\n- First item\n- **Second item**\n\nClosing paragraph";
+    live.setSource(source);
+    live.show();
+    QEventLoop loop;
+    QTimer::singleShot(150,&loop,&QEventLoop::quit);
+    loop.exec();
+
+    const QString rendered=live.toPlainText();
+    const int picture=rendered.indexOf(QChar::ObjectReplacementCharacter);
+    if(picture<0||!rendered.contains("Second item")||rendered.contains("**Second item**"))return false;
+    auto pointAt=[&](int position){
+        QTextCursor cursor(live.document());
+        cursor.setPosition(position);
+        return live.cursorRect(cursor).topLeft()+QPoint(0,live.cursorRect(cursor).height()/2);
+    };
+    auto sendMouse=[&](QEvent::Type type,QPoint point,Qt::MouseButton button,Qt::MouseButtons buttons){
+        QMouseEvent event(type,point,live.viewport()->mapToGlobal(point),button,buttons,Qt::NoModifier);
+        QApplication::sendEvent(live.viewport(),&event);
+    };
+    const QPoint top=pointAt(3),bottom=pointAt(rendered.indexOf("Closing")+4);
+    const int start=3,end=source.indexOf("Closing")+4;
+    for(bool forward:{true,false}){
+        const QPoint from=forward?top:bottom,to=forward?bottom:top;
+        sendMouse(QEvent::MouseButtonPress,from,Qt::LeftButton,Qt::LeftButton);
+        sendMouse(QEvent::MouseMove,pointAt(picture+1),Qt::NoButton,Qt::LeftButton);
+        if(live.toPlainText()!=rendered||!live.textCursor().hasSelection())return false;
+        sendMouse(QEvent::MouseMove,to,Qt::NoButton,Qt::LeftButton);
+        if(live.toPlainText()!=rendered)return false;
+        sendMouse(QEvent::MouseButtonRelease,to,Qt::LeftButton,Qt::NoButton);
+        const auto expected=forward?qMakePair(start,end):qMakePair(end,start);
+        if(live.sourceSelection()!=expected||live.markdown()!=source){
+            qWarning()<<"Mixed-block drag selection"<<forward<<live.sourceSelection()<<expected;
+            return false;
+        }
+        live.copy();
+        if(QApplication::clipboard()->text()!=source.mid(start,end-start))return false;
+        live.setSource(source,true);
+    }
+    return true;
+}
 
 static bool openingHeadingStaysRendered(MarkdownEditorWidget &editor,const QString &source){
     editor.setMarkdown(source);
@@ -81,5 +132,6 @@ int main(int argc,char **argv){
             }
         }
     }
+    if(!dragAcrossRenderedBlocks())return 13;
     return 0;
 }

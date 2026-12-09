@@ -25,6 +25,12 @@ void LiveEditor::mouseMoveEvent(QMouseEvent *event){
             }
             event->accept();return;
         }
+        // Leave Qt's drag anchor and hit-test geometry intact until release.
+        if(textSelectionPressed&&(event->buttons()&Qt::LeftButton)){
+            viewport()->setToolTip({});
+            QTextBrowser::mouseMoveEvent(event);
+            return;
+        }
         if(event->buttons()==Qt::NoButton)
             for(const auto &item:foldControls())if(item.rect.contains(tableHoverPoint)){
                 viewport()->setCursor(Qt::PointingHandCursor);
@@ -50,13 +56,6 @@ void LiveEditor::mouseMoveEvent(QMouseEvent *event){
             for(const auto &rect:item.columns)if(QRectF(rect.left()-2,item.frame.top()-22,rect.width()+4,23).contains(tableHoverPoint)){viewport()->setCursor(Qt::OpenHandCursor);viewport()->setToolTip(QCoreApplication::translate("MdEdit", "点击选择列，Shift 点击扩选，拖动调整顺序"));return;}
         }
         viewport()->setToolTip({});
-        if(event->buttons()&Qt::LeftButton){
-            // A layout change must not turn another event at the same physical
-            // pointer position into a new selection boundary.
-            const QPoint point=event->globalPosition().toPoint();
-            if(selectionDragPointValid&&point==lastSelectionDragPoint)return;
-            lastSelectionDragPoint=point;selectionDragPointValid=true;
-        }else selectionDragPointValid=false;
         QTextBrowser::mouseMoveEvent(event);
         if(event->buttons()==Qt::NoButton){
             const bool overLink=!clickableAnchorAt(event->position().toPoint()).isEmpty();
@@ -65,13 +64,14 @@ void LiveEditor::mouseMoveEvent(QMouseEvent *event){
     }
 
 void LiveEditor::mousePressEvent(QMouseEvent *event){
-        selectionDragPointValid=false;
         QScopedValueRollback<bool> mouseActivation(mouseActivating,true);
         // A grip projects the current cell rectangle onto its row/column axis.
         const QPointer<QTextTable> selectedTable=cellRangeDragging?cellRangeTable:nullptr;
         const int selectedTop=qMin(cellAnchorRow,cellEndRow),selectedBottom=qMax(cellAnchorRow,cellEndRow);
         const int selectedLeft=qMin(cellAnchorColumn,cellEndColumn),selectedRight=qMax(cellAnchorColumn,cellEndColumn);
         if(event->button()==Qt::LeftButton){
+            textSelectionPressed=false;
+            pressedFormulaRegion=-1;
             cellRangeTable.clear();cellRangePressed=cellRangeDragging=false;viewport()->update();
         }
         if(event->button()==Qt::LeftButton&&event->modifiers()==Qt::NoModifier){
@@ -233,19 +233,21 @@ void LiveEditor::mousePressEvent(QMouseEvent *event){
                 if(left.united(right).contains(point)){formulaRegion=region;break;}
             }
         }
+        if(event->button()==Qt::LeftButton){
+            textSelectionPressed=true;
+            pressedFormulaRegion=formulaRegion;
+        }
         {
             QScopedValueRollback<bool> guard(movingCursor,true);
             QTextBrowser::mousePressEvent(event);
         }
-        if(formulaRegion>=0)rebuild(formulaRegion,0);
-        else activateCaretRegion();
+        if(!textSelectionPressed)activateCaretRegion();
     }
 
 void LiveEditor::mouseReleaseEvent(QMouseEvent *event){
-        selectionDragPointValid=false;
         if(event->button()==Qt::LeftButton&&cellRangePressed){
             cellRangePressed=false;
-            if(cellRangeDragging){viewport()->unsetCursor();viewport()->update();event->accept();return;}
+            if(cellRangeDragging){textSelectionPressed=false;viewport()->unsetCursor();viewport()->update();event->accept();return;}
         }
         if(event->button()==Qt::LeftButton&&axisPressed){
             const int offset=axisSource,from=qMin(axisIndex,axisLast),count=qAbs(axisLast-axisIndex)+1,boundary=axisBoundary;const bool row=axisRow;
@@ -265,9 +267,17 @@ void LiveEditor::mouseReleaseEvent(QMouseEvent *event){
             return;
         }
         QTextBrowser::mouseReleaseEvent(event);
+        if(event->button()==Qt::LeftButton&&textSelectionPressed){
+            textSelectionPressed=false;
+            QScopedValueRollback<bool> mouseActivation(mouseActivating,true);
+            if(textCursor().hasSelection())exposeSelectedRegions();
+            else if(pressedFormulaRegion>=0)rebuild(pressedFormulaRegion,0);
+            else activateCaretRegion();
+        }
     }
 
 void LiveEditor::focusOutEvent(QFocusEvent *event){
+        textSelectionPressed=false;
         if(mathPreviewPanel)mathPreviewPanel->hide();
         if(axisPressed)cancelAxisDrag();
         cellRangePressed=false;

@@ -590,12 +590,13 @@ private slots:
         QVERIFY(temporary.isValid());
         CoverTextureCache cache;
         QSignalSpy ready(&cache, &CoverTextureCache::textureReady);
-        for (int index = 0; index < 8; ++index)
+        const int decodeThreads = std::max(1, QThread::idealThreadCount());
+        for (int index = 0; index < decodeThreads + 2; ++index)
             cache.request(temporary.filePath(QString::number(index)));
         const auto wanted = cache.request(temporary.filePath("wanted.png"));
         cache.retainRequests({wanted.key});
 
-        QVERIFY(cache.pendingCount() <= std::clamp(QThread::idealThreadCount(), 2, 8) + 1);
+        QCOMPARE(cache.pendingCount(), decodeThreads + 1);
         QTRY_COMPARE(cache.pendingCount(), 0);
         QCOMPARE(ready.size(), 1);
         QCOMPARE(ready.first().first().toString(), wanted.key);
@@ -610,7 +611,7 @@ private slots:
         large.fill(Qt::red);
         const auto path=temporary.filePath("large.png");
         QVERIFY(large.save(path));
-        const auto request=cache.request(path,2048);
+        const auto request=cache.request(path,2048,temporary.filePath("missing-alternate.png"));
         QTRY_COMPARE(cache.pendingCount(),0);
         QVERIFY(cache.find(request.key));
         QCOMPARE(cache.find(request.key)->image.size(),QSize(2048,1280));
@@ -1025,8 +1026,11 @@ private slots:
         DvdSceneWidget view;
         view.resize(600,500);
         QVERIFY(view.setModel(model()));
-        QVERIFY(view.setItems(sampleItems(1,red)));
-        QVERIFY(view.setItems(sampleItems(1,blue)));
+        auto items=sampleItems(1,red);
+        items.first().alternateCoverPath=temporary.filePath("missing.png");
+        QVERIFY(view.setItems(items));
+        items.first().alternateCoverPath=blue;
+        QVERIFY(view.setItems(items));
         view.show();
         QVERIFY(QTest::qWaitForWindowExposed(&view));
         QTRY_COMPARE_WITH_TIMEOUT(view.pendingCovers(),0,5000);

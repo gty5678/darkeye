@@ -45,10 +45,10 @@ namespace darkeye
 {
 namespace
 {
-class WorkSummaryQueryModel final : public QSqlQueryModel
+class SummaryQueryModel final : public QSqlQueryModel
 {
 public:
-    explicit WorkSummaryQueryModel(QObject *parent = nullptr) : QSqlQueryModel(parent) {}
+    explicit SummaryQueryModel(QObject *parent = nullptr) : QSqlQueryModel(parent) {}
 
     int columnCount(const QModelIndex &parent = {}) const override
     {
@@ -79,17 +79,15 @@ public:
             }
             return QSqlQueryModel::data(this->index(index.row(), sourceColumn), role);
         }
+        // Each summary query selects its entity ID as its first field.
         if (role == Qt::UserRole)
-        {
-            const int workIdColumn = record().indexOf(QStringLiteral("work_id"));
-            return workIdColumn < 0 ? QVariant{}
-                                    : QSqlQueryModel::data(this->index(index.row(), workIdColumn), Qt::DisplayRole);
-        }
+            return QSqlQueryModel::data(this->index(index.row(), 0), Qt::DisplayRole);
         if (role == Qt::ToolTipRole)
         {
             const int serialColumn = record().indexOf(QStringLiteral("serial_number"));
-            const QString serial = serialColumn < 0 ? QString{}
-                : QSqlQueryModel::data(this->index(index.row(), serialColumn), Qt::DisplayRole).toString();
+            if (serialColumn < 0)
+                return QCoreApplication::translate("Darkeye", "编辑");
+            const QString serial = QSqlQueryModel::data(this->index(index.row(), serialColumn), Qt::DisplayRole).toString();
             return serial.isEmpty() ? QVariant{} : QVariant(QCoreApplication::translate("Darkeye", "编辑作品：%1").arg(serial));
         }
         return {};
@@ -134,11 +132,11 @@ private:
     int m_scoreColumn = -1;
 };
 
-class WorkSummaryEditDelegate final : public QStyledItemDelegate
+class SummaryEditDelegate final : public QStyledItemDelegate
 {
 public:
-    explicit WorkSummaryEditDelegate(std::function<void(qint64)> openWork, QObject *parent = nullptr)
-        : QStyledItemDelegate(parent), m_openWork(std::move(openWork)) {}
+    explicit SummaryEditDelegate(std::function<void(qint64)> openEditor, QObject *parent = nullptr)
+        : QStyledItemDelegate(parent), m_openEditor(std::move(openEditor)) {}
 
     void paint(QPainter *painter, const QStyleOptionViewItem &option,
                const QModelIndex &) const override
@@ -160,16 +158,16 @@ public:
         if (event->type() == QEvent::MouseButtonRelease
             && static_cast<QMouseEvent *>(event)->button() == Qt::LeftButton)
         {
-            const qint64 workId = index.data(Qt::UserRole).toLongLong();
-            if (workId > 0)
-                m_openWork(workId);
+            const qint64 id = index.data(Qt::UserRole).toLongLong();
+            if (id > 0)
+                m_openEditor(id);
             return true;
         }
         return event->type() == QEvent::MouseButtonPress || event->type() == QEvent::MouseMove;
     }
 
 private:
-    std::function<void(qint64)> m_openWork;
+    std::function<void(qint64)> m_openEditor;
 };
 
 QString sqlResourceForType(int type)
@@ -192,7 +190,7 @@ void SummaryQueryWidget::lazyLoad()
 {
     auto *root = new QVBoxLayout(addPageScrollArea(this));
     root->setContentsMargins(0, 0, 0, 0);
-    m_model = new WorkSummaryQueryModel(this);
+    m_model = new SummaryQueryModel(this);
     m_filterModel = new SummaryProxyModel(this);
     m_filterModel->setSourceModel(m_model);
     m_table = new TokenTableView(this);
@@ -247,7 +245,14 @@ void SummaryQueryWidget::lazyLoad()
     root->addWidget(m_table, 1);
 
     m_completenessDelegate = new WorkCompletenessBitsDelegate(this);
-    m_editDelegate = new WorkSummaryEditDelegate([this](qint64 workId) { emit workRequested(workId); }, this);
+    m_editDelegate = new SummaryEditDelegate([this](qint64 id) {
+        switch (m_queryType->currentIndex())
+        {
+        case 0: emit workRequested(id); break;
+        case 1: emit personEditRequested(PersonKind::Actress, id); break;
+        case 2: emit personEditRequested(PersonKind::Actor, id); break;
+        }
+    }, this);
     connect(m_queryType, qOverload<int>(&QComboBox::currentIndexChanged), this, [this] { loadQuery(); });
     connect(m_search, &QLineEdit::textChanged, this, &SummaryQueryWidget::performSearch);
     connect(m_previousSearch, &QPushButton::clicked, this, [this] { navigateSearch(-1); });
@@ -329,8 +334,7 @@ void SummaryQueryWidget::loadQuery()
     }
     while (m_model->canFetchMore())
         m_model->fetchMore();
-    m_table->setItemDelegateForColumn(0,
-                                      m_queryType->currentIndex() == 0 ? m_editDelegate : nullptr);
+    m_table->setItemDelegateForColumn(0, m_editDelegate);
     const int bitsColumn = m_model->record().indexOf(QStringLiteral("completeness_bits")) + 1;
     const int scoreColumn = m_model->record().indexOf(QStringLiteral("completeness_score")) + 1;
     static_cast<SummaryProxyModel *>(m_filterModel)->setCompletenessColumns(bitsColumn, scoreColumn);
@@ -388,7 +392,8 @@ void SummaryQueryWidget::exportCsv()
     if (path.isEmpty()) return;
     if (!path.endsWith(QStringLiteral(".csv"), Qt::CaseInsensitive)) path += QStringLiteral(".csv");
     QString errorMessage;
-    if (!exportModelToCsv(m_filterModel, path, &errorMessage))
+    const int firstColumn = m_queryType->currentIndex() == 0 ? 0 : 1;
+    if (!exportModelToCsv(m_filterModel, path, &errorMessage, firstColumn))
     {
         Toast::showError(window(), QCoreApplication::translate("Darkeye", "导出失败: %1").arg(errorMessage), &m_themes);
         return;

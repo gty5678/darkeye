@@ -37,6 +37,7 @@ namespace darkeye
 {
 
 namespace myads { struct ContentConfig; class PaneWidget; class WorkspaceWidget; }
+class IconButton;
 class WorkspaceSearch;
 class BatchCoverUpscale;
 class SettingsDialog;
@@ -75,7 +76,7 @@ protected:
 private:
     void buildUi();
     QWidget *buildNavigationBar(QWidget *parent);
-    QList<QPushButton *> orderedNavigationButtons(const AppSettings &settings) const;
+    QList<IconButton *> orderedNavigationButtons(const AppSettings &settings) const;
     void updateNavigationBar(const AppSettings &settings);
     void updateSidebarSettings(const AppSettings &settings);
     void openPerson(PersonKind kind, qint64 personId);
@@ -161,7 +162,7 @@ private:
     QSet<qint64> m_pendingActressSyncIds;
     QWidget *m_navigationBar = nullptr;
     QLabel *m_navigationHint = nullptr;
-    QList<QPushButton *> m_navigationButtons;
+    QList<IconButton *> m_navigationButtons;
     QVBoxLayout *m_navigationItemsLayout = nullptr;
     myads::WorkspaceWidget *m_workspace = nullptr;
     QTimer *m_workspaceSaveTimer = nullptr;

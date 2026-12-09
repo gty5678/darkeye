@@ -240,8 +240,12 @@
         <translation>ごみ箱</translation>
     </message>
     <message>
-        <source>帮助</source>
-        <translation>ヘルプ</translation>
+        <source>离线帮助</source>
+        <translation>オフラインヘルプ</translation>
+    </message>
+    <message>
+        <source>在线帮助</source>
+        <translation>オンラインヘルプ</translation>
     </message>
     <message>
         <source>GitHub 项目仓库</source>
@@ -366,10 +370,6 @@
     <message>
         <source>添加晨勃记录</source>
         <translation>朝立ちの記録を追加</translation>
-    </message>
-    <message>
-        <source>打开文档</source>
-        <translation>ドキュメントを開く</translation>
     </message>
     <message>
         <source>全软件截图</source>
@@ -2984,6 +2984,10 @@
     <message>
         <source>显示左侧页面导航栏</source>
         <translation>左側のページナビゲーションを表示</translation>
+    </message>
+    <message>
+        <source>勾选要显示的项目，可拖动调整顺序。</source>
+        <translation>表示する項目にチェックを入れてください。ドラッグで順序を変更できます。</translation>
     </message>
     <message>
         <source>显示左边栏展开／收起按钮</source>

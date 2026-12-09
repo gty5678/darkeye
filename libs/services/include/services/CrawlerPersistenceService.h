@@ -57,7 +57,6 @@ private:
                                        QList<qint64> *createdActressIds = nullptr);
     void translateNextField();
     void persistTranslatedPayload();
-    void fetchNextCover();
 
     QString m_databasePath;
     QString m_coverDirectory;
@@ -70,8 +69,6 @@ private:
     int m_translationField = 0;
     QString m_activeSerial;
     qint64 m_activeWorkId = 0;
-    QStringList m_coverUrls;
-    int m_coverIndex = 0;
 };
 
 } // namespace darkeye

@@ -303,6 +303,10 @@ void LiveEditor::mouseDoubleClickEvent(QMouseEvent *event){
         bindNativeTable(cursor);
         QScopedValueRollback<bool> guard(movingCursor,true);QTextBrowser::mouseDoubleClickEvent(event);event->accept();return;
     }
+    if(event->button()==Qt::LeftButton){
+        textSelectionPressed=true;
+        pressedFormulaRegion=-1;
+    }
     QTextBrowser::mouseDoubleClickEvent(event);
 }
 void LiveEditor::contextMenuEvent(QContextMenuEvent *event){

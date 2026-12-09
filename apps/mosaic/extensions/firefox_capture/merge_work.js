@@ -256,6 +256,7 @@
     const avbaseResult = mergedIn.avbase || {};
 
     const releaseDate =
+      (parseReleaseDateString(avbaseResult.release_date) && avbaseResult.release_date) ||
       javlibResult.release_date ||
       avdanyuwikiResult.release_date ||
       javdbResult.release_date ||
@@ -263,6 +264,7 @@
       "";
 
     const director = firstNonEmptyText(
+      avbaseResult.director,
       avdanyuwikiResult.director,
       javlibResult.director,
       javdbResult.director,
@@ -284,12 +286,14 @@
     }
 
     const actressList = firstNonEmptyArray(
+      avbaseResult.actress_list,
       avdanyuwikiResult.actress_list,
       javlibResult.actress,
       javdbResult.actress
     );
 
     const maker = firstNonEmptyText(
+      avbaseResult.maker,
       avdanyuwikiResult.maker,
       javlibResult.maker,
       javdbResult.maker,
@@ -321,12 +325,14 @@
     }
 
     const series = firstNonEmptyText(
+      avbaseResult.series,
       avdanyuwikiResult.series,
       javdbResult.series,
       javtxtResult.series
     );
 
     const label = firstNonEmptyText(
+      avbaseResult.label,
       avdanyuwikiResult.label,
       javlibResult.label,
       javdbResult.label,
@@ -337,11 +343,13 @@
     const genreJav = javlibResult.genre || [];
     const genreJavdb = javdbResult.genre || [];
     const genreJavtxt = javtxtResult.genre || [];
+    const avbaseTags = avbaseResult.tag_list;
     const genreRaw = []
       .concat(Array.isArray(tagList) ? tagList : [])
       .concat(Array.isArray(genreJav) ? genreJav : [])
       .concat(Array.isArray(genreJavdb) ? genreJavdb : [])
-      .concat(Array.isArray(genreJavtxt) ? genreJavtxt : []);
+      .concat(Array.isArray(genreJavtxt) ? genreJavtxt : [])
+      .concat(Array.isArray(avbaseTags) ? avbaseTags : []);
 
     const genreList = [];
     const seen = new Set();
@@ -355,6 +363,7 @@
     }
 
     const jpTitle =
+      firstNonEmptyText(avbaseResult.jp_title) ||
       javlibResult.title ||
       javtxtResult.jp_title ||
       javdbResult.title ||
@@ -362,7 +371,8 @@
 
     const fanartList = firstNonEmptyArray(
       javlibResult.fanart,
-      javdbResult.fanart
+      javdbResult.fanart,
+      avbaseResult.fanart_url_list
     );
 
     return {

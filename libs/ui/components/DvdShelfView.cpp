@@ -434,13 +434,10 @@ void DvdShelfView::setWorks(const QList<WorkSummary> &works, bool preserveView)
 
 dvd_scene::DvdItemViewModel DvdShelfView::sceneItem(const WorkSummary &work, int index) const
 {
-    QString cover = utils::preferredCoverPath(m_coverDirectory, work.imageUrl, work.image2Url);
-    if (!cover.isEmpty() && !QFileInfo::exists(cover)) {
-        qWarning().noquote() << "Shelf cover file missing for work" << work.id << ":" << cover;
-        cover.clear();
-    }
+    const auto cover = utils::preferredCoverPath(m_coverDirectory, work.imageUrl, {});
+    const auto alternate = utils::preferredCoverPath(m_coverDirectory, work.image2Url, {});
     const auto title = work.chineseTitle.isEmpty() ? work.serialNumber : work.chineseTitle;
-    return {QString::number(work.id), cover, title, index, false, !work.videoUrl.trimmed().isEmpty()};
+    return {QString::number(work.id), cover, title, index, false, !work.videoUrl.trimmed().isEmpty(), alternate};
 }
 
 qreal DvdShelfView::initialCameraX() const

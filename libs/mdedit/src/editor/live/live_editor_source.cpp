@@ -20,6 +20,7 @@ void LiveEditor::restoreSourceSelection(int anchor,int position){
         }
         anchor=qBound(0,anchor,int(source.size()));position=qBound(0,position,int(source.size()));
         rebuild(-1,0,anchor==position?position:qMin(anchor,position));
+        const int vertical=verticalScrollBar()->value(),horizontal=horizontalScrollBar()->value();
         if(anchor!=position){
             // Map source endpoints into the rebuilt live document before
             // exposing only the previews touched by the restored selection.
@@ -46,7 +47,10 @@ void LiveEditor::restoreSourceSelection(int anchor,int position){
         // cannot restore an exact range inside that hidden syntax.
         if(anchor!=position&&sourceSelection()!=qMakePair(anchor,position))
             exposeSource(anchor,position);
-        ensureCursorVisible();
+        if(backgroundRefresh){
+            verticalScrollBar()->setValue(vertical);
+            horizontalScrollBar()->setValue(horizontal);
+        }else ensureCursorVisible();
     }
 
 void LiveEditor::updateLiveLineStarts() const {

@@ -240,8 +240,12 @@
         <translation>휴지통</translation>
     </message>
     <message>
-        <source>帮助</source>
-        <translation>도움말</translation>
+        <source>离线帮助</source>
+        <translation>오프라인 도움말</translation>
+    </message>
+    <message>
+        <source>在线帮助</source>
+        <translation>온라인 도움말</translation>
     </message>
     <message>
         <source>GitHub 项目仓库</source>
@@ -366,10 +370,6 @@
     <message>
         <source>添加晨勃记录</source>
         <translation>아침 발기 기록 추가</translation>
-    </message>
-    <message>
-        <source>打开文档</source>
-        <translation>문서 열기</translation>
     </message>
     <message>
         <source>全软件截图</source>
@@ -2984,6 +2984,10 @@
     <message>
         <source>显示左侧页面导航栏</source>
         <translation>왼쪽 페이지 탐색 모음 표시</translation>
+    </message>
+    <message>
+        <source>勾选要显示的项目，可拖动调整顺序。</source>
+        <translation>표시할 항목을 선택하고 드래그하여 순서를 변경하세요.</translation>
     </message>
     <message>
         <source>显示左边栏展开／收起按钮</source>

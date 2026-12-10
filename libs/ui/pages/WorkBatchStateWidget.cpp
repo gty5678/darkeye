@@ -33,7 +33,7 @@ const QStringList workHeaders = {
     QStringLiteral("image_url"), QStringLiteral("video_url"), QStringLiteral("cn_title"),
     QStringLiteral("jp_title"), QStringLiteral("cn_story"), QStringLiteral("jp_story"),
     QStringLiteral("maker_id"), QStringLiteral("label_id"), QStringLiteral("series_id"),
-    QStringLiteral("fanart"), QStringLiteral("create_time"), QStringLiteral("update_time"),
+    QStringLiteral("create_time"), QStringLiteral("update_time"),
     QStringLiteral("is_deleted"), QStringLiteral("javtxt_id"),
     QStringLiteral("on_dan")};
 }

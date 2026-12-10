@@ -1616,8 +1616,6 @@ void AddWorkTabPage3::storeCrawledCoverSources(const QString &serialNumber, cons
         if (!m_coverSourceUrls.contains(url))
             m_coverSourceUrls.append(url);
     }
-    m_loadedCoverSourceUrls.sort();
-    m_coverSourceUrls.sort();
     refreshCoverSourceRows();
 }
 
@@ -1673,6 +1671,16 @@ QDialog *AddWorkTabPage3::createCoverSourcesDialog()
     editor->setWindowTitle(QCoreApplication::translate("Darkeye", "封面来源"));
     editor->resize(620, 300);
     auto *layout = new QVBoxLayout(editor);
+    layout->addWidget(new QLabel(QCoreApplication::translate("Darkeye", "越靠上，优先级越高"), editor));
+
+    auto *scrollContainer = new QWidget(editor);
+    auto *content = addPageScrollArea(scrollContainer);
+    auto *contentLayout = new QVBoxLayout(content);
+    contentLayout->setContentsMargins(0, 0, 0, 0);
+    m_coverSourceRows = new QVBoxLayout;
+    contentLayout->addLayout(m_coverSourceRows);
+    contentLayout->addStretch();
+    layout->addWidget(scrollContainer, 1);
 
     auto *addRow = new QHBoxLayout;
     m_coverSourceInput = new DesignLineEdit(editor);
@@ -1686,14 +1694,6 @@ QDialog *AddWorkTabPage3::createCoverSourcesDialog()
     addRow->addWidget(add);
     layout->addLayout(addRow);
 
-    auto *scrollContainer = new QWidget(editor);
-    auto *content = addPageScrollArea(scrollContainer);
-    auto *contentLayout = new QVBoxLayout(content);
-    contentLayout->setContentsMargins(0, 0, 0, 0);
-    m_coverSourceRows = new QVBoxLayout;
-    contentLayout->addLayout(m_coverSourceRows);
-    contentLayout->addStretch();
-    layout->addWidget(scrollContainer, 1);
     auto *close = new DesignButton(QCoreApplication::translate("Darkeye", "关闭"), editor);
     close->setAutoDefault(false);
     layout->addWidget(close, 0, Qt::AlignRight);
@@ -1714,7 +1714,6 @@ QDialog *AddWorkTabPage3::createCoverSourcesDialog()
         if (m_coverSourceUrls.contains(text))
             return;
         m_coverSourceUrls.append(text);
-        m_coverSourceUrls.sort();
         refreshCoverSourceRows();
         markEditorChanged();
     };
@@ -1730,7 +1729,8 @@ void AddWorkTabPage3::refreshCoverSourceRows()
         item->widget()->deleteLater();
         delete item;
     }
-    for (const QString &url : std::as_const(m_coverSourceUrls)) {
+    for (qsizetype index = 0; index < m_coverSourceUrls.size(); ++index) {
+        const QString url = m_coverSourceUrls.at(index);
         auto *row = new QWidget(m_coverSourceRows->parentWidget());
         auto *layout = new QHBoxLayout(row);
         layout->setContentsMargins(0, 0, 0, 0);
@@ -1739,6 +1739,14 @@ void AddWorkTabPage3::refreshCoverSourceRows()
         address->setText(url);
         address->setToolTip(url);
         address->setAccessibleName(QCoreApplication::translate("Darkeye", "封面 URL"));
+        auto *moveUp = new DesignButton(QCoreApplication::translate("Darkeye", "上移"), row);
+        moveUp->setObjectName(QStringLiteral("WorkCoverSourceMoveUpButton"));
+        moveUp->setAutoDefault(false);
+        moveUp->setEnabled(index > 0);
+        auto *moveDown = new DesignButton(QCoreApplication::translate("Darkeye", "下移"), row);
+        moveDown->setObjectName(QStringLiteral("WorkCoverSourceMoveDownButton"));
+        moveDown->setAutoDefault(false);
+        moveDown->setEnabled(index + 1 < m_coverSourceUrls.size());
         auto *download = new DesignButton(QCoreApplication::translate("Darkeye", "下载"), row);
         download->setAutoDefault(false);
         download->setObjectName(QStringLiteral("WorkCoverSourceDownloadButton"));
@@ -1747,9 +1755,18 @@ void AddWorkTabPage3::refreshCoverSourceRows()
         remove->setAutoDefault(false);
         remove->setObjectName(QStringLiteral("WorkCoverSourceRemoveButton"));
         layout->addWidget(address, 1);
+        layout->addWidget(moveUp);
+        layout->addWidget(moveDown);
         layout->addWidget(download);
         layout->addWidget(remove);
         m_coverSourceRows->addWidget(row);
+        const auto moveSource = [this, index](qsizetype destination) {
+            m_coverSourceUrls.move(index, destination);
+            refreshCoverSourceRows();
+            markEditorChanged();
+        };
+        connect(moveUp, &QPushButton::clicked, this, [moveSource, index] { moveSource(index - 1); });
+        connect(moveDown, &QPushButton::clicked, this, [moveSource, index] { moveSource(index + 1); });
         connect(download, &QPushButton::clicked, this, [this, url] { downloadCoverSource(url); });
         connect(remove, &QPushButton::clicked, this, [this, url] {
             m_coverSourceUrls.removeAll(url);
@@ -1763,7 +1780,6 @@ void AddWorkTabPage3::loadCoverSources(const QStringList &urls)
 {
     cancelCoverSourceDownload();
     m_coverSourceUrls = urls;
-    m_coverSourceUrls.sort();
     m_loadedCoverSourceUrls = m_coverSourceUrls;
     m_coverSourceInput->clear();
     refreshCoverSourceRows();
@@ -2249,10 +2265,17 @@ void AddWorkTabPage3::save()
             m_database.databaseName(), false, &errorMessage,
             [&work, this, &errorMessage](QSqlDatabase connection)
             {
-                return WorkRepository(connection).insertComplete(
+                WorkRepository repository(connection);
+                const auto id = repository.insertComplete(
                     work, m_actresses->selectedIds(), m_actors->selectedIds(),
                     m_tags->selectedIds(), &errorMessage,
                     m_coverSourceUrls + m_pendingCrawledCoverSources);
+                if (id && m_fanartDirty)
+                {
+                    if (const auto saved = repository.findById(*id))
+                        work.fanartJson = saved->fanartJson;
+                }
+                return id;
             });
         if (!inserted.has_value())
         {
@@ -2282,8 +2305,7 @@ void AddWorkTabPage3::save()
                          return false;
                      if (const auto saved = repository.findById(work.id))
                      {
-                         if (!m_fanartDirty)
-                             work.fanartJson = saved->fanartJson;
+                         work.fanartJson = saved->fanartJson;
                          if (!alternateCoverChanged)
                              work.image2Url = saved->image2Url;
                      }
@@ -2306,7 +2328,9 @@ void AddWorkTabPage3::save()
         cleanUpReplacedAlternateCover(oldAlternateCover);
     if (m_fanartDirty)
     {
-        m_fanart->setEntries(finalizedFanart);
+        QList<FanartEntry> savedFanart;
+        if (FanartStripWidget::parseJson(work.fanartJson, &savedFanart))
+            m_fanart->setEntries(savedFanart);
         m_fanartDirty = false;
         QList<FanartEntry> oldEntries;
         if (FanartStripWidget::parseJson(oldFanartJson, &oldEntries))
@@ -2354,7 +2378,6 @@ void AddWorkTabPage3::save()
     if (!m_pendingCrawledCoverSources.isEmpty()) {
         m_coverSourceUrls.append(m_pendingCrawledCoverSources);
         m_coverSourceUrls.removeDuplicates();
-        m_coverSourceUrls.sort();
         m_pendingCrawledCoverSources.clear();
         refreshCoverSourceRows();
     }

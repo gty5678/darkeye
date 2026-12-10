@@ -1968,6 +1968,10 @@
         <translation>封面來源</translation>
     </message>
     <message>
+        <source>越靠上，优先级越高</source>
+        <translation>越靠上，優先順序越高</translation>
+    </message>
+    <message>
         <source>封面 URL</source>
         <translation>封面網址</translation>
     </message>

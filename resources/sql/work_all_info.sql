@@ -104,9 +104,7 @@ SELECT
     CASE WHEN COALESCE(w.label_id, 0) > 0 THEN 1 ELSE 0 END AS f_label,
     CASE WHEN COALESCE(w.series_id, 0) > 0 THEN 1 ELSE 0 END AS f_series,
     CASE
-        WHEN json_valid(COALESCE(w.fanart, ''))
-             AND json_type(w.fanart) = 'array'
-             AND json_array_length(w.fanart) > 0
+        WHEN EXISTS (SELECT 1 FROM work_fanart f WHERE f.work_id = w.work_id)
             THEN 1
         ELSE 0
     END AS f_fanart

@@ -22,6 +22,7 @@ struct FanartEntry final
     QString url;
     QString file;
     QString localPath;
+    qint64 id = 0;
 
     [[nodiscard]] QString resolvedPath(const QString &fanartDirectory,
                                        const QString &legacyCoverDirectory) const;

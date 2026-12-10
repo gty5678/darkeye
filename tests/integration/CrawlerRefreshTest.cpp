@@ -253,7 +253,7 @@ void CrawlerRefreshTest::savesPlatformIdsAndCoverSources()
     QVERIFY(updated);
     QCOMPARE(updated->fanzaVideoId, work->fanzaVideoId);
     QCOMPARE(updated->mgsId, work->mgsId);
-    QCOMPARE(readSources(), QStringList({second, first}));
+    QCOMPARE(readSources(), QStringList({first, second}));
     QCOMPARE(downloads.count(), 1);
     QCOMPARE(downloads.last().at(1).toInt(), 2);
 
@@ -263,14 +263,14 @@ void CrawlerRefreshTest::savesPlatformIdsAndCoverSources()
     QTRY_COMPARE(finished.count(), 3);
     QVERIFY2(finished.last().at(1).toBool(), qPrintable(finished.last().at(2).toString()));
     QCOMPARE(repository.findById(*id)->mgsId, QStringLiteral("updated-mgs"));
-    QCOMPARE(readSources(), QStringList({second, first}));
+    QCOMPARE(readSources(), QStringList({first, second}));
     QCOMPARE(downloads.count(), 1);
 
     persistence.persist(serial, {{QStringLiteral("cover_url_list"), QJsonArray{second, third}}},
                         coverOnly);
     QTRY_COMPARE(finished.count(), 4);
     QVERIFY2(finished.last().at(1).toBool(), qPrintable(finished.last().at(2).toString()));
-    QCOMPARE(readSources(), QStringList({second, third, first}));
+    QCOMPARE(readSources(), QStringList({first, second, third}));
 
     persistence.persist(serial, {{QStringLiteral("fanza_video_id"), QStringLiteral("updated-video")},
                                  {QStringLiteral("fanza_dvd_id"), QStringLiteral(" ")},

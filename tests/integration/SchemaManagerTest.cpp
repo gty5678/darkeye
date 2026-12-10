@@ -244,15 +244,23 @@ void SchemaManagerTest::migratesPublicV2AndRestoresLegacyBackup()
     const auto verifyLegacyCover = [&connection] {
         QVERIFY(!connection.database().record(QStringLiteral("work")).contains(QStringLiteral("fcover_url")));
         const auto columns = connection.database().record(QStringLiteral("work_cover_source"));
-        QCOMPARE(columns.count(), 2);
+        QCOMPARE(columns.count(), 3);
         QSqlQuery query(connection.database());
-        QVERIFY(query.exec(QStringLiteral("SELECT work_id, url FROM work_cover_source")));
+        QVERIFY(query.exec(QStringLiteral("SELECT work_id, url, position FROM work_cover_source")));
         QVERIFY(query.next());
         QCOMPARE(query.value(0).toInt(), 1);
         QCOMPARE(query.value(1).toString(), QStringLiteral("https://invalid.example/old-cover.jpg?size=400,600"));
+        QCOMPARE(query.value(2).toInt(), 0);
         QVERIFY(!query.next());
     };
 
+    QSqlQuery fanart(connection.database());
+    const QString legacyFanart = QStringLiteral(
+        "UPDATE work SET fanart='[{\"url\":\"https://invalid.example/remote.jpg\"}, \"ignored\", "
+        "{\"file\":\"本地.jpg\"}, {\"url\":\"https://invalid.example/cached.jpg\",\"file\":\"cached.jpg\"}]' "
+        "WHERE work_id=1");
+    QVERIFY(fanart.exec(legacyFanart));
+    QVERIFY(fanart.exec(QStringLiteral("UPDATE work SET fanart='invalid JSON' WHERE work_id=2")));
     const auto nameRows = [&connection](const QString &table) {
         QSqlQuery query(connection.database());
         QVariantList rows;
@@ -279,6 +287,24 @@ void SchemaManagerTest::migratesPublicV2AndRestoresLegacyBackup()
     QVERIFY(tags.exec(QStringLiteral(
         "INSERT INTO work_tag_relation(work_id, tag_id) VALUES(1, 900001)")));
     QVERIFY2(SchemaManager::migrateToCurrent(connection, DatabaseKind::Public, &error), qPrintable(error));
+    QVERIFY(!connection.database().record(QStringLiteral("work")).contains(QStringLiteral("fanart")));
+    QVERIFY(fanart.exec(QStringLiteral("SELECT work_id, position, url, local_file "
+                                       "FROM work_fanart ORDER BY work_id, position")));
+    QVERIFY(fanart.next());
+    QCOMPARE(fanart.value(0).toInt(), 1);
+    QCOMPARE(fanart.value(1).toInt(), 0);
+    QCOMPARE(fanart.value(2).toString(), QStringLiteral("https://invalid.example/remote.jpg"));
+    QVERIFY(fanart.value(3).isNull());
+    QVERIFY(fanart.next());
+    QCOMPARE(fanart.value(1).toInt(), 2);
+    QVERIFY(fanart.value(2).isNull());
+    QCOMPARE(fanart.value(3).toString(), QStringLiteral("本地.jpg"));
+    QVERIFY(fanart.next());
+    QCOMPARE(fanart.value(1).toInt(), 3);
+    QCOMPARE(fanart.value(2).toString(), QStringLiteral("https://invalid.example/cached.jpg"));
+    QCOMPARE(fanart.value(3).toString(), QStringLiteral("cached.jpg"));
+    QVERIFY(!fanart.next());
+    fanart.finish();
     verifyLegacyCover();
     QCOMPARE(connection.schemaVersion(), QStringLiteral("3"));
     QVERIFY(!SchemaManager::needsPersonAvatarLockUpgrade(connection));
@@ -396,6 +422,13 @@ void SchemaManagerTest::migratesPublicV2AndRestoresLegacyBackup()
 
     const auto restored = darkeye::DatabaseMaintenanceService::restoreBackup(connection.database(), fixture);
     QVERIFY2(restored.succeeded, qPrintable(restored.message));
+    QVERIFY(fanart.exec(QStringLiteral("SELECT work_id, url, local_file FROM work_fanart")));
+    QVERIFY(fanart.next());
+    QCOMPARE(fanart.value(0).toInt(), 1);
+    QCOMPARE(fanart.value(1).toString(), QStringLiteral("https://invalid.example/fanart-1.jpg"));
+    QCOMPARE(fanart.value(2).toString(), QStringLiteral("DEMO-001-1.jpg"));
+    QVERIFY(!fanart.next());
+    fanart.finish();
     verifyLegacyCover();
     QVERIFY(actress.exec(QStringLiteral("SELECT birthplace, avatar_locked FROM actress WHERE actress_id=1")));
     QVERIFY(actress.next());
@@ -453,7 +486,21 @@ void SchemaManagerTest::completesPartiallyUpgradedPublicV3()
     QVERIFY2(SchemaManager::migrateToCurrent(connection, DatabaseKind::Public, &error), qPrintable(error));
     QVERIFY(!SchemaManager::needsWorkV3Upgrade(connection));
     QCOMPARE(connection.schemaVersion(), QStringLiteral("3"));
+    QVERIFY(query.exec(QStringLiteral("DROP TABLE work_fanart")));
+    QVERIFY(query.exec(QStringLiteral("ALTER TABLE work ADD COLUMN fanart TEXT")));
+    const QString legacyFanart = QStringLiteral(
+        "UPDATE work SET fanart='[{\"file\":\"previous-v3.jpg\"}]' WHERE work_id=1");
+    QVERIFY(query.exec(legacyFanart));
+    QVERIFY(SchemaManager::needsWorkV3Upgrade(connection));
+    QVERIFY2(SchemaManager::migrateToCurrent(connection, DatabaseKind::Public, &error), qPrintable(error));
+    QVERIFY(!SchemaManager::needsWorkV3Upgrade(connection));
+    QVERIFY(query.exec(QStringLiteral("SELECT local_file FROM work_fanart WHERE work_id=1")));
+    QVERIFY(query.next());
+    QCOMPARE(query.value(0).toString(), QStringLiteral("previous-v3.jpg"));
+    QVERIFY(!query.next());
+    query.finish();
     QVERIFY(query.exec(QStringLiteral("ALTER TABLE work_cover_source ADD COLUMN source TEXT")));
+    QVERIFY(query.exec(QStringLiteral("ALTER TABLE work_cover_source DROP COLUMN position")));
     QVERIFY(query.exec(QStringLiteral("UPDATE work_cover_source SET source='legacy' WHERE work_id=1")));
     const auto legacyBackup = darkeye::DatabaseMaintenanceService::createBackup(
         connection.database(), directory.path(), QStringLiteral("legacy-cover-source"));

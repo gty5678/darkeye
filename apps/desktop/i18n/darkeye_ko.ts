@@ -1968,6 +1968,10 @@
         <translation>표지 출처</translation>
     </message>
     <message>
+        <source>越靠上，优先级越高</source>
+        <translation>위에 있는 항목일수록 우선순위가 높습니다</translation>
+    </message>
+    <message>
         <source>封面 URL</source>
         <translation>표지 URL</translation>
     </message>

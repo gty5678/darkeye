@@ -19,6 +19,7 @@
 #include <QImageReader>
 #include <QKeyEvent>
 #include <QMenu>
+#include <QMouseEvent>
 #include <QPainter>
 #include <QScreen>
 #include <QScrollBar>
@@ -241,7 +242,7 @@ PersonTransferSelector::PersonTransferSelector(QString personLabel, QWidget *par
     layout->addWidget(m_selected, 1);
 
     m_portrait = new OctImage({}, {}, 150, true, this);
-    m_portrait->setWindowFlags(Qt::ToolTip | Qt::FramelessWindowHint);
+    m_portrait->setWindowFlags(Qt::ToolTip | Qt::FramelessWindowHint | Qt::WindowTransparentForInput);
     m_portrait->setAttribute(Qt::WA_ShowWithoutActivating);
     m_portrait->setAttribute(Qt::WA_TransparentForMouseEvents);
     m_portrait->setObjectName(QStringLiteral("PersonSelectorPortrait"));
@@ -529,7 +530,12 @@ bool PersonTransferSelector::eventFilter(QObject *watched, QEvent *event)
             return true;
         }
     }
-    if (event->type() == QEvent::Leave || event->type() == QEvent::MouseMove
+    if (event->type() == QEvent::MouseMove) {
+        const auto *mouse = static_cast<QMouseEvent *>(event);
+        if (m_portrait->isVisible() && !m_portraitAnchor.contains(mouse->globalPosition().toPoint()))
+            m_portrait->hide();
+    }
+    if (event->type() == QEvent::Leave
         || event->type() == QEvent::MouseButtonPress || event->type() == QEvent::Hide)
         m_portrait->hide();
     return QWidget::eventFilter(watched, event);
@@ -537,6 +543,10 @@ bool PersonTransferSelector::eventFilter(QObject *watched, QEvent *event)
 
 void PersonTransferSelector::showPortrait(const QString &imagePath, const QRect &anchor)
 {
+    if (m_portrait->isVisible() && m_portraitAnchor == anchor)
+        return;
+
+    m_portraitAnchor = anchor;
     m_portrait->updateImage(imagePath);
     constexpr int gap = 8;
     QPoint position(anchor.right() + 1 + gap, anchor.center().y() - m_portrait->height() / 2);

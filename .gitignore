@@ -12,7 +12,7 @@
 /compile_commands.json
 
 
-/resources/people-seed/
+/config/people-seed/
 
 # Visual Studio and VS Code
 /.vs/

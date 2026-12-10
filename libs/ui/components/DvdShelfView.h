@@ -148,7 +148,7 @@ private:
     void clearFanartOverlay();
     void hideOverlays();
     void updateFanartGeometry(qreal left, qreal top, qreal width);
-    bool persistFanartPreview(qint64 workId, const QString &serial, int index,
+    bool persistFanartPreview(qint64 workId, const QString &serial,
                               const FanartEntry &previous, const FanartEntry &updated,
                               QString *error);
 

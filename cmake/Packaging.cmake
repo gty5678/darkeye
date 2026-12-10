@@ -14,15 +14,16 @@ function(darkeye_configure_packaging target)
         set(resource_install_dir "${CMAKE_INSTALL_BINDIR}")
     endif()
     if(NOT "${ARGV1}" STREQUAL "NO_INSTALL")
-        add_custom_target(${target}_help_docs
+        add_custom_target(${target}_runtime_resources
             COMMAND "${CMAKE_COMMAND}" -E rm -rf "${resource_dir}/docs"
             COMMAND "${CMAKE_COMMAND}" -E copy_directory "${PROJECT_SOURCE_DIR}/docs" "${resource_dir}/docs"
-            COMMENT "Copying local help documents for ${target}"
+            COMMAND "${CMAKE_COMMAND}" -E rm -rf "${resource_dir}/config/people-seed"
+            COMMAND "${CMAKE_COMMAND}" -E copy_directory "${PROJECT_SOURCE_DIR}/config" "${resource_dir}/config"
+            COMMENT "Copying configuration and local help documents for ${target}"
             VERBATIM
         )
-        add_dependencies(${target} ${target}_help_docs)
+        add_dependencies(${target} ${target}_runtime_resources)
         add_custom_command(TARGET ${target} POST_BUILD
-            COMMAND "${CMAKE_COMMAND}" -E copy_directory "${PROJECT_SOURCE_DIR}/config" "${resource_dir}/config"
             COMMAND "${CMAKE_COMMAND}" -E copy_directory "${PROJECT_SOURCE_DIR}/avwiki" "${resource_dir}/avwiki"
             VERBATIM
         )
@@ -123,12 +124,12 @@ function(darkeye_configure_packaging target)
     endif()
 
     # Read-only seeds: runtime edits and downloads live in user data.
+    if(APPLE AND is_bundle)
+        # Installing a bundle can carry an older build-tree copy.
+        install(CODE "file(REMOVE_RECURSE \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${resource_install_dir}/config/people-seed\" \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${resource_install_dir}/docs\")")
+    endif()
     install(DIRECTORY "${PROJECT_SOURCE_DIR}/avwiki" "${PROJECT_SOURCE_DIR}/config"
         DESTINATION "${resource_install_dir}")
-    if(APPLE AND is_bundle)
-        # The installed bundle can contain an older build-tree copy when packaging skips the build.
-        install(CODE "file(REMOVE_RECURSE \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${resource_install_dir}/docs\")")
-    endif()
     install(DIRECTORY "${PROJECT_SOURCE_DIR}/docs" DESTINATION "${resource_install_dir}"
         PATTERN ".DS_Store" EXCLUDE)
     install(FILES "${PROJECT_SOURCE_DIR}/LICENSE" DESTINATION "${resource_install_dir}")

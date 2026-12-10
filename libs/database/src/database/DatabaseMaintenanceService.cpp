@@ -166,6 +166,8 @@ DatabaseMaintenanceResult DatabaseMaintenanceService::restoreBackup(QSqlDatabase
         return fail(QStringLiteral("备份中没有可恢复的数据表。"));
     bool seedTagTypeTranslations = false;
     bool restoreLegacyCoverUrls = false;
+    bool restoreLegacyFanart = false;
+    const bool hasFanartTable = database.tables(QSql::Tables).contains(QStringLiteral("work_fanart"));
     for (const QString &table : tables)
     {
         const QString identifier = quotedIdentifier(table);
@@ -190,11 +192,17 @@ DatabaseMaintenanceResult DatabaseMaintenanceService::restoreBackup(QSqlDatabase
                             QStringLiteral("mgs_id")};
         const bool hasSingleName = table == QStringLiteral("maker") || table == QStringLiteral("label");
         const bool isCoverSource = table == QStringLiteral("work_cover_source");
+        if (isCoverSource)
+            addedColumns = {QStringLiteral("position")};
         if (!addedColumns.isEmpty() || hasSingleName || isCoverSource) {
             auto expected = tableColumns(database, QStringLiteral("main"), table);
             auto source = tableColumns(database, QStringLiteral("restore_source"), table);
-            if (table == QStringLiteral("work") && !expected.contains(QStringLiteral("fcover_url")))
-                restoreLegacyCoverUrls = source.removeAll(QStringLiteral("fcover_url")) > 0;
+            if (table == QStringLiteral("work")) {
+                if (!expected.contains(QStringLiteral("fcover_url")))
+                    restoreLegacyCoverUrls = source.removeAll(QStringLiteral("fcover_url")) > 0;
+                if (hasFanartTable && !expected.contains(QStringLiteral("fanart")))
+                    restoreLegacyFanart = source.removeAll(QStringLiteral("fanart")) > 0;
+            }
             if (table == QStringLiteral("tag") && !expected.contains(QStringLiteral("group_id")))
                 source.removeAll(QStringLiteral("group_id"));
             if (isCoverSource && !expected.contains(QStringLiteral("source")))
@@ -240,6 +248,19 @@ DatabaseMaintenanceResult DatabaseMaintenanceService::restoreBackup(QSqlDatabase
                 "SELECT work_id, fcover_url FROM restore_source.work WHERE trim(fcover_url) <> '' "
                 "ON CONFLICT(work_id, url) DO NOTHING")))
             return fail(QStringLiteral("恢复封面来源失败：%1").arg(covers.lastError().text()));
+    }
+    if (hasFanartTable && tables.contains(QStringLiteral("work"))
+        && !tables.contains(QStringLiteral("work_fanart"))) {
+        QSqlQuery fanart(database);
+        if (!fanart.exec(QStringLiteral("DELETE FROM work_fanart")))
+            return fail(QStringLiteral("恢复剧照失败：%1").arg(fanart.lastError().text()));
+        if (restoreLegacyFanart) {
+            QString error;
+            const auto script = SqlScriptRunner::readResource(
+                QStringLiteral(":/sql/public/v2-v3/migrate-work-fanart.sql"), &error);
+            if (!script || !SqlScriptRunner::execute(database, script->arg(QStringLiteral("restore_source")), &error))
+                return fail(QStringLiteral("恢复剧照失败：%1").arg(error));
+        }
     }
     QString translationError;
     if (seedTagTypeTranslations

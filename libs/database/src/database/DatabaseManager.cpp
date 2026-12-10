@@ -11,11 +11,6 @@
 #include <QRegularExpression>
 #include <QTemporaryFile>
 
-static void initializePeopleSeedResources()
-{
-    Q_INIT_RESOURCE(initial_people);
-}
-
 namespace darkeye {
 namespace {
 
@@ -26,10 +21,9 @@ bool seedError(QString *errorMessage, const QString &message)
     return false;
 }
 
-bool copySeedImages(const QString &category, const QString &destination, QString *errorMessage)
+bool copySeedImages(const QDir &source, const QString &destination, QString *errorMessage)
 {
-    const QDir source(QStringLiteral(":/initial-people/") + category);
-    const QStringList images = source.entryList(QDir::Files);
+    const QStringList images = source.entryList({QStringLiteral("seed-*")}, QDir::Files);
     if (images.isEmpty())
         return true;
     if (!QDir().mkpath(destination))
@@ -37,12 +31,12 @@ bool copySeedImages(const QString &category, const QString &destination, QString
 
     for (const QString &image : images) {
         const QString target = QDir(destination).filePath(image);
-        QFile bundled(source.filePath(image));
-        if (!bundled.open(QIODevice::ReadOnly))
-            return seedError(errorMessage, QStringLiteral("无法读取内置头像：%1").arg(image));
-        const QByteArray contents = bundled.readAll();
-        if (bundled.error() != QFileDevice::NoError)
-            return seedError(errorMessage, QStringLiteral("无法读取内置头像：%1").arg(image));
+        QFile seedImage(source.filePath(image));
+        if (!seedImage.open(QIODevice::ReadOnly))
+            return seedError(errorMessage, QStringLiteral("无法读取初始头像：%1").arg(seedImage.fileName()));
+        const QByteArray contents = seedImage.readAll();
+        if (seedImage.error() != QFileDevice::NoError)
+            return seedError(errorMessage, QStringLiteral("无法读取初始头像：%1").arg(seedImage.fileName()));
 
         QFile existing(target);
         if (existing.exists()) {
@@ -65,16 +59,16 @@ bool copySeedImages(const QString &category, const QString &destination, QString
 bool createSeededPublicDatabase(const settings::Paths &paths, const QString &databasePath,
                                 QString *errorMessage)
 {
-    static const bool resourcesReady = [] {
-        initializePeopleSeedResources();
+    const QDir seedDirectory(QDir(paths.configDirectory()).filePath(QStringLiteral("people-seed")));
+    QFile script(seedDirectory.filePath(QStringLiteral("Init-people.sql")));
+    if (!script.exists())
         return true;
-    }();
-    Q_UNUSED(resourcesReady);
-    const auto sql = SqlScriptRunner::readResource(
-        QStringLiteral(":/initial-people/Init-people.sql"), errorMessage);
-    if (!sql)
-        return false;
-    if (sql->trimmed().isEmpty())
+    if (!script.open(QIODevice::ReadOnly | QIODevice::Text))
+        return seedError(errorMessage, QStringLiteral("无法打开初始人物 SQL：%1").arg(script.errorString()));
+    const QString sql = QString::fromUtf8(script.readAll());
+    if (script.error() != QFileDevice::NoError)
+        return seedError(errorMessage, QStringLiteral("无法读取初始人物 SQL：%1").arg(script.errorString()));
+    if (sql.trimmed().isEmpty())
         return true;
 
     const QDir directory = QFileInfo(databasePath).absoluteDir();
@@ -92,12 +86,14 @@ bool createSeededPublicDatabase(const settings::Paths &paths, const QString &dat
     if (!connection.open(stagedPath, false, errorMessage)
         || !SqlScriptRunner::execute(connection.database(), QStringLiteral("PRAGMA journal_mode=DELETE"), errorMessage)
         || !SchemaManager::initializeEmptyDatabase(connection, DatabaseKind::Public, errorMessage)
-        || !SqlScriptRunner::execute(connection.database(), *sql, errorMessage))
+        || !SqlScriptRunner::execute(connection.database(), sql, errorMessage))
         return false;
     connection.close();
 
-    if (!copySeedImages(QStringLiteral("actressimages"), paths.actressImageDirectory(), errorMessage)
-        || !copySeedImages(QStringLiteral("actorimages"), paths.actorImageDirectory(), errorMessage))
+    if (!copySeedImages(QDir(seedDirectory.filePath(QStringLiteral("actressimages"))),
+                        paths.actressImageDirectory(), errorMessage)
+        || !copySeedImages(QDir(seedDirectory.filePath(QStringLiteral("actorimages"))),
+                           paths.actorImageDirectory(), errorMessage))
         return false;
 
     if (!QFile::rename(stagedPath, databasePath))

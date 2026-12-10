@@ -3,6 +3,7 @@
 #include "ui/components/IdCheckList.h"
 
 #include <QList>
+#include <QRect>
 #include <QWidget>
 
 class QLineEdit;
@@ -57,6 +58,7 @@ private:
     QPushButton *m_addButton = nullptr;
     DesignLabel *m_emptyResults = nullptr;
     OctImage *m_portrait = nullptr;
+    QRect m_portraitAnchor;
     QList<IdLabelOption> m_options;
     QList<qint64> m_selectedIds;
     QLineEdit *m_search = nullptr;

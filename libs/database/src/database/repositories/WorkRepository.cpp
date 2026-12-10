@@ -23,17 +23,95 @@
 namespace
 {
 
+bool saveFanart(QSqlDatabase database, qint64 workId, const QString &json, QString *errorMessage)
+{
+    const QJsonDocument document = QJsonDocument::fromJson(json.toUtf8());
+    if (!json.trimmed().isEmpty() && !document.isArray())
+    {
+        if (errorMessage)
+            *errorMessage = QStringLiteral("剧照 JSON 无效");
+        return false;
+    }
+
+    QSqlQuery existing(database);
+    existing.prepare(QStringLiteral("SELECT fanart_id FROM work_fanart WHERE work_id=?"));
+    existing.addBindValue(workId);
+    if (!existing.exec())
+    {
+        if (errorMessage)
+            *errorMessage = existing.lastError().text();
+        return false;
+    }
+    QSet<qint64> remaining;
+    while (existing.next())
+        remaining.insert(existing.value(0).toLongLong());
+    if (existing.lastError().isValid())
+    {
+        if (errorMessage)
+            *errorMessage = existing.lastError().text();
+        return false;
+    }
+    existing.finish();
+
+    QSqlQuery update(database), insert(database), remove(database);
+    update.prepare(QStringLiteral("UPDATE work_fanart SET position=?, url=NULLIF(?,''), "
+                                  "local_file=NULLIF(?,'') WHERE fanart_id=?"));
+    insert.prepare(QStringLiteral("INSERT INTO work_fanart(position, url, local_file, work_id) "
+                                  "VALUES(?, NULLIF(?,''), NULLIF(?,''), ?)"));
+    remove.prepare(QStringLiteral("DELETE FROM work_fanart WHERE fanart_id=?"));
+    int position = 0;
+    for (const QJsonValue &value : document.array())
+    {
+        const QJsonObject entry = value.toObject();
+        const QString url = entry.value(QStringLiteral("url")).toString().trimmed();
+        const QString file = entry.value(QStringLiteral("file")).toString().trimmed();
+        if (url.isEmpty() && file.isEmpty())
+            continue;
+        const qint64 id = entry.value(QStringLiteral("id")).toInteger();
+        if (id != 0 && !remaining.remove(id))
+        {
+            if (errorMessage)
+                *errorMessage = QCoreApplication::translate("Darkeye", "剧照已变更，请重新打开作品。");
+            return false;
+        }
+        QSqlQuery &write = id == 0 ? insert : update;
+        write.bindValue(0, position++);
+        write.bindValue(1, url);
+        write.bindValue(2, file);
+        write.bindValue(3, id == 0 ? workId : id);
+        if (!write.exec())
+        {
+            if (errorMessage)
+                *errorMessage = write.lastError().text();
+            return false;
+        }
+    }
+    for (qint64 id : remaining)
+    {
+        remove.bindValue(0, id);
+        if (!remove.exec())
+        {
+            if (errorMessage)
+                *errorMessage = remove.lastError().text();
+            return false;
+        }
+    }
+    return true;
+}
+
 bool insertCoverSources(QSqlDatabase database, qint64 workId, const QStringList &urls,
                         QString *errorMessage)
 {
     if (urls.isEmpty())
         return true;
     QSqlQuery query(database);
-    query.prepare(QStringLiteral("INSERT INTO work_cover_source(work_id, url) VALUES(?, ?) "
+    query.prepare(QStringLiteral("INSERT INTO work_cover_source(work_id, url, position) "
+                                 "SELECT ?, ?, COALESCE(MAX(position), 0) + 1 FROM work_cover_source WHERE work_id=? "
                                  "ON CONFLICT(work_id, url) DO NOTHING"));
     for (const QString &url : urls) {
         query.bindValue(0, workId);
         query.bindValue(1, url);
+        query.bindValue(2, workId);
         if (!query.exec()) {
             if (errorMessage)
                 *errorMessage = query.lastError().text();
@@ -227,7 +305,14 @@ WorkRepository::WorkRepository(QSqlDatabase database) : m_database(std::move(dat
 std::optional<Work> WorkRepository::findById(qint64 workId, QString *errorMessage) const
 {
     QSqlQuery query(m_database);
-    query.prepare(QStringLiteral("SELECT * FROM work WHERE work_id=?"));
+    query.prepare(QStringLiteral(R"(
+SELECT work.*,
+       (SELECT NULLIF(json_group_array(json_object('id', fanart_id, 'url', COALESCE(url, ''),
+                                                    'file', COALESCE(local_file, ''))), '[]')
+        FROM (SELECT fanart_id, url, local_file FROM work_fanart
+              WHERE work_id=work.work_id ORDER BY position, fanart_id)) AS fanart
+FROM work WHERE work_id=?
+)"));
     query.addBindValue(workId);
     if (!query.exec())
     {
@@ -305,7 +390,7 @@ std::optional<WorkDetails> WorkRepository::findDetailsById(qint64 workId,
     details.seriesName = references.value(2).toString();
 
     QSqlQuery coverSources(m_database);
-    coverSources.prepare(QStringLiteral("SELECT url FROM work_cover_source WHERE work_id=? ORDER BY url"));
+    coverSources.prepare(QStringLiteral("SELECT url FROM work_cover_source WHERE work_id=? ORDER BY position, url"));
     coverSources.addBindValue(workId);
     if (!coverSources.exec()) {
         if (errorMessage)
@@ -702,7 +787,8 @@ QList<WorkCrawlSnapshot> WorkRepository::loadCrawlSnapshots(QString *errorMessag
     QSqlQuery query(m_database);
     if (!query.exec(QStringLiteral(R"(
 SELECT w.serial_number, w.release_date, w.director, w.runtime, w.cn_title, w.jp_title,
-       w.cn_story, w.jp_story, w.image_url, w.maker_id, w.label_id, w.series_id, w.fanart,
+       w.cn_story, w.jp_story, w.image_url, w.maker_id, w.label_id, w.series_id,
+       EXISTS (SELECT 1 FROM work_fanart f WHERE f.work_id=w.work_id),
        (SELECT COUNT(1) FROM work_actress_relation war WHERE war.work_id=w.work_id),
        (SELECT COUNT(1) FROM work_actor_relation wor WHERE wor.work_id=w.work_id),
        (SELECT COUNT(1) FROM work_tag_relation wtr WHERE wtr.work_id=w.work_id)
@@ -915,9 +1001,9 @@ std::optional<qint64> WorkRepository::insertComplete(const Work &work,
     workQuery.prepare(QStringLiteral(
         "INSERT INTO work(serial_number, director, runtime, notes, release_date, image_url, "
         "video_url, cn_title, jp_title, cn_story, jp_story, maker_id, label_id, series_id, "
-        "fanart, is_deleted, zh_tw_title, zh_tw_story, ko_title, ko_story, "
+        "is_deleted, zh_tw_title, zh_tw_story, ko_title, ko_story, "
         "fanza_video_id, fanza_dvd_id, duga_id, mgs_id, image2_url) "
-        "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, "
+        "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, "
         "NULLIF(?,''), NULLIF(?,''), NULLIF(?,''), NULLIF(?,''), "
         "NULLIF(?,''), NULLIF(?,''), NULLIF(?,''), NULLIF(?,''), NULLIF(?,''))"));
     workQuery.addBindValue(serialNumber);
@@ -934,7 +1020,6 @@ std::optional<qint64> WorkRepository::insertComplete(const Work &work,
     workQuery.addBindValue(work.makerId.has_value() ? QVariant(*work.makerId) : QVariant());
     workQuery.addBindValue(work.labelId.has_value() ? QVariant(*work.labelId) : QVariant());
     workQuery.addBindValue(work.seriesId.has_value() ? QVariant(*work.seriesId) : QVariant());
-    workQuery.addBindValue(work.fanartJson);
     workQuery.addBindValue(work.deleted ? 1 : 0);
     workQuery.addBindValue(work.traditionalChineseTitle);
     workQuery.addBindValue(work.traditionalChineseStory);
@@ -987,7 +1072,8 @@ std::optional<qint64> WorkRepository::insertComplete(const Work &work,
     {
         return std::nullopt;
     }
-    if (!insertCoverSources(m_database, workId, coverSourceUrls, errorMessage))
+    if (!saveFanart(m_database, workId, work.fanartJson, errorMessage)
+        || !insertCoverSources(m_database, workId, coverSourceUrls, errorMessage))
         return std::nullopt;
     if (!transaction.commit())
     {
@@ -1135,7 +1221,10 @@ bool WorkRepository::permanentlyRemoveDeletedMany(const QList<qint64> &workIds,
     QStringList fanartFiles;
     QSqlQuery find(m_database);
     find.prepare(
-        QStringLiteral("SELECT image_url, fanart, image2_url FROM work WHERE work_id=? AND is_deleted=1"));
+        QStringLiteral("SELECT image_url, image2_url FROM work WHERE work_id=? AND is_deleted=1"));
+    QSqlQuery findFanart(m_database);
+    findFanart.prepare(QStringLiteral("SELECT local_file FROM work_fanart "
+                                      "WHERE work_id=? AND local_file IS NOT NULL"));
     for (const qint64 id : uniqueIds)
     {
         if (id <= 0)
@@ -1154,27 +1243,25 @@ bool WorkRepository::permanentlyRemoveDeletedMany(const QList<qint64> &workIds,
         const QString imageUrl = find.value(0).toString().trimmed();
         if (!imageUrl.isEmpty())
             imageUrls.append(imageUrl);
-        const QString alternateImageUrl = find.value(2).toString().trimmed();
+        const QString alternateImageUrl = find.value(1).toString().trimmed();
         if (!alternateImageUrl.isEmpty())
             imageUrls.append(alternateImageUrl);
-        QJsonParseError parseError;
-        const QJsonDocument fanart =
-            QJsonDocument::fromJson(find.value(1).toString().toUtf8(), &parseError);
-        if (parseError.error == QJsonParseError::NoError && fanart.isArray())
+        findFanart.bindValue(0, id);
+        if (!findFanart.exec())
         {
-            for (const QJsonValue &value : fanart.array())
-            {
-                if (!value.isObject())
-                    continue;
-                const QString file = QDir::cleanPath(
-                    value.toObject().value(QStringLiteral("file")).toString().trimmed());
-                if (!file.isEmpty() && file != QStringLiteral(".") &&
-                    file != QStringLiteral("..") && !QFileInfo(file).isAbsolute() &&
-                    !file.startsWith(QStringLiteral("../")) &&
-                    !file.startsWith(QStringLiteral("..\\")))
-                    fanartFiles.append(file);
-            }
+            if (errorMessage)
+                *errorMessage = findFanart.lastError().text();
+            return false;
         }
+        while (findFanart.next())
+            fanartFiles.append(findFanart.value(0).toString().trimmed());
+        if (findFanart.lastError().isValid())
+        {
+            if (errorMessage)
+                *errorMessage = findFanart.lastError().text();
+            return false;
+        }
+        findFanart.finish();
     }
     for (const qint64 id : uniqueIds)
     {
@@ -1294,9 +1381,12 @@ QStringList WorkRepository::unreferencedFanartFiles(const QStringList &files,
     if (files.isEmpty())
         return {};
 
+    // Legacy filenames may be shared with a cover. Preserve Qt's case folding
+    // for covers and for filenames outside SQLite's ASCII NOCASE collation.
     QSqlQuery query(m_database);
     if (!query.exec(QStringLiteral(
-            "SELECT image_url, image2_url, fanart FROM work")))
+            "SELECT image_url, image2_url FROM work "
+            "UNION ALL SELECT local_file, NULL FROM work_fanart WHERE local_file GLOB '*[^ -~]*'")))
     {
         if (errorMessage)
             *errorMessage = query.lastError().text();
@@ -1307,10 +1397,6 @@ QStringList WorkRepository::unreferencedFanartFiles(const QStringList &files,
     {
         referenced.insert(query.value(0).toString().trimmed().toCaseFolded());
         referenced.insert(query.value(1).toString().trimmed().toCaseFolded());
-        const QJsonDocument fanart = QJsonDocument::fromJson(query.value(2).toByteArray());
-        for (const QJsonValue &entry : fanart.array())
-            referenced.insert(entry.toObject().value(QStringLiteral("file")).toString()
-                                  .trimmed().toCaseFolded());
     }
     if (query.lastError().isValid())
     {
@@ -1319,29 +1405,54 @@ QStringList WorkRepository::unreferencedFanartFiles(const QStringList &files,
         return {};
     }
 
+    QSqlQuery localFile(m_database);
+    localFile.prepare(QStringLiteral(
+        "SELECT 1 FROM work_fanart WHERE local_file=? COLLATE NOCASE LIMIT 1"));
     QStringList result;
     for (const QString &file : files)
     {
-        if (!file.isEmpty() && file != QStringLiteral(".") && file != QStringLiteral("..") &&
-            !file.contains(u'/') && !file.contains(u'\\') && !QFileInfo(file).isAbsolute() &&
-            !referenced.contains(file.toCaseFolded()) && !result.contains(file))
+        if (file.isEmpty() || file == QStringLiteral(".") || file == QStringLiteral("..")
+            || file.contains(u'/') || file.contains(u'\\') || QFileInfo(file).isAbsolute()
+            || referenced.contains(file.toCaseFolded()) || result.contains(file))
+            continue;
+        localFile.bindValue(0, file.toCaseFolded());
+        if (!localFile.exec())
+        {
+            if (errorMessage)
+                *errorMessage = localFile.lastError().text();
+            return {};
+        }
+        if (!localFile.next())
             result.append(file);
+        if (localFile.lastError().isValid())
+        {
+            if (errorMessage)
+                *errorMessage = localFile.lastError().text();
+            return {};
+        }
+        localFile.finish();
     }
     return result;
 }
 
-bool WorkRepository::updateFanart(qint64 workId, const QString &expectedSerial,
-                                  const QString &expectedJson, const QString &updatedJson,
-                                  QString *errorMessage)
+bool WorkRepository::updateFanartImage(qint64 workId, const QString &expectedSerial, qint64 fanartId,
+                                      const QString &expectedUrl, const QString &expectedFile,
+                                      const QString &url, const QString &file, QString *errorMessage)
 {
     QSqlQuery query(m_database);
     query.prepare(QStringLiteral(
-        "UPDATE work SET fanart=? WHERE work_id=? AND IFNULL(is_deleted,0)=0 "
-        "AND serial_number=? AND COALESCE(fanart,'')=?"));
-    query.addBindValue(updatedJson);
+        "UPDATE work_fanart SET url=NULLIF(?,''), local_file=NULLIF(?,'') "
+        "WHERE fanart_id=? AND work_id=? AND COALESCE(url,'')=COALESCE(?,'') "
+        "AND COALESCE(local_file,'')=COALESCE(?,'') AND EXISTS ("
+        "SELECT 1 FROM work WHERE work_id=work_fanart.work_id "
+        "AND serial_number=? AND IFNULL(is_deleted,0)=0)"));
+    query.addBindValue(url);
+    query.addBindValue(file);
+    query.addBindValue(fanartId);
     query.addBindValue(workId);
+    query.addBindValue(expectedUrl);
+    query.addBindValue(expectedFile);
     query.addBindValue(expectedSerial);
-    query.addBindValue(expectedJson.isNull() ? QStringLiteral("") : expectedJson);
     if (!query.exec() || query.numRowsAffected() != 1)
     {
         if (errorMessage)
@@ -1354,6 +1465,22 @@ bool WorkRepository::updateFanart(qint64 workId, const QString &expectedSerial,
 }
 
 bool WorkRepository::updateDetails(const Work &work, QString *errorMessage, bool preserveFanart)
+{
+    Transaction transaction(m_database);
+    if (transaction.isActive())
+    {
+        if (!updateWorkFields(work, errorMessage)
+            || (!preserveFanart && !saveFanart(m_database, work.id, work.fanartJson, errorMessage)))
+            return false;
+        if (transaction.commit())
+            return true;
+    }
+    if (errorMessage)
+        *errorMessage = transaction.errorString();
+    return false;
+}
+
+bool WorkRepository::updateWorkFields(const Work &work, QString *errorMessage)
 {
     if (work.id <= 0)
     {
@@ -1368,7 +1495,7 @@ bool WorkRepository::updateDetails(const Work &work, QString *errorMessage, bool
     query.prepare(QStringLiteral(
         "UPDATE work SET director=?, release_date=?, notes=?, runtime=?, cn_title=?, "
         "cn_story=?, jp_title=?, jp_story=?, image_url=?, video_url=?, maker_id=?, label_id=?, "
-        "series_id=?, fanart=CASE WHEN ? THEN fanart ELSE ? END, "
+        "series_id=?, "
         "zh_tw_title=NULLIF(?,''), zh_tw_story=NULLIF(?,''), "
         "ko_title=NULLIF(?,''), ko_story=NULLIF(?,''), fanza_video_id=NULLIF(?,''), "
         "fanza_dvd_id=NULLIF(?,''), duga_id=NULLIF(?,''), mgs_id=NULLIF(?,'') "
@@ -1386,8 +1513,6 @@ bool WorkRepository::updateDetails(const Work &work, QString *errorMessage, bool
     query.addBindValue(work.makerId.has_value() ? QVariant(*work.makerId) : QVariant());
     query.addBindValue(work.labelId.has_value() ? QVariant(*work.labelId) : QVariant());
     query.addBindValue(work.seriesId.has_value() ? QVariant(*work.seriesId) : QVariant());
-    query.addBindValue(preserveFanart);
-    query.addBindValue(work.fanartJson);
     query.addBindValue(work.traditionalChineseTitle);
     query.addBindValue(work.traditionalChineseStory);
     query.addBindValue(work.koreanTitle);
@@ -1509,7 +1634,8 @@ bool WorkRepository::updateComplete(const Work &work, const QList<qint64> &actre
                 return false;
         }
     }
-    if (!updateDetails(work, errorMessage, preserveFanart))
+    if (!updateWorkFields(work, errorMessage)
+        || (!preserveFanart && !saveFanart(m_database, work.id, work.fanartJson, errorMessage)))
         return false;
     if (rename) {
         if (!execute(QStringLiteral("UPDATE work SET serial_number=? WHERE work_id=?"),

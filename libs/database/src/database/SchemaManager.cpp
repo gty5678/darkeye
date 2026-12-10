@@ -24,6 +24,7 @@ namespace {
 constexpr int kRequiredPublicDbVersion = 3;
 constexpr int kRequiredPrivateDbVersion = 2;
 constexpr char kWorkCoverSourceSchema[] = ":/sql/public/v2-v3/work-cover-source.sql";
+constexpr char kWorkFanartSchema[] = ":/sql/public/v2-v3/work-fanart.sql";
 
 const QStringList kPersonTables{QStringLiteral("actress"), QStringLiteral("actor")};
 constexpr char kAvatarLockColumn[] = "avatar_locked INTEGER NOT NULL DEFAULT 0 CHECK (avatar_locked IN (0, 1))";
@@ -55,10 +56,13 @@ QMap<QString, QStringList> requiredColumns(DatabaseKind kind)
              QStringList{QStringLiteral("work_id"), QStringLiteral("serial_number"),
               QStringLiteral("runtime"), QStringLiteral("notes"),
               QStringLiteral("maker_id"), QStringLiteral("label_id"),
-              QStringLiteral("series_id"), QStringLiteral("fanart"),
+              QStringLiteral("series_id"),
               QStringLiteral("is_deleted")} + workV3Columns()},
             {QStringLiteral("work_cover_source"),
-             {QStringLiteral("work_id"), QStringLiteral("url")}},
+             {QStringLiteral("work_id"), QStringLiteral("url"), QStringLiteral("position")}},
+            {QStringLiteral("work_fanart"),
+             {QStringLiteral("fanart_id"), QStringLiteral("work_id"), QStringLiteral("position"),
+              QStringLiteral("url"), QStringLiteral("local_file")}},
             {QStringLiteral("actress"),
              {QStringLiteral("actress_id"), QStringLiteral("notes"),
               QStringLiteral("need_update"), QStringLiteral("birthplace"), QStringLiteral("avatar_locked")}},
@@ -233,6 +237,7 @@ QStringList SchemaManager::requiredTables(DatabaseKind kind)
             QStringLiteral("work_actor_relation"),
             QStringLiteral("work_actress_relation"),
             QStringLiteral("work_cover_source"),
+            QStringLiteral("work_fanart"),
             QStringLiteral("work_tag_relation"),
         };
     }
@@ -250,7 +255,9 @@ bool SchemaManager::needsWorkV3Upgrade(const SqliteConnection &connection)
     const auto columns = connection.database().record(QStringLiteral("work"));
     const auto coverColumns = connection.database().record(QStringLiteral("work_cover_source"));
     return columns.contains(QStringLiteral("fcover_url"))
-        || coverColumns.isEmpty() || coverColumns.contains(QStringLiteral("source"))
+        || columns.contains(QStringLiteral("fanart"))
+        || !connection.database().tables(QSql::Tables).contains(QStringLiteral("work_fanart"))
+        || !coverColumns.contains(QStringLiteral("position")) || coverColumns.contains(QStringLiteral("source"))
         || std::any_of(workV3Columns().cbegin(), workV3Columns().cend(),
                        [&columns](const QString &column) { return !columns.contains(column); });
 }
@@ -319,6 +326,10 @@ bool SchemaManager::initializeEmptyDatabase(SqliteConnection &connection, Databa
     if (kind == DatabaseKind::Public
         && !SqlScriptRunner::executeResource(connection.database(),
                                               QString::fromLatin1(kWorkCoverSourceSchema), errorMessage))
+        return false;
+    if (kind == DatabaseKind::Public
+        && !SqlScriptRunner::executeResource(connection.database(),
+                                              QString::fromLatin1(kWorkFanartSchema), errorMessage))
         return false;
     if (kind == DatabaseKind::Public
         && !SqlScriptRunner::executeResource(connection.database(),
@@ -403,6 +414,9 @@ bool SchemaManager::migrateToCurrent(SqliteConnection &connection, DatabaseKind 
             if (!dropColumn.exec(QStringLiteral("ALTER TABLE work_cover_source DROP COLUMN source")))
                 return setError(errorMessage, dropColumn.lastError().text());
         }
+        if (!connection.database().record(QStringLiteral("work_cover_source")).contains(QStringLiteral("position"))
+            && !addColumn.exec(QStringLiteral("ALTER TABLE work_cover_source ADD COLUMN position INTEGER NOT NULL DEFAULT 0")))
+            return setError(errorMessage, addColumn.lastError().text());
         if (columns.contains(QStringLiteral("fcover_url"))) {
             QSqlQuery migrateCoverUrls(connection.database());
             if (!migrateCoverUrls.exec(QStringLiteral(
@@ -411,6 +425,18 @@ bool SchemaManager::migrateToCurrent(SqliteConnection &connection, DatabaseKind 
                     "ON CONFLICT(work_id, url) DO NOTHING"))
                 || !migrateCoverUrls.exec(QStringLiteral("ALTER TABLE work DROP COLUMN fcover_url")))
                 return setError(errorMessage, migrateCoverUrls.lastError().text());
+        }
+        if (!SqlScriptRunner::executeResource(connection.database(),
+                                              QString::fromLatin1(kWorkFanartSchema), errorMessage))
+            return false;
+        if (columns.contains(QStringLiteral("fanart"))) {
+            const auto script = SqlScriptRunner::readResource(
+                QStringLiteral(":/sql/public/v2-v3/migrate-work-fanart.sql"), errorMessage);
+            if (!script || !SqlScriptRunner::execute(
+                    connection.database(), script->arg(QStringLiteral("main")), errorMessage))
+                return false;
+            if (!addColumn.exec(QStringLiteral("ALTER TABLE work DROP COLUMN fanart")))
+                return setError(errorMessage, addColumn.lastError().text());
         }
         if (needsTagLanguageUpgrade(connection)
             && !addColumn.exec(QStringLiteral(

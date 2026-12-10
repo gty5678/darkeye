@@ -96,8 +96,9 @@
 
 | 表 | 保存的数据 | 字段 |
 | --- | --- | --- |
-| `work` | 作品元数据。`serial_number` 是唯一番号，`is_deleted` 标记软删除 | `work_id`, `serial_number`, `director`, `runtime`, `notes`, `release_date`, `image_url`, `video_url`, `cn_title`, `jp_title`, `cn_story`, `jp_story`, `maker_id`, `label_id`, `series_id`, `fanart`, `create_time`, `update_time`, `is_deleted`, `javtxt_id`, `on_dan`, `zh_tw_title`, `zh_tw_story`, `ko_title`, `ko_story`, `image2_url`, `fanza_video_id`, `fanza_dvd_id`, `duga_id`, `mgs_id` |
+| `work` | 作品元数据。`serial_number` 是唯一番号，`is_deleted` 标记软删除 | `work_id`, `serial_number`, `director`, `runtime`, `notes`, `release_date`, `image_url`, `video_url`, `cn_title`, `jp_title`, `cn_story`, `jp_story`, `maker_id`, `label_id`, `series_id`, `create_time`, `update_time`, `is_deleted`, `javtxt_id`, `on_dan`, `zh_tw_title`, `zh_tw_story`, `ko_title`, `ko_story`, `image2_url`, `fanza_video_id`, `fanza_dvd_id`, `duga_id`, `mgs_id` |
 | `work_cover_source` | 封面来源网址，以 `work_id` 和 `url` 为联合主键 | `work_id`, `url` |
+| `work_fanart` | 作品剧照的来源网址、本地文件名和展示顺序，每张剧照一条 | `fanart_id`, `work_id`, `position`, `url`, `local_file` |
 | `actor` | 男优资料、备注和头像 | `actor_id`, `birthday`, `height`, `handsome`, `fat`, `notes`, `need_update`, `create_time`, `image_url`, `avatar_locked` |
 | `actor_name` | 男优的主名、别名及多语种写法 | `actor_name_id`, `actor_id`, `name_type`, `cn`, `jp`, `en`, `kana`, `zh_tw`, `ko` |
 | `actress` | 女优资料、备注、图片和来源网址 | `actress_id`, `birthday`, `height`, `bust`, `waist`, `hip`, `cup`, `debut_date`, `notes`, `need_update`, `create_time`, `update_time`, `image_urlA`, `image_urlB`, `minnano_url`, `birthplace`, `avatar_locked` |
@@ -113,7 +114,7 @@
 | `work_tag_relation` | 作品与标签的多对多关联，作品和标签的组合唯一 | `work_tag_id`, `work_id`, `tag_id` |
 | `db_version` | 公共库的结构版本和迁移记录 | `id`, `version`, `applied_at`, `description` |
 
-每部作品可分别关联一个片商、一个厂牌和一个系列，也可关联多个演员、标签和封面来源。演员的多条姓名记录通过 `actor_id` 或 `actress_id` 归属到对应人物。`redirect_actress_name_id` 和 `redirect_tag_id` 分别引用所在表中的另一条记录。`work.fanart` 以 JSON 文本保存剧照条目，条目可包含来源网址 `url` 和本地文件名 `file`。
+每部作品可分别关联一个片商、一个厂牌和一个系列，也可关联多个演员、标签和封面来源。演员的多条姓名记录通过 `actor_id` 或 `actress_id` 归属到对应人物。`redirect_actress_name_id` 和 `redirect_tag_id` 分别引用所在表中的另一条记录。`work_fanart` 通过 `work_id` 关联作品，`local_file` 保存剧照目录下的文件名。
 
 #### 私有库 `private/private.db`（结构版本 2）
 

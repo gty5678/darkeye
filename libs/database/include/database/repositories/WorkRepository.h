@@ -82,8 +82,9 @@ public:
                                                        QString *errorMessage = nullptr) const;
     [[nodiscard]] QStringList unreferencedFanartFiles(const QStringList &files,
                                                        QString *errorMessage = nullptr) const;
-    bool updateFanart(qint64 workId, const QString &expectedSerial, const QString &expectedJson,
-                      const QString &updatedJson, QString *errorMessage = nullptr);
+    bool updateFanartImage(qint64 workId, const QString &expectedSerial, qint64 fanartId,
+                           const QString &expectedUrl, const QString &expectedFile,
+                           const QString &url, const QString &file, QString *errorMessage = nullptr);
     bool updateDetails(const Work &work, QString *errorMessage = nullptr,
                        bool preserveFanart = false);
     bool appendCoverSources(qint64 workId, const QString &expectedSerial, const QStringList &urls,
@@ -98,6 +99,8 @@ public:
                         const QStringList &additionalCoverSourceUrls = {});
 
 private:
+    bool updateWorkFields(const Work &work, QString *errorMessage);
+
     QSqlDatabase m_database;
 };
 

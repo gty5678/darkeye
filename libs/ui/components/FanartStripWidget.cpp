@@ -367,7 +367,7 @@ FanartStripWidget::FanartStripWidget(QString fanartDirectory, QString legacyCove
                 if (succeeded)
                 {
                     const FanartEntry previous = m_entries.at(index);
-                    FanartEntry entry{m_downloadUrl, previous.file, destinationPath};
+                    FanartEntry entry{m_downloadUrl, previous.file, destinationPath, previous.id};
                     if (m_mode == Mode::Display)
                     {
                         entry.file = fanart::storeImage(m_fanartDirectory, m_serial, index + 1,
@@ -691,7 +691,7 @@ bool FanartStripWidget::parseJson(const QString &json, QList<FanartEntry> *entri
         const QJsonObject object = value.toObject();
         const FanartEntry entry{object.value(QStringLiteral("url")).toString().trimmed(),
                                 object.value(QStringLiteral("file")).toString().trimmed(),
-                                {}};
+                                {}, object.value(QStringLiteral("id")).toInteger()};
         if (!entry.url.isEmpty() || !entry.file.isEmpty())
             entries->append(entry);
     }
@@ -708,6 +708,8 @@ QString FanartStripWidget::toJson(const QList<FanartEntry> &entries)
         if (url.isEmpty() && file.isEmpty())
             continue;
         QJsonObject object;
+        if (entry.id > 0)
+            object.insert(QStringLiteral("id"), entry.id);
         object.insert(QStringLiteral("url"), url);
         object.insert(QStringLiteral("file"), file);
         array.append(object);

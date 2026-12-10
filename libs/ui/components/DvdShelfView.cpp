@@ -37,7 +37,6 @@
 #include <QToolButton>
 #include <QJsonArray>
 #include <QJsonDocument>
-#include <QJsonObject>
 #include "darkeye_ui/layouts/FlowLayout.h"
 #include <QTextLayout>
 #include <QFontMetricsF>
@@ -760,9 +759,9 @@ void DvdShelfView::refresh_expanded_work_meta(int virtualIndex)
         FanartStripWidget::sortNumberedEntries(serial, fanartEntries);
         m_fanartStrip->setEntries(fanartEntries);
         m_fanartStrip->setDownloadCommit(serial,
-            [this, workId, serial](int index, const FanartEntry &previous,
+            [this, workId, serial](int, const FanartEntry &previous,
                                    const FanartEntry &updated, QString *error) {
-                return persistFanartPreview(workId, serial, index, previous, updated, error);
+                return persistFanartPreview(workId, serial, previous, updated, error);
             });
     }
     else if (m_fanartStrip != nullptr)
@@ -1112,7 +1111,7 @@ void DvdShelfView::updateFanartGeometry(qreal left, qreal top, qreal width)
     m_fanartContainer->setGeometry(stripLeft, stripTop, stripWidth, stripHeight);
 }
 
-bool DvdShelfView::persistFanartPreview(qint64 workId, const QString &serial, int index,
+bool DvdShelfView::persistFanartPreview(qint64 workId, const QString &serial,
                                         const FanartEntry &previous, const FanartEntry &updated,
                                         QString *error)
 {
@@ -1120,48 +1119,8 @@ bool DvdShelfView::persistFanartPreview(qint64 workId, const QString &serial, in
     if (!connection.open(m_database.databaseName(), false, error))
         return false;
     WorkRepository repository(connection.database());
-    const auto work = repository.findById(workId, error);
-    if (!work)
-    {
-        if (error->isEmpty())
-            *error = QCoreApplication::translate("Darkeye", "剧照已变更，请重新打开作品。");
-        return false;
-    }
-
-    QJsonArray entries = QJsonDocument::fromJson(work->fanartJson.toUtf8()).array();
-    const auto matches = [&previous](const QJsonValue &value) {
-        const QJsonObject entry = value.toObject();
-        return value.isObject() && entry.value(QStringLiteral("url")).toString().trimmed() == previous.url &&
-               entry.value(QStringLiteral("file")).toString().trimmed() == previous.file;
-    };
-    qsizetype target = index;
-    if (target >= entries.size() || !matches(entries.at(target)))
-    {
-        target = -1;
-        for (qsizetype candidate = 0; candidate < entries.size(); ++candidate)
-        {
-            if (!matches(entries.at(candidate)))
-                continue;
-            if (target >= 0)
-            {
-                target = -1;
-                break;
-            }
-            target = candidate;
-        }
-    }
-    if (target < 0)
-    {
-        *error = QCoreApplication::translate("Darkeye", "剧照已变更，请重新打开作品。");
-        return false;
-    }
-
-    QJsonObject entry = entries.at(target).toObject();
-    entry.insert(QStringLiteral("url"), updated.url);
-    entry.insert(QStringLiteral("file"), updated.file);
-    entries.replace(target, entry);
-    const QString json = QString::fromUtf8(QJsonDocument(entries).toJson(QJsonDocument::Compact));
-    if (!repository.updateFanart(workId, serial, work->fanartJson, json, error))
+    if (!repository.updateFanartImage(workId, serial, previous.id, previous.url, previous.file,
+                                      updated.url, updated.file, error))
         return false;
 
     if (!previous.file.isEmpty())

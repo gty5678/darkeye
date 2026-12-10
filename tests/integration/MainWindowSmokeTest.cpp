@@ -5848,6 +5848,41 @@ void MainWindowSmokeTest::editsCoverSourcesAndDownloadsOriginalCover()
     QVERIFY(downloaded);
     QCOMPARE(downloaded->work.fanzaVideoId, QStringLiteral("sample00001"));
     QCOMPARE(downloaded->coverSourceUrls, QStringList({newUrl, previousUrl}));
+
+    const QString lastUrl = QStringLiteral("https://example.invalid/aaa.jpg");
+    sourcesAction->trigger();
+    QTRY_VERIFY(sources->isVisible());
+    input->setText(lastUrl);
+    add->click();
+    sources->close();
+    QVERIFY(save->isEnabled());
+    save->click();
+    QCOMPARE(repository.findDetailsById(*workId)->coverSourceUrls, QStringList({newUrl, previousUrl, lastUrl}));
+
+    QVERIFY(editor.loadWork(*workId));
+    sourcesAction->trigger();
+    QTRY_VERIFY(sources->isVisible());
+    const auto findLastMoveUp = [&] {
+        const auto buttons = sources->findChildren<QPushButton *>(QStringLiteral("WorkCoverSourceMoveUpButton"));
+        for (auto *button : buttons) {
+            if (button->isVisible() && button->parentWidget()->findChild<QLineEdit *>()->text() == lastUrl)
+                return button;
+        }
+        return static_cast<QPushButton *>(nullptr);
+    };
+    QTRY_VERIFY(findLastMoveUp());
+    auto *moveUp = findLastMoveUp();
+    QVERIFY(moveUp && moveUp->isEnabled());
+    QVERIFY(moveUp->mapTo(sources, QPoint()).y() < input->mapTo(sources, QPoint()).y());
+    moveUp->click();
+    QTRY_VERIFY(findLastMoveUp());
+    moveUp = findLastMoveUp();
+    QVERIFY(moveUp && moveUp->isEnabled());
+    moveUp->click();
+    sources->close();
+    QVERIFY(save->isEnabled());
+    save->click();
+    QCOMPARE(repository.findDetailsById(*workId)->coverSourceUrls, QStringList({lastUrl, newUrl, previousUrl}));
 }
 
 void MainWindowSmokeTest::savesAndPreviewsProcessedWorkCover()
@@ -6037,7 +6072,11 @@ void MainWindowSmokeTest::savesAndPreviewsProcessedWorkCover()
     QVERIFY(saved && !saved->image2Url.isEmpty());
     QCOMPARE(saved->imageUrl, work.imageUrl);
     QCOMPARE(saved->chineseTitle, title->toPlainText());
-    QCOMPARE(saved->fanartJson, work.fanartJson);
+    const auto savedFanart = QJsonDocument::fromJson(saved->fanartJson.toUtf8()).array();
+    QCOMPARE(savedFanart.size(), 2);
+    QCOMPARE(savedFanart.at(0).toObject().value(QStringLiteral("file")).toString(), QStringLiteral("still.png"));
+    QCOMPARE(savedFanart.at(1).toObject().value(QStringLiteral("url")).toString(),
+             QStringLiteral("https://example.invalid/unfetched.jpg"));
     const QString customCoverPath = saved->image2Url;
     QCOMPARE(alternatePreview->source(), covers.filePath(customCoverPath));
     QCOMPARE(QImage(covers.filePath(customCoverPath)).size(), QSize(2184, 1468));
@@ -6348,7 +6387,21 @@ void MainWindowSmokeTest::statisticsPagesOpenIndependentlyAndScroll()
     auto *birthplace = qobject_cast<darkeye::ActressBirthplacePage *>(pane->contentWidget(birthplaceRoute));
     QVERIFY(birthplace);
     QCOMPARE(birthplace->windowTitle(), QStringLiteral("出身地分布"));
-    QCOMPARE(birthplace->captureContent()->accessibleName(), birthplace->windowTitle());
+    auto *map = birthplace->captureContent();
+    QCOMPARE(map->accessibleName(), birthplace->windowTitle());
+    const QImage initialMap = map->grab().toImage();
+    QVERIFY(!initialMap.isNull());
+    const QPoint mapCenter = map->rect().center();
+    const auto zoomMapOut = [map, mapCenter] {
+        QWheelEvent wheel(mapCenter, map->mapToGlobal(mapCenter), {}, QPoint(0, -120 * 40),
+                          Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+        QApplication::sendEvent(map, &wheel);
+    };
+    zoomMapOut();
+    const QImage fittedMap = map->grab().toImage();
+    QVERIFY(fittedMap != initialMap);
+    zoomMapOut();
+    QCOMPARE(map->grab().toImage(), fittedMap);
     search->openRequested(birthplaceRoute);
     QCOMPARE(pane->contentWidget(birthplaceRoute), birthplace);
     search->openRequested(favoritesRoute);

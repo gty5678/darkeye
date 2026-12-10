@@ -22,9 +22,6 @@
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QInputDialog>
-#include <QJsonArray>
-#include <QJsonDocument>
-#include <QJsonObject>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
@@ -60,21 +57,7 @@ bool isEmptyForCrawlField(const QVariantMap &values, const QString &field)
         return value.isNull() || value.toInt() <= 0;
     }
     if (field == QStringLiteral("fanart"))
-    {
-        const QString raw = values.value(field).toString().trimmed();
-        if (raw.isEmpty() || raw == QStringLiteral("[]")) return true;
-        QJsonParseError error;
-        const QJsonDocument document = QJsonDocument::fromJson(raw.toUtf8(), &error);
-        if (error.error != QJsonParseError::NoError || !document.isArray() || document.array().isEmpty()) return true;
-        for (const QJsonValue &entry : document.array())
-        {
-            if (!entry.isObject()) continue;
-            const QJsonObject object = entry.toObject();
-            if (!object.value(QStringLiteral("url")).toString().trimmed().isEmpty()
-                || !object.value(QStringLiteral("file")).toString().trimmed().isEmpty()) return false;
-        }
-        return true;
-    }
+        return !values.value(field).toBool();
     return values.value(field).toString().trimmed().isEmpty();
 }
 

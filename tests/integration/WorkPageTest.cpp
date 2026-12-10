@@ -41,6 +41,7 @@
 #include <QGraphicsView>
 #include <QGraphicsSceneHoverEvent>
 #include <QFontMetrics>
+#include <QHelpEvent>
 #include <QHBoxLayout>
 #include <QFile>
 #include <QFileInfo>
@@ -49,6 +50,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QMimeData>
+#include <QMouseEvent>
 #include <QLabel>
 #include <QListWidget>
 #include <QPlainTextEdit>
@@ -112,6 +114,7 @@ class WorkPageTest final : public QObject
     void importsCoverAndRollsBackOnDatabaseFailure();
     void loadingCrLfStoriesDoesNotMarkWorkModified();
     void personSelectionChangesRenderWarningFrame();
+    void personPortraitStaysVisibleWhileMovingWithinTarget();
     void removingPersonKeepsFocusOffOtherRemoveButtons();
     void openWorkEditorPreservesActorRedirectWhenSaving();
     void workCastAndSelectorsUseCurrentLanguage();
@@ -1441,6 +1444,60 @@ void WorkPageTest::personSelectionChangesRenderWarningFrame()
             QVERIFY(!hasOrangeEdges(selected));
         }
     }
+}
+
+void WorkPageTest::personPortraitStaysVisibleWhileMovingWithinTarget()
+{
+    darkeye::PersonTransferSelector selector(QStringLiteral("男优"));
+    selector.setOptions({{1, QStringLiteral("Selected"), {}},
+                         {2, QStringLiteral("First result"), {}},
+                         {3, QStringLiteral("Second result"), {}}});
+    selector.setSelectedIds({1});
+    selector.resize(440, 160);
+    selector.show();
+    QApplication::processEvents();
+
+    auto *portrait = selector.findChild<QWidget *>(QStringLiteral("PersonSelectorPortrait"));
+    QVERIFY(portrait);
+    QVERIFY(portrait->windowFlags().testFlag(Qt::WindowTransparentForInput));
+
+    const auto showPortrait = [](QWidget *target, const QPoint &pos) {
+        QHelpEvent tooltip(QEvent::ToolTip, pos, target->mapToGlobal(pos));
+        QApplication::sendEvent(target, &tooltip);
+    };
+    const auto moveMouse = [](QWidget *target, const QPoint &pos) {
+        QMouseEvent move(QEvent::MouseMove, pos, target->mapToGlobal(pos),
+                         Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+        QApplication::sendEvent(target, &move);
+    };
+
+    const auto lists = selector.findChildren<QListWidget *>();
+    QCOMPARE(lists.size(), 2);
+    auto *selected = lists.constLast();
+    auto *chip = selected->itemWidget(selected->item(0));
+    QVERIFY(chip);
+    const QPoint avatarPos(8, 8);
+    showPortrait(chip, avatarPos);
+    QVERIFY(portrait->isVisible());
+    moveMouse(chip, avatarPos + QPoint(1, 1));
+    QVERIFY(portrait->isVisible());
+    QEvent leave(QEvent::Leave);
+    QApplication::sendEvent(chip, &leave);
+    QVERIFY(portrait->isHidden());
+
+    auto *add = selector.findChild<QPushButton *>(QStringLiteral("PersonPickerAddButton"));
+    QVERIFY(add);
+    add->click();
+    auto *available = lists.constFirst();
+    const QRect first = available->visualItemRect(available->item(0));
+    const QRect second = available->visualItemRect(available->item(1));
+    QVERIFY(first.isValid() && second.isValid());
+    showPortrait(available->viewport(), first.center());
+    QVERIFY(portrait->isVisible());
+    moveMouse(available->viewport(), first.center() + QPoint(1, 1));
+    QVERIFY(portrait->isVisible());
+    moveMouse(available->viewport(), second.center());
+    QVERIFY(portrait->isHidden());
 }
 
 void WorkPageTest::removingPersonKeepsFocusOffOtherRemoveButtons()

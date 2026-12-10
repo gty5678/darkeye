@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Export selected people and their local avatars for new Darkeye public libraries.
 
-Edit the Japanese name lists below, run this script, then rebuild Darkeye.
-The default output directory is bundled with the application.
+Edit the Japanese name lists below and run this script to write config/people-seed.
+Packaging copies this directory into the application bundle.
 """
 
 from __future__ import annotations
@@ -130,7 +130,7 @@ ACTOR_JP_NAMES = [
     "吉村文孝",
 ]
 
-DEFAULT_OUTPUT = REPOSITORY_ROOT / "resources" / "people-seed"
+DEFAULT_OUTPUT = REPOSITORY_ROOT / "config" / "people-seed"
 SQL_NAME = "Init-people.sql"
 IMAGE_NAME = re.compile(r"seed-[0-9a-f]{64}\.[a-z0-9]{1,8}")
 NAME_COLUMNS = ("name_type", "cn", "jp", "en", "kana", "zh_tw", "ko")
@@ -242,7 +242,8 @@ def publish(staging: Path, output: Path) -> int:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, default=DEFAULT_SOURCE, help="Source public.db")
-    parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT, help="Seed output directory")
+    parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT,
+                        help="Seed output directory (default: config/people-seed)")
     parser.add_argument("--actress-images", type=Path, help="Override source actressimages directory")
     parser.add_argument("--actor-images", type=Path, help="Override source actorimages directory")
     args = parser.parse_args()

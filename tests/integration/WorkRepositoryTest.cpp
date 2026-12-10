@@ -6,6 +6,9 @@
 #include "database/Transaction.h"
 
 #include <QDir>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QSqlQuery>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -21,6 +24,7 @@ private slots:
     void searchesAndUpdatesWorkDetails();
     void renamesWorkAndPreservesPrivateLinksThroughDeletion();
     void keepsFanartWhileAnotherWorkReferencesIt();
+    void updatesFanartByIdAfterReordering();
     void filtersRelationsAndPaginates();
     void filtersWorksWithLocalVideo();
     void tagOptionsKeepPythonColorOrder();
@@ -49,6 +53,48 @@ void WorkRepositoryTest::keepsFanartWhileAnotherWorkReferencesIt()
     QVERIFY(files.isEmpty());
     QVERIFY(works.permanentlyRemoveDeletedMany({*second}, nullptr, &error, &files));
     QCOMPARE(files, QStringList{QStringLiteral("shared.jpg")});
+}
+
+void WorkRepositoryTest::updatesFanartByIdAfterReordering()
+{
+    QTemporaryDir directory;
+    darkeye::SqliteConnection connection;
+    QString error;
+    QVERIFY(connection.open(directory.filePath(QStringLiteral("public.db")), false, &error));
+    QVERIFY(darkeye::SchemaManager::initializeEmptyDatabase(
+        connection, darkeye::DatabaseKind::Public, &error));
+    darkeye::WorkRepository works(connection.database());
+    darkeye::Work work;
+    work.serialNumber = QStringLiteral("FANART-003");
+    const auto url = QStringLiteral("https://invalid.example/shared.jpg");
+    work.fanartJson = QStringLiteral(R"([{"url":"%1"},{"url":"%1"}])").arg(url);
+    const auto workId = works.insertComplete(work, {}, {}, {}, &error);
+    QVERIFY2(workId, qPrintable(error));
+    const auto saved = works.findById(*workId, &error);
+    QVERIFY2(saved, qPrintable(error));
+    const auto entries = QJsonDocument::fromJson(saved->fanartJson.toUtf8()).array();
+    QCOMPARE(entries.size(), 2);
+    const qint64 firstId = entries.at(0).toObject().value(QStringLiteral("id")).toInteger();
+    const qint64 secondId = entries.at(1).toObject().value(QStringLiteral("id")).toInteger();
+    QVERIFY(firstId > 0 && secondId > 0 && firstId != secondId);
+
+    work = *saved;
+    work.fanartJson = QString::fromUtf8(
+        QJsonDocument(QJsonArray{entries.at(1), entries.at(0)}).toJson(QJsonDocument::Compact));
+    QVERIFY2(works.updateDetails(work, &error), qPrintable(error));
+    QVERIFY2(works.updateFanartImage(*workId, work.serialNumber, firstId, url, {}, url,
+                                    QStringLiteral("downloaded.jpg"), &error), qPrintable(error));
+    QVERIFY(!works.updateFanartImage(*workId, work.serialNumber, firstId, url, {}, url,
+                                     QStringLiteral("stale.jpg"), &error));
+    const auto reloaded = works.findById(*workId);
+    QVERIFY(reloaded);
+    const auto reordered = QJsonDocument::fromJson(reloaded->fanartJson.toUtf8()).array();
+    QCOMPARE(reordered.size(), 2);
+    QCOMPARE(reordered.at(0).toObject().value(QStringLiteral("id")).toInteger(), secondId);
+    QVERIFY(reordered.at(0).toObject().value(QStringLiteral("file")).toString().isEmpty());
+    QCOMPARE(reordered.at(1).toObject().value(QStringLiteral("id")).toInteger(), firstId);
+    QCOMPARE(reordered.at(1).toObject().value(QStringLiteral("file")).toString(),
+             QStringLiteral("downloaded.jpg"));
 }
 
 void WorkRepositoryTest::renamesWorkAndPreservesPrivateLinksThroughDeletion()

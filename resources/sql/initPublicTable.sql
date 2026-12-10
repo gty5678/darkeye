@@ -3,7 +3,7 @@
 --作品添加runtime时长字段，单位是分钟
 --女优添加notes字段
 --男优添加notes字段
---修改work story的字段为notes,添加label_id字段,maker_id字段，series_id字段,fanart字段
+--修改work story的字段为notes,添加label_id字段,maker_id字段，series_id字段
 --label添加aliases字段
 
 
@@ -134,7 +134,6 @@ CREATE TABLE IF NOT EXISTS "work" (--公有作品表新的表
 	maker_id INTEGER,                  --制作商id
 	label_id INTEGER,                  --厂牌id
 	series_id INTEGER,                  --系列id
-	fanart TEXT,                        --json格式，存储其他的图片，主要是兼容nfo,[{"url":"htpps://xxx.jpg","file":"xxx.jpg"},{"url":"htpps://xxx.jpg","file":"xxx.jpg"}]
 	create_time TEXT DEFAULT (datetime('now', 'localtime')), --创建时间
     update_time TEXT DEFAULT (datetime('now', 'localtime')), --更新时间
 	is_deleted INTEGER DEFAULT 0,       --是否删除，0代表未删除，1代表删除

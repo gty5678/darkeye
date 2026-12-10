@@ -11,6 +11,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSqlQuery>
+#include <QTemporaryDir>
 #include <QtTest>
 
 class DatabaseFixtureTest final : public QObject
@@ -53,10 +54,14 @@ void DatabaseFixtureTest::emptyAndHistoricalFixturesHaveExpectedVersions()
 void DatabaseFixtureTest::typicalFixturesMatchGoldenQueries()
 {
     QString errorMessage;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString publicPath = directory.filePath(QStringLiteral("public.db"));
+    QVERIFY(QFile::copy(fixturePath(QStringLiteral("public-typical-v2.db")), publicPath));
     darkeye::SqliteConnection publicConnection;
-    QVERIFY2(publicConnection.open(fixturePath(QStringLiteral("public-typical-v2.db")),
-                                   true, &errorMessage),
-             qPrintable(errorMessage));
+    QVERIFY2(publicConnection.open(publicPath, false, &errorMessage), qPrintable(errorMessage));
+    QVERIFY2(darkeye::SchemaManager::migrateToCurrent(
+                 publicConnection, darkeye::DatabaseKind::Public, &errorMessage), qPrintable(errorMessage));
     darkeye::WorkRepository works(publicConnection.database());
     const auto work = works.findById(1, &errorMessage);
     QVERIFY2(work.has_value(), qPrintable(errorMessage));

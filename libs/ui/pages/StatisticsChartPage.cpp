@@ -31,6 +31,7 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
+#include <QResizeEvent>
 #include <QSet>
 #include <QSignalBlocker>
 #include <QToolTip>
@@ -261,7 +262,7 @@ public:
             .arg(locale.toString(mapped), locale.toString(birthplaces.size()),
                  locale.toString(missing), locale.toString(unassigned));
         setAccessibleDescription(m_description + QStringLiteral(" · ") + m_birthplaceSummary);
-        showChart(Type::BirthplaceMap, 450);
+        showChart(Type::BirthplaceMap);
     }
 
 protected:
@@ -307,9 +308,9 @@ protected:
             return;
         }
         auto &view = m_mapView;
-        const qreal zoom = qBound<qreal>(1, view.zoom * std::pow(1.25, steps), 16);
+        const qreal zoom = qBound(minimumMapZoom(), view.zoom * std::pow(1.25, steps), qreal(16));
         const QPointF anchor = event->position() - mapViewport().center();
-        view.offset = zoom <= 1 ? QPointF{} : anchor + (view.offset - anchor) * (zoom / view.zoom);
+        view.offset = anchor + (view.offset - anchor) * (zoom / view.zoom);
         view.zoom = zoom;
         constrainMapView();
         QToolTip::hideText();
@@ -337,14 +338,11 @@ protected:
         const QPointF delta = event->position() - pan.position;
         if (pan.dragging || delta.manhattanLength() >= QApplication::startDragDistance()) {
             pan.dragging = true;
-            auto &view = m_mapView;
-            if (view.zoom > 1) {
-                setCursor(Qt::ClosedHandCursor);
-                view.offset = pan.offset + delta;
-                constrainMapView();
-                QToolTip::hideText();
-                update();
-            }
+            setCursor(Qt::ClosedHandCursor);
+            m_mapView.offset = pan.offset + delta;
+            constrainMapView();
+            QToolTip::hideText();
+            update();
         }
         event->accept();
     }
@@ -391,6 +389,15 @@ protected:
         case Type::Line: paintLine(p); break;
         case Type::BirthplaceMap: paintBirthplaceMap(p); break;
         case Type::Message: break;
+        }
+    }
+
+    void resizeEvent(QResizeEvent *event) override
+    {
+        QWidget::resizeEvent(event);
+        if (m_type == Type::BirthplaceMap && !event->size().isEmpty()) {
+            m_mapView.zoom = qMax(m_mapView.zoom, minimumMapZoom());
+            constrainMapView();
         }
     }
 
@@ -476,7 +483,7 @@ private:
 
     QRectF mapViewport() const
     {
-        return QRectF(rect()).adjusted(20, 12, -20, -90);
+        return QRectF(rect());
     }
 
     bool isInsideMap(const QPointF &point) const
@@ -484,12 +491,26 @@ private:
         return m_type == Type::BirthplaceMap && mapViewport().contains(point);
     }
 
+    qreal mapCoverScale() const
+    {
+        const auto viewport = mapViewport();
+        return qMax(viewport.width() / m_mapBounds.width(), viewport.height() / m_mapBounds.height());
+    }
+
+    qreal minimumMapZoom() const
+    {
+        const auto viewport = mapViewport();
+        const qreal inset = std::min({qreal(8), viewport.width() / 4, viewport.height() / 4});
+        const qreal fitScale = qMin((viewport.width() - 2 * inset) / m_mapBounds.width(),
+                                    (viewport.height() - 2 * inset) / m_mapBounds.height());
+        return fitScale / mapCoverScale();
+    }
+
     QTransform mapTransform(const QPointF &offset) const
     {
         const auto viewport = mapViewport();
         const auto center = viewport.center() + offset;
-        const qreal scale = qMin(viewport.width() / m_mapBounds.width(),
-                                 viewport.height() / m_mapBounds.height()) * m_mapView.zoom;
+        const qreal scale = mapCoverScale() * m_mapView.zoom;
         QTransform transform;
         transform.translate(center.x(), center.y());
         transform.scale(scale, scale);
@@ -501,12 +522,11 @@ private:
     {
         const auto viewport = mapViewport();
         const auto bounds = mapTransform({}).mapRect(m_mapBounds);
-        const qreal margin = std::min({qreal(20), viewport.width() / 4, viewport.height() / 4});
+        const qreal horizontalTravel = qMax<qreal>(0, (bounds.width() - viewport.width()) / 2);
+        const qreal verticalTravel = qMax<qreal>(0, (bounds.height() - viewport.height()) / 2);
         auto &offset = m_mapView.offset;
-        offset.setX(qBound(viewport.left() + margin - bounds.right(), offset.x(),
-                           viewport.right() - margin - bounds.left()));
-        offset.setY(qBound(viewport.top() + margin - bounds.bottom(), offset.y(),
-                           viewport.bottom() - margin - bounds.top()));
+        offset.setX(qBound(-horizontalTravel, offset.x(), horizontalTravel));
+        offset.setY(qBound(-verticalTravel, offset.y(), verticalTravel));
     }
 
     const Prefecture *prefectureAt(const QPointF &point) const
@@ -570,7 +590,7 @@ private:
         };
         p.setPen(QPen(QColor(tokens.text), .55));
         p.save();
-        p.setClipRect(mapViewport());
+        p.setClipPath(chamferPath(mapViewport().adjusted(1, 1, -1, -1)));
         const auto transform = mapTransform(m_mapView.offset);
         for (const auto &prefecture : m_prefectures) {
             p.setBrush(colorFor(prefecture.actressIds.size()));
@@ -578,23 +598,48 @@ private:
         }
         p.restore();
 
-        const QLocale locale;
+        constexpr int inset = 12;
+        constexpr int padding = 10;
+        constexpr int rowGap = 6;
+        const QFontMetrics metrics = p.fontMetrics();
+        const QString attribution = QStringLiteral("© MLIT N03 (2026) · CC BY 4.0");
+        const QString maximumLabel = QCoreApplication::translate("Darkeye", "%1 人")
+                                         .arg(QLocale().toString(m_largestPrefecture));
+        const int legendWidth = m_largestPrefecture > 0
+            ? 129 + metrics.horizontalAdvance(maximumLabel) : 30;
+        const int textWidth = qMax(1, qMin(width() - 2 * (inset + padding),
+            std::max({legendWidth, metrics.horizontalAdvance(m_birthplaceSummary),
+                      metrics.horizontalAdvance(attribution)})));
+        const int summaryHeight = metrics.boundingRect(QRect(0, 0, textWidth, 0),
+            Qt::TextWordWrap, m_birthplaceSummary).height();
+        const int legendHeight = qMax(12, metrics.height());
+        const int panelHeight = 2 * padding + legendHeight + summaryHeight + metrics.height() + 2 * rowGap;
+        const QRect panel(inset, height() - inset - panelHeight, textWidth + 2 * padding, panelHeight);
+        QColor panelBackground(tokens.background);
+        panelBackground.setAlphaF(.94);
+        p.setPen(QColor(tokens.border));
+        p.setBrush(panelBackground);
+        p.drawPath(chamferPath(QRectF(panel)));
+
+        const int x = panel.left() + padding;
+        const int legendTop = panel.top() + padding;
+        const int legendY = legendTop + (legendHeight - 12) / 2;
         p.setPen(secondaryTextColor());
-        const int legendY = height() - 72;
-        p.drawText(20, legendY + 10, QStringLiteral("0"));
-        p.fillRect(QRect(34, legendY, 16, 12), colorFor(0));
+        p.drawText(QRect(x, legendTop, 14, legendHeight), Qt::AlignVCenter, QStringLiteral("0"));
+        p.fillRect(QRect(x + 14, legendY, 16, 12), colorFor(0));
         if (m_largestPrefecture > 0) {
             for (int i = 1; i <= 5; ++i) {
                 const qreal fraction = i / 5.0;
-                p.fillRect(QRect(45 + i * 16, legendY, 16, 12),
+                p.fillRect(QRect(x + 25 + i * 16, legendY, 16, 12),
                            colorFor(m_largestPrefecture * fraction * fraction));
             }
-            p.drawText(149, legendY + 10, QCoreApplication::translate("Darkeye", "%1 人")
-                           .arg(locale.toString(m_largestPrefecture)));
+            p.drawText(QRect(x + 129, legendTop, qMax(0, textWidth - 129), legendHeight),
+                       Qt::AlignVCenter, maximumLabel);
         }
-        p.drawText(QRect(20, height() - 55, width() - 40, 32),
-                   Qt::AlignLeft | Qt::AlignVCenter | Qt::TextWordWrap, m_birthplaceSummary);
-        p.drawText(20, height() - 13, QStringLiteral("© MLIT N03 (2026) · CC BY 4.0"));
+        const int summaryTop = legendTop + legendHeight + rowGap;
+        p.drawText(QRect(x, summaryTop, textWidth, summaryHeight), Qt::TextWordWrap, m_birthplaceSummary);
+        p.drawText(QRect(x, summaryTop + summaryHeight + rowGap, textWidth, metrics.height()),
+                   Qt::AlignVCenter, attribution);
     }
 
     ThemeService &m_themes;
@@ -1348,11 +1393,10 @@ ActressBirthplacePage::ActressBirthplacePage(QSqlDatabase publicDatabase, ThemeS
 
 void ActressBirthplacePage::lazyLoad()
 {
-    auto *content = addPageScrollArea(this);
-    auto *layout = new QVBoxLayout(content);
+    auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
-    m_chart = new StatisticsChart(m_themeService, content);
-    layout->addWidget(m_chart, 1);
+    m_chart = new StatisticsChart(m_themeService, this);
+    layout->addWidget(m_chart);
     refresh();
 }
 
@@ -1368,6 +1412,7 @@ void ActressBirthplacePage::refresh()
         canvas->birthplaceMap(birthplaces, m_publicDatabase);
     else
         canvas->message(QCoreApplication::translate("Darkeye", "图表数据加载失败"));
+    canvas->setMinimumSize(0, 0);
 }
 
 QWidget *ActressBirthplacePage::captureContent()

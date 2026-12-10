@@ -4,6 +4,7 @@
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QBuffer>
+#include <QFile>
 #include <QScopeGuard>
 #include <QSettings>
 #include <QTimer>
@@ -44,6 +45,7 @@ private slots:
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, m_settingsDir.path());
         QSettings::setPath(QSettings::IniFormat, QSettings::SystemScope, m_settingsDir.path());
+        QVERIFY(qputenv("DARKEYE_DATA_DIR", QFile::encodeName(m_settingsDir.path())));
     }
 
     void fitOriginalToCanvas_data() {
@@ -1003,6 +1005,58 @@ private slots:
             if (button->text() == QStringLiteral("应用到当前条目")) apply = button;
         QVERIFY(apply); apply->click(); QCOMPARE(spy.count(),1);
         QCOMPARE(qvariant_cast<QImage>(spy.first().first()), renderCover(d));
+    }
+
+    void upscaleSettingsUseDataDirectoryIni()
+    {
+        QTemporaryDir dataDirectory;
+        QVERIFY(dataDirectory.isValid());
+        const auto previousDirectory = qgetenv("DARKEYE_DATA_DIR");
+        const auto previousUrl = qgetenv("DARKEYE_SR_URL");
+        const auto restoreEnvironment = qScopeGuard([&] {
+            qputenv("DARKEYE_DATA_DIR", previousDirectory);
+            if (previousUrl.isNull())
+                qunsetenv("DARKEYE_SR_URL");
+            else
+                qputenv("DARKEYE_SR_URL", previousUrl);
+        });
+        QVERIFY(qputenv("DARKEYE_DATA_DIR", QFile::encodeName(dataDirectory.path())));
+        qunsetenv("DARKEYE_SR_URL");
+
+        const auto urlKey = QStringLiteral("coverMaker/srUrl");
+        const auto timeoutKey = QStringLiteral("coverMaker/srResponseTimeoutSeconds");
+        const auto executableKey = QStringLiteral("coverMaker/srExecutable");
+        const auto autoStartKey = QStringLiteral("coverMaker/srAutoStart");
+        const auto oldUrl = QStringLiteral("http://192.168.0.10:8443/v1/upscale");
+        QSettings legacy;
+        legacy.setValue(urlKey, oldUrl);
+        legacy.setValue(timeoutKey, 90);
+        legacy.setValue(executableKey, QStringLiteral("old-srkit"));
+        legacy.setValue(autoStartKey, true);
+
+        QCOMPARE(UpscaleClient::configuredUrl(), QStringLiteral("http://127.0.0.1:8443/v1/upscale"));
+        QCOMPARE(UpscaleClient::responseTimeoutSeconds(), 120);
+        QVERIFY(UpscaleService::executable().isEmpty());
+        QVERIFY(!UpscaleService::autoStart());
+
+        const auto url = QStringLiteral("http://127.0.0.1:8444/v1/upscale");
+        const auto executable = QStringLiteral("srkit");
+        QSettings ini(dataDirectory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+        ini.setValue(urlKey, url);
+        QCOMPARE(UpscaleClient::configuredUrl(), url);
+
+        UpscaleClient::setConfiguredUrl(oldUrl);
+        UpscaleClient::setResponseTimeoutSeconds(45);
+        UpscaleService::setExecutable(executable);
+        UpscaleService::setAutoStart(true);
+        ini.sync();
+        QCOMPARE(ini.value(urlKey).toString(), oldUrl);
+        QCOMPARE(ini.value(timeoutKey).toInt(), 45);
+        QCOMPARE(ini.value(executableKey).toString(), executable);
+        QCOMPARE(ini.value(autoStartKey).toBool(), true);
+        QCOMPARE(UpscaleClient::responseTimeoutSeconds(), 45);
+        QCOMPARE(UpscaleService::executable(), executable);
+        QVERIFY(UpscaleService::autoStart());
     }
 };
 QTEST_MAIN(CoverMakerTest)

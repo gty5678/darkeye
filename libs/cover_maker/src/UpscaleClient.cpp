@@ -1,5 +1,6 @@
 #include "cover_maker/UpscaleClient.h"
 #include "UpscaleRequest.h"
+#include "UpscaleSettings.h"
 #include <QBuffer>
 #include <QHostAddress>
 #include <QHttpMultiPart>
@@ -12,7 +13,6 @@
 #include <QSslCertificate>
 #include <QSslConfiguration>
 #include <QFile>
-#include <QSettings>
 #include <QUrlQuery>
 #include <algorithm>
 #include <optional>
@@ -29,27 +29,27 @@ std::optional<QString> sessionUrl;
 QString UpscaleClient::configuredUrl()
 {
     return sessionUrl ? *sessionUrl
-        : qEnvironmentVariable("DARKEYE_SR_URL", QSettings().value(
-            urlSetting, QStringLiteral("http://127.0.0.0:8443/v1/upscale")).toString());
+        : qEnvironmentVariable("DARKEYE_SR_URL", upscaleSettings().value(
+            urlSetting, QStringLiteral("http://127.0.0.1:8443/v1/upscale")).toString());
 }
 
 void UpscaleClient::setConfiguredUrl(const QString &url)
 {
     sessionUrl = url;
-    QSettings().setValue(urlSetting, url);
+    upscaleSettings().setValue(urlSetting, url);
 }
 
 int UpscaleClient::responseTimeoutSeconds()
 {
-    const int seconds = QSettings().value(responseTimeoutSetting).toInt();
+    const int seconds = upscaleSettings().value(responseTimeoutSetting).toInt();
     return seconds >= minResponseTimeoutSeconds && seconds <= maxResponseTimeoutSeconds
         ? seconds : defaultResponseTimeoutSeconds;
 }
 
 void UpscaleClient::setResponseTimeoutSeconds(int seconds)
 {
-    QSettings().setValue(responseTimeoutSetting,
-                         std::clamp(seconds, minResponseTimeoutSeconds, maxResponseTimeoutSeconds));
+    upscaleSettings().setValue(responseTimeoutSetting,
+                               std::clamp(seconds, minResponseTimeoutSeconds, maxResponseTimeoutSeconds));
 }
 
 QNetworkRequest upscaleRequest(const QUrl &url, int timeout)

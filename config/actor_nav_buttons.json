@@ -1,0 +1,18 @@
+[
+    {
+        "description": "按男优日文名搜索",
+        "name": "Google 搜索",
+        "quote": [
+            "jp_name"
+        ],
+        "url": "https://www.google.com/search?q={jp_name}"
+    },
+    {
+        "description": "按男优日文名搜索",
+        "name": "livedoor.jp",
+        "quote": [
+            "jp_name"
+        ],
+        "url": "http://blog.livedoor.jp/donzun-actors/search?q={jp_name}"
+    }
+]

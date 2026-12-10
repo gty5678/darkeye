@@ -1,0 +1,105 @@
+[
+  {
+    "name": "javlibrary",
+    "url": "https://www.javlibrary.com/cn/vl_searchbyid.php?keyword={serial}",
+    "description": "获得封面"
+  },
+  {
+    "name": "javdb",
+    "url": "https://javdb.com/search?q={serial}",
+    "description": "获得一般信息"
+  },
+  {
+    "name": "javtxt",
+    "url": "https://javtxt.com/search?type=id&q={serial}",
+    "description": "获得故事与标题，但是没有封面"
+  },
+  {
+    "name": "avdanyuwiki",
+    "url": "https://avdanyuwiki.com/?s={serial}",
+    "serial_transform": "fanza",
+    "description": "作品男优信息"
+  },
+  {
+    "name": "fanza大图封面",
+    "url": "https://awsimgsrc.dmm.co.jp/pics_dig/digital/video/{serial}/{serial}pl.jpg",
+    "serial_transform": "fanza",
+    "description": "fanza大图封面可能链接"
+  },
+  {
+    "name": "fanza",
+    "url": "https://www.dmm.co.jp/search/=/searchstr={serial}/limit=30/sort=rankprofile",
+    "serial_transform": "fanza",
+    "description": "fanza售卖网站，非日本本土，需日本vpn且特殊插件才能访问"
+  },
+  {
+    "name": "avwikidb",
+    "url": "https://avwikidb.com/search/?q={serial}",
+    "description": "这个似乎是fanza的复制站，而且更全"
+  },
+  {
+    "name": "avbase",
+    "url": "https://www.avbase.net/works?q={serial}",
+    "description": "avbase"
+  },
+  {
+    "name": "missav",
+    "url": "https://missav.ai/cn/search/{serial}",
+    "description": "在线观看网站"
+  },
+  {
+    "name": "prestige",
+    "url": "https://www.prestige-av.com/",
+    "description": "prestige网站，非日本本土，需日本vpn且特殊插件才能访问"
+  },
+  {
+    "name": "MGS",
+    "url": "https://www.mgstage.com/search/cSearch.php?search_word={serial}&x=0&y=0&search_shop_id=&type=top",
+    "description": "mgs素人网站，非日本本土，需日本vpn且特殊插件才能访问"
+  },
+    {
+    "name": "duga",
+    "url": "https://duga.jp/search/=/q={serial}/",
+    "description": "duga日本成人网站"
+  },
+  {
+    "name": "金鸡儿奖",
+    "url": "https://jinjier.art/",
+    "description": "金鸡儿奖网站，挺有意思的"
+  },
+  {
+    "name": "平假名",
+    "url": "https://zh.wikipedia.org/wiki/%E5%B9%B3%E5%81%87%E5%90%8D",
+    "description": "平假名"
+  },
+  {
+    "name": "片假名",
+    "url": "https://zh.wikipedia.org/wiki/%E7%89%87%E5%81%87%E5%90%8D",
+    "description": "片假名"
+  },
+  {
+    "name": "AV女優大辞典wiki",
+    "url": "https://av-help.memo.wiki/",
+    "description": "AV女優大辞典wiki"
+  },
+  {
+    "name": "avwiki",
+    "url": "https://av-wiki.net/?s={serial}",
+    "description": "avwiki，这个查作品是跳到fanza"
+  },
+  {
+    "name": "素人女优wiki",
+    "url": "https://shiroutowiki.work/?s={serial}",
+    "description": "素人女优wiki，这网站查不到正规的"
+  },
+  {
+    "name": "未知网站",
+    "url": "https://www.xb1.com/forums-75-1.html",
+    "description": "未知网站"
+  },
+  {
+    "name": "香港javrate",
+    "url": "https://hongkong.javrate.com/",
+    "description": "香港javrate"
+  }
+]

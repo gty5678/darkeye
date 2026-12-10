@@ -1,6 +1,7 @@
 #include "cover_maker/UpscaleService.h"
 #include "cover_maker/UpscaleClient.h"
 #include "UpscaleRequest.h"
+#include "UpscaleSettings.h"
 
 #include <QCoreApplication>
 #include <QFileInfo>
@@ -9,7 +10,6 @@
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QPointer>
-#include <QSettings>
 #include <QTimer>
 #ifdef Q_OS_WIN
 #include <qt_windows.h>
@@ -74,10 +74,10 @@ UpscaleService::~UpscaleService()
     stop();
 }
 
-QString UpscaleService::executable() { return QSettings().value(executableKey).toString(); }
-void UpscaleService::setExecutable(const QString &path) { QSettings().setValue(executableKey, path); }
-bool UpscaleService::autoStart() { return QSettings().value(autoStartKey, false).toBool(); }
-void UpscaleService::setAutoStart(bool enabled) { QSettings().setValue(autoStartKey, enabled); }
+QString UpscaleService::executable() { return upscaleSettings().value(executableKey).toString(); }
+void UpscaleService::setExecutable(const QString &path) { upscaleSettings().setValue(executableKey, path); }
+bool UpscaleService::autoStart() { return upscaleSettings().value(autoStartKey, false).toBool(); }
+void UpscaleService::setAutoStart(bool enabled) { upscaleSettings().setValue(autoStartKey, enabled); }
 
 bool UpscaleService::managesProcess() const
 {

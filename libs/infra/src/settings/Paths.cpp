@@ -32,27 +32,36 @@ QString absoluteOverride(const QString &path)
     return path.isEmpty() ? QString{} : QDir(path).absolutePath();
 }
 
-bool createNavigationExampleIfMissing(const QString &filePath, const QJsonObject &example,
-                                      QString *errorMessage)
+bool initializeNavigationIfMissing(const QDir &configDirectory, const QString &filePath,
+                                   const QJsonObject &example, QString *errorMessage)
 {
     if (QFileInfo::exists(filePath)) return true;
 
-    QFile file(filePath);
-    if (!file.open(QIODevice::WriteOnly | QIODevice::NewOnly))
-    {
-        if (errorMessage != nullptr)
-            *errorMessage = QStringLiteral("无法创建导航配置文件：%1").arg(filePath);
-        return false;
+    QByteArray bytes;
+    QFile source(configDirectory.filePath(QFileInfo(filePath).fileName()));
+    if (source.exists()) {
+        if (source.open(QIODevice::ReadOnly)) bytes = source.readAll();
+        if (!source.isOpen() || source.error() != QFile::NoError) {
+            if (errorMessage != nullptr)
+                *errorMessage = QStringLiteral("无法读取导航配置模板：%1").arg(source.fileName());
+            return false;
+        }
+    } else {
+        bytes = QJsonDocument(QJsonArray{example}).toJson(QJsonDocument::Indented);
     }
 
-    const QJsonDocument document(QJsonArray{example});
-    if (file.write(document.toJson(QJsonDocument::Indented)) < 0)
-    {
-        if (errorMessage != nullptr)
-            *errorMessage = QStringLiteral("无法写入导航配置文件：%1").arg(filePath);
-        return false;
+    QTemporaryFile staged(filePath + QStringLiteral(".initializing-XXXXXX"));
+    if (staged.open() && staged.write(bytes) == bytes.size() && staged.flush()) {
+        staged.close();
+        if (staged.rename(filePath)) {
+            staged.setAutoRemove(false);
+            return true;
+        }
+        if (QFileInfo::exists(filePath)) return true;
     }
-    return true;
+    if (errorMessage != nullptr)
+        *errorMessage = QStringLiteral("无法创建导航配置文件：%1").arg(filePath);
+    return false;
 }
 
 // Stage a complete initial tree before making it visible to the application.
@@ -320,16 +329,17 @@ bool Paths::ensureRuntimeDirectories(QString *errorMessage) const
         }
     }
 
-    // 首次运行时提供可直接使用、也便于用户照着扩展的外部导航样例。已有文件始终保留。
-    if (!createNavigationExampleIfMissing(
-            crawlerNavButtonsFile(),
+    // 优先使用随包模板，缺少模板时生成默认配置。
+    const QDir bundledConfig(configDirectory());
+    if (!initializeNavigationIfMissing(
+            bundledConfig, crawlerNavButtonsFile(),
             {{QStringLiteral("name"), QStringLiteral("Google 搜索")},
              {QStringLiteral("url"), QStringLiteral("https://www.google.com/search?q={serial}")},
              {QStringLiteral("description"), QStringLiteral("按作品番号搜索")}}, errorMessage))
         return false;
-    const auto createPersonNavigation = [errorMessage](const QString &path, const QString &description) {
-        return createNavigationExampleIfMissing(
-            path,
+    const auto createPersonNavigation = [&bundledConfig, errorMessage](const QString &path, const QString &description) {
+        return initializeNavigationIfMissing(
+            bundledConfig, path,
             {{QStringLiteral("name"), QStringLiteral("Google 搜索")},
              {QStringLiteral("url"), QStringLiteral("https://www.google.com/search?q={jp_name}")},
              {QStringLiteral("quote"), QJsonArray{QStringLiteral("jp_name")}},

@@ -30,6 +30,7 @@ private slots:
     void migratesLegacyPathsAndResolvesNewRelativePaths();
     void rejectsUnusableDataDirectory();
     void createsEveryRuntimeDirectory();
+    void initializesNavigationFromBundledTemplates();
     void initializesMissingSettingsFile();
     void honorsLegacyRelativeAndAbsoluteDatabasePaths();
     void readsAndWritesTypedSettings();
@@ -442,6 +443,58 @@ void AppPathsTest::createsEveryRuntimeDirectory()
     QVERIFY(paths.ensureRuntimeDirectories());
     QVERIFY(customFile.open(QIODevice::ReadOnly));
     QCOMPARE(customFile.readAll(), QByteArray("[]"));
+}
+
+void AppPathsTest::initializesNavigationFromBundledTemplates()
+{
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    const darkeye::settings::Paths paths(root.filePath(QStringLiteral("Darkeye.app/Contents/MacOS")),
+                                         root.filePath(QStringLiteral("data")));
+    const QDir config(paths.configDirectory());
+    QVERIFY(QDir().mkpath(config.path()));
+    const QStringList destinations = {paths.crawlerNavButtonsFile(), paths.actressNavButtonsFile(),
+                                      paths.actorNavButtonsFile()};
+    for (const QString &destination : destinations) {
+        const QString name = QFileInfo(destination).fileName();
+        QFile source(config.filePath(name));
+        QVERIFY(source.open(QIODevice::WriteOnly));
+        const QByteArray contents = "[{\"name\":\"" + name.toUtf8() + "\"}]\n";
+        QCOMPARE(source.write(contents), contents.size());
+    }
+
+    QString error;
+    QVERIFY2(paths.ensureRuntimeDirectories(&error), qPrintable(error));
+    for (const QString &destination : destinations) {
+        QFile source(config.filePath(QFileInfo(destination).fileName()));
+        QFile installed(destination);
+        QVERIFY(source.open(QIODevice::ReadOnly));
+        QVERIFY(installed.open(QIODevice::ReadOnly));
+        QCOMPARE(installed.readAll(), source.readAll());
+    }
+
+    const QString actorFile = paths.actorNavButtonsFile();
+    QFile custom(actorFile);
+    QVERIFY(custom.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    QCOMPARE(custom.write("[]"), 2);
+    custom.close();
+
+    const QString workFile = paths.crawlerNavButtonsFile();
+    QVERIFY(QFile::remove(config.filePath(QFileInfo(workFile).fileName())));
+    QVERIFY(QFile::remove(workFile));
+    QVERIFY(QFile::remove(paths.actressNavButtonsFile()));
+    QVERIFY2(paths.ensureRuntimeDirectories(&error), qPrintable(error));
+    QVERIFY(custom.open(QIODevice::ReadOnly));
+    QCOMPARE(custom.readAll(), QByteArray("[]"));
+
+    QFile work(workFile);
+    QVERIFY(work.open(QIODevice::ReadOnly));
+    const auto fallback = QJsonDocument::fromJson(work.readAll()).array();
+    QCOMPARE(fallback.size(), 1);
+    QCOMPARE(fallback.first().toObject().value(QStringLiteral("name")).toString(), QStringLiteral("Google 搜索"));
+    QFile actress(paths.actressNavButtonsFile());
+    QVERIFY(actress.open(QIODevice::ReadOnly));
+    QCOMPARE(actress.readAll(), QByteArray("[{\"name\":\"actress_nav_buttons.json\"}]\n"));
 }
 
 void AppPathsTest::initializesMissingSettingsFile()

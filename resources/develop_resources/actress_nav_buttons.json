@@ -1,8 +1,0 @@
-[
-  {
-    "name": "Google 搜索",
-    "url": "https://www.google.com/search?q={jp_name}",
-    "quote": ["jp_name"],
-    "description": "按女优日文名搜索"
-  }
-]

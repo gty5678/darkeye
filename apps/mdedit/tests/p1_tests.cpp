@@ -1,5 +1,7 @@
 #include "window.h"
 
+#include <QDropEvent>
+#include <QMimeData>
 #include <QTreeView>
 bool readFile(const QString &path,QByteArray *bytes){QFile file(path);if(!file.open(QIODevice::ReadOnly))return false;*bytes=file.readAll();return file.error()==QFileDevice::NoError;}
 #define CHECK(condition) do{if(!(condition)){qCritical()<<"Failed at"<<__LINE__<<#condition;return 1;}}while(false)
@@ -244,6 +246,38 @@ int main(int argc,char **argv){
         closeProject->trigger();
         CHECK(!dock->isVisible()&&!dock->toggleViewAction()->isEnabled());
         CHECK(editor->markdown()=="content updated!");
+    }
+    {
+        QTemporaryDir project;CHECK(project.isValid());
+        QDir root(project.path());CHECK(root.mkpath("notes/deep"));
+        const QString home=root.filePath("home.md"),nested=root.filePath("notes/deep/note.md");
+        CHECK(QFile(home).open(QIODevice::WriteOnly));
+        CHECK(QFile(nested).open(QIODevice::WriteOnly));
+        const QString imagePath=dir.filePath("sample image.png");
+        QImage image(2,2,QImage::Format_RGB32);image.fill(Qt::blue);
+        CHECK(image.save(imagePath));
+
+        Window window;window.show();window.openFolder(root.path());
+        auto *editor=window.findChild<MarkdownEditorWidget *>();CHECK(editor);
+        const auto dropImage=[&](const QString &document,bool live){
+            window.load(document);
+            editor->setLiveMode(live);
+            auto *view=editor->findChild<QAbstractScrollArea *>(live?"markdownPreview":"markdownEditor");
+            if(!view)return false;
+            QMimeData mime;mime.setUrls({QUrl::fromLocalFile(imagePath)});
+            QDragEnterEvent enter(QPointF(5,5),Qt::CopyAction,&mime,Qt::LeftButton,Qt::NoModifier);
+            QApplication::sendEvent(view->viewport(),&enter);
+            QDropEvent drop(QPointF(5,5),Qt::CopyAction,&mime,Qt::LeftButton,Qt::NoModifier);
+            QApplication::sendEvent(view->viewport(),&drop);
+            return enter.isAccepted()&&drop.isAccepted();
+        };
+        CHECK(dropImage(home,false));
+        CHECK(editor->markdown()=="![](resources/sample%20image.png)");
+        CHECK(QFileInfo::exists(root.filePath("resources/sample image.png")));
+        CHECK(dropImage(nested,true));
+        CHECK(editor->markdown()=="![](../../resources/sample%20image-2.png)");
+        CHECK(QFileInfo::exists(root.filePath("resources/sample image-2.png")));
+        CHECK(!QFileInfo::exists(root.filePath("notes/deep/resources")));
     }
     return 0;
 }

@@ -1,9 +1,4 @@
 
-## 下载软件 { #_1 }
-
-![下载软件](../resources/下载软件.JPG)
-
-请从 [Releases](https://github.com/gty5678/darkeye/releases) 下载。安装及便携版说明见 [Windows](windows-packaging.md) 和 [macOS](macos-packaging.md)。
 
 ## 安装桥接器与浏览器插件 { #_2 }
 
@@ -11,8 +6,7 @@
 
 ![](../resources/mosic.jpg)
 
-上面指定好下载的桥接器，然后点击自启就可以了。
-
+上面指定好下载的桥接器，然后点击自启就可以了。现在默认是不需要修改的，自带了。
 
 这里以「本地加载已解压扩展」为主，不需要商店账号。三种浏览器可以同时安装，但**建议只启用一种进行自动采集**，避免重复打开页面。
 
@@ -441,7 +435,6 @@ http://127.0.0.1:8080/v1
 备份、恢复、迁移及 WebDAV 操作见[备份与恢复](security.md#backup-restore)。
 
 <a id="webdav-云备份windows"></a>
-
 ### WebDAV 云备份 { #webdav-windows }
 
 [配置和恢复步骤](security.md#webdav-backup)。

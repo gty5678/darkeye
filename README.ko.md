@@ -34,16 +34,16 @@
 **Windows x64**와 **macOS ARM64(Apple Silicon)**를 지원합니다. [Releases][link-releases]에서 사용 중인 플랫폼에 맞는 설치판 또는 포터블 버전을 선택하세요.
 
 <div align="center">
-  <a href="https://github.com/gty5678/darkeye/releases/download/v1.2.6/Darkeye-1.2.6-windows-x64-setup.exe">
+  <a href="https://github.com/gty5678/darkeye/releases/download/v1.3.0/Darkeye-1.3.0-windows-x64-setup.exe">
     <img src="https://img.shields.io/badge/%EB%8B%A4%EC%9A%B4%EB%A1%9C%EB%93%9C-Windows%20x64%20%EC%84%A4%EC%B9%98%ED%8C%90-blue?style=for-the-badge&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0wIDBoMTF2MTFIMHptMTMgMGgxMXYxMUgxM3pNMCAxM2gxMXYxMUgwem0xMyAwaDExdjExSDEzeiIvPjwvc3ZnPg%3D%3D" alt="Windows x64 설치판 다운로드" />
   </a>
-  <a href="https://github.com/gty5678/darkeye/releases/download/v1.2.6/Darkeye-1.2.6-windows-x64-portable.7z">
+  <a href="https://github.com/gty5678/darkeye/releases/download/v1.3.0/Darkeye-1.3.0-windows-x64-portable.7z">
     <img src="https://img.shields.io/badge/%EB%8B%A4%EC%9A%B4%EB%A1%9C%EB%93%9C-Windows%20x64%20%ED%8F%AC%ED%84%B0%EB%B8%94%20%EB%B2%84%EC%A0%84-blue?style=for-the-badge&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0wIDBoMTF2MTFIMHptMTMgMGgxMXYxMUgxM3pNMCAxM2gxMXYxMUgwem0xMyAwaDExdjExSDEzeiIvPjwvc3ZnPg%3D%3D" alt="Windows x64 포터블 버전 다운로드" />
   </a>
-  <a href="https://github.com/gty5678/darkeye/releases/download/v1.2.6/Darkeye-1.2.6-macos-arm64-setup.dmg">
+  <a href="https://github.com/gty5678/darkeye/releases/download/v1.3.0/Darkeye-1.3.0-macos-arm64-setup.dmg">
     <img src="https://img.shields.io/badge/%EB%8B%A4%EC%9A%B4%EB%A1%9C%EB%93%9C-macOS%20ARM64%20%EC%84%A4%EC%B9%98%ED%8C%90-black?style=for-the-badge&logo=apple" alt="macOS ARM64 설치판 다운로드" />
   </a>
-  <a href="https://github.com/gty5678/darkeye/releases/download/v1.2.6/Darkeye-1.2.6-macos-arm64-portable.zip">
+  <a href="https://github.com/gty5678/darkeye/releases/download/v1.3.0/Darkeye-1.3.0-macos-arm64-portable.zip">
     <img src="https://img.shields.io/badge/%EB%8B%A4%EC%9A%B4%EB%A1%9C%EB%93%9C-macOS%20ARM64%20%ED%8F%AC%ED%84%B0%EB%B8%94%20%EB%B2%84%EC%A0%84-black?style=for-the-badge&logo=apple" alt="macOS ARM64 포터블 버전 다운로드" />
   </a>
 </div>
@@ -58,6 +58,16 @@
     <img src="https://img.shields.io/badge/%EB%8B%A4%EC%9A%B4%EB%A1%9C%EB%93%9C-Chrome%20%2F%20Edge%20%EB%B8%8C%EB%9D%BC%EC%9A%B0%EC%A0%80%20%ED%99%95%EC%9E%A5%20%ED%94%84%EB%A1%9C%EA%B7%B8%EB%9E%A8-blue?style=for-the-badge&logo=googlechrome" alt="Chrome / Edge 브라우저 확장 프로그램 다운로드" />
   </a>
 </div>
+
+### 표지 이미지 초해상도 도구 설치
+
+[SRkit 프로젝트](https://github.com/gty5678/SRkit) · [macOS 버전 다운로드](https://github.com/gty5678/darkeye/releases/download/v1.3.0/SRkit-MacOS)
+
+다운로드한 파일이 있는 디렉터리에서 `chmod +x SRkit-MacOS`를 실행합니다. DarkEye의 「설정 → 외부 초해상도 서비스」에서 실행 파일을 선택하고 서비스를 시작합니다.
+
+Windows 버전은 CUDA 종속성을 포함하면 `.exe` 파일이 너무 커지므로 소스 코드에서 실행합니다. 아래 문장을 Codex에 붙여 넣으세요.
+
+> https://github.com/gty5678/SRkit 에서 프로젝트를 가져오고 모델 가중치를 다운로드한 다음, Windows에서 `uv`로 SRkit을 실행해 주세요.
 
 <div align="center">
   <a href="https://github.com/gty5678/darkeye/releases" target="_blank">

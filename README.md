@@ -34,16 +34,16 @@
 支援 **Windows x64** 和 **macOS ARM64（Apple Silicon）**。請在 [Releases][link-releases] 中選擇對應平台的安裝版或便攜版。
 
 <div align="center">
-  <a href="https://github.com/gty5678/darkeye/releases/download/v1.2.6/Darkeye-1.2.6-windows-x64-setup.exe">
+  <a href="https://github.com/gty5678/darkeye/releases/download/v1.3.0/Darkeye-1.3.0-windows-x64-setup.exe">
     <img src="https://img.shields.io/badge/%E4%B8%8B%E8%BC%89-Windows%20x64%20%E5%AE%89%E8%A3%9D%E7%89%88-blue?style=for-the-badge&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0wIDBoMTF2MTFIMHptMTMgMGgxMXYxMUgxM3pNMCAxM2gxMXYxMUgwem0xMyAwaDExdjExSDEzeiIvPjwvc3ZnPg%3D%3D" alt="下載 Windows x64 安裝版" />
   </a>
-  <a href="https://github.com/gty5678/darkeye/releases/download/v1.2.6/Darkeye-1.2.6-windows-x64-portable.7z">
+  <a href="https://github.com/gty5678/darkeye/releases/download/v1.3.0/Darkeye-1.3.0-windows-x64-portable.7z">
     <img src="https://img.shields.io/badge/%E4%B8%8B%E8%BC%89-Windows%20x64%20%E4%BE%BF%E6%94%9C%E7%89%88-blue?style=for-the-badge&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0wIDBoMTF2MTFIMHptMTMgMGgxMXYxMUgxM3pNMCAxM2gxMXYxMUgwem0xMyAwaDExdjExSDEzeiIvPjwvc3ZnPg%3D%3D" alt="下載 Windows x64 便攜版" />
   </a>
-  <a href="https://github.com/gty5678/darkeye/releases/download/v1.2.6/Darkeye-1.2.6-macos-arm64-setup.dmg">
+  <a href="https://github.com/gty5678/darkeye/releases/download/v1.3.0/Darkeye-1.3.0-macos-arm64-setup.dmg">
     <img src="https://img.shields.io/badge/%E4%B8%8B%E8%BC%89-macOS%20ARM64%20%E5%AE%89%E8%A3%9D%E7%89%88-black?style=for-the-badge&logo=apple" alt="下載 macOS ARM64 安裝版" />
   </a>
-  <a href="https://github.com/gty5678/darkeye/releases/download/v1.2.6/Darkeye-1.2.6-macos-arm64-portable.zip">
+  <a href="https://github.com/gty5678/darkeye/releases/download/v1.3.0/Darkeye-1.3.0-macos-arm64-portable.zip">
     <img src="https://img.shields.io/badge/%E4%B8%8B%E8%BC%89-macOS%20ARM64%20%E4%BE%BF%E6%94%9C%E7%89%88-black?style=for-the-badge&logo=apple" alt="下載 macOS ARM64 便攜版" />
   </a>
 </div>
@@ -58,6 +58,16 @@
     <img src="https://img.shields.io/badge/%E4%B8%8B%E8%BC%89-Chrome%20%2F%20Edge%20%E7%80%8F%E8%A6%BD%E5%99%A8%E6%93%B4%E5%85%85%E5%8A%9F%E8%83%BD-blue?style=for-the-badge&logo=googlechrome" alt="下載 Chrome / Edge 瀏覽器擴充功能" />
   </a>
 </div>
+
+### 安裝封面超解析度工具
+
+[SRkit 專案](https://github.com/gty5678/SRkit) · [下載 macOS 版](https://github.com/gty5678/darkeye/releases/download/v1.3.0/SRkit-MacOS)
+
+下載後，在檔案所在的目錄執行 `chmod +x SRkit-MacOS`。在 DarkEye 的「設定 → 外部超解析度服務」選取該執行檔，然後按「啟動」。
+
+Windows 版的 CUDA 相依套件會讓 `.exe` 封裝過大，因此從原始碼執行。將下面這句話複製給 Codex 即可。
+
+> 請幫我從 https://github.com/gty5678/SRkit 取得專案、下載模型權重，並用 `uv` 在 Windows 上執行 SRkit。
 
 <div align="center">
   <a href="https://github.com/gty5678/darkeye/releases" target="_blank">

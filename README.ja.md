@@ -51,10 +51,10 @@
 [ブラウザ拡張のインストール](https://gty5678.github.io/darkeye/ja/usage/#_2) · [更新と移行](docs/ja/faq.md)
 
 <div align="center">
-  <a href="https://github.com/gty5678/mosaic/releases/download/v1.0/firefox.zip">
+  <a href="https://github.com/gty5678/darkeye/releases/download/v1.3.0/firefox-capture.zip">
     <img src="https://img.shields.io/badge/%E3%83%80%E3%82%A6%E3%83%B3%E3%83%AD%E3%83%BC%E3%83%89-Firefox%20%E3%83%96%E3%83%A9%E3%82%A6%E3%82%B6%E6%8B%A1%E5%BC%B5-orange?style=for-the-badge&logo=firefoxbrowser" alt="ダウンロード Firefox ブラウザ拡張" />
   </a>
-  <a href="https://github.com/gty5678/mosaic/releases/download/v1.0/chrome.zip">
+  <a href="https://github.com/gty5678/darkeye/releases/download/v1.3.0/chrome-capture.zip">
     <img src="https://img.shields.io/badge/%E3%83%80%E3%82%A6%E3%83%B3%E3%83%AD%E3%83%BC%E3%83%89-Chrome%20%2F%20Edge%20%E3%83%96%E3%83%A9%E3%82%A6%E3%82%B6%E6%8B%A1%E5%BC%B5-blue?style=for-the-badge&logo=googlechrome" alt="ダウンロード Chrome / Edge ブラウザ拡張" />
   </a>
 </div>

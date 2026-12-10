@@ -51,10 +51,10 @@
 [瀏覽器擴充功能安裝](https://gty5678.github.io/darkeye/zh-TW/usage/#_2) · [更新與移轉](docs/zh-TW/faq.md)
 
 <div align="center">
-  <a href="https://github.com/gty5678/mosaic/releases/download/v1.0/firefox.zip">
+  <a href="https://github.com/gty5678/darkeye/releases/download/v1.3.0/firefox-capture.zip">
     <img src="https://img.shields.io/badge/%E4%B8%8B%E8%BC%89-Firefox%20%E7%80%8F%E8%A6%BD%E5%99%A8%E6%93%B4%E5%85%85%E5%8A%9F%E8%83%BD-orange?style=for-the-badge&logo=firefoxbrowser" alt="下載 Firefox 瀏覽器擴充功能" />
   </a>
-  <a href="https://github.com/gty5678/mosaic/releases/download/v1.0/chrome.zip">
+  <a href="https://github.com/gty5678/darkeye/releases/download/v1.3.0/chrome-capture.zip">
     <img src="https://img.shields.io/badge/%E4%B8%8B%E8%BC%89-Chrome%20%2F%20Edge%20%E7%80%8F%E8%A6%BD%E5%99%A8%E6%93%B4%E5%85%85%E5%8A%9F%E8%83%BD-blue?style=for-the-badge&logo=googlechrome" alt="下載 Chrome / Edge 瀏覽器擴充功能" />
   </a>
 </div>

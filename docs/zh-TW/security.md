@@ -76,7 +76,9 @@
 ├── shortcuts.json                 # 自定义快捷键
 ├── crawler_nav_buttons.json       # 作品外链配置
 ├── actress_nav_buttons.json       # 女优外链配置
+├── actor_nav_buttons.json         # 男優外部連結設定
 ├── add_work_workspace_layout.json # 添加作品工作区布局
+├── tag_management_workspace_layout.json # 標籤管理工作區配置
 ├── logs/darkeye.log               # 运行日志
 ├── cache/                        # 图片、图谱、翻译等缓存
 └── temp/                         # 临时文件
@@ -84,8 +86,44 @@
 
 - **結構化資料**儲存在本地 SQLite 檔案中：`public.db` 存作品、人物等後設資料，`private.db` 存收藏和個人行為記錄等私有資訊。“公共庫”表示資料分類，不表示對外公開或上傳。
 - **封面、劇照和人物圖片**作為獨立檔案儲存在圖片目錄中，資料庫儲存相關記錄。僅複製 `.db` 檔案不包含這些圖片。
-- **設定和介面配置**分別使用 INI、JSON 檔案儲存。
+- **設定和介面配置**分別使用 INI、JSON 檔案儲存。 如果已設定翻譯 API 金鑰，`settings.ini` 會將它儲存在 `Translation` 區段的 `ApiKey` 項目。
 - **私有庫並不等於加密庫**：當前資料庫使用普通 SQLite 儲存，INI、JSON、圖片和日誌也是本地普通檔案，不能僅靠目錄名稱保護隱私。WebDAV 密碼由系統憑據儲存儲存，通常不隨便攜目錄遷移，換機器可能需要重新輸入。
+
+#### 公共資料庫 `public/public.db`（結構版本 3） { #public-database }
+
+| 資料表 | 儲存內容 | 欄位 |
+| --- | --- | --- |
+| `work` | 作品中繼資料。`serial_number` 是唯一番號，`is_deleted` 標記軟刪除 | `work_id`, `serial_number`, `director`, `runtime`, `notes`, `release_date`, `image_url`, `video_url`, `cn_title`, `jp_title`, `cn_story`, `jp_story`, `maker_id`, `label_id`, `series_id`, `create_time`, `update_time`, `is_deleted`, `javtxt_id`, `on_dan`, `zh_tw_title`, `zh_tw_story`, `ko_title`, `ko_story`, `image2_url`, `fanza_video_id`, `fanza_dvd_id`, `duga_id`, `mgs_id` |
+| `work_cover_source` | 封面來源網址，以 `work_id` 和 `url` 為複合主鍵 | `work_id`, `url` |
+| `work_fanart` | 劇照來源網址、本機檔名及顯示順序，每張劇照一筆 | `fanart_id`, `work_id`, `position`, `url`, `local_file` |
+| `actor` | 男優資料、備註及頭像 | `actor_id`, `birthday`, `height`, `handsome`, `fat`, `notes`, `need_update`, `create_time`, `image_url`, `avatar_locked` |
+| `actor_name` | 男優的主要姓名、別名及多語寫法 | `actor_name_id`, `actor_id`, `name_type`, `cn`, `jp`, `en`, `kana`, `zh_tw`, `ko` |
+| `actress` | 女優資料、備註、圖片及來源網址 | `actress_id`, `birthday`, `height`, `bust`, `waist`, `hip`, `cup`, `debut_date`, `notes`, `need_update`, `create_time`, `update_time`, `image_urlA`, `image_urlB`, `minnano_url`, `birthplace`, `avatar_locked` |
+| `actress_name` | 女優的主要姓名、別名及多語寫法，支援姓名重新導向 | `actress_name_id`, `actress_id`, `name_type`, `cn`, `jp`, `en`, `kana`, `redirect_actress_name_id`, `zh_tw`, `ko` |
+| `maker` | 片商名稱、別名、說明及標誌網址 | `maker_id`, `jp_name`, `aliases`, `detail`, `logo_url` |
+| `label` | 廠牌名稱、別名及說明 | `label_id`, `jp_name`, `aliases`, `detail` |
+| `series` | 系列名稱、別名、說明及相關系列 ID | `series_id`, `cn_name`, `jp_name`, `aliases`, `detail`, `related_series` |
+| `prefix_maker_relation` | 番號前綴與片商的對應關係 | `prefix_maker_relation_id`, `prefix`, `maker_id` |
+| `tag` | 標籤、類型、顏色、語言、說明及重新導向 | `tag_id`, `tag_name`, `tag_type_id`, `color`, `redirect_tag_id`, `detail`, `name_language` |
+| `tag_type` | 標籤分類、排序及多語名稱 | `tag_type_id`, `tag_type_name`, `tag_order`, `name_ja`, `name_zh_tw`, `name_ko` |
+| `work_actor_relation` | 作品與男優的多對多關聯 | `work_actor_relation_id`, `work_id`, `actor_id` |
+| `work_actress_relation` | 作品與女優的多對多關聯，以及作品中的角色屬性 | `work_actress_relation_id`, `work_id`, `actress_id`, `job`, `age`, `married`, `state` |
+| `work_tag_relation` | 作品與標籤的多對多關聯，每組作品與標籤的組合唯一 | `work_tag_id`, `work_id`, `tag_id` |
+| `db_version` | 公共資料庫的結構版本及遷移記錄 | `id`, `version`, `applied_at`, `description` |
+
+每部作品可分別關聯一個片商、廠牌及系列，也可關聯多位演員、多個標籤和封面來源。演員的姓名記錄以 `actor_id` 或 `actress_id` 連到同一人物。`redirect_actress_name_id` 和 `redirect_tag_id` 各自指向同一資料表中的另一筆記錄。`work_fanart` 以 `work_id` 連到作品，`local_file` 儲存劇照目錄中的檔名。
+
+#### 私有資料庫 `private/private.db`（結構版本 2） { #private-database }
+
+| 資料表 | 儲存內容 | 欄位 |
+| --- | --- | --- |
+| `favorite_work` | 作品收藏、供重建關聯使用的番號及收藏時間 | `favorite_work_id`, `work_id`, `serial_number`, `added_time` |
+| `favorite_actress` | 女優收藏、供重建關聯使用的日文姓名及收藏時間 | `favorite_actress_id`, `actress_id`, `jp_name`, `added_time` |
+| `love_making` | 性生活記錄，包含時間、評分及備註 | `love_making_id`, `event_time`, `rating`, `comment`, `create_time`, `update_time` |
+| `masturbation` | 自慰記錄，包含選填的關聯作品、開始時間、用品、評分及備註 | `masturbation_id`, `work_id`, `serial_number`, `start_time`, `tool_name`, `rating`, `comment`, `create_time`, `update_time` |
+| `sexual_arousal` | 晨勃記錄，包含發生時間及備註 | `sexual_arousal_id`, `arousal_time`, `comment`, `create_time`, `update_time` |
+
+應用程式負責維護跨庫關聯。`favorite_work.work_id` 和 `masturbation.work_id` 對應公共資料庫的 `work.work_id`，`favorite_actress.actress_id` 對應 `actress.actress_id`。更換公共資料庫後，應用程式可使用私有資料庫中保存的番號比對 `work.serial_number`，並用日文姓名比對 `actress_name.jp`，以重建關聯。建庫和遷移入口見[資料庫導讀](SCHEMA.md)。
 
 #### 舊資料遷移與備份 { #_4 }
 
@@ -130,29 +168,3 @@
   - 當前資料目錄下 `public/` 與 `private/` 中的資料檔案與圖片，以及路徑配置指定的外部位置；
   - 配置檔案與快取目錄（如 `settings.ini`、日誌檔案等）。
 - 桌面端以 Qt HTTP Server 在本機接收瀏覽器擴充功能的擷取請求，預設監聽 `127.0.0.1:56789`。外部擷取橋接器的預設位址為 `127.0.0.1:56790`。見[擷取 HTTP API](http-api.md)。
-
-## 非安全目標與限制（Out of Scope） { #out-of-scope }
-
-以下情況通常不被視為本專案的安全漏洞：
-
-- 使用者以管理員 / root 許可權執行程式導致的系統破壞；
-- 使用者修改原始碼或編寫自定義指令碼 / 外掛引入的任意程式碼執行風險；
-- 使用者自行下載的惡意資料檔案（含惡意後設資料、圖片等）；
-- 第三方依賴庫本身的安全問題（請直接向對應專案報告）。
-
-## 報告安全問題（Reporting a Vulnerability） { #reporting-a-vulnerability }
-
-如果你認為 DarkEye 存在潛在的安全問題，**請不要在公開 issue 中直接披露細節**。
-
-你可以透過以下方式私下聯絡我們：
-
-- 郵箱：`security@example.com`（請根據實際情況替換）
-
-在報告時，請儘量包括：
-
-- 使用的作業系統與 DarkEye 版本；
-- 復現步驟（最好包含最小復現用例）；
-- 預期行為與實際行為；
-- 如果可以，提供 PoC（Proof of Concept）程式碼或指令碼。
-
-我們會盡力在合理時間內回覆並評估問題，必要時釋出修復版本，並在得到你許可的前提下在變更日誌中致謝。

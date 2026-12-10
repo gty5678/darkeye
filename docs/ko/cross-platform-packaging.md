@@ -119,7 +119,7 @@ uv run python tools/package.py --skip-build --build-dir build/windows-msvc-relea
 uv run python tools/package.py --skip-build --build-dir build/macos-arm64-release-tests
 ```
 
-`--test`은 포장하기 전에 전체 테스트를 구성하고 실행하며 실패하면 패키지를 중단합니다. `--skip-build`는 구축과 테스트를 명확하게 건너뛰고 독립 검증이 통과된 후 사용할 수 있습니다. 둘 다 동시에 사용할 수 없습니다.
+`--test`는 패키징 전에 DarkEye 테스트와 Mosaic 프로토콜 스모크 테스트를 빌드하고 실행합니다. 테스트에 실패하면 패키징이 중단됩니다. `--skip-build`는 검증된 DarkEye 빌드 결과를 재사용합니다. 두 옵션은 함께 사용할 수 없습니다. 패키징할 때는 항상 `apps/mosaic`에서 Mosaic을 별도로 빌드하고 `mosaic.exe` 또는 `mosaic`을 DarkEye 실행 파일과 같은 디렉터리에 둡니다.
 
 - `--format portable|installer|both`: 기본적으로 두 가지 모두
 - `--destination out/某目录/Darkeye-版本-平台-架构`: 격리하여 일시 보관 목록과 제품을 공개합니다.

@@ -1,6 +1,6 @@
 # DarkEye 採集 HTTP 介面 { #darkeye-http }
 
-DarkEye 桌面端在 `http://127.0.0.1:56789` 接收瀏覽器擴充套件和本機工具的請求。DarkEye 發起爬取時，預設呼叫 `http://127.0.0.1:56790` 上的 Mosaic Bridge（`jav-server`）。
+DarkEye 桌面程式在 `http://127.0.0.1:56789` 接收瀏覽器擴充功能與本機工具的請求。DarkEye 發起擷取時，預設呼叫 `http://127.0.0.1:56790` 上的 Mosaic Bridge。
 
 ## DarkEye 提供的介面 { #darkeye }
 
@@ -160,9 +160,12 @@ Content-Type: application/json
 | `GET /api/v1/work/{serial_number}` | `Crawler/WorkApiBaseUrl` | DarkEye 將番號作為路徑段追加到配置的 URL。成功響應包含 `ok: true`、`serial_number`、合併後的作品物件 `data` 和各站結果 `per_site`。DarkEye 使用非空 `data` 處理作品入庫。 |
 | `GET /api/v1/actress/{actress_jp_name}` | `Crawler/ActressApiBaseUrl` | 路徑段為 URL 編碼後的日文名，可附加 `minnano_url` 查詢引數。成功響應包含 `ok: true`、`actress_jp_name` 和資料物件 `data`。 |
 | `GET /api/v1/top-actresses` | `Crawler/TopActressesApiUrl` | 無引數。成功響應包含 `ok: true` 和日文名陣列 `names`。 |
+| `POST /api/v1/image-dimensions` | 在 `Crawler/CoverFetchApiUrl` 的路徑末尾加上 `-dimensions` | 接收與圖片下載介面相同的 `url`。成功時回傳 `{"success":true,"width":2184,"height":1468}`，只包含像素尺寸。 |
 | `POST /api/v1/image` | `Crawler/CoverFetchApiUrl` | JSON 請求體為 `{"url":"https://example.com/cover.jpg"}`。成功響應包含 `success: true` 和 Base64 編碼的 `image`，DarkEye 將圖片儲存為 JPEG。 |
 
 作品、女優和熱門榜單介面可能在 HTTP `200` 時返回 `ok: false` 和 `error`。Mosaic Bridge 未連上擴充套件時，這三類請求返回 `503`，等待結果超時時返回 `504`。有效圖片請求在下載失敗時返回 `success: false` 和錯誤訊息。
+
+尺寸介面透過 SSE 傳送 `fetch_image_dimensions`，擴充功能最多讀取圖片開頭的 256 KiB，並透過 `POST /api/v1/image-dimensions-result` 回傳結果。探測失敗時回傳 `success: false` 和 `message`。擴充功能未連線時回傳 `503`，逾時時回傳 `504`。自動選擇封面時會略過無法探測尺寸的候選圖片。
 
 ### 請求與響應示例 { #_6 }
 

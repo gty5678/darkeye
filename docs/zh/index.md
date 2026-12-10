@@ -25,6 +25,6 @@ Jvideo/jellyfin/Kodi/Emby 的优势标准化，够用，但是不够专注，没
  - https://github.com/ShotHeadman/mdcz
  - https://github.com/moyy996/AVDC
  - https://sleazyfork.org/zh-CN/scripts/558525-jav-jhs
- - https://github.com/Yuukiy/JavSP 老项目
- - https://github.com/hitchao/Jvedio 老项目，无人更新
- - https://github.com/Solr159/JavBoss  这个涨星比较快
+ - [JavSP（较早期的项目）](https://github.com/Yuukiy/JavSP)
+ - [Jvedio（较早期的项目，已停止更新）](https://github.com/hitchao/Jvedio)
+ - [JavBoss（近期星标增长较快）](https://github.com/Solr159/JavBoss)

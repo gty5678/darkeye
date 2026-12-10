@@ -15,11 +15,14 @@
 
 
 這裡以「本地載入已解壓擴充套件」為主，不需要商店賬號。三種瀏覽器可以同時安裝，但**建議只啟用一種進行自動採集**，避免重複開啟頁面。
+
+安裝包隨附已解壓縮的擴充功能。Windows 的 `extensions` 與 `Darkeye.exe` 位於同一目錄。macOS 請在 Finder 中對 `Darkeye.app` 按右鍵，選擇「顯示套件內容」，再開啟 `Contents/MacOS/extensions`。
+
 ### Firefox 外掛 { #firefox }
 
 1. 開啟 Firefox，位址列輸入：`about:debugging#/runtime/this-firefox`
 2. 點選頁面中的 **「臨時載入附加元件」**（或「Load Temporary Add-on」）。
-3. 在檔案選擇對話方塊中，定位到倉庫目錄下：`extensions/firefox_capture/manifest.json`，選中並開啟。
+3. 在檔案選擇視窗中，開啟 `extensions/firefox_capture/manifest.json`。
 4. 右上角會出現 `DarkEye Capture` 圖示：
    - 看到圖示說明載入成功。
    - 關閉瀏覽器或重啟後需要**重新臨時載入**
@@ -63,9 +66,13 @@ Edge 基於 Chromium，可以直接複用 `extensions/chrome_capture` 目錄：
 
 ![](../resources/choosefile.JPG)
 
+## 安裝封面超解析度服務 { #cover-upscaling }
+
+依照 [SRkit 專案說明](https://github.com/gty5678/SRkit) 準備模型權重並從原始碼啟動服務，或使用為本機平台建置的執行檔。在 DarkEye 的「設定 → 外部超解析度服務」中設定服務網址。本機預設網址為 `http://127.0.0.1:8443/v1/upscale`。
 
 ## 如何新增新作品資訊 { #_4 }
-目前有 三種主要方式，普通使用者推薦第 1 種。
+
+下列前三種方式可新增作品，也可以透過 NFO 匯入。一般使用者建議先用第 1 種。
 
 ### 方式一：用瀏覽器外掛採集（推薦） { #_5 }
 適合：你平時在 javdb / javlibrary / javtxt 上逛片子。
@@ -127,14 +134,16 @@ Firefox 外掛已載入（上一節的步驟）
 輸入標準的番號一定要大寫，然後點選新增，爬蟲會自動的去整理
 
 
-### 匯入 mdcz nfo檔案 { #mdcz-nfo }
+### 方式四：匯入 NFO { #nfo-import }
+
+#### 匯入 mdcz nfo檔案 { #mdcz-nfo }
 
 ![](../resources/mdcznfo导入.jpg)
 
 在設定的這個介面，可以現在影片地址上加入，然後掃描匯入就行。
 
 
-### Jvedio / Kodi NFO 範例 { #jedio-nfo }
+#### Jvedio / Kodi NFO 範例 { #jedio-nfo }
 
 標準NFO檔案的格式參考 https://kodi.wiki/view/NFO_files/Templates 其中的movie
 
@@ -196,9 +205,13 @@ Firefox 外掛已載入（上一節的步驟）
 
 在「設定 → NFO」中選擇 Jvedio 匯入入口。見下方[匯入 Jvedio NFO](#jvedio)。
 
-### 匯入 Jvedio NFO { #jvedio }
+#### 匯入 Jvedio NFO { #jvedio }
 
 準備好 Jvedio 或 Kodi 格式的 `.nfo` 檔案，在設定中搜尋「Jvedio NFO」。可匯入單一檔案、遞迴匯入選取的資料夾，或掃描「影片」中已設定的路徑。匯入時會略過已收錄的番號。
+
+### 方式五：從其他軟體的資料庫匯入 { #database-import }
+
+如需直接從其他開放原始碼軟體的資料庫匯入，可在 [GitHub Issues](https://github.com/gty5678/darkeye/issues) 提出需求。
 
 ## 作品資訊不完整？ { #_8 }
 比如沒有封面的，沒有標題的，還有fc2那種啥都沒有的，因為爬蟲的網站沒有對應的資訊。此時可以右鍵點選進入編輯區
@@ -313,7 +326,7 @@ Firefox 外掛已載入（上一節的步驟）
 
 
 
-## 男優是灰的？ { #_13 }
+## 男優的頭像是灰色的？ { #_13 }
 這個沒有辦法，只能手動收集資訊。
 
 
@@ -446,9 +459,9 @@ Windows 使用 Ctrl，macOS 使用 Cmd。按 Ctrl/Cmd+O 搜尋、Ctrl/Cmd+P 開�
 - 作品詳情在 DVD 瀏覽中定位並展開。從作品詳情開啟劇照時，標籤標題顯示為「番號 · 劇照」。人物獨立頁、編輯器和劇照按實體 ID 開啟。
 - 在命令面板開啟「作品過濾器」標籤頁。篩選條件和排序同時應用到平鋪瀏覽和 DVD 瀏覽。
 - 拖動標籤到內容區邊緣分屏，拖到另一個標籤組中合併；右鍵標籤提供批次關閉及移動操作。
-- 按 Ctrl/Cmd+Alt+→ 或 Ctrl/Cmd+Alt+← 按工作區佈局順序迴圈切換到下一個或上一個窗格。macOS 上的 Alt 鍵為 Option。
-- 按 `X` 或 Ctrl/Cmd+W 關閉當前標籤。在文字輸入框內，`X` 用於輸入文字。當前窗格內迴圈切換標籤頁時，macOS 使用 `Cmd+Shift+]` 和 `Cmd+Shift+[`，Windows 和 Linux 使用 `Ctrl+Tab` 和 `Ctrl+Shift+Tab`，分別切到下一個和上一個標籤頁。
-- 瀏覽工作區時，依次按 `g`、`t`（或 `Shift+t`）切到當前窗格的下一個（或上一個）標籤頁。依次按 `g`、`w`（或 `Shift+w`）切到下一個（或上一個）窗格。第二鍵需在 1.5 秒內按下，輸入框和編輯器內可照常輸入這些字母。
+- 按 `X` 或 Ctrl/Cmd+W 關閉目前的分頁。在文字輸入框中仍可輸入 `X`。
+- 瀏覽工作區時，預設用 `gt` / `gT` 循環切換目前窗格的下一個 / 上一個分頁，用 `gw` / `gW` 按版面順序循環切換窗格。`gb` 回到上一個啟用的分頁，也可跨窗格切換。先按 `g`，在 1.5 秒內按下第二鍵。輸入框和編輯器內仍可輸入這些字母。可在「設定 → 快速鍵」更改或還原預設鍵位。
+- 在 DVD 瀏覽、平鋪瀏覽、男演員和女演員頁面，按 `j` 向下、`k` 向上，長按可連續捲動。DVD 架沿滑鼠滾輪方向翻動。可在「設定 → 快速鍵」更改這兩個鍵位。
 - 啟動時從配置目錄的 `workspace-v2.json` 恢復佈局、標籤順序和活動頁。如果檔案缺失或格式不受支援，就開啟預設工作區。退出時儲存當前佈局。關閉最後一個標籤後，空工作區會提示兩個快捷鍵。
 - 標籤管理、片商管理、廠牌管理、系列管理、資料彙總、個人記錄、批次移入回收站和回收站均可透過 Ctrl/Cmd+P 開啟。
 - 標籤切換與拖動保留頁面的篩選和滾動狀態。

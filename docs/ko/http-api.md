@@ -1,6 +1,6 @@
 # DarkEye는 HTTP 인터페이스를 수집합니다. { #darkeye-http }
 
-DarkEye의 데스크톱 끝은 `http://127.0.0.1:56789` 브라우저 확장 및 내토인 도구 요청을 수신합니다. `http://127.0.0.1:56790` 모자이크 다리 위에서`jav-server`）。
+DarkEye 데스크톱 앱은 `http://127.0.0.1:56789`에서 브라우저 확장 프로그램과 로컬 도구의 요청을 받습니다. DarkEye가 정보 수집을 시작하면 기본적으로 `http://127.0.0.1:56790`의 Mosaic Bridge를 호출합니다.
 
 ## DarkEye의 인터페이스 { #darkeye }
 
@@ -160,9 +160,12 @@ Content-Type: application/json
 |  `GET /api/v1/work/{serial_number}`  |  `Crawler/WorkApiBaseUrl`  | DarkEye는 번호를 구성된 URL에 경로로 추가합니다. `ok: true`、`serial_number`융합된 작품의 대상 `data` 그리고 각 스테이션의 결과 `per_site`DarkEye: 비공개 `data` 도서관에서 작품을 처리하는 |
 |  `GET /api/v1/actress/{actress_jp_name}`  |  `Crawler/ActressApiBaseUrl`  | 로드파트는 URL에 암호화된 일본어 이름을 추가할 수 있습니다. `minnano_url` 질의 매개 변수: 성공한 응답은 포함됩니다 `ok: true`、`actress_jp_name` 정보주체 `data`。 |
 |  `GET /api/v1/top-actresses`  |  `Crawler/TopActressesApiUrl`  | 매개 변수 없습니다. 성공적인 응답은 포함됩니다. `ok: true` 일본어 이름 집합 `names`。 |
+| `POST /api/v1/image-dimensions` | `Crawler/CoverFetchApiUrl`의 경로 끝에 `-dimensions` 추가 | 이미지 다운로드 API와 같은 `url`을 받습니다. 성공하면 픽셀 크기만 `{"success":true,"width":2184,"height":1468}` 형식으로 반환합니다. |
 |  `POST /api/v1/image`  |  `Crawler/CoverFetchApiUrl`  | JSON 요청은 `{"url":"https://example.com/cover.jpg"}`성공한 응답은 포함됩니다. `success: true` 그리고 Base64로 `image`DARKEY는 JPEG로 사진을 저장합니다. |
 
 작품, 여배우 및 핫리스트 인터페이스는 HTTP `200`에서 `ok: false`와 `error`을 반환할 수 있습니다. 모자이크 브리지가 확장되지 않은 경우, 이 세 가지 유형은 `503`를 반환하고 결과물을 초시간으로 기다리는 동안 `504`을 반환합니다. 유효한 이미지 요청은 다운로드 실패로 `success: false`과 오류 메시지를 반환합니다.
+
+크기 확인 API는 SSE로 `fetch_image_dimensions`를 보냅니다. 확장 프로그램은 이미지 앞부분에서 최대 256 KiB를 읽고 `POST /api/v1/image-dimensions-result`로 결과를 반환합니다. 크기를 확인하지 못하면 `success: false`와 `message`를 반환합니다. 확장 프로그램이 연결되지 않으면 `503`, 응답 시간이 초과되면 `504`를 반환합니다. 표지 자동 선택에서는 크기를 확인할 수 없는 후보를 건너뜁니다.
 
 ### 요청 및 응답 예제 { #_6 }
 

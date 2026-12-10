@@ -22,5 +22,6 @@ Jvedio, Jellyfin, Kodi, Emby는 일반적인 미디어 관리에 유용합니다
 - https://github.com/ShotHeadman/mdcz
 - https://github.com/moyy996/AVDC
 - https://sleazyfork.org/zh-CN/scripts/558525-jav-jhs
-- https://github.com/Yuukiy/JavSP
-- https://github.com/hitchao/Jvedio
+- [JavSP(초기의 관련 프로젝트)](https://github.com/Yuukiy/JavSP)
+- [Jvedio(초기의 관련 프로젝트로 현재 업데이트 중단)](https://github.com/hitchao/Jvedio)
+- [JavBoss(최근 스타 수가 빠르게 늘어난 프로젝트)](https://github.com/Solr159/JavBoss)

@@ -76,14 +76,14 @@ apps/desktop (Darkeye.exe)
 LocalApiServer ── Qt 信号 ──► MainWindow / CrawlerScheduler
                                       │
                                       ▼
-                       CollectorClient（可选，127.0.0.1:56790）
+                       CollectorClient（선택 사항, 127.0.0.1:56790）
                                       │ JSON
                                       ▼
                        CrawlerPersistenceService ──► SQLite 与图片资源
 ```
 
 `LocalApiServer`은 현지 검사를 제공하고, 제출 및 확장 알림을 수집합니다. `CrawlerScheduler`는 순차, 일시 중지, 취소 및 실행 결과를 처리합니다.
-`CollectorClient` 설정에 따라 외부 정보 보충기를 호출하여 독립적으로 작동하는 Mosaic Bridge를 기본으로 사용합니다.`jav-server`）。
+`CollectorClient`는 설정에 따라 외부 정보 보완 서비스를 호출합니다. 기본값은 독립 실행되는 Mosaic Bridge입니다. Mosaic 소스는 `apps/mosaic`에 있으며, 배포할 때 별도로 빌드한 실행 파일을 DarkEye에 포함합니다.
 매개 변수, 응답 및 포트 참조[HTTP 인터페이스를 수집](http-api.md)。
 
 데이터베이스는 `DatabaseManager`에서 관리되는 공중 및 민간 연결물이다.

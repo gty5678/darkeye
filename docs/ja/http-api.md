@@ -1,6 +1,6 @@
 # DarkEyeはHTTPインターフェースを集める { #darkeye-http }
 
-DarkEyeのデスクトップ端は `http://127.0.0.1:56789`でブラウザ拡張と本機ツールからの要求を受けます.DarkEyeがクレイプを開始すると,`http://127.0.0.1:56790`上のMosaic Bridgeをデフォルトに呼び出す (`jav-server`).
+DarkEye デスクトップアプリは `http://127.0.0.1:56789` でブラウザ拡張機能やローカルツールからのリクエストを受け付けます。情報収集を開始すると、既定で `http://127.0.0.1:56790` の Mosaic Bridgeを呼び出します。
 
 ## DarkEyeのインターフェース { #darkeye }
 
@@ -160,9 +160,12 @@ Content-Type: application/json
 |  `GET /api/v1/work/{serial_number}`  |  `Crawler/WorkApiBaseUrl`  | DarkEyeは番号を設定されたURLにパス段として追加します。 `ok: true`、`serial_number`作品の対象 `data` ステーションの結果 `per_site`ダークアイは空白を使います `data` 作品を図書館に保管する. |
 |  `GET /api/v1/actress/{actress_jp_name}`  |  `Crawler/ActressApiBaseUrl`  | 経路段はURLにコードされた日本語の名前で追加できます `minnano_url` クエリパラメータ. 成功した応答は含まれています `ok: true`、`actress_jp_name` 資料の対象 `data`。 |
 |  `GET /api/v1/top-actresses`  |  `Crawler/TopActressesApiUrl`  | 参数なし.成功応答は含有 `ok: true` 日本語名詞組 `names`。 |
+| `POST /api/v1/image-dimensions` | `Crawler/CoverFetchApiUrl` のパス末尾に `-dimensions` を追加 | 画像ダウンロード API と同じ `url` を受け取ります。成功時はピクセル単位の寸法のみを `{"success":true,"width":2184,"height":1468}` の形式で返します。 |
 |  `POST /api/v1/image`  |  `Crawler/CoverFetchApiUrl`  | JSONのリクエストボディは `{"url":"https://example.com/cover.jpg"}`・成功反応は含有 `success: true` ベース64でコードされている `image`ダークアイは画像をJPEGとして保存します |
 
 作品,女優,熱門リストのインターフェースはHTTP `200`で`ok: false`と`error`に戻る可能性があります. モザイックブリッジが拡張されていない場合,これらの3つのタイプが`503`に戻るよう要求し,結果が超タイムで`504`に戻るよう要求します。有効な画像要求はダウンロード失敗時に`success: false`返却とエラーメッセージです.
+
+寸法取得 API は SSE で `fetch_image_dimensions` を送信します。拡張機能は画像の先頭から最大 256 KiB を読み、`POST /api/v1/image-dimensions-result` に結果を返します。寸法を取得できない場合は `success: false` と `message` を返します。拡張機能が未接続の場合は `503`、タイムアウト時は `504` です。カバーの自動選択では、寸法を取得できない候補を除外します。
 
 ### 要求と応答例 { #_6 }
 

@@ -63,29 +63,67 @@
 ```text
 <数据目录>/
 ├── public/
-│   ├── public.db                  # 公共 SQLite 数据库
-│   ├── workcovers/                # 作品封面
-│   ├── fanart/                    # 作品剧照
-│   ├── actressimages/             # 女优图片
-│   ├── actorimages/               # 男优图片
-│   └── public_backup/             # 公共库备份
+│   ├── public.db                  # 公開 SQLite データベース
+│   ├── workcovers/                # 作品のカバー画像
+│   ├── fanart/                    # 作品の場面写真
+│   ├── actressimages/             # 女優の画像
+│   ├── actorimages/               # 男優の画像
+│   └── public_backup/             # 公開データベースのバックアップ
 ├── private/
-│   ├── private.db                 # 私有 SQLite 数据库
-│   └── private_backup/            # 私有库备份
-├── settings.ini                   # 用户设置及路径配置
-├── shortcuts.json                 # 自定义快捷键
-├── crawler_nav_buttons.json       # 作品外链配置
-├── actress_nav_buttons.json       # 女优外链配置
-├── add_work_workspace_layout.json # 添加作品工作区布局
-├── logs/darkeye.log               # 运行日志
-├── cache/                        # 图片、图谱、翻译等缓存
-└── temp/                         # 临时文件
+│   ├── private.db                 # 個人 SQLite データベース
+│   └── private_backup/            # 個人データベースのバックアップ
+├── settings.ini                   # ユーザー設定とパス設定
+├── shortcuts.json                 # カスタムショートカット
+├── crawler_nav_buttons.json       # 作品の外部リンク設定
+├── actress_nav_buttons.json       # 女優の外部リンク設定
+├── actor_nav_buttons.json         # 男優の外部リンク設定
+├── add_work_workspace_layout.json # 作品追加のワークスペースレイアウト
+├── tag_management_workspace_layout.json # タグ管理のワークスペースレイアウト
+├── logs/darkeye.log               # 動作ログ
+├── cache/                        # 画像・関係グラフ・翻訳などのキャッシュ
+└── temp/                         # 一時ファイル
 ```
 
 - **構造化データ**はローカルの SQLite ファイルに保存されます。`public.db` は作品や人物のメタデータ、`private.db` はコレクションや個人の活動記録などを保存します。「公開データベース」はデータの分類名です。外部に公開されたりアップロードされたりすることはありません。
 - **カバー画像、場面写真、人物画像**は画像ディレクトリの個別ファイルです。データベースには関連レコードが入ります。`.db` ファイルを単独でコピーしても画像は移りません。
-- **設定と画面構成**は、それぞれ INI と JSON 形式で保存されます。
+- **設定と画面構成**は、それぞれ INI と JSON 形式で保存されます。 翻訳 API キーを設定すると、`settings.ini` の `Translation` セクションにある `ApiKey` に保存されます。
 - **個人データベースは暗号化されません。** 通常の SQLite を使い、INI、JSON、画像、ログもローカルの一般ファイルです。WebDAV のパスワードは OS の資格情報ストアに保存されます。ポータブルデータを別の端末へ移す際は、再入力が必要になることがあります。
+
+#### 公開データベース `public/public.db`（スキーマバージョン 3） { #public-database }
+
+| テーブル | 保存内容 | フィールド |
+| --- | --- | --- |
+| `work` | 作品のメタデータ。`serial_number` は一意の品番、`is_deleted` は論理削除フラグ | `work_id`, `serial_number`, `director`, `runtime`, `notes`, `release_date`, `image_url`, `video_url`, `cn_title`, `jp_title`, `cn_story`, `jp_story`, `maker_id`, `label_id`, `series_id`, `create_time`, `update_time`, `is_deleted`, `javtxt_id`, `on_dan`, `zh_tw_title`, `zh_tw_story`, `ko_title`, `ko_story`, `image2_url`, `fanza_video_id`, `fanza_dvd_id`, `duga_id`, `mgs_id` |
+| `work_cover_source` | カバー画像の出典 URL。`work_id` と `url` を複合主キーに使用 | `work_id`, `url` |
+| `work_fanart` | 場面写真の出典 URL、ローカルファイル名、表示順。写真 1 枚につき 1 レコード | `fanart_id`, `work_id`, `position`, `url`, `local_file` |
+| `actor` | 男優のプロフィール、メモ、アバター | `actor_id`, `birthday`, `height`, `handsome`, `fat`, `notes`, `need_update`, `create_time`, `image_url`, `avatar_locked` |
+| `actor_name` | 男優の主名、別名、多言語表記 | `actor_name_id`, `actor_id`, `name_type`, `cn`, `jp`, `en`, `kana`, `zh_tw`, `ko` |
+| `actress` | 女優のプロフィール、メモ、画像、出典 URL | `actress_id`, `birthday`, `height`, `bust`, `waist`, `hip`, `cup`, `debut_date`, `notes`, `need_update`, `create_time`, `update_time`, `image_urlA`, `image_urlB`, `minnano_url`, `birthplace`, `avatar_locked` |
+| `actress_name` | 女優の主名、別名、多言語表記。名前のリダイレクトに対応 | `actress_name_id`, `actress_id`, `name_type`, `cn`, `jp`, `en`, `kana`, `redirect_actress_name_id`, `zh_tw`, `ko` |
+| `maker` | メーカー名、別名、説明、ロゴの URL | `maker_id`, `jp_name`, `aliases`, `detail`, `logo_url` |
+| `label` | レーベル名、別名、説明 | `label_id`, `jp_name`, `aliases`, `detail` |
+| `series` | シリーズ名、別名、説明、関連シリーズの ID | `series_id`, `cn_name`, `jp_name`, `aliases`, `detail`, `related_series` |
+| `prefix_maker_relation` | 品番の接頭辞とメーカーの対応 | `prefix_maker_relation_id`, `prefix`, `maker_id` |
+| `tag` | タグ、種類、色、言語、説明、リダイレクト | `tag_id`, `tag_name`, `tag_type_id`, `color`, `redirect_tag_id`, `detail`, `name_language` |
+| `tag_type` | タグの分類、並び順、多言語名 | `tag_type_id`, `tag_type_name`, `tag_order`, `name_ja`, `name_zh_tw`, `name_ko` |
+| `work_actor_relation` | 作品と男優の多対多の関連 | `work_actor_relation_id`, `work_id`, `actor_id` |
+| `work_actress_relation` | 作品と女優の多対多の関連、および作品内での役柄の属性 | `work_actress_relation_id`, `work_id`, `actress_id`, `job`, `age`, `married`, `state` |
+| `work_tag_relation` | 作品とタグの多対多の関連。作品とタグの組み合わせは一意 | `work_tag_id`, `work_id`, `tag_id` |
+| `db_version` | 公開データベースのスキーマバージョンと移行履歴 | `id`, `version`, `applied_at`, `description` |
+
+各作品はメーカー、レーベル、シリーズをそれぞれ 1 件ずつ持てます。出演者、タグ、カバー画像の出典は複数登録できます。出演者の名前は `actor_id` または `actress_id` で同一人物にひも付きます。`redirect_actress_name_id` と `redirect_tag_id` はそれぞれ同じテーブル内の別レコードを参照します。`work_fanart` は `work_id` で作品とひも付き、`local_file` には場面写真ディレクトリ内のファイル名を保存します。
+
+#### 個人データベース `private/private.db`（スキーマバージョン 2） { #private-database }
+
+| テーブル | 保存内容 | フィールド |
+| --- | --- | --- |
+| `favorite_work` | お気に入りの作品、関連を復元するための品番、登録日時 | `favorite_work_id`, `work_id`, `serial_number`, `added_time` |
+| `favorite_actress` | お気に入りの女優、関連を復元するための日本語名、登録日時 | `favorite_actress_id`, `actress_id`, `jp_name`, `added_time` |
+| `love_making` | 性行為の記録。日時、評価、メモを含む | `love_making_id`, `event_time`, `rating`, `comment`, `create_time`, `update_time` |
+| `masturbation` | 自慰の記録。任意の関連作品、開始時刻、道具、評価、メモを含む | `masturbation_id`, `work_id`, `serial_number`, `start_time`, `tool_name`, `rating`, `comment`, `create_time`, `update_time` |
+| `sexual_arousal` | 朝の勃起の記録。発生時刻とメモを含む | `sexual_arousal_id`, `arousal_time`, `comment`, `create_time`, `update_time` |
+
+データベース間の関連はアプリが管理します。`favorite_work.work_id` と `masturbation.work_id` は公開データベースの `work.work_id` に、`favorite_actress.actress_id` は `actress.actress_id` に対応します。公開データベースの交換後は、個人データベースに保存した品番を `work.serial_number` と照合し、日本語名を `actress_name.jp` と照合することで関連を復元できます。作成と移行の入口は[データベース概要](SCHEMA.md)を参照してください。
 
 #### 古いデータ移行とバックアップ { #_4 }
 
@@ -130,29 +168,3 @@
   - `public/`と `private/`のデータファイルや画像,および路径配置指定された外部位置が現在のデータディレクトリの下にある.
   - `settings.ini`,日記ファイルなどのプロフィールとキャッシュディレクトリ.
 - デスクトップアプリは Qt HTTP Server を使い、ブラウザー拡張機能からの要求を既定で `127.0.0.1:56789` で受け付けます。外部収集ブリッジの既定のアドレスは `127.0.0.1:56790` です。[収集用 HTTP API](http-api.md)を参照してください。
-
-## 安全でない目標と制限 (Out of Scope) { #out-of-scope }
-
-このプロジェクトにおけるセキュリティ漏洞は,以下のような状況では通常考慮されません.
-
-- 管理者/ルーツ権限の実行プログラムによるシステム破壊;
-- ユーザがソースコードを変更するまたは自定义脚本/プラグインを書き込む任意のコードを実行するリスク;
-- ユーザがダウンロードした悪意のあるデータファイル (悪意のあるデータ,画像などを含む);
-- セキュリティ上の問題については,第三者がデータベース自身に依存しているので,直接対応プロジェクトに報告してください。
-
-## セキュリティ上の問題を報告する (Reporting a Vulnerability) { #reporting-a-vulnerability }
-
-**は,DarkEyeが潜在的セキュリティ上の問題を抱えていると信じている場合は,公開された問題の中で直接 **の詳細を明らかにしないでください.
-
-プライベートな連絡先は以下の通りです.
-
-- メール：`security@example.com`（記載例）
-
-報告書では,以下の内容をできるだけ含めてください.
-
-- DarkEyeのバージョンを使用したオペレーティング・システム
-- 復元ステップ (※) は,最小の復元用例を最好含める.
-- 予想された行動と実際の行動
-- 可能な限り,PoC (Proof of Concept) のコードや脚本を提供してください。
-
-合理的な時間内に質問に答え,評価し,修正されたバージョンを必要に応じて公開し,あなたの許可を得て変更日記で感謝します。

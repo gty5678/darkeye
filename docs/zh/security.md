@@ -92,7 +92,7 @@
 - **设置和界面配置**分别使用 INI、JSON 文件保存。如果配置了翻译 API 密钥，`settings.ini` 会在 `Translation` 分组的 `ApiKey` 项保存该密钥。
 - **私有库并不等于加密库**：当前数据库使用普通 SQLite 存储，INI、JSON、图片和日志也是本地普通文件，不能仅靠目录名称保护隐私。WebDAV 密码由系统凭据存储保存，通常不随便携目录迁移，换机器可能需要重新输入。
 
-#### 公共库 `public/public.db`（结构版本 3）
+#### 公共库 `public/public.db`（结构版本 3） { #public-database }
 
 | 表 | 保存的数据 | 字段 |
 | --- | --- | --- |
@@ -116,7 +116,7 @@
 
 每部作品可分别关联一个片商、一个厂牌和一个系列，也可关联多个演员、标签和封面来源。演员的多条姓名记录通过 `actor_id` 或 `actress_id` 归属到对应人物。`redirect_actress_name_id` 和 `redirect_tag_id` 分别引用所在表中的另一条记录。`work_fanart` 通过 `work_id` 关联作品，`local_file` 保存剧照目录下的文件名。
 
-#### 私有库 `private/private.db`（结构版本 2）
+#### 私有库 `private/private.db`（结构版本 2） { #private-database }
 
 | 表 | 保存的数据 | 字段 |
 | --- | --- | --- |

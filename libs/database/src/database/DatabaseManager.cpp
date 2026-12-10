@@ -47,11 +47,12 @@ bool copySeedImages(const QDir &source, const QString &destination, QString *err
 
         QTemporaryFile staged(QDir(destination).filePath(QStringLiteral(".seed-image-XXXXXX")));
         if (!staged.open() || staged.write(contents) != contents.size() || !staged.flush())
-            return seedError(errorMessage, QStringLiteral("无法写入演员头像：%1").arg(target));
-        const QString stagedPath = staged.fileName();
-        staged.close();
-        if (!QFile::rename(stagedPath, target))
-            return seedError(errorMessage, QStringLiteral("无法保存演员头像：%1").arg(target));
+            return seedError(errorMessage, QStringLiteral("无法写入演员头像：%1（%2）")
+                                               .arg(target, staged.errorString()));
+        if (!staged.rename(target))
+            return seedError(errorMessage, QStringLiteral("无法保存演员头像：%1（%2）")
+                                               .arg(target, staged.errorString()));
+        staged.setAutoRemove(false);
     }
     return true;
 }
@@ -96,8 +97,10 @@ bool createSeededPublicDatabase(const settings::Paths &paths, const QString &dat
                            paths.actorImageDirectory(), errorMessage))
         return false;
 
-    if (!QFile::rename(stagedPath, databasePath))
-        return seedError(errorMessage, QStringLiteral("无法保存初始化后的公库：%1").arg(databasePath));
+    if (!staged.rename(databasePath))
+        return seedError(errorMessage, QStringLiteral("无法保存初始化后的公库：%1（%2）")
+                                           .arg(databasePath, staged.errorString()));
+    staged.setAutoRemove(false);
     return true;
 }
 

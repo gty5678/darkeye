@@ -24,6 +24,7 @@ class SchemaManagerTest final : public QObject
 private slots:
     void scriptSplitterKeepsTriggerBodyTogether();
     void initializesAndValidatesPublicDatabase();
+    void managerPublishesSeededDatabaseAndImages();
     void acceptsPublicUserVersionWithoutLegacyTable();
     void initializesAndValidatesPrivateDatabase();
     void migratesPublicV1DataToV3();
@@ -76,6 +77,43 @@ void SchemaManagerTest::initializesAndValidatesPublicDatabase()
     QVERIFY(contentCountQuery.exec(QStringLiteral("SELECT COUNT(*) FROM maker")));
     QVERIFY(contentCountQuery.next());
     QVERIFY(contentCountQuery.value(0).toInt() > 0);
+}
+
+void SchemaManagerTest::managerPublishesSeededDatabaseAndImages()
+{
+    QTemporaryDir temporaryDirectory;
+    QVERIFY(temporaryDirectory.isValid());
+    const QDir applicationDirectory(temporaryDirectory.path());
+    const darkeye::settings::Paths paths(applicationDirectory.absolutePath(),
+                                         applicationDirectory.filePath(QStringLiteral("data")));
+    const QDir seedDirectory(QDir(paths.configDirectory()).filePath(QStringLiteral("people-seed")));
+    const QString imageName = QStringLiteral("seed-avatar.jpg");
+    const QByteArray imageContents("seed avatar bytes");
+    for (const QString &directory : {QStringLiteral("actressimages"), QStringLiteral("actorimages")}) {
+        QVERIFY(seedDirectory.mkpath(directory));
+        QFile image(QDir(seedDirectory.filePath(directory)).filePath(imageName));
+        QVERIFY(image.open(QIODevice::WriteOnly));
+        QCOMPARE(image.write(imageContents), imageContents.size());
+    }
+    QFile script(seedDirectory.filePath(QStringLiteral("Init-people.sql")));
+    QVERIFY(script.open(QIODevice::WriteOnly));
+    const QByteArray sql("INSERT INTO actress(actress_id, image_urlA) VALUES(42, 'seed-avatar.jpg');");
+    QCOMPARE(script.write(sql), sql.size());
+    script.close();
+
+    darkeye::DatabaseManager manager;
+    QString errorMessage;
+    QVERIFY2(manager.initialize(paths, &errorMessage), qPrintable(errorMessage));
+    QVERIFY(QFile::exists(paths.publicDatabase()));
+    QSqlQuery query(manager.publicConnection().database());
+    QVERIFY(query.exec(QStringLiteral("SELECT image_urlA FROM actress WHERE actress_id=42")));
+    QVERIFY(query.next());
+    QCOMPARE(query.value(0).toString(), imageName);
+    for (const QString &directory : {paths.actressImageDirectory(), paths.actorImageDirectory()}) {
+        QFile image(QDir(directory).filePath(imageName));
+        QVERIFY(image.open(QIODevice::ReadOnly));
+        QCOMPARE(image.readAll(), imageContents);
+    }
 }
 
 void SchemaManagerTest::acceptsPublicUserVersionWithoutLegacyTable()

@@ -8,6 +8,8 @@
 #include <QSqlError>
 #include <QSqlQuery>
 
+#include <algorithm>
+
 namespace darkeye::reference_schema
 {
 
@@ -974,14 +976,15 @@ bool ReferenceRepository::removeMakerPrefix(qint64 id, QString *errorMessage)
 std::optional<qint64> ReferenceRepository::findByName(ReferenceKind kind, const QString &name,
                                                       QString *errorMessage) const
 {
+    const QString trimmed = name.trimmed();
     QSqlQuery query(m_database);
     const QString condition = hasChineseName(kind)
         ? QStringLiteral("cn_name=? OR jp_name=?") : QStringLiteral("jp_name=?");
     query.prepare(QStringLiteral("SELECT %1 FROM %2 WHERE %3 LIMIT 1")
                       .arg(idColumn(kind), tableName(kind), condition));
-    query.addBindValue(name.trimmed());
+    query.addBindValue(trimmed);
     if (hasChineseName(kind))
-        query.addBindValue(name.trimmed());
+        query.addBindValue(trimmed);
     if (!query.exec())
     {
         if (errorMessage != nullptr)
@@ -990,7 +993,33 @@ std::optional<qint64> ReferenceRepository::findByName(ReferenceKind kind, const 
         }
         return std::nullopt;
     }
-    return query.next() ? std::optional<qint64>(query.value(0).toLongLong()) : std::nullopt;
+    if (query.next())
+        return query.value(0).toLongLong();
+    if (kind != ReferenceKind::Maker || trimmed.isEmpty())
+        return std::nullopt;
+
+    if (!query.exec(QStringLiteral("SELECT maker_id, aliases FROM maker WHERE aliases <> ''")))
+    {
+        if (errorMessage != nullptr)
+            *errorMessage = query.lastError().text();
+        return std::nullopt;
+    }
+    std::optional<qint64> match;
+    while (query.next())
+    {
+        const QStringList aliases = query.value(1).toString().split(',', Qt::SkipEmptyParts);
+        const auto matchesName = [&trimmed](const QString &alias) { return alias.trimmed() == trimmed; };
+        if (!std::any_of(aliases.cbegin(), aliases.cend(), matchesName))
+            continue;
+        if (match.has_value())
+        {
+            if (errorMessage != nullptr)
+                *errorMessage = QStringLiteral("片商别名「%1」匹配到多个片商").arg(trimmed);
+            return std::nullopt;
+        }
+        match = query.value(0).toLongLong();
+    }
+    return match;
 }
 
 } // namespace darkeye

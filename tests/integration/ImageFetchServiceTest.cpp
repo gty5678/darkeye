@@ -11,6 +11,7 @@
 #include <QFile>
 #include <QHash>
 #include <QImage>
+#include <QImageReader>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLabel>
@@ -25,6 +26,8 @@
 
 namespace
 {
+
+const QString brokenWinner = QStringLiteral("https://image.mgstage.com/broken.jpg");
 
 class FakeImageProxy final : public QObject
 {
@@ -59,7 +62,11 @@ public:
                                 return;
                             const QString url = QJsonDocument::fromJson(requestBody()).object()
                                                     .value(QStringLiteral("url")).toString();
-                            const QByteArray body = m_responses.value(url, m_responseBody);
+                            const QByteArray image = m_responses.value(url, m_responseBody);
+                            const bool probe = requestLine().startsWith("POST /api/v1/image-dimensions ");
+                            if (!probe)
+                                m_downloads.append(url);
+                            const QByteArray body = probe ? dimensionsResponse(url, image) : image;
                             const QByteArray response =
                                 QByteArrayLiteral(
                                     "HTTP/1.1 200 OK\r\nContent-Type: "
@@ -93,12 +100,34 @@ public:
     }
 
     void respondTo(const QString &url, const QByteArray &body) { m_responses.insert(url, body); }
+    void setDimensions(const QString &url, QSize size) { m_dimensions.insert(url, size); }
+    const QStringList &downloads() const { return m_downloads; }
 
 private:
+    QByteArray dimensionsResponse(const QString &url, const QByteArray &image) const
+    {
+        QJsonObject object = QJsonDocument::fromJson(image).object();
+        const QByteArray bytes = QByteArray::fromBase64(object.take(QStringLiteral("image")).toString().toLatin1());
+        QBuffer buffer;
+        buffer.setData(bytes);
+        buffer.open(QIODevice::ReadOnly);
+        QImageReader reader(&buffer);
+        const QSize size = m_dimensions.value(url, reader.size());
+        object.insert(QStringLiteral("success"), !size.isEmpty());
+        if (!size.isEmpty())
+        {
+            object.insert(QStringLiteral("width"), size.width());
+            object.insert(QStringLiteral("height"), size.height());
+        }
+        return QJsonDocument(object).toJson(QJsonDocument::Compact);
+    }
+
     QTcpServer m_server;
     QByteArray m_responseBody;
     QByteArray m_request;
     QHash<QString, QByteArray> m_responses;
+    QHash<QString, QSize> m_dimensions;
+    QStringList m_downloads;
     bool m_respond = true;
     int m_delayMs = 0;
 };
@@ -235,6 +264,8 @@ void ImageFetchServiceTest::selectsCrawlerCover_data()
         << QStringList{oddFanza} << QSize();
     QTest::newRow("Prestige chooses larger MGS by pixel area") << int(Selection::Prestige)
         << QStringList{other, duga, mgs} << QSize(1300, 1100);
+    QTest::newRow("Prestige retries the runner-up if the largest download fails")
+        << int(Selection::Prestige) << QStringList{brokenWinner, duga, mgs} << QSize(1300, 1100);
     QTest::newRow("Prestige uses DUGA if MGS fails") << int(Selection::Prestige)
         << QStringList{badMgs, duga} << QSize(1400, 940);
     QTest::newRow("other makers skip a nonstandard large cover and use a smaller one")
@@ -269,6 +300,8 @@ void ImageFetchServiceTest::selectsCrawlerCover()
     proxy.respondTo(QStringLiteral("https://example.test/small.jpg"),
                     proxyResponse(true, pngPayload(QSize(1999, 1541))));
 
+    proxy.setDimensions(brokenWinner, QSize(2184, 1468));
+
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     const QString destination = directory.filePath(QStringLiteral("cover.jpg"));
@@ -280,9 +313,24 @@ void ImageFetchServiceTest::selectsCrawlerCover()
     QCOMPARE(finished.first().at(0).toULongLong(), requestId);
     QCOMPARE(finished.first().at(1).toBool(), expectedSize.isValid());
     if (expectedSize.isValid())
+    {
         QCOMPARE(QImage(destination).size(), expectedSize);
+        if (urls.contains(brokenWinner))
+        {
+            const QStringList expectedDownloads{
+                brokenWinner, QStringLiteral("https://image.mgstage.com/cover.jpg")};
+            QCOMPARE(proxy.downloads(), expectedDownloads);
+        }
+        else
+        {
+            QCOMPARE(proxy.downloads().size(), 1);
+        }
+    }
     else
+    {
         QVERIFY(!QFile::exists(destination));
+        QVERIFY(proxy.downloads().isEmpty());
+    }
 }
 
 void ImageFetchServiceTest::reportsProxyFailure()

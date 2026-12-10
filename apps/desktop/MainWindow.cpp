@@ -2192,8 +2192,12 @@ QWidget *MainWindow::createPage(const QString &routeName, QWidget *parent)
     }
     if (routeName == QStringLiteral("chart"))
         return new StatisticsChartPage(m_publicDatabase, m_privateDatabase, m_themeService, parent, m_workFilter);
-    if (routeName == actressBirthplaceRoute)
-        return new ActressBirthplacePage(m_publicDatabase, m_themeService, parent);
+    if (routeName == actressBirthplaceRoute) {
+        auto *page = new ActressBirthplacePage(m_publicDatabase, m_themeService, parent);
+        connect(page, &ActressBirthplacePage::actressDetailRequested, this,
+                [this](qint64 actressId) { openPerson(PersonKind::Actress, actressId); });
+        return page;
+    }
     if (routeName == libraryOverviewRoute)
         return new LibraryOverviewPage(m_publicDatabase, m_privateDatabase, m_themeService, parent);
     if (routeName == recordHeatmapRoute)

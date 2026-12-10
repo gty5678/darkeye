@@ -543,6 +543,7 @@ void AddWorkTabPage3::lazyLoad()
         if (!m_loadingEditor)
         {
             m_pendingCrawledCoverSources.clear();
+            m_pendingPriorityCoverSource.clear();
             m_serialLookupWorkId.reset();
             checkSerialAvailability();
         }
@@ -1344,6 +1345,7 @@ void AddWorkTabPage3::translateJapanese(const QPlainTextEdit &source, QPlainText
 void AddWorkTabPage3::applyWork(const Work &work)
 {
     m_pendingCrawledCoverSources.clear();
+    m_pendingPriorityCoverSource.clear();
     m_serialNumber->setText(work.serialNumber);
     m_chineseTitle->setPlainText(work.chineseTitle);
     m_japaneseTitle->setPlainText(work.japaneseTitle);
@@ -1400,6 +1402,7 @@ void AddWorkTabPage3::applyCrawledData(const QString &serialNumber, const QJsonO
     {
         return selectedFields.isEmpty() || selectedFields.contains(field);
     };
+    const bool includeChineseText = settings::allowsSimplifiedChineseCrawlFields();
     const auto text = [&payload](const QString &key) { return payload.value(key).toString(); };
     m_loadingEditor = true;
     if (wants(QStringLiteral("release_date")))
@@ -1408,11 +1411,11 @@ void AddWorkTabPage3::applyCrawledData(const QString &serialNumber, const QJsonO
         m_director->setText(text(QStringLiteral("director")));
     if (wants(QStringLiteral("runtime")))
         m_runtime->setValue(payload.value(QStringLiteral("runtime")).toInt());
-    if (wants(QStringLiteral("cn_title")))
+    if (includeChineseText && wants(QStringLiteral("cn_title")))
         m_chineseTitle->setPlainText(text(QStringLiteral("cn_title")));
     if (wants(QStringLiteral("jp_title")))
         m_japaneseTitle->setPlainText(text(QStringLiteral("jp_title")));
-    if (wants(QStringLiteral("cn_story")))
+    if (includeChineseText && wants(QStringLiteral("cn_story")))
         m_chineseStory->setPlainText(text(QStringLiteral("cn_story")));
     if (wants(QStringLiteral("jp_story")))
         m_japaneseStory->setPlainText(text(QStringLiteral("jp_story")));
@@ -1441,9 +1444,11 @@ void AddWorkTabPage3::applyCrawledData(const QString &serialNumber, const QJsonO
         }
         return values;
     };
-    const auto ensureReference = [this](ReferenceKind kind, const QString &name)
+    const auto ensureReference = [this, &wants, &text](ReferenceKind kind, const QString &field)
     {
-        const QString trimmed = name.trimmed();
+        if (!wants(field))
+            return std::optional<qint64>{};
+        const QString trimmed = text(field).trimmed();
         if (trimmed.isEmpty())
             return std::optional<qint64>{};
         QString errorMessage;
@@ -1459,26 +1464,19 @@ void AddWorkTabPage3::applyCrawledData(const QString &serialNumber, const QJsonO
                                &m_themes);
         return id;
     };
-    const auto selectReference = [&payload, &wants, &ensureReference](
-                                     QComboBox *combo, const QString &field, ReferenceKind kind)
+    const auto selectReference = [](QComboBox *combo, std::optional<qint64> id)
     {
-        if (!wants(field))
-            return;
-        const std::optional<qint64> id = ensureReference(kind, payload.value(field).toString());
         const int index = id.has_value() ? combo->findData(*id) : -1;
         if (index >= 0)
             combo->setCurrentIndex(index);
     };
-    if (wants(QStringLiteral("maker")))
-        ensureReference(ReferenceKind::Maker, text(QStringLiteral("maker")));
-    if (wants(QStringLiteral("label")))
-        ensureReference(ReferenceKind::Label, text(QStringLiteral("label")));
-    if (wants(QStringLiteral("series")))
-        ensureReference(ReferenceKind::Series, text(QStringLiteral("series")));
+    const auto makerId = ensureReference(ReferenceKind::Maker, QStringLiteral("maker"));
+    const auto labelId = ensureReference(ReferenceKind::Label, QStringLiteral("label"));
+    const auto seriesId = ensureReference(ReferenceKind::Series, QStringLiteral("series"));
     refreshReferences();
-    selectReference(m_maker, QStringLiteral("maker"), ReferenceKind::Maker);
-    selectReference(m_label, QStringLiteral("label"), ReferenceKind::Label);
-    selectReference(m_series, QStringLiteral("series"), ReferenceKind::Series);
+    selectReference(m_maker, makerId);
+    selectReference(m_label, labelId);
+    selectReference(m_series, seriesId);
 
     const auto ensurePeople = [this](PersonKind kind, const QStringList &names,
                                      QList<qint64> &newlyCreated)
@@ -1573,7 +1571,10 @@ void AddWorkTabPage3::applyCrawledData(const QString &serialNumber, const QJsonO
         QStringList coverUrls = jsonStrings(QStringLiteral("cover_url_list"));
         if (!coverUrls.isEmpty())
         {
-            storeCrawledCoverSources(serialNumber, coverUrls);
+            const QString fanzaCoverUrl = serial::fanzaPlCoverUrl(
+                payload.value(QStringLiteral("fanza_video_id")).toString());
+            storeCrawledCoverSources(serialNumber, coverUrls,
+                                     coverUrls.contains(fanzaCoverUrl) ? fanzaCoverUrl : QString{});
             markEditorChanged();
             m_crawlSerial = serialNumber;
             fetchCrawledCover(std::move(coverUrls));
@@ -1585,20 +1586,24 @@ void AddWorkTabPage3::applyCrawledData(const QString &serialNumber, const QJsonO
     Toast::showSuccess(window(), QCoreApplication::translate("Darkeye", "采集完成"), &m_themes);
 }
 
-void AddWorkTabPage3::storeCrawledCoverSources(const QString &serialNumber, const QStringList &urls)
+void AddWorkTabPage3::storeCrawledCoverSources(const QString &serialNumber, const QStringList &urls,
+                                             const QString &priorityUrl)
 {
     if (!m_currentWork || m_currentWork->id <= 0 || m_currentWork->serialNumber != serialNumber)
     {
         m_pendingCrawledCoverSources.append(urls);
         m_pendingCrawledCoverSources.removeDuplicates();
+        if (!priorityUrl.isEmpty())
+            m_pendingPriorityCoverSource = priorityUrl;
         return;
     }
 
     QString errorMessage;
     const bool stored = withShortDatabase(
         m_database.databaseName(), false, &errorMessage,
-        [workId = m_currentWork->id, &serialNumber, &urls, &errorMessage](QSqlDatabase connection) {
-            return WorkRepository(connection).appendCoverSources(workId, serialNumber, urls, &errorMessage);
+        [workId = m_currentWork->id, &serialNumber, &urls, &priorityUrl, &errorMessage](QSqlDatabase connection) {
+            return WorkRepository(connection).appendCoverSources(workId, serialNumber, urls, &errorMessage,
+                                                                 priorityUrl);
         });
     if (!stored)
     {
@@ -1615,6 +1620,13 @@ void AddWorkTabPage3::storeCrawledCoverSources(const QString &serialNumber, cons
         m_loadedCoverSourceUrls.append(url);
         if (!m_coverSourceUrls.contains(url))
             m_coverSourceUrls.append(url);
+    }
+    if (!priorityUrl.isEmpty())
+    {
+        m_loadedCoverSourceUrls.removeAll(priorityUrl);
+        m_loadedCoverSourceUrls.prepend(priorityUrl);
+        if (m_coverSourceUrls.removeAll(priorityUrl) > 0)
+            m_coverSourceUrls.prepend(priorityUrl);
     }
     refreshCoverSourceRows();
 }
@@ -1645,8 +1657,7 @@ void AddWorkTabPage3::fetchHighQualityCover()
     // _on_low_quality_cover_badge_clicked().  Keep the fetch independent of
     // crawler cover downloads so its completion cannot alter crawler state.
     const QString fanzaId = serial::convertFanza(serialNumber.toUpper());
-    const QUrl sourceUrl(QStringLiteral("https://awsimgsrc.dmm.co.jp/pics_dig/digital/video/%1/%1pl.jpg")
-                             .arg(fanzaId));
+    const QUrl sourceUrl(serial::fanzaPlCoverUrl(fanzaId));
     const QString cacheRoot = settings::Paths().cacheDirectory();
     const QString highQualityDirectory = QDir(cacheRoot).filePath(
         QStringLiteral("high-quality-covers"));
@@ -2258,18 +2269,25 @@ void AddWorkTabPage3::save()
     const bool created = work.id <= 0;
     const std::optional<QStringList> changedCoverSources = m_coverSourceUrls == m_loadedCoverSourceUrls
         ? std::nullopt : std::optional<QStringList>(m_coverSourceUrls);
+    QStringList coverSourcesWithPending = m_coverSourceUrls + m_pendingCrawledCoverSources;
+    coverSourcesWithPending.removeDuplicates();
+    if (!m_pendingPriorityCoverSource.isEmpty())
+    {
+        coverSourcesWithPending.removeAll(m_pendingPriorityCoverSource);
+        coverSourcesWithPending.prepend(m_pendingPriorityCoverSource);
+    }
     qint64 workId = work.id;
     if (created)
     {
         const auto inserted = withShortDatabase(
             m_database.databaseName(), false, &errorMessage,
-            [&work, this, &errorMessage](QSqlDatabase connection)
+            [&work, this, &errorMessage, &coverSourcesWithPending](QSqlDatabase connection)
             {
                 WorkRepository repository(connection);
                 const auto id = repository.insertComplete(
                     work, m_actresses->selectedIds(), m_actors->selectedIds(),
                     m_tags->selectedIds(), &errorMessage,
-                    m_coverSourceUrls + m_pendingCrawledCoverSources);
+                    coverSourcesWithPending);
                 if (id && m_fanartDirty)
                 {
                     if (const auto saved = repository.findById(*id))
@@ -2301,7 +2319,7 @@ void AddWorkTabPage3::save()
                              m_privateDatabasePath, changedCoverSources,
                              m_fanartDirty ? &oldFanartJson : nullptr, !m_fanartDirty,
                              alternateCoverChanged ? &oldAlternateCover : nullptr,
-                             m_pendingCrawledCoverSources))
+                             m_pendingCrawledCoverSources, m_pendingPriorityCoverSource))
                          return false;
                      if (const auto saved = repository.findById(work.id))
                      {
@@ -2376,9 +2394,9 @@ void AddWorkTabPage3::save()
     m_loadedActorIds = m_actors->selectedIds();
     m_loadedTagIds = m_tags->selectedIds();
     if (!m_pendingCrawledCoverSources.isEmpty()) {
-        m_coverSourceUrls.append(m_pendingCrawledCoverSources);
-        m_coverSourceUrls.removeDuplicates();
+        m_coverSourceUrls = std::move(coverSourcesWithPending);
         m_pendingCrawledCoverSources.clear();
+        m_pendingPriorityCoverSource.clear();
         refreshCoverSourceRows();
     }
     m_loadedCoverSourceUrls = m_coverSourceUrls;
@@ -2393,6 +2411,7 @@ void AddWorkTabPage3::save()
 void AddWorkTabPage3::clearEditor()
 {
     m_pendingCrawledCoverSources.clear();
+    m_pendingPriorityCoverSource.clear();
     loadCoverSources({});
     for (QLineEdit *edit : QList<QLineEdit *>{m_serialNumber, m_director, m_releaseDate,
                                             m_fanzaVideoId, m_fanzaDvdId, m_dugaId, m_mgsId})

@@ -204,6 +204,14 @@ bool isValid(const QString &code)
     return pattern.match(code.toUpper()).hasMatch();
 }
 
+QString fanzaPlCoverUrl(const QString &fanzaId)
+{
+    const QString id = fanzaId.trimmed();
+    if (id.isEmpty())
+        return {};
+    return QStringLiteral("https://awsimgsrc.dmm.co.jp/pics_dig/digital/video/%1/%1pl.jpg").arg(id);
+}
+
 QString convertFanza(const QString &serialNumber)
 {
     QString converted = serialNumber.toLower();

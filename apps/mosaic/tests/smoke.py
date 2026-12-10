@@ -88,6 +88,8 @@ def exercise(upstream):
     assert api("GET", "work/%E3%80%80", expected=400) == {"detail": "serial_number required"}
     assert api("GET", "work/TEST-001", expected=503)["detail"].startswith("no browser")
     assert not api("POST", "image", {"url": "https://example.test/image"})["success"]
+    assert api("POST", "image-dimensions", {"url": "file:///cover.jpg"}, expected=400)
+    assert api("POST", "image-dimensions", {"url": "https://example.test/image"}, expected=503)
     assert api("POST", "navigate", {"url": "https://example.test"})["count"] == 0
     assert api("POST", "work-merge-result", {}, expected=422)["detail"] == [
         {"type": "missing", "loc": ["body", field], "msg": "Field required", "input": {}}
@@ -95,7 +97,8 @@ def exercise(upstream):
     ]
     assert api("POST", "work-merge-result", {"request_id": "unknown", "ok": "true"}) == {"status": "ignored"}
     status, _, schema = call("GET", "/openapi.json")
-    assert status == 200 and "/events" in json.loads(schema)["paths"]
+    assert status == 200
+    assert {"/events", "/api/v1/image-dimensions", "/api/v1/image-dimensions-result"} <= json.loads(schema)["paths"].keys()
 
     status, headers, _ = call("OPTIONS", "/api/v1/image", headers={
         "Origin": "chrome-extension://example",
@@ -144,6 +147,23 @@ def exercise(upstream):
         assert top.result()["names"] == ["测试"]
 
         url = {"url": "https://example.test/image"}
+        dimensions = pool.submit(api, "POST", "image-dimensions", url)
+        event = read_event(first)
+        assert read_event(second) == event and event["type"] == "fetch_image_dimensions"
+        assert event["url"] == url["url"]
+        result = {"request_id": event["request_id"], "ok": True, "width": 2184, "height": 1468}
+        assert api("POST", "image-dimensions-result", result | {"width": -1}, expected=400)
+        assert api("POST", "image-dimensions-result", result) == {"status": "success"}
+        assert dimensions.result() == {"success": True, "width": 2184, "height": 1468}
+
+        dimensions = pool.submit(api, "POST", "image-dimensions", url)
+        event = read_event(first)
+        assert read_event(second) == event and event["type"] == "fetch_image_dimensions"
+        assert api("POST", "image-dimensions-result", {
+            "request_id": event["request_id"], "ok": False, "error": "unsupported format",
+        }) == {"status": "success"}
+        assert dimensions.result() == {"success": False, "message": "unsupported format"}
+
         image = pool.submit(api, "POST", "image", url)
         event = read_event(first)
         assert read_event(second) == event and event["type"] == "fetch_cover_image"

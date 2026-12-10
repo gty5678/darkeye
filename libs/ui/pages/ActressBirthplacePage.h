@@ -20,6 +20,9 @@ public:
     [[nodiscard]] QWidget *captureContent();
     void refresh();
 
+signals:
+    void actressDetailRequested(qint64 actressId);
+
 private:
     void lazyLoad() override;
 

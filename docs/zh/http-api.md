@@ -160,9 +160,12 @@ Content-Type: application/json
 | `GET /api/v1/work/{serial_number}` | `Crawler/WorkApiBaseUrl` | DarkEye 将番号作为路径段追加到配置的 URL。成功响应包含 `ok: true`、`serial_number`、合并后的作品对象 `data` 和各站结果 `per_site`。DarkEye 使用非空 `data` 处理作品入库。 |
 | `GET /api/v1/actress/{actress_jp_name}` | `Crawler/ActressApiBaseUrl` | 路径段为 URL 编码后的日文名，可附加 `minnano_url` 查询参数。成功响应包含 `ok: true`、`actress_jp_name` 和资料对象 `data`。 |
 | `GET /api/v1/top-actresses` | `Crawler/TopActressesApiUrl` | 无参数。成功响应包含 `ok: true` 和日文名数组 `names`。 |
+| `POST /api/v1/image-dimensions` | 在 `Crawler/CoverFetchApiUrl` 的路径末尾追加 `-dimensions` | 接收与图片下载接口相同的 `url`。成功响应为 `{"success":true,"width":2184,"height":1468}`，只返回像素尺寸。 |
 | `POST /api/v1/image` | `Crawler/CoverFetchApiUrl` | JSON 请求体为 `{"url":"https://example.com/cover.jpg"}`。成功响应包含 `success: true` 和 Base64 编码的 `image`，DarkEye 将图片保存为 JPEG。 |
 
 作品、女优和热门榜单接口可能在 HTTP `200` 时返回 `ok: false` 和 `error`。Mosaic Bridge 未连上扩展时，这三类请求返回 `503`，等待结果超时时返回 `504`。有效图片请求在下载失败时返回 `success: false` 和错误消息。
+
+尺寸接口通过 SSE 发送 `fetch_image_dimensions`，扩展读取最多 256 KiB 的图片开头数据并向 `POST /api/v1/image-dimensions-result` 回传结果。探测失败时返回 `success: false` 和 `message`。扩展未连接时返回 `503`，等待结果超时返回 `504`。封面自动选图会跳过无法探测尺寸的候选。
 
 ### 请求与响应示例
 

@@ -88,7 +88,7 @@ public:
     bool updateDetails(const Work &work, QString *errorMessage = nullptr,
                        bool preserveFanart = false);
     bool appendCoverSources(qint64 workId, const QString &expectedSerial, const QStringList &urls,
-                            QString *errorMessage = nullptr);
+                            QString *errorMessage = nullptr, const QString &priorityUrl = {});
     bool updateComplete(const Work &work, const QList<qint64> &actressIds,
                         const QList<qint64> &actorIds, const QList<qint64> &tagIds,
                         QString *errorMessage = nullptr, const QString &expectedSerial = {},
@@ -96,7 +96,8 @@ public:
                         const std::optional<QStringList> &coverSourceUrls = std::nullopt,
                         const QString *expectedFanart = nullptr,
                         bool preserveFanart = false, const QString *expectedAlternateCover = nullptr,
-                        const QStringList &additionalCoverSourceUrls = {});
+                        const QStringList &additionalCoverSourceUrls = {},
+                        const QString &priorityCoverSourceUrl = {});
 
 private:
     bool updateWorkFields(const Work &work, QString *errorMessage);

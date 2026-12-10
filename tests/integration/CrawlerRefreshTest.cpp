@@ -3,14 +3,18 @@
 #include "crawler/CrawlerScheduler.h"
 #include "database/SchemaManager.h"
 #include "database/SqliteConnection.h"
+#include "database/repositories/ReferenceRepository.h"
 #include "database/repositories/WorkRepository.h"
 #include "services/CrawlerPersistenceService.h"
+#include "settings/Settings.h"
+#include "ui/components/CrawlerFieldSelector.h"
 #include "ui/pages/InboxPage.h"
 
 #include <QAbstractItemModel>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QListWidget>
+#include <QScopeGuard>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QSignalBlocker>
@@ -26,10 +30,94 @@ private slots:
     void retainsHistoryAndAvoidsUnchangedRebuilds();
     void snapshotRepairsMissedQueueSignal();
     void publishesCommittedChangesOnly();
+    void chineseFieldsFollowInterfaceLanguage_data();
+    void chineseFieldsFollowInterfaceLanguage();
+    void reusesMakerWhenCrawledNameMatchesAlias();
     void persistsWholeTitleMappedTags();
     void recrawlKeepsDownloadedFanart();
     void savesPlatformIdsAndCoverSources();
 };
+
+void CrawlerRefreshTest::chineseFieldsFollowInterfaceLanguage_data()
+{
+    QTest::addColumn<QString>("locale");
+    QTest::addColumn<bool>("includesChinese");
+    QTest::newRow("simplified-chinese") << QStringLiteral("zh_CN") << true;
+    QTest::newRow("traditional-chinese") << QStringLiteral("zh_TW") << false;
+    QTest::newRow("japanese") << QStringLiteral("ja") << false;
+    QTest::newRow("korean") << QStringLiteral("ko") << false;
+}
+
+void CrawlerRefreshTest::chineseFieldsFollowInterfaceLanguage()
+{
+    using namespace darkeye;
+    QFETCH(QString, locale);
+    QFETCH(bool, includesChinese);
+    const char *localeProperty = settings::activeInterfaceLocaleProperty;
+    const QVariant originalLocale = qApp->property(localeProperty);
+    const auto restoreLocale = qScopeGuard([&] { qApp->setProperty(localeProperty, originalLocale); });
+    qApp->setProperty(localeProperty, locale);
+
+    const QString chineseTitleKey = QStringLiteral("cn_title");
+    const QString chineseStoryKey = QStringLiteral("cn_story");
+    const QString japaneseTitleKey = QStringLiteral("jp_title");
+    CrawlerFieldSelector selector;
+    selector.selectAll();
+    const auto fields = selector.selectedFields();
+    QCOMPARE(fields.size(), includesChinese ? 15 : 13);
+    QCOMPARE(fields.contains(chineseTitleKey), includesChinese);
+    QCOMPARE(fields.contains(chineseStoryKey), includesChinese);
+    QVERIFY(fields.contains(japaneseTitleKey));
+
+    QTemporaryDir directory;
+    SqliteConnection connection;
+    QString error;
+    const QString path = directory.filePath(QStringLiteral("public.db"));
+    QVERIFY2(connection.open(path, false, &error), qPrintable(error));
+    QVERIFY2(SchemaManager::initializeEmptyDatabase(connection, DatabaseKind::Public, &error),
+             qPrintable(error));
+    CrawlerPersistenceService persistence(path, {}, {}, TranslationSettings{});
+    QSignalSpy finished(&persistence, &CrawlerPersistenceService::finished);
+    WorkRepository works(connection.database());
+    const QString title = QStringLiteral("简体标题");
+    const QString story = QStringLiteral("简体故事");
+    const QString japaneseTitle = QStringLiteral("日本語のタイトル");
+    const QJsonObject payload{{chineseTitleKey, title}, {chineseStoryKey, story},
+                              {japaneseTitleKey, japaneseTitle}};
+
+    const QString existingSerial = QStringLiteral("TEST-001");
+    const QString existingTitle = QStringLiteral("原有标题");
+    const QString existingStory = QStringLiteral("原有故事");
+    qApp->setProperty(localeProperty, QStringLiteral("zh_CN"));
+    persistence.persist(existingSerial, {{chineseTitleKey, existingTitle}, {chineseStoryKey, existingStory}},
+                        {chineseTitleKey, chineseStoryKey});
+    QTRY_COMPARE(finished.size(), 1);
+    QVERIFY(finished.takeFirst().at(1).toBool());
+
+    qApp->setProperty(localeProperty, locale);
+    const QString newSerial = QStringLiteral("TEST-002");
+    persistence.persist(newSerial, payload, {});
+    QTRY_COMPARE(finished.size(), 1);
+    QVERIFY(finished.takeFirst().at(1).toBool());
+    const auto newId = works.findIdBySerial(newSerial);
+    QVERIFY(newId.has_value());
+    const auto newWork = works.findById(*newId);
+    QVERIFY(newWork.has_value());
+    QCOMPARE(newWork->chineseTitle, includesChinese ? title : QString{});
+    QCOMPARE(newWork->chineseStory, includesChinese ? story : QString{});
+    QCOMPARE(newWork->japaneseTitle, japaneseTitle);
+
+    persistence.persist(existingSerial, payload, {chineseTitleKey, chineseStoryKey, japaneseTitleKey});
+    QTRY_COMPARE(finished.size(), 1);
+    QVERIFY(finished.takeFirst().at(1).toBool());
+    const auto existingId = works.findIdBySerial(existingSerial);
+    QVERIFY(existingId.has_value());
+    const auto existingWork = works.findById(*existingId);
+    QVERIFY(existingWork.has_value());
+    QCOMPARE(existingWork->chineseTitle, includesChinese ? title : existingTitle);
+    QCOMPARE(existingWork->chineseStory, includesChinese ? story : existingStory);
+    QCOMPARE(existingWork->japaneseTitle, japaneseTitle);
+}
 
 void CrawlerRefreshTest::retainsHistoryAndAvoidsUnchangedRebuilds()
 {
@@ -134,6 +222,59 @@ void CrawlerRefreshTest::publishesCommittedChangesOnly()
     QTRY_COMPARE(failed.count(), 1);
     QVERIFY(!failed.first().at(1).toBool());
     QCOMPARE(invalidChanges.count(), 0);
+}
+
+void CrawlerRefreshTest::reusesMakerWhenCrawledNameMatchesAlias()
+{
+    using namespace darkeye;
+    QTemporaryDir directory;
+    SqliteConnection connection;
+    QString error;
+    const QString path = directory.filePath(QStringLiteral("public.db"));
+    QVERIFY2(connection.open(path, false, &error), qPrintable(error));
+    QVERIFY2(SchemaManager::initializeEmptyDatabase(connection, DatabaseKind::Public, &error),
+             qPrintable(error));
+
+    ReferenceRepository references(connection.database());
+    const auto makerId = references.create(
+        {.kind = ReferenceKind::Maker, .japaneseName = QStringLiteral("Canonical Maker"),
+         .aliases = QStringLiteral("Other Name, Old Maker , Long Old Maker")}, &error);
+    QVERIFY2(makerId.has_value(), qPrintable(error));
+    const auto makerCount = references.list(ReferenceKind::Maker).size();
+    QVERIFY(!references.findByName(ReferenceKind::Maker, QStringLiteral("Old")).has_value());
+
+    CrawlerPersistenceService persistence(path, {}, {}, TranslationSettings{});
+    QSignalSpy finished(&persistence, &CrawlerPersistenceService::finished);
+    persistence.persist(QStringLiteral("ALIAS-001"),
+                        {{QStringLiteral("maker"), QStringLiteral("Old Maker")}},
+                        {QStringLiteral("maker")});
+    QTRY_COMPARE(finished.count(), 1);
+    QVERIFY2(finished.first().at(1).toBool(), qPrintable(finished.first().at(2).toString()));
+
+    WorkRepository works(connection.database());
+    const auto workId = works.findIdBySerial(QStringLiteral("ALIAS-001"), &error);
+    QVERIFY2(workId.has_value(), qPrintable(error));
+    const auto details = works.findDetailsById(*workId, &error);
+    QVERIFY2(details.has_value(), qPrintable(error));
+    QCOMPARE(details->work.makerId, makerId);
+    QCOMPARE(references.list(ReferenceKind::Maker).size(), makerCount);
+
+    QVERIFY(references.create(
+        {.kind = ReferenceKind::Maker, .japaneseName = QStringLiteral("Conflicting Maker"),
+         .aliases = QStringLiteral("Old Maker")}, &error).has_value());
+    finished.clear();
+    persistence.persist(QStringLiteral("ALIAS-002"),
+                        {{QStringLiteral("maker"), QStringLiteral("Old Maker")}},
+                        {QStringLiteral("maker")});
+    QTRY_COMPARE(finished.count(), 1);
+    QVERIFY(!finished.first().at(1).toBool());
+    QVERIFY(!works.findIdBySerial(QStringLiteral("ALIAS-002")).has_value());
+    QCOMPARE(references.list(ReferenceKind::Maker).size(), makerCount + 1);
+
+    const auto exactId = references.create(
+        {.kind = ReferenceKind::Maker, .japaneseName = QStringLiteral("Old Maker")}, &error);
+    QVERIFY(exactId.has_value());
+    QCOMPARE(references.findByName(ReferenceKind::Maker, QStringLiteral("Old Maker")), exactId);
 }
 
 void CrawlerRefreshTest::persistsWholeTitleMappedTags()
@@ -284,6 +425,18 @@ void CrawlerRefreshTest::savesPlatformIdsAndCoverSources()
     QCOMPARE(refreshed->fanzaDvdId, work->fanzaDvdId);
     QCOMPARE(refreshed->dugaId, QStringLiteral("updated-duga"));
     QCOMPARE(refreshed->mgsId, QStringLiteral("updated-again"));
+
+    const QString fanzaCover = QStringLiteral(
+        "https://awsimgsrc.dmm.co.jp/pics_dig/digital/video/1start00237/1start00237pl.jpg");
+    QVERIFY2(repository.appendCoverSources(*id, serial, {fanzaCover}, &error), qPrintable(error));
+    QCOMPARE(readSources(), QStringList({first, second, third, fanzaCover}));
+    persistence.persist(serial, {{QStringLiteral("fanza_video_id"), QStringLiteral("1start00237")},
+                                 {QStringLiteral("fanza_dvd_id"), QStringLiteral("1start237")},
+                                 {QStringLiteral("cover_url_list"), QJsonArray{fanzaCover, second, fanzaCover}}},
+                        coverOnly);
+    QTRY_COMPARE(finished.count(), 6);
+    QVERIFY2(finished.last().at(1).toBool(), qPrintable(finished.last().at(2).toString()));
+    QCOMPARE(readSources(), QStringList({fanzaCover, first, second, third}));
 }
 
 DARKEYE_TEST_MAIN(CrawlerRefreshTest, QApplication)

@@ -1,6 +1,7 @@
 #include "ui/components/CrawlerFieldSelector.h"
 
 #include "darkeye_ui/components/TokenControls.h"
+#include "settings/Settings.h"
 
 #include <QCoreApplication>
 #include <QCheckBox>
@@ -42,7 +43,7 @@ CrawlerFieldSelector::CrawlerFieldSelector(QWidget *parent, bool includeHiddenIn
 
 QList<CrawlerFieldDefinition> CrawlerFieldSelector::availableFields()
 {
-    return {
+    QList<CrawlerFieldDefinition> fields{
         {QStringLiteral("release_date"), QCoreApplication::translate("Darkeye", "发布日期")},
         {QStringLiteral("director"), QCoreApplication::translate("Darkeye", "导演")},
         {QStringLiteral("cover"), QCoreApplication::translate("Darkeye", "封面")},
@@ -59,6 +60,13 @@ QList<CrawlerFieldDefinition> CrawlerFieldSelector::availableFields()
         {QStringLiteral("series"), QCoreApplication::translate("Darkeye", "系列")},
         {QStringLiteral("fanart"), QCoreApplication::translate("Darkeye", "剧照")},
     };
+    if (!settings::allowsSimplifiedChineseCrawlFields())
+    {
+        fields.removeIf([](const CrawlerFieldDefinition &field) {
+            return field.key == QStringLiteral("cn_title") || field.key == QStringLiteral("cn_story");
+        });
+    }
+    return fields;
 }
 
 QSet<QString> CrawlerFieldSelector::selectedFields() const

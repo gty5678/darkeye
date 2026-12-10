@@ -4,6 +4,7 @@
 #include "database/repositories/PersonRepository.h"
 #include "database/repositories/ReferenceRepository.h"
 #include "database/repositories/WorkRepository.h"
+#include "domain/SerialNumber.h"
 #include "services/ImageFetchService.h"
 #include "services/LlmTranslationService.h"
 #include "settings/Paths.h"
@@ -45,7 +46,7 @@ std::optional<qint64> ensureReference(ReferenceRepository &repository, Reference
                                       const QString &name, QString *errorMessage)
 {
     const QString trimmed = name.trimmed();
-    if (trimmed.isEmpty())
+    if (trimmed.isEmpty() || (errorMessage != nullptr && !errorMessage->isEmpty()))
         return std::nullopt;
     std::optional<qint64> id = repository.findByName(kind, trimmed, errorMessage);
     if (!id.has_value() && (errorMessage == nullptr || errorMessage->isEmpty()))
@@ -263,6 +264,12 @@ void CrawlerPersistenceService::persist(const QString &serialNumber, const QJson
 
 void CrawlerPersistenceService::translateNextField()
 {
+    if (!settings::allowsSimplifiedChineseCrawlFields())
+    {
+        persistTranslatedPayload();
+        return;
+    }
+
     static constexpr std::array<std::pair<const char *, const char *>, 2> fields{{
         {"jp_title", "cn_title"}, {"jp_story", "cn_story"}}};
     while (m_translationField < static_cast<int>(fields.size()))
@@ -387,12 +394,14 @@ bool CrawlerPersistenceService::persistDatabase(const QString &serialNumber,
     }
     const QStringList coverSourceUrls = wants(selectedFields, QStringLiteral("cover"))
         ? strings(payload, QStringLiteral("cover_url_list")) : QStringList{};
+    const QString priorityCoverUrl = serial::fanzaPlCoverUrl(text(QStringLiteral("fanza_video_id")));
     if (wants(selectedFields, QStringLiteral("director"))) value.director = text(QStringLiteral("director"));
     if (wants(selectedFields, QStringLiteral("release_date"))) value.releaseDate = text(QStringLiteral("release_date"));
     if (wants(selectedFields, QStringLiteral("runtime"))) value.runtime = payload.value(QStringLiteral("runtime")).toInt();
-    if (wants(selectedFields, QStringLiteral("cn_title"))) value.chineseTitle = text(QStringLiteral("cn_title"));
+    const bool includeChineseText = settings::allowsSimplifiedChineseCrawlFields();
+    if (includeChineseText && wants(selectedFields, QStringLiteral("cn_title"))) value.chineseTitle = text(QStringLiteral("cn_title"));
     if (wants(selectedFields, QStringLiteral("jp_title"))) value.japaneseTitle = text(QStringLiteral("jp_title"));
-    if (wants(selectedFields, QStringLiteral("cn_story"))) value.chineseStory = text(QStringLiteral("cn_story"));
+    if (includeChineseText && wants(selectedFields, QStringLiteral("cn_story"))) value.chineseStory = text(QStringLiteral("cn_story"));
     if (wants(selectedFields, QStringLiteral("jp_story"))) value.japaneseStory = text(QStringLiteral("jp_story"));
     const QString oldFanart = value.fanartJson;
     if (wants(selectedFields, QStringLiteral("fanart")))
@@ -444,7 +453,7 @@ bool CrawlerPersistenceService::persistDatabase(const QString &serialNumber,
         const bool fanartChanged = value.fanartJson != oldFanart;
         if (!works.updateComplete(value, actressIds, actorIds, tagIds, errorMessage, {}, {},
                                   std::nullopt, fanartChanged ? &oldFanart : nullptr, !fanartChanged,
-                                  nullptr, coverSourceUrls))
+                                  nullptr, coverSourceUrls, priorityCoverUrl))
             return false;
         *workId = *existingId;
     }

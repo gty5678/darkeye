@@ -297,14 +297,30 @@ bool importNfo(QSqlDatabase database, const QString &path, bool mdcz,
         return false;
     }
     ReferenceRepository references(database); PersonRepository people(database);
-    const auto resolveReference = [&references](ReferenceKind kind, const QString &name) {
+    const auto resolveReference = [&references](ReferenceKind kind, const QString &name,
+                                                QString *error = nullptr) {
         if (name.isEmpty()) return std::optional<qint64>{};
-        const auto existing = references.findByName(kind, name);
-        return existing ? existing
-                        : references.create({.kind = kind, .chineseName = name, .japaneseName = name});
+        const auto existing = references.findByName(kind, name, error);
+        if (existing || (error != nullptr && !error->isEmpty())) return existing;
+        return references.create({.kind = kind, .chineseName = name, .japaneseName = name},
+                                 error);
     };
     Work work; work.serialNumber = parsed->serial; work.japaneseTitle = parsed->title; work.japaneseStory = parsed->plot; work.director = parsed->director.isEmpty() ? QStringLiteral("----") : parsed->director; work.releaseDate = parsed->releaseDate; work.notes = parsed->notes; work.runtime = parsed->runtime;
-    const QStringList studioParts = parsed->studio.split(u'/', Qt::SkipEmptyParts); if (!studioParts.isEmpty()) work.makerId = resolveReference(ReferenceKind::Maker, studioParts.first().trimmed()); if (studioParts.size() > 1) work.labelId = resolveReference(ReferenceKind::Label, studioParts.at(1).trimmed()); work.seriesId = resolveReference(ReferenceKind::Series, mdcz ? parsed->series : (parsed->tags.isEmpty() ? QString{} : parsed->tags.first()));
+    const QStringList studioParts = parsed->studio.split(u'/', Qt::SkipEmptyParts);
+    if (!studioParts.isEmpty())
+    {
+        QString referenceError;
+        work.makerId = resolveReference(ReferenceKind::Maker, studioParts.first().trimmed(),
+                                        &referenceError);
+        if (!referenceError.isEmpty())
+        {
+            if (message != nullptr) *message = referenceError;
+            return false;
+        }
+    }
+    if (studioParts.size() > 1)
+        work.labelId = resolveReference(ReferenceKind::Label, studioParts.at(1).trimmed());
+    work.seriesId = resolveReference(ReferenceKind::Series, mdcz ? parsed->series : parsed->tags.value(0));
     QList<qint64> actressIds, actorIds, tagIds; const QSet<QString> maleNames = mdcz ? QSet<QString>{} : maleActorNames(paths);
     for (const auto &cast : parsed->cast) {
         auto id = people.findByName(PersonKind::Actress, cast.name);

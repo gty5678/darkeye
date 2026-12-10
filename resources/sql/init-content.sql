@@ -170,7 +170,7 @@ INSERT INTO "label" ("label_id", "jp_name", "aliases", "detail") VALUES (164, '�
 INSERT INTO "label" ("label_id", "jp_name", "aliases", "detail") VALUES (165, 'プレミアムな人妻たち', NULL, NULL);
 INSERT INTO "label" ("label_id", "jp_name", "aliases", "detail") VALUES (166, 'マーロメディア', NULL, NULL);
 
--- maker: 119 row(s)
+-- maker: 112 row(s)
 INSERT INTO "maker" ("maker_id", "jp_name", "aliases", "detail", "logo_url") VALUES (1, '----', NULL, '代表没有制作商的作品', NULL);
 INSERT INTO "maker" ("maker_id", "jp_name", "aliases", "detail", "logo_url") VALUES (2, 'S1 NO.1 STYLE', 'S1,エスワン ナンバーワンスタイル,S1 No. 1 Style', '女明星社，北都三剑客', NULL);
 INSERT INTO "maker" ("maker_id", "jp_name", "aliases", "detail", "logo_url") VALUES (3, 'IDEA POCKET', 'IP社,IdeaPocket,アイデアポケット', '美少女社，北都三剑客', NULL);
@@ -178,7 +178,7 @@ INSERT INTO "maker" ("maker_id", "jp_name", "aliases", "detail", "logo_url") VAL
 INSERT INTO "maker" ("maker_id", "jp_name", "aliases", "detail", "logo_url") VALUES (5, 'SOD Create', '大宝,SODクリエイト', '整活能力强，想象能力强', NULL);
 INSERT INTO "maker" ("maker_id", "jp_name", "aliases", "detail", "logo_url") VALUES (6, 'Attackers', 'アタッカーズ', '剧情强', NULL);
 INSERT INTO "maker" ("maker_id", "jp_name", "aliases", "detail", "logo_url") VALUES (7, 'FALENO', 'F社', NULL, NULL);
-INSERT INTO "maker" ("maker_id", "jp_name", "aliases", "detail", "logo_url") VALUES (8, 'prestige', '蚊香社,プレステージ,PRESTIGE,プレステージ', '写实主义', NULL);
+INSERT INTO "maker" ("maker_id", "jp_name", "aliases", "detail", "logo_url") VALUES (8, 'prestige', '蚊香社,プレステージ,PRESTIGE', '写实主义', NULL);
 INSERT INTO "maker" ("maker_id", "jp_name", "aliases", "detail", "logo_url") VALUES (9, 'Madonna', '麦当娜,マドンナ,マドンナ(Madonna)', '熟女人妻', NULL);
 INSERT INTO "maker" ("maker_id", "jp_name", "aliases", "detail", "logo_url") VALUES (10, 'PREMIUM', 'プレミアム', '熟女风', NULL);
 INSERT INTO "maker" ("maker_id", "jp_name", "aliases", "detail", "logo_url") VALUES (11, 'kawaii', '可爱社', '合法萝莉', NULL);
@@ -187,7 +187,7 @@ INSERT INTO "maker" ("maker_id", "jp_name", "aliases", "detail", "logo_url") VAL
 INSERT INTO "maker" ("maker_id", "jp_name", "aliases", "detail", "logo_url") VALUES (14, 'アリスJAPAN', NULL, NULL, NULL);
 INSERT INTO "maker" ("maker_id", "jp_name", "aliases", "detail", "logo_url") VALUES (15, '本中', 'Hon Naka', NULL, NULL);
 INSERT INTO "maker" ("maker_id", "jp_name", "aliases", "detail", "logo_url") VALUES (16, 'E-BODY', NULL, NULL, NULL);
-INSERT INTO "maker" ("maker_id", "jp_name", "aliases", "detail", "logo_url") VALUES (17, '溜池ゴロー', 'Tameike Goro', NULL, NULL);
+INSERT INTO "maker" ("maker_id", "jp_name", "aliases", "detail", "logo_url") VALUES (17, '溜池ゴロー', 'Tameike Goro,TAMEIKE', NULL, NULL);
 INSERT INTO "maker" ("maker_id", "jp_name", "aliases", "detail", "logo_url") VALUES (18, 'ながえスタイル', 'Nagae Style', NULL, NULL);
 INSERT INTO "maker" ("maker_id", "jp_name", "aliases", "detail", "logo_url") VALUES (19, '無垢', 'Muku', NULL, NULL);
 INSERT INTO "maker" ("maker_id", "jp_name", "aliases", "detail", "logo_url") VALUES (20, 'OPPAI ', NULL, NULL, NULL);
@@ -199,7 +199,7 @@ INSERT INTO "maker" ("maker_id", "jp_name", "aliases", "detail", "logo_url") VAL
 INSERT INTO "maker" ("maker_id", "jp_name", "aliases", "detail", "logo_url") VALUES (26, 'ラフォーレガール', NULL, NULL, NULL);
 INSERT INTO "maker" ("maker_id", "jp_name", "aliases", "detail", "logo_url") VALUES (27, 'LUNATICS ', 'ルナティックス', NULL, NULL);
 INSERT INTO "maker" ("maker_id", "jp_name", "aliases", "detail", "logo_url") VALUES (28, 'プレステージプレミアム', NULL, NULL, NULL);
-INSERT INTO "maker" ("maker_id", "jp_name", "aliases", "detail", "logo_url") VALUES (29, 'YONAKA ', NULL, NULL, NULL);
+INSERT INTO "maker" ("maker_id", "jp_name", "aliases", "detail", "logo_url") VALUES (29, 'YONAKA', 'YONAKA', NULL, NULL);
 INSERT INTO "maker" ("maker_id", "jp_name", "aliases", "detail", "logo_url") VALUES (30, 'ミセスの素顔/エマニエル', NULL, NULL, NULL);
 INSERT INTO "maker" ("maker_id", "jp_name", "aliases", "detail", "logo_url") VALUES (31, 'ナンパJAPAN', 'Nanpa JAPAN,NPJ', NULL, NULL);
 INSERT INTO "maker" ("maker_id", "jp_name", "aliases", "detail", "logo_url") VALUES (32, 'シロウトTV', NULL, NULL, NULL);
@@ -283,13 +283,6 @@ INSERT INTO "maker" ("maker_id", "jp_name", "aliases", "detail", "logo_url") VAL
 INSERT INTO "maker" ("maker_id", "jp_name", "aliases", "detail", "logo_url") VALUES (116, 'コスプレきぞく 3194', NULL, NULL, NULL);
 INSERT INTO "maker" ("maker_id", "jp_name", "aliases", "detail", "logo_url") VALUES (117, 'レアルワークス', NULL, NULL, NULL);
 INSERT INTO "maker" ("maker_id", "jp_name", "aliases", "detail", "logo_url") VALUES (118, 'MARRION', NULL, NULL, NULL);
-INSERT INTO "maker" ("maker_id", "jp_name", "aliases", "detail", "logo_url") VALUES (120, 'TAMEIKE', NULL, NULL, NULL);
-INSERT INTO "maker" ("maker_id", "jp_name", "aliases", "detail", "logo_url") VALUES (121, 'YONAKA', NULL, NULL, NULL);
-INSERT INTO "maker" ("maker_id", "jp_name", "aliases", "detail", "logo_url") VALUES (122, 'アイデアポケット', NULL, NULL, NULL);
-INSERT INTO "maker" ("maker_id", "jp_name", "aliases", "detail", "logo_url") VALUES (123, 'プレミアム', NULL, NULL, NULL);
-INSERT INTO "maker" ("maker_id", "jp_name", "aliases", "detail", "logo_url") VALUES (125, 'プレステージ', NULL, NULL, NULL);
-INSERT INTO "maker" ("maker_id", "jp_name", "aliases", "detail", "logo_url") VALUES (126, 'エスワン ナンバーワンスタイル', NULL, NULL, NULL);
-INSERT INTO "maker" ("maker_id", "jp_name", "aliases", "detail", "logo_url") VALUES (127, 'アタッカーズ', NULL, NULL, NULL);
 
 -- series: 450 row(s)
 INSERT INTO "series" ("series_id", "cn_name", "jp_name", "aliases", "detail", "related_series") VALUES (1, '----', '----', NULL, '代表没有系列的作品', NULL);

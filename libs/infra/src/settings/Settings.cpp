@@ -190,6 +190,12 @@ QString activeInterfaceLocale()
     return application ? application->property(activeInterfaceLocaleProperty).toString() : QString{};
 }
 
+bool allowsSimplifiedChineseCrawlFields()
+{
+    const QString locale = activeInterfaceLocale();
+    return locale.isEmpty() || locale == QStringLiteral("zh_CN");
+}
+
 AppSettings app(QString settingsFile)
 {
     const QSettings m_store(resolvedSettingsFile(std::move(settingsFile)), QSettings::IniFormat);

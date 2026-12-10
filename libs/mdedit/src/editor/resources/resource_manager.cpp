@@ -1,4 +1,5 @@
 #include <QCoreApplication>
+#include <QBuffer>
 #include "resource_manager.h"
 #if !MDEDIT_LITE
 #include <QPdfDocument>
@@ -97,11 +98,29 @@ QString ResourceManager::request(const QUrl &url,int page) {
         auto *reply=network.get(request);
         auto bytes=std::make_shared<QByteArray>();
         auto oversized=std::make_shared<bool>(false);
-        connect(reply,&QIODevice::readyRead,this,[reply,bytes,oversized]{
-            bytes->append(reply->readAll());
-            if(bytes->size()>32*1024*1024){*oversized=true;reply->abort();}
-        });
         const auto generation=revision;
+        connect(reply,&QIODevice::readyRead,this,[this,url,reply,bytes,oversized,generation]{
+            constexpr qsizetype headerLimit=256*1024;
+            const bool inspectHeader=bytes->size()<headerLimit;
+            bytes->append(reply->readAll());
+            if(bytes->size()>32*1024*1024){*oversized=true;reply->abort();return;}
+            if(!inspectHeader||generation!=revision||!accepts(url)||imageSizes.contains(url))return;
+            auto header=QByteArray::fromRawData(bytes->constData(),qMin(headerLimit,bytes->size()));
+            QBuffer input(&header);input.open(QIODevice::ReadOnly);
+            QImageReader reader(&input);reader.setDecideFormatFromContent(true);reader.setAutoTransform(true);
+            if(!supportedImageFormat(reader))return;
+            const auto format=reader.format();
+            if(format=="svg"||format=="svgz")return;
+            QSize size=reader.size();
+            if(size.isEmpty())return;
+            if(size.width()>1600||size.height()>1200)size.scale(1600,1200,Qt::KeepAspectRatio);
+            if(reader.transformation()&QImageIOHandler::TransformationRotate90)size.transpose();
+            if(size.isEmpty())return;
+            imageSizes.insert(url,size);
+            // A layout refresh can change the active request window.
+            QMetaObject::invokeMethod(this,[this,generation]{if(generation==revision)emit ready();},
+                                      Qt::QueuedConnection);
+        });
         connect(reply,&QNetworkReply::finished,this,[this,url,reply,bytes,oversized,key,generation,cancel]{
             bytes->append(reply->readAll());
             pending.remove(key);cancelled.remove(key);

@@ -100,7 +100,7 @@ bool saveFanart(QSqlDatabase database, qint64 workId, const QString &json, QStri
 }
 
 bool insertCoverSources(QSqlDatabase database, qint64 workId, const QStringList &urls,
-                        QString *errorMessage)
+                        QString *errorMessage, const QString &priorityUrl = {})
 {
     if (urls.isEmpty())
         return true;
@@ -118,7 +118,23 @@ bool insertCoverSources(QSqlDatabase database, qint64 workId, const QStringList 
             return false;
         }
     }
-    return true;
+    if (priorityUrl.isEmpty() || !urls.contains(priorityUrl))
+        return true;
+
+    query.prepare(QStringLiteral(
+        "UPDATE work_cover_source SET position=("
+        "SELECT MIN(position) - 1 FROM work_cover_source WHERE work_id=?) "
+        "WHERE work_id=? AND url=? AND url<>("
+        "SELECT url FROM work_cover_source WHERE work_id=? ORDER BY position, url LIMIT 1)"));
+    query.addBindValue(workId);
+    query.addBindValue(workId);
+    query.addBindValue(priorityUrl);
+    query.addBindValue(workId);
+    if (query.exec())
+        return true;
+    if (errorMessage)
+        *errorMessage = query.lastError().text();
+    return false;
 }
 
 std::optional<qint64> optionalId(const QVariant &value)
@@ -1542,7 +1558,7 @@ bool WorkRepository::updateWorkFields(const Work &work, QString *errorMessage)
 }
 
 bool WorkRepository::appendCoverSources(qint64 workId, const QString &expectedSerial, const QStringList &urls,
-                                        QString *errorMessage)
+                                        QString *errorMessage, const QString &priorityUrl)
 {
     if (urls.isEmpty())
         return true;
@@ -1554,7 +1570,7 @@ bool WorkRepository::appendCoverSources(qint64 workId, const QString &expectedSe
                 *errorMessage = QStringLiteral("作品不存在、已移入回收站或番号已修改");
             return false;
         }
-        if (!insertCoverSources(m_database, workId, urls, errorMessage))
+        if (!insertCoverSources(m_database, workId, urls, errorMessage, priorityUrl))
             return false;
         if (transaction.commit())
             return true;
@@ -1571,7 +1587,8 @@ bool WorkRepository::updateComplete(const Work &work, const QList<qint64> &actre
                                     const std::optional<QStringList> &coverSourceUrls,
                                     const QString *expectedFanart, bool preserveFanart,
                                     const QString *expectedAlternateCover,
-                                    const QStringList &additionalCoverSourceUrls)
+                                    const QStringList &additionalCoverSourceUrls,
+                                    const QString &priorityCoverSourceUrl)
 {
     if (work.id <= 0)
     {
@@ -1693,7 +1710,8 @@ bool WorkRepository::updateComplete(const Work &work, const QList<qint64> &actre
         && (!execute(QStringLiteral("DELETE FROM work_cover_source WHERE work_id=?"), {work.id})
             || !insertCoverSources(m_database, work.id, *coverSourceUrls, errorMessage)))
         return false;
-    if (!insertCoverSources(m_database, work.id, additionalCoverSourceUrls, errorMessage))
+    if (!insertCoverSources(m_database, work.id, additionalCoverSourceUrls, errorMessage,
+                            priorityCoverSourceUrl))
         return false;
     if (!transaction.commit())
     {

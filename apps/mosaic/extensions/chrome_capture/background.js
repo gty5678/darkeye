@@ -1,5 +1,5 @@
 // Chrome MV3: business logic follows Firefox; SSE runs in offscreen.html.
-importScripts("merge_work.js");
+importScripts("merge_work.js", "image_dimensions.js");
 
 const SERVER_URL = "http://localhost:56790";
 const DARKEYE_URL = "http://127.0.0.1:56789";
@@ -703,6 +703,11 @@ function handleCommand(data) {//处理服务器发送来的命令
     ) {
       startJavtxtTopActressesHttpFetch(String(requestId));
     }
+  }
+  if (data.type === "fetch_image_dimensions" && data.url && data.request_id) {
+    reportImageDimensions(SERVER_URL, data.url, data.request_id).catch((error) => {
+      console.error("DarkEye: image-dimensions-result failed", error);
+    });
   }
   if (data.type === "fetch_cover_image") {
     const imageUrl = data.url;

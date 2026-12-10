@@ -334,7 +334,7 @@ std::string_view image_error(std::string_view data) {
     return {};
 }
 
-enum class Kind { stream, proxy, work, actress, top, image };
+enum class Kind { stream, proxy, work, actress, top, image, image_dimensions };
 struct Command {
     Kind kind;
     const char* event;
@@ -349,7 +349,9 @@ constexpr Command actress{Kind::actress, "minnano_actress_fetch", "actress_jp_na
 constexpr Command top{Kind::top, "javtxt_top_actresses_fetch", nullptr, "top-actresses-result",
     "top actresses fetch timed out waiting for browser extension"};
 constexpr Command image{Kind::image, "fetch_cover_image", "url", "cover-image-fetch-result", nullptr};
-constexpr const Command* commands[] = {&work, &actress, &top, &image};
+constexpr Command image_dimensions{Kind::image_dimensions, "fetch_image_dimensions", "url",
+    "image-dimensions-result", "image dimensions timed out waiting for browser extension"};
+constexpr const Command* commands[] = {&work, &actress, &top, &image, &image_dimensions};
 
 struct Held {
     evhttp_request* request;
@@ -570,7 +572,8 @@ private:
             if (cover) return image_failure(request, "未检测到接口连接");
             return error(request, 503, no_extension);
         }
-        hold({request, command.kind, id, std::string(argument), Clock::now() + (cover ? 30s : 120s)});
+        const auto timeout = command.kind == Kind::image_dimensions ? 20s : (cover ? 30s : 120s);
+        hold({request, command.kind, id, std::string(argument), Clock::now() + timeout});
     }
 
     void callback(evhttp_request* request, const Command& command) {
@@ -592,6 +595,13 @@ private:
         if (!validation.valid()) return validation.respond(request);
 
         auto* body = validation.root;
+        auto* width = yyjson_obj_get(body, "width");
+        auto* height = yyjson_obj_get(body, "height");
+        const auto valid_edge = [](yyjson_val* edge) {
+            return yyjson_is_uint(edge) && yyjson_get_uint(edge) > 0 && yyjson_get_uint(edge) <= 2147483647;
+        };
+        if (command.kind == Kind::image_dimensions && ok && (!valid_edge(width) || !valid_edge(height)))
+            return error(request, 400, "width and height must be positive integers");
         const auto id = trim_text(string_value(yyjson_obj_get(body, "request_id")));
         if (id.empty()) return error(request, 400, "request_id required");
 
@@ -625,6 +635,15 @@ private:
                 evhttp_add_header(evhttp_request_get_output_headers(waiting.request), "Content-Type", "application/json");
                 evhttp_send_reply(waiting.request, 200, nullptr, buffer.get());
             }
+        } else if (command.kind == Kind::image_dimensions) {
+            result.boolean("success", ok);
+            if (ok) {
+                result.copy("width", width);
+                result.copy("height", height);
+            } else {
+                result.str("message", failure.empty() ? "无法读取图片宽高" : failure);
+            }
+            reply(waiting.request, 200, result.serialize());
         } else {
             result.boolean("ok", ok);
             if (command.kind == Kind::work) {
@@ -768,7 +787,7 @@ private:
                     return callback(request, *command);
                 }
             }
-            if (key == "navigate" || key == "image") {
+            if (key == "navigate" || key == "image" || key == "image-dimensions") {
                 BodyValidation validation(request);
                 if (!validation.valid()) return validation.respond(request);
                 using Type = BodyValidation::Type;
@@ -780,10 +799,10 @@ private:
                 if (!validation.valid()) return validation.respond(request);
                 auto* root = validation.root;
                 const auto value = string_value(yyjson_obj_get(root, "url"));
-                if (key == "image") {
+                if (key != "navigate") {
                     const auto url = trim_text(value);
                     if (!valid_image_url(url)) return error(request, 400, "invalid url");
-                    return dispatch(request, image, url);
+                    return dispatch(request, key == "image" ? image : image_dimensions, url);
                 }
                 auto* target = yyjson_obj_get(root, "target");
                 auto* context = yyjson_obj_get(root, "context");

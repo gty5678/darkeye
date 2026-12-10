@@ -5702,7 +5702,8 @@ void MainWindowSmokeTest::editsCoverSourcesAndDownloadsOriginalCover()
     darkeye::WorkRepository repository(database.database());
     darkeye::Work work;
     work.serialNumber = QStringLiteral("SOURCE-001");
-    const QString previousUrl = QStringLiteral("https://example.invalid/old.jpg");
+    const QString previousUrl = QStringLiteral(
+        "https://awsimgsrc.dmm.co.jp/pics_dig/digital/video/sample00002/sample00002pl.jpg");
     const auto workId = repository.insertComplete(work, {}, {}, {}, &error, {previousUrl});
     QVERIFY2(workId, qPrintable(error));
     QImage alternate(12, 8, QImage::Format_RGB32);
@@ -5727,14 +5728,20 @@ void MainWindowSmokeTest::editsCoverSourcesAndDownloadsOriginalCover()
     QTcpServer server;
     QVERIFY(server.listen(QHostAddress::LocalHost));
     const QString newUrl = QStringLiteral("https://example.invalid/new.jpg?size=24,16");
+    const QByteArray dimensions = QJsonDocument(QJsonObject{
+        {QStringLiteral("success"), true},
+        {QStringLiteral("width"), original.width()},
+        {QStringLiteral("height"), original.height()}}).toJson(QJsonDocument::Compact);
     connect(&server, &QTcpServer::newConnection, &server, [&] {
         auto *socket = server.nextPendingConnection();
-        connect(socket, &QTcpSocket::readyRead, &server, [&, socket] {
-            request += socket->readAll();
-            if (!request.contains(newUrl.toUtf8()))
+        connect(socket, &QTcpSocket::readyRead, &server, [&, socket, pending = QByteArray{}]() mutable {
+            pending += socket->readAll();
+            if (!pending.contains(newUrl.toUtf8()) && !pending.contains(previousUrl.toUtf8()))
                 return;
+            request += pending;
+            const QByteArray &body = pending.startsWith("POST /image-dimensions ") ? dimensions : response;
             socket->write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: "
-                          + QByteArray::number(response.size()) + "\r\nConnection: close\r\n\r\n" + response);
+                          + QByteArray::number(body.size()) + "\r\nConnection: close\r\n\r\n" + body);
             socket->disconnectFromHost();
         });
     });
@@ -5832,12 +5839,14 @@ void MainWindowSmokeTest::editsCoverSourcesAndDownloadsOriginalCover()
     QVERIFY(!response.isEmpty());
     const QString savedPreview = preview->source();
     QJsonObject coverMetadata = crawledMetadata;
-    coverMetadata.insert(QStringLiteral("fanza_video_id"), QStringLiteral("different-id"));
+    coverMetadata.insert(QStringLiteral("fanza_video_id"), QStringLiteral("sample00002"));
+    coverMetadata.insert(QStringLiteral("fanza_dvd_id"), QStringLiteral("sample001"));
+    coverMetadata.insert(QStringLiteral("cover_url_list"), QJsonArray{previousUrl, newUrl, previousUrl});
     crawler.workFetched(work.serialNumber, coverMetadata, {QStringLiteral("cover")}, true);
     const auto sourcesBeforeSave = repository.findDetailsById(*workId);
     QVERIFY(sourcesBeforeSave);
-    QCOMPARE(sourcesBeforeSave->coverSourceUrls, QStringList({newUrl, previousUrl}));
-    QTRY_VERIFY(request.contains(newUrl.toUtf8()));
+    QCOMPARE(sourcesBeforeSave->coverSourceUrls, QStringList({previousUrl, newUrl}));
+    QTRY_VERIFY(request.contains(previousUrl.toUtf8()));
     QTRY_VERIFY(preview->source() != savedPreview);
     const QImage downloadedPreview(preview->source());
     QCOMPARE(downloadedPreview.size(), original.size());
@@ -5847,7 +5856,7 @@ void MainWindowSmokeTest::editsCoverSourcesAndDownloadsOriginalCover()
     const auto downloaded = repository.findDetailsById(*workId);
     QVERIFY(downloaded);
     QCOMPARE(downloaded->work.fanzaVideoId, QStringLiteral("sample00001"));
-    QCOMPARE(downloaded->coverSourceUrls, QStringList({newUrl, previousUrl}));
+    QCOMPARE(downloaded->coverSourceUrls, QStringList({previousUrl, newUrl}));
 
     const QString lastUrl = QStringLiteral("https://example.invalid/aaa.jpg");
     sourcesAction->trigger();
@@ -5857,7 +5866,7 @@ void MainWindowSmokeTest::editsCoverSourcesAndDownloadsOriginalCover()
     sources->close();
     QVERIFY(save->isEnabled());
     save->click();
-    QCOMPARE(repository.findDetailsById(*workId)->coverSourceUrls, QStringList({newUrl, previousUrl, lastUrl}));
+    QCOMPARE(repository.findDetailsById(*workId)->coverSourceUrls, QStringList({previousUrl, newUrl, lastUrl}));
 
     QVERIFY(editor.loadWork(*workId));
     sourcesAction->trigger();
@@ -5882,7 +5891,7 @@ void MainWindowSmokeTest::editsCoverSourcesAndDownloadsOriginalCover()
     sources->close();
     QVERIFY(save->isEnabled());
     save->click();
-    QCOMPARE(repository.findDetailsById(*workId)->coverSourceUrls, QStringList({lastUrl, newUrl, previousUrl}));
+    QCOMPARE(repository.findDetailsById(*workId)->coverSourceUrls, QStringList({lastUrl, previousUrl, newUrl}));
 }
 
 void MainWindowSmokeTest::savesAndPreviewsProcessedWorkCover()

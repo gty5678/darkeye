@@ -3,30 +3,6 @@
  * 供 background.js 在四站结果集齐后调用。
  */
 (function () {
-  const FANZA_PL_SKIP_MAKER_SUBSTR = [
-    "sod",
-    "SOD Create",
-    "ソフト・オン・デマンド",
-    "SODクリエイト",
-    "prestige",
-    "プレステージ",
-  ];
-  const FANZA_PL_SKIP_SERIAL_PREFIXES = new Set([
-    "START",
-    "STARS",
-    "SDJS",
-    "SDAB",
-    "SDDE",
-    "SDMU",
-    "SDNM",
-    "SDMM",
-    "SDAF",
-    "SDHS",
-    "FC2",
-    "LUXU",
-  ]);
-  const FANZA_PL_MIN_RELEASE_YEAR = 2018;
-
   /**
    * 与 resources/config/exclude_genre.json 中 exclude_genre 同步（merge_crawl_legacy.exclude_genre_set）。
    */
@@ -73,21 +49,7 @@
     "MGSだけのおまけ映像付き",
   ]);
 
-  /** 与 merge_crawl_legacy._fanza_pl_serial_head：有横杠取横杠前；否则取连续 isalpha 前缀 */
-  function fanzaPlSerialHead(serial) {
-    const s = String(serial).trim().toUpperCase();
-    if (!s) return "";
-    if (s.includes("-")) return s.split("-")[0];
-    let i = 0;
-    while (i < s.length) {
-      const ch = s[i];
-      if (!/^\p{L}$/u.test(ch)) break;
-      i++;
-    }
-    return i ? s.slice(0, i) : s;
-  }
-
-  /** 与 utils.serial_number.convert_fanza 一致（FANZA PL cid） */
+  /** 与 utils.serial_number.convert_fanza 一致 */
   function convertFanza(serialNumber) {
     let convertedCode = String(serialNumber).toLowerCase().replace(/-/g, "00");
     const halfCoverPrefixes = ["start", "stars", "star", "sdde", "kmhrs"];
@@ -116,27 +78,6 @@
       convertedCode = "24" + convertedCode;
     }
     return convertedCode;
-  }
-
-  /** 与 merge_crawl_legacy._skip_fanza_pl_priority_cover：sub in m（m 为小写 maker） */
-  function skipFanzaPlPriorityCover(maker, canonicalSerial) {
-    const m = (maker || "").trim().toLowerCase();
-    if (m) {
-      for (const sub of FANZA_PL_SKIP_MAKER_SUBSTR) {
-        if (!sub) continue;
-        if (m.includes(sub.toLowerCase())) return true;
-      }
-    }
-    const head = fanzaPlSerialHead(canonicalSerial);
-    return Boolean(head) && FANZA_PL_SKIP_SERIAL_PREFIXES.has(head);
-  }
-
-  function releaseYearIsBefore(releaseDate, year) {
-    const s = (releaseDate || "").trim();
-    if (!s) return false;
-    const m = s.match(/(?:19|20)\d{2}/);
-    if (!m) return false;
-    return parseInt(m[0], 10) < year;
   }
 
   function urls(x) {
@@ -300,29 +241,19 @@
       javtxtResult.maker
     );
 
-    let coverList = urls(javlibResult.image).filter(
-      (u) => u && typeof u === "string"
-    );
-    const sn = String(canonicalSerial).trim();
-    if (
-      sn &&
-      !skipFanzaPlPriorityCover(maker, sn) &&
-      !releaseYearIsBefore(releaseDate, FANZA_PL_MIN_RELEASE_YEAR)
-    ) {
-      const cid = convertFanza(sn.toUpperCase());
-      const fanzaPl = `https://awsimgsrc.dmm.co.jp/pics_dig/digital/video/${cid}/${cid}pl.jpg`;
-      coverList = [fanzaPl].concat(coverList);
+    const fanzaVideoId = firstNonEmptyText(...urls(avbaseResult.fanza_video_ids));
+    const coverList = [];
+    if (fanzaVideoId) {
+      coverList.push(`https://awsimgsrc.dmm.co.jp/pics_dig/digital/video/${fanzaVideoId}/${fanzaVideoId}pl.jpg`);
     }
-    const avdanurl = avdanyuwikiResult.cover || "";
-    if (avdanurl) coverList = coverList.concat([avdanurl]);
-    const javdburl = javdbResult.cover || "";
-    if (javdburl) coverList = coverList.concat([javdburl]);
-    const avbaseCovers = urls(avbaseResult.cover_url_list).filter(
-      (url) => typeof url === "string" && /^https?:\/\//i.test(url)
+    coverList.push(
+      ...urls(avbaseResult.cover_url_list).filter(
+        (url) => typeof url === "string" && /^https?:\/\//i.test(url)
+      ),
+      ...urls(javlibResult.image).filter((url) => url && typeof url === "string")
     );
-    if (avbaseCovers.length) {
-      coverList = [...new Set([...avbaseCovers, ...coverList])];
-    }
+    if (avdanyuwikiResult.cover) coverList.push(avdanyuwikiResult.cover);
+    if (javdbResult.cover) coverList.push(javdbResult.cover);
 
     const series = firstNonEmptyText(
       avbaseResult.series,
@@ -390,8 +321,8 @@
       tag_list: genreList,
       actress_list: Array.isArray(actressList) ? actressList : [],
       actor_list: avdanyuwikiResult.actor_list || [],
-      cover_url_list: coverList,
-      fanza_video_id: firstNonEmptyText(...urls(avbaseResult.fanza_video_ids)),
+      cover_url_list: [...new Set(coverList)],
+      fanza_video_id: fanzaVideoId,
       fanza_dvd_id: firstNonEmptyText(...urls(avbaseResult.fanza_dvd_ids)),
       duga_id: firstNonEmptyText(...urls(avbaseResult.duga_ids)),
       mgs_id: firstNonEmptyText(...urls(avbaseResult.mgs_ids)),

@@ -17,6 +17,7 @@
 #include <QPointer>
 #include <QRegularExpression>
 #include <QSaveFile>
+#include <QSize>
 #include <QTimer>
 #include <algorithm>
 #include <cmath>
@@ -88,17 +89,17 @@ bool isPrestigeCandidate(const QUrl &url)
     return isDuga(url) || isMgs(url);
 }
 
-bool isStandardCover(const QImage &image)
+bool isStandardCover(QSize size)
 {
     constexpr double standardRatio = 2184.0 / 1468.0;
     constexpr double tolerance = 0.02;
-    const double ratio = static_cast<double>(image.width()) / image.height();
+    const double ratio = static_cast<double>(size.width()) / size.height();
     return std::abs(ratio / standardRatio - 1.0) <= tolerance;
 }
 
-qint64 pixelCount(const QImage &image)
+qint64 pixelCount(QSize size)
 {
-    return static_cast<qint64>(image.width()) * image.height();
+    return static_cast<qint64>(size.width()) * size.height();
 }
 
 } // namespace
@@ -106,12 +107,14 @@ qint64 pixelCount(const QImage &image)
 class ImageFetchService::Private final : public QObject
 {
 public:
+    using Response = std::function<void(QJsonObject, QString, bool)>;
+
     struct Pending final
     {
         QPointer<QNetworkReply> reply;
         QPointer<QTimer> timer;
         QByteArray response;
-        ImageResult result;
+        Response result;
         bool tooLarge = false;
         bool timedOut = false;
         bool cancelled = false;
@@ -122,8 +125,8 @@ public:
         QStringList urls;
         QString destination;
         CoverSelection selection;
-        QImage largest;
-        QImage smallFanza;
+        QList<std::pair<QUrl, QSize>> ranked;
+        QList<QUrl> smallFanza;
         QString error;
         qsizetype next = 0;
     };
@@ -148,7 +151,7 @@ public:
                 state.tooLarge = true;
         }
         QString errorMessage;
-        QImage image;
+        QJsonObject object;
         if (state.cancelled)
             errorMessage = QStringLiteral("图片下载已取消");
         else if (state.timedOut)
@@ -181,29 +184,16 @@ public:
                 errorMessage = QStringLiteral("图片服务返回的 JSON 无效");
             else
             {
-                const QJsonObject object = document.object();
+                object = document.object();
                 if (!object.value(QStringLiteral("success")).toBool())
                     errorMessage = object.value(QStringLiteral("message"))
                                        .toString(object.value(QStringLiteral("detail"))
                                                      .toString(QStringLiteral("下载失败")));
-                else
-                {
-                    const QByteArray encoded =
-                        object.value(QStringLiteral("image")).toString().trimmed().toLatin1();
-                    const QByteArray raw =
-                        QByteArray::fromBase64(encoded, QByteArray::AbortOnBase64DecodingErrors);
-                    if (encoded.isEmpty())
-                        errorMessage = QStringLiteral("无图片数据");
-                    else if (raw.isEmpty())
-                        errorMessage = QStringLiteral("图片 Base64 解码失败");
-                    else if (!image.loadFromData(raw))
-                        errorMessage = QStringLiteral("下载内容不是可读取的图片");
-                }
             }
         }
         if (reply != nullptr)
             reply->deleteLater();
-        state.result(std::move(image), std::move(errorMessage), state.cancelled);
+        state.result(std::move(object), std::move(errorMessage), state.cancelled);
     }
 
     void finishCover(quint64 requestId, const CoverDownload &cover, QImage image, QString error)
@@ -212,71 +202,109 @@ public:
         emit owner->requestFinished(requestId, succeeded, cover.destination, error);
     }
 
-    void fetchNextCover(quint64 requestId, const std::shared_ptr<CoverDownload> &cover)
+    void requestImage(quint64 requestId, const QUrl &sourceUrl, QUrl api, Response result);
+
+    static QString coverSizeError(CoverSelection selection, const QUrl &url, QSize size)
     {
-        if (cover->next == cover->urls.size())
-        {
-            if (!cover->smallFanza.isNull())
-                finishCover(requestId, *cover, std::move(cover->smallFanza), {});
-            else
-                finishCover(requestId, *cover, std::move(cover->largest), cover->error);
-            return;
-        }
+        const bool checkFanza = selection == CoverSelection::Sod && isFanza(url)
+            && size.width() > maximumSmallFanzaCoverWidth;
+        const bool checkLargeCover = selection == CoverSelection::FirstAvailable
+            && std::max(size.width(), size.height()) >= minimumLargeCoverEdge;
+        if ((checkFanza || checkLargeCover) && !isStandardCover(size))
+            return checkFanza ? QStringLiteral("FANZA 封面比例不符合 SOD 封面标准")
+                              : QStringLiteral("大图比例不符合封面标准");
+        return {};
+    }
 
-        const QUrl url(cover->urls.at(cover->next++));
-        const bool sod = cover->selection == CoverSelection::Sod;
-        const bool checkFanza = sod && isFanza(url);
-        const bool compare = cover->selection == CoverSelection::Prestige && isPrestigeCandidate(url);
-        if (!compare && !cover->largest.isNull())
-        {
-            finishCover(requestId, *cover, std::move(cover->largest), {});
-            return;
-        }
-        if (!cover->smallFanza.isNull() && !checkFanza && !isDuga(url) && !isMgs(url))
-        {
-            finishCover(requestId, *cover, std::move(cover->smallFanza), {});
-            return;
-        }
-
-        owner->fetchImage(requestId, url, [this, requestId, cover, checkFanza, compare](QImage image, QString error,
-                                                                                    bool cancelled)
+    void downloadCandidate(quint64 requestId, const std::shared_ptr<CoverDownload> &cover,
+                           const QUrl &url)
+    {
+        owner->fetchImage(requestId, url, [this, requestId, cover, url](QImage image, QString error,
+                                                                       bool cancelled)
         {
             if (cancelled)
             {
                 finishCover(requestId, *cover, {}, std::move(error));
                 return;
             }
-            if (checkFanza && !image.isNull() && image.width() <= maximumSmallFanzaCoverWidth)
-            {
-                if (cover->smallFanza.isNull())
-                    cover->smallFanza = std::move(image);
-                fetchNextCover(requestId, cover);
-                return;
-            }
-            const bool checkLargeCover = cover->selection == CoverSelection::FirstAvailable
-                && std::max(image.width(), image.height()) >= minimumLargeCoverEdge;
-            if (!image.isNull() && (checkFanza || checkLargeCover) && !isStandardCover(image))
-            {
-                image = {};
-                error = checkFanza ? QStringLiteral("FANZA 封面比例不符合 SOD 封面标准")
-                                   : QStringLiteral("大图比例不符合封面标准");
-            }
             if (!image.isNull())
             {
-                if (!compare)
+                error = coverSizeError(cover->selection, url, image.size());
+                if (error.isEmpty())
                 {
                     finishCover(requestId, *cover, std::move(image), {});
                     return;
                 }
-                if (pixelCount(image) > pixelCount(cover->largest))
-                    cover->largest = std::move(image);
             }
-            else
-            {
-                cover->error = std::move(error);
-            }
+            cover->error = std::move(error);
             fetchNextCover(requestId, cover);
         }, false);
+    }
+
+    void fetchNextCover(quint64 requestId, const std::shared_ptr<CoverDownload> &cover)
+    {
+        const bool exhausted = cover->next == cover->urls.size();
+        const QUrl url = exhausted ? QUrl() : QUrl(cover->urls.at(cover->next));
+        const bool checkFanza = cover->selection == CoverSelection::Sod && isFanza(url);
+        const bool compare = cover->selection == CoverSelection::Prestige && isPrestigeCandidate(url);
+
+        if (!compare && !cover->ranked.isEmpty())
+        {
+            // Keep the source order when two candidates have the same pixel count.
+            const auto best = std::max_element(cover->ranked.begin(), cover->ranked.end(),
+                [](const auto &left, const auto &right) {
+                    return pixelCount(left.second) < pixelCount(right.second);
+                });
+            const QUrl candidate = best->first;
+            cover->ranked.erase(best);
+            downloadCandidate(requestId, cover, candidate);
+            return;
+        }
+        if (!cover->smallFanza.isEmpty() && !checkFanza && !isDuga(url) && !isMgs(url))
+        {
+            const QUrl candidate = cover->smallFanza.takeFirst();
+            downloadCandidate(requestId, cover, candidate);
+            return;
+        }
+        if (exhausted)
+        {
+            finishCover(requestId, *cover, {}, cover->error);
+            return;
+        }
+
+        ++cover->next;
+        QUrl dimensionsEndpoint = endpoint;
+        QString path = dimensionsEndpoint.path();
+        if (path.endsWith(QLatin1Char('/')))
+            path.chop(1);
+        dimensionsEndpoint.setPath(path + QStringLiteral("-dimensions"));
+        requestImage(requestId, url, dimensionsEndpoint,
+            [this, requestId, cover, url, checkFanza, compare](QJsonObject object, QString error,
+                                                              bool cancelled)
+        {
+            if (cancelled)
+            {
+                finishCover(requestId, *cover, {}, std::move(error));
+                return;
+            }
+            const QSize size(object.value(QStringLiteral("width")).toInt(),
+                             object.value(QStringLiteral("height")).toInt());
+            if (error.isEmpty())
+                error = size.isEmpty() ? QStringLiteral("图片服务未返回有效宽高")
+                                       : coverSizeError(cover->selection, url, size);
+            if (!error.isEmpty())
+                cover->error = std::move(error);
+            else if (checkFanza && size.width() <= maximumSmallFanzaCoverWidth)
+                cover->smallFanza.append(url);
+            else if (compare)
+                cover->ranked.append({url, size});
+            else
+            {
+                downloadCandidate(requestId, cover, url);
+                return;
+            }
+            fetchNextCover(requestId, cover);
+        });
     }
 
     ImageFetchService *owner;
@@ -358,7 +386,33 @@ quint64 ImageFetchService::fetchCoverToJpeg(QStringList urls, const QString &des
     return requestId;
 }
 
-void ImageFetchService::fetchImage(quint64 requestId, const QUrl &sourceUrl, ImageResult result, bool notifyStarted)
+void ImageFetchService::fetchImage(quint64 requestId, const QUrl &sourceUrl, ImageResult result,
+                                   bool notifyStarted)
+{
+    d->requestImage(requestId, sourceUrl, d->endpoint,
+        [result = std::move(result)](QJsonObject object, QString error, bool cancelled)
+    {
+        QImage image;
+        if (error.isEmpty())
+        {
+            const QByteArray encoded =
+                object.value(QStringLiteral("image")).toString().trimmed().toLatin1();
+            const QByteArray raw = QByteArray::fromBase64(encoded, QByteArray::AbortOnBase64DecodingErrors);
+            if (encoded.isEmpty())
+                error = QStringLiteral("无图片数据");
+            else if (raw.isEmpty())
+                error = QStringLiteral("图片 Base64 解码失败");
+            else if (!image.loadFromData(raw))
+                error = QStringLiteral("下载内容不是可读取的图片");
+        }
+        result(std::move(image), std::move(error), cancelled);
+    });
+    if (notifyStarted && d->pending.contains(requestId))
+        emit requestStarted(requestId);
+}
+
+void ImageFetchService::Private::requestImage(quint64 requestId, const QUrl &sourceUrl, QUrl api,
+                                               Response result)
 {
     if (!sourceUrl.isValid() || (sourceUrl.scheme() != QStringLiteral("http") &&
                                  sourceUrl.scheme() != QStringLiteral("https")))
@@ -370,8 +424,8 @@ void ImageFetchService::fetchImage(quint64 requestId, const QUrl &sourceUrl, Ima
                            });
         return;
     }
-    if (!d->endpoint.isValid() || (d->endpoint.scheme() != QStringLiteral("http") &&
-                                   d->endpoint.scheme() != QStringLiteral("https")))
+    if (!api.isValid() || (api.scheme() != QStringLiteral("http") &&
+                                   api.scheme() != QStringLiteral("https")))
     {
         QTimer::singleShot(0, this,
                            [result = std::move(result)]()
@@ -381,47 +435,45 @@ void ImageFetchService::fetchImage(quint64 requestId, const QUrl &sourceUrl, Ima
         return;
     }
 
-    QNetworkRequest request(d->endpoint);
+    QNetworkRequest request(api);
     request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
     const QByteArray body =
         QJsonDocument(QJsonObject{{QStringLiteral("url"), sourceUrl.toString()}})
             .toJson(QJsonDocument::Compact);
-    QNetworkReply *reply = d->network.post(request, body);
+    QNetworkReply *reply = network.post(request, body);
     auto *timer = new QTimer(reply);
     timer->setSingleShot(true);
-    Private::Pending state;
+    Pending state;
     state.reply = reply;
     state.timer = timer;
     state.result = std::move(result);
-    d->pending.insert(requestId, state);
+    pending.insert(requestId, state);
     connect(reply, &QIODevice::readyRead, this,
             [this, requestId]()
             {
-                if (!d->pending.contains(requestId))
+                if (!pending.contains(requestId))
                     return;
-                Private::Pending &pending = d->pending[requestId];
-                if (pending.reply == nullptr)
+                Pending &state = pending[requestId];
+                if (state.reply == nullptr)
                     return;
-                pending.response += pending.reply->readAll();
-                if (pending.response.size() > maximumResponseBytes)
+                state.response += state.reply->readAll();
+                if (state.response.size() > maximumResponseBytes)
                 {
-                    pending.tooLarge = true;
-                    pending.reply->abort();
+                    state.tooLarge = true;
+                    state.reply->abort();
                 }
             });
-    connect(reply, &QNetworkReply::finished, this, [this, requestId]() { d->finish(requestId); });
+    connect(reply, &QNetworkReply::finished, this, [this, requestId]() { finish(requestId); });
     connect(timer, &QTimer::timeout, this,
             [this, requestId]()
             {
-                if (!d->pending.contains(requestId))
+                if (!pending.contains(requestId))
                     return;
-                d->pending[requestId].timedOut = true;
-                if (d->pending[requestId].reply != nullptr)
-                    d->pending[requestId].reply->abort();
+                pending[requestId].timedOut = true;
+                if (pending[requestId].reply != nullptr)
+                    pending[requestId].reply->abort();
             });
-    timer->start(d->timeoutMilliseconds);
-    if (notifyStarted)
-        emit requestStarted(requestId);
+    timer->start(timeoutMilliseconds);
 }
 
 bool ImageFetchService::cancel(quint64 requestId)

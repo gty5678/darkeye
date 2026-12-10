@@ -33,6 +33,7 @@
 #include <QPainterPath>
 #include <QResizeEvent>
 #include <QSet>
+#include <QShortcut>
 #include <QSignalBlocker>
 #include <QToolTip>
 #include <QVBoxLayout>
@@ -41,6 +42,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <numbers>
 #include <optional>
 #include <utility>
@@ -151,8 +153,9 @@ class StatisticsChart final : public QWidget
 {
 public:
     enum class Type { Message, Bars, Histogram, Pie, Bubbles, Line, BirthplaceMap };
-    explicit StatisticsChart(ThemeService &themes, QWidget *parent = nullptr)
-        : QWidget(parent), m_themes(themes)
+    explicit StatisticsChart(ThemeService &themes, QWidget *parent = nullptr,
+                             std::function<void(qint64)> openActress = {})
+        : QWidget(parent), m_themes(themes), m_openActress(std::move(openActress))
     {
         setMinimumSize(340, 336);
         setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
@@ -368,9 +371,13 @@ protected:
         QPainter p(this);
         p.setRenderHint(QPainter::Antialiasing);
         const ThemeTokens tokens = m_themes.currentTokens();
-        p.setPen(QColor(tokens.border));
-        p.setBrush(QColor(tokens.background));
-        p.drawPath(chamferPath(QRectF(rect()).adjusted(.5, .5, -.5, -.5)));
+        if (m_type == Type::BirthplaceMap) {
+            p.fillRect(rect(), QColor(tokens.pageBackground));
+        } else {
+            p.setPen(QColor(tokens.border));
+            p.setBrush(QColor(tokens.background));
+            p.drawPath(chamferPath(QRectF(rect()).adjusted(.5, .5, -.5, -.5)));
+        }
 
         if (m_headingVisible)
             paintHeading(p);
@@ -569,11 +576,35 @@ private:
                 : QCoreApplication::translate("Darkeye", "图表数据加载失败"), dialog));
         } else {
             auto *list = new QListWidget(dialog);
+            list->setObjectName(QStringLiteral("DesignListWidget"));
             list->setAccessibleName(prefecture.name);
-            for (const auto &person : people)
-                list->addItem(person.name);
+            list->setAlternatingRowColors(true);
+            list->setUniformItemSizes(true);
+            list->viewport()->setCursor(Qt::PointingHandCursor);
+            const int rowHeight = list->fontMetrics().height() + 12;
+            for (const auto &person : people) {
+                auto *item = new QListWidgetItem(person.name, list);
+                item->setData(Qt::UserRole, person.id);
+                item->setSizeHint(QSize(0, rowHeight));
+            }
             list->sortItems();
             layout->addWidget(list);
+            list->setCurrentRow(0);
+            list->setFocus();
+            const auto openPerson = [this, dialog](const QListWidgetItem *item) {
+                if (!item || !dialog->isVisible())
+                    return;
+                const qint64 id = item->data(Qt::UserRole).toLongLong();
+                dialog->accept();
+                m_openActress(id);
+            };
+            connect(list, &QListWidget::itemClicked, dialog, openPerson);
+            connect(list, &QListWidget::itemActivated, dialog, openPerson);
+            auto *openShortcut = new QShortcut(list);
+            openShortcut->setKeys({QKeySequence(Qt::Key_Return), QKeySequence(Qt::Key_Enter)});
+            openShortcut->setContext(Qt::WidgetShortcut);
+            connect(openShortcut, &QShortcut::activated, dialog,
+                    [list, openPerson] { openPerson(list->currentItem()); });
         }
         auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close, dialog);
         connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
@@ -589,14 +620,11 @@ private:
                               : primaryTint(.26 + .74 * std::sqrt(count / qMax<qsizetype>(1, m_largestPrefecture)));
         };
         p.setPen(QPen(QColor(tokens.text), .55));
-        p.save();
-        p.setClipPath(chamferPath(mapViewport().adjusted(1, 1, -1, -1)));
         const auto transform = mapTransform(m_mapView.offset);
         for (const auto &prefecture : m_prefectures) {
             p.setBrush(colorFor(prefecture.actressIds.size()));
             p.drawPath(transform.map(prefecture.boundary));
         }
-        p.restore();
 
         constexpr int inset = 12;
         constexpr int padding = 10;
@@ -614,7 +642,9 @@ private:
             Qt::TextWordWrap, m_birthplaceSummary).height();
         const int legendHeight = qMax(12, metrics.height());
         const int panelHeight = 2 * padding + legendHeight + summaryHeight + metrics.height() + 2 * rowGap;
-        const QRect panel(inset, height() - inset - panelHeight, textWidth + 2 * padding, panelHeight);
+        const int panelWidth = textWidth + 2 * padding;
+        const QRect panel(width() - inset - panelWidth, height() - inset - panelHeight,
+                          panelWidth, panelHeight);
         QColor panelBackground(tokens.background);
         panelBackground.setAlphaF(.94);
         p.setPen(QColor(tokens.border));
@@ -643,6 +673,7 @@ private:
     }
 
     ThemeService &m_themes;
+    std::function<void(qint64)> m_openActress;
     QList<Prefecture> m_prefectures;
     QRectF m_mapBounds;
     MapView m_mapView;
@@ -1395,7 +1426,8 @@ void ActressBirthplacePage::lazyLoad()
 {
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
-    m_chart = new StatisticsChart(m_themeService, this);
+    m_chart = new StatisticsChart(m_themeService, this,
+                                  [this](qint64 id) { emit actressDetailRequested(id); });
     layout->addWidget(m_chart);
     refresh();
 }

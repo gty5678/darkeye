@@ -11,6 +11,7 @@ QString normalizeRawName(const QString &rawName,
                          const QStringList &escapeStrings = {});
 bool isValid(const QString &code);
 QString convertFanza(const QString &serialNumber);
+QString fanzaPlCoverUrl(const QString &fanzaId);
 bool equal(const QString &left, const QString &right);
 QString convertSpecial(const QString &serialNumber);
 std::optional<QString> extract(const std::optional<QString> &text,

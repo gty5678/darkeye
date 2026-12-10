@@ -100,6 +100,7 @@ namespace darkeye::settings
 
 inline constexpr char activeInterfaceLocaleProperty[] = "darkeyeInterfaceLocale";
 [[nodiscard]] QString activeInterfaceLocale();
+[[nodiscard]] bool allowsSimplifiedChineseCrawlFields();
 
 bool ensureDefaults(QString settingsFile, QString *errorMessage = nullptr);
 bool ensureDefaults(QString *errorMessage = nullptr);

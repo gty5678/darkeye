@@ -508,6 +508,166 @@
         }
       }
     },
+    "/api/v1/image-dimensions": {
+      "post": {
+        "tags": [
+          "\u6269\u5c55\u547d\u4ee4"
+        ],
+        "summary": "\u8bfb\u53d6\u8fdc\u7a0b\u56fe\u7247\u7684\u50cf\u7d20\u5bbd\u9ad8",
+        "description": "\u4e0b\u53d1 fetch_image_dimensions SSE \u4e8b\u4ef6\uff0c\u7531\u6d4f\u89c8\u5668\u6269\u5c55\u8bfb\u53d6\u56fe\u7247\u5f00\u5934\u6570\u636e\u3002",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImageByUrlBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "\u56fe\u7247\u5c3a\u5bf8\u6216\u63a2\u6d4b\u5931\u8d25\u6d88\u606f",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success"
+                  ],
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "width": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 2147483647
+                    },
+                    "height": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 2147483647
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No browser extension",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Extension response timed out",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/image-dimensions-result": {
+      "post": {
+        "tags": [
+          "\u6269\u5c55\u56de\u8c03"
+        ],
+        "summary": "\u56de\u4f20\u56fe\u7247\u7684\u50cf\u7d20\u5bbd\u9ad8",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "request_id",
+                  "ok"
+                ],
+                "properties": {
+                  "request_id": {
+                    "type": "string"
+                  },
+                  "ok": {
+                    "type": "boolean"
+                  },
+                  "width": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 2147483647
+                  },
+                  "height": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 2147483647
+                  },
+                  "error": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Callback acknowledged"
+          },
+          "400": {
+            "description": "Invalid dimensions or request ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/cover-image-fetch-result": {
       "post": {
         "tags": [

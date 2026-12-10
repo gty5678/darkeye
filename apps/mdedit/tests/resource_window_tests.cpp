@@ -1,4 +1,6 @@
 #include <QtWidgets>
+#include <QTcpServer>
+#include <QTcpSocket>
 #include "editor/resources/resource_manager.h"
 #include "editor/markdown_editor_widget.h"
 #include "latex.h"
@@ -7,6 +9,39 @@
 int main(int argc,char **argv){
     QApplication app(argc,argv);
     tex::LaTeX::init(formulaResourcePath().toStdString());
+    {
+        QImage image(96,48,QImage::Format_RGB32);image.fill(Qt::red);
+        QByteArray png;QBuffer buffer(&png);
+        CHECK(buffer.open(QIODevice::WriteOnly)&&image.save(&buffer,"PNG"));
+        constexpr qsizetype prefixSize=96;
+        CHECK(png.size()>prefixSize);
+        QTcpServer server;CHECK(server.listen(QHostAddress::LocalHost));
+        QTcpSocket *client=nullptr;
+        QObject::connect(&server,&QTcpServer::newConnection,&server,[&]{
+            client=server.nextPendingConnection();
+            QObject::connect(client,&QTcpSocket::readyRead,&server,[&]{
+                client->readAll();
+                client->write("HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: "
+                              +QByteArray::number(png.size())+"\r\nConnection: close\r\n\r\n"
+                              +png.left(prefixSize));
+            });
+        });
+        const QUrl url(QString("http://127.0.0.1:%1/cover.png").arg(server.serverPort()));
+        mdedit::ResourceManager manager;
+        CHECK(manager.imageSize(url)==QSize(400,300));
+        const auto key=manager.request(url);
+        const auto waitFor=[&](auto condition){
+            QElapsedTimer timer;timer.start();
+            while(!condition()&&timer.elapsed()<2000){app.processEvents();QThread::msleep(5);}
+            return condition();
+        };
+        CHECK(waitFor([&]{return manager.imageSize(url)==image.size();}));
+        CHECK(!manager.lookup(key));
+        CHECK(client);
+        client->write(png.mid(prefixSize));client->disconnectFromHost();
+        CHECK(waitFor([&]{return manager.lookup(key)!=nullptr;}));
+        CHECK(manager.lookup(key)->image.size()==image.size());
+    }
     // Windowed resources do not decode offscreen files, discard late results,
     // and can be requested again after eviction.
     {

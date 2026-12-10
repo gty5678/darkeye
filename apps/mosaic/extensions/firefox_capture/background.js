@@ -657,6 +657,11 @@ function handleCommand(data) {//处理服务器发送来的命令
       startJavtxtTopActressesHttpFetch(String(requestId));
     }
   }
+  if (data.type === "fetch_image_dimensions" && data.url && data.request_id) {
+    reportImageDimensions(SERVER_URL, data.url, data.request_id).catch((error) => {
+      console.error("DarkEye: image-dimensions-result failed", error);
+    });
+  }
   if (data.type === "fetch_cover_image") {
     const imageUrl = data.url;
     const request_id = data.request_id;

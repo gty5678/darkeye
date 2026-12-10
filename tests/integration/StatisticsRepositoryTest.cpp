@@ -69,7 +69,7 @@ void StatisticsRepositoryTest::birthplaceMapCountsAndListsActressesByPrefecture(
     QCoreApplication::processEvents();
 
     // Project a point on Okinawa's main island from the nationwide GeoJSON bounds.
-    const QRectF viewport = QRectF(chart->rect()).adjusted(20, 12, -20, -90);
+    const QRectF viewport = QRectF(chart->rect()).adjusted(8, 8, -8, -8);
     const QRectF japan(QPointF(122.93826 * .8, -45.55682), QPointF(153.98607 * .8, -24.04588));
     const qreal scale = qMin(viewport.width() / japan.width(), viewport.height() / japan.height());
     const QPoint island = (viewport.center() + (QPointF(127.91 * .8, -26.49) - japan.center()) * scale).toPoint();
@@ -79,11 +79,12 @@ void StatisticsRepositoryTest::birthplaceMapCountsAndListsActressesByPrefecture(
         QApplication::sendEvent(chart, &event);
         QVERIFY(event.isAccepted());
     };
+    wheelAt(-4800);
     const auto overview = chart->grab().toImage();
     wheelAt(240);
     const auto enlarged = chart->grab().toImage();
     QVERIFY(enlarged != overview);
-    const QPoint dragged = island + QPoint(20, 0);
+    const QPoint dragged = island - QPoint(20, 0);
     QTest::mousePress(chart, Qt::LeftButton, Qt::NoModifier, island);
     QMouseEvent move(QEvent::MouseMove, dragged, chart->mapToGlobal(dragged),
                      Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
@@ -91,7 +92,11 @@ void StatisticsRepositoryTest::birthplaceMapCountsAndListsActressesByPrefecture(
     QTest::mouseRelease(chart, Qt::LeftButton, Qt::NoModifier, dragged);
     QVERIFY(chart->grab().toImage() != enlarged);
     QVERIFY(!chart->findChild<QDialog *>());
-    QTest::mouseClick(chart, Qt::LeftButton, Qt::NoModifier, dragged);
+    wheelAt(-4800);
+    QCOMPARE(chart->grab().toImage(), overview);
+
+    QSignalSpy opened(&page, &darkeye::ActressBirthplacePage::actressDetailRequested);
+    QTest::mouseClick(chart, Qt::LeftButton, Qt::NoModifier, island);
     auto *dialog = chart->findChild<QDialog *>();
     QVERIFY(dialog);
     QCOMPARE(dialog->windowTitle(), QStringLiteral("沖縄県 · 2 人"));
@@ -100,9 +105,21 @@ void StatisticsRepositoryTest::birthplaceMapCountsAndListsActressesByPrefecture(
     QCOMPARE(names->count(), 2);
     QCOMPARE(names->item(0)->text(), QStringLiteral("Okinawa One"));
     QCOMPARE(names->item(1)->text(), QStringLiteral("Okinawa Two"));
-    dialog->reject();
-    wheelAt(-240);
-    QCOMPARE(chart->grab().toImage(), overview);
+    QTest::mouseClick(names->viewport(), Qt::LeftButton, Qt::NoModifier,
+                      names->visualItemRect(names->item(1)).center());
+    QCOMPARE(opened.size(), 1);
+    QCOMPARE(opened.takeFirst().at(0).toLongLong(), 2);
+    QTRY_VERIFY(!chart->findChild<QDialog *>());
+
+    QTest::mouseClick(chart, Qt::LeftButton, Qt::NoModifier, island);
+    dialog = chart->findChild<QDialog *>();
+    QVERIFY(dialog);
+    names = dialog->findChild<QListWidget *>();
+    QVERIFY(names);
+    QTRY_VERIFY(names->hasFocus());
+    QTest::keyClick(names, Qt::Key_Return);
+    QCOMPARE(opened.size(), 1);
+    QCOMPARE(opened.takeFirst().at(0).toLongLong(), 1);
 
     QVERIFY(query.exec(QStringLiteral("UPDATE actress SET birthplace='東京都' WHERE actress_id=5")));
     page.refresh();

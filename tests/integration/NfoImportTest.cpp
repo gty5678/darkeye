@@ -4,6 +4,7 @@
 #include "database/SchemaManager.h"
 #include "database/SqliteConnection.h"
 #include "database/repositories/PersonRepository.h"
+#include "database/repositories/ReferenceRepository.h"
 #include "database/repositories/WorkRepository.h"
 #include <QDir>
 #include <QFile>
@@ -44,6 +45,7 @@ private slots:
     void relativeImagesUseWorkingDirectory();
     void blockedImages_data();
     void blockedImages();
+    void reusesMakerAlias();
     void mdczCastCreationAndFallback();
     void mdczFanartMigration();
 };
@@ -149,6 +151,35 @@ void NfoImportTest::blockedImages()
     QFETCH(QString, url); QFETCH(bool, blocked);
     QCOMPARE(nfo::isBlockedImage(url), blocked);
 }
+void NfoImportTest::reusesMakerAlias()
+{
+    QTemporaryDir temp;
+    settings::Paths paths(temp.path(), temp.filePath(QStringLiteral("data")));
+    SqliteConnection connection;
+    QString error;
+    QVERIFY2(connection.open(temp.filePath(QStringLiteral("public.db")), false, &error),
+             qPrintable(error));
+    QVERIFY2(SchemaManager::initializeEmptyDatabase(connection, DatabaseKind::Public, &error),
+             qPrintable(error));
+    ReferenceRepository references(connection.database());
+    const auto makerId = references.create(
+        {.kind = ReferenceKind::Maker, .japaneseName = QStringLiteral("NFO Maker"),
+         .aliases = QStringLiteral("Another Name, Former Maker")}, &error);
+    QVERIFY2(makerId.has_value(), qPrintable(error));
+    const auto makerCount = references.list(ReferenceKind::Maker).size();
+    const QString path = temp.filePath(QStringLiteral("movie.nfo"));
+    QVERIFY(writeFile(path, "<movie><id>NFO-001</id><studio>Former Maker</studio></movie>"));
+    QVERIFY2(nfo::importNfo(connection.database(), path, false, paths, &error), qPrintable(error));
+
+    WorkRepository works(connection.database());
+    const auto workId = works.findIdBySerial(QStringLiteral("NFO-001"));
+    QVERIFY(workId.has_value());
+    const auto work = works.findById(*workId);
+    QVERIFY(work.has_value());
+    QCOMPARE(work->makerId, makerId);
+    QCOMPARE(references.list(ReferenceKind::Maker).size(), makerCount);
+}
+
 void NfoImportTest::mdczCastCreationAndFallback()
 {
     QTemporaryDir temp;

@@ -51,10 +51,10 @@
 [浏览器扩展安装](https://gty5678.github.io/darkeye/usage/#_2) · [更新与迁移](docs/zh/faq.md)
 
 <div align="center">
-  <a href="https://github.com/gty5678/darkeye/releases/download/v1.3.0/firefox-capture.zip">
+  <a href="https://github.com/gty5678/darkeye/releases/download/v1.3.0/firefox_capture.zip">
     <img src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD-Firefox%20%E6%B5%8F%E8%A7%88%E5%99%A8%E6%89%A9%E5%B1%95-orange?style=for-the-badge&logo=firefoxbrowser" alt="下载 Firefox 浏览器扩展" />
   </a>
-  <a href="https://github.com/gty5678/darkeye/releases/download/v1.3.0/chrome-capture.zip">
+  <a href="https://github.com/gty5678/darkeye/releases/download/v1.3.0/chrome_capture.zip">
     <img src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD-Chrome%20%2F%20Edge%20%E6%B5%8F%E8%A7%88%E5%99%A8%E6%89%A9%E5%B1%95-blue?style=for-the-badge&logo=googlechrome" alt="下载 Chrome / Edge 浏览器扩展" />
   </a>
 </div>

@@ -51,10 +51,10 @@
 [브라우저 확장 프로그램 설치](https://gty5678.github.io/darkeye/ko/usage/#_2) · [업데이트 및 이전](docs/ko/faq.md)
 
 <div align="center">
-  <a href="https://github.com/gty5678/darkeye/releases/download/v1.3.0/firefox-capture.zip">
+  <a href="https://github.com/gty5678/darkeye/releases/download/v1.3.0/firefox_capture.zip">
     <img src="https://img.shields.io/badge/%EB%8B%A4%EC%9A%B4%EB%A1%9C%EB%93%9C-Firefox%20%EB%B8%8C%EB%9D%BC%EC%9A%B0%EC%A0%80%20%ED%99%95%EC%9E%A5%20%ED%94%84%EB%A1%9C%EA%B7%B8%EB%9E%A8-orange?style=for-the-badge&logo=firefoxbrowser" alt="Firefox 브라우저 확장 프로그램 다운로드" />
   </a>
-  <a href="https://github.com/gty5678/darkeye/releases/download/v1.3.0/chrome-capture.zip">
+  <a href="https://github.com/gty5678/darkeye/releases/download/v1.3.0/chrome_capture.zip">
     <img src="https://img.shields.io/badge/%EB%8B%A4%EC%9A%B4%EB%A1%9C%EB%93%9C-Chrome%20%2F%20Edge%20%EB%B8%8C%EB%9D%BC%EC%9A%B0%EC%A0%80%20%ED%99%95%EC%9E%A5%20%ED%94%84%EB%A1%9C%EA%B7%B8%EB%9E%A8-blue?style=for-the-badge&logo=googlechrome" alt="Chrome / Edge 브라우저 확장 프로그램 다운로드" />
   </a>
 </div>

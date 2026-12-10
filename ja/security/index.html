@@ -907,6 +907,28 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#public-database" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        公開データベース public/public.db（スキーマバージョン 3）
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#private-database" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        個人データベース private/private.db（スキーマバージョン 2）
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#_4" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -919,6 +941,34 @@
         
       </ul>
     </nav>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#backup-restore" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        バックアップと復元
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="バックアップと復元">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#webdav-backup" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        WebDAV バックアップ
+      
+    </span>
+  </a>
   
 </li>
         
@@ -943,28 +993,6 @@
     <span class="md-ellipsis">
       
         ファイルとインターネットアクセス
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#out-of-scope" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        安全でない目標と制限 (Out of Scope)
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#reporting-a-vulnerability" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        セキュリティ上の問題を報告する (Reporting a Vulnerability)
       
     </span>
   </a>
@@ -1155,6 +1183,28 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#public-database" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        公開データベース public/public.db（スキーマバージョン 3）
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#private-database" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        個人データベース private/private.db（スキーマバージョン 2）
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#_4" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1167,6 +1217,34 @@
         
       </ul>
     </nav>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#backup-restore" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        バックアップと復元
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="バックアップと復元">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#webdav-backup" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        WebDAV バックアップ
+      
+    </span>
+  </a>
   
 </li>
         
@@ -1191,28 +1269,6 @@
     <span class="md-ellipsis">
       
         ファイルとインターネットアクセス
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#out-of-scope" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        安全でない目標と制限 (Out of Scope)
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#reporting-a-vulnerability" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        セキュリティ上の問題を報告する (Reporting a Vulnerability)
       
     </span>
   </a>
@@ -1320,35 +1376,201 @@
 <p>デフォルトディレクトリの構造は以下のとおり.一部のファイルは,その機能を使用した後に生成され,データベース,画像およびバックアップ位置がパス配置によって別々に変更される:</p>
 <pre><code class="language-text">&lt;数据目录&gt;/
 ├── public/
-│   ├── public.db                  # 公共 SQLite 数据库
-│   ├── workcovers/                # 作品封面
-│   ├── fanart/                    # 作品剧照
-│   ├── actressimages/             # 女优图片
-│   ├── actorimages/               # 男优图片
-│   └── public_backup/             # 公共库备份
+│   ├── public.db                  # 公開 SQLite データベース
+│   ├── workcovers/                # 作品のカバー画像
+│   ├── fanart/                    # 作品の場面写真
+│   ├── actressimages/             # 女優の画像
+│   ├── actorimages/               # 男優の画像
+│   └── public_backup/             # 公開データベースのバックアップ
 ├── private/
-│   ├── private.db                 # 私有 SQLite 数据库
-│   └── private_backup/            # 私有库备份
-├── settings.ini                   # 用户设置及路径配置
-├── shortcuts.json                 # 自定义快捷键
-├── crawler_nav_buttons.json       # 作品外链配置
-├── actress_nav_buttons.json       # 女优外链配置
-├── add_work_workspace_layout.json # 添加作品工作区布局
-├── logs/darkeye.log               # 运行日志
-├── cache/                        # 图片、图谱、翻译等缓存
-└── temp/                         # 临时文件
+│   ├── private.db                 # 個人 SQLite データベース
+│   └── private_backup/            # 個人データベースのバックアップ
+├── settings.ini                   # ユーザー設定とパス設定
+├── shortcuts.json                 # カスタムショートカット
+├── crawler_nav_buttons.json       # 作品の外部リンク設定
+├── actress_nav_buttons.json       # 女優の外部リンク設定
+├── actor_nav_buttons.json         # 男優の外部リンク設定
+├── add_work_workspace_layout.json # 作品追加のワークスペースレイアウト
+├── tag_management_workspace_layout.json # タグ管理のワークスペースレイアウト
+├── logs/darkeye.log               # 動作ログ
+├── cache/                        # 画像・関係グラフ・翻訳などのキャッシュ
+└── temp/                         # 一時ファイル
 </code></pre>
 <ul>
 <li><strong>構造化データ</strong>はローカルの SQLite ファイルに保存されます。<code>public.db</code> は作品や人物のメタデータ、<code>private.db</code> はコレクションや個人の活動記録などを保存します。「公開データベース」はデータの分類名です。外部に公開されたりアップロードされたりすることはありません。</li>
 <li><strong>カバー画像、場面写真、人物画像</strong>は画像ディレクトリの個別ファイルです。データベースには関連レコードが入ります。<code>.db</code> ファイルを単独でコピーしても画像は移りません。</li>
-<li><strong>設定と画面構成</strong>は、それぞれ INI と JSON 形式で保存されます。</li>
+<li><strong>設定と画面構成</strong>は、それぞれ INI と JSON 形式で保存されます。 翻訳 API キーを設定すると、<code>settings.ini</code> の <code>Translation</code> セクションにある <code>ApiKey</code> に保存されます。</li>
 <li><strong>個人データベースは暗号化されません。</strong> 通常の SQLite を使い、INI、JSON、画像、ログもローカルの一般ファイルです。WebDAV のパスワードは OS の資格情報ストアに保存されます。ポータブルデータを別の端末へ移す際は、再入力が必要になることがあります。</li>
 </ul>
+<h4 id="public-database">公開データベース <code>public/public.db</code>（スキーマバージョン 3）<a class="headerlink" href="#public-database" title="Permanent link">&para;</a></h4>
+<table>
+<thead>
+<tr>
+<th>テーブル</th>
+<th>保存内容</th>
+<th>フィールド</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>work</code></td>
+<td>作品のメタデータ。<code>serial_number</code> は一意の品番、<code>is_deleted</code> は論理削除フラグ</td>
+<td><code>work_id</code>, <code>serial_number</code>, <code>director</code>, <code>runtime</code>, <code>notes</code>, <code>release_date</code>, <code>image_url</code>, <code>video_url</code>, <code>cn_title</code>, <code>jp_title</code>, <code>cn_story</code>, <code>jp_story</code>, <code>maker_id</code>, <code>label_id</code>, <code>series_id</code>, <code>create_time</code>, <code>update_time</code>, <code>is_deleted</code>, <code>javtxt_id</code>, <code>on_dan</code>, <code>zh_tw_title</code>, <code>zh_tw_story</code>, <code>ko_title</code>, <code>ko_story</code>, <code>image2_url</code>, <code>fanza_video_id</code>, <code>fanza_dvd_id</code>, <code>duga_id</code>, <code>mgs_id</code></td>
+</tr>
+<tr>
+<td><code>work_cover_source</code></td>
+<td>カバー画像の出典 URL。<code>work_id</code> と <code>url</code> を複合主キーに使用</td>
+<td><code>work_id</code>, <code>url</code></td>
+</tr>
+<tr>
+<td><code>work_fanart</code></td>
+<td>場面写真の出典 URL、ローカルファイル名、表示順。写真 1 枚につき 1 レコード</td>
+<td><code>fanart_id</code>, <code>work_id</code>, <code>position</code>, <code>url</code>, <code>local_file</code></td>
+</tr>
+<tr>
+<td><code>actor</code></td>
+<td>男優のプロフィール、メモ、アバター</td>
+<td><code>actor_id</code>, <code>birthday</code>, <code>height</code>, <code>handsome</code>, <code>fat</code>, <code>notes</code>, <code>need_update</code>, <code>create_time</code>, <code>image_url</code>, <code>avatar_locked</code></td>
+</tr>
+<tr>
+<td><code>actor_name</code></td>
+<td>男優の主名、別名、多言語表記</td>
+<td><code>actor_name_id</code>, <code>actor_id</code>, <code>name_type</code>, <code>cn</code>, <code>jp</code>, <code>en</code>, <code>kana</code>, <code>zh_tw</code>, <code>ko</code></td>
+</tr>
+<tr>
+<td><code>actress</code></td>
+<td>女優のプロフィール、メモ、画像、出典 URL</td>
+<td><code>actress_id</code>, <code>birthday</code>, <code>height</code>, <code>bust</code>, <code>waist</code>, <code>hip</code>, <code>cup</code>, <code>debut_date</code>, <code>notes</code>, <code>need_update</code>, <code>create_time</code>, <code>update_time</code>, <code>image_urlA</code>, <code>image_urlB</code>, <code>minnano_url</code>, <code>birthplace</code>, <code>avatar_locked</code></td>
+</tr>
+<tr>
+<td><code>actress_name</code></td>
+<td>女優の主名、別名、多言語表記。名前のリダイレクトに対応</td>
+<td><code>actress_name_id</code>, <code>actress_id</code>, <code>name_type</code>, <code>cn</code>, <code>jp</code>, <code>en</code>, <code>kana</code>, <code>redirect_actress_name_id</code>, <code>zh_tw</code>, <code>ko</code></td>
+</tr>
+<tr>
+<td><code>maker</code></td>
+<td>メーカー名、別名、説明、ロゴの URL</td>
+<td><code>maker_id</code>, <code>jp_name</code>, <code>aliases</code>, <code>detail</code>, <code>logo_url</code></td>
+</tr>
+<tr>
+<td><code>label</code></td>
+<td>レーベル名、別名、説明</td>
+<td><code>label_id</code>, <code>jp_name</code>, <code>aliases</code>, <code>detail</code></td>
+</tr>
+<tr>
+<td><code>series</code></td>
+<td>シリーズ名、別名、説明、関連シリーズの ID</td>
+<td><code>series_id</code>, <code>cn_name</code>, <code>jp_name</code>, <code>aliases</code>, <code>detail</code>, <code>related_series</code></td>
+</tr>
+<tr>
+<td><code>prefix_maker_relation</code></td>
+<td>品番の接頭辞とメーカーの対応</td>
+<td><code>prefix_maker_relation_id</code>, <code>prefix</code>, <code>maker_id</code></td>
+</tr>
+<tr>
+<td><code>tag</code></td>
+<td>タグ、種類、色、言語、説明、リダイレクト</td>
+<td><code>tag_id</code>, <code>tag_name</code>, <code>tag_type_id</code>, <code>color</code>, <code>redirect_tag_id</code>, <code>detail</code>, <code>name_language</code></td>
+</tr>
+<tr>
+<td><code>tag_type</code></td>
+<td>タグの分類、並び順、多言語名</td>
+<td><code>tag_type_id</code>, <code>tag_type_name</code>, <code>tag_order</code>, <code>name_ja</code>, <code>name_zh_tw</code>, <code>name_ko</code></td>
+</tr>
+<tr>
+<td><code>work_actor_relation</code></td>
+<td>作品と男優の多対多の関連</td>
+<td><code>work_actor_relation_id</code>, <code>work_id</code>, <code>actor_id</code></td>
+</tr>
+<tr>
+<td><code>work_actress_relation</code></td>
+<td>作品と女優の多対多の関連、および作品内での役柄の属性</td>
+<td><code>work_actress_relation_id</code>, <code>work_id</code>, <code>actress_id</code>, <code>job</code>, <code>age</code>, <code>married</code>, <code>state</code></td>
+</tr>
+<tr>
+<td><code>work_tag_relation</code></td>
+<td>作品とタグの多対多の関連。作品とタグの組み合わせは一意</td>
+<td><code>work_tag_id</code>, <code>work_id</code>, <code>tag_id</code></td>
+</tr>
+<tr>
+<td><code>db_version</code></td>
+<td>公開データベースのスキーマバージョンと移行履歴</td>
+<td><code>id</code>, <code>version</code>, <code>applied_at</code>, <code>description</code></td>
+</tr>
+</tbody>
+</table>
+<p>各作品はメーカー、レーベル、シリーズをそれぞれ 1 件ずつ持てます。出演者、タグ、カバー画像の出典は複数登録できます。出演者の名前は <code>actor_id</code> または <code>actress_id</code> で同一人物にひも付きます。<code>redirect_actress_name_id</code> と <code>redirect_tag_id</code> はそれぞれ同じテーブル内の別レコードを参照します。<code>work_fanart</code> は <code>work_id</code> で作品とひも付き、<code>local_file</code> には場面写真ディレクトリ内のファイル名を保存します。</p>
+<h4 id="private-database">個人データベース <code>private/private.db</code>（スキーマバージョン 2）<a class="headerlink" href="#private-database" title="Permanent link">&para;</a></h4>
+<table>
+<thead>
+<tr>
+<th>テーブル</th>
+<th>保存内容</th>
+<th>フィールド</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>favorite_work</code></td>
+<td>お気に入りの作品、関連を復元するための品番、登録日時</td>
+<td><code>favorite_work_id</code>, <code>work_id</code>, <code>serial_number</code>, <code>added_time</code></td>
+</tr>
+<tr>
+<td><code>favorite_actress</code></td>
+<td>お気に入りの女優、関連を復元するための日本語名、登録日時</td>
+<td><code>favorite_actress_id</code>, <code>actress_id</code>, <code>jp_name</code>, <code>added_time</code></td>
+</tr>
+<tr>
+<td><code>love_making</code></td>
+<td>性行為の記録。日時、評価、メモを含む</td>
+<td><code>love_making_id</code>, <code>event_time</code>, <code>rating</code>, <code>comment</code>, <code>create_time</code>, <code>update_time</code></td>
+</tr>
+<tr>
+<td><code>masturbation</code></td>
+<td>自慰の記録。任意の関連作品、開始時刻、道具、評価、メモを含む</td>
+<td><code>masturbation_id</code>, <code>work_id</code>, <code>serial_number</code>, <code>start_time</code>, <code>tool_name</code>, <code>rating</code>, <code>comment</code>, <code>create_time</code>, <code>update_time</code></td>
+</tr>
+<tr>
+<td><code>sexual_arousal</code></td>
+<td>朝の勃起の記録。発生時刻とメモを含む</td>
+<td><code>sexual_arousal_id</code>, <code>arousal_time</code>, <code>comment</code>, <code>create_time</code>, <code>update_time</code></td>
+</tr>
+</tbody>
+</table>
+<p>データベース間の関連はアプリが管理します。<code>favorite_work.work_id</code> と <code>masturbation.work_id</code> は公開データベースの <code>work.work_id</code> に、<code>favorite_actress.actress_id</code> は <code>actress.actress_id</code> に対応します。公開データベースの交換後は、個人データベースに保存した品番を <code>work.serial_number</code> と照合し、日本語名を <code>actress_name.jp</code> と照合することで関連を復元できます。作成と移行の入口は<a href="../SCHEMA/">データベース概要</a>を参照してください。</p>
 <h4 id="_4">古いデータ移行とバックアップ<a class="headerlink" href="#_4" title="Permanent link">&para;</a></h4>
 <p>1.1.2 から1.2.4 にアップグレードする際には,古いプログラムを退却し,古いプログラムをバックアップします。 <code>&lt;程序目录&gt;/data/</code>そしてそれを<strong>総複製</strong>準備が整った新しいデータディレクトリへ <code>&lt;数据目录&gt;/public/public.db</code>レイヤを1層以上にするな <code>data/data/</code>・ポータル版を上記の表にコピーする <code>DarkEye/data/</code>標準模式は,設定から実際のディレクトリを確認し,プログラム退出後に移動する.既存のデータディレクトリは,直接混合覆いではなく,先にバックアップされるべきである.</p>
 <p>古い<code>settings.ini</code>の経路配置は起動時に新しい<code>Paths/Version=2</code>規則に変換されます:元の<code>data/</code>前線が削除され,新しい相対的な経路はデータディレクトリに根付けられ;絶対的な経路は変わらない.他の旧的自定义相対的な経路はプログラムディレクトリに基づく絶対的な経路に変換される. **は設定を調整するのみであり,外部ファイル **を移動しないので,古いディレクトリから移動する前に自定義的な経路をチェックする必要があります.</p>
-<p>完全バックアップには、アプリを終了してからデータディレクトリ全体をコピーし、パス設定で指定した外部データベースや画像ディレクトリも別に保存します。SQLite は WAL モードを使います。書き込み中は <code>.db-wal</code> と <code>.db-shm</code> が存在することがあるため、メインの <code>.db</code> だけをコピーしないでください。<strong>設定 → データベース</strong>からデータベースのスナップショットも作れます。軽量バックアップには画像や一部の設定は含まれません。</p>
+<p>移行前にアプリを終了します。SQLite の書き込み中は <code>.db-wal</code> や <code>.db-shm</code> が存在する場合があるので、実行中はアプリのバックアップ機能を使います。<a href="#backup-restore">バックアップと復元</a>も参照してください。</p>
 <p>ポータブル版アップグレードで保存 <code>data/</code> そしてすでに <code>portable.ini</code>プログラム部分のみを交換する;同じデータセットにアクセスする複数のバージョンを同時に実行しないでください.<a href="../cross-platform-packaging/">双プラットフォームのコンパイルとパッケージング</a>。</p>
+<h2 id="backup-restore">バックアップと復元<a class="headerlink" href="#backup-restore" title="Permanent link">&para;</a></h2>
+<p>設定のデータベースページで、バックアップ範囲を選びます。</p>
+<table>
+<thead>
+<tr>
+<th>種類</th>
+<th>内容と復元方法</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>公開データベースの完全バックアップ</td>
+<td>公開 DB、カバー、場面写真、人物画像を保存します。完全復元ではスナップショットの <code>meta.json</code> を選びます</td>
+</tr>
+<tr>
+<td>公開データベースの簡易バックアップ</td>
+<td>公開 DB のみを保存します。簡易復元ではバックアップの <code>.db</code> を選びます</td>
+</tr>
+<tr>
+<td>非公開データベースのバックアップ</td>
+<td>非公開 DB のみを保存します。復元時はバックアップの <code>.db</code> を選びます</td>
+</tr>
+</tbody>
+</table>
+<p>データ全体を移すときは、アプリを終了してデータディレクトリをコピーし、設定で別の場所を指定した DB や画像も保存します。起動中は SQLite に WAL などの付随ファイルが存在する場合があるため、アプリ内の機能でバックアップしてください。公開 DB の差し替え後にお気に入りなどの関連付けが崩れた場合は、公開 DB と非公開 DB の関連付けを再構築できます。</p>
+<h3 id="webdav-backup">WebDAV バックアップ<a class="headerlink" href="#webdav-backup" title="Permanent link">&para;</a></h3>
+<p>同じ設定ページで WebDAV を有効にして、<code>Profile</code>、<code>Base URL</code>、<code>Remote Root</code> を入力し、資格情報を保存して接続をテストします。バックアップ後の自動アップロードと、直近のローカルバックアップの手動アップロードに対応しています。リモートのバックアップを閲覧できます。クラウドから復元すると現在の公開 DB が上書きされます。</p>
+<p>資格情報は Windows の資格情報マネージャー、macOS のキーチェーンに保存されます。キーチェーンはアクセス許可を求めることがあります。データディレクトリのコピーや別の端末への移行後、移行先に資格情報がなければ再登録してください。</p>
 <h2 id="data-privacy">データとプライバシー (Data &amp; Privacy)<a class="headerlink" href="#data-privacy" title="Permanent link">&para;</a></h2>
 <ul>
 <li>DarkEyeは,デフォルトでローカルで動作し,データベースコンテンツやカバー画像画像などのデータを開発者管理のサーバーに主動的にアップロードしない.</li>
@@ -1363,32 +1585,8 @@
 <li>このプログラムでは,以下の種類のローカル資源が読み取れます.</li>
 <li><code>public/</code>と <code>private/</code>のデータファイルや画像,および路径配置指定された外部位置が現在のデータディレクトリの下にある.</li>
 <li><code>settings.ini</code>,日記ファイルなどのプロフィールとキャッシュディレクトリ.</li>
-<li>DarkEyeは,データ収集が必要な場合,ローカル FastAPI インターフェイスでブラウザプラグインと通信し,外部ウェブサイトにアクセスできます.</li>
-<li>動画のメタデータを取得するためにのみ使用される.</li>
-<li>オンライン環境と代理配置は,現地法令やサイト利用規約に準拠していることを確認してください。</li>
+<li>デスクトップアプリは Qt HTTP Server を使い、ブラウザー拡張機能からの要求を既定で <code>127.0.0.1:56789</code> で受け付けます。外部収集ブリッジの既定のアドレスは <code>127.0.0.1:56790</code> です。<a href="../http-api/">収集用 HTTP API</a>を参照してください。</li>
 </ul>
-<h2 id="out-of-scope">安全でない目標と制限 (Out of Scope)<a class="headerlink" href="#out-of-scope" title="Permanent link">&para;</a></h2>
-<p>このプロジェクトにおけるセキュリティ漏洞は,以下のような状況では通常考慮されません.</p>
-<ul>
-<li>管理者/ルーツ権限の実行プログラムによるシステム破壊;</li>
-<li>ユーザがソースコードを変更するまたは自定义脚本/プラグインを書き込む任意のコードを実行するリスク;</li>
-<li>ユーザがダウンロードした悪意のあるデータファイル (悪意のあるデータ,画像などを含む);</li>
-<li>セキュリティ上の問題については,第三者がデータベース自身に依存しているので,直接対応プロジェクトに報告してください。</li>
-</ul>
-<h2 id="reporting-a-vulnerability">セキュリティ上の問題を報告する (Reporting a Vulnerability)<a class="headerlink" href="#reporting-a-vulnerability" title="Permanent link">&para;</a></h2>
-<p>**は,DarkEyeが潜在的セキュリティ上の問題を抱えていると信じている場合は,公開された問題の中で直接 **の詳細を明らかにしないでください.</p>
-<p>プライベートな連絡先は以下の通りです.</p>
-<ul>
-<li>メール：<code>security@example.com</code>（記載例）</li>
-</ul>
-<p>報告書では,以下の内容をできるだけ含めてください.</p>
-<ul>
-<li>DarkEyeのバージョンを使用したオペレーティング・システム</li>
-<li>復元ステップ (※) は,最小の復元用例を最好含める.</li>
-<li>予想された行動と実際の行動</li>
-<li>可能な限り,PoC (Proof of Concept) のコードや脚本を提供してください。</li>
-</ul>
-<p>合理的な時間内に質問に答え,評価し,修正されたバージョンを必要に応じて公開し,あなたの許可を得て変更日記で感謝します。</p>
 
 
 

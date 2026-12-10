@@ -833,10 +833,38 @@
   <a href="#_6" class="md-nav__link">
     <span class="md-ellipsis">
       
-        原生驗證工作流
+        GitHub Actions 發布
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="GitHub Actions 發布">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_7" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        倉庫配置
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_8" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        觸發
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -1112,10 +1140,38 @@
   <a href="#_6" class="md-nav__link">
     <span class="md-ellipsis">
       
-        原生驗證工作流
+        GitHub Actions 發布
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="GitHub Actions 發布">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_7" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        倉庫配置
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_8" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        觸發
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -1248,7 +1304,7 @@ uv run python tools/build.py --config Release --test
 uv run python tools/package.py --skip-build --build-dir build/windows-msvc-release-tests
 uv run python tools/package.py --skip-build --build-dir build/macos-arm64-release-tests
 </code></pre>
-<p><code>--test</code> 會在打包前構建和執行全套測試，失敗時停止打包。<code>--skip-build</code> 明確跳過構建和測試，適合在獨立驗證透過後使用。兩者不能同時使用。</p>
+<p><code>--test</code> 會在打包前建置並執行 DarkEye 測試及 Mosaic 通訊協定冒煙測試，失敗時停止打包。<code>--skip-build</code> 會重用已驗證的 DarkEye 建置結果。兩者無法同時使用。打包時一律從 <code>apps/mosaic</code> 獨立建置 Mosaic，並將產生的 <code>mosaic.exe</code> 或 <code>mosaic</code> 放在 DarkEye 主程式旁。</p>
 <ul>
 <li><code>--format portable|installer|both</code>：預設 both。</li>
 <li><code>--destination out/某目录/Darkeye-版本-平台-架构</code>：隔離釋出暫存目錄與產物。</li>
@@ -1263,12 +1319,57 @@ Darkeye-版本-macos-arm64-portable.zip
 Darkeye-版本-macos-arm64-setup.dmg
 </code></pre>
 <p>macOS 預設進行 ad-hoc 簽名，適用於構建驗證，不等於面向公眾的 Developer ID 簽名和公證。可透過 <code>--mac-sign-identity</code> 指定已在本機鑰匙串準備好的 Developer ID 身份。正式釋出還需對分發包進行公證和 stapling；本入口不會自動上傳或公證。參見 <a href="https://developer.apple.com/documentation/xcode/packaging-mac-software-for-distribution">Apple 分發說明</a>。</p>
-<h2 id="_6">原生驗證工作流<a class="headerlink" href="#_6" title="Permanent link">&para;</a></h2>
-<p><code>.github/workflows/native-release.yml</code> 提供手動觸發的雙平臺原生構建、全套測試、雙格式打包和校驗檔案上傳。僅上傳 Actions artifacts，不建立公開 Release。macOS 使用 Apple Silicon runner，Windows 使用 MSVC。</p>
-<p>工具自身的主機無關回歸測試：</p>
-<pre><code class="language-sh">uv run python tools/test_packaging.py
+<h2 id="_6">GitHub Actions 發布<a class="headerlink" href="#_6" title="Permanent link">&para;</a></h2>
+<p><a href="https://github.com/gty5678/darkeye/blob/main/.github/workflows/native-release.yml"><code>Native Release</code></a> (<code>.github/workflows/native-release.yml</code>) 在 Windows x64 和 macOS arm64 原生環境完成建置、測試與打包。手動執行預設只保留 Actions artifacts。勾選 <code>publish</code> 或推送 <code>v*</code> 標籤會進入正式發布流程。</p>
+<table>
+<thead>
+<tr>
+<th>產物</th>
+<th>去向</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>*-portable.7z</code> / <code>*-portable.zip</code></td>
+<td>GitHub Release <code>v&lt;项目版本&gt;</code></td>
+</tr>
+<tr>
+<td><code>*-setup.exe</code> / <code>*-setup.dmg</code></td>
+<td>同一個 GitHub Release</td>
+</tr>
+<tr>
+<td><code>*-update.tar.zst</code></td>
+<td>R2 <code>releases/&lt;文件名&gt;</code></td>
+</tr>
+<tr>
+<td><code>latest.json</code></td>
+<td>R2 <code>updates/stable/&lt;平台&gt;/latest.json</code></td>
+</tr>
+</tbody>
+</table>
+<p>平臺分別為 <code>windows-x64</code> 和 <code>macos-arm64</code>，各自的清單不會覆蓋對方。</p>
+<h3 id="_7">倉庫配置<a class="headerlink" href="#_7" title="Permanent link">&para;</a></h3>
+<p>在 GitHub 倉庫 Settings → Secrets and variables → Actions 新增：</p>
+<ul>
+<li>Secret <code>R2_ENDPOINT_URL</code>：<code>https://&lt;ACCOUNT_ID&gt;.r2.cloudflarestorage.com</code>（以 R2 控制檯提供的 S3 API endpoint 為準）。</li>
+<li>Secret <code>R2_ACCESS_KEY_ID</code>：R2 S3 API Access Key ID。</li>
+<li>Secret <code>R2_SECRET_ACCESS_KEY</code>：對應的 Secret Access Key。</li>
+<li>Variable <code>R2_BUCKET</code>：目標 bucket 名稱。</li>
+</ul>
+<p>R2 憑證需要目標 bucket 的物件讀寫許可權。GitHub 使用工作流自帶的 <code>GITHUB_TOKEN</code>，釋出 job 已宣告 <code>contents: write</code>。</p>
+<p>將 R2 bucket 透過自定義域名或已有 Worker 對映到 <code>https://darkeye.win/</code>，保持上述物件路徑原樣可公開訪問。現有客戶端讀取 <code>https://darkeye.win/updates/stable/{target}/latest.json</code>，清單內下載地址為 <code>https://darkeye.win/releases/&lt;文件名&gt;</code>。上傳到 R2 本身不會配置域名或 Worker。為 <code>latest.json</code> 禁用邊緣快取，避免舊快取延遲更新。</p>
+<h3 id="_8">觸發<a class="headerlink" href="#_8" title="Permanent link">&para;</a></h3>
+<ul>
+<li>手動 Run workflow：勾選 <code>publish</code> 才會對外發布；不勾選時只構建並儲存 Actions artifacts。</li>
+<li>推送 <code>v*</code> 標籤：自動構建併發布，標籤必須與 <code>CMakeLists.txt</code> 的版本完全一致，例如 <code>v1.2.5</code>。</li>
+<li>手動釋出會使用專案版本建立標籤，指向本次構建的 commit。</li>
+</ul>
+<p>先校驗兩個平臺全部檔案、更新地址和 SHA256，再上傳四個發行檔案到 GitHub 草稿 Release。兩個更新包均上傳完成後，才更新各平臺清單，最後公開 GitHub Release。失敗時草稿保留，可重試；已經公開的同版本 Release 會被拒絕覆蓋。兩個平臺的 R2 清單無法跨物件原子更新，部分失敗時可重試工作流。</p>
+<p>本地檢查下載後的 artifacts（保留 <code>Darkeye-windows-x64/</code> 和 <code>Darkeye-macos-arm64/</code> 兩個子目錄）：</p>
+<pre><code class="language-bash">python3 tools/publish_release.py --artifacts artifacts --dry-run
 </code></pre>
-<p>本地 Windows 透過不能替代 macOS 原生結果；必須檢視對應 runner 的成功結果和下載包的乾淨環境執行結果後，才能標記該平臺已驗證。</p>
+<p>參考：<a href="https://developers.cloudflare.com/r2/examples/aws/boto3/">Cloudflare R2 boto3</a>、<a href="https://cli.github.com/manual/gh_release_create">GitHub CLI release create</a>。</p>
+<p>本機工具迴歸測試可執行 <code>uv run python tools/test_packaging.py</code>。發布前請分別確認兩個平台的原生建置與測試結果，並在乾淨環境啟動下載的產物。</p>
 
 
 

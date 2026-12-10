@@ -896,6 +896,73 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#c-qt-svg" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        C++ / Qt 雙色 SVG 圖示與主題切換
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="C++ / Qt 雙色 SVG 圖示與主題切換">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        當前顏色處理邏輯
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        載入方式與自動重新整理
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#webdav" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        webdav測試
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="webdav測試">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        憑據格式與相容性
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -1285,6 +1352,73 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#c-qt-svg" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        C++ / Qt 雙色 SVG 圖示與主題切換
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="C++ / Qt 雙色 SVG 圖示與主題切換">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        當前顏色處理邏輯
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        載入方式與自動重新整理
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#webdav" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        webdav測試
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="webdav測試">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        憑據格式與相容性
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -1429,7 +1563,7 @@ uv run python tools/build.py --config Debug --dry-run
 </code></pre>
 <p>Windows 下指令碼自動查詢 Visual Studio、載入 x64 MSVC / Windows SDK 環境，
 並使用上面的 CMake 預設。macOS 下使用 PATH 中的 CMake，構建目錄為
-<code>build/&lt;系统&gt;-&lt;配置&gt;</code>；需自行安裝相應編譯器、Qt 和依賴。macOS arm64 已完成本機編譯與 ZIP/PKG 打包驗證，依賴清單、環境配置、編譯執行命令和本機快捷操作見 <a href="../macos-packaging/">macOS 安裝依賴、編譯、執行與打包</a>。正式支援範圍為 Windows x64 和 macOS ARM64，不提供 Linux 版本。</p>
+<code>build/&lt;系统&gt;-&lt;配置&gt;</code>；需自行安裝相應編譯器、Qt 和依賴。macOS arm64 的編譯與 ZIP、DMG 打包步驟見 <a href="../macos-packaging/">macOS 安裝依賴、編譯、執行與打包</a>。正式支援範圍為 Windows x64 和 macOS ARM64，不提供 Linux 版本。</p>
 <p>Windows 安裝版和便攜版統一透過打包指令碼生成：</p>
 <pre><code class="language-powershell">uv run python tools/package.py                     # 构建并生成安装 exe 和便携 7z
 uv run python tools/package.py --format portable   # 仅便携版
@@ -1478,13 +1612,86 @@ cmake --install build/windows-msvc-release --config Release
 <h3 id="qt-dll">程式啟動時缺少 Qt DLL 或外掛<a class="headerlink" href="#qt-dll" title="Permanent link">&para;</a></h3>
 <p>先重新執行對應的 <code>cmake --build --preset ...</code>。預設構建會在可執行檔案旁執行 <code>windeployqt</code>；如果關閉了
 <code>DARKEYE_DEPLOY_QT_RUNTIME</code>，需自行部署 Qt runtime，或改用 <code>cmake --install</code> 生成安裝目錄。</p>
-<h1 id="webdav">webdav測試<a class="headerlink" href="#webdav" title="Permanent link">&para;</a></h1>
+<h2 id="c-qt-svg">C++ / Qt 雙色 SVG 圖示與主題切換<a class="headerlink" href="#c-qt-svg" title="Permanent link">&para;</a></h2>
+<p>雙色圖示可以將主體設為隨主題變化的顏色，將點綴設為固定顏色。需要變化的填充使用 <code>fill="currentColor"</code>，需要變化的描邊使用 <code>stroke="currentColor"</code>；點綴直接填寫顏色值，例如 <code>#00aaff</code>。</p>
+<p>下面是可直接儲存為 <code>.svg</code> 檔案的示例，主體是圓形，點綴是藍色小圓：</p>
+<pre><code class="language-svg">&lt;svg xmlns=&quot;http://www.w3.org/2000/svg&quot; viewBox=&quot;0 0 24 24&quot;&gt;
+  &lt;circle cx=&quot;12&quot; cy=&quot;12&quot; r=&quot;9&quot; fill=&quot;currentColor&quot;/&gt;
+  &lt;circle cx=&quot;16&quot; cy=&quot;8&quot; r=&quot;3&quot; fill=&quot;#00aaff&quot;/&gt;
+&lt;/svg&gt;
+</code></pre>
+<p>對於描邊圖示，可以在根元素設定 <code>fill="none" stroke="currentColor"</code>，並在點綴元素上單獨指定固定的 <code>fill</code> 或 <code>stroke</code>。避免將需要跟隨主題變化的部分寫死為 <code>#000000</code> 或 <code>black</code>，否則它會一直保持黑色。</p>
+<h3 id="_4">當前顏色處理邏輯<a class="headerlink" href="#_4" title="Permanent link">&para;</a></h3>
+<p><code>libs/darkeye_ui/theme/IconProvider.cpp</code> 中的 <code>IconProvider::fromSvg()</code> 讀取 SVG，將所有 <code>currentColor</code> 替換為呼叫方傳入的顏色，然後透過 <code>QSvgRenderer</code> 渲染成圖示。固定顏色會保留，不會將整張圖示統一染色。</p>
+<p>普通圖示使用 <code>ThemeTokens::icon</code>，當前亮暗主題的預設效果如下：</p>
+<table>
+<thead>
+<tr>
+<th>SVG 部分</th>
+<th>亮色模式</th>
+<th>暗色模式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>主體 <code>currentColor</code></td>
+<td>深灰 <code>#333333</code></td>
+<td>淺灰 <code>#e0e0e0</code></td>
+</tr>
+<tr>
+<td>點綴 <code>#00aaff</code></td>
+<td>藍色 <code>#00aaff</code></td>
+<td>藍色 <code>#00aaff</code></td>
+</tr>
+</tbody>
+</table>
+<p>因此主體可以隨亮暗模式變成深色或淺色，但當前預設值並非純黑與純白。具體替換顏色由呼叫方決定，例如反色或選中狀態可能使用 <code>textInverse</code>，啟用狀態可能使用主題主色 <code>primary</code>。</p>
+<h3 id="_5">載入方式與自動重新整理<a class="headerlink" href="#_5" title="Permanent link">&para;</a></h3>
+<ul>
+<li><code>IconButton</code>：傳入 <code>ThemeService</code> 並透過 <code>setIconPath()</code> 設定 SVG 路徑後，會監聽 <code>themeChanged</code>，重新生成圖示；普通狀態使用 <code>tokens.icon</code>，反色狀態使用 <code>tokens.textInverse</code>。未傳入主題服務時使用亮色主題顏色。</li>
+<li><code>ChamferButton</code>：接入 <code>ThemeService</code> 後會在主題切換時重繪，透過 <code>IconProvider</code> 載入 SVG；普通狀態使用 <code>tokens.icon</code>，選中狀態使用 <code>tokens.textInverse</code>。</li>
+<li><code>DesignButton</code>：圖示在構造時生成，未指定圖示顏色時預設使用黑色。控制元件本身沒有監聽主題變化，呼叫方需要在主題切換時重新生成並設定圖示。</li>
+<li>直接呼叫 <code>IconProvider::fromSvg()</code>：返回的是本次渲染生成的圖示，後續主題變化需要呼叫方重新生成。</li>
+<li>直接用 <code>QIcon("xxx.svg")</code> 或 QML <code>Image</code> 載入：沒有經過本專案的 <code>currentColor</code> 替換與主題重新整理流程，不能依靠上述約定自動切換顏色。</li>
+</ul>
+<p>當前 <code>IconProvider</code> 只提供一個動態顏色引數。若點綴也需要隨主題變化，需要額外的顏色替換邏輯或分別提供亮色、暗色 SVG；將主體與點綴都寫成 <code>currentColor</code> 會使它們變為同一種顏色。</p>
+<h2 id="webdav">webdav測試<a class="headerlink" href="#webdav" title="Permanent link">&para;</a></h2>
 <pre><code>winget install Rclone.Rclone
 </code></pre>
 <pre><code>mkdir D:\webdav-test
 </code></pre>
 <pre><code>rclone serve webdav D:\webdav-test --addr 127.0.0.1:8090 --user test --pass 123456
 </code></pre>
+<h3 id="_6">憑據格式與相容性<a class="headerlink" href="#_6" title="Permanent link">&para;</a></h3>
+<p>C++ 版沿用舊版 Python <code>keyring</code> 的儲存約定。</p>
+<ul>
+<li>service：<code>darkeye/webdav/&lt;profile&gt;</code>，profile 去除首尾空白，空值使用 <code>default</code>。</li>
+<li>account / username 屬性：固定為 <code>credentials</code>。</li>
+<li>secret：包含 <code>username</code> 和 <code>password</code> 的 JSON；使用者名稱去除首尾空白，密碼保持原樣。</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>平臺</th>
+<th>後端</th>
+<th>構建及執行要求</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Windows</td>
+<td>Credential Manager</td>
+<td>連結系統 Advapi32；寫入 UTF-16LE，同時讀取舊 C++ UTF-8 資料</td>
+</tr>
+<tr>
+<td>macOS</td>
+<td>Keychain，generic password</td>
+<td>連結系統 Security、CoreFoundation；系統可能要求授予鑰匙串訪問許可權</td>
+</tr>
+</tbody>
+</table>
+<p>macOS 使用與 Python 預設 Keychain 後端相同的查詢欄位，可讀取該後端儲存的憑據。Python 配置的第三方後端不在此相容範圍內。</p>
+<p>測試目標為 <code>darkeye_webdav_credential_tests</code>。使用隨機測試 profile 並在測試後清除，不使用真實 WebDAV 憑據。Windows 預設執行系統存取及 Python/舊 C++ 編碼相容測試；macOS 在桌面會話中設定 <code>DARKEYE_TEST_SYSTEM_KEYRING=1</code> 後執行系統存取測試。</p>
 
 
 

@@ -833,10 +833,38 @@
   <a href="#_6" class="md-nav__link">
     <span class="md-ellipsis">
       
-        生体検証作業流
+        GitHub Actions によるリリース
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="GitHub Actions によるリリース">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_7" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        リポジトリ配置
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_8" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        触発する
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -1112,10 +1140,38 @@
   <a href="#_6" class="md-nav__link">
     <span class="md-ellipsis">
       
-        生体検証作業流
+        GitHub Actions によるリリース
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="GitHub Actions によるリリース">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_7" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        リポジトリ配置
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_8" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        触発する
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -1248,7 +1304,7 @@ uv run python tools/build.py --config Release --test
 uv run python tools/package.py --skip-build --build-dir build/windows-msvc-release-tests
 uv run python tools/package.py --skip-build --build-dir build/macos-arm64-release-tests
 </code></pre>
-<p><code>--test</code>は,包装前に全セットのテストを構成し実行し,失敗した場合に包装を停止します。 <code>--skip-build</code>は明確に構築とテストを跳ね出し,独立した検証を通過後使用に適しています.</p>
+<p><code>--test</code> はパッケージ作成前に DarkEye のテストと Mosaic のプロトコルのスモークテストをビルドして実行します。失敗するとパッケージ作成を中止します。<code>--skip-build</code> は検証済みの DarkEye ビルドを再利用します。両オプションの併用はできません。パッケージ作成時は常に <code>apps/mosaic</code> から Mosaic を個別にビルドし、<code>mosaic.exe</code> または <code>mosaic</code> を DarkEye 本体と同じディレクトリに配置します。</p>
 <ul>
 <li><code>--format portable|installer|both</code>:デフォルトで両方</li>
 <li><code>--destination out/某目录/Darkeye-版本-平台-架构</code>: 隔離して一時保存のディレクトリと商品を公開します。</li>
@@ -1263,12 +1319,57 @@ Darkeye-版本-macos-arm64-portable.zip
 Darkeye-版本-macos-arm64-setup.dmg
 </code></pre>
 <p>macOSでは,公開の開発者 IDの署名と認証等に等しいものではなく,検証を構築するために使用される ad-hoc サインをデフォルトで実行します. <code>--mac-sign-identity</code> 本機の鍵串で準備されたDeveloper IDを指定します.正式な公開は,配送パックへの認証とスタプリングも必要です.この入力では自動的にアップロードまたは認証されません.参照 <a href="https://developer.apple.com/documentation/xcode/packaging-mac-software-for-distribution">Appleの配布説明書</a>。</p>
-<h2 id="_6">生体検証作業流<a class="headerlink" href="#_6" title="Permanent link">&para;</a></h2>
-<p><code>.github/workflows/native-release.yml</code>は,手動で触発された2つのプラットフォームを原生的に構築し,全セットのテスト,双形式のパッケージングおよび検証ファイルをアップロードする.Actions artifactsのみをアップロードし,公開Releaseを作成しない.</p>
-<p>ツール自主機は返回テストとは無関係です:</p>
-<pre><code class="language-sh">uv run python tools/test_packaging.py
+<h2 id="_6">GitHub Actions によるリリース<a class="headerlink" href="#_6" title="Permanent link">&para;</a></h2>
+<p><a href="https://github.com/gty5678/darkeye/blob/main/.github/workflows/native-release.yml"><code>Native Release</code></a> (<code>.github/workflows/native-release.yml</code>) は Windows x64 と macOS arm64 のネイティブ環境でビルド、テスト、パッケージ化を行います。手動実行時の既定は Actions の成果物の保存です。<code>publish</code> を選ぶか <code>v*</code> タグをプッシュするとリリースを公開します。</p>
+<table>
+<thead>
+<tr>
+<th>製品</th>
+<th>移動する</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>*-portable.7z</code> / <code>*-portable.zip</code></td>
+<td>GitHub Release <code>v&lt;项目版本&gt;</code></td>
+</tr>
+<tr>
+<td><code>*-setup.exe</code> / <code>*-setup.dmg</code></td>
+<td>GitHub のリリース</td>
+</tr>
+<tr>
+<td><code>*-update.tar.zst</code></td>
+<td>R2 <code>releases/&lt;文件名&gt;</code></td>
+</tr>
+<tr>
+<td><code>latest.json</code></td>
+<td>R2 <code>updates/stable/&lt;平台&gt;/latest.json</code></td>
+</tr>
+</tbody>
+</table>
+<p>プラットフォームは<code>windows-x64</code>と<code>macos-arm64</code>で,それぞれのリストは互いに覆われません.</p>
+<h3 id="_7">リポジトリ配置<a class="headerlink" href="#_7" title="Permanent link">&para;</a></h3>
+<p>GitHubのリポジトリに Settings → Secrets and variables → Actions を追加する</p>
+<ul>
+<li>Secret <code>R2_ENDPOINT_URL</code>: <code>https://&lt;ACCOUNT_ID&gt;.r2.cloudflarestorage.com</code> (R2コントローラで提供された S3 APIエンドポイントを設定)</li>
+<li>Secret <code>R2_ACCESS_KEY_ID</code>：R2 S3 API Access Key ID。</li>
+<li>Secret <code>R2_SECRET_ACCESS_KEY</code>:対応する Secret Access Key.</li>
+<li>変数 <code>R2_BUCKET</code>:目標バケットの名前</li>
+</ul>
+<p>R2証明書には目標バケットのオブジェクトの読み書き権限が必要です.GitHubは<code>GITHUB_TOKEN</code>のワークフロー自带を使用し,jobを公開しました <code>contents: write</code>が宣言されました.</p>
+<p>R2 バケットを定義ドメイン名または Worker でマッピングする <code>https://darkeye.win/</code>既存のクライアントで読み取れる. <code>https://darkeye.win/updates/stable/{target}/latest.json</code>リストのダウンロードアドレスは: <code>https://darkeye.win/releases/&lt;文件名&gt;</code>R2にアップロードすると,ドメイン名や Workerが配置されない. <code>latest.json</code> エッジキャッシュを禁用し,古いキャッシュの更新遅延を回避します。</p>
+<h3 id="_8">触発する<a class="headerlink" href="#_8" title="Permanent link">&para;</a></h3>
+<ul>
+<li>手動 Run ワークフロー: <code>publish</code>を選べば外に出される.選べない場合はActions artifactsのみを作成し保存する.</li>
+<li><code>v*</code>タグを推す:自動で作成してリリースされ,タグは <code>CMakeLists.txt</code>のバージョンと完全に一致する必要があります.例えば <code>v1.2.5</code>.</li>
+<li>プロジェクトバージョンでタグを作成し,本作の commitを指します。</li>
+</ul>
+<p>2つの更新パックがアップロード完了した後,各プラットフォームのリストを更新し,最後に GitHub Release を公開します。失敗した場合,稿は保存され,再テストできます.既に公開された同バージョンの Release が覆われることを拒否されます.</p>
+<p>ダウンロードされたアーティファクトをローカルで確認する (<code>Darkeye-windows-x64/</code>と<code>Darkeye-macos-arm64/</code>の2つのサブカタログを保持する):</p>
+<pre><code class="language-bash">python3 tools/publish_release.py --artifacts artifacts --dry-run
 </code></pre>
-<p>ローカルでは,WindowsはmacOSの原生結果を代引できないことにより,対応する runnerの成功結果とダウンロードパケットのクリーン環境実行結果を確認して,プラットフォームが検証されたことをマークする必要があります.</p>
+<p>参照:<a href="https://developers.cloudflare.com/r2/examples/aws/boto3/">Cloudflare R2 boto3</a>、<a href="https://cli.github.com/manual/gh_release_create">GitHub CLI release create</a>。</p>
+<p>ツールの回帰テストは <code>uv run python tools/test_packaging.py</code> で実行できます。公開前に両環境のネイティブビルドとテスト結果を確認し、取得したパッケージをクリーンな環境で実行してください。</p>
 
 
 

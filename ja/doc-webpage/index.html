@@ -1169,11 +1169,11 @@
 <tbody>
 <tr>
 <td>ドキュメント原稿</td>
-<td><code>docs/</code> 内の Markdown ファイル。1 ファイルにつき 1 ページ</td>
+<td><code>docs/zh/</code>、<code>docs/zh-TW/</code>、<code>docs/ja/</code>、<code>docs/ko/</code> に同名の Markdown ファイルを配置し、画像は <code>docs/resources/</code> で共有します。同じ文書をアプリの「ヘルプ」タブでオフライン閲覧できます。</td>
 </tr>
 <tr>
 <td>このページ</td>
-<td><code>docs/doc-webpage.md</code></td>
+<td><code>docs/ja/doc-webpage.md</code></td>
 </tr>
 <tr>
 <td>サイト名、ナビゲーション、テーマの設定</td>
@@ -1234,10 +1234,10 @@ uv pip install -r requirements-docs.txt
 <p>作業ブランチと変更範囲を確認します。</p>
 <pre><code class="language-bash">git branch --show-current
 git status --short
-git diff -- docs/doc-webpage.md mkdocs.yml
+git diff -- docs/ja/doc-webpage.md mkdocs.yml
 </code></pre>
 <p>このページとナビゲーションをコミットする例です。</p>
-<pre><code class="language-bash">git add docs/doc-webpage.md mkdocs.yml
+<pre><code class="language-bash">git add docs/ja/doc-webpage.md mkdocs.yml
 git commit -m &quot;docs: add documentation website guide&quot;
 git push origin HEAD
 </code></pre>
@@ -1248,9 +1248,9 @@ git push origin HEAD
 <p>GitHub の <strong>Settings → Pages → Build and deployment → Source</strong> で <strong>Deploy from a branch</strong> を選びます。公開するブランチは <strong><code>gh-pages</code></strong>、フォルダーは <strong><code>/ (root)</code></strong> です。</p>
 <p>GitHub Pages の更新後に<a href="https://gty5678.github.io/darkeye/">オンラインドキュメント</a>を開きます。古い内容が引き続き表示される場合は、ブラウザで強制再読み込みしてください。</p>
 <h2 id="5">5. 多言語ドキュメント<a class="headerlink" href="#5" title="Permanent link">&para;</a></h2>
-<p>簡体字中国語の Markdown ファイルを原稿として管理します。たとえば <code>docs/usage.md</code> を更新したら、同じ変更を <code>usage.zh-TW.md</code>、<code>usage.ja.md</code>、<code>usage.ko.md</code> に反映するよう Codex に依頼できます。原稿と翻訳を一緒にコミットしてください。ページを追加する場合は、<code>mkdocs.yml</code> の各言語の <code>nav_translations</code> にナビゲーションの表示名を追加します。</p>
+<p><code>docs/zh/usage.md</code> を原稿として、変更を <code>docs/zh-TW/usage.md</code>、<code>docs/ja/usage.md</code>、<code>docs/ko/usage.md</code> に反映します。原稿と翻訳は一緒にコミットしてください。ページを追加する場合は、<code>mkdocs.yml</code> の <code>nav_translations</code> に各言語のタイトルも追加します。</p>
 <p>GitHub Pages の <code>/darkeye/</code> を基準に、簡体字中国語はルート、繁体字中国語は <code>/zh-TW/</code>、日本語は <code>/ja/</code>、韓国語は <code>/ko/</code> で公開されます。翻訳がまだないページでは簡体字中国語の原稿が表示されます。</p>
-<p>相対リンクには <code>usage.md</code> など原稿のファイル名を使います。画像は <code>assets/</code> から共有できます。翻訳時はコマンド、コード内の識別子、URL、見出しのアンカーを維持してください。</p>
+<p>相対リンクには <code>usage.md</code> など原稿のファイル名を使います。画像は <code>resources/</code> から共有できます。翻訳時はコマンド、コード内の識別子、URL、見出しのアンカーを維持してください。</p>
 <h2 id="6">6. よくある質問<a class="headerlink" href="#6" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong><code>mkdocs</code> が見つからない</strong>。リポジトリのルートに <code>.venv</code> があることを確認し、<code>uv pip install -r requirements-docs.txt</code> を再実行します。</li>

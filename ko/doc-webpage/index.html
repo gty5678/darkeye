@@ -1169,11 +1169,11 @@
 <tbody>
 <tr>
 <td>문서 원본</td>
-<td><code>docs/</code> 아래의 Markdown 파일. 파일 하나가 페이지 하나에 대응합니다.</td>
+<td><code>docs/zh/</code>, <code>docs/zh-TW/</code>, <code>docs/ja/</code>, <code>docs/ko/</code>에 이름이 같은 Markdown 파일을 두고 이미지는 <code>docs/resources/</code>에서 공유합니다. 같은 문서는 앱의 도움말 탭에서 오프라인으로 볼 수 있습니다.</td>
 </tr>
 <tr>
 <td>이 페이지</td>
-<td><code>docs/doc-webpage.md</code></td>
+<td><code>docs/ko/doc-webpage.md</code></td>
 </tr>
 <tr>
 <td>사이트 이름, 메뉴, 테마 설정</td>
@@ -1234,10 +1234,10 @@ uv pip install -r requirements-docs.txt
 <p>현재 브랜치와 변경 범위를 확인합니다.</p>
 <pre><code class="language-bash">git branch --show-current
 git status --short
-git diff -- docs/doc-webpage.md mkdocs.yml
+git diff -- docs/ko/doc-webpage.md mkdocs.yml
 </code></pre>
 <p>이 페이지와 메뉴 설정을 커밋하는 예입니다.</p>
-<pre><code class="language-bash">git add docs/doc-webpage.md mkdocs.yml
+<pre><code class="language-bash">git add docs/ko/doc-webpage.md mkdocs.yml
 git commit -m &quot;docs: add documentation website guide&quot;
 git push origin HEAD
 </code></pre>
@@ -1248,9 +1248,9 @@ git push origin HEAD
 <p>GitHub의 <strong>Settings → Pages → Build and deployment → Source</strong>에서 <strong>Deploy from a branch</strong>를 선택합니다. 브랜치는 <strong><code>gh-pages</code></strong>, 폴더는 <strong><code>/ (root)</code></strong>를 지정합니다.</p>
 <p>GitHub Pages가 갱신되면 <a href="https://gty5678.github.io/darkeye/">온라인 문서</a>를 확인합니다. 예전 페이지가 계속 보이면 브라우저에서 강력 새로고침을 해 보세요.</p>
 <h2 id="5">5. 다국어 문서<a class="headerlink" href="#5" title="Permanent link">&para;</a></h2>
-<p>간체 중국어 Markdown을 원본으로 관리합니다. 예를 들어 <code>docs/usage.md</code>를 수정한 다음 같은 변경 사항을 <code>usage.zh-TW.md</code>, <code>usage.ja.md</code>, <code>usage.ko.md</code>에 반영하도록 Codex에 요청할 수 있습니다. 원본과 번역을 함께 커밋하세요. 새 페이지를 추가할 때는 <code>mkdocs.yml</code>의 언어별 <code>nav_translations</code>에 메뉴 제목도 추가합니다.</p>
+<p><code>docs/zh/usage.md</code>를 원본으로, 변경 사항을 <code>docs/zh-TW/usage.md</code>, <code>docs/ja/usage.md</code>, <code>docs/ko/usage.md</code>에 반영합니다. 원본과 번역을 함께 커밋합니다. 새 페이지를 추가할 때는 <code>mkdocs.yml</code>의 <code>nav_translations</code>에 각 언어의 제목도 추가합니다.</p>
 <p>GitHub Pages의 <code>/darkeye/</code>를 기준으로 간체 중국어는 루트, 번체 중국어는 <code>/zh-TW/</code>, 일본어는 <code>/ja/</code>, 한국어는 <code>/ko/</code>에 게시됩니다. 번역이 없는 페이지에는 간체 중국어 원문이 표시됩니다.</p>
-<p>상대 링크에는 <code>usage.md</code>처럼 원본 파일 이름을 사용합니다. 스크린샷은 <code>assets/</code>에서 공유할 수 있습니다. 번역할 때는 명령, 코드 식별자, URL, 제목 앵커를 유지하세요.</p>
+<p>상대 링크에는 <code>usage.md</code>처럼 원본 파일 이름을 사용합니다. 스크린샷은 <code>resources/</code>에서 공유할 수 있습니다. 번역할 때는 명령, 코드 식별자, URL, 제목 앵커를 유지하세요.</p>
 <h2 id="6">6. 자주 묻는 질문<a class="headerlink" href="#6" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong><code>mkdocs</code>를 찾을 수 없음</strong>. 저장소 루트에 <code>.venv</code>가 있는지 확인하고 <code>uv pip install -r requirements-docs.txt</code>를 다시 실행합니다.</li>

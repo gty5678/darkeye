@@ -896,6 +896,73 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#c-qt-svg" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        C++ / Qt 双色 SVG 图标与主题切换
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="C++ / Qt 双色 SVG 图标与主题切换">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        当前颜色处理逻辑
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        加载方式与自动刷新
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#webdav" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        webdav测试
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="webdav测试">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        凭据格式与兼容性
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -1285,6 +1352,73 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#c-qt-svg" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        C++ / Qt 双色 SVG 图标与主题切换
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="C++ / Qt 双色 SVG 图标与主题切换">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        当前颜色处理逻辑
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        加载方式与自动刷新
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#webdav" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        webdav测试
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="webdav测试">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        凭据格式与兼容性
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -1351,7 +1485,7 @@ ninja --version
 <h3 id="3-qt-6120">3. 安装 Qt 6.12.0<a class="headerlink" href="#3-qt-6120" title="Permanent link">&para;</a></h3>
 <ol>
 <li>运行 Windows x64 版 Qt Online Installer，登录 Qt Account 后选择 <strong>自定义安装</strong>，安装目录填写 <code>C:\Qt</code>。<a href="https://doc.qt.io/qt-6/qt-online-installation.html">Qt 在线安装说明</a></li>
-<li>展开 <strong>Qt 6.12.0</strong>，勾选 <strong>MSVC 2022 64-bit</strong>，并在附加库中选择 <strong>Qt HTTP Server</strong>、<strong>Qt WebSockets</strong> 和 <strong>Qt Shader Tools</strong>。
+<li>展开 <strong>Qt 6.12.0</strong>，勾选 <strong>MSVC 2022 64-bit</strong>，并在附加库中选择 <strong>Qt HTTP Server</strong>、<strong>Qt Multimedia</strong>、<strong>Qt WebSockets</strong> 和 <strong>Qt Shader Tools</strong>。
    已有 Qt 安装时，可以通过 Qt Maintenance Tool 添加这些组件。</li>
 <li>确认 <code>C:\Qt\6.12.0\msvc2022_64\lib\cmake\Qt6\Qt6Config.cmake</code> 存在。</li>
 </ol>
@@ -1429,7 +1563,7 @@ uv run python tools/build.py --config Debug --dry-run
 </code></pre>
 <p>Windows 下脚本自动查找 Visual Studio、加载 x64 MSVC / Windows SDK 环境，
 并使用上面的 CMake 预设。macOS 下使用 PATH 中的 CMake，构建目录为
-<code>build/&lt;系统&gt;-&lt;配置&gt;</code>；需自行安装相应编译器、Qt 和依赖。macOS arm64 已完成本机编译与 ZIP/PKG 打包验证，依赖清单、环境配置、编译运行命令和本机快捷操作见 <a href="../macos-packaging/">macOS 安装依赖、编译、运行与打包</a>。正式支持范围为 Windows x64 和 macOS ARM64，不提供 Linux 版本。</p>
+<code>build/&lt;系统&gt;-&lt;配置&gt;</code>；需自行安装相应编译器、Qt 和依赖。macOS arm64 的编译与 ZIP、DMG 打包步骤见 <a href="../macos-packaging/">macOS 安装依赖、编译、运行与打包</a>。正式支持范围为 Windows x64 和 macOS ARM64，不提供 Linux 版本。</p>
 <p>Windows 安装版和便携版统一通过打包脚本生成：</p>
 <pre><code class="language-powershell">uv run python tools/package.py                     # 构建并生成安装 exe 和便携 7z
 uv run python tools/package.py --format portable   # 仅便携版
@@ -1478,13 +1612,86 @@ cmake --install build/windows-msvc-release --config Release
 <h3 id="qt-dll">程序启动时缺少 Qt DLL 或插件<a class="headerlink" href="#qt-dll" title="Permanent link">&para;</a></h3>
 <p>先重新执行对应的 <code>cmake --build --preset ...</code>。默认构建会在可执行文件旁运行 <code>windeployqt</code>；如果关闭了
 <code>DARKEYE_DEPLOY_QT_RUNTIME</code>，需自行部署 Qt runtime，或改用 <code>cmake --install</code> 生成安装目录。</p>
-<h1 id="webdav">webdav测试<a class="headerlink" href="#webdav" title="Permanent link">&para;</a></h1>
+<h2 id="c-qt-svg">C++ / Qt 双色 SVG 图标与主题切换<a class="headerlink" href="#c-qt-svg" title="Permanent link">&para;</a></h2>
+<p>双色图标可以将主体设为随主题变化的颜色，将点缀设为固定颜色。需要变化的填充使用 <code>fill="currentColor"</code>，需要变化的描边使用 <code>stroke="currentColor"</code>；点缀直接填写颜色值，例如 <code>#00aaff</code>。</p>
+<p>下面是可直接保存为 <code>.svg</code> 文件的示例，主体是圆形，点缀是蓝色小圆：</p>
+<pre><code class="language-svg">&lt;svg xmlns=&quot;http://www.w3.org/2000/svg&quot; viewBox=&quot;0 0 24 24&quot;&gt;
+  &lt;circle cx=&quot;12&quot; cy=&quot;12&quot; r=&quot;9&quot; fill=&quot;currentColor&quot;/&gt;
+  &lt;circle cx=&quot;16&quot; cy=&quot;8&quot; r=&quot;3&quot; fill=&quot;#00aaff&quot;/&gt;
+&lt;/svg&gt;
+</code></pre>
+<p>对于描边图标，可以在根元素设置 <code>fill="none" stroke="currentColor"</code>，并在点缀元素上单独指定固定的 <code>fill</code> 或 <code>stroke</code>。避免将需要跟随主题变化的部分写死为 <code>#000000</code> 或 <code>black</code>，否则它会一直保持黑色。</p>
+<h3 id="_4">当前颜色处理逻辑<a class="headerlink" href="#_4" title="Permanent link">&para;</a></h3>
+<p><code>libs/darkeye_ui/theme/IconProvider.cpp</code> 中的 <code>IconProvider::fromSvg()</code> 读取 SVG，将所有 <code>currentColor</code> 替换为调用方传入的颜色，然后通过 <code>QSvgRenderer</code> 渲染成图标。固定颜色会保留，不会将整张图标统一染色。</p>
+<p>普通图标使用 <code>ThemeTokens::icon</code>，当前亮暗主题的默认效果如下：</p>
+<table>
+<thead>
+<tr>
+<th>SVG 部分</th>
+<th>亮色模式</th>
+<th>暗色模式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>主体 <code>currentColor</code></td>
+<td>深灰 <code>#333333</code></td>
+<td>浅灰 <code>#e0e0e0</code></td>
+</tr>
+<tr>
+<td>点缀 <code>#00aaff</code></td>
+<td>蓝色 <code>#00aaff</code></td>
+<td>蓝色 <code>#00aaff</code></td>
+</tr>
+</tbody>
+</table>
+<p>因此主体可以随亮暗模式变成深色或浅色，但当前默认值并非纯黑与纯白。具体替换颜色由调用方决定，例如反色或选中状态可能使用 <code>textInverse</code>，激活状态可能使用主题主色 <code>primary</code>。</p>
+<h3 id="_5">加载方式与自动刷新<a class="headerlink" href="#_5" title="Permanent link">&para;</a></h3>
+<ul>
+<li><code>IconButton</code>：传入 <code>ThemeService</code> 并通过 <code>setIconPath()</code> 设置 SVG 路径后，会监听 <code>themeChanged</code>，重新生成图标；普通状态使用 <code>tokens.icon</code>，反色状态使用 <code>tokens.textInverse</code>。未传入主题服务时使用亮色主题颜色。</li>
+<li><code>ChamferButton</code>：接入 <code>ThemeService</code> 后会在主题切换时重绘，通过 <code>IconProvider</code> 加载 SVG；普通状态使用 <code>tokens.icon</code>，选中状态使用 <code>tokens.textInverse</code>。</li>
+<li><code>DesignButton</code>：图标在构造时生成，未指定图标颜色时默认使用黑色。控件本身没有监听主题变化，调用方需要在主题切换时重新生成并设置图标。</li>
+<li>直接调用 <code>IconProvider::fromSvg()</code>：返回的是本次渲染生成的图标，后续主题变化需要调用方重新生成。</li>
+<li>直接用 <code>QIcon("xxx.svg")</code> 或 QML <code>Image</code> 加载：没有经过本项目的 <code>currentColor</code> 替换与主题刷新流程，不能依靠上述约定自动切换颜色。</li>
+</ul>
+<p>当前 <code>IconProvider</code> 只提供一个动态颜色参数。若点缀也需要随主题变化，需要额外的颜色替换逻辑或分别提供亮色、暗色 SVG；将主体与点缀都写成 <code>currentColor</code> 会使它们变为同一种颜色。</p>
+<h2 id="webdav">webdav测试<a class="headerlink" href="#webdav" title="Permanent link">&para;</a></h2>
 <pre><code>winget install Rclone.Rclone
 </code></pre>
 <pre><code>mkdir D:\webdav-test
 </code></pre>
 <pre><code>rclone serve webdav D:\webdav-test --addr 127.0.0.1:8090 --user test --pass 123456
 </code></pre>
+<h3 id="_6">凭据格式与兼容性<a class="headerlink" href="#_6" title="Permanent link">&para;</a></h3>
+<p>C++ 版沿用旧版 Python <code>keyring</code> 的存储约定。</p>
+<ul>
+<li>service：<code>darkeye/webdav/&lt;profile&gt;</code>，profile 去除首尾空白，空值使用 <code>default</code>。</li>
+<li>account / username 属性：固定为 <code>credentials</code>。</li>
+<li>secret：包含 <code>username</code> 和 <code>password</code> 的 JSON；用户名去除首尾空白，密码保持原样。</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>平台</th>
+<th>后端</th>
+<th>构建及运行要求</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Windows</td>
+<td>Credential Manager</td>
+<td>链接系统 Advapi32；写入 UTF-16LE，同时读取旧 C++ UTF-8 数据</td>
+</tr>
+<tr>
+<td>macOS</td>
+<td>Keychain，generic password</td>
+<td>链接系统 Security、CoreFoundation；系统可能要求授予钥匙串访问权限</td>
+</tr>
+</tbody>
+</table>
+<p>macOS 使用与 Python 默认 Keychain 后端相同的查询字段，可读取该后端保存的凭据。Python 配置的第三方后端不在此兼容范围内。</p>
+<p>测试目标为 <code>darkeye_webdav_credential_tests</code>。使用随机测试 profile 并在测试后清除，不使用真实 WebDAV 凭据。Windows 默认执行系统存取及 Python/旧 C++ 编码兼容测试；macOS 在桌面会话中设置 <code>DARKEYE_TEST_SYSTEM_KEYRING=1</code> 后执行系统存取测试。</p>
 
 
 

@@ -1349,7 +1349,7 @@
 
 
 <h1 id="darkeye-http">DarkEye 采集 HTTP 接口<a class="headerlink" href="#darkeye-http" title="Permanent link">&para;</a></h1>
-<p>DarkEye 桌面端在 <code>http://127.0.0.1:56789</code> 接收浏览器扩展和本机工具的请求。DarkEye 发起爬取时，默认调用 <code>http://127.0.0.1:56790</code> 上的 Mosaic Bridge（<code>jav-server</code>）。</p>
+<p>DarkEye 桌面端在 <code>http://127.0.0.1:56789</code> 接收浏览器扩展和本机工具的请求。DarkEye 发起爬取时，默认调用 <code>http://127.0.0.1:56790</code> 上的 Mosaic Bridge。</p>
 <h2 id="darkeye">DarkEye 提供的接口<a class="headerlink" href="#darkeye" title="Permanent link">&para;</a></h2>
 <p>POST 请求使用 <code>Content-Type: application/json</code>，请求体为 JSON 对象，最大 1 MiB。</p>
 <table>
@@ -1511,6 +1511,11 @@ Content-Type: application/json
 <td>无参数。成功响应包含 <code>ok: true</code> 和日文名数组 <code>names</code>。</td>
 </tr>
 <tr>
+<td><code>POST /api/v1/image-dimensions</code></td>
+<td>在 <code>Crawler/CoverFetchApiUrl</code> 的路径末尾追加 <code>-dimensions</code></td>
+<td>接收与图片下载接口相同的 <code>url</code>。成功响应为 <code>{"success":true,"width":2184,"height":1468}</code>，只返回像素尺寸。</td>
+</tr>
+<tr>
 <td><code>POST /api/v1/image</code></td>
 <td><code>Crawler/CoverFetchApiUrl</code></td>
 <td>JSON 请求体为 <code>{"url":"https://example.com/cover.jpg"}</code>。成功响应包含 <code>success: true</code> 和 Base64 编码的 <code>image</code>，DarkEye 将图片保存为 JPEG。</td>
@@ -1518,6 +1523,7 @@ Content-Type: application/json
 </tbody>
 </table>
 <p>作品、女优和热门榜单接口可能在 HTTP <code>200</code> 时返回 <code>ok: false</code> 和 <code>error</code>。Mosaic Bridge 未连上扩展时，这三类请求返回 <code>503</code>，等待结果超时时返回 <code>504</code>。有效图片请求在下载失败时返回 <code>success: false</code> 和错误消息。</p>
+<p>尺寸接口通过 SSE 发送 <code>fetch_image_dimensions</code>，扩展读取最多 256 KiB 的图片开头数据并向 <code>POST /api/v1/image-dimensions-result</code> 回传结果。探测失败时返回 <code>success: false</code> 和 <code>message</code>。扩展未连接时返回 <code>503</code>，等待结果超时返回 <code>504</code>。封面自动选图会跳过无法探测尺寸的候选。</p>
 <h3 id="_6">请求与响应示例<a class="headerlink" href="#_6" title="Permanent link">&para;</a></h3>
 <h4 id="_7">爬取作品<a class="headerlink" href="#_7" title="Permanent link">&para;</a></h4>
 <p>响应中的 <code>data</code> 示例只列出部分作品字段。</p>

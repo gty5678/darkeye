@@ -1349,7 +1349,7 @@
 
 
 <h1 id="darkeye-http">DarkEye는 HTTP 인터페이스를 수집합니다.<a class="headerlink" href="#darkeye-http" title="Permanent link">&para;</a></h1>
-<p>DarkEye의 데스크톱 끝은 <code>http://127.0.0.1:56789</code> 브라우저 확장 및 내토인 도구 요청을 수신합니다. <code>http://127.0.0.1:56790</code> 모자이크 다리 위에서<code>jav-server</code>）。</p>
+<p>DarkEye 데스크톱 앱은 <code>http://127.0.0.1:56789</code>에서 브라우저 확장 프로그램과 로컬 도구의 요청을 받습니다. DarkEye가 정보 수집을 시작하면 기본적으로 <code>http://127.0.0.1:56790</code>의 Mosaic Bridge를 호출합니다.</p>
 <h2 id="darkeye">DarkEye의 인터페이스<a class="headerlink" href="#darkeye" title="Permanent link">&para;</a></h2>
 <p>POST은 <code>Content-Type: application/json</code>를 사용하도록 요청하고, 요구체에는 최대 1 MiB의 JSON 객체가 있습니다.</p>
 <table>
@@ -1511,6 +1511,11 @@ Content-Type: application/json
 <td>매개 변수 없습니다. 성공적인 응답은 포함됩니다. <code>ok: true</code> 일본어 이름 집합 <code>names</code>。</td>
 </tr>
 <tr>
+<td><code>POST /api/v1/image-dimensions</code></td>
+<td><code>Crawler/CoverFetchApiUrl</code>의 경로 끝에 <code>-dimensions</code> 추가</td>
+<td>이미지 다운로드 API와 같은 <code>url</code>을 받습니다. 성공하면 픽셀 크기만 <code>{"success":true,"width":2184,"height":1468}</code> 형식으로 반환합니다.</td>
+</tr>
+<tr>
 <td><code>POST /api/v1/image</code></td>
 <td><code>Crawler/CoverFetchApiUrl</code></td>
 <td>JSON 요청은 <code>{"url":"https://example.com/cover.jpg"}</code>성공한 응답은 포함됩니다. <code>success: true</code> 그리고 Base64로 <code>image</code>DARKEY는 JPEG로 사진을 저장합니다.</td>
@@ -1518,6 +1523,7 @@ Content-Type: application/json
 </tbody>
 </table>
 <p>작품, 여배우 및 핫리스트 인터페이스는 HTTP <code>200</code>에서 <code>ok: false</code>와 <code>error</code>을 반환할 수 있습니다. 모자이크 브리지가 확장되지 않은 경우, 이 세 가지 유형은 <code>503</code>를 반환하고 결과물을 초시간으로 기다리는 동안 <code>504</code>을 반환합니다. 유효한 이미지 요청은 다운로드 실패로 <code>success: false</code>과 오류 메시지를 반환합니다.</p>
+<p>크기 확인 API는 SSE로 <code>fetch_image_dimensions</code>를 보냅니다. 확장 프로그램은 이미지 앞부분에서 최대 256 KiB를 읽고 <code>POST /api/v1/image-dimensions-result</code>로 결과를 반환합니다. 크기를 확인하지 못하면 <code>success: false</code>와 <code>message</code>를 반환합니다. 확장 프로그램이 연결되지 않으면 <code>503</code>, 응답 시간이 초과되면 <code>504</code>를 반환합니다. 표지 자동 선택에서는 크기를 확인할 수 없는 후보를 건너뜁니다.</p>
 <h3 id="_6">요청 및 응답 예제<a class="headerlink" href="#_6" title="Permanent link">&para;</a></h3>
 <h4 id="_7">작품들을 찾아내기<a class="headerlink" href="#_7" title="Permanent link">&para;</a></h4>
 <p>응답의 <code>data</code> 예제에서는 일부 작품 필드를만 나열합니다.</p>

@@ -896,6 +896,73 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#c-qt-svg" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        C++ / Qt 双色 SVG アイコンとテーマの切り替え
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="C++ / Qt 双色 SVG アイコンとテーマの切り替え">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        現在の色処理論理
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        自動更新の方法
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#webdav" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Webdav テスト
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Webdav テスト">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        資格情報の形式と互換性
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -1285,6 +1352,73 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#c-qt-svg" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        C++ / Qt 双色 SVG アイコンとテーマの切り替え
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="C++ / Qt 双色 SVG アイコンとテーマの切り替え">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        現在の色処理論理
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        自動更新の方法
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#webdav" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Webdav テスト
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Webdav テスト">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        資格情報の形式と互換性
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -1429,7 +1563,7 @@ uv run python tools/build.py --config Debug --dry-run
 </code></pre>
 <p>Windows の脚本で自動的に Visual Studio を検索し, x64 MSVC / Windows SDK 環境をアップロードします。
 MacOSでは,PATHのCMakeを使用し,ディレクトリを
-<code>build/&lt;系统&gt;-&lt;配置&gt;</code>MacOS arm64 は ZIP/PKG でコンパイルを完了し,リスト,環境配置,コンパイル実行命令とコンパクト操作を完了しました. <a href="../macos-packaging/">macOSをインストール,コンパイル,実行,パッケージ化</a>・公式サポート範囲はWindows x64とmacOS ARM64で Linux版が提供されていません.</p>
+<code>build/&lt;platform&gt;-&lt;config&gt;</code>。macOS arm64 のビルドと ZIP・DMG の作成手順は <a href="../macos-packaging/">macOSをインストール,コンパイル,実行,パッケージ化</a>を参照してください。</p>
 <p>Windows のインストール版とポータル版は,パッケージの脚本で生成されます.</p>
 <pre><code class="language-powershell">uv run python tools/package.py                     # 构建并生成安装 exe 和便携 7z
 uv run python tools/package.py --format portable   # 仅便携版
@@ -1478,13 +1612,86 @@ Qtではなく<code>C:/Qt/6.12.0/msvc2022_64/lib/cmake/Qt6</code>のカタログ
 <h3 id="qt-dll">Qt DLLまたはプラグインが起動時に欠けている<a class="headerlink" href="#qt-dll" title="Permanent link">&para;</a></h3>
 <p><code>cmake --build --preset ...</code>の対応を再実行する. デフォルトは,実行可能なファイルに隣接して <code>windeployqt</code>を実行します。
 <code>DARKEYE_DEPLOY_QT_RUNTIME</code>は,Qt runtimeを自主展開するか, installed directoryを生成するために <code>cmake --install</code>を改装する.</p>
-<h1 id="webdav">Webdav テスト<a class="headerlink" href="#webdav" title="Permanent link">&para;</a></h1>
+<h2 id="c-qt-svg">C++ / Qt 双色 SVG アイコンとテーマの切り替え<a class="headerlink" href="#c-qt-svg" title="Permanent link">&para;</a></h2>
+<p>双色アイコンは主題を主題変化のカラーに設定し,点を固定カラーに設定する. <code>fill="currentColor"</code>変化の描き方 <code>stroke="currentColor"</code>・点击で色値を直接記入します。 <code>#00aaff</code>。</p>
+<p>以下は <code>.svg</code>ファイルとして直接保存できる例で,主体は円形であり,点子は青い小円です.</p>
+<pre><code class="language-svg">&lt;svg xmlns=&quot;http://www.w3.org/2000/svg&quot; viewBox=&quot;0 0 24 24&quot;&gt;
+  &lt;circle cx=&quot;12&quot; cy=&quot;12&quot; r=&quot;9&quot; fill=&quot;currentColor&quot;/&gt;
+  &lt;circle cx=&quot;16&quot; cy=&quot;8&quot; r=&quot;3&quot; fill=&quot;#00aaff&quot;/&gt;
+&lt;/svg&gt;
+</code></pre>
+<p>図面アイコンでは,根要素に<code>fill="none" stroke="currentColor"</code>を設定し,点点元素に個別に固定的<code>fill</code>または<code>stroke</code>を指定できます.主題の変化の部分を追いかけるために <code>#000000</code>または <code>black</code>と死書きする必要がなくなり,否ならそれは常に黒のままになります.</p>
+<h3 id="_4">現在の色処理論理<a class="headerlink" href="#_4" title="Permanent link">&para;</a></h3>
+<p><code>libs/darkeye_ui/theme/IconProvider.cpp</code>の<code>IconProvider::fromSvg()</code>は SVGを読み,すべての<code>currentColor</code>を呼び方に送信された色に置き換えて <code>QSvgRenderer</code>でアイコンに染める.</p>
+<p>一般的なアイコンは <code>ThemeTokens::icon</code>を使用し,現在の明るい暗黒テーマのデフォルト効果は以下の通りです.</p>
+<table>
+<thead>
+<tr>
+<th>SVGの部分</th>
+<th>鮮やかなパターン</th>
+<th>暗黒のパターン</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>主題 <code>currentColor</code></td>
+<td>灰の深さ <code>#333333</code></td>
+<td>灰色 <code>#e0e0e0</code></td>
+</tr>
+<tr>
+<td>ポイント <code>#00aaff</code></td>
+<td>青い <code>#00aaff</code></td>
+<td>青い <code>#00aaff</code></td>
+</tr>
+</tbody>
+</table>
+<p>したがって,主体は明るい暗色モードで深色または浅色に変えることができるが,現在のデフォルト値は純粋黒と純白ではない.具体的な代替色は呼び方によって決定される.例えば反色または選択状態は <code>textInverse</code>を使用可能であり,アクティベーション状態は主題主体 <code>primary</code>を使用可能である.</p>
+<h3 id="_5">自動更新の方法<a class="headerlink" href="#_5" title="Permanent link">&para;</a></h3>
+<ul>
+<li><code>IconButton</code>: <code>ThemeService</code>を入力し,<code>setIconPath()</code>でSVG経路を設定した後,<code>themeChanged</code>を聴いてアイコンを再生成する.通常の状態は<code>tokens.icon</code>を使用し,反色状態は<code>tokens.textInverse</code>を使用します。主題サービスに送信されていない場合,鮮やかな主題色を使用します。</li>
+<li><code>ChamferButton</code>: <code>ThemeService</code>を入力すると主題の切り替え時に再描かれ,<code>IconProvider</code>で SVGをアップロードします。通常の状態は <code>tokens.icon</code>を使用し,選択状態は <code>tokens.textInverse</code>を使用します。</li>
+<li><code>DesignButton</code>:アイコンが構成時に生成され,アイコンの色を指定しないときにデフォルトで黒を使用します。 コントロール自体は主題変化を聴くことはなく,呼び方には主題切换時にアイコンを再生成し設定する必要があります.</li>
+<li><code>IconProvider::fromSvg()</code>を直接呼び出す:この染色で生成されたアイコンが返されます.次のような主題変更により,呼び方を再生成する必要があります.</li>
+<li><code>QIcon("xxx.svg")</code>または QML <code>Image</code>で直接アップロード:このプロジェクトでは,<code>currentColor</code>の代替と主題を刷新するプロセスを通過せず,上記の約定による自動色の切り替えに依存することはできません.</li>
+</ul>
+<p>現在 <code>IconProvider</code>は,動的な色参数のみを提供している.もし点点点点点も主題変化に伴い,追加の色置き換える論理を必要とする場合,またはそれぞれ明るい色と暗い色 SVGを提供する場合;主体と点点点点の両方を<code>currentColor</code>に書き込むことで,それらは同じ色になる.</p>
+<h2 id="webdav">Webdav テスト<a class="headerlink" href="#webdav" title="Permanent link">&para;</a></h2>
 <pre><code>winget install Rclone.Rclone
 </code></pre>
 <pre><code>mkdir D:\webdav-test
 </code></pre>
 <pre><code>rclone serve webdav D:\webdav-test --addr 127.0.0.1:8090 --user test --pass 123456
 </code></pre>
+<h3 id="_6">資格情報の形式と互換性<a class="headerlink" href="#_6" title="Permanent link">&para;</a></h3>
+<p>現行の C++ 版は旧 Python 版の <code>keyring</code> と同じ資格情報の形式を使います。</p>
+<ul>
+<li>service: <code>darkeye/webdav/&lt;profile&gt;</code>,profile 首尾空白を削除し,空值は <code>default</code>を使用します。</li>
+<li>アカウント/ユーザー名属性: <code>credentials</code>に固定された.</li>
+<li>secret: <code>username</code>と <code>password</code>を含む JSON;ユーザ名は先端空白を削除し,パスワードが元のままでします。</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>プラットフォーム</th>
+<th>背面</th>
+<th>建設・運用要求</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Windows</td>
+<td>Credential Manager</td>
+<td>リンクシステム Advapi32;UTF-16LEに書き込み,古いC++ UTF-8データを読み取ります</td>
+</tr>
+<tr>
+<td>macOS</td>
+<td>Keychain，generic password</td>
+<td>リンクシステム Security、CoreFoundation; システムに鍵串のアクセス権限が要求される可能性があります</td>
+</tr>
+</tbody>
+</table>
+<p>macOSは Pythonのデフォルト Keychain のバックエンドと同じ查询フィールドを使用し,そのバックエンドが保存した証明書を読み取ることができます.</p>
+<p>テスト対象は<code>darkeye_webdav_credential_tests</code>です. ランダムなテストプロフィールを使用し,実際の WebDAV証明書を使わずにテスト後に削除します。 Windows のデフォルト実行システム アクセスと Python/旧 C++ のコードの兼容性テスト; MacOS がデスクトップセッションで <code>DARKEYE_TEST_SYSTEM_KEYRING=1</code> を設定した後に実行システム アクセステストを行います.</p>
 
 
 

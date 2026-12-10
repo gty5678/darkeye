@@ -1169,11 +1169,11 @@
 <tbody>
 <tr>
 <td>文件原始檔</td>
-<td><code>docs/</code>，每個 <code>.md</code> 檔案對應一個頁面</td>
+<td><code>docs/zh/</code>、<code>docs/zh-TW/</code>、<code>docs/ja/</code>、<code>docs/ko/</code> 存放同名 Markdown 檔案，共用 <code>docs/resources/</code> 的畫面擷取；文件也隨軟體封裝，可在「說明」分頁離線閱讀。</td>
 </tr>
 <tr>
 <td>當前頁面</td>
-<td><code>docs/doc-webpage.md</code></td>
+<td><code>docs/zh-TW/doc-webpage.md</code></td>
 </tr>
 <tr>
 <td>網站名稱、導航、主題配置</td>
@@ -1234,10 +1234,10 @@ uv pip install -r requirements-docs.txt
 <p>先確認當前分支與改動範圍：</p>
 <pre><code class="language-bash">git branch --show-current
 git status --short
-git diff -- docs/doc-webpage.md mkdocs.yml
+git diff -- docs/zh-TW/doc-webpage.md mkdocs.yml
 </code></pre>
 <p>以提交本頁及導航修改為例：</p>
-<pre><code class="language-bash">git add docs/doc-webpage.md mkdocs.yml
+<pre><code class="language-bash">git add docs/zh-TW/doc-webpage.md mkdocs.yml
 git commit -m &quot;docs: add documentation website guide&quot;
 git push origin HEAD
 </code></pre>
@@ -1248,9 +1248,9 @@ git push origin HEAD
 <p>GitHub 倉庫的 <strong>Settings → Pages → Build and deployment → Source</strong> 應選擇 <strong>Deploy from a branch</strong>，分支選擇 <strong><code>gh-pages</code></strong>，目錄選擇 <strong><code>/ (root)</code></strong>。首次釋出生成該分支後即可選擇。</p>
 <p>命令成功後，等待 GitHub Pages 更新，再開啟<a href="https://gty5678.github.io/darkeye/">線上文件</a>檢查內容；如瀏覽器仍顯示舊內容，可嘗試強制重新整理。</p>
 <h2 id="5">5. 多語言文件<a class="headerlink" href="#5" title="Permanent link">&para;</a></h2>
-<p>以簡體中文 Markdown 為原稿，例如 <code>docs/usage.md</code>。更新中文後，可請 Codex 把相同改動同步到同目錄下的 <code>usage.zh-TW.md</code>、<code>usage.ja.md</code> 和 <code>usage.ko.md</code>。請將原稿和譯文一起提交。新增頁面時，也要在 <code>mkdocs.yml</code> 的各語言 <code>nav_translations</code> 中補上導覽標題。</p>
+<p>以 <code>docs/zh/usage.md</code> 為原稿，將變更同步到 <code>docs/zh-TW/usage.md</code>、<code>docs/ja/usage.md</code> 和 <code>docs/ko/usage.md</code>。請一起提交原稿與譯文。新增頁面時，也請在 <code>mkdocs.yml</code> 的 <code>nav_translations</code> 補上各語言的導覽標題。</p>
 <p>各語言分別發布於網站根目錄、<code>/zh-TW/</code>、<code>/ja/</code> 和 <code>/ko/</code>，路徑皆相對於 GitHub Pages 的 <code>/darkeye/</code>。暫無譯文的頁面會顯示簡體中文原稿。</p>
-<p>相對連結沿用 <code>usage.md</code> 等原稿檔名，螢幕截圖可共用 <code>assets/</code>。翻譯時保留命令、程式碼識別碼、URL 和章節錨點，讓各語言的連結都能抵達同一節。</p>
+<p>相對連結沿用 <code>usage.md</code> 等原稿檔名，螢幕截圖可共用 <code>resources/</code>。翻譯時保留命令、程式碼識別碼、URL 和章節錨點，讓各語言的連結都能抵達同一節。</p>
 <h2 id="6">6. 常見問題<a class="headerlink" href="#6" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>提示找不到 <code>mkdocs</code></strong>：確認在倉庫根目錄執行命令，已經建立 <code>.venv</code>，並重新執行 <code>uv pip install -r requirements-docs.txt</code>。</li>

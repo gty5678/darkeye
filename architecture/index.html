@@ -949,6 +949,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#workspace-routing" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        工作区路由与生命周期
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#_7" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1131,6 +1142,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#workspace-routing" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        工作区路由与生命周期
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#_7" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1159,9 +1181,6 @@
 
 
 <h1 id="darkeye-c">DarkEye C++ 架构<a class="headerlink" href="#darkeye-c" title="Permanent link">&para;</a></h1>
-<blockquote>
-<p>本文描述仓库当前的 C++ / Qt 实现；Python 版目录、运行时和绑定层均不属于本项目架构。</p>
-</blockquote>
 <h2 id="_1">技术栈<a class="headerlink" href="#_1" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -1267,7 +1286,7 @@
 </tr>
 <tr>
 <td>DVD 浏览、剧照</td>
-<td>拟物书架、作品详情和剧照浏览。</td>
+<td>拟物书架、作品详情和剧照预览弹窗。</td>
 </tr>
 <tr>
 <td>采集任务</td>
@@ -1294,14 +1313,13 @@ LocalApiServer ── Qt 信号 ──► MainWindow / CrawlerScheduler
                        CrawlerPersistenceService ──► SQLite 与图片资源
 </code></pre>
 <p><code>LocalApiServer</code> 提供本地查重、采集提交和扩展通知。<code>CrawlerScheduler</code> 负责排队、暂停、取消及处理执行结果。
-<code>CollectorClient</code> 按配置调用外部信息补充器，默认使用独立运行的 Mosaic Bridge（<code>jav-server</code>）。
+<code>CollectorClient</code> 按配置调用外部信息补充器，默认使用独立运行的 Mosaic Bridge。Mosaic 源码位于仓库的 <code>apps/mosaic</code>，发布打包时独立编译，再将可执行文件装入 DarkEye。
 请求参数、响应和端口见<a href="../http-api/">采集 HTTP 接口</a>。</p>
 <p>数据库由 <code>DatabaseManager</code> 管理公共和私有连接。领域仓储覆盖作品、人物、统计、引用和私有数据；
 数据库模块同时提供事务、架构脚本、快照、维护、CSV 和 WebDAV 备份服务。运行数据路径全部由
-<code>settings::Paths</code> 解析，默认相对于可执行程序目录。</p>
+<code>settings::Paths</code> 解析，标准模式使用系统用户数据目录，便携模式按 <code>portable.ini</code> 解析。见<a href="../security/">数据目录</a>。 参见<a href="../SCHEMA/">数据库导读</a>。</p>
 <h3 id="_5">数据访问模型<a class="headerlink" href="#_5" title="Permanent link">&para;</a></h3>
-<p>C++ 版以 <strong>Qt SQL + Repository + 服务层 + 短事务</strong> 作为数据访问模型。它是领域代码的默认边界，
-不使用 Python 版的全局串行数据库任务队列作为业务架构。</p>
+<p>C++ 版的业务代码采用 <strong>Qt SQL + Repository + 服务层 + 短事务</strong>。</p>
 <ul>
 <li><strong>Repository</strong> 封装作品、人物、引用、私有数据等领域的查询与写入；页面和对话框优先调用其
   领域接口，不新增面向业务的裸 SQL 或通用数据库辅助函数。</li>
@@ -1326,6 +1344,84 @@ LocalApiServer ── Qt 信号 ──► MainWindow / CrawlerScheduler
 </ul>
 <p><code>GraphViewWidget</code> 接收 <code>GraphManager</code> 与 <code>GraphViewSession</code> 的数据，可展示全图、中心节点邻域、
 收藏筛选或测试图。渲染层使用 <code>msdfgen</code> 与 FreeType 生成文字图集，并由 Qt 的图形运行时部署所需 DLL。</p>
+<h2 id="workspace-routing">工作区路由与生命周期<a class="headerlink" href="#workspace-routing" title="Permanent link">&para;</a></h2>
+<p><code>MainWindow</code> 使用 MyADS <code>WorkspaceWidget</code>。</p>
+<p><code>MainWindow::ensurePage</code> 按路由缓存 QPointer；<code>navigateTo</code> 将页面放入活动窗格或定位已有内容。
+路由形式示例：</p>
+<table>
+<thead>
+<tr>
+<th>路由</th>
+<th>页面</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>home / mutiwork / shelf</td>
+<td>作品展厅、平铺浏览和 DVD 浏览</td>
+</tr>
+<tr>
+<td>actress / actor</td>
+<td>女演员和男演员</td>
+</tr>
+<tr>
+<td>chart</td>
+<td>统计图表</td>
+</tr>
+<tr>
+<td>library_overview / top_actresses / record_heatmap</td>
+<td>库藏概览、最喜欢的女优、个人记录热力图，均可独立打开和停靠</td>
+</tr>
+<tr>
+<td>inbox / av</td>
+<td>采集任务和暗黑界知识库</td>
+</tr>
+<tr>
+<td>actress_detail/ID</td>
+<td>独立女优详情</td>
+</tr>
+<tr>
+<td>actor_works/ID</td>
+<td>在 DVD 浏览筛选男优的作品</td>
+</tr>
+<tr>
+<td>work_detail/ID / work_edit/ID</td>
+<td>在 3D 书架定位作品 / 独立作品编辑</td>
+</tr>
+<tr>
+<td>modify_actress/ID / modify_actor/ID</td>
+<td>独立人物编辑</td>
+</tr>
+<tr>
+<td>local_graph</td>
+<td>随焦点和筛选更新的动态关系图</td>
+</tr>
+<tr>
+<td>timeline / work_filters</td>
+<td>作品时间轴和作品过滤器</td>
+</tr>
+<tr>
+<td>tag/ID</td>
+<td>标签作品视图</td>
+</tr>
+<tr>
+<td>maker/ID / label/ID / series/ID / director/ENCODED_NAME</td>
+<td>在 DVD 浏览筛选作品</td>
+</tr>
+<tr>
+<td>search/ENCODED_QUERY</td>
+<td>完整搜索结果，支持继续加载</td>
+</tr>
+<tr>
+<td>manage_*</td>
+<td>拆分后的管理功能</td>
+</tr>
+</tbody>
+</table>
+<p>PaneWidget::contentClosed 只在实际关闭成功后发出，经 WorkspaceWidget 转发。
+主窗口立即移除缓存，避免在 deleteLater 执行前重新打开并复用待销毁页面。
+移动、分屏、布局恢复不会发出此关闭信号。</p>
+<p>持久化恢复使用实体 ID，不保存编辑器未提交的表单。列表筛选状态随打开的页面实例保留；重启恢复布局时，列表重新加载默认筛选。</p>
 <h2 id="_7">发布边界<a class="headerlink" href="#_7" title="Permanent link">&para;</a></h2>
 <p>CMake Install 部署桌面程序、运行依赖以及 <code>config/</code> 和 <code>avwiki/</code>，不附带开发数据或生成便携标记。
 Windows 下构建后会使用 <code>windeployqt</code> 部署开发运行所需的 Qt 文件；<code>cmake --install</code> 还会收集

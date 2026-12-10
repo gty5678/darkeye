@@ -907,6 +907,28 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#public-database" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        公共库 public/public.db（结构版本 3）
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#private-database" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        私有库 private/private.db（结构版本 2）
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#_4" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -919,6 +941,34 @@
         
       </ul>
     </nav>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#backup-restore" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        备份与恢复
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="备份与恢复">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#webdav-backup" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        WebDAV 云备份
+      
+    </span>
+  </a>
   
 </li>
         
@@ -943,28 +993,6 @@
     <span class="md-ellipsis">
       
         文件与网络访问
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#out-of-scope" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        非安全目标与限制（Out of Scope）
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#reporting-a-vulnerability" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        报告安全问题（Reporting a Vulnerability）
       
     </span>
   </a>
@@ -1155,6 +1183,28 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#public-database" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        公共库 public/public.db（结构版本 3）
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#private-database" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        私有库 private/private.db（结构版本 2）
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#_4" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1167,6 +1217,34 @@
         
       </ul>
     </nav>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#backup-restore" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        备份与恢复
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="备份与恢复">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#webdav-backup" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        WebDAV 云备份
+      
+    </span>
+  </a>
   
 </li>
         
@@ -1191,28 +1269,6 @@
     <span class="md-ellipsis">
       
         文件与网络访问
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#out-of-scope" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        非安全目标与限制（Out of Scope）
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#reporting-a-vulnerability" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        报告安全问题（Reporting a Vulnerability）
       
     </span>
   </a>
@@ -1333,22 +1389,188 @@
 ├── shortcuts.json                 # 自定义快捷键
 ├── crawler_nav_buttons.json       # 作品外链配置
 ├── actress_nav_buttons.json       # 女优外链配置
+├── actor_nav_buttons.json         # 男优外链配置
 ├── add_work_workspace_layout.json # 添加作品工作区布局
+├── tag_management_workspace_layout.json # 标签管理工作区布局
 ├── logs/darkeye.log               # 运行日志
 ├── cache/                        # 图片、图谱、翻译等缓存
 └── temp/                         # 临时文件
 </code></pre>
 <ul>
-<li><strong>结构化数据</strong>保存在本地 SQLite 文件中：<code>public.db</code> 存作品、人物等元数据，<code>private.db</code> 存收藏和个人行为记录等私有信息。“公共库”表示数据分类，不表示对外公开或上传。</li>
+<li><strong>结构化数据</strong>保存在本地 SQLite 文件中。公共库存作品、人物等元数据，私有库存收藏和个人记录。两份库的表和跨库关系见下文。</li>
 <li><strong>封面、剧照和人物图片</strong>作为独立文件保存在图片目录中，数据库保存相关记录。仅复制 <code>.db</code> 文件不包含这些图片。</li>
-<li><strong>设置和界面配置</strong>分别使用 INI、JSON 文件保存。</li>
+<li><strong>设置和界面配置</strong>分别使用 INI、JSON 文件保存。如果配置了翻译 API 密钥，<code>settings.ini</code> 会在 <code>Translation</code> 分组的 <code>ApiKey</code> 项保存该密钥。</li>
 <li><strong>私有库并不等于加密库</strong>：当前数据库使用普通 SQLite 存储，INI、JSON、图片和日志也是本地普通文件，不能仅靠目录名称保护隐私。WebDAV 密码由系统凭据存储保存，通常不随便携目录迁移，换机器可能需要重新输入。</li>
 </ul>
+<h4 id="public-database">公共库 <code>public/public.db</code>（结构版本 3）<a class="headerlink" href="#public-database" title="Permanent link">&para;</a></h4>
+<table>
+<thead>
+<tr>
+<th>表</th>
+<th>保存的数据</th>
+<th>字段</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>work</code></td>
+<td>作品元数据。<code>serial_number</code> 是唯一番号，<code>is_deleted</code> 标记软删除</td>
+<td><code>work_id</code>, <code>serial_number</code>, <code>director</code>, <code>runtime</code>, <code>notes</code>, <code>release_date</code>, <code>image_url</code>, <code>video_url</code>, <code>cn_title</code>, <code>jp_title</code>, <code>cn_story</code>, <code>jp_story</code>, <code>maker_id</code>, <code>label_id</code>, <code>series_id</code>, <code>create_time</code>, <code>update_time</code>, <code>is_deleted</code>, <code>javtxt_id</code>, <code>on_dan</code>, <code>zh_tw_title</code>, <code>zh_tw_story</code>, <code>ko_title</code>, <code>ko_story</code>, <code>image2_url</code>, <code>fanza_video_id</code>, <code>fanza_dvd_id</code>, <code>duga_id</code>, <code>mgs_id</code></td>
+</tr>
+<tr>
+<td><code>work_cover_source</code></td>
+<td>封面来源网址，以 <code>work_id</code> 和 <code>url</code> 为联合主键</td>
+<td><code>work_id</code>, <code>url</code></td>
+</tr>
+<tr>
+<td><code>work_fanart</code></td>
+<td>作品剧照的来源网址、本地文件名和展示顺序，每张剧照一条</td>
+<td><code>fanart_id</code>, <code>work_id</code>, <code>position</code>, <code>url</code>, <code>local_file</code></td>
+</tr>
+<tr>
+<td><code>actor</code></td>
+<td>男优资料、备注和头像</td>
+<td><code>actor_id</code>, <code>birthday</code>, <code>height</code>, <code>handsome</code>, <code>fat</code>, <code>notes</code>, <code>need_update</code>, <code>create_time</code>, <code>image_url</code>, <code>avatar_locked</code></td>
+</tr>
+<tr>
+<td><code>actor_name</code></td>
+<td>男优的主名、别名及多语种写法</td>
+<td><code>actor_name_id</code>, <code>actor_id</code>, <code>name_type</code>, <code>cn</code>, <code>jp</code>, <code>en</code>, <code>kana</code>, <code>zh_tw</code>, <code>ko</code></td>
+</tr>
+<tr>
+<td><code>actress</code></td>
+<td>女优资料、备注、图片和来源网址</td>
+<td><code>actress_id</code>, <code>birthday</code>, <code>height</code>, <code>bust</code>, <code>waist</code>, <code>hip</code>, <code>cup</code>, <code>debut_date</code>, <code>notes</code>, <code>need_update</code>, <code>create_time</code>, <code>update_time</code>, <code>image_urlA</code>, <code>image_urlB</code>, <code>minnano_url</code>, <code>birthplace</code>, <code>avatar_locked</code></td>
+</tr>
+<tr>
+<td><code>actress_name</code></td>
+<td>女优的主名、别名及多语种写法，支持姓名重定向</td>
+<td><code>actress_name_id</code>, <code>actress_id</code>, <code>name_type</code>, <code>cn</code>, <code>jp</code>, <code>en</code>, <code>kana</code>, <code>redirect_actress_name_id</code>, <code>zh_tw</code>, <code>ko</code></td>
+</tr>
+<tr>
+<td><code>maker</code></td>
+<td>片商名称、别名、说明和标志网址</td>
+<td><code>maker_id</code>, <code>jp_name</code>, <code>aliases</code>, <code>detail</code>, <code>logo_url</code></td>
+</tr>
+<tr>
+<td><code>label</code></td>
+<td>厂牌名称、别名和说明</td>
+<td><code>label_id</code>, <code>jp_name</code>, <code>aliases</code>, <code>detail</code></td>
+</tr>
+<tr>
+<td><code>series</code></td>
+<td>系列名称、别名、说明及相关系列 ID</td>
+<td><code>series_id</code>, <code>cn_name</code>, <code>jp_name</code>, <code>aliases</code>, <code>detail</code>, <code>related_series</code></td>
+</tr>
+<tr>
+<td><code>prefix_maker_relation</code></td>
+<td>番号前缀与片商的对应关系</td>
+<td><code>prefix_maker_relation_id</code>, <code>prefix</code>, <code>maker_id</code></td>
+</tr>
+<tr>
+<td><code>tag</code></td>
+<td>标签、类型、颜色、语言、说明和重定向</td>
+<td><code>tag_id</code>, <code>tag_name</code>, <code>tag_type_id</code>, <code>color</code>, <code>redirect_tag_id</code>, <code>detail</code>, <code>name_language</code></td>
+</tr>
+<tr>
+<td><code>tag_type</code></td>
+<td>标签分类、排序和多语种名称</td>
+<td><code>tag_type_id</code>, <code>tag_type_name</code>, <code>tag_order</code>, <code>name_ja</code>, <code>name_zh_tw</code>, <code>name_ko</code></td>
+</tr>
+<tr>
+<td><code>work_actor_relation</code></td>
+<td>作品与男优的多对多关联</td>
+<td><code>work_actor_relation_id</code>, <code>work_id</code>, <code>actor_id</code></td>
+</tr>
+<tr>
+<td><code>work_actress_relation</code></td>
+<td>作品与女优的多对多关联，以及该作品中的角色属性</td>
+<td><code>work_actress_relation_id</code>, <code>work_id</code>, <code>actress_id</code>, <code>job</code>, <code>age</code>, <code>married</code>, <code>state</code></td>
+</tr>
+<tr>
+<td><code>work_tag_relation</code></td>
+<td>作品与标签的多对多关联，作品和标签的组合唯一</td>
+<td><code>work_tag_id</code>, <code>work_id</code>, <code>tag_id</code></td>
+</tr>
+<tr>
+<td><code>db_version</code></td>
+<td>公共库的结构版本和迁移记录</td>
+<td><code>id</code>, <code>version</code>, <code>applied_at</code>, <code>description</code></td>
+</tr>
+</tbody>
+</table>
+<p>每部作品可分别关联一个片商、一个厂牌和一个系列，也可关联多个演员、标签和封面来源。演员的多条姓名记录通过 <code>actor_id</code> 或 <code>actress_id</code> 归属到对应人物。<code>redirect_actress_name_id</code> 和 <code>redirect_tag_id</code> 分别引用所在表中的另一条记录。<code>work_fanart</code> 通过 <code>work_id</code> 关联作品，<code>local_file</code> 保存剧照目录下的文件名。</p>
+<h4 id="private-database">私有库 <code>private/private.db</code>（结构版本 2）<a class="headerlink" href="#private-database" title="Permanent link">&para;</a></h4>
+<table>
+<thead>
+<tr>
+<th>表</th>
+<th>保存的数据</th>
+<th>字段</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>favorite_work</code></td>
+<td>作品收藏、用于恢复关联的番号及收藏时间</td>
+<td><code>favorite_work_id</code>, <code>work_id</code>, <code>serial_number</code>, <code>added_time</code></td>
+</tr>
+<tr>
+<td><code>favorite_actress</code></td>
+<td>女优收藏、用于恢复关联的日文名及收藏时间</td>
+<td><code>favorite_actress_id</code>, <code>actress_id</code>, <code>jp_name</code>, <code>added_time</code></td>
+</tr>
+<tr>
+<td><code>love_making</code></td>
+<td>性生活记录，含发生时间、评分和备注</td>
+<td><code>love_making_id</code>, <code>event_time</code>, <code>rating</code>, <code>comment</code>, <code>create_time</code>, <code>update_time</code></td>
+</tr>
+<tr>
+<td><code>masturbation</code></td>
+<td>自慰记录，含可选的关联作品、开始时间、用品、评分和备注</td>
+<td><code>masturbation_id</code>, <code>work_id</code>, <code>serial_number</code>, <code>start_time</code>, <code>tool_name</code>, <code>rating</code>, <code>comment</code>, <code>create_time</code>, <code>update_time</code></td>
+</tr>
+<tr>
+<td><code>sexual_arousal</code></td>
+<td>晨勃记录，含发生时间和备注</td>
+<td><code>sexual_arousal_id</code>, <code>arousal_time</code>, <code>comment</code>, <code>create_time</code>, <code>update_time</code></td>
+</tr>
+</tbody>
+</table>
+<p>跨库关联由应用维护。<code>favorite_work.work_id</code> 和 <code>masturbation.work_id</code> 对应公共库的 <code>work.work_id</code>，<code>favorite_actress.actress_id</code> 对应 <code>actress.actress_id</code>。替换公共库后，应用可用私有库保存的番号匹配 <code>work.serial_number</code>，用保存的日文名匹配 <code>actress_name.jp</code>，以重建这些关联。建库和迁移入口见<a href="../SCHEMA/">数据库导读</a>。</p>
 <h4 id="_4">旧数据迁移与备份<a class="headerlink" href="#_4" title="Permanent link">&para;</a></h4>
 <p>从 1.1.2–1.2.4 升级时，先退出旧程序并备份旧 <code>&lt;程序目录&gt;/data/</code>，再将其<strong>整体复制</strong>到准备使用的新数据目录，确保最终是 <code>&lt;数据目录&gt;/public/public.db</code>，不要多套一层 <code>data/data/</code>。便携版复制到上表中的 <code>DarkEye/data/</code>；标准模式可先从设置中确认实际目录，退出程序后再迁移。已有数据目录应先备份，不要直接混合覆盖。</p>
 <p>旧 <code>settings.ini</code> 的路径配置会在启动时转换为新的 <code>Paths/Version=2</code> 规则：原来的 <code>data/</code> 前缀被移除，新相对路径以数据目录为根；绝对路径保持不变。其他旧自定义相对路径会转为基于程序目录的绝对路径，<strong>这一步只调整配置，不移动外部文件</strong>，因此从旧目录搬迁前应检查自定义路径。数据库兼容性以具体版本为准，回退程序前也应备份。</p>
-<p>完整备份建议在退出程序后复制整个数据目录，并额外备份路径配置指向的外部数据库和图片目录。SQLite 使用 WAL 模式，运行中可能存在 <code>.db-wal</code>、<code>.db-shm</code> 文件，不应在程序写入时只复制主 <code>.db</code>；也可以使用“设置 → 数据库”中的备份功能生成数据库快照。精简数据库备份不包含图片，也不包含全部设置。</p>
+<p>搬迁前先退出应用。SQLite 写入时可能生成 <code>.db-wal</code> 和 <code>.db-shm</code>，此时应使用应用内备份。备份范围见<a href="#backup-restore">备份与恢复</a>。</p>
 <p>便携版升级时保留 <code>data/</code> 和已有 <code>portable.ini</code>，只替换程序部分；不要同时运行多个版本访问同一套数据。更多布局与升级说明见<a href="../cross-platform-packaging/">双平台编译与打包</a>。</p>
+<h2 id="backup-restore">备份与恢复<a class="headerlink" href="#backup-restore" title="Permanent link">&para;</a></h2>
+<p>在「设置 → 数据库」按需要选择备份范围：</p>
+<table>
+<thead>
+<tr>
+<th>备份类型</th>
+<th>内容与恢复入口</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>全量备份公共数据库</td>
+<td>包含公库及封面、剧照和人物图片。全量还原时选择快照的 <code>meta.json</code></td>
+</tr>
+<tr>
+<td>精简备份公共数据库</td>
+<td>仅公库。精简还原时选择备份的 <code>.db</code></td>
+</tr>
+<tr>
+<td>备份私有数据库</td>
+<td>仅私库。还原私有数据库时选择备份的 <code>.db</code></td>
+</tr>
+</tbody>
+</table>
+<p>完整搬迁请在退出应用后复制整个数据目录，并另行备份路径配置指向的外部数据库和图片。运行时 SQLite 可能还有 WAL 等配套文件，此时请用应用内备份。替换公库后如果出现收藏等关联异常，可用「重建私有库与公共库的关联」。</p>
+<h3 id="webdav-backup">WebDAV 云备份<a class="headerlink" href="#webdav-backup" title="Permanent link">&para;</a></h3>
+<p>在同一设置页启用 WebDAV，填写 <code>Profile</code>、<code>Base URL</code> 和 <code>Remote Root</code>，保存凭据后测试连接。可开启「备份后自动上传」，也可上传最近一次本地备份。可以浏览远端备份，「从云端下载并恢复」会覆盖当前公共数据库。</p>
+<p>用户名和密码保存在系统凭据服务中，Windows 使用凭据管理器，macOS 使用钥匙串。钥匙串可能要求授予访问权限。复制数据目录或换机器后，如目标系统没有对应凭据，请重新保存。</p>
 <h2 id="data-privacy">数据与隐私（Data &amp; Privacy）<a class="headerlink" href="#data-privacy" title="Permanent link">&para;</a></h2>
 <ul>
 <li>DarkEye 默认在本地运行，不会主动将数据库内容或封面图片等数据上传到开发者控制的服务器。</li>
@@ -1363,32 +1585,8 @@
 <li>程序会读写以下类型的本地资源：</li>
 <li>当前数据目录下 <code>public/</code> 与 <code>private/</code> 中的数据文件与图片，以及路径配置指定的外部位置；</li>
 <li>配置文件与缓存目录（如 <code>settings.ini</code>、日志文件等）。</li>
-<li>DarkEye 在需要采集数据时，可能会通过本地 FastAPI 接口与浏览器插件通信，并访问外部网站：</li>
-<li>此类访问仅用于抓取影片元数据；</li>
-<li>请确保你的网络环境与代理配置符合当地法规及站点使用条款。</li>
+<li>桌面端通过 Qt HTTP Server 在本机接收浏览器扩展的采集请求，默认监听 <code>127.0.0.1:56789</code>。外部采集桥接器默认位于 <code>127.0.0.1:56790</code>。见<a href="../http-api/">采集 HTTP 接口</a>。</li>
 </ul>
-<h2 id="out-of-scope">非安全目标与限制（Out of Scope）<a class="headerlink" href="#out-of-scope" title="Permanent link">&para;</a></h2>
-<p>以下情况通常不被视为本项目的安全漏洞：</p>
-<ul>
-<li>用户以管理员 / root 权限运行程序导致的系统破坏；</li>
-<li>用户修改源码或编写自定义脚本 / 插件引入的任意代码执行风险；</li>
-<li>用户自行下载的恶意数据文件（含恶意元数据、图片等）；</li>
-<li>第三方依赖库本身的安全问题（请直接向对应项目报告）。</li>
-</ul>
-<h2 id="reporting-a-vulnerability">报告安全问题（Reporting a Vulnerability）<a class="headerlink" href="#reporting-a-vulnerability" title="Permanent link">&para;</a></h2>
-<p>如果你认为 DarkEye 存在潜在的安全问题，<strong>请不要在公开 issue 中直接披露细节</strong>。</p>
-<p>你可以通过以下方式私下联系我们：</p>
-<ul>
-<li>邮箱：<code>security@example.com</code>（请根据实际情况替换）</li>
-</ul>
-<p>在报告时，请尽量包括：</p>
-<ul>
-<li>使用的操作系统与 DarkEye 版本；</li>
-<li>复现步骤（最好包含最小复现用例）；</li>
-<li>预期行为与实际行为；</li>
-<li>如果可以，提供 PoC（Proof of Concept）代码或脚本。</li>
-</ul>
-<p>我们会尽力在合理时间内回复并评估问题，必要时发布修复版本，并在得到你许可的前提下在变更日志中致谢。</p>
 
 
 

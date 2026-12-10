@@ -949,6 +949,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#workspace-routing" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        工作區路由與生命週期
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#_7" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1131,6 +1142,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#workspace-routing" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        工作區路由與生命週期
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#_7" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1159,9 +1181,6 @@
 
 
 <h1 id="darkeye-c">DarkEye C++ 架構<a class="headerlink" href="#darkeye-c" title="Permanent link">&para;</a></h1>
-<blockquote>
-<p>本文描述倉庫當前的 C++ / Qt 實現；Python 版目錄、執行時和繫結層均不屬於本專案架構。</p>
-</blockquote>
 <h2 id="_1">技術棧<a class="headerlink" href="#_1" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -1267,7 +1286,7 @@
 </tr>
 <tr>
 <td>DVD 瀏覽、劇照</td>
-<td>擬物書架、作品詳情和劇照瀏覽。</td>
+<td>擬物書架、作品詳情和劇照預覽視窗。</td>
 </tr>
 <tr>
 <td>採集任務</td>
@@ -1288,20 +1307,19 @@
 LocalApiServer ── Qt 信号 ──► MainWindow / CrawlerScheduler
                                       │
                                       ▼
-                       CollectorClient（可选，127.0.0.1:56790）
+                       CollectorClient（選用，127.0.0.1:56790）
                                       │ JSON
                                       ▼
                        CrawlerPersistenceService ──► SQLite 与图片资源
 </code></pre>
 <p><code>LocalApiServer</code> 提供本地查重、採集提交和擴充套件通知。<code>CrawlerScheduler</code> 負責排隊、暫停、取消及處理執行結果。
-<code>CollectorClient</code> 按配置呼叫外部資訊補充器，預設使用獨立執行的 Mosaic Bridge（<code>jav-server</code>）。
+<code>CollectorClient</code> 依設定呼叫外部資訊補充器，預設使用獨立執行的 Mosaic Bridge。Mosaic 原始碼位於 <code>apps/mosaic</code>，發行時會獨立編譯，再將執行檔納入 DarkEye 套件。
 請求引數、響應和埠見<a href="../http-api/">採集 HTTP 介面</a>。</p>
 <p>資料庫由 <code>DatabaseManager</code> 管理公共和私有連線。領域倉儲覆蓋作品、人物、統計、引用和私有資料；
 資料庫模組同時提供事務、架構指令碼、快照、維護、CSV 和 WebDAV 備份服務。執行資料路徑全部由
-<code>settings::Paths</code> 解析，預設相對於可執行程式目錄。</p>
+<code>settings::Paths</code> 解析，標準模式使用系統使用者資料目錄，可攜模式按 <code>portable.ini</code> 解析。見<a href="../security/">資料目錄</a>。 見<a href="../SCHEMA/">資料庫導覽</a>。</p>
 <h3 id="_5">資料訪問模型<a class="headerlink" href="#_5" title="Permanent link">&para;</a></h3>
-<p>C++ 版以 <strong>Qt SQL + Repository + 服務層 + 短事務</strong> 作為資料訪問模型。它是領域程式碼的預設邊界，
-不使用 Python 版的全域性序列資料庫任務佇列作為業務架構。</p>
+<p>C++ 版業務程式碼採用 <strong>Qt SQL + Repository + 服務層 + 短交易</strong>。</p>
 <ul>
 <li><strong>Repository</strong> 封裝作品、人物、引用、私有資料等領域的查詢與寫入；頁面和對話方塊優先呼叫其
   領域介面，不新增面向業務的裸 SQL 或通用資料庫輔助函式。</li>
@@ -1326,6 +1344,84 @@ LocalApiServer ── Qt 信号 ──► MainWindow / CrawlerScheduler
 </ul>
 <p><code>GraphViewWidget</code> 接收 <code>GraphManager</code> 與 <code>GraphViewSession</code> 的資料，可展示全圖、中心節點鄰域、
 收藏篩選或測試圖。渲染層使用 <code>msdfgen</code> 與 FreeType 生成文字圖集，並由 Qt 的圖形執行時部署所需 DLL。</p>
+<h2 id="workspace-routing">工作區路由與生命週期<a class="headerlink" href="#workspace-routing" title="Permanent link">&para;</a></h2>
+<p><code>MainWindow</code> 使用 MyADS <code>WorkspaceWidget</code>。</p>
+<p><code>MainWindow::ensurePage</code> 按路由快取 QPointer；<code>navigateTo</code> 將頁面放入活動窗格或定位已有內容。
+路由形式示例：</p>
+<table>
+<thead>
+<tr>
+<th>路由</th>
+<th>頁面</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>home / mutiwork / shelf</td>
+<td>作品展廳、平鋪瀏覽和 DVD 瀏覽</td>
+</tr>
+<tr>
+<td>actress / actor</td>
+<td>女演員和男演員</td>
+</tr>
+<tr>
+<td>chart</td>
+<td>統計圖表</td>
+</tr>
+<tr>
+<td>library_overview / top_actresses / record_heatmap</td>
+<td>庫藏概覽、最喜歡的女優、個人記錄熱力圖，均可獨立開啟和停靠</td>
+</tr>
+<tr>
+<td>inbox / av</td>
+<td>採集任務和暗黑界知識庫</td>
+</tr>
+<tr>
+<td>actress_detail/ID</td>
+<td>獨立女優詳情</td>
+</tr>
+<tr>
+<td>actor_works/ID</td>
+<td>在 DVD 瀏覽篩選男優的作品</td>
+</tr>
+<tr>
+<td>work_detail/ID / work_edit/ID</td>
+<td>在 3D 書架定位作品 / 獨立作品編輯</td>
+</tr>
+<tr>
+<td>modify_actress/ID / modify_actor/ID</td>
+<td>獨立人物編輯</td>
+</tr>
+<tr>
+<td>local_graph</td>
+<td>隨焦點和篩選更新的動態關係圖</td>
+</tr>
+<tr>
+<td>timeline / work_filters</td>
+<td>作品時間軸和作品過濾器</td>
+</tr>
+<tr>
+<td>tag/ID</td>
+<td>標籤作品檢視</td>
+</tr>
+<tr>
+<td>maker/ID / label/ID / series/ID / director/ENCODED_NAME</td>
+<td>在 DVD 瀏覽篩選作品</td>
+</tr>
+<tr>
+<td>search/ENCODED_QUERY</td>
+<td>完整搜尋結果，支援繼續載入</td>
+</tr>
+<tr>
+<td>manage_*</td>
+<td>拆分後的管理功能</td>
+</tr>
+</tbody>
+</table>
+<p>PaneWidget::contentClosed 只在實際關閉成功後發出，經 WorkspaceWidget 轉發。
+主視窗立即移除快取，避免在 deleteLater 執行前重新開啟並複用待銷燬頁面。
+移動、分屏、佈局恢復不會發出此關閉訊號。</p>
+<p>持久化恢復使用實體 ID，不儲存編輯器未提交的表單。列表篩選狀態隨開啟的頁面例項保留；重啟恢復佈局時，列表重新載入預設篩選。</p>
 <h2 id="_7">釋出邊界<a class="headerlink" href="#_7" title="Permanent link">&para;</a></h2>
 <p>CMake Install 部署桌面程式、執行依賴以及 <code>config/</code> 和 <code>avwiki/</code>，不附帶開發資料或生成便攜標記。
 Windows 下構建後會使用 <code>windeployqt</code> 部署開發執行所需的 Qt 檔案；<code>cmake --install</code> 還會收集

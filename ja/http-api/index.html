@@ -1349,7 +1349,7 @@
 
 
 <h1 id="darkeye-http">DarkEyeはHTTPインターフェースを集める<a class="headerlink" href="#darkeye-http" title="Permanent link">&para;</a></h1>
-<p>DarkEyeのデスクトップ端は <code>http://127.0.0.1:56789</code>でブラウザ拡張と本機ツールからの要求を受けます.DarkEyeがクレイプを開始すると,<code>http://127.0.0.1:56790</code>上のMosaic Bridgeをデフォルトに呼び出す (<code>jav-server</code>).</p>
+<p>DarkEye デスクトップアプリは <code>http://127.0.0.1:56789</code> でブラウザ拡張機能やローカルツールからのリクエストを受け付けます。情報収集を開始すると、既定で <code>http://127.0.0.1:56790</code> の Mosaic Bridgeを呼び出します。</p>
 <h2 id="darkeye">DarkEyeのインターフェース<a class="headerlink" href="#darkeye" title="Permanent link">&para;</a></h2>
 <p>POSTは <code>Content-Type: application/json</code>を使用するよう要求し,リクエストボディは最大 1 MiBの JSON オブジェクトである.</p>
 <table>
@@ -1511,6 +1511,11 @@ Content-Type: application/json
 <td>参数なし.成功応答は含有 <code>ok: true</code> 日本語名詞組 <code>names</code>。</td>
 </tr>
 <tr>
+<td><code>POST /api/v1/image-dimensions</code></td>
+<td><code>Crawler/CoverFetchApiUrl</code> のパス末尾に <code>-dimensions</code> を追加</td>
+<td>画像ダウンロード API と同じ <code>url</code> を受け取ります。成功時はピクセル単位の寸法のみを <code>{"success":true,"width":2184,"height":1468}</code> の形式で返します。</td>
+</tr>
+<tr>
 <td><code>POST /api/v1/image</code></td>
 <td><code>Crawler/CoverFetchApiUrl</code></td>
 <td>JSONのリクエストボディは <code>{"url":"https://example.com/cover.jpg"}</code>・成功反応は含有 <code>success: true</code> ベース64でコードされている <code>image</code>ダークアイは画像をJPEGとして保存します</td>
@@ -1518,6 +1523,7 @@ Content-Type: application/json
 </tbody>
 </table>
 <p>作品,女優,熱門リストのインターフェースはHTTP <code>200</code>で<code>ok: false</code>と<code>error</code>に戻る可能性があります. モザイックブリッジが拡張されていない場合,これらの3つのタイプが<code>503</code>に戻るよう要求し,結果が超タイムで<code>504</code>に戻るよう要求します。有効な画像要求はダウンロード失敗時に<code>success: false</code>返却とエラーメッセージです.</p>
+<p>寸法取得 API は SSE で <code>fetch_image_dimensions</code> を送信します。拡張機能は画像の先頭から最大 256 KiB を読み、<code>POST /api/v1/image-dimensions-result</code> に結果を返します。寸法を取得できない場合は <code>success: false</code> と <code>message</code> を返します。拡張機能が未接続の場合は <code>503</code>、タイムアウト時は <code>504</code> です。カバーの自動選択では、寸法を取得できない候補を除外します。</p>
 <h3 id="_6">要求と応答例<a class="headerlink" href="#_6" title="Permanent link">&para;</a></h3>
 <h4 id="_7">作品を爬行する<a class="headerlink" href="#_7" title="Permanent link">&para;</a></h4>
 <p>応答中の<code>data</code>例では,部分作品のフィールドのみを列挙します。</p>

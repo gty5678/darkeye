@@ -907,6 +907,28 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#public-database" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        공용 데이터베이스 public/public.db（스키마 버전 3）
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#private-database" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        개인 데이터베이스 private/private.db（스키마 버전 2）
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#_4" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -919,6 +941,34 @@
         
       </ul>
     </nav>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#backup-restore" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        백업 및 복원
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="백업 및 복원">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#webdav-backup" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        WebDAV 백업
+      
+    </span>
+  </a>
   
 </li>
         
@@ -943,28 +993,6 @@
     <span class="md-ellipsis">
       
         파일 및 웹 액세스
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#out-of-scope" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        안전하지 않은 목표 및 제한 (Out of Scope)
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#reporting-a-vulnerability" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        보안 문제를 보고하는 것 (reporting a vulnerability)
       
     </span>
   </a>
@@ -1155,6 +1183,28 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#public-database" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        공용 데이터베이스 public/public.db（스키마 버전 3）
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#private-database" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        개인 데이터베이스 private/private.db（스키마 버전 2）
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#_4" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1167,6 +1217,34 @@
         
       </ul>
     </nav>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#backup-restore" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        백업 및 복원
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="백업 및 복원">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#webdav-backup" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        WebDAV 백업
+      
+    </span>
+  </a>
   
 </li>
         
@@ -1191,28 +1269,6 @@
     <span class="md-ellipsis">
       
         파일 및 웹 액세스
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#out-of-scope" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        안전하지 않은 목표 및 제한 (Out of Scope)
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#reporting-a-vulnerability" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        보안 문제를 보고하는 것 (reporting a vulnerability)
       
     </span>
   </a>
@@ -1320,35 +1376,201 @@
 <p>기본 디렉터리 구조는 다음과 같습니다. 일부 파일은 해당 기능을 사용하여 생성되며 데이터베이스, 이미지 및 백업 위치도 경로 구성으로 개별적으로 수정할 수 있습니다:</p>
 <pre><code class="language-text">&lt;数据目录&gt;/
 ├── public/
-│   ├── public.db                  # 公共 SQLite 数据库
-│   ├── workcovers/                # 作品封面
-│   ├── fanart/                    # 作品剧照
-│   ├── actressimages/             # 女优图片
-│   ├── actorimages/               # 男优图片
-│   └── public_backup/             # 公共库备份
+│   ├── public.db                  # 공용 SQLite 데이터베이스
+│   ├── workcovers/                # 작품 표지
+│   ├── fanart/                    # 작품 스틸컷
+│   ├── actressimages/             # 여배우 이미지
+│   ├── actorimages/               # 남배우 이미지
+│   └── public_backup/             # 공용 데이터베이스 백업
 ├── private/
-│   ├── private.db                 # 私有 SQLite 数据库
-│   └── private_backup/            # 私有库备份
-├── settings.ini                   # 用户设置及路径配置
-├── shortcuts.json                 # 自定义快捷键
-├── crawler_nav_buttons.json       # 作品外链配置
-├── actress_nav_buttons.json       # 女优外链配置
-├── add_work_workspace_layout.json # 添加作品工作区布局
-├── logs/darkeye.log               # 运行日志
-├── cache/                        # 图片、图谱、翻译等缓存
-└── temp/                         # 临时文件
+│   ├── private.db                 # 개인 SQLite 데이터베이스
+│   └── private_backup/            # 개인 데이터베이스 백업
+├── settings.ini                   # 사용자 설정 및 경로 설정
+├── shortcuts.json                 # 사용자 지정 단축키
+├── crawler_nav_buttons.json       # 작품 외부 링크 설정
+├── actress_nav_buttons.json       # 여배우 외부 링크 설정
+├── actor_nav_buttons.json         # 남배우 외부 링크 설정
+├── add_work_workspace_layout.json # 작품 추가 작업 공간 레이아웃
+├── tag_management_workspace_layout.json # 태그 관리 작업 공간 레이아웃
+├── logs/darkeye.log               # 실행 로그
+├── cache/                        # 이미지·관계 그래프·번역 캐시
+└── temp/                         # 임시 파일
 </code></pre>
 <ul>
 <li><strong>구조화된 데이터</strong>는 로컬 SQLite 파일에 저장됩니다. <code>public.db</code>에는 작품과 인물의 메타데이터가, <code>private.db</code>에는 컬렉션과 개인 활동 기록 등이 들어 있습니다. 공개 데이터베이스는 데이터 분류를 뜻하며 외부에 게시되거나 업로드되지 않습니다.</li>
 <li><strong>표지, 스틸컷, 인물 이미지</strong>는 이미지 디렉터리에 개별 파일로 저장됩니다. 데이터베이스에는 관련 레코드가 들어 있습니다. <code>.db</code> 파일만 복사하면 이미지는 포함되지 않습니다.</li>
-<li><strong>설정과 화면 구성</strong>은 각각 INI와 JSON 파일로 저장됩니다.</li>
+<li><strong>설정과 화면 구성</strong>은 각각 INI와 JSON 파일로 저장됩니다. 번역 API 키를 설정하면 <code>settings.ini</code>의 <code>Translation</code> 섹션 안에 있는 <code>ApiKey</code>에 저장됩니다.</li>
 <li><strong>개인 데이터베이스는 암호화되지 않습니다.</strong> 일반 SQLite를 사용하며 INI, JSON, 이미지, 로그도 일반 로컬 파일입니다. WebDAV 암호는 운영 체제의 자격 증명 저장소에 보관됩니다. 포터블 데이터를 다른 기기로 옮긴 뒤에는 암호를 다시 입력해야 할 수 있습니다.</li>
 </ul>
+<h4 id="public-database">공용 데이터베이스 <code>public/public.db</code>（스키마 버전 3）<a class="headerlink" href="#public-database" title="Permanent link">&para;</a></h4>
+<table>
+<thead>
+<tr>
+<th>테이블</th>
+<th>저장 내용</th>
+<th>필드</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>work</code></td>
+<td>작품 메타데이터. <code>serial_number</code>는 고유 품번이고 <code>is_deleted</code>는 소프트 삭제 표시</td>
+<td><code>work_id</code>, <code>serial_number</code>, <code>director</code>, <code>runtime</code>, <code>notes</code>, <code>release_date</code>, <code>image_url</code>, <code>video_url</code>, <code>cn_title</code>, <code>jp_title</code>, <code>cn_story</code>, <code>jp_story</code>, <code>maker_id</code>, <code>label_id</code>, <code>series_id</code>, <code>create_time</code>, <code>update_time</code>, <code>is_deleted</code>, <code>javtxt_id</code>, <code>on_dan</code>, <code>zh_tw_title</code>, <code>zh_tw_story</code>, <code>ko_title</code>, <code>ko_story</code>, <code>image2_url</code>, <code>fanza_video_id</code>, <code>fanza_dvd_id</code>, <code>duga_id</code>, <code>mgs_id</code></td>
+</tr>
+<tr>
+<td><code>work_cover_source</code></td>
+<td>표지 출처 URL. <code>work_id</code>와 <code>url</code>을 복합 기본 키로 사용</td>
+<td><code>work_id</code>, <code>url</code></td>
+</tr>
+<tr>
+<td><code>work_fanart</code></td>
+<td>스틸컷의 출처 URL, 로컬 파일명, 표시 순서. 스틸컷마다 한 레코드</td>
+<td><code>fanart_id</code>, <code>work_id</code>, <code>position</code>, <code>url</code>, <code>local_file</code></td>
+</tr>
+<tr>
+<td><code>actor</code></td>
+<td>남배우 프로필, 메모, 프로필 이미지</td>
+<td><code>actor_id</code>, <code>birthday</code>, <code>height</code>, <code>handsome</code>, <code>fat</code>, <code>notes</code>, <code>need_update</code>, <code>create_time</code>, <code>image_url</code>, <code>avatar_locked</code></td>
+</tr>
+<tr>
+<td><code>actor_name</code></td>
+<td>남배우의 대표 이름, 활동명, 다국어 표기</td>
+<td><code>actor_name_id</code>, <code>actor_id</code>, <code>name_type</code>, <code>cn</code>, <code>jp</code>, <code>en</code>, <code>kana</code>, <code>zh_tw</code>, <code>ko</code></td>
+</tr>
+<tr>
+<td><code>actress</code></td>
+<td>여배우 프로필, 메모, 이미지, 출처 URL</td>
+<td><code>actress_id</code>, <code>birthday</code>, <code>height</code>, <code>bust</code>, <code>waist</code>, <code>hip</code>, <code>cup</code>, <code>debut_date</code>, <code>notes</code>, <code>need_update</code>, <code>create_time</code>, <code>update_time</code>, <code>image_urlA</code>, <code>image_urlB</code>, <code>minnano_url</code>, <code>birthplace</code>, <code>avatar_locked</code></td>
+</tr>
+<tr>
+<td><code>actress_name</code></td>
+<td>여배우의 대표 이름, 활동명, 다국어 표기. 이름 리디렉션 지원</td>
+<td><code>actress_name_id</code>, <code>actress_id</code>, <code>name_type</code>, <code>cn</code>, <code>jp</code>, <code>en</code>, <code>kana</code>, <code>redirect_actress_name_id</code>, <code>zh_tw</code>, <code>ko</code></td>
+</tr>
+<tr>
+<td><code>maker</code></td>
+<td>제작사 이름, 별칭, 설명, 로고 URL</td>
+<td><code>maker_id</code>, <code>jp_name</code>, <code>aliases</code>, <code>detail</code>, <code>logo_url</code></td>
+</tr>
+<tr>
+<td><code>label</code></td>
+<td>레이블 이름, 별칭, 설명</td>
+<td><code>label_id</code>, <code>jp_name</code>, <code>aliases</code>, <code>detail</code></td>
+</tr>
+<tr>
+<td><code>series</code></td>
+<td>시리즈 이름, 별칭, 설명, 관련 시리즈 ID</td>
+<td><code>series_id</code>, <code>cn_name</code>, <code>jp_name</code>, <code>aliases</code>, <code>detail</code>, <code>related_series</code></td>
+</tr>
+<tr>
+<td><code>prefix_maker_relation</code></td>
+<td>품번 접두사와 제작사의 매핑</td>
+<td><code>prefix_maker_relation_id</code>, <code>prefix</code>, <code>maker_id</code></td>
+</tr>
+<tr>
+<td><code>tag</code></td>
+<td>태그, 유형, 색상, 언어, 설명, 리디렉션</td>
+<td><code>tag_id</code>, <code>tag_name</code>, <code>tag_type_id</code>, <code>color</code>, <code>redirect_tag_id</code>, <code>detail</code>, <code>name_language</code></td>
+</tr>
+<tr>
+<td><code>tag_type</code></td>
+<td>태그 분류, 정렬 순서, 다국어 이름</td>
+<td><code>tag_type_id</code>, <code>tag_type_name</code>, <code>tag_order</code>, <code>name_ja</code>, <code>name_zh_tw</code>, <code>name_ko</code></td>
+</tr>
+<tr>
+<td><code>work_actor_relation</code></td>
+<td>작품과 남배우의 다대다 관계</td>
+<td><code>work_actor_relation_id</code>, <code>work_id</code>, <code>actor_id</code></td>
+</tr>
+<tr>
+<td><code>work_actress_relation</code></td>
+<td>작품과 여배우의 다대다 관계 및 작품 내 배역 속성</td>
+<td><code>work_actress_relation_id</code>, <code>work_id</code>, <code>actress_id</code>, <code>job</code>, <code>age</code>, <code>married</code>, <code>state</code></td>
+</tr>
+<tr>
+<td><code>work_tag_relation</code></td>
+<td>작품과 태그의 다대다 관계. 작품과 태그 조합은 고유함</td>
+<td><code>work_tag_id</code>, <code>work_id</code>, <code>tag_id</code></td>
+</tr>
+<tr>
+<td><code>db_version</code></td>
+<td>공용 데이터베이스의 스키마 버전과 마이그레이션 이력</td>
+<td><code>id</code>, <code>version</code>, <code>applied_at</code>, <code>description</code></td>
+</tr>
+</tbody>
+</table>
+<p>작품마다 제작사, 레이블, 시리즈를 각각 하나씩 연결할 수 있으며 출연자, 태그, 표지 출처는 여러 개 연결할 수 있습니다. 배우의 이름 레코드는 <code>actor_id</code> 또는 <code>actress_id</code>로 해당 인물과 연결됩니다. <code>redirect_actress_name_id</code>와 <code>redirect_tag_id</code>는 각각 같은 테이블의 다른 레코드를 참조합니다. <code>work_fanart</code>는 <code>work_id</code>로 작품에 연결되며 <code>local_file</code>에는 스틸컷 디렉터리 안의 파일명이 저장됩니다.</p>
+<h4 id="private-database">개인 데이터베이스 <code>private/private.db</code>（스키마 버전 2）<a class="headerlink" href="#private-database" title="Permanent link">&para;</a></h4>
+<table>
+<thead>
+<tr>
+<th>테이블</th>
+<th>저장 내용</th>
+<th>필드</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>favorite_work</code></td>
+<td>즐겨찾는 작품, 관계 복원에 쓰는 품번, 추가 시각</td>
+<td><code>favorite_work_id</code>, <code>work_id</code>, <code>serial_number</code>, <code>added_time</code></td>
+</tr>
+<tr>
+<td><code>favorite_actress</code></td>
+<td>즐겨찾는 여배우, 관계 복원에 쓰는 일본어 이름, 추가 시각</td>
+<td><code>favorite_actress_id</code>, <code>actress_id</code>, <code>jp_name</code>, <code>added_time</code></td>
+</tr>
+<tr>
+<td><code>love_making</code></td>
+<td>성관계 기록. 발생 시각, 평점, 메모 포함</td>
+<td><code>love_making_id</code>, <code>event_time</code>, <code>rating</code>, <code>comment</code>, <code>create_time</code>, <code>update_time</code></td>
+</tr>
+<tr>
+<td><code>masturbation</code></td>
+<td>자위 기록. 선택 사항인 연결 작품과 시작 시각, 도구, 평점, 메모 포함</td>
+<td><code>masturbation_id</code>, <code>work_id</code>, <code>serial_number</code>, <code>start_time</code>, <code>tool_name</code>, <code>rating</code>, <code>comment</code>, <code>create_time</code>, <code>update_time</code></td>
+</tr>
+<tr>
+<td><code>sexual_arousal</code></td>
+<td>아침 발기 기록. 발생 시각과 메모 포함</td>
+<td><code>sexual_arousal_id</code>, <code>arousal_time</code>, <code>comment</code>, <code>create_time</code>, <code>update_time</code></td>
+</tr>
+</tbody>
+</table>
+<p>데이터베이스 간 관계는 앱에서 관리합니다. <code>favorite_work.work_id</code>와 <code>masturbation.work_id</code>는 공용 데이터베이스의 <code>work.work_id</code>에, <code>favorite_actress.actress_id</code>는 <code>actress.actress_id</code>에 대응합니다. 공용 데이터베이스를 교체한 뒤에는 개인 데이터베이스에 저장한 품번을 <code>work.serial_number</code>와, 일본어 이름을 <code>actress_name.jp</code>와 대조하여 관계를 복원할 수 있습니다. 생성 및 마이그레이션의 시작점은 <a href="../SCHEMA/">데이터베이스 개요</a>를 참고하세요.</p>
 <h4 id="_4">이전 데이터 마이그레이션 및 백업<a class="headerlink" href="#_4" title="Permanent link">&para;</a></h4>
 <p>1.1.2에서 1.2.4로 업그레이드 할 때 이전 프로그램을 종료하고 이전 프로그램을 백업하십시오 <code>&lt;程序目录&gt;/data/</code>그리고 그것을<strong>전체 복사</strong>새로운 데이터 카테고리를 사용할 준비가 되어 있습니다. <code>&lt;数据目录&gt;/public/public.db</code>한 층을 넘지 마세요. <code>data/data/</code>◆ 휴대용 버전으로 위 표에 복제 <code>DarkEye/data/</code>; 표준 모드는 설정에서 실제 카테고리를 확인하고, 프로그램을 종료한 후 마이그레이션할 수 있다. 이미 존재하는 데이터 카테고리는 직접 혼합되지 않고 백업되어야 한다.</p>
 <p>오래된 <code>settings.ini</code> 로드 구성은 시작 시 새로운로 변환됩니다 <code>Paths/Version=2</code> 규칙: 원래 <code>data/</code> 전면이 제거되고 새로운 상대방 경로는 데이터 카테고리로 뿌리 내리고 절대적인 경로는 변하지 않습니다. 다른 오래된 사용자 정의 상대방 경로는 프로그램 카테고리를 기반으로 하는 절대적인 경로로 전환됩니다.<strong>이 단계는 외부 파일을 이동하지 않고 구성만 조정하는 것입니다.</strong>따라서 이전 카테고리에서 이동하기 전에 사용자 정의 경로를 확인해야 한다. 데이터베이스 호환성은 특정 버전으로 설정되어 있으며, 복귀 절차 이전에 백업되어야 합니다.</p>
-<p>전체 백업을 하려면 앱을 종료한 뒤 데이터 디렉터리 전체와 경로 설정에서 지정한 외부 데이터베이스 및 이미지 디렉터리를 복사합니다. SQLite는 WAL 모드를 사용합니다. 쓰기 작업 중에는 <code>.db-wal</code>과 <code>.db-shm</code>이 존재할 수 있으므로 기본 <code>.db</code> 파일만 복사하지 마세요. <strong>설정 → 데이터베이스</strong>에서 스냅샷을 만들 수도 있습니다. 간소화된 백업에는 이미지와 일부 설정이 포함되지 않습니다.</p>
+<p>이전하기 전에 앱을 종료합니다. SQLite가 쓰는 동안 <code>.db-wal</code>과 <code>.db-shm</code>이 생길 수 있으므로 실행 중에는 앱의 백업 기능을 사용합니다. <a href="#backup-restore">백업 및 복원</a>을 참조하세요.</p>
 <p>휴대용 버전 업그레이드 중 유지 <code>data/</code> 그리고 이미 <code>portable.ini</code>프로그램 부분만 대체할 수 있으며, 동일한 데이터 세트를 동시에 사용할 수 있는 여러 버전을 실행하지 마십시오.<a href="../cross-platform-packaging/">양 플랫폼 컴파일 및 패키징</a>。</p>
+<h2 id="backup-restore">백업 및 복원<a class="headerlink" href="#backup-restore" title="Permanent link">&para;</a></h2>
+<p>설정의 데이터베이스 페이지에서 백업 범위를 선택합니다.</p>
+<table>
+<thead>
+<tr>
+<th>유형</th>
+<th>내용 및 복원 방법</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>공개 데이터베이스 전체 백업</td>
+<td>공개 DB와 표지, 스틸컷, 인물 이미지를 저장합니다. 전체 복원 시 스냅샷의 <code>meta.json</code>을 선택합니다</td>
+</tr>
+<tr>
+<td>공개 데이터베이스 간편 백업</td>
+<td>공개 DB만 저장합니다. 간편 복원 시 백업의 <code>.db</code> 파일을 선택합니다</td>
+</tr>
+<tr>
+<td>비공개 데이터베이스 백업</td>
+<td>비공개 DB만 저장합니다. 복원 시 백업의 <code>.db</code> 파일을 선택합니다</td>
+</tr>
+</tbody>
+</table>
+<p>전체 데이터를 이전하려면 앱을 종료하고 데이터 디렉터리를 복사합니다. 설정에서 외부 경로를 지정한 DB와 이미지도 별도로 백업합니다. 앱이 실행 중일 때는 SQLite의 WAL 등 부속 파일이 있을 수 있으므로 앱의 백업 기능을 사용하세요. 공개 DB를 교체한 후 즐겨찾기 연결 등이 달라지면 공개 DB와 비공개 DB 사이의 연결을 재구성할 수 있습니다.</p>
+<h3 id="webdav-backup">WebDAV 백업<a class="headerlink" href="#webdav-backup" title="Permanent link">&para;</a></h3>
+<p>같은 설정 페이지에서 WebDAV를 켜고 <code>Profile</code>, <code>Base URL</code>, <code>Remote Root</code>를 입력합니다. 자격 증명을 저장한 뒤 연결을 테스트합니다. 백업 후 자동 업로드를 켜거나 최근 로컬 백업을 수동으로 업로드할 수 있습니다. 원격 백업을 조회할 수 있으며, 클라우드에서 복원하면 현재 공개 DB를 덮어씁니다.</p>
+<p>자격 증명은 Windows 자격 증명 관리자 또는 macOS 키체인에 저장됩니다. 키체인은 접근 권한을 요청할 수 있습니다. 데이터 디렉터리를 복사하거나 기기를 바꾼 뒤 대상 시스템에 자격 증명이 없으면 다시 저장하세요.</p>
 <h2 id="data-privacy">데이터 &amp; 프라이버시)<a class="headerlink" href="#data-privacy" title="Permanent link">&para;</a></h2>
 <ul>
 <li>DarkEye는 기본적으로 로컬로 운영되며 데이터베이스 내용이나 커버 사진과 같은 데이터를 개발자 통제된 서버에 적극적으로 업로드하지 않습니다.</li>
@@ -1363,32 +1585,8 @@
 <li>이 프로그램은 다음과 같은 유형의 지역 리소스를 읽습니다:</li>
 <li><code>public/</code> 및 <code>private/</code>의 데이터 파일과 이미지, 그리고 로드 구성에 의해 지정된 외부 위치가 현재 데이터 카테고리 아래;</li>
 <li>프로파일 및 캐시 카테고리 (<code>settings.ini</code>, 로그 파일 등)</li>
-<li>DarkEye는 데이터를 수집해야 할 경우 현지 FastAPI 인터페이스를 통해 브라우저 플러그인과 통신하고 외부 웹사이트를 방문할 수 있습니다.</li>
-<li>이러한 접근은 동영상 메타 데이터를 채취하는 데만 사용됩니다.</li>
-<li>귀하의 네트워크 환경과 에이전트 구성이 현지 법령 및 사이트 사용 규정을 준수하는지 확인하십시오.</li>
+<li>데스크톱 앱은 Qt HTTP Server로 브라우저 확장 프로그램의 수집 요청을 받으며 기본 주소는 <code>127.0.0.1:56789</code>입니다. 외부 수집 브리지의 기본 주소는 <code>127.0.0.1:56790</code>입니다. <a href="../http-api/">수집 HTTP API</a>를 참조하세요.</li>
 </ul>
-<h2 id="out-of-scope">안전하지 않은 목표 및 제한 (Out of Scope)<a class="headerlink" href="#out-of-scope" title="Permanent link">&para;</a></h2>
-<p>이 프로젝트의 보안 취약점은 다음과 같은 경우로 간주되지 않습니다.</p>
-<ul>
-<li>사용자가 관리자/root 권한으로 운영하는 프로그램으로 인한 시스템 파괴;</li>
-<li>사용자가 소스 코드를 수정하거나 사용자 정의 스크립트/플러그인을 작성하여 도입한任意 코드 실행 위험성;</li>
-<li>사용자가 직접 다운로드한 악성 데이터 파일 (나위치 데이터, 이미지 등이 포함된)</li>
-<li>제3자는 백과사전 자체에 의존하는 보안 문제들을 직접 해당 프로젝트에 보고하도록 요청합니다.</li>
-</ul>
-<h2 id="reporting-a-vulnerability">보안 문제를 보고하는 것 (reporting a vulnerability)<a class="headerlink" href="#reporting-a-vulnerability" title="Permanent link">&para;</a></h2>
-<p>만약 DarkEye가 잠재적인 보안 문제라고 생각한다면, **은 공개된 이슈에서 **에 대한 자세한 내용을 직접 공개하지 마십시오.</p>
-<p>이 사이트는 아래와 같이 개인 연락처를 제공 할 수 있습니다.</p>
-<ul>
-<li>이메일: <code>security@example.com</code>(예시 주소)</li>
-</ul>
-<p>이 보고서에는 다음과 같은 내용을 포함하도록 노력하십시오.</p>
-<ul>
-<li>DarkEye 버전과 함께 사용된 운영체제;</li>
-<li>복제 단계 (최우수 최소한의 복제 사용 사례를 포함하는 것이 좋습니다);</li>
-<li>예상과 실제 행위;</li>
-<li>가능한 경우 PoC (Proof of Concept) 코드 또는 스크립트를 제공하십시오.</li>
-</ul>
-<p>우리는 합리적인 시간 내에 답변하고 문제를 평가하고, 필요한 경우 수정된 버전을 공개하고, 귀하의 허락을 받아 변경된 일기를 통해 감사의 말씀을 드리겠습니다.</p>
 
 
 

@@ -1349,7 +1349,7 @@
 
 
 <h1 id="darkeye-http">DarkEye 採集 HTTP 介面<a class="headerlink" href="#darkeye-http" title="Permanent link">&para;</a></h1>
-<p>DarkEye 桌面端在 <code>http://127.0.0.1:56789</code> 接收瀏覽器擴充套件和本機工具的請求。DarkEye 發起爬取時，預設呼叫 <code>http://127.0.0.1:56790</code> 上的 Mosaic Bridge（<code>jav-server</code>）。</p>
+<p>DarkEye 桌面程式在 <code>http://127.0.0.1:56789</code> 接收瀏覽器擴充功能與本機工具的請求。DarkEye 發起擷取時，預設呼叫 <code>http://127.0.0.1:56790</code> 上的 Mosaic Bridge。</p>
 <h2 id="darkeye">DarkEye 提供的介面<a class="headerlink" href="#darkeye" title="Permanent link">&para;</a></h2>
 <p>POST 請求使用 <code>Content-Type: application/json</code>，請求體為 JSON 物件，最大 1 MiB。</p>
 <table>
@@ -1511,6 +1511,11 @@ Content-Type: application/json
 <td>無引數。成功響應包含 <code>ok: true</code> 和日文名陣列 <code>names</code>。</td>
 </tr>
 <tr>
+<td><code>POST /api/v1/image-dimensions</code></td>
+<td>在 <code>Crawler/CoverFetchApiUrl</code> 的路徑末尾加上 <code>-dimensions</code></td>
+<td>接收與圖片下載介面相同的 <code>url</code>。成功時回傳 <code>{"success":true,"width":2184,"height":1468}</code>，只包含像素尺寸。</td>
+</tr>
+<tr>
 <td><code>POST /api/v1/image</code></td>
 <td><code>Crawler/CoverFetchApiUrl</code></td>
 <td>JSON 請求體為 <code>{"url":"https://example.com/cover.jpg"}</code>。成功響應包含 <code>success: true</code> 和 Base64 編碼的 <code>image</code>，DarkEye 將圖片儲存為 JPEG。</td>
@@ -1518,6 +1523,7 @@ Content-Type: application/json
 </tbody>
 </table>
 <p>作品、女優和熱門榜單介面可能在 HTTP <code>200</code> 時返回 <code>ok: false</code> 和 <code>error</code>。Mosaic Bridge 未連上擴充套件時，這三類請求返回 <code>503</code>，等待結果超時時返回 <code>504</code>。有效圖片請求在下載失敗時返回 <code>success: false</code> 和錯誤訊息。</p>
+<p>尺寸介面透過 SSE 傳送 <code>fetch_image_dimensions</code>，擴充功能最多讀取圖片開頭的 256 KiB，並透過 <code>POST /api/v1/image-dimensions-result</code> 回傳結果。探測失敗時回傳 <code>success: false</code> 和 <code>message</code>。擴充功能未連線時回傳 <code>503</code>，逾時時回傳 <code>504</code>。自動選擇封面時會略過無法探測尺寸的候選圖片。</p>
 <h3 id="_6">請求與響應示例<a class="headerlink" href="#_6" title="Permanent link">&para;</a></h3>
 <h4 id="_7">爬取作品<a class="headerlink" href="#_7" title="Permanent link">&para;</a></h4>
 <p>響應中的 <code>data</code> 示例只列出部分作品欄位。</p>

@@ -949,6 +949,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#workspace-routing" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ワークスペースのルーティングとライフサイクル
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#_7" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1131,6 +1142,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#workspace-routing" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ワークスペースのルーティングとライフサイクル
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#_7" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1159,9 +1181,6 @@
 
 
 <h1 id="darkeye-c">DarkEye C++ 架構<a class="headerlink" href="#darkeye-c" title="Permanent link">&para;</a></h1>
-<blockquote>
-<p>本文では,リポジトリの現在のC++/Qt実装について説明します。Python版ディレクトリ,実行時間,および結合層はこのプロジェクトの架構に含まれていません.</p>
-</blockquote>
 <h2 id="_1">テクノロジーの ⁇<a class="headerlink" href="#_1" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -1266,8 +1285,8 @@
 <td><code>ForceDirectPage</code>作品/人物関連閲覧</td>
 </tr>
 <tr>
-<td>DVD 閲覧 脚本</td>
-<td>作品の詳細や脚本を閲覧する</td>
+<td>DVD・場面写真</td>
+<td>DVD 棚、作品の詳細、場面写真のプレビューダイアログ。</td>
 </tr>
 <tr>
 <td>任務を集める</td>
@@ -1288,20 +1307,19 @@
 LocalApiServer ── Qt 信号 ──► MainWindow / CrawlerScheduler
                                       │
                                       ▼
-                       CollectorClient（可选，127.0.0.1:56790）
+                       CollectorClient（オプション、127.0.0.1:56790）
                                       │ JSON
                                       ▼
                        CrawlerPersistenceService ──► SQLite 与图片资源
 </code></pre>
 <p><code>LocalApiServer</code>は,現地で重点チェックを行い,提交・拡張通知を収集します。 <code>CrawlerScheduler</code>は排列,停止,キャンセルおよび実行結果を処理する責任があります.
-<code>CollectorClient</code>は,自律的に動作する Mosaic Bridge (<code>jav-server</code>) を使用し,外部情報補充器を配置して呼び出す.
+<code>CollectorClient</code> は設定に従って外部の情報補完サービスを呼び出します。既定では独立して動作する Mosaic Bridge を使用します。Mosaic のソースは <code>apps/mosaic</code> にあり、リリース時に個別にビルドした実行ファイルを DarkEye に同梱します。
 参数,応答,ポートを表示する<a href="../http-api/">HTTP インターフェースを収集する</a>。</p>
 <p><code>DatabaseManager</code>が管理するデータベースは,公有および私有接続である. 作品,人物,統計,引用及び私有データをカバーする領域のリポジトリである.
 データベースモジュールは,トランザクション,アーキテクチャスクリプト,快照,メンテナンス,CSVとWebDAVのバックアップサービスを同時に提供します。
-<code>settings::Paths</code>解析は,実行可能なプログラムディレクトリに対してデフォルトでします。</p>
+<code>settings::Paths</code> が解決します。標準モードは OS のユーザーデータディレクトリ、ポータブルモードは <code>portable.ini</code> を使います。<a href="../security/">データの保存先</a>を参照してください。 <a href="../SCHEMA/">データベースの概要</a>を参照してください。</p>
 <h3 id="_5">データ アクセスモデル<a class="headerlink" href="#_5" title="Permanent link">&para;</a></h3>
-<p>C++版は ** Qt SQL + Repository + Service Layer + Short Transaction **をデータアクセスモデルとして使用する.
-Python版を使用しない全局串行データベースタスク列をビジネスアーキテクチャとして使用します。</p>
+<p>C++ 版は Qt SQL、Repository、サービス層、短いトランザクションを使います。</p>
 <ul>
 <li>** Repository ** 作品,人物,引用,個人データなどの領域を封筒に問及し書き込み;ページと会話ボックスは優先的に呼び出しされます
   領域インターフェース,新設されていない事業向け裸 SQLまたは通用データベース補助関数.</li>
@@ -1326,6 +1344,84 @@ Python版を使用しない全局串行データベースタスク列をビジ�
 </ul>
 <p><code>GraphViewWidget</code>は <code>GraphManager</code>と <code>GraphViewSession</code>のデータを受信し,全図,中央ノード周辺域を表示します。
 集合は, <code>msdfgen</code>と FreeTypeを用い文字集を作成し,Qtのグラフが動作するときに必要な DLLを部署します。</p>
+<h2 id="workspace-routing">ワークスペースのルーティングとライフサイクル<a class="headerlink" href="#workspace-routing" title="Permanent link">&para;</a></h2>
+<p><code>MainWindow</code> は MyADS の <code>WorkspaceWidget</code> を使います。</p>
+<p><code>MainWindow::ensurePage</code>はQPointerをルーティングでキャッシュする; <code>navigateTo</code>は,ページをアクティビティウィンドウに挿入するか,位置付けが既にある内容にします。
+ロード形式の例:</p>
+<table>
+<thead>
+<tr>
+<th>経路</th>
+<th>ページ</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>home / mutiwork / shelf</td>
+<td>作品展示室,平面閲覧,DVD閲覧</td>
+</tr>
+<tr>
+<td>actress / actor</td>
+<td>女優と男優</td>
+</tr>
+<tr>
+<td>chart</td>
+<td>統計表</td>
+</tr>
+<tr>
+<td>library_overview / top_actresses / record_heatmap</td>
+<td>キューバ人概要,好きな女優,個人記録の熱意図,それぞれ独立して開通・停留できる</td>
+</tr>
+<tr>
+<td>inbox / av</td>
+<td>任務と闇界の知識庫</td>
+</tr>
+<tr>
+<td>actress_detail/ID</td>
+<td>独立女優の詳細</td>
+</tr>
+<tr>
+<td>actor_works/ID</td>
+<td>DVDで男子の作品を閲覧する</td>
+</tr>
+<tr>
+<td>work_detail/ID / work_edit/ID</td>
+<td>3D書架の定位作品/独立作品編集</td>
+</tr>
+<tr>
+<td>modify_actress/ID / modify_actor/ID</td>
+<td>独立人物編集</td>
+</tr>
+<tr>
+<td>local_graph</td>
+<td>焦点とスクリーニングで更新されたダイナミック関係図</td>
+</tr>
+<tr>
+<td>timeline / work_filters</td>
+<td>作品の時間軸と作品フィルター</td>
+</tr>
+<tr>
+<td>tag/ID</td>
+<td>タグ作品のビュー</td>
+</tr>
+<tr>
+<td>maker/ID / label/ID / series/ID / director/ENCODED_NAME</td>
+<td>DVDで作品を閲覧する</td>
+</tr>
+<tr>
+<td>search/ENCODED_QUERY</td>
+<td>完全な検索結果,サポート継続加載</td>
+</tr>
+<tr>
+<td>manage_*</td>
+<td>分断後の管理機能</td>
+</tr>
+</tbody>
+</table>
+<p>PaneWidget::ContentClosedは,実際に成功して終了した後で発送され, WorkspaceWidgetを通じて転送されます.
+メインウィンドウはすぐにキャッシュを削除し,deleteLaterを実行する前にページを再開して再利用することを避ける.
+移動,分幕,配置回復はこのオフシグナルを発さない.</p>
+<p>保存して,エンティティ ID を復元し,編集者が提出していない表を保存しない.リストのスクリーニング状態は,開いたページの例に留まり;再起動すると,リストがデフォルトスクリーニングを再ロードします。</p>
 <h2 id="_7">国境を公開する<a class="headerlink" href="#_7" title="Permanent link">&para;</a></h2>
 <p>CMake Installは,デスクトッププログラム,実行依存性,および<code>config/</code>と<code>avwiki/</code>を展開し,開発データやポータブルマークを生成しない.
 Windowsで構築された後に使用する <code>windeployqt</code> 開発を実行するために必要なQtファイルを部署する<code>cmake --install</code> 集める

@@ -830,13 +830,41 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#_6" class="md-nav__link">
+  <a href="#native-release" class="md-nav__link">
     <span class="md-ellipsis">
       
-        原生验证工作流
+        GitHub Actions 发布
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="GitHub Actions 发布">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        仓库配置
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_7" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        触发
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -1109,13 +1137,41 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#_6" class="md-nav__link">
+  <a href="#native-release" class="md-nav__link">
     <span class="md-ellipsis">
       
-        原生验证工作流
+        GitHub Actions 发布
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="GitHub Actions 发布">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        仓库配置
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_7" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        触发
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -1248,7 +1304,7 @@ uv run python tools/build.py --config Release --test
 uv run python tools/package.py --skip-build --build-dir build/windows-msvc-release-tests
 uv run python tools/package.py --skip-build --build-dir build/macos-arm64-release-tests
 </code></pre>
-<p><code>--test</code> 会在打包前构建和运行全套测试，失败时停止打包。<code>--skip-build</code> 明确跳过构建和测试，适合在独立验证通过后使用。两者不能同时使用。</p>
+<p><code>--test</code> 会在打包前构建并运行 DarkEye 测试和 Mosaic 协议冒烟测试，失败时停止打包。<code>--skip-build</code> 复用已验证的 DarkEye 构建。两者不能同时使用。打包始终从 <code>apps/mosaic</code> 独立构建 Mosaic，并将生成的 <code>mosaic.exe</code> 或 <code>mosaic</code> 放在 DarkEye 主程序旁。</p>
 <ul>
 <li><code>--format portable|installer|both</code>：默认 both。</li>
 <li><code>--destination out/某目录/Darkeye-版本-平台-架构</code>：隔离发布暂存目录与产物。</li>
@@ -1263,12 +1319,57 @@ Darkeye-版本-macos-arm64-portable.zip
 Darkeye-版本-macos-arm64-setup.dmg
 </code></pre>
 <p>macOS 默认进行 ad-hoc 签名，适用于构建验证，不等于面向公众的 Developer ID 签名和公证。可通过 <code>--mac-sign-identity</code> 指定已在本机钥匙串准备好的 Developer ID 身份。正式发布还需对分发包进行公证和 stapling；本入口不会自动上传或公证。参见 <a href="https://developer.apple.com/documentation/xcode/packaging-mac-software-for-distribution">Apple 分发说明</a>。</p>
-<h2 id="_6">原生验证工作流<a class="headerlink" href="#_6" title="Permanent link">&para;</a></h2>
-<p><code>.github/workflows/native-release.yml</code> 提供手动触发的双平台原生构建、全套测试、双格式打包和校验文件上传。仅上传 Actions artifacts，不创建公开 Release。macOS 使用 Apple Silicon runner，Windows 使用 MSVC。</p>
-<p>工具自身的主机无关回归测试：</p>
-<pre><code class="language-sh">uv run python tools/test_packaging.py
+<h2 id="native-release">GitHub Actions 发布<a class="headerlink" href="#native-release" title="Permanent link">&para;</a></h2>
+<p><a href="https://github.com/gty5678/darkeye/blob/main/.github/workflows/native-release.yml"><code>Native Release</code></a> (<code>.github/workflows/native-release.yml</code>) 在 Windows x64 和 macOS arm64 原生环境完成构建、测试和打包。手动运行时，默认只保留 Actions artifacts。勾选 <code>publish</code> 或推送 <code>v*</code> 标签会进入正式发布流程。</p>
+<table>
+<thead>
+<tr>
+<th>产物</th>
+<th>去向</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>*-portable.7z</code> / <code>*-portable.zip</code></td>
+<td>GitHub Release <code>v&lt;项目版本&gt;</code></td>
+</tr>
+<tr>
+<td><code>*-setup.exe</code> / <code>*-setup.dmg</code></td>
+<td>同一个 GitHub Release</td>
+</tr>
+<tr>
+<td><code>*-update.tar.zst</code></td>
+<td>R2 <code>releases/&lt;文件名&gt;</code></td>
+</tr>
+<tr>
+<td><code>latest.json</code></td>
+<td>R2 <code>updates/stable/&lt;平台&gt;/latest.json</code></td>
+</tr>
+</tbody>
+</table>
+<p>平台分别为 <code>windows-x64</code> 和 <code>macos-arm64</code>，各自的清单不会覆盖对方。</p>
+<h3 id="_6">仓库配置<a class="headerlink" href="#_6" title="Permanent link">&para;</a></h3>
+<p>在 GitHub 仓库 Settings → Secrets and variables → Actions 添加：</p>
+<ul>
+<li>Secret <code>R2_ENDPOINT_URL</code>：<code>https://&lt;ACCOUNT_ID&gt;.r2.cloudflarestorage.com</code>（以 R2 控制台提供的 S3 API endpoint 为准）。</li>
+<li>Secret <code>R2_ACCESS_KEY_ID</code>：R2 S3 API Access Key ID。</li>
+<li>Secret <code>R2_SECRET_ACCESS_KEY</code>：对应的 Secret Access Key。</li>
+<li>Variable <code>R2_BUCKET</code>：目标 bucket 名称。</li>
+</ul>
+<p>R2 凭证需要目标 bucket 的对象读写权限。GitHub 使用工作流自带的 <code>GITHUB_TOKEN</code>，发布 job 已声明 <code>contents: write</code>。</p>
+<p>将 R2 bucket 通过自定义域名或已有 Worker 映射到 <code>https://darkeye.win/</code>，保持上述对象路径原样可公开访问。现有客户端读取 <code>https://darkeye.win/updates/stable/{target}/latest.json</code>，清单内下载地址为 <code>https://darkeye.win/releases/&lt;文件名&gt;</code>。上传到 R2 本身不会配置域名或 Worker。为 <code>latest.json</code> 禁用边缘缓存，避免旧缓存延迟更新。</p>
+<h3 id="_7">触发<a class="headerlink" href="#_7" title="Permanent link">&para;</a></h3>
+<ul>
+<li>手动 Run workflow：勾选 <code>publish</code> 才会对外发布；不勾选时只构建并保存 Actions artifacts。</li>
+<li>推送 <code>v*</code> 标签：自动构建并发布，标签必须与 <code>CMakeLists.txt</code> 的版本完全一致，例如 <code>v1.2.5</code>。</li>
+<li>手动发布会使用项目版本创建标签，指向本次构建的 commit。</li>
+</ul>
+<p>先校验两个平台全部文件、更新地址和 SHA256，再上传四个发行文件到 GitHub 草稿 Release。两个更新包均上传完成后，才更新各平台清单，最后公开 GitHub Release。失败时草稿保留，可重试；已经公开的同版本 Release 会被拒绝覆盖。两个平台的 R2 清单无法跨对象原子更新，部分失败时可重试工作流。</p>
+<p>本地检查下载后的 artifacts（保留 <code>Darkeye-windows-x64/</code> 和 <code>Darkeye-macos-arm64/</code> 两个子目录）：</p>
+<pre><code class="language-bash">python3 tools/publish_release.py --artifacts artifacts --dry-run
 </code></pre>
-<p>本地 Windows 通过不能替代 macOS 原生结果；必须查看对应 runner 的成功结果和下载包的干净环境运行结果后，才能标记该平台已验证。</p>
+<p>参考：<a href="https://developers.cloudflare.com/r2/examples/aws/boto3/">Cloudflare R2 boto3</a>、<a href="https://cli.github.com/manual/gh_release_create">GitHub CLI release create</a>。</p>
+<p>本地工具回归测试可运行 <code>uv run python tools/test_packaging.py</code>。发布前分别检查两个平台的原生构建和测试结果，并在干净环境启动下载的产物。</p>
 
 
 

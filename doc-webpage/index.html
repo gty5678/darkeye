@@ -1169,11 +1169,11 @@
 <tbody>
 <tr>
 <td>文档源文件</td>
-<td><code>docs/</code>，每个 <code>.md</code> 文件对应一个页面</td>
+<td><code>docs/zh/</code>、<code>docs/zh-TW/</code>、<code>docs/ja/</code>、<code>docs/ko/</code> 存放同名 Markdown 文件，共用 <code>docs/resources/</code> 中的截图；文档也随软件打包，供「帮助」标签页离线阅读。</td>
 </tr>
 <tr>
 <td>当前页面</td>
-<td><code>docs/doc-webpage.md</code></td>
+<td><code>docs/zh/doc-webpage.md</code></td>
 </tr>
 <tr>
 <td>网站名称、导航、主题配置</td>
@@ -1234,10 +1234,10 @@ uv pip install -r requirements-docs.txt
 <p>先确认当前分支与改动范围：</p>
 <pre><code class="language-bash">git branch --show-current
 git status --short
-git diff -- docs/doc-webpage.md mkdocs.yml
+git diff -- docs/zh/doc-webpage.md mkdocs.yml
 </code></pre>
 <p>以提交本页及导航修改为例：</p>
-<pre><code class="language-bash">git add docs/doc-webpage.md mkdocs.yml
+<pre><code class="language-bash">git add docs/zh/doc-webpage.md mkdocs.yml
 git commit -m &quot;docs: add documentation website guide&quot;
 git push origin HEAD
 </code></pre>
@@ -1248,8 +1248,8 @@ git push origin HEAD
 <p>GitHub 仓库的 <strong>Settings → Pages → Build and deployment → Source</strong> 应选择 <strong>Deploy from a branch</strong>，分支选择 <strong><code>gh-pages</code></strong>，目录选择 <strong><code>/ (root)</code></strong>。首次发布生成该分支后即可选择。</p>
 <p>命令成功后，等待 GitHub Pages 更新，再打开<a href="https://gty5678.github.io/darkeye/">在线文档</a>检查内容；如浏览器仍显示旧内容，可尝试强制刷新。</p>
 <h2 id="5">5. 多语言文档<a class="headerlink" href="#5" title="Permanent link">&para;</a></h2>
-<p>以简体中文 Markdown 为原稿，例如 <code>docs/usage.md</code>。中文内容更新后，可让 Codex 把相同改动同步到同目录的 <code>usage.zh-TW.md</code>、<code>usage.ja.md</code> 和 <code>usage.ko.md</code>。译文和原稿一起提交。新增页面时，也在 <code>mkdocs.yml</code> 各语言的 <code>nav_translations</code> 中补上导航标题。</p>
-<p>发布路径分别是站点根目录、<code>/zh-TW/</code>、<code>/ja/</code> 和 <code>/ko/</code>（均相对于 GitHub Pages 的 <code>/darkeye/</code>）。暂缺译文时，站点在该语言的路径下显示简体中文原稿。相对链接继续写 <code>usage.md</code> 这类原稿文件名，截图可共用 <code>assets/</code>。翻译时保留命令、代码标识符、URL 和章节锚点，方便按语言切换和从 README 直达对应章节。</p>
+<p>以 <code>docs/zh/usage.md</code> 为原稿，将改动同步到 <code>docs/zh-TW/usage.md</code>、<code>docs/ja/usage.md</code> 和 <code>docs/ko/usage.md</code>。译文和原稿一起提交。新增页面时，也在 <code>mkdocs.yml</code> 各语言的 <code>nav_translations</code> 中补上导航标题。</p>
+<p>发布路径分别是站点根目录、<code>/zh-TW/</code>、<code>/ja/</code> 和 <code>/ko/</code>（均相对于 GitHub Pages 的 <code>/darkeye/</code>）。暂缺译文时，站点在该语言的路径下显示简体中文原稿。相对链接继续写 <code>usage.md</code> 这类原稿文件名，截图可共用 <code>resources/</code>。翻译时保留命令、代码标识符、URL 和章节锚点，方便按语言切换和从 README 直达对应章节。</p>
 <h2 id="6">6. 常见问题<a class="headerlink" href="#6" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>提示找不到 <code>mkdocs</code></strong>：确认在仓库根目录执行命令，已经创建 <code>.venv</code>，并重新执行 <code>uv pip install -r requirements-docs.txt</code>。</li>

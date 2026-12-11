@@ -1,3 +1,5 @@
+#include "../support/TestWindowFocus.h"
+
 #include "ui/layouts/myads/PaneWidget.h"
 #include "ui/layouts/myads/ThemeAdapter.h"
 #include "ui/layouts/myads/WorkspaceWidget.h"
@@ -419,7 +421,7 @@ void MyAdsTest::primaryTabTitleFollowsActivePane()
     QVERIFY(right->addContent("right", "Right tab", new QLabel));
     workspace.resize(600, 300);
     workspace.show();
-    workspace.activateWindow();
+    setActiveTestWindow(workspace);
     QTRY_VERIFY(workspace.isActiveWindow());
 
     auto *leftBar = left->findChild<QTabBar *>();
@@ -1136,7 +1138,7 @@ void MyAdsTest::sidebarsToggleAndCollapseOnFocusLoss()
     auto *editor = new QLineEdit;
     QVERIFY(workspace.fillPane(left, {.contentId = "editor", .widget = editor}));
     workspace.show();
-    workspace.activateWindow();
+    setActiveTestWindow(workspace);
     QTRY_VERIFY(workspace.isActiveWindow());
 
     workspace.toggleSidebar(SidebarSide::Left);
@@ -1314,7 +1316,7 @@ void MyAdsTest::sidebarSplitsVertically()
     WorkspaceWidget workspace;
     workspace.resize(1000, 600);
     workspace.show();
-    workspace.activateWindow();
+    setActiveTestWindow(workspace);
     QTRY_VERIFY(workspace.isActiveWindow());
     workspace.toggleSidebar(side);
     auto *sidebar = workspace.sidebarPane(side);

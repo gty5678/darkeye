@@ -1,3 +1,5 @@
+#include "../support/TestWindowFocus.h"
+
 #include "ui/components/ActressWorkTimeline.h"
 #include "ui/components/AsyncImageLabel.h"
 #include "ui/components/ImageDropWidget.h"
@@ -1599,8 +1601,8 @@ void MainWindowSmokeTest::exposesAllPrimaryNavigationPages()
                                privateConnection.database(), paths);
     window.show();
     window.raise();
-    window.activateWindow();
-    QVERIFY(QTest::qWaitForWindowActive(&window));
+    setActiveTestWindow(window);
+    QVERIFY(window.isActiveWindow());
     auto *search = window.findChild<darkeye::WorkspaceSearch *>();
     auto *workspace = window.findChild<darkeye::myads::WorkspaceWidget *>(QStringLiteral("mainWorkspace"));
     QVERIFY(search);
@@ -1706,7 +1708,7 @@ void MainWindowSmokeTest::exposesAllPrimaryNavigationPages()
     QCOMPARE(settingsMenu->currentItem()->text(), QStringLiteral("外部翻译服务"));
     QTest::keyClick(settingsSearch, Qt::Key_Escape);
     QVERIFY(settingsDialog->isHidden());
-    window.activateWindow();
+    setActiveTestWindow(window);
     QTRY_VERIFY(window.isActiveWindow());
     QCOMPARE(currentWidget(), statisticsPage);
     auto *aboutPage = window.findChild<darkeye::AboutSettingsPage *>();
@@ -1830,7 +1832,7 @@ void MainWindowSmokeTest::exposesAllPrimaryNavigationPages()
         QVERIFY(themeService.setTheme(darkeye::ThemeId::Light));
     }
     settingsDialog->close();
-    window.activateWindow();
+    setActiveTestWindow(window);
     QTRY_VERIFY(window.isActiveWindow());
     search->openRequested(QStringLiteral("mutiwork"));
     QCOMPARE(currentWidget()->objectName(), QStringLiteral("WorkPage"));
@@ -1917,7 +1919,7 @@ void MainWindowSmokeTest::exposesAllPrimaryNavigationPages()
         QVERIFY(currentWidget()->findChild<QScrollArea *>());
         QTRY_VERIFY(QApplication::focusWidget() == nullptr);
     }
-    window.activateWindow();
+    setActiveTestWindow(window);
     QTRY_VERIFY(window.isActiveWindow());
     commandsAction->trigger();
     QTRY_VERIFY(search->isVisible());
@@ -1989,7 +1991,7 @@ void MainWindowSmokeTest::exposesAllPrimaryNavigationPages()
     QVERIFY(confirmationShown);
     QVERIFY(search->isHidden());
     QCOMPARE(workspace->activePane()->currentContentId(), pageBeforeBatch);
-    window.activateWindow();
+    setActiveTestWindow(window);
     QTRY_VERIFY(window.isActiveWindow());
     commandsAction->trigger();
     QTRY_VERIFY(search->isVisible());
@@ -2220,7 +2222,7 @@ void MainWindowSmokeTest::actressPartialCaptureSavesCard()
     QVERIFY(card->width() < detail->width());
     const QSize cardImageSize = card->grab().size();
     QVERIFY(!cardImageSize.isEmpty());
-    window.activateWindow();
+    setActiveTestWindow(window);
     QTRY_VERIFY(window.isActiveWindow());
     const QString path = directory.filePath(QStringLiteral("card.png"));
     const bool nativeDialogsDisabled = QApplication::testAttribute(Qt::AA_DontUseNativeDialogs);
@@ -3021,9 +3023,9 @@ void MainWindowSmokeTest::workspaceSearchShortcutsOpenBothModes()
     window.resize(1200, 800);
     window.show();
     window.raise();
-    window.activateWindow();
     QVERIFY(QTest::qWaitForWindowExposed(&window));
-    QVERIFY(QTest::qWaitForWindowFocused(&window));
+    setActiveTestWindow(window);
+    QVERIFY(window.isActiveWindow());
 
 #ifdef Q_OS_MACOS
     auto *menu = window.findChild<QMenu *>(QStringLiteral("workspaceMenu"));
@@ -3416,7 +3418,7 @@ void MainWindowSmokeTest::restoresBrowsingWorkspacePreset()
     darkeye::MainWindow window(themes, {}, {}, paths);
     window.resize(1500, 950);
     window.show();
-    window.activateWindow();
+    setActiveTestWindow(window);
     QTRY_VERIFY(window.isActiveWindow());
 
     auto *workspace = window.findChild<WorkspaceWidget *>(QStringLiteral("mainWorkspace"));
@@ -3570,8 +3572,9 @@ void MainWindowSmokeTest::nativeCommandShortcuts()
     darkeye::MainWindow window(themes, {}, {}, paths);
     window.show();
     window.raise();
-    window.activateWindow();
-    QTRY_VERIFY(window.isActiveWindow());
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    setActiveTestWindow(window);
+    QVERIFY(window.isActiveWindow());
 
     struct Shortcut {
         const char *action;
@@ -3999,7 +4002,7 @@ void MainWindowSmokeTest::sidebarButtonsAndVisibilitySettings()
     darkeye::MainWindow window(themes, {}, {}, paths);
     window.resize(1000, 700);
     window.show();
-    window.activateWindow();
+    setActiveTestWindow(window);
     QTRY_VERIFY(window.isActiveWindow());
 
     const auto leftName = QStringLiteral("MyAdsLeftSidebarToggle");
@@ -4155,7 +4158,7 @@ void MainWindowSmokeTest::sidebarShortcutsAndAutoCollapseSetting()
     darkeye::ThemeService themes(*qobject_cast<QApplication *>(QCoreApplication::instance()));
     darkeye::MainWindow window(themes, {}, {}, paths);
     window.show();
-    window.activateWindow();
+    setActiveTestWindow(window);
     QTRY_VERIFY(window.isActiveWindow());
 
     auto *workspace = window.findChild<darkeye::myads::WorkspaceWidget *>(QStringLiteral("mainWorkspace"));
@@ -4193,7 +4196,7 @@ void MainWindowSmokeTest::sidebarShortcutsAndAutoCollapseSetting()
     QVERIFY(!darkeye::settings::app(paths.settingsFile()).rightSidebarAutoCollapse);
     QTRY_VERIFY(!workspace->isSidebarOpen(SidebarSide::Left));
     settings->hide();
-    window.activateWindow();
+    setActiveTestWindow(window);
     QTRY_VERIFY(window.isActiveWindow());
 
     QTest::keyClick(window.windowHandle(), Qt::Key_1, modifiers);
@@ -4233,7 +4236,7 @@ void MainWindowSmokeTest::singleKeyClosesActiveTabOutsideTextInput()
     darkeye::ThemeService themes(*qobject_cast<QApplication *>(QCoreApplication::instance()));
     darkeye::MainWindow window(themes, {}, {}, paths);
     window.show();
-    window.activateWindow();
+    setActiveTestWindow(window);
     QTRY_VERIFY(window.isActiveWindow());
 
     auto *workspace = window.findChild<darkeye::myads::WorkspaceWidget *>(QStringLiteral("mainWorkspace"));
@@ -4268,7 +4271,7 @@ void MainWindowSmokeTest::paneTabShortcutsCanBeCustomized()
     darkeye::ThemeService themes(*qobject_cast<QApplication *>(QCoreApplication::instance()));
     darkeye::MainWindow window(themes, {}, {}, paths);
     window.show();
-    window.activateWindow();
+    setActiveTestWindow(window);
     QTRY_VERIFY(window.isActiveWindow());
 
     const QKeySequence nextDefault(Qt::Key_G, Qt::Key_T);
@@ -4344,7 +4347,7 @@ void MainWindowSmokeTest::paneTabShortcutsCanBeCustomized()
     const auto customNext = QKeySequence(Qt::CTRL | Qt::Key_F8);
     QCOMPARE(nextAction->shortcut(), customNext);
     settings->hide();
-    window.activateWindow();
+    setActiveTestWindow(window);
     QTRY_VERIFY(window.isActiveWindow());
     workspace->setActivePane(right);
     cycleTab();
@@ -4371,7 +4374,7 @@ void MainWindowSmokeTest::paneShortcutsFollowLayoutOrder()
     darkeye::ThemeService themes(*qobject_cast<QApplication *>(QCoreApplication::instance()));
     darkeye::MainWindow window(themes, {}, {}, paths);
     window.show();
-    window.activateWindow();
+    setActiveTestWindow(window);
     QTRY_VERIFY(window.isActiveWindow());
     auto *workspace = window.findChild<darkeye::myads::WorkspaceWidget *>(QStringLiteral("mainWorkspace"));
     QVERIFY(workspace);
@@ -4438,7 +4441,7 @@ void MainWindowSmokeTest::paneShortcutsFollowLayoutOrder()
     QCOMPARE(QJsonDocument::fromJson(file.readAll()).object().value(QStringLiteral("next_pane")).toString(),
              QStringLiteral("G, J"));
     settings->hide();
-    window.activateWindow();
+    setActiveTestWindow(window);
     QTRY_VERIFY(window.isActiveWindow());
     left->focusTabBar();
     QTest::keyClick(window.windowHandle(), Qt::Key_G);
@@ -4456,7 +4459,7 @@ void MainWindowSmokeTest::vimNavigationShortcutsRespectTextInput()
     darkeye::ThemeService themes(*qApp);
     darkeye::MainWindow window(themes, {}, {}, paths);
     window.show();
-    window.activateWindow();
+    setActiveTestWindow(window);
     QTRY_VERIFY(window.isActiveWindow());
 
     auto *workspace = window.findChild<darkeye::myads::WorkspaceWidget *>(QStringLiteral("mainWorkspace"));
@@ -4519,7 +4522,7 @@ void MainWindowSmokeTest::previousActiveTabShortcutFollowsActivationHistory()
     darkeye::ThemeService themes(*qApp);
     darkeye::MainWindow window(themes, {}, {}, paths);
     window.show();
-    window.activateWindow();
+    setActiveTestWindow(window);
     QTRY_VERIFY(window.isActiveWindow());
     auto *workspace = window.findChild<darkeye::myads::WorkspaceWidget *>(QStringLiteral("mainWorkspace"));
     QVERIFY(workspace);
@@ -4665,7 +4668,7 @@ void MainWindowSmokeTest::browseScrollShortcutsMoveActivePage()
 
     search->openRequested(QStringLiteral("shelf"));
     window.show();
-    window.activateWindow();
+    setActiveTestWindow(window);
     QVERIFY(QTest::qWaitForWindowExposed(&window));
     QTRY_VERIFY(window.isActiveWindow());
     auto *shelfPane = workspace->activePane();
@@ -4946,7 +4949,7 @@ void MainWindowSmokeTest::workspaceSearchAndSessionLifecycle()
         window.resize(1200, 800);
         window.show();
         window.raise();
-        window.activateWindow();
+        setActiveTestWindow(window);
         QTRY_VERIFY(window.isActiveWindow());
         auto *search = window.findChild<darkeye::WorkspaceSearch *>();
         auto *input = search->findChild<QLineEdit *>(QStringLiteral("workspaceSearchInput"));
@@ -4960,7 +4963,7 @@ void MainWindowSmokeTest::workspaceSearchAndSessionLifecycle()
         auto *emptyHint = window.findChild<QLabel *>(QStringLiteral("workspaceEmptyHint"));
         QVERIFY(emptyHint && emptyHint->isVisible());
         const auto openSearch = [&](Qt::Key key = Qt::Key_O) {
-            QCoreApplication::processEvents();
+            setActiveTestWindow(window);
             QTest::keyClick(window.windowHandle(), key, Qt::ControlModifier);
         };
         openSearch();
@@ -5025,7 +5028,7 @@ void MainWindowSmokeTest::workspaceSearchAndSessionLifecycle()
         QVERIFY(!workspace->findPaneByContentId(QStringLiteral("setting")));
         QVERIFY(!search->isVisible());
         settings->close();
-        window.activateWindow();
+        setActiveTestWindow(window);
 
         openSearch(Qt::Key_P);
         QTRY_VERIFY(search->isVisible());
@@ -5227,7 +5230,7 @@ void MainWindowSmokeTest::workspaceSearchAndSessionLifecycle()
         QVERIFY(!window.findChild<darkeye::SettingsDialog *>());
         QCOMPARE(qobject_cast<darkeye::PersonDetailPage *>(workspace->findPaneByContentId(firstRoute)->contentWidget(firstRoute))->currentPersonId(), *first);
         window.show();
-        window.activateWindow();
+        setActiveTestWindow(window);
         QTRY_VERIFY(window.isActiveWindow());
         QTest::keyClick(window.windowHandle(), Qt::Key_O, Qt::ControlModifier);
         auto *search = window.findChild<darkeye::WorkspaceSearch *>();
@@ -5416,7 +5419,7 @@ void MainWindowSmokeTest::actressDetailOpenModes()
         QCOMPARE(root->contentTitle(firstRoute), QStringLiteral("甲"));
         window.show();
         window.raise();
-        window.activateWindow();
+        setActiveTestWindow(window);
         QTRY_VERIFY(window.isActiveWindow());
         auto *input = search->findChild<QLineEdit *>(QStringLiteral("workspaceSearchInput"));
         auto *results = search->findChild<QListWidget *>(QStringLiteral("workspaceSearchResults"));
@@ -5500,7 +5503,7 @@ void MainWindowSmokeTest::actressDetailOpenModes()
         auto *search = window.findChild<darkeye::WorkspaceSearch *>();
         window.show();
         window.raise();
-        window.activateWindow();
+        setActiveTestWindow(window);
         QTRY_VERIFY(window.isActiveWindow());
         QTest::keyClick(window.windowHandle(), Qt::Key_O, Qt::ControlModifier);
         QTRY_VERIFY(search->isVisible());
@@ -5541,7 +5544,7 @@ void MainWindowSmokeTest::openingPagesLeavesFocusUnset()
     window.resize(1100, 700);
     window.show();
     window.raise();
-    window.activateWindow();
+    setActiveTestWindow(window);
     QTRY_COMPARE(QApplication::activeWindow(), &window);
     QTRY_VERIFY(QApplication::focusWidget() == nullptr);
     auto *actressPane = workspace->findPaneByContentId(QStringLiteral("actress"));

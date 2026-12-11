@@ -568,7 +568,8 @@ void ShelfPageTest::nativeRenderingAndActions()
         }
     }
     QVERIFY(coverLoaded);
-    QCOMPARE(whiteShells,3);
+    // The front, spine, back, and disc retainer use the white shell material.
+    QCOMPARE(whiteShells,4);
     const auto checkTransparentPixel=[&](const QPoint &point) {
         const auto base=scene->renderWidget()->grabFramebuffer();
         const auto composed=view->grab().toImage();

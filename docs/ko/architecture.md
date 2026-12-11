@@ -4,47 +4,45 @@
 
 | 분류 | 현재 실현 |
 | --- | --- |
-| 언어와 구성 | C++20、CMake 3.25+、Ninja、MSVC 2022、vcpkg manifest |
-| GUI | Qt 6.12.0：Widgets、QRhi、Qt SQL |
+| 언어와 구성 | C++20, CMake 3.25+, Ninja, vcpkg 매니페스트. Windows x64는 MSVC, macOS arm64는 Apple Clang 사용 |
+| GUI | Qt 6.12.0+의 Widgets, Qt SQL, Multimedia. QRhi는 Qt Gui 비공개 API 사용 |
 | 데이터 | SQLite 공공서비스와 개인서비스, Qt SQL 액세스 기반 |
 | 지역 통신 | Qt HttpServer, 기본은 단지 듣기 `127.0.0.1:56789`  |
-| 외부 수집 | 선택 가능한 Collector 프로세스 및 HTTP JSON 클라이언트, 기본 포트 56790 |
+| 외부 수집 | 독립 Mosaic Bridge. 기본 주소는 `127.0.0.1:56790`이며 SSE와 HTTP로 브라우저 확장 프로그램과 통신 |
 | 관계 차트 | 저장/회담, 파워추진 시뮬레이션, QRhi 렌더링, MSDF 문자 그래프 |
-| 공개 | CMake 설치, Qt 배포 스크립트, vcpkg |
+| 공개 | CMake 설치와 Qt 런타임 배치. `tools/package.py`가 배포 및 업데이트 패키지 생성 |
 
 ## 분배와 의존 { #_2 }
 
+화살표는 주요 CMake 종속성을 나타냅니다. Qt와 일부 공통 종속성은 생략했습니다.
+
 ```text
-apps/desktop (Darkeye.exe)
-        │
-        ├── libs/ui ──────────────── 页面、编辑器、对话框和导航
-        ├── libs/darkeye_ui ──────── 主题、布局、通用视觉组件
-        │
-        ├── libs/bridge ──────────── 桌面本地 HTTP API
-        ├── libs/services ────────── 采集客户端与调度、采集持久化、同步、翻译、更新、视频库维护
-        ├── libs/graph_view ──────── 关系图视图、仿真和 QRhi 渲染
-        │        └── libs/graph ──── 图数据、仓储和图会话
-        │
-        ├── libs/database ────────── SQLite、仓储、备份、维护和 WebDAV
-        ├── libs/domain ──────────── 领域模型与番号解析
-        ├── libs/resources ───────── 共享 Qt 资源与初始化
-        ├── libs/gui_utils ───────── 图像、颜色与媒体工具
-        └── libs/infra ───────────── 路径、持久化设置、日志与基础工具，仅依赖 Qt Core
+apps/desktop · Darkeye
+  ├─→ libs/ui
+  │     ├─→ darkeye_ui
+  │     ├─→ MyADS (libs/ui/layouts/myads)
+  │     ├─→ mdedit (MdEdit::Editor)
+  │     ├─→ cover_maker
+  │     ├─→ dvd_scene ─→ render3d
+  │     └─→ graph_view ─→ graph
+  ├─→ libs/bridge
+  └─→ libs/services ─→ database ─→ domain, infra
 ```
 
-`libs/darkeye_ui`는 복제 가능한 디자인 시스템이며, DarkEye의 비즈니스 페이지에 대한 책임은 `libs/ui`입니다.
-`libs/graph`는 렌더에 의존하지 않으며, `libs/graph_view`은 차트 회의를 Qt 그래픽 시각으로 조정하여 개별적으로 테스트 할 수 있습니다.
-그래프 데이터와 염색 논리
+`apps/desktop`은 `Application`, `MainWindow`, 플랫폼별 창 통합을 포함합니다. Windows에서는 `Darkeye.exe`, macOS에서는 `Darkeye.app`을 생성합니다.
+
+`libs/ui`는 기능 페이지, MyADS 작업 공간, 탐색 기능을 제공하고 `libs/darkeye_ui`는 테마와 공용 컨트롤을 제공합니다. 지식 베이스 페이지는 `libs/mdedit`의 경량 편집기를 사용하며 오프라인 도움말은 함께 배포되는 Markdown 문서를 읽습니다. MdEdit 전체 버전은 `apps/mdedit`에서 별도로 빌드합니다.
+
+`libs/graph_view`는 `libs/graph` 세션을 사용해 관계 그래프를 그립니다. DVD 보기는 `libs/dvd_scene`을 사용하고 `libs/render3d`가 glTF 모델을 로드해 책장을 렌더링합니다. `libs/cover_maker`는 표지 편집, 합성, 초해상도 처리를 담당합니다.
+
+`libs/resources`는 공용 Qt 리소스를, `libs/gui_utils`는 이미지 및 미디어 도구를 제공합니다. `libs/infra`는 Qt Core로 경로, 설정, 로그를 관리합니다.
 
 ## 응용 프로그램 시작 { #_3 }
 
-`apps/desktop/main.cpp`은 `darkeye::Application`를 만들었습니다.
-
-1. `settings::Paths`는 실행에 필요한 카테고리를 생성하고, `settings::ensureDefaults`은 기본 설정을 보완합니다.
-2. `DatabaseManager`는 공개 및 개인 SQLite 데이터베이스를 열고 초기화합니다.
-3. `ThemeService`는 주제를 읽고 적용하고, 그 후 `MainWindow`, `LocalApiServer` 및 선택 가능한 `ManagedCollector`를 만들 수 있습니다.
-4. 첫 번째 사용 프로토콜을 받아들인 후 주 창을 표시하고 미리 열 `ForceViewRhiWidget` 그래픽 랜더
-5. Qt 이벤트 순환이 시작되면 로컬 API는 `127.0.0.1:56789`를 듣게 됩니다. 애플리케이션은 설정에 따라 Collector을 시작, 업데이트를 확인하고, 선택 가능한 로컬 `llama-server`를 사용합니다.
+1. `Application`이 Qt 리소스와 표시 언어를 초기화하고 실행 인수를 해석합니다. `settings::Paths`가 실행 디렉터리를 준비하고 `settings::ensureDefaults`가 기본값을 채운 뒤 로그를 초기화합니다.
+2. `DatabaseManager`가 공개 및 개인 SQLite 데이터베이스를 열고 초기화합니다. 이어서 테마를 적용합니다.
+3. `MainWindow`와 `LocalApiServer`를 만들고 연결합니다. 창을 표시하면서 DVD 장면과 관계 그래프의 QRhi 렌더러를 미리 초기화합니다.
+4. Qt 이벤트 루프가 시작되면 로컬 API를 열고 설정에 따라 Collector, `llama-server`, 표지 초해상도 서비스, 자동 업데이트 확인을 지연 실행합니다.
 
 프로그램 종료 시 로컬 API, 콜렉터 및 관리되는 `llama-server`를 중지하고 로그 서비스를 종료합니다.
 
@@ -62,6 +60,7 @@ apps/desktop (Darkeye.exe)
 | 관계 차트 |  `ForceDirectPage`작품/인물 관련 검색어: |
 | DVD 탐색·스틸컷 | DVD 책장, 작품 상세 정보, 스틸컷 미리보기 창. |
 | 임무 수집 |  `InboxPage`: 순서 상태를 수집하고 처리합니다. |
+| 출신지 분포, 오프라인 도움말 | 여배우 출신지 지도와 포함된 문서 |
 | 설정 | 테마, 비디오, 단축키, 수집, NFO, 번역, 데이터베이스 및 백업 |
 
 페이지 사이에 Qt 신호를 전달하는  ⁇ 을 열고 자세한  ⁇ 을 편집  ⁇  데이터를 변경한  ⁇ 과 같은 이벤트를 합니다.
@@ -70,25 +69,29 @@ apps/desktop (Darkeye.exe)
 ## 데이터 수집 및 로컬 API { #api }
 
 ```text
-浏览器扩展 / 本机工具
-          │ HTTP（127.0.0.1:56789）
-          ▼
-LocalApiServer ── Qt 信号 ──► MainWindow / CrawlerScheduler
-                                      │
-                                      ▼
-                       CollectorClient（선택 사항, 127.0.0.1:56790）
-                                      │ JSON
-                                      ▼
-                       CrawlerPersistenceService ──► SQLite 与图片资源
+브라우저 확장 프로그램 / 로컬 도구
+  │ HTTP 또는 Mosaic을 통한 전달
+  ▼
+LocalApiServer (127.0.0.1:56789)
+  │ Qt 시그널을 받아 MainWindow에서 대기열에 추가
+  ▼
+CrawlerScheduler
+  ├─↔ CollectorClient
+  │      ↕ HTTP 요청 / JSON 응답
+  │    Mosaic Bridge (127.0.0.1:56790)
+  │      ↕ SSE 명령 / HTTP 콜백
+  │    Chrome / Firefox 확장 프로그램
+  │
+  └─→ 수집 결과 ─→ CrawlerPersistenceService ─→ 공개 SQLite 데이터베이스 + 이미지
 ```
 
-`LocalApiServer`은 현지 검사를 제공하고, 제출 및 확장 알림을 수집합니다. `CrawlerScheduler`는 순차, 일시 중지, 취소 및 실행 결과를 처리합니다.
-`CollectorClient`는 설정에 따라 외부 정보 보완 서비스를 호출합니다. 기본값은 독립 실행되는 Mosaic Bridge입니다. Mosaic 소스는 `apps/mosaic`에 있으며, 배포할 때 별도로 빌드한 실행 파일을 DarkEye에 포함합니다.
-매개 변수, 응답 및 포트 참조[HTTP 인터페이스를 수집](http-api.md)。
+`LocalApiServer`는 등록 여부 확인, 수집 요청, 확장 프로그램 알림을 처리합니다. `MainWindow`가 수집 요청을 `CrawlerScheduler`에 전달하면 `CollectorClient`가 Mosaic을 호출합니다. 수집 결과는 `CrawlerPersistenceService`가 저장합니다. 등록 확인은 공개 데이터베이스를 바로 조회하고 알림은 메인 창에서 처리합니다.
+
+Mosaic 소스는 `apps/mosaic`에 있으며 릴리스 과정에서 별도로 빌드합니다. 포트, 요청, 응답은 [수집용 HTTP API](http-api.md)를 참고하세요.
 
 데이터베이스는 `DatabaseManager`에서 관리되는 공중 및 민간 연결물이다.
 데이터베이스 모듈은 동시에 트랜잭션, 아키텍처 스크립트, 스카이프, 유지보수, CSV 및 WebDAV 백업 서비스를 제공합니다.
-`settings::Paths`가 경로를 확인합니다. 표준 모드는 OS 사용자 데이터 디렉터리를, 포터블 모드는 `portable.ini`를 사용합니다. [데이터 저장 위치](security.md)를 참조하세요. [데이터베이스 개요](SCHEMA.md)를 참조하세요.
+`settings::Paths`가 경로를 확인합니다. 표준 모드는 OS 사용자 데이터 디렉터리를, 포터블 모드는 `portable.ini`를 사용합니다. [디렉터리 및 데이터](development.md#runtime-data)를 참고하세요.
 
 ### 데이터 액세스 모델 { #_5 }
 
@@ -134,6 +137,7 @@ SQLite은 동일한 물리 데이터베이스에 한 명의 작성자를 허용�
 | chart | 통계표 |
 | library_overview / top_actresses / record_heatmap | 쿠바의 개요, 가장 좋아하는 여배우, 개인 기록 열망, 독립적으로 오픈 및 스톱 |
 | inbox / av | 미션 수집 및 암흑계 지식 저장소 |
+| actress_birthplace / help | 출신지 분포, 오프라인 도움말 |
 | actress_detail/ID | 독립 여성 |
 | actor_works/ID | DVD에서 남자친구들의 작품들을 볼 수 있습니다 |
 | work_detail/ID / work_edit/ID | 3D 책상 상자에서 작품을 배치 / 독립작품을 편집 |
@@ -151,8 +155,10 @@ PaneWidget::contentClosed은 실제로 성공적으로 종료된 후만 발급�
 
 유체 ID를 사용해서 영구적으로 복원하여 편집자가 제출하지 않은 표를 저장하지 않습니다. 목록 스리너 상태는 열린 페이지의 사례와 함께 유지됩니다. 다시 시작하면 기본 스리너를 다시 로드합니다.
 
+작업 공간 배치와 복원 가능한 탭 정보는 사용자 데이터 디렉터리의 `workspace-v2.json`에 저장됩니다.
+
 ## 국경을 공개 { #_7 }
 
-CMake Install은 데스크톱 프로그램을 배포하고, `config/`와 `avwiki/`를 실행하며, 개발 데이터와 휴대용 표시기를 생성하지 않습니다.
-Windows에서 구축된 후 `windeployqt` 배포 개발을 실행하기 위해 필요한 Qt 파일을 사용합니다; `cmake --install`은 또한 수집합니다.
-msdfgen, FreeType 등을 실행할 때 의존합니다.[개발 준비](development.md)。
+CMake Install은 데스크톱 앱과 Qt 런타임 종속성, `config/`, 지식 베이스 초기 데이터 `avwiki/`, 오프라인 문서 `docs/`를 배치합니다. 표준 및 휴대용 배포 구조는 릴리스 과정에서 구성합니다.
+
+`tools/package.py`는 Windows x64용 7z / EXE, macOS arm64용 ZIP / DMG, 플랫폼별 자동 업데이트 패키지와 `latest.json`을 생성합니다. Mosaic은 별도로 빌드해 포함합니다. [개발, 빌드 및 릴리스](development.md#packaging-options)를 참고하세요.

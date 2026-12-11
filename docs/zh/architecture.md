@@ -4,47 +4,45 @@
 
 | 类别 | 当前实现 |
 | --- | --- |
-| 语言与构建 | C++20、CMake 3.25+、Ninja、MSVC 2022、vcpkg manifest |
-| GUI | Qt 6.12.0：Widgets、QRhi、Qt SQL |
+| 语言与构建 | C++20、CMake 3.25+、Ninja、vcpkg manifest；Windows x64 使用 MSVC，macOS arm64 使用 Apple Clang |
+| GUI | Qt 6.12.0+：Widgets、Qt SQL、Multimedia；QRhi 使用 Qt Gui 私有 API |
 | 数据 | SQLite 公共库与私有库，基于 Qt SQL 访问 |
 | 本地通信 | Qt HttpServer，默认仅监听 `127.0.0.1:56789` |
-| 外部采集 | 可选 Collector 进程与 HTTP JSON 客户端，默认端口 56790 |
+| 外部采集 | 独立 Mosaic Bridge，默认监听 `127.0.0.1:56790`，通过 SSE 和 HTTP 与浏览器扩展通信 |
 | 关系图 | 自有图存储/会话、力导向仿真、QRhi 渲染、MSDF 字体图集 |
-| 发布 | CMake install、Qt 部署脚本、vcpkg 运行时依赖收集 |
+| 发布 | CMake 安装与 Qt 运行库部署，`tools/package.py` 生成分发包和更新包 |
 
 ## 分层与依赖
 
+图中箭头表示主要 CMake 依赖，省略 Qt 和部分公共依赖。
+
 ```text
-apps/desktop (Darkeye.exe)
-        │
-        ├── libs/ui ──────────────── 页面、编辑器、对话框和导航
-        ├── libs/darkeye_ui ──────── 主题、布局、通用视觉组件
-        │
-        ├── libs/bridge ──────────── 桌面本地 HTTP API
-        ├── libs/services ────────── 采集客户端与调度、采集持久化、同步、翻译、更新、视频库维护
-        ├── libs/graph_view ──────── 关系图视图、仿真和 QRhi 渲染
-        │        └── libs/graph ──── 图数据、仓储和图会话
-        │
-        ├── libs/database ────────── SQLite、仓储、备份、维护和 WebDAV
-        ├── libs/domain ──────────── 领域模型与番号解析
-        ├── libs/resources ───────── 共享 Qt 资源与初始化
-        ├── libs/gui_utils ───────── 图像、颜色与媒体工具
-        └── libs/infra ───────────── 路径、持久化设置、日志与基础工具，仅依赖 Qt Core
+apps/desktop · Darkeye
+  ├─→ libs/ui
+  │     ├─→ darkeye_ui
+  │     ├─→ MyADS (libs/ui/layouts/myads)
+  │     ├─→ mdedit (MdEdit::Editor)
+  │     ├─→ cover_maker
+  │     ├─→ dvd_scene ─→ render3d
+  │     └─→ graph_view ─→ graph
+  ├─→ libs/bridge
+  └─→ libs/services ─→ database ─→ domain, infra
 ```
 
-`libs/darkeye_ui` 是可复用的设计系统；`libs/ui` 负责 DarkEye 的业务页面。
-`libs/graph` 不依赖渲染器，`libs/graph_view` 将图会话适配到 Qt 图形视图，便于单独测试
-图数据和渲染逻辑。
+`apps/desktop` 提供 `Application`、`MainWindow` 和平台窗口集成，构建为 Windows 的 `Darkeye.exe` 或 macOS 的 `Darkeye.app`。
+
+`libs/ui` 承载业务页面、MyADS 工作区和导航组件，`libs/darkeye_ui` 提供主题与通用控件。知识库页面嵌入 `libs/mdedit` 的轻量编辑器，离线帮助读取随包部署的 Markdown 文档。完整版 MdEdit 位于 `apps/mdedit`，独立构建。
+
+`libs/graph_view` 消费 `libs/graph` 的图会话并渲染关系图。DVD 浏览使用 `libs/dvd_scene`，经 `libs/render3d` 加载 glTF 模型并渲染书架。封套编辑、合成与超分由 `libs/cover_maker` 提供。
+
+`libs/resources` 提供共享 Qt 资源，`libs/gui_utils` 提供图像与媒体工具。`libs/infra` 基于 Qt Core 提供路径、设置与日志。
 
 ## 应用启动
 
-`apps/desktop/main.cpp` 创建 `darkeye::Application`。应用构造和运行流程如下：
-
-1. `settings::Paths` 创建运行所需目录，`settings::ensureDefaults` 补齐默认设置。
-2. `DatabaseManager` 打开并初始化公共、私有 SQLite 数据库。
-3. `ThemeService` 读取并应用主题；随后创建 `MainWindow`、`LocalApiServer` 和可选的 `ManagedCollector`。
-4. 接受首次使用协议后，显示主窗口并预热 `ForceViewRhiWidget` 的图形渲染器。
-5. Qt 事件循环启动后，本地 API 监听 `127.0.0.1:56789`；应用按设置启动 Collector、检查更新，以及可选的本地 `llama-server`。
+1. `Application` 初始化 Qt 资源与界面语言，解析启动参数。随后由 `settings::Paths` 准备运行目录，`settings::ensureDefaults` 补齐默认值，并初始化日志。
+2. `DatabaseManager` 打开并初始化公共和私有 SQLite 数据库，随后应用主题。
+3. 创建 `MainWindow` 和 `LocalApiServer`，将本地 API 接入主窗口，显示窗口并预热 DVD 场景及关系图的 QRhi 渲染。
+4. 进入 Qt 事件循环后启动本地 API，并按设置延后启动 Collector、`llama-server`、封面超分服务和自动更新检查。
 
 程序退出时会停止本地 API、Collector 和受管理的 `llama-server`，再关闭日志服务。
 
@@ -62,6 +60,7 @@ apps/desktop (Darkeye.exe)
 | 关系图 | `ForceDirectPage`：作品/人物关联浏览。 |
 | DVD 浏览、剧照 | 拟物书架、作品详情和剧照预览弹窗。 |
 | 采集任务 | `InboxPage`：采集队列状态与处理。 |
+| 出身地分布、离线帮助 | 女演员出身地地图和随包文档 |
 | 设置 | 主题、视频、快捷键、采集、NFO、翻译、数据库与备份。 |
 
 页面之间通过 Qt 信号传递“打开详情”“编辑”“数据已修改”等事件。主窗口集中处理导航、
@@ -71,24 +70,28 @@ apps/desktop (Darkeye.exe)
 
 ```text
 浏览器扩展 / 本机工具
-          │ HTTP（127.0.0.1:56789）
-          ▼
-LocalApiServer ── Qt 信号 ──► MainWindow / CrawlerScheduler
-                                      │
-                                      ▼
-                       CollectorClient（可选，127.0.0.1:56790）
-                                      │ JSON
-                                      ▼
-                       CrawlerPersistenceService ──► SQLite 与图片资源
+  │ HTTP 或经 Mosaic 转发
+  ▼
+LocalApiServer (127.0.0.1:56789)
+  │ Qt 信号，经 MainWindow 入队
+  ▼
+CrawlerScheduler
+  ├─↔ CollectorClient
+  │      ↕ HTTP 请求 / JSON 响应
+  │    Mosaic Bridge (127.0.0.1:56790)
+  │      ↕ SSE 下发任务 / HTTP 回调
+  │    Chrome / Firefox 扩展
+  │
+  └─→ 采集结果 ─→ CrawlerPersistenceService ─→ SQLite 公共库 + 图片资源
 ```
 
-`LocalApiServer` 提供本地查重、采集提交和扩展通知。`CrawlerScheduler` 负责排队、暂停、取消及处理执行结果。
-`CollectorClient` 按配置调用外部信息补充器，默认使用独立运行的 Mosaic Bridge。Mosaic 源码位于仓库的 `apps/mosaic`，发布打包时独立编译，再将可执行文件装入 DarkEye。
-请求参数、响应和端口见[采集 HTTP 接口](http-api.md)。
+`LocalApiServer` 处理本地查重、采集提交和扩展通知。采集提交经 `MainWindow` 进入 `CrawlerScheduler`，由 `CollectorClient` 请求 Mosaic。查询结果返回队列，由 `CrawlerPersistenceService` 保存。本地查重直接访问公共库，通知由主窗口处理。
+
+Mosaic 源码位于 `apps/mosaic`，发布时由打包脚本独立构建。监听端口、请求参数和响应见[采集 HTTP 接口](http-api.md)。
 
 数据库由 `DatabaseManager` 管理公共和私有连接。领域仓储覆盖作品、人物、统计、引用和私有数据；
 数据库模块同时提供事务、架构脚本、快照、维护、CSV 和 WebDAV 备份服务。运行数据路径全部由
-`settings::Paths` 解析，标准模式使用系统用户数据目录，便携模式按 `portable.ini` 解析。见[数据目录](security.md)。 参见[数据库导读](SCHEMA.md)。
+`settings::Paths` 解析，标准模式使用系统用户数据目录，便携模式按 `portable.ini` 解析。详见[运行模式与数据目录](development.md#runtime-data)。
 
 ### 数据访问模型
 
@@ -134,6 +137,7 @@ SQLite 在同一物理数据库上仍只允许一个写者。若运行指标确�
 | chart | 统计图表 |
 | library_overview / top_actresses / record_heatmap | 库藏概览、最喜欢的女优、个人记录热力图，均可独立打开和停靠 |
 | inbox / av | 采集任务和暗黑界知识库 |
+| actress_birthplace / help | 出身地分布、离线帮助 |
 | actress_detail/ID | 独立女优详情 |
 | actor_works/ID | 在 DVD 浏览筛选男优的作品 |
 | work_detail/ID / work_edit/ID | 在 3D 书架定位作品 / 独立作品编辑 |
@@ -151,8 +155,10 @@ PaneWidget::contentClosed 只在实际关闭成功后发出，经 WorkspaceWidge
 
 持久化恢复使用实体 ID，不保存编辑器未提交的表单。列表筛选状态随打开的页面实例保留；重启恢复布局时，列表重新加载默认筛选。
 
+工作区布局与可恢复的标签描述保存在用户数据目录的 `workspace-v2.json`。
+
 ## 发布边界
 
-CMake Install 部署桌面程序、运行依赖以及 `config/` 和 `avwiki/`，不附带开发数据或生成便携标记。
-Windows 下构建后会使用 `windeployqt` 部署开发运行所需的 Qt 文件；`cmake --install` 还会收集
-msdfgen、FreeType 等运行时依赖。具体命令和预设见[开发准备](development.md)。
+CMake Install 部署桌面程序、Qt 和其他运行依赖，并安装 `config/`、知识库种子 `avwiki/` 和离线文档 `docs/`。打包时以此布局为基础，便携包另带 `portable.ini`。开发数据留在用户数据目录。
+
+`tools/package.py` 基于安装布局生成 Windows x64 的 7z / EXE、macOS arm64 的 ZIP / DMG，以及各平台的自动更新包和 `latest.json`。Mosaic 独立构建后随主程序部署。见[开发、构建与发布](development.md#packaging-options)。

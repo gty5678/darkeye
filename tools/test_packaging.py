@@ -63,6 +63,9 @@ class PackagingTest(unittest.TestCase):
         executable.write_bytes(b"program")
         executable.chmod(0o755)
         (payload / "Contents/MacOS/current").symlink_to("Darkeye")
+        manifest = payload.parent / "extensions/chrome_capture/manifest.json"
+        manifest.parent.mkdir(parents=True)
+        manifest.write_text("{}")
         archive = self.root / "out/Darkeye-1.2.5-macos-arm64-update.tar.zst"
         package.write_update_package(payload.parent, archive, "macos", "arm64", "1.2.5")
         with tarfile.open(fileobj=io.BytesIO(zstandard.ZstdDecompressor().stream_reader(archive.read_bytes()).read()), mode="r:") as z:
@@ -193,7 +196,8 @@ class PackagingTest(unittest.TestCase):
     def test_native_installer_recipes_in_dry_run(self):
         args = SimpleNamespace(dry_run=True, format="both", mac_sign_identity=None, mac_installer_identity=None)
         base = self.root / "out/Darkeye-1.2.5-macos-arm64"
-        with patch.object(package, "run") as run:
+        with patch.object(package, "require_tool", side_effect=lambda name, *args: name), \
+             patch.object(package, "run") as run:
             outputs = package.package_macos(args, self.root / "out/payload", self.root / "out/portable",
                                             base, "1.2.5", "cmake", os.environ.copy())
         self.assertEqual([p.suffix for p in outputs], [".zip", ".dmg"])
@@ -201,6 +205,9 @@ class PackagingTest(unittest.TestCase):
         self.assertTrue(any("-format" in c and "UDZO" in c for c in commands))
         self.assertTrue(any("verify" in c for c in commands))
         self.assertTrue(any("--verify" in c for c in commands))
+        source = str(self.root / "out/payload/extensions")
+        self.assertIn(["ditto", source, str(self.root / "out/portable/DarkEye/extensions")], commands)
+        self.assertIn(["ditto", source, str(base.with_name(base.name + "-dmg-root") / "extensions")], commands)
 
     def test_macos_package_removes_unused_sql_drivers_before_signing(self):
         destination = self.root / "out/payload"

@@ -81,6 +81,7 @@
 #include <QDropEvent>
 #include <QMimeData>
 #include <QActionGroup>
+#include <QFileSystemModel>
 #include <QDialog>
 #include <QDesktopServices>
 #include <QDir>
@@ -1733,7 +1734,7 @@ void MainWindowSmokeTest::exposesAllPrimaryNavigationPages()
     shortcutPage->initialize();
     const auto loadedShortcutRows =
         window.findChildren<QWidget *>(QRegularExpression(QStringLiteral("^ShortcutSettingRow_")));
-    QCOMPARE(loadedShortcutRows.size(), 21);
+    QCOMPARE(loadedShortcutRows.size(), 23);
     QVERIFY(!shortcutPage->findChild<QWidget *>(QStringLiteral("ShortcutSettingRow_toggle_shelf_filter_bar")));
     auto *helpEditor = window.findChild<QWidget *>(QStringLiteral("ShortcutSettingRow_open_help"))
                            ->findChild<QKeySequenceEdit *>(QStringLiteral("DesignKeySequenceEdit"));
@@ -1966,9 +1967,13 @@ void MainWindowSmokeTest::exposesAllPrimaryNavigationPages()
     paletteInput->setText(QStringLiteral("批量"));
     QCOMPARE(paletteResults->count(), 8);
     QCOMPARE(paletteResults->item(0)->data(Qt::UserRole).toString(), QStringLiteral("manage_deleted"));
-    QCOMPARE(paletteResults->item(1)->data(Qt::UserRole).toString(), QStringLiteral("add_quick_work"));
+    QCOMPARE(paletteResults->item(1)->data(Qt::UserRole).toString(),
+             QStringLiteral("batch_cover_upscale_before_2019_10"));
     for (int index = 2; index < paletteResults->count(); ++index)
         QVERIFY(paletteResults->item(index)->text().startsWith(QStringLiteral("命令 · 批量操作 · ")));
+    paletteInput->setText(QStringLiteral("添加作品与补全信息"));
+    QCOMPARE(paletteResults->count(), 1);
+    QCOMPARE(paletteResults->item(0)->data(Qt::UserRole).toString(), QStringLiteral("add_quick_work"));
     paletteInput->setText(QStringLiteral("覆盖已有中文"));
     QCOMPARE(paletteResults->count(), 1);
     QCOMPARE(paletteResults->item(0)->data(Qt::UserRole).toString(), QStringLiteral("translate_overwrite"));
@@ -2392,12 +2397,16 @@ void MainWindowSmokeTest::wikiLinksOpenWorksAndPeople()
     auto *pane = workspace->rootPane();
     auto *wiki = pane->contentWidget(QStringLiteral("av"));
     QVERIFY(wiki);
-    auto *tree = wiki->findChild<QTreeView *>();
+    auto *tree = wiki->findChild<QTreeView *>(QStringLiteral("projectFileTree"));
     auto *browser = wiki->findChild<QTextBrowser *>(QStringLiteral("markdownPreview"));
     auto *insertLink = wiki->findChild<QAction *>(QStringLiteral("insertWikiLinkAction"));
     QVERIFY(tree && browser && insertLink);
-    QTRY_COMPARE(tree->model()->rowCount(tree->rootIndex()), 1);
-    tree->clicked(tree->model()->index(0, 0, tree->rootIndex()));
+    auto *files = qobject_cast<QFileSystemModel *>(tree->model());
+    QVERIFY(files);
+    const auto documentIndex = [&] { return files->index(document.fileName()); };
+    QTRY_VERIFY(tree->rootIndex().isValid() && documentIndex().isValid()
+                && documentIndex().parent() == tree->rootIndex());
+    tree->clicked(documentIndex());
 
     const auto clickLink = [browser](const QString &label) {
         const auto cursor = browser->document()->find(label);
@@ -2405,7 +2414,8 @@ void MainWindowSmokeTest::wikiLinksOpenWorksAndPeople()
         browser->anchorClicked(QUrl(cursor.charFormat().anchorHref()));
         return true;
     };
-    QVERIFY(clickLink(QStringLiteral("旧作品链接")));
+    const auto legacyLinkLabel = QStringLiteral("旧作品链接");
+    QVERIFY2(clickLink(legacyLinkLabel), qPrintable(browser->toPlainText()));
     QTRY_COMPARE(pane->currentContentId(), QStringLiteral("shelf"));
     auto *shelf = qobject_cast<darkeye::ShelfPage *>(pane->contentWidget(QStringLiteral("shelf")));
     QVERIFY(shelf);

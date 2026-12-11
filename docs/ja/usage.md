@@ -3,7 +3,7 @@
 
 ![アプリのダウンロード](../resources/下载软件.JPG)
 
-[Releases](https://github.com/gty5678/darkeye/releases) からダウンロードできます。インストール版とポータブル版の使い方は [Windows](windows-packaging.md) と [macOS](macos-packaging.md) のガイドを参照してください。
+[Releases](https://github.com/gty5678/darkeye/releases) からダウンロードできます。インストール版とポータブル版の使い方は [Windows](development.md#windows-runtime) と [macOS](development.md#macos-package-verification) のガイドを参照してください。
 
 ## ブリッジとブラウザ拡張機能のインストール { #_2 }
 
@@ -15,7 +15,7 @@
 
 ここでは、解凍済みの拡張機能をローカルで読み込む手順を説明します。ストアのアカウントは不要です。3 種類のブラウザすべてにインストールできます。ページが重複して開かないよう、自動収集は 1 種類のブラウザだけで有効にしてください。
 
-配布パッケージには解凍済みの拡張機能が含まれます。Windows では `extensions` は `Darkeye.exe` と同じディレクトリにあります。macOS では Finder で `Darkeye.app` を右クリックし、「パッケージの内容を表示」を選んで `Contents/MacOS/extensions` を開きます。
+配布パッケージには解凍済みの拡張機能が含まれます。Windows では `extensions` は `Darkeye.exe` と同じディレクトリにあります。macOS では、DMG を開くかポータブル版 ZIP を展開すると、`Darkeye.app` と同じ階層に `extensions` があります。DMG を使う場合は、取り出した後もブラウザーから使えるよう、読み込む前に `extensions` を Mac にコピーしてください。
 
 ### Firefox 拡張機能 { #firefox }
 
@@ -403,14 +403,6 @@ http://127.0.0.1:8080/v1
 ![](../resources/LLM设置.jpg)
 
 Ctrl/Cmd+P で「翻訳」を検索し、欠けている中国語タイトルやあらすじを補完するか、既存の中国語訳を置き換えるかを選択します。
-
-## データのバックアップ { #_16 }
-
-バックアップ、復元、移行、WebDAV の手順は[バックアップと復元](security.md#backup-restore)を参照してください。
-
-### WebDAV バックアップ { #webdav-windows }
-
-[設定と復元の手順](security.md#webdav-backup)を参照してください。
 
 ## ワークスペース { #workspace }
 

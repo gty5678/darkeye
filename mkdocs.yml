@@ -7,12 +7,7 @@ nav:
   - 入门指南: usage.md
   - 版本更新记录: CHANGELOG.md
   - 常见问题: faq.md
-  - 软件设置: settings.md
-  - 开发准备: development.md
-  - 双平台编译与打包: cross-platform-packaging.md
-  - Windows 编译与打包: windows-packaging.md
-  - macOS 编译与打包: macos-packaging.md
-  - 数据安全说明: security.md
+  - 开发、构建与发布: development.md
   - 整体架构: architecture.md
   - 采集 HTTP 接口: http-api.md
   - 文档与网页: doc-webpage.md
@@ -53,12 +48,7 @@ plugins:
             入门指南: 入門指南
             版本更新记录: 版本更新紀錄
             常见问题: 常見問題
-            软件设置: 軟體設定
-            开发准备: 開發準備
-            双平台编译与打包: 雙平台編譯與打包
-            Windows 编译与打包: Windows 編譯與打包
-            macOS 编译与打包: macOS 編譯與打包
-            数据安全说明: 資料安全說明
+            开发、构建与发布: 開發、建置與發布
             整体架构: 整體架構
             采集 HTTP 接口: 擷取 HTTP API
             文档与网页: 文件與網頁
@@ -80,12 +70,7 @@ plugins:
             入门指南: はじめに
             版本更新记录: 更新履歴
             常见问题: よくある質問
-            软件设置: アプリの設定
-            开发准备: 開発環境の準備
-            双平台编译与打包: 両プラットフォームのビルドとパッケージ化
-            Windows 编译与打包: Windows のビルドとパッケージ化
-            macOS 编译与打包: macOS のビルドとパッケージ化
-            数据安全说明: データの安全性
+            开发、构建与发布: 開発・ビルド・リリース
             整体架构: 全体アーキテクチャ
             采集 HTTP 接口: 収集用 HTTP API
             文档与网页: ドキュメントサイト
@@ -107,12 +92,7 @@ plugins:
             入门指南: 시작하기
             版本更新记录: 변경 내역
             常见问题: 자주 묻는 질문
-            软件设置: 앱 설정
-            开发准备: 개발 환경 준비
-            双平台编译与打包: 두 플랫폼의 빌드 및 패키징
-            Windows 编译与打包: Windows 빌드 및 패키징
-            macOS 编译与打包: macOS 빌드 및 패키징
-            数据安全说明: 데이터 보안
+            开发、构建与发布: 개발, 빌드 및 릴리스
             整体架构: 전체 아키텍처
             采集 HTTP 接口: 수집용 HTTP API
             文档与网页: 문서 사이트

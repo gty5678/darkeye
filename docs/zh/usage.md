@@ -10,7 +10,7 @@
 
 这里以「本地加载已解压扩展」为主，不需要商店账号。三种浏览器可以同时安装，但**建议只启用一种进行自动采集**，避免重复打开页面。
 
-安装包附带已解压的扩展。Windows 上的 `extensions` 与 `Darkeye.exe` 同目录；macOS 上在 Finder 中右键单击 `Darkeye.app`，选择「显示包内容」，打开 `Contents/MacOS/extensions`。
+安装包附带已解压的扩展。Windows 上的 `extensions` 与 `Darkeye.exe` 同级。macOS 上，打开 DMG 或解压便携 ZIP 后，`extensions` 与 `Darkeye.app` 同级。如果使用 DMG，请先将 `extensions` 拷贝到本机再加载，弹出 DMG 后浏览器仍可访问扩展。
 
 ### Firefox 插件
 
@@ -426,18 +426,6 @@ http://127.0.0.1:8080/v1
 其中本地运行时没密码，随便输入一个，然后测试一下翻译的好坏。
 
 按 Ctrl/Cmd+P，搜索「翻译」，选择「补译缺失的中文标题 / 简介」或「覆盖已有中文标题 / 简介」。
-
-
-
-
-## 数据备份 { #_16 }
-
-备份、恢复、迁移及 WebDAV 操作见[备份与恢复](security.md#backup-restore)。
-
-<a id="webdav-云备份windows"></a>
-### WebDAV 云备份 { #webdav-windows }
-
-[配置和恢复步骤](security.md#webdav-backup)。
 
 ## 工作区 { #workspace }
 

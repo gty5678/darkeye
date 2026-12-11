@@ -209,13 +209,13 @@ def install_mosaic(cmake, env, destination, system, args):
     if args.clean:
         clean_build_directory(build_dir, args.dry_run)
 
-    configure = [cmake, "--preset", preset, "-S", str(source), "-B", str(build_dir)]
+    configure = [cmake, "--preset", preset, "-S", str(source), "-B", str(build_dir),
+                 "-DMOSAIC_EXTENSIONS_DESTINATION=extensions"]
     if system == "macos":
         configure.extend([
             "-DCMAKE_OSX_DEPLOYMENT_TARGET=14.4",
             "-DMOSAIC_RUNTIME_DESTINATION=Darkeye.app/Contents/MacOS",
             "-DMOSAIC_LICENSE_DESTINATION=Darkeye.app/Contents/Resources/licenses/mosaic",
-            "-DMOSAIC_EXTENSIONS_DESTINATION=Darkeye.app/Contents/Resources/extensions",
         ])
     if env.get("CMAKE_TOOLCHAIN_FILE"):
         configure.append(f"-DCMAKE_TOOLCHAIN_FILE={env['CMAKE_TOOLCHAIN_FILE']}")
@@ -227,14 +227,9 @@ def install_mosaic(cmake, env, destination, system, args):
             env, args.dry_run)
     run([cmake, "--install", str(build_dir), "--component", "mosaic-runtime",
          "--prefix", str(destination)], env, args.dry_run)
-    executable_dir = destination
-    if system == "macos":
-        executable_dir = destination / "Darkeye.app/Contents/MacOS"
-        run([cmake, "-E", "create_symlink", "../Resources/extensions",
-             str(executable_dir / "extensions")], env, args.dry_run)
     if not args.dry_run:
         for browser in ("chrome_capture", "firefox_capture"):
-            manifest = executable_dir / "extensions" / browser / "manifest.json"
+            manifest = destination / "extensions" / browser / "manifest.json"
             if not manifest.is_file():
                 raise RuntimeError(f"Missing browser extension manifest: {manifest}")
 
@@ -444,6 +439,7 @@ def package_macos(args, destination, portable, base, version, cmake, env):
         if not args.dry_run:
             root.mkdir(parents=True)
         run([ditto, str(app), str(root / "Darkeye.app")], env, args.dry_run)
+        run([ditto, str(destination / "extensions"), str(root / "extensions")], env, args.dry_run)
         if not args.dry_run:
             (root / "portable.ini").write_text("[Portable]\nDataDirectory=data\n", encoding="utf-8")
             (root / "data").mkdir()
@@ -462,6 +458,7 @@ def package_macos(args, destination, portable, base, version, cmake, env):
         with staging as temporary:
             root = Path(temporary)
             run([ditto, str(app), str(root / "Darkeye.app")], env, args.dry_run)
+            run([ditto, str(destination / "extensions"), str(root / "extensions")], env, args.dry_run)
             if not args.dry_run:
                 (root / "Applications").symlink_to("/Applications", target_is_directory=True)
             create_macos_dmg([hdiutil, "create", "-volname", "Darkeye", "-srcfolder", str(root),

@@ -3,7 +3,7 @@
 
 ![앱 다운로드](../resources/下载软件.JPG)
 
-[Releases](https://github.com/gty5678/darkeye/releases)에서 다운로드하세요. 설치판과 포터블 버전 사용 방법은 [Windows](windows-packaging.md) 및 [macOS](macos-packaging.md) 가이드를 참고하세요.
+[Releases](https://github.com/gty5678/darkeye/releases)에서 다운로드하세요. 설치판과 포터블 버전 사용 방법은 [Windows](development.md#windows-runtime) 및 [macOS](development.md#macos-package-verification) 가이드를 참고하세요.
 
 ## 브리지와 브라우저 확장 프로그램 설치 { #_2 }
 
@@ -15,7 +15,7 @@
 
 아래는 압축을 푼 확장 프로그램을 로컬에서 불러오는 방법입니다. 스토어 계정은 필요하지 않습니다. 브라우저 세 종류에 모두 설치할 수 있습니다. 페이지가 중복으로 열리지 않도록 자동 수집은 브라우저 하나에서만 켜세요.
 
-배포 패키지에는 압축을 푼 확장 프로그램이 포함되어 있습니다. Windows에서는 `extensions`가 `Darkeye.exe`와 같은 디렉터리에 있습니다. macOS에서는 Finder에서 `Darkeye.app`을 우클릭하고 ‘패키지 내용 보기’를 선택한 뒤 `Contents/MacOS/extensions`를 엽니다.
+배포 패키지에는 압축을 푼 확장 프로그램이 포함되어 있습니다. Windows에서는 `extensions`가 `Darkeye.exe`와 같은 디렉터리에 있습니다. macOS에서는 DMG를 열거나 포터블 ZIP의 압축을 풀면 `Darkeye.app`과 같은 디렉터리에 `extensions`가 있습니다. DMG를 사용하는 경우, DMG를 추출한 뒤에도 브라우저에서 확장 프로그램을 사용할 수 있도록 `extensions`를 Mac에 복사한 뒤 로드하세요.
 
 ### Firefox 확장 프로그램 { #firefox }
 
@@ -403,14 +403,6 @@ http://127.0.0.1:8080/v1
 ![](../resources/LLM设置.jpg)
 
 Ctrl/Cmd+P로 번역을 검색한 뒤 누락된 중국어 제목과 줄거리를 채우거나 기존 중국어 번역을 덮어쓰는 옵션을 선택합니다.
-
-## 데이터 백업 { #_16 }
-
-백업, 복원, 이전 및 WebDAV 사용법은 [백업 및 복원](security.md#backup-restore)을 참조하세요.
-
-### WebDAV 백업 { #webdav-windows }
-
-[설정 및 복원 절차](security.md#webdav-backup)를 참조하세요.
 
 ## 작업 공간 { #workspace }
 

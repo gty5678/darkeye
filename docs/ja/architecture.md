@@ -4,47 +4,45 @@
 
 | カテゴリー | 現在実現 |
 | --- | --- |
-| 言語と構造 | C++20、CMake 3.25+、Ninja、MSVC 2022、vcpkg manifest |
-| GUI | Qt 6.12.0：Widgets、QRhi、Qt SQL |
+| 言語と構造 | C++20、CMake 3.25+、Ninja、vcpkg マニフェスト。Windows x64 は MSVC、macOS arm64 は Apple Clang |
+| GUI | Qt 6.12.0+ の Widgets、Qt SQL、Multimedia。QRhi は Qt Gui のプライベート API を使用 |
 | データ | SQLite 公開データベースと私立データベース,Qt SQL アクセスベースの |
 | 地元通信 | Qt HttpServer,デフォルトで聴いているだけです `127.0.0.1:56789`  |
-| 外部採集 | 選択可能な コレクタープロセスとHTTP JSONクライアント,デフォルトポート 56790 |
+| 外部採集 | 独立した Mosaic Bridge。既定で `127.0.0.1:56790` を待ち受け、ブラウザー拡張機能と SSE および HTTP で通信 |
 | 関連図 | 図の保存/セッション,力誘導模倣,QRhi染色,MSDF字体集 |
-| 公開 | CMake install,Qt 脚本部署,vcpkg 実行時に収集に依存する |
+| 公開 | CMake によるインストールと Qt の配置。`tools/package.py` が配布用・更新用パッケージを生成 |
 
 ## 層次化と依存 { #_2 }
 
+矢印は主要な CMake 依存関係を示します。Qt と一部の共通依存関係は省略しています。
+
 ```text
-apps/desktop (Darkeye.exe)
-        │
-        ├── libs/ui ──────────────── 页面、编辑器、对话框和导航
-        ├── libs/darkeye_ui ──────── 主题、布局、通用视觉组件
-        │
-        ├── libs/bridge ──────────── 桌面本地 HTTP API
-        ├── libs/services ────────── 采集客户端与调度、采集持久化、同步、翻译、更新、视频库维护
-        ├── libs/graph_view ──────── 关系图视图、仿真和 QRhi 渲染
-        │        └── libs/graph ──── 图数据、仓储和图会话
-        │
-        ├── libs/database ────────── SQLite、仓储、备份、维护和 WebDAV
-        ├── libs/domain ──────────── 领域模型与番号解析
-        ├── libs/resources ───────── 共享 Qt 资源与初始化
-        ├── libs/gui_utils ───────── 图像、颜色与媒体工具
-        └── libs/infra ───────────── 路径、持久化设置、日志与基础工具，仅依赖 Qt Core
+apps/desktop · Darkeye
+  ├─→ libs/ui
+  │     ├─→ darkeye_ui
+  │     ├─→ MyADS (libs/ui/layouts/myads)
+  │     ├─→ mdedit (MdEdit::Editor)
+  │     ├─→ cover_maker
+  │     ├─→ dvd_scene ─→ render3d
+  │     └─→ graph_view ─→ graph
+  ├─→ libs/bridge
+  └─→ libs/services ─→ database ─→ domain, infra
 ```
 
-`libs/darkeye_ui`は可複製設計システムであり,`libs/ui`はDarkEyeのビジネスページを担当している.
-`libs/graph`は染料に依存しないため,`libs/graph_view`はチャットセッションをQtグラフィックビューに合わせて個別にテストできます.
-グラフデータと染色論理
+`apps/desktop` は `Application`、`MainWindow`、OS ごとのウィンドウ統合を含み、Windows では `Darkeye.exe`、macOS では `Darkeye.app` を生成します。
+
+`libs/ui` は機能ページ、MyADS ワークスペース、ナビゲーションを、`libs/darkeye_ui` はテーマと共通ウィジェットを提供します。ナレッジベースには `libs/mdedit` の軽量エディターを組み込み、オフラインヘルプは同梱の Markdown を読み込みます。完全版の MdEdit は `apps/mdedit` で個別にビルドします。
+
+`libs/graph_view` は `libs/graph` のセッションを使って関係グラフを描画します。DVD ビューは `libs/dvd_scene` を使用し、`libs/render3d` が glTF モデルを読み込んで棚を描画します。`libs/cover_maker` はジャケットの編集、合成、超解像処理を担当します。
+
+`libs/resources` は共通 Qt リソース、`libs/gui_utils` は画像・メディア処理を提供します。`libs/infra` は Qt Core を使い、パス、設定、ログを扱います。
 
 ## アプリの起動 { #_3 }
 
-`apps/desktop/main.cpp`は `darkeye::Application`を創った.
-
-1. `settings::Paths`は動作に必要なディレクトリを作成し,`settings::ensureDefaults`はデフォルト設定を補完します。
-2. `DatabaseManager`は公開・プライベート SQLite データベースをオープンして初期化します。
-3. `ThemeService`は,読み取りと適用主題;その後,`MainWindow`,`LocalApiServer`および選択可能な`ManagedCollector`が作成されます.
-4. 最初の使用プロトコルを受け取り,メインウィンドウを表示し,`ForceViewRhiWidget`のグラフィック染色体をプレヒートします。
-5. Qt イベントループが起動した後,ローカル APIは`127.0.0.1:56789`を聴く;アプリケーションは設定で Collectorを起動し,更新を確認し,選択可能なローカル `llama-server`をします。
+1. `Application` が Qt リソースと表示言語を初期化し、起動引数を解析します。`settings::Paths` で実行ディレクトリを用意し、`settings::ensureDefaults` で既定値を補い、ログを初期化します。
+2. `DatabaseManager` が公開・個人用 SQLite データベースを開いて初期化し、続いてテーマを適用します。
+3. `MainWindow` と `LocalApiServer` を生成して接続し、ウィンドウを表示して DVD シーンと関係グラフの QRhi 描画を予熱します。
+4. Qt のイベントループ開始後にローカル API を起動し、設定に応じて Collector、`llama-server`、カバーの超解像サービス、自動更新チェックを遅延実行します。
 
 プログラムが退出すると,ローカルAPI、Collectorと管理されている`llama-server`を停止し,日記サービスを終了します。
 
@@ -62,6 +60,7 @@ apps/desktop (Darkeye.exe)
 | 関連図 |  `ForceDirectPage`作品/人物関連閲覧 |
 | DVD・場面写真 | DVD 棚、作品の詳細、場面写真のプレビューダイアログ。 |
 | 任務を集める |  `InboxPage`: 列の状態と処理を収集する. |
+| 出身地分布、オフラインヘルプ | 女優の出身地マップと同梱ドキュメント |
 | 設定 | テーマ,ビデオ,ショートカットキー,収集,NFO,翻訳,データベースとバックアップ |
 
 ページ間のQt信号伝達 ⁇ を開く詳細 ⁇ 編集 ⁇ データ修正 ⁇ 等事件.主ウィンドウは集中的にナビゲーション処理,
@@ -70,25 +69,29 @@ apps/desktop (Darkeye.exe)
 ## データを収集し,現地APIを活用する { #api }
 
 ```text
-浏览器扩展 / 本机工具
-          │ HTTP（127.0.0.1:56789）
-          ▼
-LocalApiServer ── Qt 信号 ──► MainWindow / CrawlerScheduler
-                                      │
-                                      ▼
-                       CollectorClient（オプション、127.0.0.1:56790）
-                                      │ JSON
-                                      ▼
-                       CrawlerPersistenceService ──► SQLite 与图片资源
+ブラウザー拡張機能 / ローカルツール
+  │ HTTP または Mosaic 経由
+  ▼
+LocalApiServer (127.0.0.1:56789)
+  │ Qt シグナル。MainWindow がキューへ追加
+  ▼
+CrawlerScheduler
+  ├─↔ CollectorClient
+  │      ↕ HTTP リクエスト / JSON 応答
+  │    Mosaic Bridge (127.0.0.1:56790)
+  │      ↕ SSE で指示 / HTTP で応答
+  │    Chrome / Firefox 拡張機能
+  │
+  └─→ 収集結果 ─→ CrawlerPersistenceService ─→ 公開 SQLite データベース + 画像
 ```
 
-`LocalApiServer`は,現地で重点チェックを行い,提交・拡張通知を収集します。 `CrawlerScheduler`は排列,停止,キャンセルおよび実行結果を処理する責任があります.
-`CollectorClient` は設定に従って外部の情報補完サービスを呼び出します。既定では独立して動作する Mosaic Bridge を使用します。Mosaic のソースは `apps/mosaic` にあり、リリース時に個別にビルドした実行ファイルを DarkEye に同梱します。
-参数,応答,ポートを表示する[HTTP インターフェースを収集する](http-api.md)。
+`LocalApiServer` は登録済みデータの確認、収集要求、拡張機能の通知を受け付けます。収集要求は `MainWindow` から `CrawlerScheduler` に入り、`CollectorClient` が Mosaic を呼び出します。受信結果は `CrawlerPersistenceService` が保存します。登録確認は公開データベースを直接参照し、通知はメインウィンドウが処理します。
+
+Mosaic のソースは `apps/mosaic` にあり、リリース時に個別にビルドします。ポート、要求、応答の詳細は[収集用 HTTP API](http-api.md)を参照してください。
 
 `DatabaseManager`が管理するデータベースは,公有および私有接続である. 作品,人物,統計,引用及び私有データをカバーする領域のリポジトリである.
 データベースモジュールは,トランザクション,アーキテクチャスクリプト,快照,メンテナンス,CSVとWebDAVのバックアップサービスを同時に提供します。
-`settings::Paths` が解決します。標準モードは OS のユーザーデータディレクトリ、ポータブルモードは `portable.ini` を使います。[データの保存先](security.md)を参照してください。 [データベースの概要](SCHEMA.md)を参照してください。
+`settings::Paths` が解決します。標準モードは OS のユーザーデータディレクトリ、ポータブルモードは `portable.ini` を使います。 [ディレクトリとデータ](development.md#runtime-data)を参照してください。
 
 ### データ アクセスモデル { #_5 }
 
@@ -134,6 +137,7 @@ SQLiteは同じ物理データベースに1人のライターのみを許可し�
 | chart | 統計表 |
 | library_overview / top_actresses / record_heatmap | キューバ人概要,好きな女優,個人記録の熱意図,それぞれ独立して開通・停留できる |
 | inbox / av | 任務と闇界の知識庫 |
+| actress_birthplace / help | 出身地分布、オフラインヘルプ |
 | actress_detail/ID | 独立女優の詳細 |
 | actor_works/ID | DVDで男子の作品を閲覧する |
 | work_detail/ID / work_edit/ID | 3D書架の定位作品/独立作品編集 |
@@ -151,8 +155,10 @@ PaneWidget::ContentClosedは,実際に成功して終了した後で発送され
 
 保存して,エンティティ ID を復元し,編集者が提出していない表を保存しない.リストのスクリーニング状態は,開いたページの例に留まり;再起動すると,リストがデフォルトスクリーニングを再ロードします。
 
+ワークスペースの配置と復元可能なタブの情報は、ユーザーデータディレクトリの `workspace-v2.json` に保存します。
+
 ## 国境を公開する { #_7 }
 
-CMake Installは,デスクトッププログラム,実行依存性,および`config/`と`avwiki/`を展開し,開発データやポータブルマークを生成しない.
-Windowsで構築された後に使用する `windeployqt` 開発を実行するために必要なQtファイルを部署する`cmake --install` 集める
-msdfgen,FreeType等を実行する際に依存する.[開発準備](development.md)。
+CMake Install はデスクトップアプリ、Qt などの実行時依存関係、`config/`、ナレッジベースの初期データ `avwiki/`、オフライン文書 `docs/` を配置します。標準・ポータブルの配布用構成はリリース工程で組み立てます。
+
+`tools/package.py` は Windows x64 用の 7z / EXE、macOS arm64 用の ZIP / DMG、各プラットフォームの自動更新パッケージと `latest.json` を生成します。Mosaic は個別にビルドして同梱します。[開発・ビルド・リリース](development.md#packaging-options)を参照してください。

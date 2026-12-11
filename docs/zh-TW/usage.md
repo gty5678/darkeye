@@ -3,7 +3,7 @@
 
 ![下載軟體](../resources/下载软件.JPG)
 
-請從 [Releases](https://github.com/gty5678/darkeye/releases) 下載。安裝及便攜版說明見 [Windows](windows-packaging.md) 和 [macOS](macos-packaging.md)。
+請從 [Releases](https://github.com/gty5678/darkeye/releases) 下載。安裝及便攜版說明見 [Windows](development.md#windows-runtime) 和 [macOS](development.md#macos-package-verification)。
 
 ## 安裝橋接器與瀏覽器外掛 { #_2 }
 
@@ -16,7 +16,7 @@
 
 這裡以「本地載入已解壓擴充套件」為主，不需要商店賬號。三種瀏覽器可以同時安裝，但**建議只啟用一種進行自動採集**，避免重複開啟頁面。
 
-安裝包隨附已解壓縮的擴充功能。Windows 的 `extensions` 與 `Darkeye.exe` 位於同一目錄。macOS 請在 Finder 中對 `Darkeye.app` 按右鍵，選擇「顯示套件內容」，再開啟 `Contents/MacOS/extensions`。
+安裝包隨附已解壓縮的擴充功能。Windows 的 `extensions` 與 `Darkeye.exe` 位於同一目錄。macOS 上，開啟 DMG 或解壓縮可攜版 ZIP 後，`extensions` 與 `Darkeye.app` 位於同一目錄。使用 DMG 時，請先將 `extensions` 拷貝到本機再載入，退出 DMG 後瀏覽器仍可存取擴充功能。
 
 ### Firefox 外掛 { #firefox }
 
@@ -433,17 +433,6 @@ http://127.0.0.1:8080/v1
 其中本地執行時沒密碼，隨便輸入一個，然後測試一下翻譯的好壞。
 
 按 Ctrl/Cmd+P，搜尋「翻譯」，選擇「補譯缺失的中文標題 / 簡介」或「覆蓋已有中文標題 / 簡介」。
-
-
-
-
-## 資料備份 { #_16 }
-
-備份、還原、移轉與 WebDAV 操作見[備份與還原](security.md#backup-restore)。
-
-### WebDAV 雲端備份 { #webdav-windows }
-
-[設定與還原步驟](security.md#webdav-backup)。
 
 ## 工作區 { #workspace }
 

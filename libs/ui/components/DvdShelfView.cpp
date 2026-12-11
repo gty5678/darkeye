@@ -108,7 +108,6 @@ DvdShelfView::DvdShelfView(QSqlDatabase database, QSqlDatabase privateDatabase,
     layout->addWidget(m_scene, 1);
     m_scene->setObjectName(QStringLiteral("ShelfDvdScene"));
     m_scene->renderWidget()->setSampleCount(4);
-    m_scene->setMotionRenderPixelBudget(1920*1200);
     m_scene->renderWidget()->setStatisticsVisible(false);
     m_scene->renderWidget()->installEventFilter(this);
     m_scene->setCoverBudget(128ULL*1024*1024);
@@ -269,10 +268,10 @@ DvdShelfView::DvdShelfView(QSqlDatabase database, QSqlDatabase privateDatabase,
             m_pendingHistoryIndex.reset();
         if (!m_temporaryWorks.isEmpty() && selectedIndex() < m_works.size())
             clearTemporaryWorks();
-        if (m_scene->selectedId().isEmpty() && m_returnCameraX) {
-            const qreal cameraX = *m_returnCameraX;
-            m_returnCameraX.reset();
-            set_camera_x(cameraX);
+        if (m_scene->selectedId().isEmpty() && m_returnShelfOffset) {
+            const qreal shelfOffset = *m_returnShelfOffset;
+            m_returnShelfOffset.reset();
+            m_scene->setShelfOffset(float(shelfOffset),true);
         }
         updateSelection();
         emit currentWorkChanged();
@@ -293,9 +292,9 @@ DvdShelfView::DvdShelfView(QSqlDatabase database, QSqlDatabase privateDatabase,
         updateSelection();
         if (!m_settingWorks) emit expandedWorkChanged();
     });
-    connect(m_scene, &dvd_scene::DvdSceneWidget::cameraPositionChanged, this, [this] {
-        m_cameraX=m_scene->cameraX(); m_cameraTargetX=m_scene->cameraTargetX();
-        emit cameraXChanged(); emit cameraTargetXChanged();
+    connect(m_scene, &dvd_scene::DvdSceneWidget::shelfOffsetChanged, this, [this] {
+        m_shelfOffset=m_scene->shelfOffset(); m_shelfTargetOffset=m_scene->shelfTargetOffset();
+        emit shelfOffsetChanged(); emit shelfTargetOffsetChanged();
     });
     m_fanartContainer = new QWidget(this);
     m_fanartContainer->setObjectName(QStringLiteral("ShelfFanartOverlay"));
@@ -371,7 +370,7 @@ DvdShelfView::DvdShelfView(QSqlDatabase database, QSqlDatabase privateDatabase,
     lighting.environmentIntensity=1.0f;
     lighting.keyLightDirection=sceneKeyLightDirection(ThemeId::Light);
     lighting.keyLightIntensity=2.2f;
-    // Keep the key light fixed in world space while the camera moves.
+    // Light the shelf from a fixed direction.
     lighting.keyLightCameraRelative=false;
     m_scene->renderWidget()->setLighting(lighting);
 }
@@ -399,11 +398,11 @@ void DvdShelfView::setWorks(const QList<WorkSummary> &works, bool preserveView)
     const bool wasEmpty = m_scene->itemCount() == 0;
     if (!preserveView) {
         m_settingWorks = true;
-        m_returnCameraX.reset();
+        m_returnShelfOffset.reset();
         m_pendingOpen.clear();
         m_pendingHistoryIndex.reset();
         m_scene->setItems({});
-        m_useInitialCamera = true;
+        m_useInitialShelfOffset = true;
         clearExpandedMeta();
         hideOverlays();
     }
@@ -423,7 +422,7 @@ void DvdShelfView::setWorks(const QList<WorkSummary> &works, bool preserveView)
     items.reserve(count);
     for (int i = 0; i < count; ++i) items.append(sceneItem(*workAt(i), i));
     m_scene->setItems(std::move(items));
-    if (!preserveView || (wasEmpty && m_useInitialCamera)) updateInitialCamera();
+    if (!preserveView || (wasEmpty && m_useInitialShelfOffset)) updateInitialShelfOffset();
     m_settingWorks = false;
     updateWorkNavigation();
     if (!preserveView || currentWorkId() > 0) updateSelection();
@@ -437,7 +436,7 @@ dvd_scene::DvdItemViewModel DvdShelfView::sceneItem(const WorkSummary &work, int
     return {QString::number(work.id), cover, title, index, false, !work.videoUrl.trimmed().isEmpty(), alternate};
 }
 
-qreal DvdShelfView::initialCameraX() const
+qreal DvdShelfView::initialShelfOffset() const
 {
     if(m_works.isEmpty()) return 0;
     const auto camera=m_scene->renderWidget()->camera();
@@ -446,17 +445,17 @@ qreal DvdShelfView::initialCameraX() const
     return qMin((m_works.size()-1)*dvdSpacing*0.5,qMax(qreal(0),visibleWidth*0.5-dvdHalfWidth));
 }
 
-void DvdShelfView::updateInitialCamera()
+void DvdShelfView::updateInitialShelfOffset()
 {
-    if(m_useInitialCamera) m_scene->setCameraX(float(initialCameraX()),true);
-    m_cameraX=m_scene->cameraX(); m_cameraTargetX=m_scene->cameraTargetX();
-    emit cameraXChanged(); emit cameraTargetXChanged();
+    if(m_useInitialShelfOffset) m_scene->setShelfOffset(float(initialShelfOffset()),true);
+    m_shelfOffset=m_scene->shelfOffset(); m_shelfTargetOffset=m_scene->shelfTargetOffset();
+    emit shelfOffsetChanged(); emit shelfTargetOffsetChanged();
 }
 
-void DvdShelfView::set_camera_x(qreal x)
+void DvdShelfView::setShelfOffset(qreal x)
 {
-    m_useInitialCamera=false;
-    m_scene->setCameraX(float(x));
+    m_useInitialShelfOffset=false;
+    m_scene->setShelfOffset(float(x));
 }
 const WorkSummary *DvdShelfView::workAt(int index) const
 {
@@ -961,23 +960,23 @@ bool DvdShelfView::openWork(qint64 workId)
     for (int i = 0; i < m_works.size(); ++i) {
         if (m_works[i].id != workId) continue;
         m_pendingHistoryIndex.reset();
-        m_returnCameraX.reset();
+        m_returnShelfOffset.reset();
         return focusWork(i, false);
     }
     return false;
 }
 
-bool DvdShelfView::focusWork(int index, bool restoreCameraOnClose)
+bool DvdShelfView::focusWork(int index, bool restoreShelfOffsetOnClose)
 {
-    if (restoreCameraOnClose && !m_returnCameraX) m_returnCameraX = m_scene->cameraTargetX();
-    m_useInitialCamera=false;
+    if (restoreShelfOffsetOnClose && !m_returnShelfOffset) m_returnShelfOffset = m_scene->shelfTargetOffset();
+    m_useInitialShelfOffset=false;
     hideOverlays();
-    m_scene->setCameraX(float(index*dvdSpacing),true);
+    m_scene->scrollToIndex(index);
     m_pendingOpen=QString::number(workIdAt(index));
     if(!m_scene->focusItem(m_pendingOpen)) {
         m_pendingOpen.clear();
-        if (m_returnCameraX) set_camera_x(*m_returnCameraX);
-        m_returnCameraX.reset();
+        if (m_returnShelfOffset) setShelfOffset(*m_returnShelfOffset);
+        m_returnShelfOffset.reset();
         return false;
     }
     if(m_scene->state()==dvd_scene::DvdInteractionController::State::Focused) {
@@ -1139,7 +1138,7 @@ bool DvdShelfView::persistFanartPreview(qint64 workId, const QString &serial,
 void DvdShelfView::resizeEvent(QResizeEvent *event)
 {
     QWidget::resizeEvent(event);
-    updateInitialCamera();
+    updateInitialShelfOffset();
     layoutOverlays();
 }
 
@@ -1162,7 +1161,7 @@ void DvdShelfView::scrollByStep(int direction)
         bar->setValue(bar->value() + direction * 3 * bar->singleStep());
         return;
     }
-    m_useInitialCamera = false;
+    m_useInitialShelfOffset = false;
     m_scene->scrollShelf(direction);
 }
 
@@ -1194,7 +1193,7 @@ bool DvdShelfView::eventFilter(QObject *object,QEvent *event)
         && (event->type()==QEvent::MouseButtonPress || event->type()==QEvent::MouseButtonRelease
             || event->type()==QEvent::MouseMove)) {
         const auto *mouse=static_cast<QMouseEvent *>(event);
-        const auto sceneButtons=Qt::LeftButton | Qt::RightButton;
+        const auto sceneButtons=Qt::LeftButton | Qt::RightButton | Qt::MiddleButton;
         if((mouse->button() | mouse->buttons()) & sceneButtons) {
             auto *canvas=m_scene->renderWidget();
             QMouseEvent forwarded(event->type(),canvas->mapFromGlobal(mouse->globalPosition()),
@@ -1224,16 +1223,16 @@ bool DvdShelfView::eventFilter(QObject *object,QEvent *event)
         }
         if(event->type()==QEvent::ContextMenu) {
             const auto *context=static_cast<QContextMenuEvent *>(event);
-            // macOS sends mouse context menus on press. Handle mouse menus on
-            // release ourselves so they cannot interrupt right-button rotation.
+            // macOS can send mouse context menus on press. Wait until release
+            // so a drag does not open the menu.
             if(context->reason()==QContextMenuEvent::Keyboard)
                 showContextMenu(context->globalPos());
             return true;
         }
         if(event->type()==QEvent::Wheel || event->type()==QEvent::MouseButtonPress
-            || event->type()==QEvent::KeyPress) m_useInitialCamera=false;
+            || event->type()==QEvent::KeyPress) m_useInitialShelfOffset=false;
         if(event->type()==QEvent::Resize) {
-            QTimer::singleShot(0,this,[this] { updateInitialCamera(); layoutOverlays(); });
+            QTimer::singleShot(0,this,[this] { updateInitialShelfOffset(); layoutOverlays(); });
         }
     }
     return QWidget::eventFilter(object,event);

@@ -22,6 +22,7 @@ struct TextureData {
     Wrap wrapU = Wrap::Repeat;
     Wrap wrapV = Wrap::Repeat;
     bool srgb = true;
+    bool preserveSourceResolution = false; // keep original dimensions outside the resizable texture budget
 };
 
 struct Material {

@@ -31,18 +31,32 @@ CoverTextureCache::~CoverTextureCache()
     m_pool.waitForDone();
 }
 
-CoverTextureCache::Request CoverTextureCache::request(const QString &path,int pixels,const QString &alternatePath)
+CoverTextureCache::Request CoverTextureCache::requestOriginal(const QString &path,
+    const QString &alternatePath,bool focused)
+{
+    return requestImage(path,alternatePath,0,focused);
+}
+
+CoverTextureCache::Request CoverTextureCache::request(const QString &path,int pixels,
+    const QString &alternatePath)
+{
+    return requestImage(path,alternatePath,std::clamp(pixels,64,4096),false);
+}
+
+CoverTextureCache::Request CoverTextureCache::requestImage(const QString &path,
+    const QString &alternatePath,int pixels,bool focused)
 {
     const QFileInfo alternate(alternatePath);
     const QFileInfo file(!alternatePath.isEmpty() && alternate.isFile() ? alternate : QFileInfo(path));
     if (file.filePath().isEmpty()) return {{},m_placeholder};
-    pixels=std::clamp(pixels,64,4096);
-    const QString key=QStringLiteral("%1|%2|%3|%4")
-        .arg(file.absoluteFilePath()).arg(file.lastModified().toMSecsSinceEpoch()).arg(file.size()).arg(pixels);
+    const QString key=QStringLiteral("%1|%2|%3|%4").arg(file.absoluteFilePath())
+        .arg(file.lastModified().toMSecsSinceEpoch()).arg(file.size()).arg(pixels);
     if (auto texture=find(key)) return {key,std::move(texture)};
     m_obsolete.remove(key);
-    if (!m_running.contains(key) && !m_queued.contains(key)) {
-        m_queued.insert(key, {file.filePath(), pixels, ++m_requestOrder});
+    if(auto pending=m_queued.find(key);pending!=m_queued.end()) {
+        pending->focused|=focused;
+    } else if(!m_running.contains(key)) {
+        m_queued.insert(key, {file.filePath(), pixels, ++m_requestOrder, focused});
         startDecodes();
     }
     return {key,m_placeholder};
@@ -64,7 +78,9 @@ void CoverTextureCache::startDecodes()
     while (!m_queued.isEmpty() && m_running.size() < m_pool.maxThreadCount()) {
         const auto next = std::max_element(m_queued.cbegin(), m_queued.cend(),
             [](const DecodeRequest &a, const DecodeRequest &b) {
-                return a.pixels == b.pixels ? a.order > b.order : a.pixels < b.pixels;
+                if(a.focused!=b.focused) return !a.focused;
+                if(a.pixels!=b.pixels) return a.pixels<b.pixels;
+                return a.order > b.order;
             });
         const QString key = next.key();
         const DecodeRequest request = m_queued.take(key);
@@ -76,27 +92,27 @@ void CoverTextureCache::startDecodes()
 void CoverTextureCache::decode(const QString &key, const DecodeRequest &request)
 {
     const QString path = request.path;
-    const int pixels = request.pixels;
+    const int pixels=request.pixels;
     const QPointer<CoverTextureCache> context(this);
-    m_pool.start(QRunnable::create([context,path,pixels,key] {
+    m_pool.start(QRunnable::create([context,path,key,pixels] {
         QImageReader reader(path);
         reader.setAutoTransform(true);
         const auto original=reader.size();
         QString error;
         QImage image;
         if (original.isValid() && original.width()<=32768 && original.height()<=32768) {
-            if(std::max(original.width(),original.height())>pixels)
+            if(pixels>0 && std::max(original.width(),original.height())>pixels)
                 reader.setScaledSize(original.scaled(pixels,pixels,Qt::KeepAspectRatio));
             image=reader.read();
         }
         if (image.isNull()) error=QStringLiteral("Cannot decode cover %1: %2").arg(path,reader.errorString());
         else {
-            if(std::max(image.width(),image.height())>pixels)
+            if(pixels>0 && std::max(image.width(),image.height())>pixels)
                 image=image.scaled(pixels,pixels,Qt::KeepAspectRatio,Qt::SmoothTransformation);
             image=image.convertToFormat(QImage::Format_RGBA8888);
         }
         if (!context) return;
-        QMetaObject::invokeMethod(context,[context,image=std::move(image),error,path,key] {
+        QMetaObject::invokeMethod(context,[context,image=std::move(image),error,path,key,pixels] {
             if (!context) return;
             context->m_running.remove(key);
             if (context->m_obsolete.remove(key)) {
@@ -112,6 +128,7 @@ void CoverTextureCache::decode(const QString &key, const DecodeRequest &request)
                 texture->source=path;
                 texture->mipmap=render3d::TextureData::Mipmap::Linear;
                 texture->maxAnisotropy=8;
+                texture->preserveSourceResolution=pixels==0;
                 texture->image=image;
                 entry.texture=std::move(texture);
                 entry.bytes=quint64(image.sizeInBytes());

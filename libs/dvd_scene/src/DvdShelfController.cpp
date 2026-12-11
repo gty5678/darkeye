@@ -40,17 +40,19 @@ bool DvdShelfController::updateItem(const DvdItemViewModel &item, QString *error
 }
 int DvdShelfController::indexOf(const QString &id) const { return m_indices.value(id,-1); }
 
-std::pair<int,int> DvdShelfController::visibleRange(float cameraX) const
+std::pair<int,int> DvdShelfController::visibleRange(float offset, float halfWidth) const
 {
-    const int count=std::min(int(m_items.size()),maxVisibleItems);
-    const int center=int(std::round(clampCameraX(cameraX)/spacing));
-    const int start=std::clamp(center-count/2,0,int(m_items.size())-count);
-    return {start,count};
+    const int size=int(m_items.size());
+    const double first=std::ceil((double(offset)-halfWidth)/spacing);
+    const double last=std::floor((double(offset)+halfWidth)/spacing)+1;
+    const int start=int(std::clamp(first,0.0,double(size)));
+    const int end=int(std::clamp(last,double(start),double(size)));
+    return {start,end-start};
 }
 
-float DvdShelfController::clampCameraX(float cameraX) const
+float DvdShelfController::clampShelfOffset(float offset) const
 {
-    if (!std::isfinite(cameraX)) return 0;
-    return std::clamp(cameraX,0.0f,std::max(0,int(m_items.size())-1)*spacing);
+    if (!std::isfinite(offset)) return 0;
+    return std::clamp(offset,0.0f,std::max(0,int(m_items.size())-1)*spacing);
 }
 } // namespace darkeye::dvd_scene

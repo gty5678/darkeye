@@ -546,6 +546,48 @@ private slots:
         QVERIFY2(view.lastError().isEmpty(),qPrintable(view.lastError()));
     }
 
+    void preservedTextureStaysFullSizeWhenItExceedsBudget()
+    {
+        RhiSceneWidget view;
+        view.resize(400,320);
+        auto scene=std::make_shared<Scene>();
+        const auto mesh=texturedQuad();
+        auto preserved=std::make_shared<TextureData>();
+        preserved->image=QImage(256,256,QImage::Format_RGBA8888);
+        for(int y=0;y<preserved->image.height();++y)
+            for(int x=0;x<preserved->image.width();++x)
+                preserved->image.setPixelColor(x,y,(x/3+y/3)%2?Qt::white:Qt::black);
+        preserved->preserveSourceResolution=true;
+        auto material=std::make_shared<Material>();
+        material->doubleSided=true;
+        material->baseColorTexture=preserved;
+        scene->setMesh(scene->createNode(),mesh,material);
+        for(int index=0;index<12;++index) {
+            auto texture=std::make_shared<TextureData>();
+            texture->image=QImage(256,256,QImage::Format_RGBA8888);
+            texture->image.fill(Qt::red);
+            auto background=std::make_shared<Material>(*material);
+            background->baseColorTexture=texture;
+            const auto node=scene->createNode();
+            Transform position;
+            position.translation.setX(10+index);
+            scene->setTransform(node,position);
+            scene->setMesh(node,mesh,background);
+        }
+        view.setScene(scene);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        const auto reference=view.grabFramebuffer();
+        QVERIFY(!reference.isNull());
+        constexpr quint64 budget=96*1024;
+        QVERIFY(view.statistics().sourceTextureBytes>budget);
+        view.setTextureBudget(budget);
+        QCOMPARE(view.grabFramebuffer(),reference);
+        const quint64 preservedBytes=quint64(preserved->image.sizeInBytes());
+        QVERIFY(view.statistics().sourceTextureBytes>preservedBytes);
+        QVERIFY(view.statistics().sourceTextureBytes<=budget+preservedBytes);
+    }
+
     void textureUvAndSharedGeometry()
     {
         RhiSceneWidget view;

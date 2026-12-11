@@ -93,7 +93,7 @@ private slots:
         view.resize(view.size().boundedTo(view.screen()->availableGeometry().size()-QSize(80,80)));
         view.show();
         QVERIFY(QTest::qWaitForWindowExposed(&view));
-        view.setCameraX(25*DvdShelfController::spacing,true);
+        view.setShelfOffset(25*DvdShelfController::spacing,true);
         auto scene=view.renderWidget()->scene();
         QPointF point;
         NodeId originalRoot=0;
@@ -119,10 +119,13 @@ private slots:
             QApplication::sendEvent(view.renderWidget(),&event);
         };
         wheel();
-        QTRY_VERIFY(std::abs(view.cameraX()-view.cameraTargetX())<1e-5f);
+        QTRY_VERIFY(std::abs(view.shelfOffset()-view.shelfTargetOffset())<1e-5f);
         QTest::qWait(300);
         // Pull-out animation changes overlapping bounding boxes. Re-evaluate
         // the hit while waiting, rather than retaining an intermediate hit.
+        const auto localHome=[&](int index) {
+            return DvdCaseFactory::shelfTransform(index).translation-QVector3D(view.shelfOffset(),0,0);
+        };
         const auto hoveredAtPoint=[&] {
             const auto ray=view.renderWidget()->camera().ray(point,view.renderWidget()->size());
             if(!ray) return false;
@@ -131,22 +134,22 @@ private slots:
             auto root=scene->node(hit->node);
             while(root && !root->name.startsWith("dvd-")) root=scene->node(root->parent);
             if(!root || root->id==originalRoot) return false;
-            const auto home=DvdCaseFactory::shelfTransform(root->name.mid(4).toInt());
-            return (root->transform.translation-home.translation-QVector3D(0,0,0.03f)).length()<1e-5f;
+            return (root->transform.translation-localHome(root->name.mid(4).toInt())
+                -QVector3D(0,0,0.03f)).length()<1e-5f;
         };
         QTRY_VERIFY_WITH_TIMEOUT(hoveredAtPoint(),3000);
-        QCOMPARE(scene->node(originalRoot)->transform.translation,DvdCaseFactory::shelfTransform(25).translation);
+        QCOMPARE(scene->node(originalRoot)->transform.translation,localHome(25));
         QCOMPARE(view.renderWidget()->cursor().shape(),Qt::ArrowCursor);
         wheel();
         QEvent leave(QEvent::Leave);
         input.synthetic=true; QApplication::sendEvent(view.renderWidget(),&leave); input.synthetic=false;
-        QTRY_VERIFY(std::abs(view.cameraX()-view.cameraTargetX())<1e-5f);
+        QTRY_VERIFY(std::abs(view.shelfOffset()-view.shelfTargetOffset())<1e-5f);
         QTest::qWait(300);
         for(const auto &part:scene->renderItems()) {
             auto ancestor=scene->node(part.node);
             while(ancestor && !ancestor->name.startsWith("dvd-")) ancestor=scene->node(ancestor->parent);
             if(ancestor) QCOMPARE(ancestor->transform.translation,
-                DvdCaseFactory::shelfTransform(ancestor->name.mid(4).toInt()).translation);
+                localHome(ancestor->name.mid(4).toInt()));
         }
         QCOMPARE(view.renderWidget()->cursor().shape(),Qt::ArrowCursor);
     }
@@ -540,8 +543,11 @@ private slots:
         std::reverse(items.begin(),items.end());
         QVERIFY(shelf.setItems(items));
         QCOMPARE(shelf.items().first().stableId,QStringLiteral("dvd-0"));
-        QCOMPARE(shelf.visibleRange(999*DvdShelfController::spacing),std::make_pair(940,60));
-        QCOMPARE(shelf.visibleRange(-100),std::make_pair(0,60));
+        constexpr float spacing=DvdShelfController::spacing;
+        QCOMPARE(shelf.visibleRange(999*spacing,9.5f*spacing),std::make_pair(990,10));
+        QCOMPARE(shelf.visibleRange(0,9.5f*spacing),std::make_pair(0,10));
+        QCOMPARE(shelf.visibleRange(500*spacing,9.5f*spacing),std::make_pair(491,19));
+        QCOMPARE(shelf.clampShelfOffset(-100),0.0f);
         items[0].stableId=items[1].stableId;
         QVERIFY(!shelf.setItems(items));
         QCOMPARE(shelf.items().size(),1000);
@@ -602,7 +608,7 @@ private slots:
         QCOMPARE(ready.first().first().toString(), wanted.key);
     }
 
-    void focusedCoversKeepResolutionWithoutUpscaling()
+    void coversKeepSourceResolution()
     {
         QTemporaryDir temporary;
         QVERIFY(temporary.isValid());
@@ -611,18 +617,21 @@ private slots:
         large.fill(Qt::red);
         const auto path=temporary.filePath("large.png");
         QVERIFY(large.save(path));
-        const auto request=cache.request(path,2048,temporary.filePath("missing-alternate.png"));
+        const auto request=cache.requestOriginal(path,temporary.filePath("missing-alternate.png"),true);
         QTRY_COMPARE(cache.pendingCount(),0);
         QVERIFY(cache.find(request.key));
-        QCOMPARE(cache.find(request.key)->image.size(),QSize(2048,1280));
+        QCOMPARE(cache.find(request.key)->image.size(),large.size());
+        QVERIFY(cache.find(request.key)->preserveSourceResolution);
         QImage small(320,200,QImage::Format_RGBA8888);
         small.fill(Qt::blue);
         const auto smallPath=temporary.filePath("small.png");
         QVERIFY(small.save(smallPath));
-        const auto smallRequest=cache.request(smallPath,4096);
+        const auto smallRequest=cache.requestOriginal(smallPath);
         QTRY_COMPARE(cache.pendingCount(),0);
         QVERIFY(cache.find(smallRequest.key));
         QCOMPARE(cache.find(smallRequest.key)->image.size(),small.size());
+        QVERIFY(cache.find(smallRequest.key)->preserveSourceResolution);
+        QCOMPARE(cache.requestOriginal(path).texture,cache.find(request.key));
     }
 
     void hoverSoundsFollowCaseMotion()
@@ -859,20 +868,41 @@ private slots:
         QSignalSpy errors(&view,&DvdSceneWidget::sceneError);
         view.show();
         QVERIFY(QTest::qWaitForWindowExposed(&view));
+        view.scrollToIndex(6);
         QTest::mouseMove(view.renderWidget(),QPoint(1,1));
         QTRY_VERIFY(view.renderWidget()->statistics().submittedFrames>0);
-        QCOMPARE(view.visibleItemCount(),60);
+        QVERIFY(view.visibleItemCount()>0 && view.visibleItemCount()<60);
         QCOMPARE(view.renderWidget()->statistics().geometryCount,6);
         const auto uploads=view.renderWidget()->statistics().geometryUploads;
         const auto fullSize=view.renderWidget()->statistics().pixelSize;
         const auto beforeScroll=view.renderWidget()->statistics().submittedFrames;
+        const auto camera=view.renderWidget()->camera();
+        const auto scene=view.renderWidget()->scene();
+        const auto caseRoot=[&](const QString &id) -> NodeId {
+            for(const auto &part:scene->renderItems()) {
+                const auto *node=scene->node(part.node);
+                while(node && node->name!=id) node=scene->node(node->parent);
+                if(node) return node->id;
+            }
+            return 0;
+        };
+        const auto first=caseRoot(QStringLiteral("dvd-6"));
+        QVERIFY(first);
+        const float firstX=scene->node(first)->transform.translation.x();
         view.setMotionRenderPixelBudget(640*400);
-        view.scrollToIndex(750);
+        view.scrollShelf(1);
         QVERIFY(view.renderWidget()->fixedColorBufferSize().isEmpty());
         QTRY_VERIFY(view.renderWidget()->statistics().submittedFrames>beforeScroll);
         QCOMPARE(view.renderWidget()->statistics().pixelSize,fullSize);
-        QTest::qWait(900);
-        QCOMPARE(view.visibleItemCount(),60);
+        QTRY_COMPARE(view.shelfOffset(),view.shelfTargetOffset());
+        QCOMPARE(view.renderWidget()->camera().position(),camera.position());
+        QCOMPARE(caseRoot(QStringLiteral("dvd-6")),first);
+        QVERIFY(scene->node(first)->transform.translation.x()<firstX);
+        view.scrollToIndex(750);
+        QVERIFY(!scene->node(first));
+        QVERIFY(caseRoot(QStringLiteral("dvd-750")));
+        QVERIFY(!caseRoot(QStringLiteral("dvd-375")));
+        QVERIFY(view.visibleItemCount()>0 && view.visibleItemCount()<60);
         QCOMPARE(view.renderWidget()->statistics().geometryUploads,uploads);
         QVERIFY(view.focusItem("dvd-999"));
         QVERIFY(!view.renderWidget()->fixedColorBufferSize().isEmpty());
@@ -892,10 +922,18 @@ private slots:
             QVERIFY(closed.save(QDir(artifacts).filePath("focused-closed.png")));
             QVERIFY(opened.save(QDir(artifacts).filePath("focused-open.png")));
         }
-        view.returnToShelf();
+        const auto selected=caseRoot(QStringLiteral("dvd-999"));
+        QVERIFY(selected);
+        const auto openPose=scene->node(selected)->transform.translation;
+        view.scrollToIndex(750);
+        QVERIFY(view.isExpanded());
+        QCOMPARE(scene->node(selected)->transform.translation,openPose);
+        view.scrollShelf(-3);
+        QCOMPARE(view.state(),DvdInteractionController::State::Returning);
         QTRY_COMPARE_WITH_TIMEOUT(view.state(),DvdInteractionController::State::Idle,3000);
         QVERIFY(view.selectedId().isEmpty());
-        QCOMPARE(view.visibleItemCount(),60);
+        QVERIFY(!scene->node(selected));
+        QVERIFY(view.visibleItemCount()>0 && view.visibleItemCount()<60);
         // Return can expose a different case under the native cursor. Drain
         // its 200ms hover transition before testing an otherwise idle canvas.
         view.setEnabled(false);
@@ -966,50 +1004,61 @@ private slots:
         QTest::keyClick(view.renderWidget(),Qt::Key_Escape);
         QTRY_COMPARE_WITH_TIMEOUT(view.state(),DvdInteractionController::State::Idle,3000);
         const auto camera=view.renderWidget()->camera();
+        const auto offsetBeforeRotation=view.shelfOffset();
         QTest::mousePress(view.renderWidget(),Qt::RightButton,Qt::NoModifier,QPoint(100,100));
         QTest::mouseMove(view.renderWidget(),QPoint(150,120));
         QTest::mouseRelease(view.renderWidget(),Qt::RightButton,Qt::NoModifier,QPoint(150,120));
-        const auto turned=view.renderWidget()->camera();
-        QCOMPARE(turned.yaw,camera.yaw-7.5f);
-        QCOMPARE(turned.pitch,camera.pitch-3.0f);
-        QCOMPARE(turned.position(),camera.position());
-        const auto drag=[&](QPoint from,QPoint to) {
-            const auto send=[&](QEvent::Type type,QPoint point,Qt::MouseButton button,Qt::MouseButtons buttons) {
-                QMouseEvent event(type,QPointF(point),QPointF(view.renderWidget()->mapToGlobal(point)),
-                    button,buttons,Qt::NoModifier);
-                QApplication::sendEvent(view.renderWidget(),&event);
-            };
-            send(QEvent::MouseButtonPress,from,Qt::RightButton,Qt::RightButton);
-            send(QEvent::MouseMove,to,Qt::NoButton,Qt::RightButton);
-            send(QEvent::MouseButtonRelease,to,Qt::RightButton,Qt::NoButton);
-        };
-        drag({100,100},{1100,1100});
+        QCOMPARE(view.renderWidget()->camera().yaw,camera.yaw-7.5f);
+        QCOMPARE(view.renderWidget()->camera().pitch,camera.pitch-3.0f);
+        QCOMPARE(view.renderWidget()->camera().position(),camera.position());
+        QCOMPARE(view.shelfOffset(),offsetBeforeRotation);
+
+        const QPoint from(100,100),to(1100,1100);
+        QTest::mousePress(view.renderWidget(),Qt::RightButton,Qt::NoModifier,from);
+        QMouseEvent turn(QEvent::MouseMove,to,view.renderWidget()->mapToGlobal(to),
+            Qt::NoButton,Qt::RightButton,Qt::NoModifier);
+        QApplication::sendEvent(view.renderWidget(),&turn);
+        QTest::mouseRelease(view.renderWidget(),Qt::RightButton,Qt::NoModifier,to);
         QCOMPARE(view.renderWidget()->camera().yaw,-15.0f);
         QCOMPARE(view.renderWidget()->camera().pitch,-10.0f);
         QCOMPARE(view.renderWidget()->camera().position(),camera.position());
-        drag({1100,1100},{-1000,-1000});
-        QCOMPARE(view.renderWidget()->camera().yaw,15.0f);
-        QCOMPARE(view.renderWidget()->camera().pitch,10.0f);
-        QCOMPARE(view.renderWidget()->camera().position(),camera.position());
-        view.resetCamera();
-        QCOMPARE(view.renderWidget()->camera().yaw,0.0f);
-        QCOMPARE(view.renderWidget()->camera().pitch,0.0f);
-        const auto beforePan=view.renderWidget()->camera();
+        const auto beforeDrag=view.shelfOffset();
         QTest::mousePress(view.renderWidget(),Qt::MiddleButton,Qt::NoModifier,QPoint(100,100));
         QTest::mouseMove(view.renderWidget(),QPoint(120,120));
         QTest::mouseRelease(view.renderWidget(),Qt::MiddleButton,Qt::NoModifier,QPoint(120,120));
-        QVERIFY(view.renderWidget()->camera().target.y()!=beforePan.target.y());
-        const auto distance=view.renderWidget()->camera().distance;
+        QVERIFY(view.shelfOffset()<beforeDrag);
         QWheelEvent zoom(QPointF(200,200),view.renderWidget()->mapToGlobal(QPoint(200,200)),
             {},QPoint(0,120),Qt::NoButton,Qt::ControlModifier,Qt::NoScrollPhase,false);
         QCoreApplication::sendEvent(view.renderWidget(),&zoom);
-        QVERIFY(view.renderWidget()->camera().distance<distance);
-        const auto x=view.renderWidget()->camera().target.x();
+        QCOMPARE(view.renderWidget()->camera().distance,camera.distance);
+        const auto offset=view.shelfOffset();
         QWheelEvent scroll(QPointF(200,200),view.renderWidget()->mapToGlobal(QPoint(200,200)),
             {},QPoint(0,120),Qt::NoButton,Qt::NoModifier,Qt::NoScrollPhase,false);
         QCoreApplication::sendEvent(view.renderWidget(),&scroll);
-        QTest::qWait(800);
-        QVERIFY(view.renderWidget()->camera().target.x()<x);
+        QTRY_VERIFY(view.shelfOffset()<offset);
+        QCOMPARE(view.renderWidget()->camera().position(),camera.position());
+
+        QVERIFY(view.setItems(sampleItems(1000)));
+        view.scrollToIndex(500);
+        const auto *canvas=view.renderWidget();
+        const auto scene=canvas->scene();
+        QSet<QString> loaded;
+        for(const auto &part:scene->renderItems()) {
+            const auto *node=scene->node(part.node);
+            while(node && !node->name.startsWith("dvd-")) node=scene->node(node->parent);
+            if(node) loaded.insert(node->name);
+        }
+        int visible=0;
+        for(int index=430;index<570;++index) {
+            const float x=(index-500)*DvdShelfController::spacing;
+            const auto pixel=canvas->camera().project({x,0.095f,-0.12f},canvas->size());
+            if(pixel && canvas->rect().contains(pixel->toPoint())) {
+                ++visible;
+                QVERIFY2(loaded.contains(QString("dvd-%1").arg(index)),qPrintable(QString::number(index)));
+            }
+        }
+        QVERIFY(visible>10);
+        QVERIFY(loaded.size()<100);
     }
 
     void pendingCoverDataReplacement()
@@ -1056,14 +1105,15 @@ private slots:
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
         const auto path=directory.filePath("cover.png");
-        QImage image(64,96,QImage::Format_RGB32);
+        QImage image(4608,128,QImage::Format_RGB32);
         image.fill(Qt::blue);
         QVERIFY(image.save(path));
 
         auto items=sampleItems(80);
-        items.first().coverPath=path;
+        items.last().coverPath=path;
         DvdSceneWidget view;
         view.resize(600,500);
+        view.renderWidget()->setTextureBudget(64*1024);
         QVERIFY(view.setModel(model()));
         QVERIFY(view.setItems(items));
         view.show();
@@ -1072,10 +1122,11 @@ private slots:
         QCOMPARE(view.pendingCovers(),0);
         QCOMPARE(view.cachedCoverBytes(),quint64(0));
 
-        view.setCameraX(0,true);
+        view.scrollToIndex(items.size()-1);
         QTRY_COMPARE(view.cachedCoverBytes(),quint64(image.sizeInBytes()));
         const auto frame=view.renderWidget()->grabFramebuffer();
         QVERIFY(!frame.isNull());
+        QVERIFY(view.renderWidget()->statistics().sourceTextureBytes>=quint64(image.sizeInBytes()));
         QVERIFY(view.renderWidget()->lastError().isEmpty());
     }
 

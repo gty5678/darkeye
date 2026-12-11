@@ -43,8 +43,8 @@ public:
     [[nodiscard]] QSet<qint64> displayedWorkIds() const;
     [[nodiscard]] const QList<WorkSummary> &displayedWorks() const { return m_works; }
 
-    Q_PROPERTY(qreal cameraX READ cameraX NOTIFY cameraXChanged)
-    Q_PROPERTY(qreal cameraTargetX READ cameraTargetX NOTIFY cameraTargetXChanged)
+    Q_PROPERTY(qreal shelfOffset READ shelfOffset NOTIFY shelfOffsetChanged)
+    Q_PROPERTY(qreal shelfTargetOffset READ shelfTargetOffset NOTIFY shelfTargetOffsetChanged)
     Q_PROPERTY(QString expandedWorkTitle READ expandedWorkTitle NOTIFY expandedWorkMetaChanged)
     Q_PROPERTY(QString expandedWorkStory READ expandedWorkStory NOTIFY expandedWorkMetaChanged)
     Q_PROPERTY(QString expandedWorkCode READ expandedWorkCode NOTIFY expandedWorkMetaChanged)
@@ -62,8 +62,8 @@ public:
     Q_PROPERTY(bool expandedWorkFavorited READ expandedWorkFavorited NOTIFY expandedWorkFavoritedChanged)
     Q_PROPERTY(bool expandedWorkHasLocalVideo READ expandedWorkHasLocalVideo NOTIFY expandedWorkMetaChanged)
 
-    [[nodiscard]] qreal cameraX() const { return m_cameraX; }
-    [[nodiscard]] qreal cameraTargetX() const { return m_cameraTargetX; }
+    [[nodiscard]] qreal shelfOffset() const { return m_shelfOffset; }
+    [[nodiscard]] qreal shelfTargetOffset() const { return m_shelfTargetOffset; }
     [[nodiscard]] QString expandedWorkTitle() const { return m_title; }
     [[nodiscard]] QString expandedWorkStory() const { return m_story; }
     [[nodiscard]] QString expandedWorkCode() const { return m_code; }
@@ -81,7 +81,7 @@ public:
     [[nodiscard]] bool expandedWorkFavorited() const { return m_favorited; }
     [[nodiscard]] bool expandedWorkHasLocalVideo() const { return m_hasLocalVideo; }
 
-    Q_INVOKABLE void set_camera_x(qreal cameraX);
+    Q_INVOKABLE void setShelfOffset(qreal shelfOffset);
     Q_INVOKABLE void on_cd_clicked(int virtualIndex);
     Q_INVOKABLE void refresh_expanded_work_meta(int virtualIndex);
     Q_INVOKABLE void refresh_expanded_favorite_state(int virtualIndex);
@@ -113,8 +113,8 @@ signals:
     void makerRequested(qint64 makerId);
     void labelRequested(qint64 labelId);
     void seriesRequested(qint64 seriesId);
-    void cameraXChanged();
-    void cameraTargetXChanged();
+    void shelfOffsetChanged();
+    void shelfTargetOffsetChanged();
     void expandedWorkMetaChanged();
     void expandedWorkFavoritedChanged();
 
@@ -124,8 +124,8 @@ protected:
 
 private:
     void showContextMenu(const QPoint &position);
-    void updateInitialCamera();
-    [[nodiscard]] qreal initialCameraX() const;
+    void updateInitialShelfOffset();
+    [[nodiscard]] qreal initialShelfOffset() const;
     void updateSelection();
     void updateActions();
     void updateCoverInfo(int width, int maxHeight);
@@ -139,7 +139,7 @@ private:
     void clearTemporaryWorks();
     int ensureHistoryWork(qint64 workId);
     [[nodiscard]] std::optional<WorkSummary> findShelfWork(qint64 workId) const;
-    bool focusWork(int index, bool restoreCameraOnClose);
+    bool focusWork(int index, bool restoreShelfOffsetOnClose);
     [[nodiscard]] dvd_scene::DvdItemViewModel sceneItem(const WorkSummary &work, int index) const;
     [[nodiscard]] const WorkSummary *workAt(int index) const;
     [[nodiscard]] int selectedIndex() const;
@@ -163,10 +163,10 @@ private:
     std::optional<qsizetype> m_pendingHistoryIndex;
     qint64 m_focusedWorkId = 0;
     bool m_wasReturningToShelf = false;
-    std::optional<qreal> m_returnCameraX;
-    qreal m_cameraX = 0.0;
-    qreal m_cameraTargetX = 0.0;
-    bool m_useInitialCamera = true;
+    std::optional<qreal> m_returnShelfOffset;
+    qreal m_shelfOffset = 0.0;
+    qreal m_shelfTargetOffset = 0.0;
+    bool m_useInitialShelfOffset = true;
     bool m_settingWorks = false;
     QString m_pendingOpen;
     dvd_scene::DvdSceneWidget *m_scene = nullptr;

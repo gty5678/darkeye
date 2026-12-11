@@ -40,10 +40,10 @@ Release 把目录改为 `build/render3d-release`、构建类型改为 `Release`�
 
 ## 操作与输入数据
 
-- 数量切换：0/1/10/100/500/1000；最多保留 60 个书架实例，另保留正在交互的对象。
+- 数量切换：0/1/10/100/500/1000；按视口宽度预加载边缘附近的 DVD，离开回收范围后释放实例。展开中的 DVD 保留到归位结束。
 - 单击选择，双击聚焦；再次单击或“打开/关闭”切换开盒。Esc/“返回”先关盒，在书架外转正并对齐槽位，再直线插回。
-- 右键拖动 Orbit，中键拖动 Pan，Ctrl+滚轮 Zoom；普通滚轮横移书架并加速关盒。方向键移动。
-- 序号框定位并聚焦作品；HDR 背景、IBL、AO、方向光阴影、色调映射均可独立开关，曝光范围 10%–400%；“环境旋转”滑条/角度框支持 0–360°，HDR 背景与 IBL 反射同步绕竖轴旋转。关闭 HDR 背景后可比较明暗纯色主题；封面预算、隐藏恢复、移动窗口与截图用于回归。
+- 右键拖动旋转镜头。用滚轮、中键拖动或左右方向键横移书架，已取出的 DVD 会自动收回。
+- 序号框定位并聚焦作品；HDR 背景、IBL、AO、方向光阴影、色调映射均可独立开关，曝光范围 10%–400%；“环境旋转”滑条/角度框支持 0–360°，HDR 背景与 IBL 反射同步绕竖轴旋转。关闭 HDR 背景后可比较明暗纯色主题；封面缓存预算、隐藏恢复、移动窗口与截图用于回归。
 - 封面缺失/损坏会显示占位并输出路径警告。后台解码使用两个工作线程，普通封面 256、选中封面 512 像素；选中请求优先。
 - 统计展示 D3D11、实际像素尺寸/DPR、CPU 提交时间、Draw Calls、共享几何和纹理缓存。静止、隐藏或最小化时停止主动动画重绘。
 
@@ -68,7 +68,7 @@ ID 必须非空且唯一；按 `displayOrder` 稳定排序，事件回传稳定 
 ./build/render3d-release/darkeye_render3d_demo.exe --scene dvd --smoke-test
 ```
 
-Smoke 会聚焦/开盒、读回 framebuffer、关盒返回并校验错误、退出；0 成功，2 错误，3 保存失败，4 超时。Benchmark 使用 1/10/100/500/1000 子集、1280×720、4x MSAA、相同封面数据、60 件驻留窗口；记录 CPU、帧提交次数、绘制数和缓存估算。`--items` 用于 benchmark 时至少需 1000 件。
+Smoke 会聚焦/开盒、读回 framebuffer、关盒返回并校验错误、退出；0 成功，2 错误，3 保存失败，4 超时。Benchmark 使用 1/10/100/500/1000 子集、1280×720、4x MSAA、相同封面数据、固定镜头下横移书架；记录 CPU、帧提交次数、绘制数和缓存估算。`--items` 用于 benchmark 时至少需 1000 件。
 
 旧版 QML 对照录制器及离线 Qt 网格导出工具已于 2026-10-25 删除。历史对比记录见 docs/qrhi3d-visual-comparison.md；当前光照和测量见 docs/qrhi3d-lighting.md。
 
@@ -78,7 +78,7 @@ Smoke 会聚焦/开盒、读回 framebuffer、关盒返回并校验错误、退�
 
 “载入 DVD GLB…”或 `--model path.glb` 可载入 Blender 导出的模型并保留其原材质；需要 `back/spine/front/disc` 节点。`--shell-material original|plastic|thin|film` 显式选择预览。更换模型/预览会重置开盒姿态。
 
-`render3d` 负责 CPU Scene/Node/Transform、Camera、Mesh/Material/ModelAsset、cgltf 导入、动画和盒体拾取；`dvd_scene` 负责数据、布局、交互、异步封面与 Widget。Renderer 私有实现持有当前 QRhi 的 Buffer、Texture、Bindings、Pipeline；CPU 资产不持有 GPU 指针。实例共享几何，GPU 缓存按当前场景资产清理，封面有 CPU LRU 和 GPU 源纹理预算；预算不足时降低上传分辨率。
+`render3d` 负责 CPU Scene/Node/Transform、Camera、Mesh/Material/ModelAsset、cgltf 导入、动画和盒体拾取；`dvd_scene` 负责数据、布局、交互、异步封面与 Widget。Renderer 私有实现持有当前 QRhi 的 Buffer、Texture、Bindings、Pipeline；CPU 资产不持有 GPU 指针。实例共享几何，GPU 缓存按当前场景资产清理，封面按原图尺寸解码和上传，CPU 封面缓存按 LRU 回收，GPU 封面随 DVD 实例出入虚拟窗口而加载和释放。
 
 `initialize/render/releaseResources` 支持重建；QRhi 更换释放全部 GPU 资源，CPU 场景保留，普通 resize 不重传几何。Pipeline 按透明模式/双面/镜像绕序及 render pass/sample 数复用，透明背向排序且不写深度。不持续保留 Widget 的临时 render target 指针。
 

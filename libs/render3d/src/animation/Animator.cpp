@@ -49,6 +49,16 @@ std::vector<NodeId> Animator::advance(Scene &scene, double now)
     }
     return finished;
 }
+void Animator::setTargetX(NodeId id, float x, bool moveStart)
+{
+    if (const auto it = m_tracks.find(id); it != m_tracks.end()) {
+        if (moveStart)
+            it->second.from.translation.setX(it->second.from.translation.x()
+                + (x - it->second.to.translation.x()));
+        it->second.to.translation.setX(x);
+    }
+}
+
 void Animator::cancel(NodeId id) { m_tracks.erase(id); }
 void Animator::clear() { m_tracks.clear(); }
 } // namespace darkeye::render3d

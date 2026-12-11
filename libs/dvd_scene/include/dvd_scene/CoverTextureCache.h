@@ -12,6 +12,7 @@ public:
     struct Request { QString key; std::shared_ptr<const render3d::TextureData> texture; };
     explicit CoverTextureCache(QObject *parent=nullptr);
     ~CoverTextureCache() override;
+    Request requestOriginal(const QString &path,const QString &alternatePath={},bool focused=false);
     Request request(const QString &path,int pixels=256,const QString &alternatePath={});
     void retainRequests(const QSet<QString> &keys);
     [[nodiscard]] std::shared_ptr<const render3d::TextureData> find(const QString &key);
@@ -28,7 +29,8 @@ private:
         QString error;
         quint64 bytes=0,lastUse=0;
     };
-    struct DecodeRequest { QString path; int pixels; quint64 order; };
+    struct DecodeRequest { QString path; int pixels; quint64 order; bool focused; };
+    Request requestImage(const QString &path,const QString &alternatePath,int pixels,bool focused);
     void startDecodes();
     void decode(const QString &key, const DecodeRequest &request);
     void evict();

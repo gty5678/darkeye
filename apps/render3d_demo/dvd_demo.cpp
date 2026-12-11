@@ -124,7 +124,7 @@ public:
         auto *focus=new QPushButton(QStringLiteral("聚焦作品"),panel);
         auto *open=new QPushButton(QStringLiteral("开盒 / 关盒"),panel);
         auto *back=new QPushButton(QStringLiteral("返回（Esc）"),panel);
-        auto *reset=new QPushButton(QStringLiteral("重置镜头"),panel);
+        auto *reset=new QPushButton(QStringLiteral("回到书架起点"),panel);
         pair(focus,open);
         pair(back,reset);
         auto *light=new QCheckBox(QStringLiteral("明亮场景"),panel);
@@ -173,7 +173,7 @@ public:
         auto *budget=new QSpinBox(panel);
         budget->setRange(1,128);
         budget->setValue(32);
-        budget->setPrefix(QStringLiteral("封面预算 "));
+        budget->setPrefix(QStringLiteral("封面缓存预算 "));
         budget->setSuffix(QStringLiteral(" MiB"));
         controls->addWidget(budget);
         connect(budget,&QSpinBox::valueChanged,this,[this](int mb) {
@@ -198,7 +198,7 @@ public:
         controls->addWidget(m_error);
         controls->addStretch();
         auto *help=new QLabel(QStringLiteral(
-            "单击选择，再次单击开盒\n双击聚焦 · 右键拖动旋转\n中键平移 · 滚轮横移书架\nCtrl + 滚轮缩放"),panel);
+            "单击选择，再次单击开盒\n双击聚焦 · 右键拖动旋转镜头\n滚轮、中键拖动或方向键横移书架"),panel);
         help->setWordWrap(true);
         controls->addWidget(help);
         auto *panelScroll=new QScrollArea(central);
@@ -225,7 +225,7 @@ public:
         });
         connect(open,&QPushButton::clicked,m_view,&DvdSceneWidget::toggleOpen);
         connect(back,&QPushButton::clicked,m_view,&DvdSceneWidget::returnToShelf);
-        connect(reset,&QPushButton::clicked,m_view,&DvdSceneWidget::resetCamera);
+        connect(reset,&QPushButton::clicked,this,[this] { m_view->scrollToIndex(0); });
         connect(light,&QCheckBox::toggled,this,[this](bool enabled) { m_view->setDarkTheme(!enabled); });
         connect(hide,&QPushButton::clicked,this,[this] {
             m_view->hide();
@@ -458,17 +458,15 @@ private:
                     {"environment","lebombo_1k.hdr"}}},
                 {"shellPreset",m_shellPreset->currentText()},
                 {"measurements",m_benchmarkMeasurements},
-                {"note","D3D11 4x MSAA, 1280x720 logical pixels, eight shared covers. Frame submissions and CPU timings, not GPU execution timings. See lighting flags; new IBL/AO/shadow algorithms differ from Qt Quick 3D."}};
+                {"note","D3D11 4x MSAA, 1280x720 logical pixels, eight shared covers, fixed camera with indexed shelf steps. Frame submissions and CPU timings, not GPU execution timings. See lighting flags; new IBL/AO/shadow algorithms differ from Qt Quick 3D."}};
             file.write(QJsonDocument(report).toJson());
             file.close();
             qApp->exit(0); return;
         }
         const int count=counts[m_benchmarkIndex];
         m_view->setItems(m_benchmarkItems.mid(0,count));
-        m_view->resetCamera();
-        m_benchmarkCamera=m_view->renderWidget()->camera();
-        m_benchmarkCamera.target.setX((std::min(count,60)-1)*0.0145f*0.5f);
-        m_view->renderWidget()->setCamera(m_benchmarkCamera);
+        m_benchmarkCenter=std::min(count/2,30);
+        m_view->scrollToIndex(m_benchmarkCenter);
         m_benchmarkStep=0;
         m_benchmarkIntervals.clear();
         m_benchmarkCpuFrames.clear();
@@ -517,9 +515,8 @@ private:
             startBenchmarkScene();
             return;
         }
-        auto camera=m_benchmarkCamera;
-        camera.yaw=float(m_benchmarkStep%15-7)*0.4f;
-        m_view->renderWidget()->setCamera(camera);
+        const int index=m_benchmarkCenter+m_benchmarkStep%15-7;
+        m_view->scrollToIndex(index);
         ++m_benchmarkStep;
     }
 
@@ -599,7 +596,7 @@ private:
     QJsonArray m_benchmarkMeasurements;
     QList<DvdItemViewModel> m_benchmarkItems;
     std::vector<double> m_benchmarkIntervals,m_benchmarkCpuFrames;
-    Camera m_benchmarkCamera;
+    int m_benchmarkCenter=0;
     int m_benchmarkIndex=0,m_benchmarkStep=0;
     qint64 m_benchmarkLastNs=0;
     quint64 m_benchmarkFrames=0;

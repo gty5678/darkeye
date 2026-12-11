@@ -333,7 +333,7 @@ bool Renderer::prepare(QRhi *rhi, QRhiRenderTarget *target,
         m_uniformStride=0;
     }
     std::map<const TextureData *,QSize> desiredSizes;
-    quint64 originalTextureBytes=0;
+    quint64 resizableTextureBytes=0;
     if(!items.empty()) desiredSizes.emplace(nullptr,QSize(1,1));
     for(const auto &item:items) {
         const auto &material=materialOf(item);
@@ -341,19 +341,18 @@ bool Renderer::prepare(QRhi *rhi, QRhiRenderTarget *target,
             if(source && !desiredSizes.contains(source.get())) {
                 const auto size=source->image.size();
                 desiredSizes.emplace(source.get(),size);
-                if(!size.isEmpty()) originalTextureBytes+=textureCost(size,source->mipmap!=TextureData::Mipmap::None);
+                if(!size.isEmpty() && !source->preserveSourceResolution)
+                    resizableTextureBytes+=textureCost(size,source->mipmap!=TextureData::Mipmap::None);
             }
     }
-    const double quality=std::min(1.0,std::sqrt(double(m_textureBudget-4)
-        /double(std::max<quint64>(1,originalTextureBytes))));
-    // A moving shelf promotes/demotes individual covers. Recalculating the
-    // size of every resident texture for each promotion caused full-window
-    // CPU rescaling, GPU uploads and binding churn on nearly every frame.
-    // Retain immutable resident allocations; distribute the current fair share
-    // only to new/replaced textures. Restore full quality with spare headroom.
-    const bool restoreFullQuality=originalTextureBytes<=((m_textureBudget-4)*3/4);
+    const quint64 available=m_textureBudget-4;
+    const double quality=std::min(1.0,std::sqrt(double(available)
+        /double(std::max<quint64>(1,resizableTextureBytes))));
+    // Reuse resident allocations as the active set changes. Restore their
+    // original dimensions when there is enough spare budget to avoid churn.
+    const bool restoreFullQuality=resizableTextureBytes<=available*3/4;
     for(auto &[source,size]:desiredSizes) {
-        if(!source) continue;
+        if(!source || source->preserveSourceResolution) continue;
         const auto resident=m_textures.find(source);
         if(!m_textureBudgetDirty && !restoreFullQuality && resident!=m_textures.end()
            && resident->second.sourceSize==size)
@@ -364,26 +363,26 @@ bool Renderer::prepare(QRhi *rhi, QRhiRenderTarget *target,
     const auto desiredCost=[&] {
         quint64 total=0;
         for(const auto &[source,size]:desiredSizes)
-            total+=textureCost(size,source && source->mipmap!=TextureData::Mipmap::None);
+            if(!source || !source->preserveSourceResolution)
+                total+=textureCost(size,source && source->mipmap!=TextureData::Mipmap::None);
         return total;
     };
     while(desiredCost()>m_textureBudget) {
-        // Reclaim only as much as the incoming covers need. Highest relative
-        // resolution first keeps quality balanced without resizing the whole
-        // window. 7/8 steps leave a little headroom for the next arrival.
+        // Reclaim ordinary textures first, starting at the highest relative
+        // resolution. 7/8 steps leave headroom for the next arrival.
         auto candidate=desiredSizes.end();
         double highestQuality=-1;
         quint64 largestCost=0;
         for(auto it=desiredSizes.begin();it!=desiredSizes.end();++it) {
             const auto &[source,size]=*it;
-            if(!source || (size.width()<=1 && size.height()<=1)) continue;
+            if(!source || source->preserveSourceResolution || (size.width()<=1 && size.height()<=1)) continue;
             const auto original=source->image.size();
             const double relative=double(size.width())*size.height()
                 /std::max(1.0,double(original.width())*original.height());
             const auto cost=textureCost(size,source->mipmap!=TextureData::Mipmap::None);
-            if(relative>highestQuality || (relative==highestQuality && cost>largestCost)) {
-                candidate=it; highestQuality=relative; largestCost=cost;
-            }
+            if(relative<highestQuality || (relative==highestQuality && cost<=largestCost))
+                continue;
+            candidate=it; highestQuality=relative; largestCost=cost;
         }
         if(candidate==desiredSizes.end()) {
             error=QStringLiteral("Texture budget cannot fit one texel per active texture");

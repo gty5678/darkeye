@@ -35,6 +35,7 @@ bool DvdInteractionController::select(const QString &id,const Camera &,double no
     m_inserting=false;
     m_hovered.clear();
     m_state=State::Selected;
+    it->second.hoverAnimating=false;
     auto pulled=it->second.home;
     pulled.translation.setZ(pulled.translation.z()+0.14f);
     m_animator.animateTo(m_scene,it->second.root,pulled,now,0.18);
@@ -166,6 +167,27 @@ Transform DvdInteractionController::shelfPose(const DvdCaseInstance &instance) c
     return pose;
 }
 
+void DvdInteractionController::setHome(DvdCaseInstance &instance, const Transform &home)
+{
+    const float dx=home.translation.x()-instance.home.translation.x();
+    instance.home=home;
+    const bool selected=instance.stableId==m_selected;
+    if(m_animator.active(instance.root)) {
+        // The pull and return use the moving slot. The presentation pose is
+        // fixed in front of the camera.
+        if(instance.hoverAnimating) {
+            m_animator.setTargetX(instance.root,home.translation.x(),true);
+            auto pose=m_scene.node(instance.root)->transform;
+            pose.translation.setX(pose.translation.x()+dx);
+            m_scene.setTransform(instance.root,pose);
+        } else if(!selected || m_pullingOut || m_state==State::Returning) {
+            m_animator.setTargetX(instance.root,home.translation.x());
+        }
+    } else if(!selected) {
+        m_scene.setTransform(instance.root,shelfPose(instance));
+    }
+}
+
 void DvdInteractionController::setDiscHasLocalVideo(DvdCaseInstance &instance,bool hasLocalVideo,double now)
 {
     if(instance.hasLocalVideo==hasLocalVideo || !instance.disc) return;
@@ -181,11 +203,13 @@ void DvdInteractionController::hover(const QString &id,double now)
 {
     if(id==m_hovered) return;
     if(auto previous=m_cases.find(m_hovered);previous!=m_cases.end() && previous->first!=m_selected) {
+        previous->second.hoverAnimating=true;
         if(m_animator.animateTo(m_scene,previous->second.root,previous->second.home,now,0.2) && m_playSound)
             m_playSound(Sound::HoverIn);
     }
     m_hovered=id;
     if(auto current=m_cases.find(id);current!=m_cases.end() && current->first!=m_selected) {
+        current->second.hoverAnimating=true;
         if(m_animator.animateTo(m_scene,current->second.root,shelfPose(current->second),now,0.2) && m_playSound)
             m_playSound(Sound::HoverOut);
     }
@@ -261,6 +285,7 @@ void DvdInteractionController::reset()
         m_scene.setTransform(instance.root,instance.home);
         instance.expanded=false;
         instance.backFolded=false;
+        instance.hoverAnimating=false;
         if(instance.disc) m_scene.setVisible(instance.disc,false);
         if(instance.disc) {
             auto pose=instance.discHome;

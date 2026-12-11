@@ -21,9 +21,9 @@ public:
     [[nodiscard]] bool canExpand() const;
     void scrollToIndex(int index);
     void scrollShelf(float steps);
-    void setCameraX(float x, bool immediate=false);
-    [[nodiscard]] float cameraX() const;
-    [[nodiscard]] float cameraTargetX() const;
+    void setShelfOffset(float x, bool immediate=false);
+    [[nodiscard]] float shelfOffset() const;
+    [[nodiscard]] float shelfTargetOffset() const;
     [[nodiscard]] bool isExpanded() const;
     [[nodiscard]] bool isFullyExpanded() const;
     // Both lid hinges are within 8 degrees of their closed pose.
@@ -33,10 +33,10 @@ public:
     [[nodiscard]] std::optional<QPointF> selectedDiscCenter() const;
     [[nodiscard]] std::optional<QPointF> selectedSpineCenter() const;
     [[nodiscard]] std::optional<QPointF> selectedInfoAnchor() const;
-    void resetCamera();
     void setDarkTheme(bool dark);
     // Cap physical render pixels during movement. Zero uses native resolution throughout.
     void setMotionRenderPixelBudget(int maxPixels);
+    // Limit the CPU cache of decoded covers. Live textures keep their source size.
     void setCoverBudget(quint64 bytes);
     [[nodiscard]] QString selectedId() const;
     [[nodiscard]] DvdInteractionController::State state() const;
@@ -53,7 +53,7 @@ signals:
     void selectionChanged(const QString &stableId);
     void stateChanged(const QString &state);
     void expandedChanged(bool expanded);
-    void cameraPositionChanged();
+    void shelfOffsetChanged();
     void presentationChanged();
     void sceneError(const QString &message);
     void coverWarning(const QString &message);

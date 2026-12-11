@@ -4603,16 +4603,16 @@ void MainWindowSmokeTest::dvdCoverRoutesWheelAndRightDragToScene()
     QCOMPARE(scene->renderWidget()->camera().yaw, yaw - 6.0f);
     QVERIFY(scene->isFullyExpanded());
 
-    scene->resetCamera();
     QTRY_VERIFY(cover->isVisible());
     code = cover->findChild<QToolButton *>(QStringLiteral("ShelfCode"));
     QVERIFY(code);
     const auto point = code->mapTo(&view, code->rect().center());
     QCOMPARE(view.childAt(point), code);
-    const float cameraTarget = scene->cameraTargetX();
+    const float offsetTarget = scene->shelfTargetOffset();
     QTest::wheelEvent(view.windowHandle(), point, QPoint(0, -120));
-    QVERIFY(scene->cameraTargetX() > cameraTarget);
-    QTRY_VERIFY(!scene->isExpanded());
+    QVERIFY(scene->shelfTargetOffset() > offsetTarget);
+    QTRY_VERIFY(scene->selectedId().isEmpty());
+    QVERIFY(!scene->isExpanded());
 }
 
 void MainWindowSmokeTest::browseScrollShortcutsMoveActivePage()
@@ -4661,12 +4661,12 @@ void MainWindowSmokeTest::browseScrollShortcutsMoveActivePage()
     QVERIFY(scene);
     QTRY_VERIFY(scene->itemCount() > 10);
     shelfPane->focusTabBar();
-    scene->setCameraX(0, true);
+    scene->setShelfOffset(0, true);
     QTest::keyClick(window.windowHandle(), Qt::Key_J);
-    QVERIFY(scene->cameraTargetX() > 0);
-    QTRY_VERIFY(scene->cameraX() > 0);
+    QVERIFY(scene->shelfTargetOffset() > 0);
+    QTRY_VERIFY(scene->shelfOffset() > 0);
     QTest::keyClick(window.windowHandle(), Qt::Key_K);
-    QCOMPARE(scene->cameraTargetX(), 0.0f);
+    QCOMPARE(scene->shelfTargetOffset(), 0.0f);
 
     for (const auto &route : {QStringLiteral("mutiwork"), QStringLiteral("actor"), QStringLiteral("actress")}) {
         search->openRequested(route);

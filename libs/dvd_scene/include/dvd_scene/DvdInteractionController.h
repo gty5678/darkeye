@@ -18,6 +18,7 @@ public:
     void toggleOpen(double now);
     void closeToBack(double now);
     void hover(const QString &id,double now);
+    void setHome(DvdCaseInstance &instance, const render3d::Transform &home);
     void setDiscHasLocalVideo(DvdCaseInstance &instance,bool hasLocalVideo,double now);
     [[nodiscard]] render3d::Transform shelfPose(const DvdCaseInstance &instance) const;
     void advance(const render3d::Camera &camera,double now);

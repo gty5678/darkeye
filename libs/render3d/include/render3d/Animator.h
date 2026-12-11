@@ -12,6 +12,7 @@ public:
     bool animateTo(Scene &scene, NodeId id, const Transform &target,
                    double now, double duration);
     std::vector<NodeId> advance(Scene &scene, double now);
+    void setTargetX(NodeId id, float x, bool moveStart=false);
     void cancel(NodeId id);
     void clear();
     [[nodiscard]] bool active() const { return !m_tracks.empty(); }

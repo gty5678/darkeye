@@ -59,8 +59,8 @@ class ShelfPageTest final : public QObject
     Q_OBJECT
 
 private slots:
-    void initialCameraFramesShelf_data();
-    void initialCameraFramesShelf();
+    void initialOffsetFramesShelf_data();
+    void initialOffsetFramesShelf();
     void filtersAndLoadsVirtualizedShelf();
     void themeChangesUseThemedEnvironmentBackground();
     void clickingDiscPlaysLinkedVideo();
@@ -119,7 +119,9 @@ void ShelfPageTest::wheelReturnDefersGraphRefresh()
     darkeye::DvdShelfView view({}, {}, {}, {});
     darkeye::WorkSummary work;
     work.id = 1;
-    view.setWorks({work});
+    darkeye::WorkSummary nextWork;
+    nextWork.id = 2;
+    view.setWorks({work, nextWork});
     view.resize(1280, 800);
     view.show();
     auto *scene = view.findChild<darkeye::dvd_scene::DvdSceneWidget *>();
@@ -141,12 +143,13 @@ void ShelfPageTest::wheelReturnDefersGraphRefresh()
                       Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
     QApplication::sendEvent(renderer, &wheel);
     QVERIFY(view.isReturningToShelf());
-    QVERIFY(!renderer->fixedColorBufferSize().isEmpty());
+    QVERIFY(scene->shelfTargetOffset() > 0);
     QCOMPARE(view.focusedWorkId(), 0);
     QCOMPARE(graphContext.count(), 0);
     QTRY_COMPARE(graphContext.count(), 1);
     QCOMPARE(selectedAtRefresh, 0);
     QVERIFY(!view.isReturningToShelf());
+    QTRY_COMPARE(scene->shelfOffset(),scene->shelfTargetOffset());
     QTRY_VERIFY(renderer->fixedColorBufferSize().isEmpty());
 }
 
@@ -162,7 +165,7 @@ void ShelfPageTest::rightDragRotatesWithoutContextMenu()
     auto *menu=view.findChild<QMenu *>("ShelfContextMenu");
     QVERIFY(menu);
     // Cocoa can request a context menu immediately on right-button press.
-    // It must not steal the gesture before the user has a chance to rotate.
+    // Only a stationary right click should open the context menu.
     auto *canvas=scene->renderWidget();
     QSignalSpy menuOpened(menu,&QMenu::aboutToShow);
     const QPoint press(100,100);
@@ -178,7 +181,7 @@ void ShelfPageTest::rightDragRotatesWithoutContextMenu()
     QApplication::sendEvent(canvas,&move);
     QTest::mouseRelease(canvas,Qt::RightButton,Qt::NoModifier,dragged);
     QApplication::processEvents();
-    QVERIFY(canvas->camera().yaw!=beforeRotation);
+    QVERIFY(canvas->camera().yaw<beforeRotation);
     QCOMPARE(menuOpened.count(),0);
     // A stationary click still opens exactly one menu after release.
     QTest::mousePress(canvas,Qt::RightButton,Qt::NoModifier,press);
@@ -189,7 +192,7 @@ void ShelfPageTest::rightDragRotatesWithoutContextMenu()
     QCOMPARE(menuOpened.count(),1);
 }
 
-void ShelfPageTest::initialCameraFramesShelf_data()
+void ShelfPageTest::initialOffsetFramesShelf_data()
 {
     QTest::addColumn<int>("workCount");
     QTest::addColumn<int>("viewportWidth");
@@ -201,7 +204,7 @@ void ShelfPageTest::initialCameraFramesShelf_data()
     QTest::newRow("virtualized-shelf") << 100 << 1200;
 }
 
-void ShelfPageTest::initialCameraFramesShelf()
+void ShelfPageTest::initialOffsetFramesShelf()
 {
     QFETCH(int, workCount);
     QFETCH(int, viewportWidth);
@@ -222,16 +225,16 @@ void ShelfPageTest::initialCameraFramesShelf()
     }
     view.setWorks(works);
     QTest::qWait(100);
-    QCOMPARE(view.cameraTargetX(), view.cameraX());
+    QCOMPARE(view.shelfTargetOffset(), view.shelfOffset());
     QCOMPARE(scene->itemCount(),workCount);
     QVERIFY(scene->visibleItemCount()<=60);
     if (workCount == 0)
     {
-        QCOMPARE(view.cameraX(), 0.0);
+        QCOMPARE(view.shelfOffset(), 0.0);
         return;
     }
     auto projectX = [scene](qreal x) {
-        const auto p=scene->renderWidget()->camera().project(QVector3D(float(x),0.1f,0),scene->renderWidget()->size());
+        const auto p=scene->renderWidget()->camera().project(QVector3D(float(x-scene->shelfOffset()),0.1f,0),scene->renderWidget()->size());
         return p?p->x():qQNaN();
     };
     const qreal left = projectX(-0.0067071);
@@ -243,18 +246,18 @@ void ShelfPageTest::initialCameraFramesShelf()
         QVERIFY(qAbs(left) < 0.2);
 
     // A wider first layout must reframe the collection while it is still
-    // untouched. Explicit scrolling then owns the camera across resizes.
+    // untouched. Explicit scrolling then preserves the offset across resizes.
     view.resize(2400, 600);
     QTest::qWait(100);
     const qreal wideLeft = projectX(-0.0067071);
     const qreal wideRight = projectX((workCount - 1) * 0.0145 + 0.0067071);
     QVERIFY(qAbs(wideLeft + wideRight - scene->renderWidget()->width()) < 0.2 || qAbs(wideLeft) < 0.2);
-    view.set_camera_x(view.cameraX());
-    const qreal scrolledCamera = view.cameraX();
+    view.setShelfOffset(view.shelfOffset());
+    const qreal scrolledOffset = view.shelfOffset();
     view.resize(600, 600);
-    QCOMPARE(view.cameraX(), scrolledCamera);
+    QCOMPARE(view.shelfOffset(), scrolledOffset);
     view.setWorks(works.mid(0, 1));
-    QCOMPARE(view.cameraX(), 0.0);
+    QCOMPARE(view.shelfOffset(), 0.0);
 }
 
 void ShelfPageTest::filtersAndLoadsVirtualizedShelf()
@@ -689,7 +692,7 @@ void ShelfPageTest::nativeRenderingAndActions()
     scrollBar->setValue(scrollBar->maximum());
     const int scrollPosition = scrollBar->value();
     for (int i = 0; i < 8; ++i)
-        scene->setCameraX(scene->cameraX(),true);
+        scene->setShelfOffset(scene->shelfOffset(),true);
     QCOMPARE(info->widget(),coverContent.data());
     QCOMPARE(info->geometry(),coverGeometry);
     QCOMPARE(scrollBar->value(),scrollPosition);
@@ -1034,8 +1037,8 @@ void ShelfPageTest::deletingExpandedWorkResetsScene()
     page.refresh();
     QVERIFY(view->openWork(deletedId));
     QTRY_VERIFY(scene->isExpanded());
-    if (workCount == 100) QVERIFY(view->cameraX() > 1.0);
-    QSignalSpy cameraChanged(view, &darkeye::DvdShelfView::cameraXChanged);
+    if (workCount == 100) QVERIFY(view->shelfOffset() > 1.0);
+    QSignalSpy offsetChanged(view, &darkeye::DvdShelfView::shelfOffsetChanged);
     QSignalSpy deleted(&page, &darkeye::ShelfPage::workDeleted);
     // Confirm the actual delete dialog against a temporary database only.
     QTimer::singleShot(0, &page, [] {
@@ -1047,10 +1050,10 @@ void ShelfPageTest::deletingExpandedWorkResetsScene()
     QCOMPARE(deleted.count(), 1);
     QCOMPARE(deleted.first().first().toLongLong(), deletedId);
     const qreal shelfLength = qMax(0,scene->itemCount()-1)*0.0145;
-    QVERIFY(view->cameraX() >= 0.0);
-    QVERIFY(view->cameraX() <= shelfLength * 0.5);
-    QCOMPARE(view->cameraX(), view->cameraTargetX());
-    QVERIFY(!cameraChanged.isEmpty());
+    QVERIFY(view->shelfOffset() >= 0.0);
+    QVERIFY(view->shelfOffset() <= shelfLength * 0.5);
+    QCOMPARE(view->shelfOffset(), view->shelfTargetOffset());
+    QVERIFY(!offsetChanged.isEmpty());
     QVERIFY(scene->selectedId().isEmpty());
     QVERIFY(!scene->isExpanded());
     QCOMPARE(view->currentWorkId(), qint64(0));
@@ -1224,7 +1227,7 @@ void ShelfPageTest::routeJumpReplacesAnAlreadyExpandedWork()
     QVERIFY(tags);
     tags->clearSelection();
     QTRY_COMPARE(page.filteredWorks().size(), 100);
-    view->set_camera_x(0);
+    view->setShelfOffset(0);
     const auto originalOrder = page.filteredWorks();
     QVERIFY(page.showWork(firstId));
     QTRY_COMPARE(view->expandedWorkCode(), firstSerial);
@@ -1249,12 +1252,12 @@ void ShelfPageTest::routeJumpReplacesAnAlreadyExpandedWork()
     QTRY_VERIFY(!recovered.isEmpty());
     QVERIFY(renderer->lastError().isEmpty());
     QVERIFY(view->findChild<QLabel *>(QStringLiteral("ShelfSceneError"))->isHidden());
-    const qreal jumpedCameraX = view->cameraTargetX();
-    QVERIFY(jumpedCameraX > 0);
+    const qreal jumpedShelfOffset = view->shelfTargetOffset();
+    QVERIFY(jumpedShelfOffset > 0);
     scene->returnToShelf();
     QTRY_COMPARE(view->currentWorkId(), 0);
-    QCOMPARE(view->cameraTargetX(), jumpedCameraX);
-    QCOMPARE(view->cameraX(), jumpedCameraX);
+    QCOMPARE(view->shelfTargetOffset(), jumpedShelfOffset);
+    QCOMPARE(view->shelfOffset(), jumpedShelfOffset);
     QVERIFY(page.showWork(secondId));
     QTRY_COMPARE(page.expandedWorkId(), secondId);
 
@@ -1277,12 +1280,12 @@ void ShelfPageTest::routeJumpReplacesAnAlreadyExpandedWork()
 
     scene->returnToShelf();
     QTRY_COMPARE(page.currentWorkId(), 0);
-    const auto cameraX = view->cameraX();
-    const auto cameraTargetX = view->cameraTargetX();
+    const auto shelfOffset = view->shelfOffset();
+    const auto shelfTargetOffset = view->shelfTargetOffset();
     page.refreshFromWorkspace(false, false);
     QCOMPARE(page.currentWorkId(), 0);
-    QCOMPARE(view->cameraX(), cameraX);
-    QCOMPARE(view->cameraTargetX(), cameraTargetX);
+    QCOMPARE(view->shelfOffset(), shelfOffset);
+    QCOMPARE(view->shelfTargetOffset(), shelfTargetOffset);
 
     auto *titleFilter = findWorkFilterControl<QLineEdit>(page, "WorkTitleFilter");
     QVERIFY(titleFilter);

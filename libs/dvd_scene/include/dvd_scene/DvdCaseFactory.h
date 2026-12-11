@@ -13,6 +13,7 @@ struct DvdCaseInstance {
     bool hasLocalVideo=false;
     bool expanded=false;
     bool backFolded=false;
+    bool hoverAnimating=false;
     std::vector<render3d::NodeId> primitives;
     std::vector<render3d::NodeId> coverPrimitives;
     std::vector<render3d::NodeId> spineCoverPrimitives;

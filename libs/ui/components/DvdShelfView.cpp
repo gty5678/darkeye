@@ -327,12 +327,10 @@ DvdShelfView::DvdShelfView(QSqlDatabase database, QSqlDatabase privateDatabase,
     const auto model=dvd_scene::loadDvdModel(loader);
     auto shelfModel=model?std::make_shared<render3d::ModelAsset>(*model.asset):nullptr;
     if(shelfModel) {
-        // Paper remains matte; the separate plastic shell supplies reflections.
-        // The exported pic roughness (0.08) otherwise washes bright artwork out.
         for(auto &node:shelfModel->nodes) for(auto &primitive:node.primitives) {
             if(!primitive.material) continue;
             const auto name=primitive.material->name;
-            if(name!="trans" && name!="cover" && name!="disc-cover" && !(node.name=="disc" && (name=="transparent" || name=="rainbow"))) continue;
+            if(name!="trans" && name!="disc-cover" && !(node.name=="disc" && (name=="transparent" || name=="rainbow"))) continue;
             auto paper=std::make_shared<render3d::Material>(*primitive.material);
             paper->roughness=0.9f;
             if(name=="trans") {
@@ -361,7 +359,7 @@ DvdShelfView::DvdShelfView(QSqlDatabase database, QSqlDatabase privateDatabase,
     }
     const auto environment = sceneEnvironment(ThemeId::Light);
     m_scene->renderWidget()->setEnvironment(environment);
-    render3d::LightingSettings lighting;
+    auto lighting=m_scene->renderWidget()->lighting();
     lighting.environmentBackground=lighting.imageBasedLighting=bool(environment);
     lighting.displayClearColor=!environment;
     lighting.ambientOcclusion=lighting.shadows=lighting.toneMapping=true;

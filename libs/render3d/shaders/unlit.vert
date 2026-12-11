@@ -22,6 +22,7 @@ layout(std140, binding = 0) uniform Object {
     vec4 transmission; // factor, IOR, model-space thickness, inverse attenuation distance
     vec4 attenuation; // linear absorption color
     vec4 sparkle; // time, seed, enabled, reserved
+    vec4 coat; // clearcoat strength, roughness, wrinkle height, reserved
 };
 void main()
 {

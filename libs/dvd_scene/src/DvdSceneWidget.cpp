@@ -91,6 +91,12 @@ struct DvdSceneWidget::Impl {
         camera.farPlane=100;
         canvas->setScene(scene);
         canvas->setCamera(camera);
+        auto lighting=canvas->lighting();
+        lighting.stripLightPosition={0.16f,0.15f,0.66f};
+        lighting.stripLightHalfSize={0.038f,0.24f};
+        lighting.stripLightRadiance=1.65f;
+        lighting.stripLightFollowsCameraX=true;
+        canvas->setLighting(lighting);
         canvas->setCursor(Qt::ArrowCursor);
         canvas->setMouseTracking(true);
         canvas->setFocusPolicy(Qt::StrongFocus);

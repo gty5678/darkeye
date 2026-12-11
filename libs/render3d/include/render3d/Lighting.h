@@ -1,6 +1,7 @@
 #pragma once
 #include <QImage>
 #include <QString>
+#include <QVector2D>
 #include <QVector3D>
 #include <memory>
 #include <vector>
@@ -31,5 +32,9 @@ struct LightingSettings {
     float aoStrength=1;
     int transmissionPassLimit=8; // bounded screen-space layers, clamped to [1,16]
     bool displayClearColor=false; // composite an sRGB clear color after tone mapping
+    QVector3D stripLightPosition; // XY rectangle facing -Z, in world units
+    QVector2D stripLightHalfSize;
+    float stripLightRadiance=0;
+    bool stripLightFollowsCameraX=false;
 };
 } // namespace darkeye::render3d

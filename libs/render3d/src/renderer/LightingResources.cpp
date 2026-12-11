@@ -74,7 +74,7 @@ bool LightingResources::prepare(QRhi *rhi,QSize size,const LightingSettings &set
     m_rhi=rhi;
     bool changed=false;
     if(!m_initialized) {
-        m_uniform.reset(rhi->newBuffer(QRhiBuffer::Dynamic,QRhiBuffer::UniformBuffer,400));
+        m_uniform.reset(rhi->newBuffer(QRhiBuffer::Dynamic,QRhiBuffer::UniformBuffer,frameUniformFloatCount*sizeof(float)));
         if(!m_uniform->create()) { error="Cannot create lighting frame uniform"; return false; }
         const auto sampler=[&](std::unique_ptr<QRhiSampler> &out,QRhiSampler::Filter filter,
                                QRhiSampler::Filter mip,QRhiSampler::AddressMode u) {

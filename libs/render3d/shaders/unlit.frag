@@ -20,6 +20,7 @@ layout(std140, binding = 0) uniform Object {
     vec4 transmission; // factor, IOR, model-space thickness, inverse attenuation distance
     vec4 attenuation; // linear absorption color, base-color anisotropy tap limit
     vec4 sparkle; // time, seed, enabled, reserved
+    vec4 coat; // clearcoat strength, roughness, wrinkle height, reserved
 };
 layout(binding = 1) uniform sampler2D colorTexture;
 layout(binding = 2) uniform sampler2D metallicRoughnessTexture;
@@ -179,6 +180,37 @@ vec3 sparkleLight()
     return vec3(1.0,0.85,0.5)*(core+arms*0.7+halo)*envelope*brightness;
 }
 
+float stripLightReflection(vec3 toLight, vec3 reflection, float roughness)
+{
+    if(toLight.z<=0.0 || reflection.z<=0.0) return 0.0;
+    // Intersect the reflected ray with the emitter plane. Filter the
+    // rectangle across the reflection footprint as roughness increases.
+    float travel=toLight.z/max(reflection.z,0.001);
+    vec2 hit=travel*reflection.xy-toLight.xy;
+    float spread=max(0.001,travel*roughness*roughness*1.8);
+    vec2 low=hit+frame.stripSize.xy;
+    vec2 high=hit-frame.stripSize.xy;
+    vec2 coverage=smoothstep(vec2(-spread),vec2(spread),low)-smoothstep(vec2(-spread),vec2(spread),high);
+    return frame.stripLight.w*coverage.x*coverage.y;
+}
+
+vec3 filmNormal(vec3 n)
+{
+    // Shallow, uneven waves collect near the sleeve's top and bottom edges.
+    float edge=0.24+0.76*pow(abs(2.0*clamp(uv.y,0.0,1.0)-1.0),5.0);
+    float phase=dot(uv,vec2(116.0,34.0))+2.2*sin(dot(uv,vec2(21.0,-15.0)));
+    float finePhase=dot(uv,vec2(198.0,-58.0))+1.7*sin(dot(uv,vec2(11.0,27.0)));
+    float height=coat.z*edge*(sin(phase)+0.32*sin(finePhase));
+    vec3 dx=dFdx(worldPosition), dy=dFdy(worldPosition);
+    vec3 across=cross(dy,n), along=cross(n,dx);
+    float area=dot(dx,across);
+    vec3 gradient=across*dFdx(height)+along*dFdy(height);
+    // Fade subpixel wrinkles as the case turns edge-on or recedes.
+    float detail=1.0-smoothstep(0.4,2.4,max(fwidth(phase),fwidth(finePhase)));
+    if(abs(area)<1e-12) return n;
+    return normalize(n-detail*gradient/area);
+}
+
 void main()
 {
     vec4 sampleColor = sampleBaseColor();
@@ -249,6 +281,34 @@ void main()
             }
             result-=amount*(diffuseAmbient+diffuse*ndl*frame.keyLight.w*shadowVisibility(geometryNormal,l));
             result+=amount*(1.0-metallic)*(1.0-f)*albedo*transmittedLight(n,v,roughness);
+        }
+        vec3 toStrip=frame.stripLight.xyz-worldPosition;
+        bool stripEnabled=frame.stripLight.w>0.0 && toStrip.z>0.0;
+        if(stripEnabled) {
+            float distanceSquared=dot(toStrip,toStrip);
+            vec3 stripDirection=toStrip*inversesqrt(max(distanceSquared,0.000001));
+            float area=4.0*frame.stripSize.x*frame.stripSize.y;
+            float solidAngle=area*stripDirection.z/max(distanceSquared,area);
+            result+=diffuse*(1.0-amount)*frame.stripLight.w*solidAngle*max(dot(n,stripDirection),0.0);
+            vec3 stripFresnel=f0+(1.0-f0)*pow(1.0-ndv,5.0);
+            result+=stripFresnel*stripLightReflection(toStrip,reflect(-v,n),roughness);
+        }
+        if(coat.x>0.0) {
+            vec3 coatNormal=coat.z>0.0?filmNormal(geometryNormal):geometryNormal;
+            float coatNdv=max(dot(geometryNormal,v),0.001);
+            float coatRoughness=clamp(coat.y,0.045,1.0);
+            const float coatF0=0.04;
+            float coatFresnel=coatF0+(1.0-coatF0)*pow(1.0-coatNdv,5.0);
+            vec3 coatReflection=reflect(-v,coatNormal);
+            vec3 coatLight=vec3(0.0);
+            if(stripEnabled)
+                coatLight+=coatFresnel*stripLightReflection(toStrip,coatReflection,coatRoughness);
+            if(frame.enabled.x>0.5) {
+                vec3 coatRadiance=textureLod(specularMap,environmentUv(coatReflection),coatRoughness*frame.environment.z).rgb;
+                vec2 coatBrdf=texture(brdfMap,vec2(coatNdv,coatRoughness)).rg;
+                coatLight+=coatRadiance*(coatF0*coatBrdf.x+coatBrdf.y)*frame.environment.x;
+            }
+            result=mix(result,result*(1.0-coatFresnel)+coatLight,coat.x);
         }
     }
     if(sparkle.z>0.5) result+=sparkleLight();

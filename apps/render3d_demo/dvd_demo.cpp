@@ -70,7 +70,7 @@ public:
         auto environment=EnvironmentMap::loadHdr(QStringLiteral(":/dvd_scene_demo/lebombo_1k.hdr"),&environmentError);
         if(!environment) { qCritical().noquote()<<environmentError; m_modelReady=false; }
         m_view->renderWidget()->setEnvironment(std::move(environment));
-        LightingSettings lighting;
+        auto lighting=m_view->renderWidget()->lighting();
         lighting.environmentBackground=lighting.imageBasedLighting=lighting.ambientOcclusion=lighting.shadows=lighting.toneMapping=true;
         m_view->renderWidget()->setLighting(lighting);
         m_view->setMinimumSize(400,300);

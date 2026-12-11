@@ -19,7 +19,7 @@ Q_LOGGING_CATEGORY(render3dLog, "darkeye.render3d")
 
 namespace darkeye::render3d {
 namespace {
-constexpr quint32 uniformBytes = 336;
+constexpr quint32 uniformBytes = 88 * sizeof(float);
 
 std::array<std::shared_ptr<const TextureData>,8> materialTextures(const Material &material)
 {
@@ -720,7 +720,7 @@ bool Renderer::draw(QRhiRenderTarget *target, QRhiCommandBuffer *cb,
         return center(a)<center(b);
     });
     auto *updates=m_rhi->nextResourceUpdateBatch();
-    std::array<float,100> frame{};
+    std::array<float,LightingResources::frameUniformFloatCount> frame{};
     QVector3D lower(1e30f,1e30f,1e30f),upper=-lower;
     for(const auto &item:m_items) {
         const auto &geometry=m_geometry.at(item.mesh.get());
@@ -766,7 +766,13 @@ bool Renderer::draw(QRhiRenderTarget *target, QRhiCommandBuffer *cb,
     frame[94]=m_lightingSettings.toneMapping?1.0f:0; frame[95]=m_lightingSettings.exposure;
     frame[96]=keyLight.x(); frame[97]=keyLight.y(); frame[98]=keyLight.z();
     frame[99]=m_lightingSettings.keyLightIntensity;
-    updates->updateDynamicBuffer(m_lighting->uniform(),0,400,frame.data());
+    auto stripPosition=m_lightingSettings.stripLightPosition;
+    if(m_lightingSettings.stripLightFollowsCameraX)
+        stripPosition.setX(stripPosition.x()+matrices->eye.x());
+    frame[100]=stripPosition.x(); frame[101]=stripPosition.y(); frame[102]=stripPosition.z();
+    frame[103]=m_lightingSettings.stripLightRadiance;
+    frame[104]=m_lightingSettings.stripLightHalfSize.x(); frame[105]=m_lightingSettings.stripLightHalfSize.y();
+    updates->updateDynamicBuffer(m_lighting->uniform(),0,frame.size()*sizeof(float),frame.data());
     const bool displayClearColor = m_lightingSettings.displayClearColor
         && !(m_lightingSettings.environmentBackground && m_environment);
     const std::array<float,8> presentParams{m_rhi->isYUpInFramebuffer()?1.0f:0,
@@ -782,7 +788,7 @@ bool Renderer::draw(QRhiRenderTarget *target, QRhiCommandBuffer *cb,
             const auto model = root * item.world;
             const auto normal = model.inverted().transposed();
             const auto mvp = viewProjection * model;
-            std::array<float, 84> uniform{};
+            std::array<float, uniformBytes / sizeof(float)> uniform{};
             std::copy_n(mvp.constData(), 16, uniform.begin());
             std::copy_n(model.constData(), 16, uniform.begin() + 16);
             std::copy_n(normal.constData(), 16, uniform.begin() + 32);
@@ -811,6 +817,9 @@ bool Renderer::draw(QRhiRenderTarget *target, QRhiCommandBuffer *cb,
             uniform[78] = material.attenuationColor.z();
             uniform[80] = material.sparkle.x(); uniform[81] = material.sparkle.y();
             uniform[82] = material.sparkle.z(); uniform[83] = material.sparkle.w();
+            uniform[84] = material.clearcoat;
+            uniform[85] = material.clearcoatRoughness;
+            uniform[86] = material.clearcoatWrinkleHeight;
             std::memcpy(bytes.data() + qsizetype(i) * m_uniformStride, uniform.data(), uniformBytes);
         }
         updates->updateDynamicBuffer(m_uniform.get(), 0, bytes);

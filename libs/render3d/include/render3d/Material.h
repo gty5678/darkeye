@@ -49,6 +49,9 @@ struct Material {
     std::shared_ptr<const TextureData> thicknessTexture; // linear G
     float metallic = 0;
     float roughness = 0.9f;
+    float clearcoat = 0;
+    float clearcoatRoughness = 0.22f;
+    float clearcoatWrinkleHeight = 0; // World-space height amplitude in meters.
     float alphaCutoff = 0.5f;
     Shading shading = Shading::Unlit;
     AlphaMode alphaMode = AlphaMode::Opaque;

@@ -9,6 +9,8 @@ layout(std140, binding = 7) uniform Frame {
     vec4 viewport; // width, height, framebuffer Y up, shadow UV Y flip
     vec4 ao; // radius, strength, tone map, exposure
     vec4 keyLight; // world direction toward source, intensity
+    vec4 stripLight; // world center, radiance
+    vec4 stripSize; // rectangle half width and half height, reserved
 } frame;
 const float PI = 3.14159265359;
 vec2 environmentUv(vec3 d)

@@ -326,6 +326,9 @@ void RhiSceneWidget::setLighting(const LightingSettings &settings)
     if(!std::isfinite(valid.keyLightDirection.lengthSquared()) || valid.keyLightDirection.lengthSquared()<1e-8f)
         valid.keyLightDirection={0.5f,1,0.6f};
     valid.keyLightDirection.normalize();
+    if(!std::isfinite(valid.stripLightPosition.lengthSquared())) valid.stripLightPosition={};
+    valid.stripLightHalfSize={clamp(valid.stripLightHalfSize.x(),0,100,0),clamp(valid.stripLightHalfSize.y(),0,100,0)};
+    valid.stripLightRadiance=clamp(valid.stripLightRadiance,0,100,0);
     valid.aoRadius=clamp(valid.aoRadius,0.0001f,10,0.025f);
     valid.aoStrength=clamp(valid.aoStrength,0,3,1);
     valid.transmissionPassLimit=std::clamp(valid.transmissionPassLimit,1,16);

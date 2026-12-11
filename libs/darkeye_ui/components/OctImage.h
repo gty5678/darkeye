@@ -17,6 +17,7 @@ public:
                       Qt::AlignmentFlag verticalAlignment = Qt::AlignVCenter);
     QString source() const;
     void setImageActive(bool active);
+    static QPixmap grabWithAvatars(QWidget &widget, const QRect &rect);
     void updateImage(const QString &imagePath, bool keepCurrentImage = false);
     bool containsAvatarPoint(const QPointF &point) const;
 
@@ -42,6 +43,7 @@ private:
     bool m_shadow = true;
     bool m_imageActive = true;
     bool m_loading = false;
+    bool m_capturing = false;
     Qt::AlignmentFlag m_verticalAlignment;
     QPixmap m_renderCache;
 };

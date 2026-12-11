@@ -372,12 +372,8 @@
         <translation>朝立ちの記録を追加</translation>
     </message>
     <message>
-        <source>全软件截图</source>
-        <translation>アプリ全体を撮影</translation>
-    </message>
-    <message>
-        <source>部分截图</source>
-        <translation>部分スクリーンショット</translation>
+        <source>人物页面截图</source>
+        <translation>人物ページのスクリーンショット</translation>
     </message>
     <message>
         <source>保存截图</source>

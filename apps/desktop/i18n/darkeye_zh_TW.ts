@@ -372,12 +372,8 @@
         <translation>添加晨勃記錄</translation>
     </message>
     <message>
-        <source>全软件截图</source>
-        <translation>全軟體截圖</translation>
-    </message>
-    <message>
-        <source>部分截图</source>
-        <translation>部分截圖</translation>
+        <source>人物页面截图</source>
+        <translation>人物頁面截圖</translation>
     </message>
     <message>
         <source>保存截图</source>

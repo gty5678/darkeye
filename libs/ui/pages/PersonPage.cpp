@@ -181,6 +181,19 @@ void PersonPage::buildUi()
     connect(clearButton, &QPushButton::clicked, this, &PersonPage::clearFilters);
 }
 
+QPixmap PersonPage::grabLoadedCards()
+{
+    if (!m_lazyArea || m_loadedPersonIds.isEmpty()) return {};
+    auto *content = m_lazyArea->widget();
+    content->layout()->activate();
+    QRect bounds;
+    for (auto *card : content->findChildren<PersonCard *>(QString{}, Qt::FindDirectChildrenOnly))
+        bounds |= card->geometry();
+    if (bounds.isEmpty()) return {};
+
+    return OctImage::grabWithAvatars(*content, QRect(0, 0, content->width(), bounds.bottom() + 1));
+}
+
 void PersonPage::scrollByStep(int direction)
 {
     if (m_lazyArea) m_lazyArea->scrollByStep(direction);
@@ -247,14 +260,6 @@ bool PersonPage::updateMembership()
         }
     }
     return changed;
-}
-
-QWidget *PersonPage::captureContent()
-{
-    initialize();
-    if (m_lazyArea == nullptr)
-        return nullptr;
-    return m_lazyArea->widget();
 }
 
 PersonKind PersonPage::kind() const noexcept

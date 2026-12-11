@@ -26,7 +26,7 @@ public:
     bool showPerson(qint64 personId, bool reportError = true);
     void refreshFavorite();
     void clearPerson();
-    [[nodiscard]] QWidget *captureContent();
+    [[nodiscard]] QPixmap grabDetails();
     [[nodiscard]] qint64 currentPersonId() const noexcept;
     [[nodiscard]] QString currentPersonName() const;
 

@@ -110,7 +110,6 @@ private:
     enum class ShelfFilterPolicy { Keep, ClearIfExcluded, ResetToRandomIfExcluded };
     void navigateTo(const QString &routeName, bool recordRecent = true,
                     ActressOpenMode actressMode = ActressOpenMode::Automatic,
-                    myads::PaneWidget *preferredPane = nullptr,
                     ShelfFilterPolicy shelfFilter = ShelfFilterPolicy::Keep);
     void openPersonEditor(PersonKind kind, qint64 personId);
     [[nodiscard]] QString resolveWorkspaceRoute(const QString &route) const;
@@ -141,11 +140,11 @@ private:
     void registerApplicationActions();
     [[nodiscard]] QWidget *activeBrowsePage() const;
     void scrollActiveBrowsePage(int direction);
+    [[nodiscard]] QWidget *activePersonCapturePage() const;
+    void captureActivePersonPage();
     void openWorkspaceSearch(bool commands);
     void openWorkspaceSearchResult(const QString &route);
     void updatePopupBackdrop(const QWidget *hiding);
-    [[nodiscard]] QWidget *partialCaptureTarget();
-    void captureWidget(QWidget *widget);
     void startNextActressSync();
     void enqueueActressSyncs(const QList<qint64> &actressIds);
 

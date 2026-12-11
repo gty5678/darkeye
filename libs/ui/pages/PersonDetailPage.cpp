@@ -3,6 +3,7 @@
 #include "settings/Settings.h"
 
 #include "darkeye_ui/components/DesignLabel.h"
+#include "darkeye_ui/components/OctImage.h"
 #include "darkeye_ui/components/ToastNotification.h"
 #include "ui/components/PersonInfoPanel.h"
 
@@ -109,10 +110,9 @@ void PersonDetailPage::refreshFavorite()
         m_panel->setFavorite(favorite);
 }
 
-QWidget *PersonDetailPage::captureContent()
+QPixmap PersonDetailPage::grabDetails()
 {
-    initialize();
-    return m_details ? m_panel : nullptr;
+    return m_details ? OctImage::grabWithAvatars(*m_panel, m_panel->rect()) : QPixmap{};
 }
 
 void PersonDetailPage::clearPerson()

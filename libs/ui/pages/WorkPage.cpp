@@ -136,14 +136,6 @@ void WorkPage::focusSearch()
     if (m_filter) m_filter->focusNotes();
 }
 
-QWidget *WorkPage::captureContent()
-{
-    initialize();
-    if (m_lazyArea == nullptr)
-        return nullptr;
-    return m_lazyArea->widget();
-}
-
 void WorkPage::refreshFromWorkspace(bool tagsChanged, bool referencesChanged)
 {
     initialize();

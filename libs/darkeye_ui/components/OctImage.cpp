@@ -13,6 +13,7 @@
 #include <QPainter>
 #include <QMetaObject>
 #include <QPointer>
+#include <QScopeGuard>
 #include <QThreadPool>
 
 namespace darkeye {
@@ -24,6 +25,19 @@ constexpr auto kAnonymousImagePath = ":/icons/anonymous.jpg";
 qreal avatarShadowMargin(int diameter, bool shadow)
 {
     return shadow ? qMin(8.0, diameter / 8.0) : 0.0;
+}
+
+QImage readAvatar(const QString &path, const QSize &targetSize, qreal dpr)
+{
+    QImageReader reader(path);
+    reader.setAutoTransform(true);
+    const QSize pixels(qCeil(targetSize.width() * dpr), qCeil(targetSize.height() * dpr));
+    if (reader.size().isValid())
+        reader.setScaledSize(reader.size().scaled(pixels, Qt::KeepAspectRatioByExpanding));
+    const QImage image = reader.read();
+    // Some image handlers cannot downsample while decoding.
+    return image.isNull() ? image
+                          : image.scaled(pixels, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
 }
 
 QImage renderAvatar(const QImage &source, const QSize &size, const QPainterPath &path,
@@ -132,15 +146,7 @@ void OctImage::startLoad()
     const bool shadow = m_shadow;
     QPointer<OctImage> guard(this);
     QThreadPool::globalInstance()->start([guard, request, path, dpr, targetSize, shape, shadow] {
-        QImageReader reader(path);
-        reader.setAutoTransform(true);
-        const QSize pixels(qCeil(targetSize.width() * dpr), qCeil(targetSize.height() * dpr));
-        if (reader.size().isValid())
-            reader.setScaledSize(reader.size().scaled(pixels, Qt::KeepAspectRatioByExpanding));
-        QImage image = reader.read();
-        // Some image handlers cannot downsample while decoding.
-        if (!image.isNull())
-            image = image.scaled(pixels, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
+        const QImage image = readAvatar(path, targetSize, dpr);
         const QImage rendered = image.isNull() ? QImage()
             : renderAvatar(image, targetSize, shape, shadow, dpr);
         if (guard.isNull()) return;
@@ -207,8 +213,29 @@ bool OctImage::containsAvatarPoint(const QPointF &point) const
     return avatarPath().contains(point);
 }
 
+QPixmap OctImage::grabWithAvatars(QWidget &widget, const QRect &rect)
+{
+    // The list releases offscreen avatars. Decode those during the grab without
+    // changing which cards or avatars the scrolling page keeps active.
+    const auto avatars = widget.findChildren<OctImage *>();
+    for (auto *avatar : avatars) avatar->m_capturing = true;
+    const auto restore = qScopeGuard([&] {
+        for (auto *avatar : avatars) avatar->m_capturing = false;
+    });
+    return widget.grab(rect);
+}
+
 void OctImage::paintEvent(QPaintEvent *event)
 {
+    if (m_capturing && m_renderCache.isNull()) {
+        const qreal dpr = devicePixelRatioF();
+        const QImage image = readAvatar(m_source, size(), dpr);
+        if (!image.isNull()) {
+            QPainter painter(this);
+            painter.drawImage(QPoint(0, 0), renderAvatar(image, size(), avatarPath(), m_shadow, dpr));
+            return;
+        }
+    }
     if (m_renderCache.isNull()) {
         QLabel::paintEvent(event);
         return;

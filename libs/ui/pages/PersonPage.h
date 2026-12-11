@@ -28,7 +28,7 @@ public:
 
     void refresh();
     void scrollByStep(int direction);
-    [[nodiscard]] QWidget *captureContent();
+    [[nodiscard]] QPixmap grabLoadedCards();
     [[nodiscard]] PersonKind kind() const noexcept;
     [[nodiscard]] QSet<qint64> filteredPersonIds();
     [[nodiscard]] QSet<qint64> relatedWorkIds();

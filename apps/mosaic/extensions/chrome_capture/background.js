@@ -47,7 +47,7 @@ function shouldAutoReloadForNavigationError(errorStr) {
   return true;
 }
 
-/** 是否为 Firefox 内置错误页（complete 时 tab.url 可见） */
+/** 是否为 Chromium 内置错误页（complete 时 tab.url 可见） */
 function isChromiumInternalErrorPageUrl(url) {
   if (!url || typeof url !== "string") return false;
   return (
@@ -574,7 +574,7 @@ function maybeNotifyCrawlerBacklog() {
 }
 
 /**
- * 在专用爬虫窗口中打开后台标签；加载完成后由 tabs.onUpdated 消费 pendingCrawlers。
+ * 在最小化的专用爬虫窗口中打开并选中标签；加载完成后由 tabs.onUpdated 消费 pendingCrawlers。
  * @param {string} url
  * @param {{ type: string, serial?: string, context?: object, mergeRequestId?: string, apiRequestId?: string }} pendingPayload
  * @param {(tabId: number) => void} [onTabCreated]
@@ -583,7 +583,7 @@ function addTabInCrawlerWindow(url, pendingPayload, onTabCreated) {
   ensureCrawlerWindowId()
     .then((windowId) =>
       chrome.tabs
-        .create({ windowId, url, active: false })
+        .create({ windowId, url, active: true })
         .then((tab) => {
           minimizeCrawlerWindow(windowId);
           if (tab && tab.id !== undefined) {

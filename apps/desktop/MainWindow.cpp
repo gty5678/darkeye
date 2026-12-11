@@ -65,12 +65,12 @@
 #include <QDialog>
 #include <QFile>
 #include <QFileDialog>
+#include <QImage>
 #include <QHBoxLayout>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QKeyEvent>
 #include <QKeySequence>
-#include <QImage>
 #include <QLabel>
 #include <QMenu>
 #include <QMenuBar>
@@ -78,7 +78,6 @@
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QPainter>
-#include <QPixmap>
 #include <QScreen>
 #include <QScopedValueRollback>
 #include <QScrollArea>
@@ -1102,6 +1101,32 @@ void MainWindow::scrollActiveBrowsePage(int direction)
     else if (auto *people = qobject_cast<PersonPage *>(page)) people->scrollByStep(direction);
 }
 
+QWidget *MainWindow::activePersonCapturePage() const
+{
+    auto *pane = m_workspace->activePane();
+    auto *page = pane ? pane->contentWidget(pane->currentContentId()) : nullptr;
+    return qobject_cast<PersonPage *>(page) || qobject_cast<PersonDetailPage *>(page) ? page : nullptr;
+}
+
+void MainWindow::captureActivePersonPage()
+{
+    auto *page = activePersonCapturePage();
+    if (!page || !page->isVisible()) return;
+    const auto screenshot = [page] {
+        if (auto *people = qobject_cast<PersonPage *>(page)) return people->grabLoadedCards();
+        return static_cast<PersonDetailPage *>(page)->grabDetails();
+    }();
+    if (screenshot.isNull()) return;
+
+    QImage image = screenshot.toImage();
+    image.setColorSpace(ThemeService::outputColorSpace());
+    const QString path = QFileDialog::getSaveFileName(
+        this, QCoreApplication::translate("Darkeye", "保存截图"), QStringLiteral("screenshot.png"),
+        QCoreApplication::translate("Darkeye", "PNG 图片 (*.png);;JPEG 图片 (*.jpg)"));
+    if (!path.isEmpty() && !image.save(path))
+        Toast::showWarning(this, QCoreApplication::translate("Darkeye", "截图保存失败。"), &m_themeService);
+}
+
 void MainWindow::registerApplicationActions()
 {
     m_shortcutActions = new QActionGroup(this);
@@ -1281,10 +1306,16 @@ void MainWindow::registerApplicationActions()
               });
     addAction(QStringLiteral("open_help"), QCoreApplication::translate("Darkeye", "在线帮助"), QStringLiteral("H"),
               [] { QDesktopServices::openUrl(utils::documentationUrl()); });
-    addAction(QStringLiteral("allcapture"), QCoreApplication::translate("Darkeye", "全软件截图"),
-              QStringLiteral("Shift+C"), [this] { captureWidget(this); });
-    addAction(QStringLiteral("capture"), QCoreApplication::translate("Darkeye", "部分截图"), QStringLiteral("C"),
-              [this] { captureWidget(partialCaptureTarget()); });
+    auto *capture = addAction(QStringLiteral("capture"), QCoreApplication::translate("Darkeye", "人物页面截图"),
+                              QKeySequence(Qt::Key_C), &MainWindow::captureActivePersonPage);
+    capture->setAutoRepeat(false);
+    const auto updateCaptureAction = [this, capture] {
+        capture->setEnabled(activePersonCapturePage() != nullptr);
+    };
+    connect(m_workspace, &myads::WorkspaceWidget::activePaneChanged, this, updateCaptureAction);
+    connect(m_workspace, &myads::WorkspaceWidget::activeContentChanged, this, updateCaptureAction);
+    connect(m_workspace, &myads::WorkspaceWidget::layoutChanged, this, updateCaptureAction);
+    updateCaptureAction();
 #ifdef Q_OS_MACOS
     installMacWorkspaceShortcuts(*this, *m_shortcutActions);
 #endif
@@ -1321,7 +1352,7 @@ void MainWindow::openWorkspaceSearch(bool commands)
 
 void MainWindow::openWorkspaceSearchResult(const QString &route)
 {
-    navigateTo(route, true, ActressOpenMode::Automatic, nullptr, ShelfFilterPolicy::ResetToRandomIfExcluded);
+    navigateTo(route, true, ActressOpenMode::Automatic, ShelfFilterPolicy::ResetToRandomIfExcluded);
 }
 
 QString MainWindow::resolveWorkspaceRoute(const QString &route) const
@@ -1399,37 +1430,6 @@ void MainWindow::referenceRedirected(ReferenceKind kind, qint64 sourceId, qint64
             editor->applyReferenceRedirect(kind, sourceId, targetId);
         else if (auto *shelf = qobject_cast<ShelfPage *>(page.data()))
             shelf->redirectReference(kind, sourceId, targetId);
-    }
-}
-
-QWidget *MainWindow::partialCaptureTarget()
-{
-    auto *pane = m_workspace->activePane();
-    auto *page = pane ? pane->contentWidget(pane->currentContentId()) : nullptr;
-    if (auto *detail = qobject_cast<PersonDetailPage *>(page))
-        return detail->captureContent();
-    if (auto *chart = qobject_cast<StatisticsChartPage *>(page))
-        return chart->captureContent();
-    if (auto *birthplace = qobject_cast<ActressBirthplacePage *>(page))
-        return birthplace->captureContent();
-    return page;
-}
-
-void MainWindow::captureWidget(QWidget *widget)
-{
-    if (widget == nullptr || widget->size().isEmpty())
-        return;
-
-    QImage screenshot = widget->grab().toImage();
-    screenshot.setColorSpace(ThemeService::outputColorSpace());
-    const QString path = QFileDialog::getSaveFileName(
-        widget, QCoreApplication::translate("Darkeye", "保存截图"), QStringLiteral("screenshot.png"),
-        QCoreApplication::translate("Darkeye", "PNG 图片 (*.png);;JPEG 图片 (*.jpg)"));
-    if (path.isEmpty())
-        return;
-    if (!screenshot.save(path))
-    {
-        Toast::showWarning(this, QCoreApplication::translate("Darkeye", "截图保存失败。"), &m_themeService);
     }
 }
 
@@ -1731,9 +1731,7 @@ void MainWindow::connectShelfPage(ShelfPage *shelf)
         queueWorkspaceRefresh(WorkFavoritesChanged);
     });
     connect(shelf, &ShelfPage::actressRequested, this, [this](qint64 personId) {
-        auto *pane = m_workspace->findPaneByContentId(QStringLiteral("shelf"));
-        navigateTo(QStringLiteral("actress_detail/") + QString::number(personId),
-                   true, ActressOpenMode::Automatic, pane);
+        openPerson(PersonKind::Actress, personId);
     });
     connect(shelf, &ShelfPage::actorRequested, this, [this](qint64 personId) {
         openPerson(PersonKind::Actor, personId);
@@ -1787,7 +1785,7 @@ void MainWindow::showWorkInShelfWithFilterFallback(qint64 workId)
 {
     if (workId > 0)
         navigateTo(QStringLiteral("work_detail/") + QString::number(workId), true,
-                   ActressOpenMode::Automatic, nullptr, ShelfFilterPolicy::ResetToRandomIfExcluded);
+                   ActressOpenMode::Automatic, ShelfFilterPolicy::ResetToRandomIfExcluded);
 }
 
 void MainWindow::openPerson(PersonKind kind, qint64 id)
@@ -1974,9 +1972,7 @@ QWidget *MainWindow::createPage(const QString &routeName, QWidget *parent)
         if (isActress) {
             connect(people, &PersonPage::detailRequested, this, [this](PersonKind, qint64 id, const QString &name) {
                 if (id <= 0) return;
-                auto *pane = m_workspace->findPaneByContentId(QStringLiteral("actress"));
-                navigateTo(QStringLiteral("actress_detail/%1").arg(id), true,
-                           ActressOpenMode::Automatic, pane);
+                openPerson(PersonKind::Actress, id);
                 if (!name.trimmed().isEmpty()) m_workFilter->filterByActress(name);
             });
         } else {
@@ -2109,7 +2105,7 @@ QWidget *MainWindow::createPage(const QString &routeName, QWidget *parent)
             const auto route = coverEditorRoutePrefix + QString::number(workId);
             auto *pane = m_workspace->findPaneByContentId(route);
             if (!pane) {
-                pane = m_workspace->findPaneByContentId(editor->property("workspaceRoute").toString());
+                pane = m_workspace->rootPane();
                 if (!pane) return;
                 auto *page = editor->createCoverEditor(workId, [this, route] {
                     if (auto *coverPane = m_workspace->findPaneByContentId(route))
@@ -2229,7 +2225,7 @@ QWidget *MainWindow::createPage(const QString &routeName, QWidget *parent)
                 // Shelf activation and filter resets can both update the graph before the work is selected.
                 const QScopedValueRollback openingWork(m_openingWorkFromGraph, true);
                 navigateTo(QStringLiteral("work_detail/%1").arg(workId), true,
-                           ActressOpenMode::Automatic, nullptr, ShelfFilterPolicy::ClearIfExcluded);
+                           ActressOpenMode::Automatic, ShelfFilterPolicy::ClearIfExcluded);
             }
             updateLocalGraph();
         }, Qt::QueuedConnection);
@@ -2313,7 +2309,7 @@ void MainWindow::startBatchCoverUpscale()
 }
 
 void MainWindow::navigateTo(const QString &requestedRoute, bool recordRecent, ActressOpenMode actressMode,
-                            myads::PaneWidget *preferredPane, ShelfFilterPolicy shelfFilter)
+                            ShelfFilterPolicy shelfFilter)
 {
     const QString routeName = recordRecent ? resolveWorkspaceRoute(requestedRoute) : requestedRoute;
     if (routeName == lockAllActressAvatarsRoute) {
@@ -2372,7 +2368,6 @@ void MainWindow::navigateTo(const QString &requestedRoute, bool recordRecent, Ac
         m_settingsDialog->runWorkspaceCommand(routeName.sliced(settingsCommandPrefix.size()));
         return;
     }
-    const QPointer<myads::PaneWidget> destination = preferredPane ? preferredPane : m_workspace->activePane();
     const auto base = routeName.section(u'/', 0, 0);
     const auto argument = routeName.section(u'/', 1);
     const auto reference = shelfReferenceRoutes.constFind(base);
@@ -2459,10 +2454,7 @@ void MainWindow::navigateTo(const QString &requestedRoute, bool recordRecent, Ac
         recentTitle = detail->currentPersonName();
     }
     if (!pane) {
-        pane = destination.data();
-        if (!preferredPane && pageRoute == QStringLiteral("inbox"))
-            pane = m_workspace->sidebarPane(myads::SidebarSide::Right);
-        if (!pane) pane = m_workspace->rootPane();
+        pane = m_workspace->rootPane();
         myads::ContentConfig config{.contentId = pageRoute, .widget = widget, .title = widget->windowTitle()};
         if (widget == m_workFilter) config.closePolicy = myads::ClosePolicy::KeepAlive;
         if (!m_workspace->fillPane(pane, config)) return;

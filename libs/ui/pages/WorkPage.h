@@ -33,7 +33,6 @@ public:
     void scrollByStep(int direction);
     void refreshFromWorkspace(bool tagsChanged, bool referencesChanged);
     void focusSearch();
-    [[nodiscard]] QWidget *captureContent();
     [[nodiscard]] QSet<qint64> filteredWorkIds();
     [[nodiscard]] QList<WorkSummary> filteredWorks() const;
 

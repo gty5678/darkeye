@@ -372,12 +372,8 @@
         <translation>아침 발기 기록 추가</translation>
     </message>
     <message>
-        <source>全软件截图</source>
-        <translation>앱 전체 캡처</translation>
-    </message>
-    <message>
-        <source>部分截图</source>
-        <translation>영역 캡처</translation>
+        <source>人物页面截图</source>
+        <translation>인물 페이지 스크린샷</translation>
     </message>
     <message>
         <source>保存截图</source>

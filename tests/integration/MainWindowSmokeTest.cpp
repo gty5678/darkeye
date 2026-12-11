@@ -218,7 +218,6 @@ private slots:
     void actressDetailOpenModes();
     void manualActressCaptureReturnsToSourceEditor();
     void actressListScrollsOverAvatar();
-    void actressPartialCaptureSavesCard();
     void localRelationshipGraphFollowsActiveContent();
     void dynamicRelationshipGraphSettingsPersist();
     void timelineFollowsActressAndFilteredWorks();
@@ -1619,10 +1618,11 @@ void MainWindowSmokeTest::exposesAllPrimaryNavigationPages()
              QKeySequence(QStringLiteral("L")));
     QCOMPARE(window.findChild<QAction *>(QStringLiteral("add_sexual_rousal_record"))->shortcut(),
              QKeySequence(QStringLiteral("A")));
-    QCOMPARE(window.findChild<QAction *>(QStringLiteral("capture"))->shortcut(),
-             QKeySequence(QStringLiteral("C")));
-    QCOMPARE(window.findChild<QAction *>(QStringLiteral("allcapture"))->shortcut(),
-             QKeySequence(QStringLiteral("Shift+C")));
+    auto *captureAction = window.findChild<QAction *>(QStringLiteral("capture"));
+    QVERIFY(captureAction);
+    QCOMPARE(captureAction->shortcut(), QKeySequence(Qt::Key_C));
+    QVERIFY(!captureAction->isEnabled());
+    QVERIFY(window.findChild<QAction *>(QStringLiteral("allcapture")) == nullptr);
     QVERIFY(findThemeSelector(&window) == nullptr);
 
     search->openRequested(QStringLiteral("chart"));
@@ -1736,7 +1736,9 @@ void MainWindowSmokeTest::exposesAllPrimaryNavigationPages()
     shortcutPage->initialize();
     const auto loadedShortcutRows =
         window.findChildren<QWidget *>(QRegularExpression(QStringLiteral("^ShortcutSettingRow_")));
-    QCOMPARE(loadedShortcutRows.size(), 23);
+    QCOMPARE(loadedShortcutRows.size(), 22);
+    QVERIFY(!shortcutPage->findChild<QWidget *>(QStringLiteral("ShortcutSettingRow_allcapture")));
+    QVERIFY(shortcutPage->findChild<QWidget *>(QStringLiteral("ShortcutSettingRow_capture")));
     QVERIFY(!shortcutPage->findChild<QWidget *>(QStringLiteral("ShortcutSettingRow_toggle_shelf_filter_bar")));
     auto *helpEditor = window.findChild<QWidget *>(QStringLiteral("ShortcutSettingRow_open_help"))
                            ->findChild<QKeySequenceEdit *>(QStringLiteral("DesignKeySequenceEdit"));
@@ -1888,8 +1890,10 @@ void MainWindowSmokeTest::exposesAllPrimaryNavigationPages()
     actressPage = window.findChild<darkeye::PersonPage *>(QStringLiteral("ActressPage"));
     QVERIFY(actressPage != nullptr);
     QCOMPARE(currentWidget()->objectName(), QStringLiteral("ActressPage"));
+    QVERIFY(captureAction->isEnabled());
     search->openRequested(QStringLiteral("actor"));
     QCOMPARE(currentWidget()->objectName(), QStringLiteral("ActorPage"));
+    QVERIFY(captureAction->isEnabled());
     struct ManagementShortcut
     {
         QString title;
@@ -2103,6 +2107,39 @@ void MainWindowSmokeTest::exposesAllPrimaryNavigationPages()
         QStringLiteral("ActressDetailPage"));
     QVERIFY(actressDetail != nullptr);
     QCOMPARE(currentWidget(), actressDetail);
+    QVERIFY(captureAction->isEnabled());
+    auto *detailCard = actressDetail->findChild<QWidget *>(QStringLiteral("PersonInfoPanel"));
+    QVERIFY(detailCard);
+    {
+        const auto expectedSize = actressDetail->grabDetails().size();
+        QVERIFY(!expectedSize.isEmpty());
+        const bool previousNativeSetting = QApplication::testAttribute(Qt::AA_DontUseNativeDialogs);
+        QApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
+        const auto restoreDialogs = qScopeGuard([previousNativeSetting] {
+            QApplication::setAttribute(Qt::AA_DontUseNativeDialogs, previousNativeSetting);
+        });
+        const auto path = temporaryDirectory.filePath(QStringLiteral("detail.png"));
+        bool openedSaveDialog = false;
+        QTimer selectFile;
+        connect(&selectFile, &QTimer::timeout, &window, [&] {
+            auto *dialog = qobject_cast<QFileDialog *>(QApplication::activeModalWidget());
+            if (!dialog) return;
+            selectFile.stop();
+            openedSaveDialog = true;
+            dialog->setDirectory(temporaryDirectory.path());
+            if (auto *fileName = dialog->findChild<QLineEdit *>(QStringLiteral("fileNameEdit")))
+                fileName->setText(QStringLiteral("detail.png"));
+            QMetaObject::invokeMethod(dialog, "accept", Qt::DirectConnection);
+            if (dialog->isVisible()) dialog->reject();
+        });
+        setActiveTestWindow(window);
+        QTRY_VERIFY(window.isActiveWindow());
+        selectFile.start(20);
+        QTest::keyClick(window.windowHandle(), Qt::Key_C);
+        QVERIFY(openedSaveDialog);
+        QCOMPARE(QImage(path).size(), expectedSize);
+        QCOMPARE(actressDetail->grabDetails().deviceIndependentSize(), QSizeF(detailCard->size()));
+    }
     QCOMPARE(actressDetail->currentPersonId(), *actressId);
     QVERIFY(!actressDetail->findChild<ForceViewRhiWidget *>());
     emit actressDetail->editRequested(darkeye::PersonKind::Actress, *actressId);
@@ -2186,70 +2223,6 @@ void MainWindowSmokeTest::titleTracksExternalServiceConnections()
     QTRY_VERIFY(window.windowTitle().endsWith(connected));
     degraded = true;
     QTRY_VERIFY_WITH_TIMEOUT(window.windowTitle().endsWith(disconnected), 7500);
-}
-
-void MainWindowSmokeTest::actressPartialCaptureSavesCard()
-{
-    QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    darkeye::settings::Paths paths(directory.path(), directory.filePath(QStringLiteral("data")));
-    QVERIFY(paths.ensureRuntimeDirectories());
-    QVERIFY(saveEmptyWorkspace(paths));
-    darkeye::SqliteConnection publicDatabase, privateDatabase;
-    QString error;
-    QVERIFY(publicDatabase.open(paths.publicDatabase(), false, &error));
-    QVERIFY(privateDatabase.open(paths.privateDatabase(), false, &error));
-    QVERIFY(darkeye::SchemaManager::initializeEmptyDatabase(
-        publicDatabase, darkeye::DatabaseKind::Public, &error));
-    QVERIFY(darkeye::SchemaManager::initializeEmptyDatabase(
-        privateDatabase, darkeye::DatabaseKind::Private, &error));
-    const auto id = darkeye::PersonRepository(publicDatabase.database()).create(
-        darkeye::PersonKind::Actress, QStringLiteral("截图测试"), {}, &error);
-    QVERIFY(id);
-
-    darkeye::ThemeService themes(*qobject_cast<QApplication *>(QCoreApplication::instance()));
-    darkeye::MainWindow window(themes, publicDatabase.database(), privateDatabase.database(), paths);
-    window.resize(1100, 480);
-    window.show();
-    auto *search = window.findChild<darkeye::WorkspaceSearch *>();
-    QVERIFY(search);
-    search->openRequested(QStringLiteral("actress_detail/%1").arg(*id));
-    auto *detail = window.findChild<darkeye::PersonDetailPage *>();
-    QVERIFY(detail);
-    auto *card = detail->findChild<QWidget *>(QStringLiteral("PersonInfoPanel"));
-    QVERIFY(card);
-    QTRY_VERIFY(card->isVisible());
-    QVERIFY(card->width() < detail->width());
-    const QSize cardImageSize = card->grab().size();
-    QVERIFY(!cardImageSize.isEmpty());
-    setActiveTestWindow(window);
-    QTRY_VERIFY(window.isActiveWindow());
-    const QString path = directory.filePath(QStringLiteral("card.png"));
-    const bool nativeDialogsDisabled = QApplication::testAttribute(Qt::AA_DontUseNativeDialogs);
-    QApplication::setAttribute(Qt::AA_DontUseNativeDialogs, true);
-    const auto restoreDialogs = qScopeGuard([nativeDialogsDisabled] {
-        QApplication::setAttribute(Qt::AA_DontUseNativeDialogs, nativeDialogsDisabled);
-    });
-    QString selectedPath;
-    QTimer selectFile;
-    connect(&selectFile, &QTimer::timeout, &window, [&] {
-        if (auto *dialog = window.findChild<QFileDialog *>(); dialog && dialog->isVisible()) {
-            selectFile.stop();
-            dialog->setDirectory(directory.path());
-            if (auto *fileName = dialog->findChild<QLineEdit *>(QStringLiteral("fileNameEdit")))
-                fileName->setText(QStringLiteral("card.png"));
-            selectedPath = dialog->selectedFiles().value(0);
-            QMetaObject::invokeMethod(dialog, "accept", Qt::DirectConnection);
-        }
-    });
-    selectFile.start(20);
-    auto *capture = window.findChild<QAction *>(QStringLiteral("capture"));
-    QVERIFY(capture);
-    QCOMPARE(capture->shortcut(), QKeySequence(Qt::Key_C));
-    capture->trigger();
-    selectFile.stop();
-    QCOMPARE(selectedPath, path);
-    QCOMPARE(QImage(path).size(), cardImageSize);
 }
 
 void MainWindowSmokeTest::workDetailNavigationResetsFiltersOnlyWhenExcluded_data()
@@ -2776,11 +2749,14 @@ void MainWindowSmokeTest::localRelationshipGraphFollowsActiveContent()
     auto *workspace = window.findChild<darkeye::myads::WorkspaceWidget *>(QStringLiteral("mainWorkspace"));
     QVERIFY(search && workspace);
     auto *sourcePane = workspace->rootPane();
+    QVERIFY(workspace->fillPane(sourcePane, {.contentId = QStringLiteral("placeholder")}));
     auto *graphPane = workspace->split(sourcePane, darkeye::myads::Placement::Right);
     QVERIFY(graphPane);
-    workspace->setActivePane(graphPane);
-    search->openRequested(QStringLiteral("local_graph"));
-    auto *localPage = graphPane->contentWidget(QStringLiteral("local_graph"));
+    const auto graphRoute = QStringLiteral("local_graph");
+    search->openRequested(graphRoute);
+    QVERIFY(workspace->moveContent(sourcePane->paneId(), graphRoute, graphPane->paneId(),
+                                   darkeye::myads::DropZone::Center));
+    auto *localPage = graphPane->contentWidget(graphRoute);
     QVERIFY(localPage);
     auto *localGraph = localPage->findChild<ForceViewRhiWidget *>();
     QVERIFY(localGraph);
@@ -2983,8 +2959,9 @@ void MainWindowSmokeTest::dynamicRelationshipGraphSettingsPersist()
         QVERIFY(graphPane);
         workspace->setActivePane(sourcePane);
         search->openRequested(firstRoute);
-        workspace->setActivePane(graphPane);
         search->openRequested(localRoute);
+        QVERIFY(workspace->moveContent(sourcePane->paneId(), localRoute, graphPane->paneId(),
+                                       darkeye::myads::DropZone::Center));
         auto *localPage = graphPane->contentWidget(localRoute);
         QVERIFY(localPage);
         auto *localGraph = localPage->findChild<ForceViewRhiWidget *>();
@@ -3745,12 +3722,21 @@ void MainWindowSmokeTest::navigationBarOpensPages()
     };
     QCOMPARE(backgroundAt(false), QColor(tokens.pageBackground));
     QCOMPARE(backgroundAt(true), QColor(tokens.inputBackground));
+    auto *mainPane = workspace->rootPane();
+    auto *sidebar = workspace->sidebarPane(darkeye::myads::SidebarSide::Right);
+    workspace->setActivePane(sidebar);
+    QCOMPARE(workspace->activePane(), sidebar);
     QTest::mouseClick(inbox, Qt::LeftButton);
-    QCOMPARE(workspace->activePane(), workspace->sidebarPane(darkeye::myads::SidebarSide::Right));
+    QCOMPARE(workspace->activePane(), mainPane);
+    QCOMPARE(mainPane->currentContentId(), inboxRoute);
+    QVERIFY(workspace->moveContent(mainPane->paneId(), inboxRoute, sidebar->paneId(),
+                                   darkeye::myads::DropZone::Center));
+    workspace->setSidebarOpen(darkeye::myads::SidebarSide::Right, false);
+    QTest::mouseClick(inbox, Qt::LeftButton);
+    QCOMPARE(workspace->activePane(), sidebar);
+    QCOMPARE(sidebar->currentContentId(), inboxRoute);
+    QCOMPARE(sidebar->contentCount(), 1);
     QVERIFY(workspace->isSidebarOpen(darkeye::myads::SidebarSide::Right));
-    QCOMPARE(workspace->activePane()->currentContentId(), inboxRoute);
-    QTest::mouseClick(inbox, Qt::LeftButton);
-    QCOMPARE(workspace->activePane()->contentCount(), 1);
     QVERIFY(!inbox->isChecked());
 
     auto *sidebarSplitter = workspace->findChild<QSplitter *>(QStringLiteral("MyAdsSidebarSplitter"));
@@ -3769,7 +3755,6 @@ void MainWindowSmokeTest::navigationBarOpensPages()
              dividerPixel(rightHandle, rightHandle->rect().center().x()));
     QVERIFY(themes.setTheme(darkeye::ThemeId::Light));
 
-    auto *sidebar = workspace->sidebarPane(darkeye::myads::SidebarSide::Right);
     QVERIFY(sidebar->removeContent(inboxRoute));
     workspace->setSidebarOpen(darkeye::myads::SidebarSide::Right, false);
     auto *commands = window.findChild<QAction *>(QStringLiteral("workspace_commands"));
@@ -3781,8 +3766,8 @@ void MainWindowSmokeTest::navigationBarOpensPages()
     QVERIFY(input);
     input->setText(QStringLiteral("采集任务"));
     QTest::keyClick(input, Qt::Key_Return);
-    QCOMPARE(workspace->findPaneByContentId(inboxRoute), sidebar);
-    QVERIFY(workspace->isSidebarOpen(darkeye::myads::SidebarSide::Right));
+    QCOMPARE(workspace->findPaneByContentId(inboxRoute), mainPane);
+    QVERIFY(!workspace->isSidebarOpen(darkeye::myads::SidebarSide::Right));
 
     scroll->verticalScrollBar()->setValue(initialScrollValue);
     QVERIFY(scroll->verticalScrollBar()->maximum() > 0);
@@ -5255,9 +5240,9 @@ void MainWindowSmokeTest::workspaceSearchAndSessionLifecycle()
         auto *input = search->findChild<QLineEdit *>();
         input->setText(QStringLiteral("通知"));
         QTest::keyClick(input, Qt::Key_Return);
-        auto *sidebar = workspace->sidebarPane(darkeye::myads::SidebarSide::Right);
-        QCOMPARE(sidebar->currentContentId(), QStringLiteral("inbox"));
-        QCOMPARE(sidebar->contentTitle(QStringLiteral("inbox")), QStringLiteral("采集任务"));
+        auto *mainPane = workspace->rootPane();
+        QCOMPARE(mainPane->currentContentId(), QStringLiteral("inbox"));
+        QCOMPARE(mainPane->contentTitle(QStringLiteral("inbox")), QStringLiteral("采集任务"));
     }
 }
 
@@ -5270,7 +5255,7 @@ void MainWindowSmokeTest::actressListScrollsOverAvatar()
     QVERIFY(darkeye::SchemaManager::initializeEmptyDatabase(
         connection, darkeye::DatabaseKind::Public, &error));
     darkeye::PersonRepository people(connection.database());
-    for (int i = 0; i < 12; ++i) {
+    for (int i = 0; i < 75; ++i) {
         QVERIFY(people.create(darkeye::PersonKind::Actress,
                               QStringLiteral("Test %1").arg(i), {}, &error).has_value());
     }
@@ -5294,6 +5279,22 @@ void MainWindowSmokeTest::actressListScrollsOverAvatar()
     QCOMPARE(page.childAt(position), avatar);
     QTest::wheelEvent(page.windowHandle(), position, QPoint(0, 40));
     QVERIFY(bar->value() < afterDown);
+
+    const auto avatars = scroll->widget()->findChildren<darkeye::OctImage *>();
+    QVERIFY(!avatars.empty());
+    QVERIFY(avatars.size() < 75);
+    auto *lastAvatar = avatars.back();
+    const auto center = lastAvatar->mapTo(scroll->widget(), lastAvatar->rect().center());
+    QVERIFY(center.y() > scroll->viewport()->height());
+    const int scrollPosition = bar->value();
+    const auto snapshot = page.grabLoadedCards();
+    QVERIFY(!snapshot.isNull());
+    QCOMPARE(snapshot.deviceIndependentSize().width(), scroll->widget()->width());
+    QVERIFY(snapshot.deviceIndependentSize().height() > center.y());
+    const auto pixel = (QPointF(center) * snapshot.devicePixelRatio()).toPoint();
+    QVERIFY(snapshot.toImage().pixelColor(pixel) != scroll->widget()->grab().toImage().pixelColor(pixel));
+    QCOMPARE(bar->value(), scrollPosition);
+    QCOMPARE(scroll->widget()->findChildren<darkeye::OctImage *>().size(), avatars.size());
 }
 
 void MainWindowSmokeTest::manualActressCaptureReturnsToSourceEditor()
@@ -5477,11 +5478,12 @@ void MainWindowSmokeTest::actressDetailOpenModes()
         QCOMPARE(results->currentItem()->data(Qt::UserRole).toString(), firstRoute);
         QTest::keyClick(input, Qt::Key_Return);
         QVERIFY(!search->isVisible());
-        duplicateRoute = switchPane->currentContentId();
+        QCOMPARE(workspace->activePane(), root);
+        duplicateRoute = root->currentContentId();
         QVERIFY(duplicateRoute.startsWith(firstRoute + u'/'));
-        auto *duplicate = qobject_cast<darkeye::PersonDetailPage *>(switchPane->contentWidget(duplicateRoute));
+        auto *duplicate = qobject_cast<darkeye::PersonDetailPage *>(root->contentWidget(duplicateRoute));
         QVERIFY(duplicate && duplicate != independent);
-        QCOMPARE(switchPane->contentTitle(duplicateRoute), QStringLiteral("甲"));
+        QCOMPARE(root->contentTitle(duplicateRoute), QStringLiteral("甲"));
         QCOMPARE(duplicate->currentPersonId(), *first);
         QCOMPARE(detail->currentPersonId(), *second);
         QVERIFY(switchPane->setCurrentContentId(switchRoute));
@@ -5617,8 +5619,8 @@ void MainWindowSmokeTest::openingPagesLeavesFocusUnset()
     QTRY_VERIFY(input->hasFocus());
     input->setText(QStringLiteral("统计"));
     QTest::keyClick(input, Qt::Key_Return);
-    QCOMPARE(workspace->findPaneByContentId(QStringLiteral("chart")), editorPane);
-    QCOMPARE(workspace->activePane(), editorPane);
+    QCOMPARE(workspace->findPaneByContentId(QStringLiteral("chart")), destination);
+    QCOMPARE(workspace->activePane(), destination);
     QTRY_VERIFY(QApplication::focusWidget() == nullptr);
     QVERIFY(!search->isVisible());
 }

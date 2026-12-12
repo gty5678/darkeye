@@ -1004,14 +1004,8 @@ std::optional<qint64> WorkRepository::insertComplete(const Work &work,
     }
 
     Transaction transaction(m_database);
-    if (!transaction.isActive())
-    {
-        if (errorMessage != nullptr)
-        {
-            *errorMessage = transaction.errorString();
-        }
+    if (!transaction.isActive(errorMessage))
         return std::nullopt;
-    }
 
     QSqlQuery workQuery(m_database);
     workQuery.prepare(QStringLiteral(
@@ -1091,14 +1085,8 @@ std::optional<qint64> WorkRepository::insertComplete(const Work &work,
     if (!saveFanart(m_database, workId, work.fanartJson, errorMessage)
         || !insertCoverSources(m_database, workId, coverSourceUrls, errorMessage))
         return std::nullopt;
-    if (!transaction.commit())
-    {
-        if (errorMessage != nullptr)
-        {
-            *errorMessage = transaction.errorString();
-        }
+    if (!transaction.commit(errorMessage))
         return std::nullopt;
-    }
     return workId;
 }
 
@@ -1182,12 +1170,8 @@ bool WorkRepository::setDeletedMany(const QList<qint64> &workIds, bool deleted,
     if (uniqueIds.isEmpty())
         return true;
     Transaction transaction(m_database);
-    if (!transaction.isActive())
-    {
-        if (errorMessage != nullptr)
-            *errorMessage = transaction.errorString();
+    if (!transaction.isActive(errorMessage))
         return false;
-    }
     QSqlQuery query(m_database);
     query.prepare(QStringLiteral("UPDATE work SET is_deleted=? WHERE work_id=?"));
     for (const qint64 id : uniqueIds)
@@ -1209,13 +1193,7 @@ bool WorkRepository::setDeletedMany(const QList<qint64> &workIds, bool deleted,
             return false;
         }
     }
-    if (!transaction.commit())
-    {
-        if (errorMessage != nullptr)
-            *errorMessage = transaction.errorString();
-        return false;
-    }
-    return true;
+    return transaction.commit(errorMessage);
 }
 
 bool WorkRepository::permanentlyRemoveDeletedMany(const QList<qint64> &workIds,
@@ -1227,12 +1205,8 @@ bool WorkRepository::permanentlyRemoveDeletedMany(const QList<qint64> &workIds,
     if (uniqueIds.isEmpty())
         return true;
     Transaction transaction(m_database);
-    if (!transaction.isActive())
-    {
-        if (errorMessage != nullptr)
-            *errorMessage = transaction.errorString();
+    if (!transaction.isActive(errorMessage))
         return false;
-    }
     QStringList imageUrls;
     QStringList fanartFiles;
     QSqlQuery find(m_database);
@@ -1335,12 +1309,8 @@ bool WorkRepository::permanentlyRemoveDeletedMany(const QList<qint64> &workIds,
             return false;
         }
     }
-    if (!transaction.commit())
-    {
-        if (errorMessage != nullptr)
-            *errorMessage = transaction.errorString();
+    if (!transaction.commit(errorMessage))
         return false;
-    }
     if (removedImageUrls != nullptr)
         *removedImageUrls = imageUrls;
     if (removedFanartFiles != nullptr)
@@ -1617,12 +1587,8 @@ bool WorkRepository::updateComplete(const Work &work, const QList<qint64> &actre
             QSqlQuery(m_database).exec(QStringLiteral("DETACH DATABASE work_rename_private"));
     });
     Transaction transaction(m_database);
-    if (!transaction.isActive())
-    {
-        if (errorMessage != nullptr)
-            *errorMessage = transaction.errorString();
+    if (!transaction.isActive(errorMessage))
         return false;
-    }
     if (rename || expectedFanart || expectedAlternateCover)
     {
         const auto current = findById(work.id, errorMessage);
@@ -1713,13 +1679,7 @@ bool WorkRepository::updateComplete(const Work &work, const QList<qint64> &actre
     if (!insertCoverSources(m_database, work.id, additionalCoverSourceUrls, errorMessage,
                             priorityCoverSourceUrl))
         return false;
-    if (!transaction.commit())
-    {
-        if (errorMessage != nullptr)
-            *errorMessage = transaction.errorString();
-        return false;
-    }
-    return true;
+    return transaction.commit(errorMessage);
 }
 
 } // namespace darkeye

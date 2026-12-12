@@ -41,8 +41,7 @@
 #include "ui/pages/ModifyActorPage.h"
 #include "ui/pages/ModifyActressPage.h"
 #include "ui/pages/PersonEditorPage.h"
-#include "ui/dialogs/AddActorDialog.h"
-#include "ui/dialogs/AddActressDialog.h"
+#include "ui/dialogs/AddPersonDialog.h"
 #include "ui/dialogs/AddMakeLoveDialog.h"
 #include "ui/dialogs/AddMasturbationDialog.h"
 #include "ui/dialogs/AddSexualArousalDialog.h"
@@ -1276,15 +1275,15 @@ void MainWindow::registerApplicationActions()
               });
     addAction(QStringLiteral("add_actress"), QCoreApplication::translate("Darkeye", "添加女优"),
               QKeySequence(), [this] {
-                  AddActressDialog dialog(m_publicDatabase, this);
-                  connect(&dialog, &AddActressDialog::personAdded, this,
+                  AddPersonDialog dialog(PersonKind::Actress, m_publicDatabase, this);
+                  connect(&dialog, &AddPersonDialog::personAdded, this,
                           [this] { queueWorkspaceRefresh(ActressesChanged); });
                   dialog.exec();
               });
     addAction(QStringLiteral("add_actor"), QCoreApplication::translate("Darkeye", "添加男优"),
               QKeySequence(), [this] {
-                  AddActorDialog dialog(m_publicDatabase, this);
-                  connect(&dialog, &AddActorDialog::personAdded, this,
+                  AddPersonDialog dialog(PersonKind::Actor, m_publicDatabase, this);
+                  connect(&dialog, &AddPersonDialog::personAdded, this,
                           [this] { queueWorkspaceRefresh(ActorsChanged); });
                   dialog.exec();
               });

@@ -378,12 +378,8 @@ bool ReferenceRepository::redirect(ReferenceKind kind, qint64 sourceId, qint64 t
         return false;
     }
     Transaction transaction(m_database);
-    if (!transaction.isActive())
-    {
-        if (errorMessage != nullptr)
-            *errorMessage = transaction.errorString();
+    if (!transaction.isActive(errorMessage))
         return false;
-    }
     const auto source = findRecord(m_database, kind, sourceId, errorMessage);
     const auto target = findRecord(m_database, kind, targetId, errorMessage);
     if (!source.has_value() || !target.has_value())
@@ -421,13 +417,7 @@ bool ReferenceRepository::redirect(ReferenceKind kind, qint64 sourceId, qint64 t
     }
     if (!remove(kind, sourceId, errorMessage))
         return false;
-    if (!transaction.commit())
-    {
-        if (errorMessage != nullptr)
-            *errorMessage = transaction.errorString();
-        return false;
-    }
-    return true;
+    return transaction.commit(errorMessage);
 }
 
 std::optional<qint64> ReferenceRepository::resolveTagId(qint64 tagId) const
@@ -525,12 +515,8 @@ std::optional<qint64> ReferenceRepository::createTag(const TagRecord &record, QS
     if (!validateTag(record, errorMessage))
         return std::nullopt;
     Transaction transaction(m_database);
-    if (!transaction.isActive())
-    {
-        if (errorMessage != nullptr)
-            *errorMessage = transaction.errorString();
+    if (!transaction.isActive(errorMessage))
         return std::nullopt;
-    }
     QSqlQuery query(m_database);
     query.prepare(QStringLiteral("INSERT INTO tag(tag_name, tag_type_id, color, detail, name_language) "
                                  "VALUES(?, ?, ?, ?, NULLIF(?, ''))"));
@@ -548,12 +534,8 @@ std::optional<qint64> ReferenceRepository::createTag(const TagRecord &record, QS
     const qint64 id = query.lastInsertId().toLongLong();
     if (!saveTagAliases(m_database, id, record, errorMessage))
         return std::nullopt;
-    if (!transaction.commit())
-    {
-        if (errorMessage != nullptr)
-            *errorMessage = transaction.errorString();
+    if (!transaction.commit(errorMessage))
         return std::nullopt;
-    }
     return id;
 }
 
@@ -566,12 +548,8 @@ bool ReferenceRepository::updateTag(const TagRecord &record, QString *errorMessa
         return false;
     }
     Transaction transaction(m_database);
-    if (!transaction.isActive())
-    {
-        if (errorMessage != nullptr)
-            *errorMessage = transaction.errorString();
+    if (!transaction.isActive(errorMessage))
         return false;
-    }
     QSqlQuery query(m_database);
     query.prepare(QStringLiteral("UPDATE tag SET tag_name=?, tag_type_id=?, color=?, detail=?, "
                                  "name_language=NULLIF(?, '') WHERE tag_id=? AND redirect_tag_id IS NULL"));
@@ -590,13 +568,7 @@ bool ReferenceRepository::updateTag(const TagRecord &record, QString *errorMessa
     }
     if (!saveTagAliases(m_database, record.id, record, errorMessage))
         return false;
-    if (!transaction.commit())
-    {
-        if (errorMessage != nullptr)
-            *errorMessage = transaction.errorString();
-        return false;
-    }
-    return true;
+    return transaction.commit(errorMessage);
 }
 
 bool ReferenceRepository::updateTagColors(const QList<qint64> &tagIds, const QString &color,
@@ -609,12 +581,8 @@ bool ReferenceRepository::updateTagColors(const QList<qint64> &tagIds, const QSt
         return false;
     }
     Transaction transaction(m_database);
-    if (!transaction.isActive())
-    {
-        if (errorMessage != nullptr)
-            *errorMessage = transaction.errorString();
+    if (!transaction.isActive(errorMessage))
         return false;
-    }
     QSqlQuery query(m_database);
     query.prepare(QStringLiteral("UPDATE tag SET color=? "
                                  "WHERE tag_id=? AND redirect_tag_id IS NULL"));
@@ -631,13 +599,7 @@ bool ReferenceRepository::updateTagColors(const QList<qint64> &tagIds, const QSt
             return false;
         }
     }
-    if (!transaction.commit())
-    {
-        if (errorMessage != nullptr)
-            *errorMessage = transaction.errorString();
-        return false;
-    }
-    return true;
+    return transaction.commit(errorMessage);
 }
 
 bool ReferenceRepository::removeTag(qint64 tagId, QString *errorMessage)
@@ -649,12 +611,8 @@ bool ReferenceRepository::removeTag(qint64 tagId, QString *errorMessage)
         return false;
     }
     Transaction transaction(m_database);
-    if (!transaction.isActive())
-    {
-        if (errorMessage != nullptr)
-            *errorMessage = transaction.errorString();
+    if (!transaction.isActive(errorMessage))
         return false;
-    }
     QSqlQuery query(m_database);
     query.prepare(QStringLiteral("DELETE FROM tag WHERE redirect_tag_id=?"));
     query.addBindValue(tagId);
@@ -673,13 +631,7 @@ bool ReferenceRepository::removeTag(qint64 tagId, QString *errorMessage)
                                                                : query.lastError().text();
         return false;
     }
-    if (!transaction.commit())
-    {
-        if (errorMessage != nullptr)
-            *errorMessage = transaction.errorString();
-        return false;
-    }
-    return true;
+    return transaction.commit(errorMessage);
 }
 
 bool ReferenceRepository::redirectTag(qint64 sourceId, qint64 targetId, QString *errorMessage)
@@ -691,12 +643,8 @@ bool ReferenceRepository::redirectTag(qint64 sourceId, qint64 targetId, QString 
         return false;
     }
     Transaction transaction(m_database);
-    if (!transaction.isActive())
-    {
-        if (errorMessage != nullptr)
-            *errorMessage = transaction.errorString();
+    if (!transaction.isActive(errorMessage))
         return false;
-    }
     QSqlQuery query(m_database);
     query.prepare(QStringLiteral(
         "SELECT COUNT(*) FROM tag WHERE tag_id IN (?, ?) AND redirect_tag_id IS NULL"));
@@ -747,13 +695,7 @@ bool ReferenceRepository::redirectTag(qint64 sourceId, qint64 targetId, QString 
                                                                : query.lastError().text();
         return false;
     }
-    if (!transaction.commit())
-    {
-        if (errorMessage != nullptr)
-            *errorMessage = transaction.errorString();
-        return false;
-    }
-    return true;
+    return transaction.commit(errorMessage);
 }
 
 std::optional<qint64> ReferenceRepository::createTagType(const QString &name, int order,
@@ -857,12 +799,8 @@ bool ReferenceRepository::moveTagType(qint64 typeId, int offset, QString *errorM
     const TagTypeRecord moved = types.takeAt(source);
     types.insert(target, moved);
     Transaction transaction(m_database);
-    if (!transaction.isActive())
-    {
-        if (errorMessage != nullptr)
-            *errorMessage = transaction.errorString();
+    if (!transaction.isActive(errorMessage))
         return false;
-    }
     QSqlQuery query(m_database);
     query.prepare(QStringLiteral("UPDATE tag_type SET tag_order=? WHERE tag_type_id=?"));
     for (int index = 0; index < types.size(); ++index)
@@ -876,13 +814,7 @@ bool ReferenceRepository::moveTagType(qint64 typeId, int offset, QString *errorM
             return false;
         }
     }
-    if (!transaction.commit())
-    {
-        if (errorMessage != nullptr)
-            *errorMessage = transaction.errorString();
-        return false;
-    }
-    return true;
+    return transaction.commit(errorMessage);
 }
 
 QList<MakerPrefixRecord> ReferenceRepository::listMakerPrefixes(QString *errorMessage) const

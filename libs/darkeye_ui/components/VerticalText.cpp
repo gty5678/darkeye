@@ -109,13 +109,6 @@ TokenVLabel::TokenVLabel(const QString &text, ThemeService *themes, QWidget *par
     m_textColor = QColor(tokens.text);
     m_border = QColor(tokens.border);
     m_hoverColor = QColor(tokens.primary);
-    m_flashTimer = new QTimer(this);
-    connect(m_flashTimer, &QTimer::timeout, this, [this] {
-        if (QDateTime::currentMSecsSinceEpoch() >= m_flashEnd) {
-            m_flashTimer->stop(); m_inverted = false; update(); return;
-        }
-        m_inverted = !m_inverted; update();
-    });
     if (m_themes != nullptr) connect(m_themes, &ThemeService::themeChanged,
                                     this, [this] {
         const ThemeTokens values = tokensFor(m_themes);
@@ -183,6 +176,15 @@ void TokenVLabel::setHoverColor(const QColor &hover)
 }
 void TokenVLabel::flashInvert(int duration, int interval)
 {
+    if (!m_flashTimer) {
+        m_flashTimer = new QTimer(this);
+        connect(m_flashTimer, &QTimer::timeout, this, [this] {
+            if (QDateTime::currentMSecsSinceEpoch() >= m_flashEnd) {
+                m_flashTimer->stop(); m_inverted = false; update(); return;
+            }
+            m_inverted = !m_inverted; update();
+        });
+    }
     m_flashEnd = QDateTime::currentMSecsSinceEpoch() + qMax(0, duration);
     m_flashTimer->start(qMax(16, interval));
 }

@@ -1,4 +1,5 @@
 #include "crawler/CollectorClient.h"
+#include "../PendingReply.h"
 
 #include <QHash>
 #include <QJsonArray>
@@ -45,15 +46,9 @@ QUrl itemUrl(const QUrl &baseUrl, const QString &item)
 class CollectorClient::Private final : public QObject
 {
 public:
-    struct Pending final
+    struct Pending final : PendingReply
     {
         CollectorRequestKind kind = CollectorRequestKind::Work;
-        QPointer<QNetworkReply> reply;
-        QPointer<QTimer> timer;
-        QByteArray response;
-        bool tooLarge = false;
-        bool timedOut = false;
-        bool cancelled = false;
     };
 
     Private(CollectorClient *owner, QUrl workUrl, QUrl actressUrl, QUrl topUrl)
@@ -69,12 +64,8 @@ public:
         Pending state = pending.take(requestId);
         if (state.timer != nullptr)
             state.timer->stop();
+        state.readAvailable(maximumResponseBytes);
         QNetworkReply *reply = state.reply;
-        if (reply != nullptr)
-        {
-            state.response += reply->readAll();
-            state.tooLarge = state.tooLarge || state.response.size() > maximumResponseBytes;
-        }
 
         QJsonObject payload;
         QString errorMessage;
@@ -168,39 +159,9 @@ quint64 CollectorClient::startGet(CollectorRequestKind kind, const QUrl &url)
     }
 
     QNetworkReply *reply = d->network.get(QNetworkRequest(url));
-    auto *timer = new QTimer(reply);
-    timer->setSingleShot(true);
-    Private::Pending state;
-    state.kind = kind;
-    state.reply = reply;
-    state.timer = timer;
-    d->pending.insert(requestId, state);
-    connect(reply, &QIODevice::readyRead, this,
-            [this, requestId]
-            {
-                if (!d->pending.contains(requestId))
-                    return;
-                Private::Pending &pending = d->pending[requestId];
-                if (pending.reply == nullptr)
-                    return;
-                pending.response += pending.reply->readAll();
-                if (pending.response.size() > maximumResponseBytes)
-                {
-                    pending.tooLarge = true;
-                    pending.reply->abort();
-                }
-            });
-    connect(reply, &QNetworkReply::finished, this, [this, requestId]() { d->finish(requestId); });
-    connect(timer, &QTimer::timeout, this,
-            [this, requestId]
-            {
-                if (!d->pending.contains(requestId))
-                    return;
-                d->pending[requestId].timedOut = true;
-                if (d->pending[requestId].reply != nullptr)
-                    d->pending[requestId].reply->abort();
-            });
-    timer->start(requestTimeoutMilliseconds);
+    d->pending[requestId].kind = kind;
+    watchReply(this, d->pending, requestId, reply, maximumResponseBytes,
+               requestTimeoutMilliseconds, [this, requestId] { d->finish(requestId); });
     return requestId;
 }
 
@@ -208,9 +169,7 @@ bool CollectorClient::cancel(quint64 requestId)
 {
     if (!d->pending.contains(requestId))
         return false;
-    d->pending[requestId].cancelled = true;
-    if (d->pending[requestId].reply != nullptr)
-        d->pending[requestId].reply->abort();
+    d->pending[requestId].cancel();
     return true;
 }
 

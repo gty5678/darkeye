@@ -14,12 +14,40 @@ namespace darkeye::graph {
 GraphManager::GraphManager(QSqlDatabase publicDatabase, QSqlDatabase privateDatabase,
                            QObject *parent)
     : QObject(parent), m_repository(publicDatabase, privateDatabase),
-      m_publicDriverName(publicDatabase.driverName()),
-      m_publicDatabaseName(publicDatabase.databaseName()),
-      m_publicConnectOptions(publicDatabase.connectOptions()),
-      m_publicHostName(publicDatabase.hostName()), m_publicUserName(publicDatabase.userName()),
-      m_publicPassword(publicDatabase.password()), m_publicPort(publicDatabase.port())
+      m_connection{publicDatabase.driverName(), publicDatabase.databaseName(),
+                   publicDatabase.connectOptions(), publicDatabase.hostName(),
+                   publicDatabase.userName(), publicDatabase.password(), publicDatabase.port()}
 {
+}
+
+bool GraphManager::WorkerConnection::load(GraphStore &store, QString &error, qint64 workId) const
+{
+    bool succeeded = false;
+    const QString connectionName =
+        (workId ? QStringLiteral("graph_incremental_%1") : QStringLiteral("graph_initialize_%1"))
+            .arg(QUuid::createUuid().toString(QUuid::WithoutBraces));
+    {
+        QSqlDatabase database = QSqlDatabase::addDatabase(driverName, connectionName);
+        database.setDatabaseName(databaseName);
+        database.setConnectOptions(connectOptions);
+        database.setHostName(hostName);
+        database.setUserName(userName);
+        database.setPassword(password);
+        if (port >= 0) {
+            database.setPort(port);
+        }
+        if (!database.open()) {
+            error = database.lastError().text();
+        } else {
+            GraphRepository repository(database);
+            succeeded = workId ? repository.syncWork(store, workId, &error)
+                               : repository.load(store, &error);
+        }
+        database.close();
+        database = {};
+    }
+    QSqlDatabase::removeDatabase(connectionName);
+    return succeeded;
 }
 
 bool GraphManager::initialize(QString *errorMessage)
@@ -45,44 +73,13 @@ void GraphManager::scheduleInitialize()
         m_initializing = true;
     }
 
-    const QString driverName = m_publicDriverName;
-    const QString databaseName = m_publicDatabaseName;
-    const QString connectOptions = m_publicConnectOptions;
-    const QString hostName = m_publicHostName;
-    const QString userName = m_publicUserName;
-    const QString password = m_publicPassword;
-    const int port = m_publicPort;
     QPointer<GraphManager> target(this);
     QThreadPool::globalInstance()->start(
-        [target, driverName, databaseName, connectOptions, hostName, userName, password,
-         port]() mutable
+        [target, connection = m_connection]() mutable
         {
             GraphStore store;
-            bool succeeded = false;
             QString error;
-            const QString connectionName =
-                QStringLiteral("graph_initialize_%1")
-                    .arg(QUuid::createUuid().toString(QUuid::WithoutBraces));
-            {
-                QSqlDatabase database = QSqlDatabase::addDatabase(driverName, connectionName);
-                database.setDatabaseName(databaseName);
-                database.setConnectOptions(connectOptions);
-                database.setHostName(hostName);
-                database.setUserName(userName);
-                database.setPassword(password);
-                if (port >= 0) {
-                    database.setPort(port);
-                }
-                if (!database.open()) {
-                    error = database.lastError().text();
-                } else {
-                    GraphRepository repository(database);
-                    succeeded = repository.load(store, &error);
-                }
-                database.close();
-                database = {};
-            }
-            QSqlDatabase::removeDatabase(connectionName);
+            const bool succeeded = connection.load(store, error);
 
             if (target) {
                 QMetaObject::invokeMethod(
@@ -155,44 +152,13 @@ void GraphManager::startNextScheduledRefresh()
 
     GraphStore workerStore = m_store;
     const auto refreshGeneration = m_fullRefreshGeneration;
-    const QString driverName = m_publicDriverName;
-    const QString databaseName = m_publicDatabaseName;
-    const QString connectOptions = m_publicConnectOptions;
-    const QString hostName = m_publicHostName;
-    const QString userName = m_publicUserName;
-    const QString password = m_publicPassword;
-    const int port = m_publicPort;
     QPointer<GraphManager> target(this);
 
     QThreadPool::globalInstance()->start(
-        [target, workId, workerStore = std::move(workerStore), driverName, databaseName,
-         connectOptions, hostName, userName, password, port, refreshGeneration]() mutable
+        [target, workId, workerStore = std::move(workerStore), connection = m_connection, refreshGeneration]() mutable
         {
-            bool succeeded = false;
             QString error;
-            const QString connectionName =
-                QStringLiteral("graph_incremental_%1")
-                    .arg(QUuid::createUuid().toString(QUuid::WithoutBraces));
-            {
-                QSqlDatabase database = QSqlDatabase::addDatabase(driverName, connectionName);
-                database.setDatabaseName(databaseName);
-                database.setConnectOptions(connectOptions);
-                database.setHostName(hostName);
-                database.setUserName(userName);
-                database.setPassword(password);
-                if (port >= 0) {
-                    database.setPort(port);
-                }
-                if (!database.open()) {
-                    error = database.lastError().text();
-                } else {
-                    GraphRepository repository(database);
-                    succeeded = repository.syncWork(workerStore, workId, &error);
-                }
-                database.close();
-                database = {};
-            }
-            QSqlDatabase::removeDatabase(connectionName);
+            const bool succeeded = connection.load(workerStore, error, workId);
 
             if (target) {
                 QMetaObject::invokeMethod(
@@ -331,7 +297,7 @@ QString GraphManager::imagePathForNode(const QString &nodeId, const QString &cov
 
 QString GraphManager::publicDatabasePath() const
 {
-    return m_publicDatabaseName;
+    return m_connection.databaseName;
 }
 
 } // namespace darkeye::graph

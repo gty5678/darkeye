@@ -842,27 +842,7 @@ bool DvdSceneWidget::isNearlyClosed() const
 }
 std::optional<QRectF> DvdSceneWidget::selectedFrontRect() const
 {
-    const auto it=d->cases.find(selectedId());
-    if(it==d->cases.end()) return {};
-    const auto viewport=d->canvas->size();
-    const auto matrices=d->camera.matrices(viewport);
-    if(!matrices) return {};
-    QPointF lower(1e20,1e20),upper(-1e20,-1e20);
-    bool found=false;
-    for(const auto part:it->second.coverPrimitives) {
-        const auto *node=d->scene->node(part);
-        if(!node) return {};
-        if(node->parent!=it->second.front || !node->mesh) continue;
-        const auto world=d->scene->worldMatrix(part);
-        for(const auto &vertex:node->mesh->vertices) {
-            const auto point=matrices->project(world->map({vertex.position[0],vertex.position[1],vertex.position[2]}),viewport);
-            if(!point) return {};
-            lower.setX(std::min(lower.x(),point->x())); lower.setY(std::min(lower.y(),point->y()));
-            upper.setX(std::max(upper.x(),point->x())); upper.setY(std::max(upper.y(),point->y()));
-            found=true;
-        }
-    }
-    return found?std::optional<QRectF>(QRectF(lower,upper)):std::nullopt;
+    return projectedBounds(true);
 }
 std::optional<QPointF> DvdSceneWidget::selectedDiscCenter() const
 {
@@ -873,6 +853,10 @@ std::optional<QPointF> DvdSceneWidget::selectedDiscCenter() const
 }
 std::optional<QRectF> DvdSceneWidget::selectedCaseRect() const
 {
+    return projectedBounds(false);
+}
+std::optional<QRectF> DvdSceneWidget::projectedBounds(bool frontOnly) const
+{
     const auto it=d->cases.find(selectedId());
     if(it==d->cases.end()) return {};
     const auto viewport=d->canvas->size();
@@ -880,11 +864,14 @@ std::optional<QRectF> DvdSceneWidget::selectedCaseRect() const
     if(!matrices) return {};
     QPointF lower(1e20,1e20),upper(-1e20,-1e20);
     bool found=false;
-    for(const auto part:it->second.primitives) {
+    const auto &parts=frontOnly ? it->second.coverPrimitives : it->second.primitives;
+    for(const auto part:parts) {
         const auto *node=d->scene->node(part);
         if(!node) return {};
-        if(node->parent==it->second.disc || !node->mesh) continue;
+        if(!node->mesh) continue;
+        if(frontOnly ? node->parent!=it->second.front : node->parent==it->second.disc) continue;
         const auto world=d->scene->worldMatrix(part);
+        if(!world) return {};
         for(const auto &vertex:node->mesh->vertices) {
             const auto point=matrices->project(world->map({vertex.position[0],vertex.position[1],vertex.position[2]}),viewport);
             if(!point) return {};

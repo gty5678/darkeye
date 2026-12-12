@@ -379,10 +379,9 @@ private:
     // 构建当前帧的边、箭头和节点顶点批次。
     void prepareFrameVertices();
     bool prepareGpuGeometry(QRhiCommandBuffer* cb);
-    // 追加一条带 shader 抗锯齿局部坐标的边四边形。
-    void appendLineQuad(std::vector<Vertex>& out, int s, int d, const QColor& color, const float* pos);
-    // 追加一条边末端箭头三角形。
-    void appendArrow(std::vector<Vertex>& out, int s, int d, const QColor& color, const float* pos);
+    void appendNodeState(const QString& nodeId, float x, float y, const QString& label,
+                     float radius, const QColor& color);
+    void appendEdgeVertices(std::vector<Vertex>& out, int s, int d, const QColor& color, const float* pos);
     // 追加一个带 shader 抗锯齿局部坐标的圆节点。
     void appendCircle(std::vector<Vertex>& out, float x, float y, float radius, const QColor& color);
     // 构建当前帧的 dim/rest/hover 文字顶点批次。

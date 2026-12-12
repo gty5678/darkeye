@@ -1,4 +1,5 @@
 #include "services/ImageFetchService.h"
+#include "../PendingReply.h"
 
 #include "database/repositories/ReferenceRepository.h"
 #include "domain/SerialNumber.h"
@@ -109,15 +110,9 @@ class ImageFetchService::Private final : public QObject
 public:
     using Response = std::function<void(QJsonObject, QString, bool)>;
 
-    struct Pending final
+    struct Pending final : PendingReply
     {
-        QPointer<QNetworkReply> reply;
-        QPointer<QTimer> timer;
-        QByteArray response;
         Response result;
-        bool tooLarge = false;
-        bool timedOut = false;
-        bool cancelled = false;
     };
 
     struct CoverDownload final
@@ -143,13 +138,8 @@ public:
         Pending state = pending.take(requestId);
         if (state.timer != nullptr)
             state.timer->stop();
+        state.readAvailable(maximumResponseBytes);
         QNetworkReply *reply = state.reply;
-        if (reply != nullptr)
-        {
-            state.response += reply->readAll();
-            if (state.response.size() > maximumResponseBytes)
-                state.tooLarge = true;
-        }
         QString errorMessage;
         QJsonObject object;
         if (state.cancelled)
@@ -441,48 +431,16 @@ void ImageFetchService::Private::requestImage(quint64 requestId, const QUrl &sou
         QJsonDocument(QJsonObject{{QStringLiteral("url"), sourceUrl.toString()}})
             .toJson(QJsonDocument::Compact);
     QNetworkReply *reply = network.post(request, body);
-    auto *timer = new QTimer(reply);
-    timer->setSingleShot(true);
-    Pending state;
-    state.reply = reply;
-    state.timer = timer;
-    state.result = std::move(result);
-    pending.insert(requestId, state);
-    connect(reply, &QIODevice::readyRead, this,
-            [this, requestId]()
-            {
-                if (!pending.contains(requestId))
-                    return;
-                Pending &state = pending[requestId];
-                if (state.reply == nullptr)
-                    return;
-                state.response += state.reply->readAll();
-                if (state.response.size() > maximumResponseBytes)
-                {
-                    state.tooLarge = true;
-                    state.reply->abort();
-                }
-            });
-    connect(reply, &QNetworkReply::finished, this, [this, requestId]() { finish(requestId); });
-    connect(timer, &QTimer::timeout, this,
-            [this, requestId]()
-            {
-                if (!pending.contains(requestId))
-                    return;
-                pending[requestId].timedOut = true;
-                if (pending[requestId].reply != nullptr)
-                    pending[requestId].reply->abort();
-            });
-    timer->start(timeoutMilliseconds);
+    pending[requestId].result = std::move(result);
+    watchReply(this, pending, requestId, reply, maximumResponseBytes,
+               timeoutMilliseconds, [this, requestId] { finish(requestId); });
 }
 
 bool ImageFetchService::cancel(quint64 requestId)
 {
     if (!d->pending.contains(requestId))
         return false;
-    d->pending[requestId].cancelled = true;
-    if (d->pending[requestId].reply != nullptr)
-        d->pending[requestId].reply->abort();
+    d->pending[requestId].cancel();
     return true;
 }
 

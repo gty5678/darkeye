@@ -13,8 +13,7 @@
 #include "darkeye_ui/components/IconButton.h"
 #include "ui/components/PersonTransferSelector.h"
 #include "ui/components/WorkTagSelector.h"
-#include "ui/dialogs/AddActorDialog.h"
-#include "ui/dialogs/AddActressDialog.h"
+#include "ui/dialogs/AddPersonDialog.h"
 #include "darkeye_ui/components/ToastNotification.h"
 #include "darkeye_ui/components/TokenControls.h"
 #include "ui/components/CrawlerFieldSelector.h"
@@ -450,28 +449,21 @@ void AddWorkTabPage3::lazyLoad()
                                      [](QSqlDatabase connection)
                                      { return WorkRepository(connection).tagOptions(); });
         });
-    connect(m_actresses, &PersonTransferSelector::addRequested, this, [this] {
-        auto *dialog = new AddActressDialog(m_database, this);
-        dialog->setAttribute(Qt::WA_DeleteOnClose);
-        connect(dialog, &AddActressDialog::personAdded, this, [this](qint64 id) {
-            m_associationsLoaded = false;
-            refreshAssociations();
-            m_actresses->selectId(id);
-            emit peopleChanged(PersonKind::Actress);
+    auto bindAddPerson = [this](PersonTransferSelector *selector, PersonKind kind) {
+        connect(selector, &PersonTransferSelector::addRequested, this, [this, selector, kind] {
+            auto *dialog = new AddPersonDialog(kind, m_database, this);
+            dialog->setAttribute(Qt::WA_DeleteOnClose);
+            connect(dialog, &AddPersonDialog::personAdded, selector, [this, selector, kind](qint64 id) {
+                m_associationsLoaded = false;
+                refreshAssociations();
+                selector->selectId(id);
+                emit peopleChanged(kind);
+            });
+            dialog->open();
         });
-        dialog->open();
-    });
-    connect(m_actors, &PersonTransferSelector::addRequested, this, [this] {
-        auto *dialog = new AddActorDialog(m_database, this);
-        dialog->setAttribute(Qt::WA_DeleteOnClose);
-        connect(dialog, &AddActorDialog::personAdded, this, [this](qint64 id) {
-            m_associationsLoaded = false;
-            refreshAssociations();
-            m_actors->selectId(id);
-            emit peopleChanged(PersonKind::Actor);
-        });
-        dialog->open();
-    });
+    };
+    bindAddPerson(m_actresses, PersonKind::Actress);
+    bindAddPerson(m_actors, PersonKind::Actor);
     m_fanart =
         new FanartStripWidget(m_fanartDirectory, m_coverDirectory, m_imageFetchEndpoint, this);
     m_fanart->setProperty("workControlId", QStringLiteral("WorkFanartStrip"));
@@ -952,30 +944,7 @@ bool AddWorkTabPage3::loadWork(qint64 workId)
                          &m_themes);
         return false;
     }
-    m_loadingEditor = true;
-    m_currentWork = details->work;
-    m_workUnavailable = details->work.deleted;
-    m_serialLookupWorkId.reset();
-    applyWork(details->work);
-    loadCoverSources(details->coverSourceUrls);
-    QList<qint64> actressIds;
-    for (const WorkPersonReference &person : details->actresses)
-        actressIds.append(person.id);
-    QList<qint64> actorIds;
-    for (const WorkPersonReference &person : details->actors)
-        actorIds.append(person.id);
-    QList<qint64> tagIds;
-    for (const TagOption &tag : details->tags)
-        tagIds.append(tag.id);
-    m_actresses->setSelectedIds(actressIds);
-    m_actors->setSelectedIds(actorIds);
-    m_tags->setSelectedIds(tagIds);
-    m_loadedActressIds = actressIds;
-    m_loadedActorIds = actorIds;
-    m_loadedTagIds = tagIds;
-    m_loadingEditor = false;
-    m_serialNumber->setReadOnly(false);
-    updateEditorActions();
+    populateEditor(*details, {}, {});
     return true;
 }
 
@@ -1034,24 +1003,31 @@ void AddWorkTabPage3::applyLoadedWork(std::optional<WorkDetails> details, QStrin
         return;
     }
 
+    populateEditor(*details, actorRedirects, actressRedirects);
+}
+
+void AddWorkTabPage3::populateEditor(const WorkDetails &details,
+                                    const PersonRedirects &actorRedirects,
+                                    const PersonRedirects &actressRedirects)
+{
     m_loadingEditor = true;
-    m_currentWork = details->work;
-    m_workUnavailable = details->work.deleted;
+    m_currentWork = details.work;
+    m_workUnavailable = details.work.deleted;
     m_serialLookupWorkId.reset();
-    applyWork(details->work);
-    loadCoverSources(details->coverSourceUrls);
+    applyWork(details.work);
+    loadCoverSources(details.coverSourceUrls);
     QList<qint64> actressIds;
-    for (const WorkPersonReference &person : details->actresses)
+    for (const WorkPersonReference &person : details.actresses)
         actressIds.append(person.id);
     QList<qint64> actorIds;
-    for (const WorkPersonReference &person : details->actors)
+    for (const WorkPersonReference &person : details.actors)
         actorIds.append(person.id);
     for (const auto &[sourceId, targetId] : actorRedirects)
         replacePersonId(actorIds, sourceId, targetId);
     for (const auto &[sourceId, targetId] : actressRedirects)
         replacePersonId(actressIds, sourceId, targetId);
     QList<qint64> tagIds;
-    for (const TagOption &tag : details->tags)
+    for (const TagOption &tag : details.tags)
         tagIds.append(tag.id);
     m_actresses->setSelectedIds(actressIds);
     m_actors->setSelectedIds(actorIds);

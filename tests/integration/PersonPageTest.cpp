@@ -74,6 +74,20 @@
 #include <algorithm>
 #include <memory>
 
+namespace {
+bool initializePersonDatabases(const QTemporaryDir &directory,
+                               darkeye::SqliteConnection &publicConnection,
+                               darkeye::SqliteConnection &privateConnection,
+                               QString *error)
+{
+    using namespace darkeye;
+    return publicConnection.open(directory.filePath(QStringLiteral("public.db")), false, error)
+        && privateConnection.open(directory.filePath(QStringLiteral("private.db")), false, error)
+        && SchemaManager::initializeEmptyDatabase(publicConnection, DatabaseKind::Public, error)
+        && SchemaManager::initializeEmptyDatabase(privateConnection, DatabaseKind::Private, error);
+}
+} // namespace
+
 class PersonPageTest final : public QObject
 {
     Q_OBJECT
@@ -834,16 +848,8 @@ void PersonPageTest::filterBarsShareGeometry()
     darkeye::SqliteConnection publicConnection;
     darkeye::SqliteConnection privateConnection;
     QString errorMessage;
-    QVERIFY2(publicConnection.open(QDir(temporaryDirectory.path()).filePath("public.db"),
-                                   false, &errorMessage), qPrintable(errorMessage));
-    QVERIFY2(privateConnection.open(QDir(temporaryDirectory.path()).filePath("private.db"),
-                                    false, &errorMessage), qPrintable(errorMessage));
-    QVERIFY2(darkeye::SchemaManager::initializeEmptyDatabase(
-                 publicConnection, darkeye::DatabaseKind::Public, &errorMessage),
-             qPrintable(errorMessage));
-    QVERIFY2(darkeye::SchemaManager::initializeEmptyDatabase(
-                 privateConnection, darkeye::DatabaseKind::Private, &errorMessage),
-             qPrintable(errorMessage));
+    QVERIFY2(initializePersonDatabases(temporaryDirectory, publicConnection, privateConnection,
+                                       &errorMessage), qPrintable(errorMessage));
 
     auto *application = qobject_cast<QApplication *>(QCoreApplication::instance());
     darkeye::ThemeService themes(*application);
@@ -956,16 +962,8 @@ void PersonPageTest::pageSwitchDoesNotFocusNameFilter()
     darkeye::SqliteConnection publicConnection;
     darkeye::SqliteConnection privateConnection;
     QString errorMessage;
-    QVERIFY2(publicConnection.open(QDir(temporaryDirectory.path()).filePath("public.db"),
-                                   false, &errorMessage), qPrintable(errorMessage));
-    QVERIFY2(privateConnection.open(QDir(temporaryDirectory.path()).filePath("private.db"),
-                                    false, &errorMessage), qPrintable(errorMessage));
-    QVERIFY2(darkeye::SchemaManager::initializeEmptyDatabase(
-                 publicConnection, darkeye::DatabaseKind::Public, &errorMessage),
-             qPrintable(errorMessage));
-    QVERIFY2(darkeye::SchemaManager::initializeEmptyDatabase(
-                 privateConnection, darkeye::DatabaseKind::Private, &errorMessage),
-             qPrintable(errorMessage));
+    QVERIFY2(initializePersonDatabases(temporaryDirectory, publicConnection, privateConnection,
+                                       &errorMessage), qPrintable(errorMessage));
 
     auto *application = qobject_cast<QApplication *>(QCoreApplication::instance());
     darkeye::ThemeService themes(*application);
@@ -1526,20 +1524,8 @@ void PersonPageTest::filtersActressesAndRespectsFavoriteScope()
     darkeye::SqliteConnection publicConnection;
     darkeye::SqliteConnection privateConnection;
     QString errorMessage;
-    QVERIFY2(
-        publicConnection.open(QDir(temporaryDirectory.path()).filePath(QStringLiteral("public.db")),
-                              false, &errorMessage),
-        qPrintable(errorMessage));
-    QVERIFY2(privateConnection.open(
-                 QDir(temporaryDirectory.path()).filePath(QStringLiteral("private.db")), false,
-                 &errorMessage),
-             qPrintable(errorMessage));
-    QVERIFY2(darkeye::SchemaManager::initializeEmptyDatabase(
-                 publicConnection, darkeye::DatabaseKind::Public, &errorMessage),
-             qPrintable(errorMessage));
-    QVERIFY2(darkeye::SchemaManager::initializeEmptyDatabase(
-                 privateConnection, darkeye::DatabaseKind::Private, &errorMessage),
-             qPrintable(errorMessage));
+    QVERIFY2(initializePersonDatabases(temporaryDirectory, publicConnection, privateConnection,
+                                       &errorMessage), qPrintable(errorMessage));
 
     darkeye::PersonRepository people(publicConnection.database());
     const auto favoriteId = people.create(darkeye::PersonKind::Actress, QStringLiteral("收藏演员"),
@@ -1782,20 +1768,8 @@ void PersonPageTest::detailAndEditorCompletePersonRoundTrip()
     darkeye::SqliteConnection publicConnection;
     darkeye::SqliteConnection privateConnection;
     QString errorMessage;
-    QVERIFY2(
-        publicConnection.open(QDir(temporaryDirectory.path()).filePath(QStringLiteral("public.db")),
-                              false, &errorMessage),
-        qPrintable(errorMessage));
-    QVERIFY2(privateConnection.open(
-                 QDir(temporaryDirectory.path()).filePath(QStringLiteral("private.db")), false,
-                 &errorMessage),
-             qPrintable(errorMessage));
-    QVERIFY2(darkeye::SchemaManager::initializeEmptyDatabase(
-                 publicConnection, darkeye::DatabaseKind::Public, &errorMessage),
-             qPrintable(errorMessage));
-    QVERIFY2(darkeye::SchemaManager::initializeEmptyDatabase(
-                 privateConnection, darkeye::DatabaseKind::Private, &errorMessage),
-             qPrintable(errorMessage));
+    QVERIFY2(initializePersonDatabases(temporaryDirectory, publicConnection, privateConnection,
+                                       &errorMessage), qPrintable(errorMessage));
 
     darkeye::PersonRepository people(publicConnection.database());
     const auto actressId = people.create(darkeye::PersonKind::Actress, QStringLiteral("详情演员"),

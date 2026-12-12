@@ -97,6 +97,9 @@ protected:
 
 private:
     void lazyLoad() override;
+    using PersonRedirects = QList<QPair<qint64, qint64>>;
+    void populateEditor(const WorkDetails &details, const PersonRedirects &actorRedirects,
+                        const PersonRedirects &actressRedirects);
     void applyLoadedWork(std::optional<WorkDetails> details, QString errorMessage,
                          quint64 requestSequence);
     void applyWork(const Work &work);
@@ -180,8 +183,8 @@ private:
     quint64 m_referenceLoadSequence = 0;
     QList<qint64> m_loadedActressIds;
     QList<qint64> m_loadedActorIds;
-    QList<QPair<qint64, qint64>> m_actorRedirectsDuringLoad;
-    QList<QPair<qint64, qint64>> m_actressRedirectsDuringLoad;
+    PersonRedirects m_actorRedirectsDuringLoad;
+    PersonRedirects m_actressRedirectsDuringLoad;
     QList<qint64> m_loadedTagIds;
     std::optional<qint64> m_serialLookupWorkId;
     ImageDropWidget *m_imageDrop = nullptr;

@@ -60,13 +60,18 @@ private:
 
     GraphRepository m_repository;
     GraphStore m_store;
-    QString m_publicDriverName;
-    QString m_publicDatabaseName;
-    QString m_publicConnectOptions;
-    QString m_publicHostName;
-    QString m_publicUserName;
-    QString m_publicPassword;
-    int m_publicPort = -1;
+    struct WorkerConnection {
+        QString driverName;
+        QString databaseName;
+        QString connectOptions;
+        QString hostName;
+        QString userName;
+        QString password;
+        int port;
+
+        bool load(GraphStore &store, QString &error, qint64 workId = 0) const;
+    };
+    WorkerConnection m_connection;
     QMutex m_initializationMutex;
     bool m_initializing = false;
     QMutex m_scheduledRefreshMutex;

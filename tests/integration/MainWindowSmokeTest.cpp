@@ -2988,12 +2988,37 @@ void MainWindowSmokeTest::dynamicRelationshipGraphSettingsPersist()
     }
 }
 
+namespace {
+// Workspace tests need writable data, but do not need a copy of the bundled wiki and docs.
+struct WorkspaceDirectories
+{
+    QTemporaryDir root{QDir::temp().filePath(QStringLiteral("workspace-XXXXXX"))};
+    darkeye::settings::Paths paths{QCoreApplication::applicationDirPath(), root.path(), {},
+                                   root.filePath(QStringLiteral("avwiki")),
+                                   root.filePath(QStringLiteral("docs"))};
+    QString error;
+
+    bool initialize()
+    {
+        if (!root.isValid()) {
+            error = root.errorString();
+            return false;
+        }
+        if (!QDir().mkpath(paths.wikiDirectory()) || !QDir().mkpath(paths.documentationDirectory())) {
+            error = QStringLiteral("Cannot create test folders in %1").arg(root.path());
+            return false;
+        }
+        return paths.ensureRuntimeDirectories(&error);
+    }
+
+};
+} // namespace
+
 void MainWindowSmokeTest::workspaceSearchShortcutsOpenBothModes()
 {
-    QTemporaryDir temp;
-    QVERIFY(temp.isValid());
-    const darkeye::settings::Paths paths(QCoreApplication::applicationDirPath(), temp.path());
-    QVERIFY(paths.ensureRuntimeDirectories());
+    WorkspaceDirectories temp;
+    QVERIFY2(temp.initialize(), qPrintable(temp.error));
+    const auto &paths = temp.paths;
     QVERIFY(saveEmptyWorkspace(paths));
     darkeye::ThemeService themes(*qobject_cast<QApplication *>(QCoreApplication::instance()));
     darkeye::MainWindow window(themes, {}, {}, paths);
@@ -3105,10 +3130,9 @@ void MainWindowSmokeTest::workspaceSearchShortcutsOpenBothModes()
 
 void MainWindowSmokeTest::settingsThemeSwitchPreservesCustomPrimary()
 {
-    QTemporaryDir temp;
-    QVERIFY(temp.isValid());
-    const darkeye::settings::Paths paths(QCoreApplication::applicationDirPath(), temp.path());
-    QVERIFY(paths.ensureRuntimeDirectories());
+    WorkspaceDirectories temp;
+    QVERIFY2(temp.initialize(), qPrintable(temp.error));
+    const auto &paths = temp.paths;
     QVERIFY(saveEmptyWorkspace(paths));
     darkeye::ThemeService themes(*qApp);
     QVERIFY(themes.setTheme(darkeye::ThemeId::Light));
@@ -3214,10 +3238,9 @@ void MainWindowSmokeTest::settingsCommandsOpenExistingOperations()
     const auto restoreDialogPreference = qScopeGuard([usedQtDialogs] {
         QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs, usedQtDialogs);
     });
-    QTemporaryDir temp;
-    QVERIFY(temp.isValid());
-    const darkeye::settings::Paths paths(QCoreApplication::applicationDirPath(), temp.path());
-    QVERIFY(paths.ensureRuntimeDirectories());
+    WorkspaceDirectories temp;
+    QVERIFY2(temp.initialize(), qPrintable(temp.error));
+    const auto &paths = temp.paths;
     darkeye::ThemeService themes(*qApp);
     darkeye::MainWindow window(themes, {}, {}, paths);
     window.resize(1200, 800);
@@ -3387,10 +3410,9 @@ void MainWindowSmokeTest::restoresBrowsingWorkspacePreset()
     using darkeye::myads::SidebarSide;
     using darkeye::myads::WorkspaceWidget;
 
-    QTemporaryDir temp;
-    QVERIFY(temp.isValid());
-    const darkeye::settings::Paths paths(QCoreApplication::applicationDirPath(), temp.path());
-    QVERIFY(paths.ensureRuntimeDirectories());
+    WorkspaceDirectories temp;
+    QVERIFY2(temp.initialize(), qPrintable(temp.error));
+    const auto &paths = temp.paths;
     darkeye::ThemeService themes(*qApp);
     darkeye::MainWindow window(themes, {}, {}, paths);
     window.resize(1500, 950);
@@ -3500,10 +3522,9 @@ void MainWindowSmokeTest::fallsBackWhenWorkspaceRestoreFails()
     QFETCH(QByteArray, savedLayout);
     QFETCH(bool, presetUnavailable);
 
-    QTemporaryDir temp;
-    QVERIFY(temp.isValid());
-    const darkeye::settings::Paths paths(QCoreApplication::applicationDirPath(), temp.path());
-    QVERIFY(paths.ensureRuntimeDirectories());
+    WorkspaceDirectories temp;
+    QVERIFY2(temp.initialize(), qPrintable(temp.error));
+    const auto &paths = temp.paths;
     QFile file(QDir(paths.dataDirectory()).filePath(QStringLiteral("workspace-v2.json")));
     QVERIFY(file.open(QIODevice::WriteOnly));
     QCOMPARE(file.write(savedLayout), savedLayout.size());
@@ -3541,10 +3562,9 @@ void MainWindowSmokeTest::fallsBackWhenWorkspaceRestoreFails()
 #ifdef Q_OS_MACOS
 void MainWindowSmokeTest::nativeCommandShortcuts()
 {
-    QTemporaryDir temp;
-    QVERIFY(temp.isValid());
-    const darkeye::settings::Paths paths(QCoreApplication::applicationDirPath(), temp.path());
-    QVERIFY(paths.ensureRuntimeDirectories());
+    WorkspaceDirectories temp;
+    QVERIFY2(temp.initialize(), qPrintable(temp.error));
+    const auto &paths = temp.paths;
     darkeye::ThemeService themes(*qobject_cast<QApplication *>(QCoreApplication::instance()));
     darkeye::MainWindow window(themes, {}, {}, paths);
     window.show();
@@ -3605,10 +3625,9 @@ void MainWindowSmokeTest::nativeCommandShortcuts()
 
 void MainWindowSmokeTest::navigationBarOpensPages()
 {
-    QTemporaryDir temp;
-    QVERIFY(temp.isValid());
-    const darkeye::settings::Paths paths(QCoreApplication::applicationDirPath(), temp.path());
-    QVERIFY(paths.ensureRuntimeDirectories());
+    WorkspaceDirectories temp;
+    QVERIFY2(temp.initialize(), qPrintable(temp.error));
+    const auto &paths = temp.paths;
     QVERIFY(saveEmptyWorkspace(paths));
     darkeye::ThemeService themes(*qApp);
     QVERIFY(themes.setTheme(darkeye::ThemeId::Light));
@@ -3876,10 +3895,9 @@ void MainWindowSmokeTest::navigationBarOpensPages()
 
 void MainWindowSmokeTest::navigationBarSettingsRememberVisibility()
 {
-    QTemporaryDir temp;
-    QVERIFY(temp.isValid());
-    const darkeye::settings::Paths paths(QCoreApplication::applicationDirPath(), temp.path());
-    QVERIFY(paths.ensureRuntimeDirectories());
+    WorkspaceDirectories temp;
+    QVERIFY2(temp.initialize(), qPrintable(temp.error));
+    const auto &paths = temp.paths;
     QVERIFY(saveEmptyWorkspace(paths));
     darkeye::ThemeService themes(*qApp);
     darkeye::MainWindow window(themes, {}, {}, paths);
@@ -3978,10 +3996,9 @@ void MainWindowSmokeTest::sidebarButtonsAndVisibilitySettings()
     using darkeye::myads::SidebarSide;
     using darkeye::myads::WorkspaceWidget;
 
-    QTemporaryDir temp;
-    QVERIFY(temp.isValid());
-    const darkeye::settings::Paths paths(QCoreApplication::applicationDirPath(), temp.path());
-    QVERIFY(paths.ensureRuntimeDirectories());
+    WorkspaceDirectories temp;
+    QVERIFY2(temp.initialize(), qPrintable(temp.error));
+    const auto &paths = temp.paths;
     QVERIFY(saveEmptyWorkspace(paths));
     darkeye::ThemeService themes(*qApp);
     darkeye::MainWindow window(themes, {}, {}, paths);
@@ -4135,10 +4152,9 @@ void MainWindowSmokeTest::sidebarButtonsAndVisibilitySettings()
 void MainWindowSmokeTest::sidebarShortcutsAndAutoCollapseSetting()
 {
     using darkeye::myads::SidebarSide;
-    QTemporaryDir temp;
-    QVERIFY(temp.isValid());
-    const darkeye::settings::Paths paths(QCoreApplication::applicationDirPath(), temp.path());
-    QVERIFY(paths.ensureRuntimeDirectories());
+    WorkspaceDirectories temp;
+    QVERIFY2(temp.initialize(), qPrintable(temp.error));
+    const auto &paths = temp.paths;
     QVERIFY(saveEmptyWorkspace(paths));
     darkeye::ThemeService themes(*qobject_cast<QApplication *>(QCoreApplication::instance()));
     darkeye::MainWindow window(themes, {}, {}, paths);
@@ -4194,7 +4210,7 @@ void MainWindowSmokeTest::sidebarShortcutsAndAutoCollapseSetting()
     QCoreApplication::processEvents();
     QVERIFY(workspace->isSidebarOpen(SidebarSide::Right));
 
-    const auto legacyFile = temp.filePath(QStringLiteral("legacy.ini"));
+    const auto legacyFile = temp.root.filePath(QStringLiteral("legacy.ini"));
     QSettings legacy(legacyFile, QSettings::IniFormat);
     legacy.setValue(QStringLiteral("Workspace/SidebarAutoCollapse"), true);
     legacy.sync();
@@ -4213,10 +4229,9 @@ void MainWindowSmokeTest::sidebarShortcutsAndAutoCollapseSetting()
 
 void MainWindowSmokeTest::singleKeyClosesActiveTabOutsideTextInput()
 {
-    QTemporaryDir temp;
-    QVERIFY(temp.isValid());
-    const darkeye::settings::Paths paths(QCoreApplication::applicationDirPath(), temp.path());
-    QVERIFY(paths.ensureRuntimeDirectories());
+    WorkspaceDirectories temp;
+    QVERIFY2(temp.initialize(), qPrintable(temp.error));
+    const auto &paths = temp.paths;
     QVERIFY(saveEmptyWorkspace(paths));
     darkeye::ThemeService themes(*qobject_cast<QApplication *>(QCoreApplication::instance()));
     darkeye::MainWindow window(themes, {}, {}, paths);
@@ -4248,10 +4263,9 @@ void MainWindowSmokeTest::singleKeyClosesActiveTabOutsideTextInput()
 
 void MainWindowSmokeTest::paneTabShortcutsCanBeCustomized()
 {
-    QTemporaryDir temp;
-    QVERIFY(temp.isValid());
-    const darkeye::settings::Paths paths(QCoreApplication::applicationDirPath(), temp.path());
-    QVERIFY(paths.ensureRuntimeDirectories());
+    WorkspaceDirectories temp;
+    QVERIFY2(temp.initialize(), qPrintable(temp.error));
+    const auto &paths = temp.paths;
     QVERIFY(saveEmptyWorkspace(paths));
     darkeye::ThemeService themes(*qobject_cast<QApplication *>(QCoreApplication::instance()));
     darkeye::MainWindow window(themes, {}, {}, paths);
@@ -4351,10 +4365,9 @@ void MainWindowSmokeTest::paneTabShortcutsCanBeCustomized()
 
 void MainWindowSmokeTest::paneShortcutsFollowLayoutOrder()
 {
-    QTemporaryDir temp;
-    QVERIFY(temp.isValid());
-    const darkeye::settings::Paths paths(QCoreApplication::applicationDirPath(), temp.path());
-    QVERIFY(paths.ensureRuntimeDirectories());
+    WorkspaceDirectories temp;
+    QVERIFY2(temp.initialize(), qPrintable(temp.error));
+    const auto &paths = temp.paths;
     QVERIFY(saveEmptyWorkspace(paths));
     darkeye::ThemeService themes(*qobject_cast<QApplication *>(QCoreApplication::instance()));
     darkeye::MainWindow window(themes, {}, {}, paths);
@@ -4436,10 +4449,9 @@ void MainWindowSmokeTest::paneShortcutsFollowLayoutOrder()
 
 void MainWindowSmokeTest::vimNavigationShortcutsRespectTextInput()
 {
-    QTemporaryDir temp;
-    QVERIFY(temp.isValid());
-    const darkeye::settings::Paths paths(QCoreApplication::applicationDirPath(), temp.path());
-    QVERIFY(paths.ensureRuntimeDirectories());
+    WorkspaceDirectories temp;
+    QVERIFY2(temp.initialize(), qPrintable(temp.error));
+    const auto &paths = temp.paths;
     QVERIFY(saveEmptyWorkspace(paths));
     darkeye::ThemeService themes(*qApp);
     darkeye::MainWindow window(themes, {}, {}, paths);
@@ -4499,10 +4511,9 @@ void MainWindowSmokeTest::vimNavigationShortcutsRespectTextInput()
 
 void MainWindowSmokeTest::previousActiveTabShortcutFollowsActivationHistory()
 {
-    QTemporaryDir temp;
-    QVERIFY(temp.isValid());
-    const darkeye::settings::Paths paths(QCoreApplication::applicationDirPath(), temp.path());
-    QVERIFY(paths.ensureRuntimeDirectories());
+    WorkspaceDirectories temp;
+    QVERIFY2(temp.initialize(), qPrintable(temp.error));
+    const auto &paths = temp.paths;
     QVERIFY(saveEmptyWorkspace(paths));
     darkeye::ThemeService themes(*qApp);
     darkeye::MainWindow window(themes, {}, {}, paths);
@@ -4617,10 +4628,9 @@ void MainWindowSmokeTest::dvdCoverRoutesWheelAndRightDragToScene()
 
 void MainWindowSmokeTest::browseScrollShortcutsMoveActivePage()
 {
-    QTemporaryDir temp;
-    QVERIFY(temp.isValid());
-    const darkeye::settings::Paths paths(QCoreApplication::applicationDirPath(), temp.path());
-    QVERIFY(paths.ensureRuntimeDirectories());
+    WorkspaceDirectories temp;
+    QVERIFY2(temp.initialize(), qPrintable(temp.error));
+    const auto &paths = temp.paths;
     QVERIFY(saveEmptyWorkspace(paths));
     darkeye::SqliteConnection database, privateDatabase;
     QString error;
@@ -5263,9 +5273,13 @@ void MainWindowSmokeTest::actressListScrollsOverAvatar()
     darkeye::ThemeService themes(*qobject_cast<QApplication *>(QCoreApplication::instance()));
     darkeye::PersonPage page(darkeye::PersonKind::Actress, connection.database(), {}, themes, {});
     page.resize(640, 360);
-    page.show();
+    page.initialize();
     auto *scroll = page.findChild<QScrollArea *>();
     QVERIFY(scroll);
+    // Keep the name completer from taking wheel events when the standalone page opens.
+    scroll->setFocus();
+    page.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&page));
     auto *bar = scroll->verticalScrollBar();
     QTRY_VERIFY(bar->maximum() > 0);
 
@@ -5289,7 +5303,7 @@ void MainWindowSmokeTest::actressListScrollsOverAvatar()
     const int scrollPosition = bar->value();
     const auto snapshot = page.grabLoadedCards();
     QVERIFY(!snapshot.isNull());
-    QCOMPARE(snapshot.deviceIndependentSize().width(), scroll->widget()->width());
+    QCOMPARE(snapshot.width(), qRound(scroll->widget()->width() * snapshot.devicePixelRatio()));
     QVERIFY(snapshot.deviceIndependentSize().height() > center.y());
     const auto pixel = (QPointF(center) * snapshot.devicePixelRatio()).toPoint();
     QVERIFY(snapshot.toImage().pixelColor(pixel) != scroll->widget()->grab().toImage().pixelColor(pixel));
@@ -6119,9 +6133,17 @@ void MainWindowSmokeTest::savesAndPreviewsProcessedWorkCover()
     QPointer<QTcpSocket> upscaleSocket;
     connect(&server, &QTcpServer::newConnection, this, [&] {
         auto *socket = server.nextPendingConnection();
-        upscaleSocket = socket;
-        connect(socket, &QTcpSocket::readyRead, &server, [&, socket] {
-            request += socket->readAll();
+        connect(socket, &QTcpSocket::readyRead, &server, [&, socket, bytes = QByteArray{}]() mutable {
+            bytes += socket->readAll();
+            if (!bytes.contains("\r\n"))
+                return;
+            if (bytes.startsWith("GET /health ")) {
+                socket->write("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}");
+                socket->disconnectFromHost();
+                return;
+            }
+            upscaleSocket = socket;
+            request = bytes;
             if (!replyToUpscale)
                 return;
             const qsizetype headersEnd = request.indexOf("\r\n\r\n");
@@ -6459,4 +6481,3 @@ void MainWindowSmokeTest::statisticsPagesOpenIndependentlyAndScroll()
 
 QTEST_MAIN(MainWindowSmokeTest)
 #include "MainWindowSmokeTest.moc"
-#include <QComboBox>

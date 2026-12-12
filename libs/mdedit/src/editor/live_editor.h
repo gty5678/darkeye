@@ -169,6 +169,7 @@ private:
     static bool isMultilineParagraph(const QString &text);
     void styleActiveSource();
     int sourcePosition(int pos)const;
+    int visiblePositionForSourceOffset(int sourceOffset)const;
     struct ListSourceLayout : QTextBlockUserData {
         QTextBlockFormat format;
         explicit ListSourceLayout(const QTextBlockFormat &format):format(format){}

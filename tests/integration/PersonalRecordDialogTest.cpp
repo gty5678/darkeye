@@ -2,8 +2,7 @@
 
 #include "database/SchemaManager.h"
 #include "darkeye_ui/components/RatingSelector.h"
-#include "ui/dialogs/AddActorDialog.h"
-#include "ui/dialogs/AddActressDialog.h"
+#include "ui/dialogs/AddPersonDialog.h"
 #include "ui/dialogs/AddMakeLoveDialog.h"
 #include "ui/dialogs/AddMasturbationDialog.h"
 #include "ui/dialogs/AddSexualArousalDialog.h"
@@ -68,13 +67,13 @@ void PersonalRecordDialogTest::mirrorsPythonDialogFieldsAndDefaults()
     QCOMPARE(arousalTime->time().hour(), 6);
     QCOMPARE(arousalTime->time().minute(), 0);
 
-    darkeye::AddActorDialog actor(publicConnection.database());
+    darkeye::AddPersonDialog actor(darkeye::PersonKind::Actor, publicConnection.database());
     QCOMPARE(actor.windowTitle(), QStringLiteral("添加新男优"));
     QVERIFY(actor.findChild<QLineEdit *>(QStringLiteral("ActorChineseNameInput")));
     QVERIFY(actor.findChild<QLineEdit *>(QStringLiteral("ActorJapaneseNameInput")));
     QVERIFY(actor.findChild<QWidget *>(QStringLiteral("ActorJapaneseSearchButton")));
 
-    darkeye::AddActressDialog actress(publicConnection.database());
+    darkeye::AddPersonDialog actress(darkeye::PersonKind::Actress, publicConnection.database());
     QCOMPARE(actress.windowTitle(), QStringLiteral("添加新女优"));
     QVERIFY(actress.findChild<QLineEdit *>(QStringLiteral("ActressChineseNameInput")));
     QVERIFY(actress.findChild<QLineEdit *>(QStringLiteral("ActressJapaneseNameInput")));

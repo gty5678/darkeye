@@ -3,6 +3,19 @@
 #include "../../markdown/renderer.h"
 #include <limits>
 
+int LiveEditor::visiblePositionForSourceOffset(int sourceOffset)const{
+    int nearest=0,distance=int(source.size())+1;
+    for(const auto &region:regions){
+        if(sourceOffset<region.sourceStart||sourceOffset>region.sourceEnd)continue;
+        for(int at=region.start;at<=region.end;++at){
+            const int difference=qAbs(sourcePosition(at)-sourceOffset);
+            if(difference<distance){nearest=at;distance=difference;}
+            if(!difference)return at;
+        }
+    }
+    return nearest;
+}
+
 QPair<int,int> LiveEditor::sourceSelection()const{
         const auto caret=textCursor();
         if(caret.hasSelection()&&caret.selectionStart()==0&&caret.selectionEnd()==document()->characterCount()-1)
@@ -24,21 +37,9 @@ void LiveEditor::restoreSourceSelection(int anchor,int position){
         if(anchor!=position){
             // Map source endpoints into the rebuilt live document before
             // exposing only the previews touched by the restored selection.
-            auto visiblePosition=[&](int sourceOffset){
-                int nearest=0,distance=int(source.size())+1;
-                for(const auto &region:regions){
-                    if(sourceOffset<region.sourceStart||sourceOffset>region.sourceEnd)continue;
-                    for(int at=region.start;at<=region.end;++at){
-                        const int difference=qAbs(sourcePosition(at)-sourceOffset);
-                        if(difference<distance){nearest=at;distance=difference;}
-                        if(!difference)return at;
-                    }
-                }
-                return nearest;
-            };
             QScopedValueRollback<bool> guard(rebuilding,true);
-            QTextCursor selected(document());selected.setPosition(visiblePosition(anchor));
-            selected.setPosition(visiblePosition(position),QTextCursor::KeepAnchor);
+            QTextCursor selected(document());selected.setPosition(visiblePositionForSourceOffset(anchor));
+            selected.setPosition(visiblePositionForSourceOffset(position),QTextCursor::KeepAnchor);
             setTextCursor(selected);
         }
         exposeSelectedRegions();

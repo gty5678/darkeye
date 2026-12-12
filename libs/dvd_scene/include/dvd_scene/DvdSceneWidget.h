@@ -63,6 +63,7 @@ protected:
     void showEvent(QShowEvent *event) override;
     void hideEvent(QHideEvent *event) override;
 private:
+    std::optional<QRectF> projectedBounds(bool frontOnly) const;
     struct Impl;
     std::unique_ptr<Impl> d;
 };

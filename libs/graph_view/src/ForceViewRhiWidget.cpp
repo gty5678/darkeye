@@ -2239,7 +2239,7 @@ QColor ForceViewRhiWidget::nodeColorFor(int i) const
     return m_baseColor;
 }
 
-void ForceViewRhiWidget::appendLineQuad(
+void ForceViewRhiWidget::appendEdgeVertices(
     std::vector<Vertex>& out,
     int s,
     int d,
@@ -2295,51 +2295,22 @@ void ForceViewRhiWidget::appendLineQuad(
     out.push_back(v0);
     out.push_back(v2);
     out.push_back(v3);
-}
 
-void ForceViewRhiWidget::appendArrow(
-    std::vector<Vertex>& out,
-    int s,
-    int d,
-    const QColor& color,
-    const float* pos)
-{
-    if (!m_arrowEnabled || !pos) {
+    if (!m_arrowEnabled) {
         return;
     }
-    const float x0 = pos[2 * s];
-    const float y0 = pos[2 * s + 1];
-    const float x1 = pos[2 * d];
-    const float y1 = pos[2 * d + 1];
-    const float dx = x1 - x0;
-    const float dy = y1 - y0;
-    const float len = std::sqrt(dx * dx + dy * dy);
-    if (len <= kLineMinLength) {
-        return;
-    }
-    const float r0 = (s < m_showRadii.size()) ? m_showRadii[s] : kDefaultNodeRadius;
-    const float r1 = (d < m_showRadii.size()) ? m_showRadii[d] : kDefaultNodeRadius;
-    if (len <= r0 + r1 + kLineMinLength) {
-        return;
-    }
-    const float dirX = dx / len;
-    const float dirY = dy / len;
-    const float tipX = x1 - dirX * r1;
-    const float tipY = y1 - dirY * r1;
+    const float tipX = bx;
+    const float tipY = by;
     const float arrowLen = 4.0f * m_arrowScale;
     const float arrowHalfWidth = 1.5f * m_arrowScale;
-    const float nx = -dirY;
-    const float ny = dirX;
+    const float arrowNx = -dirY;
+    const float arrowNy = dirX;
     const float baseX = tipX - dirX * arrowLen;
     const float baseY = tipY - dirY * arrowLen;
-    const float cr = color.redF();
-    const float cg = color.greenF();
-    const float cb = color.blueF();
-    const float ca = color.alphaF();
     out.push_back(Vertex{tipX, tipY, 0.0f, 0.0f, 0.0f, cr, cg, cb, ca});
     out.push_back(Vertex{
-        baseX + nx * arrowHalfWidth,
-        baseY + ny * arrowHalfWidth,
+        baseX + arrowNx * arrowHalfWidth,
+        baseY + arrowNy * arrowHalfWidth,
         0.0f,
         0.0f,
         0.0f,
@@ -2348,8 +2319,8 @@ void ForceViewRhiWidget::appendArrow(
         cb,
         ca});
     out.push_back(Vertex{
-        baseX - nx * arrowHalfWidth,
-        baseY - ny * arrowHalfWidth,
+        baseX - arrowNx * arrowHalfWidth,
+        baseY - arrowNy * arrowHalfWidth,
         0.0f,
         0.0f,
         0.0f,
@@ -2708,8 +2679,7 @@ void ForceViewRhiWidget::prepareFrameVertices()
         if (!validEdge(e, s, d) || !edgeVisible(s, d)) {
             return;
         }
-        appendLineQuad(target, s, d, color, pos);
-        appendArrow(target, s, d, color, pos);
+        appendEdgeVertices(target, s, d, color, pos);
     };
 
     if (displayHover < 0 || hoverT <= 0.0f) {
@@ -2822,6 +2792,26 @@ void ForceViewRhiWidget::prepareFrameVertices()
     appendBatch(restNodes, m_geometryRestFirst, m_geometryRestCount);
 }
 
+void ForceViewRhiWidget::appendNodeState(const QString& nodeId, float x, float y, const QString& label,
+                                             float radius, const QColor& color)
+{
+    ++m_physicsState->nNodes;
+    m_physicsState->pos.push_back(x);
+    m_physicsState->pos.push_back(y);
+    m_physicsState->vel.push_back(0.0f);
+    m_physicsState->vel.push_back(0.0f);
+    m_physicsState->mass.push_back(1.0f);
+    m_physicsState->dragging.push_back(0);
+    m_physicsState->dragPos.push_back(x);
+    m_physicsState->dragPos.push_back(y);
+    m_physicsState->syncRenderPosFromPos();
+
+    m_ids.append(nodeId);
+    m_labels.append(label.isEmpty() ? nodeId : label);
+    m_showRadiiBase.append((std::isfinite(radius) && radius > 0.0f) ? radius : 7.0f);
+    m_nodeColors.append(color.isValid() ? color : m_baseColor);
+}
+
 void ForceViewRhiWidget::add_node_runtime(const QString& nodeId,
                                           float x,
                                           float y,
@@ -2837,22 +2827,7 @@ void ForceViewRhiWidget::add_node_runtime(const QString& nodeId,
     }
     stopSimThread();
 
-    const int oldN = m_physicsState->nNodes;
-    m_physicsState->nNodes = oldN + 1;
-    m_physicsState->pos.push_back(x);
-    m_physicsState->pos.push_back(y);
-    m_physicsState->vel.push_back(0.0f);
-    m_physicsState->vel.push_back(0.0f);
-    m_physicsState->mass.push_back(1.0f);
-    m_physicsState->dragging.push_back(0);
-    m_physicsState->dragPos.push_back(x);
-    m_physicsState->dragPos.push_back(y);
-    m_physicsState->syncRenderPosFromPos();
-
-    m_ids.append(nodeId);
-    m_labels.append(label.isEmpty() ? nodeId : label);
-    m_showRadiiBase.append((std::isfinite(radius) && radius > 0.0f) ? radius : 7.0f);
-    m_nodeColors.append(color.isValid() ? color : m_baseColor);
+    appendNodeState(nodeId, x, y, label, radius, color);
     invalidateTextLayoutForLabels();
     updateFactor();
     rebuildNeighborsFromEdges();
@@ -3064,7 +3039,6 @@ void ForceViewRhiWidget::apply_diff_runtime(const QVariantList& diffList)
                 continue;
             }
 
-            const int oldN = m_physicsState->nNodes;
             const float x = map.value(QStringLiteral("x"), 0.0f).toFloat();
             const float y = map.value(QStringLiteral("y"), 0.0f).toFloat();
             const float radius = attr.value(QStringLiteral("radius"), 7.0f).toFloat();
@@ -3072,22 +3046,7 @@ void ForceViewRhiWidget::apply_diff_runtime(const QVariantList& diffList)
             const QString label = attr.value(QStringLiteral("label")).toString();
 
             ensureStopped();
-            m_physicsState->nNodes = oldN + 1;
-            m_physicsState->pos.push_back(x);
-            m_physicsState->pos.push_back(y);
-            m_physicsState->vel.push_back(0.0f);
-            m_physicsState->vel.push_back(0.0f);
-            m_physicsState->mass.push_back(1.0f);
-            m_physicsState->dragging.push_back(0);
-            m_physicsState->dragPos.push_back(x);
-            m_physicsState->dragPos.push_back(y);
-            m_physicsState->syncRenderPosFromPos();
-
-            m_ids.append(nodeId);
-            m_labels.append(label.isEmpty() ? nodeId : label);
-            m_showRadiiBase.append(
-                (std::isfinite(radius) && radius > 0.0f) ? radius : 7.0f);
-            m_nodeColors.append(color.isValid() ? color : m_baseColor);
+            appendNodeState(nodeId, x, y, label, radius, color);
             changed = true;
             topologyChanged = true;
             labelsChanged = true;

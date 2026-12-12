@@ -59,21 +59,9 @@ LiveEditor::LiveEditor(){
             const int scroll=verticalScrollBar()->value();
             if(selection.hasSelection()){
                 // Restore a selection without scrolling it into view.
-                auto visible=[&](int sourceOffset){
-                    int nearest=0,distance=int(source.size())+1;
-                    for(const auto &region:regions){
-                        if(sourceOffset<region.sourceStart||sourceOffset>region.sourceEnd)continue;
-                        for(int at=region.start;at<=region.end;++at){
-                            const int difference=qAbs(sourcePosition(at)-sourceOffset);
-                            if(difference<distance){nearest=at;distance=difference;}
-                            if(!difference)return at;
-                        }
-                    }
-                    return nearest;
-                };
                 QScopedValueRollback<bool> guard(rebuilding,true);
-                QTextCursor cursor(document());cursor.setPosition(visible(anchor));
-                cursor.setPosition(visible(position),QTextCursor::KeepAnchor);setTextCursor(cursor);
+                QTextCursor cursor(document());cursor.setPosition(visiblePositionForSourceOffset(anchor));
+                cursor.setPosition(visiblePositionForSourceOffset(position),QTextCursor::KeepAnchor);setTextCursor(cursor);
                 verticalScrollBar()->setValue(scroll);
             }
         });

@@ -200,14 +200,8 @@ std::optional<qint64> PersonRepository::create(PersonKind kind, const QString &c
         kind == PersonKind::Actress ? QStringLiteral("actress_id") : QStringLiteral("actor_id");
 
     Transaction transaction(m_database);
-    if (!transaction.isActive())
-    {
-        if (errorMessage != nullptr)
-        {
-            *errorMessage = transaction.errorString();
-        }
+    if (!transaction.isActive(errorMessage))
         return std::nullopt;
-    }
     QSqlQuery entityQuery(m_database);
     if (!entityQuery.exec(QStringLiteral("INSERT INTO %1 DEFAULT VALUES").arg(entityTable)))
     {
@@ -642,12 +636,8 @@ bool PersonRepository::updateDetails(const PersonDetails &details, QString *erro
     }
 
     Transaction transaction(m_database);
-    if (!transaction.isActive())
-    {
-        if (errorMessage != nullptr)
-            *errorMessage = transaction.errorString();
+    if (!transaction.isActive(errorMessage))
         return false;
-    }
     const bool actress = details.kind == PersonKind::Actress;
     const QString imagePath = details.imagePath.trimmed();
     const QVariant avatar = options.updateAvatar
@@ -843,13 +833,7 @@ bool PersonRepository::updateDetails(const PersonDetails &details, QString *erro
             previousNameId = insertName.lastInsertId().toLongLong();
         }
     }
-    if (!transaction.commit())
-    {
-        if (errorMessage != nullptr)
-            *errorMessage = transaction.errorString();
-        return false;
-    }
-    return true;
+    return transaction.commit(errorMessage);
 }
 
 bool PersonRepository::deletePerson(PersonKind kind, qint64 personId, QString *errorMessage)
@@ -864,11 +848,8 @@ bool PersonRepository::deletePerson(PersonKind kind, qint64 personId, QString *e
                                           : QStringLiteral("work_actor_relation");
     const QString idColumn = actress ? QStringLiteral("actress_id") : QStringLiteral("actor_id");
     Transaction transaction(m_database);
-    if (!transaction.isActive())
-    {
-        if (errorMessage != nullptr) *errorMessage = transaction.errorString();
+    if (!transaction.isActive(errorMessage))
         return false;
-    }
     QSqlQuery references(m_database);
     references.prepare(QStringLiteral("SELECT 1 FROM %1 WHERE %2=? LIMIT 1").arg(relationTable, idColumn));
     references.addBindValue(personId);
@@ -903,12 +884,7 @@ bool PersonRepository::deletePerson(PersonKind kind, qint64 personId, QString *e
         if (errorMessage != nullptr) *errorMessage = QStringLiteral("人物不存在");
         return false;
     }
-    if (!transaction.commit())
-    {
-        if (errorMessage != nullptr) *errorMessage = transaction.errorString();
-        return false;
-    }
-    return true;
+    return transaction.commit(errorMessage);
 }
 
 std::optional<PersonRedirectResult> PersonRepository::redirectPerson(
@@ -941,11 +917,8 @@ std::optional<PersonRedirectResult> PersonRepository::redirectPerson(
     });
 
     Transaction transaction(m_database);
-    if (!transaction.isActive())
-    {
-        if (errorMessage != nullptr) *errorMessage = transaction.errorString();
+    if (!transaction.isActive(errorMessage))
         return std::nullopt;
-    }
 
     QSqlQuery query(m_database);
     if (!bindAndExec(query, QStringLiteral(
@@ -1023,11 +996,8 @@ std::optional<PersonRedirectResult> PersonRepository::redirectPerson(
         return std::nullopt;
     if (query.numRowsAffected() != 1)
         return invalidPeople();
-    if (!transaction.commit())
-    {
-        if (errorMessage != nullptr) *errorMessage = transaction.errorString();
+    if (!transaction.commit(errorMessage))
         return std::nullopt;
-    }
     return result;
 }
 

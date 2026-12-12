@@ -15,8 +15,9 @@ public:
     Transaction &operator=(const Transaction &) = delete;
 
     [[nodiscard]] bool isActive() const noexcept;
+    [[nodiscard]] bool isActive(QString *errorMessage) const;
     [[nodiscard]] const QString &errorString() const noexcept;
-    bool commit();
+    bool commit(QString *errorMessage = nullptr);
     void rollback();
 
 private:

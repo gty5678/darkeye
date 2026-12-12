@@ -982,4 +982,3 @@ void FanartStripWidget::rebuild()
 }
 
 } // namespace darkeye
-#include <QApplication>

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "domain/Person.h"
+
 #include <QDialog>
 #include <QSqlDatabase>
 
@@ -8,21 +10,22 @@ class QLineEdit;
 namespace darkeye
 {
 
-class AddActorDialog final : public QDialog
+class AddPersonDialog final : public QDialog
 {
     Q_OBJECT
 
 public:
-    explicit AddActorDialog(QSqlDatabase publicDatabase, QWidget *parent = nullptr);
+    AddPersonDialog(PersonKind kind, QSqlDatabase publicDatabase, QWidget *parent = nullptr);
 
 signals:
-    void personAdded(qint64 actorId);
+    void personAdded(qint64 personId);
 
 private slots:
     void submit();
     void searchJapaneseName();
 
 private:
+    PersonKind m_kind;
     QSqlDatabase m_publicDatabase;
     QLineEdit *m_chineseName = nullptr;
     QLineEdit *m_japaneseName = nullptr;

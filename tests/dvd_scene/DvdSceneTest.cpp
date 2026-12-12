@@ -82,19 +82,14 @@ private slots:
             QCOMPARE(surface->clearcoatRoughness,shelf->clearcoatRoughness);
             QCOMPARE(surface->clearcoatWrinkleHeight,shelf->clearcoatWrinkleHeight);
         }
-        int sleeves=0, seams=0, liners=0;
+        int sleeves=0, seams=0, shellPanels=0;
         for(const auto id:box.primitives) {
             const auto mat=scene.node(id)->material;
             if(mat->name!="cover" && exterior.contains(mat->name))
                 QCOMPARE(mat,exterior.at(mat->name));
-            if(mat->name=="Tray liner") {
-                ++liners;
-                const auto shell=exterior.at("trans");
-                QCOMPARE(mat->roughness,shell->roughness);
-                QCOMPARE(mat->clearcoat,shell->clearcoat);
-                QCOMPARE(mat->clearcoatRoughness,shell->clearcoatRoughness);
-                QCOMPARE(mat->diffuseFill,shell->diffuseFill);
-                QVERIFY(mat->baseColorTexture);
+            QVERIFY(mat->name!="Tray liner");
+            if(mat->name=="trans") {
+                ++shellPanels;
             } else if(mat->name=="Clear sleeve") {
                 ++sleeves;
                 QCOMPARE(mat->alphaMode,Material::AlphaMode::Blend);
@@ -106,7 +101,7 @@ private slots:
         }
         QCOMPARE(sleeves,3);
         QCOMPARE(seams,3);
-        QCOMPARE(liners,2);
+        QCOMPARE(shellPanels,3);
     }
 
     void closedExteriorMatchesAtSamePose()
@@ -1308,7 +1303,7 @@ private slots:
         QVERIFY(!opened.isNull());
         QVERIFY(opened!=closed);
         // Four shared shelf primitives, two panels, the plain spine and the disc.
-        QCOMPARE(view.renderWidget()->statistics().geometryCount,4+2*6+4+3);
+        QCOMPARE(view.renderWidget()->statistics().geometryCount,4+3*4+3);
         if(!artifacts.isEmpty()) {
             QVERIFY(closed.save(QDir(artifacts).filePath("focused-closed.png")));
             QVERIFY(opened.save(QDir(artifacts).filePath("focused-open.png")));

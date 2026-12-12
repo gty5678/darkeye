@@ -15,7 +15,7 @@ inline void applySleeveFinish(render3d::Material &cover)
     cover.roughness = 0.86f;
     cover.clearcoat = 0.64f;
     cover.clearcoatRoughness = 0.115f;
-    cover.clearcoatWrinkleHeight = 0.000046f;
+    cover.clearcoatWrinkleHeight = 0.00010f;
 }
 
 inline darkeye::render3d::ModelLoadResult loadDvdModel(

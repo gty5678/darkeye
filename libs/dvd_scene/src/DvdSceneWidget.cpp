@@ -160,12 +160,12 @@ struct DvdSceneWidget::Impl {
         canvas->setScene(scene);
         canvas->setCamera(camera);
         auto lighting=canvas->lighting();
-        lighting.environmentIntensity=0.65f;
+        lighting.environmentIntensity=0.86f;
         lighting.environmentRotation=155;
-        lighting.keyLightDirection={-0.72f,0.86f,1.0f};
-        lighting.keyLightIntensity=2.12f;
+        lighting.keyLightDirection={-0.62f,0.78f,1.12f};
+        lighting.keyLightIntensity=2.8f;
         lighting.aoRadius=0.006f;
-        lighting.aoStrength=1.32f;
+        lighting.aoStrength=1.10f;
         // The closed case extends right of the focus pivot. Place the strip
         // where its reflection reaches the outer third of the sleeve.
         lighting.stripLightPosition={0.35f,0.15f,0.38f};

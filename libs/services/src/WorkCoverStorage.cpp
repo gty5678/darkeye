@@ -1,4 +1,5 @@
 #include "services/WorkCoverStorage.h"
+#include "services/SpineThumbnail.h"
 
 #include "database/SqliteConnection.h"
 #include "database/Transaction.h"
@@ -81,8 +82,10 @@ bool saveAlternateCover(const QString &databasePath, const QString &coverDirecto
             : output.errorString();
         return false;
     }
-    if (transaction.commit())
+    if (transaction.commit()) {
+        prepareSpineThumbnail(targetPath);
         return true;
+    }
 
     *errorMessage = transaction.errorString();
     if (!QFile::remove(targetPath) || (exists && !QFile::copy(backupPath, targetPath)))

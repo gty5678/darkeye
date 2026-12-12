@@ -31,6 +31,7 @@
 #include "domain/SerialNumber.h"
 #include "database/SqliteConnection.h"
 #include "services/WorkCoverStorage.h"
+#include "services/SpineThumbnail.h"
 #include "cover_maker/SleeveEditor.h"
 #include "cover_maker/UpscaleClient.h"
 #include "crawler/CrawlerScheduler.h"
@@ -2402,6 +2403,10 @@ void AddWorkTabPage3::save()
     m_loadedCoverSourceUrls = m_coverSourceUrls;
     updateEditorActions();
     refreshCompletions();
+    if (created || coverWritten)
+        prepareSpineThumbnail(utils::preferredCoverPath(m_coverDirectory, work.imageUrl, {}));
+    if (created || alternateCoverChanged)
+        prepareSpineThumbnail(utils::preferredCoverPath(m_coverDirectory, work.image2Url, {}));
     emit workSaved(workId, created);
     Toast::showSuccess(window(),
                        created ? QCoreApplication::translate("Darkeye", "作品添加成功") : QCoreApplication::translate("Darkeye", "作品信息已保存"),

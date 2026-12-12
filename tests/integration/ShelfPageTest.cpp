@@ -1,4 +1,5 @@
 #include "QtTestEntry.h"
+#include "services/SpineThumbnail.h"
 
 #include "darkeye_ui/theme/ThemeService.h"
 #include "database/SchemaManager.h"
@@ -36,6 +37,7 @@
 #include <QScopeGuard>
 #include <QScrollArea>
 #include <QScrollBar>
+#include <QSlider>
 #include <QToolButton>
 #include <QWheelEvent>
 #include <QTextCursor>
@@ -59,6 +61,8 @@ class ShelfPageTest final : public QObject
     Q_OBJECT
 
 private slots:
+    void overviewNavigatesFilteredShelf();
+    void spineThumbnailsPersistAcrossReads();
     void initialOffsetFramesShelf_data();
     void initialOffsetFramesShelf();
     void filtersAndLoadsVirtualizedShelf();
@@ -83,6 +87,112 @@ private:
     Q_INVOKABLE void captureVideoUrl(const QUrl &url) { m_openedVideo = url; }
     QUrl m_openedVideo;
 };
+
+void ShelfPageTest::spineThumbnailsPersistAcrossReads()
+{
+    QTemporaryDir temp;
+    QVERIFY(temp.isValid());
+    const QString source = temp.filePath("cover.png");
+    const QDir cache(temp.filePath("cache"));
+    QImage sleeve(200, 120, QImage::Format_RGB32);
+    sleeve.fill(Qt::red);
+    QVERIFY(sleeve.save(source));
+    darkeye::ensureSpineThumbnail(source, cache.path());
+    const auto files = cache.entryList(QDir::Files);
+    QCOMPARE(files.size(), 1);
+    QFile stored(cache.filePath(files.front()));
+    QVERIFY(stored.open(QIODevice::ReadWrite));
+    QVERIFY(stored.setFileTime(QDateTime::fromSecsSinceEpoch(1600000000), QFileDevice::FileModificationTime));
+    stored.close();
+    const auto timestamp = QFileInfo(stored).lastModified();
+    QCOMPARE(darkeye::loadSpineThumbnail(source, cache.path()).pixelColor(0, 0), QColor(Qt::red));
+    QCOMPARE(QFileInfo(stored).lastModified(), timestamp);
+    QImage replacement(300, 160, QImage::Format_RGB32);
+    replacement.fill(Qt::cyan);
+    QVERIFY(replacement.save(source));
+    QCOMPARE(darkeye::loadSpineThumbnail(source, cache.path()).pixelColor(0, 0), QColor(Qt::cyan));
+    QCOMPARE(cache.entryList(QDir::Files), files);
+}
+
+void ShelfPageTest::overviewNavigatesFilteredShelf()
+{
+    QTemporaryDir covers;
+    QVERIFY(covers.isValid());
+    QImage cover(100, 60, QImage::Format_RGB32);
+    cover.fill(Qt::green);
+    {
+        QPainter painter(&cover);
+        painter.fillRect(QRect(47, 0, 6, 60), Qt::magenta);
+    }
+    QVERIFY(cover.save(covers.filePath("sample.png")));
+    darkeye::DvdShelfView view({}, {}, covers.path(), {});
+    view.resize(800, 600);
+    view.show();
+    QList<darkeye::WorkSummary> works;
+    for (int i = 0; i < 300; ++i) {
+        darkeye::WorkSummary work;
+        work.id = i + 1;
+        work.imageUrl = QStringLiteral("sample.png");
+        works.append(work);
+    }
+    view.setWorks(works);
+    auto *overview = view.findChild<QSlider *>();
+    auto *scene = view.findChild<darkeye::dvd_scene::DvdSceneWidget *>();
+    QVERIFY(overview && scene);
+    QTRY_VERIFY(overview->isVisible());
+    QCOMPARE(overview->orientation(), Qt::Horizontal);
+    QTRY_COMPARE(scene->geometry(), view.contentsRect());
+    QVERIFY(scene->geometry().contains(overview->geometry()));
+    QCOMPARE(scene->geometry().bottom() - overview->geometry().bottom(), 12);
+    QCOMPARE(view.childAt(overview->geometry().center()), overview);
+    QCOMPARE(overview->maximum(), 299);
+    QTest::mouseClick(overview, Qt::LeftButton, {}, QPoint(overview->width() - 1, 5));
+    QVERIFY(qAbs(view.shelfOffset() - 299 * 0.0145) < 0.0001);
+    auto showsSpines = [overview](Qt::GlobalColor expected) {
+        const QImage strip = overview->grab().toImage();
+        int spinePixels = 0;
+        for (int x = 0; x < strip.width(); ++x) {
+            const auto color = strip.pixelColor(x, strip.height() / 2);
+            if (color == QColor(Qt::green)) return false;
+            if (color == QColor(expected)) ++spinePixels;
+        }
+        return spinePixels > strip.width() / 4;
+    };
+    QTRY_VERIFY(showsSpines(Qt::magenta));
+    const QPoint right(overview->width() - 2, overview->height() / 2);
+    QTest::mousePress(overview, Qt::LeftButton, {}, right);
+    QTest::mouseMove(overview, overview->rect().center());
+    QTest::mouseRelease(overview, Qt::LeftButton, {}, overview->rect().center());
+    QVERIFY(qAbs(overview->value() - 150) <= 2);
+    scene->scrollToIndex(73);
+    QCOMPARE(overview->value(), 73);
+    auto *canvas = scene->renderWidget();
+    QTest::keyClick(canvas, Qt::Key_Right);
+    QTRY_COMPARE(overview->value(), 74);
+    QTest::keyClick(canvas, Qt::Key_Left);
+    QTRY_COMPARE(overview->value(), 73);
+    QTest::keyClick(canvas, Qt::Key_Home);
+    QCOMPARE(overview->value(), 0);
+    QTest::keyClick(canvas, Qt::Key_End);
+    QCOMPARE(overview->value(), 299);
+    view.setWorks(works.mid(0, 12));
+    QCOMPARE(overview->maximum(), 11);
+    QTRY_COMPARE(overview->width(), 48);
+    QCOMPARE(overview->geometry().center().x(), view.rect().center().x());
+    view.resize(1000, 600);
+    QTRY_COMPARE(overview->geometry().center().x(), view.rect().center().x());
+    QCOMPARE(overview->width(), 48);
+    view.setWorks(works);
+    QTRY_COMPARE(overview->width(), view.width() - 24);
+    QTRY_VERIFY(showsSpines(Qt::magenta));
+    QImage replacement(200, 120, QImage::Format_RGB32);
+    replacement.fill(Qt::cyan);
+    QVERIFY(replacement.save(covers.filePath("sample.png")));
+    view.setWorks(works);
+    QTRY_VERIFY(showsSpines(Qt::cyan));
+    view.setWorks({});
+    QVERIFY(overview->isHidden());
+}
 
 void ShelfPageTest::themeChangesUseThemedEnvironmentBackground()
 {

@@ -1,3 +1,4 @@
+#include "services/SpineThumbnail.h"
 #include "services/CrawlerPersistenceService.h"
 
 #include "database/SqliteConnection.h"
@@ -202,7 +203,7 @@ CrawlerPersistenceService::CrawlerPersistenceService(QString databasePath, QStri
                 translateNextField();
             });
     connect(m_imageFetch, &ImageFetchService::requestFinished, this,
-            [this](quint64, bool succeeded, const QString &, const QString &errorMessage)
+            [this](quint64, bool succeeded, const QString &destination, const QString &errorMessage)
             {
                 if (m_activeSerial.isEmpty())
                     return;
@@ -234,8 +235,10 @@ CrawlerPersistenceService::CrawlerPersistenceService(QString databasePath, QStri
                     }
                     m_activeSerial.clear();
                     m_busy = false;
-                    if (updated)
+                    if (updated) {
+                        prepareSpineThumbnail(destination);
                         emit worksChanged();
+                    }
                     emit finished(serial, updated, updateError);
                     return;
                 }

@@ -1,6 +1,8 @@
 #include "QtTestEntry.h"
 
 #include "ui/pages/NfoImport.h"
+#include "ui/pages/NfoExport.h"
+#include <QXmlStreamReader>
 #include "database/SchemaManager.h"
 #include "database/SqliteConnection.h"
 #include "database/repositories/PersonRepository.h"
@@ -39,6 +41,8 @@ class NfoImportTest final : public QObject
 private slots:
     void serialAndRoot_data();
     void serialAndRoot();
+    void exportProfiles_data();
+    void exportProfiles();
     void dates_data();
     void dates();
     void directChildrenAndSceneSources();
@@ -49,6 +53,60 @@ private slots:
     void mdczCastCreationAndFallback();
     void mdczFanartMigration();
 };
+
+void NfoImportTest::exportProfiles_data()
+{
+    QTest::addColumn<int>("profile");
+    QTest::newRow("Kodi") << int(nfo::ExportFormat::Kodi);
+    QTest::newRow("MediaServer") << int(nfo::ExportFormat::MediaServer);
+    QTest::newRow("Jvedio") << int(nfo::ExportFormat::Jvedio);
+    QTest::newRow("MDCZ") << int(nfo::ExportFormat::Mdcz);
+}
+
+void NfoImportTest::exportProfiles()
+{
+    QFETCH(int, profile);
+    const auto format = nfo::ExportFormat(profile);
+    WorkDetails details;
+    details.work.serialNumber = "TEST-01";
+    details.work.japaneseTitle = "A & B <映画>";
+    details.seriesName = "シリーズ";
+    details.actresses.append({1, "女優"});
+    details.actors.append({2, "男優"});
+    QTemporaryDir temp;
+    const settings::Paths paths(temp.path(), temp.path());
+    const QString path = temp.filePath("TEST-01.nfo");
+    QString error;
+    QVERIFY2(nfo::exportWork(details, format, paths, path, "ja", &error), qPrintable(error));
+    details.work.japaneseTitle = "overwrite";
+    QVERIFY(!nfo::exportWork(details, format, paths, path, "ja", &error));
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QXmlStreamReader xml(&file);
+    QStringList cast;
+    QString title, serial, series;
+    while (!xml.atEnd()) {
+        xml.readNext();
+        if (!xml.isStartElement()) continue;
+        if (xml.name() == u"title") title = xml.readElementText();
+        else if (xml.name() == u"uniqueid") serial = xml.readElementText();
+        else if (xml.name() == u"actor" && xml.readNextStartElement()) cast.append(xml.readElementText());
+        else if (xml.name() == u"set") {
+            if (format != nfo::ExportFormat::MediaServer) QVERIFY(xml.readNextStartElement());
+            series = xml.readElementText();
+        }
+    }
+    QVERIFY(!xml.hasError());
+    QCOMPARE(title, QString("A & B <映画>"));
+    QCOMPARE(serial, details.work.serialNumber);
+    QCOMPARE(cast, QStringList({"女優", "男優"}));
+    QCOMPARE(series, details.seriesName);
+    if (format == nfo::ExportFormat::Jvedio || format == nfo::ExportFormat::Mdcz) {
+        const auto parsed = nfo::parseNfo(path, format == nfo::ExportFormat::Mdcz, &error);
+        QVERIFY2(parsed, qPrintable(error));
+        QCOMPARE(parsed->serial, serial);
+    }
+}
 
 void NfoImportTest::serialAndRoot_data()
 {

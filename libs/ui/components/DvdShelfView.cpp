@@ -42,6 +42,16 @@
 #include <QFontMetricsF>
 #include <QScrollBar>
 #include <QStyle>
+#include <QPainter>
+#include <QPainterPath>
+#include "services/SpineThumbnail.h"
+#include <QElapsedTimer>
+#include <QCache>
+#include <QThreadPool>
+#include <atomic>
+#include <QSlider>
+#include <QSignalBlocker>
+#include <QToolTip>
 #include <QLabel>
 #include "dvd_scene/DvdSceneWidget.h"
 #include "dvd_scene/DvdModelAsset.h"
@@ -59,6 +69,246 @@ namespace
 
 constexpr qreal dvdSpacing = 0.0145;
 constexpr qreal dvdHalfWidth = 0.0067071;
+
+struct SpineSample
+{
+    QRect rect;
+    QString cover;
+    QString alternate;
+};
+
+struct CachedSpine
+{
+    QDateTime modified;
+    qint64 fileSize;
+    QImage image;
+};
+
+class ShelfOverview final : public QSlider
+{
+public:
+    ShelfOverview(DvdShelfView *view, dvd_scene::DvdSceneWidget *scene)
+        : QSlider(Qt::Horizontal, view), m_view(view), m_scene(scene)
+    {
+        setAccessibleName(QCoreApplication::translate("Darkeye", "全局收藏导航"));
+        m_pool.setMaxThreadCount(1);
+        setMouseTracking(true);
+        setFocusPolicy(Qt::StrongFocus);
+        setFixedHeight(48);
+        setAttribute(Qt::WA_LayoutUsesWidgetRect);
+        setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+    }
+
+    ~ShelfOverview() override
+    {
+        ++m_generation;
+        m_pool.clear();
+        m_pool.waitForDone();
+    }
+
+    void invalidateStrip()
+    {
+        ++m_generation;
+        m_pool.clear();
+        m_strip = {};
+        m_dirty = true;
+        update();
+    }
+
+    QSize sizeHint() const override
+    {
+        const qint64 count = qint64(maximum()) + 1;
+        return {int(qMin<qint64>(QWIDGETSIZE_MAX, count * (spineWidth() + 1))), height()};
+    }
+
+    QSize minimumSizeHint() const override { return {0, height()}; }
+
+protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing);
+        QPainterPath panel;
+        panel.addRoundedRect(QRectF(rect()), 5, 5);
+        painter.setClipPath(panel);
+        QColor background = palette().base().color();
+        background.setAlpha(210);
+        painter.fillPath(panel, background);
+        if (m_dirty) requestStrip();
+        painter.drawImage(rect(), m_strip);
+        QColor tint = palette().highlight().color();
+        painter.setPen(QPen(tint, 2));
+        tint.setAlpha(48);
+        painter.setBrush(tint);
+        painter.drawRect(viewportFrame());
+        painter.setBrush(Qt::NoBrush);
+        if (hasFocus()) {
+            painter.setPen(palette().highlight().color());
+            painter.drawRect(rect().adjusted(0, 0, -1, -1));
+        }
+    }
+
+    void resizeEvent(QResizeEvent *event) override
+    {
+        QSlider::resizeEvent(event);
+        invalidateStrip();
+    }
+
+    void changeEvent(QEvent *event) override
+    {
+        QSlider::changeEvent(event);
+        if (event->type() == QEvent::PaletteChange)
+            invalidateStrip();
+    }
+
+    void mousePressEvent(QMouseEvent *event) override
+    {
+        if (event->button() != Qt::LeftButton) {
+            event->ignore();
+            return;
+        }
+        const qreal x = event->position().x();
+        if (viewportFrame().contains(event->position()))
+            m_dragOffset = value() - indexAt(x);
+        else {
+            m_dragOffset = 0;
+            setValue(indexAt(x));
+        }
+    }
+
+    void mouseMoveEvent(QMouseEvent *event) override
+    {
+        const int index = indexAt(event->position().x());
+        if (event->buttons() & Qt::LeftButton) setValue(index + m_dragOffset);
+        const auto &works = m_view->displayedWorks();
+        if (index < works.size())
+            QToolTip::showText(event->globalPosition().toPoint(),
+                               QStringLiteral("%1 / %2  %3").arg(index + 1).arg(works.size())
+                                   .arg(works[index].serialNumber), this);
+    }
+
+private:
+    int spineWidth() const
+    {
+        // The standard DVD sleeve has a 114 x 1468 spine.
+        return qMax(2, qRound((height() - 6) * 114.0 / 1468));
+    }
+
+    // Only the single strip worker touches this cache, including file metadata checks.
+    QImage thumbnail(const QString &path)
+    {
+        if (path.isEmpty()) return {};
+        const QFileInfo file(path);
+        const QDateTime modified = file.lastModified();
+        const qint64 bytes = file.size();
+        const auto *cached = m_thumbnails.object(path);
+        if (cached && cached->modified == modified && cached->fileSize == bytes)
+            return cached->image;
+
+        const QImage spine = loadSpineThumbnail(path, m_cacheDirectory);
+        if (!spine.isNull()) m_prepared.insert(path);
+        const int cost = int(spine.sizeInBytes()) + 128 + path.size() * int(sizeof(QChar));
+        m_thumbnails.insert(path, new CachedSpine{modified, bytes, spine}, cost);
+        return spine;
+    }
+
+    void requestStrip()
+    {
+        m_dirty = false;
+        const auto &items = m_scene->items();
+        const int sw = spineWidth();
+        const int columns = qMin(int(m_view->displayedWorks().size()), width() / (sw + 1));
+        if (!columns) return;
+        QList<SpineSample> samples;
+        samples.reserve(columns);
+        for (int column = 0; column < columns; ++column) {
+            const qreal center = (column + 0.5) * width() / columns;
+            const int index = indexAt(center);
+            if (index >= items.size()) continue;
+            const auto &item = items[index];
+            samples.append({QRect(qFloor(center - sw * 0.5), 3, sw, height() - 6),
+                            item.coverPath, item.alternateCoverPath});
+        }
+        const auto placeholder = palette().color(QPalette::Active, QPalette::Mid);
+        m_strip = QImage(size(), QImage::Format_ARGB32_Premultiplied);
+        m_strip.fill(Qt::transparent);
+        {
+            QPainter painter(&m_strip);
+            for (const auto &sample : samples) painter.fillRect(sample.rect, placeholder);
+        }
+        const auto generation = m_generation.load();
+        m_pool.start([this, generation, samples = std::move(samples), items, strip = m_strip]() mutable {
+            // Update in batches so a cold collection appears progressively.
+            QElapsedTimer batch;
+            batch.start();
+            for (const auto &sample : samples) {
+                if (generation != m_generation.load()) return;
+                QImage image = thumbnail(sample.cover);
+                if (image.isNull()) image = thumbnail(sample.alternate);
+                if (!image.isNull()) {
+                    QPainter painter(&strip);
+                    painter.setRenderHint(QPainter::SmoothPixmapTransform);
+                    painter.drawImage(sample.rect, image);
+                }
+                if (batch.elapsed() >= 50) {
+                    publishStrip(generation, strip);
+                    batch.restart();
+                }
+            }
+            publishStrip(generation, strip);
+
+            // Migrate existing collections after the visible strip is ready.
+            for (const auto &item : items) {
+                if (generation != m_generation.load()) return;
+                for (const auto &path : {item.coverPath, item.alternateCoverPath}) {
+                    if (!path.isEmpty() && !m_prepared.contains(path)) {
+                        ensureSpineThumbnail(path, m_cacheDirectory);
+                        m_prepared.insert(path);
+                    }
+                }
+            }
+        });
+    }
+
+    void publishStrip(quint64 generation, const QImage &strip)
+    {
+        QMetaObject::invokeMethod(this, [this, generation, strip] {
+            if (generation == m_generation.load()) {
+                m_strip = strip;
+                update();
+            }
+        }, Qt::QueuedConnection);
+    }
+
+    QRectF viewportFrame() const
+    {
+        const auto camera = m_scene->renderWidget()->camera();
+        const double halfWindow = camera.distance * qTan(qDegreesToRadians(camera.verticalFov * 0.5))
+            * m_scene->width() / qMax(1, m_scene->height()) / dvdSpacing;
+        const double scale = double(width()) / (maximum() + 1);
+        const double center = (value() + 0.5) * scale;
+        const double radius = qMax(4.0, halfWindow * scale);
+        const double left = qMax(1.0, center - radius);
+        const double right = qMin(width() - 1.0, center + radius);
+        return QRectF(left, 1, right - left, height() - 2);
+    }
+
+    int indexAt(qreal x) const
+    {
+        return qBound(0, qFloor(x * (maximum() + 1) / qMax(1, width())), maximum());
+    }
+
+    int m_dragOffset = 0;
+    QCache<QString, CachedSpine> m_thumbnails{16 * 1024 * 1024};
+    const QString m_cacheDirectory = spineThumbnailDirectory();
+    QSet<QString> m_prepared;
+    QThreadPool m_pool;
+    std::atomic<quint64> m_generation{0};
+    QImage m_strip;
+    bool m_dirty = true;
+    DvdShelfView *m_view;
+    dvd_scene::DvdSceneWidget *m_scene;
+};
 
 QColor readableTextColor(const QString &background)
 {
@@ -103,9 +353,24 @@ DvdShelfView::DvdShelfView(QSqlDatabase database, QSqlDatabase privateDatabase,
 {
     initializeResources();
     setObjectName(QStringLiteral("DvdShelfView"));
-    auto *layout = new QHBoxLayout(this);
+    auto *layout = new QVBoxLayout(this);
+    layout->setSpacing(0);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->addWidget(m_scene, 1);
+    connect(m_scene, &dvd_scene::DvdSceneWidget::dvdClicked, this, [this](const QString &id) {
+        if (m_scene->state() == dvd_scene::DvdInteractionController::State::Focusing)
+            m_pendingOpen = id;
+    });
+    m_overview = new ShelfOverview(this, m_scene);
+    m_overview->hide();
+    connect(m_overview, &QSlider::valueChanged, this, [this](int index) {
+        m_useInitialShelfOffset = false;
+        m_scene->scrollToIndex(index);
+    });
+    connect(this, &DvdShelfView::shelfOffsetChanged, this, [this] {
+        const QSignalBlocker blocker(m_overview);
+        m_overview->setValue(qRound(m_shelfOffset / dvdSpacing));
+    });
     m_scene->setObjectName(QStringLiteral("ShelfDvdScene"));
     m_scene->renderWidget()->setSampleCount(4);
     m_scene->renderWidget()->setStatisticsVisible(false);
@@ -277,6 +542,7 @@ DvdShelfView::DvdShelfView(QSqlDatabase database, QSqlDatabase privateDatabase,
         emit currentWorkChanged();
     });
     connect(m_scene, &dvd_scene::DvdSceneWidget::stateChanged, this, [this] {
+        m_overview->setEnabled(m_scene->state() == dvd_scene::DvdInteractionController::State::Idle);
         if(m_scene->state()==dvd_scene::DvdInteractionController::State::Focused
             && m_pendingOpen==m_scene->selectedId()) {
             m_pendingOpen.clear();
@@ -407,6 +673,13 @@ void DvdShelfView::setWorks(const QList<WorkSummary> &works, bool preserveView)
     m_settingWorks = true;
     m_temporaryWorks.clear();
     m_works = works;
+    {
+        const QSignalBlocker blocker(m_overview);
+        m_overview->setRange(0, qMax(0, int(works.size()) - 1));
+        m_overview->setValue(qRound(m_scene->shelfOffset() / dvdSpacing));
+        m_overview->setVisible(works.size() > 1);
+        positionOverview();
+    }
     if (temporarySelection && std::none_of(works.cbegin(), works.cend(),
             [selectedId](const WorkSummary &work) { return work.id == selectedId; })) {
         if (const auto work = findShelfWork(selectedId)) m_temporaryWorks.append(*work);
@@ -423,6 +696,7 @@ void DvdShelfView::setWorks(const QList<WorkSummary> &works, bool preserveView)
     items.reserve(count);
     for (int i = 0; i < count; ++i) items.append(sceneItem(*workAt(i), i));
     m_scene->setItems(std::move(items));
+    static_cast<ShelfOverview *>(m_overview)->invalidateStrip();
     if (count == 0) m_useInitialShelfOffset = true;
     else if (!wasEmpty && resultOrderChanged) m_useInitialShelfOffset = false;
     if (wasEmpty && m_useInitialShelfOffset) updateInitialShelfOffset();
@@ -1140,9 +1414,19 @@ bool DvdShelfView::persistFanartPreview(qint64 workId, const QString &serial,
     return true;
 }
 
+void DvdShelfView::positionOverview()
+{
+    constexpr int inset = 12;
+    const QRect area = contentsRect();
+    const int width = qMin(m_overview->sizeHint().width(), qMax(0, area.width() - 2 * inset));
+    const int y = qMax(area.top(), area.bottom() + 1 - inset - m_overview->height());
+    m_overview->setGeometry(area.x() + (area.width() - width) / 2, y, width, m_overview->height());
+}
+
 void DvdShelfView::resizeEvent(QResizeEvent *event)
 {
     QWidget::resizeEvent(event);
+    positionOverview();
     updateInitialShelfOffset();
     layoutOverlays();
 }

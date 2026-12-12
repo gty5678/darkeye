@@ -4,6 +4,42 @@
 <context>
     <name>Darkeye</name>
     <message>
+        <source>选择作品导出 NFO</source>
+        <translation>作品を選択して NFO を出力</translation>
+    </message>
+    <message>
+        <source>按番号或标题选择多部作品并导出到文件夹。</source>
+        <translation>品番やタイトルで複数の作品を選び、フォルダーに出力します。</translation>
+    </message>
+    <message>
+        <source>写入 NFO XML 失败</source>
+        <translation>NFO XML の書き込みに失敗しました</translation>
+    </message>
+    <message>
+        <source>没有可导出的作品</source>
+        <translation>出力できる作品がありません</translation>
+    </message>
+    <message>
+        <source>搜索番号或标题</source>
+        <translation>品番またはタイトルで検索</translation>
+    </message>
+    <message>
+        <source>勾选当前结果</source>
+        <translation>検索結果をすべて選択</translation>
+    </message>
+    <message>
+        <source>请先勾选作品</source>
+        <translation>作品を選択してください</translation>
+    </message>
+    <message>
+        <source>选择 NFO 导出目录</source>
+        <translation>NFO の出力先を選択</translation>
+    </message>
+    <message>
+        <source>已导出 %1，文件已存在 %2，失败 %3，未处理 %4</source>
+        <translation>出力 %1 件、既存 %2 件、失敗 %3 件、未処理 %4 件</translation>
+    </message>
+    <message>
         <source>锁定所有女优头像</source>
         <translation>すべての女優のプロフィール画像をロック</translation>
     </message>

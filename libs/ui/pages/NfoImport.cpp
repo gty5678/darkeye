@@ -1,4 +1,5 @@
 #include "ui/pages/NfoImport.h"
+#include "services/SpineThumbnail.h"
 #include "ui/components/FanartFiles.h"
 #include "database/repositories/PersonRepository.h"
 #include "database/repositories/ReferenceRepository.h"
@@ -373,6 +374,8 @@ bool importNfo(QSqlDatabase database, const QString &path, bool mdcz,
         *message = error.isEmpty() ? QCoreApplication::translate("Darkeye", "写入数据库失败") : error;
         return false;
     }
+    if (!work.imageUrl.isEmpty())
+        prepareSpineThumbnail(QDir(paths.workCoverDirectory()).filePath(work.imageUrl));
     for (const QString &source : std::as_const(sourceFanartFiles))
         QFile::remove(source);
     *message = QCoreApplication::translate("Darkeye", "已从 NFO 导入作品：%1").arg(parsed->serial);

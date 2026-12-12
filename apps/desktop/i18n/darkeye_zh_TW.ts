@@ -4,6 +4,42 @@
 <context>
     <name>Darkeye</name>
     <message>
+        <source>选择作品导出 NFO</source>
+        <translation>選擇作品匯出 NFO</translation>
+    </message>
+    <message>
+        <source>按番号或标题选择多部作品并导出到文件夹。</source>
+        <translation>依番號或標題選擇多部作品並匯出至資料夾。</translation>
+    </message>
+    <message>
+        <source>写入 NFO XML 失败</source>
+        <translation>寫入 NFO XML 失敗</translation>
+    </message>
+    <message>
+        <source>没有可导出的作品</source>
+        <translation>沒有可匯出的作品</translation>
+    </message>
+    <message>
+        <source>搜索番号或标题</source>
+        <translation>搜尋番號或標題</translation>
+    </message>
+    <message>
+        <source>勾选当前结果</source>
+        <translation>勾選目前結果</translation>
+    </message>
+    <message>
+        <source>请先勾选作品</source>
+        <translation>請先勾選作品</translation>
+    </message>
+    <message>
+        <source>选择 NFO 导出目录</source>
+        <translation>選擇 NFO 匯出目錄</translation>
+    </message>
+    <message>
+        <source>已导出 %1，文件已存在 %2，失败 %3，未处理 %4</source>
+        <translation>已匯出 %1，檔案已存在 %2，失敗 %3，未處理 %4</translation>
+    </message>
+    <message>
         <source>锁定所有女优头像</source>
         <translation>鎖定所有女優頭像</translation>
     </message>

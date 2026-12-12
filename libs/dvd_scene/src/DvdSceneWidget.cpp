@@ -92,6 +92,8 @@ struct DvdSceneWidget::Impl {
     bool hoverPositionValid=false;
     Qt::MouseButton dragButton=Qt::NoButton;
     bool moved=false;
+    double lastDragTime=0;
+    float dragVelocity=0;
     QString lastSelection,lastState=QStringLiteral("Idle");
     bool lastExpanded=false;
     bool expansionFits=true;
@@ -992,6 +994,10 @@ bool DvdSceneWidget::eventFilter(QObject *object,QEvent *event)
         d->dragButton=mouse->button();
         d->pressPosition=d->lastPosition=mouse->position();
         d->moved=false;
+        d->lastDragTime=d->now();
+        d->dragVelocity=0;
+        if(d->dragButton==Qt::LeftButton && d->shelfMoving())
+            setShelfOffset(d->shelfOffset,true);
         if(d->dragButton!=Qt::LeftButton) d->canvas->setCursor(Qt::ArrowCursor);
         d->canvas->setFocus();
         return true;
@@ -1006,10 +1012,14 @@ bool DvdSceneWidget::eventFilter(QObject *object,QEvent *event)
             d->camera.pitch=std::clamp(d->camera.pitch-float(delta.y())*0.15f,-10.0f,10.0f);
             d->canvas->setCamera(d->camera);
             d->refreshPresentation();
-        } else if(d->dragButton==Qt::MiddleButton && d->moved) {
+        } else if((d->dragButton==Qt::MiddleButton || d->dragButton==Qt::LeftButton) && d->moved) {
             const float unitsPerPixel=2*d->shelfHalfWidth()/std::max(1,d->canvas->width());
             if(delta.x()!=0) d->interaction.returnToShelf(d->now(),scrollCloseSpeed);
-            setShelfOffset(d->shelfOffset-float(delta.x())*unitsPerPixel,true);
+            const float distance=-float(delta.x())*unitsPerPixel;
+            const double time=d->now();
+            d->dragVelocity=distance/float(std::max(0.008,time-d->lastDragTime));
+            d->lastDragTime=time;
+            setShelfOffset(d->shelfOffset+distance,true);
         } else if(mouse->buttons()==Qt::NoButton) {
             d->hoverPosition=mouse->position();
             d->hoverPositionValid=true;
@@ -1020,6 +1030,10 @@ bool DvdSceneWidget::eventFilter(QObject *object,QEvent *event)
     }
     case QEvent::MouseButtonRelease: {
         const auto *mouse=static_cast<QMouseEvent *>(event);
+        if(mouse->button()==Qt::LeftButton && d->moved && d->now()-d->lastDragTime<0.1) {
+            const float limit=d->shelfHalfWidth();
+            setShelfOffset(d->shelfOffset+std::clamp(d->dragVelocity*0.12f,-limit,limit));
+        }
         d->dragButton=Qt::NoButton;
         d->updateMotionResolution();
         if(mouse->button()==Qt::LeftButton && !d->moved) {
@@ -1076,11 +1090,12 @@ bool DvdSceneWidget::eventFilter(QObject *object,QEvent *event)
         const auto *wheel=static_cast<QWheelEvent *>(event);
         d->hoverPosition=wheel->position();
         d->hoverPositionValid=d->canvas->rect().contains(wheel->position().toPoint());
-        const auto angle=wheel->angleDelta();
-        const float steps=angle.isNull()?float(wheel->pixelDelta().y()?wheel->pixelDelta().y():wheel->pixelDelta().x())/60
-            :float(angle.y()?angle.y():angle.x())/120;
+        const bool pixels=!wheel->pixelDelta().isNull();
+        const QPoint delta=pixels?wheel->pixelDelta():wheel->angleDelta();
+        const int amount=std::abs(delta.y())>=std::abs(delta.x())?delta.y():delta.x();
+        const float speed=wheel->modifiers().testFlag(Qt::ShiftModifier)?4.0f:1.0f;
         if(!wheel->modifiers().testFlag(Qt::ControlModifier))
-            scrollShelf(-steps);
+            scrollShelf(-amount*speed/(pixels?60.0f:120.0f));
         return true;
     }
     case QEvent::KeyPress: {
@@ -1088,7 +1103,14 @@ bool DvdSceneWidget::eventFilter(QObject *object,QEvent *event)
         if(key->key()==Qt::Key_Escape) { returnToShelf(); return true; }
         if(key->key()==Qt::Key_Left || key->key()==Qt::Key_Right) {
             const float direction=key->key()==Qt::Key_Left?-1.0f:1.0f;
-            scrollShelf(direction);
+            d->interaction.returnToShelf(d->now(),scrollCloseSpeed);
+            const int index=qRound(d->shelfTargetOffset/DvdShelfController::spacing);
+            setShelfOffset((index+direction)*DvdShelfController::spacing);
+            return true;
+        }
+        if(key->key()==Qt::Key_Home || key->key()==Qt::Key_End) {
+            d->interaction.returnToShelf(d->now(),scrollCloseSpeed);
+            scrollToIndex(key->key()==Qt::Key_Home?0:int(d->shelf.items().size())-1);
             return true;
         }
         break;

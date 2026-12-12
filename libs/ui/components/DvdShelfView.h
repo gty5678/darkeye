@@ -13,6 +13,7 @@ class QMenu;
 class QAction;
 class QTimer;
 class QScrollArea;
+class QSlider;
 class QToolButton;
 
 namespace darkeye
@@ -131,6 +132,7 @@ private:
     void updateCoverInfo(int width, int maxHeight);
     QWidget *createCoverContent(int textWidth);
     void layoutOverlays();
+    void positionOverview();
     void layoutWorkNavigation(const QPoint &offset);
     void recordOpenedWork();
     void updateWorkNavigation();
@@ -170,6 +172,7 @@ private:
     bool m_settingWorks = false;
     QString m_pendingOpen;
     dvd_scene::DvdSceneWidget *m_scene = nullptr;
+    QSlider *m_overview = nullptr;
     QMenu *m_contextMenu = nullptr;
     QAction *m_favoriteAction = nullptr;
     QAction *m_openAction = nullptr;

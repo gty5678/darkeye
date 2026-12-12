@@ -4,6 +4,42 @@
 <context>
     <name>Darkeye</name>
     <message>
+        <source>选择作品导出 NFO</source>
+        <translation>작품을 선택하여 NFO 내보내기</translation>
+    </message>
+    <message>
+        <source>按番号或标题选择多部作品并导出到文件夹。</source>
+        <translation>품번이나 제목으로 여러 작품을 선택해 폴더에 내보냅니다.</translation>
+    </message>
+    <message>
+        <source>写入 NFO XML 失败</source>
+        <translation>NFO XML 쓰기에 실패했습니다</translation>
+    </message>
+    <message>
+        <source>没有可导出的作品</source>
+        <translation>내보낼 작품이 없습니다</translation>
+    </message>
+    <message>
+        <source>搜索番号或标题</source>
+        <translation>품번 또는 제목 검색</translation>
+    </message>
+    <message>
+        <source>勾选当前结果</source>
+        <translation>현재 검색 결과 모두 선택</translation>
+    </message>
+    <message>
+        <source>请先勾选作品</source>
+        <translation>먼저 작품을 선택하세요</translation>
+    </message>
+    <message>
+        <source>选择 NFO 导出目录</source>
+        <translation>NFO 내보내기 폴더 선택</translation>
+    </message>
+    <message>
+        <source>已导出 %1，文件已存在 %2，失败 %3，未处理 %4</source>
+        <translation>내보냄 %1개, 기존 파일 %2개, 실패 %3개, 미처리 %4개</translation>
+    </message>
+    <message>
         <source>锁定所有女优头像</source>
         <translation>모든 여배우 프로필 사진 잠금</translation>
     </message>

@@ -1,6 +1,7 @@
 #include "ui/pages/SettingsPage.h"
 #include "utils/Documentation.h"
 #include "ui/pages/NfoImport.h"
+#include "ui/pages/NfoExport.h"
 
 #include "darkeye_ui/components/AnimatedIndicators.h"
 #include "darkeye_ui/components/ColorPicker.h"
@@ -413,6 +414,8 @@ void NfoSettingsPage::lazyLoad()
         auto *button = new DesignButton(text, this); button->setToolTip(tip);
         connect(button, &QPushButton::clicked, this, callback); layout->addWidget(button);
     };
+    addButton(QCoreApplication::translate("Darkeye", "选择作品导出 NFO"), QCoreApplication::translate("Darkeye", "按番号或标题选择多部作品并导出到文件夹。"),
+              [this] { nfo::chooseWorksToExport(this, m_publicDatabase, m_paths); });
     addButton(QCoreApplication::translate("Darkeye", "从视频路径扫描并导入 Jvedio NFO"), QCoreApplication::translate("Darkeye", "递归查找 .nfo；已存在番号会跳过。"), [this] { importFolder(false, true); });
     addButton(QCoreApplication::translate("Darkeye", "从文件夹导入 Jvedio NFO"), QCoreApplication::translate("Darkeye", "选择任意文件夹后递归导入其中的 .nfo。"), [this] { importFolder(false, false); });
     addButton(QCoreApplication::translate("Darkeye", "从 Jvedio NFO 导入作品"), QCoreApplication::translate("Darkeye", "选择一个 Jvedio/Kodi 风格的 .nfo 文件。"), [this] { importFile(false); });
@@ -2150,7 +2153,8 @@ SettingsDialog::SettingsDialog(ThemeService &themeService, const QActionGroup &s
           QCoreApplication::translate("Darkeye", "扫描本地视频提取番号并录入数据库"),
           QCoreApplication::translate("Darkeye", "同步作品本地视频路径")}},
         {QStringLiteral("NFO"), nfoPage,
-         {QCoreApplication::translate("Darkeye", "从视频路径扫描并导入 Jvedio NFO"),
+         {QCoreApplication::translate("Darkeye", "选择作品导出 NFO"),
+          QCoreApplication::translate("Darkeye", "从视频路径扫描并导入 Jvedio NFO"),
           QCoreApplication::translate("Darkeye", "从文件夹导入 Jvedio NFO"),
           QCoreApplication::translate("Darkeye", "从 Jvedio NFO 导入作品"),
           QCoreApplication::translate("Darkeye", "从视频路径扫描并导入 MDCZ NFO"),

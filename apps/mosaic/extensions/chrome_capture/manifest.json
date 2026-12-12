@@ -30,6 +30,7 @@
         "https://www.avbase.net/works*"
       ],
       "js": [
+        "work_capture.js",
         "content/sites/avbase.js"
       ]
     },
@@ -39,6 +40,7 @@
         "*://www.javdb.com/*"
       ],
       "js": [
+        "work_capture.js",
         "content/sites/javdb.js"
       ]
     },
@@ -47,6 +49,7 @@
         "*://www.javlibrary.com/*"
       ],
       "js": [
+        "work_capture.js",
         "content/sites/javlibrary.js"
       ]
     },
@@ -56,6 +59,7 @@
         "*://www.javtxt.com/*"
       ],
       "js": [
+        "work_capture.js",
         "content/sites/javtxt.js"
       ]
     },
@@ -65,6 +69,7 @@
         "*://www.avdanyuwiki.com/*"
       ],
       "js": [
+        "work_capture.js",
         "content/sites/avdanyuwiki.js"
       ]
     },

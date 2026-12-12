@@ -89,7 +89,7 @@ void InboxPage::lazyLoad()
     m_toggleQueue = toggleQueue;
     layout->addWidget(m_toggleQueue);
     connect(m_toggleQueue, &QPushButton::clicked, this, [this] {
-        if (m_crawlerScheduler.isPaused())
+        if (m_crawlerScheduler.isPaused() || m_crawlerScheduler.canRetryIdleTasks())
             m_crawlerScheduler.resume();
         else
             m_crawlerScheduler.pause(false);
@@ -100,7 +100,7 @@ void InboxPage::lazyLoad()
     connect(m_clearQueue, &QPushButton::clicked, this,
             [this]
             {
-                const int count = m_crawlerScheduler.queuedCount();
+                const qsizetype count = m_crawlerScheduler.pendingSerials().size();
                 if (count == 0)
                     return;
                 const auto answer = QMessageBox::question(
@@ -152,10 +152,20 @@ void InboxPage::refresh()
         return;
     const bool paused = m_crawlerScheduler.isPaused();
     m_schedulerLabel->setText(paused ? QCoreApplication::translate("Darkeye", "调度已暂停") : QCoreApplication::translate("Darkeye", "调度运行中"));
-    m_toggleQueue->setText(paused ? QCoreApplication::translate("Darkeye", "开始队列") : QCoreApplication::translate("Darkeye", "暂停队列"));
-    m_toggleQueue->setToolTip(paused
-        ? QCoreApplication::translate("Darkeye", "继续处理待采集队列。")
-        : QCoreApplication::translate("Darkeye", "暂停领取新任务，进行中的任务会继续完成。"));
+    const bool retry = m_crawlerScheduler.canRetryIdleTasks();
+    if (retry)
+    {
+        m_toggleQueue->setText(QCoreApplication::translate("Darkeye", "重试未完成任务"));
+        m_toggleQueue->setToolTip(QCoreApplication::translate("Darkeye", "从失败的阶段继续处理未完成的任务。"));
+    }
+    else
+    {
+        m_toggleQueue->setText(paused ? QCoreApplication::translate("Darkeye", "开始队列")
+                                      : QCoreApplication::translate("Darkeye", "暂停队列"));
+        m_toggleQueue->setToolTip(paused
+            ? QCoreApplication::translate("Darkeye", "继续处理待采集队列。")
+            : QCoreApplication::translate("Darkeye", "暂停领取新任务，进行中的任务会继续完成。"));
+    }
     const QStringList pending = m_crawlerScheduler.pendingSerials();
     m_clearQueue->setEnabled(!pending.isEmpty());
     if (pending != m_pendingFingerprint)

@@ -403,7 +403,8 @@ void CrawlerRefreshTest::savesPlatformIdsAndCoverSources()
                                  {QStringLiteral("cover_url_list"), QJsonArray{first, second, first}}},
                         coverOnly);
     QTRY_COMPARE(finished.count(), 2);
-    QVERIFY2(finished.last().at(1).toBool(), qPrintable(finished.last().at(2).toString()));
+    QVERIFY(!finished.last().at(1).toBool());
+    QVERIFY(!finished.last().at(2).toString().isEmpty());
     const auto updated = repository.findById(*id);
     QVERIFY(updated);
     QCOMPARE(updated->fanzaVideoId, work->fanzaVideoId);
@@ -424,7 +425,8 @@ void CrawlerRefreshTest::savesPlatformIdsAndCoverSources()
     persistence.persist(serial, {{QStringLiteral("cover_url_list"), QJsonArray{second, third}}},
                         coverOnly);
     QTRY_COMPARE(finished.count(), 4);
-    QVERIFY2(finished.last().at(1).toBool(), qPrintable(finished.last().at(2).toString()));
+    QVERIFY(!finished.last().at(1).toBool());
+    QVERIFY(!finished.last().at(2).toString().isEmpty());
     QCOMPARE(readSources(), QStringList({first, second, third}));
 
     persistence.persist(serial, {{QStringLiteral("fanza_video_id"), QStringLiteral("updated-video")},
@@ -449,7 +451,8 @@ void CrawlerRefreshTest::savesPlatformIdsAndCoverSources()
                                  {QStringLiteral("cover_url_list"), QJsonArray{fanzaCover, second, fanzaCover}}},
                         coverOnly);
     QTRY_COMPARE(finished.count(), 6);
-    QVERIFY2(finished.last().at(1).toBool(), qPrintable(finished.last().at(2).toString()));
+    QVERIFY(!finished.last().at(1).toBool());
+    QVERIFY(!finished.last().at(2).toString().isEmpty());
     QCOMPARE(readSources(), QStringList({fanzaCover, first, second, third}));
 }
 

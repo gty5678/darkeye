@@ -4,6 +4,7 @@
         return;
     }
 
+    const { statuses, result } = WorkCapture;
     const SEARCH_PREFIX = "https://avdanyuwiki.com/?s=";
     const CF_NOTIFY_KEY = "darkeye_avdan_cf_desktop_notified";
     const AVDAN_WAIT_MS = 2000;
@@ -276,14 +277,12 @@
         avdanWait.timer = setInterval(runAvdanWaitTick, AVDAN_WAIT_MS);
     }
 
-    function sendResult(ok, data) {
+    function sendResult(status, data) {
         sessionStorage.setItem("darkeye_auto_parse", "false");
         const payload = attachMergeRequestId({
             command: "send_crawler_result",
-            id: sessionStorage.getItem("id"),
             web: "avdanyuwiki",
-            result: ok,
-            data: data || {},
+            capture_result: result(status, sessionStorage.getItem("id"), { data }),
         });
         console.log("DarkEye avdanyuwiki:", payload);
         sendRuntimeMessage(payload);
@@ -292,13 +291,13 @@
     function failCrawl() {
         stopAvdanWait();
         sessionStorage.removeItem("darkeye_avdan_phase");
-        sendResult(false, {});
+        sendResult(statuses.NotFound);
     }
 
     function succeedCrawl(data) {
         stopAvdanWait();
         sessionStorage.removeItem("darkeye_avdan_phase");
-        sendResult(true, data);
+        sendResult(statuses.Success, data);
     }
 
     function tryAvdanyuwikiSearch() {

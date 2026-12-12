@@ -2,6 +2,7 @@
 (function() {
   if (!window.location.href.includes("javlibrary.com")) return;
 
+  const { statuses, result, matchId, selectWork } = WorkCapture;
   const CF_NOTIFY_KEY = "darkeye_javlib_cf_desktop_notified";
   const TASK_STARTED_AT_KEY = "darkeye_javlib_task_started_at";
   const WAIT_INTERVAL_MS = 1000;
@@ -50,6 +51,15 @@
     sessionStorage.removeItem(TASK_STARTED_AT_KEY);
   }
 
+  function report(status, fields) {
+    clearTaskState();
+    browser.runtime.sendMessage(attachMergeRequestId({
+      command: "send_crawler_result",
+      web: "javlib",
+      capture_result: result(status, sessionStorage.getItem("id"), fields),
+    }));
+  }
+
   /** 保留任务，直到 Cloudflare 完成并出现真实搜索/详情 DOM。 */
   function waitForBusinessPage(reason) {
     if (waitTimer !== null) return;
@@ -58,12 +68,7 @@
     if (!savedStartedAt) sessionStorage.setItem(TASK_STARTED_AT_KEY, String(startedAt));
     if (Date.now() - startedAt > WAIT_TIMEOUT_MS) {
       console.warn("DarkEye: JavLibrary Cloudflare/page wait timed out");
-      clearTaskState();
-      browser.runtime.sendMessage(attachMergeRequestId({
-        command: "send_crawler_result",
-        id: sessionStorage.getItem("id"), web: "javlib", result: false,
-        data: { darkeye_error: "cloudflare_timeout" }
-      }));
+      report(isJavlibraryCloudflarePage() ? statuses.AccessRequired : statuses.Timeout);
       return;
     }
     sessionStorage.setItem("darkeye_auto_parse", "true");
@@ -128,14 +133,7 @@
                 return false;
             }
             console.log("该番号javlib没有搜索结果");
-            clearTaskState();
-            browser.runtime.sendMessage(attachMergeRequestId({
-                command: "send_crawler_result",
-                id: sessionStorage.getItem('id'),
-                web:'javlib',
-                result: false,
-                data:{}
-            }));
+            report(statuses.NotFound);
             return false;
         }
         console.log("搜索结果个数: " + videos.length);
@@ -149,17 +147,20 @@
                 url: link ? link.href : ""
             };
         });
-        const filtered = results.filter(item => !item.title.includes("ブルーレイディスク"));//这个是过滤掉蓝光碟的
-        let targetUrl = null;
-        if (filtered.length > 0) {
-            targetUrl = filtered[0].url;
-        } else if (results.length > 0) {
-            targetUrl = results[0].url;
+        const requestedId = sessionStorage.getItem("id");
+        const exact = results.filter((item) => matchId(requestedId, item.id) === "exact");
+        const equivalent = results.filter((item) => matchId(requestedId, item.id) === "equivalent");
+        const matches = exact.length ? exact : equivalent;
+        const preferred = matches.filter((item) => !item.title.includes("ブルーレイディスク"));
+        const { target, status, candidates } = selectWork(
+            requestedId, preferred.length ? preferred : matches.length ? matches : results
+        );
+        if (!target) {
+            report(status, { candidates });
+            return;
         }
-        if (targetUrl) {
-            sessionStorage.setItem('darkeye_auto_parse', 'true');
-            window.location.href = targetUrl;
-        }
+        sessionStorage.setItem("darkeye_auto_parse", "true");
+        window.location.href = target.url;
     } else {
         parse_data_javlibrary();
     }
@@ -181,9 +182,13 @@
             return;
         }
         const data = {};
-        const dvdidElement = document.querySelector("#video_id .text");
-        data.id = dvdidElement ? dvdidElement.textContent.trim() : "";
-        data.id = /[vz]$/.test(data.id) ? data.id.slice(0, -1) : data.id;
+        const sourceId = document.querySelector("#video_id .text").textContent.trim();
+        const requestedId = sessionStorage.getItem("id");
+        if (!matchId(requestedId, sourceId)) {
+            report(statuses.InvalidData, { sourceId });
+            return;
+        }
+        data.id = sourceId;
         console.log("番号: " + data.id);
 
         const titleElement = document.querySelector(".post-title.text a");
@@ -229,19 +234,8 @@
           }).filter(Boolean);
         }
 
-        clearTaskState();
         clearJavlibCfDesktopNotifyDedupe();
-        console.log(data);
-        if (data) {
-            console.debug("发送数据");
-            browser.runtime.sendMessage(attachMergeRequestId({
-                command: "send_crawler_result",
-                id: sessionStorage.getItem('id'),
-                web:'javlib',
-                result: true,
-                data:data
-            }));
-        }
+        report(statuses.Success, { sourceId, data });
     }
   }
 

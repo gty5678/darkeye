@@ -299,7 +299,7 @@ void CrawlerPersistenceTest::coverFilesFollowDatabase()
             socket->disconnectFromHost();
         });
     });
-    persist({{"jp_title", "Fixture"}, {"cover_url_list", QJsonArray{coverUrl}}}, {}, !rejectCoverUpdate);
+    persist({{"jp_title", "Fixture"}, {"cover_url_list", QJsonArray{coverUrl}}}, {}, validImage && !rejectCoverUpdate);
     QVERIFY(manuallyEdited);
     WorkRepository works(connection.database());
     const auto id = works.findIdBySerial(serial);

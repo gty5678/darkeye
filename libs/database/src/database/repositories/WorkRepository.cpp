@@ -1472,6 +1472,41 @@ bool WorkRepository::updateFanartImage(qint64 workId, const QString &expectedSer
     return true;
 }
 
+bool WorkRepository::supplementDetails(const Work &work, const QList<qint64> &actressIds,
+                                       const QList<qint64> &actorIds, const QList<qint64> &tagIds,
+                                       bool updateFanart, QString *errorMessage)
+{
+    Transaction transaction(m_database, Transaction::Mode::Savepoint);
+    if (!transaction.isActive(errorMessage) || !updateWorkFields(work, errorMessage)
+        || (updateFanart && !saveFanart(m_database, work.id, work.fanartJson, errorMessage)))
+        return false;
+
+    const auto append = [&](const QString &table, const QString &column, const QList<qint64> &ids) {
+        if (ids.isEmpty())
+            return true;
+        QSqlQuery query(m_database);
+        query.prepare(QStringLiteral(
+            "INSERT INTO %1(work_id, %2) SELECT ?, ? "
+            "WHERE NOT EXISTS (SELECT 1 FROM %1 WHERE work_id=? AND %2=?)").arg(table, column));
+        for (const qint64 id : ids) {
+            query.bindValue(0, work.id);
+            query.bindValue(1, id);
+            query.bindValue(2, work.id);
+            query.bindValue(3, id);
+            if (!query.exec()) {
+                if (errorMessage)
+                    *errorMessage = query.lastError().text();
+                return false;
+            }
+        }
+        return true;
+    };
+    return append(QStringLiteral("work_actress_relation"), QStringLiteral("actress_id"), actressIds)
+        && append(QStringLiteral("work_actor_relation"), QStringLiteral("actor_id"), actorIds)
+        && append(QStringLiteral("work_tag_relation"), QStringLiteral("tag_id"), tagIds)
+        && transaction.commit(errorMessage);
+}
+
 bool WorkRepository::updateDetails(const Work &work, QString *errorMessage, bool preserveFanart)
 {
     Transaction transaction(m_database);

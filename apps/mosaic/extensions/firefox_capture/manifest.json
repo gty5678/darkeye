@@ -12,18 +12,18 @@
     "*://*.dmm.co.jp/*",
     "*://*/*"
   ],
-  "background": {"scripts": ["merge_work.js", "image_dimensions.js", "background.js"]},
+  "background": {"scripts": ["work_capture.js", "merge_work.js", "image_dimensions.js", "background.js"]},
   "browser_action": {
     "default_icon": "icons/logo.png",
     "default_title": "Capture Page",
     "default_popup": "popup/popup.html"
   },
   "content_scripts": [
-    { "matches": ["https://www.avbase.net/works*"], "js": ["content/sites/avbase.js"] },
-    { "matches": ["*://javdb.com/*", "*://www.javdb.com/*"], "js": ["content/sites/javdb.js"] },
-    { "matches": ["*://www.javlibrary.com/*"], "js": ["content/sites/javlibrary.js"] },
-    { "matches": ["*://javtxt.com/*", "*://www.javtxt.com/*"], "js": ["content/sites/javtxt.js"] },
-    { "matches": ["*://avdanyuwiki.com/*", "*://www.avdanyuwiki.com/*"], "js": ["content/sites/avdanyuwiki.js"] },
+    { "matches": ["https://www.avbase.net/works*"], "js": ["work_capture.js", "content/sites/avbase.js"] },
+    { "matches": ["*://javdb.com/*", "*://www.javdb.com/*"], "js": ["work_capture.js", "content/sites/javdb.js"] },
+    { "matches": ["*://www.javlibrary.com/*"], "js": ["work_capture.js", "content/sites/javlibrary.js"] },
+    { "matches": ["*://javtxt.com/*", "*://www.javtxt.com/*"], "js": ["work_capture.js", "content/sites/javtxt.js"] },
+    { "matches": ["*://avdanyuwiki.com/*", "*://www.avdanyuwiki.com/*"], "js": ["work_capture.js", "content/sites/avdanyuwiki.js"] },
     { "matches": ["*://*.dmm.co.jp/*"], "js": ["content/sites/fanza.js"] },
     { "matches": ["*://www.minnano-av.com/*"], "js": ["content/sites/minnano-scrape.js", "content/sites/minnano.js", "content/sites/minnano-auto.js"], "run_at": "document_end" },
     { "matches": ["*://javdb.com/*", "*://www.javdb.com/*", "*://www.javlibrary.com/*", "*://javtxt.com/*", "*://www.javtxt.com/*"], "js": ["content/sites/sniffer.js"], "css": ["content/style.css"] }

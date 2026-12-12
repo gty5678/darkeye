@@ -46,9 +46,11 @@ def main():
     if failed:
         print("Mosaic returned no merged work", file=sys.stderr)
     for site in dict.fromkeys(args.site or SITES):
-        fields = per_site.get(site)
+        entry = per_site.get(site) or {}
+        status = entry.get("status")
+        fields = entry.get("data") if status else entry
         available = isinstance(fields, dict) and any(usable(fields.get(key)) for key in WORK_FIELDS)
-        print(f"{site}: {'parsed' if available else 'no usable parser result'}")
+        print(f"{site}: {'parsed' if available else status or 'no usable parser result'}")
         failed |= not available
     return int(failed)
 

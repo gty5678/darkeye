@@ -1,5 +1,7 @@
 #pragma once
 
+#include <QPointer>
+
 #include "darkeye_ui/base/LazyWidget.h"
 #include "database/repositories/PersonRepository.h"
 #include "database/repositories/ReferenceRepository.h"
@@ -75,6 +77,8 @@ public:
     void refreshCompletions();
     void focusField(const QString &field);
     [[nodiscard]] QString currentSerialNumber() const;
+    void applyCrawledData(const QString &serialNumber, const QJsonObject &payload,
+                          const QSet<QString> &selectedFields);
     QWidget *createCoverEditor(qint64 workId, std::function<void()> saved);
 
 signals:
@@ -122,8 +126,6 @@ private:
     void crawlSelectedFields();
     void translateJapanese(const QPlainTextEdit &source, QPlainTextEdit &destination,
                            const QString &variant);
-    void applyCrawledData(const QString &serialNumber, const QJsonObject &payload,
-                          const QSet<QString> &selectedFields, bool withGui);
     void storeCrawledCoverSources(const QString &serialNumber, const QStringList &urls,
                                   const QString &priorityUrl);
     void fetchCrawledCover(QStringList urls);
@@ -156,7 +158,7 @@ private:
     QString m_fanartDirectory;
     QString m_privateDatabasePath;
     QUrl m_imageFetchEndpoint;
-    CrawlerScheduler &m_crawlerScheduler;
+    QPointer<CrawlerScheduler> m_crawlerScheduler;
     ImageFetchService *m_crawlerImageFetch = nullptr;
     ImageFetchService *m_highQualityCoverFetch = nullptr;
     ImageFetchService *m_coverSourceFetch = nullptr;

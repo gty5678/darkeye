@@ -2,6 +2,7 @@
 (function () {
     if (!/javtxt\.com/i.test(window.location.hostname)) return;
 
+    const { statuses, result } = WorkCapture;
     const CF_NOTIFY_KEY = "darkeye_javtxt_cf_desktop_notified";
     const TASK_STARTED_AT_KEY = "darkeye_javtxt_task_started_at";
     const TOP_REQUEST_ID_KEY = "darkeye_javtxt_top_actresses_request_id";
@@ -107,7 +108,7 @@
                 sessionStorage.removeItem(TASK_STARTED_AT_KEY);
                 sendTopActressesResult(false, [], "cloudflare_timeout", requestId);
             } else {
-                failCrawl("cloudflare_timeout");
+                reportWork(isCloudflarePage() ? statuses.AccessRequired : statuses.Timeout);
             }
             return;
         }
@@ -287,8 +288,12 @@
         const attrs = parseAttributesDl(document);
         const workIdEl = detailNodes.workIdEl;
         const idFromDom = workIdEl ? workIdEl.textContent.trim() : "";
-        const idText =
-            idFromDom || (sessionStorage.getItem("id") || "").trim();
+        const requestedId = sessionStorage.getItem("id");
+        if (idFromDom && !serialNumberEqual(idFromDom, requestedId)) {
+            reportWork(statuses.InvalidData, { sourceId: idFromDom });
+            return;
+        }
+        const idText = idFromDom || (requestedId || "").trim();
 
         const data = {
             id: idText,
@@ -304,31 +309,17 @@
             genre: attrs.genre,
         };
 
-        clearWorkTask();
         sessionStorage.removeItem(CF_NOTIFY_KEY);
-        console.log("DarkEye javtxt:", data);
-        browser.runtime.sendMessage(
-            attachMergeRequestId({
-                command: "send_crawler_result",
-                id: sessionStorage.getItem("id"),
-                web: "javtxt",
-                result: true,
-                data: data,
-            })
-        );
+        reportWork(statuses.Success, { sourceId: idFromDom || null, data });
     }
 
-    function failCrawl(errorCode) {
+    function reportWork(status, fields) {
         clearWorkTask();
-        browser.runtime.sendMessage(
-            attachMergeRequestId({
-                command: "send_crawler_result",
-                id: sessionStorage.getItem("id"),
-                web: "javtxt",
-                result: false,
-                data: errorCode ? { darkeye_error: String(errorCode) } : {},
-            })
-        );
+        browser.runtime.sendMessage(attachMergeRequestId({
+            command: "send_crawler_result",
+            web: "javtxt",
+            capture_result: result(status, sessionStorage.getItem("id"), fields),
+        }));
     }
 
     function search_javtxt() {
@@ -357,7 +348,7 @@
                 const bodyText = document.body ? (document.body.innerText || "") : "";
                 if (/没有.*结果|无.*结果|no results|not found|見つかりません/i.test(bodyText)) {
                     console.log("DarkEye: javtxt 无搜索结果");
-                    failCrawl();
+                    reportWork(statuses.NotFound);
                 } else {
                     waitForBusinessPage("search DOM", search_javtxt);
                 }
@@ -366,15 +357,19 @@
 
             const targetWorkId = (workIdEl.textContent || "").trim();
             const hrefAttr = workLink.getAttribute("href") || "";
+            if (!targetWorkId) {
+                reportWork(statuses.ParseError, { detail: "javtxt_missing_search_id" });
+                return false;
+            }
             if (!serialNumberEqual(targetWorkId, searchSerial)) {
                 console.log("DarkEye: javtxt 搜索结果番号不匹配");
-                failCrawl();
+                reportWork(statuses.NotFound);
                 return false;
             }
 
             const targetUrl = absoluteUrl(hrefAttr);
             if (!targetUrl || !isDetailPageUrl(targetUrl)) {
-                failCrawl();
+                reportWork(statuses.ParseError, { detail: "javtxt_invalid_result_url" });
                 return false;
             }
 

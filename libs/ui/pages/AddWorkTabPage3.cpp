@@ -140,7 +140,7 @@ AddWorkTabPage3::AddWorkTabPage3(QSqlDatabase database, ThemeService &themes,
       m_actorPortraitDirectory(std::move(actorPortraitDirectory)), m_coverDirectory(std::move(coverDirectory)),
       m_fanartDirectory(std::move(fanartDirectory)),
       m_imageFetchEndpoint(std::move(imageFetchEndpoint)),
-      m_crawlerScheduler(crawlerScheduler)
+      m_crawlerScheduler(&crawlerScheduler)
 {
 }
 
@@ -263,22 +263,24 @@ void AddWorkTabPage3::lazyLoad()
             [this](quint64, bool succeeded, const QString &destinationPath,
                    const QString &errorMessage)
             {
-                if (m_crawlSerial.isEmpty())
+                if (m_crawlSerial.isEmpty() || !m_crawlerScheduler)
                     return;
-                if (succeeded)
+                if (succeeded && m_crawlSerial == currentSerialNumber()
+                    && m_imageDrop->setPendingImagePath(destinationPath))
                 {
-                    m_imageDrop->setPendingImagePath(destinationPath);
                     const QString serial = m_crawlSerial;
                     m_crawlSerial.clear();
-                    m_crawlerScheduler.complete(serial, true);
+                    m_crawlerScheduler->complete(serial, true);
                     Toast::showSuccess(window(), QCoreApplication::translate("Darkeye", "采集与封面下载完成"), &m_themes);
                     return;
                 }
                 const QString serial = m_crawlSerial;
                 m_crawlSerial.clear();
-                m_crawlerScheduler.complete(serial, false);
+                m_crawlerScheduler->complete(serial, false);
                 Toast::showWarning(window(), QCoreApplication::translate("Darkeye", "信息已采集，但封面下载失败：%1")
-                                       .arg(errorMessage), &m_themes);
+                                       .arg(errorMessage.isEmpty() ? QStringLiteral("无法将封面应用到当前编辑页")
+                                                                   : errorMessage),
+                                   &m_themes);
             });
     connect(m_highQualityCoverFetch, &ImageFetchService::requestFinished, this,
             [this](quint64, bool succeeded, const QString &destinationPath,
@@ -493,15 +495,6 @@ void AddWorkTabPage3::lazyLoad()
     connect(saveButton, &QPushButton::clicked, this, &AddWorkTabPage3::save);
     connect(m_detailButton, &QPushButton::clicked, this, &AddWorkTabPage3::openCurrentWorkDetail);
     connect(crawlButton, &QPushButton::clicked, this, &AddWorkTabPage3::crawlSelectedFields);
-    connect(&m_crawlerScheduler, &CrawlerScheduler::workFetched, this,
-            &AddWorkTabPage3::applyCrawledData);
-    connect(&m_crawlerScheduler, &CrawlerScheduler::workFailed, this,
-            [this](const QString &serial, const QString &message)
-            {
-                if (serial == currentSerialNumber())
-                    Toast::showError(window(), QCoreApplication::translate("Darkeye", "采集失败：%1").arg(message),
-                                     &m_themes);
-            });
     connect(m_imageDrop, &ImageDropWidget::imageRejected, this,
             [this](const QString &message) { Toast::showError(window(), message, &m_themes); });
     connect(m_alternateCoverDrop, &ImageDropWidget::imageRejected, this,
@@ -783,6 +776,8 @@ void AddWorkTabPage3::lazyLoad()
 
 AddWorkTabPage3::~AddWorkTabPage3()
 {
+    if (m_crawlerScheduler && !m_crawlSerial.isEmpty())
+        m_crawlerScheduler->complete(m_crawlSerial, false);
     if (m_coverSourceFetch)
         cancelCoverSourceDownload();
     if (m_workspaceSaveTimer && m_workspaceSaveTimer->isActive())
@@ -1365,19 +1360,18 @@ void AddWorkTabPage3::crawlSelectedFields()
         Toast::showWarning(window(), QCoreApplication::translate("Darkeye", "请先输入番号"), &m_themes);
         return;
     }
-    m_crawlerScheduler.enqueue({serial}, true, m_crawlerFields->selectedFields(), true);
+    const QSet<QString> fields = m_crawlerFields->selectedFields();
+    if (fields.isEmpty())
+    {
+        Toast::showWarning(window(), QCoreApplication::translate("Darkeye", "请先勾选至少一个采集字段"), &m_themes);
+        return;
+    }
+    m_crawlerScheduler->enqueue({serial}, true, fields, true);
 }
 
 void AddWorkTabPage3::applyCrawledData(const QString &serialNumber, const QJsonObject &payload,
-                                       const QSet<QString> &selectedFields, bool withGui)
+                                       const QSet<QString> &selectedFields)
 {
-    if (!withGui)
-        return;
-    if (serialNumber != currentSerialNumber())
-    {
-        m_crawlerScheduler.complete(serialNumber, false);
-        return;
-    }
     const auto wants = [&selectedFields](const QString &field)
     {
         return selectedFields.isEmpty() || selectedFields.contains(field);
@@ -1549,7 +1543,7 @@ void AddWorkTabPage3::applyCrawledData(const QString &serialNumber, const QJsonO
         }
     }
     markEditorChanged();
-    m_crawlerScheduler.complete(serialNumber, true);
+    m_crawlerScheduler->complete(serialNumber, true);
     Toast::showSuccess(window(), QCoreApplication::translate("Darkeye", "采集完成"), &m_themes);
 }
 

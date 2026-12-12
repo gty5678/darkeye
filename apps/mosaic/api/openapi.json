@@ -1360,7 +1360,7 @@
             "additionalProperties": true,
             "type": "object",
             "title": "Per Site",
-            "description": "\u6269\u5c55\u56de\u4f20\u7684 `per_site` \u5bf9\u8c61\uff1b\u65e0\u503c\u65f6\u4e3a\u7a7a\u5bf9\u8c61\u3002"
+            "description": "\u5df2\u8bf7\u6c42\u7ad9\u70b9\u7684\u91c7\u96c6\u7ed3\u679c\u3002\u7ad9\u70b9\u6761\u76ee\u542b ok\u3001status\u3001requested_id\u3001source_id\u3001data\u3001candidates\u3001detail\u3002status \u4e3a Success\u3001NotFound\u3001Ambiguous\u3001Timeout\u3001AccessRequired\u3001ParseError \u6216 InvalidData\u3002\u4ec5 Success \u5305\u542b\u53ef\u5408\u5e76\u7684 data\u3002\u65e7\u7248\u6269\u5c55\u53ef\u80fd\u56de\u4f20\u539f\u59cb\u5b57\u6bb5\u5bf9\u8c61\u3002"
           },
           "error": {
             "anyOf": [
@@ -1419,7 +1419,7 @@
               }
             ],
             "title": "Per Site",
-            "description": "\u6309\u7ad9\u70b9\u5206\u7ec4\u7684\u539f\u59cb/\u4e2d\u95f4\u91c7\u96c6\u7ed3\u679c\u3002"
+            "description": "\u5df2\u8bf7\u6c42\u7ad9\u70b9\u7684\u91c7\u96c6\u7ed3\u679c\u3002\u7ad9\u70b9\u6761\u76ee\u542b ok\u3001status\u3001requested_id\u3001source_id\u3001data\u3001candidates\u3001detail\u3002status \u4e3a Success\u3001NotFound\u3001Ambiguous\u3001Timeout\u3001AccessRequired\u3001ParseError \u6216 InvalidData\u3002\u4ec5 Success \u5305\u542b\u53ef\u5408\u5e76\u7684 data\u3002\u65e7\u7248\u6269\u5c55\u53ef\u80fd\u56de\u4f20\u539f\u59cb\u5b57\u6bb5\u5bf9\u8c61\u3002"
           },
           "error": {
             "anyOf": [

@@ -5,6 +5,7 @@
 #include <QList>
 #include <QQueue>
 #include <QSet>
+#include <QSqlDatabase>
 #include <QString>
 #include <QTimer>
 #include <QUrl>
@@ -36,21 +37,27 @@ class CrawlerScheduler final : public QObject
 
 public:
     explicit CrawlerScheduler(QUrl workApiBaseUrl, const QStringList &unfinishedSerials = {},
-                              QObject *parent = nullptr);
+                              QObject *parent = nullptr, QSqlDatabase taskDatabase = {});
 
     void enqueue(const QStringList &serialNumbers, bool withGui = false,
                  const QSet<QString> &selectedFields = {}, bool prepend = false);
     void pause(bool clearQueue = false);
     void resume();
     void complete(const QString &serialNumber, bool succeeded);
+    void requireReview(const QString &serialNumber, const QString &reason);
+    void checkpointCover(const QString &serialNumber);
+    [[nodiscard]] bool hasTaskStore() const noexcept;
 
     [[nodiscard]] bool isPaused() const noexcept;
+    [[nodiscard]] bool canRetryIdleTasks() const;
     [[nodiscard]] int queuedCount() const noexcept;
     [[nodiscard]] QStringList pendingSerials() const;
     [[nodiscard]] QList<CrawlTaskSnapshot> activeTasks() const;
 
 signals:
     void queueChanged();
+    void taskStoreFailed(const QString &errorMessage);
+    void coverRetryRequested(const QString &serialNumber, const QJsonObject &data);
     void pausedChanged(bool paused);
     void unfinishedSerialsChanged(const QStringList &serialNumbers);
     void taskStateChanged(const darkeye::CrawlTaskSnapshot &task);
@@ -69,23 +76,37 @@ private:
         QString serialNumber;
         bool withGui = false;
         QSet<QString> selectedFields;
+        QString taskId;
+        QJsonObject payload = {};
+        CrawlWorkflowState state = CrawlWorkflowState::Queued;
+        int retryCount = 0;
+        bool coverOnly = false;
+        QString reviewReason = {};
     };
 
     [[nodiscard]] static QString normalizedSerial(const QString &serialNumber);
     void scheduleNext(int delayMilliseconds = -1);
-    void publishUnfinished();
+    bool publishUnfinished();
+    bool restoreTasks(const QStringList &legacySerials);
+    bool saveTasks();
+    void dispatchResult(const QueueItem &item);
     void finishCurrent(const QString &serialNumber, bool succeeded);
 
     CollectorClient *m_collector = nullptr;
-    QQueue<QueueItem> m_queue;
+    QQueue<QString> m_queue;
     QHash<QString, CrawlTaskSnapshot> m_activeTasks;
-    QSet<QString> m_unfinishedSerials;
+    QHash<QString, QueueItem> m_unfinishedTasks;
+    QSqlDatabase m_taskDatabase;
+    bool m_taskStoreReady = false;
+    QString m_taskStoreError;
     QTimer m_scheduleTimer;
     qint64 m_lastScheduleMilliseconds = 0;
     int m_prependPriorityTicks = 0;
     bool m_paused = false;
     bool m_workFetchBusy = false;
     QString m_currentSerial;
+    quint64 m_currentRequestId = 0;
+    QString m_currentRequestTaskId;
 };
 
 } // namespace darkeye

@@ -203,6 +203,7 @@ private:
     void lazyLoad() override;
     void importFile(bool mdcz);
     void importFolder(bool mdcz, bool useVideoPaths);
+    void preflightImport(const QStringList &files, const QStringList &roots, bool mdcz);
     QSqlDatabase m_publicDatabase;
     settings::Paths m_paths;
     bool m_batchImportRunning = false;

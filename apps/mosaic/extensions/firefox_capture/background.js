@@ -111,8 +111,8 @@ function abandonPendingCrawlerTab(tabId, reason) {
     return;
   }
   console.warn("DarkEye: 爬虫标签放弃 pending", "tabId=", tabId, "reason=", reason);
-  pendingCrawlers.delete(tabId);
-  clearTabCrawlerReloadState(tabId);
+  const task = pendingCrawlers.get(tabId);
+  failCrawlerTask(task, reason);
 }
 
 /**
@@ -164,6 +164,7 @@ function tryAutoReloadPendingCrawlerTab(tabId, errorOrUrl, kind) {
     String(errorOrUrl).slice(0, 200)
   );
   setTimeout(() => {
+    if (!pendingCrawlers.has(tabId)) return;
     browser.tabs
       .reload(tabId, { bypassCache: true })
       .then(() => {
@@ -171,7 +172,7 @@ function tryAutoReloadPendingCrawlerTab(tabId, errorOrUrl, kind) {
       })
       .catch((err) => {
         tabCrawlerReloadInFlight.delete(tabId);
-        console.error("DarkEye: crawler tab reload failed", tabId, err);
+        abandonPendingCrawlerTab(tabId, "reload-failed: " + err);
       });
   }, delayMs);
 }
@@ -226,20 +227,25 @@ function resolveMergeSitesForSerial(serial) {
   return WORK_MERGE_SITES_ALL.slice();
 }
 
-/** 单站超过此时长无结果则视为放弃该站，用空对象参与合并（与服务端 GET 120s 总超时配合） */
-const WORK_MERGE_PER_SITE_MS = 30000;
-
-/**
- * 单站结果写入合并（onWorkMergeSiteResult）后，关闭该站爬虫标签的延迟（ms）。
- * 0 表示 setTimeout(0)，在监听器返回后再关，避免与 sendMessage 尾逻辑打架。
- */
-const WORK_MERGE_CLOSE_TAB_AFTER_SITE_MS = 5000;
+const CRAWLER_MAX_TABS = 12; // Includes the crawler window's home tab.
+const CRAWLER_MAX_PER_SOURCE = 1;
+const CRAWLER_START_MS = 20000;
+const CRAWLER_LOAD_MS = 30000;
+const CRAWLER_PARSE_MS = 40000;
+const CRAWLER_JOB_MS = 100000;
+const CRAWLER_CREATE_ATTEMPTS = 3;
+const CRAWLER_CIRCUIT_FAILURES = 3;
+const crawlerLaunchQueue = [];
+const crawlerTabs = new Map();
+let crawlerLaunching = false;
+let crawlerLaunchPoll = null;
+let crawlerCreateFailures = 0;
+let crawlerCircuit = null;
 
 /** 桌面 navigate 写入：tabId -> { actress_id?, source? } */
 const tabNavigateContext = new Map();
 
 let crawlerWindowId = null; // 专用爬虫窗口 ID
-let crawlerWindowPromise = null; // 创建中的窗口 Promise，避免多任务同时开多个窗口
 
 /** 专用窗口内标签总数达到该值时通知桌面（去重：跌破后再回升才再报） */
 const CRAWLER_BACKLOG_THRESHOLD = 13;//正常情况下大于10个就通知桌面
@@ -319,15 +325,6 @@ function clearWorkMergeTimer(job) {
   }
 }
 
-/** work_merge：单站已并入 job.perSite 后关闭对应标签 */
-function scheduleCloseWorkMergeCrawlerTab(tabId) {
-  if (tabId === undefined || tabId === null) return;
-  const ms = WORK_MERGE_CLOSE_TAB_AFTER_SITE_MS;
-  setTimeout(() => {
-    browser.tabs.remove(tabId).catch(() => {});
-  }, ms > 0 ? ms : 0);
-}
-
 function finishWorkMergeJob(requestId, ok, merged, serial, error) {
   const job = workMergeJobs.get(requestId);
   if (job) clearWorkMergeTimer(job);
@@ -353,18 +350,16 @@ function runWorkMergeAndFinish(requestId) {
   let ok = true;
   let errMsg = null;
   try {
-    for (const k of WORK_MERGE_SITES_ALL) {
-      if (!Object.prototype.hasOwnProperty.call(job.perSite, k)) {
-        job.perSite[k] = {};
-      }
+    const siteData = Object.fromEntries(
+      Object.entries(job.perSite).filter(([, capture]) => capture.ok)
+        .map(([site, capture]) => [site, capture.data])
+    );
+    if (Object.keys(siteData).length) {
+      merged = mergeCrawlResultsNoTranslate(siteData, job.serial);
+    } else {
+      ok = false;
+      errMsg = Object.entries(job.perSite).map(([site, capture]) => site + " " + capture.status + (capture.detail ? " (" + capture.detail + ")" : "")).join(", ");
     }
-    let snapshot = {};
-    try {
-      snapshot = JSON.parse(JSON.stringify(job.perSite));
-    } catch (e) {
-      snapshot = Object.assign({}, job.perSite);
-    }
-    merged = mergeCrawlResultsNoTranslate(snapshot, job.serial);
     console.log(
       "DarkEye: work_merge merged",
       "request_id=" + requestId,
@@ -379,59 +374,42 @@ function runWorkMergeAndFinish(requestId) {
   finishWorkMergeJob(requestId, ok, merged, job.serial, errMsg);
 }
 
-function onWorkMergeSiteResult(requestId, web, data, sourceTabId) {
+function onWorkMergeSiteResult(requestId, web, message, sourceTabId) {
   const job = workMergeJobs.get(requestId);
-  if (!job || job.finalized) return;
-  job.perSite[web] = data && typeof data === "object" ? data : {};
-  console.log(
-    "DarkEye: work_merge crawler raw",
-    web,
-    "request_id=" + requestId,
-    "serial=" + (job.serial || ""),
-    job.perSite[web]
-  );
-  scheduleCloseWorkMergeCrawlerTab(sourceTabId);
-  const sites = job.sites || WORK_MERGE_SITES_ALL;
-  const n = sites.filter((k) =>
-    Object.prototype.hasOwnProperty.call(job.perSite, k)
-  ).length;
-  if (n < sites.length) return;
-  runWorkMergeAndFinish(requestId);
+  const task = job?.tasks.get(web);
+  if (!task || task.tabId !== sourceTabId || task.done) return;
+  finishWorkMergeSite(task, WorkCapture.fromMessage(message, job.serial));
 }
 
-function onWorkMergePerSiteTimeout(requestId) {
-  const job = workMergeJobs.get(requestId);
-  if (!job || job.finalized) return;
-  if (!job.perSite.avbase && !job.avbaseChallengeShown) {
-    scheduleCloseWorkMergeCrawlerTab(job.avbaseTabId);
+function finishWorkMergeSite(task, capture) {
+  const job = workMergeJobs.get(task.mergeRequestId);
+  if (!job || job.finalized || task.done) return;
+  job.perSite[task.type] = capture;
+  finishCrawlerTask(task, capture.status === WorkCapture.statuses.AccessRequired);
+  if (job.sites.every((site) => Object.hasOwn(job.perSite, site))) {
+    runWorkMergeAndFinish(task.mergeRequestId);
   }
-  console.warn(
-    "DarkEye: work_merge 单站 " +
-      WORK_MERGE_PER_SITE_MS / 1000 +
-      "s 内未返回的源将按空对象合并 request_id=" +
-      requestId
-  );
-  runWorkMergeAndFinish(requestId);
 }
 
 function startWorkMergeFetch(requestId, serial) {
+  if (workMergeJobs.has(requestId)) return;
   const sites = resolveMergeSitesForSerial(serial);
-  workMergeJobs.set(requestId, {
+  const job = {
     serial: String(serial),
-    sites,//计划参与的站点
-    perSite: {},//每个站点的结果
-    tabIds: [],//参与的标签
-    mergeRequestId: requestId,
-    mergeTimeoutId: null,//超时时间
-    finalized: false,//是否完成合并
-  });
+    sites,
+    challengeSites: new Set(),
+    perSite: {},
+    tasks: new Map(),
+    finalized: false,
+  };
+  workMergeJobs.set(requestId, job);
   console.log("DarkEye: 爬虫任务启用站点", sites.join(","), "serial=", serial);
   const urls = {
     avbase: "https://www.avbase.net/works?q=" + encodeURIComponent(String(serial).trim()),
     javlib:
       "https://www.javlibrary.com/cn/vl_searchbyid.php?keyword=" +
       String(serial),
-    javdb: "https://javdb.com/search?q=" + String(serial),
+    javdb: "https://javdb.com/search?q=" + encodeURIComponent(String(serial).trim()),
     javtxt:
       "https://javtxt.com/search?type=id&q=" +
       encodeURIComponent(String(serial)),
@@ -442,33 +420,15 @@ function startWorkMergeFetch(requestId, serial) {
       ),
   };
 
-  sites.forEach((w) => {
-    addTabInCrawlerWindow(
-      urls[w],
-      {
-        type: w,
-        serial: String(serial),
-        context: {},
-        mergeRequestId: requestId,
-      },
-      (tabId) => {
-        const job = workMergeJobs.get(requestId);
-        if (job) {
-          job.tabIds.push(tabId);
-          if (w === "avbase") job.avbaseTabId = tabId;
-        } else if (w === "avbase") {
-          scheduleCloseWorkMergeCrawlerTab(tabId);
-        }
-      }
-    );
-  });
-
-  const j = workMergeJobs.get(requestId);
-  if (j) {
-    j.mergeTimeoutId = setTimeout(
-      () => onWorkMergePerSiteTimeout(requestId),
-      WORK_MERGE_PER_SITE_MS
-    );
+  job.mergeTimeoutId = setTimeout(() => {
+    for (const task of job.tasks.values()) {
+      failCrawlerTask(task, "global_deadline: 采集任务已到总截止时间", true);
+    }
+  }, CRAWLER_JOB_MS);
+  for (const site of sites) {
+    const task = { type: site, serial: job.serial, mergeRequestId: requestId };
+    job.tasks.set(site, task);
+    addTabInCrawlerWindow(urls[site], task);
   }
 }
 
@@ -503,57 +463,183 @@ function maybeNotifyCrawlerBacklog() {
     });
 }
 
-/**
- * 在专用爬虫窗口中打开后台标签；加载完成后由 tabs.onUpdated 消费 pendingCrawlers。
- * @param {string} url
- * @param {{ type: string, serial?: string, context?: object, mergeRequestId?: string, apiRequestId?: string }} pendingPayload
- * @param {(tabId: number) => void} [onTabCreated]
- */
-function addTabInCrawlerWindow(url, pendingPayload, onTabCreated) {
-  const addTab = (windowId) => {
-    return browser.tabs
-      .create({ windowId, url, active: true })
-      .then((tab) => {
-        if (tab && tab.id !== undefined) {
-          pendingCrawlers.set(tab.id, pendingPayload);//tabid当主键，pendingPayload为值，这个值就是每个网站的任务描述。
-          if (onTabCreated) {
-            onTabCreated(tab.id);
-          }
-        }
-        return maybeNotifyCrawlerBacklog();
-      })
-      .catch((err) => {
-        console.error("DarkEye: 爬虫窗口可能已被关闭，重新创建", err);
-        crawlerWindowId = null;
-        crawlerWindowPromise = null;
-        addTabInCrawlerWindow(url, pendingPayload, onTabCreated);
-      });
-  };
 
-  if (crawlerWindowId !== null) {
-    addTab(crawlerWindowId);
+async function ensureCrawlerWindowId() {
+  if (crawlerWindowId !== null) return crawlerWindowId;
+  const url = browser.runtime.getURL("crawler.html");
+  const windows = await browser.windows.getAll({ populate: true });
+  const existing = windows.find((window) => window.tabs?.some((tab) => tab.url === url));
+  if (existing) {
+    crawlerWindowId = existing.id;
+    return existing.id;
+  }
+  const window = await browser.windows.create({
+    url, type: "normal", focused: false, state: "minimized",
+  });
+  crawlerWindowId = window.id;
+  return window.id;
+}
+
+function finishCrawlerTask(task, keepTab = false) {
+  if (task.done) return;
+  task.done = true;
+  clearTimeout(task.timer);
+  const queued = crawlerLaunchQueue.indexOf(task);
+  if (queued >= 0) crawlerLaunchQueue.splice(queued, 1);
+  if (task.tabId !== undefined) {
+    pendingCrawlers.delete(task.tabId);
+    clearTabCrawlerReloadState(task.tabId);
+    if (!keepTab) closeCrawlerTab(task.tabId);
+  }
+}
+
+function failCrawlerTask(task, reason, timeout = false) {
+  if (!task || task.done) return;
+  const phaseName = { startup: "任务启动", page_load: "页面加载", parse: "数据解析" }[task.phase];
+  const detail = task.phase + " " + phaseName + "：" + reason;
+  if (task.mergeRequestId) {
+    const challenged = workMergeJobs.get(task.mergeRequestId)?.challengeSites.has(task.type);
+    const status = challenged ? WorkCapture.statuses.AccessRequired
+      : timeout ? WorkCapture.statuses.Timeout : WorkCapture.statuses.ParseError;
+    finishWorkMergeSite(task, WorkCapture.result(status, task.serial, { detail }));
     return;
   }
-  if (crawlerWindowPromise === null) {
-    const crawlerHomeUrl = "https://www.baidu.com";
-    crawlerWindowPromise = browser.windows
-      .create({
-        url: crawlerHomeUrl,
-        type: "normal",
-        focused: false,
-        state: "minimized",
-      })
-      .then((win) => {
-        crawlerWindowId = win.id;
-        return win.id;
-      })
-      .catch((err) => {
-        console.error("DarkEye: 创建爬虫窗口失败", err);
-        crawlerWindowPromise = null;
-        throw err;
-      });
+  finishCrawlerTask(task);
+  const actressId = task.context?.actress_http_request_id;
+  const requestId = actressId || task.apiRequestId;
+  if (!requestId) return;
+  const endpoint = actressId ? "actress-fetch-result" : "top-actresses-result";
+  fetch(`${SERVER_URL}/api/v1/${endpoint}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      request_id: requestId, ok: false, error: phaseName + "：" + reason,
+      ...(actressId ? { actress_jp_name: task.serial } : { names: [] }),
+    }),
+  }).catch(console.error);
+}
+
+function setCrawlerPhase(task, phase, milliseconds) {
+  clearTimeout(task.timer);
+  task.phase = phase;
+  task.timer = setTimeout(() => failCrawlerTask(task, "阶段超时", true), milliseconds);
+}
+
+function crawlerSource(type) {
+  return type === "javtxt-top-actresses" ? "javtxt" : type;
+}
+
+function crawlerTabSource(tab) {
+  const tracked = crawlerTabs.get(tab.id);
+  if (tracked) return crawlerSource(tracked.type);
+  try {
+    const host = new URL(tab.pendingUrl || tab.url).hostname.replace(/^www\./, "");
+    return {
+      "javlibrary.com": "javlib", "javdb.com": "javdb", "javtxt.com": "javtxt",
+      "avdanyuwiki.com": "avdanyuwiki", "avbase.net": "avbase", "minnano-av.com": "minnano",
+    }[host];
+  } catch {
+    return undefined;
   }
-  crawlerWindowPromise.then((windowId) => addTab(windowId));
+}
+
+function closeCrawlerTab(tabId) {
+  // Count the tab until onRemoved confirms that the browser released it.
+  setTimeout(() => browser.tabs.remove(tabId).catch(() => {}), 0);
+}
+
+function classifyCrawlerCreateError(error) {
+  const message = String(error);
+  if (/no window with id|invalid window id|window.*(?:closed|not found|does not exist)|invalid window/i.test(message)) {
+    return "window_closed";
+  }
+  if (/permission|denied|not allowed|prohibited|cannot access/i.test(message)) return "permission";
+  if (/out of memory|insufficient resources|resource exhausted|too many (?:tabs|windows)|quota/i.test(message)) {
+    return "resource";
+  }
+  if (/temporar|timeout|timed out|ipc|receiving end|message port|disconnected/i.test(message)) {
+    return "temporary";
+  }
+  return "create_failed";
+}
+
+async function pumpCrawlerLaunchQueue() {
+  if (crawlerLaunching || !crawlerLaunchQueue.length) return;
+  crawlerLaunching = true;
+  let windowId;
+  let task;
+  try {
+    if (crawlerCircuit) {
+      for (const queued of [...crawlerLaunchQueue]) failCrawlerTask(queued, crawlerCircuit);
+      return;
+    }
+    if (!crawlerLaunchQueue.some((queued) => queued.retryAfter <= Date.now())) return;
+    windowId = await ensureCrawlerWindowId();
+    const tabs = await browser.tabs.query({ windowId });
+    if (tabs.length >= CRAWLER_MAX_TABS || crawlerTabs.size >= CRAWLER_MAX_TABS - 1) return;
+    task = crawlerLaunchQueue.find((queued) =>
+      queued.retryAfter <= Date.now() &&
+      tabs.filter((tab) => crawlerTabSource(tab) === crawlerSource(queued.type)).length
+        < CRAWLER_MAX_PER_SOURCE
+    );
+    if (!task) return;
+    const tab = await browser.tabs.create({ windowId, url: "about:blank", active: false });
+    if (tab?.id === undefined) throw new Error("Browser returned no tab ID");
+    task.tabId = tab.id;
+    crawlerTabs.set(tab.id, task);
+    if (task.done) {
+      closeCrawlerTab(tab.id);
+      return;
+    }
+    crawlerLaunchQueue.splice(crawlerLaunchQueue.indexOf(task), 1);
+    setCrawlerPhase(task, "page_load", CRAWLER_LOAD_MS);
+    pendingCrawlers.set(tab.id, task);
+    if (task.mergeRequestId && task.type === "avbase") {
+      workMergeJobs.get(task.mergeRequestId).avbaseTabId = tab.id;
+    }
+    browser.tabs.update(tab.id, { url: task.url }).catch((error) => {
+      failCrawlerTask(task, String(error));
+    });
+    crawlerCreateFailures = 0;
+    maybeNotifyCrawlerBacklog();
+  } catch (error) {
+    const kind = classifyCrawlerCreateError(error);
+    if (kind === "window_closed" && windowId === crawlerWindowId) {
+      crawlerWindowId = null;
+    }
+    if (kind === "resource") {
+      crawlerCircuit = "crawler_resource_paused: 浏览器资源不足，释放资源后重新加载采集扩展";
+    } else if (kind !== "permission" && ++crawlerCreateFailures >= CRAWLER_CIRCUIT_FAILURES) {
+      crawlerCircuit = "crawler_circuit_open: 连续创建失败，请检查浏览器并重新加载采集扩展";
+    }
+    task ??= crawlerLaunchQueue.find((queued) => queued.retryAfter <= Date.now());
+    if (task && !task.done) {
+      task.attempts += 1;
+      if (crawlerCircuit || !["window_closed", "temporary"].includes(kind) ||
+          task.attempts >= CRAWLER_CREATE_ATTEMPTS) {
+        failCrawlerTask(task, crawlerCircuit || kind + ": " + error);
+      } else {
+        task.retryAfter = Date.now() + 250 * 2 ** (task.attempts - 1);
+      }
+    }
+  } finally {
+    crawlerLaunching = false;
+    if (crawlerLaunchQueue.length && crawlerLaunchPoll === null) {
+      crawlerLaunchPoll = setTimeout(() => {
+        crawlerLaunchPoll = null;
+        pumpCrawlerLaunchQueue();
+      }, 100);
+    }
+  }
+}
+
+function addTabInCrawlerWindow(url, task) {
+  task.url = url;
+  task.attempts = 0;
+  task.retryAfter = 0;
+  setCrawlerPhase(task, "startup", CRAWLER_START_MS);
+  crawlerLaunchQueue.push(task);
+  pumpCrawlerLaunchQueue();
 }
 
 /**
@@ -672,6 +758,17 @@ function handleCommand(data) {//处理服务器发送来的命令
   }
 }
 
+function startCrawlerParsing(tabId) {
+  const task = crawlerTabs.get(tabId);
+  if (task && !task.done && task.phase === "page_load") {
+    setCrawlerPhase(task, "parse", task.mergeRequestId ? CRAWLER_PARSE_MS : 60000);
+  }
+}
+
+function crawlerMessageMayHaveNavigated(error) {
+  return /message port closed before a response was received/i.test(String(error));
+}
+
 /**
  * minnano：complete 有时早于 content script 注册 onMessage，导致 sendMessage 丢包。
  * 使用有限次重试（间隔递增）。
@@ -679,9 +776,11 @@ function handleCommand(data) {//处理服务器发送来的命令
 function sendMinnanoActressAutoMessage(tabId, msg, serial) {
   const maxAttempts = 6;
   function trySend(attemptNum) {
+    if (!crawlerTabs.has(tabId) || crawlerTabs.get(tabId).done) return;
     browser.tabs
       .sendMessage(tabId, msg)
       .then(() => {
+        startCrawlerParsing(tabId);
         console.log(
           "DarkEye: minnano sendMessage ok tabId=",
           tabId,
@@ -692,6 +791,10 @@ function sendMinnanoActressAutoMessage(tabId, msg, serial) {
         );
       })
       .catch((err) => {
+        if (crawlerMessageMayHaveNavigated(err)) {
+          startCrawlerParsing(tabId);
+          return;
+        }
         if (attemptNum < maxAttempts) {
           const wait = 100 * attemptNum;
           console.warn(
@@ -711,6 +814,7 @@ function sendMinnanoActressAutoMessage(tabId, msg, serial) {
             tabId,
             err
           );
+          failCrawlerTask(crawlerTabs.get(tabId), "sendMessage-failed: " + err);
         }
       });
   }
@@ -730,6 +834,7 @@ function sendCrawlerMessageWithRetry(tabId, msg, label) {
       "attempt=",
       attemptNum
     );
+    startCrawlerParsing(tabId);
     pendingCrawlerMessageInFlight.delete(tabId);
     pendingCrawlers.delete(tabId);
     clearTabCrawlerReloadState(tabId);
@@ -750,10 +855,15 @@ function sendCrawlerMessageWithRetry(tabId, msg, label) {
   }
 
   function trySend(attemptNum) {
+    if (!pendingCrawlers.has(tabId)) return;
     browser.tabs
       .sendMessage(tabId, msg)
       .then(() => finishSuccess(attemptNum))
       .catch((err) => {
+        if (crawlerMessageMayHaveNavigated(err)) {
+          finishSuccess(attemptNum);
+          return;
+        }
         if (attemptNum < maxAttempts && pendingCrawlers.has(tabId)) {
           const wait = 100 * attemptNum;
           console.warn(
@@ -803,6 +913,7 @@ browser.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
       return;
     }
     const pageUrl = (tab && tab.url) || "";
+    if (pageUrl === "about:blank") return;
     if (isFirefoxInternalErrorPageUrl(pageUrl)) {
       tryAutoReloadPendingCrawlerTab(tabId, pageUrl, "error-page-url");
       return;
@@ -866,12 +977,16 @@ browser.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
 browser.windows.onRemoved.addListener((windowId) => {
   if (windowId === crawlerWindowId) {
     crawlerWindowId = null;
-    crawlerWindowPromise = null;
     backlogWarningArmed = true;
   }
 });
 
 browser.tabs.onRemoved.addListener((tabId) => {
+  const task = crawlerTabs.get(tabId);
+  crawlerTabs.delete(tabId);
+  if (task) task.tabId = undefined;
+  failCrawlerTask(task, "tab_closed: 采集标签已关闭");
+  pumpCrawlerLaunchQueue();
   tabNavigateContext.delete(tabId);
   pendingCrawlers.delete(tabId);
   pendingCrawlerMessageInFlight.delete(tabId);
@@ -948,9 +1063,8 @@ browser.runtime.onMessage.addListener((message, sender, sendResponse) => {//这�
                     // GET /api/v1/actress/... 同步查询：回传成功后关闭女优标签
                     if (sender.tab && sender.tab.id !== undefined) {
                         const tid = sender.tab.id;
-                        setTimeout(() => {
-                            browser.tabs.remove(tid).catch(() => {});
-                        }, 3000);
+                        const task = crawlerTabs.get(tid);
+                        if (task) finishCrawlerTask(task);
                     }
                 })
                 .catch((error) => {
@@ -1005,7 +1119,11 @@ browser.runtime.onMessage.addListener((message, sender, sendResponse) => {//这�
             const tabId = sender.tab?.id;
             if (!job || job.finalized || tabId === undefined || tabId !== job.avbaseTabId ||
                 !tabUrl.startsWith("https://www.avbase.net/works")) return false;
-            job.avbaseChallengeShown = true;
+        }
+        const activeJob = workMergeJobs.get(message.merge_request_id);
+        if (activeJob?.tasks.get(message.site)?.tabId === sender.tab?.id &&
+            sender.tab?.id !== undefined) {
+            activeJob.challengeSites.add(message.site);
         }
         const body = {
             url: tabUrl,
@@ -1042,6 +1160,7 @@ browser.runtime.onMessage.addListener((message, sender, sendResponse) => {//这�
                         sender.tab && sender.tab.id !== undefined
                             ? sender.tab.id
                             : undefined;
+                    if (srcTid === undefined || job.tasks.get(web)?.tabId !== srcTid) return false;
                     if (web === "avbase") {
                         const url = sender.url || sender.tab?.url || "";
                         if (srcTid === undefined || srcTid !== job.avbaseTabId ||
@@ -1051,7 +1170,7 @@ browser.runtime.onMessage.addListener((message, sender, sendResponse) => {//这�
                     onWorkMergeSiteResult(
                         rid,
                         web,
-                        message.data || {},
+                        message,
                         srcTid
                     );
                 }
@@ -1091,9 +1210,8 @@ browser.runtime.onMessage.addListener((message, sender, sendResponse) => {//这�
         .then(data => {
             console.log("DarkEye: top-actresses-result ok", data);
             if (sender.tab && sender.tab.id) {
-                setTimeout(() => {
-                    browser.tabs.remove(sender.tab.id);
-                }, 10000);
+                const task = crawlerTabs.get(sender.tab.id);
+                if (task) finishCrawlerTask(task);
             }
         })
         .catch(error => {

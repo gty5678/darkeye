@@ -1,7 +1,7 @@
 //javdb的站点有一个问题，就是图片有水印，作为封面无法使用。
 //优点就是资源比较全，有javlib没有的一些资源。
 
-// JavLibrary 站点：dvdid 搜索、解析、自动续跑
+// JavDB 站点：dvdid 搜索、解析、自动续跑
 (function () {
     if (!window.location.href.includes("javdb.com")) return;
 
@@ -14,13 +14,9 @@
 
     const javdbWait = { timer: null, kind: null, attempts: 0 };
 
-    /** 首尾空白、去掉末尾 -v/-z/v/z（不区分大小写），并统一大写以便与检索一致。 */
-    function normalizeCatalogId(value) {
-        return (value || "")
-            .trim()
-            .replace(/-?[vz]$/i, "")
-            .toUpperCase();
-    }
+    const { statuses, result, matchId, selectWork } = WorkCapture;
+    const runtime = (globalThis.browser || globalThis.chrome).runtime;
+    const selectedIdKey = "darkeye_javdb_selected_id";
 
     function attachMergeRequestId(payload) {
         const mid = sessionStorage.getItem("darkeye_merge_request_id");
@@ -74,7 +70,7 @@
             serial: sessionStorage.getItem("id") || "",
             merge_request_id: sessionStorage.getItem("darkeye_merge_request_id") || "",
         };
-        chrome.runtime.sendMessage(attachMergeRequestId(payload)).catch(() => {});
+        runtime.sendMessage(attachMergeRequestId(payload)).catch(() => {});
     }
 
     function stopJavdbWait() {
@@ -86,21 +82,24 @@
         javdbWait.attempts = 0;
     }
 
-    function sendJavdbCrawlFailure(code) {
-        chrome.runtime.sendMessage(
-            attachMergeRequestId({
-                command: "send_crawler_result",
-                id: sessionStorage.getItem("id"),
-                web: "javdb",
-                result: false,
-                data: { darkeye_error: String(code || "unknown") },
-            })
-        );
+    function report(status, fields) {
+        stopJavdbWait();
+        sessionStorage.setItem("darkeye_auto_parse", "false");
+        sessionStorage.removeItem(selectedIdKey);
+        runtime.sendMessage(attachMergeRequestId({
+            command: "send_crawler_result",
+            web: "javdb",
+            capture_result: result(status, sessionStorage.getItem("id"), fields),
+        })).catch(() => {});
     }
 
-    function onJavdbWaitTimeout() {
-        sessionStorage.setItem("darkeye_auto_parse", "false");
-        sendJavdbCrawlFailure("cloudflare_timeout");
+    function runParser(parser) {
+        try {
+            parser();
+        } catch (error) {
+            console.warn("DarkEye: JavDB 采集失败", error);
+            report(statuses.ParseError);
+        }
     }
 
     function runJavdbWaitTick() {
@@ -108,54 +107,19 @@
         javdbWait.attempts += 1;
         const kind = javdbWait.kind;
 
-        if (kind === "search") {
-            const videos = document.querySelectorAll("div.item");
-            if (videos.length > 0) {
-                stopJavdbWait();
-                search_javdb();
-                return;
-            }
-            if (isJavdbCloudflarePage()) {
-                if (javdbWait.attempts >= JAVDB_WAIT_MAX_ATTEMPTS) {
-                    stopJavdbWait();
-                    onJavdbWaitTimeout();
-                }
-                return;
-            }
-            stopJavdbWait();
-            sessionStorage.setItem("darkeye_auto_parse", "false");
-            console.log("该番号javdb没有搜索结果");
-            chrome.runtime.sendMessage(
-                attachMergeRequestId({
-                    command: "send_crawler_result",
-                    id: sessionStorage.getItem("id"),
-                    web: "javdb",
-                    result: false,
-                    data: {},
-                })
-            );
+        if (isJavdbCloudflarePage()) {
+            notifyCloudflareChallengeIfNeeded(kind);
+            if (javdbWait.attempts >= JAVDB_WAIT_MAX_ATTEMPTS) report(statuses.AccessRequired);
             return;
         }
-
-        if (kind === "detail") {
-            const vd = document.querySelector(".video-detail");
-            if (vd) {
-                stopJavdbWait();
-                parse_data_javdb();
-                return;
-            }
-            if (isJavdbCloudflarePage()) {
-                if (javdbWait.attempts >= JAVDB_WAIT_MAX_ATTEMPTS) {
-                    stopJavdbWait();
-                    onJavdbWaitTimeout();
-                }
-                return;
-            }
-            if (javdbWait.attempts >= JAVDB_DETAIL_SKELETON_MAX) {
-                stopJavdbWait();
-                sessionStorage.setItem("darkeye_auto_parse", "false");
-                sendJavdbCrawlFailure("javdb_no_detail_dom");
-            }
+        if (kind === "search") {
+            stopJavdbWait();
+            runParser(search_javdb);
+        } else if (document.querySelector(".video-detail")) {
+            stopJavdbWait();
+            runParser(parse_data_javdb);
+        } else if (javdbWait.attempts >= JAVDB_DETAIL_SKELETON_MAX) {
+            report(statuses.ParseError, { detail: "javdb_no_detail_dom" });
         }
     }
 
@@ -166,7 +130,7 @@
         javdbWait.timer = setInterval(runJavdbWaitTick, JAVDB_WAIT_MS);
     }
 
-    chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+    runtime.onMessage.addListener((message, sender, sendResponse) => {
         if (message.command === "javdb-dvdid") {
             clearJavdbCfDesktopNotifyDedupe();
             stopJavdbWait();
@@ -180,38 +144,34 @@
             } else {
                 sessionStorage.removeItem("darkeye_merge_request_id");
             }
-            if (!search_javdb()) {
-                // search_javdb 内部已处理 CF 等待或失败回传
-            }
+            sessionStorage.removeItem(selectedIdKey);
+            runParser(search_javdb);
         }
     });
 
     function search_javdb() {
         //先解析多个结果，然后根据番号选择，找到目标页面，然后跳转后详细解析
         console.log("开始搜索javdb");
-        const videos = document.querySelectorAll("div.item");
-        if (videos.length === 0) {
-            if (isJavdbCloudflarePage()) {
-                console.log("DarkEye: javdb 搜索页 Cloudflare，轮询等待...");
-                notifyCloudflareChallengeIfNeeded("search");
-                sessionStorage.setItem("darkeye_auto_parse", "true");
-                startJavdbWait("search");
-                return false;
-            }
-            console.log("该番号javdb没有搜索结果");
-            sessionStorage.setItem("darkeye_auto_parse", "false");
-            chrome.runtime.sendMessage(
-                attachMergeRequestId({
-                    command: "send_crawler_result",
-                    id: sessionStorage.getItem("id"),
-                    web: "javdb",
-                    result: false,
-                    data: {},
-                })
-            );
-            return false;
+        if (isJavdbCloudflarePage()) {
+            notifyCloudflareChallengeIfNeeded("search");
+            sessionStorage.setItem("darkeye_auto_parse", "true");
+            startJavdbWait("search");
+            return;
         }
-        console.log("搜索结果个数: " + videos.length);
+        const requestedId = sessionStorage.getItem("id");
+        if (!requestedId?.trim()) {
+            report(statuses.InvalidData);
+            return;
+        }
+        const videos = [...document.querySelectorAll("div.item")].filter(
+            (card) => card.closest(".movie-list") || card.querySelector(".video-title")
+        );
+        if (!videos.length) {
+            const empty = /沒有.*結果|没有.*结果|無.*結果|无.*结果|no (?:results|movies)|見つかりません/i
+                .test(document.body?.textContent || "");
+            report(empty ? statuses.NotFound : statuses.ParseError);
+            return;
+        }
         const results = Array.from(videos).map((video) => {
             const idDiv = video.querySelector(".video-title strong");
             const titleContainer = video.querySelector(".video-title");
@@ -225,41 +185,35 @@
                 titleText = clone.textContent.trim();
             }
 
-            const href = link ? link.getAttribute("href") : "";
+            const href = link?.getAttribute("href") || "";
+            const url = href ? new URL(href, window.location.href) : null;
+            const isDetail = /^(?:www\.)?javdb\.com$/i.test(url?.hostname ?? "") && /^\/v\/[^/]+\/?$/.test(url.pathname);
 
             return {
                 id: idDiv ? idDiv.textContent.trim() : "",
                 title: titleText,
-                url: href ? `https://javdb.com${href}` : "",
+                url: isDetail && /^https?:$/.test(url.protocol) ? url.href : "",
             };
         });
-        const searchId = normalizeCatalogId(sessionStorage.getItem("id"));
-        let targetUrl = null;
-
-        if (searchId) {
-            const matched = results.find(
-                (item) => normalizeCatalogId(item.id) === searchId
-            );
-            if (matched) {
-                targetUrl = matched.url;
-            }
+        if (results.some(({ id, url }) => !id || !url)) {
+            report(statuses.ParseError, { detail: "javdb_invalid_search_card" });
+            return;
         }
-
-        if (!targetUrl && results.length > 0) {
-            targetUrl = results[0].url;
+        const { target, status, candidates } = selectWork(requestedId, results);
+        if (!target) {
+            report(status, { candidates });
+            return;
         }
-        if (targetUrl) {
-            sessionStorage.setItem("darkeye_auto_parse", "true");
-            window.location.href = targetUrl;
-            parse_data_javdb();
-        }
+        sessionStorage.setItem(selectedIdKey, target.id);
+        sessionStorage.setItem("darkeye_auto_parse", "true");
+        window.location.href = target.url;
     }
 
     function parse_data_javdb() {
         // 这个是解析 JavDB 详细页
         if (window.location.href.includes("javdb.com")) {
             const videoDetail = document.querySelector(".video-detail");
-            if (!videoDetail) {
+            if (!videoDetail || isJavdbCloudflarePage()) {
                 if (isJavdbCloudflarePage()) {
                     console.log(
                         "DarkEye: javdb 详情页 Cloudflare，轮询等待 .video-detail..."
@@ -290,9 +244,18 @@
                 return "";
             };
 
-            // 番号：详情页「番號」面板（规范化同 search_javdb）
-            data.id = normalizeCatalogId(getPanelValue("番號:"));
-            console.log("番号: " + data.id);
+            const sourceId = getPanelValue("番號:");
+            const selectedId = sessionStorage.getItem(selectedIdKey);
+            if (!sourceId) {
+                report(statuses.ParseError, { detail: "javdb_missing_detail_id" });
+                return;
+            }
+            if (!matchId(sessionStorage.getItem("id"), sourceId) ||
+                (selectedId && !matchId(selectedId, sourceId))) {
+                report(statuses.InvalidData, { sourceId, detail: "javdb_detail_id_mismatch" });
+                return;
+            }
+            data.id = sourceId;
 
             // 标题：优先当前显示标题（中文），否则用原始标题（日文）
             const currentTitleEl = videoDetail.querySelector(
@@ -340,6 +303,7 @@
             });
             data.actress = [];
             data.actor = [];
+            data.unclassified_cast = [];
             if (castBlock) {
                 const valueEl = castBlock.querySelector(".value");
                 if (valueEl) {
@@ -348,14 +312,12 @@
                         const name = a.textContent.trim();
                         if (!name) continue;
                         const next = a.nextElementSibling;
-                        if (next && next.classList.contains("symbol")) {
-                            if (next.classList.contains("female")) {
-                                data.actress.push(name);
-                            } else if (next.classList.contains("male")) {
-                                data.actor.push(name);
-                            }
-                        } else {
+                        if (next?.matches(".symbol.female:not(.male)")) {
                             data.actress.push(name);
+                        } else if (next?.matches(".symbol.male:not(.female)")) {
+                            data.actor.push(name);
+                        } else {
+                            data.unclassified_cast.push(name);
                         }
                     }
                 }
@@ -376,21 +338,8 @@
             const imgElement = videoDetail.querySelector(".video-cover");
             data.cover = imgElement ? imgElement.src : "";
 
-            sessionStorage.setItem("darkeye_auto_parse", "false");
             clearJavdbCfDesktopNotifyDedupe();
-            console.log(data);
-            if (data) {
-                console.debug("发送数据");
-                chrome.runtime.sendMessage(
-                    attachMergeRequestId({
-                        command: "send_crawler_result",
-                        id: sessionStorage.getItem("id"),
-                        web: "javdb",
-                        result: true,
-                        data: data,
-                    })
-                );
-            }
+            report(statuses.Success, { sourceId, data });
         }
     }
 
@@ -401,12 +350,12 @@
                 console.log(
                     "DarkEye: 检测到自动任务（搜索页），继续 search_javdb..."
                 );
-                search_javdb();
+                runParser(search_javdb);
             }, 500);
         } else {
             setTimeout(() => {
                 console.log("DarkEye: 检测到自动跳转任务，开始解析...");
-                parse_data_javdb();
+                runParser(parse_data_javdb);
             }, 1000);
         }
     }

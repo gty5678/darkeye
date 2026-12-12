@@ -1,4 +1,5 @@
 (() => {
+  const { statuses, result } = WorkCapture;
   const runtime = (globalThis.browser || globalThis.chrome).runtime;
   const workPath = /^\/works\/(?:[^/:]+(?::|%3A))?([^/:]+)\/?$/i;
   const taskKey = "darkeye-avbase-cover-task";
@@ -145,21 +146,21 @@
     return "";
   }
 
-  function reportResult(requestId, data) {
+  function reportResult(task, status, fields) {
     sessionStorage.removeItem(taskKey);
-    console.log("DarkEye avbase:", data);
-    if (!requestId) return;
+    const captureResult = result(status, task.serial, fields);
+    if (!task.requestId) return;
     runtime.sendMessage({
       command: "send_crawler_result",
       web: "avbase",
-      merge_request_id: requestId,
-      data,
+      merge_request_id: task.requestId,
+      capture_result: captureResult,
     }).catch((error) => {
       console.warn("DarkEye: AVBase 无法将采集结果发到扩展后台", error);
     });
   }
 
-  async function captureWork(task) {
+  async function captureWork(task, sourceId) {
     // 对象内的顺序就是封面的优先级。
     const ids = {
       fanza_video_ids: [],
@@ -209,42 +210,75 @@
     if (coverUrlList.length === 0) {
       console.warn("DarkEye: AVBase 详情页未找到平台封面", location.pathname);
     }
-    reportResult(task.requestId, {
-      ...ids,
-      ...details,
-      jp_title: jpTitle,
-      actress_list: actressNames,
-      tag_list: tags,
-      cover_url_list: coverUrlList,
-      fanart_url_list: fanartUrls,
+    if (isCloudflareChallenge()) {
+      reportResult(task, statuses.AccessRequired, { sourceId });
+      return;
+    }
+    if (Date.now() >= task.deadline) {
+      reportResult(task, statuses.Timeout, { sourceId });
+      return;
+    }
+    if (!jpTitle && !Object.values(ids).some((entries) => entries.length)) {
+      reportResult(task, statuses.ParseError, { sourceId, detail: "avbase_missing_detail_dom" });
+      return;
+    }
+    reportResult(task, statuses.Success, {
+      sourceId,
+      data: {
+        ...ids,
+        ...details,
+        jp_title: jpTitle,
+        actress_list: actressNames,
+        tag_list: tags,
+        cover_url_list: coverUrlList,
+        fanart_url_list: fanartUrls,
+      },
     });
+  }
+
+  function readWorkId(pathname) {
+    const match = workPath.exec(pathname);
+    return match ? decodeURIComponent(match[1]) : "";
   }
 
   async function runTask(task) {
     if (!(await waitForVerification(task))) {
-      sessionStorage.removeItem(taskKey);
+      reportResult(task, isCloudflareChallenge() ? statuses.AccessRequired : statuses.Timeout);
       return;
     }
+    const expected = WorkCapture.normalizeId(task.serial);
     if (task.phase === "detail") {
-      await captureWork(task);
-      return;
-    }
-
-    const encodedSerial = encodeURIComponent(task.serial).toUpperCase();
-    const links = document.querySelectorAll('a[href^="/works/"]');
-    for (const link of links) {
-      const url = new URL(link.getAttribute("href"), location.origin);
-      // AVBase 作品路径既有 /works/品牌:番号，也有 /works/番号。
-      const match = workPath.exec(url.pathname);
-      if (url.origin === location.origin && match?.[1].toUpperCase() === encodedSerial) {
-        storeTask({ ...task, phase: "detail", pathname: url.pathname });
-        location.assign(url.href);
+      const sourceId = readWorkId(location.pathname);
+      if (WorkCapture.normalizeId(sourceId) !== expected) {
+        reportResult(task, statuses.InvalidData, { sourceId, detail: "avbase_detail_id_mismatch" });
         return;
       }
+      await captureWork(task, sourceId);
+      return;
     }
 
-    console.info("DarkEye: AVBase 未找到匹配作品", task.serial);
-    reportResult(task.requestId, {});
+    const entries = new Map();
+    for (const link of document.querySelectorAll('a[href^="/works/"]')) {
+      const url = new URL(link.getAttribute("href"), location.origin);
+      if (url.origin !== location.origin) continue;
+      const id = readWorkId(url.pathname);
+      if (id) entries.set(url.pathname, { id, url: url.href });
+    }
+    const matches = [...entries.values()].filter(({ id }) => WorkCapture.normalizeId(id) === expected);
+    if (matches.length > 1) {
+      reportResult(task, statuses.Ambiguous, { candidates: matches });
+      return;
+    }
+    if (matches.length === 1) {
+      const url = new URL(matches[0].url);
+      storeTask({ ...task, phase: "detail", pathname: url.pathname });
+      location.assign(url.href);
+      return;
+    }
+
+    const empty = /見つかりません|該当する.*(?:ありません|なし)|no (?:results|works)|(?:作品|検索結果)\s*[（(]?\s*0\s*件/i
+      .test(document.body?.textContent || "");
+    reportResult(task, entries.size || empty ? statuses.NotFound : statuses.ParseError);
   }
 
   let activeTask;
@@ -254,7 +288,7 @@
     storeTask(task);
     runTask(task).catch((error) => {
       console.warn("DarkEye: AVBase 采集失败", error);
-      reportResult(task.requestId, {});
+      reportResult(task, statuses.ParseError);
     });
   }
 
@@ -262,7 +296,7 @@
   if (savedTask) {
     try {
       const task = JSON.parse(savedTask);
-      if (task.pathname === location.pathname) startTask(task);
+      if (task.phase === "detail" || task.pathname === location.pathname) startTask(task);
     } catch (error) {
       sessionStorage.removeItem(taskKey);
       console.warn("DarkEye: AVBase 无法恢复采集任务", error);
@@ -272,10 +306,10 @@
   runtime.onMessage.addListener((message, _sender, sendResponse) => {
     if (message.command !== "avbase-dvdid") return;
 
-    const serial = String(message.serial || "").trim().toUpperCase();
-    if (!serial || !["/works", "/works/"].includes(location.pathname)) {
+    const serial = String(message.serial ?? "");
+    if (!serial.trim() || !["/works", "/works/"].includes(location.pathname)) {
       sendResponse({ accepted: false });
-      reportResult(message.mergeRequestId, {});
+      reportResult({ requestId: message.mergeRequestId, serial }, statuses.InvalidData);
       return;
     }
 

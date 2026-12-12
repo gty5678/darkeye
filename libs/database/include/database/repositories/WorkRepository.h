@@ -87,6 +87,9 @@ public:
     bool updateFanartImage(qint64 workId, const QString &expectedSerial, qint64 fanartId,
                            const QString &expectedUrl, const QString &expectedFile,
                            const QString &url, const QString &file, QString *errorMessage = nullptr);
+    bool supplementDetails(const Work &work, const QList<qint64> &actressIds,
+                           const QList<qint64> &actorIds, const QList<qint64> &tagIds,
+                           bool updateFanart, QString *errorMessage = nullptr);
     bool updateDetails(const Work &work, QString *errorMessage = nullptr,
                        bool preserveFanart = false);
     bool appendCoverSources(qint64 workId, const QString &expectedSerial, const QStringList &urls,

@@ -99,6 +99,9 @@ private slots:
     void encodesActressPathAndQuery();
     void exposesHttpDetailError();
     void restoresUnfinishedCrawlFromSettings();
+    void restoresCapturedTaskFromSqlite_data();
+    void restoresCapturedTaskFromSqlite();
+    void holdsLegacyTasksForReviewAndClearsThem();
     void keepsWorkFieldsAliveAfterSynchronousCompletion();
     void syncsActressBirthplace();
     void respectsActressAvatarLock_data();
@@ -173,6 +176,107 @@ void CollectorClientTest::keepsWorkFieldsAliveAfterSynchronousCompletion()
             });
     scheduler.enqueue({serial}, true, {field}, true);
     QTRY_VERIFY(received);
+}
+
+void CollectorClientTest::restoresCapturedTaskFromSqlite_data()
+{
+    QTest::addColumn<bool>("withGui");
+    QTest::addColumn<bool>("coverOnly");
+    QTest::newRow("background-write-failed") << false << false;
+    QTest::newRow("editor-fields") << true << false;
+    QTest::newRow("cover-write-failed") << false << true;
+}
+
+void CollectorClientTest::restoresCapturedTaskFromSqlite()
+{
+    using namespace darkeye;
+    QFETCH(bool, withGui);
+    QFETCH(bool, coverOnly);
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString path = directory.filePath(QStringLiteral("private.db"));
+    const QString serial = QStringLiteral("TEST-001");
+    const QSet<QString> fields{QStringLiteral("cover")};
+    const QJsonObject captured{{QStringLiteral("cover_url_list"),
+                                QJsonArray{QStringLiteral("https://example.test/cover.jpg")}}};
+    const QString endpoint = QStringLiteral("/api/v1/work");
+    {
+        SqliteConnection connection;
+        QVERIFY(connection.open(path, false));
+        FakeCollector server(json({{QStringLiteral("ok"), true}, {QStringLiteral("data"), captured}}));
+        CrawlerScheduler scheduler(server.url(endpoint), {}, nullptr, connection.database());
+        QVERIFY(scheduler.hasTaskStore());
+        QSignalSpy results(&scheduler, &CrawlerScheduler::workFetched);
+        auto *collector = scheduler.findChild<CollectorClient *>();
+        QVERIFY(collector);
+        server.beforeReply = [&] {
+            emit collector->requestFinished(999, CollectorRequestKind::Work, true,
+                                           {{QStringLiteral("ok"), true},
+                                            {QStringLiteral("data"), QJsonObject{{QStringLiteral("wrong"), true}}}},
+                                           {}, 200);
+            QVERIFY(results.isEmpty());
+        };
+        connect(&scheduler, &CrawlerScheduler::workFetched, &scheduler, [&](const QString &received) {
+            if (coverOnly)
+                scheduler.checkpointCover(received);
+            scheduler.complete(received, false);
+        });
+        scheduler.enqueue({serial}, withGui, fields, true);
+        QTRY_COMPARE(results.size(), 1);
+        QCOMPARE(results.first().at(1).toJsonObject(), captured);
+        QVERIFY(scheduler.activeTasks().isEmpty());
+    }
+    {
+        SqliteConnection connection;
+        QVERIFY(connection.open(path, false));
+        FakeCollector server(QByteArrayLiteral("{}"), 503);
+        CrawlerScheduler scheduler(server.url(endpoint), {}, nullptr, connection.database());
+        QVERIFY(scheduler.hasTaskStore());
+        QVERIFY(scheduler.isPaused());
+        QCOMPARE(scheduler.pendingSerials(), QStringList{serial});
+        QSignalSpy results(&scheduler, &CrawlerScheduler::workFetched);
+        QSignalSpy coverRetries(&scheduler, &CrawlerScheduler::coverRetryRequested);
+        scheduler.resume();
+        if (coverOnly)
+        {
+            QTRY_COMPARE(coverRetries.size(), 1);
+            QCOMPARE(coverRetries.first().at(1).toJsonObject(), captured);
+            QVERIFY(results.isEmpty());
+        }
+        else
+        {
+            QTRY_COMPARE(results.size(), 1);
+            QCOMPARE(results.first().at(1).toJsonObject(), captured);
+            QCOMPARE(results.first().at(2).value<QSet<QString>>(), fields);
+            QCOMPARE(results.first().at(3).toBool(), withGui);
+        }
+        QVERIFY(server.requestLine().isEmpty());
+        scheduler.complete(serial, true);
+        CrawlerScheduler reopened(server.url(endpoint), {}, nullptr, connection.database());
+        QVERIFY(reopened.pendingSerials().isEmpty());
+    }
+}
+
+void CollectorClientTest::holdsLegacyTasksForReviewAndClearsThem()
+{
+    using namespace darkeye;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    SqliteConnection connection;
+    QVERIFY(connection.open(directory.filePath(QStringLiteral("private.db")), false));
+    const QString serial = QStringLiteral("TEST-001");
+    CrawlerScheduler scheduler({}, {serial}, nullptr, connection.database());
+    QVERIFY(scheduler.hasTaskStore());
+    QVERIFY(scheduler.isPaused());
+    QCOMPARE(scheduler.queuedCount(), 0);
+    QCOMPARE(scheduler.pendingSerials().size(), 1);
+    QVERIFY(scheduler.pendingSerials().first().startsWith(serial));
+    scheduler.resume();
+    QCOMPARE(scheduler.queuedCount(), 0);
+    QVERIFY(!scheduler.canRetryIdleTasks());
+    scheduler.pause(true);
+    CrawlerScheduler restored({}, {}, nullptr, connection.database());
+    QVERIFY(restored.pendingSerials().isEmpty());
 }
 
 void CollectorClientTest::restoresUnfinishedCrawlFromSettings()

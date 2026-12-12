@@ -208,9 +208,7 @@ CrawlerPersistenceService::CrawlerPersistenceService(QString databasePath, QStri
                 const QString serial = m_activeSerial;
                 m_activeSerial.clear();
                 m_busy = false;
-                // Metadata has already been committed.  Python treats an exhausted cover
-                // sequence as a completed workflow rather than rolling it back.
-                emit finished(serial, true, errorMessage);
+                emit finished(serial, false, errorMessage);
             });
 }
 
@@ -300,6 +298,35 @@ void CrawlerPersistenceService::persistTranslatedPayload()
         emit finished(serial, true, {});
         return;
     }
+    downloadCover(serial, workId, std::move(coverUrls));
+}
+
+void CrawlerPersistenceService::persistCover(const QString &serial, const QJsonObject &payload)
+{
+    if (m_busy)
+        return;
+    QString error;
+    SqliteConnection connection;
+    std::optional<qint64> workId;
+    if (connection.open(m_databasePath, true, &error))
+        workId = WorkRepository(connection.database()).findIdBySerial(serial, &error);
+    if (!workId)
+    {
+        emit finished(serial, false, error.isEmpty() ? QStringLiteral("找不到待修复封面的作品") : error);
+        return;
+    }
+    QStringList urls = strings(payload, QStringLiteral("cover_url_list"));
+    if (urls.isEmpty())
+    {
+        emit finished(serial, false, QStringLiteral("缺少待修复的封面地址"));
+        return;
+    }
+    m_busy = true;
+    downloadCover(serial, *workId, std::move(urls));
+}
+
+void CrawlerPersistenceService::downloadCover(const QString &serial, qint64 workId, QStringList urls)
+{
     m_activeSerial = serial;
     m_activeWorkId = workId;
     auto selection = ImageFetchService::CoverSelection::FirstAvailable;
@@ -308,10 +335,10 @@ void CrawlerPersistenceService::persistTranslatedPayload()
         if (connection.open(m_databasePath, true))
             selection = ImageFetchService::coverSelection(connection.database(), serial);
     }
-    emit coverDownloadStarted(serial, coverUrls.size());
+    emit coverDownloadStarted(serial, urls.size());
     const QString destination = QDir(m_coverDirectory).filePath(serial.toUpper() + QStringLiteral(".jpg"));
     [[maybe_unused]] const auto requestId =
-        m_imageFetch->fetchCoverToJpeg(std::move(coverUrls), destination, selection);
+        m_imageFetch->fetchCoverToJpeg(std::move(urls), destination, selection);
 }
 
 namespace

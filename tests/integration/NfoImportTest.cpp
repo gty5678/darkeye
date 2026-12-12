@@ -53,6 +53,8 @@ private slots:
     void reusesMakerAlias();
     void mdczCastCreationAndFallback();
     void mdczFanartMigration();
+    void preflightAndImportModes();
+    void stalePlanAndRollback();
 };
 
 void NfoImportTest::exportProfiles_data()
@@ -348,5 +350,133 @@ void NfoImportTest::mdczFanartMigration()
     QVERIFY(QFileInfo::exists(QDir(paths.fanartDirectory()).filePath(QStringLiteral("MDCZ-40-fanart-1.jpg"))));
     QVERIFY(QFileInfo::exists(QDir(paths.fanartDirectory()).filePath(QStringLiteral("MDCZ-40-fanart-2.jpg"))));
 }
+void NfoImportTest::preflightAndImportModes()
+{
+    QTemporaryDir temp;
+    const settings::Paths paths(temp.path(), temp.filePath("data"));
+    SqliteConnection connection;
+    QString error;
+    QVERIFY(connection.open(temp.filePath("public.db"), false, &error));
+    QVERIFY2(SchemaManager::initializeEmptyDatabase(connection, DatabaseKind::Public, &error), qPrintable(error));
+    const auto database = connection.database();
+    WorkRepository works(database);
+    PersonRepository people(database);
+    const auto existingCast = people.create(PersonKind::Actress, "Local cast", "Local cast");
+    QVERIFY(existingCast);
+    const auto id = works.insertComplete({.serialNumber = "BATCH-1", .director = "----",
+        .chineseTitle = "Local translation", .japaneseTitle = "Local title"}, {*existingCast}, {}, {}, &error);
+    QVERIFY2(id, qPrintable(error));
+    QSqlQuery relation(database);
+    QVERIFY(relation.exec("UPDATE work_actress_relation SET job='Local role'"));
+    QVERIFY(relation.exec("SELECT work_actress_relation_id FROM work_actress_relation"));
+    QVERIFY(relation.next());
+    const auto relationId = relation.value(0).toLongLong();
+    relation.finish();
+
+    const QString existing = temp.filePath("existing.nfo");
+    const QString fresh = temp.filePath("new.nfo");
+    const QString invalid = temp.filePath("invalid.nfo");
+    const QString duplicate = temp.filePath("duplicate.nfo");
+    QVERIFY(writeFile(existing, "<movie><id>batch-1</id><title>NFO title</title><director>NFO director</director>"
+        "<plot>NFO plot</plot><studio>New studio</studio><actor><name>New cast</name></actor></movie>"));
+    QVERIFY(writeFile(fresh, "<movie><id>BATCH-2</id><title>New work</title></movie>"));
+    QVERIFY(writeFile(invalid, "<movie>"));
+    QVERIFY(writeFile(duplicate, "<movie><id>batch-2</id><title>Duplicate work</title></movie>"));
+
+    using nfo::ImportMode;
+    using nfo::Status;
+    const auto preview = nfo::preflight(database, {existing, fresh, invalid, duplicate}, false,
+                                        ImportMode::Preview, &error);
+    QVERIFY2(error.isEmpty(), qPrintable(error));
+    QCOMPARE(preview.size(), 4);
+    QCOMPARE(preview.at(0).status, Status::Conflict);
+    QCOMPARE(preview.at(1).status, Status::Conflict);
+    QCOMPARE(preview.at(2).status, Status::Invalid);
+    QCOMPARE(preview.at(3).status, Status::Conflict);
+    QVERIFY(preview.at(1).message.contains(duplicate));
+    for (const auto &entry : preview)
+        QVERIFY(!entry.actionable);
+    QVERIFY(!nfo::applyEntry(database, preview.at(0), false, ImportMode::Preview, paths, &error));
+    QVERIFY(!people.findByName(PersonKind::Actress, "New cast"));
+    QVERIFY(!ReferenceRepository(database).findByName(ReferenceKind::Maker, "New studio"));
+    QVERIFY(!works.findIdBySerial("BATCH-2"));
+    QCOMPARE(works.findById(*id)->director, QString("----"));
+
+    const auto add = nfo::preflight(database, {existing, fresh, fresh}, false, ImportMode::AddOnly, &error);
+    QVERIFY2(error.isEmpty(), qPrintable(error));
+    QCOMPARE(add.size(), 2);
+    QVERIFY(!add.at(0).actionable);
+    QVERIFY(add.at(1).actionable);
+    QVERIFY2(nfo::applyEntry(database, add.at(1), false, ImportMode::AddOnly, paths, &error), qPrintable(error));
+
+    const auto fill = nfo::preflight(database, {existing}, false, ImportMode::FillMissing, &error);
+    QVERIFY2(error.isEmpty(), qPrintable(error));
+    QVERIFY2(nfo::applyEntry(database, fill.first(), false, ImportMode::FillMissing, paths, &error), qPrintable(error));
+    auto details = works.findDetailsById(*id);
+    QVERIFY(details);
+    QCOMPARE(details->work.japaneseTitle, QString("Local title"));
+    QCOMPARE(details->work.director, QString("NFO director"));
+    QCOMPARE(details->work.japaneseStory, QString("NFO plot"));
+    QCOMPARE(details->makerName, QString("New studio"));
+    QCOMPARE(details->actresses.size(), 1);
+
+    const auto merge = nfo::preflight(database, {existing}, false, ImportMode::Merge, &error);
+    QVERIFY2(error.isEmpty(), qPrintable(error));
+    QVERIFY2(nfo::applyEntry(database, merge.first(), false, ImportMode::Merge, paths, &error), qPrintable(error));
+    details = works.findDetailsById(*id);
+    QVERIFY(details);
+    QCOMPARE(details->work.japaneseTitle, QString("NFO title"));
+    QCOMPARE(details->work.chineseTitle, QString("Local translation"));
+    QCOMPARE(details->actresses.size(), 2);
+    QVERIFY(relation.exec("SELECT work_actress_relation_id, job FROM work_actress_relation WHERE job IS NOT NULL"));
+    QVERIFY(relation.next());
+    QCOMPARE(relation.value(0).toLongLong(), relationId);
+    QCOMPARE(relation.value(1).toString(), QString("Local role"));
+    relation.finish();
+    const auto repeated = nfo::preflight(database, {existing}, false, ImportMode::Merge, &error);
+    QVERIFY2(error.isEmpty(), qPrintable(error));
+    QVERIFY(!repeated.first().actionable);
+}
+
+void NfoImportTest::stalePlanAndRollback()
+{
+    QTemporaryDir temp;
+    const settings::Paths paths(temp.path(), temp.filePath("data"));
+    SqliteConnection connection;
+    QString error;
+    QVERIFY(connection.open(temp.filePath("public.db"), false, &error));
+    QVERIFY2(SchemaManager::initializeEmptyDatabase(connection, DatabaseKind::Public, &error), qPrintable(error));
+    const auto database = connection.database();
+    const QString nfoPath = temp.filePath("new.nfo");
+    const QString cover = temp.filePath("sample.jpg");
+    QVERIFY(image(cover));
+    QVERIFY(writeFile(nfoPath, QString("<movie><id>ROLL-1</id><studio>New studio</studio><thumb>%1</thumb>"
+        "<actor><name>New cast</name></actor></movie>").arg(cover).toUtf8()));
+    const auto mode = nfo::ImportMode::FillMissing;
+    const auto plan = nfo::preflight(database, {nfoPath}, false, mode, &error);
+    QVERIFY2(error.isEmpty(), qPrintable(error));
+    QVERIFY(plan.first().actionable);
+    QVERIFY(QDir(paths.workCoverDirectory()).entryList(QDir::Files).isEmpty());
+
+    QSqlQuery query(database);
+    QVERIFY(query.exec("CREATE TRIGGER reject_import BEFORE INSERT ON work "
+                       "BEGIN SELECT RAISE(ABORT, 'test failure'); END"));
+    QVERIFY(!nfo::applyEntry(database, plan.first(), false, mode, paths, &error));
+    QVERIFY(!ReferenceRepository(database).findByName(ReferenceKind::Maker, "New studio"));
+    QVERIFY(!PersonRepository(database).findByName(PersonKind::Actress, "New cast"));
+    QVERIFY(QDir(paths.workCoverDirectory()).entryList(QDir::Files).isEmpty());
+    QVERIFY(query.exec("DROP TRIGGER reject_import"));
+
+    WorkRepository works(database);
+    const auto id = works.insertComplete({.serialNumber = "ROLL-1", .japaneseTitle = "Concurrent title"},
+                                         {}, {}, {});
+    QVERIFY(id);
+    QVERIFY(!nfo::applyEntry(database, plan.first(), false, mode, paths, &error));
+    const auto work = works.findById(*id);
+    QVERIFY(work);
+    QVERIFY(!work->makerId);
+    QVERIFY(work->imageUrl.isEmpty());
+}
+
 DARKEYE_TEST_MAIN(NfoImportTest, QCoreApplication)
 #include "NfoImportTest.moc"

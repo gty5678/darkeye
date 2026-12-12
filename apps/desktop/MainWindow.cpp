@@ -351,32 +351,70 @@ MainWindow::MainWindow(ThemeService &themeService,
                                                              this);
     CrawlerSettings crawlerSettings = settings::crawler();
     m_crawlerScheduler = std::make_unique<CrawlerScheduler>(
-        crawlerSettings.workApiBaseUrl, crawlerSettings.unfinishedSerials, this);
+        crawlerSettings.workApiBaseUrl, crawlerSettings.unfinishedSerials, this, m_privateDatabase);
+    if (m_crawlerScheduler->hasTaskStore() && !crawlerSettings.unfinishedSerials.isEmpty())
+    {
+        crawlerSettings.unfinishedSerials.clear();
+        settings::saveCrawler(crawlerSettings);
+    }
     m_crawlerPersistence = std::make_unique<CrawlerPersistenceService>(
         m_publicDatabase.databaseName(), m_paths.workCoverDirectory(),
         crawlerSettings.coverFetchApiUrl, this);
     m_backgroundActressSync = std::make_unique<ActressSyncService>(
         m_publicDatabase, crawlerSettings.actressApiBaseUrl, m_paths.actressImageDirectory(),
         crawlerSettings.coverFetchApiUrl, this);
-    connect(m_crawlerScheduler.get(), &CrawlerScheduler::unfinishedSerialsChanged, this,
-            [](const QStringList &serials)
+    connect(m_crawlerScheduler.get(), &CrawlerScheduler::taskStoreFailed, this,
+            [this](const QString &message)
             {
-                CrawlerSettings updated = settings::crawler();
-                updated.unfinishedSerials = serials;
-                settings::saveCrawler(updated);
+                Toast::showError(this, QStringLiteral("无法保存采集队列：%1").arg(message), &m_themeService);
             });
+    connect(m_crawlerScheduler.get(), &CrawlerScheduler::workFailed, this,
+            [this](const QString &serial, const QString &message)
+            {
+                Toast::showWarning(this, QStringLiteral("%1 采集失败：%2").arg(serial, message),
+                                   &m_themeService);
+            });
+    connect(m_crawlerScheduler.get(), &CrawlerScheduler::coverRetryRequested,
+            m_crawlerPersistence.get(), &CrawlerPersistenceService::persistCover);
+    connect(m_crawlerPersistence.get(), &CrawlerPersistenceService::coverDownloadStarted,
+            m_crawlerScheduler.get(), &CrawlerScheduler::checkpointCover);
     connect(m_crawlerScheduler.get(), &CrawlerScheduler::workFetched, this,
             [this](const QString &serial, const QJsonObject &payload,
                    const QSet<QString> &fields, bool withGui)
             {
                 if (!withGui)
+                {
                     m_crawlerPersistence->persist(serial, payload, fields);
+                    return;
+                }
+                AddWorkTabPage3 *matchingEditor = nullptr;
+                for (const auto &page : std::as_const(m_routePages))
+                {
+                    auto *editor = qobject_cast<AddWorkTabPage3 *>(page.data());
+                    if (!editor || editor->currentSerialNumber() != serial)
+                        continue;
+                    matchingEditor = editor;
+                    if (editor->isVisible())
+                        break;
+                }
+                if (matchingEditor)
+                {
+                    matchingEditor->applyCrawledData(serial, payload, fields);
+                    return;
+                }
+                m_crawlerScheduler->complete(serial, false);
+                Toast::showWarning(this, QStringLiteral("请打开 %1 的编辑页后重试采集结果").arg(serial),
+                                   &m_themeService);
             });
     connect(m_crawlerPersistence.get(), &CrawlerPersistenceService::finished, this,
             [this](const QString &serial, bool succeeded, const QString &errorMessage)
             {
-                if (!succeeded && !errorMessage.isEmpty())
-                    qWarning() << "Crawler persistence failed" << serial << errorMessage;
+                if (!succeeded && errorMessage.contains(QStringLiteral("UNIQUE constraint failed"),
+                                                         Qt::CaseInsensitive))
+                    m_crawlerScheduler->requireReview(serial, QStringLiteral("数据冲突，请确认后重新提交"));
+                if (!succeeded)
+                    Toast::showWarning(this, QStringLiteral("%1 入库或封面保存失败：%2").arg(serial, errorMessage),
+                                       &m_themeService);
                 m_crawlerScheduler->complete(serial, succeeded);
             });
     connect(m_crawlerPersistence.get(), &CrawlerPersistenceService::workPersisted, this,

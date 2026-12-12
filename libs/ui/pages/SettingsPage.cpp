@@ -43,6 +43,8 @@
 #include <QDesktopServices>
 #include <QDir>
 #include <QDirIterator>
+#include <QDialog>
+#include <QDialogButtonBox>
 #include <QFile>
 #include <QFileDialog>
 #include <QFormLayout>
@@ -57,6 +59,8 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QListView>
+#include <QStringListModel>
 #include <QMessageBox>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
@@ -416,11 +420,11 @@ void NfoSettingsPage::lazyLoad()
     };
     addButton(QCoreApplication::translate("Darkeye", "选择作品导出 NFO"), QCoreApplication::translate("Darkeye", "按番号或标题选择多部作品并导出到文件夹。"),
               [this] { nfo::chooseWorksToExport(this, m_publicDatabase, m_paths); });
-    addButton(QCoreApplication::translate("Darkeye", "从视频路径扫描并导入 Jvedio NFO"), QCoreApplication::translate("Darkeye", "递归查找 .nfo；已存在番号会跳过。"), [this] { importFolder(false, true); });
+    addButton(QCoreApplication::translate("Darkeye", "从视频路径扫描并导入 Jvedio NFO"), QCoreApplication::translate("Darkeye", "递归查找 .nfo 并预检。"), [this] { importFolder(false, true); });
     addButton(QCoreApplication::translate("Darkeye", "从文件夹导入 Jvedio NFO"), QCoreApplication::translate("Darkeye", "选择任意文件夹后递归导入其中的 .nfo。"), [this] { importFolder(false, false); });
     addButton(QCoreApplication::translate("Darkeye", "从 Jvedio NFO 导入作品"), QCoreApplication::translate("Darkeye", "选择一个 Jvedio/Kodi 风格的 .nfo 文件。"), [this] { importFile(false); });
     layout->addWidget(new DesignLabel(QCoreApplication::translate("Darkeye", "以下为 MDCZ 风格 NFO 独立导入入口。"), this));
-    addButton(QCoreApplication::translate("Darkeye", "从视频路径扫描并导入 MDCZ NFO"), QCoreApplication::translate("Darkeye", "递归查找 .nfo；已存在番号会跳过。"), [this] { importFolder(true, true); });
+    addButton(QCoreApplication::translate("Darkeye", "从视频路径扫描并导入 MDCZ NFO"), QCoreApplication::translate("Darkeye", "递归查找 .nfo 并预检。"), [this] { importFolder(true, true); });
     addButton(QCoreApplication::translate("Darkeye", "从文件夹导入 MDCZ NFO"), QCoreApplication::translate("Darkeye", "选择任意文件夹后递归导入其中的 .nfo。"), [this] { importFolder(true, false); });
     addButton(QCoreApplication::translate("Darkeye", "从 MDCZ NFO 导入作品"), QCoreApplication::translate("Darkeye", "选择一个 MDCZ 风格的 .nfo 文件。"), [this] { importFile(true); });
     layout->addStretch();
@@ -430,58 +434,265 @@ void NfoSettingsPage::importFile(bool mdcz)
 {
     const QString path = QFileDialog::getOpenFileName(this, QCoreApplication::translate("Darkeye", "选择 NFO 文件"), {}, QCoreApplication::translate("Darkeye", "NFO 文件 (*.nfo);;所有文件 (*.*)"));
     if (path.isEmpty()) return;
-    QString message;
-    if (nfo::importNfo(m_publicDatabase, path, mdcz, m_paths, &message)) {
-        emit referencesChanged(ReferenceKind::Maker); emit referencesChanged(ReferenceKind::Label);
-        emit referencesChanged(ReferenceKind::Series); emit tagsChanged(); emit actressesChanged();
-        emit actorsChanged(); emit worksChanged(); QMessageBox::information(this, QCoreApplication::translate("Darkeye", "导入成功"), message);
-    }
-    else QMessageBox::warning(this, QCoreApplication::translate("Darkeye", "未导入"), message);
+    preflightImport({path}, {}, mdcz);
 }
 
 void NfoSettingsPage::importFolder(bool mdcz, bool useVideoPaths)
 {
     QStringList roots;
-    if (useVideoPaths) roots = settings::app().videoPaths;
-    else {
-        const QString root = QFileDialog::getExistingDirectory(this, QCoreApplication::translate("Darkeye", "选择包含 NFO 的文件夹"));
-        if (!root.isEmpty()) roots.append(root);
+    if (useVideoPaths) {
+        roots = settings::app().videoPaths;
+        if (roots.isEmpty()) {
+            QMessageBox::information(this, tr("NFO 导入"), tr("请先配置至少一个有效的视频文件夹路径。"));
+            return;
+        }
+    } else {
+        const QString root = QFileDialog::getExistingDirectory(this, tr("选择包含 NFO 的文件夹"));
+        if (root.isEmpty())
+            return;
+        roots.append(root);
     }
-    if (roots.isEmpty()) { QMessageBox::information(this, QCoreApplication::translate("Darkeye", "提示"), QCoreApplication::translate("Darkeye", "请先配置至少一个有效的视频文件夹路径。")); return; }
-    QStringList files;
-    for (const QString &root : roots) {
-        QDirIterator it(root, {QStringLiteral("*.nfo"), QStringLiteral("*.NFO")}, QDir::Files, QDirIterator::Subdirectories);
-        while (it.hasNext()) files.append(it.next());
+    preflightImport({}, roots, mdcz);
+}
+
+namespace
+{
+QString nfoStatusLabel(nfo::Status status)
+{
+    switch (status) {
+    case nfo::Status::New: return NfoSettingsPage::tr("新增");
+    case nfo::Status::Existing: return NfoSettingsPage::tr("已存在");
+    case nfo::Status::Conflict: return NfoSettingsPage::tr("冲突");
+    case nfo::Status::Invalid: return NfoSettingsPage::tr("无效");
     }
-    files.removeDuplicates();
-    if (files.isEmpty()) { QMessageBox::information(this, QCoreApplication::translate("Darkeye", "提示"), QCoreApplication::translate("Darkeye", "未发现 .nfo 文件。")); return; }
-    if (m_batchImportRunning) return;
+    return {};
+}
+
+bool confirmNfoImport(QWidget *parent, const QList<nfo::ImportEntry> &entries, nfo::ImportMode mode)
+{
+    using nfo::Status;
+    QDialog dialog(parent);
+    dialog.setWindowTitle(NfoSettingsPage::tr("NFO 导入预检"));
+    dialog.resize(800, 550);
+    auto *layout = new QVBoxLayout(&dialog);
+    QMap<Status, qsizetype> counts;
+    qsizetype added = 0, updated = 0;
+    QStringList rows;
+    for (const auto &entry : entries) {
+        ++counts[entry.status];
+        if (entry.actionable) {
+            if (entry.workId) ++updated;
+            else ++added;
+        }
+        const QString name = entry.parsed ? entry.parsed->serial : QFileInfo(entry.path).fileName();
+        rows.append(QStringLiteral("%1  ·  %2  ·  %3")
+            .arg(nfoStatusLabel(entry.status), name, QFileInfo(entry.path).fileName()));
+    }
+    layout->addWidget(new QLabel(NfoSettingsPage::tr(
+        "%1 个 NFO 文件    新增作品 %2    已存在作品 %3    数据冲突 %4    无效文件 %5")
+        .arg(entries.size()).arg(counts[Status::New]).arg(counts[Status::Existing])
+        .arg(counts[Status::Conflict]).arg(counts[Status::Invalid]), &dialog));
+    if (mode != nfo::ImportMode::Preview) {
+        layout->addWidget(new QLabel(NfoSettingsPage::tr("预计新增 %1 部，更新 %2 部，跳过 %3 个文件")
+            .arg(added).arg(updated).arg(entries.size() - added - updated), &dialog));
+    }
+    auto *filter = new QComboBox(&dialog);
+    filter->addItem(NfoSettingsPage::tr("全部文件"));
+    for (const auto status : {Status::New, Status::Existing, Status::Conflict, Status::Invalid})
+        filter->addItem(nfoStatusLabel(status), static_cast<int>(status));
+    layout->addWidget(filter);
+
+    QList<qsizetype> visibleRows;
+    auto *list = new QListView(&dialog);
+    list->setUniformItemSizes(true);
+    auto *model = new QStringListModel(list);
+    list->setModel(model);
+    layout->addWidget(list, 1);
+    auto *details = new QPlainTextEdit(&dialog);
+    details->setReadOnly(true);
+    layout->addWidget(details, 2);
+    QObject::connect(list->selectionModel(), &QItemSelectionModel::currentChanged, &dialog,
+                     [&, details](const QModelIndex &index) {
+        if (!index.isValid())
+            return;
+        const auto &entry = entries.at(visibleRows.at(index.row()));
+        QStringList lines{entry.path};
+        if (!entry.message.isEmpty())
+            lines.append(entry.message);
+        if (entry.differences.isEmpty() && entry.message.isEmpty())
+            lines.append(NfoSettingsPage::tr("未发现字段差异。"));
+        for (const auto &change : entry.differences) {
+            const QString action = mode == nfo::ImportMode::Preview
+                ? (change.conflict ? NfoSettingsPage::tr("值冲突") : NfoSettingsPage::tr("有差异"))
+                : (change.apply ? (change.conflict ? NfoSettingsPage::tr("替换") : NfoSettingsPage::tr("写入"))
+                                : NfoSettingsPage::tr("保留本地"));
+            lines.append(NfoSettingsPage::tr("%1  ·  %2\n本地：%3\nNFO：%4")
+                .arg(nfo::fieldLabel(change.field), action,
+                     change.local.isEmpty() ? NfoSettingsPage::tr("空") : change.local, change.incoming));
+        }
+        details->setPlainText(lines.join(QStringLiteral("\n\n")));
+    });
+    const auto refresh = [&, list, model, filter, details] {
+        QStringList filtered;
+        visibleRows.clear();
+        const auto status = static_cast<Status>(filter->currentData().toInt());
+        for (qsizetype i = 0; i < entries.size(); ++i) {
+            if (filter->currentIndex() == 0 || entries.at(i).status == status) {
+                filtered.append(rows.at(i));
+                visibleRows.append(i);
+            }
+        }
+        details->clear();
+        model->setStringList(filtered);
+        if (!filtered.isEmpty())
+            list->setCurrentIndex(model->index(0, 0));
+    };
+    QObject::connect(filter, &QComboBox::currentIndexChanged, &dialog, refresh);
+    refresh();
+    const bool canWrite = added + updated > 0;
+    auto *buttons = new QDialogButtonBox(canWrite ? QDialogButtonBox::Cancel : QDialogButtonBox::Close, &dialog);
+    if (canWrite) {
+        auto *apply = buttons->addButton(NfoSettingsPage::tr("确认导入"), QDialogButtonBox::AcceptRole);
+        apply->setAutoDefault(false);
+        buttons->button(QDialogButtonBox::Cancel)->setDefault(true);
+    }
+    QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    layout->addWidget(buttons);
+    return dialog.exec() == QDialog::Accepted && canWrite;
+}
+} // namespace
+
+void NfoSettingsPage::preflightImport(const QStringList &files, const QStringList &roots, bool mdcz)
+{
+    if (m_batchImportRunning)
+        return;
+    const QStringList modes{tr("仅新增"), tr("补充缺失"), tr("合并数据"), tr("预览差异")};
+    bool accepted = false;
+    const QString choice = QInputDialog::getItem(this, tr("NFO 导入模式"),
+        tr("补充缺失保留已有值。合并数据使用 NFO 的非空文本、时长和厂商、发行商、系列，并追加演职员、标签和剧照。"),
+        modes, 0, false, &accepted);
+    if (!accepted)
+        return;
+    const auto mode = QList{nfo::ImportMode::AddOnly, nfo::ImportMode::FillMissing,
+                            nfo::ImportMode::Merge, nfo::ImportMode::Preview}.at(modes.indexOf(choice));
     m_batchImportRunning = true;
-    auto *progress = new QProgressDialog(QCoreApplication::translate("Darkeye", "准备导入…"), QCoreApplication::translate("Darkeye", "取消"), 0, files.size(), this);
-    progress->setWindowTitle(mdcz ? QCoreApplication::translate("Darkeye", "批量导入 MDCZ NFO") : QCoreApplication::translate("Darkeye", "批量导入 NFO"));
-    progress->setWindowModality(Qt::WindowModal); progress->setAutoClose(false); progress->show();
+    auto *progress = new QProgressDialog(tr("正在扫描并预检 NFO…"), tr("取消"), 0, 0, this);
+    progress->setWindowModality(Qt::WindowModal);
+    progress->show();
     const auto cancelled = std::make_shared<std::atomic_bool>(false);
     connect(progress, &QProgressDialog::canceled, this, [cancelled] { cancelled->store(true); });
-    const QString databasePath = m_publicDatabase.databaseName(); const settings::Paths paths = m_paths;
-    QPointer<NfoSettingsPage> page(this); QPointer<QProgressDialog> guardedProgress(progress);
-    QThreadPool::globalInstance()->start([files, mdcz, cancelled, databasePath, paths, page, guardedProgress] {
-        SqliteConnection connection; QString openError;
-        int imported = 0, skipped = 0, failed = 0; QStringList errors; bool stopped = false;
-        if (!connection.open(databasePath, false, &openError)) { failed = files.size(); errors.append(openError); }
-        else for (qsizetype i = 0; i < files.size(); ++i) {
-            if (cancelled->load()) { stopped = true; break; }
-            const QString file = files.at(i);
-            QMetaObject::invokeMethod(qApp, [guardedProgress, i, total = files.size(), file] { if (guardedProgress) { guardedProgress->setValue(i); guardedProgress->setLabelText(QCoreApplication::translate("Darkeye", "正在导入 (%1/%2)：%3").arg(i + 1).arg(total).arg(QFileInfo(file).fileName())); } }, Qt::QueuedConnection);
-            QString message;
-            bool alreadyInLibrary = false;
-            if (nfo::importNfo(connection.database(), file, mdcz, paths, &message, &alreadyInLibrary)) ++imported;
-            else if (alreadyInLibrary) ++skipped;
-            else { ++failed; if (errors.size() < 8) errors.append(QFileInfo(file).fileName() + QStringLiteral(": ") + message); }
+    connect(progress, &QObject::destroyed, qApp, [cancelled] { cancelled->store(true); });
+
+    const QString databasePath = m_publicDatabase.databaseName();
+    const settings::Paths paths = m_paths;
+    const QPointer<NfoSettingsPage> page(this);
+    QThreadPool::globalInstance()->start([=, scanProgress = QPointer(progress)] {
+        QStringList found = files;
+        for (const auto &root : roots) {
+            QDirIterator it(root, QDir::Files, QDirIterator::Subdirectories);
+            while (!cancelled->load() && it.hasNext()) {
+                const QString path = it.next();
+                if (path.endsWith(QStringLiteral(".nfo"), Qt::CaseInsensitive))
+                    found.append(path);
+            }
         }
-        QMetaObject::invokeMethod(qApp, [page, guardedProgress, imported, skipped, failed, errors, stopped, total = files.size()] {
-            if (guardedProgress) guardedProgress->deleteLater(); if (!page) return; page->m_batchImportRunning = false;
-            if (imported) { emit page->referencesChanged(ReferenceKind::Maker); emit page->referencesChanged(ReferenceKind::Label); emit page->referencesChanged(ReferenceKind::Series); emit page->tagsChanged(); emit page->actressesChanged(); emit page->actorsChanged(); emit page->worksChanged(); }
-            QString result = QCoreApplication::translate("Darkeye", "共扫描 %1 个 NFO。\n新导入：%2\n跳过（番号已存在）：%3\n失败：%4").arg(total).arg(imported).arg(skipped).arg(failed); if (stopped) result.prepend(QCoreApplication::translate("Darkeye", "已取消，以下为已处理部分的结果。\n")); if (!errors.isEmpty()) result += QStringLiteral("\n\n") + errors.join(QLatin1Char('\n')); QMessageBox::information(page, QCoreApplication::translate("Darkeye", "批量导入完成"), result);
+        found.sort();
+        found.removeDuplicates();
+
+        QString error;
+        QList<nfo::ImportEntry> entries;
+        SqliteConnection connection;
+        if (!cancelled->load() && !found.isEmpty() && connection.open(databasePath, true, &error)) {
+            entries = nfo::preflight(connection.database(), found, mdcz, mode, &error,
+                [cancelled] { return cancelled->load(); });
+        }
+        QMetaObject::invokeMethod(qApp, [=, entries = std::move(entries)] {
+            const bool stopped = cancelled->load();
+            if (scanProgress) {
+                scanProgress->hide();
+                scanProgress->deleteLater();
+            }
+            if (!page)
+                return;
+            if (stopped || !error.isEmpty() || entries.isEmpty()
+                || !confirmNfoImport(page, entries, mode)) {
+                page->m_batchImportRunning = false;
+                if (!stopped && !error.isEmpty())
+                    QMessageBox::warning(page, tr("NFO 预检失败"), error);
+                else if (!stopped && entries.isEmpty())
+                    QMessageBox::information(page, tr("NFO 导入"), tr("未发现 .nfo 文件。"));
+                return;
+            }
+
+            const qsizetype total = std::count_if(entries.cbegin(), entries.cend(),
+                [](const auto &entry) { return entry.actionable; });
+            auto *writing = new QProgressDialog(tr("正在导入 NFO…"), tr("取消"), 0, total, page);
+            writing->setWindowModality(Qt::WindowModal);
+            writing->setAutoClose(false);
+            writing->setAutoReset(false);
+            writing->show();
+            const auto stop = std::make_shared<std::atomic_bool>(false);
+            connect(writing, &QProgressDialog::canceled, page, [stop] { stop->store(true); });
+            connect(writing, &QObject::destroyed, qApp, [stop] { stop->store(true); });
+            QThreadPool::globalInstance()->start([=, writeProgress = QPointer(writing)] {
+                SqliteConnection writer;
+                qsizetype added = 0, updated = 0, failed = 0;
+                QStringList errors;
+                QString message;
+                if (!writer.open(databasePath, false, &message)) {
+                    failed = total;
+                    errors.append(message);
+                } else {
+                    for (const auto &entry : entries) {
+                        if (stop->load())
+                            break;
+                        if (!entry.actionable)
+                            continue;
+                        if (nfo::applyEntry(writer.database(), entry, mdcz, mode, paths, &message)) {
+                            if (entry.workId) ++updated;
+                            else ++added;
+                            if (!message.isEmpty() && errors.size() < 8)
+                                errors.append(entry.parsed->serial + QStringLiteral(" · ") + message);
+                        } else {
+                            ++failed;
+                            if (errors.size() < 8)
+                                errors.append(entry.parsed->serial + QStringLiteral(" · ") + message);
+                        }
+                        const qsizetype done = added + updated + failed;
+                        if (done % 8 == 0 || done == total) {
+                            QMetaObject::invokeMethod(qApp, [writeProgress, done] {
+                                if (writeProgress)
+                                    writeProgress->setValue(done);
+                            }, Qt::QueuedConnection);
+                        }
+                    }
+                }
+                QMetaObject::invokeMethod(qApp, [=, scanned = entries.size()] {
+                    if (writeProgress) {
+                        writeProgress->hide();
+                        writeProgress->deleteLater();
+                    }
+                    if (!page)
+                        return;
+                    page->m_batchImportRunning = false;
+                    if (added + updated > 0) {
+                        emit page->referencesChanged(ReferenceKind::Maker);
+                        emit page->referencesChanged(ReferenceKind::Label);
+                        emit page->referencesChanged(ReferenceKind::Series);
+                        emit page->tagsChanged();
+                        emit page->actressesChanged();
+                        emit page->actorsChanged();
+                        emit page->worksChanged();
+                    }
+                    QString result = tr("扫描 %1 个 NFO\n新增 %2 部\n更新 %3 部\n预检跳过 %4 个\n失败 %5 个\n未处理 %6 个")
+                        .arg(scanned).arg(added).arg(updated).arg(scanned - total).arg(failed)
+                        .arg(total - added - updated - failed);
+                    if (!errors.isEmpty())
+                        result += QStringLiteral("\n\n") + errors.join(u'\n');
+                    QMessageBox::information(page, tr("NFO 导入结果"), result);
+                }, Qt::QueuedConnection);
+            });
         }, Qt::QueuedConnection);
     });
 }

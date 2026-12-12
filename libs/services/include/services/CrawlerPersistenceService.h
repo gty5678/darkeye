@@ -38,6 +38,8 @@ public:
     void persist(const QString &serialNumber, const QJsonObject &payload,
                  const QSet<QString> &selectedFields);
 
+    void persistCover(const QString &serialNumber, const QJsonObject &payload);
+
     [[nodiscard]] static QList<qint64> resolveCrawledTags(
         ReferenceRepository &references, const QJsonObject &payload, QString &errorMessage,
         bool *createdTags = nullptr);
@@ -61,6 +63,7 @@ private:
                                        QString &errorMessage, QList<qint64> &createdActressIds);
     void translateNextField();
     void persistTranslatedPayload();
+    void downloadCover(const QString &serial, qint64 workId, QStringList urls);
 
     QString m_databasePath;
     QString m_coverDirectory;

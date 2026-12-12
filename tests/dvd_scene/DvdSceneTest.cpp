@@ -9,6 +9,7 @@
 #include <QFile>
 #include <QGraphicsOpacityEffect>
 #include <QLabel>
+#include <QPainter>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
@@ -29,6 +30,19 @@ QList<DvdItemViewModel> sampleItems(int count,const QString &cover={})
         items.push_back({QString("dvd-%1").arg(i),cover,QString("DVD %1").arg(i),i,false});
     return items;
 }
+QImage printedAtlas()
+{
+    QImage atlas(1200,800,QImage::Format_RGBA8888);
+    atlas.fill(QColor("#102534"));
+    QPainter painter(&atlas);
+    painter.fillRect(0,545,1200,94,QColor("#197879"));
+    painter.fillRect(0,535,1200,5,QColor("#ffbd6e"));
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(QColor("#ffbd6e"));
+    painter.drawEllipse(QPoint(880,345),125,125);
+    painter.end();
+    return atlas;
+}
 std::shared_ptr<const ModelAsset> model()
 {
     GltfLoader loader;
@@ -40,6 +54,158 @@ std::shared_ptr<const ModelAsset> model()
 class DvdSceneTest final:public QObject {
     Q_OBJECT
 private slots:
+    void clearSleeveTracksCoverAcrossLods()
+    {
+        GltfLoader loader;
+        const auto loaded=loadDvdModel(loader);
+        QVERIFY2(loaded,qPrintable(loaded.error));
+        Scene scene;
+        DvdCaseFactory factory(loaded.asset);
+        auto box=factory.create(scene,sampleItems(1).first(),0,{});
+        QCOMPARE(box.primitives.size(),4u);
+        QCOMPARE(box.coverPrimitives.size(),1u);
+        std::map<QString,MaterialHandle> exterior;
+        for(const auto id:box.primitives) {
+            const auto mat=scene.node(id)->material;
+            exterior.emplace(mat->name,mat);
+        }
+        QVERIFY(exterior.contains("trans") && exterior.contains("Clear sleeve") && exterior.contains("Heat weld"));
+        const auto shelf=scene.node(box.coverPrimitives.front())->material;
+        QCOMPARE(shelf->alphaMode,Material::AlphaMode::Opaque);
+        QVERIFY(shelf->clearcoat>0 && shelf->clearcoatRoughness<0.2f);
+        QVERIFY(shelf->clearcoatWrinkleHeight>0);
+        factory.setDetailed(scene,box,true);
+        QCOMPARE(box.coverPrimitives.size(),3u);
+        for(const auto id:box.coverPrimitives) {
+            const auto surface=scene.node(id)->material;
+            QCOMPARE(surface->clearcoat,shelf->clearcoat);
+            QCOMPARE(surface->clearcoatRoughness,shelf->clearcoatRoughness);
+            QCOMPARE(surface->clearcoatWrinkleHeight,shelf->clearcoatWrinkleHeight);
+        }
+        int sleeves=0, seams=0, liners=0;
+        for(const auto id:box.primitives) {
+            const auto mat=scene.node(id)->material;
+            if(mat->name!="cover" && exterior.contains(mat->name))
+                QCOMPARE(mat,exterior.at(mat->name));
+            if(mat->name=="Tray liner") {
+                ++liners;
+                const auto shell=exterior.at("trans");
+                QCOMPARE(mat->roughness,shell->roughness);
+                QCOMPARE(mat->clearcoat,shell->clearcoat);
+                QCOMPARE(mat->clearcoatRoughness,shell->clearcoatRoughness);
+                QCOMPARE(mat->diffuseFill,shell->diffuseFill);
+                QVERIFY(mat->baseColorTexture);
+            } else if(mat->name=="Clear sleeve") {
+                ++sleeves;
+                QCOMPARE(mat->alphaMode,Material::AlphaMode::Blend);
+                QVERIFY(mat->baseColor.w()>0 && mat->baseColor.w()<0.03f);
+            } else if(mat->name=="Heat weld") {
+                ++seams;
+                QVERIFY(mat->baseColor.w()>0.03f && mat->baseColor.w()<0.2f);
+            }
+        }
+        QCOMPARE(sleeves,3);
+        QCOMPARE(seams,3);
+        QCOMPARE(liners,2);
+    }
+
+    void closedExteriorMatchesAtSamePose()
+    {
+        GltfLoader loader;
+        const auto loaded=loadDvdModel(loader);
+        QVERIFY2(loaded,qPrintable(loaded.error));
+        auto scene=std::make_shared<Scene>();
+        auto texture=std::make_shared<TextureData>();
+        texture->image=printedAtlas();
+        DvdCaseFactory factory(loaded.asset);
+        auto box=factory.create(*scene,sampleItems(1).first(),0,texture);
+        Transform pose;
+        pose.rotation=QQuaternion::fromAxisAndAngle(0,1,0,-78);
+        pose.translation=-pose.rotation.rotatedVector({0,0.095f,-0.0675f});
+        scene->setTransform(box.root,pose);
+        RhiSceneWidget canvas;
+        canvas.resize(480,540);
+        canvas.setScene(scene);
+        Camera camera;
+        camera.distance=0.27f;
+        QVERIFY(canvas.setCamera(camera));
+        auto lights=canvas.lighting();
+        lights.stripLightPosition={0.25f,0.05f,0.36f};
+        lights.stripLightHalfSize={0.02f,0.16f};
+        lights.stripLightRadiance=2.6f;
+        canvas.setLighting(lights);
+        canvas.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&canvas));
+        const auto shelf=canvas.grabFramebuffer();
+        factory.setDetailed(*scene,box,true);
+        const auto detail=canvas.grabFramebuffer();
+        QVERIFY(!shelf.isNull());
+        QCOMPARE(shelf.size(),detail.size());
+        const auto artifacts=qEnvironmentVariable("DARKEYE_DVD_ARTIFACTS");
+        if(!artifacts.isEmpty()) {
+            QVERIFY(QDir().mkpath(artifacts));
+            QVERIFY(shelf.save(QDir(artifacts).filePath("exterior-shelf.png")));
+            QVERIFY(detail.save(QDir(artifacts).filePath("exterior-detail.png")));
+        }
+        // Allow small rasterization differences around the folded edges.
+        qint64 difference=0;
+        for(int y=0;y<shelf.height();++y) for(int x=0;x<shelf.width();++x) {
+            const auto a=shelf.pixel(x,y), b=detail.pixel(x,y);
+            difference+=std::abs(qRed(a)-qRed(b))+std::abs(qGreen(a)-qGreen(b))+std::abs(qBlue(a)-qBlue(b));
+        }
+        QVERIFY(difference<3LL*shelf.width()*shelf.height());
+    }
+
+    void interiorDetailsFollowFocusedCase()
+    {
+        GltfLoader loader;
+        const auto loaded=loadDvdModel(loader);
+        QVERIFY2(loaded,qPrintable(loaded.error));
+        DvdSceneWidget view;
+        view.resize(960,500);
+        QVERIFY(view.setModel(loaded.asset));
+        QVERIFY(view.setItems(sampleItems(2)));
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        const auto scene=view.renderWidget()->scene();
+        const auto backgroundColor=[&]() -> QVector4D {
+            for(const auto &item:scene->renderItems()) {
+                const auto *node=scene->node(item.node);
+                if(node->material->name=="cover" && scene->node(node->parent)->name=="dvd-1")
+                    return node->material->baseColor;
+            }
+            return {};
+        };
+        const auto originalColor=backgroundColor();
+        QVERIFY(originalColor.w()>0);
+        const auto detailedHinges=[&] {
+            QSet<QString> names;
+            for(const auto &item:scene->renderItems()) {
+                const auto *node=scene->node(item.node);
+                if(!node->name.startsWith(QStringLiteral("dvd-detail-"))) continue;
+                const auto *hinge=scene->node(node->parent);
+                while(hinge && hinge->parent) hinge=scene->node(hinge->parent);
+                if(hinge) names.insert(hinge->name+QLatin1Char('/')+node->name);
+            }
+            return names;
+        };
+        QCOMPARE(scene->renderItems().size(),8u);
+        QVERIFY(detailedHinges().isEmpty());
+        QVERIFY(view.focusItem(QStringLiteral("dvd-0")));
+        const QSet<QString> expected={"dvd-0/dvd-detail-back","dvd-0/dvd-detail-spine","dvd-0/dvd-detail-front"};
+        QCOMPARE(detailedHinges(),expected);
+        QTRY_COMPARE(view.state(),DvdInteractionController::State::Focused);
+        QCOMPARE(backgroundColor(),originalColor);
+        QVERIFY(view.canExpand());
+        view.toggleOpen();
+        QTRY_VERIFY(view.isFullyExpanded());
+        QCOMPARE(backgroundColor(),originalColor);
+        view.returnToShelf();
+        QTRY_VERIFY(view.selectedId().isEmpty());
+        QVERIFY(detailedHinges().isEmpty());
+        QCOMPARE(scene->renderItems().size(),8u);
+    }
+
     void localVideoSparkleTracksAvailability()
     {
         GltfLoader loader;
@@ -60,7 +226,7 @@ private slots:
         QCOMPARE(first->sparkle.z(),1.0f);
         for(const auto id:instance.coverPrimitives) {
             const auto *node=scene.node(id);
-            if(node->parent!=instance.spine) QCOMPARE(node->material->sparkle.z(),0.0f);
+            if(id!=part) QCOMPARE(node->material->sparkle.z(),0.0f);
         }
         factory.updateSparkle(scene,instance);
         QCOMPARE(scene.node(part)->material.get(),first.get());
@@ -76,7 +242,7 @@ private slots:
     void sparkleFramesLeaveExpandedPresentationClean()
     {
         GltfLoader loader;
-        const auto loaded=loadDvdModel(loader,QStringLiteral(DARKEYE_DVD_SOURCE_DIR)+"/libs/dvd/dvd.glb");
+        const auto loaded=loadDvdModel(loader);
         QVERIFY2(loaded,qPrintable(loaded.error));
         DvdSceneWidget view;
         view.resize(QSize(1000,500).boundedTo(view.screen()->availableGeometry().size()-QSize(80,80)));
@@ -112,7 +278,7 @@ private slots:
     void wheelRefreshesHoverWithoutMouseMovement()
     {
         GltfLoader loader;
-        const auto loaded=loadDvdModel(loader,QStringLiteral(DARKEYE_DVD_SOURCE_DIR)+"/libs/dvd/dvd.glb");
+        const auto loaded=loadDvdModel(loader);
         QVERIFY2(loaded,qPrintable(loaded.error));
         DvdSceneWidget view;
         view.resize(900,650);
@@ -138,7 +304,7 @@ private slots:
         for(const auto &part:scene->renderItems()) {
             const auto *node=scene->node(part.node);
             const auto *parent=node?scene->node(node->parent):nullptr;
-            if(!parent || parent->name!="spine") continue;
+            if(!parent || node->name!="DVD_Shelf") continue;
             auto ancestor=parent;
             while(ancestor && ancestor->name!="dvd-25") ancestor=scene->node(ancestor->parent);
             if(!ancestor) continue;
@@ -199,7 +365,7 @@ private slots:
     void narrowPaneBlocksExpansionAndCentersCover()
     {
         GltfLoader loader;
-        const auto loaded=loadDvdModel(loader,QStringLiteral(DARKEYE_DVD_SOURCE_DIR)+"/libs/dvd/dvd.glb");
+        const auto loaded=loadDvdModel(loader);
         QVERIFY2(loaded,qPrintable(loaded.error));
         DvdSceneWidget view;
         view.resize(1200,600);
@@ -236,7 +402,7 @@ private slots:
     void focusedCaseClearsBottomOverlay()
     {
         GltfLoader loader;
-        const auto loaded=loadDvdModel(loader,QStringLiteral(DARKEYE_DVD_SOURCE_DIR)+"/libs/dvd/dvd.glb");
+        const auto loaded=loadDvdModel(loader);
         QVERIFY2(loaded,qPrintable(loaded.error));
         DvdSceneWidget view;
         constexpr int inset=58;
@@ -268,7 +434,7 @@ private slots:
     void openCaseClosesToTheClickedSide()
     {
         GltfLoader loader;
-        const auto loaded=loadDvdModel(loader,QStringLiteral(DARKEYE_DVD_SOURCE_DIR)+"/libs/dvd/dvd.glb");
+        const auto loaded=loadDvdModel(loader);
         QVERIFY2(loaded,qPrintable(loaded.error));
         DvdSceneWidget view;
         const auto desktop=view.screen()->availableGeometry().size()-QSize(80,80);
@@ -354,7 +520,7 @@ private slots:
     void discClickKeepsCaseOpen()
     {
         GltfLoader loader;
-        const auto loaded=loadDvdModel(loader,QStringLiteral(DARKEYE_DVD_SOURCE_DIR)+"/libs/dvd/dvd.glb");
+        const auto loaded=loadDvdModel(loader);
         QVERIFY2(loaded,qPrintable(loaded.error));
         DvdSceneWidget view;
         view.resize(1000,700);
@@ -421,7 +587,7 @@ private slots:
     void discPoseTracksLocalVideo()
     {
         GltfLoader loader;
-        const auto loaded=loadDvdModel(loader,QStringLiteral(DARKEYE_DVD_SOURCE_DIR)+"/libs/dvd/dvd.glb");
+        const auto loaded=loadDvdModel(loader);
         QVERIFY2(loaded,qPrintable(loaded.error));
         Scene scene;
         DvdCaseFactory factory(loaded.asset);
@@ -461,32 +627,111 @@ private slots:
         QCOMPARE(scene.node(withVideo.disc)->transform.rotation,withVideo.discHome.rotation);
     }
 
+    void discArtworkTilesWithoutStretching()
+    {
+        GltfLoader loader;
+        const auto loaded=loadDvdModel(loader);
+        QVERIFY2(loaded,qPrintable(loaded.error));
+        auto scene=std::make_shared<Scene>();
+        DvdCaseFactory factory(loaded.asset);
+        auto box=factory.create(*scene,sampleItems(1).first(),0,{});
+        factory.setDetailed(*scene,box,true);
+        QCOMPARE(box.discCoverPrimitives.size(),1u);
+        scene->setVisible(box.root,false);
+        const auto label=scene->createNode(0);
+        Transform pose;
+        pose.rotation=QQuaternion::fromAxisAndAngle(0,1,0,-90);
+        scene->setTransform(label,pose);
+        RhiSceneWidget canvas;
+        canvas.resize(360,360);
+        canvas.setScene(scene);
+        Camera camera;
+        camera.distance=0.16f;
+        QVERIFY(canvas.setCamera(camera));
+        canvas.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&canvas));
+        for(const bool wide:{true,false}) {
+            auto tex=std::make_shared<TextureData>();
+            tex->image=QImage(wide?640:320,wide?320:640,QImage::Format_RGBA8888);
+            // Sample at texel centers so the reference circle is exactly
+            // symmetric even when each source texel spans several pixels.
+            for(int y=0;y<tex->image.height();++y) for(int x=0;x<tex->image.width();++x) {
+                const float u=(wide?x:y)+0.5f, v=(wide?y:x)+0.5f;
+                const bool dot=std::hypot(u-480,v-160)<44;
+                // A second mark should repeat on both sides of the hub.
+                const bool mark=std::hypot(u-320,v-32)<20;
+                tex->image.setPixelColor(x,y,dot?Qt::green:mark?Qt::red:Qt::black);
+            }
+            tex->maxAnisotropy=wide?8:1;
+            factory.setCover(*scene,box,tex);
+            const auto *face=scene->node(box.discCoverPrimitives.front());
+            auto mat=std::make_shared<Material>(*face->material);
+            mat->shading=Material::Shading::Unlit;
+            scene->setMesh(label,face->mesh,mat);
+            const auto frame=canvas.grabFramebuffer().convertToFormat(QImage::Format_RGB32);
+            QVERIFY(!frame.isNull());
+            const auto artifacts=qEnvironmentVariable("DARKEYE_DVD_ARTIFACTS");
+            if(!artifacts.isEmpty()) {
+                QVERIFY(QDir().mkpath(artifacts));
+                QVERIFY(frame.save(QDir(artifacts).filePath(wide?"tile-wide.png":"tile-tall.png")));
+            }
+            QRect dot;
+            bool before=false,after=false;
+            for(int y=0;y<frame.height();++y) for(int x=0;x<frame.width();++x) {
+                const auto pixel=frame.pixel(x,y);
+                if(qGreen(pixel)>qRed(pixel)+100) dot|=QRect(x,y,1,1);
+                if(qRed(pixel)>qGreen(pixel)+100) {
+                    if(wide?y<frame.height()/2:x<frame.width()/2) before=true;
+                    else after=true;
+                }
+            }
+            QVERIFY(dot.width()>10);
+            QVERIFY2(std::abs(dot.width()-dot.height())<=2,
+                     qPrintable(QString("frame %1x%2, dot %3x%4, wide=%5").arg(frame.width()).arg(frame.height())
+                                .arg(dot.width()).arg(dot.height()).arg(wide)));
+            QVERIFY(before && after);
+        }
+    }
+
     void discArtworkPreservesAuthoredUvAndUpdates()
     {
         GltfLoader loader;
-        const auto loaded=loadDvdModel(loader,QStringLiteral(DARKEYE_DVD_SOURCE_DIR)+"/libs/dvd/dvd.glb");
+        const auto loaded=loadDvdModel(loader);
         QVERIFY2(loaded,qPrintable(loaded.error));
         DvdCaseFactory factory(loaded.asset); Scene scene;
         auto first=std::make_shared<TextureData>(); first->image=QImage(1600,1000,QImage::Format_RGBA8888);
         auto replacement=std::make_shared<TextureData>(); replacement->image=QImage(1000,1600,QImage::Format_RGBA8888);
-        const auto instance=factory.create(scene,sampleItems(1).first(),0,first);
-        const auto other=factory.create(scene,sampleItems(2).last(),1,first);
+        auto instance=factory.create(scene,sampleItems(1).first(),0,first);
+        auto other=factory.create(scene,sampleItems(2).last(),1,first);
+        QCOMPARE(instance.primitives.size(),4u);
+        QVERIFY(instance.discCoverPrimitives.empty());
+        factory.setDetailed(scene,instance,true);
+        factory.setDetailed(scene,other,true);
         QCOMPARE(instance.discCoverPrimitives.size(),std::size_t(1));
         const auto face=instance.discCoverPrimitives.front();
         MeshHandle authored;
         for(const auto &node:loaded.asset->nodes) for(const auto &primitive:node.primitives)
             if(primitive.material->name=="disc-cover") authored=primitive.mesh;
         QVERIFY(authored);
+        // The original full jacket spans the 120 mm disc. glTF maps local
+        // Blender Y to -Z and stores V from the top of the image.
+        for(const auto &v:authored->vertices) {
+            QVERIFY(std::abs(v.uv[0]-(0.5f-v.position[2]/0.12f))<1e-5f);
+            QVERIFY(std::abs(v.uv[1]-(0.5f-v.position[1]/0.12f))<1e-5f);
+        }
+        QVERIFY(scene.node(face)->material->clearcoat>0);
         const auto check=[&](const auto &texture) {
             const auto *node=scene.node(face);
             QCOMPARE(node->material->baseColorTexture,texture);
-            // QML used the model's UV and repeated the full cover atlas.
-            // Keep the same shared geometry, UV, center hole and tangents.
+            // Replacing artwork must preserve the full-jacket UV mapping.
             QCOMPARE(node->mesh,authored);
         };
         check(first);
+        QCOMPARE(scene.node(face)->material->baseColorTileAspect(),1.6f);
+        QCOMPARE(scene.node(instance.coverPrimitives.front())->material->baseColorTileAspect(),1.0f);
         factory.setCover(scene,instance,replacement);
         check(replacement);
+        QCOMPARE(scene.node(face)->material->baseColorTileAspect(),0.625f);
         QCOMPARE(scene.node(other.discCoverPrimitives.front())->material->baseColorTexture,first);
         for(const auto id:instance.primitives) {
             const auto *node=scene.node(id);
@@ -494,6 +739,14 @@ private slots:
         }
         for(const auto &node:loaded.asset->nodes) for(const auto &primitive:node.primitives)
             if(primitive.material->name=="disc-cover") QVERIFY(!primitive.material->baseColorTexture);
+        instance.hasLocalVideo=true;
+        factory.setDetailed(scene,instance,false);
+        QCOMPARE(instance.primitives.size(),4u);
+        QCOMPARE(instance.coverPrimitives.size(),1u);
+        const auto part=instance.coverPrimitives.front();
+        QCOMPARE(scene.node(part)->material->sparkle.z(),1.0f);
+        QVERIFY(!scene.node(face));
+        QCOMPARE(scene.node(instance.coverPrimitives.front())->material->baseColorTexture,replacement);
     }
 
     void hoverStaysPulledOutUntilPointerLeaves()
@@ -595,12 +848,11 @@ private slots:
         auto first=factory.create(scene,items[0],0,firstCover);
         const auto second=factory.create(scene,items[1],1,firstCover);
         QVERIFY(!first.coverPrimitives.empty());
-        factory.setArtworkDimmed(scene,first,true);
         factory.setCover(scene,first,secondCover);
         for(const auto id:first.coverPrimitives) {
             const auto &material=*scene.node(id)->material;
             QCOMPARE(material.baseColorTexture,secondCover);
-            QVERIFY(material.baseColor.x()<surface->baseColor.x());
+            QCOMPARE(material.baseColor,surface->baseColor);
             QCOMPARE(material.baseColor.w(),surface->baseColor.w());
             QCOMPARE(material.roughness,surface->roughness);
             QCOMPARE(material.normalTexture,surface->normalTexture);
@@ -618,7 +870,6 @@ private slots:
             QCOMPARE(material.transmissionTexture,surface->transmissionTexture);
             QCOMPARE(material.thicknessTexture,surface->thicknessTexture);
         }
-        factory.setArtworkDimmed(scene,first,false);
         for(const auto id:first.coverPrimitives) {
             QCOMPARE(scene.node(id)->material->baseColor,surface->baseColor);
             QCOMPARE(scene.node(id)->material->baseColorTexture,secondCover);
@@ -962,7 +1213,8 @@ private slots:
             // The original QML inner pivot is translated before rotation.
             const auto rootTransform=scene.node(cases.at(items[1].stableId).root)->transform;
             const auto pivotWorld=rootTransform.matrix().map(QVector3D(-0.006707f,0,-0.000293f));
-            QVERIFY((pivotWorld-QVector3D(0.0075f,0.005f,0.05f)).length()<1e-5f);
+            const float focusY=camera.target.y()+DvdInteractionController::focusVerticalOffset;
+            QVERIFY((pivotWorld-QVector3D(0.0075f,focusY,0.05f)).length()<1e-5f);
             interaction.toggleOpen(start+1);
             interaction.advance(camera,start+1.15);
             interaction.returnToShelf(start+1.2);
@@ -979,8 +1231,26 @@ private slots:
     {
         DvdSceneWidget view;
         view.resize(1000,700);
-        QVERIFY(view.setModel(model()));
-        QVERIFY(view.setItems(sampleItems(1000)));
+        GltfLoader loader;
+        const auto loaded=loadDvdModel(loader);
+        QVERIFY2(loaded,qPrintable(loaded.error));
+        QVERIFY(view.setModel(loaded.asset));
+        auto *renderer=view.renderWidget();
+        auto env=EnvironmentMap::loadHdr(QStringLiteral(DARKEYE_DVD_SOURCE_DIR "/resources/hdr/lebombo_1k.hdr"));
+        QVERIFY(env);
+        renderer->setEnvironment(env);
+        auto light=renderer->lighting();
+        light.environmentBackground=light.imageBasedLighting=true;
+        light.ambientOcclusion=light.toneMapping=true;
+        light.exposure=0.95f;
+        renderer->setLighting(light);
+        // A dark printed atlas makes sleeve reflections and washed-out blacks
+        // visible in the framebuffer captures, including on the narrow spine.
+        QTemporaryDir dir;
+        const auto path=dir.filePath("atlas.png");
+        const auto atlas=printedAtlas();
+        QVERIFY(atlas.save(path));
+        QVERIFY(view.setItems(sampleItems(1000,path)));
         QSignalSpy errors(&view,&DvdSceneWidget::sceneError);
         view.show();
         QVERIFY(QTest::qWaitForWindowExposed(&view));
@@ -988,7 +1258,13 @@ private slots:
         QTest::mouseMove(view.renderWidget(),QPoint(1,1));
         QTRY_VERIFY(view.renderWidget()->statistics().submittedFrames>0);
         QVERIFY(view.visibleItemCount()>0 && view.visibleItemCount()<60);
-        QCOMPARE(view.renderWidget()->statistics().geometryCount,6);
+        QCOMPARE(view.renderWidget()->statistics().geometryCount,4);
+        QTRY_COMPARE(view.pendingCovers(),0);
+        const auto artifacts=qEnvironmentVariable("DARKEYE_DVD_ARTIFACTS");
+        if(!artifacts.isEmpty()) {
+            QVERIFY(QDir().mkpath(artifacts));
+            QVERIFY(view.renderWidget()->grabFramebuffer().save(QDir(artifacts).filePath("shelf.png")));
+        }
         const auto uploads=view.renderWidget()->statistics().geometryUploads;
         const auto fullSize=view.renderWidget()->statistics().pixelSize;
         const auto beforeScroll=view.renderWidget()->statistics().submittedFrames;
@@ -1031,10 +1307,9 @@ private slots:
         const auto opened=view.renderWidget()->grabFramebuffer();
         QVERIFY(!opened.isNull());
         QVERIFY(opened!=closed);
-        QCOMPARE(view.renderWidget()->statistics().geometryCount,9);
-        const auto artifacts=qEnvironmentVariable("DARKEYE_DVD_ARTIFACTS");
+        // Four shared shelf primitives, two panels, the plain spine and the disc.
+        QCOMPARE(view.renderWidget()->statistics().geometryCount,4+2*6+4+3);
         if(!artifacts.isEmpty()) {
-            QVERIFY(QDir().mkpath(artifacts));
             QVERIFY(closed.save(QDir(artifacts).filePath("focused-closed.png")));
             QVERIFY(opened.save(QDir(artifacts).filePath("focused-open.png")));
         }

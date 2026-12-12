@@ -20,8 +20,8 @@ layout(std140, binding = 0) uniform Object {
     vec4 emission; // linear RGB factor, strength
     vec4 transmission; // factor, IOR, model-space thickness, inverse attenuation distance
     vec4 attenuation; // linear absorption color, base-color anisotropy tap limit
-    vec4 sparkle; // time, seed, enabled, reserved
-    vec4 coat; // clearcoat strength, roughness, wrinkle height, reserved
+    vec4 sparkle; // time, seed, enabled, base color tile aspect
+    vec4 coat; // clearcoat strength, roughness, wrinkle height, diffuse fill
 };
 layout(binding = 1) uniform sampler2D colorTexture;
 layout(binding = 2) uniform sampler2D metallicRoughnessTexture;
@@ -118,9 +118,14 @@ vec3 srgbToLinear(vec3 c)
 
 vec4 sampleBaseColor()
 {
-    if(attenuation.w<1.5) return texture(colorTexture,uv);
+    // Let the repeat sampler wrap continuous coordinates, including at mip seams.
+    vec2 coord=uv;
+    float aspect=sparkle.w;
+    if(aspect!=1.0)
+        coord=0.5+(uv-0.5)*max(vec2(1.0),vec2(1.0/aspect,aspect));
+    if(attenuation.w<1.5) return texture(colorTexture,coord);
     vec2 size=vec2(textureSize(colorTexture,0));
-    vec2 dx=dFdx(uv)*size,dy=dFdy(uv)*size;
+    vec2 dx=dFdx(coord)*size,dy=dFdy(coord)*size;
     // Eigenvectors of the texel-space pixel footprint preserve detail along
     // the short axis instead of choosing a blurry mip from its long axis.
     float a=dx.x*dx.x+dy.x*dy.x;
@@ -139,7 +144,7 @@ vec4 sampleBaseColor()
     for(int i=0;i<8;++i) {
         if(i>=taps) break;
         float offset=(float(i)+0.5)/float(taps)-0.5;
-        sum+=textureGrad(colorTexture,uv+stepAxis*offset,gx,gy);
+        sum+=textureGrad(colorTexture,coord+stepAxis*offset,gx,gy);
     }
     return sum/float(taps);
 }
@@ -199,9 +204,10 @@ vec3 filmNormal(vec3 n)
 {
     // Shallow, uneven waves collect near the sleeve's top and bottom edges.
     float edge=0.24+0.76*pow(abs(2.0*clamp(uv.y,0.0,1.0)-1.0),5.0);
-    float phase=dot(uv,vec2(116.0,34.0))+2.2*sin(dot(uv,vec2(21.0,-15.0)));
-    float finePhase=dot(uv,vec2(198.0,-58.0))+1.7*sin(dot(uv,vec2(11.0,27.0)));
-    float height=coat.z*edge*(sin(phase)+0.32*sin(finePhase));
+    // Long folds in the tensioned film, with smaller ripples at the welds.
+    float phase=dot(uv,vec2(108.0,12.0))+1.6*sin(dot(uv,vec2(19.0,-7.0)));
+    float finePhase=dot(uv,vec2(205.0,-29.0))+1.2*sin(dot(uv,vec2(13.0,17.0)));
+    float height=coat.z*edge*(sin(phase)+0.22*edge*sin(finePhase));
     vec3 dx=dFdx(worldPosition), dy=dFdy(worldPosition);
     vec3 across=cross(dy,n), along=cross(n,dx);
     float area=dot(dx,across);
@@ -267,6 +273,10 @@ void main()
         result = ambient + (diffuse + specular) * ndl * frame.keyLight.w * shadowVisibility(geometryNormal,l)
             + emission.rgb*emission.w*texture(emissiveTexture,uv).rgb;
         float amount=clamp(transmission.x*texture(transmissionTexture,uv).r,0.0,1.0);
+        // Approximate diffuse bounce from adjacent pale surfaces. Fade it
+        // out on key-lit faces and keep the specular response unchanged.
+        float shade=1.0-ndl;
+        result+=diffuse*(1.0-amount)*frame.keyLight.w*coat.w*shade*shade;
         if(amount>0.0) {
             vec3 f=f0+(1.0-f0)*pow(1.0-ndv,5.0);
             // Only the diffuse portion is replaced; surface reflections survive full transmission.
@@ -312,7 +322,8 @@ void main()
             result=mix(result,result*(1.0-coatFresnel)+coatLight,coat.x);
         }
     }
-    if(sparkle.z>0.5) result+=sparkleLight();
+    // The shelf LOD combines all three cover panels into one UV atlas.
+    if(sparkle.z>0.5 && uv.x>=0.4766 && uv.x<=0.5253) result+=sparkleLight();
     if(outsideCoverage(eye.w)) discard;
     // Linear output: transparent blending happens in RGBA16F, before the
     // separate presentation pass applies display sRGB encoding.

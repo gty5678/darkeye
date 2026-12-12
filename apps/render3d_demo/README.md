@@ -2,11 +2,9 @@
 
 本目录按 `docs/darkeye-qrhi3d-implementation-plan.md` 实现独立原型。2026-10-23 起，主程序书架已复用同一 QRhi 场景和 GLB，见 [书架接入记录](../../docs/qrhi3d-shelf-integration.md)。本目录仍提供独立调试入口。
 
-两个启动目标：
+主程序和书架 demo 通过 Qt 资源加载 `libs/dvd/dvd-shelf.glb` 和 `libs/dvd/dvd-detailed.glb`。更换文件后需要重新构建。渲染诊断 demo 默认只加载细节版。
 
-默认 DVD 模型来自 `libs/dvd/dvd.glb`，通过 Qt 资源嵌入两个 demo，替换文件后重新构建即可更新。加载时只取根节点 `back` 的子树与 `disc`，忽略文件中的第二套盒子、书架和辅助平面；`pic` 在内存中映射为可替换封面的 `cover`，保留其余材质属性。默认选择“模型原材质”，不覆盖 Blender 的透明材质。文件内动画仍不播放，开合由软件交互控制。`KHR_materials_clearcoat`、`KHR_materials_specular` 当前不支持，相关细节不会与 Blender 完全一致。
-
-2026-10-23 更新：当前 GLB 已精简为 `back → spine → front` 与独立 `disc`，共 4 个节点、4 个网格、5 个材质、1 段动画，无内嵌贴图，不再包含额外盒子和书架。文件大小 139028 字节，SHA256 为 `243ba8fb1cbd7f5e89795b2a848fe754d494a3d754f7e77160b29452c0a5ae91`。已重新构建两个 demo，D3D11、4× MSAA 下 1000 件 DVD 的选中、开盒、截图与归位检查通过；日志和截图位于 `build/dvd-new-export-*`。
+书架上的每盒使用单节点 `DVD_Shelf`（1,354 个三角面，4 个绘制单元）。选中后切换到细节版（8,734 个三角面），归位动画结束后恢复轻量版。细节版保留 `back → spine → front` 铰链和独立 `disc`，开合由程序控制。两版都用 `pic` 绑定同一张封面图，碟面将整张封套的长边对齐光碟直径，短边居中重复平铺，保持图片原始比例，书脊闪光限制在封面图的书脊区域。书架版合并细节版闭合时的外壳、封面、薄膜和封边，去掉盘托、压片等内件及光盘。两版共用同一套材质和封面 UV，保留独立的 `Clear sleeve` 膜面和 `Heat weld` 热封边，运行时不透明度分别为 1.5% 和 14%。
 
 | 目标 | 用途 |
 | --- | --- |

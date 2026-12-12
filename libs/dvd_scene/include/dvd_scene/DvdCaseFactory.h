@@ -1,7 +1,6 @@
 #pragma once
 #include "DvdItemViewModel.h"
 #include "render3d/ModelAsset.h"
-#include <utility>
 
 namespace darkeye::dvd_scene {
 struct DvdCaseInstance {
@@ -14,12 +13,11 @@ struct DvdCaseInstance {
     bool expanded=false;
     bool backFolded=false;
     bool hoverAnimating=false;
-    bool artworkDimmed=false;
     std::vector<render3d::NodeId> primitives;
+    bool detailed=false;
     std::vector<render3d::NodeId> coverPrimitives;
     std::vector<render3d::NodeId> spineCoverPrimitives;
     std::vector<render3d::NodeId> discCoverPrimitives;
-    std::vector<std::pair<render3d::NodeId,QVector4D>> artworkBaseColors;
 };
 
 class DvdCaseFactory {
@@ -30,9 +28,11 @@ public:
         const DvdItemViewModel &item,int index,std::shared_ptr<const render3d::TextureData> cover) const;
     void setCover(render3d::Scene &scene,const DvdCaseInstance &instance,
                   std::shared_ptr<const render3d::TextureData> cover) const;
-    void setArtworkDimmed(render3d::Scene &scene,DvdCaseInstance &instance,bool dimmed) const;
     void updateSparkle(render3d::Scene &scene,const DvdCaseInstance &instance) const;
+    bool hasShelfModel() const { return m_hasShelf; }
+    void setDetailed(render3d::Scene &scene,DvdCaseInstance &instance,bool detailed) const;
 private:
+    bool m_hasShelf=false;
     std::shared_ptr<const render3d::ModelAsset> m_asset;
 };
 } // namespace darkeye::dvd_scene

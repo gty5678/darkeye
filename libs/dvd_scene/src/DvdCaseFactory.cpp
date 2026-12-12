@@ -5,7 +5,10 @@
 
 namespace darkeye::dvd_scene {
 using namespace render3d;
-DvdCaseFactory::DvdCaseFactory(std::shared_ptr<const ModelAsset> asset):m_asset(std::move(asset)) {}
+DvdCaseFactory::DvdCaseFactory(std::shared_ptr<const ModelAsset> asset):m_asset(std::move(asset))
+{
+    m_hasShelf=m_asset && !m_asset->nodes.empty() && m_asset->nodes.back().name=="DVD_Shelf";
+}
 
 void DvdCaseFactory::updateSparkle(Scene &scene,const DvdCaseInstance &instance) const
 {
@@ -39,6 +42,33 @@ Transform DvdCaseFactory::shelfTransform(int index,const QString &stableId)
     return transform;
 }
 
+static void attachParts(Scene &scene,DvdCaseInstance &instance,NodeId id,
+                        const ModelNode &source,const std::shared_ptr<const TextureData> &cover)
+{
+    const QString name=instance.detailed && source.name!="disc" ? QStringLiteral("dvd-detail-")+source.name : source.name;
+    for (const auto &primitive:source.primitives) {
+        const auto part=scene.createNode(id,name);
+        if(source.name=="DVD_Shelf") scene.setTransform(part,source.transform);
+        auto material=primitive.material;
+        auto mesh=primitive.mesh;
+        if (material && material->name=="cover") {
+            auto copy=std::make_shared<Material>(*material);
+            copy->baseColorTexture=cover;
+            material=copy;
+            instance.coverPrimitives.push_back(part);
+            if(source.name=="spine" || source.name=="DVD_Shelf") instance.spineCoverPrimitives.push_back(part);
+        }
+        if(material && material->name=="disc-cover") {
+            auto copy=std::make_shared<Material>(*material);
+            copy->baseColorTexture=cover;
+            material=std::move(copy);
+            instance.discCoverPrimitives.push_back(part);
+        }
+        scene.setMesh(part,std::move(mesh),std::move(material));
+        instance.primitives.push_back(part);
+    }
+}
+
 DvdCaseInstance DvdCaseFactory::create(Scene &scene,const DvdItemViewModel &item,
     int index,std::shared_ptr<const TextureData> cover) const
 {
@@ -56,6 +86,10 @@ DvdCaseInstance DvdCaseFactory::create(Scene &scene,const DvdItemViewModel &item
             scene.removeNode(result.root);
             return {};
         }
+        if(source.name=="DVD_Shelf") {
+            nodes.push_back(0);
+            continue;
+        }
         const auto id=scene.createNode(source.parent<0?result.root:nodes[source.parent],source.name);
         scene.setTransform(id,source.transform);
         nodes.push_back(id);
@@ -70,28 +104,7 @@ DvdCaseInstance DvdCaseFactory::create(Scene &scene,const DvdItemViewModel &item
             result.discHome=source.transform;
             scene.setVisible(id,false);
         }
-        for (const auto &primitive:source.primitives) {
-            const auto part=scene.createNode(id);
-            auto material=primitive.material;
-            auto mesh=primitive.mesh;
-            if (material && material->name=="cover") {
-                auto copy=std::make_shared<Material>(*material);
-                copy->baseColorTexture=cover;
-                material=copy;
-                result.coverPrimitives.push_back(part);
-                result.artworkBaseColors.emplace_back(part,copy->baseColor);
-                if(source.name=="spine") result.spineCoverPrimitives.push_back(part);
-            }
-            if(material && material->name=="disc-cover") {
-                auto copy=std::make_shared<Material>(*material);
-                copy->baseColorTexture=cover;
-                result.artworkBaseColors.emplace_back(part,copy->baseColor);
-                material=std::move(copy);
-                result.discCoverPrimitives.push_back(part);
-            }
-            scene.setMesh(part,std::move(mesh),std::move(material));
-            result.primitives.push_back(part);
-        }
+        if(!m_hasShelf) attachParts(scene,result,id,source,cover);
     }
     if(result.disc) {
         // Attach the disc to the back hinge so the clearance follows the panel when folded.
@@ -106,7 +119,36 @@ DvdCaseInstance DvdCaseFactory::create(Scene &scene,const DvdItemViewModel &item
         pose.rotation=QQuaternion::fromAxisAndAngle(1,0,0,item.hasLocalVideo?0:30)*pose.rotation;
         scene.setTransform(result.disc,pose);
     }
+    if(m_hasShelf) attachParts(scene,result,result.root,m_asset->nodes.back(),cover);
     return result;
+}
+
+void DvdCaseFactory::setDetailed(Scene &scene,DvdCaseInstance &instance,bool detailed) const
+{
+    if(!m_hasShelf || instance.detailed==detailed) return;
+    std::shared_ptr<const TextureData> cover;
+    if(!instance.coverPrimitives.empty())
+        cover=scene.node(instance.coverPrimitives.front())->material->baseColorTexture;
+    // Keep the animated pivots and replace only their drawable children.
+    for(const auto part:instance.primitives) scene.removeNode(part);
+    instance.primitives.clear();
+    instance.coverPrimitives.clear();
+    instance.spineCoverPrimitives.clear();
+    instance.discCoverPrimitives.clear();
+    instance.detailed=detailed;
+    if(!detailed) {
+        attachParts(scene,instance,instance.root,m_asset->nodes.back(),cover);
+    } else {
+        for(const auto &node:m_asset->nodes) {
+            NodeId parent=0;
+            if(node.name=="back") parent=instance.back;
+            else if(node.name=="spine") parent=instance.spine;
+            else if(node.name=="front") parent=instance.front;
+            else if(node.name=="disc") parent=instance.disc;
+            if(parent) attachParts(scene,instance,parent,node,cover);
+        }
+    }
+    updateSparkle(scene,instance);
 }
 
 void DvdCaseFactory::setCover(Scene &scene,const DvdCaseInstance &instance,
@@ -124,20 +166,6 @@ void DvdCaseFactory::setCover(Scene &scene,const DvdCaseInstance &instance,
         if(!node || !node->material || !node->mesh) continue;
         auto material=std::make_shared<Material>(*node->material);
         material->baseColorTexture=cover;
-        scene.setMesh(id,node->mesh,std::move(material));
-    }
-}
-
-void DvdCaseFactory::setArtworkDimmed(Scene &scene,DvdCaseInstance &instance,bool dimmed) const
-{
-    if(instance.artworkDimmed==dimmed) return;
-    instance.artworkDimmed=dimmed;
-    const float scale=dimmed?0.74f:1.0f;
-    for(const auto &[id,baseColor]:instance.artworkBaseColors) {
-        const auto *node=scene.node(id);
-        if(!node || !node->material) continue;
-        auto material=std::make_shared<Material>(*node->material);
-        material->baseColor={baseColor.toVector3D()*scale,baseColor.w()};
         scene.setMesh(id,node->mesh,std::move(material));
     }
 }

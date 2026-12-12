@@ -160,12 +160,12 @@ struct DvdSceneWidget::Impl {
         canvas->setScene(scene);
         canvas->setCamera(camera);
         auto lighting=canvas->lighting();
-        lighting.environmentIntensity=0.58f;
+        lighting.environmentIntensity=0.65f;
         lighting.environmentRotation=155;
-        lighting.keyLightDirection={-0.5f,0.55f,1.0f};
-        lighting.keyLightIntensity=2.1f;
-        lighting.aoRadius=0.012f;
-        lighting.aoStrength=1.35f;
+        lighting.keyLightDirection={-0.72f,0.86f,1.0f};
+        lighting.keyLightIntensity=2.12f;
+        lighting.aoRadius=0.006f;
+        lighting.aoStrength=1.32f;
         // The closed case extends right of the focus pivot. Place the strip
         // where its reflection reaches the outer third of the sleeve.
         lighting.stripLightPosition={0.35f,0.15f,0.38f};
@@ -663,8 +663,18 @@ struct DvdSceneWidget::Impl {
         });
         hasSparklingCases=false;
         for(auto &[id,instance]:cases) {
+            // Cached covers skip the request queue, but still need LOD changes on return.
+            const bool focused=id==selected;
+            if(factory->hasShelfModel() && focused!=instance.detailed) {
+                if(!focused && interaction.active(instance)) {
+                    deferredUnload=true;
+                } else {
+                    for(const auto part:instance.primitives) primitiveIds.remove(part);
+                    factory->setDetailed(*scene,instance,focused);
+                    for(const auto part:instance.primitives) primitiveIds.insert(part,id);
+                }
+            }
             hasSparklingCases|=instance.hasLocalVideo && !instance.spineCoverPrimitives.empty();
-            factory->setArtworkDimmed(*scene,instance,!selected.isEmpty() && id!=selected);
         }
     }
 
@@ -917,7 +927,7 @@ bool DvdSceneWidget::setModel(std::shared_ptr<const ModelAsset> model)
                 transform.rotation=QQuaternion::fromAxisAndAngle(0,1,0,-90);
             const auto matrix=node.parent<0?transform.matrix():matrices.at(node.parent)*transform.matrix();
             matrices.push_back(matrix);
-            if(node.name=="disc") continue;
+            if(node.name=="disc" || node.name=="DVD_Shelf") continue;
             for(const auto &primitive:node.primitives) if(primitive.mesh)
                 for(const auto &vertex:primitive.mesh->vertices)
                     points.push_back(rotation.rotatedVector(matrix.map(

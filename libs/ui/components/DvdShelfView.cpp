@@ -589,38 +589,7 @@ DvdShelfView::DvdShelfView(QSqlDatabase database, QSqlDatabase privateDatabase,
     });
     render3d::GltfLoader loader;
     const auto model=dvd_scene::loadDvdModel(loader);
-    auto shelfModel=model?std::make_shared<render3d::ModelAsset>(*model.asset):nullptr;
-    if(shelfModel) {
-        for(auto &node:shelfModel->nodes) for(auto &primitive:node.primitives) {
-            if(!primitive.material) continue;
-            const auto name=primitive.material->name;
-            if(name!="trans" && name!="disc-cover" && !(node.name=="disc" && (name=="transparent" || name=="rainbow"))) continue;
-            auto paper=std::make_shared<render3d::Material>(*primitive.material);
-            paper->roughness=0.9f;
-            if(name=="trans") {
-                paper->baseColor={1,1,1,1};
-                paper->metallic=0; paper->transmission=0; paper->thickness=0;
-                paper->roughness=0.34f;
-                paper->clearcoat=0.46f;
-                paper->clearcoatRoughness=0.18f;
-                paper->alphaMode=render3d::Material::AlphaMode::Opaque;
-                paper->transmissionTexture.reset();
-            }
-            if(node.name=="disc") {
-                paper->metallic=0;
-                paper->transmission=0;
-                if(name=="transparent") {
-                    paper->baseColor={1,1,1,0.8f};
-                    paper->alphaMode=render3d::Material::AlphaMode::Blend;
-                } else if(name=="rainbow") {
-                    paper->baseColor={0.604f,0.604f,0.604f,1};
-                    paper->metallic=0.15f; paper->roughness=0.85f;
-                }
-            }
-            primitive.material=std::move(paper);
-        }
-    }
-    if(!shelfModel || !m_scene->setModel(shelfModel)) {
+    if(!model || !m_scene->setModel(model.asset)) {
         m_sceneError->setText(QCoreApplication::translate("Darkeye", "DVD 模型载入失败：%1").arg(model.error));
         m_sceneError->show();
     }
@@ -629,7 +598,9 @@ DvdShelfView::DvdShelfView(QSqlDatabase database, QSqlDatabase privateDatabase,
     auto lighting=m_scene->renderWidget()->lighting();
     lighting.environmentBackground=lighting.imageBasedLighting=bool(environment);
     lighting.displayClearColor=!environment;
-    lighting.ambientOcclusion=lighting.shadows=lighting.toneMapping=true;
+    // Keep contact shading without projecting the pulled-out case onto the shelf.
+    lighting.shadows=false;
+    lighting.ambientOcclusion=lighting.toneMapping=true;
     lighting.exposure=0.95f;
     m_scene->renderWidget()->setLighting(lighting);
 }

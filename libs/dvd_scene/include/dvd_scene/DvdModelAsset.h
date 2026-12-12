@@ -5,7 +5,18 @@
 
 // Adapt Blender exports to the shelf node/material contract without changing the file.
 namespace darkeye::dvd_scene {
+render3d::ModelLoadResult loadDetailedDvdModel(render3d::GltfLoader &loader);
 render3d::ModelLoadResult loadDvdModel(render3d::GltfLoader &loader);
+
+// Both LODs have the same artwork UVs. Use them for the sleeve reflection
+// so the highlights survive the swap between folded and articulated panels.
+inline void applySleeveFinish(render3d::Material &cover)
+{
+    cover.roughness = 0.86f;
+    cover.clearcoat = 0.64f;
+    cover.clearcoatRoughness = 0.115f;
+    cover.clearcoatWrinkleHeight = 0.000046f;
+}
 
 inline darkeye::render3d::ModelLoadResult loadDvdModel(
     darkeye::render3d::GltfLoader &loader, const QString &path)
@@ -16,6 +27,10 @@ inline darkeye::render3d::ModelLoadResult loadDvdModel(
     auto model = std::make_shared<ModelAsset>();
     model->sourcePath = loaded.asset->sourcePath;
     model->warnings = loaded.asset->warnings;
+    bool hasSleeve = false;
+    for (const auto &node : loaded.asset->nodes)
+        for (const auto &part : node.primitives)
+            if (part.material && part.material->name == "Clear sleeve") hasSleeve = true;
     std::vector<int> remap(loaded.asset->nodes.size(), -1);
     std::map<const Material *, MaterialHandle> materials;
     for (std::size_t i = 0; i < loaded.asset->nodes.size(); ++i) {
@@ -29,11 +44,26 @@ inline darkeye::render3d::ModelLoadResult loadDvdModel(
             return {{}, QStringLiteral("DVD model expects back and disc at the scene root; export their parent transforms first.")};
         }
         for (auto &primitive : node.primitives) {
+            if (primitive.material && (primitive.material->name == "Clear sleeve"
+                                       || primitive.material->name == "Heat weld")) {
+                // Keep the raised edges and translucent seams. The underlying
+                // coat handles specular reflection independently of this tint.
+                auto film = std::make_shared<Material>(*primitive.material);
+                const bool seam = film->name == "Heat weld";
+                film->baseColor = {1, 1, 1, seam ? 0.14f : 0.015f};
+                film->alphaMode = Material::AlphaMode::Blend;
+                film->roughness = seam ? 0.28f : 0.14f;
+                primitive.material = std::move(film);
+                continue;
+            }
             // The exported disc has a separate printable face, clear rim and
             // reflective underside. Only the printable face takes the artwork.
             if(source.name=="disc" && primitive.material && primitive.material->name=="Material") {
                 auto label=std::make_shared<Material>(*primitive.material);
                 label->name=QStringLiteral("disc-cover");
+                label->tileBaseColorToSquare=true;
+                label->clearcoat=0.62f;
+                label->clearcoatRoughness=0.22f;
                 primitive.material=std::move(label);
             }
             if(source.name=="disc" && primitive.material && primitive.material->name=="transparent") {
@@ -58,6 +88,7 @@ inline darkeye::render3d::ModelLoadResult loadDvdModel(
                 copy->clearcoat = 0.58f;
                 copy->clearcoatRoughness = 0.16f;
                 copy->clearcoatWrinkleHeight = 0.000075f;
+                if (hasSleeve) applySleeveFinish(*copy);
                 cover = std::move(copy);
             }
             primitive.material = cover;

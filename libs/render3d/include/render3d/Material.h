@@ -57,6 +57,17 @@ struct Material {
     Shading shading = Shading::Unlit;
     AlphaMode alphaMode = AlphaMode::Opaque;
     bool doubleSided = false;
+    float diffuseFill = 0; // Fraction of key irradiance bounced into unlit faces.
+    bool tileBaseColorToSquare = false;
+
+    // Fit the long edge into a square UV domain and repeat the short edge.
+    float baseColorTileAspect() const
+    {
+        if (!tileBaseColorToSquare || !baseColorTexture || baseColorTexture->image.isNull())
+            return 1.0f;
+        const auto size = baseColorTexture->image.size();
+        return float(size.width()) / float(size.height());
+    }
 };
 
 } // namespace darkeye::render3d

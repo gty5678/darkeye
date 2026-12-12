@@ -15,8 +15,10 @@ qt_add_library(darkeye_dvd_scene STATIC
     src/DvdSceneWidget.cpp
 )
 add_library(darkeye::dvd_scene ALIAS darkeye_dvd_scene)
-set(dvd_model "${CMAKE_CURRENT_SOURCE_DIR}/../dvd/dvd.glb")
-set_source_files_properties("${dvd_model}" PROPERTIES QT_RESOURCE_ALIAS "dvd.glb")
+set(dvd_shelf_model "${CMAKE_CURRENT_SOURCE_DIR}/../dvd/dvd-shelf.glb")
+set(dvd_detailed_model "${CMAKE_CURRENT_SOURCE_DIR}/../dvd/dvd-detailed.glb")
+set_source_files_properties("${dvd_shelf_model}" PROPERTIES QT_RESOURCE_ALIAS "dvd-shelf.glb")
+set_source_files_properties("${dvd_detailed_model}" PROPERTIES QT_RESOURCE_ALIAS "dvd-detailed.glb")
 qt_add_resources(darkeye_dvd_scene dvd_scene_defaults
     PREFIX "/dvd_scene" BASE "${CMAKE_CURRENT_SOURCE_DIR}/../../resources"
     FILES
@@ -27,7 +29,8 @@ qt_add_resources(darkeye_dvd_scene dvd_scene_defaults
         "${CMAKE_CURRENT_SOURCE_DIR}/../../resources/sounds/dvd-insert.wav"
         "${CMAKE_CURRENT_SOURCE_DIR}/../../resources/sounds/dvd-hover-out.wav"
         "${CMAKE_CURRENT_SOURCE_DIR}/../../resources/sounds/dvd-hover-in.wav"
-        "${dvd_model}")
+        "${dvd_shelf_model}"
+        "${dvd_detailed_model}")
 target_include_directories(darkeye_dvd_scene PUBLIC
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>")
 target_link_libraries(darkeye_dvd_scene PUBLIC darkeye::render3d PRIVATE Qt6::Multimedia)

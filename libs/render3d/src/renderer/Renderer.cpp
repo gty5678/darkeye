@@ -817,10 +817,12 @@ bool Renderer::draw(QRhiRenderTarget *target, QRhiCommandBuffer *cb,
             uniform[76] = material.attenuationColor.x(); uniform[77] = material.attenuationColor.y();
             uniform[78] = material.attenuationColor.z();
             uniform[80] = material.sparkle.x() + animationTime; uniform[81] = material.sparkle.y();
-            uniform[82] = material.sparkle.z(); uniform[83] = material.sparkle.w();
+            uniform[82] = material.sparkle.z();
+            uniform[83] = material.baseColorTileAspect();
             uniform[84] = material.clearcoat;
             uniform[85] = material.clearcoatRoughness;
             uniform[86] = material.clearcoatWrinkleHeight;
+            uniform[87] = std::clamp(material.diffuseFill,0.0f,1.0f);
             std::memcpy(bytes.data() + qsizetype(i) * m_uniformStride, uniform.data(), uniformBytes);
         }
         updates->updateDynamicBuffer(m_uniform.get(), 0, bytes);

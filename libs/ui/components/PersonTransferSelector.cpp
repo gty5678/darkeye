@@ -61,7 +61,7 @@ protected:
         QPainter painter(this);
         painter.setRenderHint(QPainter::Antialiasing);
         // Keep the border outside the contour shared with the avatar.
-        painter.strokePath(outline, QPen(QColor(tokens.border), 2 * borderWidth, Qt::SolidLine,
+        painter.strokePath(outline, QPen(QColor(tokens.borderControl), 2 * borderWidth, Qt::SolidLine,
                                         Qt::SquareCap, Qt::MiterJoin));
         painter.fillPath(outline, QColor(tokens.inputBackground));
     }
@@ -92,7 +92,7 @@ protected:
         QPainter painter(this);
         painter.setRenderHint(QPainter::Antialiasing);
         painter.setBrush(QColor(tokens.pageBackground));
-        painter.setPen(QPen(QColor(tokens.border), borderWidth));
+        painter.setPen(QPen(QColor(tokens.borderControl), borderWidth));
         painter.drawPath(outline);
     }
 

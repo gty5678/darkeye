@@ -21,6 +21,7 @@ class AsyncImageLabel final : public QLabel
 {
     Q_OBJECT
     Q_PROPERTY(QColor dropOutline MEMBER m_dropOutline)
+    Q_PROPERTY(QColor activeDropOutline MEMBER m_activeDropOutline)
     Q_PROPERTY(QColor modifiedDropOutline MEMBER m_modifiedDropOutline)
 
 public:
@@ -53,6 +54,7 @@ private:
     void applyResult(quint64 requestId, const QString &path, const QImage &image, const QString &cacheKey);
 
     QColor m_dropOutline;
+    QColor m_activeDropOutline;
     QColor m_modifiedDropOutline;
     QString m_source;
     QString m_placeholder = QCoreApplication::translate("Darkeye", "无图片");

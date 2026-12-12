@@ -132,7 +132,8 @@ private:
 AsyncImageLabel::AsyncImageLabel(QWidget *parent) : QLabel(parent)
 {
     static const ThemeTokens fallback = ThemeService::tokens(ThemeId::Light);
-    m_dropOutline = QColor(fallback.imageDropOutline);
+    m_dropOutline = QColor(fallback.borderControl);
+    m_activeDropOutline = QColor(fallback.borderDrop);
     m_modifiedDropOutline = QColor(fallback.modified);
     setObjectName(QStringLiteral("DesignAsyncImage"));
     setAlignment(Qt::AlignCenter);
@@ -217,10 +218,12 @@ void AsyncImageLabel::paintEvent(QPaintEvent *event)
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing);
     const bool dirty = property("imageDropDirty").toBool();
-    const QColor color = dirty ? m_modifiedDropOutline : m_dropOutline;
-    constexpr qreal width = ThemeTokens::defaultBorderWidth;
-    constexpr qreal inset = width / 2;
-    painter.setPen(QPen(color, width, Qt::DashLine));
+    const bool dragActive = property("imageDropActive").toBool();
+    const QColor color = dragActive ? m_activeDropOutline : dirty ? m_modifiedDropOutline : m_dropOutline;
+    const qreal width = dragActive ? ThemeTokens::dropBorderWidth
+        : dirty ? ThemeTokens::selectedBorderWidth : ThemeTokens::defaultBorderWidth;
+    const qreal inset = width / 2;
+    painter.setPen(QPen(color, width, dragActive ? Qt::SolidLine : Qt::DashLine));
     painter.setBrush(Qt::NoBrush);
     painter.drawRect(QRectF(rect()).adjusted(inset, inset, -inset, -inset));
 }

@@ -49,7 +49,9 @@ struct ThemeTokens
     QString fontSizeBase = QStringLiteral("14px");
     QString fontSizeMiddle = QStringLiteral("16px");
     QString fontSizeWorkspaceTab = QStringLiteral("14px");
-    static constexpr int defaultBorderWidth = 2;
+    static constexpr int defaultBorderWidth = 1;
+    static constexpr int selectedBorderWidth = 2;
+    static constexpr int dropBorderWidth = 2;
     QString borderWidth = QString::number(defaultBorderWidth) + QStringLiteral("px");
 
     QString textOnPrimaryHover{};
@@ -57,9 +59,13 @@ struct ThemeTokens
     QString textOnImage{};
     QString progressFill{};
     QString modified = QStringLiteral("#ffa500");
-    QString imageDropOutline = QStringLiteral("#8a8a8a");
     static constexpr auto defaultColorSpace = QColorSpace::DisplayP3;
     QColorSpace colorSpace{defaultColorSpace}; // Encoding of the RGB tokens in this instance.
+
+    QString borderDivider{};
+    QString borderControl{};
+    QString borderHover{};
+    QString borderDrop{};
 
     [[nodiscard]] QMap<QString, QString> toMap() const;
     [[nodiscard]] ThemeTokens convertedTo(const QColorSpace &target) const;

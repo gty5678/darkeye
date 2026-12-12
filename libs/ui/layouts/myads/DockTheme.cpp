@@ -11,6 +11,7 @@ DockTheme DockTheme::dark()
     theme.primaryHover = QColor(QStringLiteral("#33bbff"));
     theme.tabBarBackground = QColor(QStringLiteral("#252526"));
     theme.tabSelected = theme.tabBarBackground;
+    theme.dropOutline = QColor(QStringLiteral("#7ec6ff"));
     theme.closeIcon = QColor(QStringLiteral("#e0e0e0"));
     theme.closeHover = QColor(QStringLiteral("#2d2d2d"));
     theme.closePressed = QColor(QStringLiteral("#444444"));

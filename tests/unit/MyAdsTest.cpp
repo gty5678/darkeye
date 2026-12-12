@@ -1877,12 +1877,12 @@ void MyAdsTest::dropsTabsAtInsertionLine()
     QVERIFY(move.isAccepted());
     QVERIFY(preview->isVisible());
     const QRect marker = target->tabInsertionRect(gap);
-    QCOMPARE(marker.width(), 3);
+    QCOMPARE(marker.width(), workspace.theme().previewBorderWidth);
     // The painted preview must be the insertion line, not a pane split.
     const QPoint markerCenter = preview->mapFromGlobal(target->mapToGlobal(marker.center()));
     const QImage previewImage = preview->grab().toImage();
     QCOMPARE(previewImage.pixelColor(markerCenter * previewImage.devicePixelRatio()),
-             workspace.theme().primary);
+             workspace.theme().dropOutline);
     QDragLeaveEvent leave;
     QApplication::sendEvent(bar, &leave);
     QVERIFY(!preview->isVisible());

@@ -112,7 +112,16 @@ double luminance(const QColor &color, const QColorSpace &space)
         + (p3 ? 0.079287 : 0.0722) * linear(color.blueF());
 }
 
-QString focusBorder(const ThemeTokens &tokens)
+QString blendColors(const QString &base, const QString &edge, float weight)
+{
+    const QColor from(base);
+    const QColor to(edge);
+    return QColor::fromRgbF(from.redF() * (1 - weight) + to.redF() * weight,
+                            from.greenF() * (1 - weight) + to.greenF() * weight,
+                            from.blueF() * (1 - weight) + to.blueF() * weight).name();
+}
+
+QString accentBorder(const ThemeTokens &tokens, double minimumContrast)
 {
     const double surfaces[] = {luminance(QColor(tokens.pageBackground), tokens.colorSpace),
                                luminance(QColor(tokens.background), tokens.colorSpace),
@@ -127,7 +136,7 @@ QString focusBorder(const ThemeTokens &tokens)
     };
 
     const QColor primary(tokens.primary);
-    if (contrast(primary) >= 3.0) return tokens.primary;
+    if (contrast(primary) >= minimumContrast) return tokens.primary;
 
     const QColor black(Qt::black);
     const QColor white(Qt::white);
@@ -144,7 +153,7 @@ QString focusBorder(const ThemeTokens &tokens)
     int high = 255;
     while (high - low > 1) {
         const int middle = (low + high) / 2;
-        if (contrast(blend(middle)) >= 3.0)
+        if (contrast(blend(middle)) >= minimumContrast)
             high = middle;
         else
             low = middle;
@@ -212,7 +221,11 @@ QMap<QString, QString> ThemeTokens::toMap() const
         {QStringLiteral("color_bg_input"), inputBackground},
         {QStringLiteral("color_bg_page"), pageBackground},
         {QStringLiteral("color_border"), border},
+        {QStringLiteral("color_border_divider"), borderDivider},
+        {QStringLiteral("color_border_control"), borderControl},
+        {QStringLiteral("color_border_hover"), borderHover},
         {QStringLiteral("color_border_focus"), borderFocus},
+        {QStringLiteral("color_border_drop"), borderDrop},
         {QStringLiteral("color_text"), text},
         {QStringLiteral("color_progress_fill"), progressFill.isEmpty() ? primary : progressFill},
         {QStringLiteral("color_text_inverse"), textInverse},
@@ -233,8 +246,8 @@ QMap<QString, QString> ThemeTokens::toMap() const
         {QStringLiteral("font_size_middle"), fontSizeMiddle},
         {QStringLiteral("font_size_workspace_tab"), fontSizeWorkspaceTab},
         {QStringLiteral("border_width"), borderWidth},
+        {QStringLiteral("border_width_selected"), QString::number(selectedBorderWidth) + QStringLiteral("px")},
         {QStringLiteral("color_modified"), modified},
-        {QStringLiteral("color_image_drop_outline"), imageDropOutline},
         {QStringLiteral("border_width_indicator"), QStringLiteral("3px")},
         {QStringLiteral("border_width_thin"), QStringLiteral("1px")},
         {QStringLiteral("field_action_width"), QStringLiteral("20px")},
@@ -291,11 +304,13 @@ ThemeTokens ThemeTokens::convertedTo(const QColorSpace &target) const
     constexpr QString ThemeTokens::*colors[] = {
         &ThemeTokens::primary, &ThemeTokens::primaryHover, &ThemeTokens::background,
         &ThemeTokens::inputBackground, &ThemeTokens::pageBackground, &ThemeTokens::border,
-        &ThemeTokens::borderFocus, &ThemeTokens::text, &ThemeTokens::textInverse,
+        &ThemeTokens::borderFocus, &ThemeTokens::borderDivider, &ThemeTokens::borderControl,
+        &ThemeTokens::borderHover, &ThemeTokens::borderDrop,
+        &ThemeTokens::text, &ThemeTokens::textInverse,
         &ThemeTokens::textOnPrimaryHover, &ThemeTokens::textOnStatus,
         &ThemeTokens::textOnImage, &ThemeTokens::progressFill, &ThemeTokens::textPlaceholder, &ThemeTokens::textDisabled, &ThemeTokens::success,
         &ThemeTokens::warning, &ThemeTokens::error, &ThemeTokens::info, &ThemeTokens::icon,
-        &ThemeTokens::iconDisabled, &ThemeTokens::modified, &ThemeTokens::imageDropOutline,
+        &ThemeTokens::iconDisabled, &ThemeTokens::modified,
     };
     for (const auto member : colors) {
         const QColor color(this->*member);
@@ -509,7 +524,16 @@ ThemeTokens ThemeService::sourceTokens(ThemeId theme, const QString &customPrima
 ThemeTokens ThemeService::tokens(ThemeId theme, const QString &customPrimary)
 {
     auto result = sourceTokens(theme, customPrimary).convertedTo(outputColorSpace());
-    result.borderFocus = focusBorder(result);
+    const bool dark = theme == ThemeId::Dark;
+    result.borderDivider = blendColors(result.pageBackground, result.border, dark ? 0.26f : 0.45f);
+    result.borderControl = dark ? blendColors(result.pageBackground, result.border, 0.53f)
+                                : result.border;
+    result.borderHover = dark ? blendColors(result.pageBackground, result.border, 0.78f)
+                              : blendColors(result.borderControl, result.text, 0.25f);
+    result.borderFocus = accentBorder(result, 3.0);
+    result.borderDrop = blendColors(accentBorder(result, 4.5),
+                                    dark ? QStringLiteral("#ffffff") : QStringLiteral("#000000"),
+                                    0.16f);
     if (theme == ThemeId::Dark) {
         const auto foreground = [&](const QString &background) {
             // At this luminance black and white provide equal contrast.

@@ -13,6 +13,7 @@
 
 #include <QCoreApplication>
 #include <QDragEnterEvent>
+#include <QDragLeaveEvent>
 #include <QDropEvent>
 #include <QFile>
 #include <QFileDialog>
@@ -116,7 +117,18 @@ public:
 protected:
     void dragEnterEvent(QDragEnterEvent *event) override
     {
-        if (event->mimeData()->hasUrls()) event->acceptProposedAction();
+        if (!event->mimeData()->hasUrls()) return;
+
+        m_dragActive = true;
+        applyTokenStyles();
+        event->acceptProposedAction();
+    }
+
+    void dragLeaveEvent(QDragLeaveEvent *event) override
+    {
+        m_dragActive = false;
+        applyTokenStyles();
+        event->accept();
     }
 
     void dragMoveEvent(QDragMoveEvent *event) override
@@ -126,6 +138,8 @@ protected:
 
     void dropEvent(QDropEvent *event) override
     {
+        m_dragActive = false;
+        applyTokenStyles();
         if (!event->mimeData()->hasUrls()) return;
 
         QStringList serials;
@@ -158,16 +172,20 @@ private:
     void applyTokenStyles()
     {
         const ThemeTokens tokens = m_themes.currentTokens();
+        const QString outline = m_dragActive
+            ? QStringLiteral("%1px solid %2").arg(ThemeTokens::dropBorderWidth).arg(tokens.borderDrop)
+            : QStringLiteral("%1 dashed %2").arg(tokens.borderWidth, tokens.borderControl);
         setStyleSheet(QStringLiteral(
-            "#quickWorkVideoDropZone { border: 2px dashed %1; border-radius: 10px; "
+            "#quickWorkVideoDropZone { border: %1; border-radius: 10px; "
             "background-color: %2; }"
             "#quickWorkVideoDropZoneHint { background-color: transparent; "
             "color: %3; font-family: \"%4\"; font-size: %5; }")
-                          .arg(tokens.border, tokens.inputBackground, tokens.textPlaceholder,
+                          .arg(outline, tokens.inputBackground, tokens.textPlaceholder,
                                tokens.fontFamilyBase, tokens.fontSizeBase));
     }
 
     ThemeService &m_themes;
+    bool m_dragActive = false;
     std::function<void(QStringList, QStringList)> m_dropped;
 };
 

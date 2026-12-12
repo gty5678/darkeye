@@ -67,7 +67,7 @@ void ThemeServiceTest::exposesThemeTokenMap()
     QCOMPARE(blue.radiusMd, QStringLiteral("8px"));
     QCOMPARE(blue.fontFamilyBase, QStringLiteral("Microsoft YaHei"));
     QCOMPARE(blue.fontSizeWorkspaceTab, QStringLiteral("16px"));
-    QCOMPARE(blue.borderWidth, QStringLiteral("2px"));
+    QCOMPARE(blue.borderWidth, QStringLiteral("1px"));
     const auto values = blue.toMap();
     QCOMPARE(values.value(QStringLiteral("color_modified")), blue.modified);
     QCOMPARE(values.value(QStringLiteral("field_content_height")), QStringLiteral("20px"));
@@ -138,6 +138,13 @@ void ThemeServiceTest::derivesCustomLightAndDarkTokens()
     const auto dark = darkeye::ThemeService::tokens(darkeye::ThemeId::Dark,
                                                     QStringLiteral("#000000"));
     QVERIFY(dark.borderFocus != dark.primary);
+    const auto defaultDark = darkeye::ThemeService::tokens(darkeye::ThemeId::Dark);
+    const auto lightness = [](const QString &color) { return QColor(color).lightness(); };
+    QVERIFY(lightness(defaultDark.pageBackground) < lightness(defaultDark.borderDivider));
+    QVERIFY(lightness(defaultDark.borderDivider) < lightness(defaultDark.borderControl));
+    QVERIFY(lightness(defaultDark.borderControl) < lightness(defaultDark.borderHover));
+    QVERIFY(lightness(defaultDark.borderHover) < lightness(defaultDark.borderFocus));
+    QVERIFY(lightness(dark.borderFocus) < lightness(dark.borderDrop));
     QCOMPARE(dark.textInverse, QStringLiteral("#ffffff"));
     const auto brightDark = darkeye::ThemeService::tokens(
         darkeye::ThemeId::Dark, QStringLiteral("#ffffff"));
@@ -404,7 +411,7 @@ void ThemeServiceTest::tableChamfersShowParentBackground()
     QVERIFY(cornerButton->isVisible());
     const QRect corner = cornerButton->geometry();
     const QColor headerBackground(service.currentTokens().pageBackground);
-    const QColor border(service.currentTokens().border);
+    const QColor border(service.currentTokens().borderDivider);
 
     for (const int scrollPosition : {0, 10}) {
         table.verticalScrollBar()->setValue(scrollPosition);
@@ -421,7 +428,7 @@ void ThemeServiceTest::tableChamfersShowParentBackground()
         const int bottom = table.height() - 1;
         QCOMPARE(pixel(QPoint(1, bottom - 1)), QColor(QStringLiteral("#102030")));
         QCOMPARE(pixel(QPoint(table.width() / 2, bottom)),
-                 QColor(service.currentTokens().border));
+                 QColor(service.currentTokens().borderControl));
         const int firstRowCenter = table.rowHeight(table.rowAt(0)) / 2;
         const QPoint firstCell(4, firstRowCenter);
         auto *columnHeader = table.horizontalHeader()->viewport();
@@ -473,7 +480,7 @@ void ThemeServiceTest::singleLineFieldsShareHeightAndTextOrigin()
         const QImage image = field->grab().toImage();
         const qreal dpr = image.devicePixelRatio();
         QCOMPARE(image.pixelColor(qFloor(field->width() / 2.0 * dpr), 0),
-                 QColor(service.currentTokens().border));
+                 QColor(service.currentTokens().borderControl));
         QCOMPARE(image.pixelColor(qFloor(field->width() / 2.0 * dpr),
                                   qFloor(field->height() / 2.0 * dpr)),
                  QColor(service.currentTokens().inputBackground));
@@ -665,7 +672,7 @@ void ThemeServiceTest::comboPopupAndSelectionHaveChamferedCorners()
             return image.pixelColor(qFloor(point.x() * dpr), qFloor(point.y() * dpr));
         };
         QCOMPARE(pixel(QPoint(0, 0)).alpha(), 0);
-        QCOMPARE(pixel(QPoint(popup->width() / 2, 0)), QColor(tokens.border));
+        QCOMPARE(pixel(QPoint(popup->width() / 2, 0)), QColor(tokens.borderControl));
 
         const QRect row = view->visualRect(view->currentIndex());
         QVERIFY(row.height() >= view->fontMetrics().height() + 6);

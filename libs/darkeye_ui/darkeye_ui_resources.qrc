@@ -31,6 +31,7 @@
         <file alias="circle_question_mark.svg">icons/circle_question_mark.svg</file>
         <file alias="clapperboard.svg">icons/clapperboard.svg</file>
         <file alias="clipboard_list.svg">icons/clipboard_list.svg</file>
+        <file alias="command.svg">icons/command.svg</file>
         <file alias="contact_round.svg">icons/contact_round.svg</file>
         <file alias="copy.svg">icons/copy.svg</file>
         <file alias="database.svg">icons/database.svg</file>
@@ -46,6 +47,7 @@
         <file alias="folder_plus.svg">icons/folder_plus.svg</file>
         <file alias="funnel.svg">icons/funnel.svg</file>
         <file alias="git_fork.svg">icons/git_fork.svg</file>
+        <file alias="graph.svg">icons/graph.svg</file>
         <file alias="heart.svg">icons/heart.svg</file>
         <file alias="house.svg">icons/house.svg</file>
         <file alias="languages.svg">icons/languages.svg</file>

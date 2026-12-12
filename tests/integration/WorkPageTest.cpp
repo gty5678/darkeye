@@ -1094,6 +1094,8 @@ void WorkPageTest::tagSelectorPageWidthsAndSearchStyle()
         search->clearFocus();
         QTest::qWait(20);
         QCOMPARE(search->sizeHint().height(), reference.sizeHint().height());
+        search->setAttribute(Qt::WA_UnderMouse, false);
+        reference.setAttribute(Qt::WA_UnderMouse, false);
         QCOMPARE(search->grab().toImage(), reference.grab().toImage());
         reference.hide();
         referenceHost.hide();
@@ -1423,7 +1425,7 @@ void WorkPageTest::personSelectionChangesRenderWarningFrame()
             QVERIFY(!hasOrangeEdges(lists.constFirst()));
             auto *chip = selected->itemWidget(selected->item(0));
             QVERIFY(chip);
-            const int inset = darkeye::ThemeTokens::defaultBorderWidth + selected->spacing();
+            const int inset = selected->viewport()->x() + selected->spacing();
             QCOMPARE(chip->mapTo(selected, QPoint()), QPoint(inset, inset));
             const auto *avatar = chip->findChild<darkeye::OctImage *>();
             const auto *label = dynamic_cast<darkeye::VerticalTextLabel *>(
@@ -1702,7 +1704,7 @@ void WorkPageTest::tagSelectionChangesRenderWarningFrame()
     {
         QVERIFY(themes.setTheme(theme));
         const QColor warning(themes.currentTokens().warning);
-        const QColor normal(themes.currentTokens().border);
+        const QColor normal(themes.currentTokens().borderControl);
         QVERIFY(editor.loadWork(*workId));
         QApplication::processEvents();
         QVERIFY(!hasBorderColor(selected, warning));

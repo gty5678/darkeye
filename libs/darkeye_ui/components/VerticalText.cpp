@@ -107,14 +107,14 @@ TokenVLabel::TokenVLabel(const QString &text, ThemeService *themes, QWidget *par
     const ThemeTokens tokens = tokensFor(themes);
     m_background = QColor(tokens.pageBackground);
     m_textColor = QColor(tokens.text);
-    m_border = QColor(tokens.border);
+    m_border = QColor(tokens.borderControl);
     m_hoverColor = QColor(tokens.primary);
     if (m_themes != nullptr) connect(m_themes, &ThemeService::themeChanged,
                                     this, [this] {
         const ThemeTokens values = tokensFor(m_themes);
         if (!m_explicitBackground) m_background = QColor(values.pageBackground);
         if (!m_explicitTextColor) m_textColor = QColor(values.text);
-        if (!m_explicitBorder) m_border = QColor(values.border);
+        if (!m_explicitBorder) m_border = QColor(values.borderControl);
         if (!m_explicitHoverColor) m_hoverColor = QColor(values.primary);
         update();
     });
@@ -274,7 +274,7 @@ void TokenVerticalTabBar::paintEvent(QPaintEvent *)
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing);
     const QColor page(tokens.pageBackground);
-    const QColor border(tokens.border);
+    const QColor border(tokens.borderDivider);
     painter.fillRect(rect(), page);
     painter.fillRect(QRect(width() - 1, 0, 1, height()), border);
     for (int index = 0; index < count(); ++index) {
@@ -287,7 +287,7 @@ void TokenVerticalTabBar::paintEvent(QPaintEvent *)
         initStyleOption(&option, index);
         const bool hovered = enabled && option.state.testFlag(QStyle::State_MouseOver);
         if (selected || hovered) {
-            QColor fill(selected ? tokens.text : tokens.borderFocus);
+            QColor fill(selected ? tokens.text : tokens.borderHover);
             if (!selected)
                 fill.setAlphaF(.16f);
             const QRectF surface = QRectF(bounds).adjusted(1, 1, -2, -1);

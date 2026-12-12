@@ -685,13 +685,13 @@ void MainWindow::buildUi()
     registerPage(QCoreApplication::translate("Darkeye", "暗黑界知识库"), QStringLiteral("av"), QStringLiteral("book_open_text"));
     registerPage(QCoreApplication::translate("Darkeye", "离线帮助"), QStringLiteral("help"), {});
     registerPage(QCoreApplication::translate("Darkeye", "采集任务"), QStringLiteral("inbox"), QStringLiteral("list_todo"));
-    registerPage(QCoreApplication::translate("Darkeye", "女演员详情（跟随切换）"), QStringLiteral("actress_detail"), QStringLiteral("scan_face"));
+    registerPage(QCoreApplication::translate("Darkeye", "女演员详情（跟随切换）"), QStringLiteral("actress_detail"), QStringLiteral("contact_round"));
     registerPage(QCoreApplication::translate("Darkeye", "修改女演员"), QStringLiteral("modify_actress"), QStringLiteral("user_round_pen"));
     registerPage(QCoreApplication::translate("Darkeye", "修改男演员"), QStringLiteral("modify_actor"), QStringLiteral("user_round_pen"));
-    registerPage(QCoreApplication::translate("Darkeye", "库藏概览"), libraryOverviewRoute, QStringLiteral("database"));
+    registerPage(QCoreApplication::translate("Darkeye", "库藏概览"), libraryOverviewRoute, QStringLiteral("library_big"));
     registerPage(QCoreApplication::translate("Darkeye", "最喜欢的女优"), topActressesRoute, QStringLiteral("heart"));
     registerPage(QCoreApplication::translate("Darkeye", "个人记录热力图"), recordHeatmapRoute, QStringLiteral("calendar_days"));
-    registerPage(QCoreApplication::translate("Darkeye", "动态关系图"), QStringLiteral("local_graph"), QStringLiteral("git_fork"));
+    registerPage(QCoreApplication::translate("Darkeye", "动态关系图"), QStringLiteral("local_graph"), QStringLiteral("graph"));
     registerPage(QCoreApplication::translate("Darkeye", "作品时间轴"), QStringLiteral("timeline"), QStringLiteral("calendar_range"));
     registerPage(QCoreApplication::translate("Darkeye", "标签管理"), QStringLiteral("manage_tags"), QStringLiteral("tags"));
     registerPage(QCoreApplication::translate("Darkeye", "片商管理"), QStringLiteral("manage_makers"), QStringLiteral("factory"));
@@ -902,7 +902,7 @@ QWidget *MainWindow::buildNavigationBar(QWidget *parent)
     }
     addPicker(QStringLiteral("work_edit"), QCoreApplication::translate("Darkeye", "编辑作品"),
               QStringLiteral("file_pen_line"), SearchMode::EditWork);
-    addActionButton(layout, QStringLiteral("workspace_commands"), QCoreApplication::translate("Darkeye", "更多页面与命令"), QStringLiteral("terminal"));
+    addActionButton(layout, QStringLiteral("workspace_commands"), QCoreApplication::translate("Darkeye", "更多页面与命令"), QStringLiteral("command"));
     addActionButton(layout, QStringLiteral("open_help"), QCoreApplication::translate("Darkeye", "在线帮助"), QStringLiteral("circle_question_mark"));
     addActionButton(layout, QStringLiteral("open_settings"), QCoreApplication::translate("Darkeye", "设置"), QStringLiteral("settings"));
 

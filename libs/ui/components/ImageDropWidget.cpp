@@ -8,6 +8,7 @@
 #include <QContextMenuEvent>
 #include <QDir>
 #include <QDragEnterEvent>
+#include <QDragLeaveEvent>
 #include <QDropEvent>
 #include <QFileDialog>
 #include <QFile>
@@ -383,12 +384,24 @@ void ImageDropWidget::resizeEvent(QResizeEvent *event)
 
 void ImageDropWidget::dragEnterEvent(QDragEnterEvent *event)
 {
-    if (event->mimeData()->hasUrls() || event->mimeData()->hasImage())
+    if (event->mimeData()->hasUrls() || event->mimeData()->hasImage()) {
+        m_preview->setProperty("imageDropActive", true);
+        m_preview->update();
         event->acceptProposedAction();
+    }
+}
+
+void ImageDropWidget::dragLeaveEvent(QDragLeaveEvent *event)
+{
+    m_preview->setProperty("imageDropActive", false);
+    m_preview->update();
+    event->accept();
 }
 
 void ImageDropWidget::dropEvent(QDropEvent *event)
 {
+    m_preview->setProperty("imageDropActive", false);
+    m_preview->update();
     for (const QUrl &url : event->mimeData()->urls())
     {
         if (url.isLocalFile() && acceptImage(url.toLocalFile()))

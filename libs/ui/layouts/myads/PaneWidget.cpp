@@ -849,7 +849,7 @@ QRect PaneWidget::tabInsertionRect(int index) const
     const QWidget *viewport = m_tabBar->parentWidget();
     x = qBound(1, m_tabBar->mapToParent(QPoint(x, 0)).x(), qMax(1, viewport->width() - 2));
     return QRect(viewport->mapTo(this, QPoint(x - 1, 2)),
-                 QSize(3, DockTabBarHeight - 4));
+                 QSize(m_theme.previewBorderWidth, DockTabBarHeight - 4));
 }
 
 QRect PaneWidget::contentRect() const { return m_stack->geometry(); }

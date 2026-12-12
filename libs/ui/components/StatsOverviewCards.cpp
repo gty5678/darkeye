@@ -33,7 +33,7 @@ protected:
         const auto tokens = m_themeService.currentTokens();
         QPainter painter(this);
         painter.setRenderHint(QPainter::Antialiasing);
-        painter.setPen(QPen(QColor(tokens.border), 1));
+        painter.setPen(QPen(QColor(tokens.borderDivider), 1));
         painter.setBrush(QColor(tokens.background));
         painter.drawPath(chamferPath(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), 10));
     }

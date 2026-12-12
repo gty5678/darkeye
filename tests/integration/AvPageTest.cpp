@@ -750,7 +750,7 @@ void AvPageTest::scrollsInsideChamferedDocumentPanel()
         for (const auto &corner : {frame.rect().topLeft(), frame.rect().topRight(),
                                    frame.rect().bottomLeft(), frame.rect().bottomRight()})
             QCOMPARE(frame.pixelColor(corner).alpha(), 0);
-        QCOMPARE(frame.pixelColor(frame.width() / 2, 0), QColor(tokens.border));
+        QCOMPARE(frame.pixelColor(frame.width() / 2, 0), QColor(tokens.borderDivider));
         QCOMPARE(frame.pixelColor(frame.width() / 2, 3), QColor(tokens.inputBackground));
     }
 

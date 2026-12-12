@@ -21,7 +21,7 @@ QComboBoxPrivateContainer > QAbstractItemView,
 QAbstractItemView#DesignComboBoxPopup {
     background-color: {{color_bg}};
     color: {{color_text}};
-    border: {{border_width_thin}} solid {{color_border}};
+    border: {{border_width_thin}} solid {{color_border_control}};
     outline: 0;
     selection-color: {{color_text_inverse}};
     selection-background-color: {{color_primary}};
@@ -39,11 +39,15 @@ QComboBoxPrivateContainer > QAbstractItemView#DesignComboBoxPopup::item {
 
 QFrame#WorkspaceSearch[searchPopup="true"] QLineEdit#workspaceSearchInput {
     background-color: {{color_bg_input}};
-    border: {{border_width}} solid {{color_border}};
+    border: {{border_width}} solid {{color_border_control}};
     font-size: {{font_size_search_input}};
     min-height: {{workspace_search_input_height}};
     max-height: {{workspace_search_input_height}};
     padding: {{space_5}};
+}
+
+QFrame#WorkspaceSearch[searchPopup="true"] QLineEdit#workspaceSearchInput:hover:enabled:!focus {
+    border-color: {{color_border_hover}};
 }
 
 QFrame#WorkspaceSearch[searchPopup="true"] QLineEdit#workspaceSearchInput:focus {
@@ -53,7 +57,7 @@ QFrame#WorkspaceSearch[searchPopup="true"] QLineEdit#workspaceSearchInput:focus 
 QFrame#WorkspaceSearch[searchPopup="true"] QListWidget#workspaceSearchResults {
     background-color: {{color_bg}};
     alternate-background-color: {{color_border}};
-    border: {{border_width_thin}} solid {{color_border}};
+    border: {{border_width_thin}} solid {{color_border_control}};
     padding: {{space_3}};
     outline: none;
     selection-background-color: {{color_primary}};
@@ -81,20 +85,20 @@ QWidget#coverFooter {
 
 QWidget#WorkCoverAssetStrip,
 QWidget#coverInspector {
-    border: {{border_width_thin}} solid {{color_border}};
+    border: {{border_width_thin}} solid {{color_border_divider}};
 }
 
 QWidget#coverToolbar {
-    border-bottom: {{border_width_thin}} solid {{color_border}};
+    border-bottom: {{border_width_thin}} solid {{color_border_divider}};
 }
 
 QWidget#coverFooter {
-    border-top: {{border_width_thin}} solid {{color_border}};
+    border-top: {{border_width_thin}} solid {{color_border_divider}};
 }
 
 QWidget#coverCanvas {
     background-color: {{color_bg_page}};
-    border: {{border_width_thin}} solid {{color_border}};
+    border: {{border_width_thin}} solid {{color_border_divider}};
 }
 
 QLabel#coverPropertiesHeading,
@@ -145,7 +149,7 @@ QLabel#StatisticsHeading {
 
 QWidget#ShelfFilterBar {
     background-color: {{color_bg}};
-    border: {{border_width_thin}} solid {{color_border}};
+    border: {{border_width_thin}} solid {{color_border_divider}};
     border-radius: {{radius_md}};
 }
 
@@ -181,26 +185,26 @@ QLineEdit#DesignKeySequenceEditLineEdit,
 QComboBox,
 QAbstractSpinBox {
     background-color: {{color_bg_input}};
-    border: {{border_width}} solid {{color_border}};
+    border: {{border_width}} solid {{color_border_control}};
     border-radius: {{radius_md}};
     min-height: {{field_content_height}};
     max-height: {{field_content_height}};
-    padding: {{space_4}} {{space_8}};
+    padding: {{space_5}} {{space_8}};
     color: {{color_text}};
     selection-background-color: {{color_primary}};
 }
 
 QLineEdit[frame="true"],
 QLineEdit#DesignKeySequenceEditLineEdit {
-    padding-left: {{space_2}};
+    padding-left: {{space_3}};
 }
 
 QComboBox {
-    padding-left: {{space_4}};
+    padding-left: {{space_5}};
 }
 
 QComboBox:editable {
-    padding-left: {{space_2}};
+    padding-left: {{space_3}};
 }
 
 QAbstractSpinBox {
@@ -222,15 +226,21 @@ QPlainTextEdit#DesignPlainTextEdit,
 QPlainTextEdit#inlineTextEditor,
 QPlainTextEdit#textContent {
     background-color: {{color_bg_input}};
-    border: {{border_width}} solid {{color_border}};
+    border: {{border_width}} solid {{color_border_control}};
     border-radius: {{radius_md}};
     padding: {{space_6}} {{space_8}};
     color: {{color_text}};
     selection-background-color: {{color_primary}};
 }
 
-QComboBox:hover:enabled {
-    border-color: {{color_primary}};
+QLineEdit[frame="true"]:hover:enabled:!focus,
+QAbstractSpinBox:hover:enabled:!focus,
+QTextEdit#DesignTextEdit:hover:enabled:!focus,
+QPlainTextEdit#DesignPlainTextEdit:hover:enabled:!focus,
+QPlainTextEdit#inlineTextEditor:hover:enabled:!focus,
+QPlainTextEdit#textContent:hover:enabled:!focus,
+QComboBox:hover:enabled:!focus {
+    border-color: {{color_border_hover}};
 }
 
 QLineEdit[frame="true"]:focus,
@@ -295,22 +305,28 @@ QPushButton#WorkLoadButton,
 QPushButton#WorkSaveButton {
     background-color: {{color_bg}};
     color: {{color_text}};
-    border: {{border_width}} solid {{color_border}};
+    border: {{border_width}} solid {{color_border_control}};
     border-radius: {{radius_md}};
     padding: {{space_4}} {{space_12}};
 }
 
-QPushButton#DesignButton:hover,
-QPushButton#DesignButton:focus,
-QWidget[coverEditor="true"] QPushButton:hover:enabled,
-QWidget[coverEditor="true"] QPushButton:focus,
-QPushButton#WorkCoverAsset:hover,
-QPushButton#WorkCoverAsset:focus,
-QPushButton#WorkRefreshButton:hover,
-QPushButton#WorkLoadButton:hover,
-QPushButton#WorkSaveButton:hover {
-    border-color: {{color_primary}};
+QPushButton#DesignButton:hover:enabled:!focus,
+QWidget[coverEditor="true"] QPushButton:hover:enabled:!focus,
+QPushButton#WorkCoverAsset:hover:enabled:!focus,
+QPushButton#WorkRefreshButton:hover:enabled:!focus,
+QPushButton#WorkLoadButton:hover:enabled:!focus,
+QPushButton#WorkSaveButton:hover:enabled:!focus {
+    border-color: {{color_border_hover}};
     background-color: {{color_bg_page}};
+}
+
+QPushButton#DesignButton:focus,
+QWidget[coverEditor="true"] QPushButton:focus,
+QPushButton#WorkCoverAsset:focus,
+QPushButton#WorkRefreshButton:focus,
+QPushButton#WorkLoadButton:focus,
+QPushButton#WorkSaveButton:focus {
+    border-color: {{color_border_focus}};
 }
 
 QPushButton#DesignButton:pressed,
@@ -380,7 +396,7 @@ QSpinBox#DesignSpinBox[addWorkModified="true"],
 QComboBox#DesignComboBox[addWorkModified="true"],
 QWidget#WorkCoverDropWidget[addWorkModified="true"],
 QWidget#FanartStripWidget[addWorkModified="true"] {
-    border: {{border_width}} solid {{color_modified}};
+    border: {{border_width_selected}} solid {{color_modified}};
 }
 
 QPushButton#DesignIconPushButton,
@@ -480,8 +496,8 @@ QGroupBox#DesignGroupBox {
     background-color: transparent;
 }
 
-QSpinBox#DesignSpinBox:hover {
-    border-color: {{color_primary}};
+QSpinBox#DesignSpinBox:hover:enabled:!focus {
+    border-color: {{color_border_hover}};
     background-color: {{color_bg_input}};
 }
 QSpinBox#DesignSpinBox:focus {
@@ -495,7 +511,7 @@ QSpinBox#DesignSpinBox::up-button,
 QSpinBox#DesignSpinBox::down-button {
     subcontrol-origin: border;
     width: {{field_action_width}};
-    border-left: {{border_width}} solid {{color_border}};
+    border-left: {{border_width_thin}} solid {{color_border_divider}};
     background-color: {{color_bg_input}};
 }
 QSpinBox#DesignSpinBox::up-button {
@@ -523,7 +539,7 @@ QSpinBox#DesignSpinBox::down-arrow {
 }
 
 QGroupBox#DesignGroupBox {
-    border: {{border_width_thin}} solid {{color_border}};
+    border: {{border_width_thin}} solid {{color_border_divider}};
     border-radius: {{radius_md}};
     margin-top: {{space_10}};
     padding-top: {{space_8}};
@@ -535,7 +551,7 @@ QGroupBox#DesignGroupBox::title {
 }
 
 QTabWidget#DesignTabWidget::pane {
-    border: {{border_width_thin}} solid {{color_border}};
+    border: {{border_width_thin}} solid {{color_border_divider}};
     border-radius: {{radius_md}};
     background-color: {{color_bg}};
 }
@@ -550,7 +566,7 @@ QWidget#StatisticsOverviewCard QLabel[statisticValue="true"] {
 
 QTabBar#DesignTabBar,
 QTabWidget#ManagementTabs > QTabBar {
-    border-bottom: {{border_width_thin}} solid {{color_border}};
+    border-bottom: {{border_width_thin}} solid {{color_border_divider}};
 }
 QTabBar#DesignTabBar::tab,
 QTabWidget#ManagementTabs > QTabBar::tab {
@@ -561,7 +577,7 @@ QTabWidget#ManagementTabs > QTabBar::tab {
 }
 QTabBar#DesignTabBar::tab:!selected:!last:!only-one:!next-selected,
 QTabWidget#ManagementTabs > QTabBar::tab:!selected:!last:!only-one:!next-selected {
-    border-right-color: {{color_border}};
+    border-right-color: {{color_border_divider}};
 }
 QTabWidget#ManagementTabs > QTabBar::tab {
     font-size: {{font_size_middle}};
@@ -586,7 +602,7 @@ QTabWidget#ManagementTabs::pane {
 QProgressBar#DesignProgressBar {
     color: {{color_text}};
     background-color: {{color_bg_page}};
-    border: {{border_width_thin}} solid {{color_border}};
+    border: {{border_width_thin}} solid {{color_border_control}};
     border-radius: {{radius_sm}};
     text-align: center;
 }
@@ -608,7 +624,7 @@ QPushButton#ShelfRelationGraphSettingsButton:hover { background-color: {{color_b
 QPushButton#DesignChip {
     color: {{color_text}};
     background-color: {{color_bg_page}};
-    border: {{border_width_thin}} solid {{color_border}};
+    border: {{border_width_thin}} solid {{color_border_control}};
     border-radius: {{radius_chip}};
     padding: {{space_3}} {{space_10}};
 }
@@ -689,9 +705,9 @@ QListWidget#DesignListWidget {
     color: {{color_text}};
     background-color: {{color_bg}};
     alternate-background-color: {{color_bg_page}};
-    border: {{border_width_thin}} solid {{color_border}};
+    border: {{border_width_thin}} solid {{color_border_control}};
     border-radius: {{radius_sm}};
-    gridline-color: {{color_border}};
+    gridline-color: {{color_border_divider}};
     selection-color: {{color_text_inverse}};
     selection-background-color: {{color_primary}};
     outline: none;
@@ -700,7 +716,7 @@ QListWidget#DesignListWidget {
 QListWidget#DesignListWidget[personSelectorList="true"] {
     background-color: {{color_bg}};
     color: {{color_text}};
-    border: {{border_width}} solid {{color_border}};
+    border: {{border_width}} solid {{color_border_control}};
     border-radius: {{radius_md}};
     padding: {{space_4}};
     selection-background-color: {{color_primary}};
@@ -725,7 +741,7 @@ QListWidget#DesignListWidget[personSelectorList="true"]::item:hover:!selected {
 QListWidget#DesignListWidget[personSelectorList="true"]:disabled {
     background-color: {{color_bg_input}};
     color: {{color_text_disabled}};
-    border-color: {{color_border}};
+    border-color: {{color_border_control}};
 }
 QListWidget#DesignListWidget[personSelectedList="true"] {
     padding: 0;
@@ -739,7 +755,10 @@ QPushButton#PersonSelectionRemove {
     border: {{border_width_thin}} solid transparent;
     border-radius: {{radius_sm}};
 }
-QPushButton#PersonSelectionRemove:hover,
+QPushButton#PersonSelectionRemove:hover:enabled:!focus {
+    background-color: {{color_bg_page}};
+    border-color: {{color_border_hover}};
+}
 QPushButton#PersonSelectionRemove:focus {
     background-color: {{color_bg_page}};
     border-color: {{color_border_focus}};
@@ -747,11 +766,13 @@ QPushButton#PersonSelectionRemove:focus {
 QPushButton#PersonPickerAddButton {
     background-color: {{color_bg_input}};
     color: {{color_text}};
-    border: {{border_width_thin}} solid {{color_border}};
+    border: {{border_width_thin}} solid {{color_border_control}};
     border-radius: {{radius_sm}};
     padding: 0;
 }
-QPushButton#PersonPickerAddButton:hover,
+QPushButton#PersonPickerAddButton:hover:enabled:!focus {
+    border-color: {{color_border_hover}};
+}
 QPushButton#PersonPickerAddButton:focus {
     border-color: {{color_border_focus}};
 }
@@ -760,26 +781,26 @@ QPushButton#PersonPickerAddButton:pressed {
 }
 /* Highlight changes on the selected cast frame, including while focused. */
 QListWidget#DesignListWidget[personSelectedList="true"][addWorkModified="true"] {
-    border: {{border_width}} solid {{color_modified}};
+    border: {{border_width_selected}} solid {{color_modified}};
 }
 QHeaderView::section {
     color: {{color_text}};
     background-color: {{color_bg_page}};
     border: none;
-    border-right: {{border_width_thin}} solid {{color_border}};
-    border-bottom: {{border_width_thin}} solid {{color_border}};
+    border-right: {{border_width_thin}} solid {{color_border_divider}};
+    border-bottom: {{border_width_thin}} solid {{color_border_divider}};
     padding: {{space_6}};
 }
 QTableCornerButton::section {
     background-color: {{color_bg_page}};
     border: none;
-    border-right: {{border_width_thin}} solid {{color_border}};
-    border-bottom: {{border_width_thin}} solid {{color_border}};
+    border-right: {{border_width_thin}} solid {{color_border_divider}};
+    border-bottom: {{border_width_thin}} solid {{color_border_divider}};
 }
 
 /* Match Python's path table, including its row numbers and cell editor. */
 QTableWidget#DesignTableWidget[pathManagement="true"] {
-    border: {{border_width}} solid {{color_border}};
+    border: {{border_width}} solid {{color_border_control}};
     border-radius: {{radius_md}};
 }
 QTableWidget#DesignTableWidget[pathManagement="true"] QHeaderView::section {
@@ -788,7 +809,7 @@ QTableWidget#DesignTableWidget[pathManagement="true"] QHeaderView::section {
 }
 QTableWidget#DesignTableWidget[pathManagement="true"] QHeaderView::section:vertical {
     color: {{color_text_placeholder}};
-    border-right: {{border_width_thin}} solid {{color_border}};
+    border-right: {{border_width_thin}} solid {{color_border_divider}};
 }
 QTableWidget#DesignTableWidget[pathManagement="true"]::item {
     background-color: {{color_bg}};
@@ -806,7 +827,7 @@ QTableWidget#DesignTableWidget[pathManagement="true"]::item:hover:!selected {
 QTableWidget#DesignTableWidget[pathManagement="true"] QLineEdit {
     background-color: {{color_bg_input}};
     color: {{color_text}};
-    border: {{border_width}} solid {{color_border}};
+    border: {{border_width}} solid {{color_border_control}};
     border-radius: {{radius_md}};
     selection-background-color: {{color_primary}};
 }
@@ -814,13 +835,17 @@ QTableWidget#DesignTableWidget[pathManagement="true"] QLineEdit:focus {
     border-color: {{color_border_focus}};
 }
 
+QTableWidget#DesignTableWidget[pathManagement="true"] QLineEdit:hover:enabled:!focus {
+    border-color: {{color_border_hover}};
+}
+
 QKeySequenceEdit#DesignKeySequenceEdit {
     background-color: transparent;
     border: none;
 }
 
-QLineEdit#DesignKeySequenceEditLineEdit:hover {
-    border-color: {{color_primary}};
+QLineEdit#DesignKeySequenceEditLineEdit:hover:enabled:!focus {
+    border-color: {{color_border_hover}};
     background-color: {{color_bg_input}};
 }
 QLineEdit#DesignKeySequenceEditLineEdit:disabled {
@@ -857,7 +882,7 @@ QWidget#DesignCollapsibleContent { background-color: transparent; }
 
 QScrollArea#ForceViewSettingsPanel {
     background-color: {{color_bg}};
-    border: {{border_width_thin}} solid {{color_border}};
+    border: {{border_width_thin}} solid {{color_border_divider}};
     border-radius: {{radius_md}};
 }
 QWidget#ShelfRelationGraphOverlay QScrollArea#ForceViewSettingsPanel {
@@ -877,18 +902,18 @@ QScrollArea#ForceViewSettingsPanel QScrollBar:vertical {
     background: transparent;
 }
 QScrollArea#ForceViewSettingsPanel QScrollBar::handle:vertical {
-    background-color: {{color_border}};
+    background-color: {{color_border_divider}};
     min-height: {{scrollbar_compact_handle_min}};
 }
 QLabel#DesignColorPicker {
-    border: {{border_width_thin}} solid {{color_border}};
+    border: {{border_width_thin}} solid {{color_border_control}};
     border-radius: {{radius_color_picker}};
 }
 
 QDialog#DesignModalDialog {
     color: {{color_text}};
     background-color: {{color_bg}};
-    border: {{border_width_thin}} solid {{color_border}};
+    border: {{border_width_thin}} solid {{color_border_control}};
     border-radius: {{radius_md}};
 }
 QDialog#SettingsDialog { background-color: transparent; }
@@ -904,7 +929,7 @@ QDialog#SettingsDialog QLabel#navigationItemsHint {
 QDialog#SettingsDialog QListWidget#navigationItems {
     background-color: {{color_bg}};
     color: {{color_text}};
-    border: {{border_width_thin}} solid {{color_border}};
+    border: {{border_width_thin}} solid {{color_border_control}};
     border-radius: {{radius_md}};
     padding: {{space_4}};
     selection-color: {{color_text}};
@@ -941,7 +966,7 @@ QDialog#SettingsDialog QListWidget#navigationItems::indicator:checked {
 }
 QFrame#AboutSoftwarePanel {
     background-color: {{color_bg_page}};
-    border: {{border_width_thin}} solid {{color_border}};
+    border: {{border_width_thin}} solid {{color_border_divider}};
     border-radius: {{radius_md}};
 }
 QDialog#SettingsDialog QLabel#AboutSoftwareLogo {
@@ -964,7 +989,7 @@ QLabel#DesignModalTitle {
 QLabel#DesignModalMessage { color: {{color_text}}; }
 QPushButton#DesignModalConfirm,
 QPushButton#DesignModalCancel {
-    border: {{border_width_thin}} solid {{color_border}};
+    border: {{border_width_thin}} solid {{color_border_control}};
     border-radius: {{radius_md}};
     padding: {{space_4}} {{space_12}};
 }
@@ -982,7 +1007,7 @@ QPushButton#DesignModalConfirm[variant="danger"] {
 QAbstractItemView#DesignCompleterPopup {
     color: {{color_text}};
     background-color: {{color_bg}};
-    border: {{border_width_thin}} solid {{color_border}};
+    border: {{border_width_thin}} solid {{color_border_control}};
     padding: {{space_4}};
     selection-color: {{color_text_inverse}};
     selection-background-color: {{color_primary}};
@@ -1000,7 +1025,7 @@ QWidget#DesignModernScrollMenu .QWidget,
 QWidget#DesignModernScrollMenu QLabel,
 QWidget#DesignModernScrollMenu QCheckBox { background-color: transparent; }
 QFrame#DesignScrollMenuSeparator {
-    background-color: {{color_border}};
+    background-color: {{color_border_divider}};
     min-height: {{border_width_thin}};
     max-height: {{border_width_thin}};
     margin: {{space_10}} 0;
@@ -1014,13 +1039,13 @@ QLabel#DesignScrollMenuTitle {
 /* Scroll-menu header and button states. */
 QWidget#DesignModernScrollMenu QWidget#DesignScrollMenuNavigation {
     background-color: {{color_bg_page}};
-    border-bottom: {{border_width_thin}} solid {{color_border}};
+    border-bottom: {{border_width_thin}} solid {{color_border_divider}};
 }
 QPushButton#DesignScrollMenuButton {
     color: {{color_text}};
     background-color: {{color_bg_page}};
     border: {{border_width_thin}} solid transparent;
-    border-right-color: {{color_border}};
+    border-right-color: {{color_border_divider}};
     padding: {{space_10}} {{space_15}};
 }
 QPushButton#DesignScrollMenuButton:hover { border-top-color: {{color_border}}; }
@@ -1035,12 +1060,12 @@ QPushButton#DesignScrollMenuButton:checked {
 QFrame#DesignLinkCard {
     color: {{color_text}};
     background-color: {{color_bg}};
-    border: {{border_width_thin}} solid {{color_border}};
+    border: {{border_width_thin}} solid {{color_border_control}};
     border-radius: {{radius_md}};
 }
-QFrame#DesignLinkCard:hover {
+QFrame#DesignLinkCard:hover:enabled:!focus {
     background-color: {{color_bg_page}};
-    border-color: {{color_primary}};
+    border-color: {{color_border_hover}};
 }
 QFrame#DesignLinkCard:focus {
     border-color: {{color_border_focus}};
@@ -1059,7 +1084,7 @@ QLabel#DesignLinkCardIcon { background-color: transparent; }
 QTabBar#VerticalTabBar::tab {
     color: {{color_text}};
     background-color: transparent;
-    border: {{border_width_thin}} solid {{color_border}};
+    border: {{border_width_thin}} solid {{color_border_control}};
     padding: {{space_4}};
 }
 QTabBar#VerticalTabBar::tab:selected {
@@ -1162,10 +1187,10 @@ QLabel#WorkCardTitle {
 
 QPushButton#WorkCoverViewToggle {
     background-color: {{color_bg_page}};
-    border: {{border_width_thin}} solid {{color_border}};
+    border: {{border_width_thin}} solid {{color_border_control}};
 }
-QPushButton#WorkCoverViewToggle:hover {
-    border-color: {{color_primary}};
+QPushButton#WorkCoverViewToggle:hover:enabled:!focus {
+    border-color: {{color_border_hover}};
 }
 QPushButton#WorkCoverViewToggle:focus {
     border-color: {{color_border_focus}};
@@ -1187,18 +1212,18 @@ QCheckBox#DesignCheckBox[personModified="true"],
 QTextEdit#DesignTextEdit[personModified="true"],
 QComboBox#DesignComboBox[personModified="true"],
 QTableWidget#DesignTableWidget[personModified="true"] {
-    border: {{border_width}} solid {{color_modified}};
+    border: {{border_width_selected}} solid {{color_modified}};
 }
 
 QWidget#WikiImagePreview {
     background-color: {{color_bg}};
-    border: {{border_width_thin}} solid {{color_border}};
+    border: {{border_width_thin}} solid {{color_border_divider}};
     border-radius: {{radius_compact}};
 }
 QListView#WikiCompleterPopup {
     background-color: {{color_bg}};
     color: {{color_text}};
-    border: {{border_width_thin}} solid {{color_border}};
+    border: {{border_width_thin}} solid {{color_border_control}};
     border-radius: {{radius_compact}};
     padding: {{space_2}};
     outline: 0;
@@ -1218,23 +1243,24 @@ QListView#WikiCompleterPopup QScrollBar:vertical {
 }
 
 QLabel#ImageDropPreview {
-    qproperty-dropOutline: {{color_image_drop_outline}};
+    qproperty-dropOutline: {{color_border_control}};
+    qproperty-activeDropOutline: {{color_border_drop}};
     qproperty-modifiedDropOutline: {{color_modified}};
 }
 
 QSplitter#StatisticsSplitter::handle {
-    background-color: {{color_border}};
+    background-color: {{color_border_divider}};
     border: none;
     margin: 0;
 }
-QSplitter#StatisticsSplitter::handle:hover { background-color: {{color_border_focus}}; }
+QSplitter#StatisticsSplitter::handle:hover { background-color: {{color_border_hover}}; }
 
 QSplitter#AvWikiSplitter::handle:horizontal {
-    background-color: {{color_border}};
+    background-color: {{color_border_divider}};
     border: none;
     margin: 0 2px;
 }
-QSplitter#AvWikiSplitter::handle:horizontal:hover,
+QSplitter#AvWikiSplitter::handle:horizontal:hover:!pressed { background-color: {{color_border_hover}}; }
 QSplitter#AvWikiSplitter::handle:horizontal:pressed {
     background-color: {{color_border_focus}};
 }

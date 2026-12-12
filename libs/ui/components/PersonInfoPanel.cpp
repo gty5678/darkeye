@@ -273,7 +273,7 @@ void PersonInfoPanel::paintEvent(QPaintEvent *event)
 
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing);
-    painter.setPen(QPen(QColor(m_themes.currentTokens().border), borderWidth));
+    painter.setPen(QPen(QColor(m_themes.currentTokens().borderDivider), borderWidth));
     const qreal inset = borderWidth / 2;
     painter.drawPath(chamferPath(bounds.adjusted(inset, inset, -inset, -inset), corner));
 }

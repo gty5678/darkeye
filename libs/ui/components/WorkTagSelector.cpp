@@ -328,14 +328,15 @@ class TagGraphicsView final : public QGraphicsView
         setViewportUpdateMode(QGraphicsView::FullViewportUpdate);
     }
 
-    void setDashedFrame(const QColor &border, const QColor &background, const QString &width)
+    void setDashedFrame(const QColor &border, const QColor &background, int width)
     {
-        m_border = QPen(border, QStringView(width).chopped(2).toInt(),
+        m_border = QPen(border, width,
                         Qt::DashLine, Qt::FlatCap, Qt::MiterJoin);
         m_background = background;
         // Reserve space for the painted frame without drawing a Qt frame or focus outline.
         const QString frameStyle =
-            QStringLiteral("QGraphicsView { border: none; outline: none; padding: %1; }").arg(width);
+            QStringLiteral("QGraphicsView { border: none; outline: none; padding: %1px; }")
+                .arg(ThemeTokens::selectedBorderWidth);
         if (styleSheet() != frameStyle)
             setStyleSheet(frameStyle);
         viewport()->setAutoFillBackground(false);
@@ -819,7 +820,8 @@ void WorkTagSelector::applyViewStyle(TagGraphicsView *view) const
 {
     const ThemeTokens t = themeTokens(m_themes);
     const bool modified = view->property("addWorkModified").toBool();
-    view->setDashedFrame(QColor(modified ? t.warning : t.border), QColor(t.background), t.borderWidth);
+    view->setDashedFrame(QColor(modified ? t.warning : t.borderControl), QColor(t.background),
+                         modified ? ThemeTokens::selectedBorderWidth : ThemeTokens::defaultBorderWidth);
 }
 void WorkTagSelector::applyTabStyle() const
 {

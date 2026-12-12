@@ -17,6 +17,7 @@ struct DockTheme
     QColor primaryHover = QColor(QStringLiteral("#0099ee"));
     QColor tabBarBackground = QColor(QStringLiteral("#f4f4f4"));
     QColor tabSelected = tabBarBackground;
+    QColor dropOutline = QColor(QStringLiteral("#006da5"));
     QColor closeIcon = QColor(QStringLiteral("#333333"));
     QColor closeHover = QColor(QStringLiteral("#f0faff"));
     QColor closePressed = QColor(QStringLiteral("#cccccc"));

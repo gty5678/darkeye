@@ -410,7 +410,7 @@ void AvPage::applyTheme()
     themed.setColor(QPalette::Button, inputBackground);
     themed.setColor(QPalette::ButtonText, text);
     themed.setColor(QPalette::Text, text);
-    themed.setColor(QPalette::Mid, QColor(tokens.border));
+    themed.setColor(QPalette::Mid, QColor(tokens.borderDivider));
     themed.setColor(QPalette::Link, mix(primary, text, 0.45));
     themed.setColor(QPalette::Highlight, mix(inputBackground, primary, 0.32));
     themed.setColor(QPalette::HighlightedText, text);

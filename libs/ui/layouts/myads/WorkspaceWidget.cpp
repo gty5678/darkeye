@@ -233,13 +233,13 @@ protected:
     {
         QPainter painter(this);
         if (m_insertion) {
-            painter.fillRect(m_rectangle, m_theme.primary);
+            painter.fillRect(m_rectangle, m_theme.dropOutline);
             return;
         }
         QColor fill = m_theme.primary;
         fill.setAlpha(std::clamp(m_theme.previewAlpha, 0, 255));
         painter.setBrush(fill);
-        painter.setPen(QPen(m_theme.primary, m_theme.previewBorderWidth));
+        painter.setPen(QPen(m_theme.dropOutline, m_theme.previewBorderWidth));
         painter.drawRect(m_rectangle.adjusted(1, 1, -1, -1));
     }
 

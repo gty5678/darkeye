@@ -11,6 +11,7 @@
 #include <QApplication>
 #include <QDir>
 #include <QDragEnterEvent>
+#include <QDragLeaveEvent>
 #include <QDropEvent>
 #include <QFile>
 #include <QImage>
@@ -481,6 +482,8 @@ void MediaComponentTest::imageDropDoesNotRewriteManagedSource()
 
 void MediaComponentTest::imageDropRendersDashedPlaceholderBorder()
 {
+    darkeye::ThemeService themes(*qApp);
+    QVERIFY(themes.setTheme(darkeye::ThemeId::Dark));
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     darkeye::ImageDropWidget imageDrop(directory.path());
@@ -491,21 +494,33 @@ void MediaComponentTest::imageDropRendersDashedPlaceholderBorder()
     auto *preview = imageDrop.findChild<darkeye::AsyncImageLabel *>(
         QStringLiteral("ImageDropPreview"));
     QVERIFY(preview != nullptr);
-    const QImage rendered = preview->grab().toImage();
-    const QColor expectedBorder(QStringLiteral("#8a8a8a"));
-    bool foundBorderPixel = false;
-    for (int y = 0; y < rendered.height() && !foundBorderPixel; ++y)
-    {
-        for (int x = 0; x < rendered.width(); ++x)
-        {
-            if (rendered.pixelColor(x, y) == expectedBorder)
-            {
-                foundBorderPixel = true;
-                break;
-            }
-        }
-    }
-    QVERIFY2(foundBorderPixel, "empty image drops must retain a dashed placeholder border");
+    const auto tokens = themes.currentTokens();
+    const auto topEdge = [preview] {
+        const QImage image = preview->grab().toImage();
+        return image.copy(0, 0, image.width(), 1);
+    };
+    const auto countColor = [](const QImage &row, const QColor &color) {
+        int count = 0;
+        for (int x = 0; x < row.width(); ++x)
+            if (row.pixelColor(x, 0) == color) ++count;
+        return count;
+    };
+    const auto idle = topEdge();
+    const int dashedPixels = countColor(idle, QColor(tokens.borderControl));
+    QVERIFY(dashedPixels > 0);
+    QVERIFY(dashedPixels < idle.width());
+
+    QMimeData mime;
+    mime.setImageData(QImage(8, 8, QImage::Format_RGB32));
+    QDragEnterEvent enter(QPoint(10, 10), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(&imageDrop, &enter);
+    QVERIFY(enter.isAccepted());
+    const auto active = topEdge();
+    QVERIFY(countColor(active, QColor(tokens.borderDrop)) > dashedPixels);
+
+    QDragLeaveEvent leave;
+    QApplication::sendEvent(&imageDrop, &leave);
+    QCOMPARE(topEdge(), idle);
 }
 
 void MediaComponentTest::fanartPreservesJsonOrderAndRemoteState()

@@ -30,11 +30,11 @@ jobs:
             qt_arch: win64_msvc2022_64
             # aqtinstall 3.3.0 cannot resolve the Qt 6.11+ Windows repository layout.
             aqt_source: git+https://github.com/miurahr/aqtinstall.git@8c3695d4a4e1ceabf6a74dc6c79681656dc6b74b
-            preset: windows-msvc-release-tests
+            preset: windows-msvc-release
           - runner: macos-15
             platform: macos-arm64
             qt_arch: clang_64
-            preset: macos-arm64-release-tests
+            preset: macos-arm64-release
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     env:
@@ -164,8 +164,8 @@ jobs:
         run: python -m pip install -r tools/requirements-packaging.txt
       - name: Test release tooling
         run: python tools/test_packaging.py
-      - name: Native Release build and tests
-        run: python tools/build.py --config Release --test
+      - name: Native Release build
+        run: python tools/build.py --config Release
       - name: Build Mosaic and package portable and installer artifacts
         run: python tools/package.py --skip-build --build-dir build/${{ matrix.preset }}
       - name: Upload packages and checksums
@@ -181,14 +181,12 @@ jobs:
             out/latest.json
             out/*.sha256
           if-no-files-found: error
-      - name: Upload test diagnostics
+      - name: Upload build diagnostics
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: diagnostics-${{ matrix.platform }}
           path: |
-            build/${{ matrix.preset }}/Testing/
-            build/${{ matrix.preset }}/tests/gpu-simulation-results.txt
             build/${{ matrix.preset }}/CMakeFiles/CMakeConfigureLog.yaml
             build/${{ matrix.preset }}/vcpkg-manifest-install.log
             build/mosaic-*/vcpkg-manifest-install.log

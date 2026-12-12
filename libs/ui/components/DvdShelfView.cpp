@@ -51,7 +51,6 @@
 #include <atomic>
 #include <QSlider>
 #include <QSignalBlocker>
-#include <QToolTip>
 #include <QLabel>
 #include "dvd_scene/DvdSceneWidget.h"
 #include "dvd_scene/DvdModelAsset.h"
@@ -92,7 +91,6 @@ public:
     {
         setAccessibleName(QCoreApplication::translate("Darkeye", "全局收藏导航"));
         m_pool.setMaxThreadCount(1);
-        setMouseTracking(true);
         setFocusPolicy(Qt::StrongFocus);
         setFixedHeight(48);
         setAttribute(Qt::WA_LayoutUsesWidgetRect);
@@ -112,6 +110,12 @@ public:
         m_pool.clear();
         m_strip = {};
         m_dirty = true;
+        update();
+    }
+
+    void setAccentColor(const QColor &color)
+    {
+        m_accentColor = color;
         update();
     }
 
@@ -136,14 +140,15 @@ protected:
         painter.fillPath(panel, background);
         if (m_dirty) requestStrip();
         painter.drawImage(rect(), m_strip);
-        QColor tint = palette().highlight().color();
-        painter.setPen(QPen(tint, 2));
+        const QColor accent = m_accentColor.isValid() ? m_accentColor : palette().highlight().color();
+        QColor tint = accent;
+        painter.setPen(QPen(accent, 2));
         tint.setAlpha(48);
         painter.setBrush(tint);
         painter.drawRect(viewportFrame());
         painter.setBrush(Qt::NoBrush);
         if (hasFocus()) {
-            painter.setPen(palette().highlight().color());
+            painter.setPen(accent);
             painter.drawRect(rect().adjusted(0, 0, -1, -1));
         }
     }
@@ -178,13 +183,8 @@ protected:
 
     void mouseMoveEvent(QMouseEvent *event) override
     {
-        const int index = indexAt(event->position().x());
-        if (event->buttons() & Qt::LeftButton) setValue(index + m_dragOffset);
-        const auto &works = m_view->displayedWorks();
-        if (index < works.size())
-            QToolTip::showText(event->globalPosition().toPoint(),
-                               QStringLiteral("%1 / %2  %3").arg(index + 1).arg(works.size())
-                                   .arg(works[index].serialNumber), this);
+        if (event->buttons() & Qt::LeftButton)
+            setValue(indexAt(event->position().x()) + m_dragOffset);
     }
 
 private:
@@ -305,6 +305,7 @@ private:
     QThreadPool m_pool;
     std::atomic<quint64> m_generation{0};
     QImage m_strip;
+    QColor m_accentColor;
     bool m_dirty = true;
     DvdShelfView *m_view;
     dvd_scene::DvdSceneWidget *m_scene;
@@ -640,8 +641,11 @@ DvdShelfView::DvdShelfView(QSqlDatabase database, QSqlDatabase privateDatabase,
 void DvdShelfView::bindTheme(ThemeService &themes)
 {
     auto *renderer = m_scene->renderWidget();
-    const auto apply = [renderer, &themes] {
-        renderer->setClearColor(QColor(themes.currentTokens().pageBackground));
+    auto *overview = static_cast<ShelfOverview *>(m_overview);
+    const auto apply = [renderer, overview, &themes] {
+        const auto tokens = themes.currentTokens();
+        overview->setAccentColor(QColor(tokens.primary));
+        renderer->setClearColor(QColor(tokens.pageBackground));
         const auto theme = themes.current();
         const auto environment = sceneEnvironment(theme);
         auto lighting = renderer->lighting();
@@ -1412,7 +1416,7 @@ bool DvdShelfView::persistFanartPreview(qint64 workId, const QString &serial,
 
 void DvdShelfView::positionOverview()
 {
-    constexpr int inset = 12;
+    constexpr int inset = 2;
     const QRect area = contentsRect();
     const int width = qMin(m_overview->sizeHint().width(), qMax(0, area.width() - 2 * inset));
     const int y = qMax(area.top(), area.bottom() + 1 - inset - m_overview->height());

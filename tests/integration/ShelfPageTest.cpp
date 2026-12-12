@@ -143,7 +143,7 @@ void ShelfPageTest::overviewNavigatesFilteredShelf()
     QCOMPARE(overview->orientation(), Qt::Horizontal);
     QTRY_COMPARE(scene->geometry(), view.contentsRect());
     QVERIFY(scene->geometry().contains(overview->geometry()));
-    QCOMPARE(scene->geometry().bottom() - overview->geometry().bottom(), 12);
+    QCOMPARE(scene->geometry().bottom() - overview->geometry().bottom(), 2);
     QCOMPARE(view.childAt(overview->geometry().center()), overview);
     QCOMPARE(overview->maximum(), 299);
     QTest::mouseClick(overview, Qt::LeftButton, {}, QPoint(overview->width() - 1, 5));
@@ -183,7 +183,7 @@ void ShelfPageTest::overviewNavigatesFilteredShelf()
     QTRY_COMPARE(overview->geometry().center().x(), view.rect().center().x());
     QCOMPARE(overview->width(), 48);
     view.setWorks(works);
-    QTRY_COMPARE(overview->width(), view.width() - 24);
+    QTRY_COMPARE(overview->width(), view.width() - 4);
     QTRY_VERIFY(showsSpines(Qt::magenta));
     QImage replacement(200, 120, QImage::Format_RGB32);
     replacement.fill(Qt::cyan);

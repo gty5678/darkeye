@@ -879,8 +879,11 @@ void ShelfPageTest::filtersByPrivateScope()
     work.serialNumber = QStringLiteral("FAVORITE-001");
     const auto id = works.insertComplete(work, {}, {}, {}, &error);
     QVERIFY(id.has_value());
+    work.serialNumber = QStringLiteral("FAVORITE-002");
+    const auto secondId = works.insertComplete(work, {}, {}, {}, &error);
+    QVERIFY(secondId.has_value());
     darkeye::PrivateRepository privateRepository(privateConnection.database());
-    QVERIFY(privateRepository.addFavoriteWork(*id, work.serialNumber, &error));
+    QVERIFY(privateRepository.addFavoriteWork(*id, QStringLiteral("FAVORITE-001"), &error));
 
     auto *application = qobject_cast<QApplication *>(QCoreApplication::instance());
     QVERIFY(application != nullptr);
@@ -896,6 +899,16 @@ void ShelfPageTest::filtersByPrivateScope()
     page.findChild<darkeye::WorkTagSelector *>()->clearSelection();
     scope->setCurrentText(QStringLiteral("收藏库范围"));
     QTRY_COMPARE(count->text(), QStringLiteral("过滤总数:1"));
+    QVERIFY(page.showWork(*id));
+    QTRY_COMPARE(page.expandedWorkId(), *id);
+    QVERIFY(privateRepository.addFavoriteWork(*secondId, work.serialNumber, &error));
+    page.refreshCurrentFavorite();
+    QCOMPARE(page.filteredWorkIds(), (QSet<qint64>{*id,*secondId}));
+    QCOMPARE(page.expandedWorkId(), *id);
+    QVERIFY(privateRepository.removeFavoriteWork(*id, &error));
+    page.refreshCurrentFavorite();
+    QCOMPARE(page.filteredWorkIds(), QSet<qint64>{*secondId});
+    QCOMPARE(page.currentWorkId(), 0);
     scope->setCurrentText(QStringLiteral("已撸过"));
     QTRY_COMPARE(count->text(), QStringLiteral("过滤总数:0"));
 }
@@ -1051,9 +1064,10 @@ void ShelfPageTest::deletingExpandedWorkResetsScene()
     QCOMPARE(deleted.first().first().toLongLong(), deletedId);
     const qreal shelfLength = qMax(0,scene->itemCount()-1)*0.0145;
     QVERIFY(view->shelfOffset() >= 0.0);
-    QVERIFY(view->shelfOffset() <= shelfLength * 0.5);
+    QVERIFY(view->shelfOffset() <= shelfLength + 1e-5);
+    if (workCount == 100) QVERIFY(view->shelfOffset() > 1.0);
     QCOMPARE(view->shelfOffset(), view->shelfTargetOffset());
-    QVERIFY(!offsetChanged.isEmpty());
+    QCOMPARE(offsetChanged.isEmpty(),workCount==1);
     QVERIFY(scene->selectedId().isEmpty());
     QVERIFY(!scene->isExpanded());
     QCOMPARE(view->currentWorkId(), qint64(0));
@@ -1123,8 +1137,8 @@ void ShelfPageTest::tagFiltersCurrentShelfAndNavigationFollowsHistory()
     QTest::mouseClick(tagButton, Qt::LeftButton);
     const QSet<qint64> matching{*first, *second, *third};
     QTRY_COMPARE(page.filteredWorkIds(), matching);
-    QCOMPARE(page.currentWorkId(), 0);
-    QVERIFY(info->isHidden());
+    QCOMPARE(page.currentWorkId(), *first);
+    QVERIFY(info->isVisible());
 
     QVERIFY(page.showWork(*second));
     QTRY_VERIFY(info->isVisible());
@@ -1296,10 +1310,8 @@ void ShelfPageTest::routeJumpReplacesAnAlreadyExpandedWork()
     QVERIFY(repository.updateDetails(*updated, &error));
     page.refreshFromWorkspace(false, false);
     QVERIFY(page.filteredWorks().isEmpty());
-    QCOMPARE(page.expandedWorkId(), secondId);
-    QCOMPARE(view->expandedWorkTitle(), updated->chineseTitle);
-    scene->returnToShelf();
-    QTRY_COMPARE(page.currentWorkId(), 0);
+    QCOMPARE(page.expandedWorkId(), 0);
+    QCOMPARE(page.currentWorkId(), 0);
     QCOMPARE(scene->itemCount(), 0);
 }
 

@@ -1,6 +1,7 @@
 #version 440
 #extension GL_GOOGLE_include_directive : enable
 #include "lighting.glsl"
+#include "coverage.glsl"
 layout(location = 0) in vec3 vertexColor;
 layout(location = 1) in vec2 uv;
 layout(location = 2) in vec3 worldPosition;
@@ -312,6 +313,7 @@ void main()
         }
     }
     if(sparkle.z>0.5) result+=sparkleLight();
+    if(outsideCoverage(eye.w)) discard;
     // Linear output: transparent blending happens in RGBA16F, before the
     // separate presentation pass applies display sRGB encoding.
     fragColor = vec4(result, alpha);

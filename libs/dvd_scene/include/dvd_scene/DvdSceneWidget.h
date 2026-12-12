@@ -13,7 +13,7 @@ public:
     explicit DvdSceneWidget(QWidget *parent=nullptr);
     ~DvdSceneWidget() override;
     bool setModel(std::shared_ptr<const render3d::ModelAsset> model);
-    bool setItems(QList<DvdItemViewModel> items);
+    bool setItems(QList<DvdItemViewModel> items, bool animateChanges=true);
     bool updateItem(const DvdItemViewModel &item);
     bool focusItem(const QString &id);
     void returnToShelf();

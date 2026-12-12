@@ -26,6 +26,7 @@ struct Node {
     MeshHandle mesh;
     MaterialHandle material;
     bool visible = true;
+    float opacity = 1.0f;
 };
 
 struct RenderItem {
@@ -33,6 +34,7 @@ struct RenderItem {
     QMatrix4x4 world;
     MeshHandle mesh;
     MaterialHandle material;
+    float opacity = 1.0f;
 };
 
 // A GUI-thread CPU scene, with immutable shared assets and lazily cached world
@@ -45,6 +47,7 @@ public:
     bool setTransform(NodeId id, const Transform &transform);
     bool setMesh(NodeId id, MeshHandle mesh, MaterialHandle material = {}, QString *error = nullptr);
     bool setVisible(NodeId id, bool visible);
+    bool setOpacity(NodeId id, float opacity);
     void clear();
     [[nodiscard]] const Node *node(NodeId id) const;
     // A missing node has no world transform. A root node still has its local transform.
@@ -66,7 +69,7 @@ private:
     void removeSubtree(NodeId id);
     [[nodiscard]] QString validateMesh(const MeshHandle &mesh);
     [[nodiscard]] const QMatrix4x4 &worldMatrix(const Entry &entry) const;
-    [[nodiscard]] bool effectivelyVisible(NodeId id) const;
+    [[nodiscard]] float effectiveOpacity(NodeId id) const;
     std::map<NodeId, Entry> m_nodes;
     std::map<const MeshData *, std::weak_ptr<const MeshData>> m_validatedMeshes;
     std::size_t m_meshCacheCleanupSize = 64;

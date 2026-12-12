@@ -2,6 +2,7 @@
 
 #include "Camera.h"
 #include "Scene.h"
+#include <functional>
 #include <optional>
 
 namespace darkeye::render3d {
@@ -15,5 +16,5 @@ enum class RaycastMode { Bounds, Triangles };
 // Bounds is the inexpensive shelf broad phase. Triangles resolves overlapping
 // boxes and holes against the actual surface, in world ray distance units.
 [[nodiscard]] std::optional<RayHit> raycast(const Scene &scene, const Ray &ray,
-                                         RaycastMode mode=RaycastMode::Bounds);
+    RaycastMode mode=RaycastMode::Bounds, const std::function<bool(NodeId)> &include={});
 } // namespace darkeye::render3d

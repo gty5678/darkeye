@@ -5,7 +5,8 @@
 #include <map>
 
 namespace darkeye::render3d {
-std::optional<RayHit> raycast(const Scene &scene, const Ray &ray, RaycastMode mode)
+std::optional<RayHit> raycast(const Scene &scene, const Ray &ray, RaycastMode mode,
+                             const std::function<bool(NodeId)> &include)
 {
     if (ray.direction.isNull() || !std::isfinite(ray.direction.lengthSquared())
         || !std::isfinite(ray.origin.lengthSquared()))
@@ -20,6 +21,7 @@ std::optional<RayHit> raycast(const Scene &scene, const Ray &ray, RaycastMode mo
     thread_local std::map<const MeshData *,CachedBounds> bounds;
     std::erase_if(bounds, [](const auto &entry) { return entry.second.source.expired(); });
     for (const auto &item : scene.renderItems()) {
+        if(include && !include(item.node)) continue;
         bool invertible = false;
         const auto inverse = item.world.inverted(&invertible);
         if (!invertible)

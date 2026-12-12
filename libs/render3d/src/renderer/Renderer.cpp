@@ -795,6 +795,7 @@ bool Renderer::draw(QRhiRenderTarget *target, QRhiCommandBuffer *cb,
             std::copy_n(&base[0], 4, uniform.begin() + 48);
             const auto &eye = matrices->eye;
             uniform[52] = eye.x(); uniform[53] = eye.y(); uniform[54] = eye.z();
+            uniform[55] = item.opacity;
             uniform[56] = material.metallic; uniform[57] = material.roughness;
             uniform[58] = material.alphaCutoff;
             uniform[59] = material.shading == Material::Shading::MetallicRoughness ? 1.0f : 0.0f;

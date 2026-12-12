@@ -1,5 +1,6 @@
 #include "render3d/Scene.h"
 #include <algorithm>
+#include <cmath>
 #include <limits>
 
 namespace darkeye::render3d {
@@ -165,24 +166,41 @@ const QMatrix4x4 &Scene::worldMatrix(const Entry &entry) const
     return entry.world;
 }
 
-bool Scene::effectivelyVisible(NodeId id) const
+bool Scene::setOpacity(NodeId id, float opacity)
 {
+    const auto it=m_nodes.find(id);
+    if(it==m_nodes.end() || !std::isfinite(opacity)) return false;
+    opacity=std::clamp(opacity,0.0f,1.0f);
+    if(it->second.node.opacity!=opacity) {
+        it->second.node.opacity=opacity;
+        ++m_revision;
+    }
+    return true;
+}
+
+float Scene::effectiveOpacity(NodeId id) const
+{
+    float opacity=1.0f;
     for (auto current = id; current;) {
         const auto &node = m_nodes.at(current).node;
         if (!node.visible)
-            return false;
+            return 0;
+        opacity*=node.opacity;
         current = node.parent;
     }
-    return true;
+    return opacity;
 }
 
 std::vector<RenderItem> Scene::renderItems() const
 {
     std::vector<RenderItem> result;
     result.reserve(m_nodes.size());
-    for (const auto &[id, entry] : m_nodes)
-        if (entry.node.mesh && !entry.node.mesh->indices.empty() && effectivelyVisible(id))
-            result.push_back({id, worldMatrix(entry), entry.node.mesh, entry.node.material});
+    for (const auto &[id, entry] : m_nodes) {
+        if (!entry.node.mesh || entry.node.mesh->indices.empty()) continue;
+        const auto opacity=effectiveOpacity(id);
+        if(opacity>0)
+            result.push_back({id, worldMatrix(entry), entry.node.mesh, entry.node.material, opacity});
+    }
     return result;
 }
 

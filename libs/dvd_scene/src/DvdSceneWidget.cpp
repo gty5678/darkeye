@@ -5,9 +5,12 @@
 #include "render3d/Raycaster.h"
 #include <QElapsedTimer>
 #include <QEnterEvent>
+#include <QGraphicsOpacityEffect>
 #include <QHideEvent>
 #include <QKeyEvent>
+#include <QLabel>
 #include <QMouseEvent>
+#include <QPainter>
 #include <QPointer>
 #include <QSet>
 #include <QShowEvent>
@@ -18,6 +21,7 @@
 #include <QWheelEvent>
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace darkeye::dvd_scene {
 using namespace render3d;
@@ -31,6 +35,16 @@ constexpr int unloadMargin=128;
 constexpr float caseDepth=0.135f;
 // Allow for the width of the closed case and the insertion animation.
 constexpr float caseEdgeMargin=0.03f;
+constexpr int localChangeLimit=8;
+constexpr double caseFadeDuration=0.16;
+constexpr double layoutDuration=0.22;
+constexpr double crossFadeDuration=0.26;
+
+float transitionProgress(double time,double start,double duration)
+{
+    const float t=float(std::clamp((time-start)/duration,0.0,1.0));
+    return t*t*(3-2*t);
+}
 }
 
 struct DvdSceneWidget::Impl {
@@ -55,6 +69,14 @@ struct DvdSceneWidget::Impl {
     QHash<NodeId,QString> primitiveIds;
     QHash<QString,QString> coverKeys;
     QString focusedCoverId;
+    struct CaseFade { double start; bool leaving; };
+    std::map<NodeId,CaseFade> caseFades;
+    QHash<QString,float> layoutOffsets;
+    double layoutStart=0;
+    QLabel *refreshSnapshot=nullptr;
+    QGraphicsOpacityEffect *refreshOpacity=nullptr;
+    double snapshotStarted=0;
+    std::optional<double> crossFadeStarted;
     QPointer<QWidget> trackedWindow;
     Camera camera;
     float shelfOffset=0,shelfTargetOffset=0;
@@ -220,7 +242,8 @@ struct DvdSceneWidget::Impl {
     bool needsAnimationTick() const
     {
         return owner->isVisible() && !owner->window()->isMinimized()
-            && (interaction.active() || shelfMoving() || std::any_of(cases.begin(),cases.end(),
+            && (interaction.active() || shelfMoving() || !caseFades.empty() || !layoutOffsets.isEmpty()
+                || (refreshSnapshot && refreshSnapshot->isVisible()) || std::any_of(cases.begin(),cases.end(),
                 [](const auto &entry) { return entry.second.hasLocalVideo; }));
     }
 
@@ -343,13 +366,24 @@ struct DvdSceneWidget::Impl {
         shelfOffset=shelfTargetOffset=shelf.clampShelfOffset(std::min(shelfHalfWidth(),midpoint));
     }
 
-    void updateHome(DvdCaseInstance &instance,int index,float left,float right)
+    Transform shelfHome(int index,float left,float right) const
     {
         auto home=DvdCaseFactory::shelfTransform(index);
         // An open case can outlive its slot. Send it just past the edge if
         // the slot has since scrolled away.
         home.translation.setX(std::clamp(home.translation.x()-shelfOffset,
             left-DvdShelfController::spacing,right+DvdShelfController::spacing));
+        return home;
+    }
+
+    void updateHome(DvdCaseInstance &instance,int index,float left,float right)
+    {
+        auto home=shelfHome(index,left,right);
+        if(instance.stableId!=interaction.selectedId()) {
+            const float offset=layoutOffsets.value(instance.stableId);
+            if(offset!=0) home.translation.setX(home.translation.x()
+                +offset*(1-transitionProgress(now(),layoutStart,layoutDuration)));
+        }
         interaction.setHome(instance,home);
     }
 
@@ -360,7 +394,96 @@ struct DvdSceneWidget::Impl {
             updateHome(instance,shelf.indexOf(id),left,right);
     }
 
-    void refreshVisible()
+    void removeCase(std::map<QString,DvdCaseInstance>::iterator it,bool fade=false)
+    {
+        for(const auto primitive:it->second.primitives) primitiveIds.remove(primitive);
+        const auto root=it->second.root;
+        if(fade) caseFades.insert_or_assign(root,CaseFade{now(),true});
+        else {
+            caseFades.erase(root);
+            scene->removeNode(root);
+        }
+        coverKeys.remove(it->first);
+        layoutOffsets.remove(it->first);
+        cases.erase(it);
+    }
+
+    bool refreshing() const
+    {
+        return !caseFades.empty() || !layoutOffsets.isEmpty()
+            || (refreshSnapshot && refreshSnapshot->isVisible());
+    }
+
+    void captureRefreshSnapshot()
+    {
+        QPixmap snapshot=QPixmap::fromImage(canvas->grabFramebuffer());
+        if(snapshot.isNull()) return;
+        if(refreshSnapshot && refreshSnapshot->isVisible()) {
+            const auto previous=refreshSnapshot->pixmap();
+            QPainter painter(&snapshot);
+            painter.setOpacity(refreshOpacity->opacity());
+            painter.drawPixmap(QRectF(QPointF(),snapshot.deviceIndependentSize()),previous,
+                QRectF(previous.rect()));
+        }
+        if(!refreshSnapshot) {
+            refreshSnapshot=new QLabel(owner);
+            refreshSnapshot->setObjectName(QStringLiteral("ShelfRefreshSnapshot"));
+            refreshSnapshot->setAttribute(Qt::WA_TransparentForMouseEvents);
+            refreshSnapshot->setScaledContents(true);
+            refreshOpacity=new QGraphicsOpacityEffect(refreshSnapshot);
+            refreshSnapshot->setGraphicsEffect(refreshOpacity);
+        }
+        refreshSnapshot->setGeometry(canvas->geometry());
+        refreshSnapshot->setPixmap(snapshot);
+        refreshSnapshot->raise();
+        refreshOpacity->setOpacity(1);
+        refreshSnapshot->show();
+        snapshotStarted=now();
+        crossFadeStarted.reset();
+    }
+
+    void finishCaseTransitions()
+    {
+        layoutOffsets.clear();
+        for(const auto &[root,fade]:caseFades) {
+            if(fade.leaving) scene->removeNode(root);
+            else scene->setOpacity(root,1);
+        }
+        caseFades.clear();
+    }
+
+    void finishRefresh()
+    {
+        finishCaseTransitions();
+        if(refreshSnapshot) {
+            refreshSnapshot->hide();
+            refreshSnapshot->clear();
+        }
+    }
+
+    void advanceRefresh(double time)
+    {
+        for(auto it=caseFades.begin();it!=caseFades.end();) {
+            const auto [root,fade]=*it;
+            const float progress=transitionProgress(time,fade.start,caseFadeDuration);
+            if(fade.leaving && progress>=1) scene->removeNode(root);
+            else scene->setOpacity(root,fade.leaving?1-progress:progress);
+            if(progress>=1) it=caseFades.erase(it);
+            else ++it;
+        }
+        if(!refreshSnapshot || !refreshSnapshot->isVisible()) return;
+        if(!crossFadeStarted && (owner->pendingCovers()==0 || time-snapshotStarted>=0.24))
+            crossFadeStarted=time;
+        if(!crossFadeStarted) return;
+        const float progress=transitionProgress(time,*crossFadeStarted,crossFadeDuration);
+        refreshOpacity->setOpacity(1-progress);
+        if(progress>=1) {
+            refreshSnapshot->hide();
+            refreshSnapshot->clear();
+        }
+    }
+
+    void refreshVisible(const DvdShelfController *previous=nullptr)
     {
         if(!factory) return;
         const auto [left,right]=shelfBounds(preloadMargin);
@@ -372,14 +495,11 @@ struct DvdSceneWidget::Impl {
         for(auto it=cases.begin();it!=cases.end();) {
             const int index=shelf.indexOf(it->first);
             const float x=index*DvdShelfController::spacing-shelfOffset;
-            if(x>=retainLeft && x<=retainRight)
+            if((x>=retainLeft && x<=retainRight) || layoutOffsets.contains(it->first))
                 desired.insert(it->first);
             const auto &instance=it->second;
             if(!desired.contains(it->first) && (!interaction.active(instance) || instance.hoverAnimating)) {
-                for(const auto primitive:it->second.primitives) primitiveIds.remove(primitive);
-                scene->removeNode(it->second.root);
-                coverKeys.remove(it->first);
-                it=cases.erase(it);
+                removeCase(it++);
             } else ++it;
         }
         // Submit the selected and nearest cases first. QSet iteration is arbitrary
@@ -405,6 +525,10 @@ struct DvdSceneWidget::Impl {
             if(it==cases.end()) {
                 auto instance=factory->create(*scene,item,index,cover.texture);
                 updateHome(instance,index,retainLeft,retainRight);
+                if(previous && previous->indexOf(id)<0) {
+                    scene->setOpacity(instance.root,0);
+                    caseFades.emplace(instance.root,CaseFade{layoutStart+layoutDuration/2,false});
+                }
                 for(const auto primitive:instance.primitives) primitiveIds.insert(primitive,id);
                 coverKeys.insert(id,cover.key);
                 cases.emplace(id,std::move(instance));
@@ -441,14 +565,18 @@ struct DvdSceneWidget::Impl {
             float x=shelfOffset+(shelfTargetOffset-shelfOffset)*float(1-std::exp(-dt*16));
             if(std::abs(x-shelfTargetOffset)<1e-5f) x=shelfTargetOffset;
             shelfOffset=x;
-            updateHomes();
         }
+        const bool layoutChanged=!layoutOffsets.isEmpty();
+        if(layoutChanged && time>=layoutStart+layoutDuration) layoutOffsets.clear();
+        if(shelfChanged || layoutChanged) updateHomes();
+        advanceRefresh(time);
         const auto previousSelection=interaction.selectedId();
         const bool wasAnimating=interaction.active();
         interaction.advance(camera,time);
         interaction.followCamera(camera);
         refreshVisible();
-        if(shelfChanged || previousSelection!=interaction.selectedId() || (owner->isExpanded() && wasAnimating))
+        if(shelfChanged || layoutChanged || previousSelection!=interaction.selectedId()
+            || (owner->isExpanded() && wasAnimating))
             refreshHover();
         if(scene->revision()!=before) canvas->update();
         notify();
@@ -461,7 +589,10 @@ struct DvdSceneWidget::Impl {
         if(!ray) return {};
         // An open shell's bounding box contains the disc. Resolve its actual
         // surface so a tilted disc cannot be mistaken for the box around it.
-        return raycast(*scene,*ray,owner->isExpanded()?RaycastMode::Triangles:RaycastMode::Bounds);
+        const auto mode=owner->isExpanded()?RaycastMode::Triangles:RaycastMode::Bounds;
+        if(caseFades.empty()) return raycast(*scene,*ray,mode);
+        return raycast(*scene,*ray,mode,
+            [this](NodeId node) { return primitiveIds.contains(node); });
     }
 
     bool hitsSelectedDisc(const RayHit &hit) const
@@ -493,12 +624,12 @@ struct DvdSceneWidget::Impl {
         updateDiscCursor(result);
     }
 
-    void refreshPresentation()
+    void refreshPresentation(const DvdShelfController *previous=nullptr)
     {
         updateFocusDistance();
         interaction.followCamera(camera);
         updateHomes();
-        refreshVisible();
+        refreshVisible(previous);
         canvas->update();
         refreshHover();
         notify();
@@ -519,6 +650,7 @@ bool DvdSceneWidget::setModel(std::shared_ptr<const ModelAsset> model)
         return false;
     }
     d->interaction.reset();
+    d->finishRefresh();
     d->cases.clear();
     d->primitiveIds.clear();
     d->coverKeys.clear();
@@ -555,28 +687,80 @@ bool DvdSceneWidget::setModel(std::shared_ptr<const ModelAsset> model)
     return true;
 }
 
-bool DvdSceneWidget::setItems(QList<DvdItemViewModel> items)
+bool DvdSceneWidget::setItems(QList<DvdItemViewModel> items,bool animateChanges)
 {
-    const bool initial=d->shelf.items().isEmpty();
+    DvdShelfController next;
     QString error;
-    if(!d->shelf.setItems(std::move(items),&error)) { emit sceneError(error); return false; }
+    if(!next.setItems(std::move(items),&error)) { emit sceneError(error); return false; }
+    const auto &previous=d->shelf;
+    const bool initial=previous.items().isEmpty();
+    QList<QString> beforeOrder,afterOrder;
+    for(const auto &item:previous.items()) {
+        if(next.indexOf(item.stableId)>=0) beforeOrder.append(item.stableId);
+    }
+    for(const auto &item:next.items()) {
+        if(previous.indexOf(item.stableId)>=0) afterOrder.append(item.stableId);
+    }
+    const auto removed=previous.items().size()-beforeOrder.size();
+    const auto inserted=next.items().size()-afterOrder.size();
+    qsizetype reordered=0;
+    for(qsizetype i=0;i<beforeOrder.size();++i)
+        if(beforeOrder[i]!=afterOrder[i]) ++reordered;
+    const auto changes=removed+inserted+reordered;
+    const auto selected=d->interaction.selectedId();
+    const bool selectionSurvives=!selected.isEmpty() && next.indexOf(selected)>=0;
+
+    QString anchor=selectionSurvives?selected:QString();
+    if(changes && anchor.isEmpty()) {
+        float nearest=d->shelfHalfWidth();
+        for(const auto &[id,instance]:d->cases) {
+            const float distance=std::abs(instance.home.translation.x());
+            if(distance<=nearest && next.indexOf(id)>=0) {
+                nearest=distance;
+                anchor=id;
+            }
+        }
+    }
+    const bool animate=animateChanges && changes && (!initial || d->refreshing())
+        && isVisible() && d->factory;
+    const bool crossFade=animate && (changes>localChangeLimit || d->refreshing());
+    const bool animateCases=animate && !crossFade;
+    if(crossFade) {
+        d->captureRefreshSnapshot();
+        d->finishCaseTransitions();
+    } else if(changes) {
+        d->finishRefresh();
+    }
+
+    if(changes) {
+        if(anchor.isEmpty()) {
+            d->shelfOffset=d->shelfTargetOffset=next.clampShelfOffset(
+                std::min(d->shelfHalfWidth(),
+                    (next.items().size()-1)*DvdShelfController::spacing*0.5f));
+        } else {
+            const float shift=(next.indexOf(anchor)-previous.indexOf(anchor))*DvdShelfController::spacing;
+            d->shelfOffset=d->shelfTargetOffset=next.clampShelfOffset(d->shelfOffset+shift);
+        }
+        d->initialShelfPosition=initial || next.items().isEmpty();
+    }
+    auto oldShelf=std::exchange(d->shelf,std::move(next));
     d->coverKeys.clear(); // re-check path versions after an explicit data update
-    if(!d->interaction.selectedId().isEmpty() && d->shelf.indexOf(d->interaction.selectedId())<0)
-        d->interaction.reset();
     for(auto it=d->cases.begin();it!=d->cases.end();) {
-        if(d->shelf.indexOf(it->first)<0) {
-            for(const auto primitive:it->second.primitives) d->primitiveIds.remove(primitive);
-            d->scene->removeNode(it->second.root);
-            it=d->cases.erase(it);
-        } else ++it;
+        if(d->shelf.indexOf(it->first)<0) d->removeCase(it++,animateCases);
+        else ++it;
     }
-    if(initial) d->initialShelfPosition=true;
-    if(d->initialShelfPosition) d->positionInitialShelf();
-    else {
-        d->shelfTargetOffset=d->shelf.clampShelfOffset(d->shelfTargetOffset);
-        d->shelfOffset=d->shelf.clampShelfOffset(d->shelfOffset);
+    if(!selected.isEmpty() && !selectionSurvives) d->interaction.reset();
+    if(animateCases) {
+        d->layoutStart=d->now()+(removed?caseFadeDuration*0.8:0);
+        const auto [left,right]=d->shelfBounds(unloadMargin);
+        for(const auto &[id,instance]:d->cases) {
+            if(id==selected) continue;
+            const auto home=d->shelfHome(d->shelf.indexOf(id),left,right);
+            const float distance=instance.home.translation.x()-home.translation.x();
+            if(std::abs(distance)>1e-5f) d->layoutOffsets.insert(id,distance);
+        }
     }
-    d->refreshPresentation();
+    d->refreshPresentation(animateCases?&oldShelf:nullptr);
     for(const auto &item:d->shelf.items())
         if(item.selected) { focusItem(item.stableId); break; }
     return true;
@@ -750,6 +934,7 @@ void DvdSceneWidget::scrollShelf(float steps)
 }
 void DvdSceneWidget::scrollToIndex(int index)
 {
+    d->finishRefresh();
     setShelfOffset(index*DvdShelfController::spacing,true);
 }
 void DvdSceneWidget::setDarkTheme(bool dark)
@@ -798,6 +983,7 @@ bool DvdSceneWidget::eventFilter(QObject *object,QEvent *event)
     if(object!=d->canvas) return QWidget::eventFilter(object,event);
     switch(event->type()) {
     case QEvent::Resize:
+        if(d->refreshSnapshot) d->refreshSnapshot->setGeometry(d->canvas->geometry());
         if(d->initialShelfPosition) d->positionInitialShelf();
         d->refreshPresentation();
         break;

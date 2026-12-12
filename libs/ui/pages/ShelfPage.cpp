@@ -86,7 +86,7 @@ void ShelfPage::refreshCurrentFavorite()
     if (!m_shelfView) return;
     const auto query = m_filter->searchRequest();
     if (query.usesPrivateDatabase())
-        refreshFromWorkspace(false, false);
+        refreshData();
     else
         m_shelfView->refreshCurrentFavorite();
 }

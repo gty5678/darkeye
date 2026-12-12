@@ -396,25 +396,26 @@ void DvdShelfView::bindTheme(ThemeService &themes)
 void DvdShelfView::setWorks(const QList<WorkSummary> &works, bool preserveView)
 {
     const bool wasEmpty = m_scene->itemCount() == 0;
-    if (!preserveView) {
-        m_settingWorks = true;
+    const auto selectedId = currentWorkId();
+    const bool wasExpanded = m_scene->isExpanded();
+    const bool resultOrderChanged = m_works.size() != works.size()
+        || !std::equal(m_works.cbegin(), m_works.cend(), works.cbegin(),
+            [](const WorkSummary &a, const WorkSummary &b) { return a.id == b.id; });
+    const bool temporarySelection = preserveView && selectedId > 0
+        && std::any_of(m_temporaryWorks.cbegin(), m_temporaryWorks.cend(),
+            [selectedId](const WorkSummary &work) { return work.id == selectedId; });
+    m_settingWorks = true;
+    m_temporaryWorks.clear();
+    m_works = works;
+    if (temporarySelection && std::none_of(works.cbegin(), works.cend(),
+            [selectedId](const WorkSummary &work) { return work.id == selectedId; })) {
+        if (const auto work = findShelfWork(selectedId)) m_temporaryWorks.append(*work);
+    }
+    const bool selectionRemoved = selectedId > 0 && selectedIndex() < 0;
+    if (selectionRemoved) {
         m_returnShelfOffset.reset();
         m_pendingOpen.clear();
         m_pendingHistoryIndex.reset();
-        m_scene->setItems({});
-        m_useInitialShelfOffset = true;
-        clearExpandedMeta();
-        hideOverlays();
-    }
-
-    m_temporaryWorks.clear();
-    m_works = works;
-    const auto selectedId = currentWorkId();
-    if (preserveView && selectedId > 0 && std::none_of(works.cbegin(), works.cend(),
-            [selectedId](const WorkSummary &work) { return work.id == selectedId; })) {
-        // Keep the selected case in the scene until it is put back, even if
-        // the edit moved it out of the current filter.
-        if (const auto work = findShelfWork(selectedId)) m_temporaryWorks.append(*work);
     }
 
     QList<dvd_scene::DvdItemViewModel> items;
@@ -422,10 +423,14 @@ void DvdShelfView::setWorks(const QList<WorkSummary> &works, bool preserveView)
     items.reserve(count);
     for (int i = 0; i < count; ++i) items.append(sceneItem(*workAt(i), i));
     m_scene->setItems(std::move(items));
-    if (!preserveView || (wasEmpty && m_useInitialShelfOffset)) updateInitialShelfOffset();
+    if (count == 0) m_useInitialShelfOffset = true;
+    else if (!wasEmpty && resultOrderChanged) m_useInitialShelfOffset = false;
+    if (wasEmpty && m_useInitialShelfOffset) updateInitialShelfOffset();
     m_settingWorks = false;
     updateWorkNavigation();
-    if (!preserveView || currentWorkId() > 0) updateSelection();
+    updateSelection();
+    if (selectedId != currentWorkId()) emit currentWorkChanged();
+    if (wasExpanded != m_scene->isExpanded()) emit expandedWorkChanged();
 }
 
 dvd_scene::DvdItemViewModel DvdShelfView::sceneItem(const WorkSummary &work, int index) const
@@ -1056,7 +1061,7 @@ int DvdShelfView::ensureHistoryWork(qint64 workId)
     // History may cross filters. Add the target to the 3D scene only.
     auto items = m_scene->items();
     items.append(sceneItem(*work, count));
-    if (!m_scene->setItems(std::move(items))) return -1;
+    if (!m_scene->setItems(std::move(items),false)) return -1;
     m_temporaryWorks.append(*work);
     return count;
 }
@@ -1079,7 +1084,7 @@ void DvdShelfView::clearTemporaryWorks()
     auto items = m_scene->items();
     items.resize(m_works.size());
     m_temporaryWorks.clear();
-    m_scene->setItems(std::move(items));
+    m_scene->setItems(std::move(items),false);
 }
 
 void DvdShelfView::hideOverlays()

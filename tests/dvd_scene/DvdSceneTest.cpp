@@ -7,6 +7,7 @@
 #include "render3d/Raycaster.h"
 #include <QDir>
 #include <QFile>
+#include <QLabel>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
@@ -952,6 +953,70 @@ private slots:
         QCOMPARE(view.itemCount(),10);
         QCOMPARE(errors.size(),1); // only the intentional duplicate-ID error
         QVERIFY(view.renderWidget()->lastError().isEmpty());
+    }
+
+    void datasetRefreshKeepsSelectionAndAnimatesLocalChanges()
+    {
+        DvdSceneWidget view;
+        view.resize(1000,700);
+        const auto original=sampleItems(30);
+        QVERIFY(view.setModel(model()));
+        QVERIFY(view.setItems(original));
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        view.scrollToIndex(10);
+        QVERIFY(view.focusItem("dvd-10"));
+        QTRY_COMPARE(view.state(),DvdInteractionController::State::Focused);
+        view.toggleOpen();
+        QTRY_VERIFY(view.isFullyExpanded());
+        const auto selectedRect=view.selectedCaseRect();
+        QVERIFY(selectedRect);
+
+        const auto scene=view.renderWidget()->scene();
+        const auto rootFor=[&](const QString &id) -> NodeId {
+            for(const auto &part:scene->renderItems()) {
+                const auto *node=scene->node(part.node);
+                while(node && node->name!=id) node=scene->node(node->parent);
+                if(node) return node->id;
+            }
+            return 0;
+        };
+        const auto selected=rootFor("dvd-10");
+        const auto removed=rootFor("dvd-11");
+        const auto adjacent=rootFor("dvd-12");
+        QVERIFY(selected && removed && adjacent);
+        const float originalX=scene->node(adjacent)->transform.translation.x();
+        auto filtered=original;
+        filtered.removeAt(11);
+        QVERIFY(view.setItems(filtered));
+        QVERIFY(scene->node(removed));
+        QCOMPARE(scene->node(adjacent)->transform.translation.x(),originalX);
+        QTRY_VERIFY(scene->node(removed) && scene->node(removed)->opacity<1);
+        QTRY_VERIFY(!scene->node(removed));
+        QTRY_VERIFY(std::abs(scene->node(adjacent)->transform.translation.x()
+            -(originalX-DvdShelfController::spacing))<1e-5f);
+        QCOMPARE(rootFor("dvd-10"),selected);
+        QCOMPARE(view.selectedCaseRect(),selectedRect);
+
+        QVERIFY(view.setItems(original));
+        QTRY_VERIFY(rootFor("dvd-11"));
+        QTRY_VERIFY(std::abs(scene->node(adjacent)->transform.translation.x()-originalX)<1e-5f);
+        QTRY_COMPARE(scene->node(rootFor("dvd-11"))->opacity,1.0f);
+        auto reordered=original;
+        std::swap(reordered[12].displayOrder,reordered[13].displayOrder);
+        QVERIFY(view.setItems(reordered));
+        QTRY_VERIFY(std::abs(scene->node(adjacent)->transform.translation.x()
+            -(originalX+DvdShelfController::spacing))<1e-5f);
+
+        QVERIFY(view.setItems(original.mid(8,4)));
+        auto *snapshot=view.findChild<QLabel *>("ShelfRefreshSnapshot");
+        QVERIFY(snapshot && snapshot->isVisible());
+        QVERIFY(view.isFullyExpanded());
+        QCOMPARE(rootFor("dvd-10"),selected);
+        QCOMPARE(view.selectedCaseRect(),selectedRect);
+        QCOMPARE(view.shelfOffset(),2*DvdShelfController::spacing);
+        QTRY_VERIFY(!snapshot->isVisible());
+        QCOMPARE(view.itemCount(),4);
     }
 
     void pickingAndCameraInput()

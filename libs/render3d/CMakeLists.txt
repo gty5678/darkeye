@@ -36,7 +36,7 @@ target_link_libraries(darkeye_render3d
 qt_add_shaders(darkeye_render3d render3d_shaders
     PREFIX "/render3d"
     GLSL "300es,330"
-    DEPENDS shaders/lighting.glsl
+    DEPENDS shaders/lighting.glsl shaders/coverage.glsl
     FILES shaders/unlit.vert shaders/unlit.frag shaders/present.vert shaders/present.frag shaders/copylinear.frag
         shaders/shadow.vert shaders/shadow.frag shaders/depthnormal.vert shaders/depthnormal.frag
         shaders/lightingfullscreen.vert shaders/environment.frag shaders/ssao.frag)

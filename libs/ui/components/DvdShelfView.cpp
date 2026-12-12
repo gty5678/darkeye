@@ -357,10 +357,6 @@ DvdShelfView::DvdShelfView(QSqlDatabase database, QSqlDatabase privateDatabase,
     layout->setSpacing(0);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->addWidget(m_scene, 1);
-    connect(m_scene, &dvd_scene::DvdSceneWidget::dvdClicked, this, [this](const QString &id) {
-        if (m_scene->state() == dvd_scene::DvdInteractionController::State::Focusing)
-            m_pendingOpen = id;
-    });
     m_overview = new ShelfOverview(this, m_scene);
     m_overview->hide();
     connect(m_overview, &QSlider::valueChanged, this, [this](int index) {

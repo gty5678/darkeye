@@ -41,6 +41,8 @@ private slots:
     void editsAndCreatesLocalHelpInInterfaceLanguage();
     void rendersHelpScreenshotsFromSharedAssets();
     void editsAndAutomaticallySavesMarkdown();
+    void preservesMarkdownFileFormat_data();
+    void preservesMarkdownFileFormat();
     void refreshesFilesChangedOnDisk();
     void importsDroppedImagesInBothEditorModes();
     void referencesImagesDroppedFromProjectTree();
@@ -447,6 +449,45 @@ void AvPageTest::editsAndAutomaticallySavesMarkdown()
     QVERIFY(editor->markdown().isEmpty());
 }
 
+void AvPageTest::preservesMarkdownFileFormat_data()
+{
+    QTest::addColumn<QByteArray>("prefix");
+    QTest::addColumn<QByteArray>("newline");
+    QTest::newRow("lf") << QByteArray{} << QByteArray("\n");
+    QTest::newRow("bom-crlf") << QByteArray("\xef\xbb\xbf") << QByteArray("\r\n");
+    QTest::newRow("cr") << QByteArray{} << QByteArray("\r");
+}
+
+void AvPageTest::preservesMarkdownFileFormat()
+{
+    QFETCH(QByteArray, prefix);
+    QFETCH(QByteArray, newline);
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    const auto original = prefix + "one" + newline + "two";
+    QFile file(root.filePath("guide.md"));
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    QCOMPARE(file.write(original), original.size());
+    file.close();
+    darkeye::AvPage page(root.path());
+    page.initialize();
+    auto *tree = page.findChild<mdedit::ProjectFileTree *>();
+    auto *editor = page.findChild<MarkdownEditorWidget *>();
+    QVERIFY(tree && editor);
+    tree->documentActivated(file.fileName());
+    QCOMPARE(editor->markdown(), QStringLiteral("one\ntwo"));
+    editor->replaceSource(7, 7, "!", 8, 8);
+    QTRY_VERIFY(!editor->document()->isModified());
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QCOMPARE(file.readAll(), original + '!');
+    QFile invalid(root.filePath("invalid.md"));
+    QVERIFY(invalid.open(QIODevice::WriteOnly));
+    QCOMPARE(invalid.write("\xff", 1), 1);
+    invalid.close();
+    tree->documentActivated(invalid.fileName());
+    QCOMPARE(editor->markdown(), QStringLiteral("one\ntwo!"));
+}
+
 void AvPageTest::refreshesFilesChangedOnDisk()
 {
     QTemporaryDir root;
@@ -486,6 +527,9 @@ void AvPageTest::refreshesFilesChangedOnDisk()
     QFile disk(path);
     QVERIFY(disk.open(QIODevice::ReadOnly));
     QCOMPARE(disk.readAll(), QByteArray("# External change"));
+    disk.close();
+    editor->document()->undo();
+    QTRY_COMPARE(editor->markdown(), QStringLiteral("# External change"));
 }
 
 void AvPageTest::importsDroppedImagesInBothEditorModes()

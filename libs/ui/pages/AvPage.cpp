@@ -109,9 +109,13 @@ QString normalizedPath(const QString &path)
 std::optional<QByteArray> readMarkdownFile(const QString &path, QString *error = nullptr)
 {
     QFile file(path);
-    if (file.open(QIODevice::ReadOnly | QIODevice::Text)) {
+    if (file.open(QIODevice::ReadOnly)) {
         const QByteArray contents = file.readAll();
-        if (file.error() == QFileDevice::NoError) return contents;
+        if (file.error() == QFileDevice::NoError) {
+            if (contents.isValidUtf8()) return contents;
+            if (error) *error = QCoreApplication::translate("Darkeye", "文件不是有效的 UTF-8 文本");
+            return std::nullopt;
+        }
     }
     if (error) *error = file.errorString();
     return std::nullopt;
@@ -345,7 +349,10 @@ void AvPage::lazyLoad()
 
     m_saveTimer = new QTimer(this);
     m_saveTimer->setSingleShot(true);
-    connect(m_saveTimer, &QTimer::timeout, this, &AvPage::autoSave);
+    connect(m_saveTimer, &QTimer::timeout, this, [this] {
+        if (m_editor->document()->isModified()) autoSave();
+        else refreshOpenDocument();
+    });
     connect(QCoreApplication::instance(), &QCoreApplication::aboutToQuit, this, &AvPage::autoSave);
     m_documentWatcher = new QFileSystemWatcher(this);
     connect(m_documentWatcher, &QFileSystemWatcher::fileChanged, this, &AvPage::refreshOpenDocument);
@@ -572,9 +579,15 @@ bool AvPage::autoSave()
         Toast::showError(window(), QCoreApplication::translate("Darkeye", "文件已在磁盘上更改，无法自动保存：%1").arg(m_currentPath));
         return false;
     }
-    const auto contents = m_editor->markdown().toUtf8();
+    auto contents = m_editor->markdown().toUtf8();
+    const auto firstBreak = m_diskContents.indexOf('\r');
+    const auto firstLf = m_diskContents.indexOf('\n');
+    if (firstBreak >= 0 && (firstLf < 0 || firstBreak < firstLf)) {
+        contents.replace("\n", firstLf == firstBreak + 1 ? "\r\n" : "\r");
+    }
+    if (m_diskContents.startsWith("\xef\xbb\xbf")) contents.prepend("\xef\xbb\xbf");
     QSaveFile file(m_currentPath);
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Text)
+    if (!file.open(QIODevice::WriteOnly)
         || file.write(contents) != contents.size() || !file.commit())
     {
         Toast::showError(window(), QCoreApplication::translate("Darkeye", "自动保存失败：%1").arg(file.errorString()));

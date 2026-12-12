@@ -17,9 +17,7 @@ function(darkeye_configure_packaging target)
         add_custom_target(${target}_runtime_resources
             COMMAND "${CMAKE_COMMAND}" -E rm -rf "${resource_dir}/docs"
             COMMAND "${CMAKE_COMMAND}" -E copy_directory "${PROJECT_SOURCE_DIR}/docs" "${resource_dir}/docs"
-            COMMAND "${CMAKE_COMMAND}" -E rm -rf "${resource_dir}/config/people-seed"
-            COMMAND "${CMAKE_COMMAND}" -E copy_directory "${PROJECT_SOURCE_DIR}/config" "${resource_dir}/config"
-            COMMENT "Copying configuration and local help documents for ${target}"
+            COMMENT "Copying local help documents for ${target}"
             VERBATIM
         )
         add_dependencies(${target} ${target}_runtime_resources)

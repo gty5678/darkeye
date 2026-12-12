@@ -45,8 +45,9 @@ bool exportWork(const WorkDetails &details, ExportFormat format, const settings:
     xml.writeAttribute("default", "true");
     xml.writeCharacters(work.serialNumber);
     xml.writeEndElement();
-    if (format == ExportFormat::Jvedio || format == ExportFormat::Mdcz) {
+    if (format != ExportFormat::MediaServer)
         field("id", work.serialNumber);
+    if (format == ExportFormat::Jvedio || format == ExportFormat::Mdcz) {
         field("num", work.serialNumber);
         field("source", work.notes);
     }

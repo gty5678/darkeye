@@ -34,7 +34,7 @@ namespace
 // Preserve ElementTree's direct-child lookup and text before the first child.
 struct Element final
 {
-    QString name, text, preview, defaultId;
+    QString name, text, preview, defaultId, idType;
     QList<Element> children;
 
     const Element *first(const QString &tag) const
@@ -56,6 +56,8 @@ Element readElement(QXmlStreamReader &xml)
         : QStringLiteral("{%1}%2").arg(xml.namespaceUri().toString(), xml.name().toString());
     result.preview = xml.attributes().value(QStringLiteral("preview")).toString().trimmed();
     result.defaultId = xml.attributes().value(QStringLiteral("default")).toString().trimmed();
+    if (result.name == QStringLiteral("uniqueid"))
+        result.idType = xml.attributes().value(QStringLiteral("type")).toString().trimmed();
     bool beforeChild = true;
     while (!xml.atEnd()) {
         xml.readNext();
@@ -98,10 +100,11 @@ std::optional<ParsedNfo> parseNfo(const QString &path, bool mdcz, QString *error
     ParsedNfo result;
     result.serial = root.value(QStringLiteral("id"));
     if (result.serial.isEmpty()) result.serial = root.value(QStringLiteral("num"));
-    if (mdcz && result.serial.isEmpty()) {
+    if (result.serial.isEmpty()) {
         QString fallback;
         for (const auto &node : root.children) {
             if (node.name != QStringLiteral("uniqueid")) continue;
+            if (!mdcz && node.idType != QStringLiteral("darkeye")) continue;
             const QString value = node.text.trimmed();
             if (value.isEmpty()) continue;
             if (fallback.isEmpty()) fallback = value;
@@ -118,6 +121,13 @@ std::optional<ParsedNfo> parseNfo(const QString &path, bool mdcz, QString *error
         return std::nullopt;
     }
     result.serial = result.serial.toUpper();
+    // The serial is also used as a filename on every supported platform.
+    static const QRegularExpression invalidFilename(
+        QStringLiteral(R"re([<>:"/\\|?*\x00-\x1f]|^(?:CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³]) *(?:\.|$)|^\.\.?$)re"));
+    if (result.serial.contains(invalidFilename)) {
+        *error = QCoreApplication::translate("Darkeye", "番号不能用作文件名");
+        return std::nullopt;
+    }
     result.title = root.value(QStringLiteral("title"));
     result.plot = root.value(QStringLiteral("plot"));
     result.director = root.value(QStringLiteral("director"));
@@ -146,11 +156,12 @@ std::optional<ParsedNfo> parseNfo(const QString &path, bool mdcz, QString *error
             if (!value.isEmpty()) result.coverCandidates.append(value);
         }
     }
+    if (const auto *set = root.first(QStringLiteral("set"))) {
+        result.series = set->value(QStringLiteral("name"));
+        if (result.series.isEmpty()) result.series = set->text.trimmed();
+    }
+    if (!mdcz && result.series.isEmpty()) result.series = result.tags.value(0);
     if (mdcz) {
-        if (const auto *set = root.first(QStringLiteral("set"))) {
-            result.series = set->value(QStringLiteral("name"));
-            if (result.series.isEmpty()) result.series = set->text.trimmed();
-        }
         const auto *metadata = root.first(QStringLiteral("mdcz"));
         const auto *scene = metadata ? metadata->first(QStringLiteral("scene_images")) : nullptr;
         if (scene) for (const auto &image : scene->children) {
@@ -321,7 +332,7 @@ bool importNfo(QSqlDatabase database, const QString &path, bool mdcz,
     }
     if (studioParts.size() > 1)
         work.labelId = resolveReference(ReferenceKind::Label, studioParts.at(1).trimmed());
-    work.seriesId = resolveReference(ReferenceKind::Series, mdcz ? parsed->series : parsed->tags.value(0));
+    work.seriesId = resolveReference(ReferenceKind::Series, parsed->series);
     QList<qint64> actressIds, actorIds, tagIds; const QSet<QString> maleNames = mdcz ? QSet<QString>{} : maleActorNames(paths);
     for (const auto &cast : parsed->cast) {
         auto id = people.findByName(PersonKind::Actress, cast.name);
@@ -358,7 +369,17 @@ bool importNfo(QSqlDatabase database, const QString &path, bool mdcz,
         }
         if (tagId && !tagIds.contains(*tagId)) tagIds.append(*tagId);
     }
-    const QString cover = mdcz ? QDir(QFileInfo(path).absolutePath()).filePath(QStringLiteral("fanart.jpg")) : pickCover(*parsed); const QString localCover = isRemoteImage(cover) ? QString{} : resolveLocalImage(cover); if (!cover.isEmpty() && (isRemoteImage(cover) || !localCover.isEmpty())) { const QString destination = QDir(paths.workCoverDirectory()).filePath(parsed->serial + QStringLiteral(".jpg")); if ((isRemoteImage(cover) ? downloadImageAsJpeg(cover, destination) : saveImageAsJpeg(localCover, destination))) work.imageUrl = QFileInfo(destination).fileName(); }
+    QString cover;
+    if (mdcz)
+        cover = resolveLocalImage(QFileInfo(path).dir().filePath(QStringLiteral("fanart.jpg")));
+    if (cover.isEmpty()) cover = pickCover(*parsed);
+    const QFileInfo destination(QDir(paths.workCoverDirectory()), parsed->serial + QStringLiteral(".jpg"));
+    if (!cover.isEmpty() && !destination.isSymLink()) {
+        const bool saved = isRemoteImage(cover)
+            ? downloadImageAsJpeg(cover, destination.absoluteFilePath())
+            : saveImageAsJpeg(cover, destination.absoluteFilePath());
+        if (saved) work.imageUrl = destination.fileName();
+    }
     QList<ParsedNfo::Fanart> fanart = parsed->fanart;
     QStringList sourceFanartFiles;
     QStringList createdFanartFiles;

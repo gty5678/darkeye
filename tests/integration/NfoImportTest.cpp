@@ -41,6 +41,7 @@ class NfoImportTest final : public QObject
 private slots:
     void serialAndRoot_data();
     void serialAndRoot();
+    void invalidSerialLeavesLibraryUntouched();
     void exportProfiles_data();
     void exportProfiles();
     void dates_data();
@@ -75,6 +76,8 @@ void NfoImportTest::exportProfiles()
     details.actors.append({2, "男優"});
     QTemporaryDir temp;
     const settings::Paths paths(temp.path(), temp.path());
+    details.coverSourceUrls.append(temp.filePath("source.jpg"));
+    QVERIFY(image(details.coverSourceUrls.first()));
     const QString path = temp.filePath("TEST-01.nfo");
     QString error;
     QVERIFY2(nfo::exportWork(details, format, paths, path, "ja", &error), qPrintable(error));
@@ -101,10 +104,19 @@ void NfoImportTest::exportProfiles()
     QCOMPARE(serial, details.work.serialNumber);
     QCOMPARE(cast, QStringList({"女優", "男優"}));
     QCOMPARE(series, details.seriesName);
-    if (format == nfo::ExportFormat::Jvedio || format == nfo::ExportFormat::Mdcz) {
-        const auto parsed = nfo::parseNfo(path, format == nfo::ExportFormat::Mdcz, &error);
-        QVERIFY2(parsed, qPrintable(error));
-        QCOMPARE(parsed->serial, serial);
+    if (format != nfo::ExportFormat::MediaServer) {
+        SqliteConnection connection;
+        QVERIFY2(connection.open(temp.filePath("public.db"), false, &error), qPrintable(error));
+        QVERIFY2(SchemaManager::initializeEmptyDatabase(connection, DatabaseKind::Public, &error), qPrintable(error));
+        QVERIFY2(nfo::importNfo(connection.database(), path, format == nfo::ExportFormat::Mdcz, paths, &error), qPrintable(error));
+        WorkRepository works(connection.database());
+        const auto id = works.findIdBySerial(serial);
+        QVERIFY(id);
+        const auto imported = works.findDetailsById(*id, &error, "ja");
+        QVERIFY2(imported, qPrintable(error));
+        QCOMPARE(imported->seriesName, series);
+        QCOMPARE(imported->work.imageUrl, serial + ".jpg");
+        QVERIFY(!QImage(QDir(paths.workCoverDirectory()).filePath(imported->work.imageUrl)).isNull());
     }
 }
 
@@ -114,6 +126,9 @@ void NfoImportTest::serialAndRoot_data()
     QTest::addColumn<bool>("mdcz");
     QTest::addColumn<QString>("serial");
     QTest::addColumn<QString>("error");
+    QTest::newRow("previous Kodi export") << QByteArray("<movie><uniqueid type='darkeye'>A-1</uniqueid></movie>") << false << QStringLiteral("A-1") << QString{};
+    QTest::newRow("invalid filename") << QByteArray("<movie><id>ABC?01</id></movie>") << false << QString{} << QStringLiteral("文件名");
+    QTest::newRow("series separator") << QByteArray("<movie><num>ABC/01</num></movie>") << true << QString{} << QStringLiteral("文件名");
     QTest::newRow("33 ordinary rejects uniqueid") << QByteArray("<movie><uniqueid>A-1</uniqueid></movie>") << false << QString{} << QStringLiteral("缺少番号");
     QTest::newRow("33 id precedes num") << QByteArray("<movie><num>B-1</num><id>A-1</id></movie>") << false << QStringLiteral("A-1") << QString{};
     QTest::newRow("33 empty id falls back num") << QByteArray("<movie><id> </id><num>a-1</num></movie>") << false << QStringLiteral("A-1") << QString{};
@@ -138,6 +153,24 @@ void NfoImportTest::serialAndRoot()
     if (error.isEmpty()) { QVERIFY2(parsed.has_value(), qPrintable(message)); QCOMPARE(parsed->serial, serial); }
     else { QVERIFY(!parsed); QVERIFY2(message.contains(error), qPrintable(message)); }
 }
+void NfoImportTest::invalidSerialLeavesLibraryUntouched()
+{
+    QTemporaryDir temp;
+    settings::Paths paths(temp.path(), temp.filePath("data"));
+    SqliteConnection connection;
+    QString error;
+    QVERIFY2(connection.open(temp.filePath("public.db"), false, &error), qPrintable(error));
+    QVERIFY2(SchemaManager::initializeEmptyDatabase(connection, DatabaseKind::Public, &error), qPrintable(error));
+    const QString path = temp.filePath("movie.nfo");
+    QVERIFY(image(temp.filePath("fanart.jpg")));
+    QVERIFY(writeFile(path, "<movie><id>TEST?01</id><studio>Test Maker</studio></movie>"));
+    QVERIFY(!nfo::importNfo(connection.database(), path, true, paths, &error));
+    QVERIFY2(error.contains(QStringLiteral("文件名")), qPrintable(error));
+    QVERIFY(!WorkRepository(connection.database()).findIdBySerial("TEST?01"));
+    QVERIFY(!ReferenceRepository(connection.database()).findByName(ReferenceKind::Maker, "Test Maker"));
+    QVERIFY(QDir(paths.workCoverDirectory()).entryList(QDir::AllEntries | QDir::NoDotAndDotDot).isEmpty());
+}
+
 void NfoImportTest::dates_data()
 {
     QTest::addColumn<QByteArray>("fields"); QTest::addColumn<bool>("mdcz"); QTest::addColumn<QString>("expected");

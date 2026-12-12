@@ -84,6 +84,17 @@ int main(int argc,char **argv){
     QApplication app(argc,argv);
     const QString source="# Heading\n\n**Bold** and $x$\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n";
     MarkdownEditorWidget editor;
+    const QString spaced=QStringLiteral("one\u00a0two\nthree");
+    editor.setMarkdown(spaced);
+    for(bool live:{false,true}){
+        editor.setLiveMode(live);
+        if(editor.markdown()!=spaced)return 14;
+    }
+    editor.setLiveMode(false);
+    editor.setMarkdown("    one\n    two");
+    editor.selectSource(10,2);
+    editor.indentSelection(true);
+    if(editor.markdown()!="one\ntwo"||editor.selection()!=qMakePair(4,0))return 15;
     editor.setMarkdown(source);
     for(bool live:{true,false,true}){
         editor.setLiveMode(live);

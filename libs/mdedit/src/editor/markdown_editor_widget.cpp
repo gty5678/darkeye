@@ -114,7 +114,7 @@ MarkdownEditorWidget::MarkdownEditorWidget(QWidget *parent):QWidget(parent){
         preview->setFrameShape(QFrame::NoFrame);preview->setFont(QFont(previewFont,13));preview->document()->setDocumentMargin(40);preview->setOpenLinks(false);
         pages->addWidget(editor);pages->addWidget(preview);pages->setCurrentIndex(1);
         preview->sourceChanged=[this](const QString &text){
-            const QString before=editor->toPlainText();int begin=0,oldEnd=before.size(),newEnd=text.size();
+            const QString before=markdown();int begin=0,oldEnd=before.size(),newEnd=text.size();
             while(begin<oldEnd&&begin<newEnd&&before[begin]==text[begin])++begin;
             while(oldEnd>begin&&newEnd>begin&&before[oldEnd-1]==text[newEnd-1]){--oldEnd;--newEnd;}
             if(begin==oldEnd&&begin==newEnd)return;
@@ -217,7 +217,7 @@ MarkdownEditorWidget::MarkdownEditorWidget(QWidget *parent):QWidget(parent){
         command(QCoreApplication::translate("MdEdit", "高亮"),{},[this]{formatSelection("==","==");});
         const QString basicTable="|  |  |\n| --- | --- |\n|  |  |\n\n";
         const auto insertTableAtLine=[this,basicTable](int offset){
-            const auto text=editor->toPlainText();
+            const auto text=markdown();
             offset=qBound(0,offset,int(text.size()));
             const int start=offset>0?text.lastIndexOf('\n',offset-1)+1:0;
             // Replace an empty target line so its existing newline does not
@@ -249,7 +249,7 @@ MarkdownEditorWidget::MarkdownEditorWidget(QWidget *parent):QWidget(parent){
         command(QCoreApplication::translate("MdEdit", "替换…"),QKeySequence("Ctrl+H"),[this]{showFind(true);});
         command(QCoreApplication::translate("MdEdit", "删除当前行"),QKeySequence("Ctrl+Shift+K"),[this]{
             const auto r=selection();if(r.first!=r.second)return;
-            const auto text=editor->toPlainText();int a=r.first?text.lastIndexOf('\n',r.first-1)+1:0;
+            const auto text=markdown();int a=r.first?text.lastIndexOf('\n',r.first-1)+1:0;
             int b=text.indexOf('\n',r.first);if(b<0){b=text.size();if(a>0)--a;}else ++b;
             replaceSource(a,b,{},a,a);
         });
@@ -278,7 +278,7 @@ MarkdownEditorWidget::MarkdownEditorWidget(QWidget *parent):QWidget(parent){
     render();
 }
 
-QString MarkdownEditorWidget::markdown() const { return editor->toPlainText(); }
+QString MarkdownEditorWidget::markdown() const { return editor->document()->toRawText().replace(QChar::ParagraphSeparator, '\n'); }
 
 void MarkdownEditorWidget::enableOutline()
 {
@@ -359,10 +359,11 @@ void MarkdownEditorWidget::enableOutline()
     auto *slide = new QVariantAnimation(panel);
     slide->setDuration(180);
     slide->setEasingCurve(QEasingCurve::OutCubic);
-    connect(slide, &QVariantAnimation::valueChanged, panel, [panel, heading](const QVariant &value) {
+    connect(slide, &QVariantAnimation::valueChanged, panel, [this, panel, heading](const QVariant &value) {
         const int width = value.toInt();
         panel->setFixedWidth(width);
         heading->setVisible(width >= 76);
+        layout()->activate();
     });
     connect(slide, &QVariantAnimation::finished, panel, [this, toggle, resizeHandle] {
         outline->setVisible(toggle->isChecked());
@@ -514,7 +515,7 @@ void MarkdownEditorWidget::setMarkdown(const QString &text){
     editor->verticalScrollBar()->setValue(0);
     if(isLiveMode()){
         preview->document()->setBaseUrl(baseUrl);
-        preview->setSource(editor->toPlainText(),true);
+        preview->setSource(markdown(),true);
     }
 }
 void MarkdownEditorWidget::setMarkdown(const QString &text,const QUrl &url){
@@ -561,7 +562,7 @@ void MarkdownEditorWidget::replaceSource(int start,int end,const QString &text,i
 void MarkdownEditorWidget::formatSelection(const QString &left,const QString &right){
         if(isLiveMode()&&preview->formatNativeSelection(left,right))return;
         const auto range=selection();int a=qMin(range.first,range.second),b=qMax(range.first,range.second);
-        const auto text=editor->toPlainText();
+        const auto text=markdown();
         if(a>=left.size()&&text.mid(a-left.size(),left.size())==left&&text.mid(b,right.size())==right){
             replaceSource(a-left.size(),b+right.size(),text.mid(a,b-a),a-left.size(),b-left.size());
         }else{
@@ -572,7 +573,7 @@ void MarkdownEditorWidget::formatSelection(const QString &left,const QString &ri
 void MarkdownEditorWidget::clipboardParagraph(bool cut){
         if(isLiveMode()&&preview->clipboardNativeCell(cut))return;
         const auto range=selection();int a=qMin(range.first,range.second),b=qMax(range.first,range.second);
-        const auto text=editor->toPlainText();
+        const auto text=markdown();
         if(a==b){a=a?text.lastIndexOf('\n',a-1)+1:0;b=text.indexOf('\n',b);if(b<0)b=text.size();else ++b;}
         QApplication::clipboard()->setText(text.mid(a,b-a));
         if(cut)replaceSource(a,b,{},a,a);
@@ -580,27 +581,37 @@ void MarkdownEditorWidget::clipboardParagraph(bool cut){
 
 void MarkdownEditorWidget::indentSelection(bool outdent){
         const auto range=selection();int a=qMin(range.first,range.second),b=qMax(range.first,range.second);
-        const auto text=editor->toPlainText();
+        const auto text=markdown();
         int start=a?text.lastIndexOf('\n',a-1)+1:0;
         int last=b>a&&text[b-1]=='\n'?b-1:b;
         int end=text.indexOf('\n',last);if(end<0)end=text.size();
         auto lines=text.mid(start,end-start).split('\n');
-        int delta=0,firstDelta=0;
-        for(int i=0;i<lines.size();++i){
-            int d=4;
-            if(outdent){int n=0;if(lines[i].startsWith('\t'))n=1;else while(n<4&&n<lines[i].size()&&lines[i][n]==' ')++n;lines[i].remove(0,n);d=-n;}
-            else lines[i].prepend("    ");
-            if(i==0)firstDelta=d;delta+=d;
+        int na=a,nb=b,lineStart=start;
+        for(auto &line:lines){
+            const int length=line.size();
+            int change=4;
+            if(outdent){
+                int removed=0;
+                if(line.startsWith('\t')) removed=1;
+                else while(removed<4&&removed<length&&line[removed]==' ') ++removed;
+                line.remove(0,removed);
+                change=-removed;
+            }else line.prepend("    ");
+            auto shift=[lineStart,change](int position){
+                return position<lineStart ? 0 : qMax(change,lineStart-position);
+            };
+            na+=shift(a);
+            nb+=shift(b);
+            lineStart+=length+1;
         }
-        const int na=qMax(start,a+firstDelta),nb=qMax(na,b+delta);
         replaceSource(start,end,lines.join('\n'),range.first<=range.second?na:nb,range.first<=range.second?nb:na);
     }
 
 void MarkdownEditorWidget::showFind(bool replace){
         auto *dialog=new QDialog(this);dialog->setAttribute(Qt::WA_DeleteOnClose);
         dialog->setWindowTitle(replace?QCoreApplication::translate("MdEdit", "查找和替换"):QCoreApplication::translate("MdEdit", "查找"));
-        auto *layout=new QFormLayout(dialog);auto *query=new QLineEdit;auto *replacement=new QLineEdit;
-        const auto r=selection();query->setText(editor->toPlainText().mid(qMin(r.first,r.second),qAbs(r.second-r.first)));
+        auto *layout=new QFormLayout(dialog);auto *query=new QLineEdit;auto *replacement=replace ? new QLineEdit(dialog) : nullptr;
+        const auto r=selection();query->setText(markdown().mid(qMin(r.first,r.second),qAbs(r.second-r.first)));
         layout->addRow(QCoreApplication::translate("MdEdit", "查找"),query);if(replace)layout->addRow(QCoreApplication::translate("MdEdit", "替换为"),replacement);
         auto *sensitive=new QCheckBox(QCoreApplication::translate("MdEdit", "区分大小写"));layout->addRow(sensitive);
         auto *message=new QLabel;layout->addRow(message);
@@ -623,14 +634,14 @@ void MarkdownEditorWidget::showFind(bool replace){
             auto *one=new QPushButton(QCoreApplication::translate("MdEdit", "替换"));layout->addRow(one);
             connect(one,&QPushButton::clicked,dialog,[this,query,replacement,sensitive,find]{
                 const auto r=selection();const int a=qMin(r.first,r.second),b=qMax(r.first,r.second);
-                if(a!=b&&!query->text().isEmpty()&&editor->toPlainText().mid(a,b-a).compare(query->text(),sensitive->isChecked()?Qt::CaseSensitive:Qt::CaseInsensitive)==0)
+                if(a!=b&&!query->text().isEmpty()&&markdown().mid(a,b-a).compare(query->text(),sensitive->isChecked()?Qt::CaseSensitive:Qt::CaseInsensitive)==0)
                     replaceSource(a,b,replacement->text(),a,a+replacement->text().size());
                 find(false);
             });
             auto *all=new QPushButton(QCoreApplication::translate("MdEdit", "全部替换"));layout->addRow(all);
             connect(all,&QPushButton::clicked,dialog,[this,query,replacement,sensitive,message]{
                 if(query->text().isEmpty())return;
-                const auto before=editor->toPlainText();auto after=before;
+                const auto before=markdown();auto after=before;
                 const auto cs=sensitive->isChecked()?Qt::CaseSensitive:Qt::CaseInsensitive;
                 int count=0;qsizetype offset=0;
                 while((offset=after.indexOf(query->text(),offset,cs))>=0){++count;offset+=query->text().size();}
@@ -646,5 +657,5 @@ void MarkdownEditorWidget::showFind(bool replace){
 void MarkdownEditorWidget::render(){
     const int scroll=preview->verticalScrollBar()->value();
     preview->document()->setBaseUrl(baseUrl);
-    preview->setSource(editor->toPlainText());preview->verticalScrollBar()->setValue(scroll);
+    preview->setSource(markdown());preview->verticalScrollBar()->setValue(scroll);
 }

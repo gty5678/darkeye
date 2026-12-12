@@ -35,10 +35,17 @@ function(darkeye_apply_compiler_options target)
                 set(config_output_dir "${CMAKE_CURRENT_BINARY_DIR}")
             endif()
         endif()
+        get_target_property(is_bundle ${target} MACOSX_BUNDLE)
+        if(APPLE AND is_bundle)
+            set(config_output_dir "$<TARGET_BUNDLE_CONTENT_DIR:${target}>/Resources")
+        elseif(CMAKE_CONFIGURATION_TYPES AND NOT config_output_dir MATCHES "\\$<")
+            string(APPEND config_output_dir "/$<CONFIG>")
+        endif()
         string(SHA256 config_output_id "${config_output_dir}")
         set(config_copy_target "darkeye_config_${config_output_id}")
         if(NOT TARGET ${config_copy_target})
             add_custom_target(${config_copy_target}
+                COMMAND "${CMAKE_COMMAND}" -E rm -rf "${config_output_dir}/config/people-seed"
                 COMMAND "${CMAKE_COMMAND}" -E copy_directory
                     "${PROJECT_SOURCE_DIR}/config" "${config_output_dir}/config"
                 VERBATIM)

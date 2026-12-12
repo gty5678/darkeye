@@ -36,19 +36,23 @@ void GraphViewPresenter::load(const graph::GraphViewSnapshot &snapshot,
 
     QVector<int> edges;
     edges.reserve(snapshot.edges.size() * 2);
+    QStringList edgeTypes;
+    edgeTypes.reserve(snapshot.edges.size());
     for (const graph::GraphEdge &edge : snapshot.edges) {
         const auto source = indexById.constFind(edge.sourceId);
         const auto target = indexById.constFind(edge.targetId);
         if (source != indexById.cend() && target != indexById.cend()) {
             edges.append(*source);
             edges.append(*target);
+            edgeTypes.append(edge.type);
         }
     }
-    m_view.setGraph(snapshot.nodes.size(), edges, {}, ids, labels, radii, colors);
+    m_view.setGraph(snapshot.nodes.size(), edges, {}, ids, labels, radii, colors, edgeTypes);
+    m_view.setCenterNode(style.centerId, style.centerColor);
 }
 
 void GraphViewPresenter::apply(const graph::GraphDelta &delta,
-                               const GraphViewStyle &style)
+                               const GraphViewStyle &style, bool preserveLayout)
 {
     QVariantList operations;
     operations.reserve(delta.size());
@@ -75,14 +79,11 @@ void GraphViewPresenter::apply(const graph::GraphDelta &delta,
             map.insert(QStringLiteral("id"), operation.node.node.id);
             break;
         case graph::GraphDeltaOperation::Type::AddEdge:
-        case graph::GraphDeltaOperation::Type::UpdateEdge:
         case graph::GraphDeltaOperation::Type::RemoveEdge:
             map.insert(QStringLiteral("op"),
                        operation.type == graph::GraphDeltaOperation::Type::AddEdge
                            ? QStringLiteral("add_edge")
-                           : operation.type == graph::GraphDeltaOperation::Type::UpdateEdge
-                               ? QStringLiteral("update_edge")
-                               : QStringLiteral("del_edge"));
+                           : QStringLiteral("del_edge"));
             map.insert(QStringLiteral("u"), operation.edge.sourceId);
             map.insert(QStringLiteral("v"), operation.edge.targetId);
             map.insert(QStringLiteral("attr"),
@@ -91,7 +92,7 @@ void GraphViewPresenter::apply(const graph::GraphDelta &delta,
         }
         operations.append(map);
     }
-    m_view.apply_diff_runtime(operations);
+    m_view.apply_diff_runtime(operations, preserveLayout);
 }
 
 void GraphViewPresenter::updateColors(const graph::GraphViewSnapshot &snapshot,
@@ -112,14 +113,12 @@ void GraphViewPresenter::updateColors(const graph::GraphViewSnapshot &snapshot,
         colors.append(colorsById.value(id, style.defaultColor));
     }
     m_view.setNodeColors(colors);
+    m_view.setCenterNode(style.centerId, style.centerColor);
 }
 
 QColor GraphViewPresenter::colorFor(const graph::GraphNode &node,
                                     const GraphViewStyle &style) const
 {
-    if (!style.centerId.isEmpty() && node.id == style.centerId) {
-        return style.centerColor;
-    }
     if (node.group == QStringLiteral("actress") || node.id.startsWith(QLatin1Char('a'))) {
         return style.actressColor;
     }

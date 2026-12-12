@@ -76,6 +76,8 @@ public:
                                       QStringList *removedImageUrls = nullptr,
                                       QString *errorMessage = nullptr,
                                       QStringList *removedFanartFiles = nullptr);
+    bool updateCrawledCover(qint64 workId, const QString &serial, const QString &filename,
+                           QString *errorMessage = nullptr);
     bool updateCustomCover(const Work &expected, const QString &path,
                            QString *errorMessage = nullptr);
     [[nodiscard]] std::optional<bool> hasCoverReference(const QStringList &paths,

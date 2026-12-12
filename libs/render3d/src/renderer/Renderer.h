@@ -27,7 +27,8 @@ public:
                  RenderStatistics &statistics, QString &error);
     bool draw(QRhiRenderTarget *target, QRhiCommandBuffer *cb,
               const Camera &camera, const QQuaternion &rotation,
-              const QColor &clearColor, RenderStatistics &statistics, QString &error);
+              const QColor &clearColor, float animationTime,
+              RenderStatistics &statistics, QString &error);
 
 private:
     struct Geometry {

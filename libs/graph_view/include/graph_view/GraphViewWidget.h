@@ -38,10 +38,14 @@ public:
     /** Override the default image directories inferred from the public database path. */
     void setImageDirectories(QString actressDirectory, QString workCoverDirectory);
     void refreshGraph();
+    [[nodiscard]] const QSet<QString> &expandedNodes() const { return m_session.expandedNodes(); }
+    void setExpandedNodes(QSet<QString> nodeIds);
     [[nodiscard]] ForceViewRhiWidget *view() const noexcept;
 
 signals:
     void nodeLeftClicked(const QString &nodeId);
+    void viewReloaded();
+    void visibleGraphChanged();
     void loadFailed(const QString &errorMessage);
 
 private:

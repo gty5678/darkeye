@@ -110,7 +110,7 @@ private:
     enum class ShelfFilterPolicy { Keep, ClearIfExcluded, ResetToRandomIfExcluded };
     void navigateTo(const QString &routeName, bool recordRecent = true,
                     ActressOpenMode actressMode = ActressOpenMode::Automatic,
-                    ShelfFilterPolicy shelfFilter = ShelfFilterPolicy::Keep);
+                    ShelfFilterPolicy shelfFilter = ShelfFilterPolicy::Keep, bool expandDvd = true);
     void openPersonEditor(PersonKind kind, qint64 personId);
     [[nodiscard]] QString resolveWorkspaceRoute(const QString &route) const;
     void rememberWorkspaceRedirect(const QString &base, qint64 sourceId, qint64 targetId);

@@ -1,7 +1,8 @@
 #include "graph/GraphViewSession.h"
+#include "graph/SeriesRelations.h"
 
 #include <algorithm>
-#include <limits>
+#include <cmath>
 #include <queue>
 
 namespace darkeye::graph {
@@ -43,6 +44,11 @@ bool GraphViewSession::setFilteredActressIds(QSet<QString> actressIds)
     if (m_filteredActressIds == actressIds) return false;
     m_filteredActressIds = std::move(actressIds);
     return true;
+}
+
+void GraphViewSession::setExpandedNodes(QSet<QString> nodeIds)
+{
+    m_expandedNodes = std::move(nodeIds);
 }
 
 GraphFilterMode GraphViewSession::filterMode() const noexcept
@@ -95,13 +101,14 @@ QSet<int> GraphViewSession::filteredNodeIndexes() const
     QSet<int> result{*center};
     std::queue<std::pair<int, int>> pending;
     pending.emplace(*center, 0);
+    QSet<int> expandedSeries;
     while (!pending.empty()) {
         const auto [index, depth] = pending.front();
         pending.pop();
         if (depth >= m_egoRadius) {
             continue;
         }
-        for (const int neighbor : m_store.neighbors(index)) {
+        for (const int neighbor : m_store.logicalNeighbors(index, expandedSeries)) {
             if (!result.contains(neighbor)) {
                 result.insert(neighbor);
                 pending.emplace(neighbor, depth + 1);
@@ -113,49 +120,100 @@ QSet<int> GraphViewSession::filteredNodeIndexes() const
 
 GraphViewSnapshot GraphViewSession::snapshot() const
 {
-    const QSet<int> visible = filteredNodeIndexes();
+    QSet<int> visible = filteredNodeIndexes();
+    QSet<int> expandedSeries;
+    for (const QString &nodeId : m_expandedNodes) {
+        const auto index = m_store.indexOf(nodeId);
+        if (!index) continue;
+        visible.insert(*index);
+        for (const int neighbor : m_store.logicalNeighbors(*index, expandedSeries)) {
+            visible.insert(neighbor);
+        }
+    }
+
+    if (visible.isEmpty()) return {};
+
+    constexpr int maxDirectSeriesSize = 4;
+    const auto edges = m_store.edges();
+    QHash<int, QVector<QString>> visibleSeriesMembers;
+    for (const auto &edge : edges) {
+        if (edge.type != QStringLiteral("series")) continue;
+        const bool sourceIsCenter = isSeriesCenter(edge.sourceId);
+        const QString &center = sourceIsCenter ? edge.sourceId : edge.targetId;
+        if (!isSeriesCenter(center)) continue;
+        const QString &member = sourceIsCenter ? edge.targetId : edge.sourceId;
+        if (visible.contains(*m_store.indexOf(member))) {
+            visibleSeriesMembers[*m_store.indexOf(center)].append(member);
+        }
+    }
+
+    // The full membership determines the representation even in filtered views.
+    visible.removeIf([this, &visibleSeriesMembers](int index) {
+        const auto &id = m_store.nodeAt(index)->id;
+        if (!isSeriesCenter(id)) return false;
+        if (m_store.neighborCount(index) <= maxDirectSeriesSize) return true;
+        return visibleSeriesMembers.value(index).size() < 2
+            && (m_filterMode != GraphFilterMode::Ego || id != m_egoCenterId);
+    });
+    QVector<GraphEdge> visibleEdges;
+    for (auto it = visibleSeriesMembers.begin(); it != visibleSeriesMembers.end(); ++it) {
+        auto &members = it.value();
+        if (members.size() < 2) continue;
+        if (m_store.neighborCount(it.key()) > maxDirectSeriesSize) {
+            visible.insert(it.key());
+            continue;
+        }
+        std::sort(members.begin(), members.end());
+        for (qsizetype first = 0; first < members.size(); ++first) {
+            for (qsizetype second = first + 1; second < members.size(); ++second) {
+                visibleEdges.append({members[first], members[second], QStringLiteral("series")});
+            }
+        }
+    }
+
+    if (visible.isEmpty()) {
+        return {};
+    }
     QVector<int> orderedIndexes = visible.values();
     std::sort(orderedIndexes.begin(), orderedIndexes.end(), [this](int left, int right) {
         return m_store.nodeAt(left)->id < m_store.nodeAt(right)->id;
     });
 
     QHash<int, int> degrees;
-    QVector<GraphEdge> visibleEdges;
-    for (const GraphEdge &edge : m_store.edges()) {
+    for (const GraphEdge &edge : edges) {
         const auto source = m_store.indexOf(edge.sourceId);
         const auto target = m_store.indexOf(edge.targetId);
-        if (!source.has_value() || !target.has_value()
-            || !visible.contains(*source) || !visible.contains(*target)) {
+        if (!source.has_value() || !target.has_value()) {
             continue;
         }
-        visibleEdges.append(edge);
-        degrees[*source] += 1;
-        degrees[*target] += 1;
+        const bool sourceVisible = visible.contains(*source);
+        const bool targetVisible = visible.contains(*target);
+        if (sourceVisible) {
+            degrees[*source] += edge.type == QStringLiteral("series") && isSeriesCenter(edge.targetId)
+                ? m_store.neighborCount(*target) - 1 : 1;
+        }
+        if (targetVisible) {
+            degrees[*target] += edge.type == QStringLiteral("series") && isSeriesCenter(edge.sourceId)
+                ? m_store.neighborCount(*source) - 1 : 1;
+        }
+        if (sourceVisible && targetVisible) {
+            visibleEdges.append(edge);
+        }
     }
     std::sort(visibleEdges.begin(), visibleEdges.end(), [](const GraphEdge &left,
                                                             const GraphEdge &right) {
-        const auto leftPair = std::minmax(left.sourceId, left.targetId);
-        const auto rightPair = std::minmax(right.sourceId, right.targetId);
-        return leftPair < rightPair;
+        return edgeKey(left) < edgeKey(right);
     });
-
-    int minDegree = std::numeric_limits<int>::max();
-    int maxDegree = 0;
-    for (const int index : orderedIndexes) {
-        const int degree = degrees.value(index, 0);
-        minDegree = std::min(minDegree, degree);
-        maxDegree = std::max(maxDegree, degree);
-    }
 
     GraphViewSnapshot result;
     result.edges = std::move(visibleEdges);
     result.nodes.reserve(orderedIndexes.size());
+    // A fixed scale keeps radii stable across filters and unrelated topology changes.
+    constexpr int saturationDegree = 100;
+    const float maxLogDegree = std::log1p(static_cast<float>(saturationDegree));
     for (const int index : orderedIndexes) {
-        const int degree = degrees.value(index, 0);
-        const float radius = maxDegree <= minDegree
-            ? 7.0F
-            : 4.0F + 6.0F * static_cast<float>(degree - minDegree)
-                / static_cast<float>(maxDegree - minDegree);
+        const int degree = std::min(degrees.value(index, 0), saturationDegree);
+        const float radius = 4.0F + 6.0F * std::log1p(static_cast<float>(degree)) / maxLogDegree;
         result.nodes.append({*m_store.nodeAt(index), radius});
     }
     return result;
@@ -204,8 +262,6 @@ GraphDelta GraphViewSession::refresh()
         const auto previous = previousEdges.constFind(it.key());
         if (previous == previousEdges.cend()) {
             delta.append({GraphDeltaOperation::Type::AddEdge, {}, it.value()});
-        } else if (previous.value() != it.value()) {
-            delta.append({GraphDeltaOperation::Type::UpdateEdge, {}, it.value()});
         }
     }
 
@@ -213,10 +269,12 @@ GraphDelta GraphViewSession::refresh()
     return delta;
 }
 
-QString GraphViewSession::edgeKey(const GraphEdge &edge)
+GraphViewSession::EdgeKey GraphViewSession::edgeKey(const GraphEdge &edge)
 {
-    const auto [first, second] = std::minmax(edge.sourceId, edge.targetId);
-    return first + QChar(0x001f) + second;
+    if (!GraphEdge::isDirected(edge.type) && edge.targetId < edge.sourceId) {
+        return {{edge.targetId, edge.sourceId}, edge.type};
+    }
+    return {{edge.sourceId, edge.targetId}, edge.type};
 }
 
 QHash<QString, GraphViewNode>
@@ -229,10 +287,10 @@ GraphViewSession::nodeMap(const GraphViewSnapshot &snapshot)
     return result;
 }
 
-QHash<QString, GraphEdge>
+QHash<GraphViewSession::EdgeKey, GraphEdge>
 GraphViewSession::edgeMap(const GraphViewSnapshot &snapshot)
 {
-    QHash<QString, GraphEdge> result;
+    QHash<GraphViewSession::EdgeKey, GraphEdge> result;
     for (const GraphEdge &edge : snapshot.edges) {
         result.insert(edgeKey(edge), edge);
     }

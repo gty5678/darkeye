@@ -27,7 +27,7 @@
 #include <QTableWidgetItem>
 #include <QTimer>
 #include <QVBoxLayout>
-#include <cmath>
+#include <QtNumeric>
 #include <functional>
 
 namespace
@@ -152,8 +152,7 @@ PersonInfoPanel::PersonInfoPanel(ThemeService &themes, QString imageDirectory, Q
     root->addWidget(m_facts);
 
     m_radar = new RadarChartWidget({}, {}, {}, 5, &m_themes, this);
-    m_radar->setFixedSize(250, 220);
-    root->addWidget(m_radar, 0, Qt::AlignHCenter);
+    root->addWidget(m_radar);
 
     m_actressAliases = new TokenCollapsibleSection(QCoreApplication::translate("Darkeye", "别名（0）"), &m_themes, this);
     // Paint the resizing list directly.
@@ -407,27 +406,23 @@ void PersonInfoPanel::rebuildRadar(const PersonDetails &details)
     const QStringList displayed{valueOrDash(details.height), valueOrDash(details.cup),
                                 valueOrDash(details.bust), valueOrDash(details.waist),
                                 valueOrDash(details.hip)};
-    if (!details.height.has_value() || !details.bust.has_value()
-        || !details.waist.has_value() || !details.hip.has_value()
-        || details.cup.trimmed().isEmpty())
-    {
-        m_radar->updateChart(categories, {0, 0, 0, 0, 0}, displayed);
-        return;
-    }
-
     QList<double> heights;
     for (const auto &item : details.bodyReference)
         if (item.height.has_value()) heights.append(*item.height);
     const auto residualRank = [&details](
         const std::function<std::optional<int>(const PersonBodyMetrics &)> &measurement,
-        int current, bool reverse = false)
+        const std::optional<int> &current, bool reverse = false)
     {
+        if (!details.height || !current)
+            return qQNaN();
         const auto pairs = measurementPairs(details.bodyReference, measurement);
+        if (pairs.isEmpty())
+            return qQNaN();
         const auto [slope, intercept] = linearFit(pairs);
         QList<double> residuals;
         for (const auto &[height, value] : pairs)
             residuals.append(value - (slope * height + intercept));
-        const double residual = current - (slope * *details.height + intercept);
+        const double residual = *current - (slope * *details.height + intercept);
         return utils::rankPosition(residual, residuals, reverse);
     };
     const QHash<QString, double> cupDifference{
@@ -447,17 +442,17 @@ void PersonInfoPanel::rebuildRadar(const PersonDetails &details)
         if (!item.bust.has_value() || difference <= 0.0 || *item.bust == difference) continue;
         bustRatios.append(*item.bust / (*item.bust - difference));
     }
-    const double currentDifference = cupDifference.value(
-        details.cup.trimmed().left(1).toUpper(), 0.0);
-    const double currentRatio = currentDifference > 0.0
-        ? *details.bust / (*details.bust - currentDifference) : 0.0;
-    QVector<qreal> values{
-        utils::rankPosition(*details.height, heights),
-        utils::rankPosition(currentRatio, bustRatios),
-        residualRank([](const PersonBodyMetrics &item) { return item.bust; }, *details.bust),
-        residualRank([](const PersonBodyMetrics &item) { return item.waist; }, *details.waist, true),
-        residualRank([](const PersonBodyMetrics &item) { return item.hip; }, *details.hip)};
-    for (qreal &value : values) value = std::sqrt(qBound(0.0, value, 1.0));
+    const QString cup = details.cup.trimmed().toUpper();
+    const double currentDifference = cupDifference.value(cup, cupDifference.value(cup.left(1)));
+    const bool hasBustRatio = details.bust && currentDifference > 0.0
+        && *details.bust != currentDifference && !bustRatios.isEmpty();
+    const QVector<qreal> values{
+        details.height && !heights.isEmpty() ? utils::rankPosition(*details.height, heights) : qQNaN(),
+        hasBustRatio ? utils::rankPosition(*details.bust / (*details.bust - currentDifference),
+                                            bustRatios) : qQNaN(),
+        residualRank([](const PersonBodyMetrics &item) { return item.bust; }, details.bust),
+        residualRank([](const PersonBodyMetrics &item) { return item.waist; }, details.waist, true),
+        residualRank([](const PersonBodyMetrics &item) { return item.hip; }, details.hip)};
     m_radar->updateChart(categories, values, displayed);
 }
 

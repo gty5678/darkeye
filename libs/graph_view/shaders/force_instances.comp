@@ -3,7 +3,7 @@ layout(local_size_x = 128) in;
 layout(std140, binding = 0) uniform Parameters {
     vec4 viewport;
     uvec4 counts;
-    vec4 animation; // hover amount, hovered node radius multiplier
+    vec4 animation; // x: hover amount
     vec4 dimColor;
     vec4 edgeDimColor;
     vec4 highlightColor;
@@ -27,16 +27,20 @@ void main() {
     Instance result;
     result.positions = vec4(a, b);
     result.shape = d.shape;
-    result.color = d.color;
+    result.color = d.shape.z == -1.0 ? p.highlightColor : d.color;
     float t = clamp(p.animation.x, 0.0, 1.0);
-    if (t > 0.0) {
+    if ((d.nodes.z & 2u) != 0u) {
+        result.color.a *= t;
+    } else if (t > 0.0) {
         bool highlighted = (d.nodes.z & 1u) != 0u;
-        bool hovered = (d.nodes.z & 2u) != 0u;
         if (d.shape.z < 1.5) {
-            result.color = mix(d.color, highlighted ? p.highlightColor : p.edgeDimColor, t);
-        } else {
-            result.color = mix(d.color, hovered ? p.highlightColor : (highlighted ? d.color : p.dimColor), t);
-            if (hovered) result.shape.x *= p.animation.y;
+            vec4 target = highlighted ? p.highlightColor : p.edgeDimColor;
+            if (!highlighted && d.shape.z == -2.0) {
+                target.a *= 0.50;
+            }
+            result.color = mix(result.color, target, t);
+        } else if (!highlighted) {
+            result.color = mix(d.color, p.dimColor, t);
         }
     }
     if (!visible(a, result.shape.x) && !visible(b, result.shape.y)) result.color.a = 0.0;

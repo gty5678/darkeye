@@ -34,6 +34,7 @@
 #include "cover_maker/SleeveEditor.h"
 #include "cover_maker/UpscaleClient.h"
 #include "crawler/CrawlerScheduler.h"
+#include "services/CrawlerPersistenceService.h"
 #include "services/ImageFetchService.h"
 #include "services/LlmTranslationService.h"
 
@@ -320,8 +321,10 @@ void AddWorkTabPage3::lazyLoad()
         }, this);
     m_director->setProperty("workControlId", QStringLiteral("WorkDirectorInput"));
     m_releaseDate = new DesignLineEdit(this);
+    m_releaseDate->setProperty("workControlId", QStringLiteral("WorkReleaseDateInput"));
     m_releaseDate->setPlaceholderText(QStringLiteral("YYYY-MM-DD"));
     m_runtime = new TokenSpinBox(this);
+    m_runtime->setProperty("workControlId", QStringLiteral("WorkRuntimeInput"));
     // Keep the same upper bound as Python's AddWorkTabPage3.  Imported works
     // occasionally contain long-running compilation or bonus-disc durations.
     m_runtime->setRange(0, 9999);
@@ -1505,21 +1508,8 @@ void AddWorkTabPage3::applyCrawledData(const QString &serialNumber, const QJsonO
     if (wants(QStringLiteral("tag")))
     {
         QString errorMessage;
-        QList<TagRecord> records = m_references.listTags(&errorMessage);
-        for (const QString &name : jsonStrings(QStringLiteral("tag_list")))
-        {
-            auto found = std::find_if(records.cbegin(), records.cend(), [&name](const TagRecord &tag)
-            { return tag.name == name || tag.aliases.contains(name); });
-            std::optional<qint64> id;
-            if (found != records.cend())
-                id = found->id;
-            else if (errorMessage.isEmpty()) {
-                id = m_references.createTag({.name = name}, &errorMessage);
-                createdTags |= id.has_value();
-            }
-            if (id.has_value())
-                tagIds.append(*id);
-        }
+        tagIds = CrawlerPersistenceService::resolveCrawledTags(
+            m_references, payload, errorMessage, &createdTags);
         if (!errorMessage.isEmpty())
             Toast::showWarning(window(), QCoreApplication::translate("Darkeye", "创建标签失败：%1").arg(errorMessage),
                                &m_themes);
@@ -2038,6 +2028,36 @@ void AddWorkTabPage3::upscaleCover()
     {
         Toast::showMessage(window(), QCoreApplication::translate("Darkeye", "正在进行 2 倍超分…"),
                            Toast::Level::Info, 2500, &m_themes);
+    }
+}
+
+void AddWorkTabPage3::focusField(const QString &field)
+{
+    if (field.isEmpty())
+        return;
+    initialize();
+    if (field == QStringLiteral("cover") || field == QStringLiteral("fanart")) {
+        showCoverTab(field == QStringLiteral("cover") ? originalCoverSlot : field);
+        return;
+    }
+    const auto slot = field == QStringLiteral("WorkJapaneseTitleInput") ? QStringLiteral("jp_text")
+                                                                         : QStringLiteral("basic");
+    const auto config = contentConfig(slot);
+    if (!config.widget)
+        return;
+    auto *pane = m_workspace->findPaneByContentId(config.contentId);
+    if (!pane)
+        return;
+    pane->setCurrentContentId(config.contentId);
+    for (auto *control : config.widget->findChildren<QWidget *>()) {
+        if (control->property("workControlId").toString() != field)
+            continue;
+        control->setFocus();
+        for (auto *parent = control->parentWidget(); parent && parent != pane; parent = parent->parentWidget()) {
+            if (auto *scroll = qobject_cast<QScrollArea *>(parent))
+                scroll->ensureWidgetVisible(control);
+        }
+        break;
     }
 }
 

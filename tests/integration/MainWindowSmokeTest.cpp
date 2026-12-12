@@ -68,6 +68,7 @@
 #include "ui/pages/AddWorkTabPage3.h"
 #include "crawler/CrawlerScheduler.h"
 #include "ui/pages/SummaryQueryWidget.h"
+#include "ui/pages/DataQualityWidget.h"
 #include "ui/pages/PersonalRecordManagementWidget.h"
 
 #include <QApplication>
@@ -113,6 +114,7 @@
 #include <QSlider>
 #include <QSpinBox>
 #include <QSqlQuery>
+#include <QSqlError>
 #include <QStackedWidget>
 #include <QStyleOptionButton>
 #include <QTableWidget>
@@ -233,6 +235,7 @@ private slots:
     void tagManagementSwitchesBetweenEditingAndBatchColor();
     void summarySearchKeyboardNavigation_data();
     void summarySearchKeyboardNavigation();
+    void dataQualityScansActiveDatabase();
     void captureOpenedUrl(const QUrl &url) { m_openedUrl = url; }
 
 private:
@@ -1319,6 +1322,73 @@ void MainWindowSmokeTest::summarySearchKeyboardNavigation()
     QVERIFY(!next->isEnabled());
 }
 
+void MainWindowSmokeTest::dataQualityScansActiveDatabase()
+{
+    QTemporaryDir directory;
+    const darkeye::settings::Paths paths(directory.path(), directory.filePath(QStringLiteral("data")));
+    QVERIFY(paths.ensureRuntimeDirectories());
+    darkeye::SqliteConnection connection;
+    QString error;
+    QVERIFY(connection.open(paths.publicDatabase(), false, &error));
+    QVERIFY(darkeye::SchemaManager::initializeEmptyDatabase(connection, darkeye::DatabaseKind::Public, &error));
+    QSqlQuery sql(connection.database());
+    QVERIFY2(sql.exec(QStringLiteral(
+        "INSERT INTO work(work_id, serial_number, jp_title, release_date, runtime, image2_url, is_deleted) VALUES "
+        "(1,'COMPLETE-001','Title','2024-02-29',120,'cover.jpg',0), "
+        "(2,'MISSING-002',NULL,'2024-02-30',0,'missing.jpg',0), "
+        "(3,'TRASH-003',NULL,NULL,0,NULL,1)")), qPrintable(sql.lastError().text()));
+    QVERIFY(sql.exec(QStringLiteral("INSERT INTO work_fanart(work_id, position, local_file) VALUES (1,0,'first.jpg')")));
+    QVERIFY(sql.exec(QStringLiteral("INSERT INTO tag(tag_name) VALUES('QualityFixtureUncategorized')")));
+    QVERIFY(sql.exec(QStringLiteral("INSERT INTO tag(tag_name, redirect_tag_id) VALUES('QualityFixtureAlias',last_insert_rowid())")));
+    QVERIFY(sql.exec(QStringLiteral("INSERT INTO actress(actress_id) VALUES(1),(2)")));
+    QVERIFY(sql.exec(QStringLiteral("INSERT INTO actress_name(actress_id, jp) VALUES(1,'Same'),(2,'same')")));
+    QVERIFY(sql.exec(QStringLiteral("INSERT INTO work_actress_relation(work_id, actress_id) VALUES(1,1),(3,2)")));
+    QFile cover(QDir(paths.workCoverDirectory()).filePath(QStringLiteral("cover.jpg")));
+    QVERIFY(cover.open(QIODevice::WriteOnly));
+    cover.close();
+
+    darkeye::DataQualityWidget widget(connection.database(), paths.workCoverDirectory(), paths.fanartDirectory());
+    widget.resize(850, 600);
+    widget.show();
+    auto *issues = widget.findChild<QListWidget *>(QStringLiteral("DataQualityIssues"));
+    auto *details = widget.findChild<QTableWidget *>(QStringLiteral("DataQualityDetails"));
+    QVERIFY(issues && details);
+    const auto metric = [&widget](const QString &name) {
+        for (auto *value : widget.findChildren<QLabel *>())
+            if (value->accessibleName() == name)
+                return value->text();
+        return QString();
+    };
+    QCOMPARE(metric(QStringLiteral("作品信息完整度")), QStringLiteral("50.0%"));
+    QCOMPARE(metric(QStringLiteral("封面完整度")), QStringLiteral("50.0%"));
+    QCOMPARE(metric(QStringLiteral("待确认实体")), QStringLiteral("2"));
+    QCOMPARE(metric(QStringLiteral("多源数据冲突")), QStringLiteral("无法核验"));
+
+    const auto showIssue = [issues](const QString &title) {
+        const auto matching = issues->findItems(title, Qt::MatchStartsWith);
+        QCOMPARE(matching.size(), 1);
+        issues->setCurrentItem(matching.first());
+    };
+    showIssue(QStringLiteral("发行日期缺失或无效"));
+    QCOMPARE(details->rowCount(), 1);
+    QCOMPARE(details->item(0, 0)->text(), QStringLiteral("MISSING-002"));
+    showIssue(QStringLiteral("图片资源缺失"));
+    QCOMPARE(details->rowCount(), 2);
+    showIssue(QStringLiteral("未归类标签"));
+    QCOMPARE(details->findItems(QStringLiteral("QualityFixtureUncategorized"), Qt::MatchExactly).size(), 1);
+    QVERIFY(details->findItems(QStringLiteral("QualityFixtureAlias"), Qt::MatchExactly).isEmpty());
+    showIssue(QStringLiteral("未关联作品的人物"));
+    QCOMPARE(details->rowCount(), 1);
+    QVERIFY(details->item(0, 0)->text().endsWith(QStringLiteral("(#2)")));
+    showIssue(QStringLiteral("作品时长缺失"));
+    QCOMPARE(details->rowCount(), 1);
+    QVERIFY(sql.exec(QStringLiteral("UPDATE work SET runtime=90 WHERE work_id=2")));
+    QCOMPARE(sql.numRowsAffected(), 1);
+    QTRY_VERIFY(details->isVisible());
+    widget.invalidate();
+    QCOMPARE(details->rowCount(), 0);
+}
+
 void MainWindowSmokeTest::settingsDialogClosesWithoutTitleBar()
 {
     QTemporaryDir directory;
@@ -1906,6 +1976,7 @@ void MainWindowSmokeTest::exposesAllPrimaryNavigationPages()
         {QStringLiteral("厂牌管理"), QStringLiteral("manage_labels"), &darkeye::LabelManagementWidget::staticMetaObject},
         {QStringLiteral("系列管理"), QStringLiteral("manage_series"), &darkeye::LabelManagementWidget::staticMetaObject},
         {QStringLiteral("资料汇总"), QStringLiteral("manage_summary"), &darkeye::SummaryQueryWidget::staticMetaObject},
+        {QStringLiteral("数据质量中心"), QStringLiteral("manage_quality"), &darkeye::DataQualityWidget::staticMetaObject},
         {QStringLiteral("个人记录"), QStringLiteral("manage_records"), &darkeye::PersonalRecordManagementWidget::staticMetaObject},
         {QStringLiteral("批量移入回收站"), QStringLiteral("manage_deleted"), &darkeye::WorkBatchStateWidget::staticMetaObject},
         {QStringLiteral("回收站"), QStringLiteral("manage_trash"), &darkeye::WorkBatchStateWidget::staticMetaObject},
@@ -3660,7 +3731,7 @@ void MainWindowSmokeTest::navigationBarOpensPages()
         QStringLiteral("library_overview"), QStringLiteral("top_actresses"), QStringLiteral("record_heatmap"),
         QStringLiteral("local_graph"), QStringLiteral("timeline"), QStringLiteral("work_filters"),
         QStringLiteral("manage_tags"), QStringLiteral("manage_makers"), QStringLiteral("manage_labels"),
-        QStringLiteral("manage_series"), QStringLiteral("manage_summary"), QStringLiteral("manage_records"),
+        QStringLiteral("manage_series"), QStringLiteral("manage_summary"), QStringLiteral("manage_quality"), QStringLiteral("manage_records"),
         QStringLiteral("manage_deleted"), QStringLiteral("manage_trash")
     };
     for (const auto &route : pageRoutes)
@@ -4739,7 +4810,7 @@ void MainWindowSmokeTest::restoredTabsDeferInitialization()
                                     QStringLiteral("fanart"), QStringLiteral("fanart_work/%1").arg(*workId)};
     const QStringList lazyRoutes{
         QStringLiteral("manage_tags"), QStringLiteral("manage_makers"), QStringLiteral("manage_labels"),
-        QStringLiteral("manage_series"), QStringLiteral("manage_summary"), QStringLiteral("manage_records"),
+        QStringLiteral("manage_series"), QStringLiteral("manage_summary"), QStringLiteral("manage_quality"), QStringLiteral("manage_records"),
         QStringLiteral("manage_deleted"), QStringLiteral("manage_trash"), QStringLiteral("timeline"),
         actressRoute, actorRoute,
     };
@@ -4781,9 +4852,31 @@ void MainWindowSmokeTest::restoredTabsDeferInitialization()
     QCOMPARE(qobject_cast<darkeye::PersonEditorPage *>(pane->contentWidget(actressRoute))->personId(), *actress);
     QCOMPARE(qobject_cast<darkeye::PersonEditorPage *>(pane->contentWidget(actorRoute))->personId(), *actor);
 
+    const auto qualityRoute = QStringLiteral("manage_quality");
+    auto *quality = qobject_cast<darkeye::DataQualityWidget *>(pane->contentWidget(qualityRoute));
+    QVERIFY(quality);
+    QVERIFY(pane->setCurrentContentId(qualityRoute));
+    QTableWidget *qualityTable = nullptr;
+    QTRY_VERIFY(qualityTable = quality->findChild<QTableWidget *>(QStringLiteral("DataQualityDetails")));
+    QVERIFY(!quality->findChild<darkeye::SummaryQueryWidget *>());
+    QTRY_COMPARE(qualityTable->rowCount(), 1);
+    QCOMPARE(qualityTable->item(0, 0)->text(), work.serialNumber);
+    qualityTable->cellActivated(0, 0);
+    QCOMPARE(workspace->activePane()->currentContentId(), QStringLiteral("work_edit/%1").arg(*workId));
+    QVERIFY(pane->setCurrentContentId(qualityRoute));
+    QPushButton *inboxButton = nullptr;
+    for (auto *button : quality->findChildren<QPushButton *>()) {
+        if (button->text() == QStringLiteral("采集任务"))
+            inboxButton = button;
+    }
+    QVERIFY(inboxButton);
+    inboxButton->click();
+    QCOMPARE(workspace->activePane()->currentContentId(), activeRoute);
+
     const auto summaryRoute = QStringLiteral("manage_summary");
     auto *summary = qobject_cast<darkeye::SummaryQueryWidget *>(pane->contentWidget(summaryRoute));
     QVERIFY(summary);
+    QVERIFY(!summary->findChild<darkeye::DataQualityWidget *>());
     auto *queryType = summary->findChild<QComboBox *>();
     auto *table = summary->findChild<QTableView *>();
     QVERIFY(queryType && table);
@@ -6444,10 +6537,7 @@ void MainWindowSmokeTest::statisticsPagesOpenIndependentlyAndScroll()
         QApplication::sendEvent(map, &wheel);
     };
     zoomMapOut();
-    const QImage fittedMap = map->grab().toImage();
-    QVERIFY(fittedMap != initialMap);
-    zoomMapOut();
-    QCOMPARE(map->grab().toImage(), fittedMap);
+    QCOMPARE(map->grab().toImage(), initialMap);
     search->openRequested(birthplaceRoute);
     QCOMPARE(pane->contentWidget(birthplaceRoute), birthplace);
     search->openRequested(favoritesRoute);

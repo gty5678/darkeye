@@ -199,7 +199,7 @@ std::optional<qint64> PersonRepository::create(PersonKind kind, const QString &c
     const QString idColumn =
         kind == PersonKind::Actress ? QStringLiteral("actress_id") : QStringLiteral("actor_id");
 
-    Transaction transaction(m_database);
+    Transaction transaction(m_database, Transaction::Mode::Savepoint);
     if (!transaction.isActive(errorMessage))
         return std::nullopt;
     QSqlQuery entityQuery(m_database);
@@ -232,14 +232,16 @@ std::optional<qint64> PersonRepository::create(PersonKind kind, const QString &c
 }
 
 std::optional<qint64> PersonRepository::findByName(PersonKind kind, const QString &name,
-                                                   QString *errorMessage) const
+                                                   QString *errorMessage, NameMatch match) const
 {
     const QString table =
         kind == PersonKind::Actress ? QStringLiteral("actress_name") : QStringLiteral("actor_name");
     const QString idColumn =
         kind == PersonKind::Actress ? QStringLiteral("actress_id") : QStringLiteral("actor_id");
     QSqlQuery query(m_database);
-    query.prepare(QStringLiteral("SELECT %1 FROM %2 WHERE cn=? OR jp=? OR en=? OR zh_tw=? OR ko=? LIMIT 1")
+    query.prepare((match == NameMatch::Unique
+                       ? QStringLiteral("SELECT DISTINCT %1 FROM %2 WHERE cn=? OR jp=? OR en=? OR zh_tw=? OR ko=? LIMIT 2")
+                       : QStringLiteral("SELECT %1 FROM %2 WHERE cn=? OR jp=? OR en=? OR zh_tw=? OR ko=? LIMIT 1"))
                       .arg(idColumn, table));
     const QString trimmedName = name.trimmed();
     for (int column = 0; column < 5; ++column)
@@ -252,7 +254,16 @@ std::optional<qint64> PersonRepository::findByName(PersonKind kind, const QStrin
         }
         return std::nullopt;
     }
-    return query.next() ? std::optional<qint64>(query.value(0).toLongLong()) : std::nullopt;
+    if (!query.next())
+        return std::nullopt;
+    const qint64 id = query.value(0).toLongLong();
+    if (match == NameMatch::Unique && query.next())
+    {
+        if (errorMessage)
+            *errorMessage = QStringLiteral("人物名称匹配到多个实体：%1").arg(trimmedName);
+        return std::nullopt;
+    }
+    return id;
 }
 
 QList<PersonSummary> PersonRepository::search(const PersonSearch &search,

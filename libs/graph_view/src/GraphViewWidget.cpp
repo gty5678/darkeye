@@ -68,6 +68,7 @@ void GraphViewWidget::setFavoriteOnly(bool enabled)
         emit loadFailed(error);
         return;
     }
+    m_style.centerId.clear();
     reloadView();
 }
 
@@ -113,9 +114,19 @@ void GraphViewWidget::showEmpty()
 
 void GraphViewWidget::setEgoRadius(int radius)
 {
+    if (m_egoRadius == radius) return;
     m_egoRadius = radius;
     m_session.setEgoRadius(radius);
-    reloadView();
+    if (m_session.filterMode() != graph::GraphFilterMode::Ego) return;
+    if (!m_loaded || m_pendingVisibleLoad || m_view->getNodeIds().isEmpty()) {
+        reloadView();
+        return;
+    }
+
+    hideNodeImage();
+    m_presenter.apply(m_session.refresh(), m_style, /*preserveLayout=*/true);
+    emit visibleGraphChanged();
+    m_pendingManagerChange = false;
 }
 
 void GraphViewWidget::setNodeColor(const QString &group, const QColor &color)
@@ -175,8 +186,18 @@ void GraphViewWidget::showEvent(QShowEvent *event)
     });
 }
 
+void GraphViewWidget::setExpandedNodes(QSet<QString> nodeIds)
+{
+    if (m_session.expandedNodes() == nodeIds) return;
+    m_session.setExpandedNodes(std::move(nodeIds));
+    hideNodeImage();
+    m_presenter.apply(m_session.refresh(), m_style, /*preserveLayout=*/true);
+    emit visibleGraphChanged();
+}
+
 void GraphViewWidget::reloadView()
 {
+    m_session.setExpandedNodes({});
     if ((!isVisible() && !m_prepareWhileHidden) || width() <= 0 || height() <= 0) {
         m_pendingVisibleLoad = true;
         return;
@@ -219,6 +240,7 @@ void GraphViewWidget::applyManagerChange()
         return;
     }
     m_presenter.apply(m_session.refresh(), m_style);
+    emit visibleGraphChanged();
     m_pendingManagerChange = false;
 }
 
@@ -296,13 +318,13 @@ void GraphViewWidget::loadVisibleSnapshot()
                                  ? ForceViewRhiWidget::FitViewMode::GlobalInitial
                                  : ForceViewRhiWidget::FitViewMode::Initial);
     m_presenter.load(m_session.reload(), m_style);
+    emit viewReloaded();
+    emit visibleGraphChanged();
     m_loaded = true;
     m_pendingVisibleLoad = false;
     m_pendingManagerChange = false;
-    QTimer::singleShot(0, m_view, [view = m_view] {
-        view->fitInitialViewToContent();
-        view->update();
-    });
+    m_view->fitInitialViewToContent();
+    m_view->update();
 }
 
 } // namespace darkeye::graph_view

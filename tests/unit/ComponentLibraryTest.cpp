@@ -46,6 +46,7 @@
 #include <QFileDialog>
 #include <QElapsedTimer>
 #include <QFrame>
+#include <QGraphicsItem>
 #include <QGraphicsScene>
 #include <QHeaderView>
 #include <QImage>
@@ -683,9 +684,34 @@ void ComponentLibraryTest::chartComponentsRenderCurrentData()
     QCOMPARE(radar.categories().size(), 3);
     QVERIFY(radar.scene() != nullptr);
     QVERIFY(radar.scene()->items().size() > 10);
-    radar.updateChart({QStringLiteral("A"), QStringLiteral("B"), QStringLiteral("C")},
-                      {0.1, 0.2, 0.3});
-    QCOMPARE(radar.values().at(2), 0.3);
+    radar.resize(250, 220);
+    radar.show();
+    const QGraphicsSimpleTextItem *topTick = nullptr;
+    const QGraphicsPathItem *data = nullptr;
+    for (const auto *item : radar.scene()->items()) {
+        const auto *label = qgraphicsitem_cast<const QGraphicsSimpleTextItem *>(item);
+        if (label && label->text() == QStringLiteral("100%"))
+            topTick = label;
+        const auto *path = qgraphicsitem_cast<const QGraphicsPathItem *>(item);
+        if (path && path->pen().style() != Qt::NoPen)
+            data = path;
+    }
+    QVERIFY(topTick);
+    QVERIFY(data);
+    radar.updateChart(radar.categories(), {0.25, 0.0});
+    QVERIFY(radar.scene()->items().contains(topTick));
+    QVERIFY(radar.scene()->items().contains(data));
+    QCOMPARE(data->brush().style(), Qt::NoBrush);
+    QCOMPARE(data->path().elementCount(), 2);
+    const auto center = radar.sceneRect().center();
+    const qreal radius = center.y() - topTick->sceneBoundingRect().center().y();
+    QVERIFY(radius > 0);
+    QCOMPARE(data->path().elementAt(0).y, center.y() - radius * 0.25);
+    QCOMPARE(data->path().elementAt(1).y, center.y());
+
+    radar.resize(370, 300);
+    QTRY_COMPARE(radar.sceneRect().size(), QSizeF(radar.viewport()->size()));
+    QVERIFY(radar.sceneRect().center().y() - topTick->sceneBoundingRect().center().y() > radius);
 }
 
 void ComponentLibraryTest::scrollMenuKeepsSelectionContract()

@@ -1,54 +1,8 @@
 /**
- * 与 tests/support/merge_crawl_legacy.merge_crawl_results 对齐（不含翻译）。
+ * 合并各站采集字段。标签清洗由桌面端处理。
  * 供 background.js 在四站结果集齐后调用。
  */
 (function () {
-  /**
-   * 与 resources/config/exclude_genre.json 中 exclude_genre 同步（merge_crawl_legacy.exclude_genre_set）。
-   */
-  const EXCLUDE_GENRE = new Set([
-    "AV女优",
-    "2000",
-    "2001",
-    "2002",
-    "2003",
-    "2004",
-    "2005",
-    "2006",
-    "2007",
-    "2008",
-    "2009",
-    "2010",
-    "2011",
-    "2012",
-    "2013",
-    "2014",
-    "2015",
-    "2016",
-    "2017",
-    "2018",
-    "2019",
-    "2020",
-    "2021",
-    "2022",
-    "2023",
-    "2024",
-    "2025",
-    "2026",
-    "2027",
-    "2028",
-    "2029",
-    "2030",
-    "2031",
-    "2032",
-    "2033",
-    "女優部門",
-    "AV",
-    "OPEN",
-    "AI生成作品",
-    "MGSだけのおまけ映像付き",
-  ]);
-
   /** 与 utils.serial_number.convert_fanza 一致 */
   function convertFanza(serialNumber) {
     let convertedCode = String(serialNumber).toLowerCase().replace(/-/g, "00");
@@ -97,7 +51,7 @@
     if (s == null) return null;
     const t = String(s).trim();
     if (!t) return null;
-    const m = t.match(/(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+    const m = t.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/);
     if (!m) return null;
     const y = parseInt(m[1], 10);
     const mo = parseInt(m[2], 10) - 1;
@@ -123,7 +77,7 @@
 
   /**
    * 以 avdanyuwiki.release_date 为基准：无日期或无法解析则不校验；
-   * javlib/javdb/javtxt 有可解析日期且与基准相差 >20 天则整站不用（置空对象）。
+   * javlib/javdb/javtxt 有可解析日期且与基准相差 >60 天则整站不用（置空对象）。
    */
   function filterResultsByAvdanyuReleaseDate(results) {
     let base;
@@ -196,13 +150,13 @@
     const javdbResult = mergedIn.javdb || {};
     const avbaseResult = mergedIn.avbase || {};
 
-    const releaseDate =
-      (parseReleaseDateString(avbaseResult.release_date) && avbaseResult.release_date) ||
-      javlibResult.release_date ||
-      avdanyuwikiResult.release_date ||
-      javdbResult.release_date ||
-      javtxtResult.release_date ||
-      "";
+    const releaseDate = [
+      avbaseResult.release_date,
+      javlibResult.release_date,
+      avdanyuwikiResult.release_date,
+      javdbResult.release_date,
+      javtxtResult.release_date,
+    ].map(parseReleaseDateString).find(Boolean)?.toISOString().slice(0, 10) || "";
 
     const director = firstNonEmptyText(
       avbaseResult.director,
@@ -270,28 +224,13 @@
       javtxtResult.label
     );
 
-    const tagList = avdanyuwikiResult.tag_list || [];
-    const genreJav = javlibResult.genre || [];
-    const genreJavdb = javdbResult.genre || [];
-    const genreJavtxt = javtxtResult.genre || [];
-    const avbaseTags = avbaseResult.tag_list;
-    const genreRaw = []
-      .concat(Array.isArray(tagList) ? tagList : [])
-      .concat(Array.isArray(genreJav) ? genreJav : [])
-      .concat(Array.isArray(genreJavdb) ? genreJavdb : [])
-      .concat(Array.isArray(genreJavtxt) ? genreJavtxt : [])
-      .concat(Array.isArray(avbaseTags) ? avbaseTags : []);
-
-    const genreList = [];
-    const seen = new Set();
-    for (const x of genreRaw) {
-      if (x == null) continue;
-      const g = String(x);
-      if (EXCLUDE_GENRE.has(g)) continue;
-      if (seen.has(g)) continue;
-      seen.add(g);
-      genreList.push(g);
-    }
+    const rawTags = [
+      avdanyuwikiResult.tag_list,
+      javlibResult.genre,
+      javdbResult.genre,
+      javtxtResult.genre,
+      avbaseResult.tag_list,
+    ].filter(Array.isArray).flat();
 
     const jpTitle =
       firstNonEmptyText(avbaseResult.jp_title) ||
@@ -318,7 +257,7 @@
       maker,
       series,
       label,
-      tag_list: genreList,
+      tag_list: rawTags,
       actress_list: Array.isArray(actressList) ? actressList : [],
       actor_list: avdanyuwikiResult.actor_list || [],
       cover_url_list: [...new Set(coverList)],

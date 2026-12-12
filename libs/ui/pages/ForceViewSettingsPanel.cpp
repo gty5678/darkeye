@@ -44,7 +44,7 @@ ForceViewSettingsPanel::ForceViewSettingsPanel(ThemeService &themeService,
 
     const auto addSlider = [this, content, settings](QFormLayout *form, const QString &label,
                                                     const QString &key, int minimum, int maximum,
-                                                    int defaultValue, auto apply) {
+                                                    int defaultValue, auto apply, bool wrapLabel = false) {
         auto *slider = new ClickableSlider(Qt::Horizontal, nullptr, content);
         slider->setProperty("graphSetting", key);
         slider->setRange(minimum, maximum);
@@ -62,7 +62,9 @@ ForceViewSettingsPanel::ForceViewSettingsPanel(ThemeService &themeService,
             apply(value);
             if (settings != nullptr) settings->setValue(key, value);
         });
-        form->addRow(new DesignLabel(label, content), slider);
+        auto *sliderLabel = new DesignLabel(label, content);
+        sliderLabel->setWordWrap(wrapLabel);
+        form->addRow(sliderLabel, slider);
         return slider;
     };
     const auto addToggle = [this, content, settings, &themeService](QFormLayout *form,
@@ -96,9 +98,9 @@ ForceViewSettingsPanel::ForceViewSettingsPanel(ThemeService &themeService,
 
     auto *display = new TokenCollapsibleSection(QCoreApplication::translate("Darkeye", "显示"), &themeService, content);
     auto *displayForm = new QFormLayout;
-    addToggle(displayForm, QCoreApplication::translate("Darkeye", "显示箭头"), QStringLiteral("ArrowEnabled"),
+    addToggle(displayForm, QCoreApplication::translate("Darkeye", "显示笔记引用箭头"), QStringLiteral("ArrowEnabled"),
               [view](bool enabled) { view->setArrowEnabled(enabled); });
-    addSlider(displayForm, QCoreApplication::translate("Darkeye", "箭头大小"), QStringLiteral("ArrowSize"),
+    addSlider(displayForm, QCoreApplication::translate("Darkeye", "引用箭头大小"), QStringLiteral("ArrowSize"),
               3, 30, 10, [view](int value) { view->setArrowScale(float(value) / 10.0F); });
     addToggle(displayForm, QCoreApplication::translate("Darkeye", "显示图片"), QStringLiteral("ImageOverlayEnabled"),
               [&graph](bool enabled) { graph.setImageOverlayEnabled(enabled); });
@@ -108,8 +110,8 @@ ForceViewSettingsPanel::ForceViewSettingsPanel(ThemeService &themeService,
               10, 300, 100, [view](int value) { view->setRadiusFactor(float(value) / 100.0F); });
     addSlider(displayForm, QCoreApplication::translate("Darkeye", "连线宽度"), QStringLiteral("LineWidth"),
               10, 300, 60, [view](int value) { view->setSideWidthFactor(float(value) / 100.0F); });
-    addSlider(displayForm, QCoreApplication::translate("Darkeye", "邻居深度"), QStringLiteral("NeighborDepth"),
-              1, 5, 2, [view](int value) { view->setNeighborDepth(value); });
+    addSlider(displayForm, QCoreApplication::translate("Darkeye", "悬浮邻居高亮深度"), QStringLiteral("NeighborDepth"),
+              1, 5, 2, [view](int value) { view->setNeighborDepth(value); }, /*wrapLabel=*/true);
     m_displayForm = displayForm;
     m_graphNeighborDepth = addSlider(displayForm, QCoreApplication::translate("Darkeye", "图邻居深度"),
                                      QStringLiteral("GraphNeighborDepth"), 1, 5, 3,

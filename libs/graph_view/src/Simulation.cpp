@@ -35,13 +35,7 @@ Force* Simulation::getForce(const std::string& name) const
 // =====================================================================
 void Simulation::tick()
 {
-    bool anyDragging = false;
-    if (!m_state->dragging.empty()) {
-        for (uint8_t d : m_state->dragging) {
-            if (d) { anyDragging = true; break; }
-        }
-    }
-    if (anyDragging) {
+    if (m_state->hasPointerDrag()) {
         m_alpha = 1.0f;
         m_active = true;
     }
@@ -80,8 +74,7 @@ void Simulation::tick()
 
 bool Simulation::prepareGpuTick()
 {
-    const bool dragging = std::any_of(m_state->dragging.begin(), m_state->dragging.end(),
-                                      [](uint8_t d) { return d != 0; });
+    const bool dragging = m_state->hasPointerDrag();
     if (dragging) {
         m_alpha = 1.0f;
         m_active = true;
@@ -92,8 +85,7 @@ bool Simulation::prepareGpuTick()
 std::vector<float> Simulation::gpuTickAlphas(int maximumTicks) const
 {
     std::vector<float> alphas;
-    const bool dragging = std::any_of(m_state->dragging.begin(), m_state->dragging.end(),
-                                      [](uint8_t d) { return d != 0; });
+    const bool dragging = m_state->hasPointerDrag();
     float alpha = dragging ? 1.0f : m_alpha;
     for (int step = 0; step < maximumTicks && (m_active || dragging); ++step) {
         alphas.push_back(alpha);
@@ -105,8 +97,7 @@ std::vector<float> Simulation::gpuTickAlphas(int maximumTicks) const
 
 void Simulation::completeGpuTick(float totalSpeed, float peakSpeed)
 {
-    const bool dragging = std::any_of(m_state->dragging.begin(), m_state->dragging.end(),
-                                     [](uint8_t d) { return d != 0; });
+    const bool dragging = m_state->hasPointerDrag();
     ++m_tickCount;
     if (!dragging && m_firstStarted && m_tickCount >= m_cooldownDelay)
         m_alpha = std::max(m_alphaMin, m_alpha * (1.0f - m_alphaDecay));
@@ -117,8 +108,7 @@ void Simulation::completeGpuTick(float totalSpeed, float peakSpeed)
 void Simulation::considerGpuConvergence(float totalSpeed, int elapsedSteps, float peakSpeed)
 {
     if (!std::isfinite(totalSpeed) || totalSpeed < 0.0f || elapsedSteps <= 0) return;
-    const bool dragging = std::any_of(m_state->dragging.begin(), m_state->dragging.end(),
-                                     [](uint8_t d) { return d != 0; });
+    const bool dragging = m_state->hasPointerDrag();
     if (dragging) {
         m_motionSpeed = -1.0f;
         m_settledSteps = m_settledSamples = 0;

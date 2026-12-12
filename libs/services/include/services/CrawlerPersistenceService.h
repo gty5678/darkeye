@@ -17,6 +17,7 @@ namespace darkeye
 
 class ImageFetchService;
 class LlmTranslationService;
+class ReferenceRepository;
 
 class CrawlerPersistenceService final : public QObject
 {
@@ -37,6 +38,10 @@ public:
     void persist(const QString &serialNumber, const QJsonObject &payload,
                  const QSet<QString> &selectedFields);
 
+    [[nodiscard]] static QList<qint64> resolveCrawledTags(
+        ReferenceRepository &references, const QJsonObject &payload, QString &errorMessage,
+        bool *createdTags = nullptr);
+
 signals:
     /// Cover downloads begin only after the metadata transaction succeeds.
     /// This lets the Inbox distinguish persistence from the final download stage.
@@ -52,9 +57,8 @@ signals:
 
 private:
     [[nodiscard]] bool persistDatabase(const QString &serialNumber, const QJsonObject &payload,
-                                       const QSet<QString> &selectedFields, qint64 *workId,
-                                       QString *errorMessage,
-                                       QList<qint64> *createdActressIds = nullptr);
+                                       const QSet<QString> &selectedFields, qint64 &workId,
+                                       QString &errorMessage, QList<qint64> &createdActressIds);
     void translateNextField();
     void persistTranslatedPayload();
 

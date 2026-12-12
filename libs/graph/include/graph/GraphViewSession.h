@@ -39,7 +39,6 @@ struct GraphDeltaOperation
         UpdateNode,
         RemoveNode,
         AddEdge,
-        UpdateEdge,
         RemoveEdge,
     };
 
@@ -68,6 +67,8 @@ public:
     void setFavoriteWorkIds(QSet<QString> workIds);
     bool setFilteredWorkIds(QSet<QString> workIds);
     bool setFilteredActressIds(QSet<QString> actressIds);
+    void setExpandedNodes(QSet<QString> nodeIds);
+    [[nodiscard]] const QSet<QString> &expandedNodes() const { return m_expandedNodes; }
     [[nodiscard]] GraphFilterMode filterMode() const noexcept;
 
     [[nodiscard]] GraphViewSnapshot snapshot() const;
@@ -76,10 +77,11 @@ public:
 
 private:
     [[nodiscard]] QSet<int> filteredNodeIndexes() const;
-    [[nodiscard]] static QString edgeKey(const GraphEdge &edge);
+    using EdgeKey = QPair<QPair<QString, QString>, QString>;
+    [[nodiscard]] static EdgeKey edgeKey(const GraphEdge &edge);
     [[nodiscard]] static QHash<QString, GraphViewNode>
     nodeMap(const GraphViewSnapshot &snapshot);
-    [[nodiscard]] static QHash<QString, GraphEdge>
+    [[nodiscard]] static QHash<EdgeKey, GraphEdge>
     edgeMap(const GraphViewSnapshot &snapshot);
 
     const GraphStore &m_store;
@@ -89,6 +91,7 @@ private:
     QSet<QString> m_favoriteWorkIds;
     QSet<QString> m_filteredWorkIds;
     QSet<QString> m_filteredActressIds;
+    QSet<QString> m_expandedNodes;
     bool m_loaded = false;
     GraphViewSnapshot m_previous;
 };

@@ -25,6 +25,8 @@ struct GraphEdge
     QString type;
 
     bool operator==(const GraphEdge &) const = default;
+
+    static bool isDirected(const QString &type) { return type == QStringLiteral("reference"); }
 };
 
 /**
@@ -44,12 +46,18 @@ public:
     bool removeNode(const QString &nodeId);
     bool upsertEdge(GraphEdge edge);
     bool removeEdge(const QString &sourceId, const QString &targetId);
+    bool removeEdge(const GraphEdge &edge);
 
     [[nodiscard]] bool containsNode(const QString &nodeId) const;
     [[nodiscard]] QVector<GraphNode> nodes() const;
     [[nodiscard]] QVector<GraphEdge> edges() const;
     [[nodiscard]] QVector<int> activeNodeIndexes() const;
+    // Physical adjacency is used for direct, typed relationships and rendering.
     [[nodiscard]] QVector<int> neighbors(int nodeIndex) const;
+    [[nodiscard]] int neighborCount(int nodeIndex) const;
+    // Share expandedSeries across one traversal to enumerate each series at most once.
+    [[nodiscard]] QVector<int> logicalNeighbors(int nodeIndex, QSet<int> &expandedSeries) const;
+    [[nodiscard]] QVector<GraphEdge> incidentEdges(int nodeIndex) const;
     [[nodiscard]] const GraphNode *nodeAt(int nodeIndex) const;
     [[nodiscard]] std::optional<int> indexOf(const QString &nodeId) const;
 
@@ -71,7 +79,7 @@ private:
 
     QVector<NodeRecord> m_nodes;
     QHash<QString, int> m_indexById;
-    QHash<quint64, EdgeRecord> m_edges;
+    QHash<quint64, QVector<EdgeRecord>> m_edges;
     QVector<QSet<int>> m_adjacency;
 };
 

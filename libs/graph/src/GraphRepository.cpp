@@ -1,15 +1,17 @@
 #include "graph/GraphRepository.h"
+#include "graph/SeriesRelations.h"
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
 #include <QSqlRecord>
+#include <QStringList>
 #include <QHash>
 #include <QRegularExpression>
 #include <QSet>
 #include <QSqlError>
 #include <QSqlQuery>
 
-#include <algorithm>
 #include <utility>
 
 namespace darkeye::graph {
@@ -36,6 +38,22 @@ QString actressNodeId(qint64 actressId)
     return QStringLiteral("a%1").arg(actressId);
 }
 
+GraphNode seriesCenter(qint64 seriesId, const QString &name)
+{
+    const QString trimmed = name.trimmed();
+    const QString label = trimmed.isEmpty()
+        ? QCoreApplication::translate("Darkeye", "系列 %1").arg(seriesId) : trimmed;
+    return {seriesCenterId(seriesId), label, QStringLiteral("series")};
+}
+
+void removeEmptySeriesCenters(GraphStore &store, const QSet<QString> &centers)
+{
+    for (const auto &id : centers) {
+        const auto index = store.indexOf(id);
+        if (index && store.neighborCount(*index) == 0) store.removeNode(id);
+    }
+}
+
 } // namespace
 
 GraphRepository::GraphRepository(QSqlDatabase publicDatabase, QSqlDatabase privateDatabase)
@@ -54,17 +72,8 @@ bool GraphRepository::load(GraphStore &store, QString *errorMessage) const
 
     QVector<GraphNode> nodes;
     QVector<GraphEdge> edges;
-    QSet<QString> edgePairs;
-    const auto appendEdge = [&edges, &edgePairs](GraphEdge edge) {
-        const auto [first, second] = std::minmax(edge.sourceId, edge.targetId);
-        const QString key = first + QChar(0x001f) + second;
-        if (!edgePairs.contains(key)) {
-            edgePairs.insert(key);
-            edges.append(std::move(edge));
-        }
-    };
     QHash<QString, QString> workNodeBySerial;
-    QHash<qint64, QVector<QString>> worksBySeries;
+    QSet<qint64> seriesSeen;
 
     QSqlQuery actressQuery(m_publicDatabase);
     if (!execute(actressQuery, QStringLiteral(
@@ -86,8 +95,9 @@ bool GraphRepository::load(GraphStore &store, QString *errorMessage) const
 
     QSqlQuery workQuery(m_publicDatabase);
     if (!execute(workQuery, QStringLiteral(
-            "SELECT work_id, serial_number, notes, series_id FROM work "
-            "WHERE IFNULL(is_deleted, 0)=0"), errorMessage)) {
+            "SELECT w.work_id, w.serial_number, w.notes, w.series_id, "
+            "COALESCE(NULLIF(TRIM(s.cn_name), ''), s.jp_name) FROM work w "
+            "LEFT JOIN series s ON s.series_id=w.series_id WHERE IFNULL(w.is_deleted, 0)=0"), errorMessage)) {
         return false;
     }
     struct WorkNote { QString sourceId; QString notes; };
@@ -104,7 +114,11 @@ bool GraphRepository::load(GraphStore &store, QString *errorMessage) const
         bool seriesOk = false;
         const qint64 seriesId = workQuery.value(3).toLongLong(&seriesOk);
         if (seriesOk && seriesId > 1) {
-            worksBySeries[seriesId].append(id);
+            if (!seriesSeen.contains(seriesId)) {
+                seriesSeen.insert(seriesId);
+                nodes.append(seriesCenter(seriesId, workQuery.value(4).toString()));
+            }
+            edges.append({id, seriesCenterId(seriesId), QStringLiteral("series")});
         }
     }
 
@@ -117,9 +131,9 @@ bool GraphRepository::load(GraphStore &store, QString *errorMessage) const
         return false;
     }
     while (relationQuery.next()) {
-        appendEdge({workNodeId(relationQuery.value(0).toLongLong()),
-                    actressNodeId(relationQuery.value(1).toLongLong()),
-                    QStringLiteral("cast")});
+        edges.append({workNodeId(relationQuery.value(0).toLongLong()),
+                      actressNodeId(relationQuery.value(1).toLongLong()),
+                      QStringLiteral("cast")});
     }
 
     static const QRegularExpression wikilink(
@@ -130,16 +144,7 @@ bool GraphRepository::load(GraphStore &store, QString *errorMessage) const
             const QString targetSerial = links.next().captured(1).trimmed();
             const auto target = workNodeBySerial.constFind(targetSerial);
             if (target != workNodeBySerial.cend() && *target != work.sourceId) {
-                appendEdge({work.sourceId, *target, QStringLiteral("reference")});
-            }
-        }
-    }
-
-    for (const QVector<QString> &seriesWorks : worksBySeries) {
-        for (int first = 0; first < seriesWorks.size(); ++first) {
-            for (int second = first + 1; second < seriesWorks.size(); ++second) {
-                appendEdge({seriesWorks[first], seriesWorks[second],
-                            QStringLiteral("series")});
+                edges.append({work.sourceId, *target, QStringLiteral("reference")});
             }
         }
     }
@@ -160,8 +165,9 @@ bool GraphRepository::syncWork(GraphStore &store, qint64 workId, QString *errorM
     const QString sourceId = workNodeId(workId);
     QSqlQuery workQuery(m_publicDatabase);
     workQuery.prepare(QStringLiteral(
-        "SELECT serial_number, notes, series_id, IFNULL(is_deleted, 0) "
-        "FROM work WHERE work_id=?"));
+        "SELECT w.serial_number, w.notes, w.series_id, IFNULL(w.is_deleted, 0), "
+        "COALESCE(NULLIF(TRIM(s.cn_name), ''), s.jp_name) FROM work w "
+        "LEFT JOIN series s ON s.series_id=w.series_id WHERE w.work_id=?"));
     workQuery.addBindValue(workId);
     if (!workQuery.exec()) {
         if (errorMessage != nullptr) {
@@ -169,8 +175,16 @@ bool GraphRepository::syncWork(GraphStore &store, qint64 workId, QString *errorM
         }
         return false;
     }
+    const auto sourceIndex = store.indexOf(sourceId);
+    const auto previousEdges = sourceIndex ? store.incidentEdges(*sourceIndex) : QVector<GraphEdge>{};
+    QSet<QString> previousCenters;
+    for (const auto &edge : previousEdges) {
+        const QString &other = edge.sourceId == sourceId ? edge.targetId : edge.sourceId;
+        if (isSeriesCenter(other)) previousCenters.insert(other);
+    }
     if (!workQuery.next() || workQuery.value(3).toInt() != 0) {
         store.removeNode(sourceId);
+        removeEmptySeriesCenters(store, previousCenters);
         return true;
     }
 
@@ -178,27 +192,9 @@ bool GraphRepository::syncWork(GraphStore &store, qint64 workId, QString *errorM
     const QString notes = workQuery.value(1).toString();
     bool seriesOk = false;
     const qint64 seriesId = workQuery.value(2).toLongLong(&seriesOk);
-    store.upsertNode({sourceId, serial.isEmpty() ? sourceId : serial, QStringLiteral("work")});
-    const auto hasEdge = [&store](const QString &first, const QString &second) {
-        for (const GraphEdge &edge : store.edges()) {
-            if ((edge.sourceId == first && edge.targetId == second)
-                || (edge.sourceId == second && edge.targetId == first)) {
-                return true;
-            }
-        }
-        return false;
-    };
-
-    // Reconcile only the cast edges incident to this work; references and series links
-    // must remain in place until their dedicated passes below.
-    for (const GraphEdge &edge : store.edges()) {
-        const QString otherId = edge.sourceId == sourceId ? edge.targetId
-                                                           : edge.sourceId;
-        if ((edge.sourceId == sourceId || edge.targetId == sourceId)
-            && (edge.type == QStringLiteral("cast") || otherId.startsWith(QLatin1Char('a')))) {
-            store.removeEdge(edge.sourceId, edge.targetId);
-        }
-    }
+    const QString label = serial.isEmpty() ? sourceId : serial;
+    QVector<GraphNode> nodes{{sourceId, label, QStringLiteral("work")}};
+    QVector<GraphEdge> edges;
 
     QSqlQuery castQuery(m_publicDatabase);
     castQuery.prepare(QStringLiteral(
@@ -220,17 +216,11 @@ bool GraphRepository::syncWork(GraphStore &store, qint64 workId, QString *errorM
     while (castQuery.next()) {
         const QString actressId = actressNodeId(castQuery.value(0).toLongLong());
         const QString name = castQuery.value(1).toString();
-        store.upsertNode({actressId, name.trimmed().isEmpty() ? actressId : name,
-                          QStringLiteral("actress")});
-        store.upsertEdge({sourceId, actressId, QStringLiteral("cast")});
+        nodes.append({actressId, name.trimmed().isEmpty() ? actressId : name,
+                      QStringLiteral("actress")});
+        edges.append({sourceId, actressId, QStringLiteral("cast")});
     }
 
-    for (const GraphEdge &edge : store.edges()) {
-        if ((edge.sourceId == sourceId || edge.targetId == sourceId)
-            && edge.type == QStringLiteral("reference")) {
-            store.removeEdge(edge.sourceId, edge.targetId);
-        }
-    }
     static const QRegularExpression wikilink(
         QStringLiteral(R"(\[\[([^\]|]+)(?:\|[^\]]*)?\]\])"));
     auto links = wikilink.globalMatch(notes);
@@ -255,61 +245,86 @@ bool GraphRepository::syncWork(GraphStore &store, qint64 workId, QString *errorM
             continue;
         }
         const QString targetLabel = targetQuery.value(1).toString();
-        store.upsertNode({targetId, targetLabel.isEmpty() ? targetId : targetLabel,
-                          QStringLiteral("work")});
-        if (!hasEdge(sourceId, targetId)) {
-            store.upsertEdge({sourceId, targetId, QStringLiteral("reference")});
-        }
+        nodes.append({targetId, targetLabel.isEmpty() ? targetId : targetLabel,
+                      QStringLiteral("work")});
+        edges.append({sourceId, targetId, QStringLiteral("reference")});
     }
 
-    // The work may have left a series.  Remove its old series edges first, then
-    // rebuild its current series clique from the database's authoritative state.
-    for (const GraphEdge &edge : store.edges()) {
-        if ((edge.sourceId == sourceId || edge.targetId == sourceId)
-            && edge.type == QStringLiteral("series")) {
-            store.removeEdge(edge.sourceId, edge.targetId);
+    // Re-resolve incoming links against the current serial, including restored works.
+    if (!serial.isEmpty()) {
+        QSqlQuery incoming(m_publicDatabase);
+        incoming.prepare(QStringLiteral(
+            "SELECT work_id, serial_number, notes FROM work "
+            "WHERE work_id<>? AND IFNULL(is_deleted, 0)=0 AND instr(notes, ?) > 0"));
+        incoming.addBindValue(workId);
+        incoming.addBindValue(serial);
+        if (!incoming.exec()) {
+            if (errorMessage != nullptr) {
+                *errorMessage = incoming.lastError().text();
+            }
+            return false;
         }
-    }
-    if (!seriesOk || seriesId <= 1) {
-        return true;
-    }
-
-    QSqlQuery seriesQuery(m_publicDatabase);
-    seriesQuery.prepare(QStringLiteral(
-        "SELECT work_id, serial_number FROM work "
-        "WHERE series_id=? AND IFNULL(is_deleted, 0)=0 ORDER BY work_id"));
-    seriesQuery.addBindValue(seriesId);
-    if (!seriesQuery.exec()) {
-        if (errorMessage != nullptr) {
-            *errorMessage = seriesQuery.lastError().text();
-        }
-        return false;
-    }
-    QVector<GraphNode> seriesNodes;
-    while (seriesQuery.next()) {
-        const QString id = workNodeId(seriesQuery.value(0).toLongLong());
-        const QString label = seriesQuery.value(1).toString();
-        seriesNodes.append({id, label.isEmpty() ? id : label, QStringLiteral("work")});
-    }
-    QSet<QString> seriesNodeIds;
-    for (const GraphNode &node : seriesNodes) {
-        seriesNodeIds.insert(node.id);
-        store.upsertNode(node);
-    }
-    for (const GraphEdge &edge : store.edges()) {
-        if (edge.type == QStringLiteral("series") && seriesNodeIds.contains(edge.sourceId)
-            && seriesNodeIds.contains(edge.targetId)) {
-            store.removeEdge(edge.sourceId, edge.targetId);
-        }
-    }
-    for (int first = 0; first < seriesNodes.size(); ++first) {
-        for (int second = first + 1; second < seriesNodes.size(); ++second) {
-            if (!hasEdge(seriesNodes[first].id, seriesNodes[second].id)) {
-                store.upsertEdge({seriesNodes[first].id, seriesNodes[second].id,
-                                  QStringLiteral("series")});
+        while (incoming.next()) {
+            auto references = wikilink.globalMatch(incoming.value(2).toString());
+            while (references.hasNext()) {
+                if (references.next().captured(1).trimmed() == serial) {
+                    const QString id = workNodeId(incoming.value(0).toLongLong());
+                    const QString incomingLabel = incoming.value(1).toString();
+                    nodes.append({id, incomingLabel.isEmpty() ? id : incomingLabel,
+                                  QStringLiteral("work")});
+                    edges.append({id, sourceId, QStringLiteral("reference")});
+                    break;
+                }
             }
         }
     }
+
+    if (seriesOk && seriesId > 1) {
+        QSqlQuery seriesQuery(m_publicDatabase);
+        seriesQuery.prepare(QStringLiteral(
+            "SELECT work_id, serial_number FROM work "
+            "WHERE series_id=? AND IFNULL(is_deleted, 0)=0 ORDER BY work_id"));
+        seriesQuery.addBindValue(seriesId);
+        if (!seriesQuery.exec()) {
+            if (errorMessage != nullptr) {
+                *errorMessage = seriesQuery.lastError().text();
+            }
+            return false;
+        }
+        const auto center = seriesCenter(seriesId, workQuery.value(4).toString());
+        nodes.append(center);
+        while (seriesQuery.next()) {
+            const QString id = workNodeId(seriesQuery.value(0).toLongLong());
+            const QString seriesLabel = seriesQuery.value(1).toString();
+            nodes.append({id, seriesLabel.isEmpty() ? id : seriesLabel, QStringLiteral("work")});
+            edges.append({id, center.id, QStringLiteral("series")});
+        }
+    }
+
+    for (const GraphEdge &edge : previousEdges) {
+        if (edge.type == QStringLiteral("cast") || edge.type == QStringLiteral("series")
+            || GraphEdge::isDirected(edge.type)) {
+            store.removeEdge(edge);
+        }
+    }
+    for (const GraphNode &node : nodes) {
+        store.upsertNode(node);
+    }
+    for (const GraphEdge &edge : edges) {
+        if (isSeriesCenter(edge.targetId) && edge.sourceId != sourceId) {
+            // A sibling may already have moved in the database while its refresh is queued.
+            for (const auto &existing : store.incidentEdges(*store.indexOf(edge.sourceId))) {
+                const QString &other = existing.sourceId == edge.sourceId
+                    ? existing.targetId : existing.sourceId;
+                if (other != edge.targetId && isSeriesCenter(other)) {
+                    store.removeEdge(existing);
+                    previousCenters.insert(other);
+                }
+            }
+        }
+        store.upsertEdge(edge);
+    }
+    removeEmptySeriesCenters(store, previousCenters);
     return true;
 }
 

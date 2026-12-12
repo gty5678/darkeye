@@ -9,16 +9,16 @@
 
 #include "database/repositories/StatisticsRepository.h"
 #include "database/repositories/PersonRepository.h"
+#include "darkeye_ui/components/DesignButton.h"
 #include "darkeye_ui/components/DesignComboBox.h"
 #include "darkeye_ui/components/DesignLabel.h"
+#include "darkeye_ui/components/TokenViews.h"
 #include "darkeye_ui/theme/ChamferPath.h"
 #include "darkeye_ui/theme/ThemeService.h"
 
 #include <QApplication>
 #include <QCoreApplication>
 #include <QDate>
-#include <QDialog>
-#include <QDialogButtonBox>
 #include <QFile>
 #include <QHelpEvent>
 #include <QHBoxLayout>
@@ -43,6 +43,7 @@
 #include <algorithm>
 #include <cmath>
 #include <functional>
+#include <limits>
 #include <numbers>
 #include <optional>
 #include <utility>
@@ -60,6 +61,7 @@ struct Prefecture
     QString code;
     QString name;
     QPainterPath boundary;
+    QPointF labelAnchor;
     QList<qint64> actressIds;
 };
 
@@ -82,10 +84,11 @@ QList<Prefecture> loadPrefectures()
         const auto polygons = feature.value(QStringLiteral("geometry")).toObject()
                                   .value(QStringLiteral("coordinates")).toArray();
         prefecture.boundary.setFillRule(Qt::OddEvenFill);
+        qreal largestIsland = 0;
         for (const auto &polygon : polygons) {
             const auto rings = polygon.toArray();
-            for (const auto &ring : rings) {
-                const auto points = ring.toArray();
+            for (qsizetype index = 0; index < rings.size(); ++index) {
+                const auto points = rings[index].toArray();
                 QPolygonF path;
                 path.reserve(points.size());
                 for (const auto &point : points) {
@@ -98,6 +101,29 @@ QList<Prefecture> loadPrefectures()
                     return {};
                 prefecture.boundary.addPolygon(path);
                 prefecture.boundary.closeSubpath();
+                if (index == 0) {
+                    const QRectF bounds = path.boundingRect();
+                    const qreal area = bounds.width() * bounds.height();
+                    if (area > largestIsland) {
+                        largestIsland = area;
+                        prefecture.labelAnchor = bounds.center();
+                        if (!path.containsPoint(prefecture.labelAnchor, Qt::OddEvenFill)) {
+                            prefecture.labelAnchor = path.first();
+                            qreal nearest = std::numeric_limits<qreal>::max();
+                            for (int x = 1; x < 8; ++x) {
+                                for (int y = 1; y < 8; ++y) {
+                                    const QPointF point(bounds.left() + bounds.width() * x / 8,
+                                                        bounds.top() + bounds.height() * y / 8);
+                                    const qreal distance = (point - bounds.center()).manhattanLength();
+                                    if (distance < nearest && path.containsPoint(point, Qt::OddEvenFill)) {
+                                        nearest = distance;
+                                        prefecture.labelAnchor = point;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
         if (prefecture.code != QStringLiteral("%1").arg(prefectures.size() + 1, 2, 10, QLatin1Char('0'))
@@ -223,12 +249,80 @@ public:
         showChart(Type::Line);
     }
 
+    void setupBirthplaceSidebar(QWidget *sidebar)
+    {
+        auto *layout = new QVBoxLayout(sidebar);
+        layout->setContentsMargins(12, 12, 12, 12);
+        layout->setSpacing(8);
+
+        m_resetMap = new DesignButton(QCoreApplication::translate("Darkeye", "复位地图视角"), sidebar);
+        connect(m_resetMap, &QPushButton::clicked, this, [this] {
+            m_mapView = {};
+            updateMapHover(mapFromGlobal(QCursor::pos()));
+            update();
+        });
+        layout->addWidget(m_resetMap);
+
+        m_mapSummary = new DesignLabel({}, sidebar);
+        m_mapSummary->setWordWrap(true);
+        layout->addWidget(m_mapSummary);
+
+        const auto addList = [layout, sidebar](const QString &name) {
+            auto *list = new TokenListWidget(sidebar);
+            list->setAccessibleName(name);
+            list->setAlternatingRowColors(true);
+            list->setUniformItemSizes(true);
+            list->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+            list->setMinimumSize(0, 0);
+            layout->addWidget(list, 1);
+            return list;
+        };
+        const auto rankingTitle = QCoreApplication::translate("Darkeye", "地区排名");
+        layout->addWidget(new DesignLabel(rankingTitle, sidebar));
+        m_ranking = addList(rankingTitle);
+        m_detailHeading = new DesignLabel({}, sidebar);
+        layout->addWidget(m_detailHeading);
+        m_detailStatus = new DesignLabel({}, sidebar);
+        m_detailStatus->setWordWrap(true);
+        layout->addWidget(m_detailStatus);
+        m_people = addList({});
+        m_people->viewport()->setCursor(Qt::PointingHandCursor);
+
+        connect(m_ranking, &QListWidget::currentItemChanged, this, [this](QListWidgetItem *item) {
+            if (item)
+                selectPrefecture(item->data(Qt::UserRole).toInt());
+        });
+        const auto openPerson = [this](const QListWidgetItem *item) {
+            if (item && m_openActress)
+                m_openActress(item->data(Qt::UserRole).toLongLong());
+        };
+        connect(m_people, &QListWidget::itemClicked, this, openPerson);
+        auto *openShortcut = new QShortcut(m_people);
+        openShortcut->setKeys({QKeySequence(Qt::Key_Return), QKeySequence(Qt::Key_Enter)});
+        openShortcut->setContext(Qt::WidgetShortcut);
+        connect(openShortcut, &QShortcut::activated, this, [this, openPerson] {
+            openPerson(m_people->currentItem());
+        });
+    }
+
+    void birthplaceError(const QString &error)
+    {
+        m_resetMap->setEnabled(false);
+        m_mapSummary->clear();
+        m_ranking->clear();
+        m_hoveredPrefecture = -1;
+        m_selectedPrefecture = -1;
+        unsetCursor();
+        updatePrefectureDetails();
+        message(error);
+    }
+
     void birthplaceMap(const QVector<ActressBirthplace> &birthplaces, QSqlDatabase database)
     {
         if (m_prefectures.isEmpty()) {
             m_prefectures = loadPrefectures();
             if (m_prefectures.isEmpty()) {
-                message(QCoreApplication::translate("Darkeye", "地图资源加载失败"));
+                birthplaceError(QCoreApplication::translate("Darkeye", "地图资源加载失败"));
                 return;
             }
             for (const auto &prefecture : std::as_const(m_prefectures)) {
@@ -242,11 +336,15 @@ public:
         int unassigned = 0;
         int mapped = 0;
         m_largestPrefecture = 0;
+        static const QSet<QString> unknownPlaces{
+            QStringLiteral("不明"), QStringLiteral("未知"), QStringLiteral("不详"),
+            QStringLiteral("不詳"), QStringLiteral("非公開"), QStringLiteral("非公开"),
+            QStringLiteral("未公開"), QStringLiteral("未公开"),
+            QStringLiteral("未填写"), QStringLiteral("未填寫"), QStringLiteral("-"),
+        };
         for (const auto &birthplace : birthplaces) {
             const QString place = normalizedBirthplace(birthplace.birthplace);
-            if (place.isEmpty() || place == QStringLiteral("不明") || place == QStringLiteral("非公開")
-                || place == QStringLiteral("未公開") || place == QStringLiteral("未知")
-                || place == QStringLiteral("-") || place == QStringLiteral("未填写")) {
+            if (place.isEmpty() || unknownPlaces.contains(place)) {
                 ++missing;
                 continue;
             }
@@ -261,10 +359,36 @@ public:
             ++mapped;
         }
         const QLocale locale;
-        m_birthplaceSummary = QCoreApplication::translate("Darkeye", "已定位 %1 / %2 人 · 未填写 %3 · 其他或未识别 %4")
+        const QString summary = QCoreApplication::translate("Darkeye", "已定位 %1 / %2 人 · 未知或未公开 %3 · 其他或未识别 %4")
             .arg(locale.toString(mapped), locale.toString(birthplaces.size()),
                  locale.toString(missing), locale.toString(unassigned));
-        setAccessibleDescription(m_description + QStringLiteral(" · ") + m_birthplaceSummary);
+        setAccessibleDescription(m_description + QStringLiteral(" · ") + summary);
+        QString displaySummary = summary;
+        m_mapSummary->setText(displaySummary.replace(QStringLiteral(" · "), QStringLiteral("\n")));
+        m_resetMap->setEnabled(true);
+
+        QList<int> ranked;
+        for (int index = 0; index < m_prefectures.size(); ++index) {
+            if (!m_prefectures[index].actressIds.isEmpty())
+                ranked.append(index);
+        }
+        std::stable_sort(ranked.begin(), ranked.end(), [this](int left, int right) {
+            return m_prefectures[left].actressIds.size() > m_prefectures[right].actressIds.size();
+        });
+        {
+            const QSignalBlocker blocker(m_ranking);
+            m_ranking->clear();
+            for (int index : ranked) {
+                const QString label = prefectureLabel(m_prefectures[index]);
+                auto *item = new QListWidgetItem(label, m_ranking);
+                item->setToolTip(label);
+                item->setData(Qt::UserRole, index);
+                if (index == m_selectedPrefecture)
+                    m_ranking->setCurrentItem(item);
+            }
+        }
+        setMouseTracking(true);
+        updatePrefectureDetails();
         showChart(Type::BirthplaceMap);
     }
 
@@ -311,11 +435,12 @@ protected:
             return;
         }
         auto &view = m_mapView;
-        const qreal zoom = qBound(minimumMapZoom(), view.zoom * std::pow(1.25, steps), qreal(16));
+        const qreal zoom = qBound(qreal(1), view.zoom * std::pow(1.25, steps), qreal(16));
         const QPointF anchor = event->position() - mapViewport().center();
         view.offset = anchor + (view.offset - anchor) * (zoom / view.zoom);
         view.zoom = zoom;
         constrainMapView();
+        updateMapHover(event->position());
         QToolTip::hideText();
         update();
         event->accept();
@@ -334,6 +459,8 @@ protected:
     void mouseMoveEvent(QMouseEvent *event) override
     {
         if (!m_panPress) {
+            if (m_type == Type::BirthplaceMap)
+                updateMapHover(event->position());
             QWidget::mouseMoveEvent(event);
             return;
         }
@@ -341,6 +468,7 @@ protected:
         const QPointF delta = event->position() - pan.position;
         if (pan.dragging || delta.manhattanLength() >= QApplication::startDragDistance()) {
             pan.dragging = true;
+            m_hoveredPrefecture = -1;
             setCursor(Qt::ClosedHandCursor);
             m_mapView.offset = pan.offset + delta;
             constrainMapView();
@@ -355,15 +483,23 @@ protected:
         if (m_panPress && event->button() == Qt::LeftButton) {
             const auto pan = *m_panPress;
             m_panPress.reset();
-            unsetCursor();
-            if (!pan.dragging) {
-                if (const auto *prefecture = prefectureAt(event->position()))
-                    showPrefecturePeople(*prefecture);
-            }
+            updateMapHover(event->position());
+            if (!pan.dragging && m_hoveredPrefecture >= 0)
+                selectPrefecture(m_hoveredPrefecture);
             event->accept();
             return;
         }
         QWidget::mouseReleaseEvent(event);
+    }
+
+    void leaveEvent(QEvent *event) override
+    {
+        if (!m_panPress) {
+            m_hoveredPrefecture = -1;
+            unsetCursor();
+            update();
+        }
+        QWidget::leaveEvent(event);
     }
 
     void paintEvent(QPaintEvent *) override
@@ -403,8 +539,8 @@ protected:
     {
         QWidget::resizeEvent(event);
         if (m_type == Type::BirthplaceMap && !event->size().isEmpty()) {
-            m_mapView.zoom = qMax(m_mapView.zoom, minimumMapZoom());
             constrainMapView();
+            updateMapHover(mapFromGlobal(QCursor::pos()));
         }
     }
 
@@ -498,26 +634,19 @@ private:
         return m_type == Type::BirthplaceMap && mapViewport().contains(point);
     }
 
-    qreal mapCoverScale() const
-    {
-        const auto viewport = mapViewport();
-        return qMax(viewport.width() / m_mapBounds.width(), viewport.height() / m_mapBounds.height());
-    }
-
-    qreal minimumMapZoom() const
+    qreal mapFitScale() const
     {
         const auto viewport = mapViewport();
         const qreal inset = std::min({qreal(8), viewport.width() / 4, viewport.height() / 4});
-        const qreal fitScale = qMin((viewport.width() - 2 * inset) / m_mapBounds.width(),
-                                    (viewport.height() - 2 * inset) / m_mapBounds.height());
-        return fitScale / mapCoverScale();
+        return qMin((viewport.width() - 2 * inset) / m_mapBounds.width(),
+                    (viewport.height() - 2 * inset) / m_mapBounds.height());
     }
 
     QTransform mapTransform(const QPointF &offset) const
     {
         const auto viewport = mapViewport();
         const auto center = viewport.center() + offset;
-        const qreal scale = mapCoverScale() * m_mapView.zoom;
+        const qreal scale = mapFitScale() * m_mapView.zoom;
         QTransform transform;
         transform.translate(center.x(), center.y());
         transform.scale(scale, scale);
@@ -554,8 +683,55 @@ private:
             .arg(prefecture.name, QLocale().toString(prefecture.actressIds.size()));
     }
 
-    void showPrefecturePeople(const Prefecture &prefecture)
+    void updateMapHover(const QPointF &point)
     {
+        const auto *prefecture = prefectureAt(point);
+        const int index = prefecture ? prefecture->code.toInt() - 1 : -1;
+        if (index >= 0)
+            setCursor(Qt::PointingHandCursor);
+        else
+            unsetCursor();
+        if (m_hoveredPrefecture != index) {
+            m_hoveredPrefecture = index;
+            update();
+        }
+    }
+
+    void selectPrefecture(int index)
+    {
+        if (m_selectedPrefecture == index)
+            return;
+        m_selectedPrefecture = index;
+        {
+            const QSignalBlocker blocker(m_ranking);
+            m_ranking->setCurrentRow(-1);
+            for (int row = 0; row < m_ranking->count(); ++row) {
+                if (m_ranking->item(row)->data(Qt::UserRole).toInt() == index) {
+                    m_ranking->setCurrentRow(row);
+                    break;
+                }
+            }
+        }
+        updatePrefectureDetails();
+        update();
+    }
+
+    void updatePrefectureDetails()
+    {
+        m_people->clear();
+        m_people->hide();
+        m_detailStatus->show();
+        if (m_selectedPrefecture < 0) {
+            m_detailHeading->setText(QCoreApplication::translate("Darkeye", "地区详情"));
+            m_detailStatus->setText(QCoreApplication::translate("Darkeye", "在地图或排名中选择地区"));
+            return;
+        }
+
+        const auto &prefecture = m_prefectures[m_selectedPrefecture];
+        const QString heading = prefectureLabel(prefecture);
+        m_detailHeading->setText(heading);
+        m_people->setAccessibleName(heading);
+
         PersonSearch search;
         search.includedIds = prefecture.actressIds;
         search.restrictToIncludedIds = true;
@@ -564,52 +740,24 @@ private:
         QString error;
         const auto people = prefecture.actressIds.isEmpty() ? QList<PersonSummary>{}
             : PersonRepository(m_birthplaceDatabase).search(search, &error);
-
-        auto *dialog = new QDialog(this);
-        dialog->setAttribute(Qt::WA_DeleteOnClose);
-        dialog->setWindowTitle(prefectureLabel(prefecture));
-        dialog->resize(360, 420);
-        auto *layout = new QVBoxLayout(dialog);
         if (people.isEmpty()) {
-            layout->addWidget(new DesignLabel(error.isEmpty()
+            m_detailStatus->setText(error.isEmpty()
                 ? QCoreApplication::translate("Darkeye", "当前范围暂无数据")
-                : QCoreApplication::translate("Darkeye", "图表数据加载失败"), dialog));
-        } else {
-            auto *list = new QListWidget(dialog);
-            list->setObjectName(QStringLiteral("DesignListWidget"));
-            list->setAccessibleName(prefecture.name);
-            list->setAlternatingRowColors(true);
-            list->setUniformItemSizes(true);
-            list->viewport()->setCursor(Qt::PointingHandCursor);
-            const int rowHeight = list->fontMetrics().height() + 12;
-            for (const auto &person : people) {
-                auto *item = new QListWidgetItem(person.name, list);
-                item->setData(Qt::UserRole, person.id);
-                item->setSizeHint(QSize(0, rowHeight));
-            }
-            list->sortItems();
-            layout->addWidget(list);
-            list->setCurrentRow(0);
-            list->setFocus();
-            const auto openPerson = [this, dialog](const QListWidgetItem *item) {
-                if (!item || !dialog->isVisible())
-                    return;
-                const qint64 id = item->data(Qt::UserRole).toLongLong();
-                dialog->accept();
-                m_openActress(id);
-            };
-            connect(list, &QListWidget::itemClicked, dialog, openPerson);
-            connect(list, &QListWidget::itemActivated, dialog, openPerson);
-            auto *openShortcut = new QShortcut(list);
-            openShortcut->setKeys({QKeySequence(Qt::Key_Return), QKeySequence(Qt::Key_Enter)});
-            openShortcut->setContext(Qt::WidgetShortcut);
-            connect(openShortcut, &QShortcut::activated, dialog,
-                    [list, openPerson] { openPerson(list->currentItem()); });
+                : QCoreApplication::translate("Darkeye", "图表数据加载失败"));
+            return;
         }
-        auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close, dialog);
-        connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
-        layout->addWidget(buttons);
-        dialog->open();
+
+        m_detailStatus->hide();
+        m_people->show();
+        const int rowHeight = m_people->fontMetrics().height() + 12;
+        for (const auto &person : people) {
+            auto *item = new QListWidgetItem(person.name, m_people);
+            item->setToolTip(person.name);
+            item->setData(Qt::UserRole, person.id);
+            item->setSizeHint(QSize(0, rowHeight));
+        }
+        m_people->sortItems();
+        m_people->setCurrentRow(0);
     }
 
     void paintBirthplaceMap(QPainter &p)
@@ -626,6 +774,15 @@ private:
             p.drawPath(transform.map(prefecture.boundary));
         }
 
+        const auto outline = [&](int index, const QColor &color, qreal width) {
+            if (index >= 0)
+                p.strokePath(transform.map(m_prefectures[index].boundary),
+                             QPen(color, width, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        };
+        outline(m_hoveredPrefecture, QColor(tokens.text), 2);
+        outline(m_selectedPrefecture, QColor(tokens.background), 5);
+        outline(m_selectedPrefecture, QColor(tokens.primary), 3);
+
         constexpr int inset = 12;
         constexpr int padding = 10;
         constexpr int rowGap = 6;
@@ -636,12 +793,9 @@ private:
         const int legendWidth = m_largestPrefecture > 0
             ? 129 + metrics.horizontalAdvance(maximumLabel) : 30;
         const int textWidth = qMax(1, qMin(width() - 2 * (inset + padding),
-            std::max({legendWidth, metrics.horizontalAdvance(m_birthplaceSummary),
-                      metrics.horizontalAdvance(attribution)})));
-        const int summaryHeight = metrics.boundingRect(QRect(0, 0, textWidth, 0),
-            Qt::TextWordWrap, m_birthplaceSummary).height();
+            qMax(legendWidth, metrics.horizontalAdvance(attribution))));
         const int legendHeight = qMax(12, metrics.height());
-        const int panelHeight = 2 * padding + legendHeight + summaryHeight + metrics.height() + 2 * rowGap;
+        const int panelHeight = 2 * padding + legendHeight + metrics.height() + rowGap;
         const int panelWidth = textWidth + 2 * padding;
         const QRect panel(width() - inset - panelWidth, height() - inset - panelHeight,
                           panelWidth, panelHeight);
@@ -666,10 +820,30 @@ private:
             p.drawText(QRect(x + 129, legendTop, qMax(0, textWidth - 129), legendHeight),
                        Qt::AlignVCenter, maximumLabel);
         }
-        const int summaryTop = legendTop + legendHeight + rowGap;
-        p.drawText(QRect(x, summaryTop, textWidth, summaryHeight), Qt::TextWordWrap, m_birthplaceSummary);
-        p.drawText(QRect(x, summaryTop + summaryHeight + rowGap, textWidth, metrics.height()),
+        p.drawText(QRect(x, legendTop + legendHeight + rowGap, textWidth, metrics.height()),
                    Qt::AlignVCenter, attribution);
+
+        QVector<QRectF> occupied{QRectF(panel).adjusted(-4, -4, 4, 4)};
+        const auto drawLabel = [&](int index) {
+            if (index < 0)
+                return;
+            const auto &prefecture = m_prefectures[index];
+            const QPointF anchor = transform.map(prefecture.labelAnchor);
+            QRectF label(QPointF(), QSizeF(metrics.horizontalAdvance(prefecture.name) + 8,
+                                           metrics.height() + 2));
+            label.moveCenter(anchor);
+            if (!mapViewport().contains(label)
+                || std::any_of(occupied.cbegin(), occupied.cend(),
+                               [&](const QRectF &other) { return other.intersects(label); }))
+                return;
+            occupied.append(label.adjusted(-2, -2, 2, 2));
+            p.fillRect(label, panelBackground);
+            p.setPen(QColor(tokens.text));
+            p.drawText(label, Qt::AlignCenter, prefecture.name);
+        };
+        drawLabel(m_selectedPrefecture);
+        if (m_hoveredPrefecture != m_selectedPrefecture)
+            drawLabel(m_hoveredPrefecture);
     }
 
     ThemeService &m_themes;
@@ -679,7 +853,14 @@ private:
     MapView m_mapView;
     std::optional<PanPress> m_panPress;
     bool m_headingVisible = true;
-    QString m_birthplaceSummary;
+    DesignButton *m_resetMap = nullptr;
+    DesignLabel *m_mapSummary = nullptr;
+    QListWidget *m_ranking = nullptr;
+    DesignLabel *m_detailHeading = nullptr;
+    DesignLabel *m_detailStatus = nullptr;
+    QListWidget *m_people = nullptr;
+    int m_hoveredPrefecture = -1;
+    int m_selectedPrefecture = -1;
     QSqlDatabase m_birthplaceDatabase;
     qsizetype m_largestPrefecture = 0;
 
@@ -1424,11 +1605,18 @@ ActressBirthplacePage::ActressBirthplacePage(QSqlDatabase publicDatabase, ThemeS
 
 void ActressBirthplacePage::lazyLoad()
 {
-    auto *layout = new QVBoxLayout(this);
+    auto *layout = new QHBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
-    m_chart = new StatisticsChart(m_themeService, this,
-                                  [this](qint64 id) { emit actressDetailRequested(id); });
-    layout->addWidget(m_chart);
+    layout->setSpacing(0);
+    auto *chart = new StatisticsChart(m_themeService, this,
+                                     [this](qint64 id) { emit actressDetailRequested(id); });
+    m_chart = chart;
+    auto *sidebar = new QWidget(this);
+    sidebar->setObjectName(QStringLiteral("BirthplaceSidebar"));
+    sidebar->setMinimumWidth(180);
+    chart->setupBirthplaceSidebar(sidebar);
+    layout->addWidget(chart, 7);
+    layout->addWidget(sidebar, 3);
     refresh();
 }
 
@@ -1443,7 +1631,7 @@ void ActressBirthplacePage::refresh()
     if (error.isEmpty())
         canvas->birthplaceMap(birthplaces, m_publicDatabase);
     else
-        canvas->message(QCoreApplication::translate("Darkeye", "图表数据加载失败"));
+        canvas->birthplaceError(QCoreApplication::translate("Darkeye", "图表数据加载失败"));
     canvas->setMinimumSize(0, 0);
 }
 

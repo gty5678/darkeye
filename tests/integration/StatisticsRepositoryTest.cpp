@@ -54,7 +54,7 @@ void StatisticsRepositoryTest::birthplaceMapCountsAndListsActressesByPrefecture(
     QVERIFY(query.exec(QStringLiteral(
         "INSERT INTO actress(actress_id, birthplace) VALUES "
         "(1, '冲绳县'), (2, '日本 沖縄県那覇市'), (3, '横浜市'), "
-        "(4, '東京都/大阪府'), (5, NULL), (6, '非公開')")));
+        "(4, '東京都/大阪府'), (5, NULL), (6, '非公開'), (7, '未填寫')")));
     QVERIFY(query.exec(QStringLiteral(
         "INSERT INTO actress_name(actress_id, jp, name_type) VALUES "
         "(1, 'Okinawa One', 1), (1, 'Alternate Name', 0), (2, 'Okinawa Two', 1)")));
@@ -65,7 +65,7 @@ void StatisticsRepositoryTest::birthplaceMapCountsAndListsActressesByPrefecture(
     page.show();
     auto *chart = page.captureContent();
     QTRY_COMPARE(chart->accessibleName(), QStringLiteral("出身地分布"));
-    QVERIFY(chart->accessibleDescription().contains(QStringLiteral("已定位 3 / 6 人 · 未填写 2 · 其他或未识别 1")));
+    QVERIFY(chart->accessibleDescription().contains(QStringLiteral("已定位 3 / 7 人 · 未知或未公开 3 · 其他或未识别 1")));
     QCoreApplication::processEvents();
 
     // Project a point on Okinawa's main island from the nationwide GeoJSON bounds.
@@ -79,8 +79,33 @@ void StatisticsRepositoryTest::birthplaceMapCountsAndListsActressesByPrefecture(
         QApplication::sendEvent(chart, &event);
         QVERIFY(event.isAccepted());
     };
-    wheelAt(-4800);
     const auto overview = chart->grab().toImage();
+    QTest::mouseMove(chart, island);
+    QTRY_VERIFY(chart->grab().toImage() != overview);
+    QEvent leave(QEvent::Leave);
+    QApplication::sendEvent(chart, &leave);
+    QCOMPARE(chart->grab().toImage(), overview);
+
+    auto *sidebar = page.findChild<QWidget *>(QStringLiteral("BirthplaceSidebar"));
+    QVERIFY(sidebar);
+    QVERIFY(chart->width() >= page.width() * .65);
+    QVERIFY(chart->width() <= page.width() * .75);
+    QPushButton *reset = sidebar->findChild<QPushButton *>();
+    QVERIFY(reset);
+    QListWidget *ranking = nullptr;
+    QListWidget *names = nullptr;
+    for (auto *list : sidebar->findChildren<QListWidget *>()) {
+        if (list->accessibleName() == QStringLiteral("地区排名"))
+            ranking = list;
+        else
+            names = list;
+    }
+    QVERIFY(ranking);
+    QVERIFY(names);
+    QCOMPARE(ranking->count(), 2);
+    QCOMPARE(ranking->item(0)->text(), QStringLiteral("沖縄県 · 2 人"));
+    QCOMPARE(ranking->item(1)->text(), QStringLiteral("神奈川県 · 1 人"));
+
     wheelAt(240);
     const auto enlarged = chart->grab().toImage();
     QVERIFY(enlarged != overview);
@@ -91,17 +116,24 @@ void StatisticsRepositoryTest::birthplaceMapCountsAndListsActressesByPrefecture(
     QApplication::sendEvent(chart, &move);
     QTest::mouseRelease(chart, Qt::LeftButton, Qt::NoModifier, dragged);
     QVERIFY(chart->grab().toImage() != enlarged);
-    QVERIFY(!chart->findChild<QDialog *>());
-    wheelAt(-4800);
+    QCOMPARE(ranking->currentRow(), -1);
+    QTest::mouseClick(reset, Qt::LeftButton);
+    QApplication::sendEvent(chart, &leave);
     QCOMPARE(chart->grab().toImage(), overview);
 
     QSignalSpy opened(&page, &darkeye::ActressBirthplacePage::actressDetailRequested);
     QTest::mouseClick(chart, Qt::LeftButton, Qt::NoModifier, island);
-    auto *dialog = chart->findChild<QDialog *>();
-    QVERIFY(dialog);
-    QCOMPARE(dialog->windowTitle(), QStringLiteral("沖縄県 · 2 人"));
-    auto *names = dialog->findChild<QListWidget *>();
-    QVERIFY(names);
+    QApplication::sendEvent(chart, &leave);
+    QVERIFY(chart->grab().toImage() != overview);
+    QVERIFY(!page.findChild<QDialog *>());
+    QCOMPARE(ranking->currentRow(), 0);
+    QVERIFY(names->isVisible());
+    const auto selected = chart->grab().toImage();
+    wheelAt(240);
+    QTest::mouseClick(reset, Qt::LeftButton);
+    QApplication::sendEvent(chart, &leave);
+    QCOMPARE(chart->grab().toImage(), selected);
+    QCOMPARE(ranking->currentRow(), 0);
     QCOMPARE(names->count(), 2);
     QCOMPARE(names->item(0)->text(), QStringLiteral("Okinawa One"));
     QCOMPARE(names->item(1)->text(), QStringLiteral("Okinawa Two"));
@@ -109,21 +141,21 @@ void StatisticsRepositoryTest::birthplaceMapCountsAndListsActressesByPrefecture(
                       names->visualItemRect(names->item(1)).center());
     QCOMPARE(opened.size(), 1);
     QCOMPARE(opened.takeFirst().at(0).toLongLong(), 2);
-    QTRY_VERIFY(!chart->findChild<QDialog *>());
 
-    QTest::mouseClick(chart, Qt::LeftButton, Qt::NoModifier, island);
-    dialog = chart->findChild<QDialog *>();
-    QVERIFY(dialog);
-    names = dialog->findChild<QListWidget *>();
-    QVERIFY(names);
-    QTRY_VERIFY(names->hasFocus());
+    ranking->setCurrentRow(1);
+    QCOMPARE(names->accessibleName(), QStringLiteral("神奈川県 · 1 人"));
+    ranking->setCurrentRow(0);
+    names->setFocus();
     QTest::keyClick(names, Qt::Key_Return);
     QCOMPARE(opened.size(), 1);
     QCOMPARE(opened.takeFirst().at(0).toLongLong(), 1);
 
     QVERIFY(query.exec(QStringLiteral("UPDATE actress SET birthplace='東京都' WHERE actress_id=5")));
     page.refresh();
-    QVERIFY(chart->accessibleDescription().contains(QStringLiteral("已定位 4 / 6 人 · 未填写 1 · 其他或未识别 1")));
+    QCOMPARE(ranking->currentRow(), 0);
+    QCOMPARE(ranking->count(), 3);
+    QCOMPARE(names->count(), 2);
+    QVERIFY(chart->accessibleDescription().contains(QStringLiteral("已定位 4 / 7 人 · 未知或未公开 2 · 其他或未识别 1")));
 }
 
 void StatisticsRepositoryTest::workChartFollowsWorkTagQuery_data()

@@ -39,7 +39,7 @@ public:
     void filterByTag(qint64 tagId);
     void resetWorkFilters(std::optional<WorkSortOrder> order = std::nullopt);
     [[nodiscard]] bool containsWork(qint64 workId);
-    bool showWork(qint64 workId);
+    bool showWork(qint64 workId, bool expand = true);
     [[nodiscard]] qint64 currentWorkId() const;
     [[nodiscard]] qint64 focusedWorkId() const;
     [[nodiscard]] qint64 graphWorkId() const;

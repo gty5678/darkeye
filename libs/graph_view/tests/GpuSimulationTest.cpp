@@ -684,6 +684,69 @@ private slots:
         for (size_t i = 0; i < latest.size(); ++i) QVERIFY(std::abs(latest[i] - expected[i]) < 1e-5f);
     }
 
+    void seriesCentersDoNotIncreaseHoverDepth()
+    {
+        ForceViewRhiWidget view;
+        view.pauseSimulation();
+        view.setGraph(5, {0, 2, 1, 2, 1, 3, 0, 4}, {-60, 0, 60, 0, 0, 0, 60, 60, -60, 60},
+                      {"w1", "w2", "series:2", "a1", "a2"}, {}, {7, 7, 7, 7, 7}, {},
+                      {"series", "series", "cast", "cast"});
+
+        view.setNeighborDepth(1);
+        view.updateNeighborMaskForHover(0);
+        QCOMPARE(view.m_neighborMask, (std::vector<uint8_t>{0, 1, 1, 0, 1}));
+        view.setNeighborDepth(2);
+        view.updateNeighborMaskForHover(0);
+        QCOMPARE(view.m_neighborMask, (std::vector<uint8_t>{0, 1, 1, 1, 1}));
+
+        view.setNeighborDepth(1);
+        view.updateNeighborMaskForHover(3);
+        QCOMPARE(view.m_neighborMask, (std::vector<uint8_t>{0, 1, 0, 0, 0}));
+        view.setNeighborDepth(2);
+        view.updateNeighborMaskForHover(3);
+        QCOMPARE(view.m_neighborMask, (std::vector<uint8_t>{1, 1, 1, 0, 0}));
+    }
+
+    void typedRelationsSurviveRuntimeEdits()
+    {
+        ForceViewRhiWidget view;
+        view.setSimulationBackendMode("cpu");
+        view.setGraph(3, {0, 9, 1, 2, 2, 1, 1, 2}, {-50, 0, -30, 0, 30, 0},
+                      {"unused", "a", "b"}, {}, {7, 7, 7}, {},
+                      {"cast", "reference", "reference", "series"});
+        view.pauseSimulation();
+        const QStringList expected{"reference", "reference", "series"};
+        QCOMPARE(view.m_edgeTypes, expected);
+        QVERIFY(view.m_edgeOffsets[0] != -view.m_edgeOffsets[1]);
+
+        auto geometryFor = [&](int edge) {
+            std::vector<ForceViewRhiWidget::Vertex> vertices;
+            const auto &state = *view.m_physicsState;
+            const float shape = view.edgeShape(edge);
+            view.appendEdgeVertices(vertices, state.edges[2 * edge], state.edges[2 * edge + 1],
+                                    view.baseEdgeColor(shape), state.pos.data(),
+                                    shape, view.m_edgeOffsets[edge]);
+            return vertices;
+        };
+        QCOMPARE(geometryFor(0).size(), size_t(9));
+        QCOMPARE(geometryFor(1).size(), size_t(9));
+        const auto series = geometryFor(2);
+        QCOMPARE(series.size(), size_t(6));
+        QCOMPARE(series.front().shape, -1.0f);
+        view.setArrowEnabled(false);
+        QCOMPARE(geometryFor(0).size(), size_t(6));
+        QCOMPARE(geometryFor(1).size(), size_t(6));
+
+        view.remove_node_runtime("unused");
+        QCOMPARE(view.m_edgeTypes, expected);
+        const QVariantMap remove{{"op", "del_edge"}, {"u", "a"}, {"v", "b"},
+                                 {"attr", QVariantMap{{"type", "reference"}}}};
+        view.apply_diff_runtime({remove});
+        view.pauseSimulation();
+        QCOMPARE(view.m_edgeTypes, (QStringList{"reference", "series"}));
+        QCOMPARE(view.m_physicsState->edges, (std::vector<int>{1, 0, 0, 1}));
+    }
+
     void instancesMatchCpuRendering()
     {
         QWidget root;
@@ -696,8 +759,10 @@ private slots:
             view->setManyBodyStrength(0); view->setCenterStrength(0);
             view->setLinkStrength(0); view->setCollisionStrength(0);
             view->setTextThresholdFactor(100);
-            view->setGraph(3, {0, 1, 1, 2}, {-30, -10, 0, 20, 35, -5},
-                {"a", "b", "c"}, {"a", "b", "c"}, {4, 6, 5}, {Qt::red, Qt::green, Qt::blue});
+            view->setGraph(3, {0, 1, 1, 2, 2, 1, 1, 2}, {-30, -10, 0, 20, 35, -5},
+                {"a", "b", "c"}, {"a", "b", "c"}, {4, 6, 5}, {Qt::red, Qt::green, Qt::blue},
+                {"cast", "reference", "reference", "series"});
+            view->setCenterNode("b", Qt::cyan);
         }
         cpu->setSimulationBackendMode("cpu");
         gpu->setSimulationBackendMode("gpu");
@@ -748,17 +813,25 @@ private slots:
         }
         QVERIFY(yellow > 100);
         // CPU rendering is the visual reference, including overlap ordering,
-        // neighbor colors, hover enlargement, text, and the retained fade-out.
+        // neighbor colors, interaction rings, text, and the retained fade-out.
         cpu->m_hoverStep = gpu->m_hoverStep = 0;
         quint64 cachedRevision = 0;
         for (const float amount : {0.25f, 0.75f, 1.0f, 0.5f, 0.0f, 0.6f, 0.9f}) {
             for (auto* view : {cpu, gpu}) {
                 if (amount == 0.25f) {
-                    view->m_hoverIndex = 0;
-                    view->updateNeighborMaskForHover(0);
+                    const QPointF node = view->getNodePosition("a");
+                    const QPointF cursor((node.x() - view->m_panX) * view->m_zoom + view->m_viewportW * 0.5f,
+                                         (node.y() - view->m_panY) * view->m_zoom + view->m_viewportH * 0.5f);
+                    QSignalSpy clicked(view, &ForceViewRhiWidget::nodeLeftClicked);
+                    QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, cursor.toPoint());
+                    QCOMPARE(clicked.size(), 1);
+                    QCOMPARE(clicked.first().first().toString(), QStringLiteral("a"));
                 } else if (amount == 0.5f) {
-                    QEvent leave(QEvent::Leave);
-                    view->leaveEvent(&leave);
+                    const QPoint blank(1, 1);
+                    QMouseEvent move(QEvent::MouseMove, blank, view->mapToGlobal(blank),
+                                     Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+                    view->mouseMoveEvent(&move);
+                    QCOMPARE(view->m_hoverIndex, -1);
                 } else if (amount == 0.6f) {
                     view->m_hoverIndex = 2;
                     view->updateNeighborMaskForHover(2);
@@ -777,16 +850,23 @@ private slots:
                     difference += std::abs(int(hovered.constScanLine(y)[x]) - int(reference.constScanLine(y)[x]));
             difference /= hovered.width() * hovered.height() * 4;
             QVERIFY2(difference < 1.0, qPrintable(QString("Hover %1 CPU/GPU image difference %2").arg(amount).arg(difference)));
+            if (amount == 0.5f) {
+                // Only the graph's center marker remains, even while the edges are still fading.
+                QCOMPARE(std::count_if(cpu->m_frameVertices.begin(), cpu->m_frameVertices.end(),
+                                      [](const auto& vertex) { return vertex.shape > 2.0f; }), 6);
+                QCOMPARE(std::count_if(gpu->m_gpuDescriptions.begin(), gpu->m_gpuDescriptions.end(),
+                                      [](const auto& item) { return item.shape[2] > 2.0f; }), 1);
+            }
             if (amount == 0.25f) cachedRevision = gpu->m_gpuDescriptionRevision;
-            else if (amount == 0.75f || amount == 1.0f || amount == 0.5f)
+            else if (amount == 0.75f || amount == 1.0f)
                 QCOMPARE(gpu->m_gpuDescriptionRevision, cachedRevision);
-            else if (amount == 0.6f || amount == 0.9f) {
+            else if (amount == 0.5f || amount == 0.6f || amount == 0.9f) {
                 QVERIFY(gpu->m_gpuDescriptionRevision > cachedRevision);
                 cachedRevision = gpu->m_gpuDescriptionRevision;
             }
             if (amount == 0.75f) QVERIFY(hovered.save("gpu-hover-overlay.png"));
         }
-        // Hover palette changes require only uniforms, not new descriptions.
+        // Changing the hover palette refreshes the hover ring's color.
         const auto paletteRevision = gpu->m_gpuDescriptionRevision;
         for (auto* view : {cpu, gpu}) {
             view->setHoverColor(Qt::cyan); view->setDimColor(Qt::darkGray); view->setEdgeDimColor(Qt::gray);
@@ -800,7 +880,7 @@ private slots:
                 + std::abs(expectedColor.blue() - actualColor.blue());
         }
         QVERIFY(paletteError / (paletteActual.width() * paletteActual.height() * 3) < 1.0);
-        QCOMPARE(gpu->m_gpuDescriptionRevision, paletteRevision);
+        QVERIFY(gpu->m_gpuDescriptionRevision > paletteRevision);
         const auto beforePause = details.size();
         gpu->pauseSimulation();
         QTest::qWait(300);
@@ -860,9 +940,9 @@ private slots:
             item.color[0] = 0.2f; item.color[1] = 0.4f; item.color[2] = 0.6f; item.color[3] = 0.8f;
         }
         items[1].nodes[2] = items[3].nodes[2] = GpuGraphGeometry::Highlighted;
-        items[4].nodes[2] = GpuGraphGeometry::Highlighted | GpuGraphGeometry::Hovered;
+        items[4].nodes[2] = GpuGraphGeometry::FadeIn;
+        items[4].shape[2] = 2.8f;
         GpuGraphGeometry::HoverStyle style;
-        style.radiusScale = 1.1f;
         const float dim[] = {0.1f, 0.2f, 0.3f, 0.4f};
         const float edge[] = {0.05f, 0.1f, 0.15f, 0.2f};
         const float highlight[] = {1, 0, 0.5f, 1};
@@ -884,10 +964,15 @@ private slots:
             QCOMPARE(read.data.size(), qsizetype(5 * 48));
             float output[60]; std::memcpy(output, read.data.constData(), sizeof(output));
             for (int i = 0; i < 5; ++i) {
-                const float* target = i == 0 ? edge : i == 1 || i == 4 ? highlight : i == 2 ? dim : items[i].color;
-                for (int c = 0; c < 4; ++c)
-                    QVERIFY(std::abs(output[i * 12 + 8 + c] - (items[i].color[c] + (target[c] - items[i].color[c]) * amount)) < 1e-5f);
-                QVERIFY(std::abs(output[i * 12 + 4] - (i == 4 && amount > 0 ? 4.4f : 4.0f)) < 1e-5f);
+                const float* target = i == 0 ? edge : i == 1 ? highlight : i == 2 ? dim : items[i].color;
+                for (int c = 0; c < 4; ++c) {
+                    const float base = items[i].color[c];
+                    const float expected = i == 4 && c == 3
+                        ? base * amount
+                        : base + (target[c] - base) * amount;
+                    QVERIFY(std::abs(output[i * 12 + 8 + c] - expected) < 1e-5f);
+                }
+                QCOMPARE(output[i * 12 + 4], 4.0f);
             }
             // Same revision: mutated CPU source must not affect resident data.
             // The reference colors above stay unchanged for the later frames.

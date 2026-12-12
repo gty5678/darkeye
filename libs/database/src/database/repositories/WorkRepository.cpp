@@ -1003,7 +1003,7 @@ std::optional<qint64> WorkRepository::insertComplete(const Work &work,
         return std::nullopt;
     }
 
-    Transaction transaction(m_database);
+    Transaction transaction(m_database, Transaction::Mode::Savepoint);
     if (!transaction.isActive(errorMessage))
         return std::nullopt;
 
@@ -1318,6 +1318,28 @@ bool WorkRepository::permanentlyRemoveDeletedMany(const QList<qint64> &workIds,
     return true;
 }
 
+bool WorkRepository::updateCrawledCover(qint64 workId, const QString &serial,
+                                       const QString &filename, QString *errorMessage)
+{
+    QSqlQuery query(m_database);
+    query.prepare(QStringLiteral(
+        "UPDATE work SET image_url=? WHERE work_id=? AND serial_number=? AND IFNULL(is_deleted, 0)=0"));
+    query.addBindValue(filename);
+    query.addBindValue(workId);
+    query.addBindValue(serial.trimmed());
+    if (!query.exec())
+    {
+        if (errorMessage)
+            *errorMessage = query.lastError().text();
+        return false;
+    }
+    if (query.numRowsAffected() == 1)
+        return true;
+    if (errorMessage)
+        *errorMessage = QStringLiteral("下载封面期间作品已变更");
+    return false;
+}
+
 bool WorkRepository::updateCustomCover(const Work &expected, const QString &path, QString *errorMessage)
 {
     QSqlQuery query(m_database);
@@ -1586,7 +1608,7 @@ bool WorkRepository::updateComplete(const Work &work, const QList<qint64> &actre
         if (updatePrivate)
             QSqlQuery(m_database).exec(QStringLiteral("DETACH DATABASE work_rename_private"));
     });
-    Transaction transaction(m_database);
+    Transaction transaction(m_database, Transaction::Mode::Savepoint);
     if (!transaction.isActive(errorMessage))
         return false;
     if (rename || expectedFanart || expectedAlternateCover)

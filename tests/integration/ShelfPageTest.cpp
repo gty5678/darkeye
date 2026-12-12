@@ -662,7 +662,9 @@ void ShelfPageTest::nativeRenderingAndActions()
     QVERIFY(lighting.imageBasedLighting && lighting.ambientOcclusion && lighting.shadows && lighting.toneMapping);
     QCOMPARE(lighting.environmentRotation,155.0f);
     QCOMPARE(lighting.exposure,0.95f);
-    QCOMPARE(lighting.environmentIntensity,1.0f);
+    QCOMPARE(lighting.environmentIntensity,0.58f);
+    QCOMPARE(lighting.aoRadius,0.012f);
+    QCOMPARE(lighting.aoStrength,1.35f);
     QVERIFY(!lighting.keyLightCameraRelative);
     QVERIFY(lighting.keyLightDirection.x()<0 && lighting.keyLightDirection.y()>0 && lighting.keyLightDirection.z()>0);
     bool coverLoaded=false;
@@ -853,12 +855,6 @@ void ShelfPageTest::scrollPerformanceProbe()
 {
     const auto output=qEnvironmentVariable("DARKEYE_SHELF_PERF_OUTPUT");
     if(output.isEmpty()) QSKIP("Optional production-material shelf performance probe");
-    darkeye::DvdShelfView view({}, {}, {}, {});
-    auto *scene=view.findChild<darkeye::dvd_scene::DvdSceneWidget *>();
-    QVERIFY(scene);
-    auto *canvas=scene->renderWidget();
-    canvas->setAttribute(Qt::WA_TransparentForMouseEvents);
-    view.resize(1280,800);
     QTemporaryDir covers;
     const bool uniqueCovers=qEnvironmentVariableIsSet("DARKEYE_SHELF_PERF_UNIQUE_COVERS");
     if(uniqueCovers) {
@@ -875,23 +871,28 @@ void ShelfPageTest::scrollPerformanceProbe()
         if(uniqueCovers) work.imageUrl=covers.filePath(QStringLiteral("cover-%1.jpg").arg(i%96));
         works.append(work);
     }
-    view.setWorks(works);
-    view.show();
-    QTRY_VERIFY(canvas->statistics().submittedFrames > 0);
-    QTest::qWait(600);
-    const auto fullLighting=canvas->lighting();
-    const int fullSamples=canvas->sampleCount();
-    const auto fullSize=canvas->statistics().pixelSize;
     QJsonArray measurements;
     for(const auto &name:QStringList{"production","full","no-ibl","no-ao","no-shadows","single-sample","lower-resolution"}) {
-        if(name=="full") scene->setMotionRenderPixelBudget(0);
+        darkeye::DvdShelfView view({}, {}, {}, {});
+        auto *scene=view.findChild<darkeye::dvd_scene::DvdSceneWidget *>();
+        QVERIFY(scene);
+        auto *canvas=scene->renderWidget();
+        view.resize(1280,800);
+        view.setWorks(works);
+        view.show();
+        QTRY_VERIFY(canvas->statistics().submittedFrames > 0);
+        QTest::qWait(600);
+        const auto fullLighting=canvas->lighting();
+        const int fullSamples=canvas->sampleCount();
+        const auto fullSize=canvas->statistics().pixelSize;
+        if(name!="production") scene->setMotionRenderPixelBudget(0);
         auto lighting=fullLighting;
         lighting.imageBasedLighting=name!="no-ibl" && fullLighting.imageBasedLighting;
         lighting.ambientOcclusion=name!="no-ao" && fullLighting.ambientOcclusion;
         lighting.shadows=name!="no-shadows" && fullLighting.shadows;
         canvas->setLighting(lighting);
         canvas->setSampleCount(name=="single-sample"?1:fullSamples);
-        canvas->setFixedColorBufferSize(name=="lower-resolution"?fullSize*0.67:QSize());
+        if(name=="lower-resolution") canvas->setFixedColorBufferSize(fullSize*0.67);
         QVERIFY(view.openWork(400));
         QTRY_VERIFY(scene->isFullyExpanded());
         QElapsedTimer clock;
@@ -905,19 +906,14 @@ void ShelfPageTest::scrollPerformanceProbe()
         });
         QTimer driver;
         driver.setTimerType(Qt::PreciseTimer);
-        const QPoint center=canvas->rect().center();
-        const auto wheelDown=[&] {
-            QWheelEvent wheel(center,canvas->mapToGlobal(center),{},{0,-120},
-                Qt::NoButton,Qt::NoModifier,Qt::NoScrollPhase,false);
-            QApplication::sendEvent(canvas,&wheel);
-        };
+        const auto scroll=[scene] { scene->scrollShelf(2); };
         driver.setInterval(65);
-        connect(&driver,&QTimer::timeout,&view,wheelDown);
+        connect(&driver,&QTimer::timeout,&view,scroll);
         const auto firstFrame=canvas->statistics().submittedFrames;
         const auto firstUploads=canvas->statistics().textureUploads;
         const auto firstBytes=canvas->statistics().textureUploadBytes;
         const auto firstBindings=canvas->statistics().materialBindingBuilds;
-        clock.start(); wheelDown(); driver.start();
+        clock.start(); scroll(); driver.start();
         QTest::qWait(2200);
         driver.stop(); disconnect(connection);
         const double seconds=clock.nsecsElapsed()/1e9;
@@ -926,6 +922,10 @@ void ShelfPageTest::scrollPerformanceProbe()
             return values.isEmpty()?0:values[std::min(values.size()-1,qsizetype(values.size()*0.95))];
         };
         const auto s=canvas->statistics();
+        const auto details=QStringLiteral("%1: %2 frames, offset %3, target %4, surface %5x%6")
+            .arg(name).arg(s.submittedFrames-firstFrame).arg(scene->shelfOffset())
+            .arg(scene->shelfTargetOffset()).arg(s.pixelSize.width()).arg(s.pixelSize.height());
+        QVERIFY2(!intervals.isEmpty(),qPrintable(details));
         measurements.append(QJsonObject{{"variant",name},{"submissionFps",(s.submittedFrames-firstFrame)/seconds},
             {"p95CpuMs",percentile(cpu)},{"p95FrameIntervalMs",percentile(intervals)},
             {"drawCalls",s.drawCalls},{"visiblePrimitives",s.visibleItems},{"transmissionPasses",s.transmissionPasses},
@@ -1009,6 +1009,12 @@ void ShelfPageTest::filtersByPrivateScope()
     page.findChild<darkeye::WorkTagSelector *>()->clearSelection();
     scope->setCurrentText(QStringLiteral("收藏库范围"));
     QTRY_COMPARE(count->text(), QStringLiteral("过滤总数:1"));
+    auto *scene = page.findChild<darkeye::dvd_scene::DvdSceneWidget *>();
+    QVERIFY(scene);
+    QVERIFY(page.showWork(*id, false));
+    QTRY_COMPARE(scene->state(), darkeye::dvd_scene::DvdInteractionController::State::Focused);
+    QCOMPARE(page.focusedWorkId(), *id);
+    QCOMPARE(page.expandedWorkId(), 0);
     QVERIFY(page.showWork(*id));
     QTRY_COMPARE(page.expandedWorkId(), *id);
     QVERIFY(privateRepository.addFavoriteWork(*secondId, work.serialNumber, &error));
@@ -1270,9 +1276,11 @@ void ShelfPageTest::tagFiltersCurrentShelfAndNavigationFollowsHistory()
     QVERIFY(next->geometry().center().x() > box.right());
     QVERIFY(previous->isEnabled());
     QVERIFY(!next->isEnabled());
-    QTest::mouseClick(next, Qt::LeftButton);
+    auto *canvas = scene->renderWidget();
+    canvas->setFocus();
+    QTest::keyClick(canvas, Qt::Key_Down);
     QCOMPARE(page.expandedWorkId(), *second);
-    QTest::mouseClick(previous, Qt::LeftButton);
+    QTest::keyClick(canvas, Qt::Key_Up);
     QTRY_COMPARE(page.expandedWorkId(), *first);
     QTRY_VERIFY(info->isVisible());
     QVERIFY(previous->isEnabled() && next->isEnabled());
@@ -1281,10 +1289,10 @@ void ShelfPageTest::tagFiltersCurrentShelfAndNavigationFollowsHistory()
     QTRY_VERIFY(info->isVisible());
     QVERIFY(!previous->isEnabled());
     QVERIFY(next->isEnabled());
-    QTest::mouseClick(previous, Qt::LeftButton);
+    QTest::keyClick(canvas, Qt::Key_Up);
     QCOMPARE(page.expandedWorkId(), *excluded);
     QCOMPARE(page.filteredWorkIds(), matching);
-    QTest::mouseClick(next, Qt::LeftButton);
+    QTest::keyClick(canvas, Qt::Key_Down);
     QTRY_COMPARE(page.expandedWorkId(), *first);
     QTRY_VERIFY(info->isVisible());
     QTest::mouseClick(next, Qt::LeftButton);

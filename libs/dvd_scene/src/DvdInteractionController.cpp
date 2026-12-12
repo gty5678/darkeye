@@ -5,6 +5,20 @@
 
 namespace darkeye::dvd_scene {
 using namespace render3d;
+
+namespace {
+// Animator times are measured in seconds.
+constexpr double hoverOutDuration=0.15;
+constexpr double hoverInDuration=0.15;
+constexpr double pullOutDuration=0.17;
+constexpr double focusDuration=0.27;
+constexpr double openDuration=0.45;
+constexpr double closeDuration=0.35;
+constexpr double alignmentDuration=0.23;
+constexpr double insertDuration=0.17;
+constexpr float hoverDistance=0.015f;
+}
+
 DvdInteractionController::DvdInteractionController(Scene &scene,std::map<QString,DvdCaseInstance> &cases,
                                                    SoundPlayer playSound)
     :m_scene(scene),m_cases(cases),m_playSound(std::move(playSound)) {}
@@ -15,7 +29,8 @@ Transform DvdInteractionController::focusTransform(const Camera &camera) const
     Transform result;
     result.rotation=cameraRotation*QQuaternion::fromAxisAndAngle(0,1,0,-90);
     const QVector3D pivot(-0.006707f,0,-0.000293f);
-    const auto anchor=camera.position()+cameraRotation.rotatedVector({m_focusHorizontalOffset,-0.095f,-m_focusDistance});
+    const auto anchor=camera.position()+cameraRotation.rotatedVector(
+        {m_focusHorizontalOffset,focusVerticalOffset,-m_focusDistance});
     result.translation=anchor-result.rotation.rotatedVector(pivot);
     return result;
 }
@@ -26,8 +41,8 @@ bool DvdInteractionController::select(const QString &id,const Camera &,double no
     if(it==m_cases.end()) return false;
     if(id==m_selected && m_state!=State::Returning) return true;
     if(const auto previous=m_cases.find(m_selected);previous!=m_cases.end()) {
-        close(previous->second,now);
-        m_animator.animateTo(m_scene,previous->second.root,previous->second.home,now,0.5);
+        close(previous->second,now,closeDuration);
+        m_animator.animateTo(m_scene,previous->second.root,previous->second.home,now,alignmentDuration+insertDuration);
     }
     if(m_hovered!=id) hover({},now);
     m_selected=id;
@@ -38,7 +53,7 @@ bool DvdInteractionController::select(const QString &id,const Camera &,double no
     it->second.hoverAnimating=false;
     auto pulled=it->second.home;
     pulled.translation.setZ(pulled.translation.z()+0.14f);
-    m_animator.animateTo(m_scene,it->second.root,pulled,now,0.18);
+    m_animator.animateTo(m_scene,it->second.root,pulled,now,pullOutDuration);
     m_pullingOut=true;
     m_state=State::Focusing;
     if(m_playSound) m_playSound(Sound::Pull);
@@ -104,8 +119,8 @@ void DvdInteractionController::beginReturn(DvdCaseInstance &instance,double now)
 {
     auto aligned=instance.home;
     aligned.translation.setZ(aligned.translation.z()+0.14f);
-    m_animator.animateTo(m_scene,instance.root,aligned,now,0.32);
-    m_alignmentDeadline=now+0.32;
+    m_animator.animateTo(m_scene,instance.root,aligned,now,alignmentDuration);
+    m_alignmentDeadline=now+alignmentDuration;
     m_waitingForClose=false;
     m_inserting=false;
 }
@@ -123,7 +138,7 @@ void DvdInteractionController::returnToShelf(double now,float closeSpeed)
     m_inserting=false;
     if(closing) {
         const float speed=std::isfinite(closeSpeed)?std::clamp(closeSpeed,0.1f,10.0f):1.0f;
-        const double duration=0.5/speed;
+        const double duration=closeDuration/speed;
         close(it->second,now,duration);
         m_closeDeadline=now+duration;
         m_waitingForClose=true;
@@ -140,12 +155,12 @@ void DvdInteractionController::toggleOpen(double now)
     if(it==m_cases.end() || m_state!=State::Focused) return;
     auto &instance=it->second;
     if(instance.expanded) {
-        close(instance,now,0.5);
+        close(instance,now,closeDuration);
     } else {
         instance.expanded=true;
         instance.backFolded=false;
         if(instance.disc) m_scene.setVisible(instance.disc,true);
-        animateHinges(instance,now,0.5,Sound::Open);
+        animateHinges(instance,now,openDuration,Sound::Open);
     }
 }
 
@@ -156,14 +171,14 @@ void DvdInteractionController::closeToBack(double now)
     auto &instance=it->second;
     instance.expanded=false;
     instance.backFolded=true;
-    animateHinges(instance,now,0.5,Sound::Close);
+    animateHinges(instance,now,closeDuration,Sound::Close);
 }
 
 Transform DvdInteractionController::shelfPose(const DvdCaseInstance &instance) const
 {
     auto pose=instance.home;
     if(instance.stableId==m_hovered && instance.stableId!=m_selected)
-        pose.translation.setZ(pose.translation.z()+0.03f);
+        pose.translation.setZ(pose.translation.z()+hoverDistance);
     return pose;
 }
 
@@ -199,18 +214,20 @@ void DvdInteractionController::setDiscHasLocalVideo(DvdCaseInstance &instance,bo
     m_animator.animateTo(m_scene,instance.disc,pose,now,0.38);
 }
 
-void DvdInteractionController::hover(const QString &id,double now)
+void DvdInteractionController::hover(const QString &id,double now,bool playFeedback)
 {
     if(id==m_hovered) return;
     if(auto previous=m_cases.find(m_hovered);previous!=m_cases.end() && previous->first!=m_selected) {
         previous->second.hoverAnimating=true;
-        if(m_animator.animateTo(m_scene,previous->second.root,previous->second.home,now,0.2) && m_playSound)
+        if(m_animator.animateTo(m_scene,previous->second.root,previous->second.home,now,hoverInDuration)
+            && playFeedback && m_playSound)
             m_playSound(Sound::HoverIn);
     }
     m_hovered=id;
     if(auto current=m_cases.find(id);current!=m_cases.end() && current->first!=m_selected) {
         current->second.hoverAnimating=true;
-        if(m_animator.animateTo(m_scene,current->second.root,shelfPose(current->second),now,0.2) && m_playSound)
+        if(m_animator.animateTo(m_scene,current->second.root,shelfPose(current->second),now,hoverOutDuration)
+            && playFeedback && m_playSound)
             m_playSound(Sound::HoverOut);
     }
 }
@@ -228,8 +245,10 @@ std::vector<NodeId> DvdInteractionController::advanceAnimations(double now)
 
 void DvdInteractionController::advance(const Camera &camera,double now)
 {
-    auto finished=advanceAnimations(now);
     const auto it=m_cases.find(m_selected);
+    if(m_state==State::Focusing && !m_pullingOut && it!=m_cases.end())
+        m_animator.setTarget(it->second.root,focusTransform(camera));
+    auto finished=advanceAnimations(now);
     if(m_waitingForClose && it!=m_cases.end() && now>=m_closeDeadline) {
         beginReturn(it->second,m_closeDeadline);
         const auto returned=advanceAnimations(now);
@@ -239,7 +258,7 @@ void DvdInteractionController::advance(const Camera &camera,double now)
         && it!=m_cases.end() && now>=m_alignmentDeadline) {
         // Finish rotation/alignment outside the shelf, then slide straight in.
         m_inserting=true;
-        m_animator.animateTo(m_scene,it->second.root,it->second.home,m_alignmentDeadline,0.18);
+        m_animator.animateTo(m_scene,it->second.root,it->second.home,m_alignmentDeadline,insertDuration);
         if(m_playSound) m_playSound(Sound::Insert);
         const auto inserted=advanceAnimations(now);
         finished.insert(finished.end(),inserted.begin(),inserted.end());
@@ -250,7 +269,7 @@ void DvdInteractionController::advance(const Camera &camera,double now)
             m_state=State::Idle;
         } else if(m_state==State::Focusing && m_pullingOut) {
             m_pullingOut=false;
-            m_animator.animateTo(m_scene,it->second.root,focusTransform(camera),now,0.32);
+            m_animator.animateTo(m_scene,it->second.root,focusTransform(camera),now,focusDuration);
         } else if(m_state==State::Focusing) {
             m_state=State::Focused;
         }

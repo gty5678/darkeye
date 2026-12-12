@@ -15,13 +15,20 @@
 #include <QApplication>
 #include <QAction>
 #include <QContextMenuEvent>
+#include <QDialog>
+#include <QLineEdit>
+#include <QNativeGestureEvent>
+#include <QWheelEvent>
+#include <QtWidgets/QRhiWidget>
 #include <QImage>
 #include <QLabel>
+#include <QLineF>
 #include <QMainWindow>
 #include <QMenu>
 #include <QPushButton>
 #include <QScrollBar>
 #include <QSignalSpy>
+#include <QSlider>
 #include <QSqlDatabase>
 #include <QSqlError>
 #include <QSqlQuery>
@@ -30,6 +37,8 @@
 #include <QVBoxLayout>
 #include <QtTest>
 
+#include <cmath>
+
 class GraphPageRenderingTest final : public QObject
 {
     Q_OBJECT
@@ -37,13 +46,110 @@ class GraphPageRenderingTest final : public QObject
 private slots:
     void coveredRendererSubmitsFrame();
     void rendersWhenRendererExistsBeforeWindowShow();
+    void fitAllUsesNodeEdgesAndViewportInset();
+    void wheelAndPinchZoomAtCursor();
+    void picksNearestNodeWithMinimumScreenRadius();
     void loadsFirstGraphSnapshotAfterAnInitiallyEmptyView();
     void preparesLatestEgoGraphWhileHidden();
     void changingNodeColorsPreservesLayout();
+    void changingNeighborDepthsPreservesLayout();
     void hiddenManagerChangesPreserveLayout();
     void clickingWorkHidesPreviewBeforeNavigation();
     void settingsSectionsResizePanelImmediately();
 };
+
+void GraphPageRenderingTest::fitAllUsesNodeEdgesAndViewportInset()
+{
+    ForceViewRhiWidget view;
+    view.resize(800, 400);
+    view.setRadiusFactor(1.5f);
+    view.pauseSimulation();
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+
+    const QStringList nodes{QStringLiteral("small"), QStringLiteral("large")};
+    for (const bool horizontal : {true, false}) {
+        const QVector<float> positions = horizontal ? QVector<float>{-100, 0, 100, 0}
+                                                    : QVector<float>{0, -100, 0, 100};
+        view.setGraph(2, {}, positions, nodes, nodes, {4, 12});
+        view.fitViewToContent();
+
+        // The scaled radii make the bounds span -106 to 118 along the long axis.
+        const float viewport = horizontal ? view.width() : view.height();
+        const float center = horizontal ? view.getPanX() : view.getPanY();
+        const float centerAcross = horizontal ? view.getPanY() : view.getPanX();
+        QCOMPARE(center, 6.0f);
+        QCOMPARE(centerAcross, 0.0f);
+        QVERIFY(qAbs((viewport - 224.0f * view.getZoom()) * 0.5f - 16.0f) < 0.01f);
+    }
+    view.setGraph(1, {}, {42, 9}, {nodes.first()}, {nodes.first()}, {4});
+    view.fitViewToContent();
+    QCOMPARE(view.getZoom(), 4.0f);
+    QCOMPARE(QPointF(view.getPanX(), view.getPanY()), QPointF(42, 9));
+}
+
+void GraphPageRenderingTest::wheelAndPinchZoomAtCursor()
+{
+    ForceViewRhiWidget view;
+    view.resize(800, 400);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    auto *canvas = view.findChild<QRhiWidget *>();
+    QVERIFY(canvas);
+    view.setViewport(QPointF(30, 20), 1.0f);
+
+    const QPointF offset(80, 40);
+    const QPointF local = QPointF(canvas->width(), canvas->height()) / 2.0 + offset;
+    const QPointF global = canvas->mapToGlobal(local);
+    const auto sendWheel = [&](QPoint pixels, QPoint angle) {
+        QWheelEvent event(local, global, pixels, angle, Qt::NoButton, Qt::NoModifier,
+                          Qt::NoScrollPhase, false);
+        QApplication::sendEvent(canvas, &event);
+    };
+    sendWheel({30, 0}, {0, 120});
+    sendWheel({}, {});
+    QCOMPARE(view.getZoom(), 1.0f);
+    sendWheel({}, {0, 240});
+    QVERIFY(qAbs(view.getZoom() - 1.15 * 1.15) < 0.0001);
+    sendWheel({0, -30}, {0, -120});
+    QVERIFY(qAbs(view.getZoom() - std::pow(1.15, 1.5)) < 0.0001);
+
+    const float beforePinch = view.getZoom();
+    QNativeGestureEvent pinch(Qt::ZoomNativeGesture, QPointingDevice::primaryPointingDevice(),
+                              2, local, local, global, 0.2, {});
+    QApplication::sendEvent(canvas, &pinch);
+    QVERIFY(pinch.isAccepted());
+    QVERIFY(qAbs(view.getZoom() - beforePinch * 1.2) < 0.0001);
+    const QPointF anchor = QPointF(view.getPanX(), view.getPanY()) + offset / view.getZoom();
+    QVERIFY(QLineF(anchor, QPointF(30, 20) + offset).length() < 0.001);
+
+    view.setViewport({}, 0.05f);
+    sendWheel({}, {0, 120});
+    QVERIFY(qAbs(view.getZoom() - 0.0575) < 0.0001);
+}
+
+void GraphPageRenderingTest::picksNearestNodeWithMinimumScreenRadius()
+{
+    ForceViewRhiWidget view;
+    view.resize(800, 400);
+    view.pauseSimulation();
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+
+    const QStringList nodes{QStringLiteral("first"), QStringLiteral("second")};
+    view.setGraph(2, {}, {0, 0, 80, 0}, nodes, nodes, {3, 3});
+    view.setViewport({}, 0.05f);
+    const QPoint center(view.width() / 2, view.height() / 2);
+    QSignalSpy clicked(&view, &ForceViewRhiWidget::nodeLeftClicked);
+    QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, center + QPoint(1, 0));
+    QCOMPARE(clicked.size(), 1);
+    QCOMPARE(clicked.takeFirst().first().toString(), nodes[0]);
+    QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, center + QPoint(10, 0));
+    QCOMPARE(clicked.size(), 1);
+    QCOMPARE(clicked.takeFirst().first().toString(), nodes[1]);
+    QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, center + QPoint(12, 0));
+    QCOMPARE(clicked.size(), 0);
+}
 
 void GraphPageRenderingTest::settingsSectionsResizePanelImmediately()
 {
@@ -219,6 +325,98 @@ void GraphPageRenderingTest::changingNodeColorsPreservesLayout()
     }
 }
 
+void GraphPageRenderingTest::changingNeighborDepthsPreservesLayout()
+{
+    darkeye::ThemeService themes(*qApp);
+    darkeye::graph::GraphManager manager({}, {});
+    const QString center = QStringLiteral("a1");
+    const QString firstHop = QStringLiteral("w1");
+    const QString secondHop = QStringLiteral("a2");
+    const QString thirdHop = QStringLiteral("w2");
+    QVERIFY(manager.upsertRuntimeNode({center, center, QStringLiteral("actress")}));
+    QVERIFY(manager.upsertRuntimeNode({firstHop, firstHop, QStringLiteral("work")}));
+    QVERIFY(manager.upsertRuntimeNode({secondHop, secondHop, QStringLiteral("actress")}));
+    QVERIFY(manager.upsertRuntimeNode({thirdHop, thirdHop, QStringLiteral("work")}));
+    QVERIFY(manager.upsertRuntimeEdge({center, firstHop, QStringLiteral("cast")}));
+    QVERIFY(manager.upsertRuntimeEdge({firstHop, secondHop, QStringLiteral("cast")}));
+    QVERIFY(manager.upsertRuntimeEdge({secondHop, thirdHop, QStringLiteral("cast")}));
+
+    darkeye::graph_view::GraphViewWidget graph(manager);
+    graph.resize(480, 400);
+    graph.setEgoGraph(center, 1);
+    auto *view = graph.view();
+    view->setSimulationBackendMode(QStringLiteral("cpu"));
+    graph.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&graph));
+    const QStringList initialNodes{center, firstHop};
+    QTRY_COMPARE(view->getNodeIds(), initialNodes);
+
+    // Use a known layout far from the origin and leave its delayed fit pending.
+    view->setGraph(2, {0, 1}, {300.0f, 400.0f, 380.0f, 400.0f}, initialNodes,
+                   initialNodes, {7.0f, 7.0f}, {Qt::red, Qt::blue}, {QStringLiteral("cast")});
+    view->pauseSimulation();
+    const QPointF centerPosition = view->getNodePosition(center);
+    const QPointF firstHopPosition = view->getNodePosition(firstHop);
+    const float zoom = view->getZoom();
+    const float panX = view->getPanX();
+    const float panY = view->getPanY();
+    QSignalSpy started(view, &ForceViewRhiWidget::simulationStarted);
+    QSignalSpy cameraFit(view, &ForceViewRhiWidget::scaleChanged);
+
+    darkeye::ForceViewSettingsPanel panel(themes, graph, nullptr);
+    QSlider *hoverDepth = nullptr;
+    QSlider *graphDepth = nullptr;
+    for (auto *slider : panel.findChildren<QSlider *>()) {
+        const QString key = slider->property("graphSetting").toString();
+        if (key == QStringLiteral("NeighborDepth")) hoverDepth = slider;
+        if (key == QStringLiteral("GraphNeighborDepth")) graphDepth = slider;
+    }
+    QVERIFY(hoverDepth && graphDepth);
+    graphDepth->setValue(1);
+    hoverDepth->setValue(5);
+    QCOMPARE(view->getNodeIds(), initialNodes);
+
+    graphDepth->setValue(3);
+    QCOMPARE(view->getNodeIds().size(), 4);
+    QVERIFY(view->getNodeIds().contains(secondHop));
+    QVERIFY(view->getNodeIds().contains(thirdHop));
+    const QPointF secondHopPosition = view->getNodePosition(secondHop);
+    const QPointF thirdHopPosition = view->getNodePosition(thirdHop);
+    QVERIFY(QLineF(firstHopPosition, secondHopPosition).length() < 100);
+    QVERIFY(QLineF(secondHopPosition, thirdHopPosition).length() < 100);
+    QVERIFY(secondHopPosition != firstHopPosition);
+    QVERIFY(thirdHopPosition != secondHopPosition);
+    QTest::qWait(150);
+    QCOMPARE(view->getNodePosition(center), centerPosition);
+    QCOMPARE(view->getNodePosition(firstHop), firstHopPosition);
+
+    graphDepth->setValue(1);
+    QCOMPARE(view->getNodeIds(), initialNodes);
+    QCOMPARE(view->getNodePosition(center), centerPosition);
+    QCOMPARE(view->getNodePosition(firstHop), firstHopPosition);
+    QCOMPARE(started.count(), 0);
+    QVERIFY(view->isSimulationPaused());
+
+    view->resumeSimulation();
+    started.clear();
+    graphDepth->setValue(3);
+    QCOMPARE(started.count(), 1);
+    QVERIFY(!view->isSimulationPaused());
+    const QPointF addedPosition = view->getNodePosition(thirdHop);
+    QTRY_VERIFY(QLineF(addedPosition, view->getNodePosition(thirdHop)).length() > 1);
+
+    const QPointF positionBeforeShrink = view->getNodePosition(firstHop);
+    graphDepth->setValue(1);
+    QCOMPARE(view->getNodeIds(), initialNodes);
+    QCOMPARE(started.count(), 2);
+    QVERIFY(!view->isSimulationPaused());
+    QTRY_VERIFY(QLineF(positionBeforeShrink, view->getNodePosition(firstHop)).length() > 1);
+    QCOMPARE(view->getZoom(), zoom);
+    QCOMPARE(view->getPanX(), panX);
+    QCOMPARE(view->getPanY(), panY);
+    QCOMPARE(cameraFit.count(), 0);
+}
+
 void GraphPageRenderingTest::coveredRendererSubmitsFrame()
 {
     QWidget window;
@@ -264,6 +462,7 @@ void GraphPageRenderingTest::rendersWhenRendererExistsBeforeWindowShow()
             QStringLiteral("CREATE TABLE actress_name (actress_id INTEGER, cn TEXT, jp TEXT)"),
             QStringLiteral("CREATE TABLE work (work_id INTEGER PRIMARY KEY, serial_number TEXT, "
                            "notes TEXT, series_id INTEGER, is_deleted INTEGER)"),
+            QStringLiteral("CREATE TABLE series (series_id INTEGER PRIMARY KEY, cn_name TEXT, jp_name TEXT)"),
             QStringLiteral("CREATE TABLE work_actress_relation (work_id INTEGER, actress_id INTEGER)"),
             QStringLiteral("INSERT INTO actress VALUES (1)"),
             QCoreApplication::translate("Darkeye", "INSERT INTO actress_name VALUES (1, '演员一', '')"),
@@ -348,6 +547,126 @@ void GraphPageRenderingTest::rendersWhenRendererExistsBeforeWindowShow()
         QVERIFY(view->isPerformanceOverlayVisible());
         action->trigger();
         QVERIFY(!view->isPerformanceOverlayVisible());
+
+        const auto findAction = [](QMenu *popup, const char *text) -> QAction * {
+            for (auto *item : popup->actions()) {
+                if (item->text() == QCoreApplication::translate("Darkeye", text)) return item;
+            }
+            return nullptr;
+        };
+        const auto openCanvasMenu = [view] {
+            QContextMenuEvent event(QContextMenuEvent::Keyboard, {}, {});
+            QApplication::sendEvent(view, &event);
+        };
+
+        QVERIFY(manager.upsertRuntimeNode({QStringLiteral("w11"), QStringLiteral("PAGE-002"),
+                                           QStringLiteral("work")}));
+        QVERIFY(manager.upsertRuntimeEdge({QStringLiteral("a1"), QStringLiteral("w11"),
+                                          QStringLiteral("cast")}));
+        page->showFilteredWorks({10});
+        QTRY_COMPARE(view->getNodeIds().size(), 2);
+        openCanvasMenu();
+        auto *pause = findAction(menu, "暂停布局");
+        QVERIFY(pause && pause->isEnabled());
+        pause->trigger();
+        menu->hide();
+        QVERIFY(view->isSimulationPaused());
+
+        const QString actressId = QStringLiteral("a1");
+        const QPointF actressPosition = view->getNodePosition(actressId);
+        view->setViewport(actressPosition - QPointF(20, 0), 1.0f);
+        const QPointF initialCenter(view->getPanX(), view->getPanY());
+        const QPoint nodePoint(view->width() / 2 + 20, view->height() / 2);
+        const auto sendNodeContext = [view, nodePoint] {
+            QContextMenuEvent event(QContextMenuEvent::Mouse, nodePoint, view->mapToGlobal(nodePoint));
+            QApplication::sendEvent(view, &event);
+        };
+        // Simulate a platform that requests context menus before mouse release.
+        QTest::mousePress(view, Qt::RightButton, Qt::NoModifier, nodePoint);
+        sendNodeContext();
+        QVERIFY(!QApplication::activePopupWidget());
+        QTest::mouseRelease(view, Qt::RightButton, Qt::NoModifier, nodePoint);
+        auto *nodeMenu = view->findChild<QMenu *>(QStringLiteral("forceNodeContextMenu"));
+        QVERIFY(nodeMenu && nodeMenu->isVisible());
+        sendNodeContext();
+        QCOMPARE(QApplication::activePopupWidget(), nodeMenu);
+        QVERIFY(!menu->isVisible());
+
+        auto *center = findAction(nodeMenu, "以此为中心");
+        auto *pin = findAction(nodeMenu, "固定节点位置");
+        auto *expand = findAction(nodeMenu, "展开关联节点");
+        QVERIFY(center && pin && expand && expand->isEnabled());
+        QSignalSpy edit(page, &darkeye::ForceDirectPage::actressEditRequested);
+        auto *editAction = findAction(nodeMenu, "编辑信息");
+        QVERIFY(editAction && editAction->isEnabled());
+        editAction->trigger();
+        QCOMPARE(edit.size(), 1);
+        QCOMPARE(edit.first().first().toLongLong(), 1);
+        pin->trigger();
+        QVERIFY(view->isNodePinned(actressId));
+        center->trigger();
+        QCOMPARE(QPointF(view->getPanX(), view->getPanY()), actressPosition);
+        expand->trigger();
+        QVERIFY(view->getNodeIds().contains(QStringLiteral("w11")));
+        QVERIFY(view->isSimulationPaused());
+        nodeMenu->hide();
+
+        openCanvasMenu();
+        auto *back = findAction(menu, "返回上一个视图");
+        QVERIFY(back && back->isEnabled());
+        back->trigger();
+        QVERIFY(!view->getNodeIds().contains(QStringLiteral("w11")));
+        QVERIFY(view->isNodePinned(actressId));
+        back->trigger();
+        QCOMPARE(QPointF(view->getPanX(), view->getPanY()), initialCenter);
+        menu->hide();
+        auto *canvas = view->findChild<QRhiWidget *>();
+        QVERIFY(canvas);
+        canvas->setFocus();
+        QTRY_VERIFY(canvas->hasFocus());
+
+        QTimer::singleShot(0, page, [] {
+            if (auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget())) {
+                if (auto *query = dialog->findChild<QLineEdit *>()) {
+                    query->setText(QStringLiteral("page-001"));
+                    QTest::keyClick(query, Qt::Key_Return);
+                }
+                if (dialog->isVisible()) dialog->reject();
+            }
+        });
+        const auto findShortcut = QKeySequence::keyBindings(QKeySequence::Find).first()[0];
+        QTest::keyClick(canvas, findShortcut.key(), findShortcut.keyboardModifiers());
+        const QPointF workPosition = view->getNodePosition(QStringLiteral("w10"));
+        QTRY_COMPARE(QPointF(view->getPanX(), view->getPanY()), workPosition);
+
+        QTest::keyClick(canvas, Qt::Key_Home);
+        const QPointF fittedCenter(view->getPanX(), view->getPanY());
+        const float fittedZoom = view->getZoom();
+        view->fitViewToContent();
+        QCOMPARE(QPointF(view->getPanX(), view->getPanY()), fittedCenter);
+        QCOMPARE(view->getZoom(), fittedZoom);
+        QVERIFY(fittedCenter != workPosition);
+
+        openCanvasMenu();
+        auto *settings = findAction(menu, "图谱设置");
+        QVERIFY(settings);
+        settings->trigger();
+        QVERIFY(page->findChild<darkeye::ForceViewSettingsPanel *>()->isVisible());
+        auto *resume = findAction(menu, "继续布局");
+        QVERIFY(resume);
+        resume->trigger();
+        QVERIFY(!view->isSimulationPaused());
+        menu->hide();
+        QTest::qWait(100);
+        QCOMPARE(view->getNodePosition(actressId), actressPosition);
+
+        view->pauseSimulation();
+        page->setEgoGraph(actressId);
+        QTRY_COMPARE(view->centerNodeId(), actressId);
+        view->setViewport(view->getNodePosition(actressId) - QPointF(30, 0), 1.0f);
+        canvas->setFocus();
+        QTest::keyClick(canvas, Qt::Key_Home, Qt::ShiftModifier);
+        QTRY_COMPARE(QPointF(view->getPanX(), view->getPanY()), view->getNodePosition(actressId));
     }
     QSqlDatabase::removeDatabase(publicConnectionName);
     QSqlDatabase::removeDatabase(privateConnectionName);

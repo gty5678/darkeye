@@ -1,28 +1,41 @@
 #include "dvd_scene/DvdCaseFactory.h"
 #include "dvd_scene/DvdShelfController.h"
+#include <QCryptographicHash>
+#include <QtEndian>
 
 namespace darkeye::dvd_scene {
 using namespace render3d;
 DvdCaseFactory::DvdCaseFactory(std::shared_ptr<const ModelAsset> asset):m_asset(std::move(asset)) {}
 
-void DvdCaseFactory::updateSparkle(Scene &scene,const DvdCaseInstance &instance,double time) const
+void DvdCaseFactory::updateSparkle(Scene &scene,const DvdCaseInstance &instance) const
 {
     const float seed=float(qHash(instance.stableId)%65536);
     for(const auto id:instance.spineCoverPrimitives) {
         const auto *node=scene.node(id);
         if(!node || !node->material) continue;
-        if(!instance.hasLocalVideo && node->material->sparkle.z()==0) continue;
+        const auto sparkle=instance.hasLocalVideo?QVector4D(0,seed,1,0):QVector4D();
+        if(node->material->sparkle==sparkle) continue;
         auto material=std::make_shared<Material>(*node->material);
-        material->sparkle=instance.hasLocalVideo?QVector4D(float(time),seed,1,0):QVector4D();
+        material->sparkle=sparkle;
         scene.setMesh(id,node->mesh,std::move(material));
     }
 }
 
-Transform DvdCaseFactory::shelfTransform(int index)
+Transform DvdCaseFactory::shelfTransform(int index,const QString &stableId)
 {
     // Preserve the QML model pivot for both creation and later layout updates.
     Transform transform;
     transform.translation={index*DvdShelfController::spacing+0.006707f,0,0.000293f};
+    if(!stableId.isEmpty()) {
+        constexpr float maxDepthOffset=0.0015f;
+        constexpr float maxPitch=0.3f;
+        const auto hash=QCryptographicHash::hash(stableId.toUtf8(),QCryptographicHash::Sha256);
+        const float depth=qFromBigEndian<quint16>(hash.constData())/65535.0f;
+        const float pitch=qFromBigEndian<quint16>(hash.constData()+2)/65535.0f;
+        transform.translation.setZ(transform.translation.z()+depth*maxDepthOffset);
+        // Tilt along the shelf axis to keep the lateral gaps between cases.
+        transform.rotation=QQuaternion::fromAxisAndAngle(1,0,0,(2*pitch-1)*maxPitch);
+    }
     return transform;
 }
 
@@ -33,7 +46,7 @@ DvdCaseInstance DvdCaseFactory::create(Scene &scene,const DvdItemViewModel &item
     if (!m_asset) return result;
     result.stableId=item.stableId;
     result.hasLocalVideo=item.hasLocalVideo;
-    result.home=shelfTransform(index);
+    result.home=shelfTransform(index,item.stableId);
     result.root=scene.createNode(0,item.stableId);
     scene.setTransform(result.root,result.home);
     std::vector<NodeId> nodes;
@@ -66,11 +79,13 @@ DvdCaseInstance DvdCaseFactory::create(Scene &scene,const DvdItemViewModel &item
                 copy->baseColorTexture=cover;
                 material=copy;
                 result.coverPrimitives.push_back(part);
+                result.artworkBaseColors.emplace_back(part,copy->baseColor);
                 if(source.name=="spine") result.spineCoverPrimitives.push_back(part);
             }
             if(material && material->name=="disc-cover") {
                 auto copy=std::make_shared<Material>(*material);
                 copy->baseColorTexture=cover;
+                result.artworkBaseColors.emplace_back(part,copy->baseColor);
                 material=std::move(copy);
                 result.discCoverPrimitives.push_back(part);
             }
@@ -109,6 +124,20 @@ void DvdCaseFactory::setCover(Scene &scene,const DvdCaseInstance &instance,
         if(!node || !node->material || !node->mesh) continue;
         auto material=std::make_shared<Material>(*node->material);
         material->baseColorTexture=cover;
+        scene.setMesh(id,node->mesh,std::move(material));
+    }
+}
+
+void DvdCaseFactory::setArtworkDimmed(Scene &scene,DvdCaseInstance &instance,bool dimmed) const
+{
+    if(instance.artworkDimmed==dimmed) return;
+    instance.artworkDimmed=dimmed;
+    const float scale=dimmed?0.74f:1.0f;
+    for(const auto &[id,baseColor]:instance.artworkBaseColors) {
+        const auto *node=scene.node(id);
+        if(!node || !node->material) continue;
+        auto material=std::make_shared<Material>(*node->material);
+        material->baseColor={baseColor.toVector3D()*scale,baseColor.w()};
         scene.setMesh(id,node->mesh,std::move(material));
     }
 }

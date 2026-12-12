@@ -8,7 +8,9 @@ namespace darkeye {
 class Transaction final
 {
 public:
-    explicit Transaction(QSqlDatabase database);
+    enum class Mode { Deferred, Immediate, Savepoint };
+
+    explicit Transaction(QSqlDatabase database, Mode mode = Mode::Deferred);
     ~Transaction();
 
     Transaction(const Transaction &) = delete;
@@ -21,7 +23,11 @@ public:
     void rollback();
 
 private:
+    bool execute(const QString &sql);
+
     QSqlDatabase m_database;
+    Mode m_mode;
+    QString m_savepoint;
     bool m_active = false;
     QString m_errorString;
 };

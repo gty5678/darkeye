@@ -36,6 +36,7 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QCompleter>
+#include <QDateEdit>
 #include <QDialogButtonBox>
 #include <QAbstractItemView>
 #include <QDesktopServices>
@@ -123,6 +124,7 @@ private slots:
     void actressTimelineStacksSameDayWorksBelowAxis();
     void actressTimelineZoomKeepsPointerAnchor();
     void actressTimelineFollowsTheme();
+    void actressTimelineCanNavigateWorkDates();
 
 private:
     QUrl m_externalUrl;
@@ -1232,6 +1234,9 @@ void PersonPageTest::actressTimelineFitsAfterLayout()
     timeline.resize(760, 180);
     timeline.setWorks({start, end});
     timeline.show();
+    auto *fit = timeline.findChild<QPushButton *>(QStringLiteral("TimelineFitWorks"));
+    QVERIFY(fit);
+    fit->click();
     QTRY_VERIFY(qAbs(visibleX(start.id) - 32) <= 2);
     QTRY_VERIFY(qAbs(visibleX(end.id) - (scroll->viewport()->width() - 32)) <= 3);
 }
@@ -1272,6 +1277,86 @@ void PersonPageTest::actressTimelineStacksSameDayWorksBelowAxis()
     QCOMPARE(clicked.at(1).at(0).toLongLong(), second.id);
 }
 
+void PersonPageTest::actressTimelineCanNavigateWorkDates()
+{
+    darkeye::ActressWorkTimeline timeline;
+    timeline.resize(760, 210);
+    darkeye::PersonWorkSummary early;
+    early.id = 1;
+    early.releaseDate = QStringLiteral("1985-03-04");
+    auto recent = early;
+    recent.id = 2;
+    recent.releaseDate = QStringLiteral("2020-06-18");
+    auto unknown = early;
+    unknown.id = 3;
+    unknown.releaseDate.clear();
+    timeline.setWorks({early, recent, unknown});
+    timeline.show();
+
+    auto *scroll = timeline.findChild<QScrollArea *>();
+    auto *fit = timeline.findChild<QPushButton *>(QStringLiteral("TimelineFitWorks"));
+    auto *range = timeline.findChild<QPushButton *>(QStringLiteral("TimelineDateRange"));
+    auto *unknownDates = timeline.findChild<QPushButton *>(QStringLiteral("TimelineUnknownDates"));
+    QVERIFY(scroll && fit && range && unknownDates);
+    QTRY_VERIFY(scroll->horizontalScrollBar()->value() > 0);
+    const auto visible = [&](qint64 id) {
+        return scroll->viewport()->rect().contains(scroll->widget()->mapTo(
+            scroll->viewport(), timeline.markerCenter(id)));
+    };
+
+    fit->click();
+    QVERIFY(visible(early.id));
+    QVERIFY(visible(recent.id));
+
+    QTimer::singleShot(0, &timeline, [&] {
+        auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+        if (!dialog) return;
+        const auto dates = dialog->findChildren<QDateEdit *>();
+        auto *buttons = dialog->findChild<QDialogButtonBox *>();
+        if (dates.size() != 2 || !buttons) {
+            dialog->reject();
+            return;
+        }
+        dates.at(0)->setDate(QDate(2020, 6, 1));
+        dates.at(1)->setDate(QDate(2020, 6, 30));
+        buttons->button(QDialogButtonBox::Ok)->click();
+    });
+    range->click();
+    QVERIFY(visible(recent.id));
+    QVERIFY(!visible(early.id));
+    const double scale = timeline.pixelsPerDay();
+    const int recentX = timeline.markerCenter(recent.id).x() - scroll->horizontalScrollBar()->value();
+
+    early.releaseDate = QStringLiteral("1980-03-04");
+    timeline.setWorks({early, recent, unknown});
+    QApplication::processEvents();
+    QCOMPARE(timeline.pixelsPerDay(), scale);
+    QVERIFY(qAbs(timeline.markerCenter(recent.id).x() - scroll->horizontalScrollBar()->value() - recentX) <= 1);
+
+    auto *canvas = scroll->widget();
+    const QPoint cursor = timeline.markerCenter(recent.id);
+    QWheelEvent pan(cursor, canvas->mapToGlobal(cursor), QPoint(-45, 0), QPoint(-120, 0),
+                    Qt::NoButton, Qt::NoModifier, Qt::ScrollUpdate, false);
+    const int beforePan = scroll->horizontalScrollBar()->value();
+    QApplication::sendEvent(canvas, &pan);
+    QCOMPARE(scroll->horizontalScrollBar()->value(), beforePan + 45);
+    QCOMPARE(timeline.pixelsPerDay(), scale);
+
+    const QPoint blank = canvas->mapFrom(scroll->viewport(), QPoint(120, 100));
+    QSignalSpy clicked(&timeline, &darkeye::ActressWorkTimeline::workRequested);
+    QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, blank);
+    QTest::mouseMove(canvas, blank - QPoint(30, 0));
+    QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, blank - QPoint(30, 0));
+    QVERIFY(scroll->horizontalScrollBar()->value() > beforePan + 45);
+    QVERIFY(clicked.isEmpty());
+
+    unknownDates->click();
+    QVERIFY(visible(unknown.id));
+    timeline.setWorks({unknown});
+    QTRY_VERIFY(visible(unknown.id));
+    QVERIFY(!range->isVisible());
+}
+
 void PersonPageTest::actressTimelineZoomKeepsPointerAnchor()
 {
     darkeye::ActressWorkTimeline timeline;
@@ -1298,9 +1383,11 @@ void PersonPageTest::actressTimelineZoomKeepsPointerAnchor()
     QVERIFY(scroll);
     QVERIFY(canvas);
     QTRY_VERIFY(scroll->horizontalScrollBar()->value() > 0);
-    QCOMPARE(timeline.markerCount(), 3);
-    QVERIFY(timeline.markerCenter(earlier.id).isNull());
-    QVERIFY(timeline.markerCenter(later.id).isNull());
+    QCOMPARE(timeline.markerCount(), 5);
+    QVERIFY(!timeline.markerCenter(earlier.id).isNull());
+    QVERIFY(!timeline.markerCenter(later.id).isNull());
+    QVERIFY(timeline.markerCenter(earlier.id) != timeline.markerCenter(first.id));
+    QVERIFY(timeline.markerCenter(later.id) != timeline.markerCenter(last.id));
     QApplication::processEvents();
     const auto visibleX = [&] {
         return timeline.markerCenter(work.id).x() - scroll->horizontalScrollBar()->value();
@@ -1912,6 +1999,25 @@ void PersonPageTest::detailAndEditorCompletePersonRoundTrip()
                           QStringLiteral("胸围"), QStringLiteral("腰围"),
                           QStringLiteral("臀围")}));
     QCOMPARE(radarChart->values().size(), 5);
+
+    auto partialDetails = *sqlAligned;
+    partialDetails.waist.reset();
+    darkeye::PersonBodyMetrics shorterReference;
+    shorterReference.height = 150;
+    partialDetails.bodyReference.append(shorterReference);
+    darkeye::PersonInfoPanel partialPanel(themes);
+    partialPanel.setDetails(partialDetails);
+    auto *partialRadar = static_cast<darkeye::RadarChartWidget *>(
+        partialPanel.findChild<QWidget *>(QStringLiteral("DesignRadarChart")));
+    QVERIFY(partialRadar);
+    const auto partialValues = partialRadar->values();
+    QCOMPARE(partialValues.size(), 5);
+    QCOMPARE(partialValues.at(0), 0.5);
+    QVERIFY(qIsFinite(partialValues.at(1)));
+    QVERIFY(qIsFinite(partialValues.at(2)));
+    QVERIFY(qIsNaN(partialValues.at(3)));
+    QVERIFY(qIsFinite(partialValues.at(4)));
+
     QCOMPARE(workTable->item(0, 0)->text(), QStringLiteral("PERSON-001"));
     QTest::mouseClick(heart, Qt::LeftButton);
     darkeye::PrivateRepository privateData(privateConnection.database());

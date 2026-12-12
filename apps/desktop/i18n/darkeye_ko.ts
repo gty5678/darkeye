@@ -484,6 +484,22 @@
         <translation>파일 관리자에서 %1 보기(지원하지 않는 환경에서는 상위 폴더 열기)</translation>
     </message>
     <message>
+        <source>适合作品范围</source>
+        <translation>작품 범위 맞춤</translation>
+    </message>
+    <message>
+        <source>定位日期区间</source>
+        <translation>날짜 범위로 이동</translation>
+    </message>
+    <message>
+        <source>起始日期</source>
+        <translation>시작 날짜</translation>
+    </message>
+    <message>
+        <source>结束日期</source>
+        <translation>종료 날짜</translation>
+    </message>
+    <message>
         <source>日期未知</source>
         <translation>날짜 알 수 없음</translation>
     </message>
@@ -2340,8 +2356,8 @@
         <translation>연결선 너비</translation>
     </message>
     <message>
-        <source>邻居深度</source>
-        <translation>이웃 깊이</translation>
+        <source>悬浮邻居高亮深度</source>
+        <translation>마우스를 올렸을 때 강조할 이웃 깊이</translation>
     </message>
     <message>
         <source>图邻居深度</source>
@@ -4424,8 +4440,24 @@
         <translation>지도 데이터를 불러오지 못했습니다</translation>
     </message>
     <message>
-        <source>已定位 %1 / %2 人 · 未填写 %3 · 其他或未识别 %4</source>
-        <translation>지도에 표시 %1 / %2명 · 미기입 %3명 · 기타 또는 확인 불가 %4명</translation>
+        <source>已定位 %1 / %2 人 · 未知或未公开 %3 · 其他或未识别 %4</source>
+        <translation>지도에 표시 %1 / %2명 · 미상 또는 비공개 %3명 · 기타 또는 확인 불가 %4명</translation>
+    </message>
+    <message>
+        <source>复位地图视角</source>
+        <translation>지도 보기 초기화</translation>
+    </message>
+    <message>
+        <source>地区排名</source>
+        <translation>지역 순위</translation>
+    </message>
+    <message>
+        <source>地区详情</source>
+        <translation>지역 상세</translation>
+    </message>
+    <message>
+        <source>在地图或排名中选择地区</source>
+        <translation>지도 또는 순위에서 지역을 선택하세요</translation>
     </message>
     <message>
         <source>%1 · %2 人</source>
@@ -5002,6 +5034,78 @@
     <message>
         <source>CPU 顶点准备</source>
         <translation>CPU 정점 준비</translation>
+    </message>
+    <message>
+        <source>打开详情</source>
+        <translation>상세 정보 열기</translation>
+    </message>
+    <message>
+        <source>以此为中心</source>
+        <translation>이 노드를 화면 가운데로</translation>
+    </message>
+    <message>
+        <source>展开关联节点</source>
+        <translation>관련 노드 펼치기</translation>
+    </message>
+    <message>
+        <source>在 DVD 中浏览</source>
+        <translation>DVD 선반에서 보기</translation>
+    </message>
+    <message>
+        <source>固定节点位置</source>
+        <translation>노드 위치 고정</translation>
+    </message>
+    <message>
+        <source>取消固定节点位置</source>
+        <translation>노드 위치 고정 해제</translation>
+    </message>
+    <message>
+        <source>复制名称</source>
+        <translation>이름 복사</translation>
+    </message>
+    <message>
+        <source>编辑信息</source>
+        <translation>정보 편집</translation>
+    </message>
+    <message>
+        <source>系列 %1</source>
+        <translation>시리즈 %1</translation>
+    </message>
+    <message>
+        <source>搜索节点</source>
+        <translation>노드 검색</translation>
+    </message>
+    <message>
+        <source>返回中心节点</source>
+        <translation>중심 노드로 돌아가기</translation>
+    </message>
+    <message>
+        <source>输入名称或番号</source>
+        <translation>이름 또는 품번 입력</translation>
+    </message>
+    <message>
+        <source>适应全部节点</source>
+        <translation>모든 노드가 보이게 맞추기</translation>
+    </message>
+    <message>
+        <source>返回上一个视图</source>
+        <translation>이전 보기로 돌아가기</translation>
+    </message>
+    <message>
+        <source>暂停布局</source>
+        <translation>레이아웃 일시 정지</translation>
+    </message>
+    <message>
+        <source>继续布局</source>
+        <translation>레이아웃 계속</translation>
+    </message>
+    <message>
+        <source>重新布局</source>
+        <translation>레이아웃 다시 계산</translation>
+    </message>
+    <message>
+        <source>图谱设置</source>
+        <translation>그래프 설정</translation>
     </message>
     <message>
         <source>性能表</source>

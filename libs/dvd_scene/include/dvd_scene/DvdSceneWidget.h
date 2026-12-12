@@ -34,6 +34,8 @@ public:
     [[nodiscard]] std::optional<QPointF> selectedSpineCenter() const;
     [[nodiscard]] std::optional<QPointF> selectedInfoAnchor() const;
     void setDarkTheme(bool dark);
+    // Reserve logical pixels below the focused case for an overlay.
+    void setFocusBottomInset(int pixels);
     // Cap physical render pixels during movement. Zero uses native resolution throughout.
     void setMotionRenderPixelBudget(int maxPixels);
     // Limit the CPU cache of decoded covers. Live textures keep their source size.

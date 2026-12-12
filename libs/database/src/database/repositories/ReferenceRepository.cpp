@@ -514,7 +514,7 @@ std::optional<qint64> ReferenceRepository::createTag(const TagRecord &record, QS
 {
     if (!validateTag(record, errorMessage))
         return std::nullopt;
-    Transaction transaction(m_database);
+    Transaction transaction(m_database, Transaction::Mode::Savepoint);
     if (!transaction.isActive(errorMessage))
         return std::nullopt;
     QSqlQuery query(m_database);

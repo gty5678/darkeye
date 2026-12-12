@@ -2,6 +2,8 @@
 
 #include "Forces.h"
 #include "GpuSimulation.h"
+#include "graph/GraphStore.h"
+#include "graph/SeriesRelations.h"
 #include "ForcePerformanceOverlay.h"
 
 #include <QCoreApplication>
@@ -12,11 +14,15 @@
 #include <QFileInfo>
 #include <QContextMenuEvent>
 #include <QMenu>
+#include <QMetaMethod>
+#include <QNativeGestureEvent>
+#include <utility>
 #include <QSignalBlocker>
 #include <QMatrix4x4>
 #include <QMetaObject>
 #include <QPointer>
 #include <QResizeEvent>
+#include <QSet>
 #include <QThread>
 #include <QVBoxLayout>
 #include <QWheelEvent>
@@ -75,6 +81,14 @@ public:
     void detachOwner() { m_owner = nullptr; }
 
 protected:
+    bool event(QEvent* event) override
+    {
+        if (m_owner && event->type() == QEvent::NativeGesture && m_owner->event(event)) {
+            return true;
+        }
+        return QRhiWidget::event(event);
+    }
+
     void contextMenuEvent(QContextMenuEvent* event) override
     {
         if (m_owner) m_owner->contextMenuEvent(event);
@@ -175,6 +189,12 @@ ForceViewRhiWidget::ForceViewRhiWidget(QWidget* parent)
     m_gpuTimer.setInterval(kSimTickIntervalMs);
     connect(&m_gpuTimer, &QTimer::timeout, this, &ForceViewRhiWidget::tickGpuSimulation);
     m_gpuTimer.start();
+    m_locateAnimation.setDuration(300);
+    m_locateAnimation.setStartValue(0.0);
+    m_locateAnimation.setEndValue(1.0);
+    m_locateAnimation.setEasingCurve(QEasingCurve::OutCubic);
+    m_initialFitTimer.setSingleShot(true);
+    connect(&m_initialFitTimer, &QTimer::timeout, this, &ForceViewRhiWidget::fitInitialViewToContent);
 }
 
 ForceViewRhiWidget::~ForceViewRhiWidget()
@@ -230,6 +250,7 @@ void ForceViewRhiWidget::setupPerformanceOverlay()
     m_performanceAction->setCheckable(true);
     connect(m_performanceAction, &QAction::toggled, this, &ForceViewRhiWidget::setPerformanceOverlayVisible);
     positionPerformanceOverlay();
+    emit canvasContextMenuCreated(m_graphContextMenu);
 }
 
 void ForceViewRhiWidget::positionPerformanceOverlay()
@@ -259,18 +280,43 @@ void ForceViewRhiWidget::setPerformanceOverlayVisible(bool visible)
 
 void ForceViewRhiWidget::contextMenuEvent(QContextMenuEvent* event)
 {
-    // Windows sends this after release, when panning/dragging has already ended.
-    // Keep the gesture result until the next right press, including drags that
-    // return to their starting point. Accept to prevent parent menus appearing.
-    if (event->reason() == QContextMenuEvent::Mouse && m_rightGestureMoved) {
-        event->accept();
+    event->accept();
+    if (event->reason() == QContextMenuEvent::Keyboard) {
+        showContextMenu({}, mapToGlobal(QPoint(16, 16)));
+        return;
+    }
+    if (m_rightGestureMoved || m_mouseContextShown) return;
+    // Some platforms request the menu on press. Wait for release so a drag
+    // can still pan the canvas or move a node.
+    if (m_rightButtonHeld) {
+        m_mouseContextPending = true;
+        return;
+    }
+    QString nodeId;
+    if (m_rightPressNodeId) {
+        nodeId = *std::exchange(m_rightPressNodeId, std::nullopt);
+    } else {
+        float x, y;
+        const QPoint pos = mapFromGlobal(event->globalPos());
+        screenToScene(pos.x(), pos.y(), x, y);
+        const int index = pickNodeAt(x, y);
+        if (index >= 0) nodeId = m_ids.value(index);
+    }
+    showContextMenu(nodeId, event->globalPos());
+}
+
+void ForceViewRhiWidget::showContextMenu(const QString& nodeId, const QPoint& globalPos)
+{
+    if (!nodeId.isEmpty() && m_ids.contains(nodeId)
+        && isSignalConnected(QMetaMethod::fromSignal(&ForceViewRhiWidget::nodeContextMenuRequested))) {
+        emit nodeHoveredWithInfo(QString(), 0.0f, 0.0f, 0.0f, m_zoom, false);
+        emit nodeContextMenuRequested(nodeId, globalPos);
         return;
     }
     enablePerformanceDiagnostics();
     const QSignalBlocker block(m_performanceAction);
     m_performanceAction->setChecked(isPerformanceOverlayVisible());
-    m_graphContextMenu->popup(event->reason() == QContextMenuEvent::Keyboard ? mapToGlobal(QPoint(16, 16)) : event->globalPos());
-    event->accept();
+    m_graphContextMenu->popup(globalPos);
 }
 
 QString ForceViewRhiWidget::detectDefaultFontPath()
@@ -710,6 +756,7 @@ void ForceViewRhiWidget::renderRhi(QRhiCommandBuffer* cb)
     transform[16] = std::max(0.5f, 0.5f * m_sideWidth);
     transform[17] = m_arrowScale;
     transform[18] = m_arrowEnabled ? 1.0f : 0.0f;
+    transform[19] = m_zoom;
     updates->updateDynamicBuffer(m_uniformBuffer.get(), 0, 80, transform);
 
     const quint32 vertexBytes = static_cast<quint32>(m_frameVertices.size() * sizeof(Vertex));
@@ -866,18 +913,24 @@ void ForceViewRhiWidget::setGraph(int nNodes,
                                   const QStringList& id,
                                   const QStringList& labels,
                                   const QVector<float>& radii,
-                                  const QVector<QColor>& nodeColors)
+                                  const QVector<QColor>& nodeColors,
+                                  const QStringList& edgeTypes)
 {
     if (QThread::currentThread() != thread()) {
-        QMetaObject::invokeMethod(this, [this, nNodes, edges, pos, id, labels, radii, nodeColors]() {
-            setGraph(nNodes, edges, pos, id, labels, radii, nodeColors);
+        QMetaObject::invokeMethod(this, [this, nNodes, edges, pos, id, labels, radii, nodeColors, edgeTypes]() {
+            setGraph(nNodes, edges, pos, id, labels, radii, nodeColors, edgeTypes);
         }, Qt::QueuedConnection);
         return;
     }
 
     stopSimThread();
+    clearLocatedNode();
+    m_lastWheelZoom = -1.0;
+    m_initialFitTimer.stop();
     m_gpuSimulation.reset();
     m_retainedLabels.clear();
+    m_edgeTypes.clear();
+    m_edgeOffsets.clear();
     if (nNodes <= 0) {
         m_physicsState.reset();
         m_simulation.reset();
@@ -907,6 +960,14 @@ void ForceViewRhiWidget::setGraph(int nNodes,
     m_physicsState = std::make_unique<PhysicsState>();
     std::vector<int> edgeVec(edges.begin(), edges.end());
     m_physicsState->init(nNodes, edgeVec);
+    m_edgeTypes.reserve(m_physicsState->edgeCount());
+    for (qsizetype offset = 0; offset + 1 < edges.size(); offset += 2) {
+        const int source = edges[offset];
+        const int target = edges[offset + 1];
+        if (source >= 0 && source < nNodes && target >= 0 && target < nNodes && source != target) {
+            m_edgeTypes.append(edgeTypes.value(offset / 2));
+        }
+    }
 
     bool useInputPos = pos.size() >= 2 * nNodes;
     if (useInputPos) {
@@ -994,13 +1055,16 @@ void ForceViewRhiWidget::setGraph(int nNodes,
     m_allowWarmup.store(true, std::memory_order_release);
     m_initialGpuLayout = true;
     rebuildSimulation();
-    m_simulation->start();
+    if (!m_simulationPaused) {
+        m_simulation->start();
+    } else {
+        m_allowWarmup.store(false, std::memory_order_release);
+        m_initialGpuLayout = false;
+    }
     applySimulationBackendPreference();
-    emit simulationStarted();
+    if (!m_simulationPaused) emit simulationStarted();
 
-    QTimer::singleShot(kFitViewDelayMs, this, [this]() {
-        fitInitialViewToContent();
-    });
+    m_initialFitTimer.start(kFitViewDelayMs);
 }
 
 void ForceViewRhiWidget::rebuildSimulation()
@@ -1172,8 +1236,7 @@ void ForceViewRhiWidget::tickGpuSimulation()
     if (m_activeSimulationBackend != QStringLiteral("gpu") || !m_rhi
         || !m_physicsState || !m_simulation || m_rhi->isRecordingFrame())
         return;
-    const bool dragging = std::any_of(m_physicsState->dragging.begin(), m_physicsState->dragging.end(),
-                                      [](uint8_t d) { return d != 0; });
+    const bool dragging = m_physicsState->hasPointerDrag();
     if (!m_simulation->isActive()) m_initialGpuLayout = false;
     const bool initialLayout = m_initialGpuLayout;
     const int interval = GpuSimulationSchedule::timerInterval(dragging, initialLayout);
@@ -1269,8 +1332,7 @@ void ForceViewRhiWidget::advanceGpuSimulation(QRhiCommandBuffer* cb)
     // motion feedback and a submit-to-completion sample on every backend,
     // including Metal where native stage timestamps are not available.
     if (m_gpuSimulation->hasPendingStep() || !m_simulation->prepareGpuTick()) return;
-    const bool dragging = std::any_of(m_physicsState->dragging.begin(), m_physicsState->dragging.end(),
-                                      [](uint8_t d) { return d != 0; });
+    const bool dragging = m_physicsState->hasPointerDrag();
     GpuSimulation::Parameters parameters;
     parameters.manyBody = m_manyBodyStrength;
     parameters.center = m_centerStrength;
@@ -1313,6 +1375,7 @@ void ForceViewRhiWidget::requestCanvasUpdate()
 
 void ForceViewRhiWidget::pauseSimulation()
 {
+    m_simulationPaused = true;
     m_initialGpuLayout = false;
     m_allowWarmup.store(false, std::memory_order_release);
     m_gpuTimer.setInterval(kSimTickIntervalMs);
@@ -1330,12 +1393,14 @@ void ForceViewRhiWidget::pauseSimulation()
 
 void ForceViewRhiWidget::resumeSimulation()
 {
+    m_simulationPaused = false;
     m_initialGpuLayout = false;
     bool active = false;
     {
         std::lock_guard<std::mutex> lock(m_simMutex);
         if (m_simulation) {
             m_simulation->resume();
+            if (!m_simulation->isActive()) m_simulation->restart();
             active = m_simulation->isActive();
         }
     }
@@ -1349,12 +1414,17 @@ void ForceViewRhiWidget::resumeSimulation()
 
 void ForceViewRhiWidget::restartSimulation()
 {
+    m_simulationPaused = false;
     m_gpuSimulation.reset();
     reheatSimulation();
 }
 
 void ForceViewRhiWidget::reheatSimulation()
 {
+    if (m_simulationPaused) {
+        requestCanvasUpdate();
+        return;
+    }
     // Parameter edits keep resident positions, velocities, and any pending
     // readback. The next batch reads the updated force parameters.
     m_initialGpuLayout = false;
@@ -1537,6 +1607,17 @@ void ForceViewRhiWidget::setNodeColors(const QVector<QColor>& colors)
     update();
 }
 
+void ForceViewRhiWidget::setCenterNode(const QString& id, const QColor& color)
+{
+    if (m_centerNodeId == id && m_centerRingColor == color) {
+        return;
+    }
+    m_centerNodeId = id;
+    m_centerRingColor = color;
+    m_gpuDescriptionsDirty = true;
+    update();
+}
+
 void ForceViewRhiWidget::setArrowScale(float f)
 {
     m_arrowScale = std::max(0.2f, std::min(f, 5.0f));
@@ -1579,7 +1660,7 @@ void ForceViewRhiWidget::setBaseColor(const QColor& c) { m_baseColor = c; m_gpuD
 QColor ForceViewRhiWidget::baseColor() const { return m_baseColor; }
 void ForceViewRhiWidget::setDimColor(const QColor& c) { m_dimColor = c; update(); }
 QColor ForceViewRhiWidget::dimColor() const { return m_dimColor; }
-void ForceViewRhiWidget::setHoverColor(const QColor& c) { m_hoverColor = c; update(); }
+void ForceViewRhiWidget::setHoverColor(const QColor& c) { m_hoverColor = c; m_gpuDescriptionsDirty = true; update(); }
 QColor ForceViewRhiWidget::hoverColor() const { return m_hoverColor; }
 void ForceViewRhiWidget::setTextColor(const QColor& c) { m_textColor = c; update(); }
 QColor ForceViewRhiWidget::textColor() const { return m_textColor; }
@@ -1640,7 +1721,7 @@ QPointF ForceViewRhiWidget::getNodePosition(const QString& nodeId) const
     return {};
 }
 
-QRectF ForceViewRhiWidget::getContentRect() const
+QRectF ForceViewRhiWidget::nodeBounds(bool includeCenterRing) const
 {
     if (!m_physicsState || m_physicsState->nNodes <= 0) {
         return {};
@@ -1652,8 +1733,10 @@ QRectF ForceViewRhiWidget::getContentRect() const
         return {};
     }
     const float* pos = snapshot.data();
-    auto radiusAt = [this](int i) {
-        return (i >= 0 && i < m_showRadii.size()) ? m_showRadii[i] : kDefaultNodeRadius;
+    auto radiusAt = [this, includeCenterRing](int i) {
+        const float radius = (i < m_showRadii.size()) ? m_showRadii[i] : kDefaultNodeRadius;
+        return includeCenterRing && !m_centerNodeId.isEmpty() && m_ids.value(i) == m_centerNodeId
+            ? radius * kNodeRingScale : radius;
     };
 
     float r0 = radiusAt(0);
@@ -1670,11 +1753,16 @@ QRectF ForceViewRhiWidget::getContentRect() const
         minY = std::min(minY, y - r);
         maxY = std::max(maxY, y + r);
     }
-    const float w = maxX - minX;
-    const float h = maxY - minY;
-    const float mx = std::max(w * kContentPaddingRatio, kContentPaddingAbs);
-    const float my = std::max(h * kContentPaddingRatio, kContentPaddingAbs);
-    return QRectF(minX - mx, minY - my, w + 2 * mx, h + 2 * my);
+    return QRectF(QPointF(minX, minY), QPointF(maxX, maxY));
+}
+
+QRectF ForceViewRhiWidget::getContentRect() const
+{
+    const QRectF bounds = nodeBounds(/*includeCenterRing=*/false);
+    if (bounds.isEmpty()) return {};
+    const qreal mx = std::max(bounds.width() * kContentPaddingRatio, qreal(kContentPaddingAbs));
+    const qreal my = std::max(bounds.height() * kContentPaddingRatio, qreal(kContentPaddingAbs));
+    return bounds.adjusted(-mx, -my, mx, my);
 }
 
 void ForceViewRhiWidget::fitViewToContent(FitViewMode mode)
@@ -1682,10 +1770,26 @@ void ForceViewRhiWidget::fitViewToContent(FitViewMode mode)
     if (!m_physicsState || m_physicsState->nNodes <= 0) {
         return;
     }
-    const QRectF r = getContentRect();
-    if (r.isEmpty() || m_viewportW <= 0 || m_viewportH <= 0) {
+    if (m_viewportW <= 0 || m_viewportH <= 0) return;
+    if (mode == FitViewMode::Standard) {
+        const QRectF bounds = nodeBounds(/*includeCenterRing=*/true);
+        if (bounds.isEmpty()) return;
+
+        // Leave a small screen-space gutter even when node radii or layout
+        // extents vary by orders of magnitude.
+        constexpr qreal maxInset = 16.0;
+        const qreal insetX = std::min(maxInset, m_viewportW * 0.05);
+        const qreal insetY = std::min(maxInset, m_viewportH * 0.05);
+        // A lone node has no layout extent beyond its own radius.
+        constexpr qreal singleNodeZoomMax = 4.0;
+        const qreal zoomMax = m_physicsState->nNodes == 1 ? singleNodeZoomMax : kFitViewZoomMax;
+        const qreal zoom = std::min({(m_viewportW - 2 * insetX) / bounds.width(),
+                                     (m_viewportH - 2 * insetY) / bounds.height(), zoomMax});
+        setViewport(bounds.center(), static_cast<float>(zoom));
         return;
     }
+    const QRectF r = getContentRect();
+    if (r.isEmpty()) return;
     const int n = m_physicsState->nNodes;
     float margin = kFitViewScaleMargin;
     if (n <= 2) {
@@ -1731,9 +1835,58 @@ void ForceViewRhiWidget::fitViewToContent(FitViewMode mode)
                                   viewportLimit,
                                   fitZoomUpper * zoomFactor,
                                   kFitViewZoomMax});
-    m_zoom = std::max(kFitViewZoomMin, fitZoom);
-    m_panX = static_cast<float>(r.center().x());
-    m_panY = static_cast<float>(r.center().y());
+    applyViewport(r.center(), std::max(kFitViewZoomMin, fitZoom));
+}
+
+void ForceViewRhiWidget::clearLocatedNode()
+{
+    m_locateAnimation.stop();
+    if (m_locatedNodeId.isEmpty()) return;
+    m_locatedNodeId.clear();
+    m_gpuDescriptionsDirty = true;
+    update();
+}
+
+void ForceViewRhiWidget::locateNode(const QString& nodeId)
+{
+    const qsizetype index = m_ids.indexOf(nodeId);
+    if (index < 0 || !m_physicsState) return;
+
+    clearLocatedNode();
+    m_initialFitTimer.stop();
+    m_lastWheelZoom = -1.0;
+    m_locatedNodeId = nodeId;
+    m_gpuDescriptionsDirty = true;
+
+    const QPointF startCenter(m_panX, m_panY);
+    const float startZoom = m_zoom;
+    const float radius = m_showRadii.value(index, kDefaultNodeRadius);
+    const float endZoom = std::max(startZoom, std::min(kZoomMax, 12.0f / std::max(radius, 1.0f)));
+    disconnect(&m_locateAnimation, &QVariantAnimation::valueChanged, this, nullptr);
+    connect(&m_locateAnimation, &QVariantAnimation::valueChanged, this,
+            [this, startCenter, startZoom, endZoom](const QVariant& value) {
+        const qreal progress = value.toReal();
+        const QPointF position = getNodePosition(m_locatedNodeId);
+        applyViewport(startCenter * (1.0 - progress) + position * progress,
+                      startZoom * std::pow(endZoom / startZoom, progress));
+    });
+    m_locateAnimation.start();
+    update();
+}
+
+void ForceViewRhiWidget::setViewport(const QPointF& center, float zoom)
+{
+    clearLocatedNode();
+    m_initialFitTimer.stop();
+    m_lastWheelZoom = -1.0;
+    applyViewport(center, zoom);
+}
+
+void ForceViewRhiWidget::applyViewport(const QPointF& center, float zoom)
+{
+    m_panX = static_cast<float>(center.x());
+    m_panY = static_cast<float>(center.y());
+    m_zoom = zoom;
     emit scaleChanged(m_zoom);
     update();
 }
@@ -1747,12 +1900,27 @@ void ForceViewRhiWidget::rebuildNeighborsFromEdges()
     }
     const int eCount = m_physicsState->edgeCount();
     const int* edges = m_physicsState->edges.data();
+    m_edgeOffsets.assign(eCount, 0.0f);
+    QHash<QPair<int, int>, int> pairCounts;
+    const auto pairFor = [edges](int e) {
+        const int source = edges[2 * e], target = edges[2 * e + 1];
+        return qMakePair(std::min(source, target), std::max(source, target));
+    };
     for (int e = 0; e < eCount; ++e) {
-        const int s = edges[2 * e];
-        const int d = edges[2 * e + 1];
-        if (s >= 0 && s < n && d >= 0 && d < n && s != d) {
-            m_neighbors[static_cast<size_t>(s)].push_back(d);
-            m_neighbors[static_cast<size_t>(d)].push_back(s);
+        const auto pair = pairFor(e);
+        if (++pairCounts[pair] == 1) {
+            m_neighbors[pair.first].push_back(pair.second);
+            m_neighbors[pair.second].push_back(pair.first);
+        }
+    }
+    QHash<QPair<int, int>, int> nextLane;
+    for (int e = 0; e < eCount; ++e) {
+        const auto pair = pairFor(e);
+        const int count = pairCounts.value(pair);
+        if (count > 1) {
+            const float lane = nextLane[pair]++ - 0.5f * (count - 1);
+            const float spacing = std::min(4.0f, 12.0f / (count - 1));
+            m_edgeOffsets[e] = (edges[2 * e] == pair.first ? lane : -lane) * spacing;
         }
     }
 }
@@ -1768,22 +1936,26 @@ void ForceViewRhiWidget::updateNeighborMaskForHover(int hoverIndex)
     std::vector<int> frontier = {hoverIndex};
     std::vector<uint8_t> visited(static_cast<size_t>(n), 0);
     visited[static_cast<size_t>(hoverIndex)] = 1;
+    QSet<int> expandedSeries;
     for (int level = 0; level < m_neighborDepth && !frontier.empty(); ++level) {
         std::vector<int> next;
         for (int u : frontier) {
             if (u < 0 || u >= static_cast<int>(m_neighbors.size())) {
                 continue;
             }
-            for (int nb : m_neighbors[static_cast<size_t>(u)]) {
-                if (nb >= 0 && nb < n && !visited[static_cast<size_t>(nb)]) {
-                    visited[static_cast<size_t>(nb)] = 1;
-                    m_neighborMask[static_cast<size_t>(nb)] = 1;
-                    next.push_back(nb);
-                }
-            }
+            darkeye::graph::visitLogicalNeighbors(u,
+                [this](int index) -> const auto& { return m_neighbors[static_cast<size_t>(index)]; },
+                [this](int index) { return darkeye::graph::isSeriesCenter(m_ids[index]); },
+                expandedSeries, [&](int neighbor) {
+                    if (neighbor < 0 || neighbor >= n || visited[static_cast<size_t>(neighbor)]) return;
+                    visited[static_cast<size_t>(neighbor)] = 1;
+                    m_neighborMask[static_cast<size_t>(neighbor)] = 1;
+                    next.push_back(neighbor);
+                });
         }
         frontier = std::move(next);
     }
+    for (int center : expandedSeries) m_neighborMask[static_cast<size_t>(center)] = 1;
     m_lastHoverIndex = hoverIndex;
     m_lastNeighborMask = m_neighborMask;
 }
@@ -1825,42 +1997,81 @@ int ForceViewRhiWidget::pickNodeAt(float sceneX, float sceneY) const
         return -1;
     }
     const float* pos = snapshot.data();
+    const float minimumRadius = kMinimumPickRadiusPx / std::max(m_zoom, 1e-6f);
+    int closest = -1;
+    float closestDistanceSquared = std::numeric_limits<float>::infinity();
+    // Prefer the topmost node when two centers are equally far away.
     for (int i = n - 1; i >= 0; --i) {
-        const float r = (i < m_showRadii.size()) ? m_showRadii[i] : kDefaultNodeRadius;
+        const float radius = std::max(m_showRadii.value(i, kDefaultNodeRadius), minimumRadius);
         const float dx = sceneX - pos[2 * i];
         const float dy = sceneY - pos[2 * i + 1];
-        const float pickRadius = r;
-        if (dx * dx + dy * dy <= pickRadius * pickRadius) {
-            return i;
+        const float distanceSquared = dx * dx + dy * dy;
+        if (distanceSquared <= radius * radius && distanceSquared < closestDistanceSquared) {
+            closest = i;
+            closestDistanceSquared = distanceSquared;
         }
     }
-    return -1;
+    return closest;
 }
 
 void ForceViewRhiWidget::wheelEvent(QWheelEvent* event)
 {
-    const QPointF p = event->position();
-    float beforeX = 0.0f;
-    float beforeY = 0.0f;
-    screenToScene(static_cast<float>(p.x()), static_cast<float>(p.y()), beforeX, beforeY);
-    const float factor = event->angleDelta().y() > 0 ? kZoomWheelFactor : 1.0f / kZoomWheelFactor;
-    m_zoom = std::max(kZoomMin, std::min(kZoomMax, m_zoom * factor));
-    float afterX = 0.0f;
-    float afterY = 0.0f;
-    screenToScene(static_cast<float>(p.x()), static_cast<float>(p.y()), afterX, afterY);
-    m_panX += beforeX - afterX;
-    m_panY += beforeY - afterY;
-    emit scaleChanged(m_zoom);
-    update();
+    if (event->phase() == Qt::ScrollBegin) m_lastWheelZoom = -1.0;
+    const qreal steps = event->pixelDelta().isNull()
+        ? event->angleDelta().y() / 120.0
+        : event->pixelDelta().y() / 60.0;
+    if (steps == 0.0) {
+        event->ignore();
+        return;
+    }
+    zoomAt(event->position(), std::pow(kZoomWheelFactor, steps));
     event->accept();
+}
+
+bool ForceViewRhiWidget::event(QEvent* event)
+{
+    if (event->type() == QEvent::NativeGesture) {
+        const auto* gesture = static_cast<QNativeGestureEvent*>(event);
+        if (gesture->gestureType() == Qt::BeginNativeGesture) {
+            m_lastWheelZoom = -1.0;
+        } else if (gesture->gestureType() == Qt::ZoomNativeGesture) {
+            zoomAt(gesture->position(), 1.0 + gesture->value());
+            event->accept();
+            return true;
+        }
+    }
+    return QWidget::event(event);
+}
+
+void ForceViewRhiWidget::zoomAt(const QPointF& position, qreal factor)
+{
+    if (factor <= 0.0 || factor == 1.0 || std::isnan(factor)) return;
+    const float zoom = std::clamp(static_cast<float>(m_zoom * factor),
+                                  std::min(m_zoom, kFitViewZoomMin), kZoomMax);
+    if (zoom == m_zoom) return;
+    const double time = nowSec();
+    if (time - m_lastWheelZoom > 0.25) emit viewportInteractionStarted();
+    m_lastWheelZoom = time;
+    m_initialFitTimer.stop();
+    m_locateAnimation.stop();
+
+    float x = 0.0f;
+    float y = 0.0f;
+    screenToScene(position.x(), position.y(), x, y);
+    const QPointF center = QPointF(x, y) - (position - QPointF(m_viewportW * 0.5, m_viewportH * 0.5)) / zoom;
+    applyViewport(center, zoom);
 }
 
 void ForceViewRhiWidget::mousePressEvent(QMouseEvent* event)
 {
+    m_locateAnimation.stop();
     if (event->button() == Qt::RightButton) {
         m_rightPressPosition = event->position();
         m_rightButtonHeld = true;
         m_rightGestureMoved = false;
+        m_mouseContextPending = false;
+        m_mouseContextShown = false;
+        m_rightPressNodeId = QString();
     }
     if (!m_physicsState || m_physicsState->nNodes == 0) {
         QWidget::mousePressEvent(event);
@@ -1875,6 +2086,7 @@ void ForceViewRhiWidget::mousePressEvent(QMouseEvent* event)
                   sy);
 
     const int idx = pickNodeAt(sx, sy);
+    if (event->button() == Qt::RightButton && idx >= 0) m_rightPressNodeId = m_ids.value(idx);
     if (idx >= 0) {
         m_selectedIndex = idx;
         m_pressedButton = event->button();
@@ -1897,6 +2109,7 @@ void ForceViewRhiWidget::mousePressEvent(QMouseEvent* event)
     m_selectedIndex = -1;
     m_pressedButton = Qt::NoButton;
     m_isPanning = true;
+    m_panMoved = false;
     m_panStartX = static_cast<float>(event->position().x());
     m_panStartY = static_cast<float>(event->position().y());
     m_panStartPanX = m_panX;
@@ -1951,6 +2164,12 @@ void ForceViewRhiWidget::mouseMoveEvent(QMouseEvent* event)
     }
 
     if (m_isPanning) {
+        if (!m_panMoved && (ex != m_panStartX || ey != m_panStartY)) {
+            m_panMoved = true;
+            m_lastWheelZoom = -1.0;
+            m_initialFitTimer.stop();
+            emit viewportInteractionStarted();
+        }
         m_panX = m_panStartPanX - (ex - m_panStartX) / std::max(m_zoom, 1e-6f);
         m_panY = m_panStartPanY - (ey - m_panStartY) / std::max(m_zoom, 1e-6f);
         setCursor(Qt::ClosedHandCursor);
@@ -1993,7 +2212,8 @@ void ForceViewRhiWidget::mouseMoveEvent(QMouseEvent* event)
 
 void ForceViewRhiWidget::mouseReleaseEvent(QMouseEvent* event)
 {
-    if (event->button() == Qt::RightButton && m_rightButtonHeld) {
+    const bool rightRelease = event->button() == Qt::RightButton && m_rightButtonHeld;
+    if (rightRelease) {
         if (event->position() != m_rightPressPosition) m_rightGestureMoved = true;
         m_rightButtonHeld = false;
     }
@@ -2004,7 +2224,7 @@ void ForceViewRhiWidget::mouseReleaseEvent(QMouseEvent* event)
             setDragging(idx, false);
         } else if (m_pressedButton == Qt::LeftButton) {
             emit nodeLeftClicked(m_ids.value(idx));
-        } else if (m_pressedButton == Qt::RightButton) {
+        } else if (m_pressedButton == Qt::RightButton && !m_rightGestureMoved) {
             emit nodeRightClicked(m_ids.value(idx));
         }
         m_dragging = false;
@@ -2013,13 +2233,15 @@ void ForceViewRhiWidget::mouseReleaseEvent(QMouseEvent* event)
         emit nodeReleased(m_ids.value(idx));
         setCursor(Qt::ArrowCursor);
         update();
-        event->accept();
-        return;
     }
     m_isPanning = false;
     m_pressedButton = Qt::NoButton;
     setCursor(Qt::ArrowCursor);
     event->accept();
+    if (rightRelease && m_mouseContextPending && !m_rightGestureMoved) {
+        m_mouseContextShown = true;
+        showContextMenu(*std::exchange(m_rightPressNodeId, std::nullopt), event->globalPosition().toPoint());
+    }
 }
 
 void ForceViewRhiWidget::leaveEvent(QEvent* event)
@@ -2027,6 +2249,7 @@ void ForceViewRhiWidget::leaveEvent(QEvent* event)
     if (m_hoverIndex >= 0) {
         m_lastHoverIndex = m_hoverIndex;
         m_lastNeighborMask = m_neighborMask;
+        m_gpuDescriptionsDirty = true;
     }
     m_hoverIndex = -1;
     m_neighborMask.assign(m_neighborMask.size(), 0);
@@ -2052,6 +2275,29 @@ void ForceViewRhiWidget::resizeEvent(QResizeEvent* event)
     requestCanvasUpdate();
 }
 
+bool ForceViewRhiWidget::isNodePinned(const QString& nodeId) const
+{
+    const auto index = m_ids.indexOf(nodeId);
+    return m_physicsState && index >= 0
+        && (m_physicsState->dragging[index] & PhysicsState::Pinned) != 0;
+}
+
+void ForceViewRhiWidget::setNodePinned(const QString& nodeId, bool pinned)
+{
+    const auto index = m_ids.indexOf(nodeId);
+    if (!m_physicsState || index < 0) return;
+    {
+        std::lock_guard<std::mutex> lock(m_simMutex);
+        const QPointF pos = getNodePosition(nodeId);
+        m_physicsState->setDragPos(index, pos.x(), pos.y());
+        auto& flags = m_physicsState->dragging[index];
+        if (pinned) flags |= PhysicsState::Pinned;
+        else flags &= ~PhysicsState::Pinned;
+        m_gpuSimulation.reset();
+    }
+    reheatSimulation();
+}
+
 void ForceViewRhiWidget::setDragging(int nodeId, bool dragging)
 {
     bool needRestart = false;
@@ -2060,16 +2306,18 @@ void ForceViewRhiWidget::setDragging(int nodeId, bool dragging)
         if (!m_physicsState || nodeId < 0 || nodeId >= m_physicsState->nNodes) {
             return;
         }
-        m_physicsState->dragging[static_cast<size_t>(nodeId)] = dragging ? 1 : 0;
-        // Release starts a new GPU generation from the latest pointer position.
-        // A pending step may still carry an earlier drag target.
-        if (!dragging) m_gpuSimulation.reset();
+        auto& flags = m_physicsState->dragging[static_cast<size_t>(nodeId)];
         if (dragging) {
+            flags |= PhysicsState::PointerDrag;
             std::vector<float> snapshot;
             m_physicsState->copyRenderPos(snapshot);
             const float* pos = snapshot.data();
             m_physicsState->setDragPos(nodeId, pos[2 * nodeId], pos[2 * nodeId + 1]);
             needRestart = true;
+        } else {
+            flags &= ~PhysicsState::PointerDrag;
+            // An in-flight GPU step may still carry the previous target.
+            m_gpuSimulation.reset();
         }
     }
     if (needRestart) {
@@ -2239,12 +2487,40 @@ QColor ForceViewRhiWidget::nodeColorFor(int i) const
     return m_baseColor;
 }
 
+// Edge shapes share their numeric encoding with force_instances.comp and
+// force_rhi_instance.vert. Node instances use the separate shape value 2.
+namespace {
+constexpr float PlainEdge = 1.0f;
+constexpr float CastEdge = 0.0f;
+constexpr float ReferenceEdge = -1.0f;
+constexpr float SeriesEdge = -2.0f;
+} // namespace
+
+float ForceViewRhiWidget::edgeShape(int edge) const
+{
+    const QString &type = m_edgeTypes[edge];
+    if (type == QStringLiteral("cast")) return CastEdge;
+    if (darkeye::graph::GraphEdge::isDirected(type)) return ReferenceEdge;
+    if (type == QStringLiteral("series")) return SeriesEdge;
+    return PlainEdge;
+}
+
+QColor ForceViewRhiWidget::baseEdgeColor(float shape) const
+{
+    if (shape == ReferenceEdge) return m_hoverColor;
+    QColor color = m_edgeColor;
+    if (shape == SeriesEdge) color.setAlphaF(color.alphaF() * 0.50f);
+    return color;
+}
+
 void ForceViewRhiWidget::appendEdgeVertices(
     std::vector<Vertex>& out,
     int s,
     int d,
     const QColor& color,
-    const float* pos)
+    const float* pos,
+    float shape,
+    float offset)
 {
     if (!pos) {
         return;
@@ -2266,29 +2542,31 @@ void ForceViewRhiWidget::appendEdgeVertices(
     }
     const float dirX = dx / len;
     const float dirY = dy / len;
-    const float ax = x0 + dirX * r0;
-    const float ay = y0 + dirY * r0;
-    const float bx = x1 - dirX * r1;
-    const float by = y1 - dirY * r1;
-    const float segX = bx - ax;
-    const float segY = by - ay;
-    const float segLen = std::sqrt(segX * segX + segY * segY);
-    if (segLen <= kLineMinLength) {
-        return;
-    }
-    const float nx = -segY / segLen;
-    const float ny = segX / segLen;
-    const float halfWidth = std::max(0.5f, 0.5f * m_sideWidth);
+    const float nx = -dirY;
+    const float ny = dirX;
+    const float laneLimit = 0.85f * std::min(r0, r1);
+    const float lane = std::clamp(offset, -laneLimit, laneLimit);
+    const float trim0 = std::sqrt(r0 * r0 - lane * lane);
+    const float trim1 = std::sqrt(r1 * r1 - lane * lane);
+    const float ax = x0 + dirX * trim0 + nx * lane;
+    const float ay = y0 + dirY * trim0 + ny * lane;
+    const float bx = x1 - dirX * trim1 + nx * lane;
+    const float by = y1 - dirY * trim1 + ny * lane;
+    const bool thin = shape == CastEdge || shape == SeriesEdge;
+    const float widthFactor = thin ? 0.75f : 1.0f;
+    const float halfWidth = std::max(0.5f, 0.5f * m_sideWidth) * widthFactor;
     const float ox = nx * halfWidth;
     const float oy = ny * halfWidth;
+    const float lineShape = shape == SeriesEdge ? -1.0f : 1.0f;
+    const float lineLength = (len - trim0 - trim1) * m_zoom;
     const float cr = color.redF();
     const float cg = color.greenF();
     const float cb = color.blueF();
     const float ca = color.alphaF();
-    const Vertex v0{ax + ox, ay + oy, 1.0f, 0.0f, 1.0f, cr, cg, cb, ca};
-    const Vertex v1{ax - ox, ay - oy, -1.0f, 0.0f, 1.0f, cr, cg, cb, ca};
-    const Vertex v2{bx - ox, by - oy, -1.0f, 0.0f, 1.0f, cr, cg, cb, ca};
-    const Vertex v3{bx + ox, by + oy, 1.0f, 0.0f, 1.0f, cr, cg, cb, ca};
+    const Vertex v0{ax + ox, ay + oy, 1.0f, 0.0f, lineShape, cr, cg, cb, ca};
+    const Vertex v1{ax - ox, ay - oy, -1.0f, 0.0f, lineShape, cr, cg, cb, ca};
+    const Vertex v2{bx - ox, by - oy, -1.0f, lineLength, lineShape, cr, cg, cb, ca};
+    const Vertex v3{bx + ox, by + oy, 1.0f, lineLength, lineShape, cr, cg, cb, ca};
     out.push_back(v0);
     out.push_back(v1);
     out.push_back(v2);
@@ -2296,7 +2574,7 @@ void ForceViewRhiWidget::appendEdgeVertices(
     out.push_back(v2);
     out.push_back(v3);
 
-    if (!m_arrowEnabled) {
+    if (!m_arrowEnabled || shape != ReferenceEdge) {
         return;
     }
     const float tipX = bx;
@@ -2335,7 +2613,8 @@ void ForceViewRhiWidget::appendCircle(
     float x,
     float y,
     float radius,
-    const QColor& color)
+    const QColor& color,
+    float shape)
 {
     const float cr = color.redF();
     const float cg = color.greenF();
@@ -2348,7 +2627,7 @@ void ForceViewRhiWidget::appendCircle(
             y + localY * radius,
             localX,
             localY,
-            2.0f,
+            shape,
             cr,
             cg,
             cb,
@@ -2577,13 +2856,37 @@ bool ForceViewRhiWidget::prepareGpuGeometry(QRhiCommandBuffer* cb)
         for (int e = 0; e < m_physicsState->edgeCount(); ++e) {
             const int a = m_physicsState->edges[2 * e], b = m_physicsState->edges[2 * e + 1];
             const bool lit = fading && (a == hover || b == hover || (neighbor(a) && neighbor(b)));
-            (lit ? highlight : dim).push_back(description(a, b, 1.0f, m_edgeColor, lit ? GpuGraphGeometry::Highlighted : 0));
+            const float shape = edgeShape(e);
+            auto item = description(a, b, shape, shape == ReferenceEdge ? m_edgeColor : baseEdgeColor(shape),
+                                    lit ? GpuGraphGeometry::Highlighted : 0);
+            item.shape[3] = m_edgeOffsets[e];
+            (lit ? highlight : dim).push_back(item);
         }
         for (int i = 0; i < m_physicsState->nNodes; ++i) {
-            const bool lit = fading && neighbor(i);
-            const quint32 flags = (lit ? GpuGraphGeometry::Highlighted : 0)
-                | (fading && i == hover ? GpuGraphGeometry::Hovered : 0);
-            (lit ? rest : dim).push_back(description(i, i, 2.0f, nodeColorFor(i), flags));
+            const bool center = m_ids[i] == m_centerNodeId;
+            const bool located = m_ids[i] == m_locatedNodeId;
+            const bool lit = located || (fading && (center || neighbor(i)));
+            auto& batch = lit ? rest : dim;
+            batch.push_back(description(i, i, 2.0f, nodeColorFor(i),
+                                        lit ? GpuGraphGeometry::Highlighted : 0));
+            auto addRing = [&](float scale, float shape, const QColor& color, quint32 flags) {
+                auto ring = description(i, i, shape, color, flags);
+                ring.shape[0] *= scale;
+                batch.push_back(ring);
+            };
+            if (center) {
+                addRing(kNodeRingScale, kNodeRingShape, m_centerRingColor,
+                        GpuGraphGeometry::Highlighted);
+            }
+            if (located) {
+                addRing(kSecondRingScale, kSecondRingShape, m_hoverColor,
+                        GpuGraphGeometry::Highlighted);
+            }
+            if (hasHover && fading && i == hover) {
+                addRing(center ? kSecondRingScale : kNodeRingScale,
+                        center ? kSecondRingShape : kNodeRingShape, m_hoverColor,
+                        GpuGraphGeometry::FadeIn);
+            }
         }
         m_gpuDescriptions.clear();
         auto append = [&](const auto& items, quint32& first, quint32& count) {
@@ -2604,7 +2907,6 @@ bool ForceViewRhiWidget::prepareGpuGeometry(QRhiCommandBuffer* cb)
                               m_panX + halfW + kViewPadding, m_panY + halfH + kViewPadding};
     GpuGraphGeometry::HoverStyle style;
     style.amount = fading ? t : 0.0f;
-    style.radiusScale = kHoverRadiusScale;
     auto rgba = [](const QColor& color, float* output) {
         output[0] = color.redF(); output[1] = color.greenF();
         output[2] = color.blueF(); output[3] = color.alphaF();
@@ -2656,6 +2958,27 @@ void ForceViewRhiWidget::prepareFrameVertices()
     const int displayHover = hasCurrentHover ? m_hoverIndex : ((hoverT > 0.0f) ? m_lastHoverIndex : -1);
     const std::vector<uint8_t>& displayMask = hasCurrentHover ? m_neighborMask : m_lastNeighborMask;
 
+    auto appendNode = [this, pos, hoverT](std::vector<Vertex>& target,
+                                                        int i, QColor color) {
+        const float r = (i < m_showRadii.size()) ? m_showRadii[i] : kDefaultNodeRadius;
+        const float x = pos[2 * i];
+        const float y = pos[2 * i + 1];
+        const bool center = m_ids[i] == m_centerNodeId;
+        appendCircle(target, x, y, r, color);
+        if (center) {
+            appendCircle(target, x, y, r * kNodeRingScale, m_centerRingColor, kNodeRingShape);
+        }
+        if (m_ids[i] == m_locatedNodeId) {
+            appendCircle(target, x, y, r * kSecondRingScale, m_hoverColor, kSecondRingShape);
+        }
+        if (i == m_hoverIndex && hoverT > 0.0f) {
+            QColor ringColor = m_hoverColor;
+            ringColor.setAlphaF(ringColor.alphaF() * hoverT);
+            appendCircle(target, x, y, r * (center ? kSecondRingScale : kNodeRingScale),
+                         ringColor, center ? kSecondRingShape : kNodeRingShape);
+        }
+    };
+
     auto validEdge = [edges, n](int e, int& s, int& d) {
         s = edges[2 * e];
         d = edges[2 * e + 1];
@@ -2671,28 +2994,32 @@ void ForceViewRhiWidget::prepareFrameVertices()
                 && displayMask[static_cast<size_t>(s)]
                 && displayMask[static_cast<size_t>(d)]);
     };
-    auto appendEdge = [this, pos, &validEdge, &edgeVisible](std::vector<Vertex>& target,
-                                                           int e,
-                                                           const QColor& color) {
+    auto appendEdge = [this, pos, hoverT, &validEdge, &edgeVisible](std::vector<Vertex>& target,
+                                                                    int e, bool highlight) {
         int s = -1;
         int d = -1;
         if (!validEdge(e, s, d) || !edgeVisible(s, d)) {
             return;
         }
-        appendEdgeVertices(target, s, d, color, pos);
+        const float shape = edgeShape(e);
+        QColor color = baseEdgeColor(shape);
+        if (hoverT > 0.0f) {
+            QColor hoverColor = highlight ? m_hoverColor : m_edgeDimColor;
+            if (!highlight && shape == SeriesEdge) hoverColor.setAlphaF(hoverColor.alphaF() * 0.50f);
+            color = mixColor(color, hoverColor, hoverT);
+        }
+        appendEdgeVertices(target, s, d, color, pos, shape, m_edgeOffsets[e]);
     };
 
     if (displayHover < 0 || hoverT <= 0.0f) {
         for (int e = 0; e < eCount; ++e) {
-            appendEdge(m_frameVertices, e, m_edgeColor);
+            appendEdge(m_frameVertices, e, false);
         }
         for (int i = 0; i < n; ++i) {
             if (!visible[static_cast<size_t>(i)]) {
                 continue;
             }
-            const QColor color = nodeColorFor(i);
-            const float r = (i < m_showRadii.size()) ? m_showRadii[i] : kDefaultNodeRadius;
-            appendCircle(m_frameVertices, pos[2 * i], pos[2 * i + 1], r, color);
+            appendNode(m_frameVertices, i, nodeColorFor(i));
         }
         // 后面再绘制 prepareTextVertices() 生成的普通文字批次。这里复用 "dim" 区间名
         // 只是为了避免再增加第四个 geometry range，不代表视觉上是暗化层。
@@ -2710,9 +3037,6 @@ void ForceViewRhiWidget::prepareFrameVertices()
     dimNodes.reserve(static_cast<size_t>(n) * 6);
     restNodes.reserve(static_cast<size_t>(n) * 6);
 
-    const QColor dimEdgeColor = mixColor(m_edgeColor, m_edgeDimColor, hoverT);
-    const QColor highlightEdgeColor = mixColor(m_edgeColor, m_hoverColor, hoverT);
-
     if (hasCurrentHover) {
         m_lastDimEdges.clear();
         m_lastHighlightEdges.clear();
@@ -2724,23 +3048,23 @@ void ForceViewRhiWidget::prepareFrameVertices()
             }
             if (edgeHighlighted(s, d)) {
                 m_lastHighlightEdges.push_back(e);
-                appendEdge(highlightEdges, e, highlightEdgeColor);
+                appendEdge(highlightEdges, e, true);
             } else {
                 m_lastDimEdges.push_back(e);
-                appendEdge(dimEdges, e, dimEdgeColor);
+                appendEdge(dimEdges, e, false);
             }
         }
     } else {
-        auto appendCachedEdges = [&](const std::vector<int>& cached, std::vector<Vertex>& target, const QColor& color) {
+        auto appendCachedEdges = [&](const std::vector<int>& cached, std::vector<Vertex>& target, bool highlight) {
             for (int e : cached) {
                 if (e >= 0 && e < eCount) {
-                    appendEdge(target, e, color);
+                    appendEdge(target, e, highlight);
                 }
             }
         };
         if (!m_lastDimEdges.empty() || !m_lastHighlightEdges.empty()) {
-            appendCachedEdges(m_lastDimEdges, dimEdges, dimEdgeColor);
-            appendCachedEdges(m_lastHighlightEdges, highlightEdges, highlightEdgeColor);
+            appendCachedEdges(m_lastDimEdges, dimEdges, false);
+            appendCachedEdges(m_lastHighlightEdges, highlightEdges, true);
         } else {
             for (int e = 0; e < eCount; ++e) {
                 int s = -1;
@@ -2751,7 +3075,7 @@ void ForceViewRhiWidget::prepareFrameVertices()
                 const bool highlight = edgeHighlighted(s, d);
                 appendEdge(highlight ? highlightEdges : dimEdges,
                            e,
-                           highlight ? highlightEdgeColor : dimEdgeColor);
+                           highlight);
             }
         }
     }
@@ -2761,17 +3085,14 @@ void ForceViewRhiWidget::prepareFrameVertices()
             continue;
         }
         QColor color = nodeColorFor(i);
-        float radiusScale = 1.0f;
         const bool inHoverGroup = i == displayHover
+            || m_ids[i] == m_centerNodeId
+            || m_ids[i] == m_locatedNodeId
             || (i < static_cast<int>(displayMask.size()) && displayMask[static_cast<size_t>(i)]);
-        if (i == displayHover) {
-            color = mixColor(color, m_hoverColor, hoverT);
-            radiusScale = kHoverRadiusScale;
-        } else if (!inHoverGroup) {
+        if (!inHoverGroup) {
             color = mixColor(color, m_dimColor, hoverT);
         }
-        const float r = ((i < m_showRadii.size()) ? m_showRadii[i] : kDefaultNodeRadius) * radiusScale;
-        appendCircle(inHoverGroup ? restNodes : dimNodes, pos[2 * i], pos[2 * i + 1], r, color);
+        appendNode(inHoverGroup ? restNodes : dimNodes, i, color);
     }
 
     auto appendBatch = [this](const std::vector<Vertex>& batch,
@@ -2832,7 +3153,7 @@ void ForceViewRhiWidget::add_node_runtime(const QString& nodeId,
     updateFactor();
     rebuildNeighborsFromEdges();
     rebuildSimulation();
-    restartSimulation();
+    reheatSimulation();
 }
 
 void ForceViewRhiWidget::update_node_runtime(const QString& nodeId,
@@ -2872,7 +3193,7 @@ void ForceViewRhiWidget::update_node_runtime(const QString& nodeId,
 void ForceViewRhiWidget::resetInteractionStateForGraphMutation()
 {
     if (m_physicsState) {
-        std::fill(m_physicsState->dragging.begin(), m_physicsState->dragging.end(), 0);
+        for (auto& flags : m_physicsState->dragging) flags &= ~PhysicsState::PointerDrag;
     }
     const int n = m_physicsState ? std::max(0, m_physicsState->nNodes) : 0;
     m_hoverIndex = -1;
@@ -2896,6 +3217,7 @@ bool ForceViewRhiWidget::removeNodeInternal(int indexToRemove, bool restartAfter
     if (!m_physicsState || indexToRemove < 0 || indexToRemove >= m_physicsState->nNodes) {
         return false;
     }
+    if (m_ids[indexToRemove] == m_locatedNodeId) clearLocatedNode();
     if (restartAfterChange) {
         stopSimThread();
     }
@@ -2909,6 +3231,7 @@ bool ForceViewRhiWidget::removeNodeInternal(int indexToRemove, bool restartAfter
     m_physicsState->mass.erase(m_physicsState->mass.begin() + indexToRemove);
     m_physicsState->dragging.erase(m_physicsState->dragging.begin() + indexToRemove);
     std::vector<int> newEdges;
+    QStringList newTypes;
     newEdges.reserve(m_physicsState->edges.size());
     for (int e = 0; e < m_physicsState->edgeCount(); ++e) {
         int s = m_physicsState->edges[2 * e];
@@ -2924,22 +3247,24 @@ bool ForceViewRhiWidget::removeNodeInternal(int indexToRemove, bool restartAfter
         }
         newEdges.push_back(s);
         newEdges.push_back(d);
+        newTypes.append(m_edgeTypes[e]);
     }
     m_physicsState->nNodes = n - 1;
     m_physicsState->edges = std::move(newEdges);
+    m_edgeTypes = std::move(newTypes);
     m_physicsState->syncRenderPosFromPos();
 
     m_ids.removeAt(indexToRemove);
     m_labels.removeAt(indexToRemove);
     m_showRadiiBase.removeAt(indexToRemove);
     m_nodeColors.removeAt(indexToRemove);
-    invalidateTextLayoutForLabels();
-    updateFactor();
-    resetInteractionStateForGraphMutation();
-    rebuildNeighborsFromEdges();
     if (restartAfterChange) {
+        invalidateTextLayoutForLabels();
+        updateFactor();
+        resetInteractionStateForGraphMutation();
+        rebuildNeighborsFromEdges();
         rebuildSimulation();
-        restartSimulation();
+        reheatSimulation();
     }
     return true;
 }
@@ -2954,62 +3279,19 @@ void ForceViewRhiWidget::remove_node_runtime(const QString& nodeId)
 
 void ForceViewRhiWidget::add_edge_runtime(const QString& uNodeId, const QString& vNodeId)
 {
-    if (!m_physicsState) {
-        return;
-    }
-    const int u = m_ids.indexOf(uNodeId);
-    const int v = m_ids.indexOf(vNodeId);
-    if (u < 0 || v < 0 || u == v) {
-        return;
-    }
-    for (int e = 0; e < m_physicsState->edgeCount(); ++e) {
-        const int s = m_physicsState->edges[2 * e];
-        const int d = m_physicsState->edges[2 * e + 1];
-        if ((s == u && d == v) || (s == v && d == u)) {
-            return;
-        }
-    }
-    stopSimThread();
-    m_physicsState->edges.push_back(u);
-    m_physicsState->edges.push_back(v);
-    rebuildNeighborsFromEdges();
-    rebuildSimulation();
-    restartSimulation();
+    apply_diff_runtime({QVariantMap{{"op", "add_edge"}, {"u", uNodeId}, {"v", vNodeId}}});
 }
 
 void ForceViewRhiWidget::remove_edge_runtime(const QString& uNodeId, const QString& vNodeId)
 {
-    if (!m_physicsState) {
-        return;
-    }
-    const int u = m_ids.indexOf(uNodeId);
-    const int v = m_ids.indexOf(vNodeId);
-    if (u < 0 || v < 0) {
-        return;
-    }
-    stopSimThread();
-    std::vector<int> edges;
-    edges.reserve(m_physicsState->edges.size());
-    for (int e = 0; e < m_physicsState->edgeCount(); ++e) {
-        const int s = m_physicsState->edges[2 * e];
-        const int d = m_physicsState->edges[2 * e + 1];
-        if ((s == u && d == v) || (s == v && d == u)) {
-            continue;
-        }
-        edges.push_back(s);
-        edges.push_back(d);
-    }
-    m_physicsState->edges = std::move(edges);
-    rebuildNeighborsFromEdges();
-    rebuildSimulation();
-    restartSimulation();
+    apply_diff_runtime({QVariantMap{{"op", "del_edge"}, {"u", uNodeId}, {"v", vNodeId}}});
 }
 
-void ForceViewRhiWidget::apply_diff_runtime(const QVariantList& diffList)
+void ForceViewRhiWidget::apply_diff_runtime(const QVariantList& diffList, bool preserveLayout)
 {
     if (QThread::currentThread() != thread()) {
-        QMetaObject::invokeMethod(this, [this, diffList]() {
-            apply_diff_runtime(diffList);
+        QMetaObject::invokeMethod(this, [this, diffList, preserveLayout]() {
+            apply_diff_runtime(diffList, preserveLayout);
         }, Qt::QueuedConnection);
         return;
     }
@@ -3028,6 +3310,7 @@ void ForceViewRhiWidget::apply_diff_runtime(const QVariantList& diffList)
     bool topologyChanged = false;
     bool labelsChanged = false;
     bool radiiChanged = false;
+    QSet<QString> addedNodes;
 
     for (const QVariant& item : diffList) {
         const QVariantMap map = item.toMap();
@@ -3047,6 +3330,7 @@ void ForceViewRhiWidget::apply_diff_runtime(const QVariantList& diffList)
 
             ensureStopped();
             appendNodeState(nodeId, x, y, label, radius, color);
+            if (preserveLayout) addedNodes.insert(nodeId);
             changed = true;
             topologyChanged = true;
             labelsChanged = true;
@@ -3087,70 +3371,60 @@ void ForceViewRhiWidget::apply_diff_runtime(const QVariantList& diffList)
                 m_nodeColors[index] = color;
                 changed = true;
             }
-        } else if (op == QStringLiteral("add_edge")) {
+        } else if (op == QStringLiteral("add_edge") || op == QStringLiteral("del_edge")
+                   || op == QStringLiteral("remove_edge")) {
             const int u = m_ids.indexOf(map.value(QStringLiteral("u")).toString());
             const int v = m_ids.indexOf(map.value(QStringLiteral("v")).toString());
             if (u < 0 || v < 0 || u == v) {
                 continue;
             }
-            bool exists = false;
-            for (int e = 0; e < m_physicsState->edgeCount(); ++e) {
+            const QVariantMap attr = map.value(QStringLiteral("attr")).toMap();
+            const QString type = attr.value(QStringLiteral("type")).toString();
+            const bool add = op == QStringLiteral("add_edge");
+            const bool matchAllTypes = !add && !attr.contains(QStringLiteral("type"));
+            const bool directed = darkeye::graph::GraphEdge::isDirected(type);
+            auto matches = [&](int e) {
                 const int s = m_physicsState->edges[2 * e];
                 const int d = m_physicsState->edges[2 * e + 1];
-                if ((s == u && d == v) || (s == v && d == u)) {
-                    exists = true;
-                    break;
-                }
-            }
-            if (!exists) {
-                ensureStopped();
-                m_physicsState->edges.push_back(u);
-                m_physicsState->edges.push_back(v);
-                changed = true;
-                topologyChanged = true;
-            }
-        } else if (op == QStringLiteral("update_edge")) {
-            const int u = m_ids.indexOf(map.value(QStringLiteral("u")).toString());
-            const int v = m_ids.indexOf(map.value(QStringLiteral("v")).toString());
-            if (u < 0 || v < 0) {
-                continue;
-            }
-            for (int e = 0; e < m_physicsState->edgeCount(); ++e) {
-                const int s = m_physicsState->edges[2 * e];
-                const int d = m_physicsState->edges[2 * e + 1];
-                if ((s == u && d == v) || (s == v && d == u)) {
-                    // Physics topology is unchanged.  Keep the operation explicit so
-                    // renderers that later style edges by relation type receive it.
-                    changed = true;
-                    break;
-                }
-            }
-        } else if (op == QStringLiteral("del_edge") || op == QStringLiteral("remove_edge")) {
-            const int u = m_ids.indexOf(map.value(QStringLiteral("u")).toString());
-            const int v = m_ids.indexOf(map.value(QStringLiteral("v")).toString());
-            if (u < 0 || v < 0) {
-                continue;
-            }
+                return (matchAllTypes || m_edgeTypes[e] == type)
+                    && ((s == u && d == v) || (!directed && s == v && d == u));
+            };
 
-            bool removed = false;
-            std::vector<int> edges;
-            edges.reserve(m_physicsState->edges.size());
-            for (int e = 0; e < m_physicsState->edgeCount(); ++e) {
-                const int s = m_physicsState->edges[2 * e];
-                const int d = m_physicsState->edges[2 * e + 1];
-                if ((s == u && d == v) || (s == v && d == u)) {
-                    removed = true;
+            auto &edges = m_physicsState->edges;
+            if (add) {
+                bool exists = false;
+                for (int e = 0; e < m_physicsState->edgeCount() && !exists; ++e) {
+                    exists = matches(e);
+                }
+                if (exists) {
                     continue;
                 }
-                edges.push_back(s);
-                edges.push_back(d);
-            }
-            if (removed) {
                 ensureStopped();
-                m_physicsState->edges = std::move(edges);
-                changed = true;
-                topologyChanged = true;
+                edges.push_back(u);
+                edges.push_back(v);
+                m_edgeTypes.append(type);
+            } else {
+                int write = 0;
+                for (int e = 0; e < m_physicsState->edgeCount(); ++e) {
+                    if (matches(e)) {
+                        ensureStopped();
+                        continue;
+                    }
+                    if (write != e) {
+                        edges[2 * write] = edges[2 * e];
+                        edges[2 * write + 1] = edges[2 * e + 1];
+                        m_edgeTypes[write] = m_edgeTypes[e];
+                    }
+                    ++write;
+                }
+                if (write == m_physicsState->edgeCount()) {
+                    continue;
+                }
+                edges.resize(2 * write);
+                m_edgeTypes.resize(write);
             }
+            changed = true;
+            topologyChanged = true;
         }
     }
 
@@ -3161,6 +3435,7 @@ void ForceViewRhiWidget::apply_diff_runtime(const QVariantList& diffList)
 
     if (labelsChanged) {
         invalidateTextLayoutForLabels();
+        if (preserveLayout) rebuildLabelLayoutCache();
     }
     if (radiiChanged) {
         updateFactor();
@@ -3168,8 +3443,38 @@ void ForceViewRhiWidget::apply_diff_runtime(const QVariantList& diffList)
     if (topologyChanged) {
         resetInteractionStateForGraphMutation();
         rebuildNeighborsFromEdges();
+        if (preserveLayout && !addedNodes.isEmpty()) {
+            // Walk outward from the retained nodes. Each new node appears
+            // near a visible neighbor, including when several hops are added.
+            std::vector<int> frontier;
+            frontier.reserve(m_ids.size());
+            for (int i = 0; i < m_ids.size(); ++i) {
+                if (!addedNodes.contains(m_ids[i])) frontier.push_back(i);
+            }
+            auto& positions = m_physicsState->pos;
+            constexpr float goldenAngle = 2.39996323f;
+            const float spacing = std::max(m_linkDistance, 20.0f);
+            for (size_t i = 0; i < frontier.size(); ++i) {
+                const int source = frontier[i];
+                int placed = 0;
+                for (int neighbor : m_neighbors[source]) {
+                    if (!addedNodes.remove(m_ids[neighbor])) continue;
+                    const float angle = goldenAngle * (i * 3 + placed);
+                    const float distance = spacing * std::sqrt(1.0f + placed / 4.0f);
+                    const float x = positions[2 * source] + distance * std::cos(angle);
+                    const float y = positions[2 * source + 1] + distance * std::sin(angle);
+                    positions[2 * neighbor] = x;
+                    positions[2 * neighbor + 1] = y;
+                    m_physicsState->setDragPos(neighbor, x, y);
+                    frontier.push_back(neighbor);
+                    ++placed;
+                }
+            }
+            m_physicsState->syncRenderPosFromPos();
+        }
         rebuildSimulation();
-        restartSimulation();
+        if (preserveLayout) m_initialFitTimer.stop();
+        reheatSimulation();
     } else {
         requestCanvasUpdate();
     }

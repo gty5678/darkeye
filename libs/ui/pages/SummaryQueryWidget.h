@@ -21,7 +21,7 @@ namespace darkeye
 
 class ThemeService;
 
-/** Work, actress, and actor summary queries with links to their editors. */
+/** Searchable and exportable work and person summaries. */
 class SummaryQueryWidget final : public LazyWidget
 {
     Q_OBJECT

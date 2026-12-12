@@ -7,6 +7,9 @@
 #include "database/repositories/PersonRepository.h"
 #include "services/ActressSyncService.h"
 #include "services/TopActressSyncService.h"
+#include "services/CrawlerPersistenceService.h"
+#include "database/repositories/WorkRepository.h"
+#include "settings/Settings.h"
 
 #include <QBuffer>
 #include <QDir>
@@ -14,6 +17,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QProcess>
 #include <QSignalSpy>
 #include <QTcpServer>
 #include <QTcpSocket>
@@ -94,6 +98,7 @@ class CollectorClientTest final : public QObject
 private slots:
     void encodesActressPathAndQuery();
     void exposesHttpDetailError();
+    void restoresUnfinishedCrawlFromSettings();
     void keepsWorkFieldsAliveAfterSynchronousCompletion();
     void syncsActressBirthplace();
     void respectsActressAvatarLock_data();
@@ -168,6 +173,81 @@ void CollectorClientTest::keepsWorkFieldsAliveAfterSynchronousCompletion()
             });
     scheduler.enqueue({serial}, true, {field}, true);
     QTRY_VERIFY(received);
+}
+
+void CollectorClientTest::restoresUnfinishedCrawlFromSettings()
+{
+    using namespace darkeye;
+    const QString phase = qEnvironmentVariable("DARKEYE_TEST_CRAWLER_RESTART_PHASE");
+    if (phase.isEmpty())
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        for (const QString &stage : {QStringLiteral("interrupted"), QStringLiteral("resumed")})
+        {
+            QProcess child;
+            auto environment = QProcessEnvironment::systemEnvironment();
+            environment.insert(QStringLiteral("DARKEYE_TEST_CRAWLER_RESTART_PHASE"), stage);
+            environment.insert(QStringLiteral("DARKEYE_TEST_CRAWLER_RESTART_DIR"), directory.path());
+            child.setProcessEnvironment(environment);
+            child.setProcessChannelMode(QProcess::MergedChannels);
+            child.start(QCoreApplication::applicationFilePath(),
+                        {QStringLiteral("CollectorClientTest"),
+                         QStringLiteral("restoresUnfinishedCrawlFromSettings")});
+            QVERIFY2(child.waitForFinished(8000), qPrintable(child.errorString()));
+            const QByteArray output = child.readAll();
+            QVERIFY2(child.exitStatus() == QProcess::NormalExit && child.exitCode() == 0,
+                     output.constData());
+        }
+        return;
+    }
+
+    const QDir directory(qEnvironmentVariable("DARKEYE_TEST_CRAWLER_RESTART_DIR"));
+    const QString settingsFile = directory.filePath(QStringLiteral("settings.ini"));
+    const QString databasePath = directory.filePath(QStringLiteral("public.db"));
+    const QString serial = QStringLiteral("TEST-001");
+    const QStringList expected{serial};
+    const auto saveQueue = [&settingsFile](const QStringList &serials) {
+        auto settings = settings::crawler(settingsFile);
+        settings.unfinishedSerials = serials;
+        settings::saveCrawler(settings, settingsFile);
+    };
+    if (phase == QStringLiteral("interrupted"))
+    {
+        FakeCollector unavailable(QByteArrayLiteral(R"({"detail":"no browser connected"})"), 503);
+        CrawlerScheduler scheduler(unavailable.url(QStringLiteral("/api/v1/work")));
+        connect(&scheduler, &CrawlerScheduler::unfinishedSerialsChanged, this, saveQueue);
+        QSignalSpy failed(&scheduler, &CrawlerScheduler::workFailed);
+        scheduler.enqueue({serial}, false, {}, true);
+        QTRY_COMPARE(failed.size(), 1);
+        QCOMPARE(settings::crawler(settingsFile).unfinishedSerials, expected);
+        return;
+    }
+
+    SqliteConnection connection;
+    QVERIFY(connection.open(databasePath, false));
+    QVERIFY(SchemaManager::initializeEmptyDatabase(connection, DatabaseKind::Public));
+    FakeCollector available(QByteArrayLiteral(R"({"ok":true,"data":{"jp_title":"Recovered work"}})"));
+    CrawlerScheduler scheduler(available.url(QStringLiteral("/api/v1/work")),
+                               settings::crawler(settingsFile).unfinishedSerials);
+    CrawlerPersistenceService persistence(databasePath, {}, {}, TranslationSettings{});
+    connect(&scheduler, &CrawlerScheduler::unfinishedSerialsChanged, this, saveQueue);
+    connect(&scheduler, &CrawlerScheduler::workFetched, &persistence,
+            &CrawlerPersistenceService::persist);
+    connect(&persistence, &CrawlerPersistenceService::finished, &scheduler, &CrawlerScheduler::complete);
+    QSignalSpy finished(&persistence, &CrawlerPersistenceService::finished);
+    QCOMPARE(scheduler.queuedCount(), 1);
+    QVERIFY(scheduler.isPaused());
+    scheduler.resume();
+    QTRY_COMPARE(finished.size(), 1);
+    QVERIFY2(finished.first().at(1).toBool(), qPrintable(finished.first().at(2).toString()));
+    QVERIFY(settings::crawler(settingsFile).unfinishedSerials.isEmpty());
+    WorkRepository works(connection.database());
+    const auto id = works.findIdBySerial(serial);
+    QVERIFY(id);
+    const auto work = works.findById(*id);
+    QVERIFY(work);
+    QCOMPARE(work->japaneseTitle, QStringLiteral("Recovered work"));
 }
 
 void CollectorClientTest::syncsActressBirthplace()

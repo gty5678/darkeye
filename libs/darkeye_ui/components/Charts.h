@@ -23,6 +23,7 @@ public:
     QSize sizeHint() const override;
 
 protected:
+    void changeEvent(QEvent *event) override;
     void paintEvent(QPaintEvent *event) override;
 
 private:
@@ -36,6 +37,7 @@ private:
 class RadarChartWidget final : public QGraphicsView
 {
 public:
+    // Values are normalized to [0, 1]. Non-finite or omitted values leave gaps.
     explicit RadarChartWidget(const QStringList &categories = {},
                               const QVector<qreal> &values = {},
                               const QStringList &displayValues = {},
@@ -46,15 +48,32 @@ public:
                      const QStringList &displayValues = {});
     QStringList categories() const;
     QVector<qreal> values() const;
+    QSize sizeHint() const override;
+
+protected:
+    void resizeEvent(QResizeEvent *event) override;
 
 private:
-    void rebuild();
+    void updateItems();
+    void layoutItems();
+
+    struct AxisItems
+    {
+        QGraphicsLineItem *line;
+        QGraphicsSimpleTextItem *category;
+        QGraphicsSimpleTextItem *value;
+    };
 
     QStringList m_categories;
     QVector<qreal> m_values;
     QStringList m_displayValues;
     int m_layers = 5;
     ThemeService *m_themes = nullptr;
+    QList<AxisItems> m_axes;
+    QList<QGraphicsPolygonItem *> m_grid;
+    QList<QGraphicsSimpleTextItem *> m_ticks;
+    QGraphicsPathItem *m_dataPath = nullptr;
+    QGraphicsPathItem *m_markers = nullptr;
 };
 
 } // namespace darkeye

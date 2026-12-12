@@ -6,7 +6,8 @@
 
 namespace darkeye::render3d {
 std::optional<RayHit> raycast(const Scene &scene, const Ray &ray, RaycastMode mode,
-                             const std::function<bool(NodeId)> &include)
+                             const std::function<bool(NodeId)> &include,
+                             const std::function<QVector3D(NodeId)> &worldOffset)
 {
     if (ray.direction.isNull() || !std::isfinite(ray.direction.lengthSquared())
         || !std::isfinite(ray.origin.lengthSquared()))
@@ -26,7 +27,7 @@ std::optional<RayHit> raycast(const Scene &scene, const Ray &ray, RaycastMode mo
         const auto inverse = item.world.inverted(&invertible);
         if (!invertible)
             continue;
-        const auto origin = inverse.map(ray.origin);
+        const auto origin = inverse.map(worldOffset ? ray.origin-worldOffset(item.node) : ray.origin);
         // Keep direction unnormalized: the slab parameter remains in world
         // ray units despite nonuniform scale.
         const auto direction = inverse.mapVector(ray.direction.normalized());

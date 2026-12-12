@@ -55,8 +55,8 @@ inline darkeye::render3d::ModelLoadResult loadDvdModel(
                 auto copy = std::make_shared<Material>(*primitive.material);
                 copy->name = QStringLiteral("cover");
                 copy->roughness = 0.9f;
-                copy->clearcoat = 0.8f;
-                copy->clearcoatRoughness = 0.19f;
+                copy->clearcoat = 0.58f;
+                copy->clearcoatRoughness = 0.16f;
                 copy->clearcoatWrinkleHeight = 0.000075f;
                 cover = std::move(copy);
             }

@@ -3,10 +3,12 @@
 #include "darkeye_ui/theme/ChamferPath.h"
 #include "darkeye_ui/theme/ThemeService.h"
 
-#include <QCoreApplication>
-#include <QGraphicsPolygonItem>
+#include <QEvent>
+#include <QGraphicsItem>
 #include <QGraphicsScene>
+#include <QLocale>
 #include <QPainter>
+#include <QtNumeric>
 
 #include <cmath>
 #include <numbers>
@@ -22,17 +24,11 @@ ThemeTokens tokensFor(ThemeService *themes)
                                                    : themes->customPrimary());
 }
 
-QPointF radarPoint(int index, int count, qreal radius)
+QPointF radarDirection(int index, int count)
 {
-    constexpr qreal center = 100.0;
     const qreal angle = -2.0 * std::numbers::pi * index / count
                         + std::numbers::pi / 2.0;
-    return {center + radius * std::cos(angle), center - radius * std::sin(angle)};
-}
-
-qreal radarAngle(int index, int count)
-{
-    return -2.0 * std::numbers::pi * index / count + std::numbers::pi / 2.0;
+    return {std::cos(angle), -std::sin(angle)};
 }
 
 } // namespace
@@ -70,6 +66,13 @@ int CalendarHeatmap::columnForDate(const QDate &date) const
     return (first.dayOfWeek() - 1 + first.daysTo(date)) / 7;
 }
 
+void CalendarHeatmap::changeEvent(QEvent *event)
+{
+    QWidget::changeEvent(event);
+    if (event->type() == QEvent::LocaleChange)
+        update();
+}
+
 void CalendarHeatmap::paintEvent(QPaintEvent *)
 {
     const ThemeTokens tokens = tokensFor(m_themes);
@@ -82,25 +85,19 @@ void CalendarHeatmap::paintEvent(QPaintEvent *)
     QFont font = painter.font();
     font.setBold(true);
     painter.setFont(font);
-    const QStringList weekDays{QCoreApplication::translate("Darkeye", "一"), QCoreApplication::translate("Darkeye", "二"),
-                               QCoreApplication::translate("Darkeye", "三"), QCoreApplication::translate("Darkeye", "四"),
-                               QCoreApplication::translate("Darkeye", "五"), QCoreApplication::translate("Darkeye", "六"),
-                               QCoreApplication::translate("Darkeye", "日")};
+    const QLocale labelLocale = locale();
+    const auto monthFormat = labelLocale.language() == QLocale::Chinese
+        ? QLocale::LongFormat : QLocale::ShortFormat;
     for (int row = 0; row < 7; ++row) {
-        painter.drawText(15, 40 + row * 13 + 8, weekDays.at(row));
+        painter.drawText(15, 40 + row * 13 + 8,
+                         labelLocale.standaloneDayName(row + 1, QLocale::NarrowFormat));
     }
-    const QStringList months{QCoreApplication::translate("Darkeye", "一月"), QCoreApplication::translate("Darkeye", "二月"),
-                             QCoreApplication::translate("Darkeye", "三月"), QCoreApplication::translate("Darkeye", "四月"),
-                             QCoreApplication::translate("Darkeye", "五月"), QCoreApplication::translate("Darkeye", "六月"),
-                             QCoreApplication::translate("Darkeye", "七月"), QCoreApplication::translate("Darkeye", "八月"),
-                             QCoreApplication::translate("Darkeye", "九月"), QCoreApplication::translate("Darkeye", "十月"),
-                             QCoreApplication::translate("Darkeye", "十一月"), QCoreApplication::translate("Darkeye", "十二月")};
     for (int month = 1; month <= 12; ++month) {
         const int firstColumn = columnForDate(QDate(m_year, month, 1));
         const int lastColumn = columnForDate(QDate(m_year, month,
                                                    QDate(m_year, month, 1).daysInMonth()));
         const qreal center = 40 + ((firstColumn + lastColumn + 1) / 2.0) * 13;
-        const QString label = months.at(month - 1);
+        const QString label = labelLocale.standaloneMonthName(month, monthFormat);
         painter.drawText(qRound(center - painter.fontMetrics().horizontalAdvance(label) / 2.0),
                          30, label);
     }
@@ -124,7 +121,7 @@ RadarChartWidget::RadarChartWidget(const QStringList &categories,
                                    const QStringList &displayValues, int layers,
                                    ThemeService *themes, QWidget *parent)
     : QGraphicsView(parent), m_categories(categories), m_values(values),
-      m_displayValues(displayValues.isEmpty() ? QStringList() : displayValues),
+      m_displayValues(displayValues),
       m_layers(qMax(1, layers)), m_themes(themes)
 {
     setObjectName(QStringLiteral("DesignRadarChart"));
@@ -134,10 +131,26 @@ RadarChartWidget::RadarChartWidget(const QStringList &categories,
     setStyleSheet(QStringLiteral("background:transparent;border:none;"));
     setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    if (m_themes != nullptr) {
-        connect(m_themes, &ThemeService::themeChanged, this, [this] { rebuild(); });
+    setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+    for (int layer = 0; layer < m_layers; ++layer)
+        m_grid.append(scene()->addPolygon({}));
+    m_dataPath = scene()->addPath({});
+    m_dataPath->setZValue(1);
+    m_markers = scene()->addPath({});
+    m_markers->setZValue(2);
+    QFont tickFont = font();
+    tickFont.setPixelSize(10);
+    for (int layer = 0; layer <= m_layers; ++layer) {
+        const auto label = QStringLiteral("%1%").arg(100.0 * layer / m_layers, 0, 'f',
+                                                       100 % m_layers == 0 ? 0 : 1);
+        auto *tick = scene()->addSimpleText(label, tickFont);
+        tick->setZValue(3);
+        m_ticks.append(tick);
     }
-    rebuild();
+    if (m_themes != nullptr) {
+        connect(m_themes, &ThemeService::themeChanged, this, [this] { updateItems(); });
+    }
+    updateItems();
 }
 
 void RadarChartWidget::updateChart(const QStringList &categories,
@@ -147,55 +160,159 @@ void RadarChartWidget::updateChart(const QStringList &categories,
     m_categories = categories;
     m_values = values;
     m_displayValues = displayValues;
-    rebuild();
+    updateItems();
 }
+
 QStringList RadarChartWidget::categories() const { return m_categories; }
 QVector<qreal> RadarChartWidget::values() const { return m_values; }
+QSize RadarChartWidget::sizeHint() const { return {250, 220}; }
 
-void RadarChartWidget::rebuild()
+void RadarChartWidget::resizeEvent(QResizeEvent *event)
 {
-    scene()->clear();
-    const int count = qMin(m_categories.size(), m_values.size());
-    if (count < 3) return;
+    QGraphicsView::resizeEvent(event);
+    layoutItems();
+}
+
+void RadarChartWidget::updateItems()
+{
+    const int count = m_categories.size() >= 3 ? m_categories.size() : 0;
+    while (m_axes.size() > count) {
+        const auto axis = m_axes.takeLast();
+        delete axis.line;
+        delete axis.category;
+        delete axis.value;
+    }
+    while (m_axes.size() < count) {
+        const AxisItems axis{scene()->addLine({}), scene()->addSimpleText({}),
+                             scene()->addSimpleText({})};
+        axis.category->setZValue(3);
+        axis.value->setZValue(3);
+        m_axes.append(axis);
+    }
+
     const ThemeTokens tokens = tokensFor(m_themes);
-    const QPen grid(QColor(tokens.border), 1);
-    for (int layer = 1; layer <= m_layers; ++layer) {
+    const QPen gridPen(QColor(tokens.border), 1);
+    const QColor primary(tokens.primary);
+    for (auto *ring : m_grid) {
+        ring->setPen(gridPen);
+        ring->setVisible(count > 0);
+    }
+    for (auto *tick : m_ticks) {
+        tick->setBrush(QColor(tokens.text));
+        tick->setVisible(count > 0);
+    }
+    m_markers->setPen(Qt::NoPen);
+    m_markers->setBrush(primary);
+
+    for (int index = 0; index < count; ++index) {
+        const auto &axis = m_axes.at(index);
+        const qreal value = m_values.value(index, qQNaN());
+        const QString shown = index < m_displayValues.size()
+            ? m_displayValues.at(index)
+            : std::isfinite(value) ? QString::number(value) : QStringLiteral("—");
+        axis.line->setPen(gridPen);
+        axis.category->setText(m_categories.at(index));
+        axis.category->setBrush(QColor(tokens.text));
+        axis.value->setText(shown);
+        axis.value->setBrush(std::isfinite(value) ? primary : QColor(tokens.textPlaceholder));
+    }
+    layoutItems();
+}
+
+void RadarChartWidget::layoutItems()
+{
+    if (!m_dataPath)
+        return;
+
+    const QRectF bounds(viewport()->rect());
+    scene()->setSceneRect(bounds);
+    const QPointF center = bounds.center();
+    const int count = m_axes.size();
+    const auto positionText = [](QGraphicsSimpleTextItem *item, qreal x, qreal y) {
+        item->setPos(x - item->boundingRect().width() / 2.0, y);
+    };
+
+    // Reserve space for the captions at the end of the spokes.
+    constexpr qreal gap = 4.0;
+    qreal horizontalMargin = gap;
+    qreal verticalMargin = gap;
+    for (int index = 0; index < count; ++index) {
+        const auto &axis = m_axes.at(index);
+        const QPointF direction = radarDirection(index, count);
+        const auto categoryBounds = axis.category->boundingRect();
+        const auto valueBounds = axis.value->boundingRect();
+        const qreal width = qMax(categoryBounds.width(), valueBounds.width());
+        const qreal height = categoryBounds.height() + valueBounds.height();
+        if (qAbs(direction.x()) > 0.25)
+            horizontalMargin = qMax(horizontalMargin, width + 2 * gap);
+        verticalMargin = qMax(verticalMargin, height + 2 * gap);
+    }
+    const qreal radius = qMax(0.0, qMin(bounds.width() / 2.0 - horizontalMargin,
+                                        bounds.height() / 2.0 - verticalMargin));
+    QList<QPointF> points;
+    QList<bool> available;
+    QPainterPath markers;
+    for (int index = 0; index < count; ++index) {
+        const auto &axis = m_axes.at(index);
+        const QPointF direction = radarDirection(index, count);
+        const QPointF outer = center + radius * direction;
+        axis.line->setLine(QLineF(center, outer));
+
+        const auto categoryBounds = axis.category->boundingRect();
+        const auto valueBounds = axis.value->boundingRect();
+        const qreal width = qMax(categoryBounds.width(), valueBounds.width());
+        const qreal height = categoryBounds.height() + valueBounds.height();
+        QPointF caption = outer;
+        if (qAbs(direction.x()) > 0.25)
+            caption.rx() += std::copysign(gap + width / 2.0, direction.x());
+        else
+            caption.ry() += std::copysign(gap + height / 2.0, direction.y());
+        positionText(axis.category, caption.x(), caption.y() - height / 2.0);
+        positionText(axis.value, caption.x(), caption.y() - height / 2.0
+                     + categoryBounds.height());
+
+        const qreal value = m_values.value(index, qQNaN());
+        const bool valid = std::isfinite(value);
+        available.append(valid);
+        points.append(valid ? center + radius * qBound(0.0, value, 1.0) * direction
+                            : QPointF());
+        if (valid)
+            markers.addEllipse(points.last(), 2.5, 2.5);
+    }
+
+    for (int layer = 0; layer <= m_layers; ++layer) {
+        const qreal levelRadius = radius * layer / m_layers;
+        auto *tick = m_ticks.at(layer);
+        tick->setPos(center.x() + gap, center.y() - levelRadius
+                     - tick->boundingRect().height() / 2.0);
+        if (layer == 0)
+            continue;
         QPolygonF polygon;
         for (int index = 0; index < count; ++index)
-            polygon << radarPoint(index, count, 80.0 * layer / m_layers);
-        scene()->addPolygon(polygon, grid, Qt::NoBrush);
+            polygon << center + levelRadius * radarDirection(index, count);
+        m_grid.at(layer - 1)->setPolygon(polygon);
     }
-    for (int index = 0; index < count; ++index) {
-        scene()->addLine(QLineF(QPointF(100, 100), radarPoint(index, count, 80)), grid);
-        auto *label = scene()->addText(m_categories.at(index));
-        label->setDefaultTextColor(QColor(tokens.text));
-        const QPointF point = radarPoint(index, count, 100);
-        label->setPos(point.x() - label->boundingRect().width() / 2,
-                      point.y() - label->boundingRect().height() / 2);
-    }
-    QPolygonF dataPolygon;
-    for (int index = 0; index < count; ++index) {
-        const QPointF point = radarPoint(index, count,
-                                         80 * qBound(0.0, m_values.at(index), 1.0));
-        dataPolygon << point;
-        const QString shown = index < m_displayValues.size()
-                                  ? m_displayValues.at(index)
-                                  : QString::number(m_values.at(index));
-        auto *label = scene()->addText(shown);
-        label->setDefaultTextColor(QColor(tokens.primary));
-        const qreal angle = radarAngle(index, count);
-        label->setPos(
-            point.x() + 10.0 * std::cos(angle)
-                - label->boundingRect().width() / 2.0,
-            point.y() - 10.0 * std::sin(angle)
-                - label->boundingRect().height() / 2.0);
-    }
-    QColor fill(tokens.primary);
+
+    QPainterPath data;
+    QColor fill = m_markers->brush().color();
     fill.setAlpha(100);
-    scene()->addPolygon(dataPolygon, QPen(QColor(tokens.primary), 2), fill);
-    scene()->setSceneRect(scene()->itemsBoundingRect().adjusted(-5, -5, 5, 5));
+    const bool complete = count > 0 && !available.contains(false);
+    if (complete) {
+        data.addPolygon(QPolygonF(points));
+        data.closeSubpath();
+    } else {
+        for (int index = 0; index < count; ++index) {
+            const int next = (index + 1) % count;
+            if (available.at(index) && available.at(next)) {
+                data.moveTo(points.at(index));
+                data.lineTo(points.at(next));
+            }
+        }
+    }
+    m_dataPath->setPen(QPen(m_markers->brush().color(), 2));
+    m_dataPath->setBrush(complete ? QBrush(fill) : QBrush(Qt::NoBrush));
+    m_dataPath->setPath(data);
+    m_markers->setPath(markers);
 }
 
 } // namespace darkeye
-
-

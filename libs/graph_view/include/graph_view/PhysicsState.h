@@ -27,8 +27,16 @@ struct PhysicsState
     // per-node mass, size nNodes (default 1.0)
     std::vector<float> mass;
 
-    // per-node dragging flag, size nNodes
-    std::vector<uint8_t> dragging;   // 0 or 1 (avoid std::vector<bool> proxy)
+    // Both constraints hold the node at dragPos. Only a pointer drag reheats the layout.
+    static constexpr uint8_t PointerDrag = 1;
+    static constexpr uint8_t Pinned = 2;
+    std::vector<uint8_t> dragging;
+
+    bool hasPointerDrag() const
+    {
+        return std::any_of(dragging.begin(), dragging.end(),
+                           [](uint8_t flags) { return flags & PointerDrag; });
+    }
 
     // Render-side double buffer for position snapshots.
     std::vector<float> renderPosA;

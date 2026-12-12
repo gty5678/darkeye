@@ -71,7 +71,6 @@ bool GpuGraphGeometry::record(QRhi* rhi, QRhiCommandBuffer* cb, QRhiBuffer* stat
     params.counts[0] = static_cast<quint32>(descriptions.size());
     if (hover) {
         params.animation[0] = hover->amount;
-        params.animation[1] = hover->radiusScale;
         std::copy_n(hover->dimColor, 4, params.dimColor);
         std::copy_n(hover->edgeDimColor, 4, params.edgeDimColor);
         std::copy_n(hover->highlightColor, 4, params.highlightColor);

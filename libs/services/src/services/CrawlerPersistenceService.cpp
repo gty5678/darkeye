@@ -2,6 +2,7 @@
 #include "services/CrawlerPersistenceService.h"
 
 #include "database/SqliteConnection.h"
+#include "database/Transaction.h"
 #include "database/repositories/PersonRepository.h"
 #include "database/repositories/ReferenceRepository.h"
 #include "database/repositories/WorkRepository.h"
@@ -11,7 +12,9 @@
 #include "settings/Paths.h"
 #include "utils/TextUtils.h"
 
+#include <QDate>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -63,7 +66,8 @@ QList<qint64> ensurePeople(PersonRepository &repository, PersonKind kind,
     QList<qint64> ids;
     for (const QString &name : names)
     {
-        std::optional<qint64> id = repository.findByName(kind, name, errorMessage);
+        std::optional<qint64> id = repository.findByName(kind, name, errorMessage,
+                                                              PersonRepository::NameMatch::Unique);
         const bool missing = !id.has_value();
         if (missing && (errorMessage == nullptr || errorMessage->isEmpty()))
             id = repository.create(kind, {}, name, errorMessage);
@@ -71,48 +75,8 @@ QList<qint64> ensurePeople(PersonRepository &repository, PersonKind kind,
             return {};
         if (missing && createdIds != nullptr)
             createdIds->append(*id);
-        ids.append(*id);
-    }
-    return ids;
-}
-
-QList<qint64> ensureTags(ReferenceRepository &repository, const QStringList &names,
-                         QString *errorMessage)
-{
-    QList<TagRecord> records = repository.listTags(errorMessage);
-    if (errorMessage != nullptr && !errorMessage->isEmpty())
-        return {};
-    QList<qint64> ids;
-    for (const QString &name : names)
-    {
-        const auto found = std::find_if(records.cbegin(), records.cend(), [&name](const TagRecord &tag)
-        { return tag.name == name || tag.aliases.contains(name); });
-        std::optional<qint64> id;
-        if (found != records.cend())
-            id = found->id;
-        else
-            id = repository.createTag({.name = name}, errorMessage);
-        if (!id.has_value())
-            return {};
-        ids.append(*id);
-    }
-    return ids;
-}
-
-QList<qint64> existingTagIds(ReferenceRepository &repository, const QStringList &names,
-                             QString *errorMessage)
-{
-    const QList<TagRecord> records = repository.listTags(errorMessage);
-    if (errorMessage != nullptr && !errorMessage->isEmpty())
-        return {};
-
-    QList<qint64> ids;
-    for (const QString &name : names)
-    {
-        const auto found = std::find_if(records.cbegin(), records.cend(), [&name](const TagRecord &tag)
-        { return tag.name == name || tag.aliases.contains(name); });
-        if (found != records.cend() && !ids.contains(found->id))
-            ids.append(found->id);
+        if (!ids.contains(*id))
+            ids.append(*id);
     }
     return ids;
 }
@@ -217,14 +181,13 @@ CrawlerPersistenceService::CrawlerPersistenceService(QString databasePath, QStri
                     if (updated)
                     {
                         WorkRepository works(connection.database());
-                        const auto work = works.findById(workId, &updateError);
-                        if (!work.has_value())
-                            updated = false;
-                        else
+                        updated = works.updateCrawledCover(workId, serial, QFileInfo(destination).fileName(),
+                                                           &updateError);
+                        if (!updated)
                         {
-                            Work value = *work;
-                            value.imageUrl = serial.toUpper() + QStringLiteral(".jpg");
-                            updated = works.updateDetails(value, &updateError, true);
+                            const auto referenced = works.hasCoverReference({QFileInfo(destination).fileName()});
+                            if (referenced == false)
+                                QFile::remove(destination);
                         }
                         if (updated)
                         {
@@ -300,8 +263,8 @@ void CrawlerPersistenceService::persistTranslatedPayload()
     QString errorMessage;
     qint64 workId = 0;
     QList<qint64> createdActressIds;
-    if (!persistDatabase(serial, payload, selectedFields, &workId, &errorMessage,
-                         &createdActressIds))
+    if (!persistDatabase(serial, payload, selectedFields, workId, errorMessage,
+                         createdActressIds))
     {
         m_busy = false;
         emit finished(serial, false, errorMessage);
@@ -351,20 +314,115 @@ void CrawlerPersistenceService::persistTranslatedPayload()
         m_imageFetch->fetchCoverToJpeg(std::move(coverUrls), destination, selection);
 }
 
+namespace
+{
+
+struct CrawledTagNames
+{
+    QStringList genres;
+    QStringList mappedNames;
+    bool hasSuppliedGenres = false;
+};
+
+CrawledTagNames prepareCrawledTagNames(const QJsonObject &payload)
+{
+    const QDir configDirectory(settings::Paths().configDirectory());
+    const QSet<QString> excludedGenres = utils::loadExcludedGenres(
+        configDirectory.filePath(QStringLiteral("exclude_genre.json")));
+    CrawledTagNames names;
+    names.genres = strings(payload, QStringLiteral("tag_list"));
+    names.hasSuppliedGenres = !names.genres.isEmpty();
+    names.genres.removeIf([&](const QString &name) { return excludedGenres.contains(name); });
+    names.mappedNames = utils::tagNamesFromText(
+        payload.value(QStringLiteral("jp_title")).toString(),
+        configDirectory.filePath(QStringLiteral("tag_map.json")));
+    return names;
+}
+
+QList<qint64> resolveTagNames(ReferenceRepository &references, const CrawledTagNames &names,
+                             QString &errorMessage, bool *createdTags = nullptr)
+{
+    if (createdTags)
+        *createdTags = false;
+    const QList<TagRecord> records = references.listTags(&errorMessage);
+    if (!errorMessage.isEmpty())
+        return {};
+    const auto findTag = [&records](const QString &name) -> std::optional<qint64>
+    {
+        const auto found = std::find_if(records.cbegin(), records.cend(), [&name](const TagRecord &tag)
+        { return tag.name == name || tag.aliases.contains(name); });
+        return found == records.cend() ? std::nullopt : std::optional{found->id};
+    };
+
+    QList<qint64> ids;
+    for (const QString &name : names.genres)
+    {
+        auto id = findTag(name);
+        if (!id)
+        {
+            id = references.createTag({.name = name}, &errorMessage);
+            if (!id)
+                return ids;
+            if (createdTags)
+                *createdTags = true;
+        }
+        if (!ids.contains(*id))
+            ids.append(*id);
+    }
+
+    // Title mappings can only select tags already present before this crawl.
+    for (const QString &name : names.mappedNames)
+    {
+        const auto id = findTag(name);
+        if (id && !ids.contains(*id))
+            ids.append(*id);
+    }
+    return ids;
+}
+
+} // namespace
+
+QList<qint64> CrawlerPersistenceService::resolveCrawledTags(
+    ReferenceRepository &references, const QJsonObject &payload, QString &errorMessage,
+    bool *createdTags)
+{
+    return resolveTagNames(references, prepareCrawledTagNames(payload), errorMessage, createdTags);
+}
+
 bool CrawlerPersistenceService::persistDatabase(const QString &serialNumber,
                                                 const QJsonObject &payload,
                                                 const QSet<QString> &selectedFields,
-                                                qint64 *workId, QString *errorMessage,
-                                                QList<qint64> *createdActressIds)
+                                                qint64 &workId, QString &errorMessage,
+                                                QList<qint64> &createdActressIds)
 {
+    const auto text = [&payload](const QString &key) { return payload.value(key).toString(); };
+    const auto personNames = [&](const QString &field, const QString &key) {
+        return wants(selectedFields, field)
+            ? utils::cleanCrawledPersonNames(payload.value(key).toArray()) : QStringList{};
+    };
+    const QStringList actresses = personNames(QStringLiteral("actress"), QStringLiteral("actress_list"));
+    const QStringList actors = personNames(QStringLiteral("actor"), QStringLiteral("actor_list"));
+    const bool updateTags = wants(selectedFields, QStringLiteral("tag"));
+    const CrawledTagNames tagNames = updateTags ? prepareCrawledTagNames(payload) : CrawledTagNames{};
+    const QStringList coverSourceUrls = wants(selectedFields, QStringLiteral("cover"))
+        ? strings(payload, QStringLiteral("cover_url_list")) : QStringList{};
+    const QString priorityCoverUrl = serial::fanzaPlCoverUrl(text(QStringLiteral("fanza_video_id")));
+    const QStringList fanartUrls = wants(selectedFields, QStringLiteral("fanart"))
+        ? strings(payload, QStringLiteral("fanart_url_list")) : QStringList{};
+    const bool includeChineseText = settings::allowsSimplifiedChineseCrawlFields();
+
     SqliteConnection connection;
-    if (!connection.open(m_databasePath, false, errorMessage))
+    if (!connection.open(m_databasePath, false, &errorMessage))
+        return false;
+    // Reserve the writer before resolving IDs so a concurrent crawl sees the committed rows.
+    Transaction transaction(connection.database(), Transaction::Mode::Immediate);
+    if (!transaction.isActive(&errorMessage))
         return false;
     WorkRepository works(connection.database());
     PersonRepository people(connection.database());
     ReferenceRepository references(connection.database());
-    const auto existingId = works.findIdBySerial(serialNumber, errorMessage);
-    if (errorMessage != nullptr && !errorMessage->isEmpty())
+    const auto existingId = works.findIdBySerial(serialNumber, &errorMessage);
+    if (!errorMessage.isEmpty())
         return false;
 
     Work value;
@@ -373,7 +431,7 @@ bool CrawlerPersistenceService::persistDatabase(const QString &serialNumber,
     QList<qint64> tagIds;
     if (existingId.has_value())
     {
-        const auto details = works.findDetailsById(*existingId, errorMessage);
+        const auto details = works.findDetailsById(*existingId, &errorMessage);
         if (!details.has_value())
             return false;
         value = details->work;
@@ -382,7 +440,6 @@ bool CrawlerPersistenceService::persistDatabase(const QString &serialNumber,
         for (const TagOption &tag : details->tags) tagIds.append(tag.id);
     }
     value.serialNumber = serialNumber;
-    const auto text = [&payload](const QString &key) { return payload.value(key).toString(); };
     if (wants(selectedFields, QStringLiteral("hidden_info")))
     {
         const auto applyPlatformId = [&text](QString &field, const QString &key) {
@@ -395,79 +452,89 @@ bool CrawlerPersistenceService::persistDatabase(const QString &serialNumber,
         applyPlatformId(value.dugaId, QStringLiteral("duga_id"));
         applyPlatformId(value.mgsId, QStringLiteral("mgs_id"));
     }
-    const QStringList coverSourceUrls = wants(selectedFields, QStringLiteral("cover"))
-        ? strings(payload, QStringLiteral("cover_url_list")) : QStringList{};
-    const QString priorityCoverUrl = serial::fanzaPlCoverUrl(text(QStringLiteral("fanza_video_id")));
-    if (wants(selectedFields, QStringLiteral("director"))) value.director = text(QStringLiteral("director"));
-    if (wants(selectedFields, QStringLiteral("release_date"))) value.releaseDate = text(QStringLiteral("release_date"));
-    if (wants(selectedFields, QStringLiteral("runtime"))) value.runtime = payload.value(QStringLiteral("runtime")).toInt();
-    const bool includeChineseText = settings::allowsSimplifiedChineseCrawlFields();
-    if (includeChineseText && wants(selectedFields, QStringLiteral("cn_title"))) value.chineseTitle = text(QStringLiteral("cn_title"));
-    if (wants(selectedFields, QStringLiteral("jp_title"))) value.japaneseTitle = text(QStringLiteral("jp_title"));
-    if (includeChineseText && wants(selectedFields, QStringLiteral("cn_story"))) value.chineseStory = text(QStringLiteral("cn_story"));
-    if (wants(selectedFields, QStringLiteral("jp_story"))) value.japaneseStory = text(QStringLiteral("jp_story"));
-    const QString oldFanart = value.fanartJson;
-    if (wants(selectedFields, QStringLiteral("fanart")))
-        value.fanartJson = mergeFanartUrls(oldFanart, strings(payload, QStringLiteral("fanart_url_list")));
-    if (wants(selectedFields, QStringLiteral("maker"))) value.makerId = ensureReference(references, ReferenceKind::Maker, text(QStringLiteral("maker")), errorMessage);
-    if (wants(selectedFields, QStringLiteral("label"))) value.labelId = ensureReference(references, ReferenceKind::Label, text(QStringLiteral("label")), errorMessage);
-    if (wants(selectedFields, QStringLiteral("series"))) value.seriesId = ensureReference(references, ReferenceKind::Series, text(QStringLiteral("series")), errorMessage);
-    if (errorMessage != nullptr && !errorMessage->isEmpty()) return false;
-    if (wants(selectedFields, QStringLiteral("actress")))
-        actressIds = ensurePeople(
-            people, PersonKind::Actress,
-            utils::cleanCrawledPersonNames(payload.value(QStringLiteral("actress_list")).toArray()),
-            errorMessage, createdActressIds);
-    if (wants(selectedFields, QStringLiteral("actor")))
-        actorIds = ensurePeople(
-            people, PersonKind::Actor,
-            utils::cleanCrawledPersonNames(payload.value(QStringLiteral("actor_list")).toArray()),
-            errorMessage);
-    if (wants(selectedFields, QStringLiteral("tag")))
+    const auto applyText = [&](QString &target, const QString &field) {
+        const QString incoming = text(field);
+        if (wants(selectedFields, field) && !incoming.trimmed().isEmpty())
+            target = incoming;
+    };
+    applyText(value.director, QStringLiteral("director"));
+    const QString releaseDate = text(QStringLiteral("release_date")).trimmed();
+    const QDate date = QDate::fromString(releaseDate, Qt::ISODate);
+    if (wants(selectedFields, QStringLiteral("release_date")) && date.isValid()
+        && date.toString(Qt::ISODate) == releaseDate)
+        value.releaseDate = releaseDate;
+    const int runtime = payload.value(QStringLiteral("runtime")).toInt();
+    if (wants(selectedFields, QStringLiteral("runtime")) && runtime > 0)
+        value.runtime = runtime;
+    if (includeChineseText)
     {
-        const QDir configDirectory(settings::Paths().configDirectory());
-        // Preserve Python's title-derived tag rules. Mapped names are looked up
-        // only: unlike crawler-provided genres, absent configured tags are not
-        // created implicitly.
-        const QString tagMapPath = configDirectory.filePath(QStringLiteral("tag_map.json"));
-        const QList<qint64> mappedTagIds = existingTagIds(
-            references, utils::tagNamesFromText(text(QStringLiteral("jp_title")), tagMapPath), errorMessage);
-        if (errorMessage != nullptr && !errorMessage->isEmpty())
-            return false;
-
-        // Python filters crawler genres by exact name before resolving or
-        // creating their tags. Keep title-derived mappings separate: they are
-        // governed by tag_map.json rather than this exclusion list.
-        const QSet<QString> excludedGenres = utils::loadExcludedGenres(
-            configDirectory.filePath(QStringLiteral("exclude_genre.json")));
-        QStringList crawlerTags;
-        for (const QString &name : strings(payload, QStringLiteral("tag_list")))
-            if (!excludedGenres.contains(name))
-                crawlerTags.append(name);
-        tagIds = ensureTags(references, crawlerTags, errorMessage);
-        for (const qint64 tagId : mappedTagIds)
-            if (!tagIds.contains(tagId))
-                tagIds.append(tagId);
+        applyText(value.chineseTitle, QStringLiteral("cn_title"));
+        applyText(value.chineseStory, QStringLiteral("cn_story"));
     }
-    if (errorMessage != nullptr && !errorMessage->isEmpty()) return false;
+    applyText(value.japaneseTitle, QStringLiteral("jp_title"));
+    applyText(value.japaneseStory, QStringLiteral("jp_story"));
+    const QString oldFanart = value.fanartJson;
+    value.fanartJson = mergeFanartUrls(oldFanart, fanartUrls);
+    const auto applyReference = [&](std::optional<qint64> &target, ReferenceKind kind,
+                                    const QString &field) {
+        const QString name = text(field).trimmed();
+        if (!wants(selectedFields, field) || name.isEmpty())
+            return true;
+        target = ensureReference(references, kind, name, &errorMessage);
+        return target.has_value();
+    };
+    if (!applyReference(value.makerId, ReferenceKind::Maker, QStringLiteral("maker"))
+        || !applyReference(value.labelId, ReferenceKind::Label, QStringLiteral("label"))
+        || !applyReference(value.seriesId, ReferenceKind::Series, QStringLiteral("series")))
+        return false;
 
+    QList<qint64> newActressIds;
+    if (!actresses.isEmpty())
+    {
+        actressIds = ensurePeople(people, PersonKind::Actress, actresses, &errorMessage, &newActressIds);
+        if (actressIds.isEmpty())
+            return false;
+    }
+    if (!actors.isEmpty())
+    {
+        actorIds = ensurePeople(people, PersonKind::Actor, actors, &errorMessage);
+        if (actorIds.isEmpty())
+            return false;
+    }
+    if (updateTags)
+    {
+        const auto crawledTags = resolveTagNames(references, tagNames, errorMessage);
+        if (!errorMessage.isEmpty())
+            return false;
+        if (!crawledTags.isEmpty() && tagNames.hasSuppliedGenres)
+            tagIds = crawledTags;
+        else
+            for (const qint64 id : crawledTags)
+                if (!tagIds.contains(id))
+                    tagIds.append(id);
+    }
+    qint64 persistedId;
     if (existingId.has_value())
     {
         const bool fanartChanged = value.fanartJson != oldFanart;
-        if (!works.updateComplete(value, actressIds, actorIds, tagIds, errorMessage, {}, {},
+        if (!works.updateComplete(value, actressIds, actorIds, tagIds, &errorMessage, {}, {},
                                   std::nullopt, fanartChanged ? &oldFanart : nullptr, !fanartChanged,
                                   nullptr, coverSourceUrls, priorityCoverUrl))
             return false;
-        *workId = *existingId;
+        persistedId = *existingId;
     }
     else
     {
-        const auto created = works.insertComplete(value, actressIds, actorIds, tagIds, errorMessage,
+        const auto created = works.insertComplete(value, actressIds, actorIds, tagIds, &errorMessage,
                                                   coverSourceUrls);
         if (!created.has_value())
             return false;
-        *workId = *created;
+        persistedId = *created;
     }
+    if (!transaction.commit(&errorMessage))
+        return false;
+    workId = persistedId;
+    createdActressIds = std::move(newActressIds);
     return true;
 }
 

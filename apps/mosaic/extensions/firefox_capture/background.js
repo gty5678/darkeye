@@ -331,13 +331,13 @@ function scheduleCloseWorkMergeCrawlerTab(tabId) {
 function finishWorkMergeJob(requestId, ok, merged, serial, error) {
   const job = workMergeJobs.get(requestId);
   if (job) clearWorkMergeTimer(job);
-  const avbase = job?.perSite.avbase;
+  const perSite = job?.perSite || {};
   workMergeJobs.delete(requestId);
   postWorkMergeResult({
     request_id: requestId,
     ok,
     merged: merged || null,
-    per_site: avbase?.cover_url_list ? { avbase } : {},
+    per_site: perSite,
     error: error || null,
     serial_number: serial || "",
   }).catch(() => {});

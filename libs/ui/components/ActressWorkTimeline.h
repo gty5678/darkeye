@@ -10,6 +10,7 @@ class QScrollArea;
 
 namespace darkeye {
 
+class DesignButton;
 class OctImage;
 class ThemeService;
 class TimelineCanvas;
@@ -45,6 +46,7 @@ private:
     void updateTracks(QList<QList<PersonWorkSummary>> tracks, const QString &emptyMessage);
     void positionThumbnails();
     void fitDefaultWindow();
+    void chooseDateRange();
 
     QWidget *m_axisHead = nullptr;
     QWidget *m_thumbnailViewport = nullptr;
@@ -55,6 +57,9 @@ private:
     QScrollArea *m_scroll = nullptr;
     TimelineCanvas *m_canvas = nullptr;
     QWidget *m_empty = nullptr;
+    DesignButton *m_fitButton = nullptr;
+    DesignButton *m_rangeButton = nullptr;
+    DesignButton *m_unknownButton = nullptr;
     bool m_initialFitPending = false;
     bool m_initialFitScheduled = false;
 };

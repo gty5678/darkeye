@@ -8,15 +8,14 @@ class QRhiCommandBuffer;
 class GpuGraphGeometry {
 public:
     struct Instance {
-        // nodes[2]: Highlighted/Hovered bits, independent of animation amount.
+        // nodes[2]: Highlighted/FadeIn bits, independent of animation amount.
         quint32 nodes[4] = {};
         float shape[4] = {};
         float color[4] = {};
     };
-    enum HighlightFlag : quint32 { Highlighted = 1, Hovered = 2 };
+    enum HighlightFlag : quint32 { Highlighted = 1, FadeIn = 2 };
     struct HoverStyle {
         float amount = 0;
-        float radiusScale = 1;
         float dimColor[4] = {};
         float edgeDimColor[4] = {};
         float highlightColor[4] = {};

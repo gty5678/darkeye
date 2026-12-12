@@ -7,6 +7,7 @@
 #include "render3d/Raycaster.h"
 #include <QDir>
 #include <QFile>
+#include <QGraphicsOpacityEffect>
 #include <QLabel>
 #include <QSignalSpy>
 #include <QTemporaryDir>
@@ -51,25 +52,61 @@ private slots:
         QVERIFY(!instance.coverPrimitives.empty());
         QVERIFY(!instance.spineCoverPrimitives.empty());
         const auto part=instance.spineCoverPrimitives.front();
-        factory.updateSparkle(scene,instance,0);
+        factory.updateSparkle(scene,instance);
         QCOMPARE(scene.node(part)->material->sparkle.z(),0.0f);
         instance.hasLocalVideo=true;
-        factory.updateSparkle(scene,instance,0);
+        factory.updateSparkle(scene,instance);
         const auto first=scene.node(part)->material;
         QCOMPARE(first->sparkle.z(),1.0f);
         for(const auto id:instance.coverPrimitives) {
             const auto *node=scene.node(id);
             if(node->parent!=instance.spine) QCOMPARE(node->material->sparkle.z(),0.0f);
         }
-        factory.updateSparkle(scene,instance,0.6);
-        QVERIFY(scene.node(part)->material->sparkle.x()!=first->sparkle.x());
+        factory.updateSparkle(scene,instance);
+        QCOMPARE(scene.node(part)->material.get(),first.get());
         auto cover=std::make_shared<TextureData>();
         factory.setCover(scene,instance,cover);
         QCOMPARE(scene.node(part)->material->sparkle.z(),1.0f);
         instance.hasLocalVideo=false;
-        factory.updateSparkle(scene,instance,1);
+        factory.updateSparkle(scene,instance);
         QCOMPARE(scene.node(part)->material->sparkle.z(),0.0f);
         QCOMPARE(scene.node(part)->material->baseColorTexture.get(),cover.get());
+    }
+
+    void sparkleFramesLeaveExpandedPresentationClean()
+    {
+        GltfLoader loader;
+        const auto loaded=loadDvdModel(loader,QStringLiteral(DARKEYE_DVD_SOURCE_DIR)+"/libs/dvd/dvd.glb");
+        QVERIFY2(loaded,qPrintable(loaded.error));
+        DvdSceneWidget view;
+        view.resize(QSize(1000,500).boundedTo(view.screen()->availableGeometry().size()-QSize(80,80)));
+        auto items=sampleItems(1);
+        items.first().hasLocalVideo=true;
+        QVERIFY(view.setModel(loaded.asset));
+        QVERIFY(view.setItems(items));
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        QVERIFY(view.focusItem("dvd-0"));
+        QTRY_COMPARE(view.state(),DvdInteractionController::State::Focused);
+        view.toggleOpen();
+        QTRY_VERIFY(view.isFullyExpanded());
+
+        const auto bounds=view.selectedFrontRect();
+        QVERIFY(bounds);
+        auto *canvas=view.renderWidget();
+        const auto revision=canvas->scene()->revision();
+        const auto frames=canvas->statistics().submittedFrames;
+        QSignalSpy presentations(&view,&DvdSceneWidget::presentationChanged);
+        QTRY_VERIFY(canvas->statistics().submittedFrames>=frames+5);
+        QCOMPARE(presentations.count(),0);
+        QCOMPARE(canvas->scene()->revision(),revision);
+        QVERIFY(view.selectedFrontRect()==bounds);
+
+        view.resize(view.width(),view.height()-30);
+        QVERIFY(presentations.count()>0);
+        const auto resized=view.selectedFrontRect();
+        QVERIFY(resized);
+        QVERIFY(resized!=bounds);
     }
 
     void wheelRefreshesHoverWithoutMouseMovement()
@@ -114,32 +151,36 @@ private slots:
         }
         QVERIFY(originalRoot);
         // Send only wheel events: there is no mouse move before or during scroll.
-        const auto wheel=[&] {
-            QWheelEvent event(point,view.renderWidget()->mapToGlobal(point.toPoint()),{},QPoint(0,120),
-                Qt::NoButton,Qt::NoModifier,Qt::NoScrollPhase,false);
+        const auto wheel=[&](Qt::ScrollPhase phase=Qt::NoScrollPhase,int amount=120) {
+            QWheelEvent event(point,view.renderWidget()->mapToGlobal(point.toPoint()),{},QPoint(0,amount),
+                Qt::NoButton,Qt::NoModifier,phase,false);
             QApplication::sendEvent(view.renderWidget(),&event);
         };
-        wheel();
+        wheel(Qt::ScrollBegin);
         QTRY_VERIFY(std::abs(view.shelfOffset()-view.shelfTargetOffset())<1e-5f);
-        QTest::qWait(300);
-        // Pull-out animation changes overlapping bounding boxes. Re-evaluate
-        // the hit while waiting, rather than retaining an intermediate hit.
-        const auto localHome=[&](int index) {
-            return DvdCaseFactory::shelfTransform(index).translation-QVector3D(view.shelfOffset(),0,0);
+        const auto localHome=[&](const QString &id) {
+            return DvdCaseFactory::shelfTransform(id.mid(4).toInt(),id).translation
+                -QVector3D(view.shelfOffset(),0,0);
         };
-        const auto hoveredAtPoint=[&] {
-            const auto ray=view.renderWidget()->camera().ray(point,view.renderWidget()->size());
-            if(!ray) return false;
-            const auto hit=raycast(*scene,*ray);
-            if(!hit) return false;
-            auto root=scene->node(hit->node);
+        QTest::qWait(250);
+        for(const auto &part:scene->renderItems()) {
+            auto root=scene->node(part.node);
             while(root && !root->name.startsWith("dvd-")) root=scene->node(root->parent);
-            if(!root || root->id==originalRoot) return false;
-            return (root->transform.translation-localHome(root->name.mid(4).toInt())
-                -QVector3D(0,0,0.03f)).length()<1e-5f;
-        };
-        QTRY_VERIFY_WITH_TIMEOUT(hoveredAtPoint(),3000);
-        QCOMPARE(scene->node(originalRoot)->transform.translation,localHome(25));
+            if(root) QCOMPARE(root->transform.translation,localHome(root->name));
+        }
+        // Hover uses the resting pose, so capture the target before it moves.
+        const auto ray=view.renderWidget()->camera().ray(point,view.renderWidget()->size());
+        QVERIFY(ray);
+        const auto hit=raycast(*scene,*ray);
+        QVERIFY(hit);
+        auto root=scene->node(hit->node);
+        while(root && !root->name.startsWith("dvd-")) root=scene->node(root->parent);
+        QVERIFY(root && root->id!=originalRoot);
+        const auto hoveredRoot=root->id;
+        const auto pulled=localHome(root->name)+QVector3D(0,0,0.015f);
+        wheel(Qt::ScrollEnd,0);
+        QTRY_VERIFY_WITH_TIMEOUT((scene->node(hoveredRoot)->transform.translation-pulled).length()<1e-5f,3000);
+        QCOMPARE(scene->node(originalRoot)->transform.translation,localHome("dvd-25"));
         QCOMPARE(view.renderWidget()->cursor().shape(),Qt::ArrowCursor);
         wheel();
         QEvent leave(QEvent::Leave);
@@ -150,7 +191,7 @@ private slots:
             auto ancestor=scene->node(part.node);
             while(ancestor && !ancestor->name.startsWith("dvd-")) ancestor=scene->node(ancestor->parent);
             if(ancestor) QCOMPARE(ancestor->transform.translation,
-                localHome(ancestor->name.mid(4).toInt()));
+                localHome(ancestor->name));
         }
         QCOMPARE(view.renderWidget()->cursor().shape(),Qt::ArrowCursor);
     }
@@ -190,6 +231,38 @@ private slots:
         QTRY_VERIFY(view.canExpand());
         view.toggleOpen();
         QTRY_VERIFY(view.isFullyExpanded());
+    }
+
+    void focusedCaseClearsBottomOverlay()
+    {
+        GltfLoader loader;
+        const auto loaded=loadDvdModel(loader,QStringLiteral(DARKEYE_DVD_SOURCE_DIR)+"/libs/dvd/dvd.glb");
+        QVERIFY2(loaded,qPrintable(loaded.error));
+        DvdSceneWidget view;
+        constexpr int inset=58;
+        view.setFocusBottomInset(inset);
+        view.resize(1250,890);
+        QVERIFY(view.setModel(loaded.asset));
+        QVERIFY(view.setItems(sampleItems(2)));
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        QVERIFY(view.focusItem("dvd-0"));
+        QTRY_COMPARE(view.state(),DvdInteractionController::State::Focused);
+        const auto clearsOverlay=[&] {
+            const auto bounds=view.selectedCaseRect();
+            return bounds && bounds->bottom()<=view.renderWidget()->height()-inset+1;
+        };
+        QTRY_VERIFY(clearsOverlay());
+        const auto focusedBounds=view.selectedCaseRect();
+        QVERIFY(focusedBounds->top()>=0);
+        QVERIFY2(focusedBounds->top()<=40,qPrintable(QString::number(focusedBounds->top())));
+        QVERIFY(view.canExpand());
+        view.toggleOpen();
+        QTRY_VERIFY(view.isFullyExpanded());
+        QTRY_VERIFY(clearsOverlay());
+        view.resize(900,500);
+        QTRY_VERIFY(clearsOverlay());
+        QVERIFY(view.isFullyExpanded());
     }
 
     void openCaseClosesToTheClickedSide()
@@ -461,27 +534,36 @@ private slots:
         const auto ray=view.renderWidget()->camera().ray(point,view.renderWidget()->size());
         QVERIFY(ray);
         QVERIFY(raycast(*scene,*ray));
-        const auto home=DvdCaseFactory::shelfTransform(0);
+        const auto home=DvdCaseFactory::shelfTransform(0,"dvd-0");
         const auto move=[&] {
             const auto global=view.renderWidget()->mapToGlobal(point.toPoint());
             QMouseEvent event(QEvent::MouseMove,point,QPointF(global),Qt::NoButton,Qt::NoButton,Qt::NoModifier);
             input.synthetic=true; QApplication::sendEvent(view.renderWidget(),&event); input.synthetic=false;
         };
+        const auto leave=[&] {
+            QEvent event(QEvent::Leave);
+            input.synthetic=true; QApplication::sendEvent(view.renderWidget(),&event); input.synthetic=false;
+        };
         move();
-        const auto pulled=home.translation+QVector3D(0,0,0.03f);
+        QCOMPARE(scene->node(root)->transform.translation,home.translation);
+        leave();
+        QTest::qWait(250);
+        QCOMPARE(scene->node(root)->transform.translation,home.translation);
+        move();
+        const auto pulled=home.translation+QVector3D(0,0,0.015f);
         QTRY_COMPARE_WITH_TIMEOUT(scene->node(root)->transform.translation,pulled,3000);
         for(int i=0;i<3;++i) { move(); QTest::qWait(100); }
         QVERIFY((scene->node(root)->transform.translation-pulled).length()<1e-5f);
         // Data/layout refresh while stationary must also preserve the hover pose.
         QVERIFY(view.setItems(sampleItems(1)));
         QCOMPARE(scene->node(root)->transform.translation,pulled);
-        QEvent leave(QEvent::Leave); input.synthetic=true; QApplication::sendEvent(view.renderWidget(),&leave); input.synthetic=false;
+        leave();
         QTest::qWait(350);
         QCOMPARE(scene->node(root)->transform.translation,home.translation);
         QVERIFY(view.focusItem("dvd-0"));
         QTRY_COMPARE_WITH_TIMEOUT(view.state(),DvdInteractionController::State::Focused,3000);
         const auto focused=scene->node(root)->transform;
-        move(); input.synthetic=true; QApplication::sendEvent(view.renderWidget(),&leave); input.synthetic=false; QTest::qWait(350);
+        move(); leave(); QTest::qWait(350);
         QCOMPARE(scene->node(root)->transform.translation,focused.translation);
         QCOMPARE(scene->node(root)->transform.rotation,focused.rotation);
         QCOMPARE(view.selectedId(),QStringLiteral("dvd-0"));
@@ -493,6 +575,7 @@ private slots:
         auto asset=std::make_shared<ModelAsset>(*model());
         auto surface=std::make_shared<Material>();
         surface->name="cover"; surface->roughness=0.7f;
+        surface->baseColor={0.8f,0.6f,0.4f,0.7f};
         surface->normalTexture=std::make_shared<TextureData>();
         surface->occlusionTexture=std::make_shared<TextureData>();
         surface->emissiveTexture=std::make_shared<TextureData>();
@@ -509,13 +592,16 @@ private slots:
         const auto firstCover=std::make_shared<TextureData>();
         const auto secondCover=std::make_shared<TextureData>();
         const auto items=sampleItems(2);
-        const auto first=factory.create(scene,items[0],0,firstCover);
+        auto first=factory.create(scene,items[0],0,firstCover);
         const auto second=factory.create(scene,items[1],1,firstCover);
         QVERIFY(!first.coverPrimitives.empty());
+        factory.setArtworkDimmed(scene,first,true);
         factory.setCover(scene,first,secondCover);
         for(const auto id:first.coverPrimitives) {
             const auto &material=*scene.node(id)->material;
             QCOMPARE(material.baseColorTexture,secondCover);
+            QVERIFY(material.baseColor.x()<surface->baseColor.x());
+            QCOMPARE(material.baseColor.w(),surface->baseColor.w());
             QCOMPARE(material.roughness,surface->roughness);
             QCOMPARE(material.normalTexture,surface->normalTexture);
             QCOMPARE(material.normalScale,surface->normalScale);
@@ -532,8 +618,15 @@ private slots:
             QCOMPARE(material.transmissionTexture,surface->transmissionTexture);
             QCOMPARE(material.thicknessTexture,surface->thicknessTexture);
         }
-        for(const auto id:second.coverPrimitives)
+        factory.setArtworkDimmed(scene,first,false);
+        for(const auto id:first.coverPrimitives) {
+            QCOMPARE(scene.node(id)->material->baseColor,surface->baseColor);
+            QCOMPARE(scene.node(id)->material->baseColorTexture,secondCover);
+        }
+        for(const auto id:second.coverPrimitives) {
             QCOMPARE(scene.node(id)->material->baseColorTexture,firstCover);
+            QCOMPARE(scene.node(id)->material->baseColor,surface->baseColor);
+        }
         QVERIFY(!surface->baseColorTexture);
     }
 
@@ -686,15 +779,15 @@ private slots:
         interaction.advance(camera,0.2);
         interaction.advance(camera,0.6);
         interaction.toggleOpen(0.7);
-        interaction.advance(camera,1.19);
+        interaction.advance(camera,1.14);
         QCOMPARE(played,QList<Sound>{Sound::Pull});
-        interaction.advance(camera,1.21);
+        interaction.advance(camera,1.16);
         QCOMPARE(played,(QList<Sound>{Sound::Pull,Sound::Open}));
 
         interaction.closeToBack(1.3);
-        interaction.advance(camera,1.79);
+        interaction.advance(camera,1.64);
         QCOMPARE(played,(QList<Sound>{Sound::Pull,Sound::Open}));
-        interaction.advance(camera,1.81);
+        interaction.advance(camera,1.66);
         QCOMPARE(played,(QList<Sound>{Sound::Pull,Sound::Open,Sound::Close}));
 
         interaction.toggleOpen(1.9);
@@ -702,7 +795,7 @@ private slots:
         interaction.toggleOpen(2.5);
         interaction.returnToShelf(2.6);
         QCOMPARE(played,(QList<Sound>{Sound::Pull,Sound::Open,Sound::Close,Sound::Open}));
-        interaction.advance(camera,3.11);
+        interaction.advance(camera,2.96);
         QCOMPARE(played,(QList<Sound>{Sound::Pull,Sound::Open,Sound::Close,Sound::Open,Sound::Close}));
 
         interaction.reset();
@@ -713,13 +806,13 @@ private slots:
         interaction.toggleOpen(3.7);
         interaction.returnToShelf(3.8,3.0f);
         interaction.returnToShelf(3.9);
-        interaction.advance(camera,3.96);
+        interaction.advance(camera,3.91);
         QCOMPARE(played,QList<Sound>{Sound::Pull});
-        interaction.advance(camera,3.97);
+        interaction.advance(camera,3.92);
         QCOMPARE(played,(QList<Sound>{Sound::Pull,Sound::Close}));
-        interaction.advance(camera,4.28);
+        interaction.advance(camera,4.14);
         QCOMPARE(played,(QList<Sound>{Sound::Pull,Sound::Close}));
-        interaction.advance(camera,4.30);
+        interaction.advance(camera,4.15);
         QCOMPARE(played,(QList<Sound>{Sound::Pull,Sound::Close,Sound::Insert}));
         interaction.advance(camera,4.50);
         QCOMPARE(played.count(Sound::Insert),1);
@@ -768,22 +861,22 @@ private slots:
         }
         const auto focused=scene.node(instance.root)->transform;
         interaction.returnToShelf(returnTime,closeSpeed);
-        const double closeEnd=returnTime+(openSeconds>0?0.5/closeSpeed:0);
+        const double closeEnd=returnTime+(openSeconds>0?0.35/closeSpeed:0);
         if(openSeconds>0) {
             interaction.advance(camera,closeEnd-0.01);
             QCOMPARE(scene.node(instance.root)->transform.translation,focused.translation);
         }
-        interaction.advance(camera,closeEnd+0.32);
+        interaction.advance(camera,closeEnd+0.23);
         const auto aligned=scene.node(instance.root)->transform;
         QVERIFY((aligned.translation-(instance.home.translation+QVector3D(0,0,0.14f))).length()<1e-5f);
         QVERIFY(std::abs(QQuaternion::dotProduct(aligned.rotation,instance.home.rotation))>0.99999f);
         QCOMPARE(interaction.state(),DvdInteractionController::State::Returning);
-        interaction.advance(camera,closeEnd+0.41);
+        interaction.advance(camera,closeEnd+0.31);
         const auto inserting=scene.node(instance.root)->transform;
         QCOMPARE(inserting.translation.x(),instance.home.translation.x());
         QCOMPARE(inserting.translation.y(),instance.home.translation.y());
         QVERIFY(inserting.translation.z()>instance.home.translation.z());
-        interaction.advance(camera,closeEnd+0.51);
+        interaction.advance(camera,closeEnd+0.41);
         QCOMPARE(interaction.state(),DvdInteractionController::State::Idle);
         QCOMPARE(scene.node(instance.root)->transform.translation,instance.home.translation);
     }
@@ -804,9 +897,31 @@ private slots:
         const auto root=findRoot("dvd-5");
         QVERIFY(root);
         const auto original=scene->node(root)->transform;
+        const auto nominal=DvdCaseFactory::shelfTransform(5);
+        const float depthOffset=original.translation.z()-nominal.translation.z();
+        QVERIFY(depthOffset>=0 && depthOffset<=0.0015f);
+        const float pitch=original.rotation.toEulerAngles().x();
+        QVERIFY(std::abs(pitch)<=0.30001f);
+        const auto neighborRoot=findRoot("dvd-6");
+        QVERIFY(neighborRoot);
+        const auto neighbor=scene->node(neighborRoot)->transform;
+        QVERIFY(neighbor.translation.z()!=original.translation.z());
+        QVERIFY(neighbor.rotation!=original.rotation);
+        QVERIFY(std::abs(neighbor.translation.x()-original.translation.x()-DvdShelfController::spacing)<1e-6f);
         // Explicit refresh used to overwrite the pivot-adjusted home pose.
         QVERIFY(view.setItems(items));
         QCOMPARE(scene->node(root)->transform.translation,original.translation);
+        QCOMPARE(scene->node(root)->transform.rotation,original.rotation);
+        const float originalShelfOffset=view.shelfOffset();
+        std::swap(items[5].displayOrder,items[6].displayOrder);
+        QVERIFY(view.setItems(items));
+        QVERIFY(std::abs(scene->node(root)->transform.translation.x()+view.shelfOffset()
+            -original.translation.x()-originalShelfOffset
+            -DvdShelfController::spacing)<1e-6f);
+        QCOMPARE(scene->node(root)->transform.translation.z(),original.translation.z());
+        QCOMPARE(scene->node(root)->transform.rotation,original.rotation);
+        std::swap(items[5].displayOrder,items[6].displayOrder);
+        QVERIFY(view.setItems(items));
         view.resize(800,600);
         view.show();
         QVERIFY(QTest::qWaitForWindowExposed(&view));
@@ -1019,10 +1134,132 @@ private slots:
         QCOMPARE(view.itemCount(),4);
     }
 
+    void refreshSnapshotGatesMousePicking()
+    {
+        DvdSceneWidget view;
+        view.resize(1000,700);
+        const auto original=sampleItems(30);
+        const auto filtered=original.mid(8,12);
+        QVERIFY(view.setModel(model()));
+        QVERIFY(view.setItems(original));
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        QVERIFY(view.focusItem("dvd-10"));
+        QTRY_COMPARE(view.state(),DvdInteractionController::State::Focused);
+
+        auto *canvas=view.renderWidget();
+        QSignalSpy clicked(&view,&DvdSceneWidget::dvdClicked);
+        QSignalSpy doubled(&view,&DvdSceneWidget::dvdDoubleClicked);
+        auto front=view.selectedFrontRect();
+        QVERIFY(front);
+        QTest::mousePress(canvas,Qt::LeftButton,Qt::NoModifier,front->center().toPoint());
+        QVERIFY(view.setItems(filtered));
+        auto *snapshot=view.findChild<QLabel *>("ShelfRefreshSnapshot");
+        QVERIFY(snapshot && snapshot->isVisible());
+        QTest::mouseRelease(canvas,Qt::LeftButton,Qt::NoModifier,front->center().toPoint());
+        QCOMPARE(clicked.size(),0);
+
+        front=view.selectedFrontRect();
+        QVERIFY(front);
+        const auto point=front->center().toPoint();
+        QTest::mouseClick(canvas,Qt::LeftButton,Qt::NoModifier,point);
+        QVERIFY(!snapshot->isVisible());
+        QTest::mouseDClick(canvas,Qt::LeftButton,Qt::NoModifier,point);
+        QCOMPARE(clicked.size(),0);
+        QCOMPARE(doubled.size(),0);
+        QVERIFY(!view.isExpanded());
+
+        QVERIFY(view.setItems(original));
+        QVERIFY(snapshot->isVisible());
+        QTest::keyClick(canvas,Qt::Key_Escape);
+        QVERIFY(!snapshot->isVisible());
+        QCOMPARE(view.selectedId(),QStringLiteral("dvd-10"));
+        QCOMPARE(view.state(),DvdInteractionController::State::Focused);
+
+        QVERIFY(view.setItems(filtered));
+        QVERIFY(snapshot->isVisible());
+        auto *opacity=qobject_cast<QGraphicsOpacityEffect *>(snapshot->graphicsEffect());
+        QVERIFY(opacity);
+        opacity->setOpacity(0.4);
+        front=view.selectedFrontRect();
+        QVERIFY(front);
+        QTest::mouseClick(canvas,Qt::LeftButton,Qt::NoModifier,front->center().toPoint());
+        QVERIFY(!snapshot->isVisible());
+        QCOMPARE(clicked.size(),1);
+        QCOMPARE(clicked.first().first().toString(),QStringLiteral("dvd-10"));
+
+        QVERIFY(view.setItems(original));
+        QVERIFY(snapshot->isVisible());
+        const auto offset=view.shelfTargetOffset();
+        QWheelEvent scroll(point,canvas->mapToGlobal(point),{},QPoint(0,-120),
+            Qt::NoButton,Qt::NoModifier,Qt::NoScrollPhase,false);
+        QApplication::sendEvent(canvas,&scroll);
+        QVERIFY(!snapshot->isVisible());
+        QVERIFY(view.shelfTargetOffset()>offset);
+    }
+
+    void keyboardBrowsingKeepsDvdInPresentation()
+    {
+        using State=DvdInteractionController::State;
+        DvdSceneWidget view;
+        view.resize(1100,500);
+        QVERIFY(view.setModel(model()));
+        const auto items=sampleItems(100);
+        QVERIFY(view.setItems(items));
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        const auto press=[&](Qt::Key key) { QTest::keyClick(view.renderWidget(),key); };
+
+        press(Qt::Key_Home);
+        QCOMPARE(view.shelfTargetOffset(),0.0f);
+        press(Qt::Key_PageDown);
+        const auto page=qRound(view.shelfTargetOffset()/DvdShelfController::spacing);
+        QVERIFY(page>1 && page<items.size()-1);
+        press(Qt::Key_PageUp);
+        QCOMPARE(view.shelfTargetOffset(),0.0f);
+        press(Qt::Key_Right);
+        press(Qt::Key_Escape);
+        QVERIFY(view.selectedId().isEmpty());
+        press(Qt::Key_Return);
+        QCOMPARE(view.selectedId(),items[1].stableId);
+        QTRY_COMPARE(view.state(),State::Focused);
+        press(Qt::Key_Enter);
+        QVERIFY(view.isExpanded());
+        press(Qt::Key_Return);
+        QVERIFY(!view.isExpanded());
+        press(Qt::Key_Return);
+        QVERIFY(view.isExpanded());
+        QSignalSpy selections(&view,&DvdSceneWidget::selectionChanged);
+        press(Qt::Key_Right);
+        QCOMPARE(view.selectedId(),items[2].stableId);
+        QVERIFY(!view.isExpanded());
+        press(Qt::Key_Left);
+        QCOMPARE(view.selectedId(),items[1].stableId);
+        press(Qt::Key_PageDown);
+        QCOMPARE(view.selectedId(),items[1+page].stableId);
+        press(Qt::Key_PageUp);
+        QCOMPARE(view.selectedId(),items[1].stableId);
+        press(Qt::Key_End);
+        QCOMPARE(view.selectedId(),items.last().stableId);
+        press(Qt::Key_Right);
+        QCOMPARE(view.selectedId(),items.last().stableId);
+        press(Qt::Key_Home);
+        QCOMPARE(view.selectedId(),items.first().stableId);
+        for(const auto &selection:selections)
+            QVERIFY(!selection.first().toString().isEmpty());
+
+        press(Qt::Key_Escape);
+        QTRY_COMPARE(view.state(),State::Idle);
+        QVERIFY(view.selectedId().isEmpty());
+        press(Qt::Key_End);
+        press(Qt::Key_Return);
+        QCOMPARE(view.selectedId(),items.last().stableId);
+    }
+
     void pickingAndCameraInput()
     {
         DvdSceneWidget view;
-        view.resize(800,600);
+        view.resize(1100,500);
         QVERIFY(view.setModel(model()));
         QVERIFY(view.setItems(sampleItems(10)));
         view.show();
@@ -1056,11 +1293,22 @@ private slots:
         QSignalSpy clicked(&view,&DvdSceneWidget::dvdClicked);
         const auto spine=projectedPart("spine");
         QVERIFY(spine.x()>=0);
-        QTest::mouseClick(view.renderWidget(),Qt::LeftButton,Qt::NoModifier,spine);
+        QTest::mousePress(view.renderWidget(),Qt::LeftButton,Qt::NoModifier,spine);
+        view.setShelfOffset(view.shelfOffset()+DvdShelfController::spacing,true);
+        QTest::mouseRelease(view.renderWidget(),Qt::LeftButton,Qt::NoModifier,spine);
         QCOMPARE(view.selectedId(),QStringLiteral("dvd-5"));
         QCOMPARE(clicked.size(),1);
         QCOMPARE(clicked[0][0].toString(),QStringLiteral("dvd-5"));
-        QTRY_COMPARE_WITH_TIMEOUT(view.state(),DvdInteractionController::State::Focused,3000);
+        QCOMPARE(view.state(),DvdInteractionController::State::Focusing);
+        QVERIFY(view.canExpand());
+        const auto movingSpine=projectedPart("spine");
+        QVERIFY(movingSpine.x()>=0);
+        QTest::mouseClick(view.renderWidget(),Qt::LeftButton,Qt::NoModifier,movingSpine);
+        QCOMPARE(clicked.size(),2);
+        QCOMPARE(clicked[1][0].toString(),QStringLiteral("dvd-5"));
+        QTRY_VERIFY(view.isFullyExpanded());
+        view.toggleOpen();
+        QTRY_VERIFY(view.isNearlyClosed());
         QSignalSpy doubled(&view,&DvdSceneWidget::dvdDoubleClicked);
         const auto front=projectedPart("front");
         QTest::mouseDClick(view.renderWidget(),Qt::LeftButton,Qt::NoModifier,front);
@@ -1087,6 +1335,12 @@ private slots:
         QCOMPARE(view.renderWidget()->camera().yaw,-15.0f);
         QCOMPARE(view.renderWidget()->camera().pitch,-10.0f);
         QCOMPARE(view.renderWidget()->camera().position(),camera.position());
+        const auto offsetBeforeReset=view.shelfOffset();
+        QTest::mouseDClick(view.renderWidget(),Qt::RightButton,Qt::NoModifier,from);
+        QCOMPARE(view.renderWidget()->camera().yaw,-15.0f);
+        QTRY_COMPARE(view.renderWidget()->camera().yaw,0.0f);
+        QCOMPARE(view.renderWidget()->camera().pitch,0.0f);
+        QCOMPARE(view.shelfOffset(),offsetBeforeReset);
         const auto beforeDrag=view.shelfOffset();
         QTest::mousePress(view.renderWidget(),Qt::MiddleButton,Qt::NoModifier,QPoint(100,100));
         QTest::mouseMove(view.renderWidget(),QPoint(120,120));

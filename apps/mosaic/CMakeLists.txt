@@ -37,6 +37,20 @@ if(MSVC)
 else()
     target_compile_options(mosaic PRIVATE -Wall -Wextra -Wpedantic)
 endif()
+include(CTest)
+if(BUILD_TESTING)
+    find_package(Python3 QUIET COMPONENTS Interpreter)
+    if(Python3_Interpreter_FOUND)
+        add_test(NAME mosaic_protocol_smoke
+            COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/smoke.py"
+                    $<TARGET_FILE:mosaic>)
+        add_test(NAME mosaic_crawler_recovery
+            COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/recovery.py"
+                    $<TARGET_FILE:mosaic>)
+        set_tests_properties(mosaic_protocol_smoke mosaic_crawler_recovery
+            PROPERTIES LABELS "crawler;P1" TIMEOUT 60)
+    endif()
+endif()
 set(MOSAIC_RUNTIME_DESTINATION "." CACHE STRING "Mosaic executable install directory")
 set(MOSAIC_LICENSE_DESTINATION "licenses/mosaic" CACHE STRING "Mosaic dependency license directory")
 set(MOSAIC_EXTENSIONS_DESTINATION "extensions" CACHE STRING "Unpacked browser extension install directory")

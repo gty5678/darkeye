@@ -1,0 +1,10 @@
+{
+  "name": "darkeye-mosaic-tests",
+  "private": true,
+  "scripts": {
+    "test": "node --test merge.test.cjs parser.test.cjs browser-recovery.test.cjs"
+  },
+  "devDependencies": {
+    "linkedom": "0.18.12"
+  }
+}

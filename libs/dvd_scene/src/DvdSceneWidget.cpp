@@ -39,6 +39,8 @@ constexpr int localChangeLimit=8;
 constexpr double caseFadeDuration=0.16;
 constexpr double layoutDuration=0.22;
 constexpr double crossFadeDuration=0.26;
+constexpr double hoverDelay=0.08;
+constexpr double cameraResetDuration=0.25;
 
 float transitionProgress(double time,double start,double duration)
 {
@@ -79,6 +81,8 @@ struct DvdSceneWidget::Impl {
     std::optional<double> crossFadeStarted;
     QPointer<QWidget> trackedWindow;
     Camera camera;
+    struct CameraReset { float yaw,pitch; double start; };
+    std::optional<CameraReset> cameraReset;
     float shelfOffset=0,shelfTargetOffset=0;
     bool initialShelfPosition=true;
     QTimer timer;
@@ -90,15 +94,48 @@ struct DvdSceneWidget::Impl {
     QPointF pressPosition,lastPosition;
     QPointF hoverPosition;
     bool hoverPositionValid=false;
+    bool keyboardShelfTarget=false;
+    bool wheelScrolling=false;
+    QString hoverCandidate;
+    double hoverDeadline=0;
+    struct PressedItem {
+        QString id;
+        NodeId root=0,part=0;
+        bool wasSelected=false,wasExpanded=false,insideOpenCase=false;
+    };
+    PressedItem pressedItem;
+    QString pendingOpenId;
     Qt::MouseButton dragButton=Qt::NoButton;
+    bool suppressLeftClick=false;
     bool moved=false;
     double lastDragTime=0;
     float dragVelocity=0;
     QString lastSelection,lastState=QStringLiteral("Idle");
     bool lastExpanded=false;
+    bool hasSparklingCases=false;
+    struct VisibleRanges {
+        std::pair<int,int> preload,retain;
+        bool operator==(const VisibleRanges &) const = default;
+    };
+    std::optional<VisibleRanges> visibleRanges;
+    bool deferredUnload=false;
     bool expansionFits=true;
     std::vector<QVector3D> closedPoints,openPoints;
     float closedCenterX=0;
+    int focusBottomInset=0;
+    std::optional<QSize> focusViewport;
+    struct ProjectedPrimitive {
+        MeshHandle mesh;
+        QMatrix4x4 world;
+        std::optional<QRectF> bounds;
+    };
+    struct ProjectionCache {
+        NodeId root=0;
+        QSize viewport;
+        QMatrix4x4 viewProjection;
+        std::map<NodeId,ProjectedPrimitive> primitives;
+    };
+    mutable ProjectionCache projectionCache;
     float lastShelfOffset=0,lastShelfTargetOffset=0;
 
     explicit Impl(DvdSceneWidget *widget):owner(widget),canvas(new RhiSceneWidget(widget))
@@ -123,10 +160,17 @@ struct DvdSceneWidget::Impl {
         canvas->setScene(scene);
         canvas->setCamera(camera);
         auto lighting=canvas->lighting();
-        lighting.stripLightPosition={0.16f,0.15f,0.66f};
-        lighting.stripLightHalfSize={0.038f,0.24f};
-        lighting.stripLightRadiance=1.65f;
-        lighting.stripLightFollowsCameraX=false;
+        lighting.environmentIntensity=0.58f;
+        lighting.environmentRotation=155;
+        lighting.keyLightDirection={-0.5f,0.55f,1.0f};
+        lighting.keyLightIntensity=2.1f;
+        lighting.aoRadius=0.012f;
+        lighting.aoStrength=1.35f;
+        // The closed case extends right of the focus pivot. Place the strip
+        // where its reflection reaches the outer third of the sleeve.
+        lighting.stripLightPosition={0.35f,0.15f,0.38f};
+        lighting.stripLightHalfSize={0.024f,0.16f};
+        lighting.stripLightRadiance=2.6f;
         canvas->setLighting(lighting);
         canvas->setCursor(Qt::ArrowCursor);
         canvas->setMouseTracking(true);
@@ -155,11 +199,26 @@ struct DvdSceneWidget::Impl {
         QObject::connect(&covers,&CoverTextureCache::textureReady,owner,[this](const QString &key) {
             const auto texture=covers.find(key);
             if(!texture || !factory) return;
-            readyCovers.append({key,texture});
-            if(!coverUploadTimer.isActive()) coverUploadTimer.start();
+            if(key==coverKeys.value(interaction.selectedId())) {
+                if(applyCover({key,texture})) canvas->update();
+            } else {
+                readyCovers.append({key,texture});
+                if(!coverUploadTimer.isActive()) coverUploadTimer.start();
+            }
             const auto warning=covers.error(key);
             if(!warning.isEmpty()) emit owner->coverWarning(warning);
         });
+    }
+
+    bool applyCover(const CoverTextureCache::Request &cover)
+    {
+        bool changed=false;
+        for(const auto &[id,instance]:cases) {
+            if(coverKeys.value(id)!=cover.key) continue;
+            factory->setCover(*scene,instance,cover.texture);
+            changed=true;
+        }
+        return changed;
     }
 
     void applyReadyCovers()
@@ -168,23 +227,11 @@ struct DvdSceneWidget::Impl {
             readyCovers.clear();
             return;
         }
-        const auto selectedKey=coverKeys.value(interaction.selectedId());
-        const auto selected=std::find_if(readyCovers.begin(),readyCovers.end(),
-            [&selectedKey](const auto &cover) { return cover.key==selectedKey; });
-        if(selected!=readyCovers.end()) std::rotate(readyCovers.begin(),selected,selected+1);
-
         // Leave room between batches for the renderer to create textures and mipmaps.
         constexpr int maxCoversPerBatch=4;
         int applied=0;
         while(!readyCovers.isEmpty() && applied<maxCoversPerBatch) {
-            const auto cover=readyCovers.takeFirst();
-            bool changed=false;
-            for(const auto &[id,instance]:cases) {
-                if(coverKeys.value(id)!=cover.key) continue;
-                factory->setCover(*scene,instance,cover.texture);
-                changed=true;
-            }
-            if(changed) ++applied;
+            if(applyCover(readyCovers.takeFirst())) ++applied;
         }
         if(applied>0) canvas->update();
         if(!readyCovers.isEmpty()) coverUploadTimer.start();
@@ -210,6 +257,9 @@ struct DvdSceneWidget::Impl {
     double now() const { return double(clock.nsecsElapsed())/1e9; }
     void updateFocusDistance()
     {
+        const auto viewport=canvas->size();
+        if(focusViewport==viewport) return;
+        focusViewport=viewport;
         // Measure the authored geometry in camera space at the normal viewing
         // distance. Narrow panes keep a readable closed cover instead of zooming
         // out until an open case fits.
@@ -228,6 +278,17 @@ struct DvdSceneWidget::Impl {
                     /std::max(1.0f,canvas->width()*0.5f-margin));
             }
         }
+        if(focusBottomInset>0) {
+            const float spaceBelowCenter=std::max(1.0f,canvas->height()*0.5f-focusBottomInset);
+            const auto fitBottom=[&](const std::vector<QVector3D> &points) {
+                for(const auto &point:points) {
+                    const float y=point.y()+DvdInteractionController::focusVerticalOffset;
+                    if(y<0) distance=std::max(distance,point.z()-focal*y/spaceBelowCenter);
+                }
+            };
+            fitBottom(closedPoints);
+            if(expansionFits) fitBottom(openPoints);
+        }
         interaction.setFocusDistance(distance);
         interaction.setFocusHorizontalOffset(expansionFits?0.0075f:-closedCenterX);
         if(!expansionFits && owner->isExpanded()) {
@@ -244,9 +305,9 @@ struct DvdSceneWidget::Impl {
     bool needsAnimationTick() const
     {
         return owner->isVisible() && !owner->window()->isMinimized()
-            && (interaction.active() || shelfMoving() || !caseFades.empty() || !layoutOffsets.isEmpty()
-                || (refreshSnapshot && refreshSnapshot->isVisible()) || std::any_of(cases.begin(),cases.end(),
-                [](const auto &entry) { return entry.second.hasLocalVideo; }));
+            && (interaction.active() || shelfMoving() || cameraReset || !hoverCandidate.isEmpty()
+                || !caseFades.empty() || !layoutOffsets.isEmpty()
+                || hasRefreshSnapshot() || hasSparklingCases);
     }
 
     void restoreResolution()
@@ -270,7 +331,7 @@ struct DvdSceneWidget::Impl {
         }
         const auto selected=cases.find(interaction.selectedId());
         const bool caseMoving=selected!=cases.end() && interaction.active(selected->second);
-        const bool rotating=moved && dragButton==Qt::RightButton;
+        const bool rotating=cameraReset || (moved && dragButton==Qt::RightButton);
         if(!caseMoving && !rotating) {
             if(!motionBufferSize.isEmpty() && !restoreResolutionTimer.isActive())
                 restoreResolutionTimer.start();
@@ -302,20 +363,24 @@ struct DvdSceneWidget::Impl {
         if(!active) lastTick=0;
     }
 
-    void notify()
+    void notify(bool projectionChanged=false)
     {
         const auto selected=interaction.selectedId();
         const auto state=DvdInteractionController::stateName(interaction.state());
+        bool presentationChanged=projectionChanged;
         if(selected!=lastSelection) {
+            presentationChanged=true;
             lastSelection=selected;
             emit owner->selectionChanged(selected);
         }
         if(state!=lastState) {
+            presentationChanged=true;
             lastState=state;
             emit owner->stateChanged(state);
         }
         const bool expanded=owner->isExpanded();
         if(expanded!=lastExpanded) {
+            presentationChanged=true;
             lastExpanded=expanded;
             if(!expanded) canvas->setCursor(Qt::ArrowCursor);
             emit owner->expandedChanged(expanded);
@@ -324,7 +389,7 @@ struct DvdSceneWidget::Impl {
             lastShelfOffset=shelfOffset; lastShelfTargetOffset=shelfTargetOffset;
             emit owner->shelfOffsetChanged();
         }
-        emit owner->presentationChanged();
+        if(presentationChanged) emit owner->presentationChanged();
     }
 
     float shelfHalfWidth(int margin=0) const
@@ -368,19 +433,20 @@ struct DvdSceneWidget::Impl {
         shelfOffset=shelfTargetOffset=shelf.clampShelfOffset(std::min(shelfHalfWidth(),midpoint));
     }
 
-    Transform shelfHome(int index,float left,float right) const
+    Transform shelfHome(const DvdCaseInstance &instance,int index,float left,float right) const
     {
-        auto home=DvdCaseFactory::shelfTransform(index);
+        auto home=instance.home;
+        const float slotX=DvdCaseFactory::shelfTransform(index).translation.x();
         // An open case can outlive its slot. Send it just past the edge if
         // the slot has since scrolled away.
-        home.translation.setX(std::clamp(home.translation.x()-shelfOffset,
+        home.translation.setX(std::clamp(slotX-shelfOffset,
             left-DvdShelfController::spacing,right+DvdShelfController::spacing));
         return home;
     }
 
     void updateHome(DvdCaseInstance &instance,int index,float left,float right)
     {
-        auto home=shelfHome(index,left,right);
+        auto home=shelfHome(instance,index,left,right);
         if(instance.stableId!=interaction.selectedId()) {
             const float offset=layoutOffsets.value(instance.stableId);
             if(offset!=0) home.translation.setX(home.translation.x()
@@ -410,17 +476,26 @@ struct DvdSceneWidget::Impl {
         cases.erase(it);
     }
 
+    bool hasRefreshSnapshot() const
+    {
+        return refreshSnapshot && refreshSnapshot->isVisible();
+    }
+
+    bool snapshotDominates() const
+    {
+        return hasRefreshSnapshot() && refreshOpacity->opacity()>=0.5;
+    }
+
     bool refreshing() const
     {
-        return !caseFades.empty() || !layoutOffsets.isEmpty()
-            || (refreshSnapshot && refreshSnapshot->isVisible());
+        return !caseFades.empty() || !layoutOffsets.isEmpty() || hasRefreshSnapshot();
     }
 
     void captureRefreshSnapshot()
     {
         QPixmap snapshot=QPixmap::fromImage(canvas->grabFramebuffer());
         if(snapshot.isNull()) return;
-        if(refreshSnapshot && refreshSnapshot->isVisible()) {
+        if(hasRefreshSnapshot()) {
             const auto previous=refreshSnapshot->pixmap();
             QPainter painter(&snapshot);
             painter.setOpacity(refreshOpacity->opacity());
@@ -440,12 +515,16 @@ struct DvdSceneWidget::Impl {
         refreshSnapshot->raise();
         refreshOpacity->setOpacity(1);
         refreshSnapshot->show();
+        // A refresh may replace the scene between a press and its release.
+        if(dragButton==Qt::LeftButton) suppressLeftClick=true;
+        clearHover(false);
         snapshotStarted=now();
         crossFadeStarted.reset();
     }
 
     void finishCaseTransitions()
     {
+        if(!layoutOffsets.isEmpty()) visibleRanges.reset();
         layoutOffsets.clear();
         for(const auto &[root,fade]:caseFades) {
             if(fade.leaving) scene->removeNode(root);
@@ -454,13 +533,18 @@ struct DvdSceneWidget::Impl {
         caseFades.clear();
     }
 
+    bool dismissRefreshSnapshot()
+    {
+        if(!refreshSnapshot || refreshSnapshot->isHidden()) return false;
+        refreshSnapshot->hide();
+        refreshSnapshot->clear();
+        return true;
+    }
+
     void finishRefresh()
     {
         finishCaseTransitions();
-        if(refreshSnapshot) {
-            refreshSnapshot->hide();
-            refreshSnapshot->clear();
-        }
+        dismissRefreshSnapshot();
     }
 
     void advanceRefresh(double time)
@@ -473,41 +557,54 @@ struct DvdSceneWidget::Impl {
             if(progress>=1) it=caseFades.erase(it);
             else ++it;
         }
-        if(!refreshSnapshot || !refreshSnapshot->isVisible()) return;
+        if(!hasRefreshSnapshot()) return;
         if(!crossFadeStarted && (owner->pendingCovers()==0 || time-snapshotStarted>=0.24))
             crossFadeStarted=time;
         if(!crossFadeStarted) return;
         const float progress=transitionProgress(time,*crossFadeStarted,crossFadeDuration);
         refreshOpacity->setOpacity(1-progress);
-        if(progress>=1) {
-            refreshSnapshot->hide();
-            refreshSnapshot->clear();
-        }
+        if(progress>=1) dismissRefreshSnapshot();
     }
 
-    void refreshVisible(const DvdShelfController *previous=nullptr)
+    void refreshVisible(const DvdShelfController *previous=nullptr,bool force=true)
     {
         if(!factory) return;
         const auto [left,right]=shelfBounds(preloadMargin);
-        const auto [start,count]=shelf.visibleRange(shelfOffset+(left+right)/2,(right-left)/2);
         const auto [retainLeft,retainRight]=shelfBounds(unloadMargin);
+        const VisibleRanges ranges{
+            shelf.visibleRange(shelfOffset+(left+right)/2,(right-left)/2),
+            shelf.visibleRange(shelfOffset+(retainLeft+retainRight)/2,(retainRight-retainLeft)/2)
+        };
+        // Sub-slot movement updates transforms without changing residency.
+        if(!force && !deferredUnload && visibleRanges==ranges) return;
+        visibleRanges=ranges;
+        deferredUnload=false;
+        const auto [start,count]=ranges.preload;
+        const auto [retainStart,retainCount]=ranges.retain;
         QSet<QString> desired;
         for(int i=start;i<start+count;++i) desired.insert(shelf.items()[i].stableId);
         if(!interaction.selectedId().isEmpty()) desired.insert(interaction.selectedId());
         for(auto it=cases.begin();it!=cases.end();) {
             const int index=shelf.indexOf(it->first);
-            const float x=index*DvdShelfController::spacing-shelfOffset;
-            if((x>=retainLeft && x<=retainRight) || layoutOffsets.contains(it->first))
+            if((index>=retainStart && index<retainStart+retainCount) || layoutOffsets.contains(it->first))
                 desired.insert(it->first);
             const auto &instance=it->second;
-            if(!desired.contains(it->first) && (!interaction.active(instance) || instance.hoverAnimating)) {
-                removeCase(it++);
-            } else ++it;
+            if(!desired.contains(it->first)) {
+                if(!interaction.active(instance) || instance.hoverAnimating) {
+                    removeCase(it++);
+                    continue;
+                }
+                deferredUnload=true;
+            }
+            ++it;
         }
         // Submit the selected and nearest cases first. QSet iteration is arbitrary
         // and used to let off-screen prefetches occupy the first decode workers.
-        auto ordered=desired.values();
         const auto selected=interaction.selectedId();
+        QList<QString> ordered;
+        for(const auto &id:desired)
+            if(!coverKeys.contains(id) || (id==selected && id!=focusedCoverId))
+                ordered.append(id);
         std::sort(ordered.begin(),ordered.end(),[&](const QString &a,const QString &b) {
             if(a==selected || b==selected) return a==selected && b!=selected;
             const float da=std::abs(shelf.indexOf(a)*DvdShelfController::spacing-shelfOffset);
@@ -521,12 +618,11 @@ struct DvdSceneWidget::Impl {
             auto it=cases.find(id);
             const bool focused=id==selected;
             const bool hasCoverKey=coverKeys.contains(id);
-            const bool request=!hasCoverKey || (focused && id!=focusedCoverId);
-            const auto cover=request?covers.requestOriginal(item.coverPath,item.alternateCoverPath,focused)
-                :CoverTextureCache::Request{coverKeys.value(id),covers.placeholder()};
+            const auto cover=covers.requestOriginal(item.coverPath,item.alternateCoverPath,focused);
             if(it==cases.end()) {
                 auto instance=factory->create(*scene,item,index,cover.texture);
                 updateHome(instance,index,retainLeft,retainRight);
+                factory->updateSparkle(*scene,instance);
                 if(previous && previous->indexOf(id)<0) {
                     scene->setOpacity(instance.root,0);
                     caseFades.emplace(instance.root,CaseFade{layoutStart+layoutDuration/2,false});
@@ -535,7 +631,10 @@ struct DvdSceneWidget::Impl {
                 coverKeys.insert(id,cover.key);
                 cases.emplace(id,std::move(instance));
             } else {
-                interaction.setDiscHasLocalVideo(it->second,item.hasLocalVideo,now());
+                if(it->second.hasLocalVideo!=item.hasLocalVideo) {
+                    interaction.setDiscHasLocalVideo(it->second,item.hasLocalVideo,now());
+                    factory->updateSparkle(*scene,it->second);
+                }
                 if(!hasCoverKey || coverKeys.value(id)!=cover.key) {
                     coverKeys.insert(id,cover.key);
                     // Keep an existing image while a replacement file is
@@ -546,22 +645,43 @@ struct DvdSceneWidget::Impl {
                 }
             }
         }
+        if(selected!=focusedCoverId && !selected.isEmpty()) {
+            const auto key=coverKeys.value(selected);
+            const auto queued=std::find_if(readyCovers.begin(),readyCovers.end(),
+                [&key](const auto &cover) { return cover.key==key; });
+            if(queued!=readyCovers.end()) {
+                const bool changed=applyCover(*queued);
+                readyCovers.erase(queued);
+                if(changed) canvas->update();
+            }
+        }
         focusedCoverId=selected;
         const QSet<QString> activeCoverKeys(coverKeys.cbegin(),coverKeys.cend());
         covers.retainRequests(activeCoverKeys);
         readyCovers.removeIf([&activeCoverKeys](const auto &cover) {
             return !activeCoverKeys.contains(cover.key);
         });
-        for(const auto &[id,instance]:cases) factory->updateSparkle(*scene,instance,now());
+        hasSparklingCases=false;
+        for(auto &[id,instance]:cases) {
+            hasSparklingCases|=instance.hasLocalVideo && !instance.spineCoverPrimitives.empty();
+            factory->setArtworkDimmed(*scene,instance,!selected.isEmpty() && id!=selected);
+        }
     }
 
     void tick()
     {
-        updateFocusDistance();
         const auto time=now();
         const auto before=scene->revision();
         const double dt=std::max(0.0,time-lastTick);
         lastTick=time;
+        const bool cameraChanged=cameraReset.has_value();
+        if(cameraReset) {
+            const float remaining=1-transitionProgress(time,cameraReset->start,cameraResetDuration);
+            camera.yaw=cameraReset->yaw*remaining;
+            camera.pitch=cameraReset->pitch*remaining;
+            canvas->setCamera(camera);
+            if(remaining==0) cameraReset.reset();
+        }
         const bool shelfChanged=shelfMoving();
         if(shelfChanged) {
             float x=shelfOffset+(shelfTargetOffset-shelfOffset)*float(1-std::exp(-dt*16));
@@ -569,29 +689,59 @@ struct DvdSceneWidget::Impl {
             shelfOffset=x;
         }
         const bool layoutChanged=!layoutOffsets.isEmpty();
-        if(layoutChanged && time>=layoutStart+layoutDuration) layoutOffsets.clear();
-        if(shelfChanged || layoutChanged) updateHomes();
+        const bool layoutFinished=layoutChanged && time>=layoutStart+layoutDuration;
+        if(layoutFinished) layoutOffsets.clear();
+        if(shelfChanged || layoutChanged || cameraChanged) updateHomes();
+        const bool wasSnapshotDominant=snapshotDominates();
         advanceRefresh(time);
         const auto previousSelection=interaction.selectedId();
-        const bool wasAnimating=interaction.active();
-        interaction.advance(camera,time);
-        interaction.followCamera(camera);
-        refreshVisible();
-        if(shelfChanged || layoutChanged || previousSelection!=interaction.selectedId()
-            || (owner->isExpanded() && wasAnimating))
+        const auto selected=cases.find(previousSelection);
+        const bool selectedWasAnimating=selected!=cases.end() && interaction.active(selected->second);
+        using State=DvdInteractionController::State;
+        if(interaction.active() || interaction.state()==State::Returning || interaction.state()==State::Focusing)
+            interaction.advance(camera,time);
+        if(cameraChanged) interaction.followCamera(camera);
+        if(interaction.state()!=DvdInteractionController::State::Focusing && !pendingOpenId.isEmpty()) {
+            const auto id=std::exchange(pendingOpenId,QString());
+            if(id==interaction.selectedId() && interaction.state()==DvdInteractionController::State::Focused) {
+                if(expansionFits) interaction.toggleOpen(time);
+                else emit owner->expansionBlocked();
+            }
+        }
+        const bool selectionChanged=previousSelection!=interaction.selectedId();
+        if(shelfChanged || cameraChanged || layoutFinished || selectionChanged || deferredUnload)
+            refreshVisible(nullptr,layoutFinished || selectionChanged);
+        if(shelfChanged || layoutChanged || cameraChanged || (!hoverCandidate.isEmpty() && time>=hoverDeadline)
+            || (wasSnapshotDominant && !snapshotDominates()) || selectionChanged
+            || (owner->isExpanded() && selectedWasAnimating))
             refreshHover();
-        if(scene->revision()!=before) canvas->update();
-        notify();
+        if(scene->revision()!=before || hasSparklingCases) canvas->update();
+        if(cameraChanged || shelfChanged || selectedWasAnimating || selectionChanged)
+            notify(cameraChanged || selectedWasAnimating);
         updateTimer();
     }
 
-    std::optional<RayHit> pick(const QPointF &point) const
+    std::optional<RayHit> pick(const QPointF &point,bool atRest=false) const
     {
         const auto ray=camera.ray(point,canvas->size());
         if(!ray) return {};
         // An open shell's bounding box contains the disc. Resolve its actual
         // surface so a tilted disc cannot be mistaken for the box around it.
         const auto mode=owner->isExpanded()?RaycastMode::Triangles:RaycastMode::Bounds;
+        if(atRest) {
+            // Hover motion should not change which shelf slot owns the pointer.
+            QHash<NodeId,QVector3D> offsets;
+            for(const auto &[id,instance]:cases) {
+                if(!instance.hoverAnimating || id==interaction.selectedId()) continue;
+                const auto *root=scene->node(instance.root);
+                if(!root) continue;
+                const QVector3D offset(0,0,instance.home.translation.z()-root->transform.translation.z());
+                if(!offset.isNull())
+                    for(const auto primitive:instance.primitives) offsets.insert(primitive,offset);
+            }
+            return raycast(*scene,*ray,mode,[this](NodeId node) { return primitiveIds.contains(node); },
+                [&offsets](NodeId node) { return offsets.value(node); });
+        }
         if(caseFades.empty()) return raycast(*scene,*ray,mode);
         return raycast(*scene,*ray,mode,
             [this](NodeId node) { return primitiveIds.contains(node); });
@@ -617,13 +767,105 @@ struct DvdSceneWidget::Impl {
         return result?primitiveIds.value(result->node):QString();
     }
 
+    void clearHover(bool playFeedback)
+    {
+        keyboardShelfTarget=false;
+        hoverCandidate.clear();
+        interaction.hover({},now(),playFeedback);
+        if(!playFeedback) {
+            if(hoverInSound.isPlaying()) hoverInSound.stop();
+            if(hoverOutSound.isPlaying()) hoverOutSound.stop();
+        }
+        canvas->setCursor(Qt::ArrowCursor);
+    }
+
     void refreshHover()
     {
-        if(!hoverPositionValid || dragButton!=Qt::NoButton) return;
-        const auto result=pick(hoverPosition);
+        if(snapshotDominates() || dragButton!=Qt::NoButton || wheelScrolling || shelfMoving() || cameraReset) return;
+        if(keyboardShelfTarget) {
+            const int index=shelfTargetIndex();
+            if(index>=0 && index<shelf.items().size()
+                && interaction.state()==DvdInteractionController::State::Idle)
+                interaction.hover(shelf.items()[index].stableId,now(),false);
+            return;
+        }
+        if(!hoverPositionValid) return;
+        const auto result=pick(hoverPosition,true);
         const auto id=result?primitiveIds.value(result->node):QString();
-        interaction.hover(id,now());
         updateDiscCursor(result);
+        if(id==interaction.hoveredId()) {
+            hoverCandidate.clear();
+            return;
+        }
+        const auto time=now();
+        interaction.hover({},time);
+        if(id.isEmpty() || id==interaction.selectedId()) {
+            hoverCandidate.clear();
+        } else if(id!=hoverCandidate) {
+            hoverCandidate=id;
+            hoverDeadline=time+hoverDelay;
+        } else if(time>=hoverDeadline) {
+            interaction.hover(id,time);
+            hoverCandidate.clear();
+        }
+    }
+
+    int shelfTargetIndex() const
+    {
+        return qRound(shelfTargetOffset/DvdShelfController::spacing);
+    }
+
+    bool handleNavigationKey(int key,bool autoRepeat)
+    {
+        using State=DvdInteractionController::State;
+        const int selected=shelf.indexOf(interaction.selectedId());
+        const bool presenting=selected>=0 && interaction.state()!=State::Returning;
+        const int current=presenting?selected:shelfTargetIndex();
+        const int last=int(shelf.items().size())-1;
+        int target=current;
+        switch(key) {
+        case Qt::Key_Escape:
+            if(dismissRefreshSnapshot()) {
+                refreshHover();
+                updateTimer();
+                return true;
+            }
+            hoverPositionValid=false;
+            clearHover(false);
+            owner->returnToShelf();
+            return true;
+        case Qt::Key_Return:
+        case Qt::Key_Enter:
+            if(autoRepeat || last<0) return true;
+            if(presenting) owner->toggleOpen();
+            else owner->focusItem(shelf.items()[std::clamp(current,0,last)].stableId);
+            return true;
+        case Qt::Key_Left: --target; break;
+        case Qt::Key_Right: ++target; break;
+        case Qt::Key_PageUp:
+        case Qt::Key_PageDown: {
+            const int page=std::max(1,qRound(2*shelfHalfWidth()/DvdShelfController::spacing));
+            target=key==Qt::Key_PageUp?current-std::min(page,current)
+                :current+std::min(page,last-current);
+            break;
+        }
+        case Qt::Key_Home: target=0; break;
+        case Qt::Key_End: target=last; break;
+        default: return false;
+        }
+        if(last<0) return true;
+        dismissRefreshSnapshot();
+        target=std::clamp(target,0,last);
+        if(presenting) {
+            if(target!=current) owner->focusItem(shelf.items()[target].stableId);
+        } else {
+            clearHover(false);
+            owner->setShelfOffset(target*DvdShelfController::spacing);
+            keyboardShelfTarget=true;
+            refreshHover();
+            updateTimer();
+        }
+        return true;
     }
 
     void refreshPresentation(const DvdShelfController *previous=nullptr)
@@ -631,10 +873,10 @@ struct DvdSceneWidget::Impl {
         updateFocusDistance();
         interaction.followCamera(camera);
         updateHomes();
-        refreshVisible(previous);
+        refreshVisible(previous,false);
         canvas->update();
         refreshHover();
-        notify();
+        notify(true);
         updateTimer();
     }
 };
@@ -652,12 +894,18 @@ bool DvdSceneWidget::setModel(std::shared_ptr<const ModelAsset> model)
         return false;
     }
     d->interaction.reset();
+    d->pressedItem={};
+    d->pendingOpenId.clear();
+    d->hoverCandidate.clear();
     d->finishRefresh();
     d->cases.clear();
     d->primitiveIds.clear();
     d->coverKeys.clear();
     d->scene->clear();
     d->closedPoints.clear(); d->openPoints.clear();
+    d->focusViewport.reset();
+    d->projectionCache={};
+    d->focusedCoverId.clear();
     const auto rotation=QQuaternion::fromAxisAndAngle(0,1,0,-90);
     const auto pivot=rotation.rotatedVector({-0.006707f,0,-0.000293f});
     for(const bool open:{false,true}) {
@@ -683,7 +931,8 @@ bool DvdSceneWidget::setModel(std::shared_ptr<const ModelAsset> model)
     d->updateFocusDistance();
     d->refreshVisible();
     d->canvas->update();
-    d->notify();
+    d->notify(true);
+    d->updateTimer();
     for(const auto &item:d->shelf.items())
         if(item.selected) { focusItem(item.stableId); break; }
     return true;
@@ -746,18 +995,22 @@ bool DvdSceneWidget::setItems(QList<DvdItemViewModel> items,bool animateChanges)
         d->initialShelfPosition=initial || next.items().isEmpty();
     }
     auto oldShelf=std::exchange(d->shelf,std::move(next));
+    d->visibleRanges.reset();
     d->coverKeys.clear(); // re-check path versions after an explicit data update
     for(auto it=d->cases.begin();it!=d->cases.end();) {
         if(d->shelf.indexOf(it->first)<0) d->removeCase(it++,animateCases);
         else ++it;
     }
-    if(!selected.isEmpty() && !selectionSurvives) d->interaction.reset();
+    if(!selected.isEmpty() && !selectionSurvives) {
+        d->interaction.reset();
+        d->pendingOpenId.clear();
+    }
     if(animateCases) {
         d->layoutStart=d->now()+(removed?caseFadeDuration*0.8:0);
         const auto [left,right]=d->shelfBounds(unloadMargin);
         for(const auto &[id,instance]:d->cases) {
             if(id==selected) continue;
-            const auto home=d->shelfHome(d->shelf.indexOf(id),left,right);
+            const auto home=d->shelfHome(instance,d->shelf.indexOf(id),left,right);
             const float distance=instance.home.translation.x()-home.translation.x();
             if(std::abs(distance)>1e-5f) d->layoutOffsets.insert(id,distance);
         }
@@ -781,6 +1034,9 @@ bool DvdSceneWidget::focusItem(const QString &id)
 {
     d->updateFocusDistance();
     if(!d->factory || d->shelf.indexOf(id)<0) return false;
+    d->keyboardShelfTarget=false;
+    if(id!=selectedId() || state()==DvdInteractionController::State::Returning)
+        d->pendingOpenId.clear();
     const float slot=d->shelf.indexOf(id)*DvdShelfController::spacing;
     const auto [left,right]=d->shelfBounds();
     const float localX=slot-d->shelfOffset;
@@ -796,6 +1052,7 @@ bool DvdSceneWidget::focusItem(const QString &id)
 }
 void DvdSceneWidget::returnToShelf()
 {
+    d->pendingOpenId.clear();
     d->interaction.returnToShelf(d->now());
     d->notify();
     d->updateTimer();
@@ -803,6 +1060,10 @@ void DvdSceneWidget::returnToShelf()
 bool DvdSceneWidget::canExpand() const { return d->expansionFits; }
 void DvdSceneWidget::toggleOpen()
 {
+    if(state()==DvdInteractionController::State::Focusing) {
+        d->pendingOpenId=selectedId();
+        return;
+    }
     d->updateFocusDistance();
     if(!isExpanded() && !canExpand() && state()==DvdInteractionController::State::Focused) {
         emit expansionBlocked();
@@ -862,8 +1123,10 @@ std::optional<QRectF> DvdSceneWidget::projectedBounds(bool frontOnly) const
     const auto viewport=d->canvas->size();
     const auto matrices=d->camera.matrices(viewport);
     if(!matrices) return {};
-    QPointF lower(1e20,1e20),upper(-1e20,-1e20);
-    bool found=false;
+    auto &cache=d->projectionCache;
+    if(cache.root!=it->second.root || cache.viewport!=viewport || cache.viewProjection!=matrices->viewProjection)
+        cache={it->second.root,viewport,matrices->viewProjection,{}};
+    std::optional<QRectF> bounds;
     const auto &parts=frontOnly ? it->second.coverPrimitives : it->second.primitives;
     for(const auto part:parts) {
         const auto *node=d->scene->node(part);
@@ -872,15 +1135,33 @@ std::optional<QRectF> DvdSceneWidget::projectedBounds(bool frontOnly) const
         if(frontOnly ? node->parent!=it->second.front : node->parent==it->second.disc) continue;
         const auto world=d->scene->worldMatrix(part);
         if(!world) return {};
-        for(const auto &vertex:node->mesh->vertices) {
-            const auto point=matrices->project(world->map({vertex.position[0],vertex.position[1],vertex.position[2]}),viewport);
-            if(!point) return {};
-            lower.setX(std::min(lower.x(),point->x())); lower.setY(std::min(lower.y(),point->y()));
-            upper.setX(std::max(upper.x(),point->x())); upper.setY(std::max(upper.y(),point->y()));
-            found=true;
+        if(node->mesh->vertices.empty()) continue;
+        auto &entry=cache.primitives[part];
+        if(entry.mesh!=node->mesh || entry.world!=*world) {
+            entry={node->mesh,*world,{}};
+            auto localProjection=*matrices;
+            localProjection.viewProjection*=*world;
+            QPointF lower(1e20,1e20),upper(-1e20,-1e20);
+            bool valid=true;
+            for(const auto &vertex:node->mesh->vertices) {
+                const auto point=localProjection.project(
+                    {vertex.position[0],vertex.position[1],vertex.position[2]},viewport);
+                if(!point) { valid=false; break; }
+                lower.setX(std::min(lower.x(),point->x())); lower.setY(std::min(lower.y(),point->y()));
+                upper.setX(std::max(upper.x(),point->x())); upper.setY(std::max(upper.y(),point->y()));
+            }
+            if(valid) entry.bounds=QRectF(lower,upper);
+        }
+        if(!entry.bounds) return {};
+        if(!bounds) bounds=entry.bounds;
+        else {
+            bounds->setTopLeft({std::min(bounds->left(),entry.bounds->left()),
+                std::min(bounds->top(),entry.bounds->top())});
+            bounds->setBottomRight({std::max(bounds->right(),entry.bounds->right()),
+                std::max(bounds->bottom(),entry.bounds->bottom())});
         }
     }
-    return found?std::optional<QRectF>(QRectF(lower,upper)):std::nullopt;
+    return bounds;
 }
 std::optional<QPointF> DvdSceneWidget::selectedSpineCenter() const
 {
@@ -888,6 +1169,17 @@ std::optional<QPointF> DvdSceneWidget::selectedSpineCenter() const
     if(it==d->cases.end()) return {};
     const auto world=d->scene->worldMatrix(it->second.spine);
     return world?d->camera.project(world->map(QVector3D(0.006707f,0,0)),d->canvas->size()):std::nullopt;
+}
+void DvdSceneWidget::setFocusBottomInset(int pixels)
+{
+    pixels=std::max(0,pixels);
+    if(d->focusBottomInset==pixels) return;
+    d->focusBottomInset=pixels;
+    d->focusViewport.reset();
+    d->updateFocusDistance();
+    d->interaction.followCamera(d->camera);
+    d->canvas->update();
+    emit presentationChanged();
 }
 float DvdSceneWidget::shelfOffset() const { return d->shelfOffset; }
 std::optional<QPointF> DvdSceneWidget::selectedInfoAnchor() const
@@ -905,8 +1197,10 @@ std::optional<QPointF> DvdSceneWidget::selectedInfoAnchor() const
 float DvdSceneWidget::shelfTargetOffset() const { return d->shelfTargetOffset; }
 void DvdSceneWidget::setShelfOffset(float x,bool immediate)
 {
+    d->keyboardShelfTarget=false;
     d->initialShelfPosition=false;
     d->shelfTargetOffset=d->shelf.clampShelfOffset(x);
+    if(d->shelfMoving()) d->clearHover(false);
     if(immediate) {
         d->shelfOffset=d->shelfTargetOffset;
         d->refreshPresentation();
@@ -918,8 +1212,12 @@ void DvdSceneWidget::setShelfOffset(float x,bool immediate)
 void DvdSceneWidget::scrollShelf(float steps)
 {
     if(!std::isfinite(steps) || steps==0) return;
+    d->dismissRefreshSnapshot();
+    d->clearHover(false);
     d->interaction.returnToShelf(d->now(),scrollCloseSpeed);
     setShelfOffset(d->shelfTargetOffset+steps*3*DvdShelfController::spacing);
+    d->refreshHover();
+    d->updateTimer();
 }
 void DvdSceneWidget::scrollToIndex(int index)
 {
@@ -960,6 +1258,12 @@ void DvdSceneWidget::showEvent(QShowEvent *event)
 }
 void DvdSceneWidget::hideEvent(QHideEvent *event)
 {
+    d->dragButton=Qt::NoButton;
+    d->suppressLeftClick=false;
+    d->pressedItem={};
+    d->hoverPositionValid=false;
+    d->wheelScrolling=false;
+    d->clearHover(false);
     d->timer.stop();
     d->restoreResolution();
     QWidget::hideEvent(event);
@@ -978,28 +1282,53 @@ bool DvdSceneWidget::eventFilter(QObject *object,QEvent *event)
         break;
     case QEvent::MouseButtonPress: {
         const auto *mouse=static_cast<QMouseEvent *>(event);
+        if(d->dragButton!=Qt::NoButton) return true;
+        const bool snapshotDominated=d->snapshotDominates();
+        d->dismissRefreshSnapshot();
+        d->keyboardShelfTarget=false;
         d->dragButton=mouse->button();
         d->pressPosition=d->lastPosition=mouse->position();
         d->moved=false;
         d->lastDragTime=d->now();
         d->dragVelocity=0;
-        if(d->dragButton==Qt::LeftButton && d->shelfMoving())
-            setShelfOffset(d->shelfOffset,true);
+        d->pressedItem={};
+        d->hoverCandidate.clear();
+        if(d->dragButton==Qt::LeftButton) d->suppressLeftClick=snapshotDominated;
+        if(d->dragButton==Qt::LeftButton && !d->suppressLeftClick) {
+            if(d->shelfMoving()) setShelfOffset(d->shelfOffset,true);
+            const auto hit=d->pick(mouse->position());
+            if(hit) {
+                const auto id=d->primitiveIds.value(hit->node);
+                if(const auto it=d->cases.find(id);it!=d->cases.end())
+                    d->pressedItem={id,it->second.root,d->scene->node(hit->node)->parent,
+                        id==selectedId(),isExpanded(),false};
+            }
+            if(isExpanded()) {
+                const auto bounds=selectedCaseRect();
+                d->pressedItem.insideOpenCase=bounds && bounds->contains(mouse->position());
+            }
+        }
         if(d->dragButton!=Qt::LeftButton) d->canvas->setCursor(Qt::ArrowCursor);
         d->canvas->setFocus();
         return true;
     }
     case QEvent::MouseMove: {
+        d->keyboardShelfTarget=false;
         const auto *mouse=static_cast<QMouseEvent *>(event);
         const auto delta=mouse->position()-d->lastPosition;
         d->lastPosition=mouse->position();
         if((mouse->position()-d->pressPosition).manhattanLength()>5) d->moved=true;
         if(d->dragButton==Qt::RightButton && d->moved) {
+            d->dismissRefreshSnapshot();
+            d->cameraReset.reset();
+            d->clearHover(false);
             d->camera.yaw=std::clamp(d->camera.yaw-float(delta.x())*0.15f,-15.0f,15.0f);
             d->camera.pitch=std::clamp(d->camera.pitch-float(delta.y())*0.15f,-10.0f,10.0f);
             d->canvas->setCamera(d->camera);
             d->refreshPresentation();
         } else if((d->dragButton==Qt::MiddleButton || d->dragButton==Qt::LeftButton) && d->moved) {
+            d->dismissRefreshSnapshot();
+            d->clearHover(false);
             const float unitsPerPixel=2*d->shelfHalfWidth()/std::max(1,d->canvas->width());
             if(delta.x()!=0) d->interaction.returnToShelf(d->now(),scrollCloseSpeed);
             const float distance=-float(delta.x())*unitsPerPixel;
@@ -1017,60 +1346,83 @@ bool DvdSceneWidget::eventFilter(QObject *object,QEvent *event)
     }
     case QEvent::MouseButtonRelease: {
         const auto *mouse=static_cast<QMouseEvent *>(event);
+        if(mouse->button()!=d->dragButton) return true;
+        if((mouse->position()-d->pressPosition).manhattanLength()>5) d->moved=true;
         if(mouse->button()==Qt::LeftButton && d->moved && d->now()-d->lastDragTime<0.1) {
             const float limit=d->shelfHalfWidth();
             setShelfOffset(d->shelfOffset+std::clamp(d->dragVelocity*0.12f,-limit,limit));
         }
         d->dragButton=Qt::NoButton;
-        d->updateMotionResolution();
-        if(mouse->button()==Qt::LeftButton && !d->moved) {
-            const auto hit=d->pick(mouse->position());
-            const auto id=hit?d->primitiveIds.value(hit->node):QString();
-            if(hit && d->hitsSelectedDisc(*hit)) {
-                emit discClicked(id);
+        d->hoverPosition=mouse->position();
+        d->hoverPositionValid=d->canvas->rect().contains(mouse->position().toPoint());
+        d->refreshHover();
+        d->updateTimer();
+        const auto pressed=std::exchange(d->pressedItem,Impl::PressedItem{});
+        if(mouse->button()==Qt::LeftButton && !d->suppressLeftClick && !d->moved && d->hoverPositionValid) {
+            const auto &id=pressed.id;
+            if(id.isEmpty()) {
+                if(!pressed.insideOpenCase) returnToShelf();
                 return true;
             }
-            if(isExpanded()) {
-                const auto &instance=d->cases.at(selectedId());
-                if(id==selectedId()) {
-                    const auto *node=d->scene->node(hit->node);
-                    if(node->parent==instance.front) {
-                        toggleOpen();
-                    } else if(node->parent==instance.back) {
-                        d->interaction.closeToBack(d->now());
-                        d->notify();
-                        d->updateTimer();
-                    } else {
-                        return true;
-                    }
-                    emit dvdClicked(id);
+            const auto it=d->cases.find(id);
+            if(it==d->cases.end() || it->second.root!=pressed.root
+                || (pressed.wasSelected && id!=selectedId())) return true;
+            if(pressed.wasSelected && pressed.wasExpanded!=isExpanded()) return true;
+            if(pressed.wasSelected && pressed.wasExpanded) {
+                const auto &instance=it->second;
+                if(pressed.part==instance.disc) {
+                    emit discClicked(id);
                     return true;
                 }
-                const auto bounds=selectedCaseRect();
-                if(bounds && bounds->contains(mouse->position())) return true;
-            }
-            if(id.isEmpty()) returnToShelf();
-            else {
-                if(id==selectedId() && state()==DvdInteractionController::State::Focused) {
+                if(pressed.part==instance.front) {
                     toggleOpen();
+                } else if(pressed.part==instance.back) {
+                    d->interaction.closeToBack(d->now());
+                    d->notify();
+                    d->updateTimer();
                 } else {
-                    focusItem(id);
+                    return true;
                 }
-                emit dvdClicked(id);
+            } else if(pressed.insideOpenCase) {
+                return true;
+            } else if(pressed.wasSelected && state()!=DvdInteractionController::State::Returning) {
+                toggleOpen();
+            } else if(!focusItem(id)) {
+                return true;
             }
-        } else if(isExpanded() && (mouse->button()==Qt::RightButton || mouse->button()==Qt::MiddleButton)) {
-            d->updateDiscCursor(d->pick(mouse->position()));
+            emit dvdClicked(id);
         }
         return true;
     }
     case QEvent::MouseButtonDblClick: {
-        if(isExpanded()) {
-            d->moved=true;
+        const auto *mouse=static_cast<QMouseEvent *>(event);
+        const bool snapshotDominated=d->snapshotDominates();
+        d->dismissRefreshSnapshot();
+        d->dragButton=Qt::NoButton;
+        d->pressedItem={};
+        if(mouse->button()==Qt::RightButton) {
+            d->clearHover(false);
+            d->hoverPosition=mouse->position();
+            d->hoverPositionValid=d->canvas->rect().contains(mouse->position().toPoint());
+            if(d->camera.yaw!=0 || d->camera.pitch!=0)
+                d->cameraReset=Impl::CameraReset{d->camera.yaw,d->camera.pitch,d->now()};
+            d->refreshHover();
+            d->updateTimer();
             return true;
         }
-        const auto *mouse=static_cast<QMouseEvent *>(event);
+        // Qt delivers a double-click in place of the second press.
+        if(mouse->button()!=Qt::LeftButton || std::exchange(d->suppressLeftClick,false)
+            || snapshotDominated || isExpanded()) return true;
+        if(d->shelfMoving()) setShelfOffset(d->shelfOffset,true);
         const auto id=d->hit(mouse->position());
-        if(!id.isEmpty()) { focusItem(id); emit dvdDoubleClicked(id); }
+        if(!id.isEmpty()) {
+            if(id==selectedId() && state()==DvdInteractionController::State::Focusing) {
+                toggleOpen();
+            } else if(!focusItem(id)) {
+                return true;
+            }
+            emit dvdDoubleClicked(id);
+        }
         return true;
     }
     case QEvent::Wheel: {
@@ -1081,25 +1433,23 @@ bool DvdSceneWidget::eventFilter(QObject *object,QEvent *event)
         const QPoint delta=pixels?wheel->pixelDelta():wheel->angleDelta();
         const int amount=std::abs(delta.y())>=std::abs(delta.x())?delta.y():delta.x();
         const float speed=wheel->modifiers().testFlag(Qt::ShiftModifier)?4.0f:1.0f;
-        if(!wheel->modifiers().testFlag(Qt::ControlModifier))
-            scrollShelf(-amount*speed/(pixels?60.0f:120.0f));
+        if(!wheel->modifiers().testFlag(Qt::ControlModifier)) {
+            const auto phase=wheel->phase();
+            d->wheelScrolling=phase==Qt::ScrollBegin || phase==Qt::ScrollUpdate || phase==Qt::ScrollMomentum;
+            if(amount!=0) {
+                scrollShelf(-amount*speed/(pixels?60.0f:120.0f));
+            } else {
+                if(d->wheelScrolling) d->clearHover(false);
+                d->refreshHover();
+                d->updateTimer();
+            }
+        }
         return true;
     }
     case QEvent::KeyPress: {
         const auto *key=static_cast<QKeyEvent *>(event);
-        if(key->key()==Qt::Key_Escape) { returnToShelf(); return true; }
-        if(key->key()==Qt::Key_Left || key->key()==Qt::Key_Right) {
-            const float direction=key->key()==Qt::Key_Left?-1.0f:1.0f;
-            d->interaction.returnToShelf(d->now(),scrollCloseSpeed);
-            const int index=qRound(d->shelfTargetOffset/DvdShelfController::spacing);
-            setShelfOffset((index+direction)*DvdShelfController::spacing);
-            return true;
-        }
-        if(key->key()==Qt::Key_Home || key->key()==Qt::Key_End) {
-            d->interaction.returnToShelf(d->now(),scrollCloseSpeed);
-            scrollToIndex(key->key()==Qt::Key_Home?0:int(d->shelf.items().size())-1);
-            return true;
-        }
+        if(!(key->modifiers() & ~Qt::KeypadModifier)
+            && d->handleNavigationKey(key->key(),key->isAutoRepeat())) return true;
         break;
     }
     case QEvent::Enter:
@@ -1108,9 +1458,12 @@ bool DvdSceneWidget::eventFilter(QObject *object,QEvent *event)
         d->refreshHover(); d->updateTimer(); break;
     case QEvent::Leave:
         d->hoverPositionValid=false;
-        d->interaction.hover({},d->now());
-        d->canvas->setCursor(Qt::ArrowCursor);
+        d->clearHover(d->dragButton==Qt::NoButton && !d->shelfMoving() && !d->cameraReset);
         d->updateTimer(); break;
+    case QEvent::UngrabMouse:
+        d->dragButton=Qt::NoButton;
+        d->pressedItem={};
+        d->refreshHover(); d->updateTimer(); break;
     default:break;
     }
     return QWidget::eventFilter(object,event);

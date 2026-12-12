@@ -9,6 +9,15 @@
 #include "ui/pages/ForceViewSettingsPanel.h"
 
 #include <QCoreApplication>
+#include <QAction>
+#include <QApplication>
+#include <QClipboard>
+#include <QDialog>
+#include <QLineEdit>
+#include <QListView>
+#include <QSortFilterProxyModel>
+#include <QStringListModel>
+#include <QMenu>
 #include <QColor>
 #include <QLabel>
 #include <QPalette>
@@ -17,6 +26,9 @@
 #include <QResizeEvent>
 #include <QTimer>
 #include <QVBoxLayout>
+
+#include <algorithm>
+#include <utility>
 
 namespace darkeye {
 
@@ -68,18 +80,212 @@ ForceDirectPage::ForceDirectPage(ThemeService &themeService, graph::GraphManager
             &ForceDirectPage::updateOverlayGeometry);
     connect(m_settingsPanel, &ForceViewSettingsPanel::graphNeighborDepthChanged,
             this, [this](int radius) { m_egoRadius = radius; });
-    connect(m_graphView, &graph_view::GraphViewWidget::nodeLeftClicked, this,
-            [this](const QString &nodeId) {
-                bool ok = false;
-                const qint64 id = nodeId.mid(1).toLongLong(&ok);
-                if (!ok || id <= 0) return;
-                if (nodeId.startsWith(QLatin1Char('w'))) emit workRequested(id);
-                if (nodeId.startsWith(QLatin1Char('a'))) emit actressRequested(id);
-            });
+    connect(m_graphView, &graph_view::GraphViewWidget::nodeLeftClicked,
+            this, &ForceDirectPage::openNodeDetails);
+    auto *view = m_graphView->view();
+    const auto graphAction = [this](const QString &label, const QKeySequence &shortcut, auto handler) {
+        auto *action = new QAction(label, this);
+        action->setShortcut(shortcut);
+        action->setShortcutContext(Qt::WidgetWithChildrenShortcut);
+        action->setEnabled(false);
+        addAction(action);
+        connect(action, &QAction::triggered, this, handler);
+        return action;
+    };
+    m_searchAction = graphAction(QCoreApplication::translate("Darkeye", "搜索节点"), QKeySequence::Find,
+                                 &ForceDirectPage::searchNodes);
+    m_fitAction = graphAction(QCoreApplication::translate("Darkeye", "适应全部节点"), Qt::Key_Home,
+                              [this, view] {
+        rememberView();
+        view->fitViewToContent();
+    });
+    m_centerAction = graphAction(QCoreApplication::translate("Darkeye", "返回中心节点"),
+                                 Qt::SHIFT | Qt::Key_Home, [this, view] {
+        rememberView();
+        view->locateNode(view->centerNodeId());
+    });
+    connect(m_graphView, &graph_view::GraphViewWidget::viewReloaded,
+            this, [this] { m_viewHistory.clear(); });
+    connect(m_graphView, &graph_view::GraphViewWidget::visibleGraphChanged, this, [this, view] {
+        const auto ids = view->getNodeIds();
+        m_searchAction->setEnabled(!ids.isEmpty());
+        m_fitAction->setEnabled(!ids.isEmpty());
+        m_centerAction->setEnabled(ids.contains(view->centerNodeId()));
+    });
+    connect(m_graphView->view(), &ForceViewRhiWidget::nodeContextMenuRequested,
+            this, &ForceDirectPage::showNodeMenu);
+    connect(m_graphView->view(), &ForceViewRhiWidget::viewportInteractionStarted,
+            this, &ForceDirectPage::rememberView);
+    connect(m_graphView->view(), &ForceViewRhiWidget::canvasContextMenuCreated,
+            this, &ForceDirectPage::populateCanvasMenu);
     connect(&m_themeService, &ThemeService::themeChanged, this,
             [this](ThemeId) { applyTheme(); });
 
     applyTheme();
+}
+
+void ForceDirectPage::openNodeDetails(const QString &nodeId)
+{
+    const qint64 id = nodeId.mid(1).toLongLong();
+    if (id <= 0) return;
+    if (nodeId.startsWith(u'w')) emit workRequested(id);
+    if (nodeId.startsWith(u'a')) emit actressRequested(id);
+}
+
+void ForceDirectPage::showNodeMenu(const QString &nodeId, const QPoint &globalPos)
+{
+    const auto &store = m_graphManager.store();
+    const auto index = store.indexOf(nodeId);
+    const auto *node = index ? store.nodeAt(*index) : nullptr;
+    if (!node) return;
+
+    const qint64 id = nodeId.mid(1).toLongLong();
+    const bool work = id > 0 && node->group == QStringLiteral("work") && nodeId.startsWith(u'w');
+    const bool actress = id > 0 && node->group == QStringLiteral("actress") && nodeId.startsWith(u'a');
+    auto *view = m_graphView->view();
+    auto *menu = new QMenu(view);
+    menu->setObjectName(QStringLiteral("forceNodeContextMenu"));
+    menu->addAction(QCoreApplication::translate("Darkeye", "打开详情"), this,
+                    [this, nodeId] { openNodeDetails(nodeId); })->setEnabled(work || actress);
+    menu->addAction(QCoreApplication::translate("Darkeye", "以此为中心"), this, [this, view, nodeId] {
+        if (!view->getNodeIds().contains(nodeId)) return;
+        rememberView();
+        view->setViewport(view->getNodePosition(nodeId), view->getZoom());
+    });
+    const QStringList visibleIds = view->getNodeIds();
+    const QSet<QString> visible(visibleIds.cbegin(), visibleIds.cend());
+    QSet<int> expandedSeries;
+    const auto neighbors = store.logicalNeighbors(*index, expandedSeries);
+    const bool canExpand = std::any_of(neighbors.cbegin(), neighbors.cend(), [&](int neighborIndex) {
+        const auto *neighbor = store.nodeAt(neighborIndex);
+        return neighbor && !visible.contains(neighbor->id);
+    });
+    menu->addAction(QCoreApplication::translate("Darkeye", "展开关联节点"), this, [this, nodeId] {
+        if (!m_graphManager.store().containsNode(nodeId)) return;
+        rememberView();
+        auto expanded = m_graphView->expandedNodes();
+        expanded.insert(nodeId);
+        m_graphView->setExpandedNodes(std::move(expanded));
+    })->setEnabled(canExpand);
+
+    if (work) {
+        menu->addAction(QCoreApplication::translate("Darkeye", "在 DVD 中浏览"), this,
+                        [this, id] { emit dvdBrowseRequested(id); });
+    }
+    const bool pinned = view->isNodePinned(nodeId);
+    menu->addAction(pinned ? QCoreApplication::translate("Darkeye", "取消固定节点位置")
+                          : QCoreApplication::translate("Darkeye", "固定节点位置"),
+                    view, [view, nodeId, pinned] { view->setNodePinned(nodeId, !pinned); });
+    menu->addAction(work ? QCoreApplication::translate("Darkeye", "复制番号")
+                         : QCoreApplication::translate("Darkeye", "复制名称"),
+                    this, [label = node->label] { QApplication::clipboard()->setText(label); });
+    menu->addAction(QCoreApplication::translate("Darkeye", "编辑信息"), this, [this, id, work] {
+        if (work) emit workEditRequested(id);
+        else emit actressEditRequested(id);
+    })->setEnabled(work || actress);
+    connect(menu, &QMenu::aboutToHide, menu, &QObject::deleteLater);
+    menu->popup(globalPos);
+}
+
+void ForceDirectPage::populateCanvasMenu(QMenu *menu)
+{
+    auto *view = m_graphView->view();
+    auto *performance = menu->actions().front();
+    menu->addAction(m_searchAction);
+    menu->addAction(m_fitAction);
+    menu->addAction(m_centerAction);
+    auto *back = menu->addAction(QCoreApplication::translate("Darkeye", "返回上一个视图"),
+                                 this, &ForceDirectPage::restorePreviousView);
+    auto *pause = menu->addAction(QString(), view, [view] {
+        if (view->isSimulationPaused()) view->resumeSimulation();
+        else view->pauseSimulation();
+    });
+    auto *restart = menu->addAction(QCoreApplication::translate("Darkeye", "重新布局"),
+                                    view, &ForceViewRhiWidget::restartSimulation);
+    menu->addAction(QCoreApplication::translate("Darkeye", "图谱设置"),
+                    this, [this] {
+        if (!m_settingsButton->state()) m_settingsButton->click();
+    });
+    menu->addSeparator();
+    menu->removeAction(performance);
+    menu->addAction(performance);
+    connect(menu, &QMenu::aboutToShow, this, [this, view, back, pause, restart] {
+        const bool hasNodes = !view->getNodeIds().isEmpty();
+        back->setEnabled(!m_viewHistory.isEmpty());
+        pause->setEnabled(hasNodes);
+        restart->setEnabled(hasNodes);
+        pause->setText(view->isSimulationPaused() ? QCoreApplication::translate("Darkeye", "继续布局")
+                                                   : QCoreApplication::translate("Darkeye", "暂停布局"));
+    });
+}
+
+void ForceDirectPage::searchNodes()
+{
+    auto *view = m_graphView->view();
+    const auto ids = view->getNodeIds();
+    const auto labels = view->nodeLabels();
+    if (ids.isEmpty()) return;
+
+    QDialog dialog(this);
+    dialog.setWindowTitle(m_searchAction->text());
+    auto *layout = new QVBoxLayout(&dialog);
+    auto *query = new QLineEdit(&dialog);
+    query->setPlaceholderText(QCoreApplication::translate("Darkeye", "输入名称或番号"));
+    query->setAccessibleName(query->placeholderText());
+    layout->addWidget(query);
+
+    QStringList entries;
+    entries.reserve(ids.size());
+    for (qsizetype i = 0; i < ids.size(); ++i) {
+        const QString label = labels.value(i);
+        entries.append(label.isEmpty() ? ids[i] : QStringLiteral("%1 (%2)").arg(label, ids[i]));
+    }
+    auto *model = new QStringListModel(entries, &dialog);
+    auto *results = new QSortFilterProxyModel(&dialog);
+    results->setSourceModel(model);
+    results->setFilterCaseSensitivity(Qt::CaseInsensitive);
+    results->sort(0);
+
+    auto *list = new QListView(&dialog);
+    list->setModel(results);
+    list->setUniformItemSizes(true);
+    list->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    list->setCurrentIndex(results->index(0, 0));
+    layout->addWidget(list);
+    connect(query, &QLineEdit::textChanged, &dialog, [=](const QString &text) {
+        results->setFilterFixedString(text.trimmed());
+        list->setCurrentIndex(results->index(0, 0));
+    });
+    connect(query, &QLineEdit::returnPressed, &dialog, [list, &dialog] {
+        if (list->currentIndex().isValid()) dialog.accept();
+    });
+    connect(list, &QListView::activated, &dialog, &QDialog::accept);
+    query->setFocus();
+    if (dialog.exec() != QDialog::Accepted) return;
+
+    const QModelIndex match = results->mapToSource(list->currentIndex());
+    const QString id = ids.value(match.row());
+    if (id.isEmpty() || !view->getNodeIds().contains(id)) return;
+    rememberView();
+    view->locateNode(id);
+}
+
+void ForceDirectPage::rememberView()
+{
+    const auto *view = m_graphView->view();
+    if (view->getNodeIds().isEmpty()) return;
+    constexpr qsizetype maxHistory = 20;
+    if (m_viewHistory.size() == maxHistory) m_viewHistory.removeFirst();
+    m_viewHistory.append({QPointF(view->getPanX(), view->getPanY()), view->getZoom(),
+                          m_graphView->expandedNodes()});
+}
+
+void ForceDirectPage::restorePreviousView()
+{
+    if (m_viewHistory.isEmpty()) return;
+    auto state = m_viewHistory.takeLast();
+    m_graphView->setExpandedNodes(std::move(state.expandedNodes));
+    m_graphView->view()->setViewport(state.center, state.zoom);
 }
 
 void ForceDirectPage::lazyLoad()

@@ -484,6 +484,22 @@
         <translation>在檔案管理器中選取 %1；其他系統則打開其所在資料夾</translation>
     </message>
     <message>
+        <source>适合作品范围</source>
+        <translation>適合作品範圍</translation>
+    </message>
+    <message>
+        <source>定位日期区间</source>
+        <translation>定位日期區間</translation>
+    </message>
+    <message>
+        <source>起始日期</source>
+        <translation>起始日期</translation>
+    </message>
+    <message>
+        <source>结束日期</source>
+        <translation>結束日期</translation>
+    </message>
+    <message>
         <source>日期未知</source>
         <translation>日期未知</translation>
     </message>
@@ -2340,8 +2356,8 @@
         <translation>連線寬度</translation>
     </message>
     <message>
-        <source>邻居深度</source>
-        <translation>鄰居深度</translation>
+        <source>悬浮邻居高亮深度</source>
+        <translation>懸停鄰居醒目提示深度</translation>
     </message>
     <message>
         <source>图邻居深度</source>
@@ -4424,8 +4440,24 @@
         <translation>地圖資源載入失敗</translation>
     </message>
     <message>
-        <source>已定位 %1 / %2 人 · 未填写 %3 · 其他或未识别 %4</source>
-        <translation>已定位 %1 / %2 人 · 未填寫 %3 · 其他或無法識別 %4</translation>
+        <source>已定位 %1 / %2 人 · 未知或未公开 %3 · 其他或未识别 %4</source>
+        <translation>已定位 %1 / %2 人 · 未知或未公開 %3 · 其他或未識別 %4</translation>
+    </message>
+    <message>
+        <source>复位地图视角</source>
+        <translation>重設地圖視角</translation>
+    </message>
+    <message>
+        <source>地区排名</source>
+        <translation>地區排名</translation>
+    </message>
+    <message>
+        <source>地区详情</source>
+        <translation>地區詳情</translation>
+    </message>
+    <message>
+        <source>在地图或排名中选择地区</source>
+        <translation>在地圖或排名中選擇地區</translation>
     </message>
     <message>
         <source>%1 · %2 人</source>
@@ -5002,6 +5034,78 @@
     <message>
         <source>CPU 顶点准备</source>
         <translation>CPU 頂點準備</translation>
+    </message>
+    <message>
+        <source>打开详情</source>
+        <translation>開啟詳細資料</translation>
+    </message>
+    <message>
+        <source>以此为中心</source>
+        <translation>以此為中心</translation>
+    </message>
+    <message>
+        <source>展开关联节点</source>
+        <translation>展開關聯節點</translation>
+    </message>
+    <message>
+        <source>在 DVD 中浏览</source>
+        <translation>在 DVD 中瀏覽</translation>
+    </message>
+    <message>
+        <source>固定节点位置</source>
+        <translation>固定節點位置</translation>
+    </message>
+    <message>
+        <source>取消固定节点位置</source>
+        <translation>取消固定節點位置</translation>
+    </message>
+    <message>
+        <source>复制名称</source>
+        <translation>複製名稱</translation>
+    </message>
+    <message>
+        <source>编辑信息</source>
+        <translation>編輯資訊</translation>
+    </message>
+    <message>
+        <source>系列 %1</source>
+        <translation>系列 %1</translation>
+    </message>
+    <message>
+        <source>搜索节点</source>
+        <translation>搜尋節點</translation>
+    </message>
+    <message>
+        <source>返回中心节点</source>
+        <translation>返回中心節點</translation>
+    </message>
+    <message>
+        <source>输入名称或番号</source>
+        <translation>輸入名稱或番號</translation>
+    </message>
+    <message>
+        <source>适应全部节点</source>
+        <translation>縮放至所有節點</translation>
+    </message>
+    <message>
+        <source>返回上一个视图</source>
+        <translation>返回上一個檢視</translation>
+    </message>
+    <message>
+        <source>暂停布局</source>
+        <translation>暫停版面配置</translation>
+    </message>
+    <message>
+        <source>继续布局</source>
+        <translation>繼續版面配置</translation>
+    </message>
+    <message>
+        <source>重新布局</source>
+        <translation>重新配置版面</translation>
+    </message>
+    <message>
+        <source>图谱设置</source>
+        <translation>圖譜設定</translation>
     </message>
     <message>
         <source>性能表</source>

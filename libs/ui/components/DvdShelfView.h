@@ -34,7 +34,7 @@ public:
     void bindTheme(ThemeService &themes);
     void scrollByStep(int direction);
     void setWorks(const QList<WorkSummary> &works, bool preserveView = false);
-    bool openWork(qint64 workId);
+    bool openWork(qint64 workId, bool expand = true);
     void refreshCurrentFavorite();
     [[nodiscard]] qint64 currentWorkId() const;
     [[nodiscard]] qint64 focusedWorkId() const { return m_focusedWorkId; }
@@ -141,7 +141,7 @@ private:
     void clearTemporaryWorks();
     int ensureHistoryWork(qint64 workId);
     [[nodiscard]] std::optional<WorkSummary> findShelfWork(qint64 workId) const;
-    bool focusWork(int index, bool restoreShelfOffsetOnClose);
+    bool focusWork(int index, bool restoreShelfOffsetOnClose, bool expand = true);
     [[nodiscard]] dvd_scene::DvdItemViewModel sceneItem(const WorkSummary &work, int index) const;
     [[nodiscard]] const WorkSummary *workAt(int index) const;
     [[nodiscard]] int selectedIndex() const;

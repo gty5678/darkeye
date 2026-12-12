@@ -484,6 +484,22 @@
         <translation>ファイルマネージャーで %1 を表示（非対応の環境では親フォルダーを開きます）</translation>
     </message>
     <message>
+        <source>适合作品范围</source>
+        <translation>作品の範囲を表示</translation>
+    </message>
+    <message>
+        <source>定位日期区间</source>
+        <translation>日付範囲へ移動</translation>
+    </message>
+    <message>
+        <source>起始日期</source>
+        <translation>開始日</translation>
+    </message>
+    <message>
+        <source>结束日期</source>
+        <translation>終了日</translation>
+    </message>
+    <message>
         <source>日期未知</source>
         <translation>日付不明</translation>
     </message>
@@ -2340,8 +2356,8 @@
         <translation>リンクの太さ</translation>
     </message>
     <message>
-        <source>邻居深度</source>
-        <translation>近傍の深さ</translation>
+        <source>悬浮邻居高亮深度</source>
+        <translation>ホバー時の近傍強調の深さ</translation>
     </message>
     <message>
         <source>图邻居深度</source>
@@ -4424,8 +4440,24 @@
         <translation>地図データを読み込めませんでした</translation>
     </message>
     <message>
-        <source>已定位 %1 / %2 人 · 未填写 %3 · 其他或未识别 %4</source>
-        <translation>地図に表示 %1 / %2 人 · 未入力 %3 · その他・特定不能 %4</translation>
+        <source>已定位 %1 / %2 人 · 未知或未公开 %3 · 其他或未识别 %4</source>
+        <translation>地図に表示 %1 / %2 人 · 不明・非公開 %3 · その他・特定不能 %4</translation>
+    </message>
+    <message>
+        <source>复位地图视角</source>
+        <translation>地図表示をリセット</translation>
+    </message>
+    <message>
+        <source>地区排名</source>
+        <translation>都道府県ランキング</translation>
+    </message>
+    <message>
+        <source>地区详情</source>
+        <translation>地域の詳細</translation>
+    </message>
+    <message>
+        <source>在地图或排名中选择地区</source>
+        <translation>地図またはランキングから地域を選択</translation>
     </message>
     <message>
         <source>%1 · %2 人</source>
@@ -5002,6 +5034,78 @@
     <message>
         <source>CPU 顶点准备</source>
         <translation>CPU 頂点準備</translation>
+    </message>
+    <message>
+        <source>打开详情</source>
+        <translation>詳細を開く</translation>
+    </message>
+    <message>
+        <source>以此为中心</source>
+        <translation>このノードを中央に表示</translation>
+    </message>
+    <message>
+        <source>展开关联节点</source>
+        <translation>関連ノードを展開</translation>
+    </message>
+    <message>
+        <source>在 DVD 中浏览</source>
+        <translation>DVD 棚で表示</translation>
+    </message>
+    <message>
+        <source>固定节点位置</source>
+        <translation>ノードの位置を固定</translation>
+    </message>
+    <message>
+        <source>取消固定节点位置</source>
+        <translation>ノードの位置固定を解除</translation>
+    </message>
+    <message>
+        <source>复制名称</source>
+        <translation>名前をコピー</translation>
+    </message>
+    <message>
+        <source>编辑信息</source>
+        <translation>情報を編集</translation>
+    </message>
+    <message>
+        <source>系列 %1</source>
+        <translation>シリーズ %1</translation>
+    </message>
+    <message>
+        <source>搜索节点</source>
+        <translation>ノードを検索</translation>
+    </message>
+    <message>
+        <source>返回中心节点</source>
+        <translation>中心ノードに戻る</translation>
+    </message>
+    <message>
+        <source>输入名称或番号</source>
+        <translation>名前または品番を入力</translation>
+    </message>
+    <message>
+        <source>适应全部节点</source>
+        <translation>すべてのノードを画面に収める</translation>
+    </message>
+    <message>
+        <source>返回上一个视图</source>
+        <translation>前の表示に戻る</translation>
+    </message>
+    <message>
+        <source>暂停布局</source>
+        <translation>レイアウトを一時停止</translation>
+    </message>
+    <message>
+        <source>继续布局</source>
+        <translation>レイアウトを再開</translation>
+    </message>
+    <message>
+        <source>重新布局</source>
+        <translation>レイアウトを再計算</translation>
+    </message>
+    <message>
+        <source>图谱设置</source>
+        <translation>グラフ設定</translation>
     </message>
     <message>
         <source>性能表</source>

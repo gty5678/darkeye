@@ -9,11 +9,13 @@
 #include <QStringList>
 #include <QTimer>
 #include <QVariant>
+#include <QVariantAnimation>
 #include <QVector>
 #include <QWidget>
 #include "GpuSimulationSchedule.h"
 
 #include <atomic>
+#include <optional>
 #include <condition_variable>
 #include <memory>
 #include <mutex>
@@ -56,7 +58,8 @@ public:
                   const QStringList& id,
                   const QStringList& labels,
                   const QVector<float>& radii,
-                  const QVector<QColor>& nodeColors = QVector<QColor>());
+                  const QVector<QColor>& nodeColors = {},
+                  const QStringList& edgeTypes = {});
 
     // 暂停力导向仿真线程。
     void pauseSimulation();
@@ -64,6 +67,7 @@ public:
     void resumeSimulation();
     // 重启当前图的力导向仿真。
     void restartSimulation();
+    bool isSimulationPaused() const { return m_simulationPaused; }
     // 设置仿真后端：auto / gpu / cpu；设备不支持时回退 CPU。
     void setSimulationBackendMode(const QString& mode);
     // 返回用户请求的仿真后端模式。
@@ -99,6 +103,7 @@ public:
     void setTextThresholdFactor(float f);
     // 批量设置节点颜色。
     void setNodeColors(const QVector<QColor>& colors);
+    void setCenterNode(const QString& id, const QColor& color);
     // 设置箭头大小缩放因子。
     void setArrowScale(float f);
     // 设置是否绘制边箭头。
@@ -146,6 +151,13 @@ public:
 
     // 设置某个节点是否处于拖拽状态。
     void setDragging(int nodeId, bool dragging);
+    bool isNodePinned(const QString& nodeId) const;
+    void setNodePinned(const QString& nodeId, bool pinned);
+    void setViewport(const QPointF& center, float zoom);
+    void locateNode(const QString& nodeId);
+    QString centerNodeId() const { return m_centerNodeId; }
+    QStringList nodeLabels() const { return m_labels; }
+
     // 返回当前图内容的场景坐标包围盒。
     QRectF getContentRect() const;
     // 将视图缩放和平移到完整显示当前图内容。
@@ -179,7 +191,7 @@ public:
     // 运行时删除一条边。
     void remove_edge_runtime(const QString& uNodeId, const QString& vNodeId);
     // 批量应用图增删 diff。
-    void apply_diff_runtime(const QVariantList& diffList);
+    void apply_diff_runtime(const QVariantList& diffList, bool preserveLayout = false);
 
     // 同步请求内部 QRhi 画布和外层 QWidget 更新。
     void update();
@@ -189,6 +201,9 @@ signals:
     void nodeLeftClicked(const QString& nodeId);
     // 右键点击节点时发出节点 id。
     void nodeRightClicked(const QString& nodeId);
+    void nodeContextMenuRequested(const QString& nodeId, const QPoint& globalPos);
+    void canvasContextMenuCreated(QMenu* menu);
+    void viewportInteractionStarted();
     // hover 节点变化时发出节点 id，离开时为空。
     void nodeHovered(const QString& nodeId);
     // hover 节点变化时发出节点 id、位置、半径、缩放和拖拽状态。
@@ -222,9 +237,13 @@ signals:
     void performanceDetailsUpdated(const QVariantMap& details);
 
 protected:
+    QRectF nodeBounds(bool includeCenterRing) const;
+    void applyViewport(const QPointF& center, float zoom);
+    void showContextMenu(const QString& nodeId, const QPoint& globalPos);
     void contextMenuEvent(QContextMenuEvent* event) override;
     // 处理滚轮缩放，并保持鼠标下方场景点稳定。
     void wheelEvent(QWheelEvent* event) override;
+    bool event(QEvent* event) override;
     // 处理鼠标按下，用于节点选择、拖拽或视图平移。
     void mousePressEvent(QMouseEvent* event) override;
     // 处理鼠标移动，用于拖拽节点、平移和 hover 检测。
@@ -309,12 +328,16 @@ private:
     static constexpr float kFitViewZoomMin = 0.01f;
     static constexpr float kFitViewZoomMax = 10.0f;
     static constexpr float kFitViewMaxNodeRadiusPx = 22.0f;
-    static constexpr float kZoomMin = 0.1f;
     static constexpr float kZoomMax = 10.0f;
     static constexpr float kZoomWheelFactor = 1.15f;
+    static constexpr float kMinimumPickRadiusPx = 7.0f;
     static constexpr float kDefaultNodeRadius = 5.0f;
     static constexpr float kLineMinLength = 1e-3f;
-    static constexpr float kHoverRadiusScale = 1.1f;
+    static constexpr float kNodeRingScale = 1.28f;
+    static constexpr float kSecondRingScale = 1.55f;
+    // Circle shapes above 2 encode the ring's inner/outer radius ratio.
+    static constexpr float kNodeRingShape = 2.0f + 1.08f / kNodeRingScale;
+    static constexpr float kSecondRingShape = 2.0f + 1.35f / kSecondRingScale;
     static constexpr float kTextThresholdBase = 0.7f;
     static constexpr float kTextThresholdShowMul = 1.5f;
     static constexpr float kManyBodyDistanceLimitSq = 40000.0f;
@@ -371,6 +394,8 @@ private:
     void screenToScene(float sx, float sy, float& outX, float& outY) const;
     // 在场景坐标下拾取命中的节点索引。
     int pickNodeAt(float sceneX, float sceneY) const;
+    void zoomAt(const QPointF& position, qreal factor);
+    void clearLocatedNode();
     // 按索引删除节点，并同步边、缓存和仿真状态。
     bool removeNodeInternal(int indexToRemove, bool restartAfterChange = true);
     // 图结构运行时变更后清理选中、拖拽、hover 等临时交互状态。
@@ -381,9 +406,13 @@ private:
     bool prepareGpuGeometry(QRhiCommandBuffer* cb);
     void appendNodeState(const QString& nodeId, float x, float y, const QString& label,
                      float radius, const QColor& color);
-    void appendEdgeVertices(std::vector<Vertex>& out, int s, int d, const QColor& color, const float* pos);
+    float edgeShape(int edge) const;
+    QColor baseEdgeColor(float shape) const;
+    void appendEdgeVertices(std::vector<Vertex>& out, int s, int d, const QColor& color,
+                            const float* pos, float shape, float offset);
     // 追加一个带 shader 抗锯齿局部坐标的圆节点。
-    void appendCircle(std::vector<Vertex>& out, float x, float y, float radius, const QColor& color);
+    void appendCircle(std::vector<Vertex>& out, float x, float y, float radius,
+                      const QColor& color, float shape = 2.0f);
     // 构建当前帧的 dim/rest/hover 文字顶点批次。
     void prepareTextVertices();
     // 追加单个节点标签的 MSDF 文字顶点。
@@ -440,6 +469,7 @@ private:
     double m_lastGpuDraw = 0, m_lastGpuSubmit = 0;
     double m_lastPerformanceReport = 0;
     QTimer m_gpuTimer;
+    QTimer m_initialFitTimer;
     QString m_simulationBackendMode = QStringLiteral("auto");
     QString m_activeSimulationBackend = QStringLiteral("cpu");
 
@@ -448,9 +478,13 @@ private:
     QVector<float> m_showRadiiBase;
     QVector<float> m_showRadii;
     QVector<QColor> m_nodeColors;
+    QString m_centerNodeId;
+    QColor m_centerRingColor;
     std::vector<std::vector<int>> m_neighbors;
     std::vector<uint8_t> m_neighborMask;
     std::vector<uint8_t> m_lastNeighborMask;
+    QStringList m_edgeTypes;
+    std::vector<float> m_edgeOffsets;
     std::vector<int> m_lastDimEdges;
     std::vector<int> m_lastHighlightEdges;
 
@@ -490,6 +524,10 @@ private:
     QPointF m_rightPressPosition;
     bool m_rightButtonHeld = false;
     bool m_rightGestureMoved = false;
+    bool m_mouseContextPending = false;
+    bool m_mouseContextShown = false;
+    std::optional<QString> m_rightPressNodeId;
+    bool m_simulationPaused = false;
     float m_dragOffsetX = 0.0f;
     float m_dragOffsetY = 0.0f;
 
@@ -500,6 +538,10 @@ private:
     int m_viewportW = 1;
     int m_viewportH = 1;
     bool m_isPanning = false;
+    bool m_panMoved = false;
+    double m_lastWheelZoom = -1.0;
+    QVariantAnimation m_locateAnimation;
+    QString m_locatedNodeId;
     float m_panStartX = 0.0f;
     float m_panStartY = 0.0f;
     float m_panStartPanX = 0.0f;

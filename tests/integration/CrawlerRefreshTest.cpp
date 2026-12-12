@@ -33,7 +33,7 @@ private slots:
     void chineseFieldsFollowInterfaceLanguage_data();
     void chineseFieldsFollowInterfaceLanguage();
     void reusesMakerWhenCrawledNameMatchesAlias();
-    void persistsWholeTitleMappedTags();
+    void cleansRawTagsAndAppliesTitleMappings();
     void recrawlKeepsDownloadedFanart();
     void savesPlatformIdsAndCoverSources();
 };
@@ -277,7 +277,7 @@ void CrawlerRefreshTest::reusesMakerWhenCrawledNameMatchesAlias()
     QCOMPARE(references.findByName(ReferenceKind::Maker, QStringLiteral("Old Maker")), exactId);
 }
 
-void CrawlerRefreshTest::persistsWholeTitleMappedTags()
+void CrawlerRefreshTest::cleansRawTagsAndAppliesTitleMappings()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -287,10 +287,22 @@ void CrawlerRefreshTest::persistsWholeTitleMappedTags()
     QVERIFY(connection.open(path, false, &error));
     QVERIFY(darkeye::SchemaManager::initializeEmptyDatabase(
         connection, darkeye::DatabaseKind::Public, &error));
+    darkeye::ReferenceRepository references(connection.database());
+    const QString canonical = QStringLiteral("Test canonical tag");
+    const QString alias = QStringLiteral("Test tag alias");
+    QVERIFY2(references.createTag({.name = canonical, .aliases = {alias}}, &error),
+             qPrintable(error));
+    const auto tagCount = references.listTags().size();
+    const QString newTag = QStringLiteral("New crawler tag");
+    const QJsonArray rawTags{alias, canonical, QStringLiteral("  2026  "),
+                             QStringLiteral("4時間以上作品"), QStringLiteral(" "),
+                             QJsonValue::Null, newTag, newTag};
+
     darkeye::CrawlerPersistenceService persistence(path, {}, {}, darkeye::TranslationSettings{});
     QSignalSpy finished(&persistence, &darkeye::CrawlerPersistenceService::finished);
     persistence.persist(QStringLiteral("MAPPED-001"),
-        {{QStringLiteral("jp_title"), QStringLiteral("内射")}},
+        {{QStringLiteral("jp_title"), QStringLiteral("内射")},
+         {QStringLiteral("tag_list"), rawTags}},
         {QStringLiteral("jp_title"), QStringLiteral("tag")});
     QTRY_COMPARE(finished.count(), 1);
     QVERIFY2(finished.first().at(1).toBool(), qPrintable(finished.first().at(2).toString()));
@@ -301,9 +313,11 @@ void CrawlerRefreshTest::persistsWholeTitleMappedTags()
     QVERIFY(details.has_value());
     QStringList names;
     for (const auto &tag : details->tags) names.append(tag.name);
-    QVERIFY(names.contains(QStringLiteral("中出")));
-    QVERIFY(!names.contains(QStringLiteral("中")));
-    QVERIFY(!names.contains(QStringLiteral("出")));
+    names.sort();
+    QStringList expected{canonical, newTag, QStringLiteral("中出")};
+    expected.sort();
+    QCOMPARE(names, expected);
+    QCOMPARE(references.listTags().size(), tagCount + 1);
 }
 
 void CrawlerRefreshTest::recrawlKeepsDownloadedFanart()

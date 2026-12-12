@@ -1,5 +1,6 @@
 #include "ui/components/ActressWorkTimeline.h"
 
+#include "darkeye_ui/components/DesignButton.h"
 #include "darkeye_ui/components/DesignLabel.h"
 #include "darkeye_ui/components/OctImage.h"
 #include "darkeye_ui/theme/ThemeService.h"
@@ -9,7 +10,10 @@
 
 #include <QCoreApplication>
 #include <QApplication>
-#include <QDate>
+#include <QDateEdit>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QFormLayout>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QHideEvent>
@@ -48,7 +52,6 @@ constexpr double defaultPpd = 0.25;
 constexpr double maxPpd = 300.0;
 const QDate timelineStart(2000, 1, 1);
 const QDate timelineEnd(2030, 12, 31);
-const int timelineDays = timelineStart.daysTo(timelineEnd);
 const QDate defaultStart(2016, 1, 1);
 const QDate defaultEnd(2026, 12, 31);
 
@@ -108,9 +111,39 @@ public:
 
     void setTracks(QList<QList<PersonWorkSummary>> tracks, bool hasThumbnails)
     {
+        auto *horizontal = m_scroll->horizontalScrollBar();
+        const double leftDay = (horizontal->value() - trackPad) / m_ppd;
+        const QDate previousStart = m_dateMin;
+        const double previousScale = m_ppd;
+
         m_tracks = std::move(tracks);
+        m_firstRelease = {};
+        m_lastRelease = {};
+        m_hasUnknownDates = false;
+        m_hasDefaultWindowWorks = false;
+        for (const auto &track : m_tracks) {
+            for (const auto &work : track) {
+                const QDate date = releaseDate(work);
+                if (!date.isValid()) {
+                    m_hasUnknownDates = true;
+                    continue;
+                }
+                if (!m_firstRelease.isValid() || date < m_firstRelease) m_firstRelease = date;
+                if (!m_lastRelease.isValid() || date > m_lastRelease) m_lastRelease = date;
+                if (date >= defaultStart && date <= defaultEnd) m_hasDefaultWindowWorks = true;
+            }
+        }
+        m_dateMin = m_firstRelease.isValid() ? qMin(timelineStart, m_firstRelease) : QDate{};
+        m_dateMax = m_lastRelease.isValid() ? qMax(timelineEnd, m_lastRelease) : QDate{};
+        m_numDays = m_dateMin.isValid() ? m_dateMin.daysTo(m_dateMax) + 1 : 0;
+        m_ppd = qMin(m_ppd, maximumPpd());
+
         m_firstTrackY = hasThumbnails ? rulerHeight + thumbnailSize / 2 : axisY;
         rebuild();
+        if (previousStart.isValid() && m_dateMin.isValid()
+            && (previousStart != m_dateMin || previousScale != m_ppd)) {
+            horizontal->setValue(qRound(trackPad + (m_dateMin.daysTo(previousStart) + leftDay) * m_ppd));
+        }
     }
     QList<PersonWorkSummary> works() const
     {
@@ -122,6 +155,34 @@ public:
     int markerCount() const { return m_markers.size(); }
     double ppd() const { return m_ppd; }
     QDate dateMinimum() const { return m_dateMin; }
+    QDate dateMaximum() const { return m_dateMax; }
+    bool hasDefaultWindowWorks() const { return m_hasDefaultWindowWorks; }
+    bool hasUnknownDates() const { return m_hasUnknownDates; }
+    QDate dateAt(int viewportX) const
+    {
+        const int x = m_scroll->horizontalScrollBar()->value() + viewportX;
+        const int day = qBound(0, qRound((x - trackPad) / m_ppd), m_numDays - 1);
+        return m_dateMin.addDays(day);
+    }
+    void showUnknownDates()
+    {
+        hidePopup();
+        m_scroll->horizontalScrollBar()->setValue(m_scroll->horizontalScrollBar()->maximum());
+    }
+    void fitWorks()
+    {
+        if (m_firstRelease.isValid()) fitDates(m_firstRelease, m_lastRelease);
+        else showUnknownDates();
+    }
+    void fitDates(QDate first, QDate last)
+    {
+        hidePopup();
+        const int viewportWidth = m_scroll->viewport()->width();
+        const double span = first.daysTo(last);
+        setPpd(qMax(1.0, viewportWidth - 64.0) / qMax(30.0, span + 1));
+        const double centerDay = m_dateMin.daysTo(first) + span / 2;
+        m_scroll->horizontalScrollBar()->setValue(qRound(trackPad + centerDay * m_ppd - viewportWidth / 2.0));
+    }
     QPoint markerCenter(qint64 workId) const
     {
         const auto marker = std::find_if(m_markers.cbegin(), m_markers.cend(),
@@ -132,9 +193,9 @@ public:
     void setPpd(double value)
     {
         const int availableWidth = m_scroll->viewport()->width() - trackPad - trailingWidth();
-        const double minimum = qBound(1, availableWidth, qRound(maxPpd * timelineDays))
-            / double(timelineDays);
-        const double scale = qBound(minimum, value, maxPpd);
+        const double maximum = maximumPpd();
+        const double minimum = qMin(maximum, qMax(1, availableWidth) / double(qMax(1, m_numDays - 1)));
+        const double scale = qBound(minimum, value, maximum);
         if (scale == m_ppd) return;
         m_ppd = scale;
         rebuild();
@@ -193,29 +254,40 @@ protected:
     void wheelEvent(QWheelEvent *event) override
     {
         hidePopup();
+        const QPoint pixels = event->pixelDelta();
+        const QPoint angles = event->angleDelta();
+        const QPoint delta = pixels.isNull() ? angles : pixels;
         if (event->modifiers().testFlag(Qt::ControlModifier)) {
             m_scroll->horizontalScrollBar()->setValue(
-                m_scroll->horizontalScrollBar()->value() - event->angleDelta().y());
+                m_scroll->horizontalScrollBar()->value() - (delta.y() != 0 ? delta.y() : delta.x()));
             event->accept();
             return;
         }
         if (event->modifiers().testFlag(Qt::ShiftModifier)) {
             m_scroll->verticalScrollBar()->setValue(
-                m_scroll->verticalScrollBar()->value() - event->angleDelta().y());
+                m_scroll->verticalScrollBar()->value() - delta.y());
             event->accept();
             return;
         }
-        const int delta = event->angleDelta().y();
-        if (delta == 0) {
+        if (!pixels.isNull() || qAbs(angles.x()) > qAbs(angles.y())) {
+            m_scroll->horizontalScrollBar()->setValue(
+                m_scroll->horizontalScrollBar()->value() - delta.x());
+            if (!pixels.isNull())
+                m_scroll->verticalScrollBar()->setValue(
+                    m_scroll->verticalScrollBar()->value() - delta.y());
+            event->accept();
+            return;
+        }
+        if (angles.y() == 0 || !m_dateMin.isValid()) {
             event->accept();
             return;
         }
         const double canvasX = event->position().x();
         const double viewportX = canvasX - m_scroll->horizontalScrollBar()->value();
         const double anchorDate = m_dateMin.toJulianDay() + (canvasX - trackPad) / m_ppd;
-        const bool unknownAnchor = m_unknownX >= 0 && canvasX >= m_unknownX - markerSize / 2;
+        const bool unknownAnchor = m_unknownX >= 0 && canvasX >= m_unknownX - unknownWidth / 2;
         const double unknownOffset = canvasX - m_unknownX;
-        setPpd(m_ppd * qPow(1.2, delta / 120.0));
+        setPpd(m_ppd * qPow(1.2, angles.y() / 120.0));
         const double newCanvasX = unknownAnchor ? m_unknownX + unknownOffset
             : trackPad + (anchorDate - m_dateMin.toJulianDay()) * m_ppd;
         m_scroll->horizontalScrollBar()->setValue(
@@ -225,8 +297,13 @@ protected:
 
     void mousePressEvent(QMouseEvent *event) override
     {
-        if (event->button() == Qt::MiddleButton) {
-            m_middlePanning = true;
+        if (m_panButton != Qt::NoButton) {
+            event->accept();
+            return;
+        }
+        if (event->button() == Qt::MiddleButton
+            || (event->button() == Qt::LeftButton && !markerAt(event->position()))) {
+            m_panButton = event->button();
             m_lastGlobalPosition = event->globalPosition();
             setCursor(Qt::ClosedHandCursor);
             grabMouse();
@@ -239,7 +316,7 @@ protected:
 
     void mouseMoveEvent(QMouseEvent *event) override
     {
-        if (m_middlePanning) {
+        if (m_panButton != Qt::NoButton) {
             const QPointF delta = event->globalPosition() - m_lastGlobalPosition;
             m_lastGlobalPosition = event->globalPosition();
             m_scroll->horizontalScrollBar()->setValue(
@@ -250,7 +327,7 @@ protected:
             return;
         }
         const Marker *marker = markerAt(event->position());
-        setCursor(marker ? Qt::PointingHandCursor : Qt::ArrowCursor);
+        setCursor(marker ? Qt::PointingHandCursor : Qt::OpenHandCursor);
         if (marker) showPopup(*marker);
         else hidePopup();
         QWidget::mouseMoveEvent(event);
@@ -258,14 +335,14 @@ protected:
 
     void mouseReleaseEvent(QMouseEvent *event) override
     {
-        if (event->button() == Qt::MiddleButton && m_middlePanning) {
-            m_middlePanning = false;
+        if (event->button() == m_panButton) {
+            m_panButton = Qt::NoButton;
             releaseMouse();
             setCursor(Qt::ArrowCursor);
             event->accept();
             return;
         }
-        if (event->button() == Qt::LeftButton) {
+        if (m_panButton == Qt::NoButton && event->button() == Qt::LeftButton) {
             if (const Marker *marker = markerAt(event->position())) {
                 if (activate) activate(marker->work.id);
                 event->accept();
@@ -289,6 +366,10 @@ protected:
 
     bool event(QEvent *event) override
     {
+        if (event->type() == QEvent::UngrabMouse) {
+            m_panButton = Qt::NoButton;
+            setCursor(Qt::ArrowCursor);
+        }
         if (event->type() == QEvent::ToolTip) {
             // A delayed tooltip event may refer to a marker the pointer has left.
             event->accept();
@@ -330,7 +411,7 @@ private:
             painter.setPen(emphasized ? major : minor);
             painter.drawLine(x, rulerBottom - (emphasized ? 6 : 4), x, rulerBottom);
             const int labelWidth = painter.fontMetrics().horizontalAdvance(label) + 2;
-            const int labelX = qBound(0, x - labelWidth / 2, width() - labelWidth);
+            const int labelX = qBound(0, x - labelWidth / 2, qMax(0, width() - labelWidth));
             painter.drawText(QRect(labelX, rulerTop, labelWidth, axisY - 7), Qt::AlignCenter, label);
         };
 
@@ -363,7 +444,7 @@ private:
         if (step == 120)
             step *= qMax(1, qCeil(monthLabelSpacing / (step * 28.0 * m_ppd)));
         const int monthIndex = (firstDate.year() - timelineStart.year()) * 12 + firstDate.month() - 1;
-        const int aligned = monthIndex - monthIndex % step;
+        const int aligned = monthIndex - ((monthIndex % step + step) % step);
         for (QDate date = timelineStart.addMonths(aligned); date <= lastDate; date = date.addMonths(step)) {
             if (date < firstDate) continue;
             const bool january = date.month() == 1;
@@ -434,21 +515,6 @@ private:
         m_markers.clear();
         m_stems.clear();
         m_axes.clear();
-        bool hasWorks = false;
-        m_hasUnknownDates = false;
-        for (const auto &track : m_tracks) {
-            for (const auto &work : track) {
-                hasWorks = true;
-                if (!releaseDate(work).isValid()) m_hasUnknownDates = true;
-            }
-        }
-        if (hasWorks) {
-            m_dateMin = timelineStart;
-            m_numDays = timelineDays + 1;
-        } else {
-            m_dateMin = {};
-            m_numDays = 0;
-        }
         const int endX = qRound(trackPad + qMax(0, m_numDays - 1) * m_ppd);
         m_unknownX = m_hasUnknownDates ? endX + unknownGap + unknownWidth / 2 : -1;
         int trackY = m_firstTrackY;
@@ -469,6 +535,12 @@ private:
         return QDate::fromString(work.releaseDate.left(10), Qt::ISODate);
     }
 
+    double maximumPpd() const
+    {
+        return qMin(maxPpd, (QWIDGETSIZE_MAX - trackPad - trailingWidth() - 1.0)
+                               / qMax(1, m_numDays - 1));
+    }
+
     int trailingWidth() const
     {
         return m_hasUnknownDates ? unknownGap + unknownWidth : endPad;
@@ -481,7 +553,7 @@ private:
         for (const auto &work : works) {
             const QDate date = releaseDate(work);
             if (!date.isValid()) unknown.append(&work);
-            else if (date >= timelineStart && date <= timelineEnd) dates[date].append(&work);
+            else dates[date].append(&work);
         }
         QList<int> laneEnds{-markerSize};
         int bottom = trackY;
@@ -519,12 +591,16 @@ private:
     QList<Marker> m_markers;
     QList<QLine> m_stems;
     QDate m_dateMin;
+    QDate m_dateMax;
+    QDate m_firstRelease;
+    QDate m_lastRelease;
     int m_numDays = 0;
     int m_unknownX = -1;
     bool m_hasUnknownDates = false;
+    bool m_hasDefaultWindowWorks = false;
     double m_ppd = defaultPpd;
     const Marker *m_previewMarker = nullptr;
-    bool m_middlePanning = false;
+    Qt::MouseButton m_panButton = Qt::NoButton;
     QPointF m_lastGlobalPosition;
 };
 
@@ -541,9 +617,39 @@ ActressWorkTimeline::ActressWorkTimeline(QWidget *parent, QString coverDirectory
 
 void ActressWorkTimeline::lazyLoad()
 {
-    auto *root = new QHBoxLayout(this);
-    root->setContentsMargins(0, 0, 0, 0);
+    auto *page = new QVBoxLayout(this);
+    page->setContentsMargins(0, 0, 0, 0);
+    page->setSpacing(0);
+
+    auto *tools = new QHBoxLayout;
+    tools->setContentsMargins(8, 4, 8, 4);
+    tools->setSpacing(6);
+    const auto addButton = [this, tools](const char *label, const char *name) {
+        auto *button = new DesignButton(QCoreApplication::translate("Darkeye", label), this);
+        button->setObjectName(QString::fromLatin1(name));
+        tools->addWidget(button);
+        return button;
+    };
+    m_fitButton = addButton(QT_TRANSLATE_NOOP("Darkeye", "适合作品范围"), "TimelineFitWorks");
+    m_rangeButton = addButton(QT_TRANSLATE_NOOP("Darkeye", "定位日期区间"), "TimelineDateRange");
+    m_unknownButton = addButton(QT_TRANSLATE_NOOP("Darkeye", "日期未知"), "TimelineUnknownDates");
+    tools->addStretch();
+    page->addLayout(tools);
+    connect(m_fitButton, &QPushButton::clicked, this, [this] {
+        m_initialFitPending = false;
+        m_scroll->verticalScrollBar()->setValue(0);
+        m_canvas->fitWorks();
+    });
+    connect(m_rangeButton, &QPushButton::clicked, this, &ActressWorkTimeline::chooseDateRange);
+    connect(m_unknownButton, &QPushButton::clicked, this, [this] {
+        m_initialFitPending = false;
+        m_scroll->verticalScrollBar()->setValue(0);
+        m_canvas->showUnknownDates();
+    });
+
+    auto *root = new QHBoxLayout;
     root->setSpacing(0);
+    page->addLayout(root, 1);
 
     m_axisHead = new QWidget(this);
     m_axisHead->setFixedWidth(8 + thumbnailSize + 6);
@@ -618,14 +724,54 @@ void ActressWorkTimeline::setWorks(const QList<PersonWorkSummary> &works)
 
 void ActressWorkTimeline::updateTracks(QList<QList<PersonWorkSummary>> tracks, const QString &emptyMessage)
 {
-    const bool empty = tracks.isEmpty() || (tracks.size() == 1 && tracks.first().isEmpty());
+    const bool empty = std::all_of(tracks.cbegin(), tracks.cend(), [](const auto &track) {
+        return track.isEmpty();
+    });
+    const bool wasShowingWorks = !m_scroll->isHidden();
+    const bool hadDatedWorks = m_canvas->dateMinimum().isValid();
     static_cast<DesignLabel *>(m_empty)->setText(tracks.isEmpty() ? emptyMessage
                                                                 : QCoreApplication::translate("Darkeye", "暂无关联作品"));
     m_empty->setVisible(empty);
     m_scroll->setVisible(!empty);
     m_canvas->setTracks(std::move(tracks), !m_actressThumbnails.isEmpty());
-    m_initialFitPending = !empty && m_canvas->dateMinimum().isValid();
+    const bool hasDatedWorks = m_canvas->dateMinimum().isValid();
+    m_fitButton->setVisible(!empty);
+    m_rangeButton->setVisible(hasDatedWorks);
+    m_unknownButton->setVisible(hasDatedWorks && m_canvas->hasUnknownDates());
+    m_initialFitPending = !empty && (m_initialFitPending || !wasShowingWorks
+                                    || hadDatedWorks != hasDatedWorks);
     if (isVisible()) fitDefaultWindow();
+}
+
+void ActressWorkTimeline::chooseDateRange()
+{
+    QDialog dialog(this);
+    dialog.setWindowTitle(m_rangeButton->text());
+    auto *layout = new QFormLayout(&dialog);
+    const auto addDate = [&](const QString &label, int viewportX) {
+        auto *edit = new QDateEdit(m_canvas->dateAt(viewportX), &dialog);
+        edit->setDisplayFormat(QStringLiteral("yyyy-MM-dd"));
+        edit->setDateRange(m_canvas->dateMinimum(), m_canvas->dateMaximum());
+        edit->setCalendarPopup(true);
+        layout->addRow(label, edit);
+        return edit;
+    };
+    auto *first = addDate(QCoreApplication::translate("Darkeye", "起始日期"), 0);
+    auto *last = addDate(QCoreApplication::translate("Darkeye", "结束日期"),
+                         m_scroll->viewport()->width() - 1);
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    layout->addRow(buttons);
+    const auto validate = [first, last, buttons] {
+        buttons->button(QDialogButtonBox::Ok)->setEnabled(first->date() <= last->date());
+    };
+    connect(first, &QDateEdit::dateChanged, &dialog, validate);
+    connect(last, &QDateEdit::dateChanged, &dialog, validate);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    if (dialog.exec() == QDialog::Accepted && m_canvas->dateMinimum().isValid()) {
+        m_initialFitPending = false;
+        m_canvas->fitDates(first->date(), last->date());
+    }
 }
 
 void ActressWorkTimeline::positionThumbnails()
@@ -684,24 +830,10 @@ void ActressWorkTimeline::fitDefaultWindow()
     QTimer::singleShot(0, this, [this] {
         m_initialFitScheduled = false;
         if (!m_initialFitPending || !isVisible() || m_scroll->viewport()->width() < 100) return;
-        const int viewportWidth = m_scroll->viewport()->width();
-        const int span = defaultStart.daysTo(defaultEnd) + 1;
+        m_initialFitPending = false;
         m_scroll->verticalScrollBar()->setValue(0);
-        m_canvas->setPpd((viewportWidth - 64.0) / span);
-        m_initialFitScheduled = true;
-        // Resizing the canvas can change scrollbar ranges and viewport geometry.
-        QTimer::singleShot(0, this, [this, viewportWidth] {
-            m_initialFitScheduled = false;
-            if (!m_initialFitPending || !isVisible()) return;
-            if (viewportWidth != m_scroll->viewport()->width()) {
-                fitDefaultWindow();
-                return;
-            }
-            const int day = m_canvas->dateMinimum().daysTo(defaultStart);
-            m_scroll->horizontalScrollBar()->setValue(
-                qMax(0, qRound(trackPad + day * m_canvas->ppd() - 32)));
-            m_initialFitPending = false;
-        });
+        if (m_canvas->hasDefaultWindowWorks()) m_canvas->fitDates(defaultStart, defaultEnd);
+        else m_canvas->fitWorks();
     });
 }
 

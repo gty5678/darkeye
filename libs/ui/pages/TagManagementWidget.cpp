@@ -373,6 +373,12 @@ void TagManagementWidget::refreshTagTypes()
     }
 }
 
+void TagManagementWidget::openTag(qint64 tagId)
+{
+    initialize();
+    m_tagSelector->setSelectedIds({tagId});
+}
+
 void TagManagementWidget::selectTag(qint64 tagId)
 {
     const auto found = std::find_if(

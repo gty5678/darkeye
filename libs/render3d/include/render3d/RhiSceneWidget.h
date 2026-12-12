@@ -6,6 +6,7 @@
 #include "Lighting.h"
 
 #include <QColor>
+#include <QElapsedTimer>
 #include <QQuaternion>
 #include <QRhiWidget>
 #include <memory>
@@ -92,6 +93,7 @@ private:
     Camera m_camera;
     QColor m_clearColor{QStringLiteral("#151c2b")};
     std::unique_ptr<Renderer> m_renderer;
+    QElapsedTimer m_animationClock;
     RenderStatistics m_statistics;
     QString m_lastError;
     struct StatisticsOverlay;

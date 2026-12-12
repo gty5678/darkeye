@@ -264,8 +264,8 @@ void SummaryQueryWidget::lazyLoad()
 
 void SummaryQueryWidget::refresh()
 {
-    if (!m_model) return;
-    loadQuery();
+    if (m_model)
+        loadQuery();
 }
 
 bool SummaryQueryWidget::eventFilter(QObject *watched, QEvent *event)

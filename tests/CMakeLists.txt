@@ -98,12 +98,40 @@ darkeye_add_test_suite(darkeye_services_tests
         integration/VideoLibraryServiceTest.cpp
         integration/WorkMaintenanceServiceTest.cpp
         integration/CollectorClientTest.cpp
+        integration/CrawlerPersistenceTest.cpp
         integration/PublicRepositoryTest.cpp
         integration/LlmTranslationServiceTest.cpp
         integration/TranslationSettingsTimingTest.cpp)
 darkeye_register_test(darkeye_video_library_service_tests darkeye_services_tests VideoLibraryServiceTest)
 darkeye_register_test(darkeye_work_maintenance_tests darkeye_services_tests WorkMaintenanceServiceTest)
 darkeye_register_test(darkeye_collector_client_tests darkeye_services_tests CollectorClientTest)
+darkeye_register_test(darkeye_crawler_persistence_tests darkeye_services_tests CrawlerPersistenceTest
+    repeatsSamePayloadTenTimes sparseUpdatePreservesExistingData rollsBackAfterRelationWriteFails
+    matchesAliasesAndMultilingualNames)
+darkeye_register_test(darkeye_crawler_resources_tests darkeye_services_tests CrawlerPersistenceTest
+    coverFilesFollowDatabase)
+darkeye_register_test(darkeye_crawler_restart_tests darkeye_services_tests CollectorClientTest
+    restoresUnfinishedCrawlFromSettings)
+set_tests_properties(darkeye_crawler_persistence_tests PROPERTIES LABELS "crawler;P0" TIMEOUT 30)
+set_tests_properties(darkeye_crawler_resources_tests darkeye_crawler_restart_tests
+    PROPERTIES LABELS "crawler;P1" TIMEOUT 30)
+find_program(DARKEYE_NODE_EXECUTABLE node)
+if(DARKEYE_NODE_EXECUTABLE)
+    set(crawler_js_tests "${PROJECT_SOURCE_DIR}/apps/mosaic/tests")
+    add_test(NAME darkeye_crawler_merge_tests
+        COMMAND "${DARKEYE_NODE_EXECUTABLE}" --test "${crawler_js_tests}/merge.test.cjs")
+    set_tests_properties(darkeye_crawler_merge_tests PROPERTIES LABELS "crawler;P0" TIMEOUT 15)
+    add_test(NAME darkeye_crawler_browser_recovery_tests
+        COMMAND "${DARKEYE_NODE_EXECUTABLE}" --test "${crawler_js_tests}/browser-recovery.test.cjs")
+    set_tests_properties(darkeye_crawler_browser_recovery_tests
+        PROPERTIES LABELS "crawler;P1" TIMEOUT 15)
+    if(EXISTS "${crawler_js_tests}/node_modules/linkedom/package.json")
+        add_test(NAME darkeye_crawler_parser_tests
+            COMMAND "${DARKEYE_NODE_EXECUTABLE}" --test "${crawler_js_tests}/parser.test.cjs")
+        set_tests_properties(darkeye_crawler_parser_tests PROPERTIES LABELS "crawler;P1" TIMEOUT 15)
+    endif()
+endif()
+
 darkeye_register_test(darkeye_public_repository_tests darkeye_services_tests PublicRepositoryTest)
 darkeye_register_test(darkeye_llm_translation_tests darkeye_services_tests LlmTranslationServiceTest)
 darkeye_register_test(darkeye_translation_settings_timing_tests darkeye_services_tests TranslationSettingsTimingTest)

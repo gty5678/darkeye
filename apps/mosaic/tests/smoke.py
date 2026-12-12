@@ -135,9 +135,10 @@ def exercise(upstream):
         result = {
             "request_id": "\u00a0" + event["request_id"] + "\u3000", "ok": True,
             "serial_number": "\u3000TEST-001\u00a0", "merged": {"number": 10**50},
+            "per_site": {"javtxt": {"jp_title": "Example"}, "javdb": {}},
         }
         assert api("POST", "work-merge-result", result) == {"status": "success"}
-        assert work.result() == {"ok": True, "serial_number": "TEST-001", "data": result["merged"], "per_site": {}}
+        assert work.result() == {"ok": True, "serial_number": "TEST-001", "data": result["merged"], "per_site": result["per_site"]}
         assert api("POST", "work-merge-result", result) == {"status": "ignored"}
 
         top = pool.submit(api, "GET", "top-actresses")

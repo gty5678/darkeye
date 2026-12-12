@@ -73,6 +73,7 @@ public:
     void applyReferenceRedirect(ReferenceKind kind, qint64 sourceId, qint64 targetId);
     void refreshWorkState();
     void refreshCompletions();
+    void focusField(const QString &field);
     [[nodiscard]] QString currentSerialNumber() const;
     QWidget *createCoverEditor(qint64 workId, std::function<void()> saved);
 

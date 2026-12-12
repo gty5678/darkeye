@@ -26,7 +26,7 @@ public:
     void load(const graph::GraphViewSnapshot &snapshot,
               const GraphViewStyle &style = {});
     void apply(const graph::GraphDelta &delta,
-               const GraphViewStyle &style = {});
+               const GraphViewStyle &style = {}, bool preserveLayout = false);
     void updateColors(const graph::GraphViewSnapshot &snapshot,
                       const GraphViewStyle &style);
 

@@ -147,11 +147,11 @@ bool ShelfPage::containsWork(qint64 workId)
     return filteredWorkIds().contains(workId);
 }
 
-bool ShelfPage::showWork(qint64 workId)
+bool ShelfPage::showWork(qint64 workId, bool expand)
 {
     initialize();
     if (m_filter) m_filter->flush();
-    return workId > 0 && m_shelfView->openWork(workId);
+    return workId > 0 && m_shelfView->openWork(workId, expand);
 }
 
 qint64 ShelfPage::currentWorkId() const

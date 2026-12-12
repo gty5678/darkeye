@@ -31,8 +31,10 @@ public:
 
     std::optional<qint64> create(PersonKind kind, const QString &chineseName,
                                  const QString &japaneseName, QString *errorMessage = nullptr);
+    enum class NameMatch { First, Unique };
     [[nodiscard]] std::optional<qint64> findByName(PersonKind kind, const QString &name,
-                                                   QString *errorMessage = nullptr) const;
+                                                   QString *errorMessage = nullptr,
+                                                   NameMatch match = NameMatch::First) const;
     [[nodiscard]] QList<PersonSummary> search(const PersonSearch &search,
                                               QString *errorMessage = nullptr) const;
     [[nodiscard]] std::optional<int> count(const PersonSearch &search,

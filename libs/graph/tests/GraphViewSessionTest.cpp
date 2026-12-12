@@ -2,6 +2,7 @@
 #include "graph/GraphRepository.h"
 #include "graph/GraphStore.h"
 #include "graph/GraphViewSession.h"
+#include "graph/SeriesRelations.h"
 
 #include <QCoreApplication>
 #include <QEventLoop>
@@ -56,6 +57,7 @@ bool testFiltersAndInducedEdges()
                    {"w2", "w3", "series"}});
 
     GraphViewSession session(store);
+    const auto all = session.snapshot();
     session.setFilterMode(GraphFilterMode::Ego);
     session.setEgoCenter("w1");
     session.setEgoRadius(1);
@@ -73,6 +75,12 @@ bool testFiltersAndInducedEdges()
         std::cerr << "zero-radius ego filtering must retain only its center node\n";
         return false;
     }
+    if (egoCenterOnly.nodes.front().radius != all.nodes[1].radius
+        || ego.nodes[2].radius != all.nodes[2].radius
+        || all.nodes[1].radius <= all.nodes[0].radius) {
+        std::cerr << "radii must reflect full-graph degrees regardless of the visible edges\n";
+        return false;
+    }
 
     session.setFilterMode(GraphFilterMode::FavoriteWorks);
     session.setFavoriteWorkIds(QSet<QString>{"w1"});
@@ -83,6 +91,114 @@ bool testFiltersAndInducedEdges()
         return false;
     }
     return true;
+}
+
+bool testSeriesPreservesBusinessDepth()
+{
+    const QString center = darkeye::graph::seriesCenterId(2);
+    GraphStore store;
+    store.replace({{center, "Series", "series"}, {"a1", "Actor", "actress"},
+                   {"w1", "Work 1", "work"}, {"w2", "Work 2", "work"},
+                   {"w3", "Work 3", "work"}, {"w4", "Work 4", "work"},
+                   {"w5", "Work 5", "work"}, {"w6", "Work 6", "work"}},
+                  {{"w1", center, "series"}, {"w2", center, "series"}, {"w3", center, "series"},
+                   {"w5", center, "series"}, {"w6", center, "series"},
+                   {"w2", "a1", "cast"}, {"w3", "w4", "reference"}});
+    GraphViewSession session(store);
+    const auto all = session.snapshot();
+
+    session.setFilterMode(GraphFilterMode::Ego);
+    session.setEgoCenter("w1");
+    session.setEgoRadius(1);
+    const auto first = session.snapshot();
+    if (first.nodes.size() != 6 || first.edges.size() != 5 || !hasNode(first, center)
+        || !hasNode(first, "w2") || !hasNode(first, "w3")) {
+        std::cerr << "series peers must appear at business depth one with a shared center\n";
+        return false;
+    }
+    session.setEgoRadius(2);
+    if (session.snapshot().nodes != all.nodes || session.snapshot().edges != all.edges) {
+        std::cerr << "relations of series peers must appear at business depth two\n";
+        return false;
+    }
+    session.setEgoCenter("a1");
+    session.setEgoRadius(1);
+    const auto castOnly = session.snapshot();
+    if (hasNode(castOnly, center) || hasNode(castOnly, "w1") || !hasNode(castOnly, "w2")) {
+        std::cerr << "cast and series hops must count separately\n";
+        return false;
+    }
+    session.setEgoRadius(2);
+    if (!hasNode(session.snapshot(), "w3") || hasNode(session.snapshot(), "w4")) {
+        std::cerr << "series peers of a cast work must be exactly two hops from its actress\n";
+        return false;
+    }
+
+    session.setFilterMode(GraphFilterMode::FilteredWorks);
+    session.setFilteredWorkIds({"w1", "w2"});
+    const auto filtered = session.snapshot();
+    if (!hasNode(filtered, center) || hasNode(filtered, "w3") || filtered.edges.size() != 3) {
+        std::cerr << "work filters must show membership only for visible works\n";
+        return false;
+    }
+    session.setFilteredWorkIds({"w1"});
+    const auto single = session.snapshot();
+    if (single.nodes.size() != 1 || !single.edges.isEmpty()) return false;
+    session.setExpandedNodes({"w1"});
+    const auto expanded = session.snapshot();
+    if (expanded.nodes != first.nodes || expanded.edges != first.edges) {
+        std::cerr << "expanding a work must add its series peers without taking a second hop\n";
+        return false;
+    }
+    return true;
+}
+
+bool testSmallSeriesUseDirectEdges()
+{
+    const QString center = darkeye::graph::seriesCenterId(2);
+    GraphStore store;
+    store.upsertNode({center, "Series", "series"});
+    GraphViewSession session(store);
+    session.setFilterMode(GraphFilterMode::Ego);
+    session.setEgoCenter("w1");
+    session.setEgoRadius(1);
+
+    for (int size = 1; size <= 5; ++size) {
+        const QString id = QStringLiteral("w%1").arg(size);
+        store.upsertNode({id, id, "work"});
+        store.upsertEdge({id, center, "series"});
+        const auto snapshot = session.reload();
+        const bool useCenter = size > 4;
+        const int expectedEdges = useCenter ? size : size * (size - 1) / 2;
+        if (!hasNode(snapshot, id) || hasNode(snapshot, center) != useCenter
+            || snapshot.nodes.size() != size + useCenter || snapshot.edges.size() != expectedEdges) {
+            std::cerr << "series drawing must switch from direct edges to a center at five works\n";
+            return false;
+        }
+        if (size == 4 && !snapshot.edges.contains({"w2", "w4", "series"})) return false;
+    }
+
+    // A filtered subset of a large series retains the center. If the series itself
+    // shrinks, the incremental update replaces the spokes with direct edges.
+    session.setFilterMode(GraphFilterMode::FilteredWorks);
+    session.setFilteredWorkIds({"w1", "w2", "w3"});
+    if (!hasNode(session.reload(), center)) return false;
+
+    store.removeNode("w5");
+    const auto delta = session.refresh();
+    const auto reduced = session.snapshot();
+    if (hasNode(reduced, center) || reduced.nodes.size() != 3 || reduced.edges.size() != 3
+        || !reduced.edges.contains({"w1", "w3", "series"})) return false;
+
+    int addedEdges = 0;
+    int removedEdges = 0;
+    bool removedCenter = false;
+    for (const auto &op : delta) {
+        addedEdges += op.type == GraphDeltaOperation::Type::AddEdge;
+        removedEdges += op.type == GraphDeltaOperation::Type::RemoveEdge;
+        removedCenter |= op.type == GraphDeltaOperation::Type::RemoveNode && op.node.node.id == center;
+    }
+    return addedEdges == 3 && removedEdges == 3 && removedCenter;
 }
 
 bool testIncrementalDelta()
@@ -110,21 +226,41 @@ bool testIncrementalDelta()
     return true;
 }
 
-bool testEdgeTypeUpdateDelta()
+bool testParallelRelationsInDelta()
 {
+    const GraphEdge series{"w1", "w2", "series"};
+    const GraphEdge outgoing{"w1", "w2", "reference"};
+    const GraphEdge incoming{"w2", "w1", "reference"};
     GraphStore store;
-    store.replace({{"w1", "Work 1", "work"}, {"w2", "Work 2", "work"}},
-                  {{"w1", "w2", "series"}});
+    store.replace({{"w1", "Work 1", "work"}, {"w2", "Work 2", "work"}}, {series});
     GraphViewSession session(store);
     (void)session.reload();
-    if (!store.upsertEdge({"w1", "w2", "reference"})) {
-        std::cerr << "edge type mutation was rejected\n";
+    if (!store.upsertEdge(outgoing) || !store.upsertEdge(incoming)
+        || store.upsertEdge(outgoing) || store.upsertEdge({"w2", "w1", "series"})) {
+        std::cerr << "directed and undirected relations were not deduplicated correctly\n";
         return false;
     }
-    const auto delta = session.refresh();
-    if (delta.size() != 1 || delta.front().type != GraphDeltaOperation::Type::UpdateEdge
-        || delta.front().edge.type != QStringLiteral("reference")) {
-        std::cerr << "edge type mutation must emit exactly one update-edge delta\n";
+    int added = 0;
+    for (const auto &op : session.refresh()) {
+        if (op.type == GraphDeltaOperation::Type::AddEdge
+            && (op.edge == outgoing || op.edge == incoming)) {
+            ++added;
+        }
+    }
+    if (added != 2 || session.snapshot().edges.size() != 3 || !store.removeEdge(outgoing)) {
+        std::cerr << "parallel relations did not survive snapshot and delta conversion\n";
+        return false;
+    }
+    int removed = 0;
+    for (const auto &op : session.refresh()) {
+        if (op.type == GraphDeltaOperation::Type::RemoveEdge && op.edge == outgoing) {
+            ++removed;
+        }
+    }
+    const auto remaining = session.snapshot().edges;
+    if (removed != 1 || remaining.size() != 2 || !remaining.contains(series)
+        || !remaining.contains(incoming) || store.neighbors(*store.indexOf("w1")).size() != 1) {
+        std::cerr << "deleting one directed relation affected its parallel relations\n";
         return false;
     }
     return true;
@@ -168,7 +304,7 @@ bool testInteractiveGraphEditsEmitUsableDeltas()
     return sawRemovedNode && sawRemovedEdge;
 }
 
-bool testRepositoryBuildsPythonCompatibleTopology()
+bool testRepositoryBuildsAndUpdatesSeriesCenters()
 {
     const QString connectionName = QStringLiteral("graph_repository_test");
     {
@@ -183,11 +319,16 @@ bool testRepositoryBuildsPythonCompatibleTopology()
             QStringLiteral("CREATE TABLE actress (actress_id INTEGER PRIMARY KEY)"),
             QStringLiteral("CREATE TABLE actress_name (actress_id INTEGER, cn TEXT, jp TEXT)"),
             QStringLiteral("CREATE TABLE work (work_id INTEGER PRIMARY KEY, serial_number TEXT, notes TEXT, series_id INTEGER, is_deleted INTEGER)"),
+            QStringLiteral("CREATE TABLE series (series_id INTEGER PRIMARY KEY, cn_name TEXT, jp_name TEXT)"),
             QStringLiteral("CREATE TABLE work_actress_relation (work_id INTEGER, actress_id INTEGER)"),
             QStringLiteral("INSERT INTO actress VALUES (1)"),
             QStringLiteral("INSERT INTO actress_name VALUES (1, '演员一', '')"),
-            QStringLiteral("INSERT INTO work VALUES (10, 'AAA-001', '关联 [[BBB-002]]', 2, 0)"),
-            QStringLiteral("INSERT INTO work VALUES (11, 'BBB-002', '', 2, 0)"),
+            QStringLiteral("INSERT INTO series VALUES (2, '系列二', '二番目'), (3, '', '三番目')"),
+            QStringLiteral("INSERT INTO work VALUES (10, 'AAA-001', '关联 [[BBB-002]] [[BBB-002|重复]]', 2, 0)"),
+            QStringLiteral("INSERT INTO work VALUES (11, 'BBB-002', '回链 [[AAA-001]]', 2, 0)"),
+            QStringLiteral("INSERT INTO work VALUES (13, 'OTHER-013', '', 2, 0)"),
+            QStringLiteral("INSERT INTO work VALUES (14, 'DELETED-014', '', 2, 1)"),
+            QStringLiteral("INSERT INTO work VALUES (15, 'OTHER-015', '', 2, 0)"),
             QStringLiteral("INSERT INTO work_actress_relation VALUES (10, 1)"),
         };
         for (const QString &statement : statements) {
@@ -200,17 +341,23 @@ bool testRepositoryBuildsPythonCompatibleTopology()
         darkeye::graph::GraphRepository repository(database);
         GraphStore store;
         QString error;
-        if (!repository.load(store, &error) || store.nodes().size() != 3
-            || store.edges().size() != 2) {
+        const QString oldCenter = darkeye::graph::seriesCenterId(2);
+        const QString newCenter = darkeye::graph::seriesCenterId(3);
+        if (!repository.load(store, &error) || store.nodes().size() != 6
+            || store.edges().size() != 7 || !store.containsNode(oldCenter)
+            || store.nodeAt(*store.indexOf(oldCenter))->label != QStringLiteral("系列二")) {
             std::cerr << "repository did not create the expected work, actress and induced edges\n";
             return false;
         }
-        bool sawReference = false;
-        for (const GraphEdge &edge : store.edges()) {
-            sawReference |= edge.type == QStringLiteral("reference");
-        }
-        if (!sawReference) {
-            std::cerr << "reference edge must take precedence over a duplicate series edge\n";
+        const auto relations = store.edges();
+        if (!relations.contains({"w10", "w11", "reference"})
+            || !relations.contains({"w11", "w10", "reference"})
+            || !relations.contains({"w10", oldCenter, "series"})
+            || !relations.contains({"w11", oldCenter, "series"})
+            || !relations.contains({"w13", oldCenter, "series"})
+            || !relations.contains({"w15", oldCenter, "series"})
+            || relations.contains({"w10", "w11", "series"})) {
+            std::cerr << "repository must keep both reference directions alongside series\n";
             return false;
         }
         const QStringList mutations = {
@@ -231,16 +378,39 @@ bool testRepositoryBuildsPythonCompatibleTopology()
             || !store.containsNode(QStringLiteral("a2"))
             || !edgeType(store, QStringLiteral("w10"), QStringLiteral("a1")).isEmpty()
             || edgeType(store, QStringLiteral("w10"), QStringLiteral("a2")) != QStringLiteral("cast")
-            || !edgeType(store, QStringLiteral("w10"), QStringLiteral("w11")).isEmpty()
-            || edgeType(store, QStringLiteral("w10"), QStringLiteral("w12"))
-                   != QStringLiteral("reference")) {
+            || !store.edges().contains({"w11", "w10", "reference"})
+            || store.edges().contains({"w10", "w11", "reference"})
+            || store.edges().contains({"w10", oldCenter, "series"})
+            || !store.edges().contains({"w11", oldCenter, "series"})
+            || !store.edges().contains({"w10", "w12", "reference"})
+            || !store.edges().contains({"w10", newCenter, "series"})
+            || !store.edges().contains({"w12", newCenter, "series"})
+            || store.nodeAt(*store.indexOf(newCenter))->label != QStringLiteral("三番目")) {
             std::cerr << "single-work synchronization did not reconcile cast, reference and series relations\n";
+            return false;
+        }
+        if (!query.exec(QStringLiteral("UPDATE work SET notes='[[RENAMED-001]]' WHERE work_id=12"))
+            || !query.exec(QStringLiteral("UPDATE work SET serial_number='RENAMED-001' WHERE work_id=10"))
+            || !repository.syncWork(store, 10, &error)
+            || store.edges().contains({"w11", "w10", "reference"})
+            || !store.edges().contains({"w12", "w10", "reference"})) {
+            std::cerr << "renaming a serial must re-resolve incoming references\n";
             return false;
         }
         if (!query.exec(QStringLiteral("UPDATE work SET is_deleted=1 WHERE work_id=10"))
             || !repository.syncWork(store, 10, &error)
             || store.containsNode(QStringLiteral("w10"))) {
             std::cerr << "single-work synchronization did not prune a deleted work\n";
+            return false;
+        }
+        GraphViewSession view(store);
+        if (hasNode(view.snapshot(), newCenter)
+            || !query.exec(QStringLiteral("UPDATE work SET is_deleted=1 WHERE work_id=12"))
+            || !repository.syncWork(store, 12, &error) || store.containsNode(newCenter)
+            || !query.exec(QStringLiteral("UPDATE work SET is_deleted=0 WHERE work_id=10"))
+            || !repository.syncWork(store, 10, &error) || !store.containsNode(newCenter)
+            || hasNode(view.snapshot(), newCenter)) {
+            std::cerr << "single and empty series must be hidden, and restoration must recover membership\n";
             return false;
         }
         database.close();
@@ -269,6 +439,7 @@ bool testScheduledWorkRefreshIsCoalesced()
             QStringLiteral("CREATE TABLE actress (actress_id INTEGER PRIMARY KEY)"),
             QStringLiteral("CREATE TABLE actress_name (actress_id INTEGER, cn TEXT, jp TEXT)"),
             QStringLiteral("CREATE TABLE work (work_id INTEGER PRIMARY KEY, serial_number TEXT, notes TEXT, series_id INTEGER, is_deleted INTEGER)"),
+            QStringLiteral("CREATE TABLE series (series_id INTEGER PRIMARY KEY, cn_name TEXT, jp_name TEXT)"),
             QStringLiteral("CREATE TABLE work_actress_relation (work_id INTEGER, actress_id INTEGER)"),
             QStringLiteral("INSERT INTO actress VALUES (1)"),
             QStringLiteral("INSERT INTO actress_name VALUES (1, '演员一', '')"),
@@ -346,6 +517,7 @@ bool testScheduledInitializeIsAsynchronousAndCoalesced()
             QStringLiteral("CREATE TABLE actress (actress_id INTEGER PRIMARY KEY)"),
             QStringLiteral("CREATE TABLE actress_name (actress_id INTEGER, cn TEXT, jp TEXT)"),
             QStringLiteral("CREATE TABLE work (work_id INTEGER PRIMARY KEY, serial_number TEXT, notes TEXT, series_id INTEGER, is_deleted INTEGER)"),
+            QStringLiteral("CREATE TABLE series (series_id INTEGER PRIMARY KEY, cn_name TEXT, jp_name TEXT)"),
             QStringLiteral("CREATE TABLE work_actress_relation (work_id INTEGER, actress_id INTEGER)"),
             QStringLiteral("INSERT INTO work VALUES (10, 'ASYNC-001', '', 0, 0)"),
         };
@@ -384,9 +556,10 @@ bool testScheduledInitializeIsAsynchronousAndCoalesced()
 int main(int argc, char *argv[])
 {
     QCoreApplication application(argc, argv);
-    return testFiltersAndInducedEdges() && testIncrementalDelta() && testEdgeTypeUpdateDelta()
+    return testFiltersAndInducedEdges() && testSeriesPreservesBusinessDepth()
+            && testSmallSeriesUseDirectEdges() && testIncrementalDelta() && testParallelRelationsInDelta()
             && testInteractiveGraphEditsEmitUsableDeltas()
-            && testRepositoryBuildsPythonCompatibleTopology()
+            && testRepositoryBuildsAndUpdatesSeriesCenters()
             && testScheduledInitializeIsAsynchronousAndCoalesced()
             && testScheduledWorkRefreshIsCoalesced()
         ? 0

@@ -3,6 +3,7 @@
 #include "utils/Documentation.h"
 
 #include "ui/pages/AvPage.h"
+#include "ui/pages/DataQualityWidget.h"
 #include "ui/pages/ForceDirectPage.h"
 #include "ui/pages/InboxPage.h"
 #include "ui/pages/HomePage.h"
@@ -659,6 +660,7 @@ void MainWindow::buildUi()
     registerPage(QCoreApplication::translate("Darkeye", "厂牌管理"), QStringLiteral("manage_labels"), QStringLiteral("badge"));
     registerPage(QCoreApplication::translate("Darkeye", "系列管理"), QStringLiteral("manage_series"), QStringLiteral("layers"));
     registerPage(QCoreApplication::translate("Darkeye", "资料汇总"), QStringLiteral("manage_summary"), QStringLiteral("clipboard_list"));
+    registerPage(QCoreApplication::translate("Darkeye", "数据质量中心"), QStringLiteral("manage_quality"), QStringLiteral("square_check"));
     registerPage(QCoreApplication::translate("Darkeye", "个人记录"), QStringLiteral("manage_records"), QStringLiteral("notebook_pen"));
     registerPage(QCoreApplication::translate("Darkeye", "批量移入回收站"), QStringLiteral("manage_deleted"), QStringLiteral("list_minus"));
     registerPage(QCoreApplication::translate("Darkeye", "回收站"), QStringLiteral("manage_trash"), QStringLiteral("trash_2"));
@@ -1535,8 +1537,11 @@ void MainWindow::refreshWorkspace()
             if (personPage->kind() == PersonKind::Actress ? actresses || actressFavorites : actors)
                 personPage->refresh();
         } else if (auto *summary = qobject_cast<SummaryQueryWidget *>(lazyPage)) {
-            if (people)
+            if (workDataChanged)
                 summary->refresh();
+        } else if (auto *quality = qobject_cast<DataQualityWidget *>(lazyPage)) {
+            if (workDataChanged)
+                quality->invalidate();
         } else if (auto *detail = qobject_cast<PersonDetailPage *>(lazyPage)) {
             if ((actresses || works || tags || references) && detail->currentPersonId() > 0) {
                 if (!detail->showPerson(detail->currentPersonId(), false))
@@ -2169,6 +2174,27 @@ QWidget *MainWindow::createPage(const QString &routeName, QWidget *parent)
         connect(page, &SummaryQueryWidget::personEditRequested, this, &MainWindow::openPersonEditor);
         return page;
     }
+    if (routeName == QStringLiteral("manage_quality"))
+    {
+        auto *page = new DataQualityWidget(m_publicDatabase, m_paths.workCoverDirectory(),
+                                           m_paths.fanartDirectory(), parent);
+        connect(page, &DataQualityWidget::workRequested, this, [this](qint64 id, const QString &field) {
+            openWorkEditor(id);
+            const auto route = QStringLiteral("work_edit/") + QString::number(id);
+            if (auto *editor = qobject_cast<AddWorkTabPage3 *>(m_routePages.value(route).data()))
+                editor->focusField(field);
+        });
+        connect(page, &DataQualityWidget::personRequested, this, &MainWindow::openPersonEditor);
+        connect(page, &DataQualityWidget::tagRequested, this, [this](qint64 id) {
+            const auto route = QStringLiteral("manage_tags");
+            navigateTo(route);
+            if (auto *tags = qobject_cast<TagManagementWidget *>(m_routePages.value(route).data()))
+                tags->openTag(id);
+        });
+        connect(page, &DataQualityWidget::maintenancePageRequested, this,
+                [this](const QString &route) { navigateTo(route); });
+        return page;
+    }
     if (routeName == QStringLiteral("manage_records")) {
         auto *page = new PersonalRecordManagementWidget(m_privateDatabase, m_themeService, parent);
         connect(page, &PersonalRecordManagementWidget::recordsChanged, this, &MainWindow::refreshPersonalRecordPanels);
@@ -2219,15 +2245,23 @@ QWidget *MainWindow::createPage(const QString &routeName, QWidget *parent)
     if (routeName == QStringLiteral("local_graph"))
     {
         auto *graph = new ForceDirectPage(m_themeService, *m_graphManager, parent, &m_paths);
-        connect(graph, &ForceDirectPage::workRequested, this, [this](qint64 workId) {
+        const auto openDvd = [this](qint64 workId, bool expand) {
             {
                 // Shelf activation and filter resets can both update the graph before the work is selected.
                 const QScopedValueRollback openingWork(m_openingWorkFromGraph, true);
                 navigateTo(QStringLiteral("work_detail/%1").arg(workId), true,
-                           ActressOpenMode::Automatic, ShelfFilterPolicy::ClearIfExcluded);
+                           ActressOpenMode::Automatic, ShelfFilterPolicy::ClearIfExcluded, expand);
             }
             updateLocalGraph();
-        }, Qt::QueuedConnection);
+        };
+        connect(graph, &ForceDirectPage::workRequested, this,
+                [openDvd](qint64 workId) { openDvd(workId, true); }, Qt::QueuedConnection);
+        connect(graph, &ForceDirectPage::dvdBrowseRequested, this,
+                [openDvd](qint64 workId) { openDvd(workId, false); }, Qt::QueuedConnection);
+        connect(graph, &ForceDirectPage::workEditRequested, this, &MainWindow::openWorkEditor,
+                Qt::QueuedConnection);
+        connect(graph, &ForceDirectPage::actressEditRequested, this,
+                [this](qint64 id) { openPersonEditor(PersonKind::Actress, id); }, Qt::QueuedConnection);
         connect(graph, &ForceDirectPage::actressRequested, this, [this](qint64 actressId) {
             openPerson(PersonKind::Actress, actressId);
         });
@@ -2308,7 +2342,7 @@ void MainWindow::startBatchCoverUpscale()
 }
 
 void MainWindow::navigateTo(const QString &requestedRoute, bool recordRecent, ActressOpenMode actressMode,
-                            ShelfFilterPolicy shelfFilter)
+                            ShelfFilterPolicy shelfFilter, bool expandDvd)
 {
     const QString routeName = recordRecent ? resolveWorkspaceRoute(requestedRoute) : requestedRoute;
     if (routeName == lockAllActressAvatarsRoute) {
@@ -2463,7 +2497,7 @@ void MainWindow::navigateTo(const QString &requestedRoute, bool recordRecent, Ac
     if (m_workspace->isSidebar(pane)) pane->focusTabBar();
     if (opensShelf) {
         auto *shelf = static_cast<ShelfPage *>(widget);
-        if (work && !shelf->showWork(work->id))
+        if (work && !shelf->showWork(work->id, expandDvd))
             return;
         if (filtersReference) (shelf->*reference->apply)(referenceId);
         if (filtersDirector) shelf->filterByDirector(director);

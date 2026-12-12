@@ -359,9 +359,12 @@ void RhiSceneWidget::render(QRhiCommandBuffer *cb)
         m_statistics.pixelSize = size;
     }
     m_statistics.samples = target->sampleCount();
+    if (!m_animationClock.isValid())
+        m_animationClock.start();
+    const float animationTime = float(double(m_animationClock.nsecsElapsed()) / 1e9);
     QString error;
     if (!m_renderer->prepare(rhi(), target, m_scene->renderItems(), cb, m_statistics, error)
-        || !m_renderer->draw(target, cb, m_camera, m_rotation, m_clearColor, m_statistics, error)) {
+        || !m_renderer->draw(target, cb, m_camera, m_rotation, m_clearColor, animationTime, m_statistics, error)) {
         cb->beginPass(target, QColor(Qt::darkRed), {1.0f, 0});
         cb->endPass();
         reportError(error);

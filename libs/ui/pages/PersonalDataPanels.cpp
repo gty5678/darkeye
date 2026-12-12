@@ -13,6 +13,7 @@
 #include "ui/components/StatsOverviewCards.h"
 #include "darkeye_ui/theme/ChamferPath.h"
 #include "darkeye_ui/theme/ThemeService.h"
+#include "settings/Settings.h"
 
 #include <QCoreApplication>
 #include <QButtonGroup>
@@ -20,6 +21,7 @@
 #include <QFrame>
 #include <QEvent>
 #include <QHBoxLayout>
+#include <QLocale>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPointer>
@@ -282,6 +284,9 @@ void RecordHeatmapPage::lazyLoad()
     m_heatmapPlaceholder->setAlignment(Qt::AlignCenter);
     m_heatmapPlaceholder->setFixedSize(750, 155);
     m_heatmap = new CalendarHeatmap(currentYear, {}, &m_themeService, m_heatmapContent);
+    const QString interfaceLocale = settings::activeInterfaceLocale();
+    m_heatmap->setLocale(interfaceLocale.isEmpty() ? QLocale(QLocale::Chinese, QLocale::China)
+                                                   : QLocale(interfaceLocale));
     m_heatmap->setObjectName(QStringLiteral("PersonalRecordHeatmap"));
     m_heatmapContent->addWidget(m_heatmapPlaceholder);
     m_heatmapContent->addWidget(m_heatmap);

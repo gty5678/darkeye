@@ -49,6 +49,12 @@ std::vector<NodeId> Animator::advance(Scene &scene, double now)
     }
     return finished;
 }
+void Animator::setTarget(NodeId id, const Transform &target)
+{
+    if (const auto it = m_tracks.find(id); it != m_tracks.end() && target.isFinite())
+        it->second.to = target;
+}
+
 void Animator::setTargetX(NodeId id, float x, bool moveStart)
 {
     if (const auto it = m_tracks.find(id); it != m_tracks.end()) {

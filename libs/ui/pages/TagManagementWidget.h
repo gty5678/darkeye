@@ -36,6 +36,7 @@ public:
 
     void refresh();
     void refreshTagTypes();
+    void openTag(qint64 tagId);
 
 signals:
     void tagsChanged();

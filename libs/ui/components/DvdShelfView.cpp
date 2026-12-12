@@ -31,6 +31,7 @@
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QContextMenuEvent>
+#include <QKeyEvent>
 #include <QMouseEvent>
 #include <QWheelEvent>
 #include <QScrollArea>
@@ -466,6 +467,7 @@ DvdShelfView::DvdShelfView(QSqlDatabase database, QSqlDatabase privateDatabase,
         connect(button, &QToolButton::clicked, this, [this, step] {
             navigateWorkHistory(step);
         });
+        button->installEventFilter(this);
         button->setEnabled(false);
         button->hide();
         return button;
@@ -598,6 +600,9 @@ DvdShelfView::DvdShelfView(QSqlDatabase database, QSqlDatabase privateDatabase,
             if(name=="trans") {
                 paper->baseColor={1,1,1,1};
                 paper->metallic=0; paper->transmission=0; paper->thickness=0;
+                paper->roughness=0.34f;
+                paper->clearcoat=0.46f;
+                paper->clearcoatRoughness=0.18f;
                 paper->alphaMode=render3d::Material::AlphaMode::Opaque;
                 paper->transmissionTexture.reset();
             }
@@ -625,16 +630,7 @@ DvdShelfView::DvdShelfView(QSqlDatabase database, QSqlDatabase privateDatabase,
     lighting.environmentBackground=lighting.imageBasedLighting=bool(environment);
     lighting.displayClearColor=!environment;
     lighting.ambientOcclusion=lighting.shadows=lighting.toneMapping=true;
-    // The legacy QML probeOrientation was (0,155,0). Rotate both the sky and
-    // IBL together. Lift exposure and fill light so covers and shadowed spines
-    // remain readable, while tone mapping preserves paper/plastic highlights.
-    lighting.environmentRotation=155;
     lighting.exposure=0.95f;
-    lighting.environmentIntensity=1.0f;
-    lighting.keyLightDirection=sceneKeyLightDirection(ThemeId::Light);
-    lighting.keyLightIntensity=2.2f;
-    // Light the shelf from a fixed direction.
-    lighting.keyLightCameraRelative=false;
     m_scene->renderWidget()->setLighting(lighting);
 }
 
@@ -649,7 +645,8 @@ void DvdShelfView::bindTheme(ThemeService &themes)
         const auto theme = themes.current();
         const auto environment = sceneEnvironment(theme);
         auto lighting = renderer->lighting();
-        lighting.keyLightDirection = sceneKeyLightDirection(theme);
+        lighting.keyLightDirection.setX(
+            std::copysign(lighting.keyLightDirection.x(), sceneKeyLightDirection(theme).x()));
         lighting.environmentBackground = lighting.imageBasedLighting = bool(environment);
         lighting.displayClearColor = !environment;
         renderer->setEnvironment(environment);
@@ -910,9 +907,10 @@ void DvdShelfView::updateCoverInfo(int width, int maxHeight)
 }
 void DvdShelfView::layoutOverlays()
 {
-    const auto front=m_scene->selectedFrontRect();
-    if(m_settingWorks || !m_scene->isFullyExpanded() || !front || front->width()<80
-        || front->height()<80 || (m_code.isEmpty() && m_title.isEmpty())) {
+    const auto front=!m_settingWorks && m_scene->isFullyExpanded()
+        && (!m_code.isEmpty() || !m_title.isEmpty()) ? m_scene->selectedFrontRect() : std::nullopt;
+    if(!front || front->width()<80
+        || front->height()<80) {
         if(m_coverInfo) m_coverInfo->hide();
         if(m_coverActions) m_coverActions->hide();
         if(m_fanartContainer) m_fanartContainer->hide();
@@ -1234,25 +1232,26 @@ QSet<qint64> DvdShelfView::displayedWorkIds() const
     return ids;
 }
 
-bool DvdShelfView::openWork(qint64 workId)
+bool DvdShelfView::openWork(qint64 workId, bool expand)
 {
     for (int i = 0; i < m_works.size(); ++i) {
         if (m_works[i].id != workId) continue;
         m_pendingHistoryIndex.reset();
         m_returnShelfOffset.reset();
-        return focusWork(i, false);
+        return focusWork(i, false, expand);
     }
     return false;
 }
 
-bool DvdShelfView::focusWork(int index, bool restoreShelfOffsetOnClose)
+bool DvdShelfView::focusWork(int index, bool restoreShelfOffsetOnClose, bool expand)
 {
     if (restoreShelfOffsetOnClose && !m_returnShelfOffset) m_returnShelfOffset = m_scene->shelfTargetOffset();
     m_useInitialShelfOffset=false;
     hideOverlays();
     m_scene->scrollToIndex(index);
-    m_pendingOpen=QString::number(workIdAt(index));
-    if(!m_scene->focusItem(m_pendingOpen)) {
+    const QString id = QString::number(workIdAt(index));
+    m_pendingOpen = expand ? id : QString();
+    if(!m_scene->focusItem(id)) {
         m_pendingOpen.clear();
         if (m_returnShelfOffset) setShelfOffset(*m_returnShelfOffset);
         m_returnShelfOffset.reset();
@@ -1260,7 +1259,7 @@ bool DvdShelfView::focusWork(int index, bool restoreShelfOffsetOnClose)
     }
     if(m_scene->state()==dvd_scene::DvdInteractionController::State::Focused) {
         m_pendingOpen.clear();
-        if(!m_scene->isExpanded()) m_scene->toggleOpen();
+        if(m_scene->isExpanded() != expand) m_scene->toggleOpen();
     }
     updateSelection();
     return true;
@@ -1417,10 +1416,12 @@ bool DvdShelfView::persistFanartPreview(qint64 workId, const QString &serial,
 void DvdShelfView::positionOverview()
 {
     constexpr int inset = 2;
+    constexpr int coverGap = 8;
     const QRect area = contentsRect();
     const int width = qMin(m_overview->sizeHint().width(), qMax(0, area.width() - 2 * inset));
     const int y = qMax(area.top(), area.bottom() + 1 - inset - m_overview->height());
     m_overview->setGeometry(area.x() + (area.width() - width) / 2, y, width, m_overview->height());
+    m_scene->setFocusBottomInset(m_overview->isHidden() ? 0 : area.bottom() + 1 - y + coverGap);
 }
 
 void DvdShelfView::resizeEvent(QResizeEvent *event)
@@ -1456,6 +1457,17 @@ void DvdShelfView::scrollByStep(int direction)
 
 bool DvdShelfView::eventFilter(QObject *object,QEvent *event)
 {
+    if (event->type() == QEvent::KeyPress
+        && (object == m_scene->renderWidget() || object == m_previousWork || object == m_nextWork)
+        && m_scene->isExpanded()) {
+        const auto *key = static_cast<QKeyEvent *>(event);
+        if (!(key->modifiers() & ~Qt::KeypadModifier)
+            && (key->key() == Qt::Key_Up || key->key() == Qt::Key_Down)) {
+            m_useInitialShelfOffset = false;
+            if (!key->isAutoRepeat()) navigateWorkHistory(key->key() == Qt::Key_Up ? -1 : 1);
+            return true;
+        }
+    }
     const bool onCoverViewport=m_coverInfo && object==m_coverInfo->viewport();
     if(onCoverViewport && event->type()==QEvent::Wheel) {
         const auto *bar=m_coverInfo->verticalScrollBar();

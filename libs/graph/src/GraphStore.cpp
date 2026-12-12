@@ -1,4 +1,5 @@
 #include "graph/GraphStore.h"
+#include "graph/SeriesRelations.h"
 
 #include <algorithm>
 
@@ -76,15 +77,14 @@ bool GraphStore::upsertEdge(GraphEdge edge)
         return false;
     }
 
-    const quint64 key = edgeKey(*source, *target);
-    const auto existing = m_edges.find(key);
-    if (existing != m_edges.end()) {
-        const bool changed = existing->type != edge.type;
-        existing->type = std::move(edge.type);
-        return changed;
+    auto &relations = m_edges[edgeKey(*source, *target)];
+    for (const EdgeRecord &record : relations) {
+        if (record.type == edge.type
+            && (!GraphEdge::isDirected(edge.type) || record.source == *source)) {
+            return false;
+        }
     }
-
-    m_edges.insert(key, {*source, *target, std::move(edge.type)});
+    relations.append({*source, *target, std::move(edge.type)});
     m_adjacency[*source].insert(*target);
     m_adjacency[*target].insert(*source);
     return true;
@@ -104,6 +104,28 @@ bool GraphStore::removeEdge(const QString &sourceId, const QString &targetId)
     }
     m_adjacency[*source].remove(*target);
     m_adjacency[*target].remove(*source);
+    return true;
+}
+
+bool GraphStore::removeEdge(const GraphEdge &edge)
+{
+    const auto source = indexOf(edge.sourceId);
+    const auto target = indexOf(edge.targetId);
+    if (!source || !target) {
+        return false;
+    }
+    auto pair = m_edges.find(edgeKey(*source, *target));
+    if (pair == m_edges.end() || !pair->removeIf([&](const EdgeRecord &record) {
+            return record.type == edge.type
+                && (!GraphEdge::isDirected(edge.type) || record.source == *source);
+        })) {
+        return false;
+    }
+    if (pair->isEmpty()) {
+        m_edges.erase(pair);
+        m_adjacency[*source].remove(*target);
+        m_adjacency[*target].remove(*source);
+    }
     return true;
 }
 
@@ -127,8 +149,8 @@ QVector<GraphNode> GraphStore::nodes() const
 QVector<GraphEdge> GraphStore::edges() const
 {
     QVector<GraphEdge> result;
-    for (const EdgeRecord &edge : m_edges) {
-        if (nodeAt(edge.source) != nullptr && nodeAt(edge.target) != nullptr) {
+    for (const auto &relations : m_edges) {
+        for (const EdgeRecord &edge : relations) {
             result.append({m_nodes[edge.source].node.id,
                            m_nodes[edge.target].node.id,
                            edge.type});
@@ -155,6 +177,35 @@ QVector<int> GraphStore::neighbors(int nodeIndex) const
     }
     QVector<int> result = m_adjacency[nodeIndex].values();
     std::sort(result.begin(), result.end());
+    return result;
+}
+
+int GraphStore::neighborCount(int nodeIndex) const
+{
+    return nodeAt(nodeIndex) ? m_adjacency[nodeIndex].size() : 0;
+}
+
+QVector<int> GraphStore::logicalNeighbors(int nodeIndex, QSet<int> &expandedSeries) const
+{
+    if (!nodeAt(nodeIndex)) return {};
+    QVector<int> result;
+    visitLogicalNeighbors(nodeIndex,
+        [this](int index) -> const QSet<int> & { return m_adjacency[index]; },
+        [this](int index) { return isSeriesCenter(m_nodes[index].node.id); },
+        expandedSeries, [&result](int index) { result.append(index); });
+    return result;
+}
+
+QVector<GraphEdge> GraphStore::incidentEdges(int nodeIndex) const
+{
+    if (!nodeAt(nodeIndex)) return {};
+    QVector<GraphEdge> result;
+    for (int neighbor : m_adjacency[nodeIndex]) {
+        const auto pair = m_edges.constFind(edgeKey(nodeIndex, neighbor));
+        for (const auto &edge : *pair) {
+            result.append({m_nodes[edge.source].node.id, m_nodes[edge.target].node.id, edge.type});
+        }
+    }
     return result;
 }
 

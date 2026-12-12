@@ -1,0 +1,371 @@
+#include "ui/pages/DataQualityWidget.h"
+#include "ui/pages/PageScrollArea.h"
+
+#include "darkeye_ui/components/DesignButton.h"
+#include "darkeye_ui/components/DesignLabel.h"
+#include "darkeye_ui/components/TokenViews.h"
+#include "ui/components/FanartStripWidget.h"
+#include "utils/MediaUtils.h"
+
+#include <QCoreApplication>
+#include <QDate>
+#include <QFileInfo>
+#include <QGridLayout>
+#include <QHeaderView>
+#include <QListWidget>
+#include <QLocale>
+#include <QMap>
+#include <QSet>
+#include <QSqlError>
+#include <QSqlQuery>
+#include <QTableWidget>
+
+#include <algorithm>
+#include <utility>
+
+namespace darkeye
+{
+namespace
+{
+QString label(const char *source)
+{
+    return QCoreApplication::translate("Darkeye", source);
+}
+
+const auto issueLabels = std::to_array({
+    QT_TRANSLATE_NOOP("Darkeye", "发行日期缺失或无效"),
+    QT_TRANSLATE_NOOP("Darkeye", "作品标题缺失"),
+    QT_TRANSLATE_NOOP("Darkeye", "作品时长缺失"),
+    QT_TRANSLATE_NOOP("Darkeye", "图片资源缺失"),
+    QT_TRANSLATE_NOOP("Darkeye", "疑似重复人物"),
+    QT_TRANSLATE_NOOP("Darkeye", "未归类标签"),
+    QT_TRANSLATE_NOOP("Darkeye", "未关联作品的人物"),
+    QT_TRANSLATE_NOOP("Darkeye", "失效关联"),
+    QT_TRANSLATE_NOOP("Darkeye", "作品发行日期冲突"),
+});
+
+QString rate(qint64 complete, qint64 total)
+{
+    return total > 0 ? label(QT_TRANSLATE_NOOP("Darkeye", "%1%")).arg(QLocale().toString(100.0 * complete / total, 'f', 1))
+                     : QStringLiteral("—");
+}
+} // namespace
+
+DataQualityWidget::DataQualityWidget(QSqlDatabase database, QString coverDirectory,
+                                     QString fanartDirectory, QWidget *parent)
+    : LazyWidget(parent), m_database(std::move(database)), m_coverDirectory(std::move(coverDirectory)),
+      m_fanartDirectory(std::move(fanartDirectory))
+{
+}
+
+void DataQualityWidget::lazyLoad()
+{
+    auto *content = addPageScrollArea(this);
+    auto *root = new QVBoxLayout(content);
+    auto *navigation = new QHBoxLayout;
+    const auto addLink = [this, content, navigation](const QString &title, const QString &route) {
+        auto *button = new DesignButton(title, content);
+        connect(button, &QPushButton::clicked, this, [this, route] { emit maintenancePageRequested(route); });
+        navigation->addWidget(button);
+    };
+    navigation->addStretch();
+    addLink(label(QT_TRANSLATE_NOOP("Darkeye", "批量移入回收站")), QStringLiteral("manage_deleted"));
+    addLink(label(QT_TRANSLATE_NOOP("Darkeye", "回收站")), QStringLiteral("manage_trash"));
+    addLink(label(QT_TRANSLATE_NOOP("Darkeye", "采集任务")), QStringLiteral("inbox"));
+    root->addLayout(navigation);
+
+    auto *metrics = new QGridLayout;
+    const auto addMetric = [&](int index, const QString &title, const QString &description) {
+        auto *card = new QFrame(this);
+        card->setFrameShape(QFrame::StyledPanel);
+        auto *layout = new QVBoxLayout(card);
+        auto *heading = new DesignLabel(title, QStringLiteral("muted"), card);
+        heading->setWordWrap(true);
+        layout->addWidget(heading);
+        auto *value = new DesignLabel(QStringLiteral("—"), card);
+        auto font = value->font();
+        font.setPointSize(22);
+        font.setBold(true);
+        value->setFont(font);
+        value->setAccessibleName(title);
+        card->setToolTip(description);
+        layout->addWidget(value);
+        metrics->addWidget(card, index / 2, index % 2);
+        m_metrics[index] = value;
+    };
+    addMetric(0, label(QT_TRANSLATE_NOOP("Darkeye", "作品信息完整度")),
+              label(QT_TRANSLATE_NOOP("Darkeye", "有标题、有效发行日期和正数时长的在库作品占比")));
+    addMetric(1, label(QT_TRANSLATE_NOOP("Darkeye", "封面完整度")),
+              label(QT_TRANSLATE_NOOP("Darkeye", "有本地封面文件的在库作品占比")));
+    addMetric(2, label(QT_TRANSLATE_NOOP("Darkeye", "待确认实体")),
+              label(QT_TRANSLATE_NOOP("Darkeye", "按同类人物的同名和别名查找待核对的人物，按人物去重")));
+    addMetric(3, label(QT_TRANSLATE_NOOP("Darkeye", "多源数据冲突")),
+              label(QT_TRANSLATE_NOOP("Darkeye", "数据库缺少按来源保存的字段值，无法核验")));
+    root->addLayout(metrics);
+
+    auto *toolbar = new QHBoxLayout;
+    auto *heading = new DesignLabel(label(QT_TRANSLATE_NOOP("Darkeye", "待处理问题")), this);
+    auto font = heading->font();
+    font.setBold(true);
+    heading->setFont(font);
+    auto *refresh = new DesignButton(label(QT_TRANSLATE_NOOP("Darkeye", "刷新数据")), this);
+    toolbar->addWidget(heading);
+    toolbar->addStretch();
+    toolbar->addWidget(refresh);
+    root->addLayout(toolbar);
+
+    auto *lists = new QHBoxLayout;
+    m_issues = new TokenListWidget(this);
+    m_issues->setObjectName(QStringLiteral("DataQualityIssues"));
+    m_issues->setAccessibleName(heading->text());
+    for (const char *title : issueLabels)
+        m_issues->addItem(label(title));
+    m_issues->setMinimumWidth(m_issues->sizeHintForColumn(0) + 65);
+    lists->addWidget(m_issues, 1);
+    m_details = new TokenTableWidget(this);
+    m_details->setObjectName(QStringLiteral("DataQualityDetails"));
+    m_details->setColumnCount(2);
+    m_details->setHorizontalHeaderLabels({label(QT_TRANSLATE_NOOP("Darkeye", "记录")),
+                                          label(QT_TRANSLATE_NOOP("Darkeye", "问题详情"))});
+    m_details->horizontalHeader()->setStretchLastSection(true);
+    m_details->verticalHeader()->hide();
+    m_details->setSelectionBehavior(QAbstractItemView::SelectRows);
+    m_details->setSelectionMode(QAbstractItemView::SingleSelection);
+    m_details->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    lists->addWidget(m_details, 3);
+    root->addLayout(lists, 1);
+
+    auto *actions = new QHBoxLayout;
+    m_status = new DesignLabel({}, QStringLiteral("muted"), this);
+    m_status->setWordWrap(true);
+    m_status->setTextFormat(Qt::PlainText);
+    m_edit = new DesignButton(label(QT_TRANSLATE_NOOP("Darkeye", "编辑所选记录")), this);
+    actions->addWidget(m_status, 1);
+    actions->addWidget(m_edit);
+    root->addLayout(actions);
+
+    connect(refresh, &QPushButton::clicked, this, &DataQualityWidget::scan);
+    connect(m_issues, &QListWidget::currentRowChanged, this, &DataQualityWidget::showIssue);
+    connect(m_details, &QTableWidget::cellActivated, this, [this](int row) { openEntry(row); });
+    connect(m_details, &QTableWidget::currentCellChanged, this, [this](int row) {
+        const int category = m_issues->currentRow();
+        m_edit->setEnabled(category >= 0 && row >= 0 && row < m_entries[category].size()
+                           && m_entries[category][row].target != None);
+    });
+    connect(m_edit, &QPushButton::clicked, this, [this] { openEntry(m_details->currentRow()); });
+}
+
+void DataQualityWidget::showEvent(QShowEvent *event)
+{
+    LazyWidget::showEvent(event);
+    if (m_dirty)
+        scan();
+}
+
+void DataQualityWidget::invalidate()
+{
+    m_dirty = true;
+    if (isInitialized() && isVisible())
+        scan();
+}
+
+void DataQualityWidget::scan()
+{
+    m_dirty = false;
+    m_error.clear();
+    m_entries = {};
+    for (auto *metric : m_metrics)
+        metric->setText(QStringLiteral("—"));
+
+    QString error;
+    qint64 total = 0;
+    qint64 complete = 0;
+    qint64 withCover = 0;
+    const auto read = [&](const QString &sql, auto consume) {
+        if (!error.isEmpty())
+            return;
+        QSqlQuery query(m_database);
+        query.setForwardOnly(true);
+        if (query.exec(sql)) {
+            while (query.next())
+                consume(query);
+        }
+        if (query.lastError().isValid())
+            error = query.lastError().text();
+    };
+
+    read(QStringLiteral(
+        "SELECT work_id, serial_number, release_date, runtime, "
+        "image_url, image2_url, cn_title, jp_title, zh_tw_title, ko_title "
+        "FROM work WHERE COALESCE(is_deleted, 0)=0 ORDER BY serial_number"),
+        [&](const QSqlQuery &q) {
+            const auto id = q.value(0).toLongLong();
+            const auto name = q.value(1).toString();
+            const auto date = q.value(2).toString().trimmed();
+            const auto parsedDate = QDate::fromString(date, Qt::ISODate);
+            const bool validDate = parsedDate.isValid() && parsedDate.toString(Qt::ISODate) == date;
+            const bool hasRuntime = q.value(3).toLongLong() > 0;
+            bool hasTitle = false;
+            for (int column = 6; column <= 9; ++column)
+                hasTitle |= !q.value(column).toString().trimmed().isEmpty();
+            ++total;
+            complete += validDate && hasRuntime && hasTitle;
+            if (!validDate)
+                m_entries[Dates].append({name, date.isEmpty() ? label(QT_TRANSLATE_NOOP("Darkeye", "未填写发行日期")) : date,
+                                         Work, id, QStringLiteral("WorkReleaseDateInput")});
+            if (!hasTitle)
+                m_entries[Titles].append({name, label(QT_TRANSLATE_NOOP("Darkeye", "各语言标题均为空")),
+                                          Work, id, QStringLiteral("WorkJapaneseTitleInput")});
+            if (!hasRuntime)
+                m_entries[Runtimes].append({name, label(QT_TRANSLATE_NOOP("Darkeye", "时长未填写或无效")),
+                                            Work, id, QStringLiteral("WorkRuntimeInput")});
+            const auto cover = utils::preferredCoverPath(m_coverDirectory, q.value(4).toString(), q.value(5).toString());
+            if (QFileInfo(cover).isFile())
+                ++withCover;
+            else
+                m_entries[Images].append({name, label(QT_TRANSLATE_NOOP("Darkeye", "缺少本地封面")), Work, id,
+                                          QStringLiteral("cover")});
+        });
+
+    read(QStringLiteral(
+        "SELECT w.work_id, w.serial_number, f.local_file FROM work_fanart f "
+        "JOIN work w ON w.work_id=f.work_id WHERE COALESCE(w.is_deleted, 0)=0 "
+        "AND NULLIF(TRIM(f.local_file), '') IS NOT NULL ORDER BY w.serial_number, f.position, f.fanart_id"),
+        [&](const QSqlQuery &q) {
+            const FanartEntry entry{.url = {}, .file = q.value(2).toString().trimmed(), .localPath = {}};
+            if (entry.resolvedPath(m_fanartDirectory, m_coverDirectory).isEmpty())
+                m_entries[Images].append({q.value(1).toString(), label(QT_TRANSLATE_NOOP("Darkeye", "缺少剧照文件 %1")).arg(entry.file),
+                                          Work, q.value(0).toLongLong(), QStringLiteral("fanart")});
+        });
+
+    for (const auto target : {Actress, Actor}) {
+        const auto table = target == Actress ? QStringLiteral("actress") : QStringLiteral("actor");
+        const auto kind = target == Actress ? label(QT_TRANSLATE_NOOP("Darkeye", "女演员"))
+                                            : label(QT_TRANSLATE_NOOP("Darkeye", "男演员"));
+        QMap<QString, QSet<qint64>> byName;
+        QMap<qint64, QString> displayNames;
+        QSet<qint64> unlinked;
+        read(QStringLiteral(
+            "WITH linked AS (SELECT DISTINCT r.%1_id FROM work_%1_relation r "
+            "JOIN work w ON w.work_id=r.work_id WHERE COALESCE(w.is_deleted,0)=0) "
+            "SELECT p.%1_id, n.jp, n.cn, n.en, n.kana, n.zh_tw, n.ko, linked.%1_id IS NULL "
+            "FROM %1 p LEFT JOIN %1_name n ON p.%1_id=n.%1_id "
+            "LEFT JOIN linked ON linked.%1_id=p.%1_id "
+            "ORDER BY p.%1_id, n.name_type DESC, n.%1_name_id").arg(table),
+            [&](const QSqlQuery &q) {
+                const auto id = q.value(0).toLongLong();
+                if (q.value(7).toBool())
+                    unlinked.insert(id);
+                for (int column = 1; column <= 6; ++column) {
+                    const auto name = q.value(column).toString().simplified();
+                    if (name.isEmpty())
+                        continue;
+                    if (!displayNames.contains(id))
+                        displayNames.insert(id, name);
+                    byName[name.normalized(QString::NormalizationForm_KC).toCaseFolded()].insert(id);
+                }
+            });
+        QMap<qint64, QStringList> matches;
+        for (auto it = byName.cbegin(); it != byName.cend(); ++it) {
+            if (it.value().size() > 1) {
+                for (const auto id : it.value())
+                    matches[id].append(it.key());
+            }
+        }
+        const auto personLabel = [&](qint64 id) {
+            return QStringLiteral("%1 · %2 (#%3)").arg(kind, displayNames.value(id, QStringLiteral("—"))).arg(id);
+        };
+        for (auto it = matches.cbegin(); it != matches.cend(); ++it)
+            m_entries[Duplicates].append({personLabel(it.key()),
+                                          label(QT_TRANSLATE_NOOP("Darkeye", "重名或共用别名：%1")).arg(it.value().join(QStringLiteral("、"))),
+                                          target, it.key()});
+        auto sortedIds = unlinked.values();
+        std::sort(sortedIds.begin(), sortedIds.end());
+        for (const auto id : sortedIds)
+            m_entries[Unlinked].append({personLabel(id), label(QT_TRANSLATE_NOOP("Darkeye", "未关联任何在库作品")), target, id});
+    }
+
+    read(QStringLiteral(
+        "SELECT t.tag_id, t.tag_name FROM tag t LEFT JOIN tag_type tt ON tt.tag_type_id=t.tag_type_id "
+        "WHERE t.redirect_tag_id IS NULL AND tt.tag_type_id IS NULL ORDER BY t.tag_name"),
+        [&](const QSqlQuery &q) {
+            m_entries[Tags].append({q.value(1).toString(), label(QT_TRANSLATE_NOOP("Darkeye", "缺少有效标签分类")),
+                                    Tag, q.value(0).toLongLong()});
+        });
+
+    read(QStringLiteral("PRAGMA foreign_key_check"), [&](const QSqlQuery &q) {
+        const auto row = q.value(1);
+        m_entries[Broken].append({
+            row.isNull() ? q.value(0).toString() : QStringLiteral("%1 #%2").arg(q.value(0).toString(), row.toString()),
+            label(QT_TRANSLATE_NOOP("Darkeye", "引用的 %1 记录不存在（外键 %2）")).arg(q.value(2).toString(), q.value(3).toString())});
+    });
+
+    m_error = std::move(error);
+    if (m_error.isEmpty()) {
+        m_metrics[0]->setText(rate(complete, total));
+        m_metrics[1]->setText(rate(withCover, total));
+        m_metrics[2]->setText(QLocale().toString(m_entries[Duplicates].size()));
+    } else {
+        m_entries = {};
+    }
+    m_metrics[3]->setText(label(QT_TRANSLATE_NOOP("Darkeye", "无法核验")));
+    for (int i = 0; i < IssueCount; ++i) {
+        const auto count = m_error.isEmpty() && i != Conflicts ? QLocale().toString(m_entries[i].size())
+                                                            : QStringLiteral("—");
+        m_issues->item(i)->setText(QStringLiteral("%1   %2").arg(label(issueLabels[i]), count));
+    }
+    if (m_issues->currentRow() < 0)
+        m_issues->setCurrentRow(0);
+    else
+        showIssue();
+}
+
+void DataQualityWidget::showIssue()
+{
+    const int category = m_issues->currentRow();
+    if (category < 0)
+        return;
+    m_details->setRowCount(0);
+    m_edit->setEnabled(false);
+    const auto &entries = m_entries[category];
+    m_details->setRowCount(entries.size());
+    for (int row = 0; row < entries.size(); ++row) {
+        const auto &entry = entries[row];
+        m_details->setItem(row, 0, new QTableWidgetItem(entry.name));
+        m_details->setItem(row, 1, new QTableWidgetItem(entry.detail));
+    }
+    m_details->horizontalHeader()->resizeSection(0, 185);
+    m_status->clear();
+    if (!m_error.isEmpty())
+        m_status->setText(label(QT_TRANSLATE_NOOP("Darkeye", "读取数据质量指标失败：%1")).arg(m_error));
+    else if (category == Conflicts)
+        m_status->setText(label(QT_TRANSLATE_NOOP("Darkeye", "数据库缺少按来源保存的字段值，无法核验")));
+    else if (entries.isEmpty())
+        m_status->setText(label(QT_TRANSLATE_NOOP("Darkeye", "未发现此类问题")));
+    else if (category == Duplicates)
+        m_status->setText(label(QT_TRANSLATE_NOOP("Darkeye", "请核对同名人物及其别名。")));
+}
+
+void DataQualityWidget::openEntry(int row)
+{
+    const int category = m_issues->currentRow();
+    if (category < 0 || row < 0 || row >= m_entries[category].size())
+        return;
+    const auto &entry = m_entries[category][row];
+    switch (entry.target) {
+    case Work:
+        emit workRequested(entry.id, entry.field);
+        break;
+    case Actress:
+    case Actor:
+        emit personRequested(entry.target == Actress ? PersonKind::Actress : PersonKind::Actor, entry.id);
+        break;
+    case Tag:
+        emit tagRequested(entry.id);
+        break;
+    case None:
+        break;
+    }
+}
+
+} // namespace darkeye

@@ -5279,6 +5279,38 @@
         <source>加载失败 · &lt;a href=&quot;retry&quot;&gt;重试&lt;/a&gt;</source>
         <translation>불러오지 못했습니다 · &lt;a href=&quot;retry&quot;&gt;다시 시도&lt;/a&gt;</translation>
     </message>
+    <message>
+        <source>纯浏览</source>
+        <translation>탐색 전용</translation>
+    </message>
+    <message>
+        <source>档案研究</source>
+        <translation>아카이브 연구</translation>
+    </message>
+    <message>
+        <source>关系图</source>
+        <translation>관계 그래프</translation>
+    </message>
+    <message>
+        <source>数据管理</source>
+        <translation>데이터 관리</translation>
+    </message>
+    <message>
+        <source>系统工作区</source>
+        <translation>시스템 작업 공간</translation>
+    </message>
+    <message>
+        <source>自定义工作区</source>
+        <translation>사용자 지정 작업 공간</translation>
+    </message>
+    <message>
+        <source>保存当前工作区</source>
+        <translation>현재 작업 공간 저장</translation>
+    </message>
+    <message>
+        <source>从左侧导航打开工作区</source>
+        <translation>왼쪽 탐색에서 작업 공간 열기</translation>
+    </message>
 </context>
 <context>
     <name>MdEdit</name>

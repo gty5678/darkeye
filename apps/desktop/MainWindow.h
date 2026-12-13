@@ -76,6 +76,9 @@ protected:
 private:
     void buildUi();
     QWidget *buildNavigationBar(QWidget *parent);
+    IconButton *addNavigationButton(QVBoxLayout *column, const QString &id,
+                                    const QString &title, const QString &icon);
+    void refreshSavedWorkspaceButtons();
     QList<IconButton *> orderedNavigationButtons(const AppSettings &settings) const;
     void updateNavigationBar(const AppSettings &settings);
     void updateSidebarSettings(const AppSettings &settings);
@@ -90,6 +93,7 @@ private:
                                 bool showFailureDialog = true);
     QString workspaceFile() const;
     QString savedWorkspacesDirectory() const;
+    QStringList savedWorkspaceNames() const;
     void saveNamedWorkspace();
     void chooseSavedWorkspace(const QString &routePrefix);
     void loadNamedWorkspace(const QString &name);
@@ -104,7 +108,7 @@ private:
 #ifdef Q_OS_WIN
     void updateNativeTitleBarColors();
 #endif
-    void registerPage(const QString &menuTitle, const QString &routeName, const QString &icon = {});
+    void registerPage(const QString &menuTitle, const QString &routeName);
     QWidget *createCollectionManagementPage(QWidget *parent);
     QWidget *createPage(const QString &routeName, QWidget *parent);
     QWidget *ensurePage(const QString &routeName, qint64 switchActressId = 0);
@@ -171,7 +175,7 @@ private:
     QWidget *m_navigationBar = nullptr;
     QLabel *m_navigationHint = nullptr;
     QList<IconButton *> m_navigationButtons;
-    QVBoxLayout *m_navigationItemsLayout = nullptr;
+    QVBoxLayout *m_savedWorkspaceButtonsLayout = nullptr;
     myads::WorkspaceWidget *m_workspace = nullptr;
     QTimer *m_workspaceSaveTimer = nullptr;
     WorkFilter *m_workFilter = nullptr;
@@ -196,7 +200,6 @@ private:
     WorkspaceChanges m_pendingWorkspaceChanges;
     QSet<qint64> m_pendingChangedWorkIds;
     bool m_refreshAllGraphWorks = false;
-    QList<QPair<QString, QString>> m_navigationPages;
     QMap<QString, QString> m_routeTitles;
     QMap<QString, QPointer<QWidget>> m_routePages;
 };

@@ -2143,9 +2143,12 @@ void MainWindowSmokeTest::exposesAllPrimaryNavigationPages()
     QVERIFY(paletteResults->item(0)->data(Qt::UserRole).toString().isEmpty());
 
     paletteInput->setText(QStringLiteral("管理"));
-    QCOMPARE(paletteResults->count(), managementShortcuts.size());
+    QSet<QString> expectedManagementRoutes{QStringLiteral("restore_data_management_workspace_preset")};
+    for (const auto &[title, route, pageType] : managementShortcuts)
+        expectedManagementRoutes.insert(route);
+    QCOMPARE(paletteResults->count(), expectedManagementRoutes.size());
     for (int index = 0; index < paletteResults->count(); ++index)
-        QVERIFY(paletteResults->item(index)->data(Qt::UserRole).toString().startsWith(QStringLiteral("manage_")));
+        QVERIFY(expectedManagementRoutes.remove(paletteResults->item(index)->data(Qt::UserRole).toString()));
 
     paletteInput->clear();
     QCOMPARE(paletteResults->count(), routes.size());
@@ -3626,6 +3629,17 @@ void MainWindowSmokeTest::savesLoadsAndDeletesNamedWorkspaces()
         QTest::keyClick(input, Qt::Key_Return);
     };
 
+    const auto navigationButton = [](darkeye::MainWindow &window, const QString &id) -> QPushButton * {
+        const auto *bar = window.findChild<QWidget *>(QStringLiteral("pageNavigationBar"));
+        if (!bar) return nullptr;
+        for (auto *button : bar->findChildren<QPushButton *>()) {
+            if (button->property("navigationId").toString() == id) return button;
+        }
+        return nullptr;
+    };
+    const auto savedBrowsingId = QStringLiteral("saved_workspace/浏览");
+    const auto savedResearchId = QStringLiteral("saved_workspace/研究 / 收藏");
+
     {
         darkeye::MainWindow window(themes, {}, {}, temp.paths);
         window.show();
@@ -3650,8 +3664,11 @@ void MainWindowSmokeTest::savesLoadsAndDeletesNamedWorkspaces()
                 }
             });
             nameEntry.start(0);
-            runCommand(window, QStringLiteral("保存工作区"));
+            auto *button = navigationButton(window, QStringLiteral("save_workspace"));
+            QVERIFY(button);
+            button->click();
             QVERIFY(enteredName);
+            QVERIFY(navigationButton(window, QStringLiteral("saved_workspace/") + name));
         };
         workspace->setSidebarOpen(SidebarSide::Right, false);
         save(QStringLiteral("研究 / 收藏"));
@@ -3683,11 +3700,16 @@ void MainWindowSmokeTest::savesLoadsAndDeletesNamedWorkspaces()
     QVERIFY(workspace->isSidebarOpen(SidebarSide::Left));
     QVERIFY(!workspace->isSidebarOpen(SidebarSide::Right));
 
-    runCommand(window, QStringLiteral("加载工作区"));
-    input->setText(QStringLiteral("浏览"));
-    QTest::keyClick(input, Qt::Key_Return);
+    auto *savedBrowsing = navigationButton(window, savedBrowsingId);
+    auto *savedResearch = navigationButton(window, savedResearchId);
+    auto *statistics = navigationButton(window, QStringLiteral("restore_statistics_workspace_preset"));
+    QVERIFY(savedBrowsing && savedResearch && statistics);
+    QVERIFY(statistics->mapTo(&window, QPoint()).y() < savedBrowsing->mapTo(&window, QPoint()).y());
+    QVERIFY(statistics->mapTo(&window, QPoint()).y() < savedResearch->mapTo(&window, QPoint()).y());
+    savedBrowsing->click();
     QCOMPARE(workspace->panes().size(), 1);
-    QVERIFY(workspace->isSidebarOpen(SidebarSide::Right));
+    QVERIFY(!workspace->isSidebarOpen(SidebarSide::Left));
+    QVERIFY(!workspace->isSidebarOpen(SidebarSide::Right));
 
     const auto deleteBrowsing = [&](QMessageBox::StandardButton answer) {
         runCommand(window, QStringLiteral("删除工作区"));
@@ -3714,6 +3736,8 @@ void MainWindowSmokeTest::savesLoadsAndDeletesNamedWorkspaces()
     QCOMPARE(results->count(), 2);
 
     deleteBrowsing(QMessageBox::Yes);
+    QVERIFY(!navigationButton(window, savedBrowsingId));
+    QVERIFY(navigationButton(window, savedResearchId));
     QCOMPARE(workspace->panes().size(), 1);
     QCOMPARE(workspace->activePane()->currentContentId(), QStringLiteral("shelf"));
     runCommand(window, QStringLiteral("加载工作区"));
@@ -3776,12 +3800,14 @@ void MainWindowSmokeTest::restoresBrowsingWorkspacePreset()
     runCommand(QStringLiteral("恢复预设工作区布局 · 纯浏览"));
     const auto browsingPanes = workspace->panes();
     QCOMPARE(browsingPanes.size(), 1);
-    QCOMPARE(browsingPanes.first()->contentIds(), QStringList{QStringLiteral("shelf")});
+    QCOMPARE(browsingPanes.first()->contentIds(), (QStringList{
+        QStringLiteral("shelf"), QStringLiteral("actor"), QStringLiteral("actress")}));
+    QCOMPARE(browsingPanes.first()->currentContentId(), QStringLiteral("shelf"));
     QCOMPARE(browsingPanes.first()->contentWidget(QStringLiteral("shelf")), shelf);
     QCOMPARE(workspace->activePane(), browsingPanes.first());
     QVERIFY(!workspace->findPaneByContentId(QStringLiteral("home")));
-    QVERIFY(workspace->isSidebarOpen(SidebarSide::Left));
-    QVERIFY(workspace->isSidebarOpen(SidebarSide::Right));
+    QVERIFY(!workspace->isSidebarOpen(SidebarSide::Left));
+    QVERIFY(!workspace->isSidebarOpen(SidebarSide::Right));
     QCOMPARE(workspace->sidebarPane(SidebarSide::Left)->contentIds(), QStringList{QStringLiteral("work_filters")});
     auto *browsingGraph = workspace->sidebarPane(SidebarSide::Right);
     QCOMPARE(browsingGraph->contentIds(), QStringList{QStringLiteral("local_graph")});
@@ -3790,7 +3816,11 @@ void MainWindowSmokeTest::restoresBrowsingWorkspacePreset()
     QVERIFY(workspace->isSidebar(browsingDetail));
     QCOMPARE(browsingDetail->contentIds(), QStringList{QStringLiteral("actress_detail/switch")});
     QCOMPARE(browsingGraph->parentWidget(), browsingDetail->parentWidget());
-    QVERIFY(browsingGraph->y() < browsingDetail->y());
+    QVERIFY(!workspace->sidebarPane(SidebarSide::Left)->isVisible());
+    QVERIFY(!browsingGraph->isVisible());
+    QVERIFY(!browsingDetail->isVisible());
+    workspace->setSidebarOpen(SidebarSide::Right, true);
+    QTRY_VERIFY(browsingGraph->y() < browsingDetail->y());
 
     runCommand(QStringLiteral("档案研究工作区"));
     const auto archivePanes = workspace->panes();
@@ -4114,22 +4144,31 @@ void MainWindowSmokeTest::navigationBarOpensPages()
         QStringLiteral("manage_series"), QStringLiteral("manage_summary"), QStringLiteral("manage_quality"), QStringLiteral("manage_records"),
         QStringLiteral("manage_deleted"), QStringLiteral("manage_trash")
     };
-    for (const auto &route : pageRoutes)
-        QVERIFY2(buttons.contains(route), qPrintable(route));
-    for (const auto &route : managementPages)
+    for (const auto &route : pageRoutes + managementPages)
         QVERIFY2(!buttons.contains(route), qPrintable(route));
-    QVERIFY(!buttons.contains(darkeye::WorkspaceSearch::independentActressCommand));
-    QVERIFY(!buttons.contains(QStringLiteral("graph")));
-    QVERIFY(!buttons.contains(QStringLiteral("fanart")));
+    const QStringList presets{
+        QStringLiteral("restore_workspace_preset"),
+        QStringLiteral("restore_pure_browsing_workspace_preset"),
+        QStringLiteral("restore_archive_research_workspace_preset"),
+        QStringLiteral("restore_relationship_graph_workspace_preset"),
+        QStringLiteral("restore_data_management_workspace_preset"),
+        QStringLiteral("restore_statistics_workspace_preset")
+    };
+    auto *saveWorkspace = buttons.value(QStringLiteral("save_workspace"));
+    QVERIFY(saveWorkspace);
+    for (const auto &preset : presets) {
+        QVERIFY2(buttons.contains(preset), qPrintable(preset));
+        QVERIFY(buttons.value(preset)->mapTo(bar, QPoint()).y() < saveWorkspace->mapTo(bar, QPoint()).y());
+    }
 
     auto *navigationToggle = buttons.value(QStringLiteral("toggle_navigation"));
     QVERIFY(navigationToggle && navigationToggle->isVisible());
     const int buttonLeft = navigationToggle->mapTo(bar, QPoint()).x();
     for (auto *button : std::as_const(buttons))
         QCOMPARE(button->mapTo(bar, QPoint()).x(), buttonLeft);
-    auto *home = buttons.value(QStringLiteral("home"));
-    const QRect iconArea(0, 0, 29, home->height());
-    const auto expandedIcon = home->grab(iconArea).toImage();
+    auto *browse = buttons.value(QStringLiteral("restore_pure_browsing_workspace_preset"));
+    const QRect iconArea(0, 0, 29, browse->height());
+    const auto expandedIcon = browse->grab(iconArea).toImage();
     const auto expandedWidth = bar->width();
     constexpr int collapsedWidth = 56;
     QTest::mouseClick(navigationToggle, Qt::LeftButton);
@@ -4143,7 +4182,7 @@ void MainWindowSmokeTest::navigationBarOpensPages()
         QTRY_COMPARE(button->mapTo(bar, QPoint()).x(), buttonLeft);
         QTRY_COMPARE(button->mapTo(bar, QPoint()).x(), (bar->width() - button->width()) / 2);
     }
-    QCOMPARE(home->grab(iconArea).toImage(), expandedIcon);
+    QCOMPARE(browse->grab(iconArea).toImage(), expandedIcon);
     {
         darkeye::MainWindow reopened(themes, {}, {}, paths);
         auto *reopenedBar = reopened.findChild<QWidget *>(barName);
@@ -4172,45 +4211,31 @@ void MainWindowSmokeTest::navigationBarOpensPages()
     QVERIFY(toggleIconOnLeft);
 
     auto *workspace = window.findChild<darkeye::myads::WorkspaceWidget *>();
-    auto *management = buttons.value(managementRoute);
-    QVERIFY(workspace && management && management->isVisible());
     auto *scroll = bar->findChild<QScrollArea *>();
-    QVERIFY(scroll);
+    QVERIFY(workspace && scroll);
     const int initialScrollValue = scroll->verticalScrollBar()->value();
-    scroll->ensureWidgetVisible(management, 0, 0);
-    const QPoint center = management->rect().center();
-    QVERIFY(scroll->viewport()->rect().contains(management->mapTo(scroll->viewport(), center)));
+    QTest::mouseClick(browse, Qt::LeftButton);
+    QCOMPARE(workspace->panes().size(), 1);
+    QCOMPARE(workspace->rootPane()->currentContentId(), QStringLiteral("shelf"));
+    QVERIFY(!workspace->isSidebarOpen(darkeye::myads::SidebarSide::Left));
+    QVERIFY(!workspace->isSidebarOpen(darkeye::myads::SidebarSide::Right));
+    auto *mainPane = workspace->rootPane();
+
     const auto backgroundAt = [&](bool hovered) {
         QStyleOptionButton option;
-        option.initFrom(management);
+        option.initFrom(browse);
         option.features = QStyleOptionButton::Flat;
         option.state.setFlag(QStyle::State_MouseOver, hovered);
-        QImage image(management->size(), QImage::Format_ARGB32_Premultiplied);
+        QImage image(browse->size(), QImage::Format_ARGB32_Premultiplied);
         image.fill(QColor(tokens.pageBackground));
         QPainter painter(&image);
-        management->style()->drawControl(QStyle::CE_PushButton, &option, &painter, management);
-        painter.end();
-        return image.pixelColor(management->width() / 2, 4);
+        browse->style()->drawControl(QStyle::CE_PushButton, &option, &painter, browse);
+        return image.pixelColor(browse->width() / 2, 4);
     };
     QCOMPARE(backgroundAt(false), QColor(tokens.pageBackground));
     QCOMPARE(backgroundAt(true), QColor(tokens.inputBackground));
-    auto *mainPane = workspace->rootPane();
-    auto *sidebar = workspace->sidebarPane(darkeye::myads::SidebarSide::Right);
-    workspace->setActivePane(sidebar);
-    QCOMPARE(workspace->activePane(), sidebar);
-    QTest::mouseClick(management, Qt::LeftButton);
-    QCOMPARE(workspace->activePane(), mainPane);
-    QCOMPARE(mainPane->currentContentId(), managementRoute);
-    QVERIFY(workspace->moveContent(mainPane->paneId(), managementRoute, sidebar->paneId(),
-                                   darkeye::myads::DropZone::Center));
-    workspace->setSidebarOpen(darkeye::myads::SidebarSide::Right, false);
-    QTest::mouseClick(management, Qt::LeftButton);
-    QCOMPARE(workspace->activePane(), sidebar);
-    QCOMPARE(sidebar->currentContentId(), managementRoute);
-    QCOMPARE(sidebar->contentCount(), 1);
-    QVERIFY(workspace->isSidebarOpen(darkeye::myads::SidebarSide::Right));
-    QVERIFY(!management->isChecked());
 
+    workspace->setSidebarOpen(darkeye::myads::SidebarSide::Right, true);
     auto *sidebarSplitter = workspace->findChild<QSplitter *>(QStringLiteral("MyAdsSidebarSplitter"));
     QVERIFY(sidebarSplitter);
     auto *rightHandle = sidebarSplitter->handle(sidebarSplitter->count() - 1);
@@ -4219,7 +4244,7 @@ void MainWindowSmokeTest::navigationBarOpensPages()
     const auto dividerPixel = [](QWidget *widget, int x) {
         return widget->grab(QRect(x, 2, 1, 1)).toImage().pixelColor(0, 0);
     };
-    QTest::mouseMove(management, management->rect().center());
+    QTest::mouseMove(browse, browse->rect().center());
     QCOMPARE(dividerPixel(bar, bar->rect().right()),
              dividerPixel(rightHandle, rightHandle->rect().center().x()));
     QVERIFY(themes.setTheme(darkeye::ThemeId::Dark));
@@ -4227,7 +4252,6 @@ void MainWindowSmokeTest::navigationBarOpensPages()
              dividerPixel(rightHandle, rightHandle->rect().center().x()));
     QVERIFY(themes.setTheme(darkeye::ThemeId::Light));
 
-    QVERIFY(sidebar->removeContent(managementRoute));
     workspace->setSidebarOpen(darkeye::myads::SidebarSide::Right, false);
     auto *commands = window.findChild<QAction *>(QStringLiteral("workspace_commands"));
     auto *search = window.findChild<darkeye::WorkspaceSearch *>();
@@ -4241,8 +4265,9 @@ void MainWindowSmokeTest::navigationBarOpensPages()
     QCOMPARE(workspace->findPaneByContentId(managementRoute), mainPane);
     QVERIFY(!workspace->isSidebarOpen(darkeye::myads::SidebarSide::Right));
 
+    window.resize(900, 440);
     scroll->verticalScrollBar()->setValue(initialScrollValue);
-    QVERIFY(scroll->verticalScrollBar()->maximum() > 0);
+    QTRY_VERIFY(scroll->verticalScrollBar()->maximum() > 0);
     QVERIFY(!scroll->verticalScrollBar()->isVisible());
     auto *searchButton = buttons.value(QStringLiteral("workspace_search"));
     auto *commandsButton = buttons.value(QStringLiteral("workspace_commands"));
@@ -4260,13 +4285,13 @@ void MainWindowSmokeTest::navigationBarOpensPages()
     QCOMPARE(searchButton->mapTo(bar, QPoint()), searchPosition);
     QCOMPARE(commandsButton->mapTo(bar, QPoint()), commandsPosition);
     const auto filterRoute = QStringLiteral("work_filters");
-    auto *filter = buttons.value(filterRoute);
-    scroll->ensureWidgetVisible(filter, 0, 0);
-    QVERIFY(scroll->viewport()->rect().contains(filter->mapTo(scroll->viewport(), filter->rect().center())));
+    window.resize(900, 700);
+    auto *filterPane = workspace->findPaneByContentId(filterRoute);
+    QVERIFY(filterPane && filterPane->removeContent(filterRoute));
     auto *splitPane = workspace->split(mainPane, darkeye::myads::Placement::Right);
     QVERIFY(splitPane);
     QCOMPARE(workspace->activePane(), splitPane);
-    QTest::mouseClick(filter, Qt::LeftButton);
+    search->openRequested(filterRoute);
     QCOMPARE(workspace->findPaneByContentId(filterRoute), splitPane);
 
     auto *managementPage = mainPane->contentWidget(managementRoute);
@@ -4358,9 +4383,7 @@ void MainWindowSmokeTest::navigationBarOpensPages()
         QVERIFY(search->isHidden());
     }
 
-    auto *heatmapButton = buttons.value(heatmapRoute);
-    scroll->ensureWidgetVisible(heatmapButton, 0, 0);
-    QTest::mouseClick(heatmapButton, Qt::LeftButton);
+    search->openRequested(heatmapRoute);
     QCOMPARE(workspace->activePane()->currentContentId(), heatmapRoute);
     QVERIFY(qobject_cast<darkeye::RecordHeatmapPage *>(workspace->activePane()->contentWidget(heatmapRoute)));
 
@@ -4383,9 +4406,7 @@ void MainWindowSmokeTest::navigationBarOpensPages()
     QTest::keyClick(input, Qt::Key_Return);
     QTRY_COMPARE(workspace->activePane()->currentContentId(), QStringLiteral("help"));
     const auto birthplaceRoute = QStringLiteral("actress_birthplace");
-    auto *birthplaceButton = buttons.value(birthplaceRoute);
-    scroll->ensureWidgetVisible(birthplaceButton, 0, 0);
-    QTest::mouseClick(birthplaceButton, Qt::LeftButton);
+    search->openRequested(birthplaceRoute);
     auto *birthplacePane = workspace->findPaneByContentId(birthplaceRoute);
     QVERIFY(birthplacePane);
     QCOMPARE(birthplacePane->currentContentId(), birthplaceRoute);
@@ -4430,8 +4451,7 @@ void MainWindowSmokeTest::navigationBarSettingsRememberVisibility()
 
     auto *items = settings->findChild<QListWidget *>(QStringLiteral("navigationItems"));
     QVERIFY(items && items->count() > 3);
-    QCOMPARE(items->item(2)->data(Qt::UserRole).toString(), QStringLiteral("manage_collection"));
-    QCOMPARE(items->item(3)->data(Qt::UserRole).toString(), QStringLiteral("av"));
+    QCOMPARE(items->item(1)->data(Qt::UserRole).toString(), QStringLiteral("workspace_commands"));
     QSet<QString> configurableItems;
     QListWidgetItem *helpItem = nullptr;
     for (int row = 0; row < items->count(); ++row) {
@@ -4445,7 +4465,7 @@ void MainWindowSmokeTest::navigationBarSettingsRememberVisibility()
         if (id == QStringLiteral("open_help"))
             helpItem = item;
     }
-    QCOMPARE(configurableItems.size(), buttons.size() - 1);
+    QCOMPARE(configurableItems.size(), 4);
     QVERIFY(helpItem);
     auto *moveDown = settings->findChild<QPushButton *>(QStringLiteral("navigationMoveDown"));
     QVERIFY(moveDown);

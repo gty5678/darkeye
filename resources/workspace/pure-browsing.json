@@ -28,6 +28,13 @@
         "MyAdsLeftSidebar": [{ "content_id": "work_filters" }],
         "MyAdsRightSidebar": [{ "content_id": "local_graph" }],
         "actress_detail": [{ "content_id": "actress_detail/switch" }],
-        "library": [{ "content_id": "shelf" }]
+        "library": [
+            { "content_id": "shelf" },
+            { "content_id": "actor" },
+            { "content_id": "actress" }
+        ]
+    },
+    "pane_metadata": {
+        "library": { "current_content_id": "shelf" }
     }
 }

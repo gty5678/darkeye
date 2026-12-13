@@ -5279,6 +5279,38 @@
         <source>加载失败 · &lt;a href=&quot;retry&quot;&gt;重试&lt;/a&gt;</source>
         <translation>読み込めませんでした · &lt;a href=&quot;retry&quot;&gt;再試行&lt;/a&gt;</translation>
     </message>
+    <message>
+        <source>纯浏览</source>
+        <translation>閲覧専用</translation>
+    </message>
+    <message>
+        <source>档案研究</source>
+        <translation>アーカイブ調査</translation>
+    </message>
+    <message>
+        <source>关系图</source>
+        <translation>関係グラフ</translation>
+    </message>
+    <message>
+        <source>数据管理</source>
+        <translation>データ管理</translation>
+    </message>
+    <message>
+        <source>系统工作区</source>
+        <translation>システムワークスペース</translation>
+    </message>
+    <message>
+        <source>自定义工作区</source>
+        <translation>カスタムワークスペース</translation>
+    </message>
+    <message>
+        <source>保存当前工作区</source>
+        <translation>現在のワークスペースを保存</translation>
+    </message>
+    <message>
+        <source>从左侧导航打开工作区</source>
+        <translation>左側のナビゲーションからワークスペースを開く</translation>
+    </message>
 </context>
 <context>
     <name>MdEdit</name>

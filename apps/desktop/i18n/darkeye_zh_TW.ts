@@ -5279,6 +5279,38 @@
         <source>加载失败 · &lt;a href=&quot;retry&quot;&gt;重试&lt;/a&gt;</source>
         <translation>載入失敗 · &lt;a href=&quot;retry&quot;&gt;重試&lt;/a&gt;</translation>
     </message>
+    <message>
+        <source>纯浏览</source>
+        <translation>純瀏覽</translation>
+    </message>
+    <message>
+        <source>档案研究</source>
+        <translation>檔案研究</translation>
+    </message>
+    <message>
+        <source>关系图</source>
+        <translation>關係圖</translation>
+    </message>
+    <message>
+        <source>数据管理</source>
+        <translation>資料管理</translation>
+    </message>
+    <message>
+        <source>系统工作区</source>
+        <translation>系統工作區</translation>
+    </message>
+    <message>
+        <source>自定义工作区</source>
+        <translation>自訂工作區</translation>
+    </message>
+    <message>
+        <source>保存当前工作区</source>
+        <translation>儲存目前的工作區</translation>
+    </message>
+    <message>
+        <source>从左侧导航打开工作区</source>
+        <translation>從左側導覽開啟工作區</translation>
+    </message>
 </context>
 <context>
     <name>MdEdit</name>

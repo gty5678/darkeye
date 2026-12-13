@@ -448,6 +448,10 @@ QWidget#pageNavigationBar QLabel#pageNavigationLabel {
     background-color: transparent;
 }
 
+QWidget#pageNavigationBar QLabel#pageNavigationHeading {
+    color: {{color_text_placeholder}};
+}
+
 QLabel#DesignAsyncImage {
     background-color: transparent;
     color: {{color_text_placeholder}};

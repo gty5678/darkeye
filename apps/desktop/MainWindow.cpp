@@ -114,6 +114,7 @@ namespace
 {
 
 constexpr qsizetype recentWorkspaceLimit = 9;
+constexpr int navigationButtonSize = 36;
 
 class PopupBackdrop final : public QWidget
 {
@@ -193,6 +194,8 @@ QString namedWorkspaceFilename(const QString &name)
 struct WorkspacePreset {
     QString command;
     const char *title;
+    const char *navigationTitle;
+    QString icon;
     QString resource;
     bool openLeftSidebar = true;
     bool openRightSidebar = true;
@@ -201,28 +204,42 @@ struct WorkspacePreset {
 const WorkspacePreset defaultWorkspacePreset{
     QStringLiteral("restore_workspace_preset"),
     QT_TRANSLATE_NOOP("Darkeye", "恢复预设工作区布局 · 默认"),
+    QT_TRANSLATE_NOOP("Darkeye", "默认"),
+    QStringLiteral("layout_panel_left"),
     QStringLiteral(":/workspace/browsing.json"),
 };
 const WorkspacePreset workspacePresets[]{
     defaultWorkspacePreset,
     {QStringLiteral("restore_pure_browsing_workspace_preset"),
      QT_TRANSLATE_NOOP("Darkeye", "恢复预设工作区布局 · 纯浏览"),
-     QStringLiteral(":/workspace/pure-browsing.json")},
+     QT_TRANSLATE_NOOP("Darkeye", "纯浏览"),
+     QStringLiteral("disc_3"),
+     QStringLiteral(":/workspace/pure-browsing.json"),
+     false,
+     false},
     {QStringLiteral("restore_archive_research_workspace_preset"),
      QT_TRANSLATE_NOOP("Darkeye", "恢复预设工作区布局 · 档案研究工作区"),
+     QT_TRANSLATE_NOOP("Darkeye", "档案研究"),
+     QStringLiteral("book_open_text"),
      QStringLiteral(":/workspace/archive-research.json"),
      false,
      false},
     {QStringLiteral("restore_relationship_graph_workspace_preset"),
      QT_TRANSLATE_NOOP("Darkeye", "恢复预设工作区布局 · 关系图工作区"),
+     QT_TRANSLATE_NOOP("Darkeye", "关系图"),
+     QStringLiteral("network"),
      QStringLiteral(":/workspace/relationship-graph.json")},
     {QStringLiteral("restore_data_management_workspace_preset"),
      QT_TRANSLATE_NOOP("Darkeye", "恢复预设工作区布局 · 数据管理工作区"),
+     QT_TRANSLATE_NOOP("Darkeye", "数据管理"),
+     QStringLiteral("database"),
      QStringLiteral(":/workspace/data-management.json"),
      false,
      true},
     {QStringLiteral("restore_statistics_workspace_preset"),
      QT_TRANSLATE_NOOP("Darkeye", "恢复预设工作区布局 · 统计工作区"),
+     QT_TRANSLATE_NOOP("Darkeye", "统计"),
+     QStringLiteral("chart_line"),
      QStringLiteral(":/workspace/statistics.json"),
      true,
      false},
@@ -612,25 +629,25 @@ void MainWindow::buildUi()
             this, &MainWindow::updateTimelineFocus);
     setCentralWidget(centralWidget);
 
-    registerPage(QCoreApplication::translate("Darkeye", "作品展厅"), QStringLiteral("home"), QStringLiteral("clapperboard"));
-    registerPage(QCoreApplication::translate("Darkeye", "平铺浏览"), QStringLiteral("mutiwork"), QStringLiteral("layout_grid"));
-    registerPage(QCoreApplication::translate("Darkeye", "DVD 浏览"), QStringLiteral("shelf"), QStringLiteral("disc_3"));
-    registerPage(QCoreApplication::translate("Darkeye", "女演员"), QStringLiteral("actress"), QStringLiteral("venus"));
-    registerPage(QCoreApplication::translate("Darkeye", "男演员"), QStringLiteral("actor"), QStringLiteral("mars"));
-    registerPage(QCoreApplication::translate("Darkeye", "统计"), QStringLiteral("chart"), QStringLiteral("chart_line"));
-    registerPage(QCoreApplication::translate("Darkeye", "出身地分布"), actressBirthplaceRoute, QStringLiteral("map_pin"));
-    registerPage(QCoreApplication::translate("Darkeye", "暗黑界知识库"), QStringLiteral("av"), QStringLiteral("book_open_text"));
-    registerPage(QCoreApplication::translate("Darkeye", "离线帮助"), QStringLiteral("help"), {});
+    registerPage(QCoreApplication::translate("Darkeye", "作品展厅"), QStringLiteral("home"));
+    registerPage(QCoreApplication::translate("Darkeye", "平铺浏览"), QStringLiteral("mutiwork"));
+    registerPage(QCoreApplication::translate("Darkeye", "DVD 浏览"), QStringLiteral("shelf"));
+    registerPage(QCoreApplication::translate("Darkeye", "女演员"), QStringLiteral("actress"));
+    registerPage(QCoreApplication::translate("Darkeye", "男演员"), QStringLiteral("actor"));
+    registerPage(QCoreApplication::translate("Darkeye", "统计"), QStringLiteral("chart"));
+    registerPage(QCoreApplication::translate("Darkeye", "出身地分布"), actressBirthplaceRoute);
+    registerPage(QCoreApplication::translate("Darkeye", "暗黑界知识库"), QStringLiteral("av"));
+    registerPage(QCoreApplication::translate("Darkeye", "离线帮助"), QStringLiteral("help"));
     registerPage(QCoreApplication::translate("Darkeye", "采集任务"), QStringLiteral("inbox"));
-    registerPage(QCoreApplication::translate("Darkeye", "女演员详情（跟随切换）"), QStringLiteral("actress_detail"), QStringLiteral("contact_round"));
+    registerPage(QCoreApplication::translate("Darkeye", "女演员详情（跟随切换）"), QStringLiteral("actress_detail"));
     registerPage(QCoreApplication::translate("Darkeye", "修改女演员"), QStringLiteral("modify_actress"));
     registerPage(QCoreApplication::translate("Darkeye", "修改男演员"), QStringLiteral("modify_actor"));
-    registerPage(QCoreApplication::translate("Darkeye", "库藏概览"), libraryOverviewRoute, QStringLiteral("library_big"));
-    registerPage(QCoreApplication::translate("Darkeye", "最喜欢的女优"), topActressesRoute, QStringLiteral("heart"));
-    registerPage(QCoreApplication::translate("Darkeye", "个人记录热力图"), recordHeatmapRoute, QStringLiteral("calendar_days"));
-    registerPage(QCoreApplication::translate("Darkeye", "动态关系图"), QStringLiteral("local_graph"), QStringLiteral("graph"));
-    registerPage(QCoreApplication::translate("Darkeye", "作品时间轴"), QStringLiteral("timeline"), QStringLiteral("calendar_range"));
-    registerPage(QCoreApplication::translate("Darkeye", "馆藏管理"), collectionManagementRoute, QStringLiteral("database"));
+    registerPage(QCoreApplication::translate("Darkeye", "库藏概览"), libraryOverviewRoute);
+    registerPage(QCoreApplication::translate("Darkeye", "最喜欢的女优"), topActressesRoute);
+    registerPage(QCoreApplication::translate("Darkeye", "个人记录热力图"), recordHeatmapRoute);
+    registerPage(QCoreApplication::translate("Darkeye", "动态关系图"), QStringLiteral("local_graph"));
+    registerPage(QCoreApplication::translate("Darkeye", "作品时间轴"), QStringLiteral("timeline"));
+    registerPage(QCoreApplication::translate("Darkeye", "馆藏管理"), collectionManagementRoute);
     registerPage(QCoreApplication::translate("Darkeye", "标签管理"), QStringLiteral("manage_tags"));
     registerPage(QCoreApplication::translate("Darkeye", "片商管理"), QStringLiteral("manage_makers"));
     registerPage(QCoreApplication::translate("Darkeye", "厂牌管理"), QStringLiteral("manage_labels"));
@@ -640,7 +657,7 @@ void MainWindow::buildUi()
     registerPage(QCoreApplication::translate("Darkeye", "个人记录"), QStringLiteral("manage_records"));
     registerPage(QCoreApplication::translate("Darkeye", "批量移入回收站"), QStringLiteral("manage_deleted"));
     registerPage(QCoreApplication::translate("Darkeye", "回收站"), QStringLiteral("manage_trash"));
-    registerPage(m_workFilter->windowTitle(), QStringLiteral("work_filters"), QStringLiteral("funnel"));
+    registerPage(m_workFilter->windowTitle(), QStringLiteral("work_filters"));
     m_globalSearch = new WorkspaceSearch(m_publicDatabase, workspaceCommandPages(), centralWidget);
     auto commands = SettingsDialog::workspaceCommands();
     commands.insert(actressBirthplaceRoute, m_routeTitles.value(actressBirthplaceRoute));
@@ -691,10 +708,10 @@ void MainWindow::buildUi()
     auto *emptyState = new QWidget(workspaceContainer);
     auto *hintLayout = new QVBoxLayout(emptyState);
     hintLayout->setAlignment(Qt::AlignCenter);
-    m_navigationHint = new QLabel(QCoreApplication::translate("Darkeye", "从左侧导航打开页面"), emptyState);
+    m_navigationHint = new QLabel(QCoreApplication::translate("Darkeye", "从左侧导航打开工作区"), emptyState);
     m_navigationHint->setAlignment(Qt::AlignCenter);
     hintLayout->addWidget(m_navigationHint);
-    updateNavigationBar(appSettings);
+    refreshSavedWorkspaceButtons();
     auto *emptyHint = new QLabel(emptyState);
     hintLayout->addWidget(emptyHint);
     auto *searchAction = m_shortcutActions->findChild<QAction *>(QStringLiteral("workspace_search"));
@@ -764,8 +781,7 @@ QWidget *MainWindow::buildNavigationBar(QWidget *parent)
 {
     constexpr int expandedWidth = 208;
     constexpr int collapsedWidth = 56;
-    constexpr int buttonSize = 36;
-    constexpr int horizontalInset = (collapsedWidth - buttonSize) / 2;
+    constexpr int horizontalInset = (collapsedWidth - navigationButtonSize) / 2;
     auto *bar = new PageNavigationBar(m_themeService, parent);
     bar->setObjectName(QStringLiteral("pageNavigationBar"));
     bar->setAttribute(Qt::WA_StyledBackground);
@@ -779,50 +795,48 @@ QWidget *MainWindow::buildNavigationBar(QWidget *parent)
     scroll->setWidgetResizable(true);
     scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     scroll->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    auto *pages = new QWidget;
-    pages->setObjectName(QStringLiteral("pageNavigationPages"));
-    auto *pageLayout = new QVBoxLayout(pages);
-    m_navigationItemsLayout = pageLayout;
-    pageLayout->setContentsMargins(0, 0, 0, 0);
-    pageLayout->setSpacing(Spacing::ToolbarGap);
-    pageLayout->setAlignment(Qt::AlignTop);
-    scroll->setWidget(pages);
+    auto *workspaces = new QWidget;
+    auto *workspaceLayout = new QVBoxLayout(workspaces);
+    workspaceLayout->setContentsMargins(0, 0, 0, 0);
+    workspaceLayout->setSpacing(Spacing::ToolbarGap);
+    workspaceLayout->setAlignment(Qt::AlignTop);
+    scroll->setWidget(workspaces);
 
-    const auto addButton = [this](QVBoxLayout *column, const QString &id,
-                                  const QString &title, const QString &icon) {
-        auto *button = new IconButton(icon, title, &m_themeService, column->parentWidget());
-        button->setProperty("navigationId", id);
-        button->setButtonPixelSize(buttonSize);
-        button->setMaximumWidth(QWIDGETSIZE_MAX);
-        button->setIconPixelSize(20);
-        button->setFocusPolicy(Qt::TabFocus);
-        auto *row = new QHBoxLayout(button);
-        row->setContentsMargins(41, 0, 7, 0);
-        auto *label = new QLabel(title, button);
-        label->setObjectName(QStringLiteral("pageNavigationLabel"));
-        label->setAttribute(Qt::WA_TransparentForMouseEvents);
-        label->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-        row->addWidget(label);
-        column->addWidget(button);
-        if (id != QStringLiteral("toggle_navigation"))
-            m_navigationButtons.append(button);
-        return button;
+    const auto addHeading = [workspaces, workspaceLayout](const QString &title) {
+        auto *heading = new QLabel(title, workspaces);
+        heading->setObjectName(QStringLiteral("pageNavigationHeading"));
+        heading->setIndent(Spacing::L);
+        heading->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+        workspaceLayout->addWidget(heading);
     };
-    const auto addActionButton = [this, &addButton](QVBoxLayout *column, const QString &id,
-                                                   const QString &title, const QString &icon) {
-        auto *button = addButton(column, id, title, icon);
+
+    const auto addActionButton = [this](QVBoxLayout *column, const QString &id,
+                                        const QString &title, const QString &icon) {
+        auto *button = addNavigationButton(column, id, title, icon);
+        m_navigationButtons.append(button);
         auto *action = m_shortcutActions->findChild<QAction *>(id);
         connect(button, &QPushButton::clicked, action, &QAction::trigger);
     };
-    auto *toggle = addButton(layout, QStringLiteral("toggle_navigation"),
+    auto *toggle = addNavigationButton(layout, QStringLiteral("toggle_navigation"),
                              QCoreApplication::translate("Darkeye", "收起页面导航"), QStringLiteral("panel_left_close"));
     toggle->setObjectName(QStringLiteral("navigationBarToggle"));
     addActionButton(layout, QStringLiteral("workspace_search"), QCoreApplication::translate("Darkeye", "搜索实体"), QStringLiteral("search"));
     layout->addWidget(scroll, 1);
-    for (const auto &[route, icon] : m_navigationPages) {
-        auto *button = addButton(pageLayout, route, m_routeTitles.value(route), icon);
-        connect(button, &QPushButton::clicked, this, [this, route] { navigateTo(route); });
+    addHeading(QCoreApplication::translate("Darkeye", "系统工作区"));
+    for (const auto &preset : workspacePresets) {
+        auto *button = addNavigationButton(workspaceLayout, preset.command,
+            QCoreApplication::translate("Darkeye", preset.navigationTitle), preset.icon);
+        connect(button, &QPushButton::clicked, this, [this, command = preset.command] { navigateTo(command); });
     }
+
+    workspaceLayout->addSpacing(Spacing::GroupGap);
+    addHeading(QCoreApplication::translate("Darkeye", "自定义工作区"));
+    m_savedWorkspaceButtonsLayout = new QVBoxLayout;
+    m_savedWorkspaceButtonsLayout->setSpacing(Spacing::ToolbarGap);
+    workspaceLayout->addLayout(m_savedWorkspaceButtonsLayout);
+    auto *save = addNavigationButton(workspaceLayout, saveWorkspaceCommand,
+        QCoreApplication::translate("Darkeye", "保存当前工作区"), QStringLiteral("plus"));
+    connect(save, &QPushButton::clicked, this, &MainWindow::saveNamedWorkspace);
     addActionButton(layout, QStringLiteral("workspace_commands"), QCoreApplication::translate("Darkeye", "更多页面与命令"), QStringLiteral("command"));
     addActionButton(layout, QStringLiteral("open_help"), QCoreApplication::translate("Darkeye", "在线帮助"), QStringLiteral("circle_question_mark"));
     addActionButton(layout, QStringLiteral("open_settings"), QCoreApplication::translate("Darkeye", "设置"), QStringLiteral("settings"));
@@ -835,10 +849,12 @@ QWidget *MainWindow::buildNavigationBar(QWidget *parent)
         toggle->setToolTip(title);
         toggle->findChild<QLabel *>(QStringLiteral("pageNavigationLabel"))->setText(title);
     };
-    const auto labels = bar->findChildren<QLabel *>(QStringLiteral("pageNavigationLabel"));
-    const auto setLabelsVisible = [labels](bool visible) {
-        for (auto *label : labels)
-            label->setVisible(visible);
+    const auto setLabelsVisible = [bar](bool visible) {
+        for (auto *label : bar->findChildren<QLabel *>()) {
+            if (label->objectName() == QStringLiteral("pageNavigationLabel") ||
+                label->objectName() == QStringLiteral("pageNavigationHeading"))
+                label->setVisible(visible);
+        }
     };
     auto *animation = new QVariantAnimation(bar);
     animation->setDuration(220);
@@ -874,15 +890,32 @@ QWidget *MainWindow::buildNavigationBar(QWidget *parent)
     return bar;
 }
 
+IconButton *MainWindow::addNavigationButton(QVBoxLayout *column, const QString &id,
+                                            const QString &title, const QString &icon)
+{
+    auto *button = new IconButton(icon, title, &m_themeService, column->parentWidget());
+    button->setProperty("navigationId", id);
+    button->setButtonPixelSize(navigationButtonSize);
+    button->setMaximumWidth(QWIDGETSIZE_MAX);
+    button->setIconPixelSize(20);
+    button->setFocusPolicy(Qt::TabFocus);
+    auto *row = new QHBoxLayout(button);
+    row->setContentsMargins(41, 0, 7, 0);
+    auto *label = new QLabel(title, button);
+    label->setObjectName(QStringLiteral("pageNavigationLabel"));
+    label->setTextFormat(Qt::PlainText);
+    label->setAttribute(Qt::WA_TransparentForMouseEvents);
+    label->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    row->addWidget(label);
+    column->addWidget(button);
+    return button;
+}
+
 QList<IconButton *> MainWindow::orderedNavigationButtons(const AppSettings &settings) const
 {
     auto remaining = m_navigationButtons;
     QList<IconButton *> ordered;
-    const bool hasManagementPosition = settings.navigationItemOrder.contains(collectionManagementRoute);
-    for (const auto &savedId : settings.navigationItemOrder) {
-        // Use the first former management page's position when restoring older custom orders.
-        const auto &id = !hasManagementPosition && savedId.startsWith(QStringLiteral("manage_"))
-            ? collectionManagementRoute : savedId;
+    for (const auto &id : settings.navigationItemOrder) {
         const auto match = std::ranges::find_if(remaining, [&id](const QPushButton *button) {
             return button->property("navigationId").toString() == id;
         });
@@ -901,37 +934,41 @@ void MainWindow::updateNavigationBar(const AppSettings &settings)
     auto *outer = static_cast<QVBoxLayout *>(m_navigationBar->layout());
     const bool searchAtTop = !ordered.isEmpty()
         && ordered.first()->property("navigationId").toString() == QStringLiteral("workspace_search");
-    const QStringList footerIds{QStringLiteral("workspace_commands"), QStringLiteral("open_help"),
-                                QStringLiteral("open_settings")};
-    auto footerStart = ordered.size();
-    while (footerStart > 0 && footerIds.contains(
-               ordered.at(footerStart - 1)->property("navigationId").toString())) {
-        --footerStart;
+    for (auto *button : ordered)
+        outer->removeWidget(button);
+    for (auto *button : ordered) {
+        const auto id = button->property("navigationId").toString();
+        if (button == ordered.first() && searchAtTop)
+            outer->insertWidget(1, button);
+        else
+            outer->addWidget(button);
+        button->setVisible(!settings.hiddenNavigationItems.contains(id));
     }
 
-    // Keep search and trailing utility actions outside the scrolling pages when their order allows it.
-    for (auto *button : ordered)
-        button->parentWidget()->layout()->removeWidget(button);
-    bool hasVisibleItem = false;
-    QWidget *previous = m_navigationBar->findChild<QPushButton *>(QStringLiteral("navigationBarToggle"));
-    for (qsizetype index = 0; index < ordered.size(); ++index) {
-        auto *button = ordered.at(index);
-        if (index == 0 && searchAtTop) {
-            outer->insertWidget(1, button);
-        } else if (index >= footerStart) {
-            outer->addWidget(button);
-        } else {
-            m_navigationItemsLayout->addWidget(button);
-        }
-        QWidget::setTabOrder(previous, button);
+    QWidget *previous = nullptr;
+    const auto appendToTabOrder = [&previous](QWidget *button) {
+        if (previous) QWidget::setTabOrder(previous, button);
         previous = button;
-        const bool visible = !settings.hiddenNavigationItems.contains(
-            button->property("navigationId").toString());
-        button->setVisible(visible);
-        hasVisibleItem |= visible;
+    };
+    for (int index = 0; index < outer->count(); ++index) {
+        auto *widget = outer->itemAt(index)->widget();
+        if (auto *scroll = qobject_cast<QScrollArea *>(widget)) {
+            auto *middle = scroll->widget()->layout();
+            for (int item = 0; item < middle->count(); ++item) {
+                auto *entry = middle->itemAt(item);
+                if (auto *button = qobject_cast<QPushButton *>(entry->widget()))
+                    appendToTabOrder(button);
+                else if (auto *section = entry->layout()) {
+                    for (int custom = 0; custom < section->count(); ++custom)
+                        appendToTabOrder(section->itemAt(custom)->widget());
+                }
+            }
+        } else {
+            appendToTabOrder(widget);
+        }
     }
     m_navigationBar->setVisible(settings.navigationBarVisible);
-    m_navigationHint->setVisible(settings.navigationBarVisible && hasVisibleItem);
+    m_navigationHint->setVisible(settings.navigationBarVisible);
 }
 
 void MainWindow::updatePopupBackdrop(const QWidget *hiding)
@@ -1831,24 +1868,59 @@ void MainWindow::saveNamedWorkspace()
     layout.insert(QStringLiteral("left_sidebar_open"), m_workspace->isSidebarOpen(myads::SidebarSide::Left));
     layout.insert(QStringLiteral("right_sidebar_open"), m_workspace->isSidebarOpen(myads::SidebarSide::Right));
     QString error;
-    if (myads::saveLayoutAtomic(path, layout, &error))
+    if (myads::saveLayoutAtomic(path, layout, &error)) {
+        refreshSavedWorkspaceButtons();
         Toast::showSuccess(this, QCoreApplication::translate("Darkeye", "已保存工作区「%1」").arg(name), &m_themeService);
-    else
+    } else {
         QMessageBox::warning(this, title, error);
+    }
+}
+
+QStringList MainWindow::savedWorkspaceNames() const
+{
+    QStringList names;
+    const QDir directory(savedWorkspacesDirectory());
+    for (const auto &file : directory.entryInfoList({QStringLiteral("*.json")}, QDir::Files)) {
+        const auto name = myads::loadLayoutFile(file.absoluteFilePath()).value(workspaceNameKey).toString();
+        if (!name.isEmpty() && file.fileName() == namedWorkspaceFilename(name))
+            names.append(name);
+    }
+    std::ranges::sort(names, [](const QString &left, const QString &right) {
+        return QString::localeAwareCompare(left, right) < 0;
+    });
+    return names;
+}
+
+void MainWindow::refreshSavedWorkspaceButtons()
+{
+    while (auto *item = m_savedWorkspaceButtonsLayout->takeAt(0)) {
+        item->widget()->hide();
+        item->widget()->setParent(nullptr);
+        item->widget()->deleteLater();
+        delete item;
+    }
+    for (const auto &name : savedWorkspaceNames()) {
+        auto *button = addNavigationButton(m_savedWorkspaceButtonsLayout, savedWorkspaceRoutePrefix + name,
+                                           name, QStringLiteral("layers"));
+        button->findChild<QLabel *>(QStringLiteral("pageNavigationLabel"))
+            ->setVisible(m_navigationBar->property("expanded").toBool());
+        connect(button, &QPushButton::clicked, this, [this, name] { loadNamedWorkspace(name); });
+        button->setContextMenuPolicy(Qt::CustomContextMenu);
+        connect(button, &QWidget::customContextMenuRequested, this, [this, button, name](const QPoint &position) {
+            QMenu menu;
+            auto *remove = menu.addAction(QCoreApplication::translate("Darkeye", "删除工作区"));
+            connect(remove, &QAction::triggered, this, [this, name] { deleteNamedWorkspace(name); });
+            menu.exec(button->mapToGlobal(position));
+        });
+    }
+    updateNavigationBar(settings::app(m_paths.settingsFile()));
 }
 
 void MainWindow::chooseSavedWorkspace(const QString &routePrefix)
 {
     QList<QPair<QString, QString>> entries;
-    const QDir directory(savedWorkspacesDirectory());
-    for (const auto &file : directory.entryInfoList({QStringLiteral("*.json")}, QDir::Files)) {
-        const auto name = myads::loadLayoutFile(file.absoluteFilePath()).value(workspaceNameKey).toString();
-        if (!name.isEmpty() && file.fileName() == namedWorkspaceFilename(name))
-            entries.append({routePrefix + name, name});
-    }
-    std::ranges::sort(entries, [](const auto &left, const auto &right) {
-        return QString::localeAwareCompare(left.second, right.second) < 0;
-    });
+    for (const auto &name : savedWorkspaceNames())
+        entries.append({routePrefix + name, name});
     m_globalSearch->open(WorkspaceSearch::Mode::SavedWorkspaces, std::move(entries));
 }
 
@@ -1863,10 +1935,12 @@ void MainWindow::deleteNamedWorkspace(const QString &name)
     if (confirmation.exec() != QMessageBox::Yes) return;
 
     QFile file(QDir(savedWorkspacesDirectory()).filePath(namedWorkspaceFilename(name)));
-    if (file.remove())
+    if (file.remove()) {
+        refreshSavedWorkspaceButtons();
         Toast::showSuccess(this, QCoreApplication::translate("Darkeye", "已删除工作区「%1」").arg(name), &m_themeService);
-    else
+    } else {
         QMessageBox::warning(this, title, file.errorString());
+    }
 }
 
 void MainWindow::loadNamedWorkspace(const QString &name)
@@ -1936,11 +2010,10 @@ void MainWindow::closeCurrentTab()
     if (pane) pane->removeContent(pane->currentContentId());
 }
 
-void MainWindow::registerPage(const QString &menuTitle, const QString &routeName, const QString &icon)
+void MainWindow::registerPage(const QString &menuTitle, const QString &routeName)
 {
     // Registration is metadata only; each page is created on demand.
     m_routeTitles.insert(routeName, menuTitle);
-    if (!icon.isEmpty()) m_navigationPages.append({routeName, icon});
 }
 
 QMap<QString, QString> MainWindow::workspaceCommandPages() const

@@ -620,10 +620,6 @@
         <translation>종료 날짜</translation>
     </message>
     <message>
-        <source>日期未知</source>
-        <translation>날짜 알 수 없음</translation>
-    </message>
-    <message>
         <source>暂无关联作品</source>
         <translation>관련 작품이 없습니다</translation>
     </message>

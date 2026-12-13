@@ -620,10 +620,6 @@
         <translation>結束日期</translation>
     </message>
     <message>
-        <source>日期未知</source>
-        <translation>日期未知</translation>
-    </message>
-    <message>
         <source>暂无关联作品</source>
         <translation>暫無關聯作品</translation>
     </message>

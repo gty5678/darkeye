@@ -21,6 +21,7 @@
             "orientation": "vertical",
             "children": [{ "type": "pane", "pane_id": "MyAdsRightSidebar" }]
         },
+        "left_width_ratio": 0.16,
         "right_width_ratio": 0.20
     },
     "pane_contents": {
@@ -32,6 +33,7 @@
             { "content_id": "manage_collection" }
         ],
         "data_quality": [{ "content_id": "manage_quality" }],
+        "MyAdsLeftSidebar": [{ "content_id": "work_filters" }],
         "MyAdsRightSidebar": [{ "content_id": "inbox" }]
     },
     "pane_metadata": {

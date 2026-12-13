@@ -8,10 +8,7 @@
   <h1>DarkEye</h1>
   <p>本地媒体收藏与元数据管理工具，支持以 DVD 书架浏览作品、编辑资料和探索人物关系。</p>
 
-[![README · 繁體中文][badge-readme-zh-TW]](README.md)
-[![README · 日本語][badge-readme-ja]](README.ja.md)
-[![README · 简体中文][badge-readme-zh-CN]](README.CN.md)
-[![README · 한국어][badge-readme-ko]](README.ko.md)
+[繁體中文](README.md) · [日本語](README.ja.md) · [简体中文](README.CN.md) · [한국어](README.ko.md)
 
 ![Qt 6.12.0][badge-qt]
 ![C++][badge-cpp]
@@ -135,10 +132,6 @@ Windows 版的 CUDA 依赖会使 `.exe` 打包体积过大，因此通过源码�
 
 </details>
 
-[badge-readme-zh-CN]: https://img.shields.io/badge/README%20%C2%B7%20%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-2ea44f?style=for-the-badge
-[badge-readme-zh-TW]: https://img.shields.io/badge/README%20%C2%B7%20%E7%B9%81%E9%AB%94%E4%B8%AD%E6%96%87-555555?style=for-the-badge
-[badge-readme-ja]: https://img.shields.io/badge/README%20%C2%B7%20%E6%97%A5%E6%9C%AC%E8%AA%9E-555555?style=for-the-badge
-[badge-readme-ko]: https://img.shields.io/badge/README%20%C2%B7%20%ED%95%9C%EA%B5%AD%EC%96%B4-555555?style=for-the-badge
 [badge-qt]: https://img.shields.io/badge/Qt-6.12.0-41CD52?logo=qt&logoColor=white
 [badge-cpp]: https://img.shields.io/badge/C%2B%2B-20-00599C?logo=cplusplus
 [badge-cmake]: https://img.shields.io/badge/CMake-3.25%2B-064F8C?logo=cmake&logoColor=white

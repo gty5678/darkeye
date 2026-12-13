@@ -1,27 +1,35 @@
 {
     "schema_version": 1,
-    "active_pane_id": "MyAdsLeftSidebar",
+    "active_pane_id": "library_overview",
     "layout": {
         "type": "split",
-        "orientation": "vertical",
-        "size_ratios": [0.68, 0.32],
+        "orientation": "horizontal",
+        "size_ratios": [0.08, 0.92],
         "children": [
+            { "type": "pane", "pane_id": "library_overview" },
             {
                 "type": "split",
-                "orientation": "horizontal",
-                "size_ratios": [0.50, 0.50],
+                "orientation": "vertical",
+                "size_ratios": [0.68, 0.32],
                 "children": [
-                    { "type": "pane", "pane_id": "statistics" },
-                    { "type": "pane", "pane_id": "birthplace" }
-                ]
-            },
-            {
-                "type": "split",
-                "orientation": "horizontal",
-                "size_ratios": [0.55, 0.45],
-                "children": [
-                    { "type": "pane", "pane_id": "record_heatmap" },
-                    { "type": "pane", "pane_id": "top_actresses" }
+                    {
+                        "type": "split",
+                        "orientation": "horizontal",
+                        "size_ratios": [0.50, 0.50],
+                        "children": [
+                            { "type": "pane", "pane_id": "statistics" },
+                            { "type": "pane", "pane_id": "birthplace" }
+                        ]
+                    },
+                    {
+                        "type": "split",
+                        "orientation": "horizontal",
+                        "size_ratios": [0.55, 0.45],
+                        "children": [
+                            { "type": "pane", "pane_id": "record_heatmap" },
+                            { "type": "pane", "pane_id": "top_actresses" }
+                        ]
+                    }
                 ]
             }
         ]
@@ -36,11 +44,10 @@
             "type": "split",
             "orientation": "vertical",
             "children": [{ "type": "pane", "pane_id": "MyAdsRightSidebar" }]
-        },
-        "left_width_ratio": 0.085
+        }
     },
     "pane_contents": {
-        "MyAdsLeftSidebar": [{ "content_id": "library_overview" }],
+        "library_overview": [{ "content_id": "library_overview" }],
         "statistics": [{ "content_id": "chart" }],
         "birthplace": [{ "content_id": "actress_birthplace" }],
         "record_heatmap": [{ "content_id": "record_heatmap" }],

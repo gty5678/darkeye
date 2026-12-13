@@ -55,7 +55,6 @@ private:
     QScrollArea *m_scroll = nullptr;
     TimelineCanvas *m_canvas = nullptr;
     QWidget *m_empty = nullptr;
-    QWidget *m_tools = nullptr;
     bool m_fitPending = false;
     bool m_fitScheduled = false;
 };

@@ -3883,20 +3883,22 @@ void MainWindowSmokeTest::restoresBrowsingWorkspacePreset()
 
     runCommand(QStringLiteral("统计工作区"));
     const auto statisticsPanes = workspace->panes();
-    QCOMPARE(statisticsPanes.size(), 4);
-    auto *chart = statisticsPanes.at(0);
-    auto *birthplace = statisticsPanes.at(1);
-    auto *heatmap = statisticsPanes.at(2);
-    auto *favorites = statisticsPanes.at(3);
+    QCOMPARE(statisticsPanes.size(), 5);
+    auto *overview = statisticsPanes.at(0);
+    auto *chart = statisticsPanes.at(1);
+    auto *birthplace = statisticsPanes.at(2);
+    auto *heatmap = statisticsPanes.at(3);
+    auto *favorites = statisticsPanes.at(4);
     QCOMPARE(chart->contentIds(), QStringList{QStringLiteral("chart")});
     QCOMPARE(birthplace->contentIds(), QStringList{QStringLiteral("actress_birthplace")});
     QCOMPARE(heatmap->contentIds(), QStringList{QStringLiteral("record_heatmap")});
     QCOMPARE(favorites->contentIds(), QStringList{QStringLiteral("top_actresses")});
-    auto *overview = workspace->sidebarPane(SidebarSide::Left);
     QCOMPARE(workspace->activePane(), overview);
-    QVERIFY(workspace->isSidebarOpen(SidebarSide::Left));
+    QVERIFY(!workspace->isSidebarOpen(SidebarSide::Left));
     QVERIFY(!workspace->isSidebarOpen(SidebarSide::Right));
     QCOMPARE(overview->currentContentId(), QStringLiteral("library_overview"));
+    QTRY_VERIFY(overview->mapTo(workspace, QPoint()).x() < chart->mapTo(workspace, QPoint()).x());
+    QTRY_VERIFY(overview->mapTo(workspace, QPoint()).x() < heatmap->mapTo(workspace, QPoint()).x());
     QTRY_VERIFY(chart->x() < birthplace->x());
     QTRY_VERIFY(heatmap->x() < favorites->x());
     QTRY_VERIFY(chart->mapTo(workspace, QPoint()).y() < heatmap->mapTo(workspace, QPoint()).y());
@@ -3906,24 +3908,27 @@ void MainWindowSmokeTest::restoresBrowsingWorkspacePreset()
     }
 
     runCommand(QStringLiteral("关系图工作区"));
-    QCOMPARE(workspace->panes().size(), 1);
-    auto *graphLibrary = workspace->rootPane();
+    const auto graphPanes = workspace->panes();
+    QCOMPARE(graphPanes.size(), 2);
+    auto *graphLibrary = graphPanes.first();
+    auto *graphDetailPane = graphPanes.last();
+    QCOMPARE(graphDetailPane->contentIds(), QStringList{QStringLiteral("actress_detail/switch")});
+    QTRY_VERIFY(graphLibrary->x() < graphDetailPane->x());
     QCOMPARE(graphLibrary->contentIds(), (QStringList{
         QStringLiteral("shelf"), QStringLiteral("local_graph"),
         QStringLiteral("actor"), QStringLiteral("actress")}));
     QCOMPARE(workspace->activePane(), graphLibrary);
     QCOMPARE(graphLibrary->currentContentId(), QStringLiteral("local_graph"));
-    QVERIFY(workspace->isSidebarOpen(SidebarSide::Left));
-    QVERIFY(workspace->isSidebarOpen(SidebarSide::Right));
+    QVERIFY(!workspace->isSidebarOpen(SidebarSide::Left));
+    QVERIFY(!workspace->isSidebarOpen(SidebarSide::Right));
     auto *left = workspace->sidebarPane(SidebarSide::Left);
     QCOMPARE(left->contentIds(), QStringList{filterRoute});
     auto *right = workspace->sidebarPane(SidebarSide::Right);
-    QCOMPARE(right->contentIds(), (QStringList{
-        QStringLiteral("actress_detail/switch"), QStringLiteral("inbox")}));
-    QCOMPARE(right->currentContentId(), QStringLiteral("actress_detail/switch"));
+    QCOMPARE(right->contentIds(), QStringList{QStringLiteral("inbox")});
     auto *graphPage = graphLibrary->contentWidget(QStringLiteral("local_graph"));
     QVERIFY(graphPage);
     auto *graphView = graphPage->findChild<ForceViewRhiWidget *>();
+    workspace->setSidebarOpen(SidebarSide::Left, true);
     auto *serial = findWorkControl<QLineEdit>(left->contentWidget(filterRoute), QStringLiteral("WorkSerialFilter"));
     QVERIFY(graphView && serial);
     const auto workNode = QStringLiteral("w%1").arg(*workId);
@@ -3934,7 +3939,8 @@ void MainWindowSmokeTest::restoresBrowsingWorkspacePreset()
     const auto actressNode = QStringLiteral("a%1").arg(*actressId);
     QTRY_VERIFY(graphView->getNodeIds().contains(actressNode));
     emit graphView->nodeLeftClicked(actressNode);
-    auto *graphDetail = qobject_cast<darkeye::PersonDetailPage *>(right->contentWidget(right->currentContentId()));
+    auto *graphDetail = qobject_cast<darkeye::PersonDetailPage *>(
+        graphDetailPane->contentWidget(QStringLiteral("actress_detail/switch")));
     QVERIFY(graphDetail);
     QTRY_COMPARE(graphDetail->currentPersonId(), *actressId);
 
@@ -3955,6 +3961,7 @@ void MainWindowSmokeTest::restoresBrowsingWorkspacePreset()
     QCOMPARE(managementBottom->currentContentId(), qualityRoute);
     QTRY_VERIFY(managementTop->y() < managementBottom->y());
     QVERIFY(!workspace->isSidebarOpen(SidebarSide::Left));
+    QCOMPARE(workspace->sidebarPane(SidebarSide::Left)->contentIds(), QStringList{filterRoute});
     QVERIFY(workspace->isSidebarOpen(SidebarSide::Right));
     auto *managementRight = workspace->sidebarPane(SidebarSide::Right);
     QCOMPARE(managementRight->contentIds(), QStringList{inboxRoute});
@@ -4525,6 +4532,9 @@ void MainWindowSmokeTest::sidebarButtonsAndVisibilitySettings()
     QVERIFY2(temp.initialize(), qPrintable(temp.error));
     const auto &paths = temp.paths;
     QVERIFY(saveEmptyWorkspace(paths));
+    auto appSettings = darkeye::settings::app(paths.settingsFile());
+    appSettings.leftSidebarAutoCollapse = false;
+    darkeye::settings::saveApp(appSettings, paths.settingsFile());
     darkeye::ThemeService themes(*qApp);
     darkeye::MainWindow window(themes, {}, {}, paths);
     window.resize(1000, 700);
@@ -4696,7 +4706,7 @@ void MainWindowSmokeTest::sidebarShortcutsAndAutoCollapseSetting()
     QTRY_VERIFY(workspace->isSidebarOpen(SidebarSide::Left));
     QTest::keyClick(window.windowHandle(), Qt::Key_2, modifiers);
     QTRY_VERIFY(workspace->isSidebarOpen(SidebarSide::Right));
-    QVERIFY(workspace->isSidebarOpen(SidebarSide::Left));
+    QTRY_VERIFY(!workspace->isSidebarOpen(SidebarSide::Left));
     QTest::keyClick(window.windowHandle(), Qt::Key_2, modifiers);
     QTRY_VERIFY(!workspace->isSidebarOpen(SidebarSide::Right));
 
@@ -4715,12 +4725,11 @@ void MainWindowSmokeTest::sidebarShortcutsAndAutoCollapseSetting()
         sidebarSettings->findChild<darkeye::ToggleSwitch *>(QStringLiteral("leftSidebarAutoCollapse"));
     auto *rightAutoCollapse =
         sidebarSettings->findChild<darkeye::ToggleSwitch *>(QStringLiteral("rightSidebarAutoCollapse"));
-    QVERIFY(leftAutoCollapse && !leftAutoCollapse->isChecked());
+    QVERIFY(leftAutoCollapse && leftAutoCollapse->isChecked());
     QVERIFY(rightAutoCollapse && !rightAutoCollapse->isChecked());
     leftAutoCollapse->click();
-    QVERIFY(darkeye::settings::app(paths.settingsFile()).leftSidebarAutoCollapse);
+    QVERIFY(!darkeye::settings::app(paths.settingsFile()).leftSidebarAutoCollapse);
     QVERIFY(!darkeye::settings::app(paths.settingsFile()).rightSidebarAutoCollapse);
-    QTRY_VERIFY(!workspace->isSidebarOpen(SidebarSide::Left));
     settings->hide();
     setActiveTestWindow(window);
     QTRY_VERIFY(window.isActiveWindow());
@@ -4728,7 +4737,8 @@ void MainWindowSmokeTest::sidebarShortcutsAndAutoCollapseSetting()
     QTest::keyClick(window.windowHandle(), Qt::Key_1, modifiers);
     QTRY_VERIFY(workspace->isSidebarOpen(SidebarSide::Left));
     workspace->rootPane()->focusTabBar();
-    QTRY_VERIFY(!workspace->isSidebarOpen(SidebarSide::Left));
+    QCoreApplication::processEvents();
+    QVERIFY(workspace->isSidebarOpen(SidebarSide::Left));
     QTest::keyClick(window.windowHandle(), Qt::Key_2, modifiers);
     QTRY_VERIFY(workspace->isSidebarOpen(SidebarSide::Right));
     workspace->rootPane()->focusTabBar();

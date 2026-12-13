@@ -4,8 +4,11 @@
     "layout": {
         "type": "split",
         "orientation": "horizontal",
-        "size_ratios": [1.0],
-        "children": [{ "type": "pane", "pane_id": "library" }]
+        "size_ratios": [0.72, 0.28],
+        "children": [
+            { "type": "pane", "pane_id": "library" },
+            { "type": "pane", "pane_id": "actress_detail" }
+        ]
     },
     "sidebars": {
         "left": {
@@ -29,13 +32,10 @@
             { "content_id": "actor" },
             { "content_id": "actress" }
         ],
-        "MyAdsRightSidebar": [
-            { "content_id": "actress_detail/switch" },
-            { "content_id": "inbox" }
-        ]
+        "actress_detail": [{ "content_id": "actress_detail/switch" }],
+        "MyAdsRightSidebar": [{ "content_id": "inbox" }]
     },
     "pane_metadata": {
-        "library": { "current_content_id": "local_graph" },
-        "MyAdsRightSidebar": { "current_content_id": "actress_detail/switch" }
+        "library": { "current_content_id": "local_graph" }
     }
 }

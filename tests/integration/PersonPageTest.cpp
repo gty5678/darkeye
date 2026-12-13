@@ -1297,8 +1297,10 @@ void PersonPageTest::actressTimelineCanNavigateWorkDates()
     timeline.show();
 
     auto *scroll = timeline.findChild<QScrollArea *>();
-    auto *unknownDates = timeline.findChild<QPushButton *>(QStringLiteral("TimelineUnknownDates"));
-    QVERIFY(scroll && unknownDates);
+    QVERIFY(scroll);
+    QVERIFY(!timeline.findChild<QPushButton *>(QStringLiteral("TimelineUnknownDates")));
+    QCOMPARE(timeline.markerCount(), 2);
+    QVERIFY(timeline.markerCenter(unknown.id).isNull());
     QVERIFY(!timeline.findChild<QPushButton *>(QStringLiteral("TimelineFitWorks")));
     QVERIFY(!timeline.findChild<QPushButton *>(QStringLiteral("TimelineDateRange")));
     const auto visible = [&](qint64 id) {
@@ -1332,11 +1334,10 @@ void PersonPageTest::actressTimelineCanNavigateWorkDates()
     QVERIFY(scroll->horizontalScrollBar()->value() > beforePan + 45);
     QVERIFY(clicked.isEmpty());
 
-    unknownDates->click();
-    QVERIFY(visible(unknown.id));
     timeline.setWorks({unknown});
-    QTRY_VERIFY(visible(unknown.id));
-    QVERIFY(!unknownDates->isVisible());
+    QCOMPARE(timeline.markerCount(), 0);
+    QVERIFY(timeline.works().isEmpty());
+    QVERIFY(!scroll->isVisible());
 }
 
 void PersonPageTest::actressTimelineZoomKeepsPointerAnchor()

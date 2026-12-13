@@ -1,7 +1,4 @@
 #include "ui/components/ActressWorkTimeline.h"
-#include "darkeye_ui/theme/Spacing.h"
-
-#include "darkeye_ui/components/DesignButton.h"
 #include "darkeye_ui/components/DesignLabel.h"
 #include "darkeye_ui/components/OctImage.h"
 #include "darkeye_ui/theme/ThemeService.h"
@@ -43,13 +40,16 @@ constexpr int markerSize = 16;
 constexpr qreal markerHalfSize = 6.5;
 constexpr int laneStride = 20;
 constexpr int trackPad = 14;
-constexpr int unknownWidth = 120;
 constexpr int endPad = 30;
-constexpr int unknownGap = 24;
 constexpr double defaultPpd = 0.25;
 constexpr double maxPpd = 300.0;
 const QDate timelineStart(2000, 1, 1);
 const QDate timelineEnd(2030, 12, 31);
+
+QDate releaseDate(const PersonWorkSummary &work)
+{
+    return QDate::fromString(work.releaseDate.left(10), Qt::ISODate);
+}
 
 QPolygonF markerDiamond(const QPointF &center, qreal halfSize)
 {
@@ -115,14 +115,9 @@ public:
         m_tracks = std::move(tracks);
         m_firstRelease = {};
         m_lastRelease = {};
-        m_hasUnknownDates = false;
         for (const auto &track : m_tracks) {
             for (const auto &work : track) {
                 const QDate date = releaseDate(work);
-                if (!date.isValid()) {
-                    m_hasUnknownDates = true;
-                    continue;
-                }
                 if (!m_firstRelease.isValid() || date < m_firstRelease) m_firstRelease = date;
                 if (!m_lastRelease.isValid() || date > m_lastRelease) m_lastRelease = date;
             }
@@ -147,19 +142,9 @@ public:
     const QList<int> &axes() const { return m_axes; }
     int markerCount() const { return m_markers.size(); }
     double ppd() const { return m_ppd; }
-    bool hasDatedWorks() const { return m_firstRelease.isValid(); }
-    bool hasUnknownDates() const { return m_hasUnknownDates; }
-    void showUnknownDates()
-    {
-        hidePopup();
-        m_scroll->horizontalScrollBar()->setValue(m_scroll->horizontalScrollBar()->maximum());
-    }
     void fitWorks()
     {
-        if (!hasDatedWorks()) {
-            showUnknownDates();
-            return;
-        }
+        if (!m_firstRelease.isValid()) return;
         hidePopup();
         const int viewportWidth = m_scroll->viewport()->width();
         const double span = m_firstRelease.daysTo(m_lastRelease);
@@ -176,7 +161,7 @@ public:
     bool hoverPreviewVisible() const { return m_popup->isVisible(); }
     void setPpd(double value)
     {
-        const int availableWidth = m_scroll->viewport()->width() - trackPad - trailingWidth();
+        const int availableWidth = m_scroll->viewport()->width() - trackPad - endPad;
         const double maximum = maximumPpd();
         const double minimum = qMin(maximum, qMax(1, availableWidth) / double(qMax(1, m_numDays - 1)));
         const double scale = qBound(minimum, value, maximum);
@@ -200,12 +185,6 @@ protected:
 
         if (m_dateMin.isValid() && m_numDays > 0)
             paintRuler(painter, exposed, colors, rulerTop);
-
-        if (m_unknownX >= 0) {
-            painter.setPen(colors.color(QPalette::PlaceholderText));
-            const QRect label(m_unknownX - unknownWidth / 2, rulerTop, unknownWidth, axisY);
-            painter.drawText(label, Qt::AlignCenter, QCoreApplication::translate("Darkeye", "日期未知"));
-        }
 
         if (rulerTop > 0 || m_firstTrackY > axisY) {
             painter.setPen(colors.color(QPalette::Mid));
@@ -272,11 +251,8 @@ protected:
         const double canvasX = event->position().x();
         const double viewportX = canvasX - m_scroll->horizontalScrollBar()->value();
         const double anchorDate = m_dateMin.toJulianDay() + (canvasX - trackPad) / m_ppd;
-        const bool unknownAnchor = m_unknownX >= 0 && canvasX >= m_unknownX - unknownWidth / 2;
-        const double unknownOffset = canvasX - m_unknownX;
         setPpd(m_ppd * qPow(1.2, angles.y() / 120.0));
-        const double newCanvasX = unknownAnchor ? m_unknownX + unknownOffset
-            : trackPad + (anchorDate - m_dateMin.toJulianDay()) * m_ppd;
+        const double newCanvasX = trackPad + (anchorDate - m_dateMin.toJulianDay()) * m_ppd;
         m_scroll->horizontalScrollBar()->setValue(
             qRound(newCanvasX - viewportX));
         event->accept();
@@ -503,7 +479,6 @@ private:
         m_stems.clear();
         m_axes.clear();
         const int endX = qRound(trackPad + qMax(0, m_numDays - 1) * m_ppd);
-        m_unknownX = m_hasUnknownDates ? endX + unknownGap + unknownWidth / 2 : -1;
         int trackY = m_firstTrackY;
         int bottom = axisY;
         for (const auto &track : m_tracks) {
@@ -511,37 +486,23 @@ private:
             bottom = layoutTrack(track, trackY);
             trackY = qMax(trackY + 44, bottom + 32);
         }
-        setMinimumWidth(qMax(200, endX + trailingWidth()));
+        setMinimumWidth(qMax(200, endX + endPad));
         setMinimumHeight(qMax(96, bottom + 22));
         if (axesChanged) axesChanged();
         update();
     }
 
-    static QDate releaseDate(const PersonWorkSummary &work)
-    {
-        return QDate::fromString(work.releaseDate.left(10), Qt::ISODate);
-    }
-
     double maximumPpd() const
     {
-        return qMin(maxPpd, (QWIDGETSIZE_MAX - trackPad - trailingWidth() - 1.0)
+        return qMin(maxPpd, (QWIDGETSIZE_MAX - trackPad - endPad - 1.0)
                                / qMax(1, m_numDays - 1));
-    }
-
-    int trailingWidth() const
-    {
-        return m_hasUnknownDates ? unknownGap + unknownWidth : endPad;
     }
 
     int layoutTrack(const QList<PersonWorkSummary> &works, int trackY)
     {
         QMap<QDate, QList<const PersonWorkSummary *>> dates;
-        QList<const PersonWorkSummary *> unknown;
-        for (const auto &work : works) {
-            const QDate date = releaseDate(work);
-            if (!date.isValid()) unknown.append(&work);
-            else dates[date].append(&work);
-        }
+        for (const auto &work : works)
+            dates[releaseDate(work)].append(&work);
         QList<int> laneEnds{-markerSize};
         int bottom = trackY;
         const auto placeGroup = [&](int x, const QList<const PersonWorkSummary *> &group, int lane) {
@@ -564,7 +525,6 @@ private:
             const int x = qRound(trackPad + m_dateMin.daysTo(it.key()) * m_ppd);
             placeGroup(x, it.value(), it.value().size() == 1 ? 0 : 1);
         }
-        if (!unknown.isEmpty()) placeGroup(m_unknownX, unknown, 1);
         return bottom;
     }
 
@@ -581,8 +541,6 @@ private:
     QDate m_firstRelease;
     QDate m_lastRelease;
     int m_numDays = 0;
-    int m_unknownX = -1;
-    bool m_hasUnknownDates = false;
     double m_ppd = defaultPpd;
     const Marker *m_previewMarker = nullptr;
     Qt::MouseButton m_panButton = Qt::NoButton;
@@ -605,20 +563,6 @@ void ActressWorkTimeline::lazyLoad()
     auto *page = new QVBoxLayout(this);
     page->setContentsMargins(0, 0, 0, 0);
     page->setSpacing(0);
-
-    m_tools = new QWidget(this);
-    auto *tools = new QHBoxLayout(m_tools);
-    tools->setContentsMargins(Spacing::Panel);
-    auto *unknownButton = new DesignButton(QCoreApplication::translate("Darkeye", "日期未知"), m_tools);
-    unknownButton->setObjectName(QStringLiteral("TimelineUnknownDates"));
-    tools->addWidget(unknownButton);
-    tools->addStretch();
-    page->addWidget(m_tools);
-    connect(unknownButton, &QPushButton::clicked, this, [this] {
-        m_fitPending = false;
-        m_scroll->verticalScrollBar()->setValue(0);
-        m_canvas->showUnknownDates();
-    });
 
     auto *root = new QHBoxLayout;
     root->setSpacing(0);
@@ -697,6 +641,11 @@ void ActressWorkTimeline::setWorks(const QList<PersonWorkSummary> &works)
 
 void ActressWorkTimeline::updateTracks(QList<QList<PersonWorkSummary>> tracks, const QString &emptyMessage)
 {
+    for (auto &track : tracks) {
+        track.removeIf([](const PersonWorkSummary &work) {
+            return !releaseDate(work).isValid();
+        });
+    }
     const bool empty = std::all_of(tracks.cbegin(), tracks.cend(), [](const auto &track) {
         return track.isEmpty();
     });
@@ -705,7 +654,6 @@ void ActressWorkTimeline::updateTracks(QList<QList<PersonWorkSummary>> tracks, c
     m_empty->setVisible(empty);
     m_scroll->setVisible(!empty);
     m_canvas->setTracks(std::move(tracks), !m_actressThumbnails.isEmpty());
-    m_tools->setVisible(m_canvas->hasDatedWorks() && m_canvas->hasUnknownDates());
     m_fitPending = !empty;
     scheduleFitWorks();
 }

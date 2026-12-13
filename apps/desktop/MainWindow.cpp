@@ -228,7 +228,9 @@ const WorkspacePreset workspacePresets[]{
      QT_TRANSLATE_NOOP("Darkeye", "恢复预设工作区布局 · 关系图工作区"),
      QT_TRANSLATE_NOOP("Darkeye", "关系图"),
      QStringLiteral("network"),
-     QStringLiteral(":/workspace/relationship-graph.json")},
+     QStringLiteral(":/workspace/relationship-graph.json"),
+     false,
+     false},
     {QStringLiteral("restore_data_management_workspace_preset"),
      QT_TRANSLATE_NOOP("Darkeye", "恢复预设工作区布局 · 数据管理工作区"),
      QT_TRANSLATE_NOOP("Darkeye", "数据管理"),
@@ -241,7 +243,7 @@ const WorkspacePreset workspacePresets[]{
      QT_TRANSLATE_NOOP("Darkeye", "统计"),
      QStringLiteral("chart_line"),
      QStringLiteral(":/workspace/statistics.json"),
-     true,
+     false,
      false},
 };
 

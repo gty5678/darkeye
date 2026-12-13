@@ -184,6 +184,17 @@ QString Paths::resourceRootDirectory() const
     return m_applicationDirectory;
 }
 
+QString Paths::bundledBrowserExtensionsDirectory() const
+{
+    if (m_applicationDirectory.endsWith(QStringLiteral(".app/Contents/MacOS"))) {
+        const QString sibling = QDir::cleanPath(
+            QDir(m_applicationDirectory).filePath(QStringLiteral("../../../extensions")));
+        if (QFileInfo(sibling).isDir())
+            return sibling;
+    }
+    return QDir(resourceRootDirectory()).filePath(QStringLiteral("extensions"));
+}
+
 QString Paths::configuredPath(const QString &key, const QString &defaultRelativePath) const
 {
     const QSettings store(settingsFile(), QSettings::IniFormat);

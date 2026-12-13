@@ -37,7 +37,7 @@ protected:
     void showEvent(QShowEvent *event) override;
 
 private:
-    enum Issue { Dates, Titles, Runtimes, Images, Duplicates, Tags, Unlinked, Broken, Conflicts, IssueCount };
+    enum Issue { Dates, Titles, Runtimes, Images, Duplicates, Tags, Unlinked, Broken, IssueCount };
     enum Target { None, Work, Actress, Actor, Tag };
     struct Entry {
         QString name;

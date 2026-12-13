@@ -1333,17 +1333,35 @@ void MainWindowSmokeTest::dataQualityScansActiveDatabase()
     QVERIFY(connection.open(paths.publicDatabase(), false, &error));
     QVERIFY(darkeye::SchemaManager::initializeEmptyDatabase(connection, darkeye::DatabaseKind::Public, &error));
     QSqlQuery sql(connection.database());
+    QVERIFY(sql.exec(QStringLiteral("INSERT INTO maker(jp_name) VALUES ('QualityFixtureMaker')")));
+    const auto makerId = sql.lastInsertId();
+    QVERIFY(sql.exec(QStringLiteral("INSERT INTO label(jp_name) VALUES ('QualityFixtureLabel')")));
+    const auto labelId = sql.lastInsertId();
+    QVERIFY(sql.exec(QStringLiteral("INSERT INTO series(jp_name) VALUES ('QualityFixtureSeries')")));
+    const auto seriesId = sql.lastInsertId();
     QVERIFY2(sql.exec(QStringLiteral(
-        "INSERT INTO work(work_id, serial_number, jp_title, release_date, runtime, image2_url, is_deleted) VALUES "
-        "(1,'COMPLETE-001','Title','2024-02-29',120,'cover.jpg',0), "
-        "(2,'MISSING-002',NULL,'2024-02-30',0,'missing.jpg',0), "
-        "(3,'TRASH-003',NULL,NULL,0,NULL,1)")), qPrintable(sql.lastError().text()));
+        "INSERT INTO work(work_id, serial_number, jp_title, release_date, runtime, image_url, image2_url, is_deleted) VALUES "
+        "(1,'COMPLETE-001','Title','2024-02-29',120,'cover.jpg','cover-directory.jpg',0), "
+        "(2,'MISSING-002',NULL,'2024-02-30',0,'https://example.test/cover.jpg','missing.jpg',0), "
+        "(3,'TRASH-003',NULL,NULL,0,NULL,NULL,1)")), qPrintable(sql.lastError().text()));
+    QVERIFY(sql.prepare(QStringLiteral(
+        "UPDATE work SET director='Director', jp_story='Story', maker_id=?, label_id=?, series_id=? WHERE work_id=1")));
+    sql.addBindValue(makerId);
+    sql.addBindValue(labelId);
+    sql.addBindValue(seriesId);
+    QVERIFY2(sql.exec(), qPrintable(sql.lastError().text()));
     QVERIFY(sql.exec(QStringLiteral("INSERT INTO work_fanart(work_id, position, local_file) VALUES (1,0,'first.jpg')")));
     QVERIFY(sql.exec(QStringLiteral("INSERT INTO tag(tag_name) VALUES('QualityFixtureUncategorized')")));
-    QVERIFY(sql.exec(QStringLiteral("INSERT INTO tag(tag_name, redirect_tag_id) VALUES('QualityFixtureAlias',last_insert_rowid())")));
+    QVERIFY(sql.exec(QStringLiteral("INSERT INTO work_tag_relation(work_id, tag_id) VALUES (1,last_insert_rowid())")));
+    QVERIFY(sql.exec(QStringLiteral(
+        "INSERT INTO tag(tag_name, redirect_tag_id) "
+        "SELECT 'QualityFixtureAlias', tag_id FROM tag WHERE tag_name='QualityFixtureUncategorized'")));
     QVERIFY(sql.exec(QStringLiteral("INSERT INTO actress(actress_id) VALUES(1),(2)")));
     QVERIFY(sql.exec(QStringLiteral("INSERT INTO actress_name(actress_id, jp) VALUES(1,'Same'),(2,'same')")));
     QVERIFY(sql.exec(QStringLiteral("INSERT INTO work_actress_relation(work_id, actress_id) VALUES(1,1),(3,2)")));
+    QVERIFY(sql.exec(QStringLiteral("INSERT INTO actor(actor_id) VALUES(1)")));
+    QVERIFY(sql.exec(QStringLiteral("INSERT INTO work_actor_relation(work_id, actor_id) VALUES(1,1)")));
+    QVERIFY(QDir(paths.workCoverDirectory()).mkdir(QStringLiteral("cover-directory.jpg")));
     QFile cover(QDir(paths.workCoverDirectory()).filePath(QStringLiteral("cover.jpg")));
     QVERIFY(cover.open(QIODevice::WriteOnly));
     cover.close();
@@ -1364,6 +1382,7 @@ void MainWindowSmokeTest::dataQualityScansActiveDatabase()
     QCOMPARE(metric(QStringLiteral("封面完整度")), QStringLiteral("50.0%"));
     QCOMPARE(metric(QStringLiteral("待确认实体")), QStringLiteral("2"));
     QCOMPARE(metric(QStringLiteral("多源数据冲突")), QStringLiteral("无法核验"));
+    QVERIFY(issues->findItems(QStringLiteral("作品发行日期冲突"), Qt::MatchStartsWith).isEmpty());
 
     const auto showIssue = [issues](const QString &title) {
         const auto matching = issues->findItems(title, Qt::MatchStartsWith);
@@ -1388,6 +1407,17 @@ void MainWindowSmokeTest::dataQualityScansActiveDatabase()
     QTRY_VERIFY(details->isVisible());
     widget.invalidate();
     QCOMPARE(details->rowCount(), 0);
+
+    QVERIFY(sql.exec(QStringLiteral("UPDATE work SET jp_title='   ', cn_title='Translated title' WHERE work_id=1")));
+    widget.invalidate();
+    QCOMPARE(metric(QStringLiteral("作品信息完整度")), QStringLiteral("0.0%"));
+    QCOMPARE(metric(QStringLiteral("封面完整度")), QStringLiteral("50.0%"));
+
+    QVERIFY(sql.exec(QStringLiteral("UPDATE work SET jp_title='Title' WHERE work_id=1")));
+    QVERIFY(cover.remove());
+    widget.invalidate();
+    QCOMPARE(metric(QStringLiteral("作品信息完整度")), QStringLiteral("0.0%"));
+    QCOMPARE(metric(QStringLiteral("封面完整度")), QStringLiteral("0.0%"));
 }
 
 void MainWindowSmokeTest::settingsDialogClosesWithoutTitleBar()

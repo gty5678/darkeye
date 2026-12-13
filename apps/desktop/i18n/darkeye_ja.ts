@@ -3684,6 +3684,18 @@
         <translation>情報サーバーの制御</translation>
     </message>
     <message>
+        <source>打开浏览器扩展文件夹</source>
+        <translation>ブラウザー拡張機能のフォルダーを開く</translation>
+    </message>
+    <message>
+        <source>无法打开文件夹</source>
+        <translation>フォルダーを開けません</translation>
+    </message>
+    <message>
+        <source>无法打开浏览器扩展文件夹：%1</source>
+        <translation>ブラウザー拡張機能のフォルダーを開けません：%1</translation>
+    </message>
+    <message>
         <source>状态：未检测</source>
         <translation>状態：未確認</translation>
     </message>

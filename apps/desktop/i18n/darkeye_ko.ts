@@ -3684,6 +3684,18 @@
         <translation>정보 서버 제어</translation>
     </message>
     <message>
+        <source>打开浏览器扩展文件夹</source>
+        <translation>브라우저 확장 프로그램 폴더 열기</translation>
+    </message>
+    <message>
+        <source>无法打开文件夹</source>
+        <translation>폴더를 열 수 없음</translation>
+    </message>
+    <message>
+        <source>无法打开浏览器扩展文件夹：%1</source>
+        <translation>브라우저 확장 프로그램 폴더를 열 수 없습니다: %1</translation>
+    </message>
+    <message>
         <source>状态：未检测</source>
         <translation>상태: 확인하지 않음</translation>
     </message>

@@ -31,6 +31,7 @@ public:
     [[nodiscard]] QString documentationDirectory() const;
     /// 随程序分发的只读知识库，仅用于首次初始化。
     [[nodiscard]] QString bundledWikiDirectory() const;
+    [[nodiscard]] QString bundledBrowserExtensionsDirectory() const;
     /// 返回固定配置文件及各类 JSON、日志文件路径。
     [[nodiscard]] QString settingsFile() const;
     [[nodiscard]] QString publicDatabase() const;

@@ -2,6 +2,7 @@
 #include "utils/Documentation.h"
 #include "ui/pages/NfoImport.h"
 #include "ui/pages/NfoExport.h"
+#include "settings/Paths.h"
 
 #include "darkeye_ui/components/AnimatedIndicators.h"
 #include "darkeye_ui/components/ColorPicker.h"
@@ -1377,6 +1378,18 @@ void CrawlerSettingsPage::lazyLoad()
         return label;
     };
     layout->addWidget(wrappingLabel(QCoreApplication::translate("Darkeye", "<h3>外部信息服务</h3>")));
+    auto *openExtensions = new DesignButton(
+        QCoreApplication::translate("Darkeye", "打开浏览器扩展文件夹"), this);
+    layout->addWidget(openExtensions, 0, Qt::AlignLeft);
+    connect(openExtensions, &QPushButton::clicked, this, [this] {
+        const QString directory = settings::Paths().bundledBrowserExtensionsDirectory();
+        if (QFileInfo(directory).isDir() && QDesktopServices::openUrl(QUrl::fromLocalFile(directory)))
+            return;
+        QMessageBox::warning(operationDialogParent(this),
+            QCoreApplication::translate("Darkeye", "无法打开文件夹"),
+            QCoreApplication::translate("Darkeye", "无法打开浏览器扩展文件夹：%1")
+                .arg(QDir::toNativeSeparators(directory)));
+    });
     auto *form = new QFormLayout;
     form->setRowWrapPolicy(QFormLayout::WrapLongRows);
     form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
@@ -2322,7 +2335,8 @@ SettingsDialog::SettingsDialog(ThemeService &themeService, const QActionGroup &s
           QCoreApplication::translate("Darkeye", "从文件夹导入 MDCZ NFO"),
           QCoreApplication::translate("Darkeye", "从 MDCZ NFO 导入作品")}},
         {QCoreApplication::translate("Darkeye", "外部信息服务"), crawlerPage,
-         {QCoreApplication::translate("Darkeye", "作品 API 前缀"),
+         {QCoreApplication::translate("Darkeye", "打开浏览器扩展文件夹"),
+          QCoreApplication::translate("Darkeye", "作品 API 前缀"),
           QCoreApplication::translate("Darkeye", "女优 API 前缀"),
           QCoreApplication::translate("Darkeye", "图片下载 API"),
           QCoreApplication::translate("Darkeye", "热门女优 API"),

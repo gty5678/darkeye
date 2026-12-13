@@ -3684,6 +3684,18 @@
         <translation>資訊伺服器控制</translation>
     </message>
     <message>
+        <source>打开浏览器扩展文件夹</source>
+        <translation>開啟瀏覽器擴充功能資料夾</translation>
+    </message>
+    <message>
+        <source>无法打开文件夹</source>
+        <translation>無法開啟資料夾</translation>
+    </message>
+    <message>
+        <source>无法打开浏览器扩展文件夹：%1</source>
+        <translation>無法開啟瀏覽器擴充功能資料夾：%1</translation>
+    </message>
+    <message>
         <source>状态：未检测</source>
         <translation>狀態：未檢測</translation>
     </message>

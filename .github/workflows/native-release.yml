@@ -31,7 +31,7 @@ jobs:
             # aqtinstall 3.3.0 cannot resolve the Qt 6.11+ Windows repository layout.
             aqt_source: git+https://github.com/miurahr/aqtinstall.git@8c3695d4a4e1ceabf6a74dc6c79681656dc6b74b
             preset: windows-msvc-release
-          - runner: macos-15
+          - runner: macos-26
             platform: macos-arm64
             qt_arch: clang_64
             preset: macos-arm64-release
@@ -52,6 +52,8 @@ jobs:
           python -m pip install cmake==3.30.5 ninja==1.11.1.4
           cmake --version
           ninja --version
+          xcodebuild -version
+          xcrun --sdk macosx --show-sdk-version
           xcrun --find clang++
       - name: Install Windows packaging tools
         if: runner.os == 'Windows'

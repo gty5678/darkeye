@@ -43,6 +43,8 @@ void AppPathsTest::usesPortableLayoutByDefault()
     QVERIFY(root.isValid());
     const QString applicationDirectory = root.filePath(QStringLiteral("Darkeye"));
     const darkeye::settings::Paths paths(applicationDirectory, QDir(applicationDirectory).filePath(QStringLiteral("data")));
+    QCOMPARE(paths.bundledBrowserExtensionsDirectory(),
+             QDir(applicationDirectory).filePath(QStringLiteral("extensions")));
     QCOMPARE(QDir::fromNativeSeparators(paths.dataDirectory()),
              QDir(applicationDirectory).filePath(QStringLiteral("data")));
     QCOMPARE(QDir::fromNativeSeparators(paths.publicDatabase()),
@@ -106,6 +108,10 @@ void AppPathsTest::resolvesBundleAndUnixResources()
     QCOMPARE(macPaths.dataDirectory(), root.filePath(QStringLiteral("Portable/data")));
     QCOMPARE(macPaths.configDirectory(), resources + QStringLiteral("/config"));
     QCOMPARE(macPaths.bundledWikiDirectory(), resources + QStringLiteral("/avwiki"));
+    QCOMPARE(macPaths.bundledBrowserExtensionsDirectory(), resources + QStringLiteral("/extensions"));
+    const QString siblingExtensions = root.filePath(QStringLiteral("Portable/extensions"));
+    QVERIFY(QDir().mkpath(siblingExtensions));
+    QCOMPARE(macPaths.bundledBrowserExtensionsDirectory(), siblingExtensions);
     // Pass a profile to avoid the test runner's environment data override.
     const QString profile = root.filePath(QStringLiteral("profile"));
     const darkeye::settings::Paths writableMac(mac, profile);

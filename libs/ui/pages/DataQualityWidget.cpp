@@ -43,7 +43,6 @@ const auto issueLabels = std::to_array({
     QT_TRANSLATE_NOOP("Darkeye", "未归类标签"),
     QT_TRANSLATE_NOOP("Darkeye", "未关联作品的人物"),
     QT_TRANSLATE_NOOP("Darkeye", "失效关联"),
-    QT_TRANSLATE_NOOP("Darkeye", "作品发行日期冲突"),
 });
 
 QString rate(qint64 complete, qint64 total)
@@ -103,7 +102,7 @@ void DataQualityWidget::lazyLoad()
         m_metrics[index] = value;
     };
     addMetric(0, label(QT_TRANSLATE_NOOP("Darkeye", "作品信息完整度")),
-              label(QT_TRANSLATE_NOOP("Darkeye", "有标题、有效发行日期和正数时长的在库作品占比")));
+              label(QT_TRANSLATE_NOOP("Darkeye", "本地封面、女优、男优、导演、发行日期、时长、标签、日文标题、日文简介、片商、厂牌、系列和剧照均齐全的在库作品占比")));
     addMetric(1, label(QT_TRANSLATE_NOOP("Darkeye", "封面完整度")),
               label(QT_TRANSLATE_NOOP("Darkeye", "有本地封面文件的在库作品占比")));
     addMetric(2, label(QT_TRANSLATE_NOOP("Darkeye", "待确认实体")),
@@ -216,9 +215,24 @@ void DataQualityWidget::scan()
     };
 
     read(QStringLiteral(
-        "SELECT work_id, serial_number, release_date, runtime, "
-        "image_url, image2_url, cn_title, jp_title, zh_tw_title, ko_title "
-        "FROM work WHERE COALESCE(is_deleted, 0)=0 ORDER BY serial_number"),
+        "WITH actress_credits AS ("
+        "SELECT DISTINCT r.work_id FROM work_actress_relation r JOIN actress USING (actress_id)), "
+        "actor_credits AS ("
+        "SELECT DISTINCT r.work_id FROM work_actor_relation r JOIN actor USING (actor_id)) "
+        "SELECT w.work_id, w.serial_number, w.release_date, w.runtime, "
+        "w.image_url, w.image2_url, w.cn_title, w.jp_title, w.zh_tw_title, w.ko_title, "
+        "w.director, w.jp_story, "
+        "m.maker_id IS NOT NULL AND l.label_id IS NOT NULL AND s.series_id IS NOT NULL AS has_studio_info, "
+        "ac.work_id IS NOT NULL AND oc.work_id IS NOT NULL AS has_cast, "
+        "EXISTS (SELECT 1 FROM work_tag_relation r JOIN tag USING (tag_id) WHERE r.work_id=w.work_id) AS has_tag, "
+        "EXISTS (SELECT 1 FROM work_fanart f WHERE f.work_id=w.work_id) AS has_fanart "
+        "FROM work w "
+        "LEFT JOIN maker m ON m.maker_id=w.maker_id "
+        "LEFT JOIN label l ON l.label_id=w.label_id "
+        "LEFT JOIN series s ON s.series_id=w.series_id "
+        "LEFT JOIN actress_credits ac ON ac.work_id=w.work_id "
+        "LEFT JOIN actor_credits oc ON oc.work_id=w.work_id "
+        "WHERE COALESCE(w.is_deleted, 0)=0 ORDER BY w.serial_number"),
         [&](const QSqlQuery &q) {
             const auto id = q.value(0).toLongLong();
             const auto name = q.value(1).toString();
@@ -229,8 +243,20 @@ void DataQualityWidget::scan()
             bool hasTitle = false;
             for (int column = 6; column <= 9; ++column)
                 hasTitle |= !q.value(column).toString().trimmed().isEmpty();
+            const auto hasLocalCover = [this](const QString &storedPath) {
+                const QFileInfo file(utils::preferredCoverPath(m_coverDirectory, storedPath, {}));
+                return file.isNativePath() && file.isFile();
+            };
+            const bool hasCover = hasLocalCover(q.value(5).toString()) || hasLocalCover(q.value(4).toString());
+            const bool hasJapaneseTitle = !q.value(7).toString().trimmed().isEmpty();
+            const bool hasDirector = !q.value(10).toString().trimmed().isEmpty();
+            const bool hasJapaneseStory = !q.value(11).toString().trimmed().isEmpty();
             ++total;
-            complete += validDate && hasRuntime && hasTitle;
+            complete += hasCover && validDate && hasRuntime && hasJapaneseTitle && hasDirector && hasJapaneseStory
+                && q.value(QStringLiteral("has_studio_info")).toBool()
+                && q.value(QStringLiteral("has_cast")).toBool()
+                && q.value(QStringLiteral("has_tag")).toBool()
+                && q.value(QStringLiteral("has_fanart")).toBool();
             if (!validDate)
                 m_entries[Dates].append({name, date.isEmpty() ? label(QT_TRANSLATE_NOOP("Darkeye", "未填写发行日期")) : date,
                                          Work, id, QStringLiteral("WorkReleaseDateInput")});
@@ -240,8 +266,7 @@ void DataQualityWidget::scan()
             if (!hasRuntime)
                 m_entries[Runtimes].append({name, label(QT_TRANSLATE_NOOP("Darkeye", "时长未填写或无效")),
                                             Work, id, QStringLiteral("WorkRuntimeInput")});
-            const auto cover = utils::preferredCoverPath(m_coverDirectory, q.value(4).toString(), q.value(5).toString());
-            if (QFileInfo(cover).isFile())
+            if (hasCover)
                 ++withCover;
             else
                 m_entries[Images].append({name, label(QT_TRANSLATE_NOOP("Darkeye", "缺少本地封面")), Work, id,
@@ -331,8 +356,7 @@ void DataQualityWidget::scan()
     }
     m_metrics[3]->setText(label(QT_TRANSLATE_NOOP("Darkeye", "无法核验")));
     for (int i = 0; i < IssueCount; ++i) {
-        const auto count = m_error.isEmpty() && i != Conflicts ? QLocale().toString(m_entries[i].size())
-                                                            : QStringLiteral("—");
+        const auto count = m_error.isEmpty() ? QLocale().toString(m_entries[i].size()) : QStringLiteral("—");
         m_issues->item(i)->setText(QStringLiteral("%1   %2").arg(label(issueLabels[i]), count));
     }
     if (m_issues->currentRow() < 0)
@@ -360,12 +384,7 @@ void DataQualityWidget::showIssue()
     if (!m_error.isEmpty())
         m_status->setText(label(QT_TRANSLATE_NOOP("Darkeye", "读取数据质量指标失败：%1")).arg(m_error));
     else if (entries.isEmpty()) {
-        const bool unavailable = category == Conflicts;
-        m_emptyState->setTitle(unavailable ? label(QT_TRANSLATE_NOOP("Darkeye", "无法核验"))
-                                           : label(QT_TRANSLATE_NOOP("Darkeye", "未发现此类问题")));
-        m_emptyState->setDescription(unavailable
-            ? label(QT_TRANSLATE_NOOP("Darkeye", "数据库缺少按来源保存的字段值，无法核验"))
-            : QString());
+        m_emptyState->setTitle(label(QT_TRANSLATE_NOOP("Darkeye", "未发现此类问题")));
         m_results->setCurrentWidget(m_emptyState);
     } else if (category == Duplicates)
         m_status->setText(label(QT_TRANSLATE_NOOP("Darkeye", "请核对同名人物及其别名。")));

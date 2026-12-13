@@ -30,7 +30,7 @@
         
       
       
-      <link rel="icon" href="../assets/images/favicon.png">
+      <link rel="icon" href="../resources/favicon.png">
       <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.1">
     
     
@@ -86,7 +86,7 @@
     <div data-md-component="skip">
       
         
-        <a href="#_1" class="md-skip">
+        <a href="#_2" class="md-skip">
           跳转至
         </a>
       
@@ -102,8 +102,7 @@
   <nav class="md-header__inner md-grid" aria-label="页眉">
     <a href=".." title="DarkEye" class="md-header__button md-logo" aria-label="DarkEye" data-md-component="logo">
       
-  
-  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+  <img src="../resources/logo-light.svg" alt="logo">
 
     </a>
     <label class="md-header__button md-icon" for="__drawer">
@@ -331,108 +330,13 @@
   
   
     <li class="md-tabs__item">
-      <a href="../settings/" class="md-tabs__link">
-        
-  
-  
-    
-  
-  软件设置
-
-      </a>
-    </li>
-  
-
-      
-        
-  
-  
-  
-  
-    <li class="md-tabs__item">
       <a href="../development/" class="md-tabs__link">
         
   
   
     
   
-  开发准备
-
-      </a>
-    </li>
-  
-
-      
-        
-  
-  
-  
-  
-    <li class="md-tabs__item">
-      <a href="../cross-platform-packaging/" class="md-tabs__link">
-        
-  
-  
-    
-  
-  双平台编译与打包
-
-      </a>
-    </li>
-  
-
-      
-        
-  
-  
-  
-  
-    <li class="md-tabs__item">
-      <a href="../windows-packaging/" class="md-tabs__link">
-        
-  
-  
-    
-  
-  Windows 编译与打包
-
-      </a>
-    </li>
-  
-
-      
-        
-  
-  
-  
-  
-    <li class="md-tabs__item">
-      <a href="../macos-packaging/" class="md-tabs__link">
-        
-  
-  
-    
-  
-  macOS 编译与打包
-
-      </a>
-    </li>
-  
-
-      
-        
-  
-  
-  
-  
-    <li class="md-tabs__item">
-      <a href="../security/" class="md-tabs__link">
-        
-  
-  
-    
-  
-  数据安全说明
+  开发、构建与发布
 
       </a>
     </li>
@@ -520,8 +424,7 @@
   <label class="md-nav__title" for="__drawer">
     <a href=".." title="DarkEye" class="md-nav__button md-logo" aria-label="DarkEye" data-md-component="logo">
       
-  
-  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+  <img src="../resources/logo-light.svg" alt="logo">
 
     </a>
     DarkEye
@@ -617,17 +520,6 @@
       目录
     </label>
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
-      
-        <li class="md-nav__item">
-  <a href="#_1" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        下载软件
-      
-    </span>
-  </a>
-  
-</li>
       
         <li class="md-nav__item">
   <a href="#_2" class="md-nav__link">
@@ -813,6 +705,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#nfo" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        导出作品 NFO
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#_8" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -946,34 +849,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#_16" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        数据备份
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="数据备份">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#webdav-windows" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        WebDAV 云备份
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#workspace" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -986,13 +861,30 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#_17" class="md-nav__link">
+  <a href="#_1" class="md-nav__link">
     <span class="md-ellipsis">
       
         浏览、整理和统计
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="浏览、整理和统计">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#dvd" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        DVD 键盘浏览
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
         
@@ -1070,33 +962,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../settings/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    软件设置
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-    
-      
-      
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../development/" class="md-nav__link">
         
   
@@ -1104,115 +969,7 @@
   <span class="md-ellipsis">
     
   
-    开发准备
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-    
-      
-      
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../cross-platform-packaging/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    双平台编译与打包
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-    
-      
-      
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../windows-packaging/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Windows 编译与打包
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-    
-      
-      
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../macos-packaging/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    macOS 编译与打包
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-    
-      
-      
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../security/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    数据安全说明
+    开发、构建与发布
   
 
     
@@ -1331,17 +1088,6 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#_1" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        下载软件
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#_2" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1525,6 +1271,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#nfo" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        导出作品 NFO
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#_8" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1658,34 +1415,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#_16" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        数据备份
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="数据备份">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#webdav-windows" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        WebDAV 云备份
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#workspace" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1698,13 +1427,30 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#_17" class="md-nav__link">
+  <a href="#_1" class="md-nav__link">
     <span class="md-ellipsis">
       
         浏览、整理和统计
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="浏览、整理和统计">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#dvd" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        DVD 键盘浏览
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
         
@@ -1732,15 +1478,12 @@
 
   <h1>入门指南</h1>
 
-<h2 id="_1">下载软件<a class="headerlink" href="#_1" title="Permanent link">&para;</a></h2>
-<p><img alt="下载软件" src="../resources/%E4%B8%8B%E8%BD%BD%E8%BD%AF%E4%BB%B6.JPG" /></p>
-<p>请从 <a href="https://github.com/gty5678/darkeye/releases">Releases</a> 下载。安装及便携版说明见 <a href="../windows-packaging/">Windows</a> 和 <a href="../macos-packaging/">macOS</a>。</p>
 <h2 id="_2">安装桥接器与浏览器插件<a class="headerlink" href="#_2" title="Permanent link">&para;</a></h2>
 <h3 id="_3">启动桥接器<a class="headerlink" href="#_3" title="Permanent link">&para;</a></h3>
 <p><img alt="" src="../resources/mosic.jpg" /></p>
-<p>上面指定好下载的桥接器，然后点击自启就可以了。</p>
+<p>上面指定好下载的桥接器，然后点击自启就可以了。现在默认是不需要修改的，自带了。</p>
 <p>这里以「本地加载已解压扩展」为主，不需要商店账号。三种浏览器可以同时安装，但<strong>建议只启用一种进行自动采集</strong>，避免重复打开页面。</p>
-<p>安装包附带已解压的扩展。Windows 上的 <code>extensions</code> 与 <code>Darkeye.exe</code> 同目录；macOS 上在 Finder 中右键单击 <code>Darkeye.app</code>，选择「显示包内容」，打开 <code>Contents/MacOS/extensions</code>。</p>
+<p>安装包附带已解压的扩展。Windows 上的 <code>extensions</code> 与 <code>Darkeye.exe</code> 同级。macOS 上，打开 DMG 或解压便携 ZIP 后，<code>extensions</code> 与 <code>Darkeye.app</code> 同级。如果使用 DMG，请先将 <code>extensions</code> 拷贝到本机再加载，弹出 DMG 后浏览器仍可访问扩展。</p>
 <h3 id="firefox">Firefox 插件<a class="headerlink" href="#firefox" title="Permanent link">&para;</a></h3>
 <ol>
 <li>打开 Firefox，地址栏输入：<code>about:debugging#/runtime/this-firefox</code></li>
@@ -1881,13 +1624,42 @@ Firefox 插件已加载（上一节的步骤）
 <p>这样子就可以导入进来。</p>
 <p>在「设置 → NFO」中选择 Jvedio 导入入口。见下方<a href="#jvedio">导入 Jvedio NFO</a>。</p>
 <h4 id="jvedio">导入 Jvedio NFO<a class="headerlink" href="#jvedio" title="Permanent link">&para;</a></h4>
-<p>准备好 Jvedio 或 Kodi 格式的 <code>.nfo</code> 文件，在设置中搜索「Jvedio NFO」。可以导入单个文件、递归导入选定文件夹，或扫描「视频」里已配置的路径。导入时会跳过已收录的番号。</p>
+<p>准备好 Jvedio 或 Kodi 格式的 <code>.nfo</code> 文件，在设置中搜索「Jvedio NFO」。可以导入单个文件、递归导入选定文件夹，或扫描「视频」里已配置的路径。Jvedio、Kodi 和 MDCZ 的单文件及批量入口均可选择导入模式。</p>
+<table>
+<thead>
+<tr>
+<th>模式</th>
+<th>处理方式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>仅新增</td>
+<td>添加库中尚未收录的作品。</td>
+</tr>
+<tr>
+<td>补充缺失</td>
+<td>新增作品，并为已收录作品补齐空白字段和空的关联列表。</td>
+</tr>
+<tr>
+<td>合并数据</td>
+<td>使用 NFO 提供的非空标题、剧情、导演、发行日期、备注、时长、厂商、发行商和系列，并追加新的演职员、标签和剧照。已有封面会保留。</td>
+</tr>
+<tr>
+<td>预览差异</td>
+<td>查看本地值与 NFO 值。此模式只读。</td>
+</tr>
+</tbody>
+</table>
+<p>预检会汇总新增、已存在、冲突和无效文件。点选一条记录可查看文件路径、字段差异及预计操作。有多份 NFO 使用同一番号时，该番号的文件会列为冲突并跳过。确认导入后才写入数据库。</p>
 <h3 id="database-import">方式五：从其他软件的数据库导入<a class="headerlink" href="#database-import" title="Permanent link">&para;</a></h3>
 <p>如需直接从其他开源软件的数据库导入，可在 <a href="https://github.com/gty5678/darkeye/issues">GitHub Issues</a> 提出需求。</p>
+<h2 id="nfo">导出作品 NFO<a class="headerlink" href="#nfo" title="Permanent link">&para;</a></h2>
+<p>打开「设置 → NFO → 选择作品导出 NFO」，选择 Kodi、Jellyfin / Emby、Jvedio 或 MDCZ。可以按番号或标题搜索，逐部勾选，也可以点击「勾选当前结果」。更换搜索词后会保留之前的勾选。</p>
+<p>确认后选择输出文件夹，每部作品会生成一个 <code>番号.nfo</code>。已有同名文件会跳过。给媒体库使用时，将 NFO 放入对应影片目录，并按播放器的命名规则命名。NFO 中的图片字段保存地址；跨设备使用本地图片时，需要让媒体服务器也能访问这些路径。</p>
 <h2 id="_8">作品信息不完整？<a class="headerlink" href="#_8" title="Permanent link">&para;</a></h2>
 <p>比如没有封面的，没有标题的，还有fc2那种啥都没有的，因为爬虫的网站没有对应的信息。此时可以右键点击进入编辑区</p>
-<p><img alt="" src="../resources/%E4%BD%9C%E5%93%81%E4%BF%A1%E6%81%AF%E4%B8%8D%E5%AE%8C%E6%95%B4.JPG" /></p>
-<p>点击下面的四个链接看看有没有信息，如果没有就代表爬虫无这部作品的信息源，如果有代表爬虫有问题或者是网络问题，此时可以在左边的爬虫区补数据。</p>
+<p>点击下面的四个链接看看有没有信息，如果没有就代表爬虫无这部作品的信息源，如果有代表爬虫有问题或者是网络问题，此时可以在左边的爬虫区补数据。这种是单补一部作品数据的，并且会写回信息页。</p>
 <p><img alt="" src="../resources/%E5%A4%96%E9%83%A8%E9%93%BE%E6%8E%A5%E5%8C%BA.JPG" /></p>
 <h2 id="_9">如何补充快速缺失的信息？<a class="headerlink" href="#_9" title="Permanent link">&para;</a></h2>
 <p>这里缺失的信息是目标网站有的，但是因为网络问题没有爬到，然后可以补充，网站上没有的东西只能手动修改。</p>
@@ -2046,11 +1818,6 @@ https://huggingface.co/SakuraLLM/Sakura-14B-Qwen3-v1.5-GGUF</p>
 <p><img alt="" src="../resources/LLM%E8%AE%BE%E7%BD%AE.jpg" /></p>
 <p>其中本地运行时没密码，随便输入一个，然后测试一下翻译的好坏。</p>
 <p>按 Ctrl/Cmd+P，搜索「翻译」，选择「补译缺失的中文标题 / 简介」或「覆盖已有中文标题 / 简介」。</p>
-<h2 id="_16">数据备份<a class="headerlink" href="#_16" title="Permanent link">&para;</a></h2>
-<p>备份、恢复、迁移及 WebDAV 操作见<a href="../security/#backup-restore">备份与恢复</a>。</p>
-<p><a id="webdav-云备份windows"></a></p>
-<h3 id="webdav-windows">WebDAV 云备份<a class="headerlink" href="#webdav-windows" title="Permanent link">&para;</a></h3>
-<p><a href="../security/#webdav-backup">配置和恢复步骤</a>。</p>
 <h2 id="workspace">工作区<a class="headerlink" href="#workspace" title="Permanent link">&para;</a></h2>
 <p>在 Windows 用 Ctrl，在 macOS 用 Cmd。按 Ctrl/Cmd+O 搜索，按 Ctrl/Cmd+P 打开命令面板，按 <code>Ctrl+,</code> 或 <code>Cmd+,</code> 打开设置。快捷键可在「设置 → 快捷键」修改。</p>
 <ul>
@@ -2066,27 +1833,73 @@ https://huggingface.co/SakuraLLM/Sakura-14B-Qwen3-v1.5-GGUF</p>
 <li>拖动标签到内容区边缘分屏，拖到另一个标签组中合并；右键标签提供批量关闭及移动操作。</li>
 <li>按 <code>X</code> 或 Ctrl/Cmd+W 关闭当前标签。在文本输入框内，<code>X</code> 用于输入文字。</li>
 <li>浏览工作区时，默认用 <code>gt</code> / <code>gT</code> 循环切换当前窗格内的下一个 / 上一个标签页，用 <code>gw</code> / <code>gW</code> 按布局顺序循环切换窗格。<code>gb</code> 返回上一个激活的标签页，也可以跨窗格切换。先按 <code>g</code>，再在 1.5 秒内按第二键。输入框和编辑器内可照常输入这些字母。可在「设置 → 快捷键」修改这些键位或恢复默认键位。</li>
-<li>在 DVD 浏览、平铺浏览、男演员和女演员页面，按 <code>j</code> 向下、<code>k</code> 向上，长按可连续滚动。DVD 架沿鼠标滚轮的方向翻动。可在「设置 → 快捷键」修改这两个键位。</li>
+<li>在 DVD 浏览、平铺浏览、男演员和女演员页面，按 <code>j</code> 向下、<code>k</code> 向上，长按可连续滚动。可用鼠标滚轮或中键拖动横移 DVD 架，此时已取出的 DVD 会自动收回。右键拖动可以转动镜头。可在「设置 → 快捷键」修改这两个键位。</li>
+<li>筛选、排序或收藏变化时，附近的 DVD 会平滑移到新位置，数量变化较大时书架画面会交叉淡入淡出。如果选中的 DVD 仍在结果里，它会留在原来的展示位置。</li>
 <li>启动时从配置目录的 <code>workspace-v2.json</code> 恢复布局、标签顺序和活动页。如果文件缺失或格式不受支持，就打开默认工作区。退出时保存当前布局。关闭最后一个标签后，空工作区会提示两个快捷键。</li>
-<li>标签管理、片商管理、厂牌管理、系列管理、资料汇总、个人记录、批量移入回收站和回收站均可通过 Ctrl/Cmd+P 打开。</li>
+<li>标签管理、片商管理、厂牌管理、系列管理、资料汇总、数据质量中心、个人记录、批量移入回收站和回收站均可通过 Ctrl/Cmd+P 打开。</li>
 <li>标签切换与拖动保留页面的筛选和滚动状态。</li>
 <li>在导航栏或命令面板打开「动态关系图」。关系图随活动页面和筛选更新。在平铺浏览中清空作品筛选即可查看全部作品及其关联节点。</li>
 <li>在 Ctrl/Cmd+P 中打开「作品时间轴」，可拖动标签分屏。焦点切到女演员详情或编辑页时，时间轴显示该演员参与的作品。焦点切到平铺浏览或 DVD 浏览时，时间轴随筛选显示完整结果。操作时间轴时会保留最近关联的页面，点击作品标记可在 DVD 浏览打开作品。</li>
+<li>联动结果更新时，时间轴会自动缩放到当前作品的发行日期范围。混有未知日期的作品时，可用「日期未知」直接跳到这些标记。滚轮以指针为中心缩放，触控板双指滑动、按住左键拖动空白处或中键拖动可平移。</li>
 <li>「女演员详情（跟随切换）」复用同一个详情标签。「女演员详情（独立页）」可把指定演员单独打开。</li>
 <li>人物和作品编辑页关闭时支持保存、放弃和取消；应用退出也会先执行关闭检查。</li>
 </ul>
-<h3 id="_17">浏览、整理和统计<a class="headerlink" href="#_17" title="Permanent link">&para;</a></h3>
+<h3 id="_1">浏览、整理和统计<a class="headerlink" href="#_1" title="Permanent link">&para;</a></h3>
 <p><img alt="收藏" src="../resources/dvd.jpg" /></p>
 <p><img alt="展开" src="../resources/dvd2.jpg" /></p>
 <p><img alt="多作品" src="../resources/mutiwork.jpg" /></p>
-<p><img alt="图表" src="../resources/chart.jpg" /></p>
 <ul>
 <li>在「作品展厅」点击刷新更换展示作品，点击封面可在「DVD 浏览」中打开对应作品。在平铺浏览或 DVD 浏览中使用「作品过滤器」调整筛选和排序。</li>
-<li>从命令面板打开「作品标签管理」「片商管理」或「厂牌管理」维护元数据。打开「资料汇总」查看、搜索和导出作品及人物的 CSV。作品可经「批量移入回收站」移除，再在「回收站」恢复或彻底删除。</li>
+<li>从命令面板打开「作品标签管理」「片商管理」或「厂牌管理」维护元数据。「数据质量中心」汇总在库作品完整度、缺失文件、疑似重复人物、未归类标签及关联问题。选择问题后可打开对应的作品、人物或标签编辑器。</li>
+<li>打开「资料汇总」查看、搜索和导出作品及人物的 CSV。「数据质量中心」提供「采集任务」「批量移入回收站」和「回收站」入口。</li>
 <li>「统计」「库藏概览」「最喜欢的女优」和「个人记录热力图」可各自打开并停靠。「动态关系图」可点击节点跳转。「暗黑界知识库」可浏览和编辑本地 Markdown 文档。</li>
 </ul>
-<p>其他默认快捷键：<code>W</code> 添加作品，<code>C</code> 局部截图，<code>Shift+C</code> 截取主窗口，<code>M</code>、<code>A</code>、<code>L</code> 分别添加自慰、晨勃和性生活记录，<code>H</code> 打开在线帮助。</p>
+<p>其他默认快捷键：<code>W</code> 添加作品，<code>M</code>、<code>A</code>、<code>L</code> 分别添加自慰、晨勃和性生活记录，<code>H</code> 打开在线帮助。</p>
+<p>在女演员或男演员列表按 <code>C</code>，可保存已加载的人物卡片截图。截图不含筛选栏。在女演员详情页按 <code>C</code> 可保存详情卡片截图。</p>
 <p>点击导航栏的「在线帮助」会在浏览器打开使用手册。也可以在命令面板选择「在线帮助」或「离线帮助」，离线帮助会在应用内打开随软件打包的文档。</p>
+<h4 id="dvd">DVD 键盘浏览<a class="headerlink" href="#dvd" title="Permanent link">&para;</a></h4>
+<table>
+<thead>
+<tr>
+<th>按键</th>
+<th>书脊浏览</th>
+<th>DVD 展示</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>← / →</td>
+<td>移动一张书脊</td>
+<td>查看上一张 / 下一张</td>
+</tr>
+<tr>
+<td>↑ / ↓</td>
+<td>—</td>
+<td>回到上一个 / 前往下一个已打开的作品（盒子打开时）</td>
+</tr>
+<tr>
+<td>PageUp / PageDown</td>
+<td>移动一屏</td>
+<td>向前 / 向后跳过一组</td>
+</tr>
+<tr>
+<td>Enter</td>
+<td>抽取当前目标</td>
+<td>打开或关闭盒子</td>
+</tr>
+<tr>
+<td>Esc</td>
+<td>取消书脊选中提示</td>
+<td>将 DVD 放回书架</td>
+</tr>
+<tr>
+<td>Home / End</td>
+<td>定位到第一张 / 最后一张书脊</td>
+<td>展示第一张 / 最后一张 DVD</td>
+</tr>
+</tbody>
+</table>
+<p>在 DVD 场景获得键盘焦点后即可使用这些按键。用键盘移动书架时，目标书脊会略微前移。Enter 抽取书架定位处的 DVD。展示时可以连续切换，每张新 DVD 都以合盖状态显示。每组的步长与书架的一屏宽度对应。</p>
 
 
 

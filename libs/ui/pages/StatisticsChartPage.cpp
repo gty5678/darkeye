@@ -249,8 +249,9 @@ public:
         showChart(Type::Line);
     }
 
-    void setupBirthplaceSidebar(QWidget *sidebar)
+    void setupBirthplaceSidebar(QWidget *sidebar, std::function<void()> prefectureChanged)
     {
+        m_prefectureChanged = std::move(prefectureChanged);
         auto *layout = new QVBoxLayout(sidebar);
         layout->setContentsMargins(12, 12, 12, 12);
         layout->setSpacing(8);
@@ -303,6 +304,14 @@ public:
         connect(openShortcut, &QShortcut::activated, this, [this, openPerson] {
             openPerson(m_people->currentItem());
         });
+    }
+
+    [[nodiscard]] QSet<qint64> selectedActressIds() const
+    {
+        if (m_selectedPrefecture < 0)
+            return {};
+        const auto &ids = m_prefectures.at(m_selectedPrefecture).actressIds;
+        return QSet<qint64>(ids.cbegin(), ids.cend());
     }
 
     void birthplaceError(const QString &error)
@@ -714,6 +723,7 @@ private:
         }
         updatePrefectureDetails();
         update();
+        m_prefectureChanged();
     }
 
     void updatePrefectureDetails()
@@ -848,6 +858,7 @@ private:
 
     ThemeService &m_themes;
     std::function<void(qint64)> m_openActress;
+    std::function<void()> m_prefectureChanged;
     QList<Prefecture> m_prefectures;
     QRectF m_mapBounds;
     MapView m_mapView;
@@ -1614,7 +1625,7 @@ void ActressBirthplacePage::lazyLoad()
     auto *sidebar = new QWidget(this);
     sidebar->setObjectName(QStringLiteral("BirthplaceSidebar"));
     sidebar->setMinimumWidth(180);
-    chart->setupBirthplaceSidebar(sidebar);
+    chart->setupBirthplaceSidebar(sidebar, [this] { emit selectedActressIdsChanged(); });
     layout->addWidget(chart, 7);
     layout->addWidget(sidebar, 3);
     refresh();
@@ -1623,6 +1634,7 @@ void ActressBirthplacePage::lazyLoad()
 void ActressBirthplacePage::refresh()
 {
     if (!m_chart) return;
+    const auto previousIds = selectedActressIds();
     auto *canvas = static_cast<StatisticsChart *>(m_chart);
     canvas->setHeading(QCoreApplication::translate("Darkeye", "出身地分布"),
                        QCoreApplication::translate("Darkeye", "公共数据库 · 按日本都道府县统计女优"), false);
@@ -1633,6 +1645,13 @@ void ActressBirthplacePage::refresh()
     else
         canvas->birthplaceError(QCoreApplication::translate("Darkeye", "图表数据加载失败"));
     canvas->setMinimumSize(0, 0);
+    if (previousIds != selectedActressIds())
+        emit selectedActressIdsChanged();
+}
+
+QSet<qint64> ActressBirthplacePage::selectedActressIds() const
+{
+    return m_chart ? static_cast<const StatisticsChart *>(m_chart)->selectedActressIds() : QSet<qint64>{};
 }
 
 QWidget *ActressBirthplacePage::captureContent()

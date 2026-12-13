@@ -1545,6 +1545,7 @@ void MainWindow::updateLocalGraphFocus()
     if (base == QStringLiteral("actress_detail") || base == QStringLiteral("modify_actress")
         || base == QStringLiteral("work_edit") || qobject_cast<WorkPage *>(page)
         || qobject_cast<PersonPage *>(page)
+        || qobject_cast<ActressBirthplacePage *>(page)
         || qobject_cast<ShelfPage *>(page)) {
         m_localGraphSource = page;
         updateLocalGraph();
@@ -1566,6 +1567,8 @@ void MainWindow::updateLocalGraph()
             m_localGraphPage->showFilteredActresses(people->filteredPersonIds());
         else
             m_localGraphPage->showFilteredWorks(people->relatedWorkIds());
+    } else if (auto *birthplace = qobject_cast<ActressBirthplacePage *>(m_localGraphSource.data())) {
+        m_localGraphPage->showFilteredActresses(birthplace->selectedActressIds());
     } else if (auto *shelf = qobject_cast<ShelfPage *>(m_localGraphSource.data())) {
         if (shelf->isReturningToShelf()) return;
         const qint64 id = shelf->graphWorkId();
@@ -2158,6 +2161,9 @@ QWidget *MainWindow::createPage(const QString &routeName, QWidget *parent)
         auto *page = new ActressBirthplacePage(m_publicDatabase, m_themeService, parent);
         connect(page, &ActressBirthplacePage::actressDetailRequested, this,
                 [this](qint64 actressId) { openPerson(PersonKind::Actress, actressId); });
+        connect(page, &ActressBirthplacePage::selectedActressIdsChanged, this, [this, page] {
+            if (m_localGraphSource == page) updateLocalGraph();
+        });
         return page;
     }
     if (routeName == libraryOverviewRoute)

@@ -36,7 +36,6 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QCompleter>
-#include <QDateEdit>
 #include <QDialogButtonBox>
 #include <QAbstractItemView>
 #include <QDesktopServices>
@@ -1151,6 +1150,13 @@ void PersonPageTest::actressTimelineScrollsWithHiddenBars()
     QCOMPARE(rulerImage(), shiftedRuler);
     vertical->setValue(0);
     QCOMPARE(rulerImage(), shiftedRuler);
+
+    const double scale = timeline.pixelsPerDay();
+    QWheelEvent touchpadScroll(position, canvas->mapToGlobal(position), QPoint(0, -25), QPoint(0, -50),
+                               Qt::NoButton, Qt::NoModifier, Qt::ScrollUpdate, false);
+    QApplication::sendEvent(canvas, &touchpadScroll);
+    QCOMPARE(vertical->value(), 25);
+    QCOMPARE(timeline.pixelsPerDay(), scale);
 }
 
 void PersonPageTest::actressTimelineClipsThumbnailsAtRuler()
@@ -1234,9 +1240,6 @@ void PersonPageTest::actressTimelineFitsAfterLayout()
     timeline.resize(760, 180);
     timeline.setWorks({start, end});
     timeline.show();
-    auto *fit = timeline.findChild<QPushButton *>(QStringLiteral("TimelineFitWorks"));
-    QVERIFY(fit);
-    fit->click();
     QTRY_VERIFY(qAbs(visibleX(start.id) - 32) <= 2);
     QTRY_VERIFY(qAbs(visibleX(end.id) - (scroll->viewport()->width() - 32)) <= 3);
 }
@@ -1294,44 +1297,23 @@ void PersonPageTest::actressTimelineCanNavigateWorkDates()
     timeline.show();
 
     auto *scroll = timeline.findChild<QScrollArea *>();
-    auto *fit = timeline.findChild<QPushButton *>(QStringLiteral("TimelineFitWorks"));
-    auto *range = timeline.findChild<QPushButton *>(QStringLiteral("TimelineDateRange"));
     auto *unknownDates = timeline.findChild<QPushButton *>(QStringLiteral("TimelineUnknownDates"));
-    QVERIFY(scroll && fit && range && unknownDates);
-    QTRY_VERIFY(scroll->horizontalScrollBar()->value() > 0);
+    QVERIFY(scroll && unknownDates);
+    QVERIFY(!timeline.findChild<QPushButton *>(QStringLiteral("TimelineFitWorks")));
+    QVERIFY(!timeline.findChild<QPushButton *>(QStringLiteral("TimelineDateRange")));
     const auto visible = [&](qint64 id) {
         return scroll->viewport()->rect().contains(scroll->widget()->mapTo(
             scroll->viewport(), timeline.markerCenter(id)));
     };
-
-    fit->click();
-    QVERIFY(visible(early.id));
-    QVERIFY(visible(recent.id));
-
-    QTimer::singleShot(0, &timeline, [&] {
-        auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
-        if (!dialog) return;
-        const auto dates = dialog->findChildren<QDateEdit *>();
-        auto *buttons = dialog->findChild<QDialogButtonBox *>();
-        if (dates.size() != 2 || !buttons) {
-            dialog->reject();
-            return;
-        }
-        dates.at(0)->setDate(QDate(2020, 6, 1));
-        dates.at(1)->setDate(QDate(2020, 6, 30));
-        buttons->button(QDialogButtonBox::Ok)->click();
-    });
-    range->click();
-    QVERIFY(visible(recent.id));
-    QVERIFY(!visible(early.id));
-    const double scale = timeline.pixelsPerDay();
-    const int recentX = timeline.markerCenter(recent.id).x() - scroll->horizontalScrollBar()->value();
+    QTRY_VERIFY(visible(early.id) && visible(recent.id));
+    const double initialScale = timeline.pixelsPerDay();
 
     early.releaseDate = QStringLiteral("1980-03-04");
     timeline.setWorks({early, recent, unknown});
-    QApplication::processEvents();
-    QCOMPARE(timeline.pixelsPerDay(), scale);
-    QVERIFY(qAbs(timeline.markerCenter(recent.id).x() - scroll->horizontalScrollBar()->value() - recentX) <= 1);
+    QTRY_VERIFY(timeline.pixelsPerDay() < initialScale);
+    QVERIFY(visible(early.id));
+    QVERIFY(visible(recent.id));
+    const double scale = timeline.pixelsPerDay();
 
     auto *canvas = scroll->widget();
     const QPoint cursor = timeline.markerCenter(recent.id);
@@ -1354,7 +1336,7 @@ void PersonPageTest::actressTimelineCanNavigateWorkDates()
     QVERIFY(visible(unknown.id));
     timeline.setWorks({unknown});
     QTRY_VERIFY(visible(unknown.id));
-    QVERIFY(!range->isVisible());
+    QVERIFY(!unknownDates->isVisible());
 }
 
 void PersonPageTest::actressTimelineZoomKeepsPointerAnchor()
@@ -1382,7 +1364,7 @@ void PersonPageTest::actressTimelineZoomKeepsPointerAnchor()
     auto *canvas = timeline.findChild<QWidget *>(QStringLiteral("ActressWorkTimelineCanvas"));
     QVERIFY(scroll);
     QVERIFY(canvas);
-    QTRY_VERIFY(scroll->horizontalScrollBar()->value() > 0);
+    QTRY_VERIFY(scroll->horizontalScrollBar()->maximum() == 0);
     QCOMPARE(timeline.markerCount(), 5);
     QVERIFY(!timeline.markerCenter(earlier.id).isNull());
     QVERIFY(!timeline.markerCenter(later.id).isNull());
@@ -1392,9 +1374,9 @@ void PersonPageTest::actressTimelineZoomKeepsPointerAnchor()
     const auto visibleX = [&] {
         return timeline.markerCenter(work.id).x() - scroll->horizontalScrollBar()->value();
     };
-    const auto zoom = [&](int delta) {
+    const auto zoom = [&](int delta, int pixelDelta = 0) {
         const QPoint position(timeline.markerCenter(work.id));
-        QWheelEvent event(position, canvas->mapToGlobal(position), QPoint(), QPoint(0, delta),
+        QWheelEvent event(position, canvas->mapToGlobal(position), QPoint(0, pixelDelta), QPoint(0, delta),
                           Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
         QApplication::sendEvent(canvas, &event);
         QApplication::processEvents();
@@ -1405,6 +1387,10 @@ void PersonPageTest::actressTimelineZoomKeepsPointerAnchor()
     zoom(60);
     QVERIFY(qAbs(timeline.pixelsPerDay() / initialScale - qSqrt(1.2)) < 1e-6);
     zoom(-60);
+    zoom(120, 20);
+    QVERIFY(qAbs(timeline.pixelsPerDay() / initialScale - 1.2) < 1e-6);
+    zoom(-120, -20);
+    QVERIFY(qAbs(timeline.pixelsPerDay() / initialScale - 1.0) < 1e-6);
     for (int i = 0; i < 12; ++i) {
         const int anchorX = visibleX();
         zoom(120);

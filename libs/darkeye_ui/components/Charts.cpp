@@ -138,15 +138,6 @@ RadarChartWidget::RadarChartWidget(const QStringList &categories,
     m_dataPath->setZValue(1);
     m_markers = scene()->addPath({});
     m_markers->setZValue(2);
-    QFont tickFont = font();
-    tickFont.setPixelSize(10);
-    for (int layer = 0; layer <= m_layers; ++layer) {
-        const auto label = QStringLiteral("%1%").arg(100.0 * layer / m_layers, 0, 'f',
-                                                       100 % m_layers == 0 ? 0 : 1);
-        auto *tick = scene()->addSimpleText(label, tickFont);
-        tick->setZValue(3);
-        m_ticks.append(tick);
-    }
     if (m_themes != nullptr) {
         connect(m_themes, &ThemeService::themeChanged, this, [this] { updateItems(); });
     }
@@ -196,10 +187,6 @@ void RadarChartWidget::updateItems()
     for (auto *ring : m_grid) {
         ring->setPen(gridPen);
         ring->setVisible(count > 0);
-    }
-    for (auto *tick : m_ticks) {
-        tick->setBrush(QColor(tokens.text));
-        tick->setVisible(count > 0);
     }
     m_markers->setPen(Qt::NoPen);
     m_markers->setBrush(primary);
@@ -280,13 +267,8 @@ void RadarChartWidget::layoutItems()
             markers.addEllipse(points.last(), 2.5, 2.5);
     }
 
-    for (int layer = 0; layer <= m_layers; ++layer) {
+    for (int layer = 1; layer <= m_layers; ++layer) {
         const qreal levelRadius = radius * layer / m_layers;
-        auto *tick = m_ticks.at(layer);
-        tick->setPos(center.x() + gap, center.y() - levelRadius
-                     - tick->boundingRect().height() / 2.0);
-        if (layer == 0)
-            continue;
         QPolygonF polygon;
         for (int index = 0; index < count; ++index)
             polygon << center + levelRadius * radarDirection(index, count);

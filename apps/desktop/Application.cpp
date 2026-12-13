@@ -225,7 +225,7 @@ void Application::showMainWindowWithGraphicsPrewarm()
     render3d::GltfLoader loader;
     const auto model=dvd_scene::loadDvdModel(loader);
     if(model && dvdPrewarm->setModel(model.asset))
-        dvdPrewarm->setItems({{QStringLiteral("prewarm"),{},QStringLiteral("DVD"),0,false}});
+        dvdPrewarm->setItems({{QStringLiteral("prewarm"), {}, QStringLiteral("DVD"), 0, false, false, {}}});
     layout->addWidget(dvdPrewarm);
 
     auto *graphPrewarm = new ForceViewRhiWidget(prewarm.get());

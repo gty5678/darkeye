@@ -2,6 +2,7 @@
 
 #include "darkeye_ui/base/LazyWidget.h"
 
+#include <QSet>
 #include <QSqlDatabase>
 
 namespace darkeye
@@ -18,10 +19,12 @@ public:
                                    QWidget *parent = nullptr);
 
     [[nodiscard]] QWidget *captureContent();
+    [[nodiscard]] QSet<qint64> selectedActressIds() const;
     void refresh();
 
 signals:
     void actressDetailRequested(qint64 actressId);
+    void selectedActressIdsChanged();
 
 private:
     void lazyLoad() override;

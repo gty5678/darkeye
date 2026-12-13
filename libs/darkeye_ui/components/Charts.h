@@ -71,7 +71,6 @@ private:
     ThemeService *m_themes = nullptr;
     QList<AxisItems> m_axes;
     QList<QGraphicsPolygonItem *> m_grid;
-    QList<QGraphicsSimpleTextItem *> m_ticks;
     QGraphicsPathItem *m_dataPath = nullptr;
     QGraphicsPathItem *m_markers = nullptr;
 };

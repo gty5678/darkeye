@@ -221,6 +221,7 @@ private slots:
     void manualActressCaptureReturnsToSourceEditor();
     void actressListScrollsOverAvatar();
     void localRelationshipGraphFollowsActiveContent();
+    void localRelationshipGraphFollowsBirthplaceSelection();
     void dynamicRelationshipGraphSettingsPersist();
     void timelineFollowsActressAndFilteredWorks();
     void openingPagesLeavesFocusUnset();
@@ -2981,6 +2982,74 @@ void MainWindowSmokeTest::localRelationshipGraphFollowsActiveContent()
     QTRY_COMPARE(localGraph->getNodeIds(), QStringList{secondNode});
     actorName->setText(QStringLiteral("不存在的男演员"));
     QTRY_VERIFY(localGraph->getNodeIds().isEmpty());
+}
+
+void MainWindowSmokeTest::localRelationshipGraphFollowsBirthplaceSelection()
+{
+    QTemporaryDir directory;
+    const darkeye::settings::Paths paths(directory.path(), directory.filePath(QStringLiteral("data")));
+    QVERIFY(paths.ensureRuntimeDirectories());
+    QVERIFY(saveEmptyWorkspace(paths));
+    darkeye::SqliteConnection publicDatabase, privateDatabase;
+    QString error;
+    QVERIFY(publicDatabase.open(paths.publicDatabase(), false, &error));
+    QVERIFY(privateDatabase.open(paths.privateDatabase(), false, &error));
+    QVERIFY(darkeye::SchemaManager::initializeEmptyDatabase(publicDatabase, darkeye::DatabaseKind::Public, &error));
+    QVERIFY(darkeye::SchemaManager::initializeEmptyDatabase(privateDatabase, darkeye::DatabaseKind::Private, &error));
+
+    QSqlQuery query(publicDatabase.database());
+    QVERIFY(query.exec(QStringLiteral("INSERT INTO actress(actress_id, birthplace) VALUES "
+                                      "(1, '東京都'), (2, '大阪府'), (3, '東京都')")));
+    darkeye::WorkRepository works(publicDatabase.database());
+    darkeye::Work shared, tokyo;
+    shared.serialNumber = QStringLiteral("REGION-001");
+    tokyo.serialNumber = QStringLiteral("REGION-002");
+    const auto sharedId = works.insertComplete(shared, {1, 2}, {}, {}, &error);
+    const auto tokyoId = works.insertComplete(tokyo, {3}, {}, {}, &error);
+    QVERIFY2(sharedId && tokyoId, qPrintable(error));
+    const auto sharedNode = QStringLiteral("w%1").arg(*sharedId);
+    const auto tokyoNode = QStringLiteral("w%1").arg(*tokyoId);
+
+    darkeye::ThemeService themes(*qobject_cast<QApplication *>(QCoreApplication::instance()));
+    darkeye::MainWindow window(themes, publicDatabase.database(), privateDatabase.database(), paths);
+    window.resize(1200, 800);
+    window.show();
+    auto *search = window.findChild<darkeye::WorkspaceSearch *>();
+    auto *workspace = window.findChild<darkeye::myads::WorkspaceWidget *>(QStringLiteral("mainWorkspace"));
+    QVERIFY(search && workspace);
+    const auto birthplaceRoute = QStringLiteral("actress_birthplace");
+    search->openRequested(birthplaceRoute);
+    auto *sourcePane = workspace->findPaneByContentId(birthplaceRoute);
+    QVERIFY(sourcePane);
+    auto *birthplace = qobject_cast<darkeye::ActressBirthplacePage *>(sourcePane->contentWidget(birthplaceRoute));
+    QVERIFY(birthplace);
+    auto *graphPane = workspace->split(sourcePane, darkeye::myads::Placement::Right);
+    QVERIFY(graphPane);
+    workspace->setActivePane(graphPane);
+    const auto graphRoute = QStringLiteral("local_graph");
+    search->openRequested(graphRoute);
+    auto *localPage = graphPane->contentWidget(graphRoute);
+    QVERIFY(localPage);
+    auto *graph = localPage->findChild<ForceViewRhiWidget *>();
+    QVERIFY(graph);
+    QTRY_VERIFY(graph->getNodeIds().isEmpty());
+
+    QListWidget *ranking = nullptr;
+    for (auto *list : birthplace->findChildren<QListWidget *>()) {
+        if (list->accessibleName() == QStringLiteral("地区排名"))
+            ranking = list;
+    }
+    QVERIFY(ranking);
+    QCOMPARE(ranking->count(), 2);
+    workspace->setActivePane(sourcePane);
+    ranking->setCurrentRow(0);
+    QTRY_COMPARE(graph->getNodeIds(), (QStringList{QStringLiteral("a1"), QStringLiteral("a3"), sharedNode, tokyoNode}));
+    ranking->setCurrentRow(1);
+    QTRY_COMPARE(graph->getNodeIds(), (QStringList{QStringLiteral("a2"), sharedNode}));
+
+    QVERIFY(query.exec(QStringLiteral("UPDATE actress SET birthplace='大阪府' WHERE actress_id=1")));
+    birthplace->refresh();
+    QTRY_COMPARE(graph->getNodeIds(), (QStringList{QStringLiteral("a1"), QStringLiteral("a2"), sharedNode}));
 }
 
 void MainWindowSmokeTest::dynamicRelationshipGraphSettingsPersist()

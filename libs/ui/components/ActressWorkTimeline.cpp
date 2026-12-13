@@ -10,10 +10,7 @@
 
 #include <QCoreApplication>
 #include <QApplication>
-#include <QDateEdit>
-#include <QDialog>
-#include <QDialogButtonBox>
-#include <QFormLayout>
+#include <QDate>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QHideEvent>
@@ -52,8 +49,6 @@ constexpr double defaultPpd = 0.25;
 constexpr double maxPpd = 300.0;
 const QDate timelineStart(2000, 1, 1);
 const QDate timelineEnd(2030, 12, 31);
-const QDate defaultStart(2016, 1, 1);
-const QDate defaultEnd(2026, 12, 31);
 
 QPolygonF markerDiamond(const QPointF &center, qreal halfSize)
 {
@@ -120,7 +115,6 @@ public:
         m_firstRelease = {};
         m_lastRelease = {};
         m_hasUnknownDates = false;
-        m_hasDefaultWindowWorks = false;
         for (const auto &track : m_tracks) {
             for (const auto &work : track) {
                 const QDate date = releaseDate(work);
@@ -130,12 +124,10 @@ public:
                 }
                 if (!m_firstRelease.isValid() || date < m_firstRelease) m_firstRelease = date;
                 if (!m_lastRelease.isValid() || date > m_lastRelease) m_lastRelease = date;
-                if (date >= defaultStart && date <= defaultEnd) m_hasDefaultWindowWorks = true;
             }
         }
         m_dateMin = m_firstRelease.isValid() ? qMin(timelineStart, m_firstRelease) : QDate{};
-        m_dateMax = m_lastRelease.isValid() ? qMax(timelineEnd, m_lastRelease) : QDate{};
-        m_numDays = m_dateMin.isValid() ? m_dateMin.daysTo(m_dateMax) + 1 : 0;
+        m_numDays = m_dateMin.isValid() ? m_dateMin.daysTo(qMax(timelineEnd, m_lastRelease)) + 1 : 0;
         m_ppd = qMin(m_ppd, maximumPpd());
 
         m_firstTrackY = hasThumbnails ? rulerHeight + thumbnailSize / 2 : axisY;
@@ -154,16 +146,8 @@ public:
     const QList<int> &axes() const { return m_axes; }
     int markerCount() const { return m_markers.size(); }
     double ppd() const { return m_ppd; }
-    QDate dateMinimum() const { return m_dateMin; }
-    QDate dateMaximum() const { return m_dateMax; }
-    bool hasDefaultWindowWorks() const { return m_hasDefaultWindowWorks; }
+    bool hasDatedWorks() const { return m_firstRelease.isValid(); }
     bool hasUnknownDates() const { return m_hasUnknownDates; }
-    QDate dateAt(int viewportX) const
-    {
-        const int x = m_scroll->horizontalScrollBar()->value() + viewportX;
-        const int day = qBound(0, qRound((x - trackPad) / m_ppd), m_numDays - 1);
-        return m_dateMin.addDays(day);
-    }
     void showUnknownDates()
     {
         hidePopup();
@@ -171,16 +155,15 @@ public:
     }
     void fitWorks()
     {
-        if (m_firstRelease.isValid()) fitDates(m_firstRelease, m_lastRelease);
-        else showUnknownDates();
-    }
-    void fitDates(QDate first, QDate last)
-    {
+        if (!hasDatedWorks()) {
+            showUnknownDates();
+            return;
+        }
         hidePopup();
         const int viewportWidth = m_scroll->viewport()->width();
-        const double span = first.daysTo(last);
+        const double span = m_firstRelease.daysTo(m_lastRelease);
         setPpd(qMax(1.0, viewportWidth - 64.0) / qMax(30.0, span + 1));
-        const double centerDay = m_dateMin.daysTo(first) + span / 2;
+        const double centerDay = m_dateMin.daysTo(m_firstRelease) + span / 2;
         m_scroll->horizontalScrollBar()->setValue(qRound(trackPad + centerDay * m_ppd - viewportWidth / 2.0));
     }
     QPoint markerCenter(qint64 workId) const
@@ -269,7 +252,10 @@ protected:
             event->accept();
             return;
         }
-        if (!pixels.isNull() || qAbs(angles.x()) > qAbs(angles.y())) {
+        // macOS also supplies pixel deltas for ordinary mouse wheels.
+        const bool scrollGesture = event->phase() != Qt::NoScrollPhase
+            || event->pointingDevice()->type() == QInputDevice::DeviceType::TouchPad;
+        if (scrollGesture || qAbs(delta.x()) > qAbs(delta.y())) {
             m_scroll->horizontalScrollBar()->setValue(
                 m_scroll->horizontalScrollBar()->value() - delta.x());
             if (!pixels.isNull())
@@ -591,13 +577,11 @@ private:
     QList<Marker> m_markers;
     QList<QLine> m_stems;
     QDate m_dateMin;
-    QDate m_dateMax;
     QDate m_firstRelease;
     QDate m_lastRelease;
     int m_numDays = 0;
     int m_unknownX = -1;
     bool m_hasUnknownDates = false;
-    bool m_hasDefaultWindowWorks = false;
     double m_ppd = defaultPpd;
     const Marker *m_previewMarker = nullptr;
     Qt::MouseButton m_panButton = Qt::NoButton;
@@ -621,28 +605,16 @@ void ActressWorkTimeline::lazyLoad()
     page->setContentsMargins(0, 0, 0, 0);
     page->setSpacing(0);
 
-    auto *tools = new QHBoxLayout;
+    m_tools = new QWidget(this);
+    auto *tools = new QHBoxLayout(m_tools);
     tools->setContentsMargins(8, 4, 8, 4);
-    tools->setSpacing(6);
-    const auto addButton = [this, tools](const char *label, const char *name) {
-        auto *button = new DesignButton(QCoreApplication::translate("Darkeye", label), this);
-        button->setObjectName(QString::fromLatin1(name));
-        tools->addWidget(button);
-        return button;
-    };
-    m_fitButton = addButton(QT_TRANSLATE_NOOP("Darkeye", "适合作品范围"), "TimelineFitWorks");
-    m_rangeButton = addButton(QT_TRANSLATE_NOOP("Darkeye", "定位日期区间"), "TimelineDateRange");
-    m_unknownButton = addButton(QT_TRANSLATE_NOOP("Darkeye", "日期未知"), "TimelineUnknownDates");
+    auto *unknownButton = new DesignButton(QCoreApplication::translate("Darkeye", "日期未知"), m_tools);
+    unknownButton->setObjectName(QStringLiteral("TimelineUnknownDates"));
+    tools->addWidget(unknownButton);
     tools->addStretch();
-    page->addLayout(tools);
-    connect(m_fitButton, &QPushButton::clicked, this, [this] {
-        m_initialFitPending = false;
-        m_scroll->verticalScrollBar()->setValue(0);
-        m_canvas->fitWorks();
-    });
-    connect(m_rangeButton, &QPushButton::clicked, this, &ActressWorkTimeline::chooseDateRange);
-    connect(m_unknownButton, &QPushButton::clicked, this, [this] {
-        m_initialFitPending = false;
+    page->addWidget(m_tools);
+    connect(unknownButton, &QPushButton::clicked, this, [this] {
+        m_fitPending = false;
         m_scroll->verticalScrollBar()->setValue(0);
         m_canvas->showUnknownDates();
     });
@@ -727,51 +699,14 @@ void ActressWorkTimeline::updateTracks(QList<QList<PersonWorkSummary>> tracks, c
     const bool empty = std::all_of(tracks.cbegin(), tracks.cend(), [](const auto &track) {
         return track.isEmpty();
     });
-    const bool wasShowingWorks = !m_scroll->isHidden();
-    const bool hadDatedWorks = m_canvas->dateMinimum().isValid();
     static_cast<DesignLabel *>(m_empty)->setText(tracks.isEmpty() ? emptyMessage
                                                                 : QCoreApplication::translate("Darkeye", "暂无关联作品"));
     m_empty->setVisible(empty);
     m_scroll->setVisible(!empty);
     m_canvas->setTracks(std::move(tracks), !m_actressThumbnails.isEmpty());
-    const bool hasDatedWorks = m_canvas->dateMinimum().isValid();
-    m_fitButton->setVisible(!empty);
-    m_rangeButton->setVisible(hasDatedWorks);
-    m_unknownButton->setVisible(hasDatedWorks && m_canvas->hasUnknownDates());
-    m_initialFitPending = !empty && (m_initialFitPending || !wasShowingWorks
-                                    || hadDatedWorks != hasDatedWorks);
-    if (isVisible()) fitDefaultWindow();
-}
-
-void ActressWorkTimeline::chooseDateRange()
-{
-    QDialog dialog(this);
-    dialog.setWindowTitle(m_rangeButton->text());
-    auto *layout = new QFormLayout(&dialog);
-    const auto addDate = [&](const QString &label, int viewportX) {
-        auto *edit = new QDateEdit(m_canvas->dateAt(viewportX), &dialog);
-        edit->setDisplayFormat(QStringLiteral("yyyy-MM-dd"));
-        edit->setDateRange(m_canvas->dateMinimum(), m_canvas->dateMaximum());
-        edit->setCalendarPopup(true);
-        layout->addRow(label, edit);
-        return edit;
-    };
-    auto *first = addDate(QCoreApplication::translate("Darkeye", "起始日期"), 0);
-    auto *last = addDate(QCoreApplication::translate("Darkeye", "结束日期"),
-                         m_scroll->viewport()->width() - 1);
-    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
-    layout->addRow(buttons);
-    const auto validate = [first, last, buttons] {
-        buttons->button(QDialogButtonBox::Ok)->setEnabled(first->date() <= last->date());
-    };
-    connect(first, &QDateEdit::dateChanged, &dialog, validate);
-    connect(last, &QDateEdit::dateChanged, &dialog, validate);
-    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
-    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    if (dialog.exec() == QDialog::Accepted && m_canvas->dateMinimum().isValid()) {
-        m_initialFitPending = false;
-        m_canvas->fitDates(first->date(), last->date());
-    }
+    m_tools->setVisible(m_canvas->hasDatedWorks() && m_canvas->hasUnknownDates());
+    m_fitPending = !empty;
+    scheduleFitWorks();
 }
 
 void ActressWorkTimeline::positionThumbnails()
@@ -813,27 +748,26 @@ void ActressWorkTimeline::showEvent(QShowEvent *event)
     const bool firstShow = !isInitialized();
     LazyWidget::showEvent(event);
     if (firstShow) emit initialized();
-    fitDefaultWindow();
+    scheduleFitWorks();
 }
 
 void ActressWorkTimeline::resizeEvent(QResizeEvent *event)
 {
     QWidget::resizeEvent(event);
-    if (m_initialFitPending) fitDefaultWindow();
+    scheduleFitWorks();
 }
 
-void ActressWorkTimeline::fitDefaultWindow()
+void ActressWorkTimeline::scheduleFitWorks()
 {
-    if (!m_initialFitPending || m_initialFitScheduled || !isVisible()) return;
-    m_initialFitScheduled = true;
+    if (!m_fitPending || m_fitScheduled || !isVisible()) return;
+    m_fitScheduled = true;
     // The workspace layout and QScrollArea geometry settle after show/resize.
     QTimer::singleShot(0, this, [this] {
-        m_initialFitScheduled = false;
-        if (!m_initialFitPending || !isVisible() || m_scroll->viewport()->width() < 100) return;
-        m_initialFitPending = false;
+        m_fitScheduled = false;
+        if (!m_fitPending || !isVisible() || m_scroll->viewport()->width() <= 0) return;
+        m_fitPending = false;
         m_scroll->verticalScrollBar()->setValue(0);
-        if (m_canvas->hasDefaultWindowWorks()) m_canvas->fitDates(defaultStart, defaultEnd);
-        else m_canvas->fitWorks();
+        m_canvas->fitWorks();
     });
 }
 

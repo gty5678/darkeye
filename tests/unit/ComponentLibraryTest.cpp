@@ -686,32 +686,35 @@ void ComponentLibraryTest::chartComponentsRenderCurrentData()
     QVERIFY(radar.scene()->items().size() > 10);
     radar.resize(250, 220);
     radar.show();
-    const QGraphicsSimpleTextItem *topTick = nullptr;
+    const QGraphicsLineItem *topSpoke = nullptr;
     const QGraphicsPathItem *data = nullptr;
     for (const auto *item : radar.scene()->items()) {
         const auto *label = qgraphicsitem_cast<const QGraphicsSimpleTextItem *>(item);
-        if (label && label->text() == QStringLiteral("100%"))
-            topTick = label;
+        if (label)
+            QVERIFY(!label->text().endsWith(u'%'));
+        const auto *spoke = qgraphicsitem_cast<const QGraphicsLineItem *>(item);
+        if (spoke && spoke->line().dy() < 0)
+            topSpoke = spoke;
         const auto *path = qgraphicsitem_cast<const QGraphicsPathItem *>(item);
         if (path && path->pen().style() != Qt::NoPen)
             data = path;
     }
-    QVERIFY(topTick);
+    QVERIFY(topSpoke);
     QVERIFY(data);
     radar.updateChart(radar.categories(), {0.25, 0.0});
-    QVERIFY(radar.scene()->items().contains(topTick));
+    QVERIFY(radar.scene()->items().contains(topSpoke));
     QVERIFY(radar.scene()->items().contains(data));
     QCOMPARE(data->brush().style(), Qt::NoBrush);
     QCOMPARE(data->path().elementCount(), 2);
     const auto center = radar.sceneRect().center();
-    const qreal radius = center.y() - topTick->sceneBoundingRect().center().y();
+    const qreal radius = topSpoke->line().length();
     QVERIFY(radius > 0);
     QCOMPARE(data->path().elementAt(0).y, center.y() - radius * 0.25);
     QCOMPARE(data->path().elementAt(1).y, center.y());
 
     radar.resize(370, 300);
     QTRY_COMPARE(radar.sceneRect().size(), QSizeF(radar.viewport()->size()));
-    QVERIFY(radar.sceneRect().center().y() - topTick->sceneBoundingRect().center().y() > radius);
+    QVERIFY(topSpoke->line().length() > radius);
 }
 
 void ComponentLibraryTest::scrollMenuKeepsSelectionContract()

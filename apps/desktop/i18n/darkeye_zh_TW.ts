@@ -3626,7 +3626,7 @@
 热门女优 · GET /api/v1/top-actresses
 填写完整地址。成功响应包含布尔值 ok: true 和日文姓名数组 names，程序最多读取前 50 项。
 
-以上四个接口均返回 JSON 对象。「测试」根据作品 API 前缀请求 GET /api/v1/exist，收到 HTTP 响应即视为服务可达。</source>
+以上四个接口均返回 JSON 对象。「测试」根据作品 API 前缀请求 GET /api/v1/exist，检查中转服务和浏览器插件的连接状态。</source>
         <translation>接口地址使用 HTTP 或 HTTPS。預設服務地址為 %1。
 
 作品 · GET /api/v1/work/{serial}
@@ -3641,7 +3641,7 @@
 熱門女優 · GET /api/v1/top-actresses
 填寫完整地址。成功響應包含布爾值 ok: true 和日文姓名數組 names，程式最多讀取前 50 項。
 
-以上四個接口均返回 JSON 對象。「測試」根據作品 API 前綴請求 GET /api/v1/exist，收到 HTTP 響應即視為服務可達。</translation>
+以上四個接口均返回 JSON 對象。「測試」根據作品 API 前綴請求 GET /api/v1/exist，檢查中繼服務和瀏覽器擴充功能的連線狀態。</translation>
     </message>
     <message>
         <source>接口规则</source>
@@ -3676,8 +3676,8 @@
         <translation>查找並結束本機執行的資訊補充器處理程序。</translation>
     </message>
     <message>
-        <source>请求采集器的 /api/v1/exist 接口验证连通性。</source>
-        <translation>請求採集器的 /api/v1/exist 接口驗證連通性。</translation>
+        <source>检测中转服务和浏览器插件的连接状态。</source>
+        <translation>檢查中繼服務和瀏覽器擴充功能的連線狀態。</translation>
     </message>
     <message>
         <source>信息服务器控制</source>
@@ -3740,8 +3740,20 @@
         <translation>檢測服務…</translation>
     </message>
     <message>
-        <source>运行中（HTTP 已就绪）</source>
-        <translation>執行中（HTTP 已就緒）</translation>
+        <source>中转服务响应异常</source>
+        <translation>中繼服務回應異常</translation>
+    </message>
+    <message>
+        <source>中转服务在线，无法确认浏览器插件状态</source>
+        <translation>中繼服務在線，無法確認瀏覽器擴充功能狀態</translation>
+    </message>
+    <message>
+        <source>浏览器插件已连接</source>
+        <translation>瀏覽器擴充功能已連線</translation>
+    </message>
+    <message>
+        <source>中转服务在线，浏览器插件未连接</source>
+        <translation>中繼服務在線，瀏覽器擴充功能未連線</translation>
     </message>
     <message>
         <source>未启动或不可达：</source>

@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 128 128">
+  <title>DarkEye — Line</title>
+  <g fill="none" stroke="#13171d" stroke-width="8" stroke-linecap="butt">
+    <path id="orbit" d="M39.488 11.434A58 58 0 0 1 114.229 35
+                        M88.512 116.566A58 58 0 0 1 13.771 93"/>
+    <path id="eye" d="M10.603 58L34.302 34.302A42 42 0 0 1 93.698 34.302L117.397 58
+                      M10.603 70L34.302 93.698A42 42 0 0 0 93.698 93.698L117.397 70"/>
+    <path id="iris" d="M83.939 54.702A22 22 0 1 1 73.298 44.061"/>
+  </g>
+  <g fill="#13171d">
+    <circle cx="23" cy="23" r="6"/>
+    <circle cx="105" cy="105" r="6"/>
+    <circle id="pupil" cx="64" cy="64" r="8"/>
+  </g>
+</svg>

@@ -3626,7 +3626,7 @@
 热门女优 · GET /api/v1/top-actresses
 填写完整地址。成功响应包含布尔值 ok: true 和日文姓名数组 names，程序最多读取前 50 项。
 
-以上四个接口均返回 JSON 对象。「测试」根据作品 API 前缀请求 GET /api/v1/exist，收到 HTTP 响应即视为服务可达。</source>
+以上四个接口均返回 JSON 对象。「测试」根据作品 API 前缀请求 GET /api/v1/exist，检查中转服务和浏览器插件的连接状态。</source>
         <translation>API のアドレスには HTTP または HTTPS を使用します。既定のアドレスは %1 です。
 
 作品 · GET /api/v1/work/{serial}
@@ -3641,7 +3641,7 @@
 人気女優 · GET /api/v1/top-actresses
 完全な URL を入力します。成功時には ok: true と日本語名の配列 names が返ります。アプリは先頭から最大 50 件を読み込みます。
 
-4 つの API はすべて JSON オブジェクトを返します。「テスト」は作品 API のプレフィックスを使って GET /api/v1/exist を呼び出します。HTTP レスポンスを受け取れば接続可能と判断します。</translation>
+4 つの API はすべて JSON オブジェクトを返します。「テスト」は作品 API のプレフィックスを使って GET /api/v1/exist を呼び出します。中継サービスとブラウザー拡張機能の接続状態を確認します。</translation>
     </message>
     <message>
         <source>接口规则</source>
@@ -3676,8 +3676,8 @@
         <translation>このコンピューターで動作中の情報取得サービスを探して停止します。</translation>
     </message>
     <message>
-        <source>请求采集器的 /api/v1/exist 接口验证连通性。</source>
-        <translation>取得サービスの /api/v1/exist を呼び出して接続を確認します。</translation>
+        <source>检测中转服务和浏览器插件的连接状态。</source>
+        <translation>中継サービスとブラウザー拡張機能の接続状態を確認します。</translation>
     </message>
     <message>
         <source>信息服务器控制</source>
@@ -3740,8 +3740,20 @@
         <translation>サービスを確認しています…</translation>
     </message>
     <message>
-        <source>运行中（HTTP 已就绪）</source>
-        <translation>実行中（HTTP 接続可）</translation>
+        <source>中转服务响应异常</source>
+        <translation>中継サービスから予期しない応答がありました</translation>
+    </message>
+    <message>
+        <source>中转服务在线，无法确认浏览器插件状态</source>
+        <translation>中継サービスは稼働中ですが、ブラウザー拡張機能の状態を確認できません</translation>
+    </message>
+    <message>
+        <source>浏览器插件已连接</source>
+        <translation>ブラウザー拡張機能は接続済みです</translation>
+    </message>
+    <message>
+        <source>中转服务在线，浏览器插件未连接</source>
+        <translation>中継サービスは稼働中ですが、ブラウザー拡張機能は未接続です</translation>
     </message>
     <message>
         <source>未启动或不可达：</source>

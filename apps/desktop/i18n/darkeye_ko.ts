@@ -3626,7 +3626,7 @@
 热门女优 · GET /api/v1/top-actresses
 填写完整地址。成功响应包含布尔值 ok: true 和日文姓名数组 names，程序最多读取前 50 项。
 
-以上四个接口均返回 JSON 对象。「测试」根据作品 API 前缀请求 GET /api/v1/exist，收到 HTTP 响应即视为服务可达。</source>
+以上四个接口均返回 JSON 对象。「测试」根据作品 API 前缀请求 GET /api/v1/exist，检查中转服务和浏览器插件的连接状态。</source>
         <translation>API 주소는 HTTP 또는 HTTPS를 사용합니다. 기본 서비스 주소는 %1입니다.
 
 작품 · GET /api/v1/work/{serial}
@@ -3641,7 +3641,7 @@
 인기 여배우 · GET /api/v1/top-actresses
 전체 주소를 입력하세요. 성공 응답에는 ok: true와 일본어 이름 배열 names가 포함됩니다. 앱은 앞에서 최대 50개를 읽습니다.
 
-네 API는 모두 JSON 객체를 반환합니다. 테스트는 작품 API 접두사로 GET /api/v1/exist를 요청합니다. HTTP 응답을 받으면 서비스에 연결할 수 있는 것으로 판단합니다.</translation>
+네 API는 모두 JSON 객체를 반환합니다. 테스트는 작품 API 접두사로 GET /api/v1/exist를 요청합니다. 중계 서비스와 브라우저 확장 프로그램의 연결 상태를 확인합니다.</translation>
     </message>
     <message>
         <source>接口规则</source>
@@ -3676,8 +3676,8 @@
         <translation>이 컴퓨터에서 실행 중인 정보 수집기를 찾아 종료합니다.</translation>
     </message>
     <message>
-        <source>请求采集器的 /api/v1/exist 接口验证连通性。</source>
-        <translation>수집기의 /api/v1/exist를 요청해 연결을 확인합니다.</translation>
+        <source>检测中转服务和浏览器插件的连接状态。</source>
+        <translation>중계 서비스와 브라우저 확장 프로그램의 연결 상태를 확인합니다.</translation>
     </message>
     <message>
         <source>信息服务器控制</source>
@@ -3740,8 +3740,20 @@
         <translation>서비스 확인 중…</translation>
     </message>
     <message>
-        <source>运行中（HTTP 已就绪）</source>
-        <translation>실행 중(HTTP 연결 가능)</translation>
+        <source>中转服务响应异常</source>
+        <translation>중계 서비스 응답이 올바르지 않습니다</translation>
+    </message>
+    <message>
+        <source>中转服务在线，无法确认浏览器插件状态</source>
+        <translation>중계 서비스가 실행 중이지만 브라우저 확장 프로그램의 상태를 확인할 수 없습니다</translation>
+    </message>
+    <message>
+        <source>浏览器插件已连接</source>
+        <translation>브라우저 확장 프로그램이 연결되었습니다</translation>
+    </message>
+    <message>
+        <source>中转服务在线，浏览器插件未连接</source>
+        <translation>중계 서비스가 실행 중이며 브라우저 확장 프로그램은 연결되지 않았습니다</translation>
     </message>
     <message>
         <source>未启动或不可达：</source>

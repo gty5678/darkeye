@@ -39,8 +39,12 @@ qt_add_executable(Darkeye WIN32
     main.cpp
 )
 if(APPLE)
+    set(app_icon "${PROJECT_SOURCE_DIR}/resources/logo.icns")
+    set_source_files_properties("${app_icon}" PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+    target_sources(Darkeye PRIVATE "${app_icon}")
     set_target_properties(Darkeye PROPERTIES
         MACOSX_BUNDLE TRUE
+        MACOSX_BUNDLE_ICON_FILE "logo.icns"
         MACOSX_BUNDLE_GUI_IDENTIFIER "win.darkeye.desktop"
         MACOSX_BUNDLE_BUNDLE_NAME "Darkeye"
         MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
@@ -48,6 +52,8 @@ if(APPLE)
     )
 endif()
 if(WIN32)
+    set_source_files_properties("${PROJECT_SOURCE_DIR}/resources/logo.rc" PROPERTIES
+        OBJECT_DEPENDS "${PROJECT_SOURCE_DIR}/resources/logo.ico")
     target_sources(Darkeye PRIVATE "${PROJECT_SOURCE_DIR}/resources/logo.rc")
 endif()
 target_link_libraries(Darkeye PRIVATE darkeye::desktop_ui)

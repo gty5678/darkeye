@@ -2234,6 +2234,7 @@ void MainWindowSmokeTest::titleTracksExternalServiceConnections()
     QTcpServer server;
     QVERIFY(server.listen(QHostAddress::LocalHost));
     const QString base = QStringLiteral("http://127.0.0.1:%1").arg(server.serverPort());
+    bool extensionConnected = false;
     bool degraded = false;
     connect(&server, &QTcpServer::newConnection, &server, [&] {
         auto *socket = server.nextPendingConnection();
@@ -2244,7 +2245,8 @@ void MainWindowSmokeTest::titleTracksExternalServiceConnections()
             QByteArray status = "200 OK";
             QByteArray body;
             if (request.startsWith("GET /bridge/api/v1/exist ")) {
-                body = R"({"ok":true})";
+                body = extensionConnected ? R"({"ok":true,"extension_connected":true})"
+                                          : R"({"ok":true,"extension_connected":false})";
             } else if (request.startsWith("GET /v1/models ")
                        && request.toLower().contains("\r\nauthorization: bearer test-token\r\n")) {
                 status = degraded ? "401 Unauthorized" : "200 OK";
@@ -2286,13 +2288,18 @@ void MainWindowSmokeTest::titleTracksExternalServiceConnections()
              qPrintable(error));
     darkeye::MainWindow window(themeService, publicConnection.database(), privateConnection.database(), paths);
 #ifdef Q_OS_WIN
+    const auto bridgeOnly = QStringLiteral("信息 ×  翻译 ✓  超分 ✓");
     const auto connected = QStringLiteral("信息 ✓  翻译 ✓  超分 ✓");
-    const auto disconnected = QStringLiteral("信息 ✓  翻译 ×  超分 ×");
+    const auto disconnected = QStringLiteral("信息 ×  翻译 ×  超分 ×");
 #else
+    const auto bridgeOnly = QStringLiteral("信息 🔴  翻译 🟢  超分 🟢");
     const auto connected = QStringLiteral("信息 🟢  翻译 🟢  超分 🟢");
-    const auto disconnected = QStringLiteral("信息 🟢  翻译 🔴  超分 🔴");
+    const auto disconnected = QStringLiteral("信息 🔴  翻译 🔴  超分 🔴");
 #endif
-    QTRY_VERIFY(window.windowTitle().endsWith(connected));
+    QTRY_VERIFY(window.windowTitle().endsWith(bridgeOnly));
+    extensionConnected = true;
+    QTRY_VERIFY_WITH_TIMEOUT(window.windowTitle().endsWith(connected), 7500);
+    extensionConnected = false;
     degraded = true;
     QTRY_VERIFY_WITH_TIMEOUT(window.windowTitle().endsWith(disconnected), 7500);
 }

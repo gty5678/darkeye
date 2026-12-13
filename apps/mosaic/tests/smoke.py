@@ -84,7 +84,7 @@ class Upstream(BaseHTTPRequestHandler):
 
 def exercise(upstream):
     assert api("GET", "health") == {"status": "ok", "service": "Mosaic Bridge"}
-    assert api("GET", "exist") == {"ok": True}
+    assert api("GET", "exist") == {"ok": True, "extension_connected": False}
     assert api("GET", "work/%E3%80%80", expected=400) == {"detail": "serial_number required"}
     assert api("GET", "work/TEST-001", expected=503)["detail"].startswith("no browser")
     assert not api("POST", "image", {"url": "https://example.test/image"})["success"]
@@ -109,6 +109,7 @@ def exercise(upstream):
 
     with ExitStack() as stack, ThreadPoolExecutor() as pool:
         first, second = subscribe(stack), subscribe(stack)
+        assert api("GET", "exist") == {"ok": True, "extension_connected": True}
         assert api("POST", "navigate", {"url": "https://example.test", "context": {"test": True}})["count"] == 2
         assert read_event(first) == read_event(second) == {
             "type": "navigate", "url": "https://example.test",
@@ -194,6 +195,9 @@ def exercise(upstream):
         }) == {"status": "ignored"}
 
     deadline = time.monotonic() + 4
+    while api("GET", "exist")["extension_connected"]:
+        assert time.monotonic() < deadline, "closed SSE clients still reported as connected"
+        time.sleep(0.1)
     while api("POST", "navigate", {"url": "https://example.test"})["count"]:
         assert time.monotonic() < deadline, "closed SSE clients were not removed"
         time.sleep(0.1)

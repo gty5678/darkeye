@@ -1,6 +1,9 @@
 <div align="center">
   <a href="https://gty5678.github.io/darkeye-webpage/" target="_blank">
-    <img src="https://raw.githubusercontent.com/gty5678/darkeye/main/resources/icons/logo.svg" alt="DarkEye" width="128" />
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="./docs/resources/logo-light.svg" />
+      <img src="./resources/icons/logo.svg" alt="DarkEye" width="128" />
+    </picture>
   </a>
   <h1>DarkEye</h1>
   <p>DVD 棚で作品を眺め、メタデータを編集し、人物とのつながりをたどれるローカルメディア管理ツールです。</p>

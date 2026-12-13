@@ -52,6 +52,8 @@
 #include <QHBoxLayout>
 #include <QIcon>
 #include <QInputDialog>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QKeySequence>
 #include <QLabel>
 #include <QLineEdit>
@@ -1416,7 +1418,7 @@ void CrawlerSettingsPage::lazyLoad()
         "热门女优 · GET /api/v1/top-actresses\n"
         "填写完整地址。成功响应包含布尔值 ok: true 和日文姓名数组 names，程序最多读取前 50 项。\n\n"
         "以上四个接口均返回 JSON 对象。「测试」根据作品 API 前缀请求 GET /api/v1/exist，"
-        "收到 HTTP 响应即视为服务可达。")
+        "检查中转服务和浏览器插件的连接状态。")
         .arg(collectorBridgeUrl(defaults.workApiBaseUrl)));
     apiRules->setTextFormat(Qt::PlainText);
     apiRules->setTextInteractionFlags(Qt::TextSelectableByMouse | Qt::TextSelectableByKeyboard);
@@ -1446,7 +1448,7 @@ void CrawlerSettingsPage::lazyLoad()
     start->setProperty("settingsCommand", QStringLiteral("start_collector"));
     start->setToolTip(QCoreApplication::translate("Darkeye", "独立启动信息补充器；程序退出时不会结束该进程。"));
     stop->setToolTip(QCoreApplication::translate("Darkeye", "查找并结束本机运行的信息补充器进程。"));
-    test->setToolTip(QCoreApplication::translate("Darkeye", "请求采集器的 /api/v1/exist 接口验证连通性。"));
+    test->setToolTip(QCoreApplication::translate("Darkeye", "检测中转服务和浏览器插件的连接状态。"));
     controlsLayout->addWidget(start);
     controlsLayout->addWidget(stop);
     controlsLayout->addWidget(test);
@@ -1558,16 +1560,30 @@ void CrawlerSettingsPage::testCollector()
     }
     setCollectorStatus(QCoreApplication::translate("Darkeye", "检测服务…"));
     auto *manager = new QNetworkAccessManager(this);
-    QNetworkReply *reply = manager->get(QNetworkRequest(endpoint));
+    QNetworkRequest request(endpoint);
+    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
+    QNetworkReply *reply = manager->get(request);
     auto *timeout = new QTimer(reply);
     timeout->setSingleShot(true);
     connect(timeout, &QTimer::timeout, reply, [reply] { reply->abort(); });
     connect(reply, &QNetworkReply::finished, this, [this, reply, manager, revision = m_collectorStatusRevision] {
         if (revision == m_collectorStatusRevision) {
-            const bool reachable = reply->error() == QNetworkReply::NoError
-                || reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).isValid();
-            setCollectorStatus(reachable ? QCoreApplication::translate("Darkeye", "运行中（HTTP 已就绪）")
-                                         : QCoreApplication::translate("Darkeye", "未启动或不可达：") + reply->errorString());
+            if (reply->error() != QNetworkReply::NoError) {
+                setCollectorStatus(QCoreApplication::translate("Darkeye", "未启动或不可达：") + reply->errorString());
+            } else {
+                const auto response = QJsonDocument::fromJson(reply->readAll()).object();
+                const auto extensionConnected = response.value(QStringLiteral("extension_connected"));
+                if (reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() != 200
+                    || !response.value(QStringLiteral("ok")).toBool()) {
+                    setCollectorStatus(QCoreApplication::translate("Darkeye", "中转服务响应异常"));
+                } else if (!extensionConnected.isBool()) {
+                    setCollectorStatus(QCoreApplication::translate("Darkeye", "中转服务在线，无法确认浏览器插件状态"));
+                } else if (extensionConnected.toBool()) {
+                    setCollectorStatus(QCoreApplication::translate("Darkeye", "浏览器插件已连接"));
+                } else {
+                    setCollectorStatus(QCoreApplication::translate("Darkeye", "中转服务在线，浏览器插件未连接"));
+                }
+            }
         }
         reply->deleteLater(); manager->deleteLater();
     });

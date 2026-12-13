@@ -1,6 +1,9 @@
 <div align="center">
   <a href="https://gty5678.github.io/darkeye-webpage/" target="_blank">
-    <img src="https://raw.githubusercontent.com/gty5678/darkeye/main/resources/icons/logo.svg" alt="DarkEye" width="128" />
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="./docs/resources/logo-light.svg" />
+      <img src="./resources/icons/logo.svg" alt="DarkEye" width="128" />
+    </picture>
   </a>
   <h1>DarkEye</h1>
   <p>本機媒體收藏與中繼資料管理工具，支援以 DVD 書架瀏覽作品、編輯資料和探索人物關係。</p>

@@ -33,7 +33,7 @@
           "\u670d\u52a1"
         ],
         "summary": "\u8f7b\u91cf\u5b58\u6d3b\u63a2\u6d4b",
-        "description": "\u4f9b\u5916\u90e8\u8f6f\u4ef6\u63a2\u6d4b\u672c\u670d\u52a1\u662f\u5426\u5728\u7ebf\uff08\u8f7b\u91cf\u3001\u65e0\u526f\u903b\u8f91\uff09\u3002",
+        "description": "检查中转服务是否在线，以及是否有浏览器插件通过 SSE 连接。",
         "operationId": "exist_api_v1_exist_get",
         "responses": {
           "200": {
@@ -1057,11 +1057,16 @@
           "ok": {
             "type": "boolean",
             "title": "Ok"
+          },
+          "extension_connected": {
+            "type": "boolean",
+            "description": "是否有活动的浏览器插件 SSE 连接。"
           }
         },
         "type": "object",
         "required": [
-          "ok"
+          "ok",
+          "extension_connected"
         ],
         "title": "ExistResponse"
       },

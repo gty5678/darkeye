@@ -764,13 +764,23 @@ private:
             if (path == "/docs") return reply(request, 200, api_documents::swagger, html);
             if (path == "/docs/oauth2-redirect") return reply(request, 200, api_documents::swagger_oauth2_redirect, html);
             if (path == "/redoc") return reply(request, 200, api_documents::redoc, html);
+            if (path == "/logo.svg") return reply(request, 200, api_documents::logo, "image/svg+xml");
             if (path == "/openapi.json") return reply(request, 200, api_documents::openapi);
         }
         if (path.compare(0, api.size(), api) != 0) return error(request, 404, "Not Found");
         const auto key = std::string_view(path).substr(api.size());
         if (method == EVHTTP_REQ_GET) {
             if (key == "health") return reply(request, 200, R"({"status":"ok","service":"Mosaic Bridge"})");
-            if (key == "exist") return reply(request, 200, R"({"ok":true})");
+            if (key == "exist") {
+                const bool extension_connected = std::any_of(held_.begin(), held_.end(), [](const auto& entry) {
+                    return entry.second.kind == Kind::stream && !disconnected(entry.first);
+                });
+                evhttp_add_header(output, "Cache-Control", "no-store");
+                Json result;
+                result.boolean("ok", true);
+                result.boolean("extension_connected", extension_connected);
+                return reply(request, 200, result.serialize());
+            }
             if (key == "top-actresses") return dispatch(request, top, {});
             for (const auto* command : {&work, &actress}) {
                 const std::string_view prefix = command == &work ? "work/" : "actress/";

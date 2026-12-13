@@ -1008,7 +1008,7 @@ QFrame#AboutSoftwarePanel {
     border-radius: {{radius_md}};
 }
 QDialog#SettingsDialog QLabel#AboutSoftwareLogo {
-    background-color: #f6f1f1;
+    background-color: #eef2f7;
     border-radius: {{radius_md}};
 }
 QLabel#AboutSoftwareName {

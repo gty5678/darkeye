@@ -70,7 +70,8 @@ private:
     {
         probe(QNetworkRequest(collectorProbeUrl(settings::crawler(m_settingsFile).workApiBaseUrl)),
               m_collectorStatus, [](const QJsonObject &object) {
-            return object.value(QStringLiteral("ok")).toBool();
+            return object.value(QStringLiteral("ok")).toBool()
+                && object.value(QStringLiteral("extension_connected")).toBool();
         });
         probe(LlmTranslationService::apiRequest(settings::translation(m_settingsFile), QStringLiteral("/models")),
               m_translationStatus, [](const QJsonObject &object) {

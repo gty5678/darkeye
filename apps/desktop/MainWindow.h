@@ -86,7 +86,8 @@ private:
     void recordActiveTab();
     void returnToPreviousActiveTab();
     void restoreWorkspace();
-    bool restoreWorkspacePreset(const QString &resource, bool openSidebars, bool showFailureDialog = true);
+    bool restoreWorkspacePreset(const QString &resource, bool openLeftSidebar, bool openRightSidebar,
+                                bool showFailureDialog = true);
     QString workspaceFile() const;
     QString savedWorkspacesDirectory() const;
     void saveNamedWorkspace();
@@ -104,6 +105,7 @@ private:
     void updateNativeTitleBarColors();
 #endif
     void registerPage(const QString &menuTitle, const QString &routeName, const QString &icon = {});
+    QWidget *createCollectionManagementPage(QWidget *parent);
     QWidget *createPage(const QString &routeName, QWidget *parent);
     QWidget *ensurePage(const QString &routeName, qint64 switchActressId = 0);
     QMap<QString, QString> workspaceCommandPages() const;

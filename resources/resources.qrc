@@ -6,6 +6,7 @@
         <file alias="browsing.json">workspace/browsing.json</file>
         <file alias="pure-browsing.json">workspace/pure-browsing.json</file>
         <file alias="archive-research.json">workspace/archive-research.json</file>
+        <file alias="statistics.json">workspace/statistics.json</file>
     </qresource>
     <qresource prefix="/icons">
         <file alias="logo.ico">logo.ico</file>

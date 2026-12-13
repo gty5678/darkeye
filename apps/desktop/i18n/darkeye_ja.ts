@@ -4,6 +4,58 @@
 <context>
     <name>Darkeye</name>
     <message>
+        <source>人物管理</source>
+        <translation>人物管理</translation>
+    </message>
+    <message>
+        <source>新增演员或更新人物资料</source>
+        <translation>出演者の追加やプロフィールの更新</translation>
+    </message>
+    <message>
+        <source>馆藏管理</source>
+        <translation>ライブラリ管理</translation>
+    </message>
+    <message>
+        <source>作品录入</source>
+        <translation>作品登録</translation>
+    </message>
+    <message>
+        <source>新增作品、导入 CSV、补全信息</source>
+        <translation>作品の追加、CSV のインポート、情報の補完</translation>
+    </message>
+    <message>
+        <source>数据质量</source>
+        <translation>データ品質</translation>
+    </message>
+    <message>
+        <source>检查缺失信息，批量维护馆藏</source>
+        <translation>不足情報の確認とライブラリの一括管理</translation>
+    </message>
+    <message>
+        <source>分类管理</source>
+        <translation>分類管理</translation>
+    </message>
+    <message>
+        <source>维护标签、片商、厂牌和系列</source>
+        <translation>タグ、メーカー、レーベル、シリーズの管理</translation>
+    </message>
+    <message>
+        <source>数据汇总</source>
+        <translation>データ一覧</translation>
+    </message>
+    <message>
+        <source>浏览数据表并导出 CSV</source>
+        <translation>データ表の閲覧と CSV のエクスポート</translation>
+    </message>
+    <message>
+        <source>恢复作品或永久删除</source>
+        <translation>作品の復元または完全削除</translation>
+    </message>
+    <message>
+        <source>管理私人记录与统计</source>
+        <translation>個人記録と統計の管理</translation>
+    </message>
+    <message>
         <source>选择作品导出 NFO</source>
         <translation>作品を選択して NFO を出力</translation>
     </message>
@@ -146,6 +198,10 @@
     <message>
         <source>恢复预设工作区布局 · 档案研究工作区</source>
         <translation>アーカイブ研究用ワークスペースレイアウトに戻す</translation>
+    </message>
+    <message>
+        <source>恢复预设工作区布局 · 统计工作区</source>
+        <translation>統計用ワークスペースレイアウトに戻す</translation>
     </message>
     <message>
         <source>片商</source>

@@ -16,15 +16,11 @@
 ![Qt 6.12.0][badge-qt]
 ![C++][badge-cpp]
 ![CMake 3.25+][badge-cmake]
-![MSVC 2022][badge-msvc]
-![Apple Clang][badge-clang]
-[![SQLite][badge-sqlite]](https://sqlite.org/)
 ![Platform][badge-platform]
 ![License][badge-license]
 ![GitHub last commit][badge-last-commit]
 ![GitHub release][badge-release]
 ![GitHub Repo stars][badge-stars]
-![GitHub all releases][badge-downloads]
 
 [**下載**](#download) · [使用文件](https://gty5678.github.io/darkeye/zh-TW/usage/) · [Discord][link-discord]
 
@@ -147,14 +143,10 @@ Windows 版的 CUDA 相依套件會讓 `.exe` 封裝過大，因此從原始碼�
 [badge-qt]: https://img.shields.io/badge/Qt-6.12.0-41CD52?logo=qt&logoColor=white
 [badge-cpp]: https://img.shields.io/badge/C%2B%2B-20-00599C?logo=cplusplus
 [badge-cmake]: https://img.shields.io/badge/CMake-3.25%2B-064F8C?logo=cmake&logoColor=white
-[badge-msvc]: https://img.shields.io/badge/MSVC-2022-5C2D91?logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB2aWV3Qm94PSIwIDAgMjQgMjQiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI%2BPHBhdGggZmlsbD0iI0YyNTAyMiIgZD0iTTEgMWgxMHYxMEgxeiIvPjxwYXRoIGZpbGw9IiM3RkJBMDAiIGQ9Ik0xMyAxaDEwdjEwSDEzeiIvPjxwYXRoIGZpbGw9IiMwMEE0RUYiIGQ9Ik0xIDEzaDEwdjEwSDF6Ii8%2BPHBhdGggZmlsbD0iI0ZGQjkwMCIgZD0iTTEzIDEzaDEwdjEwSDEzeiIvPjwvc3ZnPg%3D%3D
-[badge-sqlite]: https://img.shields.io/badge/SQLite-local%20storage-003B57?logo=sqlite&logoColor=white
 [badge-platform]: https://img.shields.io/badge/Platform-Windows%20x64%20%7C%20macOS%20ARM64-0078D4
 [badge-license]: https://img.shields.io/github/license/gty5678/darkeye
 [badge-last-commit]: https://img.shields.io/github/last-commit/gty5678/darkeye
 [badge-release]: https://img.shields.io/github/v/release/gty5678/darkeye
 [badge-stars]: https://img.shields.io/github/stars/gty5678/darkeye?style=social
-[badge-downloads]: https://img.shields.io/github/downloads/gty5678/darkeye/total
-[badge-clang]: https://img.shields.io/badge/Apple%20Clang-arm64-black?logo=apple
 [link-releases]: https://github.com/gty5678/darkeye/releases
 [link-discord]: https://discord.gg/3thnEguWUk

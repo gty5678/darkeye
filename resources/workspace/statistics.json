@@ -1,0 +1,50 @@
+{
+    "schema_version": 1,
+    "active_pane_id": "data_quality",
+    "layout": {
+        "type": "split",
+        "orientation": "vertical",
+        "size_ratios": [0.68, 0.32],
+        "children": [
+            {
+                "type": "split",
+                "orientation": "horizontal",
+                "size_ratios": [0.54, 0.46],
+                "children": [
+                    { "type": "pane", "pane_id": "data_quality" },
+                    { "type": "pane", "pane_id": "statistics" }
+                ]
+            },
+            { "type": "pane", "pane_id": "personal_statistics" }
+        ]
+    },
+    "sidebars": {
+        "left": {
+            "type": "split",
+            "orientation": "vertical",
+            "children": [{ "type": "pane", "pane_id": "MyAdsLeftSidebar" }]
+        },
+        "right": {
+            "type": "split",
+            "orientation": "vertical",
+            "children": [{ "type": "pane", "pane_id": "MyAdsRightSidebar" }]
+        },
+        "left_width_ratio": 0.11
+    },
+    "pane_contents": {
+        "MyAdsLeftSidebar": [{ "content_id": "library_overview" }],
+        "data_quality": [{ "content_id": "manage_quality" }],
+        "statistics": [
+            { "content_id": "chart" },
+            { "content_id": "actress_birthplace" }
+        ],
+        "personal_statistics": [
+            { "content_id": "record_heatmap" },
+            { "content_id": "top_actresses" }
+        ]
+    },
+    "pane_metadata": {
+        "statistics": { "current_content_id": "chart" },
+        "personal_statistics": { "current_content_id": "top_actresses" }
+    }
+}

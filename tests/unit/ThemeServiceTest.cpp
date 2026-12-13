@@ -23,6 +23,7 @@
 #include <QScreen>
 #include <QScrollBar>
 #include <QSignalSpy>
+#include <QStackedWidget>
 #include <QStyle>
 #include <QStyleOptionSlider>
 #include <QSurfaceFormat>
@@ -455,13 +456,17 @@ void ThemeServiceTest::dataQualitySelectionKeepsTextVisible()
     darkeye::TokenListWidget issues(&surface);
     issues.setObjectName(QStringLiteral("DataQualityIssues"));
     issues.addItem(QStringLiteral("Uncategorized tags  2"));
-    darkeye::TokenTableWidget details(1, 2, &surface);
+    QStackedWidget results(&surface);
+    results.setObjectName(QStringLiteral("DataQualityResults"));
+    darkeye::TokenTableWidget details(20, 2, &results);
     details.setObjectName(QStringLiteral("DataQualityDetails"));
+    details.setAlternatingRowColors(true);
     details.setSelectionBehavior(QAbstractItemView::SelectRows);
     details.setItem(0, 0, new QTableWidgetItem(QStringLiteral("Record")));
     details.setItem(0, 1, new QTableWidgetItem(QStringLiteral("Missing category")));
     layout.addWidget(&issues);
-    layout.addWidget(&details);
+    results.addWidget(&details);
+    layout.addWidget(&results);
     surface.resize(360, 240);
     surface.show();
     issues.setCurrentRow(0);
@@ -469,6 +474,10 @@ void ThemeServiceTest::dataQualitySelectionKeepsTextVisible()
 
     for (const auto theme : {darkeye::ThemeId::Light, darkeye::ThemeId::Dark}) {
         QVERIFY(service.setTheme(theme));
+        QCoreApplication::processEvents();
+        QVERIFY(details.verticalScrollBar()->maximum() > 0);
+        QVERIFY(results.graphicsEffect());
+        QVERIFY(!details.graphicsEffect());
         for (QWidget *focused : {static_cast<QWidget *>(&issues), static_cast<QWidget *>(&details)}) {
             focused->setFocus();
             QCoreApplication::processEvents();

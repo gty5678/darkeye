@@ -7,7 +7,6 @@
 
 #include <QCoreApplication>
 #include <QPainter>
-#include <QHBoxLayout>
 #include <QVBoxLayout>
 
 namespace darkeye
@@ -50,10 +49,9 @@ StatsOverviewCards::StatsOverviewCards(QSqlDatabase publicDatabase,
       m_privateDatabase(std::move(privateDatabase))
 {
     setObjectName(QStringLiteral("StatsOverviewCards"));
-    auto *cards = new QHBoxLayout(this);
+    auto *cards = new QVBoxLayout(this);
     cards->setContentsMargins(0, 0, 0, 0);
     cards->setSpacing(8);
-    cards->addStretch();
 
     const QStringList labels{QCoreApplication::translate("Darkeye", "作品总数"), QCoreApplication::translate("Darkeye", "女优总数"),
                              QCoreApplication::translate("Darkeye", "男优总数"), QCoreApplication::translate("Darkeye", "Tag总数"),
@@ -71,10 +69,9 @@ StatsOverviewCards::StatsOverviewCards(QSqlDatabase publicDatabase,
         auto *description = new DesignLabel(labels.at(index), card);
         cardLayout->addWidget(value);
         cardLayout->addWidget(description);
-        cards->addWidget(card, 1);
+        cards->addWidget(card);
         m_valueLabels.append(value);
     }
-    cards->addStretch();
     refresh();
 }
 

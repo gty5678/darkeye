@@ -6,6 +6,7 @@
 #include "ui/pages/DataQualityWidget.h"
 #include "ui/pages/ForceDirectPage.h"
 #include "ui/pages/InboxPage.h"
+#include "ui/pages/PageScrollArea.h"
 #include "ui/pages/HomePage.h"
 #include "ui/pages/PersonDetailPage.h"
 #include "ui/pages/PersonPage.h"
@@ -48,6 +49,9 @@
 #include "ui/dialogs/AddQuickWorkDialog.h"
 #include "darkeye_ui/components/ToastNotification.h"
 #include "darkeye_ui/components/IconButton.h"
+#include "darkeye_ui/components/DesignButton.h"
+#include "darkeye_ui/components/DesignLabel.h"
+#include "darkeye_ui/layouts/FlowLayout.h"
 
 #include <QCoreApplication>
 #include <QCryptographicHash>
@@ -89,7 +93,7 @@
 #include <QUuid>
 #include <QVariantAnimation>
 #include <algorithm>
-
+#include <initializer_list>
 #include <utility>
 
 #ifdef Q_OS_WIN
@@ -189,7 +193,8 @@ struct WorkspacePreset {
     QString command;
     const char *title;
     QString resource;
-    bool openSidebars = true;
+    bool openLeftSidebar = true;
+    bool openRightSidebar = true;
 };
 
 const WorkspacePreset defaultWorkspacePreset{
@@ -205,18 +210,25 @@ const WorkspacePreset workspacePresets[]{
     {QStringLiteral("restore_archive_research_workspace_preset"),
      QT_TRANSLATE_NOOP("Darkeye", "恢复预设工作区布局 · 档案研究工作区"),
      QStringLiteral(":/workspace/archive-research.json"),
+     false,
+     false},
+    {QStringLiteral("restore_statistics_workspace_preset"),
+     QT_TRANSLATE_NOOP("Darkeye", "恢复预设工作区布局 · 统计工作区"),
+     QStringLiteral(":/workspace/statistics.json"),
+     true,
      false},
 };
 
-const QList<QPair<QString, QString>> dialogNavigationActions{
-    {QStringLiteral("add_quick_work"), QStringLiteral("file_plus")},
-    {QStringLiteral("add_actress"), QStringLiteral("venus")},
-    {QStringLiteral("add_actor"), QStringLiteral("mars")},
-    {QStringLiteral("add_sexual_rousal_record"), QStringLiteral("sprout")},
-    {QStringLiteral("add_makelove_record"), QStringLiteral("love_off")},
-    {QStringLiteral("add_masturbation_record"), QStringLiteral("note_pen")},
+const QStringList dialogNavigationActions{
+    QStringLiteral("add_quick_work"),
+    QStringLiteral("add_actress"),
+    QStringLiteral("add_actor"),
+    QStringLiteral("add_sexual_rousal_record"),
+    QStringLiteral("add_makelove_record"),
+    QStringLiteral("add_masturbation_record"),
 };
 
+const auto collectionManagementRoute = QStringLiteral("manage_collection");
 const auto libraryOverviewRoute = QStringLiteral("library_overview");
 const auto topActressesRoute = QStringLiteral("top_actresses");
 const auto recordHeatmapRoute = QStringLiteral("record_heatmap");
@@ -600,24 +612,25 @@ void MainWindow::buildUi()
     registerPage(QCoreApplication::translate("Darkeye", "出身地分布"), actressBirthplaceRoute, QStringLiteral("map_pin"));
     registerPage(QCoreApplication::translate("Darkeye", "暗黑界知识库"), QStringLiteral("av"), QStringLiteral("book_open_text"));
     registerPage(QCoreApplication::translate("Darkeye", "离线帮助"), QStringLiteral("help"), {});
-    registerPage(QCoreApplication::translate("Darkeye", "采集任务"), QStringLiteral("inbox"), QStringLiteral("list_todo"));
+    registerPage(QCoreApplication::translate("Darkeye", "采集任务"), QStringLiteral("inbox"));
     registerPage(QCoreApplication::translate("Darkeye", "女演员详情（跟随切换）"), QStringLiteral("actress_detail"), QStringLiteral("contact_round"));
-    registerPage(QCoreApplication::translate("Darkeye", "修改女演员"), QStringLiteral("modify_actress"), QStringLiteral("user_round_pen"));
-    registerPage(QCoreApplication::translate("Darkeye", "修改男演员"), QStringLiteral("modify_actor"), QStringLiteral("user_round_pen"));
+    registerPage(QCoreApplication::translate("Darkeye", "修改女演员"), QStringLiteral("modify_actress"));
+    registerPage(QCoreApplication::translate("Darkeye", "修改男演员"), QStringLiteral("modify_actor"));
     registerPage(QCoreApplication::translate("Darkeye", "库藏概览"), libraryOverviewRoute, QStringLiteral("library_big"));
     registerPage(QCoreApplication::translate("Darkeye", "最喜欢的女优"), topActressesRoute, QStringLiteral("heart"));
     registerPage(QCoreApplication::translate("Darkeye", "个人记录热力图"), recordHeatmapRoute, QStringLiteral("calendar_days"));
     registerPage(QCoreApplication::translate("Darkeye", "动态关系图"), QStringLiteral("local_graph"), QStringLiteral("graph"));
     registerPage(QCoreApplication::translate("Darkeye", "作品时间轴"), QStringLiteral("timeline"), QStringLiteral("calendar_range"));
-    registerPage(QCoreApplication::translate("Darkeye", "标签管理"), QStringLiteral("manage_tags"), QStringLiteral("tags"));
-    registerPage(QCoreApplication::translate("Darkeye", "片商管理"), QStringLiteral("manage_makers"), QStringLiteral("factory"));
-    registerPage(QCoreApplication::translate("Darkeye", "厂牌管理"), QStringLiteral("manage_labels"), QStringLiteral("badge"));
-    registerPage(QCoreApplication::translate("Darkeye", "系列管理"), QStringLiteral("manage_series"), QStringLiteral("layers"));
-    registerPage(QCoreApplication::translate("Darkeye", "资料汇总"), QStringLiteral("manage_summary"), QStringLiteral("clipboard_list"));
-    registerPage(QCoreApplication::translate("Darkeye", "数据质量中心"), QStringLiteral("manage_quality"), QStringLiteral("square_check"));
-    registerPage(QCoreApplication::translate("Darkeye", "个人记录"), QStringLiteral("manage_records"), QStringLiteral("notebook_pen"));
-    registerPage(QCoreApplication::translate("Darkeye", "批量移入回收站"), QStringLiteral("manage_deleted"), QStringLiteral("list_minus"));
-    registerPage(QCoreApplication::translate("Darkeye", "回收站"), QStringLiteral("manage_trash"), QStringLiteral("trash_2"));
+    registerPage(QCoreApplication::translate("Darkeye", "馆藏管理"), collectionManagementRoute, QStringLiteral("database"));
+    registerPage(QCoreApplication::translate("Darkeye", "标签管理"), QStringLiteral("manage_tags"));
+    registerPage(QCoreApplication::translate("Darkeye", "片商管理"), QStringLiteral("manage_makers"));
+    registerPage(QCoreApplication::translate("Darkeye", "厂牌管理"), QStringLiteral("manage_labels"));
+    registerPage(QCoreApplication::translate("Darkeye", "系列管理"), QStringLiteral("manage_series"));
+    registerPage(QCoreApplication::translate("Darkeye", "资料汇总"), QStringLiteral("manage_summary"));
+    registerPage(QCoreApplication::translate("Darkeye", "数据质量中心"), QStringLiteral("manage_quality"));
+    registerPage(QCoreApplication::translate("Darkeye", "个人记录"), QStringLiteral("manage_records"));
+    registerPage(QCoreApplication::translate("Darkeye", "批量移入回收站"), QStringLiteral("manage_deleted"));
+    registerPage(QCoreApplication::translate("Darkeye", "回收站"), QStringLiteral("manage_trash"));
     registerPage(m_workFilter->windowTitle(), QStringLiteral("work_filters"), QStringLiteral("funnel"));
     m_globalSearch = new WorkspaceSearch(m_publicDatabase, workspaceCommandPages(), centralWidget);
     auto commands = SettingsDialog::workspaceCommands();
@@ -657,8 +670,8 @@ void MainWindow::buildUi()
     layout->addWidget(m_workspace);
     registerApplicationActions();
     QMap<QString, QString> dialogCommands;
-    for (const auto &entry : dialogNavigationActions) {
-        const auto *action = m_shortcutActions->findChild<QAction *>(entry.first);
+    for (const auto &id : dialogNavigationActions) {
+        const auto *action = m_shortcutActions->findChild<QAction *>(id);
         dialogCommands.insert(action->objectName(), action->text());
     }
     m_globalSearch->addCommands(dialogCommands);
@@ -726,7 +739,8 @@ void MainWindow::restoreWorkspace()
     if (!restored) {
         if (hasSavedLayout)
             qWarning() << "Workspace restore:" << (error.isEmpty() ? QStringLiteral("工作区布局为空") : error);
-        if (!restoreWorkspacePreset(defaultWorkspacePreset.resource, defaultWorkspacePreset.openSidebars,
+        if (!restoreWorkspacePreset(defaultWorkspacePreset.resource, defaultWorkspacePreset.openLeftSidebar,
+                                    defaultWorkspacePreset.openRightSidebar,
                                     /*showFailureDialog=*/false))
             m_workspace->resetToSingleEmptyPane();
         return;
@@ -796,34 +810,10 @@ QWidget *MainWindow::buildNavigationBar(QWidget *parent)
     toggle->setObjectName(QStringLiteral("navigationBarToggle"));
     addActionButton(layout, QStringLiteral("workspace_search"), QCoreApplication::translate("Darkeye", "搜索实体"), QStringLiteral("search"));
     layout->addWidget(scroll, 1);
-    for (const auto &[id, icon] : dialogNavigationActions) {
-        const auto *action = m_shortcutActions->findChild<QAction *>(id);
-        addActionButton(pageLayout, id, action->text(), icon);
-    }
-
-    using SearchMode = WorkspaceSearch::Mode;
-    const auto addPicker = [this, &addButton, pageLayout](const QString &id, const QString &title,
-                                                        const QString &icon, SearchMode mode) {
-        auto *button = addButton(pageLayout, id, title, icon);
-        connect(button, &QPushButton::clicked, this, [this, mode] { m_globalSearch->open(mode, {}); });
-    };
     for (const auto &[route, icon] : m_navigationPages) {
-        const auto title = m_routeTitles.value(route);
-        if (route == QStringLiteral("modify_actress")) {
-            addPicker(route, title, icon, SearchMode::EditActress);
-        } else if (route == QStringLiteral("modify_actor")) {
-            addPicker(route, title, icon, SearchMode::EditActor);
-        } else {
-            auto *button = addButton(pageLayout, route, title, icon);
-            connect(button, &QPushButton::clicked, this, [this, route] { navigateTo(route); });
-            if (route == QStringLiteral("actress_detail")) {
-                addPicker(WorkspaceSearch::independentActressCommand, QCoreApplication::translate("Darkeye", "女演员详情（独立页）"),
-                          icon, SearchMode::IndependentActress);
-            }
-        }
+        auto *button = addButton(pageLayout, route, m_routeTitles.value(route), icon);
+        connect(button, &QPushButton::clicked, this, [this, route] { navigateTo(route); });
     }
-    addPicker(QStringLiteral("work_edit"), QCoreApplication::translate("Darkeye", "编辑作品"),
-              QStringLiteral("file_pen_line"), SearchMode::EditWork);
     addActionButton(layout, QStringLiteral("workspace_commands"), QCoreApplication::translate("Darkeye", "更多页面与命令"), QStringLiteral("command"));
     addActionButton(layout, QStringLiteral("open_help"), QCoreApplication::translate("Darkeye", "在线帮助"), QStringLiteral("circle_question_mark"));
     addActionButton(layout, QStringLiteral("open_settings"), QCoreApplication::translate("Darkeye", "设置"), QStringLiteral("settings"));
@@ -879,7 +869,11 @@ QList<IconButton *> MainWindow::orderedNavigationButtons(const AppSettings &sett
 {
     auto remaining = m_navigationButtons;
     QList<IconButton *> ordered;
-    for (const auto &id : settings.navigationItemOrder) {
+    const bool hasManagementPosition = settings.navigationItemOrder.contains(collectionManagementRoute);
+    for (const auto &savedId : settings.navigationItemOrder) {
+        // Use the first former management page's position when restoring older custom orders.
+        const auto &id = !hasManagementPosition && savedId.startsWith(QStringLiteral("manage_"))
+            ? collectionManagementRoute : savedId;
         const auto match = std::ranges::find_if(remaining, [&id](const QPushButton *button) {
             return button->property("navigationId").toString() == id;
         });
@@ -1900,15 +1894,16 @@ std::optional<myads::ContentConfig> MainWindow::workspaceContent(const QJsonObje
     return config;
 }
 
-bool MainWindow::restoreWorkspacePreset(const QString &resource, bool openSidebars, bool showFailureDialog)
+bool MainWindow::restoreWorkspacePreset(const QString &resource, bool openLeftSidebar, bool openRightSidebar,
+                                        bool showFailureDialog)
 {
     initializeResources();
     QString error;
     if (m_workspace->loadLayout(resource, [this](const QJsonObject &descriptor) {
             return workspaceContent(descriptor);
         }, &error)) {
-        m_workspace->setSidebarOpen(myads::SidebarSide::Left, openSidebars);
-        m_workspace->setSidebarOpen(myads::SidebarSide::Right, openSidebars);
+        m_workspace->setSidebarOpen(myads::SidebarSide::Left, openLeftSidebar);
+        m_workspace->setSidebarOpen(myads::SidebarSide::Right, openRightSidebar);
         return true;
     }
     if (error.isEmpty()) return false;
@@ -2025,8 +2020,102 @@ QWidget *MainWindow::ensurePage(const QString &routeName, qint64 switchActressId
     return widget;
 }
 
+QWidget *MainWindow::createCollectionManagementPage(QWidget *parent)
+{
+    auto *page = new QWidget(parent);
+    page->setObjectName(QStringLiteral("CollectionManagementPage"));
+    auto *content = addPageScrollArea(page);
+    content->setObjectName(QStringLiteral("CollectionManagementContent"));
+    auto *layout = new QVBoxLayout(content);
+    layout->setContentsMargins(24, 20, 24, 24);
+    layout->setSpacing(16);
+
+    auto *heading = new DesignLabel(m_routeTitles.value(collectionManagementRoute), content);
+    heading->setObjectName(QStringLiteral("CollectionManagementHeading"));
+    layout->addWidget(heading);
+
+    auto *cards = new FlowLayout(nullptr, 0, 12);
+    layout->addLayout(cards);
+    layout->addStretch();
+
+    using Entry = QPair<QString, QString>;
+    const auto route = [this](const QString &id) -> Entry { return {id, m_routeTitles.value(id)}; };
+    const auto action = [this](const QString &id) -> Entry {
+        return {id, m_shortcutActions->findChild<QAction *>(id)->text()};
+    };
+    const auto addCard = [this, content, cards](const QString &title, const QString &description,
+                                               std::initializer_list<Entry> entries) {
+        auto *card = new QFrame(content);
+        card->setObjectName(QStringLiteral("CollectionManagementCard"));
+        card->setFixedWidth(244);
+        auto *body = new QVBoxLayout(card);
+        body->setContentsMargins(14, 14, 14, 14);
+        body->setSpacing(6);
+
+        auto *name = new DesignLabel(title, card);
+        name->setObjectName(QStringLiteral("CollectionManagementCardTitle"));
+        body->addWidget(name);
+        auto *detail = new DesignLabel(description, QStringLiteral("muted"), card);
+        detail->setWordWrap(true);
+        body->addWidget(detail);
+        body->addSpacing(4);
+        for (const auto &[id, label] : entries) {
+            auto *button = new DesignButton(label, card);
+            button->setCursor(Qt::PointingHandCursor);
+            button->setProperty("managementRoute", id);
+            body->addWidget(button);
+            connect(button, &QPushButton::clicked, this, [this, id] {
+                using SearchMode = WorkspaceSearch::Mode;
+                static const QMap<QString, SearchMode> editorPickers{
+                    {QStringLiteral("work_edit"), SearchMode::EditWork},
+                    {QStringLiteral("modify_actress"), SearchMode::EditActress},
+                    {QStringLiteral("modify_actor"), SearchMode::EditActor},
+                };
+                const auto picker = editorPickers.constFind(id);
+                if (picker != editorPickers.cend())
+                    m_globalSearch->open(picker.value(), {});
+                else
+                    navigateTo(id);
+            });
+        }
+        cards->addWidget(card);
+    };
+
+    addCard(QCoreApplication::translate("Darkeye", "作品录入"),
+            QCoreApplication::translate("Darkeye", "新增作品、导入 CSV、补全信息"),
+            {{newWorkRoute, QCoreApplication::translate("Darkeye", "新建作品")},
+             action(QStringLiteral("add_quick_work")), route(QStringLiteral("inbox"))});
+    addCard(QCoreApplication::translate("Darkeye", "人物管理"),
+            QCoreApplication::translate("Darkeye", "新增演员或更新人物资料"),
+            {action(QStringLiteral("add_actress")), route(QStringLiteral("modify_actress")),
+             action(QStringLiteral("add_actor")), route(QStringLiteral("modify_actor"))});
+    addCard(QCoreApplication::translate("Darkeye", "数据质量"),
+            QCoreApplication::translate("Darkeye", "检查缺失信息，批量维护馆藏"),
+            {route(QStringLiteral("manage_quality")),
+             {QStringLiteral("work_edit"), QCoreApplication::translate("Darkeye", "编辑作品")},
+             route(QStringLiteral("manage_deleted"))});
+    addCard(QCoreApplication::translate("Darkeye", "分类管理"),
+            QCoreApplication::translate("Darkeye", "维护标签、片商、厂牌和系列"),
+            {route(QStringLiteral("manage_tags")), route(QStringLiteral("manage_makers")),
+             route(QStringLiteral("manage_labels")), route(QStringLiteral("manage_series"))});
+    addCard(QCoreApplication::translate("Darkeye", "数据汇总"),
+            QCoreApplication::translate("Darkeye", "浏览数据表并导出 CSV"),
+            {route(QStringLiteral("manage_summary"))});
+    addCard(m_routeTitles.value(QStringLiteral("manage_trash")),
+            QCoreApplication::translate("Darkeye", "恢复作品或永久删除"),
+            {route(QStringLiteral("manage_trash"))});
+    addCard(m_routeTitles.value(QStringLiteral("manage_records")),
+            QCoreApplication::translate("Darkeye", "管理私人记录与统计"),
+            {route(QStringLiteral("manage_records")),
+             action(QStringLiteral("add_sexual_rousal_record")), action(QStringLiteral("add_makelove_record")),
+             action(QStringLiteral("add_masturbation_record"))});
+    return page;
+}
+
 QWidget *MainWindow::createPage(const QString &routeName, QWidget *parent)
 {
+    if (routeName == collectionManagementRoute)
+        return createCollectionManagementPage(parent);
     if (routeName == QStringLiteral("home"))
     {
         auto *home = new HomePage(m_publicDatabase, m_paths.workCoverDirectory(), m_themeService, parent);
@@ -2455,7 +2544,7 @@ void MainWindow::navigateTo(const QString &requestedRoute, bool recordRecent, Ac
     for (const auto &preset : workspacePresets) {
         if (routeName == preset.command) {
             m_globalSearch->hide();
-            restoreWorkspacePreset(preset.resource, preset.openSidebars);
+            restoreWorkspacePreset(preset.resource, preset.openLeftSidebar, preset.openRightSidebar);
             return;
         }
     }
@@ -2463,9 +2552,7 @@ void MainWindow::navigateTo(const QString &requestedRoute, bool recordRecent, Ac
         openSettings();
         return;
     }
-    if (std::ranges::any_of(dialogNavigationActions, [&routeName](const auto &entry) {
-            return entry.first == routeName;
-        })) {
+    if (dialogNavigationActions.contains(routeName)) {
         m_globalSearch->hide();
         m_shortcutActions->findChild<QAction *>(routeName)->trigger();
         return;

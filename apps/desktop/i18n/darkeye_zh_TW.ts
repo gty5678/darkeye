@@ -4,6 +4,58 @@
 <context>
     <name>Darkeye</name>
     <message>
+        <source>人物管理</source>
+        <translation>人物管理</translation>
+    </message>
+    <message>
+        <source>新增演员或更新人物资料</source>
+        <translation>新增演員或更新人物資料</translation>
+    </message>
+    <message>
+        <source>馆藏管理</source>
+        <translation>館藏管理</translation>
+    </message>
+    <message>
+        <source>作品录入</source>
+        <translation>作品登錄</translation>
+    </message>
+    <message>
+        <source>新增作品、导入 CSV、补全信息</source>
+        <translation>新增作品、匯入 CSV、補全資訊</translation>
+    </message>
+    <message>
+        <source>数据质量</source>
+        <translation>資料品質</translation>
+    </message>
+    <message>
+        <source>检查缺失信息，批量维护馆藏</source>
+        <translation>檢查缺失資訊，批次維護館藏</translation>
+    </message>
+    <message>
+        <source>分类管理</source>
+        <translation>分類管理</translation>
+    </message>
+    <message>
+        <source>维护标签、片商、厂牌和系列</source>
+        <translation>維護標籤、片商、廠牌和系列</translation>
+    </message>
+    <message>
+        <source>数据汇总</source>
+        <translation>資料彙整</translation>
+    </message>
+    <message>
+        <source>浏览数据表并导出 CSV</source>
+        <translation>瀏覽資料表並匯出 CSV</translation>
+    </message>
+    <message>
+        <source>恢复作品或永久删除</source>
+        <translation>還原作品或永久刪除</translation>
+    </message>
+    <message>
+        <source>管理私人记录与统计</source>
+        <translation>管理私人紀錄與統計</translation>
+    </message>
+    <message>
         <source>选择作品导出 NFO</source>
         <translation>選擇作品匯出 NFO</translation>
     </message>
@@ -146,6 +198,10 @@
     <message>
         <source>恢复预设工作区布局 · 档案研究工作区</source>
         <translation>恢復預設工作區佈局 · 檔案研究工作區</translation>
+    </message>
+    <message>
+        <source>恢复预设工作区布局 · 统计工作区</source>
+        <translation>恢復預設工作區佈局 · 統計工作區</translation>
     </message>
     <message>
         <source>片商</source>

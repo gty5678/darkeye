@@ -2020,6 +2020,7 @@ void MainWindowSmokeTest::exposesAllPrimaryNavigationPages()
         const QMetaObject *pageType;
     };
     const QList<ManagementShortcut> managementShortcuts{
+        {QStringLiteral("馆藏管理"), QStringLiteral("manage_collection"), &QWidget::staticMetaObject},
         {QStringLiteral("标签管理"), QStringLiteral("manage_tags"), &darkeye::TagManagementWidget::staticMetaObject},
         {QStringLiteral("片商管理"), QStringLiteral("manage_makers"), &darkeye::MakerManagementWidget::staticMetaObject},
         {QStringLiteral("厂牌管理"), QStringLiteral("manage_labels"), &darkeye::LabelManagementWidget::staticMetaObject},
@@ -2051,8 +2052,10 @@ void MainWindowSmokeTest::exposesAllPrimaryNavigationPages()
     auto *paletteResults = search->findChild<QListWidget *>();
     QVERIFY(paletteInput->text().isEmpty());
     QVERIFY(paletteResults->count() > 9);
-    const auto firstRoute = paletteResults->item(0)->data(Qt::UserRole).toString();
-    const auto secondRoute = paletteResults->item(1)->data(Qt::UserRole).toString();
+    const QStringList workspaceCommands{QStringLiteral("load_workspace"), QStringLiteral("save_workspace"),
+                                        QStringLiteral("workspace_delete")};
+    const auto firstPageIndex = workspaceCommands.size();
+    const auto firstPageRoute = paletteResults->item(firstPageIndex)->data(Qt::UserRole).toString();
 
     QSet<QString> routes;
     bool reachedCommands = false;
@@ -2061,7 +2064,10 @@ void MainWindowSmokeTest::exposesAllPrimaryNavigationPages()
         const auto route = item->data(Qt::UserRole).toString();
         QVERIFY(!item->text().contains(QStringLiteral("最近 · ")));
         QVERIFY(!route.contains(u'/'));
-        if (item->text().startsWith(QStringLiteral("命令 · "))) {
+        if (index < firstPageIndex) {
+            QCOMPARE(route, workspaceCommands.at(index));
+            QVERIFY(item->text().startsWith(QStringLiteral("命令 · ")));
+        } else if (item->text().startsWith(QStringLiteral("命令 · "))) {
             reachedCommands = true;
         } else {
             QVERIFY(item->text().startsWith(QStringLiteral("页面 · ")));
@@ -2143,14 +2149,14 @@ void MainWindowSmokeTest::exposesAllPrimaryNavigationPages()
 
     paletteInput->clear();
     QCOMPARE(paletteResults->count(), routes.size());
-    QTest::keyClick(paletteInput, Qt::Key_Down);
+    for (qsizetype index = 0; index < firstPageIndex; ++index)
+        QTest::keyClick(paletteInput, Qt::Key_Down);
     QTest::keyClick(paletteInput, Qt::Key_Return);
-    QCOMPARE(workspace->activePane()->currentContentId(), secondRoute);
+    QCOMPARE(workspace->activePane()->currentContentId(), firstPageRoute);
     commandsAction->trigger();
     QTRY_VERIFY(search->isVisible());
     QCOMPARE(paletteResults->count(), routes.size());
-    QCOMPARE(paletteResults->item(0)->data(Qt::UserRole).toString(), firstRoute);
-    QCOMPARE(paletteResults->item(1)->data(Qt::UserRole).toString(), secondRoute);
+    QCOMPARE(paletteResults->item(firstPageIndex)->data(Qt::UserRole).toString(), firstPageRoute);
     paletteInput->setText(QStringLiteral("标签管理"));
     QTRY_COMPARE(paletteResults->item(0)->data(Qt::UserRole).toString(), QStringLiteral("manage_tags"));
     QTest::keyClick(paletteInput, Qt::Key_Escape);
@@ -2158,7 +2164,7 @@ void MainWindowSmokeTest::exposesAllPrimaryNavigationPages()
     QTRY_VERIFY(search->isVisible());
     QVERIFY(paletteInput->text().isEmpty());
     QCOMPARE(paletteResults->count(), routes.size());
-    QCOMPARE(paletteResults->item(0)->data(Qt::UserRole).toString(), firstRoute);
+    QCOMPARE(paletteResults->item(firstPageIndex)->data(Qt::UserRole).toString(), firstPageRoute);
     QTest::keyClick(paletteInput, Qt::Key_Escape);
 
     QVERIFY(!workspace->findPaneByContentId(QStringLiteral("database")));
@@ -3830,6 +3836,26 @@ void MainWindowSmokeTest::restoresBrowsingWorkspacePreset()
     auto *filterPane = workspace->findPaneByContentId(filterRoute);
     QVERIFY(filterPane);
     QCOMPARE(filterPane->contentWidget(filterRoute), filter.data());
+
+    runCommand(QStringLiteral("统计工作区"));
+    const auto statisticsPanes = workspace->panes();
+    QCOMPARE(statisticsPanes.size(), 3);
+    auto *quality = statisticsPanes.at(0);
+    auto *chart = statisticsPanes.at(1);
+    auto *personal = statisticsPanes.at(2);
+    QCOMPARE(quality->currentContentId(), QStringLiteral("manage_quality"));
+    QCOMPARE(chart->contentIds(), (QStringList{
+        QStringLiteral("chart"), QStringLiteral("actress_birthplace")}));
+    QCOMPARE(chart->currentContentId(), QStringLiteral("chart"));
+    QCOMPARE(personal->contentIds(), (QStringList{
+        QStringLiteral("record_heatmap"), QStringLiteral("top_actresses")}));
+    QCOMPARE(personal->currentContentId(), QStringLiteral("top_actresses"));
+    QCOMPARE(workspace->activePane(), quality);
+    QVERIFY(workspace->isSidebarOpen(SidebarSide::Left));
+    QVERIFY(!workspace->isSidebarOpen(SidebarSide::Right));
+    QCOMPARE(workspace->sidebarPane(SidebarSide::Left)->currentContentId(), QStringLiteral("library_overview"));
+    QTRY_VERIFY(quality->x() < chart->x());
+    QTRY_VERIFY(personal->width() > qMax(quality->width(), chart->width()));
 }
 
 void MainWindowSmokeTest::fallsBackWhenWorkspaceRestoreFails_data()
@@ -3957,9 +3983,15 @@ void MainWindowSmokeTest::navigationBarOpensPages()
     QVERIFY2(temp.initialize(), qPrintable(temp.error));
     const auto &paths = temp.paths;
     QVERIFY(saveEmptyWorkspace(paths));
+    darkeye::SqliteConnection database, privateDatabase;
+    QString error;
+    QVERIFY2(database.open(paths.publicDatabase(), false, &error), qPrintable(error));
+    QVERIFY2(privateDatabase.open(paths.privateDatabase(), false, &error), qPrintable(error));
+    QVERIFY2(darkeye::SchemaManager::initializeEmptyDatabase(database, darkeye::DatabaseKind::Public, &error), qPrintable(error));
+    QVERIFY2(darkeye::SchemaManager::initializeEmptyDatabase(privateDatabase, darkeye::DatabaseKind::Private, &error), qPrintable(error));
     darkeye::ThemeService themes(*qApp);
     QVERIFY(themes.setTheme(darkeye::ThemeId::Light));
-    darkeye::MainWindow window(themes, {}, {}, paths);
+    darkeye::MainWindow window(themes, database.database(), privateDatabase.database(), paths);
     window.resize(900, 700);
     window.show();
 
@@ -3978,21 +4010,27 @@ void MainWindowSmokeTest::navigationBarOpensPages()
         QCOMPARE(label->text(), button->accessibleName());
         buttons.insert(button->property("navigationId").toString(), button);
     }
+    const auto managementRoute = QStringLiteral("manage_collection");
+    const auto heatmapRoute = QStringLiteral("record_heatmap");
     const QStringList pageRoutes{
         QStringLiteral("home"), QStringLiteral("mutiwork"), QStringLiteral("shelf"),
         QStringLiteral("actress"), QStringLiteral("actor"), QStringLiteral("chart"), QStringLiteral("actress_birthplace"),
-        QStringLiteral("av"), QStringLiteral("inbox"),
+        QStringLiteral("av"), managementRoute,
         QStringLiteral("actress_detail"),
-        darkeye::WorkspaceSearch::independentActressCommand,
-        QStringLiteral("modify_actress"), QStringLiteral("modify_actor"), QStringLiteral("work_edit"),
-        QStringLiteral("library_overview"), QStringLiteral("top_actresses"), QStringLiteral("record_heatmap"),
-        QStringLiteral("local_graph"), QStringLiteral("timeline"), QStringLiteral("work_filters"),
+        QStringLiteral("library_overview"), QStringLiteral("top_actresses"), heatmapRoute,
+        QStringLiteral("local_graph"), QStringLiteral("timeline"), QStringLiteral("work_filters")
+    };
+    const QStringList managementPages{
+        QStringLiteral("inbox"),
         QStringLiteral("manage_tags"), QStringLiteral("manage_makers"), QStringLiteral("manage_labels"),
         QStringLiteral("manage_series"), QStringLiteral("manage_summary"), QStringLiteral("manage_quality"), QStringLiteral("manage_records"),
         QStringLiteral("manage_deleted"), QStringLiteral("manage_trash")
     };
     for (const auto &route : pageRoutes)
         QVERIFY2(buttons.contains(route), qPrintable(route));
+    for (const auto &route : managementPages)
+        QVERIFY2(!buttons.contains(route), qPrintable(route));
+    QVERIFY(!buttons.contains(darkeye::WorkspaceSearch::independentActressCommand));
     QVERIFY(!buttons.contains(QStringLiteral("graph")));
     QVERIFY(!buttons.contains(QStringLiteral("fanart")));
 
@@ -4046,26 +4084,25 @@ void MainWindowSmokeTest::navigationBarOpensPages()
     QVERIFY(toggleIconOnLeft);
 
     auto *workspace = window.findChild<darkeye::myads::WorkspaceWidget *>();
-    const auto inboxRoute = QStringLiteral("inbox");
-    auto *inbox = buttons.value(inboxRoute);
-    QVERIFY(workspace && inbox && inbox->isVisible());
+    auto *management = buttons.value(managementRoute);
+    QVERIFY(workspace && management && management->isVisible());
     auto *scroll = bar->findChild<QScrollArea *>();
     QVERIFY(scroll);
     const int initialScrollValue = scroll->verticalScrollBar()->value();
-    scroll->ensureWidgetVisible(inbox, 0, 0);
-    const QPoint center = inbox->rect().center();
-    QVERIFY(scroll->viewport()->rect().contains(inbox->mapTo(scroll->viewport(), center)));
+    scroll->ensureWidgetVisible(management, 0, 0);
+    const QPoint center = management->rect().center();
+    QVERIFY(scroll->viewport()->rect().contains(management->mapTo(scroll->viewport(), center)));
     const auto backgroundAt = [&](bool hovered) {
         QStyleOptionButton option;
-        option.initFrom(inbox);
+        option.initFrom(management);
         option.features = QStyleOptionButton::Flat;
         option.state.setFlag(QStyle::State_MouseOver, hovered);
-        QImage image(inbox->size(), QImage::Format_ARGB32_Premultiplied);
+        QImage image(management->size(), QImage::Format_ARGB32_Premultiplied);
         image.fill(QColor(tokens.pageBackground));
         QPainter painter(&image);
-        inbox->style()->drawControl(QStyle::CE_PushButton, &option, &painter, inbox);
+        management->style()->drawControl(QStyle::CE_PushButton, &option, &painter, management);
         painter.end();
-        return image.pixelColor(inbox->width() / 2, 4);
+        return image.pixelColor(management->width() / 2, 4);
     };
     QCOMPARE(backgroundAt(false), QColor(tokens.pageBackground));
     QCOMPARE(backgroundAt(true), QColor(tokens.inputBackground));
@@ -4073,18 +4110,18 @@ void MainWindowSmokeTest::navigationBarOpensPages()
     auto *sidebar = workspace->sidebarPane(darkeye::myads::SidebarSide::Right);
     workspace->setActivePane(sidebar);
     QCOMPARE(workspace->activePane(), sidebar);
-    QTest::mouseClick(inbox, Qt::LeftButton);
+    QTest::mouseClick(management, Qt::LeftButton);
     QCOMPARE(workspace->activePane(), mainPane);
-    QCOMPARE(mainPane->currentContentId(), inboxRoute);
-    QVERIFY(workspace->moveContent(mainPane->paneId(), inboxRoute, sidebar->paneId(),
+    QCOMPARE(mainPane->currentContentId(), managementRoute);
+    QVERIFY(workspace->moveContent(mainPane->paneId(), managementRoute, sidebar->paneId(),
                                    darkeye::myads::DropZone::Center));
     workspace->setSidebarOpen(darkeye::myads::SidebarSide::Right, false);
-    QTest::mouseClick(inbox, Qt::LeftButton);
+    QTest::mouseClick(management, Qt::LeftButton);
     QCOMPARE(workspace->activePane(), sidebar);
-    QCOMPARE(sidebar->currentContentId(), inboxRoute);
+    QCOMPARE(sidebar->currentContentId(), managementRoute);
     QCOMPARE(sidebar->contentCount(), 1);
     QVERIFY(workspace->isSidebarOpen(darkeye::myads::SidebarSide::Right));
-    QVERIFY(!inbox->isChecked());
+    QVERIFY(!management->isChecked());
 
     auto *sidebarSplitter = workspace->findChild<QSplitter *>(QStringLiteral("MyAdsSidebarSplitter"));
     QVERIFY(sidebarSplitter);
@@ -4094,7 +4131,7 @@ void MainWindowSmokeTest::navigationBarOpensPages()
     const auto dividerPixel = [](QWidget *widget, int x) {
         return widget->grab(QRect(x, 2, 1, 1)).toImage().pixelColor(0, 0);
     };
-    QTest::mouseMove(inbox, inbox->rect().center());
+    QTest::mouseMove(management, management->rect().center());
     QCOMPARE(dividerPixel(bar, bar->rect().right()),
              dividerPixel(rightHandle, rightHandle->rect().center().x()));
     QVERIFY(themes.setTheme(darkeye::ThemeId::Dark));
@@ -4102,7 +4139,7 @@ void MainWindowSmokeTest::navigationBarOpensPages()
              dividerPixel(rightHandle, rightHandle->rect().center().x()));
     QVERIFY(themes.setTheme(darkeye::ThemeId::Light));
 
-    QVERIFY(sidebar->removeContent(inboxRoute));
+    QVERIFY(sidebar->removeContent(managementRoute));
     workspace->setSidebarOpen(darkeye::myads::SidebarSide::Right, false);
     auto *commands = window.findChild<QAction *>(QStringLiteral("workspace_commands"));
     auto *search = window.findChild<darkeye::WorkspaceSearch *>();
@@ -4111,9 +4148,9 @@ void MainWindowSmokeTest::navigationBarOpensPages()
     QTRY_VERIFY(search->isVisible());
     auto *input = search->findChild<QLineEdit *>(QStringLiteral("workspaceSearchInput"));
     QVERIFY(input);
-    input->setText(QStringLiteral("采集任务"));
+    input->setText(QStringLiteral("馆藏管理"));
     QTest::keyClick(input, Qt::Key_Return);
-    QCOMPARE(workspace->findPaneByContentId(inboxRoute), mainPane);
+    QCOMPARE(workspace->findPaneByContentId(managementRoute), mainPane);
     QVERIFY(!workspace->isSidebarOpen(darkeye::myads::SidebarSide::Right));
 
     scroll->verticalScrollBar()->setValue(initialScrollValue);
@@ -4144,12 +4181,47 @@ void MainWindowSmokeTest::navigationBarOpensPages()
     QTest::mouseClick(filter, Qt::LeftButton);
     QCOMPARE(workspace->findPaneByContentId(filterRoute), splitPane);
 
-    auto *edit = buttons.value(QStringLiteral("work_edit"));
-    scroll->ensureWidgetVisible(edit, 0, 0);
-    QTest::mouseClick(edit, Qt::LeftButton);
-    QTRY_VERIFY(search->isVisible());
-    QVERIFY(input->placeholderText().contains(QStringLiteral("编辑")));
-    search->hide();
+    auto *managementPage = mainPane->contentWidget(managementRoute);
+    QVERIFY(managementPage);
+    QCOMPARE(managementPage->findChildren<QFrame *>(QStringLiteral("CollectionManagementCard")).size(), 7);
+    auto *managementScroll = managementPage->findChild<QScrollArea *>();
+    QVERIFY(managementScroll);
+    const auto managementButton = [managementPage](const QString &id) -> QPushButton * {
+        for (auto *button : managementPage->findChildren<QPushButton *>()) {
+            if (button->property("managementRoute").toString() == id)
+                return button;
+        }
+        return nullptr;
+    };
+    QVERIFY(!managementButton(heatmapRoute));
+    for (const auto &route : managementPages) {
+        mainPane->setCurrentContentId(managementRoute);
+        workspace->setActivePane(mainPane);
+        auto *button = managementButton(route);
+        QVERIFY2(button && button->isVisible(), qPrintable(route));
+        managementScroll->ensureWidgetVisible(button);
+        const auto *viewport = managementScroll->viewport();
+        QVERIFY2(viewport->rect().contains(button->mapTo(viewport, button->rect().center())), qPrintable(route));
+        QTest::mouseClick(button, Qt::LeftButton);
+        QCOMPARE(mainPane->currentContentId(), route);
+    }
+
+    mainPane->setCurrentContentId(managementRoute);
+    const QList<QPair<QString, QString>> editors{
+        {QStringLiteral("work_edit"), QStringLiteral("输入要编辑的作品番号或标题")},
+        {QStringLiteral("modify_actress"), QStringLiteral("输入要编辑的女演员姓名")},
+        {QStringLiteral("modify_actor"), QStringLiteral("输入要编辑的男演员姓名")},
+    };
+    for (const auto &[id, placeholder] : editors) {
+        QVERIFY(!buttons.contains(id));
+        auto *edit = managementButton(id);
+        QVERIFY(edit);
+        managementScroll->ensureWidgetVisible(edit);
+        QTest::mouseClick(edit, Qt::LeftButton);
+        QTRY_VERIFY(search->isVisible());
+        QCOMPARE(input->placeholderText(), placeholder);
+        search->hide();
+    }
 
     auto *results = search->findChild<QListWidget *>(QStringLiteral("workspaceSearchResults"));
     QVERIFY(results);
@@ -4183,9 +4255,11 @@ void MainWindowSmokeTest::navigationBarOpensPages()
         return title;
     };
     for (const auto &[id, query, windowTitle] : dialogs) {
-        auto *button = buttons.value(id);
+        QVERIFY(!buttons.contains(id));
+        mainPane->setCurrentContentId(managementRoute);
+        auto *button = managementButton(id);
         QVERIFY(button);
-        scroll->ensureWidgetVisible(button, 0, 0);
+        managementScroll->ensureWidgetVisible(button);
         QCOMPARE(openedDialogTitle([button] { QTest::mouseClick(button, Qt::LeftButton); }), windowTitle);
 
         commands->trigger();
@@ -4195,6 +4269,12 @@ void MainWindowSmokeTest::navigationBarOpensPages()
         QCOMPARE(openedDialogTitle([input] { QTest::keyClick(input, Qt::Key_Return); }), windowTitle);
         QVERIFY(search->isHidden());
     }
+
+    auto *heatmapButton = buttons.value(heatmapRoute);
+    scroll->ensureWidgetVisible(heatmapButton, 0, 0);
+    QTest::mouseClick(heatmapButton, Qt::LeftButton);
+    QCOMPARE(workspace->activePane()->currentContentId(), heatmapRoute);
+    QVERIFY(qobject_cast<darkeye::RecordHeatmapPage *>(workspace->activePane()->contentWidget(heatmapRoute)));
 
     auto *help = buttons.value(QStringLiteral("open_help"));
     auto *settingsButton = buttons.value(QStringLiteral("open_settings"));
@@ -4230,6 +4310,10 @@ void MainWindowSmokeTest::navigationBarSettingsRememberVisibility()
     QVERIFY2(temp.initialize(), qPrintable(temp.error));
     const auto &paths = temp.paths;
     QVERIFY(saveEmptyWorkspace(paths));
+    auto oldSettings = darkeye::settings::app(paths.settingsFile());
+    oldSettings.navigationItemOrder = {QStringLiteral("workspace_search"), QStringLiteral("home"),
+                                       QStringLiteral("manage_tags"), QStringLiteral("av")};
+    darkeye::settings::saveApp(oldSettings, paths.settingsFile());
     darkeye::ThemeService themes(*qApp);
     darkeye::MainWindow window(themes, {}, {}, paths);
     window.resize(900, 700);
@@ -4257,7 +4341,9 @@ void MainWindowSmokeTest::navigationBarSettingsRememberVisibility()
     QVERIFY(toggle && toggle->isChecked());
 
     auto *items = settings->findChild<QListWidget *>(QStringLiteral("navigationItems"));
-    QVERIFY(items);
+    QVERIFY(items && items->count() > 3);
+    QCOMPARE(items->item(2)->data(Qt::UserRole).toString(), QStringLiteral("manage_collection"));
+    QCOMPARE(items->item(3)->data(Qt::UserRole).toString(), QStringLiteral("av"));
     QSet<QString> configurableItems;
     QListWidgetItem *helpItem = nullptr;
     for (int row = 0; row < items->count(); ++row) {

@@ -709,8 +709,7 @@ QTreeView#DesignTreeView,
 QTreeWidget#allLayers,
 QListView#DesignListView,
 QListWidget#DesignListWidget,
-QListWidget#DataQualityIssues,
-QTableWidget#DataQualityDetails {
+QListWidget#DataQualityIssues {
     color: {{color_text}};
     background-color: {{color_bg}};
     alternate-background-color: {{color_bg_page}};
@@ -740,7 +739,15 @@ QStackedWidget#DataQualityResults {
     border-radius: {{radius_sm}};
 }
 QTableWidget#DataQualityDetails {
+    /* The results container supplies the chamfered frame for both pages. */
+    color: {{color_text}};
+    background-color: {{color_bg}};
+    alternate-background-color: {{color_bg_page}};
     border: none;
+    gridline-color: {{color_border_divider}};
+    selection-color: {{color_text_inverse}};
+    selection-background-color: {{color_primary}};
+    outline: none;
 }
 QTableWidget#DataQualityDetails::item {
     padding: {{space_4}} {{space_6}};
@@ -1095,6 +1102,20 @@ QPushButton#DesignScrollMenuButton:checked {
     font-weight: 600;
 }
 
+QWidget#CollectionManagementContent {
+    background-color: {{color_bg_page}};
+}
+QLabel#CollectionManagementHeading {
+    font-size: {{font_size_heading}};
+    font-weight: 600;
+}
+QLabel#CollectionManagementCardTitle {
+    font-weight: 600;
+}
+QPushButton#DesignButton[managementRoute] {
+    text-align: left;
+}
+QFrame#CollectionManagementCard,
 QFrame#DesignLinkCard,
 QFrame#DataQualityMetric {
     color: {{color_text}};

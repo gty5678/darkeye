@@ -1,5 +1,7 @@
 #pragma once
 
+#include "darkeye_ui/theme/Spacing.h"
+
 #include "darkeye_ui/base/LazyWidget.h"
 #include "darkeye_ui/components/Components.h"
 #include "darkeye_ui/layouts/Layouts.h"

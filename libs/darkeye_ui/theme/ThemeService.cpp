@@ -1,4 +1,5 @@
 #include "darkeye_ui/theme/ThemeService.h"
+#include "darkeye_ui/theme/Spacing.h"
 #include "ChamferStyle.h"
 #include "darkeye_ui/UiResources.h"
 
@@ -11,6 +12,8 @@
 #include <QProxyStyle>
 #include <QRegularExpression>
 #include <QStringView>
+#include <QStackedWidget>
+#include <QTabWidget>
 #include <QStyleOption>
 #include <QSurfaceFormat>
 
@@ -168,6 +171,34 @@ class SelectionIndicatorStyle final : public QProxyStyle
 public:
     SelectionIndicatorStyle() : QProxyStyle(QStringLiteral("Fusion")) {}
 
+    int pixelMetric(PixelMetric metric, const QStyleOption *option,
+                    const QWidget *widget) const override
+    {
+        switch (metric) {
+        case PM_LayoutLeftMargin:
+        case PM_LayoutRightMargin:
+        case PM_LayoutTopMargin:
+        case PM_LayoutBottomMargin:
+            if (widget && widget->inherits("QDialog")) return Spacing::DialogMargin;
+            if (widget && widget->isWindow()) return Spacing::PageMargin;
+            if (widget) {
+                auto *stack = qobject_cast<QStackedWidget *>(widget->parentWidget());
+                if (stack && (stack->property("tabPageStack").toBool()
+                              || qobject_cast<QTabWidget *>(stack->parentWidget())))
+                    return Spacing::PageMargin;
+            }
+            return Spacing::PanelMargin;
+        case PM_LayoutHorizontalSpacing:
+        case PM_LayoutVerticalSpacing:
+            return Spacing::ControlGap;
+        case PM_ToolBarItemSpacing:
+        case PM_ToolBarItemMargin:
+            return Spacing::ToolbarGap;
+        default:
+            return QProxyStyle::pixelMetric(metric, option, widget);
+        }
+    }
+
     void setColors(const ThemeTokens &tokens)
     {
         m_primary = QColor(tokens.primary);
@@ -276,15 +307,15 @@ QMap<QString, QString> ThemeTokens::toMap() const
         {QStringLiteral("slider_handle_size"), QStringLiteral("14px")},
         {QStringLiteral("slider_track_size"), QStringLiteral("4px")},
         {QStringLiteral("space_1"), QStringLiteral("1px")},
-        {QStringLiteral("space_2"), QStringLiteral("2px")},
+        {QStringLiteral("space_2"), QString::number(Spacing::XS) + QStringLiteral("px")},
         {QStringLiteral("space_3"), QStringLiteral("3px")},
-        {QStringLiteral("space_4"), QStringLiteral("4px")},
+        {QStringLiteral("space_4"), QString::number(Spacing::S) + QStringLiteral("px")},
         {QStringLiteral("space_5"), QStringLiteral("5px")},
-        {QStringLiteral("space_6"), QStringLiteral("6px")},
-        {QStringLiteral("space_8"), QStringLiteral("8px")},
+        {QStringLiteral("space_6"), QString::number(Spacing::M) + QStringLiteral("px")},
+        {QStringLiteral("space_8"), QString::number(Spacing::L) + QStringLiteral("px")},
         {QStringLiteral("space_10"), QStringLiteral("10px")},
         {QStringLiteral("space_11"), QStringLiteral("11px")},
-        {QStringLiteral("space_12"), QStringLiteral("12px")},
+        {QStringLiteral("space_12"), QString::number(Spacing::XL) + QStringLiteral("px")},
         {QStringLiteral("space_14"), QStringLiteral("14px")},
         {QStringLiteral("space_15"), QStringLiteral("15px")},
         {QStringLiteral("space_18"), QStringLiteral("18px")},

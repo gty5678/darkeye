@@ -1,4 +1,5 @@
 #include "ui/pages/LabelManagementWidget.h"
+#include "darkeye_ui/theme/Spacing.h"
 #include "ui/pages/PageScrollArea.h"
 #include "ui/dialogs/ReferenceRedirectDialog.h"
 
@@ -119,6 +120,7 @@ void LabelManagementWidget::lazyLoad()
     root->addWidget(m_table, 1);
 
     auto *form = new QFormLayout;
+    form->setHorizontalSpacing(Spacing::ColumnGap);
     if (series)
     {
         m_chineseName = new DesignLineEdit(this);

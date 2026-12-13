@@ -14,6 +14,7 @@ qt_add_library(darkeye_ui STATIC
     layouts/VerticalFlowLayout.h layouts/VerticalFlowLayout.cpp
     layouts/VerticalTextLayout.h layouts/VerticalTextLayout.cpp
     layouts/WaterfallLayout.h layouts/WaterfallLayout.cpp
+    theme/Spacing.h
     theme/ChamferPath.h
     theme/ChamferStyle.h theme/ChamferStyle.cpp
     theme/IconProvider.h theme/IconProvider.cpp

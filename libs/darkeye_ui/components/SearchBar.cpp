@@ -1,4 +1,5 @@
 #include "darkeye_ui/components/SearchBar.h"
+#include "darkeye_ui/theme/Spacing.h"
 
 #include "darkeye_ui/components/DesignButton.h"
 #include "darkeye_ui/components/DesignInput.h"
@@ -13,7 +14,7 @@ SearchBar::SearchBar(const QString &placeholder, QWidget *parent) : QWidget(pare
     setObjectName(QStringLiteral("DesignSearchBar"));
     auto *layout = new QHBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(8);
+    layout->setSpacing(Spacing::ControlGap);
     m_lineEdit = new DesignLineEdit(this);
     m_lineEdit->setPlaceholderText(placeholder);
     m_lineEdit->installEventFilter(this);

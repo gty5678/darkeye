@@ -200,6 +200,14 @@
         <translation>アーカイブ研究用ワークスペースレイアウトに戻す</translation>
     </message>
     <message>
+        <source>恢复预设工作区布局 · 关系图工作区</source>
+        <translation>関係図用ワークスペースレイアウトに戻す</translation>
+    </message>
+    <message>
+        <source>恢复预设工作区布局 · 数据管理工作区</source>
+        <translation>データ管理用ワークスペースレイアウトに戻す</translation>
+    </message>
+    <message>
         <source>恢复预设工作区布局 · 统计工作区</source>
         <translation>統計用ワークスペースレイアウトに戻す</translation>
     </message>

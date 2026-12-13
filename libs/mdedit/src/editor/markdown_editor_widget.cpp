@@ -294,7 +294,7 @@ void MarkdownEditorWidget::enableOutline()
         #markdownOutlineToggle:hover, #markdownOutlineToggle:pressed { background: palette(alternate-base); }
         #markdownOutlineToggle:focus { border-color: palette(highlight); }
         #markdownOutline { background: palette(base); }
-        #markdownOutline::item { padding: 4px 4px; border-radius: 4px; }
+        #markdownOutline::item { padding: 2px 4px; border-radius: 4px; }
         #markdownOutline::item:hover { background: palette(alternate-base); }
         #markdownOutline::item:selected { background: palette(highlight); color: palette(highlighted-text); }
     )");
@@ -307,8 +307,8 @@ void MarkdownEditorWidget::enableOutline()
     resizeHandle->setCursor(Qt::SplitHCursor);
     panelRow->addWidget(resizeHandle);
     auto *panelLayout = new QVBoxLayout;
-    panelLayout->setContentsMargins(0, 5, 5, 5);
-    panelLayout->setSpacing(6);
+    panelLayout->setContentsMargins(0, 4, 4, 4);
+    panelLayout->setSpacing(4);
     panelRow->addLayout(panelLayout, 1);
 
     auto *headerWidget = new QWidget(panel);

@@ -1,0 +1,41 @@
+{
+    "schema_version": 1,
+    "active_pane_id": "library",
+    "layout": {
+        "type": "split",
+        "orientation": "horizontal",
+        "size_ratios": [1.0],
+        "children": [{ "type": "pane", "pane_id": "library" }]
+    },
+    "sidebars": {
+        "left": {
+            "type": "split",
+            "orientation": "vertical",
+            "children": [{ "type": "pane", "pane_id": "MyAdsLeftSidebar" }]
+        },
+        "right": {
+            "type": "split",
+            "orientation": "vertical",
+            "children": [{ "type": "pane", "pane_id": "MyAdsRightSidebar" }]
+        },
+        "left_width_ratio": 0.16,
+        "right_width_ratio": 0.20
+    },
+    "pane_contents": {
+        "MyAdsLeftSidebar": [{ "content_id": "work_filters" }],
+        "library": [
+            { "content_id": "shelf" },
+            { "content_id": "local_graph" },
+            { "content_id": "actor" },
+            { "content_id": "actress" }
+        ],
+        "MyAdsRightSidebar": [
+            { "content_id": "actress_detail/switch" },
+            { "content_id": "inbox" }
+        ]
+    },
+    "pane_metadata": {
+        "library": { "current_content_id": "local_graph" },
+        "MyAdsRightSidebar": { "current_content_id": "actress_detail/switch" }
+    }
+}

@@ -1,4 +1,5 @@
 #include "ui/pages/StatisticsChartPage.h"
+#include "darkeye_ui/theme/Spacing.h"
 #include "ui/pages/ActressBirthplacePage.h"
 
 #include "ui/pages/PageScrollArea.h"
@@ -253,8 +254,8 @@ public:
     {
         m_prefectureChanged = std::move(prefectureChanged);
         auto *layout = new QVBoxLayout(sidebar);
-        layout->setContentsMargins(12, 12, 12, 12);
-        layout->setSpacing(8);
+        layout->setContentsMargins(Spacing::inset(Spacing::M));
+        layout->setSpacing(Spacing::ControlGap);
 
         m_resetMap = new DesignButton(QCoreApplication::translate("Darkeye", "复位地图视角"), sidebar);
         connect(m_resetMap, &QPushButton::clicked, this, [this] {
@@ -1469,10 +1470,10 @@ void StatisticsChartPage::lazyLoad()
     content->setObjectName(QStringLiteral("StatisticsContent"));
     auto *layout = new QVBoxLayout(content);
     layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(12);
+    layout->setSpacing(Spacing::ControlGap);
 
     auto *fields = new QHBoxLayout;
-    fields->setSpacing(12);
+    fields->setSpacing(Spacing::ControlGap);
     auto addField = [content, fields](const QString &title) {
         auto *field = new QWidget(content);
         QSizePolicy policy(QSizePolicy::Ignored, QSizePolicy::Preferred);
@@ -1480,7 +1481,7 @@ void StatisticsChartPage::lazyLoad()
         field->setSizePolicy(policy);
         auto *column = new QVBoxLayout(field);
         column->setContentsMargins(0, 0, 0, 0);
-        column->setSpacing(5);
+        column->setSpacing(Spacing::ControlGap);
         auto *label = new DesignLabel(title, field);
         auto *selector = new DesignComboBox(field);
         selector->setAccessibleName(title);

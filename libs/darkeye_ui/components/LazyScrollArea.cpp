@@ -1,4 +1,5 @@
 #include "darkeye_ui/components/LazyScrollArea.h"
+#include "darkeye_ui/theme/Spacing.h"
 
 #include "darkeye_ui/layouts/WaterfallLayout.h"
 
@@ -48,7 +49,7 @@ void LazyScrollArea::setAsyncLoader(AsyncLoader loader)
         m_loadStatus->setTextFormat(Qt::RichText);
         m_loadStatus->setTextInteractionFlags(Qt::LinksAccessibleByMouse | Qt::LinksAccessibleByKeyboard);
         m_loadStatus->setAutoFillBackground(true);
-        m_loadStatus->setMargin(8);
+        m_loadStatus->setMargin(Spacing::PanelMargin);
         statusLayout->addWidget(m_loadStatus, 0, 0, Qt::AlignHCenter | Qt::AlignBottom);
         connect(m_loadStatus, &QLabel::linkActivated, this, [this] { loadNextPage(); });
     }
@@ -113,7 +114,7 @@ bool LazyScrollArea::loadNextPage()
     const quint64 request = ++m_generation;
     if (m_asyncLoader) {
         auto *statusLayout = viewport()->layout();
-        statusLayout->setContentsMargins(0, 0, 0, 12);
+        statusLayout->setContentsMargins(0, 0, 0, Spacing::M);
         statusLayout->setAlignment(m_loadStatus, Qt::AlignHCenter | Qt::AlignBottom);
         m_loadStatus->setText(QCoreApplication::translate("Darkeye", "正在加载…"));
         m_loadStatus->show();

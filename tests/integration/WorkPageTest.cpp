@@ -131,6 +131,7 @@ class WorkPageTest final : public QObject
     void editorAutomaticallySavesLayoutWithoutSettings();
     void workEditorSavesLocalizedTextSeparately();
     void normalWorkCardTitleFitsTwoLines();
+    void waterfallCoverClearsCardCorners();
     void workCardCopiesSerialAndActivatesOnlyCover();
     void matchesPythonWorkListSqlContract();
     void loadsConfiguredRealDatabaseWhenAvailable();
@@ -751,7 +752,7 @@ void WorkPageTest::groupsAndSelectsTags()
     QVERIFY(findWorkControl<QPushButton>(&selector, QStringLiteral("WorkTagExpandButton")) == nullptr);
     QCOMPARE(selectedView->geometry().top(), availablePanel->geometry().top());
     QCOMPARE(selectedView->geometry().left(), 2);
-    QCOMPARE(availablePanel->geometry().left() - selectedView->geometry().right() - 1, 1);
+    QCOMPARE(availablePanel->geometry().left() - selectedView->geometry().right() - 1, 2);
     QCOMPARE(selector.rect().right() - availablePanel->geometry().right(), 2);
     QCOMPARE(selector.rect().bottom() - selectedView->geometry().bottom(), 2);
     const QWidget *toolbar = clear->parentWidget();
@@ -765,7 +766,7 @@ void WorkPageTest::groupsAndSelectsTags()
         QCOMPARE(control->parentWidget(), toolbar);
         QVERIFY(qAbs(control->geometry().center().y() - search->geometry().center().y()) <= 1);
         if (i > 0)
-            QCOMPARE(control->geometry().left() - controls.at(i - 1)->geometry().right() - 1, 4);
+            QCOMPARE(control->geometry().left() - controls.at(i - 1)->geometry().right() - 1, 2);
     }
     search->setText(QStringLiteral("标签"));
     QCOMPARE(searchResult->text(), QStringLiteral("结果 1/2"));
@@ -990,8 +991,8 @@ void WorkPageTest::tagSelectionInsetsMatchAvailableInEditorAndManagement()
     QVERIFY(editorAvailable != nullptr);
     QCOMPARE(editorAvailable->minimumWidth(), 200);
     QTRY_COMPARE(editorAvailable->width(),
-                 qBound(200, editorScroll->viewport()->width() - editorSelected->width() - 5, 700));
-    QCOMPARE(editorAvailable->x() - editorSelected->geometry().right() - 1, 1);
+                 qBound(200, editorScroll->viewport()->width() - editorSelected->width() - 6, 700));
+    QCOMPARE(editorAvailable->x() - editorSelected->geometry().right() - 1, 2);
     const darkeye::settings::Paths paths(directory.path(), directory.path());
     darkeye::TagManagementWidget management(connection.database(), themes, paths);
     management.initialize();
@@ -1406,7 +1407,7 @@ void WorkPageTest::personSelectionChangesRenderWarningFrame()
             QCOMPARE(popupImage.pixelColor(0, 0).alpha(), 0);
             QCOMPARE(popupImage.pixelColor(popupImage.width() / 2, 0).alpha(), 255);
             QCOMPARE(search->geometry().topLeft(), QPoint(4, 4));
-            QCOMPARE(available->y() - search->geometry().bottom() - 1, 3);
+            QCOMPARE(available->y() - search->geometry().bottom() - 1, 2);
             if (theme == darkeye::ThemeId::Light) {
                 QTest::keyClick(search, Qt::Key_Return);
             } else {
@@ -2016,7 +2017,7 @@ void WorkPageTest::addWorkBasicInfoKeepsRowsHorizontalWhenNarrow()
 
     auto *scrollArea = basicPane->findChild<QScrollArea *>();
     QVERIFY(scrollArea != nullptr);
-    scrollArea->setFixedSize(330, 240);
+    scrollArea->setFixedSize(330, 160);
     editor.show();
     QVERIFY(QTest::qWaitForWindowExposed(&editor));
     QVERIFY(scrollArea->verticalScrollBar()->maximum() > 0);
@@ -2421,6 +2422,31 @@ void WorkPageTest::normalWorkCardTitleFitsTwoLines()
     QVERIFY(waterfallTitle);
     QCOMPARE(waterfallTitle->text(), work.chineseTitle);
     QVERIFY(waterfallTitle->wordWrap());
+}
+
+void WorkPageTest::waterfallCoverClearsCardCorners()
+{
+    darkeye::ThemeService themes(*qApp);
+    QVERIFY(themes.setTheme(darkeye::ThemeId::Light));
+    darkeye::WorkSummary work;
+    work.serialNumber = QStringLiteral("CARD-042");
+    work.highlightTagId = 2;
+    for (const bool standard : {false, true}) {
+        work.standard = standard;
+        for (const auto &title : {QString(), QStringLiteral("作品标题")}) {
+            work.chineseTitle = title;
+            darkeye::WorkCard card(work, {}, false);
+            card.show();
+            QApplication::processEvents();
+            auto *serial = card.findChild<QLabel *>(QStringLiteral("WorkCardSerialNumber"));
+            auto *cover = card.findChild<darkeye::AsyncImageLabel *>(QStringLiteral("WorkCardCover"));
+            QVERIFY(serial && cover);
+            QCOMPARE(cover->y() - serial->geometry().bottom() - 1, 6);
+            const int cut = qRound(card.width() * 0.15);
+            QVERIFY(cover->y() >= cut);
+            QVERIFY(card.height() - cover->geometry().bottom() - 1 >= cut);
+        }
+    }
 }
 
 void WorkPageTest::workCardCopiesSerialAndActivatesOnlyCover()

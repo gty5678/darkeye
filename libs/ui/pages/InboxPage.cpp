@@ -1,4 +1,5 @@
 #include "ui/pages/InboxPage.h"
+#include "darkeye_ui/theme/Spacing.h"
 #include "ui/pages/PageScrollArea.h"
 
 #include "crawler/CrawlerScheduler.h"
@@ -77,8 +78,8 @@ void InboxPage::lazyLoad()
 {
     auto *content = addPageScrollArea(this);
     auto *layout = new QVBoxLayout(content);
-    layout->setContentsMargins(8, 10, 8, 10);
-    layout->setSpacing(8);
+    layout->setContentsMargins(Spacing::Page);
+    layout->setSpacing(Spacing::ControlGap);
 
     m_schedulerLabel = new DesignLabel({}, content);
     m_schedulerLabel->setWordWrap(true);
@@ -114,7 +115,7 @@ void InboxPage::lazyLoad()
 
     const auto addSection = [content, layout](QLabel *&heading, QLabel *&empty, QListWidget *&list,
                                              const QString &name, const QString &emptyText) {
-        layout->addSpacing(4);
+        layout->addSpacing(Spacing::ControlGap);
         heading = new DesignLabel({}, content);
         heading->setWordWrap(true);
         auto font = heading->font();
@@ -221,8 +222,8 @@ void InboxPage::rebuildCompletedList()
         auto *item = new QListWidgetItem;
         auto *row = new QWidget(m_completedList);
         auto *layout = new QVBoxLayout(row);
-        layout->setContentsMargins(6, 5, 6, 5);
-        layout->setSpacing(3);
+        layout->setContentsMargins(Spacing::Panel);
+        layout->setSpacing(Spacing::XS);
         auto *title = new DesignLabel(serial, row);
         title->setTextFormat(Qt::PlainText);
         title->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);

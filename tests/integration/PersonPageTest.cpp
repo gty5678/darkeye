@@ -888,7 +888,7 @@ void PersonPageTest::filterBarsShareGeometry()
             auto *bar = page->findChild<QWidget *>(QStringLiteral("PersonFilterBar"));
             QVERIFY(bar);
             QCOMPARE(bar->y(), 0);
-            QCOMPARE(bar->height(), 34);
+            QCOMPARE(bar->height(), 28);
             auto *input = page->findChild<darkeye::CompleterLineEdit *>();
             const auto inputRect = rect(input, bar);
             QCOMPARE(inputRect.top(), 0);
@@ -915,7 +915,7 @@ void PersonPageTest::filterBarsShareGeometry()
             firstCard->updateData(firstCard->personId(), firstCard->name(), portraitPath);
             QTRY_VERIFY(!firstCard->avatar()->pixmap().isNull());
             if (cardHeight == 0) cardHeight = firstCard->height();
-            const int columns = (area->viewport()->width() + 6) / (firstCard->width() + 6);
+            const int columns = (area->viewport()->width() + 4) / (firstCard->width() + 4);
             QVERIFY(columns > 1 && columns < cards.size());
             for (qsizetype index = 0; index < cards.size(); ++index) {
                 const auto *card = cards.at(index);
@@ -923,8 +923,8 @@ void PersonPageTest::filterBarsShareGeometry()
                 QCOMPARE(card->maximumHeight(), cardHeight);
                 QCOMPARE(card->height(), cardHeight);
                 QCOMPARE(card->pos() - firstCard->pos(),
-                         QPoint(int(index % columns) * (firstCard->width() + 6),
-                                int(index / columns) * (cardHeight + 16)));
+                         QPoint(int(index % columns) * (firstCard->width() + 4),
+                                int(index / columns) * (cardHeight + 6)));
             }
 
             const auto preview = qEnvironmentVariable("DARKEYE_PERSON_BAR_PREVIEW");

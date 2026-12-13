@@ -1,4 +1,5 @@
 #include "ui/components/WorkFilter.h"
+#include "darkeye_ui/theme/Spacing.h"
 
 #include "darkeye_ui/components/CollapsibleSection.h"
 #include "darkeye_ui/components/CompleterLineEdit.h"
@@ -310,15 +311,15 @@ void WorkFilter::buildUi()
     auto *filterBar = new QWidget(this);
     filterBar->setObjectName(QStringLiteral("WorkFilterBar"));
     auto *filterBarLayout = new QVBoxLayout(filterBar);
-    filterBarLayout->setContentsMargins(0, 8, 0, 10);
-    filterBarLayout->setSpacing(8);
+    filterBarLayout->setContentsMargins(0, Spacing::PanelMargin, 0, Spacing::M);
+    filterBarLayout->setSpacing(Spacing::ControlGap);
 
     auto *filterContent = new QWidget(filterBar);
     filterContent->setObjectName(QStringLiteral("WorkFilterContent"));
     filterContent->setMaximumWidth(580);
     auto *filters = new QFormLayout(filterContent);
+    filters->setHorizontalSpacing(Spacing::ColumnGap);
     filters->setContentsMargins(0, 0, 0, 0);
-    filters->setSpacing(6);
     filters->setLabelAlignment(Qt::AlignRight | Qt::AlignVCenter);
     filters->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
     m_moreFilters = new TokenCollapsibleSection(QCoreApplication::translate("Darkeye", "更多筛选"), &m_themeService,
@@ -327,10 +328,10 @@ void WorkFilter::buildUi()
     m_moreFilters->setObjectName(QStringLiteral("WorkMoreFilters"));
     auto *moreContent = m_moreFilters->contentWidget();
     auto *moreFilters = new QFormLayout;
-    m_moreFilters->contentLayout()->setContentsMargins(0, 6, 0, 0);
+    moreFilters->setHorizontalSpacing(Spacing::ColumnGap);
+    m_moreFilters->contentLayout()->setContentsMargins(0, Spacing::PanelMargin, 0, 0);
     m_moreFilters->contentLayout()->addLayout(moreFilters);
     moreFilters->setContentsMargins(0, 0, 0, 0);
-    moreFilters->setSpacing(6);
     moreFilters->setLabelAlignment(filters->labelAlignment());
     moreFilters->setFieldGrowthPolicy(filters->fieldGrowthPolicy());
     const auto addFilter = [](QFormLayout *form, const QString &label, QWidget *input)

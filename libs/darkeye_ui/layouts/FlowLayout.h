@@ -1,5 +1,7 @@
 #pragma once
 
+#include "darkeye_ui/theme/Spacing.h"
+
 #include <QLayout>
 #include <QList>
 
@@ -8,7 +10,7 @@ namespace darkeye {
 class FlowLayout final : public QLayout
 {
 public:
-    explicit FlowLayout(QWidget *parent = nullptr, int margin = 0, int spacing = 10);
+    explicit FlowLayout(QWidget *parent = nullptr, int margin = 0, int spacing = Spacing::ControlGap);
     ~FlowLayout() override;
 
     void addItem(QLayoutItem *item) override;

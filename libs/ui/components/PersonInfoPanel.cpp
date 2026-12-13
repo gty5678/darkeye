@@ -1,4 +1,5 @@
 #include "ui/components/PersonInfoPanel.h"
+#include "darkeye_ui/theme/Spacing.h"
 
 #include "darkeye_ui/theme/ChamferPath.h"
 #include "darkeye_ui/theme/ThemeService.h"
@@ -117,8 +118,8 @@ PersonInfoPanel::PersonInfoPanel(ThemeService &themes, QString imageDirectory, Q
     setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
     setMaximumWidth(380);
     auto *root = new QVBoxLayout(this);
-    root->setContentsMargins(6, 6, 6, 6);
-    root->setSpacing(12);
+    root->setContentsMargins(Spacing::Panel);
+    root->setSpacing(Spacing::GroupGap);
 
     auto *portraitRow = new QGridLayout;
     portraitRow->setContentsMargins(0, 0, 0, 0);
@@ -139,14 +140,14 @@ PersonInfoPanel::PersonInfoPanel(ThemeService &themes, QString imageDirectory, Q
     m_names = new QWidget(this);
     auto *namesLayout = new QVBoxLayout(m_names);
     namesLayout->setContentsMargins(0, 0, 0, 0);
-    namesLayout->setSpacing(4);
+    namesLayout->setSpacing(Spacing::ControlGap);
     root->addWidget(m_names);
 
     m_facts = new QWidget(this);
     auto *factsLayout = new QGridLayout(m_facts);
     factsLayout->setContentsMargins(0, 0, 0, 0);
-    factsLayout->setHorizontalSpacing(14);
-    factsLayout->setVerticalSpacing(6);
+    factsLayout->setHorizontalSpacing(Spacing::ColumnGap);
+    factsLayout->setVerticalSpacing(Spacing::ControlGap);
     factsLayout->setColumnStretch(0, 1);
     factsLayout->setColumnStretch(1, 1);
     root->addWidget(m_facts);
@@ -157,7 +158,7 @@ PersonInfoPanel::PersonInfoPanel(ThemeService &themes, QString imageDirectory, Q
     m_actressAliases = new TokenCollapsibleSection(QCoreApplication::translate("Darkeye", "别名（0）"), &m_themes, this);
     // Paint the resizing list directly.
     m_actressAliases->setObjectName(QStringLiteral("PersonAliasSection"));
-    m_actressAliases->contentLayout()->setSpacing(10);
+    m_actressAliases->contentLayout()->setSpacing(Spacing::ControlGap);
     root->addWidget(m_actressAliases);
     connect(m_actressAliases, &TokenCollapsibleSection::toggled, this, [this](bool expanded) {
         m_actressAliases->layout()->activate();
@@ -366,7 +367,7 @@ void PersonInfoPanel::rebuildActressAliases(const QList<PersonName> &names)
         auto *entry = new QWidget(m_actressAliases->contentWidget());
         auto *entryLayout = new QVBoxLayout(entry);
         entryLayout->setContentsMargins(0, 0, 0, 0);
-        entryLayout->setSpacing(3);
+        entryLayout->setSpacing(Spacing::XS);
         for (const QString &variant : variants)
         {
             auto *label = new ClickableLabel(variant, variant == japanese, entry);

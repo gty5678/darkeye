@@ -1,4 +1,5 @@
 #include "darkeye_ui/theme/ChamferPath.h"
+#include "darkeye_ui/theme/Spacing.h"
 #include "darkeye_ui/components/ToastNotification.h"
 
 #include "darkeye_ui/theme/ThemeService.h"
@@ -67,8 +68,8 @@ ToastNotification::ToastNotification(QWidget *anchor, const QString &message, Le
     setAttribute(Qt::WA_TranslucentBackground);
     setAttribute(Qt::WA_DeleteOnClose);
     auto *layout = new QHBoxLayout(this);
-    layout->setContentsMargins(10, 8, 10, 8);
-    layout->setSpacing(8);
+    layout->setContentsMargins(Spacing::ControlPadding);
+    layout->setSpacing(Spacing::ControlGap);
     m_label = new QLabel(message, this);
     m_label->setObjectName(QStringLiteral("DesignToastLabel"));
     m_label->setWordWrap(true);

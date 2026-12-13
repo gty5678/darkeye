@@ -1,4 +1,5 @@
 #include "ui/components/WikiTextEdit.h"
+#include "darkeye_ui/theme/Spacing.h"
 
 #include "ui/components/WikiHighlighter.h"
 
@@ -29,7 +30,7 @@ public:
     {
         setAttribute(Qt::WA_ShowWithoutActivating);
         auto *layout = new QVBoxLayout(this);
-        layout->setContentsMargins(2, 2, 2, 2);
+        layout->setContentsMargins(darkeye::Spacing::inset(darkeye::Spacing::XS));
         m_image = new QLabel(this);
         m_image->setAlignment(Qt::AlignCenter);
         layout->addWidget(m_image);

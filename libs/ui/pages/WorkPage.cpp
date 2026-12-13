@@ -1,4 +1,5 @@
 #include "ui/pages/WorkPage.h"
+#include "darkeye_ui/theme/Spacing.h"
 
 #include "darkeye_ui/components/IconButton.h"
 #include "darkeye_ui/components/LazyScrollArea.h"
@@ -76,7 +77,7 @@ void WorkPage::buildUi()
                                               : QCoreApplication::translate("Darkeye", "切换为普通布局"));
     m_viewButton->setAccessibleName(m_viewButton->toolTip());
     auto *buttonLayout = new QHBoxLayout;
-    buttonLayout->setContentsMargins(0, 8, 20, 0);
+    buttonLayout->setContentsMargins(0, Spacing::PanelMargin, Spacing::M, 0);
     buttonLayout->addStretch();
     buttonLayout->addWidget(m_viewButton, 0, Qt::AlignTop);
     overlay->addLayout(buttonLayout, 0, 0, Qt::AlignTop);

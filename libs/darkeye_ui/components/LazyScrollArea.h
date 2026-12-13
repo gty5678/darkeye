@@ -1,5 +1,7 @@
 #pragma once
 
+#include "darkeye_ui/theme/Spacing.h"
+
 #include <QList>
 #include <QScrollArea>
 #include <QSet>
@@ -22,8 +24,9 @@ public:
     using ItemFactory = std::function<QWidget *(int index)>;
     enum class ScrollPosition { Top, Preserve };
 
-    explicit LazyScrollArea(int columnWidth = 220, QWidget *parent = nullptr, int spacing = 10,
-                            int verticalSpacing = -1);
+    explicit LazyScrollArea(int columnWidth = 220, QWidget *parent = nullptr)
+        : LazyScrollArea(columnWidth, parent, Spacing::CoverColumnGap, Spacing::CoverRowGap) {}
+    LazyScrollArea(int columnWidth, QWidget *parent, int spacing, int verticalSpacing = -1);
 
     void scrollByStep(int direction);
     void setLoader(Loader loader);

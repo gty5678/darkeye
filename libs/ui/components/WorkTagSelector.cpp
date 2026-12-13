@@ -1,4 +1,5 @@
 #include "ui/components/WorkTagSelector.h"
+#include "darkeye_ui/theme/Spacing.h"
 
 #include "darkeye_ui/components/DesignInput.h"
 #include "darkeye_ui/components/DesignLabel.h"
@@ -42,8 +43,8 @@ QString tagTypeKey(const TagOption &tag)
                       : QStringLiteral("name:") + tag.typeName;
 }
 
-constexpr int selectorMargin = 2, columnSpacing = 1;
-constexpr int cardWidth = 27, gap = 2, margin = 2, panelWidth = 255;
+constexpr int selectorMargin = Spacing::XS, columnSpacing = Spacing::XS;
+constexpr int cardWidth = 27, gap = Spacing::XS, margin = Spacing::XS, panelWidth = 255;
 
 constexpr int selectedContentWidth(int columns)
 {
@@ -421,7 +422,7 @@ WorkTagSelector::WorkTagSelector(const QList<TagOption> &tags, ThemeService *the
     auto *root = new QGridLayout(this);
     root->setContentsMargins(selectorMargin, selectorMargin, selectorMargin, selectorMargin);
     root->setHorizontalSpacing(columnSpacing);
-    root->setVerticalSpacing(2);
+    root->setVerticalSpacing(Spacing::XS);
     root->setRowStretch(1, 1);
     m_selectedView = new TagGraphicsView(this);
     m_selectedView->setObjectName(QStringLiteral("WorkTagList"));
@@ -436,7 +437,7 @@ WorkTagSelector::WorkTagSelector(const QList<TagOption> &tags, ThemeService *the
     auto *bar = new QWidget(this);
     auto *toolbar = new QHBoxLayout(bar);
     toolbar->setContentsMargins(0, 0, 0, 0);
-    toolbar->setSpacing(4);
+    toolbar->setSpacing(Spacing::ToolbarGap);
     auto *clear = new ShakeButton(QStringLiteral("brush_cleaning"), themes, bar);
     auto *reload = new RotateButton(QStringLiteral("refresh_cw"), themes, bar);
     clear->setProperty("workControlId", QStringLiteral("WorkTagClearButton"));

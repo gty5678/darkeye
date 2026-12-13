@@ -1,4 +1,5 @@
 #include "darkeye_ui/components/ModalDialog.h"
+#include "darkeye_ui/theme/Spacing.h"
 
 #include "darkeye_ui/components/DesignButton.h"
 #include "darkeye_ui/components/DesignLabel.h"
@@ -39,8 +40,8 @@ ModalDialog::ModalDialog(const QString &title, const QString &message,
     footer->addWidget(cancelButton);
     footer->addWidget(confirmButton);
     auto *layout = new QVBoxLayout(this);
-    layout->setContentsMargins(16, 16, 16, 16);
-    layout->setSpacing(12);
+    layout->setContentsMargins(Spacing::Dialog);
+    layout->setSpacing(Spacing::GroupGap);
     layout->addWidget(titleLabel);
     layout->addWidget(messageLabel);
     layout->addLayout(footer);

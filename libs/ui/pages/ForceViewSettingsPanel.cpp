@@ -1,4 +1,5 @@
 #include "ui/pages/ForceViewSettingsPanel.h"
+#include "darkeye_ui/theme/Spacing.h"
 
 #include "darkeye_ui/components/AnimatedIndicators.h"
 #include "darkeye_ui/components/CollapsibleSection.h"
@@ -84,6 +85,7 @@ ForceViewSettingsPanel::ForceViewSettingsPanel(ThemeService &themeService,
     auto *view = graph.view();
     auto *effects = new TokenCollapsibleSection(QCoreApplication::translate("Darkeye", "效果"), &themeService, content);
     auto *effectForm = new QFormLayout;
+    effectForm->setHorizontalSpacing(Spacing::ColumnGap);
     addSlider(effectForm, QCoreApplication::translate("Darkeye", "斥力强度"), QStringLiteral("ManyBodyStrength"),
               1000, 50000, 10000, [view](int value) { view->setManyBodyStrength(float(value)); });
     addSlider(effectForm, QCoreApplication::translate("Darkeye", "中心力强度"), QStringLiteral("CenterStrength"),
@@ -98,6 +100,7 @@ ForceViewSettingsPanel::ForceViewSettingsPanel(ThemeService &themeService,
 
     auto *display = new TokenCollapsibleSection(QCoreApplication::translate("Darkeye", "显示"), &themeService, content);
     auto *displayForm = new QFormLayout;
+    displayForm->setHorizontalSpacing(Spacing::ColumnGap);
     addToggle(displayForm, QCoreApplication::translate("Darkeye", "显示笔记引用箭头"), QStringLiteral("ArrowEnabled"),
               [view](bool enabled) { view->setArrowEnabled(enabled); });
     addSlider(displayForm, QCoreApplication::translate("Darkeye", "引用箭头大小"), QStringLiteral("ArrowSize"),
@@ -121,7 +124,7 @@ ForceViewSettingsPanel::ForceViewSettingsPanel(ThemeService &themeService,
     displayForm->setRowVisible(m_graphNeighborDepth, false);
     auto *colorColumn = new QVBoxLayout;
     colorColumn->setContentsMargins(0, 0, 0, 0);
-    colorColumn->setSpacing(6);
+    colorColumn->setSpacing(Spacing::ControlGap);
     const auto addColor = [this, colorColumn, content, settings, &graph](const QString &name,
                                    const QString &group, const QColor &defaultColor) {
         const auto key = QStringLiteral("NodeColor/") + group;

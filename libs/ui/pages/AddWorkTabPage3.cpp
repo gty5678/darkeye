@@ -1,4 +1,5 @@
 #include <QCoreApplication>
+#include "darkeye_ui/theme/Spacing.h"
 #include <QMessageBox>
 #include <QCloseEvent>
 #include "ui/pages/AddWorkTabPage3.h"
@@ -226,7 +227,7 @@ void AddWorkTabPage3::lazyLoad()
             QStringLiteral("QLabel#coverQualityBadge {"
                            "background-color: %1; color: %2; border: %3 solid %2; "
                            "border-radius: %4; font-family: %5; font-size: %6; "
-                           "font-weight: 600; padding: 1px 6px; }")
+                           "font-weight: 600; padding: 2px 4px; }")
                 .arg(tokens.background, tokens.warning, tokens.borderWidth,
                      tokens.radiusMd, tokens.fontFamilyBase, tokens.fontSizeBase),
             QColor(tokens.warning));
@@ -573,7 +574,7 @@ void AddWorkTabPage3::lazyLoad()
         widget->setProperty("addwork_slot", slot);
         widget->setProperty("addwork_title", title);
         auto *layout = new QVBoxLayout(scrollable ? addPageScrollArea(widget) : widget);
-        layout->setContentsMargins(8, 8, 8, 8);
+        layout->setContentsMargins(Spacing::Page);
         m_slotWidgets.insert(slot, widget);
         return layout;
     };
@@ -592,8 +593,8 @@ void AddWorkTabPage3::lazyLoad()
         layout->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
         layout->setRowWrapPolicy(QFormLayout::DontWrapRows);
         layout->setLabelAlignment(Qt::AlignRight | Qt::AlignVCenter);
-        layout->setHorizontalSpacing(6);
-        layout->setVerticalSpacing(2);
+        layout->setHorizontalSpacing(Spacing::ColumnGap);
+        layout->setVerticalSpacing(Spacing::XS);
     };
     configureForm(form);
     basicLayout->addLayout(form);
@@ -626,8 +627,8 @@ void AddWorkTabPage3::lazyLoad()
     auto *translationTitle = m_localizedTitle ? m_localizedTitle : m_chineseTitle;
     auto *translationStory = m_localizedStory ? m_localizedStory : m_chineseStory;
     const QMargins paneMargins;
-    constexpr int fieldSpacing = 4;
-    constexpr int captionInset = 4;
+    constexpr int fieldSpacing = Spacing::ControlGap;
+    constexpr int captionInset = Spacing::PanelMargin;
     if (!japaneseInterface) {
         QString tabTitle = QCoreApplication::translate("Darkeye", "中文标题与剧情");
         QString titleLabel = QCoreApplication::translate("Darkeye", "中文标题");
@@ -1686,7 +1687,7 @@ QWidget *AddWorkTabPage3::createCoverEditor(qint64 workId, std::function<void()>
     page->setObjectName(QStringLiteral("WorkCustomCoverPage"));
     page->setWindowTitle(QCoreApplication::translate("Darkeye", "制作封面 · %1").arg(work->serialNumber));
     auto *layout = new QHBoxLayout(page);
-    layout->setContentsMargins(12, 12, 12, 12);
+    layout->setContentsMargins(Spacing::Page);
     auto *editor = new SleeveEditor(page, true);
     editor->setDocument(document);
     editor->addAssetStrip(createCoverAssetStrip(*editor, *work, *assetFiles));
@@ -1717,9 +1718,9 @@ QWidget *AddWorkTabPage3::createCoverAssetStrip(cover_maker::SleeveEditor &edito
     auto *strip = new QWidget(editor.parentWidget());
     strip->setObjectName(QStringLiteral("WorkCoverAssetStrip"));
     auto *layout = new QVBoxLayout(strip);
-    constexpr int inset = 10;
+    constexpr int inset = Spacing::PanelMargin;
     layout->setContentsMargins(inset, inset, inset, inset);
-    layout->setSpacing(8);
+    layout->setSpacing(Spacing::ControlGap);
     auto *heading = new DesignLabel(QCoreApplication::translate("Darkeye", "素材"), strip);
     heading->setObjectName(QStringLiteral("WorkCoverAssetHeading"));
     layout->addWidget(heading);
@@ -1737,7 +1738,7 @@ QWidget *AddWorkTabPage3::createCoverAssetStrip(cover_maker::SleeveEditor &edito
     auto *column = new QVBoxLayout(content);
     column->setContentsMargins(0, 0, 0, 0);
     column->setSizeConstraint(QLayout::SetMinimumSize);
-    column->setSpacing(8);
+    column->setSpacing(Spacing::ControlGap);
     scroll->setWidget(content);
     layout->addWidget(scroll, 1);
 
@@ -1749,8 +1750,8 @@ QWidget *AddWorkTabPage3::createCoverAssetStrip(cover_maker::SleeveEditor &edito
         button->setAutoDefault(false);
         button->setFixedSize(tileWidth, 94);
         auto *tile = new QVBoxLayout(button);
-        tile->setContentsMargins(6, 5, 6, 5);
-        tile->setSpacing(2);
+        tile->setContentsMargins(Spacing::ControlPadding);
+        tile->setSpacing(Spacing::XS);
         auto *thumbnail = new AsyncImageLabel(button);
         thumbnail->setObjectName(QStringLiteral("WorkCoverAssetThumbnail"));
         thumbnail->setAttribute(Qt::WA_TransparentForMouseEvents);

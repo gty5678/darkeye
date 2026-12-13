@@ -59,8 +59,8 @@ int main(int argc, char* argv[])
 
     QWidget* central = new QWidget(&mainWin);
     QHBoxLayout* mainLayout = new QHBoxLayout(central);
-    mainLayout->setContentsMargins(4, 4, 4, 4);
-    mainLayout->setSpacing(8);
+    mainLayout->setContentsMargins(6, 6, 6, 6);
+    mainLayout->setSpacing(4);
 
     ForceViewRhiWidget* view = new ForceViewRhiWidget(central);
     view->setSimulationBackendMode(parser.value(backendOption));

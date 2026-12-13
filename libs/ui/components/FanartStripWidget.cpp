@@ -1,4 +1,5 @@
 #include "ui/components/FanartStripWidget.h"
+#include "darkeye_ui/theme/Spacing.h"
 #include "ui/components/FanartFiles.h"
 
 #include "services/ImageFetchService.h"
@@ -45,7 +46,7 @@ namespace darkeye
 namespace
 {
 constexpr int fanartThumbSide = 100;
-constexpr int fanartThumbMargin = 4;
+constexpr int fanartThumbMargin = Spacing::XS;
 constexpr int fanartThumbCell = fanartThumbSide + 2 * fanartThumbMargin;
 
 class FanartPreviewImage final : public QLabel
@@ -335,8 +336,8 @@ FanartStripWidget::FanartStripWidget(QString fanartDirectory, QString legacyCove
     setFocusPolicy(Qt::ClickFocus);
     auto *root = new QVBoxLayout(this);
     // Reserve the warning frame so the scroll area's viewport cannot cover it.
-    root->setContentsMargins(2, 2, 2, 2);
-    root->setSpacing(4);
+    root->setContentsMargins(Spacing::inset(Spacing::XS));
+    root->setSpacing(Spacing::ControlGap);
 
     auto *scroll = new FanartHorizontalScrollArea(this);
     scroll->setObjectName(QStringLiteral("FanartScrollArea"));
@@ -348,8 +349,8 @@ FanartStripWidget::FanartStripWidget(QString fanartDirectory, QString legacyCove
     auto *strip = new QWidget(scroll);
     strip->setObjectName(QStringLiteral("FanartStripContent"));
     m_stripLayout = new QHBoxLayout(strip);
-    m_stripLayout->setContentsMargins(4, 4, 4, 4);
-    m_stripLayout->setSpacing(8);
+    m_stripLayout->setContentsMargins(Spacing::Panel);
+    m_stripLayout->setSpacing(Spacing::ToolbarGap);
     m_stripLayout->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
     scroll->setWidget(strip);
     root->addWidget(scroll, 1);
@@ -779,7 +780,7 @@ void FanartStripWidget::showPreview(int index)
         "QDialog#FanartPreviewDialog QLabel { color: palette(window-text); }"
         "QPushButton#FanartRevealButton {"
         "  background-color: palette(button); color: palette(button-text);"
-        "  border: 1px solid palette(mid); border-radius: 6px; padding: 5px 12px;"
+        "  border: 1px solid palette(mid); border-radius: 6px; padding: 2px 8px;"
         "}"
         "QPushButton#FanartRevealButton:hover, QPushButton#FanartRevealButton:focus {"
         "  border-color: palette(highlight);"

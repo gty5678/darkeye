@@ -792,6 +792,7 @@ PaneWidget::PaneWidget(const QString &paneId, QWidget *parent, bool retainFocusO
         menu->popup(m_tabBar->mapToGlobal(position));
     });
     m_stack = new QStackedWidget(this);
+    m_stack->setProperty("tabPageStack", true);
     m_stack->setObjectName(QStringLiteral("MyAdsPageStack"));
     m_tabRow = new QHBoxLayout;
     m_tabRow->setContentsMargins(0, 0, 0, 0);

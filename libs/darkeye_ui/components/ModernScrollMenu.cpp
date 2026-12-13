@@ -1,4 +1,5 @@
 #include "darkeye_ui/components/ModernScrollMenu.h"
+#include "darkeye_ui/theme/Spacing.h"
 
 #include "darkeye_ui/components/DesignLabel.h"
 
@@ -24,7 +25,7 @@ ModernScrollMenu::ModernScrollMenu(const QList<Section> &sections, QWidget *pare
     auto *navigation = new QWidget(this);
     navigation->setObjectName(QStringLiteral("DesignScrollMenuNavigation"));
     m_navigationLayout = new QHBoxLayout(navigation);
-    m_navigationLayout->setContentsMargins(20, 10, 20, 0);
+    m_navigationLayout->setContentsMargins(Spacing::M, Spacing::M, Spacing::M, 0);
     m_navigationLayout->addStretch();
     m_buttonGroup = new QButtonGroup(this);
     m_buttonGroup->setExclusive(true);
@@ -37,7 +38,7 @@ ModernScrollMenu::ModernScrollMenu(const QList<Section> &sections, QWidget *pare
     m_scrollContent = new QWidget(m_scroll);
     m_scrollContent->setObjectName(QStringLiteral("DesignScrollMenuContent"));
     m_contentLayout = new QVBoxLayout(m_scrollContent);
-    m_contentLayout->setContentsMargins(40, 20, 40, 20);
+    m_contentLayout->setContentsMargins(Spacing::inset(Spacing::M));
     m_scroll->setWidget(m_scrollContent);
     root->addWidget(m_scroll, 1);
     m_animation = new QPropertyAnimation(m_scroll->verticalScrollBar(), "value", this);
@@ -85,21 +86,19 @@ void ModernScrollMenu::addSection(const QString &title, QWidget *content)
     auto *wrapper = new QWidget(m_scrollContent);
     wrapper->setObjectName(QStringLiteral("DesignScrollMenuSection"));
     auto *outer = new QHBoxLayout(wrapper);
-    outer->setContentsMargins(0, 10, 0, 10);
+    outer->setContentsMargins(0, 0, 0, 0);
     auto *row = new QWidget(wrapper);
-    row->setFixedWidth(1000);
     auto *rowLayout = new QHBoxLayout(row);
     rowLayout->setContentsMargins(0, 0, 0, 0);
-    rowLayout->setSpacing(100);
+    rowLayout->setSpacing(Spacing::ColumnGap);
     auto *label = new DesignLabel(title, row);
     label->setObjectName(QStringLiteral("DesignScrollMenuTitle"));
     label->setFixedWidth(100);
     content->setParent(row);
     content->setProperty("designScrollMenuContent", true);
-    content->setFixedWidth(800);
     rowLayout->addWidget(label);
-    rowLayout->addWidget(content);
-    outer->addStretch(); outer->addWidget(row); outer->addStretch();
+    rowLayout->addWidget(content, 1);
+    outer->addWidget(row, 1);
     if (!m_sections.isEmpty()) {
         auto *separator = new QFrame(m_scrollContent);
         separator->setObjectName(QStringLiteral("DesignScrollMenuSeparator"));

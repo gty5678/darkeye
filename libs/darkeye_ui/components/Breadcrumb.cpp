@@ -1,4 +1,5 @@
 #include "darkeye_ui/components/Breadcrumb.h"
+#include "darkeye_ui/theme/Spacing.h"
 
 #include "darkeye_ui/components/DesignButton.h"
 #include "darkeye_ui/components/DesignLabel.h"
@@ -12,7 +13,7 @@ Breadcrumb::Breadcrumb(const QStringList &items, QWidget *parent) : QWidget(pare
     setObjectName(QStringLiteral("DesignBreadcrumb"));
     m_layout = new QHBoxLayout(this);
     m_layout->setContentsMargins(0, 0, 0, 0);
-    m_layout->setSpacing(4);
+    m_layout->setSpacing(Spacing::ControlGap);
     setItems(items);
 }
 

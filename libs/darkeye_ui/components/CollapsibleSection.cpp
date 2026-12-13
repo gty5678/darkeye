@@ -1,4 +1,5 @@
 #include "darkeye_ui/components/CollapsibleSection.h"
+#include "darkeye_ui/theme/Spacing.h"
 
 #include "darkeye_ui/theme/ThemeService.h"
 #include "darkeye_ui/theme/IconProvider.h"
@@ -27,7 +28,7 @@ TokenCollapsibleSection::TokenCollapsibleSection(const QString &title,
     m_content->setObjectName(QStringLiteral("DesignCollapsibleContent"));
     m_content->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
     m_contentLayout = new QVBoxLayout(m_content);
-    m_contentLayout->setContentsMargins(10, 10, 10, 10);
+    m_contentLayout->setContentsMargins(Spacing::Panel);
     m_content->hide();
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);

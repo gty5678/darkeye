@@ -1,4 +1,5 @@
 #include "ui/components/PersonTransferSelector.h"
+#include "darkeye_ui/theme/Spacing.h"
 
 #include "darkeye_ui/components/DesignButton.h"
 #include "darkeye_ui/components/DesignInput.h"
@@ -202,10 +203,10 @@ PersonTransferSelector::PersonTransferSelector(QString personLabel, QWidget *par
 
     m_picker = new PersonPickerPopup(this, m_themes);
     auto *pickerLayout = new QVBoxLayout(m_picker);
-    pickerLayout->setContentsMargins(4, 4, 4, 4);
-    pickerLayout->setSpacing(3);
+    pickerLayout->setContentsMargins(Spacing::ControlPadding);
+    pickerLayout->setSpacing(Spacing::XS);
     auto *searchRow = new QHBoxLayout;
-    searchRow->setSpacing(3);
+    searchRow->setSpacing(Spacing::XS);
     m_search = new DesignLineEdit(m_picker);
     m_search->setPlaceholderText(QCoreApplication::translate("Darkeye", "搜索姓名或别名"));
     m_search->setAccessibleName(m_search->placeholderText());
@@ -237,7 +238,7 @@ PersonTransferSelector::PersonTransferSelector(QString personLabel, QWidget *par
     m_selected->setSelectionMode(QAbstractItemView::NoSelection);
     m_selected->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     m_selected->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
-    m_selected->setSpacing(3);
+    m_selected->setSpacing(Spacing::XS);
     m_selected->setMinimumHeight(47);
     layout->addWidget(m_selected, 1);
 
@@ -427,7 +428,7 @@ void PersonTransferSelector::rebuildSelected()
         auto *column = new QVBoxLayout(chip);
         constexpr int border = PersonSelectionChip::borderWidth;
         column->setContentsMargins(border, border, border, 6);
-        column->setSpacing(2);
+        column->setSpacing(Spacing::XS);
         auto *label = new VerticalTextLabel(name, {}, m_themes, chip);
         label->setFont(chip->font());
         label->ensurePolished();

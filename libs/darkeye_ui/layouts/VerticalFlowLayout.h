@@ -1,5 +1,7 @@
 #pragma once
 
+#include "darkeye_ui/theme/Spacing.h"
+
 #include <QLayout>
 #include <QList>
 
@@ -10,7 +12,7 @@ class VerticalFlowLayout final : public QLayout
 {
 public:
     explicit VerticalFlowLayout(QWidget *parent = nullptr, int margin = 0,
-                                int spacing = 10);
+                                int spacing = Spacing::ControlGap);
     ~VerticalFlowLayout() override;
 
     void addItem(QLayoutItem *item) override;

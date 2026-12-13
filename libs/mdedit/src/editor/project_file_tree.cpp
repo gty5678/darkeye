@@ -110,7 +110,7 @@ ProjectFileTree::ProjectFileTree(QWidget *parent, ProjectIconProvider icons)
                 selection-color: #4f2f74; show-decoration-selected: 0;
             }
             QTreeView#projectFileTree::item {
-                padding: 1px 6px; min-height: 18px;
+                padding: 2px 4px; min-height: 18px;
                 border: 1px solid transparent; border-radius: 6px;
             }
             QTreeView#projectFileTree::item:hover { background: #f1ebf7; }
@@ -154,7 +154,7 @@ void ProjectFileTree::setThemePalette(const QPalette &palette)
             background: %1; color: %2; border: 0; outline: 0; show-decoration-selected: 0;
         }
         QTreeView#projectFileTree::item {
-            padding: 1px 6px; min-height: 18px;
+            padding: 2px 4px; min-height: 18px;
             border: 1px solid transparent;
         }
         QTreeView#projectFileTree::item:hover { background: %3; }

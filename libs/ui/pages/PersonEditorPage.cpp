@@ -1,4 +1,5 @@
 #include "utils/MediaUtils.h"
+#include "darkeye_ui/theme/Spacing.h"
 #include <QCoreApplication>
 #include <QMessageBox>
 #include <QCloseEvent>
@@ -229,6 +230,7 @@ void PersonEditorPage::buildUi()
     root->addWidget(m_workspace);
 
     auto *commonForm = new QFormLayout;
+    commonForm->setHorizontalSpacing(Spacing::ColumnGap);
     auto *avatarPanel = new QWidget(m_workspace);
     auto *avatarLayout = new QVBoxLayout(avatarPanel);
     avatarLayout->setContentsMargins(0, 0, 0, 0);
@@ -396,7 +398,7 @@ void PersonEditorPage::addExternalLinksPanel(QString configFile, const QString &
     auto *panel = new QWidget(m_workspace);
     auto *content = addPageScrollArea(panel);
     auto *layout = new QVBoxLayout(content);
-    layout->setContentsMargins(8, 8, 8, 8);
+    layout->setContentsMargins(Spacing::Page);
     layout->addWidget(new PersonNavPage(std::move(configFile), testIdPrefix, [this] {
         return std::pair{primaryJapaneseName(), primaryChineseName()};
     }, content));
@@ -986,6 +988,7 @@ void PersonEditorPage::ensureKindFields(PersonKind kind)
     if (kind == PersonKind::Actress)
     {
         auto *actressForm = new QFormLayout(m_kindFields);
+        actressForm->setHorizontalSpacing(Spacing::ColumnGap);
         m_birthplace = new DesignLineEdit(m_kindFields);
         m_birthplace->setProperty("testId", QStringLiteral("PersonBirthplaceInput"));
         actressForm->addRow(QCoreApplication::translate("Darkeye", "出生地"), m_birthplace);
@@ -1023,6 +1026,7 @@ void PersonEditorPage::ensureKindFields(PersonKind kind)
     else
     {
         auto *actorForm = new QFormLayout(m_kindFields);
+        actorForm->setHorizontalSpacing(Spacing::ColumnGap);
         m_handsome = scoreCombo(m_kindFields, QStringLiteral("PersonHandsomeInput"),
                                 {QCoreApplication::translate("Darkeye", "丑"), QCoreApplication::translate("Darkeye", "普通"), QCoreApplication::translate("Darkeye", "帅")});
         m_fat = scoreCombo(m_kindFields, QStringLiteral("PersonFatInput"),

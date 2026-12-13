@@ -1,4 +1,5 @@
 #include "ui/pages/PersonPage.h"
+#include "darkeye_ui/theme/Spacing.h"
 
 #include "darkeye_ui/components/CompleterLineEdit.h"
 #include "darkeye_ui/components/DesignComboBox.h"
@@ -55,10 +56,10 @@ void PersonPage::buildUi()
     auto *filterBar = new QWidget(this);
     filterBar->setObjectName(QStringLiteral("PersonFilterBar"));
     filterBar->setAttribute(Qt::WA_StyledBackground);
-    filterBar->setFixedHeight(34);
+    filterBar->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
     auto *filters = new QHBoxLayout(filterBar);
-    filters->setContentsMargins(10, 0, 10, 2);
-    filters->setSpacing(6);
+    filters->setContentsMargins(Spacing::M, 0, Spacing::M, Spacing::XS);
+    filters->setSpacing(Spacing::ControlGap);
 
     filters->addWidget(new DesignLabel(m_kind == PersonKind::Actress ? QCoreApplication::translate("Darkeye", "女优")
                                                                      : QCoreApplication::translate("Darkeye", "男优"),
@@ -82,7 +83,7 @@ void PersonPage::buildUi()
     auto *trailingControls = new QWidget(filterBar);
     auto *trailingLayout = new QHBoxLayout(trailingControls);
     trailingLayout->setContentsMargins(0, 0, 0, 0);
-    trailingLayout->setSpacing(6);
+    trailingLayout->setSpacing(Spacing::ControlGap);
 
     auto *refreshButton =
         new RotateButton(QStringLiteral("refresh_cw"), &m_themeService, trailingControls);
@@ -160,7 +161,7 @@ void PersonPage::buildUi()
     filters->addWidget(trailingControls, 0, Qt::AlignRight | Qt::AlignVCenter);
     root->addWidget(filterBar);
 
-    m_lazyArea = new LazyScrollArea(150, this, 6, 16);
+    m_lazyArea = new LazyScrollArea(150, this);
     root->addWidget(m_lazyArea, 1);
 
     m_filterTimer = new QTimer(this);

@@ -68,7 +68,7 @@ ProjectFilesPanel::ProjectFilesPanel(QWidget *parent, ProjectIconProvider icons)
     setAttribute(Qt::WA_StyledBackground);
     setStyleSheet(QStringLiteral("QWidget#projectFilesPanel, QWidget#projectFileActions { background: #faf8fc; }"));
     auto *filesLayout=new QVBoxLayout(this);
-    filesLayout->setContentsMargins(8,6,8,6);
+    filesLayout->setContentsMargins(4, 4, 4, 4);
     filesLayout->setSpacing(4);
 
     auto *fileActions=new QWidget(this);
@@ -76,12 +76,12 @@ ProjectFilesPanel::ProjectFilesPanel(QWidget *parent, ProjectIconProvider icons)
     fileActions->setObjectName("projectFileActions");
     fileActions->setAttribute(Qt::WA_StyledBackground);
     auto *fileActionsLayout=new QHBoxLayout(fileActions);
-    fileActionsLayout->setContentsMargins(1,0,1,4);
-    fileActionsLayout->setSpacing(5);
+    fileActionsLayout->setContentsMargins(1, 0, 1, 4);
+    fileActionsLayout->setSpacing(2);
     fileActions->setStyleSheet(R"(
         QToolButton {
             background: #f3edf8; border: 1px solid #ebe2f2;
-            border-radius: 6px; padding: 4px;
+            border-radius: 6px; padding: 2px;
         }
         QToolButton:hover:enabled { background: #eae2f7; }
         QToolButton:pressed { background: #ded0ef; }
@@ -160,7 +160,7 @@ void ProjectFilesPanel::setThemePalette(const QPalette &palette)
                       .arg(palette.color(QPalette::AlternateBase).name()));
     m_fileActions->setStyleSheet(QStringLiteral(R"(
         QWidget#projectFileActions { border-bottom: 1px solid %2; }
-        QToolButton { background: %1; border: 1px solid %2; padding: 4px; }
+        QToolButton { background: %1; border: 1px solid %2; padding: 2px; }
         QToolButton:hover:enabled { background: %3; }
         QToolButton:pressed { background: %3; border-color: %4; }
         QToolButton:focus { border-color: %4; }

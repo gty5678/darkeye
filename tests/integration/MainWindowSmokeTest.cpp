@@ -3729,8 +3729,22 @@ void MainWindowSmokeTest::restoresBrowsingWorkspacePreset()
     WorkspaceDirectories temp;
     QVERIFY2(temp.initialize(), qPrintable(temp.error));
     const auto &paths = temp.paths;
+    darkeye::SqliteConnection publicDatabase, privateDatabase;
+    QString error;
+    QVERIFY(publicDatabase.open(paths.publicDatabase(), false, &error));
+    QVERIFY(privateDatabase.open(paths.privateDatabase(), false, &error));
+    QVERIFY(darkeye::SchemaManager::initializeEmptyDatabase(publicDatabase, darkeye::DatabaseKind::Public, &error));
+    QVERIFY(darkeye::SchemaManager::initializeEmptyDatabase(privateDatabase, darkeye::DatabaseKind::Private, &error));
+    const auto actressId = darkeye::PersonRepository(publicDatabase.database()).create(
+        darkeye::PersonKind::Actress, QStringLiteral("图谱测试"), {}, &error);
+    QVERIFY(actressId);
+    darkeye::Work work;
+    work.serialNumber = QStringLiteral("GRAPH-001");
+    const auto workId = darkeye::WorkRepository(publicDatabase.database()).insertComplete(
+        work, {*actressId}, {}, {}, &error);
+    QVERIFY(workId);
     darkeye::ThemeService themes(*qApp);
-    darkeye::MainWindow window(themes, {}, {}, paths);
+    darkeye::MainWindow window(themes, publicDatabase.database(), privateDatabase.database(), paths);
     window.resize(1500, 950);
     window.show();
     setActiveTestWindow(window);
@@ -3839,23 +3853,97 @@ void MainWindowSmokeTest::restoresBrowsingWorkspacePreset()
 
     runCommand(QStringLiteral("统计工作区"));
     const auto statisticsPanes = workspace->panes();
-    QCOMPARE(statisticsPanes.size(), 3);
-    auto *quality = statisticsPanes.at(0);
-    auto *chart = statisticsPanes.at(1);
-    auto *personal = statisticsPanes.at(2);
-    QCOMPARE(quality->currentContentId(), QStringLiteral("manage_quality"));
-    QCOMPARE(chart->contentIds(), (QStringList{
-        QStringLiteral("chart"), QStringLiteral("actress_birthplace")}));
-    QCOMPARE(chart->currentContentId(), QStringLiteral("chart"));
-    QCOMPARE(personal->contentIds(), (QStringList{
-        QStringLiteral("record_heatmap"), QStringLiteral("top_actresses")}));
-    QCOMPARE(personal->currentContentId(), QStringLiteral("top_actresses"));
-    QCOMPARE(workspace->activePane(), quality);
+    QCOMPARE(statisticsPanes.size(), 4);
+    auto *chart = statisticsPanes.at(0);
+    auto *birthplace = statisticsPanes.at(1);
+    auto *heatmap = statisticsPanes.at(2);
+    auto *favorites = statisticsPanes.at(3);
+    QCOMPARE(chart->contentIds(), QStringList{QStringLiteral("chart")});
+    QCOMPARE(birthplace->contentIds(), QStringList{QStringLiteral("actress_birthplace")});
+    QCOMPARE(heatmap->contentIds(), QStringList{QStringLiteral("record_heatmap")});
+    QCOMPARE(favorites->contentIds(), QStringList{QStringLiteral("top_actresses")});
+    auto *overview = workspace->sidebarPane(SidebarSide::Left);
+    QCOMPARE(workspace->activePane(), overview);
     QVERIFY(workspace->isSidebarOpen(SidebarSide::Left));
     QVERIFY(!workspace->isSidebarOpen(SidebarSide::Right));
-    QCOMPARE(workspace->sidebarPane(SidebarSide::Left)->currentContentId(), QStringLiteral("library_overview"));
-    QTRY_VERIFY(quality->x() < chart->x());
-    QTRY_VERIFY(personal->width() > qMax(quality->width(), chart->width()));
+    QCOMPARE(overview->currentContentId(), QStringLiteral("library_overview"));
+    QTRY_VERIFY(chart->x() < birthplace->x());
+    QTRY_VERIFY(heatmap->x() < favorites->x());
+    QTRY_VERIFY(chart->mapTo(workspace, QPoint()).y() < heatmap->mapTo(workspace, QPoint()).y());
+    for (auto *pane : statisticsPanes) {
+        auto *page = pane->contentWidget(pane->currentContentId());
+        QVERIFY(page && page->isVisible());
+    }
+
+    runCommand(QStringLiteral("关系图工作区"));
+    QCOMPARE(workspace->panes().size(), 1);
+    auto *graphLibrary = workspace->rootPane();
+    QCOMPARE(graphLibrary->contentIds(), (QStringList{
+        QStringLiteral("shelf"), QStringLiteral("local_graph"),
+        QStringLiteral("actor"), QStringLiteral("actress")}));
+    QCOMPARE(workspace->activePane(), graphLibrary);
+    QCOMPARE(graphLibrary->currentContentId(), QStringLiteral("local_graph"));
+    QVERIFY(workspace->isSidebarOpen(SidebarSide::Left));
+    QVERIFY(workspace->isSidebarOpen(SidebarSide::Right));
+    auto *left = workspace->sidebarPane(SidebarSide::Left);
+    QCOMPARE(left->contentIds(), QStringList{filterRoute});
+    auto *right = workspace->sidebarPane(SidebarSide::Right);
+    QCOMPARE(right->contentIds(), (QStringList{
+        QStringLiteral("actress_detail/switch"), QStringLiteral("inbox")}));
+    QCOMPARE(right->currentContentId(), QStringLiteral("actress_detail/switch"));
+    auto *graphPage = graphLibrary->contentWidget(QStringLiteral("local_graph"));
+    QVERIFY(graphPage);
+    auto *graphView = graphPage->findChild<ForceViewRhiWidget *>();
+    auto *serial = findWorkControl<QLineEdit>(left->contentWidget(filterRoute), QStringLiteral("WorkSerialFilter"));
+    QVERIFY(graphView && serial);
+    const auto workNode = QStringLiteral("w%1").arg(*workId);
+    QTRY_VERIFY(graphView->getNodeIds().contains(workNode));
+    serial->setText(QStringLiteral("NO-MATCH"));
+    QTRY_VERIFY(graphView->getNodeIds().isEmpty());
+    serial->clear();
+    const auto actressNode = QStringLiteral("a%1").arg(*actressId);
+    QTRY_VERIFY(graphView->getNodeIds().contains(actressNode));
+    emit graphView->nodeLeftClicked(actressNode);
+    auto *graphDetail = qobject_cast<darkeye::PersonDetailPage *>(right->contentWidget(right->currentContentId()));
+    QVERIFY(graphDetail);
+    QTRY_COMPARE(graphDetail->currentPersonId(), *actressId);
+
+    runCommand(QStringLiteral("数据管理工作区"));
+    const auto managementPanes = workspace->panes();
+    QCOMPARE(managementPanes.size(), 2);
+    auto *managementTop = managementPanes.first();
+    auto *managementBottom = managementPanes.last();
+    const auto collectionRoute = QStringLiteral("manage_collection");
+    const auto qualityRoute = QStringLiteral("manage_quality");
+    const auto inboxRoute = QStringLiteral("inbox");
+    QCOMPARE(managementTop->contentIds(), (QStringList{
+        QStringLiteral("shelf"), QStringLiteral("mutiwork"),
+        QStringLiteral("actress"), QStringLiteral("actor"), collectionRoute}));
+    QCOMPARE(workspace->activePane(), managementTop);
+    QCOMPARE(managementTop->currentContentId(), collectionRoute);
+    QCOMPARE(managementBottom->contentIds(), QStringList{qualityRoute});
+    QCOMPARE(managementBottom->currentContentId(), qualityRoute);
+    QTRY_VERIFY(managementTop->y() < managementBottom->y());
+    QVERIFY(!workspace->isSidebarOpen(SidebarSide::Left));
+    QVERIFY(workspace->isSidebarOpen(SidebarSide::Right));
+    auto *managementRight = workspace->sidebarPane(SidebarSide::Right);
+    QCOMPARE(managementRight->contentIds(), QStringList{inboxRoute});
+    QCOMPARE(managementRight->currentContentId(), inboxRoute);
+    QTRY_VERIFY(managementRight->height() > qMax(managementTop->height(), managementBottom->height()));
+
+    auto *collection = managementTop->contentWidget(collectionRoute);
+    QVERIFY(collection);
+    QPushButton *inboxButton = nullptr;
+    for (auto *button : collection->findChildren<QPushButton *>()) {
+        if (button->property("managementRoute").toString() == inboxRoute) {
+            inboxButton = button;
+            break;
+        }
+    }
+    QVERIFY(inboxButton);
+    inboxButton->click();
+    QCOMPARE(workspace->activePane(), managementRight);
+    QCOMPARE(managementRight->contentIds(), QStringList{inboxRoute});
 }
 
 void MainWindowSmokeTest::fallsBackWhenWorkspaceRestoreFails_data()

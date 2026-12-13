@@ -1,4 +1,5 @@
 #include "ui/components/IdCheckList.h"
+#include "darkeye_ui/theme/Spacing.h"
 
 #include "darkeye_ui/components/DesignInput.h"
 #include "darkeye_ui/components/DesignLabel.h"
@@ -21,7 +22,7 @@ IdCheckList::IdCheckList(QString title, QWidget *parent) : QWidget(parent)
     setObjectName(QStringLiteral("IdCheckList"));
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(4);
+    layout->setSpacing(Spacing::ControlGap);
     auto *heading = new QHBoxLayout;
     heading->addWidget(new DesignLabel(std::move(title), this));
     m_search = new DesignLineEdit(this);

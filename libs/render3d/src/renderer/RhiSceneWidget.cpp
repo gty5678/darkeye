@@ -63,8 +63,8 @@ struct RhiSceneWidget::StatisticsOverlay {
             " border:0;font-size:16px; }"
             "QFrame#RhiStatisticsPanel QToolButton:hover { background:#465166; }"));
         auto *layout = new QVBoxLayout(panel);
-        layout->setContentsMargins(12,8,12,10);
-        layout->setSpacing(6);
+        layout->setContentsMargins(4, 4, 4, 4);
+        layout->setSpacing(4);
         auto *header = new QHBoxLayout;
         auto *title = new QLabel(QStringLiteral("渲染统计"),panel);
         title->setStyleSheet(QStringLiteral("font-weight:600;"));

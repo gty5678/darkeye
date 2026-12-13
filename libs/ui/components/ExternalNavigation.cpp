@@ -1,4 +1,5 @@
 #include "ui/components/ExternalNavigation.h"
+#include "darkeye_ui/theme/Spacing.h"
 
 #include "darkeye_ui/components/DesignButton.h"
 #include "darkeye_ui/components/ToastNotification.h"
@@ -50,7 +51,7 @@ QWidget *createExternalNavigation(QWidget *parent, std::function<QString()> curr
     auto *gridHost = new QWidget(scroll);
     auto *grid = new QGridLayout(gridHost);
     grid->setContentsMargins(0, 0, 0, 0);
-    grid->setSpacing(2);
+    grid->setSpacing(Spacing::XS);
     constexpr int columns = 2;
     int count = 0;
     for (const QJsonValue &value : document.array())

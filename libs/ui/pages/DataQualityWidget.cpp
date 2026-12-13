@@ -1,4 +1,5 @@
 #include "ui/pages/DataQualityWidget.h"
+#include "darkeye_ui/theme/Spacing.h"
 #include "ui/pages/PageScrollArea.h"
 
 #include "darkeye_ui/components/DesignButton.h"
@@ -66,11 +67,11 @@ void DataQualityWidget::lazyLoad()
     auto *content = addPageScrollArea(this);
     content->setObjectName(QStringLiteral("DataQualityContent"));
     auto *root = new QVBoxLayout(content);
-    root->setContentsMargins(16, 16, 16, 16);
-    root->setSpacing(12);
+    root->setContentsMargins(Spacing::Page);
+    root->setSpacing(Spacing::GroupGap);
 
     auto *navigation = new QHBoxLayout;
-    navigation->setSpacing(8);
+    navigation->setSpacing(Spacing::ControlGap);
     const auto addLink = [this, content, navigation](const QString &title, const QString &route) {
         auto *button = new DesignButton(title, content);
         connect(button, &QPushButton::clicked, this, [this, route] { emit maintenancePageRequested(route); });
@@ -83,13 +84,13 @@ void DataQualityWidget::lazyLoad()
     root->addLayout(navigation);
 
     auto *metrics = new QGridLayout;
-    metrics->setSpacing(8);
+    metrics->setSpacing(Spacing::ControlGap);
     const auto addMetric = [&](int index, const QString &title, const QString &description) {
         auto *card = new QFrame(content);
         card->setObjectName(QStringLiteral("DataQualityMetric"));
         auto *layout = new QVBoxLayout(card);
-        layout->setContentsMargins(12, 10, 12, 10);
-        layout->setSpacing(4);
+        layout->setContentsMargins(Spacing::Panel);
+        layout->setSpacing(Spacing::ControlGap);
         auto *heading = new DesignLabel(title, QStringLiteral("muted"), card);
         heading->setWordWrap(true);
         layout->addWidget(heading);
@@ -120,7 +121,7 @@ void DataQualityWidget::lazyLoad()
     root->addLayout(toolbar);
 
     auto *lists = new QHBoxLayout;
-    lists->setSpacing(24);
+    lists->setSpacing(Spacing::GroupGap);
     m_issues = new TokenListWidget(content);
     m_issues->setObjectName(QStringLiteral("DataQualityIssues"));
     m_issues->setAccessibleName(heading->text());

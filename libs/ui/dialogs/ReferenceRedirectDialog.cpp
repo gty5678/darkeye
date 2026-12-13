@@ -1,4 +1,5 @@
 #include "ui/dialogs/ReferenceRedirectDialog.h"
+#include "darkeye_ui/theme/Spacing.h"
 
 #include "darkeye_ui/components/DesignButton.h"
 #include "darkeye_ui/components/DesignComboBox.h"
@@ -52,6 +53,7 @@ ReferenceRedirectDialog::ReferenceRedirectDialog(const QString &kindName,
 
     auto *layout = new QVBoxLayout(this);
     auto *form = new QFormLayout;
+    form->setHorizontalSpacing(Spacing::ColumnGap);
     m_source = createReferencePicker(this,
         QCoreApplication::translate("Darkeye", "请选择被重定向%1").arg(kindName));
     m_target = createReferencePicker(this,

@@ -511,11 +511,11 @@ CoverEditor::CoverEditor(QWidget *parent, bool panelMode, QVBoxLayout *sidebar, 
     m_history=new QUndoStack(this);m_history->setUndoLimit(100);
     auto *root = new QHBoxLayout(this);
     root->setContentsMargins(0, 0, 0, 0);
-    root->setSpacing(12);
+    root->setSpacing(8);
     auto *canvas = new Canvas(m_document, this); m_canvas = canvas;
     auto *tools = new QHBoxLayout;
     tools->setContentsMargins(0, 0, 0, 0);
-    tools->setSpacing(8);
+    tools->setSpacing(2);
     if (sidebar) {
         sidebar->addLayout(tools);
         root->addWidget(canvas, 1);
@@ -540,15 +540,15 @@ CoverEditor::CoverEditor(QWidget *parent, bool panelMode, QVBoxLayout *sidebar, 
     auto *panel = new QWidget;
     panel->setObjectName(QStringLiteral("coverInspectorContent"));
     auto *form = new QFormLayout(panel);
-    form->setContentsMargins(12, 12, 12, 12);
+    form->setContentsMargins(4, 4, 4, 4);
     form->setFormAlignment(Qt::AlignTop);
     form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
-    form->setVerticalSpacing(8);
+    form->setVerticalSpacing(4);
     auto *heading = new QLabel;
     heading->setObjectName(QStringLiteral("coverPropertiesHeading"));
     form->addRow(heading);
     auto *advanced = new QWidget;advanced->setObjectName(QStringLiteral("advancedOptions"));
-    auto *advancedForm=new QFormLayout(advanced);advancedForm->setContentsMargins(0,8,0,0);
+    auto *advancedForm=new QFormLayout(advanced);advancedForm->setContentsMargins(0, 4, 0, 0);
     auto *more=new QToolButton;more->setObjectName(QStringLiteral("moreOptions"));more->setText(QStringLiteral("图层与高级选项"));more->setCheckable(true);more->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);more->setArrowType(Qt::RightArrow);
     more->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     connect(more,&QToolButton::toggled,this,[advanced,more](bool shown){advanced->setVisible(shown);more->setArrowType(shown?Qt::DownArrow:Qt::RightArrow);});
@@ -653,10 +653,10 @@ CoverEditor::CoverEditor(QWidget *parent, bool panelMode, QVBoxLayout *sidebar, 
     emptyLayout->addWidget(emptyHint);emptyLayout->addStretch();
     auto *imagePage = new QWidget; imagePage->setObjectName(QStringLiteral("imageProperties"));
     auto *imagePageLayout = new QVBoxLayout(imagePage);imagePageLayout->setContentsMargins(0,0,0,0);
-    auto *imageForm = new QFormLayout;imagePageLayout->addLayout(imageForm);imagePageLayout->addStretch();imageForm->setContentsMargins(0,8,0,8);imageForm->setAlignment(Qt::AlignTop);
+    auto *imageForm = new QFormLayout;imagePageLayout->addLayout(imageForm);imagePageLayout->addStretch();imageForm->setContentsMargins(0, 4, 0, 4);imageForm->setAlignment(Qt::AlignTop);
     auto *textPage = new QWidget; textPage->setObjectName(QStringLiteral("textProperties"));
     auto *textPageLayout = new QVBoxLayout(textPage);textPageLayout->setContentsMargins(0,0,0,0);
-    auto *textForm = new QFormLayout;textPageLayout->addLayout(textForm);textPageLayout->addStretch();textForm->setContentsMargins(0,8,0,8);textForm->setAlignment(Qt::AlignTop);
+    auto *textForm = new QFormLayout;textPageLayout->addLayout(textForm);textPageLayout->addStretch();textForm->setContentsMargins(0, 4, 0, 4);textForm->setAlignment(Qt::AlignTop);
     properties->addWidget(emptyPage);
     properties->addWidget(imagePage);
     properties->addWidget(textPage);
@@ -859,7 +859,7 @@ CoverEditor::CoverEditor(QWidget *parent, bool panelMode, QVBoxLayout *sidebar, 
     textForm->addRow(QStringLiteral("旋转"), rotation);
     auto *color = new QPushButton(QStringLiteral("文字颜色…")); textForm->addRow(color);
     auto *advancedText=new QWidget;advancedText->setObjectName(QStringLiteral("advancedTextProperties"));
-    auto *advancedTextForm=new QFormLayout(advancedText);advancedTextForm->setContentsMargins(0,8,0,0);advancedForm->addRow(advancedText);
+    auto *advancedTextForm=new QFormLayout(advancedText);advancedTextForm->setContentsMargins(0, 4, 0, 0);advancedForm->addRow(advancedText);
     auto *stroke=new QCheckBox(QStringLiteral("描边"));stroke->setObjectName(QStringLiteral("textStroke"));advancedTextForm->addRow(stroke);
     auto *strokeWidth=new QSpinBox;strokeWidth->setRange(1,100);strokeWidth->setSuffix(QStringLiteral(" px"));strokeWidth->setObjectName(QStringLiteral("textStrokeWidth"));advancedTextForm->addRow(QStringLiteral("描边宽度"),strokeWidth);
     auto *strokeColor=new QPushButton(QStringLiteral("描边颜色…"));advancedTextForm->addRow(strokeColor);
@@ -1014,7 +1014,7 @@ CoverEditor::CoverEditor(QWidget *parent, bool panelMode, QVBoxLayout *sidebar, 
     if (sidebar) {
         auto *toolbar = new QWidget(inspector);
         toolbar->setObjectName(QStringLiteral("coverToolbar"));
-        sidebar->setContentsMargins(12, 12, 12, 12);
+        sidebar->setContentsMargins(4, 4, 4, 4);
         sidebar->setSpacing(8);
         toolbar->setLayout(sidebar);
         inspectorLayout->addWidget(toolbar);
@@ -1027,8 +1027,8 @@ CoverEditor::CoverEditor(QWidget *parent, bool panelMode, QVBoxLayout *sidebar, 
     if (footer) {
         auto *actions = new QWidget(inspector);
         actions->setObjectName(QStringLiteral("coverFooter"));
-        footer->setContentsMargins(12, 12, 12, 12);
-        footer->setSpacing(8);
+        footer->setContentsMargins(4, 4, 4, 4);
+        footer->setSpacing(4);
         actions->setLayout(footer);
         inspectorLayout->addWidget(actions);
     }

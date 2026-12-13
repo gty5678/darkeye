@@ -1,0 +1,40 @@
+{
+    "schema_version": 1,
+    "active_pane_id": "library",
+    "layout": {
+        "type": "split",
+        "orientation": "vertical",
+        "size_ratios": [0.52, 0.48],
+        "children": [
+            { "type": "pane", "pane_id": "library" },
+            { "type": "pane", "pane_id": "data_quality" }
+        ]
+    },
+    "sidebars": {
+        "left": {
+            "type": "split",
+            "orientation": "vertical",
+            "children": [{ "type": "pane", "pane_id": "MyAdsLeftSidebar" }]
+        },
+        "right": {
+            "type": "split",
+            "orientation": "vertical",
+            "children": [{ "type": "pane", "pane_id": "MyAdsRightSidebar" }]
+        },
+        "right_width_ratio": 0.20
+    },
+    "pane_contents": {
+        "library": [
+            { "content_id": "shelf" },
+            { "content_id": "mutiwork" },
+            { "content_id": "actress" },
+            { "content_id": "actor" },
+            { "content_id": "manage_collection" }
+        ],
+        "data_quality": [{ "content_id": "manage_quality" }],
+        "MyAdsRightSidebar": [{ "content_id": "inbox" }]
+    },
+    "pane_metadata": {
+        "library": { "current_content_id": "manage_collection" }
+    }
+}

@@ -1,4 +1,5 @@
 #include "ui/components/ActressWorkTimeline.h"
+#include "darkeye_ui/theme/Spacing.h"
 
 #include "darkeye_ui/components/DesignButton.h"
 #include "darkeye_ui/components/DesignLabel.h"
@@ -607,7 +608,7 @@ void ActressWorkTimeline::lazyLoad()
 
     m_tools = new QWidget(this);
     auto *tools = new QHBoxLayout(m_tools);
-    tools->setContentsMargins(8, 4, 8, 4);
+    tools->setContentsMargins(Spacing::Panel);
     auto *unknownButton = new DesignButton(QCoreApplication::translate("Darkeye", "日期未知"), m_tools);
     unknownButton->setObjectName(QStringLiteral("TimelineUnknownDates"));
     tools->addWidget(unknownButton);

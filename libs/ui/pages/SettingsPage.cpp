@@ -1,4 +1,5 @@
 #include "ui/pages/SettingsPage.h"
+#include "darkeye_ui/theme/Spacing.h"
 #include "utils/Documentation.h"
 #include "ui/pages/NfoImport.h"
 #include "ui/pages/NfoExport.h"
@@ -215,6 +216,7 @@ private:
     void lazyLoad() override
     {
         auto *layout = new QFormLayout(this);
+        layout->setHorizontalSpacing(Spacing::ColumnGap);
         const auto appSettings = settings::app(m_settingsFile);
         const auto addSelector = [this, layout](const QString &label, const QString &name) {
             auto *selector = new DesignComboBox(this);
@@ -284,6 +286,7 @@ private:
 
         auto *layout = new QVBoxLayout(this);
         auto *form = new QFormLayout;
+        form->setHorizontalSpacing(Spacing::ColumnGap);
         form->setRowWrapPolicy(QFormLayout::WrapLongRows);
         layout->addLayout(form);
         layout->addStretch();
@@ -704,16 +707,16 @@ AboutSettingsPage::AboutSettingsPage(ThemeService &themeService, QWidget *parent
 void AboutSettingsPage::lazyLoad()
 {
     auto *layout = new QVBoxLayout(this);
-    layout->setContentsMargins(0, 4, 12, 12);
-    layout->setSpacing(20);
+    layout->setContentsMargins(0, Spacing::PanelMargin, Spacing::M, Spacing::M);
+    layout->setSpacing(Spacing::GroupGap);
 
     const auto addPanel = [this, layout] {
         auto *panel = new QFrame(this);
         panel->setObjectName(QStringLiteral("AboutSoftwarePanel"));
         panel->setAttribute(Qt::WA_StyledBackground);
         auto *panelLayout = new QVBoxLayout(panel);
-        panelLayout->setContentsMargins(16, 14, 16, 14);
-        panelLayout->setSpacing(12);
+        panelLayout->setContentsMargins(Spacing::Panel);
+        panelLayout->setSpacing(Spacing::ControlGap);
         layout->addWidget(panel);
         return panelLayout;
     };
@@ -725,7 +728,7 @@ void AboutSettingsPage::lazyLoad()
 
     auto *overview = addPanel();
     auto *identity = new QHBoxLayout;
-    identity->setSpacing(14);
+    identity->setSpacing(Spacing::GroupGap);
     auto *logo = new QLabel(overview->parentWidget());
     logo->setObjectName(QStringLiteral("AboutSoftwareLogo"));
     logo->setFixedSize(64, 64);
@@ -734,7 +737,7 @@ void AboutSettingsPage::lazyLoad()
                         .pixmap(logo->size(), logo->devicePixelRatioF()));
     identity->addWidget(logo, 0, Qt::AlignVCenter);
     auto *identityText = new QVBoxLayout;
-    identityText->setSpacing(3);
+    identityText->setSpacing(Spacing::XS);
     auto *name = new DesignLabel(QStringLiteral("Darkeye"), overview->parentWidget());
     name->setObjectName(QStringLiteral("AboutSoftwareName"));
     identityText->addWidget(name);
@@ -746,7 +749,7 @@ void AboutSettingsPage::lazyLoad()
     overview->addLayout(identity);
 
     auto *updateActions = new QHBoxLayout;
-    updateActions->setSpacing(8);
+    updateActions->setSpacing(Spacing::ControlGap);
     auto *checkUpdate = new DesignButton(QCoreApplication::translate("Darkeye", "检查更新"), overview->parentWidget());
     checkUpdate->setVariant(QStringLiteral("primary"));
     checkUpdate->setProperty("settingsCommand", QStringLiteral("check_update"));
@@ -827,6 +830,7 @@ void AboutSettingsPage::lazyLoad()
     overview->addLayout(updateActions);
 
     auto *updateOptions = new QFormLayout;
+    updateOptions->setHorizontalSpacing(Spacing::ColumnGap);
     overview->addLayout(updateOptions);
     const QString settingsFile = m_runtimePaths.settingsFile();
     auto *automaticUpdate =
@@ -846,8 +850,8 @@ void AboutSettingsPage::lazyLoad()
     auto *runtimePaths = new QFormLayout;
     runtimePaths->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
     runtimePaths->setRowWrapPolicy(QFormLayout::WrapLongRows);
-    runtimePaths->setHorizontalSpacing(16);
-    runtimePaths->setVerticalSpacing(8);
+    runtimePaths->setHorizontalSpacing(Spacing::ColumnGap);
+    runtimePaths->setVerticalSpacing(Spacing::ControlGap);
     directoryPanel->addLayout(runtimePaths);
     const auto addRuntimePath = [runtimePaths](const QString &title, const QString &path)
     {
@@ -863,7 +867,7 @@ void AboutSettingsPage::lazyLoad()
     addRuntimePath(QCoreApplication::translate("Darkeye", "知识库目录（avwiki）"), m_runtimePaths.wikiDirectory());
     auto *resources = addPanel();
     auto *resourceActions = new QHBoxLayout;
-    resourceActions->setSpacing(8);
+    resourceActions->setSpacing(Spacing::ControlGap);
     resourceActions->addWidget(sectionTitle(QCoreApplication::translate("Darkeye", "项目与支持")), 1);
     const auto addExternalButton = [this, resources, resourceActions](const QString &text, const QString &url)
     {
@@ -879,8 +883,8 @@ void AboutSettingsPage::lazyLoad()
     resources->addLayout(resourceActions);
 
     auto *links = new QGridLayout;
-    links->setHorizontalSpacing(12);
-    links->setVerticalSpacing(8);
+    links->setHorizontalSpacing(Spacing::ColumnGap);
+    links->setVerticalSpacing(Spacing::ControlGap);
     links->setColumnStretch(0, 1);
     links->setColumnStretch(1, 1);
     const auto addLinks = [this, resources, links](int column, const QString &heading,
@@ -1118,6 +1122,7 @@ CommonSettingsPage::CommonSettingsPage(ThemeService &themeService,
 void CommonSettingsPage::lazyLoad()
 {
     auto *layout = new QFormLayout(this);
+    layout->setHorizontalSpacing(Spacing::ColumnGap);
 
     m_primaryColorRow = new QWidget(this);
     m_primaryColorRow->setProperty("designScrollMenuContent", true);
@@ -1226,6 +1231,7 @@ SidebarSettingsPage::SidebarSettingsPage(ThemeService &themeService, QString set
 void SidebarSettingsPage::lazyLoad()
 {
     auto *layout = new QFormLayout(this);
+    layout->setHorizontalSpacing(Spacing::ColumnGap);
     const auto appSettings = settings::app(m_settingsFile);
     for (const auto &setting : sidebarSettings) {
         auto *toggle = addSwitchRow(layout, new DesignLabel(QCoreApplication::translate("Darkeye", setting.label), this), m_themeService);
@@ -1250,7 +1256,8 @@ NavigationSettingsPage::NavigationSettingsPage(ThemeService &themeService, QStri
 void NavigationSettingsPage::lazyLoad()
 {
     auto *layout = new QFormLayout(this);
-    layout->setVerticalSpacing(10);
+    layout->setHorizontalSpacing(Spacing::ColumnGap);
+    layout->setVerticalSpacing(Spacing::ControlGap);
     const auto appSettings = settings::app(m_settingsFile);
     auto *navigationBar = addSwitchRow(layout, new DesignLabel(QCoreApplication::translate("Darkeye", navigationBarVisibilityLabel), this),
                                        m_themeService);
@@ -1391,6 +1398,7 @@ void CrawlerSettingsPage::lazyLoad()
                 .arg(QDir::toNativeSeparators(directory)));
     });
     auto *form = new QFormLayout;
+    form->setHorizontalSpacing(Spacing::ColumnGap);
     form->setRowWrapPolicy(QFormLayout::WrapLongRows);
     form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
 
@@ -1615,6 +1623,7 @@ void TranslationSettingsPage::lazyLoad()
     const TranslationSettings values = settings::translation();
     auto *layout = new QVBoxLayout(this);
     auto *form = new QFormLayout;
+    form->setHorizontalSpacing(Spacing::ColumnGap);
     const auto spin = [this](int minimum, int maximum, int value) {
         auto *control = new TokenSpinBox(this);
         control->setRange(minimum, maximum);
@@ -1661,6 +1670,7 @@ void TranslationSettingsPage::lazyLoad()
 
     layout->addWidget(new DesignLabel(QCoreApplication::translate("Darkeye", "<h3>llama.cpp 辅助</h3>"), this));
     auto *llamaForm = new QFormLayout;
+    llamaForm->setHorizontalSpacing(Spacing::ColumnGap);
     auto *llamaLinks = new QWidget(this);
     llamaLinks->setProperty("designScrollMenuContent", true);
     auto *llamaLinksLayout = new QHBoxLayout(llamaLinks);
@@ -2042,6 +2052,7 @@ void DatabaseSettingsPage::lazyLoad()
     layout->addWidget(new DesignLabel(QCoreApplication::translate("Darkeye", "<h3>WebDAV 云备份</h3>"), this));
     const CrawlerSettings crawler = settings::crawler(m_paths.settingsFile());
     auto *form = new QFormLayout;
+    form->setHorizontalSpacing(Spacing::ColumnGap);
     m_webDavEnabled = new ToggleSwitch(40, 24, &m_themeService, this); m_webDavEnabled->setChecked(crawler.webDav.enabled);
     m_webDavProfile = new DesignLineEdit(this);
     m_webDavProfile->setText(crawler.webDav.profileName);
@@ -2414,8 +2425,8 @@ SettingsDialog::SettingsDialog(ThemeService &themeService, const QActionGroup &s
     };
 
     auto *layout = new QHBoxLayout(this);
-    layout->setContentsMargins(16, 16, 16, 16);
-    layout->setSpacing(20);
+    layout->setContentsMargins(Spacing::Dialog);
+    layout->setSpacing(Spacing::GroupGap);
 
     auto *sidebar = new QWidget(this);
     sidebar->setFixedWidth(176);

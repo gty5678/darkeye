@@ -367,7 +367,7 @@ void LiveEditor::styleActiveSource(){
                     mathPreviewPanel->setFocusPolicy(Qt::NoFocus);
                     mathPreviewPanel->setFrameShape(QFrame::StyledPanel);
                     auto *layout=new QVBoxLayout(mathPreviewPanel);
-                    layout->setContentsMargins(12,8,12,12);
+                    layout->setContentsMargins(4, 4, 4, 4);
                     mathPreviewView=new MathPreviewWidget(mathPreviewPanel);
                     mathPreviewView->setObjectName("mathPreviewView");
                     mathPreviewView->setFocusPolicy(Qt::NoFocus);

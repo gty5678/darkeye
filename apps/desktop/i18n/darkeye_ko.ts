@@ -200,6 +200,14 @@
         <translation>자료 연구용 작업 공간 레이아웃 복원</translation>
     </message>
     <message>
+        <source>恢复预设工作区布局 · 关系图工作区</source>
+        <translation>관계도 작업 공간 레이아웃 복원</translation>
+    </message>
+    <message>
+        <source>恢复预设工作区布局 · 数据管理工作区</source>
+        <translation>데이터 관리용 작업 공간 레이아웃 복원</translation>
+    </message>
+    <message>
         <source>恢复预设工作区布局 · 统计工作区</source>
         <translation>통계 작업 공간 레이아웃 복원</translation>
     </message>

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "darkeye_ui/theme/Spacing.h"
+
 #include <QLayout>
 #include <QList>
 
@@ -9,7 +11,11 @@ class WaterfallLayout final : public QLayout
 {
 public:
     explicit WaterfallLayout(QWidget *parent = nullptr, int columnWidth = 220,
-                             int margin = 10, int spacing = 10, int verticalSpacing = -1);
+                             int margin = 0)
+        : WaterfallLayout(parent, columnWidth, margin, Spacing::CoverColumnGap,
+                          Spacing::CoverRowGap) {}
+    WaterfallLayout(QWidget *parent, int columnWidth, int margin, int spacing,
+                    int verticalSpacing = -1);
     ~WaterfallLayout() override;
 
     void addItem(QLayoutItem *item) override;

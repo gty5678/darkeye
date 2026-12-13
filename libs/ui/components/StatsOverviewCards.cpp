@@ -1,4 +1,5 @@
 #include "ui/components/StatsOverviewCards.h"
+#include "darkeye_ui/theme/Spacing.h"
 
 #include "database/repositories/StatisticsRepository.h"
 #include "darkeye_ui/components/DesignLabel.h"
@@ -51,7 +52,7 @@ StatsOverviewCards::StatsOverviewCards(QSqlDatabase publicDatabase,
     setObjectName(QStringLiteral("StatsOverviewCards"));
     auto *cards = new QVBoxLayout(this);
     cards->setContentsMargins(0, 0, 0, 0);
-    cards->setSpacing(8);
+    cards->setSpacing(Spacing::GroupGap);
 
     const QStringList labels{QCoreApplication::translate("Darkeye", "作品总数"), QCoreApplication::translate("Darkeye", "女优总数"),
                              QCoreApplication::translate("Darkeye", "男优总数"), QCoreApplication::translate("Darkeye", "Tag总数"),
@@ -61,8 +62,8 @@ StatsOverviewCards::StatsOverviewCards(QSqlDatabase publicDatabase,
     {
         auto *card = new StatisticCard(themeService, this);
         auto *cardLayout = new QVBoxLayout(card);
-        cardLayout->setContentsMargins(12, 8, 12, 8);
-        cardLayout->setSpacing(2);
+        cardLayout->setContentsMargins(Spacing::Panel);
+        cardLayout->setSpacing(Spacing::XS);
         auto *value = new DesignLabel(QStringLiteral("--"), card);
         value->setObjectName(QStringLiteral("StatisticValue_%1").arg(index));
         value->setProperty("statisticValue", true);

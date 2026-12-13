@@ -1,4 +1,5 @@
 #include "darkeye_ui/theme/ThemeService.h"
+#include "darkeye_ui/theme/Spacing.h"
 #include "darkeye_ui/theme/IconProvider.h"
 #include "darkeye_ui/components/Components.h"
 #include "darkeye_ui/layouts/Layouts.h"
@@ -54,18 +55,18 @@ TwoColumnPage makeTwoColumnPage()
 
     auto *content = new QWidget(scroll);
     auto *columns = new QHBoxLayout(content);
-    columns->setContentsMargins(16, 16, 16, 16);
-    columns->setSpacing(24);
+    columns->setContentsMargins(Spacing::Page);
+    columns->setSpacing(Spacing::SectionGap);
 
     auto *leftWidget = new QWidget(content);
     leftWidget->setMinimumWidth(320);
     auto *left = new QVBoxLayout(leftWidget);
-    left->setSpacing(12);
+    left->setSpacing(Spacing::GroupGap);
 
     auto *rightWidget = new QWidget(content);
     rightWidget->setMinimumWidth(320);
     auto *right = new QVBoxLayout(rightWidget);
-    right->setSpacing(12);
+    right->setSpacing(Spacing::GroupGap);
 
     columns->addWidget(leftWidget, 1);
     columns->addWidget(rightWidget, 1);
@@ -359,7 +360,7 @@ QWidget *buildContainers(ThemeService &themes)
     ui.left->addWidget(new Label(QStringLiteral("令牌驱动 GroupBox（随主题变色）")));
     auto *group = new TokenGroupBox(QStringLiteral("分组设置示例"));
     auto *groupLayout = new QVBoxLayout(group);
-    groupLayout->setSpacing(6);
+    groupLayout->setSpacing(Spacing::ControlGap);
     groupLayout->addWidget(new TokenCheckBox(QStringLiteral("启用此功能"), group));
     groupLayout->addWidget(new TokenCheckBox(QStringLiteral("显示高级选项"), group));
     groupLayout->addWidget(new TokenRadioButton(QStringLiteral("模式 A"), group));
@@ -371,7 +372,7 @@ QWidget *buildContainers(ThemeService &themes)
     auto *links = new QWidget;
     auto *linksLayout = new QVBoxLayout(links);
     linksLayout->setContentsMargins(0, 0, 0, 0);
-    linksLayout->setSpacing(8);
+    linksLayout->setSpacing(Spacing::ControlGap);
     linksLayout->addWidget(new TokenLinkCard(
         QStringLiteral("示例项目 A"),
         QStringLiteral("悬停高亮边框；聚焦为 color_border_focus"),
@@ -550,7 +551,7 @@ QWidget *buildFeedback(ThemeService &themes, QWidget *anchor)
     auto *skeletonLines = new QWidget;
     auto *skeletonLayout = new QVBoxLayout(skeletonLines);
     skeletonLayout->setContentsMargins(0, 0, 0, 0);
-    skeletonLayout->setSpacing(6);
+    skeletonLayout->setSpacing(Spacing::ControlGap);
     auto *s1 = new Skeleton(12, 6, true, 35, &themes, skeletonLines);
     auto *s2 = new Skeleton(12, 6, true, 35, &themes, skeletonLines);
     auto *s3 = new Skeleton(12, 6, true, 35, &themes, skeletonLines);
@@ -735,8 +736,8 @@ QWidget *buildAdvanced(ThemeService &themes)
 {
     auto *page = new QWidget;
     auto *layout = new QVBoxLayout(page);
-    layout->setContentsMargins(16, 16, 16, 16);
-    layout->setSpacing(10);
+    layout->setContentsMargins(Spacing::Page);
+    layout->setSpacing(Spacing::GroupGap);
 
     layout->addWidget(new Label(QStringLiteral("高级组件（图表、导航与容器）")));
     QHash<QDate, int> activity;
@@ -748,7 +749,7 @@ QWidget *buildAdvanced(ThemeService &themes)
     layout->addWidget(heatmap, 0, Qt::AlignHCenter);
 
     auto *columns = new QHBoxLayout;
-    columns->setSpacing(12);
+    columns->setSpacing(Spacing::GroupGap);
     auto *left = new QVBoxLayout;
     auto *middle = new QVBoxLayout;
     auto *right = new QVBoxLayout;
@@ -858,7 +859,7 @@ QWidget *buildColorIcons(ThemeService &themes)
         QStringLiteral("panel_right_close"), QStringLiteral("link"),QStringLiteral("terminal"),
     };
     auto *iconContainer = new QWidget;
-    auto *iconFlow = new FlowLayout(iconContainer, 0, 4);
+    auto *iconFlow = new FlowLayout(iconContainer);
     QList<QPair<QString, Button *>> iconButtons;
     const auto iconColor = [&themes] {
         return QColor(ThemeService::tokens(
@@ -1015,7 +1016,7 @@ int main(int argc, char *argv[])
     stack->addWidget(buildThemePage(themes));
     auto *settingsPage = new QWidget;
     auto *settingsLayout = new QVBoxLayout(settingsPage);
-    settingsLayout->setContentsMargins(24, 24, 24, 24);
+    settingsLayout->setContentsMargins(Spacing::Page);
     auto *settingsTitle = new Label(QStringLiteral("设置"), settingsPage);
     settingsTitle->setTone(QStringLiteral("inverse"));
     settingsLayout->addWidget(settingsTitle);

@@ -200,6 +200,14 @@
         <translation>恢復預設工作區佈局 · 檔案研究工作區</translation>
     </message>
     <message>
+        <source>恢复预设工作区布局 · 关系图工作区</source>
+        <translation>恢復預設工作區佈局 · 關係圖工作區</translation>
+    </message>
+    <message>
+        <source>恢复预设工作区布局 · 数据管理工作区</source>
+        <translation>恢復預設工作區佈局 · 資料管理工作區</translation>
+    </message>
+    <message>
         <source>恢复预设工作区布局 · 统计工作区</source>
         <translation>恢復預設工作區佈局 · 統計工作區</translation>
     </message>

@@ -19,7 +19,7 @@ SleeveEditor::SleeveEditor(QWidget *parent, bool saveToWork) : QWidget(parent)
 {
     auto *root = new QHBoxLayout(this);
     root->setContentsMargins(0, 0, 0, 0);
-    root->setSpacing(12);
+    root->setSpacing(8);
     auto *tools = new QVBoxLayout;
     auto *footer = new QVBoxLayout;
     m_editor = new CoverEditor(this, true, tools, footer);
@@ -55,8 +55,8 @@ SleeveEditor::SleeveEditor(QWidget *parent, bool saveToWork) : QWidget(parent)
         dialog.setProperty("coverEditor", true);
         dialog.setWindowTitle(QStringLiteral("画布设置"));
         auto *layout = new QVBoxLayout(&dialog);
-        layout->setContentsMargins(16, 16, 16, 16);
-        layout->setSpacing(12);
+        layout->setContentsMargins(6, 6, 6, 6);
+        layout->setSpacing(8);
         auto *form = new QFormLayout; layout->addLayout(form);
         const auto current = document();
         const int values[] = {current.backWidth,current.spineWidth,current.frontWidth,current.height};

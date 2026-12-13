@@ -1,4 +1,5 @@
 #include "darkeye_ui/components/LinkCard.h"
+#include "darkeye_ui/theme/Spacing.h"
 
 #include "darkeye_ui/theme/ThemeService.h"
 #include "darkeye_ui/components/DesignLabel.h"
@@ -25,10 +26,10 @@ TokenLinkCard::TokenLinkCard(const QString &title, const QString &description,
     setFocusPolicy(Qt::StrongFocus);
     setFixedWidth(400);
     auto *layout = new QHBoxLayout(this);
-    layout->setContentsMargins(12, 10, 12, 10);
-    layout->setSpacing(12);
+    layout->setContentsMargins(Spacing::ControlPadding);
+    layout->setSpacing(Spacing::ControlGap);
     auto *textLayout = new QVBoxLayout;
-    textLayout->setSpacing(4);
+    textLayout->setSpacing(Spacing::ControlGap);
     auto *titleLabel = new DesignLabel(title, this);
     titleLabel->setObjectName(QStringLiteral("DesignLinkCardTitle"));
     auto *descriptionLabel = new DesignLabel(description, this);

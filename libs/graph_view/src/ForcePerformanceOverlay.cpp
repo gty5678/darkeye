@@ -34,7 +34,7 @@ ForcePerformanceOverlay::ForcePerformanceOverlay(QWidget* parent) : QFrame(paren
     setCursor(Qt::ArrowCursor);
     setStyleSheet(QStringLiteral("QFrame#forcePerformanceOverlay { background: palette(window); border: 1px solid palette(mid); border-radius: 6px; }"));
     auto* layout = new QVBoxLayout(this);
-    layout->setContentsMargins(10, 8, 10, 8);
+    layout->setContentsMargins(4, 4, 4, 4);
     auto* header = new QHBoxLayout;
     header->addWidget(new QLabel(QCoreApplication::translate("Darkeye", "性能监测"), this));
     header->addStretch();

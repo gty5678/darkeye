@@ -17,6 +17,7 @@
 #include <QAbstractButton>
 #include <QAbstractItemView>
 #include <QCompleter>
+#include <QDialog>
 #include <QHeaderView>
 #include <QListWidget>
 #include <QScopeGuard>
@@ -27,6 +28,7 @@
 #include <QStyle>
 #include <QStyleOptionSlider>
 #include <QSurfaceFormat>
+#include <QTabWidget>
 #include <QVBoxLayout>
 #include <QWindow>
 #include <QtTest>
@@ -37,6 +39,7 @@ class ThemeServiceTest final : public QObject
 
 private slots:
     void initTestCase();
+    void compactLayoutDefaults();
     void mapsAllPersistedThemeIds();
     void chamferEdgesKeepStyleAndAntialiasing();
     void tableChamfersShowParentBackground();
@@ -61,6 +64,37 @@ void ThemeServiceTest::initTestCase()
     auto format = QSurfaceFormat::defaultFormat();
     format.setColorSpace(QColorSpace(QColorSpace::DisplayP3));
     QSurfaceFormat::setDefaultFormat(format);
+}
+
+void ThemeServiceTest::compactLayoutDefaults()
+{
+    darkeye::ThemeService service(*qApp);
+    QVERIFY(service.setTheme(darkeye::ThemeId::Light));
+    QTabWidget tabs;
+    tabs.setObjectName(QStringLiteral("DesignTabWidget"));
+    QWidget page;
+    tabs.addTab(&page, QStringLiteral("Page"));
+    QVBoxLayout outer(&page);
+    QWidget panel(&page);
+    outer.addWidget(&panel);
+    QHBoxLayout inner(&panel);
+    QWidget content(&panel);
+    inner.addWidget(&content);
+    tabs.resize(400, 300);
+    tabs.show();
+    QApplication::processEvents();
+    QCOMPARE(page.mapTo(&tabs, QPoint()).x(), 0);
+    QCOMPARE(page.width(), tabs.width());
+    QCOMPARE(page.mapTo(&tabs, QPoint()).y() + page.height(), tabs.height());
+    QCOMPARE(panel.geometry(), page.rect());
+    QCOMPARE(content.geometry(), panel.rect().adjusted(4, 4, -4, -4));
+    QDialog dialog;
+    QVBoxLayout actions(&dialog);
+    QCOMPARE(outer.contentsMargins(), QMargins());
+    QCOMPARE(inner.contentsMargins(), QMargins(4, 4, 4, 4));
+    QCOMPARE(actions.contentsMargins(), QMargins(8, 8, 8, 8));
+    QCOMPARE(outer.spacing(), 4);
+    QCOMPARE(inner.spacing(), 4);
 }
 
 void ThemeServiceTest::exposesThemeTokenMap()
@@ -529,7 +563,7 @@ void ThemeServiceTest::singleLineFieldsShareHeightAndTextOrigin()
 
     int referenceInk = -1;
     for (auto *field : fields) {
-        QCOMPARE(field->height(), 32);
+        QCOMPARE(field->height(), 26);
         const QImage image = field->grab().toImage();
         const qreal dpr = image.devicePixelRatio();
         QCOMPARE(image.pixelColor(qFloor(field->width() / 2.0 * dpr), 0),
@@ -728,7 +762,7 @@ void ThemeServiceTest::comboPopupAndSelectionHaveChamferedCorners()
         QCOMPARE(pixel(QPoint(popup->width() / 2, 0)), QColor(tokens.borderControl));
 
         const QRect row = view->visualRect(view->currentIndex());
-        QVERIFY(row.height() >= view->fontMetrics().height() + 6);
+        QVERIFY(row.height() >= view->fontMetrics().height() + 4);
         QVERIFY(view->viewport()->rect().contains(
             view->visualRect(view->model()->index(view->model()->rowCount() - 1, 0))));
         const QPoint rowOrigin = view->viewport()->mapTo(popup, row.topLeft());

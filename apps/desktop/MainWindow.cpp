@@ -1,4 +1,5 @@
 #include "MainWindow.h"
+#include "darkeye_ui/theme/Spacing.h"
 #include "app/Resources.h"
 #include "utils/Documentation.h"
 
@@ -212,6 +213,14 @@ const WorkspacePreset workspacePresets[]{
      QStringLiteral(":/workspace/archive-research.json"),
      false,
      false},
+    {QStringLiteral("restore_relationship_graph_workspace_preset"),
+     QT_TRANSLATE_NOOP("Darkeye", "恢复预设工作区布局 · 关系图工作区"),
+     QStringLiteral(":/workspace/relationship-graph.json")},
+    {QStringLiteral("restore_data_management_workspace_preset"),
+     QT_TRANSLATE_NOOP("Darkeye", "恢复预设工作区布局 · 数据管理工作区"),
+     QStringLiteral(":/workspace/data-management.json"),
+     false,
+     true},
     {QStringLiteral("restore_statistics_workspace_preset"),
      QT_TRANSLATE_NOOP("Darkeye", "恢复预设工作区布局 · 统计工作区"),
      QStringLiteral(":/workspace/statistics.json"),
@@ -762,8 +771,8 @@ QWidget *MainWindow::buildNavigationBar(QWidget *parent)
     bar->setAttribute(Qt::WA_StyledBackground);
     bar->setAccessibleName(QCoreApplication::translate("Darkeye", "页面导航"));
     auto *layout = new QVBoxLayout(bar);
-    layout->setContentsMargins(horizontalInset, 6, horizontalInset, 6);
-    layout->setSpacing(4);
+    layout->setContentsMargins(horizontalInset, Spacing::M, horizontalInset, Spacing::M);
+    layout->setSpacing(Spacing::ToolbarGap);
 
     auto *scroll = new QScrollArea(bar);
     scroll->setFrameShape(QFrame::NoFrame);
@@ -775,7 +784,7 @@ QWidget *MainWindow::buildNavigationBar(QWidget *parent)
     auto *pageLayout = new QVBoxLayout(pages);
     m_navigationItemsLayout = pageLayout;
     pageLayout->setContentsMargins(0, 0, 0, 0);
-    pageLayout->setSpacing(4);
+    pageLayout->setSpacing(Spacing::ToolbarGap);
     pageLayout->setAlignment(Qt::AlignTop);
     scroll->setWidget(pages);
 
@@ -1585,6 +1594,13 @@ void MainWindow::updateLocalGraphFocus()
         || qobject_cast<ShelfPage *>(page)) {
         m_localGraphSource = page;
         updateLocalGraph();
+    } else if (route == QStringLiteral("local_graph") && !m_localGraphSource) {
+        // The graph and its DVD source can share a pane, with the source tab hidden on restore.
+        if (auto *shelf = qobject_cast<ShelfPage *>(pane->contentWidget(QStringLiteral("shelf")))) {
+            m_localGraphSource = shelf;
+            shelf->initialize();
+            updateLocalGraph();
+        }
     }
 }
 
@@ -2027,14 +2043,14 @@ QWidget *MainWindow::createCollectionManagementPage(QWidget *parent)
     auto *content = addPageScrollArea(page);
     content->setObjectName(QStringLiteral("CollectionManagementContent"));
     auto *layout = new QVBoxLayout(content);
-    layout->setContentsMargins(24, 20, 24, 24);
-    layout->setSpacing(16);
+    layout->setContentsMargins(Spacing::Page);
+    layout->setSpacing(Spacing::GroupGap);
 
     auto *heading = new DesignLabel(m_routeTitles.value(collectionManagementRoute), content);
     heading->setObjectName(QStringLiteral("CollectionManagementHeading"));
     layout->addWidget(heading);
 
-    auto *cards = new FlowLayout(nullptr, 0, 12);
+    auto *cards = new FlowLayout(nullptr, 0, Spacing::GroupGap);
     layout->addLayout(cards);
     layout->addStretch();
 
@@ -2049,8 +2065,8 @@ QWidget *MainWindow::createCollectionManagementPage(QWidget *parent)
         card->setObjectName(QStringLiteral("CollectionManagementCard"));
         card->setFixedWidth(244);
         auto *body = new QVBoxLayout(card);
-        body->setContentsMargins(14, 14, 14, 14);
-        body->setSpacing(6);
+        body->setContentsMargins(Spacing::Panel);
+        body->setSpacing(Spacing::ControlGap);
 
         auto *name = new DesignLabel(title, card);
         name->setObjectName(QStringLiteral("CollectionManagementCardTitle"));
@@ -2058,7 +2074,7 @@ QWidget *MainWindow::createCollectionManagementPage(QWidget *parent)
         auto *detail = new DesignLabel(description, QStringLiteral("muted"), card);
         detail->setWordWrap(true);
         body->addWidget(detail);
-        body->addSpacing(4);
+        body->addSpacing(Spacing::ControlGap);
         for (const auto &[id, label] : entries) {
             auto *button = new DesignButton(label, card);
             button->setCursor(Qt::PointingHandCursor);

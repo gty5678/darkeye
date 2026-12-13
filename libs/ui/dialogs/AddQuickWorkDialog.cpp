@@ -1,4 +1,5 @@
 #include "ui/dialogs/AddQuickWorkDialog.h"
+#include "darkeye_ui/theme/Spacing.h"
 
 #include "crawler/CrawlerScheduler.h"
 #include "database/repositories/WorkRepository.h"
@@ -73,7 +74,7 @@ QMessageBox { background-color: %1; color: %2; font-family: "%3"; font-size: %4;
 QMessageBox QLabel { color: %2; }
 QMessageBox QPushButton {
     background-color: %5; color: %6; border: none; border-radius: 4px;
-    padding: 6px 16px; min-width: 70px;
+    padding: 2px 8px; min-width: 70px;
 }
 QMessageBox QPushButton:hover { background-color: %7; color: %9; }
 QMessageBox QPushButton:disabled { background-color: %8; color: %2; }
@@ -104,7 +105,7 @@ public:
                 [this] { applyTokenStyles(); });
 
         auto *layout = new QVBoxLayout(this);
-        layout->setContentsMargins(12, 12, 12, 12);
+        layout->setContentsMargins(Spacing::Dialog);
         auto *hint = new QLabel(QCoreApplication::translate("Darkeye", "拖入视频或文件夹，识别番号并加入列表"), this);
         hint->setObjectName(QStringLiteral("quickWorkVideoDropZoneHint"));
         hint->setAlignment(Qt::AlignCenter);
@@ -259,8 +260,8 @@ AddQuickWorkDialog::AddQuickWorkDialog(QSqlDatabase publicDatabase,
         }, this);
     auto *right = new QWidget(this);
     auto *rightLayout = new QVBoxLayout(right);
-    rightLayout->setContentsMargins(8, 0, 0, 0);
-    rightLayout->setSpacing(8);
+    rightLayout->setContentsMargins(Spacing::PanelMargin, 0, 0, 0);
+    rightLayout->setSpacing(Spacing::ControlGap);
     rightLayout->addWidget(hint);
     rightLayout->addWidget(filter, 0, Qt::AlignLeft);
     rightLayout->addWidget(m_fields);

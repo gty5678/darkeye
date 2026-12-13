@@ -379,7 +379,7 @@ void LayoutTest::lazyAreaScrollRangeCoversWholeWaterfall()
     });
 
     area.show();
-    const int expectedHeight = 18 * 100 + 17 * 10;
+    const int expectedHeight = 18 * 100 + 17 * 6;
     QTRY_VERIFY_WITH_TIMEOUT(area.verticalScrollBar()->maximum()
                              >= expectedHeight - area.viewport()->height(), 1000);
 }

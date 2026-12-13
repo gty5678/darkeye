@@ -1,4 +1,5 @@
 #include "utils/MediaUtils.h"
+#include "darkeye_ui/theme/Spacing.h"
 #include "ui/pages/HomePage.h"
 #include "ui/pages/PageScrollArea.h"
 
@@ -35,7 +36,7 @@ void HomePage::lazyLoad()
     root->setContentsMargins(0, 0, 0, 0);
     root->setSpacing(0);
     auto *bar = new QHBoxLayout;
-    bar->setContentsMargins(10, 10, 10, 10);
+    bar->setContentsMargins(Spacing::Panel);
     bar->addStretch();
     auto *reload = new RotateButton(QStringLiteral("refresh_cw"), {}, 24, 24, true,
                                     &m_themes, this);

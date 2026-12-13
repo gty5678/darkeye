@@ -1,4 +1,5 @@
 #include "WorkspaceSearch.h"
+#include "darkeye_ui/theme/Spacing.h"
 #include "database/repositories/PersonRepository.h"
 #include "database/repositories/WorkRepository.h"
 #include "settings/Settings.h"
@@ -32,7 +33,7 @@ WorkspaceSearch::WorkspaceSearch(QSqlDatabase database, QMap<QString, QString> p
 
 void WorkspaceSearch::buildUi() {
     auto *layout = new QVBoxLayout(this);
-    layout->setContentsMargins(12, 8, 12, 8);
+    layout->setContentsMargins(Spacing::Dialog);
     m_results = new QListWidget(this);
     m_results->setObjectName(QStringLiteral("workspaceSearchResults"));
     m_results->hide();
@@ -151,7 +152,7 @@ void WorkspaceSearch::focusSearch() {
     if (!m_fullResults && !isVisible()) {
         // Keep the editor in the main window so Cocoa can route IME input to it.
         setFrameShape(QFrame::StyledPanel);
-        layout()->setContentsMargins(12, 12, 12, 12);
+        layout()->setContentsMargins(Spacing::Dialog);
         layout()->setSizeConstraint(QLayout::SetFixedSize);
         ensurePolished();
         positionPopup();

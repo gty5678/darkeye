@@ -1,4 +1,5 @@
 #include "ui/components/CrawlerFieldSelector.h"
+#include "darkeye_ui/theme/Spacing.h"
 
 #include "darkeye_ui/components/TokenControls.h"
 #include "settings/Settings.h"
@@ -18,8 +19,8 @@ CrawlerFieldSelector::CrawlerFieldSelector(QWidget *parent, bool includeHiddenIn
     setObjectName(QStringLiteral("CrawlerFieldSelector"));
     m_layout = new QGridLayout(this);
     m_layout->setContentsMargins(0, 0, 0, 0);
-    m_layout->setHorizontalSpacing(12);
-    m_layout->setVerticalSpacing(6);
+    m_layout->setHorizontalSpacing(Spacing::ColumnGap);
+    m_layout->setVerticalSpacing(Spacing::ControlGap);
 
     // This pane may be docked into a narrow workspace column.  Keep the
     // requested two-column layout so a third intrinsic column cannot force

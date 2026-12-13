@@ -1,4 +1,5 @@
 #include "darkeye_ui/components/ColorWheel.h"
+#include "darkeye_ui/theme/Spacing.h"
 
 #include <QCoreApplication>
 #include <QVBoxLayout>
@@ -231,7 +232,7 @@ void ColorLabel::updateAppearance()
         setText(QString());
     }
     setStyleSheet(
-        QString("background-color: %1; border-radius: 6px; color: %2; font-size: 14px; padding: 6px;")
+        QString("background-color: %1; border-radius: 6px; color: %2; font-size: 14px; padding: 4px;")
             .arg(preview.name(), textColor.name())
     );
 }
@@ -746,8 +747,8 @@ void ColorWheelSimple::setupUi()
 
     auto *bottomBar = new QWidget(this);
     auto *bottomLayout = new QHBoxLayout(bottomBar);
-    bottomLayout->setSpacing(3);
-    bottomLayout->setContentsMargins(6, 6, 6, 6);
+    bottomLayout->setSpacing(Spacing::XS);
+    bottomLayout->setContentsMargins(Spacing::ControlPadding);
 
     constexpr int historySize = 5;
     const auto initialColor = QStringLiteral("#FFFFFF");
@@ -767,8 +768,8 @@ void ColorWheelSimple::setupUi()
     layout->addWidget(bottomBar);
 
     auto *values = new QHBoxLayout;
-    values->setContentsMargins(6, 0, 6, 6);
-    values->setSpacing(6);
+    values->setContentsMargins(Spacing::S, 0, Spacing::S, Spacing::S);
+    values->setSpacing(Spacing::ControlGap);
     const auto addValue = [this, values](const QString &name, QLineEdit *field) {
         auto *label = new QLabel(name, this);
         label->setBuddy(field);

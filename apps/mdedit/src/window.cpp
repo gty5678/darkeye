@@ -78,7 +78,7 @@ Window::Window(){
         auto *actions=new QWidget(welcome);
         auto *actionsLayout=new QVBoxLayout(actions);
         actionsLayout->setContentsMargins(0, 0, 0, 0);
-        actionsLayout->setSpacing(12);
+        actionsLayout->setSpacing(8);
         layout->addStretch();
         layout->addWidget(actions,0,Qt::AlignHCenter);
         layout->addStretch();

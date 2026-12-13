@@ -115,7 +115,7 @@ ImageDropWidget::ImageDropWidget(QString managedDirectory, QWidget *parent)
     m_qualityBadge->setStyleSheet(QStringLiteral(
         "QLabel#coverQualityBadge { background-color: rgba(0, 0, 0, 160);"
         " color: #FFD54F; border: 1px solid #FFD54F; border-radius: 8px;"
-        " font-size: 12px; font-weight: 600; padding: 1px 6px; }"));
+        " font-size: 12px; font-weight: 600; padding: 2px 4px; }"));
     m_qualityBadgeText = new QLabel(QCoreApplication::translate("Darkeye", "非高清图"), m_qualityBadge);
     m_qualityBadgeText->setObjectName(QStringLiteral("coverQualityBadgeText"));
     m_qualityBadgeText->setAlignment(Qt::AlignCenter);

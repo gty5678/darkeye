@@ -1,4 +1,5 @@
 #include "utils/MediaUtils.h"
+#include "darkeye_ui/theme/Spacing.h"
 #include "ui/components/WorkCard.h"
 
 #include "ui/components/AsyncImageLabel.h"
@@ -24,6 +25,8 @@
 #include <QVBoxLayout>
 
 namespace {
+
+constexpr int cardCut(int width) { return qRound(width * 0.15); }
 
 QColor cardColor(int tagId)
 {
@@ -83,17 +86,21 @@ WorkCard::WorkCard(const WorkSummary &work, const QString &coverDirectory,
     setAccessibleName(QStringLiteral("%1 %2").arg(work.serialNumber, localizedTitle));
 
     auto *layout = new QVBoxLayout(this);
-    layout->setContentsMargins(5, largeCoverView ? 6 : 10, 5,
-                               largeCoverView ? 8 : 20);
-    layout->setSpacing(largeCoverView ? 4 : 6);
+    layout->setSpacing(largeCoverView ? Spacing::XS : Spacing::M);
     auto *serial = new ClickableLabel(work.serialNumber, false, this);
     serial->setObjectName(QStringLiteral("WorkCardSerialNumber"));
     serial->ensurePolished();
     serial->setAlignment(Qt::AlignCenter);
     if (largeCoverView) {
+        layout->setContentsMargins(Spacing::ControlPadding);
         serial->setFixedSize(240, 22);
     } else {
-        serial->setFixedWidth(210);
+        serial->setFixedWidth(imageWidth);
+        // Keep the cover inside the chamfers even with a shorter system font.
+        const int cut = cardCut(cardWidth);
+        const int side = (cardWidth - imageWidth) / 2;
+        const int top = qMax(10, cut - serial->sizeHint().height() - layout->spacing());
+        layout->setContentsMargins(side, top, side, localizedTitle.isEmpty() ? cut : 20);
     }
     layout->addWidget(serial, 0, Qt::AlignHCenter);
 
@@ -136,9 +143,7 @@ WorkCard::WorkCard(const WorkSummary &work, const QString &coverDirectory,
         title->installEventFilter(this);
     }
 
-    if (largeCoverView) {
-        setFixedHeight(248);
-    } else {
+    if (!largeCoverView) {
         const int titleHeight = localizedTitle.isEmpty() ? 0
             : QFontMetrics(title->font())
                   .boundingRect(QRect(0, 0, 210, 10000),
@@ -146,11 +151,9 @@ WorkCard::WorkCard(const WorkSummary &work, const QString &coverDirectory,
                                 localizedTitle)
                   .height();
         title->setFixedHeight(titleHeight);
-        const int bottomMargin = localizedTitle.isEmpty() ? 33 : 20;
-        layout->setContentsMargins(5, 10, 5, bottomMargin);
-        setFixedHeight(10 + serial->sizeHint().height() + 6 + imageHeight + 6
-                       + titleHeight + bottomMargin);
+        title->setVisible(!localizedTitle.isEmpty());
     }
+    setFixedHeight(layout->sizeHint().height());
 }
 
 qint64 WorkCard::workId() const noexcept
@@ -248,7 +251,7 @@ void WorkCard::paintEvent(QPaintEvent *event)
         return;
     }
     painter.setRenderHint(QPainter::Antialiasing);
-    const qreal cut = width() * 0.15;
+    const qreal cut = cardCut(width());
     QPainterPath path;
     path.moveTo(cut, 0);
     path.lineTo(width() - cut, 0);

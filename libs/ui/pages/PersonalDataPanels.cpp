@@ -1,4 +1,5 @@
 #include "ui/pages/PersonalDataPanels.h"
+#include "darkeye_ui/theme/Spacing.h"
 
 #include "ui/pages/PageScrollArea.h"
 
@@ -168,7 +169,7 @@ QVBoxLayout *createPanelLayout(LazyWidget *page)
     content->setObjectName(QStringLiteral("PersonalPanelCanvas"));
     content->setAttribute(Qt::WA_StyledBackground);
     auto *layout = new QVBoxLayout(content);
-    layout->setContentsMargins(12, 8, 12, 8);
+    layout->setContentsMargins(Spacing::Page);
     return layout;
 }
 } // namespace
@@ -209,7 +210,7 @@ void TopActressesPage::lazyLoad()
     auto *root = createPanelLayout(this);
     auto *summary = new QHBoxLayout;
     summary->setContentsMargins(0, 0, 0, 0);
-    summary->setSpacing(6);
+    summary->setSpacing(Spacing::ControlGap);
     summary->addStretch();
     const std::optional<int> periods[] = {30, 180, 365, std::nullopt};
     for (const auto days : periods)

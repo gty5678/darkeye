@@ -1,4 +1,5 @@
 #include "ui/pages/TagManagementWidget.h"
+#include "darkeye_ui/theme/Spacing.h"
 #include "ui/pages/PageScrollArea.h"
 
 #include "darkeye_ui/theme/ThemeService.h"
@@ -119,13 +120,14 @@ void TagManagementWidget::buildUi()
     detailsLayout->setContentsMargins(0, 0, 0, 0);
     m_editHint = new DesignLabel(QCoreApplication::translate("Darkeye", "选择一个标签即可编辑详情。"), detailsPanel);
     m_editHint->setWordWrap(true);
-    m_editHint->setContentsMargins(8, 8, 8, 0);
+    m_editHint->setContentsMargins(Spacing::PanelMargin, Spacing::PanelMargin, Spacing::PanelMargin, 0);
     detailsLayout->addWidget(m_editHint);
     auto *editorColumn = new QWidget(detailsPanel);
     m_editorPanel = editorColumn;
     detailsLayout->addWidget(editorColumn, 1);
     auto *editorColumnLayout = new QVBoxLayout(editorColumn);
     auto *form = new QFormLayout;
+    form->setHorizontalSpacing(Spacing::ColumnGap);
     form->setRowWrapPolicy(QFormLayout::WrapLongRows);
     m_name = new DesignLineEdit(editorColumn);
     m_nameLanguage = nameLanguageBox(editorColumn);
@@ -652,6 +654,7 @@ TagTypeManagementWidget::TagTypeManagementWidget(QSqlDatabase database, ThemeSer
             &TagTypeManagementWidget::moveRow);
     root->addWidget(m_table, 1);
     auto *form = new QFormLayout;
+    form->setHorizontalSpacing(Spacing::ColumnGap);
     m_name = new DesignLineEdit(this);
     m_japaneseName = new DesignLineEdit(this);
     m_traditionalChineseName = new DesignLineEdit(this);

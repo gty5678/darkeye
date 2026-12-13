@@ -1,4 +1,5 @@
 #include "ui/components/DvdShelfView.h"
+#include "darkeye_ui/theme/Spacing.h"
 #include "ui/components/SceneEnvironment.h"
 
 #include "app/Resources.h"
@@ -421,7 +422,7 @@ DvdShelfView::DvdShelfView(QSqlDatabase database, QSqlDatabase privateDatabase,
     m_coverActions->setAutoFillBackground(false);
     m_coverActions->setStyleSheet("QWidget#ShelfCoverActions { background:transparent;border:0; }");
     auto *tools=new QVBoxLayout(m_coverActions);
-    tools->setContentsMargins(0,0,0,0); tools->setSpacing(8);
+    tools->setContentsMargins(0,0,0,0); tools->setSpacing(Spacing::ToolbarGap);
     const auto tool=[&](const QString &name,const QString &icon,const QString &tip,auto handler) {
         auto *button=new QToolButton(m_coverActions); button->setObjectName(name);
         button->setFixedSize(40,40); button->setIconSize(QSize(26,26));
@@ -565,7 +566,7 @@ DvdShelfView::DvdShelfView(QSqlDatabase database, QSqlDatabase privateDatabase,
     m_fanartContainer = new QWidget(this);
     m_fanartContainer->setObjectName(QStringLiteral("ShelfFanartOverlay"));
     auto *fanartLayout = new QVBoxLayout(m_fanartContainer);
-    fanartLayout->setContentsMargins(6, 4, 6, 4);
+    fanartLayout->setContentsMargins(Spacing::ControlPadding);
     m_fanartStrip = new FanartStripWidget(
         m_fanartDirectory, m_coverDirectory,
         QUrl(QStringLiteral("http://127.0.0.1:56790/api/v1/image")), m_fanartContainer);
@@ -775,7 +776,7 @@ QWidget *DvdShelfView::createCoverContent(int textWidth)
         "QWidget#ShelfCoverContent, QWidget#ShelfCoverContent QWidget { background:transparent; }"
         "QLabel { color:#263140; background:transparent; border:0; font-size:14px; }"));
     auto *column=new QVBoxLayout(content);
-    column->setContentsMargins(12,12,12,12); column->setSpacing(8);
+    column->setContentsMargins(Spacing::ControlPadding); column->setSpacing(Spacing::ControlGap);
     column->setAlignment(Qt::AlignTop);
     auto titleFont=m_coverInfo->font(); titleFont.setPixelSize(18); titleFont.setBold(true);
     auto bodyFont=m_coverInfo->font(); bodyFont.setPixelSize(14); bodyFont.setBold(false);
@@ -796,20 +797,20 @@ QWidget *DvdShelfView::createCoverContent(int textWidth)
         const QString &fill=background;
         widget->setStyleSheet(fill.isEmpty()
             ? QStringLiteral("QToolButton { color:#263140;background:transparent;border:0;padding:0;font-size:14px; } QToolButton:hover { text-decoration:underline; }")
-            : QStringLiteral("QToolButton { color:%1;background:%2;border:1px solid transparent;border-radius:4px;padding:2px 5px;font-size:14px; } QToolButton:hover { border-color:#a0a8b8; }")
+            : QStringLiteral("QToolButton { color:%1;background:%2;border:1px solid transparent;border-radius:4px;padding:2px 4px;font-size:14px; } QToolButton:hover { border-color:#a0a8b8; }")
                 .arg(readableTextColor(fill).name(),fill));
         const QFontMetricsF metrics(bodyFont);
         // Reserve the chip border in both states so hovering cannot elide the text.
         const int padding=fill.isEmpty()?0:6;
         widget->setFixedHeight(qCeil(metrics.height())+padding);
-        widget->setFixedWidth(std::min(textWidth,qCeil(metrics.horizontalAdvance(text))+(fill.isEmpty()?0:12)));
+        widget->setFixedWidth(std::min(textWidth,qCeil(metrics.horizontalAdvance(text))+(fill.isEmpty()?0:2 * (Spacing::S + 1))));
         connect(widget,&QToolButton::clicked,this,handler); return widget;
     };
     const auto row=[&](const QString &prefix,QToolButton *value) {
-        auto *line=new QHBoxLayout; line->setSpacing(4); line->setContentsMargins(0,0,0,0);
+        auto *line=new QHBoxLayout; line->setSpacing(Spacing::ControlGap); line->setContentsMargins(0,0,0,0);
         auto *caption=new QLabel(prefix,content); caption->setStyleSheet("color:#687080;");
         caption->setFont(bodyFont);
-        value->setFixedWidth(std::min(value->width(),std::max(24,textWidth-caption->sizeHint().width()-4)));
+        value->setFixedWidth(std::min(value->width(),std::max(24,textWidth-caption->sizeHint().width() - Spacing::ControlGap)));
         line->addWidget(caption); line->addWidget(value); line->addStretch(); column->addLayout(line);
     };
     if(!m_code.isEmpty()) row(QCoreApplication::translate("Darkeye", "番号: "),button(m_code,"ShelfCode",[this]{copy_to_clipboard(m_code);}));
@@ -817,9 +818,9 @@ QWidget *DvdShelfView::createCoverContent(int textWidth)
     const auto people=[&](const QVariantList &list,const QString &kind,const QString &caption,const QString &idKey,const QString &nameKey) {
         if(list.isEmpty()) return;
         auto *section=new QWidget(content); auto *stack=new QVBoxLayout(section);
-        stack->setContentsMargins(0,0,0,0); stack->setSpacing(4);
+        stack->setContentsMargins(0,0,0,0); stack->setSpacing(Spacing::ControlGap);
         auto *heading=new QLabel(caption,section); heading->setStyleSheet("color:#687080;"); stack->addWidget(heading);
-        auto *chips=new QWidget(section); auto *flow=new FlowLayout(chips,0,4);
+        auto *chips=new QWidget(section); auto *flow=new FlowLayout(chips, 0, Spacing::XS);
         for(const auto &entry:list) {
             const auto person=entry.toMap(); const auto id=person.value(idKey).toLongLong();
             const auto background=kind=="tag"?person.value("color").toString():QStringLiteral("#ffffff");
@@ -863,7 +864,7 @@ void DvdShelfView::updateCoverInfo(int width, int maxHeight)
     // layout may already have shortened text and wrapped chips for the gutter.
     std::unique_ptr<QWidget> content;
     if(m_fullWidthCoverSize.width()!=width) {
-        content.reset(createCoverContent(std::max(40,width-24)));
+        content.reset(createCoverContent(std::max(40,width - 2 * Spacing::S)));
         m_fullWidthCoverSize=QSize(width,measureHeight(content.get(),width));
     }
     const bool needsScroll=m_fullWidthCoverSize.height()>maxHeight;
@@ -871,7 +872,7 @@ void DvdShelfView::updateCoverInfo(int width, int maxHeight)
     if(!content && m_coverInfo->verticalScrollBarPolicy()==policy) return;
     const int contentWidth=width-(needsScroll?8:0);
     if(needsScroll || !content)
-        content.reset(createCoverContent(std::max(40,contentWidth-24)));
+        content.reset(createCoverContent(std::max(40,contentWidth - 2 * Spacing::S)));
     const int contentHeight=needsScroll?measureHeight(content.get(),contentWidth):m_fullWidthCoverSize.height();
     content->resize(contentWidth,contentHeight);
     m_coverInfo->setVerticalScrollBarPolicy(policy);
@@ -1389,7 +1390,7 @@ bool DvdShelfView::persistFanartPreview(qint64 workId, const QString &serial,
 void DvdShelfView::positionOverview()
 {
     constexpr int inset = 2;
-    constexpr int coverGap = 8;
+    constexpr int coverGap = Spacing::CoverColumnGap;
     const QRect area = contentsRect();
     const int width = qMin(m_overview->sizeHint().width(), qMax(0, area.width() - 2 * inset));
     const int y = qMax(area.top(), area.bottom() + 1 - inset - m_overview->height());

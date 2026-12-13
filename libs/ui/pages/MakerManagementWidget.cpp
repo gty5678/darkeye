@@ -1,4 +1,5 @@
 #include "ui/pages/MakerManagementWidget.h"
+#include "darkeye_ui/theme/Spacing.h"
 #include "ui/pages/PageScrollArea.h"
 #include "ui/dialogs/ReferenceRedirectDialog.h"
 
@@ -184,11 +185,13 @@ void MakerManagementWidget::lazyLoad()
 
     auto *forms = new QHBoxLayout;
     auto *prefixForm = new QFormLayout;
+    prefixForm->setHorizontalSpacing(Spacing::ColumnGap);
     m_prefix = new DesignLineEdit(this);
     m_prefixMaker = new DesignComboBox(this);
     prefixForm->addRow(new DesignLabel(QCoreApplication::translate("Darkeye", "番号前缀"), this), m_prefix);
     prefixForm->addRow(new DesignLabel(QCoreApplication::translate("Darkeye", "制作商"), this), m_prefixMaker);
     auto *makerForm = new QFormLayout;
+    makerForm->setHorizontalSpacing(Spacing::ColumnGap);
     m_japaneseName = new DesignLineEdit(this);
     m_aliases = new DesignLineEdit(this);
     m_detail = new DesignPlainTextEdit(this);

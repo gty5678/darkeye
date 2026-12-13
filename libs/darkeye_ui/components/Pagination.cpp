@@ -1,4 +1,5 @@
 #include "darkeye_ui/components/Pagination.h"
+#include "darkeye_ui/theme/Spacing.h"
 
 #include "darkeye_ui/components/DesignButton.h"
 #include "darkeye_ui/components/DesignComboBox.h"
@@ -24,7 +25,7 @@ Pagination::Pagination(int totalItems, int pageSize, QWidget *parent)
 
     auto *layout = new QHBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(8);
+    layout->setSpacing(Spacing::ControlGap);
     layout->addWidget(new QLabel(QCoreApplication::translate("Darkeye", "每页："), this));
     m_sizeSelector = new DesignComboBox(this);
     m_sizeSelector->setObjectName(QStringLiteral("PaginationPageSize"));
@@ -36,10 +37,10 @@ Pagination::Pagination(int totalItems, int pageSize, QWidget *parent)
     m_info = new QLabel(this);
     m_info->setObjectName(QStringLiteral("PaginationInfo"));
     layout->addWidget(m_sizeSelector);
-    layout->addSpacing(8);
+    layout->addSpacing(Spacing::GroupGap);
     layout->addWidget(m_previous);
     layout->addWidget(m_next);
-    layout->addSpacing(8);
+    layout->addSpacing(Spacing::GroupGap);
     layout->addWidget(m_info, 1);
 
     connect(m_previous, &QPushButton::clicked, this,

@@ -1,4 +1,5 @@
 #include "darkeye_ui/components/EmptyState.h"
+#include "darkeye_ui/theme/Spacing.h"
 
 #include "darkeye_ui/components/DesignButton.h"
 #include "darkeye_ui/components/DesignLabel.h"
@@ -14,8 +15,8 @@ EmptyState::EmptyState(const QString &title, const QString &description,
     setObjectName(QStringLiteral("DesignEmptyState"));
     auto *layout = new QVBoxLayout(this);
     layout->setAlignment(Qt::AlignCenter);
-    layout->setContentsMargins(16, 16, 16, 16);
-    layout->setSpacing(8);
+    layout->setContentsMargins(Spacing::inset(Spacing::M));
+    layout->setSpacing(Spacing::ControlGap);
 
     m_icon = new DesignLabel(QStringLiteral("○"), this);
     m_icon->setObjectName(QStringLiteral("DesignEmptyStateIcon"));

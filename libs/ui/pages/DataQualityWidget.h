@@ -10,10 +10,13 @@
 class QLabel;
 class QListWidget;
 class QPushButton;
+class QStackedWidget;
 class QTableWidget;
 
 namespace darkeye
 {
+
+class EmptyState;
 
 class DataQualityWidget final : public LazyWidget
 {
@@ -56,6 +59,8 @@ private:
     std::array<QLabel *, 4> m_metrics{};
     QListWidget *m_issues = nullptr;
     QTableWidget *m_details = nullptr;
+    QStackedWidget *m_results = nullptr;
+    EmptyState *m_emptyState = nullptr;
     QLabel *m_status = nullptr;
     QPushButton *m_edit = nullptr;
     bool m_dirty = true;

@@ -144,6 +144,10 @@
         <translation>탐색용 작업 공간 레이아웃 복원</translation>
     </message>
     <message>
+        <source>恢复预设工作区布局 · 档案研究工作区</source>
+        <translation>자료 연구용 작업 공간 레이아웃 복원</translation>
+    </message>
+    <message>
         <source>片商</source>
         <translation>제작사</translation>
     </message>

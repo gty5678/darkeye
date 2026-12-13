@@ -39,6 +39,7 @@ private slots:
     void mapsAllPersistedThemeIds();
     void chamferEdgesKeepStyleAndAntialiasing();
     void tableChamfersShowParentBackground();
+    void dataQualitySelectionKeepsTextVisible();
     void singleLineFieldsShareHeightAndTextOrigin();
     void scrollBarHandlesHavePointedEnds();
     void selectionIndicatorsUseThemedDiamonds();
@@ -443,6 +444,49 @@ void ThemeServiceTest::tableChamfersShowParentBackground()
         QCOMPARE(pixel(QPoint(corner.right() - 1, corner.center().y())), headerBackground);
         QCOMPARE(pixel(QPoint(corner.center().x(), corner.bottom())), border);
         QCOMPARE(pixel(QPoint(corner.center().x(), corner.bottom() - 1)), headerBackground);
+    }
+}
+
+void ThemeServiceTest::dataQualitySelectionKeepsTextVisible()
+{
+    darkeye::ThemeService service(*qApp);
+    QWidget surface;
+    QVBoxLayout layout(&surface);
+    darkeye::TokenListWidget issues(&surface);
+    issues.setObjectName(QStringLiteral("DataQualityIssues"));
+    issues.addItem(QStringLiteral("Uncategorized tags  2"));
+    darkeye::TokenTableWidget details(1, 2, &surface);
+    details.setObjectName(QStringLiteral("DataQualityDetails"));
+    details.setSelectionBehavior(QAbstractItemView::SelectRows);
+    details.setItem(0, 0, new QTableWidgetItem(QStringLiteral("Record")));
+    details.setItem(0, 1, new QTableWidgetItem(QStringLiteral("Missing category")));
+    layout.addWidget(&issues);
+    layout.addWidget(&details);
+    surface.resize(360, 240);
+    surface.show();
+    issues.setCurrentRow(0);
+    details.selectRow(0);
+
+    for (const auto theme : {darkeye::ThemeId::Light, darkeye::ThemeId::Dark}) {
+        QVERIFY(service.setTheme(theme));
+        for (QWidget *focused : {static_cast<QWidget *>(&issues), static_cast<QWidget *>(&details)}) {
+            focused->setFocus();
+            QCoreApplication::processEvents();
+            for (QAbstractItemView *view : {static_cast<QAbstractItemView *>(&issues),
+                                           static_cast<QAbstractItemView *>(&details)}) {
+                const QRect item = view->visualRect(view->model()->index(0, 0));
+                const QImage image = view->viewport()->grab(item).toImage();
+                const auto tokens = service.currentTokens();
+                QVERIFY(!image.isNull());
+                QCOMPARE(image.pixelColor(image.width() - 4, image.height() / 2), QColor(tokens.primary));
+                bool hasText = false;
+                for (int y = 0; y < image.height() && !hasText; ++y) {
+                    for (int x = 0; x < image.width() / 2 && !hasText; ++x)
+                        hasText = image.pixelColor(x, y) == QColor(tokens.textInverse);
+                }
+                QVERIFY(hasText);
+            }
+        }
     }
 }
 

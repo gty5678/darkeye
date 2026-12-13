@@ -86,7 +86,7 @@ private:
     void recordActiveTab();
     void returnToPreviousActiveTab();
     void restoreWorkspace();
-    bool restoreWorkspacePreset(const QString &resource, bool showFailureDialog = true);
+    bool restoreWorkspacePreset(const QString &resource, bool openSidebars, bool showFailureDialog = true);
     QString workspaceFile() const;
     std::optional<myads::ContentConfig> workspaceContent(const QJsonObject &descriptor);
     void scheduleWorkspaceSave();
@@ -142,6 +142,7 @@ private:
     void scrollActiveBrowsePage(int direction);
     [[nodiscard]] QWidget *activePersonCapturePage() const;
     void captureActivePersonPage();
+    [[nodiscard]] myads::PaneWidget *paneForNewTab() const;
     void openWorkspaceSearch(bool commands);
     void openWorkspaceSearchResult(const QString &route);
     void updatePopupBackdrop(const QWidget *hiding);

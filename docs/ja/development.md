@@ -445,7 +445,7 @@ uv run python tools/package.py --skip-build --build-dir build/macos-arm64-releas
 - `--format portable|installer|both`:デフォルトで両方
 - `--destination out/某目录/Darkeye-版本-平台-架构`: 隔離して一時保存のディレクトリと商品を公開します。
 - すべての清掃と輸出は,`out/`項目内に制限される;ユーザーデータを含む一時保存ディレクトリおよび外部へのリンクは自動的に削除されません.
-- バージョン番号は上層CMake `project(VERSION)`から取られ;更新パッケージ SHA256は`latest.json`に書き込み,個別の`.sha256`ファイルを生成しない.成功してインストール,携帯の一時保存ディレクトリおよび中間ファイルを清掃した.
+- バージョン番号は最上位の CMake `project(VERSION)` で指定します。各プラットフォームの `*-SHA256SUMS.sha256` に生成したパッケージの SHA-256 を記録します。更新パッケージの SHA-256 は `latest.json` にも記録します。パッケージ作成後に一時ファイルを削除します。
 - インストールリソースには,プロジェクト LICENSE、cgltf LICENSE、vcpkgが著作権に依存し,Qtのインストーラディレクトリから入手できるライセンスが含まれます. CMake `DARKEYE_QT_LICENSE_DIR`で指定可能なQtのライセンスディレクトリ;正式な配布の前に実際に使用するモジュールに関する完全な第三者の声明を検証する必要があります.
 
 各バージョンでは4つの初配ファイルが生成され,他のプラットフォームは更新パッケージとリストを提供しています.
@@ -579,6 +579,7 @@ uv run python tools/package.py --skip-build --build-dir build/macos-arm64-releas
 out/Darkeye-<版本>-macos-arm64-portable.zip
 out/Darkeye-<版本>-macos-arm64-setup.dmg
 out/Darkeye-<版本>-macos-arm64-update.tar.zst
+out/Darkeye-<版本>-macos-arm64-SHA256SUMS.sha256
 out/latest.json
 ```
 
@@ -587,8 +588,8 @@ out/latest.json
 テストは:
 
 ```sh
-shasum -a 256 out/*-macos-arm64-update.tar.zst
-# 与 out/latest.json 中 packages.macos-arm64.sha256 比对
+cd out
+shasum -a 256 -c ./*-macos-arm64-SHA256SUMS.sha256
 ```
 
 ZIPを運びながら圧縮すると:
@@ -779,7 +780,8 @@ exe 同級の`portable.ini`のみをチェックし,父ディレクトリをチ�
 | --- | --- |
 | `*-portable.7z` / `*-portable.zip` | GitHub Release `v<项目版本>` |
 |  `*-setup.exe` / `*-setup.dmg`  | GitHub のリリース |
-| `*-update.tar.zst` | R2 `releases/<文件名>` |
+| `*-update.tar.zst` | GitHub Release + R2 `releases/<文件名>` |
+| `*-SHA256SUMS.sha256` | GitHub Release |
 | `latest.json` | R2 `updates/stable/<平台>/latest.json` |
 
 プラットフォームは`windows-x64`と`macos-arm64`で,それぞれのリストは互いに覆われません.

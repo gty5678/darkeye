@@ -3,6 +3,7 @@
 
 #include "darkeye_ui/components/DesignButton.h"
 #include "darkeye_ui/components/DesignLabel.h"
+#include "darkeye_ui/components/EmptyState.h"
 #include "darkeye_ui/components/TokenViews.h"
 #include "ui/components/FanartStripWidget.h"
 #include "utils/MediaUtils.h"
@@ -18,6 +19,7 @@
 #include <QSet>
 #include <QSqlError>
 #include <QSqlQuery>
+#include <QStackedWidget>
 #include <QTableWidget>
 
 #include <algorithm>
@@ -61,8 +63,13 @@ DataQualityWidget::DataQualityWidget(QSqlDatabase database, QString coverDirecto
 void DataQualityWidget::lazyLoad()
 {
     auto *content = addPageScrollArea(this);
+    content->setObjectName(QStringLiteral("DataQualityContent"));
     auto *root = new QVBoxLayout(content);
+    root->setContentsMargins(16, 16, 16, 16);
+    root->setSpacing(12);
+
     auto *navigation = new QHBoxLayout;
+    navigation->setSpacing(8);
     const auto addLink = [this, content, navigation](const QString &title, const QString &route) {
         auto *button = new DesignButton(title, content);
         connect(button, &QPushButton::clicked, this, [this, route] { emit maintenancePageRequested(route); });
@@ -75,18 +82,20 @@ void DataQualityWidget::lazyLoad()
     root->addLayout(navigation);
 
     auto *metrics = new QGridLayout;
+    metrics->setSpacing(8);
+    metrics->setColumnStretch(0, 1);
+    metrics->setColumnStretch(1, 1);
     const auto addMetric = [&](int index, const QString &title, const QString &description) {
-        auto *card = new QFrame(this);
-        card->setFrameShape(QFrame::StyledPanel);
+        auto *card = new QFrame(content);
+        card->setObjectName(QStringLiteral("DataQualityMetric"));
         auto *layout = new QVBoxLayout(card);
+        layout->setContentsMargins(12, 10, 12, 10);
+        layout->setSpacing(4);
         auto *heading = new DesignLabel(title, QStringLiteral("muted"), card);
         heading->setWordWrap(true);
         layout->addWidget(heading);
         auto *value = new DesignLabel(QStringLiteral("—"), card);
-        auto font = value->font();
-        font.setPointSize(22);
-        font.setBold(true);
-        value->setFont(font);
+        value->setProperty("metricValue", true);
         value->setAccessibleName(title);
         card->setToolTip(description);
         layout->addWidget(value);
@@ -104,42 +113,54 @@ void DataQualityWidget::lazyLoad()
     root->addLayout(metrics);
 
     auto *toolbar = new QHBoxLayout;
-    auto *heading = new DesignLabel(label(QT_TRANSLATE_NOOP("Darkeye", "待处理问题")), this);
-    auto font = heading->font();
-    font.setBold(true);
-    heading->setFont(font);
-    auto *refresh = new DesignButton(label(QT_TRANSLATE_NOOP("Darkeye", "刷新数据")), this);
+    auto *heading = new DesignLabel(label(QT_TRANSLATE_NOOP("Darkeye", "待处理问题")), content);
+    heading->setProperty("sectionHeading", true);
+    auto *refresh = new DesignButton(label(QT_TRANSLATE_NOOP("Darkeye", "刷新数据")), content);
     toolbar->addWidget(heading);
     toolbar->addStretch();
     toolbar->addWidget(refresh);
     root->addLayout(toolbar);
 
     auto *lists = new QHBoxLayout;
-    m_issues = new TokenListWidget(this);
+    lists->setSpacing(24);
+    m_issues = new TokenListWidget(content);
     m_issues->setObjectName(QStringLiteral("DataQualityIssues"));
     m_issues->setAccessibleName(heading->text());
+    m_issues->setUniformItemSizes(true);
     for (const char *title : issueLabels)
         m_issues->addItem(label(title));
     m_issues->setMinimumWidth(m_issues->sizeHintForColumn(0) + 65);
-    lists->addWidget(m_issues, 1);
-    m_details = new TokenTableWidget(this);
+    lists->addWidget(m_issues);
+
+    m_results = new QStackedWidget(content);
+    m_results->setObjectName(QStringLiteral("DataQualityResults"));
+    m_results->setMinimumHeight(220);
+    m_details = new TokenTableWidget(m_results);
     m_details->setObjectName(QStringLiteral("DataQualityDetails"));
     m_details->setColumnCount(2);
     m_details->setHorizontalHeaderLabels({label(QT_TRANSLATE_NOOP("Darkeye", "记录")),
                                           label(QT_TRANSLATE_NOOP("Darkeye", "问题详情"))});
     m_details->horizontalHeader()->setStretchLastSection(true);
+    m_details->horizontalHeader()->resizeSection(0, 185);
     m_details->verticalHeader()->hide();
+    m_details->setAlternatingRowColors(true);
+    m_details->setShowGrid(false);
     m_details->setSelectionBehavior(QAbstractItemView::SelectRows);
     m_details->setSelectionMode(QAbstractItemView::SingleSelection);
     m_details->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    lists->addWidget(m_details, 3);
+    m_results->addWidget(m_details);
+    m_emptyState = new EmptyState({}, {}, {}, m_results);
+    m_results->addWidget(m_emptyState);
+    lists->addWidget(m_results, 1);
     root->addLayout(lists, 1);
 
     auto *actions = new QHBoxLayout;
-    m_status = new DesignLabel({}, QStringLiteral("muted"), this);
+    m_status = new DesignLabel({}, QStringLiteral("muted"), content);
     m_status->setWordWrap(true);
     m_status->setTextFormat(Qt::PlainText);
-    m_edit = new DesignButton(label(QT_TRANSLATE_NOOP("Darkeye", "编辑所选记录")), this);
+    auto *edit = new DesignButton(label(QT_TRANSLATE_NOOP("Darkeye", "编辑所选记录")), content);
+    edit->setVariant(QStringLiteral("primary"));
+    m_edit = edit;
     actions->addWidget(m_status, 1);
     actions->addWidget(m_edit);
     root->addLayout(actions);
@@ -334,15 +355,19 @@ void DataQualityWidget::showIssue()
         m_details->setItem(row, 0, new QTableWidgetItem(entry.name));
         m_details->setItem(row, 1, new QTableWidgetItem(entry.detail));
     }
-    m_details->horizontalHeader()->resizeSection(0, 185);
     m_status->clear();
+    m_results->setCurrentWidget(m_details);
     if (!m_error.isEmpty())
         m_status->setText(label(QT_TRANSLATE_NOOP("Darkeye", "读取数据质量指标失败：%1")).arg(m_error));
-    else if (category == Conflicts)
-        m_status->setText(label(QT_TRANSLATE_NOOP("Darkeye", "数据库缺少按来源保存的字段值，无法核验")));
-    else if (entries.isEmpty())
-        m_status->setText(label(QT_TRANSLATE_NOOP("Darkeye", "未发现此类问题")));
-    else if (category == Duplicates)
+    else if (entries.isEmpty()) {
+        const bool unavailable = category == Conflicts;
+        m_emptyState->setTitle(unavailable ? label(QT_TRANSLATE_NOOP("Darkeye", "无法核验"))
+                                           : label(QT_TRANSLATE_NOOP("Darkeye", "未发现此类问题")));
+        m_emptyState->setDescription(unavailable
+            ? label(QT_TRANSLATE_NOOP("Darkeye", "数据库缺少按来源保存的字段值，无法核验"))
+            : QString());
+        m_results->setCurrentWidget(m_emptyState);
+    } else if (category == Duplicates)
         m_status->setText(label(QT_TRANSLATE_NOOP("Darkeye", "请核对同名人物及其别名。")));
 }
 

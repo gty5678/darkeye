@@ -129,6 +129,15 @@ void StatisticsRepositoryTest::birthplaceMapCountsAndListsActressesByPrefecture(
     QCOMPARE(ranking->currentRow(), 0);
     QVERIFY(names->isVisible());
     const auto selected = chart->grab().toImage();
+
+    QTest::mouseClick(chart, Qt::LeftButton, Qt::NoModifier, viewport.topLeft().toPoint() + QPoint(10, 10));
+    QCOMPARE(chart->grab().toImage(), overview);
+    QCOMPARE(ranking->currentRow(), -1);
+    QVERIFY(ranking->selectedItems().isEmpty());
+    QVERIFY(names->isHidden());
+    QCOMPARE(names->count(), 0);
+
+    QTest::mouseClick(chart, Qt::LeftButton, Qt::NoModifier, island);
     wheelAt(240);
     QTest::mouseClick(reset, Qt::LeftButton);
     QApplication::sendEvent(chart, &leave);

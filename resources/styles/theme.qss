@@ -118,6 +118,7 @@ QWidget[coverEditor="true"] QPushButton#addText {
 }
 
 QWidget#StatisticsContent,
+QWidget#DataQualityContent,
 QWidget#ActressWorkTimeline {
     background-color: {{color_bg_page}};
 }
@@ -559,8 +560,14 @@ QTabWidget#DesignTabWidget::pane {
 QWidget#PersonalPanelCanvas {
     background-color: {{color_bg_page}};
 }
-QWidget#StatisticsOverviewCard QLabel[statisticValue="true"] {
+QWidget#StatisticsOverviewCard QLabel[statisticValue="true"],
+QFrame#DataQualityMetric QLabel[metricValue="true"] {
     font-size: 26px;
+    font-weight: 600;
+}
+
+QWidget#DataQualityContent QLabel#DesignLabel[sectionHeading="true"] {
+    font-size: {{font_size_heading}};
     font-weight: 600;
 }
 
@@ -701,7 +708,9 @@ QTableWidget#DesignTableWidget,
 QTreeView#DesignTreeView,
 QTreeWidget#allLayers,
 QListView#DesignListView,
-QListWidget#DesignListWidget {
+QListWidget#DesignListWidget,
+QListWidget#DataQualityIssues,
+QTableWidget#DataQualityDetails {
     color: {{color_text}};
     background-color: {{color_bg}};
     alternate-background-color: {{color_bg_page}};
@@ -711,6 +720,35 @@ QListWidget#DesignListWidget {
     selection-color: {{color_text_inverse}};
     selection-background-color: {{color_primary}};
     outline: none;
+}
+QListWidget#DataQualityIssues {
+    padding: {{space_4}};
+}
+QListWidget#DataQualityIssues:focus {
+    border-color: {{color_border_focus}};
+}
+QListWidget#DataQualityIssues::item {
+    padding: {{space_8}};
+    border-radius: {{radius_sm}};
+}
+QListWidget#DataQualityIssues::item:hover:!selected {
+    background-color: {{color_bg_input}};
+}
+QStackedWidget#DataQualityResults {
+    background-color: {{color_bg}};
+    border: {{border_width_thin}} solid {{color_border_control}};
+    border-radius: {{radius_sm}};
+}
+QTableWidget#DataQualityDetails {
+    border: none;
+}
+QTableWidget#DataQualityDetails::item {
+    padding: {{space_4}} {{space_6}};
+}
+QListWidget#DataQualityIssues::item:selected,
+QTableWidget#DataQualityDetails::item:selected {
+    background-color: {{color_primary}};
+    color: {{color_text_inverse}};
 }
 /* Person search results and selected cast share the themed list frame. */
 QListWidget#DesignListWidget[personSelectorList="true"] {
@@ -1057,7 +1095,8 @@ QPushButton#DesignScrollMenuButton:checked {
     font-weight: 600;
 }
 
-QFrame#DesignLinkCard {
+QFrame#DesignLinkCard,
+QFrame#DataQualityMetric {
     color: {{color_text}};
     background-color: {{color_bg}};
     border: {{border_width_thin}} solid {{color_border_control}};

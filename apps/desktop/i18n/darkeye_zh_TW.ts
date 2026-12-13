@@ -144,6 +144,10 @@
         <translation>恢復預設工作區佈局 · 純瀏覽</translation>
     </message>
     <message>
+        <source>恢复预设工作区布局 · 档案研究工作区</source>
+        <translation>恢復預設工作區佈局 · 檔案研究工作區</translation>
+    </message>
+    <message>
         <source>片商</source>
         <translation>片商</translation>
     </message>

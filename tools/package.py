@@ -573,6 +573,10 @@ def file_sha256(path):
     return digest.hexdigest()
 
 
+def release_checksums(artifacts):
+    return "".join(f"{file_sha256(path)}  {path.name}\n" for path in artifacts)
+
+
 def package_project(args):
     build_elapsed = None
 
@@ -606,11 +610,18 @@ def package_project(args):
     destination = base.with_name(base.name + "-install")
     outputs.append(write_update_package(destination, base.with_name(base.name + "-update.tar.zst"),
                                         system, arch, version, args.dry_run))
+    checksums = safe_output(base.with_name(base.name + "-SHA256SUMS.sha256"))
     # Cleanup only this release's known staging and obsolete artifacts, after
     # every requested artifact has been generated successfully.
     for artifact in outputs:
-        if not args.dry_run and not artifact.is_file():
-            raise RuntimeError(f"Packaging did not produce {artifact}")
+        if not args.dry_run and (not artifact.is_file() or not artifact.stat().st_size):
+            raise RuntimeError(f"Missing or empty package: {artifact}")
+    if not args.dry_run:
+        with tempfile.TemporaryDirectory(dir=base.parent) as temporary:
+            staged_checksums = Path(temporary) / checksums.name
+            staged_checksums.write_text(release_checksums(outputs), encoding="utf-8", newline="\n")
+            staged_checksums.replace(checksums)
+    print(f"SHA-256 checksums: {checksums}")
     obsolete = [destination, base.with_name(base.name + "-portable"),
                 base.with_name(base.name + "-deb-root"),
                 destination.with_name(destination.name + "-components.plist"),

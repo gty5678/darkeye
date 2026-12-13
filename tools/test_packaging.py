@@ -12,6 +12,7 @@ import unittest
 from unittest.mock import patch
 
 import package
+import publish_release
 
 
 class PackagingTest(unittest.TestCase):
@@ -189,9 +190,50 @@ class PackagingTest(unittest.TestCase):
              patch.object(package, "package_macos", side_effect=distribute):
             self.assertEqual(package.package_project(args), 0)
         install_mosaic.assert_called_once_with("cmake", {}, destination, "macos", args)
+        checksums = base.with_name(base.name + "-SHA256SUMS.sha256")
+        archive = base.with_name(base.name + "-update.tar.zst")
         self.assertEqual({p.name for p in base.parent.iterdir()}, {
             base.name + "-portable.zip", base.name + "-setup.dmg",
-            base.name + "-update.tar.zst", "latest.json"})
+            archive.name, checksums.name, "latest.json"})
+        self.assertEqual(checksums.read_bytes(), "".join(
+            f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.name}\n"
+            for path in [*outputs, archive]
+        ).encode("utf-8"))
+
+    def test_publish_collects_all_packages_and_rejects_invalid_checksums(self):
+        version = "1.2.5"
+        expected_assets = []
+        expected_updates = []
+        for target, portable, installer in (
+            ("windows-x64", "portable.7z", "setup.exe"),
+            ("macos-arm64", "portable.zip", "setup.dmg"),
+        ):
+            directory = self.root / f"Darkeye-{target}"
+            directory.mkdir()
+            base = f"Darkeye-{version}-{target}"
+            packages = [directory / f"{base}-{suffix}"
+                        for suffix in (portable, installer, "update.tar.zst")]
+            for path in packages:
+                path.write_bytes(path.name.encode("utf-8"))
+            checksums = directory / f"{base}-SHA256SUMS.sha256"
+            checksums.write_text(package.release_checksums(packages), encoding="utf-8")
+            archive = packages[-1]
+            manifest = directory / "latest.json"
+            manifest.write_text(json.dumps({
+                "latestVersion": version,
+                "packages": {target: {
+                    "url": f"https://darkeye.win/releases/{archive.name}",
+                    "sha256": package.file_sha256(archive),
+                }},
+            }), encoding="utf-8")
+            expected_assets.extend([*packages, checksums])
+            expected_updates.append((target, archive, manifest))
+
+        self.assertEqual(publish_release.collect(self.root, version),
+                         (expected_assets, expected_updates))
+        expected_assets[0].write_bytes(b"changed after hashing")
+        with self.assertRaisesRegex(RuntimeError, "Invalid release checksums"):
+            publish_release.collect(self.root, version)
 
     def test_native_installer_recipes_in_dry_run(self):
         args = SimpleNamespace(dry_run=True, format="both", mac_sign_identity=None, mac_installer_identity=None)

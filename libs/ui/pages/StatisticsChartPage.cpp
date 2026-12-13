@@ -484,7 +484,7 @@ protected:
             const auto pan = *m_panPress;
             m_panPress.reset();
             updateMapHover(event->position());
-            if (!pan.dragging && m_hoveredPrefecture >= 0)
+            if (!pan.dragging && isInsideMap(event->position()))
                 selectPrefecture(m_hoveredPrefecture);
             event->accept();
             return;

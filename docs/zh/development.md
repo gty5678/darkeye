@@ -445,7 +445,7 @@ uv run python tools/package.py --skip-build --build-dir build/macos-arm64-releas
 - `--format portable|installer|both`：默认 both。
 - `--destination out/某目录/Darkeye-版本-平台-架构`：隔离发布暂存目录与产物。
 - 所有清理和输出限制在项目 `out/` 内；带有用户数据的暂存目录以及指向外部的链接不会被自动删除。
-- 版本号取自顶层 CMake `project(VERSION)`；更新包 SHA256 写入 `latest.json`，不生成单独的 `.sha256` 文件；成功后清理安装、便携暂存目录及中间文件。
+- 版本号取自顶层 CMake `project(VERSION)`。每个平台生成一份 `*-SHA256SUMS.sha256`，记录本次生成的包的 SHA-256。`latest.json` 同时记录更新包的 SHA-256。打包成功后清理暂存目录及中间文件。
 - 安装资源包含项目 LICENSE、cgltf LICENSE、vcpkg 依赖 copyright，以及能从 Qt 安装目录找到的许可证。可通过 CMake `DARKEYE_QT_LICENSE_DIR` 指定 Qt 许可证目录；正式分发前应核对实际使用模块的完整第三方声明。
 
 每个版本产生四个首次分发文件，另有各平台更新包和清单：
@@ -577,6 +577,7 @@ uv run python tools/package.py --skip-build --build-dir build/macos-arm64-releas
 out/Darkeye-<版本>-macos-arm64-portable.zip
 out/Darkeye-<版本>-macos-arm64-setup.dmg
 out/Darkeye-<版本>-macos-arm64-update.tar.zst
+out/Darkeye-<版本>-macos-arm64-SHA256SUMS.sha256
 out/latest.json
 ```
 
@@ -585,8 +586,8 @@ out/latest.json
 验证校验和：
 
 ```sh
-shasum -a 256 out/*-macos-arm64-update.tar.zst
-# 与 out/latest.json 中 packages.macos-arm64.sha256 比对
+cd out
+shasum -a 256 -c ./*-macos-arm64-SHA256SUMS.sha256
 ```
 
 便携 ZIP 解压后为：
@@ -777,7 +778,8 @@ DataDirectory=../data
 | --- | --- |
 | `*-portable.7z` / `*-portable.zip` | GitHub Release `v<项目版本>` |
 | `*-setup.exe` / `*-setup.dmg` | 同一个 GitHub Release |
-| `*-update.tar.zst` | R2 `releases/<文件名>` |
+| `*-update.tar.zst` | GitHub Release + R2 `releases/<文件名>` |
+| `*-SHA256SUMS.sha256` | GitHub Release |
 | `latest.json` | R2 `updates/stable/<平台>/latest.json` |
 
 平台分别为 `windows-x64` 和 `macos-arm64`，各自的清单不会覆盖对方。
@@ -801,7 +803,7 @@ R2 凭证需要目标 bucket 的对象读写权限。GitHub 使用工作流自�
 - 推送 `v*` 标签：自动构建并发布，标签必须与 `CMakeLists.txt` 的版本完全一致，例如 `v1.2.5`。
 - 手动发布会使用项目版本创建标签，指向本次构建的 commit。
 
-先校验两个平台全部文件、更新地址和 SHA256，再上传四个发行文件到 GitHub 草稿 Release。两个更新包均上传完成后，才更新各平台清单，最后公开 GitHub Release。失败时草稿保留，可重试；已经公开的同版本 Release 会被拒绝覆盖。两个平台的 R2 清单无法跨对象原子更新，部分失败时可重试工作流。
+先校验两个平台全部文件、更新地址和 SHA256，再上传两个平台共八个发行文件到 GitHub 草稿 Release。两个更新包均上传完成后，才更新各平台清单，最后公开 GitHub Release。失败时草稿保留，可重试；已经公开的同版本 Release 会被拒绝覆盖。两个平台的 R2 清单无法跨对象原子更新，部分失败时可重试工作流。
 
 本地检查下载后的 artifacts（保留 `Darkeye-windows-x64/` 和 `Darkeye-macos-arm64/` 两个子目录）：
 

@@ -175,6 +175,7 @@ struct WorkspacePreset {
     QString command;
     const char *title;
     QString resource;
+    bool openSidebars = true;
 };
 
 const WorkspacePreset defaultWorkspacePreset{
@@ -187,6 +188,10 @@ const WorkspacePreset workspacePresets[]{
     {QStringLiteral("restore_pure_browsing_workspace_preset"),
      QT_TRANSLATE_NOOP("Darkeye", "恢复预设工作区布局 · 纯浏览"),
      QStringLiteral(":/workspace/pure-browsing.json")},
+    {QStringLiteral("restore_archive_research_workspace_preset"),
+     QT_TRANSLATE_NOOP("Darkeye", "恢复预设工作区布局 · 档案研究工作区"),
+     QStringLiteral(":/workspace/archive-research.json"),
+     false},
 };
 
 const QList<QPair<QString, QString>> dialogNavigationActions{
@@ -702,7 +707,8 @@ void MainWindow::restoreWorkspace()
     if (!restored) {
         if (hasSavedLayout)
             qWarning() << "Workspace restore:" << (error.isEmpty() ? QStringLiteral("工作区布局为空") : error);
-        if (!restoreWorkspacePreset(defaultWorkspacePreset.resource, /*showFailureDialog=*/false))
+        if (!restoreWorkspacePreset(defaultWorkspacePreset.resource, defaultWorkspacePreset.openSidebars,
+                                    /*showFailureDialog=*/false))
             m_workspace->resetToSingleEmptyPane();
         return;
     }
@@ -1756,15 +1762,15 @@ std::optional<myads::ContentConfig> MainWindow::workspaceContent(const QJsonObje
     return config;
 }
 
-bool MainWindow::restoreWorkspacePreset(const QString &resource, bool showFailureDialog)
+bool MainWindow::restoreWorkspacePreset(const QString &resource, bool openSidebars, bool showFailureDialog)
 {
     initializeResources();
     QString error;
     if (m_workspace->loadLayout(resource, [this](const QJsonObject &descriptor) {
             return workspaceContent(descriptor);
         }, &error)) {
-        m_workspace->setSidebarOpen(myads::SidebarSide::Left, true);
-        m_workspace->setSidebarOpen(myads::SidebarSide::Right, true);
+        m_workspace->setSidebarOpen(myads::SidebarSide::Left, openSidebars);
+        m_workspace->setSidebarOpen(myads::SidebarSide::Right, openSidebars);
         return true;
     }
     if (error.isEmpty()) return false;
@@ -2044,7 +2050,7 @@ QWidget *MainWindow::createPage(const QString &routeName, QWidget *parent)
             const auto route = coverEditorRoutePrefix + QString::number(workId);
             auto *pane = m_workspace->findPaneByContentId(route);
             if (!pane) {
-                pane = m_workspace->rootPane();
+                pane = paneForNewTab();
                 if (!pane) return;
                 auto *page = editor->createCoverEditor(workId, [this, route] {
                     if (auto *coverPane = m_workspace->findPaneByContentId(route))
@@ -2276,6 +2282,12 @@ void MainWindow::startBatchCoverUpscale()
     batch->start();
 }
 
+myads::PaneWidget *MainWindow::paneForNewTab() const
+{
+    auto *pane = m_workspace->activePane();
+    return m_workspace->isSidebar(pane) ? m_workspace->rootPane() : pane;
+}
+
 void MainWindow::navigateTo(const QString &requestedRoute, bool recordRecent, ActressOpenMode actressMode,
                             ShelfFilterPolicy shelfFilter, bool expandDvd)
 {
@@ -2302,7 +2314,7 @@ void MainWindow::navigateTo(const QString &requestedRoute, bool recordRecent, Ac
     for (const auto &preset : workspacePresets) {
         if (routeName == preset.command) {
             m_globalSearch->hide();
-            restoreWorkspacePreset(preset.resource);
+            restoreWorkspacePreset(preset.resource, preset.openSidebars);
             return;
         }
     }
@@ -2422,7 +2434,7 @@ void MainWindow::navigateTo(const QString &requestedRoute, bool recordRecent, Ac
         recentTitle = detail->currentPersonName();
     }
     if (!pane) {
-        pane = m_workspace->rootPane();
+        pane = paneForNewTab();
         myads::ContentConfig config{.contentId = pageRoute, .widget = widget, .title = widget->windowTitle()};
         if (widget == m_workFilter) config.closePolicy = myads::ClosePolicy::KeepAlive;
         if (!m_workspace->fillPane(pane, config)) return;

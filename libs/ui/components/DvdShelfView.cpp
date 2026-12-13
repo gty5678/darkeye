@@ -363,6 +363,8 @@ DvdShelfView::DvdShelfView(QSqlDatabase database, QSqlDatabase privateDatabase,
     m_overview->hide();
     connect(m_overview, &QSlider::valueChanged, this, [this](int index) {
         m_useInitialShelfOffset = false;
+        m_returnShelfOffset.reset();
+        m_scene->returnToShelf();
         m_scene->scrollToIndex(index);
     });
     connect(this, &DvdShelfView::shelfOffsetChanged, this, [this] {
@@ -541,7 +543,6 @@ DvdShelfView::DvdShelfView(QSqlDatabase database, QSqlDatabase privateDatabase,
         emit currentWorkChanged();
     });
     connect(m_scene, &dvd_scene::DvdSceneWidget::stateChanged, this, [this] {
-        m_overview->setEnabled(m_scene->state() == dvd_scene::DvdInteractionController::State::Idle);
         if(m_scene->state()==dvd_scene::DvdInteractionController::State::Focused
             && m_pendingOpen==m_scene->selectedId()) {
             m_pendingOpen.clear();
@@ -920,6 +921,7 @@ void DvdShelfView::layoutOverlays()
         set_fanart_strip_layout(disc->x()+offset.x()-width*0.5,
             disc->y()+offset.y()+m_scene->height()*0.41-124,width);
     layoutWorkNavigation(offset);
+    if (m_overview->isVisible()) m_overview->raise();
 }
 
 void DvdShelfView::layoutWorkNavigation(const QPoint &offset)

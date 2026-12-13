@@ -175,6 +175,7 @@ void ShelfPageTest::overviewNavigatesFilteredShelf()
     QTRY_COMPARE(overview->value(), 0);
     QTest::keyClick(canvas, Qt::Key_End);
     QTRY_COMPARE(overview->value(), 299);
+
     view.setWorks(works.mid(0, 12));
     QCOMPARE(overview->maximum(), 11);
     QTRY_COMPARE(overview->width(), 48);
@@ -190,6 +191,26 @@ void ShelfPageTest::overviewNavigatesFilteredShelf()
     QVERIFY(replacement.save(covers.filePath("sample.png")));
     view.setWorks(works);
     QTRY_VERIFY(showsSpines(Qt::cyan));
+
+    view.resize(1100, 600);
+    QTRY_VERIFY(scene->canExpand());
+    const QPoint dragStart(overview->width() - 2, overview->height() / 2);
+    QVERIFY(view.openWork(300));
+    QTRY_VERIFY(scene->isFullyExpanded());
+    QVERIFY(overview->isEnabled());
+    QCOMPARE(view.childAt(overview->geometry().topLeft() + dragStart), overview);
+    QTest::mousePress(overview, Qt::LeftButton, {}, dragStart);
+    QVERIFY(scene->isExpanded());
+    QTest::mouseMove(overview, overview->rect().center());
+    QVERIFY(!scene->isExpanded());
+    QVERIFY(qAbs(overview->value() - 150) <= 2);
+    const QPoint left(overview->width() / 4, dragStart.y());
+    QTest::mouseMove(overview, left);
+    QTest::mouseRelease(overview, Qt::LeftButton, {}, left);
+    QVERIFY(qAbs(overview->value() - 75) <= 2);
+    QTRY_VERIFY(scene->selectedId().isEmpty());
+    QVERIFY(qAbs(view.shelfOffset() - overview->value() * 0.0145) < 0.0001);
+
     view.setWorks({});
     QVERIFY(overview->isHidden());
 }

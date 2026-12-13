@@ -144,6 +144,10 @@
         <translation>閲覧用ワークスペースレイアウトに戻す</translation>
     </message>
     <message>
+        <source>恢复预设工作区布局 · 档案研究工作区</source>
+        <translation>アーカイブ研究用ワークスペースレイアウトに戻す</translation>
+    </message>
+    <message>
         <source>片商</source>
         <translation>メーカー</translation>
     </message>

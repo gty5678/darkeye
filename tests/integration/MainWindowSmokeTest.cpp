@@ -3533,6 +3533,24 @@ void MainWindowSmokeTest::restoresBrowsingWorkspacePreset()
     QCOMPARE(browsingGraph->parentWidget(), browsingDetail->parentWidget());
     QVERIFY(browsingGraph->y() < browsingDetail->y());
 
+    runCommand(QStringLiteral("档案研究工作区"));
+    const auto archivePanes = workspace->panes();
+    QCOMPARE(archivePanes.size(), 4);
+    QCOMPARE(archivePanes.at(0)->contentIds(), QStringList{QStringLiteral("actress_detail/switch")});
+    auto *archiveLibrary = archivePanes.at(1);
+    QCOMPARE(archiveLibrary->contentIds(), (QStringList{
+        QStringLiteral("shelf"), QStringLiteral("mutiwork"), QStringLiteral("actress"), QStringLiteral("actor")}));
+    QCOMPARE(archiveLibrary->currentContentId(), QStringLiteral("shelf"));
+    QCOMPARE(archiveLibrary->contentWidget(QStringLiteral("shelf")), shelf);
+    QCOMPARE(workspace->activePane(), archiveLibrary);
+    QCOMPARE(archivePanes.at(2)->contentIds(), QStringList{QStringLiteral("local_graph")});
+    QCOMPARE(archivePanes.at(3)->contentIds(), QStringList{QStringLiteral("timeline")});
+    QVERIFY(!workspace->isSidebarOpen(SidebarSide::Left));
+    QVERIFY(!workspace->isSidebarOpen(SidebarSide::Right));
+    QTRY_VERIFY(archivePanes.at(0)->x() < archiveLibrary->x());
+    QTRY_VERIFY(archiveLibrary->x() < archivePanes.at(2)->x());
+    QTRY_VERIFY(archivePanes.at(3)->width() > archiveLibrary->width());
+
     runCommand(QStringLiteral("恢复预设工作区布局 · 默认"));
     const auto panes = workspace->panes();
     QCOMPARE(panes.size(), 2);
@@ -3881,8 +3899,11 @@ void MainWindowSmokeTest::navigationBarOpensPages()
     auto *filter = buttons.value(filterRoute);
     scroll->ensureWidgetVisible(filter, 0, 0);
     QVERIFY(scroll->viewport()->rect().contains(filter->mapTo(scroll->viewport(), filter->rect().center())));
+    auto *splitPane = workspace->split(mainPane, darkeye::myads::Placement::Right);
+    QVERIFY(splitPane);
+    QCOMPARE(workspace->activePane(), splitPane);
     QTest::mouseClick(filter, Qt::LeftButton);
-    QVERIFY(workspace->findPaneByContentId(filterRoute));
+    QCOMPARE(workspace->findPaneByContentId(filterRoute), splitPane);
 
     auto *edit = buttons.value(QStringLiteral("work_edit"));
     scroll->ensureWidgetVisible(edit, 0, 0);

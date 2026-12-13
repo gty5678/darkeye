@@ -88,6 +88,12 @@ private:
     void restoreWorkspace();
     bool restoreWorkspacePreset(const QString &resource, bool openSidebars, bool showFailureDialog = true);
     QString workspaceFile() const;
+    QString savedWorkspacesDirectory() const;
+    void saveNamedWorkspace();
+    void chooseSavedWorkspace(const QString &routePrefix);
+    void loadNamedWorkspace(const QString &name);
+    void deleteNamedWorkspace(const QString &name);
+    QJsonObject workspaceLayout() const;
     std::optional<myads::ContentConfig> workspaceContent(const QJsonObject &descriptor);
     void scheduleWorkspaceSave();
     void saveWorkspace() const;

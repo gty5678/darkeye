@@ -6,6 +6,7 @@
 #include "darkeye_ui/components/EmptyState.h"
 #include "darkeye_ui/components/TokenViews.h"
 #include "ui/components/FanartStripWidget.h"
+#include "ui/components/WorkCompletenessIndicators.h"
 #include "utils/MediaUtils.h"
 
 #include <QCoreApplication>
@@ -43,6 +44,7 @@ const auto issueLabels = std::to_array({
     QT_TRANSLATE_NOOP("Darkeye", "未归类标签"),
     QT_TRANSLATE_NOOP("Darkeye", "未关联作品的人物"),
     QT_TRANSLATE_NOOP("Darkeye", "失效关联"),
+    QT_TRANSLATE_NOOP("Darkeye", "未完整信息"),
 });
 
 QString rate(qint64 complete, qint64 total)
@@ -82,8 +84,6 @@ void DataQualityWidget::lazyLoad()
 
     auto *metrics = new QGridLayout;
     metrics->setSpacing(8);
-    metrics->setColumnStretch(0, 1);
-    metrics->setColumnStretch(1, 1);
     const auto addMetric = [&](int index, const QString &title, const QString &description) {
         auto *card = new QFrame(content);
         card->setObjectName(QStringLiteral("DataQualityMetric"));
@@ -98,7 +98,8 @@ void DataQualityWidget::lazyLoad()
         value->setAccessibleName(title);
         card->setToolTip(description);
         layout->addWidget(value);
-        metrics->addWidget(card, index / 2, index % 2);
+        metrics->addWidget(card, 0, index);
+        metrics->setColumnStretch(index, 1);
         m_metrics[index] = value;
     };
     addMetric(0, label(QT_TRANSLATE_NOOP("Darkeye", "作品信息完整度")),
@@ -107,8 +108,6 @@ void DataQualityWidget::lazyLoad()
               label(QT_TRANSLATE_NOOP("Darkeye", "有本地封面文件的在库作品占比")));
     addMetric(2, label(QT_TRANSLATE_NOOP("Darkeye", "待确认实体")),
               label(QT_TRANSLATE_NOOP("Darkeye", "按同类人物的同名和别名查找待核对的人物，按人物去重")));
-    addMetric(3, label(QT_TRANSLATE_NOOP("Darkeye", "多源数据冲突")),
-              label(QT_TRANSLATE_NOOP("Darkeye", "数据库缺少按来源保存的字段值，无法核验")));
     root->addLayout(metrics);
 
     auto *toolbar = new QHBoxLayout;
@@ -137,8 +136,12 @@ void DataQualityWidget::lazyLoad()
     m_details = new TokenTableWidget(m_results);
     m_details->setObjectName(QStringLiteral("DataQualityDetails"));
     m_details->setColumnCount(2);
-    m_details->setHorizontalHeaderLabels({label(QT_TRANSLATE_NOOP("Darkeye", "记录")),
-                                          label(QT_TRANSLATE_NOOP("Darkeye", "问题详情"))});
+    auto completenessLabels = workCompletenessLabels();
+    const auto &completenessKeys = workCompletenessKeys();
+    completenessLabels.removeAt(completenessKeys.indexOf(QStringLiteral("cn_story")));
+    completenessLabels.removeAt(completenessKeys.indexOf(QStringLiteral("cn_title")));
+    m_completenessDelegate = new WorkCompletenessBitsDelegate(
+        std::move(completenessLabels), WorkCompletenessBitsDelegate::Shape::Diamond, m_details);
     m_details->horizontalHeader()->setStretchLastSection(true);
     m_details->horizontalHeader()->resizeSection(0, 185);
     m_details->verticalHeader()->hide();
@@ -222,8 +225,9 @@ void DataQualityWidget::scan()
         "SELECT w.work_id, w.serial_number, w.release_date, w.runtime, "
         "w.image_url, w.image2_url, w.cn_title, w.jp_title, w.zh_tw_title, w.ko_title, "
         "w.director, w.jp_story, "
-        "m.maker_id IS NOT NULL AND l.label_id IS NOT NULL AND s.series_id IS NOT NULL AS has_studio_info, "
-        "ac.work_id IS NOT NULL AND oc.work_id IS NOT NULL AS has_cast, "
+        "m.maker_id IS NOT NULL AS has_maker, l.label_id IS NOT NULL AS has_label, "
+        "s.series_id IS NOT NULL AS has_series, "
+        "ac.work_id IS NOT NULL AS has_actress, oc.work_id IS NOT NULL AS has_actor, "
         "EXISTS (SELECT 1 FROM work_tag_relation r JOIN tag USING (tag_id) WHERE r.work_id=w.work_id) AS has_tag, "
         "EXISTS (SELECT 1 FROM work_fanart f WHERE f.work_id=w.work_id) AS has_fanart "
         "FROM work w "
@@ -252,11 +256,23 @@ void DataQualityWidget::scan()
             const bool hasDirector = !q.value(10).toString().trimmed().isEmpty();
             const bool hasJapaneseStory = !q.value(11).toString().trimmed().isEmpty();
             ++total;
-            complete += hasCover && validDate && hasRuntime && hasJapaneseTitle && hasDirector && hasJapaneseStory
-                && q.value(QStringLiteral("has_studio_info")).toBool()
-                && q.value(QStringLiteral("has_cast")).toBool()
-                && q.value(QStringLiteral("has_tag")).toBool()
-                && q.value(QStringLiteral("has_fanart")).toBool();
+            // Match the indicator order from workCompletenessKeys(), omitting Chinese title and synopsis.
+            const std::array fields{
+                hasCover, q.value(QStringLiteral("has_actress")).toBool(), q.value(QStringLiteral("has_actor")).toBool(),
+                hasDirector, validDate, hasRuntime, q.value(QStringLiteral("has_tag")).toBool(),
+                hasJapaneseTitle, hasJapaneseStory, q.value(QStringLiteral("has_maker")).toBool(),
+                q.value(QStringLiteral("has_label")).toBool(), q.value(QStringLiteral("has_series")).toBool(),
+                q.value(QStringLiteral("has_fanart")).toBool(),
+            };
+            if (std::all_of(fields.begin(), fields.end(), [](bool present) { return present; })) {
+                ++complete;
+            } else {
+                QString bits;
+                bits.reserve(fields.size());
+                for (bool present : fields)
+                    bits.append(present ? u'1' : u'0');
+                m_entries[Incomplete].append({name, bits, Work, id});
+            }
             if (!validDate)
                 m_entries[Dates].append({name, date.isEmpty() ? label(QT_TRANSLATE_NOOP("Darkeye", "未填写发行日期")) : date,
                                          Work, id, QStringLiteral("WorkReleaseDateInput")});
@@ -354,7 +370,6 @@ void DataQualityWidget::scan()
     } else {
         m_entries = {};
     }
-    m_metrics[3]->setText(label(QT_TRANSLATE_NOOP("Darkeye", "无法核验")));
     for (int i = 0; i < IssueCount; ++i) {
         const auto count = m_error.isEmpty() ? QLocale().toString(m_entries[i].size()) : QStringLiteral("—");
         m_issues->item(i)->setText(QStringLiteral("%1   %2").arg(label(issueLabels[i]), count));
@@ -372,6 +387,12 @@ void DataQualityWidget::showIssue()
         return;
     m_details->setRowCount(0);
     m_edit->setEnabled(false);
+    const bool incomplete = category == Incomplete;
+    m_details->setHorizontalHeaderLabels({
+        incomplete ? label(QT_TRANSLATE_NOOP("Darkeye", "番号")) : label(QT_TRANSLATE_NOOP("Darkeye", "记录")),
+        incomplete ? label(QT_TRANSLATE_NOOP("Darkeye", "完整度")) : label(QT_TRANSLATE_NOOP("Darkeye", "问题详情")),
+    });
+    m_details->setItemDelegateForColumn(1, incomplete ? m_completenessDelegate : nullptr);
     const auto &entries = m_entries[category];
     m_details->setRowCount(entries.size());
     for (int row = 0; row < entries.size(); ++row) {

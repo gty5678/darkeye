@@ -1158,8 +1158,8 @@ bool WorkspaceWidget::requestWindowClose()
     return requestContentClose(dockedContents(), {});
 }
 
-bool WorkspaceWidget::saveLayout(const QString &path, const ContentDescriptor &descriptor,
-                                 const PaneMetadata &metadata, QString *error) const
+QJsonObject WorkspaceWidget::layoutDocument(const ContentDescriptor &descriptor,
+                                           const PaneMetadata &metadata) const
 {
     QJsonObject documentData{{QStringLiteral("schema_version"), LayoutTree::SchemaVersion},
                              {QStringLiteral("layout"), m_tree.toJson()}};
@@ -1208,7 +1208,13 @@ bool WorkspaceWidget::saveLayout(const QString &path, const ContentDescriptor &d
     }
     if (!contents.isEmpty()) documentData.insert(QStringLiteral("pane_contents"), contents);
     if (!paneMetadata.isEmpty()) documentData.insert(QStringLiteral("pane_metadata"), paneMetadata);
-    return saveLayoutAtomic(path, documentData, error);
+    return documentData;
+}
+
+bool WorkspaceWidget::saveLayout(const QString &path, const ContentDescriptor &descriptor,
+                                 const PaneMetadata &metadata, QString *error) const
+{
+    return saveLayoutAtomic(path, layoutDocument(descriptor, metadata), error);
 }
 
 bool WorkspaceWidget::loadLayout(const QString &path, const ContentFactory &factory,

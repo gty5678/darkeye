@@ -170,7 +170,7 @@ jobs:
         run: python tools/build.py --config Release
       - name: Build Mosaic and create all release packages
         run: python tools/package.py --format both --skip-build --build-dir build/${{ matrix.preset }}
-      - name: Upload packages and checksums
+      - name: Upload packages and update manifest
         uses: actions/upload-artifact@v4
         with:
           name: Darkeye-${{ matrix.platform }}
@@ -181,7 +181,6 @@ jobs:
             out/*-setup.dmg
             out/*-update.tar.zst
             out/latest.json
-            out/*-SHA256SUMS.sha256
           if-no-files-found: error
       - name: Upload build diagnostics
         if: always()

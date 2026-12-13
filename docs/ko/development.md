@@ -422,7 +422,7 @@ uv pip install -r tools/requirements-packaging.txt
 uv run python tools/package.py --skip-build
 ```
 
-또한 `--build-dir`를 지정하여 구성 카테고리를 추가하거나, `--test`을 사용하여 구축 및 테스트 후 패키지화할 수 있습니다. `zstandard`는 다양한 플랫폼의 `.tar.zst` 업데이트 팩, JSON 및 SHA-256을 자동으로 생성하기 위해 사용됩니다.
+또한 `--build-dir`를 지정하여 구성 카테고리를 추가하거나, `--test`을 사용하여 구축 및 테스트 후 패키지화할 수 있습니다. `zstandard`는 체크섬이 포함된 `.tar.zst` 업데이트 패키지를 생성합니다. 자동 업데이트 검증에 사용하는 SHA-256은 `latest.json`에 기록합니다.
 
 ## 패키징 옵션과 결과물 { #packaging-options }
 
@@ -445,7 +445,7 @@ uv run python tools/package.py --skip-build --build-dir build/macos-arm64-releas
 - `--format portable|installer|both`: 기본적으로 두 가지 모두
 - `--destination out/某目录/Darkeye-版本-平台-架构`: 격리하여 일시 보관 목록과 제품을 공개합니다.
 - 모든 청소와 출력은 `out/` 프로젝트 내에서 제한되어 있으며, 사용자 데이터를 포함하고 있는 임시 보관 카테고리와 외부로 향하는 링크는 자동으로 삭제되지 않습니다.
-- 버전 번호는 최상위 CMake `project(VERSION)`에서 가져옵니다. 플랫폼별 `*-SHA256SUMS.sha256`에는 생성된 패키지의 SHA-256이 들어 있습니다. 업데이트 패키지의 SHA-256은 `latest.json`에도 기록합니다. 패키징이 끝나면 임시 파일을 정리합니다.
+- 버전 번호는 최상위 CMake `project(VERSION)`에서 가져옵니다. 패키징이 끝나면 임시 파일을 정리합니다.
 - 설치 리소스는 프로젝트 LICENSE, cgltf LICENSE, vcpkg 저작권에 의존하고 Qt 설치 목록에서 찾을 수 있는 라이센스를 포함합니다. CMake `DARKEYE_QT_LICENSE_DIR`를 통해 Qt 라이센스 목록을 지정할 수 있습니다. 공식 배포되기 전에 실제 사용 모듈에 대한 완전한 제3자 선언이 검증되어야 합니다.
 
 각 버전은 네 개의 첫 번째 배포 파일을 생성하고 다른 플랫폼에서 업데이트 패키지와 목록을 제공합니다:
@@ -579,17 +579,16 @@ uv run python tools/package.py --skip-build --build-dir build/macos-arm64-releas
 out/Darkeye-<版本>-macos-arm64-portable.zip
 out/Darkeye-<版本>-macos-arm64-setup.dmg
 out/Darkeye-<版本>-macos-arm64-update.tar.zst
-out/Darkeye-<版本>-macos-arm64-SHA256SUMS.sha256
 out/latest.json
 ```
 
 ### 시험 및 검사 제품 사용 { #macos-package-verification }
 
-검증 시험 및:
+`zstd`로 업데이트 패키지의 체크섬을 검증합니다.
 
 ```sh
 cd out
-shasum -a 256 -c ./*-macos-arm64-SHA256SUMS.sha256
+zstd -t ./*-macos-arm64-update.tar.zst
 ```
 
 휴대용 ZIP 압축을 해제하면:
@@ -764,7 +763,7 @@ exe를 확인하는 것만으로도 `portable.ini`부모 목록을 확인하지 
 
 - 네이티브 플랫폼들은 독립적인 업데이트를 구축하여 `resources/updater.exe` (Windows) 또는 `resources/updater` (macOS) 에 해당 플랫폼 제품을 넣습니다.
 - `uv`를 사용하여 아래와 같이 포장하기 전에 압축을 설치하여 `zstandard`에 의존합니다.
-- `tools/package.py`는 추가적으로 `Darkeye-版本-平台-架构-update.tar.zst`와 SHA-256를 포함하는 `latest.json`을 생성한다. Windows 업데이트 tar.zst 패키지 없는 카테고리를; macOS 업데이트 패키지는 단지 상위 계층의 `Darkeye.app/`, 전체 응용 프로그램을 대체하고 오래된 파일을 제거한다. 업데이트 패키지는 프로그램만 포함하며 데이터 또는 휴대용 구성도 포함하지 않습니다. 패키지는 원래의 상대적인 노트 링크와 실행 가능한 권한을 유지하며, 복제된 저장 링크 목표를 반복하지 않습니다. 업데이트가 해독이 완료되면 안전한 내부 링크를 복구합니다. 외부 링크, 순환 링크 및 빈 패키지를 생성하는 것은 거부됩니다.
+- `tools/package.py`는 `Darkeye-版本-平台-架构-update.tar.zst`와 SHA-256이 포함된 `latest.json`을 추가로 생성합니다. Windows 업데이트 아카이브에는 바깥쪽 폴더가 없고, macOS 아카이브에는 최상위 `Darkeye.app/`만 포함됩니다. macOS에서는 앱 전체를 교체하고 이전 파일을 정리합니다. 업데이트 패키지에는 프로그램 파일만 포함되며 데이터나 포터블 설정은 포함되지 않습니다. 기존 상대 심볼릭 링크와 실행 권한을 유지하고 링크 대상은 중복 저장하지 않습니다. 업데이터는 압축을 푼 뒤 안전한 내부 링크를 복원합니다. 외부 링크, 순환 링크 또는 빈 패키지는 허용되지 않습니다. 무결성 검사가 끝나면 최종 업데이트 아카이브를 교체하고 그 파일의 SHA-256을 JSON에 기록합니다. 설치판과 포터블 버전은 같은 업데이트 패키지를 사용합니다.
 - 기본 업데이트 주소 템플릿은 `apps/desktop/app_config.h` 정의:`{target}` 현재 응용 프로그램에 따라 목표를 구축하여 `windows-x64` 또는 `macos-arm64`● 패키지로 발매 `config/update.ini` 작성할 수 있습니다 `LatestJsonUrl` 기본값을 커버하는
 - 각 플랫폼의 목록은 독립적으로 발매되며, `latestVersion`, `releaseNotes`, `packages`로 구성되어 있으며; `packages`는 목표명 키로 되어 있고, 각 항목에는 HTTPS `url`와 실제 `sha256`이 있어야 합니다.
 - tar.zst를 업데이트하여 다운로드가 가능하다는 것을 확인하고, 생성된 `latest.json`을 해당 목표 목록에 업로드합니다.
@@ -781,7 +780,6 @@ exe를 확인하는 것만으로도 `portable.ini`부모 목록을 확인하지 
 | `*-portable.7z` / `*-portable.zip` | GitHub Release `v<项目版本>` |
 |  `*-setup.exe` / `*-setup.dmg`  | GitHub 발매와 같은 |
 | `*-update.tar.zst` | GitHub Release + R2 `releases/<文件名>` |
-| `*-SHA256SUMS.sha256` | GitHub Release |
 | `latest.json` | R2 `updates/stable/<平台>/latest.json` |
 
 플랫폼은 각각 `windows-x64`와 `macos-arm64`이며, 각각의 목록은 서로를 다루지 않습니다.

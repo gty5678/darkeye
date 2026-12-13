@@ -456,6 +456,58 @@
         <translation>紫</translation>
     </message>
     <message>
+        <source>保存工作区</source>
+        <translation>ワークスペースを保存</translation>
+    </message>
+    <message>
+        <source>加载工作区</source>
+        <translation>ワークスペースを読み込む</translation>
+    </message>
+    <message>
+        <source>工作区名称</source>
+        <translation>ワークスペース名</translation>
+    </message>
+    <message>
+        <source>请输入工作区名称</source>
+        <translation>ワークスペース名を入力してください</translation>
+    </message>
+    <message>
+        <source>要覆盖已保存的工作区「%1」吗？</source>
+        <translation>保存済みのワークスペース「%1」を上書きしますか？</translation>
+    </message>
+    <message>
+        <source>已保存工作区「%1」</source>
+        <translation>ワークスペース「%1」を保存しました</translation>
+    </message>
+    <message>
+        <source>加载工作区失败</source>
+        <translation>ワークスペースを読み込めませんでした</translation>
+    </message>
+    <message>
+        <source>搜索已保存的工作区</source>
+        <translation>保存済みのワークスペースを検索</translation>
+    </message>
+    <message>
+        <source>还没有保存的工作区</source>
+        <translation>保存済みのワークスペースはありません</translation>
+    </message>
+    <message>
+        <source>没有匹配的工作区</source>
+        <translation>一致するワークスペースがありません</translation>
+    </message>
+    <message>
+        <source>删除工作区</source>
+        <translation>ワークスペースを削除</translation>
+    </message>
+    <message>
+        <source>要删除已保存的工作区「%1」吗？</source>
+        <translation>保存済みのワークスペース「%1」を削除しますか？</translation>
+    </message>
+    <message>
+        <source>已删除工作区「%1」</source>
+        <translation>ワークスペース「%1」を削除しました</translation>
+    </message>
+    <message>
         <source>恢复预设工作区布局失败</source>
         <translation>ワークスペースのレイアウトを復元できませんでした</translation>
     </message>
@@ -998,6 +1050,14 @@
     <message>
         <source>关联作品</source>
         <translation>関連作品</translation>
+    </message>
+    <message>
+        <source>未完整信息</source>
+        <translation>情報が不完全な作品</translation>
+    </message>
+    <message>
+        <source>完整度</source>
+        <translation>情報の充足度</translation>
     </message>
     <message>
         <source>番号</source>

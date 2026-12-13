@@ -50,6 +50,7 @@
 #include "darkeye_ui/components/IconButton.h"
 
 #include <QCoreApplication>
+#include <QCryptographicHash>
 #include <QApplication>
 #include <QAction>
 #include <QActionGroup>
@@ -65,6 +66,7 @@
 #include <QFile>
 #include <QFileDialog>
 #include <QImage>
+#include <QInputDialog>
 #include <QHBoxLayout>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -171,6 +173,18 @@ const auto newWorkRoute = QStringLiteral("new_work");
 const auto lockAllActressAvatarsRoute = QStringLiteral("lock_all_actress_avatars");
 const auto batchCoverUpscaleRoute = QStringLiteral("batch_cover_upscale_before_2019_10");
 const auto coverEditorRoutePrefix = QStringLiteral("work_cover/");
+const auto saveWorkspaceCommand = QStringLiteral("save_workspace");
+const auto loadWorkspaceCommand = QStringLiteral("load_workspace");
+const auto deleteWorkspaceCommand = QStringLiteral("workspace_delete");
+const auto savedWorkspaceRoutePrefix = QStringLiteral("saved_workspace/");
+const auto deleteWorkspaceRoutePrefix = deleteWorkspaceCommand + u'/';
+const auto workspaceNameKey = QStringLiteral("workspace_name");
+
+QString namedWorkspaceFilename(const QString &name)
+{
+    const auto hash = QCryptographicHash::hash(name.toUtf8(), QCryptographicHash::Sha256);
+    return QString::fromLatin1(hash.toHex()) + QStringLiteral(".json");
+}
 struct WorkspacePreset {
     QString command;
     const char *title;
@@ -620,6 +634,11 @@ void MainWindow::buildUi()
     for (const auto &preset : workspacePresets)
         commands.insert(preset.command, QCoreApplication::translate("Darkeye", preset.title));
     m_globalSearch->addCommands(commands);
+    m_globalSearch->addCommands({
+        {saveWorkspaceCommand, QCoreApplication::translate("Darkeye", "保存工作区")},
+        {loadWorkspaceCommand, QCoreApplication::translate("Darkeye", "加载工作区")},
+        {deleteWorkspaceCommand, QCoreApplication::translate("Darkeye", "删除工作区")},
+    }, /*showFirst=*/true);
     m_globalSearch->hide();
     m_globalSearch->setAutoFillBackground(true);
     m_popupBackdrop = new PopupBackdrop(centralWidget);
@@ -1294,6 +1313,29 @@ void MainWindow::openWorkspaceSearch(bool commands)
 
 void MainWindow::openWorkspaceSearchResult(const QString &route)
 {
+    if (route == saveWorkspaceCommand) {
+        m_globalSearch->hide();
+        saveNamedWorkspace();
+        return;
+    }
+    if (route == loadWorkspaceCommand) {
+        chooseSavedWorkspace(savedWorkspaceRoutePrefix);
+        return;
+    }
+    if (route == deleteWorkspaceCommand) {
+        chooseSavedWorkspace(deleteWorkspaceRoutePrefix);
+        return;
+    }
+    if (route.startsWith(deleteWorkspaceRoutePrefix)) {
+        m_globalSearch->hide();
+        deleteNamedWorkspace(route.sliced(deleteWorkspaceRoutePrefix.size()));
+        return;
+    }
+    if (route.startsWith(savedWorkspaceRoutePrefix)) {
+        m_globalSearch->hide();
+        loadNamedWorkspace(route.sliced(savedWorkspaceRoutePrefix.size()));
+        return;
+    }
     navigateTo(route, true, ActressOpenMode::Automatic, ShelfFilterPolicy::ResetToRandomIfExcluded);
 }
 
@@ -1750,6 +1792,99 @@ void MainWindow::openWorkEditor(qint64 id)
 QString MainWindow::workspaceFile() const
 {
     return QDir(QFileInfo(m_paths.settingsFile()).absolutePath()).filePath(QStringLiteral("workspace-v2.json"));
+}
+
+QString MainWindow::savedWorkspacesDirectory() const
+{
+    return QFileInfo(m_paths.settingsFile()).dir().filePath(QStringLiteral("saved-workspaces"));
+}
+
+void MainWindow::saveNamedWorkspace()
+{
+    const auto title = QCoreApplication::translate("Darkeye", "保存工作区");
+    bool accepted = false;
+    const auto name = QInputDialog::getText(this, title,
+        QCoreApplication::translate("Darkeye", "工作区名称"), QLineEdit::Normal, {}, &accepted).trimmed();
+    if (!accepted) return;
+    if (name.isEmpty()) {
+        QMessageBox::warning(this, title, QCoreApplication::translate("Darkeye", "请输入工作区名称"));
+        return;
+    }
+    const auto path = QDir(savedWorkspacesDirectory()).filePath(namedWorkspaceFilename(name));
+    if (QFile::exists(path) && QMessageBox::question(this, title,
+            QCoreApplication::translate("Darkeye", "要覆盖已保存的工作区「%1」吗？").arg(name),
+            QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
+        return;
+
+    auto layout = workspaceLayout();
+    layout.insert(workspaceNameKey, name);
+    layout.insert(QStringLiteral("left_sidebar_open"), m_workspace->isSidebarOpen(myads::SidebarSide::Left));
+    layout.insert(QStringLiteral("right_sidebar_open"), m_workspace->isSidebarOpen(myads::SidebarSide::Right));
+    QString error;
+    if (myads::saveLayoutAtomic(path, layout, &error))
+        Toast::showSuccess(this, QCoreApplication::translate("Darkeye", "已保存工作区「%1」").arg(name), &m_themeService);
+    else
+        QMessageBox::warning(this, title, error);
+}
+
+void MainWindow::chooseSavedWorkspace(const QString &routePrefix)
+{
+    QList<QPair<QString, QString>> entries;
+    const QDir directory(savedWorkspacesDirectory());
+    for (const auto &file : directory.entryInfoList({QStringLiteral("*.json")}, QDir::Files)) {
+        const auto name = myads::loadLayoutFile(file.absoluteFilePath()).value(workspaceNameKey).toString();
+        if (!name.isEmpty() && file.fileName() == namedWorkspaceFilename(name))
+            entries.append({routePrefix + name, name});
+    }
+    std::ranges::sort(entries, [](const auto &left, const auto &right) {
+        return QString::localeAwareCompare(left.second, right.second) < 0;
+    });
+    m_globalSearch->open(WorkspaceSearch::Mode::SavedWorkspaces, std::move(entries));
+}
+
+void MainWindow::deleteNamedWorkspace(const QString &name)
+{
+    const auto title = QCoreApplication::translate("Darkeye", "删除工作区");
+    QMessageBox confirmation(QMessageBox::Question, title,
+            QCoreApplication::translate("Darkeye", "要删除已保存的工作区「%1」吗？").arg(name),
+            QMessageBox::Yes | QMessageBox::No, this);
+    confirmation.setTextFormat(Qt::PlainText);
+    confirmation.setDefaultButton(QMessageBox::No);
+    if (confirmation.exec() != QMessageBox::Yes) return;
+
+    QFile file(QDir(savedWorkspacesDirectory()).filePath(namedWorkspaceFilename(name)));
+    if (file.remove())
+        Toast::showSuccess(this, QCoreApplication::translate("Darkeye", "已删除工作区「%1」").arg(name), &m_themeService);
+    else
+        QMessageBox::warning(this, title, file.errorString());
+}
+
+void MainWindow::loadNamedWorkspace(const QString &name)
+{
+    QString error;
+    const auto path = QDir(savedWorkspacesDirectory()).filePath(namedWorkspaceFilename(name));
+    const auto layout = myads::loadLayoutFile(path, &error);
+    std::optional<qint64> switchActressId;
+    if (error.isEmpty() && m_workspace->restoreLayout(layout, [this, &switchActressId](const QJsonObject &descriptor) {
+            auto content = workspaceContent(descriptor);
+            if (content && content->contentId == actressSwitchRoute)
+                switchActressId = descriptor.value(QStringLiteral("actress_id")).toString().toLongLong();
+            return content;
+        }, &error)) {
+        m_workspace->setSidebarOpen(myads::SidebarSide::Left, layout.value(QStringLiteral("left_sidebar_open")).toBool());
+        m_workspace->setSidebarOpen(myads::SidebarSide::Right, layout.value(QStringLiteral("right_sidebar_open")).toBool());
+        if (switchActressId) {
+            auto *detail = qobject_cast<PersonDetailPage *>(m_routePages.value(actressSwitchRoute).data());
+            const auto route = resolveWorkspaceRoute(QStringLiteral("actress_detail/%1").arg(*switchActressId));
+            const auto personId = route.section(u'/', 1, 1).toLongLong();
+            if (detail && detail->currentPersonId() != personId) {
+                if (personId <= 0 || !detail->showPerson(personId, false))
+                    detail->clearPerson();
+            }
+        }
+    } else if (!error.isEmpty()) {
+        QMessageBox::warning(this, QCoreApplication::translate("Darkeye", "加载工作区失败"), error);
+    }
 }
 
 std::optional<myads::ContentConfig> MainWindow::workspaceContent(const QJsonObject &descriptor)
@@ -2551,19 +2686,25 @@ void MainWindow::scheduleWorkspaceSave()
     if (m_workspaceSaveTimer) m_workspaceSaveTimer->start();
 }
 
+QJsonObject MainWindow::workspaceLayout() const
+{
+    return m_workspace->layoutDocument([](const myads::PaneWidget *pane, const QString &route) {
+        if (route.startsWith(coverEditorRoutePrefix) || route == newWorkRoute)
+            return QJsonObject{};
+        QJsonObject descriptor{{QStringLiteral("content_id"), route}};
+        if (route == actressSwitchRoute) {
+            auto *detail = qobject_cast<PersonDetailPage *>(pane->contentWidget(route));
+            if (detail) descriptor.insert(QStringLiteral("actress_id"), QString::number(detail->currentPersonId()));
+        }
+        return descriptor;
+    });
+}
+
 void MainWindow::saveWorkspace() const
 {
     QString error;
-    if (!m_workspace->saveLayout(workspaceFile(), [](const myads::PaneWidget *pane, const QString &route) {
-            if (route.startsWith(coverEditorRoutePrefix) || route == newWorkRoute)
-                return QJsonObject{};
-            QJsonObject descriptor{{QStringLiteral("content_id"), route}};
-            if (route == actressSwitchRoute) {
-                auto *detail = qobject_cast<PersonDetailPage *>(pane->contentWidget(route));
-                if (detail) descriptor.insert(QStringLiteral("actress_id"), QString::number(detail->currentPersonId()));
-            }
-            return descriptor;
-        }, {}, &error)) qWarning() << "Workspace save:" << error;
+    if (!myads::saveLayoutAtomic(workspaceFile(), workspaceLayout(), &error))
+        qWarning() << "Workspace save:" << error;
 }
 
 } // namespace darkeye

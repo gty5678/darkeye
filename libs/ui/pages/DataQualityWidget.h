@@ -17,6 +17,7 @@ namespace darkeye
 {
 
 class EmptyState;
+class WorkCompletenessBitsDelegate;
 
 class DataQualityWidget final : public LazyWidget
 {
@@ -37,7 +38,7 @@ protected:
     void showEvent(QShowEvent *event) override;
 
 private:
-    enum Issue { Dates, Titles, Runtimes, Images, Duplicates, Tags, Unlinked, Broken, IssueCount };
+    enum Issue { Dates, Titles, Runtimes, Images, Duplicates, Tags, Unlinked, Broken, Incomplete, IssueCount };
     enum Target { None, Work, Actress, Actor, Tag };
     struct Entry {
         QString name;
@@ -56,9 +57,10 @@ private:
     QString m_coverDirectory;
     QString m_fanartDirectory;
     std::array<QList<Entry>, IssueCount> m_entries;
-    std::array<QLabel *, 4> m_metrics{};
+    std::array<QLabel *, 3> m_metrics{};
     QListWidget *m_issues = nullptr;
     QTableWidget *m_details = nullptr;
+    WorkCompletenessBitsDelegate *m_completenessDelegate = nullptr;
     QStackedWidget *m_results = nullptr;
     EmptyState *m_emptyState = nullptr;
     QLabel *m_status = nullptr;

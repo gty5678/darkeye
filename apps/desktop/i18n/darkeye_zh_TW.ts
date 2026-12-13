@@ -456,6 +456,58 @@
         <translation>紫色</translation>
     </message>
     <message>
+        <source>保存工作区</source>
+        <translation>儲存工作區</translation>
+    </message>
+    <message>
+        <source>加载工作区</source>
+        <translation>載入工作區</translation>
+    </message>
+    <message>
+        <source>工作区名称</source>
+        <translation>工作區名稱</translation>
+    </message>
+    <message>
+        <source>请输入工作区名称</source>
+        <translation>請輸入工作區名稱</translation>
+    </message>
+    <message>
+        <source>要覆盖已保存的工作区「%1」吗？</source>
+        <translation>要覆寫已儲存的工作區「%1」嗎？</translation>
+    </message>
+    <message>
+        <source>已保存工作区「%1」</source>
+        <translation>已儲存工作區「%1」</translation>
+    </message>
+    <message>
+        <source>加载工作区失败</source>
+        <translation>載入工作區失敗</translation>
+    </message>
+    <message>
+        <source>搜索已保存的工作区</source>
+        <translation>搜尋已儲存的工作區</translation>
+    </message>
+    <message>
+        <source>还没有保存的工作区</source>
+        <translation>尚未儲存任何工作區</translation>
+    </message>
+    <message>
+        <source>没有匹配的工作区</source>
+        <translation>沒有符合的工作區</translation>
+    </message>
+    <message>
+        <source>删除工作区</source>
+        <translation>刪除工作區</translation>
+    </message>
+    <message>
+        <source>要删除已保存的工作区「%1」吗？</source>
+        <translation>要刪除已儲存的工作區「%1」嗎？</translation>
+    </message>
+    <message>
+        <source>已删除工作区「%1」</source>
+        <translation>已刪除工作區「%1」</translation>
+    </message>
+    <message>
         <source>恢复预设工作区布局失败</source>
         <translation>恢復預設工作區佈局失敗</translation>
     </message>
@@ -998,6 +1050,14 @@
     <message>
         <source>关联作品</source>
         <translation>關聯作品</translation>
+    </message>
+    <message>
+        <source>未完整信息</source>
+        <translation>未完整資訊</translation>
+    </message>
+    <message>
+        <source>完整度</source>
+        <translation>完整度</translation>
     </message>
     <message>
         <source>番号</source>

@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 import subprocess
 
-from package import file_sha256, project_version, release_checksums
+from package import file_sha256, project_version
 
 
 TARGETS = {"windows-x64": ("portable.7z", "setup.exe"),
@@ -22,14 +22,11 @@ def collect(root, version):
         base = f"Darkeye-{version}-{target}"
         distributions = [directory / f"{base}-{suffix}" for suffix in suffixes]
         archive = directory / f"{base}-update.tar.zst"
-        checksums = directory / f"{base}-SHA256SUMS.sha256"
         manifest_path = directory / "latest.json"
         packages = [*distributions, archive]
-        for path in [*packages, checksums, manifest_path]:
+        for path in [*packages, manifest_path]:
             if not path.is_file() or not path.stat().st_size:
                 raise RuntimeError(f"Missing or empty artifact: {path}")
-        if checksums.read_text(encoding="utf-8") != release_checksums(packages):
-            raise RuntimeError(f"Invalid release checksums: {checksums}")
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         expected_url = f"https://darkeye.win/releases/{archive.name}"
         if (manifest.get("latestVersion") != version
@@ -37,7 +34,7 @@ def collect(root, version):
                 or manifest["packages"][target].get("url") != expected_url
                 or manifest["packages"][target].get("sha256") != file_sha256(archive)):
             raise RuntimeError(f"Invalid update manifest: {manifest_path}")
-        assets.extend([*packages, checksums])
+        assets.extend(packages)
         updates.append((target, archive, manifest_path))
     return assets, updates
 

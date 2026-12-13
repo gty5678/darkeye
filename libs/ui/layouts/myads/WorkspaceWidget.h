@@ -73,6 +73,8 @@ public:
     // Ask the docked pages to approve closing the window, keeping the layout available to save.
     bool requestWindowClose();
 
+    [[nodiscard]] QJsonObject layoutDocument(const ContentDescriptor &descriptor = {},
+                                             const PaneMetadata &metadata = {}) const;
     bool saveLayout(const QString &path,
                     const ContentDescriptor &descriptor = {},
                     const PaneMetadata &metadata = {},

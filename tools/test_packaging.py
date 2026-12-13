@@ -69,7 +69,9 @@ class PackagingTest(unittest.TestCase):
         manifest.write_text("{}")
         archive = self.root / "out/Darkeye-1.2.5-macos-arm64-update.tar.zst"
         package.write_update_package(payload.parent, archive, "macos", "arm64", "1.2.5")
-        with tarfile.open(fileobj=io.BytesIO(zstandard.ZstdDecompressor().stream_reader(archive.read_bytes()).read()), mode="r:") as z:
+        archive_bytes = archive.read_bytes()
+        self.assertTrue(zstandard.get_frame_parameters(archive_bytes).has_checksum)
+        with tarfile.open(fileobj=io.BytesIO(zstandard.ZstdDecompressor().stream_reader(archive_bytes).read()), mode="r:") as z:
             self.assertEqual(set(z.getnames()), {"Darkeye.app", "Darkeye.app/Contents", "Darkeye.app/Contents/MacOS", "Darkeye.app/Contents/MacOS/Darkeye", "Darkeye.app/Contents/MacOS/current"})
             # Windows chmod cannot set Unix executable bits on the source file.
             if os.name == "posix":
@@ -78,7 +80,7 @@ class PackagingTest(unittest.TestCase):
             self.assertTrue(z.getmember("Darkeye.app/Contents/MacOS/current").issym())
         manifest = json.loads((archive.parent / "latest.json").read_text())
         entry = manifest["packages"]["macos-arm64"]
-        self.assertEqual(entry["sha256"], hashlib.sha256(archive.read_bytes()).hexdigest())
+        self.assertEqual(entry["sha256"], hashlib.sha256(archive_bytes).hexdigest())
         self.assertEqual(entry["url"], f"https://darkeye.win/releases/{archive.name}")
         (payload / "Contents/MacOS/portable.ini").write_text("user config")
         with self.assertRaises(RuntimeError):
@@ -164,7 +166,7 @@ class PackagingTest(unittest.TestCase):
         portable = base.with_name(base.name + "-portable")
         outputs = [base.with_name(base.name + suffix) for suffix in
                    ("-portable.zip", "-setup.dmg")]
-        for suffix in ("-setup.pkg", "-setup.pkg.sha256", "-portable.zip.sha256",
+        for suffix in ("-setup.pkg", "-setup.pkg.sha256", "-portable.zip.sha256", "-SHA256SUMS.sha256",
                        "-install-components.plist", "-update.tar.zst.sha256"):
             base.with_name(base.name + suffix).write_bytes(b"old")
         (base.parent / "latest-macos-arm64.json").write_text("old")
@@ -190,17 +192,12 @@ class PackagingTest(unittest.TestCase):
              patch.object(package, "package_macos", side_effect=distribute):
             self.assertEqual(package.package_project(args), 0)
         install_mosaic.assert_called_once_with("cmake", {}, destination, "macos", args)
-        checksums = base.with_name(base.name + "-SHA256SUMS.sha256")
         archive = base.with_name(base.name + "-update.tar.zst")
         self.assertEqual({p.name for p in base.parent.iterdir()}, {
             base.name + "-portable.zip", base.name + "-setup.dmg",
-            archive.name, checksums.name, "latest.json"})
-        self.assertEqual(checksums.read_bytes(), "".join(
-            f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.name}\n"
-            for path in [*outputs, archive]
-        ).encode("utf-8"))
+            archive.name, "latest.json"})
 
-    def test_publish_collects_all_packages_and_rejects_invalid_checksums(self):
+    def test_publish_collects_all_packages_and_rejects_update_hash_mismatch(self):
         version = "1.2.5"
         expected_assets = []
         expected_updates = []
@@ -215,8 +212,6 @@ class PackagingTest(unittest.TestCase):
                         for suffix in (portable, installer, "update.tar.zst")]
             for path in packages:
                 path.write_bytes(path.name.encode("utf-8"))
-            checksums = directory / f"{base}-SHA256SUMS.sha256"
-            checksums.write_text(package.release_checksums(packages), encoding="utf-8")
             archive = packages[-1]
             manifest = directory / "latest.json"
             manifest.write_text(json.dumps({
@@ -226,13 +221,13 @@ class PackagingTest(unittest.TestCase):
                     "sha256": package.file_sha256(archive),
                 }},
             }), encoding="utf-8")
-            expected_assets.extend([*packages, checksums])
+            expected_assets.extend(packages)
             expected_updates.append((target, archive, manifest))
 
         self.assertEqual(publish_release.collect(self.root, version),
                          (expected_assets, expected_updates))
-        expected_assets[0].write_bytes(b"changed after hashing")
-        with self.assertRaisesRegex(RuntimeError, "Invalid release checksums"):
+        expected_updates[0][1].write_bytes(b"changed after hashing")
+        with self.assertRaisesRegex(RuntimeError, "Invalid update manifest"):
             publish_release.collect(self.root, version)
 
     def test_native_installer_recipes_in_dry_run(self):

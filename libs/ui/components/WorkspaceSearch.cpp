@@ -60,7 +60,7 @@ void WorkspaceSearch::buildUi() {
     timer->setSingleShot(true);
     timer->setInterval(180);
     connect(m_input, &QLineEdit::textChanged, this, [this, timer](const QString &text) {
-        if (text.trimmed().isEmpty() || m_mode == Mode::Commands) {
+        if (text.trimmed().isEmpty() || m_mode == Mode::Commands || m_mode == Mode::SavedWorkspaces) {
             timer->stop();
             updateResults();
         } else {
@@ -78,10 +78,12 @@ void WorkspaceSearch::buildUi() {
     });
 }
 
-void WorkspaceSearch::addCommands(const QMap<QString, QString> &commands) {
+void WorkspaceSearch::addCommands(const QMap<QString, QString> &commands, bool showFirst) {
     m_entries.insert(commands);
-    for (auto it = commands.keyBegin(); it != commands.keyEnd(); ++it)
+    for (auto it = commands.keyBegin(); it != commands.keyEnd(); ++it) {
         m_commandRoutes.insert(*it);
+        if (showFirst) m_primaryCommands.insert(*it);
+    }
 }
 
 void WorkspaceSearch::setBatchActions(const QList<QAction *> &actions) {
@@ -93,15 +95,18 @@ void WorkspaceSearch::setBatchActions(const QList<QAction *> &actions) {
     }
 }
 
-void WorkspaceSearch::open(Mode mode, QList<QPair<QString, QString>> recent) {
+void WorkspaceSearch::open(Mode mode, QList<QPair<QString, QString>> entries) {
     if (m_fullResults) return;
-    m_recent = std::move(recent);
+    m_initialEntries = std::move(entries);
     const bool modeChanged = m_mode != mode;
     if (modeChanged) {
         m_mode = mode;
         switch (mode) {
         case Mode::Commands:
             m_input->setPlaceholderText(QCoreApplication::translate("Darkeye", "搜索页面或命令"));
+            break;
+        case Mode::SavedWorkspaces:
+            m_input->setPlaceholderText(QCoreApplication::translate("Darkeye", "搜索已保存的工作区"));
             break;
         case Mode::IndependentActress:
             m_input->setPlaceholderText(QCoreApplication::translate("Darkeye", "输入女演员姓名，在独立页打开详情"));
@@ -197,11 +202,12 @@ void WorkspaceSearch::activate(QListWidgetItem *item) {
         return;
     }
     // Resolve the destination while the originating pane is still active.
+    const auto mode = m_mode;
     if (m_mode == Mode::IndependentActress)
         emit independentActressRequested(route.section(u'/', 1).toLongLong());
     else
         emit openRequested(route);
-    if (!m_fullResults) {
+    if (!m_fullResults && m_mode == mode) {
         hide();
         m_input->clear();
     }
@@ -320,6 +326,14 @@ void WorkspaceSearch::updateResults() {
                 addedRoutes.insert(it.key());
             }
         }
+        for (auto it = m_entries.cbegin(); it != m_entries.cend(); ++it) {
+            if (!m_primaryCommands.contains(it.key()) || addedRoutes.contains(it.key())) continue;
+            const auto title = entryTitle(it.key(), it.value());
+            if (title.contains(text, Qt::CaseInsensitive) || it.key().contains(text, Qt::CaseInsensitive)) {
+                add(title, it.key());
+                addedRoutes.insert(it.key());
+            }
+        }
         const auto addMatches = [&](bool commands, bool management) {
             for (auto it = m_entries.cbegin(); it != m_entries.cend(); ++it) {
                 const bool isCommand = m_commandRoutes.contains(it.key());
@@ -350,6 +364,14 @@ void WorkspaceSearch::updateResults() {
             if (!action->isEnabled()) item->setFlags(item->flags() & ~Qt::ItemIsEnabled);
         }
         if (m_results->count() == 0) add(QCoreApplication::translate("Darkeye", "没有匹配的命令"), {});
+    } else if (m_mode == Mode::SavedWorkspaces) {
+        for (const auto &[route, title] : m_initialEntries) {
+            if (title.contains(text, Qt::CaseInsensitive)) add(title, route);
+        }
+        if (m_results->count() == 0)
+            add(m_initialEntries.isEmpty()
+                    ? QCoreApplication::translate("Darkeye", "还没有保存的工作区")
+                    : QCoreApplication::translate("Darkeye", "没有匹配的工作区"), {});
     } else if (m_mode == Mode::IndependentActress) {
         if (!text.isEmpty()) {
             addPeople(PersonKind::Actress, QStringLiteral("actress_detail"));
@@ -366,7 +388,7 @@ void WorkspaceSearch::updateResults() {
             if (m_results->count() == 0) add(QCoreApplication::translate("Darkeye", "没有匹配结果"), {});
         }
     } else if (text.isEmpty()) {
-        for (const auto &[route, title] : m_recent)
+        for (const auto &[route, title] : m_initialEntries)
             add(title, route);
     } else {
         if (m_database.isOpen()) {

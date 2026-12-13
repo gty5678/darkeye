@@ -422,7 +422,7 @@ uv pip install -r tools/requirements-packaging.txt
 uv run python tools/package.py --skip-build
 ```
 
-也可追加 `--build-dir` 指定构建目录，或用 `--test` 在构建并测试后打包。`zstandard` 用于生成各平台的 `.tar.zst` 更新包，JSON 和 SHA-256 随包自动生成。
+也可追加 `--build-dir` 指定构建目录，或用 `--test` 在构建并测试后打包。`zstandard` 用于生成带内置校验的 `.tar.zst` 更新包。更新包的 SHA-256 写入 `latest.json`，供自动更新验证。
 
 ## 打包参数与产物 { #packaging-options }
 
@@ -445,7 +445,7 @@ uv run python tools/package.py --skip-build --build-dir build/macos-arm64-releas
 - `--format portable|installer|both`：默认 both。
 - `--destination out/某目录/Darkeye-版本-平台-架构`：隔离发布暂存目录与产物。
 - 所有清理和输出限制在项目 `out/` 内；带有用户数据的暂存目录以及指向外部的链接不会被自动删除。
-- 版本号取自顶层 CMake `project(VERSION)`。每个平台生成一份 `*-SHA256SUMS.sha256`，记录本次生成的包的 SHA-256。`latest.json` 同时记录更新包的 SHA-256。打包成功后清理暂存目录及中间文件。
+- 版本号取自顶层 CMake `project(VERSION)`。打包成功后清理暂存目录及中间文件。
 - 安装资源包含项目 LICENSE、cgltf LICENSE、vcpkg 依赖 copyright，以及能从 Qt 安装目录找到的许可证。可通过 CMake `DARKEYE_QT_LICENSE_DIR` 指定 Qt 许可证目录；正式分发前应核对实际使用模块的完整第三方声明。
 
 每个版本产生四个首次分发文件，另有各平台更新包和清单：
@@ -577,17 +577,16 @@ uv run python tools/package.py --skip-build --build-dir build/macos-arm64-releas
 out/Darkeye-<版本>-macos-arm64-portable.zip
 out/Darkeye-<版本>-macos-arm64-setup.dmg
 out/Darkeye-<版本>-macos-arm64-update.tar.zst
-out/Darkeye-<版本>-macos-arm64-SHA256SUMS.sha256
 out/latest.json
 ```
 
 ### 使用与校验产物 { #macos-package-verification }
 
-验证校验和：
+使用 `zstd` 验证更新包的内置校验：
 
 ```sh
 cd out
-shasum -a 256 -c ./*-macos-arm64-SHA256SUMS.sha256
+zstd -t ./*-macos-arm64-update.tar.zst
 ```
 
 便携 ZIP 解压后为：
@@ -779,7 +778,6 @@ DataDirectory=../data
 | `*-portable.7z` / `*-portable.zip` | GitHub Release `v<项目版本>` |
 | `*-setup.exe` / `*-setup.dmg` | 同一个 GitHub Release |
 | `*-update.tar.zst` | GitHub Release + R2 `releases/<文件名>` |
-| `*-SHA256SUMS.sha256` | GitHub Release |
 | `latest.json` | R2 `updates/stable/<平台>/latest.json` |
 
 平台分别为 `windows-x64` 和 `macos-arm64`，各自的清单不会覆盖对方。

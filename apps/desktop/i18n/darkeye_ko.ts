@@ -456,6 +456,58 @@
         <translation>보라</translation>
     </message>
     <message>
+        <source>保存工作区</source>
+        <translation>작업 공간 저장</translation>
+    </message>
+    <message>
+        <source>加载工作区</source>
+        <translation>작업 공간 불러오기</translation>
+    </message>
+    <message>
+        <source>工作区名称</source>
+        <translation>작업 공간 이름</translation>
+    </message>
+    <message>
+        <source>请输入工作区名称</source>
+        <translation>작업 공간 이름을 입력하세요</translation>
+    </message>
+    <message>
+        <source>要覆盖已保存的工作区「%1」吗？</source>
+        <translation>저장된 작업 공간 ‘%1’을 덮어쓸까요?</translation>
+    </message>
+    <message>
+        <source>已保存工作区「%1」</source>
+        <translation>작업 공간 ‘%1’을 저장했습니다</translation>
+    </message>
+    <message>
+        <source>加载工作区失败</source>
+        <translation>작업 공간을 불러오지 못했습니다</translation>
+    </message>
+    <message>
+        <source>搜索已保存的工作区</source>
+        <translation>저장된 작업 공간 검색</translation>
+    </message>
+    <message>
+        <source>还没有保存的工作区</source>
+        <translation>저장된 작업 공간이 없습니다</translation>
+    </message>
+    <message>
+        <source>没有匹配的工作区</source>
+        <translation>일치하는 작업 공간이 없습니다</translation>
+    </message>
+    <message>
+        <source>删除工作区</source>
+        <translation>작업 공간 삭제</translation>
+    </message>
+    <message>
+        <source>要删除已保存的工作区「%1」吗？</source>
+        <translation>저장된 작업 공간 ‘%1’을 삭제할까요?</translation>
+    </message>
+    <message>
+        <source>已删除工作区「%1」</source>
+        <translation>작업 공간 ‘%1’을 삭제했습니다</translation>
+    </message>
+    <message>
         <source>恢复预设工作区布局失败</source>
         <translation>작업 공간 레이아웃을 복원하지 못했습니다</translation>
     </message>
@@ -998,6 +1050,14 @@
     <message>
         <source>关联作品</source>
         <translation>관련 작품</translation>
+    </message>
+    <message>
+        <source>未完整信息</source>
+        <translation>정보가 불완전한 작품</translation>
+    </message>
+    <message>
+        <source>完整度</source>
+        <translation>정보 완성도</translation>
     </message>
     <message>
         <source>番号</source>

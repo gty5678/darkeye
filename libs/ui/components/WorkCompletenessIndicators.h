@@ -35,7 +35,10 @@ private:
 class WorkCompletenessBitsDelegate final : public QStyledItemDelegate
 {
 public:
+    enum class Shape { Square, Diamond };
+
     explicit WorkCompletenessBitsDelegate(QObject *parent = nullptr);
+    WorkCompletenessBitsDelegate(QStringList labels, Shape shape, QObject *parent = nullptr);
 
     void paint(QPainter *painter, const QStyleOptionViewItem &option,
                const QModelIndex &index) const override;
@@ -47,6 +50,10 @@ public:
 
     [[nodiscard]] static QString normalizeBits(const QVariant &value);
     [[nodiscard]] static QString tooltipForBits(const QString &bits);
+
+private:
+    QStringList m_labels;
+    Shape m_shape;
 };
 
 } // namespace darkeye

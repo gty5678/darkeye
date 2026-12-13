@@ -11,19 +11,51 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <utility>
 
 namespace darkeye
 {
 namespace
 {
 
-constexpr int indicatorCount = 15;
 constexpr int cellSize = 10;
 constexpr int cellGap = 1;
 
 const QColor unknownColor(QStringLiteral("#888888"));
 const QColor availableColor(QStringLiteral("#27ae60"));
 const QColor missingColor(QStringLiteral("#c0392b"));
+
+QString normalizedBits(const QVariant &value, qsizetype count)
+{
+    const QString bits = value.toString().trimmed();
+    if (bits.size() == count
+        && std::all_of(bits.cbegin(), bits.cend(), [](QChar bit) { return bit == u'0' || bit == u'1'; }))
+    {
+        return bits;
+    }
+    return QString(count, u'?');
+}
+
+QString bitsTooltip(const QString &bits, const QStringList &labels)
+{
+    const QString normalized = normalizedBits(bits, labels.size());
+    if (normalized.contains(u'?'))
+        return QCoreApplication::translate("Darkeye", "库内完整度\n未检测");
+
+    QStringList missing;
+    for (qsizetype index = 0; index < normalized.size(); ++index)
+        if (normalized.at(index) == u'0')
+            missing.append(labels.at(index));
+
+    if (missing.isEmpty())
+        return QCoreApplication::translate("Darkeye", "库内完整度 %1/%2\n信息完整")
+            .arg(labels.size()).arg(labels.size());
+
+    return QCoreApplication::translate("Darkeye", "库内完整度 %1/%2\n缺：%3")
+        .arg(labels.size() - missing.size())
+        .arg(labels.size())
+        .arg(missing.join(u'、'));
+}
 
 } // namespace
 
@@ -118,7 +150,12 @@ void WorkCompletenessLedStrip::setCompleteness(
 }
 
 WorkCompletenessBitsDelegate::WorkCompletenessBitsDelegate(QObject *parent)
-    : QStyledItemDelegate(parent)
+    : WorkCompletenessBitsDelegate(workCompletenessLabels(), Shape::Square, parent)
+{
+}
+
+WorkCompletenessBitsDelegate::WorkCompletenessBitsDelegate(QStringList labels, Shape shape, QObject *parent)
+    : QStyledItemDelegate(parent), m_labels(std::move(labels)), m_shape(shape)
 {
 }
 
@@ -126,15 +163,17 @@ void WorkCompletenessBitsDelegate::paint(QPainter *painter,
                                          const QStyleOptionViewItem &option,
                                          const QModelIndex &index) const
 {
-    const QString bits = normalizeBits(index.data(Qt::DisplayRole));
+    const QString bits = normalizedBits(index.data(Qt::DisplayRole), m_labels.size());
+    const bool diamond = m_shape == Shape::Diamond;
     painter->save();
-    painter->setRenderHint(QPainter::Antialiasing, false);
+    painter->setClipRect(option.rect, Qt::IntersectClip);
+    painter->setRenderHint(QPainter::Antialiasing, diamond);
     if (option.state.testFlag(QStyle::State_Selected))
     {
         painter->fillRect(option.rect, option.palette.highlight());
     }
 
-    const int width = indicatorCount * cellSize + (indicatorCount - 1) * cellGap;
+    const int width = int(bits.size()) * (cellSize + cellGap) - cellGap;
     const int startX = option.rect.x() + qMax(0, (option.rect.width() - width) / 2);
     const int startY = option.rect.y() + qMax(0, (option.rect.height() - cellSize) / 2);
     for (int bitIndex = 0; bitIndex < bits.size(); ++bitIndex)
@@ -148,8 +187,18 @@ void WorkCompletenessBitsDelegate::paint(QPainter *painter,
         {
             color = missingColor;
         }
-        painter->fillRect(
-            QRect(startX + bitIndex * (cellSize + cellGap), startY, cellSize, cellSize), color);
+        const int x = startX + bitIndex * (cellSize + cellGap);
+        if (diamond)
+        {
+            constexpr int half = cellSize / 2;
+            const QPoint points[] = {{x + half, startY}, {x + cellSize, startY + half},
+                                     {x + half, startY + cellSize}, {x, startY + half}};
+            painter->setPen(Qt::NoPen);
+            painter->setBrush(color);
+            painter->drawConvexPolygon(points, 4);
+        }
+        else
+            painter->fillRect(QRect(x, startY, cellSize, cellSize), color);
     }
     painter->restore();
 }
@@ -157,7 +206,7 @@ void WorkCompletenessBitsDelegate::paint(QPainter *painter,
 QSize WorkCompletenessBitsDelegate::sizeHint(const QStyleOptionViewItem &option,
                                              const QModelIndex &) const
 {
-    const int width = indicatorCount * cellSize + (indicatorCount - 1) * cellGap;
+    const int width = int(m_labels.size()) * (cellSize + cellGap) - cellGap;
     return {width + 6, qMax(option.fontMetrics.height() + 2, cellSize + 4)};
 }
 
@@ -168,7 +217,7 @@ bool WorkCompletenessBitsDelegate::helpEvent(QHelpEvent *event, QAbstractItemVie
     if (event != nullptr && event->type() == QEvent::ToolTip)
     {
         QToolTip::showText(event->globalPos(),
-                           tooltipForBits(normalizeBits(index.data(Qt::DisplayRole))), view);
+                           bitsTooltip(index.data(Qt::DisplayRole).toString(), m_labels), view);
         return true;
     }
     return QStyledItemDelegate::helpEvent(event, view, option, index);
@@ -176,44 +225,12 @@ bool WorkCompletenessBitsDelegate::helpEvent(QHelpEvent *event, QAbstractItemVie
 
 QString WorkCompletenessBitsDelegate::normalizeBits(const QVariant &value)
 {
-    const QString bits = value.toString().trimmed();
-    if (bits.size() == indicatorCount
-        && std::all_of(bits.cbegin(), bits.cend(), [](QChar bit) { return bit == u'0' || bit == u'1'; }))
-    {
-        return bits;
-    }
-    return QString(indicatorCount, u'?');
+    return normalizedBits(value, workCompletenessLabels().size());
 }
 
 QString WorkCompletenessBitsDelegate::tooltipForBits(const QString &bits)
 {
-    const QString normalized = normalizeBits(bits);
-    if (normalized.contains(u'?'))
-    {
-        return QCoreApplication::translate("Darkeye", "库内完整度\n未检测");
-    }
-
-    QStringList missing;
-    int available = 0;
-    for (int index = 0; index < normalized.size(); ++index)
-    {
-        if (normalized.at(index) == u'1')
-        {
-            ++available;
-        }
-        else
-        {
-            missing.append(workCompletenessLabels().at(index));
-        }
-    }
-    if (missing.isEmpty())
-    {
-        return QCoreApplication::translate("Darkeye", "库内完整度 %1/%2\n信息完整").arg(available).arg(indicatorCount);
-    }
-    return QCoreApplication::translate("Darkeye", "库内完整度 %1/%2\n缺：%3")
-        .arg(available)
-        .arg(indicatorCount)
-        .arg(missing.join(u'、'));
+    return bitsTooltip(bits, workCompletenessLabels());
 }
 
 } // namespace darkeye

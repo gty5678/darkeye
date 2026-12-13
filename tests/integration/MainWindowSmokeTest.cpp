@@ -107,6 +107,7 @@
 #include <QRadioButton>
 #include <QImage>
 #include <QImageReader>
+#include <QInputDialog>
 #include <QVector3D>
 #include <QRegularExpression>
 #include <QResource>
@@ -200,6 +201,7 @@ private slots:
     void commandLocksAllActressAvatars();
     void batchCoverUpscaleSavesOldestEligibleWork();
     void restoresBrowsingWorkspacePreset();
+    void savesLoadsAndDeletesNamedWorkspaces();
     void fallsBackWhenWorkspaceRestoreFails_data();
     void fallsBackWhenWorkspaceRestoreFails();
     void sidebarButtonsAndVisibilitySettings();
@@ -1381,7 +1383,7 @@ void MainWindowSmokeTest::dataQualityScansActiveDatabase()
     QCOMPARE(metric(QStringLiteral("作品信息完整度")), QStringLiteral("50.0%"));
     QCOMPARE(metric(QStringLiteral("封面完整度")), QStringLiteral("50.0%"));
     QCOMPARE(metric(QStringLiteral("待确认实体")), QStringLiteral("2"));
-    QCOMPARE(metric(QStringLiteral("多源数据冲突")), QStringLiteral("无法核验"));
+    QCOMPARE(widget.findChildren<QFrame *>(QStringLiteral("DataQualityMetric")).size(), 3);
     QVERIFY(issues->findItems(QStringLiteral("作品发行日期冲突"), Qt::MatchStartsWith).isEmpty());
 
     const auto showIssue = [issues](const QString &title) {
@@ -1389,7 +1391,19 @@ void MainWindowSmokeTest::dataQualityScansActiveDatabase()
         QCOMPARE(matching.size(), 1);
         issues->setCurrentItem(matching.first());
     };
+    showIssue(QStringLiteral("未完整信息"));
+    QCOMPARE(details->rowCount(), 1);
+    QCOMPARE(details->horizontalHeaderItem(0)->text(), QStringLiteral("番号"));
+    QCOMPARE(details->horizontalHeaderItem(1)->text(), QStringLiteral("完整度"));
+    QCOMPARE(details->item(0, 0)->text(), QStringLiteral("MISSING-002"));
+    QCOMPARE(details->item(0, 1)->text(), QStringLiteral("0000000000000"));
+    QSignalSpy workRequested(&widget, &darkeye::DataQualityWidget::workRequested);
+    details->cellActivated(0, 1);
+    QCOMPARE(workRequested.size(), 1);
+    QCOMPARE(workRequested.first().first().toLongLong(), 2);
+
     showIssue(QStringLiteral("发行日期缺失或无效"));
+    QCOMPARE(details->horizontalHeaderItem(1)->text(), QStringLiteral("问题详情"));
     QCOMPARE(details->rowCount(), 1);
     QCOMPARE(details->item(0, 0)->text(), QStringLiteral("MISSING-002"));
     showIssue(QStringLiteral("图片资源缺失"));
@@ -1412,6 +1426,10 @@ void MainWindowSmokeTest::dataQualityScansActiveDatabase()
     widget.invalidate();
     QCOMPARE(metric(QStringLiteral("作品信息完整度")), QStringLiteral("0.0%"));
     QCOMPARE(metric(QStringLiteral("封面完整度")), QStringLiteral("50.0%"));
+    showIssue(QStringLiteral("未完整信息"));
+    QCOMPARE(details->rowCount(), 2);
+    QCOMPARE(details->item(0, 1)->text(), QStringLiteral("1111111011111"));
+    QCOMPARE(details->item(1, 1)->text(), QStringLiteral("0000010000000"));
 
     QVERIFY(sql.exec(QStringLiteral("UPDATE work SET jp_title='Title' WHERE work_id=1")));
     QVERIFY(cover.remove());
@@ -3580,6 +3598,121 @@ void MainWindowSmokeTest::batchCoverUpscaleSavesOldestEligibleWork()
     QTest::qWait(200);
     QCOMPARE(requests, 1);
     QVERIFY(repository.findById(*september)->image2Url.isEmpty());
+}
+
+void MainWindowSmokeTest::savesLoadsAndDeletesNamedWorkspaces()
+{
+    using darkeye::myads::SidebarSide;
+    using darkeye::myads::WorkspaceWidget;
+    using darkeye::WorkspaceSearch;
+
+    WorkspaceDirectories temp;
+    QVERIFY2(temp.initialize(), qPrintable(temp.error));
+    darkeye::ThemeService themes(*qApp);
+    const auto runCommand = [](darkeye::MainWindow &window, const QString &query) {
+        auto *commands = window.findChild<QAction *>(QStringLiteral("workspace_commands"));
+        auto *input = window.findChild<QLineEdit *>(QStringLiteral("workspaceSearchInput"));
+        auto *results = window.findChild<QListWidget *>(QStringLiteral("workspaceSearchResults"));
+        QVERIFY(commands && input && results);
+        commands->trigger();
+        input->setText(query);
+        QCOMPARE(results->count(), 1);
+        QTest::keyClick(input, Qt::Key_Return);
+    };
+
+    {
+        darkeye::MainWindow window(themes, {}, {}, temp.paths);
+        window.show();
+        setActiveTestWindow(window);
+        auto *workspace = window.findChild<WorkspaceWidget *>(QStringLiteral("mainWorkspace"));
+        auto *search = window.findChild<WorkspaceSearch *>();
+        auto *results = window.findChild<QListWidget *>(QStringLiteral("workspaceSearchResults"));
+        QVERIFY(workspace && search && results);
+        runCommand(window, QStringLiteral("加载工作区"));
+        QCOMPARE(results->count(), 1);
+        QCOMPARE(results->item(0)->text(), QStringLiteral("还没有保存的工作区"));
+
+        const auto save = [&](const QString &name) {
+            bool enteredName = false;
+            QTimer nameEntry;
+            nameEntry.setSingleShot(true);
+            connect(&nameEntry, &QTimer::timeout, &window, [&] {
+                if (auto *dialog = qobject_cast<QInputDialog *>(QApplication::activeModalWidget())) {
+                    dialog->setTextValue(name);
+                    enteredName = true;
+                    dialog->accept();
+                }
+            });
+            nameEntry.start(0);
+            runCommand(window, QStringLiteral("保存工作区"));
+            QVERIFY(enteredName);
+        };
+        workspace->setSidebarOpen(SidebarSide::Right, false);
+        save(QStringLiteral("研究 / 收藏"));
+        runCommand(window, QStringLiteral("恢复预设工作区布局 · 纯浏览"));
+        QCOMPARE(workspace->panes().size(), 1);
+        save(QStringLiteral("浏览"));
+        QVERIFY(window.close());
+    }
+
+    darkeye::MainWindow window(themes, {}, {}, temp.paths);
+    window.show();
+    setActiveTestWindow(window);
+    auto *workspace = window.findChild<WorkspaceWidget *>(QStringLiteral("mainWorkspace"));
+    auto *search = window.findChild<WorkspaceSearch *>();
+    auto *input = window.findChild<QLineEdit *>(QStringLiteral("workspaceSearchInput"));
+    auto *results = window.findChild<QListWidget *>(QStringLiteral("workspaceSearchResults"));
+    QVERIFY(workspace && search && input && results);
+    QCOMPARE(workspace->panes().size(), 1);
+    runCommand(window, QStringLiteral("加载工作区"));
+    QVERIFY(search->isVisible());
+    QCOMPARE(results->count(), 2);
+    input->setText(QStringLiteral("收藏"));
+    QCOMPARE(results->count(), 1);
+    QCOMPARE(results->item(0)->text(), QStringLiteral("研究 / 收藏"));
+    QTest::keyClick(input, Qt::Key_Return);
+    QVERIFY(!search->isVisible());
+    QCOMPARE(workspace->panes().size(), 2);
+    QCOMPARE(workspace->activePane()->currentContentId(), QStringLiteral("shelf"));
+    QVERIFY(workspace->isSidebarOpen(SidebarSide::Left));
+    QVERIFY(!workspace->isSidebarOpen(SidebarSide::Right));
+
+    runCommand(window, QStringLiteral("加载工作区"));
+    input->setText(QStringLiteral("浏览"));
+    QTest::keyClick(input, Qt::Key_Return);
+    QCOMPARE(workspace->panes().size(), 1);
+    QVERIFY(workspace->isSidebarOpen(SidebarSide::Right));
+
+    const auto deleteBrowsing = [&](QMessageBox::StandardButton answer) {
+        runCommand(window, QStringLiteral("删除工作区"));
+        QVERIFY(search->isVisible());
+        input->setText(QStringLiteral("浏览"));
+        QCOMPARE(results->count(), 1);
+        QCOMPARE(results->item(0)->text(), QStringLiteral("浏览"));
+        bool confirmed = false;
+        QTimer confirmation;
+        confirmation.setSingleShot(true);
+        connect(&confirmation, &QTimer::timeout, &window, [&] {
+            if (auto *dialog = qobject_cast<QMessageBox *>(QApplication::activeModalWidget())) {
+                confirmed = dialog->text().contains(QStringLiteral("浏览")) &&
+                    dialog->defaultButton() == dialog->button(QMessageBox::No);
+                dialog->button(answer)->click();
+            }
+        });
+        confirmation.start(0);
+        QTest::keyClick(input, Qt::Key_Return);
+        QVERIFY(confirmed);
+    };
+    deleteBrowsing(QMessageBox::No);
+    runCommand(window, QStringLiteral("加载工作区"));
+    QCOMPARE(results->count(), 2);
+
+    deleteBrowsing(QMessageBox::Yes);
+    QCOMPARE(workspace->panes().size(), 1);
+    QCOMPARE(workspace->activePane()->currentContentId(), QStringLiteral("shelf"));
+    runCommand(window, QStringLiteral("加载工作区"));
+    QCOMPARE(results->count(), 1);
+    QCOMPARE(results->item(0)->text(), QStringLiteral("研究 / 收藏"));
 }
 
 void MainWindowSmokeTest::restoresBrowsingWorkspacePreset()

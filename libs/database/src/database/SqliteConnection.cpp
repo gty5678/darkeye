@@ -35,7 +35,7 @@ bool SqliteConnection::open(const QString &databasePath, bool readOnly,
     m_database.setDatabaseName(m_databasePath);
     m_database.setConnectOptions(readOnly
                                      ? QStringLiteral("QSQLITE_OPEN_READONLY;QSQLITE_BUSY_TIMEOUT=5000")
-                                     : QStringLiteral("QSQLITE_BUSY_TIMEOUT=5000"));
+                                     : QStringLiteral("QSQLITE_OPEN_URI;QSQLITE_BUSY_TIMEOUT=5000"));
 
     if (!m_database.open()) {
         if (errorMessage != nullptr) {

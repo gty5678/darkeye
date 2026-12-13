@@ -611,6 +611,8 @@ void MarkdownEditorWidget::showFind(bool replace){
         auto *dialog=new QDialog(this);dialog->setAttribute(Qt::WA_DeleteOnClose);
         dialog->setWindowTitle(replace?QCoreApplication::translate("MdEdit", "查找和替换"):QCoreApplication::translate("MdEdit", "查找"));
         auto *layout=new QFormLayout(dialog);auto *query=new QLineEdit;auto *replacement=replace ? new QLineEdit(dialog) : nullptr;
+        query->setObjectName("findQuery");
+        if(replacement)replacement->setObjectName("findReplacement");
         const auto r=selection();query->setText(markdown().mid(qMin(r.first,r.second),qAbs(r.second-r.first)));
         layout->addRow(QCoreApplication::translate("MdEdit", "查找"),query);if(replace)layout->addRow(QCoreApplication::translate("MdEdit", "替换为"),replacement);
         auto *sensitive=new QCheckBox(QCoreApplication::translate("MdEdit", "区分大小写"));layout->addRow(sensitive);

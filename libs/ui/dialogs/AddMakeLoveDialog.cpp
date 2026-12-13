@@ -1,11 +1,9 @@
 #include "ui/dialogs/AddMakeLoveDialog.h"
 
 #include "database/repositories/PrivateRepository.h"
-#include "darkeye_ui/components/DesignButton.h"
-#include "darkeye_ui/components/DesignInput.h"
+#include "PersonalRecordFields.h"
 #include "darkeye_ui/components/DesignLabel.h"
 #include "darkeye_ui/components/RatingSelector.h"
-#include "darkeye_ui/components/TokenViews.h"
 #include "darkeye_ui/theme/IconProvider.h"
 
 #include <QCoreApplication>
@@ -13,7 +11,6 @@
 #include <QGridLayout>
 #include <QMessageBox>
 #include <QTime>
-#include <QTimeZone>
 
 namespace darkeye
 {
@@ -30,33 +27,15 @@ AddMakeLoveDialog::AddMakeLoveDialog(QSqlDatabase privateDatabase, QWidget *pare
     m_rating = new RatingSelector(this);
     m_rating->setObjectName(QStringLiteral("ratingInput"));
 
-    auto *commentLabel = new DesignLabel(QCoreApplication::translate("Darkeye", "事后评价"), this);
-    m_comment = new DesignTextEdit(this);
-    m_comment->setObjectName(QStringLiteral("commentInput"));
-
-    auto *timeLabel = new DesignLabel(QCoreApplication::translate("Darkeye", "时间"), this);
-    auto *dateTime = new TokenDateTimeEdit(this);
-    m_dateTime = dateTime;
-    m_dateTime->setObjectName(QStringLiteral("dateTimeInput"));
-    m_dateTime->setDisplayFormat(QStringLiteral("yy-MM-dd HH:mm"));
-    m_dateTime->setDateTime(QDateTime::currentDateTime());
-    m_dateTime->setCalendarPopup(true);
-    m_dateTime->setMinimumTime(QTime(0, 0));
-    m_dateTime->setMaximumTime(QTime(23, 59));
-    m_dateTime->setTimeZone(QTimeZone::systemTimeZone());
-
-    auto *commitButton = new DesignButton(QCoreApplication::translate("Darkeye", "提交记录"), this);
-    commitButton->setObjectName(QStringLiteral("commitButton"));
-    connect(commitButton, &QPushButton::clicked, this, &AddMakeLoveDialog::commit);
+    PersonalRecordFields fields(this);
+    m_comment = fields.comment;
+    m_dateTime = fields.dateTime;
+    connect(fields.commit, &QPushButton::clicked, this, &AddMakeLoveDialog::commit);
 
     auto *layout = new QGridLayout(this);
     layout->addWidget(ratingLabel, 0, 0, Qt::AlignRight);
     layout->addWidget(m_rating, 0, 1);
-    layout->addWidget(timeLabel, 1, 0, Qt::AlignRight);
-    layout->addWidget(m_dateTime, 1, 1);
-    layout->addWidget(commentLabel, 2, 0, Qt::AlignRight);
-    layout->addWidget(m_comment, 2, 1);
-    layout->addWidget(commitButton, 3, 1);
+    fields.addTo(layout, 1);
 }
 
 void AddMakeLoveDialog::commit()

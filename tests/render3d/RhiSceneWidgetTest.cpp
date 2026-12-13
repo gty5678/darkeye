@@ -4,6 +4,7 @@
 
 #include <QImage>
 #include <QAction>
+#include <QElapsedTimer>
 #include <QFrame>
 #include <QLabel>
 #include <QSignalSpy>
@@ -157,10 +158,19 @@ private slots:
         if(!screenshot.isEmpty()) QVERIFY(panel->grab().save(screenshot));
         // Updating the statistics UI must not keep an otherwise static scene
         // rendering or count its own repaints as a continuous FPS workload.
-        QTest::qWait(1600);
-        const auto frames=view.statistics().submittedFrames;
-        QTest::qWait(600);
-        QCOMPARE(view.statistics().submittedFrames,frames);
+        // A late native expose can submit one more frame. Require three complete
+        // statistics intervals without a submission within a bounded wait.
+        auto frames=view.statistics().submittedFrames;
+        QElapsedTimer idle;
+        idle.start();
+        QVERIFY(QTest::qWaitFor([&] {
+            const auto current=view.statistics().submittedFrames;
+            if(current!=frames) {
+                frames=current;
+                idle.restart();
+            }
+            return idle.elapsed()>=1600;
+        },5000));
         QVERIFY(values->text().contains(QStringLiteral("FPS（提交）  0.0")));
         auto *close=window.findChild<QToolButton *>(QStringLiteral("RhiStatisticsClose"));
         QVERIFY(close);

@@ -222,7 +222,7 @@ set_tests_properties(darkeye_gpu_simulation_tests PROPERTIES
     TIMEOUT 120 ENVIRONMENT "${native_ui_environment}")
 
 darkeye_add_test_executable(darkeye_cover_maker_tests unit/CoverMakerTest.cpp)
-target_link_libraries(darkeye_cover_maker_tests PRIVATE darkeye::cover_maker Qt6::Test)
+target_link_libraries(darkeye_cover_maker_tests PRIVATE darkeye::cover_maker Qt6::Network Qt6::Test)
 darkeye_register_test(darkeye_cover_maker_tests darkeye_cover_maker_tests -o -,txt)
 set_tests_properties(darkeye_cover_maker_tests PROPERTIES ENVIRONMENT "${offscreen_environment}")
 if(WIN32)
@@ -242,25 +242,8 @@ set_tests_properties(darkeye_ui_smoke_tests PROPERTIES RUN_SERIAL TRUE TIMEOUT 2
     ENVIRONMENT "${native_ui_environment};TEMP=${native_ui_runtime};TMP=${native_ui_runtime}")
 
 # Exercise the real entry point with isolated settings and data.
-qt_add_executable(darkeye_startup_tests
-    integration/ApplicationStartupTest.cpp
-    ../apps/desktop/Application.cpp
-    ../apps/desktop/Application.h)
-target_link_libraries(darkeye_startup_tests PRIVATE
-    darkeye::cover_maker
-    darkeye::desktop_ui
-    darkeye::ui
-    darkeye::bridge
-    darkeye::docking
-    darkeye::dvd_scene
-    darkeye::graph_view
-    darkeye::services
-    darkeye::darkeye_ui
-    darkeye::database
-    darkeye::infra
-    darkeye::resources
-    Qt6::Test
-)
+qt_add_executable(darkeye_startup_tests integration/ApplicationStartupTest.cpp)
+target_link_libraries(darkeye_startup_tests PRIVATE darkeye::desktop_ui Qt6::Test)
 set_target_properties(darkeye_startup_tests PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/startup")
 darkeye_apply_compiler_options(darkeye_startup_tests)

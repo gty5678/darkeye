@@ -1,4 +1,5 @@
 #include "database/repositories/PrivateRepository.h"
+#include "QueryExecution.h"
 
 #include <QSqlError>
 #include <QSqlQuery>
@@ -38,15 +39,7 @@ bool PrivateRepository::addFavoriteWork(qint64 workId, const QString &serialNumb
     query.prepare(QStringLiteral("INSERT INTO favorite_work(work_id, serial_number) VALUES(?, ?)"));
     query.addBindValue(workId);
     query.addBindValue(serialNumber.trimmed());
-    if (!query.exec())
-    {
-        if (errorMessage != nullptr)
-        {
-            *errorMessage = query.lastError().text();
-        }
-        return false;
-    }
-    return true;
+    return querySql::execute(query, errorMessage);
 }
 
 bool PrivateRepository::addFavoriteActress(qint64 actressId, const QString &japaneseName,
@@ -68,15 +61,7 @@ bool PrivateRepository::addFavoriteActress(qint64 actressId, const QString &japa
     query.prepare(QStringLiteral("INSERT INTO favorite_actress(actress_id, jp_name) VALUES(?, ?)"));
     query.addBindValue(actressId);
     query.addBindValue(japaneseName.trimmed());
-    if (!query.exec())
-    {
-        if (errorMessage != nullptr)
-        {
-            *errorMessage = query.lastError().text();
-        }
-        return false;
-    }
-    return true;
+    return querySql::execute(query, errorMessage);
 }
 
 bool PrivateRepository::removeFavoriteWork(qint64 workId, QString *errorMessage)
@@ -113,15 +98,7 @@ bool PrivateRepository::addMasturbationRecord(qint64 workId, const QString &seri
     query.addBindValue(toolName);
     query.addBindValue(rating);
     query.addBindValue(comment);
-    if (!query.exec())
-    {
-        if (errorMessage != nullptr)
-        {
-            *errorMessage = query.lastError().text();
-        }
-        return false;
-    }
-    return true;
+    return querySql::execute(query, errorMessage);
 }
 
 bool PrivateRepository::addLoveMakingRecord(const QString &eventTime, int rating,
@@ -142,15 +119,7 @@ bool PrivateRepository::addLoveMakingRecord(const QString &eventTime, int rating
     query.addBindValue(eventTime);
     query.addBindValue(rating);
     query.addBindValue(comment);
-    if (!query.exec())
-    {
-        if (errorMessage != nullptr)
-        {
-            *errorMessage = query.lastError().text();
-        }
-        return false;
-    }
-    return true;
+    return querySql::execute(query, errorMessage);
 }
 
 bool PrivateRepository::addSexualArousalRecord(const QString &arousalTime,
@@ -162,15 +131,7 @@ bool PrivateRepository::addSexualArousalRecord(const QString &arousalTime,
         "INSERT INTO sexual_arousal(arousal_time, comment) VALUES(?, ?)"));
     query.addBindValue(arousalTime);
     query.addBindValue(comment);
-    if (!query.exec())
-    {
-        if (errorMessage != nullptr)
-        {
-            *errorMessage = query.lastError().text();
-        }
-        return false;
-    }
-    return true;
+    return querySql::execute(query, errorMessage);
 }
 
 QStringList PrivateRepository::masturbationToolSuggestions(QString *errorMessage) const
@@ -310,14 +271,8 @@ bool PrivateRepository::exists(const QString &table, const QString &idColumn, qi
     QSqlQuery query(m_database);
     query.prepare(QStringLiteral("SELECT 1 FROM %1 WHERE %2=? LIMIT 1").arg(table, idColumn));
     query.addBindValue(id);
-    if (!query.exec())
-    {
-        if (errorMessage != nullptr)
-        {
-            *errorMessage = query.lastError().text();
-        }
+    if (!querySql::execute(query, errorMessage))
         return false;
-    }
     return query.next();
 }
 
@@ -327,15 +282,7 @@ bool PrivateRepository::remove(const QString &table, const QString &idColumn, qi
     QSqlQuery query(m_database);
     query.prepare(QStringLiteral("DELETE FROM %1 WHERE %2=?").arg(table, idColumn));
     query.addBindValue(id);
-    if (!query.exec())
-    {
-        if (errorMessage != nullptr)
-        {
-            *errorMessage = query.lastError().text();
-        }
-        return false;
-    }
-    return true;
+    return querySql::execute(query, errorMessage);
 }
 
 } // namespace darkeye

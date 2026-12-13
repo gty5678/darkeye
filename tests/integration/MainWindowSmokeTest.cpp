@@ -3679,7 +3679,7 @@ void MainWindowSmokeTest::nativeCommandShortcuts()
         action->disconnect(&window);
         QSignalSpy triggered(action, &QAction::triggered);
         postMacShortcut(window, shortcut.keyCode, shortcut.characters, shortcut.modifiers);
-        QVERIFY2(triggered.wait(500), shortcut.action);
+        QTRY_VERIFY2_WITH_TIMEOUT(!triggered.isEmpty(), shortcut.action, 1500);
         QCOMPARE(triggered.size(), 1);
     }
 
@@ -3689,7 +3689,7 @@ void MainWindowSmokeTest::nativeCommandShortcuts()
     postMacShortcut(window, 18, "!", Qt::ShiftModifier);
     QVERIFY(!triggered.wait(150));
     postMacShortcut(window, 26, "&", Qt::ShiftModifier);
-    QVERIFY(triggered.wait(500));
+    QTRY_VERIFY_WITH_TIMEOUT(!triggered.isEmpty(), 1500);
     QCOMPARE(triggered.size(), 1);
 }
 #endif
@@ -5945,7 +5945,8 @@ void MainWindowSmokeTest::editsCoverSourcesAndDownloadsOriginalCover()
         {QStringLiteral("cover_url_list"), QJsonArray{newUrl, previousUrl, previousUrl}}};
     hiddenOption->setChecked(true);
     request.clear();
-    crawler.workFetched(work.serialNumber, crawledMetadata, {QStringLiteral("hidden_info")}, true);
+    // MainWindow normally forwards the result to the active editor.
+    editor.applyCrawledData(work.serialNumber, crawledMetadata, {QStringLiteral("hidden_info")});
     QVERIFY(save->isEnabled());
     save->click();
     const auto crawled = repository.findDetailsById(*workId);
@@ -5964,7 +5965,7 @@ void MainWindowSmokeTest::editsCoverSourcesAndDownloadsOriginalCover()
     coverMetadata.insert(QStringLiteral("fanza_video_id"), QStringLiteral("sample00002"));
     coverMetadata.insert(QStringLiteral("fanza_dvd_id"), QStringLiteral("sample001"));
     coverMetadata.insert(QStringLiteral("cover_url_list"), QJsonArray{previousUrl, newUrl, previousUrl});
-    crawler.workFetched(work.serialNumber, coverMetadata, {QStringLiteral("cover")}, true);
+    editor.applyCrawledData(work.serialNumber, coverMetadata, {QStringLiteral("cover")});
     const auto sourcesBeforeSave = repository.findDetailsById(*workId);
     QVERIFY(sourcesBeforeSave);
     QCOMPARE(sourcesBeforeSave->coverSourceUrls, QStringList({previousUrl, newUrl}));

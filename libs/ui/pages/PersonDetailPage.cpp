@@ -112,7 +112,11 @@ void PersonDetailPage::refreshFavorite()
 
 QPixmap PersonDetailPage::grabDetails()
 {
-    return m_details ? OctImage::grabWithAvatars(*m_panel, m_panel->rect()) : QPixmap{};
+    if (!m_details) return {};
+    // A newly opened card can still have its previous layout when capture is requested.
+    m_panel->layout()->activate();
+    m_panel->parentWidget()->layout()->activate();
+    return OctImage::grabWithAvatars(*m_panel, m_panel->rect());
 }
 
 void PersonDetailPage::clearPerson()

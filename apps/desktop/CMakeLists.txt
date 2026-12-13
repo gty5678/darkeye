@@ -1,4 +1,8 @@
 qt_add_library(darkeye_desktop_ui STATIC
+    Application.cpp
+    Application.h
+    ExternalServiceStatus.cpp
+    ExternalServiceStatus.h
     MainWindow.cpp
     MainWindow.h
 )
@@ -32,8 +36,6 @@ endif()
 darkeye_apply_compiler_options(darkeye_desktop_ui)
 
 qt_add_executable(Darkeye WIN32
-    Application.cpp
-    Application.h
     main.cpp
 )
 if(APPLE)
@@ -48,19 +50,7 @@ endif()
 if(WIN32)
     target_sources(Darkeye PRIVATE "${PROJECT_SOURCE_DIR}/resources/logo.rc")
 endif()
-target_link_libraries(Darkeye PRIVATE
-    darkeye::cover_maker
-    darkeye::desktop_ui
-    darkeye::ui
-    darkeye::bridge
-    darkeye::dvd_scene
-    darkeye::graph_view
-    darkeye::services
-    darkeye::darkeye_ui
-    darkeye::database
-    darkeye::infra
-    darkeye::resources
-)
+target_link_libraries(Darkeye PRIVATE darkeye::desktop_ui)
 darkeye_apply_compiler_options(Darkeye)
 darkeye_configure_packaging(Darkeye)
 

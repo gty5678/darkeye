@@ -126,7 +126,7 @@ int main(int argc,char **argv){
         CHECK(!selected.textCursor().selectedText().contains(QString::fromUtf8("上")));
         CHECK(selected.markdown()==markdown);
     }
-    // Dragging back while keeping the mouse held must render withdrawn spans.
+    // Mouse selection preserves hit-test geometry until release. Keyboard selection expands immediately.
     for(bool mouse:{false,true}){
         LiveEditor selected;selected.resize(700,500);selected.show();
         const QString markdown="**upper** line\n\n*middle* line\n\nlower anchor";
@@ -159,18 +159,27 @@ int main(int argc,char **argv){
             }
         };
         dragTo("upper");
-        CHECK(selected.toPlainText().contains("**upper**"));
-        CHECK(selected.toPlainText().contains("*middle*"));
+        CHECK(selected.toPlainText().contains("**upper**")==!mouse);
+        CHECK(selected.toPlainText().contains("*middle*")==!mouse);
         const int anchor=selected.sourceSelection().first;
         dragTo("middle");
         CHECK(!selected.toPlainText().contains("**upper**"));
-        CHECK(selected.toPlainText().contains("*middle*"));
+        CHECK(selected.toPlainText().contains("*middle*")==!mouse);
         CHECK(selected.sourceSelection().first==anchor);
         dragTo("lower");
         CHECK(!selected.toPlainText().contains("**upper**"));
         CHECK(!selected.toPlainText().contains("*middle*"));
         CHECK(selected.textCursor().hasSelection());
         CHECK(selected.sourceSelection().first==anchor);
+        if(mouse){
+            dragTo("middle");
+            const QPointF point=selected.cursorRect(selected.textCursor()).center();
+            QMouseEvent release(QEvent::MouseButtonRelease,point,point,Qt::LeftButton,Qt::NoButton,Qt::NoModifier);
+            QApplication::sendEvent(selected.viewport(),&release);
+            CHECK(!selected.toPlainText().contains("**upper**"));
+            CHECK(selected.toPlainText().contains("*middle*"));
+            CHECK(selected.sourceSelection().first==anchor);
+        }
         CHECK(selected.markdown()==markdown);CHECK(sourceChanges==0);
     }
     // Cross-line source styling must preserve adjacent inline previews until

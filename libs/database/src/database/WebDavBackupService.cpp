@@ -11,6 +11,7 @@
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
+#include <QSaveFile>
 #include <QTemporaryDir>
 #include <QTimer>
 #include <QUrlQuery>
@@ -175,11 +176,13 @@ public:
         const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         if (reply->error() != QNetworkReply::NoError || status != 200)
         { const auto result = failure(errorCode(reply)); reply->deleteLater(); return result; }
-        QDir().mkpath(QFileInfo(localPath).absolutePath());
-        QFile file(localPath);
-        if (!file.open(QIODevice::WriteOnly)) { reply->deleteLater(); return failure(QStringLiteral("无法写入下载文件。")); }
-        file.write(reply->readAll());
+        const auto bytes = reply->readAll();
         reply->deleteLater();
+        if (bytes.isEmpty()) return failure(QStringLiteral("下载的备份为空。"));
+        QSaveFile file(localPath);
+        if (!QDir().mkpath(QFileInfo(localPath).absolutePath()) || !file.open(QIODevice::WriteOnly)
+            || file.write(bytes) != bytes.size() || !file.commit())
+            return failure(QStringLiteral("无法完整写入下载文件：%1").arg(localPath));
         return {.succeeded = true};
     }
 

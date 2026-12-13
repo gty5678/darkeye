@@ -1,10 +1,10 @@
 #include "database/repositories/WorkRepository.h"
+#include "database/repositories/ReferenceRepository.h"
+#include "QueryExecution.h"
 #include "QuerySql.h"
 #include "domain/Person.h"
 
 #include "database/Transaction.h"
-#include "database/repositories/ReferenceRepository.h"
-#include "settings/Settings.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -265,50 +265,6 @@ WorkSearchClause buildSearchClause(const darkeye::WorkSearch &search)
             "WHERE age.work_id=work.work_id AND age.avg_age IS NOT NULL)");
     }
     return clause;
-}
-
-QList<darkeye::NamedIdOption> queryNamedOptions(const QSqlDatabase &database,
-                                                const QString &table,
-                                                const QString &idColumn)
-{
-    QSqlQuery query(database);
-    const QString chineseName = table == QStringLiteral("series")
-        ? QStringLiteral("cn_name") : QStringLiteral("NULL");
-    query.prepare(QStringLiteral(
-        "SELECT %1,COALESCE(NULLIF(%3,''),jp_name,''),COALESCE(%3,''),"
-        "COALESCE(jp_name,''),COALESCE(aliases,'') FROM %2 ORDER BY 2 COLLATE NOCASE")
-                      .arg(idColumn, table, chineseName));
-    QList<darkeye::NamedIdOption> options;
-    if (!query.exec()) return options;
-    while (query.next())
-    {
-        darkeye::NamedIdOption option;
-        option.id = query.value(0).toLongLong();
-        option.name = query.value(1).toString();
-        option.chineseName = query.value(2).toString();
-        option.japaneseName = query.value(3).toString();
-        option.aliases = query.value(4).toString().split(',', Qt::SkipEmptyParts);
-        for (QString &alias : option.aliases) alias = alias.trimmed();
-        options.append(std::move(option));
-    }
-    return options;
-}
-
-QStringList queryStringList(const QSqlDatabase &database, const QString &sql)
-{
-    QSqlQuery query(database);
-    QStringList values;
-    if (!query.exec(sql))
-    {
-        return values;
-    }
-    while (query.next())
-    {
-        const QString value = query.value(0).toString().trimmed();
-        if (!value.isEmpty())
-            values.append(value);
-    }
-    return values;
 }
 
 } // namespace
@@ -755,14 +711,8 @@ bool WorkRepository::existsSerial(const QString &serialNumber, QString *errorMes
     QSqlQuery query(m_database);
     query.prepare(QStringLiteral("SELECT 1 FROM work WHERE UPPER(serial_number)=UPPER(?) LIMIT 1"));
     query.addBindValue(serialNumber.trimmed());
-    if (!query.exec())
-    {
-        if (errorMessage != nullptr)
-        {
-            *errorMessage = query.lastError().text();
-        }
+    if (!querySql::execute(query, errorMessage))
         return false;
-    }
     return query.next();
 }
 
@@ -858,105 +808,6 @@ std::optional<qint64> WorkRepository::findIdBySerial(const QString &serialNumber
         return std::nullopt;
     }
     return query.value(0).toLongLong();
-}
-
-QStringList WorkRepository::serialSuggestions() const
-{
-    return queryStringList(m_database,
-                           QStringLiteral("SELECT serial_number FROM work WHERE is_deleted=0 ORDER "
-                                          "BY serial_number COLLATE NOCASE"));
-}
-
-QStringList WorkRepository::actressSuggestions() const
-{
-    return queryStringList(
-        m_database,
-        QStringLiteral(
-            "SELECT COALESCE(NULLIF(cn,''), NULLIF(jp,''), NULLIF(en,''), kana) FROM actress_name "
-            "UNION SELECT zh_tw FROM actress_name WHERE zh_tw IS NOT NULL "
-            "UNION SELECT ko FROM actress_name WHERE ko IS NOT NULL ORDER BY 1 COLLATE NOCASE"));
-}
-
-QStringList WorkRepository::actorSuggestions() const
-{
-    return queryStringList(
-        m_database,
-        QStringLiteral(
-            "SELECT COALESCE(NULLIF(cn,''), NULLIF(jp,''), NULLIF(en,''), kana) FROM actor_name "
-            "UNION SELECT zh_tw FROM actor_name WHERE zh_tw IS NOT NULL "
-            "UNION SELECT ko FROM actor_name WHERE ko IS NOT NULL ORDER BY 1 COLLATE NOCASE"));
-}
-
-QStringList WorkRepository::directorSuggestions() const
-{
-    return queryStringList(
-        m_database,
-        QStringLiteral(
-            "SELECT DISTINCT director FROM work WHERE director IS NOT NULL AND director<>'' "
-            "ORDER BY director COLLATE NOCASE"));
-}
-
-QStringList WorkRepository::makerSuggestions() const
-{
-    return queryStringList(
-        m_database,
-        QStringLiteral(
-            "SELECT jp_name FROM maker ORDER BY 1 COLLATE NOCASE"));
-}
-
-QStringList WorkRepository::labelSuggestions() const
-{
-    return queryStringList(
-        m_database,
-        QStringLiteral(
-            "SELECT jp_name FROM label ORDER BY 1 COLLATE NOCASE"));
-}
-
-QStringList WorkRepository::seriesSuggestions() const
-{
-    return queryStringList(
-        m_database,
-        QStringLiteral(
-            "SELECT COALESCE(NULLIF(cn_name,''), jp_name) FROM series ORDER BY 1 COLLATE NOCASE"));
-}
-
-QList<NamedIdOption> WorkRepository::makerOptions() const
-{
-    return queryNamedOptions(m_database, QStringLiteral("maker"), QStringLiteral("maker_id"));
-}
-
-QList<NamedIdOption> WorkRepository::labelOptions() const
-{
-    return queryNamedOptions(m_database, QStringLiteral("label"), QStringLiteral("label_id"));
-}
-
-QList<NamedIdOption> WorkRepository::seriesOptions() const
-{
-    return queryNamedOptions(m_database, QStringLiteral("series"), QStringLiteral("series_id"));
-}
-
-QList<TagOption> WorkRepository::tagOptions() const
-{
-    const QString language = settings::activeInterfaceLocale();
-    const auto records = ReferenceRepository(m_database).listTags(nullptr, language);
-    QList<TagOption> options;
-    options.reserve(records.size());
-    for (const auto &record : records)
-    {
-        const QString displayName = record.displayName(language);
-        auto aliases = record.aliases;
-        if (displayName != record.name)
-        {
-            aliases.removeAll(displayName);
-            aliases.append(record.name);
-        }
-        options.append({record.id, displayName,
-                        record.typeName.isEmpty()
-                            ? QCoreApplication::translate("Darkeye", "未分类") : record.typeName,
-                        record.color, record.detail, aliases,
-                        record.typeId});
-    }
-    return options;
 }
 
 std::optional<qint64> WorkRepository::insertSerial(const QString &serialNumber,
@@ -1096,14 +947,8 @@ bool WorkRepository::setDeleted(qint64 workId, bool deleted, QString *errorMessa
     query.prepare(QStringLiteral("UPDATE work SET is_deleted=? WHERE work_id=?"));
     query.addBindValue(deleted ? 1 : 0);
     query.addBindValue(workId);
-    if (!query.exec())
-    {
-        if (errorMessage != nullptr)
-        {
-            *errorMessage = query.lastError().text();
-        }
+    if (!querySql::execute(query, errorMessage))
         return false;
-    }
     if (query.numRowsAffected() != 1)
     {
         if (errorMessage != nullptr)
@@ -1327,12 +1172,8 @@ bool WorkRepository::updateCrawledCover(qint64 workId, const QString &serial,
     query.addBindValue(filename);
     query.addBindValue(workId);
     query.addBindValue(serial.trimmed());
-    if (!query.exec())
-    {
-        if (errorMessage)
-            *errorMessage = query.lastError().text();
+    if (!querySql::execute(query, errorMessage))
         return false;
-    }
     if (query.numRowsAffected() == 1)
         return true;
     if (errorMessage)
@@ -1350,12 +1191,8 @@ bool WorkRepository::updateCustomCover(const Work &expected, const QString &path
     query.addBindValue(expected.id);
     query.addBindValue(expected.imageUrl.isNull() ? QStringLiteral("") : expected.imageUrl);
     query.addBindValue(expected.image2Url.isNull() ? QStringLiteral("") : expected.image2Url);
-    if (!query.exec())
-    {
-        if (errorMessage != nullptr)
-            *errorMessage = query.lastError().text();
+    if (!querySql::execute(query, errorMessage))
         return false;
-    }
     if (query.numRowsAffected() == 1)
         return true;
     if (errorMessage != nullptr)
@@ -1565,14 +1402,8 @@ bool WorkRepository::updateWorkFields(const Work &work, QString *errorMessage)
     query.addBindValue(work.dugaId);
     query.addBindValue(work.mgsId);
     query.addBindValue(work.id);
-    if (!query.exec())
-    {
-        if (errorMessage != nullptr)
-        {
-            *errorMessage = query.lastError().text();
-        }
+    if (!querySql::execute(query, errorMessage))
         return false;
-    }
     if (query.numRowsAffected() != 1)
     {
         if (errorMessage != nullptr)

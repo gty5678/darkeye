@@ -45,15 +45,12 @@
 #include <QDirIterator>
 #include <QDialog>
 #include <QDialogButtonBox>
-#include <QFile>
+#include <QFileInfo>
 #include <QFileDialog>
 #include <QFormLayout>
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QIcon>
-#include <QJsonDocument>
-#include <QJsonArray>
-#include <QJsonObject>
 #include <QInputDialog>
 #include <QKeySequence>
 #include <QLabel>
@@ -69,7 +66,6 @@
 #include <QPlainTextEdit>
 #include <QRegularExpression>
 #include <QRegion>
-#include <QSaveFile>
 #include <QScreen>
 #include <QScrollArea>
 #include <QShortcut>
@@ -1108,79 +1104,6 @@ void VideoSettingsPage::synchronizeVideoUrls()
                        "番号在库中无匹配 %3 个；已更新/清理 %4 条作品的 video_url。")
             .arg(result.scannedFiles).arg(result.filesWithoutSerial.size())
             .arg(result.unmatchedSerials).arg(result.updatedWorks));
-}
-
-ShortcutSettingsPage::ShortcutSettingsPage(const QString &shortcutsFile, const QActionGroup &actions,
-                                           QWidget *parent)
-    : LazyWidget(parent), m_shortcutsFile(shortcutsFile), m_actions(actions)
-{
-}
-
-void ShortcutSettingsPage::lazyLoad()
-{
-    QFile file(m_shortcutsFile);
-    if (file.open(QIODevice::ReadOnly))
-    {
-        QJsonParseError error;
-        const QJsonDocument document = QJsonDocument::fromJson(file.readAll(), &error);
-        if (error.error == QJsonParseError::NoError && document.isObject())
-        {
-            m_userShortcuts = document.object();
-        }
-    }
-
-    auto *layout = new QVBoxLayout(this);
-    for (auto *action : m_actions.actions())
-    {
-        auto *row = new QWidget(this);
-        row->setProperty("designScrollMenuContent", true);
-        row->setObjectName(QStringLiteral("ShortcutSettingRow_%1").arg(action->objectName()));
-        auto *rowLayout = new QHBoxLayout(row);
-        auto *label = new DesignLabel(action->text(), row);
-        label->setMinimumWidth(154);
-        auto *editor = new TokenKeySequenceEdit(row);
-        editor->setFixedWidth(150);
-        editor->setKeySequence(action->shortcut());
-        auto *reset = new DesignButton(QCoreApplication::translate("Darkeye", "恢复"), row);
-        rowLayout->addWidget(label);
-        rowLayout->addStretch();
-        rowLayout->addWidget(editor);
-        rowLayout->addWidget(reset);
-        layout->addWidget(row);
-        connect(editor, &QKeySequenceEdit::editingFinished, this,
-                [this, action, editor] {
-                    const auto shortcut = editor->keySequence();
-                    if (shortcut == action->shortcut()) return;
-                    if (saveShortcut(action->objectName(), shortcut.toString(QKeySequence::PortableText)))
-                        action->setShortcut(shortcut);
-                    else
-                        editor->setKeySequence(action->shortcut());
-                });
-        connect(reset, &QPushButton::clicked, this,
-                [this, action, editor] {
-                    if (saveShortcut(action->objectName(), QJsonValue::Undefined)) {
-                        action->setShortcut(action->data().value<QKeySequence>());
-                        editor->setKeySequence(action->shortcut());
-                    }
-                });
-    }
-    layout->addStretch();
-    layout->addWidget(
-        new DesignLabel(QCoreApplication::translate("Darkeye", "<small>配置保存位置：%1</small>").arg(m_shortcutsFile.toHtmlEscaped()), this));
-}
-
-bool ShortcutSettingsPage::saveShortcut(const QString &actionId, const QJsonValue &value)
-{
-    auto shortcuts = m_userShortcuts;
-    shortcuts.insert(actionId, value);
-    const auto contents = QJsonDocument(shortcuts).toJson(QJsonDocument::Indented);
-    QSaveFile file(m_shortcutsFile);
-    if (!file.open(QIODevice::WriteOnly) || file.write(contents) != contents.size() || !file.commit()) {
-        QMessageBox::warning(this, QCoreApplication::translate("Darkeye", "快捷键保存失败"), file.errorString());
-        return false;
-    }
-    m_userShortcuts = std::move(shortcuts);
-    return true;
 }
 
 CommonSettingsPage::CommonSettingsPage(ThemeService &themeService,
@@ -2306,8 +2229,19 @@ void DatabaseSettingsPage::restoreWebDavBackup()
     bool accepted = false;
     const QString remotePath = QInputDialog::getItem(operationDialogParent(this), QCoreApplication::translate("Darkeye", "选择云端备份"), QCoreApplication::translate("Darkeye", "请选择要恢复的备份："), files, 0, false, &accepted);
     if (!accepted || remotePath.isEmpty()) return;
-    if (QMessageBox::warning(operationDialogParent(this), QCoreApplication::translate("Darkeye", "确认恢复"), QCoreApplication::translate("Darkeye", "是否从云端下载并覆盖现有公共数据库？操作不可撤销！"), QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) return;
-    const auto result = WebDavBackupService::restoreDatabaseBackup(m_publicDatabase, remotePath, QDir(m_paths.dataDirectory()).filePath(QStringLiteral("temp/webdav_restore")), settings);
+    const QString name = QFileInfo(remotePath).fileName();
+    const QStringList scopes{QCoreApplication::translate("Darkeye", "公共数据库"),
+                             QCoreApplication::translate("Darkeye", "私有数据库")};
+    const QString scope = QInputDialog::getItem(operationDialogParent(this),
+        QCoreApplication::translate("Darkeye", "选择恢复目标"), name, scopes,
+        name.startsWith(QStringLiteral("darkeye-private-")) ? 1 : 0, false, &accepted);
+    if (!accepted || scope.isEmpty()) return;
+    if (QMessageBox::warning(operationDialogParent(this), QCoreApplication::translate("Darkeye", "确认恢复"),
+            QCoreApplication::translate("Darkeye", "是否使用 %1 覆盖现有%2？操作不可撤销！").arg(name, scope),
+            QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) return;
+    const auto result = WebDavBackupService::restoreDatabaseBackup(
+        scope == scopes.last() ? m_privateDatabase : m_publicDatabase, remotePath,
+        QDir(m_paths.dataDirectory()).filePath(QStringLiteral("temp/webdav_restore")), settings);
     if (result.succeeded) QMessageBox::information(operationDialogParent(this), QCoreApplication::translate("Darkeye", "恢复成功"), result.message);
     else QMessageBox::critical(operationDialogParent(this), QCoreApplication::translate("Darkeye", "恢复失败"), result.message);
 }

@@ -11,7 +11,9 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSet>
+#include <QTemporaryDir>
 #include <QTemporaryFile>
+#include <QUrl>
 #include <QSqlError>
 #include <QSqlQuery>
 #include <QtCore/private/qzipwriter_p.h>
@@ -70,7 +72,7 @@ QStringList userTables(QSqlDatabase database, const QString &schema = {})
     const QString prefix = schema.isEmpty() ? QString() : schema + QLatin1Char('.');
     QSqlQuery query(database);
     if (!query.exec(QStringLiteral("SELECT name FROM %1sqlite_master WHERE type='table' "
-                                   "AND name NOT LIKE 'sqlite_'").arg(prefix)))
+                                   "AND (name NOT GLOB 'sqlite_*' OR name='sqlite_sequence')").arg(prefix)))
         return {};
     QStringList tables;
     while (query.next()) tables.append(query.value(0).toString());
@@ -143,7 +145,13 @@ DatabaseMaintenanceResult DatabaseMaintenanceService::restoreBackup(QSqlDatabase
     }
     QSqlQuery attach(database);
     attach.prepare(QStringLiteral("ATTACH DATABASE ? AS restore_source"));
-    attach.addBindValue(backupPath);
+    if (database.connectOptions().split(u';').contains(QStringLiteral("QSQLITE_OPEN_URI"))) {
+        auto url = QUrl::fromLocalFile(QFileInfo(backupPath).absoluteFilePath());
+        url.setQuery(QStringLiteral("mode=ro"));
+        attach.addBindValue(url.toString(QUrl::FullyEncoded));
+    } else {
+        attach.addBindValue(backupPath);
+    }
     if (!attach.exec())
     {
         const QString error = attach.lastError().text();
@@ -164,6 +172,15 @@ DatabaseMaintenanceResult DatabaseMaintenanceService::restoreBackup(QSqlDatabase
     const QStringList tables = userTables(database, QStringLiteral("restore_source"));
     if (tables.isEmpty())
         return fail(QStringLiteral("备份中没有可恢复的数据表。"));
+    const auto targets = userTables(database, QStringLiteral("main"));
+    for (const auto &marker : {QStringLiteral("work"), QStringLiteral("favorite_work")}) {
+        if (targets.contains(marker) && !tables.contains(marker))
+            return fail(QStringLiteral("备份类型与目标数据库不匹配，缺少表：%1").arg(marker));
+    }
+    for (const auto &table : tables) {
+        if (!targets.contains(table))
+            return fail(QStringLiteral("当前数据库缺少备份中的表：%1").arg(table));
+    }
     bool seedTagTypeTranslations = false;
     bool restoreLegacyCoverUrls = false;
     bool restoreLegacyFanart = false;
@@ -171,7 +188,6 @@ DatabaseMaintenanceResult DatabaseMaintenanceService::restoreBackup(QSqlDatabase
     for (const QString &table : tables)
     {
         const QString identifier = quotedIdentifier(table);
-        QString insert = QStringLiteral("INSERT INTO %1 SELECT * FROM restore_source.%1").arg(identifier);
         QStringList addedColumns;
         if (table == QStringLiteral("actor_name") || table == QStringLiteral("actress_name"))
             addedColumns = {QStringLiteral("zh_tw"), QStringLiteral("ko")};
@@ -194,57 +210,56 @@ DatabaseMaintenanceResult DatabaseMaintenanceService::restoreBackup(QSqlDatabase
         const bool isCoverSource = table == QStringLiteral("work_cover_source");
         if (isCoverSource)
             addedColumns = {QStringLiteral("position")};
-        if (!addedColumns.isEmpty() || hasSingleName || isCoverSource) {
-            auto expected = tableColumns(database, QStringLiteral("main"), table);
-            auto source = tableColumns(database, QStringLiteral("restore_source"), table);
-            if (table == QStringLiteral("work")) {
-                if (!expected.contains(QStringLiteral("fcover_url")))
-                    restoreLegacyCoverUrls = source.removeAll(QStringLiteral("fcover_url")) > 0;
-                if (hasFanartTable && !expected.contains(QStringLiteral("fanart")))
-                    restoreLegacyFanart = source.removeAll(QStringLiteral("fanart")) > 0;
-            }
-            if (table == QStringLiteral("tag") && !expected.contains(QStringLiteral("group_id")))
-                source.removeAll(QStringLiteral("group_id"));
-            if (isCoverSource && !expected.contains(QStringLiteral("source")))
-                source.removeAll(QStringLiteral("source"));
-            const bool hasLegacyChineseName = hasSingleName && !expected.contains(QStringLiteral("cn_name"))
-                && source.removeAll(QStringLiteral("cn_name")) > 0;
-            if (table == QStringLiteral("tag_type"))
-                seedTagTypeTranslations = expected.contains(QStringLiteral("name_ja"))
-                    && expected.contains(QStringLiteral("name_zh_tw"))
-                    && expected.contains(QStringLiteral("name_ko"))
-                    && !source.contains(QStringLiteral("name_ja"))
-                    && !source.contains(QStringLiteral("name_zh_tw"))
-                    && !source.contains(QStringLiteral("name_ko"));
-            for (const QString &column : addedColumns)
-                if (!source.contains(column)) expected.removeAll(column);
-            if (expected.isEmpty() || QSet<QString>(expected.cbegin(), expected.cend())
-                != QSet<QString>(source.cbegin(), source.cend()))
-                return fail(QStringLiteral("备份的字段与当前数据库不兼容：%1").arg(table));
-            QStringList values;
-            for (QString &column : expected) {
-                const bool useLegacyName = hasLegacyChineseName && column == QStringLiteral("jp_name");
-                column = quotedIdentifier(column);
-                values.append(useLegacyName
-                    ? QStringLiteral("CASE WHEN NULLIF(TRIM(jp_name, char(9, 10, 11, 12, 13, 32, 12288)), '') "
-                                     "IS NULL THEN cn_name ELSE jp_name END")
-                    : column);
-            }
-            insert = QStringLiteral("INSERT INTO %1(%2) SELECT %3 FROM restore_source.%1")
-                .arg(identifier, expected.join(u','), values.join(u','));
+        // Match by column name even when backup and destination column order differs.
+        auto expected = tableColumns(database, QStringLiteral("main"), table);
+        auto source = tableColumns(database, QStringLiteral("restore_source"), table);
+        if (table == QStringLiteral("work")) {
+            if (!expected.contains(QStringLiteral("fcover_url")))
+                restoreLegacyCoverUrls = source.removeAll(QStringLiteral("fcover_url")) > 0;
+            if (hasFanartTable && !expected.contains(QStringLiteral("fanart")))
+                restoreLegacyFanart = source.removeAll(QStringLiteral("fanart")) > 0;
         }
+        if (table == QStringLiteral("tag") && !expected.contains(QStringLiteral("group_id")))
+            source.removeAll(QStringLiteral("group_id"));
+        if (isCoverSource && !expected.contains(QStringLiteral("source")))
+            source.removeAll(QStringLiteral("source"));
+        const bool hasLegacyChineseName = hasSingleName && !expected.contains(QStringLiteral("cn_name"))
+            && source.removeAll(QStringLiteral("cn_name")) > 0;
+        if (table == QStringLiteral("tag_type"))
+            seedTagTypeTranslations = expected.contains(QStringLiteral("name_ja"))
+                && expected.contains(QStringLiteral("name_zh_tw"))
+                && expected.contains(QStringLiteral("name_ko"))
+                && !source.contains(QStringLiteral("name_ja"))
+                && !source.contains(QStringLiteral("name_zh_tw"))
+                && !source.contains(QStringLiteral("name_ko"));
+        for (const QString &column : addedColumns)
+            if (!source.contains(column)) expected.removeAll(column);
+        if (expected.isEmpty() || QSet<QString>(expected.cbegin(), expected.cend())
+            != QSet<QString>(source.cbegin(), source.cend()))
+            return fail(QStringLiteral("备份的字段与当前数据库不兼容：%1").arg(table));
+        QStringList values;
+        for (QString &column : expected) {
+            const bool useLegacyName = hasLegacyChineseName && column == QStringLiteral("jp_name");
+            column = quotedIdentifier(column);
+            values.append(useLegacyName
+                ? QStringLiteral("CASE WHEN NULLIF(TRIM(jp_name, char(9, 10, 11, 12, 13, 32, 12288)), '') "
+                                 "IS NULL THEN cn_name ELSE jp_name END")
+                : column);
+        }
+        const auto insert = QStringLiteral("INSERT INTO main.%1(%2) SELECT %3 FROM restore_source.%1")
+            .arg(identifier, expected.join(u','), values.join(u','));
         QSqlQuery query(database);
-        if (!query.exec(QStringLiteral("DELETE FROM %1").arg(identifier)) || !query.exec(insert))
+        if (!query.exec(QStringLiteral("DELETE FROM main.%1").arg(identifier)) || !query.exec(insert))
             return fail(QStringLiteral("恢复失败：%1").arg(query.lastError().text()));
     }
     if (tables.contains(QStringLiteral("work"))
         && database.tables(QSql::Tables).contains(QStringLiteral("work_cover_source"))) {
         QSqlQuery covers(database);
         if (!tables.contains(QStringLiteral("work_cover_source"))
-            && !covers.exec(QStringLiteral("DELETE FROM work_cover_source")))
+            && !covers.exec(QStringLiteral("DELETE FROM main.work_cover_source")))
             return fail(QStringLiteral("恢复封面来源失败：%1").arg(covers.lastError().text()));
         if (restoreLegacyCoverUrls && !covers.exec(QStringLiteral(
-                "INSERT INTO work_cover_source(work_id, url) "
+                "INSERT INTO main.work_cover_source(work_id, url) "
                 "SELECT work_id, fcover_url FROM restore_source.work WHERE trim(fcover_url) <> '' "
                 "ON CONFLICT(work_id, url) DO NOTHING")))
             return fail(QStringLiteral("恢复封面来源失败：%1").arg(covers.lastError().text()));
@@ -252,7 +267,7 @@ DatabaseMaintenanceResult DatabaseMaintenanceService::restoreBackup(QSqlDatabase
     if (hasFanartTable && tables.contains(QStringLiteral("work"))
         && !tables.contains(QStringLiteral("work_fanart"))) {
         QSqlQuery fanart(database);
-        if (!fanart.exec(QStringLiteral("DELETE FROM work_fanart")))
+        if (!fanart.exec(QStringLiteral("DELETE FROM main.work_fanart")))
             return fail(QStringLiteral("恢复剧照失败：%1").arg(fanart.lastError().text()));
         if (restoreLegacyFanart) {
             QString error;
@@ -437,17 +452,88 @@ DatabaseMaintenanceResult DatabaseMaintenanceService::restorePublicSnapshot(
         ? metadata.value(QStringLiteral("db")).toObject().value(QStringLiteral("file")).toString()
         : metadata.value(QStringLiteral("database")).toString();
     if (databaseName.isEmpty()) return failure(QStringLiteral("快照元数据缺少 db.file 信息。"));
-    const auto restored = restoreBackup(database, snapshotDirectory.filePath(databaseName));
-    if (!restored.succeeded) return restored;
+    const QFileInfo backup(snapshotDirectory.filePath(databaseName));
+    const auto expectedSize = metadata.value("db").toObject().value("size").toInteger();
+    if (backup.fileName() != databaseName || !backup.isFile() || backup.isSymLink()
+        || (expectedSize > 0 && backup.size() != expectedSize))
+        return failure(QStringLiteral("快照数据库缺失或大小不符。"));
+
     const QList<QPair<QString, QString>> resources = {
         {QStringLiteral("workcovers"), workCoversDirectory}, {QStringLiteral("fanart"), fanartDirectory},
         {QStringLiteral("actressimages"), actressImagesDirectory}, {QStringLiteral("actorimages"), actorImagesDirectory},
     };
-    for (const auto &[name, destination] : resources)
-    {
-        QString errorMessage;
-        if (!copyTree(snapshotDirectory.filePath(name), destination, &errorMessage)) return failure(errorMessage);
+    // Stage every replacement first. Keep unrelated local images untouched.
+    QTemporaryDir staging;
+    if (!staging.isValid()) return failure(staging.errorString());
+    struct Replacement {
+        QString staged;
+        QString target;
+        QString original;
+        bool saved = false;
+        bool installed = false;
+    };
+    QList<Replacement> files;
+    for (const auto &[name, destination] : resources) {
+        const QDir source(snapshotDirectory.filePath(name));
+        qint64 count = 0;
+        qint64 size = 0;
+        if (QFileInfo(source.path()).isSymLink())
+            return failure(QStringLiteral("快照资源目录无效：%1").arg(name));
+        QDirIterator it(source.path(), QDir::Files | QDir::Hidden, QDirIterator::Subdirectories);
+        while (it.hasNext()) {
+            const auto path = it.next();
+            const auto relative = source.relativeFilePath(path);
+            const auto target = QDir(destination).absoluteFilePath(relative);
+            const QFileInfo info(target);
+            if (destination.isEmpty() || it.fileInfo().isSymLink() || info.isSymLink()
+                || (info.exists() && !info.isFile()) || !QDir().mkpath(info.absolutePath()))
+                return failure(QStringLiteral("无法恢复图片：%1").arg(target));
+            const auto root = QFileInfo(destination).canonicalFilePath();
+            const auto parent = QFileInfo(info.absolutePath()).canonicalFilePath();
+            if (root.isEmpty() || parent != QDir::cleanPath(QDir(root).filePath(QFileInfo(relative).path())))
+                return failure(QStringLiteral("无法恢复图片：%1").arg(target));
+            const auto staged = staging.filePath(QString::number(files.size()));
+            if (!QFile::copy(path, staged))
+                return failure(QStringLiteral("无法暂存图片：%1").arg(path));
+            files.append(Replacement{staged, target, staged + ".old"});
+            ++count;
+            size += QFileInfo(staged).size();
+        }
+        for (const auto &entry : metadata.value("resources").toArray()) {
+            if (entry.isString() && entry.toString() == name && !source.exists())
+                return failure(QStringLiteral("快照图片目录缺失：%1").arg(name));
+            const auto resource = entry.toObject();
+            if (resource.value("name").toString() != name) continue;
+            if (resource.value("file_count").toInteger(-1) != count
+                || resource.value("total_size").toInteger(-1) != size)
+                return failure(QStringLiteral("快照图片数量或大小不符：%1").arg(name));
+        }
     }
+
+    const auto rollback = [&](QString message) {
+        bool ok = true;
+        for (auto it = files.rbegin(); it != files.rend(); ++it) {
+            if (it->installed && !QFile::remove(it->target)) ok = false;
+            if (it->saved && !QFile::rename(it->original, it->target)) ok = false;
+        }
+        if (!ok) {
+            staging.setAutoRemove(false);
+            message += QStringLiteral("；图片回滚不完整，请保留临时目录：%1").arg(staging.path());
+        }
+        return failure(message);
+    };
+    for (auto &file : files) {
+        if (QFileInfo::exists(file.target)) {
+            if (!QFile::rename(file.target, file.original))
+                return rollback(QStringLiteral("无法备份图片：%1").arg(file.target));
+            file.saved = true;
+        }
+        if (!QFile::rename(file.staged, file.target))
+            return rollback(QStringLiteral("无法写入图片：%1").arg(file.target));
+        file.installed = true;
+    }
+    const auto restored = restoreBackup(database, backup.absoluteFilePath());
+    if (!restored.succeeded) return rollback(restored.message);
     return {.succeeded = true, .message = QStringLiteral("公共库及图片快照恢复完成。")};
 }
 

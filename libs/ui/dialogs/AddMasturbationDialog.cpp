@@ -3,11 +3,9 @@
 #include "database/repositories/PrivateRepository.h"
 #include "database/repositories/WorkRepository.h"
 #include "darkeye_ui/components/CompleterLineEdit.h"
-#include "darkeye_ui/components/DesignButton.h"
-#include "darkeye_ui/components/DesignInput.h"
+#include "PersonalRecordFields.h"
 #include "darkeye_ui/components/DesignLabel.h"
 #include "darkeye_ui/components/RatingSelector.h"
-#include "darkeye_ui/components/TokenViews.h"
 #include "darkeye_ui/theme/IconProvider.h"
 
 #include <QCoreApplication>
@@ -15,7 +13,6 @@
 #include <QGridLayout>
 #include <QMessageBox>
 #include <QTime>
-#include <QTimeZone>
 
 namespace darkeye
 {
@@ -50,24 +47,10 @@ AddMasturbationDialog::AddMasturbationDialog(QSqlDatabase publicDatabase,
     m_tool->setObjectName(QStringLiteral("toolInput"));
     m_tool->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
 
-    auto *commentLabel = new DesignLabel(QCoreApplication::translate("Darkeye", "事后评价"), this);
-    m_comment = new DesignTextEdit(this);
-    m_comment->setObjectName(QStringLiteral("commentInput"));
-
-    auto *timeLabel = new DesignLabel(QCoreApplication::translate("Darkeye", "时间"), this);
-    auto *dateTime = new TokenDateTimeEdit(this);
-    m_dateTime = dateTime;
-    m_dateTime->setObjectName(QStringLiteral("dateTimeInput"));
-    m_dateTime->setDisplayFormat(QStringLiteral("yy-MM-dd HH:mm"));
-    m_dateTime->setDateTime(QDateTime::currentDateTime());
-    m_dateTime->setCalendarPopup(true);
-    m_dateTime->setMinimumTime(QTime(0, 0));
-    m_dateTime->setMaximumTime(QTime(23, 59));
-    m_dateTime->setTimeZone(QTimeZone::systemTimeZone());
-
-    auto *commitButton = new DesignButton(QCoreApplication::translate("Darkeye", "提交记录"), this);
-    commitButton->setObjectName(QStringLiteral("commitButton"));
-    connect(commitButton, &QPushButton::clicked, this, &AddMasturbationDialog::commit);
+    PersonalRecordFields fields(this);
+    m_comment = fields.comment;
+    m_dateTime = fields.dateTime;
+    connect(fields.commit, &QPushButton::clicked, this, &AddMasturbationDialog::commit);
 
     auto *layout = new QGridLayout(this);
     layout->addWidget(serialLabel, 0, 0, Qt::AlignRight);
@@ -76,11 +59,7 @@ AddMasturbationDialog::AddMasturbationDialog(QSqlDatabase publicDatabase,
     layout->addWidget(m_rating, 1, 1);
     layout->addWidget(toolLabel, 2, 0, Qt::AlignRight);
     layout->addWidget(m_tool, 2, 1);
-    layout->addWidget(timeLabel, 3, 0, Qt::AlignRight);
-    layout->addWidget(m_dateTime, 3, 1);
-    layout->addWidget(commentLabel, 4, 0, Qt::AlignRight);
-    layout->addWidget(m_comment, 4, 1);
-    layout->addWidget(commitButton, 5, 1);
+    fields.addTo(layout, 3);
 }
 
 void AddMasturbationDialog::commit()

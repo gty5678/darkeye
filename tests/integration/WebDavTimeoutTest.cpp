@@ -1,10 +1,13 @@
 #include "QtTestEntry.h"
 
+#include "database/DatabaseMaintenanceService.h"
+#include "database/SqliteConnection.h"
 #include "database/WebDavBackupService.h"
 #include "database/WebDavCredentialStore.h"
 
 #include <QElapsedTimer>
 #include <QFile>
+#include <QSqlQuery>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTemporaryDir>
@@ -22,6 +25,7 @@ private slots:
     void stalledRequest_data();
     void stalledRequest();
     void progressingResponse();
+    void restoreDownload();
 
 private:
     QString m_profile;
@@ -116,6 +120,63 @@ void WebDavTimeoutTest::stalledRequest()
     QVERIFY(verbs.contains(verb));
     if (verb == "GET") QVERIFY(!QFile::exists(temporary.filePath(QStringLiteral("remote.db"))));
     if (verb == "PROPFIND") QCOMPARE(verbs.size(), 1);
+}
+
+void WebDavTimeoutTest::restoreDownload()
+{
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    darkeye::SqliteConnection live;
+    QVERIFY(live.open(root.filePath("live.db")));
+    QSqlQuery query(live.database());
+    QVERIFY(query.exec("CREATE TABLE favorite_work(id INTEGER)"));
+    QVERIFY(query.exec("INSERT INTO favorite_work VALUES(1)"));
+    const auto backup = darkeye::DatabaseMaintenanceService::createBackup(
+        live.database(), root.path(), "darkeye-private");
+    QVERIFY(backup.succeeded);
+    QVERIFY(query.exec("UPDATE favorite_work SET id=2"));
+    QFile input(backup.outputPath);
+    QVERIFY(input.open(QIODevice::ReadOnly));
+    QByteArray body;
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    connect(&server, &QTcpServer::newConnection, this, [&] {
+        auto *socket = server.nextPendingConnection();
+        connect(socket, &QTcpSocket::readyRead, socket, [socket, &body] {
+            if (!socket->peek(socket->bytesAvailable()).contains("\r\n\r\n")) return;
+            socket->readAll();
+            socket->write("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: " +
+                          QByteArray::number(body.size()) + "\r\n\r\n" + body);
+            socket->disconnectFromHost();
+        });
+    });
+    darkeye::CrawlerSettings::WebDav settings;
+    settings.enabled = true;
+    settings.profileName = m_profile;
+    settings.baseUrl = QUrl(QStringLiteral("http://127.0.0.1:%1").arg(server.serverPort()));
+    const auto restore = [&](const QString &directory) {
+        return darkeye::WebDavBackupService::restoreDatabaseBackup(
+            live.database(), "/darkeye/remote.db", directory, settings);
+    };
+    QFile cached(root.filePath("remote.db"));
+    QVERIFY(cached.open(QIODevice::WriteOnly));
+    QCOMPARE(cached.write("prior"), 5);
+    cached.close();
+    QVERIFY(!restore(root.path()).succeeded);
+    QVERIFY(cached.open(QIODevice::ReadOnly));
+    QCOMPARE(cached.readAll(), QByteArray("prior"));
+    cached.close();
+    body = input.readAll();
+    QVERIFY(!restore(cached.fileName()).succeeded);
+    QVERIFY(query.exec("SELECT id FROM favorite_work"));
+    QVERIFY(query.next());
+    QCOMPARE(query.value(0).toInt(), 2);
+    query.finish();
+    const auto result = restore(root.path());
+    QVERIFY2(result.succeeded, qPrintable(result.message));
+    QVERIFY(query.exec("SELECT id FROM favorite_work"));
+    QVERIFY(query.next());
+    QCOMPARE(query.value(0).toInt(), 1);
 }
 
 void WebDavTimeoutTest::progressingResponse()

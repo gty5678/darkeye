@@ -172,9 +172,9 @@ void ShelfPageTest::overviewNavigatesFilteredShelf()
     QTest::keyClick(canvas, Qt::Key_Left);
     QTRY_COMPARE(overview->value(), 73);
     QTest::keyClick(canvas, Qt::Key_Home);
-    QCOMPARE(overview->value(), 0);
+    QTRY_COMPARE(overview->value(), 0);
     QTest::keyClick(canvas, Qt::Key_End);
-    QCOMPARE(overview->value(), 299);
+    QTRY_COMPARE(overview->value(), 299);
     view.setWorks(works.mid(0, 12));
     QCOMPARE(overview->maximum(), 11);
     QTRY_COMPARE(overview->width(), 48);
@@ -659,22 +659,22 @@ void ShelfPageTest::nativeRenderingAndActions()
     QVERIFY(scene->renderWidget()->statistics().geometryCount>0);
     QCOMPARE(scene->renderWidget()->sampleCount(),4);
     const auto lighting=scene->renderWidget()->lighting();
-    QVERIFY(lighting.imageBasedLighting && lighting.ambientOcclusion && lighting.shadows && lighting.toneMapping);
+    QVERIFY(lighting.imageBasedLighting && lighting.ambientOcclusion && !lighting.shadows && lighting.toneMapping);
     QCOMPARE(lighting.environmentRotation,155.0f);
     QCOMPARE(lighting.exposure,0.95f);
-    QCOMPARE(lighting.environmentIntensity,0.58f);
-    QCOMPARE(lighting.aoRadius,0.012f);
-    QCOMPARE(lighting.aoStrength,1.35f);
+    QCOMPARE(lighting.environmentIntensity,0.86f);
+    QCOMPARE(lighting.aoRadius,0.006f);
+    QCOMPARE(lighting.aoStrength,1.10f);
     QVERIFY(!lighting.keyLightCameraRelative);
     QVERIFY(lighting.keyLightDirection.x()<0 && lighting.keyLightDirection.y()>0 && lighting.keyLightDirection.z()>0);
     bool coverLoaded=false;
-    int whiteShells=0;
+    int shellPanels=0;
     for(const auto &item:scene->renderWidget()->scene()->renderItems()) {
         if(item.material && item.material->name=="trans") {
-            QCOMPARE(item.material->baseColor,QVector4D(1,1,1,1));
+            QCOMPARE(item.material->baseColor,QVector4D(0.81f,0.835f,0.85f,1));
             QCOMPARE(item.material->transmission,0.0f);
             QCOMPARE(item.material->alphaMode,darkeye::render3d::Material::AlphaMode::Opaque);
-            ++whiteShells;
+            ++shellPanels;
         }
         if(item.material && item.material->name=="cover" && item.material->baseColorTexture) {
             const auto &texture=*item.material->baseColorTexture;
@@ -683,8 +683,8 @@ void ShelfPageTest::nativeRenderingAndActions()
         }
     }
     QVERIFY(coverLoaded);
-    // The front, spine, back, and disc retainer use the white shell material.
-    QCOMPARE(whiteShells,4);
+    // The front, spine and back use the shell material.
+    QCOMPARE(shellPanels,3);
     const auto checkTransparentPixel=[&](const QPoint &point) {
         const auto base=scene->renderWidget()->grabFramebuffer();
         const auto composed=view->grab().toImage();

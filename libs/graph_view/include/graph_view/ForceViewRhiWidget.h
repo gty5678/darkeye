@@ -404,6 +404,8 @@ private:
     // 构建当前帧的边、箭头和节点顶点批次。
     void prepareFrameVertices();
     bool prepareGpuGeometry(QRhiCommandBuffer* cb);
+    bool updateNodeAttributes(int index, const QString& label, float radius, const QColor& color,
+                              bool& labelsChanged, bool& radiiChanged);
     void appendNodeState(const QString& nodeId, float x, float y, const QString& label,
                      float radius, const QColor& color);
     float edgeShape(int edge) const;

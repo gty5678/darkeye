@@ -876,7 +876,10 @@ $$$$
             auto *source=commands.findChild<QPlainTextEdit *>("markdownEditor");
             source->setPlainText("Alpha alpha");commands.selectSource(0,0);commands.showFind(true);
             auto *dialog=commands.findChild<QDialog *>();
-            const auto fields=dialog->findChildren<QLineEdit *>();fields[0]->setText("alpha");fields[1]->setText("X");
+            auto *query=dialog->findChild<QLineEdit *>("findQuery");
+            auto *replacement=dialog->findChild<QLineEdit *>("findReplacement");
+            if(!query||!replacement)return 1;
+            query->setText("alpha");replacement->setText("X");
             auto click=[dialog](const QString &label){for(auto *button:dialog->findChildren<QPushButton *>())if(button->text()==label)button->click();};
             click("下一个");images=checkLive(commands.selection()==qMakePair(0,5),__LINE__)&&images;
             click("下一个");images=checkLive(commands.selection()==qMakePair(6,11),__LINE__)&&images;

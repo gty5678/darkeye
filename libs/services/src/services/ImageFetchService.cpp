@@ -131,14 +131,8 @@ public:
     {
     }
 
-    void finish(quint64 requestId)
+    void finish(const Pending &state)
     {
-        if (!pending.contains(requestId))
-            return;
-        Pending state = pending.take(requestId);
-        if (state.timer != nullptr)
-            state.timer->stop();
-        state.readAvailable(maximumResponseBytes);
         QNetworkReply *reply = state.reply;
         QString errorMessage;
         QJsonObject object;
@@ -181,8 +175,6 @@ public:
                                                      .toString(QStringLiteral("下载失败")));
             }
         }
-        if (reply != nullptr)
-            reply->deleteLater();
         state.result(std::move(object), std::move(errorMessage), state.cancelled);
     }
 
@@ -433,7 +425,7 @@ void ImageFetchService::Private::requestImage(quint64 requestId, const QUrl &sou
     QNetworkReply *reply = network.post(request, body);
     pending[requestId].result = std::move(result);
     watchReply(this, pending, requestId, reply, maximumResponseBytes,
-               timeoutMilliseconds, [this, requestId] { finish(requestId); });
+               timeoutMilliseconds, [this](const Pending &state) { finish(state); });
 }
 
 bool ImageFetchService::cancel(quint64 requestId)

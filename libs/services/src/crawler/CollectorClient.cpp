@@ -57,14 +57,8 @@ public:
     {
     }
 
-    void finish(quint64 requestId)
+    void finish(quint64 requestId, const Pending &state)
     {
-        if (!pending.contains(requestId))
-            return;
-        Pending state = pending.take(requestId);
-        if (state.timer != nullptr)
-            state.timer->stop();
-        state.readAvailable(maximumResponseBytes);
         QNetworkReply *reply = state.reply;
 
         QJsonObject payload;
@@ -98,8 +92,6 @@ public:
             else
                 succeeded = true;
         }
-        if (reply != nullptr)
-            reply->deleteLater();
         emit owner->requestFinished(requestId, state.kind, succeeded, payload, errorMessage,
                                     httpStatus);
     }
@@ -161,7 +153,9 @@ quint64 CollectorClient::startGet(CollectorRequestKind kind, const QUrl &url)
     QNetworkReply *reply = d->network.get(QNetworkRequest(url));
     d->pending[requestId].kind = kind;
     watchReply(this, d->pending, requestId, reply, maximumResponseBytes,
-               requestTimeoutMilliseconds, [this, requestId] { d->finish(requestId); });
+               requestTimeoutMilliseconds, [this, requestId](const Private::Pending &state) {
+                   d->finish(requestId, state);
+               });
     return requestId;
 }
 

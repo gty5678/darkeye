@@ -19,6 +19,127 @@ class DatabaseBackupServiceTest final : public QObject
     Q_OBJECT
 
 private slots:
+    void rejectsBackupWithoutTargetIdentity()
+    {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        darkeye::SqliteConnection source;
+        QVERIFY(source.open(root.filePath("live.db"), false));
+        QSqlQuery q(source.database());
+        QVERIFY(q.exec("CREATE TABLE shared(id INTEGER)"));
+        const auto path = root.filePath("partial.db");
+        QVERIFY(darkeye::DatabaseBackupService::createConsistentBackup(source, path));
+        for (const auto &name : {QStringLiteral("work"), QStringLiteral("favorite_work")}) {
+            QVERIFY(q.exec("CREATE TABLE " + name + "(id INTEGER)"));
+            QVERIFY(!darkeye::DatabaseMaintenanceService::restoreBackup(source.database(), path).succeeded);
+            QVERIFY(q.exec("DROP TABLE " + name));
+        }
+    }
+
+    void restoresReorderedColumnsByName()
+    {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        darkeye::SqliteConnection source;
+        QVERIFY(source.open(root.filePath("live.db"), false));
+        QSqlQuery q(source.database());
+        QVERIFY(q.exec("CREATE TABLE sample(a TEXT, b TEXT)"));
+        QVERIFY(q.exec("INSERT INTO sample VALUES('first','second')"));
+        QVERIFY(q.exec("ANALYZE"));
+        const auto path = root.filePath("backup.db");
+        QVERIFY(darkeye::DatabaseBackupService::createConsistentBackup(source, path));
+        QVERIFY(q.exec("DROP TABLE sample"));
+        QVERIFY(q.exec("CREATE TABLE sample(b TEXT, a TEXT)"));
+        const auto result = darkeye::DatabaseMaintenanceService::restoreBackup(source.database(), path);
+        QVERIFY2(result.succeeded, qPrintable(result.message));
+        QVERIFY(q.exec("SELECT a,b FROM sample"));
+        QVERIFY(q.next());
+        QCOMPARE(q.value(0).toString(), QStringLiteral("first"));
+        QCOMPARE(q.value(1).toString(), QStringLiteral("second"));
+    }
+
+    void protectsBackupWithUnknownTable()
+    {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        darkeye::SqliteConnection source;
+        QVERIFY(source.open(root.filePath("live.db"), false));
+        QSqlQuery q(source.database());
+        QVERIFY(q.exec("CREATE TABLE shared(id INTEGER)"));
+        QVERIFY(q.exec("CREATE TABLE extra(id INTEGER)"));
+        QVERIFY(q.exec("INSERT INTO extra VALUES(7)"));
+        const auto path = root.filePath("backup #1.db");
+        QVERIFY(darkeye::DatabaseBackupService::createConsistentBackup(source, path));
+        QVERIFY(q.exec("DROP TABLE extra"));
+        QVERIFY(q.exec("INSERT INTO shared VALUES(1)"));
+        QFile backup(path);
+        QVERIFY(backup.open(QIODevice::ReadOnly));
+        const auto before = backup.readAll();
+        const auto result = darkeye::DatabaseMaintenanceService::restoreBackup(source.database(), path);
+        QVERIFY(backup.seek(0));
+        QCOMPARE(backup.readAll(), before);
+        QVERIFY(!result.succeeded);
+        QVERIFY(q.exec("SELECT id FROM shared"));
+        QVERIFY(q.next());
+        QCOMPARE(q.value(0).toInt(), 1);
+    }
+
+    void snapshotFailurePreservesLiveData_data()
+    {
+        QTest::addColumn<QString>("fault");
+        for (const auto *name : {"blocked", "missing", "truncated", "database"})
+            QTest::newRow(name) << QString::fromLatin1(name);
+    }
+
+    void snapshotFailurePreservesLiveData()
+    {
+        QFETCH(QString, fault);
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        darkeye::SqliteConnection source;
+        QVERIFY(source.open(root.filePath("live.db"), false));
+        QSqlQuery q(source.database());
+        QVERIFY(q.exec("CREATE TABLE sample(id INTEGER)"));
+        QVERIFY(q.exec("INSERT INTO sample VALUES(1)"));
+        const auto covers = root.filePath("covers");
+        const auto fanart = root.filePath("fanart");
+        QVERIFY(QDir().mkpath(covers));
+        QFile image(covers + "/one.jpg");
+        QVERIFY(image.open(QIODevice::WriteOnly));
+        QCOMPARE(image.write("old"), 3);
+        image.close();
+        using Service = darkeye::DatabaseMaintenanceService;
+        const auto snapshot = Service::createPublicSnapshot(source.database(), root.path(),
+                                                           covers, covers, covers, covers);
+        QVERIFY2(snapshot.succeeded, qPrintable(snapshot.message));
+        QVERIFY(q.exec("UPDATE sample SET id=2"));
+        QVERIFY(image.open(QIODevice::WriteOnly));
+        QCOMPARE(image.write("live"), 4);
+        image.close();
+        const QDir dir(snapshot.outputPath);
+        if (fault == "blocked") {
+            QFile blocker(fanart);
+            QVERIFY(blocker.open(QIODevice::WriteOnly));
+        } else if (fault == "missing") {
+            QVERIFY(QDir(dir.filePath("fanart")).removeRecursively());
+        } else if (fault == "truncated") {
+            QVERIFY(QFile::resize(dir.filePath("fanart/one.jpg"), 1));
+        } else {
+            QVERIFY(q.exec("DROP TABLE sample"));
+            QVERIFY(q.exec("CREATE TABLE sample(id INTEGER, other INTEGER)"));
+            QVERIFY(q.exec("INSERT INTO sample VALUES(2,3)"));
+        }
+        const auto result = Service::restorePublicSnapshot(source.database(), dir.filePath("meta.json"),
+            covers, fanart, root.filePath("actresses"), root.filePath("actors"));
+        QVERIFY(!result.succeeded);
+        QVERIFY(q.exec("SELECT id FROM sample"));
+        QVERIFY(q.next());
+        QCOMPARE(q.value(0).toInt(), 2);
+        QVERIFY(image.open(QIODevice::ReadOnly));
+        QCOMPARE(image.readAll(), QByteArray("live"));
+        QVERIFY(!QFileInfo::exists(fanart + "/one.jpg"));
+    }
+
     void createsReadableConsistentBackup();
     void refusesToOverwriteExistingBackup();
     void restoresBackupIntoOpenDatabase();

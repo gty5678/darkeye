@@ -3,6 +3,7 @@
 #include <QNetworkReply>
 #include <QPointer>
 #include <QTimer>
+#include <utility>
 
 namespace darkeye {
 
@@ -48,7 +49,19 @@ void watchReply(QObject *context, Requests &requests, quint64 id, QNetworkReply 
         if (it->tooLarge && it->reply)
             it->reply->abort();
     });
-    QObject::connect(reply, &QNetworkReply::finished, context, finished);
+    QObject::connect(reply, &QNetworkReply::finished, context, [&requests, id, limit, finished] {
+        auto it = requests.find(id);
+        if (it == requests.end())
+            return;
+        auto state = std::move(it.value());
+        requests.erase(it);
+        if (state.timer)
+            state.timer->stop();
+        state.readAvailable(limit);
+        if (state.reply)
+            state.reply->deleteLater();
+        finished(std::move(state));
+    });
     QObject::connect(timer, &QTimer::timeout, context, [&requests, id] {
         auto it = requests.find(id);
         if (it == requests.end())

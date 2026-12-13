@@ -16,5 +16,5 @@ qt_add_library(darkeye_cover_maker STATIC
 )
 add_library(darkeye::cover_maker ALIAS darkeye_cover_maker)
 target_include_directories(darkeye_cover_maker PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
-target_link_libraries(darkeye_cover_maker PUBLIC Qt6::Widgets Qt6::Network PRIVATE darkeye::infra)
+target_link_libraries(darkeye_cover_maker PUBLIC Qt6::Widgets PRIVATE Qt6::Network darkeye::infra)
 darkeye_apply_compiler_options(darkeye_cover_maker)

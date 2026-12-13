@@ -132,6 +132,7 @@ private slots:
     void backgroundGpuSimulation()
     {
         QFETCH(bool, minimized);
+        QElapsedTimer idle;
         ForceViewRhiWidget view;
         view.resize(600, 400);
         view.setSimulationBackendMode("gpu");
@@ -155,7 +156,11 @@ private slots:
         } else {
             view.hide();
         }
-        QTest::qWait(100); // Drain any already requested paints.
+        // Native minimization can submit a final frame after the state flag changes.
+        idle.start();
+        const auto watch = connect(canvas, &QRhiWidget::frameSubmitted, &view, [&idle] { idle.restart(); });
+        QTRY_VERIFY_WITH_TIMEOUT(idle.elapsed() >= 150, 3000);
+        disconnect(watch);
         const int frameCount = frames.size();
         const int ticks = view.m_simulation->tickCount();
         QTRY_VERIFY_WITH_TIMEOUT(view.m_simulation->tickCount() > ticks + 3, 3000);

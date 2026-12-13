@@ -1,4 +1,5 @@
 #include "QtTestEntry.h"
+#include "TemporaryDatabases.h"
 
 #include "database/SchemaManager.h"
 #include "database/repositories/PersonRepository.h"
@@ -17,7 +18,6 @@
 #include <QComboBox>
 #include <QDateTime>
 #include <QDialog>
-#include <QDir>
 #include <QLabel>
 #include <QListWidget>
 #include <QPushButton>
@@ -257,25 +257,11 @@ void StatisticsRepositoryTest::workChartFollowsWorkTagQuery()
 
 void StatisticsRepositoryTest::reproducesOverviewAndPersonalStatistics()
 {
-    QTemporaryDir temporaryDirectory;
-    QVERIFY(temporaryDirectory.isValid());
-    darkeye::SqliteConnection publicConnection;
-    darkeye::SqliteConnection privateConnection;
+    darkeye::test::TemporaryDatabases databases;
     QString errorMessage;
-    QVERIFY2(publicConnection.open(QDir(temporaryDirectory.path()).filePath("public.db"), false,
-                                   &errorMessage),
-             qPrintable(errorMessage));
-    QVERIFY2(privateConnection.open(QDir(temporaryDirectory.path()).filePath("private.db"), false,
-                                    &errorMessage),
-             qPrintable(errorMessage));
-    QVERIFY2(darkeye::SchemaManager::initializeEmptyDatabase(
-                 publicConnection, darkeye::DatabaseKind::Public, &errorMessage),
-             qPrintable(errorMessage));
-    QVERIFY2(darkeye::SchemaManager::initializeEmptyDatabase(
-                 privateConnection, darkeye::DatabaseKind::Private, &errorMessage),
-             qPrintable(errorMessage));
+    QVERIFY2(databases.initialize(&errorMessage), qPrintable(errorMessage));
 
-    darkeye::PersonRepository people(publicConnection.database());
+    darkeye::PersonRepository people(databases.publicConnection.database());
     const auto actressId = people.create(darkeye::PersonKind::Actress,
                                          QStringLiteral("统计演员"),
                                          QStringLiteral("統計女優"), &errorMessage);
@@ -283,7 +269,7 @@ void StatisticsRepositoryTest::reproducesOverviewAndPersonalStatistics()
     const auto actorId = people.create(darkeye::PersonKind::Actor, QStringLiteral("统计男演员"),
                                        QStringLiteral("統計男優"), &errorMessage);
     QVERIFY2(actorId.has_value(), qPrintable(errorMessage));
-    darkeye::WorkRepository works(publicConnection.database());
+    darkeye::WorkRepository works(databases.publicConnection.database());
     darkeye::Work work;
     work.serialNumber = QStringLiteral("STATS-001");
     work.releaseDate = QStringLiteral("2020-01-01");
@@ -293,12 +279,12 @@ void StatisticsRepositoryTest::reproducesOverviewAndPersonalStatistics()
     const auto unwatchedId = works.insertSerial(QStringLiteral("STATS-002"), &errorMessage);
     QVERIFY2(unwatchedId.has_value(), qPrintable(errorMessage));
 
-    darkeye::PrivateRepository privateData(privateConnection.database());
+    darkeye::PrivateRepository privateData(databases.privateConnection.database());
     QVERIFY(privateData.addFavoriteWork(*workId, work.serialNumber, &errorMessage));
     QVERIFY(privateData.addFavoriteWork(*unwatchedId, QStringLiteral("STATS-002"), &errorMessage));
     QVERIFY(privateData.addFavoriteActress(*actressId, QStringLiteral("統計女優"), &errorMessage));
-    darkeye::StatisticsRepository statistics(publicConnection.database(),
-                                              privateConnection.database());
+    darkeye::StatisticsRepository statistics(databases.publicConnection.database(),
+                                              databases.privateConnection.database());
     QVERIFY(!statistics.favoriteUnwatchedSalesCycle(&errorMessage).has_value());
     const QString now = QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd HH:mm"));
     QVERIFY(privateData.addMasturbationRecord(*workId, work.serialNumber, now,
@@ -324,7 +310,7 @@ void StatisticsRepositoryTest::reproducesOverviewAndPersonalStatistics()
     QCOMPARE(statistics.favoriteUnwatchedSalesCycle(&errorMessage), std::optional<int>(90));
     QCOMPARE(statistics.earliestRecordYear(&errorMessage), 2020);
 
-    QSqlQuery fixture(publicConnection.database());
+    QSqlQuery fixture(databases.publicConnection.database());
     QVERIFY2(fixture.exec(QStringLiteral("UPDATE actress SET birthday='2000-01-01'")),
              qPrintable(fixture.lastError().text()));
     QVERIFY(fixture.exec(QStringLiteral("INSERT INTO maker (jp_name) VALUES ('统计制作商')")));
@@ -453,30 +439,18 @@ void StatisticsRepositoryTest::shootingAgeHistogramKeepsBarsVisibleUnderCurve()
 
 void StatisticsRepositoryTest::rendersPersonalDataPanels()
 {
-    QTemporaryDir temporaryDirectory;
-    QVERIFY(temporaryDirectory.isValid());
-    darkeye::SqliteConnection publicConnection;
-    darkeye::SqliteConnection privateConnection;
+    darkeye::test::TemporaryDatabases databases;
     QString errorMessage;
-    QVERIFY2(publicConnection.open(QDir(temporaryDirectory.path()).filePath("public.db"), false,
-                                   &errorMessage),
-             qPrintable(errorMessage));
-    QVERIFY2(privateConnection.open(QDir(temporaryDirectory.path()).filePath("private.db"), false,
-                                    &errorMessage),
-             qPrintable(errorMessage));
-    QVERIFY(darkeye::SchemaManager::initializeEmptyDatabase(
-        publicConnection, darkeye::DatabaseKind::Public, &errorMessage));
-    QVERIFY(darkeye::SchemaManager::initializeEmptyDatabase(
-        privateConnection, darkeye::DatabaseKind::Private, &errorMessage));
+    QVERIFY2(databases.initialize(&errorMessage), qPrintable(errorMessage));
 
     auto *application = qobject_cast<QApplication *>(QCoreApplication::instance());
     QVERIFY(application);
     darkeye::ThemeService themes(*application);
     QVERIFY(themes.setTheme(darkeye::ThemeId::Light));
-    darkeye::LibraryOverviewPage overview(publicConnection.database(), privateConnection.database(), themes);
-    darkeye::TopActressesPage favorites(publicConnection.database(), privateConnection.database(),
-                                       themes, temporaryDirectory.path());
-    darkeye::RecordHeatmapPage heatmap(publicConnection.database(), privateConnection.database(), themes);
+    darkeye::LibraryOverviewPage overview(databases.publicConnection.database(), databases.privateConnection.database(), themes);
+    darkeye::TopActressesPage favorites(databases.publicConnection.database(), databases.privateConnection.database(),
+                                       themes, databases.directory.path());
+    darkeye::RecordHeatmapPage heatmap(databases.publicConnection.database(), databases.privateConnection.database(), themes);
     for (auto *panel : {static_cast<QWidget *>(&overview), static_cast<QWidget *>(&favorites),
                         static_cast<QWidget *>(&heatmap)}) {
         panel->resize(1200, 320);

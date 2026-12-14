@@ -1,5 +1,6 @@
 #include "darkeye_ui/components/ColorWheel.h"
 #include "MainWindow.h"
+#include "CaptureCoordinator.h"
 #include "WorkspaceController.h"
 #include "WorkspaceCommands.h"
 #include "darkeye_ui/theme/Spacing.h"
@@ -16,9 +17,7 @@
 #include "cover_maker/UpscaleClient.h"
 #include "ui/components/BatchCoverUpscale.h"
 #include "crawler/CrawlerScheduler.h"
-#include "crawler/ManagedCollector.h"
 #include "http/LocalApiServer.h"
-#include "services/ActressSyncService.h"
 #include "graph/GraphManager.h"
 #include "ui/layouts/myads/WorkspaceWidget.h"
 #include "ui/layouts/myads/ThemeAdapter.h"
@@ -56,9 +55,6 @@
 #include <QLabel>
 #include <QMenu>
 #include <QMenuBar>
-#include <QNetworkAccessManager>
-#include <QNetworkReply>
-#include <QNetworkRequest>
 #include <QPainter>
 #include <QScreen>
 #include <QScrollArea>
@@ -151,10 +147,12 @@ private:
 
 MainWindow::MainWindow(ThemeService &themeService,
                        QSqlDatabase publicDatabase, QSqlDatabase privateDatabase,
-                       settings::Paths paths, QWidget *parent)
+                       settings::Paths paths, QWidget *parent, DesktopRuntime *runtime)
     : QMainWindow(parent), m_themeService(themeService),
       m_paths(std::move(paths)), m_publicDatabase(std::move(publicDatabase)),
-      m_privateDatabase(std::move(privateDatabase))
+      m_privateDatabase(std::move(privateDatabase)),
+      m_runtime(runtime ? runtime : new DesktopRuntime(m_publicDatabase, m_privateDatabase, m_paths, this)),
+      m_capture(m_runtime->capture), m_changes(m_runtime->changes)
 {
 #ifdef Q_OS_MACOS
     setWindowFlag(Qt::NoTitleBarBackgroundHint);
@@ -166,81 +164,33 @@ MainWindow::MainWindow(ThemeService &themeService,
 #endif
     m_graphManager = std::make_unique<graph::GraphManager>(m_publicDatabase, m_privateDatabase,
                                                              this);
-    CrawlerSettings crawlerSettings = settings::crawler();
-    m_crawlerScheduler = std::make_unique<CrawlerScheduler>(
-        crawlerSettings.workApiBaseUrl, crawlerSettings.unfinishedSerials, this, m_privateDatabase);
-    if (m_crawlerScheduler->hasTaskStore() && !crawlerSettings.unfinishedSerials.isEmpty())
-    {
-        crawlerSettings.unfinishedSerials.clear();
-        settings::saveCrawler(crawlerSettings);
-    }
-    m_crawlerPersistence = std::make_unique<CrawlerPersistenceService>(
-        m_publicDatabase.databaseName(), m_paths.workCoverDirectory(),
-        crawlerSettings.coverFetchApiUrl, this);
-    m_backgroundActressSync = std::make_unique<ActressSyncService>(
-        m_publicDatabase, crawlerSettings.actressApiBaseUrl, m_paths.actressImageDirectory(),
-        crawlerSettings.coverFetchApiUrl, this);
-    connect(m_crawlerScheduler.get(), &CrawlerScheduler::taskStoreFailed, this,
+    connect(&m_capture.scheduler(), &CrawlerScheduler::taskStoreFailed, this,
             [this](const QString &message)
             {
                 Toast::showError(this, QStringLiteral("无法保存采集队列：%1").arg(message), &m_themeService);
             });
-    connect(m_crawlerScheduler.get(), &CrawlerScheduler::workFailed, this,
+    connect(&m_capture.scheduler(), &CrawlerScheduler::workFailed, this,
             [this](const QString &serial, const QString &message)
             {
                 Toast::showWarning(this, QStringLiteral("%1 采集失败：%2").arg(serial, message),
                                    &m_themeService);
             });
-    connect(m_crawlerScheduler.get(), &CrawlerScheduler::coverRetryRequested,
-            m_crawlerPersistence.get(), &CrawlerPersistenceService::persistCover);
-    connect(m_crawlerPersistence.get(), &CrawlerPersistenceService::coverDownloadStarted,
-            m_crawlerScheduler.get(), &CrawlerScheduler::checkpointCover);
-    connect(m_crawlerScheduler.get(), &CrawlerScheduler::workFetched, this,
-            [this](const QString &serial, const QJsonObject &payload,
-                   const QSet<QString> &fields, bool withGui)
-            {
-                if (!withGui)
-                {
-                    m_crawlerPersistence->persist(serial, payload, fields);
-                    return;
-                }
+    connect(&m_capture, &CaptureCoordinator::previewRequested, this,
+            [this](const QString &serial, const QJsonObject &payload, const QSet<QString> &fields) {
                 if (m_controller->applyWorkPreview(serial, payload, fields)) return;
-                m_crawlerScheduler->complete(serial, false);
+                m_capture.scheduler().complete(serial, false);
                 Toast::showWarning(this, QStringLiteral("请打开 %1 的编辑页后重试采集结果").arg(serial),
                                    &m_themeService);
             });
-    connect(m_crawlerPersistence.get(), &CrawlerPersistenceService::finished, this,
-            [this](const QString &serial, bool succeeded, const QString &errorMessage)
-            {
-                if (!succeeded && errorMessage.contains(QStringLiteral("UNIQUE constraint failed"),
-                                                         Qt::CaseInsensitive))
-                    m_crawlerScheduler->requireReview(serial, QStringLiteral("数据冲突，请确认后重新提交"));
-                if (!succeeded)
-                    Toast::showWarning(this, QStringLiteral("%1 入库或封面保存失败：%2").arg(serial, errorMessage),
-                                       &m_themeService);
-                m_crawlerScheduler->complete(serial, succeeded);
+    connect(&m_capture, &CaptureCoordinator::persistenceFailed, this,
+            [this](const QString &serial, const QString &errorMessage) {
+                Toast::showWarning(this, QStringLiteral("%1 入库或封面保存失败：%2").arg(serial, errorMessage),
+                                   &m_themeService);
             });
-    connect(m_crawlerPersistence.get(), &CrawlerPersistenceService::workPersisted, this,
-            [this] { m_changes.publish(WorkspaceChanges(TagsChanged) | ReferencesChanged); });
-    connect(m_crawlerPersistence.get(), &CrawlerPersistenceService::worksChanged,
-            this, [this] { m_changes.publish(WorksChanged); });
-    connect(m_crawlerPersistence.get(), &CrawlerPersistenceService::actressesChanged,
-            this, [this] { m_changes.publish(ActressesChanged); });
-    connect(m_crawlerPersistence.get(), &CrawlerPersistenceService::actorsChanged,
-            this, [this] { m_changes.publish(ActorsChanged); });
-    connect(m_backgroundActressSync.get(), &ActressSyncService::actressesChanged,
-            this, [this] { m_changes.publish(ActressesChanged); });
-    connect(m_crawlerPersistence.get(), &CrawlerPersistenceService::actressesCreated, this,
-            &MainWindow::enqueueActressSyncs);
-    connect(m_backgroundActressSync.get(), &ActressSyncService::finished, this,
-            [this](const ActressSyncResult &result)
-            {
-                m_pendingActressSyncIds.remove(result.actressId);
-                if (!result.succeeded && !result.errorMessage.isEmpty())
-                    qWarning() << "Automatic actress enrichment failed" << result.actressId
-                               << result.errorMessage;
-                startNextActressSync();
-            });
+    connect(&m_capture, &CaptureCoordinator::navigationFailed, this, [this] {
+            Toast::showWarning(this, QCoreApplication::translate("Darkeye", "无法打开 Minnano，请确认 Mosaic Bridge 和浏览器扩展已连接"),
+                               &m_themeService);
+    });
     buildUi();
     resize(1200, 600);
 }
@@ -306,8 +256,7 @@ void MainWindow::showInitial()
 
 void MainWindow::setLocalApiServer(LocalApiServer &api)
 {
-    connect(&api, &LocalApiServer::captureOneReceived, this,
-            [this](const QString &serial) { m_crawlerScheduler->enqueue({serial}); });
+    m_capture.attach(api);
     connect(&api, &LocalApiServer::crawlerBacklogWarning, this,
             [this](int count, const QString &browser)
             {
@@ -330,35 +279,6 @@ void MainWindow::setLocalApiServer(LocalApiServer &api)
                 raise();
                 activateWindow();
             });
-}
-
-void MainWindow::openManualActressCapture(qint64 actressId, const QUrl &url)
-{
-    const auto crawler = settings::crawler(m_paths.settingsFile());
-    QUrl endpoint(collectorBridgeUrl(crawler.workApiBaseUrl));
-    endpoint.setPath(endpoint.path() + QStringLiteral("/api/v1/navigate"));
-
-    QNetworkRequest request(endpoint);
-    request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
-    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
-    request.setTransferTimeout(5000);
-    const QJsonObject body{
-        {QStringLiteral("url"), url.toString(QUrl::FullyEncoded)},
-        {QStringLiteral("target"), QStringLiteral("new_tab")},
-        {QStringLiteral("context"), QJsonObject{{QStringLiteral("actress_id"), QString::number(actressId)}}},
-    };
-    if (!m_manualCaptureNetwork)
-        m_manualCaptureNetwork = new QNetworkAccessManager(this);
-    auto *reply = m_manualCaptureNetwork->post(request, QJsonDocument(body).toJson(QJsonDocument::Compact));
-    connect(reply, &QNetworkReply::finished, this, [this, reply] {
-        const auto response = QJsonDocument::fromJson(reply->readAll()).object();
-        const bool opened = reply->error() == QNetworkReply::NoError
-            && response.value(QStringLiteral("count")).toInt() > 0;
-        reply->deleteLater();
-        if (!opened)
-            Toast::showWarning(this, QCoreApplication::translate("Darkeye", "无法打开 Minnano，请确认 Mosaic Bridge 和浏览器扩展已连接"),
-                               &m_themeService);
-    });
 }
 
 void MainWindow::changeEvent(QEvent *event)
@@ -412,8 +332,8 @@ void MainWindow::buildUi()
 
     m_shortcutActions = new QActionGroup(this);
     auto *registry = new PageRegistry(m_themeService, m_paths, m_publicDatabase, m_privateDatabase,
-                                  workFilter, m_graphManager.get(), m_crawlerScheduler.get(),
-                                  m_crawlerPersistence.get(), m_shortcutActions, m_changes, this);
+                                  workFilter, m_graphManager.get(), &m_capture.scheduler(),
+                                  &m_capture.persistence(), m_shortcutActions, m_changes, this);
     m_globalSearch = new WorkspaceSearch(m_publicDatabase, registry->workspaceCommandPages(), centralWidget);
     auto commands = SettingsDialog::workspaceCommands();
     commands.insert(actressBirthplaceRoute, registry->title(actressBirthplaceRoute));
@@ -446,8 +366,8 @@ void MainWindow::buildUi()
         m_settingsDialog->runWorkspaceCommand(command);
     });
     connect(m_controller, &WorkspaceController::batchCoverUpscaleRequested, this, &MainWindow::startBatchCoverUpscale);
-    connect(m_controller, &WorkspaceController::openManualActressCapture, this, &MainWindow::openManualActressCapture);
-    connect(m_controller, &WorkspaceController::enqueueActressSyncs, this, &MainWindow::enqueueActressSyncs);
+    connect(m_controller, &WorkspaceController::openManualActressCapture, &m_capture, &CaptureCoordinator::openManualActressCapture);
+    connect(m_controller, &WorkspaceController::enqueueActressSyncs, &m_capture, &CaptureCoordinator::enqueueActressSyncs);
     auto *maintenance = new WorkMaintenanceActions(
         m_publicDatabase, m_themeService, m_paths.workCoverDirectory(),
         m_paths.actressImageDirectory(), this);
@@ -975,7 +895,7 @@ void MainWindow::registerApplicationActions()
               });
     addAction(QStringLiteral("add_quick_work"), QCoreApplication::translate("Darkeye", "添加作品与补全信息"),
               QStringLiteral("W"), [this] {
-                  AddQuickWorkDialog dialog(m_publicDatabase, *m_crawlerScheduler, m_themeService, this);
+                  AddQuickWorkDialog dialog(m_publicDatabase, m_capture.scheduler(), m_themeService, this);
                   dialog.exec();
               });
     addAction(QStringLiteral("add_actress"), QCoreApplication::translate("Darkeye", "添加女优"),
@@ -1062,34 +982,6 @@ void MainWindow::changeTheme(int index)
 
     appSettings.themeId = ThemeService::toSettings(theme);
     settings::saveApp(appSettings, settingsFile);
-}
-
-void MainWindow::startNextActressSync()
-{
-    if (m_backgroundActressSync == nullptr || m_backgroundActressSync->isBusy())
-        return;
-    while (!m_pendingActressSyncs.isEmpty())
-    {
-        const qint64 actressId = m_pendingActressSyncs.dequeue();
-        if (m_backgroundActressSync->start(actressId))
-            return;
-        // No valid Japanese name or an unavailable endpoint: do not leave the
-        // id permanently blocked from future enrichment attempts.
-        m_pendingActressSyncIds.remove(actressId);
-    }
-}
-
-void MainWindow::enqueueActressSyncs(const QList<qint64> &actressIds)
-{
-    for (const qint64 actressId : actressIds)
-    {
-        if (actressId > 0 && !m_pendingActressSyncIds.contains(actressId))
-        {
-            m_pendingActressSyncIds.insert(actressId);
-            m_pendingActressSyncs.enqueue(actressId);
-        }
-    }
-    startNextActressSync();
 }
 
 void MainWindow::refreshSavedWorkspaceButtons()
@@ -1193,7 +1085,7 @@ void MainWindow::ensureSettingsDialog()
                 [this] { m_changes.publish(WorksChanged); });
         connect(settings, &SettingsDialog::quickWorkRequested, this,
                 [this, settings](const QStringList &serials) {
-            AddQuickWorkDialog dialog(m_publicDatabase, *m_crawlerScheduler, m_themeService, settings);
+            AddQuickWorkDialog dialog(m_publicDatabase, m_capture.scheduler(), m_themeService, settings);
             dialog.loadSerials(serials);
             dialog.exec();
         });

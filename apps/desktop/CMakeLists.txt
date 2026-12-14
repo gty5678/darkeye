@@ -5,6 +5,8 @@ qt_add_library(darkeye_desktop_ui STATIC
     ExternalServiceStatus.h
     MainWindow.cpp
     MainWindow.h
+    CaptureCoordinator.cpp
+    CaptureCoordinator.h
     WorkspaceContext.cpp
     WorkspaceContext.h
     DataChangeNotifier.cpp

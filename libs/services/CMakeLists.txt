@@ -2,6 +2,7 @@ file(GLOB_RECURSE DARKEYE_SERVICE_HEADERS CONFIGURE_DEPENDS "include/*.h")
 file(GLOB_RECURSE DARKEYE_SERVICE_SOURCES CONFIGURE_DEPENDS "src/*.cpp")
 
 set(DARKEYE_SERVICE_QOBJECT_HEADERS
+    include/crawler/CollectorNavigationClient.h
     include/services/ActressSyncService.h
     include/services/BatchTranslationService.h
     include/services/LlamaRuntime.h

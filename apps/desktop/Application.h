@@ -13,6 +13,7 @@ class QSplashScreen;
 
 namespace darkeye {
 
+class DesktopRuntime;
 class MainWindow;
 class LocalApiServer;
 
@@ -44,6 +45,7 @@ private:
     ThemeService m_themeService;
     DatabaseManager m_databaseManager;
     std::unique_ptr<QSplashScreen> m_splash;
+    std::unique_ptr<DesktopRuntime> m_runtime;
     std::unique_ptr<MainWindow> m_mainWindow;
     std::unique_ptr<LocalApiServer> m_localApiServer;
 };

@@ -1,3 +1,5 @@
+#include "services/ActressSyncService.h"
+#include "services/CrawlerPersistenceService.h"
 #include "../support/TestWindowFocus.h"
 
 #include "ui/components/ActressWorkTimeline.h"

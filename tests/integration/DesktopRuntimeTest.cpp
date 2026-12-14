@@ -1,3 +1,11 @@
+#include "CaptureCoordinator.h"
+#include "database/SchemaManager.h"
+#include "database/SqliteConnection.h"
+#include "database/repositories/WorkRepository.h"
+#include "http/LocalApiServer.h"
+
+#include <QTcpServer>
+#include <QTcpSocket>
 #include "DataChangeNotifier.h"
 
 #include <QtTest>
@@ -8,6 +16,51 @@ class DesktopRuntimeTest final : public QObject
 {
     Q_OBJECT
 private slots:
+    void captureWithoutWindow()
+    {
+        QTemporaryDir temp;
+        settings::Paths paths(temp.path(), temp.filePath(QStringLiteral("data")));
+        QVERIFY(paths.ensureRuntimeDirectories());
+        SqliteConnection publicDb, privateDb;
+        QString error;
+        QVERIFY(publicDb.open(paths.publicDatabase(), false, &error));
+        QVERIFY(privateDb.open(paths.privateDatabase(), false, &error));
+        QVERIFY(SchemaManager::initializeEmptyDatabase(publicDb, DatabaseKind::Public, &error));
+        QVERIFY(SchemaManager::initializeEmptyDatabase(privateDb, DatabaseKind::Private, &error));
+
+        QTcpServer collector;
+        QVERIFY(collector.listen(QHostAddress::LocalHost));
+        connect(&collector, &QTcpServer::newConnection, this, [&] {
+            auto *socket = collector.nextPendingConnection();
+            connect(socket, &QTcpSocket::readyRead, socket, [socket] {
+                if (!socket->peek(8192).contains("\r\n\r\n")) return;
+                socket->readAll();
+                const QByteArray body = R"({"ok":true,"data":{"cn_title":"Test"}})";
+                socket->write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: "
+                              + QByteArray::number(body.size()) + "\r\n\r\n" + body);
+                socket->disconnectFromHost();
+            });
+        });
+        CrawlerSettings config;
+        config.workApiBaseUrl = QUrl(QStringLiteral("http://127.0.0.1:%1/api/v1/work").arg(collector.serverPort()));
+        settings::saveCrawler(config, paths.settingsFile());
+        LocalApiServer api({});
+        DesktopRuntime runtime(publicDb.database(), privateDb.database(), paths);
+        runtime.capture.attach(api);
+        QSignalSpy applied(&runtime.changes, &DataChangeNotifier::pagesUpdated);
+        QSignalSpy failed(&runtime.capture, &CaptureCoordinator::persistenceFailed);
+        const auto serial = QStringLiteral("TEST-001");
+        emit api.captureOneReceived(serial);
+        QTRY_COMPARE_WITH_TIMEOUT(applied.size(), 1, 15000);
+        QCOMPARE(failed.size(), 0);
+        QVERIFY(WorkRepository(publicDb.database()).findIdBySerial(serial));
+        QVERIFY(runtime.capture.scheduler().pendingSerials().isEmpty());
+        runtime.capture.stop();
+        emit api.captureOneReceived(QStringLiteral("TEST-002"));
+        QVERIFY(runtime.capture.scheduler().isPaused());
+        QVERIFY(runtime.capture.scheduler().pendingSerials().isEmpty());
+    }
+
     void coalescesChangesAndDropsClosedSubscribers()
     {
         DataChangeNotifier changes;

@@ -1,3 +1,4 @@
+#include "CaptureCoordinator.h"
 #include "Application.h"
 
 #include "app/LogService.h"
@@ -180,9 +181,11 @@ int Application::run()
     reportStartupStatus(QCoreApplication::translate("Darkeye", "正在加载样式"));
     applyInitialTheme();
     reportStartupStatus(QCoreApplication::translate("Darkeye", "主窗口加载"));
+    m_runtime = std::make_unique<DesktopRuntime>(m_databaseManager.publicConnection().database(),
+                                                 m_databaseManager.privateConnection().database(), m_paths);
     m_mainWindow = std::make_unique<MainWindow>(
         m_themeService, m_databaseManager.publicConnection().database(),
-        m_databaseManager.privateConnection().database(), m_paths);
+        m_databaseManager.privateConnection().database(), m_paths, nullptr, m_runtime.get());
 #ifdef Q_OS_WIN
     m_mainWindow->setWindowIcon(QIcon(new WindowsWindowIconEngine(QIcon(logoPath), m_application.windowIcon())));
 #endif
@@ -253,8 +256,12 @@ void Application::showMainWindowWithGraphicsPrewarm()
 Application::~Application()
 {
     if (m_localApiServer) m_localApiServer->stop();
+    if (m_runtime) m_runtime->capture.stop();
     if (m_mainWindow) collectorRuntime().stop();
     stopLlamaServer();
+    m_localApiServer.reset();
+    m_mainWindow.reset();
+    m_runtime.reset();
     qInfo() << "Darkeye C++ stopped";
     LogService::shutdown();
 }

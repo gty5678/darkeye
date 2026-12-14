@@ -1,3 +1,4 @@
+#include "services/ReferenceBatchService.h"
 #include "CaptureCoordinator.h"
 #include "database/SchemaManager.h"
 #include "database/SqliteConnection.h"
@@ -16,6 +17,26 @@ class DesktopRuntimeTest final : public QObject
 {
     Q_OBJECT
 private slots:
+    void failedBatchRollsBackEarlierRows()
+    {
+        QTemporaryDir temp;
+        SqliteConnection db;
+        QString error;
+        QVERIFY(db.open(temp.filePath(QStringLiteral("public.db")), false, &error));
+        QVERIFY(SchemaManager::initializeEmptyDatabase(db, DatabaseKind::Public, &error));
+        const ReferenceRecord first{.kind = ReferenceKind::Maker, .japaneseName = QStringLiteral("First")};
+        ReferenceRepository references(db.database());
+        const auto before = references.list(ReferenceKind::Maker).size();
+        QVERIFY(!references.findByName(first.kind, first.japaneseName));
+        ReferenceBatchService batch(db.database());
+        QVERIFY(!batch.saveReferences(ReferenceKind::Maker, {}, {first, ReferenceRecord{}}, &error));
+        QVERIFY(!error.isEmpty());
+        QCOMPARE(references.list(ReferenceKind::Maker).size(), before);
+        QVERIFY(!references.findByName(first.kind, first.japaneseName));
+        QVERIFY(batch.saveReferences(ReferenceKind::Maker, {}, {first}, &error));
+        QVERIFY(references.findByName(first.kind, first.japaneseName));
+    }
+
     void captureWithoutWindow()
     {
         QTemporaryDir temp;

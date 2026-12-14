@@ -21,7 +21,7 @@
 #include <QKeyEvent>
 #include <QLabel>
 #include <QScopedValueRollback>
-#include <QSqlError>
+#include "services/ReferenceBatchService.h"
 #include <QPushButton>
 #include <QTableWidget>
 #include <QTableWidgetItem>
@@ -307,27 +307,12 @@ void LabelManagementWidget::saveCurrent()
 {
     // Close an active cell editor before collecting all staged changes.
     m_table->setFocus();
-    if (!m_database.transaction())
-    {
-        Toast::showError(window(), m_database.lastError().text(), &m_themes);
-        return;
-    }
+    if (m_dirtyRows.isEmpty() && m_removedIds.isEmpty()) return;
+    QList<ReferenceRecord> edits;
+    for (int row = 0; row < m_records.size(); ++row)
+        if (m_dirtyRows.contains(row)) edits.append(m_records.at(row));
     QString error;
-    bool success = true;
-    for (qint64 id : m_removedIds)
-        if (!m_repository.remove(m_kind, id, &error)) { success = false; break; }
-    for (int row = 0; success && row < m_records.size(); ++row)
-    {
-        if (!m_dirtyRows.contains(row)) continue;
-        const auto &record = m_records.at(row);
-        success = record.id == 0 ? m_repository.create(record, &error).has_value()
-                                 : m_repository.update(record, &error);
-    }
-    if (success) success = m_database.commit();
-    if (!success)
-    {
-        if (error.isEmpty()) error = m_database.lastError().text();
-        m_database.rollback();
+    if (!ReferenceBatchService(m_database).saveReferences(m_kind, m_removedIds, edits, &error)) {
         Toast::showError(window(), error, &m_themes);
         return;
     }

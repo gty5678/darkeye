@@ -28,7 +28,7 @@
 #include <QPushButton>
 #include <QScrollBar>
 #include <QSplitter>
-#include <QSqlError>
+#include "services/ReferenceBatchService.h"
 #include <QStyledItemDelegate>
 #include <QScopedValueRollback>
 #include <QTableWidget>
@@ -563,38 +563,20 @@ void MakerManagementWidget::saveCurrent()
                                   && (!m_dirtyPrefixes.isEmpty() || !m_removedPrefixes.isEmpty());
     if (!makersChanged && !prefixesModified) return;
     QString error;
-    if (!m_database.transaction())
-    {
-        Toast::showError(window(), m_database.lastError().text(), &m_themes);
-        return;
+    ReferenceBatchService batch(m_database);
+    bool saved;
+    if (prefixesModified) {
+        QList<MakerPrefixRecord> edits;
+        for (int row = 0; row < m_prefixes.size(); ++row)
+            if (m_dirtyPrefixes.contains(row)) edits.append(m_prefixes.at(row));
+        saved = batch.saveMakerPrefixes(m_removedPrefixes, edits, &error);
+    } else {
+        QList<ReferenceRecord> edits;
+        for (int row = 0; row < m_makers.size(); ++row)
+            if (m_dirtyMakers.contains(row)) edits.append(m_makers.at(row));
+        saved = batch.saveReferences(ReferenceKind::Maker, m_removedMakers, edits, &error);
     }
-    bool success = true;
-    const auto &removed = prefixesModified ? m_removedPrefixes : m_removedMakers;
-    for (qint64 id : removed)
-    {
-        success = prefixesModified ? m_repository.removeMakerPrefix(id, &error)
-                                  : m_repository.remove(ReferenceKind::Maker, id, &error);
-        if (!success) break;
-    }
-    for (int row = 0; makersChanged && row < m_makers.size() && success; ++row)
-    {
-        if (!m_dirtyMakers.contains(row)) continue;
-        const auto &record = m_makers.at(row);
-        success = record.id == 0 ? m_repository.create(record, &error).has_value()
-                                 : m_repository.update(record, &error);
-    }
-    for (int row = 0; prefixesModified && row < m_prefixes.size() && success; ++row)
-    {
-        if (!m_dirtyPrefixes.contains(row)) continue;
-        const auto &record = m_prefixes.at(row);
-        success = record.id == 0
-                      ? m_repository.createMakerPrefix(record.prefix, record.makerId, &error).has_value()
-                      : m_repository.updateMakerPrefix(record, &error);
-    }
-    if (!success || !m_database.commit())
-    {
-        if (error.isEmpty()) error = m_database.lastError().text();
-        m_database.rollback();
+    if (!saved) {
         Toast::showError(window(), error, &m_themes);
         return;
     }

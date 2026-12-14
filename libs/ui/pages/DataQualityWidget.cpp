@@ -19,8 +19,7 @@
 #include <QLocale>
 #include <QMap>
 #include <QSet>
-#include <QSqlError>
-#include <QSqlQuery>
+#include "database/repositories/DataQualityRepository.h"
 #include <QStackedWidget>
 #include <QTableWidget>
 
@@ -201,169 +200,82 @@ void DataQualityWidget::scan()
     for (auto *metric : m_metrics)
         metric->setText(QStringLiteral("—"));
 
-    QString error;
     qint64 total = 0;
     qint64 complete = 0;
     qint64 withCover = 0;
-    const auto read = [&](const QString &sql, auto consume) {
-        if (!error.isEmpty())
-            return;
-        QSqlQuery query(m_database);
-        query.setForwardOnly(true);
-        if (query.exec(sql)) {
-            while (query.next())
-                consume(query);
+    DataQualityRepository quality(m_database);
+    quality.works([&](const WorkQuality &work) {
+        const auto id = work.id;
+        const auto &name = work.serial;
+        const auto &date = work.date;
+        const auto hasLocalCover = [this](const QString &storedPath) {
+            const QFileInfo file(utils::preferredCoverPath(m_coverDirectory, storedPath, {}));
+            return file.isNativePath() && file.isFile();
+        };
+        const bool hasCover = hasLocalCover(work.alternateCover) || hasLocalCover(work.cover);
+        ++total;
+        // Match the indicator order from workCompletenessKeys(), omitting Chinese title and synopsis.
+        const std::array fields{
+            hasCover, work.hasActress, work.hasActor, work.hasDirector, work.validDate,
+            work.hasRuntime, work.hasTag, work.hasJapaneseTitle, work.hasJapaneseStory,
+            work.hasMaker, work.hasLabel, work.hasSeries, work.hasFanart,
+        };
+        if (std::all_of(fields.begin(), fields.end(), [](bool present) { return present; })) {
+            ++complete;
+        } else {
+            QString bits;
+            bits.reserve(fields.size());
+            for (bool present : fields)
+                bits.append(present ? u'1' : u'0');
+            m_entries[Incomplete].append({name, bits, Work, id});
         }
-        if (query.lastError().isValid())
-            error = query.lastError().text();
-    };
+        if (!work.validDate)
+            m_entries[Dates].append({name, date.isEmpty() ? label(QT_TRANSLATE_NOOP("Darkeye", "未填写发行日期")) : date,
+                                     Work, id, QStringLiteral("WorkReleaseDateInput")});
+        if (!work.hasTitle)
+            m_entries[Titles].append({name, label(QT_TRANSLATE_NOOP("Darkeye", "各语言标题均为空")),
+                                      Work, id, QStringLiteral("WorkJapaneseTitleInput")});
+        if (!work.hasRuntime)
+            m_entries[Runtimes].append({name, label(QT_TRANSLATE_NOOP("Darkeye", "时长未填写或无效")),
+                                        Work, id, QStringLiteral("WorkRuntimeInput")});
+        if (hasCover)
+            ++withCover;
+        else
+            m_entries[Images].append({name, label(QT_TRANSLATE_NOOP("Darkeye", "缺少本地封面")), Work, id,
+                                      QStringLiteral("cover")});
+    });
 
-    read(QStringLiteral(
-        "WITH actress_credits AS ("
-        "SELECT DISTINCT r.work_id FROM work_actress_relation r JOIN actress USING (actress_id)), "
-        "actor_credits AS ("
-        "SELECT DISTINCT r.work_id FROM work_actor_relation r JOIN actor USING (actor_id)) "
-        "SELECT w.work_id, w.serial_number, w.release_date, w.runtime, "
-        "w.image_url, w.image2_url, w.cn_title, w.jp_title, w.zh_tw_title, w.ko_title, "
-        "w.director, w.jp_story, "
-        "m.maker_id IS NOT NULL AS has_maker, l.label_id IS NOT NULL AS has_label, "
-        "s.series_id IS NOT NULL AS has_series, "
-        "ac.work_id IS NOT NULL AS has_actress, oc.work_id IS NOT NULL AS has_actor, "
-        "EXISTS (SELECT 1 FROM work_tag_relation r JOIN tag USING (tag_id) WHERE r.work_id=w.work_id) AS has_tag, "
-        "EXISTS (SELECT 1 FROM work_fanart f WHERE f.work_id=w.work_id) AS has_fanart "
-        "FROM work w "
-        "LEFT JOIN maker m ON m.maker_id=w.maker_id "
-        "LEFT JOIN label l ON l.label_id=w.label_id "
-        "LEFT JOIN series s ON s.series_id=w.series_id "
-        "LEFT JOIN actress_credits ac ON ac.work_id=w.work_id "
-        "LEFT JOIN actor_credits oc ON oc.work_id=w.work_id "
-        "WHERE COALESCE(w.is_deleted, 0)=0 ORDER BY w.serial_number"),
-        [&](const QSqlQuery &q) {
-            const auto id = q.value(0).toLongLong();
-            const auto name = q.value(1).toString();
-            const auto date = q.value(2).toString().trimmed();
-            const auto parsedDate = QDate::fromString(date, Qt::ISODate);
-            const bool validDate = parsedDate.isValid() && parsedDate.toString(Qt::ISODate) == date;
-            const bool hasRuntime = q.value(3).toLongLong() > 0;
-            bool hasTitle = false;
-            for (int column = 6; column <= 9; ++column)
-                hasTitle |= !q.value(column).toString().trimmed().isEmpty();
-            const auto hasLocalCover = [this](const QString &storedPath) {
-                const QFileInfo file(utils::preferredCoverPath(m_coverDirectory, storedPath, {}));
-                return file.isNativePath() && file.isFile();
-            };
-            const bool hasCover = hasLocalCover(q.value(5).toString()) || hasLocalCover(q.value(4).toString());
-            const bool hasJapaneseTitle = !q.value(7).toString().trimmed().isEmpty();
-            const bool hasDirector = !q.value(10).toString().trimmed().isEmpty();
-            const bool hasJapaneseStory = !q.value(11).toString().trimmed().isEmpty();
-            ++total;
-            // Match the indicator order from workCompletenessKeys(), omitting Chinese title and synopsis.
-            const std::array fields{
-                hasCover, q.value(QStringLiteral("has_actress")).toBool(), q.value(QStringLiteral("has_actor")).toBool(),
-                hasDirector, validDate, hasRuntime, q.value(QStringLiteral("has_tag")).toBool(),
-                hasJapaneseTitle, hasJapaneseStory, q.value(QStringLiteral("has_maker")).toBool(),
-                q.value(QStringLiteral("has_label")).toBool(), q.value(QStringLiteral("has_series")).toBool(),
-                q.value(QStringLiteral("has_fanart")).toBool(),
-            };
-            if (std::all_of(fields.begin(), fields.end(), [](bool present) { return present; })) {
-                ++complete;
-            } else {
-                QString bits;
-                bits.reserve(fields.size());
-                for (bool present : fields)
-                    bits.append(present ? u'1' : u'0');
-                m_entries[Incomplete].append({name, bits, Work, id});
-            }
-            if (!validDate)
-                m_entries[Dates].append({name, date.isEmpty() ? label(QT_TRANSLATE_NOOP("Darkeye", "未填写发行日期")) : date,
-                                         Work, id, QStringLiteral("WorkReleaseDateInput")});
-            if (!hasTitle)
-                m_entries[Titles].append({name, label(QT_TRANSLATE_NOOP("Darkeye", "各语言标题均为空")),
-                                          Work, id, QStringLiteral("WorkJapaneseTitleInput")});
-            if (!hasRuntime)
-                m_entries[Runtimes].append({name, label(QT_TRANSLATE_NOOP("Darkeye", "时长未填写或无效")),
-                                            Work, id, QStringLiteral("WorkRuntimeInput")});
-            if (hasCover)
-                ++withCover;
-            else
-                m_entries[Images].append({name, label(QT_TRANSLATE_NOOP("Darkeye", "缺少本地封面")), Work, id,
-                                          QStringLiteral("cover")});
-        });
-
-    read(QStringLiteral(
-        "SELECT w.work_id, w.serial_number, f.local_file FROM work_fanart f "
-        "JOIN work w ON w.work_id=f.work_id WHERE COALESCE(w.is_deleted, 0)=0 "
-        "AND NULLIF(TRIM(f.local_file), '') IS NOT NULL ORDER BY w.serial_number, f.position, f.fanart_id"),
-        [&](const QSqlQuery &q) {
-            const FanartEntry entry{.url = {}, .file = q.value(2).toString().trimmed(), .localPath = {}};
-            if (entry.resolvedPath(m_fanartDirectory, m_coverDirectory).isEmpty())
-                m_entries[Images].append({q.value(1).toString(), label(QT_TRANSLATE_NOOP("Darkeye", "缺少剧照文件 %1")).arg(entry.file),
-                                          Work, q.value(0).toLongLong(), QStringLiteral("fanart")});
-        });
+    quality.fanart([&](qint64 id, const QString &serial, const QString &file) {
+        const FanartEntry entry{.url = {}, .file = file, .localPath = {}};
+        if (entry.resolvedPath(m_fanartDirectory, m_coverDirectory).isEmpty())
+            m_entries[Images].append({serial, label(QT_TRANSLATE_NOOP("Darkeye", "缺少剧照文件 %1")).arg(entry.file),
+                                      Work, id, QStringLiteral("fanart")});
+    });
 
     for (const auto target : {Actress, Actor}) {
-        const auto table = target == Actress ? QStringLiteral("actress") : QStringLiteral("actor");
         const auto kind = target == Actress ? label(QT_TRANSLATE_NOOP("Darkeye", "女演员"))
                                             : label(QT_TRANSLATE_NOOP("Darkeye", "男演员"));
-        QMap<QString, QSet<qint64>> byName;
-        QMap<qint64, QString> displayNames;
-        QSet<qint64> unlinked;
-        read(QStringLiteral(
-            "WITH linked AS (SELECT DISTINCT r.%1_id FROM work_%1_relation r "
-            "JOIN work w ON w.work_id=r.work_id WHERE COALESCE(w.is_deleted,0)=0) "
-            "SELECT p.%1_id, n.jp, n.cn, n.en, n.kana, n.zh_tw, n.ko, linked.%1_id IS NULL "
-            "FROM %1 p LEFT JOIN %1_name n ON p.%1_id=n.%1_id "
-            "LEFT JOIN linked ON linked.%1_id=p.%1_id "
-            "ORDER BY p.%1_id, n.name_type DESC, n.%1_name_id").arg(table),
-            [&](const QSqlQuery &q) {
-                const auto id = q.value(0).toLongLong();
-                if (q.value(7).toBool())
-                    unlinked.insert(id);
-                for (int column = 1; column <= 6; ++column) {
-                    const auto name = q.value(column).toString().simplified();
-                    if (name.isEmpty())
-                        continue;
-                    if (!displayNames.contains(id))
-                        displayNames.insert(id, name);
-                    byName[name.normalized(QString::NormalizationForm_KC).toCaseFolded()].insert(id);
-                }
-            });
-        QMap<qint64, QStringList> matches;
-        for (auto it = byName.cbegin(); it != byName.cend(); ++it) {
-            if (it.value().size() > 1) {
-                for (const auto id : it.value())
-                    matches[id].append(it.key());
-            }
-        }
+        const auto result = quality.people(target == Actress ? PersonKind::Actress : PersonKind::Actor);
         const auto personLabel = [&](qint64 id) {
-            return QStringLiteral("%1 · %2 (#%3)").arg(kind, displayNames.value(id, QStringLiteral("—"))).arg(id);
+            return QStringLiteral("%1 · %2 (#%3)").arg(kind, result.displayNames.value(id, QStringLiteral("—"))).arg(id);
         };
-        for (auto it = matches.cbegin(); it != matches.cend(); ++it)
+        for (auto it = result.duplicates.cbegin(); it != result.duplicates.cend(); ++it)
             m_entries[Duplicates].append({personLabel(it.key()),
                                           label(QT_TRANSLATE_NOOP("Darkeye", "重名或共用别名：%1")).arg(it.value().join(QStringLiteral("、"))),
                                           target, it.key()});
-        auto sortedIds = unlinked.values();
-        std::sort(sortedIds.begin(), sortedIds.end());
-        for (const auto id : sortedIds)
+        for (const auto id : result.unlinked)
             m_entries[Unlinked].append({personLabel(id), label(QT_TRANSLATE_NOOP("Darkeye", "未关联任何在库作品")), target, id});
     }
 
-    read(QStringLiteral(
-        "SELECT t.tag_id, t.tag_name FROM tag t LEFT JOIN tag_type tt ON tt.tag_type_id=t.tag_type_id "
-        "WHERE t.redirect_tag_id IS NULL AND tt.tag_type_id IS NULL ORDER BY t.tag_name"),
-        [&](const QSqlQuery &q) {
-            m_entries[Tags].append({q.value(1).toString(), label(QT_TRANSLATE_NOOP("Darkeye", "缺少有效标签分类")),
-                                    Tag, q.value(0).toLongLong()});
-        });
-
-    read(QStringLiteral("PRAGMA foreign_key_check"), [&](const QSqlQuery &q) {
-        const auto row = q.value(1);
-        m_entries[Broken].append({
-            row.isNull() ? q.value(0).toString() : QStringLiteral("%1 #%2").arg(q.value(0).toString(), row.toString()),
-            label(QT_TRANSLATE_NOOP("Darkeye", "引用的 %1 记录不存在（外键 %2）")).arg(q.value(2).toString(), q.value(3).toString())});
+    quality.unclassifiedTags([&](qint64 id, const QString &name) {
+        m_entries[Tags].append({name, label(QT_TRANSLATE_NOOP("Darkeye", "缺少有效标签分类")), Tag, id});
+    });
+    quality.brokenReferences([&](const QString &row, const QString &table, const QString &key) {
+        m_entries[Broken].append({row,
+            label(QT_TRANSLATE_NOOP("Darkeye", "引用的 %1 记录不存在（外键 %2）")).arg(table, key)});
     });
 
-    m_error = std::move(error);
+    m_error = quality.error();
     if (m_error.isEmpty()) {
         m_metrics[0]->setText(rate(complete, total));
         m_metrics[1]->setText(rate(withCover, total));

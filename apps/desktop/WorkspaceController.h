@@ -18,8 +18,7 @@ namespace darkeye
 {
 namespace graph { class GraphManager; }
 namespace myads { struct ContentConfig; class PaneWidget; class WorkspaceWidget; }
-class ActressWorkTimeline;
-class ForceDirectPage;
+class WorkspaceContext;
 class DataChangeNotifier;
 class PageRegistry;
 class ShelfPage;
@@ -83,10 +82,6 @@ private:
     void referenceRedirected(ReferenceKind kind, qint64 sourceId, qint64 targetId);
     void connectShelfPage(ShelfPage *shelf);
     void connectWorkPage(WorkPage *works);
-    void updateLocalGraphFocus();
-    void updateLocalGraph();
-    void updateTimelineFocus();
-    void updateTimeline();
     void showWorkInShelf(qint64 workId);
     void showWorkInShelfWithFilterFallback(qint64 workId);
     [[nodiscard]] myads::PaneWidget *paneForNewTab() const;
@@ -104,11 +99,7 @@ private:
     DataChangeNotifier &m_changes;
     QTimer *m_workspaceSaveTimer = nullptr;
     QStringList m_recentlyActiveTabs;
-    QPointer<ForceDirectPage> m_localGraphPage;
-    QPointer<QWidget> m_localGraphSource;
-    bool m_openingWorkFromGraph = false;
-    QPointer<ActressWorkTimeline> m_timelinePage;
-    QPointer<QWidget> m_timelineSource;
+    WorkspaceContext *m_context = nullptr;
     QMap<QString, QPointer<QWidget>> m_routePages;
 };
 

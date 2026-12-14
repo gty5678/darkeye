@@ -170,6 +170,12 @@ ctest --preset debug-tests
 `ctest --preset debug-tests` テストが失敗した場合の失敗情報を出します。 `ctest --test-dir build/windows-msvc-debug-tests --output-on-failure`
 テストは同じです.
 
+テストを有効にしてから、次のコマンドでモジュール依存関係とデスクトップランタイムを検証します。製品モジュールの追加時には `tests/support/Architecture.cmake` の一覧も更新してください。検査対象は CMake のリンク属性、汎用コンポーネントからの業務ヘッダー参照、UI での直接的な SQL 利用です。
+
+```powershell
+ctest --preset debug-tests -R "darkeye_(architecture|desktop_runtime)_tests"
+```
+
 ### VS Code 調節 { #vs-code }
 
 VS Code で `CMakePresets.json` と `.vscode/` を含むリポジトリ根ディレクトリを開く. Microsoft の C/C++ 拡張子がインストールされていることを確認する ([[`ms-vscode.cpptools`]]),および VS Code の端末で `uv --version` を実行できる.

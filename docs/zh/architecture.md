@@ -41,14 +41,14 @@ apps/desktop · Darkeye
 
 1. `Application` 初始化 Qt 资源与界面语言，解析启动参数。随后由 `settings::Paths` 准备运行目录，`settings::ensureDefaults` 补齐默认值，并初始化日志。
 2. `DatabaseManager` 打开并初始化公共和私有 SQLite 数据库，随后应用主题。
-3. 创建 `MainWindow` 和 `LocalApiServer`，将本地 API 接入主窗口，显示窗口并预热 DVD 场景及关系图的 QRhi 渲染。
+3. 创建 `DesktopRuntime`、`MainWindow` 和 `LocalApiServer`，连接采集与界面事件。显示窗口并预热 DVD 场景及关系图的 QRhi 渲染。
 4. 进入 Qt 事件循环后启动本地 API，并按设置延后启动 Collector、`llama-server`、封面超分服务和自动更新检查。
 
-程序退出时会停止本地 API、Collector 和受管理的 `llama-server`，再关闭日志服务。
+退出时先停止本地 API，暂停调度并保留未完成任务，再停止 Collector 和受管理的 `llama-server`。窗口和运行时在数据库连接释放前销毁。
 
 ## 桌面界面与功能入口
 
-`MainWindow` 使用可分屏的工作区管理标签，按需创建页面。Ctrl/Cmd+P 打开命令面板。
+`MainWindow` 负责窗口、主题、导航栏、快捷键和对话框。Ctrl/Cmd+P 打开命令面板。
 
 | 入口 | 主要页面/职责 |
 | --- | --- |
@@ -63,8 +63,8 @@ apps/desktop · Darkeye
 | 出身地分布、离线帮助 | 女演员出身地地图和随包文档 |
 | 设置 | 主题、视频、快捷键、采集、NFO、翻译、数据库与备份。 |
 
-页面之间通过 Qt 信号传递“打开详情”“编辑”“数据已修改”等事件。主窗口集中处理导航、
-历史记录、主题切换及跨页面刷新，页面不直接依赖其他页面的实现。
+`PageRegistry` 注册标题和页面工厂，按需创建页面。实体重定向由人物和引用仓储验证。
+`DataChangeNotifier` 在事件循环中合并已落地的修改。已初始化的页面按需刷新，关系图保留单个作品 ID 的增量更新。
 
 ## 数据、采集与本地 API
 
@@ -73,7 +73,7 @@ apps/desktop · Darkeye
   │ HTTP 或经 Mosaic 转发
   ▼
 LocalApiServer (127.0.0.1:56789)
-  │ Qt 信号，经 MainWindow 入队
+  │ Qt 信号，经 CaptureCoordinator 入队
   ▼
 CrawlerScheduler
   ├─↔ CollectorClient
@@ -85,7 +85,7 @@ CrawlerScheduler
   └─→ 采集结果 ─→ CrawlerPersistenceService ─→ SQLite 公共库 + 图片资源
 ```
 
-`LocalApiServer` 处理本地查重、采集提交和扩展通知。采集提交经 `MainWindow` 进入 `CrawlerScheduler`，由 `CollectorClient` 请求 Mosaic。查询结果返回队列，由 `CrawlerPersistenceService` 保存。本地查重直接访问公共库，通知由主窗口处理。
+`LocalApiServer` 处理本地查重、采集提交和扩展通知。采集提交经 `CaptureCoordinator` 进入 `CrawlerScheduler`，由 `CollectorClient` 请求 Mosaic。查询结果返回队列，由 `CrawlerPersistenceService` 保存。本地查重直接访问公共库，通知由主窗口处理。
 
 Mosaic 源码位于 `apps/mosaic`，发布时由打包脚本独立构建。监听端口、请求参数和响应见[采集 HTTP 接口](http-api.md)。
 
@@ -113,6 +113,9 @@ SQLite 在同一物理数据库上仍只允许一个写者。若运行指标确�
 仅串行化写入的局部协调器；读取保持并发且使用线程私有连接。不得以全局 FIFO 队列串行化所有数据库
 任务，也不得把队列当作事务一致性的替代品。
 
+`ReferenceBatchService` 在同一连接和短事务内删除、创建或更新分类与片商前缀。提交失败时回滚，页面仅在成功后通知其他订阅者。
+`DataQualityRepository` 使用前向查询扫描资料，页面检查本地图片并显示问题。`SummaryQueryWidget` 使用只读资源查询绑定语言参数，`PersonalRecordManagementWidget` 保留 Qt 表模型的手动提交机制。
+
 ## 关系图
 
 关系图由两层组成：
@@ -127,7 +130,9 @@ SQLite 在同一物理数据库上仍只允许一个写者。若运行指标确�
 
 `MainWindow` 使用 MyADS `WorkspaceWidget`。
 
-`MainWindow::ensurePage` 按路由缓存 QPointer；`navigateTo` 将页面放入活动窗格或定位已有内容。
+`WorkspaceContext` 跟踪关系图和时间轴各自的选择来源。DVD 聚焦只改变跟随切换的人物详情，独立详情页保留自己的选择。
+
+`WorkspaceController` 按内容 ID 缓存 `QPointer`，管理导航历史、系统预设、命名工作区和延迟保存。已有标签直接激活，新标签在活动窗格打开，活动窗格为侧栏时使用根窗格。
 路由形式示例：
 
 | 路由 | 页面 |
@@ -150,8 +155,8 @@ SQLite 在同一物理数据库上仍只允许一个写者。若运行指标确�
 | manage_* | 拆分后的管理功能 |
 
 PaneWidget::contentClosed 只在实际关闭成功后发出，经 WorkspaceWidget 转发。
-主窗口立即移除缓存，避免在 deleteLater 执行前重新打开并复用待销毁页面。
-移动、分屏、布局恢复不会发出此关闭信号。
+控制器立即移除该内容的缓存和数据订阅，避免在 `deleteLater()` 执行前复用待销毁的页面。
+移动和分屏保留页面。恢复布局时，只有从新布局中移除的内容才会收到关闭通知。
 
 持久化恢复使用实体 ID，不保存编辑器未提交的表单。列表筛选状态随打开的页面实例保留；重启恢复布局时，列表重新加载默认筛选。
 

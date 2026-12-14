@@ -170,6 +170,12 @@ ctest --preset debug-tests
 `ctest --preset debug-tests` 會在測試失敗時輸出失敗資訊。也可用 `ctest --test-dir build/windows-msvc-debug-tests --output-on-failure`
 執行同一套測試。
 
+啟用測試後，可使用下列命令檢查模組相依性與桌面執行階段。新增正式模組時，請同步更新 `tests/support/Architecture.cmake` 的模組清單。測試會檢查 CMake 連結屬性、通用元件引用的業務標頭與 UI 的直接 SQL 入口。
+
+```powershell
+ctest --preset debug-tests -R "darkeye_(architecture|desktop_runtime)_tests"
+```
+
 ### VS Code 除錯 { #vs-code }
 
 用 VS Code 開啟包含 `CMakePresets.json` 和 `.vscode/` 的倉庫根目錄。確認已安裝 Microsoft 的 C/C++ 擴充套件（`ms-vscode.cpptools`），並可在 VS Code 的終端中執行 `uv --version`。

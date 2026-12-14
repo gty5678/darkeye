@@ -170,6 +170,12 @@ ctest --preset debug-tests
 `ctest --preset debug-tests`는 테스트 실패 시 오류 정보를 출력합니다. `ctest --test-dir build/windows-msvc-debug-tests --output-on-failure`도 사용 가능합니다.
 이 실험은 동일한 테스트를 수행했습니다.
 
+테스트를 활성화한 다음 아래 명령으로 모듈 의존성과 데스크톱 런타임을 검증합니다. 제품 모듈을 추가하면 `tests/support/Architecture.cmake`의 모듈 목록도 갱신하세요. CMake 링크 속성, 공통 구성 요소에서 참조하는 업무 헤더, UI의 직접 SQL 사용을 검사합니다.
+
+```powershell
+ctest --preset debug-tests -R "darkeye_(architecture|desktop_runtime)_tests"
+```
+
 ### VS 코드 조정 { #vs-code }
 
 VS Code를 사용하여 열 수 있습니다 `CMakePresets.json` 그리고 `.vscode/` Microsoft의 C/C++ 확장 프로그램을 설치한 것을 확인합니다.`ms-vscode.cpptools`VS Code의 터미널에서 실행할 수 있습니다. `uv --version`。

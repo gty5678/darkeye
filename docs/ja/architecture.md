@@ -41,14 +41,14 @@ apps/desktop · Darkeye
 
 1. `Application` が Qt リソースと表示言語を初期化し、起動引数を解析します。`settings::Paths` で実行ディレクトリを用意し、`settings::ensureDefaults` で既定値を補い、ログを初期化します。
 2. `DatabaseManager` が公開・個人用 SQLite データベースを開いて初期化し、続いてテーマを適用します。
-3. `MainWindow` と `LocalApiServer` を生成して接続し、ウィンドウを表示して DVD シーンと関係グラフの QRhi 描画を予熱します。
+3. `DesktopRuntime`、`MainWindow`、`LocalApiServer` を作成し、収集と UI のイベントを接続します。ウィンドウを表示し、DVD シーンと関係グラフの QRhi 描画を準備します。
 4. Qt のイベントループ開始後にローカル API を起動し、設定に応じて Collector、`llama-server`、カバーの超解像サービス、自動更新チェックを遅延実行します。
 
-プログラムが退出すると,ローカルAPI、Collectorと管理されている`llama-server`を停止し,日記サービスを終了します。
+終了時は API を停止し、未完了のタスクを残してスケジューラーを一時停止します。Collector と管理下の `llama-server` を停止し、データベース接続を解放する前にウィンドウとランタイムを破棄します。
 
 ## デスクトップインターフェースと機能入力 { #_4 }
 
-`MainWindow`は,分割画面の作業領域管理タグを使用して,要求に応じてページを作成します。 Ctrl/Cmd+Pでコマンドパネルを開きます.
+`MainWindow` はウィンドウ、テーマ、ナビゲーションバー、ショートカット、ダイアログを管理します。Ctrl/Cmd+P でコマンドパネルを開きます。
 
 | 入り口 | 主ページ/責任 |
 | --- | --- |
@@ -63,8 +63,8 @@ apps/desktop · Darkeye
 | 出身地分布、オフラインヘルプ | 女優の出身地マップと同梱ドキュメント |
 | 設定 | テーマ,ビデオ,ショートカットキー,収集,NFO,翻訳,データベースとバックアップ |
 
-ページ間のQt信号伝達 ⁇ を開く詳細 ⁇ 編集 ⁇ データ修正 ⁇ 等事件.主ウィンドウは集中的にナビゲーション処理,
-履歴,主題の切り替えとページ間更新が,直接他のページによる実装に依存しない.
+`PageRegistry` はタイトルとファクトリを登録し、必要なときにページを作成します。リダイレクト先の判定には人物と参照データのリポジトリを使います。
+`DataChangeNotifier` は保存済みの変更をまとめます。初期化済みのページだけを更新し、関係グラフでは作品 ID 単位の更新も行います。
 
 ## データを収集し,現地APIを活用する { #api }
 
@@ -73,7 +73,7 @@ apps/desktop · Darkeye
   │ HTTP または Mosaic 経由
   ▼
 LocalApiServer (127.0.0.1:56789)
-  │ Qt シグナル。MainWindow がキューへ追加
+  │ Qt シグナル。CaptureCoordinator がキューへ追加
   ▼
 CrawlerScheduler
   ├─↔ CollectorClient
@@ -85,7 +85,7 @@ CrawlerScheduler
   └─→ 収集結果 ─→ CrawlerPersistenceService ─→ 公開 SQLite データベース + 画像
 ```
 
-`LocalApiServer` は登録済みデータの確認、収集要求、拡張機能の通知を受け付けます。収集要求は `MainWindow` から `CrawlerScheduler` に入り、`CollectorClient` が Mosaic を呼び出します。受信結果は `CrawlerPersistenceService` が保存します。登録確認は公開データベースを直接参照し、通知はメインウィンドウが処理します。
+`LocalApiServer` は登録済みデータの確認、収集要求、拡張機能の通知を受け付けます。収集要求は `CaptureCoordinator` から `CrawlerScheduler` に入り、`CollectorClient` が Mosaic を呼び出します。受信結果は `CrawlerPersistenceService` が保存します。登録確認は公開データベースを直接参照し、通知はメインウィンドウが処理します。
 
 Mosaic のソースは `apps/mosaic` にあり、リリース時に個別にビルドします。ポート、要求、応答の詳細は[収集用 HTTP API](http-api.md)を参照してください。
 
@@ -113,6 +113,8 @@ SQLiteは同じ物理データベースに1人のライターのみを許可し�
 文字を並行するローカル・コーディネーターのみ;読み込みは同期であり,線路のプライベート接続を使用します。 全局FIFOキューですべてのデータベースを並行することはできません.
 任務は,並列を取引の一致性の代替品としても考えてはならない.
 
+`ReferenceBatchService` は分類やメーカーの接頭辞の一括編集をトランザクション内で保存します。コミット成功後にページが変更を通知します。`DataQualityRepository` はデータ品質の検査用クエリを担当します。
+
 ## 関連図 { #_6 }
 
 関連図は2つの層で構成されています.
@@ -127,7 +129,9 @@ SQLiteは同じ物理データベースに1人のライターのみを許可し�
 
 `MainWindow` は MyADS の `WorkspaceWidget` を使います。
 
-`MainWindow::ensurePage`はQPointerをルーティングでキャッシュする; `navigateTo`は,ページをアクティビティウィンドウに挿入するか,位置付けが既にある内容にします。
+`WorkspaceContext` は関係グラフとタイムラインが参照する選択元を個別に管理します。DVD の選択に追従するのは切り替え用の人物詳細だけです。
+
+`WorkspaceController` はコンテンツ ID ごとに `QPointer` を保持し、移動履歴、プリセット、名前付きワークスペース、遅延保存を管理します。既存のタブを優先し、新規タブはアクティブなペインに開きます。サイドバーがアクティブな場合はルートペインを使います。
 ロード形式の例:
 
 | 経路 | ページ |
@@ -149,9 +153,9 @@ SQLiteは同じ物理データベースに1人のライターのみを許可し�
 | search/ENCODED_QUERY | 完全な検索結果,サポート継続加載 |
 | manage_* | 分断後の管理機能 |
 
-PaneWidget::ContentClosedは,実際に成功して終了した後で発送され, WorkspaceWidgetを通じて転送されます.
-メインウィンドウはすぐにキャッシュを削除し,deleteLaterを実行する前にページを再開して再利用することを避ける.
-移動,分幕,配置回復はこのオフシグナルを発さない.
+PaneWidget::contentClosedは,実際に成功して終了した後で発送され, WorkspaceWidgetを通じて転送されます.
+コントローラーはキャッシュと購読を即座に解除し、`deleteLater()` 待ちのページを再利用しません。
+移動と分割ではページを維持します。レイアウト復元時は新しいレイアウトから除外されたコンテンツだけに終了通知が届きます。
 
 保存して,エンティティ ID を復元し,編集者が提出していない表を保存しない.リストのスクリーニング状態は,開いたページの例に留まり;再起動すると,リストがデフォルトスクリーニングを再ロードします。
 

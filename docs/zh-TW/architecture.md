@@ -41,14 +41,14 @@ apps/desktop · Darkeye
 
 1. `Application` 初始化 Qt 資源與介面語言，解析啟動參數。接著由 `settings::Paths` 準備執行目錄，`settings::ensureDefaults` 補齊預設值，並啟用記錄。
 2. `DatabaseManager` 開啟並初始化公共與私人 SQLite 資料庫，接著套用佈景主題。
-3. 建立 `MainWindow` 和 `LocalApiServer`，將本機 API 接入主視窗，顯示視窗並預熱 DVD 場景和關係圖的 QRhi 算繪。
+3. 建立 `DesktopRuntime`、`MainWindow` 和 `LocalApiServer`，連接擷取與介面事件。顯示視窗並預熱 DVD 場景和關係圖的 QRhi 算繪。
 4. 進入 Qt 事件迴圈後啟動本機 API，並依設定延後啟動 Collector、`llama-server`、封面超解析度服務和自動更新檢查。
 
-程式退出時會停止本地 API、Collector 和受管理的 `llama-server`，再關閉日誌服務。
+結束時先停止本機 API，暫停排程並保留未完成工作，再停止 Collector 和受管理的 `llama-server`。視窗和執行階段物件會在釋放資料庫連線前銷毀。
 
 ## 桌面介面與功能入口 { #_4 }
 
-`MainWindow` 使用可分屏的工作區管理標籤，按需建立頁面。Ctrl/Cmd+P 開啟命令面板。
+`MainWindow` 負責視窗、佈景主題、導覽列、快速鍵與對話方塊。Ctrl/Cmd+P 開啟命令面板。
 
 | 入口 | 主要頁面/職責 |
 | --- | --- |
@@ -63,8 +63,8 @@ apps/desktop · Darkeye
 | 出生地分布、離線說明 | 女演員出生地地圖與隨附文件 |
 | 設定 | 主題、影片、快捷鍵、採集、NFO、翻譯、資料庫與備份。 |
 
-頁面之間透過 Qt 訊號傳遞“開啟詳情”“編輯”“資料已修改”等事件。主視窗集中處理導航、
-歷史記錄、主題切換及跨頁面重新整理，頁面不直接依賴其他頁面的實現。
+`PageRegistry` 註冊標題和頁面工廠，按需建立頁面。實體重新導向由人物和參照儲存庫驗證。
+`DataChangeNotifier` 合併已儲存的變更。已初始化的頁面按需更新，關係圖保留依作品 ID 增量更新的能力。
 
 ## 資料、採集與本地 API { #api }
 
@@ -73,7 +73,7 @@ apps/desktop · Darkeye
   │ HTTP 或由 Mosaic 轉送
   ▼
 LocalApiServer (127.0.0.1:56789)
-  │ Qt 訊號，經 MainWindow 加入佇列
+  │ Qt 訊號，經 CaptureCoordinator 加入佇列
   ▼
 CrawlerScheduler
   ├─↔ CollectorClient
@@ -85,7 +85,7 @@ CrawlerScheduler
   └─→ 擷取結果 ─→ CrawlerPersistenceService ─→ SQLite 公共資料庫 + 圖片資源
 ```
 
-`LocalApiServer` 處理本機查重、擷取提交與擴充功能通知。擷取請求由 `MainWindow` 交給 `CrawlerScheduler`，再由 `CollectorClient` 呼叫 Mosaic。結果回到佇列，交由 `CrawlerPersistenceService` 儲存。本機查重直接讀取公共資料庫，通知由主視窗處理。
+`LocalApiServer` 處理本機查重、擷取提交與擴充功能通知。擷取請求由 `CaptureCoordinator` 交給 `CrawlerScheduler`，再由 `CollectorClient` 呼叫 Mosaic。結果回到佇列，交由 `CrawlerPersistenceService` 儲存。本機查重直接讀取公共資料庫，通知由主視窗處理。
 
 Mosaic 原始碼位於 `apps/mosaic`，發行時由打包指令碼獨立建置。連接埠、請求參數與回應見[擷取 HTTP API](http-api.md)。
 
@@ -113,6 +113,8 @@ SQLite 在同一物理資料庫上仍只允許一個寫者。若執行指標確�
 僅序列化寫入的區域性協調器；讀取保持併發且使用執行緒私有連線。不得以全域性 FIFO 佇列序列化所有資料庫
 任務，也不得把佇列當作事務一致性的替代品。
 
+`ReferenceBatchService` 在同一筆交易中儲存分類和片商前綴的批次編輯，提交成功後才通知其他頁面。`DataQualityRepository` 負責資料品質查詢。
+
 ## 關係圖 { #_6 }
 
 關係圖由兩層組成：
@@ -127,7 +129,9 @@ SQLite 在同一物理資料庫上仍只允許一個寫者。若執行指標確�
 
 `MainWindow` 使用 MyADS `WorkspaceWidget`。
 
-`MainWindow::ensurePage` 按路由快取 QPointer；`navigateTo` 將頁面放入活動窗格或定位已有內容。
+`WorkspaceContext` 追蹤關係圖與時間軸各自的選取來源。DVD 焦點只改變跟隨切換的人物詳情，獨立詳情頁保留自己的選取。
+
+`WorkspaceController` 依內容 ID 快取 `QPointer`，管理導覽歷程、預設與具名工作區和延遲儲存。已有分頁直接啟用，新分頁在使用中的窗格開啟，側欄啟用時則改用根窗格。
 路由形式示例：
 
 | 路由 | 頁面 |
@@ -150,8 +154,8 @@ SQLite 在同一物理資料庫上仍只允許一個寫者。若執行指標確�
 | manage_* | 拆分後的管理功能 |
 
 PaneWidget::contentClosed 只在實際關閉成功後發出，經 WorkspaceWidget 轉發。
-主視窗立即移除快取，避免在 deleteLater 執行前重新開啟並複用待銷燬頁面。
-移動、分屏、佈局恢復不會發出此關閉訊號。
+控制器立即移除快取並取消資料訂閱，避免在 `deleteLater()` 執行前重用待銷毀的頁面。
+移動和分割窗格會保留頁面。還原佈局時，只有新佈局移除的內容才會收到關閉通知。
 
 持久化恢復使用實體 ID，不儲存編輯器未提交的表單。列表篩選狀態隨開啟的頁面例項保留；重啟恢復佈局時，列表重新載入預設篩選。
 

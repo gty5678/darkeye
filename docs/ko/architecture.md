@@ -41,14 +41,14 @@ apps/desktop · Darkeye
 
 1. `Application`이 Qt 리소스와 표시 언어를 초기화하고 실행 인수를 해석합니다. `settings::Paths`가 실행 디렉터리를 준비하고 `settings::ensureDefaults`가 기본값을 채운 뒤 로그를 초기화합니다.
 2. `DatabaseManager`가 공개 및 개인 SQLite 데이터베이스를 열고 초기화합니다. 이어서 테마를 적용합니다.
-3. `MainWindow`와 `LocalApiServer`를 만들고 연결합니다. 창을 표시하면서 DVD 장면과 관계 그래프의 QRhi 렌더러를 미리 초기화합니다.
+3. `DesktopRuntime`, `MainWindow`, `LocalApiServer`를 만들고 수집 및 UI 이벤트를 연결합니다. 창을 표시하고 DVD 장면과 관계 그래프의 QRhi 렌더링을 준비합니다.
 4. Qt 이벤트 루프가 시작되면 로컬 API를 열고 설정에 따라 Collector, `llama-server`, 표지 초해상도 서비스, 자동 업데이트 확인을 지연 실행합니다.
 
-프로그램 종료 시 로컬 API, 콜렉터 및 관리되는 `llama-server`를 중지하고 로그 서비스를 종료합니다.
+종료 시 로컬 API를 중지하고 미완료 작업을 유지한 채 스케줄러를 일시 정지합니다. Collector와 관리 중인 `llama-server`를 중지한 뒤 데이터베이스 연결을 해제하기 전에 창과 런타임을 제거합니다.
 
 ## 데스크톱 인터페이스 및 기능 입구 { #_4 }
 
-`MainWindow`는 분할 화면 작업 영역 관리 태그를 사용하여 필요에 따라 페이지를 생성합니다. Ctrl/Cmd+P 명령어 패널을 열습니다.
+`MainWindow`는 창, 테마, 탐색 모음, 단축키 및 대화 상자를 관리합니다. Ctrl/Cmd+P로 명령 패널을 엽니다.
 
 | 입구 | 주요 페이지/책임 |
 | --- | --- |
@@ -63,8 +63,8 @@ apps/desktop · Darkeye
 | 출신지 분포, 오프라인 도움말 | 여배우 출신지 지도와 포함된 문서 |
 | 설정 | 테마, 비디오, 단축키, 수집, NFO, 번역, 데이터베이스 및 백업 |
 
-페이지 사이에 Qt 신호를 전달하는  ⁇ 을 열고 자세한  ⁇ 을 편집  ⁇  데이터를 변경한  ⁇ 과 같은 이벤트를 합니다.
-역사 기록, 주제를 전환하고 페이지 간 업데이트, 페이지는 다른 페이지의 구현에 직접 의존하지 않습니다.
+`PageRegistry`는 제목과 팩터리를 등록하고 필요할 때 페이지를 만듭니다. 인물 및 참조 저장소를 통해 리디렉션을 확인합니다.
+`DataChangeNotifier`는 저장된 변경을 모아 초기화된 페이지를 갱신합니다. 관계 그래프는 작품 ID별 증분 갱신도 지원합니다.
 
 ## 데이터 수집 및 로컬 API { #api }
 
@@ -73,7 +73,7 @@ apps/desktop · Darkeye
   │ HTTP 또는 Mosaic을 통한 전달
   ▼
 LocalApiServer (127.0.0.1:56789)
-  │ Qt 시그널을 받아 MainWindow에서 대기열에 추가
+  │ Qt 시그널을 받아 CaptureCoordinator에서 대기열에 추가
   ▼
 CrawlerScheduler
   ├─↔ CollectorClient
@@ -85,7 +85,7 @@ CrawlerScheduler
   └─→ 수집 결과 ─→ CrawlerPersistenceService ─→ 공개 SQLite 데이터베이스 + 이미지
 ```
 
-`LocalApiServer`는 등록 여부 확인, 수집 요청, 확장 프로그램 알림을 처리합니다. `MainWindow`가 수집 요청을 `CrawlerScheduler`에 전달하면 `CollectorClient`가 Mosaic을 호출합니다. 수집 결과는 `CrawlerPersistenceService`가 저장합니다. 등록 확인은 공개 데이터베이스를 바로 조회하고 알림은 메인 창에서 처리합니다.
+`LocalApiServer`는 등록 여부 확인, 수집 요청, 확장 프로그램 알림을 처리합니다. `CaptureCoordinator`가 수집 요청을 `CrawlerScheduler`에 전달하면 `CollectorClient`가 Mosaic을 호출합니다. 수집 결과는 `CrawlerPersistenceService`가 저장합니다. 등록 확인은 공개 데이터베이스를 바로 조회하고 알림은 메인 창에서 처리합니다.
 
 Mosaic 소스는 `apps/mosaic`에 있으며 릴리스 과정에서 별도로 빌드합니다. 포트, 요청, 응답은 [수집용 HTTP API](http-api.md)를 참고하세요.
 
@@ -113,6 +113,8 @@ SQLite은 동일한 물리 데이터베이스에 한 명의 작성자를 허용�
 로컬 코디네이터가 문자만 순차적으로 작성하고, 읽기 유지 및 문자열의 개인 연결을 사용한다. 모든 데이터베이스를 전체 FIFO 행렬로 순차적으로 만들 수 없습니다.
 임무를 수행하고, 순서열을 업무의 일관성을 대체하는 대안으로 삼을 수 없습니다.
 
+`ReferenceBatchService`는 분류 및 제작사 접두사 일괄 편집을 한 트랜잭션에 저장합니다. 커밋에 성공한 뒤에만 변경을 알립니다. `DataQualityRepository`는 데이터 품질 검사 쿼리를 담당합니다.
+
 ## 관계 그래프 { #_6 }
 
 관계 차트는 두 층으로 구성되어 있습니다.
@@ -127,7 +129,9 @@ SQLite은 동일한 물리 데이터베이스에 한 명의 작성자를 허용�
 
 `MainWindow`는 MyADS의 `WorkspaceWidget`을 사용합니다.
 
-`MainWindow::ensurePage`는 QPointer를 로우트로 저장하고; `navigateTo`는 페이지가 활동 창에 들어가거나 이미 있는 내용을 위치로 설정합니다.
+`WorkspaceContext`는 관계 그래프와 타임라인이 참조하는 선택 항목을 각각 추적합니다. DVD 선택은 연동된 인물 상세 탭에만 반영됩니다.
+
+`WorkspaceController`는 콘텐츠 ID별로 `QPointer`를 캐시하고 탐색 기록, 기본 및 사용자 작업 공간과 지연 저장을 관리합니다. 기존 탭을 먼저 활성화하고 새 탭은 활성 창에 엽니다. 사이드바가 활성화된 경우 루트 창을 사용합니다.
 로딩 형태의 예:
 
 | 경로 | 페이지 |
@@ -150,8 +154,8 @@ SQLite은 동일한 물리 데이터베이스에 한 명의 작성자를 허용�
 | manage_* | 분산 후 관리 기능 |
 
 PaneWidget::contentClosed은 실제로 성공적으로 종료된 후만 발급되고 WorkspaceWidget을 통해 전송됩니다.
-메인 윈도우에서 캐시를 즉시 제거하여 deleteLater을 실행하기 전에 다시 열고 재사용해야 할 페이지를 피합니다.
-이동, 분할 화면, 배치 복귀는 이 종료 신호를 내리지 않습니다.
+컨트롤러는 캐시와 데이터 구독을 즉시 제거하여 `deleteLater()` 대기 중인 페이지를 다시 사용하지 않습니다.
+이동과 분할 시 페이지가 유지됩니다. 레이아웃 복원 시에는 새 레이아웃에서 빠진 콘텐츠만 닫힘 알림을 받습니다.
 
 유체 ID를 사용해서 영구적으로 복원하여 편집자가 제출하지 않은 표를 저장하지 않습니다. 목록 스리너 상태는 열린 페이지의 사례와 함께 유지됩니다. 다시 시작하면 기본 스리너를 다시 로드합니다.
 

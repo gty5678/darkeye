@@ -170,6 +170,14 @@ ctest --preset debug-tests
 `ctest --preset debug-tests` 会在测试失败时输出失败信息。也可用 `ctest --test-dir build/windows-msvc-debug-tests --output-on-failure`
 运行同一套测试。
 
+启用测试后，使用下列命令检查模块依赖和桌面运行时。新增生产模块时，同步更新 `tests/support/Architecture.cmake` 中的模块清单。依赖检查读取 CMake 目标的链接属性，源码检查覆盖通用组件的业务头文件引用和 UI 的直接 SQL 入口。
+
+```powershell
+ctest --preset debug-tests -R "darkeye_(architecture|desktop_runtime)_tests"
+```
+
+桌面重构的基准、分阶段提交及已知测试失败见[架构重构验收记录](architecture-refactoring.md)。
+
 ### VS Code 调试 { #vs-code }
 
 用 VS Code 打开包含 `CMakePresets.json` 和 `.vscode/` 的仓库根目录。确认已安装 Microsoft 的 C/C++ 扩展（`ms-vscode.cpptools`），并可在 VS Code 的终端中执行 `uv --version`。

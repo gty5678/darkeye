@@ -17,6 +17,8 @@ qt_add_library(darkeye_desktop_ui STATIC
     PageRegistry.cpp
     PageRegistry.h
     PageRoutes.h
+    PeopleSeedDownload.cpp
+    PeopleSeedDownload.h
 )
 add_library(darkeye::desktop_ui ALIAS darkeye_desktop_ui)
 target_include_directories(darkeye_desktop_ui PUBLIC
@@ -37,6 +39,8 @@ target_link_libraries(darkeye_desktop_ui PUBLIC
     darkeye::resources
     darkeye::cover_maker
     darkeye::docking
+    Qt6::CorePrivate
+    Qt6::Network
 )
 if(WIN32)
     target_link_libraries(darkeye_desktop_ui PRIVATE dwmapi)

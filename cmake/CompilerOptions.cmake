@@ -46,8 +46,9 @@ function(darkeye_apply_compiler_options target)
         if(NOT TARGET ${config_copy_target})
             add_custom_target(${config_copy_target}
                 COMMAND "${CMAKE_COMMAND}" -E rm -rf "${config_output_dir}/config/people-seed"
-                COMMAND "${CMAKE_COMMAND}" -E copy_directory
-                    "${PROJECT_SOURCE_DIR}/config" "${config_output_dir}/config"
+                COMMAND "${CMAKE_COMMAND}"
+                    "-Dsource=${PROJECT_SOURCE_DIR}/config" "-Ddestination=${config_output_dir}"
+                    -P "${PROJECT_SOURCE_DIR}/cmake/CopyRuntimeConfig.cmake"
                 VERBATIM)
         endif()
         add_dependencies(${target} ${config_copy_target})

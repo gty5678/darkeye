@@ -1,8 +1,10 @@
 #include "ui/pages/PersonPage.h"
 #include "darkeye_ui/theme/Spacing.h"
+#include "database/DatabaseManager.h"
 
 #include "darkeye_ui/components/CompleterLineEdit.h"
 #include "darkeye_ui/components/DesignComboBox.h"
+#include "darkeye_ui/components/DesignButton.h"
 #include "darkeye_ui/components/DesignLabel.h"
 #include "darkeye_ui/components/InteractionEffects.h"
 #include "darkeye_ui/components/LazyScrollArea.h"
@@ -18,6 +20,7 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QRandomGenerator>
+#include <QSignalBlocker>
 #include <QTimer>
 #include <QVBoxLayout>
 
@@ -26,7 +29,7 @@ namespace darkeye
 
 PersonPage::PersonPage(PersonKind kind, QSqlDatabase publicDatabase, QSqlDatabase privateDatabase,
                        ThemeService &themeService, QString imageDirectory, QWidget *parent)
-    : LazyWidget(parent), m_kind(kind), m_repository(publicDatabase),
+    : LazyWidget(parent), m_kind(kind), m_publicDatabase(publicDatabase), m_repository(publicDatabase),
       m_queries(std::move(publicDatabase), std::move(privateDatabase)), m_themeService(themeService),
       m_imageDirectory(std::move(imageDirectory))
 {
@@ -64,8 +67,7 @@ void PersonPage::buildUi()
     filters->addWidget(new DesignLabel(m_kind == PersonKind::Actress ? QCoreApplication::translate("Darkeye", "女优")
                                                                      : QCoreApplication::translate("Darkeye", "男优"),
                                        filterBar), 0, Qt::AlignVCenter);
-    const QStringList nameSuggestions = m_repository.nameSuggestions(m_kind);
-    m_nameInput = new CompleterLineEdit([nameSuggestions] { return nameSuggestions; }, filterBar);
+    m_nameInput = new CompleterLineEdit({}, filterBar);
     m_nameInput->setFixedWidth(140);
     filters->addWidget(m_nameInput, 0, Qt::AlignVCenter);
 
@@ -161,6 +163,11 @@ void PersonPage::buildUi()
     filters->addWidget(trailingControls, 0, Qt::AlignRight | Qt::AlignVCenter);
     root->addWidget(filterBar);
 
+    m_downloadSeedButton = new DesignButton(
+        QCoreApplication::translate("Darkeye", "下载初始人物资料"), this);
+    root->addWidget(m_downloadSeedButton, 0, Qt::AlignHCenter);
+    connect(m_downloadSeedButton, &QPushButton::clicked, this, &PersonPage::initialPeopleDownloadRequested);
+
     m_lazyArea = new LazyScrollArea(150, this);
     root->addWidget(m_lazyArea, 1);
 
@@ -242,12 +249,25 @@ void PersonPage::refreshCards()
 
 bool PersonPage::updateMembership()
 {
+    m_downloadSeedButton->setVisible(DatabaseManager::peopleLibraryEmpty(m_publicDatabase));
     // Compare the full sets so that active filters do not hide additions or removals.
     PersonQuery query;
     query.filters.kind = m_kind;
     bool changed = false;
     if (auto ids = m_queries.matchingIds(query.filters)) {
         changed = m_personIds && *m_personIds != *ids;
+        if (!m_personIds || changed) {
+            const QStringList suggestions = m_repository.nameSuggestions(m_kind);
+            m_nameInput->setLoader([suggestions] { return suggestions; });
+            if (m_cupSelector && changed) {
+                const QSignalBlocker blocker(m_cupSelector);
+                const QString selected = m_cupSelector->currentText();
+                m_cupSelector->clear();
+                m_cupSelector->addItem(QString());
+                m_cupSelector->addItems(m_repository.cupOptions());
+                m_cupSelector->setCurrentIndex(qMax(0, m_cupSelector->findText(selected)));
+            }
+        }
         m_personIds = std::move(ids);
     }
 

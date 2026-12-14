@@ -9,6 +9,7 @@
 
 class QComboBox;
 class QLabel;
+class QPushButton;
 class QTimer;
 
 namespace darkeye
@@ -37,6 +38,7 @@ signals:
     void detailRequested(PersonKind kind, qint64 personId, const QString &name = {});
     void editRequested(PersonKind kind, qint64 personId);
     void filteredPeopleChanged();
+    void initialPeopleDownloadRequested();
 
 private:
     void lazyLoad() override;
@@ -50,6 +52,7 @@ private:
     [[nodiscard]] QList<QWidget *> loadCardPage(int pageSize);
 
     PersonKind m_kind;
+    QSqlDatabase m_publicDatabase;
     PersonRepository m_repository;
     PersonQueryService m_queries;
     ThemeService &m_themeService;
@@ -59,6 +62,7 @@ private:
     QComboBox *m_scopeSelector = nullptr;
     QComboBox *m_sortSelector = nullptr;
     QLabel *m_countLabel = nullptr;
+    QPushButton *m_downloadSeedButton = nullptr;
     LazyScrollArea *m_lazyArea = nullptr;
     QTimer *m_filterTimer = nullptr;
     std::optional<PersonSearch> m_appliedSearch;

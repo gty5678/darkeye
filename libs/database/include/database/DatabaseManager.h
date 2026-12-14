@@ -15,6 +15,10 @@ public:
     bool initialize(const settings::Paths &paths, QString *errorMessage = nullptr);
     bool initialize(QString *errorMessage = nullptr);
 
+    [[nodiscard]] static bool peopleLibraryEmpty(const QSqlDatabase &database);
+    static bool importPeopleSeed(const QSqlDatabase &database, const settings::Paths &paths,
+                                 const QString &directory, QString *errorMessage = nullptr);
+
     [[nodiscard]] SqliteConnection &publicConnection() noexcept;
     [[nodiscard]] SqliteConnection &privateConnection() noexcept;
 

@@ -131,7 +131,7 @@ function(darkeye_configure_packaging target)
         install(CODE "file(REMOVE_RECURSE \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${resource_install_dir}/config/people-seed\" \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${resource_install_dir}/docs\")")
     endif()
     install(DIRECTORY "${PROJECT_SOURCE_DIR}/avwiki" "${PROJECT_SOURCE_DIR}/config"
-        DESTINATION "${resource_install_dir}")
+        DESTINATION "${resource_install_dir}" PATTERN "people-seed" EXCLUDE)
     install(DIRECTORY "${PROJECT_SOURCE_DIR}/docs" DESTINATION "${resource_install_dir}"
         PATTERN ".DS_Store" EXCLUDE)
     install(FILES "${PROJECT_SOURCE_DIR}/LICENSE" DESTINATION "${resource_install_dir}")

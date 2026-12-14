@@ -82,8 +82,7 @@ PageRegistry::PageRegistry(ThemeService &theme, const settings::Paths &paths, QS
             m_themeService, isActress ? m_paths.actressImageDirectory() : m_paths.actorImageDirectory(),
             parent);
         watch(m_changes, people, [](PersonPage *page, const DataChangeSet &batch) {
-            if (page->kind() == PersonKind::Actress ? batch.has(ActressesChanged) || batch.has(ActressFavoritesChanged)
-                                                 : batch.has(ActorsChanged))
+            if (batch.people() || (page->kind() == PersonKind::Actress && batch.has(ActressFavoritesChanged)))
                 page->refresh();
         });
         emit personPageCreated(people);

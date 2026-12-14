@@ -10,6 +10,7 @@
 #include "darkeye_ui/theme/ThemeService.h"
 #include "http/LocalApiServer.h"
 #include "MainWindow.h"
+#include "PeopleSeedDownload.h"
 #include "graph_view/ForceViewRhiWidget.h"
 #include "dvd_scene/DvdSceneWidget.h"
 #include "dvd_scene/DvdModelAsset.h"
@@ -30,6 +31,7 @@
 #include <QFileInfo>
 #include <QProcess>
 #include <QPixmap>
+#include <QPushButton>
 #include <QSettings>
 #include <QStackedWidget>
 #include <QSplashScreen>
@@ -175,11 +177,29 @@ int Application::run()
         return 1;
     m_runStarted = true;
     QString errorMessage;
+    const bool firstLibrary = !QFileInfo::exists(m_paths.publicDatabase());
     reportStartupStatus(QCoreApplication::translate("Darkeye", "正在初始化数据库"));
     if (!m_databaseManager.initialize(m_paths, &errorMessage))
         return failStartup(QCoreApplication::translate("Darkeye", "Darkeye 数据库错误"), errorMessage);
     reportStartupStatus(QCoreApplication::translate("Darkeye", "正在加载样式"));
     applyInitialTheme();
+    if (firstLibrary && DatabaseManager::peopleLibraryEmpty(m_databaseManager.publicConnection().database())) {
+        m_splash->hide();
+        QMessageBox choice(QMessageBox::Question,
+                           QCoreApplication::translate("Darkeye", "初始人物资料"),
+                           QCoreApplication::translate("Darkeye", "要下载初始男女优资料和头像吗？稍后也可以从人物页下载。"),
+                           QMessageBox::NoButton);
+        auto *download = choice.addButton(QCoreApplication::translate("Darkeye", "下载初始人物资料"),
+                                          QMessageBox::AcceptRole);
+        auto *skip = choice.addButton(QCoreApplication::translate("Darkeye", "从空白开始"),
+                                      QMessageBox::RejectRole);
+        choice.setDefaultButton(skip);
+        choice.setEscapeButton(skip);
+        choice.exec();
+        if (choice.clickedButton() == download)
+            downloadInitialPeople(m_databaseManager.publicConnection().database(), m_paths);
+        m_splash->show();
+    }
     reportStartupStatus(QCoreApplication::translate("Darkeye", "主窗口加载"));
     m_runtime = std::make_unique<DesktopRuntime>(m_databaseManager.publicConnection().database(),
                                                  m_databaseManager.privateConnection().database(), m_paths);

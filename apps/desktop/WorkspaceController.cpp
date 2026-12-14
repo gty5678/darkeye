@@ -4,6 +4,7 @@
 #include "WorkspaceCommands.h"
 #include "PageRoutes.h"
 #include "PageRegistry.h"
+#include "PeopleSeedDownload.h"
 #include "app/Resources.h"
 #include "utils/Documentation.h"
 #include "ui/pages/DataQualityWidget.h"
@@ -550,6 +551,10 @@ void WorkspaceController::bindPages()
     connect(m_registry, &PageRegistry::personPageCreated, this, [this](PersonPage *people) {
         const bool isActress = people->kind() == PersonKind::Actress;
         connect(people, &PersonPage::editRequested, this, &WorkspaceController::openPersonEditor);
+        connect(people, &PersonPage::initialPeopleDownloadRequested, this, [this] {
+            if (downloadInitialPeople(m_publicDatabase, m_paths, m_host))
+                m_changes.publish(WorkspaceChanges(ActressesChanged) | ActorsChanged);
+        });
         if (isActress) {
             connect(people, &PersonPage::detailRequested, this, [this](PersonKind, qint64 id, const QString &name) {
                 if (id <= 0) return;

@@ -2,7 +2,7 @@
 """Export selected people and their local avatars for new Darkeye public libraries.
 
 Edit the Japanese name lists below and run this script to write config/people-seed.
-Packaging copies this directory into the application bundle.
+Use tools/publish_people_seed.py to build and publish the online archive.
 """
 
 from __future__ import annotations
@@ -212,13 +212,22 @@ def build_sql(connection: sqlite3.Connection, ids: dict[str, list[int]],
     return "\n".join((*lines, "COMMIT;", ""))
 
 
-def verify_sql(sql: str) -> None:
+def verify_sql(sql: str) -> set[tuple[str, str]]:
     with closing(sqlite3.connect(":memory:")) as connection:
         connection.execute("PRAGMA foreign_keys = ON")
         for name in ("initPublicTable.sql", "init-content.sql"):
             connection.executescript((REPOSITORY_ROOT / "resources" / "sql" / name)
                                      .read_text(encoding="utf-8"))
         connection.executescript(sql)
+        return {
+            (directory, row[0])
+            for directory, select in (
+                ("actorimages", "SELECT image_url FROM actor"),
+                ("actressimages", "SELECT image_urlA FROM actress UNION SELECT image_urlB FROM actress"),
+            )
+            for row in connection.execute(select)
+            if row[0]
+        }
 
 
 def publish(staging: Path, output: Path) -> int:

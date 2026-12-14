@@ -1,4 +1,4 @@
-#include "database/DataChangeSet.h"
+#include "database/Transaction.h"
 #include "database/DatabaseMaintenanceService.h"
 #include "database/SqlScriptRunner.h"
 
@@ -303,7 +303,7 @@ DatabaseMaintenanceResult DatabaseMaintenanceService::restoreBackup(QSqlDatabase
     checkpoint.exec(QStringLiteral("PRAGMA wal_checkpoint(FULL)"));
     if (targets.contains(QStringLiteral("work")))
         DatabaseChanges::record(database, WorkspaceChanges(WorksChanged) | ActressesChanged
-                                | ActorsChanged | TagsChanged | ReferencesChanged);
+                                | ActorsChanged | TagsChanged | ReferencesChanged | ResourcesChanged);
     else if (targets.contains(QStringLiteral("favorite_work")))
         DatabaseChanges::record(database, WorkspaceChanges(WorkFavoritesChanged)
                                 | ActressFavoritesChanged | PersonalRecordsChanged);
@@ -578,16 +578,16 @@ DatabaseMaintenanceResult DatabaseMaintenanceService::rebuildPrivateLinks(
     attach.addBindValue(privateDatabasePath);
     if (!attach.exec()) return failure(QStringLiteral("无法附加私有库：%1").arg(attach.lastError().text()));
     const auto detach = [&publicDatabase] { QSqlQuery(publicDatabase).exec(QStringLiteral("DETACH DATABASE private_db")); };
-    if (!publicDatabase.transaction())
+    Transaction transaction(publicDatabase);
+    if (!transaction.isActive())
     {
         detach();
-        return failure(QStringLiteral("无法开始重建事务：%1").arg(publicDatabase.lastError().text()));
+        return failure(QStringLiteral("无法开始重建事务：%1").arg(transaction.errorString()));
     }
-    WorkspaceChanges changes;
     int createdWorks = 0;
     int createdActresses = 0;
     const auto fail = [&](const QString &error) {
-        publicDatabase.rollback();
+        transaction.rollback();
         detach();
         return failure(error);
     };
@@ -616,15 +616,16 @@ DatabaseMaintenanceResult DatabaseMaintenanceService::rebuildPrivateLinks(
             insertName.addBindValue(newId); insertName.addBindValue(japaneseName); insertName.addBindValue(japaneseName);
             if (!insertName.exec()) return fail(insertName.lastError().text());
             ++createdActresses;
-            changes |= ActressesChanged;
+            DatabaseChanges::record(publicDatabase, ActressesChanged);
         }
         if (newId != oldId)
         {
             QSqlQuery update(publicDatabase);
             update.prepare(QStringLiteral("UPDATE private_db.favorite_actress SET actress_id=? WHERE favorite_actress_id=?"));
-            changes |= ActressFavoritesChanged;
             update.addBindValue(newId); update.addBindValue(favoriteId);
             if (!update.exec()) return fail(update.lastError().text());
+            if (update.numRowsAffected() > 0)
+                transaction.recordAttached(privateDatabasePath, ActressFavoritesChanged);
         }
     }
     const auto rebuildWorkTable = [&](const QString &table, const QString &primaryKey) -> QString {
@@ -651,30 +652,26 @@ DatabaseMaintenanceResult DatabaseMaintenanceService::rebuildPrivateLinks(
                 if (!insert.exec()) return insert.lastError().text();
                 newId = insert.lastInsertId().toLongLong();
                 ++createdWorks;
-                changes |= WorksChanged;
+                DatabaseChanges::record(publicDatabase, WorksChanged, newId);
             }
             if (newId != oldId)
             {
                 QSqlQuery update(publicDatabase);
                 update.prepare(QStringLiteral("UPDATE private_db.%1 SET work_id=? WHERE %2=?")
                                    .arg(quotedIdentifier(table), quotedIdentifier(primaryKey)));
-                changes |= table == QStringLiteral("favorite_work") ? WorkFavoritesChanged : PersonalRecordsChanged;
                 update.addBindValue(newId); update.addBindValue(recordId);
                 if (!update.exec()) return update.lastError().text();
+                if (update.numRowsAffected() > 0)
+                    transaction.recordAttached(privateDatabasePath, table == QStringLiteral("favorite_work")
+                        ? WorkFavoritesChanged : PersonalRecordsChanged);
             }
         }
         return {};
     };
     if (const QString error = rebuildWorkTable(QStringLiteral("favorite_work"), QStringLiteral("favorite_work_id")); !error.isEmpty()) return fail(error);
     if (const QString error = rebuildWorkTable(QStringLiteral("masturbation"), QStringLiteral("masturbation_id")); !error.isEmpty()) return fail(error);
-    if (!publicDatabase.commit())
-    {
-        const QString error = publicDatabase.lastError().text();
-        detach();
-        return failure(error);
-    }
+    if (!transaction.commit()) return fail(transaction.errorString());
     detach();
-    if (changes) DatabaseChanges::record(publicDatabase, changes);
     return {.succeeded = true,
             .message = QStringLiteral("私库关联已重建。"),
             .createdWorks = createdWorks,

@@ -17,6 +17,8 @@ enum WorkspaceChange {
     PersonalRecordsChanged = 0x80,
     ResourcesChanged = 0x100,
     WorkMetadataChanged = 0x200,
+    SeriesChanged = 0x400,
+    ActressMetadataChanged = 0x800,
 };
 Q_DECLARE_FLAGS(WorkspaceChanges, WorkspaceChange)
 
@@ -26,19 +28,23 @@ struct DataChangeSet
     QSet<qint64> workIds;
     QSet<qint64> resourceIds;
     bool allWorks = false;
+    bool allResources = false;
 
     bool has(WorkspaceChange flag) const { return flags.testFlag(flag); }
-    bool people() const { return has(ActressesChanged) || has(ActorsChanged); }
+    bool actresses() const { return has(ActressesChanged) || has(ActressMetadataChanged); }
+    bool people() const { return actresses() || has(ActorsChanged); }
     bool workContent() const { return has(WorksChanged) || has(ResourcesChanged) || has(WorkMetadataChanged); }
     bool workData() const
     {
         return workContent() || people() || has(TagsChanged) || has(ReferencesChanged);
     }
-    bool fullGraph() const { return allWorks || has(ActressesChanged) || has(ReferencesChanged); }
+    bool fullGraph() const { return allWorks || has(ActressesChanged) || has(SeriesChanged); }
     void merge(const DataChangeSet &other)
     {
         flags |= other.flags;
-        resourceIds.unite(other.resourceIds);
+        allResources |= other.allResources;
+        if (allResources) resourceIds.clear();
+        else resourceIds.unite(other.resourceIds);
         allWorks |= other.allWorks;
         if (allWorks) workIds.clear();
         else workIds.unite(other.workIds);
@@ -46,7 +52,12 @@ struct DataChangeSet
     void add(WorkspaceChanges changes, qint64 workId = 0)
     {
         flags |= changes;
-        if (workId > 0 && changes.testFlag(ResourcesChanged)) resourceIds.insert(workId);
+        if (changes.testFlag(ResourcesChanged)) {
+            if (workId <= 0) {
+                allResources = true;
+                resourceIds.clear();
+            } else if (!allResources) resourceIds.insert(workId);
+        }
         if (!changes.testFlag(WorksChanged)) return;
         if (workId <= 0) {
             allWorks = true;

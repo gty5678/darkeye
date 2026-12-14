@@ -3,6 +3,7 @@
 #include "ui/pages/PersonPage.h"
 #include "darkeye_ui/theme/ThemeService.h"
 #include "database/SchemaManager.h"
+#include "database/DataChangeSet.h"
 #include "database/SqliteConnection.h"
 #include "database/repositories/PersonRepository.h"
 #include "database/repositories/PrivateRepository.h"
@@ -229,12 +230,30 @@ void PersonPageTest::editorPersistsAvatarLock()
     QVERIFY(replacement.save(source));
     auto *imageDrop = editor.findChild<ImageDropWidget *>(QStringLiteral("PersonImageDropWidget"));
     QVERIFY(imageDrop);
+    QSignalSpy commits(&DatabaseChanges::instance(), &DatabaseChanges::committed);
     imageDrop->setImagePath(source);
     QVERIFY(editor.savePerson());
     const auto details = people.findDetails(kind, *id);
     QVERIFY(details);
     QVERIFY(details->avatarLocked);
     QVERIFY(QFileInfo::exists(directory.filePath(details->imagePath)));
+    QCOMPARE(commits.size(), 1);
+    QVERIFY(!commits.first()[1].value<DataChangeSet>().fullGraph());
+
+    QSqlQuery sql(connection.database());
+    QVERIFY(sql.exec(QStringLiteral("CREATE TRIGGER fail_person BEFORE UPDATE ON %1 "
+                                    "BEGIN SELECT RAISE(ABORT,'reject'); END")
+                     .arg(actress ? "actress" : "actor")));
+    const auto files = QDir(directory.path()).entryList({"*.jpg"}, QDir::Files);
+    replacement.fill(Qt::red);
+    QVERIFY(replacement.save(source));
+    imageDrop->setImagePath(source);
+    QVERIFY(!editor.savePerson());
+    QCOMPARE(commits.size(), 1);
+    QCOMPARE(QDir(directory.path()).entryList({"*.jpg"}, QDir::Files), files);
+    QVERIFY(QImage(directory.filePath(details->imagePath)).pixelColor(0, 0).blue() > 240);
+    QVERIFY(sql.exec("DROP TRIGGER fail_person"));
+    QVERIFY(editor.loadPerson(kind, *id));
 
     (*avatarLock)->click();
     QVERIFY(editor.savePerson());

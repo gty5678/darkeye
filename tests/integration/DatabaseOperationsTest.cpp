@@ -1,6 +1,7 @@
 #include "QtTestEntry.h"
 
 #include "database/CsvExport.h"
+#include "database/DataChangeSet.h"
 #include "database/DatabaseMaintenanceService.h"
 #include "database/SchemaManager.h"
 #include "database/repositories/PersonRepository.h"
@@ -83,8 +84,15 @@ void DatabaseOperationsTest::rebuildsLinksIdempotently()
     QVERIFY(privateData.addFavoriteActress(9002, QStringLiteral("新しい名前"), &m_error));
     QVERIFY(privateData.addMasturbationRecord(9002, QStringLiteral("LINK-002"), QStringLiteral("2024-01-01"), {}, 3, {}, &m_error));
     QVERIFY(privateData.addMasturbationRecord(0, {}, QStringLiteral("2024-01-01"), {}, 3, {}, &m_error));
+    QSignalSpy commits(&darkeye::DatabaseChanges::instance(), &darkeye::DatabaseChanges::committed);
     const auto result = darkeye::DatabaseMaintenanceService::rebuildPrivateLinks(m_public.database(), privatePath());
     QVERIFY2(result.succeeded, qPrintable(result.message));
+    QCOMPARE(commits.size(), 2);
+    QCOMPARE(commits[0][0].toString(), darkeye::DatabaseChanges::identity(m_public.database()));
+    QCOMPARE(commits[1][0].toString(), darkeye::DatabaseChanges::identity(m_private.database()));
+    const auto personal = commits[1][1].value<darkeye::DataChangeSet>();
+    QVERIFY(personal.has(darkeye::PersonalRecordsChanged) && personal.has(darkeye::WorkFavoritesChanged)
+            && personal.has(darkeye::ActressFavoritesChanged) && !personal.workData());
     QCOMPARE(result.createdWorks, 1);
     QCOMPARE(result.createdActresses, 1);
     const auto newWorkId = works.findIdBySerial(QStringLiteral("LINK-002"), &m_error);
@@ -100,6 +108,7 @@ void DatabaseOperationsTest::rebuildsLinksIdempotently()
     QCOMPARE(scalar(m_public.database(), QStringLiteral("SELECT COUNT(*) FROM pragma_database_list WHERE name='private_db'")), 0);
     const auto repeated = darkeye::DatabaseMaintenanceService::rebuildPrivateLinks(m_public.database(), privatePath());
     QVERIFY2(repeated.succeeded, qPrintable(repeated.message));
+    QCOMPARE(commits.size(), 2);
     QCOMPARE(repeated.createdWorks, 0);
     QCOMPARE(repeated.createdActresses, 0);
 }
@@ -112,8 +121,10 @@ void DatabaseOperationsTest::failedRebuildRollsBackBothDatabases()
     QSqlQuery trigger(m_private.database());
     QVERIFY(trigger.exec(QStringLiteral("CREATE TRIGGER reject_relink BEFORE UPDATE ON favorite_work "
                                        "BEGIN SELECT RAISE(ABORT, 'injected failure'); END")));
+    QSignalSpy commits(&darkeye::DatabaseChanges::instance(), &darkeye::DatabaseChanges::committed);
     const auto result = darkeye::DatabaseMaintenanceService::rebuildPrivateLinks(m_public.database(), privatePath());
     QVERIFY(!result.succeeded);
+    QCOMPARE(commits.size(), 0);
     QCOMPARE(scalar(m_public.database(), QStringLiteral("SELECT COUNT(*) FROM actress")), 0);
     QCOMPARE(scalar(m_public.database(), QStringLiteral("SELECT COUNT(*) FROM actress_name")), 0);
     QCOMPARE(scalar(m_public.database(), QStringLiteral("SELECT COUNT(*) FROM work")), 0);

@@ -27,6 +27,7 @@ public:
                                   QWidget *parent = nullptr);
 
     void refresh();
+    void refreshIfClean();
 
 signals:
     void referencesChanged(ReferenceKind kind);

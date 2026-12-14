@@ -73,9 +73,10 @@ public:
     void refreshAssociations();
     void applyPersonRedirect(PersonKind kind, qint64 sourceId, qint64 targetId);
     void applyReferenceRedirect(ReferenceKind kind, qint64 sourceId, qint64 targetId);
-    void refreshWorkState();
+    void refreshWorkState(bool resourcesChanged = false);
     void refreshCompletions();
     void focusField(const QString &field);
+    [[nodiscard]] qint64 workId() const { return m_currentWork ? m_currentWork->id : 0; }
     [[nodiscard]] QString currentSerialNumber() const;
     void applyCrawledData(const QString &serialNumber, const QJsonObject &payload,
                           const QSet<QString> &selectedFields);

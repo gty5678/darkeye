@@ -44,7 +44,7 @@ private:
     void moveCheckedToRecycleBin();
     void restore(bool all);
     void removePermanently(bool all);
-    static void removeManagedFiles(const QString &directory, const QStringList &relativeFiles);
+    static bool removeManagedFiles(const QString &directory, const QStringList &relativeFiles);
 
     WorkStateMode m_mode;
     WorkRepository m_repository;

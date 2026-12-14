@@ -4,6 +4,7 @@
 #include "database/Transaction.h"
 
 #include <QCoreApplication>
+#include <QHash>
 #include <QScopeGuard>
 #include <QSqlError>
 #include <QSqlQuery>
@@ -621,7 +622,7 @@ std::optional<qint64> PersonRepository::lockAllActressAvatars(QString *errorMess
             *errorMessage = query.lastError().text();
         return std::nullopt;
     }
-    if (query.numRowsAffected() > 0) DatabaseChanges::record(m_database, ActressesChanged);
+    if (query.numRowsAffected() > 0) DatabaseChanges::record(m_database, ActressMetadataChanged);
     return query.numRowsAffected();
 }
 
@@ -726,7 +727,8 @@ bool PersonRepository::updateDetails(const PersonDetails &details, QString *erro
     // external reference to actress_name and can fail under foreign-key checks.
     QSet<qint64> existingNameIds;
     QSqlQuery existingNames(m_database);
-    existingNames.prepare(QStringLiteral("SELECT %1 FROM %2 WHERE %3=?")
+    QHash<qint64, QPair<QString, QString>> labels;
+    existingNames.prepare(QStringLiteral("SELECT %1,cn,jp FROM %2 WHERE %3=?")
                               .arg(nameIdColumn, nameTable, idColumn));
     existingNames.addBindValue(details.id);
     if (!existingNames.exec())
@@ -735,8 +737,15 @@ bool PersonRepository::updateDetails(const PersonDetails &details, QString *erro
             *errorMessage = existingNames.lastError().text();
         return false;
     }
-    while (existingNames.next())
-        existingNameIds.insert(existingNames.value(0).toLongLong());
+    while (existingNames.next()) {
+        const auto id = existingNames.value(0).toLongLong();
+        existingNameIds.insert(id);
+        if (actress) labels.insert(id, {existingNames.value(1).toString(), existingNames.value(2).toString()});
+    }
+    if (existingNames.lastError().isValid()) {
+        if (errorMessage) *errorMessage = existingNames.lastError().text();
+        return false;
+    }
 
     QSet<qint64> submittedNameIds;
     for (const PersonName &name : details.names)
@@ -858,7 +867,20 @@ bool PersonRepository::updateDetails(const PersonDetails &details, QString *erro
             previousNameId = insertName.lastInsertId().toLongLong();
         }
     }
-    DatabaseChanges::record(m_database, actress ? ActressesChanged : ActorsChanged);
+    // Only Chinese and Japanese names contribute to graph labels.
+    WorkspaceChange change = ActorsChanged;
+    if (actress) {
+        change = labels.size() == details.names.size() ? ActressMetadataChanged : ActressesChanged;
+        for (const auto &name : details.names) {
+            const auto it = labels.constFind(name.id);
+            if (it == labels.cend() || it->first != name.chinese.trimmed()
+                || it->second != name.japanese.trimmed()) {
+                change = ActressesChanged;
+                break;
+            }
+        }
+    }
+    DatabaseChanges::record(m_database, change);
     return transaction.commit(errorMessage);
 }
 
@@ -1007,25 +1029,28 @@ std::optional<PersonRedirectResult> PersonRepository::redirectPerson(
         || !bindAndExec(query, QStringLiteral("UPDATE %1 SET %2=? WHERE %2=?").arg(relation, id),
                         {targetId, sourceId}, errorMessage))
         return std::nullopt;
-    if (migrateFavorites &&
-        (!bindAndExec(query, QStringLiteral(
+    if (migrateFavorites) {
+        if (!bindAndExec(query, QStringLiteral(
              "UPDATE person_redirect_private.favorite_actress SET actress_id=?, jp_name=COALESCE("
              "(SELECT COALESCE(NULLIF(jp,''),NULLIF(cn,''),NULLIF(en,''),NULLIF(kana,''),NULLIF(zh_tw,''),NULLIF(ko,'')) "
              "FROM actress_name WHERE actress_id=? ORDER BY name_type DESC,actress_name_id LIMIT 1),jp_name) "
              "WHERE favorite_actress_id=(SELECT MIN(favorite_actress_id) "
              "FROM person_redirect_private.favorite_actress WHERE actress_id=?) "
              "AND NOT EXISTS (SELECT 1 FROM person_redirect_private.favorite_actress WHERE actress_id=?)"),
-             {targetId, targetId, sourceId, targetId}, errorMessage)
-         || !bindAndExec(query, QStringLiteral("DELETE FROM person_redirect_private.favorite_actress WHERE actress_id=?"),
-                         {sourceId}, errorMessage)))
-        return std::nullopt;
+             {targetId, targetId, sourceId, targetId}, errorMessage))
+            return std::nullopt;
+        const bool moved = query.numRowsAffected() > 0;
+        if (!bindAndExec(query, QStringLiteral("DELETE FROM person_redirect_private.favorite_actress WHERE actress_id=?"),
+                         {sourceId}, errorMessage))
+            return std::nullopt;
+        if (moved || query.numRowsAffected() > 0)
+            transaction.recordAttached(privateDatabasePath, ActressFavoritesChanged);
+    }
     if (!bindAndExec(query, QStringLiteral("DELETE FROM %1 WHERE %2=?").arg(table, id), {sourceId}, errorMessage))
         return std::nullopt;
     if (query.numRowsAffected() != 1)
         return invalidPeople();
-    auto flags = WorkspaceChanges(WorksChanged) | (actress ? ActressesChanged : ActorsChanged);
-    if (migrateFavorites) flags |= ActressFavoritesChanged;
-    DatabaseChanges::record(m_database, flags);
+    DatabaseChanges::record(m_database, actress ? ActressesChanged : ActorsChanged);
     if (!transaction.commit(errorMessage))
         return std::nullopt;
     return result;

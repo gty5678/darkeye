@@ -1,6 +1,8 @@
 #include "QtTestEntry.h"
 
 #include "database/SchemaManager.h"
+#include "database/DataChangeSet.h"
+#include "database/repositories/PrivateRepository.h"
 #include "database/SqliteConnection.h"
 #include "darkeye_ui/theme/ThemeService.h"
 #include "ui/pages/PersonalRecordManagementWidget.h"
@@ -27,6 +29,7 @@ class PersonalRecordManagementWidgetTest final : public QObject
 
 private slots:
     void editsSearchesAndSavesPrivateRecords();
+    void manualSubmitBoundaries();
     void searchNavigatesWithoutFiltering();
 };
 
@@ -120,6 +123,49 @@ void PersonalRecordManagementWidgetTest::editsSearchesAndSavesPrivateRecords()
     QCOMPARE(result->text(), QStringLiteral("无匹配结果"));
     search->clear();
     QTRY_COMPARE(table->model()->rowCount(), 1);
+}
+
+void PersonalRecordManagementWidgetTest::manualSubmitBoundaries()
+{
+    using namespace darkeye;
+    QTemporaryDir dir;
+    SqliteConnection db;
+    QVERIFY(db.open(dir.filePath("private.db"), false));
+    QVERIFY(SchemaManager::initializeEmptyDatabase(db, DatabaseKind::Private));
+    QSqlQuery query(db.database());
+    QVERIFY(query.exec("INSERT INTO love_making(event_time,rating) VALUES('2026-01-01',1),('2026-01-02',2)"));
+    QVERIFY(query.exec("CREATE TRIGGER reject_rating BEFORE UPDATE ON love_making "
+                       "WHEN NEW.rating=5 BEGIN SELECT RAISE(ABORT,'reject'); END"));
+    QSqlTableModel model(nullptr, db.database());
+    model.setTable("love_making");
+    model.setEditStrategy(QSqlTableModel::OnManualSubmit);
+    model.setSort(model.fieldIndex("event_time"), Qt::AscendingOrder);
+    QVERIFY(model.select());
+    const auto rating = model.fieldIndex("rating");
+    QSignalSpy commits(&DatabaseChanges::instance(), &DatabaseChanges::committed);
+    QVERIFY(PrivateRepository::submitPersonalRecords(model));
+    QCOMPARE(commits.size(), 0);
+    QVERIFY(model.setData(model.index(0, rating), 5));
+    QVERIFY(!PrivateRepository::submitPersonalRecords(model));
+    QCOMPARE(commits.size(), 0);
+    model.revertAll();
+    QVERIFY(model.setData(model.index(0, rating), 3));
+    QVERIFY(model.setData(model.index(1, rating), 5));
+    QVERIFY(!PrivateRepository::submitPersonalRecords(model));
+    QVERIFY(model.isDirty(model.index(1, rating)));
+    QCOMPARE(commits.size(), 1);
+    QCOMPARE(commits.first()[0].toString(), DatabaseChanges::identity(db.database()));
+    QCOMPARE(commits.first()[1].value<DataChangeSet>().flags, WorkspaceChanges(PersonalRecordsChanged));
+    QVERIFY(query.exec("SELECT rating FROM love_making ORDER BY event_time"));
+    QVERIFY(query.next());
+    QCOMPARE(query.value(0).toInt(), 3);
+    QVERIFY(query.next());
+    QCOMPARE(query.value(0).toInt(), 2);
+    query.finish();
+    QVERIFY(model.setData(model.index(1, rating), 4));
+    QVERIFY(PrivateRepository::submitPersonalRecords(model));
+    QCOMPARE(commits.size(), 2);
+    QCOMPARE(model.data(model.index(1, rating)).toInt(), 4);
 }
 
 void PersonalRecordManagementWidgetTest::searchNavigatesWithoutFiltering()

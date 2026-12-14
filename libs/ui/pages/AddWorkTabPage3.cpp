@@ -1095,7 +1095,7 @@ QList<qint64> AddWorkTabPage3::resolveTagSelections(const QList<qint64> &ids) co
     return resolved;
 }
 
-void AddWorkTabPage3::refreshWorkState()
+void AddWorkTabPage3::refreshWorkState(bool resourcesChanged)
 {
     if (!m_currentWork || m_currentWork->id <= 0)
         return;
@@ -1104,8 +1104,22 @@ void AddWorkTabPage3::refreshWorkState()
     if (!error.isEmpty())
         return;
     m_workUnavailable = !work || work->deleted;
+    if (!m_workUnavailable && !m_imageDrop->isDirty()
+        && (resourcesChanged || m_currentWork->imageUrl != work->imageUrl)) {
+        m_currentWork->imageUrl = m_imageUrl = work->imageUrl;
+        m_imageDrop->setImagePath(work->imageUrl);
+    }
+    if (!m_workUnavailable && !m_fanartDirty && !m_fanart->downloadInProgress()
+        && (resourcesChanged || m_currentWork->fanartJson != work->fanartJson)) {
+        QList<FanartEntry> entries;
+        if (FanartStripWidget::parseJson(work->fanartJson, &entries)) {
+            FanartStripWidget::sortNumberedEntries(work->serialNumber, entries);
+            m_currentWork->fanartJson = work->fanartJson;
+            m_fanart->setEntries(entries);
+        }
+    }
     if (!m_workUnavailable && !m_alternateCoverDrop->isDirty()
-        && m_currentWork->image2Url != work->image2Url)
+        && (resourcesChanged || m_currentWork->image2Url != work->image2Url))
     {
         m_currentWork->image2Url = work->image2Url;
         m_alternateCoverDrop->setImagePath(work->image2Url);
@@ -2054,6 +2068,12 @@ void AddWorkTabPage3::save()
         if (!coverFileName.endsWith(QStringLiteral(".jpg"), Qt::CaseInsensitive))
             coverFileName += QStringLiteral(".jpg");
         coverTargetPath = QDir(m_coverDirectory).filePath(coverFileName);
+        if (QFileInfo(coverTargetPath).isSymLink()
+            || (QFileInfo::exists(coverTargetPath)
+                && (!m_currentWork || m_currentWork->imageUrl != coverFileName))) {
+            coverFileName = QStringLiteral("cover-%1.jpg").arg(QUuid::createUuid().toString(QUuid::Id128));
+            coverTargetPath = QDir(m_coverDirectory).filePath(coverFileName);
+        }
         hadExistingCover = QFileInfo::exists(coverTargetPath);
         if (hadExistingCover)
         {
@@ -2094,6 +2114,10 @@ void AddWorkTabPage3::save()
             return succeeded && removedImport;
         const bool removed = !QFileInfo::exists(coverTargetPath) || QFile::remove(coverTargetPath);
         const bool restored = !hadExistingCover || QFile::copy(coverBackupPath, coverTargetPath);
+        if (!restored) {
+            backupDirectory.setAutoRemove(false);
+            errorMessage += tr("；原封面备份：%1").arg(coverBackupPath);
+        }
         return succeeded && removedImport && removed && restored;
     };
     if (alternateCoverChanged)

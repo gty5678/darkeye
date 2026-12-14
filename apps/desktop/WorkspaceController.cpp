@@ -130,16 +130,7 @@ WorkspaceController::WorkspaceController(QWidget *host, ThemeService &theme, con
         if (batch.has(TagsChanged) || batch.has(ReferencesChanged))
             filter->refreshOptions(batch.has(TagsChanged), batch.has(ReferencesChanged));
     });
-    connect(&changes, &DataChangeNotifier::pagesUpdated, graphManager, [graphManager](const DataChangeSet &batch) {
-        if (batch.has(WorkFavoritesChanged) || batch.has(ActressFavoritesChanged) || batch.has(ResourcesChanged))
-            graphManager->invalidatePresentation();
-        if (batch.fullGraph()) {
-            graphManager->scheduleFullRefresh();
-        } else {
-            for (qint64 workId : batch.workIds)
-                graphManager->scheduleRefreshWork(workId);
-        }
-    });
+    changes.connectGraph(graphManager);
 }
 
 void WorkspaceController::start()

@@ -313,7 +313,8 @@ std::optional<qint64> ReferenceRepository::create(const ReferenceRecord &record,
         return std::nullopt;
     }
     const auto inserted = query.lastInsertId().toLongLong();
-    DatabaseChanges::record(m_database, ReferencesChanged);
+    DatabaseChanges::record(m_database, record.kind == ReferenceKind::Series
+        ? WorkspaceChanges(ReferencesChanged) | SeriesChanged : ReferencesChanged);
     return inserted;
 }
 
@@ -343,7 +344,8 @@ bool ReferenceRepository::update(const ReferenceRecord &record, QString *errorMe
         query.addBindValue(record.extra.trimmed());
     query.addBindValue(record.id);
     if (!querySql::executeRequiredUpdate(query, errorMessage, QStringLiteral("参考资料不存在"))) return false;
-    DatabaseChanges::record(m_database, ReferencesChanged);
+    DatabaseChanges::record(m_database, record.kind == ReferenceKind::Series
+        ? WorkspaceChanges(ReferencesChanged) | SeriesChanged : ReferencesChanged);
     return true;
 }
 
@@ -359,7 +361,8 @@ bool ReferenceRepository::remove(ReferenceKind kind, qint64 id, QString *errorMe
     query.prepare(QStringLiteral("DELETE FROM %1 WHERE %2=?").arg(tableName(kind), idColumn(kind)));
     query.addBindValue(id);
     if (!querySql::executeRequiredUpdate(query, errorMessage, QStringLiteral("参考资料不存在"))) return false;
-    DatabaseChanges::record(m_database, ReferencesChanged);
+    DatabaseChanges::record(m_database, kind == ReferenceKind::Series
+        ? WorkspaceChanges(ReferencesChanged) | SeriesChanged : ReferencesChanged);
     return true;
 }
 
@@ -412,7 +415,6 @@ bool ReferenceRepository::redirect(ReferenceKind kind, qint64 sourceId, qint64 t
     }
     if (!remove(kind, sourceId, errorMessage))
         return false;
-    DatabaseChanges::record(m_database, ReferencesChanged);
     return transaction.commit(errorMessage);
 }
 
@@ -591,8 +593,8 @@ bool ReferenceRepository::updateTagColors(const QList<qint64> &tagIds, const QSt
                 *errorMessage = query.lastError().text();
             return false;
         }
+        if (query.numRowsAffected() > 0) DatabaseChanges::record(m_database, TagsChanged);
     }
-    DatabaseChanges::record(m_database, TagsChanged);
     return transaction.commit(errorMessage);
 }
 

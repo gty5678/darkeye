@@ -246,15 +246,26 @@ void CrawlerPersistenceTest::coverFilesFollowDatabase_data()
 {
     QTest::addColumn<bool>("validImage");
     QTest::addColumn<bool>("rejectCoverUpdate");
-    QTest::newRow("success-with-concurrent-manual-edit") << true << false;
-    QTest::newRow("failed-download") << false << false;
-    QTest::newRow("failed-cover-update") << true << true;
+    QTest::addColumn<bool>("existing");
+    QTest::newRow("success-with-concurrent-manual-edit") << true << false << false;
+    QTest::newRow("failed-download") << false << false << false;
+    QTest::newRow("failed-cover-update") << true << true << false;
+    QTest::newRow("preserve-existing") << true << true << true;
 }
 
 void CrawlerPersistenceTest::coverFilesFollowDatabase()
 {
     QFETCH(bool, validImage);
     QFETCH(bool, rejectCoverUpdate);
+    QFETCH(bool, existing);
+    QSignalSpy commits(&DatabaseChanges::instance(), &DatabaseChanges::committed);
+    const QString filename = serial + QStringLiteral(".jpg");
+    const QString path = directory->filePath(filename);
+    if (existing) {
+        QFile original(path);
+        QVERIFY(original.open(QIODevice::WriteOnly));
+        QCOMPARE(original.write("original"), 8);
+    }
     QTcpServer proxy;
     QVERIFY(proxy.listen(QHostAddress::LocalHost, 0));
     const auto endpoint = QUrl(QStringLiteral("http://127.0.0.1:%1/api/v1/image").arg(proxy.serverPort()));
@@ -311,10 +322,24 @@ void CrawlerPersistenceTest::coverFilesFollowDatabase()
     QVERIFY(details);
     QCOMPARE(details->work.notes, QStringLiteral("Manual edit during download"));
     QCOMPARE(details->coverSourceUrls, QStringList{coverUrl});
-    const QString filename = serial + QStringLiteral(".jpg");
-    const QString path = directory->filePath(filename);
     const bool saved = validImage && !rejectCoverUpdate;
-    QCOMPARE(QFileInfo::exists(path), saved);
+    int resources = 0;
+    for (const auto &args : commits) {
+        const auto batch = args.at(1).value<DataChangeSet>();
+        if (batch.has(ResourcesChanged)) {
+            QCOMPARE(batch.resourceIds, QSet<qint64>{*id});
+            ++resources;
+        }
+    }
+    QCOMPARE(resources, saved ? 1 : 0);
+    if (existing) {
+        QFile original(path);
+        QVERIFY(original.open(QIODevice::ReadOnly));
+        QCOMPARE(original.readAll(), QByteArray("original"));
+        QCOMPARE(QDir(directory->path()).entryList({"*.jpg"}, QDir::Files), QStringList{filename});
+    } else {
+        QCOMPARE(QFileInfo::exists(path), saved);
+    }
     QCOMPARE(details->work.imageUrl, saved ? filename : QString{});
     if (saved)
         QVERIFY(!QImage(path).isNull());

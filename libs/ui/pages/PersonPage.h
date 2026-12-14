@@ -28,6 +28,7 @@ public:
                         QWidget *parent = nullptr);
 
     void refresh();
+    void refreshWorkCounts(bool publicWorksChanged);
     void scrollByStep(int direction);
     [[nodiscard]] QPixmap grabLoadedCards();
     [[nodiscard]] PersonKind kind() const noexcept;

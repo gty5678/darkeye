@@ -45,7 +45,7 @@ public:
     void clearImage();
 
     bool persistAsJpeg(const QString &fileName, QString *relativePath,
-                       QString *errorMessage = nullptr) const;
+                       QString *errorMessage = nullptr, bool createNew = false) const;
 
 signals:
     void imageChanged(const QString &path);

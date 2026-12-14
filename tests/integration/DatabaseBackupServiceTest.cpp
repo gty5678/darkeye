@@ -1,6 +1,7 @@
 #include "QtTestEntry.h"
 
 #include "database/DatabaseBackupService.h"
+#include "database/DataChangeSet.h"
 #include "database/DatabaseMaintenanceService.h"
 #include "database/SchemaManager.h"
 
@@ -440,7 +441,14 @@ void DatabaseBackupServiceTest::restoresCompleteDatabase()
         connection.database(), root.filePath(QStringLiteral("backups")), QStringLiteral("complete"));
     QVERIFY2(backup.succeeded, qPrintable(backup.message));
     QVERIFY(query.exec(QStringLiteral("DELETE FROM %1").arg(table)));
+    QSignalSpy commits(&darkeye::DatabaseChanges::instance(), &darkeye::DatabaseChanges::committed);
     const auto restored = darkeye::DatabaseMaintenanceService::restoreBackup(connection.database(), backup.outputPath);
+    QCOMPARE(commits.size(), 1);
+    QCOMPARE(commits.first()[0].toString(), darkeye::DatabaseChanges::identity(connection.database()));
+    const auto batch = commits.first()[1].value<darkeye::DataChangeSet>();
+    QCOMPARE(batch.allWorks, isPublic);
+    QCOMPARE(batch.allResources, isPublic);
+    QCOMPARE(batch.has(darkeye::PersonalRecordsChanged), !isPublic);
     QVERIFY2(restored.succeeded, qPrintable(restored.message));
     QVERIFY2(darkeye::SchemaManager::validateCurrentSchema(connection, kind, &error), qPrintable(error));
     QVERIFY(query.exec(QStringLiteral("SELECT serial_number FROM %1").arg(table)));

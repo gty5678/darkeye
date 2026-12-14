@@ -118,6 +118,8 @@
 #include <QSlider>
 #include <QSpinBox>
 #include <QSqlQuery>
+#include <QSqlTableModel>
+#include "services/WorkCoverStorage.h"
 #include <QSqlError>
 #include <QStackedWidget>
 #include <QStyleOptionButton>
@@ -1102,6 +1104,48 @@ void MainWindowSmokeTest::workspaceChangesRefreshAllShelvesAndGraph()
     QVERIFY(references.redirectTag(*sourceTag, *targetTag, &error));
     QTRY_COMPARE(category->filteredWorkIds(), (QSet<qint64>{*firstId, *secondId}));
     QCOMPARE(graphUpdates.size(), 0); // Tag filters change the selection, not the topology.
+
+    const auto coverName = QStringLiteral("alternate.jpg");
+    const auto coverPath = QDir(paths.workCoverDirectory()).filePath(coverName);
+    auto current = works.findById(*firstId);
+    QVERIFY(current);
+    QImage replacement(100, 120, QImage::Format_RGB32);
+    replacement.fill(Qt::red);
+    QVERIFY(darkeye::saveAlternateCover(paths.publicDatabase(), paths.workCoverDirectory(),
+                                        *current, coverName, replacement, &error));
+    QTRY_COMPARE(favoriteUpdates.size(), 1);
+    const auto sceneHasCover = [&] {
+        for (const auto &item : scene->items())
+            if (item.stableId == QString::number(*firstId)) return item.alternateCoverPath == coverPath;
+        return false;
+    };
+    QTRY_VERIFY(sceneHasCover());
+    QTRY_VERIFY(scene->cachedCoverBytes() > 0);
+    const auto previousBytes = scene->cachedCoverBytes();
+    current->image2Url = coverName;
+    replacement = QImage(180, 210, QImage::Format_RGB32);
+    replacement.fill(Qt::blue);
+    QVERIFY(darkeye::saveAlternateCover(paths.publicDatabase(), paths.workCoverDirectory(),
+                                        *current, coverName, replacement, &error));
+    QTRY_COMPARE(favoriteUpdates.size(), 2);
+    QTRY_VERIFY(scene->cachedCoverBytes() > previousBytes);
+    QCOMPARE(graphUpdates.size(), 0);
+    QVERIFY(!graph->isStale());
+
+    search->openRequested(QStringLiteral("manage_records"));
+    auto *management = pane->contentWidget(QStringLiteral("manage_records"));
+    QVERIFY(management);
+    auto *records = management->findChild<QSqlTableModel *>();
+    QVERIFY(records);
+    QVERIFY(favorites.addLoveMakingRecord("2026-01-01", 3, {}));
+    QTRY_COMPARE(records->rowCount(), 1);
+    const auto draft = records->index(0, records->fieldIndex("rating"));
+    QVERIFY(records->setData(draft, 4));
+    QVERIFY(favorites.addLoveMakingRecord("2026-01-02", 2, {}));
+    QCoreApplication::processEvents();
+    QVERIFY(records->isDirty(draft));
+    QCOMPARE(draft.data().toInt(), 4);
+    records->revertAll();
 
     // A committed deletion reaches both shelves and the graph without a page signal.
     QVERIFY(works.setDeleted(*firstId, true, &error));

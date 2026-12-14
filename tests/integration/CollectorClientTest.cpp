@@ -1,4 +1,5 @@
 #include "QtTestEntry.h"
+#include "database/DataChangeSet.h"
 
 #include "crawler/CollectorClient.h"
 #include "crawler/CrawlerScheduler.h"
@@ -445,6 +446,7 @@ void CollectorClientTest::respectsActressAvatarLock()
     FakeCollector collector(json({{QStringLiteral("ok"), true}, {QStringLiteral("data"), capture}}));
     ActressSyncService service(connection.database(), collector.url(QStringLiteral("/actress")),
                                avatarDirectory, images.url(QStringLiteral("/image")));
+    QSignalSpy commits(&DatabaseChanges::instance(), &DatabaseChanges::committed);
     QSignalSpy finished(&service, &ActressSyncService::finished);
     QVERIFY(service.start(*id));
     QVERIFY(finished.wait(3000));
@@ -454,6 +456,12 @@ void CollectorClientTest::respectsActressAvatarLock()
     QVERIFY(saved);
     QCOMPARE(saved->height.value_or(0), 165);
     QCOMPARE(images.requestLine().isEmpty(), lockedBeforeSync);
+    // Metadata plus either the external lock or the successful avatar, never both.
+    QCOMPARE(commits.size(), lockedBeforeSync ? 1 : 2);
+    if (!lockedBeforeSync) {
+        const auto avatar = commits.last()[1].value<DataChangeSet>();
+        QVERIFY(avatar.has(ActressMetadataChanged) && !avatar.fullGraph());
+    }
     QCOMPARE(QImage(originalPath), savedOriginal);
     if (lockedBeforeSync || lockedWhileDownloading)
     {

@@ -27,7 +27,7 @@ WorkspaceContext::WorkspaceContext(myads::WorkspaceWidget *workspace, PageRegist
             this, &WorkspaceContext::updateTimelineFocus);
     connect(&changes, &DataChangeNotifier::pagesUpdated, this, [this](const DataChangeSet &batch) {
         if (batch.workData() && m_timelineUsesPerson) updateTimeline();
-        if (batch.has(WorksChanged) && m_graphUsesActors) updateLocalGraph();
+        if ((batch.has(WorksChanged) || batch.has(ActorsChanged)) && m_graphUsesActors) updateLocalGraph();
     });
     connect(registry, &PageRegistry::sourceCreated, this, &WorkspaceContext::registerSource);
     connect(registry, &PageRegistry::selectionChanged, this, &WorkspaceContext::selectionChanged);

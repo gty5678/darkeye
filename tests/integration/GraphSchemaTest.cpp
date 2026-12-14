@@ -19,9 +19,109 @@ class GraphSchemaTest final : public QObject
 private slots:
     void projection() { testGraphProjection(); }
     void scheduledBatches();
+    void recovery_data();
+    void recovery();
     void readsProductionSchema_data();
     void readsProductionSchema();
 };
+
+void GraphSchemaTest::recovery_data()
+{
+    QTest::addColumn<bool>("full");
+    QTest::addColumn<bool>("supersede");
+    QTest::newRow("patch") << false << false;
+    QTest::newRow("full") << true << false;
+    QTest::newRow("obsolete failure") << false << true;
+}
+
+void GraphSchemaTest::recovery()
+{
+    using namespace darkeye::graph;
+    QFETCH(bool, full);
+    QFETCH(bool, supersede);
+    QTemporaryDir dir;
+    darkeye::SqliteConnection connection;
+    QString error;
+    QVERIFY(connection.open(dir.filePath("recovery.db"), false, &error));
+    QVERIFY(darkeye::SchemaManager::initializeEmptyDatabase(connection, darkeye::DatabaseKind::Public, &error));
+    auto db = connection.database();
+    QSqlQuery sql(db);
+    QVERIFY(sql.exec("INSERT INTO work(work_id,serial_number) VALUES(1,'A'),(2,'B'),(3,'C')"));
+    const auto breakReads = "ALTER TABLE work_actress_relation RENAME TO missing_relation";
+    const auto repair = "ALTER TABLE missing_relation RENAME TO work_actress_relation";
+    GraphManager manager(db);
+    QSignalSpy changed(&manager, &GraphManager::graphChanged);
+    QSignalSpy failed(&manager, &GraphManager::loadFailed);
+    QSignalSpy initialized(&manager, &GraphManager::initialized);
+    QVERIFY(sql.exec(breakReads));
+    manager.scheduleInitialize();
+    QVERIFY(failed.wait(5000));
+    QVERIFY(!manager.isInitialized());
+    QVERIFY(manager.isStale());
+    QVERIFY(!manager.lastError().isEmpty());
+    if (full) QVERIFY(!failed.wait(1100));
+    QCOMPARE(failed.size(), 1);
+    QCOMPARE(initialized.size(), 0);
+    QCOMPARE(changed.size(), 0);
+    QVERIFY(sql.exec(repair));
+    manager.scheduleFullRefresh();
+    QVERIFY(changed.wait(5000));
+    QCOMPARE(initialized.size(), 1);
+    QVERIFY(!manager.isStale());
+    const auto oldNodes = manager.store().nodes();
+    const auto oldEdges = manager.store().edges();
+    QVERIFY(sql.exec("UPDATE work SET serial_number='X', notes='[[C]]' WHERE work_id=1"));
+    QVERIFY(sql.exec(breakReads));
+    if (full) manager.scheduleFullRefresh();
+    else manager.scheduleRefreshWork(1);
+    QCoreApplication::sendPostedEvents(&manager, QEvent::MetaCall);
+    QVERIFY(QThreadPool::globalInstance()->waitForDone(5000));
+    // Add a request before the failed snapshot has been delivered.
+    QVERIFY(sql.exec("UPDATE work SET is_deleted=1 WHERE work_id=2"));
+    manager.scheduleRefreshWork(2);
+    QVERIFY(manager.isStale());
+    if (supersede) manager.scheduleFullRefresh();
+    QVERIFY(sql.exec(repair));
+    const auto checkFailure = connect(&manager, &GraphManager::loadFailed, this, [&] {
+        QCOMPARE(manager.store().nodes(), oldNodes);
+        QCOMPARE(manager.store().edges(), oldEdges);
+        QCOMPARE(changed.size(), 1);
+    });
+    QVERIFY(changed.wait(5000));
+    QVERIFY(!manager.isStale());
+    QVERIFY(manager.lastError().isEmpty());
+    disconnect(checkFailure);
+    QCOMPARE(failed.size(), supersede ? 1 : 2);
+    QCOMPARE(changed.size(), 2);
+    GraphStore expected;
+    QVERIFY(GraphRepository(db).load(expected, &error));
+    QCOMPARE(manager.store().nodes(), expected.nodes());
+    QCOMPARE(manager.store().edges(), expected.edges());
+    if (!full) return;
+
+    // A dormant full failure must stay full when a single ID wakes it. A
+    // request arriving after that recovery snapshot still needs another batch.
+    QVERIFY(sql.exec("INSERT INTO actress(actress_id) VALUES(81)"));
+    QVERIFY(sql.exec(breakReads));
+    manager.scheduleFullRefresh();
+    QVERIFY(failed.wait(5000));
+    QVERIFY(manager.isStale());
+    QVERIFY(sql.exec(repair));
+    QList<bool> stale;
+    connect(&manager, &GraphManager::graphChanged, this, [&] { stale.append(manager.isStale()); });
+    manager.scheduleRefreshWork(1);
+    QCoreApplication::sendPostedEvents(&manager, QEvent::MetaCall);
+    QVERIFY(QThreadPool::globalInstance()->waitForDone(5000));
+    QVERIFY(sql.exec("UPDATE work SET is_deleted=1 WHERE work_id=3"));
+    manager.scheduleRefreshWork(3);
+    QTRY_COMPARE(stale.size(), 2);
+    QCOMPARE(stale, QList<bool>({true, false}));
+    QVERIFY(manager.store().containsNode("a81"));
+    QVERIFY(!manager.store().containsNode("w3"));
+    QVERIFY(GraphRepository(db).load(expected, &error));
+    QCOMPARE(manager.store().nodes(), expected.nodes());
+    QCOMPARE(manager.store().edges(), expected.edges());
+}
 
 void GraphSchemaTest::scheduledBatches()
 {
@@ -68,8 +168,11 @@ void GraphSchemaTest::scheduledBatches()
     manager.scheduleFullRefresh();
     QVERIFY(drainWorker());
     QVERIFY(sql.exec("UPDATE work SET is_deleted=1 WHERE work_id IN (3,4)"));
+    QList<bool> stale;
+    connect(&manager, &GraphManager::graphChanged, this, [&] { stale.append(manager.isStale()); });
     for (auto id : {3, 4, 3}) manager.scheduleRefreshWork(id);
     QTRY_COMPARE(changed.size(), 4);
+    QCOMPARE(stale, QList<bool>({true, false}));
     QVERIFY(!manager.store().containsNode("w3"));
     QVERIFY(!manager.store().containsNode("w4"));
     GraphStore full;

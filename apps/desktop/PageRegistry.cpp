@@ -113,6 +113,8 @@ PageRegistry::PageRegistry(ThemeService &theme, const settings::Paths &paths, QS
         watch(m_changes, people, [](PersonPage *page, const DataChangeSet &batch) {
             if (batch.people() || (page->kind() == PersonKind::Actress && batch.has(ActressFavoritesChanged)))
                 page->refresh();
+            if (batch.has(WorksChanged) || batch.has(WorkFavoritesChanged) || batch.has(PersonalRecordsChanged))
+                page->refreshWorkCounts(batch.has(WorksChanged));
         });
         emit sourceCreated(people, {[people, isActress] {
             return WorkspaceSelection::nodes(isActress ? Kind::Actress : Kind::Actor, people->filteredPersonIds());
@@ -159,7 +161,7 @@ PageRegistry::PageRegistry(ThemeService &theme, const settings::Paths &paths, QS
             if (batch.has(ReferencesChanged)) page->refreshReferences(true);
             if (batch.workContent()) {
                 page->refreshCompletions();
-                page->refreshWorkState();
+                page->refreshWorkState(batch.allResources || batch.resourceIds.contains(page->workId()));
             }
         });
         editor->setWorkCreationEnabled(routeName == newWorkRoute);
@@ -171,6 +173,9 @@ PageRegistry::PageRegistry(ThemeService &theme, const settings::Paths &paths, QS
     const auto referenceFactory = [this](const QString &routeName, QWidget *parent) -> QWidget * {
         const auto kind = routeName == QStringLiteral("manage_labels") ? ReferenceKind::Label : ReferenceKind::Series;
         auto *page = new LabelManagementWidget(kind, m_publicDatabase, m_themeService, parent);
+        watch(m_changes, page, [](LabelManagementWidget *page, const DataChangeSet &batch) {
+            if (batch.has(ReferencesChanged)) page->refreshIfClean();
+        });
         emit labelManagementWidgetCreated(page);
         return page;
     };
@@ -248,7 +253,7 @@ PageRegistry::PageRegistry(ThemeService &theme, const settings::Paths &paths, QS
     [this](const QString &, QWidget *parent) -> QWidget * {
         auto *page = new ActressBirthplacePage(m_publicDatabase, m_themeService, parent);
         watch(m_changes, page, [](ActressBirthplacePage *page, const DataChangeSet &batch) {
-            if (batch.has(ActressesChanged)) page->refresh();
+            if (batch.actresses()) page->refresh();
         });
         connect(page, &ActressBirthplacePage::actressDetailRequested, this,
                 [this](qint64 actressId) { openPerson(PersonKind::Actress, actressId); });
@@ -281,7 +286,7 @@ PageRegistry::PageRegistry(ThemeService &theme, const settings::Paths &paths, QS
             m_publicDatabase, m_privateDatabase, m_themeService,
             m_paths.actressImageDirectory(), parent);
         watch(m_changes, detail, [](PersonDetailPage *page, const DataChangeSet &batch) {
-            if ((batch.has(ActressesChanged) || batch.workContent() || batch.has(TagsChanged) || batch.has(ReferencesChanged))
+            if ((batch.actresses() || batch.workContent() || batch.has(TagsChanged) || batch.has(ReferencesChanged))
                 && page->currentPersonId() > 0) {
                 if (!page->showPerson(page->currentPersonId(), false)) page->clearPerson();
             } else if (batch.has(ActressFavoritesChanged)) {
@@ -310,7 +315,7 @@ PageRegistry::PageRegistry(ThemeService &theme, const settings::Paths &paths, QS
         auto *page = new TopActressesPage(m_publicDatabase, m_privateDatabase, m_themeService,
                                           m_paths.actressImageDirectory(), parent);
         watch(m_changes, page, [](TopActressesPage *page, const DataChangeSet &batch) {
-            if (batch.workContent() || batch.has(ActressesChanged) || batch.has(PersonalRecordsChanged))
+            if (batch.workContent() || batch.actresses() || batch.has(PersonalRecordsChanged))
                 page->refresh();
         });
         connect(page, &TopActressesPage::actressDetailRequested, this,
@@ -348,12 +353,21 @@ PageRegistry::PageRegistry(ThemeService &theme, const settings::Paths &paths, QS
     add(QStringLiteral("manage_tags"), QCoreApplication::translate("Darkeye", "标签管理"),
     [this](const QString &, QWidget *parent) -> QWidget * {
         auto *page = new TagManagementWidget(m_publicDatabase, m_themeService, m_paths, parent);
+        watch(m_changes, page, [](TagManagementWidget *page, const DataChangeSet &batch) {
+            if (batch.has(TagsChanged)) {
+                page->refreshTagTypes();
+                page->refresh();
+            }
+        });
         emit tagManagementWidgetCreated(page);
         return page;
     });
     add(QStringLiteral("manage_makers"), QCoreApplication::translate("Darkeye", "片商管理"),
     [this](const QString &, QWidget *parent) -> QWidget * {
         auto *page = new MakerManagementWidget(m_publicDatabase, m_themeService, parent);
+        watch(m_changes, page, [](MakerManagementWidget *page, const DataChangeSet &batch) {
+            if (batch.has(ReferencesChanged)) page->refreshIfClean();
+        });
         emit makerManagementWidgetCreated(page);
         return page;
     });
@@ -384,6 +398,9 @@ PageRegistry::PageRegistry(ThemeService &theme, const settings::Paths &paths, QS
     add(QStringLiteral("manage_records"), QCoreApplication::translate("Darkeye", "个人记录"),
     [this](const QString &, QWidget *parent) -> QWidget * {
         auto *page = new PersonalRecordManagementWidget(m_privateDatabase, m_themeService, parent);
+        watch(m_changes, page, [](PersonalRecordManagementWidget *page, const DataChangeSet &batch) {
+            if (batch.has(PersonalRecordsChanged)) page->refresh();
+        });
         return page;
     });
     add(QStringLiteral("manage_deleted"), QCoreApplication::translate("Darkeye", "批量移入回收站"),

@@ -22,7 +22,7 @@ bool PrivateRepository::submitPersonalRecords(QSqlTableModel &model)
     };
     const auto before = count();
     const bool saved = model.submitAll();
-    if (count() > before) DatabaseChanges::record(db, PersonalRecordsChanged);
+    if (before >= 0 && count() > before) DatabaseChanges::record(db, PersonalRecordsChanged);
     return saved;
 }
 

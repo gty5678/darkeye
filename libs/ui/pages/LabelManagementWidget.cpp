@@ -168,6 +168,12 @@ void LabelManagementWidget::lazyLoad()
     refresh();
 }
 
+void LabelManagementWidget::refreshIfClean()
+{
+    if (m_dirtyRows.isEmpty() && m_removedIds.isEmpty())
+        refresh();
+}
+
 void LabelManagementWidget::refresh()
 {
     if (!m_table) return;

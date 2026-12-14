@@ -414,6 +414,12 @@ void NfoImportTest::preflightAndImportModes()
     QVERIFY2(nfo::applyEntry(database, add.at(1), false, ImportMode::AddOnly, paths, &error), qPrintable(error));
     QCOMPARE(committed.size(), 1);
     QVERIFY(committed.first().at(1).value<DataChangeSet>().has(WorksChanged));
+    const auto added = works.findIdBySerial("BATCH-2");
+    QVERIFY(added);
+    QCOMPARE(committed.first().at(1).value<DataChangeSet>().workIds, QSet<qint64>{*added});
+    QVERIFY(!nfo::applyEntry(database, add.at(0), false, ImportMode::AddOnly, paths, &error));
+    QCOMPARE(committed.size(), 1);
+    error.clear();
 
     const auto fill = nfo::preflight(database, {existing}, false, ImportMode::FillMissing, &error);
     QVERIFY2(error.isEmpty(), qPrintable(error));

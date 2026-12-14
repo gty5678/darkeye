@@ -86,6 +86,8 @@ bool saveFanart(QSqlDatabase database, qint64 workId, const QString &json, QStri
             return false;
         }
     }
+    if (position > 0 || !remaining.isEmpty())
+        darkeye::DatabaseChanges::record(database, darkeye::ResourcesChanged, workId);
     for (qint64 id : remaining)
     {
         remove.bindValue(0, id);
@@ -943,9 +945,11 @@ std::optional<qint64> WorkRepository::insertComplete(const Work &work,
     if (!saveFanart(m_database, workId, work.fanartJson, errorMessage)
         || !insertCoverSources(m_database, workId, coverSourceUrls, errorMessage))
         return std::nullopt;
+    DatabaseChanges::record(m_database, WorksChanged, workId);
+    if (!work.imageUrl.isEmpty() || !work.image2Url.isEmpty())
+        DatabaseChanges::record(m_database, ResourcesChanged, workId);
     if (!transaction.commit(errorMessage))
         return std::nullopt;
-    DatabaseChanges::record(m_database, WorksChanged, workId);
     return workId;
 }
 
@@ -1377,6 +1381,15 @@ bool WorkRepository::updateWorkFields(const Work &work, QString *errorMessage)
         return false;
     }
 
+    // Empty input may remove an existing original. Check just that column.
+    bool invalidateCover = !work.imageUrl.trimmed().isEmpty();
+    if (!invalidateCover) {
+        QSqlQuery current(m_database);
+        current.prepare(QStringLiteral("SELECT image_url FROM work WHERE work_id=?"));
+        current.addBindValue(work.id);
+        if (!querySql::execute(current, errorMessage)) return false;
+        invalidateCover = current.next() && !current.value(0).toString().trimmed().isEmpty();
+    }
     QSqlQuery query(m_database);
     query.prepare(QStringLiteral(
         "UPDATE work SET director=?, release_date=?, notes=?, runtime=?, cn_title=?, "
@@ -1419,6 +1432,8 @@ bool WorkRepository::updateWorkFields(const Work &work, QString *errorMessage)
         return false;
     }
     DatabaseChanges::record(m_database, WorksChanged, work.id);
+    // A managed original may have been replaced at the same path.
+    if (invalidateCover) DatabaseChanges::record(m_database, ResourcesChanged, work.id);
     return true;
 }
 
@@ -1463,13 +1478,17 @@ bool WorkRepository::updateComplete(const Work &work, const QList<qint64> &actre
     }
     const bool rename = !expectedSerial.isEmpty() && work.serialNumber != expectedSerial;
     const bool updatePrivate = rename && !privateDatabasePath.isEmpty();
-    const auto execute = [this, errorMessage](const QString &sql, const QVariantList &values) {
+    WorkspaceChanges privateChanges;
+    const auto execute = [this, errorMessage, &privateChanges](const QString &sql,
+                            const QVariantList &values, WorkspaceChanges affected = {}) {
         QSqlQuery query(m_database);
         query.prepare(sql);
         for (const auto &value : values)
             query.addBindValue(value);
-        if (query.exec())
+        if (query.exec()) {
+            if (query.numRowsAffected() > 0) privateChanges |= affected;
             return true;
+        }
         if (errorMessage)
             *errorMessage = query.lastError().text();
         return false;
@@ -1523,10 +1542,11 @@ bool WorkRepository::updateComplete(const Work &work, const QList<qint64> &actre
             // Match both the ID and the original serial so stale private links are left intact.
             const QVariantList bindings{work.serialNumber, work.id, expectedSerial};
             if (!execute(QStringLiteral("UPDATE work_rename_private.favorite_work SET serial_number=? "
-                                        "WHERE work_id=? AND serial_number=?"), bindings) ||
+                                        "WHERE work_id=? AND serial_number=?"), bindings, WorkFavoritesChanged) ||
                 !execute(QStringLiteral("UPDATE work_rename_private.masturbation SET serial_number=? "
-                                        "WHERE work_id=? AND serial_number=?"), bindings))
+                                        "WHERE work_id=? AND serial_number=?"), bindings, PersonalRecordsChanged))
                 return false;
+            transaction.recordAttached(privateDatabasePath, privateChanges);
         }
     }
 

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "database/DataChangeSet.h"
+#include <QHash>
 #include <QString>
 
 namespace darkeye {
@@ -19,6 +20,8 @@ public:
     [[nodiscard]] bool isActive() const noexcept;
     [[nodiscard]] bool isActive(QString *errorMessage) const;
     [[nodiscard]] const QString &errorString() const noexcept;
+    // SQL executed on this connection against an attached database file.
+    void recordAttached(const QString &path, WorkspaceChanges flags);
     bool commit(QString *errorMessage = nullptr);
     void rollback();
 
@@ -26,6 +29,7 @@ private:
     friend class DatabaseChanges;
     Transaction *m_outer = nullptr;
     DataChangeSet m_changes;
+    QHash<QString, DataChangeSet> m_attached;
     bool execute(const QString &sql);
 
     QSqlDatabase m_database;

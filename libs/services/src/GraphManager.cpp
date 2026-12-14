@@ -97,10 +97,17 @@ bool GraphManager::refresh(QString *errorMessage)
         if (errorMessage != nullptr) {
             *errorMessage = localError;
         }
+        m_fullFailed = m_stale = true;
+        m_lastError = localError;
         emit loadFailed(localError);
         return false;
     }
     ++m_fullRefreshGeneration;
+    // A synchronous full snapshot also covers requests queued before it.
+    m_pendingWorkRefreshes.clear();
+    m_failedIds.clear();
+    m_fullPending = m_fullFailed = m_stale = false;
+    m_lastError.clear();
     emit graphChanged();
     return true;
 }
@@ -114,6 +121,7 @@ void GraphManager::scheduleRefreshWork(qint64 workId)
 
 void GraphManager::queueRefresh()
 {
+    m_stale = true;
     if (m_busy) return;
     m_busy = true;
     QMetaObject::invokeMethod(this, &GraphManager::startNextScheduledRefresh, Qt::QueuedConnection);
@@ -121,27 +129,40 @@ void GraphManager::queueRefresh()
 
 void GraphManager::startNextScheduledRefresh()
 {
+    if (!m_fullPending && m_pendingWorkRefreshes.isEmpty()) {
+        m_busy = false;
+        return;
+    }
     // Drain only the requests visible at dispatch. Later arrivals stay pending.
     auto ids = std::exchange(m_pendingWorkRefreshes, {});
-    m_fullRunning = std::exchange(m_fullPending, false) || !m_initialized;
+    m_fullRunning = m_fullPending || m_fullFailed || !m_initialized;
+    m_fullPending = m_fullFailed = false;
     if (m_fullRunning) ids.clear();
+    else ids.unite(m_failedIds);
+    m_failedIds.clear();
     const auto generation = m_fullRefreshGeneration;
 
     auto *watcher = new QFutureWatcher<Result>(this);
-    connect(watcher, &QFutureWatcher<Result>::finished, this, [this, watcher, generation] {
+    connect(watcher, &QFutureWatcher<Result>::finished, this, [this, watcher, generation, ids] {
         auto result = watcher->future().takeResult();
         watcher->deleteLater();
         const bool full = std::exchange(m_fullRunning, false);
         QPointer<GraphManager> guard(this);
         if (generation == m_fullRefreshGeneration) {
             if (!result.succeeded) {
-                emit loadFailed(result.error.isEmpty() ? tr("关系图加载失败") : result.error);
+                // Keep the failed scope separate: it must not wake the queue itself.
+                m_fullFailed = full;
+                m_failedIds = ids;
+                m_lastError = result.error.isEmpty() ? tr("关系图加载失败") : result.error;
+                emit loadFailed(m_lastError);
             } else {
                 if (full) {
                     m_store = std::move(result.store);
                 } else {
                     for (const auto &patch : std::as_const(result.patches)) patch.apply(m_store);
                 }
+                m_stale = m_fullPending || !m_pendingWorkRefreshes.isEmpty();
+                if (!m_stale) m_lastError.clear();
                 if (!std::exchange(m_initialized, true)) emit initialized();
                 if (guard) emit graphChanged();
             }

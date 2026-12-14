@@ -92,16 +92,22 @@ ForceDirectPage::ForceDirectPage(ThemeService &themeService, graph::GraphManager
                 });
             });
 
-    connect(&m_graphManager, &graph::GraphManager::loadFailed, this, [this](const QString &error) {
-        if (!m_graphManager.isInitialized()) {
-            m_loadFailed = true;
-            m_loadingOverlay->setText(error);
-            m_loadingOverlay->show();
-        }
+    const auto showFailure = [this](const QString &error) {
+        m_loadFailed = true;
+        m_loadingOverlay->setText(m_graphManager.isInitialized()
+            ? tr("更新失败，当前显示上一版关系图。<a href='retry'>重试</a>")
+            : tr("关系图加载失败。<a href='retry'>重试</a>"));
+        m_loadingOverlay->setToolTip(error.toHtmlEscaped());
+        m_loadingOverlay->show();
+        updateOverlayGeometry();
+    };
+    connect(m_loadingOverlay, &QLabel::linkActivated, this, &ForceDirectPage::refreshGraph);
+    connect(&m_graphManager, &graph::GraphManager::loadFailed, this, showFailure);
+    connect(&m_graphManager, &graph::GraphManager::graphChanged, this, [this] {
+        if (!m_graphManager.isStale() && std::exchange(m_loadFailed, false))
+            m_loadingOverlay->hide();
     });
-    connect(&m_graphManager, &graph::GraphManager::initialized, this, [this] {
-        if (std::exchange(m_loadFailed, false)) m_loadingOverlay->hide();
-    });
+    if (!m_graphManager.lastError().isEmpty()) showFailure(m_graphManager.lastError());
 
     m_settingsButton = new StateToggleButton(QStringLiteral("settings"), QStringLiteral("x"),
                                               24, 32, &m_themeService, this);
@@ -352,7 +358,9 @@ void ForceDirectPage::updateOverlayGeometry()
     constexpr int margin = 2;
     if (width() <= 0 || height() <= 0 || m_settingsButton == nullptr) return;
     if (m_loadingOverlay != nullptr && m_loadingOverlay->isVisible()) {
-        m_loadingOverlay->setGeometry(rect());
+        const int bannerHeight = m_loadingOverlay->sizeHint().height() + 12;
+        m_loadingOverlay->setGeometry(m_loadFailed && m_graphManager.isInitialized()
+            ? QRect(0, 0, width(), bannerHeight) : rect());
         m_loadingOverlay->raise();
     }
     const QSize buttonSize = m_settingsButton->size();

@@ -1,6 +1,7 @@
 #include "QtTestEntry.h"
 
 #include "database/SqliteConnection.h"
+#include "database/DataChangeSet.h"
 #include "services/VideoLibraryService.h"
 
 #include <QFile>
@@ -48,12 +49,31 @@ void VideoLibraryServiceTest::scansMissingSerialsAndSynchronizesPaths()
     QCOMPARE(scan.filesWithoutSerial.size(), 1);
     QCOMPARE(scan.missingSerials, QStringList({QStringLiteral("NOPE-123")}));
 
+    QSignalSpy commits(&darkeye::DatabaseChanges::instance(), &darkeye::DatabaseChanges::committed);
+    QVERIFY(query.exec("CREATE TRIGGER reject_clear BEFORE UPDATE ON work WHEN NEW.video_url IS NULL "
+                       "BEGIN SELECT RAISE(ABORT, 'reject'); END"));
+    const auto failed = service.synchronizeVideoUrls({temporary.path()});
+    QVERIFY(!failed.succeeded);
+    QCOMPARE(failed.updatedWorks, 0);
+    QCOMPARE(commits.size(), 0);
+    QVERIFY(query.exec("SELECT video_url FROM work WHERE work_id=1"));
+    QVERIFY(query.next());
+    QCOMPARE(query.value(0).toString(), QStringLiteral("old-a.mp4"));
+    query.finish();
+    QVERIFY(query.exec("DROP TRIGGER reject_clear"));
     const darkeye::VideoLibraryScanResult sync =
         service.synchronizeVideoUrls({temporary.path()});
     QVERIFY2(sync.succeeded, qPrintable(sync.errorMessage));
     QCOMPARE(sync.scannedFiles, 4);
     QCOMPARE(sync.unmatchedSerials, 1);
     QCOMPARE(sync.updatedWorks, 3);
+    QCOMPARE(commits.size(), 1);
+    const auto batch = commits.first()[1].value<darkeye::DataChangeSet>();
+    QVERIFY(batch.has(darkeye::WorkMetadataChanged) && !batch.fullGraph());
+    const auto repeated = service.synchronizeVideoUrls({temporary.path()});
+    QVERIFY(repeated.succeeded);
+    QCOMPARE(repeated.updatedWorks, 0);
+    QCOMPARE(commits.size(), 1);
 
     QVERIFY(query.exec(QStringLiteral("SELECT video_url FROM work WHERE work_id=1")));
     QVERIFY(query.next());

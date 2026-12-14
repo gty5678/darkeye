@@ -19,6 +19,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QUrl>
+#include <QUuid>
 #include <algorithm>
 #include <array>
 #include <utility>
@@ -177,18 +178,21 @@ CrawlerPersistenceService::CrawlerPersistenceService(QString databasePath, QStri
                     const qint64 workId = m_activeWorkId;
                     SqliteConnection connection;
                     QString updateError;
+                    // The download owns a unique file. Rename without overwriting
+                    // a previous cover or an unrelated file that arrived meanwhile.
+                    const QDir covers(m_coverDirectory);
+                    const QString preferred = covers.filePath(serial.toUpper() + QStringLiteral(".jpg"));
+                    QString saved = destination;
+                    if (QFileInfo(preferred).absolutePath() == covers.absolutePath()
+                        && !QFileInfo::exists(preferred) && !QFileInfo(preferred).isSymLink()
+                        && QFile::rename(destination, preferred))
+                        saved = preferred;
                     bool updated = connection.open(m_databasePath, false, &updateError);
                     if (updated)
                     {
                         WorkRepository works(connection.database());
-                        updated = works.updateCrawledCover(workId, serial, QFileInfo(destination).fileName(),
+                        updated = works.updateCrawledCover(workId, serial, QFileInfo(saved).fileName(),
                                                            &updateError);
-                        if (!updated)
-                        {
-                            const auto referenced = works.hasCoverReference({QFileInfo(destination).fileName()});
-                            if (referenced == false)
-                                QFile::remove(destination);
-                        }
                         if (updated)
                         {
                             const auto details = works.findDetailsById(workId, &updateError);
@@ -199,8 +203,10 @@ CrawlerPersistenceService::CrawlerPersistenceService(QString databasePath, QStri
                     m_activeSerial.clear();
                     m_busy = false;
                     if (updated) {
-                        prepareSpineThumbnail(destination);
+                        prepareSpineThumbnail(saved);
                         emit worksChanged();
+                    } else if (!QFile::remove(saved)) {
+                        updateError += tr("；无法清理新封面：%1").arg(saved);
                     }
                     emit finished(serial, updated, updateError);
                     return;
@@ -336,7 +342,8 @@ void CrawlerPersistenceService::downloadCover(const QString &serial, qint64 work
             selection = ImageFetchService::coverSelection(connection.database(), serial);
     }
     emit coverDownloadStarted(serial, urls.size());
-    const QString destination = QDir(m_coverDirectory).filePath(serial.toUpper() + QStringLiteral(".jpg"));
+    const QString destination = QDir(m_coverDirectory).filePath(
+        QStringLiteral("cover-%1.jpg").arg(QUuid::createUuid().toString(QUuid::Id128)));
     [[maybe_unused]] const auto requestId =
         m_imageFetch->fetchCoverToJpeg(std::move(urls), destination, selection);
 }

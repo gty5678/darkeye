@@ -931,7 +931,7 @@ bool PersonEditorPage::savePerson()
     QString storedImagePath;
     if (updateAvatar
         && !m_imageDrop->persistAsJpeg(QStringLiteral("%1-%2.jpg").arg(details.id).arg(fileNamePart),
-                                      &storedImagePath, &errorMessage))
+                                      &storedImagePath, &errorMessage, true))
     {
         Toast::showError(this, errorMessage, &m_themes);
         return false;
@@ -943,8 +943,8 @@ bool PersonEditorPage::savePerson()
                                      .updateAvatar = updateAvatar,
                                      .updateAvatarLock = details.avatarLocked != m_original->avatarLocked}))
     {
-        if (crawledAvatar)
-            QFile::remove(QDir(m_imageDirectory).filePath(storedImagePath));
+        if (!storedImagePath.isEmpty() && !QFile::remove(QDir(m_imageDirectory).filePath(storedImagePath)))
+            errorMessage += tr("；无法清理新头像：%1").arg(storedImagePath);
         Toast::showError(this, errorMessage, &m_themes);
         return false;
     }

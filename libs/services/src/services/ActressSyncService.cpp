@@ -65,12 +65,15 @@ ActressSyncService::ActressSyncService(QSqlDatabase database, QUrl endpoint,
                                              "WHERE actress_id=? AND avatar_locked=0"));
                 image.addBindValue(QFileInfo(destination).fileName());
                 image.addBindValue(result.actressId);
-                if (!image.exec())
-                    result.errorMessage = image.lastError().text();
-                if (image.numRowsAffected() != 1)
-                    QFile::remove(destination);
-                else
-                    DatabaseChanges::record(m_database, ActressesChanged);
+                if (!image.exec() || image.numRowsAffected() != 1) {
+                    // A lock acquired during download deliberately skips this phase.
+                    if (image.lastError().isValid())
+                        result.errorMessage = image.lastError().text();
+                    if (!QFile::remove(destination))
+                        result.errorMessage += tr("；无法清理新头像：%1").arg(destination);
+                } else {
+                    DatabaseChanges::record(m_database, ActressMetadataChanged);
+                }
             }
             else
             {

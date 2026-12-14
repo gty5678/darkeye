@@ -395,7 +395,8 @@ bool ReferenceJsonService::importFromFile(ReferenceKind kind, const QString &pat
             return setError(errorMessage, remove.lastError().text());
     }
 
-    DatabaseChanges::record(m_database, ReferencesChanged);
+    DatabaseChanges::record(m_database, kind == ReferenceKind::Series
+        ? WorkspaceChanges(ReferencesChanged) | SeriesChanged : ReferencesChanged);
     if (!transaction.commit())
         return setError(errorMessage, transaction.errorString());
     return true;

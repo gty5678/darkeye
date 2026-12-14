@@ -88,8 +88,13 @@ bool saveAlternateCover(const QString &databasePath, const QString &coverDirecto
     }
 
     *errorMessage = transaction.errorString();
-    if (!QFile::remove(targetPath) || (exists && !QFile::copy(backupPath, targetPath)))
-        *errorMessage += QCoreApplication::translate("Darkeye", "；图片回滚失败");
+    if (!QFile::remove(targetPath) || (exists && !QFile::copy(backupPath, targetPath))) {
+        *errorMessage += QCoreApplication::translate("Darkeye", "；图片回滚失败：%1").arg(targetPath);
+        if (exists) {
+            backup.setAutoRemove(false);
+            *errorMessage += QCoreApplication::translate("Darkeye", "；原图备份：%1").arg(backupPath);
+        }
+    }
     return false;
 }
 

@@ -253,6 +253,13 @@ void MakerManagementWidget::lazyLoad()
     refresh();
 }
 
+void MakerManagementWidget::refreshIfClean()
+{
+    if (m_dirtyMakers.isEmpty() && m_removedMakers.isEmpty()
+        && m_dirtyPrefixes.isEmpty() && m_removedPrefixes.isEmpty())
+        refresh();
+}
+
 void MakerManagementWidget::refresh()
 {
     if (!m_prefixTable) return;

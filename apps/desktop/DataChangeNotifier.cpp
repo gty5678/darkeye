@@ -1,4 +1,5 @@
 #include "DataChangeNotifier.h"
+#include "services/GraphManager.h"
 
 #include <QTimer>
 #include <QThread>
@@ -20,6 +21,21 @@ void DataChangeNotifier::observe(const QSqlDatabase &publicDb, const QSqlDatabas
     connect(&DatabaseChanges::instance(), &DatabaseChanges::committed, this,
             [this, sources](const QString &source, const DataChangeSet &changes) {
         if (!source.isEmpty() && sources.contains(source)) enqueue(changes);
+    });
+}
+
+void DataChangeNotifier::connectGraph(graph::GraphManager *graphManager)
+{
+    connect(this, &DataChangeNotifier::pagesUpdated, graphManager, [graphManager](const DataChangeSet &batch) {
+        if (batch.has(WorkFavoritesChanged) || batch.has(ActressFavoritesChanged)
+            || batch.has(ResourcesChanged) || batch.has(ActressMetadataChanged))
+            graphManager->invalidatePresentation();
+        if (batch.fullGraph()) {
+            graphManager->scheduleFullRefresh();
+        } else {
+            for (qint64 workId : batch.workIds)
+                graphManager->scheduleRefreshWork(workId);
+        }
     });
 }
 

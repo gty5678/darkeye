@@ -215,6 +215,10 @@ void PersonPage::refresh()
     }
 
     if (!updateMembership()) {
+        if (m_appliedSearch && (!m_appliedSearch->name.isEmpty() || !m_appliedSearch->cup.isEmpty())) {
+            applyFilters();
+            return;
+        }
         refreshCards();
         return;
     }
@@ -226,6 +230,16 @@ void PersonPage::refresh()
         m_randomSeed2 = QRandomGenerator::global()->generate();
     }
     applyFilters();
+}
+
+void PersonPage::refreshWorkCounts(bool publicWorksChanged)
+{
+    if (!m_appliedSearch) return;
+    const auto order = m_appliedSearch->sortOrder;
+    if (sortsByPrivateWorkCount(order)
+        || (publicWorksChanged && (order == PersonSortOrder::PublicWorkCountAscending
+                                  || order == PersonSortOrder::PublicWorkCountDescending)))
+        applyFilters();
 }
 
 void PersonPage::refreshCards()

@@ -1,4 +1,4 @@
-#include "database/DataChangeSet.h"
+#include "database/Transaction.h"
 #include "services/VideoLibraryService.h"
 
 #include "utils/MediaUtils.h"
@@ -87,6 +87,10 @@ VideoLibraryScanResult VideoLibraryService::synchronizeVideoUrls(const QStringLi
     }
     while (works.next()) workBySerial.insert(works.value(0).toString(), works.value(1).toLongLong());
 
+    if (works.lastError().isValid()) {
+        result.errorMessage = works.lastError().text();
+        return result;
+    }
     QMap<qint64, QStringList> pathsByWork;
     for (const utils::VideoFile &video : videos) {
         if (!video.serial) continue;
@@ -99,10 +103,9 @@ VideoLibraryScanResult VideoLibraryService::synchronizeVideoUrls(const QStringLi
         if (!paths.contains(video.path)) paths.append(video.path);
     }
 
-    if (!m_database.transaction()) {
-        result.errorMessage = m_database.lastError().text();
-        return result;
-    }
+    Transaction transaction(m_database);
+    if (!transaction.isActive(&result.errorMessage)) return result;
+    int updatedWorks = 0;
     QSet<qint64> seenWorkIds;
     QSqlQuery select(m_database);
     select.prepare(QStringLiteral("SELECT video_url FROM work WHERE work_id=?"));
@@ -110,7 +113,11 @@ VideoLibraryScanResult VideoLibraryService::synchronizeVideoUrls(const QStringLi
     update.prepare(QStringLiteral("UPDATE work SET video_url=? WHERE work_id=?"));
     for (auto it = pathsByWork.cbegin(); it != pathsByWork.cend(); ++it) {
         select.bindValue(0, it.key());
-        if (!select.exec() || !select.next()) continue;
+        if (!select.exec() || !select.next()) {
+            result.errorMessage = select.lastError().isValid() ? select.lastError().text()
+                : QStringLiteral("同步视频路径时作品已变更");
+            return result;
+        }
         seenWorkIds.insert(it.key());
         const QString newValue = it.value().join(QLatin1Char(','));
         if (cleanPaths(select.value(0).toString()).join(QLatin1Char(',')) == newValue) continue;
@@ -118,10 +125,9 @@ VideoLibraryScanResult VideoLibraryService::synchronizeVideoUrls(const QStringLi
         update.bindValue(1, it.key());
         if (!update.exec()) {
             result.errorMessage = update.lastError().text();
-            m_database.rollback();
             return result;
         }
-        ++result.updatedWorks;
+        updatedWorks += qMax<qint64>(0, update.numRowsAffected());
     }
 
     QString clearSql = QStringLiteral(
@@ -138,16 +144,12 @@ VideoLibraryScanResult VideoLibraryService::synchronizeVideoUrls(const QStringLi
     for (qint64 id : seenWorkIds) clear.bindValue(bind++, id);
     if (!clear.exec()) {
         result.errorMessage = clear.lastError().text();
-        m_database.rollback();
         return result;
     }
-    result.updatedWorks += qMax<qint64>(0, clear.numRowsAffected());
-    if (!m_database.commit()) {
-        result.errorMessage = m_database.lastError().text();
-        m_database.rollback();
-        return result;
-    }
-    if (result.updatedWorks > 0) DatabaseChanges::record(m_database, WorkMetadataChanged);
+    updatedWorks += qMax<qint64>(0, clear.numRowsAffected());
+    if (updatedWorks > 0) DatabaseChanges::record(m_database, WorkMetadataChanged);
+    if (!transaction.commit(&result.errorMessage)) return result;
+    result.updatedWorks = updatedWorks;
     result.succeeded = true;
     return result;
 }

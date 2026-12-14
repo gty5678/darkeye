@@ -105,7 +105,7 @@ void PersonalRecordManagementWidget::lazyLoad()
 
 void PersonalRecordManagementWidget::refresh()
 {
-    if (!m_model) return;
+    if (!m_model || m_model->isDirty()) return;
     if (!m_model->select())
         Toast::showError(window(), QCoreApplication::translate("Darkeye", "刷新数据失败: %1").arg(m_model->lastError().text()),
                          &m_themes);
@@ -203,6 +203,7 @@ void PersonalRecordManagementWidget::closeEvent(QCloseEvent *event)
 void PersonalRecordManagementWidget::revertChanges()
 {
     m_model->revertAll();
+    refresh();
     Toast::showSuccess(window(), QCoreApplication::translate("Darkeye", "已撤销修改"), &m_themes);
 }
 

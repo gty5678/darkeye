@@ -42,6 +42,9 @@ public:
     bool upsertRuntimeEdge(GraphEdge edge);
     bool removeRuntimeEdge(const QString &sourceId, const QString &targetId);
     [[nodiscard]] bool isInitialized() const noexcept;
+    // Independent of initialization: queued, running or failed invalidations.
+    [[nodiscard]] bool isStale() const noexcept { return m_stale; }
+    [[nodiscard]] QString lastError() const { return m_lastError; }
     [[nodiscard]] const GraphStore &store() const noexcept;
     [[nodiscard]] QSet<QString> favoriteWorkNodeIds(QString *errorMessage = nullptr) const;
     /** Resolve the database image filename for a graph node on the UI thread. */
@@ -81,6 +84,11 @@ private:
     WorkerConnection m_connection;
     // Owner thread only. A full request supersedes older jobs, never later IDs.
     QSet<qint64> m_pendingWorkRefreshes;
+    // Dormant until the next external request, including arrivals during a load.
+    QSet<qint64> m_failedIds;
+    bool m_fullFailed = false;
+    bool m_stale = false;
+    QString m_lastError;
     bool m_fullPending = false;
     bool m_fullRunning = false;
     bool m_busy = false;

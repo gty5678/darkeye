@@ -337,19 +337,24 @@ void WorkBatchStateWidget::removePermanently(bool all)
         Toast::showError(window(), errorMessage, &m_themes);
         return;
     }
-    removeManagedFiles(m_coverDirectory, imageUrls);
-    removeManagedFiles(m_fanartDirectory, fanartFiles);
+    const bool coversRemoved = removeManagedFiles(m_coverDirectory, imageUrls);
+    const bool fanartRemoved = removeManagedFiles(m_fanartDirectory, fanartFiles);
     refresh();
     emit worksChanged();
+    if (!coversRemoved || !fanartRemoved) {
+        Toast::showWarning(window(), tr("记录已删除，但部分图片未能清理。"), &m_themes);
+        return;
+    }
     Toast::showSuccess(window(), QCoreApplication::translate("Darkeye", "已删除 %1 行数据").arg(ids.size()), &m_themes);
 }
 
-void WorkBatchStateWidget::removeManagedFiles(const QString &directory,
+bool WorkBatchStateWidget::removeManagedFiles(const QString &directory,
                                               const QStringList &relativeFiles)
 {
     const QString root = QDir(directory).canonicalPath();
-    if (root.isEmpty())
-        return;
+    if (directory.isEmpty() || root.isEmpty())
+        return relativeFiles.isEmpty();
+    bool ok = true;
     const QString normalizedRoot = QDir::fromNativeSeparators(QDir::cleanPath(root));
     const QString rootPrefix = normalizedRoot + QChar('/');
     for (const QString &relativeFile : relativeFiles)
@@ -358,9 +363,10 @@ void WorkBatchStateWidget::removeManagedFiles(const QString &directory,
             continue;
         const QFileInfo candidate(QDir(root).filePath(relativeFile));
         const QString canonical = QDir::fromNativeSeparators(candidate.canonicalFilePath());
-        if (!canonical.isEmpty() && canonical.startsWith(rootPrefix, Qt::CaseInsensitive))
-            QFile::remove(canonical);
+        if (!candidate.isSymLink() && canonical.startsWith(rootPrefix) && !QFile::remove(canonical))
+            ok = false;
     }
+    return ok;
 }
 
 } // namespace darkeye

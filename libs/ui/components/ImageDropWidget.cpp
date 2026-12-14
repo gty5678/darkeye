@@ -257,7 +257,7 @@ void ImageDropWidget::clearImage()
 }
 
 bool ImageDropWidget::persistAsJpeg(const QString &fileName, QString *relativePath,
-                                    QString *errorMessage) const
+                                    QString *errorMessage, bool createNew) const
 {
     if (relativePath == nullptr)
     {
@@ -281,7 +281,11 @@ bool ImageDropWidget::persistAsJpeg(const QString &fileName, QString *relativePa
         return false;
     }
 
-    const QString targetPath = QDir(m_managedDirectory).filePath(safeName);
+    const QDir directory(m_managedDirectory);
+    const QFileInfo requested(directory.filePath(safeName));
+    if (createNew && (requested.exists() || requested.isSymLink()))
+        safeName = QUuid::createUuid().toString(QUuid::Id128) + QStringLiteral(".jpg");
+    const QString targetPath = directory.filePath(safeName);
     const QFileInfo sourceInfo(resolvedImagePath());
     const QFileInfo targetInfo(targetPath);
     // Match Python's rename_save_image(): submitting metadata or name edits must not

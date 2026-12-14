@@ -5,6 +5,7 @@
 #include "darkeye_ui/components/TokenControls.h"
 #include "darkeye_ui/theme/ThemeService.h"
 #include "services/GraphManager.h"
+#include "database/SchemaManager.h"
 #include "graph_view/ForceViewRhiWidget.h"
 #include "graph_view/GraphViewWidget.h"
 #include "ui/pages/ForceDirectPage.h"
@@ -56,7 +57,44 @@ private slots:
     void hiddenManagerChangesPreserveLayout();
     void clickingWorkHidesPreviewBeforeNavigation();
     void settingsSectionsResizePanelImmediately();
+    void retriesFailedRefreshFromBanner();
 };
+
+void GraphPageRenderingTest::retriesFailedRefreshFromBanner()
+{
+    using namespace darkeye;
+    QTemporaryDir dir;
+    SqliteConnection db;
+    QVERIFY(db.open(dir.filePath("graph.db"), false));
+    QVERIFY(SchemaManager::initializeEmptyDatabase(db, DatabaseKind::Public));
+    QSqlQuery sql(db.database());
+    QVERIFY(sql.exec("INSERT INTO work(work_id,serial_number) VALUES(1,'OLD-1')"));
+    ThemeService themes(*qApp);
+    graph::GraphManager manager(db.database());
+    QSignalSpy changed(&manager, &graph::GraphManager::graphChanged);
+    QSignalSpy failed(&manager, &graph::GraphManager::loadFailed);
+    ForceDirectPage page(themes, manager);
+    page.resize(800, 500);
+    page.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&page));
+    QTRY_COMPARE(changed.size(), 1);
+    auto *banner = page.findChild<QLabel *>("graphLoadingOverlay");
+    QVERIFY(banner);
+    QVERIFY(sql.exec("ALTER TABLE work_actress_relation RENAME TO missing_relation"));
+    manager.scheduleRefreshWork(1);
+    QVERIFY(failed.wait(5000));
+    QVERIFY(manager.isStale());
+    QVERIFY(banner->isVisible());
+    QVERIFY(banner->height() < page.height());
+    QVERIFY(banner->text().contains("retry"));
+    QVERIFY(sql.exec("ALTER TABLE missing_relation RENAME TO work_actress_relation"));
+    QVERIFY(sql.exec("INSERT INTO work(work_id,serial_number) VALUES(2,'NEW-2')"));
+    emit banner->linkActivated("retry");
+    QTRY_COMPARE(changed.size(), 2);
+    QVERIFY(!manager.isStale());
+    QVERIFY(!banner->isVisible());
+    QVERIFY(manager.store().containsNode("w2"));
+}
 
 void GraphPageRenderingTest::fitAllUsesNodeEdgesAndViewportInset()
 {

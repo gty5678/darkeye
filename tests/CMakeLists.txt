@@ -1,4 +1,5 @@
 include(support/TestTargets.cmake)
+include(support/Architecture.cmake)
 
 # Native UI tests require a desktop session.
 if(WIN32)
@@ -152,7 +153,7 @@ set_tests_properties(darkeye_myads_drag_tests PROPERTIES
     TIMEOUT 30 ENVIRONMENT "${test_qt_plugins}")
 
 darkeye_add_test_suite(darkeye_integration_tests
-    LIBRARIES darkeye::ui MdEdit::Editor
+    LIBRARIES darkeye::ui darkeye::graph darkeye::graph_view MdEdit::Editor
     SOURCES
         unit/ComponentLibraryTest.cpp
         unit/MediaComponentTest.cpp
@@ -236,7 +237,8 @@ darkeye_register_test(darkeye_desktop_runtime_tests darkeye_desktop_runtime_test
 
 darkeye_add_test_executable(darkeye_ui_smoke_tests integration/MainWindowSmokeTest.cpp)
 target_link_libraries(darkeye_ui_smoke_tests PRIVATE
-    darkeye::desktop_ui darkeye::bridge Qt6::Test Qt6::Network Qt6::HttpServer)
+    darkeye::desktop_ui darkeye::bridge darkeye::graph_view darkeye::resources
+    Qt6::Test Qt6::Network Qt6::HttpServer)
 if(APPLE)
     target_sources(darkeye_ui_smoke_tests PRIVATE integration/MacShortcutEvents.mm)
 endif()
@@ -247,7 +249,7 @@ set_tests_properties(darkeye_ui_smoke_tests PROPERTIES RUN_SERIAL TRUE TIMEOUT 2
 
 # Exercise the real entry point with isolated settings and data.
 qt_add_executable(darkeye_startup_tests integration/ApplicationStartupTest.cpp)
-target_link_libraries(darkeye_startup_tests PRIVATE darkeye::desktop_ui Qt6::Test)
+target_link_libraries(darkeye_startup_tests PRIVATE darkeye::desktop_ui darkeye::docking darkeye::dvd_scene Qt6::Test)
 set_target_properties(darkeye_startup_tests PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/startup")
 darkeye_apply_compiler_options(darkeye_startup_tests)

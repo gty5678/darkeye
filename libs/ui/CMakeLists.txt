@@ -25,7 +25,6 @@ target_link_libraries(darkeye_business_ui PUBLIC
     darkeye::domain
     darkeye::database
     darkeye::services
-    darkeye::graph_view
     darkeye::darkeye_ui
     darkeye::docking
     darkeye::dvd_scene
@@ -33,6 +32,7 @@ target_link_libraries(darkeye_business_ui PUBLIC
     Qt6::Widgets
     PRIVATE
     darkeye::graph
+    darkeye::graph_view
     darkeye::cover_maker
     darkeye::gui_utils
     darkeye::resources

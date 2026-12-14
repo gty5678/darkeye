@@ -27,11 +27,14 @@ target_link_libraries(darkeye_desktop_ui PUBLIC
     darkeye::domain
     darkeye::graph
     darkeye::infra
-    darkeye::resources
+    darkeye::database
     darkeye::services
     darkeye::ui
     PRIVATE
     darkeye::bridge
+    darkeye::dvd_scene
+    darkeye::graph_view
+    darkeye::resources
     darkeye::cover_maker
     darkeye::docking
 )

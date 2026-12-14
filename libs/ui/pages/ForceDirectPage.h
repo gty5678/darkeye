@@ -77,6 +77,7 @@ private:
     StateToggleButton *m_settingsButton = nullptr;
     ForceViewSettingsPanel *m_settingsPanel = nullptr;
     int m_egoRadius = 3;
+    bool m_loadFailed = false;
     bool m_needsRefresh = false;
 };
 

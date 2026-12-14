@@ -33,6 +33,7 @@ public:
     void scrollByStep(int direction);
     void refreshFromWorkspace(bool tagsChanged, bool referencesChanged);
     void focusSearch();
+    [[nodiscard]] bool hasAppliedFilter() const { return m_appliedSearch.has_value(); }
     [[nodiscard]] QSet<qint64> filteredWorkIds();
     [[nodiscard]] QList<WorkSummary> filteredWorks() const;
 

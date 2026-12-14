@@ -692,6 +692,7 @@ private slots:
     void seriesCentersDoNotIncreaseHoverDepth()
     {
         ForceViewRhiWidget view;
+        view.setRelationStyle({"reference", "series", "series:", 4}, "cast");
         view.pauseSimulation();
         view.setGraph(5, {0, 2, 1, 2, 1, 3, 0, 4}, {-60, 0, 60, 0, 0, 0, 60, 60, -60, 60},
                       {"w1", "w2", "series:2", "a1", "a2"}, {}, {7, 7, 7, 7, 7}, {},
@@ -715,6 +716,7 @@ private slots:
     void typedRelationsSurviveRuntimeEdits()
     {
         ForceViewRhiWidget view;
+        view.setRelationStyle({"reference", "series", "series:", 4}, "cast");
         view.setSimulationBackendMode("cpu");
         view.setGraph(3, {0, 9, 1, 2, 2, 1, 1, 2}, {-50, 0, -30, 0, 30, 0},
                       {"unused", "a", "b"}, {}, {7, 7, 7}, {},
@@ -764,6 +766,7 @@ private slots:
             view->setManyBodyStrength(0); view->setCenterStrength(0);
             view->setLinkStrength(0); view->setCollisionStrength(0);
             view->setTextThresholdFactor(100);
+            view->setRelationStyle({"reference", "series", "series:", 4}, "cast");
             view->setGraph(3, {0, 1, 1, 2, 2, 1, 1, 2}, {-30, -10, 0, 20, 35, -5},
                 {"a", "b", "c"}, {"a", "b", "c"}, {4, 6, 5}, {Qt::red, Qt::green, Qt::blue},
                 {"cast", "reference", "reference", "series"});

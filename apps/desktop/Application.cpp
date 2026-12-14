@@ -186,12 +186,12 @@ int Application::run()
     if (firstLibrary && DatabaseManager::peopleLibraryEmpty(m_databaseManager.publicConnection().database())) {
         m_splash->hide();
         QMessageBox choice(QMessageBox::Question,
-                           QCoreApplication::translate("Darkeye", "初始人物资料"),
-                           QCoreApplication::translate("Darkeye", "要下载初始男女优资料和头像吗？稍后也可以从人物页下载。"),
+                           QStringLiteral("初始人物資料"),
+                           QStringLiteral("要下載初始男女優資料和頭像嗎？稍後也可以從人物頁下載。"),
                            QMessageBox::NoButton);
-        auto *download = choice.addButton(QCoreApplication::translate("Darkeye", "下载初始人物资料"),
+        auto *download = choice.addButton(QStringLiteral("下載初始人物資料"),
                                           QMessageBox::AcceptRole);
-        auto *skip = choice.addButton(QCoreApplication::translate("Darkeye", "从空白开始"),
+        auto *skip = choice.addButton(QStringLiteral("從空白開始"),
                                       QMessageBox::RejectRole);
         choice.setDefaultButton(skip);
         choice.setEscapeButton(skip);

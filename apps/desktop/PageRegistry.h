@@ -1,6 +1,7 @@
 #pragma once
 
 #include "settings/Paths.h"
+#include "WorkspaceSelection.h"
 #include "ui/components/WorkspaceSearch.h"
 #include "domain/Person.h"
 
@@ -28,7 +29,6 @@ class MakerManagementWidget;
 class LabelManagementWidget;
 class DataQualityWidget;
 class WorkBatchStateWidget;
-class ActressBirthplacePage;
 class ActressWorkTimeline;
 class ForceDirectPage;
 
@@ -48,6 +48,8 @@ public:
     QWidget *create(const QString &routeName, qint64 switchActressId);
 
 signals:
+    void sourceCreated(QWidget *page, const SelectionProvider &provider);
+    void selectionChanged(QWidget *page, SelectionChannel channel);
     void navigationRequested(const QString &id);
     void pickerRequested(WorkspaceSearch::Mode mode);
     void shelfPageCreated(ShelfPage *shelf);
@@ -61,7 +63,6 @@ signals:
     void labelManagementWidgetCreated(LabelManagementWidget *page);
     void dataQualityWidgetCreated(DataQualityWidget *page);
     void workBatchStateWidgetCreated(WorkBatchStateWidget *page);
-    void actressBirthplacePageCreated(ActressBirthplacePage *page);
     void actressWorkTimelineCreated(ActressWorkTimeline *timeline);
     void forceDirectPageCreated(ForceDirectPage *graph);
     void openWorkspaceSearchResult(const QString &route);
@@ -72,6 +73,7 @@ signals:
     void showWorkInShelfWithFilterFallback(qint64 id);
 
 private:
+    void registerShelf(ShelfPage *shelf, bool primary);
     using Factory = std::function<QWidget *(const QString &, QWidget *)>;
     QWidget *createPage(const QString &id, QWidget *parent);
     QWidget *createCollectionManagementPage(QWidget *parent);

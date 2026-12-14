@@ -18,7 +18,7 @@
 #include "ui/components/BatchCoverUpscale.h"
 #include "crawler/CrawlerScheduler.h"
 #include "http/LocalApiServer.h"
-#include "graph/GraphManager.h"
+#include "services/GraphManager.h"
 #include "ui/layouts/myads/WorkspaceWidget.h"
 #include "ui/layouts/myads/ThemeAdapter.h"
 #include "ui/components/WorkspaceSearch.h"
@@ -372,10 +372,6 @@ void MainWindow::buildUi()
         m_publicDatabase, m_themeService, m_paths.workCoverDirectory(),
         m_paths.actressImageDirectory(), this);
     m_globalSearch->setBatchActions(maintenance->actions());
-    connect(maintenance, &WorkMaintenanceActions::worksChanged, this,
-            [this] { m_changes.publish(WorksChanged); });
-    connect(maintenance, &WorkMaintenanceActions::actressesChanged, this,
-            [this] { m_changes.publish(ActressesChanged); });
     layout->addWidget(m_workspace);
     registerApplicationActions();
     QMap<QString, QString> dialogCommands;
@@ -889,8 +885,6 @@ void MainWindow::registerApplicationActions()
               QStringLiteral("M"), [this]
               {
                   AddMasturbationDialog dialog(m_publicDatabase, m_privateDatabase, this);
-                  connect(&dialog, &AddMasturbationDialog::recordAdded, &m_changes,
-                          [this] { m_changes.publish(PersonalRecordsChanged); });
                   dialog.exec();
               });
     addAction(QStringLiteral("add_quick_work"), QCoreApplication::translate("Darkeye", "添加作品与补全信息"),
@@ -901,31 +895,23 @@ void MainWindow::registerApplicationActions()
     addAction(QStringLiteral("add_actress"), QCoreApplication::translate("Darkeye", "添加女优"),
               QKeySequence(), [this] {
                   AddPersonDialog dialog(PersonKind::Actress, m_publicDatabase, this);
-                  connect(&dialog, &AddPersonDialog::personAdded, this,
-                          [this] { m_changes.publish(ActressesChanged); });
                   dialog.exec();
               });
     addAction(QStringLiteral("add_actor"), QCoreApplication::translate("Darkeye", "添加男优"),
               QKeySequence(), [this] {
                   AddPersonDialog dialog(PersonKind::Actor, m_publicDatabase, this);
-                  connect(&dialog, &AddPersonDialog::personAdded, this,
-                          [this] { m_changes.publish(ActorsChanged); });
                   dialog.exec();
               });
     addAction(QStringLiteral("add_makelove_record"), QCoreApplication::translate("Darkeye", "添加做爱记录"),
               QStringLiteral("L"), [this]
               {
                   AddMakeLoveDialog dialog(m_privateDatabase, this);
-                  connect(&dialog, &AddMakeLoveDialog::recordAdded, &m_changes,
-                          [this] { m_changes.publish(PersonalRecordsChanged); });
                   dialog.exec();
               });
     addAction(QStringLiteral("add_sexual_rousal_record"), QCoreApplication::translate("Darkeye", "添加晨勃记录"),
               QStringLiteral("A"), [this]
               {
                   AddSexualArousalDialog dialog(m_privateDatabase, this);
-                  connect(&dialog, &AddSexualArousalDialog::recordAdded, &m_changes,
-                          [this] { m_changes.publish(PersonalRecordsChanged); });
                   dialog.exec();
               });
     addAction(QStringLiteral("open_help"), QCoreApplication::translate("Darkeye", "在线帮助"), QStringLiteral("H"),
@@ -1040,9 +1026,6 @@ void MainWindow::startBatchCoverUpscale()
     auto *batch = new BatchCoverUpscale(m_publicDatabase, m_paths.workCoverDirectory(),
                                         cutoff, std::move(ids), this);
     m_batchCoverUpscale = batch;
-    connect(batch, &BatchCoverUpscale::coverSaved, this, [this](qint64 workId) {
-        m_changes.publish(WorksChanged, workId);
-    });
     connect(batch, &BatchCoverUpscale::finished, this, [this, batch](qsizetype saved, qsizetype skipped, qsizetype failed) {
         m_batchCoverUpscale = nullptr;
         batch->deleteLater();
@@ -1081,22 +1064,12 @@ void MainWindow::ensureSettingsDialog()
         connect(settings, &SettingsDialog::sidebarSettingsChanged, this, [this] {
             updateSidebarSettings(settings::app(m_paths.settingsFile()));
         });
-        connect(settings, &SettingsDialog::worksChanged, this,
-                [this] { m_changes.publish(WorksChanged); });
         connect(settings, &SettingsDialog::quickWorkRequested, this,
                 [this, settings](const QStringList &serials) {
             AddQuickWorkDialog dialog(m_publicDatabase, m_capture.scheduler(), m_themeService, settings);
             dialog.loadSerials(serials);
             dialog.exec();
         });
-        connect(settings, &SettingsDialog::referencesChanged, this,
-                [this] { m_changes.publish(ReferencesChanged); });
-        connect(settings, &SettingsDialog::tagsChanged, this,
-                [this] { m_changes.publish(TagsChanged); });
-        connect(settings, &SettingsDialog::actressesChanged, this,
-                [this] { m_changes.publish(ActressesChanged); });
-        connect(settings, &SettingsDialog::actorsChanged, this,
-                [this] { m_changes.publish(ActorsChanged); });
         m_themeSelector = settings->themeSelector();
         populateThemeSelector();
         connect(m_themeSelector, &QComboBox::currentIndexChanged, this, &MainWindow::changeTheme);

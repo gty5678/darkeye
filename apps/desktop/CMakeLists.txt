@@ -9,6 +9,8 @@ qt_add_library(darkeye_desktop_ui STATIC
     CaptureCoordinator.h
     WorkspaceContext.cpp
     WorkspaceContext.h
+    WorkspaceSelection.cpp
+    WorkspaceSelection.h
     DataChangeNotifier.cpp
     DataChangeNotifier.h
     WorkspaceController.cpp

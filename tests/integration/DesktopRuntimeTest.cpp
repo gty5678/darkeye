@@ -5,6 +5,9 @@
 #include "database/repositories/WorkRepository.h"
 #include "http/LocalApiServer.h"
 
+#include "database/Transaction.h"
+#include "database/repositories/PrivateRepository.h"
+#include <QThreadPool>
 #include <QSqlQuery>
 #include <QTcpServer>
 #include <QTcpSocket>
@@ -17,6 +20,56 @@ class DesktopRuntimeTest final : public QObject
 {
     Q_OBJECT
 private slots:
+    void committedWritesWithoutPages()
+    {
+        QTemporaryDir temp;
+        SqliteConnection db, personal;
+        QString error;
+        const auto path = temp.filePath("public.db");
+        QVERIFY(db.open(path, false, &error));
+        QVERIFY(personal.open(temp.filePath("private.db"), false, &error));
+        QVERIFY(SchemaManager::initializeEmptyDatabase(db, DatabaseKind::Public, &error));
+        QVERIFY(SchemaManager::initializeEmptyDatabase(personal, DatabaseKind::Private, &error));
+        DataChangeNotifier changes;
+        changes.observe(db.database(), personal.database());
+        QSignalSpy applied(&changes, &DataChangeNotifier::pagesUpdated);
+        QSignalSpy commits(&DatabaseChanges::instance(), &DatabaseChanges::committed);
+        WorkRepository works(db.database());
+        Work first;
+        first.serialNumber = "TEST-101";
+        {
+            Transaction outer(db.database());
+            QVERIFY(works.insertComplete(first, {}, {}, {}, &error));
+            QCOMPARE(commits.size(), 0);
+        }
+        QVERIFY(!works.findIdBySerial(first.serialNumber));
+        QCOMPARE(commits.size(), 0);
+        const auto id = works.insertComplete(first, {}, {}, {}, &error);
+        QVERIFY(id);
+        QVERIFY(!works.setDeletedMany({*id, 999999}, true, &error));
+        QVERIFY(!works.findById(*id)->deleted);
+        QVERIFY(works.setDeleted(*id, false));
+        QCOMPARE(commits.size(), 1);
+        PrivateRepository favorites(personal.database());
+        QVERIFY(favorites.addFavoriteWork(*id, first.serialNumber));
+        QVERIFY(favorites.addFavoriteWork(*id, first.serialNumber));
+        QCOMPARE(commits.size(), 2);
+        QTRY_COMPARE(applied.size(), 1);
+        auto batch = applied.takeFirst().first().value<DataChangeSet>();
+        QCOMPARE(batch.workIds, QSet<qint64>{*id});
+        QVERIFY(batch.has(WorkFavoritesChanged) && !batch.fullGraph());
+
+        QThreadPool::globalInstance()->start([path] {
+            SqliteConnection worker;
+            if (worker.open(path, false))
+                (void)WorkRepository(worker.database()).insertSerial("TEST-102");
+        });
+        QTRY_COMPARE(applied.size(), 1);
+        const auto second = works.findIdBySerial("TEST-102");
+        QVERIFY(second);
+        QCOMPARE(applied.first().first().value<DataChangeSet>().workIds, QSet<qint64>{*second});
+    }
+
     void failedBatchRollsBackEarlierRows()
     {
         QTemporaryDir temp;
@@ -159,7 +212,8 @@ private slots:
         changes.publish(WorksChanged, 42);
         QTRY_COMPARE(applied.size(), 2);
         QCOMPARE(applied.first().first().value<DataChangeSet>().workIds, QSet<qint64>{42});
-        QVERIFY(applied.last().first().value<DataChangeSet>().fullGraph());
+        QVERIFY(!applied.last().first().value<DataChangeSet>().fullGraph());
+        QVERIFY(applied.last().first().value<DataChangeSet>().has(ActressFavoritesChanged));
     }
 };
 

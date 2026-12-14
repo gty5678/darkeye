@@ -1,3 +1,4 @@
+#include "database/DataChangeSet.h"
 #include "database/DatabaseManager.h"
 
 #include "database/DatabaseBackupService.h"
@@ -149,6 +150,7 @@ bool DatabaseManager::importPeopleSeed(const QSqlDatabase &database, const setti
         || !execute(QStringLiteral("COMMIT")))
         return false;
     rollback.dismiss();
+    DatabaseChanges::record(database, WorkspaceChanges(ActressesChanged) | ActorsChanged);
     return true;
 }
 

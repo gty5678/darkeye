@@ -36,6 +36,7 @@
 #include "database/repositories/WorkRepository.h"
 #include "dvd_scene/DvdSceneWidget.h"
 #include "MainWindow.h"
+#include "WorkspaceContext.h"
 #include "http/LocalApiServer.h"
 #include "ui/pages/HomePage.h"
 #include "ui/components/ShopSceneWidget.h"
@@ -875,11 +876,10 @@ void MainWindowSmokeTest::backgroundChangesRefreshOpenPages()
     list->detailRequested(darkeye::PersonKind::Actress, *actressId);
     auto *detail = window.findChild<darkeye::PersonDetailPage *>();
     QVERIFY(detail);
-    QSqlQuery update(publicConnection.database());
-    QVERIFY(update.exec(QStringLiteral("UPDATE actress_name SET cn='After'")));
-    auto *sync = window.findChild<darkeye::ActressSyncService *>();
-    QVERIFY(sync);
-    sync->actressesChanged();
+    auto updated = people.findDetails(darkeye::PersonKind::Actress, *actressId, &error);
+    QVERIFY(updated && !updated->names.isEmpty());
+    updated->names.first().chinese = QStringLiteral("After");
+    QVERIFY(people.updateDetails(*updated, &error));
     const auto displaysUpdatedName = [detail] {
         const auto labels = detail->findChildren<QLabel *>();
         return std::any_of(labels.cbegin(), labels.cend(), [](const QLabel *label) {
@@ -1003,9 +1003,7 @@ void MainWindowSmokeTest::openWorkEditorKeepsMergedAssociations()
     QVERIFY(makers && tagPage);
     QVERIFY(references.redirect(ReferenceKind::Maker, *sourceMaker, *targetMaker, &error));
     makers->referenceRedirected(ReferenceKind::Maker, *sourceMaker, *targetMaker);
-    makers->referencesChanged(ReferenceKind::Maker);
     QVERIFY(references.redirectTag(*sourceTag, *targetTag, &error));
-    tagPage->tagsChanged();
     QTRY_COMPARE(tags->selectedIds(), QList<qint64>{*targetTag});
     QCOMPARE(makerInput->currentData().toLongLong(), *targetMaker);
     QVERIFY(save->isEnabled());
@@ -1084,7 +1082,7 @@ void MainWindowSmokeTest::workspaceChangesRefreshAllShelvesAndGraph()
     QVERIFY(view->openWork(*firstId));
     QTRY_VERIFY(scene->isFullyExpanded());
     QSignalSpy stateChanges(scene, &darkeye::dvd_scene::DvdSceneWidget::stateChanged);
-    QSignalSpy favoriteUpdates(graph, &darkeye::graph::GraphManager::graphChanged);
+    QSignalSpy favoriteUpdates(graph, &darkeye::graph::GraphManager::presentationChanged);
     darkeye::PrivateRepository favorites(privateDatabase.database());
     for (const bool favorite : {true, false}) {
         heart->click();
@@ -1102,13 +1100,11 @@ void MainWindowSmokeTest::workspaceChangesRefreshAllShelvesAndGraph()
     QVERIFY(tags);
     QSignalSpy graphUpdates(graph, &darkeye::graph::GraphManager::graphChanged);
     QVERIFY(references.redirectTag(*sourceTag, *targetTag, &error));
-    tags->tagsChanged();
     QTRY_COMPARE(category->filteredWorkIds(), (QSet<qint64>{*firstId, *secondId}));
-    QCOMPARE(graphUpdates.size(), 1);
+    QCOMPARE(graphUpdates.size(), 0); // Tag filters change the selection, not the topology.
 
-    // A delete originating from a category tab also reaches the normal shelf and the graph.
+    // A committed deletion reaches both shelves and the graph without a page signal.
     QVERIFY(works.setDeleted(*firstId, true, &error));
-    category->workDeleted(*firstId);
     QTRY_COMPARE(category->filteredWorkIds(), QSet<qint64>{*secondId});
     QCOMPARE(shelf->filteredWorkIds(), (QSet<qint64>{*secondId, *untaggedId}));
     QTRY_VERIFY(!graph->store().containsNode(QStringLiteral("w%1").arg(*firstId)));
@@ -2242,6 +2238,10 @@ void MainWindowSmokeTest::exposesAllPrimaryNavigationPages()
     auto *detailCard = actressDetail->findChild<QWidget *>(QStringLiteral("PersonInfoPanel"));
     QVERIFY(detailCard);
     {
+        // Activation drains queued page refreshes. Measure the same layout the shortcut captures.
+        setActiveTestWindow(window);
+        QTRY_VERIFY(window.isActiveWindow());
+        QCOMPARE(actressDetail->currentPersonId(), *actressId);
         const auto expectedSize = actressDetail->grabDetails().size();
         QVERIFY(!expectedSize.isEmpty());
         const bool previousNativeSetting = QApplication::testAttribute(Qt::AA_DontUseNativeDialogs);
@@ -2263,8 +2263,6 @@ void MainWindowSmokeTest::exposesAllPrimaryNavigationPages()
             QMetaObject::invokeMethod(dialog, "accept", Qt::DirectConnection);
             if (dialog->isVisible()) dialog->reject();
         });
-        setActiveTestWindow(window);
-        QTRY_VERIFY(window.isActiveWindow());
         selectFile.start(20);
         QTest::keyClick(window.windowHandle(), Qt::Key_C);
         QVERIFY(openedSaveDialog);
@@ -2900,6 +2898,30 @@ void MainWindowSmokeTest::localRelationshipGraphFollowsActiveContent()
     auto *localGraph = localPage->findChild<ForceViewRhiWidget *>();
     QVERIFY(localGraph);
     QCOMPARE(localGraph->getNodeIds().size(), 0);
+
+    // A source unknown to the registry can drive the graph without route parsing.
+    auto *context = window.findChild<darkeye::WorkspaceContext *>();
+    QVERIFY(context);
+    auto *mock = sourcePane->contentWidget(QStringLiteral("placeholder"));
+    QVERIFY(mock);
+    using Selection = darkeye::WorkspaceSelection;
+    QSet<qint64> ids{*secondId};
+    context->registerSource(mock, {[&ids] {
+        return Selection::nodes(Selection::Kind::Work, ids, Selection::Scope::ExplicitSet);
+    }, {}, {}});
+    workspace->setActivePane(graphPane);
+    workspace->setActivePane(sourcePane);
+    QTRY_COMPARE(localGraph->getNodeIds(), QStringList{secondNode});
+    workspace->setActivePane(graphPane);
+    ids.clear();
+    context->selectionChanged(mock);
+    QTRY_VERIFY(localGraph->getNodeIds().isEmpty());
+    ids.insert(*firstId);
+    context->selectionChanged(mock);
+    QTRY_COMPARE(localGraph->getNodeIds(), sharedWorkNodes);
+    context->detach(mock);
+    context->selectionChanged(mock);
+    QTRY_VERIFY(localGraph->getNodeIds().isEmpty());
 
     workspace->setActivePane(sourcePane);
     const QString actressRoute = QStringLiteral("actress_detail/%1").arg(*actress);
@@ -6368,6 +6390,8 @@ void MainWindowSmokeTest::editsCoverSourcesAndDownloadsOriginalCover()
     QVERIFY(preview && sourcesAction && coverPane && alternatePreview);
     QCOMPARE(alternatePreview->source(), directory.filePath(QStringLiteral("alternate.png")));
     QVERIFY(coverPane->setCurrentContentId(originalCoverId));
+    QVERIFY(QTest::qWaitForWindowExposed(&editor));
+    setActiveTestWindow(editor);
     QTimer::singleShot(0, cover, [cover, sourcesAction] {
         if (auto *menu = cover->findChild<QMenu *>()) {
             if (menu->actions().contains(sourcesAction)) {
@@ -6573,8 +6597,11 @@ void MainWindowSmokeTest::savesAndPreviewsProcessedWorkCover()
     const auto selectCoverAction = [cover, preview, coverPane, &originalCoverId](QAction *action) {
         if (!coverPane->setCurrentContentId(originalCoverId))
             return false;
+        setActiveTestWindow(*cover->window());
         bool selected = false;
-        QTimer::singleShot(0, cover, [&] {
+        // A dismissed popup must not leave a callback holding references to this stack frame.
+        QObject selection;
+        QTimer::singleShot(0, &selection, [&] {
             auto *menu = cover->findChild<QMenu *>();
             if (!menu)
                 return;
@@ -6781,10 +6808,12 @@ void MainWindowSmokeTest::savesAndPreviewsProcessedWorkCover()
     const auto clearAlternateCover = [&] {
         if (!coverPane->setCurrentContentId(alternateCoverId))
             return false;
+        setActiveTestWindow(*alternateDrop->window());
         const QString clearText = QCoreApplication::translate("Darkeye", "清除%1")
             .arg(QCoreApplication::translate("Darkeye", "处理后封面"));
         bool selected = false;
-        QTimer::singleShot(0, alternateDrop, [&] {
+        QObject selection;
+        QTimer::singleShot(0, &selection, [&] {
             if (auto *menu = alternateDrop->findChild<QMenu *>())
             {
                 for (auto *action : menu->actions())

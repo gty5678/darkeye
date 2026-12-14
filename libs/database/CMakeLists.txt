@@ -6,13 +6,14 @@ qt_add_library(darkeye_database STATIC
     ${DARKEYE_DATABASE_SOURCES}
     "${PROJECT_SOURCE_DIR}/resources/database_sql.qrc"
 )
+set_property(TARGET darkeye_database PROPERTY AUTOMOC ON)
 add_library(darkeye::database ALIAS darkeye_database)
 
 target_include_directories(darkeye_database PUBLIC
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>"
 )
 target_link_libraries(darkeye_database
-    PUBLIC darkeye::infra darkeye::domain Qt6::Sql
+    PUBLIC darkeye::graph darkeye::infra darkeye::domain Qt6::Sql
     PRIVATE Qt6::CorePrivate Qt6::Gui Qt6::Network
 )
 if(WIN32)

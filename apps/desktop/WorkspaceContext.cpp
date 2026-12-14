@@ -1,15 +1,9 @@
 #include "WorkspaceContext.h"
 #include "DataChangeNotifier.h"
 #include "PageRegistry.h"
-#include "PageRoutes.h"
 #include "ui/components/ActressWorkTimeline.h"
 #include "ui/layouts/myads/WorkspaceWidget.h"
-#include "ui/pages/ActressBirthplacePage.h"
 #include "ui/pages/ForceDirectPage.h"
-#include "ui/pages/PersonDetailPage.h"
-#include "ui/pages/PersonEditorPage.h"
-#include "ui/pages/PersonPage.h"
-#include "ui/pages/WorkPage.h"
 
 #include <QScopedValueRollback>
 
@@ -32,26 +26,11 @@ WorkspaceContext::WorkspaceContext(myads::WorkspaceWidget *workspace, PageRegist
     connect(m_workspace, &myads::WorkspaceWidget::layoutChanged,
             this, &WorkspaceContext::updateTimelineFocus);
     connect(&changes, &DataChangeNotifier::pagesUpdated, this, [this](const DataChangeSet &batch) {
-        if (batch.workData() && (qobject_cast<PersonDetailPage *>(m_timelineSource.data())
-                                || qobject_cast<PersonEditorPage *>(m_timelineSource.data())))
-            updateTimeline();
-        if (batch.has(WorksChanged)) {
-            const auto *people = qobject_cast<PersonPage *>(m_localGraphSource.data());
-            if (people && people->kind() == PersonKind::Actor) updateLocalGraph();
-        }
+        if (batch.workData() && m_timelineUsesPerson) updateTimeline();
+        if (batch.has(WorksChanged) && m_graphUsesActors) updateLocalGraph();
     });
-    connect(registry, &PageRegistry::shelfPageCreated, this, &WorkspaceContext::followShelf);
-    connect(registry, &PageRegistry::workPageCreated, this, [this](WorkPage *works) {
-        connect(works, &WorkPage::filteredWorksChanged, this, [this, works] { selectionChanged(works); });
-    });
-    connect(registry, &PageRegistry::personPageCreated, this, [this](PersonPage *people) {
-        connect(people, &PersonPage::filteredPeopleChanged, this, [this, people] { selectionChanged(people); });
-    });
-    connect(registry, &PageRegistry::actressBirthplacePageCreated, this, [this](ActressBirthplacePage *page) {
-        connect(page, &ActressBirthplacePage::selectedActressIdsChanged, this, [this, page] {
-            if (m_localGraphSource == page) updateLocalGraph();
-        });
-    });
+    connect(registry, &PageRegistry::sourceCreated, this, &WorkspaceContext::registerSource);
+    connect(registry, &PageRegistry::selectionChanged, this, &WorkspaceContext::selectionChanged);
     connect(registry, &PageRegistry::actressWorkTimelineCreated, this, [this](ActressWorkTimeline *timeline) {
         m_timelinePage = timeline;
         connect(timeline, &ActressWorkTimeline::initialized, this, &WorkspaceContext::updateTimeline);
@@ -75,9 +54,21 @@ WorkspaceContext::WorkspaceContext(myads::WorkspaceWidget *workspace, PageRegist
     });
 }
 
+void WorkspaceContext::registerSource(QWidget *page, const SelectionProvider &provider)
+{
+    m_sources.insert(page, provider);
+    connect(page, &QObject::destroyed, this, [this, page] {
+        // QPointer is already null during destroyed(). Closed tabs were detached earlier.
+        if (!m_sources.remove(page)) return;
+        if (!m_localGraphSource) updateLocalGraph();
+        if (!m_timelineSource) updateTimeline();
+    });
+}
+
 void WorkspaceContext::detach(QWidget *page)
 {
     if (!page) return;
+    m_sources.remove(page);
     if (m_localGraphPage == page) m_localGraphPage.clear();
     if (m_timelinePage == page) m_timelinePage.clear();
     if (m_localGraphSource == page) {
@@ -90,32 +81,31 @@ void WorkspaceContext::detach(QWidget *page)
     }
 }
 
-void WorkspaceContext::selectionChanged(QWidget *source)
+void WorkspaceContext::selectionChanged(QWidget *source, SelectionChannel channel)
 {
-    if (m_localGraphSource == source) updateLocalGraph();
-    if (m_timelineSource == source) updateTimeline();
+    if (!source || !m_sources.contains(source)) return;
+    if (channel != SelectionChannel::Timeline && m_localGraphSource == source) updateLocalGraph();
+    if (channel != SelectionChannel::Graph && m_timelineSource == source) updateTimeline();
 }
 
 void WorkspaceContext::updateLocalGraphFocus()
 {
     const auto *pane = m_workspace->activePane();
     if (!pane) return;
-    const QString route = pane->currentContentId();
-    const QString base = route.section(u'/', 0, 0);
-    auto *page = pane->contentWidget(route);
-    if (base == QStringLiteral("actress_detail") || base == QStringLiteral("modify_actress")
-        || base == QStringLiteral("work_edit") || qobject_cast<WorkPage *>(page)
-        || qobject_cast<PersonPage *>(page)
-        || qobject_cast<ActressBirthplacePage *>(page)
-        || qobject_cast<ShelfPage *>(page)) {
+    auto *page = pane->contentWidget(pane->currentContentId());
+    if (m_sources.value(page).graph) {
         m_localGraphSource = page;
         updateLocalGraph();
-    } else if (route == QStringLiteral("local_graph") && !m_localGraphSource) {
-        // The graph and its DVD source can share a pane, with the source tab hidden on restore.
-        if (auto *shelf = qobject_cast<ShelfPage *>(pane->contentWidget(QStringLiteral("shelf")))) {
-            m_localGraphSource = shelf;
-            shelf->initialize();
+    } else if (page && page == m_localGraphPage && !m_localGraphSource) {
+        // Restore a hidden primary source sharing the graph pane.
+        for (const auto &id : pane->contentIds()) {
+            auto *candidate = pane->contentWidget(id);
+            const auto prepare = m_sources.value(candidate).prepareOnRestore;
+            if (!prepare) continue;
+            m_localGraphSource = candidate;
+            prepare();
             updateLocalGraph();
+            break;
         }
     }
 }
@@ -123,51 +113,22 @@ void WorkspaceContext::updateLocalGraphFocus()
 void WorkspaceContext::updateLocalGraph()
 {
     if (!m_localGraphPage || m_openingWorkFromGraph) return;
-    if (!m_localGraphSource) {
-        m_localGraphPage->showEmptyGraph();
-        return;
-    }
-
-    if (auto *works = qobject_cast<WorkPage *>(m_localGraphSource.data())) {
-        m_localGraphPage->showFilteredWorks(works->filteredWorkIds());
-    } else if (auto *people = qobject_cast<PersonPage *>(m_localGraphSource.data())) {
-        if (people->kind() == PersonKind::Actress)
-            m_localGraphPage->showFilteredActresses(people->filteredPersonIds());
-        else
-            m_localGraphPage->showFilteredWorks(people->relatedWorkIds());
-    } else if (auto *birthplace = qobject_cast<ActressBirthplacePage *>(m_localGraphSource.data())) {
-        m_localGraphPage->showFilteredActresses(birthplace->selectedActressIds());
-    } else if (auto *shelf = qobject_cast<ShelfPage *>(m_localGraphSource.data())) {
-        if (shelf->isReturningToShelf()) return;
-        const qint64 id = shelf->graphWorkId();
-        if (id > 0) m_localGraphPage->setEgoGraph(QStringLiteral("w%1").arg(id));
-        else m_localGraphPage->showFilteredWorks(shelf->filteredWorkIds());
-    } else if (auto *detail = qobject_cast<PersonDetailPage *>(m_localGraphSource.data())) {
-        const auto id = detail->currentPersonId();
-        if (id > 0) m_localGraphPage->setEgoGraph(QStringLiteral("a%1").arg(id));
-        else m_localGraphPage->showEmptyGraph();
-    } else {
-        const QString route = m_localGraphSource->property("workspaceRoute").toString();
-        const QChar prefix = route.startsWith(QStringLiteral("work_edit/")) ? u'w' : u'a';
-        m_localGraphPage->setEgoGraph(prefix + route.section(u'/', 1));
-    }
+    const auto source = m_localGraphSource;
+    const auto read = m_sources.value(source).graph;
+    const auto selection = read ? read() : WorkspaceSelection{};
+    if (!m_localGraphPage || (read && !source) || source != m_localGraphSource) return;
+    m_graphUsesActors = selection.kind == WorkspaceSelection::Kind::Actor;
+    applyGraphSelection(*m_localGraphPage, selection, m_publicDatabase);
 }
 
 void WorkspaceContext::updateTimelineFocus()
 {
-    const auto sourceInPane = [](const myads::PaneWidget *pane) -> QWidget * {
+    const auto sourceInPane = [this](const myads::PaneWidget *pane) -> QWidget * {
         if (!pane) return nullptr;
-        const QString route = pane->currentContentId();
-        auto *page = pane->contentWidget(route);
-        if (route.startsWith(QStringLiteral("actress_detail/"))
-            || route.startsWith(QStringLiteral("modify_actress/"))
-            || qobject_cast<WorkPage *>(page) || qobject_cast<ShelfPage *>(page))
-            return page;
-        return nullptr;
+        auto *page = pane->contentWidget(pane->currentContentId());
+        return m_sources.value(page).timeline ? page : nullptr;
     };
-
     auto *source = sourceInPane(m_workspace->activePane());
-    // A restored layout can start with the timeline active beside a source page.
     if (!source && !m_timelineSource && m_timelinePage) {
         for (const auto *pane : m_workspace->panes()) {
             source = sourceInPane(pane);
@@ -182,65 +143,11 @@ void WorkspaceContext::updateTimelineFocus()
 void WorkspaceContext::updateTimeline()
 {
     if (!m_timelinePage || !m_timelinePage->isInitialized()) return;
-    auto *source = m_timelineSource.data();
-    if (auto *works = qobject_cast<WorkPage *>(source)) {
-        m_timelinePage->setFilteredWorks(works->filteredWorks());
-    } else if (auto *shelf = qobject_cast<ShelfPage *>(source)) {
-        const qint64 workId = shelf->focusedWorkId();
-        if (workId <= 0) {
-            m_timelinePage->setFilteredWorks(shelf->filteredWorks());
-            return;
-        }
-        QList<PersonDetails> actresses;
-        const auto work = WorkRepository(m_publicDatabase).findDetailsById(workId);
-        if (work) {
-            const PersonRepository people(m_publicDatabase);
-            actresses.reserve(work->actresses.size());
-            for (const auto &actress : work->actresses) {
-                if (auto details = people.findDetails(PersonKind::Actress, actress.id))
-                    actresses.append(std::move(*details));
-            }
-        }
-        m_timelinePage->setActresses(actresses);
-    } else {
-        auto *detail = qobject_cast<PersonDetailPage *>(source);
-        const auto personId = detail ? detail->currentPersonId()
-            : source ? source->property("workspaceRoute").toString().section(u'/', 1).toLongLong() : 0;
-        const auto details = source
-            ? PersonRepository(m_publicDatabase).findDetails(PersonKind::Actress, personId)
-            : std::nullopt;
-        if (details) m_timelinePage->setActress(*details);
-        else m_timelinePage->setWorks({});
-    }
-}
-
-void WorkspaceContext::followShelf(ShelfPage *shelf)
-{
-    connect(shelf, &ShelfPage::filteredWorksChanged, this, [this, shelf] {
-        if (m_timelineSource == shelf) updateTimeline();
-    });
-    connect(shelf, &ShelfPage::focusedWorkChanged, this, [this, shelf = QPointer(shelf)] {
-        if (!shelf) return;
-        const auto route = shelf->property("workspaceRoute").toString();
-        const auto *owner = m_workspace->findPaneByContentId(route);
-        if (!owner || owner->contentWidget(route) != shelf) return;
-        if (m_timelineSource == shelf) updateTimeline();
-
-        const auto workId = shelf->focusedWorkId();
-        auto *pane = m_workspace->findPaneByContentId(actressSwitchRoute);
-        if (workId <= 0 || !pane) return;
-        auto *detail = static_cast<PersonDetailPage *>(pane->contentWidget(actressSwitchRoute));
-        const auto work = WorkRepository(m_publicDatabase).findDetailsById(workId);
-        if (!work) return;
-        const auto actressId = work->actresses.isEmpty() ? 0 : work->actresses.first().id;
-        if (detail->currentPersonId() == actressId) return;
-        if (actressId == 0) detail->clearPerson();
-        else if (!detail->showPerson(actressId, false)) return;
-        emit switchingPersonChanged();
-        selectionChanged(detail);
-    }, Qt::QueuedConnection);
-    connect(shelf, &ShelfPage::graphContextChanged, this, [this, shelf = QPointer(shelf)] {
-        if (shelf && m_localGraphSource == shelf) updateLocalGraph();
-    }, Qt::QueuedConnection);
+    const auto source = m_timelineSource;
+    const auto read = m_sources.value(source).timeline;
+    const auto selection = read ? read() : WorkspaceSelection{};
+    if (!m_timelinePage || (read && !source) || source != m_timelineSource) return;
+    m_timelineUsesPerson = selection.kind == WorkspaceSelection::Kind::Actress;
+    applyTimelineSelection(*m_timelinePage, selection, m_publicDatabase);
 }
 } // namespace darkeye

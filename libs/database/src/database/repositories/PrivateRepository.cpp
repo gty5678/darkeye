@@ -1,13 +1,30 @@
+#include "database/DataChangeSet.h"
 #include "database/repositories/PrivateRepository.h"
 #include "QueryExecution.h"
 
 #include <QSqlError>
 #include <QSqlQuery>
+#include <QSqlTableModel>
 
 namespace darkeye
 {
 
 PrivateRepository::PrivateRepository(QSqlDatabase database) : m_database(std::move(database)) {}
+
+bool PrivateRepository::submitPersonalRecords(QSqlTableModel &model)
+{
+    // OnManualSubmit can commit earlier rows even when a later row fails.
+    const auto db = model.database();
+    const auto count = [&] {
+        QSqlQuery query(db);
+        return query.exec(QStringLiteral("SELECT total_changes()")) && query.next()
+            ? query.value(0).toLongLong() : -1LL;
+    };
+    const auto before = count();
+    const bool saved = model.submitAll();
+    if (count() > before) DatabaseChanges::record(db, PersonalRecordsChanged);
+    return saved;
+}
 
 bool PrivateRepository::isFavoriteWork(qint64 workId, QString *errorMessage) const
 {
@@ -39,7 +56,10 @@ bool PrivateRepository::addFavoriteWork(qint64 workId, const QString &serialNumb
     query.prepare(QStringLiteral("INSERT INTO favorite_work(work_id, serial_number) VALUES(?, ?)"));
     query.addBindValue(workId);
     query.addBindValue(serialNumber.trimmed());
-    return querySql::execute(query, errorMessage);
+    if (!querySql::execute(query, errorMessage)) return false;
+    if (query.numRowsAffected() > 0)
+        DatabaseChanges::record(m_database, WorkFavoritesChanged);
+    return true;
 }
 
 bool PrivateRepository::addFavoriteActress(qint64 actressId, const QString &japaneseName,
@@ -61,7 +81,10 @@ bool PrivateRepository::addFavoriteActress(qint64 actressId, const QString &japa
     query.prepare(QStringLiteral("INSERT INTO favorite_actress(actress_id, jp_name) VALUES(?, ?)"));
     query.addBindValue(actressId);
     query.addBindValue(japaneseName.trimmed());
-    return querySql::execute(query, errorMessage);
+    if (!querySql::execute(query, errorMessage)) return false;
+    if (query.numRowsAffected() > 0)
+        DatabaseChanges::record(m_database, ActressFavoritesChanged);
+    return true;
 }
 
 bool PrivateRepository::removeFavoriteWork(qint64 workId, QString *errorMessage)
@@ -98,7 +121,10 @@ bool PrivateRepository::addMasturbationRecord(qint64 workId, const QString &seri
     query.addBindValue(toolName);
     query.addBindValue(rating);
     query.addBindValue(comment);
-    return querySql::execute(query, errorMessage);
+    if (!querySql::execute(query, errorMessage)) return false;
+    if (query.numRowsAffected() > 0)
+        DatabaseChanges::record(m_database, PersonalRecordsChanged);
+    return true;
 }
 
 bool PrivateRepository::addLoveMakingRecord(const QString &eventTime, int rating,
@@ -119,7 +145,10 @@ bool PrivateRepository::addLoveMakingRecord(const QString &eventTime, int rating
     query.addBindValue(eventTime);
     query.addBindValue(rating);
     query.addBindValue(comment);
-    return querySql::execute(query, errorMessage);
+    if (!querySql::execute(query, errorMessage)) return false;
+    if (query.numRowsAffected() > 0)
+        DatabaseChanges::record(m_database, PersonalRecordsChanged);
+    return true;
 }
 
 bool PrivateRepository::addSexualArousalRecord(const QString &arousalTime,
@@ -131,7 +160,10 @@ bool PrivateRepository::addSexualArousalRecord(const QString &arousalTime,
         "INSERT INTO sexual_arousal(arousal_time, comment) VALUES(?, ?)"));
     query.addBindValue(arousalTime);
     query.addBindValue(comment);
-    return querySql::execute(query, errorMessage);
+    if (!querySql::execute(query, errorMessage)) return false;
+    if (query.numRowsAffected() > 0)
+        DatabaseChanges::record(m_database, PersonalRecordsChanged);
+    return true;
 }
 
 QStringList PrivateRepository::masturbationToolSuggestions(QString *errorMessage) const
@@ -282,7 +314,10 @@ bool PrivateRepository::remove(const QString &table, const QString &idColumn, qi
     QSqlQuery query(m_database);
     query.prepare(QStringLiteral("DELETE FROM %1 WHERE %2=?").arg(table, idColumn));
     query.addBindValue(id);
-    return querySql::execute(query, errorMessage);
+    if (!querySql::execute(query, errorMessage)) return false;
+    if (query.numRowsAffected() > 0)
+        DatabaseChanges::record(m_database, table == QStringLiteral("favorite_work") ? WorkFavoritesChanged : ActressFavoritesChanged);
+    return true;
 }
 
 } // namespace darkeye

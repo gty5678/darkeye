@@ -1,6 +1,6 @@
 #pragma once
 
-#include <QSqlDatabase>
+#include "database/DataChangeSet.h"
 #include <QString>
 
 namespace darkeye {
@@ -23,6 +23,9 @@ public:
     void rollback();
 
 private:
+    friend class DatabaseChanges;
+    Transaction *m_outer = nullptr;
+    DataChangeSet m_changes;
     bool execute(const QString &sql);
 
     QSqlDatabase m_database;

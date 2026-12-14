@@ -5,8 +5,9 @@ namespace darkeye
 {
 CaptureCoordinator::CaptureCoordinator(QSqlDatabase publicDb, QSqlDatabase privateDb,
                                        const settings::Paths &paths, DataChangeNotifier &changes, QObject *parent)
-    : QObject(parent), m_changes(changes), m_settingsFile(paths.settingsFile())
+    : QObject(parent), m_settingsFile(paths.settingsFile())
 {
+    changes.observe(publicDb, privateDb);
     CrawlerSettings crawlerSettings = settings::crawler(m_settingsFile);
     m_crawlerScheduler = new CrawlerScheduler(
         crawlerSettings.workApiBaseUrl, crawlerSettings.unfinishedSerials, this, privateDb);
@@ -46,16 +47,6 @@ CaptureCoordinator::CaptureCoordinator(QSqlDatabase publicDb, QSqlDatabase priva
                     emit persistenceFailed(serial, errorMessage);
                 m_crawlerScheduler->complete(serial, succeeded);
             });
-    connect(m_crawlerPersistence, &CrawlerPersistenceService::workPersisted, this,
-            [this] { m_changes.publish(WorkspaceChanges(TagsChanged) | ReferencesChanged); });
-    connect(m_crawlerPersistence, &CrawlerPersistenceService::worksChanged,
-            this, [this] { m_changes.publish(WorksChanged); });
-    connect(m_crawlerPersistence, &CrawlerPersistenceService::actressesChanged,
-            this, [this] { m_changes.publish(ActressesChanged); });
-    connect(m_crawlerPersistence, &CrawlerPersistenceService::actorsChanged,
-            this, [this] { m_changes.publish(ActorsChanged); });
-    connect(m_backgroundActressSync, &ActressSyncService::actressesChanged,
-            this, [this] { m_changes.publish(ActressesChanged); });
     connect(m_crawlerPersistence, &CrawlerPersistenceService::actressesCreated, this,
             &CaptureCoordinator::enqueueActressSyncs);
     connect(m_backgroundActressSync, &ActressSyncService::finished, this,

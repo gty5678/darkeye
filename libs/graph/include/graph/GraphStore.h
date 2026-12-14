@@ -6,6 +6,7 @@
 #include <QVector>
 
 #include <optional>
+#include <utility>
 
 namespace darkeye::graph {
 
@@ -25,21 +26,26 @@ struct GraphEdge
     QString type;
 
     bool operator==(const GraphEdge &) const = default;
-
-    static bool isDirected(const QString &type) { return type == QStringLiteral("reference"); }
 };
 
-/**
- * Shared topology store for all graph views.
- *
- * Public IDs remain the Python-compatible strings such as "a36" and "w123".
- * Internally, each active node receives a compact integer index. Incremental
- * mutations preserve that index, so view sessions can use adjacency traversal
- * without crossing the Python boundary for every node and edge.
- */
+// Optional conventions for typed edges and one-hop membership hubs.
+struct GraphRules
+{
+    QString directedType;
+    QString membershipType;
+    QString hubPrefix;
+    int cliqueLimit = 0;
+
+    bool isDirected(const QString &type) const { return !type.isEmpty() && type == directedType; }
+    bool isHub(const QString &id) const { return !hubPrefix.isEmpty() && id.startsWith(hubPrefix); }
+};
+
 class GraphStore
 {
 public:
+    GraphStore() = default;
+    explicit GraphStore(GraphRules rules) : m_rules(std::move(rules)) {}
+    const GraphRules &rules() const { return m_rules; }
     void replace(const QVector<GraphNode> &nodes, const QVector<GraphEdge> &edges);
 
     bool upsertNode(GraphNode node);
@@ -55,8 +61,8 @@ public:
     // Physical adjacency is used for direct, typed relationships and rendering.
     [[nodiscard]] QVector<int> neighbors(int nodeIndex) const;
     [[nodiscard]] int neighborCount(int nodeIndex) const;
-    // Share expandedSeries across one traversal to enumerate each series at most once.
-    [[nodiscard]] QVector<int> logicalNeighbors(int nodeIndex, QSet<int> &expandedSeries) const;
+    // Share expandedHubs across one traversal to enumerate each hub at most once.
+    [[nodiscard]] QVector<int> logicalNeighbors(int nodeIndex, QSet<int> &expandedHubs) const;
     [[nodiscard]] QVector<GraphEdge> incidentEdges(int nodeIndex) const;
     [[nodiscard]] const GraphNode *nodeAt(int nodeIndex) const;
     [[nodiscard]] std::optional<int> indexOf(const QString &nodeId) const;
@@ -77,6 +83,7 @@ private:
 
     [[nodiscard]] static quint64 edgeKey(int first, int second);
 
+    GraphRules m_rules;
     QVector<NodeRecord> m_nodes;
     QHash<QString, int> m_indexById;
     QHash<quint64, QVector<EdgeRecord>> m_edges;

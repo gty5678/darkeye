@@ -29,6 +29,8 @@
 #include "ui/components/PersonTransferSelector.h"
 
 #include <QApplication>
+#include <QFutureWatcher>
+#include <QThreadPool>
 #include <QClipboard>
 #include <QComboBox>
 #include <QCompleter>
@@ -103,6 +105,7 @@ class WorkPageTest final : public QObject
     void matchesPythonControlAndRoutingContract();
     void searchableSelectorsAndClearFilters();
     void loadsOneDatabasePageAtATime();
+    void olderSelectionDeliveredLast();
     void tiledCardsUseLocalizedWorkTitles();
     void filtersByPrivateScope();
     void filtersByLocalVideoScope();
@@ -431,6 +434,44 @@ void WorkPageTest::tiledCardsUseLocalizedWorkTitles()
     work.koreanTitle.clear();
     QVERIFY2(repository.updateComplete(work, {}, {}, {}, &error), qPrintable(error));
     verifyTitle(QStringLiteral("ko"), work.japaneseTitle);
+}
+
+void WorkPageTest::olderSelectionDeliveredLast()
+{
+    using namespace darkeye;
+    QTemporaryDir dir;
+    SqliteConnection db;
+    QString error;
+    QVERIFY(db.open(dir.filePath("selection.db"), false, &error));
+    QVERIFY(SchemaManager::initializeEmptyDatabase(db, DatabaseKind::Public, &error));
+    WorkRepository works(db.database());
+    QVERIFY(works.insertSerial("FIRST-001"));
+    const auto last = works.insertSerial("LAST-002");
+    QVERIFY(last);
+    ThemeService themes(*qobject_cast<QApplication *>(QCoreApplication::instance()));
+    WorkPage page(db.database(), themes);
+    page.initialize();
+    auto *filter = findWorkControl<QLineEdit>(&page, QStringLiteral("WorkSerialFilter"));
+    QVERIFY(filter);
+    auto start = [&](const QString &text) {
+        filter->setText(text);
+        page.refresh();
+        const auto watchers = page.findChildren<QFutureWatcherBase *>(Qt::FindDirectChildrenOnly);
+        return watchers.isEmpty() ? nullptr : watchers.last();
+    };
+    QSignalSpy ready(&page, &WorkPage::filteredWorksChanged);
+    auto *old = start("FIRST");
+    QVERIFY(old);
+    old->waitForFinished();
+    auto *current = start("LAST");
+    QVERIFY(current && old != current);
+    current->waitForFinished();
+    QCoreApplication::sendPostedEvents(current, QEvent::FutureCallOut);
+    QCOMPARE(ready.size(), 1);
+    QCOMPARE(page.filteredWorkIds(), QSet<qint64>{*last});
+    QCoreApplication::sendPostedEvents(old, QEvent::FutureCallOut);
+    QCOMPARE(ready.size(), 1);
+    QCOMPARE(page.filteredWorkIds(), QSet<qint64>{*last});
 }
 
 void WorkPageTest::loadsOneDatabasePageAtATime()

@@ -1,6 +1,7 @@
 #include "DataChangeNotifier.h"
 
 #include <QTimer>
+#include <QThread>
 #include <utility>
 
 namespace darkeye
@@ -8,7 +9,27 @@ namespace darkeye
 
 void DataChangeNotifier::publish(WorkspaceChanges flags, qint64 workId)
 {
-    if (!flags) return;
+    DataChangeSet changes;
+    changes.add(flags, workId);
+    enqueue(changes);
+}
+
+void DataChangeNotifier::observe(const QSqlDatabase &publicDb, const QSqlDatabase &privateDb)
+{
+    const QSet<QString> sources{DatabaseChanges::identity(publicDb), DatabaseChanges::identity(privateDb)};
+    connect(&DatabaseChanges::instance(), &DatabaseChanges::committed, this,
+            [this, sources](const QString &source, const DataChangeSet &changes) {
+        if (!source.isEmpty() && sources.contains(source)) enqueue(changes);
+    });
+}
+
+void DataChangeNotifier::enqueue(const DataChangeSet &changes)
+{
+    if (!changes.flags) return;
+    if (QThread::currentThread() != thread()) {
+        QMetaObject::invokeMethod(this, [this, changes] { enqueue(changes); }, Qt::QueuedConnection);
+        return;
+    }
     if (!m_pending.flags) {
         QTimer::singleShot(0, this, [this] {
             const auto batch = std::exchange(m_pending, {});
@@ -16,14 +37,7 @@ void DataChangeNotifier::publish(WorkspaceChanges flags, qint64 workId)
             emit pagesUpdated(batch);
         });
     }
-    m_pending.flags |= flags;
-    if (!flags.testFlag(WorksChanged)) return;
-    if (workId <= 0) {
-        m_pending.allWorks = true;
-        m_pending.workIds.clear();
-    } else if (!m_pending.allWorks) {
-        m_pending.workIds.insert(workId);
-    }
+    m_pending.merge(changes);
 }
 
 void DataChangeNotifier::unsubscribe(QObject *receiver)

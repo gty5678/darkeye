@@ -6,6 +6,8 @@
 #include <QSqlDatabase>
 #include <QString>
 
+class QSqlTableModel;
+
 namespace darkeye
 {
 
@@ -19,6 +21,7 @@ enum class PersonalRecordKind
 class PrivateRepository final
 {
 public:
+    static bool submitPersonalRecords(QSqlTableModel &model);
     explicit PrivateRepository(QSqlDatabase database);
 
     [[nodiscard]] bool isFavoriteWork(qint64 workId, QString *errorMessage = nullptr) const;

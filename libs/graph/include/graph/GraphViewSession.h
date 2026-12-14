@@ -12,9 +12,7 @@ enum class GraphFilterMode
     All,
     Empty,
     Ego,
-    FavoriteWorks,
-    FilteredWorks,
-    FilteredActresses,
+    Neighborhood,
 };
 
 struct GraphViewNode
@@ -64,9 +62,7 @@ public:
     void setFilterMode(GraphFilterMode mode);
     void setEgoCenter(QString nodeId);
     void setEgoRadius(int radius);
-    void setFavoriteWorkIds(QSet<QString> workIds);
-    bool setFilteredWorkIds(QSet<QString> workIds);
-    bool setFilteredActressIds(QSet<QString> actressIds);
+    bool setSeeds(QSet<QString> ids, QString seedGroup, QString neighborGroup);
     void setExpandedNodes(QSet<QString> nodeIds);
     [[nodiscard]] const QSet<QString> &expandedNodes() const { return m_expandedNodes; }
     [[nodiscard]] GraphFilterMode filterMode() const noexcept;
@@ -78,19 +74,19 @@ public:
 private:
     [[nodiscard]] QSet<int> filteredNodeIndexes() const;
     using EdgeKey = QPair<QPair<QString, QString>, QString>;
-    [[nodiscard]] static EdgeKey edgeKey(const GraphEdge &edge);
+    [[nodiscard]] EdgeKey edgeKey(const GraphEdge &edge) const;
     [[nodiscard]] static QHash<QString, GraphViewNode>
     nodeMap(const GraphViewSnapshot &snapshot);
-    [[nodiscard]] static QHash<EdgeKey, GraphEdge>
-    edgeMap(const GraphViewSnapshot &snapshot);
+    [[nodiscard]] QHash<EdgeKey, GraphEdge>
+    edgeMap(const GraphViewSnapshot &snapshot) const;
 
     const GraphStore &m_store;
     GraphFilterMode m_filterMode = GraphFilterMode::All;
     QString m_egoCenterId;
     int m_egoRadius = 1;
-    QSet<QString> m_favoriteWorkIds;
-    QSet<QString> m_filteredWorkIds;
-    QSet<QString> m_filteredActressIds;
+    QSet<QString> m_seeds;
+    QString m_seedGroup;
+    QString m_neighborGroup;
     QSet<QString> m_expandedNodes;
     bool m_loaded = false;
     GraphViewSnapshot m_previous;

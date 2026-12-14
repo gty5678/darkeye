@@ -240,6 +240,7 @@ std::optional<qint64> PersonRepository::create(PersonKind kind, const QString &c
         }
         return std::nullopt;
     }
+    DatabaseChanges::record(m_database, kind == PersonKind::Actress ? ActressesChanged : ActorsChanged);
     return personId;
 }
 
@@ -620,6 +621,7 @@ std::optional<qint64> PersonRepository::lockAllActressAvatars(QString *errorMess
             *errorMessage = query.lastError().text();
         return std::nullopt;
     }
+    if (query.numRowsAffected() > 0) DatabaseChanges::record(m_database, ActressesChanged);
     return query.numRowsAffected();
 }
 
@@ -856,6 +858,7 @@ bool PersonRepository::updateDetails(const PersonDetails &details, QString *erro
             previousNameId = insertName.lastInsertId().toLongLong();
         }
     }
+    DatabaseChanges::record(m_database, actress ? ActressesChanged : ActorsChanged);
     return transaction.commit(errorMessage);
 }
 
@@ -907,6 +910,7 @@ bool PersonRepository::deletePerson(PersonKind kind, qint64 personId, QString *e
         if (errorMessage != nullptr) *errorMessage = QStringLiteral("人物不存在");
         return false;
     }
+    DatabaseChanges::record(m_database, kind == PersonKind::Actress ? ActressesChanged : ActorsChanged);
     return transaction.commit(errorMessage);
 }
 
@@ -1019,6 +1023,9 @@ std::optional<PersonRedirectResult> PersonRepository::redirectPerson(
         return std::nullopt;
     if (query.numRowsAffected() != 1)
         return invalidPeople();
+    auto flags = WorkspaceChanges(WorksChanged) | (actress ? ActressesChanged : ActorsChanged);
+    if (migrateFavorites) flags |= ActressFavoritesChanged;
+    DatabaseChanges::record(m_database, flags);
     if (!transaction.commit(errorMessage))
         return std::nullopt;
     return result;

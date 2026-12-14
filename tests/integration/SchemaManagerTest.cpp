@@ -1,3 +1,5 @@
+#include "database/DataChangeSet.h"
+#include <QSignalSpy>
 #include "QtTestEntry.h"
 
 #include "settings/Paths.h"
@@ -112,6 +114,7 @@ void SchemaManagerTest::importsPeopleSeedIntoExistingEmptyLibrary()
     const auto database = manager.publicConnection().database();
     QVERIFY(darkeye::DatabaseManager::peopleLibraryEmpty(database));
 
+    QSignalSpy committed(&darkeye::DatabaseChanges::instance(), &darkeye::DatabaseChanges::committed);
     // A conflicting late avatar must roll back the database and remove a file
     // that was already written in the other avatar directory.
     QVERIFY(QDir().mkpath(paths.actorImageDirectory()));
@@ -122,12 +125,15 @@ void SchemaManagerTest::importsPeopleSeedIntoExistingEmptyLibrary()
     QVERIFY(!darkeye::DatabaseManager::importPeopleSeed(database, paths, seedDirectory.path(), &errorMessage));
     QVERIFY(darkeye::DatabaseManager::peopleLibraryEmpty(database));
     QVERIFY(!QFile::exists(QDir(paths.actressImageDirectory()).filePath(imageName)));
+    QCOMPARE(committed.size(), 0);
     QVERIFY(conflict.remove());
 
     QVERIFY2(darkeye::DatabaseManager::importPeopleSeed(database, paths, seedDirectory.path(), &errorMessage),
              qPrintable(errorMessage));
     QVERIFY(!darkeye::DatabaseManager::peopleLibraryEmpty(database));
     QVERIFY(!darkeye::DatabaseManager::importPeopleSeed(database, paths, seedDirectory.path(), &errorMessage));
+    QCOMPARE(committed.size(), 1);
+    QVERIFY(committed.first().at(1).value<darkeye::DataChangeSet>().people());
     QSqlQuery query(database);
     QVERIFY(query.exec(QStringLiteral("SELECT image_urlA FROM actress WHERE actress_id=42")));
     QVERIFY(query.next());

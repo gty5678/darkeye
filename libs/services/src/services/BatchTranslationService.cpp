@@ -1,3 +1,4 @@
+#include "database/DataChangeSet.h"
 #include "services/BatchTranslationService.h"
 
 #include "services/LlmTranslationService.h"
@@ -199,6 +200,7 @@ public:
             update.addBindValue(row.workId);
             if (update.exec() && update.numRowsAffected() == 1)
             {
+                DatabaseChanges::record(database, WorkMetadataChanged);
                 row.updated = true;
                 ++result.updatedWorks;
                 if (!row.title.isEmpty()) ++result.translatedTitles;

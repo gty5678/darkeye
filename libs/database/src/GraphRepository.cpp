@@ -1,5 +1,4 @@
-#include "graph/GraphRepository.h"
-#include "graph/SeriesRelations.h"
+#include "database/GraphRepository.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -26,6 +25,13 @@ bool execute(QSqlQuery &query, const QString &statement, QString *errorMessage)
         *errorMessage = query.lastError().text();
     }
     return false;
+}
+
+bool readFailed(const QSqlQuery &query, QString *errorMessage)
+{
+    if (!query.lastError().isValid()) return false;
+    if (errorMessage) *errorMessage = query.lastError().text();
+    return true;
 }
 
 QString workNodeId(qint64 workId)
@@ -149,19 +155,27 @@ bool GraphRepository::load(GraphStore &store, QString *errorMessage) const
         }
     }
 
+    if (readFailed(actressQuery, errorMessage) || readFailed(workQuery, errorMessage)
+        || readFailed(relationQuery, errorMessage)) return false;
+    store = GraphStore(projectionRules());
     store.replace(nodes, edges);
     return true;
 }
 
 bool GraphRepository::syncWork(GraphStore &store, qint64 workId, QString *errorMessage) const
 {
+    WorkPatch patch;
+    if (!readWork(patch, workId, errorMessage)) return false;
+    patch.apply(store);
+    return true;
+}
+
+bool GraphRepository::readWork(WorkPatch &patch, qint64 workId, QString *errorMessage) const
+{
     if (!m_publicDatabase.isOpen()) {
-        if (errorMessage != nullptr) {
-            *errorMessage = QStringLiteral("公共数据库尚未打开。");
-        }
+        if (errorMessage) *errorMessage = QStringLiteral("公共数据库尚未打开。");
         return false;
     }
-
     const QString sourceId = workNodeId(workId);
     QSqlQuery workQuery(m_publicDatabase);
     workQuery.prepare(QStringLiteral(
@@ -175,18 +189,9 @@ bool GraphRepository::syncWork(GraphStore &store, qint64 workId, QString *errorM
         }
         return false;
     }
-    const auto sourceIndex = store.indexOf(sourceId);
-    const auto previousEdges = sourceIndex ? store.incidentEdges(*sourceIndex) : QVector<GraphEdge>{};
-    QSet<QString> previousCenters;
-    for (const auto &edge : previousEdges) {
-        const QString &other = edge.sourceId == sourceId ? edge.targetId : edge.sourceId;
-        if (isSeriesCenter(other)) previousCenters.insert(other);
-    }
-    if (!workQuery.next() || workQuery.value(3).toInt() != 0) {
-        store.removeNode(sourceId);
-        removeEmptySeriesCenters(store, previousCenters);
-        return true;
-    }
+    patch = {sourceId, {}, {}};
+    if (!workQuery.next()) return !readFailed(workQuery, errorMessage);
+    if (workQuery.value(3).toInt() != 0) return true;
 
     const QString serial = workQuery.value(0).toString();
     const QString notes = workQuery.value(1).toString();
@@ -223,6 +228,7 @@ bool GraphRepository::syncWork(GraphStore &store, qint64 workId, QString *errorM
 
     static const QRegularExpression wikilink(
         QStringLiteral(R"(\[\[([^\]|]+)(?:\|[^\]]*)?\]\])"));
+    if (readFailed(castQuery, errorMessage)) return false;
     auto links = wikilink.globalMatch(notes);
     while (links.hasNext()) {
         const QString targetSerial = links.next().captured(1).trimmed();
@@ -238,6 +244,7 @@ bool GraphRepository::syncWork(GraphStore &store, qint64 workId, QString *errorM
             return false;
         }
         if (!targetQuery.next()) {
+            if (readFailed(targetQuery, errorMessage)) return false;
             continue;
         }
         const QString targetId = workNodeId(targetQuery.value(0).toLongLong());
@@ -277,6 +284,7 @@ bool GraphRepository::syncWork(GraphStore &store, qint64 workId, QString *errorM
                 }
             }
         }
+        if (readFailed(incoming, errorMessage)) return false;
     }
 
     if (seriesOk && seriesId > 1) {
@@ -299,11 +307,31 @@ bool GraphRepository::syncWork(GraphStore &store, qint64 workId, QString *errorM
             nodes.append({id, seriesLabel.isEmpty() ? id : seriesLabel, QStringLiteral("work")});
             edges.append({id, center.id, QStringLiteral("series")});
         }
+        if (readFailed(seriesQuery, errorMessage)) return false;
     }
 
+    patch.nodes = std::move(nodes);
+    patch.edges = std::move(edges);
+    return true;
+}
+
+void GraphRepository::WorkPatch::apply(GraphStore &store) const
+{
+    const auto sourceIndex = store.indexOf(sourceId);
+    const auto previousEdges = sourceIndex ? store.incidentEdges(*sourceIndex) : QVector<GraphEdge>{};
+    QSet<QString> previousCenters;
+    for (const auto &edge : previousEdges) {
+        const QString &other = edge.sourceId == sourceId ? edge.targetId : edge.sourceId;
+        if (isSeriesCenter(other)) previousCenters.insert(other);
+    }
+    if (nodes.isEmpty()) {
+        store.removeNode(sourceId);
+        removeEmptySeriesCenters(store, previousCenters);
+        return;
+    }
     for (const GraphEdge &edge : previousEdges) {
         if (edge.type == QStringLiteral("cast") || edge.type == QStringLiteral("series")
-            || GraphEdge::isDirected(edge.type)) {
+            || store.rules().isDirected(edge.type)) {
             store.removeEdge(edge);
         }
     }
@@ -325,7 +353,6 @@ bool GraphRepository::syncWork(GraphStore &store, qint64 workId, QString *errorM
         store.upsertEdge(edge);
     }
     removeEmptySeriesCenters(store, previousCenters);
-    return true;
 }
 
 QSet<QString> GraphRepository::favoriteWorkNodeIds(QString *errorMessage) const

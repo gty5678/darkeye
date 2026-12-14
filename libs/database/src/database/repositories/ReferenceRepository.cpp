@@ -312,7 +312,9 @@ std::optional<qint64> ReferenceRepository::create(const ReferenceRecord &record,
         }
         return std::nullopt;
     }
-    return query.lastInsertId().toLongLong();
+    const auto inserted = query.lastInsertId().toLongLong();
+    DatabaseChanges::record(m_database, ReferencesChanged);
+    return inserted;
 }
 
 bool ReferenceRepository::update(const ReferenceRecord &record, QString *errorMessage)
@@ -340,7 +342,9 @@ bool ReferenceRepository::update(const ReferenceRecord &record, QString *errorMe
     if (!extra.isEmpty())
         query.addBindValue(record.extra.trimmed());
     query.addBindValue(record.id);
-    return querySql::executeRequiredUpdate(query, errorMessage, QStringLiteral("参考资料不存在"));
+    if (!querySql::executeRequiredUpdate(query, errorMessage, QStringLiteral("参考资料不存在"))) return false;
+    DatabaseChanges::record(m_database, ReferencesChanged);
+    return true;
 }
 
 bool ReferenceRepository::remove(ReferenceKind kind, qint64 id, QString *errorMessage)
@@ -354,7 +358,9 @@ bool ReferenceRepository::remove(ReferenceKind kind, qint64 id, QString *errorMe
     QSqlQuery query(m_database);
     query.prepare(QStringLiteral("DELETE FROM %1 WHERE %2=?").arg(tableName(kind), idColumn(kind)));
     query.addBindValue(id);
-    return querySql::executeRequiredUpdate(query, errorMessage, QStringLiteral("参考资料不存在"));
+    if (!querySql::executeRequiredUpdate(query, errorMessage, QStringLiteral("参考资料不存在"))) return false;
+    DatabaseChanges::record(m_database, ReferencesChanged);
+    return true;
 }
 
 bool ReferenceRepository::redirect(ReferenceKind kind, qint64 sourceId, qint64 targetId,
@@ -406,6 +412,7 @@ bool ReferenceRepository::redirect(ReferenceKind kind, qint64 sourceId, qint64 t
     }
     if (!remove(kind, sourceId, errorMessage))
         return false;
+    DatabaseChanges::record(m_database, ReferencesChanged);
     return transaction.commit(errorMessage);
 }
 
@@ -523,6 +530,7 @@ std::optional<qint64> ReferenceRepository::createTag(const TagRecord &record, QS
     const qint64 id = query.lastInsertId().toLongLong();
     if (!saveTagAliases(m_database, id, record, errorMessage))
         return std::nullopt;
+    DatabaseChanges::record(m_database, TagsChanged);
     if (!transaction.commit(errorMessage))
         return std::nullopt;
     return id;
@@ -552,6 +560,7 @@ bool ReferenceRepository::updateTag(const TagRecord &record, QString *errorMessa
         return false;
     if (!saveTagAliases(m_database, record.id, record, errorMessage))
         return false;
+    DatabaseChanges::record(m_database, TagsChanged);
     return transaction.commit(errorMessage);
 }
 
@@ -583,6 +592,7 @@ bool ReferenceRepository::updateTagColors(const QList<qint64> &tagIds, const QSt
             return false;
         }
     }
+    DatabaseChanges::record(m_database, TagsChanged);
     return transaction.commit(errorMessage);
 }
 
@@ -606,6 +616,7 @@ bool ReferenceRepository::removeTag(qint64 tagId, QString *errorMessage)
     query.addBindValue(tagId);
     if (!querySql::executeRequiredUpdate(query, errorMessage, QStringLiteral("标签不存在")))
         return false;
+    DatabaseChanges::record(m_database, TagsChanged);
     return transaction.commit(errorMessage);
 }
 
@@ -653,6 +664,7 @@ bool ReferenceRepository::redirectTag(qint64 sourceId, qint64 targetId, QString 
     query.addBindValue(sourceId);
     if (!querySql::executeRequiredUpdate(query, errorMessage, QStringLiteral("标签不存在")))
         return false;
+    DatabaseChanges::record(m_database, TagsChanged);
     return transaction.commit(errorMessage);
 }
 
@@ -688,7 +700,9 @@ std::optional<qint64> ReferenceRepository::createTagType(const TagTypeRecord &re
         }
         return std::nullopt;
     }
-    return query.lastInsertId().toLongLong();
+    const auto inserted = query.lastInsertId().toLongLong();
+    DatabaseChanges::record(m_database, TagsChanged);
+    return inserted;
 }
 
 bool ReferenceRepository::updateTagType(const TagTypeRecord &record, QString *errorMessage)
@@ -709,7 +723,9 @@ bool ReferenceRepository::updateTagType(const TagTypeRecord &record, QString *er
     query.addBindValue(record.traditionalChineseName.trimmed());
     query.addBindValue(record.koreanName.trimmed());
     query.addBindValue(record.id);
-    return querySql::executeRequiredUpdate(query, errorMessage, QStringLiteral("标签类型不存在"));
+    if (!querySql::executeRequiredUpdate(query, errorMessage, QStringLiteral("标签类型不存在"))) return false;
+    DatabaseChanges::record(m_database, TagsChanged);
+    return true;
 }
 
 bool ReferenceRepository::removeTagType(qint64 typeId, QString *errorMessage)
@@ -717,7 +733,9 @@ bool ReferenceRepository::removeTagType(qint64 typeId, QString *errorMessage)
     QSqlQuery query(m_database);
     query.prepare(QStringLiteral("DELETE FROM tag_type WHERE tag_type_id=?"));
     query.addBindValue(typeId);
-    return querySql::executeRequiredUpdate(query, errorMessage, QStringLiteral("标签类型不存在"));
+    if (!querySql::executeRequiredUpdate(query, errorMessage, QStringLiteral("标签类型不存在"))) return false;
+    DatabaseChanges::record(m_database, TagsChanged);
+    return true;
 }
 
 bool ReferenceRepository::moveTagType(qint64 typeId, int offset, QString *errorMessage)
@@ -758,6 +776,7 @@ bool ReferenceRepository::moveTagType(qint64 typeId, int offset, QString *errorM
             return false;
         }
     }
+    DatabaseChanges::record(m_database, TagsChanged);
     return transaction.commit(errorMessage);
 }
 
@@ -805,7 +824,9 @@ std::optional<qint64> ReferenceRepository::createMakerPrefix(const QString &pref
             *errorMessage = query.lastError().text();
         return std::nullopt;
     }
-    return query.lastInsertId().toLongLong();
+    const auto inserted = query.lastInsertId().toLongLong();
+    DatabaseChanges::record(m_database, ReferencesChanged);
+    return inserted;
 }
 
 bool ReferenceRepository::updateMakerPrefix(const MakerPrefixRecord &record, QString *errorMessage)
@@ -823,7 +844,9 @@ bool ReferenceRepository::updateMakerPrefix(const MakerPrefixRecord &record, QSt
     query.addBindValue(normalized);
     query.addBindValue(record.makerId);
     query.addBindValue(record.id);
-    return querySql::executeRequiredUpdate(query, errorMessage, QStringLiteral("番号前缀不存在"));
+    if (!querySql::executeRequiredUpdate(query, errorMessage, QStringLiteral("番号前缀不存在"))) return false;
+    DatabaseChanges::record(m_database, ReferencesChanged);
+    return true;
 }
 
 bool ReferenceRepository::removeMakerPrefix(qint64 id, QString *errorMessage)
@@ -832,7 +855,9 @@ bool ReferenceRepository::removeMakerPrefix(qint64 id, QString *errorMessage)
     query.prepare(
         QStringLiteral("DELETE FROM prefix_maker_relation WHERE prefix_maker_relation_id=?"));
     query.addBindValue(id);
-    return querySql::executeRequiredUpdate(query, errorMessage, QStringLiteral("番号前缀不存在"));
+    if (!querySql::executeRequiredUpdate(query, errorMessage, QStringLiteral("番号前缀不存在"))) return false;
+    DatabaseChanges::record(m_database, ReferencesChanged);
+    return true;
 }
 
 std::optional<qint64> ReferenceRepository::findByName(ReferenceKind kind, const QString &name,

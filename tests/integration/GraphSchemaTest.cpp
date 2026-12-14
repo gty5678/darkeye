@@ -1,20 +1,102 @@
 #include "database/SchemaManager.h"
 #include "database/SqlScriptRunner.h"
-#include "graph/GraphRepository.h"
+#include "database/GraphRepository.h"
+#include "services/GraphManager.h"
+#include <QThreadPool>
+#include <QTimer>
 
 #include <QSqlError>
 #include <QSqlQuery>
 #include <QTemporaryDir>
 #include <QtTest>
 
+void testGraphProjection();
+
 class GraphSchemaTest final : public QObject
 {
     Q_OBJECT
 
 private slots:
+    void projection() { testGraphProjection(); }
+    void scheduledBatches();
     void readsProductionSchema_data();
     void readsProductionSchema();
 };
+
+void GraphSchemaTest::scheduledBatches()
+{
+    using namespace darkeye::graph;
+    QTemporaryDir dir;
+    darkeye::SqliteConnection connection;
+    QString error;
+    QVERIFY(connection.open(dir.filePath("graph.db"), false, &error));
+    QVERIFY(darkeye::SchemaManager::initializeEmptyDatabase(connection, darkeye::DatabaseKind::Public, &error));
+    auto db = connection.database();
+    QSqlQuery sql(db);
+    QVERIFY2(sql.exec("WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<50000) "
+                      "INSERT INTO work(work_id,serial_number) SELECT i, 'GRAPH-'||i FROM n"),
+             qPrintable(sql.lastError().text()));
+    GraphManager manager(db);
+    QSignalSpy changed(&manager, &GraphManager::graphChanged);
+    QSignalSpy failed(&manager, &GraphManager::loadFailed);
+    QTimer heartbeat;
+    int beats = 0;
+    connect(&heartbeat, &QTimer::timeout, this, [&] { ++beats; });
+    heartbeat.start(1);
+    QElapsedTimer clock;
+    clock.start();
+    for (int i = 0; i < 100; ++i) manager.scheduleFullRefresh();
+    QVERIFY(changed.wait(10000));
+    heartbeat.stop();
+    qInfo() << "50000 works, full ms" << clock.elapsed() << "heartbeats" << beats;
+    QVERIFY(beats > 0);
+    QCOMPARE(manager.store().nodes().size(), 50000);
+
+    // Barrier between reading the snapshot and delivering it to the owner.
+    auto drainWorker = [&] {
+        QCoreApplication::sendPostedEvents(&manager, QEvent::MetaCall);
+        return QThreadPool::globalInstance()->waitForDone(10000);
+    };
+    manager.scheduleRefreshWork(1);
+    QVERIFY(drainWorker());
+    QVERIFY(sql.exec("UPDATE work SET is_deleted=1 WHERE work_id=2"));
+    manager.scheduleFullRefresh();
+    QVERIFY(changed.wait(10000));
+    QCOMPARE(changed.size(), 2);
+    QVERIFY(!manager.store().containsNode("w2"));
+
+    manager.scheduleFullRefresh();
+    QVERIFY(drainWorker());
+    QVERIFY(sql.exec("UPDATE work SET is_deleted=1 WHERE work_id IN (3,4)"));
+    for (auto id : {3, 4, 3}) manager.scheduleRefreshWork(id);
+    QTRY_COMPARE(changed.size(), 4);
+    QVERIFY(!manager.store().containsNode("w3"));
+    QVERIFY(!manager.store().containsNode("w4"));
+    GraphStore full;
+    QVERIFY(GraphRepository(db).load(full, &error));
+    QCOMPARE(manager.store().nodes(), full.nodes());
+    QCOMPARE(manager.store().edges(), full.edges());
+
+    QVERIFY(manager.upsertRuntimeNode({"tmp", "temporary", {}}));
+    manager.scheduleRefreshWork(1);
+    QVERIFY(changed.wait(10000));
+    QVERIFY(manager.store().containsNode("tmp"));
+    QVERIFY(sql.exec("ALTER TABLE work_actress_relation RENAME TO missing_relation"));
+    manager.scheduleFullRefresh();
+    QVERIFY(failed.wait(10000));
+    QVERIFY(manager.store().containsNode("tmp"));
+    QCOMPARE(changed.size(), 6);
+    QVERIFY(sql.exec("ALTER TABLE missing_relation RENAME TO work_actress_relation"));
+    manager.scheduleFullRefresh();
+    QVERIFY(changed.wait(10000));
+    QVERIFY(!manager.store().containsNode("tmp"));
+    {
+        GraphManager closing(db);
+        closing.scheduleFullRefresh();
+        QCoreApplication::sendPostedEvents(&closing, QEvent::MetaCall);
+    }
+    QVERIFY(QThreadPool::globalInstance()->waitForDone(10000));
+}
 
 void GraphSchemaTest::readsProductionSchema_data()
 {

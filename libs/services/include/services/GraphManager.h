@@ -1,9 +1,8 @@
 #pragma once
 
-#include "graph/GraphRepository.h"
+#include "database/GraphRepository.h"
 
 #include <QObject>
-#include <QMutex>
 
 namespace darkeye::graph {
 
@@ -21,17 +20,20 @@ public:
     explicit GraphManager(QSqlDatabase publicDatabase, QSqlDatabase privateDatabase = {},
                           QObject *parent = nullptr);
 
+    // Synchronous helpers for connection-local fixtures only. GUI callers use schedule*.
     bool initialize(QString *errorMessage = nullptr);
     /** Start the initial full graph load on a worker thread.  Repeated calls coalesce. */
     void scheduleInitialize();
     bool refresh(QString *errorMessage = nullptr);
+    void scheduleFullRefresh();
+    void invalidatePresentation() { emit presentationChanged(); }
     /** Queue a background incremental refresh; duplicate work IDs are coalesced. */
     void scheduleRefreshWork(qint64 workId);
     /**
      * Apply an interactive topology edit to the currently loaded graph.
      *
      * These edits deliberately live in the graph session only: database-backed
-     * relationship changes enter through refresh(), while the settings-panel
+     * relationship changes enter through scheduled refreshes, while the settings-panel
      * tools can safely experiment with a graph without inventing database
      * records for arbitrary node ids.
      */
@@ -50,16 +52,21 @@ public:
 signals:
     void initialized();
     void graphChanged();
+    void presentationChanged();
     void loadFailed(const QString &errorMessage);
 
 private:
-    void finishScheduledInitialize(GraphStore store, bool succeeded, QString errorMessage);
+    void queueRefresh();
     void startNextScheduledRefresh();
-    void finishScheduledRefresh(GraphStore store, bool succeeded, QString errorMessage,
-                                quint64 refreshGeneration);
 
+    struct Result {
+        GraphStore store;
+        QVector<GraphRepository::WorkPatch> patches;
+        QString error;
+        bool succeeded = false;
+    };
     GraphRepository m_repository;
-    GraphStore m_store;
+    GraphStore m_store{projectionRules()};
     struct WorkerConnection {
         QString driverName;
         QString databaseName;
@@ -69,14 +76,14 @@ private:
         QString password;
         int port;
 
-        bool load(GraphStore &store, QString &error, qint64 workId = 0) const;
+        Result load(const QSet<qint64> &ids) const;
     };
     WorkerConnection m_connection;
-    QMutex m_initializationMutex;
-    bool m_initializing = false;
-    QMutex m_scheduledRefreshMutex;
+    // Owner thread only. A full request supersedes older jobs, never later IDs.
     QSet<qint64> m_pendingWorkRefreshes;
-    bool m_scheduledRefreshActive = false;
+    bool m_fullPending = false;
+    bool m_fullRunning = false;
+    bool m_busy = false;
     bool m_initialized = false;
     quint64 m_fullRefreshGeneration = 0;
 };

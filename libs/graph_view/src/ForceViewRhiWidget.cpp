@@ -3,7 +3,7 @@
 #include "Forces.h"
 #include "GpuSimulation.h"
 #include "graph/GraphStore.h"
-#include "graph/SeriesRelations.h"
+#include "graph/LogicalNeighbors.h"
 #include "ForcePerformanceOverlay.h"
 
 #include <QCoreApplication>
@@ -1936,7 +1936,7 @@ void ForceViewRhiWidget::updateNeighborMaskForHover(int hoverIndex)
     std::vector<int> frontier = {hoverIndex};
     std::vector<uint8_t> visited(static_cast<size_t>(n), 0);
     visited[static_cast<size_t>(hoverIndex)] = 1;
-    QSet<int> expandedSeries;
+    QSet<int> expandedHubs;
     for (int level = 0; level < m_neighborDepth && !frontier.empty(); ++level) {
         std::vector<int> next;
         for (int u : frontier) {
@@ -1945,8 +1945,8 @@ void ForceViewRhiWidget::updateNeighborMaskForHover(int hoverIndex)
             }
             darkeye::graph::visitLogicalNeighbors(u,
                 [this](int index) -> const auto& { return m_neighbors[static_cast<size_t>(index)]; },
-                [this](int index) { return darkeye::graph::isSeriesCenter(m_ids[index]); },
-                expandedSeries, [&](int neighbor) {
+                [this](int index) { return m_rules.isHub(m_ids[index]); },
+                expandedHubs, [&](int neighbor) {
                     if (neighbor < 0 || neighbor >= n || visited[static_cast<size_t>(neighbor)]) return;
                     visited[static_cast<size_t>(neighbor)] = 1;
                     m_neighborMask[static_cast<size_t>(neighbor)] = 1;
@@ -1955,7 +1955,7 @@ void ForceViewRhiWidget::updateNeighborMaskForHover(int hoverIndex)
         }
         frontier = std::move(next);
     }
-    for (int center : expandedSeries) m_neighborMask[static_cast<size_t>(center)] = 1;
+    for (int center : expandedHubs) m_neighborMask[static_cast<size_t>(center)] = 1;
     m_lastHoverIndex = hoverIndex;
     m_lastNeighborMask = m_neighborMask;
 }
@@ -2491,25 +2491,25 @@ QColor ForceViewRhiWidget::nodeColorFor(int i) const
 // force_rhi_instance.vert. Node instances use the separate shape value 2.
 namespace {
 constexpr float PlainEdge = 1.0f;
-constexpr float CastEdge = 0.0f;
-constexpr float ReferenceEdge = -1.0f;
-constexpr float SeriesEdge = -2.0f;
+constexpr float ThinEdge = 0.0f;
+constexpr float DirectedEdge = -1.0f;
+constexpr float MembershipEdge = -2.0f;
 } // namespace
 
 float ForceViewRhiWidget::edgeShape(int edge) const
 {
     const QString &type = m_edgeTypes[edge];
-    if (type == QStringLiteral("cast")) return CastEdge;
-    if (darkeye::graph::GraphEdge::isDirected(type)) return ReferenceEdge;
-    if (type == QStringLiteral("series")) return SeriesEdge;
+    if (!type.isEmpty() && type == m_thinType) return ThinEdge;
+    if (m_rules.isDirected(type)) return DirectedEdge;
+    if (!type.isEmpty() && type == m_rules.membershipType) return MembershipEdge;
     return PlainEdge;
 }
 
 QColor ForceViewRhiWidget::baseEdgeColor(float shape) const
 {
-    if (shape == ReferenceEdge) return m_hoverColor;
+    if (shape == DirectedEdge) return m_hoverColor;
     QColor color = m_edgeColor;
-    if (shape == SeriesEdge) color.setAlphaF(color.alphaF() * 0.50f);
+    if (shape == MembershipEdge) color.setAlphaF(color.alphaF() * 0.50f);
     return color;
 }
 
@@ -2552,12 +2552,12 @@ void ForceViewRhiWidget::appendEdgeVertices(
     const float ay = y0 + dirY * trim0 + ny * lane;
     const float bx = x1 - dirX * trim1 + nx * lane;
     const float by = y1 - dirY * trim1 + ny * lane;
-    const bool thin = shape == CastEdge || shape == SeriesEdge;
+    const bool thin = shape == ThinEdge || shape == MembershipEdge;
     const float widthFactor = thin ? 0.75f : 1.0f;
     const float halfWidth = std::max(0.5f, 0.5f * m_sideWidth) * widthFactor;
     const float ox = nx * halfWidth;
     const float oy = ny * halfWidth;
-    const float lineShape = shape == SeriesEdge ? -1.0f : 1.0f;
+    const float lineShape = shape == MembershipEdge ? -1.0f : 1.0f;
     const float lineLength = (len - trim0 - trim1) * m_zoom;
     const float cr = color.redF();
     const float cg = color.greenF();
@@ -2574,7 +2574,7 @@ void ForceViewRhiWidget::appendEdgeVertices(
     out.push_back(v2);
     out.push_back(v3);
 
-    if (!m_arrowEnabled || shape != ReferenceEdge) {
+    if (!m_arrowEnabled || shape != DirectedEdge) {
         return;
     }
     const float tipX = bx;
@@ -2857,7 +2857,7 @@ bool ForceViewRhiWidget::prepareGpuGeometry(QRhiCommandBuffer* cb)
             const int a = m_physicsState->edges[2 * e], b = m_physicsState->edges[2 * e + 1];
             const bool lit = fading && (a == hover || b == hover || (neighbor(a) && neighbor(b)));
             const float shape = edgeShape(e);
-            auto item = description(a, b, shape, shape == ReferenceEdge ? m_edgeColor : baseEdgeColor(shape),
+            auto item = description(a, b, shape, shape == DirectedEdge ? m_edgeColor : baseEdgeColor(shape),
                                     lit ? GpuGraphGeometry::Highlighted : 0);
             item.shape[3] = m_edgeOffsets[e];
             (lit ? highlight : dim).push_back(item);
@@ -3005,7 +3005,7 @@ void ForceViewRhiWidget::prepareFrameVertices()
         QColor color = baseEdgeColor(shape);
         if (hoverT > 0.0f) {
             QColor hoverColor = highlight ? m_hoverColor : m_edgeDimColor;
-            if (!highlight && shape == SeriesEdge) hoverColor.setAlphaF(hoverColor.alphaF() * 0.50f);
+            if (!highlight && shape == MembershipEdge) hoverColor.setAlphaF(hoverColor.alphaF() * 0.50f);
             color = mixColor(color, hoverColor, hoverT);
         }
         appendEdgeVertices(target, s, d, color, pos, shape, m_edgeOffsets[e]);

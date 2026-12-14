@@ -763,6 +763,63 @@ DataDirectory=../data
 
 如果旧配置包含依赖旧程序目录的自定义相对路径，应在迁移前改为绝对路径，或迁移后重新配置。新版本的相对路径都应基于共享数据目录。
 
+## 初始人物资料发布 { #people-seed-release }
+
+初始人物资料由桌面客户端按需从 Cloudflare R2 下载。它独立于程序安装包和自动更新，`config/people-seed/` 仅用于准备发布产物。更新人物名单或头像可以单独发布，无需重新构建应用。以下命令均从仓库根目录执行，使用 Python 3.10 或更高版本。
+
+### 从公库导出 { #people-seed-export }
+
+1. 编辑 `tools/export_init_people.py` 顶部的 `ACTRESS_JP_NAMES` 和 `ACTOR_JP_NAMES`，填写公库已收录的日文主名或艺名。每个名字必须能唯一定位一人，至少填写一组中的一个名字。
+2. 运行导出。脚本默认以只读方式读取仓库下的 `data/public/public.db`，头像默认从该库同级的 `actressimages/` 和 `actorimages/` 读取。如果公库在其他位置，用 `--source` 指定；头像目录可分别用 `--actress-images` 和 `--actor-images` 覆盖。
+
+    ```bash
+    python3 tools/export_init_people.py
+    # 从另一个公库导出
+    python3 tools/export_init_people.py --source /path/to/public.db
+    ```
+
+3. 检查输出和警告。默认输出目录 `config/people-seed/` 包含 `Init-people.sql`、`actressimages/` 和 `actorimages/`。导出包含所选人物的记录、姓名和可读取的本地头像。缺失的本地头像会产生警告，对应图片字段留空。脚本会用当前公库初始化 SQL 验证导出的 SQL。
+
+### 生成 ZIP 和发布清单 { #people-seed-build }
+
+```bash
+python3 tools/publish_people_seed.py
+```
+
+脚本读取 `config/people-seed/`，校验 SQL 和引用头像，写入 `out/people-seed/`。如果导出时用了 `--output`，打包时用 `--source` 指向该目录。打包输出目录也可以用打包脚本的 `--output` 指定。
+
+| 文件 | 内容 |
+| --- | --- |
+| `people-seed-<sha256>.zip` | `Init-people.sql` 和 SQL 引用的头像。文件名中的 SHA-256 来自整个 ZIP。 |
+| `latest.json` | `schema`、`archive`、`size` 和 `sha256`，分别记录公库结构版本、ZIP 文件名、字节数和校验值。 |
+
+目录中如果保留了多个旧 ZIP，以本次 `latest.json` 的 `archive` 字段为准，发布时保留原文件名。当前公库结构版本为 `3`，对应 R2 对象前缀 `data/people-seed/v3/`。这个版本来自公库结构，和应用发布版本独立。公库结构升级时应按新结构重新验证导出、更新发布脚本的 `PUBLIC_SCHEMA`，并向新版本前缀发布。
+
+### 在 Cloudflare 控制台手动上传 { #people-seed-upload }
+
+1. 打开 Cloudflare 控制台 → **R2 Object Storage** → Darkeye 发布使用的 bucket，进入 `data/people-seed/v3/`。如果前缀尚未建立，用 **Create folder** 逐级建好，再在 `v3` 目录下点 **Upload**。bucket 的自定义域名或 Worker 需要把相同路径映射到 `https://darkeye.win/`。 [Cloudflare R2 控制台上传说明](https://developers.cloudflare.com/r2/objects/upload-objects/#upload-via-dashboard)
+2. 先上传 `latest.json` 中 `archive` 指定的 ZIP。确认 `https://darkeye.win/data/people-seed/v3/<ZIP 文件名>` 可以直接下载，避免客户端读到清单时 ZIP 还不可用。
+3. 再上传本次的 `latest.json`，替换同一路径上的旧清单。为 `latest.json` 禁用边缘缓存或清除旧缓存。如果可以设置对象的 `Cache-Control`，清单使用 `no-cache, max-age=0, must-revalidate`，带哈希的 ZIP 使用 `public, max-age=31536000, immutable`。
+4. 打开公开清单，核对其中的 `archive`、`size` 和 `sha256` 与本地这次产物一致。 [初始人物资料公开清单](https://darkeye.win/data/people-seed/v3/latest.json)
+
+### 用脚本上传到 R2 { #people-seed-script-upload }
+
+在运行脚本的 Python 环境中安装 `boto3`，并设置 `R2_ENDPOINT_URL`、`R2_BUCKET`、`AWS_ACCESS_KEY_ID` 和 `AWS_SECRET_ACCESS_KEY`。endpoint 使用 R2 控制台提供的 S3 API 地址，访问密钥需要目标 bucket 的对象写入权限。
+
+```bash
+python3 -m pip install boto3
+python3 tools/publish_people_seed.py --publish
+```
+
+`--publish` 会先在本地重新打包，再按 **ZIP → 清单** 的顺序上传，并设置对应的内容类型和缓存策略。人物资料通过上述手动或脚本流程发布，`Native Release` 工作流发布的是程序安装包和更新包。
+
+### 客户端下载、导入与验收 { #people-seed-verification }
+
+1. 用 `--data-dir` 指定一个新的空目录启动桌面程序。首次创建公库且男优和女优表均为空时，程序会以繁体中文询问是否下载初始人物资料。如果选择「從空白開始」，之后可在人物页点击「下载初始人物资料」。该入口在两类人物均为空时可见。
+2. 客户端按公库结构版本读取 `https://darkeye.win/data/people-seed/v<结构版本>/latest.json`，校验清单和 ZIP 的大小、SHA-256，再解压到临时目录并核对头像哈希。
+3. 导入在确认人物库仍为空后执行数据库事务，写入人物与姓名记录，并将头像复制到当前数据目录配置的头像路径。默认公库为 `public/public.db`，默认头像目录为 `public/actressimages/` 和 `public/actorimages/`。导入失败会回滚数据库，并清理本次新写入的头像。通过人物页导入成功时，变更通知会刷新已打开的人物列表。
+4. 验收时分别打开男优页和女优页，核对所选人物、姓名及头像，重启后确认资料仍可读取。已有任一类人物时，检查下载入口已隐藏。如果客户端报错，先检查公开清单是否仍为旧缓存、`archive` 是否能直接下载，以及清单的结构版本、大小和 SHA-256 是否匹配。
+
 ## 自动更新发布 { #auto-update-release }
 
 - 更新包统一直接上传到 `https://darkeye.win/releases/`，不创建版本号子目录；文件名保留版本号，例如 `https://darkeye.win/releases/Darkeye-1.2.5-macos-arm64-update.tar.zst`。

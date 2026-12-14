@@ -275,7 +275,7 @@ void ForceViewRhiWidget::apply_diff_runtime(const QVariantList& diffList, bool p
             const QString type = attr.value(QStringLiteral("type")).toString();
             const bool add = op == QStringLiteral("add_edge");
             const bool matchAllTypes = !add && !attr.contains(QStringLiteral("type"));
-            const bool directed = darkeye::graph::GraphEdge::isDirected(type);
+            const bool directed = m_rules.isDirected(type);
             auto matches = [&](int e) {
                 const int s = m_physicsState->edges[2 * e];
                 const int d = m_physicsState->edges[2 * e + 1];

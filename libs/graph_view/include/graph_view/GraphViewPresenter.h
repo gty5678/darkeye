@@ -10,8 +10,7 @@ namespace darkeye::graph_view {
 
 struct GraphViewStyle
 {
-    QColor actressColor = QColor(QStringLiteral("#ff99cc"));
-    QColor workColor = QColor(QStringLiteral("#99ccff"));
+    QHash<QString, QColor> groupColors;
     QColor centerColor = QColor(QStringLiteral("#ffd700"));
     QColor defaultColor = QColor(QStringLiteral("#5c5c5c"));
     QString centerId;

@@ -23,6 +23,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "graph/GraphStore.h"
 #include "PhysicsState.h"
 #include "Simulation.h"
 #include "MsdfFontAtlas.h"
@@ -46,6 +47,11 @@ class ForceViewRhiWidget : public QWidget
     Q_OBJECT
 
 public:
+    void setRelationStyle(const darkeye::graph::GraphRules &rules, const QString &thinType = {})
+    {
+        m_rules = rules;
+        m_thinType = thinType;
+    }
     // 构造 QRhi 力导向图控件，初始化画布、字体图集和默认渲染状态。
     explicit ForceViewRhiWidget(QWidget* parent = nullptr);
     // 析构控件，停止仿真线程并释放 QRhi/字体图集相关资源。
@@ -485,6 +491,8 @@ private:
     std::vector<std::vector<int>> m_neighbors;
     std::vector<uint8_t> m_neighborMask;
     std::vector<uint8_t> m_lastNeighborMask;
+    darkeye::graph::GraphRules m_rules;
+    QString m_thinType;
     QStringList m_edgeTypes;
     std::vector<float> m_edgeOffsets;
     std::vector<int> m_lastDimEdges;

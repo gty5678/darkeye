@@ -1,3 +1,4 @@
+#include "database/repositories/PrivateRepository.h"
 #include "ui/pages/PersonalRecordManagementWidget.h"
 #include "ui/pages/PageScrollArea.h"
 
@@ -169,7 +170,7 @@ void PersonalRecordManagementWidget::deleteSelectedRows()
 
 bool PersonalRecordManagementWidget::saveChanges()
 {
-    if (!m_model->submitAll())
+    if (!PrivateRepository::submitPersonalRecords(*m_model))
     {
         Toast::showError(window(), QCoreApplication::translate("Darkeye", "保存失败: %1").arg(m_model->lastError().text()),
                          &m_themes);

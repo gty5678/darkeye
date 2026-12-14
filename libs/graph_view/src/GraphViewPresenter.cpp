@@ -119,13 +119,7 @@ void GraphViewPresenter::updateColors(const graph::GraphViewSnapshot &snapshot,
 QColor GraphViewPresenter::colorFor(const graph::GraphNode &node,
                                     const GraphViewStyle &style) const
 {
-    if (node.group == QStringLiteral("actress") || node.id.startsWith(QLatin1Char('a'))) {
-        return style.actressColor;
-    }
-    if (node.group == QStringLiteral("work") || node.id.startsWith(QLatin1Char('w'))) {
-        return style.workColor;
-    }
-    return style.defaultColor;
+    return style.groupColors.value(node.group, style.defaultColor);
 }
 
 } // namespace darkeye::graph_view

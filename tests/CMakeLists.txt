@@ -168,7 +168,7 @@ darkeye_add_test_suite(darkeye_integration_tests
         integration/PersonalRecordManagementWidgetTest.cpp
         integration/StatisticsRepositoryTest.cpp
         integration/NfoImportTest.cpp
-        ../libs/graph_view/tests/GraphPageRenderingTest.cpp)
+        integration/GraphPageRenderingTest.cpp)
 darkeye_register_test(darkeye_component_library_tests darkeye_integration_tests ComponentLibraryTest)
 darkeye_register_test(darkeye_media_component_tests darkeye_integration_tests MediaComponentTest)
 darkeye_register_test(darkeye_text_widget_tests darkeye_integration_tests TextWidgetTest)
@@ -202,8 +202,8 @@ target_link_libraries(darkeye_graph_tests PRIVATE darkeye::graph)
 darkeye_register_test(darkeye_graph_tests darkeye_graph_tests)
 
 darkeye_add_test_executable(darkeye_graph_schema_tests
-    integration/GraphSchemaTest.cpp support/LegacySchemaFixtures.qrc)
-target_link_libraries(darkeye_graph_schema_tests PRIVATE darkeye::database darkeye::graph Qt6::Test)
+    integration/GraphSchemaTest.cpp integration/GraphProjectionTest.cpp support/LegacySchemaFixtures.qrc)
+target_link_libraries(darkeye_graph_schema_tests PRIVATE darkeye::services darkeye::database darkeye::graph Qt6::Test)
 darkeye_register_test(darkeye_graph_schema_tests darkeye_graph_schema_tests)
 
 darkeye_add_test_suite(darkeye_graph_view_tests

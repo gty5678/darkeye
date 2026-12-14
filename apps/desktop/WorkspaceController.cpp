@@ -30,7 +30,7 @@
 #include "ui/components/WorkFilter.h"
 #include "darkeye_ui/base/LazyWidget.h"
 #include "darkeye_ui/components/ToastNotification.h"
-#include "graph/GraphManager.h"
+#include "services/GraphManager.h"
 #include "ui/layouts/myads/WorkspaceWidget.h"
 #include "ui/components/ActressWorkTimeline.h"
 #include "ui/pages/ModifyActressPage.h"
@@ -117,7 +117,6 @@ WorkspaceController::WorkspaceController(QWidget *host, ThemeService &theme, con
     connect(m_workspace, &myads::WorkspaceWidget::layoutChanged,
             this, &WorkspaceController::recordActiveTab, Qt::QueuedConnection);
     m_context = new WorkspaceContext(workspace, registry, changes, publicDb, this);
-    connect(m_context, &WorkspaceContext::switchingPersonChanged, this, &WorkspaceController::scheduleWorkspaceSave);
     connect(m_context, &WorkspaceContext::openDvdRequested, this, [this](qint64 id, bool expand) {
         navigateTo(QStringLiteral("work_detail/%1").arg(id), true,
                    ActressOpenMode::Automatic, ShelfFilterPolicy::ClearIfExcluded, expand);
@@ -132,9 +131,10 @@ WorkspaceController::WorkspaceController(QWidget *host, ThemeService &theme, con
             filter->refreshOptions(batch.has(TagsChanged), batch.has(ReferencesChanged));
     });
     connect(&changes, &DataChangeNotifier::pagesUpdated, graphManager, [graphManager](const DataChangeSet &batch) {
+        if (batch.has(WorkFavoritesChanged) || batch.has(ActressFavoritesChanged) || batch.has(ResourcesChanged))
+            graphManager->invalidatePresentation();
         if (batch.fullGraph()) {
-            if (graphManager->isInitialized()) graphManager->refresh();
-            else graphManager->initialize();
+            graphManager->scheduleFullRefresh();
         } else {
             for (qint64 workId : batch.workIds)
                 graphManager->scheduleRefreshWork(workId);
@@ -346,13 +346,27 @@ void WorkspaceController::referenceRedirected(ReferenceKind kind, qint64 sourceI
 
 void WorkspaceController::connectShelfPage(ShelfPage *shelf)
 {
+    connect(shelf, &ShelfPage::focusedWorkChanged, this, [this, shelf = QPointer(shelf)] {
+        if (!shelf) return;
+        const auto route = shelf->property("workspaceRoute").toString();
+        const auto *owner = m_workspace->findPaneByContentId(route);
+        if (!owner || owner->contentWidget(route) != shelf) return;
+        m_context->selectionChanged(shelf, SelectionChannel::Timeline);
+
+        const auto workId = shelf->focusedWorkId();
+        auto *pane = m_workspace->findPaneByContentId(actressSwitchRoute);
+        if (workId <= 0 || !pane) return;
+        auto *detail = static_cast<PersonDetailPage *>(pane->contentWidget(actressSwitchRoute));
+        const auto work = WorkRepository(m_publicDatabase).findDetailsById(workId);
+        if (!work) return;
+        const auto actressId = work->actresses.isEmpty() ? 0 : work->actresses.first().id;
+        if (detail->currentPersonId() == actressId) return;
+        if (actressId == 0) detail->clearPerson();
+        else if (!detail->showPerson(actressId, false)) return;
+        scheduleWorkspaceSave();
+        m_context->selectionChanged(detail);
+    }, Qt::QueuedConnection);
     connect(shelf, &ShelfPage::editRequested, this, &WorkspaceController::openWorkEditor);
-    connect(shelf, &ShelfPage::workDeleted, this, [this](qint64 workId) {
-        m_changes.publish(WorksChanged, workId);
-    });
-    connect(shelf, &ShelfPage::favoriteChanged, this, [this] {
-        m_changes.publish(WorkFavoritesChanged);
-    });
     connect(shelf, &ShelfPage::actressRequested, this, [this](qint64 personId) {
         openPerson(PersonKind::Actress, personId);
     });
@@ -552,8 +566,7 @@ void WorkspaceController::bindPages()
         const bool isActress = people->kind() == PersonKind::Actress;
         connect(people, &PersonPage::editRequested, this, &WorkspaceController::openPersonEditor);
         connect(people, &PersonPage::initialPeopleDownloadRequested, this, [this] {
-            if (downloadInitialPeople(m_publicDatabase, m_paths, m_host))
-                m_changes.publish(WorkspaceChanges(ActressesChanged) | ActorsChanged);
+            downloadInitialPeople(m_publicDatabase, m_paths, m_host);
         });
         if (isActress) {
             connect(people, &PersonPage::detailRequested, this, [this](PersonKind, qint64 id, const QString &name) {
@@ -568,14 +581,8 @@ void WorkspaceController::bindPages()
     connect(m_registry, &PageRegistry::personDetailPageCreated, this, [this](PersonDetailPage *detail) {
         connect(detail, &PersonDetailPage::editRequested, this, &WorkspaceController::openPersonEditor);
         connect(detail, &PersonDetailPage::workRequested, this, &WorkspaceController::showWorkInShelfWithFilterFallback);
-        connect(detail, &PersonDetailPage::favoriteChanged, this, [this] {
-            m_changes.publish(ActressFavoritesChanged);
-        });
     });
     connect(m_registry, &PageRegistry::personEditorPageCreated, this, [this](PersonEditorPage *editor) {
-        connect(editor, &PersonEditorPage::personSaved, this, [this](PersonKind kind, qint64) {
-            m_changes.publish(kind == PersonKind::Actress ? ActressesChanged : ActorsChanged);
-        });
         connect(editor, &PersonEditorPage::workLinkRequested, this, &WorkspaceController::showWorkInShelfWithFilterFallback);
         connect(editor, &PersonEditorPage::actressLinkRequested, this, [this](qint64 actressId) {
             openPerson(PersonKind::Actress, actressId);
@@ -595,7 +602,6 @@ void WorkspaceController::bindPages()
                                               personId, 0);
                     m_registry->rememberWorkspaceRedirect(actress ? QStringLiteral("modify_actress") : QStringLiteral("modify_actor"),
                                               personId, 0);
-                    m_changes.publish(actress ? ActressesChanged : ActorsChanged);
                     navigateTo(listRoute);
                     if (auto *pane = m_workspace->findPaneByContentId(editorRoute))
                         pane->removeContent(editorRoute);
@@ -616,8 +622,6 @@ void WorkspaceController::bindPages()
                     for (const auto &page : pages)
                         if (auto *workEditor = qobject_cast<AddWorkTabPage3 *>(page.data()))
                             workEditor->applyPersonRedirect(kind, sourceId, targetId);
-                    m_changes.publish(actress ? (WorkspaceChanges(ActressesChanged) | ActressFavoritesChanged | WorksChanged)
-                                                  : (WorkspaceChanges(ActorsChanged) | WorksChanged));
                     openPersonEditor(kind, targetId);
                     if (auto *pane = m_workspace->findPaneByContentId(sourceRoute))
                         pane->removeContent(sourceRoute);
@@ -631,7 +635,6 @@ void WorkspaceController::bindPages()
     connect(m_registry, &PageRegistry::addWorkTabPage3Created, this, [this](AddWorkTabPage3 *editor) {
         connect(editor, &AddWorkTabPage3::workSaved, this,
                 [this, editor](qint64 workId, bool created) {
-                    m_changes.publish(WorksChanged, workId);
                     if (!created) {
                         const auto route = editor->property("workspaceRoute").toString();
                         const auto title = QCoreApplication::translate("Darkeye", "编辑 · ") + editor->currentSerialNumber();
@@ -667,13 +670,6 @@ void WorkspaceController::bindPages()
             pane->setCurrentContentId(route);
             m_workspace->setActivePane(pane);
         });
-        connect(editor, &AddWorkTabPage3::referencesChanged, this,
-                [this] { m_changes.publish(ReferencesChanged); });
-        connect(editor, &AddWorkTabPage3::tagsChanged, this,
-                [this] { m_changes.publish(TagsChanged); });
-        connect(editor, &AddWorkTabPage3::peopleChanged, this, [this](PersonKind kind) {
-            m_changes.publish(kind == PersonKind::Actress ? ActressesChanged : ActorsChanged);
-        });
         connect(editor, &AddWorkTabPage3::actressesCreated, this, &WorkspaceController::enqueueActressSyncs);
         connect(editor, &AddWorkTabPage3::workLinkRequested, this, &WorkspaceController::showWorkInShelfWithFilterFallback);
         connect(editor, &AddWorkTabPage3::personEditRequested, this, &WorkspaceController::openPersonEditor);
@@ -683,20 +679,10 @@ void WorkspaceController::bindPages()
             openPerson(PersonKind::Actress, actressId);
         });
     });
-    connect(m_registry, &PageRegistry::tagManagementWidgetCreated, this, [this](TagManagementWidget *page) {
-        const auto refreshTags = [this] { m_changes.publish(TagsChanged); };
-        connect(page, &TagManagementWidget::tagsChanged, this, refreshTags);
-        connect(page, &TagManagementWidget::tagTypesChanged, this, refreshTags);
-    });
     connect(m_registry, &PageRegistry::makerManagementWidgetCreated, this, [this](MakerManagementWidget *page) {
-        const auto refreshReferences = [this] { m_changes.publish(ReferencesChanged); };
-        connect(page, &MakerManagementWidget::referencesChanged, this, refreshReferences);
-        connect(page, &MakerManagementWidget::prefixesChanged, this, refreshReferences);
         connect(page, &MakerManagementWidget::referenceRedirected, this, &WorkspaceController::referenceRedirected);
     });
     connect(m_registry, &PageRegistry::labelManagementWidgetCreated, this, [this](LabelManagementWidget *page) {
-        connect(page, &LabelManagementWidget::referencesChanged, this,
-                [this] { m_changes.publish(ReferencesChanged); });
         connect(page, &LabelManagementWidget::referenceRedirected, this, &WorkspaceController::referenceRedirected);
     });
     connect(m_registry, &PageRegistry::dataQualityWidgetCreated, this, [this](DataQualityWidget *page) {
@@ -715,10 +701,6 @@ void WorkspaceController::bindPages()
         });
         connect(page, &DataQualityWidget::maintenancePageRequested, this,
                 [this](const QString &route) { navigateTo(route); });
-    });
-    connect(m_registry, &PageRegistry::workBatchStateWidgetCreated, this, [this](WorkBatchStateWidget *page) {
-        connect(page, &WorkBatchStateWidget::worksChanged, this,
-                [this] { m_changes.publish(WorksChanged); });
     });
     connect(m_registry, &PageRegistry::forceDirectPageCreated, this, [this](ForceDirectPage *graph) {
         connect(graph, &ForceDirectPage::workEditRequested, this, &WorkspaceController::openWorkEditor,

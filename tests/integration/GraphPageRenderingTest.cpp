@@ -4,7 +4,7 @@
 #include "darkeye_ui/components/StateToggleButton.h"
 #include "darkeye_ui/components/TokenControls.h"
 #include "darkeye_ui/theme/ThemeService.h"
-#include "graph/GraphManager.h"
+#include "services/GraphManager.h"
 #include "graph_view/ForceViewRhiWidget.h"
 #include "graph_view/GraphViewWidget.h"
 #include "ui/pages/ForceDirectPage.h"
@@ -211,8 +211,12 @@ void GraphPageRenderingTest::clickingWorkHidesPreviewBeforeNavigation()
     QVERIFY(query.exec(QStringLiteral("INSERT INTO work VALUES (1, 'cover.png')")));
 
     darkeye::graph::GraphManager manager(database, {});
-    darkeye::graph_view::GraphViewWidget graph(manager);
-    graph.setImageDirectories({}, imageDirectory.path());
+    darkeye::graph_view::GraphViewWidget graph(manager.store());
+    connect(&manager, &darkeye::graph::GraphManager::graphChanged,
+            &graph, &darkeye::graph_view::GraphViewWidget::applyStoreChange);
+    graph.setPreviewProvider([&](const QString &id) {
+        return QImage(imageDirectory.filePath(manager.imagePathForNode(id, imageDirectory.path())));
+    });
     auto *preview = graph.findChild<QLabel *>(QString(), Qt::FindDirectChildrenOnly);
     QVERIFY(preview);
 
@@ -247,7 +251,9 @@ void GraphPageRenderingTest::hiddenManagerChangesPreserveLayout()
     darkeye::graph::GraphManager manager({}, {});
     QVERIFY(manager.upsertRuntimeNode(
         {QStringLiteral("w1"), QStringLiteral("Original"), QStringLiteral("work")}));
-    darkeye::graph_view::GraphViewWidget graph(manager);
+    darkeye::graph_view::GraphViewWidget graph(manager.store());
+    connect(&manager, &darkeye::graph::GraphManager::graphChanged,
+            &graph, &darkeye::graph_view::GraphViewWidget::applyStoreChange);
     graph.resize(480, 400);
     auto *view = graph.view();
     view->setSimulationBackendMode(QStringLiteral("cpu"));
@@ -302,7 +308,9 @@ void GraphPageRenderingTest::changingNodeColorsPreservesLayout()
     darkeye::graph::GraphManager manager({}, {});
     QVERIFY(manager.upsertRuntimeNode(
         {QStringLiteral("a1"), QStringLiteral("Actress"), QStringLiteral("actress")}));
-    darkeye::graph_view::GraphViewWidget graph(manager);
+    darkeye::graph_view::GraphViewWidget graph(manager.store());
+    connect(&manager, &darkeye::graph::GraphManager::graphChanged,
+            &graph, &darkeye::graph_view::GraphViewWidget::applyStoreChange);
     graph.resize(480, 400);
     graph.setEgoGraph(QStringLiteral("a1"), 1, true);
     auto *view = graph.view();
@@ -341,7 +349,9 @@ void GraphPageRenderingTest::changingNeighborDepthsPreservesLayout()
     QVERIFY(manager.upsertRuntimeEdge({firstHop, secondHop, QStringLiteral("cast")}));
     QVERIFY(manager.upsertRuntimeEdge({secondHop, thirdHop, QStringLiteral("cast")}));
 
-    darkeye::graph_view::GraphViewWidget graph(manager);
+    darkeye::graph_view::GraphViewWidget graph(manager.store());
+    connect(&manager, &darkeye::graph::GraphManager::graphChanged,
+            &graph, &darkeye::graph_view::GraphViewWidget::applyStoreChange);
     graph.resize(480, 400);
     graph.setEgoGraph(center, 1);
     auto *view = graph.view();
@@ -675,7 +685,9 @@ void GraphPageRenderingTest::rendersWhenRendererExistsBeforeWindowShow()
 void GraphPageRenderingTest::preparesLatestEgoGraphWhileHidden()
 {
     darkeye::graph::GraphManager manager({}, {});
-    darkeye::graph_view::GraphViewWidget graph(manager);
+    darkeye::graph_view::GraphViewWidget graph(manager.store());
+    connect(&manager, &darkeye::graph::GraphManager::graphChanged,
+            &graph, &darkeye::graph_view::GraphViewWidget::applyStoreChange);
     graph.resize(480, 400);
     graph.setEgoGraph(QStringLiteral("w1"), 3, true);
     QVERIFY(graph.isHidden());
@@ -698,7 +710,9 @@ void GraphPageRenderingTest::loadsFirstGraphSnapshotAfterAnInitiallyEmptyView()
 {
     darkeye::graph::GraphManager manager({}, {});
     QMainWindow window;
-    auto *graphWidget = new darkeye::graph_view::GraphViewWidget(manager, &window);
+    auto *graphWidget = new darkeye::graph_view::GraphViewWidget(manager.store(), &window);
+    connect(&manager, &darkeye::graph::GraphManager::graphChanged,
+            graphWidget, &darkeye::graph_view::GraphViewWidget::applyStoreChange);
     window.setCentralWidget(graphWidget);
     window.resize(900, 600);
     window.show();

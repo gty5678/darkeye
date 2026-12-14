@@ -2,7 +2,7 @@
 
 #include "darkeye_ui/theme/ThemeService.h"
 #include "darkeye_ui/components/StateToggleButton.h"
-#include "graph/GraphManager.h"
+#include "services/GraphManager.h"
 #include "graph_view/ForceViewRhiWidget.h"
 #include "graph_view/GraphViewWidget.h"
 #include "settings/Paths.h"
@@ -20,6 +20,9 @@
 #include <QMenu>
 #include <QColor>
 #include <QLabel>
+#include <QImageReader>
+#include <QDir>
+#include <QFileInfo>
 #include <QPalette>
 #include <QSettings>
 #include <QShowEvent>
@@ -42,10 +45,32 @@ ForceDirectPage::ForceDirectPage(ThemeService &themeService, graph::GraphManager
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
 
-    m_graphView = new graph_view::GraphViewWidget(m_graphManager, this);
+    m_graphView = new graph_view::GraphViewWidget(m_graphManager.store(), this);
+    connect(&m_graphManager, &graph::GraphManager::graphChanged,
+            m_graphView, &graph_view::GraphViewWidget::applyStoreChange);
+    connect(&m_graphManager, &graph::GraphManager::presentationChanged,
+            m_graphView, &graph_view::GraphViewWidget::invalidatePreview);
+    m_graphView->view()->setRelationStyle(m_graphManager.store().rules(), QStringLiteral("cast"));
+    m_graphView->setNodeColor(QStringLiteral("actress"), QColor(QStringLiteral("#ff99cc")));
+    m_graphView->setNodeColor(QStringLiteral("work"), QColor(QStringLiteral("#99ccff")));
+    const QDir base(QFileInfo(m_graphManager.publicDatabasePath()).absolutePath());
+    const QString portraits = paths ? paths->actressImageDirectory() : base.filePath(QStringLiteral("actressimages"));
+    const QString covers = paths ? paths->workCoverDirectory() : base.filePath(QStringLiteral("workcovers"));
+    m_graphView->setPreviewProvider([this, portraits, covers](const QString &id) {
+        const auto name = m_graphManager.imagePathForNode(id, covers);
+        if (name.isEmpty()) return QImage{};
+        const bool portrait = id.startsWith(u'a');
+        const auto path = QFileInfo(name).isAbsolute() ? name : QDir(portrait ? portraits : covers).filePath(name);
+        auto image = QImageReader(path).read();
+        if (image.isNull()) return image;
+        if (portrait) return image.scaled(180, 180, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+        const int width = qRound(image.height() * 0.7);
+        if (width > 0 && image.width() > width)
+            image = image.copy(image.width() - width, 0, width, image.height());
+        return image.scaled(140, 200, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+    });
     QSettings *settings = nullptr;
     if (paths != nullptr) {
-        m_graphView->setImageDirectories(paths->actressImageDirectory(), paths->workCoverDirectory());
         settings = new QSettings(paths->settingsFile(), QSettings::IniFormat, this);
         settings->beginGroup(QStringLiteral("Graph/Local"));
     }
@@ -59,11 +84,24 @@ ForceDirectPage::ForceDirectPage(ThemeService &themeService, graph::GraphManager
     m_loadingOverlay->setAlignment(Qt::AlignCenter);
     m_loadingOverlay->setAutoFillBackground(true);
     connect(m_graphView->view(), &ForceViewRhiWidget::firstFrameSubmitted,
-            m_loadingOverlay, [overlay = m_loadingOverlay] {
+            this, [this] {
                 // Submission precedes composition into the window. Keep the
                 // cover through the next display refresh to avoid a black gap.
-                QTimer::singleShot(32, overlay, &QWidget::hide);
+                QTimer::singleShot(32, this, [this] {
+                    if (!m_loadFailed) m_loadingOverlay->hide();
+                });
             });
+
+    connect(&m_graphManager, &graph::GraphManager::loadFailed, this, [this](const QString &error) {
+        if (!m_graphManager.isInitialized()) {
+            m_loadFailed = true;
+            m_loadingOverlay->setText(error);
+            m_loadingOverlay->show();
+        }
+    });
+    connect(&m_graphManager, &graph::GraphManager::initialized, this, [this] {
+        if (std::exchange(m_loadFailed, false)) m_loadingOverlay->hide();
+    });
 
     m_settingsButton = new StateToggleButton(QStringLiteral("settings"), QStringLiteral("x"),
                                               24, 32, &m_themeService, this);
@@ -337,7 +375,7 @@ void ForceDirectPage::refreshGraph()
 {
     m_needsRefresh = true;
     if (isInitialized() && isVisible() && m_graphView != nullptr) {
-        m_graphView->refreshGraph();
+        m_graphManager.scheduleFullRefresh();
         m_needsRefresh = false;
     }
 }
@@ -357,7 +395,7 @@ void ForceDirectPage::showFilteredWorks(QSet<qint64> workIds)
     QSet<QString> nodeIds;
     nodeIds.reserve(workIds.size());
     for (qint64 id : workIds) nodeIds.insert(QStringLiteral("w%1").arg(id));
-    m_graphView->showFilteredWorks(std::move(nodeIds));
+    m_graphView->showNeighborhood(std::move(nodeIds), QStringLiteral("work"), QStringLiteral("actress"));
 }
 
 void ForceDirectPage::showFilteredActresses(const QSet<qint64> &actressIds)
@@ -367,7 +405,7 @@ void ForceDirectPage::showFilteredActresses(const QSet<qint64> &actressIds)
     QSet<QString> nodeIds;
     nodeIds.reserve(actressIds.size());
     for (qint64 id : actressIds) nodeIds.insert(QStringLiteral("a%1").arg(id));
-    m_graphView->showFilteredActresses(std::move(nodeIds));
+    m_graphView->showNeighborhood(std::move(nodeIds), QStringLiteral("actress"), QStringLiteral("work"));
 }
 
 void ForceDirectPage::showEmptyGraph()

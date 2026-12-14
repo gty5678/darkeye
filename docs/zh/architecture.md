@@ -26,7 +26,8 @@ apps/desktop · Darkeye
   │     ├─→ dvd_scene ─→ render3d
   │     └─→ graph_view ─→ graph
   ├─→ libs/bridge
-  └─→ libs/services ─→ database ─→ domain, infra
+  └─→ libs/services ─┬─→ database ─→ domain, infra, graph
+                    └─→ graph
 ```
 
 `apps/desktop` 提供 `Application`、`MainWindow` 和平台窗口集成，构建为 Windows 的 `Darkeye.exe` 或 macOS 的 `Darkeye.app`。
@@ -113,24 +114,23 @@ SQLite 在同一物理数据库上仍只允许一个写者。若运行指标确�
 仅串行化写入的局部协调器；读取保持并发且使用线程私有连接。不得以全局 FIFO 队列串行化所有数据库
 任务，也不得把队列当作事务一致性的替代品。
 
-`ReferenceBatchService` 在同一连接和短事务内删除、创建或更新分类与片商前缀。提交失败时回滚，页面仅在成功后通知其他订阅者。
+`ReferenceBatchService` 在同一连接和短事务内删除、创建或更新分类与片商前缀。提交失败时回滚。仓储调用 `DatabaseChanges::record` 记录变更。多步写入用同一连接的 `Transaction` 包围，保存点成功时将变更交给外层事务，最外层提交成功才发送信号。单条自动提交语句在写入成功后记录。
 `DataQualityRepository` 使用前向查询扫描资料，页面检查本地图片并显示问题。`SummaryQueryWidget` 使用只读资源查询绑定语言参数，`PersonalRecordManagementWidget` 保留 Qt 表模型的手动提交机制。
 
 ## 关系图
 
-关系图由两层组成：
+- `libs/graph` 仅依赖 Qt Core，维护图存储、逻辑邻域、筛选和视图差量。定向边、成员边、中心节点和小集合展开阈值由调用者配置。
+- `libs/database` 中的 `GraphRepository` 将公共库的作品、人物、系列和笔记引用投影为图，提供私库收藏和节点图片查询。
+- `libs/services` 中的 `GraphManager` 合并请求，用线程池和独立连接在读事务中生成全量图或作品补丁。每个实例同时只运行一个任务。新全量请求使旧结果失效，运行期间新增的作品 ID 留到下一批。失败保留上次成功结果。
+- `libs/graph_view` 的 `GraphViewWidget` 读取图存储并维护视图会话。`ForceDirectPage` 提供关系样式、预览图片和刷新连接。物理模拟、四叉树和 QRhi 渲染留在视图层。渲染层使用 `msdfgen` 与 FreeType 生成文字图集，并由 Qt 的图形运行时部署所需 DLL。
 
-- `libs/graph`：读取数据、维护图存储、仓储和视图会话，负责全图、中心节点邻域和筛选条件。
-- `libs/graph_view`：力导向物理、四叉树、节点/边渲染、图片覆盖和 QRhi 小部件。
-
-`GraphViewWidget` 接收 `GraphManager` 与 `GraphViewSession` 的数据，可展示全图、中心节点邻域、
-收藏筛选或测试图。渲染层使用 `msdfgen` 与 FreeType 生成文字图集，并由 Qt 的图形运行时部署所需 DLL。
+`DataChangeNotifier` 按公库和私库文件识别同一库藏的写入，在所属线程合并事件。`changed` 通知页面，`pagesUpdated` 表示本轮同步订阅者已执行。图构建完成后由 `graphChanged` 发布，收藏和图片可以单独刷新显示。异步列表只在当前请求的结果就绪后通知选择变化。
 
 ## 工作区路由与生命周期 { #workspace-routing }
 
 `MainWindow` 使用 MyADS `WorkspaceWidget`。
 
-`WorkspaceContext` 跟踪关系图和时间轴各自的选择来源。DVD 聚焦只改变跟随切换的人物详情，独立详情页保留自己的选择。
+`PageRegistry` 创建页面时注册 `SelectionProvider`。`WorkspaceContext` 分别跟踪关系图和时间轴的来源，按需读取 `WorkspaceSelection`。单个实体、筛选集合、显式集合、无选择和返回动画期间保留上次选择有独立语义。DVD 聚焦只改变跟随切换的人物详情，独立详情页保留自己的选择。
 
 `WorkspaceController` 按内容 ID 缓存 `QPointer`，管理导航历史、系统预设、命名工作区和延迟保存。已有标签直接激活，新标签在活动窗格打开，活动窗格为侧栏时使用根窗格。
 路由形式示例：

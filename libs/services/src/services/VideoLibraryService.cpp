@@ -1,3 +1,4 @@
+#include "database/DataChangeSet.h"
 #include "services/VideoLibraryService.h"
 
 #include "utils/MediaUtils.h"
@@ -146,6 +147,7 @@ VideoLibraryScanResult VideoLibraryService::synchronizeVideoUrls(const QStringLi
         m_database.rollback();
         return result;
     }
+    if (result.updatedWorks > 0) DatabaseChanges::record(m_database, WorkMetadataChanged);
     result.succeeded = true;
     return result;
 }

@@ -32,7 +32,6 @@ signals:
 
 private:
     void startNextActressSync();
-    DataChangeNotifier &m_changes;
     QString m_settingsFile;
     CrawlerScheduler *m_crawlerScheduler;
     CrawlerPersistenceService *m_crawlerPersistence;

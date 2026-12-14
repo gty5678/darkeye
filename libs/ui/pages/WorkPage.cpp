@@ -167,9 +167,10 @@ void WorkPage::loadCardPage(quint64 request, int pageIndex, int pageSize)
     m_pageQuery = watcher;
     connect(watcher, &QFutureWatcher<PageResult>::finished, this,
             [this, watcher, request, pageSize] {
-        if (m_pageQuery == watcher) m_pageQuery = nullptr;
         watcher->deleteLater();
-        if (!m_lazyArea->isCurrentRequest(request)) return;
+        if (m_pageQuery != watcher) return;
+        m_pageQuery = nullptr;
+        if (watcher->isCanceled() || !m_lazyArea->isCurrentRequest(request)) return;
 
         PageResult result = watcher->result();
         if (!result.error.isEmpty()) {

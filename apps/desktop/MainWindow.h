@@ -6,7 +6,7 @@
 #include "darkeye_ui/theme/ThemeService.h"
 #include "domain/Person.h"
 #include "settings/Settings.h"
-#include "graph/GraphManager.h"
+#include "services/GraphManager.h"
 
 #include <QElapsedTimer>
 #include <QFlags>

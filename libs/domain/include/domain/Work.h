@@ -39,6 +39,8 @@ struct Work final
     QString dugaId;
     QString mgsId;
 
+    bool operator==(const Work &) const = default;
+
     [[nodiscard]] QString titleForLocale(const QString &locale) const;
     [[nodiscard]] QString storyForLocale(const QString &locale) const;
 };

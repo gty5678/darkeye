@@ -1,5 +1,8 @@
 #pragma once
 
+#include "WorkspaceSelection.h"
+
+#include <QHash>
 #include <QObject>
 #include <QPointer>
 #include <QSqlDatabase>
@@ -11,7 +14,6 @@ class ActressWorkTimeline;
 class DataChangeNotifier;
 class ForceDirectPage;
 class PageRegistry;
-class ShelfPage;
 
 // Only follow sources that can drive the panel. Independent detail tabs
 // keep their own selection when the DVD focus moves.
@@ -22,14 +24,16 @@ public:
     WorkspaceContext(myads::WorkspaceWidget *workspace, PageRegistry *registry,
                      DataChangeNotifier &changes, QSqlDatabase publicDb, QObject *parent);
     void detach(QWidget *page);
-    void selectionChanged(QWidget *source);
+    void registerSource(QWidget *page, const SelectionProvider &provider);
+    void selectionChanged(QWidget *source, SelectionChannel channel = SelectionChannel::Both);
 
 signals:
-    void switchingPersonChanged();
     void openDvdRequested(qint64 workId, bool expand);
 
 private:
-    void followShelf(ShelfPage *shelf);
+    QHash<QWidget *, SelectionProvider> m_sources;
+    bool m_graphUsesActors = false;
+    bool m_timelineUsesPerson = false;
     void updateLocalGraphFocus();
     void updateLocalGraph();
     void updateTimelineFocus();

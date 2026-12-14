@@ -117,6 +117,8 @@ bool insertCoverSources(QSqlDatabase database, qint64 workId, const QStringList 
                 *errorMessage = query.lastError().text();
             return false;
         }
+        if (query.numRowsAffected() > 0)
+            darkeye::DatabaseChanges::record(database, darkeye::WorkMetadataChanged);
     }
     if (priorityUrl.isEmpty() || !urls.contains(priorityUrl))
         return true;
@@ -130,8 +132,11 @@ bool insertCoverSources(QSqlDatabase database, qint64 workId, const QStringList 
     query.addBindValue(workId);
     query.addBindValue(priorityUrl);
     query.addBindValue(workId);
-    if (query.exec())
+    if (query.exec()) {
+        if (query.numRowsAffected() > 0)
+            darkeye::DatabaseChanges::record(database, darkeye::WorkMetadataChanged);
         return true;
+    }
     if (errorMessage)
         *errorMessage = query.lastError().text();
     return false;
@@ -834,7 +839,9 @@ std::optional<qint64> WorkRepository::insertSerial(const QString &serialNumber,
         }
         return std::nullopt;
     }
-    return query.lastInsertId().toLongLong();
+    const auto id = query.lastInsertId().toLongLong();
+    DatabaseChanges::record(m_database, WorksChanged, id);
+    return id;
 }
 
 std::optional<qint64> WorkRepository::insertComplete(const Work &work,
@@ -938,25 +945,29 @@ std::optional<qint64> WorkRepository::insertComplete(const Work &work,
         return std::nullopt;
     if (!transaction.commit(errorMessage))
         return std::nullopt;
+    DatabaseChanges::record(m_database, WorksChanged, workId);
     return workId;
 }
 
 bool WorkRepository::setDeleted(qint64 workId, bool deleted, QString *errorMessage)
 {
     QSqlQuery query(m_database);
-    query.prepare(QStringLiteral("UPDATE work SET is_deleted=? WHERE work_id=?"));
+    query.prepare(QStringLiteral("UPDATE work SET is_deleted=? WHERE work_id=? AND IFNULL(is_deleted,0)<>?"));
     query.addBindValue(deleted ? 1 : 0);
     query.addBindValue(workId);
-    if (!querySql::execute(query, errorMessage))
-        return false;
-    if (query.numRowsAffected() != 1)
-    {
-        if (errorMessage != nullptr)
-        {
+    query.addBindValue(deleted ? 1 : 0);
+    if (!querySql::execute(query, errorMessage)) return false;
+    if (query.numRowsAffected() == 0) {
+        QSqlQuery exists(m_database);
+        exists.prepare(QStringLiteral("SELECT is_deleted FROM work WHERE work_id=?"));
+        exists.addBindValue(workId);
+        if (exists.exec() && exists.next() && exists.value(0).toBool() == deleted) return true;
+        if (errorMessage) {
             *errorMessage = QStringLiteral("作品不存在：%1").arg(workId);
         }
         return false;
     }
+    DatabaseChanges::record(m_database, WorksChanged, workId);
     return true;
 }
 
@@ -1017,8 +1028,6 @@ bool WorkRepository::setDeletedMany(const QList<qint64> &workIds, bool deleted,
     Transaction transaction(m_database);
     if (!transaction.isActive(errorMessage))
         return false;
-    QSqlQuery query(m_database);
-    query.prepare(QStringLiteral("UPDATE work SET is_deleted=? WHERE work_id=?"));
     for (const qint64 id : uniqueIds)
     {
         if (id <= 0)
@@ -1027,16 +1036,7 @@ bool WorkRepository::setDeletedMany(const QList<qint64> &workIds, bool deleted,
                 *errorMessage = QStringLiteral("作品 ID 无效：%1").arg(id);
             return false;
         }
-        query.bindValue(0, deleted ? 1 : 0);
-        query.bindValue(1, id);
-        if (!query.exec() || query.numRowsAffected() != 1)
-        {
-            if (errorMessage != nullptr)
-                *errorMessage = query.lastError().text().isEmpty()
-                                    ? QStringLiteral("作品不存在：%1").arg(id)
-                                    : query.lastError().text();
-            return false;
-        }
+        if (!setDeleted(id, deleted, errorMessage)) return false;
     }
     return transaction.commit(errorMessage);
 }
@@ -1154,6 +1154,7 @@ bool WorkRepository::permanentlyRemoveDeletedMany(const QList<qint64> &workIds,
             return false;
         }
     }
+    for (auto id : uniqueIds) DatabaseChanges::record(m_database, WorksChanged, id);
     if (!transaction.commit(errorMessage))
         return false;
     if (removedImageUrls != nullptr)
@@ -1174,8 +1175,10 @@ bool WorkRepository::updateCrawledCover(qint64 workId, const QString &serial,
     query.addBindValue(serial.trimmed());
     if (!querySql::execute(query, errorMessage))
         return false;
-    if (query.numRowsAffected() == 1)
+    if (query.numRowsAffected() == 1) {
+        DatabaseChanges::record(m_database, ResourcesChanged, workId);
         return true;
+    }
     if (errorMessage)
         *errorMessage = QStringLiteral("下载封面期间作品已变更");
     return false;
@@ -1193,8 +1196,10 @@ bool WorkRepository::updateCustomCover(const Work &expected, const QString &path
     query.addBindValue(expected.image2Url.isNull() ? QStringLiteral("") : expected.image2Url);
     if (!querySql::execute(query, errorMessage))
         return false;
-    if (query.numRowsAffected() == 1)
+    if (query.numRowsAffected() == 1) {
+        DatabaseChanges::record(m_database, ResourcesChanged, expected.id);
         return true;
+    }
     if (errorMessage != nullptr)
         *errorMessage = QStringLiteral("作品或封面已变更，请重新打开封面编辑器");
     return false;
@@ -1306,6 +1311,7 @@ bool WorkRepository::updateFanartImage(qint64 workId, const QString &expectedSer
                 : QCoreApplication::translate("Darkeye", "剧照已变更，请重新打开作品。");
         return false;
     }
+    DatabaseChanges::record(m_database, ResourcesChanged, workId);
     return true;
 }
 
@@ -1412,6 +1418,7 @@ bool WorkRepository::updateWorkFields(const Work &work, QString *errorMessage)
         }
         return false;
     }
+    DatabaseChanges::record(m_database, WorksChanged, work.id);
     return true;
 }
 

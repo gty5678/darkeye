@@ -453,6 +453,7 @@ bool CrawlerPersistenceService::persistDatabase(const QString &serialNumber,
         return false;
 
     Work value;
+    QStringList previousCovers;
     QList<qint64> actressIds;
     QList<qint64> actorIds;
     QList<qint64> tagIds;
@@ -462,10 +463,15 @@ bool CrawlerPersistenceService::persistDatabase(const QString &serialNumber,
         if (!details.has_value())
             return false;
         value = details->work;
+        previousCovers = details->coverSourceUrls;
         for (const WorkPersonReference &person : details->actresses) actressIds.append(person.id);
         for (const WorkPersonReference &person : details->actors) actorIds.append(person.id);
         for (const TagOption &tag : details->tags) tagIds.append(tag.id);
     }
+    const Work previous = value;
+    const auto previousActresses = actressIds;
+    const auto previousActors = actorIds;
+    const auto previousTags = tagIds;
     value.serialNumber = serialNumber;
     if (wants(selectedFields, QStringLiteral("hidden_info")))
     {
@@ -544,7 +550,13 @@ bool CrawlerPersistenceService::persistDatabase(const QString &serialNumber,
     if (existingId.has_value())
     {
         const bool fanartChanged = value.fanartJson != oldFanart;
-        if (!works.updateComplete(value, actressIds, actorIds, tagIds, &errorMessage, {}, {},
+        const bool coversChanged = std::any_of(coverSourceUrls.cbegin(), coverSourceUrls.cend(),
+            [&](const QString &url) { return !previousCovers.contains(url); })
+            || (!priorityCoverUrl.isEmpty() && coverSourceUrls.contains(priorityCoverUrl)
+                && previousCovers.value(0) != priorityCoverUrl);
+        const bool unchanged = !value.deleted && previous == value && previousActresses == actressIds
+            && previousActors == actorIds && previousTags == tagIds && !coversChanged;
+        if (!unchanged && !works.updateComplete(value, actressIds, actorIds, tagIds, &errorMessage, {}, {},
                                   std::nullopt, fanartChanged ? &oldFanart : nullptr, !fanartChanged,
                                   nullptr, coverSourceUrls, priorityCoverUrl))
             return false;

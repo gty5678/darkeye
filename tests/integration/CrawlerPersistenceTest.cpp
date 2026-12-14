@@ -4,6 +4,7 @@
 #include "database/SqliteConnection.h"
 #include "database/repositories/WorkRepository.h"
 #include "services/CrawlerPersistenceService.h"
+#include "database/DataChangeSet.h"
 
 #include <QBuffer>
 #include <QImage>
@@ -139,6 +140,7 @@ void CrawlerPersistenceTest::verifyFullPayload()
 void CrawlerPersistenceTest::repeatsSamePayloadTenTimes()
 {
     QSignalSpy actressesCreated(persistence.get(), &CrawlerPersistenceService::actressesCreated);
+    QSignalSpy changes(&darkeye::DatabaseChanges::instance(), &darkeye::DatabaseChanges::committed);
     QSignalSpy persisted(persistence.get(), &CrawlerPersistenceService::workPersisted);
     for (int attempt = 0; attempt < 10; ++attempt)
     {
@@ -146,6 +148,7 @@ void CrawlerPersistenceTest::repeatsSamePayloadTenTimes()
         QCOMPARE(persisted.size(), attempt + 1);
         QCOMPARE(persisted.last().first(), persisted.first().first());
     }
+    QCOMPARE(changes.size(), 1);
     QCOMPARE(actressesCreated.size(), 1);
     verifyFullPayload();
     QCOMPARE(scalar(QStringLiteral("SELECT COUNT(*) FROM tag WHERE tag_name='Test Tag'")).toInt(), 1);

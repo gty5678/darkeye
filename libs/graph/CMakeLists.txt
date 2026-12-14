@@ -10,5 +10,5 @@ add_library(darkeye::graph ALIAS darkeye_graph)
 target_include_directories(darkeye_graph PUBLIC
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>"
 )
-target_link_libraries(darkeye_graph PUBLIC Qt6::Core Qt6::Sql)
+target_link_libraries(darkeye_graph PUBLIC Qt6::Core)
 darkeye_apply_compiler_options(darkeye_graph)

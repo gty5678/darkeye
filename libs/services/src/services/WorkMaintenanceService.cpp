@@ -156,6 +156,7 @@ MakerAssignmentResult WorkMaintenanceService::assignMakersFromPrefixes() const
             result.errorMessage = update.lastError().text();
             return result;
         }
+        DatabaseChanges::record(m_database, WorkMetadataChanged);
         ++result.updated;
     }
     if (!transaction.commit())
@@ -243,6 +244,7 @@ CoverNormalizationResult WorkMaintenanceService::normalizeCoverFileNames() const
                 rollbackMoves(moves);
                 return result;
             }
+            DatabaseChanges::record(m_database, ResourcesChanged, record.id);
             ++result.databaseOnly;
             continue;
         }
@@ -266,6 +268,7 @@ CoverNormalizationResult WorkMaintenanceService::normalizeCoverFileNames() const
                 result.errorMessage += QStringLiteral("；文件回滚失败");
             return result;
         }
+        DatabaseChanges::record(m_database, ResourcesChanged, record.id);
         ++result.renamed;
     }
     if (!transaction.commit())

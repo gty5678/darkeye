@@ -1,3 +1,5 @@
+#include "database/DataChangeSet.h"
+#include <QSignalSpy>
 #include "QtTestEntry.h"
 
 #include "ui/pages/NfoImport.h"
@@ -396,7 +398,9 @@ void NfoImportTest::preflightAndImportModes()
     QVERIFY(preview.at(1).message.contains(duplicate));
     for (const auto &entry : preview)
         QVERIFY(!entry.actionable);
+    QSignalSpy committed(&DatabaseChanges::instance(), &DatabaseChanges::committed);
     QVERIFY(!nfo::applyEntry(database, preview.at(0), false, ImportMode::Preview, paths, &error));
+    QCOMPARE(committed.size(), 0);
     QVERIFY(!people.findByName(PersonKind::Actress, "New cast"));
     QVERIFY(!ReferenceRepository(database).findByName(ReferenceKind::Maker, "New studio"));
     QVERIFY(!works.findIdBySerial("BATCH-2"));
@@ -408,6 +412,8 @@ void NfoImportTest::preflightAndImportModes()
     QVERIFY(!add.at(0).actionable);
     QVERIFY(add.at(1).actionable);
     QVERIFY2(nfo::applyEntry(database, add.at(1), false, ImportMode::AddOnly, paths, &error), qPrintable(error));
+    QCOMPARE(committed.size(), 1);
+    QVERIFY(committed.first().at(1).value<DataChangeSet>().has(WorksChanged));
 
     const auto fill = nfo::preflight(database, {existing}, false, ImportMode::FillMissing, &error);
     QVERIFY2(error.isEmpty(), qPrintable(error));

@@ -1,10 +1,40 @@
 #include "database/Transaction.h"
 
 #include <QSqlError>
+#include <QFileInfo>
 #include <QSqlQuery>
 #include <QUuid>
+#include <utility>
 
 namespace darkeye {
+
+// Connections are thread-affine. Only the outer commit may expose nested writes.
+static thread_local QHash<QString, Transaction *> activeTransactions;
+
+DatabaseChanges &DatabaseChanges::instance()
+{
+    static DatabaseChanges source;
+    return source;
+}
+
+QString DatabaseChanges::identity(const QSqlDatabase &db)
+{
+    if (!db.isValid()) return {};
+    const auto path = db.databaseName();
+    if (path.isEmpty() || path == QStringLiteral(":memory:")) return db.connectionName();
+    return QFileInfo(path).absoluteFilePath();
+}
+
+void DatabaseChanges::record(const QSqlDatabase &db, WorkspaceChanges flags, qint64 workId)
+{
+    if (auto *transaction = activeTransactions.value(db.connectionName())) {
+        transaction->m_changes.add(flags, workId);
+        return;
+    }
+    DataChangeSet changes;
+    changes.add(flags, workId);
+    emit instance().committed(identity(db), changes);
+}
 
 Transaction::Transaction(QSqlDatabase database, Mode mode)
     : m_database(std::move(database)), m_mode(mode)
@@ -22,6 +52,10 @@ Transaction::Transaction(QSqlDatabase database, Mode mode)
         m_savepoint = QStringLiteral("darkeye_") + QUuid::createUuid().toString(QUuid::Id128);
         m_active = execute(QStringLiteral("SAVEPOINT ") + m_savepoint);
         break;
+    }
+    if (m_active) {
+        auto &current = activeTransactions[m_database.connectionName()];
+        m_outer = std::exchange(current, this);
     }
 }
 
@@ -71,6 +105,14 @@ bool Transaction::commit(QString *errorMessage)
         return false;
     }
     m_active = false;
+    if (m_outer) {
+        activeTransactions[m_database.connectionName()] = m_outer;
+        m_outer->m_changes.merge(m_changes);
+    } else {
+        activeTransactions.remove(m_database.connectionName());
+        if (m_changes.flags)
+            emit DatabaseChanges::instance().committed(DatabaseChanges::identity(m_database), m_changes);
+    }
     return true;
 }
 
@@ -83,6 +125,8 @@ void Transaction::rollback()
         } else {
             m_database.rollback();
         }
+        if (m_outer) activeTransactions[m_database.connectionName()] = m_outer;
+        else activeTransactions.remove(m_database.connectionName());
         m_active = false;
     }
 }

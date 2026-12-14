@@ -1,5 +1,5 @@
 #include "graph/GraphStore.h"
-#include "graph/SeriesRelations.h"
+#include "graph/LogicalNeighbors.h"
 
 #include <algorithm>
 
@@ -80,7 +80,7 @@ bool GraphStore::upsertEdge(GraphEdge edge)
     auto &relations = m_edges[edgeKey(*source, *target)];
     for (const EdgeRecord &record : relations) {
         if (record.type == edge.type
-            && (!GraphEdge::isDirected(edge.type) || record.source == *source)) {
+            && (!m_rules.isDirected(edge.type) || record.source == *source)) {
             return false;
         }
     }
@@ -117,7 +117,7 @@ bool GraphStore::removeEdge(const GraphEdge &edge)
     auto pair = m_edges.find(edgeKey(*source, *target));
     if (pair == m_edges.end() || !pair->removeIf([&](const EdgeRecord &record) {
             return record.type == edge.type
-                && (!GraphEdge::isDirected(edge.type) || record.source == *source);
+                && (!m_rules.isDirected(edge.type) || record.source == *source);
         })) {
         return false;
     }
@@ -185,14 +185,14 @@ int GraphStore::neighborCount(int nodeIndex) const
     return nodeAt(nodeIndex) ? m_adjacency[nodeIndex].size() : 0;
 }
 
-QVector<int> GraphStore::logicalNeighbors(int nodeIndex, QSet<int> &expandedSeries) const
+QVector<int> GraphStore::logicalNeighbors(int nodeIndex, QSet<int> &expandedHubs) const
 {
     if (!nodeAt(nodeIndex)) return {};
     QVector<int> result;
     visitLogicalNeighbors(nodeIndex,
         [this](int index) -> const QSet<int> & { return m_adjacency[index]; },
-        [this](int index) { return isSeriesCenter(m_nodes[index].node.id); },
-        expandedSeries, [&result](int index) { result.append(index); });
+        [this](int index) { return m_rules.isHub(m_nodes[index].node.id); },
+        expandedHubs, [&result](int index) { result.append(index); });
     return result;
 }
 

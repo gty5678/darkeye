@@ -75,6 +75,9 @@
         "${workspaceFolder}/data"
       ],
       "preLaunchTask": "Darkeye: build macOS Debug",
+      "preRunCommands": [
+        "command script import \"${workspaceFolder}/.vscode/darkeye_lldb.py\""
+      ],
       "stopOnEntry": false
     },
     {
@@ -94,6 +97,9 @@
         "${workspaceFolder}/data"
       ],
       "preLaunchTask": "Darkeye: build macOS Release",
+      "preRunCommands": [
+        "command script import \"${workspaceFolder}/.vscode/darkeye_lldb.py\""
+      ],
       "stopOnEntry": false
     },
     {

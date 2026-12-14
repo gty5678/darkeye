@@ -69,6 +69,8 @@ ActressSyncService::ActressSyncService(QSqlDatabase database, QUrl endpoint,
                     result.errorMessage = image.lastError().text();
                 if (image.numRowsAffected() != 1)
                     QFile::remove(destination);
+                else
+                    DatabaseChanges::record(m_database, ActressesChanged);
             }
             else
             {
@@ -272,6 +274,7 @@ bool ActressSyncService::persist(qint64 actressId, const QJsonObject &data, QStr
         }
         previousId = insert.lastInsertId().toLongLong();
     }
+    DatabaseChanges::record(m_database, ActressesChanged);
     if (!transaction.commit())
     {
         if (errorMessage != nullptr)

@@ -34,7 +34,7 @@
 #include "darkeye_ui/components/DesignLabel.h"
 #include "darkeye_ui/layouts/FlowLayout.h"
 #include "services/CrawlerPersistenceService.h"
-#include "graph/GraphManager.h"
+#include "services/GraphManager.h"
 
 #include <QActionGroup>
 #include <QCoreApplication>
@@ -60,11 +60,40 @@ void watchShelf(DataChangeNotifier &changes, ShelfPage *shelf)
     watch(changes, shelf, [](ShelfPage *page, const DataChangeSet &batch) {
         if (batch.workData())
             page->refreshFromWorkspace(batch.has(TagsChanged), batch.has(ReferencesChanged));
-        else if (batch.has(WorkFavoritesChanged))
+        else if (batch.has(WorkFavoritesChanged) || batch.has(PersonalRecordsChanged))
             page->refreshCurrentFavorite();
     });
 }
 } // namespace
+
+using Kind = WorkspaceSelection::Kind;
+using Scope = WorkspaceSelection::Scope;
+
+void PageRegistry::registerShelf(ShelfPage *shelf, bool primary)
+{
+    watchShelf(m_changes, shelf);
+    SelectionProvider provider;
+    provider.graph = [shelf] {
+        if (shelf->isReturningToShelf()) return WorkspaceSelection{.scope = Scope::Hold};
+        const auto id = shelf->graphWorkId();
+        return id > 0 ? WorkspaceSelection::single(Kind::Work, id)
+                      : WorkspaceSelection::nodes(Kind::Work, shelf->filteredWorkIds());
+    };
+    provider.timeline = [shelf] {
+        const auto id = shelf->focusedWorkId();
+        return id > 0 ? WorkspaceSelection::single(Kind::Work, id)
+                      : WorkspaceSelection::filtered(shelf->filteredWorks());
+    };
+    if (primary) provider.prepareOnRestore = [shelf] { shelf->initialize(); };
+    emit sourceCreated(shelf, provider);
+    connect(shelf, &ShelfPage::filteredWorksChanged, this, [this, shelf] {
+        emit selectionChanged(shelf, SelectionChannel::Timeline);
+    });
+    connect(shelf, &ShelfPage::graphContextChanged, this, [this, shelf = QPointer(shelf)] {
+        if (shelf) emit selectionChanged(shelf, SelectionChannel::Graph);
+    }, Qt::QueuedConnection);
+    emit shelfPageCreated(shelf);
+}
 
 PageRegistry::PageRegistry(ThemeService &theme, const settings::Paths &paths, QSqlDatabase publicDb,
                            QSqlDatabase privateDb, WorkFilter *filter, graph::GraphManager *graphManager,
@@ -84,6 +113,12 @@ PageRegistry::PageRegistry(ThemeService &theme, const settings::Paths &paths, QS
         watch(m_changes, people, [](PersonPage *page, const DataChangeSet &batch) {
             if (batch.people() || (page->kind() == PersonKind::Actress && batch.has(ActressFavoritesChanged)))
                 page->refresh();
+        });
+        emit sourceCreated(people, {[people, isActress] {
+            return WorkspaceSelection::nodes(isActress ? Kind::Actress : Kind::Actor, people->filteredPersonIds());
+        }, {}, {}});
+        connect(people, &PersonPage::filteredPeopleChanged, this, [this, people] {
+            emit selectionChanged(people, SelectionChannel::Graph);
         });
         emit personPageCreated(people);
         return people;
@@ -122,7 +157,7 @@ PageRegistry::PageRegistry(ThemeService &theme, const settings::Paths &paths, QS
         watch(m_changes, editor, [](AddWorkTabPage3 *page, const DataChangeSet &batch) {
             if (batch.people() || batch.has(TagsChanged)) page->refreshAssociations();
             if (batch.has(ReferencesChanged)) page->refreshReferences(true);
-            if (batch.has(WorksChanged)) {
+            if (batch.workContent()) {
                 page->refreshCompletions();
                 page->refreshWorkState();
             }
@@ -146,7 +181,7 @@ PageRegistry::PageRegistry(ThemeService &theme, const settings::Paths &paths, QS
                                               recycleBin ? m_paths.workCoverDirectory() : QString(),
                                               recycleBin ? m_paths.fanartDirectory() : QString(), parent);
         watch(m_changes, page, [](WorkBatchStateWidget *page, const DataChangeSet &batch) {
-            if (batch.has(WorksChanged)) page->refresh();
+            if (batch.workContent()) page->refresh();
         });
         emit workBatchStateWidgetCreated(page);
         return page;
@@ -159,7 +194,7 @@ PageRegistry::PageRegistry(ThemeService &theme, const settings::Paths &paths, QS
     [this](const QString &, QWidget *parent) -> QWidget * {
         auto *home = new HomePage(m_publicDatabase, m_paths.workCoverDirectory(), m_themeService, parent);
         watch(m_changes, home, [](HomePage *page, const DataChangeSet &batch) {
-            if (batch.has(WorksChanged)) page->refreshCovers();
+            if (batch.workContent()) page->refreshCovers();
         });
         connect(home, &HomePage::detailRequested, this, &PageRegistry::showWorkInShelfWithFilterFallback);
         connect(home, &HomePage::editRequested, this, &PageRegistry::openWorkEditor);
@@ -170,8 +205,20 @@ PageRegistry::PageRegistry(ThemeService &theme, const settings::Paths &paths, QS
         auto *works = new WorkPage(m_publicDatabase, m_themeService,
                                    m_paths.workCoverDirectory(), m_privateDatabase, parent, m_workFilter);
         watch(m_changes, works, [](WorkPage *page, const DataChangeSet &batch) {
-            if (batch.workData() || batch.has(WorkFavoritesChanged))
+            if (batch.workData() || batch.has(WorkFavoritesChanged) || batch.has(PersonalRecordsChanged))
                 page->refreshFromWorkspace(batch.has(TagsChanged), batch.has(ReferencesChanged));
+        });
+        emit sourceCreated(works, {
+            [works] {
+                return works->hasAppliedFilter() ? WorkspaceSelection::nodes(Kind::Work, works->filteredWorkIds())
+                                                 : WorkspaceSelection{};
+            },
+            [works] {
+                return works->hasAppliedFilter() ? WorkspaceSelection::filtered(works->filteredWorks())
+                                                 : WorkspaceSelection{};
+            }, {}});
+        connect(works, &WorkPage::filteredWorksChanged, this, [this, works] {
+            emit selectionChanged(works, SelectionChannel::Both);
         });
         emit workPageCreated(works);
         return works;
@@ -181,8 +228,7 @@ PageRegistry::PageRegistry(ThemeService &theme, const settings::Paths &paths, QS
         auto *shelf = new ShelfPage(m_publicDatabase, m_privateDatabase, m_themeService,
                                     m_paths.workCoverDirectory(),
                                     m_paths.fanartDirectory(), parent, m_workFilter);
-        watchShelf(m_changes, shelf);
-        emit shelfPageCreated(shelf);
+        registerShelf(shelf, true);
         return shelf;
     });
     add(QStringLiteral("actress"), QCoreApplication::translate("Darkeye", "女演员"),
@@ -206,7 +252,12 @@ PageRegistry::PageRegistry(ThemeService &theme, const settings::Paths &paths, QS
         });
         connect(page, &ActressBirthplacePage::actressDetailRequested, this,
                 [this](qint64 actressId) { openPerson(PersonKind::Actress, actressId); });
-        emit actressBirthplacePageCreated(page);
+        emit sourceCreated(page, {[page] {
+            return WorkspaceSelection::nodes(Kind::Actress, page->selectedActressIds(), Scope::ExplicitSet);
+        }, {}, {}});
+        connect(page, &ActressBirthplacePage::selectedActressIdsChanged, this, [this, page] {
+            emit selectionChanged(page, SelectionChannel::Graph);
+        });
         return page;
     });
     add(QStringLiteral("av"), QCoreApplication::translate("Darkeye", "暗黑界知识库"),
@@ -230,7 +281,7 @@ PageRegistry::PageRegistry(ThemeService &theme, const settings::Paths &paths, QS
             m_publicDatabase, m_privateDatabase, m_themeService,
             m_paths.actressImageDirectory(), parent);
         watch(m_changes, detail, [](PersonDetailPage *page, const DataChangeSet &batch) {
-            if ((batch.has(ActressesChanged) || batch.has(WorksChanged) || batch.has(TagsChanged) || batch.has(ReferencesChanged))
+            if ((batch.has(ActressesChanged) || batch.workContent() || batch.has(TagsChanged) || batch.has(ReferencesChanged))
                 && page->currentPersonId() > 0) {
                 if (!page->showPerson(page->currentPersonId(), false)) page->clearPerson();
             } else if (batch.has(ActressFavoritesChanged)) {
@@ -248,7 +299,7 @@ PageRegistry::PageRegistry(ThemeService &theme, const settings::Paths &paths, QS
     [this](const QString &, QWidget *parent) -> QWidget * {
         auto *page = new LibraryOverviewPage(m_publicDatabase, m_privateDatabase, m_themeService, parent);
         watch(m_changes, page, [](LibraryOverviewPage *page, const DataChangeSet &batch) {
-            if (batch.has(WorksChanged) || batch.people() || batch.has(TagsChanged)
+            if (batch.workContent() || batch.people() || batch.has(TagsChanged)
                 || batch.has(WorkFavoritesChanged) || batch.has(ActressFavoritesChanged))
                 page->refresh();
         });
@@ -259,7 +310,7 @@ PageRegistry::PageRegistry(ThemeService &theme, const settings::Paths &paths, QS
         auto *page = new TopActressesPage(m_publicDatabase, m_privateDatabase, m_themeService,
                                           m_paths.actressImageDirectory(), parent);
         watch(m_changes, page, [](TopActressesPage *page, const DataChangeSet &batch) {
-            if (batch.has(WorksChanged) || batch.has(ActressesChanged) || batch.has(PersonalRecordsChanged))
+            if (batch.workContent() || batch.has(ActressesChanged) || batch.has(PersonalRecordsChanged))
                 page->refresh();
         });
         connect(page, &TopActressesPage::actressDetailRequested, this,
@@ -333,8 +384,6 @@ PageRegistry::PageRegistry(ThemeService &theme, const settings::Paths &paths, QS
     add(QStringLiteral("manage_records"), QCoreApplication::translate("Darkeye", "个人记录"),
     [this](const QString &, QWidget *parent) -> QWidget * {
         auto *page = new PersonalRecordManagementWidget(m_privateDatabase, m_themeService, parent);
-        connect(page, &PersonalRecordManagementWidget::recordsChanged, this,
-                [this] { m_changes.publish(PersonalRecordsChanged); });
         return page;
     });
     add(QStringLiteral("manage_deleted"), QCoreApplication::translate("Darkeye", "批量移入回收站"),
@@ -435,6 +484,10 @@ QWidget *PageRegistry::create(const QString &routeName, qint64 switchActressId)
             delete detail;
             return nullptr;
         }
+        const auto selection = [detail] {
+            return WorkspaceSelection::single(Kind::Actress, detail->currentPersonId());
+        };
+        emit sourceCreated(detail, {selection, selection, {}});
         widget = detail;
         if (!switching && !detail->currentPersonName().isEmpty()) title = detail->currentPersonName();
     } else if ((base == QStringLiteral("modify_actress") || base == QStringLiteral("modify_actor")) && id > 0) {
@@ -448,6 +501,10 @@ QWidget *PageRegistry::create(const QString &routeName, qint64 switchActressId)
         if (people.isEmpty()) return nullptr;
         auto *editor = static_cast<PersonEditorPage *>(createPage(base, nullptr));
         editor->setInitialPerson(kind, id);
+        if (kind == PersonKind::Actress) {
+            const auto selection = [id] { return WorkspaceSelection::single(Kind::Actress, id); };
+            emit sourceCreated(editor, {selection, selection, {}});
+        }
         widget = editor;
         title = QCoreApplication::translate("Darkeye", "编辑 · ") + people.first().name;
     } else if (base == QStringLiteral("work_edit") && id > 0) {
@@ -455,6 +512,7 @@ QWidget *PageRegistry::create(const QString &routeName, qint64 switchActressId)
         if (!work || work->deleted) return nullptr;
         auto *editor = static_cast<AddWorkTabPage3 *>(createPage(base, nullptr));
         editor->loadWorkAsync(id);
+        emit sourceCreated(editor, {[id] { return WorkspaceSelection::single(Kind::Work, id); }, {}, {}});
         title = QCoreApplication::translate("Darkeye", "编辑 · ") + work->serialNumber;
         widget = editor;
     } else if (routeName == newWorkRoute) {
@@ -464,8 +522,7 @@ QWidget *PageRegistry::create(const QString &routeName, qint64 switchActressId)
     } else if ((base == QStringLiteral("tag") || shelfReferenceRoutes.contains(base)) && id > 0) {
         auto *shelf = new ShelfPage(m_publicDatabase, m_privateDatabase, m_themeService,
                                     m_paths.workCoverDirectory(), m_paths.fanartDirectory());
-        watchShelf(m_changes, shelf);
-        emit shelfPageCreated(shelf);
+        registerShelf(shelf, false);
         if (base == QStringLiteral("tag")) shelf->filterByTag(id);
         else (shelf->*shelfReferenceRoutes.constFind(base)->apply)(id);
         title = QCoreApplication::translate("Darkeye", "分类作品 · %1 %2").arg(base).arg(id);

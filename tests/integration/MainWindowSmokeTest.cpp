@@ -2889,6 +2889,7 @@ void MainWindowSmokeTest::localRelationshipGraphFollowsActiveContent()
     auto *graphPane = workspace->split(sourcePane, darkeye::myads::Placement::Right);
     QVERIFY(graphPane);
     const auto graphRoute = QStringLiteral("local_graph");
+    workspace->setActivePane(sourcePane);
     search->openRequested(graphRoute);
     QVERIFY(workspace->moveContent(sourcePane->paneId(), graphRoute, graphPane->paneId(),
                                    darkeye::myads::DropZone::Center));
@@ -3027,14 +3028,15 @@ void MainWindowSmokeTest::localRelationshipGraphFollowsActiveContent()
     QCOMPARE(actressFilter->text(), QStringLiteral("旧演员"));
 
     QTest::mouseRelease(avatar, Qt::LeftButton, Qt::NoModifier, avatarCenter);
-    QCOMPARE(workspace->activePane(), sourcePane);
-    QVERIFY(sourcePane->currentContentId().startsWith(actressRoute));
+    QCOMPARE(workspace->activePane(), editorPane);
+    QVERIFY(editorPane->currentContentId().startsWith(actressRoute));
     QTRY_COMPARE(localGraph->getNodeIds(), sharedWorkNodes);
     QCOMPARE(actressFilter->text(), QStringLiteral("人物甲"));
     QCOMPARE(serial->text(), QStringLiteral("LOCAL-"));
     QCOMPARE(filter->searchRequest().scope, darkeye::WorkFilter::Scope::Favorites);
     QCOMPARE(shelf->filteredWorkIds(), QSet<qint64>{*firstId});
 
+    workspace->setActivePane(sourcePane);
     search->openRequested(QStringLiteral("actor"));
     auto *actorPage = qobject_cast<darkeye::PersonPage *>(sourcePane->contentWidget(QStringLiteral("actor")));
     QVERIFY(actorPage);
@@ -5979,12 +5981,19 @@ void MainWindowSmokeTest::actressDetailOpenModes()
     const auto secondRoute = QStringLiteral("actress_detail/%1").arg(*second);
     const auto switchRoute = QStringLiteral("actress_detail/switch");
     darkeye::ThemeService themes(*qobject_cast<QApplication *>(QCoreApplication::instance()));
+    // Stop following the chain when a replacement database contains a real source ID.
+    const auto oldRoute = QStringLiteral("actress_detail/999999");
+    QSettings redirects(paths.settingsFile(), QSettings::IniFormat);
+    const auto prefix = QStringLiteral("workspace/entityRedirects/");
+    redirects.setValue(prefix + oldRoute, 999998);
+    redirects.setValue(prefix + QStringLiteral("actress_detail/999998"), *first);
+    redirects.setValue(prefix + firstRoute, *second);
     QString duplicateRoute;
     {
         darkeye::MainWindow window(themes, database.database(), privateDatabase.database(), paths);
         auto *workspace = window.findChild<darkeye::myads::WorkspaceWidget *>(QStringLiteral("mainWorkspace"));
         auto *search = window.findChild<darkeye::WorkspaceSearch *>();
-        search->openRequested(firstRoute);
+        search->openRequested(oldRoute);
         auto *root = workspace->rootPane();
         auto *independent = qobject_cast<darkeye::PersonDetailPage *>(root->contentWidget(firstRoute));
         QVERIFY(independent);
@@ -6049,12 +6058,12 @@ void MainWindowSmokeTest::actressDetailOpenModes()
         QCOMPARE(results->currentItem()->data(Qt::UserRole).toString(), firstRoute);
         QTest::keyClick(input, Qt::Key_Return);
         QVERIFY(!search->isVisible());
-        QCOMPARE(workspace->activePane(), root);
-        duplicateRoute = root->currentContentId();
+        QCOMPARE(workspace->activePane(), switchPane);
+        duplicateRoute = switchPane->currentContentId();
         QVERIFY(duplicateRoute.startsWith(firstRoute + u'/'));
-        auto *duplicate = qobject_cast<darkeye::PersonDetailPage *>(root->contentWidget(duplicateRoute));
+        auto *duplicate = qobject_cast<darkeye::PersonDetailPage *>(switchPane->contentWidget(duplicateRoute));
         QVERIFY(duplicate && duplicate != independent);
-        QCOMPARE(root->contentTitle(duplicateRoute), QStringLiteral("甲"));
+        QCOMPARE(switchPane->contentTitle(duplicateRoute), QStringLiteral("甲"));
         QCOMPARE(duplicate->currentPersonId(), *first);
         QCOMPARE(detail->currentPersonId(), *second);
         QVERIFY(switchPane->setCurrentContentId(switchRoute));
@@ -6190,8 +6199,8 @@ void MainWindowSmokeTest::openingPagesLeavesFocusUnset()
     QTRY_VERIFY(input->hasFocus());
     input->setText(QStringLiteral("统计"));
     QTest::keyClick(input, Qt::Key_Return);
-    QCOMPARE(workspace->findPaneByContentId(QStringLiteral("chart")), destination);
-    QCOMPARE(workspace->activePane(), destination);
+    QCOMPARE(workspace->findPaneByContentId(QStringLiteral("chart")), editorPane);
+    QCOMPARE(workspace->activePane(), editorPane);
     QTRY_VERIFY(QApplication::focusWidget() == nullptr);
     QVERIFY(!search->isVisible());
 }
@@ -7027,11 +7036,18 @@ void MainWindowSmokeTest::statisticsPagesOpenIndependentlyAndScroll()
     search->openRequested(favoritesRoute);
     QCOMPARE(pane->contentWidget(favoritesRoute), favorites);
 
+    QPointer<QWidget> closing = heatmapPane->contentWidget(heatmapRoute);
+    QVERIFY(closing);
     QVERIFY(heatmapPane->removeContent(heatmapRoute));
     search->openRequested(heatmapRoute);
     auto *reopenedPane = workspace->findPaneByContentId(heatmapRoute);
     QVERIFY(reopenedPane);
-    QVERIFY(qobject_cast<darkeye::RecordHeatmapPage *>(reopenedPane->contentWidget(heatmapRoute)));
+    QPointer<QWidget> replacement = reopenedPane->contentWidget(heatmapRoute);
+    QVERIFY(qobject_cast<darkeye::RecordHeatmapPage *>(replacement.data()));
+    QVERIFY(replacement != closing);
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    QVERIFY(!closing);
+    QVERIFY(replacement);
 }
 
 QTEST_MAIN(MainWindowSmokeTest)

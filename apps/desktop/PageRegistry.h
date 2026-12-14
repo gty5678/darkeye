@@ -12,6 +12,7 @@ class QActionGroup;
 namespace darkeye
 {
 namespace graph { class GraphManager; }
+class DataChangeNotifier;
 class CrawlerScheduler;
 class CrawlerPersistenceService;
 class ThemeService;
@@ -38,7 +39,7 @@ public:
     PageRegistry(ThemeService &theme, const settings::Paths &paths, QSqlDatabase publicDb,
                  QSqlDatabase privateDb, WorkFilter *filter, graph::GraphManager *graphManager,
                  CrawlerScheduler *scheduler, CrawlerPersistenceService *persistence,
-                 QActionGroup *actions, QObject *parent);
+                 QActionGroup *actions, DataChangeNotifier &changes, QObject *parent);
 
     QString title(const QString &route) const { return m_routeTitles.value(route); }
     QMap<QString, QString> workspaceCommandPages() const;
@@ -69,7 +70,6 @@ signals:
     void openPerson(PersonKind kind, qint64 id);
     void openPersonEditor(PersonKind kind, qint64 id);
     void showWorkInShelfWithFilterFallback(qint64 id);
-    void refreshPersonalRecordPanels();
 
 private:
     using Factory = std::function<QWidget *(const QString &, QWidget *)>;
@@ -85,6 +85,7 @@ private:
     CrawlerScheduler *m_crawlerScheduler;
     CrawlerPersistenceService *m_crawlerPersistence;
     QActionGroup *m_shortcutActions;
+    DataChangeNotifier &m_changes;
     QMap<QString, QString> m_routeTitles;
     QMap<QString, Factory> m_factories;
 };

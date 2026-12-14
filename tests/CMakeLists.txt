@@ -230,6 +230,10 @@ if(WIN32)
         ENVIRONMENT "QT_QPA_FONTDIR=$ENV{WINDIR}/Fonts")
 endif()
 
+darkeye_add_test_executable(darkeye_desktop_runtime_tests integration/DesktopRuntimeTest.cpp)
+target_link_libraries(darkeye_desktop_runtime_tests PRIVATE darkeye::desktop_ui Qt6::Test)
+darkeye_register_test(darkeye_desktop_runtime_tests darkeye_desktop_runtime_tests)
+
 darkeye_add_test_executable(darkeye_ui_smoke_tests integration/MainWindowSmokeTest.cpp)
 target_link_libraries(darkeye_ui_smoke_tests PRIVATE
     darkeye::desktop_ui darkeye::bridge Qt6::Test Qt6::Network Qt6::HttpServer)

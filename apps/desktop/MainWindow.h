@@ -1,5 +1,7 @@
 #pragma once
 
+#include "DataChangeNotifier.h"
+
 #include "settings/Paths.h"
 #include "darkeye_ui/theme/ThemeService.h"
 #include "domain/Person.h"
@@ -113,6 +115,7 @@ private:
     QList<IconButton *> m_navigationButtons;
     QVBoxLayout *m_savedWorkspaceButtonsLayout = nullptr;
     myads::WorkspaceWidget *m_workspace = nullptr;
+    DataChangeNotifier m_changes;
     WorkspaceController *m_controller = nullptr;
     WorkspaceSearch *m_globalSearch = nullptr;
     QWidget *m_popupBackdrop = nullptr;

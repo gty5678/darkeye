@@ -221,15 +221,15 @@ MainWindow::MainWindow(ThemeService &themeService,
                 m_crawlerScheduler->complete(serial, succeeded);
             });
     connect(m_crawlerPersistence.get(), &CrawlerPersistenceService::workPersisted, this,
-            [this] { m_controller->queueWorkspaceRefresh(WorkspaceChanges(TagsChanged) | ReferencesChanged); });
+            [this] { m_changes.publish(WorkspaceChanges(TagsChanged) | ReferencesChanged); });
     connect(m_crawlerPersistence.get(), &CrawlerPersistenceService::worksChanged,
-            this, [this] { m_controller->queueWorkspaceRefresh(WorksChanged); });
+            this, [this] { m_changes.publish(WorksChanged); });
     connect(m_crawlerPersistence.get(), &CrawlerPersistenceService::actressesChanged,
-            this, [this] { m_controller->queueWorkspaceRefresh(ActressesChanged); });
+            this, [this] { m_changes.publish(ActressesChanged); });
     connect(m_crawlerPersistence.get(), &CrawlerPersistenceService::actorsChanged,
-            this, [this] { m_controller->queueWorkspaceRefresh(ActorsChanged); });
+            this, [this] { m_changes.publish(ActorsChanged); });
     connect(m_backgroundActressSync.get(), &ActressSyncService::actressesChanged,
-            this, [this] { m_controller->queueWorkspaceRefresh(ActressesChanged); });
+            this, [this] { m_changes.publish(ActressesChanged); });
     connect(m_crawlerPersistence.get(), &CrawlerPersistenceService::actressesCreated, this,
             &MainWindow::enqueueActressSyncs);
     connect(m_backgroundActressSync.get(), &ActressSyncService::finished, this,
@@ -413,7 +413,7 @@ void MainWindow::buildUi()
     m_shortcutActions = new QActionGroup(this);
     auto *registry = new PageRegistry(m_themeService, m_paths, m_publicDatabase, m_privateDatabase,
                                   workFilter, m_graphManager.get(), m_crawlerScheduler.get(),
-                                  m_crawlerPersistence.get(), m_shortcutActions, this);
+                                  m_crawlerPersistence.get(), m_shortcutActions, m_changes, this);
     m_globalSearch = new WorkspaceSearch(m_publicDatabase, registry->workspaceCommandPages(), centralWidget);
     auto commands = SettingsDialog::workspaceCommands();
     commands.insert(actressBirthplaceRoute, registry->title(actressBirthplaceRoute));
@@ -438,7 +438,7 @@ void MainWindow::buildUi()
     m_globalSearch->setAutoFillBackground(true);
     m_popupBackdrop = new PopupBackdrop(centralWidget);
     m_controller = new WorkspaceController(this, m_themeService, m_paths, m_publicDatabase, m_workspace,
-                                           registry, workFilter, m_globalSearch, m_shortcutActions, m_graphManager.get());
+                                           registry, workFilter, m_globalSearch, m_shortcutActions, m_graphManager.get(), m_changes);
     connect(m_controller, &WorkspaceController::savedWorkspacesChanged, this, &MainWindow::refreshSavedWorkspaceButtons);
     connect(m_controller, &WorkspaceController::settingsRequested, this, &MainWindow::openSettings);
     connect(m_controller, &WorkspaceController::settingsCommandRequested, this, [this](const QString &command) {
@@ -453,9 +453,9 @@ void MainWindow::buildUi()
         m_paths.actressImageDirectory(), this);
     m_globalSearch->setBatchActions(maintenance->actions());
     connect(maintenance, &WorkMaintenanceActions::worksChanged, this,
-            [this] { m_controller->queueWorkspaceRefresh(WorksChanged); });
+            [this] { m_changes.publish(WorksChanged); });
     connect(maintenance, &WorkMaintenanceActions::actressesChanged, this,
-            [this] { m_controller->queueWorkspaceRefresh(ActressesChanged); });
+            [this] { m_changes.publish(ActressesChanged); });
     layout->addWidget(m_workspace);
     registerApplicationActions();
     QMap<QString, QString> dialogCommands;
@@ -969,8 +969,8 @@ void MainWindow::registerApplicationActions()
               QStringLiteral("M"), [this]
               {
                   AddMasturbationDialog dialog(m_publicDatabase, m_privateDatabase, this);
-                  connect(&dialog, &AddMasturbationDialog::recordAdded, m_controller,
-                          &WorkspaceController::refreshPersonalRecordPanels);
+                  connect(&dialog, &AddMasturbationDialog::recordAdded, &m_changes,
+                          [this] { m_changes.publish(PersonalRecordsChanged); });
                   dialog.exec();
               });
     addAction(QStringLiteral("add_quick_work"), QCoreApplication::translate("Darkeye", "添加作品与补全信息"),
@@ -982,30 +982,30 @@ void MainWindow::registerApplicationActions()
               QKeySequence(), [this] {
                   AddPersonDialog dialog(PersonKind::Actress, m_publicDatabase, this);
                   connect(&dialog, &AddPersonDialog::personAdded, this,
-                          [this] { m_controller->queueWorkspaceRefresh(ActressesChanged); });
+                          [this] { m_changes.publish(ActressesChanged); });
                   dialog.exec();
               });
     addAction(QStringLiteral("add_actor"), QCoreApplication::translate("Darkeye", "添加男优"),
               QKeySequence(), [this] {
                   AddPersonDialog dialog(PersonKind::Actor, m_publicDatabase, this);
                   connect(&dialog, &AddPersonDialog::personAdded, this,
-                          [this] { m_controller->queueWorkspaceRefresh(ActorsChanged); });
+                          [this] { m_changes.publish(ActorsChanged); });
                   dialog.exec();
               });
     addAction(QStringLiteral("add_makelove_record"), QCoreApplication::translate("Darkeye", "添加做爱记录"),
               QStringLiteral("L"), [this]
               {
                   AddMakeLoveDialog dialog(m_privateDatabase, this);
-                  connect(&dialog, &AddMakeLoveDialog::recordAdded, m_controller,
-                          &WorkspaceController::refreshPersonalRecordPanels);
+                  connect(&dialog, &AddMakeLoveDialog::recordAdded, &m_changes,
+                          [this] { m_changes.publish(PersonalRecordsChanged); });
                   dialog.exec();
               });
     addAction(QStringLiteral("add_sexual_rousal_record"), QCoreApplication::translate("Darkeye", "添加晨勃记录"),
               QStringLiteral("A"), [this]
               {
                   AddSexualArousalDialog dialog(m_privateDatabase, this);
-                  connect(&dialog, &AddSexualArousalDialog::recordAdded, m_controller,
-                          &WorkspaceController::refreshPersonalRecordPanels);
+                  connect(&dialog, &AddSexualArousalDialog::recordAdded, &m_changes,
+                          [this] { m_changes.publish(PersonalRecordsChanged); });
                   dialog.exec();
               });
     addAction(QStringLiteral("open_help"), QCoreApplication::translate("Darkeye", "在线帮助"), QStringLiteral("H"),
@@ -1149,7 +1149,7 @@ void MainWindow::startBatchCoverUpscale()
                                         cutoff, std::move(ids), this);
     m_batchCoverUpscale = batch;
     connect(batch, &BatchCoverUpscale::coverSaved, this, [this](qint64 workId) {
-        m_controller->queueWorkspaceRefresh(WorksChanged, workId);
+        m_changes.publish(WorksChanged, workId);
     });
     connect(batch, &BatchCoverUpscale::finished, this, [this, batch](qsizetype saved, qsizetype skipped, qsizetype failed) {
         m_batchCoverUpscale = nullptr;
@@ -1190,7 +1190,7 @@ void MainWindow::ensureSettingsDialog()
             updateSidebarSettings(settings::app(m_paths.settingsFile()));
         });
         connect(settings, &SettingsDialog::worksChanged, this,
-                [this] { m_controller->queueWorkspaceRefresh(WorksChanged); });
+                [this] { m_changes.publish(WorksChanged); });
         connect(settings, &SettingsDialog::quickWorkRequested, this,
                 [this, settings](const QStringList &serials) {
             AddQuickWorkDialog dialog(m_publicDatabase, *m_crawlerScheduler, m_themeService, settings);
@@ -1198,13 +1198,13 @@ void MainWindow::ensureSettingsDialog()
             dialog.exec();
         });
         connect(settings, &SettingsDialog::referencesChanged, this,
-                [this] { m_controller->queueWorkspaceRefresh(ReferencesChanged); });
+                [this] { m_changes.publish(ReferencesChanged); });
         connect(settings, &SettingsDialog::tagsChanged, this,
-                [this] { m_controller->queueWorkspaceRefresh(TagsChanged); });
+                [this] { m_changes.publish(TagsChanged); });
         connect(settings, &SettingsDialog::actressesChanged, this,
-                [this] { m_controller->queueWorkspaceRefresh(ActressesChanged); });
+                [this] { m_changes.publish(ActressesChanged); });
         connect(settings, &SettingsDialog::actorsChanged, this,
-                [this] { m_controller->queueWorkspaceRefresh(ActorsChanged); });
+                [this] { m_changes.publish(ActorsChanged); });
         m_themeSelector = settings->themeSelector();
         populateThemeSelector();
         connect(m_themeSelector, &QComboBox::currentIndexChanged, this, &MainWindow::changeTheme);

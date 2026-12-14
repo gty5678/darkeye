@@ -20,6 +20,7 @@ namespace graph { class GraphManager; }
 namespace myads { struct ContentConfig; class PaneWidget; class WorkspaceWidget; }
 class ActressWorkTimeline;
 class ForceDirectPage;
+class DataChangeNotifier;
 class PageRegistry;
 class ShelfPage;
 class ThemeService;
@@ -28,24 +29,14 @@ class WorkPage;
 class WorkspaceSearch;
 enum class ReferenceKind;
 
-enum WorkspaceChange {
-    WorksChanged = 0x01,
-    ActressesChanged = 0x02,
-    ActorsChanged = 0x04,
-    TagsChanged = 0x08,
-    ReferencesChanged = 0x10,
-    WorkFavoritesChanged = 0x20,
-    ActressFavoritesChanged = 0x40,
-};
-Q_DECLARE_FLAGS(WorkspaceChanges, WorkspaceChange)
-
 class WorkspaceController final : public QObject
 {
     Q_OBJECT
 public:
     WorkspaceController(QWidget *host, ThemeService &theme, const settings::Paths &paths, QSqlDatabase publicDb,
                         myads::WorkspaceWidget *workspace, PageRegistry *registry, WorkFilter *filter,
-                        WorkspaceSearch *search, QActionGroup *actions, graph::GraphManager *graphManager);
+                        WorkspaceSearch *search, QActionGroup *actions, graph::GraphManager *graphManager,
+                        DataChangeNotifier &changes);
     void start();
     bool requestClose();
     bool applyWorkPreview(const QString &serial, const QJsonObject &payload, const QSet<QString> &fields);
@@ -61,8 +52,6 @@ public:
     void navigateTo(const QString &routeName, bool recordRecent = true,
                     ActressOpenMode actressMode = ActressOpenMode::Automatic,
                     ShelfFilterPolicy shelfFilter = ShelfFilterPolicy::Keep, bool expandDvd = true);
-    void queueWorkspaceRefresh(WorkspaceChanges changes, qint64 workId = 0);
-    void refreshPersonalRecordPanels();
     void openWorkspaceSearch(bool commands);
 
 signals:
@@ -92,7 +81,6 @@ private:
     void openPersonEditor(PersonKind kind, qint64 personId);
     void updateRemovedPersonDetails(qint64 sourceId, qint64 targetId = 0);
     void referenceRedirected(ReferenceKind kind, qint64 sourceId, qint64 targetId);
-    void refreshWorkspace();
     void connectShelfPage(ShelfPage *shelf);
     void connectWorkPage(WorkPage *works);
     void updateLocalGraphFocus();
@@ -113,7 +101,7 @@ private:
     WorkFilter *m_workFilter;
     WorkspaceSearch *m_globalSearch;
     QActionGroup *m_shortcutActions;
-    graph::GraphManager *m_graphManager;
+    DataChangeNotifier &m_changes;
     QTimer *m_workspaceSaveTimer = nullptr;
     QStringList m_recentlyActiveTabs;
     QPointer<ForceDirectPage> m_localGraphPage;
@@ -121,9 +109,6 @@ private:
     bool m_openingWorkFromGraph = false;
     QPointer<ActressWorkTimeline> m_timelinePage;
     QPointer<QWidget> m_timelineSource;
-    WorkspaceChanges m_pendingWorkspaceChanges;
-    QSet<qint64> m_pendingChangedWorkIds;
-    bool m_refreshAllGraphWorks = false;
     QMap<QString, QPointer<QWidget>> m_routePages;
 };
 

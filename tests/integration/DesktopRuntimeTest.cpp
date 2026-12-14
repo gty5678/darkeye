@@ -5,9 +5,9 @@
 #include "database/repositories/WorkRepository.h"
 #include "http/LocalApiServer.h"
 
+#include <QSqlQuery>
 #include <QTcpServer>
 #include <QTcpSocket>
-#include "DataChangeNotifier.h"
 
 #include <QtTest>
 
@@ -76,10 +76,49 @@ private slots:
         QCOMPARE(failed.size(), 0);
         QVERIFY(WorkRepository(publicDb.database()).findIdBySerial(serial));
         QVERIFY(runtime.capture.scheduler().pendingSerials().isEmpty());
+        QSqlQuery inject(publicDb.database());
+        QVERIFY(inject.exec(QStringLiteral(
+            "CREATE TRIGGER fail_work BEFORE INSERT ON work BEGIN SELECT RAISE(ABORT, 'injected'); END")));
+        const auto rejected = QStringLiteral("TEST-003");
+        runtime.capture.persistence().persist(rejected, {{QStringLiteral("cn_title"), QStringLiteral("Rejected")}},
+                                              {QStringLiteral("cn_title")});
+        QTRY_COMPARE(failed.size(), 1);
+        QCoreApplication::processEvents();
+        QCOMPARE(applied.size(), 1);
+        QVERIFY(!WorkRepository(publicDb.database()).findIdBySerial(rejected));
+
         runtime.capture.stop();
         emit api.captureOneReceived(QStringLiteral("TEST-002"));
         QVERIFY(runtime.capture.scheduler().isPaused());
         QVERIFY(runtime.capture.scheduler().pendingSerials().isEmpty());
+    }
+
+    void shutdownPreservesUnfinishedTasks()
+    {
+        QTemporaryDir temp;
+        settings::Paths paths(temp.path(), temp.filePath(QStringLiteral("data")));
+        QVERIFY(paths.ensureRuntimeDirectories());
+        SqliteConnection db;
+        QString error;
+        QVERIFY(db.open(paths.privateDatabase(), false, &error));
+        QVERIFY(SchemaManager::initializeEmptyDatabase(db, DatabaseKind::Private, &error));
+        const QStringList pending{QStringLiteral("RESTORE-002"),
+                                  QStringLiteral("RESTORE-001 · 旧任务缺少字段范围，请重新提交")};
+        CrawlerSettings old;
+        old.unfinishedSerials = {QStringLiteral("RESTORE-001")};
+        settings::saveCrawler(old, paths.settingsFile());
+        {
+            DesktopRuntime runtime({}, db.database(), paths);
+            QVERIFY(runtime.capture.scheduler().isPaused());
+            runtime.capture.scheduler().enqueue({QStringLiteral("RESTORE-002")});
+            runtime.capture.stop();
+            QVERIFY(runtime.capture.scheduler().hasTaskStore());
+            QCOMPARE(runtime.capture.scheduler().pendingSerials(), pending);
+            QVERIFY(settings::crawler(paths.settingsFile()).unfinishedSerials.isEmpty());
+        }
+        DesktopRuntime reopened({}, db.database(), paths);
+        reopened.capture.stop();
+        QCOMPARE(reopened.capture.scheduler().pendingSerials(), pending);
     }
 
     void coalescesChangesAndDropsClosedSubscribers()

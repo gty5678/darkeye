@@ -5,6 +5,9 @@ qt_add_library(darkeye_desktop_ui STATIC
     ExternalServiceStatus.h
     MainWindow.cpp
     MainWindow.h
+    WorkspaceController.cpp
+    WorkspaceController.h
+    WorkspaceCommands.h
     PageRegistry.cpp
     PageRegistry.h
     PageRoutes.h

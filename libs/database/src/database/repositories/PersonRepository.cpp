@@ -179,6 +179,18 @@ QString sortClause(const darkeye::PersonSearch &search, const QString &table,
 namespace darkeye
 {
 
+std::optional<bool> PersonRepository::exists(PersonKind kind, qint64 id) const
+{
+    const auto table = kind == PersonKind::Actress ? QStringLiteral("actress") : QStringLiteral("actor");
+    QSqlQuery query(m_database);
+    query.prepare(QStringLiteral("SELECT 1 FROM %1 WHERE %1_id=?").arg(table));
+    query.addBindValue(id);
+    if (!query.exec()) return std::nullopt;
+    if (query.next()) return true;
+    if (query.lastError().isValid()) return std::nullopt;
+    return false;
+}
+
 PersonRepository::PersonRepository(QSqlDatabase database) : m_database(std::move(database)) {}
 
 std::optional<qint64> PersonRepository::create(PersonKind kind, const QString &chineseName,

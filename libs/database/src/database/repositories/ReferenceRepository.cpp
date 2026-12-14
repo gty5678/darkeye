@@ -238,6 +238,18 @@ QString TagRecord::displayName(const QString &language) const
     return name;
 }
 
+std::optional<bool> ReferenceRepository::exists(ReferenceKind kind, qint64 id) const
+{
+    const auto table = reference_schema::tableName(kind);
+    QSqlQuery query(m_database);
+    query.prepare(QStringLiteral("SELECT 1 FROM %1 WHERE %1_id=?").arg(table));
+    query.addBindValue(id);
+    if (!query.exec()) return std::nullopt;
+    if (query.next()) return true;
+    if (query.lastError().isValid()) return std::nullopt;
+    return false;
+}
+
 ReferenceRepository::ReferenceRepository(QSqlDatabase database) : m_database(std::move(database)) {}
 
 QList<ReferenceRecord> ReferenceRepository::list(ReferenceKind kind, QString *errorMessage) const

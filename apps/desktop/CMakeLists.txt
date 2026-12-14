@@ -5,6 +5,9 @@ qt_add_library(darkeye_desktop_ui STATIC
     ExternalServiceStatus.h
     MainWindow.cpp
     MainWindow.h
+    PageRegistry.cpp
+    PageRegistry.h
+    PageRoutes.h
 )
 add_library(darkeye::desktop_ui ALIAS darkeye_desktop_ui)
 target_include_directories(darkeye_desktop_ui PUBLIC

@@ -37,6 +37,7 @@ namespace darkeye
 {
 
 namespace myads { struct ContentConfig; class PaneWidget; class WorkspaceWidget; }
+class PageRegistry;
 class IconButton;
 class WorkspaceSearch;
 class BatchCoverUpscale;
@@ -108,11 +109,8 @@ private:
 #ifdef Q_OS_WIN
     void updateNativeTitleBarColors();
 #endif
-    void registerPage(const QString &menuTitle, const QString &routeName);
-    QWidget *createCollectionManagementPage(QWidget *parent);
-    QWidget *createPage(const QString &routeName, QWidget *parent);
+    void bindPages();
     QWidget *ensurePage(const QString &routeName, qint64 switchActressId = 0);
-    QMap<QString, QString> workspaceCommandPages() const;
     void ensureSettingsDialog();
     void openSettings();
     void startBatchCoverUpscale();
@@ -124,8 +122,6 @@ private:
                     ActressOpenMode actressMode = ActressOpenMode::Automatic,
                     ShelfFilterPolicy shelfFilter = ShelfFilterPolicy::Keep, bool expandDvd = true);
     void openPersonEditor(PersonKind kind, qint64 personId);
-    [[nodiscard]] QString resolveWorkspaceRoute(const QString &route) const;
-    void rememberWorkspaceRedirect(const QString &base, qint64 sourceId, qint64 targetId);
     void updateRemovedPersonDetails(qint64 sourceId, qint64 targetId = 0);
     void referenceRedirected(ReferenceKind kind, qint64 sourceId, qint64 targetId);
     enum WorkspaceChange {
@@ -188,7 +184,6 @@ private:
     std::array<QKeyCombination, 4> m_navigationKeys;
     qsizetype m_navigationKeyCount = 0;
     QStringList m_recentlyActiveTabs;
-    QPointer<ShelfPage> m_shelfPage;
     QPointer<ForceDirectPage> m_localGraphPage;
     QPointer<QWidget> m_localGraphSource;
     bool m_openingWorkFromGraph = false;
@@ -200,7 +195,7 @@ private:
     WorkspaceChanges m_pendingWorkspaceChanges;
     QSet<qint64> m_pendingChangedWorkIds;
     bool m_refreshAllGraphWorks = false;
-    QMap<QString, QString> m_routeTitles;
+    PageRegistry *m_registry = nullptr;
     QMap<QString, QPointer<QWidget>> m_routePages;
 };
 

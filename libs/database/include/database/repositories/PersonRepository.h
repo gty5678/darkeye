@@ -27,6 +27,8 @@ struct PersonUpdateOptions
 class PersonRepository final
 {
 public:
+    // A failed lookup must not be interpreted as a missing entity.
+    [[nodiscard]] std::optional<bool> exists(PersonKind kind, qint64 id) const;
     explicit PersonRepository(QSqlDatabase database);
 
     std::optional<qint64> create(PersonKind kind, const QString &chineseName,

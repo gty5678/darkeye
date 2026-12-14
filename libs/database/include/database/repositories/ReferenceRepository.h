@@ -75,6 +75,8 @@ struct MakerPrefixRecord final
 class ReferenceRepository final
 {
 public:
+    // A failed lookup must not be interpreted as a missing entity.
+    [[nodiscard]] std::optional<bool> exists(ReferenceKind kind, qint64 id) const;
     explicit ReferenceRepository(QSqlDatabase database);
 
     [[nodiscard]] QList<ReferenceRecord> list(ReferenceKind kind,

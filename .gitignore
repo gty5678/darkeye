@@ -14,6 +14,7 @@
 
 /config/people-seed/
 
+.workbuddy/
 # Visual Studio and VS Code
 /.vs/
 /.idea/

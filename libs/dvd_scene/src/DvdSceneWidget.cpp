@@ -88,6 +88,7 @@ struct DvdSceneWidget::Impl {
     QTimer timer;
     QTimer restoreResolutionTimer;
     int motionRenderPixelBudget=0;
+    int coverPixels=0;
     QSize motionBufferSize;
     QElapsedTimer clock;
     double lastTick=0;
@@ -566,9 +567,31 @@ struct DvdSceneWidget::Impl {
         if(progress>=1) dismissRefreshSnapshot();
     }
 
+    int targetCoverPixels() const
+    {
+        // A closed case is at most ~0.87 of the canvas height on screen.
+        // One texture pixel per physical canvas pixel is enough for the
+        // existing mipmap + linear filtering to match native resolution.
+        const double physicalHeight=std::max(1,canvas->height())*canvas->devicePixelRatioF();
+        constexpr int bucket=256;
+        const int pixels=int(std::ceil(physicalHeight/bucket))*bucket;
+        return std::clamp(pixels,bucket,4096);
+    }
+
+    void purgeCoverCache()
+    {
+        covers.clear();
+        readyCovers.clear();
+        coverKeys.clear();
+        focusedCoverId.clear();
+        visibleRanges.reset();
+    }
+
     void refreshVisible(const DvdShelfController *previous=nullptr,bool force=true)
     {
         if(!factory) return;
+        const int pixels=targetCoverPixels();
+        const bool coverPixelsChanged=pixels!=coverPixels;
         const auto [left,right]=shelfBounds(preloadMargin);
         const auto [retainLeft,retainRight]=shelfBounds(unloadMargin);
         const VisibleRanges ranges{
@@ -576,7 +599,8 @@ struct DvdSceneWidget::Impl {
             shelf.visibleRange(shelfOffset+(retainLeft+retainRight)/2,(retainRight-retainLeft)/2)
         };
         // Sub-slot movement updates transforms without changing residency.
-        if(!force && !deferredUnload && visibleRanges==ranges) return;
+        if(!force && !deferredUnload && !coverPixelsChanged && visibleRanges==ranges) return;
+        coverPixels=pixels;
         visibleRanges=ranges;
         deferredUnload=false;
         const auto [start,count]=ranges.preload;
@@ -603,7 +627,8 @@ struct DvdSceneWidget::Impl {
         const auto selected=interaction.selectedId();
         QList<QString> ordered;
         for(const auto &id:desired)
-            if(!coverKeys.contains(id) || (id==selected && id!=focusedCoverId))
+            if(!coverKeys.contains(id) || coverPixelsChanged
+                || (id==selected && id!=focusedCoverId))
                 ordered.append(id);
         std::sort(ordered.begin(),ordered.end(),[&](const QString &a,const QString &b) {
             if(a==selected || b==selected) return a==selected && b!=selected;
@@ -616,9 +641,8 @@ struct DvdSceneWidget::Impl {
             if(index<0) continue;
             const auto &item=shelf.items()[index];
             auto it=cases.find(id);
-            const bool focused=id==selected;
             const bool hasCoverKey=coverKeys.contains(id);
-            const auto cover=covers.requestOriginal(item.coverPath,item.alternateCoverPath,focused);
+            const auto cover=covers.request(item.coverPath,pixels,item.alternateCoverPath);
             if(it==cases.end()) {
                 auto instance=factory->create(*scene,item,index,cover.texture);
                 updateHome(instance,index,retainLeft,retainRight);
@@ -1247,6 +1271,10 @@ void DvdSceneWidget::setCoverBudget(quint64 bytes)
 {
     d->covers.setBudget(bytes);
 }
+void DvdSceneWidget::purgeCoverCache()
+{
+    d->purgeCoverCache();
+}
 QString DvdSceneWidget::selectedId() const { return d->interaction.selectedId(); }
 DvdInteractionController::State DvdSceneWidget::state() const { return d->interaction.state(); }
 int DvdSceneWidget::itemCount() const { return int(d->shelf.items().size()); }
@@ -1265,6 +1293,9 @@ void DvdSceneWidget::showEvent(QShowEvent *event)
         d->trackedWindow->installEventFilter(this);
     }
     d->tick();
+    // Re-request covers after a hide released the CPU cache.
+    d->refreshVisible(nullptr,true);
+    d->canvas->update();
 }
 void DvdSceneWidget::hideEvent(QHideEvent *event)
 {
@@ -1276,6 +1307,7 @@ void DvdSceneWidget::hideEvent(QHideEvent *event)
     d->clearHover(false);
     d->timer.stop();
     d->restoreResolution();
+    d->purgeCoverCache();
     QWidget::hideEvent(event);
 }
 
@@ -1289,6 +1321,9 @@ bool DvdSceneWidget::eventFilter(QObject *object,QEvent *event)
         if(d->refreshSnapshot) d->refreshSnapshot->setGeometry(d->canvas->geometry());
         if(d->initialShelfPosition) d->positionInitialShelf();
         d->refreshPresentation();
+        break;
+    case QEvent::DevicePixelRatioChange:
+        d->refreshVisible(nullptr,true);
         break;
     case QEvent::MouseButtonPress: {
         const auto *mouse=static_cast<QMouseEvent *>(event);

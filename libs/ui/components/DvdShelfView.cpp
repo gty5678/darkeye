@@ -426,7 +426,7 @@ DvdShelfView::DvdShelfView(QSqlDatabase database, QSqlDatabase privateDatabase,
     m_scene->renderWidget()->setSampleCount(4);
     m_scene->renderWidget()->setStatisticsVisible(false);
     m_scene->renderWidget()->installEventFilter(this);
-    m_scene->setCoverBudget(128ULL*1024*1024);
+    m_scene->setCoverBudget(32ULL*1024*1024);
     connect(m_scene, &dvd_scene::DvdSceneWidget::expansionBlocked, this, [this] {
         ToastNotification::showMessage(window(), QCoreApplication::translate("Darkeye", "空间不足，无法展开 DVD，请加宽书架区域"),
                                        ToastNotification::Level::Info, 2500);
@@ -1445,6 +1445,12 @@ void DvdShelfView::positionOverview()
     const int y = qMax(area.top(), area.bottom() + 1 - inset - m_overview->height());
     m_overview->setGeometry(area.x() + (area.width() - width) / 2, y, width, m_overview->height());
     m_scene->setFocusBottomInset(m_overview->isHidden() ? 0 : area.bottom() + 1 - y + coverGap);
+}
+
+void DvdShelfView::hideEvent(QHideEvent *event)
+{
+    m_scene->purgeCoverCache();
+    QWidget::hideEvent(event);
 }
 
 void DvdShelfView::resizeEvent(QResizeEvent *event)

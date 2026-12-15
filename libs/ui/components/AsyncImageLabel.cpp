@@ -18,7 +18,7 @@
 namespace darkeye {
 namespace {
 
-constexpr int imageCacheLimitKiB = 96 * 1024;
+constexpr int imageCacheLimitKiB = 32 * 1024;
 
 QCache<QString, QPixmap> &imageCache()
 {

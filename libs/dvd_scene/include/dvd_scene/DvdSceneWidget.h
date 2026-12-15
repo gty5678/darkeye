@@ -40,6 +40,8 @@ public:
     void setMotionRenderPixelBudget(int maxPixels);
     // Limit the CPU cache of decoded covers. Live textures keep their source size.
     void setCoverBudget(quint64 bytes);
+    // Drop off-screen cover cache entries and cancel pending decodes.
+    void purgeCoverCache();
     [[nodiscard]] QString selectedId() const;
     [[nodiscard]] DvdInteractionController::State state() const;
     [[nodiscard]] int itemCount() const;

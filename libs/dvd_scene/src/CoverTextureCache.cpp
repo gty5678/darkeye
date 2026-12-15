@@ -71,6 +71,14 @@ void CoverTextureCache::retainRequests(const QSet<QString> &keys)
     m_obsolete = m_running - keys;
 }
 
+void CoverTextureCache::clear()
+{
+    m_queued.clear();
+    m_obsolete = m_running;
+    m_entries.clear();
+    m_bytes = 0;
+}
+
 void CoverTextureCache::startDecodes()
 {
     // Count work until its result is consumed on the GUI thread, bounding
@@ -128,7 +136,10 @@ void CoverTextureCache::decode(const QString &key, const DecodeRequest &request)
                 texture->source=path;
                 texture->mipmap=render3d::TextureData::Mipmap::Linear;
                 texture->maxAnisotropy=8;
-                texture->preserveSourceResolution=pixels==0;
+                // request() already aligns textures to the screen's physical
+                // pixels. Keep them out of the renderer's adaptive texture
+                // budget so they are not downscaled again on the GPU.
+                texture->preserveSourceResolution=true;
                 texture->image=image;
                 entry.texture=std::move(texture);
                 entry.bytes=quint64(image.sizeInBytes());

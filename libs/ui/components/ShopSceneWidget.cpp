@@ -77,9 +77,10 @@ ShopSceneWidget::ShopSceneWidget(QWidget *parent)
     m_canvas->setObjectName(QStringLiteral("HomeShopCanvas"));
     m_canvas->setSampleCount(4);
     m_canvas->setClearColor(QColor(QStringLiteral("#18181c")));
-    constexpr quint64 coverBudget = 64ULL*1024*1024;
-    m_canvas->setTextureBudget(coverBudget);
-    m_covers.setBudget(coverBudget);
+    constexpr quint64 textureBudget = 64ULL*1024*1024;
+    constexpr quint64 coverCacheBudget = 24ULL*1024*1024;
+    m_canvas->setTextureBudget(textureBudget);
+    m_covers.setBudget(coverCacheBudget);
     m_canvas->setScene(m_scene);
     m_canvas->setMouseTracking(true);
     m_canvas->installEventFilter(this);
@@ -268,6 +269,17 @@ void ShopSceneWidget::updateHover(const QPointF &position) {
     outline->setVisible(!points.isEmpty());
     outline->raise();
     outline->update();
+}
+void ShopSceneWidget::showEvent(QShowEvent *event) {
+    QWidget::showEvent(event);
+    // Reload covers released while the page was hidden.
+    m_coverPixels = 0;
+    requestCovers();
+}
+void ShopSceneWidget::hideEvent(QHideEvent *event) {
+    m_covers.clear();
+    m_coverPixels = 0;
+    QWidget::hideEvent(event);
 }
 bool ShopSceneWidget::eventFilter(QObject *watched, QEvent *event) {
     if (watched!=m_canvas) return QWidget::eventFilter(watched,event);

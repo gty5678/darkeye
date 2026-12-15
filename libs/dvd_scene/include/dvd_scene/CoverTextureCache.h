@@ -15,6 +15,9 @@ public:
     Request requestOriginal(const QString &path,const QString &alternatePath={},bool focused=false);
     Request request(const QString &path,int pixels=256,const QString &alternatePath={});
     void retainRequests(const QSet<QString> &keys);
+    // Drop cached textures and cancel queued decodes. Live textures acquired
+    // through Request keep their shared ownership in scene controls.
+    void clear();
     [[nodiscard]] std::shared_ptr<const render3d::TextureData> find(const QString &key);
     [[nodiscard]] std::shared_ptr<const render3d::TextureData> placeholder() const { return m_placeholder; }
     [[nodiscard]] QString error(const QString &key) const;

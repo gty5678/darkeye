@@ -4,6 +4,7 @@
 #include "services/collection/WorkEditingService.h"
 #include "database/ResourceJournal.h"
 #include <QImage>
+#include "../../libs/ui/pages/CoverSourceDraft.h"
 #ifdef Q_OS_WIN
 #include <qt_windows.h>
 #include <QScopeGuard>
@@ -30,6 +31,48 @@ class DesktopRuntimeTest final : public QObject
 {
     Q_OBJECT
 private slots:
+    void coverSourceDraftPreservesLocalRemoval()
+    {
+        CoverSourceDraft draft;
+        draft.load({"a", "b"});
+        draft.urls.removeAll("a");
+        draft.mergeCommitted({"a", "c"}, "a");
+        QCOMPARE(draft.urls, QStringList({"b", "c"}));
+        QVERIFY(draft.edited());
+        draft.stage({"d", "d"}, "d");
+        QCOMPARE(draft.pending, QStringList{"d"});
+        draft.load({"e"});
+        QVERIFY(!draft.dirty());
+        QVERIFY(draft.priority.isEmpty());
+    }
+
+    void unknownCoverOwnershipSurvivesClear()
+    {
+        QTemporaryDir dir;
+        SqliteConnection db;
+        QString error;
+        WorkEditRequest request;
+        request.databasePath = dir.filePath("public.db");
+        request.coverDirectory = dir.path();
+        QVERIFY(db.open(request.databasePath, false, &error));
+        QVERIFY(SchemaManager::initializeEmptyDatabase(db, DatabaseKind::Public, &error));
+        request.work.serialNumber = "KEEP-1";
+        request.work.image2Url = "cover-0123456789abcdef0123456789abcdef.jpg";
+        const auto path = dir.filePath(request.work.image2Url);
+        QImage image(8, 8, QImage::Format_RGB32);
+        image.fill(Qt::red);
+        QVERIFY(image.save(path));
+        const auto id = WorkRepository(db.database()).insertComplete(request.work, {}, {}, {}, &error);
+        QVERIFY2(id, qPrintable(error));
+        request.work.id = *id;
+        request.alternateCover = QString();
+        const auto result = saveWorkEdit(request);
+        QVERIFY2(result.committed, qPrintable(result.error));
+        QVERIFY(result.work.image2Url.isEmpty());
+        QVERIFY(result.warnings.join(' ').contains(path));
+        QVERIFY(QFileInfo::exists(path));
+    }
+
     void editsWorkWithoutWidgets()
     {
         QTemporaryDir dir;
@@ -363,7 +406,7 @@ private slots:
         QSignalSpy priv(&other, &DataChangeNotifier::changed);
         work.serialNumber = "NEW-101";
         QString error;
-        QVERIFY2(works.updateComplete(work, {}, {}, {}, &error, "OLD-101", path), qPrintable(error));
+        QVERIFY2(works.updateComplete({work, {}, {}, {}, "OLD-101", path}, &error), qPrintable(error));
         QTRY_COMPARE(both.size(), 1);
         QCOMPARE(pub.size(), 1);
         QCOMPARE(priv.size(), 1);

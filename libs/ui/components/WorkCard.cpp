@@ -77,6 +77,7 @@ WorkCard::WorkCard(const WorkSummary &work, const QString &coverDirectory,
 {
     setObjectName(QStringLiteral("WorkCard"));
     setProperty("workId", work.id);
+    setProperty("cardBackground", m_backgroundColor);
     const int cardWidth = largeCoverView ? 250 : 220;
     const int imageWidth = largeCoverView ? 240 : 210;
     const int imageHeight = largeCoverView ? 162 : (work.standard ? 300 : 120);

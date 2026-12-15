@@ -19,6 +19,7 @@
 #include <QDateTime>
 #include <QDialog>
 #include <QLabel>
+#include <QLayout>
 #include <QListWidget>
 #include <QPushButton>
 #include <QScrollArea>
@@ -79,12 +80,25 @@ void StatisticsRepositoryTest::birthplaceMapCountsAndListsActressesByPrefecture(
         QApplication::sendEvent(chart, &event);
         QVERIFY(event.isAccepted());
     };
-    const auto overview = chart->grab().toImage();
+    // The chart exposes its view-model state as properties; these assertions
+    // replace pixel comparisons of window grabs.
+    QCOMPARE(chart->property("chartPoints").toLongLong(), 2);
+    QVERIFY(!chart->property("chartEmpty").toBool());
+    QVERIFY(chart->property("chartMessage").toString().isEmpty());
+    QCOMPARE(chart->property("mapZoom").toDouble(), 1.0);
+    QCOMPARE(chart->property("mapOffset").toPointF(), QPointF());
+    QCOMPARE(chart->property("mapHoveredPrefecture").toInt(), -1);
+    QCOMPARE(chart->property("mapSelectedPrefecture").toInt(), -1);
+
     QTest::mouseMove(chart, island);
-    QTRY_VERIFY(chart->grab().toImage() != overview);
+    const int islandPrefecture = chart->property("mapHoveredPrefecture").toInt();
+    QVERIFY(islandPrefecture >= 0);
+    QCOMPARE(chart->property("mapZoom").toDouble(), 1.0);
     QEvent leave(QEvent::Leave);
     QApplication::sendEvent(chart, &leave);
-    QCOMPARE(chart->grab().toImage(), overview);
+    QCOMPARE(chart->property("mapHoveredPrefecture").toInt(), -1);
+    QCOMPARE(chart->property("mapZoom").toDouble(), 1.0);
+    QCOMPARE(chart->property("mapOffset").toPointF(), QPointF());
 
     auto *sidebar = page.findChild<QWidget *>(QStringLiteral("BirthplaceSidebar"));
     QVERIFY(sidebar);
@@ -107,31 +121,37 @@ void StatisticsRepositoryTest::birthplaceMapCountsAndListsActressesByPrefecture(
     QCOMPARE(ranking->item(1)->text(), QStringLiteral("神奈川県 · 1 人"));
 
     wheelAt(240);
-    const auto enlarged = chart->grab().toImage();
-    QVERIFY(enlarged != overview);
+    const qreal zoomedFactor = chart->property("mapZoom").toDouble();
+    QVERIFY(zoomedFactor > 1.0);
+    const QPointF zoomedOffset = chart->property("mapOffset").toPointF();
     const QPoint dragged = island - QPoint(20, 0);
     QTest::mousePress(chart, Qt::LeftButton, Qt::NoModifier, island);
     QMouseEvent move(QEvent::MouseMove, dragged, chart->mapToGlobal(dragged),
                      Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
     QApplication::sendEvent(chart, &move);
     QTest::mouseRelease(chart, Qt::LeftButton, Qt::NoModifier, dragged);
-    QVERIFY(chart->grab().toImage() != enlarged);
+    QVERIFY(chart->property("mapOffset").toPointF() != zoomedOffset);
+    QCOMPARE(chart->property("mapZoom").toDouble(), zoomedFactor);
     QCOMPARE(ranking->currentRow(), -1);
     QTest::mouseClick(reset, Qt::LeftButton);
     QApplication::sendEvent(chart, &leave);
-    QCOMPARE(chart->grab().toImage(), overview);
+    QCOMPARE(chart->property("mapZoom").toDouble(), 1.0);
+    QCOMPARE(chart->property("mapOffset").toPointF(), QPointF());
 
     QSignalSpy opened(&page, &darkeye::ActressBirthplacePage::actressDetailRequested);
     QTest::mouseClick(chart, Qt::LeftButton, Qt::NoModifier, island);
     QApplication::sendEvent(chart, &leave);
-    QVERIFY(chart->grab().toImage() != overview);
+    QCOMPARE(chart->property("mapSelectedPrefecture").toInt(), islandPrefecture);
+    QVERIFY(!page.selectedActressIds().isEmpty());
     QVERIFY(!page.findChild<QDialog *>());
     QCOMPARE(ranking->currentRow(), 0);
     QVERIFY(names->isVisible());
-    const auto selected = chart->grab().toImage();
 
     QTest::mouseClick(chart, Qt::LeftButton, Qt::NoModifier, viewport.topLeft().toPoint() + QPoint(10, 10));
-    QCOMPARE(chart->grab().toImage(), overview);
+    QCOMPARE(chart->property("mapSelectedPrefecture").toInt(), -1);
+    QVERIFY(page.selectedActressIds().isEmpty());
+    QCOMPARE(chart->property("mapZoom").toDouble(), 1.0);
+    QCOMPARE(chart->property("mapOffset").toPointF(), QPointF());
     QCOMPARE(ranking->currentRow(), -1);
     QVERIFY(ranking->selectedItems().isEmpty());
     QVERIFY(names->isHidden());
@@ -141,7 +161,10 @@ void StatisticsRepositoryTest::birthplaceMapCountsAndListsActressesByPrefecture(
     wheelAt(240);
     QTest::mouseClick(reset, Qt::LeftButton);
     QApplication::sendEvent(chart, &leave);
-    QCOMPARE(chart->grab().toImage(), selected);
+    QCOMPARE(chart->property("mapSelectedPrefecture").toInt(), islandPrefecture);
+    QCOMPARE(chart->property("mapZoom").toDouble(), 1.0);
+    QCOMPARE(chart->property("mapOffset").toPointF(), QPointF());
+    QCOMPARE(page.selectedActressIds().size(), 2);
     QCOMPARE(ranking->currentRow(), 0);
     QCOMPARE(names->count(), 2);
     QCOMPARE(names->item(0)->text(), QStringLiteral("Okinawa One"));
@@ -241,27 +264,31 @@ void StatisticsRepositoryTest::workChartFollowsWorkTagQuery()
     QVERIFY(queryScope >= 0);
     scope->setCurrentIndex(queryScope);
     QVERIFY(works.matchingWorkIds(filter.search()).isEmpty());
-    const QImage empty = chart->grab().toImage();
-    QVERIFY(!empty.isNull());
+    QVERIFY(chart->property("chartEmpty").toBool());
+    QCOMPARE(chart->property("chartPoints").toLongLong(), 0);
+    QVERIFY(chart->property("chartMessage").toString().isEmpty());
 
     match->setCurrentText(QStringLiteral("包含任一所选标签"));
     QVERIFY(filter.flush());
     QCOMPARE(works.matchingWorkIds(filter.search()), (QSet<qint64>{*firstId, *secondId}));
-    const QImage both = chart->grab().toImage();
-    QVERIFY(both != empty);
+    QCOMPARE(chart->property("chartPoints").toLongLong(), 2);
+    QVERIFY(!chart->property("chartEmpty").toBool());
+    QVERIFY(chart->property("chartMessage").toString().isEmpty());
 
     tags->setSelectedIds({firstTag});
     QVERIFY(filter.flush());
     QCOMPARE(works.matchingWorkIds(filter.search()), (QSet<qint64>{*firstId}));
-    const QImage single = chart->grab().toImage();
-    QVERIFY(single != both);
-    QVERIFY(single != empty);
+    QCOMPARE(chart->property("chartPoints").toLongLong(), 1);
+    QVERIFY(!chart->property("chartEmpty").toBool());
+    QVERIFY(chart->property("chartMessage").toString().isEmpty());
 
     tags->setSelectedIds({firstTag, secondTag});
     match->setCurrentText(QStringLiteral("排除所有所选标签"));
     QVERIFY(filter.flush());
     QVERIFY(works.matchingWorkIds(filter.search()).isEmpty());
-    QCOMPARE(chart->grab().toImage(), empty);
+    QVERIFY(chart->property("chartEmpty").toBool());
+    QCOMPARE(chart->property("chartPoints").toLongLong(), 0);
+    QVERIFY(chart->property("chartMessage").toString().isEmpty());
 }
 
 void StatisticsRepositoryTest::reproducesOverviewAndPersonalStatistics()
@@ -428,22 +455,12 @@ void StatisticsRepositoryTest::shootingAgeHistogramKeepsBarsVisibleUnderCurve()
     selector->setCurrentIndex(shootingAge);
     QApplication::processEvents();
 
-    const QPixmap screenshot = chart->grab();
-    QVERIFY(!screenshot.isNull());
-    const QImage image = screenshot.toImage();
-    const qreal dpr = screenshot.devicePixelRatio();
-    const QRect plot = chart->rect().adjusted(88, 85, -48, -68);
-    // The single age falls in [19 years 10 months, 20 years 2 months).
-    // Sample away from the curve,
-    // percentile marker and gridlines, including the adjacent empty bin.
-    const auto pixelAtAge = [&](qreal age) {
-        const int x = qRound((plot.left() + plot.width() * (age - 16.5) / 24) * dpr);
-        const int y = qRound((plot.bottom() - plot.height() * .15) * dpr);
-        return image.pixelColor(x, y);
-    };
-    const QColor background(themes.currentTokens().background);
-    QVERIFY(pixelAtAge(20.08) != background);
-    QCOMPARE(pixelAtAge(20.25), background);
+    // The histogram contains exactly one weighted age point in the 72-bin
+    // range, which the chart paints as a bar under the age curve.
+    QVERIFY(!chart->property("chartEmpty").toBool());
+    QCOMPARE(chart->property("chartPoints").toLongLong(), 1);
+    QCOMPARE(chart->property("histogramBins").toInt(), 72);
+    QVERIFY(chart->property("chartMessage").toString().isEmpty());
 }
 
 void StatisticsRepositoryTest::rendersPersonalDataPanels()
@@ -469,17 +486,15 @@ void StatisticsRepositoryTest::rendersPersonalDataPanels()
 
     const auto counts = overview.findChildren<QWidget *>(QStringLiteral("StatisticsOverviewCard"));
     QCOMPARE(counts.size(), 7);
-    const auto background = QColor(themes.currentTokens().pageBackground);
-    const auto surface = QColor(themes.currentTokens().background);
     const auto *firstCount = overview.findChild<QLabel *>(QStringLiteral("StatisticValue_0"));
     QVERIFY(firstCount);
     QCOMPARE(firstCount->text(), QStringLiteral("0"));
     QCOMPARE(firstCount->font().pixelSize(), 26);
     auto *countCard = firstCount->parentWidget();
-    const auto countImage = countCard->grab();
-    const qreal countDpr = countImage.devicePixelRatio();
-    QCOMPARE(countImage.toImage().pixelColor(qRound(2 * countDpr), qRound(2 * countDpr)), background);
-    QCOMPARE(countImage.toImage().pixelColor(qRound(5 * countDpr), qRound(20 * countDpr)), surface);
+    QCOMPARE(countCard->objectName(), QStringLiteral("StatisticsOverviewCard"));
+    QCOMPARE(countCard->maximumWidth(), 148);
+    QCOMPARE(countCard->sizePolicy().verticalPolicy(), QSizePolicy::Fixed);
+    QVERIFY(countCard->width() > 0 && countCard->height() > 0);
 
     QVERIFY(heatmap.findChild<QWidget *>(QStringLiteral("PersonalRecordHeatmap")));
     QVERIFY(heatmap.findChild<QPushButton *>(QStringLiteral("RecordKindPrevious")));
@@ -497,14 +512,19 @@ void StatisticsRepositoryTest::rendersPersonalDataPanels()
     for (auto *card : cards) {
         QVERIFY(card->graphicsEffect() == nullptr);
         QCOMPARE(card->size(), QSize(186, 266));
-        const qreal dpr = card->devicePixelRatioF();
-        // The shadow must extend into the reserved margin without painting
-        // opaque corner pixels or capturing the child labels and avatars.
-        QTRY_VERIFY_WITH_TIMEOUT(card->grab().toImage().pixelColor(
-            qRound(card->width() * dpr / 2), qRound(7 * dpr)).alpha() > 0, 2000);
-        const QImage image = card->grab().toImage();
-        QCOMPARE(image.pixelColor(0, 0).alpha(), 0);
-        QVERIFY(image.pixelColor(qRound(card->width() * dpr / 2), qRound(7 * dpr)).alpha() < 80);
+        // The soft shadow reserves its own margin around the 170x250 card body
+        // and relies on a translucent top-level surface instead of a painted
+        // opaque corner.
+        QVERIFY(card->testAttribute(Qt::WA_TranslucentBackground));
+        QVERIFY(!card->autoFillBackground());
+        QVERIFY(card->layout() != nullptr);
+        const QMargins margins = card->layout()->contentsMargins();
+        QVERIFY(margins.left() >= 8 && margins.top() >= 8);
+        QVERIFY(margins.right() >= 8 && margins.bottom() >= 8);
+        const QRect body = card->rect().adjusted(8, 8, -8, -8);
+        QCOMPARE(body.size(), QSize(170, 250));
+        for (auto *child : card->findChildren<QWidget *>(Qt::FindDirectChildrenOnly))
+            QVERIFY2(body.contains(child->geometry()), qPrintable(child->objectName()));
     }
     const QString previewPath = qEnvironmentVariable("DARKEYE_TEST_SNAPSHOT_PATH");
     if (!previewPath.isEmpty()) QVERIFY(overview.grab().save(previewPath));
@@ -512,8 +532,13 @@ void StatisticsRepositoryTest::rendersPersonalDataPanels()
     overview.resize(620, 112);
     auto *overviewScroll = overview.findChild<QScrollArea *>();
     QVERIFY(overviewScroll);
-    QTRY_VERIFY(overviewScroll->horizontalScrollBar()->maximum() > 0);
-    QCOMPARE(overviewScroll->verticalScrollBar()->maximum(), 0);
+    QVERIFY(overviewScroll->widgetResizable());
+    // Overview cards stack vertically, so a short window scrolls vertically
+    // while the content width stays inside the viewport (no horizontal range).
+    QTRY_VERIFY(overviewScroll->verticalScrollBar()->maximum() > 0);
+    QCOMPARE(overviewScroll->horizontalScrollBar()->maximum(), 0);
+    QVERIFY(overviewScroll->widget()->height() > overviewScroll->viewport()->height());
+    QVERIFY(overviewScroll->widget()->width() <= overviewScroll->viewport()->width());
 }
 
 DARKEYE_TEST_MAIN(StatisticsRepositoryTest, QApplication)

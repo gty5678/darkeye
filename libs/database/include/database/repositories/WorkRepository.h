@@ -97,16 +97,22 @@ public:
                        bool preserveFanart = false);
     bool appendCoverSources(qint64 workId, const QString &expectedSerial, const QStringList &urls,
                             QString *errorMessage = nullptr, const QString &priorityUrl = {});
-    bool updateComplete(const Work &work, const QList<qint64> &actressIds,
-                        const QList<qint64> &actorIds, const QList<qint64> &tagIds,
-                        QString *errorMessage = nullptr, const QString &expectedSerial = {},
-                        const QString &privateDatabasePath = {},
-                        const std::optional<QStringList> &coverSourceUrls = std::nullopt,
-                        const QString *expectedFanart = nullptr,
-                        bool preserveFanart = false, const QString *expectedAlternateCover = nullptr,
-                        const QStringList &additionalCoverSourceUrls = {},
-                        const QString &priorityCoverSourceUrl = {},
-                        bool preserveOriginalCover = false, const QString *expectedOriginalCover = nullptr);
+    struct Update {
+        Work work;
+        QList<qint64> actressIds, actorIds, tagIds;
+        QString expectedSerial, privateDatabasePath;
+
+        // Missing means keep. An engaged empty value clears the resource.
+        std::optional<QString> originalCover, fanart;
+        std::optional<QString> expectedOriginalCover, expectedFanart;
+        // Alternate cover writes always require a compare-and-set.
+        struct AlternateCover { QString expected, replacement; };
+        std::optional<AlternateCover> alternateCover;
+        std::optional<QStringList> coverSourceUrls;
+        QStringList additionalCoverSourceUrls;
+        QString priorityCoverSourceUrl;
+    };
+    bool updateComplete(const Update &request, QString *errorMessage = nullptr);
 
 private:
     bool updateWorkFields(const Work &work, QString *errorMessage);

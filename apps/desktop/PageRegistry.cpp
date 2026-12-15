@@ -2,6 +2,7 @@
 #include "DataChangeNotifier.h"
 #include "PageRoutes.h"
 #include "WorkspaceCommands.h"
+#include "ui/pages/SettingsPage.h"
 #include "darkeye_ui/theme/Spacing.h"
 #include "ui/pages/AvPage.h"
 #include "ui/pages/DataQualityWidget.h"
@@ -432,18 +433,63 @@ PageRegistry::PageRegistry(ThemeService &theme, const settings::Paths &paths, QS
     add(QStringLiteral("work_edit"), {}, workEditFactory, Entry::Entity);
 }
 
-bool PageRegistry::canRestore(const QString &route) const
+PageRegistry::ResolvedRoute PageRegistry::resolve(const QString &route) const
 {
-    // Cover editors are transient children of an existing editor.
-    return !route.startsWith(coverEditorRoutePrefix) && m_pages.value(route).restorable;
+    using Kind = ResolvedRoute::Kind;
+    const auto base = route.section(u'/', 0, 0);
+    if (route == actressSwitchRoute)
+        return {Kind::Entity, route, base, {}, 0, true};
+    const auto page = m_pages.constFind(route);
+    if (page != m_pages.cend() && page->entry != Entry::Entity) {
+        const auto kind = route == QStringLiteral("work_filters") ? Kind::Sidebar
+            : !page->restorable ? Kind::Temporary
+            : page->entry == Entry::Command ? Kind::Command : Kind::Page;
+        return {kind, route, base, {}, 0, page->restorable && base != QStringLiteral("actress_detail")};
+    }
+    if (route == lockAllActressAvatarsRoute || route == batchCoverUpscaleRoute
+        || route == saveWorkspaceCommand || route == loadWorkspaceCommand || route == deleteWorkspaceCommand
+        || route == WorkspaceSearch::independentActressCommand || dialogNavigationActions.contains(route)
+        || route == QStringLiteral("setting") || route == QStringLiteral("open_help")
+        || route == QStringLiteral("open_github") || route == QStringLiteral("open_changelog")
+        || route.startsWith(SettingsDialog::workspaceCommandPrefix)
+        || route.startsWith(savedWorkspaceRoutePrefix) || route.startsWith(deleteWorkspaceRoutePrefix))
+        return {Kind::Command, route, base};
+    for (const auto &preset : workspacePresets)
+        if (route == preset.command) return {Kind::Command, route, base};
+    const auto argument = route.section(u'/', 1);
+    if (argument.isEmpty()) return {};
+    if (base == QStringLiteral("search") || base == QStringLiteral("director")) {
+        const auto query = QUrl::fromPercentEncoding(argument.toLatin1());
+        if (query.trimmed().isEmpty()) return {};
+        const bool search = base == QStringLiteral("search");
+        return {search ? Kind::Page : Kind::ShelfAction, route, base, query, 0, search};
+    }
+    const bool detail = base == QStringLiteral("actress_detail");
+    const bool action = base == QStringLiteral("actor_works") || base == QStringLiteral("work_detail");
+    const bool cover = route.startsWith(coverEditorRoutePrefix);
+    if (!detail && !action && !cover && base != QStringLiteral("tag")
+        && !shelfReferenceRoutes.contains(base)
+        && (!m_pages.contains(base) || m_pages.value(base).entry != Entry::Entity)) return {};
+    if (argument.contains(u'/') && (!detail || argument.count(u'/') != 1 || argument.endsWith(u'/')))
+        return {};
+    const auto number = argument.section(u'/', 0, 0);
+    const auto original = number.toLongLong();
+    if (original <= 0 || number != QString::number(original)) return {};
+    const auto id = redirectedId(base, original);
+    if (id <= 0) return {};
+    const auto name = id == original ? route : base + u'/' + QString::number(id) + argument.sliced(number.size());
+    return {cover ? Kind::Temporary : action ? Kind::ShelfAction : Kind::Entity,
+            name, base, {}, id, !cover && !action};
 }
 
-QString PageRegistry::resolveWorkspaceRoute(const QString &route) const
+bool PageRegistry::canRestore(const QString &route) const
 {
-    const auto base = route.section(u'/', 0, 0);
-    qint64 id = route.section(u'/', 1, 1).toLongLong();
-    if (id <= 0) return route;
-    const qint64 originalId = id;
+    // Eligibility is structural. create() verifies live entities when loading the layout.
+    return resolve(route).restorable;
+}
+
+qint64 PageRegistry::redirectedId(const QString &base, qint64 id) const
+{
     if (base == QStringLiteral("tag")) {
         id = ReferenceRepository(m_publicDatabase).resolveTagId(id).value_or(id);
     } else if (shelfReferenceRoutes.contains(base) || base == QStringLiteral("actress_detail")
@@ -467,11 +513,7 @@ QString PageRegistry::resolveWorkspaceRoute(const QString &route) const
             id = target;
         }
     }
-    if (id == originalId) return route;
-    const auto suffix = route.section(u'/', 2);
-    auto resolved = base + u'/' + QString::number(id);
-    if (!suffix.isEmpty()) resolved += u'/' + suffix;
-    return resolved;
+    return id;
 }
 
 void PageRegistry::rememberWorkspaceRedirect(const QString &base, qint64 sourceId, qint64 targetId)
@@ -499,26 +541,26 @@ QMap<QString, QString> PageRegistry::workspaceCommandPages() const
 
 QWidget *PageRegistry::create(const QString &routeName, qint64 switchActressId)
 {
-    if (routeName == QStringLiteral("work_filters")) return m_workFilter;
-    const QString resolvedRoute = resolveWorkspaceRoute(routeName);
-    const QString base = resolvedRoute.section('/', 0, 0);
-    const QString argument = resolvedRoute.section('/', 1);
-    const qint64 id = argument.toLongLong();
+    const auto resolved = resolve(routeName);
+    if (resolved.kind == ResolvedRoute::Kind::Invalid) return nullptr;
+    if (resolved.kind == ResolvedRoute::Kind::Sidebar) return m_workFilter;
+    const auto &base = resolved.base;
+    const auto id = resolved.id;
     QWidget *widget = nullptr;
     QString title = this->title(base);
-    if (base == QStringLiteral("search") && !argument.isEmpty()) {
+    if (base == QStringLiteral("search")) {
         auto *results = new WorkspaceSearch(m_publicDatabase, {}, nullptr,
                                             WorkspaceSearch::Presentation::ResultsPage);
         connect(results, &WorkspaceSearch::openRequested, this, &PageRegistry::openWorkspaceSearchResult);
-        const auto query = QUrl::fromPercentEncoding(argument.toLatin1());
+        const auto &query = resolved.query;
         results->search(query);
         widget = results;
         title = QCoreApplication::translate("Darkeye", "搜索 · ") + query;
     } else if (base == QStringLiteral("actress_detail")) {
         const bool switching = routeName == actressSwitchRoute;
         const auto personId = switching && switchActressId > 0
-            ? resolveWorkspaceRoute(QStringLiteral("actress_detail/%1").arg(switchActressId)).section(u'/', 1, 1).toLongLong()
-            : argument.section(u'/', 0, 0).toLongLong();
+            ? resolve(QStringLiteral("actress_detail/%1").arg(switchActressId)).id
+            : id;
         if (!switching && personId <= 0) return nullptr;
         auto *detail = static_cast<PersonDetailPage *>(createPage(base, nullptr));
         const bool loaded = personId > 0 && detail->showPerson(personId, false);
@@ -558,6 +600,9 @@ QWidget *PageRegistry::create(const QString &routeName, qint64 switchActressId)
         title = QCoreApplication::translate("Darkeye", "编辑 · ") + work->serialNumber;
         widget = editor;
     } else if ((base == QStringLiteral("tag") || shelfReferenceRoutes.contains(base)) && id > 0) {
+        const ReferenceRepository references(m_publicDatabase);
+        if (base == QStringLiteral("tag") ? !references.resolveTagId(id)
+            : !references.exists(shelfReferenceRoutes.value(base).kind, id).value_or(false)) return nullptr;
         auto *shelf = new ShelfPage(m_publicDatabase, m_privateDatabase, m_themeService,
                                     m_paths.workCoverDirectory(), m_paths.fanartDirectory());
         registerShelf(shelf, false);
@@ -565,7 +610,7 @@ QWidget *PageRegistry::create(const QString &routeName, qint64 switchActressId)
         else (shelf->*shelfReferenceRoutes.constFind(base)->apply)(id);
         title = QCoreApplication::translate("Darkeye", "分类作品 · %1 %2").arg(base).arg(id);
         widget = shelf;
-    } else if (argument.isEmpty() && m_pages.value(base).entry != Entry::Entity && (base != newWorkRoute || routeName == base)) {
+    } else if (routeName == base) {
         widget = createPage(base, nullptr);
     }
     if (!widget) return nullptr;

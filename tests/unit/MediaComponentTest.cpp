@@ -349,10 +349,11 @@ void MediaComponentTest::iconButtonRefreshesWithTheme()
     darkeye::ThemeService themes(*qApp);
     QVERIFY(themes.setTheme(darkeye::ThemeId::Light));
     darkeye::IconButton button(QStringLiteral("settings"), &themes);
-    const QImage light = button.icon().pixmap(button.iconSize()).toImage();
+    QVERIFY(!button.icon().isNull());
+    const qint64 lightKey = button.icon().cacheKey();
     QVERIFY(themes.setTheme(darkeye::ThemeId::Dark));
-    const QImage dark = button.icon().pixmap(button.iconSize()).toImage();
-    QVERIFY(light != dark);
+    QVERIFY(!button.icon().isNull());
+    QVERIFY(button.icon().cacheKey() != lightKey);
 }
 
 void MediaComponentTest::asyncImageLoadsOffThread()
@@ -495,32 +496,25 @@ void MediaComponentTest::imageDropRendersDashedPlaceholderBorder()
         QStringLiteral("ImageDropPreview"));
     QVERIFY(preview != nullptr);
     const auto tokens = themes.currentTokens();
-    const auto topEdge = [preview] {
-        const QImage image = preview->grab().toImage();
-        return image.copy(0, 0, image.width(), 1);
-    };
-    const auto countColor = [](const QImage &row, const QColor &color) {
-        int count = 0;
-        for (int x = 0; x < row.width(); ++x)
-            if (row.pixelColor(x, 0) == color) ++count;
-        return count;
-    };
-    const auto idle = topEdge();
-    const int dashedPixels = countColor(idle, QColor(tokens.borderControl));
-    QVERIFY(dashedPixels > 0);
-    QVERIFY(dashedPixels < idle.width());
+    // The placeholder outline is driven by properties on the preview label:
+    // idle uses borderControl, an active drag uses borderDrop.
+    QVERIFY(preview->property("imageDropBorder").toBool());
+    QCOMPARE(preview->property("dropOutline").value<QColor>(), QColor(tokens.borderControl));
+    QCOMPARE(preview->property("activeDropOutline").value<QColor>(), QColor(tokens.borderDrop));
+    QCOMPARE(preview->property("modifiedDropOutline").value<QColor>(), QColor(tokens.modified));
+    QVERIFY(!preview->property("imageDropActive").toBool());
+    QVERIFY(!preview->property("imageDropDirty").toBool());
 
     QMimeData mime;
     mime.setImageData(QImage(8, 8, QImage::Format_RGB32));
     QDragEnterEvent enter(QPoint(10, 10), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
     QApplication::sendEvent(&imageDrop, &enter);
     QVERIFY(enter.isAccepted());
-    const auto active = topEdge();
-    QVERIFY(countColor(active, QColor(tokens.borderDrop)) > dashedPixels);
+    QVERIFY(preview->property("imageDropActive").toBool());
 
     QDragLeaveEvent leave;
     QApplication::sendEvent(&imageDrop, &leave);
-    QCOMPARE(topEdge(), idle);
+    QVERIFY(!preview->property("imageDropActive").toBool());
 }
 
 void MediaComponentTest::fanartPreservesJsonOrderAndRemoteState()

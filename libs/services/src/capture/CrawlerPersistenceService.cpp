@@ -3,6 +3,8 @@
 
 #include "database/SqliteConnection.h"
 #include "database/Transaction.h"
+#include "database/ResourceJournal.h"
+#include "../media/ManagedImages_p.h"
 #include "database/repositories/PersonRepository.h"
 #include "database/repositories/ReferenceRepository.h"
 #include "database/repositories/WorkRepository.h"
@@ -181,12 +183,20 @@ CrawlerPersistenceService::CrawlerPersistenceService(QString databasePath, QStri
                     // The download owns a unique file. Rename without overwriting
                     // a previous cover or an unrelated file that arrived meanwhile.
                     const QDir covers(m_coverDirectory);
+                    if (!isManagedImagePath(m_coverDirectory, destination)) {
+                        m_activeSerial.clear();
+                        m_busy = false;
+                        emit finished(serial, false, tr("无效的封面路径：%1").arg(destination));
+                        return;
+                    }
+                    const auto digest = media::imageDigest(destination);
                     const QString preferred = covers.filePath(serial.toUpper() + QStringLiteral(".jpg"));
                     QString saved = destination;
                     if (QFileInfo(preferred).absolutePath() == covers.absolutePath()
                         && !QFileInfo::exists(preferred) && !QFileInfo(preferred).isSymLink()
                         && QFile::rename(destination, preferred))
                         saved = preferred;
+                    media::recordCreation(saved, digest);
                     bool updated = connection.open(m_databasePath, false, &updateError);
                     if (updated)
                     {
@@ -205,8 +215,13 @@ CrawlerPersistenceService::CrawlerPersistenceService(QString databasePath, QStri
                     if (updated) {
                         prepareSpineThumbnail(saved);
                         emit worksChanged();
-                    } else if (!QFile::remove(saved)) {
-                        updateError += tr("；无法清理新封面：%1").arg(saved);
+                    } else if (connection.isOpen()) {
+                        QStringList warnings;
+                        media::cleanImage(connection.database(), QFileInfo(saved).fileName(), m_coverDirectory,
+                                          {}, media::ImageRoot::Cover, warnings);
+                        for (const auto &warning : warnings) updateError += u'；' + warning;
+                    } else {
+                        updateError += tr("；无法检查引用，保留新封面：%1").arg(saved);
                     }
                     emit finished(serial, updated, updateError);
                     return;
@@ -341,9 +356,16 @@ void CrawlerPersistenceService::downloadCover(const QString &serial, qint64 work
         if (connection.open(m_databasePath, true))
             selection = ImageFetchService::coverSelection(connection.database(), serial);
     }
+    // Report the attempt even when local validation rejects the destination.
     emit coverDownloadStarted(serial, urls.size());
     const QString destination = QDir(m_coverDirectory).filePath(
         QStringLiteral("cover-%1.jpg").arg(QUuid::createUuid().toString(QUuid::Id128)));
+    if (!isManagedImagePath(m_coverDirectory, destination)) {
+        m_activeSerial.clear();
+        m_busy = false;
+        emit finished(serial, false, tr("无效的封面路径：%1").arg(destination));
+        return;
+    }
     [[maybe_unused]] const auto requestId =
         m_imageFetch->fetchCoverToJpeg(std::move(urls), destination, selection);
 }
@@ -563,10 +585,17 @@ bool CrawlerPersistenceService::persistDatabase(const QString &serialNumber,
                 && previousCovers.value(0) != priorityCoverUrl);
         const bool unchanged = !value.deleted && previous == value && previousActresses == actressIds
             && previousActors == actorIds && previousTags == tagIds && !coversChanged;
-        if (!unchanged && !works.updateComplete(value, actressIds, actorIds, tagIds, &errorMessage, {}, {},
-                                  std::nullopt, fanartChanged ? &oldFanart : nullptr, !fanartChanged,
-                                  nullptr, coverSourceUrls, priorityCoverUrl))
-            return false;
+        if (!unchanged) {
+            WorkRepository::Update update{value, actressIds, actorIds, tagIds};
+            update.originalCover = value.imageUrl;
+            if (fanartChanged) {
+                update.fanart = value.fanartJson;
+                update.expectedFanart = oldFanart;
+            }
+            update.additionalCoverSourceUrls = coverSourceUrls;
+            update.priorityCoverSourceUrl = priorityCoverUrl;
+            if (!works.updateComplete(update, &errorMessage)) return false;
+        }
         persistedId = *existingId;
     }
     else

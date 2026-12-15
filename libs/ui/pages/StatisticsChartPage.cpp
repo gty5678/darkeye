@@ -261,6 +261,7 @@ public:
         connect(m_resetMap, &QPushButton::clicked, this, [this] {
             m_mapView = {};
             updateMapHover(mapFromGlobal(QCursor::pos()));
+            publishState();
             update();
         });
         layout->addWidget(m_resetMap);
@@ -451,6 +452,7 @@ protected:
         view.zoom = zoom;
         constrainMapView();
         updateMapHover(event->position());
+        publishState();
         QToolTip::hideText();
         update();
         event->accept();
@@ -482,6 +484,7 @@ protected:
             setCursor(Qt::ClosedHandCursor);
             m_mapView.offset = pan.offset + delta;
             constrainMapView();
+            publishState();
             QToolTip::hideText();
             update();
         }
@@ -507,6 +510,7 @@ protected:
         if (!m_panPress) {
             m_hoveredPrefecture = -1;
             unsetCursor();
+            publishState();
             update();
         }
         QWidget::leaveEvent(event);
@@ -586,7 +590,67 @@ private:
     {
         m_type = type;
         setMinimumHeight(qMax<qsizetype>(336, minimumHeight));
+        publishState();
         update();
+    }
+
+    // Stable view-model state for accessibility, tests and automation. It
+    // mirrors the data the paint routines consume instead of sampling pixels.
+    void publishState()
+    {
+        qsizetype points = 0;
+        switch (m_type) {
+        case Type::Bars:
+        case Type::Pie: points = m_values.size(); break;
+        case Type::Histogram: points = m_weighted.size(); break;
+        case Type::Bubbles: points = m_bubbles.size(); break;
+        case Type::Line: points = m_dateCount; break;
+        case Type::BirthplaceMap:
+            for (const auto &prefecture : std::as_const(m_prefectures))
+                if (!prefecture.actressIds.isEmpty()) ++points;
+            break;
+        case Type::Message: break;
+        }
+        setProperty("chartType", static_cast<int>(m_type));
+        setProperty("chartPoints", points);
+        setProperty("chartEmpty", isEmpty());
+        setProperty("chartMessage", m_type == Type::Message ? m_message : QString());
+        setProperty("mapZoom", m_mapView.zoom);
+        setProperty("mapOffset", m_mapView.offset);
+        setProperty("mapHoveredPrefecture", m_hoveredPrefecture);
+        setProperty("mapSelectedPrefecture", m_selectedPrefecture);
+        setProperty("histogramBins", m_type == Type::Histogram ? m_bins : 0);
+        qreal percentileLow = qQNaN();
+        qreal percentileHigh = qQNaN();
+        if (m_type == Type::Histogram && !m_weighted.isEmpty()) {
+            // Matches the weighted percentile interpolation used for the
+            // painted dashed 5% / 95% reference lines.
+            auto sortedValues = m_weighted;
+            std::stable_sort(sortedValues.begin(), sortedValues.end(),
+                             [](const auto &a, const auto &b) { return a.value < b.value; });
+            qreal totalWeight = 0;
+            for (const auto &value : std::as_const(sortedValues)) totalWeight += value.weight;
+            const auto percentile = [&](qreal fraction) {
+                const qreal target = fraction * totalWeight;
+                qreal cumulativeWeight = 0;
+                for (qsizetype i = 0; i < sortedValues.size(); ++i) {
+                    const qreal previousWeight = cumulativeWeight;
+                    cumulativeWeight += sortedValues[i].weight;
+                    if (cumulativeWeight >= target) {
+                        if (i == 0 || cumulativeWeight == previousWeight)
+                            return sortedValues[i].value;
+                        return sortedValues[i - 1].value
+                            + (target - previousWeight) / (cumulativeWeight - previousWeight)
+                                  * (sortedValues[i].value - sortedValues[i - 1].value);
+                    }
+                }
+                return sortedValues.last().value;
+            };
+            percentileLow = percentile(0.05);
+            percentileHigh = percentile(0.95);
+        }
+        setProperty("histogramPercentileLow", percentileLow);
+        setProperty("histogramPercentileHigh", percentileHigh);
     }
 
     bool isEmpty() const
@@ -703,6 +767,7 @@ private:
             unsetCursor();
         if (m_hoveredPrefecture != index) {
             m_hoveredPrefecture = index;
+            publishState();
             update();
         }
     }
@@ -723,6 +788,7 @@ private:
             }
         }
         updatePrefectureDetails();
+        publishState();
         update();
         m_prefectureChanged();
     }

@@ -64,9 +64,9 @@ QDialog *AddWorkTabPage3::createCoverSourcesDialog()
             return;
         }
         m_coverSourceInput->clear();
-        if (m_coverSourceUrls.contains(text))
+        if (m_sources.urls.contains(text))
             return;
-        m_coverSourceUrls.append(text);
+        m_sources.urls.append(text);
         refreshCoverSourceRows();
         markEditorChanged();
     };
@@ -82,8 +82,8 @@ void AddWorkTabPage3::refreshCoverSourceRows()
         item->widget()->deleteLater();
         delete item;
     }
-    for (qsizetype index = 0; index < m_coverSourceUrls.size(); ++index) {
-        const QString url = m_coverSourceUrls.at(index);
+    for (qsizetype index = 0; index < m_sources.urls.size(); ++index) {
+        const QString url = m_sources.urls.at(index);
         auto *row = new QWidget(m_coverSourceRows->parentWidget());
         auto *layout = new QHBoxLayout(row);
         layout->setContentsMargins(0, 0, 0, 0);
@@ -103,7 +103,7 @@ void AddWorkTabPage3::refreshCoverSourceRows()
         moveUp->setEnabled(index > 0);
         auto *moveDown = button(QCoreApplication::translate("Darkeye", "下移"),
                                 QStringLiteral("WorkCoverSourceMoveDownButton"));
-        moveDown->setEnabled(index + 1 < m_coverSourceUrls.size());
+        moveDown->setEnabled(index + 1 < m_sources.urls.size());
         auto *download = button(QCoreApplication::translate("Darkeye", "下载"),
                                 QStringLiteral("WorkCoverSourceDownloadButton"));
         download->setEnabled(m_coverSourceRequestId == 0);
@@ -116,7 +116,7 @@ void AddWorkTabPage3::refreshCoverSourceRows()
         layout->addWidget(remove);
         m_coverSourceRows->addWidget(row);
         const auto moveSource = [this, index](qsizetype destination) {
-            m_coverSourceUrls.move(index, destination);
+            m_sources.urls.move(index, destination);
             refreshCoverSourceRows();
             markEditorChanged();
         };
@@ -124,7 +124,7 @@ void AddWorkTabPage3::refreshCoverSourceRows()
         connect(moveDown, &QPushButton::clicked, this, [moveSource, index] { moveSource(index + 1); });
         connect(download, &QPushButton::clicked, this, [this, url] { downloadCoverSource(url); });
         connect(remove, &QPushButton::clicked, this, [this, url] {
-            m_coverSourceUrls.removeAll(url);
+            m_sources.urls.removeAll(url);
             refreshCoverSourceRows();
             markEditorChanged();
         });
@@ -134,8 +134,7 @@ void AddWorkTabPage3::refreshCoverSourceRows()
 void AddWorkTabPage3::loadCoverSources(const QStringList &urls)
 {
     cancelCoverSourceDownload();
-    m_coverSourceUrls = urls;
-    m_loadedCoverSourceUrls = m_coverSourceUrls;
+    m_sources.load(urls);
     m_coverSourceInput->clear();
     refreshCoverSourceRows();
 }

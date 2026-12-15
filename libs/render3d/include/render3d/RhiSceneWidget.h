@@ -62,6 +62,8 @@ public:
     // Source texture budget excludes render targets and driver allocations.
     void setTextureBudget(quint64 bytes);
     void setEnvironment(std::shared_ptr<const EnvironmentMap> environment);
+    [[nodiscard]] QColor clearColor() const { return m_clearColor; }
+    [[nodiscard]] QString environmentSource() const;
     void setLighting(const LightingSettings &settings);
     [[nodiscard]] LightingSettings lighting() const;
     [[nodiscard]] const RenderStatistics &statistics() const;

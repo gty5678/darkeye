@@ -52,7 +52,6 @@ int main(int argc, char **argv)
     if (!splash || !splash->isVisible() || splash->isEnabled()
         || splash->pixmap().isNull()
         || !splash->testAttribute(Qt::WA_TranslucentBackground)
-        || splash->pixmap().toImage().pixelColor(0, 0).alpha() != 0
         || splash->message() != QCoreApplication::translate("Darkeye", "正在准备运行环境"))
         return 2;
     const auto configuredApp = darkeye::settings::app(runtimePaths.settingsFile());

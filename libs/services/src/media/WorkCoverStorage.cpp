@@ -6,6 +6,10 @@
 #include "database/ResourceJournal.h"
 #include "database/repositories/WorkRepository.h"
 
+#include "ManagedImages_p.h"
+#include <QCache>
+#include <QCryptographicHash>
+#include <QMutex>
 #include <QCoreApplication>
 #include <QDir>
 #include <QDateTime>
@@ -33,7 +37,77 @@ QImage imageForJpeg(const QImage &image)
     return flattened;
 }
 
-static bool streamCopy(QFile &source, QFileDevice &target)
+namespace media {
+namespace {
+QMutex mutex;
+// Eviction and restart both fall back to retaining the file.
+QCache<QString, QByteArray> created(2048);
+}
+
+QByteArray imageDigest(const QString &path)
+{
+    QFile file(path);
+    QCryptographicHash hash(QCryptographicHash::Sha256);
+    if (!file.open(QIODevice::ReadOnly) || !hash.addData(&file) || file.error() != QFile::NoError)
+        return {};
+    return hash.result();
+}
+
+void recordCreation(const QString &path, const QByteArray &digest)
+{
+    QMutexLocker lock(&mutex);
+    created.insert(QFileInfo(path).absoluteFilePath(), new QByteArray(digest));
+}
+
+bool ownsImage(const QString &path)
+{
+    const auto digest = imageDigest(path);
+    QMutexLocker lock(&mutex);
+    const auto expected = created.object(QFileInfo(path).absoluteFilePath());
+    return expected && !digest.isEmpty() && *expected == digest;
+}
+
+void forgetImage(const QString &path)
+{
+    QMutexLocker lock(&mutex);
+    created.remove(QFileInfo(path).absoluteFilePath());
+}
+
+void cleanImage(QSqlDatabase database, const QString &name, const QString &coverDirectory,
+                const QString &fanartDirectory, ImageRoot root, QStringList &warnings)
+{
+    if (name.isEmpty()) return;
+    const auto &directory = root == ImageRoot::Cover ? coverDirectory : fanartDirectory;
+    const QFileInfo target(QDir(directory).filePath(name));
+    if (!target.exists() && !target.isSymLink()) return;
+    if (QDir::isAbsolutePath(name) || QDir::fromNativeSeparators(name).split(u'/').contains("..")
+        || !isManagedImagePath(directory, target.absoluteFilePath())) {
+        warnings.append(QStringLiteral("保留库藏目录外或链接资源：%1").arg(name));
+        return;
+    }
+
+    // Serialize the reference check and unlink against other SQLite writers.
+    Transaction lock(database, Transaction::Mode::Immediate);
+    QString error;
+    if (!lock.isActive(&error)) {
+        warnings.append(error);
+        return;
+    }
+    const auto referenced = WorkRepository(database).referencesImageFile(
+        target.absoluteFilePath(), coverDirectory, fanartDirectory, 0, &error);
+    if (!referenced) warnings.append(error);
+    else if (!*referenced) {
+        const auto path = target.absoluteFilePath();
+        if (!ownsImage(path))
+            warnings.append(QStringLiteral("保留来源不明或内容已变更的图片：%1").arg(path));
+        else if (!QFile::remove(path))
+            warnings.append(QStringLiteral("无法删除图片：%1").arg(path));
+        else
+            forgetImage(path);
+    }
+}
+
+bool streamCopy(QFile &source, QFileDevice &target)
 {
     while (!source.atEnd()) {
         const QByteArray bytes = source.read(65536);
@@ -41,6 +115,8 @@ static bool streamCopy(QFile &source, QFileDevice &target)
     }
     return source.error() == QFileDevice::NoError;
 }
+
+} // namespace media
 
 bool importJpeg(const QString &managedDirectory, const QString &sourcePath,
                 const QString &fileName, const QString &purpose, QString *relativePath,
@@ -126,7 +202,7 @@ bool importJpeg(const QString &managedDirectory, const QString &sourcePath,
                 *errorMessage = source.errorString();
             return false;
         }
-        written = streamCopy(source, target);
+        written = media::streamCopy(source, target);
     }
     else
         written = imageForJpeg(image).save(&target, "JPEG", 92);
@@ -138,19 +214,21 @@ bool importJpeg(const QString &managedDirectory, const QString &sourcePath,
     target.close();
     if (createNew || !targetInfo.exists())
     {
+        const auto digest = media::imageDigest(target.fileName());
         if (!target.rename(targetPath))
         {
             if (errorMessage) *errorMessage = target.errorString();
             return false;
         }
         target.setAutoRemove(false);
+        media::recordCreation(targetPath, digest);
     }
     else
     {
         QFile staged(target.fileName());
         QSaveFile output(targetPath);
         if (!staged.open(QIODevice::ReadOnly) || !output.open(QIODevice::WriteOnly)
-            || !streamCopy(staged, output) || !output.commit())
+            || !media::streamCopy(staged, output) || !output.commit())
         {
             if (errorMessage) *errorMessage = output.errorString();
             return false;
@@ -238,7 +316,7 @@ bool saveAlternateCover(const QString &databasePath, const QString &coverDirecto
         QFile source(sourcePath);
         QSaveFile output(destination);
         if (!source.open(QIODevice::ReadOnly) || !output.open(QIODevice::WriteOnly)
-            || !streamCopy(source, output) || !output.flush()) return false;
+            || !media::streamCopy(source, output) || !output.flush()) return false;
         // All file-backed thumbnail keys include milliseconds and size. Advance the
         // timestamp even for successive equal-sized updates in one clock tick.
         if (previous.isValid()
@@ -246,11 +324,13 @@ bool saveAlternateCover(const QString &databasePath, const QString &coverDirecto
                                    QFileDevice::FileModificationTime)) return false;
         return output.commit();
     };
+    const bool owned = !exists || media::ownsImage(targetPath);
     if (!(exists ? replaceFile(stagedPath, targetPath, target.lastModified()) : QFile::copy(stagedPath, targetPath))) {
         *errorMessage = QStringLiteral("无法写入封面：%1").arg(targetPath);
         return false;
     }
     if (transaction.commit()) {
+        if (owned) media::recordCreation(targetPath, media::imageDigest(stagedPath));
         prepareSpineThumbnail(targetPath);
         return true;
     }

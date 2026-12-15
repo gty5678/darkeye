@@ -14,7 +14,7 @@
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
-#include <QPainter>
+#include "services/media/WorkCoverStorage.h"
 #include <QPointer>
 #include <QRegularExpression>
 #include <QSaveFile>
@@ -37,14 +37,7 @@ constexpr int minimumLargeCoverEdge = 2000;
 
 bool writeJpeg(QImage image, const QString &destinationPath, QString *errorMessage)
 {
-    if (image.hasAlphaChannel())
-    {
-        QImage flattened(image.size(), QImage::Format_RGB32);
-        flattened.fill(Qt::white);
-        QPainter painter(&flattened);
-        painter.drawImage(0, 0, image);
-        image = flattened;
-    }
+    image = imageForJpeg(image);
     if (!QDir().mkpath(QFileInfo(destinationPath).absolutePath()))
     {
         if (errorMessage != nullptr)

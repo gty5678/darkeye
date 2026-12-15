@@ -6,7 +6,7 @@
 #include <QFileInfo>
 #include <QImageReader>
 #include <QLockFile>
-#include <QPainter>
+#include "ManagedImages_p.h"
 #include <QRegularExpression>
 #include <QTemporaryFile>
 #include "services/media/WorkCoverStorage.h"
@@ -80,15 +80,7 @@ QString storeImage(const QString &directory, const QString &serial, qsizetype po
         image = reader.read();
         if (image.isNull())
             return fail(QCoreApplication::translate("Darkeye", "无法读取剧照：%1").arg(reader.errorString()));
-        if (image.hasAlphaChannel())
-        {
-            QImage flattened(image.size(), QImage::Format_RGB32);
-            flattened.fill(Qt::white);
-            QPainter painter(&flattened);
-            painter.drawImage(0, 0, image);
-            painter.end();
-            image = std::move(flattened);
-        }
+        image = imageForJpeg(image);
     }
 
     // Keep allocation and publication together across editors and app instances.
@@ -111,14 +103,8 @@ QString storeImage(const QString &directory, const QString &serial, qsizetype po
         return fail(output.errorString());
     if (alreadyJpeg)
     {
-        while (!jpeg.atEnd())
-        {
-            const QByteArray bytes = jpeg.read(64 * 1024);
-            if (bytes.isEmpty())
-                return fail(jpeg.errorString());
-            if (output.write(bytes) != bytes.size())
-                return fail(output.errorString());
-        }
+        if (!media::streamCopy(jpeg, output))
+            return fail(jpeg.error() == QFile::NoError ? output.errorString() : jpeg.errorString());
     }
     else if (!image.save(&output, "JPEG", 92))
     {
@@ -126,8 +112,10 @@ QString storeImage(const QString &directory, const QString &serial, qsizetype po
     }
     if (!output.flush()) return fail(output.errorString());
     output.close();
+    const auto digest = media::imageDigest(output.fileName());
     if (!output.rename(target.absoluteFilePath())) return fail(output.errorString());
     output.setAutoRemove(false);
+    media::recordCreation(target.absoluteFilePath(), digest);
     return name;
 }
 

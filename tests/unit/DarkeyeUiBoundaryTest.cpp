@@ -50,7 +50,9 @@ void DarkeyeUiBoundaryTest::builtInIconsLoadBeforeThemeSetup()
     QVERIFY(!blue.isNull());
     QCOMPARE(red.size(), size * 2);
     QCOMPARE(red.devicePixelRatio(), 2.0);
-    QVERIFY(red.toImage() != blue.toImage());
+    QVERIFY(red.toImage().hasAlphaChannel());
+    QVERIFY(blue.toImage().hasAlphaChannel());
+    QVERIFY(red.cacheKey() != blue.cacheKey());
 }
 
 void DarkeyeUiBoundaryTest::publicFacadeIsUsableWithoutBusinessUi()

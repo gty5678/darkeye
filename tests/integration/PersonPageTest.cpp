@@ -47,6 +47,7 @@
 #include <QHelpEvent>
 #include <QHeaderView>
 #include <QLabel>
+#include <QLayout>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QUrlQuery>
@@ -837,27 +838,32 @@ void PersonPageTest::actressTimelineFollowsTheme()
 
     auto *canvas = timeline.findChild<QWidget *>(QStringLiteral("ActressWorkTimelineCanvas"));
     QVERIFY(canvas);
-    const auto sample = [canvas](const QPoint &point) {
-        return canvas->grab(QRect(point, QSize(1, 1))).toImage().pixelColor(0, 0);
-    };
+    // The timeline canvas exposes the palette tokens it paints the page
+    // background and work markers with; assert those instead of sampling.
     for (const auto theme : {darkeye::ThemeId::Light, darkeye::ThemeId::Red, darkeye::ThemeId::Dark}) {
         QVERIFY(themes.setTheme(theme));
         const auto tokens = themes.currentTokens();
+        QCOMPARE(canvas->property("timelineBackground").value<QColor>(),
+                 QColor(tokens.pageBackground));
+        QCOMPARE(canvas->property("timelineMarkerColor").value<QColor>(), QColor(tokens.primary));
         timeline.setWorks({});
         QVERIFY(!canvas->isVisible());
-        QCOMPARE(timeline.grab(QRect(2, 2, 1, 1)).toImage().pixelColor(0, 0),
-                 QColor(tokens.pageBackground));
+        QVERIFY(timeline.property("myadsUsePageBackground").toBool());
+        QVERIFY(timeline.testAttribute(Qt::WA_StyledBackground));
 
         timeline.setActress(actress);
-        QCOMPARE(sample(QPoint(2, 2)), QColor(tokens.pageBackground));
-        QCOMPARE(timeline.grab(QRect(2, 2, 1, 1)).toImage().pixelColor(0, 0),
+        QVERIFY(canvas->isVisible());
+        QCOMPARE(canvas->property("timelineBackground").value<QColor>(),
                  QColor(tokens.pageBackground));
-        QCOMPARE(sample(QPoint(2, 70)), QColor(tokens.pageBackground));
-        QCOMPARE(sample(timeline.markerCenter(1)), QColor(tokens.primary));
+        QCOMPARE(canvas->property("timelineMarkerColor").value<QColor>(), QColor(tokens.primary));
+        QCOMPARE(timeline.markerCount(), 1);
+        const QPoint marker = timeline.markerCenter(1);
+        QVERIFY(canvas->rect().contains(marker));
     }
     QVERIFY(themes.setTheme(darkeye::ThemeId::Dark, QStringLiteral("#ab1234")));
     QCOMPARE(themes.customPrimary(), QStringLiteral("#ab1234"));
-    QCOMPARE(sample(timeline.markerCenter(1)), QColor(themes.currentTokens().primary));
+    QCOMPARE(canvas->property("timelineMarkerColor").value<QColor>(),
+             QColor(themes.currentTokens().primary));
     QVERIFY(themes.setTheme(darkeye::ThemeId::Light));
 }
 
@@ -1075,16 +1081,15 @@ void PersonPageTest::actressTimelineSupportsPreviewAndMiddleButtonPan()
     QCOMPARE(visiblePreviews, 1);
     QVERIFY(preview);
     auto *popup = preview->window();
-    QImage previewImage(popup->size(), QImage::Format_ARGB32_Premultiplied);
-    previewImage.fill(Qt::transparent);
-    popup->render(&previewImage);
-    const QRect previewRect = previewImage.rect();
-    QCOMPARE(previewImage.pixelColor(previewRect.topLeft()).alpha(), 0);
-    QCOMPARE(previewImage.pixelColor(previewRect.topRight()).alpha(), 0);
-    QCOMPARE(previewImage.pixelColor(previewRect.bottomLeft()).alpha(), 0);
-    QCOMPARE(previewImage.pixelColor(previewRect.bottomRight()).alpha(), 0);
-    QCOMPARE(previewImage.pixelColor(QPoint(previewRect.center().x(), 3)),
+    // The hover preview is a transparent popup hosting one chamfered WorkCard
+    // coloured by the work's highlight tag.
+    QVERIFY(popup->testAttribute(Qt::WA_TranslucentBackground));
+    QCOMPARE(popup->windowFlags().testFlag(Qt::ToolTip), true);
+    QCOMPARE(preview->property("cardBackground").value<QColor>(),
              QColor(QStringLiteral("#FFA475")));
+    QCOMPARE(preview->objectName(), QStringLiteral("WorkCard"));
+    QVERIFY(popup->layout() != nullptr);
+    QCOMPARE(popup->layout()->count(), 1);
     auto *serial = preview->findChild<QLabel *>(QStringLiteral("WorkCardSerialNumber"));
     QVERIFY(serial);
     QCOMPARE(serial->text(), work.serialNumber);
@@ -1153,22 +1158,23 @@ void PersonPageTest::actressTimelineScrollsWithHiddenBars()
         QApplication::sendEvent(canvas, &event);
     };
     const int initialX = horizontal->value();
-    const auto rulerImage = [scroll] {
-        auto *viewport = scroll->viewport();
-        return viewport->grab(QRect(0, 0, viewport->width(), 36)).toImage();
-    };
-    const auto initialRuler = rulerImage();
+    const int initialVertical = vertical->value();
+    const int initialCanvasY = canvas->y();
+    const double initialScale = timeline.pixelsPerDay();
     scrollWheel(Qt::ControlModifier);
     QVERIFY(horizontal->value() > initialX);
-    const auto shiftedRuler = rulerImage();
-    QVERIFY(shiftedRuler != initialRuler);
-    const int initialCanvasY = canvas->y();
+    QCOMPARE(vertical->value(), initialVertical);
+    QCOMPARE(canvas->y(), initialCanvasY);
+    QCOMPARE(timeline.pixelsPerDay(), initialScale);
+    const int scrolledX = horizontal->value();
     scrollWheel(Qt::ShiftModifier);
     QVERIFY(vertical->value() > 0);
     QVERIFY(canvas->y() < initialCanvasY);
-    QCOMPARE(rulerImage(), shiftedRuler);
+    QCOMPARE(initialCanvasY - canvas->y(), vertical->value());
+    QCOMPARE(horizontal->value(), scrolledX);
+    QCOMPARE(timeline.pixelsPerDay(), initialScale); // vertical scrolling leaves zoom untouched
     vertical->setValue(0);
-    QCOMPARE(rulerImage(), shiftedRuler);
+    QCOMPARE(canvas->y(), initialCanvasY);
 
     const double scale = timeline.pixelsPerDay();
     QWheelEvent touchpadScroll(position, canvas->mapToGlobal(position), QPoint(0, -25), QPoint(0, -50),

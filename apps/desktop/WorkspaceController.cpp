@@ -63,17 +63,6 @@ QString namedWorkspaceFilename(const QString &name)
     const auto hash = QCryptographicHash::hash(name.toUtf8(), QCryptographicHash::Sha256);
     return QString::fromLatin1(hash.toHex()) + QStringLiteral(".json");
 }
-bool isRecentEntityRoute(const QString &route)
-{
-    const auto view = QStringView(route);
-    const auto slash = view.indexOf(u'/');
-    if (slash <= 0) return false;
-    const auto base = view.first(slash);
-    return base != u"new"
-        && base != u"setting" && base != u"search" && base != u"database" && base != u"person_graph"
-        && base != u"manage_work" && base != u"actor_detail";
-}
-
 } // namespace
 
 WorkspaceController::WorkspaceController(QWidget *host, ThemeService &theme, const settings::Paths &paths,
@@ -258,12 +247,13 @@ void WorkspaceController::openWorkspaceSearch(bool commands)
     const auto routes = settings.value(QStringLiteral("workspace/recentPages")).toStringList();
     QList<QPair<QString, QString>> recent;
     for (const auto &route : routes) {
-        if (!isRecentEntityRoute(route)) continue;
-        const auto base = route.section(u'/', 0, 0);
+        const auto recentRoute = m_registry->resolve(route);
+        if (!recentRoute.isRecentEntity()) continue;
+        const auto &base = recentRoute.base;
         QString title = settings.value(QStringLiteral("workspace/titles/") + route,
                                        m_registry->title(route)).toString();
         if (base == QStringLiteral("work_detail") || base == QStringLiteral("work_edit")) {
-            const auto work = WorkRepository(m_publicDatabase).findById(route.section(u'/', 1, 1).toLongLong());
+            const auto work = WorkRepository(m_publicDatabase).findById(recentRoute.id);
             if (!work || work->deleted) continue;
             title = base == QStringLiteral("work_edit")
                 ? QCoreApplication::translate("Darkeye", "编辑 · ") + work->serialNumber : work->serialNumber;
@@ -491,8 +481,7 @@ void WorkspaceController::loadNamedWorkspace(const QString &name)
         m_workspace->setSidebarOpen(myads::SidebarSide::Right, layout.value(QStringLiteral("right_sidebar_open")).toBool());
         if (switchActressId) {
             auto *detail = qobject_cast<PersonDetailPage *>(m_routePages.value(actressSwitchRoute).data());
-            const auto route = m_registry->resolveWorkspaceRoute(QStringLiteral("actress_detail/%1").arg(*switchActressId));
-            const auto personId = route.section(u'/', 1, 1).toLongLong();
+            const auto personId = m_registry->resolve(QStringLiteral("actress_detail/%1").arg(*switchActressId)).id;
             if (detail && detail->currentPersonId() != personId) {
                 if (personId <= 0 || !detail->showPerson(personId, false))
                     detail->clearPerson();
@@ -723,7 +712,8 @@ myads::PaneWidget *WorkspaceController::paneForNewTab() const
 void WorkspaceController::navigateTo(const QString &requestedRoute, bool recordRecent, ActressOpenMode actressMode,
                             ShelfFilterPolicy shelfFilter, bool expandDvd)
 {
-    const QString routeName = recordRecent ? m_registry->resolveWorkspaceRoute(requestedRoute) : requestedRoute;
+    const auto resolved = m_registry->resolve(requestedRoute);
+    const QString routeName = recordRecent && !resolved.name.isEmpty() ? resolved.name : requestedRoute;
     if (routeName == lockAllActressAvatarsRoute) {
         m_globalSearch->hide();
         QString error;
@@ -777,8 +767,8 @@ void WorkspaceController::navigateTo(const QString &requestedRoute, bool recordR
         emit settingsCommandRequested(routeName.sliced(settingsCommandPrefix.size()));
         return;
     }
-    const auto base = routeName.section(u'/', 0, 0);
-    const auto argument = routeName.section(u'/', 1);
+    if (resolved.kind == PageRegistry::ResolvedRoute::Kind::Invalid) return;
+    const auto &base = resolved.base;
     const auto reference = shelfReferenceRoutes.constFind(base);
     const bool filtersReference = reference != shelfReferenceRoutes.cend();
     const bool filtersDirector = base == QStringLiteral("director");
@@ -791,13 +781,13 @@ void WorkspaceController::navigateTo(const QString &requestedRoute, bool recordR
     QString director;
     qint64 referenceId = 0;
     if (opensWork) {
-        const auto workId = argument.toLongLong();
+        const auto workId = resolved.id;
         if (workId <= 0) return;
         work = WorkRepository(m_publicDatabase).findById(workId);
         if (!work || work->deleted) return;
         recentTitle = work->serialNumber;
     } else if (filtersReference) {
-        referenceId = argument.toLongLong();
+        referenceId = resolved.id;
         if (referenceId <= 0) return;
         const WorkRepository works(m_publicDatabase);
         const auto options = (works.*reference->options)();
@@ -807,11 +797,11 @@ void WorkspaceController::navigateTo(const QString &requestedRoute, bool recordR
         if (option == options.cend()) return;
         recentTitle = QCoreApplication::translate("Darkeye", reference->title) + QStringLiteral(" · ") + option->name;
     } else if (filtersDirector) {
-        director = QUrl::fromPercentEncoding(argument.toLatin1());
+        director = resolved.query;
         if (director.trimmed().isEmpty()) return;
         recentTitle = QCoreApplication::translate("Darkeye", "导演 · ") + director;
     } else if (filtersActor) {
-        const auto actorId = argument.toLongLong();
+        const auto actorId = resolved.id;
         if (actorId <= 0) return;
         PersonSearch query;
         query.kind = PersonKind::Actor;
@@ -828,7 +818,7 @@ void WorkspaceController::navigateTo(const QString &requestedRoute, bool recordR
     if (routeName == QStringLiteral("actress_detail")) {
         pageRoute = actressSwitchRoute;
     } else if (recordRecent && base == QStringLiteral("actress_detail")) {
-        const auto actressId = argument.toLongLong();
+        const auto actressId = resolved.id;
         if (actressId <= 0) return;
         if (actressMode == ActressOpenMode::Switching
             || (actressMode == ActressOpenMode::Automatic && m_workspace->findPaneByContentId(actressSwitchRoute))) {
@@ -878,14 +868,14 @@ void WorkspaceController::navigateTo(const QString &requestedRoute, bool recordR
         if (filtersDirector) shelf->filterByDirector(director);
         if (actor) shelf->filterByActor(actor->id, actor->name);
     }
-    if (recordRecent && isRecentEntityRoute(routeName)) {
+    if (recordRecent && resolved.isRecentEntity()) {
         QSettings settings(m_paths.settingsFile(), QSettings::IniFormat);
         auto recent = settings.value(QStringLiteral("workspace/recentPages")).toStringList();
         recent.removeAll(routeName);
         recent.prepend(routeName);
         qsizetype entities = 0;
         recent.removeIf([&](const QString &route) {
-            if (isRecentEntityRoute(route) && ++entities <= recentWorkspaceLimit) return false;
+            if (m_registry->resolve(route).isRecentEntity() && ++entities <= recentWorkspaceLimit) return false;
             settings.remove(QStringLiteral("workspace/titles/") + route);
             return true;
         });

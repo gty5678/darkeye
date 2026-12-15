@@ -65,6 +65,10 @@ apps/desktop · Darkeye
 
 `PageRegistry`는 `PageDescriptor`에 제목, 팩터리, 명령 표시 여부와 복원 조건을 등록합니다. 인물 및 참조 저장소를 통해 리디렉션을 확인합니다.
 
+앱이 유일한 `DesktopRuntime`을 소유하고 `MainWindow`에 참조로 전달합니다. 테스트와 데모에서는 호출자가 소유합니다.
+
+`PageRegistry::resolve`가 경로 형식과 복원 가능 여부를 판단하고 페이지를 만들 때 대상의 존재를 확인합니다. `CoverSourceDraft`는 저장된 출처와 직접 편집한 출처, 저장 대기 중인 수집 출처를 구분합니다. `WorkRepository::Update`는 변경 내용과 예상 이전 값을 분리합니다. 양식 저장 후에는 현재 프로세스에서 기록한 해시가 일치하고 참조가 없는 관리 이미지만 자동 삭제합니다. 출처가 불분명한 파일은 보존하고 경고합니다.
+
 `DesktopRuntime`은 공유 `GraphManager`를 소유하고 데이터베이스 커밋 알림을 받습니다. 각 페이지는 자체 그래프 세션을 관리하며 필요할 때 데이터를 불러옵니다. `darkeye_services`는 `crawler`를 유지하고 나머지 서비스를 `collection`, `capture`, `media`, `graph`, `external`로 분류합니다.
 
 `DataChangeNotifier`는 저장된 변경을 모아 초기화된 페이지를 갱신합니다. 관계 그래프는 작품 ID별 증분 갱신도 지원합니다.

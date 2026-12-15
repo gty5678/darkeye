@@ -122,11 +122,22 @@ void WorkRepositoryTest::renamesWorkAndPreservesPrivateLinksThroughDeletion()
     auto work = *works.findById(*id, &error);
     const auto oldSerial = work.serialNumber;
     work.serialNumber = QStringLiteral("EXISTING-001");
-    QVERIFY(!works.updateComplete(work, {}, {}, {}, &error, oldSerial, privatePath));
+    QVERIFY(!works.updateComplete({work, {}, {}, {}, oldSerial, privatePath}, &error));
     QCOMPARE(works.findById(*id)->serialNumber, oldSerial);
     work.serialNumber = QStringLiteral("NEW-001");
-    QVERIFY2(works.updateComplete(work, {}, {}, {}, &error, oldSerial, privatePath), qPrintable(error));
+    QVERIFY2(works.updateComplete({work, {}, {}, {}, oldSerial, privatePath}, &error), qPrintable(error));
     QCOMPARE(works.findIdBySerial(work.serialNumber), id);
+    darkeye::WorkRepository::Update change{work};
+    change.originalCover = QStringLiteral("original.jpg");
+    change.expectedOriginalCover = QString();
+    QVERIFY(works.updateComplete(change, &error));
+    QVERIFY(!works.updateComplete(change, &error));
+    QVERIFY(works.updateComplete({work}, &error));
+    QCOMPARE(works.findById(*id)->imageUrl, QStringLiteral("original.jpg"));
+    change.expectedOriginalCover = change.originalCover;
+    change.originalCover = QString();
+    QVERIFY(works.updateComplete(change, &error));
+    QVERIFY(works.findById(*id)->imageUrl.isEmpty());
     QVERIFY(works.updateCustomCover(*works.findById(*id), QStringLiteral("alternate.png"), &error));
     QSqlQuery covers(connection.database());
     QVERIFY(covers.exec(QStringLiteral(
@@ -135,7 +146,7 @@ void WorkRepositoryTest::renamesWorkAndPreservesPrivateLinksThroughDeletion()
     QVERIFY(!covers.exec(QStringLiteral(
         "INSERT INTO work_cover_source(work_id, url) VALUES(-1, 'https://invalid.example/orphan.jpg')")));
     QVERIFY(works.setDeleted(*id, true, &error));
-    QVERIFY(!works.updateComplete(work, {}, {}, {}, &error));
+    QVERIFY(!works.updateComplete({work}, &error));
     QStringList images;
     QVERIFY(works.permanentlyRemoveDeletedMany({*id}, &images, &error));
     QCOMPARE(images, QStringList{QStringLiteral("alternate.png")});
@@ -287,10 +298,10 @@ void WorkRepositoryTest::completeInsertCommitsRelationsAtomically()
     updated.fanzaDvdId.clear();
     updated.mgsId = QStringLiteral("001sample00002");
     updated.notes = QStringLiteral("事务内更新");
-    QVERIFY(!repository.updateComplete(updated, {999999}, {}, {}, &errorMessage));
+    QVERIFY(!repository.updateComplete({updated, {999999}, {}, {}}, &errorMessage));
     QCOMPARE(repository.findById(*workId)->notes, QStringLiteral("notes"));
     QCOMPARE(repository.findDetailsById(*workId)->actresses.first().id, actressId);
-    QVERIFY2(repository.updateComplete(updated, {secondActressId}, {}, {tagId}, &errorMessage),
+    QVERIFY2(repository.updateComplete({updated, {secondActressId}, {}, {tagId}}, &errorMessage),
              qPrintable(errorMessage));
     const auto updatedDetails = repository.findDetailsById(*workId, &errorMessage);
     QVERIFY(updatedDetails.has_value());

@@ -2291,7 +2291,16 @@ SettingsDialog::SettingsDialog(ThemeService &themeService, const QActionGroup &s
     setObjectName(QStringLiteral("SettingsDialog"));
     setWindowTitle(QCoreApplication::translate("Darkeye", "设置"));
     setAttribute(Qt::WA_TranslucentBackground);
-    connect(&m_themeService, &ThemeService::themeChanged, this, [this] { update(); });
+    const auto publishDialogColors = [this] {
+        const auto tokens = m_themeService.currentTokens();
+        setProperty("dialogBackground", QColor(tokens.background));
+        setProperty("dialogBorder", QColor(tokens.border));
+    };
+    publishDialogColors();
+    connect(&m_themeService, &ThemeService::themeChanged, this, [this, publishDialogColors] {
+        publishDialogColors();
+        update();
+    });
     const QSize screenSize = (parent ? parent->screen() : screen())->availableGeometry().size();
     setFixedWidth(qMin(920, screenSize.width() - 32));
     resize(width(), qMin(720, screenSize.height() - 48));
@@ -2611,6 +2620,8 @@ void SettingsDialog::resizeEvent(QResizeEvent *event)
 void SettingsDialog::paintEvent(QPaintEvent *)
 {
     const auto tokens = m_themeService.currentTokens();
+    setProperty("dialogBackground", QColor(tokens.background));
+    setProperty("dialogBorder", QColor(tokens.border));
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing);
     painter.setBrush(QColor(tokens.background));

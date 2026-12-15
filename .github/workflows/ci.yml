@@ -1,0 +1,47 @@
+name: Native tests
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-2022
+            platform: windows-x64
+            qt_arch: win64_msvc2022_64
+            # aqtinstall 3.3.0 cannot resolve the Qt 6.11+ Windows repository layout.
+            aqt_source: git+https://github.com/miurahr/aqtinstall.git@8c3695d4a4e1ceabf6a74dc6c79681656dc6b74b
+            preset: windows-msvc-release-tests
+          - runner: macos-26
+            platform: macos-arm64
+            qt_arch: clang_64
+            preset: macos-arm64-release-tests
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    env:
+      CMAKE_BUILD_PARALLEL_LEVEL: 3
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/native-tools
+        with:
+          platform: ${{ matrix.platform }}
+          qt_arch: ${{ matrix.qt_arch }}
+          aqt_source: ${{ matrix.aqt_source || '' }}
+      - name: Build and run full native suite including UI
+        run: python tools/build.py --config Release --test
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ctest-${{ matrix.platform }}
+          path: |
+            build/${{ matrix.preset }}/Testing/Temporary/*.log
+            build/${{ matrix.preset }}/tests/ui-smoke-*.xml
+            build/${{ matrix.preset }}/tests/*-results.txt

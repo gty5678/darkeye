@@ -66,6 +66,10 @@ apps/desktop · Darkeye
 
 `PageRegistry` 用 `PageDescriptor` 集中登记标题、工厂、命令面板入口和恢复限制。普通页面只需在工厂旁注册。实体路由仍由人物和引用仓储验证。新建作品与封面编辑器不写入布局。实际关闭时，`WorkspaceController` 立即移除缓存、选择注册和变更订阅，分屏移动保留原页面。
 
+应用持有唯一的 `DesktopRuntime`，通过引用传给 `MainWindow`。测试和 Demo 显式持有运行时。
+
+`PageRegistry::resolve` 判断路由格式和恢复资格，创建页面时再核对实体。作品编辑页用 `CoverSourceDraft` 区分已保存、手动编辑和待提交的采集来源。`WorkRepository::Update` 将资源修改与预期旧值分开。表单保存后，只有本次进程记录了写入摘要、内容仍匹配且无引用的受管图片才可自动清理。重启或记录淘汰后，来源不明的文件保留并告警。
+
 `DesktopRuntime` 持有库藏共享的 `GraphManager`，负责监听数据库提交并连接图更新。窗口把该实例传给页面，页面拥有各自的图会话。图数据按需加载，与 QRhi 预热分开。退出时先停止采集，再依次释放页面、运行时和数据库连接。
 
 `darkeye_services` 的公共头在 `include/services/<领域>`，实现位于 `src/<领域>`。`collection` 管理查询、编辑和维护，`capture` 管理同步和入库，`media` 管理图片和视频，`graph` 调度图更新，`external` 负责翻译、模型和软件更新。采集客户端和队列仍归 `crawler`。

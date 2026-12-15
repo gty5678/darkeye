@@ -532,8 +532,7 @@ void AddWorkTabPage3::lazyLoad()
         }
         if (!m_loadingEditor)
         {
-            m_pendingCrawledCoverSources.clear();
-            m_pendingPriorityCoverSource.clear();
+            m_sources.discardPending();
             m_serialLookupWorkId.reset();
             checkSerialAvailability();
         }
@@ -1334,8 +1333,7 @@ void AddWorkTabPage3::translateJapanese(const QPlainTextEdit &source, QPlainText
 
 void AddWorkTabPage3::applyWork(const Work &work)
 {
-    m_pendingCrawledCoverSources.clear();
-    m_pendingPriorityCoverSource.clear();
+    m_sources.discardPending();
     m_serialNumber->setText(work.serialNumber);
     m_chineseTitle->setPlainText(work.chineseTitle);
     m_japaneseTitle->setPlainText(work.japaneseTitle);
@@ -1567,10 +1565,7 @@ void AddWorkTabPage3::storeCrawledCoverSources(const QString &serialNumber, cons
 {
     if (!m_currentWork || m_currentWork->id <= 0 || m_currentWork->serialNumber != serialNumber)
     {
-        m_pendingCrawledCoverSources.append(urls);
-        m_pendingCrawledCoverSources.removeDuplicates();
-        if (!priorityUrl.isEmpty())
-            m_pendingPriorityCoverSource = priorityUrl;
+        m_sources.stage(urls, priorityUrl);
         return;
     }
 
@@ -1588,22 +1583,7 @@ void AddWorkTabPage3::storeCrawledCoverSources(const QString &serialNumber, cons
         return;
     }
 
-    // Keep existing edits in the source dialog while incorporating the saved URLs.
-    for (const QString &url : urls)
-    {
-        if (m_loadedCoverSourceUrls.contains(url))
-            continue;
-        m_loadedCoverSourceUrls.append(url);
-        if (!m_coverSourceUrls.contains(url))
-            m_coverSourceUrls.append(url);
-    }
-    if (!priorityUrl.isEmpty())
-    {
-        m_loadedCoverSourceUrls.removeAll(priorityUrl);
-        m_loadedCoverSourceUrls.prepend(priorityUrl);
-        if (m_coverSourceUrls.removeAll(priorityUrl) > 0)
-            m_coverSourceUrls.prepend(priorityUrl);
-    }
+    m_sources.mergeCommitted(urls, priorityUrl);
     refreshCoverSourceRows();
 }
 
@@ -2027,10 +2007,10 @@ void AddWorkTabPage3::save()
         request.fanart = m_fanart->entries();
         request.stagedJpegs = m_fanart->stagedJpegs();
     }
-    request.coverSources = m_coverSourceUrls;
-    request.sourcesEdited = m_coverSourceUrls != m_loadedCoverSourceUrls;
-    request.pendingSources = m_pendingCrawledCoverSources;
-    request.prioritySource = m_pendingPriorityCoverSource;
+    request.coverSources = m_sources.urls;
+    request.sourcesEdited = m_sources.edited();
+    request.pendingSources = m_sources.pending;
+    request.prioritySource = m_sources.priority;
     const auto result = saveWorkEdit(request);
     for (const auto &warning : result.warnings)
         Toast::showWarning(window(), warning, &m_themes);
@@ -2056,13 +2036,12 @@ void AddWorkTabPage3::save()
     m_loadedActressIds = m_actresses->selectedIds();
     m_loadedActorIds = m_actors->selectedIds();
     m_loadedTagIds = m_tags->selectedIds();
-    if (!m_pendingCrawledCoverSources.isEmpty()) {
-        m_coverSourceUrls = result.coverSources;
-        m_pendingCrawledCoverSources.clear();
-        m_pendingPriorityCoverSource.clear();
+    if (!m_sources.pending.isEmpty()) {
+        m_sources.urls = result.coverSources;
+        m_sources.discardPending();
         refreshCoverSourceRows();
     }
-    m_loadedCoverSourceUrls = m_coverSourceUrls;
+    m_sources.saved = m_sources.urls;
     updateEditorActions();
     refreshCompletions();
     if (created || request.originalCover)
@@ -2077,8 +2056,6 @@ void AddWorkTabPage3::save()
 
 void AddWorkTabPage3::clearEditor()
 {
-    m_pendingCrawledCoverSources.clear();
-    m_pendingPriorityCoverSource.clear();
     loadCoverSources({});
     for (QLineEdit *edit : QList<QLineEdit *>{m_serialNumber, m_director, m_releaseDate,
                                             m_fanzaVideoId, m_fanzaDvdId, m_dugaId, m_mgsId})
@@ -2169,8 +2146,7 @@ void AddWorkTabPage3::updateEditorActions()
         || !sameIds(m_actresses->selectedIds(), m_loadedActressIds)
         || !sameIds(m_actors->selectedIds(), m_loadedActorIds)
         || !sameIds(m_tags->selectedIds(), m_loadedTagIds)
-        || m_coverSourceUrls != m_loadedCoverSourceUrls
-        || !m_pendingCrawledCoverSources.isEmpty()
+        || m_sources.dirty()
         || m_fanartDirty
         || m_imageDrop->isDirty()
         || m_alternateCoverDrop->isDirty();

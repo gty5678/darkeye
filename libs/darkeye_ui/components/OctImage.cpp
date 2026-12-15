@@ -80,6 +80,8 @@ OctImage::OctImage(const QString &imagePath, const QString &basePath, int diamet
     : QLabel(parent), m_diameter(qMax(16, diameter)), m_basePath(basePath), m_shadow(shadow),
       m_imageActive(!deferImage), m_verticalAlignment(verticalAlignment)
 {
+    setProperty("avatarShadow", m_shadow);
+    setProperty("avatarDiameter", m_diameter);
     setObjectName(QStringLiteral("DesignOctImage"));
     // Top alignment removes the upper inset. Shorten the widget by the same
     // amount to keep the lower inset reserved for the shadow.

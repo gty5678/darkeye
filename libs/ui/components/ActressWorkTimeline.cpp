@@ -351,6 +351,9 @@ private:
         m_colors.setColor(QPalette::Text, QColor(tokens.text));
         m_colors.setColor(QPalette::PlaceholderText, QColor(tokens.textPlaceholder));
         m_colors.setColor(QPalette::Highlight, QColor(tokens.primary));
+        setProperty("timelineBackground", QColor(tokens.pageBackground));
+        setProperty("timelineMarkerColor", QColor(tokens.primary));
+        setProperty("timelineGridColor", QColor(tokens.border));
         update();
     }
 

@@ -2,6 +2,7 @@
 #include "darkeye_ui/theme/ThemeService.h"
 #include "database/SqliteConnection.h"
 #include "MainWindow.h"
+#include "CaptureCoordinator.h"
 #include "ui/pages/PersonPage.h"
 #include "ui/pages/WorkPage.h"
 #include "ui/components/WorkFilter.h"
@@ -54,8 +55,8 @@ int main(int argc, char *argv[])
         return 3;
     }
     darkeye::ThemeService themes(application);
-    darkeye::MainWindow window(themes, publicConnection.database(),
-                               privateConnection.database(), paths);
+    darkeye::DesktopRuntime windowRuntime(publicConnection.database(), privateConnection.database(), paths);
+    darkeye::MainWindow window(themes, publicConnection.database(), privateConnection.database(), paths, windowRuntime);
     window.resize(1340, 800);
     window.show();
     QApplication::processEvents();

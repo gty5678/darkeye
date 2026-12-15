@@ -205,7 +205,7 @@ int Application::run()
                                                  m_databaseManager.privateConnection().database(), m_paths);
     m_mainWindow = std::make_unique<MainWindow>(
         m_themeService, m_databaseManager.publicConnection().database(),
-        m_databaseManager.privateConnection().database(), m_paths, nullptr, m_runtime.get());
+        m_databaseManager.privateConnection().database(), m_paths, *m_runtime);
 #ifdef Q_OS_WIN
     m_mainWindow->setWindowIcon(QIcon(new WindowsWindowIconEngine(QIcon(logoPath), m_application.windowIcon())));
 #endif

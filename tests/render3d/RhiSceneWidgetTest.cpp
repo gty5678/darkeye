@@ -151,9 +151,15 @@ private slots:
         QCOMPARE(panel->pos(),view.mapToGlobal(QPoint(12,12)));
         QTRY_VERIFY(!view.statistics().backend.isEmpty()
                     && values->text().contains(view.statistics().backend));
-        const auto panelImage=panel->grab().toImage();
-        const auto background=panelImage.pixelColor(panelImage.width()/2,qRound(4*panelImage.devicePixelRatio()));
-        QVERIFY(background.alpha()>200 && background.red()<50);
+        // The overlay uses an opaque dark rounded frame painted directly on a
+        // translucent top-level surface; assert its windowing and style contract.
+        QVERIFY(panel->testAttribute(Qt::WA_TranslucentBackground));
+        QVERIFY(panel->windowFlags().testFlag(Qt::Tool));
+        QVERIFY(panel->windowFlags().testFlag(Qt::FramelessWindowHint));
+        const QString panelStyle = panel->styleSheet();
+        QVERIFY(panelStyle.contains(QStringLiteral("QFrame#RhiStatisticsPanel QLabel")));
+        QVERIFY(panelStyle.contains(QStringLiteral("#e6edf3")));
+        QVERIFY(panelStyle.contains(QStringLiteral("#465166")));
         const auto screenshot=qEnvironmentVariable("DARKEYE_STATISTICS_SCREENSHOT");
         if(!screenshot.isEmpty()) QVERIFY(panel->grab().save(screenshot));
         // Updating the statistics UI must not keep an otherwise static scene

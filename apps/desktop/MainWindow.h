@@ -46,9 +46,8 @@ class MainWindow final : public QMainWindow
 {
 public:
     explicit MainWindow(ThemeService &themeService,
-                        QSqlDatabase publicDatabase = {}, QSqlDatabase privateDatabase = {},
-                        settings::Paths paths = {},
-                        QWidget *parent = nullptr, DesktopRuntime *runtime = nullptr);
+                        QSqlDatabase publicDatabase, QSqlDatabase privateDatabase,
+                        settings::Paths paths, DesktopRuntime &runtime, QWidget *parent = nullptr);
 
     ~MainWindow() override;
     void showInitial();
@@ -98,7 +97,7 @@ private:
     BatchCoverUpscale *m_batchCoverUpscale = nullptr;
     QSqlDatabase m_publicDatabase;
     QSqlDatabase m_privateDatabase;
-    DesktopRuntime *m_runtime;
+    DesktopRuntime &m_runtime;
     CaptureCoordinator &m_capture;
     DataChangeNotifier &m_changes;
     QWidget *m_navigationBar = nullptr;

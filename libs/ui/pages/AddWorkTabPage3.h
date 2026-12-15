@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QPointer>
+#include "CoverSourceDraft.h"
 
 #include "darkeye_ui/base/LazyWidget.h"
 #include "database/repositories/PersonRepository.h"
@@ -165,8 +166,6 @@ private:
     std::unique_ptr<QTemporaryDir> m_coverSourceDownloadDirectory;
     quint64 m_coverSourceRequestId = 0;
     QString m_crawlSerial;
-    QStringList m_pendingCrawledCoverSources;
-    QString m_pendingPriorityCoverSource;
     bool m_highQualityCoverFetching = false;
     QString m_workspaceLayoutPath;
     QTimer *m_workspaceSaveTimer = nullptr;
@@ -198,8 +197,7 @@ private:
     QDialog *m_coverSourcesDialog = nullptr;
     QLineEdit *m_coverSourceInput = nullptr;
     QVBoxLayout *m_coverSourceRows = nullptr;
-    QStringList m_coverSourceUrls;
-    QStringList m_loadedCoverSourceUrls;
+    CoverSourceDraft m_sources;
     CompleterLineEdit *m_serialNumber = nullptr;
     QPlainTextEdit *m_chineseTitle = nullptr;
     QPlainTextEdit *m_localizedTitle = nullptr;

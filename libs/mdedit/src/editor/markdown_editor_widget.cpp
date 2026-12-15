@@ -427,6 +427,10 @@ void MarkdownEditorWidget::setOutlineDividerColors(const QColor &background, con
     outlineResizeHandle->line = line;
     outlineResizeHandle->hover = hover;
     outlineResizeHandle->pressed = pressed;
+    outlineResizeHandle->setProperty("dividerBackground", background);
+    outlineResizeHandle->setProperty("dividerLine", line);
+    outlineResizeHandle->setProperty("dividerHover", hover);
+    outlineResizeHandle->setProperty("dividerPressed", pressed);
     outlineResizeHandle->update();
 }
 

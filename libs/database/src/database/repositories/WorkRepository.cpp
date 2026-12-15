@@ -1499,25 +1499,17 @@ bool WorkRepository::appendCoverSources(qint64 workId, const QString &expectedSe
     return false;
 }
 
-bool WorkRepository::updateComplete(const Work &work, const QList<qint64> &actressIds,
-                                    const QList<qint64> &actorIds, const QList<qint64> &tagIds,
-                                    QString *errorMessage, const QString &expectedSerial,
-                                    const QString &privateDatabasePath,
-                                    const std::optional<QStringList> &coverSourceUrls,
-                                    const QString *expectedFanart, bool preserveFanart,
-                                    const QString *expectedAlternateCover,
-                                    const QStringList &additionalCoverSourceUrls,
-                                    const QString &priorityCoverSourceUrl, bool preserveOriginalCover,
-                                    const QString *expectedOriginalCover)
+bool WorkRepository::updateComplete(const Update &request, QString *errorMessage)
 {
+    const auto &work = request.work;
     if (work.id <= 0)
     {
         if (errorMessage != nullptr)
             *errorMessage = QStringLiteral("作品 ID 无效");
         return false;
     }
-    const bool rename = !expectedSerial.isEmpty() && work.serialNumber != expectedSerial;
-    const bool updatePrivate = rename && !privateDatabasePath.isEmpty();
+    const bool rename = !request.expectedSerial.isEmpty() && work.serialNumber != request.expectedSerial;
+    const bool updatePrivate = rename && !request.privateDatabasePath.isEmpty();
     WorkspaceChanges privateChanges;
     const auto execute = [this, errorMessage, &privateChanges](const QString &sql,
                             const QVariantList &values, WorkspaceChanges affected = {}) {
@@ -1534,7 +1526,7 @@ bool WorkRepository::updateComplete(const Work &work, const QList<qint64> &actre
         return false;
     };
     if (updatePrivate && !execute(QStringLiteral("ATTACH DATABASE ? AS work_rename_private"),
-                                  {privateDatabasePath}))
+                                  {request.privateDatabasePath}))
         return false;
     const auto detach = qScopeGuard([this, updatePrivate] {
         if (updatePrivate)
@@ -1544,41 +1536,42 @@ bool WorkRepository::updateComplete(const Work &work, const QList<qint64> &actre
     if (!transaction.isActive(errorMessage))
         return false;
     Work fields = work;
-    if (rename || expectedFanart || expectedAlternateCover || preserveOriginalCover || expectedOriginalCover)
+    if (request.originalCover) fields.imageUrl = *request.originalCover;
+    if (rename || request.expectedFanart || request.alternateCover || !request.originalCover || request.expectedOriginalCover)
     {
         const auto current = findById(work.id, errorMessage);
-        if (!current || (rename && (current->serialNumber != expectedSerial ||
+        if (!current || (rename && (current->serialNumber != request.expectedSerial ||
                                     work.serialNumber.trimmed().isEmpty())))
         {
             if (errorMessage && rename)
                 *errorMessage = QCoreApplication::translate("Darkeye", "番号无效或已经变更，请重新打开作品。");
             return false;
         }
-        if (expectedOriginalCover && current->imageUrl != *expectedOriginalCover) {
+        if (request.expectedOriginalCover && current->imageUrl != *request.expectedOriginalCover) {
             if (errorMessage) *errorMessage = QStringLiteral("原封面已变更，请重新打开作品。");
             return false;
         }
-        if (preserveOriginalCover) fields.imageUrl = current->imageUrl;
-        if (expectedFanart && current->fanartJson != *expectedFanart)
+        if (!request.originalCover) fields.imageUrl = current->imageUrl;
+        if (request.expectedFanart && current->fanartJson != *request.expectedFanart)
         {
             if (errorMessage)
                 *errorMessage = QCoreApplication::translate("Darkeye", "剧照已变更，请重新打开作品。");
             return false;
         }
-        if (expectedAlternateCover)
+        if (request.alternateCover)
         {
-            if (current->image2Url != *expectedAlternateCover)
+            if (current->image2Url != request.alternateCover->expected)
             {
                 if (errorMessage)
                     *errorMessage = QCoreApplication::translate("Darkeye", "作品或封面已变更，请重新打开封面编辑器");
                 return false;
             }
-            if (!updateCustomCover(*current, work.image2Url, errorMessage))
+            if (!updateCustomCover(*current, request.alternateCover->replacement, errorMessage))
                 return false;
         }
     }
     if (!updateWorkFields(fields, errorMessage)
-        || (!preserveFanart && !saveFanart(m_database, work.id, work.fanartJson, errorMessage)))
+        || (request.fanart && !saveFanart(m_database, work.id, *request.fanart, errorMessage)))
         return false;
     if (rename) {
         if (!execute(QStringLiteral("UPDATE work SET serial_number=? WHERE work_id=?"),
@@ -1586,13 +1579,13 @@ bool WorkRepository::updateComplete(const Work &work, const QList<qint64> &actre
             return false;
         if (updatePrivate) {
             // Match both the ID and the original serial so stale private links are left intact.
-            const QVariantList bindings{work.serialNumber, work.id, expectedSerial};
+            const QVariantList bindings{work.serialNumber, work.id, request.expectedSerial};
             if (!execute(QStringLiteral("UPDATE work_rename_private.favorite_work SET serial_number=? "
                                         "WHERE work_id=? AND serial_number=?"), bindings, WorkFavoritesChanged) ||
                 !execute(QStringLiteral("UPDATE work_rename_private.masturbation SET serial_number=? "
                                         "WHERE work_id=? AND serial_number=?"), bindings, PersonalRecordsChanged))
                 return false;
-            transaction.recordAttached(privateDatabasePath, privateChanges);
+            transaction.recordAttached(request.privateDatabasePath, privateChanges);
         }
     }
 
@@ -1626,19 +1619,19 @@ bool WorkRepository::updateComplete(const Work &work, const QList<qint64> &actre
         return true;
     };
     if (!replaceRelations(QStringLiteral("work_actress_relation"), QStringLiteral("actress_id"),
-                          actressIds) ||
+                          request.actressIds) ||
         !replaceRelations(QStringLiteral("work_actor_relation"), QStringLiteral("actor_id"),
-                          actorIds) ||
-        !replaceRelations(QStringLiteral("work_tag_relation"), QStringLiteral("tag_id"), tagIds))
+                          request.actorIds) ||
+        !replaceRelations(QStringLiteral("work_tag_relation"), QStringLiteral("tag_id"), request.tagIds))
     {
         return false;
     }
-    if (coverSourceUrls
+    if (request.coverSourceUrls
         && (!execute(QStringLiteral("DELETE FROM work_cover_source WHERE work_id=?"), {work.id})
-            || !insertCoverSources(m_database, work.id, *coverSourceUrls, errorMessage)))
+            || !insertCoverSources(m_database, work.id, *request.coverSourceUrls, errorMessage)))
         return false;
-    if (!insertCoverSources(m_database, work.id, additionalCoverSourceUrls, errorMessage,
-                            priorityCoverSourceUrl))
+    if (!insertCoverSources(m_database, work.id, request.additionalCoverSourceUrls, errorMessage,
+                            request.priorityCoverSourceUrl))
         return false;
     return transaction.commit(errorMessage);
 }

@@ -174,11 +174,13 @@ darkeye_register_test(darkeye_media_component_tests darkeye_integration_tests Me
 darkeye_register_test(darkeye_text_widget_tests darkeye_integration_tests TextWidgetTest)
 darkeye_register_test(darkeye_image_fetch_tests darkeye_integration_tests ImageFetchServiceTest)
 darkeye_register_test(darkeye_crawler_refresh_tests darkeye_integration_tests CrawlerRefreshTest)
-darkeye_register_test(darkeye_work_page_tests darkeye_integration_tests WorkPageTest)
+darkeye_register_test(darkeye_work_page_tests darkeye_integration_tests WorkPageTest
+    -o -,txt -o "${CMAKE_CURRENT_BINARY_DIR}/work-page-results.txt,txt")
 darkeye_register_test(darkeye_shelf_page_tests darkeye_integration_tests ShelfPageTest
     -o -,txt -o "${CMAKE_CURRENT_BINARY_DIR}/shelf-page-results.txt,txt")
 darkeye_register_test(darkeye_av_page_tests darkeye_integration_tests AvPageTest)
-darkeye_register_test(darkeye_person_page_tests darkeye_integration_tests PersonPageTest)
+darkeye_register_test(darkeye_person_page_tests darkeye_integration_tests PersonPageTest
+    -o -,txt -o "${CMAKE_CURRENT_BINARY_DIR}/person-page-results.txt,txt")
 darkeye_register_test(darkeye_personal_record_dialog_tests darkeye_integration_tests PersonalRecordDialogTest)
 darkeye_register_test(darkeye_personal_record_management_tests darkeye_integration_tests PersonalRecordManagementWidgetTest)
 darkeye_register_test(darkeye_statistics_repository_tests darkeye_integration_tests StatisticsRepositoryTest)
@@ -242,10 +244,16 @@ target_link_libraries(darkeye_ui_smoke_tests PRIVATE
 if(APPLE)
     target_sources(darkeye_ui_smoke_tests PRIVATE integration/MacShortcutEvents.mm)
 endif()
-darkeye_register_test(darkeye_ui_smoke_tests darkeye_ui_smoke_tests
-    -v1 -o -,txt -o "${CMAKE_CURRENT_BINARY_DIR}/ui-smoke-results.txt,txt")
-set_tests_properties(darkeye_ui_smoke_tests PROPERTIES RUN_SERIAL TRUE TIMEOUT 240
-    ENVIRONMENT "${native_ui_environment};TEMP=${native_ui_runtime};TMP=${native_ui_runtime}")
+# Discover compiled Qt slots (including platform-specific cases) on the native runner.
+foreach(group RANGE 0 2)
+    set(name darkeye_ui_smoke_tests_${group})
+    add_test(NAME ${name} COMMAND "${CMAKE_COMMAND}"
+        "-Dexe=$<TARGET_FILE:darkeye_ui_smoke_tests>" "-Dgroup=${group}"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/support/RunWindowGroup.cmake")
+    set_tests_properties(${name} PROPERTIES RUN_SERIAL TRUE TIMEOUT 240
+        LABELS darkeye_ui_smoke_tests ENVIRONMENT_MODIFICATION "${test_qt_path}"
+        ENVIRONMENT "${native_ui_environment};TEMP=${native_ui_runtime};TMP=${native_ui_runtime}")
+endforeach()
 
 # Exercise the real entry point with isolated settings and data.
 qt_add_executable(darkeye_startup_tests integration/ApplicationStartupTest.cpp)

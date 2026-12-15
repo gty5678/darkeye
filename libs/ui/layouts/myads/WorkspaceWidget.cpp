@@ -222,6 +222,10 @@ public:
         m_rectangle = rectangle;
         m_theme = theme;
         m_insertion = insertion;
+        setProperty("insertionPreview", insertion);
+        setProperty("previewRect", rectangle);
+        setProperty("previewOutline", m_theme.dropOutline);
+        setProperty("previewFill", m_theme.primary);
         setGeometry(parentWidget()->rect());
         show();
         raise();
@@ -1379,10 +1383,14 @@ bool WorkspaceWidget::restoreLayout(const QJsonObject &documentData, const Conte
         // Removed pages can leave a saved pane without any of its tabs.
         // Preserve panes that were saved empty.
         if (factory) {
-            for (auto it = contents.begin(); it != contents.end(); ++it) {
-                const auto *pane = staged.pane(it.key());
-                if (pane && pane->contentCount() == 0 && !it.value().toArray().isEmpty())
-                    staged.removeEmptyPane(it.key());
+            // A descriptor may already have filtered every tab at save time.
+            // The active ID distinguishes that case from an intentionally empty pane.
+            for (const auto &id : paneIds) {
+                const auto *pane = staged.pane(id);
+                const auto active = metadata.value(id).toObject().value(QStringLiteral("current_content_id"));
+                if (pane && pane->contentCount() == 0
+                    && (!contents.value(id).toArray().isEmpty() || !active.toString().isEmpty()))
+                    staged.removeEmptyPane(id);
             }
         }
 

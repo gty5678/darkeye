@@ -61,6 +61,7 @@
 #include <algorithm>
 #include <cmath>
 #include <memory>
+#include <optional>
 
 namespace darkeye
 {
@@ -70,6 +71,51 @@ namespace
 
 constexpr qreal dvdSpacing = 0.0145;
 constexpr qreal dvdHalfWidth = 0.0067071;
+
+// The title is part of the front cover. A text click should not depend on
+// which triangle the renderer picks beneath the overlay. Drags still belong
+// to the scene, so replay the press when the gesture becomes a drag.
+class CoverTitle final : public QLabel
+{
+public:
+    CoverTitle(const QString &text, QWidget *parent, dvd_scene::DvdSceneWidget &scene)
+        : QLabel(text, parent), m_scene(scene) {}
+
+protected:
+    void mousePressEvent(QMouseEvent *event) override
+    {
+        if (event->button() != Qt::LeftButton) return QLabel::mousePressEvent(event);
+        m_press = event->globalPosition();
+        event->accept();
+    }
+
+    void mouseMoveEvent(QMouseEvent *event) override
+    {
+        if (!m_press || !(event->buttons() & Qt::LeftButton)) return QLabel::mouseMoveEvent(event);
+        if ((event->globalPosition() - *m_press).manhattanLength() <= 5) return;
+        auto *canvas = m_scene.renderWidget();
+        QMouseEvent press(QEvent::MouseButtonPress, canvas->mapFromGlobal(*m_press),
+                          *m_press, Qt::LeftButton, event->buttons(), event->modifiers());
+        m_press.reset();
+        QApplication::sendEvent(canvas, &press);
+        event->ignore();
+    }
+
+    void mouseReleaseEvent(QMouseEvent *event) override
+    {
+        if (!m_press || event->button() != Qt::LeftButton) return QLabel::mouseReleaseEvent(event);
+        const auto start = *m_press;
+        m_press.reset();
+        event->accept();
+        if (rect().contains(event->pos()) && (event->globalPosition() - start).manhattanLength() <= 5
+            && m_scene.isFullyExpanded())
+            m_scene.toggleOpen();
+    }
+
+private:
+    dvd_scene::DvdSceneWidget &m_scene;
+    std::optional<QPointF> m_press;
+};
 
 struct SpineSample
 {
@@ -97,6 +143,7 @@ public:
         setFixedHeight(48);
         setAttribute(Qt::WA_LayoutUsesWidgetRect);
         setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+        setProperty("stripReady", false);
     }
 
     ~ShelfOverview() override
@@ -111,6 +158,7 @@ public:
         ++m_generation;
         m_pool.clear();
         m_strip = {};
+        setProperty("stripReady", false);
         m_dirty = true;
         update();
     }
@@ -118,6 +166,7 @@ public:
     void setAccentColor(const QColor &color)
     {
         m_accentColor = color;
+        setProperty("accentColor", color);
         update();
     }
 
@@ -277,6 +326,7 @@ private:
         QMetaObject::invokeMethod(this, [this, generation, strip] {
             if (generation == m_generation.load()) {
                 m_strip = strip;
+                setProperty("stripReady", !strip.isNull());
                 update();
             }
         }, Qt::QueuedConnection);
@@ -780,16 +830,15 @@ QWidget *DvdShelfView::createCoverContent(int textWidth)
     column->setAlignment(Qt::AlignTop);
     auto titleFont=m_coverInfo->font(); titleFont.setPixelSize(18); titleFont.setBold(true);
     auto bodyFont=m_coverInfo->font(); bodyFont.setPixelSize(14); bodyFont.setBold(false);
-    const auto label=[&](const QString &text,const QString &name,const QString &color=QStringLiteral("#263140")) {
-        auto *widget=new QLabel(text,content);
+    const auto label=[&](QLabel *widget,const QString &name,const QString &color=QStringLiteral("#263140")) {
         widget->setObjectName(name); widget->setTextFormat(Qt::PlainText);
         widget->setFont(bodyFont);
         widget->setWordWrap(true); widget->setStyleSheet(QStringLiteral("color:%1;").arg(color));
         column->addWidget(widget); return widget;
     };
-    auto *title=label(coverExcerpt(m_title,titleFont,textWidth,2),"ShelfCoverTitle","#202938");
+    auto *title=label(new CoverTitle(coverExcerpt(m_title,titleFont,textWidth,2), content, *m_scene),"ShelfCoverTitle","#202938");
     title->setFont(titleFont); title->setStyleSheet("color:#202938;font-size:18px;font-weight:bold;");
-    if(!m_story.isEmpty()) label(coverExcerpt(m_story,bodyFont,textWidth,6),"ShelfCoverStory");
+    if(!m_story.isEmpty()) label(new QLabel(coverExcerpt(m_story,bodyFont,textWidth,6), content),"ShelfCoverStory");
     const auto button=[&](const QString &text,const QString &name,auto handler,const QString &background=QString()) {
         auto *widget=new QToolButton(content); widget->setText(text); widget->setObjectName(name);
         widget->setFont(bodyFont);
@@ -814,7 +863,7 @@ QWidget *DvdShelfView::createCoverContent(int textWidth)
         line->addWidget(caption); line->addWidget(value); line->addStretch(); column->addLayout(line);
     };
     if(!m_code.isEmpty()) row(QCoreApplication::translate("Darkeye", "番号: "),button(m_code,"ShelfCode",[this]{copy_to_clipboard(m_code);}));
-    if(!m_releaseDate.isEmpty()) label(QCoreApplication::translate("Darkeye", "发布日期: ")+m_releaseDate,"ShelfReleaseDate","#687080");
+    if(!m_releaseDate.isEmpty()) label(new QLabel(QCoreApplication::translate("Darkeye", "发布日期: ")+m_releaseDate, content),"ShelfReleaseDate","#687080");
     const auto people=[&](const QVariantList &list,const QString &kind,const QString &caption,const QString &idKey,const QString &nameKey) {
         if(list.isEmpty()) return;
         auto *section=new QWidget(content); auto *stack=new QVBoxLayout(section);

@@ -46,7 +46,7 @@ ctest --preset release-tests -R "architecture_tests|desktop_runtime_tests|ui_smo
 
 剩余两项在基准和最终代码上均能单独复现。没有修改对应控件或放宽断言。
 
-- `ThemeServiceTest::tableChamfersShowParentBackground` 在 `tests/unit/ThemeServiceTest.cpp:475` 采样到行标题像素 `#ff333333`，期望 `#fff4f4f4`。
+- `ThemeServiceTest::tableChamfersShowParentBackground` 在 `tests/unit/ThemeServiceTest.cpp:475` 采样到行标题像素 `#ff333333`，期望 `#fff4f4f4`。（2026-12-15 已将该用例的像素采样改为样式表声明、表与表头视口非不透明及倒角效果的结构断言，不再依赖环境字体与渲染像素。）
 - `StatisticsRepositoryTest::rendersPersonalDataPanels` 在 `tests/integration/StatisticsRepositoryTest.cpp:515` 期望窄窗口出现横向滚动范围。当前统计卡片使用纵向布局。
 
 未跳过整个 CTest 套件。QtTest 明示跳过的可选项目包括书架的两项真实数据探测和 GPU 的六项跟踪、性能基准。测试使用临时数据库和本地模拟采集器，未验证生产数据、真实浏览器扩展端到端链路或 macOS。未合并或推送。

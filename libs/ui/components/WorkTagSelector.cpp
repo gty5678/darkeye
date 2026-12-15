@@ -92,6 +92,7 @@ class TagCard final : public QGraphicsObject
         setAcceptHoverEvents(!title);
         setAcceptedMouseButtons(title ? Qt::NoButton : Qt::LeftButton);
         setCursor(title ? Qt::ArrowCursor : Qt::PointingHandCursor);
+        publishPresentation();
     }
     qint64 id() const
     {
@@ -101,14 +102,14 @@ class TagCard final : public QGraphicsObject
     {
         return QRectF(QPointF(), m_size);
     }
-    void paint(QPainter *p, const QStyleOptionGraphicsItem *, QWidget *) override
+    void resolveColors(QColor &bg, QColor &fg, QColor &border) const
     {
-        ThemeTokens t = themeTokens(m_themes);
-        QColor bg = m_title ? QColor(t.text) : m_color;
+        const ThemeTokens t = themeTokens(m_themes);
+        bg = m_title ? QColor(t.text) : m_color;
         if (!bg.isValid())
             bg = QColor(t.pageBackground);
-        QColor fg = readable(bg),
-               border = m_title ? QColor(t.border) : QColor(Qt::transparent);
+        fg = readable(bg);
+        border = m_title ? QColor(t.border) : QColor(Qt::transparent);
         if (m_invert)
             std::swap(bg, fg);
         else if (m_hover && !m_title)
@@ -117,6 +118,22 @@ class TagCard final : public QGraphicsObject
             fg = readable(m_color) == QColor(Qt::black) ? QColor("#646464") : QColor("#C5C5C5");
             border = Qt::red;
         }
+    }
+    void publishPresentation()
+    {
+        // Effective colours for accessibility and tests without sampling paint.
+        QColor bg, fg, border;
+        resolveColors(bg, fg, border);
+        setProperty("cardBackground", bg);
+        setProperty("cardForeground", fg);
+        setProperty("cardBorder", border);
+        setProperty("cardHovered", m_hover);
+        setProperty("cardInverted", m_invert);
+    }
+    void paint(QPainter *p, const QStyleOptionGraphicsItem *, QWidget *) override
+    {
+        QColor bg, fg, border;
+        resolveColors(bg, fg, border);
         QRectF r = boundingRect();
         constexpr qreal cut = cardWidth * .2, rad = cardWidth * .1;
         QPainterPath out;
@@ -174,17 +191,20 @@ class TagCard final : public QGraphicsObject
                         }
                         else
                             m_invert = !m_invert;
+                        publishPresentation();
                         update();
                     });
         }
         m_end = QDateTime::currentMSecsSinceEpoch() + 3000;
         m_invert = true;
+        publishPresentation();
         m_timer->start(150);
         update();
     }
     void resetHover()
     {
         m_hover = false;
+        publishPresentation();
         update();
     }
 
@@ -192,12 +212,14 @@ class TagCard final : public QGraphicsObject
     void hoverEnterEvent(QGraphicsSceneHoverEvent *e) override
     {
         m_hover = true;
+        publishPresentation();
         update();
         QGraphicsObject::hoverEnterEvent(e);
     }
     void hoverLeaveEvent(QGraphicsSceneHoverEvent *e) override
     {
         m_hover = false;
+        publishPresentation();
         update();
         QGraphicsObject::hoverLeaveEvent(e);
     }
@@ -334,6 +356,10 @@ class TagGraphicsView final : public QGraphicsView
         m_border = QPen(border, width,
                         Qt::DashLine, Qt::FlatCap, Qt::MiterJoin);
         m_background = background;
+        // Observability for tests and automation: the effective frame state.
+        setProperty("frameBorderColor", border);
+        setProperty("frameBackgroundColor", background);
+        setProperty("frameBorderWidth", width);
         // Reserve space for the painted frame without drawing a Qt frame or focus outline.
         const QString frameStyle =
             QStringLiteral("QGraphicsView { border: none; outline: none; padding: %1px; }")

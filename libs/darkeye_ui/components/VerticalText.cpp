@@ -231,6 +231,10 @@ TokenVerticalTabBar::TokenVerticalTabBar(ThemeService *themes, QWidget *parent)
         pixelSize.remove(QStringLiteral("px"), Qt::CaseInsensitive);
         tokenFont.setPixelSize(qMax(1, pixelSize.toInt()));
         setFont(tokenFont);
+        // Stable theme observability: the rail and active tab colours come
+        // from the theme tokens rather than widget stylesheets.
+        setProperty("tabRailBackground", tokens.pageBackground);
+        setProperty("selectedTabFill", tokens.text);
         updateGeometry();
         update();
     };

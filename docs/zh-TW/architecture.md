@@ -65,6 +65,10 @@ apps/desktop · Darkeye
 
 `PageRegistry` 透過 `PageDescriptor` 登記標題、工廠、命令入口及還原限制。實體重新導向由人物和參照儲存庫驗證。
 
+應用程式持有唯一的 `DesktopRuntime`，透過參照傳給 `MainWindow`。測試與 Demo 自行持有執行階段。
+
+`PageRegistry::resolve` 判斷路由格式與還原資格，建立頁面時再核對實體。`CoverSourceDraft` 區分已儲存、手動編輯及待提交的擷取來源。`WorkRepository::Update` 分開表示資源修改和預期舊值。儲存表單後，僅自動清理本次執行記錄了寫入摘要、內容相符且無參照的受管圖片。來源不明時保留檔案並發出警告。
+
 `DesktopRuntime` 持有共用的 `GraphManager`，接收資料庫提交通知。頁面各自管理圖工作階段，圖資料按需載入。`darkeye_services` 依職責分為 `collection`、`capture`、`media`、`graph`、`external`，保留 `crawler`。
 
 `DataChangeNotifier` 合併已儲存的變更。已初始化的頁面按需更新，關係圖保留依作品 ID 增量更新的能力。

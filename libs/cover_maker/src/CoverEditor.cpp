@@ -255,6 +255,8 @@ public:
     }
     explicit Canvas(CoverDocument &d, QWidget *parent) : QWidget(parent), doc(d) {
         setObjectName(QStringLiteral("coverCanvas"));setAcceptDrops(true);
+        setProperty("viewZoom", viewZoom);
+        setProperty("viewOffset", viewOffset);
         inlineText=new QPlainTextEdit(this);inlineText->setObjectName(QStringLiteral("inlineTextEditor"));
         inlineText->setUndoRedoEnabled(false);
         inlineText->setToolTip(QStringLiteral("直接输入文字，Enter 完成，Shift+Enter 换行"));inlineText->hide();inlineText->installEventFilter(this);
@@ -399,6 +401,7 @@ public:
     void mouseMoveEvent(QMouseEvent *event) override {
         if(panning) {
             viewOffset+=event->position()-panLast;panLast=event->position();
+            setProperty("viewOffset", viewOffset);
             update();event->accept();return;
         }
         if (!dragging) {updateHoverCursor(event->position());return;}
@@ -486,6 +489,8 @@ public:
         viewZoom=nextZoom;
         const auto next=area();
         viewOffset+=point-QPointF(next.x()+relative.x()*next.width(),next.y()+relative.y()*next.height());
+        setProperty("viewZoom", viewZoom);
+        setProperty("viewOffset", viewOffset);
         endTextEditing();update();event->accept();
     }
 

@@ -123,6 +123,8 @@ public:
                 ThemeService::tokens(themeService.current(), themeService.customPrimary()));
             m_dividerBackground = theme.background;
             m_dividerLine = theme.splitterLine();
+            setProperty("dividerBackground", m_dividerBackground);
+            setProperty("dividerLine", m_dividerLine);
             update();
         };
         applyTheme();
@@ -147,12 +149,12 @@ private:
 
 MainWindow::MainWindow(ThemeService &themeService,
                        QSqlDatabase publicDatabase, QSqlDatabase privateDatabase,
-                       settings::Paths paths, QWidget *parent, DesktopRuntime *runtime)
+                       settings::Paths paths, DesktopRuntime &runtime, QWidget *parent)
     : QMainWindow(parent), m_themeService(themeService),
       m_paths(std::move(paths)), m_publicDatabase(std::move(publicDatabase)),
       m_privateDatabase(std::move(privateDatabase)),
-      m_runtime(runtime ? runtime : new DesktopRuntime(m_publicDatabase, m_privateDatabase, m_paths, this)),
-      m_capture(m_runtime->capture), m_changes(m_runtime->changes)
+      m_runtime(runtime),
+      m_capture(m_runtime.capture), m_changes(m_runtime.changes)
 {
 #ifdef Q_OS_MACOS
     setWindowFlag(Qt::NoTitleBarBackgroundHint);
@@ -237,8 +239,6 @@ void MainWindow::updateMacTitleBarBackground()
 MainWindow::~MainWindow()
 {
     qApp->removeEventFilter(this);
-    if (m_runtime->parent() == this) m_capture.stop();
-    // The fallback runtime is a QObject child created before the workspace.
     // Release page sessions first, while their graph is still alive.
     delete m_controller;
     m_controller = nullptr;
@@ -341,7 +341,7 @@ void MainWindow::buildUi()
 
     m_shortcutActions = new QActionGroup(this);
     auto *registry = new PageRegistry(m_themeService, m_paths, m_publicDatabase, m_privateDatabase,
-                                  workFilter, &m_runtime->graph, &m_capture.scheduler(),
+                                  workFilter, &m_runtime.graph, &m_capture.scheduler(),
                                   &m_capture.persistence(), m_shortcutActions, m_changes, this);
     m_globalSearch = new WorkspaceSearch(m_publicDatabase, registry->workspaceCommandPages(), centralWidget);
     auto commands = SettingsDialog::workspaceCommands();

@@ -313,6 +313,13 @@ void RhiSceneWidget::setEnvironment(std::shared_ptr<const EnvironmentMap> enviro
 {
     m_renderer->setEnvironment(std::move(environment)); update();
 }
+QString RhiSceneWidget::environmentSource() const
+{
+    if (!m_renderer) return {};
+    const auto &environment = m_renderer->environment();
+    return environment ? environment->source : QString();
+}
+
 void RhiSceneWidget::setLighting(const LightingSettings &settings)
 {
     auto valid=settings;

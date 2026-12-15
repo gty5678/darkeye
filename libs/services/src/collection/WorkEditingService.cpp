@@ -1,52 +1,14 @@
 #include "services/collection/WorkEditingService.h"
 #include "services/media/WorkCoverStorage.h"
-#include "database/ResourceJournal.h"
+#include "../media/ManagedImages_p.h"
 #include "database/SqliteConnection.h"
-#include "database/Transaction.h"
 #include "database/repositories/WorkRepository.h"
 
-#include <QDir>
-#include <QFile>
 #include <QFileInfo>
 #include <QUuid>
-#include <QRegularExpression>
 
 namespace darkeye {
 namespace {
-
-bool generatedCover(const QString &name)
-{
-    // Both the older hyphenated UUID and Qt's compact Id128 form are in existing libraries.
-    static const QRegularExpression pattern(QStringLiteral(
-        "^(?:cover-)?(?:[0-9a-f]{32}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})[.]jpg$"),
-        QRegularExpression::CaseInsensitiveOption);
-    return pattern.match(name).hasMatch();
-}
-
-void cleanFile(const WorkEditRequest &request, QSqlDatabase database, const QString &name,
-               const QString &directory, QStringList &warnings)
-{
-    if (name.isEmpty()) return;
-    const QFileInfo target(QDir(directory).filePath(name));
-    if (!target.exists() && !target.isSymLink()) return;
-    if (name != QFileInfo(name).fileName() || !isManagedImagePath(directory, target.absoluteFilePath())) {
-        warnings.append(QStringLiteral("保留库藏目录外或链接资源：%1").arg(name));
-        return;
-    }
-
-    // Serialize the reference check and unlink against other SQLite writers.
-    Transaction lock(database, Transaction::Mode::Immediate);
-    QString error;
-    if (!lock.isActive(&error)) {
-        warnings.append(error);
-        return;
-    }
-    const auto referenced = WorkRepository(database).referencesImageFile(
-        target.absoluteFilePath(), request.coverDirectory, request.fanartDirectory, 0, &error);
-    if (!referenced) warnings.append(error);
-    else if (!*referenced && !QFile::remove(target.absoluteFilePath()))
-        warnings.append(QStringLiteral("无法删除图片：%1").arg(target.absoluteFilePath()));
-}
 
 bool persistEdit(const WorkEditRequest &r, WorkRepository &repository, WorkEditResult &result,
                  QStringList &createdCovers, QStringList &createdFanart)
@@ -84,13 +46,24 @@ bool persistEdit(const WorkEditRequest &r, WorkRepository &repository, WorkEditR
                                                   &error, result.coverSources);
         if (!id) return false;
         work.id = *id;
-    } else if (!repository.updateComplete(work, r.actressIds, r.actorIds, r.tagIds, &error,
-                   r.expectedSerial, r.privateDatabasePath,
-                   r.sourcesEdited ? std::optional(r.coverSources) : std::nullopt,
-                   r.fanart ? &r.work.fanartJson : nullptr, !r.fanart,
-                   r.alternateCover ? &r.work.image2Url : nullptr, r.pendingSources, r.prioritySource,
-                   !r.originalCover, r.originalCover ? &r.work.imageUrl : nullptr)) {
-        return false;
+    } else {
+        WorkRepository::Update update{work, r.actressIds, r.actorIds, r.tagIds};
+        update.expectedSerial = r.expectedSerial;
+        update.privateDatabasePath = r.privateDatabasePath;
+        if (r.sourcesEdited) update.coverSourceUrls = r.coverSources;
+        update.additionalCoverSourceUrls = r.pendingSources;
+        update.priorityCoverSourceUrl = r.prioritySource;
+        if (r.fanart) {
+            update.fanart = work.fanartJson;
+            update.expectedFanart = r.work.fanartJson;
+        }
+        if (r.originalCover) {
+            update.originalCover = work.imageUrl;
+            update.expectedOriginalCover = r.work.imageUrl;
+        }
+        if (r.alternateCover)
+            update.alternateCover = WorkRepository::Update::AlternateCover{r.work.image2Url, work.image2Url};
+        if (!repository.updateComplete(update, &error)) return false;
     }
     if (const auto saved = repository.findById(work.id, &error)) {
         work = *saved;
@@ -115,9 +88,9 @@ WorkEditResult saveWorkEdit(const WorkEditRequest &request)
     if (result.committed) {
         // Original images may have been supplied as unmanaged library files.
         // Keep them for the read-only consistency scan when provenance is unknown.
-        if (request.originalCover && generatedCover(request.work.imageUrl))
+        if (request.originalCover)
             coverCandidates.append(request.work.imageUrl);
-        if (request.alternateCover && generatedCover(request.work.image2Url))
+        if (request.alternateCover)
             coverCandidates.append(request.work.image2Url);
         QList<FanartEntry> oldEntries, savedEntries;
         if (request.fanart && fanart::parseJson(request.work.fanartJson, &oldEntries)
@@ -134,9 +107,11 @@ WorkEditResult saveWorkEdit(const WorkEditRequest &request)
     coverCandidates.removeDuplicates();
     fanartCandidates.removeDuplicates();
     for (const auto &name : coverCandidates)
-        cleanFile(request, connection.database(), name, request.coverDirectory, result.warnings);
+        media::cleanImage(connection.database(), name, request.coverDirectory, request.fanartDirectory,
+                          media::ImageRoot::Cover, result.warnings);
     for (const auto &name : fanartCandidates)
-        cleanFile(request, connection.database(), name, request.fanartDirectory, result.warnings);
+        media::cleanImage(connection.database(), name, request.coverDirectory, request.fanartDirectory,
+                          media::ImageRoot::Fanart, result.warnings);
     return result;
 }
 } // namespace darkeye

@@ -38,9 +38,20 @@ public:
                  QActionGroup *actions, DataChangeNotifier &changes, QObject *parent);
 
     QString title(const QString &route) const { return m_pages.value(route).title; }
+    struct ResolvedRoute {
+        enum class Kind { Invalid, Page, Entity, ShelfAction, Sidebar, Temporary, Command };
+        Kind kind = Kind::Invalid;
+        QString name, base, query;
+        qint64 id = 0;
+        bool restorable = false;
+        bool isRecentEntity() const
+        {
+            return kind == Kind::ShelfAction || (kind == Kind::Entity && id > 0);
+        }
+    };
+    ResolvedRoute resolve(const QString &route) const;
     bool canRestore(const QString &route) const;
     QMap<QString, QString> workspaceCommandPages() const;
-    QString resolveWorkspaceRoute(const QString &route) const;
     void rememberWorkspaceRedirect(const QString &base, qint64 sourceId, qint64 targetId);
     QWidget *create(const QString &routeName, qint64 switchActressId);
 
@@ -69,6 +80,7 @@ signals:
     void showWorkInShelfWithFilterFallback(qint64 id);
 
 private:
+    qint64 redirectedId(const QString &base, qint64 id) const;
     void registerShelf(ShelfPage *shelf, bool primary);
     using Factory = std::function<QWidget *(const QString &, QWidget *)>;
     QWidget *createPage(const QString &id, QWidget *parent);

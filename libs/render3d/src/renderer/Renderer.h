@@ -22,6 +22,7 @@ public:
     void setLighting(const LightingSettings &settings) { m_lightingSettings=settings; }
     LightingSettings lighting() const { return m_lightingSettings; }
     void setEnvironment(std::shared_ptr<const EnvironmentMap> environment) { m_environment=std::move(environment); }
+    [[nodiscard]] const std::shared_ptr<const EnvironmentMap> &environment() const { return m_environment; }
     bool prepare(QRhi *rhi, QRhiRenderTarget *target,
                  const std::vector<RenderItem> &items, QRhiCommandBuffer *cb,
                  RenderStatistics &statistics, QString &error);

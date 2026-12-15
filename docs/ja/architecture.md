@@ -65,6 +65,10 @@ apps/desktop · Darkeye
 
 `PageRegistry` は `PageDescriptor` にタイトル、ファクトリ、コマンド表示、復元条件を登録します。リダイレクト先の判定には人物と参照データのリポジトリを使います。
 
+アプリが唯一の `DesktopRuntime` を所有し、参照で `MainWindow` に渡します。テストとデモでは呼び出し側が所有します。
+
+`PageRegistry::resolve` が経路の形式と復元可否を判定し、ページ作成時に対象の存在を確認します。`CoverSourceDraft` は保存済み、手動編集、未保存の収集元を区別します。`WorkRepository::Update` は変更内容と更新前の期待値を分けます。フォーム保存後の自動削除は、現プロセスで書き込み時のハッシュを記録し、内容が一致し参照がない管理画像に限ります。出所不明の画像は残して警告します。
+
 `DesktopRuntime` が共有の `GraphManager` を所有し、データベースのコミット通知を受け取ります。各ページは自身のグラフセッションを管理し、データを必要に応じて読み込みます。`darkeye_services` は `crawler` を維持し、他のサービスを `collection`、`capture`、`media`、`graph`、`external` に分類します。
 
 `DataChangeNotifier` は保存済みの変更をまとめます。初期化済みのページだけを更新し、関係グラフでは作品 ID 単位の更新も行います。

@@ -45,6 +45,7 @@ public:
     void setImage(QImage image)
     {
         m_image = std::move(image);
+        setProperty("previewImage", m_image);
         setVisible(!m_image.isNull());
         update();
     }

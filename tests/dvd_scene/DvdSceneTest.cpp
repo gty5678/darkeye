@@ -746,6 +746,11 @@ private slots:
 
     void hoverStaysPulledOutUntilPointerLeaves()
     {
+        QTemporaryDir directory;
+        const auto path=directory.filePath("sleeve.png");
+        QImage sleeve(3072,2048,QImage::Format_RGBA8888);
+        sleeve.fill(Qt::blue);
+        QVERIFY(sleeve.save(path));
         DvdSceneWidget view; view.resize(700,500);
         struct SyntheticHoverOnly final:QObject {
             bool synthetic=false;
@@ -756,11 +761,23 @@ private slots:
         } input;
         // Keep desktop pointer movement separate from this synthetic hover test.
         view.renderWidget()->installEventFilter(&input);
-        QVERIFY(view.setModel(model())); QVERIFY(view.setItems(sampleItems(1)));
+        QVERIFY(view.setModel(model())); QVERIFY(view.setItems(sampleItems(1,path)));
         view.resize(view.size().boundedTo(view.screen()->availableGeometry().size()-QSize(80,80)));
         view.show(); QVERIFY(QTest::qWaitForWindowExposed(&view));
         QTRY_VERIFY(view.renderWidget()->statistics().submittedFrames>0);
         const auto scene=view.renderWidget()->scene();
+        const auto coverSize=[&]() -> QSize {
+            for(const auto &item:scene->renderItems())
+                if(item.material && item.material->name=="cover" && item.material->baseColorTexture
+                    && item.material->baseColorTexture->source==path)
+                    return item.material->baseColorTexture->image.size();
+            return {};
+        };
+        QTRY_VERIFY(!coverSize().isEmpty());
+        const auto shelfSize=coverSize();
+        QVERIFY(shelfSize.height()>=std::min(2048,int(view.renderWidget()->height()
+            *view.renderWidget()->devicePixelRatioF()*0.74)));
+        QCOMPARE(shelfSize.width()*2,shelfSize.height()*3);
         NodeId root=0;
         QPointF point;
         for(const auto &item:scene->renderItems()) {
@@ -800,21 +817,27 @@ private slots:
         move();
         const auto pulled=home.translation+QVector3D(0,0,0.015f);
         QTRY_COMPARE_WITH_TIMEOUT(scene->node(root)->transform.translation,pulled,3000);
+        QTRY_COMPARE(coverSize(),sleeve.size());
         for(int i=0;i<3;++i) { move(); QTest::qWait(100); }
         QVERIFY((scene->node(root)->transform.translation-pulled).length()<1e-5f);
         // Data/layout refresh while stationary must also preserve the hover pose.
-        QVERIFY(view.setItems(sampleItems(1)));
+        QVERIFY(view.setItems(sampleItems(1,path)));
         QCOMPARE(scene->node(root)->transform.translation,pulled);
         leave();
         QTest::qWait(350);
         QCOMPARE(scene->node(root)->transform.translation,home.translation);
+        QTRY_COMPARE(coverSize(),shelfSize);
         QVERIFY(view.focusItem("dvd-0"));
         QTRY_COMPARE_WITH_TIMEOUT(view.state(),DvdInteractionController::State::Focused,3000);
+        QTRY_COMPARE(coverSize(),sleeve.size());
         const auto focused=scene->node(root)->transform;
         move(); leave(); QTest::qWait(350);
         QCOMPARE(scene->node(root)->transform.translation,focused.translation);
         QCOMPARE(scene->node(root)->transform.rotation,focused.rotation);
         QCOMPARE(view.selectedId(),QStringLiteral("dvd-0"));
+        view.returnToShelf();
+        QTRY_VERIFY(view.selectedId().isEmpty());
+        QTRY_COMPARE(coverSize(),shelfSize);
         QVERIFY(view.renderWidget()->lastError().isEmpty());
     }
 
@@ -946,6 +969,29 @@ private slots:
         QTRY_COMPARE(cache.pendingCount(), 0);
         QCOMPARE(ready.size(), 1);
         QCOMPARE(ready.first().first().toString(), wanted.key);
+    }
+
+    void shelfTextureUsesHeightAndReusesLiveImages()
+    {
+        QTemporaryDir directory;
+        const auto path=directory.filePath("wide.png");
+        QVERIFY(printedAtlas().save(path));
+        CoverTextureCache cache;
+        const auto key=cache.requestShelf(path,256).key;
+        QTRY_COMPARE(cache.pendingCount(),0);
+        auto live=cache.find(key);
+        QVERIFY(live);
+        QCOMPARE(live->image.size(),QSize(384,256));
+        cache.clear();
+        QCOMPARE(cache.bytes(),quint64(0));
+        QCOMPARE(cache.requestShelf(path,256).texture,live);
+        QCOMPARE(cache.pendingCount(),0);
+        live.reset();
+        QVERIFY(!cache.find(key));
+        const auto small=cache.requestShelf(path,1024);
+        QTRY_COMPARE(cache.pendingCount(),0);
+        QVERIFY(cache.find(small.key));
+        QCOMPARE(cache.find(small.key)->image.size(),QSize(1200,800));
     }
 
     void coversKeepSourceResolution()

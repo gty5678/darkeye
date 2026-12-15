@@ -14,6 +14,7 @@ public:
     ~CoverTextureCache() override;
     Request requestOriginal(const QString &path,const QString &alternatePath={},bool focused=false);
     Request request(const QString &path,int pixels=256,const QString &alternatePath={});
+    Request requestShelf(const QString &path,int height,const QString &alternatePath={});
     void retainRequests(const QSet<QString> &keys);
     // Drop cached textures and cancel queued decodes. Live textures acquired
     // through Request keep their shared ownership in scene controls.
@@ -32,12 +33,13 @@ private:
         QString error;
         quint64 bytes=0,lastUse=0;
     };
-    struct DecodeRequest { QString path; int pixels; quint64 order; bool focused; };
-    Request requestImage(const QString &path,const QString &alternatePath,int pixels,bool focused);
+    struct DecodeRequest { QString path; int pixels; quint64 order; bool focused; bool byHeight; };
+    Request requestImage(const QString &path,const QString &alternatePath,int pixels,bool focused,bool byHeight=false);
     void startDecodes();
     void decode(const QString &key, const DecodeRequest &request);
     void evict();
     QThreadPool m_pool;
+    QMap<QString,std::weak_ptr<const render3d::TextureData>> m_live;
     QMap<QString,Entry> m_entries;
     QMap<QString, DecodeRequest> m_queued;
     QSet<QString> m_running;

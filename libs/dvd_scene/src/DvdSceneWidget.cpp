@@ -88,7 +88,7 @@ struct DvdSceneWidget::Impl {
     QTimer timer;
     QTimer restoreResolutionTimer;
     int motionRenderPixelBudget=0;
-    int coverPixels=0;
+    QHash<QString,int> coverHeights; // zero selects the original image
     QSize motionBufferSize;
     QElapsedTimer clock;
     double lastTick=0;
@@ -115,7 +115,9 @@ struct DvdSceneWidget::Impl {
     bool lastExpanded=false;
     bool hasSparklingCases=false;
     struct VisibleRanges {
-        std::pair<int,int> preload,retain;
+        std::pair<int,int> preload,retain,visible;
+        QSize viewport;
+        float yaw,pitch;
         bool operator==(const VisibleRanges &) const = default;
     };
     std::optional<VisibleRanges> visibleRanges;
@@ -473,6 +475,7 @@ struct DvdSceneWidget::Impl {
             scene->removeNode(root);
         }
         coverKeys.remove(it->first);
+        coverHeights.remove(it->first);
         layoutOffsets.remove(it->first);
         cases.erase(it);
     }
@@ -567,15 +570,18 @@ struct DvdSceneWidget::Impl {
         if(progress>=1) dismissRefreshSnapshot();
     }
 
-    int targetCoverPixels() const
+    int shelfCoverHeight(int index,const std::optional<Camera::Matrices> &matrices) const
     {
-        // A closed case is at most ~0.87 of the canvas height on screen.
-        // One texture pixel per physical canvas pixel is enough for the
-        // existing mipmap + linear filtering to match native resolution.
-        const double physicalHeight=std::max(1,canvas->height())*canvas->devicePixelRatioF();
-        constexpr int bucket=256;
-        const int pixels=int(std::ceil(physicalHeight/bucket))*bucket;
-        return std::clamp(pixels,bucket,4096);
+        // Use the spine at the front of the shelf. Its depth varies across
+        // the viewport as the camera turns. Round up to avoid resize churn.
+        double height=canvas->height();
+        if(matrices) {
+            const float x=DvdCaseFactory::shelfTransform(index).translation.x()-shelfOffset;
+            const auto bottom=matrices->project({x,0,0},canvas->size());
+            const auto top=matrices->project({x,2*defaultCameraHeight,0},canvas->size());
+            if(top && bottom) height=QLineF(*top,*bottom).length();
+        }
+        return int(std::ceil(std::clamp(height*canvas->devicePixelRatioF(),1.0,32768.0)/128))*128;
     }
 
     void purgeCoverCache()
@@ -583,6 +589,7 @@ struct DvdSceneWidget::Impl {
         covers.clear();
         readyCovers.clear();
         coverKeys.clear();
+        coverHeights.clear();
         focusedCoverId.clear();
         visibleRanges.reset();
     }
@@ -590,17 +597,18 @@ struct DvdSceneWidget::Impl {
     void refreshVisible(const DvdShelfController *previous=nullptr,bool force=true)
     {
         if(!factory) return;
-        const int pixels=targetCoverPixels();
-        const bool coverPixelsChanged=pixels!=coverPixels;
+        const auto [visibleLeft,visibleRight]=shelfBounds();
         const auto [left,right]=shelfBounds(preloadMargin);
         const auto [retainLeft,retainRight]=shelfBounds(unloadMargin);
         const VisibleRanges ranges{
             shelf.visibleRange(shelfOffset+(left+right)/2,(right-left)/2),
-            shelf.visibleRange(shelfOffset+(retainLeft+retainRight)/2,(retainRight-retainLeft)/2)
+            shelf.visibleRange(shelfOffset+(retainLeft+retainRight)/2,(retainRight-retainLeft)/2),
+            shelf.visibleRange(shelfOffset+(visibleLeft+visibleRight)/2,(visibleRight-visibleLeft)/2),
+            canvas->size(),camera.yaw,camera.pitch
         };
         // Sub-slot movement updates transforms without changing residency.
-        if(!force && !deferredUnload && !coverPixelsChanged && visibleRanges==ranges) return;
-        coverPixels=pixels;
+        if(!force && !deferredUnload && visibleRanges==ranges) return;
+        const auto matrices=camera.matrices(canvas->size());
         visibleRanges=ranges;
         deferredUnload=false;
         const auto [start,count]=ranges.preload;
@@ -625,13 +633,24 @@ struct DvdSceneWidget::Impl {
         // Submit the selected and nearest cases first. QSet iteration is arbitrary
         // and used to let off-screen prefetches occupy the first decode workers.
         const auto selected=interaction.selectedId();
+        const auto hovered=interaction.hoveredId();
+        const auto [firstVisible,visibleCount]=ranges.visible;
         QList<QString> ordered;
-        for(const auto &id:desired)
-            if(!coverKeys.contains(id) || coverPixelsChanged
-                || (id==selected && id!=focusedCoverId))
+        for(const auto &id:desired) {
+            const int index=shelf.indexOf(id);
+            const auto it=cases.find(id);
+            const bool returning=it!=cases.end() && it->second.detailed && interaction.active(it->second);
+            const bool original=id==selected || id==hovered || returning;
+            const bool visible=index>=firstVisible && index<firstVisible+visibleCount;
+            const int height=original ? 0 : visible ? shelfCoverHeight(index,matrices) : 256;
+            if(!coverKeys.contains(id) || coverHeights.value(id,-1)!=height) {
+                coverHeights.insert(id,height);
                 ordered.append(id);
+            }
+        }
         std::sort(ordered.begin(),ordered.end(),[&](const QString &a,const QString &b) {
             if(a==selected || b==selected) return a==selected && b!=selected;
+            if(a==hovered || b==hovered) return a==hovered && b!=hovered;
             const float da=std::abs(shelf.indexOf(a)*DvdShelfController::spacing-shelfOffset);
             const float db=std::abs(shelf.indexOf(b)*DvdShelfController::spacing-shelfOffset);
             return da==db?shelf.indexOf(a)<shelf.indexOf(b):da<db;
@@ -642,7 +661,10 @@ struct DvdSceneWidget::Impl {
             const auto &item=shelf.items()[index];
             auto it=cases.find(id);
             const bool hasCoverKey=coverKeys.contains(id);
-            const auto cover=covers.request(item.coverPath,pixels,item.alternateCoverPath);
+            const int height=coverHeights.value(id);
+            const auto cover=height==0
+                ? covers.requestOriginal(item.coverPath,item.alternateCoverPath,true)
+                : covers.requestShelf(item.coverPath,height,item.alternateCoverPath);
             if(it==cases.end()) {
                 auto instance=factory->create(*scene,item,index,cover.texture);
                 updateHome(instance,index,retainLeft,retainRight);
@@ -801,11 +823,18 @@ struct DvdSceneWidget::Impl {
         return result?primitiveIds.value(result->node):QString();
     }
 
+    void setHover(const QString &id,double time,bool playFeedback=true)
+    {
+        if(id==interaction.hoveredId()) return;
+        interaction.hover(id,time,playFeedback);
+        if(owner->isVisible()) refreshVisible();
+    }
+
     void clearHover(bool playFeedback)
     {
         keyboardShelfTarget=false;
         hoverCandidate.clear();
-        interaction.hover({},now(),playFeedback);
+        setHover({},now(),playFeedback);
         if(!playFeedback) {
             if(hoverInSound.isPlaying()) hoverInSound.stop();
             if(hoverOutSound.isPlaying()) hoverOutSound.stop();
@@ -820,7 +849,7 @@ struct DvdSceneWidget::Impl {
             const int index=shelfTargetIndex();
             if(index>=0 && index<shelf.items().size()
                 && interaction.state()==DvdInteractionController::State::Idle)
-                interaction.hover(shelf.items()[index].stableId,now(),false);
+                setHover(shelf.items()[index].stableId,now(),false);
             return;
         }
         if(!hoverPositionValid) return;
@@ -832,14 +861,14 @@ struct DvdSceneWidget::Impl {
             return;
         }
         const auto time=now();
-        interaction.hover({},time);
+        setHover({},time);
         if(id.isEmpty() || id==interaction.selectedId()) {
             hoverCandidate.clear();
         } else if(id!=hoverCandidate) {
             hoverCandidate=id;
             hoverDeadline=time+hoverDelay;
         } else if(time>=hoverDeadline) {
-            interaction.hover(id,time);
+            setHover(id,time);
             hoverCandidate.clear();
         }
     }
@@ -935,6 +964,7 @@ bool DvdSceneWidget::setModel(std::shared_ptr<const ModelAsset> model)
     d->cases.clear();
     d->primitiveIds.clear();
     d->coverKeys.clear();
+    d->coverHeights.clear();
     d->scene->clear();
     d->closedPoints.clear(); d->openPoints.clear();
     d->focusViewport.reset();

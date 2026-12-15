@@ -1,8 +1,8 @@
 #include "ui/components/FanartStripWidget.h"
 #include "darkeye_ui/theme/Spacing.h"
-#include "ui/components/FanartFiles.h"
+#include "services/media/FanartFiles.h"
 
-#include "services/ImageFetchService.h"
+#include "services/media/ImageFetchService.h"
 #include "darkeye_ui/theme/IconProvider.h"
 #include "utils/MediaUtils.h"
 
@@ -17,9 +17,6 @@
 #include <QHBoxLayout>
 #include <QImage>
 #include <QImageReader>
-#include <QJsonArray>
-#include <QJsonDocument>
-#include <QJsonObject>
 #include <QLabel>
 #include <QKeyEvent>
 #include <QLineEdit>
@@ -309,22 +306,6 @@ private:
 };
 } // namespace
 
-QString FanartEntry::resolvedPath(const QString &fanartDirectory,
-                                  const QString &legacyCoverDirectory) const
-{
-    if (!localPath.isEmpty() && QFileInfo(localPath).isFile())
-        return localPath;
-    if (file.isEmpty() || QFileInfo(file).fileName() != file)
-        return {};
-    const QString fanartPath = QDir(fanartDirectory).filePath(file);
-    if (QFileInfo(fanartPath).isFile())
-        return fanartPath;
-    if (legacyCoverDirectory.isEmpty())
-        return {};
-    const QString legacyPath = QDir(legacyCoverDirectory).filePath(file);
-    return QFileInfo(legacyPath).isFile() ? legacyPath : QString();
-}
-
 FanartStripWidget::FanartStripWidget(QString fanartDirectory, QString legacyCoverDirectory,
                                      QUrl imageFetchEndpoint, QWidget *parent)
     : QWidget(parent), m_fanartDirectory(QDir::cleanPath(std::move(fanartDirectory))),
@@ -437,30 +418,7 @@ void FanartStripWidget::setDownloadCommit(const QString &serial, DownloadCommit 
 
 void FanartStripWidget::sortNumberedEntries(const QString &serial, QList<FanartEntry> &entries)
 {
-    const QString prefix = fanart::filePrefix(serial);
-    if (prefix.isEmpty())
-        return;
-
-    QList<qsizetype> positions;
-    QList<std::pair<qlonglong, FanartEntry>> numbered;
-    for (qsizetype index = 0; index < entries.size(); ++index)
-    {
-        const QString &file = entries.at(index).file;
-        if (!file.startsWith(prefix) || !file.endsWith(QStringLiteral(".jpg")))
-            continue;
-        bool valid = false;
-        const auto number = file.sliced(prefix.size(), file.size() - prefix.size() - 4)
-                                .toLongLong(&valid);
-        if (!valid || number <= 0)
-            continue;
-        positions.append(index);
-        numbered.append({number, entries.at(index)});
-    }
-    std::stable_sort(numbered.begin(), numbered.end(), [](const auto &left, const auto &right) {
-        return left.first < right.first;
-    });
-    for (qsizetype index = 0; index < positions.size(); ++index)
-        entries[positions.at(index)] = numbered.at(index).second;
+    fanart::sortNumberedEntries(serial, entries);
 }
 
 bool FanartStripWidget::isStagedImage(const QString &path) const
@@ -622,101 +580,27 @@ bool FanartStripWidget::finalizedEntries(const QString &serialNumber,
             *errorMessage = QCoreApplication::translate("Darkeye", "请等待剧照下载完成后再保存作品");
         return false;
     }
-    if (finalEntries == nullptr || createdFiles == nullptr)
-    {
-        if (errorMessage != nullptr)
-            *errorMessage = QCoreApplication::translate("Darkeye", "未提供剧照保存结果");
-        return false;
-    }
-    finalEntries->clear();
-    createdFiles->clear();
-    if (serialNumber.trimmed().isEmpty())
-    {
-        if (errorMessage)
-            *errorMessage = QCoreApplication::translate("Darkeye", "番号不能为空");
-        return false;
-    }
+    return fanart::finalize(m_fanartDirectory, serialNumber, m_entries, stagedJpegs(),
+                            finalEntries, createdFiles, errorMessage);
+}
 
-    for (qsizetype index = 0; index < m_entries.size(); ++index)
-    {
-        FanartEntry entry = m_entries.at(index);
-        entry.url = entry.url.trimmed();
-        entry.file = entry.file.trimmed();
-        entry.localPath = entry.localPath.trimmed();
-        if (!entry.localPath.isEmpty())
-        {
-            const QString name = fanart::storeImage(m_fanartDirectory, serialNumber, index + 1,
-                                                    entry.localPath, errorMessage,
-                                                    isStagedImage(entry.localPath));
-            if (name.isEmpty())
-            {
-                for (const QString &created : std::as_const(*createdFiles))
-                    QFile::remove(created);
-                finalEntries->clear();
-                createdFiles->clear();
-                return false;
-            }
-            createdFiles->append(QDir(m_fanartDirectory).filePath(name));
-            entry.file = name;
-            entry.localPath.clear();
-        }
-        if (!entry.url.isEmpty() || !entry.file.isEmpty())
-            finalEntries->append(entry);
-    }
-    return true;
+QSet<QString> FanartStripWidget::stagedJpegs() const
+{
+    QSet<QString> paths;
+    for (const auto &entry : m_entries)
+        if (isStagedImage(entry.localPath)) paths.insert(entry.localPath);
+    return paths;
 }
 
 bool FanartStripWidget::parseJson(const QString &json, QList<FanartEntry> *entries,
                                   QString *errorMessage)
 {
-    if (entries == nullptr)
-        return false;
-    entries->clear();
-    if (json.trimmed().isEmpty())
-        return true;
-    QJsonParseError parseError;
-    const QJsonDocument document = QJsonDocument::fromJson(json.toUtf8(), &parseError);
-    if (parseError.error != QJsonParseError::NoError || !document.isArray())
-    {
-        if (errorMessage != nullptr)
-            *errorMessage =
-                parseError.error == QJsonParseError::NoError
-                    ? QCoreApplication::translate("Darkeye", "剧照 JSON 无效：根节点必须是数组")
-                    : QCoreApplication::translate("Darkeye", "剧照 JSON 无效：%1").arg(parseError.errorString());
-        return false;
-    }
-    for (const QJsonValue &value : document.array())
-    {
-        if (!value.isObject())
-            continue;
-        const QJsonObject object = value.toObject();
-        const FanartEntry entry{object.value(QStringLiteral("url")).toString().trimmed(),
-                                object.value(QStringLiteral("file")).toString().trimmed(),
-                                {}, object.value(QStringLiteral("id")).toInteger()};
-        if (!entry.url.isEmpty() || !entry.file.isEmpty())
-            entries->append(entry);
-    }
-    return true;
+    return fanart::parseJson(json, entries, errorMessage);
 }
 
 QString FanartStripWidget::toJson(const QList<FanartEntry> &entries)
 {
-    QJsonArray array;
-    for (const FanartEntry &entry : entries)
-    {
-        const QString url = entry.url.trimmed();
-        const QString file = entry.file.trimmed();
-        if (url.isEmpty() && file.isEmpty())
-            continue;
-        QJsonObject object;
-        if (entry.id > 0)
-            object.insert(QStringLiteral("id"), entry.id);
-        object.insert(QStringLiteral("url"), url);
-        object.insert(QStringLiteral("file"), file);
-        array.append(object);
-    }
-    return array.isEmpty() ? QString()
-                           : QString::fromUtf8(QJsonDocument(array).toJson(QJsonDocument::Compact));
+    return fanart::toJson(entries);
 }
 
 void FanartStripWidget::chooseImage()

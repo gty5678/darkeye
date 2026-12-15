@@ -2,7 +2,7 @@
 
 #include "cover_maker/UpscaleService.h"
 #include "crawler/ManagedCollector.h"
-#include "services/LlmTranslationService.h"
+#include "services/external/LlmTranslationService.h"
 #include "settings/Settings.h"
 
 #include <QCoreApplication>

@@ -2,6 +2,7 @@
 
 #include "ui/components/AsyncImageLabel.h"
 #include "utils/MediaUtils.h"
+#include "services/media/WorkCoverStorage.h"
 
 #include <QCoreApplication>
 #include <QBuffer>
@@ -20,7 +21,6 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QResizeEvent>
-#include <QSaveFile>
 #include <QUrl>
 #include <QUuid>
 
@@ -28,17 +28,6 @@ namespace darkeye
 {
 namespace
 {
-QImage imageForJpeg(const QImage &image)
-{
-    if (!image.hasAlphaChannel())
-        return image;
-    QImage flattened(image.size(), QImage::Format_RGB32);
-    flattened.fill(Qt::white);
-    QPainter painter(&flattened);
-    painter.drawImage(0, 0, image);
-    return flattened;
-}
-
 bool imagesHaveZeroMse(const QImage &first, const QImage &second)
 {
     if (first.isNull() || second.isNull() || first.size() != second.size())
@@ -259,98 +248,8 @@ void ImageDropWidget::clearImage()
 bool ImageDropWidget::persistAsJpeg(const QString &fileName, QString *relativePath,
                                     QString *errorMessage, bool createNew) const
 {
-    if (relativePath == nullptr)
-    {
-        if (errorMessage != nullptr)
-            *errorMessage = QCoreApplication::translate("Darkeye", "未提供%1保存结果").arg(m_purpose);
-        return false;
-    }
-    relativePath->clear();
-    if (m_imagePath.isEmpty())
-        return true;
-
-    QString safeName = fileName.trimmed();
-    for (const QChar character : QStringLiteral("\\/:*?\"<>|"))
-        safeName.replace(character, QChar('_'));
-    if (!safeName.endsWith(QStringLiteral(".jpg"), Qt::CaseInsensitive))
-        safeName += QStringLiteral(".jpg");
-    if (safeName == QStringLiteral(".jpg"))
-    {
-        if (errorMessage != nullptr)
-            *errorMessage = QCoreApplication::translate("Darkeye", "%1文件名不能为空").arg(m_purpose);
-        return false;
-    }
-
-    const QDir directory(m_managedDirectory);
-    const QFileInfo requested(directory.filePath(safeName));
-    if (createNew && (requested.exists() || requested.isSymLink()))
-        safeName = QUuid::createUuid().toString(QUuid::Id128) + QStringLiteral(".jpg");
-    const QString targetPath = directory.filePath(safeName);
-    const QFileInfo sourceInfo(resolvedImagePath());
-    const QFileInfo targetInfo(targetPath);
-    // Match Python's rename_save_image(): submitting metadata or name edits must not
-    // rewrite an avatar that is already stored under the requested managed path.  Apart
-    // from doing unnecessary lossy JPEG recompression, replacing the file can fail with
-    // "Access is denied" on Windows while the preview still has the image open.
-    if (sourceInfo.exists() && targetInfo.exists() &&
-        sourceInfo.canonicalFilePath() == targetInfo.canonicalFilePath())
-    {
-        *relativePath = safeName;
-        return true;
-    }
-
-    QImageReader reader(sourceInfo.absoluteFilePath());
-    const bool sourceIsJpeg = reader.format() == QByteArrayLiteral("jpeg");
-    reader.setAutoTransform(true);
-    QImage image = reader.read();
-    if (image.isNull())
-    {
-        if (errorMessage != nullptr)
-            *errorMessage = QCoreApplication::translate("Darkeye", "无法读取%1：%2").arg(m_purpose, reader.errorString());
-        return false;
-    }
-    if (!QDir().mkpath(m_managedDirectory))
-    {
-        if (errorMessage != nullptr)
-            *errorMessage = QCoreApplication::translate("Darkeye", "无法创建%1目录：%2").arg(m_purpose, m_managedDirectory);
-        return false;
-    }
-
-    QSaveFile target(targetPath);
-    if (!target.open(QIODevice::WriteOnly))
-    {
-        if (errorMessage != nullptr)
-            *errorMessage = target.errorString();
-        return false;
-    }
-    bool written = false;
-    if (sourceIsJpeg)
-    {
-        // Match Python's rename_save_image(): retain JPEG bytes rather than
-        // introducing another lossy generation on every import.
-        QFile source(sourceInfo.absoluteFilePath());
-        if (!source.open(QIODevice::ReadOnly))
-        {
-            if (errorMessage != nullptr)
-                *errorMessage = source.errorString();
-            return false;
-        }
-        const QByteArray bytes = source.readAll();
-        written = source.error() == QFileDevice::NoError
-            && target.write(bytes) == bytes.size();
-    }
-    else
-        written = imageForJpeg(image).save(&target, "JPEG", 92);
-    if (!written || !target.commit())
-    {
-        if (errorMessage != nullptr)
-            *errorMessage = target.errorString().isEmpty()
-                                ? QCoreApplication::translate("Darkeye", "%1写入失败").arg(m_purpose)
-                                : target.errorString();
-        return false;
-    }
-    *relativePath = safeName;
-    return true;
+    return importJpeg(m_managedDirectory, resolvedImagePath(), fileName, m_purpose,
+                      relativePath, errorMessage, createNew);
 }
 
 bool ImageDropWidget::eventFilter(QObject *watched, QEvent *event)

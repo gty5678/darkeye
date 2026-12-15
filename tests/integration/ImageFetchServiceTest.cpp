@@ -3,7 +3,7 @@
 #include "database/SchemaManager.h"
 #include "database/SqliteConnection.h"
 #include "database/repositories/ReferenceRepository.h"
-#include "services/ImageFetchService.h"
+#include "services/media/ImageFetchService.h"
 #include "ui/components/FanartStripWidget.h"
 
 #include <QBuffer>

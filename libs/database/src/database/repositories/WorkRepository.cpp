@@ -8,6 +8,7 @@
 
 #include <QCoreApplication>
 #include <QDir>
+#include <QUrl>
 #include <QFileInfo>
 #include <QHash>
 #include <QJsonArray>
@@ -1229,6 +1230,44 @@ std::optional<bool> WorkRepository::hasCoverReference(const QStringList &paths, 
     return std::nullopt;
 }
 
+std::optional<bool> WorkRepository::referencesImageFile(const QString &target, const QString &coverDirectory,
+                                            const QString &fanartDirectory, qint64 excludeAlternateId,
+                                            QString *errorMessage) const
+{
+    const QFileInfo wanted(target);
+    const auto matches = [&](const QString &stored, const QString &root) {
+        if (stored.trimmed().isEmpty() || root.isEmpty()) return false;
+        const QUrl url(stored);
+        const QFileInfo file(QDir(root).absoluteFilePath(url.isLocalFile() ? url.toLocalFile() : stored.trimmed()));
+        const QString left = QDir::cleanPath(wanted.absoluteFilePath());
+        const QString right = QDir::cleanPath(file.absoluteFilePath());
+#ifdef Q_OS_WIN
+        if (left.compare(right, Qt::CaseInsensitive) == 0) return true;
+#else
+        if (left == right) return true;
+#endif
+        return wanted.exists() && file.exists() && wanted.canonicalFilePath() == file.canonicalFilePath();
+    };
+    QSqlQuery query(m_database);
+    if (query.exec(QStringLiteral("SELECT work_id, image_url, image2_url FROM work"))) {
+        while (query.next()) {
+            if (matches(query.value(1).toString(), coverDirectory)
+                || (query.value(0).toLongLong() != excludeAlternateId
+                    && matches(query.value(2).toString(), coverDirectory))) return true;
+        }
+        if (!query.lastError().isValid()
+            && query.exec(QStringLiteral("SELECT local_file FROM work_fanart WHERE local_file IS NOT NULL"))) {
+            while (query.next()) {
+                const auto name = query.value(0).toString();
+                if (matches(name, fanartDirectory) || matches(name, coverDirectory)) return true;
+            }
+            if (!query.lastError().isValid()) return false;
+        }
+    }
+    if (errorMessage) *errorMessage = query.lastError().text();
+    return std::nullopt;
+}
+
 QStringList WorkRepository::unreferencedFanartFiles(const QStringList &files,
                                                       QString *errorMessage) const
 {
@@ -1468,7 +1507,8 @@ bool WorkRepository::updateComplete(const Work &work, const QList<qint64> &actre
                                     const QString *expectedFanart, bool preserveFanart,
                                     const QString *expectedAlternateCover,
                                     const QStringList &additionalCoverSourceUrls,
-                                    const QString &priorityCoverSourceUrl)
+                                    const QString &priorityCoverSourceUrl, bool preserveOriginalCover,
+                                    const QString *expectedOriginalCover)
 {
     if (work.id <= 0)
     {
@@ -1503,7 +1543,8 @@ bool WorkRepository::updateComplete(const Work &work, const QList<qint64> &actre
     Transaction transaction(m_database, Transaction::Mode::Savepoint);
     if (!transaction.isActive(errorMessage))
         return false;
-    if (rename || expectedFanart || expectedAlternateCover)
+    Work fields = work;
+    if (rename || expectedFanart || expectedAlternateCover || preserveOriginalCover || expectedOriginalCover)
     {
         const auto current = findById(work.id, errorMessage);
         if (!current || (rename && (current->serialNumber != expectedSerial ||
@@ -1513,6 +1554,11 @@ bool WorkRepository::updateComplete(const Work &work, const QList<qint64> &actre
                 *errorMessage = QCoreApplication::translate("Darkeye", "番号无效或已经变更，请重新打开作品。");
             return false;
         }
+        if (expectedOriginalCover && current->imageUrl != *expectedOriginalCover) {
+            if (errorMessage) *errorMessage = QStringLiteral("原封面已变更，请重新打开作品。");
+            return false;
+        }
+        if (preserveOriginalCover) fields.imageUrl = current->imageUrl;
         if (expectedFanart && current->fanartJson != *expectedFanart)
         {
             if (errorMessage)
@@ -1531,7 +1577,7 @@ bool WorkRepository::updateComplete(const Work &work, const QList<qint64> &actre
                 return false;
         }
     }
-    if (!updateWorkFields(work, errorMessage)
+    if (!updateWorkFields(fields, errorMessage)
         || (!preserveFanart && !saveFanart(m_database, work.id, work.fanartJson, errorMessage)))
         return false;
     if (rename) {

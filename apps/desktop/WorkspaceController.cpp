@@ -30,7 +30,6 @@
 #include "ui/components/WorkFilter.h"
 #include "darkeye_ui/base/LazyWidget.h"
 #include "darkeye_ui/components/ToastNotification.h"
-#include "services/GraphManager.h"
 #include "ui/layouts/myads/WorkspaceWidget.h"
 #include "ui/components/ActressWorkTimeline.h"
 #include "ui/pages/ModifyActressPage.h"
@@ -80,7 +79,7 @@ bool isRecentEntityRoute(const QString &route)
 WorkspaceController::WorkspaceController(QWidget *host, ThemeService &theme, const settings::Paths &paths,
                                          QSqlDatabase publicDb, myads::WorkspaceWidget *workspace,
                                          PageRegistry *registry, WorkFilter *filter, WorkspaceSearch *search,
-                                         QActionGroup *actions, graph::GraphManager *graphManager,
+                                         QActionGroup *actions,
                                          DataChangeNotifier &changes)
     : QObject(host), m_host(host), m_themeService(theme), m_paths(paths), m_publicDatabase(publicDb),
       m_workspace(workspace), m_registry(registry), m_workFilter(filter), m_globalSearch(search),
@@ -116,7 +115,7 @@ WorkspaceController::WorkspaceController(QWidget *host, ThemeService &theme, con
             this, &WorkspaceController::recordActiveTab, Qt::QueuedConnection);
     connect(m_workspace, &myads::WorkspaceWidget::layoutChanged,
             this, &WorkspaceController::recordActiveTab, Qt::QueuedConnection);
-    m_context = new WorkspaceContext(workspace, registry, changes, publicDb, this);
+    m_context = new WorkspaceContext(workspace, registry, changes, this);
     connect(m_context, &WorkspaceContext::openDvdRequested, this, [this](qint64 id, bool expand) {
         navigateTo(QStringLiteral("work_detail/%1").arg(id), true,
                    ActressOpenMode::Automatic, ShelfFilterPolicy::ClearIfExcluded, expand);
@@ -130,7 +129,6 @@ WorkspaceController::WorkspaceController(QWidget *host, ThemeService &theme, con
         if (batch.has(TagsChanged) || batch.has(ReferencesChanged))
             filter->refreshOptions(batch.has(TagsChanged), batch.has(ReferencesChanged));
     });
-    changes.connectGraph(graphManager);
 }
 
 void WorkspaceController::start()
@@ -509,7 +507,7 @@ void WorkspaceController::loadNamedWorkspace(const QString &name)
 std::optional<myads::ContentConfig> WorkspaceController::workspaceContent(const QJsonObject &descriptor)
 {
     const auto route = descriptor.value(QStringLiteral("content_id")).toString();
-    if (route == newWorkRoute) return std::nullopt;
+    if (!m_registry->canRestore(route)) return std::nullopt;
     const bool existingPage = !m_routePages.value(route).isNull();
     auto *page = ensurePage(route, descriptor.value(QStringLiteral("actress_id")).toString().toLongLong());
     if (!page) return std::nullopt;
@@ -670,12 +668,7 @@ void WorkspaceController::bindPages()
             openPerson(PersonKind::Actress, actressId);
         });
     });
-    connect(m_registry, &PageRegistry::makerManagementWidgetCreated, this, [this](MakerManagementWidget *page) {
-        connect(page, &MakerManagementWidget::referenceRedirected, this, &WorkspaceController::referenceRedirected);
-    });
-    connect(m_registry, &PageRegistry::labelManagementWidgetCreated, this, [this](LabelManagementWidget *page) {
-        connect(page, &LabelManagementWidget::referenceRedirected, this, &WorkspaceController::referenceRedirected);
-    });
+    connect(m_registry, &PageRegistry::referenceRedirected, this, &WorkspaceController::referenceRedirected);
     connect(m_registry, &PageRegistry::dataQualityWidgetCreated, this, [this](DataQualityWidget *page) {
         connect(page, &DataQualityWidget::workRequested, this, [this](qint64 id, const QString &field) {
             openWorkEditor(id);
@@ -917,8 +910,8 @@ void WorkspaceController::scheduleWorkspaceSave()
 
 QJsonObject WorkspaceController::workspaceLayout() const
 {
-    return m_workspace->layoutDocument([](const myads::PaneWidget *pane, const QString &route) {
-        if (route.startsWith(coverEditorRoutePrefix) || route == newWorkRoute)
+    return m_workspace->layoutDocument([this](const myads::PaneWidget *pane, const QString &route) {
+        if (!m_registry->canRestore(route))
             return QJsonObject{};
         QJsonObject descriptor{{QStringLiteral("content_id"), route}};
         if (route == actressSwitchRoute) {

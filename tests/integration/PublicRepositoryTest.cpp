@@ -4,7 +4,7 @@
 #include "database/repositories/PersonRepository.h"
 #include "database/repositories/ReferenceRepository.h"
 #include "database/repositories/WorkRepository.h"
-#include "services/ReferenceJsonService.h"
+#include "services/collection/ReferenceJsonService.h"
 
 #include <QDir>
 #include <QFile>

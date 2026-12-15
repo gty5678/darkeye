@@ -18,7 +18,7 @@
 #include "ui/components/BatchCoverUpscale.h"
 #include "crawler/CrawlerScheduler.h"
 #include "http/LocalApiServer.h"
-#include "services/GraphManager.h"
+#include "services/graph/GraphManager.h"
 #include "ui/layouts/myads/WorkspaceWidget.h"
 #include "ui/layouts/myads/ThemeAdapter.h"
 #include "ui/components/WorkspaceSearch.h"
@@ -162,8 +162,6 @@ MainWindow::MainWindow(ThemeService &themeService,
 #ifdef Q_OS_WIN
     connect(&m_themeService, &ThemeService::themeChanged, this, &MainWindow::updateNativeTitleBarColors);
 #endif
-    m_graphManager = std::make_unique<graph::GraphManager>(m_publicDatabase, m_privateDatabase,
-                                                             this);
     connect(&m_capture.scheduler(), &CrawlerScheduler::taskStoreFailed, this,
             [this](const QString &message)
             {
@@ -235,6 +233,17 @@ void MainWindow::updateMacTitleBarBackground()
                              m_themeService.current() == ThemeId::Dark);
 }
 #endif
+
+MainWindow::~MainWindow()
+{
+    qApp->removeEventFilter(this);
+    if (m_runtime->parent() == this) m_capture.stop();
+    // The fallback runtime is a QObject child created before the workspace.
+    // Release page sessions first, while their graph is still alive.
+    delete m_controller;
+    m_controller = nullptr;
+    delete takeCentralWidget();
+}
 
 void MainWindow::showInitial()
 {
@@ -332,7 +341,7 @@ void MainWindow::buildUi()
 
     m_shortcutActions = new QActionGroup(this);
     auto *registry = new PageRegistry(m_themeService, m_paths, m_publicDatabase, m_privateDatabase,
-                                  workFilter, m_graphManager.get(), &m_capture.scheduler(),
+                                  workFilter, &m_runtime->graph, &m_capture.scheduler(),
                                   &m_capture.persistence(), m_shortcutActions, m_changes, this);
     m_globalSearch = new WorkspaceSearch(m_publicDatabase, registry->workspaceCommandPages(), centralWidget);
     auto commands = SettingsDialog::workspaceCommands();
@@ -341,7 +350,7 @@ void MainWindow::buildUi()
                     QCoreApplication::translate("Darkeye", "锁定所有女优头像"));
     commands.insert(batchCoverUpscaleRoute,
                     QCoreApplication::translate("Darkeye", "批量超分 2019 年 10 月前的作品封面"));
-    commands.insert(newWorkRoute, QCoreApplication::translate("Darkeye", "新建作品"));
+    commands.insert(newWorkRoute, registry->title(newWorkRoute));
     commands.insert(QStringLiteral("open_help"), QCoreApplication::translate("Darkeye", "在线帮助"));
     commands.insert(QStringLiteral("help"), registry->title(QStringLiteral("help")));
     commands.insert(QStringLiteral("open_github"), QCoreApplication::translate("Darkeye", "GitHub 项目仓库"));
@@ -358,7 +367,7 @@ void MainWindow::buildUi()
     m_globalSearch->setAutoFillBackground(true);
     m_popupBackdrop = new PopupBackdrop(centralWidget);
     m_controller = new WorkspaceController(this, m_themeService, m_paths, m_publicDatabase, m_workspace,
-                                           registry, workFilter, m_globalSearch, m_shortcutActions, m_graphManager.get(), m_changes);
+                                           registry, workFilter, m_globalSearch, m_shortcutActions, m_changes);
     connect(m_controller, &WorkspaceController::savedWorkspacesChanged, this, &MainWindow::refreshSavedWorkspaceButtons);
     connect(m_controller, &WorkspaceController::settingsRequested, this, &MainWindow::openSettings);
     connect(m_controller, &WorkspaceController::settingsCommandRequested, this, [this](const QString &command) {

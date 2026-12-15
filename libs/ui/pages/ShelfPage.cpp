@@ -3,7 +3,7 @@
 #include "ui/components/DvdShelfView.h"
 #include "ui/components/WorkFilter.h"
 #include "database/SqliteConnection.h"
-#include "services/WorkQueryService.h"
+#include "services/collection/WorkQueryService.h"
 #include <QVBoxLayout>
 
 namespace darkeye

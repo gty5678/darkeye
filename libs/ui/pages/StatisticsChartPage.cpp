@@ -5,7 +5,7 @@
 #include "ui/pages/PageScrollArea.h"
 #include "app/Resources.h"
 #include "ui/components/WorkFilter.h"
-#include "services/WorkQueryService.h"
+#include "services/collection/WorkQueryService.h"
 #include "settings/Settings.h"
 
 #include "database/repositories/StatisticsRepository.h"

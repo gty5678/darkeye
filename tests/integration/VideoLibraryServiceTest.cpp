@@ -2,7 +2,7 @@
 
 #include "database/SqliteConnection.h"
 #include "database/DataChangeSet.h"
-#include "services/VideoLibraryService.h"
+#include "services/media/VideoLibraryService.h"
 
 #include <QFile>
 #include <QSqlQuery>

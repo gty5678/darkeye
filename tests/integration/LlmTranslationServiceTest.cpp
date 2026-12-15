@@ -1,6 +1,6 @@
 #include "QtTestEntry.h"
 
-#include "services/LlmTranslationService.h"
+#include "services/external/LlmTranslationService.h"
 
 #include <QJsonArray>
 #include <QJsonDocument>

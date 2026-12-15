@@ -3,7 +3,7 @@
 #include "database/SchemaManager.h"
 #include "database/SqliteConnection.h"
 #include "database/repositories/WorkRepository.h"
-#include "services/CrawlerPersistenceService.h"
+#include "services/capture/CrawlerPersistenceService.h"
 #include "database/DataChangeSet.h"
 
 #include <QBuffer>

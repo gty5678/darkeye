@@ -1,7 +1,7 @@
 #include "database/SchemaManager.h"
 #include "database/SqlScriptRunner.h"
 #include "database/GraphRepository.h"
-#include "services/GraphManager.h"
+#include "services/graph/GraphManager.h"
 #include <QThreadPool>
 #include <QTimer>
 

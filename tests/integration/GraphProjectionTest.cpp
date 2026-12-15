@@ -1,4 +1,4 @@
-#include "services/GraphManager.h"
+#include "services/graph/GraphManager.h"
 #include "database/GraphRepository.h"
 #include "graph/GraphStore.h"
 #include "graph/GraphViewSession.h"

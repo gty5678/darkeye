@@ -1,7 +1,7 @@
 #pragma once
 
 #include "darkeye_ui/base/LazyWidget.h"
-#include "services/WorkQueryService.h"
+#include "services/collection/WorkQueryService.h"
 
 #include <QSqlDatabase>
 

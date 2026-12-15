@@ -1,6 +1,6 @@
 #include "ui/pages/NfoImport.h"
-#include "services/SpineThumbnail.h"
-#include "ui/components/FanartFiles.h"
+#include "services/media/SpineThumbnail.h"
+#include "services/media/FanartFiles.h"
 #include "database/Transaction.h"
 #include "database/repositories/PersonRepository.h"
 #include "database/repositories/ReferenceRepository.h"

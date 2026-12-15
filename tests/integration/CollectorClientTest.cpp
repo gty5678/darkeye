@@ -6,9 +6,9 @@
 #include "database/SchemaManager.h"
 #include "database/SqliteConnection.h"
 #include "database/repositories/PersonRepository.h"
-#include "services/ActressSyncService.h"
-#include "services/TopActressSyncService.h"
-#include "services/CrawlerPersistenceService.h"
+#include "services/capture/ActressSyncService.h"
+#include "services/capture/TopActressSyncService.h"
+#include "services/capture/CrawlerPersistenceService.h"
 #include "database/repositories/WorkRepository.h"
 #include "settings/Settings.h"
 

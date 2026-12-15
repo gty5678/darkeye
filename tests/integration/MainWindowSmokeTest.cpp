@@ -1,5 +1,7 @@
-#include "services/ActressSyncService.h"
-#include "services/CrawlerPersistenceService.h"
+#include "CaptureCoordinator.h"
+#include "PageRegistry.h"
+#include "services/capture/ActressSyncService.h"
+#include "services/capture/CrawlerPersistenceService.h"
 #include "../support/TestWindowFocus.h"
 
 #include "ui/components/ActressWorkTimeline.h"
@@ -119,7 +121,7 @@
 #include <QSpinBox>
 #include <QSqlQuery>
 #include <QSqlTableModel>
-#include "services/WorkCoverStorage.h"
+#include "services/media/WorkCoverStorage.h"
 #include <QSqlError>
 #include <QStackedWidget>
 #include <QStyleOptionButton>
@@ -237,6 +239,7 @@ private slots:
     void editsCoverSourcesAndDownloadsOriginalCover();
     void savesAndPreviewsProcessedWorkCover();
     void backgroundChangesRefreshOpenPages();
+    void registryChecksRoutesBeforeCreatingEditors();
     void workspaceChangesRefreshAllShelvesAndGraph();
     void openWorkEditorKeepsMergedAssociations();
     void tagManagementWorkspaceRestoresDockedPanels();
@@ -1023,6 +1026,54 @@ void MainWindowSmokeTest::openWorkEditorKeepsMergedAssociations()
     QTRY_COMPARE(shelf->filteredWorkIds(), QSet<qint64>{*id});
 }
 
+void MainWindowSmokeTest::registryChecksRoutesBeforeCreatingEditors()
+{
+    QTemporaryDir directory;
+    darkeye::settings::Paths paths(directory.path(), directory.filePath(QStringLiteral("data")));
+    QVERIFY(paths.ensureRuntimeDirectories());
+    QVERIFY(saveEmptyWorkspace(paths));
+    darkeye::SqliteConnection publicDatabase, privateDatabase;
+    QString error;
+    QVERIFY(publicDatabase.open(paths.publicDatabase(), false, &error));
+    QVERIFY(privateDatabase.open(paths.privateDatabase(), false, &error));
+    QVERIFY(darkeye::SchemaManager::initializeEmptyDatabase(
+        publicDatabase, darkeye::DatabaseKind::Public, &error));
+    QVERIFY(darkeye::SchemaManager::initializeEmptyDatabase(
+        privateDatabase, darkeye::DatabaseKind::Private, &error));
+
+    darkeye::WorkRepository works(publicDatabase.database());
+    const auto deleted = works.insertSerial("REMOVED-001");
+    const auto existing = works.insertSerial("EXISTS-001");
+    QVERIFY(deleted && existing);
+    QVERIFY(works.setDeleted(*deleted, true, &error));
+    darkeye::ThemeService themes(*qobject_cast<QApplication *>(QCoreApplication::instance()));
+    darkeye::MainWindow window(themes, publicDatabase.database(), privateDatabase.database(), paths);
+    auto *registry = window.findChild<darkeye::PageRegistry *>();
+    QVERIFY(registry);
+    const auto pages = registry->workspaceCommandPages();
+    QVERIFY(pages.contains("home"));
+    QCOMPARE(pages.value("home"), registry->title("home"));
+    QVERIFY(!pages.contains("help"));
+    QVERIFY(!pages.contains("new_work"));
+    QVERIFY(!pages.contains("work_edit"));
+    QVERIFY(!registry->canRestore("new_work"));
+    QVERIFY(!registry->canRestore("work_cover/1"));
+    QVERIFY(registry->canRestore("work_edit/1"));
+    QVERIFY(!registry->create("work_edit", 0));
+    QVERIFY(!registry->create("unknown_page", 0));
+    QVERIFY(!registry->create(QStringLiteral("work_edit/%1").arg(*deleted), 0));
+    const auto base = QStringLiteral("actress_detail");
+    registry->rememberWorkspaceRedirect(base, 81, 82);
+    QCOMPARE(registry->resolveWorkspaceRoute("actress_detail/81/tab"), QStringLiteral("actress_detail/82/tab"));
+
+    // Lookup failure must not be mistaken for a confirmed missing source ID.
+    QSqlQuery sql(publicDatabase.database());
+    QVERIFY(sql.exec("ALTER TABLE actress RENAME TO unavailable_actress"));
+    QCOMPARE(registry->resolveWorkspaceRoute("actress_detail/81/tab"), QStringLiteral("actress_detail/81/tab"));
+    QVERIFY(sql.exec("ALTER TABLE work_fanart RENAME TO unavailable_fanart"));
+    QVERIFY(!registry->create(QStringLiteral("work_edit/%1").arg(*existing), 0));
+}
+
 void MainWindowSmokeTest::workspaceChangesRefreshAllShelvesAndGraph()
 {
     QTemporaryDir directory;
@@ -1053,10 +1104,12 @@ void MainWindowSmokeTest::workspaceChangesRefreshAllShelvesAndGraph()
     QVERIFY(firstId && secondId && untaggedId);
 
     darkeye::ThemeService themes(*qobject_cast<QApplication *>(QCoreApplication::instance()));
-    darkeye::MainWindow window(themes, publicDatabase.database(), privateDatabase.database(), paths);
+    darkeye::DesktopRuntime runtime(publicDatabase.database(), privateDatabase.database(), paths);
+    darkeye::MainWindow window(themes, publicDatabase.database(), privateDatabase.database(), paths, nullptr, &runtime);
+    QVERIFY(!window.findChild<darkeye::graph::GraphManager *>());
     auto *search = window.findChild<darkeye::WorkspaceSearch *>();
     auto *workspace = window.findChild<darkeye::myads::WorkspaceWidget *>();
-    auto *graph = window.findChild<darkeye::graph::GraphManager *>();
+    auto *graph = &runtime.graph;
     QVERIFY(search && workspace && graph);
     QVERIFY(graph->initialize(&error));
     auto *pane = workspace->rootPane();
@@ -2963,6 +3016,22 @@ void MainWindowSmokeTest::localRelationshipGraphFollowsActiveContent()
     ids.insert(*firstId);
     context->selectionChanged(mock);
     QTRY_COMPARE(localGraph->getNodeIds(), sharedWorkNodes);
+    QWidget observer;
+    int deliveries = 0;
+    context->registerConsumer(&observer, {darkeye::SelectionChannel::Graph,
+        [&](const Selection &selection) {
+            QCOMPARE(selection.scope, Selection::Scope::ExplicitSet);
+            QCOMPARE(selection.ids, ids);
+            ++deliveries;
+        }, {}, {}});
+    QCOMPARE(deliveries, 1);
+    context->selectionChanged(mock, darkeye::SelectionChannel::Timeline);
+    QCOMPARE(deliveries, 1);
+    context->selectionChanged(mock);
+    QCOMPARE(deliveries, 2);
+    context->detach(&observer);
+    context->selectionChanged(mock);
+    QCOMPARE(deliveries, 2);
     context->detach(mock);
     context->selectionChanged(mock);
     QTRY_VERIFY(localGraph->getNodeIds().isEmpty());
@@ -3116,6 +3185,30 @@ void MainWindowSmokeTest::localRelationshipGraphFollowsActiveContent()
     QTRY_COMPARE(localGraph->getNodeIds(), QStringList{secondNode});
     actorName->setText(QStringLiteral("不存在的男演员"));
     QTRY_VERIFY(localGraph->getNodeIds().isEmpty());
+    actorName->setText(QStringLiteral("男演员乙"));
+    QTRY_COMPARE(localGraph->getNodeIds(), QStringList{secondNode});
+
+    // Reopen before deferred deletion. Moving the original tab above kept
+    // its subscription, but a real close must give the new tab a fresh one.
+    const QPointer<QWidget> closedGraph(localPage);
+    QVERIFY(graphPane->removeContent(graphRoute));
+    workspace->setActivePane(sourcePane);
+    search->openRequested(graphRoute);
+    auto *reopened = sourcePane->contentWidget(graphRoute);
+    QVERIFY(reopened && reopened != closedGraph);
+    auto *replacement = reopened->findChild<ForceViewRhiWidget *>();
+    QVERIFY(replacement);
+    QTRY_COMPARE(replacement->getNodeIds(), QStringList{secondNode});
+    search->openRequested(graphRoute);
+    QCOMPARE(sourcePane->contentWidget(graphRoute), reopened);
+    QTRY_VERIFY(!closedGraph);
+    QVERIFY(sourcePane->setCurrentContentId(QStringLiteral("actor")));
+    actorName->setText(QStringLiteral("不存在的男演员"));
+    QTRY_VERIFY(actorPage->filteredPersonIds().isEmpty());
+    // A hidden graph coalesces snapshot updates until its next show event.
+    QVERIFY(sourcePane->setCurrentContentId(graphRoute));
+    QTRY_VERIFY(replacement->isVisible());
+    QTRY_VERIFY(replacement->getNodeIds().isEmpty());
 }
 
 void MainWindowSmokeTest::localRelationshipGraphFollowsBirthplaceSelection()

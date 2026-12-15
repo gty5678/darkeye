@@ -49,6 +49,18 @@ struct SelectionProvider
     std::function<void()> prepareOnRestore;
 };
 
+struct DataChangeSet;
+
+// A consumer follows one focus channel. An absent refresh predicate means
+// selection events alone drive it.
+struct SelectionConsumer
+{
+    SelectionChannel channel;
+    std::function<void(const WorkspaceSelection &)> apply;
+    std::function<bool(const DataChangeSet &, WorkspaceSelection::Kind)> refresh;
+    std::function<bool()> ready;
+};
+
 void applyGraphSelection(ForceDirectPage &graph, const WorkspaceSelection &selection, const QSqlDatabase &db);
 void applyTimelineSelection(ActressWorkTimeline &timeline, const WorkspaceSelection &selection, const QSqlDatabase &db);
 } // namespace darkeye

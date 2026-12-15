@@ -28,7 +28,7 @@
 #include <QPushButton>
 #include <QScrollBar>
 #include <QSplitter>
-#include "services/ReferenceBatchService.h"
+#include "services/collection/ReferenceBatchService.h"
 #include <QStyledItemDelegate>
 #include <QScopedValueRollback>
 #include <QTableWidget>

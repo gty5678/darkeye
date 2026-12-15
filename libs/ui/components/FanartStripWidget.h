@@ -1,5 +1,7 @@
 #pragma once
 
+#include "services/media/FanartFiles.h"
+
 #include <QList>
 #include <QString>
 #include <QTemporaryDir>
@@ -17,18 +19,6 @@ namespace darkeye
 
 class ImageFetchService;
 
-struct FanartEntry final
-{
-    QString url;
-    QString file;
-    QString localPath;
-    qint64 id = 0;
-
-    [[nodiscard]] QString resolvedPath(const QString &fanartDirectory,
-                                       const QString &legacyCoverDirectory) const;
-    bool operator==(const FanartEntry &) const = default;
-};
-
 class FanartStripWidget final : public QWidget
 {
     Q_OBJECT
@@ -41,6 +31,7 @@ public:
 
     void setEntries(const QList<FanartEntry> &entries);
     [[nodiscard]] QList<FanartEntry> entries() const;
+    QSet<QString> stagedJpegs() const;
     void setCanAdd(bool canAdd);
     using DownloadCommit = std::function<bool(int, const FanartEntry &, const FanartEntry &, QString *)>;
     void setDownloadCommit(const QString &serial, DownloadCommit commit);

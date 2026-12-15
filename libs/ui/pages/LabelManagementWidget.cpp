@@ -21,7 +21,7 @@
 #include <QKeyEvent>
 #include <QLabel>
 #include <QScopedValueRollback>
-#include "services/ReferenceBatchService.h"
+#include "services/collection/ReferenceBatchService.h"
 #include <QPushButton>
 #include <QTableWidget>
 #include <QTableWidgetItem>

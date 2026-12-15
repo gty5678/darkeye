@@ -2,7 +2,7 @@
 
 #include "darkeye_ui/base/LazyWidget.h"
 #include "darkeye_ui/theme/ThemeService.h"
-#include "services/WorkQueryService.h"
+#include "services/collection/WorkQueryService.h"
 #include "settings/Settings.h"
 
 #include <QSet>

@@ -82,6 +82,9 @@ public:
                            QString *errorMessage = nullptr);
     [[nodiscard]] std::optional<bool> hasCoverReference(const QStringList &paths,
                                                        QString *errorMessage = nullptr) const;
+    [[nodiscard]] std::optional<bool> referencesImageFile(const QString &target, const QString &coverDirectory,
+                                            const QString &fanartDirectory, qint64 excludeAlternateId,
+                                            QString *errorMessage) const;
     [[nodiscard]] QStringList unreferencedFanartFiles(const QStringList &files,
                                                        QString *errorMessage = nullptr) const;
     bool updateFanartImage(qint64 workId, const QString &expectedSerial, qint64 fanartId,
@@ -102,7 +105,8 @@ public:
                         const QString *expectedFanart = nullptr,
                         bool preserveFanart = false, const QString *expectedAlternateCover = nullptr,
                         const QStringList &additionalCoverSourceUrls = {},
-                        const QString &priorityCoverSourceUrl = {});
+                        const QString &priorityCoverSourceUrl = {},
+                        bool preserveOriginalCover = false, const QString *expectedOriginalCover = nullptr);
 
 private:
     bool updateWorkFields(const Work &work, QString *errorMessage);

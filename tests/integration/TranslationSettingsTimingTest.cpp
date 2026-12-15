@@ -1,7 +1,7 @@
 #include "QtTestEntry.h"
 
-#include "services/BatchTranslationService.h"
-#include "services/LlmTranslationService.h"
+#include "services/external/BatchTranslationService.h"
+#include "services/external/LlmTranslationService.h"
 #include "settings/Settings.h"
 
 #include <QJsonArray>

@@ -1,5 +1,5 @@
 #include "DataChangeNotifier.h"
-#include "services/GraphManager.h"
+#include "services/graph/GraphManager.h"
 
 #include <QTimer>
 #include <QThread>

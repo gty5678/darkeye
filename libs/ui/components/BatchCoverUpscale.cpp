@@ -1,7 +1,7 @@
 #include "ui/components/BatchCoverUpscale.h"
 
 #include "cover_maker/UpscaleClient.h"
-#include "services/WorkCoverStorage.h"
+#include "services/media/WorkCoverStorage.h"
 #include "utils/MediaUtils.h"
 
 #include <QCoreApplication>

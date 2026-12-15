@@ -30,14 +30,15 @@
 #include "utils/TextUtils.h"
 #include "domain/SerialNumber.h"
 #include "database/SqliteConnection.h"
-#include "services/WorkCoverStorage.h"
-#include "services/SpineThumbnail.h"
+#include "services/media/WorkCoverStorage.h"
+#include "services/collection/WorkEditingService.h"
+#include "services/media/SpineThumbnail.h"
 #include "cover_maker/SleeveEditor.h"
 #include "cover_maker/UpscaleClient.h"
 #include "crawler/CrawlerScheduler.h"
-#include "services/CrawlerPersistenceService.h"
-#include "services/ImageFetchService.h"
-#include "services/LlmTranslationService.h"
+#include "services/capture/CrawlerPersistenceService.h"
+#include "services/media/ImageFetchService.h"
+#include "services/external/LlmTranslationService.h"
 
 #include <QAbstractItemView>
 #include <QAction>
@@ -67,7 +68,6 @@
 #include <QThreadPool>
 #include <QTimer>
 #include <QUrl>
-#include <QUuid>
 #include <QTemporaryDir>
 #include <QTextEdit>
 #include <QVBoxLayout>
@@ -1953,32 +1953,6 @@ void AddWorkTabPage3::updateAlternateCoverActions()
     m_alternateCoverDrop->setEnabled(canEdit);
 }
 
-void AddWorkTabPage3::cleanUpReplacedAlternateCover(const QString &storedPath)
-{
-    const QDir covers(m_coverDirectory);
-    const QFileInfo target(utils::preferredCoverPath(m_coverDirectory, {}, storedPath));
-    if (!target.isFile() || target.isSymLink())
-        return;
-    const QString path = target.absoluteFilePath();
-    const QString relative = covers.relativeFilePath(path);
-    const QDir canonicalCovers(QFileInfo(covers.absolutePath()).canonicalFilePath());
-    const QString canonicalRelative = canonicalCovers.relativeFilePath(target.canonicalFilePath());
-    if (relative.startsWith(QStringLiteral("../")) || QDir::isAbsolutePath(relative)
-        || canonicalRelative.startsWith(QStringLiteral("../")) || QDir::isAbsolutePath(canonicalRelative))
-        return;
-
-    QString error;
-    const auto referenced = withShortDatabase(m_database.databaseName(), true, &error,
-        [&error, &storedPath, &path, &relative](QSqlDatabase database) {
-            return WorkRepository(database).hasCoverReference(
-                {storedPath, path, relative, QUrl::fromLocalFile(path).toString()}, &error);
-        });
-    if (referenced && !*referenced && !QFile::remove(path))
-        error = QCoreApplication::translate("Darkeye", "无法删除封面文件：%1").arg(path);
-    if (!error.isEmpty())
-        Toast::showWarning(window(), error, &m_themes);
-}
-
 Work AddWorkTabPage3::editorWork() const
 {
     Work work = m_currentWork.value_or(Work{});
@@ -2028,244 +2002,62 @@ void AddWorkTabPage3::save()
         Toast::showWarning(window(), QCoreApplication::translate("Darkeye", "该番号已存在"), &m_themes);
         return;
     }
-    QString errorMessage;
-    const QString oldFanartJson = work.fanartJson;
-    const QString oldAlternateCover = work.image2Url;
-    const bool alternateCoverChanged = m_alternateCoverDrop->isDirty();
-    QString importedCoverPath;
-    QList<FanartEntry> finalizedFanart;
-    QStringList createdFanartFiles;
-    if (m_fanartDirty)
-    {
-        if (!m_fanart->finalizedEntries(work.serialNumber, &finalizedFanart, &createdFanartFiles,
-                                        &errorMessage))
-        {
-            Toast::showError(window(), QCoreApplication::translate("Darkeye", "保存失败：%1").arg(errorMessage), &m_themes);
-            return;
-        }
-        FanartStripWidget::sortNumberedEntries(work.serialNumber, finalizedFanart);
-        work.fanartJson = FanartStripWidget::toJson(finalizedFanart);
-    }
-    const auto rollbackFanart = [&]()
-    {
-        bool succeeded = true;
-        for (const QString &createdFile : std::as_const(createdFanartFiles))
-            succeeded =
-                (!QFileInfo::exists(createdFile) || QFile::remove(createdFile)) && succeeded;
-        return succeeded;
-    };
-    QString coverRelativePath;
-    QString coverTargetPath;
-    QString coverBackupPath;
-    QTemporaryDir backupDirectory;
-    bool coverWritten = false;
-    bool hadExistingCover = false;
-    if (m_imageDrop->isDirty() && !m_imageDrop->imagePath().isEmpty())
-    {
-        QString coverFileName = work.serialNumber.toUpper();
-        for (const QChar character : QStringLiteral("\\/:*?\"<>|"))
-            coverFileName.replace(character, QChar('_'));
-        if (!coverFileName.endsWith(QStringLiteral(".jpg"), Qt::CaseInsensitive))
-            coverFileName += QStringLiteral(".jpg");
-        coverTargetPath = QDir(m_coverDirectory).filePath(coverFileName);
-        if (QFileInfo(coverTargetPath).isSymLink()
-            || (QFileInfo::exists(coverTargetPath)
-                && (!m_currentWork || m_currentWork->imageUrl != coverFileName))) {
-            coverFileName = QStringLiteral("cover-%1.jpg").arg(QUuid::createUuid().toString(QUuid::Id128));
-            coverTargetPath = QDir(m_coverDirectory).filePath(coverFileName);
-        }
-        hadExistingCover = QFileInfo::exists(coverTargetPath);
-        if (hadExistingCover)
-        {
-            if (!backupDirectory.isValid())
-            {
-                rollbackFanart();
-                Toast::showError(window(), QCoreApplication::translate("Darkeye", "保存失败：无法创建封面备份目录"),
-                                 &m_themes);
-                return;
-            }
-            coverBackupPath = backupDirectory.filePath(coverFileName);
-            if (!QFile::copy(coverTargetPath, coverBackupPath))
-            {
-                rollbackFanart();
-                Toast::showError(window(), QCoreApplication::translate("Darkeye", "保存失败：无法备份原封面"), &m_themes);
-                return;
-            }
-        }
-        if (!m_imageDrop->persistAsJpeg(coverFileName, &coverRelativePath, &errorMessage))
-        {
-            rollbackFanart();
-            Toast::showError(window(), QCoreApplication::translate("Darkeye", "保存失败：%1").arg(errorMessage), &m_themes);
-            return;
-        }
-        work.imageUrl = coverRelativePath;
-        coverWritten = true;
-    }
-    else if (m_imageDrop->isDirty())
-    {
-        work.imageUrl.clear();
-    }
-
-    const auto rollbackFiles = [&]()
-    {
-        const bool succeeded = rollbackFanart();
-        const bool removedImport = importedCoverPath.isEmpty() || QFile::remove(importedCoverPath);
-        if (!coverWritten)
-            return succeeded && removedImport;
-        const bool removed = !QFileInfo::exists(coverTargetPath) || QFile::remove(coverTargetPath);
-        const bool restored = !hadExistingCover || QFile::copy(coverBackupPath, coverTargetPath);
-        if (!restored) {
-            backupDirectory.setAutoRemove(false);
-            errorMessage += tr("；原封面备份：%1").arg(coverBackupPath);
-        }
-        return succeeded && removedImport && removed && restored;
-    };
-    if (alternateCoverChanged)
-    {
-        work.image2Url.clear();
-        if (!m_alternateCoverDrop->imagePath().isEmpty())
-        {
-            const QString fileName = QStringLiteral("cover-%1.jpg")
-                .arg(QUuid::createUuid().toString(QUuid::WithoutBraces));
-            if (!m_alternateCoverDrop->persistAsJpeg(fileName, &work.image2Url, &errorMessage))
-            {
-                if (!rollbackFiles())
-                    errorMessage += QCoreApplication::translate("Darkeye", "；图片回滚失败");
-                Toast::showError(window(), QCoreApplication::translate("Darkeye", "保存失败：%1").arg(errorMessage), &m_themes);
-                return;
-            }
-            importedCoverPath = QDir(m_coverDirectory).filePath(work.image2Url);
-        }
-    }
-    const bool created = work.id <= 0;
-    const std::optional<QStringList> changedCoverSources = m_coverSourceUrls == m_loadedCoverSourceUrls
-        ? std::nullopt : std::optional<QStringList>(m_coverSourceUrls);
-    QStringList coverSourcesWithPending = m_coverSourceUrls + m_pendingCrawledCoverSources;
-    coverSourcesWithPending.removeDuplicates();
-    if (!m_pendingPriorityCoverSource.isEmpty())
-    {
-        coverSourcesWithPending.removeAll(m_pendingPriorityCoverSource);
-        coverSourcesWithPending.prepend(m_pendingPriorityCoverSource);
-    }
-    qint64 workId = work.id;
-    if (created)
-    {
-        const auto inserted = withShortDatabase(
-            m_database.databaseName(), false, &errorMessage,
-            [&work, this, &errorMessage, &coverSourcesWithPending](QSqlDatabase connection)
-            {
-                WorkRepository repository(connection);
-                const auto id = repository.insertComplete(
-                    work, m_actresses->selectedIds(), m_actors->selectedIds(),
-                    m_tags->selectedIds(), &errorMessage,
-                    coverSourcesWithPending);
-                if (id && m_fanartDirty)
-                {
-                    if (const auto saved = repository.findById(*id))
-                        work.fanartJson = saved->fanartJson;
-                }
-                return id;
-            });
-        if (!inserted.has_value())
-        {
-            if (!rollbackFiles())
-                errorMessage += QCoreApplication::translate("Darkeye", "；图片回滚失败");
-            Toast::showError(window(), QCoreApplication::translate("Darkeye", "添加失败：%1").arg(errorMessage), &m_themes);
-            return;
-        }
-        workId = *inserted;
-        work.id = workId;
-        m_currentWork = work;
-        m_serialNumber->setReadOnly(false);
-    }
-    else if (!withShortDatabase(
-                 m_database.databaseName(), false, &errorMessage,
-                 [&work, this, &errorMessage, &changedCoverSources, &oldFanartJson,
-                  &oldAlternateCover, alternateCoverChanged](QSqlDatabase connection)
-                 {
-                     WorkRepository repository(connection);
-                     if (!repository.updateComplete(
-                             work, m_actresses->selectedIds(), m_actors->selectedIds(),
-                             m_tags->selectedIds(), &errorMessage, m_currentWork->serialNumber,
-                             m_privateDatabasePath, changedCoverSources,
-                             m_fanartDirty ? &oldFanartJson : nullptr, !m_fanartDirty,
-                             alternateCoverChanged ? &oldAlternateCover : nullptr,
-                             m_pendingCrawledCoverSources, m_pendingPriorityCoverSource))
-                         return false;
-                     if (const auto saved = repository.findById(work.id))
-                     {
-                         work.fanartJson = saved->fanartJson;
-                         if (!alternateCoverChanged)
-                             work.image2Url = saved->image2Url;
-                     }
-                     return true;
-                 }))
-    {
-        if (!rollbackFiles())
-            errorMessage += QCoreApplication::translate("Darkeye", "；图片回滚失败");
-        Toast::showError(window(), QCoreApplication::translate("Darkeye", "保存失败：%1").arg(errorMessage), &m_themes);
+    if (m_fanartDirty && m_fanart->downloadInProgress()) {
+        Toast::showWarning(window(), QCoreApplication::translate("Darkeye", "请等待剧照下载完成后再保存作品"), &m_themes);
         return;
     }
-    else
-    {
-        m_currentWork = work;
+    const auto change = [](ImageDropWidget *drop) -> std::optional<QString> {
+        if (!drop->isDirty()) return std::nullopt;
+        return drop->resolvedImagePath();
+    };
+    WorkEditRequest request;
+    request.work = work;
+    request.work.imageUrl = m_currentWork ? m_currentWork->imageUrl : QString();
+    request.expectedSerial = m_currentWork ? m_currentWork->serialNumber : QString();
+    request.databasePath = m_database.databaseName();
+    request.privateDatabasePath = m_privateDatabasePath;
+    request.coverDirectory = m_coverDirectory;
+    request.fanartDirectory = m_fanartDirectory;
+    request.actressIds = m_actresses->selectedIds();
+    request.actorIds = m_actors->selectedIds();
+    request.tagIds = m_tags->selectedIds();
+    request.originalCover = change(m_imageDrop);
+    request.alternateCover = change(m_alternateCoverDrop);
+    if (m_fanartDirty) {
+        request.fanart = m_fanart->entries();
+        request.stagedJpegs = m_fanart->stagedJpegs();
     }
+    request.coverSources = m_coverSourceUrls;
+    request.sourcesEdited = m_coverSourceUrls != m_loadedCoverSourceUrls;
+    request.pendingSources = m_pendingCrawledCoverSources;
+    request.prioritySource = m_pendingPriorityCoverSource;
+    const auto result = saveWorkEdit(request);
+    for (const auto &warning : result.warnings)
+        Toast::showWarning(window(), warning, &m_themes);
+    if (!result.committed) {
+        Toast::showError(window(), QCoreApplication::translate("Darkeye", "保存失败：%1").arg(result.error), &m_themes);
+        return;
+    }
+    const bool created = work.id <= 0;
+    work = result.work;
+    m_currentWork = work;
+    if (created) m_serialNumber->setReadOnly(false);
     m_imageUrl = work.imageUrl;
     m_imageDrop->setImagePath(work.imageUrl);
     m_alternateCoverDrop->setImagePath(work.image2Url);
-    if (alternateCoverChanged && !oldAlternateCover.isEmpty())
-        cleanUpReplacedAlternateCover(oldAlternateCover);
-    if (m_fanartDirty)
-    {
-        QList<FanartEntry> savedFanart;
-        if (FanartStripWidget::parseJson(work.fanartJson, &savedFanart))
-            m_fanart->setEntries(savedFanart);
-        m_fanartDirty = false;
-        QList<FanartEntry> oldEntries;
-        if (FanartStripWidget::parseJson(oldFanartJson, &oldEntries))
-        {
-            QSet<QString> retained;
-            for (const FanartEntry &entry : std::as_const(finalizedFanart))
-                retained.insert(entry.file);
-            QStringList removed;
-            for (const FanartEntry &entry : std::as_const(oldEntries))
-            {
-                if (!entry.file.isEmpty() && !retained.contains(entry.file))
-                    removed.append(entry.file);
-            }
-            if (!removed.isEmpty())
-            {
-                QString cleanupError;
-                const auto files = withShortDatabase(
-                    m_database.databaseName(), true, &cleanupError,
-                    [&removed, &cleanupError](QSqlDatabase connection) {
-                        return WorkRepository(connection).unreferencedFanartFiles(removed, &cleanupError);
-                    });
-                for (const QString &file : files)
-                {
-                    const QString path = QDir(m_fanartDirectory).filePath(file);
-                    if (QFileInfo::exists(path) && !QFile::remove(path))
-                        cleanupError = QCoreApplication::translate("Darkeye", "无法删除剧照：%1").arg(path);
-                }
-                if (!cleanupError.isEmpty())
-                    Toast::showWarning(window(), cleanupError, &m_themes);
-            }
-        }
-    }
-    else if (work.fanartJson != oldFanartJson)
-    {
+    if (m_fanartDirty || work.fanartJson != request.work.fanartJson) {
         QList<FanartEntry> latest;
-        if (FanartStripWidget::parseJson(work.fanartJson, &latest))
-        {
-            FanartStripWidget::sortNumberedEntries(work.serialNumber, latest);
+        if (fanart::parseJson(work.fanartJson, &latest)) {
+            fanart::sortNumberedEntries(work.serialNumber, latest);
             m_fanart->setEntries(latest);
         }
+        m_fanartDirty = false;
     }
     m_loadedActressIds = m_actresses->selectedIds();
     m_loadedActorIds = m_actors->selectedIds();
     m_loadedTagIds = m_tags->selectedIds();
     if (!m_pendingCrawledCoverSources.isEmpty()) {
-        m_coverSourceUrls = std::move(coverSourcesWithPending);
+        m_coverSourceUrls = result.coverSources;
         m_pendingCrawledCoverSources.clear();
         m_pendingPriorityCoverSource.clear();
         refreshCoverSourceRows();
@@ -2273,11 +2065,11 @@ void AddWorkTabPage3::save()
     m_loadedCoverSourceUrls = m_coverSourceUrls;
     updateEditorActions();
     refreshCompletions();
-    if (created || coverWritten)
+    if (created || request.originalCover)
         prepareSpineThumbnail(utils::preferredCoverPath(m_coverDirectory, work.imageUrl, {}));
-    if (created || alternateCoverChanged)
+    if (created || request.alternateCover)
         prepareSpineThumbnail(utils::preferredCoverPath(m_coverDirectory, work.image2Url, {}));
-    emit workSaved(workId, created);
+    emit workSaved(work.id, created);
     Toast::showSuccess(window(),
                        created ? QCoreApplication::translate("Darkeye", "作品添加成功") : QCoreApplication::translate("Darkeye", "作品信息已保存"),
                        &m_themes);

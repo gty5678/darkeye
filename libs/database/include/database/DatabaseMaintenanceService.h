@@ -37,6 +37,9 @@ public:
         const QString &fanartDirectory, const QString &actressImagesDirectory,
         const QString &actorImagesDirectory);
     static DatabaseMaintenanceResult compressPublicSnapshot(const QString &snapshotDirectory);
+    static DatabaseMaintenanceResult inspectLibraryImages(
+        QSqlDatabase database, const QString &coverDirectory, const QString &fanartDirectory,
+        const QString &actressDirectory, const QString &actorDirectory);
     static DatabaseMaintenanceResult checkImageConsistency(
         QSqlDatabase database, const QString &directory, const QString &table,
         const QString &column);

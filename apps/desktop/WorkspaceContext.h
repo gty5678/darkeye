@@ -5,14 +5,11 @@
 #include <QHash>
 #include <QObject>
 #include <QPointer>
-#include <QSqlDatabase>
 
 namespace darkeye
 {
 namespace myads { class WorkspaceWidget; }
-class ActressWorkTimeline;
 class DataChangeNotifier;
-class ForceDirectPage;
 class PageRegistry;
 
 // Only follow sources that can drive the panel. Independent detail tabs
@@ -22,8 +19,9 @@ class WorkspaceContext final : public QObject
     Q_OBJECT
 public:
     WorkspaceContext(myads::WorkspaceWidget *workspace, PageRegistry *registry,
-                     DataChangeNotifier &changes, QSqlDatabase publicDb, QObject *parent);
+                     DataChangeNotifier &changes, QObject *parent);
     void detach(QWidget *page);
+    void registerConsumer(QWidget *page, const SelectionConsumer &consumer);
     void registerSource(QWidget *page, const SelectionProvider &provider);
     void selectionChanged(QWidget *source, SelectionChannel channel = SelectionChannel::Both);
 
@@ -32,20 +30,22 @@ signals:
 
 private:
     QHash<QWidget *, SelectionProvider> m_sources;
-    bool m_graphUsesActors = false;
-    bool m_timelineUsesPerson = false;
+    struct ChannelState {
+        QPointer<QWidget> source;
+        WorkspaceSelection::Kind kind = WorkspaceSelection::Kind::Work;
+        quint64 revision = 0;
+    };
+    ChannelState m_graph;
+    ChannelState m_timeline;
+    QHash<QWidget *, SelectionConsumer> m_consumers;
     void updateLocalGraphFocus();
-    void updateLocalGraph();
     void updateTimelineFocus();
-    void updateTimeline();
+    bool hasConsumer(SelectionChannel channel) const;
+    void dispatch(SelectionChannel channel, const DataChangeSet *batch = nullptr,
+                  QWidget *only = nullptr);
 
     myads::WorkspaceWidget *m_workspace;
-    QSqlDatabase m_publicDatabase;
-    QPointer<ForceDirectPage> m_localGraphPage;
-    QPointer<QWidget> m_localGraphSource;
     bool m_openingWorkFromGraph = false;
-    QPointer<ActressWorkTimeline> m_timelinePage;
-    QPointer<QWidget> m_timelineSource;
 };
 
 } // namespace darkeye

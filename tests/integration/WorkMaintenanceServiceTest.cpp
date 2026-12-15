@@ -1,6 +1,6 @@
 #include "QtTestEntry.h"
 
-#include "services/WorkMaintenanceService.h"
+#include "services/collection/WorkMaintenanceService.h"
 
 #include "database/SchemaManager.h"
 #include "database/SqliteConnection.h"

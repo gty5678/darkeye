@@ -5,7 +5,7 @@
 #include "database/SqliteConnection.h"
 #include "database/repositories/ReferenceRepository.h"
 #include "database/repositories/WorkRepository.h"
-#include "services/CrawlerPersistenceService.h"
+#include "services/capture/CrawlerPersistenceService.h"
 #include "settings/Settings.h"
 #include "ui/components/CrawlerFieldSelector.h"
 #include "ui/pages/InboxPage.h"

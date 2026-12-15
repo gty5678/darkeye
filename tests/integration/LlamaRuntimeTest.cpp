@@ -1,5 +1,5 @@
 #include "darkeye_ui/theme/ThemeService.h"
-#include "services/LlamaRuntime.h"
+#include "services/external/LlamaRuntime.h"
 #include "ui/pages/SettingsPage.h"
 
 #include <QApplication>

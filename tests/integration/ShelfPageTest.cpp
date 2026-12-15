@@ -1,5 +1,5 @@
 #include "QtTestEntry.h"
-#include "services/SpineThumbnail.h"
+#include "services/media/SpineThumbnail.h"
 
 #include "darkeye_ui/theme/ThemeService.h"
 #include "database/SchemaManager.h"

@@ -4,7 +4,7 @@
 #include "darkeye_ui/components/StateToggleButton.h"
 #include "darkeye_ui/components/TokenControls.h"
 #include "darkeye_ui/theme/ThemeService.h"
-#include "services/GraphManager.h"
+#include "services/graph/GraphManager.h"
 #include "database/SchemaManager.h"
 #include "graph_view/ForceViewRhiWidget.h"
 #include "graph_view/GraphViewWidget.h"

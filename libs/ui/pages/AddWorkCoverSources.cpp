@@ -3,7 +3,7 @@
 #include "darkeye_ui/components/DesignButton.h"
 #include "darkeye_ui/components/DesignInput.h"
 #include "darkeye_ui/components/ToastNotification.h"
-#include "services/ImageFetchService.h"
+#include "services/media/ImageFetchService.h"
 #include "ui/pages/PageScrollArea.h"
 
 #include <QCoreApplication>

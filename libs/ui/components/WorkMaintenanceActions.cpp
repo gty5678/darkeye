@@ -2,8 +2,8 @@
 
 #include "darkeye_ui/theme/ThemeService.h"
 #include "database/repositories/PersonRepository.h"
-#include "services/TopActressSyncService.h"
-#include "services/ActressSyncService.h"
+#include "services/capture/TopActressSyncService.h"
+#include "services/capture/ActressSyncService.h"
 #include "settings/Settings.h"
 #include "darkeye_ui/components/ToastNotification.h"
 

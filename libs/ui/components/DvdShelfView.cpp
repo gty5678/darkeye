@@ -46,7 +46,7 @@
 #include <QStyle>
 #include <QPainter>
 #include <QPainterPath>
-#include "services/SpineThumbnail.h"
+#include "services/media/SpineThumbnail.h"
 #include <QElapsedTimer>
 #include <QCache>
 #include <QThreadPool>

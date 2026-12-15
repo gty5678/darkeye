@@ -31,7 +31,8 @@ bool SqliteConnection::open(const QString &databasePath, bool readOnly,
     }
 
     m_database = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), m_connectionName);
-    m_databasePath = QFileInfo(databasePath).absoluteFilePath();
+    m_databasePath = databasePath == QStringLiteral(":memory:")
+        ? databasePath : QFileInfo(databasePath).absoluteFilePath();
     m_database.setDatabaseName(m_databasePath);
     m_database.setConnectOptions(readOnly
                                      ? QStringLiteral("QSQLITE_OPEN_READONLY;QSQLITE_BUSY_TIMEOUT=5000")

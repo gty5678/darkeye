@@ -3,7 +3,7 @@
 #include "darkeye_ui/base/LazyWidget.h"
 #include "darkeye_ui/theme/ThemeService.h"
 #include "database/repositories/PersonRepository.h"
-#include "services/PersonQueryService.h"
+#include "services/collection/PersonQueryService.h"
 
 #include <QSqlDatabase>
 

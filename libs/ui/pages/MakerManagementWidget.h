@@ -3,7 +3,7 @@
 #include "darkeye_ui/base/LazyWidget.h"
 
 #include "database/repositories/ReferenceRepository.h"
-#include "services/ReferenceJsonService.h"
+#include "services/collection/ReferenceJsonService.h"
 
 #include <QWidget>
 #include <QSet>

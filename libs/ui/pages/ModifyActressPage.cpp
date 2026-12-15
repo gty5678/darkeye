@@ -3,8 +3,8 @@
 #include "darkeye_ui/components/DesignButton.h"
 #include "darkeye_ui/components/IconButton.h"
 #include "darkeye_ui/components/ToastNotification.h"
-#include "services/ActressSyncService.h"
-#include "services/ImageFetchService.h"
+#include "services/capture/ActressSyncService.h"
+#include "services/media/ImageFetchService.h"
 #include "settings/Settings.h"
 
 #include <QCoreApplication>

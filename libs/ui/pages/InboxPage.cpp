@@ -3,7 +3,7 @@
 #include "ui/pages/PageScrollArea.h"
 
 #include "crawler/CrawlerScheduler.h"
-#include "services/CrawlerPersistenceService.h"
+#include "services/capture/CrawlerPersistenceService.h"
 #include "darkeye_ui/components/DesignButton.h"
 #include "darkeye_ui/components/DesignLabel.h"
 #include "darkeye_ui/components/TokenViews.h"

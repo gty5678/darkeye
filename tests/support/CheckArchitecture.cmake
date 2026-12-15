@@ -71,7 +71,6 @@ endforeach()
 
 file(STRINGS "${ROOT}/apps/desktop/WorkspaceContext.cpp" source_dispatch
     REGEX "qobject_cast|workspaceRoute|currentContentId[(][)].*(==|startsWith)|#include .*ui/pages/")
-list(FILTER source_dispatch EXCLUDE REGEX "^#include .ui/pages/ForceDirectPage[.]h.")
 if(source_dispatch)
     message(FATAL_ERROR "Register selection adapters at the page boundary: ${source_dispatch}")
 endif()

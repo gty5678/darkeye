@@ -3,10 +3,10 @@ file(GLOB_RECURSE DARKEYE_SERVICE_SOURCES CONFIGURE_DEPENDS "src/*.cpp")
 
 set(DARKEYE_SERVICE_QOBJECT_HEADERS
     include/crawler/CollectorNavigationClient.h
-    include/services/ActressSyncService.h
-    include/services/BatchTranslationService.h
-    include/services/LlamaRuntime.h
-    include/services/UpdateService.h
+    include/services/capture/ActressSyncService.h
+    include/services/external/BatchTranslationService.h
+    include/services/external/LlamaRuntime.h
+    include/services/external/UpdateService.h
 )
 set_source_files_properties(${DARKEYE_SERVICE_QOBJECT_HEADERS} PROPERTIES SKIP_AUTOMOC ON)
 qt_wrap_cpp(DARKEYE_SERVICE_MOC_SOURCES ${DARKEYE_SERVICE_QOBJECT_HEADERS})

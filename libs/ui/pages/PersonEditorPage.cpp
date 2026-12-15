@@ -6,7 +6,7 @@
 #include "ui/pages/PersonEditorPage.h"
 #include "ui/pages/PageScrollArea.h"
 #include "settings/Settings.h"
-#include "services/LlmTranslationService.h"
+#include "services/external/LlmTranslationService.h"
 
 #include "darkeye_ui/theme/ThemeService.h"
 #include "darkeye_ui/components/DesignButton.h"

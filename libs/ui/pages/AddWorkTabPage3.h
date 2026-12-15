@@ -142,7 +142,6 @@ private:
     void upscaleCover();
     void updateAlternateCoverActions();
     void showCoverTab(const QString &slot);
-    void cleanUpReplacedAlternateCover(const QString &storedPath);
     void alternateCoverSaved(qint64 workId, const QString &path);
     [[nodiscard]] myads::ContentConfig contentConfig(const QString &slot) const;
     [[nodiscard]] std::optional<myads::ContentConfig>

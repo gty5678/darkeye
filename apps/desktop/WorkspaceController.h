@@ -16,7 +16,6 @@ class QWidget;
 
 namespace darkeye
 {
-namespace graph { class GraphManager; }
 namespace myads { struct ContentConfig; class PaneWidget; class WorkspaceWidget; }
 class WorkspaceContext;
 class DataChangeNotifier;
@@ -34,7 +33,7 @@ class WorkspaceController final : public QObject
 public:
     WorkspaceController(QWidget *host, ThemeService &theme, const settings::Paths &paths, QSqlDatabase publicDb,
                         myads::WorkspaceWidget *workspace, PageRegistry *registry, WorkFilter *filter,
-                        WorkspaceSearch *search, QActionGroup *actions, graph::GraphManager *graphManager,
+                        WorkspaceSearch *search, QActionGroup *actions,
                         DataChangeNotifier &changes);
     void start();
     bool requestClose();

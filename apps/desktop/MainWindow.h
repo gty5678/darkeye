@@ -6,7 +6,6 @@
 #include "darkeye_ui/theme/ThemeService.h"
 #include "domain/Person.h"
 #include "settings/Settings.h"
-#include "services/GraphManager.h"
 
 #include <QElapsedTimer>
 #include <QFlags>
@@ -51,6 +50,7 @@ public:
                         settings::Paths paths = {},
                         QWidget *parent = nullptr, DesktopRuntime *runtime = nullptr);
 
+    ~MainWindow() override;
     void showInitial();
     /// Connects the HTTP bridge after both the window and local API are constructed.
     void setLocalApiServer(LocalApiServer &api);
@@ -98,7 +98,6 @@ private:
     BatchCoverUpscale *m_batchCoverUpscale = nullptr;
     QSqlDatabase m_publicDatabase;
     QSqlDatabase m_privateDatabase;
-    std::unique_ptr<graph::GraphManager> m_graphManager;
     DesktopRuntime *m_runtime;
     CaptureCoordinator &m_capture;
     DataChangeNotifier &m_changes;

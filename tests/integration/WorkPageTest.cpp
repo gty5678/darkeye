@@ -16,7 +16,7 @@
 #include "database/SchemaManager.h"
 #include "database/SqliteConnection.h"
 #include "database/repositories/WorkRepository.h"
-#include "services/WorkQueryService.h"
+#include "services/collection/WorkQueryService.h"
 #include "crawler/CrawlerScheduler.h"
 #include "ui/components/FanartStripWidget.h"
 #include "ui/components/AsyncImageLabel.h"

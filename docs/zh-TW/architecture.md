@@ -63,7 +63,10 @@ apps/desktop · Darkeye
 | 出生地分布、離線說明 | 女演員出生地地圖與隨附文件 |
 | 設定 | 主題、影片、快捷鍵、採集、NFO、翻譯、資料庫與備份。 |
 
-`PageRegistry` 註冊標題和頁面工廠，按需建立頁面。實體重新導向由人物和參照儲存庫驗證。
+`PageRegistry` 透過 `PageDescriptor` 登記標題、工廠、命令入口及還原限制。實體重新導向由人物和參照儲存庫驗證。
+
+`DesktopRuntime` 持有共用的 `GraphManager`，接收資料庫提交通知。頁面各自管理圖工作階段，圖資料按需載入。`darkeye_services` 依職責分為 `collection`、`capture`、`media`、`graph`、`external`，保留 `crawler`。
+
 `DataChangeNotifier` 合併已儲存的變更。已初始化的頁面按需更新，關係圖保留依作品 ID 增量更新的能力。
 
 ## 資料、採集與本地 API { #api }
@@ -115,6 +118,12 @@ SQLite 在同一物理資料庫上仍只允許一個寫者。若執行指標確�
 
 `ReferenceBatchService` 在同一筆交易中儲存分類和片商前綴的批次編輯，提交成功後才通知其他頁面。`DataQualityRepository` 負責資料品質查詢。
 
+### 作品編輯與圖片復原
+
+作品編輯頁透過 `saveWorkEdit` 儲存封面、劇照、關聯和封面來源。服務先寫入新檔案，再透過作品儲存庫提交資料。舊檔案清理失敗時，已提交的資料仍然有效。
+
+公共快照還原和自製封面儲存會在公共資料庫旁的 `.darkeye-op-*` 目錄記錄作業。設定中的圖片一致性檢查以唯讀方式列出缺少的圖片、未找到參照的檔案及待核對的作業。關係圖背景執行緒透過 `SqliteConnection` 開啟唯讀連線。
+
 ## 關係圖 { #_6 }
 
 關係圖由兩層組成：
@@ -129,7 +138,7 @@ SQLite 在同一物理資料庫上仍只允許一個寫者。若執行指標確�
 
 `MainWindow` 使用 MyADS `WorkspaceWidget`。
 
-`WorkspaceContext` 追蹤關係圖與時間軸各自的選取來源。DVD 焦點只改變跟隨切換的人物詳情，獨立詳情頁保留自己的選取。
+`PageRegistry` 註冊 `SelectionProvider` 和 `SelectionConsumer`，關閉分頁時立即取消訂閱，移動分頁時保留。 `WorkspaceContext` 追蹤關係圖與時間軸各自的選取來源。DVD 焦點只改變跟隨切換的人物詳情，獨立詳情頁保留自己的選取。
 
 `WorkspaceController` 依內容 ID 快取 `QPointer`，管理導覽歷程、預設與具名工作區和延遲儲存。已有分頁直接啟用，新分頁在使用中的窗格開啟，側欄啟用時則改用根窗格。
 路由形式示例：

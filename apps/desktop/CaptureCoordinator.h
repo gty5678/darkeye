@@ -1,10 +1,11 @@
 #pragma once
 
 #include "DataChangeNotifier.h"
+#include "services/graph/GraphManager.h"
 #include "crawler/CrawlerScheduler.h"
 #include "crawler/CollectorNavigationClient.h"
-#include "services/ActressSyncService.h"
-#include "services/CrawlerPersistenceService.h"
+#include "services/capture/ActressSyncService.h"
+#include "services/capture/CrawlerPersistenceService.h"
 #include "settings/Paths.h"
 
 namespace darkeye
@@ -16,7 +17,7 @@ class CaptureCoordinator final : public QObject
     Q_OBJECT
 public:
     CaptureCoordinator(QSqlDatabase publicDb, QSqlDatabase privateDb, const settings::Paths &paths,
-                       DataChangeNotifier &changes, QObject *parent = nullptr);
+                       QObject *parent = nullptr);
     void attach(LocalApiServer &api);
     void stop();
     void enqueueActressSyncs(const QList<qint64> &ids);
@@ -48,9 +49,17 @@ class DesktopRuntime final : public QObject
 public:
     DesktopRuntime(QSqlDatabase publicDb, QSqlDatabase privateDb, const settings::Paths &paths,
                    QObject *parent = nullptr)
-        : QObject(parent), changes(this), capture(publicDb, privateDb, paths, changes, this) {}
+        : QObject(parent), changes(this), graph(publicDb, privateDb, this),
+          capture(publicDb, privateDb, paths, this)
+    {
+        changes.observe(publicDb, privateDb);
+        changes.connectGraph(&graph);
+    }
+
+    ~DesktopRuntime() override { capture.stop(); }
 
     DataChangeNotifier changes;
+    graph::GraphManager graph;
     CaptureCoordinator capture;
 };
 } // namespace darkeye

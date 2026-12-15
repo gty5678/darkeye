@@ -1,17 +1,16 @@
 #include "WorkspaceContext.h"
 #include "DataChangeNotifier.h"
 #include "PageRegistry.h"
-#include "ui/components/ActressWorkTimeline.h"
 #include "ui/layouts/myads/WorkspaceWidget.h"
-#include "ui/pages/ForceDirectPage.h"
 
 #include <QScopedValueRollback>
+#include <optional>
 
 namespace darkeye
 {
 WorkspaceContext::WorkspaceContext(myads::WorkspaceWidget *workspace, PageRegistry *registry,
-                                   DataChangeNotifier &changes, QSqlDatabase publicDb, QObject *parent)
-    : QObject(parent), m_workspace(workspace), m_publicDatabase(publicDb)
+                                   DataChangeNotifier &changes, QObject *parent)
+    : QObject(parent), m_workspace(workspace)
 {
     connect(m_workspace, &myads::WorkspaceWidget::activePaneChanged,
             this, &WorkspaceContext::updateLocalGraphFocus);
@@ -26,32 +25,67 @@ WorkspaceContext::WorkspaceContext(myads::WorkspaceWidget *workspace, PageRegist
     connect(m_workspace, &myads::WorkspaceWidget::layoutChanged,
             this, &WorkspaceContext::updateTimelineFocus);
     connect(&changes, &DataChangeNotifier::pagesUpdated, this, [this](const DataChangeSet &batch) {
-        if (batch.workData() && m_timelineUsesPerson) updateTimeline();
-        if ((batch.has(WorksChanged) || batch.has(ActorsChanged)) && m_graphUsesActors) updateLocalGraph();
+        dispatch(SelectionChannel::Graph, &batch);
+        dispatch(SelectionChannel::Timeline, &batch);
     });
     connect(registry, &PageRegistry::sourceCreated, this, &WorkspaceContext::registerSource);
     connect(registry, &PageRegistry::selectionChanged, this, &WorkspaceContext::selectionChanged);
-    connect(registry, &PageRegistry::actressWorkTimelineCreated, this, [this](ActressWorkTimeline *timeline) {
-        m_timelinePage = timeline;
-        connect(timeline, &ActressWorkTimeline::initialized, this, &WorkspaceContext::updateTimeline);
+    connect(registry, &PageRegistry::consumerCreated, this, &WorkspaceContext::registerConsumer);
+    connect(registry, &PageRegistry::consumerReady, this, [this](QWidget *page) {
+        if (m_consumers.contains(page)) dispatch(m_consumers.value(page).channel, nullptr, page);
     });
-    connect(registry, &PageRegistry::forceDirectPageCreated, this, [this](ForceDirectPage *graph) {
-        m_localGraphPage = graph;
-        updateLocalGraph();
-        const auto openDvd = [this, source = QPointer(graph)](qint64 workId, bool expand) {
-            if (!source || source != m_localGraphPage || workId <= 0) return;
-            {
-                // Activation and filter resets may both change the selection during navigation.
-                const QScopedValueRollback openingWork(m_openingWorkFromGraph, true);
-                emit openDvdRequested(workId, expand);
-            }
-            updateLocalGraph();
-        };
-        connect(graph, &ForceDirectPage::workRequested, this,
-                [openDvd](qint64 workId) { openDvd(workId, true); }, Qt::QueuedConnection);
-        connect(graph, &ForceDirectPage::dvdBrowseRequested, this,
-                [openDvd](qint64 workId) { openDvd(workId, false); }, Qt::QueuedConnection);
+    connect(registry, &PageRegistry::graphNavigationRequested, this,
+            [this](QWidget *page, qint64 workId, bool expand) {
+        if (!m_consumers.contains(page) || workId <= 0 || m_openingWorkFromGraph) return;
+        {
+            const QScopedValueRollback openingWork(m_openingWorkFromGraph, true);
+            emit openDvdRequested(workId, expand);
+        }
+        dispatch(SelectionChannel::Graph);
     });
+}
+
+void WorkspaceContext::registerConsumer(QWidget *page, const SelectionConsumer &consumer)
+{
+    if (!page || !consumer.apply || consumer.channel == SelectionChannel::Both) return;
+    m_consumers.insert(page, consumer);
+    connect(page, &QObject::destroyed, this, [this, page] { m_consumers.remove(page); });
+    dispatch(consumer.channel, nullptr, page);
+}
+
+bool WorkspaceContext::hasConsumer(SelectionChannel channel) const
+{
+    for (const auto &consumer : m_consumers)
+        if (consumer.channel == channel) return true;
+    return false;
+}
+
+void WorkspaceContext::dispatch(SelectionChannel channel, const DataChangeSet *batch, QWidget *only)
+{
+    const bool graph = channel == SelectionChannel::Graph;
+    if (graph && m_openingWorkFromGraph) return;
+    auto &state = graph ? m_graph : m_timeline;
+    const auto revision = only ? state.revision : ++state.revision;
+    const auto previousKind = state.kind;
+    const auto source = state.source;
+    const auto provider = m_sources.value(source);
+    const auto &read = graph ? provider.graph : provider.timeline;
+    // Snapshot keys only. Reading a selection or applying it can close another
+    // tab or synchronously trigger a newer selection.
+    std::optional<WorkspaceSelection> selection;
+    for (auto *page : m_consumers.keys()) {
+        if (only && page != only) continue;
+        const auto consumer = m_consumers.value(page);
+        if (!consumer.apply || consumer.channel != channel || (consumer.ready && !consumer.ready())) continue;
+        if (batch && (!consumer.refresh || !consumer.refresh(*batch, previousKind))) continue;
+        if (!selection) {
+            selection = read ? read() : WorkspaceSelection{};
+            if (revision != state.revision || (read && !source) || source != state.source) return;
+            state.kind = selection->kind;
+        }
+        if (m_consumers.contains(page)) consumer.apply(*selection);
+        if (revision != state.revision) return;
+    }
 }
 
 void WorkspaceContext::registerSource(QWidget *page, const SelectionProvider &provider)
@@ -60,8 +94,8 @@ void WorkspaceContext::registerSource(QWidget *page, const SelectionProvider &pr
     connect(page, &QObject::destroyed, this, [this, page] {
         // QPointer is already null during destroyed(). Closed tabs were detached earlier.
         if (!m_sources.remove(page)) return;
-        if (!m_localGraphSource) updateLocalGraph();
-        if (!m_timelineSource) updateTimeline();
+        if (!m_graph.source) dispatch(SelectionChannel::Graph);
+        if (!m_timeline.source) dispatch(SelectionChannel::Timeline);
     });
 }
 
@@ -69,23 +103,22 @@ void WorkspaceContext::detach(QWidget *page)
 {
     if (!page) return;
     m_sources.remove(page);
-    if (m_localGraphPage == page) m_localGraphPage.clear();
-    if (m_timelinePage == page) m_timelinePage.clear();
-    if (m_localGraphSource == page) {
-        m_localGraphSource.clear();
-        updateLocalGraph();
+    m_consumers.remove(page);
+    if (m_graph.source == page) {
+        m_graph.source.clear();
+        dispatch(SelectionChannel::Graph);
     }
-    if (m_timelineSource == page) {
-        m_timelineSource.clear();
-        updateTimeline();
+    if (m_timeline.source == page) {
+        m_timeline.source.clear();
+        dispatch(SelectionChannel::Timeline);
     }
 }
 
 void WorkspaceContext::selectionChanged(QWidget *source, SelectionChannel channel)
 {
     if (!source || !m_sources.contains(source)) return;
-    if (channel != SelectionChannel::Timeline && m_localGraphSource == source) updateLocalGraph();
-    if (channel != SelectionChannel::Graph && m_timelineSource == source) updateTimeline();
+    if (channel != SelectionChannel::Timeline && m_graph.source == source) dispatch(SelectionChannel::Graph);
+    if (channel != SelectionChannel::Graph && m_timeline.source == source) dispatch(SelectionChannel::Timeline);
 }
 
 void WorkspaceContext::updateLocalGraphFocus()
@@ -94,31 +127,22 @@ void WorkspaceContext::updateLocalGraphFocus()
     if (!pane) return;
     auto *page = pane->contentWidget(pane->currentContentId());
     if (m_sources.value(page).graph) {
-        m_localGraphSource = page;
-        updateLocalGraph();
-    } else if (page && page == m_localGraphPage && !m_localGraphSource) {
+        if (page == m_graph.source) return;
+        m_graph.source = page;
+        dispatch(SelectionChannel::Graph);
+    } else if (!m_graph.source && m_consumers.contains(page)
+               && m_consumers.value(page).channel == SelectionChannel::Graph) {
         // Restore a hidden primary source sharing the graph pane.
         for (const auto &id : pane->contentIds()) {
             auto *candidate = pane->contentWidget(id);
             const auto prepare = m_sources.value(candidate).prepareOnRestore;
             if (!prepare) continue;
-            m_localGraphSource = candidate;
+            m_graph.source = candidate;
             prepare();
-            updateLocalGraph();
+            dispatch(SelectionChannel::Graph);
             break;
         }
     }
-}
-
-void WorkspaceContext::updateLocalGraph()
-{
-    if (!m_localGraphPage || m_openingWorkFromGraph) return;
-    const auto source = m_localGraphSource;
-    const auto read = m_sources.value(source).graph;
-    const auto selection = read ? read() : WorkspaceSelection{};
-    if (!m_localGraphPage || (read && !source) || source != m_localGraphSource) return;
-    m_graphUsesActors = selection.kind == WorkspaceSelection::Kind::Actor;
-    applyGraphSelection(*m_localGraphPage, selection, m_publicDatabase);
 }
 
 void WorkspaceContext::updateTimelineFocus()
@@ -129,25 +153,15 @@ void WorkspaceContext::updateTimelineFocus()
         return m_sources.value(page).timeline ? page : nullptr;
     };
     auto *source = sourceInPane(m_workspace->activePane());
-    if (!source && !m_timelineSource && m_timelinePage) {
+    if (!source && !m_timeline.source && hasConsumer(SelectionChannel::Timeline)) {
         for (const auto *pane : m_workspace->panes()) {
             source = sourceInPane(pane);
             if (source) break;
         }
     }
-    if (!source || source == m_timelineSource) return;
-    m_timelineSource = source;
-    updateTimeline();
+    if (!source || source == m_timeline.source) return;
+    m_timeline.source = source;
+    dispatch(SelectionChannel::Timeline);
 }
 
-void WorkspaceContext::updateTimeline()
-{
-    if (!m_timelinePage || !m_timelinePage->isInitialized()) return;
-    const auto source = m_timelineSource;
-    const auto read = m_sources.value(source).timeline;
-    const auto selection = read ? read() : WorkspaceSelection{};
-    if (!m_timelinePage || (read && !source) || source != m_timelineSource) return;
-    m_timelineUsesPerson = selection.kind == WorkspaceSelection::Kind::Actress;
-    applyTimelineSelection(*m_timelinePage, selection, m_publicDatabase);
-}
 } // namespace darkeye

@@ -1,6 +1,7 @@
 #include "database/Transaction.h"
 #include "database/DatabaseMaintenanceService.h"
 #include "database/SqlScriptRunner.h"
+#include "database/ResourceJournal.h"
 
 #include <QCoreApplication>
 #include <QDateTime>
@@ -470,8 +471,8 @@ DatabaseMaintenanceResult DatabaseMaintenanceService::restorePublicSnapshot(
         {QStringLiteral("actressimages"), actressImagesDirectory}, {QStringLiteral("actorimages"), actorImagesDirectory},
     };
     // Stage every replacement first. Keep unrelated local images untouched.
-    QTemporaryDir staging;
-    if (!staging.isValid()) return failure(staging.errorString());
+    ResourceJournal staging(database);
+    if (!staging.isValid()) return failure(QStringLiteral("无法创建快照恢复记录"));
     struct Replacement {
         QString staged;
         QString target;
@@ -492,7 +493,7 @@ DatabaseMaintenanceResult DatabaseMaintenanceService::restorePublicSnapshot(
             const auto relative = source.relativeFilePath(path);
             const auto target = QDir(destination).absoluteFilePath(relative);
             const QFileInfo info(target);
-            if (destination.isEmpty() || it.fileInfo().isSymLink() || info.isSymLink()
+            if (!isManagedImagePath(destination, target) || destination.isEmpty() || it.fileInfo().isSymLink() || info.isSymLink()
                 || (info.exists() && !info.isFile()) || !QDir().mkpath(info.absolutePath()))
                 return failure(QStringLiteral("无法恢复图片：%1").arg(target));
             const auto root = QFileInfo(destination).canonicalFilePath();
@@ -502,6 +503,8 @@ DatabaseMaintenanceResult DatabaseMaintenanceService::restorePublicSnapshot(
             const auto staged = staging.filePath(QString::number(files.size()));
             if (!QFile::copy(path, staged))
                 return failure(QStringLiteral("无法暂存图片：%1").arg(path));
+            QString error;
+            if (!staging.add(name, relative, target, staged, &error)) return failure(error);
             files.append(Replacement{staged, target, staged + ".old"});
             ++count;
             size += QFileInfo(staged).size();
@@ -517,6 +520,8 @@ DatabaseMaintenanceResult DatabaseMaintenanceService::restorePublicSnapshot(
         }
     }
 
+    QString journalError;
+    if (!staging.prepare(&journalError)) return failure(journalError);
     const auto rollback = [&](QString message) {
         bool ok = true;
         for (auto it = files.rbegin(); it != files.rend(); ++it) {
@@ -524,8 +529,8 @@ DatabaseMaintenanceResult DatabaseMaintenanceService::restorePublicSnapshot(
             if (it->saved && !QFile::rename(it->original, it->target)) ok = false;
         }
         if (!ok) {
-            staging.setAutoRemove(false);
-            message += QStringLiteral("；图片回滚不完整，请保留临时目录：%1").arg(staging.path());
+            staging.preserve();
+            message += QStringLiteral("；图片回滚不完整，请保留临时目录：%1").arg(staging.filePath("operation.json"));
         }
         return failure(message);
     };
@@ -542,6 +547,66 @@ DatabaseMaintenanceResult DatabaseMaintenanceService::restorePublicSnapshot(
     const auto restored = restoreBackup(database, backup.absoluteFilePath());
     if (!restored.succeeded) return rollback(restored.message);
     return {.succeeded = true, .message = QStringLiteral("公共库及图片快照恢复完成。")};
+}
+
+DatabaseMaintenanceResult DatabaseMaintenanceService::inspectLibraryImages(
+    QSqlDatabase database, const QString &coverDirectory, const QString &fanartDirectory,
+    const QString &actressDirectory, const QString &actorDirectory)
+{
+    const ResourceDirectories roots{{"workcovers", coverDirectory}, {"fanart", fanartDirectory},
+        {"actressimages", actressDirectory}, {"actorimages", actorDirectory}};
+    QStringList details = ResourceJournal::inspect(database, roots);
+    QSet<QString> referenced, missing;
+    const auto key = [](QString path) {
+        path = QDir::cleanPath(path);
+#ifdef Q_OS_WIN
+        path = path.toCaseFolded();
+#endif
+        return path;
+    };
+    QSqlQuery query(database);
+    if (!query.exec(QStringLiteral(
+        "SELECT 'workcovers', image_url FROM work UNION ALL SELECT 'workcovers', image2_url FROM work "
+        "UNION ALL SELECT 'fanart', local_file FROM work_fanart UNION ALL SELECT 'actressimages', image_urlA "
+        "FROM actress UNION ALL SELECT 'actorimages', image_url FROM actor")))
+        return failure(query.lastError().text());
+    while (query.next()) {
+        const QString group = query.value(0).toString();
+        const QString value = query.value(1).toString().trimmed();
+        const QUrl url(value);
+        if (value.isEmpty() || url.scheme() == "http" || url.scheme() == "https") continue;
+        const QString local = url.isLocalFile() ? url.toLocalFile() : value;
+        if (roots.value(group).isEmpty()) continue;
+        QString path = QDir(roots.value(group)).absoluteFilePath(local);
+        if (group == "fanart" && !QFileInfo::exists(path)) {
+            const auto legacy = QDir(coverDirectory).absoluteFilePath(local);
+            if (QFileInfo(legacy).isFile()) path = legacy;
+        }
+        referenced.insert(key(path));
+        if (!QFileInfo(path).isFile()) missing.insert(key(path));
+    }
+    if (query.lastError().isValid()) return failure(query.lastError().text());
+    for (const auto &path : missing) details.append(QStringLiteral("缺失：%1").arg(path));
+    int extra = 0;
+    for (const auto &root : roots) {
+        if (root.isEmpty() || !isManagedImagePath(root, QDir(root).absoluteFilePath("probe"))) continue;
+        QDirIterator it(root, QDir::Files | QDir::Hidden | QDir::NoSymLinks, QDirIterator::Subdirectories);
+        while (it.hasNext()) {
+            const QFileInfo file(it.next());
+            if (!isManagedImagePath(root, file.absoluteFilePath())) continue;
+            if (file.fileName().startsWith(".import-") || file.suffix() == "old") {
+                details.append(QStringLiteral("暂存或备份：%1").arg(file.absoluteFilePath()));
+            } else if (QStringList{"jpg", "jpeg", "png", "webp"}.contains(file.suffix().toLower())
+                       && !referenced.contains(key(file.absoluteFilePath()))) {
+                ++extra;
+                details.append(QStringLiteral("未找到引用：%1").arg(file.absoluteFilePath()));
+            }
+        }
+    }
+    details.sort();
+    details.prepend(QStringLiteral("缺失 %1 个，未找到引用 %2 个。").arg(missing.size()).arg(extra));
+    return {.succeeded = true, .message = details.join(u'\n'),
+            .missingFiles = int(missing.size()), .extraFiles = extra};
 }
 
 DatabaseMaintenanceResult DatabaseMaintenanceService::checkImageConsistency(

@@ -14,8 +14,8 @@
 #include "graph_view/ForceViewRhiWidget.h"
 #include "dvd_scene/DvdSceneWidget.h"
 #include "dvd_scene/DvdModelAsset.h"
-#include "services/UpdateService.h"
-#include "services/LlamaRuntime.h"
+#include "services/external/UpdateService.h"
+#include "services/external/LlamaRuntime.h"
 
 #include <QColor>
 #include <QCoreApplication>

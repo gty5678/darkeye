@@ -23,10 +23,10 @@
 #include "crawler/ManagedCollector.h"
 #include "cover_maker/UpscaleClient.h"
 #include "cover_maker/UpscaleService.h"
-#include "services/VideoLibraryService.h"
-#include "services/LlmTranslationService.h"
-#include "services/LlamaRuntime.h"
-#include "services/UpdateService.h"
+#include "services/media/VideoLibraryService.h"
+#include "services/external/LlmTranslationService.h"
+#include "services/external/LlamaRuntime.h"
+#include "services/external/UpdateService.h"
 #include "database/DatabaseMaintenanceService.h"
 #include "database/WebDavBackupService.h"
 #include "database/WebDavCredentialStore.h"
@@ -2166,15 +2166,10 @@ void DatabaseSettingsPage::vacuumDatabases()
 
 void DatabaseSettingsPage::checkImages()
 {
-    const QList<DatabaseMaintenanceResult> results = {
-        DatabaseMaintenanceService::checkImageConsistency(m_publicDatabase, m_paths.workCoverDirectory(), QStringLiteral("work"), QStringLiteral("image_url")),
-        DatabaseMaintenanceService::checkImageConsistency(m_publicDatabase, m_paths.actressImageDirectory(), QStringLiteral("actress"), QStringLiteral("image_urlA")),
-        DatabaseMaintenanceService::checkImageConsistency(m_publicDatabase, m_paths.actorImageDirectory(), QStringLiteral("actor"), QStringLiteral("image_url")),
-    };
-    QStringList messages;
-    bool succeeded = true;
-    for (const auto &result : results) { messages.append(result.message); succeeded = succeeded && result.succeeded; }
-    showResult(QCoreApplication::translate("Darkeye", "图片一致性检查"), {.succeeded = succeeded, .message = messages.join(QLatin1Char('\n'))});
+    showResult(QCoreApplication::translate("Darkeye", "图片一致性检查"),
+               DatabaseMaintenanceService::inspectLibraryImages(m_publicDatabase,
+                   m_paths.workCoverDirectory(), m_paths.fanartDirectory(),
+                   m_paths.actressImageDirectory(), m_paths.actorImageDirectory()));
 }
 
 void DatabaseSettingsPage::rebuildPrivateLinks()

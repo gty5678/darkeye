@@ -1,7 +1,13 @@
-#include "services/ReferenceBatchService.h"
-#include "services/GraphManager.h"
-#include "services/WorkCoverStorage.h"
+#include "services/collection/ReferenceBatchService.h"
+#include "services/graph/GraphManager.h"
+#include "services/media/WorkCoverStorage.h"
+#include "services/collection/WorkEditingService.h"
+#include "database/ResourceJournal.h"
 #include <QImage>
+#ifdef Q_OS_WIN
+#include <qt_windows.h>
+#include <QScopeGuard>
+#endif
 #include "CaptureCoordinator.h"
 #include "database/SchemaManager.h"
 #include "database/DatabaseMaintenanceService.h"
@@ -24,6 +30,189 @@ class DesktopRuntimeTest final : public QObject
 {
     Q_OBJECT
 private slots:
+    void editsWorkWithoutWidgets()
+    {
+        QTemporaryDir dir;
+        SqliteConnection db;
+        QString error;
+        WorkEditRequest request;
+        request.databasePath = dir.filePath("public.db");
+        request.coverDirectory = dir.filePath("covers");
+        request.fanartDirectory = dir.filePath("fanart");
+        request.work.serialNumber = "EDIT-1";
+        request.pendingSources = {"https://example.invalid/2", "https://example.invalid/1"};
+        request.prioritySource = request.pendingSources.last();
+        request.originalCover = dir.filePath("input.png");
+        QVERIFY(db.open(request.databasePath, false, &error));
+        QVERIFY(SchemaManager::initializeEmptyDatabase(db, DatabaseKind::Public, &error));
+        QSignalSpy commits(&DatabaseChanges::instance(), &DatabaseChanges::committed);
+        QVERIFY(!saveWorkEdit(request).committed);
+        QCOMPARE(commits.size(), 0);
+        QImage image(12, 12, QImage::Format_RGB32);
+        image.fill(Qt::red);
+        QVERIFY(image.save(*request.originalCover));
+        auto saved = saveWorkEdit(request);
+        QVERIFY2(saved.committed, qPrintable(saved.error));
+        QCOMPARE(saved.coverSources.first(), request.prioritySource);
+        QCOMPARE(commits.size(), 1);
+        request.work = saved.work;
+        request.expectedSerial = saved.work.serialNumber;
+        WorkRepository works(db.database());
+        Work shared;
+        shared.serialNumber = "SHARED";
+        shared.imageUrl = "./" + request.work.imageUrl;
+        QVERIFY(works.insertComplete(shared, {}, {}, {}, &error));
+        commits.clear();
+        image.fill(Qt::blue);
+        QVERIFY(image.save(*request.originalCover));
+        request.work.serialNumber = "EDIT-2";
+        request.tagIds = {-99};
+        const auto before = QDir(request.coverDirectory).entryList(QDir::Files);
+        QVERIFY(!saveWorkEdit(request).committed);
+        QCOMPARE(commits.size(), 0);
+        QCOMPARE(QDir(request.coverDirectory).entryList(QDir::Files), before);
+        request.tagIds.clear();
+        saved = saveWorkEdit(request);
+        QVERIFY2(saved.committed, qPrintable(saved.error));
+        QCOMPARE(commits.size(), 1);
+        QCOMPARE(works.findById(request.work.id)->serialNumber, request.work.serialNumber);
+        QVERIFY(QImage(QDir(request.coverDirectory).filePath(shared.imageUrl)).pixelColor(0, 0).red() > 240);
+        QVERIFY(QImage(QDir(request.coverDirectory).filePath(saved.work.imageUrl)).pixelColor(0, 0).blue() > 240);
+        QVERIFY(!saveAlternateCover(request.databasePath, request.coverDirectory, saved.work,
+                                    "../escaped.png", image, &error));
+        QVERIFY(!QFileInfo::exists(dir.filePath("escaped.png")));
+    }
+
+#ifdef Q_OS_WIN
+    void lockedAlternateCoverReportsCleanupAfterCommit()
+    {
+        QTemporaryDir dir;
+        SqliteConnection db;
+        QString error;
+        WorkEditRequest request;
+        request.databasePath = dir.filePath("public.db");
+        request.coverDirectory = dir.filePath("covers");
+        request.work.serialNumber = "LOCK-1";
+        QVERIFY(db.open(request.databasePath, false, &error));
+        QVERIFY(SchemaManager::initializeEmptyDatabase(db, DatabaseKind::Public, &error));
+        QImage image(8, 8, QImage::Format_RGB32);
+        image.fill(Qt::red);
+        request.alternateCover = dir.filePath("input.png");
+        QVERIFY(image.save(*request.alternateCover));
+        const auto inserted = saveWorkEdit(request);
+        QVERIFY2(inserted.committed, qPrintable(inserted.error));
+        const QString path = QDir(request.coverDirectory).filePath(inserted.work.image2Url);
+        const HANDLE handle = CreateFileW(reinterpret_cast<LPCWSTR>(path.utf16()), GENERIC_READ,
+            FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+        QVERIFY(handle != INVALID_HANDLE_VALUE);
+        const auto close = qScopeGuard([handle] { CloseHandle(handle); });
+        request.work = inserted.work;
+        request.alternateCover = QString();
+        const auto cleared = saveWorkEdit(request);
+        QVERIFY2(cleared.committed, qPrintable(cleared.error));
+        QVERIFY(cleared.warnings.join(' ').contains(path));
+        QVERIFY(QFileInfo::exists(path));
+        QVERIFY(WorkRepository(db.database()).findById(request.work.id)->image2Url.isEmpty());
+    }
+#endif
+
+    void interruptedRestoreIsReadOnlyUntilRepair()
+    {
+        QTemporaryDir dir;
+        SqliteConnection db;
+        QString error;
+        QVERIFY(db.open(dir.filePath("public.db"), false, &error));
+        QVERIFY(SchemaManager::initializeEmptyDatabase(db, DatabaseKind::Public, &error));
+        const ResourceDirectories roots{{"workcovers", dir.filePath("covers")}};
+        QVERIFY(QDir().mkpath(roots.value("workcovers")));
+        Work work;
+        work.serialNumber = "REC-1";
+        work.imageUrl = "cover.jpg";
+        QVERIFY(WorkRepository(db.database()).insertComplete(work, {}, {}, {}, &error));
+        const auto target = QDir(roots.value("workcovers")).filePath(work.imageUrl);
+        QImage image(8, 8, QImage::Format_RGB32);
+        image.fill(Qt::red);
+        QVERIFY(image.save(target));
+        {
+            ResourceJournal journal(db.database());
+            QVERIFY(journal.isValid());
+            image.fill(Qt::blue);
+            QVERIFY(image.save(journal.filePath("0"), "PNG"));
+            QVERIFY(journal.add("workcovers", work.imageUrl, target, journal.filePath("0"), &error));
+            QVERIFY(journal.prepare(&error));
+            QVERIFY(QFile::rename(target, journal.filePath("0.old")));
+            journal.preserve();
+        }
+        const QString orphan = QDir(roots.value("workcovers")).filePath("unlisted.jpg");
+        QVERIFY(image.save(orphan));
+        const auto audit = DatabaseMaintenanceService::inspectLibraryImages(
+            db.database(), roots.value("workcovers"), {}, {}, {});
+        QVERIFY2(audit.succeeded, qPrintable(audit.message));
+        QCOMPARE(audit.extraFiles, 1);
+        QCOMPARE(audit.missingFiles, 1);
+        QVERIFY(audit.message.contains(orphan));
+        QVERIFY(QFileInfo::exists(orphan));
+        const auto report = ResourceJournal::inspect(db.database(), roots);
+        QVERIFY(report.contains(target));
+        QCOMPARE(ResourceJournal::inspect(db.database(), roots), report);
+        QVERIFY(!QFileInfo::exists(target));
+        ResourceJournal::inspect(db.database(), roots, true);
+        QVERIFY(QImage(target).pixelColor(0, 0).red() > 240);
+        // A user-supplied replacement remains intact on subsequent repairs.
+        QVERIFY(image.save(target));
+        ResourceJournal::inspect(db.database(), roots, true);
+        QVERIFY(QImage(target).pixelColor(0, 0).blue() > 240);
+    }
+
+    void graphReadsCommittedSnapshotWhileWriterIsActive()
+    {
+        QTemporaryDir dir;
+        SqliteConnection db;
+        QVERIFY(db.open(dir.filePath("public.db"), false));
+        QVERIFY(SchemaManager::initializeEmptyDatabase(db, DatabaseKind::Public));
+        QVERIFY(WorkRepository(db.database()).insertSerial("VISIBLE"));
+        graph::GraphManager manager(db.database());
+        QSignalSpy loaded(&manager, &graph::GraphManager::graphChanged);
+        Transaction writer(db.database(), Transaction::Mode::Immediate);
+        QVERIFY(writer.isActive());
+        QVERIFY(QSqlQuery(db.database()).exec("INSERT INTO work(serial_number) VALUES('PENDING')"));
+        const auto connections = QSqlDatabase::connectionNames();
+        manager.scheduleInitialize();
+        QVERIFY(loaded.wait(5000));
+        QCOMPARE(manager.store().nodes().size(), 1);
+        QCOMPARE(QSqlDatabase::connectionNames(), connections);
+        QVERIFY(writer.commit());
+        manager.scheduleFullRefresh();
+        QVERIFY(loaded.wait(5000));
+        QCOMPARE(manager.store().nodes().size(), 2);
+        QCOMPARE(QSqlDatabase::connectionNames(), connections);
+    }
+
+    void graphDeliveryStopsWithRuntime()
+    {
+        QTemporaryDir dir;
+        SqliteConnection db;
+        QString error;
+        QVERIFY(db.open(dir.filePath("shutdown.db"), false, &error));
+        QVERIFY(SchemaManager::initializeEmptyDatabase(db, DatabaseKind::Public, &error));
+        settings::Paths paths(dir.path(), dir.filePath("data"));
+        const auto connections = QSqlDatabase::connectionNames();
+        int deliveries = 0;
+        for (bool startWorker : {false, true}) {
+            {
+                DesktopRuntime runtime(db.database(), {}, paths);
+                connect(&runtime.graph, &graph::GraphManager::graphChanged, this, [&] { ++deliveries; });
+                runtime.graph.scheduleInitialize();
+                if (startWorker)
+                    QCoreApplication::sendPostedEvents(&runtime.graph, QEvent::MetaCall);
+            }
+            QVERIFY(QThreadPool::globalInstance()->waitForDone(5000));
+            QCoreApplication::processEvents();
+            QCOMPARE(deliveries, 0);
+            QCOMPARE(QSqlDatabase::connectionNames(), connections);
+        }
+    }
+
     void failedGraphPatchRecoversOnNextCommit()
     {
         QTemporaryDir dir;
@@ -38,10 +227,10 @@ private slots:
         QVERIFY(id);
         first.id = *id;
         QVERIFY(works.insertSerial("REF-102"));
-        graph::GraphManager graph(db.database());
-        DataChangeNotifier changes;
-        changes.observe(db.database(), {});
-        changes.connectGraph(&graph);
+        settings::Paths paths(dir.path(), dir.filePath(QStringLiteral("data")));
+        DesktopRuntime runtime(db.database(), {}, paths);
+        auto &graph = runtime.graph;
+        QVERIFY(!graph.isInitialized());
         QSignalSpy changed(&graph, &graph::GraphManager::graphChanged);
         QSignalSpy failed(&graph, &graph::GraphManager::loadFailed);
         graph.scheduleInitialize();
@@ -106,6 +295,7 @@ private slots:
         QVERIFY(QImage(path).pixelColor(0, 0).blue() > 240);
         QCOMPARE(changed.size(), 0);
         QVERIFY(!graph.isStale());
+        QVERIFY(QThreadPool::globalInstance()->waitForDone(5000));
     }
 
     void nestedRollbackAndFailedCommit()

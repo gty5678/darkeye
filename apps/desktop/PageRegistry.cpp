@@ -1,6 +1,7 @@
 #include "PageRegistry.h"
 #include "DataChangeNotifier.h"
 #include "PageRoutes.h"
+#include "WorkspaceCommands.h"
 #include "darkeye_ui/theme/Spacing.h"
 #include "ui/pages/AvPage.h"
 #include "ui/pages/DataQualityWidget.h"
@@ -33,8 +34,8 @@
 #include "darkeye_ui/components/DesignButton.h"
 #include "darkeye_ui/components/DesignLabel.h"
 #include "darkeye_ui/layouts/FlowLayout.h"
-#include "services/CrawlerPersistenceService.h"
-#include "services/GraphManager.h"
+#include "services/capture/CrawlerPersistenceService.h"
+#include "services/graph/GraphManager.h"
 
 #include <QActionGroup>
 #include <QCoreApplication>
@@ -176,7 +177,7 @@ PageRegistry::PageRegistry(ThemeService &theme, const settings::Paths &paths, QS
         watch(m_changes, page, [](LabelManagementWidget *page, const DataChangeSet &batch) {
             if (batch.has(ReferencesChanged)) page->refreshIfClean();
         });
-        emit labelManagementWidgetCreated(page);
+        connect(page, &LabelManagementWidget::referenceRedirected, this, &PageRegistry::referenceRedirected);
         return page;
     };
     const auto workStateFactory = [this](const QString &routeName, QWidget *parent) -> QWidget * {
@@ -188,12 +189,11 @@ PageRegistry::PageRegistry(ThemeService &theme, const settings::Paths &paths, QS
         watch(m_changes, page, [](WorkBatchStateWidget *page, const DataChangeSet &batch) {
             if (batch.workContent()) page->refresh();
         });
-        emit workBatchStateWidgetCreated(page);
         return page;
     };
-    const auto add = [this](const QString &id, const QString &title, Factory factory) {
-        m_routeTitles.insert(id, title);
-        m_factories.insert(id, std::move(factory));
+    const auto add = [this](const QString &id, const QString &title, Factory factory,
+                            Entry entry = Entry::Page, bool restorable = true) {
+        m_pages.insert(id, PageDescriptor{title, std::move(factory), entry, restorable});
     };
     add(QStringLiteral("home"), QCoreApplication::translate("Darkeye", "作品展厅"),
     [this](const QString &, QWidget *parent) -> QWidget * {
@@ -275,7 +275,7 @@ PageRegistry::PageRegistry(ThemeService &theme, const settings::Paths &paths, QS
     add(QStringLiteral("help"), QCoreApplication::translate("Darkeye", "离线帮助"),
     [this](const QString &, QWidget *parent) -> QWidget * {
         return new AvPage(m_paths.documentationDirectory(), m_themeService, AvPage::Mode::Help, parent);
-    });
+    }, Entry::Command);
     add(QStringLiteral("inbox"), QCoreApplication::translate("Darkeye", "采集任务"),
     [this](const QString &, QWidget *parent) -> QWidget * {
         return new InboxPage(*m_crawlerScheduler, *m_crawlerPersistence, parent);
@@ -297,9 +297,9 @@ PageRegistry::PageRegistry(ThemeService &theme, const settings::Paths &paths, QS
         return detail;
     });
     add(QStringLiteral("modify_actress"), QCoreApplication::translate("Darkeye", "修改女演员"),
-        personEditorFactory);
+        personEditorFactory, Entry::Entity);
     add(QStringLiteral("modify_actor"), QCoreApplication::translate("Darkeye", "修改男演员"),
-        personEditorFactory);
+        personEditorFactory, Entry::Entity);
     add(libraryOverviewRoute, QCoreApplication::translate("Darkeye", "库藏概览"),
     [this](const QString &, QWidget *parent) -> QWidget * {
         auto *page = new LibraryOverviewPage(m_publicDatabase, m_privateDatabase, m_themeService, parent);
@@ -335,6 +335,19 @@ PageRegistry::PageRegistry(ThemeService &theme, const settings::Paths &paths, QS
     add(QStringLiteral("local_graph"), QCoreApplication::translate("Darkeye", "动态关系图"),
     [this](const QString &, QWidget *parent) -> QWidget * {
         auto *graph = new ForceDirectPage(m_themeService, *m_graphManager, parent, &m_paths);
+        emit consumerCreated(graph, {SelectionChannel::Graph,
+            [graph, db = m_publicDatabase](const WorkspaceSelection &selection) {
+                applyGraphSelection(*graph, selection, db);
+            },
+            [](const DataChangeSet &batch, Kind kind) {
+                return kind == Kind::Actor && (batch.has(WorksChanged) || batch.has(ActorsChanged));
+            }, {}});
+        connect(graph, &ForceDirectPage::workRequested, this,
+                [this, page = QPointer(graph)](qint64 id) { emit graphNavigationRequested(page, id, true); },
+                Qt::QueuedConnection);
+        connect(graph, &ForceDirectPage::dvdBrowseRequested, this,
+                [this, page = QPointer(graph)](qint64 id) { emit graphNavigationRequested(page, id, false); },
+                Qt::QueuedConnection);
         emit forceDirectPageCreated(graph);
         return graph;
     });
@@ -343,7 +356,15 @@ PageRegistry::PageRegistry(ThemeService &theme, const settings::Paths &paths, QS
         auto *timeline = new ActressWorkTimeline(parent, m_paths.workCoverDirectory(),
                                                  m_paths.actressImageDirectory(), &m_themeService);
         connect(timeline, &ActressWorkTimeline::workRequested, this, &PageRegistry::showWorkInShelfWithFilterFallback);
-        emit actressWorkTimelineCreated(timeline);
+        emit consumerCreated(timeline, {SelectionChannel::Timeline,
+            [timeline, db = m_publicDatabase](const WorkspaceSelection &selection) {
+                applyTimelineSelection(*timeline, selection, db);
+            },
+            [](const DataChangeSet &batch, Kind kind) {
+                return kind == Kind::Actress && batch.workData();
+            }, [timeline] { return timeline->isInitialized(); }});
+        connect(timeline, &ActressWorkTimeline::initialized, this,
+                [this, timeline] { emit consumerReady(timeline); });
         return timeline;
     });
     add(collectionManagementRoute, QCoreApplication::translate("Darkeye", "馆藏管理"),
@@ -359,7 +380,6 @@ PageRegistry::PageRegistry(ThemeService &theme, const settings::Paths &paths, QS
                 page->refresh();
             }
         });
-        emit tagManagementWidgetCreated(page);
         return page;
     });
     add(QStringLiteral("manage_makers"), QCoreApplication::translate("Darkeye", "片商管理"),
@@ -368,7 +388,7 @@ PageRegistry::PageRegistry(ThemeService &theme, const settings::Paths &paths, QS
         watch(m_changes, page, [](MakerManagementWidget *page, const DataChangeSet &batch) {
             if (batch.has(ReferencesChanged)) page->refreshIfClean();
         });
-        emit makerManagementWidgetCreated(page);
+        connect(page, &MakerManagementWidget::referenceRedirected, this, &PageRegistry::referenceRedirected);
         return page;
     });
     add(QStringLiteral("manage_labels"), QCoreApplication::translate("Darkeye", "厂牌管理"),
@@ -407,9 +427,15 @@ PageRegistry::PageRegistry(ThemeService &theme, const settings::Paths &paths, QS
         workStateFactory);
     add(QStringLiteral("manage_trash"), QCoreApplication::translate("Darkeye", "回收站"),
         workStateFactory);
-    m_routeTitles.insert(QStringLiteral("work_filters"), m_workFilter->windowTitle());
-    m_factories.insert(newWorkRoute, workEditFactory);
-    m_factories.insert(QStringLiteral("work_edit"), workEditFactory);
+    add(QStringLiteral("work_filters"), m_workFilter->windowTitle(), {});
+    add(newWorkRoute, QCoreApplication::translate("Darkeye", "新建作品"), workEditFactory, Entry::Command, false);
+    add(QStringLiteral("work_edit"), {}, workEditFactory, Entry::Entity);
+}
+
+bool PageRegistry::canRestore(const QString &route) const
+{
+    // Cover editors are transient children of an existing editor.
+    return !route.startsWith(coverEditorRoutePrefix) && m_pages.value(route).restorable;
 }
 
 QString PageRegistry::resolveWorkspaceRoute(const QString &route) const
@@ -463,12 +489,11 @@ void PageRegistry::rememberWorkspaceRedirect(const QString &base, qint64 sourceI
 
 QMap<QString, QString> PageRegistry::workspaceCommandPages() const
 {
-    auto pages = m_routeTitles;
-    pages.remove(QStringLiteral("help")); // Listed as a command.
+    QMap<QString, QString> pages;
+    for (auto it = m_pages.cbegin(); it != m_pages.cend(); ++it)
+        if (it->entry == Entry::Page) pages.insert(it.key(), it->title);
     pages.insert(QStringLiteral("setting"), QCoreApplication::translate("Darkeye", "设置"));
     pages.insert(WorkspaceSearch::independentActressCommand, QCoreApplication::translate("Darkeye", "女演员详情（独立页）"));
-    for (const auto &route : {QStringLiteral("modify_actress"), QStringLiteral("modify_actor")})
-        pages.remove(route);
     return pages;
 }
 
@@ -480,7 +505,7 @@ QWidget *PageRegistry::create(const QString &routeName, qint64 switchActressId)
     const QString argument = resolvedRoute.section('/', 1);
     const qint64 id = argument.toLongLong();
     QWidget *widget = nullptr;
-    QString title = m_routeTitles.value(base);
+    QString title = this->title(base);
     if (base == QStringLiteral("search") && !argument.isEmpty()) {
         auto *results = new WorkspaceSearch(m_publicDatabase, {}, nullptr,
                                             WorkspaceSearch::Presentation::ResultsPage);
@@ -532,10 +557,6 @@ QWidget *PageRegistry::create(const QString &routeName, qint64 switchActressId)
         emit sourceCreated(editor, {[id] { return WorkspaceSelection::single(Kind::Work, id); }, {}, {}});
         title = QCoreApplication::translate("Darkeye", "编辑 · ") + work->serialNumber;
         widget = editor;
-    } else if (routeName == newWorkRoute) {
-        auto *editor = static_cast<AddWorkTabPage3 *>(createPage(routeName, nullptr));
-        title = QCoreApplication::translate("Darkeye", "新建作品");
-        widget = editor;
     } else if ((base == QStringLiteral("tag") || shelfReferenceRoutes.contains(base)) && id > 0) {
         auto *shelf = new ShelfPage(m_publicDatabase, m_privateDatabase, m_themeService,
                                     m_paths.workCoverDirectory(), m_paths.fanartDirectory());
@@ -544,7 +565,7 @@ QWidget *PageRegistry::create(const QString &routeName, qint64 switchActressId)
         else (shelf->*shelfReferenceRoutes.constFind(base)->apply)(id);
         title = QCoreApplication::translate("Darkeye", "分类作品 · %1 %2").arg(base).arg(id);
         widget = shelf;
-    } else if (argument.isEmpty() && !base.startsWith(QStringLiteral("modify_")) && m_routeTitles.contains(base)) {
+    } else if (argument.isEmpty() && m_pages.value(base).entry != Entry::Entity && (base != newWorkRoute || routeName == base)) {
         widget = createPage(base, nullptr);
     }
     if (!widget) return nullptr;
@@ -562,8 +583,8 @@ QWidget *PageRegistry::create(const QString &routeName, qint64 switchActressId)
 
 QWidget *PageRegistry::createPage(const QString &id, QWidget *parent)
 {
-    const auto it = m_factories.constFind(id);
-    return it == m_factories.cend() ? nullptr : it.value()(id, parent);
+    const auto it = m_pages.constFind(id);
+    return it == m_pages.cend() || !it->factory ? nullptr : it->factory(id, parent);
 }
 
 QWidget *PageRegistry::createCollectionManagementPage(QWidget *parent)
@@ -576,7 +597,7 @@ QWidget *PageRegistry::createCollectionManagementPage(QWidget *parent)
     layout->setContentsMargins(Spacing::Page);
     layout->setSpacing(Spacing::GroupGap);
 
-    auto *heading = new DesignLabel(m_routeTitles.value(collectionManagementRoute), content);
+    auto *heading = new DesignLabel(title(collectionManagementRoute), content);
     heading->setObjectName(QStringLiteral("CollectionManagementHeading"));
     layout->addWidget(heading);
 
@@ -585,7 +606,7 @@ QWidget *PageRegistry::createCollectionManagementPage(QWidget *parent)
     layout->addStretch();
 
     using Entry = QPair<QString, QString>;
-    const auto route = [this](const QString &id) -> Entry { return {id, m_routeTitles.value(id)}; };
+    const auto route = [this](const QString &id) -> Entry { return {id, title(id)}; };
     const auto action = [this](const QString &id) -> Entry {
         return {id, m_shortcutActions->findChild<QAction *>(id)->text()};
     };
@@ -629,7 +650,7 @@ QWidget *PageRegistry::createCollectionManagementPage(QWidget *parent)
 
     addCard(QCoreApplication::translate("Darkeye", "作品录入"),
             QCoreApplication::translate("Darkeye", "新增作品、导入 CSV、补全信息"),
-            {{newWorkRoute, QCoreApplication::translate("Darkeye", "新建作品")},
+            {{newWorkRoute, title(newWorkRoute)},
              action(QStringLiteral("add_quick_work")), route(QStringLiteral("inbox"))});
     addCard(QCoreApplication::translate("Darkeye", "人物管理"),
             QCoreApplication::translate("Darkeye", "新增演员或更新人物资料"),
@@ -647,10 +668,10 @@ QWidget *PageRegistry::createCollectionManagementPage(QWidget *parent)
     addCard(QCoreApplication::translate("Darkeye", "数据汇总"),
             QCoreApplication::translate("Darkeye", "浏览数据表并导出 CSV"),
             {route(QStringLiteral("manage_summary"))});
-    addCard(m_routeTitles.value(QStringLiteral("manage_trash")),
+    addCard(title(QStringLiteral("manage_trash")),
             QCoreApplication::translate("Darkeye", "恢复作品或永久删除"),
             {route(QStringLiteral("manage_trash"))});
-    addCard(m_routeTitles.value(QStringLiteral("manage_records")),
+    addCard(title(QStringLiteral("manage_records")),
             QCoreApplication::translate("Darkeye", "管理私人记录与统计"),
             {route(QStringLiteral("manage_records")),
              action(QStringLiteral("add_sexual_rousal_record")), action(QStringLiteral("add_makelove_record")),

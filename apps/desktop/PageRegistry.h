@@ -13,6 +13,7 @@ class QActionGroup;
 namespace darkeye
 {
 namespace graph { class GraphManager; }
+enum class ReferenceKind;
 class DataChangeNotifier;
 class CrawlerScheduler;
 class CrawlerPersistenceService;
@@ -24,12 +25,7 @@ class PersonPage;
 class PersonDetailPage;
 class PersonEditorPage;
 class AddWorkTabPage3;
-class TagManagementWidget;
-class MakerManagementWidget;
-class LabelManagementWidget;
 class DataQualityWidget;
-class WorkBatchStateWidget;
-class ActressWorkTimeline;
 class ForceDirectPage;
 
 class PageRegistry final : public QObject
@@ -41,7 +37,8 @@ public:
                  CrawlerScheduler *scheduler, CrawlerPersistenceService *persistence,
                  QActionGroup *actions, DataChangeNotifier &changes, QObject *parent);
 
-    QString title(const QString &route) const { return m_routeTitles.value(route); }
+    QString title(const QString &route) const { return m_pages.value(route).title; }
+    bool canRestore(const QString &route) const;
     QMap<QString, QString> workspaceCommandPages() const;
     QString resolveWorkspaceRoute(const QString &route) const;
     void rememberWorkspaceRedirect(const QString &base, qint64 sourceId, qint64 targetId);
@@ -58,12 +55,11 @@ signals:
     void personDetailPageCreated(PersonDetailPage *detail);
     void personEditorPageCreated(PersonEditorPage *editor);
     void addWorkTabPage3Created(AddWorkTabPage3 *editor);
-    void tagManagementWidgetCreated(TagManagementWidget *page);
-    void makerManagementWidgetCreated(MakerManagementWidget *page);
-    void labelManagementWidgetCreated(LabelManagementWidget *page);
+    void referenceRedirected(ReferenceKind kind, qint64 sourceId, qint64 targetId);
     void dataQualityWidgetCreated(DataQualityWidget *page);
-    void workBatchStateWidgetCreated(WorkBatchStateWidget *page);
-    void actressWorkTimelineCreated(ActressWorkTimeline *timeline);
+    void consumerCreated(QWidget *page, const SelectionConsumer &consumer);
+    void consumerReady(QWidget *page);
+    void graphNavigationRequested(QWidget *page, qint64 workId, bool expand);
     void forceDirectPageCreated(ForceDirectPage *graph);
     void openWorkspaceSearchResult(const QString &route);
     void openWorkEditor(qint64 id);
@@ -88,7 +84,13 @@ private:
     CrawlerPersistenceService *m_crawlerPersistence;
     QActionGroup *m_shortcutActions;
     DataChangeNotifier &m_changes;
-    QMap<QString, QString> m_routeTitles;
-    QMap<QString, Factory> m_factories;
+    enum class Entry { Page, Command, Entity };
+    struct PageDescriptor {
+        QString title;
+        Factory factory;
+        Entry entry = Entry::Page;
+        bool restorable = true;
+    };
+    QMap<QString, PageDescriptor> m_pages;
 };
 } // namespace darkeye

@@ -1,7 +1,7 @@
 #pragma once
 
-#include "services/BatchTranslationService.h"
-#include "services/WorkMaintenanceService.h"
+#include "services/external/BatchTranslationService.h"
+#include "services/collection/WorkMaintenanceService.h"
 
 #include <QObject>
 #include <QList>

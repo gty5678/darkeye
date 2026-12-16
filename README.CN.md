@@ -30,16 +30,16 @@
 支持 **Windows x64** 和 **macOS ARM64（Apple Silicon）**。请在 [Releases][link-releases] 中选择对应平台的安装版或便携版。
 
 <div align="center">
-  <a href="https://github.com/gty5678/darkeye/releases/download/v1.3.0/Darkeye-1.3.0-windows-x64-setup.exe">
+  <a href="https://github.com/gty5678/darkeye/releases/download/v1.3.1/Darkeye-1.3.1-windows-x64-setup.exe">
     <img src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD-Windows%20x64%20%E5%AE%89%E8%A3%85%E7%89%88-blue?style=for-the-badge&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0wIDBoMTF2MTFIMHptMTMgMGgxMXYxMUgxM3pNMCAxM2gxMXYxMUgwem0xMyAwaDExdjExSDEzeiIvPjwvc3ZnPg%3D%3D" alt="下载 Windows x64 安装版" />
   </a>
-  <a href="https://github.com/gty5678/darkeye/releases/download/v1.3.0/Darkeye-1.3.0-windows-x64-portable.7z">
+  <a href="https://github.com/gty5678/darkeye/releases/download/v1.3.1/Darkeye-1.3.1-windows-x64-portable.7z">
     <img src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD-Windows%20x64%20%E4%BE%BF%E6%90%BA%E7%89%88-blue?style=for-the-badge&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0wIDBoMTF2MTFIMHptMTMgMGgxMXYxMUgxM3pNMCAxM2gxMXYxMUgwem0xMyAwaDExdjExSDEzeiIvPjwvc3ZnPg%3D%3D" alt="下载 Windows x64 便携版" />
   </a>
-  <a href="https://github.com/gty5678/darkeye/releases/download/v1.3.0/Darkeye-1.3.0-macos-arm64-setup.dmg">
+  <a href="https://github.com/gty5678/darkeye/releases/download/v1.3.1/Darkeye-1.3.1-macos-arm64-setup.dmg">
     <img src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD-macOS%20ARM64%20%E5%AE%89%E8%A3%85%E7%89%88-black?style=for-the-badge&logo=apple" alt="下载 macOS ARM64 安装版" />
   </a>
-  <a href="https://github.com/gty5678/darkeye/releases/download/v1.3.0/Darkeye-1.3.0-macos-arm64-portable.zip">
+  <a href="https://github.com/gty5678/darkeye/releases/download/v1.3.1/Darkeye-1.3.1-macos-arm64-portable.zip">
     <img src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD-macOS%20ARM64%20%E4%BE%BF%E6%90%BA%E7%89%88-black?style=for-the-badge&logo=apple" alt="下载 macOS ARM64 便携版" />
   </a>
 </div>
@@ -47,10 +47,10 @@
 [浏览器扩展安装](https://gty5678.github.io/darkeye/usage/#_2) · [更新与迁移](docs/zh/faq.md)
 
 <div align="center">
-  <a href="https://github.com/gty5678/darkeye/releases/download/v1.3.0/firefox_capture.zip">
+  <a href="https://github.com/gty5678/darkeye/releases/download/v1.3.1/firefox_capture.zip">
     <img src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD-Firefox%20%E6%B5%8F%E8%A7%88%E5%99%A8%E6%89%A9%E5%B1%95-orange?style=for-the-badge&logo=firefoxbrowser" alt="下载 Firefox 浏览器扩展" />
   </a>
-  <a href="https://github.com/gty5678/darkeye/releases/download/v1.3.0/chrome_capture.zip">
+  <a href="https://github.com/gty5678/darkeye/releases/download/v1.3.1/chrome_capture.zip">
     <img src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD-Chrome%20%2F%20Edge%20%E6%B5%8F%E8%A7%88%E5%99%A8%E6%89%A9%E5%B1%95-blue?style=for-the-badge&logo=googlechrome" alt="下载 Chrome / Edge 浏览器扩展" />
   </a>
 </div>

@@ -11,7 +11,7 @@
 /install_manifest.txt
 /compile_commands.json
 
-
+/.workbuddy-ai/
 /config/people-seed/
 
 .workbuddy/

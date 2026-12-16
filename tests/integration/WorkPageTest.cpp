@@ -34,6 +34,8 @@
 #include <QClipboard>
 #include <QComboBox>
 #include <QCompleter>
+#include <QDialog>
+#include <QInputMethodEvent>
 #include <QContextMenuEvent>
 #include <QDir>
 #include <QDragEnterEvent>
@@ -150,6 +152,7 @@ class WorkPageTest final : public QObject
     void personPortraitStaysVisibleWhileMovingWithinTarget();
     void removingPersonKeepsFocusOffOtherRemoveButtons();
     void openWorkEditorPreservesActorRedirectWhenSaving();
+    void workActorCreationDialogAcceptsChineseInput();
     void workCastAndSelectorsUseCurrentLanguage();
     void tagSelectionChangesRenderWarningFrame();
     void fanartChangesRenderWarningFrame();
@@ -1421,6 +1424,70 @@ void WorkPageTest::openWorkEditorPreservesActorRedirectWhenSaving()
     QCOMPARE(saved->actors.first().id, *target);
 }
 
+void WorkPageTest::workActorCreationDialogAcceptsChineseInput()
+{
+    QTemporaryDir temporaryDirectory;
+    QVERIFY(temporaryDirectory.isValid());
+    darkeye::SqliteConnection connection;
+    QString errorMessage;
+    QVERIFY(connection.open(QDir(temporaryDirectory.path()).filePath("public.db"), false,
+                            &errorMessage));
+    QVERIFY(darkeye::SchemaManager::initializeEmptyDatabase(
+        connection, darkeye::DatabaseKind::Public, &errorMessage));
+    darkeye::Work work;
+    work.serialNumber = QStringLiteral("CAST-IME-001");
+    darkeye::WorkRepository repository(connection.database());
+    const auto workId = repository.insertComplete(work, {}, {}, {}, &errorMessage);
+    QVERIFY2(workId.has_value(), qPrintable(errorMessage));
+
+    auto *application = qobject_cast<QApplication *>(QCoreApplication::instance());
+    QVERIFY(application != nullptr);
+    darkeye::ThemeService themes(*application);
+    darkeye::CrawlerScheduler scheduler(
+        QUrl(QStringLiteral("http://127.0.0.1:56790/api/v1/work")));
+    darkeye::AddWorkTabPage3 editor(connection.database(), themes, scheduler);
+    QVERIFY(editor.loadWork(*workId));
+    editor.resize(1200, 900);
+    editor.show();
+    QApplication::processEvents();
+
+    auto *selector = editor.findChild<darkeye::PersonTransferSelector *>(
+        QStringLiteral("WorkActorSelector"));
+    auto *add = selector ? selector->findChild<QPushButton *>(
+                               QStringLiteral("PersonPickerAddButton"))
+                         : nullptr;
+    QVERIFY(selector && add);
+    add->click();
+    auto *popup = selector->findChild<QWidget *>(QStringLiteral("PersonPickerPopup"));
+    QVERIFY(popup && popup->isVisible());
+    QPushButton *create = nullptr;
+    for (auto *button : popup->findChildren<QPushButton *>()) {
+        if (button->text() == QStringLiteral("新建人物"))
+            create = button;
+    }
+    QVERIFY(create);
+    create->click();
+    QVERIFY(!popup->isVisible());
+
+    auto *dialog = editor.findChild<QDialog *>(QStringLiteral("AddActorDialog"));
+    QTRY_VERIFY(dialog != nullptr);
+    QTRY_VERIFY(dialog->isVisible());
+    auto *chinese = dialog->findChild<QLineEdit *>(QStringLiteral("ActorChineseNameInput"));
+    auto *japanese = dialog->findChild<QLineEdit *>(QStringLiteral("ActorJapaneseNameInput"));
+    QVERIFY(chinese && japanese);
+
+    QInputMethodEvent chineseCommit;
+    chineseCommit.setCommitString(QStringLiteral("中文男优"));
+    QApplication::sendEvent(chinese, &chineseCommit);
+    QCOMPARE(chinese->text(), QStringLiteral("中文男优"));
+    QInputMethodEvent japaneseCommit;
+    japaneseCommit.setCommitString(QStringLiteral("日本語男優"));
+    QApplication::sendEvent(japanese, &japaneseCommit);
+    QCOMPARE(japanese->text(), QStringLiteral("日本語男優"));
+    dialog->reject();
+    QApplication::processEvents();
+}
+
 void WorkPageTest::personSelectionChangesRenderWarningFrame()
 {
     QTemporaryDir temporaryDirectory;
@@ -1491,12 +1558,20 @@ void WorkPageTest::personSelectionChangesRenderWarningFrame()
             QVERIFY(popup->isVisible());
             QVERIFY(popup->isWindow());
             QCOMPARE(popup->objectName(), QStringLiteral("PersonPickerPopup"));
-            QVERIFY(popup->windowFlags().testFlag(Qt::Popup));
+            QCOMPARE(popup->windowType(), Qt::Tool);
             QVERIFY(popup->windowFlags().testFlag(Qt::FramelessWindowHint));
+            QVERIFY(!popup->windowFlags().testFlag(Qt::WindowDoesNotAcceptFocus));
             QVERIFY(popup->testAttribute(Qt::WA_TranslucentBackground));
             QVERIFY(!popup->autoFillBackground());
             QCOMPARE(search->geometry().topLeft(), QPoint(4, 4));
             QCOMPARE(available->y() - search->geometry().bottom() - 1, 2);
+            search->clear();
+            QInputMethodEvent commit;
+            commit.setCommitString(QStringLiteral("中文搜索"));
+            QApplication::sendEvent(search, &commit);
+            QCOMPARE(search->text(), QStringLiteral("中文搜索"));
+            search->clear();
+            QApplication::processEvents();
             if (theme == darkeye::ThemeId::Light) {
                 QTest::keyClick(search, Qt::Key_Return);
             } else {

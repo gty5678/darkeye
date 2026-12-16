@@ -470,7 +470,13 @@ void AddWorkTabPage3::lazyLoad()
                 selector->selectId(id);
                 emit peopleChanged(kind);
             });
-            dialog->open();
+            // Let the person picker finish closing and release keyboard focus
+            // before opening the modal editor so its fields can attach to the IME.
+            QTimer::singleShot(0, dialog, [dialog] {
+                dialog->open();
+                dialog->raise();
+                dialog->activateWindow();
+            });
         });
     };
     bindAddPerson(m_actresses, PersonKind::Actress);

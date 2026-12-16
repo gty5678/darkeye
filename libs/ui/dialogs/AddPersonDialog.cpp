@@ -56,6 +56,7 @@ AddPersonDialog::AddPersonDialog(PersonKind kind, QSqlDatabase publicDatabase, Q
 
     connect(search, &QPushButton::clicked, this, &AddPersonDialog::searchJapaneseName);
     connect(commit, &QPushButton::clicked, this, &AddPersonDialog::submit);
+    m_chineseName->setFocus(Qt::OtherFocusReason);
 }
 
 void AddPersonDialog::submit()

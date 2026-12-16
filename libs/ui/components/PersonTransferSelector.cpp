@@ -75,7 +75,7 @@ class PersonPickerPopup final : public QWidget
 {
 public:
     PersonPickerPopup(QWidget *parent, ThemeService *themes)
-        : QWidget(parent, Qt::Popup | Qt::FramelessWindowHint), m_themes(themes)
+        : QWidget(parent, Qt::Tool | Qt::FramelessWindowHint), m_themes(themes)
     {
         setObjectName(QStringLiteral("PersonPickerPopup"));
         setAttribute(Qt::WA_TranslucentBackground);
@@ -264,7 +264,7 @@ PersonTransferSelector::PersonTransferSelector(QString personLabel, QWidget *par
     auto *escape = new QShortcut(QKeySequence(Qt::Key_Escape), m_picker);
     escape->setContext(Qt::WidgetWithChildrenShortcut);
     connect(escape, &QShortcut::activated, this, [this] {
-        m_picker->hide();
+        hidePicker();
         m_addButton->setFocus();
     });
     m_picker->installEventFilter(this);
@@ -274,7 +274,7 @@ PersonTransferSelector::PersonTransferSelector(QString personLabel, QWidget *par
         selectId(item->data(Qt::UserRole).toLongLong());
     });
     connect(add, &QPushButton::clicked, this, [this] {
-        m_picker->hide();
+        hidePicker();
         emit addRequested();
     });
 
@@ -300,13 +300,31 @@ void PersonTransferSelector::openPicker()
     m_available->setCurrentRow(-1);
     m_available->scrollToTop();
     m_picker->show();
+    m_picker->raise();
+    m_picker->activateWindow();
     m_search->setFocus(Qt::PopupFocusReason);
+    // A Qt::Popup window is never activated natively on Windows, so its text
+    // fields cannot attach to the system IME.  Use a focusable tool window and
+    // dismiss it ourselves when the user clicks outside of it.
+    if (!m_appFilterInstalled) {
+        qApp->installEventFilter(this);
+        m_appFilterInstalled = true;
+    }
+}
+
+void PersonTransferSelector::hidePicker()
+{
+    if (m_appFilterInstalled) {
+        qApp->removeEventFilter(this);
+        m_appFilterInstalled = false;
+    }
+    m_picker->hide();
+    m_portrait->hide();
 }
 
 void PersonTransferSelector::hideEvent(QHideEvent *event)
 {
-    m_picker->hide();
-    m_portrait->hide();
+    hidePicker();
     QWidget::hideEvent(event);
 }
 
@@ -501,6 +519,18 @@ void PersonTransferSelector::removeId(qint64 id)
 
 bool PersonTransferSelector::eventFilter(QObject *watched, QEvent *event)
 {
+    if (m_appFilterInstalled && event->type() == QEvent::MouseButtonPress) {
+        const auto *mouse = static_cast<QMouseEvent *>(event);
+        if (watched->isWidgetType()) {
+            const QPoint global = mouse->globalPosition().toPoint();
+            const QRect pickerRect(m_picker->mapToGlobal(QPoint()), m_picker->size());
+            const QRect addRect(m_addButton->mapToGlobal(QPoint()), m_addButton->size());
+            if (m_picker->isVisible() && !pickerRect.contains(global) && !addRect.contains(global))
+                hidePicker();
+        }
+    }
+    if (m_appFilterInstalled && watched == m_picker && event->type() == QEvent::WindowDeactivate)
+        hidePicker();
     if (event->type() == QEvent::KeyPress) {
         const auto *key = static_cast<QKeyEvent *>(event);
         if (watched == m_search && key->key() == Qt::Key_Down && m_available->count() > 0) {
@@ -539,6 +569,10 @@ bool PersonTransferSelector::eventFilter(QObject *watched, QEvent *event)
     if (event->type() == QEvent::Leave
         || event->type() == QEvent::MouseButtonPress || event->type() == QEvent::Hide)
         m_portrait->hide();
+    if (watched == m_picker && event->type() == QEvent::Hide && m_appFilterInstalled) {
+        qApp->removeEventFilter(this);
+        m_appFilterInstalled = false;
+    }
     return QWidget::eventFilter(watched, event);
 }
 

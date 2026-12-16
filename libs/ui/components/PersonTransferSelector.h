@@ -48,6 +48,7 @@ private:
     void chooseCurrent();
     void removeId(qint64 id);
     void openPicker();
+    void hidePicker();
     void showPortrait(const QString &imagePath, const QRect &anchor);
     void showPersonMenu(qint64 id, const QPoint &position);
     [[nodiscard]] QString optionText(const IdLabelOption &option) const;
@@ -55,6 +56,7 @@ private:
     ThemeService *m_themes = nullptr;
     QString m_addLabel;
     QWidget *m_picker = nullptr;
+    bool m_appFilterInstalled = false;
     QPushButton *m_addButton = nullptr;
     DesignLabel *m_emptyResults = nullptr;
     OctImage *m_portrait = nullptr;

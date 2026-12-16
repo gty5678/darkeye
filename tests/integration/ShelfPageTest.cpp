@@ -342,7 +342,7 @@ void ShelfPageTest::initialOffsetFramesShelf()
         QVERIFY(!widget->inherits("QQuickWidget"));
     auto *scene=view.findChild<darkeye::dvd_scene::DvdSceneWidget *>();
     QVERIFY(scene != nullptr);
-    view.resize(viewportWidth, 600);
+    view.setFixedSize(viewportWidth, 600);
     view.show();
     QTest::qWait(100);
     QList<darkeye::WorkSummary> works;
@@ -376,14 +376,14 @@ void ShelfPageTest::initialOffsetFramesShelf()
 
     // A wider first layout must reframe the collection while it is still
     // untouched. Explicit scrolling then preserves the offset across resizes.
-    view.resize(2400, 600);
+    view.setFixedSize(2400, 600);
     QTest::qWait(100);
     const qreal wideLeft = projectX(-0.0067071);
     const qreal wideRight = projectX((workCount - 1) * 0.0145 + 0.0067071);
     QVERIFY(qAbs(wideLeft + wideRight - scene->renderWidget()->width()) < 0.2 || qAbs(wideLeft) < 0.2);
     view.setShelfOffset(view.shelfOffset());
     const qreal scrolledOffset = view.shelfOffset();
-    view.resize(600, 600);
+    view.setFixedSize(600, 600);
     QCOMPARE(view.shelfOffset(), scrolledOffset);
     view.setWorks(works.mid(0, 1));
     QCOMPARE(view.shelfOffset(), 0.0);
@@ -533,7 +533,7 @@ void ShelfPageTest::nativeRenderingAndActions()
     auto *application=qobject_cast<QApplication *>(QCoreApplication::instance());
     darkeye::ThemeService themes(*application);
     darkeye::ShelfPage page(connection.database(),{},themes,directory.path(),{});
-    page.resize(1280,800);
+    page.setFixedSize(1280,800);
     page.initialize(); page.show();
     auto *view=page.findChild<darkeye::DvdShelfView *>();
     QVERIFY(view);
@@ -807,7 +807,7 @@ void ShelfPageTest::nativeRenderingAndActions()
     if(!artifacts.isEmpty())
         QVERIFY(page.grab().save(QDir(artifacts).filePath("shelf-native-full-info.png")));
     // Keep enough room for the case to stay open during the overlay resize.
-    page.resize(1000,600);
+    page.setFixedSize(1000,600);
     QTRY_VERIFY(info->isVisible());
     const auto resizedFront=scene->selectedFrontRect();
     QVERIFY(resizedFront);
@@ -838,7 +838,7 @@ void ShelfPageTest::nativeRenderingAndActions()
     QCOMPARE(coverEvents.restacks,0);
     info->removeEventFilter(&coverEvents);
     QVERIFY(view->findChild<QScrollArea *>("ShelfWorkPanel")==nullptr);
-    page.resize(1280,800);
+    page.setFixedSize(1280,800);
     QTest::qWait(100);
     auto *close=view->findChild<QAction *>("ShelfToggleOpen");
     QVERIFY(close); close->trigger();
@@ -1177,8 +1177,9 @@ void ShelfPageTest::deletingExpandedWorkResetsScene()
     darkeye::ThemeService themes(*application);
     darkeye::ShelfPage page(connection.database(), {}, themes);
     page.initialize();
-    page.resize(1280,800);
+    page.setFixedSize(1280,800);
     page.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&page));
     auto *view = page.findChild<darkeye::DvdShelfView *>();
     auto *count = findWorkFilterControl<QLabel>(page, "WorkCountLabel");
     QVERIFY(view != nullptr);
@@ -1192,7 +1193,9 @@ void ShelfPageTest::deletingExpandedWorkResetsScene()
     sort->setCurrentText(QStringLiteral("番号顺序"));
     page.refresh();
     QVERIFY(view->openWork(deletedId));
-    QTRY_VERIFY(scene->isExpanded());
+    QTRY_VERIFY2(scene->isExpanded(), qPrintable(QStringLiteral("selected=%1 state=%2 canExpand=%3 frames=%4")
+        .arg(scene->selectedId()).arg(int(scene->state())).arg(scene->canExpand())
+        .arg(scene->renderWidget()->statistics().submittedFrames)));
     if (workCount == 100) QVERIFY(view->shelfOffset() > 1.0);
     QSignalSpy offsetChanged(view, &darkeye::DvdShelfView::shelfOffsetChanged);
     QSignalSpy deleted(&page, &darkeye::ShelfPage::workDeleted);
@@ -1342,6 +1345,8 @@ void ShelfPageTest::tagFiltersCurrentShelfAndNavigationFollowsHistory()
     QVERIFY(repository.setDeleted(*excluded, true, &error));
     page.refreshFromWorkspace(false, false);
     QVERIFY(page.showWork(*third));
+    QTRY_COMPARE(page.currentWorkId(), *third);
+    QTRY_VERIFY(scene->isFullyExpanded());
     QTRY_VERIFY(info->isVisible());
     QVERIFY(!previous->isEnabled() && !next->isEnabled());
 }

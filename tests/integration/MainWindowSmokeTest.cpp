@@ -1148,7 +1148,7 @@ void MainWindowSmokeTest::workspaceChangesRefreshAllShelvesAndGraph()
     QTRY_COMPARE(shelf->filteredWorkIds(), (QSet<qint64>{*firstId, *secondId, *untaggedId}));
     QCOMPARE(category->filteredWorkIds(), QSet<qint64>{*firstId});
 
-    window.resize(1280, 800);
+    window.setFixedSize(1280, 800);
     window.show();
     QVERIFY(QTest::qWaitForWindowExposed(&window));
     auto *view = category->findChild<darkeye::DvdShelfView *>();
@@ -2514,7 +2514,7 @@ void MainWindowSmokeTest::workDetailNavigationResetsFiltersOnlyWhenExcluded()
     darkeye::ThemeService themes(*qobject_cast<QApplication *>(QCoreApplication::instance()));
     darkeye::DesktopRuntime windowRuntime(publicDatabase.database(), privateDatabase.database(), paths);
     darkeye::MainWindow window(themes, publicDatabase.database(), privateDatabase.database(), paths, windowRuntime);
-    window.resize(1400, 700);
+    window.setFixedSize(1400, 700);
     window.show();
     auto *search = window.findChild<darkeye::WorkspaceSearch *>();
     auto *workspace = window.findChild<darkeye::myads::WorkspaceWidget *>(QStringLiteral("mainWorkspace"));
@@ -2621,7 +2621,7 @@ void MainWindowSmokeTest::wikiLinksOpenWorksAndPeople()
     darkeye::ThemeService themes(*qobject_cast<QApplication *>(QCoreApplication::instance()));
     darkeye::DesktopRuntime windowRuntime(publicDatabase.database(), privateDatabase.database(), paths);
     darkeye::MainWindow window(themes, publicDatabase.database(), privateDatabase.database(), paths, windowRuntime);
-    window.resize(1400, 800);
+    window.setFixedSize(1400, 800);
     window.show();
     auto *search = window.findChild<darkeye::WorkspaceSearch *>();
     auto *workspace = window.findChild<darkeye::myads::WorkspaceWidget *>(QStringLiteral("mainWorkspace"));
@@ -2769,7 +2769,7 @@ void MainWindowSmokeTest::timelineFollowsActressAndFilteredWorks()
     darkeye::ThemeService themes(*qobject_cast<QApplication *>(QCoreApplication::instance()));
     darkeye::DesktopRuntime windowRuntime(publicDatabase.database(), privateDatabase.database(), paths);
     darkeye::MainWindow window(themes, publicDatabase.database(), privateDatabase.database(), paths, windowRuntime);
-    window.resize(1400, 500);
+    window.setFixedSize(1400, 500);
     window.show();
     auto *search = window.findChild<darkeye::WorkspaceSearch *>();
     auto *workspace = window.findChild<darkeye::myads::WorkspaceWidget *>(QStringLiteral("mainWorkspace"));
@@ -3080,7 +3080,7 @@ void MainWindowSmokeTest::localRelationshipGraphFollowsActiveContent()
     auto *scene = shelf->findChild<darkeye::dvd_scene::DvdSceneWidget *>();
     auto *splitter = qobject_cast<QSplitter *>(sourcePane->parentWidget());
     QVERIFY(scene && splitter);
-    window.resize(1400, 650);
+    window.setFixedSize(1400, 650);
     splitter->setSizes({1050, 350});
     auto *filter = window.findChild<darkeye::WorkFilter *>();
     QVERIFY(filter);
@@ -3970,7 +3970,7 @@ void MainWindowSmokeTest::restoresBrowsingWorkspacePreset()
     darkeye::ThemeService themes(*qApp);
     darkeye::DesktopRuntime windowRuntime(publicDatabase.database(), privateDatabase.database(), paths);
     darkeye::MainWindow window(themes, publicDatabase.database(), privateDatabase.database(), paths, windowRuntime);
-    window.resize(1500, 950);
+    window.setFixedSize(1500, 950);
     window.show();
     setActiveTestWindow(window);
     QTRY_VERIFY(window.isActiveWindow());
@@ -5338,7 +5338,7 @@ void MainWindowSmokeTest::dvdCoverRoutesWheelAndRightDragToScene()
     works[10] = darkeye::WorkSummary{.id = *id, .serialNumber = work.serialNumber};
 
     darkeye::DvdShelfView view(database.database(), privateDatabase.database(), directory.path(), directory.path());
-    view.resize(1280, 800);
+    view.setFixedSize(1280, 800);
     view.setWorks(works);
     view.show();
     QVERIFY(QTest::qWaitForWindowExposed(&view));

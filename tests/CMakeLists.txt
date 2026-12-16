@@ -177,7 +177,7 @@ darkeye_register_test(darkeye_crawler_refresh_tests darkeye_integration_tests Cr
 darkeye_register_test(darkeye_work_page_tests darkeye_integration_tests WorkPageTest
     -o -,txt -o "${CMAKE_CURRENT_BINARY_DIR}/work-page-results.txt,txt")
 darkeye_register_test(darkeye_shelf_page_tests darkeye_integration_tests ShelfPageTest
-    -o -,txt -o "${CMAKE_CURRENT_BINARY_DIR}/shelf-page-results.txt,txt")
+    -v1 -o -,txt -o "${CMAKE_CURRENT_BINARY_DIR}/shelf-page-results.txt,txt")
 darkeye_register_test(darkeye_av_page_tests darkeye_integration_tests AvPageTest)
 darkeye_register_test(darkeye_person_page_tests darkeye_integration_tests PersonPageTest
     -o -,txt -o "${CMAKE_CURRENT_BINARY_DIR}/person-page-results.txt,txt")

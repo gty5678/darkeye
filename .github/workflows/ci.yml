@@ -44,4 +44,7 @@ jobs:
           path: |
             build/${{ matrix.preset }}/Testing/Temporary/*.log
             build/${{ matrix.preset }}/tests/ui-smoke-*.xml
+            build/${{ matrix.preset }}/tests/ui-smoke-*.txt
+            build/${{ matrix.preset }}/tests/render3d/*.txt
+            build/${{ matrix.preset }}/tests/dvd_scene/*.txt
             build/${{ matrix.preset }}/tests/*-results.txt

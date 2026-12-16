@@ -12,7 +12,7 @@
 #include <QEvent>
 #include <QFocusEvent>
 #include <QFontMetrics>
-#include <QFontMetricsF>
+#include <QTextBoundaryFinder>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLayout>
@@ -57,13 +57,23 @@ QString twoLineTitle(const QString &title, const QFont &font, int width)
         return text;
     }
     firstLine.setLineWidth(width);
-    const auto secondStart = firstLine.textLength();
+    auto secondStart = firstLine.textLength();
     layout.endLayout();
+    // A fallback glyph can extend beyond the layout's line break. Measure
+    // the final strings with the same metrics as the label.
+    const QFontMetrics metrics(font);
+    QTextBoundaryFinder boundaries(QTextBoundaryFinder::Grapheme, text);
+    boundaries.setPosition(secondStart);
+    while (secondStart > 0 && metrics.horizontalAdvance(text.left(secondStart).trimmed()) > width)
+        secondStart = boundaries.toPreviousBoundary();
     if (secondStart == text.size())
         return text;
 
-    return text.left(secondStart).trimmed() + QLatin1Char('\n')
-         + QFontMetricsF(font).elidedText(text.mid(secondStart), Qt::ElideRight, width);
+    const QString remaining = text.mid(secondStart);
+    QString last = metrics.elidedText(remaining, Qt::ElideRight, width);
+    for (int limit = width - 1; limit >= 0 && metrics.horizontalAdvance(last) > width; --limit)
+        last = metrics.elidedText(remaining, Qt::ElideRight, limit);
+    return text.left(secondStart).trimmed() + QLatin1Char('\n') + last;
 }
 
 } // namespace

@@ -474,7 +474,7 @@ private:
     bool m_gpuProfiling = false;
     GpuSimulationSchedule m_gpuSchedule;
     int m_lastGpuMotionStep = 0;
-    double m_lastGpuDraw = 0, m_lastGpuSubmit = 0;
+    double m_lastGpuDraw = 0;
     double m_lastPerformanceReport = 0;
     QTimer m_gpuTimer;
     QTimer m_initialFitTimer;

@@ -16,14 +16,6 @@
 namespace
 {
 
-bool isWithinDirectory(const QString &path, const QString &root)
-{
-    const QString normalizedPath = QDir::fromNativeSeparators(QDir::cleanPath(path));
-    const QString normalizedRoot = QDir::fromNativeSeparators(QDir::cleanPath(root));
-    return normalizedPath.compare(normalizedRoot, Qt::CaseInsensitive) == 0 ||
-           normalizedPath.startsWith(normalizedRoot + QChar('/'), Qt::CaseInsensitive);
-}
-
 bool isSafeSerialFileName(const QString &serial)
 {
     if (serial.isEmpty() || serial == QStringLiteral(".") || serial == QStringLiteral(".."))
@@ -215,14 +207,14 @@ CoverNormalizationResult WorkMaintenanceService::normalizeCoverFileNames() const
             ++result.missing;
             continue;
         }
-        if (!isManagedImagePath(root, QDir(root).filePath(record.imageUrl)) || !isWithinDirectory(oldPath, root))
+        if (!isManagedImagePath(root, QDir(root).filePath(record.imageUrl)))
         {
             ++result.invalidOrOutside;
             continue;
         }
         const QString targetRelative = record.serial + QStringLiteral(".jpg");
         const QString newPath = QDir(root).filePath(targetRelative);
-        if (!isWithinDirectory(QFileInfo(newPath).absoluteFilePath(), root))
+        if (!isManagedImagePath(root, newPath))
         {
             ++result.invalidOrOutside;
             continue;

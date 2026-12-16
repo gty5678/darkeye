@@ -402,7 +402,9 @@ private slots:
         DvdSceneWidget view;
         constexpr int inset=58;
         view.setFocusBottomInset(inset);
-        view.resize(1250,890);
+        // The inset and projected bounds are in logical pixels. Keep the
+        // requested viewport even on a small or scaled runner desktop.
+        view.setFixedSize(1250,890);
         QVERIFY(view.setModel(loaded.asset));
         QVERIFY(view.setItems(sampleItems(2)));
         view.show();
@@ -421,7 +423,7 @@ private slots:
         view.toggleOpen();
         QTRY_VERIFY(view.isFullyExpanded());
         QTRY_VERIFY(clearsOverlay());
-        view.resize(900,500);
+        view.setFixedSize(900,500);
         QTRY_VERIFY(clearsOverlay());
         QVERIFY(view.isFullyExpanded());
     }
@@ -1271,7 +1273,7 @@ private slots:
     void actualShelfSelectionOpenReturnAndVirtualization()
     {
         DvdSceneWidget view;
-        view.resize(1000,700);
+        view.setFixedSize(1000,700);
         GltfLoader loader;
         const auto loaded=loadDvdModel(loader);
         QVERIFY2(loaded,qPrintable(loaded.error));

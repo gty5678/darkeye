@@ -800,16 +800,21 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(details.last()[0].toMap().value("gpuInstances").toBool(), 5000);
         cpu->setTextThresholdFactor(0.1f);
         gpu->setTextThresholdFactor(0.1f);
-        QTest::qWait(300);
+        // Compare frames only after both renderers have submitted labels.
+        // A fixed delay can capture one view before its text pass.
+        QTRY_VERIFY_WITH_TIMEOUT(details.last()[0].toMap().value("gpuText").toBool(), 5000);
+        QTRY_VERIFY(!cpu->m_textVertices.empty());
+        QTRY_COMPARE(cpu->m_textVertices.size(), gpu->m_textVertices.size());
         const QImage withTextExpected = a->grabFramebuffer().convertToFormat(QImage::Format_RGBA8888);
         const QImage withTextActual = b->grabFramebuffer().convertToFormat(QImage::Format_RGBA8888);
+        QVERIFY(!withTextExpected.isNull());
+        QCOMPARE(withTextActual.size(), withTextExpected.size());
         double textError = 0;
         for (int y = 0; y < withTextActual.height(); ++y)
             for (int x = 0; x < withTextActual.width() * 4; ++x)
                 textError += std::abs(int(withTextActual.constScanLine(y)[x]) - int(withTextExpected.constScanLine(y)[x]));
         textError /= withTextActual.width() * withTextActual.height() * 4;
         QVERIFY2(textError < 1.0, qPrintable(QString("CPU/GPU text image difference %1").arg(textError)));
-        QTRY_VERIFY_WITH_TIMEOUT(details.last()[0].toMap().value("gpuText").toBool(), 5000);
         cpu->update_node_runtime("a", {}, 4, Qt::yellow);
         gpu->update_node_runtime("a", {}, 4, Qt::yellow);
         QTest::qWait(50);

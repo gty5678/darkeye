@@ -1245,7 +1245,8 @@ void ForceViewRhiWidget::tickGpuSimulation()
         && !m_gpuSimulation->hasPendingStep()
         && m_gpuSimulation->submittedSteps() == m_gpuSimulation->snapshotSteps())
         return;
-    if (!initialLayout && nowSec() - m_lastGpuSubmit < kSimTickIntervalMs / 1000.0) return;
+    // The precise timer is the sole source of simulation ticks. Measuring a
+    // second interval from the end of recording drops the next on-time tick.
 
     // All QRhi access remains on the GUI thread. Offscreen submission does not
     // depend on QRhiWidget receiving paint events (hidden/minimized windows).
@@ -1350,7 +1351,6 @@ void ForceViewRhiWidget::advanceGpuSimulation(QRhiCommandBuffer* cb)
     m_gpuSimulation->setProfilingEnabled(m_gpuProfiling);
     if (m_gpuSimulation->recordSteps(cb, *m_physicsState, batch, true)) {
         m_simActive.store(true, std::memory_order_release);
-        m_lastGpuSubmit = nowSec();
         for (size_t i = 0; i < batch.size(); ++i)
             m_simulation->completeGpuTick(std::numeric_limits<float>::infinity());
     }

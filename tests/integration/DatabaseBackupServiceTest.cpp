@@ -3,6 +3,7 @@
 #include "database/DatabaseBackupService.h"
 #include "database/DataChangeSet.h"
 #include "database/DatabaseMaintenanceService.h"
+#include "database/ResourceJournal.h"
 #include "database/SchemaManager.h"
 
 #include <QDir>
@@ -11,6 +12,8 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QProcess>
+#include <filesystem>
 #include <QSqlQuery>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -20,6 +23,145 @@ class DatabaseBackupServiceTest final : public QObject
     Q_OBJECT
 
 private slots:
+    void managedImageBoundaries()
+    {
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        const QString root = temp.filePath("images");
+        QVERIFY(darkeye::isManagedImagePath(root, root + "/nested/new.jpg"));
+        QVERIFY(QDir().mkpath(root + "/nested"));
+        QVERIFY(darkeye::isManagedImagePath(root, root + "/nested/new.jpg"));
+        QVERIFY(!darkeye::isManagedImagePath(root, root));
+        QVERIFY(!darkeye::isManagedImagePath({}, root + "/new.jpg"));
+        QVERIFY(!darkeye::isManagedImagePath(root, {}));
+        QVERIFY(!darkeye::isManagedImagePath(root, root + "/nested"));
+        QVERIFY(!darkeye::isManagedImagePath(root + "/missing", root + "/missing-other/new.jpg"));
+        const QString otherCase = temp.filePath("IMAGES");
+        QCOMPARE(darkeye::isManagedImagePath(root, otherCase + "/new.jpg"), QFileInfo(otherCase).exists());
+        QVERIFY(!darkeye::isManagedImagePath(root, root + "/nested/../new.jpg"));
+        QVERIFY(!darkeye::isManagedImagePath(root, root + "-other/new.jpg"));
+        QVERIFY(!darkeye::isManagedImagePath(root, temp.filePath("outside.jpg")));
+        QVERIFY(!darkeye::isManagedImagePath(root, root + "/new.jpg:stream"));
+        QFile file(root + "/file");
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.close();
+        QVERIFY(!darkeye::isManagedImagePath(file.fileName(), file.fileName() + "/new.jpg"));
+        QVERIFY(!darkeye::isManagedImagePath(root, file.fileName() + "/new.jpg"));
+    }
+
+#ifdef Q_OS_MACOS
+    void managedImageSystemAlias()
+    {
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        const QString real = QFileInfo(temp.path()).canonicalFilePath();
+        if (!real.startsWith("/private/var/"))
+            QSKIP("System temporary directory is outside /private/var");
+        const QString alias = real.sliced(QStringLiteral("/private").size());
+        QFile file(alias + "/new.jpg");
+        QVERIFY(darkeye::isManagedImagePath(real, file.fileName()));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.close();
+        QVERIFY(darkeye::isManagedImagePath(alias, real + "/new.jpg"));
+    }
+#endif
+
+#ifdef Q_OS_UNIX
+    void managedImageInaccessible()
+    {
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        const QString child = temp.filePath("locked");
+        QVERIFY(QDir().mkdir(child));
+        QVERIFY(QFile::setPermissions(child, {}));
+        const bool readable = QFileInfo(child).isReadable();
+        const bool allowed = darkeye::isManagedImagePath(temp.path(), child + "/new.jpg");
+        QVERIFY(QFile::setPermissions(child, QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner));
+        if (readable) QSKIP("Current account can read mode 000 directories");
+        QVERIFY(!allowed);
+    }
+#endif
+
+    void managedImageDirectoryAlias()
+    {
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        QVERIFY(QDir().mkpath(temp.filePath("real/images")));
+        const QString alias = temp.filePath("alias");
+#ifdef Q_OS_WIN
+        QProcess junction;
+        junction.setWorkingDirectory(temp.path());
+        junction.start("cmd.exe", {"/d", "/c", "mklink", "/J", "alias", "real"});
+        if (!junction.waitForFinished() || junction.exitCode() != 0)
+            QSKIP("Cannot create a junction on this volume");
+#else
+        if (!QFile::link(temp.filePath("real"), alias))
+            QSKIP("Cannot create a directory symlink on this volume");
+#endif
+        const QString root = alias + "/images";
+        QFile image(root + "/new.jpg");
+        QVERIFY(!darkeye::isManagedImagePath(alias, image.fileName()));
+        QVERIFY(!darkeye::isManagedImagePath(temp.path(), image.fileName()));
+        QVERIFY(darkeye::isManagedImagePath(root, image.fileName()));
+        QVERIFY(image.open(QIODevice::WriteOnly));
+        image.close();
+        QVERIFY(darkeye::isManagedImagePath(root, image.fileName()));
+        QVERIFY(darkeye::isManagedImagePath(root, QFileInfo(image).canonicalFilePath()));
+        QVERIFY(darkeye::isManagedImagePath(QFileInfo(root).canonicalFilePath(), image.fileName()));
+        QVERIFY(image.remove());
+        QVERIFY(QDir().rmdir(temp.filePath("real/images")));
+        QVERIFY(QDir().rmdir(temp.filePath("real")));
+        QVERIFY(!darkeye::isManagedImagePath(temp.path(), image.fileName()));
+        QVERIFY(!darkeye::isManagedImagePath(root, image.fileName()));
+    }
+
+    void managedImageReentry()
+    {
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        const QString root = temp.filePath("images");
+        QVERIFY(QDir().mkpath(root));
+        const QString link = root + "/back";
+#ifdef Q_OS_WIN
+        QProcess junction;
+        junction.setWorkingDirectory(root);
+        junction.start("cmd.exe", {"/d", "/c", "mklink", "/J", "back", ".."});
+        if (!junction.waitForFinished() || junction.exitCode() != 0)
+            QSKIP("Cannot create a junction on this volume");
+#else
+        if (!QFile::link(temp.path(), link))
+            QSKIP("Cannot create a directory symlink on this volume");
+#endif
+        const bool escaped = darkeye::isManagedImagePath(root, link + "/outside.jpg");
+        const bool reentered = darkeye::isManagedImagePath(root, link + "/images/new.jpg");
+#ifdef Q_OS_WIN
+        QVERIFY(QDir().rmdir(link));
+#else
+        QVERIFY(QFile::remove(link));
+#endif
+        QVERIFY(!escaped);
+        QVERIFY(!reentered);
+    }
+
+    void managedImageFileLink()
+    {
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        QFile target(temp.filePath("outside.jpg"));
+        QVERIFY(target.open(QIODevice::WriteOnly));
+        target.close();
+        const QString root = temp.filePath("images");
+        QVERIFY(QDir().mkpath(root));
+        const QFileInfo link(root + "/link.jpg");
+        std::error_code error;
+        std::filesystem::create_symlink(QFileInfo(target).filesystemFilePath(), link.filesystemFilePath(), error);
+        if (error)
+            QSKIP("Cannot create a file symlink on this volume");
+        QVERIFY(!darkeye::isManagedImagePath(root, link.filePath()));
+        QVERIFY(target.remove());
+        QVERIFY(!darkeye::isManagedImagePath(root, link.filePath()));
+    }
+
     void rejectsBackupWithoutTargetIdentity()
     {
         QTemporaryDir root;

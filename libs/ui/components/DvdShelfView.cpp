@@ -238,6 +238,15 @@ protected:
             setValue(indexAt(event->position().x()) + m_dragOffset);
     }
 
+    void mouseReleaseEvent(QMouseEvent *event) override
+    {
+        // Native move events may be coalesced before the button is released.
+        if (event->button() == Qt::LeftButton)
+            setValue(indexAt(event->position().x()) + m_dragOffset);
+        else
+            QSlider::mouseReleaseEvent(event);
+    }
+
 private:
     int spineWidth() const
     {

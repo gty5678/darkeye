@@ -9,25 +9,71 @@
 #include <QSaveFile>
 #include <QSqlQuery>
 #include <QTemporaryFile>
+#include <filesystem>
 
 namespace darkeye {
 
 bool isManagedImagePath(const QString &directory, const QString &path)
 {
-    if (directory.isEmpty() || path.isEmpty()) return false;
-    if (QDir::fromNativeSeparators(path).split('/').contains("..")) return false;
-    const QDir root(directory);
-    const QFileInfo file(path);
-    const QString relative = root.relativeFilePath(file.absoluteFilePath());
-    if (relative == ".." || relative.startsWith("../") || QDir::isAbsolutePath(relative)
-        || relative.contains(':') || file.isSymLink() || file.isJunction()) return false;
-    QDir parent = file.absoluteDir();
-    for (;;) {
-        const QFileInfo info(parent.absolutePath());
-        if (info.isSymLink() || info.isJunction()) return false;
-        if (parent.isRoot()) return true;
-        parent = QFileInfo(parent.absolutePath()).absoluteDir();
+    namespace fs = std::filesystem;
+    const auto invalid = [](const QString &value) {
+        return value.isEmpty() || value.contains(QChar::Null)
+            || QDir::fromNativeSeparators(value).split('/').contains("..");
+    };
+    if (invalid(directory) || invalid(path)) return false;
+
+    const auto absent = [](const QFileInfo &info) {
+        std::error_code error;
+        const auto status = fs::symlink_status(info.filesystemFilePath(), error);
+        return status.type() == fs::file_type::not_found
+            && (!error || error == std::errc::no_such_file_or_directory);
+    };
+
+    // Imports may create a missing root. Only accept an exact, missing suffix
+    // below an accessible directory. Never follow a replacement of the root.
+    QFileInfo root(QDir(directory).absolutePath());
+    QStringList missing;
+    while (!root.exists()) {
+        if (root.isRoot() || root.isSymLink() || root.isJunction() || !absent(root)) return false;
+        missing.prepend(root.fileName());
+        root = QFileInfo(root.absolutePath());
     }
+    if (!root.isDir() || root.isSymLink() || root.isJunction() || !root.isReadable()) return false;
+    const QString anchor = root.canonicalFilePath();
+    if (anchor.isEmpty()) return false;
+
+    // Match the first occurrence of the trusted directory, so a link inside
+    // it cannot leave and re-enter the tree. Preserve the original components.
+    QList<QFileInfo> parts;
+    QFileInfo current(QFileInfo(path).absoluteFilePath());
+    for (;;) {
+        parts.prepend(current);
+        if (current.isRoot()) break;
+        const QFileInfo parent(current.absolutePath());
+        if (parent.filePath() == current.filePath()) return false;
+        current = parent;
+    }
+    const auto trusted = QFileInfo(anchor).filesystemFilePath();
+    bool inside = false;
+    for (qsizetype i = 0; i < parts.size(); ++i) {
+        const auto &part = parts.at(i);
+        if (!inside) {
+            std::error_code error;
+            if (!part.isDir() || !fs::equivalent(trusted, part.filesystemFilePath(), error)) continue;
+            if (part.isSymLink() || part.isJunction()) return false;
+            inside = true;
+            continue;
+        }
+        if (part.fileName().contains(':') || part.isSymLink() || part.isJunction()) return false;
+        if (!missing.isEmpty()) {
+            if (part.fileName() != missing.takeFirst() || !absent(part)) return false;
+        } else if (i == parts.size() - 1) {
+            return part.exists() ? part.isFile() : absent(part);
+        } else if (part.exists() ? !part.isDir() || !part.isReadable() : !absent(part)) {
+            return false;
+        }
+    }
+    return false;
 }
 
 namespace {
@@ -115,7 +161,8 @@ QStringList ResourceJournal::inspect(QSqlDatabase database, const ResourceDirect
             const QString target = QDir(root).absoluteFilePath(relative);
             const QString stage = folder.filePath(QString::number(i));
             const QString backup = stage + ".old";
-            if (relative.isEmpty() || QDir::isAbsolutePath(relative) || !isManagedImagePath(root, target)
+            if (relative.isEmpty() || QDir::isAbsolutePath(relative)
+                || QDir::fromNativeSeparators(relative).split('/').contains("..") || !isManagedImagePath(root, target)
                 || !isManagedImagePath(folder.path(), backup) || !isManagedImagePath(folder.path(), stage)) continue;
             messages.append(target);
             if (!repairMissing || !obj.value("stageConsumedOnInstall").toBool() || QFileInfo::exists(target)) continue;

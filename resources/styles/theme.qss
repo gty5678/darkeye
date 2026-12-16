@@ -577,6 +577,28 @@ QWidget#DataQualityContent QLabel#DesignLabel[sectionHeading="true"] {
     font-size: {{font_size_heading}};
     font-weight: 600;
 }
+QFrame#DataQualityFieldStats QLabel[fieldValue="true"] {
+    font-weight: 600;
+}
+QPushButton[fieldCard="true"] {
+    color: {{color_text}};
+    background-color: transparent;
+    border: {{border_width_thin}} solid transparent;
+    border-radius: {{radius_sm}};
+    padding: 0;
+    text-align: left;
+}
+QPushButton[fieldCard="true"]:hover {
+    background-color: {{color_bg_page}};
+    border-color: {{color_border_control}};
+}
+QPushButton[fieldCard="true"]:checked {
+    background-color: {{color_bg_page}};
+    border-color: {{color_primary}};
+}
+QPushButton[fieldCard="true"]:focus {
+    border-color: {{color_border_focus}};
+}
 
 QTabBar#DesignTabBar,
 QTabWidget#ManagementTabs > QTabBar {
@@ -1138,6 +1160,7 @@ QPushButton#DesignButton[managementRoute] {
 }
 QFrame#CollectionManagementCard,
 QFrame#DesignLinkCard,
+QFrame#DataQualityFieldStats,
 QFrame#DataQualityMetric {
     color: {{color_text}};
     background-color: {{color_bg}};

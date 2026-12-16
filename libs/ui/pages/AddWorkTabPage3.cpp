@@ -394,7 +394,9 @@ void AddWorkTabPage3::lazyLoad()
     connect(m_notes, &WikiTextEdit::actressLinkRequested,
             this, &AddWorkTabPage3::actressLinkRequested);
     m_chineseStory = new DesignPlainTextEdit(this);
+    m_chineseStory->setProperty("workControlId", QStringLiteral("WorkChineseStoryInput"));
     m_japaneseStory = new DesignPlainTextEdit(this);
+    m_japaneseStory->setProperty("workControlId", QStringLiteral("WorkJapaneseStoryInput"));
     const auto configureFormField = [](QWidget *widget) {
         widget->setMinimumHeight(kFormControlMinimumHeight);
         widget->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
@@ -431,8 +433,10 @@ void AddWorkTabPage3::lazyLoad()
     addFormRow(form, QCoreApplication::translate("Darkeye", "系列："), m_series);
     m_actresses = new PersonTransferSelector(QCoreApplication::translate("Darkeye", "女优"), this, &m_themes);
     m_actresses->setObjectName(QStringLiteral("WorkActressSelector"));
+    m_actresses->setProperty("workControlId", QStringLiteral("WorkActressSelector"));
     m_actors = new PersonTransferSelector(QCoreApplication::translate("Darkeye", "男优"), this, &m_themes);
     m_actors->setObjectName(QStringLiteral("WorkActorSelector"));
+    m_actors->setProperty("workControlId", QStringLiteral("WorkActorSelector"));
     for (auto *selector : {m_actresses, m_actors}) {
         const PersonKind kind = selector == m_actresses ? PersonKind::Actress : PersonKind::Actor;
         connect(selector, &PersonTransferSelector::detailRequested, this,
@@ -445,6 +449,7 @@ void AddWorkTabPage3::lazyLoad()
         m_database.databaseName(), true, &tagError,
         [](QSqlDatabase connection) { return WorkRepository(connection).tagOptions(); });
     m_tags = new WorkTagSelector(tagOptions, &m_themes, this);
+    m_tags->setProperty("workControlId", QStringLiteral("WorkTagSelector"));
     m_tags->setSelectedColumnLayout(WorkTagSelector::SelectedColumnLayout::ThreeColumns);
     m_tags->useResponsiveLayout();
     m_tags->setLoader(
@@ -1884,8 +1889,27 @@ void AddWorkTabPage3::focusField(const QString &field)
         showCoverTab(field == QStringLiteral("cover") ? originalCoverSlot : field);
         return;
     }
-    const auto slot = field == QStringLiteral("WorkJapaneseTitleInput") ? QStringLiteral("jp_text")
-                                                                         : QStringLiteral("basic");
+    QString controlId = field;
+    if (field == QStringLiteral("WorkChineseTitleInput") && m_localizedTitle)
+        controlId = QStringLiteral("WorkLocalizedTitleInput");
+    else if (field == QStringLiteral("WorkChineseStoryInput") && m_localizedStory)
+        controlId = QStringLiteral("WorkLocalizedStoryInput");
+    QWidget *control = nullptr;
+    QString slot;
+    for (auto it = m_slotWidgets.cbegin(); it != m_slotWidgets.cend() && control == nullptr; ++it) {
+        QWidget *slotWidget = it.value();
+        if (!slotWidget)
+            continue;
+        for (QWidget *candidate : slotWidget->findChildren<QWidget *>()) {
+            if (candidate->property("workControlId").toString() == controlId) {
+                control = candidate;
+                slot = it.key();
+                break;
+            }
+        }
+    }
+    if (!control)
+        return;
     const auto config = contentConfig(slot);
     if (!config.widget)
         return;
@@ -1893,15 +1917,19 @@ void AddWorkTabPage3::focusField(const QString &field)
     if (!pane)
         return;
     pane->setCurrentContentId(config.contentId);
-    for (auto *control : config.widget->findChildren<QWidget *>()) {
-        if (control->property("workControlId").toString() != field)
-            continue;
-        control->setFocus();
-        for (auto *parent = control->parentWidget(); parent && parent != pane; parent = parent->parentWidget()) {
-            if (auto *scroll = qobject_cast<QScrollArea *>(parent))
-                scroll->ensureWidgetVisible(control);
+    QWidget *focusTarget = control;
+    if (controlId == QStringLiteral("WorkTagSelector")) {
+        for (QWidget *child : control->findChildren<QWidget *>()) {
+            if (child->property("workControlId").toString() == QStringLiteral("WorkTagSearch")) {
+                focusTarget = child;
+                break;
+            }
         }
-        break;
+    }
+    focusTarget->setFocus();
+    for (auto *parent = control->parentWidget(); parent && parent != pane; parent = parent->parentWidget()) {
+        if (auto *scroll = qobject_cast<QScrollArea *>(parent))
+            scroll->ensureWidgetVisible(control);
     }
 }
 

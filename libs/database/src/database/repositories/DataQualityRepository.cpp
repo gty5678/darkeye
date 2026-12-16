@@ -35,7 +35,7 @@ void DataQualityRepository::works(const std::function<void(const WorkQuality &)>
         "SELECT DISTINCT r.work_id FROM work_actor_relation r JOIN actor USING (actor_id)) "
         "SELECT w.work_id, w.serial_number, w.release_date, w.runtime, "
         "w.image_url, w.image2_url, w.cn_title, w.jp_title, w.zh_tw_title, w.ko_title, "
-        "w.director, w.jp_story, "
+        "w.director, w.jp_story, w.cn_story, "
         "m.maker_id IS NOT NULL AS has_maker, l.label_id IS NOT NULL AS has_label, "
         "s.series_id IS NOT NULL AS has_series, "
         "ac.work_id IS NOT NULL AS has_actress, oc.work_id IS NOT NULL AS has_actor, "
@@ -58,11 +58,14 @@ void DataQualityRepository::works(const std::function<void(const WorkQuality &)>
             bool hasTitle = false;
             for (int column = 6; column <= 9; ++column)
                 hasTitle |= !q.value(column).toString().trimmed().isEmpty();
+            const bool hasChineseTitle = !q.value(6).toString().trimmed().isEmpty();
             const bool hasJapaneseTitle = !q.value(7).toString().trimmed().isEmpty();
             const bool hasDirector = !q.value(10).toString().trimmed().isEmpty();
             const bool hasJapaneseStory = !q.value(11).toString().trimmed().isEmpty();
+            const bool hasChineseStory = !q.value(12).toString().trimmed().isEmpty();
             visit({id, name, date, q.value(4).toString(), q.value(5).toString(),
-                   validDate, hasRuntime, hasTitle, hasJapaneseTitle, hasDirector, hasJapaneseStory,
+                   validDate, hasRuntime, hasTitle, hasChineseTitle, hasJapaneseTitle,
+                   hasDirector, hasChineseStory, hasJapaneseStory,
                    q.value(QStringLiteral("has_actress")).toBool(), q.value(QStringLiteral("has_actor")).toBool(),
                    q.value(QStringLiteral("has_tag")).toBool(), q.value(QStringLiteral("has_maker")).toBool(),
                    q.value(QStringLiteral("has_label")).toBool(), q.value(QStringLiteral("has_series")).toBool(),

@@ -17,8 +17,10 @@ struct WorkQuality
     bool validDate;
     bool hasRuntime;
     bool hasTitle;
+    bool hasChineseTitle;
     bool hasJapaneseTitle;
     bool hasDirector;
+    bool hasChineseStory;
     bool hasJapaneseStory;
     bool hasActress;
     bool hasActor;

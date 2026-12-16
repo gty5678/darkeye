@@ -101,6 +101,8 @@
 #include <QLayout>
 #include <QLineEdit>
 #include <QLabel>
+#include <QHeaderView>
+#include <QProgressBar>
 #include <QToolButton>
 #include <QMenu>
 #include <QMouseEvent>
@@ -1502,6 +1504,30 @@ void MainWindowSmokeTest::dataQualityScansActiveDatabase()
     QCOMPARE(metric(QStringLiteral("待确认实体")), QStringLiteral("2"));
     QCOMPARE(widget.findChildren<QFrame *>(QStringLiteral("DataQualityMetric")).size(), 3);
     QVERIFY(issues->findItems(QStringLiteral("作品发行日期冲突"), Qt::MatchStartsWith).isEmpty());
+    for (const auto *removed : {"发行日期缺失或无效", "作品标题缺失", "作品时长缺失", "图片资源缺失"})
+        QVERIFY(issues->findItems(QString::fromUtf8(removed), Qt::MatchStartsWith).isEmpty());
+
+    const auto fieldCell = [&widget](const QString &key) {
+        return widget.findChild<QWidget *>(QStringLiteral("DataQualityField_%1").arg(key));
+    };
+    const auto fieldValue = [&fieldCell](const QString &key) {
+        auto *cell = fieldCell(key);
+        auto *value = cell ? cell->findChild<QLabel *>(QStringLiteral("DataQualityFieldValue")) : nullptr;
+        return value ? value->text() : QString();
+    };
+    QVERIFY(fieldCell(QStringLiteral("cover")));
+    QCOMPARE(fieldCell(QStringLiteral("cover"))->property("filledCount").toLongLong(), 1);
+    QCOMPARE(fieldCell(QStringLiteral("cover"))->property("totalCount").toLongLong(), 2);
+    QVERIFY(fieldCell(QStringLiteral("cover"))->toolTip().contains(QStringLiteral("1 / 2")));
+    auto *coverBar = fieldCell(QStringLiteral("cover"))->findChild<QProgressBar *>(QStringLiteral("DesignProgressBar"));
+    QVERIFY(coverBar);
+    QCOMPARE(coverBar->value(), 500);
+    QCOMPARE(fieldValue(QStringLiteral("cover")), QStringLiteral("50.0%"));
+    QCOMPARE(fieldValue(QStringLiteral("cn_title")), QStringLiteral("0.0%"));
+    QCOMPARE(fieldValue(QStringLiteral("jp_title")), QStringLiteral("50.0%"));
+    QCOMPARE(fieldValue(QStringLiteral("cn_story")), QStringLiteral("0.0%"));
+    QCOMPARE(fieldValue(QStringLiteral("fanart")), QStringLiteral("50.0%"));
+    QCOMPARE(fieldValue(QStringLiteral("runtime")), QStringLiteral("50.0%"));
 
     const auto showIssue = [issues](const QString &title) {
         const auto matching = issues->findItems(title, Qt::MatchStartsWith);
@@ -1519,11 +1545,38 @@ void MainWindowSmokeTest::dataQualityScansActiveDatabase()
     QCOMPARE(workRequested.size(), 1);
     QCOMPARE(workRequested.first().first().toLongLong(), 2);
 
-    showIssue(QStringLiteral("发行日期缺失或无效"));
-    QCOMPARE(details->horizontalHeaderItem(1)->text(), QStringLiteral("问题详情"));
+    QPushButton *editButton = nullptr;
+    for (auto *button : widget.findChildren<QPushButton *>()) {
+        if (button->text() == QStringLiteral("编辑所选记录"))
+            editButton = button;
+    }
+    QVERIFY(editButton);
+    auto *coverCard = qobject_cast<QPushButton *>(fieldCell(QStringLiteral("cover")));
+    QVERIFY(coverCard);
+    QVERIFY(coverCard->layout());
+    QVERIFY(coverCard->sizeHint().height() >= coverCard->layout()->sizeHint().height());
+    coverCard->click();
+    QVERIFY(coverCard->isChecked());
+    QCOMPARE(issues->currentRow(), -1);
+    QCOMPARE(details->horizontalHeaderItem(0)->text(), QStringLiteral("番号"));
+    QCOMPARE(details->horizontalHeaderItem(1)->text(), QStringLiteral("缺失情况"));
     QCOMPARE(details->rowCount(), 1);
     QCOMPARE(details->item(0, 0)->text(), QStringLiteral("MISSING-002"));
-    showIssue(QStringLiteral("图片资源缺失"));
+    QCOMPARE(details->item(0, 1)->text(), QStringLiteral("缺少本地封面"));
+    QVERIFY(!details->isSortingEnabled());
+    QVERIFY(!editButton->isEnabled());
+    details->selectRow(0);
+    QVERIFY(editButton->isEnabled());
+    editButton->click();
+    QCOMPARE(workRequested.size(), 2);
+    QCOMPARE(workRequested.last().at(0).toLongLong(), 2);
+    QCOMPARE(workRequested.last().at(1).toString(), QStringLiteral("cover"));
+
+    showIssue(QStringLiteral("疑似重复人物"));
+    QVERIFY(!coverCard->isChecked());
+    QCOMPARE(issues->currentRow(), 0);
+    QCOMPARE(details->horizontalHeaderItem(1)->text(), QStringLiteral("问题详情"));
+    QVERIFY(!details->isSortingEnabled());
     QCOMPARE(details->rowCount(), 2);
     showIssue(QStringLiteral("未归类标签"));
     QCOMPARE(details->findItems(QStringLiteral("QualityFixtureUncategorized"), Qt::MatchExactly).size(), 1);
@@ -1531,28 +1584,52 @@ void MainWindowSmokeTest::dataQualityScansActiveDatabase()
     showIssue(QStringLiteral("未关联作品的人物"));
     QCOMPARE(details->rowCount(), 1);
     QVERIFY(details->item(0, 0)->text().endsWith(QStringLiteral("(#2)")));
-    showIssue(QStringLiteral("作品时长缺失"));
-    QCOMPARE(details->rowCount(), 1);
     QVERIFY(sql.exec(QStringLiteral("UPDATE work SET runtime=90 WHERE work_id=2")));
     QCOMPARE(sql.numRowsAffected(), 1);
     QTRY_VERIFY(details->isVisible());
     widget.invalidate();
-    QCOMPARE(details->rowCount(), 0);
+    QCOMPARE(fieldValue(QStringLiteral("runtime")), QStringLiteral("100.0%"));
+    QCOMPARE(details->rowCount(), 1);
 
     QVERIFY(sql.exec(QStringLiteral("UPDATE work SET jp_title='   ', cn_title='Translated title' WHERE work_id=1")));
     widget.invalidate();
     QCOMPARE(metric(QStringLiteral("作品信息完整度")), QStringLiteral("0.0%"));
     QCOMPARE(metric(QStringLiteral("封面完整度")), QStringLiteral("50.0%"));
+    QCOMPARE(fieldValue(QStringLiteral("jp_title")), QStringLiteral("0.0%"));
+    QCOMPARE(fieldValue(QStringLiteral("cn_title")), QStringLiteral("50.0%"));
+    QCOMPARE(coverBar->value(), 500);
+    auto *cnTitleCard = qobject_cast<QPushButton *>(fieldCell(QStringLiteral("cn_title")));
+    QVERIFY(cnTitleCard);
+    cnTitleCard->click();
+    QCOMPARE(details->rowCount(), 1);
+    QCOMPARE(details->item(0, 0)->text(), QStringLiteral("MISSING-002"));
+    QCOMPARE(details->item(0, 1)->text(), QStringLiteral("未填写中文标题"));
     showIssue(QStringLiteral("未完整信息"));
     QCOMPARE(details->rowCount(), 2);
+    QVERIFY(details->isSortingEnabled());
+    QCOMPARE(details->horizontalHeader()->sortIndicatorSection(), 1);
+    QCOMPARE(details->horizontalHeader()->sortIndicatorOrder(), Qt::DescendingOrder);
+    QCOMPARE(details->item(0, 1)->text(), QStringLiteral("0000010000000"));
+    QCOMPARE(details->item(1, 1)->text(), QStringLiteral("1111111011111"));
+    details->cellActivated(0, 1);
+    QCOMPARE(workRequested.size(), 3);
+    QCOMPARE(workRequested.last().first().toLongLong(), 2);
+    details->sortItems(1, Qt::AscendingOrder);
+    QCOMPARE(details->horizontalHeader()->sortIndicatorOrder(), Qt::AscendingOrder);
     QCOMPARE(details->item(0, 1)->text(), QStringLiteral("1111111011111"));
     QCOMPARE(details->item(1, 1)->text(), QStringLiteral("0000010000000"));
+    details->cellActivated(0, 1);
+    QCOMPARE(workRequested.size(), 4);
+    QCOMPARE(workRequested.last().first().toLongLong(), 1);
 
     QVERIFY(sql.exec(QStringLiteral("UPDATE work SET jp_title='Title' WHERE work_id=1")));
     QVERIFY(cover.remove());
     widget.invalidate();
     QCOMPARE(metric(QStringLiteral("作品信息完整度")), QStringLiteral("0.0%"));
     QCOMPARE(metric(QStringLiteral("封面完整度")), QStringLiteral("0.0%"));
+    QCOMPARE(fieldValue(QStringLiteral("jp_title")), QStringLiteral("50.0%"));
+    QCOMPARE(fieldValue(QStringLiteral("cover")), QStringLiteral("0.0%"));
+    QCOMPARE(coverBar->value(), 0);
 }
 
 void MainWindowSmokeTest::settingsDialogClosesWithoutTitleBar()

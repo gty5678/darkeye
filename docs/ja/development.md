@@ -785,7 +785,7 @@ exe 同級の`portable.ini`のみをチェックし,父ディレクトリをチ�
 | --- | --- |
 | `*-portable.7z` / `*-portable.zip` | GitHub Release `v<项目版本>` |
 |  `*-setup.exe` / `*-setup.dmg`  | GitHub のリリース |
-| `*-update.tar.zst` | GitHub Release + R2 `releases/<文件名>` |
+| `*-update.tar.zst` | R2 `releases/<文件名>` |
 | `latest.json` | R2 `updates/stable/<平台>/latest.json` |
 
 プラットフォームは`windows-x64`と`macos-arm64`で,それぞれのリストは互いに覆われません.

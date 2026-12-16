@@ -34,7 +34,7 @@ def collect(root, version):
                 or manifest["packages"][target].get("url") != expected_url
                 or manifest["packages"][target].get("sha256") != file_sha256(archive)):
             raise RuntimeError(f"Invalid update manifest: {manifest_path}")
-        assets.extend(packages)
+        assets.extend(distributions)
         updates.append((target, archive, manifest_path))
     return assets, updates
 

@@ -785,7 +785,7 @@ exe를 확인하는 것만으로도 `portable.ini`부모 목록을 확인하지 
 | --- | --- |
 | `*-portable.7z` / `*-portable.zip` | GitHub Release `v<项目版本>` |
 |  `*-setup.exe` / `*-setup.dmg`  | GitHub 발매와 같은 |
-| `*-update.tar.zst` | GitHub Release + R2 `releases/<文件名>` |
+| `*-update.tar.zst` | R2 `releases/<文件名>` |
 | `latest.json` | R2 `updates/stable/<平台>/latest.json` |
 
 플랫폼은 각각 `windows-x64`와 `macos-arm64`이며, 각각의 목록은 서로를 다루지 않습니다.

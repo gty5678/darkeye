@@ -197,7 +197,7 @@ class PackagingTest(unittest.TestCase):
             base.name + "-portable.zip", base.name + "-setup.dmg",
             archive.name, "latest.json"})
 
-    def test_publish_collects_all_packages_and_rejects_update_hash_mismatch(self):
+    def test_publish_separates_release_assets_from_updates_and_rejects_update_hash_mismatch(self):
         version = "1.2.5"
         expected_assets = []
         expected_updates = []
@@ -221,7 +221,7 @@ class PackagingTest(unittest.TestCase):
                     "sha256": package.file_sha256(archive),
                 }},
             }), encoding="utf-8")
-            expected_assets.extend(packages)
+            expected_assets.extend(packages[:2])
             expected_updates.append((target, archive, manifest))
 
         self.assertEqual(publish_release.collect(self.root, version),

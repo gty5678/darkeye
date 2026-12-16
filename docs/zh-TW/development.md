@@ -785,7 +785,7 @@ DataDirectory=../data
 | --- | --- |
 | `*-portable.7z` / `*-portable.zip` | GitHub Release `v<项目版本>` |
 | `*-setup.exe` / `*-setup.dmg` | 同一個 GitHub Release |
-| `*-update.tar.zst` | GitHub Release + R2 `releases/<文件名>` |
+| `*-update.tar.zst` | R2 `releases/<文件名>` |
 | `latest.json` | R2 `updates/stable/<平台>/latest.json` |
 
 平臺分別為 `windows-x64` 和 `macos-arm64`，各自的清單不會覆蓋對方。
@@ -809,7 +809,7 @@ R2 憑證需要目標 bucket 的物件讀寫許可權。GitHub 使用工作流�
 - 推送 `v*` 標籤：自動構建併發布，標籤必須與 `CMakeLists.txt` 的版本完全一致，例如 `v1.2.5`。
 - 手動釋出會使用專案版本建立標籤，指向本次構建的 commit。
 
-先校驗兩個平臺全部檔案、更新地址和 SHA256，再上傳兩個平台共八個發行檔案到 GitHub 草稿 Release。兩個更新包均上傳完成後，才更新各平臺清單，最後公開 GitHub Release。失敗時草稿保留，可重試；已經公開的同版本 Release 會被拒絕覆蓋。兩個平臺的 R2 清單無法跨物件原子更新，部分失敗時可重試工作流。
+先校驗兩個平臺全部檔案、更新地址和 SHA256，再上傳兩個平台共四個發行檔案到 GitHub 草稿 Release。兩個更新包均上傳完成後，才更新各平臺清單，最後公開 GitHub Release。失敗時草稿保留，可重試；已經公開的同版本 Release 會被拒絕覆蓋。兩個平臺的 R2 清單無法跨物件原子更新，部分失敗時可重試工作流。
 
 本地檢查下載後的 artifacts（保留 `Darkeye-windows-x64/` 和 `Darkeye-macos-arm64/` 兩個子目錄）：
 

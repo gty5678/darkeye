@@ -842,7 +842,7 @@ python3 tools/publish_people_seed.py --publish
 | --- | --- |
 | `*-portable.7z` / `*-portable.zip` | GitHub Release `v<项目版本>` |
 | `*-setup.exe` / `*-setup.dmg` | 同一个 GitHub Release |
-| `*-update.tar.zst` | GitHub Release + R2 `releases/<文件名>` |
+| `*-update.tar.zst` | R2 `releases/<文件名>` |
 | `latest.json` | R2 `updates/stable/<平台>/latest.json` |
 
 平台分别为 `windows-x64` 和 `macos-arm64`，各自的清单不会覆盖对方。
@@ -866,7 +866,7 @@ R2 凭证需要目标 bucket 的对象读写权限。GitHub 使用工作流自�
 - 推送 `v*` 标签：自动构建并发布，标签必须与 `CMakeLists.txt` 的版本完全一致，例如 `v1.2.5`。
 - 手动发布会使用项目版本创建标签，指向本次构建的 commit。
 
-先校验两个平台全部文件、更新地址和 SHA256，再上传两个平台共八个发行文件到 GitHub 草稿 Release。两个更新包均上传完成后，才更新各平台清单，最后公开 GitHub Release。失败时草稿保留，可重试；已经公开的同版本 Release 会被拒绝覆盖。两个平台的 R2 清单无法跨对象原子更新，部分失败时可重试工作流。
+先校验两个平台全部文件、更新地址和 SHA256，再上传两个平台共四个发行文件到 GitHub 草稿 Release。两个更新包均上传完成后，才更新各平台清单，最后公开 GitHub Release。失败时草稿保留，可重试；已经公开的同版本 Release 会被拒绝覆盖。两个平台的 R2 清单无法跨对象原子更新，部分失败时可重试工作流。
 
 本地检查下载后的 artifacts（保留 `Darkeye-windows-x64/` 和 `Darkeye-macos-arm64/` 两个子目录）：
 

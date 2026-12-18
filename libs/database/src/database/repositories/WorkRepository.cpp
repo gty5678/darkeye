@@ -115,11 +115,8 @@ bool insertCoverSources(QSqlDatabase database, qint64 workId, const QStringList 
         query.bindValue(0, workId);
         query.bindValue(1, url);
         query.bindValue(2, workId);
-        if (!query.exec()) {
-            if (errorMessage)
-                *errorMessage = query.lastError().text();
+        if (!darkeye::querySql::execute(query, errorMessage))
             return false;
-        }
         if (query.numRowsAffected() > 0)
             darkeye::DatabaseChanges::record(database, darkeye::WorkMetadataChanged);
     }
@@ -294,14 +291,8 @@ SELECT work.*,
 FROM work WHERE work_id=?
 )"));
     query.addBindValue(workId);
-    if (!query.exec())
-    {
-        if (errorMessage != nullptr)
-        {
-            *errorMessage = query.lastError().text();
-        }
+    if (!querySql::execute(query, errorMessage))
         return std::nullopt;
-    }
     if (!query.next())
     {
         return std::nullopt;
@@ -400,12 +391,8 @@ std::optional<WorkDetails> WorkRepository::findDetailsById(qint64 workId,
             "WHERE relation.work_id=? GROUP BY relation.%1 ORDER BY names.cn, names.jp")
             .arg(idColumn, relation, nameTable, nameIdColumn));
         query.addBindValue(workId);
-        if (!query.exec())
-        {
-            if (errorMessage != nullptr)
-                *errorMessage = query.lastError().text();
+        if (!querySql::execute(query, errorMessage))
             return people;
-        }
         while (query.next())
         {
             const auto fields = query.record();
@@ -490,12 +477,8 @@ QList<qint64> WorkRepository::workIdsWithoutAlternateCoverBefore(
         "AND date(substr(trim(release_date), 1, 10), '+0 days')<? "
         "ORDER BY substr(trim(release_date), 1, 10), work_id"));
     query.addBindValue(releaseDate);
-    if (!query.exec())
-    {
-        if (errorMessage)
-            *errorMessage = query.lastError().text();
+    if (!querySql::execute(query, errorMessage))
         return {};
-    }
 
     QList<qint64> ids;
     while (query.next()) {
@@ -743,12 +726,8 @@ std::optional<QSet<QString>> WorkRepository::existingSerials(
                       .arg(placeholders.join(QLatin1Char(','))));
     for (const QString &serial : normalizedSerials)
         query.addBindValue(serial);
-    if (!query.exec())
-    {
-        if (errorMessage != nullptr)
-            *errorMessage = query.lastError().text();
+    if (!querySql::execute(query, errorMessage))
         return std::nullopt;
-    }
 
     QSet<QString> existing;
     while (query.next())
@@ -803,14 +782,8 @@ std::optional<qint64> WorkRepository::findIdBySerial(const QString &serialNumber
     QSqlQuery query(m_database);
     query.prepare(QStringLiteral("SELECT work_id FROM work WHERE serial_number=?"));
     query.addBindValue(serialNumber);
-    if (!query.exec())
-    {
-        if (errorMessage != nullptr)
-        {
-            *errorMessage = query.lastError().text();
-        }
+    if (!querySql::execute(query, errorMessage))
         return std::nullopt;
-    }
     if (!query.next())
     {
         return std::nullopt;
@@ -834,14 +807,8 @@ std::optional<qint64> WorkRepository::insertSerial(const QString &serialNumber,
     QSqlQuery query(m_database);
     query.prepare(QStringLiteral("INSERT INTO work(serial_number) VALUES(?)"));
     query.addBindValue(normalized);
-    if (!query.exec())
-    {
-        if (errorMessage != nullptr)
-        {
-            *errorMessage = query.lastError().text();
-        }
+    if (!querySql::execute(query, errorMessage))
         return std::nullopt;
-    }
     const auto id = query.lastInsertId().toLongLong();
     DatabaseChanges::record(m_database, WorksChanged, id);
     return id;
@@ -999,12 +966,8 @@ QList<WorkStateRecord> WorkRepository::listByDeletedState(bool deleted, const QS
         query.addBindValue(pattern);
         query.addBindValue(pattern);
     }
-    if (!query.exec())
-    {
-        if (errorMessage != nullptr)
-            *errorMessage = query.lastError().text();
+    if (!querySql::execute(query, errorMessage))
         return {};
-    }
     QList<WorkStateRecord> records;
     const QSqlRecord record = query.record();
     while (query.next())
@@ -1359,11 +1322,8 @@ bool WorkRepository::supplementDetails(const Work &work, const QList<qint64> &ac
             query.bindValue(1, id);
             query.bindValue(2, work.id);
             query.bindValue(3, id);
-            if (!query.exec()) {
-                if (errorMessage)
-                    *errorMessage = query.lastError().text();
+            if (!querySql::execute(query, errorMessage))
                 return false;
-            }
         }
         return true;
     };

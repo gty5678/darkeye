@@ -214,14 +214,8 @@ QMap<QDate, int> PrivateRepository::dailyCounts(int year, PersonalRecordKind kin
                                  "GROUP BY DATE(%1) ORDER BY DATE(%1)")
                       .arg(timeColumn, table));
     query.addBindValue(QString::number(year));
-    if (!query.exec())
-    {
-        if (errorMessage != nullptr)
-        {
-            *errorMessage = query.lastError().text();
-        }
+    if (!querySql::execute(query, errorMessage))
         return {};
-    }
 
     QMap<QDate, int> counts;
     while (query.next())

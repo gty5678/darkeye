@@ -1,4 +1,5 @@
 #include "database/repositories/StatisticsRepository.h"
+#include "QueryExecution.h"
 #include "database/repositories/PersonRepository.h"
 
 #include <QDate>
@@ -210,12 +211,8 @@ std::optional<TopActressStatistic> StatisticsRepository::topActress(
             query.addBindValue(work.key());
         remaining -= count;
 
-        if (!query.exec())
-        {
-            if (errorMessage != nullptr)
-                *errorMessage = query.lastError().text();
+        if (!querySql::execute(query, errorMessage))
             return std::nullopt;
-        }
 
         while (query.next())
         {

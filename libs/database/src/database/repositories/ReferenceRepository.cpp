@@ -90,12 +90,8 @@ findRecord(QSqlDatabase database, darkeye::ReferenceKind kind, qint64 id, QStrin
                       .arg(idColumn(kind), extra.isEmpty() ? QStringLiteral("NULL") : extra,
                            tableName(kind), chineseNameExpression(kind)));
     query.addBindValue(id);
-    if (!query.exec())
-    {
-        if (errorMessage != nullptr)
-            *errorMessage = query.lastError().text();
+    if (!darkeye::querySql::execute(query, errorMessage))
         return std::nullopt;
-    }
     if (!query.next())
     {
         if (errorMessage != nullptr)
@@ -260,12 +256,8 @@ QList<ReferenceRecord> ReferenceRepository::list(ReferenceKind kind, QString *er
                                  "FROM %3 ORDER BY %1 DESC")
                       .arg(idColumn(kind), extra.isEmpty() ? QStringLiteral("NULL") : extra,
                            tableName(kind), chineseNameExpression(kind)));
-    if (!query.exec())
-    {
-        if (errorMessage != nullptr)
-            *errorMessage = query.lastError().text();
+    if (!querySql::execute(query, errorMessage))
         return {};
-    }
     QList<ReferenceRecord> records;
     while (query.next())
     {
@@ -304,14 +296,8 @@ std::optional<qint64> ReferenceRepository::create(const ReferenceRecord &record,
     query.addBindValue(record.detail.trimmed());
     if (!extra.isEmpty())
         query.addBindValue(record.extra.trimmed());
-    if (!query.exec())
-    {
-        if (errorMessage != nullptr)
-        {
-            *errorMessage = query.lastError().text();
-        }
+    if (!querySql::execute(query, errorMessage))
         return std::nullopt;
-    }
     const auto inserted = query.lastInsertId().toLongLong();
     DatabaseChanges::record(m_database, record.kind == ReferenceKind::Series
         ? WorkspaceChanges(ReferencesChanged) | SeriesChanged : ReferencesChanged);
@@ -523,12 +509,8 @@ std::optional<qint64> ReferenceRepository::createTag(const TagRecord &record, QS
     query.addBindValue(record.color.trimmed());
     query.addBindValue(record.detail.trimmed());
     query.addBindValue(record.nameLanguage);
-    if (!query.exec())
-    {
-        if (errorMessage != nullptr)
-            *errorMessage = query.lastError().text();
+    if (!querySql::execute(query, errorMessage))
         return std::nullopt;
-    }
     const qint64 id = query.lastInsertId().toLongLong();
     if (!saveTagAliases(m_database, id, record, errorMessage))
         return std::nullopt;
@@ -587,12 +569,8 @@ bool ReferenceRepository::updateTagColors(const QList<qint64> &tagIds, const QSt
             continue;
         query.bindValue(0, color.trimmed());
         query.bindValue(1, id);
-        if (!query.exec())
-        {
-            if (errorMessage != nullptr)
-                *errorMessage = query.lastError().text();
+        if (!querySql::execute(query, errorMessage))
             return false;
-        }
         if (query.numRowsAffected() > 0) DatabaseChanges::record(m_database, TagsChanged);
     }
     return transaction.commit(errorMessage);
@@ -694,14 +672,8 @@ std::optional<qint64> ReferenceRepository::createTagType(const TagTypeRecord &re
     query.addBindValue(record.japaneseName.trimmed());
     query.addBindValue(record.traditionalChineseName.trimmed());
     query.addBindValue(record.koreanName.trimmed());
-    if (!query.exec())
-    {
-        if (errorMessage != nullptr)
-        {
-            *errorMessage = query.lastError().text();
-        }
+    if (!querySql::execute(query, errorMessage))
         return std::nullopt;
-    }
     const auto inserted = query.lastInsertId().toLongLong();
     DatabaseChanges::record(m_database, TagsChanged);
     return inserted;
@@ -771,12 +743,8 @@ bool ReferenceRepository::moveTagType(qint64 typeId, int offset, QString *errorM
     {
         query.bindValue(0, index + 1);
         query.bindValue(1, types.at(index).id);
-        if (!query.exec())
-        {
-            if (errorMessage != nullptr)
-                *errorMessage = query.lastError().text();
+        if (!querySql::execute(query, errorMessage))
             return false;
-        }
     }
     DatabaseChanges::record(m_database, TagsChanged);
     return transaction.commit(errorMessage);
@@ -820,12 +788,8 @@ std::optional<qint64> ReferenceRepository::createMakerPrefix(const QString &pref
         QStringLiteral("INSERT INTO prefix_maker_relation(prefix, maker_id) VALUES(?, ?)"));
     query.addBindValue(normalized);
     query.addBindValue(makerId);
-    if (!query.exec())
-    {
-        if (errorMessage != nullptr)
-            *errorMessage = query.lastError().text();
+    if (!querySql::execute(query, errorMessage))
         return std::nullopt;
-    }
     const auto inserted = query.lastInsertId().toLongLong();
     DatabaseChanges::record(m_database, ReferencesChanged);
     return inserted;
@@ -874,14 +838,8 @@ std::optional<qint64> ReferenceRepository::findByName(ReferenceKind kind, const 
     query.addBindValue(trimmed);
     if (hasChineseName(kind))
         query.addBindValue(trimmed);
-    if (!query.exec())
-    {
-        if (errorMessage != nullptr)
-        {
-            *errorMessage = query.lastError().text();
-        }
+    if (!querySql::execute(query, errorMessage))
         return std::nullopt;
-    }
     if (query.next())
         return query.value(0).toLongLong();
     if (kind != ReferenceKind::Maker || trimmed.isEmpty())

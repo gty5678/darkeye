@@ -1,4 +1,5 @@
 #include "database/repositories/PersonRepository.h"
+#include "QueryExecution.h"
 #include "QuerySql.h"
 
 #include "database/Transaction.h"
@@ -260,14 +261,8 @@ std::optional<qint64> PersonRepository::findByName(PersonKind kind, const QStrin
     const QString trimmedName = name.trimmed();
     for (int column = 0; column < 5; ++column)
         query.addBindValue(trimmedName);
-    if (!query.exec())
-    {
-        if (errorMessage != nullptr)
-        {
-            *errorMessage = query.lastError().text();
-        }
+    if (!querySql::execute(query, errorMessage))
         return std::nullopt;
-    }
     if (!query.next())
         return std::nullopt;
     const qint64 id = query.value(0).toLongLong();

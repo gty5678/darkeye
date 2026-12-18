@@ -19,6 +19,7 @@ class WorkRepositoryTest final : public QObject
 
 private slots:
     void insertsFindsAndSoftDeletesWork();
+    void queryFailuresPreserveEmptyResultsAndErrors();
     void transactionRollsBackUnlessCommitted();
     void completeInsertCommitsRelationsAtomically();
     void searchesAndUpdatesWorkDetails();
@@ -214,6 +215,44 @@ void WorkRepositoryTest::insertsFindsAndSoftDeletesWork()
     QVERIFY(repository.setDeleted(*id, true, &errorMessage));
     QCOMPARE(repository.allIds(false, &errorMessage).size(), 0);
     QCOMPARE(repository.allIds(true, &errorMessage), QList<qint64>{*id});
+}
+
+void WorkRepositoryTest::queryFailuresPreserveEmptyResultsAndErrors()
+{
+    QTemporaryDir temporaryDirectory;
+    QVERIFY(temporaryDirectory.isValid());
+    darkeye::SqliteConnection connection;
+    QString error;
+    QVERIFY2(connection.open(temporaryDirectory.filePath(QStringLiteral("public.db")), false, &error),
+             qPrintable(error));
+    QVERIFY2(darkeye::SchemaManager::initializeEmptyDatabase(
+                 connection, darkeye::DatabaseKind::Public, &error),
+             qPrintable(error));
+    darkeye::WorkRepository repository(connection.database());
+
+    QVERIFY(!repository.findIdBySerial(QStringLiteral("NONE"), &error).has_value());
+    QVERIFY(error.isEmpty());
+    const auto existing = repository.existingSerials({QStringLiteral("NONE")}, &error);
+    QVERIFY(existing.has_value());
+    QVERIFY(existing->isEmpty());
+    QVERIFY(error.isEmpty());
+    QVERIFY(repository.allIds(false, &error).isEmpty());
+    QVERIFY(error.isEmpty());
+
+    QSqlQuery query(connection.database());
+    QVERIFY(query.exec(QStringLiteral("ALTER TABLE work RENAME TO work_offline")));
+    error.clear();
+    QVERIFY(!repository.findIdBySerial(QStringLiteral("NONE"), &error).has_value());
+    QVERIFY(!error.isEmpty());
+    QVERIFY(!repository.findIdBySerial(QStringLiteral("NONE"), nullptr).has_value());
+    error.clear();
+    QVERIFY(!repository.existingSerials({QStringLiteral("NONE")}, &error).has_value());
+    QVERIFY(!error.isEmpty());
+    QVERIFY(!repository.existingSerials({QStringLiteral("NONE")}, nullptr).has_value());
+    error.clear();
+    QVERIFY(repository.allIds(false, &error).isEmpty());
+    QVERIFY(!error.isEmpty());
+    QVERIFY(repository.allIds(false, nullptr).isEmpty());
 }
 
 void WorkRepositoryTest::transactionRollsBackUnlessCommitted()

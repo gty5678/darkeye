@@ -73,7 +73,6 @@ private:
     void showStartupSplash(const QString &status);
     void updateStartupStatus(const QString &status);
     void paintStartupSplashNow(const QString &status);
-    void hideStartupSplash();
     void finishStartupSplash(QWidget *window);
     void destroyStartupSplash();
     void reportStartupStatus(const QString &text);

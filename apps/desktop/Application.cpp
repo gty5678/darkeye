@@ -249,11 +249,6 @@ void Application::paintStartupSplashNow(const QString &status)
     m_application.processEvents(QEventLoop::ExcludeUserInputEvents);
 }
 
-void Application::hideStartupSplash()
-{
-    if (m_splash) m_splash->hide();
-}
-
 void Application::destroyStartupSplash()
 {
     m_splash.reset();
@@ -524,7 +519,10 @@ void Application::stageShowMainWindow()
     }
     QElapsedTimer phase;
     phase.start();
+    QElapsedTimer prep;
+    prep.start();
     prepareGraphicsPrewarm();
+    logPhase("graphicsPrewarmPrepare", prep.nsecsElapsed());
     m_mainWindow->winId();
     installMainWindowObserver();
     m_prewarmStartNs = m_startupClock.nsecsElapsed();

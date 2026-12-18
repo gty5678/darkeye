@@ -257,12 +257,31 @@ endforeach()
 
 # Exercise the real entry point with isolated settings and data.
 qt_add_executable(darkeye_startup_tests integration/ApplicationStartupTest.cpp)
+target_sources(darkeye_startup_tests PRIVATE support/LegacySchemaFixtures.qrc)
 target_link_libraries(darkeye_startup_tests PRIVATE darkeye::desktop_ui darkeye::docking darkeye::dvd_scene Qt6::Test)
 set_target_properties(darkeye_startup_tests PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/startup")
 darkeye_apply_compiler_options(darkeye_startup_tests)
-darkeye_register_test(darkeye_startup_first_launch darkeye_startup_tests
+set(startup_test_arguments
+    darkeye_startup_tests
     --config-dir "${PROJECT_SOURCE_DIR}/config"
     --avwiki-dir "${CMAKE_CURRENT_BINARY_DIR}/startup/wiki")
+add_test(NAME darkeye_startup_first_launch COMMAND ${startup_test_arguments})
 set_tests_properties(darkeye_startup_first_launch PROPERTIES RUN_SERIAL TRUE TIMEOUT 30
     ENVIRONMENT "${native_ui_environment};TEMP=${native_ui_runtime};TMP=${native_ui_runtime}")
+set(startup_scenarios
+    "slow_feedback:slow"
+    "first_initialization:first_init"
+    "migration:migration"
+    "database_failure:db_failure"
+    "prewarm_timeout:prewarm_timeout"
+    "early_close:early_close"
+    "background_service_failure:background_failure")
+foreach(startup_scenario IN LISTS startup_scenarios)
+    string(REPLACE ":" ";" startup_parts "${startup_scenario}")
+    list(GET startup_parts 0 startup_name)
+    list(GET startup_parts 1 startup_mode)
+    add_test(NAME "darkeye_startup_${startup_name}" COMMAND ${startup_test_arguments})
+    set_tests_properties("darkeye_startup_${startup_name}" PROPERTIES RUN_SERIAL TRUE TIMEOUT 40
+        ENVIRONMENT "${native_ui_environment};TEMP=${native_ui_runtime};TMP=${native_ui_runtime};DARKEYE_STARTUP_SCENARIO=${startup_mode}")
+endforeach()

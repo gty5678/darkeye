@@ -154,17 +154,19 @@ bool DatabaseManager::importPeopleSeed(const QSqlDatabase &database, const setti
     return true;
 }
 
-bool DatabaseManager::initialize(const settings::Paths &paths, QString *errorMessage)
+bool DatabaseManager::initialize(const settings::Paths &paths, QString *errorMessage,
+                                 DatabaseStartupInfo *startupInfo,
+                                 const DatabaseSlowPathCallback &slowPath)
 {
     const QString publicPath = paths.publicDatabase();
     if (!prepareDatabase(m_publicConnection, publicPath,
                          paths.publicBackupDirectory(), DatabaseKind::Public,
-                         errorMessage)) {
+                         errorMessage, startupInfo, slowPath)) {
         return false;
     }
     if (!prepareDatabase(m_privateConnection, paths.privateDatabase(),
                          paths.privateBackupDirectory(), DatabaseKind::Private,
-                         errorMessage)) {
+                         errorMessage, startupInfo, slowPath)) {
         m_publicConnection.close();
         return false;
     }
@@ -190,7 +192,9 @@ bool DatabaseManager::prepareDatabase(SqliteConnection &connection,
                                       const QString &databasePath,
                                       const QString &backupDirectory,
                                       DatabaseKind kind,
-                                      QString *errorMessage)
+                                      QString *errorMessage,
+                                      DatabaseStartupInfo *startupInfo,
+                                      const DatabaseSlowPathCallback &slowPath)
 {
     const bool existedBeforeOpen = QFileInfo::exists(databasePath);
     if (!QDir().mkpath(QFileInfo(databasePath).absolutePath())) {
@@ -206,9 +210,15 @@ bool DatabaseManager::prepareDatabase(SqliteConnection &connection,
 
     const QStringList userTables = connection.database().tables(QSql::Tables).filter(
         QRegularExpression(QStringLiteral("^(?!sqlite_).+")));
-    if (existedBeforeOpen && !userTables.isEmpty()) {
+    const bool creating = !existedBeforeOpen || userTables.isEmpty();
+    if (startupInfo != nullptr) {
+        if (kind == DatabaseKind::Public) startupInfo->createdPublic = creating;
+        else startupInfo->createdPrivate = creating;
+    }
+    bool migrationNeeded = false;
+    if (!creating) {
         const QString currentVersion = connection.schemaVersion(errorMessage).trimmed();
-        if (currentVersion != SchemaManager::requiredVersion(kind)
+        migrationNeeded = currentVersion != SchemaManager::requiredVersion(kind)
             || (kind == DatabaseKind::Public && (SchemaManager::needsWorkV3Upgrade(connection)
                                                  || SchemaManager::needsActressBirthplaceUpgrade(connection)
                                                  || SchemaManager::needsPersonAvatarLockUpgrade(connection)
@@ -216,19 +226,26 @@ bool DatabaseManager::prepareDatabase(SqliteConnection &connection,
                                                  || SchemaManager::needsTagGroupRemoval(connection)
                                                  || SchemaManager::needsTagTypeLanguageUpgrade(connection)
                                                  || SchemaManager::needsMakerNameUpgrade(connection)
-                                                 || SchemaManager::needsLabelNameUpgrade(connection)))) {
-            const QString baseName = QFileInfo(databasePath).completeBaseName();
-            const QString stamp = QDateTime::currentDateTime().toString(
-                QStringLiteral("yyyyMMdd-HHmmsszzz"));
-            const QString backupPath = QDir(backupDirectory).filePath(
-                QStringLiteral("%1-pre-migration-%2.db").arg(baseName, stamp));
-            if (!DatabaseBackupService::createConsistentBackup(connection, backupPath,
-                                                               errorMessage)) {
-                connection.close();
-                return false;
-            }
-            qInfo() << "Created pre-migration database backup" << backupPath;
+                                                 || SchemaManager::needsLabelNameUpgrade(connection)));
+    }
+    if (creating && slowPath) slowPath(kind, false);
+    if (migrationNeeded) {
+        if (startupInfo != nullptr) {
+            if (kind == DatabaseKind::Public) startupInfo->migratedPublic = true;
+            else startupInfo->migratedPrivate = true;
         }
+        if (slowPath) slowPath(kind, true);
+        const QString baseName = QFileInfo(databasePath).completeBaseName();
+        const QString stamp = QDateTime::currentDateTime().toString(
+            QStringLiteral("yyyyMMdd-HHmmsszzz"));
+        const QString backupPath = QDir(backupDirectory).filePath(
+            QStringLiteral("%1-pre-migration-%2.db").arg(baseName, stamp));
+        if (!DatabaseBackupService::createConsistentBackup(connection, backupPath,
+                                                           errorMessage)) {
+            connection.close();
+            return false;
+        }
+        qInfo() << "Created pre-migration database backup" << backupPath;
     }
 
     if (!SchemaManager::migrateToCurrent(connection, kind, errorMessage)) {

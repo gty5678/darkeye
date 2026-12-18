@@ -65,14 +65,6 @@ CalloutTooltip::CalloutTooltip(ThemeService *themes, QWidget *parent)
     setAttribute(Qt::WA_TransparentForMouseEvents);
 }
 
-void CalloutTooltip::setTokens(const ThemeTokens &tokens)
-{
-    m_overrideTokens = tokens;
-    update();
-}
-
-void CalloutTooltip::clearTokens() { m_overrideTokens.reset(); update(); }
-
 void CalloutTooltip::showFor(QWidget *target, const QString &text)
 {
     if (target == nullptr || text.isEmpty()) {
@@ -115,9 +107,8 @@ void CalloutTooltip::paintEvent(QPaintEvent *)
 
 ThemeTokens CalloutTooltip::tokens() const
 {
-    if (m_overrideTokens.has_value()) return *m_overrideTokens;
     return ThemeService::tokens(m_themes == nullptr ? ThemeId::Light
-                                                     : m_themes->current(),
+                                                    : m_themes->current(),
                                 m_themes == nullptr ? QString()
                                                      : m_themes->customPrimary());
 }

@@ -2,7 +2,6 @@
 
 #include "darkeye_ui/theme/ThemeService.h"
 
-#include <optional>
 #include <QWidget>
 
 class QTimer;
@@ -37,8 +36,6 @@ class CalloutTooltip final : public QWidget
 public:
     explicit CalloutTooltip(ThemeService *themes = nullptr,
                             QWidget *parent = nullptr);
-    void setTokens(const ThemeTokens &tokens);
-    void clearTokens();
     void showFor(QWidget *target, const QString &text);
 
 protected:
@@ -49,7 +46,6 @@ private:
 
     QString m_text;
     ThemeService *m_themes = nullptr;
-    std::optional<ThemeTokens> m_overrideTokens;
 };
 
 } // namespace darkeye

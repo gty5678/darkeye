@@ -14,6 +14,7 @@
 
 class QSplitter;
 class QToolButton;
+class QVariantAnimation;
 
 namespace darkeye::myads {
 
@@ -114,10 +115,18 @@ private:
         LayoutTree tree;
         QWidget *host = nullptr;
         QWidget *root = nullptr;
+        bool open = false;
+        // Fraction of the sidebar's target width currently shown (0 closed, 1 open).
+        double progress = 0.0;
     };
     void createSidebars(LayoutTree left = {}, LayoutTree right = {});
     void hideSidebar(QWidget *host);
+    void openSidebar(SidebarSide side);
+    void animateSidebar(SidebarSide side, double target);
+    void finishSidebarAnimation(SidebarSide side);
+    [[nodiscard]] SidebarSide sideFor(const Sidebar &sidebar) const;
     [[nodiscard]] const Sidebar &sidebar(SidebarSide side) const;
+    Sidebar &sidebar(SidebarSide side);
     [[nodiscard]] bool sidebarAutoCollapse(SidebarSide side) const;
     [[nodiscard]] const Sidebar *sidebarFor(const QString &paneId) const;
     LayoutTree &treeFor(const QString &paneId);
@@ -151,6 +160,8 @@ private:
     static constexpr double DefaultSidebarWidthRatio = 0.22;
 
     QSplitter *m_sidebarSplitter = nullptr;
+    QVariantAnimation *m_leftSidebarAnimation = nullptr;
+    QVariantAnimation *m_rightSidebarAnimation = nullptr;
     QWidget *m_center = nullptr;
     QWidget *m_rootWidget = nullptr;
     Sidebar m_leftSidebar;

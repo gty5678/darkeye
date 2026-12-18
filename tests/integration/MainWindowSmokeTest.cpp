@@ -4537,7 +4537,7 @@ void MainWindowSmokeTest::navigationBarOpensPages()
         QCOMPARE(bar->property("dividerLine").value<QColor>(), expected);
         QCOMPARE(workspace->theme().splitterLine(), expected);
         QCOMPARE(rightHandle->width(), 5);
-        QVERIFY(sidebarSplitter->sizes().constLast() > 0);
+        QTRY_VERIFY(sidebarSplitter->sizes().constLast() > 0);
     }
     QVERIFY(themes.setTheme(darkeye::ThemeId::Light));
 

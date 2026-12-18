@@ -89,6 +89,7 @@ private slots:
     void dropsTabsAtInsertionLine();
     void workspaceSavesAndRestoresContent();
     void sidebarsToggleAndCollapseOnFocusLoss();
+    void sidebarToggleAnimatesWidth();
     void sidebarTabsSurviveLayoutRestore_data();
     void sidebarTabsSurviveLayoutRestore();
     void sidebarWidthsAreRestoredAsRatios();
@@ -1059,6 +1060,57 @@ void MyAdsTest::sidebarsToggleAndCollapseOnFocusLoss()
     QVERIFY(!workspace.isSidebarOpen(SidebarSide::Right));
     QCOMPARE(workspace.activePane(), center);
     QCOMPARE(QApplication::focusWidget(), center->findChild<QTabBar *>());
+}
+
+void MyAdsTest::sidebarToggleAnimatesWidth()
+{
+    WorkspaceWidget workspace;
+    workspace.resize(1000, 500);
+    workspace.show();
+    setActiveTestWindow(workspace);
+    QTRY_VERIFY(workspace.isActiveWindow());
+    auto *splitter = workspace.findChild<QSplitter *>(QStringLiteral("MyAdsSidebarSplitter"));
+    auto *leftHost = workspace.findChild<QWidget *>(QStringLiteral("MyAdsLeftSidebar"));
+    QVERIFY(splitter && leftHost);
+    const auto widthRatio = [splitter](int index) {
+        const auto sizes = splitter->sizes();
+        return double(sizes.at(index)) / (sizes.at(0) + sizes.at(1) + sizes.at(2));
+    };
+    QCOMPARE(splitter->sizes().first(), 0);
+    QVERIFY(!workspace.isSidebarOpen(SidebarSide::Left));
+
+    // Opening reports the logical state immediately while the width slides in.
+    workspace.setSidebarOpen(SidebarSide::Left, true);
+    QVERIFY(workspace.isSidebarOpen(SidebarSide::Left));
+    QVERIFY(!leftHost->isHidden());
+    QVERIFY(widthRatio(0) < 0.05);
+    QTRY_VERIFY(widthRatio(0) > 0.0 && widthRatio(0) < 0.215);
+    QTRY_VERIFY(qAbs(widthRatio(0) - 0.22) < 0.01);
+
+    // Closing keeps the host alive until the width has collapsed, then hides it.
+    const int openWidth = splitter->sizes().first();
+    workspace.setSidebarOpen(SidebarSide::Left, false);
+    QVERIFY(!workspace.isSidebarOpen(SidebarSide::Left));
+    QVERIFY(!leftHost->isHidden());
+    QTRY_VERIFY(splitter->sizes().first() > 0 && splitter->sizes().first() < openWidth);
+    QTRY_VERIFY(leftHost->isHidden());
+    QTRY_COMPARE(splitter->sizes().first(), 0);
+
+    // Reversing mid-animation continues from the current width.
+    workspace.setSidebarOpen(SidebarSide::Left, true);
+    QTRY_VERIFY(splitter->sizes().first() > 0);
+    workspace.setSidebarOpen(SidebarSide::Left, false);
+    QVERIFY(!workspace.isSidebarOpen(SidebarSide::Left));
+    QTRY_VERIFY(leftHost->isHidden());
+    QTRY_COMPARE(splitter->sizes().first(), 0);
+
+    // Right sidebar animates symmetrically.
+    workspace.setSidebarOpen(SidebarSide::Right, true);
+    QVERIFY(workspace.isSidebarOpen(SidebarSide::Right));
+    QTRY_VERIFY(widthRatio(2) > 0.0 && widthRatio(2) < 0.215);
+    QTRY_VERIFY(qAbs(widthRatio(2) - 0.22) < 0.01);
+    workspace.setSidebarOpen(SidebarSide::Right, false);
+    QTRY_COMPARE(splitter->sizes().constLast(), 0);
 }
 
 void MyAdsTest::sidebarTabsSurviveLayoutRestore_data()

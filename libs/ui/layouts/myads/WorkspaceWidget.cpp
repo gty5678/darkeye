@@ -16,11 +16,13 @@
 #include <QMenu>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QSizePolicy>
 #include <QSplitter>
 #include <QScopeGuard>
 #include <QSignalBlocker>
 #include <QTimer>
 #include <QToolButton>
+#include <QVariantAnimation>
 #include <QHBoxLayout>
 #include <algorithm>
 #include <cmath>
@@ -31,6 +33,10 @@
 namespace darkeye::myads {
 
 namespace {
+
+constexpr int SidebarMinWidth = 80;
+constexpr int SidebarAnimationDuration = 220;
+
 class SidebarToggleButton final : public QToolButton
 {
 public:
@@ -271,6 +277,21 @@ WorkspaceWidget::WorkspaceWidget(QWidget *parent, const DockTheme &theme, bool w
     m_sidebarSplitter->setChildrenCollapsible(false);
     m_sidebarSplitter->setOpaqueResize(true);
     layout->addWidget(m_sidebarSplitter);
+    const auto createSidebarAnimation = [this](SidebarSide side) {
+        auto *animation = new QVariantAnimation(this);
+        animation->setDuration(SidebarAnimationDuration);
+        animation->setEasingCurve(QEasingCurve::InOutCubic);
+        connect(animation, &QVariantAnimation::valueChanged, this,
+                [this, side](const QVariant &value) {
+            sidebar(side).progress = std::clamp(value.toDouble(), 0.0, 1.0);
+            applySidebarWidths();
+        });
+        connect(animation, &QVariantAnimation::finished, this,
+                [this, side] { finishSidebarAnimation(side); });
+        return animation;
+    };
+    m_leftSidebarAnimation = createSidebarAnimation(SidebarSide::Left);
+    m_rightSidebarAnimation = createSidebarAnimation(SidebarSide::Right);
     m_center = new QWidget(m_sidebarSplitter);
     auto *centerLayout = new QHBoxLayout(m_center);
     centerLayout->setContentsMargins(0, 0, 0, 0);
@@ -292,7 +313,7 @@ WorkspaceWidget::WorkspaceWidget(QWidget *parent, const DockTheme &theme, bool w
         if (m_layoutTransitionInProgress) return;
         for (auto side : {SidebarSide::Left, SidebarSide::Right}) {
             auto *host = sidebar(side).host;
-            if (sidebarAutoCollapse(side) && host && !host->isHidden()
+            if (sidebarAutoCollapse(side) && host && isSidebarOpen(side)
                 && containsWidget(host, old) && !containsWidget(host, now)) {
                 QTimer::singleShot(0, host, [this, side, host] {
                     if (!m_layoutTransitionInProgress && sidebarAutoCollapse(side)
@@ -310,6 +331,8 @@ WorkspaceWidget::WorkspaceWidget(QWidget *parent, const DockTheme &theme, bool w
 
 WorkspaceWidget::~WorkspaceWidget()
 {
+    if (m_leftSidebarAnimation) m_leftSidebarAnimation->stop();
+    if (m_rightSidebarAnimation) m_rightSidebarAnimation->stop();
     if (qApp) {
         disconnect(qApp, &QApplication::focusChanged, this, nullptr);
         qApp->removeEventFilter(this);
@@ -341,7 +364,9 @@ void WorkspaceWidget::createSidebars(LayoutTree left, LayoutTree right)
         sidebar.host = new QWidget(m_sidebarSplitter);
         sidebar.host->setObjectName(name);
         sidebar.host->setAccessibleName(label);
-        sidebar.host->setMinimumWidth(80);
+        sidebar.host->setMinimumWidth(SidebarMinWidth);
+        sidebar.open = false;
+        sidebar.progress = 0.0;
         auto *layout = new QHBoxLayout(sidebar.host);
         layout->setContentsMargins(0, 0, 0, 0);
         sidebar.host->hide();
@@ -356,12 +381,24 @@ void WorkspaceWidget::createSidebars(LayoutTree left, LayoutTree right)
 void WorkspaceWidget::applySidebarWidths()
 {
     if (!m_leftSidebar.host || !m_rightSidebar.host) return;
-    const double left = m_leftSidebar.host->isHidden() ? 0.0 : m_leftWidthRatio;
-    const double right = m_rightSidebar.host->isHidden() ? 0.0 : m_rightWidthRatio;
+    const double left = m_leftSidebar.host->isHidden()
+        ? 0.0 : m_leftWidthRatio * m_leftSidebar.progress;
+    const double right = m_rightSidebar.host->isHidden()
+        ? 0.0 : m_rightWidthRatio * m_rightSidebar.progress;
     const double center = left + right < 1.0 ? 1.0 - left - right : 0.10;
     constexpr int scale = 10000;
     m_sidebarSplitter->setSizes({qRound(left * scale), qMax(1, qRound(center * scale)),
                                  qRound(right * scale)});
+}
+
+WorkspaceWidget::Sidebar &WorkspaceWidget::sidebar(SidebarSide side)
+{
+    return side == SidebarSide::Left ? m_leftSidebar : m_rightSidebar;
+}
+
+SidebarSide WorkspaceWidget::sideFor(const Sidebar &sidebar) const
+{
+    return &sidebar == &m_leftSidebar ? SidebarSide::Left : SidebarSide::Right;
 }
 
 const WorkspaceWidget::Sidebar &WorkspaceWidget::sidebar(SidebarSide side) const
@@ -395,8 +432,8 @@ bool WorkspaceWidget::isSidebar(const PaneWidget *item) const
 
 bool WorkspaceWidget::isSidebarOpen(SidebarSide side) const
 {
-    auto *host = sidebar(side).host;
-    return host && !host->isHidden();
+    const auto &bar = sidebar(side);
+    return bar.host && bar.open;
 }
 
 QList<QString> WorkspaceWidget::visiblePaneIds() const
@@ -420,30 +457,96 @@ void WorkspaceWidget::toggleSidebar(SidebarSide side)
 
 void WorkspaceWidget::setSidebarOpen(SidebarSide side, bool open)
 {
-    auto *host = sidebar(side).host;
-    if (!host || open == isSidebarOpen(side)) return;
+    auto &bar = sidebar(side);
+    if (!bar.host || open == bar.open) return;
     if (!open) {
-        hideSidebar(host);
+        hideSidebar(bar.host);
         return;
     }
-    host->show();
-    applySidebarWidths();
+    openSidebar(side);
+}
+
+void WorkspaceWidget::openSidebar(SidebarSide side)
+{
+    auto &bar = sidebar(side);
+    if (!bar.host || bar.open) return;
+    bar.open = true;
+    auto *animation = side == SidebarSide::Left ? m_leftSidebarAnimation : m_rightSidebarAnimation;
+    if (animation) animation->stop();
+    if (!isVisible()) {
+        // Hidden workspaces (startup restore, background pages) jump straight
+        // to the final layout without an animation frame being drawn.
+        bar.host->show();
+        finishSidebarAnimation(side);
+        return;
+    }
+    // Relax the splitter's minimum-size constraints while the width animates
+    // so the sidebar can slide all the way from zero.
+    bar.host->setMinimumWidth(0);
+    bar.host->setSizePolicy(QSizePolicy::Ignored, bar.host->sizePolicy().verticalPolicy());
+    bar.host->show();
+    animateSidebar(side, 1.0);
     placeSidebarToggles();
     updateSidebarToggles();
 }
 
+void WorkspaceWidget::animateSidebar(SidebarSide side, double target)
+{
+    auto *animation = side == SidebarSide::Left ? m_leftSidebarAnimation : m_rightSidebarAnimation;
+    auto &bar = sidebar(side);
+    if (!animation) return;
+    animation->stop();
+    if (std::abs(bar.progress - target) < 1e-6) {
+        finishSidebarAnimation(side);
+        return;
+    }
+    animation->setStartValue(bar.progress);
+    animation->setEndValue(target);
+    animation->start();
+    applySidebarWidths();
+}
+
+void WorkspaceWidget::finishSidebarAnimation(SidebarSide side)
+{
+    auto &bar = sidebar(side);
+    if (!bar.host) return;
+    if (bar.open) {
+        bar.progress = 1.0;
+        bar.host->show();
+    } else {
+        bar.progress = 0.0;
+        bar.host->hide();
+    }
+    bar.host->setMinimumWidth(SidebarMinWidth);
+    bar.host->setSizePolicy(QSizePolicy::Preferred, bar.host->sizePolicy().verticalPolicy());
+    placeSidebarToggles();
+    updateSidebarToggles();
+    applySidebarWidths();
+}
+
 void WorkspaceWidget::hideSidebar(QWidget *host)
 {
-    if ((host != m_leftSidebar.host && host != m_rightSidebar.host) || host->isHidden()) return;
+    if (!host || (host != m_leftSidebar.host && host != m_rightSidebar.host)) return;
+    const SidebarSide side = host == m_leftSidebar.host ? SidebarSide::Left : SidebarSide::Right;
+    auto &bar = sidebar(side);
+    if (!bar.open) return;
     const bool wasActive = containsWidget(host, pane(m_activePaneId));
     if (containsWidget(host, window()->focusWidget())) {
         // Move focus before hiding the focused widget triggers Qt's tab-order fallback.
         if (auto *center = rootPane()) center->focusTabBar();
     }
-    host->hide();
-    placeSidebarToggles();
+    bar.open = false;
+    auto *animation = side == SidebarSide::Left ? m_leftSidebarAnimation : m_rightSidebarAnimation;
+    if (animation) animation->stop();
+    if (!isVisible()) {
+        finishSidebarAnimation(side);
+        if (wasActive && containsWidget(host, pane(m_activePaneId))) setActivePane(rootPane());
+        return;
+    }
+    bar.host->setMinimumWidth(0);
+    bar.host->setSizePolicy(QSizePolicy::Ignored, bar.host->sizePolicy().verticalPolicy());
     updateSidebarToggles();
-    applySidebarWidths();
+    animateSidebar(side, 0.0);
     if (wasActive && containsWidget(host, pane(m_activePaneId))) setActivePane(rootPane());
 }
 
@@ -534,19 +637,16 @@ PaneWidget *WorkspaceWidget::activePane() const
 {
     PaneWidget *result = pane(m_activePaneId);
     const auto *sidebar = sidebarFor(m_activePaneId);
-    return result && (!sidebar || !sidebar->host->isHidden()) ? result : rootPane();
+    return result && (!sidebar || isSidebarOpen(sideFor(*sidebar))) ? result : rootPane();
 }
 
 void WorkspaceWidget::setActivePane(PaneWidget *target)
 {
     if (!target || pane(target->paneId()) != target) return;
-    if (const auto *sidebar = sidebarFor(target->paneId()); sidebar && sidebar->host->isHidden()) {
-        sidebar->host->show();
-        applySidebarWidths();
+    if (const auto *sidebar = sidebarFor(target->paneId()); sidebar && !isSidebarOpen(sideFor(*sidebar))) {
+        openSidebar(sideFor(*sidebar));
         // Give the opened pane focus before reparenting its toggle button.
         target->focusTabBar();
-        placeSidebarToggles();
-        updateSidebarToggles();
     }
     const bool changed = m_activePaneId != target->paneId();
     m_activePaneId = target->paneId();
@@ -651,7 +751,7 @@ bool WorkspaceWidget::eventFilter(QObject *watched, QEvent *event)
         for (auto side : {SidebarSide::Left, SidebarSide::Right}) {
             auto *host = sidebar(side).host;
             const bool left = side == SidebarSide::Left;
-            if (sidebarAutoCollapse(side) && host && !host->isHidden() && !containsWidget(host, receiver)
+            if (sidebarAutoCollapse(side) && host && isSidebarOpen(side) && !containsWidget(host, receiver)
                 && receiver != (left ? m_leftSidebarToggle : m_rightSidebarToggle)
                 && receiver != m_sidebarSplitter->handle(left ? 1 : 2))
                 QTimer::singleShot(0, host, [this, side, host] {
@@ -768,7 +868,7 @@ void WorkspaceWidget::connectPane(PaneWidget *result)
             });
         }
         for (const auto *sidebar : {&m_leftSidebar, &m_rightSidebar}) {
-            if (!sidebar->host || sidebar->host->isHidden()) continue;
+            if (!isSidebarOpen(sideFor(*sidebar))) continue;
             const auto sidebarPaneIds = sidebar->tree.paneIds();
             for (int i = 0; i < sidebarPaneIds.size(); ++i) {
                 if (sidebarPaneIds[i] == sourceId) continue;
@@ -882,7 +982,7 @@ void WorkspaceWidget::rebuild(LayoutTree &tree, bool preserveContents)
     root->show();
     if (restoreFocus && focus && containsWidget(root, focus)) {
         focus->setFocus();
-    } else if (sidebar && !host->isHidden() && (restoreFocus || !pane(m_activePaneId))) {
+    } else if (sidebar && isSidebarOpen(sideFor(*sidebar)) && (restoreFocus || !pane(m_activePaneId))) {
         auto *remaining = pane(tree.paneIds().first());
         setActivePane(remaining);
         if (restoreFocus) remaining->focusTabBar();
@@ -1413,6 +1513,8 @@ bool WorkspaceWidget::restoreLayout(const QJsonObject &documentData, const Conte
         m_center->layout()->removeWidget(oldRoot);
         oldRoot->hide();
         m_rootWidget = staged.m_rootWidget;
+        if (m_leftSidebarAnimation) m_leftSidebarAnimation->stop();
+        if (m_rightSidebarAnimation) m_rightSidebarAnimation->stop();
         for (auto *sidebar : {m_leftSidebar.host, m_rightSidebar.host}) {
             if (!sidebar) continue;
             sidebar->hide();

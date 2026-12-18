@@ -7,9 +7,6 @@ on:
         description: 'Publish packages to GitHub Releases and Cloudflare R2'
         type: boolean
         default: false
-  push:
-    tags:
-      - 'v*'
 
 # Serialize releases so their update manifests cannot race.
 concurrency:

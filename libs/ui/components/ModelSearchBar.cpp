@@ -12,7 +12,13 @@
 
 namespace darkeye {
 ModelSearchBar::ModelSearchBar(QTableView *table, ThemeService &themes, QWidget *parent)
-    : QWidget(parent), m_table(table)
+    : ModelSearchBar(table, themes, parent, Options{})
+{
+}
+
+ModelSearchBar::ModelSearchBar(QTableView *table, ThemeService &themes, QWidget *parent,
+                               Options options)
+    : QWidget(parent), m_table(table), m_options(options)
 {
     auto *layout = new QHBoxLayout(this);
     m_input = new DesignLineEdit(this);
@@ -68,8 +74,10 @@ void ModelSearchBar::search()
             }
     m_previous->setEnabled(!m_matches.isEmpty());
     m_next->setEnabled(!m_matches.isEmpty());
-    m_result->setText(needle.isEmpty() ? QCoreApplication::translate("Darkeye", "无搜索结果")
-                                     : QCoreApplication::translate("Darkeye", "无匹配结果"));
+    m_result->setText(needle.isEmpty()
+                          || (m_options.useNoSearchResultTextForNoMatch && m_matches.isEmpty())
+                          ? QCoreApplication::translate("Darkeye", "无搜索结果")
+                          : QCoreApplication::translate("Darkeye", "无匹配结果"));
     navigate(1);
 }
 
@@ -80,8 +88,9 @@ void ModelSearchBar::navigate(int direction)
     const auto index = m_matches.at(m_current);
     if (!index.isValid()) { search(); return; }
     m_table->selectRow(index.row());
-    m_table->scrollTo(m_table->model()->index(index.row(), 0),
-                      QAbstractItemView::PositionAtCenter);
+    const QModelIndex scrollTarget = m_options.scrollToMatchedColumn
+        ? QModelIndex(index) : m_table->model()->index(index.row(), 0);
+    m_table->scrollTo(scrollTarget, QAbstractItemView::PositionAtCenter);
     m_result->setText(QCoreApplication::translate("Darkeye", "结果 %1/%2").arg(m_current + 1).arg(m_matches.size()));
 }
 

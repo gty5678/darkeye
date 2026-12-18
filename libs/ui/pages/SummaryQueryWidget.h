@@ -3,14 +3,10 @@
 #include "darkeye_ui/base/LazyWidget.h"
 #include "domain/Person.h"
 
-#include <QModelIndex>
 #include <QSqlDatabase>
 #include <QWidget>
 
 class QComboBox;
-class QLineEdit;
-class QLabel;
-class QPushButton;
 class QSqlQueryModel;
 class QSortFilterProxyModel;
 class QStyledItemDelegate;
@@ -20,6 +16,7 @@ namespace darkeye
 {
 
 class ThemeService;
+class ModelSearchBar;
 
 /** Searchable and exportable work and person summaries. */
 class SummaryQueryWidget final : public LazyWidget
@@ -36,24 +33,16 @@ signals:
     void workRequested(qint64 workId);
     void personEditRequested(PersonKind kind, qint64 personId);
 
-protected:
-    bool eventFilter(QObject *watched, QEvent *event) override;
-
 private:
     void lazyLoad() override;
     void clearCompletenessPresentation();
     void loadQuery();
     void exportCsv();
-    void performSearch(const QString &text);
-    void navigateSearch(int offset);
 
     QSqlDatabase m_database;
     ThemeService &m_themes;
     QComboBox *m_queryType = nullptr;
-    QLineEdit *m_search = nullptr;
-    QLabel *m_searchResult = nullptr;
-    QPushButton *m_previousSearch = nullptr;
-    QPushButton *m_nextSearch = nullptr;
+    ModelSearchBar *m_searchBar = nullptr;
     QTableView *m_table = nullptr;
     QSqlQueryModel *m_model = nullptr;
     QSortFilterProxyModel *m_filterModel = nullptr;
@@ -61,8 +50,6 @@ private:
     QStyledItemDelegate *m_editDelegate = nullptr;
     int m_completenessBitsColumn = -1;
     int m_completenessScoreColumn = -1;
-    QModelIndexList m_searchResults;
-    int m_currentSearchResult = -1;
 };
 
 } // namespace darkeye

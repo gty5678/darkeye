@@ -5,12 +5,11 @@
 #include "database/SqlScriptRunner.h"
 #include "darkeye_ui/components/DesignButton.h"
 #include "darkeye_ui/components/DesignComboBox.h"
-#include "darkeye_ui/components/DesignInput.h"
 #include "darkeye_ui/components/DesignLabel.h"
-#include "darkeye_ui/components/IconButton.h"
 #include "darkeye_ui/components/TokenViews.h"
 #include "darkeye_ui/components/ToastNotification.h"
 #include "darkeye_ui/theme/ThemeService.h"
+#include "ui/components/ModelSearchBar.h"
 #include "ui/components/WorkCompletenessIndicators.h"
 #include "settings/Settings.h"
 
@@ -22,9 +21,6 @@
 #include <QFileDialog>
 #include <QHBoxLayout>
 #include <QHeaderView>
-#include <QKeyEvent>
-#include <QLabel>
-#include <QLineEdit>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPushButton>
@@ -207,28 +203,11 @@ void SummaryQueryWidget::lazyLoad()
     m_table->horizontalHeader()->setSortIndicatorShown(true);
     m_table->horizontalHeader()->setSectionsClickable(true);
 
-    auto *searchLayout = new QHBoxLayout;
-    m_search = new DesignLineEdit(this);
-    m_search->installEventFilter(this);
-    m_search->setClearButtonEnabled(true);
-    m_search->setFixedWidth(200);
-    m_search->setPlaceholderText(QCoreApplication::translate("Darkeye", "搜索"));
-    m_searchResult = new DesignLabel(QCoreApplication::translate("Darkeye", "无搜索结果"), this);
-    m_searchResult->setFixedWidth(70);
-    m_previousSearch = new IconButton(QStringLiteral("arrow_up"), &m_themes, this);
-    m_nextSearch = new IconButton(QStringLiteral("arrow_down"), &m_themes, this);
-    m_previousSearch->setAccessibleName(QCoreApplication::translate("Darkeye", "上一个搜索结果"));
-    m_nextSearch->setAccessibleName(QCoreApplication::translate("Darkeye", "下一个搜索结果"));
-    m_previousSearch->setWhatsThis(QCoreApplication::translate("Darkeye", "向前搜索"));
-    m_nextSearch->setWhatsThis(QCoreApplication::translate("Darkeye", "向后搜索"));
-    m_previousSearch->setToolTip(QCoreApplication::translate("Darkeye", "向前搜索(Shift+Enter)"));
-    m_nextSearch->setToolTip(QCoreApplication::translate("Darkeye", "向后搜索(Enter)"));
-    m_previousSearch->setEnabled(false);
-    m_nextSearch->setEnabled(false);
-    searchLayout->addWidget(m_search);
-    searchLayout->addWidget(m_searchResult);
-    searchLayout->addWidget(m_previousSearch);
-    searchLayout->addWidget(m_nextSearch);
+    ModelSearchBar::Options searchOptions;
+    searchOptions.scrollToMatchedColumn = true;
+    searchOptions.useNoSearchResultTextForNoMatch = true;
+    m_searchBar = new ModelSearchBar(m_table, m_themes, this, searchOptions);
+    m_searchBar->layout()->setContentsMargins(0, 0, 0, 0);
 
     auto *toolbar = new QHBoxLayout;
     toolbar->addWidget(new DesignLabel(QCoreApplication::translate("Darkeye", "查询类型:"), this));
@@ -240,7 +219,7 @@ void SummaryQueryWidget::lazyLoad()
     toolbar->addWidget(refreshButton);
     toolbar->addWidget(exportButton);
     toolbar->addStretch();
-    toolbar->addLayout(searchLayout);
+    toolbar->addWidget(m_searchBar, 0, Qt::AlignRight);
     root->addLayout(toolbar);
     root->addWidget(m_table, 1);
 
@@ -254,9 +233,6 @@ void SummaryQueryWidget::lazyLoad()
         }
     }, this);
     connect(m_queryType, qOverload<int>(&QComboBox::currentIndexChanged), this, [this] { loadQuery(); });
-    connect(m_search, &QLineEdit::textChanged, this, &SummaryQueryWidget::performSearch);
-    connect(m_previousSearch, &QPushButton::clicked, this, [this] { navigateSearch(-1); });
-    connect(m_nextSearch, &QPushButton::clicked, this, [this] { navigateSearch(1); });
     connect(refreshButton, &QPushButton::clicked, this, &SummaryQueryWidget::refresh);
     connect(exportButton, &QPushButton::clicked, this, &SummaryQueryWidget::exportCsv);
     loadQuery();
@@ -266,25 +242,6 @@ void SummaryQueryWidget::refresh()
 {
     if (m_model)
         loadQuery();
-}
-
-bool SummaryQueryWidget::eventFilter(QObject *watched, QEvent *event)
-{
-    if (watched == m_search && event->type() == QEvent::KeyPress)
-    {
-        auto *keyEvent = static_cast<QKeyEvent *>(event);
-        if (keyEvent->key() == Qt::Key_Return || keyEvent->key() == Qt::Key_Enter)
-        {
-            if (keyEvent->modifiers() == Qt::ShiftModifier
-                || keyEvent->modifiers() == Qt::NoModifier)
-            {
-                navigateSearch(keyEvent->modifiers() == Qt::ShiftModifier ? -1 : 1);
-                keyEvent->accept();
-                return true;
-            }
-        }
-    }
-    return LazyWidget::eventFilter(watched, event);
 }
 
 void SummaryQueryWidget::clearCompletenessPresentation()
@@ -349,41 +306,7 @@ void SummaryQueryWidget::loadQuery()
         m_table->resizeColumnToContents(bitsColumn);
     }
     m_table->sortByColumn(m_queryType->currentIndex() == 0 ? 2 : 1, Qt::AscendingOrder);
-    performSearch(m_search->text());
-}
-
-void SummaryQueryWidget::performSearch(const QString &text)
-{
-    m_searchResults.clear();
-    m_currentSearchResult = -1;
-    const QString needle = text.trimmed();
-    if (!needle.isEmpty())
-    {
-        for (int row = 0; row < m_filterModel->rowCount(); ++row)
-            for (int column = 0; column < m_filterModel->columnCount(); ++column)
-                if (m_filterModel->index(row, column).data().toString().contains(needle, Qt::CaseInsensitive))
-                {
-                    m_searchResults.append(m_filterModel->index(row, column));
-                    break;
-                }
-    }
-    const bool found = !m_searchResults.isEmpty();
-    m_previousSearch->setEnabled(found);
-    m_nextSearch->setEnabled(found);
-    m_searchResult->setText(found ? QCoreApplication::translate("Darkeye", "找到 %1 个结果").arg(m_searchResults.size()) : QCoreApplication::translate("Darkeye", "无搜索结果"));
-    if (found)
-        navigateSearch(1);
-}
-
-void SummaryQueryWidget::navigateSearch(int offset)
-{
-    if (m_searchResults.isEmpty())
-        return;
-    m_currentSearchResult = (m_currentSearchResult + offset + m_searchResults.size()) % m_searchResults.size();
-    const QModelIndex index = m_searchResults.at(m_currentSearchResult);
-    m_table->selectRow(index.row());
-    m_table->scrollTo(index, QAbstractItemView::PositionAtCenter);
-    m_searchResult->setText(QCoreApplication::translate("Darkeye", "结果 %1/%2").arg(m_currentSearchResult + 1).arg(m_searchResults.size()));
+    m_searchBar->search();
 }
 
 void SummaryQueryWidget::exportCsv()

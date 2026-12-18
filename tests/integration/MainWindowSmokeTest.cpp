@@ -277,6 +277,7 @@ private slots:
     void tagManagementSwitchesBetweenEditingAndBatchColor();
     void summarySearchKeyboardNavigation_data();
     void summarySearchKeyboardNavigation();
+    void summarySearchModesAndSorting();
     void dataQualityScansActiveDatabase();
     void captureOpenedUrl(const QUrl &url) { m_openedUrl = url; }
 
@@ -1442,6 +1443,102 @@ void MainWindowSmokeTest::summarySearchKeyboardNavigation()
     search->clear();
     QVERIFY(!previous->isEnabled());
     QVERIFY(!next->isEnabled());
+}
+
+void MainWindowSmokeTest::summarySearchModesAndSorting()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    darkeye::SqliteConnection connection;
+    QString errorMessage;
+    QVERIFY2(connection.open(directory.filePath(QStringLiteral("public.db")), false, &errorMessage),
+             qPrintable(errorMessage));
+    QVERIFY2(darkeye::SchemaManager::initializeEmptyDatabase(
+                 connection, darkeye::DatabaseKind::Public, &errorMessage), qPrintable(errorMessage));
+    darkeye::WorkRepository works(connection.database());
+    for (const QString &serial : {QStringLiteral("ALPHA-001"), QStringLiteral("ALPHA-002"),
+                                  QStringLiteral("BETA-003")})
+    {
+        darkeye::Work work;
+        work.serialNumber = serial;
+        QVERIFY2(works.insertComplete(work, {}, {}, {}, &errorMessage).has_value(),
+                 qPrintable(errorMessage));
+    }
+    darkeye::PersonRepository people(connection.database());
+    QVERIFY2(people.create(darkeye::PersonKind::Actress, QStringLiteral("ACT-ONE"),
+                           QStringLiteral("ACT-ONE"), &errorMessage).has_value(), qPrintable(errorMessage));
+    QVERIFY2(people.create(darkeye::PersonKind::Actress, QStringLiteral("ACT-TWO"),
+                           QStringLiteral("ACT-TWO"), &errorMessage).has_value(), qPrintable(errorMessage));
+    QVERIFY2(people.create(darkeye::PersonKind::Actor, QStringLiteral("ACTOR-ONE"),
+                           QStringLiteral("ACTOR-ONE"), &errorMessage).has_value(), qPrintable(errorMessage));
+    QVERIFY2(people.create(darkeye::PersonKind::Actor, QStringLiteral("ACTOR-TWO"),
+                           QStringLiteral("ACTOR-TWO"), &errorMessage).has_value(), qPrintable(errorMessage));
+
+    auto *application = qobject_cast<QApplication *>(QCoreApplication::instance());
+    QVERIFY(application != nullptr);
+    darkeye::ThemeService themes(*application);
+    darkeye::SummaryQueryWidget widget(connection.database(), themes);
+    widget.initialize();
+    auto *queryType = widget.findChild<QComboBox *>();
+    auto *table = widget.findChild<QTableView *>();
+    auto *bar = widget.findChild<darkeye::ModelSearchBar *>();
+    QVERIFY(queryType && table && bar);
+    auto *search = bar->input();
+    auto *result = bar->findChild<QLabel *>();
+    QVERIFY(search && result);
+    const auto currentRowMatches = [table](const QString &needle) {
+        const int row = table->currentIndex().row();
+        if (row < 0) return false;
+        for (int column = 0; column < table->model()->columnCount(); ++column)
+            if (table->model()->index(row, column).data().toString()
+                    .contains(needle, Qt::CaseInsensitive))
+                return true;
+        return false;
+    };
+
+    QCOMPARE(table->model()->rowCount(), 3);
+    search->setText(QStringLiteral("alpha"));
+    QCOMPARE(result->text(), QStringLiteral("结果 1/2"));
+    QVERIFY(currentRowMatches(QStringLiteral("ALPHA")));
+    search->setText(QStringLiteral("absent"));
+    QCOMPARE(result->text(), QStringLiteral("无搜索结果"));
+    search->clear();
+    QCOMPARE(result->text(), QStringLiteral("无搜索结果"));
+
+    search->setText(QStringLiteral("ALPHA"));
+    table->sortByColumn(2, Qt::DescendingOrder);
+    QCOMPARE(result->text(), QStringLiteral("结果 1/2"));
+    QVERIFY(currentRowMatches(QStringLiteral("ALPHA")));
+    const int firstRow = table->currentIndex().row();
+    QTest::keyClick(search, Qt::Key_Return);
+    QVERIFY(table->currentIndex().row() != firstRow);
+    QVERIFY(currentRowMatches(QStringLiteral("ALPHA")));
+    search->setText(QStringLiteral("BETA"));
+    QCOMPARE(result->text(), QStringLiteral("结果 1/1"));
+    QVERIFY(currentRowMatches(QStringLiteral("BETA")));
+
+    search->clear();
+    queryType->setCurrentIndex(1);
+    QCOMPARE(table->model()->rowCount(), 2);
+    search->setText(QStringLiteral("ACT-ONE"));
+    QCOMPARE(result->text(), QStringLiteral("结果 1/1"));
+    QVERIFY(currentRowMatches(QStringLiteral("ACT-ONE")));
+    queryType->setCurrentIndex(2);
+    QCOMPARE(table->model()->rowCount(), 2);
+    QCOMPARE(result->text(), QStringLiteral("无搜索结果"));
+    search->setText(QStringLiteral("ACTOR-TWO"));
+    QCOMPARE(result->text(), QStringLiteral("结果 1/1"));
+    QVERIFY(currentRowMatches(QStringLiteral("ACTOR-TWO")));
+
+    queryType->setCurrentIndex(0);
+    search->setText(QStringLiteral("ALPHA"));
+    QCOMPARE(result->text(), QStringLiteral("结果 1/2"));
+    QSqlQuery update(connection.database());
+    QVERIFY(update.exec(QStringLiteral(
+        "UPDATE work SET serial_number='GAMMA-009' WHERE serial_number='ALPHA-002'")));
+    widget.refresh();
+    QCOMPARE(result->text(), QStringLiteral("结果 1/1"));
+    QVERIFY(currentRowMatches(QStringLiteral("ALPHA")));
 }
 
 void MainWindowSmokeTest::dataQualityScansActiveDatabase()

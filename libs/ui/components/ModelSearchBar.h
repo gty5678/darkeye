@@ -17,7 +17,13 @@ class ModelSearchBar final : public QWidget
     Q_OBJECT
 
 public:
+    struct Options
+    {
+        bool scrollToMatchedColumn = false;
+        bool useNoSearchResultTextForNoMatch = false;
+    };
     ModelSearchBar(QTableView *table, ThemeService &themes, QWidget *parent = nullptr);
+    ModelSearchBar(QTableView *table, ThemeService &themes, QWidget *parent, Options options);
     QLineEdit *input() const { return m_input; }
     void search();
 
@@ -27,6 +33,7 @@ protected:
 private:
     void navigate(int direction);
     QTableView *m_table;
+    Options m_options;
     QLineEdit *m_input;
     QLabel *m_result;
     QPushButton *m_previous;

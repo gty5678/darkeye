@@ -58,6 +58,26 @@ QShader loadShader(const QString& name)
     return QShader::fromSerialized(f.readAll());
 }
 
+bool ensureDynamicVertexBuffer(QRhi *rhi, std::unique_ptr<QRhiBuffer> &buffer,
+                               quint32 &capacity, quint32 byteSize, const char *failureMessage)
+{
+    if (!rhi || byteSize == 0)
+        return false;
+    if (buffer && capacity >= byteSize)
+        return true;
+
+    const quint32 rounded = std::max<quint32>(4096, byteSize + byteSize / 2);
+    buffer.reset(rhi->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::VertexBuffer, rounded));
+    if (!buffer->create()) {
+        qWarning("%s", failureMessage);
+        buffer.reset();
+        capacity = 0;
+        return false;
+    }
+    capacity = rounded;
+    return true;
+}
+
 } // namespace
 
 class ForceRhiCanvas : public QRhiWidget
@@ -433,24 +453,8 @@ bool ForceViewRhiWidget::ensureRhiResources()
 
 bool ForceViewRhiWidget::ensureVertexBuffer(quint32 byteSize)
 {
-    if (!m_rhi || byteSize == 0) {
-        return false;
-    }
-    if (m_vertexBuffer && m_vertexBufferSize >= byteSize) {
-        return true;
-    }
-
-    const quint32 rounded = std::max<quint32>(4096, byteSize + byteSize / 2);
-    m_vertexBuffer.reset(
-        m_rhi->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::VertexBuffer, rounded));
-    if (!m_vertexBuffer->create()) {
-        qWarning("ForceViewRhiWidget: failed to create vertex buffer");
-        m_vertexBuffer.reset();
-        m_vertexBufferSize = 0;
-        return false;
-    }
-    m_vertexBufferSize = rounded;
-    return true;
+    return ensureDynamicVertexBuffer(m_rhi, m_vertexBuffer, m_vertexBufferSize, byteSize,
+                                     "ForceViewRhiWidget: failed to create vertex buffer");
 }
 
 void ForceViewRhiWidget::rebuildPipeline()
@@ -523,24 +527,8 @@ void ForceViewRhiWidget::releaseTextRhiResources()
 
 bool ForceViewRhiWidget::ensureTextVertexBuffer(quint32 byteSize)
 {
-    if (!m_rhi || byteSize == 0) {
-        return false;
-    }
-    if (m_textVertexBuffer && m_textVertexBufferSize >= byteSize) {
-        return true;
-    }
-
-    const quint32 rounded = std::max<quint32>(4096, byteSize + byteSize / 2);
-    m_textVertexBuffer.reset(
-        m_rhi->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::VertexBuffer, rounded));
-    if (!m_textVertexBuffer->create()) {
-        qWarning("ForceViewRhiWidget: failed to create text vertex buffer");
-        m_textVertexBuffer.reset();
-        m_textVertexBufferSize = 0;
-        return false;
-    }
-    m_textVertexBufferSize = rounded;
-    return true;
+    return ensureDynamicVertexBuffer(m_rhi, m_textVertexBuffer, m_textVertexBufferSize, byteSize,
+                                     "ForceViewRhiWidget: failed to create text vertex buffer");
 }
 
 bool ForceViewRhiWidget::ensureTextResources(QRhiResourceUpdateBatch* batch)

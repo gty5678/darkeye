@@ -11,6 +11,7 @@ class QDragEnterEvent;
 class QDragLeaveEvent;
 class QDragMoveEvent;
 class QDropEvent;
+class QEvent;
 class QHBoxLayout;
 class QMenu;
 class QStackedWidget;
@@ -88,6 +89,7 @@ protected:
     void dragMoveEvent(QDragMoveEvent *event) override;
     void dropEvent(QDropEvent *event) override;
     void dragLeaveEvent(QDragLeaveEvent *event) override;
+    bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
     friend class WorkspaceWidget;
@@ -103,6 +105,7 @@ private:
     QHBoxLayout *m_tabRow = nullptr;
     QTabBar *m_tabBar = nullptr;
     QStackedWidget *m_stack = nullptr;
+    QWidget *m_contentFade = nullptr;
     bool m_retainFocusOnTabChange;
     bool m_iconOnly = false;
     QHash<QString, QString> m_titles;

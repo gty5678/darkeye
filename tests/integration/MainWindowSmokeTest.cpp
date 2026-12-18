@@ -5508,7 +5508,7 @@ void MainWindowSmokeTest::browseScrollShortcutsMoveActivePage()
         auto *pane = workspace->activePane();
         auto *page = pane ? pane->contentWidget(route) : nullptr;
         QVERIFY(page);
-        auto *area = page->findChild<QScrollArea *>();
+        auto *area = page->findChild<QScrollArea *>(QStringLiteral("DesignLazyScrollArea"));
         QVERIFY(area);
         auto *bar = area->verticalScrollBar();
         QTRY_VERIFY(bar->maximum() > bar->minimum());
@@ -6126,7 +6126,7 @@ void MainWindowSmokeTest::actressListScrollsOverAvatar()
     darkeye::PersonPage page(darkeye::PersonKind::Actress, connection.database(), {}, themes, {});
     page.resize(640, 360);
     page.initialize();
-    auto *scroll = page.findChild<QScrollArea *>();
+    auto *scroll = page.findChild<QScrollArea *>(QStringLiteral("DesignLazyScrollArea"));
     QVERIFY(scroll);
     // Keep the name completer from taking wheel events when the standalone page opens.
     scroll->setFocus();

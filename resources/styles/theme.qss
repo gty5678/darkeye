@@ -127,6 +127,16 @@ QWidget#PersonFilterBar {
     background-color: {{color_bg_page}};
 }
 
+QScrollArea#PersonFilterScrollArea,
+QWidget#PersonFilterViewport {
+    background-color: {{color_bg_page}};
+    border: 0;
+}
+
+QScrollArea#PersonFilterScrollArea::corner {
+    background-color: {{color_bg_page}};
+}
+
 QWidget#WorkFilterBar {
     background-color: {{color_bg_page}};
 }

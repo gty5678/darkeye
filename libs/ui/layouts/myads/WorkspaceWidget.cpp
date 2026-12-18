@@ -9,6 +9,7 @@
 #include <QDropEvent>
 #include <QEvent>
 #include <QFocusEvent>
+#include <QHideEvent>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QLabel>
@@ -36,6 +37,21 @@ namespace {
 
 constexpr int SidebarMinWidth = 80;
 constexpr int SidebarAnimationDuration = 220;
+// Dock previews follow the shared motion spec: 100-140 ms, OutCubic. The
+// overlay only animates paint state; hit testing and drops always use the
+// actual target rectangle supplied by WorkspaceWidget.
+constexpr int PreviewAnimationDurationMs = 120;
+constexpr int PreviewCrossPaneFadeInMs = 70;
+constexpr int PreviewCrossPaneFadeOutMs = PreviewAnimationDurationMs - PreviewCrossPaneFadeInMs;
+constexpr int PreviewKindFadeOutMs = 60;
+// Pane splits and merges follow the shared motion spec with a 200 ms
+// FLIP-style transition: the final layout is committed immediately and only
+// snapshots (or placeholders for heavy pages) move in an overlay.
+constexpr int LayoutTransitionDurationMs = 200;
+constexpr qreal LayoutCrossfadeStart = 0.5;
+// Splitter handle hover/pressed feedback is a short state tint, not a motion
+// transition; ease it over 90 ms so the line does not snap between colors.
+constexpr int HandleColorTransitionDurationMs = 90;
 
 class SidebarToggleButton final : public QToolButton
 {
@@ -111,7 +127,8 @@ public:
         m_line = theme.splitterLine();
         m_hover = theme.primary;
         m_pressed = theme.primaryHover;
-        for (int i = 1; i < count(); ++i) handle(i)->update();
+        for (int i = 1; i < count(); ++i)
+            if (auto *handle = static_cast<Handle *>(this->handle(i))) handle->syncThemeColor();
     }
 
 protected:
@@ -122,7 +139,25 @@ private:
     {
     public:
         explicit Handle(WorkspaceSplitter *owner)
-            : QSplitterHandle(owner->orientation(), owner), m_owner(owner) {}
+            : QSplitterHandle(owner->orientation(), owner), m_owner(owner)
+        {
+            m_color = targetColor();
+            m_colorAnimation = new QVariantAnimation(this);
+            m_colorAnimation->setDuration(HandleColorTransitionDurationMs);
+            m_colorAnimation->setEasingCurve(QEasingCurve::OutCubic);
+            connect(m_colorAnimation, &QVariantAnimation::valueChanged, this,
+                    [this](const QVariant &value) {
+                m_color = value.value<QColor>();
+                update();
+            });
+        }
+
+        void syncThemeColor()
+        {
+            m_colorAnimation->stop();
+            m_color = targetColor();
+            update();
+        }
 
     protected:
         bool event(QEvent *event) override
@@ -130,7 +165,7 @@ private:
             if (event->type() == QEvent::UngrabMouse) m_dragging = false;
             if (event->type() == QEvent::Enter || event->type() == QEvent::Leave ||
                 event->type() == QEvent::UngrabMouse)
-                update();
+                animateToTargetColor();
             return QSplitterHandle::event(event);
         }
 
@@ -141,9 +176,7 @@ private:
             const QRect line = orientation() == Qt::Horizontal
                 ? QRect(rect().center().x(), 0, 1, height())
                 : QRect(0, rect().center().y(), width(), 1);
-            QColor color = underMouse() ? m_owner->m_hover : m_owner->m_line;
-            if (m_dragging) color = m_owner->m_pressed;
-            painter.fillRect(line, color);
+            painter.fillRect(line, m_color);
             if (orientation() != Qt::Horizontal) return;
 
             const int center = rect().center().x();
@@ -164,18 +197,42 @@ private:
         {
             QSplitterHandle::mousePressEvent(event);
             if (event->button() == Qt::LeftButton) m_dragging = true;
-            update();
+            animateToTargetColor();
         }
 
         void mouseReleaseEvent(QMouseEvent *event) override
         {
             QSplitterHandle::mouseReleaseEvent(event);
             if (event->button() == Qt::LeftButton) m_dragging = false;
-            update();
+            animateToTargetColor();
         }
 
     private:
+        [[nodiscard]] QColor targetColor() const
+        {
+            if (m_dragging) return m_owner->m_pressed;
+            if (underMouse()) return m_owner->m_hover;
+            return m_owner->m_line;
+        }
+
+        void animateToTargetColor()
+        {
+            const QColor target = targetColor();
+            m_colorAnimation->stop();
+            if (!isVisible() || m_color == target) {
+                m_color = target;
+                update();
+                return;
+            }
+            m_colorAnimation->setStartValue(m_color);
+            m_colorAnimation->setEndValue(target);
+            m_colorAnimation->start();
+            update();
+        }
+
         WorkspaceSplitter *m_owner;
+        QVariantAnimation *m_colorAnimation = nullptr;
+        QColor m_color;
         bool m_dragging = false;
     };
 
@@ -204,6 +261,29 @@ bool isVerticalSidebarTree(const std::shared_ptr<LayoutNode> &node)
             std::all_of(node->children.cbegin(), node->children.cend(), isVerticalSidebarTree));
 }
 
+// Heavy pages (3D viewports, graphs, ...) skip snapshotting and animate as
+// themed placeholders. Pages can opt in from application code by setting
+// `myadsHeavyLayout=true` or `myadsLayoutTransition="placeholder"` on their
+// content widget; OpenGL/Quick widgets are detected automatically.
+bool contentUsesLayoutPlaceholder(const QWidget *widget)
+{
+    if (!widget) return false;
+    if (widget->property("myadsHeavyLayout").toBool()) return true;
+    if (widget->property("myadsLayoutTransition").toString() ==
+        QLatin1String("placeholder")) return true;
+    if (widget->inherits("QOpenGLWidget") || widget->inherits("QQuickWidget")) return true;
+    for (const QWidget *child : widget->findChildren<QWidget *>())
+        if (child->inherits("QOpenGLWidget") || child->inherits("QQuickWidget")) return true;
+    return false;
+}
+
+bool paneUsesLayoutPlaceholder(const PaneWidget *pane)
+{
+    if (!pane) return false;
+    const QString current = pane->currentContentId();
+    return !current.isEmpty() && contentUsesLayoutPlaceholder(pane->contentWidget(current));
+}
+
 LayoutTree singleSidebarPane(const QString &id)
 {
     LayoutTree tree;
@@ -220,43 +300,487 @@ public:
     {
         setAttribute(Qt::WA_TransparentForMouseEvents);
         setAttribute(Qt::WA_TranslucentBackground);
+        for (int i = 0; i < LayerCount; ++i) {
+            Layer &layer = m_layers[i];
+            layer.animation = new QVariantAnimation(this);
+            layer.animation->setStartValue(0.0);
+            layer.animation->setEndValue(1.0);
+            layer.animation->setEasingCurve(QEasingCurve::Linear);
+            connect(layer.animation, &QVariantAnimation::valueChanged, this,
+                    [this, i](const QVariant &value) { advance(i, value.toReal()); });
+            connect(layer.animation, &QVariantAnimation::finished, this,
+                    [this, i] { finish(i); });
+        }
+        setProperty("insertionPreview", false);
+        setProperty("previewRect", QRect());
+        setProperty("previewOutline", QColor());
+        setProperty("previewFill", QColor());
+        setProperty("previewDurationMs", PreviewAnimationDurationMs);
+        setProperty("previewTransitionActive", false);
+        setProperty("previewOpacity", 0.0);
+        setProperty("previewDisplayRect", QRectF());
+        setProperty("previewInsertionOpacity", 0.0);
+        setProperty("previewZoneOpacity", 0.0);
+        setProperty("previewInsertionRect", QRectF());
+        setProperty("previewZoneRect", QRectF());
         hide();
     }
 
-    void showPreview(const QRect &rectangle, const DockTheme &theme, bool insertion = false)
+    void showPreview(const QRect &rectangle, const DockTheme &theme, bool insertion = false,
+                     const QString &anchor = {})
     {
-        m_rectangle = rectangle;
         m_theme = theme;
-        m_insertion = insertion;
+        const int index = insertion ? InsertionLayer : ZoneLayer;
+        Layer &layer = m_layers[index];
+        Layer &previous = m_layers[1 - index];
+        m_activeLayer = index;
         setProperty("insertionPreview", insertion);
         setProperty("previewRect", rectangle);
         setProperty("previewOutline", m_theme.dropOutline);
         setProperty("previewFill", m_theme.primary);
-        setGeometry(parentWidget()->rect());
-        show();
+        if (const QRect surface = parentWidget()->rect(); geometry() != surface) setGeometry(surface);
+        if (!isVisible()) show();
         raise();
-        update();
+
+        // Insertion marker and split-region rectangle are independent layers:
+        // switching kinds cross-fades them instead of morphing one geometry
+        // into the other.
+        if (previous.phase != Phase::Hidden && previous.phase != Phase::FadeOut)
+            startFadeOut(previous, PreviewKindFadeOutMs);
+
+        const QRectF target(rectangle);
+        switch (layer.phase) {
+        case Phase::Hidden:
+            startFadeIn(layer, target, anchor);
+            break;
+        case Phase::FadeOut:
+        case Phase::Visible:
+        case Phase::FadeIn:
+        case Phase::Morph:
+            if (layer.anchor != anchor)
+                startCrossPane(layer, target, anchor);
+            else if (layer.targetRect != target || layer.phase == Phase::FadeOut)
+                startMorph(layer, target, anchor);
+            break;
+        case Phase::CrossPane:
+            if (layer.progress < CrossPaneFadeOutPortion) {
+                // Still fading out the previous pane; retarget the pending fade-in.
+                layer.targetRect = target;
+                layer.anchor = anchor;
+            } else if (layer.anchor != anchor) {
+                startCrossPane(layer, target, anchor);
+            } else if (layer.targetRect != target) {
+                startMorph(layer, target, anchor);
+            }
+            break;
+        }
+        publish();
     }
 
 protected:
     void paintEvent(QPaintEvent *) override
     {
         QPainter painter(this);
-        if (m_insertion) {
-            painter.fillRect(m_rectangle, m_theme.dropOutline);
-            return;
+        const Layer &zone = m_layers[ZoneLayer];
+        if (zone.phase != Phase::Hidden && zone.opacity > 0.0) {
+            QColor fill = m_theme.primary;
+            fill.setAlpha(qBound(0, qRound(std::clamp(m_theme.previewAlpha, 0, 255) * zone.opacity), 255));
+            QColor outline = m_theme.dropOutline;
+            outline.setAlpha(qBound(0, qRound(outline.alpha() * zone.opacity), 255));
+            painter.setBrush(fill);
+            painter.setPen(QPen(outline, m_theme.previewBorderWidth));
+            painter.drawRect(zone.currentRect.adjusted(1, 1, -1, -1));
         }
-        QColor fill = m_theme.primary;
-        fill.setAlpha(std::clamp(m_theme.previewAlpha, 0, 255));
-        painter.setBrush(fill);
-        painter.setPen(QPen(m_theme.dropOutline, m_theme.previewBorderWidth));
-        painter.drawRect(m_rectangle.adjusted(1, 1, -1, -1));
+        const Layer &insertion = m_layers[InsertionLayer];
+        if (insertion.phase != Phase::Hidden && insertion.opacity > 0.0) {
+            QColor color = m_theme.dropOutline;
+            color.setAlpha(qBound(0, qRound(color.alpha() * insertion.opacity), 255));
+            painter.fillRect(insertion.currentRect, color);
+        }
+    }
+
+    void hideEvent(QHideEvent *event) override
+    {
+        for (Layer &layer : m_layers) {
+            layer.animation->stop();
+            layer.phase = Phase::Hidden;
+            layer.opacity = 0.0;
+            layer.startOpacity = 0.0;
+            layer.progress = 0.0;
+        }
+        setProperty("previewOpacity", 0.0);
+        setProperty("previewDisplayRect", QRectF());
+        setProperty("previewInsertionOpacity", 0.0);
+        setProperty("previewZoneOpacity", 0.0);
+        setProperty("previewInsertionRect", QRectF());
+        setProperty("previewZoneRect", QRectF());
+        setProperty("previewTransitionActive", false);
+        QWidget::hideEvent(event);
     }
 
 private:
-    QRect m_rectangle;
+    enum class Phase { Hidden, FadeIn, Morph, CrossPane, Visible, FadeOut };
+
+    struct Layer {
+        QVariantAnimation *animation = nullptr;
+        Phase phase = Phase::Hidden;
+        QRectF currentRect;
+        QRectF targetRect;
+        QRectF fromRect;
+        QString anchor;
+        qreal opacity = 0.0;
+        qreal startOpacity = 0.0;
+        qreal progress = 0.0;
+    };
+
+    static constexpr int ZoneLayer = 0;
+    static constexpr int InsertionLayer = 1;
+    static constexpr int LayerCount = 2;
+    static constexpr qreal CrossPaneFadeOutPortion =
+        static_cast<qreal>(PreviewCrossPaneFadeOutMs) / PreviewAnimationDurationMs;
+
+    static qreal easeOutCubic(qreal t)
+    {
+        t = std::clamp(t, 0.0, 1.0);
+        const qreal remainder = 1.0 - t;
+        return 1.0 - remainder * remainder * remainder;
+    }
+
+    static QRectF interpolate(const QRectF &from, const QRectF &to, qreal t)
+    {
+        return QRectF(from.x() + (to.x() - from.x()) * t,
+                      from.y() + (to.y() - from.y()) * t,
+                      from.width() + (to.width() - from.width()) * t,
+                      from.height() + (to.height() - from.height()) * t);
+    }
+
+    void startAnimation(Layer &layer, Phase phase, int duration)
+    {
+        layer.progress = 0.0;
+        layer.phase = phase;
+        layer.animation->stop();
+        layer.animation->setDuration(duration);
+        layer.animation->start();
+    }
+
+    void startFadeIn(Layer &layer, const QRectF &target, const QString &anchor)
+    {
+        layer.fromRect = target;
+        layer.currentRect = target;
+        layer.targetRect = target;
+        layer.anchor = anchor;
+        layer.startOpacity = layer.opacity;
+        startAnimation(layer, Phase::FadeIn, PreviewAnimationDurationMs);
+    }
+
+    void startMorph(Layer &layer, const QRectF &target, const QString &anchor)
+    {
+        layer.fromRect = layer.currentRect;
+        layer.targetRect = target;
+        layer.anchor = anchor;
+        layer.startOpacity = layer.opacity;
+        startAnimation(layer, Phase::Morph, PreviewAnimationDurationMs);
+    }
+
+    void startCrossPane(Layer &layer, const QRectF &target, const QString &anchor)
+    {
+        layer.fromRect = layer.currentRect;
+        layer.targetRect = target;
+        layer.anchor = anchor;
+        layer.startOpacity = layer.opacity;
+        startAnimation(layer, Phase::CrossPane, PreviewAnimationDurationMs);
+    }
+
+    void startFadeOut(Layer &layer, int duration)
+    {
+        layer.fromRect = layer.currentRect;
+        layer.startOpacity = layer.opacity;
+        startAnimation(layer, Phase::FadeOut, duration);
+    }
+
+    void advance(int index, qreal t)
+    {
+        Layer &layer = m_layers[index];
+        layer.progress = std::clamp(t, 0.0, 1.0);
+        switch (layer.phase) {
+        case Phase::FadeIn:
+            layer.currentRect = layer.targetRect;
+            layer.opacity = layer.startOpacity +
+                            (1.0 - layer.startOpacity) * easeOutCubic(layer.progress);
+            break;
+        case Phase::Morph: {
+            const qreal eased = easeOutCubic(layer.progress);
+            layer.currentRect = interpolate(layer.fromRect, layer.targetRect, eased);
+            layer.opacity = layer.startOpacity + (1.0 - layer.startOpacity) * eased;
+            break;
+        }
+        case Phase::CrossPane:
+            if (layer.progress < CrossPaneFadeOutPortion) {
+                const qreal eased = easeOutCubic(layer.progress / CrossPaneFadeOutPortion);
+                layer.opacity = layer.startOpacity * (1.0 - eased);
+                layer.currentRect = layer.fromRect;
+            } else {
+                const qreal eased = easeOutCubic(
+                    (layer.progress - CrossPaneFadeOutPortion) / (1.0 - CrossPaneFadeOutPortion));
+                layer.opacity = eased;
+                layer.currentRect = layer.targetRect;
+            }
+            break;
+        case Phase::FadeOut:
+            layer.opacity = layer.startOpacity * (1.0 - easeOutCubic(layer.progress));
+            break;
+        case Phase::Hidden:
+        case Phase::Visible:
+            break;
+        }
+        publish();
+    }
+
+    void finish(int index)
+    {
+        Layer &layer = m_layers[index];
+        switch (layer.phase) {
+        case Phase::FadeIn:
+        case Phase::Morph:
+        case Phase::CrossPane:
+            layer.progress = 1.0;
+            layer.opacity = 1.0;
+            layer.currentRect = layer.targetRect;
+            layer.phase = Phase::Visible;
+            break;
+        case Phase::FadeOut:
+            layer.progress = 1.0;
+            layer.opacity = 0.0;
+            layer.phase = Phase::Hidden;
+            break;
+        case Phase::Hidden:
+        case Phase::Visible:
+            break;
+        }
+        publish();
+    }
+
+    void publish()
+    {
+        const Layer &logical = m_layers[m_activeLayer];
+        setProperty("previewOpacity", logical.opacity);
+        setProperty("previewDisplayRect", logical.currentRect);
+        setProperty("previewInsertionOpacity", m_layers[InsertionLayer].opacity);
+        setProperty("previewZoneOpacity", m_layers[ZoneLayer].opacity);
+        setProperty("previewInsertionRect", m_layers[InsertionLayer].currentRect);
+        setProperty("previewZoneRect", m_layers[ZoneLayer].currentRect);
+        const auto active = [](const Layer &layer) {
+            return layer.phase == Phase::FadeIn || layer.phase == Phase::Morph ||
+                   layer.phase == Phase::CrossPane || layer.phase == Phase::FadeOut;
+        };
+        setProperty("previewTransitionActive", active(m_layers[ZoneLayer]) ||
+                                                    active(m_layers[InsertionLayer]));
+        update();
+    }
+
+    Layer m_layers[LayerCount];
     DockTheme m_theme;
-    bool m_insertion = false;
+    int m_activeLayer = ZoneLayer;
+};
+
+class WorkspaceWidget::LayoutTransitionOverlay final : public QWidget
+{
+public:
+    struct Item {
+        QString paneId;
+        QRectF fromRect;
+        QRectF toRect;
+        QRectF currentRect;
+        QPixmap first;
+        QPixmap last;
+        bool placeholder = false;
+        bool crossfade = false;
+    };
+
+    explicit LayoutTransitionOverlay(QWidget *parent) : QWidget(parent)
+    {
+        setObjectName(QStringLiteral("MyAdsLayoutTransitionOverlay"));
+        setAttribute(Qt::WA_TransparentForMouseEvents);
+        setAttribute(Qt::WA_TranslucentBackground);
+        m_animation = new QVariantAnimation(this);
+        m_animation->setStartValue(0.0);
+        m_animation->setEndValue(1.0);
+        m_animation->setDuration(LayoutTransitionDurationMs);
+        m_animation->setEasingCurve(QEasingCurve::OutCubic);
+        connect(m_animation, &QVariantAnimation::valueChanged, this,
+                [this](const QVariant &value) { advance(value.toReal()); });
+        connect(m_animation, &QVariantAnimation::finished, this, [this] { finish(); });
+        publish();
+        hide();
+    }
+
+    void applyTheme(const DockTheme &theme)
+    {
+        m_theme = theme;
+        if (m_active) update();
+    }
+
+    [[nodiscard]] bool isActive() const noexcept { return m_active; }
+
+    void play(QList<Item> items, const DockTheme &theme)
+    {
+        m_animation->stop();
+        m_theme = theme;
+        m_items = std::move(items);
+        m_active = true;
+        m_progress = 0.0;
+        for (Item &item : m_items) item.currentRect = item.fromRect;
+        publish();
+        show();
+        raise();
+        m_animation->start();
+    }
+
+    // Drop the overlay immediately without emitting any transition frames.
+    void dismiss()
+    {
+        if (m_animation->state() != QAbstractAnimation::Stopped) m_animation->stop();
+        m_items.clear();
+        m_active = false;
+        m_progress = 1.0;
+        publish();
+        hide();
+    }
+
+protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.setRenderHint(QPainter::SmoothPixmapTransform);
+        for (const Item &item : m_items) {
+            const QRectF rectangle = item.currentRect;
+            if (rectangle.width() < 0.5 || rectangle.height() < 0.5) continue;
+            if (item.placeholder) {
+                paintPlaceholder(painter, item, rectangle);
+                continue;
+            }
+            qreal fade = 0.0;
+            if (item.crossfade && !item.first.isNull() && !item.last.isNull()) {
+                const qreal t = std::clamp(
+                    (m_progress - LayoutCrossfadeStart) / (1.0 - LayoutCrossfadeStart),
+                    0.0, 1.0);
+                fade = t * t * (3.0 - 2.0 * t);
+            }
+            if (!item.first.isNull()) {
+                painter.setOpacity(1.0 - fade);
+                painter.drawPixmap(rectangle, item.first, QRectF(item.first.rect()));
+            }
+            if (!item.last.isNull()) {
+                painter.setOpacity(item.first.isNull() ? 1.0 : fade);
+                painter.drawPixmap(rectangle, item.last, QRectF(item.last.rect()));
+            }
+        }
+        painter.setOpacity(1.0);
+    }
+
+    void hideEvent(QHideEvent *event) override
+    {
+        if (m_animation->state() != QAbstractAnimation::Stopped) {
+            m_animation->stop();
+            m_progress = 1.0;
+            for (Item &item : m_items) {
+                item.currentRect = item.toRect;
+                item.first = QPixmap();
+                item.last = QPixmap();
+            }
+            m_active = false;
+            publish();
+        }
+        QWidget::hideEvent(event);
+    }
+
+private:
+    void paintPlaceholder(QPainter &painter, const Item &item, const QRectF &rectangle) const
+    {
+        const qreal scale = item.toRect.height() > 0.0
+            ? std::clamp(rectangle.height() / item.toRect.height(), 0.0, 1.0) : 1.0;
+        const qreal stripHeight = std::min(rectangle.height(), DockTabBarHeight * scale);
+        painter.fillRect(rectangle, m_theme.background);
+        if (stripHeight > 0.0)
+            painter.fillRect(QRectF(rectangle.left(), rectangle.top(), rectangle.width(), stripHeight),
+                             m_theme.tabBarBackground);
+        painter.setPen(QPen(m_theme.border, 1.0));
+        painter.setBrush(Qt::NoBrush);
+        painter.drawRect(rectangle.adjusted(0.5, 0.5, -0.5, -0.5));
+        if (stripHeight > 0.0 && rectangle.height() > stripHeight) {
+            painter.setPen(QPen(m_theme.border, 1.0));
+            painter.drawLine(QPointF(rectangle.left(), rectangle.top() + stripHeight),
+                             QPointF(rectangle.right(), rectangle.top() + stripHeight));
+        }
+    }
+
+    static QRectF interpolate(const QRectF &from, const QRectF &to, qreal t)
+    {
+        return QRectF(from.x() + (to.x() - from.x()) * t,
+                      from.y() + (to.y() - from.y()) * t,
+                      from.width() + (to.width() - from.width()) * t,
+                      from.height() + (to.height() - from.height()) * t);
+    }
+
+    void advance(qreal progress)
+    {
+        m_progress = std::clamp(progress, 0.0, 1.0);
+        const QEasingCurve curve(QEasingCurve::OutCubic);
+        const qreal eased = curve.valueForProgress(m_progress);
+        for (Item &item : m_items)
+            item.currentRect = interpolate(item.fromRect, item.toRect, eased);
+        publish();
+    }
+
+    void finish()
+    {
+        if (!m_active) return;
+        m_progress = 1.0;
+        for (Item &item : m_items) {
+            item.currentRect = item.toRect;
+            item.first = QPixmap();
+            item.last = QPixmap();
+        }
+        m_active = false;
+        publish();
+        hide();
+    }
+
+    void publish()
+    {
+        QVariantMap currentRects;
+        QVariantMap fromRects;
+        QVariantMap finalRects;
+        QVariantMap modes;
+        QStringList paneIds;
+        QStringList crossfades;
+        for (const Item &item : m_items) {
+            paneIds.append(item.paneId);
+            currentRects.insert(item.paneId, item.currentRect);
+            fromRects.insert(item.paneId, item.fromRect);
+            finalRects.insert(item.paneId, item.toRect);
+            modes.insert(item.paneId, item.placeholder
+                ? QStringLiteral("placeholder") : QStringLiteral("snapshot"));
+            if (item.crossfade) crossfades.append(item.paneId);
+        }
+        setProperty("layoutTransitionActive", m_active);
+        setProperty("layoutTransitionDurationMs", LayoutTransitionDurationMs);
+        setProperty("layoutTransitionProgress", m_progress);
+        setProperty("layoutTransitionPaneIds", paneIds);
+        setProperty("layoutTransitionRects", currentRects);
+        setProperty("layoutTransitionFromRects", fromRects);
+        setProperty("layoutTransitionFinalRects", finalRects);
+        setProperty("layoutTransitionModes", modes);
+        setProperty("layoutTransitionCrossfades", crossfades);
+        update();
+    }
+
+    QVariantAnimation *m_animation = nullptr;
+    DockTheme m_theme;
+    QList<Item> m_items;
+    bool m_active = false;
+    qreal m_progress = 0.0;
 };
 
 WorkspaceWidget::WorkspaceWidget(QWidget *parent, const DockTheme &theme)
@@ -324,6 +848,7 @@ WorkspaceWidget::WorkspaceWidget(QWidget *parent, const DockTheme &theme, bool w
             }
         }
     });
+    m_layoutTransition = new LayoutTransitionOverlay(this);
     m_preview = new PreviewOverlay(this);
     applyTheme(theme);
     qApp->installEventFilter(this);
@@ -994,8 +1519,216 @@ void WorkspaceWidget::rebuild(LayoutTree &tree, bool preserveContents)
     if (m_preview) m_preview->raise();
 }
 
+WorkspaceWidget::LayoutSnapshot WorkspaceWidget::captureLayoutSnapshot() const
+{
+    LayoutSnapshot snapshot;
+    if (!isVisible() || !m_rootWidget) return snapshot;
+    for (auto it = m_panes.cbegin(); it != m_panes.cend(); ++it) {
+        PaneWidget *item = it.value();
+        if (!item || !item->isVisible()) continue;
+        const QRect rectangle(item->mapTo(this, QPoint(0, 0)), item->size());
+        if (rectangle.width() <= 0 || rectangle.height() <= 0) continue;
+        LayoutPaneSnapshot entry;
+        entry.rect = rectangle;
+        entry.placeholder = paneUsesLayoutPlaceholder(item);
+        if (!entry.placeholder) {
+            entry.pixmap = item->grab();
+            if (entry.pixmap.isNull()) entry.placeholder = true;
+        }
+        snapshot.insert(it.key(), entry);
+    }
+    return snapshot;
+}
+
+void WorkspaceWidget::settleWorkspaceLayout()
+{
+    if (m_center && m_center->layout()) m_center->layout()->activate();
+    for (const Sidebar *bar : {&m_leftSidebar, &m_rightSidebar})
+        if (bar->host && bar->host->layout()) bar->host->layout()->activate();
+}
+
+void WorkspaceWidget::animateLayoutTransition(const LayoutSnapshot &before,
+                                              const QSet<QString> &changedPanes,
+                                              const QHash<QString, TransitionEdge> &entering)
+{
+    if (!m_layoutTransition || before.isEmpty() || !isVisible()) return;
+    settleWorkspaceLayout();
+    QHash<QString, QRect> after;
+    for (auto it = m_panes.cbegin(); it != m_panes.cend(); ++it) {
+        PaneWidget *item = it.value();
+        if (!item || !item->isVisible()) continue;
+        const QRect rectangle(item->mapTo(this, QPoint(0, 0)), item->size());
+        if (!rectangle.isEmpty()) after.insert(it.key(), rectangle);
+    }
+    if (after.isEmpty()) return;
+
+    QList<LayoutTransitionOverlay::Item> items;
+    // Removed panes collapse toward their outer edge while the absorbing
+    // neighbour grows over their old space.
+    for (auto it = before.cbegin(); it != before.cend(); ++it) {
+        if (after.contains(it.key())) continue;
+        const QRect oldRect = it.value().rect;
+        bool leftAbsorber = false;
+        bool rightAbsorber = false;
+        bool topAbsorber = false;
+        bool bottomAbsorber = false;
+        for (auto survivor = after.cbegin(); survivor != after.cend(); ++survivor) {
+            const auto previous = before.constFind(survivor.key());
+            if (previous == before.cend()) continue;
+            const QRect oldNeighbour = previous->rect;
+            const QRect newNeighbour = survivor.value();
+            const int verticalOverlap = std::min(oldNeighbour.bottom(), oldRect.bottom()) -
+                                        std::max(oldNeighbour.top(), oldRect.top()) + 1;
+            const int horizontalOverlap = std::min(oldNeighbour.right(), oldRect.right()) -
+                                          std::max(oldNeighbour.left(), oldRect.left()) + 1;
+            if (verticalOverlap > std::min(oldNeighbour.height(), oldRect.height()) / 2) {
+                if (oldNeighbour.right() <= oldRect.left() &&
+                    oldRect.left() - oldNeighbour.right() <= 24 &&
+                    newNeighbour.right() > oldNeighbour.right() + 1)
+                    leftAbsorber = true;
+                if (oldNeighbour.left() >= oldRect.right() &&
+                    oldNeighbour.left() - oldRect.right() <= 24 &&
+                    newNeighbour.left() < oldNeighbour.left() - 1)
+                    rightAbsorber = true;
+            }
+            if (horizontalOverlap > std::min(oldNeighbour.width(), oldRect.width()) / 2) {
+                if (oldNeighbour.bottom() <= oldRect.top() &&
+                    oldRect.top() - oldNeighbour.bottom() <= 24 &&
+                    newNeighbour.bottom() > oldNeighbour.bottom() + 1)
+                    topAbsorber = true;
+                if (oldNeighbour.top() >= oldRect.bottom() &&
+                    oldNeighbour.top() - oldRect.bottom() <= 24 &&
+                    newNeighbour.top() < oldNeighbour.top() - 1)
+                    bottomAbsorber = true;
+            }
+        }
+        QRectF target;
+        const bool horizontal = leftAbsorber || rightAbsorber;
+        const bool vertical = topAbsorber || bottomAbsorber;
+        if (horizontal &&
+            (!vertical || (leftAbsorber ? 1 : 0) + (rightAbsorber ? 1 : 0) >=
+                              (topAbsorber ? 1 : 0) + (bottomAbsorber ? 1 : 0))) {
+            if (leftAbsorber && rightAbsorber)
+                target = QRectF(oldRect.center().x(), oldRect.y(), 0.0, oldRect.height());
+            else if (leftAbsorber)
+                target = QRectF(oldRect.x() + oldRect.width(), oldRect.y(), 0.0, oldRect.height());
+            else
+                target = QRectF(oldRect.x(), oldRect.y(), 0.0, oldRect.height());
+        } else if (vertical) {
+            if (topAbsorber && bottomAbsorber)
+                target = QRectF(oldRect.x(), oldRect.center().y(), oldRect.width(), 0.0);
+            else if (topAbsorber)
+                target = QRectF(oldRect.x(), oldRect.y() + oldRect.height(), oldRect.width(), 0.0);
+            else
+                target = QRectF(oldRect.x(), oldRect.y(), oldRect.width(), 0.0);
+        } else {
+            target = QRectF(oldRect.center().x(), oldRect.center().y(), 0.0, 0.0);
+        }
+        LayoutTransitionOverlay::Item item;
+        item.paneId = it.key();
+        item.fromRect = QRectF(oldRect);
+        item.toRect = target;
+        item.first = it.value().pixmap;
+        item.placeholder = it.value().placeholder || item.first.isNull();
+        items.append(item);
+    }
+
+    QRect oldBounds;
+    for (const auto &entry : before) oldBounds = oldBounds.united(entry.rect);
+    const auto collapsedRect = [](const QRect &rectangle, TransitionEdge edge) {
+        const QRectF r(rectangle);
+        switch (edge) {
+        case TransitionEdge::Left:
+            return QRectF(r.x(), r.y(), 0.0, r.height());
+        case TransitionEdge::Right:
+            return QRectF(r.x() + r.width(), r.y(), 0.0, r.height());
+        case TransitionEdge::Top:
+            return QRectF(r.x(), r.y(), r.width(), 0.0);
+        case TransitionEdge::Bottom:
+            return QRectF(r.x(), r.y() + r.height(), r.width(), 0.0);
+        case TransitionEdge::Center:
+            break;
+        }
+        return QRectF(r.center().x(), r.center().y(), 0.0, 0.0);
+    };
+    const auto inferEdge = [oldBounds](const QRect &rectangle) {
+        constexpr int tolerance = 2;
+        const bool fullHeight = std::abs(rectangle.height() - oldBounds.height()) <= tolerance;
+        const bool fullWidth = std::abs(rectangle.width() - oldBounds.width()) <= tolerance;
+        const bool touchesLeft = rectangle.left() <= oldBounds.left() + tolerance;
+        const bool touchesRight = rectangle.right() >= oldBounds.right() - tolerance;
+        const bool touchesTop = rectangle.top() <= oldBounds.top() + tolerance;
+        const bool touchesBottom = rectangle.bottom() >= oldBounds.bottom() - tolerance;
+        if (fullHeight && touchesRight && rectangle.left() > oldBounds.left())
+            return TransitionEdge::Right;
+        if (fullHeight && touchesLeft && rectangle.right() < oldBounds.right())
+            return TransitionEdge::Left;
+        if (fullWidth && touchesBottom && rectangle.top() > oldBounds.top())
+            return TransitionEdge::Bottom;
+        if (fullWidth && touchesTop && rectangle.bottom() < oldBounds.bottom())
+            return TransitionEdge::Top;
+        if (touchesRight) return TransitionEdge::Right;
+        if (touchesLeft) return TransitionEdge::Left;
+        if (touchesBottom) return TransitionEdge::Bottom;
+        if (touchesTop) return TransitionEdge::Top;
+        return TransitionEdge::Center;
+    };
+
+    for (auto it = after.cbegin(); it != after.cend(); ++it) {
+        const QString paneId = it.key();
+        const QRect target = it.value();
+        PaneWidget *page = pane(paneId);
+        if (before.contains(paneId)) {
+            const LayoutPaneSnapshot &old = before.value(paneId);
+            if (old.rect == target) continue;
+            LayoutTransitionOverlay::Item item;
+            item.paneId = paneId;
+            item.fromRect = QRectF(old.rect);
+            item.toRect = QRectF(target);
+            item.first = old.pixmap;
+            item.placeholder = old.placeholder || item.first.isNull();
+            if (!item.placeholder && changedPanes.contains(paneId)) {
+                if (paneUsesLayoutPlaceholder(page)) {
+                    item.placeholder = true;
+                    item.first = QPixmap();
+                } else {
+                    const QPixmap last = page ? page->grab() : QPixmap();
+                    if (!last.isNull()) {
+                        item.last = last;
+                        item.crossfade = true;
+                    }
+                }
+            }
+            items.append(item);
+        } else {
+            LayoutTransitionOverlay::Item item;
+            item.paneId = paneId;
+            item.toRect = QRectF(target);
+            const TransitionEdge edge = entering.value(paneId, inferEdge(target));
+            item.fromRect = collapsedRect(target, edge);
+            if (paneUsesLayoutPlaceholder(page)) {
+                item.placeholder = true;
+            } else {
+                item.last = page ? page->grab() : QPixmap();
+                if (item.last.isNull()) item.placeholder = true;
+            }
+            items.append(item);
+        }
+    }
+    if (items.isEmpty()) return;
+
+    m_layoutTransition->setGeometry(rect());
+    m_layoutTransition->play(std::move(items), m_theme);
+    m_layoutTransition->raise();
+    if (m_preview) m_preview->raise();
+}
+
 void WorkspaceWidget::beginLayoutUpdate()
 {
+    if (m_layoutUpdateDepth == 0) {
+        m_batchLayoutSnapshot = captureLayoutSnapshot();
+        m_batchEntering.clear();
+    }
     ++m_layoutUpdateDepth;
 }
 
@@ -1006,8 +1739,11 @@ void WorkspaceWidget::endLayoutUpdate()
     if (m_layoutUpdateDepth != 0 || m_pendingLayoutRebuilds.isEmpty()) return;
 
     const auto pending = std::exchange(m_pendingLayoutRebuilds, {});
+    const LayoutSnapshot before = std::exchange(m_batchLayoutSnapshot, {});
+    const auto entering = std::exchange(m_batchEntering, {});
     for (auto *tree : pending) rebuild(*tree);
     setActivePane(pane(m_activePaneId));
+    animateLayoutTransition(before, {}, entering);
     emit layoutChanged();
 }
 
@@ -1022,7 +1758,12 @@ PaneWidget *WorkspaceWidget::split(PaneWidget *target, Placement placement, int 
     auto &tree = treeFor(target->paneId());
     const bool sidebar = &tree != &m_tree;
     if (sidebar && orientation == Qt::Horizontal) return nullptr;
+    const LayoutSnapshot snapshotBefore = m_layoutUpdateDepth == 0
+        ? captureLayoutSnapshot() : LayoutSnapshot{};
     tree.split(target->paneId(), orientation, before, id, percent);
+    const TransitionEdge edge = placement == Placement::Left ? TransitionEdge::Left
+        : placement == Placement::Top ? TransitionEdge::Top
+        : placement == Placement::Right ? TransitionEdge::Right : TransitionEdge::Bottom;
     if (m_layoutUpdateDepth > 0) {
         // Python's LayoutTree mutates the live tree incrementally.  During a
         // programmatic batch, register the new pane immediately so later
@@ -1031,11 +1772,13 @@ PaneWidget *WorkspaceWidget::split(PaneWidget *target, Placement placement, int 
         PaneWidget *created = createPane(id, sidebar);
         m_activePaneId = id;
         m_pendingLayoutRebuilds.insert(&tree);
+        m_batchEntering.insert(id, edge);
         return created;
     }
     // 拆分会重建树，但已有窗格（及其中的内容 widget）必须继续复用；否则调用方
     // 持有的 PaneWidget 指针会在连续拆分中失效，并可能在销毁工作区时重复释放布局。
     rebuild(tree);
+    animateLayoutTransition(snapshotBefore, {}, QHash<QString, TransitionEdge>{{id, edge}});
     setActivePane(pane(id));
     emit layoutChanged();
     return pane(id);
@@ -1045,8 +1788,10 @@ void WorkspaceWidget::removeEmptyPane(const QString &id)
 {
     auto &tree = treeFor(id);
     if (tree.paneIds().size() <= 1) { emit layoutChanged(); return; }
+    const LayoutSnapshot snapshotBefore = captureLayoutSnapshot();
     if (tree.removePane(id)) {
         rebuild(tree);
+        animateLayoutTransition(snapshotBefore);
         emit layoutChanged();
     }
 }
@@ -1122,7 +1867,7 @@ void WorkspaceWidget::handleDragMove(PaneWidget *target, const QPoint &global)
     if (index >= 0) {
         const QRect marker = target->tabInsertionRect(index);
         m_preview->showPreview(QRect(target->mapTo(this, marker.topLeft()), marker.size()),
-                               m_theme, true);
+                               m_theme, true, target->paneId());
         return;
     }
     const DropZone zone = dropZone(target, global);
@@ -1135,7 +1880,20 @@ void WorkspaceWidget::showDropPreview(PaneWidget *target, DropZone zone)
         zone != DropZone::RootTop && zone != DropZone::RootBottom) return;
     if (isSidebar(target) && isHorizontalSplit(zone)) return;
     PaneWidget *geometryTarget = target ? target : rootPane();
-    if (geometryTarget) m_preview->showPreview(previewRect(geometryTarget, zone), m_theme);
+    if (!geometryTarget) return;
+    const bool rootZone = zone == DropZone::RootLeft || zone == DropZone::RootRight ||
+                          zone == DropZone::RootTop || zone == DropZone::RootBottom;
+    QString anchor;
+    if (rootZone) {
+        const auto *sidebar = sidebarFor(geometryTarget->paneId());
+        anchor = sidebar
+            ? (sideFor(*sidebar) == SidebarSide::Left ? QStringLiteral("__sidebar_left__")
+                                                       : QStringLiteral("__sidebar_right__"))
+            : QStringLiteral("__root_area__");
+    } else {
+        anchor = geometryTarget->paneId();
+    }
+    m_preview->showPreview(previewRect(geometryTarget, zone), m_theme, false, anchor);
 }
 
 void WorkspaceWidget::hideDropPreview()
@@ -1165,6 +1923,8 @@ bool WorkspaceWidget::moveContent(const QString &sourcePaneId, const QString &co
     if (horizontal && &targetTree != &m_tree) return false;
     if (zone != DropZone::Center) insertionIndex = -1;
     if (insertionIndex >= 0) insertionIndex = qMin(insertionIndex, target->contentCount());
+    const LayoutSnapshot snapshotBefore = m_layoutUpdateDepth == 0
+        ? captureLayoutSnapshot() : LayoutSnapshot{};
     const QJsonObject snapshot = targetTree.toJson();
     PaneContent content = source->takeContent(contentId);
     if (!content.widget) return false;
@@ -1191,8 +1951,22 @@ bool WorkspaceWidget::moveContent(const QString &sourcePaneId, const QString &co
             (void)sourceTree.removePane(sourcePaneId);
             rebuild(sourceTree);
         }
+        QSet<QString> changedPanes;
+        if (zone == DropZone::Center) changedPanes.insert(destinationId);
+        if (sourcePaneId != destinationId && pane(sourcePaneId))
+            changedPanes.insert(sourcePaneId);
+        QHash<QString, TransitionEdge> entering;
+        if (zone != DropZone::Center) {
+            const TransitionEdge edge = zone == DropZone::Left || zone == DropZone::RootLeft
+                ? TransitionEdge::Left
+                : zone == DropZone::Top || zone == DropZone::RootTop ? TransitionEdge::Top
+                : zone == DropZone::Right || zone == DropZone::RootRight ? TransitionEdge::Right
+                : TransitionEdge::Bottom;
+            entering.insert(destinationId, edge);
+        }
         emit contentMoved(contentId, destinationId);
         setActivePane(pane(destinationId));
+        animateLayoutTransition(snapshotBefore, changedPanes, entering);
         target = pane(destinationId);
         if (target && involvesSidebar) target->focusTabBar();
         emit layoutChanged();
@@ -1339,6 +2113,9 @@ bool WorkspaceWidget::restoreLayout(const QJsonObject &documentData, const Conte
     if (error) error->clear();
     if (m_layoutTransitionInProgress) return false;
     m_layoutTransitionInProgress = true;
+    // A full layout replacement commits new panes directly; any in-flight
+    // pane split/merge transition no longer matches the live widgets.
+    if (m_layoutTransition) m_layoutTransition->dismiss();
     const QPointer<WorkspaceWidget> workspaceGuard(this);
     const auto finish = qScopeGuard([workspaceGuard] {
         if (workspaceGuard) workspaceGuard->m_layoutTransitionInProgress = false;
@@ -1563,6 +2340,7 @@ bool WorkspaceWidget::restoreLayout(const QJsonObject &documentData, const Conte
 void WorkspaceWidget::applyTheme(const DockTheme &theme)
 {
     m_theme = theme;
+    if (m_layoutTransition) m_layoutTransition->applyTheme(theme);
     setStyleSheet(theme.styleSheet());
     updateSidebarToggles();
     static_cast<WorkspaceSplitter *>(m_sidebarSplitter)->applyTheme(theme);

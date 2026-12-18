@@ -22,6 +22,7 @@
 #include <QMimeData>
 #include <QMenu>
 #include <QMouseEvent>
+#include <QPainter>
 #include <QPointer>
 #include <QScopeGuard>
 #include <QSplitter>
@@ -36,6 +37,19 @@
 #include <stdexcept>
 
 using namespace darkeye::myads;
+
+class SolidPage final : public QWidget
+{
+public:
+    using QWidget::QWidget;
+
+protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        QPainter painter(this);
+        painter.fillRect(rect(), Qt::red);
+    }
+};
 
 class CloseAwarePage final : public QWidget
 {
@@ -53,6 +67,17 @@ protected:
     }
 };
 
+QWidget *layoutTransitionOverlay(WorkspaceWidget &workspace)
+{
+    return workspace.findChild<QWidget *>(QStringLiteral("MyAdsLayoutTransitionOverlay"),
+                                          Qt::FindDirectChildrenOnly);
+}
+
+QVariantMap layoutTransitionMap(QWidget *overlay, const char *property)
+{
+    return overlay->property(property).toMap();
+}
+
 class MyAdsTest final : public QObject
 {
     Q_OBJECT
@@ -66,9 +91,16 @@ private slots:
     void appendedTabScrollsIntoView();
     void closeButtonsFollowSelectionAndHover();
     void tabClickSwitchesPageWhenReleaseLeavesTab();
+    void tabSwitchFadesColorsAndContentWithoutSliding();
     void closingTabsKeepsWidthsUntilPointerLeaves();
+    void tabAddAnimatesWidthAndText();
+    void tabCloseAnimatesOnlyAfterAcceptedClose();
+    void consecutiveTabCloseKeepsButtonPositionAndReclaimsSmoothly();
+    void closeButtonFadesInOver90ms();
     void primaryTabTitleFollowsActivePane();
     void draggingTabFollowsPointer();
+    void reorderingCurrentTabKeepsContentWithoutSwitchTransition();
+    void releasedTabSettlesIntoSlotAndPressInterrupts();
     void cancelledTabDragReturnsToOriginalPosition_data();
     void cancelledTabDragReturnsToOriginalPosition();
     void tabMenuClosesOnlyEligibleTabs();
@@ -105,10 +137,22 @@ private slots:
     void resetAndWindowCloseSharePageChecks();
     void hitTestingMatchesPythonZones();
     void previewGeometryMatchesPythonOverlay();
+    void dockPreviewMorphsWithinPane();
+    void dockPreviewFadesAcrossPanes();
+    void dockPreviewSeparatesInsertionAndRegionTransitions();
     void activePaneFollowsUserInteraction();
     void docksThroughGraphicsView_data();
     void docksThroughGraphicsView();
     void preservesChildDropsAndRejectsInvalidDockData();
+    void splitAnimatesFromPlacementEdge_data();
+    void splitAnimatesFromPlacementEdge();
+    void layoutTransitionSkipsHiddenWorkspace();
+    void closingLastTabCollapsesPaneIntoNeighbour();
+    void mergingTabCollapsesSourceAndCrossfadesTarget();
+    void heavyPageUsesPlaceholderTransition();
+    void rootSplitRedistributesWorkspace();
+    void consecutiveSplitsRestartTransitionFromCommittedLayout();
+    void batchedSplitsAnimateSingleTransition();
 };
 
 void MyAdsTest::splitAndSerialize()
@@ -364,6 +408,77 @@ void MyAdsTest::tabClickSwitchesPageWhenReleaseLeavesTab()
     QVERIFY(first->isVisible());
 }
 
+void MyAdsTest::tabSwitchFadesColorsAndContentWithoutSliding()
+{
+    DockTheme theme;
+    theme.background = QColor(QStringLiteral("#f0f2f5"));
+    PaneWidget pane(QStringLiteral("tabs"));
+    pane.applyTheme(theme);
+    QVERIFY(pane.addContent("first", "First tab", new SolidPage));
+    QVERIFY(pane.addContent("second", "Second tab", new SolidPage));
+    pane.resize(480, 300);
+    pane.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&pane));
+
+    auto *bar = pane.findChild<QTabBar *>(QStringLiteral("MyAdsTabBar"));
+    auto *fade = pane.findChild<QWidget *>(QStringLiteral("MyAdsTabContentFade"));
+    QVERIFY(bar);
+    QVERIFY(fade);
+    // The motion spec keeps tab switches within 120-160 ms.
+    const int duration = bar->property("tabTransitionDurationMs").toInt();
+    QCOMPARE(duration, 140);
+    QCOMPARE(fade->property("fadeDurationMs").toInt(), duration);
+    QVERIFY(duration >= 120 && duration <= 160);
+    QVERIFY(!bar->property("tabColorTransitionActive").toBool());
+    QVERIFY(!fade->property("fadeActive").toBool());
+
+    const QRect contentBefore = pane.contentRect();
+    const QPixmap barBefore = bar->grab();
+    QVERIFY(pane.setCurrentContentId(QStringLiteral("first")));
+    QVERIFY(bar->property("tabColorTransitionActive").toBool());
+    QVERIFY(fade->property("fadeActive").toBool());
+    QVERIFY(fade->isVisible());
+    QCOMPARE(fade->geometry(), pane.contentRect());
+    // Content only fades in: geometry stays fixed throughout the transition.
+    QCOMPARE(pane.contentRect(), contentBefore);
+    QVERIFY(fade->property("fadeProgress").toReal() < 1.0);
+    // The bar starts from the old colours (close buttons are child widgets and
+    // switch immediately, so compare the painted tab surface).
+    const auto cropped = [](const QPixmap &pixmap, const QRect &logical) {
+        const qreal scale = pixmap.devicePixelRatio();
+        return pixmap.toImage().copy(QRect(qRound(logical.x() * scale),
+                                           qRound(logical.y() * scale),
+                                           qRound(logical.width() * scale),
+                                           qRound(logical.height() * scale)));
+    };
+    const QRect tabSurface = bar->tabRect(0).adjusted(0, 0, -32, 0);
+    QCOMPARE(cropped(bar->grab(), tabSurface), cropped(barBefore, tabSurface));
+    const QPixmap paneDuringFade = pane.grab();
+    const QImage fadeImage = paneDuringFade.toImage();
+    const qreal dpr = paneDuringFade.devicePixelRatio();
+    const QPoint center = pane.contentRect().center();
+    const QColor veiled = fadeImage.pixelColor(qRound(center.x() * dpr), qRound(center.y() * dpr));
+    QVERIFY2(veiled.red() > 200 && veiled.green() > 50 && veiled.green() < 180,
+             qPrintable(QStringLiteral("unexpected fade pixel %1,%2,%3")
+                            .arg(veiled.red()).arg(veiled.green()).arg(veiled.blue())));
+    QTRY_VERIFY_WITH_TIMEOUT(!bar->property("tabColorTransitionActive").toBool(), 1000);
+    QTRY_VERIFY_WITH_TIMEOUT(!fade->property("fadeActive").toBool(), 1000);
+    QCOMPARE(bar->property("tabColorProgress").toReal(), 1.0);
+    QCOMPARE(fade->property("fadeProgress").toReal(), 1.0);
+    QVERIFY(!fade->isVisible());
+    QCOMPARE(pane.contentRect(), contentBefore);
+
+    // Clicking another tab drives the same colour transition.
+    const QRect secondTab = bar->tabRect(1);
+    QTest::mouseClick(bar, Qt::LeftButton, Qt::NoModifier, secondTab.center());
+    QCOMPARE(pane.currentContentId(), QStringLiteral("second"));
+    QVERIFY(bar->property("tabColorTransitionActive").toBool());
+    QVERIFY(fade->property("fadeActive").toBool());
+    QCOMPARE(pane.contentRect(), contentBefore);
+    QTRY_VERIFY_WITH_TIMEOUT(!bar->property("tabColorTransitionActive").toBool(), 1000);
+    QTRY_VERIFY_WITH_TIMEOUT(!fade->property("fadeActive").toBool(), 1000);
+}
+
 void MyAdsTest::closingTabsKeepsWidthsUntilPointerLeaves()
 {
     PaneWidget pane(QStringLiteral("pane"));
@@ -403,6 +518,204 @@ void MyAdsTest::closingTabsKeepsWidthsUntilPointerLeaves()
                       QPoint(bar->width() - 1, bar->height() / 2));
     QCoreApplication::sendEvent(bar, &leave);
     QTRY_VERIFY(bar->tabRect(0).width() > thirdWidth);
+}
+
+void MyAdsTest::tabAddAnimatesWidthAndText()
+{
+    PaneWidget pane(QStringLiteral("pane"));
+    pane.resize(600, 240);
+    QVERIFY(pane.addContent("first", "First", new SolidPage));
+    pane.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&pane));
+    auto *bar = pane.findChild<QTabBar *>(QStringLiteral("MyAdsTabBar"));
+    QVERIFY(bar);
+    QCOMPARE(bar->property("tabAddDurationMs").toInt(), 140);
+
+    QVERIFY(pane.addContent("second", "Second tab", new SolidPage));
+    QVERIFY(bar->property("tabAddAnimationActive").toBool());
+    QCOMPARE(bar->property("tabStripAnimationKind").toString(), QStringLiteral("add"));
+    // The new tab starts almost collapsed and expands to its preferred width.
+    QVERIFY(bar->tabRect(1).width() > 0);
+    QVERIFY(bar->tabRect(1).width() < 40);
+    const auto darkPixels = [](const QPixmap &pixmap, const QRect &area) {
+        const QImage image = pixmap.toImage();
+        const qreal dpr = pixmap.devicePixelRatio();
+        int dark = 0;
+        for (int y = qRound(area.top() * dpr); y < qRound(area.bottom() * dpr); ++y) {
+            for (int x = qRound(area.left() * dpr); x < qRound(area.right() * dpr); ++x) {
+                if (image.valid(x, y) && image.pixelColor(x, y).lightness() < 130) ++dark;
+            }
+        }
+        return dark;
+    };
+    const int startDark = darkPixels(bar->grab(), bar->tabRect(1).adjusted(12, 0, -34, 0));
+    QTest::qWait(40);
+    QVERIFY(bar->property("tabAddAnimationActive").toBool());
+    QVERIFY(bar->property("tabAddProgress").toReal() > 0.0);
+    QVERIFY(bar->property("tabAddProgress").toReal() < 1.0);
+    const int midWidth = bar->tabRect(1).width();
+    QVERIFY(midWidth > 40);
+    QVERIFY(midWidth < 168);
+    QTRY_VERIFY_WITH_TIMEOUT(!bar->property("tabAddAnimationActive").toBool(), 1000);
+    QCOMPARE(bar->tabRect(1).width(), 168);
+    QCOMPARE(bar->property("tabAddProgress").toReal(), 1.0);
+    const int finalDark = darkPixels(bar->grab(), bar->tabRect(1).adjusted(12, 0, -34, 0));
+    QVERIFY2(finalDark > startDark + 20,
+             qPrintable(QStringLiteral("label did not fade in: %1 -> %2")
+                            .arg(startDark).arg(finalDark)));
+}
+
+void MyAdsTest::tabCloseAnimatesOnlyAfterAcceptedClose()
+{
+    PaneWidget pane(QStringLiteral("pane"));
+    auto *first = new CloseAwarePage;
+    auto *second = new CloseAwarePage;
+    second->allowClose = true;
+    QVERIFY(pane.addContent("first", "First", first));
+    QVERIFY(pane.addContent("second", "Second", second));
+    pane.resize(520, 240);
+    pane.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&pane));
+    auto *bar = pane.findChild<QTabBar *>(QStringLiteral("MyAdsTabBar"));
+    QVERIFY(bar);
+    auto *overlay = bar->findChild<QWidget *>(QStringLiteral("MyAdsTabAnimationOverlay"));
+    QVERIFY(overlay);
+    QCOMPARE(bar->property("tabCloseDurationMs").toInt(), 120);
+    QVERIFY(!overlay->isVisible());
+    QVERIFY(!bar->property("tabCloseAnimationActive").toBool());
+
+    // A vetoed close must not start any visual disappearance.
+    first->allowClose = false;
+    QVERIFY(!pane.removeContent("first"));
+    QVERIFY(pane.contentWidget("first"));
+    QVERIFY(!bar->property("tabCloseAnimationActive").toBool());
+    QVERIFY(!overlay->isVisible());
+    QCOMPARE(bar->tabRect(0).width(), 168);
+
+    // Accepted close plays the 120 ms pixel-overlay collapse after removal.
+    first->allowClose = true;
+    QVERIFY(pane.removeContent("first"));
+    QCOMPARE(pane.contentIds(), QStringList({"second"}));
+    QVERIFY(bar->property("tabCloseAnimationActive").toBool());
+    QCOMPARE(bar->property("tabStripAnimationKind").toString(), QStringLiteral("close"));
+    QVERIFY(overlay->isVisible());
+    QCOMPARE(overlay->property("animationKind").toString(), QStringLiteral("close"));
+    QCOMPARE(overlay->property("animationDurationMs").toInt(), 120);
+    QCOMPARE(overlay->property("animationActive").toBool(), true);
+    QCOMPARE(overlay->geometry(), bar->rect());
+    QVERIFY(overlay->property("animationProgress").toReal() < 1.0);
+    QTest::qWait(30);
+    QVERIFY(overlay->property("animationProgress").toReal() > 0.0);
+    QVERIFY(overlay->property("animationProgress").toReal() < 1.0);
+    QTRY_VERIFY_WITH_TIMEOUT(!bar->property("tabCloseAnimationActive").toBool(), 1000);
+    QVERIFY(!overlay->isVisible());
+    QCOMPARE(bar->property("tabCloseProgress").toReal(), 1.0);
+    QCOMPARE(bar->tabRect(0).width(), 168);
+}
+
+void MyAdsTest::consecutiveTabCloseKeepsButtonPositionAndReclaimsSmoothly()
+{
+    PaneWidget pane(QStringLiteral("pane"));
+    for (const QString &id : {QStringLiteral("first"), QStringLiteral("second"),
+                              QStringLiteral("third")}) {
+        QVERIFY(pane.addContent(id, id, new QLabel));
+    }
+    pane.resize(450, 250);
+    pane.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&pane));
+    auto *bar = pane.findChild<QTabBar *>(QStringLiteral("MyAdsTabBar"));
+    QVERIFY(bar);
+    auto *overlay = bar->findChild<QWidget *>(QStringLiteral("MyAdsTabAnimationOverlay"));
+    QVERIFY(overlay);
+    const auto moveOverBar = [bar](const QPoint &point) {
+        QHoverEvent hover(QEvent::HoverMove, point, bar->mapToGlobal(point), QPoint(-1, -1));
+        QCoreApplication::sendEvent(bar, &hover);
+    };
+    const int heldWidth = bar->tabRect(0).width();
+    auto *firstButton = qobject_cast<QToolButton *>(bar->tabButton(0, QTabBar::RightSide));
+    QVERIFY(firstButton);
+    moveOverBar(bar->tabRect(0).center());
+    moveOverBar(firstButton->geometry().center());
+    const QRect stableButton = firstButton->geometry();
+    QCOMPARE(bar->property("tabReclaimDurationMs").toInt(), 160);
+    QCOMPARE(bar->property("tabCloseDurationMs").toInt(), 120);
+
+    // First close animates.
+    firstButton->click();
+    QCOMPARE(bar->count(), 2);
+    QVERIFY(overlay->isVisible());
+    auto *secondButton = qobject_cast<QToolButton *>(bar->tabButton(0, QTabBar::RightSide));
+    QVERIFY(secondButton);
+    QCOMPARE(secondButton->geometry(), stableButton);
+
+    // Second close while the first is still animating keeps widths held, skips
+    // the overlay and leaves the last close button in the exact same spot.
+    secondButton->click();
+    QCOMPARE(bar->count(), 1);
+    QVERIFY(!overlay->isVisible());
+    QVERIFY(!bar->property("tabCloseAnimationActive").toBool());
+    auto *thirdButton = qobject_cast<QToolButton *>(bar->tabButton(0, QTabBar::RightSide));
+    QVERIFY(thirdButton);
+    QCOMPARE(thirdButton->geometry(), stableButton);
+    QCOMPARE(bar->tabRect(0).width(), heldWidth);
+
+    // Pointer leaves: held width is reclaimed smoothly over 160 ms.
+    QHoverEvent leave(QEvent::HoverLeave, QPoint(-1, -1), QPoint(-1, -1),
+                      QPoint(bar->width() - 1, bar->height() / 2));
+    QCoreApplication::sendEvent(bar, &leave);
+    QVERIFY(bar->property("tabReclaimAnimationActive").toBool());
+    QCOMPARE(bar->tabRect(0).width(), heldWidth);
+    QTest::qWait(40);
+    QVERIFY(bar->property("tabReclaimAnimationActive").toBool());
+    const int midWidth = bar->tabRect(0).width();
+    QVERIFY(midWidth >= heldWidth && midWidth <= 168);
+    QVERIFY(bar->property("tabReclaimProgress").toReal() < 1.0);
+    QTRY_VERIFY_WITH_TIMEOUT(!bar->property("tabReclaimAnimationActive").toBool(), 1000);
+    QCOMPARE(bar->tabRect(0).width(), 168);
+    QCOMPARE(bar->property("tabReclaimProgress").toReal(), 1.0);
+}
+
+void MyAdsTest::closeButtonFadesInOver90ms()
+{
+    PaneWidget pane(QStringLiteral("pane"));
+    QVERIFY(pane.addContent("first", "First", new QLabel));
+    QVERIFY(pane.addContent("second", "Second", new QLabel));
+    QVERIFY(pane.setCurrentContentId("first"));
+    pane.resize(520, 220);
+    pane.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&pane));
+    auto *bar = pane.findChild<QTabBar *>(QStringLiteral("MyAdsTabBar"));
+    QVERIFY(bar);
+    QCOMPARE(bar->property("closeButtonFadeDurationMs").toInt(), 90);
+    auto *secondButton = qobject_cast<QToolButton *>(bar->tabButton(1, QTabBar::RightSide));
+    QVERIFY(secondButton);
+    QVERIFY(!secondButton->isVisible());
+
+    const QPoint point = bar->tabRect(1).center();
+    QHoverEvent hover(QEvent::HoverMove, point, bar->mapToGlobal(point), QPoint(-1, -1));
+    QCoreApplication::sendEvent(bar, &hover);
+    QVERIFY(secondButton->isVisible());
+    QCOMPARE(secondButton->property("closeButtonFadeDurationMs").toInt(), 90);
+    QVERIFY(secondButton->property("closeButtonOpacity").toReal() < 0.5);
+    qreal midOpacity = 0.0;
+    for (int i = 0; i < 18 && midOpacity <= 0.0; ++i) {
+        QTest::qWait(5);
+        const qreal opacity = secondButton->property("closeButtonOpacity").toReal();
+        if (opacity > 0.0 && opacity < 1.0) midOpacity = opacity;
+    }
+    QVERIFY(midOpacity > 0.0 && midOpacity < 1.0);
+    QTRY_VERIFY_WITH_TIMEOUT(secondButton->property("closeButtonOpacity").toReal() >= 1.0, 1000);
+    QCOMPARE(secondButton->property("closeButtonOpacity").toReal(), 1.0);
+
+    // Leaving the strip hides the hover button immediately; hovering again
+    // restarts the opacity fade from zero.
+    QHoverEvent leave(QEvent::HoverLeave, QPoint(-1, -1), QPoint(-1, -1), point);
+    QCoreApplication::sendEvent(bar, &leave);
+    QVERIFY(secondButton->isHidden());
+    QCoreApplication::sendEvent(bar, &hover);
+    QVERIFY(secondButton->isVisible());
+    QVERIFY(secondButton->property("closeButtonOpacity").toReal() < 0.5);
+    QTRY_VERIFY_WITH_TIMEOUT(secondButton->property("closeButtonOpacity").toReal() >= 1.0, 1000);
 }
 
 void MyAdsTest::primaryTabTitleFollowsActivePane()
@@ -516,10 +829,131 @@ void MyAdsTest::draggingTabFollowsPointer()
     const QPoint drop = bar->tabRect(2).center() + QPoint(20, 0);
     move(drop);
     QVERIFY(animation->isVisible());
+    QCOMPARE(animation->property("reorderState").toString(), QStringLiteral("dragging"));
     QTest::mouseRelease(bar, Qt::LeftButton, Qt::NoModifier, drop);
     release.dismiss();
+    // The overlay stays up while the tab settles into its slot, then hides.
+    QCOMPARE(animation->property("reorderState").toString(), QStringLiteral("settling"));
+    QVERIFY(animation->isVisible());
+    QTRY_COMPARE_WITH_TIMEOUT(animation->property("reorderState").toString(),
+                              QStringLiteral("idle"), 1000);
     QVERIFY(!animation->isVisible());
     QCOMPARE(pane->contentIds(), QStringList({"left", "right", "middle"}));
+}
+
+void MyAdsTest::reorderingCurrentTabKeepsContentWithoutSwitchTransition()
+{
+    DockTheme theme;
+    theme.background = QColor(QStringLiteral("#f0f2f5"));
+    WorkspaceWidget workspace(nullptr, theme);
+    auto *pane = workspace.rootPane();
+    QVERIFY(pane->addContent("left", "Left tab", new SolidPage));
+    QVERIFY(pane->addContent("middle", "Middle tab", new SolidPage));
+    QVERIFY(pane->addContent("right", "Right tab", new SolidPage));
+    workspace.resize(600, 300);
+    workspace.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&workspace));
+    auto *bar = pane->findChild<QTabBar *>();
+    auto *fade = pane->findChild<QWidget *>(QStringLiteral("MyAdsTabContentFade"));
+    QVERIFY(bar);
+    QVERIFY(fade);
+    QVERIFY(pane->setCurrentContentId(QStringLiteral("middle")));
+    QTRY_VERIFY_WITH_TIMEOUT(!bar->property("tabColorTransitionActive").toBool(), 1000);
+    QTRY_VERIFY_WITH_TIMEOUT(!fade->property("fadeActive").toBool(), 1000);
+
+    QSignalSpy contentChanges(pane, &PaneWidget::currentContentChanged);
+    const auto move = [bar](const QPoint &position) {
+        QMouseEvent event(QEvent::MouseMove, position, bar->mapToGlobal(position),
+                          Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(bar, &event);
+    };
+    const QPoint press = bar->tabRect(1).center();
+    QTest::mousePress(bar, Qt::LeftButton, Qt::NoModifier, press);
+    auto release = qScopeGuard([bar, press] {
+        QTest::mouseRelease(bar, Qt::LeftButton, Qt::NoModifier, press);
+    });
+    const int boundary = (bar->tabRect(1).center().x() + bar->tabRect(2).center().x()) / 2;
+    move(QPoint(boundary + 1, press.y()));
+    QCOMPARE(pane->contentIds(), QStringList({"left", "right", "middle"}));
+    QCOMPARE(pane->currentContentId(), QStringLiteral("middle"));
+    QVERIFY(!fade->property("fadeActive").toBool());
+    QVERIFY(!bar->property("tabColorTransitionActive").toBool());
+    QCOMPARE(contentChanges.count(), 0);
+    // Give a wrongly started transition time to advance before checking again.
+    QTest::qWait(30);
+    QVERIFY(!fade->property("fadeActive").toBool());
+    QVERIFY(!fade->isVisible());
+    QVERIFY(!bar->property("tabColorTransitionActive").toBool());
+    QCOMPARE(contentChanges.count(), 0);
+}
+
+void MyAdsTest::releasedTabSettlesIntoSlotAndPressInterrupts()
+{
+    DockTheme theme;
+    WorkspaceWidget workspace(nullptr, theme);
+    auto *pane = workspace.rootPane();
+    QVERIFY(pane->addContent("left", "Left tab", new QLabel));
+    QVERIFY(pane->addContent("middle", "Middle tab", new QLabel));
+    QVERIFY(pane->addContent("right", "Right tab", new QLabel));
+    workspace.resize(600, 300);
+    workspace.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&workspace));
+    auto *bar = pane->findChild<QTabBar *>();
+    QVERIFY(bar);
+    auto *animation = bar->findChild<QWidget *>(QStringLiteral("MyAdsTabReorderAnimation"));
+    QVERIFY(animation);
+    QCOMPARE(animation->property("reorderState").toString(), QStringLiteral("idle"));
+
+    bar->setCurrentIndex(1);
+    const auto move = [bar](const QPoint &position) {
+        QMouseEvent event(QEvent::MouseMove, position, bar->mapToGlobal(position),
+                          Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(bar, &event);
+    };
+
+    const QPoint press = bar->tabRect(1).center();
+    QTest::mousePress(bar, Qt::LeftButton, Qt::NoModifier, press);
+    auto release = qScopeGuard([bar, press] {
+        QTest::mouseRelease(bar, Qt::LeftButton, Qt::NoModifier, press);
+    });
+    const QPoint drop = bar->tabRect(2).center() + QPoint(10, 0);
+    move(drop);
+    QCOMPARE(pane->contentIds(), QStringList({"left", "right", "middle"}));
+    QCOMPARE(animation->property("reorderState").toString(), QStringLiteral("dragging"));
+    QTest::mouseRelease(bar, Qt::LeftButton, Qt::NoModifier, drop);
+    release.dismiss();
+    QCOMPARE(animation->property("reorderState").toString(), QStringLiteral("settling"));
+    QVERIFY(animation->isVisible());
+    QTRY_COMPARE_WITH_TIMEOUT(animation->property("reorderState").toString(),
+                              QStringLiteral("idle"), 1000);
+    QVERIFY(!animation->isVisible());
+    QCOMPARE(pane->contentIds(), QStringList({"left", "right", "middle"}));
+
+    // Reorder again, release, then press a tab while it is still settling:
+    // the settle animation is interrupted at once and the overlay disappears.
+    const int draggedIndex = bar->currentIndex();
+    const QRect dragged = bar->tabRect(draggedIndex);
+    QTest::mousePress(bar, Qt::LeftButton, Qt::NoModifier, dragged.center());
+    auto interruptRelease = qScopeGuard([bar, dragged] {
+        QTest::mouseRelease(bar, Qt::LeftButton, Qt::NoModifier, dragged.center());
+    });
+    move(dragged.center() - QPoint(dragged.width(), 0));
+    QCOMPARE(animation->property("reorderState").toString(), QStringLiteral("dragging"));
+    QTest::mouseRelease(bar, Qt::LeftButton, Qt::NoModifier,
+                        dragged.center() - QPoint(dragged.width(), 0));
+    interruptRelease.dismiss();
+    QCOMPARE(animation->property("reorderState").toString(), QStringLiteral("settling"));
+    const QPoint nextPress = bar->tabRect(0).center();
+    QTest::mousePress(bar, Qt::LeftButton, Qt::NoModifier, nextPress);
+    auto finalRelease = qScopeGuard([bar, nextPress] {
+        QTest::mouseRelease(bar, Qt::LeftButton, Qt::NoModifier, nextPress);
+    });
+    QCOMPARE(animation->property("reorderState").toString(), QStringLiteral("idle"));
+    QVERIFY(!animation->isVisible());
+    QTest::mouseRelease(bar, Qt::LeftButton, Qt::NoModifier, nextPress);
+    finalRelease.dismiss();
+    QCOMPARE(animation->property("reorderState").toString(), QStringLiteral("idle"));
+    QVERIFY(!animation->isVisible());
 }
 
 void MyAdsTest::cancelledTabDragReturnsToOriginalPosition_data()
@@ -1719,6 +2153,187 @@ void MyAdsTest::previewGeometryMatchesPythonOverlay()
              QRect(17, 63, 101, 41));
 }
 
+void MyAdsTest::dockPreviewMorphsWithinPane()
+{
+    WorkspaceWidget workspace;
+    workspace.resize(900, 600);
+    workspace.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&workspace));
+    PaneWidget *pane = workspace.rootPane();
+    QWidget *preview = nullptr;
+    for (QWidget *child : workspace.findChildren<QWidget *>(QString(), Qt::FindDirectChildrenOnly))
+        if (child->testAttribute(Qt::WA_TransparentForMouseEvents)) preview = child;
+    QVERIFY(preview);
+    const int duration = preview->property("previewDurationMs").toInt();
+    QVERIFY(duration >= 100 && duration <= 140);
+    QVERIFY(!preview->property("previewTransitionActive").toBool());
+
+    const QRect area(pane->mapTo(&workspace, QPoint()), pane->size());
+    const QRect leftRect = WorkspaceWidget::previewRectForZone(area, DropZone::Left);
+    const QRect centerRect = WorkspaceWidget::previewRectForZone(area, DropZone::Center);
+    const QRect rightRect = WorkspaceWidget::previewRectForZone(area, DropZone::Right);
+
+    // Entering a dock area fades the overlay in while reporting the real target.
+    workspace.showDropPreview(pane, DropZone::Left);
+    QVERIFY(preview->isVisible());
+    QCOMPARE(preview->property("previewRect").toRect(), leftRect);
+    QVERIFY(preview->property("previewTransitionActive").toBool());
+    QVERIFY(preview->property("previewOpacity").toReal() < 1.0);
+    QTRY_VERIFY_WITH_TIMEOUT(preview->property("previewOpacity").toReal() > 0.0 &&
+                             preview->property("previewOpacity").toReal() < 1.0, 1000);
+    QTRY_VERIFY_WITH_TIMEOUT(!preview->property("previewTransitionActive").toBool(), 1000);
+    QCOMPARE(preview->property("previewOpacity").toReal(), 1.0);
+    QCOMPARE(preview->property("previewDisplayRect").toRectF(), QRectF(leftRect));
+
+    // Switching direction in the same pane interpolates geometry continuously.
+    workspace.showDropPreview(pane, DropZone::Center);
+    QCOMPARE(preview->property("previewRect").toRect(), centerRect);
+    QVERIFY(preview->property("previewTransitionActive").toBool());
+    QTRY_VERIFY_WITH_TIMEOUT(
+        preview->property("previewDisplayRect").toRectF() != QRectF(leftRect) &&
+        preview->property("previewDisplayRect").toRectF() != QRectF(centerRect), 1000);
+    const QRectF halfway = preview->property("previewDisplayRect").toRectF();
+    QVERIFY(halfway.width() > leftRect.width() && halfway.width() < centerRect.width());
+    QCOMPARE(preview->property("previewOpacity").toReal(), 1.0);
+    QTRY_VERIFY_WITH_TIMEOUT(!preview->property("previewTransitionActive").toBool(), 1000);
+    QCOMPARE(preview->property("previewDisplayRect").toRectF(), QRectF(centerRect));
+
+    workspace.showDropPreview(pane, DropZone::Right);
+    QCOMPARE(preview->property("previewRect").toRect(), rightRect);
+    QTRY_VERIFY_WITH_TIMEOUT(
+        preview->property("previewDisplayRect").toRectF() != QRectF(centerRect) &&
+        preview->property("previewDisplayRect").toRectF() != QRectF(rightRect), 1000);
+    const QRectF moving = preview->property("previewDisplayRect").toRectF();
+    QVERIFY(moving.left() > centerRect.left() && moving.left() < rightRect.left());
+    QTRY_VERIFY_WITH_TIMEOUT(!preview->property("previewTransitionActive").toBool(), 1000);
+    QCOMPARE(preview->property("previewDisplayRect").toRectF(), QRectF(rightRect));
+    QCOMPARE(preview->property("previewRect").toRect(), rightRect);
+
+    // Repeated samples for the same zone do not restart the transition.
+    workspace.showDropPreview(pane, DropZone::Right);
+    QVERIFY(!preview->property("previewTransitionActive").toBool());
+    workspace.hideDropPreview();
+    QVERIFY(!preview->isVisible());
+}
+
+void MyAdsTest::dockPreviewFadesAcrossPanes()
+{
+    WorkspaceWidget workspace;
+    workspace.resize(1000, 600);
+    PaneWidget *left = workspace.rootPane();
+    QVERIFY(workspace.fillPane(left, {.contentId = "left_content", .widget = new QLabel("left")}));
+    PaneWidget *right = workspace.split(left, Placement::Right);
+    QVERIFY(workspace.fillPane(right, {.contentId = "right_content", .widget = new QLabel("right")}));
+    workspace.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&workspace));
+    QCoreApplication::processEvents();
+    QWidget *preview = nullptr;
+    for (QWidget *child : workspace.findChildren<QWidget *>(QString(), Qt::FindDirectChildrenOnly))
+        if (child->testAttribute(Qt::WA_TransparentForMouseEvents)) preview = child;
+    QVERIFY(preview);
+
+    const QRect leftArea(left->mapTo(&workspace, QPoint()), left->size());
+    const QRect rightArea(right->mapTo(&workspace, QPoint()), right->size());
+    const QRect leftRect = WorkspaceWidget::previewRectForZone(leftArea, DropZone::Left);
+    const QRect rightRect = WorkspaceWidget::previewRectForZone(rightArea, DropZone::Right);
+    QVERIFY(leftRect != rightRect);
+
+    workspace.showDropPreview(left, DropZone::Left);
+    QTRY_VERIFY_WITH_TIMEOUT(!preview->property("previewTransitionActive").toBool(), 1000);
+    QCOMPARE(preview->property("previewDisplayRect").toRectF(), QRectF(leftRect));
+
+    // Crossing into another pane fades the old rectangle out before fading the
+    // new one in; the overlay never stretches a rectangle across the workspace.
+    workspace.showDropPreview(right, DropZone::Right);
+    QCOMPARE(preview->property("previewRect").toRect(), rightRect);
+    QVERIFY(preview->property("previewTransitionActive").toBool());
+    bool sawOldFade = false;
+    bool sawNewFade = false;
+    for (int i = 0; i < 200 && preview->property("previewTransitionActive").toBool(); ++i) {
+        const QRectF displayed = preview->property("previewDisplayRect").toRectF();
+        const qreal opacity = preview->property("previewOpacity").toReal();
+        QVERIFY2(displayed == QRectF(leftRect) || displayed == QRectF(rightRect),
+                 qPrintable(QStringLiteral("unexpected intermediate rect %1,%2 %3x%4")
+                                .arg(displayed.x()).arg(displayed.y())
+                                .arg(displayed.width()).arg(displayed.height())));
+        if (displayed == QRectF(leftRect) && opacity < 1.0) sawOldFade = true;
+        if (displayed == QRectF(rightRect) && opacity < 1.0) sawNewFade = true;
+        QTest::qWait(5);
+    }
+    QVERIFY(!preview->property("previewTransitionActive").toBool());
+    QVERIFY(sawOldFade);
+    QVERIFY(sawNewFade);
+    QCOMPARE(preview->property("previewOpacity").toReal(), 1.0);
+    QCOMPARE(preview->property("previewDisplayRect").toRectF(), QRectF(rightRect));
+    QCOMPARE(preview->property("previewRect").toRect(), rightRect);
+}
+
+void MyAdsTest::dockPreviewSeparatesInsertionAndRegionTransitions()
+{
+    WorkspaceWidget workspace;
+    workspace.resize(900, 500);
+    PaneWidget *pane = workspace.rootPane();
+    QVERIFY(workspace.fillPane(pane, {.contentId = "moving", .widget = new QLabel("moving")}));
+    QVERIFY(workspace.fillPane(pane, {.contentId = "other", .widget = new QLabel("other")}));
+    workspace.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&workspace));
+    QCoreApplication::processEvents();
+    auto *bar = pane->findChild<QTabBar *>(QStringLiteral("MyAdsTabBar"));
+    QVERIFY(bar);
+    QWidget *preview = nullptr;
+    for (QWidget *child : workspace.findChildren<QWidget *>(QString(), Qt::FindDirectChildrenOnly))
+        if (child->testAttribute(Qt::WA_TransparentForMouseEvents)) preview = child;
+    QVERIFY(preview);
+
+    QMimeData mime;
+    mime.setData(MyAdsTabMimeType, QJsonDocument(QJsonObject{
+        {"pane_id", pane->paneId()}, {"content_id", "moving"}}).toJson());
+    const QPoint local = bar->tabRect(1).center();
+    QDragEnterEvent enter(QPointF(local), Qt::MoveAction, &mime, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(bar, &enter);
+    QVERIFY(enter.isAccepted());
+    QDragMoveEvent move(QPointF(local), Qt::MoveAction, &mime, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(bar, &move);
+    QVERIFY(move.isAccepted());
+    QVERIFY(preview->isVisible());
+    QVERIFY(preview->property("insertionPreview").toBool());
+    QTRY_VERIFY_WITH_TIMEOUT(!preview->property("previewTransitionActive").toBool(), 1000);
+    QCOMPARE(preview->property("previewInsertionOpacity").toReal(), 1.0);
+    QCOMPARE(preview->property("previewZoneOpacity").toReal(), 0.0);
+    const QRect insertionRect = preview->property("previewRect").toRect();
+    QCOMPARE(preview->property("previewInsertionRect").toRectF(), QRectF(insertionRect));
+    QCOMPARE(preview->property("previewDisplayRect").toRectF(), QRectF(insertionRect));
+
+    // The region rectangle starts its own fade-in at its final geometry while
+    // the insertion marker fades out independently at its own geometry.
+    workspace.showDropPreview(pane, DropZone::Left);
+    const QRect paneArea(pane->mapTo(&workspace, QPoint()), pane->size());
+    const QRect leftRect = WorkspaceWidget::previewRectForZone(paneArea, DropZone::Left);
+    QCOMPARE(preview->property("insertionPreview").toBool(), false);
+    QCOMPARE(preview->property("previewRect").toRect(), leftRect);
+    QVERIFY(preview->property("previewTransitionActive").toBool());
+    bool sawBothFading = false;
+    for (int i = 0; i < 200 && preview->property("previewTransitionActive").toBool(); ++i) {
+        const qreal insertion = preview->property("previewInsertionOpacity").toReal();
+        const qreal zone = preview->property("previewZoneOpacity").toReal();
+        if (insertion > 0.0 && insertion < 1.0) {
+            QCOMPARE(preview->property("previewInsertionRect").toRectF(), QRectF(insertionRect));
+        }
+        if (zone > 0.0) {
+            QCOMPARE(preview->property("previewZoneRect").toRectF(), QRectF(leftRect));
+        }
+        if (insertion > 0.0 && insertion < 1.0 && zone > 0.0 && zone < 1.0)
+            sawBothFading = true;
+        QTest::qWait(5);
+    }
+    QVERIFY(!preview->property("previewTransitionActive").toBool());
+    QVERIFY(sawBothFading);
+    QCOMPARE(preview->property("previewInsertionOpacity").toReal(), 0.0);
+    QCOMPARE(preview->property("previewZoneOpacity").toReal(), 1.0);
+    QCOMPARE(preview->property("previewZoneRect").toRectF(), QRectF(leftRect));
+    QCOMPARE(preview->property("previewDisplayRect").toRectF(), QRectF(leftRect));
+}
+
 void MyAdsTest::activePaneFollowsUserInteraction()
 {
     WorkspaceWidget workspace;
@@ -1950,6 +2565,480 @@ void MyAdsTest::preservesChildDropsAndRejectsInvalidDockData()
     QCOMPARE(child->received, 1);
     QVERIFY(workspace.findPaneByContentId("keep"));
     QCOMPARE(otherWorkspace.rootPane()->contentCount(), 0);
+}
+
+void MyAdsTest::splitAnimatesFromPlacementEdge_data()
+{
+    QTest::addColumn<int>("placement");
+    QTest::newRow("left") << static_cast<int>(Placement::Left);
+    QTest::newRow("right") << static_cast<int>(Placement::Right);
+    QTest::newRow("top") << static_cast<int>(Placement::Top);
+    QTest::newRow("bottom") << static_cast<int>(Placement::Bottom);
+}
+
+void MyAdsTest::splitAnimatesFromPlacementEdge()
+{
+    QFETCH(int, placement);
+    const auto place = static_cast<Placement>(placement);
+    const bool horizontal = place == Placement::Left || place == Placement::Right;
+    WorkspaceWidget workspace;
+    workspace.resize(800, 600);
+    workspace.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&workspace));
+    PaneWidget *root = workspace.rootPane();
+    QVERIFY(workspace.fillPane(root, {.contentId = QStringLiteral("page"),
+                                      .widget = new QLabel(QStringLiteral("page"))}));
+    QCoreApplication::processEvents();
+    QWidget *overlay = layoutTransitionOverlay(workspace);
+    QVERIFY(overlay);
+    QVERIFY(!overlay->property("layoutTransitionActive").toBool());
+    const QRect oldRect(root->mapTo(&workspace, QPoint(0, 0)), root->size());
+    const int durationMs = overlay->property("layoutTransitionDurationMs").toInt();
+    QVERIFY(durationMs >= 180 && durationMs <= 220);
+
+    PaneWidget *created = workspace.split(root, place, 30);
+    QVERIFY(created);
+    const QString rootId = root->paneId();
+    const QString createdId = created->paneId();
+    const QRect rootFinal(root->mapTo(&workspace, QPoint(0, 0)), root->size());
+    const QRect createdFinal(created->mapTo(&workspace, QPoint(0, 0)), created->size());
+    QVERIFY(createdFinal.isValid());
+    QVERIFY(rootFinal != oldRect);
+    QVERIFY(overlay->property("layoutTransitionActive").toBool());
+    const QVariantMap modes = layoutTransitionMap(overlay, "layoutTransitionModes");
+    QCOMPARE(modes.value(rootId).toString(), QStringLiteral("snapshot"));
+    QCOMPARE(modes.value(createdId).toString(), QStringLiteral("snapshot"));
+    const QVariantMap from = layoutTransitionMap(overlay, "layoutTransitionFromRects");
+    const QVariantMap finalRects = layoutTransitionMap(overlay, "layoutTransitionFinalRects");
+    const QRectF rootFrom = from.value(rootId).toRectF();
+    const QRectF rootTo = finalRects.value(rootId).toRectF();
+    const QRectF createdFrom = from.value(createdId).toRectF();
+    const QRectF createdTo = finalRects.value(createdId).toRectF();
+    QCOMPARE(rootFrom, QRectF(oldRect));
+    QCOMPARE(rootTo, QRectF(rootFinal));
+    QCOMPARE(createdTo, QRectF(createdFinal));
+    const qreal eps = 0.01;
+    if (place == Placement::Right) {
+        QCOMPARE(rootFinal.left(), oldRect.left());
+        QVERIFY(rootFinal.width() < oldRect.width());
+        QVERIFY(rootFinal.right() < oldRect.right());
+        QCOMPARE(createdFrom.width(), 0.0);
+        QVERIFY(qAbs(createdFrom.right() - createdTo.right()) < eps);
+        QVERIFY(qAbs(createdFrom.top() - createdTo.top()) < eps);
+        QVERIFY(qAbs(createdFrom.height() - createdTo.height()) < eps);
+        QVERIFY(createdFrom.left() > rootFinal.right());
+    } else if (place == Placement::Left) {
+        QCOMPARE(rootFinal.right(), oldRect.right());
+        QVERIFY(rootFinal.width() < oldRect.width());
+        QVERIFY(rootFinal.left() > oldRect.left());
+        QCOMPARE(createdFrom.width(), 0.0);
+        QVERIFY(qAbs(createdFrom.left() - createdTo.left()) < eps);
+        QVERIFY(qAbs(createdFrom.top() - createdTo.top()) < eps);
+        QVERIFY(qAbs(createdFrom.height() - createdTo.height()) < eps);
+        QVERIFY(createdTo.right() < rootFinal.left());
+    } else if (place == Placement::Top) {
+        // A new pane above pushes the target down: its bottom edge stays put.
+        QCOMPARE(rootFinal.bottom(), oldRect.bottom());
+        QVERIFY(rootFinal.height() < oldRect.height());
+        QVERIFY(rootFinal.top() > oldRect.top());
+        QCOMPARE(createdFrom.height(), 0.0);
+        QVERIFY(qAbs(createdFrom.top() - createdTo.top()) < eps);
+        QVERIFY(qAbs(createdFrom.left() - createdTo.left()) < eps);
+        QVERIFY(qAbs(createdFrom.width() - createdTo.width()) < eps);
+        QVERIFY(createdTo.bottom() < rootFinal.top());
+    } else {
+        // A new pane below pushes the target up: its top edge stays put.
+        QCOMPARE(rootFinal.top(), oldRect.top());
+        QVERIFY(rootFinal.height() < oldRect.height());
+        QVERIFY(rootFinal.bottom() < oldRect.bottom());
+        QCOMPARE(createdFrom.height(), 0.0);
+        QVERIFY(qAbs(createdFrom.bottom() - createdTo.bottom()) < eps);
+        QVERIFY(qAbs(createdFrom.left() - createdTo.left()) < eps);
+        QVERIFY(qAbs(createdFrom.width() - createdTo.width()) < eps);
+        QVERIFY(createdFrom.top() > rootFinal.bottom());
+    }
+
+    bool sawRootIntermediate = false;
+    bool sawCreatedIntermediate = false;
+    for (int i = 0; i < 200 && overlay->property("layoutTransitionActive").toBool(); ++i) {
+        const QVariantMap current = layoutTransitionMap(overlay, "layoutTransitionRects");
+        const QRectF rootNow = current.value(rootId).toRectF();
+        const QRectF createdNow = current.value(createdId).toRectF();
+        if (horizontal) {
+            if (rootNow.width() < rootFrom.width() - eps && rootNow.width() > rootTo.width() + eps)
+                sawRootIntermediate = true;
+            if (createdNow.width() > createdFrom.width() + eps &&
+                createdNow.width() < createdTo.width() - eps)
+                sawCreatedIntermediate = true;
+        } else {
+            if (rootNow.height() < rootFrom.height() - eps && rootNow.height() > rootTo.height() + eps)
+                sawRootIntermediate = true;
+            if (createdNow.height() > createdFrom.height() + eps &&
+                createdNow.height() < createdTo.height() - eps)
+                sawCreatedIntermediate = true;
+        }
+        QTest::qWait(5);
+    }
+    QVERIFY(sawRootIntermediate);
+    QVERIFY(sawCreatedIntermediate);
+    QVERIFY(!overlay->property("layoutTransitionActive").toBool());
+    QVERIFY(!overlay->isVisible());
+    const QVariantMap settled = layoutTransitionMap(overlay, "layoutTransitionRects");
+    QCOMPARE(settled.value(rootId).toRectF(), rootTo);
+    QCOMPARE(settled.value(createdId).toRectF(), createdTo);
+    QCOMPARE(QRect(root->mapTo(&workspace, QPoint(0, 0)), root->size()), rootFinal);
+    QCOMPARE(QRect(created->mapTo(&workspace, QPoint(0, 0)), created->size()), createdFinal);
+}
+
+void MyAdsTest::layoutTransitionSkipsHiddenWorkspace()
+{
+    WorkspaceWidget workspace;
+    PaneWidget *root = workspace.rootPane();
+    QVERIFY(workspace.fillPane(root, {.contentId = QStringLiteral("page"),
+                                      .widget = new QLabel(QStringLiteral("page"))}));
+    QWidget *overlay = layoutTransitionOverlay(workspace);
+    QVERIFY(overlay);
+    PaneWidget *sibling = workspace.split(root, Placement::Right);
+    QVERIFY(sibling);
+    QVERIFY(!overlay->property("layoutTransitionActive").toBool());
+    QVERIFY(overlay->isHidden());
+
+    workspace.resize(700, 500);
+    workspace.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&workspace));
+    QCoreApplication::processEvents();
+    PaneWidget *bottom = workspace.split(root, Placement::Bottom);
+    QVERIFY(bottom);
+    QVERIFY(overlay->property("layoutTransitionActive").toBool());
+    QTRY_VERIFY_WITH_TIMEOUT(!overlay->property("layoutTransitionActive").toBool(), 1000);
+    QVERIFY(overlay->isHidden());
+}
+
+void MyAdsTest::closingLastTabCollapsesPaneIntoNeighbour()
+{
+    WorkspaceWidget workspace;
+    PaneWidget *left = workspace.rootPane();
+    QVERIFY(workspace.fillPane(left, {.contentId = QStringLiteral("left_page"),
+                                      .widget = new QLabel(QStringLiteral("left"))}));
+    PaneWidget *right = workspace.split(left, Placement::Right);
+    QVERIFY(workspace.fillPane(right, {.contentId = QStringLiteral("right_page"),
+                                       .widget = new QLabel(QStringLiteral("right"))}));
+    workspace.resize(800, 600);
+    workspace.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&workspace));
+    QCoreApplication::processEvents();
+    QWidget *overlay = layoutTransitionOverlay(workspace);
+    QVERIFY(overlay);
+    QVERIFY(!overlay->property("layoutTransitionActive").toBool());
+
+    const QString leftId = left->paneId();
+    const QString rightId = right->paneId();
+    const QRect leftOld(left->mapTo(&workspace, QPoint(0, 0)), left->size());
+    const QRect rightOld(right->mapTo(&workspace, QPoint(0, 0)), right->size());
+    QPointer<PaneWidget> leftGuard(left);
+    QVERIFY(left->removeContent(QStringLiteral("left_page")));
+    const QRect rightFinal(right->mapTo(&workspace, QPoint(0, 0)), right->size());
+    QVERIFY(rightFinal.width() > rightOld.width());
+    QVERIFY(rightFinal.left() < rightOld.left());
+    QVERIFY(overlay->property("layoutTransitionActive").toBool());
+    const QVariantMap finalRects = layoutTransitionMap(overlay, "layoutTransitionFinalRects");
+    QVERIFY(finalRects.contains(leftId));
+    QCOMPARE(finalRects.value(rightId).toRectF(), QRectF(rightFinal));
+    const QRectF removedTarget = finalRects.value(leftId).toRectF();
+    // The empty pane collapses toward its outer left edge while the right
+    // neighbour grows leftwards over the old space.
+    QCOMPARE(removedTarget.width(), 0.0);
+    QVERIFY(qAbs(removedTarget.x() - leftOld.left()) < 0.01);
+    QCOMPARE(removedTarget.height(), qreal(leftOld.height()));
+    const QVariantMap from = layoutTransitionMap(overlay, "layoutTransitionFromRects");
+    QCOMPARE(from.value(leftId).toRectF(), QRectF(leftOld));
+    QCOMPARE(from.value(rightId).toRectF(), QRectF(rightOld));
+    const QVariantMap modes = layoutTransitionMap(overlay, "layoutTransitionModes");
+    QCOMPARE(modes.value(leftId).toString(), QStringLiteral("snapshot"));
+    QCOMPARE(modes.value(rightId).toString(), QStringLiteral("snapshot"));
+
+    bool sawShrinkingEmptyPane = false;
+    bool sawGrowingNeighbour = false;
+    for (int i = 0; i < 200 && overlay->property("layoutTransitionActive").toBool(); ++i) {
+        const QVariantMap current = layoutTransitionMap(overlay, "layoutTransitionRects");
+        const QRectF emptyNow = current.value(leftId).toRectF();
+        const QRectF neighbourNow = current.value(rightId).toRectF();
+        if (emptyNow.width() > 0.5 && emptyNow.width() < leftOld.width() - 0.5)
+            sawShrinkingEmptyPane = true;
+        if (neighbourNow.width() > rightOld.width() + 0.5 &&
+            neighbourNow.width() < rightFinal.width() - 0.5)
+            sawGrowingNeighbour = true;
+        QTest::qWait(5);
+    }
+    QVERIFY(sawShrinkingEmptyPane);
+    QVERIFY(sawGrowingNeighbour);
+    QTRY_VERIFY_WITH_TIMEOUT(!overlay->property("layoutTransitionActive").toBool(), 1000);
+    QVERIFY(overlay->isHidden());
+    QVERIFY(!workspace.pane(leftId));
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    QVERIFY(!leftGuard);
+    QCOMPARE(QRect(right->mapTo(&workspace, QPoint(0, 0)), right->size()), rightFinal);
+}
+
+void MyAdsTest::mergingTabCollapsesSourceAndCrossfadesTarget()
+{
+    WorkspaceWidget workspace;
+    PaneWidget *left = workspace.rootPane();
+    QVERIFY(workspace.fillPane(left, {.contentId = QStringLiteral("left_page"),
+                                      .widget = new QLabel(QStringLiteral("left"))}));
+    PaneWidget *right = workspace.split(left, Placement::Right);
+    QVERIFY(workspace.fillPane(right, {.contentId = QStringLiteral("right_page"),
+                                       .widget = new QLabel(QStringLiteral("right"))}));
+    workspace.resize(800, 600);
+    workspace.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&workspace));
+    QCoreApplication::processEvents();
+    QWidget *overlay = layoutTransitionOverlay(workspace);
+    QVERIFY(overlay);
+    QVERIFY(!overlay->property("layoutTransitionActive").toBool());
+
+    const QString leftId = left->paneId();
+    const QString rightId = right->paneId();
+    const QRect leftOld(left->mapTo(&workspace, QPoint(0, 0)), left->size());
+    const QRect rightOld(right->mapTo(&workspace, QPoint(0, 0)), right->size());
+    QVERIFY(workspace.moveContent(leftId, QStringLiteral("left_page"), rightId, DropZone::Center));
+    QCOMPARE(right->contentIds(), QStringList({QStringLiteral("right_page"),
+                                               QStringLiteral("left_page")}));
+    const QRect rightFinal(right->mapTo(&workspace, QPoint(0, 0)), right->size());
+    QVERIFY(rightFinal.width() > rightOld.width());
+    QVERIFY(overlay->property("layoutTransitionActive").toBool());
+    const QVariantMap from = layoutTransitionMap(overlay, "layoutTransitionFromRects");
+    const QVariantMap finalRects = layoutTransitionMap(overlay, "layoutTransitionFinalRects");
+    QCOMPARE(from.value(leftId).toRectF(), QRectF(leftOld));
+    QCOMPARE(from.value(rightId).toRectF(), QRectF(rightOld));
+    QCOMPARE(finalRects.value(rightId).toRectF(), QRectF(rightFinal));
+    const QRectF removedTarget = finalRects.value(leftId).toRectF();
+    QCOMPARE(removedTarget.width(), 0.0);
+    QVERIFY(qAbs(removedTarget.x() - leftOld.left()) < 0.01);
+    const QStringList crossfades = overlay->property("layoutTransitionCrossfades").toStringList();
+    QVERIFY(crossfades.contains(rightId));
+    QVERIFY(!crossfades.contains(leftId));
+    const QVariantMap modes = layoutTransitionMap(overlay, "layoutTransitionModes");
+    QCOMPARE(modes.value(leftId).toString(), QStringLiteral("snapshot"));
+    QCOMPARE(modes.value(rightId).toString(), QStringLiteral("snapshot"));
+
+    bool sawTargetIntermediate = false;
+    for (int i = 0; i < 200 && overlay->property("layoutTransitionActive").toBool(); ++i) {
+        const QVariantMap current = layoutTransitionMap(overlay, "layoutTransitionRects");
+        const QRectF targetNow = current.value(rightId).toRectF();
+        if (targetNow.width() > rightOld.width() + 0.5 &&
+            targetNow.width() < rightFinal.width() - 0.5)
+            sawTargetIntermediate = true;
+        QTest::qWait(5);
+    }
+    QVERIFY(sawTargetIntermediate);
+    QTRY_VERIFY_WITH_TIMEOUT(!overlay->property("layoutTransitionActive").toBool(), 1000);
+    QVERIFY(!workspace.pane(leftId));
+    QVERIFY(workspace.pane(rightId));
+    QCOMPARE(right->contentIds(), QStringList({QStringLiteral("right_page"),
+                                               QStringLiteral("left_page")}));
+    QCOMPARE(QRect(right->mapTo(&workspace, QPoint(0, 0)), right->size()), rightFinal);
+}
+
+void MyAdsTest::heavyPageUsesPlaceholderTransition()
+{
+    WorkspaceWidget workspace;
+    PaneWidget *left = workspace.rootPane();
+    auto *heavy = new QLabel(QStringLiteral("heavy"));
+    heavy->setProperty("myadsHeavyLayout", true);
+    QVERIFY(workspace.fillPane(left, {.contentId = QStringLiteral("heavy_page"), .widget = heavy}));
+    PaneWidget *right = workspace.split(left, Placement::Right);
+    QVERIFY(workspace.fillPane(right, {.contentId = QStringLiteral("light_page"),
+                                       .widget = new QLabel(QStringLiteral("light"))}));
+    workspace.resize(900, 600);
+    workspace.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&workspace));
+    QCoreApplication::processEvents();
+    QWidget *overlay = layoutTransitionOverlay(workspace);
+    QVERIFY(overlay);
+    QVERIFY(!overlay->property("layoutTransitionActive").toBool());
+
+    const QString leftId = left->paneId();
+    const QString rightId = right->paneId();
+    PaneWidget *bottom = workspace.split(left, Placement::Bottom);
+    QVERIFY(bottom);
+    QVERIFY(overlay->property("layoutTransitionActive").toBool());
+    const QVariantMap modes = layoutTransitionMap(overlay, "layoutTransitionModes");
+    QCOMPARE(modes.value(leftId).toString(), QStringLiteral("placeholder"));
+    QCOMPARE(modes.value(bottom->paneId()).toString(), QStringLiteral("snapshot"));
+    QVERIFY(!modes.contains(rightId));
+    QVERIFY(overlay->property("layoutTransitionCrossfades").toStringList().isEmpty());
+    const QVariantMap from = layoutTransitionMap(overlay, "layoutTransitionFromRects");
+    const QVariantMap finalRects = layoutTransitionMap(overlay, "layoutTransitionFinalRects");
+    const QRectF leftFrom = from.value(leftId).toRectF();
+    const QRectF leftTo = finalRects.value(leftId).toRectF();
+    QVERIFY(leftTo.height() < leftFrom.height());
+    bool sawIntermediate = false;
+    for (int i = 0; i < 200 && overlay->property("layoutTransitionActive").toBool(); ++i) {
+        const QRectF now = layoutTransitionMap(overlay, "layoutTransitionRects").value(leftId).toRectF();
+        if (now.height() < leftFrom.height() - 0.5 && now.height() > leftTo.height() + 0.5)
+            sawIntermediate = true;
+        QTest::qWait(5);
+    }
+    QVERIFY(sawIntermediate);
+    QTRY_VERIFY_WITH_TIMEOUT(!overlay->property("layoutTransitionActive").toBool(), 1000);
+    QVERIFY(overlay->isHidden());
+}
+
+void MyAdsTest::rootSplitRedistributesWorkspace()
+{
+    WorkspaceWidget workspace;
+    PaneWidget *left = workspace.rootPane();
+    QVERIFY(workspace.fillPane(left, {.contentId = QStringLiteral("moving_page"),
+                                      .widget = new QLabel(QStringLiteral("moving"))}));
+    PaneWidget *right = workspace.split(left, Placement::Right);
+    QVERIFY(workspace.fillPane(right, {.contentId = QStringLiteral("right_page"),
+                                       .widget = new QLabel(QStringLiteral("right"))}));
+    workspace.resize(800, 600);
+    workspace.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&workspace));
+    QCoreApplication::processEvents();
+    QWidget *overlay = layoutTransitionOverlay(workspace);
+    QVERIFY(overlay);
+    QVERIFY(!overlay->property("layoutTransitionActive").toBool());
+
+    const QString leftId = left->paneId();
+    const QString rightId = right->paneId();
+    const QRect leftOld(left->mapTo(&workspace, QPoint(0, 0)), left->size());
+    const QRect rightOld(right->mapTo(&workspace, QPoint(0, 0)), right->size());
+    QVERIFY(workspace.moveContent(leftId, QStringLiteral("moving_page"), rightId, DropZone::RootBottom));
+    PaneWidget *destination = workspace.findPaneByContentId(QStringLiteral("moving_page"));
+    QVERIFY(destination);
+    const QString destinationId = destination->paneId();
+    QVERIFY(destinationId != leftId && destinationId != rightId);
+    QVERIFY(!workspace.pane(leftId));
+    const QRect rightFinal(right->mapTo(&workspace, QPoint(0, 0)), right->size());
+    const QRect destinationFinal(destination->mapTo(&workspace, QPoint(0, 0)), destination->size());
+    QVERIFY(destinationFinal.top() > rightFinal.top());
+    QVERIFY(overlay->property("layoutTransitionActive").toBool());
+    const QVariantMap modes = layoutTransitionMap(overlay, "layoutTransitionModes");
+    QCOMPARE(modes.value(leftId).toString(), QStringLiteral("snapshot"));
+    QCOMPARE(modes.value(rightId).toString(), QStringLiteral("snapshot"));
+    QCOMPARE(modes.value(destinationId).toString(), QStringLiteral("snapshot"));
+    const QVariantMap from = layoutTransitionMap(overlay, "layoutTransitionFromRects");
+    const QVariantMap finalRects = layoutTransitionMap(overlay, "layoutTransitionFinalRects");
+    QCOMPARE(from.value(leftId).toRectF(), QRectF(leftOld));
+    QCOMPARE(from.value(rightId).toRectF(), QRectF(rightOld));
+    QCOMPARE(finalRects.value(rightId).toRectF(), QRectF(rightFinal));
+    // The new root pane grows up from the bottom workspace edge.
+    const QRectF destinationFrom = from.value(destinationId).toRectF();
+    const QRectF destinationTo = finalRects.value(destinationId).toRectF();
+    QCOMPARE(destinationFrom.height(), 0.0);
+    QVERIFY(qAbs(destinationFrom.bottom() - destinationTo.bottom()) < 0.01);
+    QVERIFY(qAbs(destinationFrom.width() - destinationTo.width()) < 0.01);
+    QVERIFY(qAbs(destinationFrom.x() - destinationTo.x()) < 0.01);
+    const QRectF removedTarget = finalRects.value(leftId).toRectF();
+    QCOMPARE(removedTarget.width(), 0.0);
+    QVERIFY(qAbs(removedTarget.x() - leftOld.left()) < 0.01);
+    // Every previously visible pane participates in the redistribution.
+    QCOMPARE(finalRects.size(), 3);
+
+    bool sawRightIntermediate = false;
+    bool sawDestinationIntermediate = false;
+    for (int i = 0; i < 200 && overlay->property("layoutTransitionActive").toBool(); ++i) {
+        const QVariantMap current = layoutTransitionMap(overlay, "layoutTransitionRects");
+        const QRectF rightNow = current.value(rightId).toRectF();
+        const QRectF destinationNow = current.value(destinationId).toRectF();
+        if (rightNow.width() > rightOld.width() + 0.5 &&
+            rightNow.width() < rightFinal.width() - 0.5)
+            sawRightIntermediate = true;
+        if (destinationNow.height() > 0.5 &&
+            destinationNow.height() < destinationFinal.height() - 0.5)
+            sawDestinationIntermediate = true;
+        QTest::qWait(5);
+    }
+    QVERIFY(sawRightIntermediate);
+    QVERIFY(sawDestinationIntermediate);
+    QTRY_VERIFY_WITH_TIMEOUT(!overlay->property("layoutTransitionActive").toBool(), 1000);
+    QVERIFY(overlay->isHidden());
+    QCOMPARE(QRect(right->mapTo(&workspace, QPoint(0, 0)), right->size()), rightFinal);
+    QCOMPARE(QRect(destination->mapTo(&workspace, QPoint(0, 0)), destination->size()),
+             destinationFinal);
+}
+
+void MyAdsTest::consecutiveSplitsRestartTransitionFromCommittedLayout()
+{
+    WorkspaceWidget workspace;
+    workspace.resize(800, 600);
+    workspace.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&workspace));
+    PaneWidget *root = workspace.rootPane();
+    QVERIFY(workspace.fillPane(root, {.contentId = QStringLiteral("page"),
+                                      .widget = new QLabel(QStringLiteral("page"))}));
+    QCoreApplication::processEvents();
+    QWidget *overlay = layoutTransitionOverlay(workspace);
+    QVERIFY(overlay);
+
+    PaneWidget *right = workspace.split(root, Placement::Right);
+    QVERIFY(right);
+    QVERIFY(overlay->property("layoutTransitionActive").toBool());
+    const QString rootId = root->paneId();
+    const QString rightId = right->paneId();
+    const QVariantMap firstFinal = layoutTransitionMap(overlay, "layoutTransitionFinalRects");
+    QVERIFY(firstFinal.contains(rootId) && firstFinal.contains(rightId));
+
+    // Interrupt with a second split: the new transition starts from the
+    // already-committed geometry of the first one.
+    PaneWidget *bottom = workspace.split(right, Placement::Bottom);
+    QVERIFY(bottom);
+    QVERIFY(overlay->property("layoutTransitionActive").toBool());
+    const QString bottomId = bottom->paneId();
+    const QVariantMap secondFrom = layoutTransitionMap(overlay, "layoutTransitionFromRects");
+    QCOMPARE(secondFrom.value(rightId).toRectF(), firstFinal.value(rightId).toRectF());
+    QVERIFY(secondFrom.contains(bottomId));
+    QCOMPARE(secondFrom.value(bottomId).toRectF().height(), 0.0);
+    QTRY_VERIFY_WITH_TIMEOUT(!overlay->property("layoutTransitionActive").toBool(), 1000);
+    QCOMPARE(workspace.layoutTree().paneIds().size(), 3);
+    QVERIFY(overlay->isHidden());
+    QCOMPARE(layoutTransitionMap(overlay, "layoutTransitionFinalRects").value(bottomId).toRectF(),
+             QRectF(QRect(bottom->mapTo(&workspace, QPoint(0, 0)), bottom->size())));
+}
+
+void MyAdsTest::batchedSplitsAnimateSingleTransition()
+{
+    WorkspaceWidget workspace;
+    workspace.resize(800, 600);
+    workspace.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&workspace));
+    PaneWidget *root = workspace.rootPane();
+    QVERIFY(workspace.fillPane(root, {.contentId = QStringLiteral("page"),
+                                      .widget = new QLabel(QStringLiteral("page"))}));
+    QCoreApplication::processEvents();
+    QWidget *overlay = layoutTransitionOverlay(workspace);
+    QVERIFY(overlay);
+    const QRect rootOld(root->mapTo(&workspace, QPoint(0, 0)), root->size());
+
+    workspace.beginLayoutUpdate();
+    PaneWidget *right = workspace.split(root, Placement::Right);
+    PaneWidget *bottom = workspace.split(right, Placement::Bottom);
+    QVERIFY(right);
+    QVERIFY(bottom);
+    QVERIFY(!overlay->property("layoutTransitionActive").toBool());
+    workspace.endLayoutUpdate();
+    QVERIFY(overlay->property("layoutTransitionActive").toBool());
+    const QString rootId = root->paneId();
+    const QStringList ids = overlay->property("layoutTransitionPaneIds").toStringList();
+    QCOMPARE(ids.size(), 3);
+    QVERIFY(ids.contains(rootId));
+    QVERIFY(ids.contains(right->paneId()));
+    QVERIFY(ids.contains(bottom->paneId()));
+    const QVariantMap from = layoutTransitionMap(overlay, "layoutTransitionFromRects");
+    QCOMPARE(from.value(rootId).toRectF(), QRectF(rootOld));
+    QCOMPARE(from.value(right->paneId()).toRectF().width(), 0.0);
+    QCOMPARE(from.value(bottom->paneId()).toRectF().height(), 0.0);
+    QTRY_VERIFY_WITH_TIMEOUT(!overlay->property("layoutTransitionActive").toBool(), 1000);
+    const QVariantMap finalRects = layoutTransitionMap(overlay, "layoutTransitionFinalRects");
+    QCOMPARE(finalRects.value(rootId).toRectF(),
+             QRectF(QRect(root->mapTo(&workspace, QPoint(0, 0)), root->size())));
+    QCOMPARE(finalRects.value(right->paneId()).toRectF(),
+             QRectF(QRect(right->mapTo(&workspace, QPoint(0, 0)), right->size())));
+    QCOMPARE(finalRects.value(bottom->paneId()).toRectF(),
+             QRectF(QRect(bottom->mapTo(&workspace, QPoint(0, 0)), bottom->size())));
 }
 
 QTEST_MAIN(MyAdsTest)

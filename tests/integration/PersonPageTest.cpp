@@ -102,6 +102,7 @@ private slots:
     void refreshScrollPosition();
     void sortsPeopleByPrivateWorkCount();
     void filterBarsShareGeometry();
+    void actressPageSplitsEvenlyInNarrowWorkspace();
     void actressDetailDatesAlign();
     void actressDetailUsesLocalizedName();
     void nameEditorUsesInterfaceLanguageColumns();
@@ -867,6 +868,60 @@ void PersonPageTest::actressTimelineFollowsTheme()
     QVERIFY(themes.setTheme(darkeye::ThemeId::Light));
 }
 
+void PersonPageTest::actressPageSplitsEvenlyInNarrowWorkspace()
+{
+    QTemporaryDir temporaryDirectory;
+    QVERIFY(temporaryDirectory.isValid());
+    darkeye::SqliteConnection publicConnection;
+    darkeye::SqliteConnection privateConnection;
+    QString errorMessage;
+    QVERIFY2(initializePersonDatabases(temporaryDirectory, publicConnection, privateConnection,
+                                       &errorMessage), qPrintable(errorMessage));
+
+    auto *application = qobject_cast<QApplication *>(QCoreApplication::instance());
+    darkeye::ThemeService themes(*application);
+    darkeye::myads::WorkspaceWidget workspace;
+    workspace.resize(760, 420);
+    auto *page = new darkeye::PersonPage(
+        darkeye::PersonKind::Actress, publicConnection.database(),
+        privateConnection.database(), themes);
+    QVERIFY(workspace.fillPane(workspace.rootPane(), {
+        .contentId = QStringLiteral("actress"),
+        .widget = page,
+        .title = QStringLiteral("女演员"),
+    }));
+    workspace.show();
+    QCoreApplication::processEvents();
+    page->initialize();
+    QVERIFY(page->isInitialized());
+
+    auto *other = workspace.split(workspace.rootPane(), darkeye::myads::Placement::Right);
+    QVERIFY(other);
+    QVERIFY(workspace.fillPane(other, {
+        .contentId = QStringLiteral("other"),
+        .widget = new QLabel(QStringLiteral("B")),
+        .title = QStringLiteral("其他"),
+    }));
+    QSplitter *splitter = nullptr;
+    for (auto *candidate : workspace.findChildren<QSplitter *>(QStringLiteral("MyAdsSplitter")))
+        if (candidate->isAncestorOf(page)) splitter = candidate;
+    QVERIFY(splitter);
+    QCOMPARE(splitter->count(), 2);
+    QTRY_VERIFY_WITH_TIMEOUT(
+        splitter->sizes().size() == 2 &&
+        qAbs(splitter->sizes().at(0) - splitter->sizes().at(1)) <= 8,
+        2000);
+
+    // The narrow pane scrolls the filter toolbar horizontally instead of
+    // clipping it or forcing the pane wider than its sibling.
+    auto *bar = page->findChild<QWidget *>(QStringLiteral("PersonFilterBar"));
+    auto *filterScroll = page->findChild<QScrollArea *>(QStringLiteral("PersonFilterScrollArea"));
+    QVERIFY(bar && filterScroll);
+    QTRY_VERIFY(filterScroll->horizontalScrollBar()->isVisible());
+    QTRY_VERIFY(filterScroll->viewport()->height() >= bar->sizeHint().height());
+    QCOMPARE(bar->height(), bar->sizeHint().height());
+}
+
 void PersonPageTest::filterBarsShareGeometry()
 {
     QTemporaryDir temporaryDirectory;
@@ -1555,7 +1610,8 @@ void PersonPageTest::refreshScrollPosition()
     PersonPage page(kind, publicConnection.database(), privateConnection.database(), themes);
     page.resize(400, 400);
     page.show();
-    auto *area = dynamic_cast<LazyScrollArea *>(page.findChild<QScrollArea *>());
+    auto *area = dynamic_cast<LazyScrollArea *>(
+        page.findChild<QScrollArea *>(QStringLiteral("DesignLazyScrollArea")));
     QVERIFY(area);
     auto *bar = area->verticalScrollBar();
     QTRY_VERIFY(bar->maximum() > 0);

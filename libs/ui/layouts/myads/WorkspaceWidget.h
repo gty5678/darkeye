@@ -6,6 +6,7 @@
 
 #include <QHash>
 #include <QJsonObject>
+#include <QPixmap>
 #include <QPointer>
 #include <QSet>
 #include <QWidget>
@@ -108,6 +109,16 @@ protected:
 
 private:
     class PreviewOverlay;
+    class LayoutTransitionOverlay;
+    // Edge a newly created pane grows out of during a layout transition.
+    // Center collapses toward the middle of its final rectangle.
+    enum class TransitionEdge { Left, Right, Top, Bottom, Center };
+    struct LayoutPaneSnapshot {
+        QRect rect;
+        QPixmap pixmap;
+        bool placeholder = false;
+    };
+    using LayoutSnapshot = QHash<QString, LayoutPaneSnapshot>;
     WorkspaceWidget(QWidget *parent, const DockTheme &theme, bool createSidebars);
     void updateWorkspaceMargins();
     void updateActiveTabEmphasis();
@@ -155,6 +166,11 @@ private:
     };
     [[nodiscard]] QList<DockedContent> dockedContents() const;
     bool requestContentClose(const QList<DockedContent> &contents, const QSet<QWidget *> &reused);
+    [[nodiscard]] LayoutSnapshot captureLayoutSnapshot() const;
+    void settleWorkspaceLayout();
+    void animateLayoutTransition(const LayoutSnapshot &before,
+                                 const QSet<QString> &changedPanes = {},
+                                 const QHash<QString, TransitionEdge> &entering = {});
 
     LayoutTree m_tree;
     static constexpr double DefaultSidebarWidthRatio = 0.22;
@@ -175,6 +191,9 @@ private:
     QHash<QString, PaneWidget *> m_panes;
     QHash<QString, PaneWidget *> m_reusablePanes;
     PreviewOverlay *m_preview = nullptr;
+    LayoutTransitionOverlay *m_layoutTransition = nullptr;
+    LayoutSnapshot m_batchLayoutSnapshot;
+    QHash<QString, TransitionEdge> m_batchEntering;
     QPointer<QWidget> m_dockDragTarget;
     DockTheme m_theme;
     QString m_activePaneId;

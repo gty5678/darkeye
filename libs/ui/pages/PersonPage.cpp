@@ -20,12 +20,75 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QRandomGenerator>
+#include <QScrollArea>
+#include <QScrollBar>
 #include <QSignalBlocker>
 #include <QTimer>
 #include <QVBoxLayout>
+#include <QWheelEvent>
 
 namespace darkeye
 {
+
+namespace
+{
+// Keeps the single-row filter toolbar from imposing its preferred width on the
+// page (and therefore on a split pane).  When the pane is narrower than the
+// controls the toolbar scrolls horizontally instead of starving its sibling.
+class PersonFilterScrollArea final : public QScrollArea
+{
+public:
+    explicit PersonFilterScrollArea(QWidget *parent = nullptr) : QScrollArea(parent)
+    {
+        setObjectName(QStringLiteral("PersonFilterScrollArea"));
+        setFrameShape(QFrame::NoFrame);
+        setWidgetResizable(true);
+        setFocusPolicy(Qt::NoFocus);
+        setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+        setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+        connect(horizontalScrollBar(), &QScrollBar::rangeChanged, this,
+                [this] { updateGeometry(); });
+    }
+
+    QSize sizeHint() const override
+    {
+        QSize hint = QScrollArea::sizeHint();
+        hint.setHeight(toolbarHeight());
+        return hint;
+    }
+
+    QSize minimumSizeHint() const override { return {0, toolbarHeight()}; }
+
+protected:
+    void wheelEvent(QWheelEvent *event) override
+    {
+        QScrollBar *bar = horizontalScrollBar();
+        if (bar->maximum() <= bar->minimum()) {
+            event->ignore();
+            return;
+        }
+        const QPoint pixel = event->pixelDelta();
+        const QPoint angle = event->angleDelta();
+        const int delta = pixel.isNull() ? (angle.x() != 0 ? angle.x() : angle.y()) : pixel.x();
+        if (delta == 0) {
+            event->ignore();
+            return;
+        }
+        bar->setValue(bar->value() - delta);
+        event->accept();
+    }
+
+private:
+    [[nodiscard]] int toolbarHeight() const
+    {
+        const int content = widget() ? widget()->sizeHint().height() : 0;
+        const bool overflows = horizontalScrollBar()->maximum() > horizontalScrollBar()->minimum();
+        const int scrollbar = overflows ? horizontalScrollBar()->sizeHint().height() : 0;
+        return content + 2 * frameWidth() + scrollbar;
+    }
+};
+} // namespace
 
 PersonPage::PersonPage(PersonKind kind, QSqlDatabase publicDatabase, QSqlDatabase privateDatabase,
                        ThemeService &themeService, QString imageDirectory, QWidget *parent)
@@ -161,7 +224,10 @@ void PersonPage::buildUi()
     m_sortSelector->setFixedWidth(qMax(118, m_sortSelector->sizeHint().width()));
     trailingLayout->addWidget(m_sortSelector, 0, Qt::AlignVCenter);
     filters->addWidget(trailingControls, 0, Qt::AlignRight | Qt::AlignVCenter);
-    root->addWidget(filterBar);
+    auto *filterScroll = new PersonFilterScrollArea(this);
+    filterScroll->viewport()->setObjectName(QStringLiteral("PersonFilterViewport"));
+    filterScroll->setWidget(filterBar);
+    root->addWidget(filterScroll);
 
     m_downloadSeedButton = new DesignButton(
         QCoreApplication::translate("Darkeye", "下载初始人物资料"), this);

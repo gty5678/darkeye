@@ -56,6 +56,4 @@ std::optional<ParsedNfo> parseNfo(const QString &path, bool mdcz, QString *error
 QString resolveLocalImage(const QString &source);
 QString pickCover(const ParsedNfo &nfo);
 bool isBlockedImage(const QString &source);
-bool importNfo(QSqlDatabase database, const QString &path, bool mdcz,
-               const settings::Paths &paths, QString *message, bool *alreadyInLibrary = nullptr);
 } // namespace darkeye::nfo

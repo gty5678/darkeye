@@ -29,12 +29,44 @@ bool writeFile(const QString &path, const QByteArray &bytes)
     QFile file(path);
     return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size();
 }
+QByteArray readFile(const QString &path)
+{
+    QFile file(path);
+    return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray{};
+}
 bool image(const QString &path)
 {
     QDir().mkpath(QFileInfo(path).absolutePath());
     QImage value(8, 8, QImage::Format_RGB32);
     value.fill(Qt::red);
     return value.save(path);
+}
+enum class EntryImportResult { Imported, PreflightFailed, NotActionable, WriteFailed };
+struct EntryImportOutcome
+{
+    EntryImportResult result = EntryImportResult::PreflightFailed;
+    QString message;
+    explicit operator bool() const { return result == EntryImportResult::Imported; }
+};
+EntryImportOutcome importEntryAsDesktop(QSqlDatabase database, const QString &path, bool mdcz,
+                                        const settings::Paths &paths,
+                                        nfo::ImportMode mode = nfo::ImportMode::AddOnly)
+{
+    EntryImportOutcome outcome;
+    const auto entries = nfo::preflight(database, {path}, mdcz, mode, &outcome.message);
+    if (entries.isEmpty() || !outcome.message.isEmpty()) {
+        outcome.result = EntryImportResult::PreflightFailed;
+        return outcome;
+    }
+    const auto &entry = entries.first();
+    if (!entry.actionable) {
+        outcome.result = EntryImportResult::NotActionable;
+        outcome.message = entry.message;
+        return outcome;
+    }
+    outcome.result = nfo::applyEntry(database, entry, mdcz, mode, paths, &outcome.message)
+        ? EntryImportResult::Imported : EntryImportResult::WriteFailed;
+    return outcome;
 }
 }
 class NfoImportTest final : public QObject
@@ -112,7 +144,9 @@ void NfoImportTest::exportProfiles()
         SqliteConnection connection;
         QVERIFY2(connection.open(temp.filePath("public.db"), false, &error), qPrintable(error));
         QVERIFY2(SchemaManager::initializeEmptyDatabase(connection, DatabaseKind::Public, &error), qPrintable(error));
-        QVERIFY2(nfo::importNfo(connection.database(), path, format == nfo::ExportFormat::Mdcz, paths, &error), qPrintable(error));
+        const auto importedEntry = importEntryAsDesktop(connection.database(), path,
+            format == nfo::ExportFormat::Mdcz, paths);
+        QVERIFY2(importedEntry, qPrintable(importedEntry.message));
         WorkRepository works(connection.database());
         const auto id = works.findIdBySerial(serial);
         QVERIFY(id);
@@ -168,8 +202,10 @@ void NfoImportTest::invalidSerialLeavesLibraryUntouched()
     const QString path = temp.filePath("movie.nfo");
     QVERIFY(image(temp.filePath("fanart.jpg")));
     QVERIFY(writeFile(path, "<movie><id>TEST?01</id><studio>Test Maker</studio></movie>"));
-    QVERIFY(!nfo::importNfo(connection.database(), path, true, paths, &error));
-    QVERIFY2(error.contains(QStringLiteral("文件名")), qPrintable(error));
+    const auto invalidImport = importEntryAsDesktop(connection.database(), path, true, paths);
+    QVERIFY(!invalidImport);
+    QVERIFY2(invalidImport.result == EntryImportResult::NotActionable, qPrintable(invalidImport.message));
+    QVERIFY2(invalidImport.message.contains(QStringLiteral("文件名")), qPrintable(invalidImport.message));
     QVERIFY(!WorkRepository(connection.database()).findIdBySerial("TEST?01"));
     QVERIFY(!ReferenceRepository(connection.database()).findByName(ReferenceKind::Maker, "Test Maker"));
     QVERIFY(QDir(paths.workCoverDirectory()).entryList(QDir::AllEntries | QDir::NoDotAndDotDot).isEmpty());
@@ -264,7 +300,8 @@ void NfoImportTest::reusesMakerAlias()
     const auto makerCount = references.list(ReferenceKind::Maker).size();
     const QString path = temp.filePath(QStringLiteral("movie.nfo"));
     QVERIFY(writeFile(path, "<movie><id>NFO-001</id><studio>Former Maker</studio></movie>"));
-    QVERIFY2(nfo::importNfo(connection.database(), path, false, paths, &error), qPrintable(error));
+    const auto imported = importEntryAsDesktop(connection.database(), path, false, paths);
+    QVERIFY2(imported, qPrintable(imported.message));
 
     WorkRepository works(connection.database());
     const auto workId = works.findIdBySerial(QStringLiteral("NFO-001"));
@@ -287,14 +324,16 @@ void NfoImportTest::mdczCastCreationAndFallback()
     QVERIFY(writeFile(QDir(paths.configDirectory()).filePath(QStringLiteral("actors_cn_jp_export.json")), QJsonDocument(QJsonArray{maleName}).toJson()));
     const QString path = temp.filePath(QStringLiteral("movie.nfo"));
     QVERIFY(writeFile(path, "<movie><id>MDCZ-1</id><actor><name>NfoMaleExportOnly</name></actor></movie>"));
-    QVERIFY2(nfo::importNfo(connection.database(), path, true, paths, &error), qPrintable(error));
+    const auto mdczImport = importEntryAsDesktop(connection.database(), path, true, paths);
+    QVERIFY2(mdczImport, qPrintable(mdczImport.message));
     PersonRepository people(connection.database());
     QVERIFY(people.findByName(PersonKind::Actress, maleName));
     QVERIFY(!people.findByName(PersonKind::Actor, maleName));
     // Ordinary imports still use the exported male-name set.
     QVERIFY(writeFile(path, "<movie><id>ORD-1</id><actor><name>NfoMaleExportOther</name></actor><thumb>https://www.javsee.in/cover.jpg</thumb></movie>"));
     QVERIFY(writeFile(QDir(paths.configDirectory()).filePath(QStringLiteral("actors_cn_jp_export.json")), "[\"NfoMaleExportOther\"]"));
-    QVERIFY2(nfo::importNfo(connection.database(), path, false, paths, &error), qPrintable(error));
+    const auto ordinaryImport = importEntryAsDesktop(connection.database(), path, false, paths);
+    QVERIFY2(ordinaryImport, qPrintable(ordinaryImport.message));
     QVERIFY(people.findByName(PersonKind::Actor, QStringLiteral("NfoMaleExportOther")));
     WorkRepository works(connection.database());
     const auto ordinaryId = works.findIdBySerial(QStringLiteral("ORD-1"));
@@ -302,13 +341,15 @@ void NfoImportTest::mdczCastCreationAndFallback()
     // Existing male actors retain their table in MDCZ.
     QVERIFY(people.create(PersonKind::Actor, QStringLiteral("ExistingMale"), QStringLiteral("ExistingMale")));
     QVERIFY(writeFile(path, "<movie><id>MDCZ-2</id><actor><name>ExistingMale</name></actor></movie>"));
-    QVERIFY2(nfo::importNfo(connection.database(), path, true, paths, &error), qPrintable(error));
+    const auto existingMaleImport = importEntryAsDesktop(connection.database(), path, true, paths);
+    QVERIFY2(existingMaleImport, qPrintable(existingMaleImport.message));
     QVERIFY(!people.findByName(PersonKind::Actress, QStringLiteral("ExistingMale")));
     // A rejected actress insertion exercises Python's actor fallback.
     QSqlQuery query(connection.database());
     QVERIFY(query.exec(QStringLiteral("CREATE TRIGGER reject_new_actress BEFORE INSERT ON actress BEGIN SELECT RAISE(FAIL, 'test rejection'); END")));
     QVERIFY(writeFile(path, "<movie><id>MDCZ-3</id><actor><name>FallbackMale</name></actor></movie>"));
-    QVERIFY2(nfo::importNfo(connection.database(), path, true, paths, &error), qPrintable(error));
+    const auto fallbackImport = importEntryAsDesktop(connection.database(), path, true, paths);
+    QVERIFY2(fallbackImport, qPrintable(fallbackImport.message));
     QVERIFY(people.findByName(PersonKind::Actor, QStringLiteral("FallbackMale")));
 }
 void NfoImportTest::mdczFanartMigration()
@@ -328,17 +369,23 @@ void NfoImportTest::mdczFanartMigration()
     const QString matched = temp.filePath(QStringLiteral("movie/extrafanart/matched.jpg"));
     const QString fallback = temp.filePath(QStringLiteral("movie/extrafanart/a.png"));
     QVERIFY(image(matched)); QVERIFY(image(fallback));
+    const QByteArray matchedBytes = readFile(matched), fallbackBytes = readFile(fallback);
     QSqlQuery query(connection.database());
     QVERIFY(query.exec(QStringLiteral(
         "CREATE TRIGGER reject_work BEFORE INSERT ON work "
         "BEGIN SELECT RAISE(ABORT, 'test failure'); END")));
-    QVERIFY(!nfo::importNfo(connection.database(), path, true, paths, &error));
+    const auto rejected = importEntryAsDesktop(connection.database(), path, true, paths);
+    QVERIFY(!rejected);
+    QVERIFY2(rejected.result == EntryImportResult::WriteFailed, qPrintable(rejected.message));
     QVERIFY(QFileInfo::exists(matched));
     QVERIFY(QFileInfo::exists(fallback));
+    QCOMPARE(readFile(matched), matchedBytes);
+    QCOMPARE(readFile(fallback), fallbackBytes);
     QVERIFY(QDir(paths.fanartDirectory()).entryList(QDir::Files).isEmpty());
     QVERIFY(query.exec(QStringLiteral("DROP TRIGGER reject_work")));
     error.clear();
-    QVERIFY2(nfo::importNfo(connection.database(), path, true, paths, &error), qPrintable(error));
+    const auto imported = importEntryAsDesktop(connection.database(), path, true, paths);
+    QVERIFY2(imported, qPrintable(imported.message));
     WorkRepository works(connection.database());
     const auto id = works.findIdBySerial(QStringLiteral("MDCZ-40")); QVERIFY(id);
     const auto work = works.findById(*id); QVERIFY(work);
@@ -346,9 +393,13 @@ void NfoImportTest::mdczFanartMigration()
     QCOMPARE(fanart.size(), 3);
     QCOMPARE(fanart[0].toObject().value(QStringLiteral("url")).toString(), QStringLiteral("https://example.test/matched.jpg"));
     QCOMPARE(fanart[0].toObject().value(QStringLiteral("file")).toString(), QStringLiteral("MDCZ-40-fanart-1.jpg"));
+    QCOMPARE(fanart[1].toObject().value(QStringLiteral("url")).toString(), QStringLiteral("https://example.test/unmatched.jpg"));
     QCOMPARE(fanart[1].toObject().value(QStringLiteral("file")).toString(), QStringLiteral("MDCZ-40-fanart-2.jpg"));
+    QCOMPARE(fanart[2].toObject().value(QStringLiteral("url")).toString(), QStringLiteral("https://example.test/remote.jpg"));
     QCOMPARE(fanart[2].toObject().value(QStringLiteral("file")).toString(), QString{});
-    QVERIFY(!QFileInfo::exists(matched)); QVERIFY(!QFileInfo::exists(fallback));
+    QVERIFY(QFileInfo::exists(matched)); QVERIFY(QFileInfo::exists(fallback));
+    QCOMPARE(readFile(matched), matchedBytes);
+    QCOMPARE(readFile(fallback), fallbackBytes);
     QVERIFY(QFileInfo::exists(QDir(paths.fanartDirectory()).filePath(QStringLiteral("MDCZ-40-fanart-1.jpg"))));
     QVERIFY(QFileInfo::exists(QDir(paths.fanartDirectory()).filePath(QStringLiteral("MDCZ-40-fanart-2.jpg"))));
 }

@@ -230,7 +230,6 @@ QString safeFanartStem(QString stem)
 QList<ParsedNfo::Fanart> migrateMdczFanart(const QList<ParsedNfo::Fanart> &scenes,
                                          const QString &path, const settings::Paths &paths,
                                          const QString &serial, const QSet<QString> &existingUrls,
-                                         QStringList &sourceFiles,
                                          QStringList &createdFiles)
 {
     struct Pair { QString url, source; };
@@ -288,10 +287,7 @@ QList<ParsedNfo::Fanart> migrateMdczFanart(const QList<ParsedNfo::Fanart> &scene
                                                 pair.source, nullptr);
         migrated.append({pair.url, file});
         if (!file.isEmpty())
-        {
-            sourceFiles.append(pair.source);
             createdFiles.append(QDir(paths.fanartDirectory()).filePath(file));
-        }
     }
     for (const auto &scene : remote) {
         if (!existingUrls.contains(scene.url))
@@ -551,10 +547,8 @@ QList<ImportEntry> preflight(QSqlDatabase database, const QStringList &files, bo
     return entries;
 }
 
-namespace
-{
-bool writeEntry(QSqlDatabase database, const ImportEntry &entry, bool mdcz, ImportMode mode,
-                const settings::Paths &paths, QString *message, bool legacy = false)
+bool applyEntry(QSqlDatabase database, const ImportEntry &entry, bool mdcz, ImportMode mode,
+                const settings::Paths &paths, QString *message)
 {
     message->clear();
     if (!entry.actionable || !entry.parsed || mode == ImportMode::Preview)
@@ -598,7 +592,7 @@ bool writeEntry(QSqlDatabase database, const ImportEntry &entry, bool mdcz, Impo
         work.director = QStringLiteral("----");
     QList<qint64> actressIds, actorIds, tagIds;
     QString coverFile;
-    QStringList sourceFanartFiles, createdFanartFiles;
+    QStringList createdFanartFiles;
     bool changedFanart = false;
     auto cleanup = qScopeGuard([&] {
         if (!coverFile.isEmpty())
@@ -693,7 +687,7 @@ bool writeEntry(QSqlDatabase database, const ImportEntry &entry, bool mdcz, Impo
         case Field::Fanart: {
             if (mdcz)
                 values.fanart = migrateMdczFanart(parsed.fanart, entry.path, paths, work.serialNumber,
-                                                 values.localFanartUrls, sourceFanartFiles, createdFanartFiles);
+                                                 values.localFanartUrls, createdFanartFiles);
             const auto additions = QJsonDocument::fromJson(fanartJson(values.fanart).toUtf8()).array();
             for (const auto &scene : additions)
                 values.localFanart.append(scene);
@@ -717,42 +711,8 @@ bool writeEntry(QSqlDatabase database, const ImportEntry &entry, bool mdcz, Impo
     cleanup.dismiss();
     if (!coverFile.isEmpty())
         prepareSpineThumbnail(coverFile);
-    if (legacy) {
-        for (const auto &source : std::as_const(sourceFanartFiles))
-            QFile::remove(source);
-    }
-    *message = legacy ? QCoreApplication::translate("Darkeye", "已从 NFO 导入作品：%1").arg(parsed.serial)
-                      : coverWarning;
+    *message = coverWarning;
     return true;
-}
-} // namespace
-
-bool applyEntry(QSqlDatabase database, const ImportEntry &entry, bool mdcz, ImportMode mode,
-                const settings::Paths &paths, QString *message)
-{
-    return writeEntry(database, entry, mdcz, mode, paths, message);
-}
-
-bool importNfo(QSqlDatabase database, const QString &path, bool mdcz,
-               const settings::Paths &paths, QString *message, bool *alreadyInLibrary)
-{
-    if (alreadyInLibrary)
-        *alreadyInLibrary = false;
-    const auto entries = preflight(database, {path}, mdcz, ImportMode::AddOnly, message);
-    if (entries.isEmpty())
-        return false;
-    const auto &entry = entries.first();
-    if (entry.workId) {
-        if (alreadyInLibrary)
-            *alreadyInLibrary = true;
-        *message = QCoreApplication::translate("Darkeye", "番号「%1」已在库中，已跳过导入。").arg(entry.parsed->serial);
-        return false;
-    }
-    if (!entry.actionable) {
-        *message = entry.message;
-        return false;
-    }
-    return writeEntry(database, entry, mdcz, ImportMode::AddOnly, paths, message, true);
 }
 
 } // namespace darkeye::nfo

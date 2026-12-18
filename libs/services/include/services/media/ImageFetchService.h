@@ -28,7 +28,6 @@ public:
     [[nodiscard]] static CoverSelection coverSelection(const QSqlDatabase &database,
                                                        const QString &serialNumber);
     bool cancel(quint64 requestId);
-    void cancelAll();
     void setTimeoutMilliseconds(int timeoutMilliseconds);
     [[nodiscard]] int timeoutMilliseconds() const noexcept;
     [[nodiscard]] bool isBusy() const noexcept;

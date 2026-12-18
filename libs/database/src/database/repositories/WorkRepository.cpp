@@ -1210,26 +1210,6 @@ bool WorkRepository::updateCustomCover(const Work &expected, const QString &path
     return false;
 }
 
-std::optional<bool> WorkRepository::hasCoverReference(const QStringList &paths, QString *errorMessage) const
-{
-    if (paths.isEmpty())
-        return false;
-
-    const QString placeholders = QStringList(paths.size(), QStringLiteral("?")).join(QLatin1Char(','));
-    QSqlQuery query(m_database);
-    query.prepare(QStringLiteral("SELECT 1 FROM work WHERE TRIM(image_url) IN (%1) "
-                                 "OR TRIM(image2_url) IN (%1) LIMIT 1").arg(placeholders));
-    for (const auto &path : paths)
-        query.addBindValue(path);
-    for (const auto &path : paths)
-        query.addBindValue(path);
-    if (query.exec())
-        return query.next();
-    if (errorMessage)
-        *errorMessage = query.lastError().text();
-    return std::nullopt;
-}
-
 std::optional<bool> WorkRepository::referencesImageFile(const QString &target, const QString &coverDirectory,
                                             const QString &fanartDirectory, qint64 excludeAlternateId,
                                             QString *errorMessage) const

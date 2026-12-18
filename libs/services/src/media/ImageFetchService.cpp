@@ -429,13 +429,6 @@ bool ImageFetchService::cancel(quint64 requestId)
     return true;
 }
 
-void ImageFetchService::cancelAll()
-{
-    const QList<quint64> requestIds = d->pending.keys();
-    for (const quint64 requestId : requestIds)
-        cancel(requestId);
-}
-
 void ImageFetchService::setTimeoutMilliseconds(int timeoutMilliseconds)
 {
     d->timeoutMilliseconds = qMax(1, timeoutMilliseconds);

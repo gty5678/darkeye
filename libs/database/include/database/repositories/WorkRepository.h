@@ -80,8 +80,6 @@ public:
                            QString *errorMessage = nullptr);
     bool updateCustomCover(const Work &expected, const QString &path,
                            QString *errorMessage = nullptr);
-    [[nodiscard]] std::optional<bool> hasCoverReference(const QStringList &paths,
-                                                       QString *errorMessage = nullptr) const;
     [[nodiscard]] std::optional<bool> referencesImageFile(const QString &target, const QString &coverDirectory,
                                             const QString &fanartDirectory, qint64 excludeAlternateId,
                                             QString *errorMessage) const;

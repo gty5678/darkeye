@@ -407,7 +407,6 @@ void ForceViewRhiWidget::initializeRhi(QRhiCommandBuffer* cb)
 {
     Q_UNUSED(cb);
     m_rhi = m_canvas ? m_canvas->rhiObject() : nullptr;
-    m_rhiReady = false;
     m_pipelineDirty = true;
     ensureRhiResources();
     applySimulationBackendPreference();
@@ -423,7 +422,6 @@ void ForceViewRhiWidget::releaseRhiResources()
     m_uniformBuffer.reset();
     m_vertexBuffer.reset();
     m_vertexBufferSize = 0;
-    m_rhiReady = false;
     m_rhi = nullptr;
 }
 
@@ -459,7 +457,6 @@ bool ForceViewRhiWidget::ensureRhiResources()
         m_pipelineDirty = true;
     }
 
-    m_rhiReady = true;
     return true;
 }
 
@@ -907,6 +904,28 @@ void ForceViewRhiWidget::onFrameSubmitted()
     }
 }
 
+void ForceViewRhiWidget::resetFeedbackState(int nodeCount)
+{
+    const size_t maskSize = static_cast<size_t>(std::max(0, nodeCount));
+    m_hoverIndex = -1;
+    m_lastHoverIndex = -1;
+    m_outgoingHoverIndex = -1;
+    m_hoverGlobal = 0.0f;
+    m_selectionGlobal = 0.0f;
+    m_adjacencyGlobal = 0.0f;
+    m_dimGlobal = 0.0f;
+    m_feedbackAnimating = false;
+    m_selectedIndex = -1;
+    m_lastSelectedIndex = -1;
+    m_outgoingSelectionIndex = -1;
+    m_neighborMask.assign(maskSize, 0);
+    m_lastNeighborMask.assign(maskSize, 0);
+    m_selectionMask.assign(maskSize, 0);
+    m_lastSelectionMask.assign(maskSize, 0);
+    m_lastDimEdges.clear();
+    m_lastHighlightEdges.clear();
+}
+
 void ForceViewRhiWidget::setGraph(int nNodes,
                                   const QVector<int>& edges,
                                   const QVector<float>& pos,
@@ -944,28 +963,12 @@ void ForceViewRhiWidget::setGraph(int nNodes,
         m_showRadiiBase.clear();
         m_showRadii.clear();
         m_nodeColors.clear();
-        m_hoverIndex = -1;
-        m_lastHoverIndex = -1;
-        m_outgoingHoverIndex = -1;
-        m_hoverGlobal = 0.0f;
-        m_selectionGlobal = 0.0f;
-        m_adjacencyGlobal = 0.0f;
-        m_dimGlobal = 0.0f;
-        m_selectedIndex = -1;
-        m_lastSelectedIndex = -1;
-        m_outgoingSelectionIndex = -1;
-        m_feedbackAnimating = false;
-        m_selectionMask.clear();
-        m_lastSelectionMask.clear();
+        resetFeedbackState(0);
         m_locateHaloNodeId.clear();
         m_locateHaloActive = false;
         m_locateHaloProgress = 0.0;
         m_allowWarmup.store(false, std::memory_order_release);
         m_initialGpuLayout = false;
-        m_neighborMask.clear();
-        m_lastNeighborMask.clear();
-        m_lastDimEdges.clear();
-        m_lastHighlightEdges.clear();
         requestCanvasUpdate();
         return;
     }
@@ -1055,28 +1058,12 @@ void ForceViewRhiWidget::setGraph(int nNodes,
         }
     }
 
-    m_hoverIndex = -1;
-    m_lastHoverIndex = -1;
-    m_outgoingHoverIndex = -1;
-    m_hoverGlobal = 0.0f;
-    m_selectionGlobal = 0.0f;
-    m_adjacencyGlobal = 0.0f;
-    m_dimGlobal = 0.0f;
-    m_feedbackAnimating = false;
-    m_selectedIndex = -1;
-    m_lastSelectedIndex = -1;
-    m_outgoingSelectionIndex = -1;
     m_dragging = false;
     m_locateHaloNodeId.clear();
     m_locateHaloActive = false;
     m_locateHaloProgress = 0.0;
     rebuildNeighborsFromEdges();
-    m_neighborMask.assign(static_cast<size_t>(nNodes), 0);
-    m_lastNeighborMask.assign(static_cast<size_t>(nNodes), 0);
-    m_selectionMask.assign(static_cast<size_t>(nNodes), 0);
-    m_lastSelectionMask.assign(static_cast<size_t>(nNodes), 0);
-    m_lastDimEdges.clear();
-    m_lastHighlightEdges.clear();
+    resetFeedbackState(nNodes);
     m_allowWarmup.store(true, std::memory_order_release);
     m_initialGpuLayout = true;
     rebuildSimulation();
@@ -2015,17 +2002,16 @@ void ForceViewRhiWidget::rebuildNeighborsFromEdges()
     }
 }
 
-void ForceViewRhiWidget::updateNeighborMaskForHover(int hoverIndex)
+bool ForceViewRhiWidget::writeLogicalNeighborMask(int center, std::vector<uint8_t>& mask) const
 {
-    m_gpuDescriptionsDirty = true;
     const int n = m_physicsState ? m_physicsState->nNodes : 0;
-    m_neighborMask.assign(static_cast<size_t>(std::max(0, n)), 0);
-    if (hoverIndex < 0 || hoverIndex >= n) {
-        return;
+    mask.assign(static_cast<size_t>(std::max(0, n)), 0);
+    if (center < 0 || center >= n) {
+        return false;
     }
-    std::vector<int> frontier = {hoverIndex};
+    std::vector<int> frontier = {center};
     std::vector<uint8_t> visited(static_cast<size_t>(n), 0);
-    visited[static_cast<size_t>(hoverIndex)] = 1;
+    visited[static_cast<size_t>(center)] = 1;
     QSet<int> expandedHubs;
     for (int level = 0; level < m_neighborDepth && !frontier.empty(); ++level) {
         std::vector<int> next;
@@ -2039,13 +2025,22 @@ void ForceViewRhiWidget::updateNeighborMaskForHover(int hoverIndex)
                 expandedHubs, [&](int neighbor) {
                     if (neighbor < 0 || neighbor >= n || visited[static_cast<size_t>(neighbor)]) return;
                     visited[static_cast<size_t>(neighbor)] = 1;
-                    m_neighborMask[static_cast<size_t>(neighbor)] = 1;
+                    mask[static_cast<size_t>(neighbor)] = 1;
                     next.push_back(neighbor);
                 });
         }
         frontier = std::move(next);
     }
-    for (int center : expandedHubs) m_neighborMask[static_cast<size_t>(center)] = 1;
+    for (int expandedHub : expandedHubs) mask[static_cast<size_t>(expandedHub)] = 1;
+    return true;
+}
+
+void ForceViewRhiWidget::updateNeighborMaskForHover(int hoverIndex)
+{
+    m_gpuDescriptionsDirty = true;
+    if (!writeLogicalNeighborMask(hoverIndex, m_neighborMask)) {
+        return;
+    }
     m_lastHoverIndex = hoverIndex;
     m_lastNeighborMask = m_neighborMask;
 }
@@ -2053,33 +2048,10 @@ void ForceViewRhiWidget::updateNeighborMaskForHover(int hoverIndex)
 void ForceViewRhiWidget::updateNeighborMaskForSelection(int selectedIndex)
 {
     m_gpuDescriptionsDirty = true;
-    const int n = m_physicsState ? m_physicsState->nNodes : 0;
-    m_selectionMask.assign(static_cast<size_t>(std::max(0, n)), 0);
-    if (selectedIndex < 0 || selectedIndex >= n) {
+    if (!writeLogicalNeighborMask(selectedIndex, m_selectionMask)) {
         m_lastSelectionMask = m_selectionMask;
         return;
     }
-    std::vector<int> frontier = {selectedIndex};
-    std::vector<uint8_t> visited(static_cast<size_t>(n), 0);
-    visited[static_cast<size_t>(selectedIndex)] = 1;
-    QSet<int> expandedHubs;
-    for (int level = 0; level < m_neighborDepth && !frontier.empty(); ++level) {
-        std::vector<int> next;
-        for (int u : frontier) {
-            if (u < 0 || u >= static_cast<int>(m_neighbors.size())) continue;
-            darkeye::graph::visitLogicalNeighbors(u,
-                [this](int index) -> const auto& { return m_neighbors[static_cast<size_t>(index)]; },
-                [this](int index) { return m_rules.isHub(m_ids[index]); },
-                expandedHubs, [&](int neighbor) {
-                    if (neighbor < 0 || neighbor >= n || visited[static_cast<size_t>(neighbor)]) return;
-                    visited[static_cast<size_t>(neighbor)] = 1;
-                    m_selectionMask[static_cast<size_t>(neighbor)] = 1;
-                    next.push_back(neighbor);
-                });
-        }
-        frontier = std::move(next);
-    }
-    for (int center : expandedHubs) m_selectionMask[static_cast<size_t>(center)] = 1;
     m_lastSelectedIndex = selectedIndex;
     m_lastSelectionMask = m_selectionMask;
 }

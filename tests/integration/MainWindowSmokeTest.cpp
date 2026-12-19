@@ -3,6 +3,7 @@
 #include "services/capture/ActressSyncService.h"
 #include "services/capture/CrawlerPersistenceService.h"
 #include "../support/TestWindowFocus.h"
+#include "../support/TemporaryDatabases.h"
 
 #include "ui/components/ActressWorkTimeline.h"
 #include "ui/components/AsyncImageLabel.h"
@@ -76,6 +77,7 @@
 #include "crawler/CrawlerScheduler.h"
 #include "ui/pages/SummaryQueryWidget.h"
 #include "ui/pages/DataQualityWidget.h"
+#include "ui/components/WorkCompletenessIndicators.h"
 #include "ui/pages/PersonalRecordManagementWidget.h"
 
 #include <QApplication>
@@ -222,6 +224,8 @@ private slots:
     void makerManagementAddsAndSavesDraftRows();
     void makerManagementSearchMatchesPythonBehavior();
     void histogramShowsPercentileLines();
+    void histogramThresholdLinesFollowWeightedData();
+    void histogramThresholdLinesHandleDuplicatesAndNaN();
     void homeAdaptsRandomRowsToHeight();
     void workDetailNavigationResetsFiltersOnlyWhenExcluded_data();
     void workDetailNavigationResetsFiltersOnlyWhenExcluded();
@@ -281,6 +285,7 @@ private slots:
     void summarySearchKeyboardNavigation();
     void summarySearchModesAndSorting();
     void dataQualityScansActiveDatabase();
+    void dataQualityFieldMetadataDrivesHintsAndRoutes();
     void captureOpenedUrl(const QUrl &url) { m_openedUrl = url; }
 
 private:
@@ -703,6 +708,200 @@ void MainWindowSmokeTest::histogramShowsPercentileLines()
     QVERIFY(qAbs(canvas->property("histogramPercentileLow").toDouble() - 150.0) < 0.01);
     QVERIFY(qAbs(canvas->property("histogramPercentileHigh").toDouble() - 168.5) < 0.01);
     QVERIFY(canvas->property("histogramPercentileHigh").toDouble() < 170.0);
+    const auto drawnLines = canvas->property("histogramThresholdLines").toList();
+    QCOMPARE(drawnLines.size(), 2);
+    QVERIFY(qAbs(drawnLines.at(0).toMap().value(QStringLiteral("value")).toDouble() - 150.0) < 0.01);
+    QVERIFY(qAbs(drawnLines.at(1).toMap().value(QStringLiteral("value")).toDouble() - 168.5) < 0.01);
+    QCOMPARE(drawnLines.at(0).toMap().value(QStringLiteral("label")).toString(), QStringLiteral("5%"));
+    QCOMPARE(drawnLines.at(1).toMap().value(QStringLiteral("label")).toString(), QStringLiteral("95%"));
+}
+
+void MainWindowSmokeTest::histogramThresholdLinesFollowWeightedData()
+{
+    darkeye::test::TemporaryDatabases databases;
+    QString error;
+    QVERIFY2(databases.initialize(&error), qPrintable(error));
+    QSqlQuery sql(databases.publicConnection.database());
+    QVERIFY2(sql.exec(QStringLiteral(
+        "INSERT INTO actress(actress_id, height, birthday, debut_date) VALUES "
+        "(1, 160.5, '2000-01-01', '2020-01-01'), "
+        "(2, 170, '2000-01-01', '2020-01-01'), "
+        "(3, 150, '2000-01-01', '2020-01-01')")), qPrintable(sql.lastError().text()));
+    QVERIFY(sql.exec(QStringLiteral(
+        "INSERT INTO work(work_id, serial_number, release_date) VALUES "
+        "(1, 'H-1', '2020-01-01'), (2, 'H-2', '2021-01-01')")));
+    QVERIFY(sql.exec(QStringLiteral("INSERT INTO work_actress_relation(work_id, actress_id) VALUES (1,1),(2,2)")));
+    QSqlQuery privateSql(databases.privateConnection.database());
+    QVERIFY(privateSql.exec(QStringLiteral(
+        "INSERT INTO masturbation(work_id, serial_number, start_time, rating) VALUES "
+        "(1, 'H-1', '2025-01-01 10:00', 5), (1, 'H-1', '2025-01-02 10:00', 5), "
+        "(1, 'H-1', '2025-01-03 10:00', 5), (2, 'H-2', '2025-01-04 10:00', 5)")));
+
+    darkeye::ThemeService themes(*qobject_cast<QApplication *>(QCoreApplication::instance()));
+    darkeye::StatisticsChartPage page(databases.publicConnection.database(),
+                                      databases.privateConnection.database(), themes);
+    page.resize(1200, 700);
+    page.initialize();
+    const auto findSelector = [&page](const QString &name) -> QComboBox * {
+        for (auto *selector : page.findChildren<QComboBox *>())
+            if (selector->accessibleName() == name) return selector;
+        return nullptr;
+    };
+    auto *category = findSelector(QStringLiteral("分类"));
+    auto *metric = findSelector(QStringLiteral("统计项"));
+    auto *scope = findSelector(QStringLiteral("统计范围"));
+    QVERIFY(category && metric && scope);
+    category->setCurrentText(QStringLiteral("女优"));
+    const int heightMetric = metric->findText(QStringLiteral("身高分布"));
+    QVERIFY(heightMetric >= 0);
+    metric->setCurrentIndex(heightMetric);
+    scope->setCurrentText(QStringLiteral("撸过加权"));
+    page.show();
+    QTest::qWait(50);
+    QWidget *canvas = page.captureContent();
+    QVERIFY(canvas);
+
+    const auto approx = [](qreal lhs, qreal rhs) { return qAbs(lhs - rhs) < 0.01; };
+    const auto drawnLines = [canvas] {
+        QList<QPair<qreal, QString>> result;
+        for (const auto &entry : canvas->property("histogramThresholdLines").toList()) {
+            const auto line = entry.toMap();
+            result.append({line.value(QStringLiteral("value")).toDouble(),
+                           line.value(QStringLiteral("label")).toString()});
+        }
+        return result;
+    };
+
+    // Unequal weights with a fractional sample: 160.5 x3, 170 x1.
+    // P05 = 160.5; P95 = 160.5 + (3.8 - 3) / (4 - 3) * (170 - 160.5) = 168.1.
+    QCOMPARE(canvas->property("chartPoints").toLongLong(), 2);
+    QVERIFY(approx(canvas->property("histogramPercentileLow").toDouble(), 160.5));
+    QVERIFY(approx(canvas->property("histogramPercentileHigh").toDouble(), 168.1));
+    auto lines = drawnLines();
+    QCOMPARE(lines.size(), 2);
+    QVERIFY(approx(lines.at(0).first, 160.5));
+    QVERIFY(approx(lines.at(1).first, 168.1));
+    QCOMPARE(lines.at(0).second, QStringLiteral("5%"));
+    QCOMPARE(lines.at(1).second, QStringLiteral("95%"));
+    QVERIFY(approx(lines.at(0).first, canvas->property("histogramPercentileLow").toDouble()));
+    QVERIFY(approx(lines.at(1).first, canvas->property("histogramPercentileHigh").toDouble()));
+    // Repainting consumes the cached percentiles without changing them.
+    canvas->repaint();
+    QVERIFY(approx(canvas->property("histogramPercentileHigh").toDouble(), 168.1));
+    QVERIFY(approx(drawnLines().at(1).first, 168.1));
+
+    // Scope switch recomputes with equal weights: 160.5, 170 -> 160.5 / 169.05.
+    scope->setCurrentText(QStringLiteral("撸过"));
+    QCOMPARE(canvas->property("chartPoints").toLongLong(), 2);
+    QVERIFY(approx(canvas->property("histogramPercentileLow").toDouble(), 160.5));
+    QVERIFY(approx(canvas->property("histogramPercentileHigh").toDouble(), 169.05));
+    lines = drawnLines();
+    QCOMPARE(lines.size(), 2);
+    QVERIFY(approx(lines.at(1).first, 169.05));
+    QVERIFY(!approx(lines.at(1).first, 168.1));
+
+    // Public scope includes the unrecorded third actress: 150, 160.5, 170.
+    // P95 = 160.5 + (2.85 - 2) * (170 - 160.5) = 168.575.
+    scope->setCurrentText(QStringLiteral("公共数据库"));
+    QCOMPARE(canvas->property("chartPoints").toLongLong(), 3);
+    QVERIFY(approx(canvas->property("histogramPercentileLow").toDouble(), 150.0));
+    QVERIFY(approx(canvas->property("histogramPercentileHigh").toDouble(), 168.575));
+    lines = drawnLines();
+    QCOMPARE(lines.size(), 2);
+    QVERIFY(approx(lines.at(0).first, 150.0));
+    QVERIFY(approx(lines.at(1).first, 168.575));
+
+    // Switching to a non-histogram metric clears thresholds and lines.
+    const int cupMetric = metric->findText(QStringLiteral("罩杯分布"));
+    QVERIFY(cupMetric >= 0);
+    metric->setCurrentIndex(cupMetric);
+    QVERIFY(qIsNaN(canvas->property("histogramPercentileLow").toDouble()));
+    QVERIFY(qIsNaN(canvas->property("histogramPercentileHigh").toDouble()));
+    QVERIFY(drawnLines().isEmpty());
+
+    // Switching to another histogram metric computes a new pair; all three
+    // actresses share 19.5 years so P05 == P95 paints a single combined line.
+    const int debutAgeMetric = metric->findText(QStringLiteral("出道年龄分布"));
+    QVERIFY(debutAgeMetric >= 0);
+    metric->setCurrentIndex(debutAgeMetric);
+    QCOMPARE(canvas->property("chartPoints").toLongLong(), 3);
+    QVERIFY(approx(canvas->property("histogramPercentileLow").toDouble(), 19.5));
+    QVERIFY(approx(canvas->property("histogramPercentileHigh").toDouble(), 19.5));
+    lines = drawnLines();
+    QCOMPARE(lines.size(), 1);
+    QVERIFY(approx(lines.at(0).first, 19.5));
+    QCOMPARE(lines.at(0).second, QStringLiteral("5% / 95%"));
+}
+
+void MainWindowSmokeTest::histogramThresholdLinesHandleDuplicatesAndNaN()
+{
+    darkeye::test::TemporaryDatabases databases;
+    QString error;
+    QVERIFY2(databases.initialize(&error), qPrintable(error));
+    QSqlQuery sql(databases.publicConnection.database());
+    QVERIFY2(sql.exec(QStringLiteral(
+        "INSERT INTO actress(actress_id, height) VALUES (1, 160), (2, 160), (3, 170), (4, 'NaN')")),
+        qPrintable(sql.lastError().text()));
+    QSqlQuery privateSql(databases.privateConnection.database());
+    QVERIFY(privateSql.exec(QStringLiteral(
+        "INSERT INTO favorite_actress(actress_id, jp_name) VALUES (1, 'One')")));
+
+    darkeye::ThemeService themes(*qobject_cast<QApplication *>(QCoreApplication::instance()));
+    darkeye::StatisticsChartPage page(databases.publicConnection.database(),
+                                      databases.privateConnection.database(), themes);
+    page.resize(1200, 700);
+    page.initialize();
+    const auto findSelector = [&page](const QString &name) -> QComboBox * {
+        for (auto *selector : page.findChildren<QComboBox *>())
+            if (selector->accessibleName() == name) return selector;
+        return nullptr;
+    };
+    auto *category = findSelector(QStringLiteral("分类"));
+    auto *metric = findSelector(QStringLiteral("统计项"));
+    auto *scope = findSelector(QStringLiteral("统计范围"));
+    QVERIFY(category && metric && scope);
+    category->setCurrentText(QStringLiteral("女优"));
+    const int heightMetric = metric->findText(QStringLiteral("身高分布"));
+    QVERIFY(heightMetric >= 0);
+    metric->setCurrentIndex(heightMetric);
+    scope->setCurrentText(QStringLiteral("公共数据库"));
+    page.show();
+    QTest::qWait(50);
+    QWidget *canvas = page.captureContent();
+    QVERIFY(canvas);
+
+    const auto approx = [](qreal lhs, qreal rhs) { return qAbs(lhs - rhs) < 0.01; };
+    const auto drawnLines = [canvas] {
+        QList<QPair<qreal, QString>> result;
+        for (const auto &entry : canvas->property("histogramThresholdLines").toList()) {
+            const auto line = entry.toMap();
+            result.append({line.value(QStringLiteral("value")).toDouble(),
+                           line.value(QStringLiteral("label")).toString()});
+        }
+        return result;
+    };
+
+    // Duplicate samples (160, 160, 170) plus a NaN row that histogram() filters
+    // out: P05 = 160; P95 = 160 + (2.85 - 2) * (170 - 160) = 168.5.
+    QCOMPARE(canvas->property("chartPoints").toLongLong(), 3);
+    QVERIFY(approx(canvas->property("histogramPercentileLow").toDouble(), 160.0));
+    QVERIFY(approx(canvas->property("histogramPercentileHigh").toDouble(), 168.5));
+    auto lines = drawnLines();
+    QCOMPARE(lines.size(), 2);
+    QVERIFY(approx(lines.at(0).first, 160.0));
+    QVERIFY(approx(lines.at(1).first, 168.5));
+    QCOMPARE(lines.at(0).second, QStringLiteral("5%"));
+    QCOMPARE(lines.at(1).second, QStringLiteral("95%"));
+
+    // A single favorite sample collapses both percentiles into one line.
+    scope->setCurrentText(QStringLiteral("收藏库内"));
+    QCOMPARE(canvas->property("chartPoints").toLongLong(), 1);
+    QVERIFY(approx(canvas->property("histogramPercentileLow").toDouble(), 160.0));
+    QVERIFY(approx(canvas->property("histogramPercentileHigh").toDouble(), 160.0));
+    lines = drawnLines();
+    QCOMPARE(lines.size(), 1);
+    QVERIFY(approx(lines.at(0).first, 160.0));
+    QCOMPARE(lines.at(0).second, QStringLiteral("5% / 95%"));
 }
 
 void MainWindowSmokeTest::homeAdaptsRandomRowsToHeight()
@@ -1729,6 +1928,273 @@ void MainWindowSmokeTest::dataQualityScansActiveDatabase()
     QCOMPARE(fieldValue(QStringLiteral("jp_title")), QStringLiteral("50.0%"));
     QCOMPARE(fieldValue(QStringLiteral("cover")), QStringLiteral("0.0%"));
     QCOMPARE(coverBar->value(), 0);
+}
+
+void MainWindowSmokeTest::dataQualityFieldMetadataDrivesHintsAndRoutes()
+{
+    struct ExpectedField {
+        const char *key;
+        const char *label;
+        const char *detail;
+        const char *focus;
+        bool counted;
+    };
+    const std::array expected{
+        ExpectedField{"cover", "封面", "缺少本地封面", "cover", true},
+        ExpectedField{"actress", "女优", "未关联女优", "WorkActressSelector", true},
+        ExpectedField{"actor", "男优", "未关联男优", "WorkActorSelector", true},
+        ExpectedField{"director", "导演", "未填写导演", "WorkDirectorInput", true},
+        ExpectedField{"release_date", "发售日", "发行日期缺失或无效", "WorkReleaseDateInput", true},
+        ExpectedField{"runtime", "时长", "时长未填写或无效", "WorkRuntimeInput", true},
+        ExpectedField{"tag", "标签", "未关联标签", "WorkTagSelector", true},
+        ExpectedField{"cn_title", "中文标题", "未填写中文标题", "WorkChineseTitleInput", false},
+        ExpectedField{"jp_title", "日文标题", "未填写日文标题", "WorkJapaneseTitleInput", true},
+        ExpectedField{"cn_story", "中文简介", "未填写中文简介", "WorkChineseStoryInput", false},
+        ExpectedField{"jp_story", "日文简介", "未填写日文简介", "WorkJapaneseStoryInput", true},
+        ExpectedField{"maker", "片商", "未关联片商", "WorkMakerInput", true},
+        ExpectedField{"label", "厂牌", "未关联厂牌", "WorkLabelInput", true},
+        ExpectedField{"series", "系列", "未关联系列", "WorkSeriesInput", true},
+        ExpectedField{"fanart", "剧照", "缺少剧照", "fanart", true},
+    };
+    const auto &metadata = darkeye::workCompletenessFields();
+    QCOMPARE(metadata.size(), qsizetype(expected.size()));
+    int countedFields = 0;
+    for (qsizetype index = 0; index < metadata.size(); ++index) {
+        const auto &field = metadata.at(index);
+        QCOMPARE(field.key, QString::fromUtf8(expected[index].key));
+        QCOMPARE(field.label, QString::fromUtf8(expected[index].label));
+        QCOMPARE(field.missingDetail, QString::fromUtf8(expected[index].detail));
+        QCOMPARE(field.editFocus, QString::fromUtf8(expected[index].focus));
+        QCOMPARE(field.countedInSummary, expected[index].counted);
+        if (field.countedInSummary)
+            ++countedFields;
+        QCOMPARE(darkeye::workCompletenessKeys().at(index), field.key);
+        QCOMPARE(darkeye::workCompletenessLabels().at(index), field.label);
+    }
+    QCOMPARE(countedFields, 13);
+    QCOMPARE(darkeye::workCompletenessKeys().size(), 15);
+    QCOMPARE(darkeye::workCompletenessLabels().size(), 15);
+
+    QTemporaryDir directory;
+    const darkeye::settings::Paths paths(directory.path(), directory.filePath(QStringLiteral("data")));
+    QVERIFY(paths.ensureRuntimeDirectories());
+    darkeye::SqliteConnection connection;
+    QString error;
+    QVERIFY(connection.open(paths.publicDatabase(), false, &error));
+    QVERIFY(darkeye::SchemaManager::initializeEmptyDatabase(connection, darkeye::DatabaseKind::Public, &error));
+    QSqlQuery sql(connection.database());
+    QVERIFY(sql.exec(QStringLiteral("INSERT INTO maker(jp_name) VALUES ('MetaMaker')")));
+    const auto makerId = sql.lastInsertId().toLongLong();
+    QVERIFY(sql.exec(QStringLiteral("INSERT INTO label(jp_name) VALUES ('MetaLabel')")));
+    const auto labelId = sql.lastInsertId().toLongLong();
+    QVERIFY(sql.exec(QStringLiteral("INSERT INTO series(jp_name) VALUES ('MetaSeries')")));
+    const auto seriesId = sql.lastInsertId().toLongLong();
+    QVERIFY(sql.exec(QStringLiteral("INSERT INTO tag(tag_name) VALUES ('MetaTag')")));
+    const auto tagId = sql.lastInsertId().toLongLong();
+    QVERIFY(sql.exec(QStringLiteral("INSERT INTO actress(actress_id) VALUES (1)")));
+    QVERIFY(sql.exec(QStringLiteral("INSERT INTO actor(actor_id) VALUES (1)")));
+    QVERIFY2(sql.exec(QStringLiteral(
+                 "INSERT INTO work(work_id, serial_number, cn_title, jp_title, cn_story, jp_story, "
+                 "director, release_date, runtime, image_url, image2_url, maker_id, label_id, series_id, is_deleted) "
+                 "VALUES (1, 'META-001', '中文标题', 'Title', '中文简介', 'Story', "
+                 "'Director', '2024-02-29', 120, 'cover.jpg', 'alt.jpg', %1, %2, %3, 0)")
+                 .arg(makerId).arg(labelId).arg(seriesId)),
+             qPrintable(sql.lastError().text()));
+    QVERIFY(sql.exec(QStringLiteral("INSERT INTO work_actress_relation(work_id, actress_id) VALUES (1,1)")));
+    QVERIFY(sql.exec(QStringLiteral("INSERT INTO work_actor_relation(work_id, actor_id) VALUES (1,1)")));
+    QVERIFY(sql.exec(QStringLiteral("INSERT INTO work_tag_relation(work_id, tag_id) VALUES (1,%1)").arg(tagId)));
+    QVERIFY(sql.exec(QStringLiteral("INSERT INTO work_fanart(work_id, position, local_file) VALUES (1,0,'first.jpg')")));
+    const QDir coverDirectory(paths.workCoverDirectory());
+    const auto writeCover = [&coverDirectory](const QString &name) {
+        QFile file(coverDirectory.filePath(name));
+        return file.open(QIODevice::WriteOnly);
+    };
+    QVERIFY(writeCover(QStringLiteral("cover.jpg")));
+    QVERIFY(writeCover(QStringLiteral("alt.jpg")));
+
+    darkeye::DataQualityWidget widget(connection.database(), paths.workCoverDirectory(), paths.fanartDirectory());
+    widget.resize(850, 600);
+    widget.show();
+    auto *issues = widget.findChild<QListWidget *>(QStringLiteral("DataQualityIssues"));
+    auto *details = widget.findChild<QTableWidget *>(QStringLiteral("DataQualityDetails"));
+    QVERIFY(issues && details);
+    const auto metric = [&widget](const QString &name) {
+        for (auto *value : widget.findChildren<QLabel *>())
+            if (value->accessibleName() == name)
+                return value->text();
+        return QString();
+    };
+    const auto fieldCell = [&widget](const QString &key) {
+        return widget.findChild<QWidget *>(QStringLiteral("DataQualityField_%1").arg(key));
+    };
+    const auto fieldValue = [&fieldCell](const QString &key) {
+        auto *cell = fieldCell(key);
+        auto *value = cell ? cell->findChild<QLabel *>(QStringLiteral("DataQualityFieldValue")) : nullptr;
+        return value ? value->text() : QString();
+    };
+    QCOMPARE(metric(QStringLiteral("作品信息完整度")), QStringLiteral("100.0%"));
+    QCOMPARE(metric(QStringLiteral("封面完整度")), QStringLiteral("100.0%"));
+    for (const auto &field : metadata) {
+        QVERIFY(fieldCell(field.key));
+        QCOMPARE(fieldCell(field.key)->property("filledCount").toLongLong(), 1);
+        QCOMPARE(fieldCell(field.key)->property("totalCount").toLongLong(), 1);
+        QCOMPARE(fieldValue(field.key), QStringLiteral("100.0%"));
+    }
+
+    const auto setPresent = [&](const QString &key, bool present) {
+        if (key == QStringLiteral("cover")) {
+            const QString cover = coverDirectory.filePath(QStringLiteral("cover.jpg"));
+            const QString alternate = coverDirectory.filePath(QStringLiteral("alt.jpg"));
+            if (present)
+                return writeCover(QStringLiteral("cover.jpg")) && writeCover(QStringLiteral("alt.jpg"));
+            return (!QFile::exists(cover) || QFile::remove(cover))
+                && (!QFile::exists(alternate) || QFile::remove(alternate));
+        }
+        QSqlQuery update(connection.database());
+        const auto exec = [&update](const QString &statement) { return update.exec(statement); };
+        if (key == QStringLiteral("actress"))
+            return exec(present ? QStringLiteral("INSERT INTO work_actress_relation(work_id, actress_id) VALUES (1,1)")
+                                : QStringLiteral("DELETE FROM work_actress_relation WHERE work_id=1"));
+        if (key == QStringLiteral("actor"))
+            return exec(present ? QStringLiteral("INSERT INTO work_actor_relation(work_id, actor_id) VALUES (1,1)")
+                                : QStringLiteral("DELETE FROM work_actor_relation WHERE work_id=1"));
+        if (key == QStringLiteral("director"))
+            return exec(present ? QStringLiteral("UPDATE work SET director='Director' WHERE work_id=1")
+                                : QStringLiteral("UPDATE work SET director=NULL WHERE work_id=1"));
+        if (key == QStringLiteral("release_date"))
+            return exec(present ? QStringLiteral("UPDATE work SET release_date='2024-02-29' WHERE work_id=1")
+                                : QStringLiteral("UPDATE work SET release_date=NULL WHERE work_id=1"));
+        if (key == QStringLiteral("runtime"))
+            return exec(present ? QStringLiteral("UPDATE work SET runtime=120 WHERE work_id=1")
+                                : QStringLiteral("UPDATE work SET runtime=0 WHERE work_id=1"));
+        if (key == QStringLiteral("tag"))
+            return exec(present ? QStringLiteral("INSERT INTO work_tag_relation(work_id, tag_id) VALUES (1,%1)").arg(tagId)
+                                : QStringLiteral("DELETE FROM work_tag_relation WHERE work_id=1"));
+        if (key == QStringLiteral("cn_title"))
+            return exec(present ? QStringLiteral("UPDATE work SET cn_title='中文标题' WHERE work_id=1")
+                                : QStringLiteral("UPDATE work SET cn_title=NULL WHERE work_id=1"));
+        if (key == QStringLiteral("jp_title"))
+            return exec(present ? QStringLiteral("UPDATE work SET jp_title='Title' WHERE work_id=1")
+                                : QStringLiteral("UPDATE work SET jp_title=NULL WHERE work_id=1"));
+        if (key == QStringLiteral("cn_story"))
+            return exec(present ? QStringLiteral("UPDATE work SET cn_story='中文简介' WHERE work_id=1")
+                                : QStringLiteral("UPDATE work SET cn_story=NULL WHERE work_id=1"));
+        if (key == QStringLiteral("jp_story"))
+            return exec(present ? QStringLiteral("UPDATE work SET jp_story='Story' WHERE work_id=1")
+                                : QStringLiteral("UPDATE work SET jp_story=NULL WHERE work_id=1"));
+        if (key == QStringLiteral("maker"))
+            return exec(present ? QStringLiteral("UPDATE work SET maker_id=%1 WHERE work_id=1").arg(makerId)
+                                : QStringLiteral("UPDATE work SET maker_id=NULL WHERE work_id=1"));
+        if (key == QStringLiteral("label"))
+            return exec(present ? QStringLiteral("UPDATE work SET label_id=%1 WHERE work_id=1").arg(labelId)
+                                : QStringLiteral("UPDATE work SET label_id=NULL WHERE work_id=1"));
+        if (key == QStringLiteral("series"))
+            return exec(present ? QStringLiteral("UPDATE work SET series_id=%1 WHERE work_id=1").arg(seriesId)
+                                : QStringLiteral("UPDATE work SET series_id=NULL WHERE work_id=1"));
+        if (key == QStringLiteral("fanart"))
+            return exec(present ? QStringLiteral("INSERT INTO work_fanart(work_id, position, local_file) VALUES (1,0,'first.jpg')")
+                                : QStringLiteral("DELETE FROM work_fanart WHERE work_id=1"));
+        return false;
+    };
+
+    QSignalSpy workRequested(&widget, &darkeye::DataQualityWidget::workRequested);
+    int summaryIndex = -1;
+    for (qsizetype fieldIndex = 0; fieldIndex < metadata.size(); ++fieldIndex) {
+        const auto &field = metadata.at(fieldIndex);
+        if (field.countedInSummary)
+            ++summaryIndex;
+        QVERIFY2(setPresent(field.key, false), qPrintable(field.key));
+        widget.invalidate();
+
+        QCOMPARE(fieldCell(field.key)->property("filledCount").toLongLong(), 0);
+        QCOMPARE(fieldCell(field.key)->property("totalCount").toLongLong(), 1);
+        QCOMPARE(fieldValue(field.key), QStringLiteral("0.0%"));
+        for (qsizetype other = 0; other < metadata.size(); ++other) {
+            if (other == fieldIndex)
+                continue;
+            QCOMPARE(fieldCell(metadata.at(other).key)->property("filledCount").toLongLong(), 1);
+            QCOMPARE(fieldValue(metadata.at(other).key), QStringLiteral("100.0%"));
+        }
+        QCOMPARE(metric(QStringLiteral("作品信息完整度")),
+                 field.countedInSummary ? QStringLiteral("0.0%") : QStringLiteral("100.0%"));
+
+        const auto incomplete = issues->findItems(QStringLiteral("未完整信息"), Qt::MatchStartsWith);
+        QCOMPARE(incomplete.size(), 1);
+        QVERIFY(incomplete.first()->text().endsWith(
+            QLocale().toString(field.countedInSummary ? 1 : 0)));
+        issues->setCurrentItem(incomplete.first());
+        if (field.countedInSummary) {
+            QString bits(13, u'1');
+            bits[summaryIndex] = u'0';
+            QCOMPARE(details->rowCount(), 1);
+            QCOMPARE(details->item(0, 0)->text(), QStringLiteral("META-001"));
+            QCOMPARE(details->item(0, 1)->text(), bits);
+        } else {
+            QCOMPARE(details->rowCount(), 0);
+        }
+
+        // The field card reports the single missing hint and routes the edit
+        // request to the matching focus control.
+        auto *card = qobject_cast<QPushButton *>(fieldCell(field.key));
+        QVERIFY(card);
+        card->click();
+        QVERIFY(card->isChecked());
+        QCOMPARE(details->horizontalHeaderItem(1)->text(), QStringLiteral("缺失情况"));
+        QCOMPARE(details->rowCount(), 1);
+        QCOMPARE(details->item(0, 0)->text(), QStringLiteral("META-001"));
+        QCOMPARE(details->item(0, 1)->text(), field.missingDetail);
+        workRequested.clear();
+        details->cellActivated(0, 1);
+        QCOMPARE(workRequested.size(), 1);
+        QCOMPARE(workRequested.last().at(0).toLongLong(), 1);
+        QCOMPARE(workRequested.last().at(1).toString(), field.editFocus);
+
+        QVERIFY2(setPresent(field.key, true), qPrintable(field.key));
+        widget.invalidate();
+        QCOMPARE(fieldCell(field.key)->property("filledCount").toLongLong(), 1);
+        QCOMPARE(fieldValue(field.key), QStringLiteral("100.0%"));
+        QCOMPARE(metric(QStringLiteral("作品信息完整度")), QStringLiteral("100.0%"));
+    }
+
+    // Cover fallback keeps the existing local-file rules: alternate file wins
+    // when the primary is missing, a directory never counts as a cover, and
+    // the primary file still counts when the alternate is missing.
+    const QString primaryCover = coverDirectory.filePath(QStringLiteral("cover.jpg"));
+    const QString alternateCover = coverDirectory.filePath(QStringLiteral("alt.jpg"));
+    QVERIFY(QFile::remove(primaryCover));
+    widget.invalidate();
+    QCOMPARE(metric(QStringLiteral("作品信息完整度")), QStringLiteral("100.0%"));
+    QCOMPARE(fieldValue(QStringLiteral("cover")), QStringLiteral("100.0%"));
+    QVERIFY(QFile::remove(alternateCover));
+    widget.invalidate();
+    QCOMPARE(metric(QStringLiteral("作品信息完整度")), QStringLiteral("0.0%"));
+    QCOMPARE(metric(QStringLiteral("封面完整度")), QStringLiteral("0.0%"));
+    QCOMPARE(fieldValue(QStringLiteral("cover")), QStringLiteral("0.0%"));
+    auto *coverCard = qobject_cast<QPushButton *>(fieldCell(QStringLiteral("cover")));
+    QVERIFY(coverCard);
+    coverCard->click();
+    QCOMPARE(details->rowCount(), 1);
+    QCOMPARE(details->item(0, 1)->text(), QStringLiteral("缺少本地封面"));
+    workRequested.clear();
+    details->cellActivated(0, 1);
+    QCOMPARE(workRequested.size(), 1);
+    QCOMPARE(workRequested.last().at(1).toString(), QStringLiteral("cover"));
+
+    QVERIFY(writeCover(QStringLiteral("cover.jpg")));
+    widget.invalidate();
+    QCOMPARE(metric(QStringLiteral("作品信息完整度")), QStringLiteral("100.0%"));
+    QCOMPARE(fieldValue(QStringLiteral("cover")), QStringLiteral("100.0%"));
+
+    QVERIFY(QFile::remove(primaryCover));
+    QVERIFY(coverDirectory.mkdir(QStringLiteral("alt.jpg")));
+    widget.invalidate();
+    QCOMPARE(metric(QStringLiteral("作品信息完整度")), QStringLiteral("0.0%"));
+    QCOMPARE(fieldValue(QStringLiteral("cover")), QStringLiteral("0.0%"));
+    QVERIFY(coverDirectory.rmdir(QStringLiteral("alt.jpg")));
+    QVERIFY(writeCover(QStringLiteral("alt.jpg")));
+    widget.invalidate();
+    QCOMPARE(metric(QStringLiteral("作品信息完整度")), QStringLiteral("100.0%"));
+    QCOMPARE(fieldValue(QStringLiteral("cover")), QStringLiteral("100.0%"));
 }
 
 void MainWindowSmokeTest::settingsDialogClosesWithoutTitleBar()

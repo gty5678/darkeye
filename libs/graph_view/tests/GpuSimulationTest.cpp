@@ -713,6 +713,226 @@ private slots:
         QCOMPARE(view.m_neighborMask, (std::vector<uint8_t>{1, 1, 1, 0, 0}));
     }
 
+    void hoverAndSelectionShareLogicalNeighborMasks()
+    {
+        ForceViewRhiWidget view;
+        view.setRelationStyle({"reference", "series", "series:", 4}, "cast");
+        view.pauseSimulation();
+        view.setGraph(5, {0, 2, 1, 2, 1, 3, 0, 4}, {-60, 0, 60, 0, 0, 0, 60, 60, -60, 60},
+                      {"w1", "w2", "series:2", "a1", "a2"}, {}, {7, 7, 7, 7, 7}, {},
+                      {"series", "series", "cast", "cast"});
+        struct Expectation {
+            int depth;
+            int center;
+            std::vector<uint8_t> mask;
+        };
+        const std::vector<Expectation> expectations{
+            {1, 0, {0, 1, 1, 0, 1}},
+            {2, 0, {0, 1, 1, 1, 1}},
+            {1, 3, {0, 1, 0, 0, 0}},
+            {2, 3, {1, 1, 1, 0, 0}},
+        };
+        for (const auto &expectation : expectations) {
+            view.setNeighborDepth(expectation.depth);
+            view.updateNeighborMaskForHover(expectation.center);
+            QCOMPARE(view.m_neighborMask, expectation.mask);
+            QCOMPARE(view.m_lastHoverIndex, expectation.center);
+            QCOMPARE(view.m_lastNeighborMask, expectation.mask);
+            view.updateNeighborMaskForSelection(expectation.center);
+            QCOMPARE(view.m_selectionMask, expectation.mask);
+            QCOMPARE(view.m_lastSelectedIndex, expectation.center);
+            QCOMPARE(view.m_lastSelectionMask, expectation.mask);
+            QCOMPARE(view.m_selectionMask, view.m_neighborMask);
+            QCOMPARE(view.m_lastSelectionMask, view.m_lastNeighborMask);
+        }
+    }
+
+    void logicalNeighborMasksHandleInvalidAndSpecialGraphs()
+    {
+        // A cycle terminates, and an isolated node clears both current masks
+        // without retaining a previous node's neighbors.
+        ForceViewRhiWidget cyclic;
+        cyclic.pauseSimulation();
+        cyclic.setGraph(4, {0, 1, 1, 2, 2, 0}, {-60, 0, 0, 0, 60, 0, 0, 80},
+                        {"a", "b", "c", "d"}, {}, {7, 7, 7, 7});
+        cyclic.setNeighborDepth(2);
+        cyclic.updateNeighborMaskForHover(0);
+        QCOMPARE(cyclic.m_neighborMask, (std::vector<uint8_t>{0, 1, 1, 0}));
+        cyclic.updateNeighborMaskForSelection(0);
+        QCOMPARE(cyclic.m_selectionMask, cyclic.m_neighborMask);
+        QCOMPARE(cyclic.m_lastSelectionMask, cyclic.m_lastNeighborMask);
+        cyclic.updateNeighborMaskForHover(3);
+        QCOMPARE(cyclic.m_neighborMask, (std::vector<uint8_t>{0, 0, 0, 0}));
+        QCOMPARE(cyclic.m_lastHoverIndex, 3);
+        QCOMPARE(cyclic.m_lastNeighborMask, (std::vector<uint8_t>{0, 0, 0, 0}));
+        cyclic.updateNeighborMaskForSelection(3);
+        QCOMPARE(cyclic.m_selectionMask, (std::vector<uint8_t>{0, 0, 0, 0}));
+        QCOMPARE(cyclic.m_lastSelectedIndex, 3);
+        QCOMPARE(cyclic.m_lastSelectionMask, (std::vector<uint8_t>{0, 0, 0, 0}));
+
+        // Parallel edges keep the logical neighbor set deduplicated.
+        ForceViewRhiWidget parallel;
+        parallel.pauseSimulation();
+        parallel.setGraph(3, {0, 1, 0, 1, 1, 2}, {-60, 0, 0, 0, 60, 0},
+                          {"a", "b", "c"}, {}, {7, 7, 7});
+        parallel.setNeighborDepth(2);
+        parallel.updateNeighborMaskForHover(0);
+        QCOMPARE(parallel.m_neighborMask, (std::vector<uint8_t>{0, 1, 1}));
+        parallel.updateNeighborMaskForSelection(0);
+        QCOMPARE(parallel.m_selectionMask, parallel.m_neighborMask);
+        QCOMPARE(parallel.m_lastSelectionMask, parallel.m_lastNeighborMask);
+    }
+
+    void hoverAndSelectionInvalidIndexLifecyclesStaySeparate()
+    {
+        ForceViewRhiWidget view;
+        view.pauseSimulation();
+        view.setGraph(4, {0, 1, 1, 2, 0, 3}, {-60, 0, 0, 0, 60, 0, 0, 60},
+                      {"a", "b", "c", "d"}, {}, {7, 7, 7, 7});
+        view.setNeighborDepth(1);
+
+        view.updateNeighborMaskForHover(0);
+        const std::vector<uint8_t> hoverMask = view.m_neighborMask;
+        QCOMPARE(hoverMask, (std::vector<uint8_t>{0, 1, 0, 1}));
+        QCOMPARE(view.m_lastHoverIndex, 0);
+        QCOMPARE(view.m_lastNeighborMask, hoverMask);
+
+        view.updateNeighborMaskForSelection(2);
+        const std::vector<uint8_t> selectionMask = view.m_selectionMask;
+        QCOMPARE(selectionMask, (std::vector<uint8_t>{0, 1, 0, 0}));
+        QCOMPARE(view.m_lastSelectedIndex, 2);
+        QCOMPARE(view.m_lastSelectionMask, selectionMask);
+        // Selection updates leave hover masks untouched.
+        QCOMPARE(view.m_neighborMask, hoverMask);
+        QCOMPARE(view.m_lastNeighborMask, hoverMask);
+
+        // Invalid hover clears the current mask but keeps the outgoing cache.
+        view.m_gpuDescriptionsDirty = false;
+        view.updateNeighborMaskForHover(-1);
+        QVERIFY(view.m_gpuDescriptionsDirty);
+        QCOMPARE(view.m_neighborMask, (std::vector<uint8_t>{0, 0, 0, 0}));
+        QCOMPARE(view.m_lastHoverIndex, 0);
+        QCOMPARE(view.m_lastNeighborMask, hoverMask);
+        QCOMPARE(view.m_selectionMask, selectionMask);
+        QCOMPARE(view.m_lastSelectionMask, selectionMask);
+
+        // Invalid selection clears the current and previous selection masks.
+        view.m_gpuDescriptionsDirty = false;
+        view.updateNeighborMaskForSelection(-1);
+        QVERIFY(view.m_gpuDescriptionsDirty);
+        QCOMPARE(view.m_selectionMask, (std::vector<uint8_t>{0, 0, 0, 0}));
+        QCOMPARE(view.m_lastSelectionMask, (std::vector<uint8_t>{0, 0, 0, 0}));
+        QCOMPARE(view.m_lastSelectedIndex, 2);
+        QCOMPARE(view.m_neighborMask, (std::vector<uint8_t>{0, 0, 0, 0}));
+        QCOMPARE(view.m_lastNeighborMask, hoverMask);
+
+        // Out-of-range indices behave like -1 for both lifecycles.
+        view.updateNeighborMaskForHover(0);
+        view.updateNeighborMaskForSelection(2);
+        view.updateNeighborMaskForHover(4);
+        QCOMPARE(view.m_neighborMask, (std::vector<uint8_t>{0, 0, 0, 0}));
+        QCOMPARE(view.m_lastHoverIndex, 0);
+        QCOMPARE(view.m_lastNeighborMask, hoverMask);
+        view.updateNeighborMaskForSelection(4);
+        QCOMPARE(view.m_selectionMask, (std::vector<uint8_t>{0, 0, 0, 0}));
+        QCOMPARE(view.m_lastSelectionMask, (std::vector<uint8_t>{0, 0, 0, 0}));
+        QCOMPARE(view.m_lastSelectedIndex, 2);
+    }
+
+    void feedbackStateResetsAcrossGraphMutations()
+    {
+        ForceViewRhiWidget view;
+        view.setSimulationBackendMode("cpu");
+        view.pauseSimulation();
+        view.setGraph(3, {0, 1, 1, 2}, {-60, 0, 0, 0, 60, 0}, {"a", "b", "c"}, {}, {7, 7, 7});
+        view.setNeighborDepth(1);
+
+        const auto seedFadeOut = [&view](int hovered, int selected) {
+            view.updateNeighborMaskForHover(hovered);
+            view.updateNeighborMaskForSelection(selected);
+            view.m_hoverIndex = -1;
+            view.m_lastHoverIndex = hovered;
+            view.m_outgoingHoverIndex = hovered;
+            view.m_hoverGlobal = 0.5f;
+            view.m_selectedIndex = -1;
+            view.m_lastSelectedIndex = selected;
+            view.m_outgoingSelectionIndex = selected;
+            view.m_selectionGlobal = 0.6f;
+            view.m_adjacencyGlobal = 0.4f;
+            view.m_dimGlobal = 0.3f;
+            view.m_feedbackAnimating = true;
+            view.m_neighborMask.assign(view.m_neighborMask.size(), 0);
+            view.m_lastDimEdges = {0, 1};
+            view.m_lastHighlightEdges = {2};
+        };
+        const auto feedbackIsCleared = [&view](int nodes, QString *reason) {
+            const std::vector<uint8_t> zeros(static_cast<size_t>(nodes), 0);
+            const auto fail = [reason](const char *message) {
+                if (reason) *reason = QString::fromLatin1(message);
+                return false;
+            };
+            if (view.m_hoverIndex != -1) return fail("m_hoverIndex");
+            if (view.m_lastHoverIndex != -1) return fail("m_lastHoverIndex");
+            if (view.m_outgoingHoverIndex != -1) return fail("m_outgoingHoverIndex");
+            if (view.m_selectedIndex != -1) return fail("m_selectedIndex");
+            if (view.m_lastSelectedIndex != -1) return fail("m_lastSelectedIndex");
+            if (view.m_outgoingSelectionIndex != -1) return fail("m_outgoingSelectionIndex");
+            if (view.m_hoverGlobal != 0.0f) return fail("m_hoverGlobal");
+            if (view.m_selectionGlobal != 0.0f) return fail("m_selectionGlobal");
+            if (view.m_adjacencyGlobal != 0.0f) return fail("m_adjacencyGlobal");
+            if (view.m_dimGlobal != 0.0f) return fail("m_dimGlobal");
+            if (view.m_feedbackAnimating) return fail("m_feedbackAnimating");
+            if (view.m_neighborMask != zeros) return fail("m_neighborMask");
+            if (view.m_lastNeighborMask != zeros) return fail("m_lastNeighborMask");
+            if (view.m_selectionMask != zeros) return fail("m_selectionMask");
+            if (view.m_lastSelectionMask != zeros) return fail("m_lastSelectionMask");
+            if (!view.m_lastDimEdges.empty()) return fail("m_lastDimEdges");
+            if (!view.m_lastHighlightEdges.empty()) return fail("m_lastHighlightEdges");
+            return true;
+        };
+
+        // Deleting the currently hovered/selected node while both feedbacks are
+        // fading out clears every stale index, mask and edge list.
+        seedFadeOut(0, 1);
+        view.m_physicsState->dragging[1] |= PhysicsState::PointerDrag;
+        view.remove_node_runtime("a");
+        view.pauseSimulation();
+        QString reason;
+        QCOMPARE(view.m_physicsState->nNodes, 2);
+        QCOMPARE(view.m_ids, (QStringList{"b", "c"}));
+        QCOMPARE(view.m_neighbors.size(), size_t(2));
+        QVERIFY(view.m_simulation != nullptr);
+        for (const auto flags : view.m_physicsState->dragging)
+            QCOMPARE(flags & PhysicsState::PointerDrag, 0);
+        QVERIFY2(feedbackIsCleared(2, &reason), qPrintable(reason));
+
+        // Replacing a non-empty graph resets masks to the new node count.
+        seedFadeOut(0, 1);
+        view.setGraph(4, {0, 1, 1, 2, 2, 3}, {-60, 0, 0, 0, 60, 0, 120, 0},
+                      {"p", "q", "r", "s"}, {}, {7, 7, 7, 7});
+        view.pauseSimulation();
+        QCOMPARE(view.m_physicsState->nNodes, 4);
+        QCOMPARE(view.m_neighbors.size(), size_t(4));
+        QVERIFY2(feedbackIsCleared(4, &reason), qPrintable(reason));
+
+        // Switching to an empty graph clears masks to size 0; loading a new
+        // non-empty graph sizes them to the new node count.
+        seedFadeOut(0, 2);
+        view.setGraph(0, {}, {}, {}, {}, {});
+        QVERIFY(!view.m_physicsState);
+        QVERIFY(!view.m_simulation);
+        QVERIFY2(feedbackIsCleared(0, &reason), qPrintable(reason));
+        QVERIFY(view.m_neighborMask.empty());
+        QVERIFY(view.m_lastNeighborMask.empty());
+        QVERIFY(view.m_selectionMask.empty());
+        QVERIFY(view.m_lastSelectionMask.empty());
+
+        view.setGraph(3, {0, 1, 1, 2}, {-60, 0, 0, 0, 60, 0}, {"x", "y", "z"}, {}, {7, 7, 7});
+        view.pauseSimulation();
+        QCOMPARE(view.m_physicsState->nNodes, 3);
+        QVERIFY2(feedbackIsCleared(3, &reason), qPrintable(reason));
+    }
+
     void typedRelationsSurviveRuntimeEdits()
     {
         ForceViewRhiWidget view;

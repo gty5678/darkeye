@@ -88,6 +88,32 @@ QSet<qint64> favoriteActresses(QSqlDatabase database, QString *errorMessage)
     return result;
 }
 
+// Maps per-work weights onto actresses through work_actress_relation.
+// std::nullopt means the relation query failed; an empty map means no relation matched.
+std::optional<QHash<qint64, qreal>> actressWeightsFromWorks(
+    QSqlDatabase database, const QHash<qint64, qreal> &workWeights, QString *errorMessage)
+{
+    QHash<qint64, qreal> result;
+    QSqlQuery relation(database);
+    if (!relation.exec(QStringLiteral("SELECT work_id, actress_id FROM work_actress_relation")))
+    {
+        if (errorMessage) *errorMessage = relation.lastError().text();
+        return std::nullopt;
+    }
+    while (relation.next())
+    {
+        const auto weight = workWeights.constFind(relation.value(0).toLongLong());
+        if (weight != workWeights.cend())
+            result[relation.value(1).toLongLong()] += *weight;
+    }
+    if (relation.lastError().isValid())
+    {
+        if (errorMessage) *errorMessage = relation.lastError().text();
+        return std::nullopt;
+    }
+    return result;
+}
+
 } // namespace
 
 namespace darkeye
@@ -333,19 +359,15 @@ QVector<WeightedChartValue> StatisticsRepository::workActressAges(
 QVector<WeightedChartValue> StatisticsRepository::actressHeights(int scope,
                                                                    QString *errorMessage) const
 {
-    QHash<qint64, qreal> weights;
     QSet<qint64> favorite;
-    if (scope == 0) favorite = favoriteActresses(m_privateDatabase, errorMessage);
-    if (scope >= 1) weights = workWeights(m_privateDatabase, scope, errorMessage);
     QHash<qint64, qreal> actressWeights;
+    if (scope == 0) favorite = favoriteActresses(m_privateDatabase, errorMessage);
     if (scope >= 1)
     {
-        QSqlQuery relations(m_publicDatabase);
-        if (!relations.exec(QStringLiteral("SELECT work_id, actress_id FROM work_actress_relation")))
-        { if (errorMessage) *errorMessage = relations.lastError().text(); return {}; }
-        while (relations.next())
-            if (weights.contains(relations.value(0).toLongLong()))
-                actressWeights[relations.value(1).toLongLong()] += weights.value(relations.value(0).toLongLong());
+        const auto work = workWeights(m_privateDatabase, scope, errorMessage);
+        const auto mapped = actressWeightsFromWorks(m_publicDatabase, work, errorMessage);
+        if (!mapped) return {};
+        actressWeights = *mapped;
     }
     QVector<WeightedChartValue> result;
     QSqlQuery query(m_publicDatabase);
@@ -420,9 +442,9 @@ QVector<ChartValue> StatisticsRepository::actressDebutYears(int scope, QString *
     if (scope == 0) included = favoriteActresses(m_privateDatabase, errorMessage);
     if (scope >= 1) {
         const auto work = workWeights(m_privateDatabase, scope, errorMessage);
-        QSqlQuery relation(m_publicDatabase);
-        if (!relation.exec(QStringLiteral("SELECT work_id, actress_id FROM work_actress_relation"))) { if(errorMessage) *errorMessage=relation.lastError().text(); return {}; }
-        while (relation.next()) if (work.contains(relation.value(0).toLongLong())) weights[relation.value(1).toLongLong()] += work.value(relation.value(0).toLongLong());
+        const auto mapped = actressWeightsFromWorks(m_publicDatabase, work, errorMessage);
+        if (!mapped) return {};
+        weights = *mapped;
     }
     QMap<QString,qreal> counts; QSqlQuery query(m_publicDatabase);
     if (!query.exec(QStringLiteral("SELECT actress_id, SUBSTR(debut_date,1,4) FROM actress WHERE debut_date IS NOT NULL AND debut_date != ''"))) { if(errorMessage)*errorMessage=query.lastError().text(); return {}; }
@@ -440,7 +462,7 @@ QVector<ChartValue> StatisticsRepository::cupDistribution(int scope, QString *er
 {
     QMap<QString,qreal> counts;
     QSet<qint64> favorite; QHash<qint64,qreal> weights; if(scope==0) favorite=favoriteActresses(m_privateDatabase,errorMessage);
-    if(scope>=1) { const auto work=workWeights(m_privateDatabase,scope,errorMessage); QSqlQuery r(m_publicDatabase); r.exec(QStringLiteral("SELECT work_id,actress_id FROM work_actress_relation")); while(r.next()) if(work.contains(r.value(0).toLongLong())) weights[r.value(1).toLongLong()]+=work.value(r.value(0).toLongLong()); }
+    if(scope>=1) { const auto work=workWeights(m_privateDatabase,scope,errorMessage); const auto mapped=actressWeightsFromWorks(m_publicDatabase,work,errorMessage); if(!mapped)return{}; weights=*mapped; }
     QSqlQuery query(m_publicDatabase); if(!query.exec(QStringLiteral("SELECT actress_id,cup FROM actress WHERE cup IS NOT NULL AND cup != ''"))) {if(errorMessage)*errorMessage=query.lastError().text();return{};}
     while(query.next()){const auto id=query.value(0).toLongLong();if(scope==0&&!favorite.contains(id))continue;if(scope>=1&&!weights.contains(id))continue;counts[query.value(1).toString()]+=scope==2?weights.value(id):1.0;}
     QVector<ChartValue> result;for(auto it=counts.cbegin();it!=counts.cend();++it)result.append({it.key(),it.value()});return result;
@@ -455,9 +477,9 @@ QVector<WaistHipChartValue> StatisticsRepository::waistHipDistribution(
     if (scope >= 1) work = workWeights(m_privateDatabase, scope, errorMessage);
     QHash<qint64, qreal> actressWeights;
     if (scope >= 1) {
-        QSqlQuery relation(m_publicDatabase);
-        if (!relation.exec(QStringLiteral("SELECT work_id, actress_id FROM work_actress_relation"))) { if(errorMessage)*errorMessage=relation.lastError().text(); return {}; }
-        while (relation.next()) if (work.contains(relation.value(0).toLongLong())) actressWeights[relation.value(1).toLongLong()] += work.value(relation.value(0).toLongLong());
+        const auto mapped = actressWeightsFromWorks(m_publicDatabase, work, errorMessage);
+        if (!mapped) return {};
+        actressWeights = *mapped;
     }
     QMap<QPair<int,int>, qreal> counts;
     QSqlQuery query(m_publicDatabase);

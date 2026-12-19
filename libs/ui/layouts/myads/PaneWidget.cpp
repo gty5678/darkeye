@@ -183,7 +183,6 @@ public:
             setOpacityValue(value.toReal());
         });
         connect(&m_fade, &QVariantAnimation::finished, this, [this] {
-            m_fadeActive = false;
             setProperty("fadeActive", false);
             setProperty("closeButtonFadeActive", false);
             m_fade.stop();
@@ -204,7 +203,6 @@ public:
             m_fade.stop();
             setOpacityValue(0.0);
             show();
-            m_fadeActive = true;
             setProperty("fadeActive", true);
             setProperty("closeButtonFadeActive", true);
             m_fade.start();
@@ -213,7 +211,6 @@ public:
         if (!m_targetVisible && !isVisible()) return;
         m_targetVisible = false;
         m_fade.stop();
-        m_fadeActive = false;
         setProperty("fadeActive", false);
         setProperty("closeButtonFadeActive", false);
         setOpacityValue(0.0);
@@ -256,7 +253,6 @@ private:
     QVariantAnimation m_fade;
     qreal m_opacity = 0.0;
     bool m_targetVisible = false;
-    bool m_fadeActive = false;
 };
 
 class DockTabStyle final : public QProxyStyle

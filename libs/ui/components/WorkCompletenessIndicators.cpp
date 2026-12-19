@@ -11,12 +11,55 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <array>
 #include <utility>
 
 namespace darkeye
 {
 namespace
 {
+
+struct WorkCompletenessFieldSource final
+{
+    const char *key;
+    const char *label;
+    const char *missingDetail;
+    const char *editFocus;
+    bool countedInSummary;
+};
+
+constexpr auto workCompletenessFieldSources = std::to_array<WorkCompletenessFieldSource>({
+    {"cover", QT_TRANSLATE_NOOP("Darkeye", "封面"),
+     QT_TRANSLATE_NOOP("Darkeye", "缺少本地封面"), "cover", true},
+    {"actress", QT_TRANSLATE_NOOP("Darkeye", "女优"),
+     QT_TRANSLATE_NOOP("Darkeye", "未关联女优"), "WorkActressSelector", true},
+    {"actor", QT_TRANSLATE_NOOP("Darkeye", "男优"),
+     QT_TRANSLATE_NOOP("Darkeye", "未关联男优"), "WorkActorSelector", true},
+    {"director", QT_TRANSLATE_NOOP("Darkeye", "导演"),
+     QT_TRANSLATE_NOOP("Darkeye", "未填写导演"), "WorkDirectorInput", true},
+    {"release_date", QT_TRANSLATE_NOOP("Darkeye", "发售日"),
+     QT_TRANSLATE_NOOP("Darkeye", "发行日期缺失或无效"), "WorkReleaseDateInput", true},
+    {"runtime", QT_TRANSLATE_NOOP("Darkeye", "时长"),
+     QT_TRANSLATE_NOOP("Darkeye", "时长未填写或无效"), "WorkRuntimeInput", true},
+    {"tag", QT_TRANSLATE_NOOP("Darkeye", "标签"),
+     QT_TRANSLATE_NOOP("Darkeye", "未关联标签"), "WorkTagSelector", true},
+    {"cn_title", QT_TRANSLATE_NOOP("Darkeye", "中文标题"),
+     QT_TRANSLATE_NOOP("Darkeye", "未填写中文标题"), "WorkChineseTitleInput", false},
+    {"jp_title", QT_TRANSLATE_NOOP("Darkeye", "日文标题"),
+     QT_TRANSLATE_NOOP("Darkeye", "未填写日文标题"), "WorkJapaneseTitleInput", true},
+    {"cn_story", QT_TRANSLATE_NOOP("Darkeye", "中文简介"),
+     QT_TRANSLATE_NOOP("Darkeye", "未填写中文简介"), "WorkChineseStoryInput", false},
+    {"jp_story", QT_TRANSLATE_NOOP("Darkeye", "日文简介"),
+     QT_TRANSLATE_NOOP("Darkeye", "未填写日文简介"), "WorkJapaneseStoryInput", true},
+    {"maker", QT_TRANSLATE_NOOP("Darkeye", "片商"),
+     QT_TRANSLATE_NOOP("Darkeye", "未关联片商"), "WorkMakerInput", true},
+    {"label", QT_TRANSLATE_NOOP("Darkeye", "厂牌"),
+     QT_TRANSLATE_NOOP("Darkeye", "未关联厂牌"), "WorkLabelInput", true},
+    {"series", QT_TRANSLATE_NOOP("Darkeye", "系列"),
+     QT_TRANSLATE_NOOP("Darkeye", "未关联系列"), "WorkSeriesInput", true},
+    {"fanart", QT_TRANSLATE_NOOP("Darkeye", "剧照"),
+     QT_TRANSLATE_NOOP("Darkeye", "缺少剧照"), "fanart", true},
+});
 
 constexpr int cellSize = 10;
 constexpr int cellGap = 1;
@@ -59,30 +102,45 @@ QString bitsTooltip(const QString &bits, const QStringList &labels)
 
 } // namespace
 
+const QVector<WorkCompletenessField> &workCompletenessFields()
+{
+    static const QVector<WorkCompletenessField> fields = [] {
+        QVector<WorkCompletenessField> result;
+        result.reserve(qsizetype(workCompletenessFieldSources.size()));
+        for (const auto &source : workCompletenessFieldSources)
+        {
+            result.append({
+                QString::fromLatin1(source.key),
+                QCoreApplication::translate("Darkeye", source.label),
+                QCoreApplication::translate("Darkeye", source.missingDetail),
+                QString::fromLatin1(source.editFocus),
+                source.countedInSummary,
+            });
+        }
+        return result;
+    }();
+    return fields;
+}
+
 const QStringList &workCompletenessKeys()
 {
-    static const QStringList keys = {
-        QStringLiteral("cover"),       QStringLiteral("actress"),
-        QStringLiteral("actor"),       QStringLiteral("director"),
-        QStringLiteral("release_date"), QStringLiteral("runtime"),
-        QStringLiteral("tag"),         QStringLiteral("cn_title"),
-        QStringLiteral("jp_title"),    QStringLiteral("cn_story"),
-        QStringLiteral("jp_story"),    QStringLiteral("maker"),
-        QStringLiteral("label"),       QStringLiteral("series"),
-        QStringLiteral("fanart"),
-    };
+    static const QStringList keys = [] {
+        QStringList result;
+        for (const auto &field : workCompletenessFields())
+            result.append(field.key);
+        return result;
+    }();
     return keys;
 }
 
 const QStringList &workCompletenessLabels()
 {
-    static const QStringList labels = {
-        QCoreApplication::translate("Darkeye", "封面"),     QCoreApplication::translate("Darkeye", "女优"),     QCoreApplication::translate("Darkeye", "男优"),
-        QCoreApplication::translate("Darkeye", "导演"),     QCoreApplication::translate("Darkeye", "发售日"),   QCoreApplication::translate("Darkeye", "时长"),
-        QCoreApplication::translate("Darkeye", "标签"),     QCoreApplication::translate("Darkeye", "中文标题"), QCoreApplication::translate("Darkeye", "日文标题"),
-        QCoreApplication::translate("Darkeye", "中文简介"), QCoreApplication::translate("Darkeye", "日文简介"), QCoreApplication::translate("Darkeye", "片商"),
-        QCoreApplication::translate("Darkeye", "厂牌"),     QCoreApplication::translate("Darkeye", "系列"),     QCoreApplication::translate("Darkeye", "剧照"),
-    };
+    static const QStringList labels = [] {
+        QStringList result;
+        for (const auto &field : workCompletenessFields())
+            result.append(field.label);
+        return result;
+    }();
     return labels;
 }
 

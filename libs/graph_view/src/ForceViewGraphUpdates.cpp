@@ -102,28 +102,12 @@ void ForceViewRhiWidget::resetInteractionStateForGraphMutation()
         for (auto& flags : m_physicsState->dragging) flags &= ~PhysicsState::PointerDrag;
     }
     const int n = m_physicsState ? std::max(0, m_physicsState->nNodes) : 0;
-    m_hoverIndex = -1;
-    m_lastHoverIndex = -1;
-    m_outgoingHoverIndex = -1;
-    m_hoverGlobal = 0.0f;
-    m_selectionGlobal = 0.0f;
-    m_adjacencyGlobal = 0.0f;
-    m_dimGlobal = 0.0f;
-    m_feedbackAnimating = false;
-    m_selectedIndex = -1;
-    m_lastSelectedIndex = -1;
-    m_outgoingSelectionIndex = -1;
+    resetFeedbackState(n);
     m_dragging = false;
     m_pressedButton = Qt::NoButton;
     m_isPanning = false;
     m_dragOffsetX = 0.0f;
     m_dragOffsetY = 0.0f;
-    m_neighborMask.assign(static_cast<size_t>(n), 0);
-    m_lastNeighborMask.assign(static_cast<size_t>(n), 0);
-    m_selectionMask.assign(static_cast<size_t>(n), 0);
-    m_lastSelectionMask.assign(static_cast<size_t>(n), 0);
-    m_lastDimEdges.clear();
-    m_lastHighlightEdges.clear();
     setCursor(Qt::ArrowCursor);
 }
 

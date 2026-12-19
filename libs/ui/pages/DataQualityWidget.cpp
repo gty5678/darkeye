@@ -53,76 +53,6 @@ QString rate(qint64 complete, qint64 total)
                      : QStringLiteral("—");
 }
 
-QString missingFieldDetail(const QString &key)
-{
-    if (key == QStringLiteral("cover"))
-        return label(QT_TRANSLATE_NOOP("Darkeye", "缺少本地封面"));
-    if (key == QStringLiteral("actress"))
-        return label(QT_TRANSLATE_NOOP("Darkeye", "未关联女优"));
-    if (key == QStringLiteral("actor"))
-        return label(QT_TRANSLATE_NOOP("Darkeye", "未关联男优"));
-    if (key == QStringLiteral("director"))
-        return label(QT_TRANSLATE_NOOP("Darkeye", "未填写导演"));
-    if (key == QStringLiteral("release_date"))
-        return label(QT_TRANSLATE_NOOP("Darkeye", "发行日期缺失或无效"));
-    if (key == QStringLiteral("runtime"))
-        return label(QT_TRANSLATE_NOOP("Darkeye", "时长未填写或无效"));
-    if (key == QStringLiteral("tag"))
-        return label(QT_TRANSLATE_NOOP("Darkeye", "未关联标签"));
-    if (key == QStringLiteral("cn_title"))
-        return label(QT_TRANSLATE_NOOP("Darkeye", "未填写中文标题"));
-    if (key == QStringLiteral("jp_title"))
-        return label(QT_TRANSLATE_NOOP("Darkeye", "未填写日文标题"));
-    if (key == QStringLiteral("cn_story"))
-        return label(QT_TRANSLATE_NOOP("Darkeye", "未填写中文简介"));
-    if (key == QStringLiteral("jp_story"))
-        return label(QT_TRANSLATE_NOOP("Darkeye", "未填写日文简介"));
-    if (key == QStringLiteral("maker"))
-        return label(QT_TRANSLATE_NOOP("Darkeye", "未关联片商"));
-    if (key == QStringLiteral("label"))
-        return label(QT_TRANSLATE_NOOP("Darkeye", "未关联厂牌"));
-    if (key == QStringLiteral("series"))
-        return label(QT_TRANSLATE_NOOP("Darkeye", "未关联系列"));
-    if (key == QStringLiteral("fanart"))
-        return label(QT_TRANSLATE_NOOP("Darkeye", "缺少剧照"));
-    return label(QT_TRANSLATE_NOOP("Darkeye", "缺少该字段"));
-}
-
-QString missingFieldFocus(const QString &key)
-{
-    if (key == QStringLiteral("cover"))
-        return QStringLiteral("cover");
-    if (key == QStringLiteral("actress"))
-        return QStringLiteral("WorkActressSelector");
-    if (key == QStringLiteral("actor"))
-        return QStringLiteral("WorkActorSelector");
-    if (key == QStringLiteral("director"))
-        return QStringLiteral("WorkDirectorInput");
-    if (key == QStringLiteral("release_date"))
-        return QStringLiteral("WorkReleaseDateInput");
-    if (key == QStringLiteral("runtime"))
-        return QStringLiteral("WorkRuntimeInput");
-    if (key == QStringLiteral("tag"))
-        return QStringLiteral("WorkTagSelector");
-    if (key == QStringLiteral("cn_title"))
-        return QStringLiteral("WorkChineseTitleInput");
-    if (key == QStringLiteral("jp_title"))
-        return QStringLiteral("WorkJapaneseTitleInput");
-    if (key == QStringLiteral("cn_story"))
-        return QStringLiteral("WorkChineseStoryInput");
-    if (key == QStringLiteral("jp_story"))
-        return QStringLiteral("WorkJapaneseStoryInput");
-    if (key == QStringLiteral("maker"))
-        return QStringLiteral("WorkMakerInput");
-    if (key == QStringLiteral("label"))
-        return QStringLiteral("WorkLabelInput");
-    if (key == QStringLiteral("series"))
-        return QStringLiteral("WorkSeriesInput");
-    if (key == QStringLiteral("fanart"))
-        return QStringLiteral("fanart");
-    return {};
-}
-
 // QPushButton's default size hint ignores child layouts, which clips the card content.
 class FieldCardButton final : public QPushButton
 {
@@ -242,14 +172,14 @@ void DataQualityWidget::lazyLoad()
     auto *fieldGrid = new QGridLayout;
     fieldGrid->setHorizontalSpacing(Spacing::GroupGap);
     fieldGrid->setVerticalSpacing(Spacing::ControlGap);
-    const QStringList &fieldKeys = workCompletenessKeys();
-    const QStringList &fieldLabels = workCompletenessLabels();
+    const auto &fieldMetadata = workCompletenessFields();
     constexpr int fieldColumns = 3;
-    for (qsizetype index = 0; index < fieldKeys.size(); ++index) {
+    for (qsizetype index = 0; index < fieldMetadata.size(); ++index) {
+        const auto &field = fieldMetadata.at(index);
         auto *cell = new FieldCardButton(fields);
-        cell->setObjectName(QStringLiteral("DataQualityField_%1").arg(fieldKeys.at(index)));
+        cell->setObjectName(QStringLiteral("DataQualityField_%1").arg(field.key));
         cell->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-        cell->setProperty("fieldKey", fieldKeys.at(index));
+        cell->setProperty("fieldKey", field.key);
         cell->setProperty("fieldCard", true);
         cell->setCheckable(true);
         cell->setCursor(Qt::PointingHandCursor);
@@ -261,12 +191,12 @@ void DataQualityWidget::lazyLoad()
         auto *cellHeader = new QHBoxLayout;
         cellHeader->setContentsMargins(0, 0, 0, 0);
         cellHeader->setSpacing(Spacing::S);
-        auto *nameLabel = new DesignLabel(fieldLabels.at(index), QStringLiteral("muted"), cell);
+        auto *nameLabel = new DesignLabel(field.label, QStringLiteral("muted"), cell);
         auto *valueLabel = new DesignLabel(QStringLiteral("—"), cell);
         valueLabel->setObjectName(QStringLiteral("DataQualityFieldValue"));
         valueLabel->setProperty("fieldValue", true);
         valueLabel->setAccessibleName(label(QT_TRANSLATE_NOOP("Darkeye", "%1完整度"))
-                                          .arg(fieldLabels.at(index)));
+                                          .arg(field.label));
         cellHeader->addWidget(nameLabel);
         cellHeader->addStretch(1);
         cellHeader->addWidget(valueLabel);
@@ -314,10 +244,11 @@ void DataQualityWidget::lazyLoad()
     m_details = new TokenTableWidget(m_results);
     m_details->setObjectName(QStringLiteral("DataQualityDetails"));
     m_details->setColumnCount(2);
-    auto completenessLabels = workCompletenessLabels();
-    const auto &completenessKeys = workCompletenessKeys();
-    completenessLabels.removeAt(completenessKeys.indexOf(QStringLiteral("cn_story")));
-    completenessLabels.removeAt(completenessKeys.indexOf(QStringLiteral("cn_title")));
+    QStringList completenessLabels;
+    completenessLabels.reserve(13);
+    for (const auto &field : workCompletenessFields())
+        if (field.countedInSummary)
+            completenessLabels.append(field.label);
     m_completenessDelegate = new WorkCompletenessBitsDelegate(
         std::move(completenessLabels), WorkCompletenessBitsDelegate::Shape::Diamond, m_details);
     m_details->horizontalHeader()->setStretchLastSection(true);
@@ -374,8 +305,8 @@ void DataQualityWidget::scan()
     m_dirty = false;
     m_error.clear();
     m_entries = {};
-    const QStringList &fieldKeys = workCompletenessKeys();
-    m_fieldMissing = QList<QList<Entry>>(fieldKeys.size());
+    const auto &fieldMetadata = workCompletenessFields();
+    m_fieldMissing = QList<QList<Entry>>(fieldMetadata.size());
     for (auto *metric : m_metrics)
         metric->setText(QStringLiteral("—"));
 
@@ -388,19 +319,10 @@ void DataQualityWidget::scan()
     }
     m_fieldScope->setText(QStringLiteral("—"));
 
-    QStringList fieldDetails;
-    QStringList fieldFocus;
-    fieldDetails.reserve(fieldKeys.size());
-    fieldFocus.reserve(fieldKeys.size());
-    for (const QString &key : fieldKeys) {
-        fieldDetails.append(missingFieldDetail(key));
-        fieldFocus.append(missingFieldFocus(key));
-    }
-
     qint64 total = 0;
     qint64 complete = 0;
     qint64 withCover = 0;
-    QList<qint64> fieldFilled(fieldKeys.size(), 0);
+    QList<qint64> fieldFilled(fieldMetadata.size(), 0);
     DataQualityRepository quality(m_database);
     quality.works([&](const WorkQuality &work) {
         const auto id = work.id;
@@ -411,33 +333,35 @@ void DataQualityWidget::scan()
         };
         const bool hasCover = hasLocalCover(work.alternateCover) || hasLocalCover(work.cover);
         ++total;
-        // Match the indicator order from workCompletenessKeys(), omitting Chinese title and synopsis.
-        const std::array fields{
-            hasCover, work.hasActress, work.hasActor, work.hasDirector, work.validDate,
-            work.hasRuntime, work.hasTag, work.hasJapaneseTitle, work.hasJapaneseStory,
-            work.hasMaker, work.hasLabel, work.hasSeries, work.hasFanart,
-        };
-        // Per-field statistics cover all indicator fields, including Chinese title and synopsis.
-        const std::array fieldValues{
+        // Compute all 15 flags once in workCompletenessFields() order, then
+        // project the 13 summary fields from the same record.
+        const std::array flags{
             hasCover, work.hasActress, work.hasActor, work.hasDirector, work.validDate,
             work.hasRuntime, work.hasTag, work.hasChineseTitle, work.hasJapaneseTitle,
             work.hasChineseStory, work.hasJapaneseStory, work.hasMaker, work.hasLabel,
             work.hasSeries, work.hasFanart,
         };
-        for (qsizetype index = 0; index < qsizetype(fieldValues.size()); ++index) {
-            if (fieldValues.at(index)) {
+        Q_ASSERT(qsizetype(flags.size()) == fieldMetadata.size());
+        for (qsizetype index = 0; index < qsizetype(flags.size()); ++index) {
+            if (flags.at(index)) {
                 ++fieldFilled[index];
             } else {
-                m_fieldMissing[index].append({name, fieldDetails.at(index), Work, id, fieldFocus.at(index)});
+                const auto &field = fieldMetadata.at(index);
+                m_fieldMissing[index].append({name, field.missingDetail, Work, id, field.editFocus});
             }
         }
-        if (std::all_of(fields.begin(), fields.end(), [](bool present) { return present; })) {
+        QString bits;
+        bits.reserve(13);
+        bool completeRecord = true;
+        for (qsizetype index = 0; index < qsizetype(flags.size()); ++index) {
+            if (!fieldMetadata.at(index).countedInSummary)
+                continue;
+            bits.append(flags.at(index) ? u'1' : u'0');
+            completeRecord = completeRecord && flags.at(index);
+        }
+        if (completeRecord) {
             ++complete;
         } else {
-            QString bits;
-            bits.reserve(fields.size());
-            for (bool present : fields)
-                bits.append(present ? u'1' : u'0');
             m_entries[Incomplete].append({name, bits, Work, id});
         }
         if (hasCover)
@@ -473,7 +397,6 @@ void DataQualityWidget::scan()
         m_metrics[1]->setText(rate(withCover, total));
         m_metrics[2]->setText(QLocale().toString(m_entries[Duplicates].size()));
         m_fieldScope->setText(label(QT_TRANSLATE_NOOP("Darkeye", "共 %1 部在库作品")).arg(QLocale().toString(total)));
-        const QStringList &labels = workCompletenessLabels();
         for (qsizetype index = 0; index < m_fieldStats.size(); ++index) {
             auto &stat = m_fieldStats.at(index);
             const qint64 filled = fieldFilled.value(index);
@@ -481,14 +404,15 @@ void DataQualityWidget::scan()
             stat.bar->setValue(total > 0 ? int(qRound(1000.0 * double(filled) / double(total))) : 0);
             stat.cell->setProperty("filledCount", filled);
             stat.cell->setProperty("totalCount", total);
+            const QString &fieldLabel = fieldMetadata.at(index).label;
             stat.cell->setToolTip(
                 total > 0 ? label(QT_TRANSLATE_NOOP("Darkeye", "%1：已填写 %2 / %3 部作品，缺失 %4 部；点击查看缺失作品"))
-                                .arg(labels.value(index)).arg(filled).arg(total).arg(total - filled)
-                          : label(QT_TRANSLATE_NOOP("Darkeye", "%1：暂无在库作品；点击查看缺失作品")).arg(labels.value(index)));
+                                .arg(fieldLabel).arg(filled).arg(total).arg(total - filled)
+                          : label(QT_TRANSLATE_NOOP("Darkeye", "%1：暂无在库作品；点击查看缺失作品")).arg(fieldLabel));
         }
     } else {
         m_entries = {};
-        m_fieldMissing = QList<QList<Entry>>(fieldKeys.size());
+        m_fieldMissing = QList<QList<Entry>>(fieldMetadata.size());
     }
     for (int i = 0; i < IssueCount; ++i) {
         const auto count = m_error.isEmpty() ? QLocale().toString(m_entries[i].size()) : QStringLiteral("—");
@@ -573,8 +497,9 @@ void DataQualityWidget::showField(int index)
         return;
     const auto &entries = m_fieldMissing.at(index);
     const auto &stat = m_fieldStats.at(index);
+    const QString fieldName = workCompletenessFields().value(index).label;
     const QString fieldLabel = label(QT_TRANSLATE_NOOP("Darkeye", "%1完整度"))
-                                   .arg(workCompletenessLabels().value(index));
+                                   .arg(fieldName);
     const qint64 total = stat.cell->property("totalCount").toLongLong();
     m_details->setSortingEnabled(false);
     m_details->horizontalHeader()->setSortIndicatorShown(false);
@@ -601,7 +526,7 @@ void DataQualityWidget::showField(int index)
         m_status->setText(label(QT_TRANSLATE_NOOP("Darkeye", "读取数据质量指标失败：%1")).arg(m_error));
     } else if (entries.isEmpty()) {
         m_emptyState->setTitle(total > 0
-            ? label(QT_TRANSLATE_NOOP("Darkeye", "没有缺少「%1」的在库作品")).arg(workCompletenessLabels().value(index))
+            ? label(QT_TRANSLATE_NOOP("Darkeye", "没有缺少「%1」的在库作品")).arg(fieldName)
             : label(QT_TRANSLATE_NOOP("Darkeye", "暂无在库作品")));
         m_results->setCurrentWidget(m_emptyState);
     } else {

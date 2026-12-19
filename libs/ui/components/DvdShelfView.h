@@ -195,9 +195,6 @@ private:
     bool m_hasLocalVideo = false;
     FanartStripWidget *m_fanartStrip = nullptr;
     QWidget *m_fanartContainer = nullptr;
-    qreal m_fanartLeft = -1;
-    qreal m_fanartTop = -1;
-    qreal m_fanartWidth = 0;
 };
 
 } // namespace darkeye

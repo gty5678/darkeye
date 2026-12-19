@@ -408,6 +408,8 @@ private:
     // 根据 hover 节点和邻居深度更新高亮邻居掩码。
     void updateNeighborMaskForHover(int hoverIndex);
     void updateNeighborMaskForSelection(int selectedIndex);
+    // 将 center 的逻辑邻居写入调用方指定的掩码；返回 center 是否有效。
+    bool writeLogicalNeighborMask(int center, std::vector<uint8_t>& mask) const;
     void restartFeedbackClock();
     // 推进 hover 淡入/淡出动画状态。
     void advanceHover();
@@ -421,6 +423,8 @@ private:
     bool removeNodeInternal(int indexToRemove, bool restartAfterChange = true);
     // 图结构运行时变更后清理选中、拖拽、hover 等临时交互状态。
     void resetInteractionStateForGraphMutation();
+    // 归零 hover/selection 当前、上一和退场索引、反馈进度、邻接/选择掩码与渲染边列表。
+    void resetFeedbackState(int nodeCount);
 
     // 构建当前帧的边、箭头和节点顶点批次。
     void prepareFrameVertices();
@@ -607,7 +611,6 @@ private:
     std::unique_ptr<QRhiGraphicsPipeline> m_pipeline;
     quint32 m_vertexBufferSize = 0;
     bool m_pipelineDirty = true;
-    bool m_rhiReady = false;
 
     std::unique_ptr<QRhiBuffer> m_textVertexBuffer;
     std::unique_ptr<QRhiBuffer> m_textUniformBuffer;

@@ -42,7 +42,6 @@ public:
         m_waitingForFrame = false;
         m_hasSubmission = false;
         m_hasRequest = false;
-        m_lastSubmissionMs = 0.0;
         m_lastRequestMs = 0.0;
     }
 
@@ -63,7 +62,6 @@ public:
     {
         m_waitingForFrame = false;
         m_hasSubmission = true;
-        m_lastSubmissionMs = nowMs;
         if (!m_hasRequest || !std::isfinite(nowMs)) {
             m_hasRequest = true;
             m_lastRequestMs = nowMs;
@@ -86,7 +84,6 @@ public:
         m_waitingForFrame = false;
         m_hasSubmission = false;
         m_hasRequest = false;
-        m_lastSubmissionMs = 0.0;
         m_lastRequestMs = 0.0;
     }
 
@@ -102,7 +99,6 @@ public:
 
 private:
     double m_refreshRateHz = defaultRefreshRateHz;
-    double m_lastSubmissionMs = 0.0;
     double m_lastRequestMs = 0.0;
     bool m_hasSubmission = false;
     bool m_hasRequest = false;

@@ -3,6 +3,7 @@
 #include <QMap>
 #include <QStyledItemDelegate>
 #include <QStringList>
+#include <QVector>
 #include <QWidget>
 
 #include <optional>
@@ -15,6 +16,18 @@ class QPainter;
 namespace darkeye
 {
 
+// Single ordered definition for the 15 work completeness fields. Labels and
+// missing-field details are translated with the "Darkeye" context.
+struct WorkCompletenessField final
+{
+    QString key;
+    QString label;
+    QString missingDetail;
+    QString editFocus;
+    bool countedInSummary = true;
+};
+
+[[nodiscard]] const QVector<WorkCompletenessField> &workCompletenessFields();
 [[nodiscard]] const QStringList &workCompletenessKeys();
 [[nodiscard]] const QStringList &workCompletenessLabels();
 

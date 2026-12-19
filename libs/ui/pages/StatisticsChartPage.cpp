@@ -396,6 +396,59 @@ private:
     bool m_active = false;
 };
 
+struct HistogramPercentiles final
+{
+    qreal low = qQNaN();
+    qreal high = qQNaN();
+};
+
+struct HistogramThresholdLine final
+{
+    qreal value = qQNaN();
+    QString label;
+};
+
+// Weighted percentile interpolation matching Python weighted_percentile():
+// interpolate between adjacent samples at the cumulative-weight threshold,
+// using the original sample values even when the histogram uses integer bins.
+HistogramPercentiles weightedPercentiles(const QVector<WeightedChartValue> &samples)
+{
+    if (samples.isEmpty())
+        return {};
+    auto sortedValues = samples;
+    std::stable_sort(sortedValues.begin(), sortedValues.end(),
+                     [](const auto &a, const auto &b) { return a.value < b.value; });
+    qreal totalWeight = 0;
+    for (const auto &value : std::as_const(sortedValues)) totalWeight += value.weight;
+    const auto percentile = [&](qreal fraction) {
+        const qreal target = fraction * totalWeight;
+        qreal cumulativeWeight = 0;
+        for (qsizetype i = 0; i < sortedValues.size(); ++i) {
+            const qreal previousWeight = cumulativeWeight;
+            cumulativeWeight += sortedValues[i].weight;
+            if (cumulativeWeight >= target) {
+                if (i == 0 || cumulativeWeight == previousWeight)
+                    return sortedValues[i].value;
+                const qreal ratio = (target - previousWeight)
+                                    / (cumulativeWeight - previousWeight);
+                return sortedValues[i - 1].value
+                       + ratio * (sortedValues[i].value - sortedValues[i - 1].value);
+            }
+        }
+        return sortedValues.last().value;
+    };
+    return {percentile(0.05), percentile(0.95)};
+}
+
+QVector<HistogramThresholdLine> histogramThresholdLines(const HistogramPercentiles &percentiles)
+{
+    if (!std::isfinite(percentiles.low) || !std::isfinite(percentiles.high))
+        return {};
+    if (qFuzzyCompare(percentiles.low, percentiles.high))
+        return {{percentiles.low, QStringLiteral("5% / 95%")}};
+    return {{percentiles.low, QStringLiteral("5%")}, {percentiles.high, QStringLiteral("95%")}};
+}
+
 class StatisticsChart final : public QWidget
 {
 public:
@@ -529,6 +582,7 @@ public:
                                                    && (value.value < minimum || value.value > maximum));
                                     }), values.end());
         m_weighted = std::move(values);
+        m_percentiles = weightedPercentiles(m_weighted);
         m_unit = std::move(unit);
         m_bins = bins;
         m_bandwidth = bandwidth;
@@ -987,37 +1041,19 @@ private:
         setProperty("mapHoveredPrefecture", m_hoveredPrefecture);
         setProperty("mapSelectedPrefecture", m_selectedPrefecture);
         setProperty("histogramBins", m_type == Type::Histogram ? m_bins : 0);
-        qreal percentileLow = qQNaN();
-        qreal percentileHigh = qQNaN();
-        if (m_type == Type::Histogram && !m_weighted.isEmpty()) {
-            // Matches the weighted percentile interpolation used for the
-            // painted dashed 5% / 95% reference lines.
-            auto sortedValues = m_weighted;
-            std::stable_sort(sortedValues.begin(), sortedValues.end(),
-                             [](const auto &a, const auto &b) { return a.value < b.value; });
-            qreal totalWeight = 0;
-            for (const auto &value : std::as_const(sortedValues)) totalWeight += value.weight;
-            const auto percentile = [&](qreal fraction) {
-                const qreal target = fraction * totalWeight;
-                qreal cumulativeWeight = 0;
-                for (qsizetype i = 0; i < sortedValues.size(); ++i) {
-                    const qreal previousWeight = cumulativeWeight;
-                    cumulativeWeight += sortedValues[i].weight;
-                    if (cumulativeWeight >= target) {
-                        if (i == 0 || cumulativeWeight == previousWeight)
-                            return sortedValues[i].value;
-                        return sortedValues[i - 1].value
-                            + (target - previousWeight) / (cumulativeWeight - previousWeight)
-                                  * (sortedValues[i].value - sortedValues[i - 1].value);
-                    }
-                }
-                return sortedValues.last().value;
-            };
-            percentileLow = percentile(0.05);
-            percentileHigh = percentile(0.95);
+        const bool histogram = m_type == Type::Histogram;
+        setProperty("histogramPercentileLow", histogram ? m_percentiles.low : qQNaN());
+        setProperty("histogramPercentileHigh", histogram ? m_percentiles.high : qQNaN());
+        QVariantList thresholdLines;
+        if (histogram) {
+            for (const auto &line : histogramThresholdLines(m_percentiles)) {
+                thresholdLines.append(QVariantMap{
+                    {QStringLiteral("value"), line.value},
+                    {QStringLiteral("label"), line.label},
+                });
+            }
         }
-        setProperty("histogramPercentileLow", percentileLow);
-        setProperty("histogramPercentileHigh", percentileHigh);
+        setProperty("histogramThresholdLines", thresholdLines);
         setProperty("chartBarProgress", m_barProgress);
         setProperty("chartBarAnimating", m_barAnimating);
         setProperty("chartBarFade", m_barFade);
@@ -1802,31 +1838,8 @@ private:
         }
         p.strokePath(path, QPen(primaryTint(0.95), 2));
 
-        // Match Python weighted_percentile(): interpolate between adjacent
-        // samples at the cumulative-weight threshold, using the original
-        // values even when the height histogram uses integer-centred bins.
-        auto sortedValues = m_weighted;
-        std::stable_sort(sortedValues.begin(), sortedValues.end(),
-                         [](const auto &a, const auto &b) { return a.value < b.value; });
-        const auto percentile = [&](qreal fraction) {
-            const qreal target = fraction * totalWeight;
-            qreal cumulativeWeight = 0;
-            for (qsizetype i = 0; i < sortedValues.size(); ++i) {
-                const qreal previousWeight = cumulativeWeight;
-                cumulativeWeight += sortedValues[i].weight;
-                if (cumulativeWeight >= target) {
-                    if (i == 0 || cumulativeWeight == previousWeight)
-                        return sortedValues[i].value;
-                    const qreal ratio = (target - previousWeight)
-                                        / (cumulativeWeight - previousWeight);
-                    return sortedValues[i - 1].value
-                           + ratio * (sortedValues[i].value - sortedValues[i - 1].value);
-                }
-            }
-            return sortedValues.last().value;
-        };
-        const qreal low = percentile(0.05);
-        const qreal high = percentile(0.95);
+        // Draw the cached weighted percentiles computed from the filtered raw
+        // samples in histogram(); painting never re-derives or mutates them.
         p.save();
         p.setFont(QFont(p.font().family(), 9));
         const auto drawPercentile = [&](qreal value, const QString &label) {
@@ -1836,12 +1849,8 @@ private:
             p.setPen(QColor(m_themes.currentTokens().error));
             p.drawText(QRectF(x - 48, r.top() + 4, 96, 18), Qt::AlignCenter, label);
         };
-        if (qFuzzyCompare(low, high))
-            drawPercentile(low, QStringLiteral("5% / 95%"));
-        else {
-            drawPercentile(low, QStringLiteral("5%"));
-            drawPercentile(high, QStringLiteral("95%"));
-        }
+        for (const auto &line : histogramThresholdLines(m_percentiles))
+            drawPercentile(line.value, line.label);
         p.restore();
         p.setPen(QColor(m_themes.currentTokens().text));
         p.setFont(QFont(p.font().family(), 8));
@@ -2028,6 +2037,7 @@ private:
     qreal m_bandwidth = 1;
     qreal m_histogramMinimum = 0;
     qreal m_histogramMaximum = 0;
+    HistogramPercentiles m_percentiles;
     bool m_horizontal = false;
 };
 }

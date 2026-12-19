@@ -1247,8 +1247,6 @@ void DvdShelfView::clearExpandedMeta()
 
 void DvdShelfView::clearFanartOverlay()
 {
-    m_fanartLeft = m_fanartTop = -1;
-    m_fanartWidth = 0;
     if (m_fanartStrip != nullptr) m_fanartStrip->setEntries({});
     if (m_fanartContainer != nullptr) m_fanartContainer->hide();
 }
@@ -1403,9 +1401,6 @@ void DvdShelfView::hideOverlays()
 
 void DvdShelfView::set_fanart_strip_layout(qreal left, qreal top, qreal width)
 {
-    m_fanartLeft = left;
-    m_fanartTop = top;
-    m_fanartWidth = width;
     if (m_fanartStrip == nullptr || m_fanartStrip->entries().isEmpty()) return;
     if(m_fanartContainer->isHidden()) { m_fanartContainer->raise(); m_fanartContainer->show(); }
     updateFanartGeometry(left, top, width);

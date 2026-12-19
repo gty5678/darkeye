@@ -35,12 +35,57 @@
 #include <QWheelEvent>
 #include <QtTest>
 
+namespace
+{
+
+// Two actresses, three works, duplicated watch records, and one actress
+// related to two works: actress 1 -> works 1,2; actress 2 -> works 2,3.
+bool seedWorkActressWeights(darkeye::test::TemporaryDatabases &databases, QString *error)
+{
+    const auto run = [error](QSqlQuery &query, const QString &sql) {
+        if (query.exec(sql)) return true;
+        *error = query.lastError().text();
+        return false;
+    };
+    QSqlQuery publicSeed(databases.publicConnection.database());
+    if (!run(publicSeed, QStringLiteral(
+            "INSERT INTO actress(actress_id, birthday, height, waist, hip, cup, debut_date) VALUES "
+            "(1, '1990-01-01', 160, 60, 85, 'C', '2015-01-01'), "
+            "(2, '1992-01-01', 165, 65, 90, 'D', '2018-01-01')")))
+        return false;
+    if (!run(publicSeed, QStringLiteral(
+            "INSERT INTO work(work_id, serial_number, release_date) VALUES "
+            "(1, 'W-1', '2018-01-01'), (2, 'W-2', '2020-01-01'), (3, 'W-3', '2021-01-01')")))
+        return false;
+    if (!run(publicSeed, QStringLiteral(
+            "INSERT INTO work_actress_relation(work_id, actress_id) VALUES (1,1),(2,1),(2,2),(3,2)")))
+        return false;
+
+    QSqlQuery privateSeed(databases.privateConnection.database());
+    if (!run(privateSeed, QStringLiteral(
+            "INSERT INTO favorite_work(work_id, serial_number) VALUES (1, 'W-1'), (2, 'W-2')")))
+        return false;
+    if (!run(privateSeed, QStringLiteral(
+            "INSERT INTO favorite_actress(actress_id, jp_name) VALUES (2, 'Actress Two')")))
+        return false;
+    return run(privateSeed, QStringLiteral(
+        "INSERT INTO masturbation(work_id, serial_number, start_time, rating) VALUES "
+        "(1, 'W-1', '2025-01-01 10:00', 5), (1, 'W-1', '2025-01-02 10:00', 5), "
+        "(2, 'W-2', '2025-01-03 10:00', 5), "
+        "(3, 'W-3', '2025-01-04 10:00', 5), (3, 'W-3', '2025-01-05 10:00', 5), "
+        "(3, 'W-3', '2025-01-06 10:00', 5)"));
+}
+
+} // namespace
+
 class StatisticsRepositoryTest final : public QObject
 {
     Q_OBJECT
 
 private slots:
     void reproducesOverviewAndPersonalStatistics();
+    void workToActressWeightMappingFollowsScopeRules();
+    void workToActressRelationFailureReportsSqlError();
     void rendersPersonalDataPanels();
     void heatmapKeepsCommittedContentAcrossRequests();
     void heatmapAsyncSourceHintAndOutOfOrderCompletion();
@@ -497,6 +542,196 @@ void StatisticsRepositoryTest::reproducesOverviewAndPersonalStatistics()
     QCOMPARE(fallback.first().label, QStringLiteral("統計女優"));
     QCOMPARE(fallback.first().value, 2.0);
 
+}
+
+void StatisticsRepositoryTest::workToActressWeightMappingFollowsScopeRules()
+{
+    darkeye::test::TemporaryDatabases databases;
+    QString error;
+    QVERIFY2(databases.initialize(&error), qPrintable(error));
+    QVERIFY2(seedWorkActressWeights(databases, &error), qPrintable(error));
+
+    darkeye::StatisticsRepository statistics(databases.publicConnection.database(),
+                                              databases.privateConnection.database());
+    const auto heights = [&](int scope) {
+        error.clear();
+        QMap<QString, qreal> mapped;
+        for (const auto &value : statistics.actressHeights(scope, &error))
+            mapped.insert(QString::number(value.value), value.weight);
+        return mapped;
+    };
+    const auto debutYears = [&](int scope) {
+        error.clear();
+        QMap<QString, qreal> mapped;
+        for (const auto &value : statistics.actressDebutYears(scope, &error))
+            mapped.insert(value.label, value.value);
+        return mapped;
+    };
+    const auto cups = [&](int scope) {
+        error.clear();
+        QMap<QString, qreal> mapped;
+        for (const auto &value : statistics.cupDistribution(scope, &error))
+            mapped.insert(value.label, value.value);
+        return mapped;
+    };
+    const auto waistHips = [&](int scope) {
+        error.clear();
+        QMap<QString, qreal> mapped;
+        for (const auto &value : statistics.waistHipDistribution(scope, &error))
+            mapped.insert(QStringLiteral("%1x%2").arg(qRound(value.waist)).arg(qRound(value.hip)),
+                          value.weight);
+        return mapped;
+    };
+
+    const QMap<QString, qreal> allHeights{{QStringLiteral("160"), 1.0}, {QStringLiteral("165"), 1.0}};
+    const QMap<QString, qreal> favoriteHeights{{QStringLiteral("165"), 1.0}};
+    const QMap<QString, qreal> debutAll{{QStringLiteral("2015"), 1.0}, {QStringLiteral("2016"), 0.0},
+                                         {QStringLiteral("2017"), 0.0}, {QStringLiteral("2018"), 1.0}};
+    const QMap<QString, qreal> debutFavorite{{QStringLiteral("2018"), 1.0}};
+    const QMap<QString, qreal> debutWeighted{{QStringLiteral("2015"), 3.0}, {QStringLiteral("2016"), 0.0},
+                                              {QStringLiteral("2017"), 0.0}, {QStringLiteral("2018"), 4.0}};
+    const QMap<QString, qreal> allCups{{QStringLiteral("C"), 1.0}, {QStringLiteral("D"), 1.0}};
+    const QMap<QString, qreal> favoriteCups{{QStringLiteral("D"), 1.0}};
+    const QMap<QString, qreal> weightedCups{{QStringLiteral("C"), 3.0}, {QStringLiteral("D"), 4.0}};
+    const QMap<QString, qreal> allWaistHips{{QStringLiteral("60x85"), 1.0}, {QStringLiteral("65x90"), 1.0}};
+    const QMap<QString, qreal> favoriteWaistHips{{QStringLiteral("65x90"), 1.0}};
+    const QMap<QString, qreal> weightedWaistHips{{QStringLiteral("60x85"), 3.0}, {QStringLiteral("65x90"), 4.0}};
+
+    // scope -1: public, every actress counted once.
+    QCOMPARE(heights(-1), allHeights);
+    QVERIFY2(error.isEmpty(), qPrintable(error));
+    QCOMPARE(debutYears(-1), debutAll);
+    QVERIFY2(error.isEmpty(), qPrintable(error));
+    QCOMPARE(cups(-1), allCups);
+    QVERIFY2(error.isEmpty(), qPrintable(error));
+    QCOMPARE(waistHips(-1), allWaistHips);
+    QVERIFY2(error.isEmpty(), qPrintable(error));
+
+    // scope 0: favorite actresses only, counted once.
+    QCOMPARE(heights(0), favoriteHeights);
+    QVERIFY2(error.isEmpty(), qPrintable(error));
+    QCOMPARE(debutYears(0), debutFavorite);
+    QVERIFY2(error.isEmpty(), qPrintable(error));
+    QCOMPARE(cups(0), favoriteCups);
+    QVERIFY2(error.isEmpty(), qPrintable(error));
+    QCOMPARE(waistHips(0), favoriteWaistHips);
+    QVERIFY2(error.isEmpty(), qPrintable(error));
+
+    // scope 1: recorded works. Heights keep per-actress accumulated work
+    // weights (actress 1: works 1+2, actress 2: works 2+3); the other three
+    // charts count each actress once.
+    QCOMPARE(heights(1), (QMap<QString, qreal>{{QStringLiteral("160"), 2.0}, {QStringLiteral("165"), 2.0}}));
+    QVERIFY2(error.isEmpty(), qPrintable(error));
+    QCOMPARE(debutYears(1), debutAll);
+    QVERIFY2(error.isEmpty(), qPrintable(error));
+    QCOMPARE(cups(1), allCups);
+    QVERIFY2(error.isEmpty(), qPrintable(error));
+    QCOMPARE(waistHips(1), allWaistHips);
+    QVERIFY2(error.isEmpty(), qPrintable(error));
+
+    // scope 2: recorded works weighted by watch count.
+    QCOMPARE(heights(2), (QMap<QString, qreal>{{QStringLiteral("160"), 3.0}, {QStringLiteral("165"), 4.0}}));
+    QVERIFY2(error.isEmpty(), qPrintable(error));
+    QCOMPARE(debutYears(2), debutWeighted);
+    QVERIFY2(error.isEmpty(), qPrintable(error));
+    QCOMPARE(cups(2), weightedCups);
+    QVERIFY2(error.isEmpty(), qPrintable(error));
+    QCOMPARE(waistHips(2), weightedWaistHips);
+    QVERIFY2(error.isEmpty(), qPrintable(error));
+    for (const auto &value : statistics.waistHipDistribution(2, &error))
+        QCOMPARE(value.ratio, value.waist / value.hip);
+
+    // A valid empty relation set is not an error: scopes -1/0 are unaffected
+    // and scopes 1/2 return empty results with no error message.
+    QSqlQuery publicSeed(databases.publicConnection.database());
+    QVERIFY2(publicSeed.exec(QStringLiteral("DELETE FROM work_actress_relation")),
+             qPrintable(publicSeed.lastError().text()));
+    QCOMPARE(heights(-1), allHeights);
+    QVERIFY2(error.isEmpty(), qPrintable(error));
+    QCOMPARE(debutYears(-1), debutAll);
+    QVERIFY2(error.isEmpty(), qPrintable(error));
+    QCOMPARE(cups(-1), allCups);
+    QVERIFY2(error.isEmpty(), qPrintable(error));
+    QCOMPARE(waistHips(-1), allWaistHips);
+    QVERIFY2(error.isEmpty(), qPrintable(error));
+    QCOMPARE(heights(0), favoriteHeights);
+    QVERIFY2(error.isEmpty(), qPrintable(error));
+    QCOMPARE(debutYears(0), debutFavorite);
+    QVERIFY2(error.isEmpty(), qPrintable(error));
+    QCOMPARE(cups(0), favoriteCups);
+    QVERIFY2(error.isEmpty(), qPrintable(error));
+    QCOMPARE(waistHips(0), favoriteWaistHips);
+    QVERIFY2(error.isEmpty(), qPrintable(error));
+    for (const int scope : {1, 2}) {
+        QVERIFY(heights(scope).isEmpty());
+        QVERIFY2(error.isEmpty(), qPrintable(error));
+        QVERIFY(debutYears(scope).isEmpty());
+        QVERIFY2(error.isEmpty(), qPrintable(error));
+        QVERIFY(cups(scope).isEmpty());
+        QVERIFY2(error.isEmpty(), qPrintable(error));
+        QVERIFY(waistHips(scope).isEmpty());
+        QVERIFY2(error.isEmpty(), qPrintable(error));
+    }
+}
+
+void StatisticsRepositoryTest::workToActressRelationFailureReportsSqlError()
+{
+    darkeye::test::TemporaryDatabases databases;
+    QString error;
+    QVERIFY2(databases.initialize(&error), qPrintable(error));
+    QVERIFY2(seedWorkActressWeights(databases, &error), qPrintable(error));
+
+    QSqlQuery publicSeed(databases.publicConnection.database());
+    QVERIFY2(publicSeed.exec(QStringLiteral(
+                 "ALTER TABLE work_actress_relation RENAME TO work_actress_relation_offline")),
+             qPrintable(publicSeed.lastError().text()));
+
+    darkeye::StatisticsRepository statistics(databases.publicConnection.database(),
+                                              databases.privateConnection.database());
+
+    // Scopes that do not consult the relation table keep working.
+    for (const int scope : {-1, 0}) {
+        error.clear();
+        QVERIFY(!statistics.actressHeights(scope, &error).isEmpty());
+        QVERIFY2(error.isEmpty(), qPrintable(error));
+        error.clear();
+        QVERIFY(!statistics.actressDebutYears(scope, &error).isEmpty());
+        QVERIFY2(error.isEmpty(), qPrintable(error));
+        error.clear();
+        QVERIFY(!statistics.cupDistribution(scope, &error).isEmpty());
+        QVERIFY2(error.isEmpty(), qPrintable(error));
+        error.clear();
+        QVERIFY(!statistics.waistHipDistribution(scope, &error).isEmpty());
+        QVERIFY2(error.isEmpty(), qPrintable(error));
+    }
+
+    for (const int scope : {1, 2}) {
+        // An unavailable relation table is reported as a concrete SQL failure
+        // instead of being disguised as an empty result.
+        error.clear();
+        QVERIFY(statistics.actressHeights(scope, &error).isEmpty());
+        QVERIFY2(error.contains(QStringLiteral("work_actress_relation")), qPrintable(error));
+
+        error.clear();
+        QVERIFY(statistics.actressDebutYears(scope, &error).isEmpty());
+        QVERIFY2(error.contains(QStringLiteral("work_actress_relation")), qPrintable(error));
+
+        // Behavior change: cupDistribution used to ignore the relation query
+        // failure and return empty without an error message.
+        error.clear();
+        QVERIFY(statistics.cupDistribution(scope, &error).isEmpty());
+        QVERIFY2(error.contains(QStringLiteral("work_actress_relation")), qPrintable(error));
+
+        error.clear();
+        QVERIFY(statistics.waistHipDistribution(scope, &error).isEmpty());
+        QVERIFY2(error.contains(QStringLiteral("work_actress_relation")), qPrintable(error));
+
+        // A null error pointer returns safely without dereferencing it.
+        QVERIFY(statistics.actressHeights(scope, nullptr).isEmpty());
+        QVERIFY(statistics.actressDebutYears(scope, nullptr).isEmpty());
+        QVERIFY(statistics.cupDistribution(scope, nullptr).isEmpty());
+        QVERIFY(statistics.waistHipDistribution(scope, nullptr).isEmpty());
+    }
 }
 
 void StatisticsRepositoryTest::heatmapKeepsCommittedContentAcrossRequests()

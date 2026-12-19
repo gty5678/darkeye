@@ -24,6 +24,11 @@ public:
     explicit AnimatedStatisticLabel(QWidget *parent) : DesignLabel(QStringLiteral("--"), parent)
     {
         publishProperties();
+        connect(&motion::Motion::instance(), &motion::Motion::levelChanged, this,
+                [this](motion::MotionLevel level) {
+            if (level != motion::MotionLevel::Full && m_animating)
+                finishAnimation();
+        });
     }
 
     void setValueText(const QString &value)
@@ -78,10 +83,14 @@ protected:
             DesignLabel::paintEvent(event);
             return;
         }
-        const QString realText = text();
-        QLabel::setText(QString::number(qRound64(m_from + (m_to - m_from) * m_progress)));
-        DesignLabel::paintEvent(event);
-        QLabel::setText(realText);
+        // Draw only the transient rounded number in the paint layer; the
+        // widget's text() remains the formal target for accessibility/copy/export.
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::TextAntialiasing);
+        painter.setFont(font());
+        painter.setPen(palette().color(foregroundRole()));
+        painter.drawText(contentsRect(), int(alignment()),
+                         QString::number(qRound64(m_from + (m_to - m_from) * m_progress)));
     }
 
     void hideEvent(QHideEvent *event) override

@@ -439,11 +439,14 @@ Transform DvdInteractionController::shelfPose(const DvdCaseInstance &instance) c
 
 void DvdInteractionController::setHome(DvdCaseInstance &instance, const Transform &home)
 {
-    const float dx=home.translation.x()-instance.home.translation.x();
+    const Transform previousHome=instance.home;
+    const float dx=home.translation.x()-previousHome.translation.x();
     instance.home=home;
     if(const auto *motion=motionFor(instance)) {
         if(motion->insertStarted) {
-            m_animator.setTarget(instance.root,home);
+            // Follow the moving slot's world transform so the lateral offset and
+            // orientation stay aligned while depth continues monotonically.
+            m_animator.retargetFollowingSlot(instance.root,previousHome,home);
         } else if(motion->alignStarted) {
             m_animator.setTarget(instance.root,alignedPose(home));
         }

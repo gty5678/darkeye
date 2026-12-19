@@ -77,6 +77,22 @@ void Animator::setTargetX(NodeId id, float x, bool moveStart)
     }
 }
 
+void Animator::retargetFollowingSlot(NodeId id, const Transform &previousSlot,
+                                     const Transform &currentSlot)
+{
+    const auto it = m_tracks.find(id);
+    if (it == m_tracks.end() || !previousSlot.isFinite() || !currentSlot.isFinite())
+        return;
+    const QQuaternion deltaRotation = currentSlot.rotation * previousSlot.rotation.conjugated();
+    auto &track = it->second;
+    track.from.translation = currentSlot.translation
+        + deltaRotation.rotatedVector(track.from.translation - previousSlot.translation);
+    track.to.translation = currentSlot.translation
+        + deltaRotation.rotatedVector(track.to.translation - previousSlot.translation);
+    track.from.rotation = (deltaRotation * track.from.rotation).normalized();
+    track.to.rotation = (deltaRotation * track.to.rotation).normalized();
+}
+
 void Animator::cancel(NodeId id) { m_tracks.erase(id); }
 void Animator::clear() { m_tracks.clear(); }
 } // namespace darkeye::render3d

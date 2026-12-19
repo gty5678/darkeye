@@ -41,6 +41,9 @@
 #include <QVBoxLayout>
 #include <QWheelEvent>
 #include <QVariantAnimation>
+#include <QStyledItemDelegate>
+#include <QStyleOptionViewItem>
+#include <QScrollBar>
 #include <QtMath>
 
 #include <algorithm>
@@ -178,6 +181,221 @@ QString prefectureCodeForPlace(const QString &place, const QList<Prefecture> &pr
     return cityCodes.value(place);
 }
 
+class AnimatedRankingList final : public QListWidget
+{
+public:
+    explicit AnimatedRankingList(QWidget *parent = nullptr) : QListWidget(parent)
+    {
+        setObjectName(QStringLiteral("DesignListWidget"));
+        setProperty("rankingAnimationActive", false);
+        setProperty("rankingAnimationProgress", 1.0);
+        setProperty("rankingAnimationDurationMs", 0);
+        connect(&motion::Motion::instance(), &motion::Motion::levelChanged, this,
+                [this](motion::MotionLevel level) {
+            if (level != motion::MotionLevel::Full && m_active)
+                finishAnimation();
+        });
+        connect(horizontalScrollBar(), &QScrollBar::valueChanged, this, [this] {
+            if (m_active) finishAnimation();
+        });
+        connect(verticalScrollBar(), &QScrollBar::valueChanged, this, [this] {
+            if (m_active) finishAnimation();
+        });
+    }
+
+    QHash<int, QRectF> currentRowRects() const
+    {
+        QHash<int, QRectF> result;
+        for (int row = 0; row < count(); ++row) {
+            QListWidgetItem *entry = item(row);
+            const int stableId = entry->data(Qt::UserRole).toInt();
+            if (m_active && m_endRects.contains(stableId))
+                result.insert(stableId, rectAt(stableId));
+            else
+                result.insert(stableId, finalRowRect(row));
+        }
+        return result;
+    }
+
+    void beginRowTransition(const QHash<int, QRectF> &oldRects, const QList<int> &oldOrder)
+    {
+        if (m_animation) m_animation->stop();
+        m_active = false;
+        m_lastDurationMs = 0;
+        m_startRects.clear();
+        m_endRects.clear();
+        QList<int> newOrder;
+        QHash<int, QRectF> finals;
+        for (int row = 0; row < count(); ++row) {
+            QListWidgetItem *entry = item(row);
+            const int stableId = entry->data(Qt::UserRole).toInt();
+            newOrder.append(stableId);
+            finals.insert(stableId, finalRowRect(row));
+        }
+        const bool hasBaseline = !oldOrder.isEmpty() && !newOrder.isEmpty();
+        if (!hasBaseline || !motion::Motion::enabled() || (oldOrder == newOrder && oldRects == finals)) {
+            publishState();
+            viewport()->update();
+            return;
+        }
+        bool moved = false;
+        for (int stableId : newOrder) {
+            const QRectF start = oldRects.value(stableId, finals.value(stableId));
+            const QRectF end = finals.value(stableId);
+            m_startRects.insert(stableId, start);
+            m_endRects.insert(stableId, end);
+            if (start != end) moved = true;
+        }
+        if (!moved) {
+            m_startRects.clear();
+            m_endRects.clear();
+            publishState();
+            viewport()->update();
+            return;
+        }
+        const int duration = motion::Motion::isFull()
+            ? 180 : motion::Motion::feedbackDuration(180);
+        m_lastDurationMs = duration;
+        if (duration <= 0) {
+            finishAnimation();
+            return;
+        }
+        if (m_animation == nullptr) {
+            m_animation = new QVariantAnimation(this);
+            m_animation->setStartValue(0.0);
+            m_animation->setEndValue(1.0);
+            m_animation->setEasingCurve(QEasingCurve::OutCubic);
+            connect(m_animation, &QVariantAnimation::valueChanged, this,
+                    [this](const QVariant &value) {
+                if (!isVisible()) {
+                    finishAnimation();
+                    return;
+                }
+                m_progress = std::clamp(value.toReal(), 0.0, 1.0);
+                publishState();
+                viewport()->update();
+            });
+            connect(m_animation, &QVariantAnimation::finished, this,
+                    [this] { finishAnimation(); });
+        }
+        m_progress = 0.0;
+        m_active = true;
+        m_animation->stop();
+        m_animation->setDuration(duration);
+        m_animation->start();
+        publishState();
+        viewport()->update();
+    }
+
+    void finishAnimation()
+    {
+        if (m_animation && m_animation->state() == QAbstractAnimation::Running)
+            m_animation->stop();
+        m_active = false;
+        m_progress = 1.0;
+        m_startRects.clear();
+        m_endRects.clear();
+        publishState();
+        viewport()->update();
+    }
+
+protected:
+    void paintEvent(QPaintEvent *event) override
+    {
+        if (!m_active) {
+            QListWidget::paintEvent(event);
+            return;
+        }
+        QPainter painter(viewport());
+        painter.fillRect(viewport()->rect(), palette().color(QPalette::Base));
+        QStyleOptionViewItem baseOption;
+        initViewItemOption(&baseOption);
+        for (int row = 0; row < count(); ++row) {
+            QListWidgetItem *entry = item(row);
+            const int stableId = entry->data(Qt::UserRole).toInt();
+            const QRectF current = rectAt(stableId);
+            if (current.bottom() < viewport()->rect().top() - current.height()
+                || current.top() > viewport()->rect().bottom() + current.height())
+                continue;
+            QStyleOptionViewItem option = baseOption;
+            option.rect = current.toAlignedRect();
+            option.text = entry->text();
+            option.font = font();
+            option.fontMetrics = fontMetrics();
+            option.displayAlignment = Qt::AlignLeft | Qt::AlignVCenter;
+            option.state = QStyle::State_Enabled;
+            if (entry->isSelected()) option.state |= QStyle::State_Selected;
+            option.features |= QStyleOptionViewItem::HasDisplay;
+            if (alternatingRowColors() && (row % 2) != 0)
+                option.features |= QStyleOptionViewItem::Alternate;
+            else
+                option.features &= ~QStyleOptionViewItem::Alternate;
+            itemDelegate()->paint(&painter, option, model()->index(row, 0));
+        }
+    }
+
+    void mousePressEvent(QMouseEvent *event) override
+    {
+        if (m_active) finishAnimation();
+        QListWidget::mousePressEvent(event);
+    }
+
+    void wheelEvent(QWheelEvent *event) override
+    {
+        if (m_active) finishAnimation();
+        QListWidget::wheelEvent(event);
+    }
+
+    void keyPressEvent(QKeyEvent *event) override
+    {
+        if (m_active) finishAnimation();
+        QListWidget::keyPressEvent(event);
+    }
+
+private:
+    QRectF finalRowRect(int row) const
+    {
+        const QRect rect = visualItemRect(item(row));
+        if (!rect.isEmpty())
+            return QRectF(rect);
+        const QSize hint = item(row)->sizeHint();
+        return QRectF(0, row * hint.height(), viewport()->width(),
+                      hint.height() > 0 ? hint.height() : fontMetrics().height() + 12);
+    }
+
+    QRectF rectAt(int stableId) const
+    {
+        const QRectF start = m_startRects.value(stableId);
+        const QRectF end = m_endRects.value(stableId, start);
+        return QRectF(start.x() + (end.x() - start.x()) * m_progress,
+                      start.y() + (end.y() - start.y()) * m_progress,
+                      start.width() + (end.width() - start.width()) * m_progress,
+                      start.height() + (end.height() - start.height()) * m_progress);
+    }
+
+    void publishState()
+    {
+        setProperty("rankingAnimationActive", m_active);
+        setProperty("rankingAnimationProgress", m_progress);
+        setProperty("rankingAnimationDurationMs", m_lastDurationMs);
+        QVariantMap rects;
+        for (int row = 0; row < count(); ++row) {
+            const int stableId = item(row)->data(Qt::UserRole).toInt();
+            const QRectF current = m_active && m_endRects.contains(stableId)
+                ? rectAt(stableId) : finalRowRect(row);
+            rects.insert(QString::number(stableId), current);
+        }
+        setProperty("rankingRowRects", rects);
+    }
+
+    QVariantAnimation *m_animation = nullptr;
+    QHash<int, QRectF> m_startRects;
+    QHash<int, QRectF> m_endRects;
+    qreal m_progress = 1.0;
+    int m_lastDurationMs = 0;
+    bool m_active = false;
+};
+
 class StatisticsChart final : public QWidget
 {
 public:
@@ -189,6 +407,16 @@ public:
         setMinimumSize(340, 336);
         setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
         connect(&m_themes, &ThemeService::themeChanged, this, [this] { update(); });
+        connect(&motion::Motion::instance(), &motion::Motion::levelChanged, this,
+                [this](motion::MotionLevel level) {
+            if (level == motion::MotionLevel::Full) return;
+            if (m_barAnimating || (m_barAnimation != nullptr
+                && m_barAnimation->state() == QAbstractAnimation::Running))
+                finishBarAnimation();
+            if (m_mapAnimating || (m_mapAnimation != nullptr
+                && m_mapAnimation->state() == QAbstractAnimation::Running))
+                finishMapAnimation();
+        });
     }
 
     void setHeading(const QString &title, const QString &description, bool visible = true)
@@ -360,7 +588,14 @@ public:
         };
         const auto rankingTitle = QCoreApplication::translate("Darkeye", "地区排名");
         layout->addWidget(new DesignLabel(rankingTitle, sidebar));
-        m_ranking = addList(rankingTitle);
+        auto *rankingList = new AnimatedRankingList(sidebar);
+        rankingList->setAccessibleName(rankingTitle);
+        rankingList->setAlternatingRowColors(true);
+        rankingList->setUniformItemSizes(true);
+        rankingList->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        rankingList->setMinimumSize(0, 0);
+        layout->addWidget(rankingList, 1);
+        m_ranking = rankingList;
         m_detailHeading = new DesignLabel({}, sidebar);
         layout->addWidget(m_detailHeading);
         m_detailStatus = new DesignLabel({}, sidebar);
@@ -399,6 +634,7 @@ public:
         m_resetMap->setEnabled(false);
         m_mapSummary->clear();
         m_ranking->clear();
+        static_cast<AnimatedRankingList *>(m_ranking)->finishAnimation();
         m_hoveredPrefecture = -1;
         m_selectedPrefecture = -1;
         unsetCursor();
@@ -496,6 +732,11 @@ public:
         std::stable_sort(ranked.begin(), ranked.end(), [this](int left, int right) {
             return m_prefectures[left].actressIds.size() > m_prefectures[right].actressIds.size();
         });
+        auto *rankingList = static_cast<AnimatedRankingList *>(m_ranking);
+        const QHash<int, QRectF> oldRects = rankingList->currentRowRects();
+        QList<int> oldOrder;
+        for (int row = 0; row < m_ranking->count(); ++row)
+            oldOrder.append(m_ranking->item(row)->data(Qt::UserRole).toInt());
         {
             const QSignalBlocker blocker(m_ranking);
             m_ranking->clear();
@@ -508,6 +749,7 @@ public:
                     m_ranking->setCurrentItem(item);
             }
         }
+        rankingList->beginRowTransition(oldRects, oldOrder);
         setMouseTracking(true);
         updatePrefectureDetails();
         showChart(Type::BirthplaceMap);
@@ -1124,6 +1366,9 @@ private:
 
     void finishBarAnimation()
     {
+        if (m_barAnimation != nullptr
+            && m_barAnimation->state() == QAbstractAnimation::Running)
+            m_barAnimation->stop();
         m_barProgress = 1.0;
         m_barDrawnValues = targetBarValues();
         m_barFade = false;
@@ -1183,6 +1428,9 @@ private:
 
     void finishMapAnimation()
     {
+        if (m_mapAnimation != nullptr
+            && m_mapAnimation->state() == QAbstractAnimation::Running)
+            m_mapAnimation->stop();
         m_mapProgress = 1.0;
         m_mapDisplayCounts = m_mapTargetCounts;
         m_mapAnimating = false;

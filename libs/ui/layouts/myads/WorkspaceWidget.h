@@ -98,6 +98,8 @@ public:
                                           const QPoint &position);
     [[nodiscard]] static QRect previewRectForZone(const QRect &area,
                                                   DropZone zone);
+    // Pure, window-independent heavy-page detection used for placeholder transitions.
+    [[nodiscard]] static bool usesLayoutPlaceholder(const QWidget *contentWidget);
     void showDropPreview(PaneWidget *target, DropZone zone);
     void hideDropPreview();
 

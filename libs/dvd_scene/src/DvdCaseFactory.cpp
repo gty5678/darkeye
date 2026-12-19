@@ -10,13 +10,13 @@ DvdCaseFactory::DvdCaseFactory(std::shared_ptr<const ModelAsset> asset):m_asset(
     m_hasShelf=m_asset && !m_asset->nodes.empty() && m_asset->nodes.back().name=="DVD_Shelf";
 }
 
-void DvdCaseFactory::updateSparkle(Scene &scene,const DvdCaseInstance &instance) const
+void DvdCaseFactory::updateSparkle(Scene &scene,const DvdCaseInstance &instance,bool animated) const
 {
     const float seed=float(qHash(instance.stableId)%65536);
     for(const auto id:instance.spineCoverPrimitives) {
         const auto *node=scene.node(id);
         if(!node || !node->material) continue;
-        const auto sparkle=instance.hasLocalVideo?QVector4D(0,seed,1,0):QVector4D();
+        const auto sparkle=instance.hasLocalVideo?QVector4D(0,seed,1,animated?0:1):QVector4D();
         if(node->material->sparkle==sparkle) continue;
         auto material=std::make_shared<Material>(*node->material);
         material->sparkle=sparkle;

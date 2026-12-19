@@ -29,6 +29,7 @@
 #include <QStackedWidget>
 #include <QSqlError>
 #include <QScopeGuard>
+#include <QTimer>
 #include "motion/Motion.h"
 #include <QTemporaryDir>
 #include <QWheelEvent>
@@ -42,12 +43,14 @@ private slots:
     void reproducesOverviewAndPersonalStatistics();
     void rendersPersonalDataPanels();
     void heatmapKeepsCommittedContentAcrossRequests();
+    void heatmapAsyncSourceHintAndOutOfOrderCompletion();
     void shootingAgeHistogramKeepsBarsVisibleUnderCurve();
     void birthplaceMapCountsAndListsActressesByPrefecture();
     void workChartFollowsWorkTagQuery_data();
     void workChartFollowsWorkTagQuery();
     void summaryCardsAnimateSmallChangesWithoutChangingRealText();
     void barChartAnimatesSameScaleFadesAndInterrupts();
+    void leaderboardRowsUseStablePrefectureIds();
 };
 
 void StatisticsRepositoryTest::birthplaceMapCountsAndListsActressesByPrefecture()
@@ -215,6 +218,34 @@ void StatisticsRepositoryTest::birthplaceMapCountsAndListsActressesByPrefecture(
     QCOMPARE(displayedCounts.at(12).toDouble(), 0.0);  // 東京都 code 13
     QCOMPARE(displayedCounts.at(46).toDouble(), 2.0);  // 沖縄県 code 47
     QVERIFY(chart->accessibleDescription().contains(QStringLiteral("已定位 4 / 7 人")));
+
+    // Runtime Full -> Reduced settles an in-flight map color transition to the
+    // latest target immediately without leaving the old tween active.
+    QVERIFY(query.exec(QStringLiteral("UPDATE actress SET birthplace='福岡県' WHERE actress_id=5")));
+    page.refresh();
+    QVERIFY(chart->property("mapColorAnimating").toBool());
+    QTRY_VERIFY_WITH_TIMEOUT(chart->property("mapColorProgress").toDouble() > 0.1, 1000);
+    Motion::setLevel(MotionLevel::Reduced);
+    QVERIFY(!chart->property("mapColorAnimating").toBool());
+    QCOMPARE(chart->property("mapColorProgress").toDouble(), 1.0);
+    QCOMPARE(chart->property("mapDisplayCounts").toList().at(39).toDouble(), 1.0); // 福岡県 code 40
+    QCOMPARE(chart->property("mapDisplayCounts").toList().at(0).toDouble(), 0.0);
+    Motion::setLevel(MotionLevel::Full);
+
+    // Hiding the page settles an in-flight map transition with the latest
+    // target; restoring it shows final colors without stale tweening.
+    QVERIFY(query.exec(QStringLiteral("UPDATE actress SET birthplace='宮城県' WHERE actress_id=5")));
+    page.refresh();
+    QVERIFY(chart->property("mapColorAnimating").toBool());
+    page.hide();
+    QCoreApplication::processEvents();
+    QTRY_VERIFY_WITH_TIMEOUT(!chart->property("mapColorAnimating").toBool(), 1000);
+    QCOMPARE(chart->property("mapColorProgress").toDouble(), 1.0);
+    QCOMPARE(chart->property("mapDisplayCounts").toList().at(3).toDouble(), 1.0); // 宮城県 code 04
+    page.show();
+    QCoreApplication::processEvents();
+    QVERIFY(!chart->property("mapColorAnimating").toBool());
+    QCOMPARE(chart->property("mapDisplayCounts").toList().at(3).toDouble(), 1.0);
 
     // Motion off commits final colors immediately with zero duration.
     Motion::setLevel(MotionLevel::Off);
@@ -502,7 +533,9 @@ void StatisticsRepositoryTest::heatmapKeepsCommittedContentAcrossRequests()
         page->findChild<QWidget *>(QStringLiteral("PersonalRecordHeatmap")));
     QVERIFY(chart);
     const int currentYear = QDate::currentDate().year();
-    QTRY_COMPARE(chart->year(), currentYear);
+    QTRY_VERIFY_WITH_TIMEOUT(!page->isHeatmapWaiting(), 1500);
+    QCoreApplication::processEvents();
+    QCOMPARE(chart->year(), currentYear);
     QVERIFY(title->text() != QStringLiteral("加载中..."));
     QCOMPARE(stack->currentWidget(), static_cast<QWidget *>(heatmap));
     QVERIFY(page->heatmapError().isEmpty());
@@ -569,6 +602,160 @@ void StatisticsRepositoryTest::heatmapKeepsCommittedContentAcrossRequests()
     delete page;
     QCoreApplication::processEvents();
     QVERIFY(true);
+}
+
+void StatisticsRepositoryTest::heatmapAsyncSourceHintAndOutOfOrderCompletion()
+{
+    using namespace darkeye::motion;
+    Motion::setLevel(MotionLevel::Full);
+    const auto restore = qScopeGuard([] { Motion::setLevel(MotionLevel::Full); });
+    darkeye::test::TemporaryDatabases databases;
+    QString error;
+    QVERIFY2(databases.initialize(&error), qPrintable(error));
+    auto *application = qobject_cast<QApplication *>(QCoreApplication::instance());
+    QVERIFY(application);
+    darkeye::ThemeService themes(*application);
+    QVERIFY(themes.setTheme(darkeye::ThemeId::Light));
+    darkeye::PrivateRepository repository(databases.privateConnection.database());
+    QVERIFY(repository.addSexualArousalRecord(QStringLiteral("2020-03-01 06:00"),
+                                              QString(), &error));
+
+    struct PendingQuery {
+        int year = 0;
+        int kind = 0;
+        darkeye::RecordHeatmapPage::HeatmapQueryCompletion completion;
+    };
+    QList<PendingQuery> pending;
+    auto *page = new darkeye::RecordHeatmapPage(
+        databases.publicConnection.database(), databases.privateConnection.database(), themes);
+    page->setHeatmapQueryLoaderForTesting(
+        [&pending](int year, int kind,
+                   darkeye::RecordHeatmapPage::HeatmapQueryCompletion completion) {
+        pending.append({year, kind, std::move(completion)});
+    });
+    page->resize(1000, 420);
+    page->show();
+    QCoreApplication::processEvents();
+    QVERIFY(!pending.isEmpty());
+    {
+        auto initial = pending.takeFirst();
+        initial.completion({}, QString(), 5);
+    }
+    QCoreApplication::processEvents();
+    auto *status = page->findChild<QLabel *>(QStringLiteral("RecordHeatmapStatus"));
+    auto *title = page->findChild<QLabel *>(QStringLiteral("RecordHeatmapTitle"));
+    auto *chart = static_cast<darkeye::CalendarHeatmap *>(
+        page->findChild<QWidget *>(QStringLiteral("PersonalRecordHeatmap")));
+    QVERIFY(status && title && chart);
+    struct VisibilitySpy final : QObject {
+        int shows = 0;
+        bool eventFilter(QObject *, QEvent *event) override {
+            if (event->type() == QEvent::Show) ++shows;
+            return false;
+        }
+    } visibility;
+    status->installEventFilter(&visibility);
+    const int currentYear = QDate::currentDate().year();
+    QTRY_VERIFY(!page->isHeatmapWaiting());
+    QCOMPARE(chart->year(), currentYear);
+    QVERIFY(!status->isVisible());
+
+    QPushButton *year2020 = nullptr;
+    for (auto *button : page->findChildren<QPushButton *>())
+        if (button->text() == QStringLiteral("2020")) year2020 = button;
+    QVERIFY(year2020);
+
+    // 50ms completion never flashes the 200ms waiting hint.
+    year2020->click();
+    QCoreApplication::processEvents();
+    QCOMPARE(pending.size(), 1);
+    {
+        auto request = pending.takeFirst();
+        QCOMPARE(request.year, 2020);
+        auto completion = std::move(request.completion);
+        QTimer::singleShot(50, page, [completion = std::move(completion)]() mutable {
+            completion({{QDate(2020, 3, 1), 3}}, QString(), 50);
+        });
+    }
+    QTest::qWait(30);
+    QVERIFY(page->isHeatmapWaiting());
+    QVERIFY(!status->isVisible());
+    QTRY_COMPARE_WITH_TIMEOUT(chart->year(), 2020, 1000);
+    QCOMPARE(title->text(), QStringLiteral("撸管3次在当年中"));
+    QVERIFY(!status->isVisible());
+    QCOMPARE(visibility.shows, 0);
+    QCOMPARE(page->lastHeatmapQueryMs(), 50);
+
+    // 250ms source shows the lightweight hint while the UI event loop stays
+    // responsive; the previously committed title/chart remain visible.
+    auto *nextKind = page->findChild<QPushButton *>(QStringLiteral("RecordKindNext"));
+    QVERIFY(nextKind);
+    nextKind->click();
+    QCoreApplication::processEvents();
+    QCOMPARE(pending.size(), 1);
+    bool eventLoopTick = false;
+    {
+        auto request = pending.takeFirst();
+        QTimer::singleShot(60, page, [&eventLoopTick] { eventLoopTick = true; });
+        auto completion = std::move(request.completion);
+        QTimer::singleShot(250, page, [completion = std::move(completion)]() mutable {
+            completion({{QDate(2020, 3, 1), 4}}, QString(), 250);
+        });
+    }
+    QVERIFY(!status->isVisible());
+    QVERIFY(title->text() != QStringLiteral("加载中..."));
+    const int showsBefore = visibility.shows;
+    QTRY_COMPARE_WITH_TIMEOUT(title->text(), QStringLiteral("做爱4次在当年中"), 1000);
+    QCoreApplication::processEvents();
+    QVERIFY(eventLoopTick);
+    QVERIFY(visibility.shows > showsBefore);
+    QVERIFY(!status->isVisible());
+    QCOMPARE(chart->data().value(QDate(2020, 3, 1)), 4);
+    QCOMPARE(page->lastHeatmapQueryMs(), 250);
+    QVERIFY(!page->isHeatmapWaiting());
+
+    // A->B->C out-of-order completion: only the latest request may touch
+    // title, chart, error/status or pending state.
+    pending.clear();
+    nextKind->click();
+    nextKind->click();
+    nextKind->click();
+    QCOMPARE(pending.size(), 3);
+    auto requestA = pending.takeAt(0);
+    auto requestB = pending.takeAt(0);
+    auto requestC = pending.takeAt(0);
+    requestB.completion({{QDate(2020, 4, 4), 9}}, QString(), 20);
+    QCoreApplication::processEvents();
+    QVERIFY(page->isHeatmapWaiting());
+    QCOMPARE(title->text(), QStringLiteral("做爱4次在当年中"));
+    QCOMPARE(chart->data().value(QDate(2020, 3, 1)), 4);
+    requestA.completion({}, QStringLiteral("stale failure"), 30);
+    QCoreApplication::processEvents();
+    QVERIFY(page->isHeatmapWaiting());
+    QVERIFY(page->heatmapError().isEmpty());
+    QCOMPARE(title->text(), QStringLiteral("做爱4次在当年中"));
+    QVERIFY(!status->isVisible());
+    requestC.completion({{QDate(2020, 5, 5), 2}}, QString(), 40);
+    QCoreApplication::processEvents();
+    QTRY_VERIFY(!page->isHeatmapWaiting());
+    QCOMPARE(title->text(), QStringLiteral("做爱2次在当年中"));
+    QCOMPARE(chart->data().size(), 1);
+    QCOMPARE(chart->data().value(QDate(2020, 5, 5)), 2);
+    QVERIFY(page->heatmapError().isEmpty());
+    QVERIFY(!status->isVisible());
+    QCOMPARE(page->lastHeatmapQueryMs(), 40);
+
+    // Destroying the page before a delayed completion returns cannot write back.
+    pending.clear();
+    nextKind->click();
+    QCoreApplication::processEvents();
+    QVERIFY(!pending.isEmpty());
+    auto delayed = pending.takeFirst();
+    QPointer<darkeye::RecordHeatmapPage> guard(page);
+    delete page;
+    delayed.completion({{QDate(2020, 6, 6), 1}}, QString(), 10);
+    QCoreApplication::processEvents();
+    QVERIFY(guard.isNull());
 }
 
 void StatisticsRepositoryTest::shootingAgeHistogramKeepsBarsVisibleUnderCurve()
@@ -768,6 +955,21 @@ void StatisticsRepositoryTest::summaryCardsAnimateSmallChangesWithoutChangingRea
     QCOMPARE(label->property("statisticProgress").toDouble(), 1.0);
     QCOMPARE(label->property("statisticDisplayedValue").toDouble(), 10.0);
     QCOMPARE(label->text(), QStringLiteral("10"));
+
+    // Runtime Full -> Reduced finishes the in-flight number animation to the
+    // formal target without intermediate painted text lingering.
+    cards.show();
+    QCoreApplication::processEvents();
+    Motion::setLevel(MotionLevel::Full);
+    QVERIFY(addWork(QStringLiteral("SUM-11")));
+    cards.refresh();
+    QCOMPARE(label->text(), QStringLiteral("11"));
+    QVERIFY(label->property("statisticAnimating").toBool());
+    Motion::setLevel(MotionLevel::Reduced);
+    QVERIFY(!label->property("statisticAnimating").toBool());
+    QCOMPARE(label->property("statisticProgress").toDouble(), 1.0);
+    QCOMPARE(label->property("statisticDisplayedValue").toDouble(), 11.0);
+    QCOMPARE(label->text(), QStringLiteral("11"));
 }
 
 void StatisticsRepositoryTest::barChartAnimatesSameScaleFadesAndInterrupts()
@@ -861,11 +1063,21 @@ void StatisticsRepositoryTest::barChartAnimatesSameScaleFadesAndInterrupts()
                                (QVariantList{2.0, 1.0}), 1500);
     QTRY_VERIFY_WITH_TIMEOUT(!chart->property("chartBarAnimating").toBool(), 1000);
 
-    // Adding another 2020 work with all tags changes the axis scale; the
-    // chart fades instead of interpolating heights against different axes.
+    // Runtime Full -> Reduced finishes an in-flight bar interpolation to the
+    // exact target and stops the old animation driver.
     tags->setSelectedIds({tagA, tagB});
     QVERIFY(filter.flush());
-    QTRY_VERIFY_WITH_TIMEOUT(!chart->property("chartBarAnimating").toBool(), 1000);
+    QVERIFY(chart->property("chartBarAnimating").toBool());
+    QTRY_VERIFY_WITH_TIMEOUT(chart->property("chartBarProgress").toDouble() > 0.1, 1000);
+    Motion::setLevel(MotionLevel::Reduced);
+    QVERIFY(!chart->property("chartBarAnimating").toBool());
+    QCOMPARE(chart->property("chartBarProgress").toDouble(), 1.0);
+    QCOMPARE(chart->property("chartBarDrawnValues").toList(),
+             (QVariantList{2.0, 2.0}));
+    Motion::setLevel(MotionLevel::Full);
+
+    // Adding another 2020 work with all tags changes the axis scale; the
+    // chart fades instead of interpolating heights against different axes.
     QVERIFY(addWork(QStringLiteral("BAR-5"), QStringLiteral("2020-03-01"), tagB));
     page.refreshWorkQuery();
     QVERIFY(chart->property("chartBarAnimating").toBool());
@@ -907,6 +1119,124 @@ void StatisticsRepositoryTest::barChartAnimatesSameScaleFadesAndInterrupts()
     QCOMPARE(chart->property("chartBarProgress").toDouble(), 1.0);
     QCOMPARE(chart->property("chartBarDrawnValues").toList(),
              (QVariantList{3.0, 2.0}));
+}
+
+void StatisticsRepositoryTest::leaderboardRowsUseStablePrefectureIds()
+{
+    using namespace darkeye::motion;
+    Motion::setLevel(MotionLevel::Full);
+    const auto restore = qScopeGuard([] { Motion::setLevel(MotionLevel::Full); });
+    QTemporaryDir directory;
+    darkeye::SqliteConnection connection;
+    QString error;
+    QVERIFY(connection.open(directory.filePath(QStringLiteral("public.db")), false, &error));
+    QVERIFY(darkeye::SchemaManager::initializeEmptyDatabase(
+        connection, darkeye::DatabaseKind::Public, &error));
+    QSqlQuery query(connection.database());
+    QVERIFY(query.exec(QStringLiteral(
+        "INSERT INTO actress(actress_id, birthplace) VALUES "
+        "(1,'沖縄県'),(2,'沖縄県'),(3,'神奈川県'),(4,NULL)")));
+    QVERIFY(query.exec(QStringLiteral(
+        "INSERT INTO actress_name(actress_id, jp, name_type) VALUES "
+        "(1,'Okinawa One',1),(2,'Okinawa Two',1),(3,'Kanagawa One',1),(4,'Kanagawa Two',1)")));
+    darkeye::ThemeService themes(*qobject_cast<QApplication *>(QCoreApplication::instance()));
+    darkeye::ActressBirthplacePage page(connection.database(), themes);
+    page.resize(1100, 680);
+    page.show();
+    auto *chart = page.captureContent();
+    QVERIFY(chart);
+    QCoreApplication::processEvents();
+    QListWidget *ranking = nullptr;
+    for (auto *list : page.findChildren<QListWidget *>())
+        if (list->accessibleName() == QStringLiteral("地区排名")) ranking = list;
+    QVERIFY(ranking);
+    QTRY_COMPARE(ranking->count(), 2);
+    QVERIFY(!ranking->property("rankingAnimationActive").toBool());
+    const int kanagawaId = ranking->item(1)->data(Qt::UserRole).toInt();
+    QCOMPARE(kanagawaId, 13); // prefecture code 14 - 1
+    const QRect kanagawaOldRect = ranking->visualItemRect(ranking->item(1));
+    ranking->setCurrentRow(1);
+    QCOMPARE(ranking->currentItem()->data(Qt::UserRole).toInt(), kanagawaId);
+    QCOMPARE(page.selectedActressIds().size(), 1);
+
+    // Counts change so Kanagawa overtakes Okinawa; rows move over ~180ms while
+    // the selected entity stays selected and item text is always true data.
+    QVERIFY(query.exec(QStringLiteral("UPDATE actress SET birthplace='神奈川県' WHERE actress_id=4")));
+    page.refresh();
+    QCOMPARE(ranking->count(), 2);
+    QCOMPARE(ranking->item(0)->data(Qt::UserRole).toInt(), kanagawaId);
+    QCOMPARE(ranking->item(0)->text(), QStringLiteral("神奈川県 · 2 人"));
+    QCOMPARE(ranking->currentRow(), 0);
+    QCOMPARE(ranking->currentItem()->data(Qt::UserRole).toInt(), kanagawaId);
+    QCOMPARE(page.selectedActressIds().size(), 2);
+    QVERIFY(ranking->property("rankingAnimationActive").toBool());
+    QCOMPARE(ranking->property("rankingAnimationDurationMs").toInt(), 180);
+    QVERIFY(ranking->property("rankingAnimationProgress").toDouble() < 1.0);
+    const QVariantMap initialRects = ranking->property("rankingRowRects").toMap();
+    QVERIFY(initialRects.contains(QString::number(kanagawaId)));
+    QCOMPARE(initialRects.value(QString::number(kanagawaId)).toRectF().y(),
+             qreal(kanagawaOldRect.y()));
+    QTest::qWait(40);
+    const double midProgress = ranking->property("rankingAnimationProgress").toDouble();
+    QVERIFY(midProgress > 0.0 && midProgress < 1.0);
+    const QRectF midRect = ranking->property("rankingRowRects").toMap()
+                               .value(QString::number(kanagawaId)).toRectF();
+    const QRectF finalRect = QRectF(ranking->visualItemRect(ranking->item(0)));
+    QVERIFY(midRect.y() < kanagawaOldRect.y());
+    QVERIFY(midRect.y() > finalRect.y());
+    QTRY_VERIFY_WITH_TIMEOUT(!ranking->property("rankingAnimationActive").toBool(), 1500);
+    QCOMPARE(ranking->property("rankingAnimationProgress").toDouble(), 1.0);
+    QCOMPARE(ranking->item(0)->text(), QStringLiteral("神奈川県 · 2 人"));
+    QCOMPARE(ranking->currentItem()->data(Qt::UserRole).toInt(), kanagawaId);
+
+    // A user press interrupts the row transition immediately; hit testing and
+    // selection then use the committed row order.
+    QVERIFY(query.exec(QStringLiteral(
+        "UPDATE actress SET birthplace=NULL WHERE actress_id=4")));
+    page.refresh();
+    QVERIFY(ranking->property("rankingAnimationActive").toBool());
+    const QPoint rowCenter = ranking->visualItemRect(ranking->item(0)).center();
+    QTest::mousePress(ranking->viewport(), Qt::LeftButton, Qt::NoModifier, rowCenter);
+    QVERIFY(!ranking->property("rankingAnimationActive").toBool());
+    QCOMPARE(ranking->property("rankingAnimationProgress").toDouble(), 1.0);
+    QTest::mouseRelease(ranking->viewport(), Qt::LeftButton, Qt::NoModifier, rowCenter);
+    QCOMPARE(ranking->currentItem()->data(Qt::UserRole).toInt(), 46); // Okinawa row 0
+
+    // Reduced keeps only short feedback; Off updates directly; runtime switch
+    // cancels an in-flight Full transition.
+    Motion::setLevel(MotionLevel::Reduced);
+    QVERIFY(query.exec(QStringLiteral(
+        "UPDATE actress SET birthplace='神奈川県' WHERE actress_id IN (1,4)")));
+    page.refresh();
+    QCOMPARE(ranking->item(0)->data(Qt::UserRole).toInt(), kanagawaId);
+    QVERIFY(ranking->property("rankingAnimationActive").toBool());
+    QCOMPARE(ranking->property("rankingAnimationDurationMs").toInt(), 100);
+    QTRY_VERIFY_WITH_TIMEOUT(!ranking->property("rankingAnimationActive").toBool(), 1000);
+
+    Motion::setLevel(MotionLevel::Full);
+    QVERIFY(query.exec(QStringLiteral(
+        "UPDATE actress SET birthplace='沖縄県' WHERE actress_id IN (1,4)")));
+    page.refresh();
+    QVERIFY(ranking->property("rankingAnimationActive").toBool());
+    Motion::setLevel(MotionLevel::Reduced);
+    QVERIFY(!ranking->property("rankingAnimationActive").toBool());
+    QCOMPARE(ranking->property("rankingAnimationProgress").toDouble(), 1.0);
+    QCOMPARE(ranking->item(0)->data(Qt::UserRole).toInt(), 46);
+
+    Motion::setLevel(MotionLevel::Off);
+    QVERIFY(query.exec(QStringLiteral(
+        "UPDATE actress SET birthplace='神奈川県' WHERE actress_id IN (1,4)")));
+    page.refresh();
+    QVERIFY(!ranking->property("rankingAnimationActive").toBool());
+    QCOMPARE(ranking->property("rankingAnimationDurationMs").toInt(), 0);
+    QCOMPARE(ranking->item(0)->data(Qt::UserRole).toInt(), kanagawaId);
+
+    // Empty ranking clears rows without leaving an animation active.
+    QVERIFY(query.exec(QStringLiteral("UPDATE actress SET birthplace=NULL")));
+    page.refresh();
+    QCOMPARE(ranking->count(), 0);
+    QVERIFY(!ranking->property("rankingAnimationActive").toBool());
+    QCOMPARE(ranking->property("rankingAnimationProgress").toDouble(), 1.0);
 }
 
 DARKEYE_TEST_MAIN(StatisticsRepositoryTest, QApplication)

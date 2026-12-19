@@ -12,6 +12,7 @@
 #include <QLabel>
 #include <QPainter>
 #include <QSignalSpy>
+#include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QScreen>
@@ -271,6 +272,132 @@ private slots:
         const auto resized=view.selectedFrontRect();
         QVERIFY(resized);
         QVERIFY(resized!=bounds);
+    }
+
+    void idleSparkleFreezesInReducedAndOffModes()
+    {
+        using namespace darkeye::motion;
+        Motion::setLevel(MotionLevel::Full);
+        const auto restore=qScopeGuard([] { Motion::setLevel(MotionLevel::Full); });
+        GltfLoader loader;
+        const auto loaded=loadDvdModel(loader);
+        QVERIFY2(loaded,qPrintable(loaded.error));
+        DvdSceneWidget view;
+        view.resize(QSize(1000,500).boundedTo(view.screen()->availableGeometry().size()-QSize(80,80)));
+        auto items=sampleItems(2);
+        items.first().hasLocalVideo=true;
+        view.setMotionLevel(MotionLevel::Reduced);
+        QVERIFY(view.setModel(loaded.asset));
+        QVERIFY(view.setItems(items));
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        auto *canvas=view.renderWidget();
+        QTRY_VERIFY(canvas->statistics().submittedFrames>0);
+        QTRY_COMPARE_WITH_TIMEOUT(view.pendingCovers(),0,5000);
+        QTest::qWait(120);
+        const auto sparkleFrozen=[&] {
+            for(const auto &part:canvas->scene()->renderItems()) {
+                const auto *node=canvas->scene()->node(part.node);
+                if(!node || !node->material) continue;
+                auto ancestor=node;
+                while(ancestor && !ancestor->name.startsWith(QStringLiteral("dvd-")))
+                    ancestor=canvas->scene()->node(ancestor->parent);
+                if(ancestor && ancestor->name==QStringLiteral("dvd-0")
+                    && node->material->sparkle.z()>0.5f)
+                    return node->material->sparkle.w()>0.5f;
+            }
+            return false;
+        };
+        QVERIFY(sparkleFrozen());
+        const auto reducedFrames=canvas->statistics().submittedFrames;
+        const auto reducedSize=canvas->statistics().pixelSize;
+        QVERIFY(!reducedSize.isEmpty());
+        QTest::qWait(300);
+        QCOMPARE(canvas->statistics().submittedFrames,reducedFrames);
+        QCOMPARE(canvas->statistics().pixelSize,reducedSize);
+
+        view.setMotionLevel(MotionLevel::Off);
+        QTRY_VERIFY(canvas->statistics().submittedFrames>reducedFrames);
+        QTest::qWait(60);
+        QVERIFY(sparkleFrozen());
+        const auto offFrames=canvas->statistics().submittedFrames;
+        const auto offSize=canvas->statistics().pixelSize;
+        QTest::qWait(300);
+        QCOMPARE(canvas->statistics().submittedFrames,offFrames);
+        QCOMPARE(canvas->statistics().pixelSize,offSize);
+
+        // Full keeps the existing active local-video decoration contract, and
+        // switching away from it stops the idle frame stream again.
+        view.setMotionLevel(MotionLevel::Full);
+        QTRY_VERIFY(canvas->statistics().submittedFrames>=offFrames+5);
+        auto enabled=false;
+        for(const auto &part:canvas->scene()->renderItems()) {
+            const auto *node=canvas->scene()->node(part.node);
+            if(node && node->material && node->material->sparkle.z()>0.5f) {
+                enabled=true;
+                QVERIFY(node->material->sparkle.w()<0.5f);
+            }
+        }
+        QVERIFY(enabled);
+        view.setMotionLevel(MotionLevel::Reduced);
+        QTest::qWait(60);
+        const auto frozenFrames=canvas->statistics().submittedFrames;
+        QTest::qWait(250);
+        QCOMPARE(canvas->statistics().submittedFrames,frozenFrames);
+    }
+
+    void hoverDeadlinePreemptedByContinuousMotion()
+    {
+        GltfLoader loader;
+        const auto loaded=loadDvdModel(loader);
+        QVERIFY2(loaded,qPrintable(loaded.error));
+        DvdSceneWidget view;
+        view.resize(900,560);
+        QVERIFY(view.setModel(loaded.asset));
+        QVERIFY(view.setItems(sampleItems(40)));
+        view.resize(view.size().boundedTo(view.screen()->availableGeometry().size()-QSize(80,80)));
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        QTRY_VERIFY(view.renderWidget()->statistics().submittedFrames>0);
+        QTest::qWait(120);
+        view.setShelfOffset(12*DvdShelfController::spacing,true);
+        QTest::qWait(80);
+        auto scene=view.renderWidget()->scene();
+        QPointF point;
+        for(const auto &part:scene->renderItems()) {
+            const auto *node=scene->node(part.node);
+            const auto *parent=node?scene->node(node->parent):nullptr;
+            if(!parent || node->name!="DVD_Shelf") continue;
+            auto ancestor=parent;
+            while(ancestor && !ancestor->name.startsWith("dvd-")) ancestor=scene->node(ancestor->parent);
+            if(!ancestor) continue;
+            QVector3D center;
+            for(const auto &v:part.mesh->vertices) center+=QVector3D(v.position[0],v.position[1],v.position[2]);
+            center/=float(part.mesh->vertices.size());
+            const auto projected=view.renderWidget()->camera().project(part.world.map(center),view.renderWidget()->size());
+            if(!projected) continue;
+            const QPoint p=projected->toPoint();
+            if(view.renderWidget()->rect().contains(p)) { point=*projected; break; }
+        }
+        QVERIFY(!point.isNull());
+        auto *canvas=view.renderWidget();
+        QMouseEvent move(QEvent::MouseMove,point,canvas->mapToGlobal(point),
+                         Qt::NoButton,Qt::NoButton,Qt::NoModifier);
+        QApplication::sendEvent(canvas,&move);
+        // The 80ms single hover deadline is armed as the only pending wake.
+        QTRY_COMPARE_WITH_TIMEOUT(view.property("dvdWakeKind").toInt(),3,1000);
+        QVERIFY(view.property("dvdWakeDelayMs").toInt()>0);
+
+        QSignalSpy frames(canvas,SIGNAL(frameSubmitted()));
+        QWheelEvent wheel(point,canvas->mapToGlobal(point),{},QPoint(0,120),
+                          Qt::NoButton,Qt::NoModifier,Qt::ScrollUpdate,false);
+        QApplication::sendEvent(canvas,&wheel);
+        // Scrolling upgrades the pending hover wake to the first continuous
+        // frame immediately instead of waiting for the hover deadline.
+        QCOMPARE(view.property("dvdWakeKind").toInt(),1);
+        QCOMPARE(view.property("dvdWakeDelayMs").toInt(),0);
+        QTRY_VERIFY_WITH_TIMEOUT(!frames.isEmpty(),1000);
+        QTRY_VERIFY_WITH_TIMEOUT(std::abs(view.shelfOffset()-view.shelfTargetOffset())<1e-5f,2000);
     }
 
     void wheelRefreshesHoverWithoutMouseMovement()
@@ -1407,6 +1534,100 @@ private slots:
         pullInteraction.advance(camera,0.65);
         QCOMPARE(pullInteraction.state(),DvdInteractionController::State::Focused);
         QCOMPARE(pullInteraction.selectedId(),pullB.stableId);
+    }
+
+    void insertingCaseFollowsMovedSlot()
+    {
+        using Sound=DvdInteractionController::Sound;
+        Scene scene;
+        DvdCaseFactory factory(model());
+        const auto items=sampleItems(2);
+        std::map<QString,DvdCaseInstance> cases;
+        for(int index=0;index<items.size();++index)
+            cases.emplace(items[index].stableId,factory.create(scene,items[index],index,{}));
+        QList<Sound> played;
+        DvdInteractionController interaction(scene,cases,[&](Sound sound) { played.append(sound); });
+        Camera camera;
+        camera.distance=0.25f;
+        camera.target={0,0.1f,0};
+        auto &a=cases.at(items[0].stableId);
+        const auto &b=cases.at(items[1].stableId);
+        QVERIFY(interaction.select(a.stableId,camera,0));
+        interaction.advance(camera,0.2);
+        interaction.advance(camera,0.6);
+        interaction.toggleOpen(0.7);
+        interaction.advance(camera,1.15);
+        QVERIFY(a.expanded);
+        played.clear();
+
+        // Switch to B: the displaced A close/align/insert phases run in the
+        // traditional 0.14/0.20/0.12 offsets, so 1.30..1.36 is inside insert.
+        QVERIFY(interaction.select(b.stableId,camera,1.2));
+        interaction.advance(camera,1.50);
+        const auto localPose=[&] {
+            const auto &home=a.home;
+            const auto pose=scene.node(a.root)->transform;
+            return home.rotation.conjugated().rotatedVector(pose.translation-home.translation);
+        };
+        const auto assertAligned=[&] {
+            const auto pose=scene.node(a.root)->transform;
+            const auto &home=a.home;
+            QVERIFY(std::abs(localPose().x())<1e-4f);
+            QVERIFY(std::abs(QQuaternion::dotProduct(pose.rotation.normalized(),
+                                                      home.rotation.normalized()))>0.99999f);
+        };
+        assertAligned();
+        float previousDepth=localPose().z();
+        QVERIFY(previousDepth>0.0f);
+
+        // First slot move at 300ms into the displaced switch (insert active).
+        const QVector3D beforeFirstMove=localPose();
+        auto moved=a.home;
+        moved.translation.setX(moved.translation.x()-0.09f);
+        moved.translation.setY(moved.translation.y()+0.012f);
+        moved.rotation=(QQuaternion::fromAxisAndAngle(0,1,0,7)*moved.rotation).normalized();
+        interaction.setHome(a,moved);
+        interaction.advance(camera,1.50);
+        assertAligned();
+        QVERIFY((localPose()-beforeFirstMove).length()<1e-4f);
+        previousDepth=localPose().z();
+
+        // Second move at 330ms keeps the same local lateral/rotation relation.
+        interaction.advance(camera,1.53);
+        assertAligned();
+        QVERIFY(localPose().z()<=previousDepth+1e-5f);
+        previousDepth=localPose().z();
+        const QVector3D beforeSecondMove=localPose();
+        auto movedAgain=a.home;
+        movedAgain.translation.setX(movedAgain.translation.x()+0.07f);
+        movedAgain.translation.setY(movedAgain.translation.y()-0.01f);
+        movedAgain.rotation=(QQuaternion::fromAxisAndAngle(0,0,1,-4)*movedAgain.rotation).normalized();
+        interaction.setHome(a,movedAgain);
+        interaction.advance(camera,1.53);
+        assertAligned();
+        QVERIFY((localPose()-beforeSecondMove).length()<1e-4f);
+
+        // Depth remains monotonic through 360ms and lands on the current slot.
+        interaction.advance(camera,1.56);
+        assertAligned();
+        QVERIFY(localPose().z()<previousDepth-1e-4f);
+        previousDepth=localPose().z();
+        interaction.advance(camera,1.61);
+        QCOMPARE(scene.node(a.root)->transform.translation,movedAgain.translation);
+        QVERIFY(std::abs(QQuaternion::dotProduct(scene.node(a.root)->transform.rotation,
+                                                  movedAgain.rotation))>0.99999f);
+        QCOMPARE(played.count(Sound::Close),1);
+        QCOMPARE(played.count(Sound::Insert),1);
+
+        // Crossing 500ms later does not replay completion sounds or move the
+        // returned case, while the new selection settles normally.
+        const auto returned=scene.node(a.root)->transform;
+        interaction.advance(camera,2.11);
+        QCOMPARE(played.count(Sound::Close),1);
+        QCOMPARE(played.count(Sound::Insert),1);
+        QCOMPARE(scene.node(a.root)->transform.translation,returned.translation);
+        QCOMPARE(interaction.selectedId(),b.stableId);
+        QCOMPARE(interaction.state(),DvdInteractionController::State::Focused);
     }
 
     void returnTrajectoriesHandleHomeChangesDeletionAndLargeSteps()

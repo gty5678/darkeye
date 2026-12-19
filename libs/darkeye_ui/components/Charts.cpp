@@ -34,6 +34,20 @@ QPointF radarDirection(int index, int count)
     return {std::cos(angle), -std::sin(angle)};
 }
 
+bool sameRadarValues(const QVector<qreal> &left, const QVector<qreal> &right)
+{
+    const qsizetype count = qMax(left.size(), right.size());
+    for (qsizetype index = 0; index < count; ++index) {
+        const qreal a = left.value(index, qQNaN());
+        const qreal b = right.value(index, qQNaN());
+        if (!std::isfinite(a) && !std::isfinite(b))
+            continue;
+        if (std::isfinite(a) != std::isfinite(b) || a != b)
+            return false;
+    }
+    return true;
+}
+
 } // namespace
 
 CalendarHeatmap::CalendarHeatmap(int year, const QHash<QDate, int> &data,
@@ -51,7 +65,7 @@ CalendarHeatmap::CalendarHeatmap(int year, const QHash<QDate, int> &data,
     }
     connect(&motion::Motion::instance(), &motion::Motion::levelChanged, this,
             [this](motion::MotionLevel level) {
-        if (level == motion::MotionLevel::Off && isTransitionActive()) {
+        if (level != motion::MotionLevel::Full && isTransitionActive()) {
             if (m_transition != nullptr) m_transition->stop();
             finishTransition();
         }
@@ -122,6 +136,11 @@ void CalendarHeatmap::updateData(int year, const QHash<QDate, int> &data)
         m_transition->setEasingCurve(QEasingCurve::Linear);
         connect(m_transition, &QVariantAnimation::valueChanged, this,
                 [this](const QVariant &value) {
+            if (!isVisible()) {
+                if (m_transition != nullptr) m_transition->stop();
+                finishTransition();
+                return;
+            }
             m_progress = std::clamp(value.toReal(), 0.0, 1.0);
             update();
         });
@@ -154,6 +173,8 @@ void CalendarHeatmap::setTransitionProgress(qreal progress)
 
 void CalendarHeatmap::finishTransition()
 {
+    if (m_transition != nullptr && m_transition->state() == QAbstractAnimation::Running)
+        m_transition->stop();
     m_progress = 1.0;
     if (!m_fromSnapshot.isNull()) m_fromSnapshot = {};
     m_fromData.clear();
@@ -372,8 +393,8 @@ RadarChartWidget::RadarChartWidget(const QStringList &categories,
                                    const QStringList &displayValues, int layers,
                                    ThemeService *themes, QWidget *parent)
     : QGraphicsView(parent), m_categories(categories), m_values(values),
-      m_displayValues(displayValues), m_drawnValues(values),
-      m_layers(qMax(1, layers)), m_themes(themes)
+      m_displayValues(displayValues), m_layers(qMax(1, layers)), m_themes(themes),
+      m_drawnValues(values)
 {
     setObjectName(QStringLiteral("DesignRadarChart"));
     setFrameStyle(QFrame::NoFrame);
@@ -395,7 +416,7 @@ RadarChartWidget::RadarChartWidget(const QStringList &categories,
     }
     connect(&motion::Motion::instance(), &motion::Motion::levelChanged, this,
             [this](motion::MotionLevel level) {
-        if (level == motion::MotionLevel::Off && isTransitionActive()) {
+        if (level != motion::MotionLevel::Full && isTransitionActive()) {
             if (m_transition != nullptr) m_transition->stop();
             finishTransition();
         }
@@ -440,6 +461,11 @@ void RadarChartWidget::startTransition(TransitionKind kind, int durationMs)
         m_transition->setEasingCurve(QEasingCurve::Linear);
         connect(m_transition, &QVariantAnimation::valueChanged, this,
                 [this](const QVariant &value) {
+            if (!isVisible()) {
+                if (m_transition != nullptr) m_transition->stop();
+                finishTransition();
+                return;
+            }
             applyTransitionProgress(std::clamp(value.toReal(), 0.0, 1.0));
         });
         connect(m_transition, &QVariantAnimation::finished, this, [this] {
@@ -493,6 +519,8 @@ void RadarChartWidget::applyTransitionProgress(qreal progress)
 
 void RadarChartWidget::finishTransition()
 {
+    if (m_transition != nullptr && m_transition->state() == QAbstractAnimation::Running)
+        m_transition->stop();
     m_progress = 1.0;
     m_drawnValues = m_values;
     m_transitionKind = TransitionKind::None;
@@ -508,9 +536,10 @@ void RadarChartWidget::updateChart(const QStringList &categories,
                                    const QStringList &displayValues)
 {
     const bool sameDimensions = categories == m_categories;
-    if (sameDimensions && values == m_values) {
-        // Repeated refresh with unchanged data (including label-only switches)
-        // keeps the current state instead of replaying an animation.
+    if (sameDimensions && sameRadarValues(values, m_values)) {
+        // Repeated refresh with unchanged data (including label-only switches
+        // and independently allocated NaN containers) keeps the current state
+        // instead of replaying an animation.
         m_displayValues = displayValues;
         updateItems();
         return;
@@ -533,7 +562,8 @@ void RadarChartWidget::updateChart(const QStringList &categories,
         m_fromValues.clear();
         m_transitionKind = TransitionKind::None;
         m_progress = 1.0;
-        m_hasDisplayedValid = false;
+        // Keep first-presentation qualification so valid -> empty -> valid does
+        // not replay the one-time 250ms expand.
         if (m_dataPath != nullptr) m_dataPath->setOpacity(1.0);
         if (m_markers != nullptr) m_markers->setOpacity(1.0);
         updateItems();
@@ -599,7 +629,9 @@ void RadarChartWidget::updateChart(const QStringList &categories,
         return;
     }
 
-    // First valid presentation may expand once for 250ms.
+    // First valid presentation may expand once for 250ms; a later valid state
+    // after an empty result uses only a short fade without replaying expand.
+    const bool firstPresentation = !m_hasDisplayedValid;
     m_categories = categories;
     m_values = values;
     m_displayValues = displayValues;
@@ -608,7 +640,7 @@ void RadarChartWidget::updateChart(const QStringList &categories,
     updateItems();
     if (!hadValid && newValid) {
         m_hasDisplayedValid = true;
-        if (motion::Motion::isFull()) {
+        if (firstPresentation && motion::Motion::isFull()) {
             QVector<qreal> origin(values.size(), qQNaN());
             for (qsizetype index = 0; index < values.size(); ++index) {
                 if (std::isfinite(values.value(index, qQNaN())))
@@ -618,8 +650,12 @@ void RadarChartWidget::updateChart(const QStringList &categories,
             m_drawnValues = sampledValues(m_fromValues, m_values, 0.0);
             layoutItems();
             startTransition(TransitionKind::Interpolate, 250);
-        } else if (motion::Motion::isReduced()) {
+        } else if (firstPresentation && motion::Motion::isReduced()) {
             startTransition(TransitionKind::FadeIn, motion::Motion::feedbackDuration(200));
+        } else if (!firstPresentation && motion::Motion::isFull()) {
+            startTransition(TransitionKind::FadeIn, 150);
+        } else if (!firstPresentation && motion::Motion::isReduced()) {
+            startTransition(TransitionKind::FadeIn, motion::Motion::feedbackDuration(150));
         } else {
             m_lastDurationMs = 0;
             finishTransition();
@@ -660,6 +696,12 @@ QSize RadarChartWidget::sizeHint() const { return {250, 220}; }
 void RadarChartWidget::resizeEvent(QResizeEvent *event)
 {
     QGraphicsView::resizeEvent(event);
+    if (m_transitionKind == TransitionKind::CrossFade && isTransitionActive()) {
+        // The outgoing outline was captured for the previous radius; finish
+        // instead of leaving a stale-scale layer over the resized target.
+        finishTransition();
+        return;
+    }
     layoutItems();
 }
 

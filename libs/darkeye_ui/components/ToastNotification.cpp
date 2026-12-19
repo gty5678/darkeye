@@ -118,6 +118,8 @@ ToastNotification::ToastNotification(QWidget *anchor, const QString &message, Le
         connect(m_themeService, &ThemeService::themeChanged, this,
                 [this] { update(); });
     }
+    connect(&motion::Motion::instance(), &motion::Motion::levelChanged, this,
+            [this](motion::MotionLevel level) { settleForMotionLevel(level); });
     adjustSize();
 }
 
@@ -290,10 +292,51 @@ void ToastNotification::startExitTransition()
     m_timer->stop();
     m_positionAnimation->stop();
     m_opacityAnimation->stop();
-    m_opacityAnimation->setDuration(exitDuration);
+    m_opacityAnimation->setDuration(
+        motion::Motion::isReduced() ? motion::Motion::feedbackDuration(exitDuration)
+                                    : exitDuration);
     m_opacityAnimation->setStartValue(windowOpacity());
     m_opacityAnimation->setEndValue(0.0);
     m_opacityAnimation->start();
+}
+
+void ToastNotification::settleForMotionLevel(motion::MotionLevel level)
+{
+    if (level == motion::MotionLevel::Full || m_closed || m_cleaned)
+        return;
+    if (m_closing) {
+        // An exit already in progress completes exactly once on a tier switch.
+        m_positionAnimation->stop();
+        m_opacityAnimation->stop();
+        completeExit();
+        return;
+    }
+    // Entering or repositioning finishes at its final anchor position. Reduced
+    // mode may keep only a short opacity feedback; Off snaps to full opacity.
+    m_positionAnimation->stop();
+    if (m_hasTargetPosition)
+        move(m_targetPosition);
+    if (level == motion::MotionLevel::Reduced) {
+        const qreal current = windowOpacity();
+        m_opacityAnimation->stop();
+        if (isVisible() && current < 1.0 - 1e-4) {
+            const int duration = motion::Motion::feedbackDuration(enterDuration);
+            if (duration > 0) {
+                m_opacityAnimation->setDuration(duration);
+                m_opacityAnimation->setStartValue(current);
+                m_opacityAnimation->setEndValue(1.0);
+                m_opacityAnimation->start();
+            } else {
+                setWindowOpacity(1.0);
+            }
+        } else {
+            setWindowOpacity(1.0);
+        }
+    } else {
+        m_opacityAnimation->stop();
+        setWindowOpacity(1.0);
+    }
+    m_entering = false;
 }
 
 void ToastNotification::cleanupOnce(bool repositionRemaining)
@@ -304,13 +347,18 @@ void ToastNotification::cleanupOnce(bool repositionRemaining)
     m_timer->stop();
     m_positionAnimation->stop();
     m_opacityAnimation->stop();
+    const bool screenGroup = m_anchor == nullptr && m_anchorIdentity == nullptr;
     if (m_anchor) m_anchor->removeEventFilter(this);
     activeToasts.removeAll(this);
     QPointer<QWidget> anchor = m_anchor;
     m_anchor = nullptr;
     m_anchorIdentity = nullptr;
-    if (repositionRemaining && anchor)
-        repositionGroup(anchor);
+    if (repositionRemaining) {
+        if (anchor)
+            repositionGroup(anchor);
+        else if (screenGroup)
+            repositionGroup(nullptr);
+    }
 }
 
 void ToastNotification::completeExit()
@@ -332,7 +380,7 @@ void ToastNotification::closeEvent(QCloseEvent *event)
     }
     m_closing = true;
     m_timer->stop();
-    if (isVisible() && motion::Motion::isFull()) {
+    if (isVisible() && motion::Motion::enabled()) {
         startExitTransition();
         event->ignore();
         return;

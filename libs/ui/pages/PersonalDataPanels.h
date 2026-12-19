@@ -3,7 +3,9 @@
 #include "darkeye_ui/base/LazyWidget.h"
 
 #include <QList>
+#include <QMap>
 #include <QSqlDatabase>
+#include <functional>
 
 class QLabel;
 class QStackedWidget;
@@ -72,12 +74,21 @@ public:
     [[nodiscard]] qint64 lastHeatmapQueryMs() const;
     [[nodiscard]] int currentHeatmapYear() const;
     [[nodiscard]] int currentRecordKindIndex() const;
+    using HeatmapQueryCompletion =
+        std::function<void(QMap<QDate, int> counts, QString error, qint64 elapsedMs)>;
+    using HeatmapQueryLoader =
+        std::function<void(int year, int kindIndex, HeatmapQueryCompletion completion)>;
+    // Test seam for deterministic slow/out-of-order query sources.
+    void setHeatmapQueryLoaderForTesting(HeatmapQueryLoader loader);
 
 private:
     void lazyLoad() override;
     void changeYear(int year);
     void requestHeatmapLoad();
-    void commitHeatmapLoad(quint64 request, int year, int kindIndex);
+    void commitHeatmapLoad(quint64 request, int year, int kindIndex,
+                           const QMap<QDate, int> &counts, const QString &error,
+                           qint64 elapsedMs);
+    HeatmapQueryLoader m_heatmapQueryLoader;
 
     QSqlDatabase m_publicDatabase;
     QSqlDatabase m_privateDatabase;

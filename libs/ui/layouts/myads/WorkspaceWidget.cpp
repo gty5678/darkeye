@@ -394,6 +394,24 @@ public:
         if (!isVisible()) show();
         raise();
 
+        if (motion::Motion::isOff()) {
+            // Off keeps only the static drop target; no QVariantAnimation starts.
+            for (Layer &item : m_layers) item.animation->stop();
+            previous.phase = Phase::Hidden;
+            previous.opacity = 0.0;
+            previous.progress = 1.0;
+            layer.phase = Phase::Visible;
+            layer.currentRect = QRectF(rectangle);
+            layer.fromRect = layer.currentRect;
+            layer.targetRect = layer.currentRect;
+            layer.anchor = anchor;
+            layer.opacity = 1.0;
+            layer.startOpacity = 1.0;
+            layer.progress = 1.0;
+            publish();
+            return;
+        }
+
         // Insertion marker and split-region rectangle are independent layers:
         // switching kinds cross-fades them instead of morphing one geometry
         // into the other.
@@ -470,6 +488,27 @@ protected:
         QWidget::hideEvent(event);
     }
 
+public:
+    void settleForMotionLevel(motion::MotionLevel level)
+    {
+        if (level == motion::MotionLevel::Full) return;
+        for (Layer &layer : m_layers) {
+            if (layer.animation->state() != QAbstractAnimation::Stopped)
+                layer.animation->stop();
+            if (layer.phase == Phase::FadeOut) {
+                layer.phase = Phase::Hidden;
+                layer.opacity = 0.0;
+            } else if (layer.phase != Phase::Hidden) {
+                layer.phase = Phase::Visible;
+                layer.currentRect = layer.targetRect;
+                layer.opacity = 1.0;
+                layer.startOpacity = 1.0;
+            }
+            layer.progress = 1.0;
+        }
+        publish();
+    }
+
 private:
     enum class Phase { Hidden, FadeIn, Morph, CrossPane, Visible, FadeOut };
 
@@ -511,7 +550,17 @@ private:
         layer.progress = 0.0;
         layer.phase = phase;
         layer.animation->stop();
-        layer.animation->setDuration(duration);
+        const int effective = motion::Motion::isReduced()
+            ? motion::Motion::feedbackDuration(duration) : duration;
+        if (effective <= 0) {
+            layer.phase = Phase::Visible;
+            layer.currentRect = layer.targetRect;
+            layer.opacity = 1.0;
+            layer.progress = 1.0;
+            publish();
+            return;
+        }
+        layer.animation->setDuration(effective);
         layer.animation->start();
     }
 
@@ -907,7 +956,7 @@ WorkspaceWidget::WorkspaceWidget(QWidget *parent, const DockTheme &theme, bool w
             [this](motion::MotionLevel level) {
         if (level == motion::MotionLevel::Full) return;
         if (m_layoutTransition) m_layoutTransition->dismiss();
-        if (m_preview) m_preview->hide();
+        if (m_preview) m_preview->settleForMotionLevel(level);
         for (const SidebarSide side : {SidebarSide::Left, SidebarSide::Right}) {
             auto *animation = side == SidebarSide::Left ? m_leftSidebarAnimation
                                                         : m_rightSidebarAnimation;
@@ -1590,6 +1639,11 @@ void WorkspaceWidget::rebuild(LayoutTree &tree, bool preserveContents)
     if (m_preview) m_preview->raise();
 }
 
+bool WorkspaceWidget::usesLayoutPlaceholder(const QWidget *contentWidget)
+{
+    return contentUsesLayoutPlaceholder(contentWidget);
+}
+
 void WorkspaceWidget::setLayoutSnapshotPixelBudget(qint64 budgetPixels)
 {
     m_layoutSnapshotBudgetPixels = std::max<qint64>(0, budgetPixels);
@@ -1624,7 +1678,7 @@ void WorkspaceWidget::publishLayoutSnapshotStats()
 bool WorkspaceWidget::capturePaneSnapshot(PaneWidget *pane, LayoutPaneSnapshot &entry)
 {
     entry.placeholder = true;
-    if (!pane) return false;
+    if (!pane || !motion::Motion::isFull()) return false;
     if (paneUsesLayoutPlaceholder(pane)) {
         ++m_layoutSnapshotPlaceholders;
         return false;

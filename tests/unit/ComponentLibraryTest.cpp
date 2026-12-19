@@ -111,6 +111,7 @@ private slots:
     void chartComponentsRenderCurrentData();
     void calendarHeatmapTransitionsKeepDateMapping();
     void radarChartInterpolatesTargetsWithoutFakeGeometry();
+    void radarChartSameValuesAndFirstPresentationSemantics();
     void scrollMenuKeepsSelectionContract();
     void linkImageAndVerticalComponentsKeepContract();
     void avatarBatchRendering();
@@ -131,6 +132,8 @@ private slots:
     void motionPreferencesPersistAndCancelAnimations();
     void controlDurationsContinueAndRespectMotionModes();
     void toastMotionGroupingHoverAndLifecycle();
+    void motionTierSwitchConvergesChartsAndToasts();
+    void screenToastGroupRepositionsWithoutAnchor();
 };
 
 void ComponentLibraryTest::comboPopupKeepsBoundedHeightAndCurrentSelection()
@@ -1001,6 +1004,98 @@ void ComponentLibraryTest::radarChartInterpolatesTargetsWithoutFakeGeometry()
     QCOMPARE(radar.scene()->items().size(), 5 + 2 + 4 * 3);
 }
 
+void ComponentLibraryTest::radarChartSameValuesAndFirstPresentationSemantics()
+{
+    using namespace darkeye::motion;
+    Motion::setLevel(MotionLevel::Full);
+    const auto restore = qScopeGuard([] { Motion::setLevel(MotionLevel::Full); });
+    darkeye::ThemeService themes(*qApp);
+    darkeye::RadarChartWidget radar({}, {}, {}, 5, &themes);
+    radar.resize(240, 210);
+    const QStringList categories{QStringLiteral("身高"), QStringLiteral("胸围"),
+                                 QStringLiteral("腰围")};
+    QVector<qreal> first;
+    first.append(qQNaN());
+    first.append(0.5);
+    first.append(1.0);
+    radar.updateChart(categories, first);
+    QVERIFY(radar.isTransitionActive());
+    QCOMPARE(radar.lastTransitionDurationMs(), 250);
+    radar.setTransitionProgress(1.0);
+    QVERIFY(!radar.isTransitionActive());
+    const int baseItems = 5 + 2 + categories.size() * 3;
+    QCOMPARE(radar.scene()->items().size(), baseItems);
+
+    // Independently allocated containers with identical missing values must
+    // not be considered changed just because NaN != NaN.
+    QVector<qreal> second;
+    second.reserve(first.size());
+    for (const qreal value : first)
+        second.append(std::isnan(value) ? qQNaN() : value);
+    QVERIFY(second.constData() != first.constData());
+    radar.updateChart(categories, second, {QStringLiteral("—"), QStringLiteral("50"),
+                                           QStringLiteral("100")});
+    QVERIFY(!radar.isTransitionActive());
+    QCOMPARE(radar.transitionProgress(), 1.0);
+    QVERIFY(qIsNaN(radar.drawnValues().at(0)));
+    QCOMPARE(radar.drawnValues().at(1), 0.5);
+    QCOMPARE(radar.scene()->items().size(), baseItems);
+
+    // Valid -> empty -> valid keeps first-presentation qualification: no
+    // second 250ms expand; the one-time expand does not replay.
+    radar.updateChart({}, {});
+    QVERIFY(!radar.isTransitionActive());
+    QVERIFY(radar.categories().isEmpty());
+    QVERIFY(radar.values().isEmpty());
+    QCOMPARE(radar.scene()->items().size(), 5 + 2);
+    radar.updateChart(categories, second);
+    QVERIFY(radar.isTransitionActive());
+    QVERIFY(radar.lastTransitionDurationMs() != 250);
+    QCOMPARE(radar.lastTransitionDurationMs(), 150);
+    QCOMPARE(radar.drawnValues().at(1), 0.5);
+    radar.setTransitionProgress(1.0);
+    QCOMPARE(radar.scene()->items().size(), baseItems);
+
+    // Dimension crossfade interrupted halfway by a resize must discard the
+    // outgoing old-scale layer and relayout the new target cleanly.
+    radar.show();
+    QCoreApplication::processEvents();
+    const QStringList otherCategories{QStringLiteral("甲"), QStringLiteral("乙"),
+                                      QStringLiteral("丙"), QStringLiteral("丁")};
+    const QVector<qreal> otherValues{0.3, 0.6, 0.8, 0.4};
+    radar.updateChart(otherCategories, otherValues);
+    QCOMPARE(radar.lastTransitionDurationMs(), 150);
+    QVERIFY(radar.isTransitionActive());
+    radar.setTransitionProgress(0.5);
+    const int otherBase = 5 + 2 + otherCategories.size() * 3;
+    QCOMPARE(radar.scene()->items().size(), otherBase + 2);
+    QRectF beforeResize;
+    for (auto *item : radar.scene()->items()) {
+        auto *path = qgraphicsitem_cast<QGraphicsPathItem *>(item);
+        if (path && path->brush().style() != Qt::NoBrush) {
+            beforeResize = path->path().boundingRect();
+            break;
+        }
+    }
+    QVERIFY(!beforeResize.isEmpty());
+    radar.resize(480, 420);
+    QVERIFY(!radar.isTransitionActive());
+    QCOMPARE(radar.transitionProgress(), 1.0);
+    QCOMPARE(radar.drawnValues(), otherValues);
+    QCOMPARE(radar.scene()->items().size(), otherBase);
+    QRectF afterResize;
+    for (auto *item : radar.scene()->items()) {
+        auto *path = qgraphicsitem_cast<QGraphicsPathItem *>(item);
+        if (path && path->brush().style() != Qt::NoBrush) {
+            afterResize = path->path().boundingRect();
+            break;
+        }
+    }
+    QVERIFY(!afterResize.isEmpty());
+    QVERIFY(afterResize.width() > beforeResize.width());
+    QVERIFY(afterResize.height() > beforeResize.height());
+}
+
 void ComponentLibraryTest::scrollMenuKeepsSelectionContract()
 {
     auto *general = new QWidget;
@@ -1861,6 +1956,133 @@ void ComponentLibraryTest::toastMotionGroupingHoverAndLifecycle()
     QCOMPARE(fresh->pos(), expectedPosition(anchorA, fresh, 0));
     freshGuard->close();
     QTRY_VERIFY_WITH_TIMEOUT(freshGuard.isNull(), 1000);
+}
+
+void ComponentLibraryTest::motionTierSwitchConvergesChartsAndToasts()
+{
+    using namespace darkeye::motion;
+    Motion::setLevel(MotionLevel::Full);
+    const auto restore = qScopeGuard([] { Motion::setLevel(MotionLevel::Full); });
+    darkeye::ThemeService themes(*qApp);
+    QWidget anchor;
+    anchor.setGeometry(100, 100, 400, 240);
+    anchor.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&anchor));
+
+    // Heatmap: Full -> Reduced midway cancels the old tween and keeps target.
+    darkeye::CalendarHeatmap calendar(2025, {{QDate(2025, 1, 2), 4}}, &themes);
+    calendar.updateData(2026, {{QDate(2026, 3, 4), 2}});
+    QVERIFY(calendar.isTransitionActive());
+    calendar.setTransitionProgress(0.4);
+    Motion::setLevel(MotionLevel::Reduced);
+    QVERIFY(!calendar.isTransitionActive());
+    QCOMPARE(calendar.transitionProgress(), 1.0);
+    QCOMPARE(calendar.year(), 2026);
+    QCOMPARE(calendar.data().size(), 1);
+    QCOMPARE(calendar.data().value(QDate(2026, 3, 4)), 2);
+
+    // Radar: Full -> Reduced midway cancels old interpolation, leaves no
+    // temporary fade layers and keeps real target data.
+    Motion::setLevel(MotionLevel::Full);
+    darkeye::RadarChartWidget radar({QStringLiteral("甲"), QStringLiteral("乙"), QStringLiteral("丙")},
+                                    {0.8, 0.6, 0.4}, {}, 5, &themes);
+    radar.show();
+    radar.updateChart(radar.categories(), {0.2, 0.1, 0.9});
+    QVERIFY(radar.isTransitionActive());
+    radar.setTransitionProgress(0.5);
+    Motion::setLevel(MotionLevel::Reduced);
+    QVERIFY(!radar.isTransitionActive());
+    QCOMPARE(radar.transitionProgress(), 1.0);
+    QCOMPARE(radar.values(), (QVector<qreal>{0.2, 0.1, 0.9}));
+    QCOMPARE(radar.drawnValues(), (QVector<qreal>{0.2, 0.1, 0.9}));
+    QCOMPARE(radar.scene()->items().size(), 5 + 2 + 3 * 3);
+
+    // Toast entering in Full converges to its target when switching tier,
+    // without clearing lifecycle timers or creating >100ms animations.
+    Motion::setLevel(MotionLevel::Full);
+    auto *toast = darkeye::Toast::showMessage(&anchor, QStringLiteral("切档"), darkeye::Toast::Level::Info,
+                                              500, &themes);
+    QPointer<darkeye::ToastNotification> guard(toast);
+    auto *dwell = toast->findChild<QTimer *>();
+    QVERIFY(dwell && dwell->isActive());
+    Motion::setLevel(MotionLevel::Reduced);
+    QTimer::singleShot(0, qApp, [] {});
+    for (auto *animation : toast->findChildren<QPropertyAnimation *>()) {
+        if (animation->state() == QAbstractAnimation::Running)
+            QVERIFY(animation->duration() <= 100);
+    }
+    QVERIFY(dwell->isActive());
+    auto *opacity = toast->findChild<QPropertyAnimation *>();
+    Q_UNUSED(opacity);
+    Motion::setLevel(MotionLevel::Off);
+    for (auto *animation : toast->findChildren<QPropertyAnimation *>())
+        QCOMPARE(animation->state(), QAbstractAnimation::Stopped);
+    QCOMPARE(toast->windowOpacity(), 1.0);
+    // Cleared only by the normal dwell timer, not by motion convergence.
+    dwell->stop();
+    toast->close();
+    QCoreApplication::processEvents();
+    QTRY_VERIFY_WITH_TIMEOUT(guard.isNull(), 1000);
+
+    // Exiting toast terminates once when tier changes mid fade.
+    Motion::setLevel(MotionLevel::Full);
+    auto *exiting = darkeye::Toast::showMessage(&anchor, QStringLiteral("退出"),
+                                                 darkeye::Toast::Level::Info, 0, &themes);
+    QPointer<darkeye::ToastNotification> exitingGuard(exiting);
+    int destroyed = 0;
+    QObject::connect(exiting, &QObject::destroyed, [&destroyed] { ++destroyed; });
+    QTRY_VERIFY_WITH_TIMEOUT(exiting->windowOpacity() > 0.5, 1000);
+    exiting->close();
+    Motion::setLevel(MotionLevel::Off);
+    QCoreApplication::processEvents();
+    QTRY_VERIFY_WITH_TIMEOUT(exitingGuard.isNull(), 1000);
+    QCOMPARE(destroyed, 1);
+}
+
+void ComponentLibraryTest::screenToastGroupRepositionsWithoutAnchor()
+{
+    using namespace darkeye::motion;
+    Motion::setLevel(MotionLevel::Full);
+    const auto restore = qScopeGuard([] { Motion::setLevel(MotionLevel::Full); });
+    darkeye::ThemeService themes(*qApp);
+    QList<QPointer<darkeye::ToastNotification>> screenToasts;
+    for (int i = 0; i < 3; ++i)
+        screenToasts.append(darkeye::Toast::showMessage(nullptr, QStringLiteral("屏幕%1").arg(i),
+                                                        darkeye::Toast::Level::Info, 0, &themes));
+    const auto expectedPosition = [](const darkeye::ToastNotification &toast, int offset) {
+        const QScreen *screen = QApplication::primaryScreen();
+        const QRect available = screen ? screen->availableGeometry() : QRect(0, 0, 800, 600);
+        return QPoint(available.right() - toast.width() - 16, available.top() + 16 + offset);
+    };
+    const auto animationsStopped =
+        [](const QList<QPointer<darkeye::ToastNotification>> &toasts) {
+        for (const auto &toast : toasts) {
+            if (!toast) continue;
+            for (auto *animation : toast->findChildren<QPropertyAnimation *>())
+                if (animation->state() != QAbstractAnimation::Stopped) return false;
+        }
+        return true;
+    };
+    QTRY_VERIFY_WITH_TIMEOUT(animationsStopped(screenToasts), 1500);
+    QCOMPARE(screenToasts.at(0)->pos(), expectedPosition(*screenToasts.at(0), 0));
+    QCOMPARE(screenToasts.at(1)->pos(),
+             expectedPosition(*screenToasts.at(1), screenToasts.at(0)->height() + 8));
+    QCOMPARE(screenToasts.at(2)->pos(),
+             expectedPosition(*screenToasts.at(2),
+                              2 * (screenToasts.at(0)->height() + 8)));
+    QPointer<darkeye::ToastNotification> middle = screenToasts.at(1);
+    middle->close();
+    QTRY_VERIFY_WITH_TIMEOUT(middle.isNull(), 1000);
+    const auto remaining = QList<QPointer<darkeye::ToastNotification>>{screenToasts.at(0), screenToasts.at(2)};
+    QTRY_VERIFY_WITH_TIMEOUT(animationsStopped(remaining), 1500);
+    QCOMPARE(screenToasts.at(0)->pos(), expectedPosition(*screenToasts.at(0), 0));
+    QCOMPARE(screenToasts.at(2)->pos(),
+             expectedPosition(*screenToasts.at(2), screenToasts.at(0)->height() + 8));
+    for (const auto &toast : remaining) {
+        if (toast && toast->isVisible()) toast->close();
+    }
+    QTRY_VERIFY_WITH_TIMEOUT(std::all_of(remaining.cbegin(), remaining.cend(),
+                                         [](const auto &toast) { return toast.isNull(); }), 1500);
 }
 
 DARKEYE_TEST_MAIN(ComponentLibraryTest, QApplication)

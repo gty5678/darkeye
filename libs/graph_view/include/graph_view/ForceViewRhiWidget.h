@@ -542,6 +542,7 @@ private:
 
     int m_hoverIndex = -1;
     int m_lastHoverIndex = -1;
+    int m_outgoingHoverIndex = -1;
     float m_hoverStep = 0.1f;
     float m_hoverGlobal = 0.0f;
     float m_selectionGlobal = 0.0f;
@@ -552,6 +553,7 @@ private:
     bool m_feedbackAnimating = false;
     int m_selectedIndex = -1;
     int m_lastSelectedIndex = -1;
+    int m_outgoingSelectionIndex = -1;
     bool m_dragging = false;
     Qt::MouseButton m_pressedButton = Qt::NoButton;
     QPointF m_nodePressPosition;

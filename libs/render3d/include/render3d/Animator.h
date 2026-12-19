@@ -18,6 +18,10 @@ public:
     std::vector<NodeId> advance(Scene &scene, double now);
     void setTarget(NodeId id, const Transform &target);
     void setTargetX(NodeId id, float x, bool moveStart=false);
+    // Translate and rotate an in-flight relative trajectory so it follows a
+    // slot whose world transform moved while the case is inserting.
+    void retargetFollowingSlot(NodeId id, const Transform &previousSlot,
+                               const Transform &currentSlot);
     void cancel(NodeId id);
     void clear();
     [[nodiscard]] bool active() const { return !m_tracks.empty(); }

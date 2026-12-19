@@ -105,6 +105,11 @@ public:
                 applyTheme(themes->currentTokens());
             });
         }
+        connect(&motion::Motion::instance(), &motion::Motion::levelChanged, this,
+                [this](motion::MotionLevel level) {
+            if (level != motion::MotionLevel::Full)
+                stopScrollAnimation(true);
+        });
     }
 
     ~TimelineCanvas() override { delete m_popup; }
@@ -387,6 +392,7 @@ protected:
 
     void hideEvent(QHideEvent *event) override
     {
+        stopScrollAnimation(true);
         hidePopup();
         QWidget::hideEvent(event);
     }

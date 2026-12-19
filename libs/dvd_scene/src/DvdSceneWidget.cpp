@@ -270,16 +270,21 @@ struct DvdSceneWidget::Impl {
         if(!current) current=QGuiApplication::primaryScreen();
         return current?current->refreshRate():0.0;
     }
+    bool sparkleAnimated() const { return motionLevel==motion::MotionLevel::Full; }
     void resetScheduling()
     {
         timer.stop();
         wakeKind=WakeKind::None;
         scheduler.reset();
         lastTick=0;
+        owner->setProperty("dvdWakeKind",0);
+        owner->setProperty("dvdWakeDelayMs",-1);
     }
     void scheduleWake(WakeKind kind,int delayMs)
     {
         wakeKind=kind;
+        owner->setProperty("dvdWakeKind",int(kind));
+        owner->setProperty("dvdWakeDelayMs",std::max(0,delayMs));
         timer.start(std::max(0,delayMs));
     }
     void onFrameSubmitted()
@@ -422,8 +427,24 @@ struct DvdSceneWidget::Impl {
             return;
         }
         if(inTick) return;
+        if(timer.isActive()) {
+            // A single hover deadline must not delay the first continuous frame
+            // when scrolling, selection or another switch starts meanwhile.
+            if(wakeKind==WakeKind::Hover) {
+                if(continuousMotion()) {
+                    scheduler.reset();
+                    const double time=now();
+                    if(lastTick<=0) lastTick=time;
+                    scheduler.setRefreshRate(currentRefreshRate());
+                    scheduleWake(WakeKind::Tick,0);
+                } else if(!hoverCandidate.isEmpty()) {
+                    const int delay=DvdFrameScheduler::delayUntilMs(now(),hoverDeadline);
+                    scheduleWake(WakeKind::Hover,delay);
+                }
+            }
+            return;
+        }
         if(scheduler.waitingForFrame()) return;
-        if(timer.isActive()) return;
         // First frame is requested proactively; tick() issues canvas->update()
         // and arms the bounded fallback once. If the only pending work is a
         // hover deadline, arm exactly one wake at that monotonic time.
@@ -443,6 +464,10 @@ struct DvdSceneWidget::Impl {
     {
         if(motionLevel==level) return;
         motionLevel=level;
+        if(factory) {
+            for(auto &[id,instance]:cases)
+                factory->updateSparkle(*scene,instance,sparkleAnimated());
+        }
         if(level!=motion::MotionLevel::Full) {
             // Finish decorative transitions and clear masks instead of leaving
             // a snapshot overlay or half-faded case behind.
@@ -770,7 +795,7 @@ struct DvdSceneWidget::Impl {
             if(it==cases.end()) {
                 auto instance=factory->create(*scene,item,index,cover.texture);
                 updateHome(instance,index,retainLeft,retainRight);
-                factory->updateSparkle(*scene,instance);
+                factory->updateSparkle(*scene,instance,sparkleAnimated());
                 if(previous && previous->indexOf(id)<0) {
                     scene->setOpacity(instance.root,0);
                     caseFades.emplace(instance.root,CaseFade{layoutStart+layoutDuration/2,false});
@@ -781,7 +806,7 @@ struct DvdSceneWidget::Impl {
             } else {
                 if(it->second.hasLocalVideo!=item.hasLocalVideo) {
                     interaction.setDiscHasLocalVideo(it->second,item.hasLocalVideo,now());
-                    factory->updateSparkle(*scene,it->second);
+                    factory->updateSparkle(*scene,it->second,sparkleAnimated());
                 }
                 if(!hasCoverKey || coverKeys.value(id)!=cover.key) {
                     coverKeys.insert(id,cover.key);
@@ -822,7 +847,7 @@ struct DvdSceneWidget::Impl {
                     for(const auto part:instance.primitives) primitiveIds.insert(part,id);
                 }
             }
-            hasSparklingCases|=instance.hasLocalVideo && !instance.spineCoverPrimitives.empty();
+            hasSparklingCases|=sparkleAnimated() && instance.hasLocalVideo && !instance.spineCoverPrimitives.empty();
         }
     }
 

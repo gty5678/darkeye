@@ -28,7 +28,7 @@ public:
         const DvdItemViewModel &item,int index,std::shared_ptr<const render3d::TextureData> cover) const;
     void setCover(render3d::Scene &scene,const DvdCaseInstance &instance,
                   std::shared_ptr<const render3d::TextureData> cover) const;
-    void updateSparkle(render3d::Scene &scene,const DvdCaseInstance &instance) const;
+    void updateSparkle(render3d::Scene &scene,const DvdCaseInstance &instance,bool animated=true) const;
     bool hasShelfModel() const { return m_hasShelf; }
     void setDetailed(render3d::Scene &scene,DvdCaseInstance &instance,bool detailed) const;
 private:

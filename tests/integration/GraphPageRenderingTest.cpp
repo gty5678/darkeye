@@ -61,6 +61,7 @@ private slots:
     void retriesFailedRefreshFromBanner();
     void locateFollowsMotionPreference();
     void interactionFeedbackFollowsTargetsAndPriorities();
+    void cancelledOutlineStaysVisibleUntilFadeCompletes();
 };
 
 void GraphPageRenderingTest::locateFollowsMotionPreference()
@@ -952,6 +953,95 @@ void GraphPageRenderingTest::interactionFeedbackFollowsTargetsAndPriorities()
     QCOMPARE(view.adjacencyProgress(), 0.0f);
     QCOMPARE(view.dimProgress(), 0.0f);
     QVERIFY(!view.locateHaloActive());
+}
+
+void GraphPageRenderingTest::cancelledOutlineStaysVisibleUntilFadeCompletes()
+{
+    using namespace darkeye::motion;
+    Motion::setLevel(MotionLevel::Full);
+    const auto restore = qScopeGuard([] { Motion::setLevel(MotionLevel::Full); });
+    for (const QString &backend : {QStringLiteral("cpu"), QStringLiteral("gpu")}) {
+        ForceViewRhiWidget view;
+        view.resize(400, 300);
+        view.setSimulationBackendMode(backend);
+        const QStringList nodes{QStringLiteral("a"), QStringLiteral("b")};
+        view.setGraph(2, {0, 1}, {0, 0, 100, 0}, nodes, nodes, {8, 8},
+                      {QColor(80, 80, 80), QColor(80, 80, 80)});
+        view.pauseSimulation();
+        view.setViewport(QPointF(50, 0), 2.0f);
+        view.setHoverColor(QColor(255, 0, 0));
+        view.setBackgroundColor(Qt::white);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        auto *canvas = view.findChild<QRhiWidget *>();
+        QVERIFY(canvas);
+        QSignalSpy frames(canvas, SIGNAL(frameSubmitted()));
+        QTRY_VERIFY_WITH_TIMEOUT(!frames.isEmpty(), 2000);
+        QTest::qWait(80);
+        const auto redPixels = [canvas] {
+            const QImage image = canvas->grabFramebuffer().convertToFormat(QImage::Format_RGBA8888);
+            int count = 0;
+            for (int y = 0; y < image.height(); ++y) {
+                const uchar *line = image.constScanLine(y);
+                for (int x = 0; x < image.width(); ++x) {
+                    const int r = line[4 * x], g = line[4 * x + 1], b = line[4 * x + 2];
+                    if (r > 180 && g < 100 && b < 100) ++count;
+                }
+            }
+            return count;
+        };
+        const auto sendMove = [&view](const QPoint &point) {
+            QMouseEvent move(QEvent::MouseMove, point, view.mapToGlobal(point),
+                             Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+            QApplication::sendEvent(&view, &move);
+        };
+        const int baseRed = redPixels();
+        const QPoint nodePoint(qRound((view.getNodePosition(QStringLiteral("a")).x()
+                                       - view.getPanX()) * view.getZoom() + view.width() / 2.0),
+                               qRound((view.getNodePosition(QStringLiteral("a")).y()
+                                       - view.getPanY()) * view.getZoom() + view.height() / 2.0));
+        sendMove(nodePoint);
+        QTRY_COMPARE_WITH_TIMEOUT(view.hoverProgress(), 1.0f, 1000);
+        QCoreApplication::processEvents();
+        const int hoverRed = redPixels();
+        QVERIFY2(hoverRed > baseRed + 5, qPrintable(backend + QStringLiteral(" hover outline missing")));
+
+        // Cancel hover: the outgoing outline must remain visible mid-fade.
+        sendMove(QPoint(2, 2));
+        QTRY_VERIFY_WITH_TIMEOUT(view.hoverProgress() > 0.1f && view.hoverProgress() < 0.9f, 1000);
+        QCoreApplication::processEvents();
+        const int fadingRed = redPixels();
+        QVERIFY2(fadingRed > baseRed,
+                 qPrintable(backend + QStringLiteral(" hover outline vanished before fade")));
+        QTRY_COMPARE_WITH_TIMEOUT(view.hoverProgress(), 0.0f, 1000);
+        QTRY_VERIFY_WITH_TIMEOUT(!view.isFeedbackAnimating(), 1000);
+        QCoreApplication::processEvents();
+        const int settledRed = redPixels();
+        QVERIFY2(settledRed <= baseRed,
+                 qPrintable(backend + QStringLiteral(" hover outline did not disappear")));
+
+        // Cancel selection: leave clears hover first, then release clears the
+        // selected index; its outline stays visible until selection progress 0.
+        QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, nodePoint);
+        QTRY_COMPARE_WITH_TIMEOUT(view.selectionProgress(), 1.0f, 1000);
+        QTRY_COMPARE_WITH_TIMEOUT(view.hoverProgress(), 1.0f, 1000);
+        QEvent leave(QEvent::Leave);
+        QApplication::sendEvent(canvas, &leave);
+        QTRY_COMPARE_WITH_TIMEOUT(view.hoverProgress(), 0.0f, 1000);
+        QCOMPARE(view.selectedNodeId(), QStringLiteral("a"));
+        QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, nodePoint);
+        QVERIFY(view.selectedNodeId().isEmpty());
+        QTRY_VERIFY_WITH_TIMEOUT(view.selectionProgress() > 0.1f && view.selectionProgress() < 0.9f, 1000);
+        QCoreApplication::processEvents();
+        const int selectionFadingRed = redPixels();
+        QVERIFY2(selectionFadingRed > baseRed,
+                 qPrintable(backend + QStringLiteral(" selection outline vanished before fade")));
+        QTRY_COMPARE_WITH_TIMEOUT(view.selectionProgress(), 0.0f, 1000);
+        QTRY_VERIFY_WITH_TIMEOUT(!view.isFeedbackAnimating(), 1000);
+        QCoreApplication::processEvents();
+        QVERIFY2(redPixels() <= baseRed,
+                 qPrintable(backend + QStringLiteral(" selection outline did not disappear")));
+    }
 }
 
 DARKEYE_TEST_MAIN(GraphPageRenderingTest, QApplication)

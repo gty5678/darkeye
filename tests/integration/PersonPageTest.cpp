@@ -1496,9 +1496,24 @@ void PersonPageTest::timelineProgrammaticFitAnimatesAndYieldsToInput()
     QCOMPARE(timeline.programmaticScrollDurationMs(), 0);
     QVERIFY(horizontal->value() > 0);
 
-    // Hiding a page during a programmatic fit settles to the latest range.
+    // Runtime Full -> Reduced cancels an in-flight programmatic fit to the
+    // final range immediately; no stale tween resumes afterwards.
     Motion::setLevel(MotionLevel::Full);
     timeline.setWorks({earlier, later});
+    QCoreApplication::processEvents();
+    QTRY_VERIFY_WITH_TIMEOUT(timeline.isProgrammaticScrollAnimating(), 1000);
+    Motion::setLevel(MotionLevel::Reduced);
+    QVERIFY(!timeline.isProgrammaticScrollAnimating());
+    QTest::qWait(80);
+    const int settledValue = horizontal->value();
+    QVERIFY(settledValue > 0 && settledValue <= horizontal->maximum());
+    QTest::qWait(80);
+    QCOMPARE(horizontal->value(), settledValue);
+    QVERIFY(!timeline.isProgrammaticScrollAnimating());
+    Motion::setLevel(MotionLevel::Full);
+
+    // Hiding a page during a programmatic fit settles to the latest range.
+    timeline.setWorks({first, last});
     QCoreApplication::processEvents();
     QTRY_VERIFY_WITH_TIMEOUT(timeline.isProgrammaticScrollAnimating(), 1000);
     timeline.hide();

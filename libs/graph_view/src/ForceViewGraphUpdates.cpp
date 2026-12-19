@@ -104,6 +104,7 @@ void ForceViewRhiWidget::resetInteractionStateForGraphMutation()
     const int n = m_physicsState ? std::max(0, m_physicsState->nNodes) : 0;
     m_hoverIndex = -1;
     m_lastHoverIndex = -1;
+    m_outgoingHoverIndex = -1;
     m_hoverGlobal = 0.0f;
     m_selectionGlobal = 0.0f;
     m_adjacencyGlobal = 0.0f;
@@ -111,6 +112,7 @@ void ForceViewRhiWidget::resetInteractionStateForGraphMutation()
     m_feedbackAnimating = false;
     m_selectedIndex = -1;
     m_lastSelectedIndex = -1;
+    m_outgoingSelectionIndex = -1;
     m_dragging = false;
     m_pressedButton = Qt::NoButton;
     m_isPanning = false;

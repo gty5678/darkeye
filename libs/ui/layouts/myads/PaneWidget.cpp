@@ -39,6 +39,7 @@
 #include <QVBoxLayout>
 #include <QWheelEvent>
 #include <functional>
+#include "motion/Motion.h"
 #include <optional>
 
 namespace darkeye::myads {
@@ -522,7 +523,16 @@ public:
     {
         move(cursorPosition - m_hotSpot);
         show();
-        m_morph.start();
+        if (motion::Motion::isOff()) {
+            m_morph.stop();
+            m_morphActive = false;
+        } else {
+            m_morph.stop();
+            m_morph.setDuration(motion::Motion::isReduced()
+                ? motion::Motion::feedbackDuration(160) : 160);
+            m_morphActive = true;
+            m_morph.start();
+        }
         m_followCursor.start(16);
     }
 
@@ -530,7 +540,7 @@ protected:
     void paintEvent(QPaintEvent *) override
     {
         QPainter painter(this);
-        const qreal progress = m_morph.currentValue().toReal();
+        const qreal progress = m_morphActive ? m_morph.currentValue().toReal() : 1.0;
         const QPointF topLeft = m_startBounds.topLeft()
             + (m_tabBounds.topLeft() - m_startBounds.topLeft()) * progress;
         const QSizeF size = m_startBounds.size()
@@ -546,6 +556,7 @@ private:
     QColor m_color;
     QPoint m_hotSpot;
     QVariantAnimation m_morph;
+    bool m_morphActive = false;
     QTimer m_followCursor;
 };
 
@@ -582,11 +593,21 @@ public:
                const QPoint &draggedEnd)
     {
         m_animation.stop();
+        if (motion::Motion::isOff()) {
+            m_tabs.clear();
+            m_draggedTab = {};
+            m_draggedId.clear();
+            setState(State::Idle);
+            hide();
+            return;
+        }
         m_tabs = std::move(tabs);
         m_draggedTab = std::move(draggedTab);
         m_draggedId = draggedId;
         m_draggedEnd = draggedEnd;
-        m_animation.setDuration(TabReorderDurationMs);
+        m_animation.setDuration(motion::Motion::isReduced()
+            ? motion::Motion::feedbackDuration(TabReorderDurationMs)
+            : TabReorderDurationMs);
         setGeometry(parentWidget()->rect());
         raise();
         show();
@@ -613,8 +634,14 @@ public:
             m_draggedId.clear();
         }
         m_animation.stop();
+        if (motion::Motion::isOff()) {
+            finish();
+            return;
+        }
         m_tabs = std::move(tabs);
-        m_animation.setDuration(TabSettleDurationMs);
+        m_animation.setDuration(motion::Motion::isReduced()
+            ? motion::Motion::feedbackDuration(TabSettleDurationMs)
+            : TabSettleDurationMs);
         setState(State::Settling);
         m_animation.start();
         update();
@@ -1040,6 +1067,15 @@ public:
         finishWidthAnimation();
         finishCloseAnimation();
         m_reorderAnimation->finish();
+    }
+
+    void settleForMotionLevel(motion::MotionLevel level)
+    {
+        if (level == motion::MotionLevel::Full) return;
+        finishWidthAnimation();
+        finishCloseAnimation();
+        m_reorderAnimation->finish();
+        finishColorTransition();
     }
 
     void snapWidthAnimation() { finishWidthAnimation(); }
@@ -1725,6 +1761,12 @@ PaneWidget::PaneWidget(const QString &paneId, QWidget *parent, bool retainFocusO
     tabScrollArea->setWidgetResizable(true);
     m_tabBar = new DraggableTabBar(this, tabScrollArea, m_theme);
     tabScrollArea->setWidget(m_tabBar);
+    connect(&motion::Motion::instance(), &motion::Motion::levelChanged, this,
+            [this](motion::MotionLevel level) {
+        if (level == motion::MotionLevel::Full) return;
+        if (m_tabBar) static_cast<DraggableTabBar *>(m_tabBar)->settleForMotionLevel(level);
+        if (m_contentFade) static_cast<TabContentFade *>(m_contentFade)->cancel();
+    });
     tabScrollArea->setFixedHeight(m_tabBar->height());
     m_tabBar->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(m_tabBar, &QWidget::customContextMenuRequested, this, [this](const QPoint &position) {

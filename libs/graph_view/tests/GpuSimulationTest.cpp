@@ -864,11 +864,12 @@ private slots:
             difference /= hovered.width() * hovered.height() * 4;
             QVERIFY2(difference < 1.0, qPrintable(QString("Hover %1 CPU/GPU image difference %2").arg(amount).arg(difference)));
             if (amount == 0.5f) {
-                // Only the graph's center marker remains, even while the edges are still fading.
+                // The outgoing hover outline remains visible until its fade
+                // completes; the center marker is still present as well.
                 QCOMPARE(std::count_if(cpu->m_frameVertices.begin(), cpu->m_frameVertices.end(),
-                                      [](const auto& vertex) { return vertex.shape > 2.0f; }), 6);
+                                      [](const auto& vertex) { return vertex.shape > 2.0f; }), 12);
                 QCOMPARE(std::count_if(gpu->m_gpuDescriptions.begin(), gpu->m_gpuDescriptions.end(),
-                                      [](const auto& item) { return item.shape[2] > 2.0f; }), 1);
+                                      [](const auto& item) { return item.shape[2] > 2.0f; }), 2);
             }
             if (amount == 0.25f) cachedRevision = gpu->m_gpuDescriptionRevision;
             else if (amount == 0.75f || amount == 1.0f)

@@ -183,6 +183,8 @@ private slots:
     void batchedSplitsAnimateSingleTransition();
     void motionOffSkipsLayoutSnapshotsAndClearsOverlay();
     void splitSnapshotsScopeAffectedPanesAndBudget();
+    void motionTiersDropPreviewTabsAndBatchedSplit();
+    void layoutPlaceholderDetectionNeedsNoWindow();
 };
 
 void MyAdsTest::splitAndSerialize()
@@ -3361,6 +3363,177 @@ void MyAdsTest::splitSnapshotsScopeAffectedPanesAndBudget()
     const qint64 used = workspace.property("layoutSnapshotPhysicalPixels").toLongLong();
     QVERIFY(used <= 5'000'000);
     QTRY_VERIFY_WITH_TIMEOUT(!overlay->property("layoutTransitionActive").toBool(), 1500);
+}
+
+void MyAdsTest::motionTiersDropPreviewTabsAndBatchedSplit()
+{
+    using namespace darkeye::motion;
+    Motion::setLevel(MotionLevel::Full);
+    const auto restore = qScopeGuard([] { Motion::setLevel(MotionLevel::Full); });
+
+    WorkspaceWidget workspace;
+    workspace.resize(900, 600);
+    workspace.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&workspace));
+    PaneWidget *root = workspace.rootPane();
+    QVERIFY(workspace.fillPane(root, {.contentId = QStringLiteral("page"),
+                                      .widget = new QLabel(QStringLiteral("page"))}));
+    QCoreApplication::processEvents();
+    QWidget *preview = nullptr;
+    for (QWidget *child : workspace.findChildren<QWidget *>(QString(), Qt::FindDirectChildrenOnly))
+        if (child->objectName().isEmpty() && child->testAttribute(Qt::WA_TransparentForMouseEvents))
+            preview = child;
+    if (!preview) {
+        for (QWidget *child : workspace.findChildren<QWidget *>(QString(), Qt::FindDirectChildrenOnly))
+            if (child->testAttribute(Qt::WA_TransparentForMouseEvents)
+                && child->property("previewOpacity").isValid()) preview = child;
+    }
+    QVERIFY(preview);
+    const auto runningPreviewAnimations = [preview] {
+        int count = 0;
+        for (auto *animation : preview->findChildren<QVariantAnimation *>()) {
+            if (animation->state() == QAbstractAnimation::Running) {
+                ++count;
+                if (animation->duration() > 100) return 1000;
+            }
+        }
+        return count;
+    };
+
+    // Full starts its preview transition; switching to Reduced/Off cancels the
+    // old tween and settles on the current static target.
+    workspace.showDropPreview(root, DropZone::Left);
+    QVERIFY(preview->property("previewTransitionActive").toBool());
+    Motion::setLevel(MotionLevel::Reduced);
+    QVERIFY(!preview->property("previewTransitionActive").toBool());
+    QCOMPARE(preview->property("previewOpacity").toReal(), 1.0);
+    QCOMPARE(preview->property("previewDisplayRect").toRectF(),
+             QRectF(preview->property("previewRect").toRect()));
+    QVERIFY(runningPreviewAnimations() == 0);
+    workspace.hideDropPreview();
+
+    // Reduced follows with a short feedback (<=100ms), not a full 120ms tween.
+    Motion::setLevel(MotionLevel::Reduced);
+    workspace.showDropPreview(root, DropZone::Center);
+    if (preview->property("previewTransitionActive").toBool()) {
+        const int running = runningPreviewAnimations();
+        QVERIFY(running >= 0 && running <= 4);
+        QTRY_VERIFY_WITH_TIMEOUT(!preview->property("previewTransitionActive").toBool(), 1000);
+    }
+    QCOMPARE(preview->property("previewDisplayRect").toRectF(),
+             QRectF(preview->property("previewRect").toRect()));
+    workspace.hideDropPreview();
+
+    // Off uses only the static drop target with no newly started animation.
+    Motion::setLevel(MotionLevel::Off);
+    const QRect paneArea(root->mapTo(&workspace, QPoint()), root->size());
+    const QRect leftRect = WorkspaceWidget::previewRectForZone(paneArea, DropZone::Left);
+    workspace.showDropPreview(root, DropZone::Left);
+    QVERIFY(preview->isVisible());
+    QVERIFY(!preview->property("previewTransitionActive").toBool());
+    QCOMPARE(preview->property("previewOpacity").toReal(), 1.0);
+    QCOMPARE(preview->property("previewRect").toRect(), leftRect);
+    QCOMPARE(preview->property("previewDisplayRect").toRectF(), QRectF(leftRect));
+    QVERIFY(runningPreviewAnimations() == 0);
+    workspace.hideDropPreview();
+
+    // Batched split: Full batch begins, then switches Off before split. The
+    // lazy capture path must also skip grabs and leave no overlay, while the
+    // final layout still applies.
+    Motion::setLevel(MotionLevel::Full);
+    QWidget *overlay = layoutTransitionOverlay(workspace);
+    QVERIFY(overlay);
+    root->setProperty("layoutSnapshotGrabCount", 0);
+    workspace.beginLayoutUpdate();
+    Motion::setLevel(MotionLevel::Off);
+    PaneWidget *right = workspace.split(root, Placement::Right);
+    PaneWidget *bottom = workspace.split(right, Placement::Bottom);
+    QVERIFY(right && bottom);
+    QCOMPARE(root->property("layoutSnapshotGrabCount").toInt(), 0);
+    QCOMPARE(right->property("layoutSnapshotGrabCount").toInt(), 0);
+    QCOMPARE(workspace.property("layoutSnapshotGrabCount").toInt(), 0);
+    QCOMPARE(workspace.property("layoutSnapshotPhysicalPixels").toLongLong(), 0);
+    workspace.endLayoutUpdate();
+    QVERIFY(!overlay->property("layoutTransitionActive").toBool());
+    QVERIFY(overlay->isHidden());
+    QCOMPARE(workspace.panes().size(), 3);
+    QCoreApplication::processEvents();
+    QVERIFY(root->width() > 0 && right->width() > 0 && bottom->height() > 0);
+
+    // Tab reorder gestures obey Off/Reduced: Off applies the order immediately
+    // without a reorder overlay; Reduced keeps only <=100ms animation feedback.
+    PaneWidget *pane = root;
+    QVERIFY(pane->addContent(QStringLiteral("second"), QStringLiteral("Second"), new QLabel));
+    QVERIFY(pane->addContent(QStringLiteral("third"), QStringLiteral("Third"), new QLabel));
+    workspace.resize(700, 420);
+    QCoreApplication::processEvents();
+    auto *bar = pane->findChild<QTabBar *>(QStringLiteral("MyAdsTabBar"));
+    QVERIFY(bar);
+    auto *reorder = bar->findChild<QWidget *>(QStringLiteral("MyAdsTabReorderAnimation"));
+    QVERIFY(reorder);
+    const auto dragTab = [bar](const QPoint &from, const QPoint &to, bool release) {
+        QTest::mousePress(bar, Qt::LeftButton, Qt::NoModifier, from);
+        QMouseEvent move(QEvent::MouseMove, to, bar->mapToGlobal(to),
+                         Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(bar, &move);
+        if (release) QTest::mouseRelease(bar, Qt::LeftButton, Qt::NoModifier, to);
+    };
+    const int boundary = (bar->tabRect(0).center().x() + bar->tabRect(1).center().x()) / 2;
+    const QPoint firstCenter = bar->tabRect(0).center();
+    const QPoint pastSecond(boundary + 2, firstCenter.y());
+    const QStringList beforeOrder = pane->contentIds();
+    Motion::setLevel(MotionLevel::Off);
+    dragTab(firstCenter, pastSecond, true);
+    QVERIFY(pane->contentIds() != beforeOrder);
+    QCOMPARE(reorder->property("reorderState").toString(), QStringLiteral("idle"));
+    QVERIFY(!reorder->isVisible());
+
+    const QStringList reducedBefore = pane->contentIds();
+    Motion::setLevel(MotionLevel::Reduced);
+    const int reducedBoundary = (bar->tabRect(0).center().x() + bar->tabRect(1).center().x()) / 2;
+    const QPoint reducedFrom = bar->tabRect(0).center();
+    const QPoint reducedTo(reducedBoundary + 2, reducedFrom.y());
+    dragTab(reducedFrom, reducedTo, false);
+    QVERIFY(pane->contentIds() != reducedBefore);
+    if (reorder->isVisible()) {
+        for (auto *animation : reorder->findChildren<QVariantAnimation *>())
+            if (animation->state() == QAbstractAnimation::Running)
+                QVERIFY(animation->duration() <= 100);
+    }
+    // Runtime switch during the drag/settle cancels it immediately.
+    Motion::setLevel(MotionLevel::Off);
+    QCOMPARE(reorder->property("reorderState").toString(), QStringLiteral("idle"));
+    QVERIFY(!reorder->isVisible());
+    QTest::mouseRelease(bar, Qt::LeftButton, Qt::NoModifier, reducedTo);
+}
+
+void MyAdsTest::layoutPlaceholderDetectionNeedsNoWindow()
+{
+    // A real QRhiWidget with the Null backend, nested derived canvas, plain
+    // widget and explicit markers are classified without creating/showing a
+    // window or waiting for expose.
+    auto *rootRhi = new QRhiWidget;
+    rootRhi->setApi(QRhiWidget::Api::Null);
+    QVERIFY(!rootRhi->windowHandle());
+    QVERIFY(WorkspaceWidget::usesLayoutPlaceholder(rootRhi));
+
+    NestedRhiPage nested;
+    QVERIFY(!nested.windowHandle());
+    QVERIFY(WorkspaceWidget::usesLayoutPlaceholder(&nested));
+
+    QLabel plain(QStringLiteral("plain"));
+    QVERIFY(!plain.windowHandle());
+    QVERIFY(!WorkspaceWidget::usesLayoutPlaceholder(&plain));
+
+    auto *marked = new QLabel(QStringLiteral("marked"));
+    marked->setProperty("myadsHeavyLayout", true);
+    QVERIFY(WorkspaceWidget::usesLayoutPlaceholder(marked));
+    auto *transition = new QLabel(QStringLiteral("transition"));
+    transition->setProperty("myadsLayoutTransition", QStringLiteral("placeholder"));
+    QVERIFY(WorkspaceWidget::usesLayoutPlaceholder(transition));
+    delete marked;
+    delete transition;
+    delete rootRhi;
 }
 
 QTEST_MAIN(MyAdsTest)

@@ -3,6 +3,7 @@
 #include <QPointer>
 #include <QPoint>
 #include <QWidget>
+#include "motion/Motion.h"
 
 class QLabel;
 class QPropertyAnimation;
@@ -56,6 +57,7 @@ private:
     void pauseDwell();
     void resumeDwell();
     void startExitTransition();
+    void settleForMotionLevel(motion::MotionLevel level);
     void completeExit();
     void cleanupOnce(bool repositionRemaining);
     void dismissForDestroyedAnchor(const QObject *anchor);

@@ -946,12 +946,14 @@ void ForceViewRhiWidget::setGraph(int nNodes,
         m_nodeColors.clear();
         m_hoverIndex = -1;
         m_lastHoverIndex = -1;
+        m_outgoingHoverIndex = -1;
         m_hoverGlobal = 0.0f;
         m_selectionGlobal = 0.0f;
         m_adjacencyGlobal = 0.0f;
         m_dimGlobal = 0.0f;
         m_selectedIndex = -1;
         m_lastSelectedIndex = -1;
+        m_outgoingSelectionIndex = -1;
         m_feedbackAnimating = false;
         m_selectionMask.clear();
         m_lastSelectionMask.clear();
@@ -1055,6 +1057,7 @@ void ForceViewRhiWidget::setGraph(int nNodes,
 
     m_hoverIndex = -1;
     m_lastHoverIndex = -1;
+    m_outgoingHoverIndex = -1;
     m_hoverGlobal = 0.0f;
     m_selectionGlobal = 0.0f;
     m_adjacencyGlobal = 0.0f;
@@ -1062,6 +1065,7 @@ void ForceViewRhiWidget::setGraph(int nNodes,
     m_feedbackAnimating = false;
     m_selectedIndex = -1;
     m_lastSelectedIndex = -1;
+    m_outgoingSelectionIndex = -1;
     m_dragging = false;
     m_locateHaloNodeId.clear();
     m_locateHaloActive = false;
@@ -1913,6 +1917,8 @@ void ForceViewRhiWidget::setMotionLevel(darkeye::motion::MotionLevel level)
         m_locateHaloActive = false;
         m_locateHaloProgress = 0.0;
         m_locatedNodeId.clear();
+        m_outgoingHoverIndex = -1;
+        m_outgoingSelectionIndex = -1;
         m_gpuDescriptionsDirty = true;
         if (changed) requestCanvasUpdate();
     }
@@ -2127,6 +2133,16 @@ void ForceViewRhiWidget::advanceHover()
         changed |= step(m_selectionGlobal, selectionTarget, 0.120, 0.150);
         changed |= step(m_adjacencyGlobal, focusTarget, 0.150, 0.150);
         changed |= step(m_dimGlobal, focusTarget, 0.180, 0.150);
+        if (m_hoverGlobal <= 0.0f && m_outgoingHoverIndex >= 0) {
+            m_outgoingHoverIndex = -1;
+            m_gpuDescriptionsDirty = true;
+            changed = true;
+        }
+        if (m_selectionGlobal <= 0.0f && m_outgoingSelectionIndex >= 0) {
+            m_outgoingSelectionIndex = -1;
+            m_gpuDescriptionsDirty = true;
+            changed = true;
+        }
         if (m_locateHaloActive) {
             m_locateHaloProgress = std::min<qreal>(1.0, m_locateHaloProgress + dt / 0.220);
             if (m_locateHaloProgress >= 1.0) {
@@ -2259,13 +2275,17 @@ void ForceViewRhiWidget::mousePressEvent(QMouseEvent* event)
     if (idx >= 0) {
         if (m_selectedIndex != idx) {
             m_selectionGlobal = 0.0f;
+            m_outgoingSelectionIndex = -1;
             updateNeighborMaskForSelection(idx);
         }
         m_selectedIndex = idx;
         m_pressedButton = event->button();
         m_nodePressPosition = event->position();
         if (m_hoverIndex != idx) {
-            if (m_hoverIndex >= 0) m_lastHoverIndex = m_hoverIndex;
+            if (m_hoverIndex >= 0) {
+                m_lastHoverIndex = m_hoverIndex;
+                m_outgoingHoverIndex = m_hoverIndex;
+            }
             m_hoverIndex = idx;
             updateNeighborMaskForHover(idx);
             m_hoverGlobal = 0.0f;
@@ -2289,6 +2309,7 @@ void ForceViewRhiWidget::mousePressEvent(QMouseEvent* event)
 
     if (m_selectedIndex >= 0) {
         m_lastSelectedIndex = m_selectedIndex;
+        m_outgoingSelectionIndex = m_selectedIndex;
         m_selectedIndex = -1;
         m_gpuDescriptionsDirty = true;
         restartFeedbackClock();
@@ -2366,9 +2387,10 @@ void ForceViewRhiWidget::mouseMoveEvent(QMouseEvent* event)
 
     const int idx = pickNodeAt(sx, sy);
     if (idx != m_hoverIndex) {
-        if (idx < 0 && m_hoverIndex >= 0) {
+        if (m_hoverIndex >= 0) {
             m_lastHoverIndex = m_hoverIndex;
-            m_lastNeighborMask = m_neighborMask;
+            m_outgoingHoverIndex = m_hoverIndex;
+            if (idx < 0) m_lastNeighborMask = m_neighborMask;
         }
         m_hoverIndex = idx;
         updateNeighborMaskForHover(idx);
@@ -2420,6 +2442,7 @@ void ForceViewRhiWidget::mouseReleaseEvent(QMouseEvent* event)
         }
         m_dragging = false;
         m_lastSelectedIndex = idx;
+        m_outgoingSelectionIndex = idx;
         m_selectedIndex = -1;
         m_gpuDescriptionsDirty = true;
         restartFeedbackClock();
@@ -2442,6 +2465,7 @@ void ForceViewRhiWidget::leaveEvent(QEvent* event)
 {
     if (m_hoverIndex >= 0) {
         m_lastHoverIndex = m_hoverIndex;
+        m_outgoingHoverIndex = m_hoverIndex;
         m_lastNeighborMask = m_neighborMask;
         m_gpuDescriptionsDirty = true;
     }
@@ -3049,8 +3073,12 @@ bool ForceViewRhiWidget::prepareGpuGeometry(QRhiCommandBuffer* cb)
     }
     const auto& mask = *focusMask;
     const bool fading = focus >= 0 && progressAny;
-    const int canvasHover = hasHover ? m_hoverIndex
-        : ((hoverT > 0.0f) ? m_lastHoverIndex : -1);
+    const int hoverRingIndex = hasHover ? m_hoverIndex
+        : ((hoverT > 0.0f && m_outgoingHoverIndex < m_physicsState->nNodes)
+               ? m_outgoingHoverIndex : -1);
+    const int selectionRingIndex = hasSelection ? m_selectedIndex
+        : ((selectionT > 0.0f && m_outgoingSelectionIndex < m_physicsState->nNodes)
+               ? m_outgoingSelectionIndex : -1);
     // Repartition only on target/style/topology changes or fade boundaries.
     // Animation frames retain base colors and upload only the small uniform.
     if (m_gpuDescriptionsDirty || m_gpuDescriptionHoverActive != fading) {
@@ -3092,11 +3120,11 @@ bool ForceViewRhiWidget::prepareGpuGeometry(QRhiCommandBuffer* cb)
                 addRing(kNodeRingScale, kNodeRingShape, m_centerRingColor,
                         GpuGraphGeometry::Highlighted);
             }
-            if (hasSelection && i == m_selectedIndex) {
+            if (i == selectionRingIndex) {
                 addRing(kSecondRingScale, kSecondRingShape, m_hoverColor,
                         GpuGraphGeometry::SelectionFade);
             }
-            if (hasHover && i == m_hoverIndex && i != m_selectedIndex) {
+            if (i == hoverRingIndex && i != selectionRingIndex) {
                 addRing(center ? kSecondRingScale : kNodeRingScale,
                         center ? kSecondRingShape : kNodeRingShape, m_hoverColor,
                         GpuGraphGeometry::FadeIn);
@@ -3107,7 +3135,6 @@ bool ForceViewRhiWidget::prepareGpuGeometry(QRhiCommandBuffer* cb)
                 addRing(kSecondRingScale, kSecondRingShape, haloColor,
                         GpuGraphGeometry::HaloFade);
             }
-            (void)canvasHover;
         }
         m_gpuDescriptions.clear();
         auto append = [&](const auto& items, quint32& first, quint32& count) {
@@ -3198,9 +3225,15 @@ void ForceViewRhiWidget::prepareFrameVertices()
         focusMask = &m_lastNeighborMask;
     }
     const auto& displayMask = *focusMask;
+    const int hoverRingIndex = hasCurrentHover ? m_hoverIndex
+        : ((hoverT > 0.0f && m_outgoingHoverIndex >= 0 && m_outgoingHoverIndex < n)
+               ? m_outgoingHoverIndex : -1);
+    const int selectionRingIndex = hasSelection ? m_selectedIndex
+        : ((selectionT > 0.0f && m_outgoingSelectionIndex >= 0 && m_outgoingSelectionIndex < n)
+               ? m_outgoingSelectionIndex : -1);
 
-    auto appendNode = [this, pos, hoverT, selectionT, hasCurrentHover, hasSelection](std::vector<Vertex>& target,
-                                                        int i, QColor color) {
+    auto appendNode = [this, pos, hoverT, selectionT, hoverRingIndex, selectionRingIndex](
+                          std::vector<Vertex>& target, int i, QColor color) {
         const float r = (i < m_showRadii.size()) ? m_showRadii[i] : kDefaultNodeRadius;
         const float x = pos[2 * i];
         const float y = pos[2 * i + 1];
@@ -3209,13 +3242,13 @@ void ForceViewRhiWidget::prepareFrameVertices()
         if (center) {
             appendCircle(target, x, y, r * kNodeRingScale, m_centerRingColor, kNodeRingShape);
         }
-        if (i == m_hoverIndex && hoverT > 0.0f && (!hasSelection || i != m_selectedIndex)) {
+        if (i == hoverRingIndex && hoverT > 0.0f && i != selectionRingIndex) {
             QColor ringColor = m_hoverColor;
             ringColor.setAlphaF(ringColor.alphaF() * hoverT);
             appendCircle(target, x, y, r * (center ? kSecondRingScale : kNodeRingScale),
                          ringColor, center ? kSecondRingShape : kNodeRingShape);
         }
-        if (hasSelection && i == m_selectedIndex && selectionT > 0.0f) {
+        if (i == selectionRingIndex && selectionT > 0.0f) {
             QColor ringColor = m_hoverColor;
             ringColor.setAlphaF(ringColor.alphaF() * selectionT);
             appendCircle(target, x, y, r * kSecondRingScale, ringColor, kSecondRingShape);
@@ -3228,8 +3261,6 @@ void ForceViewRhiWidget::prepareFrameVertices()
                          r * kSecondRingScale * static_cast<float>(1.0 + 0.35 * m_locateHaloProgress),
                          ringColor, kSecondRingShape);
         }
-        Q_UNUSED(hasCurrentHover);
-        Q_UNUSED(hasSelection);
     };
 
     auto validEdge = [edges, n](int e, int& s, int& d) {

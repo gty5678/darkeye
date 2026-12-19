@@ -816,7 +816,9 @@ bool Renderer::draw(QRhiRenderTarget *target, QRhiCommandBuffer *cb,
             uniform[75] = material.attenuationDistance>0?1.0f/material.attenuationDistance:0;
             uniform[76] = material.attenuationColor.x(); uniform[77] = material.attenuationColor.y();
             uniform[78] = material.attenuationColor.z();
-            uniform[80] = material.sparkle.x() + animationTime; uniform[81] = material.sparkle.y();
+            uniform[80] = material.sparkle.x()
+                + (material.sparkle.w() > 0.5f ? 0.0f : animationTime);
+            uniform[81] = material.sparkle.y();
             uniform[82] = material.sparkle.z();
             uniform[83] = material.baseColorTileAspect();
             uniform[84] = material.clearcoat;

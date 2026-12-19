@@ -3,6 +3,7 @@
 
 #include "ui/pages/PageScrollArea.h"
 
+#include "database/SqliteConnection.h"
 #include "database/repositories/PrivateRepository.h"
 #include "database/repositories/StatisticsRepository.h"
 #include "darkeye_ui/components/Charts.h"
@@ -361,6 +362,11 @@ qint64 RecordHeatmapPage::lastHeatmapQueryMs() const { return m_lastQueryMs; }
 int RecordHeatmapPage::currentHeatmapYear() const { return m_currentYear; }
 int RecordHeatmapPage::currentRecordKindIndex() const { return m_recordKindIndex; }
 
+void RecordHeatmapPage::setHeatmapQueryLoaderForTesting(HeatmapQueryLoader loader)
+{
+    m_heatmapQueryLoader = std::move(loader);
+}
+
 void RecordHeatmapPage::refresh()
 {
     if (!m_heatmap)
@@ -393,28 +399,58 @@ void RecordHeatmapPage::requestHeatmapLoad()
     }
     const int year = m_currentYear;
     const int kindIndex = m_recordKindIndex;
-    // Delayed callbacks carry their request identity; any newer request makes
-    // older callbacks stale before they can touch title, chart or hint.
-    QTimer::singleShot(0, this, [this, request, year, kindIndex] {
-        if (request != m_requestSerial)
+    QPointer<RecordHeatmapPage> guard(this);
+    auto completion = [guard, request, year, kindIndex](
+                          QMap<QDate, int> counts, QString error, qint64 elapsedMs) {
+        if (!guard)
             return;
-        commitHeatmapLoad(request, year, kindIndex);
+        QMetaObject::invokeMethod(guard, [guard, request, year, kindIndex,
+                                          counts = std::move(counts),
+                                          error = std::move(error), elapsedMs]() mutable {
+            if (!guard)
+                return;
+            guard->commitHeatmapLoad(request, year, kindIndex, counts, error, elapsedMs);
+        }, Qt::QueuedConnection);
+    };
+    if (m_heatmapQueryLoader)
+    {
+        m_heatmapQueryLoader(year, kindIndex, std::move(completion));
+        return;
+    }
+    // Read-only worker connection: never share the GUI QSqlDatabase handle
+    // across threads. Completion is posted back to the page's owning thread.
+    const QString databasePath = m_privateDatabase.databaseName();
+    QThreadPool::globalInstance()->start(
+        [databasePath, year, kindIndex, completion = std::move(completion)]() mutable {
+        QElapsedTimer timer;
+        timer.start();
+        QMap<QDate, int> counts;
+        QString error;
+        if (!databasePath.isEmpty())
+        {
+            SqliteConnection connection;
+            if (connection.open(databasePath, true, &error))
+            {
+                PrivateRepository repository(connection.database());
+                counts = repository.dailyCounts(
+                    year, static_cast<PersonalRecordKind>(kindIndex), &error);
+            }
+        }
+        else
+        {
+            error = QStringLiteral("private database is not open");
+        }
+        completion(std::move(counts), std::move(error), timer.elapsed());
     });
 }
 
-void RecordHeatmapPage::commitHeatmapLoad(quint64 request, int year, int kindIndex)
+void RecordHeatmapPage::commitHeatmapLoad(quint64 request, int year, int kindIndex,
+                                          const QMap<QDate, int> &counts,
+                                          const QString &error, qint64 elapsedMs)
 {
     if (request != m_requestSerial || !m_heatmap)
         return;
-    const auto kind = static_cast<PersonalRecordKind>(kindIndex);
-    PrivateRepository repository(m_privateDatabase);
-    QString error;
-    QElapsedTimer queryTimer;
-    queryTimer.start();
-    const QMap<QDate, int> counts = repository.dailyCounts(year, kind, &error);
-    m_lastQueryMs = queryTimer.elapsed();
-    if (request != m_requestSerial)
-        return;
+    m_lastQueryMs = elapsedMs;
     m_pendingRequest = 0;
     if (m_waitHintTimer != nullptr)
         m_waitHintTimer->stop();

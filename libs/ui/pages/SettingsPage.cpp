@@ -2373,9 +2373,10 @@ void McpSettingsPage::lazyLoad()
     auto *permissions = new DesignLabel(
         QCoreApplication::translate(
             "Darkeye",
-            "权限（P0 仅只读）：tag_list、tag_list_redirects、tag_get_context；"
-            "不提供写入、任意 SQL、文件或命令执行入口。令牌仅保存在受保护端点文件中，"
-            "不会写入日志、命令行参数或工具返回。"),
+            "权限：只读 tag_list、tag_list_redirects、tag_get_context；"
+            "标签归并 tag_merge_preview、tag_merge_apply（每次必须在 DarkEye GUI 中由用户确认）、"
+            "tag_merge_status。没有无人值守写入、任意 SQL、文件或命令执行入口。"
+            "令牌仅保存在受保护端点文件中，不会写入日志、命令行参数或工具返回。"),
         this);
     permissions->setWordWrap(true);
     layout->addWidget(permissions);

@@ -119,6 +119,7 @@ void TagManagementWidget::buildUi()
     auto *detailsLayout = new QVBoxLayout(detailsPanel);
     detailsLayout->setContentsMargins(0, 0, 0, 0);
     m_editHint = new DesignLabel(QCoreApplication::translate("Darkeye", "选择一个标签即可编辑详情。"), detailsPanel);
+    m_editHint->setObjectName(QStringLiteral("TagEditHint"));
     m_editHint->setWordWrap(true);
     m_editHint->setContentsMargins(Spacing::PanelMargin, Spacing::PanelMargin, Spacing::PanelMargin, 0);
     detailsLayout->addWidget(m_editHint);
@@ -198,9 +199,15 @@ void TagManagementWidget::buildUi()
     auto *removeButton = new DesignButton(QCoreApplication::translate("Darkeye", "删除"), editorColumn);
     removeButton->setVariant(QStringLiteral("danger"));
     m_removeButton = removeButton;
+    auto *reloadButton = new DesignButton(
+        QCoreApplication::translate("Darkeye", "重新加载最新数据"), editorColumn);
+    reloadButton->setObjectName(QStringLiteral("TagReloadConflictedButton"));
+    reloadButton->setVisible(false);
+    m_reloadButton = reloadButton;
     auto *editorButtons = new QHBoxLayout;
     editorButtons->addWidget(saveButton);
     editorButtons->addWidget(removeButton);
+    editorButtons->addWidget(reloadButton);
     editorButtons->addStretch();
     editorColumnLayout->addLayout(editorButtons);
     editorColumnLayout->addStretch();
@@ -255,10 +262,11 @@ void TagManagementWidget::buildUi()
     connect(m_tagSelector, &WorkTagSelector::tagsReloaded, this,
             &TagManagementWidget::updateSelectionState);
     connect(m_name, &QLineEdit::textChanged, this, [this](const QString &name) {
-        m_saveButton->setEnabled(!name.trimmed().isEmpty());
+        m_saveButton->setEnabled(!m_editConflict && !name.trimmed().isEmpty());
     });
     connect(saveButton, &QPushButton::clicked, this, &TagManagementWidget::saveCurrent);
     connect(removeButton, &QPushButton::clicked, this, &TagManagementWidget::removeCurrent);
+    connect(reloadButton, &QPushButton::clicked, this, &TagManagementWidget::reloadConflictedTag);
     connect(changeColorButton, &QPushButton::clicked, this,
             &TagManagementWidget::changeSelectedColors);
     connect(redirectButton, &QPushButton::clicked, this,
@@ -341,10 +349,157 @@ void TagManagementWidget::saveWorkspaceLayout()
         qWarning() << "Tag management layout save:" << error;
 }
 
+bool TagManagementWidget::sameTagRecord(const TagRecord &left, const TagRecord &right)
+{
+    return left.id == right.id && left.name == right.name && left.typeId == right.typeId
+        && left.color == right.color && left.detail == right.detail
+        && left.redirectTagId == right.redirectTagId && left.aliases == right.aliases
+        && left.nameLanguage == right.nameLanguage
+        && left.aliasLanguages == right.aliasLanguages;
+}
+
+bool TagManagementWidget::hasRecord(qint64 tagId) const
+{
+    return std::any_of(m_records.cbegin(), m_records.cend(),
+                       [tagId](const TagRecord &record) { return record.id == tagId; });
+}
+
+QList<qint64> TagManagementWidget::resolveSelection(const QList<qint64> &ids) const
+{
+    QList<qint64> resolved;
+    for (qint64 id : ids) {
+        const auto target = m_repository.resolveTagId(id);
+        if (!target || !hasRecord(*target) || resolved.contains(*target))
+            continue;
+        resolved.append(*target);
+    }
+    return resolved;
+}
+
+bool TagManagementWidget::editorDirty() const
+{
+    if (m_loadingForm || m_editorPanel == nullptr)
+        return false;
+    const TagRecord edited = editorRecord();
+    if (m_currentId <= 0) {
+        return !edited.name.trimmed().isEmpty() || edited.typeId.has_value()
+            || edited.detail != m_formBaseline.detail || !edited.aliases.isEmpty()
+            || edited.color != QStringLiteral("#cccccc")
+            || !edited.nameLanguage.isEmpty();
+    }
+    return !sameTagRecord(edited, m_formBaseline);
+}
+
+void TagManagementWidget::clearConflict()
+{
+    m_editConflict = false;
+    m_conflictTargetId = 0;
+    updateConflictUi();
+}
+
+void TagManagementWidget::updateConflictUi()
+{
+    if (m_editHint != nullptr) {
+        m_editHint->setProperty("tagEditConflict", m_editConflict);
+        if (m_editConflict) {
+            m_editHint->setText(QCoreApplication::translate(
+                "Darkeye",
+                "外部标签归并已更新当前标签；当前未保存草稿与最新数据冲突，未被静默覆盖。"
+                "保存已禁用，请点击“重新加载最新数据”放弃冲突草稿并载入目标标签。"));
+            m_editHint->setVisible(true);
+        }
+    }
+    if (m_reloadButton != nullptr)
+        m_reloadButton->setVisible(m_editConflict);
+    if (m_saveButton != nullptr) {
+        if (m_editConflict) {
+            m_saveButton->setEnabled(false);
+            m_saveButton->setToolTip(QCoreApplication::translate(
+                "Darkeye", "存在外部标签归并冲突，请先重新加载最新数据"));
+        } else {
+            if (m_saveButton->toolTip().contains(QStringLiteral("冲突")))
+                m_saveButton->setToolTip({});
+            if (m_name != nullptr)
+                m_saveButton->setEnabled(!m_name->text().trimmed().isEmpty());
+        }
+    }
+}
+
+void TagManagementWidget::reloadConflictedTag()
+{
+    if (!m_editConflict)
+        return;
+    const qint64 targetId = m_conflictTargetId;
+    m_editConflict = false;
+    m_conflictTargetId = 0;
+    if (targetId > 0 && hasRecord(targetId)) {
+        if (selectedTagIds() != QList<qint64>{targetId}) {
+            const QSignalBlocker blocker(m_tagSelector);
+            m_tagSelector->setSelectedIds({targetId});
+        }
+        m_currentId = 0;
+        selectTag(targetId);
+        updateSelectionState();
+        updateConflictUi();
+        return;
+    }
+    beginNewTag();
+    updateSelectionState();
+}
+
 void TagManagementWidget::refresh()
 {
-    if (m_tagSelector)
-        m_tagSelector->reloadTags();
+    if (m_tagSelector == nullptr)
+        return;
+    const QList<qint64> previousIds = m_tagSelector->selectedIds();
+    const qint64 previousCurrent = m_currentId;
+    const bool wasDirty = previousCurrent > 0 && editorDirty();
+    const TagRecord baseline = m_formBaseline;
+    m_refreshing = true;
+    m_tagSelector->reloadTags();
+    const QList<qint64> resolved = resolveSelection(previousIds);
+    {
+        const QSignalBlocker blocker(m_tagSelector);
+        m_tagSelector->setSelectedIds(resolved);
+    }
+    m_refreshing = false;
+
+    qint64 effectiveId = resolved.size() == 1 ? resolved.value(0) : 0;
+    if (effectiveId <= 0 && previousCurrent > 0)
+        effectiveId = m_repository.resolveTagId(previousCurrent).value_or(0);
+    const auto fresh = std::find_if(m_records.cbegin(), m_records.cend(),
+                                    [effectiveId](const TagRecord &record) {
+                                        return record.id == effectiveId;
+                                    });
+    const bool recordChanged = fresh != m_records.cend()
+        ? !sameTagRecord(*fresh, baseline)
+        : (previousCurrent > 0);
+    // Batch selection disables the single-tag editor; its retained draft is not
+    // a single-tag conflict. Only resolve/flag conflicts while one tag is edited.
+    const bool affected = previousIds.size() <= 1
+        && (resolved != previousIds || recordChanged);
+    if (wasDirty && affected) {
+        // Preserve the draft widgets untouched and surface an explicit conflict;
+        // saving is disabled so a stale alias set cannot delete a merged alias.
+        m_currentId = effectiveId;
+        m_editConflict = true;
+        m_conflictTargetId = effectiveId;
+        updateSelectionState();
+        m_editConflict = true;
+        m_conflictTargetId = effectiveId;
+        updateConflictUi();
+        return;
+    }
+    if (wasDirty) {
+        m_currentId = effectiveId;
+        updateSelectionState();
+        return;
+    }
+    m_editConflict = false;
+    m_conflictTargetId = 0;
+    m_currentId = 0;
+    updateSelectionState();
+    updateConflictUi();
 }
 
 void TagManagementWidget::refreshTagTypes()
@@ -388,7 +543,8 @@ void TagManagementWidget::selectTag(qint64 tagId)
         [tagId](const TagRecord &record) { return record.id == tagId; });
     if (found == m_records.cend())
         return;
-    const TagRecord &record = *found;
+    const TagRecord record = *found;
+    m_loadingForm = true;
     m_currentId = record.id;
     m_name->setText(record.name);
     m_nameLanguage->setCurrentIndex(qMax(0, m_nameLanguage->findData(record.nameLanguage)));
@@ -399,11 +555,15 @@ void TagManagementWidget::selectTag(qint64 tagId)
     m_aliases->setRowCount(0);
     for (const QString &alias : record.aliases)
         appendAlias(alias, record.aliasLanguages.value(alias));
+    m_formBaseline = record;
+    m_loadingForm = false;
+    clearConflict();
     updatePreview();
 }
 
 void TagManagementWidget::beginNewTag()
 {
+    m_loadingForm = true;
     m_currentId = 0;
     m_name->clear();
     m_nameLanguage->setCurrentIndex(0);
@@ -411,14 +571,18 @@ void TagManagementWidget::beginNewTag()
     m_color->setColor(QStringLiteral("#cccccc"));
     m_detail->clear();
     m_aliases->setRowCount(0);
+    m_formBaseline = TagRecord{};
+    m_loadingForm = false;
     m_saveButton->setEnabled(false);
+    clearConflict();
     updatePreview();
 }
 
 void TagManagementWidget::saveCurrent()
 {
     const auto ids = selectedTagIds();
-    if (ids.size() > 1 || ids.value(0) != m_currentId || m_name->text().trimmed().isEmpty())
+    if (m_editConflict || ids.size() > 1 || ids.value(0) != m_currentId
+        || m_name->text().trimmed().isEmpty())
         return;
     TagRecord record = editorRecord();
     const bool creating = record.id == 0;
@@ -473,16 +637,18 @@ QList<qint64> TagManagementWidget::selectedTagIds() const
 
 void TagManagementWidget::updateSelectionState()
 {
+    if (m_refreshing)
+        return;
     const QList<qint64> ids = selectedTagIds();
     const bool batch = ids.size() > 1;
     m_editorPanel->setEnabled(!batch);
     m_aliasEditor->setEnabled(!batch);
-    m_editHint->setVisible(batch);
+    m_editHint->setVisible(batch || m_editConflict);
     m_preview->setVisible(!batch);
-    m_removeButton->setEnabled(ids.size() == 1);
+    m_removeButton->setEnabled(ids.size() == 1 && !m_editConflict);
     m_multiSelectColor->setEnabled(batch);
     m_changeColorButton->setEnabled(batch);
-    m_redirectButton->setEnabled(ids.size() == 2);
+    m_redirectButton->setEnabled(ids.size() == 2 && !m_editConflict);
     m_batchStatus->setText(batch
         ? QCoreApplication::translate("Darkeye", "已选标签：%1").arg(ids.size())
         : QCoreApplication::translate("Darkeye", "请至少选择两个标签"));
@@ -490,12 +656,15 @@ void TagManagementWidget::updateSelectionState()
     if (batch)
         return;
     const qint64 id = ids.value(0);
-    if (id != m_currentId && id > 0)
-        selectTag(id);
-    else if (id == 0 && m_currentId > 0)
-        beginNewTag();
+    if (!m_editConflict) {
+        if (id != m_currentId && id > 0)
+            selectTag(id);
+        else if (id == 0 && m_currentId > 0)
+            beginNewTag();
+    }
     m_saveButton->setText(ids.isEmpty() ? QCoreApplication::translate("Darkeye", "新建")
                                       : QCoreApplication::translate("Darkeye", "保存修改"));
+    updateConflictUi();
 }
 
 void TagManagementWidget::changeSelectedColors()

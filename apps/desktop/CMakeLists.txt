@@ -7,6 +7,8 @@ qt_add_library(darkeye_desktop_ui STATIC
     MainWindow.h
     McpTagController.cpp
     McpTagController.h
+    McpTagMergeDialog.cpp
+    McpTagMergeDialog.h
     CaptureCoordinator.cpp
     CaptureCoordinator.h
     WorkspaceContext.cpp

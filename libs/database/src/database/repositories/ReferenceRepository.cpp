@@ -2,6 +2,7 @@
 #include "QueryExecution.h"
 
 #include "database/Transaction.h"
+#include "database/repositories/TagMergeService.h"
 
 #include <QColor>
 #include <QHash>
@@ -611,40 +612,8 @@ bool ReferenceRepository::redirectTag(qint64 sourceId, qint64 targetId, QString 
     Transaction transaction(m_database);
     if (!transaction.isActive(errorMessage))
         return false;
-    QSqlQuery query(m_database);
-    query.prepare(QStringLiteral(
-        "SELECT COUNT(*) FROM tag WHERE tag_id IN (?, ?) AND redirect_tag_id IS NULL"));
-    query.addBindValue(sourceId);
-    query.addBindValue(targetId);
-    if (!query.exec() || !query.next() || query.value(0).toInt() != 2)
-    {
-        if (errorMessage != nullptr)
-            *errorMessage = query.lastError().text().isEmpty() ? QStringLiteral("标签不存在")
-                                                               : query.lastError().text();
+    if (!redirectTagCore(m_database, sourceId, targetId, errorMessage))
         return false;
-    }
-    query.prepare(QStringLiteral("UPDATE tag SET redirect_tag_id=? WHERE redirect_tag_id=?"));
-    query.addBindValue(targetId);
-    query.addBindValue(sourceId);
-    if (!querySql::execute(query, errorMessage))
-        return false;
-    query.prepare(QStringLiteral("DELETE FROM work_tag_relation WHERE tag_id=? AND work_id IN "
-                                 "(SELECT work_id FROM work_tag_relation WHERE tag_id=?)"));
-    query.addBindValue(sourceId);
-    query.addBindValue(targetId);
-    if (!querySql::execute(query, errorMessage))
-        return false;
-    query.prepare(QStringLiteral("UPDATE work_tag_relation SET tag_id=? WHERE tag_id=?"));
-    query.addBindValue(targetId);
-    query.addBindValue(sourceId);
-    if (!querySql::execute(query, errorMessage))
-        return false;
-    query.prepare(QStringLiteral("UPDATE tag SET redirect_tag_id=? WHERE tag_id=?"));
-    query.addBindValue(targetId);
-    query.addBindValue(sourceId);
-    if (!querySql::executeRequiredUpdate(query, errorMessage, QStringLiteral("标签不存在")))
-        return false;
-    DatabaseChanges::record(m_database, TagsChanged);
     return transaction.commit(errorMessage);
 }
 

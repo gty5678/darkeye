@@ -1,6 +1,6 @@
-# DarkEye MCP（P0）：本地协议桥与只读 Tag 查询
+# DarkEye MCP（P0/P1）：本地协议桥、只读 Tag 查询与 GUI 确认式标签归并
 
-P0 只提供 **本地 stdio MCP 桥 + 桌面端本地 IPC + 3 个只读 Tag 工具**。它不包含内置聊天框、LLM API、Embedding、向量库、命令行 CRUD、通用 SQL 或写入工具；所有数据库访问仍发生在桌面 GUI 进程内，并在 GUI 线程执行有界只读查询。语义判断由外部 AI 客户端完成。
+P0 提供 **本地 stdio MCP 桥 + 桌面端本地 IPC + 3 个只读 Tag 工具**；P1 增加 3 个受 GUI 明确确认约束的标签归并工具（预览/应用/状态）。它不包含内置聊天框、LLM API、Embedding、向量库、命令行 CRUD、通用 SQL 或自动写入；所有数据库访问仍发生在桌面 GUI 进程内。语义判断由外部 AI 客户端完成，模型自评不是证据。
 
 ## 启动顺序与客户端配置
 
@@ -109,9 +109,23 @@ P0 只提供 **本地 stdio MCP 桥 + 桌面端本地 IPC + 3 个只读 Tag 工�
 ## 构建、测试与打包
 
 - 目标 `darkeye-mcp` 仅链接轻量 `darkeye::mcp`（Qt Core/Network），不依赖数据库、GUI 或桌面启动路径。
-- 集成测试：`darkeye_mcp_stdio_tests`（真实子进程驱动 stdio）、`darkeye_mcp_ipc_tests`（本地认证/IPC/隔离/生命周期）、`darkeye_mcp_tag_query_tests`（合成临时数据库的分页、快照、计数、异常重定向、SQL 错误）。测试只使用隔离临时数据库，不读取真实收藏。
+- 集成测试：`darkeye_mcp_stdio_tests`（真实子进程驱动 stdio）、`darkeye_mcp_ipc_tests`（本地认证/IPC/隔离/生命周期）、`darkeye_mcp_tag_query_tests`（合成临时数据库的分页、快照、计数、异常重定向、SQL 错误）、`darkeye_mcp_tag_merge_tests`（P1 预览/确认/取消/过期/跨会话/失效计划/备份与日志失败/重启恢复/unknown 阻断）；`darkeye_public_repository_tests` 覆盖批量原子回滚、SQLite trigger 故障注入、busy 锁失败与拒绝用例。测试只使用隔离临时数据库，不读取真实收藏。
 - 打包：Windows helper 位于 `Darkeye.exe` 同级；macOS 位于 `Darkeye.app/Contents/MacOS/darkeye-mcp`，会随应用一起裁剪 arm64、签名并参与便携包/安装包/更新包。`tools/package.py` 会在打包后校验 helper 存在。
 
-## 当前阶段与后续
+## P1：标签归并预览、GUI 确认与原子应用
 
-P0 验收范围只包括只读 Tag 查询、默认关闭、权限隔离、明确库选择与 HTTP 采集不受影响。P1/P2 的写入、合并候选、受保护 ID 写入限制等不在本阶段实现；受保护标签（固定 ID `1/2/3`）已在 P0 列表结果中标记，供后续写入阶段默认拒绝来源/目标/间接别名操作。
+P1 在 P0 只读工具之外新增 3 个工具，不会无人值守写入：
+
+- `tag_merge_preview`：只读预览批量归并。输入 `merges`（每项包含 `source_ids` 十进制字符串数组、`target_id`、可选 `reason` 最多 500 字符、可选 `relation`：`equivalent`/`ambiguous`；单次最多 100 个源）与可选 `snapshot_token`。读取一致快照并返回不可预测的 `plan_id`、`plan_hash`、`expires_at`（默认 10 分钟 TTL）、分组源/目标名称与 ID、语言、分类、`detail_diff`、别名迁移数、源关联行数、目标已有/跨源重复丢弃行数、受影响 `work_id` 去重数量、预计根标签数与警告。跨类型、未分类、`detail` 差异、别名语言冲突和 `ambiguous` 关系只标为警告，需用户在 GUI 明确确认；预览不写数据库、不创建备份、不发提交事件。
+- `tag_merge_apply`：输入 `plan_id` 与 `request_id`。调用方传入任何自行确认参数都会被拒绝；必须先由当前 GUI 会话通过 `McpTagMergeDialog`（可打开标签管理页核对）或宿主确认回调明确批准。批准后重新校验设置/会话/数据库/计划哈希/TTL，使用 `Paths::publicBackupDirectory()` 创建唯一且经只读完整性校验的公共库备份，再在一个 `Transaction(db, Mode::Immediate)` 中重新读取并逐字节比对相关标签/别名/关联/分类快照（任何源、目标、别名或同数量关联变化都会返回 `STALE_PLAN`），写入受保护本地 `prepared` 操作日志（`mcp/tag-merge-operations/`，目录 `0700`/文件 `0600`、QSaveFile 原子替换），提交唯一一次 `TagsChanged`，最后把日志标为 `committed`。失败语义：`DENIED`、`CANCELLED`、`BACKUP_FAILED`、`JOURNAL_WRITE_FAILED`、`STALE_PLAN`、`LIMIT_EXCEEDED` 等；单批内任何失败整批回滚、无通知。同 `request_id` + 计划重试只返回原状态且不重写；同 `request_id` 不同计划返回 `REQUEST_ID_CONFLICT`；已使用 `plan_id` 返回 `PLAN_ALREADY_USED`。提交后日志后置写失败会报告 `unknown` 并阻止继续写入，要求人工核对。
+- `tag_merge_status`：按 `operation_id` 或 `request_id` 查询当前数据库既有操作状态 `pending`/`committed`/`rejected`/`rolled_back`/`unknown`、失败码、计划摘要、统计与备份标识；不会暴露完整前后快照或重放写入，客户端断开后可重新连接查询。
+
+业务规则与边界：
+
+- 归并 SQL 唯一实现在 `TagMergeService` 内部并由 `ReferenceRepository::redirectTag` 复用；保持原 GUI 手动重定向行为不变。目标标签名称/类型/颜色/详情/语言不变，源行及别名行元数据/语言保留，全部作品标签关联（含软删除作品）迁移，多个源重复关联按规范化 `(target_id, source_id)` 顺序保留第一条，目标已有关系优先保留，所有重定向保持一跳扁平结构；已有坏链/循环整体拒绝。
+- 固定业务标签 ID `1/2/3` 及受影响别名拒绝经 MCP 归并；执行前扫描外键引用，发现现有 `redirectTag` 未管理的标签引用表即阻断。作品标签写入前会解析旧别名到根标签，绝不写入指向 alias 的 `work_tag_relation`。
+- `McpTagMergeDialog` 展示精确计划哈希、当前数据库、批次、源→目标、影响计数与警告；关闭窗口/取消不批准。写入事务执行期间不弹对话框、不 `processEvents`、不等待网络。
+- 本地操作日志保留期限 90 天、最多 200 个终态记录，单记录上限 32 MiB；日志包含本地敏感关联信息，不应发送给 AI。GUI 可通过 `McpTagController::localTagMergeHistory()` 查看本地摘要；P1 不提供 MCP 自动整库恢复。
+- 外部合并仍只通过 `DatabaseChanges::committed → DataChangeNotifier` 广播一次。标签管理页会解析旧源到目标；清洁表单同步最新别名/分类；未保存草稿与外部变更冲突时保留草稿、禁用保存并显示“重新加载最新数据”，避免旧别名集保存删除新别名。作品编辑器保留未保存草稿并解析旧标签；筛选、详情路线与书架刷新到新根。
+- 重启检查 `prepared` 日志：只有当前相关快照与完整操作前/后快照之一匹配时才判定为 `rolled_back` 或 `committed`；不匹配、库身份不符或日志破损会标 `unknown` 并阻止后续写入，需人工核对。
+- 当前阶段不开放 L2 自动执行、精确撤销或 MCP 整库恢复；这些仍留给 P2。

@@ -532,18 +532,25 @@ void McpStdioTest::initializesListsToolsAndCallsThroughRealHelper()
     const QJsonObject tools = harness.send(request(2, QStringLiteral("tools/list")));
     const QJsonArray toolList = tools.value(QStringLiteral("result")).toObject()
         .value(QStringLiteral("tools")).toArray();
-    QCOMPARE(toolList.size(), 3);
+    QCOMPARE(toolList.size(), 6);
     QStringList toolNames;
     for (const QJsonValue &value : toolList) {
         const QJsonObject tool = value.toObject();
-        toolNames.append(tool.value(QStringLiteral("name")).toString());
+        const QString toolName = tool.value(QStringLiteral("name")).toString();
+        toolNames.append(toolName);
         QVERIFY(tool.value(QStringLiteral("inputSchema")).isObject());
-        QCOMPARE(tool.value(QStringLiteral("annotations")).toObject()
-                     .value(QStringLiteral("readOnlyHint")).toBool(), true);
+        const QJsonObject toolAnnotations = tool.value(QStringLiteral("annotations")).toObject();
+        QCOMPARE(toolAnnotations.value(QStringLiteral("readOnlyHint")).toBool(),
+                 toolName != QStringLiteral("tag_merge_apply"));
+        if (toolName == QStringLiteral("tag_merge_apply"))
+            QCOMPARE(toolAnnotations.value(QStringLiteral("destructiveHint")).toBool(), true);
     }
     QVERIFY(toolNames.contains(QStringLiteral("tag_list")));
     QVERIFY(toolNames.contains(QStringLiteral("tag_list_redirects")));
     QVERIFY(toolNames.contains(QStringLiteral("tag_get_context")));
+    QVERIFY(toolNames.contains(QStringLiteral("tag_merge_preview")));
+    QVERIFY(toolNames.contains(QStringLiteral("tag_merge_apply")));
+    QVERIFY(toolNames.contains(QStringLiteral("tag_merge_status")));
 
     const QJsonObject listResponse = harness.send(
         toolCall(3, QStringLiteral("tag_list"), QJsonObject{{QStringLiteral("limit"), 5}}));
@@ -750,7 +757,7 @@ void McpStdioTest::helperWithoutEndpointOrGuiReportsExplicitErrors()
                 .value(QStringLiteral("result")).isObject());
     const QJsonObject tools = harness.send(request(2, QStringLiteral("tools/list")));
     QCOMPARE(tools.value(QStringLiteral("result")).toObject()
-                 .value(QStringLiteral("tools")).toArray().size(), 3);
+                 .value(QStringLiteral("tools")).toArray().size(), 6);
     const QJsonObject call = harness.send(toolCall(3, QStringLiteral("tag_list")));
     QCOMPARE(call.value(QStringLiteral("result")).toObject()
                  .value(QStringLiteral("isError")).toBool(), true);

@@ -1,5 +1,7 @@
 #include "CaptureCoordinator.h"
+#include "McpTagController.h"
 #include "PageRegistry.h"
+#include "mcp/LocalMcpClient.h"
 #include "services/capture/ActressSyncService.h"
 #include "services/capture/CrawlerPersistenceService.h"
 #include "../support/TestWindowFocus.h"
@@ -141,7 +143,9 @@
 #include <QWindow>
 #include <QtTest>
 #include <algorithm>
+#include <atomic>
 #include <cmath>
+#include <thread>
 
 #ifdef Q_OS_MACOS
 void postMacShortcut(QWidget &window, unsigned short keyCode, const char *characters,
@@ -211,6 +215,30 @@ T *findWorkControl(QObject *root, const QString &controlId)
             return child;
     return nullptr;
 }
+
+std::shared_ptr<darkeye::LocalMcpToolResult> callMcpTool(
+    const QString &endpointFile, const QString &tool, const QJsonObject &arguments,
+    int timeoutMs = 8000)
+{
+    auto result = std::make_shared<darkeye::LocalMcpToolResult>();
+    auto done = std::make_shared<std::atomic_bool>(false);
+    std::thread worker([endpointFile, tool, arguments, result, done, timeoutMs] {
+        darkeye::LocalMcpClient client(endpointFile);
+        *result = client.callTool(tool, arguments, timeoutMs);
+        done->store(true);
+    });
+    QElapsedTimer timer;
+    timer.start();
+    while (!done->load() && timer.elapsed() < timeoutMs + 2000) {
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+        QTest::qWait(5);
+    }
+    if (done->load())
+        worker.join();
+    else
+        worker.detach();
+    return result;
+}
 }
 
 class MainWindowSmokeTest final : public QObject
@@ -279,6 +307,7 @@ private slots:
     void registryChecksRoutesBeforeCreatingEditors();
     void workspaceChangesRefreshAllShelvesAndGraph();
     void openWorkEditorKeepsMergedAssociations();
+    void mcpTagMergeRefreshesTagManagementAndPreservesDrafts();
     void tagManagementWorkspaceRestoresDockedPanels();
     void tagManagementSwitchesBetweenEditingAndBatchColor();
     void summarySearchKeyboardNavigation_data();
@@ -1241,6 +1270,224 @@ void MainWindowSmokeTest::openWorkEditorKeepsMergedAssociations()
     auto *shelf = window.findChild<ShelfPage *>();
     QVERIFY(shelf);
     QTRY_COMPARE(shelf->filteredWorkIds(), QSet<qint64>{*id});
+}
+
+void MainWindowSmokeTest::mcpTagMergeRefreshesTagManagementAndPreservesDrafts()
+{
+    using namespace darkeye;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const settings::Paths paths(directory.path(), directory.filePath(QStringLiteral("data")));
+    QVERIFY(paths.ensureRuntimeDirectories());
+    QVERIFY(saveEmptyWorkspace(paths));
+    SqliteConnection publicDatabase, privateDatabase;
+    QString error;
+    QVERIFY(publicDatabase.open(paths.publicDatabase(), false, &error));
+    QVERIFY(privateDatabase.open(paths.privateDatabase(), false, &error));
+    QVERIFY(SchemaManager::initializeEmptyDatabase(publicDatabase, DatabaseKind::Public, &error));
+    QVERIFY(SchemaManager::initializeEmptyDatabase(privateDatabase, DatabaseKind::Private, &error));
+
+    ReferenceRepository references(publicDatabase.database());
+    const auto target = references.createTag(
+        {.name = QStringLiteral("UI合并目标"),
+         .color = QStringLiteral("#123456"),
+         .detail = QStringLiteral("目标详情UI"),
+         .aliases = {QStringLiteral("UI目标已有别名")},
+         .nameLanguage = QStringLiteral("ja"),
+         .aliasLanguages = {{QStringLiteral("UI目标已有别名"), QStringLiteral("zh_CN")}}},
+        &error);
+    const auto sourceOne = references.createTag(
+        {.name = QStringLiteral("UI合并源一"),
+         .color = QStringLiteral("#654321"),
+         .detail = QStringLiteral("源一详情"),
+         .aliases = {QStringLiteral("UI源一别名")},
+         .nameLanguage = QStringLiteral("zh_CN"),
+         .aliasLanguages = {{QStringLiteral("UI源一别名"), QStringLiteral("ja")}}},
+        &error);
+    const auto sourceTwo = references.createTag(
+        {.name = QStringLiteral("UI合并源二"),
+         .color = QStringLiteral("#abcdef"),
+         .detail = QStringLiteral("源二详情"),
+         .aliases = {QStringLiteral("UI源二别名")},
+         .nameLanguage = QStringLiteral("ko"),
+         .aliasLanguages = {{QStringLiteral("UI源二别名"), QStringLiteral("ko")}}},
+        &error);
+    const auto delayedTarget =
+        references.createTag({.name = QStringLiteral("UI延迟目标")}, &error);
+    const auto delayedSource =
+        references.createTag({.name = QStringLiteral("UI延迟源")}, &error);
+    QVERIFY2(target && sourceOne && sourceTwo && delayedTarget && delayedSource, qPrintable(error));
+
+    WorkRepository works(publicDatabase.database());
+    Work work;
+    work.serialNumber = QStringLiteral("UITAG-W01");
+    work.chineseTitle = QStringLiteral("初始标题UI");
+    const auto workId = works.insertComplete(work, {}, {}, {*sourceOne}, &error);
+    QVERIFY2(workId, qPrintable(error));
+
+    McpTagController controller(publicDatabase.database(), paths);
+    int confirmationCount = 0;
+    controller.setMergeConfirmationHandler([&](const QJsonObject &summary) {
+        ++confirmationCount;
+        return summary.value(QStringLiteral("plan_hash")).toString().isEmpty()
+            ? McpMergeDecision::Denied : McpMergeDecision::Approved;
+    });
+    QVERIFY2(controller.setEnabled(true, &error), qPrintable(error));
+    const QString endpoint = controller.endpointFilePath();
+    const auto mcpApply = [&](qint64 sourceId, qint64 tagTargetId,
+                              const QString &requestId) -> bool {
+        const QJsonObject entry{
+            {QStringLiteral("source_ids"), QJsonArray{QString::number(sourceId)}},
+            {QStringLiteral("target_id"), QString::number(tagTargetId)},
+            {QStringLiteral("reason"), QStringLiteral("UI实际入口")},
+            {QStringLiteral("relation"), QStringLiteral("equivalent")},
+        };
+        const auto preview = callMcpTool(
+            endpoint, QStringLiteral("tag_merge_preview"),
+            QJsonObject{{QStringLiteral("merges"), QJsonArray{entry}}});
+        if (!preview->ok) {
+            qWarning().noquote() << "UI MCP preview failed:" << preview->errorCode
+                                 << preview->errorMessage;
+            return false;
+        }
+        const QString planId = preview->result.value(QStringLiteral("plan_id")).toString();
+        const auto applied = callMcpTool(
+            endpoint, QStringLiteral("tag_merge_apply"),
+            QJsonObject{{QStringLiteral("plan_id"), planId},
+                        {QStringLiteral("request_id"), requestId}});
+        if (!applied->ok) {
+            qWarning().noquote() << "UI MCP apply failed:" << applied->errorCode
+                                 << applied->errorMessage;
+            return false;
+        }
+        return applied->result.value(QStringLiteral("status")).toString()
+            == QStringLiteral("committed");
+    };
+
+    ThemeService themes(*qobject_cast<QApplication *>(QCoreApplication::instance()));
+    DesktopRuntime runtime(publicDatabase.database(), privateDatabase.database(), paths);
+    MainWindow window(themes, publicDatabase.database(), privateDatabase.database(), paths,
+                      runtime, nullptr, &controller);
+    auto *search = window.findChild<WorkspaceSearch *>();
+    auto *workspace = window.findChild<myads::WorkspaceWidget *>(QStringLiteral("mainWorkspace"));
+    QVERIFY(search && workspace);
+
+    // Open the work editor and create an unsaved draft before the external merge.
+    const QString editorRoute = QStringLiteral("work_edit/%1").arg(*workId);
+    search->openRequested(editorRoute);
+    QTRY_VERIFY(workspace->findPaneByContentId(editorRoute) != nullptr);
+    auto *editorPane = workspace->findPaneByContentId(editorRoute);
+    auto *editor = qobject_cast<AddWorkTabPage3 *>(editorPane->contentWidget(editorRoute));
+    QVERIFY(editor);
+    auto *serial = findWorkControl<QLineEdit>(editor, QStringLiteral("WorkSerialInput"));
+    auto *title = findWorkControl<QPlainTextEdit>(editor, QStringLiteral("WorkChineseTitleInput"));
+    auto *tags = editor->findChild<WorkTagSelector *>();
+    auto *save = editor->findChild<QPushButton *>(QStringLiteral("WorkSaveButton"));
+    QVERIFY(serial && title && tags && save);
+    QTRY_COMPARE(serial->text(), QStringLiteral("UITAG-W01"));
+    QTRY_COMPARE(title->toPlainText(), QStringLiteral("初始标题UI"));
+    title->setPlainText(QStringLiteral("未保存草稿标题UI"));
+    QCoreApplication::processEvents();
+    QVERIFY(save->isEnabled());
+
+    // Filter selection and tag shelf route are open before the merge.
+    auto *filter = window.findChild<WorkFilter *>();
+    QVERIFY(filter);
+    filter->initialize();
+    auto *filterTags = filter->findChild<WorkTagSelector *>();
+    QVERIFY(filterTags);
+    filterTags->setSelectedIds({*sourceOne});
+    QCOMPARE(filterTags->selectedIds(), QList<qint64>{*sourceOne});
+    const QString categoryRoute = QStringLiteral("tag/%1").arg(*sourceOne);
+    search->openRequested(categoryRoute);
+    QTRY_VERIFY(workspace->findPaneByContentId(categoryRoute) != nullptr);
+    auto *categoryPane = workspace->findPaneByContentId(categoryRoute);
+    auto *category = qobject_cast<ShelfPage *>(categoryPane->contentWidget(categoryRoute));
+    QVERIFY(category);
+    category->initialize();
+    QTRY_VERIFY(category->filteredWorkIds().contains(*workId));
+
+    // Delayed initialization: merge before Tag management is created, then open it.
+    QVERIFY(window.findChild<TagManagementWidget *>() == nullptr);
+    QVERIFY2(mcpApply(*delayedSource, *delayedTarget, QStringLiteral("ui-req-delayed")),
+             "delayed MCP merge failed");
+    search->openRequested(QStringLiteral("manage_tags"));
+    QTRY_VERIFY(workspace->findPaneByContentId(QStringLiteral("manage_tags")) != nullptr);
+    auto *tagPane = workspace->findPaneByContentId(QStringLiteral("manage_tags"));
+    auto *tagPage = qobject_cast<TagManagementWidget *>(
+        tagPane->contentWidget(QStringLiteral("manage_tags")));
+    QVERIFY(tagPage);
+    tagPage->openTag(*delayedTarget);
+    auto *detail = tagPage->findChild<QLineEdit *>(QStringLiteral("TagDetailInput"));
+    auto *aliasTable = tagPage->findChild<QTableWidget *>(QStringLiteral("TagAliasTable"));
+    auto *saveTag = tagPage->findChild<QPushButton *>(QStringLiteral("TagSaveButton"));
+    auto *reloadTag = tagPage->findChild<QPushButton *>(
+        QStringLiteral("TagReloadConflictedButton"));
+    QVERIFY(detail && aliasTable && saveTag && reloadTag);
+    const auto aliasNames = [aliasTable]() {
+        QStringList names;
+        for (int row = 0; row < aliasTable->rowCount(); ++row)
+            if (const auto *item = aliasTable->item(row, 0))
+                names.append(item->text());
+        return names;
+    };
+    QVERIFY(aliasNames().contains(QStringLiteral("UI延迟源")));
+
+    // Clean target editor receives aliases through real MCP apply while the work
+    // editor keeps its unsaved draft and filter/shelf resolve to the new root.
+    tagPage->openTag(*target);
+    QCoreApplication::processEvents();
+    QVERIFY(!tagPage->hasEditConflict());
+    QVERIFY2(mcpApply(*sourceOne, *target, QStringLiteral("ui-req-clean")),
+             "clean MCP merge failed");
+    QTRY_VERIFY(aliasNames().contains(QStringLiteral("UI合并源一")));
+    QVERIFY(aliasNames().contains(QStringLiteral("UI源一别名")));
+    QVERIFY(!tagPage->hasEditConflict());
+    QTRY_COMPARE(tags->selectedIds(), QList<qint64>{*target});
+    QCOMPARE(title->toPlainText(), QStringLiteral("未保存草稿标题UI"));
+    QVERIFY(save->isEnabled());
+    QTRY_COMPARE(filterTags->selectedIds(), QList<qint64>{*target});
+    QTRY_VERIFY(category->filteredWorkIds().contains(*workId));
+    save->click();
+    QCoreApplication::processEvents();
+    const auto savedDetails = works.findDetailsById(*workId, &error);
+    QVERIFY2(savedDetails, qPrintable(error));
+    QCOMPARE(savedDetails->work.chineseTitle, QStringLiteral("未保存草稿标题UI"));
+    QCOMPARE(savedDetails->tags.size(), 1);
+    QCOMPARE(savedDetails->tags.first().id, *target);
+
+    // Dirty target form must not be overwritten by an external business merge;
+    // saving is disabled until explicit reload, and saveTagAliases preserves
+    // the newly merged aliases after reload/save.
+    QCoreApplication::processEvents();
+    detail->setText(QStringLiteral("冲突草稿详情UI"));
+    QCoreApplication::processEvents();
+    QVERIFY2(references.redirectTag(*sourceTwo, *target, &error), qPrintable(error));
+    QTRY_VERIFY(tagPage->hasEditConflict());
+    QCOMPARE(tagPage->conflictTargetId(), *target);
+    QCOMPARE(detail->text(), QStringLiteral("冲突草稿详情UI"));
+    QVERIFY(!saveTag->isEnabled());
+    QVERIFY(!reloadTag->isHidden());
+    reloadTag->click();
+    QTRY_VERIFY(!tagPage->hasEditConflict());
+    QCOMPARE(detail->text(), QStringLiteral("目标详情UI"));
+    QVERIFY(aliasNames().contains(QStringLiteral("UI合并源二")));
+    QVERIFY(aliasNames().contains(QStringLiteral("UI源二别名")));
+    QVERIFY(saveTag->isEnabled());
+    saveTag->click();
+    QCoreApplication::processEvents();
+    const auto tagsAfterSave = references.listTags(&error);
+    const auto targetAfterSave = std::find_if(tagsAfterSave.cbegin(), tagsAfterSave.cend(),
+                                              [target](const TagRecord &record) {
+                                                  return record.id == *target;
+                                              });
+    QVERIFY(targetAfterSave != tagsAfterSave.cend());
+    QVERIFY(targetAfterSave->aliases.contains(QStringLiteral("UI合并源一")));
+    QVERIFY(targetAfterSave->aliases.contains(QStringLiteral("UI合并源二")));
+    QVERIFY(targetAfterSave->aliases.contains(QStringLiteral("UI源二别名")));
+    QCOMPARE(targetAfterSave->detail, QStringLiteral("目标详情UI"));
+    QCOMPARE(confirmationCount, 2);
+    controller.stop();
 }
 
 void MainWindowSmokeTest::registryChecksRoutesBeforeCreatingEditors()

@@ -1,20 +1,71 @@
 #include "QtTestEntry.h"
 
+#include "database/DataChangeSet.h"
 #include "database/SchemaManager.h"
 #include "database/repositories/PersonRepository.h"
 #include "database/repositories/ReferenceRepository.h"
+#include "database/repositories/TagMergeService.h"
 #include "database/repositories/WorkRepository.h"
 #include "services/collection/ReferenceJsonService.h"
 
 #include <QDir>
 #include <QFile>
+#include <QHash>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QSignalSpy>
 #include <QSqlError>
 #include <QSqlQuery>
 #include <QTemporaryDir>
 #include <QtTest>
+
+namespace
+{
+
+QByteArray dumpTagState(QSqlDatabase database)
+{
+    QJsonArray tags;
+    QSqlQuery tagQuery(database);
+    if (tagQuery.exec(QStringLiteral(
+            "SELECT tag_id,tag_name,COALESCE(tag_type_id,'<null>'),COALESCE(color,'<null>'),"
+            "COALESCE(redirect_tag_id,'<null>'),COALESCE(detail,'<null>'),"
+            "COALESCE(name_language,'<null>') FROM tag ORDER BY tag_id")))
+    {
+        while (tagQuery.next()) {
+            QJsonArray row;
+            for (int column = 0; column < 7; ++column)
+                row.append(tagQuery.value(column).toString());
+            tags.append(row);
+        }
+    }
+    QJsonArray relations;
+    QSqlQuery relationQuery(database);
+    if (relationQuery.exec(QStringLiteral(
+            "SELECT work_tag_id,work_id,tag_id FROM work_tag_relation ORDER BY work_tag_id")))
+    {
+        while (relationQuery.next()) {
+            relations.append(QJsonArray{relationQuery.value(0).toString(),
+                                        relationQuery.value(1).toString(),
+                                        relationQuery.value(2).toString()});
+        }
+    }
+    return QJsonDocument(QJsonObject{{QStringLiteral("tags"), tags},
+                                     {QStringLiteral("relations"), relations}})
+        .toJson(QJsonDocument::Compact);
+}
+
+bool execSql(QSqlDatabase database, const QString &sql, QString *errorMessage = nullptr)
+{
+    QSqlQuery query(database);
+    if (query.exec(sql))
+        return true;
+    if (errorMessage != nullptr)
+        *errorMessage = query.lastError().text() + QStringLiteral(" | ") + sql;
+    return false;
+}
+
+} // namespace
 
 class PublicRepositoryTest final : public QObject
 {
@@ -30,6 +81,9 @@ private slots:
     void displaysTagNamesByLanguageAfterRedirect();
     void importsAndExportsReferenceJsonAtomically();
     void batchesWorkDeletionRestorationAndPermanentRemoval();
+    void mergesTagsInSingleAtomicBatchWithPreviewParity();
+    void rollsBackTagBatchOnFaultInjectionAndBusyDatabase();
+    void rejectsInvalidTagMergesWithoutWrites();
 };
 
 void PublicRepositoryTest::createsAndFindsPeopleAndReferences()
@@ -677,6 +731,458 @@ void PublicRepositoryTest::batchesWorkDeletionRestorationAndPermanentRemoval()
     QVERIFY(relation.exec());
     QVERIFY(relation.next());
     QCOMPARE(relation.value(0).toInt(), 0);
+}
+
+void PublicRepositoryTest::mergesTagsInSingleAtomicBatchWithPreviewParity()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    darkeye::SqliteConnection connection;
+    QString error;
+    QVERIFY2(connection.open(directory.filePath(QStringLiteral("public.db")), false, &error),
+             qPrintable(error));
+    QVERIFY2(darkeye::SchemaManager::initializeEmptyDatabase(
+                 connection, darkeye::DatabaseKind::Public, &error), qPrintable(error));
+    darkeye::ReferenceRepository references(connection.database());
+    const auto typeOne = references.createTagType(QStringLiteral("P1类型一"), 1, &error);
+    const auto typeTwo = references.createTagType(QStringLiteral("P1类型二"), 2, &error);
+    QVERIFY2(typeOne && typeTwo, qPrintable(error));
+
+    darkeye::TagRecord targetRecord;
+    targetRecord.name = QStringLiteral("保留D-P1");
+    targetRecord.typeId = typeOne;
+    targetRecord.color = QStringLiteral("#123456");
+    targetRecord.detail = QStringLiteral("目标说明P1");
+    targetRecord.nameLanguage = QStringLiteral("ja");
+    targetRecord.aliases = {QStringLiteral("D已有别名P1")};
+    targetRecord.aliasLanguages = {{QStringLiteral("D已有别名P1"), QStringLiteral("zh_CN")}};
+    const auto targetId = references.createTag(targetRecord, &error);
+    QVERIFY2(targetId, qPrintable(error));
+
+    darkeye::TagRecord sourceA;
+    sourceA.name = QStringLiteral("源A-P1");
+    sourceA.typeId = typeOne;
+    sourceA.color = QStringLiteral("#111111");
+    sourceA.detail = QStringLiteral("A说明");
+    sourceA.nameLanguage = QStringLiteral("zh_CN");
+    sourceA.aliases = {QStringLiteral("A别名P1")};
+    sourceA.aliasLanguages = {{QStringLiteral("A别名P1"), QStringLiteral("ja")}};
+    const auto sourceAId = references.createTag(sourceA, &error);
+    darkeye::TagRecord sourceB;
+    sourceB.name = QStringLiteral("源B-P1");
+    sourceB.typeId = typeTwo;
+    sourceB.color = QStringLiteral("#222222");
+    sourceB.detail = QStringLiteral("B说明");
+    sourceB.nameLanguage = QStringLiteral("ko");
+    sourceB.aliases = {QStringLiteral("B别名P1")};
+    sourceB.aliasLanguages = {{QStringLiteral("B别名P1"), QStringLiteral("zh_CN")}};
+    const auto sourceBId = references.createTag(sourceB, &error);
+    darkeye::TagRecord sourceC;
+    sourceC.name = QStringLiteral("源C-P1");
+    sourceC.color = QStringLiteral("#333333");
+    sourceC.detail = QStringLiteral("C说明不同");
+    sourceC.nameLanguage = QStringLiteral("zh_TW");
+    sourceC.aliases = {QStringLiteral("C别名P1")};
+    sourceC.aliasLanguages = {{QStringLiteral("C别名P1"), QStringLiteral("ko")}};
+    const auto sourceCId = references.createTag(sourceC, &error);
+    QVERIFY2(sourceAId && sourceBId && sourceCId, qPrintable(error));
+    QVERIFY(*sourceAId < *sourceBId && *sourceBId < *sourceCId);
+
+    QString sqlError;
+    QVERIFY2(execSql(connection.database(),
+                     QStringLiteral("INSERT INTO work(serial_number,is_deleted) VALUES"
+                                    "('P1-W1',0),('P1-W2',0),('P1-W3',0),('P1-W4',1),"
+                                    "('P1-W5',0),('P1-W6',0),('P1-W7',0)"), &sqlError),
+             qPrintable(sqlError));
+    QHash<QString, qint64> workIds;
+    QSqlQuery worksQuery(connection.database());
+    QVERIFY(worksQuery.exec(QStringLiteral("SELECT serial_number,work_id FROM work WHERE serial_number LIKE 'P1-W%'")));
+    while (worksQuery.next())
+        workIds.insert(worksQuery.value(0).toString(), worksQuery.value(1).toLongLong());
+    QCOMPARE(workIds.size(), 7);
+    const auto insertRelation = [&](qint64 workTagId, const QString &serial, qint64 tagId) {
+        QSqlQuery query(connection.database());
+        query.prepare(QStringLiteral(
+            "INSERT INTO work_tag_relation(work_tag_id,work_id,tag_id) VALUES(?,?,?)"));
+        query.addBindValue(workTagId);
+        query.addBindValue(workIds.value(serial));
+        query.addBindValue(tagId);
+        return query.exec();
+    };
+    QVERIFY(insertRelation(9001, QStringLiteral("P1-W1"), *targetId));
+    QVERIFY(insertRelation(9002, QStringLiteral("P1-W2"), *targetId));
+    QVERIFY(insertRelation(9003, QStringLiteral("P1-W3"), *targetId));
+    QVERIFY(insertRelation(9101, QStringLiteral("P1-W2"), *sourceAId));
+    QVERIFY(insertRelation(9102, QStringLiteral("P1-W4"), *sourceAId));
+    QVERIFY(insertRelation(9103, QStringLiteral("P1-W5"), *sourceAId));
+    QVERIFY(insertRelation(9201, QStringLiteral("P1-W4"), *sourceBId));
+    QVERIFY(insertRelation(9202, QStringLiteral("P1-W5"), *sourceBId));
+    QVERIFY(insertRelation(9203, QStringLiteral("P1-W6"), *sourceBId));
+    QVERIFY(insertRelation(9301, QStringLiteral("P1-W1"), *sourceCId));
+    QVERIFY(insertRelation(9302, QStringLiteral("P1-W6"), *sourceCId));
+    QVERIFY(insertRelation(9303, QStringLiteral("P1-W7"), *sourceCId));
+
+    const QList<darkeye::TagMergeInput> inputs{
+        {*sourceAId, *targetId, QStringLiteral("A同义"), QStringLiteral("equivalent")},
+        {*sourceBId, *targetId, QStringLiteral("B同义"), QStringLiteral("equivalent")},
+        {*sourceCId, *targetId, QStringLiteral("C同义"), QStringLiteral("equivalent")},
+    };
+    QSignalSpy commits(&darkeye::DatabaseChanges::instance(),
+                       &darkeye::DatabaseChanges::committed);
+    darkeye::TagMergeService service(connection.database());
+    darkeye::TagMergePlan plan;
+    QString code;
+    QString message;
+    QVERIFY2(service.buildPlan(inputs, &plan, &code, &message), qPrintable(message));
+    QCOMPARE(commits.size(), 0);
+    QCOMPARE(plan.sources.size(), 3);
+    QCOMPARE(plan.targets.size(), 1);
+    QCOMPARE(plan.targets.first().id, *targetId);
+    QCOMPARE(plan.sourceRelationRows, 9);
+    QCOMPARE(plan.targetExistingDuplicateRows, 2);
+    QCOMPARE(plan.crossSourceDuplicateRows, 3);
+    QCOMPARE(plan.droppedDuplicateRows, 5);
+    QCOMPARE(plan.migratedRelationRows, 4);
+    QCOMPARE(plan.aliasesMigrated, 3);
+    QCOMPARE(plan.affectedWorkIdCount, 6);
+    QCOMPARE(plan.affectedWorkIds.size(), 6);
+    QVERIFY(plan.affectedWorkIds.contains(workIds.value(QStringLiteral("P1-W4"))));
+    QCOMPARE(plan.rootCountAfter, plan.rootCountBefore - 3);
+    QCOMPARE(plan.newRootCount, plan.rootCountBefore - 3);
+    bool hasCrossType = false;
+    bool hasUnclassified = false;
+    bool hasDetailDiff = false;
+    bool hasLanguageConflict = false;
+    for (const darkeye::TagMergeWarning &warning : plan.warnings) {
+        hasCrossType = hasCrossType || warning.code == QStringLiteral("cross_type");
+        hasUnclassified = hasUnclassified || warning.code == QStringLiteral("unclassified");
+        hasDetailDiff = hasDetailDiff || warning.code == QStringLiteral("detail_diff");
+        hasLanguageConflict = hasLanguageConflict
+            || warning.code == QStringLiteral("alias_language_conflict");
+    }
+    QVERIFY(hasCrossType);
+    QVERIFY(hasUnclassified);
+    QVERIFY(hasDetailDiff);
+    QVERIFY(hasLanguageConflict);
+    QCOMPARE(dumpTagState(connection.database()).size() > 0, true);
+
+    darkeye::TagMergeExecution execution;
+    QVERIFY2(service.executeBatch(plan.merges, plan.snapshotHash, {}, &execution, &code, &message),
+             qPrintable(message));
+    QCOMPARE(commits.size(), 1);
+    const auto batch = commits.first().at(1).value<darkeye::DataChangeSet>();
+    QVERIFY(batch.has(darkeye::TagsChanged));
+    QCOMPARE(execution.plan.sourceRelationRows, plan.sourceRelationRows);
+    QCOMPARE(execution.plan.targetExistingDuplicateRows, plan.targetExistingDuplicateRows);
+    QCOMPARE(execution.plan.crossSourceDuplicateRows, plan.crossSourceDuplicateRows);
+    QCOMPARE(execution.plan.droppedDuplicateRows, plan.droppedDuplicateRows);
+    QCOMPARE(execution.plan.migratedRelationRows, plan.migratedRelationRows);
+    QCOMPARE(execution.plan.aliasesMigrated, plan.aliasesMigrated);
+    QCOMPARE(execution.plan.affectedWorkIdCount, plan.affectedWorkIdCount);
+
+    QSqlQuery verify(connection.database());
+    QVERIFY(verify.exec(QStringLiteral(
+        "SELECT work_tag_id,work_id,tag_id FROM work_tag_relation "
+        "WHERE tag_id IN (%1,%2,%3,%4) ORDER BY work_tag_id")
+        .arg(*sourceAId).arg(*sourceBId).arg(*sourceCId).arg(*targetId)));
+    QList<QPair<qint64, qint64>> finalRelations;
+    while (verify.next()) {
+        QCOMPARE(verify.value(2).toLongLong(), *targetId);
+        finalRelations.append({verify.value(0).toLongLong(), verify.value(1).toLongLong()});
+    }
+    const QList<QPair<qint64, qint64>> expectedRelations{
+        {9001, workIds.value(QStringLiteral("P1-W1"))},
+        {9002, workIds.value(QStringLiteral("P1-W2"))},
+        {9003, workIds.value(QStringLiteral("P1-W3"))},
+        {9102, workIds.value(QStringLiteral("P1-W4"))},
+        {9103, workIds.value(QStringLiteral("P1-W5"))},
+        {9203, workIds.value(QStringLiteral("P1-W6"))},
+        {9303, workIds.value(QStringLiteral("P1-W7"))},
+    };
+    QCOMPARE(finalRelations, expectedRelations);
+
+    QVERIFY(verify.exec(QStringLiteral(
+        "SELECT tag_name,redirect_tag_id,color,name_language FROM tag WHERE tag_id=%1")
+        .arg(*targetId)));
+    QVERIFY(verify.next());
+    QCOMPARE(verify.value(0).toString(), targetRecord.name);
+    QCOMPARE(verify.value(1).toLongLong(), 0);
+    QCOMPARE(verify.value(2).toString(), targetRecord.color);
+    QCOMPARE(verify.value(3).toString(), targetRecord.nameLanguage);
+    QSqlQuery sourceVerify(connection.database());
+    sourceVerify.prepare(QStringLiteral(
+        "SELECT tag_name,color,COALESCE(detail,''),name_language,redirect_tag_id "
+        "FROM tag WHERE tag_id=?"));
+    sourceVerify.addBindValue(*sourceAId);
+    QVERIFY(sourceVerify.exec() && sourceVerify.next());
+    QCOMPARE(sourceVerify.value(0).toString(), sourceA.name);
+    QCOMPARE(sourceVerify.value(1).toString(), sourceA.color);
+    QCOMPARE(sourceVerify.value(2).toString(), sourceA.detail);
+    QCOMPARE(sourceVerify.value(3).toString(), sourceA.nameLanguage);
+    QCOMPARE(sourceVerify.value(4).toLongLong(), *targetId);
+
+    QVERIFY(verify.exec(QStringLiteral(
+        "SELECT alias.tag_name FROM tag alias JOIN tag root ON root.tag_id=alias.redirect_tag_id "
+        "WHERE alias.redirect_tag_id=%1 AND root.redirect_tag_id IS NULL ORDER BY alias.tag_name")
+        .arg(*targetId)));
+    QStringList targetAliases;
+    while (verify.next())
+        targetAliases.append(verify.value(0).toString());
+    QVERIFY(targetAliases.contains(QStringLiteral("源A-P1")));
+    QVERIFY(targetAliases.contains(QStringLiteral("源B-P1")));
+    QVERIFY(targetAliases.contains(QStringLiteral("源C-P1")));
+    QVERIFY(targetAliases.contains(QStringLiteral("A别名P1")));
+    QVERIFY(targetAliases.contains(QStringLiteral("B别名P1")));
+    QVERIFY(targetAliases.contains(QStringLiteral("C别名P1")));
+    QVERIFY(targetAliases.contains(QStringLiteral("D已有别名P1")));
+
+    QVERIFY(verify.exec(QStringLiteral("SELECT COUNT(*) FROM tag WHERE redirect_tag_id IS NOT NULL "
+                                       "AND redirect_tag_id IN (SELECT tag_id FROM tag "
+                                       "WHERE redirect_tag_id IS NOT NULL)")));
+    QVERIFY(verify.next());
+    QCOMPARE(verify.value(0).toInt(), 0);
+    QVERIFY(verify.exec(QStringLiteral("PRAGMA foreign_key_check")));
+    QVERIFY(!verify.next());
+}
+
+void PublicRepositoryTest::rollsBackTagBatchOnFaultInjectionAndBusyDatabase()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString databasePath = directory.filePath(QStringLiteral("public.db"));
+    darkeye::SqliteConnection connection;
+    QString error;
+    QVERIFY2(connection.open(databasePath, false, &error), qPrintable(error));
+    QVERIFY2(darkeye::SchemaManager::initializeEmptyDatabase(
+                 connection, darkeye::DatabaseKind::Public, &error), qPrintable(error));
+    darkeye::ReferenceRepository references(connection.database());
+    const auto targetId = references.createTag({.name = QStringLiteral("故障目标")}, &error);
+    const auto sourceOne = references.createTag({.name = QStringLiteral("故障源一")}, &error);
+    const auto sourceTwo = references.createTag({.name = QStringLiteral("故障源二")}, &error);
+    QVERIFY2(targetId && sourceOne && sourceTwo, qPrintable(error));
+    QVERIFY(*sourceOne < *sourceTwo);
+    QVERIFY(execSql(connection.database(),
+                    QStringLiteral("INSERT INTO work(serial_number) VALUES('FAULT-W1'),('FAULT-W2')")));
+    QSqlQuery workQuery(connection.database());
+    QVERIFY(workQuery.exec(QStringLiteral("SELECT work_id FROM work WHERE serial_number='FAULT-W1'")));
+    QVERIFY(workQuery.next());
+    const qint64 workOne = workQuery.value(0).toLongLong();
+    QVERIFY(workQuery.exec(QStringLiteral("SELECT work_id FROM work WHERE serial_number='FAULT-W2'")));
+    QVERIFY(workQuery.next());
+    const qint64 workTwo = workQuery.value(0).toLongLong();
+    const auto addRelation = [&](qint64 relationId, qint64 workId, qint64 tagId) {
+        QSqlQuery query(connection.database());
+        query.prepare(QStringLiteral(
+            "INSERT INTO work_tag_relation(work_tag_id,work_id,tag_id) VALUES(?,?,?)"));
+        query.addBindValue(relationId);
+        query.addBindValue(workId);
+        query.addBindValue(tagId);
+        return query.exec();
+    };
+    QVERIFY(addRelation(7001, workOne, *targetId));
+    QVERIFY(addRelation(7002, workOne, *sourceOne));
+    QVERIFY(addRelation(7003, workTwo, *sourceTwo));
+
+    const QList<darkeye::TagMergeInput> inputs{
+        {*sourceOne, *targetId, QStringLiteral("一"), QStringLiteral("equivalent")},
+        {*sourceTwo, *targetId, QStringLiteral("二"), QStringLiteral("equivalent")},
+    };
+    darkeye::TagMergeService service(connection.database());
+    darkeye::TagMergePlan plan;
+    QString code;
+    QString message;
+    QVERIFY2(service.buildPlan(inputs, &plan, &code, &message), qPrintable(message));
+    const QByteArray before = dumpTagState(connection.database());
+    QSignalSpy commits(&darkeye::DatabaseChanges::instance(),
+                       &darkeye::DatabaseChanges::committed);
+    const QString triggerSql =
+        QStringLiteral("CREATE TRIGGER p1_fault_second_source BEFORE UPDATE OF redirect_tag_id ON tag "
+                       "WHEN OLD.tag_id=%1 BEGIN SELECT RAISE(ABORT,'injected second source failure'); END")
+            .arg(*sourceTwo);
+    QVERIFY2(execSql(connection.database(), triggerSql, &error), qPrintable(error));
+
+    darkeye::TagMergeExecution execution;
+    QVERIFY(!service.executeBatch(plan.merges, plan.snapshotHash, {}, &execution, &code, &message));
+    QCOMPARE(code, QStringLiteral("SQL_ERROR"));
+    QVERIFY(message.contains(QStringLiteral("injected second source failure")));
+    QCOMPARE(commits.size(), 0);
+    QCOMPARE(dumpTagState(connection.database()), before);
+
+    QVERIFY2(execSql(connection.database(), QStringLiteral("DROP TRIGGER p1_fault_second_source"), &error),
+             qPrintable(error));
+    QVERIFY2(service.executeBatch(plan.merges, plan.snapshotHash, {}, &execution, &code, &message),
+             qPrintable(message));
+    QCOMPARE(commits.size(), 1);
+    QCOMPARE(dumpTagState(connection.database()) == before, false);
+
+    // A second writer holding an IMMEDIATE lock must fail before changing anything.
+    QVERIFY(execSql(connection.database(),
+                    QStringLiteral("INSERT INTO work(serial_number) VALUES('FAULT-W3')")));
+    QVERIFY(workQuery.exec(QStringLiteral("SELECT work_id FROM work WHERE serial_number='FAULT-W3'")));
+    QVERIFY(workQuery.next());
+    const qint64 workThree = workQuery.value(0).toLongLong();
+    const auto targetThree = references.createTag({.name = QStringLiteral("故障目标三")}, &error);
+    const auto sourceThree = references.createTag({.name = QStringLiteral("故障源三")}, &error);
+    QVERIFY2(targetThree && sourceThree, qPrintable(error));
+    QVERIFY(addRelation(7004, workThree, *sourceThree));
+    commits.clear();
+    darkeye::TagMergePlan busyPlan;
+    QVERIFY2(service.buildPlan({{*sourceThree, *targetThree, QStringLiteral("三"),
+                                 QStringLiteral("equivalent")}},
+                               &busyPlan, &code, &message),
+             qPrintable(message));
+    const QByteArray beforeBusy = dumpTagState(connection.database());
+    darkeye::SqliteConnection blocker;
+    QVERIFY2(blocker.open(databasePath, false, &error), qPrintable(error));
+    QVERIFY2(execSql(blocker.database(), QStringLiteral("BEGIN IMMEDIATE"), &error), qPrintable(error));
+    QVERIFY(execSql(connection.database(), QStringLiteral("PRAGMA busy_timeout=50")));
+    darkeye::TagMergeExecution busyExecution;
+    QVERIFY(!service.executeBatch(busyPlan.merges, busyPlan.snapshotHash, {}, &busyExecution, &code,
+                                  &message));
+    QCOMPARE(code, QStringLiteral("SQL_BUSY"));
+    QCOMPARE(commits.size(), 0);
+    QCOMPARE(dumpTagState(connection.database()), beforeBusy);
+    QVERIFY2(execSql(blocker.database(), QStringLiteral("ROLLBACK"), &error), qPrintable(error));
+    blocker.close();
+    QVERIFY2(service.executeBatch(busyPlan.merges, busyPlan.snapshotHash, {}, &busyExecution, &code,
+                                  &message),
+             qPrintable(message));
+    QCOMPARE(commits.size(), 1);
+}
+
+void PublicRepositoryTest::rejectsInvalidTagMergesWithoutWrites()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    darkeye::SqliteConnection connection;
+    QString error;
+    QVERIFY2(connection.open(directory.filePath(QStringLiteral("public.db")), false, &error),
+             qPrintable(error));
+    QVERIFY2(darkeye::SchemaManager::initializeEmptyDatabase(
+                 connection, darkeye::DatabaseKind::Public, &error), qPrintable(error));
+    darkeye::ReferenceRepository references(connection.database());
+    const auto tagA = references.createTag({.name = QStringLiteral("拒绝A")}, &error);
+    const auto tagB = references.createTag({.name = QStringLiteral("拒绝B")}, &error);
+    const auto tagC = references.createTag({.name = QStringLiteral("拒绝C")}, &error);
+    QVERIFY2(tagA && tagB && tagC, qPrintable(error));
+    darkeye::TagMergeService service(connection.database());
+    QSqlQuery originalDetailQuery(connection.database());
+    QVERIFY(originalDetailQuery.exec(QStringLiteral("SELECT detail FROM tag WHERE tag_id=%1").arg(*tagA)));
+    QVERIFY(originalDetailQuery.next());
+    const QVariant originalDetail = originalDetailQuery.value(0);
+    originalDetailQuery.finish();
+    const QByteArray baseline = dumpTagState(connection.database());
+    const auto expectPreviewError = [&](const QList<darkeye::TagMergeInput> &inputs,
+                                        const QString &expectedCode) {
+        darkeye::TagMergePlan plan;
+        QString code;
+        QString message;
+        const bool ok = service.buildPlan(inputs, &plan, &code, &message);
+        if (ok || code != expectedCode) {
+            qWarning().noquote() << "preview expected" << expectedCode << "got ok=" << ok
+                                 << "code=" << code << "message=" << message;
+            return false;
+        }
+        return true;
+    };
+    QVERIFY(expectPreviewError({}, QStringLiteral("INVALID_PARAMS")));
+    QVERIFY(expectPreviewError({{*tagA, *tagA, {}, QStringLiteral("equivalent")}},
+                               QStringLiteral("INVALID_MERGE")));
+    QVERIFY(expectPreviewError({{*tagA, 99999999LL, {}, QStringLiteral("equivalent")}},
+                               QStringLiteral("UNKNOWN_TAG_ID")));
+    QVERIFY(expectPreviewError({{*tagA, *tagB, {}, QStringLiteral("equivalent")},
+                                {*tagA, *tagC, {}, QStringLiteral("equivalent")}},
+                               QStringLiteral("INVALID_MERGE")));
+    QVERIFY(expectPreviewError({{*tagA, *tagB, {}, QStringLiteral("equivalent")},
+                                {*tagB, *tagC, {}, QStringLiteral("equivalent")}},
+                               QStringLiteral("INVALID_MERGE")));
+    QVERIFY(expectPreviewError({{1, *tagA, {}, QStringLiteral("equivalent")}},
+                               QStringLiteral("PROTECTED_TAG")));
+    QVERIFY(expectPreviewError({{*tagA, 2, {}, QStringLiteral("equivalent")}},
+                               QStringLiteral("PROTECTED_TAG")));
+    QVERIFY(expectPreviewError({{*tagA, *tagB, {}, QStringLiteral("different")}},
+                               QStringLiteral("INVALID_PARAMS")));
+    QVERIFY(expectPreviewError({{*tagA, *tagB, QString(501, u'x'), QStringLiteral("equivalent")}},
+                               QStringLiteral("INVALID_PARAMS")));
+    QList<darkeye::TagMergeInput> tooMany;
+    for (int index = 0; index < 101; ++index)
+        tooMany.append({1000 + index, 2000 + index, {}, QStringLiteral("equivalent")});
+    QVERIFY(expectPreviewError(tooMany, QStringLiteral("LIMIT_EXCEEDED")));
+    QVERIFY2(execSql(connection.database(),
+                     QStringLiteral("INSERT INTO work(serial_number) VALUES('REJECT-W1')"), &error),
+             qPrintable(error));
+    const QByteArray beforeStale = dumpTagState(connection.database());
+    darkeye::TagMergePlan stalePlan;
+    QString code;
+    QString message;
+    QVERIFY2(service.buildPlan({{*tagA, *tagC, {}, QStringLiteral("equivalent")}}, &stalePlan,
+                               &code, &message),
+             qPrintable(message));
+    QVERIFY2(execSql(connection.database(),
+                     QStringLiteral("UPDATE tag SET detail='外部修改' WHERE tag_id=%1").arg(*tagA),
+                     &error),
+             qPrintable(error));
+    const QByteArray afterMutation = dumpTagState(connection.database());
+    darkeye::TagMergeExecution execution;
+    QVERIFY(!service.executeBatch(stalePlan.merges, stalePlan.snapshotHash, {}, &execution, &code,
+                                  &message));
+    QCOMPARE(code, QStringLiteral("STALE_PLAN"));
+    QCOMPARE(dumpTagState(connection.database()), afterMutation);
+    {
+        QSqlQuery restore(connection.database());
+        restore.prepare(QStringLiteral("UPDATE tag SET detail=? WHERE tag_id=?"));
+        restore.addBindValue(originalDetail);
+        restore.addBindValue(*tagA);
+        QVERIFY(restore.exec());
+    }
+    QVERIFY(execSql(connection.database(),
+                    QStringLiteral("INSERT INTO tag(tag_name,redirect_tag_id) VALUES"
+                                   "('坏链一',%1)").arg(*tagA),
+                    &error));
+    QSqlQuery chain(connection.database());
+    QVERIFY(chain.exec(QStringLiteral("SELECT last_insert_rowid()")));
+    QVERIFY(chain.next());
+    const qint64 chainOne = chain.value(0).toLongLong();
+    QVERIFY2(execSql(connection.database(),
+                     QStringLiteral("INSERT INTO tag(tag_name,redirect_tag_id) VALUES('坏链二',%1)")
+                         .arg(chainOne),
+                     &error),
+             qPrintable(error));
+    QVERIFY(expectPreviewError({{*tagA, *tagC, {}, QStringLiteral("equivalent")}},
+                               QStringLiteral("BROKEN_REDIRECT")));
+    QVERIFY(execSql(connection.database(), QStringLiteral("DELETE FROM tag WHERE tag_name IN ('坏链一','坏链二')")));
+    QVERIFY2(execSql(connection.database(),
+                     QStringLiteral("CREATE TABLE extra_tag_ref(tag_id INTEGER, "
+                                    "FOREIGN KEY(tag_id) REFERENCES tag(tag_id))"),
+                     &error),
+             qPrintable(error));
+    QVERIFY(expectPreviewError({{*tagA, *tagC, {}, QStringLiteral("equivalent")}},
+                               QStringLiteral("UNSUPPORTED_TAG_REFERENCE")));
+    QVERIFY(execSql(connection.database(), QStringLiteral("DROP TABLE extra_tag_ref")));
+
+    // Relation limit: 10001 rows on one source must be rejected without writes.
+    QVERIFY2(execSql(connection.database(),
+                     QStringLiteral("WITH RECURSIVE seq(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM seq "
+                                    "WHERE x<10001) INSERT INTO work(serial_number) "
+                                    "SELECT 'P1-LIM-'||x FROM seq"),
+                     &error),
+             qPrintable(error));
+    QVERIFY2(execSql(connection.database(),
+                     QStringLiteral("INSERT INTO work_tag_relation(work_id,tag_id) "
+                                    "SELECT work_id,%1 FROM work WHERE serial_number LIKE 'P1-LIM-%'")
+                         .arg(*tagA),
+                     &error),
+             qPrintable(error));
+    QVERIFY(expectPreviewError({{*tagA, *tagC, {}, QStringLiteral("equivalent")}},
+                               QStringLiteral("LIMIT_EXCEEDED")));
+    QVERIFY(execSql(connection.database(),
+                    QStringLiteral("DELETE FROM work_tag_relation WHERE tag_id=%1").arg(*tagA)));
+    QVERIFY(execSql(connection.database(),
+                    QStringLiteral("DELETE FROM work WHERE serial_number LIKE 'P1-LIM-%'")));
+    QVERIFY(execSql(connection.database(),
+                    QStringLiteral("DELETE FROM work WHERE serial_number='REJECT-W1'")));
+    QCOMPARE(dumpTagState(connection.database()), baseline);
+    Q_UNUSED(beforeStale);
 }
 
 DARKEYE_TEST_MAIN(PublicRepositoryTest, QCoreApplication)

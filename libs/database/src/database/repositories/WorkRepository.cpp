@@ -24,6 +24,60 @@
 namespace
 {
 
+// Business rule: work_tag_relation may only point at root tags. Resolve stale
+// alias IDs before writing so external merges never leak redirect rows into
+// relationship tables.
+std::optional<QList<qint64>> normalizedTagIdsForWrite(QSqlDatabase database,
+                                                       const QList<qint64> &tagIds,
+                                                       QString *errorMessage)
+{
+    QList<qint64> resolved;
+    QSqlQuery query(database);
+    for (const qint64 requested : tagIds) {
+        if (requested <= 0) {
+            if (errorMessage != nullptr)
+                *errorMessage = QStringLiteral("标签 ID 无效");
+            return std::nullopt;
+        }
+        qint64 current = requested;
+        QSet<qint64> visited;
+        for (int hops = 0; hops < 32; ++hops) {
+            if (visited.contains(current)) {
+                if (errorMessage != nullptr)
+                    *errorMessage = QStringLiteral("检测到标签重定向循环：%1").arg(current);
+                return std::nullopt;
+            }
+            visited.insert(current);
+            query.prepare(QStringLiteral(
+                "SELECT COALESCE(redirect_tag_id, tag_id) FROM tag WHERE tag_id=?"));
+            query.addBindValue(current);
+            if (!query.exec()) {
+                if (errorMessage != nullptr)
+                    *errorMessage = query.lastError().text();
+                return std::nullopt;
+            }
+            if (!query.next()) {
+                if (errorMessage != nullptr)
+                    *errorMessage = QStringLiteral("标签不存在：%1").arg(requested);
+                return std::nullopt;
+            }
+            const qint64 next = query.value(0).toLongLong();
+            query.finish();
+            if (next == current)
+                break;
+            current = next;
+            if (hops == 31) {
+                if (errorMessage != nullptr)
+                    *errorMessage = QStringLiteral("标签重定向链过深：%1").arg(requested);
+                return std::nullopt;
+            }
+        }
+        if (!resolved.contains(current))
+            resolved.append(current);
+    }
+    return resolved;
+}
+
 bool saveFanart(QSqlDatabase database, qint64 workId, const QString &json, QString *errorMessage)
 {
     const QJsonDocument document = QJsonDocument::fromJson(json.toUtf8());
@@ -831,6 +885,10 @@ std::optional<qint64> WorkRepository::insertComplete(const Work &work,
         return std::nullopt;
     }
 
+    const auto resolvedTagIds = normalizedTagIdsForWrite(m_database, tagIds, errorMessage);
+    if (!resolvedTagIds.has_value())
+        return std::nullopt;
+
     Transaction transaction(m_database, Transaction::Mode::Savepoint);
     if (!transaction.isActive(errorMessage))
         return std::nullopt;
@@ -906,7 +964,7 @@ std::optional<qint64> WorkRepository::insertComplete(const Work &work,
             QStringLiteral("INSERT INTO work_actor_relation(work_id, actor_id) VALUES(?, ?)"),
             actorIds) ||
         !insertRelations(
-            QStringLiteral("INSERT INTO work_tag_relation(work_id, tag_id) VALUES(?, ?)"), tagIds))
+            QStringLiteral("INSERT INTO work_tag_relation(work_id, tag_id) VALUES(?, ?)"), *resolvedTagIds))
     {
         return std::nullopt;
     }
@@ -1327,9 +1385,12 @@ bool WorkRepository::supplementDetails(const Work &work, const QList<qint64> &ac
         }
         return true;
     };
+    const auto resolvedTagIds = normalizedTagIdsForWrite(m_database, tagIds, errorMessage);
+    if (!resolvedTagIds.has_value())
+        return false;
     return append(QStringLiteral("work_actress_relation"), QStringLiteral("actress_id"), actressIds)
         && append(QStringLiteral("work_actor_relation"), QStringLiteral("actor_id"), actorIds)
-        && append(QStringLiteral("work_tag_relation"), QStringLiteral("tag_id"), tagIds)
+        && append(QStringLiteral("work_tag_relation"), QStringLiteral("tag_id"), *resolvedTagIds)
         && transaction.commit(errorMessage);
 }
 
@@ -1558,11 +1619,14 @@ bool WorkRepository::updateComplete(const Update &request, QString *errorMessage
         }
         return true;
     };
+    const auto resolvedTagIds = normalizedTagIdsForWrite(m_database, request.tagIds, errorMessage);
+    if (!resolvedTagIds.has_value())
+        return false;
     if (!replaceRelations(QStringLiteral("work_actress_relation"), QStringLiteral("actress_id"),
                           request.actressIds) ||
         !replaceRelations(QStringLiteral("work_actor_relation"), QStringLiteral("actor_id"),
                           request.actorIds) ||
-        !replaceRelations(QStringLiteral("work_tag_relation"), QStringLiteral("tag_id"), request.tagIds))
+        !replaceRelations(QStringLiteral("work_tag_relation"), QStringLiteral("tag_id"), *resolvedTagIds))
     {
         return false;
     }

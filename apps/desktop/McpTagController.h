@@ -3,6 +3,7 @@
 #include "mcp/LocalMcpHost.h"
 #include "settings/Paths.h"
 
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QObject>
 #include <QSqlDatabase>
@@ -11,8 +12,20 @@
 #include <functional>
 #include <memory>
 
+class QWidget;
+
 namespace darkeye
 {
+
+enum class McpMergeDecision
+{
+    Approved,
+    Denied,
+    Cancelled,
+};
+
+using McpMergeConfirmationHandler =
+    std::function<McpMergeDecision(const QJsonObject &planSummary)>;
 
 struct McpPersistedSettings final
 {
@@ -60,8 +73,23 @@ public:
     [[nodiscard]] QJsonObject clientConfiguration() const;
     [[nodiscard]] QString clientConfigurationText() const;
 
+    // Tests and embedding shells can replace the GUI confirmation step; the
+    // production default opens McpTagMergeDialog once a parent widget is set.
+    // Returning anything other than Approved never writes.
+    void setMergeConfirmationHandler(McpMergeConfirmationHandler handler);
+    void setConfirmationParent(QWidget *parent);
+    // Primarily for deterministic expiry tests; environment override
+    // DARKEYE_MCP_TAG_MERGE_TTL_MS is also honored at construction.
+    void setTagMergePlanTtlMs(qint64 ttlMs);
+    void setBackupDirectoryOverride(const QString &directory);
+    void setJournalDirectoryOverride(const QString &directory);
+    [[nodiscard]] bool tagMergeWriteBlocked() const;
+    [[nodiscard]] QString tagMergeBlockReason() const;
+    [[nodiscard]] QJsonArray localTagMergeHistory() const;
+
 signals:
     void stateChanged();
+    void mergePendingChanged(const QJsonObject &pending);
 
 private:
     [[nodiscard]] bool startHost(QString *errorMessage);
@@ -71,6 +99,12 @@ private:
     [[nodiscard]] LocalMcpToolResult handleTagList(const QJsonObject &arguments);
     [[nodiscard]] LocalMcpToolResult handleTagListRedirects(const QJsonObject &arguments);
     [[nodiscard]] LocalMcpToolResult handleTagGetContext(const QJsonObject &arguments);
+    [[nodiscard]] LocalMcpToolResult handleTagMergePreview(const QJsonObject &arguments);
+    [[nodiscard]] LocalMcpToolResult handleTagMergeApply(const QJsonObject &arguments);
+    [[nodiscard]] LocalMcpToolResult handleTagMergeStatus(const QJsonObject &arguments);
+
+    class MergePrivate;
+    std::unique_ptr<MergePrivate> m_merge;
 
     QSqlDatabase m_database;
     settings::Paths m_paths;

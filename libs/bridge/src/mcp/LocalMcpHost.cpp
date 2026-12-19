@@ -444,6 +444,11 @@ bool LocalMcpHost::Private::writeEndpointFile(QString *errorMessage)
             *errorMessage = QStringLiteral("MCP 端点配置为符号链接，拒绝写入：%1").arg(endpointFile);
         return false;
     }
+    const bool mergeRequestAllowed =
+        config.allowedTools.contains(QStringLiteral("tag_merge_apply"));
+    QJsonArray permissions{QStringLiteral("tags:read")};
+    if (mergeRequestAllowed)
+        permissions.append(QStringLiteral("tags:merge:request"));
     QJsonObject data{
         {QStringLiteral("version"), 1},
         {QStringLiteral("ipc_protocol"), ipcProtocolVersion},
@@ -454,8 +459,9 @@ bool LocalMcpHost::Private::writeEndpointFile(QString *errorMessage)
         {QStringLiteral("pid"), double(QCoreApplication::applicationPid())},
         {QStringLiteral("database_path"), canonicalOrAbsolute(config.databasePath)},
         {QStringLiteral("data_directory"), dataDir},
-        {QStringLiteral("permissions"), QJsonArray{QStringLiteral("tags:read")}},
-        {QStringLiteral("read_only"), true},
+        {QStringLiteral("permissions"), permissions},
+        {QStringLiteral("read_only"), !mergeRequestAllowed},
+        {QStringLiteral("write_requires_gui_confirmation"), mergeRequestAllowed},
         {QStringLiteral("created_at"),
          QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs)},
     };
@@ -818,14 +824,19 @@ void LocalMcpHost::Private::handleAuth(Connection &connection, const QJsonObject
     connection.sessionId = QUuid::createUuid().toString(QUuid::WithoutBraces);
     if (connection.authTimer != nullptr)
         connection.authTimer->stop();
+    const bool mergeRequestAllowed =
+        config.allowedTools.contains(QStringLiteral("tag_merge_apply"));
+    QJsonArray permissions{QStringLiteral("tags:read")};
+    if (mergeRequestAllowed)
+        permissions.append(QStringLiteral("tags:merge:request"));
     writeFrame(connection.socket, QJsonObject{
         {QStringLiteral("type"), QStringLiteral("auth_result")},
         {QStringLiteral("ok"), true},
         {QStringLiteral("protocol"), ipcProtocolVersion},
         {QStringLiteral("session_id"), connection.sessionId},
         {QStringLiteral("instance_id"), instanceId},
-        {QStringLiteral("read_only"), true},
-        {QStringLiteral("permissions"), QJsonArray{QStringLiteral("tags:read")}},
+        {QStringLiteral("read_only"), !mergeRequestAllowed},
+        {QStringLiteral("permissions"), permissions},
     });
     connection.socket->flush();
 }

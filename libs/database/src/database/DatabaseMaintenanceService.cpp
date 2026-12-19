@@ -105,8 +105,12 @@ DatabaseMaintenanceResult DatabaseMaintenanceService::createBackup(
     if (!QDir().mkpath(backupDirectory))
         return failure(QStringLiteral("无法创建备份目录：%1").arg(backupDirectory));
 
-    const QString name = QStringLiteral("%1-backup-%2.db").arg(prefix, timestamp());
-    const QString backupPath = QDir(backupDirectory).filePath(name);
+    QString name = QStringLiteral("%1-backup-%2.db").arg(prefix, timestamp());
+    QString backupPath = QDir(backupDirectory).filePath(name);
+    for (int suffix = 2; QFileInfo::exists(backupPath); ++suffix) {
+        name = QStringLiteral("%1-backup-%2-%3.db").arg(prefix, timestamp()).arg(suffix);
+        backupPath = QDir(backupDirectory).filePath(name);
+    }
     QString escapedPath = QFileInfo(backupPath).absoluteFilePath();
     escapedPath.replace(QLatin1Char('\''), QStringLiteral("''"));
     QSqlQuery query(database);

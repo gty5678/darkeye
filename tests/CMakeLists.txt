@@ -158,6 +158,11 @@ target_compile_definitions(darkeye_mcp_stdio_tests PRIVATE
 add_dependencies(darkeye_mcp_stdio_tests darkeye-mcp)
 darkeye_register_test(darkeye_mcp_stdio_tests darkeye_mcp_stdio_tests)
 
+darkeye_add_test_executable(darkeye_mcp_tag_merge_tests integration/McpTagMergeTest.cpp)
+target_link_libraries(darkeye_mcp_tag_merge_tests PRIVATE
+    darkeye::mcp darkeye::database darkeye::desktop_ui Qt6::Network Qt6::Test)
+darkeye_register_test(darkeye_mcp_tag_merge_tests darkeye_mcp_tag_merge_tests)
+
 darkeye_add_test_executable(darkeye_workspace_tests unit/MyAdsTest.cpp)
 target_link_libraries(darkeye_workspace_tests PRIVATE darkeye::docking Qt6::Test)
 darkeye_configure_packaging(darkeye_workspace_tests NO_INSTALL)

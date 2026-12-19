@@ -290,6 +290,8 @@ MainWindow::MainWindow(ThemeService &themeService,
             Toast::showWarning(this, QCoreApplication::translate("Darkeye", "无法打开 Minnano，请确认 Mosaic Bridge 和浏览器扩展已连接"),
                                &m_themeService);
     });
+    if (m_mcpController != nullptr)
+        m_mcpController->setConfirmationParent(this);
     buildUi();
     resize(1200, 600);
 }

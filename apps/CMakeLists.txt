@@ -1,4 +1,5 @@
 add_subdirectory(desktop)
+add_subdirectory(mcp)
 if(DARKEYE_BUILD_DEMOS)
     add_subdirectory(component_gallery)
     add_subdirectory(cover_maker_demo)

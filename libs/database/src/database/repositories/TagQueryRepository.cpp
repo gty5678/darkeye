@@ -1,0 +1,836 @@
+#include "database/repositories/TagQueryRepository.h"
+
+#include "database/Transaction.h"
+
+#include <QCryptographicHash>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonParseError>
+#include <QJsonValue>
+#include <QHash>
+#include <QSet>
+#include <QSqlError>
+#include <QSqlQuery>
+#include <QVariant>
+
+#include <algorithm>
+
+namespace
+{
+
+constexpr int defaultLimit = 100;
+constexpr int maximumLimit = 200;
+constexpr int maximumCooccurrenceTags = 15;
+
+void setIssue(darkeye::TagQueryIssue *issue, darkeye::TagQueryError code, const QString &message)
+{
+    if (issue != nullptr)
+        *issue = {code, message};
+}
+
+bool sqlFailed(const QSqlQuery &query, darkeye::TagQueryIssue *issue, const QString &context)
+{
+    const QSqlError error = query.lastError();
+    if (!error.isValid())
+        return false;
+    setIssue(issue, darkeye::TagQueryError::SqlFailure,
+             QStringLiteral("%1：%2").arg(context, error.text()));
+    return true;
+}
+
+void appendHashValue(QCryptographicHash &hash, const QVariant &value)
+{
+    if (value.isNull()) {
+        hash.addData(QByteArrayLiteral("N|"));
+        return;
+    }
+    const QByteArray encoded = value.toString().toUtf8();
+    hash.addData(QByteArray::number(encoded.size()));
+    hash.addData(QByteArrayLiteral(":"));
+    hash.addData(encoded);
+    hash.addData(QByteArrayLiteral("|"));
+}
+
+QString base64Url(const QByteArray &bytes)
+{
+    return QString::fromLatin1(bytes.toBase64(QByteArray::Base64UrlEncoding
+                                               | QByteArray::OmitTrailingEquals));
+}
+
+std::optional<QByteArray> fromBase64Url(const QString &text)
+{
+    if (text.isEmpty())
+        return std::nullopt;
+    const QByteArray decoded = QByteArray::fromBase64(
+        text.toLatin1(), QByteArray::Base64UrlEncoding | QByteArray::AbortOnBase64DecodingErrors);
+    if (decoded.isEmpty())
+        return std::nullopt;
+    // Reject non-canonical encodings that still happen to contain a valid URL alphabet.
+    if (base64Url(decoded) != text)
+        return std::nullopt;
+    return decoded;
+}
+
+QString revisionHash(QSqlDatabase database, darkeye::TagQueryIssue *issue)
+{
+    QCryptographicHash hash(QCryptographicHash::Sha256);
+
+    QSqlQuery tags(database);
+    if (!tags.exec(QStringLiteral(
+            "SELECT tag_id, tag_name, tag_type_id, color, redirect_tag_id, detail, name_language "
+            "FROM tag ORDER BY tag_id ASC")))
+    {
+        sqlFailed(tags, issue, QStringLiteral("读取标签快照失败"));
+        return {};
+    }
+    while (tags.next()) {
+        for (int column = 0; column < 7; ++column)
+            appendHashValue(hash, tags.value(column));
+    }
+    if (sqlFailed(tags, issue, QStringLiteral("读取标签快照失败")))
+        return {};
+
+    QSqlQuery types(database);
+    if (!types.exec(QStringLiteral(
+            "SELECT tag_type_id, tag_type_name, tag_order, name_ja, name_zh_tw, name_ko "
+            "FROM tag_type ORDER BY tag_type_id ASC")))
+    {
+        sqlFailed(types, issue, QStringLiteral("读取标签分类快照失败"));
+        return {};
+    }
+    while (types.next()) {
+        for (int column = 0; column < 6; ++column)
+            appendHashValue(hash, types.value(column));
+    }
+    if (sqlFailed(types, issue, QStringLiteral("读取标签分类快照失败")))
+        return {};
+
+    // Aggregate relation facts keep the snapshot check independent from the
+    // pagination window without scanning all relations in C++.
+    QSqlQuery relations(database);
+    if (!relations.exec(QStringLiteral(
+            "SELECT COUNT(*), COALESCE(SUM(r.work_tag_id), 0), "
+            "COUNT(DISTINCT r.work_id), COUNT(DISTINCT r.tag_id), "
+            "COALESCE(SUM(COALESCE(r.work_id, 0)), 0), "
+            "COALESCE(SUM(COALESCE(r.tag_id, 0)), 0), "
+            "COALESCE(SUM(CASE WHEN COALESCE(w.is_deleted, 0)=0 THEN 1 ELSE 0 END), 0) "
+            "FROM work_tag_relation r LEFT JOIN work w ON w.work_id=r.work_id"))
+        || !relations.next())
+    {
+        if (!sqlFailed(relations, issue, QStringLiteral("读取标签关系统计失败")))
+            setIssue(issue, darkeye::TagQueryError::SqlFailure,
+                     QStringLiteral("读取标签关系统计失败：查询没有返回结果"));
+        return {};
+    }
+    for (int column = 0; column < 7; ++column)
+        appendHashValue(hash, relations.value(column));
+    if (sqlFailed(relations, issue, QStringLiteral("读取标签关系统计失败")))
+        return {};
+
+    return QString::fromLatin1(hash.result().toHex());
+}
+
+QString scopeHash(const QString &scope)
+{
+    return QString::fromLatin1(
+        QCryptographicHash::hash(scope.toUtf8(), QCryptographicHash::Sha256).toHex());
+}
+
+struct CursorState
+{
+    QString snapshotToken;
+    QString previousToken;
+    qint64 lastId = 0;
+};
+
+std::optional<CursorState> parseCursor(const QString &cursor, darkeye::TagQueryIssue *issue)
+{
+    const auto bytes = fromBase64Url(cursor);
+    if (!bytes.has_value()) {
+        setIssue(issue, darkeye::TagQueryError::InvalidCursor, QStringLiteral("分页游标格式无效"));
+        return std::nullopt;
+    }
+    QJsonParseError parseError;
+    const QJsonDocument document = QJsonDocument::fromJson(*bytes, &parseError);
+    if (parseError.error != QJsonParseError::NoError || !document.isObject()) {
+        setIssue(issue, darkeye::TagQueryError::InvalidCursor, QStringLiteral("分页游标 JSON 无效"));
+        return std::nullopt;
+    }
+    const QJsonObject object = document.object();
+    const QJsonValue lastIdValue = object.value(QStringLiteral("last_id"));
+    const QJsonValue snapshotValue = object.value(QStringLiteral("snapshot"));
+    if (!lastIdValue.isString() || !snapshotValue.isString()
+        || object.size() != 2)
+    {
+        setIssue(issue, darkeye::TagQueryError::InvalidCursor, QStringLiteral("分页游标字段无效"));
+        return std::nullopt;
+    }
+    bool ok = false;
+    const qint64 lastId = lastIdValue.toString().toLongLong(&ok);
+    if (!ok || lastId <= 0) {
+        setIssue(issue, darkeye::TagQueryError::InvalidCursor, QStringLiteral("分页游标 ID 无效"));
+        return std::nullopt;
+    }
+    return CursorState{snapshotValue.toString(), {}, lastId};
+}
+
+QString makeCursor(const QString &snapshotToken, qint64 lastId)
+{
+    const QJsonObject object{{QStringLiteral("last_id"), QString::number(lastId)},
+                             {QStringLiteral("snapshot"), snapshotToken}};
+    return base64Url(QJsonDocument(object).toJson(QJsonDocument::Compact));
+}
+
+struct SnapshotData
+{
+    QString token;
+    QString revision;
+    QString scope;
+    QString kind;
+};
+
+bool validateSnapshotToken(const QString &token, const QString &kind, const QString &scope,
+                           const QString &revision, darkeye::TagQueryIssue *issue)
+{
+    const auto bytes = fromBase64Url(token);
+    if (!bytes.has_value()) {
+        setIssue(issue, darkeye::TagQueryError::StaleSnapshot, QStringLiteral("快照令牌无效，请重新扫描"));
+        return false;
+    }
+    QJsonParseError parseError;
+    const QJsonDocument document = QJsonDocument::fromJson(*bytes, &parseError);
+    if (parseError.error != QJsonParseError::NoError || !document.isObject()) {
+        setIssue(issue, darkeye::TagQueryError::StaleSnapshot, QStringLiteral("快照令牌 JSON 无效，请重新扫描"));
+        return false;
+    }
+    const QJsonObject object = document.object();
+    if (object.value(QStringLiteral("v")).toInt(-1) != 1
+        || !object.value(QStringLiteral("scope")).isString()
+        || !object.value(QStringLiteral("rev")).isString()
+        || !object.value(QStringLiteral("k")).isString())
+    {
+        setIssue(issue, darkeye::TagQueryError::StaleSnapshot, QStringLiteral("快照令牌版本无效，请重新扫描"));
+        return false;
+    }
+    if (object.value(QStringLiteral("k")).toString() != kind) {
+        setIssue(issue, darkeye::TagQueryError::InvalidCursor, QStringLiteral("游标不属于该查询"));
+        return false;
+    }
+    if (object.value(QStringLiteral("scope")).toString() != scopeHash(scope)
+        || object.value(QStringLiteral("rev")).toString() != revision)
+    {
+        setIssue(issue, darkeye::TagQueryError::StaleSnapshot,
+                 QStringLiteral("数据库或扫描快照已变化，请重新扫描"));
+        return false;
+    }
+    return true;
+}
+
+QString makeSnapshotToken(const QString &kind, const QString &scope, const QString &revision)
+{
+    const QJsonObject object{{QStringLiteral("v"), 1},
+                             {QStringLiteral("k"), kind},
+                             {QStringLiteral("scope"), scopeHash(scope)},
+                             {QStringLiteral("rev"), revision}};
+    return base64Url(QJsonDocument(object).toJson(QJsonDocument::Compact));
+}
+
+std::optional<QString> optionalString(const QVariant &value)
+{
+    if (value.isNull())
+        return std::nullopt;
+    return value.toString();
+}
+
+std::optional<qint64> optionalId(const QVariant &value)
+{
+    if (value.isNull())
+        return std::nullopt;
+    return value.toLongLong();
+}
+
+bool loadAliases(QSqlDatabase database, const QList<qint64> &tagIds,
+                 QHash<qint64, QList<darkeye::TagAliasInfo>> &aliases,
+                 darkeye::TagQueryIssue *issue)
+{
+    if (tagIds.isEmpty())
+        return true;
+    QStringList placeholders;
+    placeholders.fill(QStringLiteral("?"), tagIds.size());
+    QSqlQuery query(database);
+    query.prepare(QStringLiteral(
+                      "SELECT tag_id, redirect_tag_id, tag_name, name_language FROM tag "
+                      "WHERE redirect_tag_id IN (%1) ORDER BY tag_id ASC")
+                      .arg(placeholders.join(u',')));
+    for (qint64 id : tagIds)
+        query.addBindValue(id);
+    if (!query.exec()) {
+        sqlFailed(query, issue, QStringLiteral("读取标签别名失败"));
+        return false;
+    }
+    while (query.next()) {
+        darkeye::TagAliasInfo alias;
+        alias.id = query.value(0).toLongLong();
+        aliases[query.value(1).toLongLong()].append(
+            {alias.id, query.value(2).toString(), optionalString(query.value(3))});
+    }
+    if (sqlFailed(query, issue, QStringLiteral("读取标签别名失败")))
+        return false;
+    return true;
+}
+
+struct RawTagRow
+{
+    qint64 id = 0;
+    QString name;
+    std::optional<QString> language;
+    std::optional<qint64> typeId;
+    std::optional<QString> typeName;
+    std::optional<QString> detail;
+    qint64 usageCount = 0;
+    qint64 activeCount = 0;
+};
+
+bool loadTagRows(QSqlDatabase database, const QList<qint64> &ids,
+                 QList<RawTagRow> *rows, darkeye::TagQueryIssue *issue)
+{
+    if (ids.isEmpty())
+        return true;
+    QStringList placeholders;
+    placeholders.fill(QStringLiteral("?"), ids.size());
+    QSqlQuery query(database);
+    query.prepare(QStringLiteral(
+                      "SELECT t.tag_id, t.tag_name, t.name_language, t.tag_type_id, "
+                      "tt.tag_type_name, t.detail, "
+                      "(SELECT COUNT(DISTINCT r.work_id) FROM work_tag_relation r "
+                      " WHERE r.tag_id=t.tag_id), "
+                      "(SELECT COUNT(DISTINCT r.work_id) FROM work_tag_relation r "
+                      " JOIN work w ON w.work_id=r.work_id "
+                      " WHERE r.tag_id=t.tag_id AND COALESCE(w.is_deleted, 0)=0) "
+                      "FROM tag t LEFT JOIN tag_type tt ON tt.tag_type_id=t.tag_type_id "
+                      "WHERE t.tag_id IN (%1) AND t.redirect_tag_id IS NULL")
+                      .arg(placeholders.join(u',')));
+    for (qint64 id : ids)
+        query.addBindValue(id);
+    if (!query.exec()) {
+        sqlFailed(query, issue, QStringLiteral("读取标签信息失败"));
+        return false;
+    }
+    while (query.next()) {
+        RawTagRow row;
+        row.id = query.value(0).toLongLong();
+        row.name = query.value(1).toString();
+        row.language = optionalString(query.value(2));
+        row.typeId = optionalId(query.value(3));
+        row.typeName = optionalString(query.value(4));
+        row.detail = optionalString(query.value(5));
+        row.usageCount = query.value(6).toLongLong();
+        row.activeCount = query.value(7).toLongLong();
+        rows->append(row);
+    }
+    if (sqlFailed(query, issue, QStringLiteral("读取标签信息失败")))
+        return false;
+    return true;
+}
+
+std::optional<QString> redirectAnomaly(qint64 id, qint64 directTarget,
+                                       const QHash<qint64, std::optional<qint64>> &redirects)
+{
+    if (!redirects.contains(directTarget))
+        return QStringLiteral("orphan");
+    if (directTarget == id)
+        return QStringLiteral("self_cycle");
+    if (!redirects.value(directTarget).has_value())
+        return std::nullopt;
+
+    QSet<qint64> visited;
+    visited.insert(id);
+    qint64 current = directTarget;
+    while (true) {
+        if (!redirects.contains(current))
+            return QStringLiteral("orphan");
+        if (visited.contains(current))
+            return QStringLiteral("cycle");
+        visited.insert(current);
+        const auto next = redirects.value(current);
+        if (!next.has_value())
+            return QStringLiteral("chain");
+        current = *next;
+    }
+}
+
+} // namespace
+
+namespace darkeye
+{
+
+bool isProtectedTagId(qint64 tagId) noexcept
+{
+    return tagId == 1 || tagId == 2 || tagId == 3;
+}
+
+TagQueryRepository::TagQueryRepository(QSqlDatabase database)
+    : m_database(std::move(database))
+{
+}
+
+TagListPage TagQueryRepository::listTags(const TagListQuery &query, TagQueryIssue *issue) const
+{
+    if (issue != nullptr)
+        *issue = {};
+    const int limit = query.limit <= 0 ? defaultLimit : query.limit;
+    if (limit > maximumLimit) {
+        setIssue(issue, TagQueryError::InvalidArgument,
+                 QStringLiteral("limit 不能超过 %1").arg(maximumLimit));
+        return {};
+    }
+    if (query.hasTypeFilter && query.typeId.has_value() && *query.typeId <= 0) {
+        setIssue(issue, TagQueryError::InvalidArgument, QStringLiteral("type_id 无效"));
+        return {};
+    }
+    if (query.snapshotScope.trimmed().isEmpty()) {
+        setIssue(issue, TagQueryError::InvalidArgument, QStringLiteral("缺少快照作用域"));
+        return {};
+    }
+
+    Transaction transaction(m_database, Transaction::Mode::Deferred);
+    if (!transaction.isActive(issue == nullptr ? nullptr : &issue->message)) {
+        setIssue(issue, TagQueryError::SqlFailure, QStringLiteral("无法开始只读标签查询事务"));
+        return {};
+    }
+
+    std::optional<CursorState> cursor;
+    if (!query.cursor.isEmpty()) {
+        cursor = parseCursor(query.cursor, issue);
+        if (!cursor.has_value())
+            return {};
+    }
+
+    const QString revision = revisionHash(m_database, issue);
+    if (revision.isEmpty())
+        return {};
+
+    QString snapshotToken;
+    qint64 afterId = 0;
+    if (cursor.has_value()) {
+        if (!validateSnapshotToken(cursor->snapshotToken, QStringLiteral("tags"),
+                                   query.snapshotScope, revision, issue))
+            return {};
+        snapshotToken = cursor->snapshotToken;
+        afterId = cursor->lastId;
+    } else {
+        snapshotToken = makeSnapshotToken(QStringLiteral("tags"), query.snapshotScope, revision);
+    }
+
+    QString typeClause;
+    if (query.hasTypeFilter) {
+        typeClause = query.typeId.has_value() ? QStringLiteral(" AND t.tag_type_id=?")
+                                              : QStringLiteral(" AND t.tag_type_id IS NULL");
+    }
+
+    QSqlQuery countQuery(m_database);
+    if (!countQuery.prepare(QStringLiteral(
+            "SELECT COUNT(*) FROM tag t WHERE t.redirect_tag_id IS NULL%1").arg(typeClause)))
+    {
+        if (!sqlFailed(countQuery, issue, QStringLiteral("统计标签总数失败")))
+            setIssue(issue, TagQueryError::SqlFailure, QStringLiteral("统计标签总数失败"));
+        return {};
+    }
+    if (query.hasTypeFilter && query.typeId.has_value())
+        countQuery.addBindValue(*query.typeId);
+    if (!countQuery.exec() || !countQuery.next()) {
+        if (!sqlFailed(countQuery, issue, QStringLiteral("统计标签总数失败")))
+            setIssue(issue, TagQueryError::SqlFailure, QStringLiteral("统计标签总数失败：无返回结果"));
+        return {};
+    }
+    const qint64 total = countQuery.value(0).toLongLong();
+
+    QString pageSql = QStringLiteral(
+        "SELECT t.tag_id, t.tag_name, t.name_language, t.tag_type_id, "
+        "tt.tag_type_name, t.detail, "
+        "(SELECT COUNT(DISTINCT r.work_id) FROM work_tag_relation r WHERE r.tag_id=t.tag_id), "
+        "(SELECT COUNT(DISTINCT r.work_id) FROM work_tag_relation r "
+        " JOIN work w ON w.work_id=r.work_id "
+        " WHERE r.tag_id=t.tag_id AND COALESCE(w.is_deleted, 0)=0) "
+        "FROM tag t LEFT JOIN tag_type tt ON tt.tag_type_id=t.tag_type_id "
+        "WHERE t.redirect_tag_id IS NULL%1").arg(typeClause);
+    if (afterId > 0)
+        pageSql += QStringLiteral(" AND t.tag_id>?");
+    pageSql += QStringLiteral(" ORDER BY t.tag_id ASC LIMIT ?");
+
+    QSqlQuery pageQuery(m_database);
+    if (!pageQuery.prepare(pageSql)) {
+        if (!sqlFailed(pageQuery, issue, QStringLiteral("读取标签列表失败")))
+            setIssue(issue, TagQueryError::SqlFailure, QStringLiteral("读取标签列表失败"));
+        return {};
+    }
+    int bindIndex = 0;
+    if (query.hasTypeFilter && query.typeId.has_value())
+        pageQuery.bindValue(bindIndex++, *query.typeId);
+    if (afterId > 0)
+        pageQuery.bindValue(bindIndex++, afterId);
+    pageQuery.bindValue(bindIndex, limit + 1);
+    if (!pageQuery.exec()) {
+        sqlFailed(pageQuery, issue, QStringLiteral("读取标签列表失败"));
+        return {};
+    }
+
+    QList<RawTagRow> rows;
+    bool hasMore = false;
+    while (pageQuery.next()) {
+        if (rows.size() >= limit) {
+            hasMore = true;
+            break;
+        }
+        RawTagRow row;
+        row.id = pageQuery.value(0).toLongLong();
+        row.name = pageQuery.value(1).toString();
+        row.language = optionalString(pageQuery.value(2));
+        row.typeId = optionalId(pageQuery.value(3));
+        row.typeName = optionalString(pageQuery.value(4));
+        row.detail = optionalString(pageQuery.value(5));
+        row.usageCount = pageQuery.value(6).toLongLong();
+        row.activeCount = pageQuery.value(7).toLongLong();
+        rows.append(row);
+    }
+    if (sqlFailed(pageQuery, issue, QStringLiteral("读取标签列表失败")))
+        return {};
+
+    QList<qint64> ids;
+    ids.reserve(rows.size());
+    for (const auto &row : rows)
+        ids.append(row.id);
+    QHash<qint64, QList<TagAliasInfo>> aliases;
+    if (!loadAliases(m_database, ids, aliases, issue))
+        return {};
+
+    TagListPage page;
+    page.total = total;
+    page.snapshotToken = snapshotToken;
+    if (hasMore && !rows.isEmpty())
+        page.nextCursor = makeCursor(snapshotToken, rows.constLast().id);
+    page.items.reserve(rows.size());
+    for (const auto &row : rows) {
+        TagListItem item;
+        item.id = row.id;
+        item.name = row.name;
+        item.language = row.language;
+        item.typeId = row.typeId;
+        item.typeName = row.typeName;
+        if (query.includeDetails)
+            item.detail = row.detail;
+        item.protectedTag = isProtectedTagId(row.id);
+        item.usageCount = row.usageCount;
+        item.activeCount = row.activeCount;
+        item.aliases = aliases.value(row.id);
+        page.items.append(item);
+    }
+
+    if (!transaction.commit(issue == nullptr ? nullptr : &issue->message)) {
+        setIssue(issue, TagQueryError::SqlFailure, QStringLiteral("提交只读标签查询失败"));
+        return {};
+    }
+    return page;
+}
+
+TagRedirectPage TagQueryRepository::listRedirects(const TagListQuery &query,
+                                                  TagQueryIssue *issue) const
+{
+    if (issue != nullptr)
+        *issue = {};
+    const int limit = query.limit <= 0 ? defaultLimit : query.limit;
+    if (limit > maximumLimit) {
+        setIssue(issue, TagQueryError::InvalidArgument,
+                 QStringLiteral("limit 不能超过 %1").arg(maximumLimit));
+        return {};
+    }
+    if (query.snapshotScope.trimmed().isEmpty()) {
+        setIssue(issue, TagQueryError::InvalidArgument, QStringLiteral("缺少快照作用域"));
+        return {};
+    }
+
+    Transaction transaction(m_database, Transaction::Mode::Deferred);
+    if (!transaction.isActive(issue == nullptr ? nullptr : &issue->message)) {
+        setIssue(issue, TagQueryError::SqlFailure, QStringLiteral("无法开始只读重定向查询事务"));
+        return {};
+    }
+
+    std::optional<CursorState> cursor;
+    if (!query.cursor.isEmpty()) {
+        cursor = parseCursor(query.cursor, issue);
+        if (!cursor.has_value())
+            return {};
+    }
+
+    const QString revision = revisionHash(m_database, issue);
+    if (revision.isEmpty())
+        return {};
+
+    QString snapshotToken;
+    qint64 afterId = 0;
+    if (cursor.has_value()) {
+        if (!validateSnapshotToken(cursor->snapshotToken, QStringLiteral("redirects"),
+                                   query.snapshotScope, revision, issue))
+            return {};
+        snapshotToken = cursor->snapshotToken;
+        afterId = cursor->lastId;
+    } else {
+        snapshotToken = makeSnapshotToken(QStringLiteral("redirects"), query.snapshotScope, revision);
+    }
+
+    QSqlQuery countQuery(m_database);
+    if (!countQuery.exec(QStringLiteral(
+            "SELECT COUNT(*) FROM tag WHERE redirect_tag_id IS NOT NULL"))
+        || !countQuery.next())
+    {
+        if (!sqlFailed(countQuery, issue, QStringLiteral("统计重定向标签失败")))
+            setIssue(issue, TagQueryError::SqlFailure, QStringLiteral("统计重定向标签失败：无返回结果"));
+        return {};
+    }
+    const qint64 total = countQuery.value(0).toLongLong();
+
+    QHash<qint64, std::optional<qint64>> redirectMap;
+    QSqlQuery allQuery(m_database);
+    if (!allQuery.exec(QStringLiteral("SELECT tag_id, redirect_tag_id FROM tag"))) {
+        sqlFailed(allQuery, issue, QStringLiteral("读取标签重定向关系失败"));
+        return {};
+    }
+    while (allQuery.next()) {
+        redirectMap.insert(allQuery.value(0).toLongLong(),
+                           optionalId(allQuery.value(1)));
+    }
+    if (sqlFailed(allQuery, issue, QStringLiteral("读取标签重定向关系失败")))
+        return {};
+
+    QSqlQuery pageQuery(m_database);
+    const QString pageSql = afterId > 0
+        ? QStringLiteral(
+              "SELECT tag_id, tag_name, name_language, redirect_tag_id FROM tag "
+              "WHERE redirect_tag_id IS NOT NULL AND tag_id>? ORDER BY tag_id ASC LIMIT ?")
+        : QStringLiteral(
+              "SELECT tag_id, tag_name, name_language, redirect_tag_id FROM tag "
+              "WHERE redirect_tag_id IS NOT NULL ORDER BY tag_id ASC LIMIT ?");
+    if (!pageQuery.prepare(pageSql)) {
+        if (!sqlFailed(pageQuery, issue, QStringLiteral("读取重定向标签失败")))
+            setIssue(issue, TagQueryError::SqlFailure, QStringLiteral("读取重定向标签失败"));
+        return {};
+    }
+    if (afterId > 0) {
+        pageQuery.addBindValue(afterId);
+        pageQuery.addBindValue(limit + 1);
+    } else {
+        pageQuery.addBindValue(limit + 1);
+    }
+    if (!pageQuery.exec()) {
+        sqlFailed(pageQuery, issue, QStringLiteral("读取重定向标签失败"));
+        return {};
+    }
+
+    TagRedirectPage page;
+    page.total = total;
+    page.snapshotToken = snapshotToken;
+    while (pageQuery.next()) {
+        if (page.items.size() >= limit) {
+            if (!page.items.isEmpty())
+                page.nextCursor = makeCursor(snapshotToken, page.items.constLast().id);
+            break;
+        }
+        TagRedirectItem item;
+        item.id = pageQuery.value(0).toLongLong();
+        item.name = pageQuery.value(1).toString();
+        item.language = optionalString(pageQuery.value(2));
+        item.targetId = pageQuery.value(3).toLongLong();
+        item.anomaly = redirectAnomaly(item.id, item.targetId, redirectMap);
+        page.items.append(item);
+    }
+    if (sqlFailed(pageQuery, issue, QStringLiteral("读取重定向标签失败")))
+        return {};
+
+    if (!transaction.commit(issue == nullptr ? nullptr : &issue->message)) {
+        setIssue(issue, TagQueryError::SqlFailure, QStringLiteral("提交只读重定向查询失败"));
+        return {};
+    }
+    return page;
+}
+
+std::optional<QList<TagContextItem>>
+TagQueryRepository::getContext(const TagContextQuery &query, TagQueryIssue *issue) const
+{
+    if (issue != nullptr)
+        *issue = {};
+    if (query.tagIds.isEmpty() || query.tagIds.size() > 20) {
+        setIssue(issue, TagQueryError::InvalidArgument,
+                 QStringLiteral("tag_ids 必须包含 1 到 20 个有效 ID"));
+        return std::nullopt;
+    }
+    if (query.sampleLimit < 0 || query.sampleLimit > 5) {
+        setIssue(issue, TagQueryError::InvalidArgument,
+                 QStringLiteral("sample_limit 必须在 0 到 5 之间"));
+        return std::nullopt;
+    }
+    if (query.snapshotScope.trimmed().isEmpty()) {
+        setIssue(issue, TagQueryError::InvalidArgument, QStringLiteral("缺少快照作用域"));
+        return std::nullopt;
+    }
+    for (qint64 id : query.tagIds) {
+        if (id <= 0) {
+            setIssue(issue, TagQueryError::InvalidArgument, QStringLiteral("tag_ids 包含无效 ID"));
+            return std::nullopt;
+        }
+    }
+
+    Transaction transaction(m_database, Transaction::Mode::Deferred);
+    if (!transaction.isActive(issue == nullptr ? nullptr : &issue->message)) {
+        setIssue(issue, TagQueryError::SqlFailure, QStringLiteral("无法开始只读标签上下文事务"));
+        return std::nullopt;
+    }
+
+    QList<qint64> resolvedIds;
+    QSet<qint64> seenResolved;
+    for (qint64 requestedId : query.tagIds) {
+        QSet<qint64> visited;
+        qint64 current = requestedId;
+        while (true) {
+            if (visited.contains(current)) {
+                setIssue(issue, TagQueryError::RedirectAnomaly,
+                         QStringLiteral("标签重定向存在循环：%1").arg(requestedId));
+                return std::nullopt;
+            }
+            visited.insert(current);
+            QSqlQuery tagQuery(m_database);
+            tagQuery.prepare(QStringLiteral(
+                "SELECT redirect_tag_id FROM tag WHERE tag_id=?"));
+            tagQuery.addBindValue(current);
+            if (!tagQuery.exec()) {
+                sqlFailed(tagQuery, issue, QStringLiteral("解析标签重定向失败"));
+                return std::nullopt;
+            }
+            if (!tagQuery.next()) {
+                if (current == requestedId) {
+                    setIssue(issue, TagQueryError::UnknownTagId,
+                             QStringLiteral("未知标签 ID：%1").arg(current));
+                } else {
+                    setIssue(issue, TagQueryError::RedirectAnomaly,
+                             QStringLiteral("标签重定向指向不存在的目标：%1").arg(requestedId));
+                }
+                return std::nullopt;
+            }
+            if (sqlFailed(tagQuery, issue, QStringLiteral("解析标签重定向失败")))
+                return std::nullopt;
+            const auto redirect = optionalId(tagQuery.value(0));
+            if (!redirect.has_value())
+                break;
+            // A direct alias with a valid root target is resolved once. Longer
+            // chains, orphan targets and cycles are reported as anomalies rather
+            // than silently normalized.
+            if (current != requestedId) {
+                setIssue(issue, TagQueryError::RedirectAnomaly,
+                         QStringLiteral("标签重定向链异常：%1").arg(requestedId));
+                return std::nullopt;
+            }
+            current = *redirect;
+        }
+        if (!seenResolved.contains(current)) {
+            seenResolved.insert(current);
+            resolvedIds.append(current);
+        }
+    }
+
+    QList<RawTagRow> rawRows;
+    if (!loadTagRows(m_database, resolvedIds, &rawRows, issue))
+        return std::nullopt;
+    QHash<qint64, RawTagRow> rowMap;
+    for (const auto &row : rawRows)
+        rowMap.insert(row.id, row);
+
+    QHash<qint64, QList<TagAliasInfo>> aliases;
+    if (!loadAliases(m_database, resolvedIds, aliases, issue))
+        return std::nullopt;
+
+    QList<TagContextItem> result;
+    result.reserve(resolvedIds.size());
+    for (qint64 id : resolvedIds) {
+        if (!rowMap.contains(id)) {
+            setIssue(issue, TagQueryError::UnknownTagId,
+                     QStringLiteral("未知标签 ID：%1").arg(id));
+            return std::nullopt;
+        }
+        const RawTagRow &row = rowMap[id];
+        TagContextItem item;
+        item.id = row.id;
+        item.name = row.name;
+        item.language = row.language;
+        item.typeId = row.typeId;
+        item.typeName = row.typeName;
+        if (query.includeDetails)
+            item.detail = row.detail;
+        item.protectedTag = isProtectedTagId(row.id);
+        item.usageCount = row.usageCount;
+        item.activeCount = row.activeCount;
+        item.aliases = aliases.value(row.id);
+
+        QSqlQuery coQuery(m_database);
+        coQuery.prepare(QStringLiteral(
+            "SELECT t2.tag_id, t2.tag_name, t2.tag_type_id, tt.tag_type_name, "
+            "COUNT(DISTINCT r1.work_id) AS cnt "
+            "FROM work_tag_relation r1 "
+            "JOIN work_tag_relation r2 ON r2.work_id=r1.work_id AND r2.tag_id<>r1.tag_id "
+            "JOIN tag t2 ON t2.tag_id=r2.tag_id AND t2.redirect_tag_id IS NULL "
+            "LEFT JOIN tag_type tt ON tt.tag_type_id=t2.tag_type_id "
+            "WHERE r1.tag_id=? "
+            "GROUP BY t2.tag_id, t2.tag_name, t2.tag_type_id, tt.tag_type_name "
+            "ORDER BY cnt DESC, t2.tag_id ASC LIMIT ?"));
+        coQuery.addBindValue(row.id);
+        coQuery.addBindValue(maximumCooccurrenceTags);
+        if (!coQuery.exec()) {
+            sqlFailed(coQuery, issue, QStringLiteral("读取共现标签失败"));
+            return std::nullopt;
+        }
+        while (coQuery.next()) {
+            TagCooccurrence co;
+            co.id = coQuery.value(0).toLongLong();
+            co.name = coQuery.value(1).toString();
+            co.typeId = optionalId(coQuery.value(2));
+            co.typeName = optionalString(coQuery.value(3));
+            co.count = coQuery.value(4).toLongLong();
+            co.protectedTag = isProtectedTagId(co.id);
+            item.cooccurring.append(co);
+        }
+        if (sqlFailed(coQuery, issue, QStringLiteral("读取共现标签失败")))
+            return std::nullopt;
+
+        if (query.sampleLimit > 0) {
+            QSqlQuery sampleQuery(m_database);
+            sampleQuery.prepare(QStringLiteral(
+                "SELECT w.work_id, COALESCE(w.serial_number, ''), "
+                "COALESCE(NULLIF(TRIM(w.cn_title), ''), NULLIF(TRIM(w.jp_title), ''), "
+                "NULLIF(TRIM(w.zh_tw_title), ''), NULLIF(TRIM(w.ko_title), ''), ''), "
+                "COALESCE(w.release_date, '') "
+                "FROM work_tag_relation r JOIN work w ON w.work_id=r.work_id "
+                "WHERE r.tag_id=? ORDER BY w.work_id ASC LIMIT ?"));
+            sampleQuery.addBindValue(row.id);
+            sampleQuery.addBindValue(query.sampleLimit);
+            if (!sampleQuery.exec()) {
+                sqlFailed(sampleQuery, issue, QStringLiteral("读取标签作品样本失败"));
+                return std::nullopt;
+            }
+            while (sampleQuery.next()) {
+                item.samples.append({sampleQuery.value(0).toLongLong(),
+                                     sampleQuery.value(1).toString(),
+                                     sampleQuery.value(2).toString(),
+                                     sampleQuery.value(3).toString()});
+            }
+            if (sqlFailed(sampleQuery, issue, QStringLiteral("读取标签作品样本失败")))
+                return std::nullopt;
+        }
+        result.append(item);
+    }
+
+    if (!transaction.commit(issue == nullptr ? nullptr : &issue->message)) {
+        setIssue(issue, TagQueryError::SqlFailure, QStringLiteral("提交只读标签上下文失败"));
+        return std::nullopt;
+    }
+    return result;
+}
+
+} // namespace darkeye

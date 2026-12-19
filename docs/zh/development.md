@@ -820,6 +820,20 @@ python3 tools/publish_people_seed.py --publish
 3. 导入在确认人物库仍为空后执行数据库事务，写入人物与姓名记录，并将头像复制到当前数据目录配置的头像路径。默认公库为 `public/public.db`，默认头像目录为 `public/actressimages/` 和 `public/actorimages/`。导入失败会回滚数据库，并清理本次新写入的头像。通过人物页导入成功时，变更通知会刷新已打开的人物列表。
 4. 验收时分别打开男优页和女优页，核对所选人物、姓名及头像，重启后确认资料仍可读取。已有任一类人物时，检查下载入口已隐藏。如果客户端报错，先检查公开清单是否仍为旧缓存、`archive` 是否能直接下载，以及清单的结构版本、大小和 SHA-256 是否匹配。
 
+## MCP 本地桥与只读 Tag 查询 { #mcp-development }
+
+P0 的 MCP 只读 Tag 工作流由三部分组成：`darkeye-mcp` stdio 控制台程序（`apps/mcp`）、轻量 Qt Core/Network IPC 库 `darkeye::mcp`（`libs/bridge`）以及 GUI 进程中的 `McpTagController` 与只读 `TagQueryRepository`。helper 不链接数据库、不启动 GUI，默认 MCP 服务关闭，必须在 GUI 设置页 **MCP 本地服务** 中显式启用。
+
+- 构建 helper：`cmake --build --preset <原生测试预设> --target darkeye-mcp`。开发构建会把 helper 复制到主程序旁；安装/打包时 Windows 位于 `Darkeye.exe` 同级，macOS 位于 `Darkeye.app/Contents/MacOS/darkeye-mcp`。
+- 测试：新增 `darkeye_mcp_stdio_tests`、`darkeye_mcp_ipc_tests`、`darkeye_mcp_tag_query_tests`，并保留 `darkeye_local_api_tests` 回归。macOS arm64 可执行：
+
+  ```bash
+  ctest --test-dir build/macos-arm64-debug-tests --output-on-failure -R 'mcp|local_api|public_repository'
+  ```
+
+- 所有测试使用隔离临时数据库；不要用真实收藏做外部模型测试。
+- 客户端配置、stdin/stdout 帧限制、认证令牌、权限、错误码、隐私说明、含空格路径和便携/多库端点选择见 [DarkEye MCP（P0）](../mcp-tag.md)。
+
 ## 自动更新发布 { #auto-update-release }
 
 - 更新包统一直接上传到 `https://darkeye.win/releases/`，不创建版本号子目录；文件名保留版本号，例如 `https://darkeye.win/releases/Darkeye-1.2.5-macos-arm64-update.tar.zst`。

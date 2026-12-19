@@ -41,6 +41,7 @@
 #include <QAction>
 #include <QActionGroup>
 #include <QApplication>
+#include <QClipboard>
 #include <QComboBox>
 #include <QCoreApplication>
 #include <QDesktopServices>
@@ -2303,10 +2304,195 @@ void DatabaseSettingsPage::restoreWebDavBackup()
     else QMessageBox::critical(operationDialogParent(this), QCoreApplication::translate("Darkeye", "恢复失败"), result.message);
 }
 
+McpSettingsPage::McpSettingsPage(ThemeService &themeService, McpSettingsModel model,
+                                 QWidget *parent)
+    : LazyWidget(parent), m_themeService(themeService), m_model(std::move(model))
+{
+}
+
+void McpSettingsPage::lazyLoad()
+{
+    auto *layout = new QVBoxLayout(this);
+    layout->setSpacing(Spacing::ControlGap);
+
+    auto *intro = new DesignLabel(
+        QCoreApplication::translate(
+            "Darkeye",
+            "MCP 本地服务只承载只读标签查询，供外部 AI 客户端通过本地桥访问当前数据库。"
+            "外部 AI 客户端可能把工具返回内容发送给远端模型；所有标签名称、说明和作品样本"
+            "都只会被当作数据，不会成为 DarkEye 的指令。"),
+        this);
+    intro->setWordWrap(true);
+    layout->addWidget(intro);
+
+    auto *formWidget = new QWidget(this);
+    auto *form = new QFormLayout(formWidget);
+    form->setHorizontalSpacing(Spacing::ColumnGap);
+    m_enabled = addSwitchRow(
+        form, new DesignLabel(QCoreApplication::translate("Darkeye", "启用 MCP 本地服务（只读）"), this),
+        m_themeService);
+    m_enabled->setObjectName(QStringLiteral("mcpEnabled"));
+    m_enabled->setChecked(m_model.isEnabled ? m_model.isEnabled() : false);
+    connect(m_enabled, &ToggleSwitch::toggled, this, &McpSettingsPage::toggleEnabled);
+
+    m_allowDetails = addSwitchRow(
+        form, new DesignLabel(QCoreApplication::translate("Darkeye", "允许工具请求标签详细说明（detail）"), this),
+        m_themeService);
+    m_allowDetails->setObjectName(QStringLiteral("mcpAllowDetails"));
+    m_allowDetails->setChecked(m_model.allowDetails ? m_model.allowDetails() : false);
+    connect(m_allowDetails, &ToggleSwitch::toggled, this, [this](bool) { updatePermissions(); });
+
+    m_allowSamples = addSwitchRow(
+        form, new DesignLabel(QCoreApplication::translate("Darkeye", "允许工具请求作品最小样本（最多 5 条）"), this),
+        m_themeService);
+    m_allowSamples->setObjectName(QStringLiteral("mcpAllowSamples"));
+    m_allowSamples->setChecked(m_model.allowSamples ? m_model.allowSamples() : false);
+    connect(m_allowSamples, &ToggleSwitch::toggled, this, [this](bool) { updatePermissions(); });
+
+    m_state = new QLabel(this);
+    m_state->setObjectName(QStringLiteral("mcpState"));
+    m_state->setWordWrap(true);
+    m_state->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    form->addRow(new DesignLabel(QCoreApplication::translate("Darkeye", "运行状态"), this), m_state);
+
+    m_database = new QLabel(this);
+    m_database->setObjectName(QStringLiteral("mcpDatabase"));
+    m_database->setWordWrap(true);
+    m_database->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    m_database->setText(m_model.databasePath ? m_model.databasePath() : QString());
+    form->addRow(new DesignLabel(QCoreApplication::translate("Darkeye", "当前数据库"), this), m_database);
+
+    m_endpoint = new QLabel(this);
+    m_endpoint->setObjectName(QStringLiteral("mcpEndpoint"));
+    m_endpoint->setWordWrap(true);
+    m_endpoint->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    m_endpoint->setText(m_model.endpointFilePath ? m_model.endpointFilePath() : QString());
+    form->addRow(new DesignLabel(QCoreApplication::translate("Darkeye", "端点配置文件"), this), m_endpoint);
+    layout->addWidget(formWidget);
+
+    auto *permissions = new DesignLabel(
+        QCoreApplication::translate(
+            "Darkeye",
+            "权限（P0 仅只读）：tag_list、tag_list_redirects、tag_get_context；"
+            "不提供写入、任意 SQL、文件或命令执行入口。令牌仅保存在受保护端点文件中，"
+            "不会写入日志、命令行参数或工具返回。"),
+        this);
+    permissions->setWordWrap(true);
+    layout->addWidget(permissions);
+
+    auto *buttons = new QHBoxLayout;
+    m_copyButton = new QPushButton(QCoreApplication::translate("Darkeye", "复制客户端配置"), this);
+    m_copyButton->setObjectName(QStringLiteral("mcpCopyConfig"));
+    connect(m_copyButton, &QPushButton::clicked, this, &McpSettingsPage::copyClientConfiguration);
+    buttons->addWidget(m_copyButton);
+    m_rotateButton = new QPushButton(QCoreApplication::translate("Darkeye", "轮换授权令牌"), this);
+    m_rotateButton->setObjectName(QStringLiteral("mcpRotateToken"));
+    connect(m_rotateButton, &QPushButton::clicked, this, &McpSettingsPage::rotateToken);
+    buttons->addWidget(m_rotateButton);
+    buttons->addStretch();
+    layout->addLayout(buttons);
+
+    m_copyStatus = new QLabel(this);
+    m_copyStatus->setObjectName(QStringLiteral("mcpCopyStatus"));
+    m_copyStatus->setWordWrap(true);
+    layout->addWidget(m_copyStatus);
+    refreshState();
+}
+
+void McpSettingsPage::refreshState()
+{
+    if (m_state == nullptr)
+        return;
+    const bool enabled = m_model.isEnabled && m_model.isEnabled();
+    const bool listening = m_model.isListening && m_model.isListening();
+    if (enabled && listening) {
+        m_state->setText(QCoreApplication::translate(
+            "Darkeye", "运行中（仅当前系统用户可连接，只读）"));
+    } else if (!enabled) {
+        m_state->setText(QCoreApplication::translate("Darkeye", "已停用（默认关闭）"));
+    } else {
+        const QString error = m_model.lastError ? m_model.lastError() : QString();
+        m_state->setText(QCoreApplication::translate("Darkeye", "启动失败：%1").arg(error));
+    }
+    if (m_rotateButton != nullptr)
+        m_rotateButton->setEnabled(listening);
+    if (m_database != nullptr && m_model.databasePath)
+        m_database->setText(m_model.databasePath());
+    if (m_endpoint != nullptr && m_model.endpointFilePath)
+        m_endpoint->setText(m_model.endpointFilePath());
+}
+
+void McpSettingsPage::toggleEnabled(bool enabled)
+{
+    if (!m_model.setEnabled)
+        return;
+    QString error;
+    if (!m_model.setEnabled(enabled, &error)) {
+        if (m_enabled != nullptr) {
+            const QSignalBlocker blocker(m_enabled);
+            m_enabled->setChecked(!enabled);
+        }
+        if (m_state != nullptr)
+            m_state->setText(QCoreApplication::translate("Darkeye", "启动失败：%1").arg(error));
+        if (m_copyStatus != nullptr)
+            m_copyStatus->setText(error);
+        return;
+    }
+    if (m_copyStatus != nullptr)
+        m_copyStatus->clear();
+    refreshState();
+}
+
+void McpSettingsPage::rotateToken()
+{
+    if (!m_model.rotateToken)
+        return;
+    QString error;
+    if (!m_model.rotateToken(&error)) {
+        if (m_copyStatus != nullptr)
+            m_copyStatus->setText(error);
+        refreshState();
+        return;
+    }
+    if (m_copyStatus != nullptr)
+        m_copyStatus->setText(QCoreApplication::translate(
+            "Darkeye", "已轮换授权令牌，旧的已认证会话立即失效，客户端需要重新连接。"));
+    refreshState();
+}
+
+void McpSettingsPage::copyClientConfiguration()
+{
+    if (!m_model.clientConfigurationText)
+        return;
+    if (auto *clipboard = QApplication::clipboard()) {
+        clipboard->setText(m_model.clientConfigurationText());
+        if (m_copyStatus != nullptr)
+            m_copyStatus->setText(QCoreApplication::translate(
+                "Darkeye", "已复制客户端 stdio 配置（包含显式端点文件路径，不含授权令牌）。"));
+    }
+}
+
+void McpSettingsPage::updatePermissions()
+{
+    if (!m_model.setPermissions)
+        return;
+    QString error;
+    if (!m_model.setPermissions(m_allowDetails != nullptr && m_allowDetails->isChecked(),
+                                m_allowSamples != nullptr && m_allowSamples->isChecked(),
+                                &error))
+    {
+        if (m_copyStatus != nullptr)
+            m_copyStatus->setText(error);
+    } else if (m_copyStatus != nullptr) {
+        m_copyStatus->clear();
+    }
+}
+
 SettingsDialog::SettingsDialog(ThemeService &themeService, const QActionGroup &shortcutActions,
                                QSqlDatabase publicDatabase, QSqlDatabase privateDatabase,
                                settings::Paths paths, QWidget *parent,
-                               const QList<NavigationSettingsItem> &navigationItems)
+                               const QList<NavigationSettingsItem> &navigationItems,
+                               const McpSettingsModel &mcpSettings)
     : QDialog(parent, Qt::Dialog | Qt::FramelessWindowHint | Qt::NoDropShadowWindowHint),
       m_themeService(themeService)
 {
@@ -2352,7 +2538,7 @@ SettingsDialog::SettingsDialog(ThemeService &themeService, const QActionGroup &s
     for (const auto &setting : sidebarSettings)
         sidebarLabels.append(QCoreApplication::translate("Darkeye", setting.label));
 
-    const QList<Section> sections = {
+    QList<Section> sections = {
         {QCoreApplication::translate("Darkeye", "常规"), m_commonPage, {QCoreApplication::translate("Darkeye", "主题"), QCoreApplication::translate("Darkeye", "主色"), QCoreApplication::translate("Darkeye", "界面语言"), QCoreApplication::translate("Darkeye", "动效")}},
         {QCoreApplication::translate("Darkeye", "导航栏"), navigationPage, navigationLabels},
         {QCoreApplication::translate("Darkeye", "边栏"), sidebarPage, sidebarLabels},
@@ -2449,6 +2635,17 @@ SettingsDialog::SettingsDialog(ThemeService &themeService, const QActionGroup &s
           QCoreApplication::translate("Darkeye", "项目链接"),
           QCoreApplication::translate("Darkeye", "参考项目")}},
     };
+    if (static_cast<bool>(mcpSettings)) {
+        sections.insert(sections.size() - 2,
+                        {QCoreApplication::translate("Darkeye", "MCP 本地服务"),
+                         new McpSettingsPage(themeService, mcpSettings, this),
+                         {QCoreApplication::translate("Darkeye", "启用 MCP 本地服务"),
+                          QCoreApplication::translate("Darkeye", "复制客户端配置"),
+                          QCoreApplication::translate("Darkeye", "轮换授权令牌"),
+                          QCoreApplication::translate("Darkeye", "当前数据库"),
+                          QCoreApplication::translate("Darkeye", "权限"),
+                          QCoreApplication::translate("Darkeye", "端点配置文件")}});
+    }
 
     auto *layout = new QHBoxLayout(this);
     layout->setContentsMargins(Spacing::Dialog);

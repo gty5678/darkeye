@@ -265,6 +265,57 @@ private:
     QPushButton *m_stopLlamaButton = nullptr;
 };
 
+struct McpSettingsModel final
+{
+    std::function<bool()> isEnabled;
+    std::function<bool(bool, QString *)> setEnabled;
+    std::function<bool()> isListening;
+    std::function<bool(QString *)> rotateToken;
+    std::function<bool(bool, bool, QString *)> setPermissions;
+    std::function<bool()> allowDetails;
+    std::function<bool()> allowSamples;
+    std::function<QString()> endpointFilePath;
+    std::function<QString()> databasePath;
+    std::function<QString()> lastError;
+    std::function<QString()> clientConfigurationText;
+
+    [[nodiscard]] explicit operator bool() const noexcept
+    {
+        return static_cast<bool>(isEnabled);
+    }
+};
+
+class McpSettingsPage final : public LazyWidget
+{
+    Q_OBJECT
+
+public:
+    explicit McpSettingsPage(ThemeService &themeService, McpSettingsModel model,
+                             QWidget *parent = nullptr);
+
+    [[nodiscard]] const McpSettingsModel &model() const noexcept { return m_model; }
+
+private:
+    void lazyLoad() override;
+    void refreshState();
+    void toggleEnabled(bool enabled);
+    void rotateToken();
+    void copyClientConfiguration();
+    void updatePermissions();
+
+    ThemeService &m_themeService;
+    McpSettingsModel m_model;
+    ToggleSwitch *m_enabled = nullptr;
+    ToggleSwitch *m_allowDetails = nullptr;
+    ToggleSwitch *m_allowSamples = nullptr;
+    QLabel *m_state = nullptr;
+    QLabel *m_database = nullptr;
+    QLabel *m_endpoint = nullptr;
+    QLabel *m_copyStatus = nullptr;
+    QPushButton *m_rotateButton = nullptr;
+    QPushButton *m_copyButton = nullptr;
+};
+
 struct DatabaseMaintenanceResult;
 
 class DatabaseSettingsPage final : public LazyWidget
@@ -317,7 +368,8 @@ public:
                           QSqlDatabase publicDatabase = {}, QSqlDatabase privateDatabase = {},
                           settings::Paths paths = {},
                           QWidget *parent = nullptr,
-                          const QList<NavigationSettingsItem> &navigationItems = {});
+                          const QList<NavigationSettingsItem> &navigationItems = {},
+                          const McpSettingsModel &mcpSettings = {});
 
     static constexpr QLatin1StringView workspaceCommandPrefix{"settings_command_"};
     static QMap<QString, QString> workspaceCommands();

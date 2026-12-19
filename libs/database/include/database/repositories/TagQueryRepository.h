@@ -1,0 +1,154 @@
+#pragma once
+
+#include <QList>
+#include <QSqlDatabase>
+#include <QString>
+#include <optional>
+
+namespace darkeye
+{
+
+// Tags 1, 2 and 3 are referenced by fixed IDs in PersonRepository and
+// WorkRepository (for example people/cover workflows). MCP list results expose
+// this marker so later write phases never treat them as ordinary tags.
+[[nodiscard]] bool isProtectedTagId(qint64 tagId) noexcept;
+
+enum class TagQueryError
+{
+    None,
+    InvalidArgument,
+    UnknownTagId,
+    InvalidCursor,
+    StaleSnapshot,
+    RedirectAnomaly,
+    SqlFailure,
+};
+
+struct TagQueryIssue final
+{
+    TagQueryError code = TagQueryError::None;
+    QString message;
+};
+
+struct TagAliasInfo final
+{
+    qint64 id = 0;
+    QString name;
+    std::optional<QString> language;
+};
+
+struct TagListItem final
+{
+    qint64 id = 0;
+    QString name;
+    std::optional<QString> language;
+    std::optional<qint64> typeId;
+    std::optional<QString> typeName;
+    std::optional<QString> detail;
+    bool protectedTag = false;
+    qint64 usageCount = 0;
+    qint64 activeCount = 0;
+    QList<TagAliasInfo> aliases;
+};
+
+struct TagListQuery final
+{
+    QString cursor;
+    int limit = 100;
+    // hasTypeFilter == false: all root tags. hasTypeFilter == true and
+    // typeId == nullopt: untyped root tags. Otherwise only that type ID.
+    bool hasTypeFilter = false;
+    std::optional<qint64> typeId;
+    bool includeDetails = false;
+    QString snapshotScope;
+};
+
+struct TagListPage final
+{
+    QList<TagListItem> items;
+    qint64 total = 0;
+    std::optional<QString> nextCursor;
+    QString snapshotToken;
+};
+
+struct TagRedirectItem final
+{
+    qint64 id = 0;
+    QString name;
+    std::optional<QString> language;
+    qint64 targetId = 0;
+    // nullopt for a direct, valid redirect. Otherwise one of:
+    // orphan, self_cycle, chain, cycle.
+    std::optional<QString> anomaly;
+};
+
+struct TagRedirectPage final
+{
+    QList<TagRedirectItem> items;
+    qint64 total = 0;
+    std::optional<QString> nextCursor;
+    QString snapshotToken;
+};
+
+struct TagSample final
+{
+    qint64 workId = 0;
+    QString serialNumber;
+    QString title;
+    QString releaseDate;
+};
+
+struct TagCooccurrence final
+{
+    qint64 id = 0;
+    QString name;
+    std::optional<qint64> typeId;
+    std::optional<QString> typeName;
+    qint64 count = 0;
+    bool protectedTag = false;
+};
+
+struct TagContextItem final
+{
+    qint64 id = 0;
+    QString name;
+    std::optional<QString> language;
+    std::optional<qint64> typeId;
+    std::optional<QString> typeName;
+    std::optional<QString> detail;
+    bool protectedTag = false;
+    qint64 usageCount = 0;
+    qint64 activeCount = 0;
+    QList<TagAliasInfo> aliases;
+    QList<TagCooccurrence> cooccurring;
+    QList<TagSample> samples;
+};
+
+struct TagContextQuery final
+{
+    QList<qint64> tagIds;
+    bool includeDetails = false;
+    int sampleLimit = 0;
+    QString snapshotScope;
+};
+
+// Read-only tag queries used by the MCP tag workflow. Cursor pagination uses
+// tag_id keyset ordering and a snapshot token bound to snapshotScope and the
+// current tag/relation data revision. A page is wrapped in a short read
+// transaction; no transaction survives across requests.
+class TagQueryRepository final
+{
+public:
+    explicit TagQueryRepository(QSqlDatabase database);
+
+    [[nodiscard]] TagListPage listTags(const TagListQuery &query, TagQueryIssue *issue = nullptr) const;
+    [[nodiscard]] TagRedirectPage listRedirects(const TagListQuery &query,
+                                                TagQueryIssue *issue = nullptr) const;
+    [[nodiscard]] std::optional<QList<TagContextItem>> getContext(const TagContextQuery &query,
+                                                                  TagQueryIssue *issue = nullptr) const;
+
+private:
+    QSqlDatabase m_database;
+};
+
+} // namespace darkeye

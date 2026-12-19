@@ -5,6 +5,8 @@ qt_add_library(darkeye_desktop_ui STATIC
     ExternalServiceStatus.h
     MainWindow.cpp
     MainWindow.h
+    McpTagController.cpp
+    McpTagController.h
     CaptureCoordinator.cpp
     CaptureCoordinator.h
     WorkspaceContext.cpp
@@ -36,6 +38,7 @@ target_link_libraries(darkeye_desktop_ui PUBLIC
     darkeye::ui
     PRIVATE
     darkeye::bridge
+    darkeye::mcp
     darkeye::dvd_scene
     darkeye::graph_view
     darkeye::resources

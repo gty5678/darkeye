@@ -164,3 +164,22 @@ function(darkeye_configure_packaging target)
     install(SCRIPT "${deploy_script}")
 
 endfunction()
+
+# Installs a console helper beside the main executable. On macOS the helper is
+# placed directly in Darkeye.app/Contents/MacOS (not a separate .app bundle);
+# on Windows it is a console executable in the same directory as Darkeye.exe.
+function(darkeye_configure_mcp_helper helper_target main_target)
+    if(APPLE)
+        set(helper_install_dir "${main_target}.app/Contents/MacOS")
+    else()
+        set(helper_install_dir "${CMAKE_INSTALL_BINDIR}")
+    endif()
+    add_custom_command(TARGET ${helper_target} POST_BUILD
+        COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:${main_target}>"
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+            "$<TARGET_FILE:${helper_target}>"
+            "$<TARGET_FILE_DIR:${main_target}>/$<TARGET_FILE_NAME:${helper_target}>"
+        COMMENT "Copying ${helper_target} beside ${main_target}"
+        VERBATIM)
+    install(TARGETS ${helper_target} RUNTIME DESTINATION "${helper_install_dir}")
+endfunction()

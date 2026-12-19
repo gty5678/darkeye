@@ -1,6 +1,7 @@
 #include "darkeye_ui/components/ColorWheel.h"
 #include "MainWindow.h"
 #include "CaptureCoordinator.h"
+#include "McpTagController.h"
 #include "WorkspaceController.h"
 #include "WorkspaceCommands.h"
 #include "darkeye_ui/theme/Spacing.h"
@@ -246,10 +247,11 @@ private:
 
 MainWindow::MainWindow(ThemeService &themeService,
                        QSqlDatabase publicDatabase, QSqlDatabase privateDatabase,
-                       settings::Paths paths, DesktopRuntime &runtime, QWidget *parent)
+                       settings::Paths paths, DesktopRuntime &runtime, QWidget *parent,
+                       McpTagController *mcpController)
     : QMainWindow(parent), m_themeService(themeService),
       m_paths(std::move(paths)), m_publicDatabase(std::move(publicDatabase)),
-      m_privateDatabase(std::move(privateDatabase)),
+      m_privateDatabase(std::move(privateDatabase)), m_mcpController(mcpController),
       m_runtime(runtime),
       m_capture(m_runtime.capture), m_changes(m_runtime.changes)
 {
@@ -1141,9 +1143,32 @@ void MainWindow::ensureSettingsDialog()
             navigationItems.append({button->property("navigationId").toString(),
                                     button->accessibleName(), button->iconName()});
         }
+        McpSettingsModel mcpModel;
+        if (m_mcpController != nullptr) {
+            auto *controller = m_mcpController;
+            mcpModel.isEnabled = [controller] { return controller->enabled(); };
+            mcpModel.setEnabled = [controller](bool enabled, QString *error) {
+                return controller->setEnabled(enabled, error);
+            };
+            mcpModel.isListening = [controller] { return controller->isListening(); };
+            mcpModel.rotateToken = [controller](QString *error) {
+                return controller->rotateToken(error);
+            };
+            mcpModel.setPermissions = [controller](bool details, bool samples, QString *error) {
+                return controller->setPermissions(details, samples, error);
+            };
+            mcpModel.allowDetails = [controller] { return controller->allowDetails(); };
+            mcpModel.allowSamples = [controller] { return controller->allowSamples(); };
+            mcpModel.endpointFilePath = [controller] { return controller->endpointFilePath(); };
+            mcpModel.databasePath = [controller] { return controller->databasePath(); };
+            mcpModel.lastError = [controller] { return controller->lastError(); };
+            mcpModel.clientConfigurationText = [controller] {
+                return controller->clientConfigurationText();
+            };
+        }
         auto *settings = new SettingsDialog(m_themeService, *m_shortcutActions,
                                             m_publicDatabase, m_privateDatabase, m_paths, this,
-                                            navigationItems);
+                                            navigationItems, mcpModel);
         m_settingsDialog = settings;
         connect(settings, &SettingsDialog::navigationBarSettingsChanged, this, [this] {
             updateNavigationBar(settings::app(m_paths.settingsFile()));

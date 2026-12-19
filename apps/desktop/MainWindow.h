@@ -40,6 +40,7 @@ class WorkspaceSearch;
 class BatchCoverUpscale;
 class SettingsDialog;
 class LocalApiServer;
+class McpTagController;
 enum class ReferenceKind;
 
 class MainWindow final : public QMainWindow
@@ -47,7 +48,8 @@ class MainWindow final : public QMainWindow
 public:
     explicit MainWindow(ThemeService &themeService,
                         QSqlDatabase publicDatabase, QSqlDatabase privateDatabase,
-                        settings::Paths paths, DesktopRuntime &runtime, QWidget *parent = nullptr);
+                        settings::Paths paths, DesktopRuntime &runtime, QWidget *parent = nullptr,
+                        McpTagController *mcpController = nullptr);
 
     ~MainWindow() override;
     void showInitial();
@@ -97,6 +99,7 @@ private:
     BatchCoverUpscale *m_batchCoverUpscale = nullptr;
     QSqlDatabase m_publicDatabase;
     QSqlDatabase m_privateDatabase;
+    McpTagController *m_mcpController = nullptr;
     DesktopRuntime &m_runtime;
     CaptureCoordinator &m_capture;
     DataChangeNotifier &m_changes;

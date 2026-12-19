@@ -262,8 +262,9 @@ def package_windows(args, on_build_time=None):
     remove_unused_runtime(destination, dry_run=args.dry_run)
     remove_ffmpeg_runtime(destination, args.dry_run)
     if not args.dry_run:
-        for relative in ("Darkeye.exe", "updater.exe", "mosaic.exe", "Qt6Core.dll", "Qt6Gui.dll",
-                         "Qt6Widgets.dll", "plugins/platforms/qwindows.dll",
+        for relative in ("Darkeye.exe", "updater.exe", "mosaic.exe", "darkeye-mcp.exe",
+                         "Qt6Core.dll", "Qt6Gui.dll", "Qt6Widgets.dll", "Qt6Network.dll",
+                         "plugins/platforms/qwindows.dll",
                          "plugins/sqldrivers/qsqlite.dll", "LICENSE", "config/update.ini",
                          "docs/zh/usage.md"):
             if not (destination / relative).is_file():
@@ -349,7 +350,8 @@ def validate_payload(destination, system):
     resources = destination / "Darkeye.app/Contents/Resources"
     executable = destination / "Darkeye.app/Contents/MacOS/Darkeye"
     plugins = destination / "Darkeye.app/Contents/PlugIns"
-    for required in (executable, executable.parent / "updater", executable.parent / "mosaic",
+    for required in (executable, executable.parent / "darkeye-mcp", executable.parent / "updater",
+                     executable.parent / "mosaic",
                      plugins / "platforms/libqcocoa.dylib",
                      plugins / "sqldrivers/libqsqlite.dylib",
                      resources / "config/update.ini", resources / "LICENSE",

@@ -26,6 +26,7 @@
 #include "ui/components/ClickableLabel.h"
 #include "settings/Settings.h"
 #include "ui/components/ActressWorkTimeline.h"
+#include "motion/Motion.h"
 #include "ui/components/AsyncImageLabel.h"
 #include "ui/components/WorkCard.h"
 #include "ui/components/WikiTextEdit.h"
@@ -127,6 +128,7 @@ private slots:
     void actressTimelineZoomKeepsPointerAnchor();
     void actressTimelineFollowsTheme();
     void actressTimelineCanNavigateWorkDates();
+    void timelineProgrammaticFitAnimatesAndYieldsToInput();
 
 private:
     QUrl m_externalUrl;
@@ -1393,8 +1395,7 @@ void PersonPageTest::actressTimelineCanNavigateWorkDates()
     early.releaseDate = QStringLiteral("1980-03-04");
     timeline.setWorks({early, recent, unknown});
     QTRY_VERIFY(timeline.pixelsPerDay() < initialScale);
-    QVERIFY(visible(early.id));
-    QVERIFY(visible(recent.id));
+    QTRY_VERIFY_WITH_TIMEOUT(visible(early.id) && visible(recent.id), 1500);
     const double scale = timeline.pixelsPerDay();
 
     auto *canvas = scroll->widget();
@@ -1418,6 +1419,94 @@ void PersonPageTest::actressTimelineCanNavigateWorkDates()
     QCOMPARE(timeline.markerCount(), 0);
     QVERIFY(timeline.works().isEmpty());
     QVERIFY(!scroll->isVisible());
+}
+
+void PersonPageTest::timelineProgrammaticFitAnimatesAndYieldsToInput()
+{
+    using namespace darkeye::motion;
+    Motion::setLevel(MotionLevel::Full);
+    const auto restore = qScopeGuard([] { Motion::setLevel(MotionLevel::Full); });
+    darkeye::ActressWorkTimeline timeline;
+    timeline.resize(760, 180);
+    darkeye::PersonWorkSummary first;
+    first.id = 1;
+    first.releaseDate = QStringLiteral("2010-01-01");
+    auto last = first;
+    last.id = 2;
+    last.releaseDate = QStringLiteral("2030-12-31");
+    timeline.setWorks({first, last});
+    timeline.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&timeline));
+    auto *scroll = timeline.findChild<QScrollArea *>();
+    QVERIFY(scroll);
+    auto *horizontal = scroll->horizontalScrollBar();
+    auto *canvas = scroll->widget();
+    QTRY_VERIFY(horizontal->value() > 0);
+    QTRY_VERIFY(!timeline.isProgrammaticScrollAnimating());
+    QCOMPARE(timeline.programmaticScrollDurationMs(), 200);
+
+    // A new programmatic fit moves the visible range over ~200ms.
+    auto earlier = first;
+    earlier.id = 3;
+    earlier.releaseDate = QStringLiteral("2005-01-01");
+    auto later = last;
+    later.id = 4;
+    later.releaseDate = QStringLiteral("2035-12-31");
+    timeline.setWorks({earlier, later});
+    QCoreApplication::processEvents();
+    QTRY_VERIFY_WITH_TIMEOUT(timeline.isProgrammaticScrollAnimating(), 1000);
+    QCOMPARE(timeline.programmaticScrollDurationMs(), 200);
+    const int beforeWheel = horizontal->value();
+    const int wheelDelta = beforeWheel >= horizontal->maximum() ? 45 : -45;
+    const QPoint cursor(canvas->width() / 2, 100);
+    QWheelEvent wheel(cursor, canvas->mapToGlobal(cursor), QPoint(wheelDelta, 0),
+                      QPoint(wheelDelta, 0), Qt::NoButton, Qt::NoModifier,
+                      Qt::ScrollUpdate, false);
+    QApplication::sendEvent(canvas, &wheel);
+    QVERIFY(!timeline.isProgrammaticScrollAnimating());
+    const int wheeled = horizontal->value();
+    QVERIFY(wheeled != beforeWheel);
+    QTest::qWait(100);
+    QVERIFY(!timeline.isProgrammaticScrollAnimating());
+    QVERIFY(horizontal->value() != beforeWheel);
+
+    // Dragging the canvas also interrupts an in-flight programmatic fit.
+    timeline.setWorks({first, last});
+    QCoreApplication::processEvents();
+    QTRY_VERIFY_WITH_TIMEOUT(timeline.isProgrammaticScrollAnimating(), 1000);
+    const int beforeDrag = horizontal->value();
+    const QPoint dragStart(140, 100);
+    QTest::mousePress(canvas, Qt::MiddleButton, Qt::NoModifier, dragStart);
+    QTest::mouseMove(canvas, dragStart - QPoint(50, 0), 10);
+    QTest::mouseRelease(canvas, Qt::MiddleButton, Qt::NoModifier, dragStart - QPoint(50, 0));
+    QVERIFY(!timeline.isProgrammaticScrollAnimating());
+    QVERIFY(horizontal->value() > beforeDrag);
+
+    // Empty results cancel motion and hide the scroll area.
+    timeline.setWorks({});
+    QVERIFY(!timeline.isProgrammaticScrollAnimating());
+    QCOMPARE(timeline.markerCount(), 0);
+    QVERIFY(!scroll->isVisible());
+
+    // Motion off commits the final range immediately with zero duration.
+    Motion::setLevel(MotionLevel::Off);
+    timeline.setWorks({first, last});
+    QCoreApplication::processEvents();
+    QVERIFY(!timeline.isProgrammaticScrollAnimating());
+    QCOMPARE(timeline.programmaticScrollDurationMs(), 0);
+    QVERIFY(horizontal->value() > 0);
+
+    // Hiding a page during a programmatic fit settles to the latest range.
+    Motion::setLevel(MotionLevel::Full);
+    timeline.setWorks({earlier, later});
+    QCoreApplication::processEvents();
+    QTRY_VERIFY_WITH_TIMEOUT(timeline.isProgrammaticScrollAnimating(), 1000);
+    timeline.hide();
+    QTRY_VERIFY_WITH_TIMEOUT(!timeline.isProgrammaticScrollAnimating(), 1000);
+    timeline.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&timeline));
+    QTRY_VERIFY(!timeline.isProgrammaticScrollAnimating());
+    QVERIFY(horizontal->value() > 0);
 }
 
 void PersonPageTest::actressTimelineZoomKeepsPointerAnchor()

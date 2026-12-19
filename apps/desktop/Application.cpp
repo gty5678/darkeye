@@ -12,6 +12,7 @@
 #include "MainWindow.h"
 #include "PeopleSeedDownload.h"
 #include "graph_view/ForceViewRhiWidget.h"
+#include "motion/Motion.h"
 #include "render3d/RhiSceneWidget.h"
 #include "dvd_scene/DvdSceneWidget.h"
 #include "dvd_scene/DvdModelAsset.h"
@@ -158,6 +159,7 @@ Application::Application(int &argc, char **argv)
     m_testStartupDelayMs = std::min(m_testStartupDelayMs, 10000);
 
     const auto appSettings = settings::app(m_paths.settingsFile());
+    motion::Motion::setLevel(motion::Motion::fromSettings(appSettings.motionLevel));
     const QString &locale = appSettings.interfaceLanguage;
     m_application.setProperty(settings::activeInterfaceLocaleProperty, locale);
     if (m_translator.load(QStringLiteral(":/i18n/darkeye_") + locale + QStringLiteral(".qm"))) {
@@ -572,6 +574,7 @@ void Application::prepareGraphicsPrewarm()
     // bounded timeout path can be exercised deterministically.
     const bool stalled = qEnvironmentVariableIsSet("DARKEYE_STARTUP_TEST_STALL_PREWARM");
     auto *dvdPrewarm = new dvd_scene::DvdSceneWidget(prewarm);
+    dvdPrewarm->setMotionLevel(motion::Motion::level());
     dvdPrewarm->setFixedHeight(48);
     render3d::GltfLoader loader;
     const auto model = dvd_scene::loadDvdModel(loader);
@@ -590,6 +593,7 @@ void Application::prepareGraphicsPrewarm()
     layout->addWidget(dvdPrewarm);
 
     auto *graphPrewarm = new ForceViewRhiWidget(prewarm);
+    graphPrewarm->setMotionLevel(motion::Motion::level());
     layout->addWidget(graphPrewarm);
     graphPrewarm->setGraph(
         1, {}, {0.0f, 0.0f}, {QStringLiteral("prewarm")},

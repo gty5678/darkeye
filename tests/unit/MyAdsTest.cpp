@@ -3,6 +3,7 @@
 #include "ui/layouts/myads/PaneWidget.h"
 #include "ui/layouts/myads/ThemeAdapter.h"
 #include "ui/layouts/myads/WorkspaceWidget.h"
+#include "motion/Motion.h"
 
 #include <QAbstractAnimation>
 #include <QFile>
@@ -33,10 +34,36 @@
 #include <QToolButton>
 #include <QVBoxLayout>
 #include <QWheelEvent>
+#include <QRhiWidget>
 #include <QtTest>
 #include <stdexcept>
 
 using namespace darkeye::myads;
+
+namespace {
+
+class DerivedRhiWidget final : public QRhiWidget
+{
+public:
+    using QRhiWidget::QRhiWidget;
+};
+
+class NestedRhiPage final : public QWidget
+{
+public:
+    explicit NestedRhiPage(QWidget *parent = nullptr) : QWidget(parent)
+    {
+        auto *outer = new QVBoxLayout(this);
+        outer->setContentsMargins(0, 0, 0, 0);
+        auto *level = new QWidget(this);
+        auto *middle = new QVBoxLayout(level);
+        middle->setContentsMargins(0, 0, 0, 0);
+        middle->addWidget(new DerivedRhiWidget(level));
+        outer->addWidget(level);
+    }
+};
+
+} // namespace
 
 class SolidPage final : public QWidget
 {
@@ -150,9 +177,12 @@ private slots:
     void closingLastTabCollapsesPaneIntoNeighbour();
     void mergingTabCollapsesSourceAndCrossfadesTarget();
     void heavyPageUsesPlaceholderTransition();
+    void heavyQrhiPagesUsePlaceholderWithoutGrabbing();
     void rootSplitRedistributesWorkspace();
     void consecutiveSplitsRestartTransitionFromCommittedLayout();
     void batchedSplitsAnimateSingleTransition();
+    void motionOffSkipsLayoutSnapshotsAndClearsOverlay();
+    void splitSnapshotsScopeAffectedPanesAndBudget();
 };
 
 void MyAdsTest::splitAndSerialize()
@@ -2885,6 +2915,129 @@ void MyAdsTest::heavyPageUsesPlaceholderTransition()
     QVERIFY(overlay->isHidden());
 }
 
+void MyAdsTest::heavyQrhiPagesUsePlaceholderWithoutGrabbing()
+{
+    const auto grabs = [](const PaneWidget *pane) {
+        return pane->property("layoutSnapshotGrabCount").toInt();
+    };
+    const auto verifySplit = [&grabs](QWidget *content, const QString &expectedMode,
+                                      bool expectGrab) {
+        WorkspaceWidget workspace;
+        PaneWidget *left = workspace.rootPane();
+        QVERIFY(workspace.fillPane(left, {.contentId = QStringLiteral("page"), .widget = content}));
+        PaneWidget *right = workspace.split(left, Placement::Right);
+        QVERIFY(workspace.fillPane(right, {.contentId = QStringLiteral("light"),
+                                           .widget = new QLabel(QStringLiteral("light"))}));
+        workspace.resize(900, 600);
+        workspace.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&workspace));
+        QCoreApplication::processEvents();
+        QWidget *overlay = layoutTransitionOverlay(workspace);
+        QVERIFY(overlay);
+        QVERIFY(!overlay->property("layoutTransitionActive").toBool());
+
+        left->setProperty("layoutSnapshotGrabCount", 0);
+        const QString leftId = left->paneId();
+        PaneWidget *bottom = workspace.split(left, Placement::Bottom);
+        QVERIFY(bottom);
+        QVERIFY(overlay->property("layoutTransitionActive").toBool());
+        const QVariantMap modes = layoutTransitionMap(overlay, "layoutTransitionModes");
+        QCOMPARE(modes.value(leftId).toString(), expectedMode);
+        if (expectGrab) QVERIFY(grabs(left) > 0);
+        else QCOMPARE(grabs(left), 0);
+        QTRY_VERIFY_WITH_TIMEOUT(!overlay->property("layoutTransitionActive").toBool(), 1000);
+    };
+
+    // Real QRhiWidget root: before-capture, changed-pane and entering-pane branches.
+    {
+        // Before-capture branch: the old heavy pane becomes a placeholder.
+        auto *root = new QRhiWidget;
+        root->setApi(QRhiWidget::Api::Null);
+        WorkspaceWidget workspace;
+        PaneWidget *left = workspace.rootPane();
+        QVERIFY(workspace.fillPane(left, {.contentId = QStringLiteral("rhi"), .widget = root}));
+        PaneWidget *right = workspace.split(left, Placement::Right);
+        QVERIFY(workspace.fillPane(right, {.contentId = QStringLiteral("light"),
+                                           .widget = new QLabel(QStringLiteral("light"))}));
+        workspace.resize(900, 600);
+        workspace.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&workspace));
+        QCoreApplication::processEvents();
+        QWidget *overlay = layoutTransitionOverlay(workspace);
+        QVERIFY(overlay);
+        const QString leftId = left->paneId();
+        left->setProperty("layoutSnapshotGrabCount", 0);
+        PaneWidget *bottom = workspace.split(left, Placement::Bottom);
+        QVERIFY(bottom);
+        QVERIFY(overlay->property("layoutTransitionActive").toBool());
+        const QVariantMap modes = layoutTransitionMap(overlay, "layoutTransitionModes");
+        QCOMPARE(modes.value(leftId).toString(), QStringLiteral("placeholder"));
+        QCOMPARE(grabs(left), 0);
+        QTRY_VERIFY_WITH_TIMEOUT(!overlay->property("layoutTransitionActive").toBool(), 1000);
+    }
+    {
+        // Changed-pane branch: merging the heavy page into a light pane must not
+        // grab the heavy content for the new snapshot. The one allowed grab is
+        // the pre-change snapshot of the light pane.
+        auto *root = new QRhiWidget;
+        root->setApi(QRhiWidget::Api::Null);
+        WorkspaceWidget workspace;
+        PaneWidget *left = workspace.rootPane();
+        QVERIFY(workspace.fillPane(left, {.contentId = QStringLiteral("rhi"), .widget = root}));
+        PaneWidget *right = workspace.split(left, Placement::Right);
+        QVERIFY(workspace.fillPane(right, {.contentId = QStringLiteral("light"),
+                                           .widget = new QLabel(QStringLiteral("light"))}));
+        workspace.resize(900, 600);
+        workspace.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&workspace));
+        QCoreApplication::processEvents();
+        QWidget *overlay = layoutTransitionOverlay(workspace);
+        QVERIFY(overlay);
+        const QString leftId = left->paneId();
+        const QString rightId = right->paneId();
+        right->setProperty("layoutSnapshotGrabCount", 0);
+        QVERIFY(workspace.moveContent(leftId, QStringLiteral("rhi"), rightId, DropZone::Center));
+        QVERIFY(overlay->property("layoutTransitionActive").toBool());
+        const QVariantMap modes = layoutTransitionMap(overlay, "layoutTransitionModes");
+        QCOMPARE(modes.value(rightId).toString(), QStringLiteral("placeholder"));
+        QCOMPARE(grabs(right), 1);
+        QTRY_VERIFY_WITH_TIMEOUT(!overlay->property("layoutTransitionActive").toBool(), 1000);
+    }
+    {
+        // Entering-pane branch: splitting the heavy page into a new root pane
+        // also avoids grabbing the heavy content.
+        auto *root = new QRhiWidget;
+        root->setApi(QRhiWidget::Api::Null);
+        WorkspaceWidget workspace;
+        PaneWidget *left = workspace.rootPane();
+        QVERIFY(workspace.fillPane(left, {.contentId = QStringLiteral("rhi"), .widget = root}));
+        workspace.resize(900, 600);
+        workspace.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&workspace));
+        QCoreApplication::processEvents();
+        QWidget *overlay = layoutTransitionOverlay(workspace);
+        QVERIFY(overlay);
+        const QString leftId = left->paneId();
+        left->setProperty("layoutSnapshotGrabCount", 0);
+        QVERIFY(workspace.moveContent(leftId, QStringLiteral("rhi"), leftId, DropZone::RootBottom));
+        PaneWidget *heavyPane = workspace.findPaneByContentId(QStringLiteral("rhi"));
+        QVERIFY(heavyPane);
+        QVERIFY(heavyPane != left);
+        QVERIFY(overlay->property("layoutTransitionActive").toBool());
+        const QVariantMap modes = layoutTransitionMap(overlay, "layoutTransitionModes");
+        QCOMPARE(modes.value(heavyPane->paneId()).toString(), QStringLiteral("placeholder"));
+        QCOMPARE(grabs(left), 0);
+        QCOMPARE(grabs(heavyPane), 0);
+    }
+
+    verifySplit(new NestedRhiPage, QStringLiteral("placeholder"), false);
+    verifySplit(new QLabel(QStringLiteral("plain")), QStringLiteral("snapshot"), true);
+
+    auto *marked = new QLabel(QStringLiteral("marked"));
+    marked->setProperty("myadsHeavyLayout", true);
+    verifySplit(marked, QStringLiteral("placeholder"), false);
+}
+
 void MyAdsTest::rootSplitRedistributesWorkspace()
 {
     WorkspaceWidget workspace;
@@ -3039,6 +3192,175 @@ void MyAdsTest::batchedSplitsAnimateSingleTransition()
              QRectF(QRect(right->mapTo(&workspace, QPoint(0, 0)), right->size())));
     QCOMPARE(finalRects.value(bottom->paneId()).toRectF(),
              QRectF(QRect(bottom->mapTo(&workspace, QPoint(0, 0)), bottom->size())));
+}
+
+void MyAdsTest::motionOffSkipsLayoutSnapshotsAndClearsOverlay()
+{
+    using namespace darkeye::motion;
+    Motion::setLevel(MotionLevel::Full);
+    const auto restore = qScopeGuard([] { Motion::setLevel(MotionLevel::Full); });
+    WorkspaceWidget workspace;
+    workspace.resize(900, 600);
+    workspace.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&workspace));
+    PaneWidget *root = workspace.rootPane();
+    QVERIFY(workspace.fillPane(root, {.contentId = QStringLiteral("page"),
+                                      .widget = new QLabel(QStringLiteral("page"))}));
+    QCoreApplication::processEvents();
+    QWidget *overlay = layoutTransitionOverlay(workspace);
+    QVERIFY(overlay);
+
+    PaneWidget *right = workspace.split(root, Placement::Right);
+    QVERIFY(right);
+    QVERIFY(overlay->property("layoutTransitionActive").toBool());
+    // Switching preference stops the old driver and clears the temporary overlay.
+    Motion::setLevel(MotionLevel::Off);
+    QVERIFY(!overlay->property("layoutTransitionActive").toBool());
+    QVERIFY(overlay->isHidden());
+    QCOMPARE(workspace.layoutTree().paneIds().size(), 2);
+
+    for (auto *pane : workspace.panes())
+        pane->setProperty("layoutSnapshotGrabCount", 0);
+    PaneWidget *bottom = workspace.split(right, Placement::Bottom);
+    QVERIFY(bottom);
+    QCOMPARE(workspace.layoutTree().paneIds().size(), 3);
+    QVERIFY(!overlay->property("layoutTransitionActive").toBool());
+    QVERIFY(overlay->isHidden());
+    for (auto *pane : workspace.panes())
+        QCOMPARE(pane->property("layoutSnapshotGrabCount").toInt(), 0);
+    QCOMPARE(workspace.property("layoutSnapshotGrabCount").toInt(), 0);
+    QCOMPARE(workspace.property("layoutSnapshotPhysicalPixels").toLongLong(), 0);
+    QCOMPARE(workspace.property("layoutSnapshotPlaceholderCount").toInt(), 0);
+    QCoreApplication::processEvents();
+    QVERIFY(right->width() > 0 && right->height() > 0);
+    QVERIFY(bottom->width() > 0 && bottom->height() > 0);
+}
+
+void MyAdsTest::splitSnapshotsScopeAffectedPanesAndBudget()
+{
+    using namespace darkeye::motion;
+    Motion::setLevel(MotionLevel::Full);
+    const auto restore = qScopeGuard([] { Motion::setLevel(MotionLevel::Full); });
+
+    for (const int paneCount : {2, 4, 8}) {
+        WorkspaceWidget workspace;
+        workspace.resize(1000, 700);
+        workspace.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&workspace));
+        QWidget *overlay = layoutTransitionOverlay(workspace);
+        QVERIFY(overlay);
+        PaneWidget *root = workspace.rootPane();
+        QVERIFY(workspace.fillPane(root, {.contentId = QStringLiteral("page_0"),
+                                          .widget = new QLabel(QStringLiteral("page 0"))}));
+        QList<PaneWidget *> panes{root};
+        for (int i = 1; i < paneCount; ++i) {
+            PaneWidget *anchorPane = panes.at(panes.size() - 1);
+            PaneWidget *created = workspace.split(
+                anchorPane, (i % 2 == 1) ? Placement::Right : Placement::Bottom);
+            QVERIFY(created);
+            QVERIFY(workspace.fillPane(created, {
+                .contentId = QStringLiteral("page_%1").arg(i),
+                .widget = new QLabel(QStringLiteral("page %1").arg(i))}));
+            panes.append(created);
+            QTRY_VERIFY_WITH_TIMEOUT(!overlay->property("layoutTransitionActive").toBool(), 1500);
+        }
+        QCOMPARE(workspace.panes().size(), paneCount);
+        QCoreApplication::processEvents();
+
+        for (auto *pane : workspace.panes())
+            pane->setProperty("layoutSnapshotGrabCount", 0);
+        PaneWidget *target = panes.first();
+        // Split in the opposite orientation from the target's parent splitter
+        // so only the target and the entering pane are provably affected.
+        PaneWidget *created = workspace.split(target, Placement::Bottom);
+        QVERIFY(created);
+        QVERIFY(overlay->property("layoutTransitionActive").toBool());
+        const QVariantMap modes = layoutTransitionMap(overlay, "layoutTransitionModes");
+        QCOMPARE(modes.value(target->paneId()).toString(), QStringLiteral("snapshot"));
+        QCOMPARE(modes.value(created->paneId()).toString(), QStringLiteral("snapshot"));
+        QCOMPARE(modes.size(), 2);
+        for (auto *pane : workspace.panes()) {
+            if (pane == target || pane == created) continue;
+            // Known unrelated panes in the 2/4/8-pane workspace are not grabbed.
+            QCOMPARE(pane->property("layoutSnapshotGrabCount").toInt(), 0);
+        }
+        QVERIFY(target->property("layoutSnapshotGrabCount").toInt() > 0);
+        QVERIFY(created->property("layoutSnapshotGrabCount").toInt() > 0);
+        QCOMPARE(workspace.property("layoutSnapshotGrabCount").toInt(), 2);
+        QCOMPARE(workspace.property("layoutSnapshotPlaceholderCount").toInt(), 0);
+        const qint64 physical = workspace.property("layoutSnapshotPhysicalPixels").toLongLong();
+        QVERIFY(physical > 0);
+        QVERIFY(physical <= workspace.layoutSnapshotPixelBudget());
+        QCOMPARE(workspace.property("layoutSnapshotBudgetPixels").toLongLong(),
+                 WorkspaceWidget::DefaultLayoutSnapshotPixelBudget);
+        QVERIFY(workspace.property("layoutSnapshotDurationMs").toLongLong() >= 0);
+        qInfo().noquote() << QStringLiteral("layout snapshot scope panes=%1 grabs=%2 pixels=%3 placeholders=%4 durationMs=%5 budget=%6")
+            .arg(paneCount + 1)
+            .arg(workspace.property("layoutSnapshotGrabCount").toInt())
+            .arg(physical)
+            .arg(workspace.property("layoutSnapshotPlaceholderCount").toInt())
+            .arg(workspace.property("layoutSnapshotDurationMs").toLongLong())
+            .arg(workspace.layoutSnapshotPixelBudget());
+        QTRY_VERIFY_WITH_TIMEOUT(!overlay->property("layoutTransitionActive").toBool(), 1500);
+        QCOMPARE(workspace.layoutTree().paneIds().size(), paneCount + 1);
+        QCOMPARE(QRect(target->mapTo(&workspace, QPoint(0, 0)), target->size()),
+                 layoutTransitionMap(overlay, "layoutTransitionFinalRects")
+                     .value(target->paneId()).toRectF().toRect());
+
+        // A follow-up merge on the created pane keeps the normal final layout.
+        QVERIFY(workspace.fillPane(created, {.contentId = QStringLiteral("merged"),
+                                             .widget = new QLabel(QStringLiteral("merged"))}));
+        QCoreApplication::processEvents();
+        QVERIFY(workspace.moveContent(created->paneId(), QStringLiteral("merged"),
+                                      target->paneId(), DropZone::Center));
+        QTRY_VERIFY_WITH_TIMEOUT(!overlay->property("layoutTransitionActive").toBool(), 1500);
+        QCOMPARE(workspace.layoutTree().paneIds().size(), paneCount);
+        QVERIFY(workspace.findPaneByContentId(QStringLiteral("merged")) == target);
+    }
+
+    // Small budget: before+after combined cost exceeds the limit, so both
+    // grabs fall back to themed placeholders and the final layout still commits.
+    WorkspaceWidget workspace;
+    workspace.resize(800, 600);
+    workspace.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&workspace));
+    PaneWidget *root = workspace.rootPane();
+    QVERIFY(workspace.fillPane(root, {.contentId = QStringLiteral("page"),
+                                      .widget = new QLabel(QStringLiteral("page"))}));
+    QCoreApplication::processEvents();
+    QWidget *overlay = layoutTransitionOverlay(workspace);
+    QVERIFY(overlay);
+    QCOMPARE(workspace.layoutSnapshotPixelBudget(), WorkspaceWidget::DefaultLayoutSnapshotPixelBudget);
+    workspace.setLayoutSnapshotPixelBudget(64);
+    QCOMPARE(workspace.layoutSnapshotPixelBudget(), qint64(64));
+    root->setProperty("layoutSnapshotGrabCount", 0);
+    PaneWidget *right = workspace.split(root, Placement::Right);
+    QVERIFY(right);
+    QVERIFY(overlay->property("layoutTransitionActive").toBool());
+    const QVariantMap modes = layoutTransitionMap(overlay, "layoutTransitionModes");
+    for (auto it = modes.cbegin(); it != modes.cend(); ++it)
+        QCOMPARE(it.value().toString(), QStringLiteral("placeholder"));
+    QCOMPARE(modes.size(), 2);
+    QCOMPARE(root->property("layoutSnapshotGrabCount").toInt(), 0);
+    QCOMPARE(right->property("layoutSnapshotGrabCount").toInt(), 0);
+    QCOMPARE(workspace.property("layoutSnapshotGrabCount").toInt(), 0);
+    QCOMPARE(workspace.property("layoutSnapshotPhysicalPixels").toLongLong(), 0);
+    QVERIFY(workspace.property("layoutSnapshotPlaceholderCount").toInt() >= 2);
+    QCOMPARE(workspace.property("layoutSnapshotBudgetPixels").toLongLong(), qint64(64));
+    QTRY_VERIFY_WITH_TIMEOUT(!overlay->property("layoutTransitionActive").toBool(), 1500);
+    QCOMPARE(workspace.layoutTree().paneIds().size(), 2);
+    QCoreApplication::processEvents();
+    QVERIFY(root->width() > 0 && right->width() > 0);
+
+    // A moderate budget caps physical before+after pixels instead of exceeding it.
+    workspace.setLayoutSnapshotPixelBudget(5'000'000);
+    QList<PaneWidget *> panes = workspace.panes();
+    for (auto *pane : panes) pane->setProperty("layoutSnapshotGrabCount", 0);
+    PaneWidget *bottom = workspace.split(panes.first(), Placement::Bottom);
+    QVERIFY(bottom);
+    const qint64 used = workspace.property("layoutSnapshotPhysicalPixels").toLongLong();
+    QVERIFY(used <= 5'000'000);
+    QTRY_VERIFY_WITH_TIMEOUT(!overlay->property("layoutTransitionActive").toBool(), 1500);
 }
 
 QTEST_MAIN(MyAdsTest)

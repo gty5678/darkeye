@@ -1,5 +1,6 @@
 #include <QThread>
 #include "dvd_scene/DvdSceneWidget.h"
+#include "dvd_scene/DvdFrameScheduler.h"
 #include "dvd_scene/DvdShelfController.h"
 #include "dvd_scene/CoverTextureCache.h"
 #include "dvd_scene/DvdModelAsset.h"
@@ -18,6 +19,8 @@
 #include <QWheelEvent>
 #include <algorithm>
 #include <cmath>
+#include <limits>
+#include <numbers>
 
 using namespace darkeye::dvd_scene;
 using namespace darkeye::render3d;
@@ -1175,6 +1178,433 @@ private slots:
         QCOMPARE(scene.node(instance.root)->transform.translation,instance.home.translation);
     }
 
+    void switchingCasesReturnsOldBoxAlongDepth()
+    {
+        using Sound=DvdInteractionController::Sound;
+        Scene scene;
+        DvdCaseFactory factory(model());
+        const auto items=sampleItems(3);
+        std::map<QString,DvdCaseInstance> cases;
+        for(int index=0;index<items.size();++index)
+            cases.emplace(items[index].stableId,factory.create(scene,items[index],index,{}));
+        QList<Sound> played;
+        DvdInteractionController interaction(scene,cases,[&](Sound sound) { played.append(sound); });
+        Camera camera;
+        camera.distance=0.25f;
+        camera.target={0,0.1f,0};
+        const auto &first=cases.at(items[0].stableId);
+        const auto &second=cases.at(items[1].stableId);
+        QVERIFY(interaction.select(first.stableId,camera,0));
+        interaction.advance(camera,0.2);
+        interaction.advance(camera,0.6);
+        QCOMPARE(interaction.state(),DvdInteractionController::State::Focused);
+        interaction.toggleOpen(0.7);
+        interaction.advance(camera,1.2);
+        QVERIFY(first.expanded);
+        const auto startPose=scene.node(first.root)->transform;
+        played.clear();
+        QVERIFY(interaction.select(second.stableId,camera,1.2));
+        QCOMPARE(interaction.selectedId(),second.stableId);
+        QCOMPARE(interaction.state(),DvdInteractionController::State::Focusing);
+        QCOMPARE(played,QList<Sound>{Sound::Pull});
+        const auto aligned=first.home.translation+QVector3D(0,0,0.14f);
+
+        // Closed case stays frozen until alignment starts; selection B does not
+        // pull the old box toward the camera.
+        interaction.advance(camera,1.27);
+        QVERIFY((scene.node(first.root)->transform.translation-startPose.translation).length()<1e-5f);
+
+        // Alignment is still in progress before 280 ms: not yet inserted.
+        interaction.advance(camera,1.41);
+        const auto aligning=scene.node(first.root)->transform;
+        QVERIFY((aligning.translation-first.home.translation).length()>0.02f);
+        QVERIFY(aligning.translation.z()>first.home.translation.z()+0.05f);
+        for(const auto hinge:{first.back,first.spine,first.front}) {
+            const auto rotation=scene.node(hinge)->transform.rotation;
+            QVERIFY(std::abs(QQuaternion::dotProduct(rotation,QQuaternion()))>0.99999f);
+        }
+        QVERIFY(played.contains(Sound::Close));
+        const auto secondPose=scene.node(second.root)->transform;
+        QVERIFY((secondPose.translation-second.home.translation).length()>0.02f);
+
+        // At 280 ms the old box is aligned outside the shelf and starts its
+        // straight depth insertion.
+        interaction.advance(camera,1.48);
+        const auto insertedStart=scene.node(first.root)->transform;
+        QVERIFY((insertedStart.translation-aligned).length()<1e-5f);
+        QCOMPARE(insertedStart.translation.x(),first.home.translation.x());
+        QCOMPARE(insertedStart.translation.y(),first.home.translation.y());
+        QVERIFY(std::abs(QQuaternion::dotProduct(insertedStart.rotation,first.home.rotation))>0.99999f);
+        QCOMPARE(played.count(Sound::Pull),1);
+        QCOMPARE(played.count(Sound::Close),1);
+        QCOMPARE(played.count(Sound::Insert),1);
+
+        interaction.advance(camera,1.54);
+        const auto inserting=scene.node(first.root)->transform;
+        QCOMPARE(inserting.translation.x(),first.home.translation.x());
+        QCOMPARE(inserting.translation.y(),first.home.translation.y());
+        QVERIFY(std::abs(QQuaternion::dotProduct(inserting.rotation,first.home.rotation))>0.99999f);
+        QVERIFY(inserting.translation.z()<aligned.z()-1e-4f);
+        QVERIFY(inserting.translation.z()>first.home.translation.z()+1e-4f);
+
+        interaction.advance(camera,1.61);
+        QCOMPARE(scene.node(first.root)->transform.translation,first.home.translation);
+        QVERIFY(!first.expanded);
+        QVERIFY(!scene.node(first.disc)->visible);
+        interaction.advance(camera,1.7);
+        QCOMPARE(interaction.state(),DvdInteractionController::State::Focused);
+        QCOMPARE(interaction.selectedId(),second.stableId);
+        QCOMPARE(played.count(Sound::Insert),1);
+        QCOMPARE(scene.node(first.root)->transform.translation,first.home.translation);
+    }
+
+    void rapidSwitchingKeepsLatestSelection()
+    {
+        Scene scene;
+        DvdCaseFactory factory(model());
+        const auto items=sampleItems(3);
+        std::map<QString,DvdCaseInstance> cases;
+        for(int index=0;index<items.size();++index)
+            cases.emplace(items[index].stableId,factory.create(scene,items[index],index,{}));
+        DvdInteractionController interaction(scene,cases);
+        Camera camera;
+        camera.distance=0.25f;
+        camera.target={0,0.1f,0};
+        const auto &a=cases.at(items[0].stableId);
+        const auto &b=cases.at(items[1].stableId);
+        const auto &c=cases.at(items[2].stableId);
+
+        QVERIFY(interaction.select(a.stableId,camera,0));
+        interaction.advance(camera,0.2);
+        interaction.advance(camera,0.6);
+        QVERIFY(interaction.select(b.stableId,camera,1.0));
+        interaction.advance(camera,1.05);
+        QVERIFY(interaction.select(c.stableId,camera,1.1));
+        QCOMPARE(interaction.selectedId(),c.stableId);
+        QCOMPARE(interaction.state(),DvdInteractionController::State::Focusing);
+        // A completes at 1.4 while C is still focusing; completion must not
+        // clear or rewrite the newer selection.
+        interaction.advance(camera,1.4);
+        QCOMPARE(interaction.selectedId(),c.stableId);
+        QCOMPARE(interaction.state(),DvdInteractionController::State::Focusing);
+        QCOMPARE(scene.node(a.root)->transform.translation,a.home.translation);
+        QVERIFY((scene.node(c.root)->transform.translation-c.home.translation).length()>0.02f);
+        QVERIFY(scene.node(b.root)->transform.translation.z()>b.home.translation.z()+0.01f);
+        interaction.advance(camera,1.51);
+        QCOMPARE(interaction.selectedId(),c.stableId);
+        QCOMPARE(interaction.state(),DvdInteractionController::State::Focusing);
+        QCOMPARE(scene.node(b.root)->transform.translation,b.home.translation);
+        QCOMPARE(scene.node(a.root)->transform.translation,a.home.translation);
+        interaction.advance(camera,1.7);
+        QCOMPARE(interaction.state(),DvdInteractionController::State::Focused);
+        QCOMPARE(interaction.selectedId(),c.stableId);
+    }
+
+    void reselectingReturningBoxContinuesFromCurrentPose()
+    {
+        Scene scene;
+        DvdCaseFactory factory(model());
+        const auto items=sampleItems(2);
+        std::map<QString,DvdCaseInstance> cases;
+        for(int index=0;index<items.size();++index)
+            cases.emplace(items[index].stableId,factory.create(scene,items[index],index,{}));
+        DvdInteractionController interaction(scene,cases);
+        Camera camera;
+        camera.distance=0.25f;
+        camera.target={0,0.1f,0};
+        const auto &a=cases.at(items[0].stableId);
+        const auto &b=cases.at(items[1].stableId);
+
+        QVERIFY(interaction.select(a.stableId,camera,0));
+        interaction.advance(camera,0.2);
+        interaction.advance(camera,0.6);
+        QVERIFY(interaction.select(b.stableId,camera,1.0));
+        interaction.advance(camera,1.15);
+        const auto beforeReselect=scene.node(a.root)->transform;
+        QVERIFY((beforeReselect.translation-a.home.translation).length()>0.02f);
+        QVERIFY(interaction.select(a.stableId,camera,1.15));
+        const auto afterReselect=scene.node(a.root)->transform;
+        QVERIFY((afterReselect.translation-beforeReselect.translation).length()<1e-5f);
+        QVERIFY(std::abs(QQuaternion::dotProduct(afterReselect.rotation,beforeReselect.rotation))>0.99999f);
+        QCOMPARE(interaction.selectedId(),a.stableId);
+        QCOMPARE(interaction.state(),DvdInteractionController::State::Focusing);
+
+        // The canceled old trajectory no longer drags A into the shelf; the new
+        // selection pulls it to the shelf-front pose and then focuses.
+        interaction.advance(camera,1.35);
+        const auto pulled=scene.node(a.root)->transform;
+        const auto expectedPull=a.home.translation+QVector3D(0,0,0.14f);
+        QVERIFY((pulled.translation-expectedPull).length()<1e-4f);
+        interaction.advance(camera,1.56);
+        QCOMPARE(scene.node(b.root)->transform.translation,b.home.translation);
+        interaction.advance(camera,1.7);
+        QCOMPARE(interaction.state(),DvdInteractionController::State::Focused);
+        QCOMPARE(interaction.selectedId(),a.stableId);
+        QVERIFY((scene.node(a.root)->transform.translation-a.home.translation).length()>0.02f);
+    }
+
+    void interruptedOpenAndPullResumeWithoutJumps()
+    {
+        Scene scene;
+        DvdCaseFactory factory(model());
+        const auto items=sampleItems(2);
+        std::map<QString,DvdCaseInstance> cases;
+        for(int index=0;index<items.size();++index)
+            cases.emplace(items[index].stableId,factory.create(scene,items[index],index,{}));
+        DvdInteractionController interaction(scene,cases);
+        Camera camera;
+        camera.distance=0.25f;
+        camera.target={0,0.1f,0};
+        const auto &a=cases.at(items[0].stableId);
+        const auto &b=cases.at(items[1].stableId);
+
+        // Half-open case: hinges close while the root begins aligning, with no
+        // pose jump at the switch and consistent final hinge/disc state.
+        QVERIFY(interaction.select(a.stableId,camera,0));
+        interaction.advance(camera,0.2);
+        interaction.advance(camera,0.6);
+        interaction.toggleOpen(0.7);
+        interaction.advance(camera,0.85);
+        const auto rootBefore=scene.node(a.root)->transform;
+        QVERIFY(interaction.select(b.stableId,camera,0.85));
+        const auto rootAfter=scene.node(a.root)->transform;
+        QVERIFY((rootAfter.translation-rootBefore.translation).length()<1e-5f);
+        interaction.advance(camera,1.0);
+        for(const auto hinge:{a.back,a.spine,a.front}) {
+            const auto rotation=scene.node(hinge)->transform.rotation;
+            QVERIFY(std::abs(QQuaternion::dotProduct(rotation,QQuaternion()))>0.99999f);
+        }
+        QVERIFY(!a.expanded);
+        QVERIFY(!scene.node(a.disc)->visible);
+        interaction.advance(camera,1.35);
+        QCOMPARE(scene.node(a.root)->transform.translation,a.home.translation);
+        QCOMPARE(interaction.state(),DvdInteractionController::State::Focusing);
+        interaction.advance(camera,1.7);
+        QCOMPARE(interaction.state(),DvdInteractionController::State::Focused);
+        QCOMPARE(interaction.selectedId(),b.stableId);
+
+        // Pull-out interruption: old case freezes at its current pose rather
+        // than completing the focus move toward the camera.
+        Scene pullScene;
+        std::map<QString,DvdCaseInstance> pullCases;
+        for(int index=0;index<items.size();++index)
+            pullCases.emplace(items[index].stableId,factory.create(pullScene,items[index],index,{}));
+        DvdInteractionController pullInteraction(pullScene,pullCases);
+        const auto &pullA=pullCases.at(items[0].stableId);
+        const auto &pullB=pullCases.at(items[1].stableId);
+        QVERIFY(pullInteraction.select(pullA.stableId,camera,0));
+        pullInteraction.advance(camera,0.08);
+        const auto pullBefore=pullScene.node(pullA.root)->transform;
+        QVERIFY(pullInteraction.select(pullB.stableId,camera,0.08));
+        pullInteraction.advance(camera,0.15);
+        const auto frozen=pullScene.node(pullA.root)->transform;
+        QVERIFY((frozen.translation-pullBefore.translation).length()<1e-5f);
+        pullInteraction.advance(camera,0.36);
+        const auto aligned=pullA.home.translation+QVector3D(0,0,0.14f);
+        QVERIFY((pullScene.node(pullA.root)->transform.translation-aligned).length()<1e-5f);
+        pullInteraction.advance(camera,0.49);
+        QCOMPARE(pullScene.node(pullA.root)->transform.translation,pullA.home.translation);
+        pullInteraction.advance(camera,0.65);
+        QCOMPARE(pullInteraction.state(),DvdInteractionController::State::Focused);
+        QCOMPARE(pullInteraction.selectedId(),pullB.stableId);
+    }
+
+    void returnTrajectoriesHandleHomeChangesDeletionAndLargeSteps()
+    {
+        using Sound=DvdInteractionController::Sound;
+        Camera camera;
+        camera.distance=0.25f;
+        camera.target={0,0.1f,0};
+        const auto items=sampleItems(3);
+
+        // Scroll/reorder updates retarget a moving return to the latest home.
+        {
+            Scene scene;
+            DvdCaseFactory factory(model());
+            std::map<QString,DvdCaseInstance> cases;
+            for(int index=0;index<items.size();++index)
+                cases.emplace(items[index].stableId,factory.create(scene,items[index],index,{}));
+            DvdInteractionController interaction(scene,cases);
+            auto &a=cases.at(items[0].stableId);
+            QVERIFY(interaction.select(a.stableId,camera,0));
+            interaction.advance(camera,0.2);
+            interaction.advance(camera,0.6);
+            QVERIFY(interaction.select(cases.at(items[1].stableId).stableId,camera,1.0));
+            interaction.advance(camera,1.1);
+            auto scrolled=a.home;
+            scrolled.translation.setX(scrolled.translation.x()-0.1f);
+            interaction.setHome(a,scrolled);
+            interaction.advance(camera,1.28);
+            auto aligned=scene.node(a.root)->transform;
+            QVERIFY(std::abs(aligned.translation.x()-scrolled.translation.x())<1e-5f);
+            QVERIFY(std::abs(aligned.translation.z()-(scrolled.translation.z()+0.14f))<1e-5f);
+            interaction.advance(camera,1.34);
+            auto reordered=scrolled;
+            reordered.translation.setX(reordered.translation.x()+0.05f);
+            interaction.setHome(a,reordered);
+            interaction.advance(camera,1.42);
+            QVERIFY((scene.node(a.root)->transform.translation-reordered.translation).length()<1e-5f);
+        }
+
+        // Deleting a returning old case with a fading node must clear its
+        // trajectory and sound cues without touching the current selection.
+        {
+            Scene scene;
+            DvdCaseFactory factory(model());
+            std::map<QString,DvdCaseInstance> cases;
+            for(int index=0;index<items.size();++index)
+                cases.emplace(items[index].stableId,factory.create(scene,items[index],index,{}));
+            QList<Sound> played;
+            DvdInteractionController interaction(scene,cases,[&](Sound sound) { played.append(sound); });
+            auto &a=cases.at(items[0].stableId);
+            QVERIFY(interaction.select(a.stableId,camera,0));
+            interaction.advance(camera,0.2);
+            interaction.advance(camera,0.6);
+            interaction.toggleOpen(0.7);
+            interaction.advance(camera,1.2);
+            played.clear();
+            const auto root=a.root;
+            const QString oldId=a.stableId;
+            const auto oldRoot=scene.node(root)->transform;
+            QVERIFY(interaction.select(cases.at(items[1].stableId).stableId,camera,1.2));
+            // Remove the case record but keep its scene nodes alive like a fade.
+            cases.erase(oldId);
+            interaction.advance(camera,1.9);
+            QCOMPARE(scene.node(root)->transform.translation,oldRoot.translation);
+            QCOMPARE(played.count(Sound::Close),0);
+            QCOMPARE(played.count(Sound::Insert),0);
+            QCOMPARE(played.count(Sound::Pull),1);
+        }
+
+        // One frame crossing all deadlines still lands at home and plays each
+        // phase sound once.
+        {
+            Scene scene;
+            DvdCaseFactory factory(model());
+            std::map<QString,DvdCaseInstance> cases;
+            for(int index=0;index<items.size();++index)
+                cases.emplace(items[index].stableId,factory.create(scene,items[index],index,{}));
+            QList<Sound> played;
+            DvdInteractionController interaction(scene,cases,[&](Sound sound) { played.append(sound); });
+            auto &a=cases.at(items[0].stableId);
+            auto &b=cases.at(items[1].stableId);
+            QVERIFY(interaction.select(a.stableId,camera,0));
+            interaction.advance(camera,0.2);
+            interaction.advance(camera,0.6);
+            played.clear();
+            QVERIFY(interaction.select(b.stableId,camera,1.0));
+            interaction.advance(camera,1.5);
+            QCOMPARE(scene.node(a.root)->transform.translation,a.home.translation);
+            QCOMPARE(played.count(Sound::Insert),1);
+            QCOMPARE(played.count(Sound::Pull),1);
+            QCOMPARE(interaction.selectedId(),b.stableId);
+            interaction.advance(camera,1.8);
+            QCOMPARE(interaction.state(),DvdInteractionController::State::Focused);
+            QVERIFY(!interaction.active());
+        }
+
+        // An expanded old box interrupted by one large frame still closes,
+        // inserts and suppresses its disc, with Close before Insert.
+        {
+            Scene scene;
+            DvdCaseFactory factory(model());
+            std::map<QString,DvdCaseInstance> cases;
+            for(int index=0;index<items.size();++index)
+                cases.emplace(items[index].stableId,factory.create(scene,items[index],index,{}));
+            QList<Sound> played;
+            DvdInteractionController interaction(scene,cases,[&](Sound sound) { played.append(sound); });
+            auto &a=cases.at(items[0].stableId);
+            QVERIFY(interaction.select(a.stableId,camera,0));
+            interaction.advance(camera,0.2);
+            interaction.advance(camera,0.6);
+            interaction.toggleOpen(0.7);
+            interaction.advance(camera,1.2);
+            QVERIFY(a.expanded);
+            played.clear();
+            QVERIFY(interaction.select(cases.at(items[1].stableId).stableId,camera,1.2));
+            interaction.advance(camera,1.7);
+            QCOMPARE(scene.node(a.root)->transform.translation,a.home.translation);
+            QVERIFY(!a.expanded);
+            QVERIFY(!scene.node(a.disc)->visible);
+            QCOMPARE(played.count(Sound::Close),1);
+            QCOMPARE(played.count(Sound::Insert),1);
+            QVERIFY(played.indexOf(Sound::Close)<played.indexOf(Sound::Insert));
+        }
+
+        // Replacing an instance with the same stable id drops the old root's
+        // trajectory without moving the replacement case.
+        {
+            Scene scene;
+            DvdCaseFactory factory(model());
+            std::map<QString,DvdCaseInstance> cases;
+            for(int index=0;index<items.size();++index)
+                cases.emplace(items[index].stableId,factory.create(scene,items[index],index,{}));
+            DvdInteractionController interaction(scene,cases);
+            const QString id=items[0].stableId;
+            QVERIFY(interaction.select(id,camera,0));
+            interaction.advance(camera,0.2);
+            interaction.advance(camera,0.6);
+            QVERIFY(interaction.select(cases.at(items[1].stableId).stableId,camera,1.0));
+            interaction.advance(camera,1.1);
+            cases.erase(id);
+            auto replacement=factory.create(scene,items[0],0,{});
+            const auto replacementRoot=replacement.root;
+            const auto replacementHome=replacement.home;
+            cases.emplace(id,std::move(replacement));
+            interaction.advance(camera,1.5);
+            QCOMPARE(scene.node(replacementRoot)->transform.translation,replacementHome.translation);
+            QCOMPARE(interaction.selectedId(),items[1].stableId);
+        }
+    }
+
+    void displacedReturnKeepsOldCaseLoadedThenReleasesIt()
+    {
+        GltfLoader loader;
+        const auto loaded=loadDvdModel(loader);
+        QVERIFY2(loaded,qPrintable(loaded.error));
+        DvdSceneWidget view;
+        view.resize(900,650);
+        QVERIFY(view.setModel(loaded.asset));
+        QVERIFY(view.setItems(sampleItems(40)));
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        view.scrollToIndex(0);
+        QVERIFY(view.focusItem(QStringLiteral("dvd-0")));
+        QTRY_COMPARE_WITH_TIMEOUT(view.state(),DvdInteractionController::State::Focused,3000);
+        const auto scene=view.renderWidget()->scene();
+        const auto caseRoot=[&](const QString &id) -> NodeId {
+            for(const auto &part:scene->renderItems()) {
+                const auto *node=scene->node(part.node);
+                while(node && node->name!=id) node=scene->node(node->parent);
+                if(node) return node->id;
+            }
+            return 0;
+        };
+        const auto oldRoot=caseRoot(QStringLiteral("dvd-0"));
+        QVERIFY(oldRoot);
+        QSignalSpy selections(&view,&DvdSceneWidget::selectionChanged);
+        QVERIFY(view.focusItem(QStringLiteral("dvd-39")));
+        QCOMPARE(view.selectedId(),QStringLiteral("dvd-39"));
+        // The old off-screen case stays resident while its independent return
+        // trajectory is active even though it is outside the retain range.
+        QVERIFY(scene->node(oldRoot));
+        QTRY_COMPARE_WITH_TIMEOUT(view.state(),DvdInteractionController::State::Focused,3000);
+        QTRY_VERIFY_WITH_TIMEOUT(!scene->node(oldRoot),3000);
+        QCOMPARE(selections.count(),1);
+        QCOMPARE(selections.last().at(0).toString(),QStringLiteral("dvd-39"));
+
+        // A queued open request must not open the old case or the new one
+        // after fast switching.
+        view.scrollToIndex(5);
+        QVERIFY(view.focusItem(QStringLiteral("dvd-5")));
+        QCoreApplication::processEvents();
+        view.toggleOpen();
+        QVERIFY(view.focusItem(QStringLiteral("dvd-6")));
+        QTRY_COMPARE_WITH_TIMEOUT(view.state(),DvdInteractionController::State::Focused,3000);
+        QVERIFY(!view.isExpanded());
+        QCOMPARE(view.selectedId(),QStringLiteral("dvd-6"));
+    }
+
     void shelfPoseRemainsStableAcrossRefreshAndReturn()
     {
         DvdSceneWidget view;
@@ -1791,6 +2221,272 @@ private slots:
         QVERIFY(!view->renderWidget()->grabFramebuffer().isNull());
         QVERIFY(view->renderWidget()->lastError().isEmpty());
         delete view;
+    }
+
+    void frameSchedulerTracksFeedbackRateAndFallback()
+    {
+        DvdFrameScheduler scheduler;
+        QCOMPARE(scheduler.refreshRateHz(), 60.0);
+        QVERIFY(std::abs(scheduler.frameIntervalMs() - 1000.0 / 60.0) < 1e-6);
+        QCOMPARE(scheduler.fallbackDelayMs(), 34);
+        scheduler.setRefreshRate(120.0);
+        QCOMPARE(scheduler.refreshRateHz(), 120.0);
+        QVERIFY(std::abs(scheduler.frameIntervalMs() - 1000.0 / 120.0) < 1e-6);
+        QCOMPARE(scheduler.fallbackDelayMs(), 17);
+        for (const double invalid : {0.0, -60.0, 5.0, 2000.0,
+                                     std::numeric_limits<double>::quiet_NaN()}) {
+            scheduler.setRefreshRate(invalid);
+            QCOMPARE(scheduler.refreshRateHz(), 60.0);
+        }
+        scheduler.setRefreshRate(144.01);
+        QVERIFY(scheduler.fallbackDelayMs() >= DvdFrameScheduler::minFallbackDelayMs);
+        QVERIFY(scheduler.fallbackDelayMs() <= DvdFrameScheduler::maxFallbackDelayMs);
+
+        scheduler.reset();
+        QVERIFY(!scheduler.waitingForFrame());
+        QVERIFY(!scheduler.hasSubmissionClock());
+        scheduler.setRefreshRate(120.0);
+        QCOMPARE(scheduler.onFrameRequested(1000.254), 17);
+        QVERIFY(scheduler.waitingForFrame());
+        scheduler.onFallback(1017.254);
+        QVERIFY(!scheduler.waitingForFrame());
+        QVERIFY(!scheduler.hasSubmissionClock());
+        scheduler.reset();
+
+        // Injected monotonic times: feedback faster than the display cadence is
+        // delayed, while feedback already slower than a refresh needs no wait.
+        QCOMPARE(scheduler.onFrameRequested(5000.0), 17);
+        QCOMPARE(scheduler.onFrameSubmitted(5004.0), 5);
+        QCOMPARE(scheduler.onFrameRequested(5009.0), 17);
+        QCOMPARE(scheduler.onFrameSubmitted(5012.0), 6);
+        QCOMPARE(scheduler.onFrameRequested(5018.0), 17);
+        QCOMPARE(scheduler.onFrameSubmitted(5030.0), 0);
+        QCOMPARE(scheduler.onFrameSubmitted(5030.0), 0);
+        const int hoverDelayMs = DvdFrameScheduler::delayUntilMs(1.0, 1.05);
+        QVERIFY(hoverDelayMs >= 50 && hoverDelayMs <= 51);
+        QCOMPARE(DvdFrameScheduler::delayUntilMs(1.0, 1.0), 0);
+        QCOMPARE(DvdFrameScheduler::delayUntilMs(1.0, 0.5), 0);
+        scheduler.setRefreshRate(60.0);
+        QCOMPARE(scheduler.onFrameRequested(5040.0), 34);
+        QCOMPARE(scheduler.onFrameSubmitted(5048.0), 9);
+    }
+
+    void motionCurvesKeepDefaultAndCloseSettle()
+    {
+        Scene scene;
+        const auto id=scene.createNode();
+        Animator animator;
+        Transform from;
+        Transform to;
+        to.translation={0,0,1};
+        QVERIFY(animator.animateTo(scene,id,to,0,1));
+        float previous=-1.0f;
+        for(const float p:{0.0f,0.25f,0.5f,0.75f,1.0f}) {
+            animator.advance(scene,p);
+            const auto t=scene.node(id)->transform;
+            QVERIFY(t.isFinite());
+            const float expected=p*p*(3-2*p);
+            QVERIFY(std::abs(t.translation.z()-expected)<1e-5f);
+            QVERIFY(t.translation.z()>=previous);
+            previous=t.translation.z();
+        }
+        QCOMPARE(scene.node(id)->transform.translation,to.translation);
+
+        scene.setTransform(id,from);
+        QVERIFY(animator.animateTo(scene,id,to,0,1,Animator::Easing::EaseInOutQuint));
+        previous=-1.0f;
+        float atThreeQuarters=0;
+        for(const float p:{0.0f,0.25f,0.5f,0.75f,1.0f}) {
+            animator.advance(scene,p);
+            const auto t=scene.node(id)->transform;
+            QVERIFY(t.isFinite());
+            const float expected=p*p*p*(p*(p*6-15)+10);
+            QVERIFY(std::abs(t.translation.z()-expected)<1e-5f);
+            QVERIFY(t.translation.z()>=previous);
+            previous=t.translation.z();
+            if(p==0.75f) atThreeQuarters=t.translation.z();
+        }
+        QVERIFY(atThreeQuarters>0.75f*0.75f*(3-2*0.75f));
+        QCOMPARE(scene.node(id)->transform.translation,to.translation);
+    }
+
+    void mechanicalMotionSegmentsStayMonotonicAndExact()
+    {
+        const auto items=sampleItems(1);
+        Scene scene;
+        DvdCaseFactory factory(model());
+        std::map<QString,DvdCaseInstance> cases;
+        const auto id=items[0].stableId;
+        cases.emplace(id,factory.create(scene,items[0],0,{}));
+        DvdInteractionController interaction(scene,cases);
+        Camera camera;
+        camera.distance=0.25f;
+        camera.target={0,0.1f,0};
+        const auto &instance=cases.at(id);
+        const auto home=instance.home;
+        const auto moved=[](const Transform &a,const Transform &b) {
+            return (a.translation-b.translation).length()>1e-6f;
+        };
+
+        // Pull-out (170ms) starts gently and reaches the aligned direction.
+        QVERIFY(interaction.select(id,camera,0));
+        float previousZ=-1e9f;
+        for(const float p:{0.0f,0.25f,0.5f,0.75f,1.0f}) {
+            interaction.advance(camera,p*0.17);
+            const auto t=scene.node(instance.root)->transform;
+            QVERIFY(t.isFinite());
+            QVERIFY(t.translation.z()>=previousZ-1e-5f);
+            QVERIFY(t.translation.z()<=home.translation.z()+0.1401f);
+            previousZ=t.translation.z();
+        }
+        const auto focusStart=scene.node(instance.root)->transform;
+        QVERIFY(moved(focusStart,home));
+
+        // Focus (270ms) ends on the exact settled focus transform.
+        Transform focused;
+        for(const float p:{0.0f,0.25f,0.5f,0.75f,1.0f}) {
+            interaction.advance(camera,0.17+p*0.27);
+            const auto t=scene.node(instance.root)->transform;
+            QVERIFY(t.isFinite());
+            if(p==1.0f) focused=t;
+        }
+        QCOMPARE(interaction.state(),DvdInteractionController::State::Focused);
+
+        // Open (450ms) stays finite and monotonic within hinge limits.
+        double openStart=0.17+0.27;
+        interaction.toggleOpen(openStart);
+        const auto hingeAngle=[&](NodeId node) {
+            const auto r=scene.node(node)->transform.rotation;
+            return 2.0*std::acos(std::clamp(std::abs(double(r.scalar())),0.0,1.0))*180.0/std::numbers::pi;
+        };
+        double lastFront=-1.0, lastSpine=-1.0;
+        for(const float p:{0.0f,0.25f,0.5f,0.75f,1.0f}) {
+            interaction.advance(camera,openStart+p*0.45);
+            for(const auto hinge:{instance.back,instance.spine,instance.front}) {
+                const auto r=scene.node(hinge)->transform.rotation;
+                QVERIFY(std::isfinite(r.scalar()) && std::isfinite(r.x()) && std::isfinite(r.y()) && std::isfinite(r.z()));
+                QVERIFY(hingeAngle(hinge)<=90.0+1e-3);
+            }
+            const double frontAngle=hingeAngle(instance.front);
+            const double spineAngle=hingeAngle(instance.spine);
+            QVERIFY(frontAngle>=lastFront-1e-3);
+            QVERIFY(spineAngle>=lastSpine-1e-3);
+            lastFront=frontAngle; lastSpine=spineAngle;
+            QVERIFY((scene.node(instance.root)->transform.translation-focused.translation).length()<1e-5f);
+        }
+        QVERIFY(std::abs(lastFront-90.0)<1e-3);
+        const double openEnd=openStart+0.45;
+
+        // Close (350ms) returns monotonically to the hinge limit with a gentle
+        // final absorption (smootherstep spends more time near closed).
+        interaction.toggleOpen(openEnd);
+        double lastClose=91.0;
+        double angleAt75=90.0;
+        for(const float p:{0.0f,0.25f,0.5f,0.75f,1.0f}) {
+            interaction.advance(camera,openEnd+p*0.35);
+            const double angle=hingeAngle(instance.front);
+            QVERIFY(angle<=90.0+1e-3 && angle>=-1e-3);
+            QVERIFY(angle<=lastClose+1e-3);
+            lastClose=angle;
+            if(p==0.75f) angleAt75=angle;
+        }
+        QVERIFY(angleAt75<14.0);
+        QVERIFY(angleAt75>0.0);
+        QVERIFY(lastClose<1e-3);
+        const double closeEnd=openEnd+0.35;
+
+        // Return: align (230ms), then insert (170ms) with exact final home.
+        interaction.returnToShelf(closeEnd);
+        QCOMPARE(interaction.state(),DvdInteractionController::State::Returning);
+        const Transform aligned=instance.home;
+        double lastDistance=1e9;
+        for(const float p:{0.0f,0.25f,0.5f,0.75f,1.0f}) {
+            interaction.advance(camera,closeEnd+p*0.23);
+            const auto t=scene.node(instance.root)->transform;
+            QVERIFY(t.isFinite());
+            const float distance=(t.translation-(aligned.translation+QVector3D(0,0,0.14f))).length();
+            QVERIFY(distance<=lastDistance+1e-5f);
+            lastDistance=distance;
+            if(p==1.0f) QVERIFY(distance<1e-5f);
+        }
+        const double insertStart=closeEnd+0.23;
+        lastDistance=1e9;
+        for(const float p:{0.0f,0.25f,0.5f,0.75f,1.0f}) {
+            interaction.advance(camera,insertStart+p*0.17);
+            const auto t=scene.node(instance.root)->transform;
+            QVERIFY(t.isFinite());
+            const float distance=(t.translation-home.translation).length();
+            QVERIFY(distance<=lastDistance+1e-5f);
+            lastDistance=distance;
+        }
+        QCOMPARE(interaction.state(),DvdInteractionController::State::Idle);
+        QCOMPARE(scene.node(instance.root)->transform.translation,home.translation);
+    }
+
+    void motionPreferencesCompleteDvdActionsImmediately()
+    {
+        using State = DvdInteractionController::State;
+        DvdSceneWidget view;
+        view.resize(960, 500);
+        QVERIFY(view.setModel(model()));
+        QVERIFY(view.setItems(sampleItems(4)));
+        view.setMotionLevel(darkeye::motion::MotionLevel::Off);
+        QCOMPARE(view.motionLevel(), darkeye::motion::MotionLevel::Off);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        QTRY_VERIFY(view.renderWidget()->statistics().submittedFrames > 0);
+
+        QVERIFY(view.focusItem(QStringLiteral("dvd-1")));
+        QCOMPARE(view.state(), State::Focused);
+        QCOMPARE(view.selectedId(), QStringLiteral("dvd-1"));
+        view.toggleOpen();
+        QCOMPARE(view.state(), State::Focused);
+        QVERIFY(view.isExpanded());
+        QVERIFY(view.isFullyExpanded());
+        view.returnToShelf();
+        QCOMPARE(view.state(), State::Idle);
+        QVERIFY(view.selectedId().isEmpty());
+        QVERIFY(!view.isExpanded());
+        auto *snapshot = view.findChild<QLabel *>(QStringLiteral("ShelfRefreshSnapshot"));
+        QVERIFY(!snapshot || snapshot->isHidden());
+
+        // Switching Off mid-focus consumes a queued open request and leaves no
+        // Focusing/Returning state or unconsumed request behind.
+        view.setMotionLevel(darkeye::motion::MotionLevel::Full);
+        QVERIFY(view.focusItem(QStringLiteral("dvd-2")));
+        QCOMPARE(view.state(), State::Focusing);
+        view.toggleOpen();
+        QCOMPARE(view.state(), State::Focusing);
+        view.setMotionLevel(darkeye::motion::MotionLevel::Off);
+        QCOMPARE(view.state(), State::Focused);
+        QVERIFY(view.isExpanded());
+        QVERIFY(view.isFullyExpanded());
+        view.returnToShelf();
+        QCOMPARE(view.state(), State::Idle);
+
+        // Switching Off mid-return lands on the shelf immediately.
+        view.setMotionLevel(darkeye::motion::MotionLevel::Full);
+        QVERIFY(view.focusItem(QStringLiteral("dvd-3")));
+        QTRY_COMPARE_WITH_TIMEOUT(view.state(), State::Focused, 2000);
+        view.returnToShelf();
+        QCOMPARE(view.state(), State::Returning);
+        view.setMotionLevel(darkeye::motion::MotionLevel::Off);
+        QCOMPARE(view.state(), State::Idle);
+        QVERIFY(view.selectedId().isEmpty());
+
+        // Reduced mode also completes actions directly without residual overlays.
+        view.setMotionLevel(darkeye::motion::MotionLevel::Reduced);
+        QVERIFY(view.focusItem(QStringLiteral("dvd-0")));
+        QCOMPARE(view.state(), State::Focused);
+        view.toggleOpen();
+        QVERIFY(view.isFullyExpanded());
+        const auto frames = view.renderWidget()->statistics().submittedFrames;
+        view.setItems(sampleItems(5));
+        QVERIFY(!view.findChild<QLabel *>(QStringLiteral("ShelfRefreshSnapshot"))
+                 || view.findChild<QLabel *>(QStringLiteral("ShelfRefreshSnapshot"))->isHidden());
+        QVERIFY(view.renderWidget()->statistics().submittedFrames >= frames);
+        view.returnToShelf();
+        QCOMPARE(view.state(), State::Idle);
     }
 };
 QTEST_MAIN(DvdSceneTest)

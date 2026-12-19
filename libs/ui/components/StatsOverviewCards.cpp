@@ -5,16 +5,154 @@
 #include "darkeye_ui/components/DesignLabel.h"
 #include "darkeye_ui/theme/ChamferPath.h"
 #include "darkeye_ui/theme/ThemeService.h"
+#include "motion/Motion.h"
 
 #include <QCoreApplication>
+#include <QHideEvent>
 #include <QPainter>
 #include <QVBoxLayout>
+#include <QVariantAnimation>
 
 namespace darkeye
 {
 
 namespace
 {
+class AnimatedStatisticLabel final : public DesignLabel
+{
+public:
+    explicit AnimatedStatisticLabel(QWidget *parent) : DesignLabel(QStringLiteral("--"), parent)
+    {
+        publishProperties();
+    }
+
+    void setValueText(const QString &value)
+    {
+        bool okNew = false;
+        bool okOld = false;
+        const qint64 newValue = value.toLongLong(&okNew);
+        const qint64 oldValue = m_realText.toLongLong(&okOld);
+        const bool sameUnit = okNew && okOld
+            && m_realText == QString::number(oldValue)
+            && value == QString::number(newValue);
+        const qint64 delta = newValue - oldValue;
+        const bool smallChange = sameUnit && delta != 0
+            && qAbs(delta) <= qMax<qint64>(1, qAbs(oldValue) / 5);
+        m_realText = value;
+        if (!smallChange) {
+            stopAnimation();
+            QLabel::setText(value);
+            m_animating = false;
+            m_progress = 1.0;
+            m_lastDuration = 0;
+            m_from = m_to = okNew ? double(newValue) : 0.0;
+            publishProperties();
+            return;
+        }
+        const double current = m_animating
+            ? m_from + (m_to - m_from) * m_progress : double(oldValue);
+        m_from = current;
+        m_to = double(newValue);
+        // Keep the true target text on the widget for copy/accessibility and
+        // exports; only paint substitutes the intermediate rounded number.
+        QLabel::setText(value);
+        m_progress = 0.0;
+        m_animating = true;
+        m_lastDuration = motion::Motion::feedbackDuration(150);
+        if (m_lastDuration <= 0) {
+            finishAnimation();
+            return;
+        }
+        ensureAnimation();
+        m_animation->stop();
+        m_animation->setDuration(m_lastDuration);
+        m_animation->start();
+        publishProperties();
+        update();
+    }
+
+protected:
+    void paintEvent(QPaintEvent *event) override
+    {
+        if (!m_animating) {
+            DesignLabel::paintEvent(event);
+            return;
+        }
+        const QString realText = text();
+        QLabel::setText(QString::number(qRound64(m_from + (m_to - m_from) * m_progress)));
+        DesignLabel::paintEvent(event);
+        QLabel::setText(realText);
+    }
+
+    void hideEvent(QHideEvent *event) override
+    {
+        if (m_animating)
+            finishAnimation();
+        DesignLabel::hideEvent(event);
+    }
+
+private:
+    void ensureAnimation()
+    {
+        if (m_animation != nullptr)
+            return;
+        m_animation = new QVariantAnimation(this);
+        m_animation->setStartValue(0.0);
+        m_animation->setEndValue(1.0);
+        m_animation->setEasingCurve(QEasingCurve::Linear);
+        connect(m_animation, &QVariantAnimation::valueChanged, this,
+                [this](const QVariant &value) {
+            if (!isVisible()) {
+                finishAnimation();
+                return;
+            }
+            m_progress = std::clamp(value.toReal(), 0.0, 1.0);
+            publishProperties();
+            update();
+        });
+        connect(m_animation, &QVariantAnimation::finished, this,
+                [this] { finishAnimation(); });
+    }
+
+    void finishAnimation()
+    {
+        if (m_animation != nullptr
+            && m_animation->state() == QAbstractAnimation::Running)
+            m_animation->stop();
+        m_progress = 1.0;
+        m_animating = false;
+        QLabel::setText(m_realText);
+        publishProperties();
+        update();
+    }
+
+    void stopAnimation()
+    {
+        if (m_animation != nullptr
+            && m_animation->state() == QAbstractAnimation::Running)
+            m_animation->stop();
+        m_animating = false;
+    }
+
+    void publishProperties()
+    {
+        setProperty("statisticProgress", m_progress);
+        setProperty("statisticAnimating", m_animating);
+        setProperty("statisticDurationMs", m_lastDuration);
+        const qreal displayed = m_animating
+            ? std::round(m_from + (m_to - m_from) * m_progress) : m_to;
+        setProperty("statisticDisplayedValue", displayed);
+    }
+
+    QVariantAnimation *m_animation = nullptr;
+    QString m_realText = QStringLiteral("--");
+    double m_from = 0.0;
+    double m_to = 0.0;
+    qreal m_progress = 1.0;
+    int m_lastDuration = 0;
+    bool m_animating = false;
+};
+
 class StatisticCard final : public QWidget
 {
 public:
@@ -64,7 +202,7 @@ StatsOverviewCards::StatsOverviewCards(QSqlDatabase publicDatabase,
         auto *cardLayout = new QVBoxLayout(card);
         cardLayout->setContentsMargins(Spacing::Panel);
         cardLayout->setSpacing(Spacing::XS);
-        auto *value = new DesignLabel(QStringLiteral("--"), card);
+        auto *value = new AnimatedStatisticLabel(card);
         value->setObjectName(QStringLiteral("StatisticValue_%1").arg(index));
         value->setProperty("statisticValue", true);
         auto *description = new DesignLabel(labels.at(index), card);
@@ -93,7 +231,8 @@ void StatsOverviewCards::refresh()
                             statistics->favoriteActressCount};
     for (qsizetype index = 0; index < m_valueLabels.size(); ++index)
     {
-        m_valueLabels.at(index)->setText(QString::number(values.at(index)));
+        static_cast<AnimatedStatisticLabel *>(m_valueLabels.at(index))
+            ->setValueText(QString::number(values.at(index)));
     }
 }
 

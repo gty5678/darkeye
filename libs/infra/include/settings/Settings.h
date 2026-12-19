@@ -20,6 +20,7 @@ struct AppSettings final
     QString customPrimary;
     QString customPrimaryOklch;
     QString colorMode = QStringLiteral("DISPLAY_P3");
+    QString motionLevel = QStringLiteral("FULL");
 
     bool maximized = false;
 

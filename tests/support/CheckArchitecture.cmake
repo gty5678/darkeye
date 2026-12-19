@@ -12,7 +12,7 @@ function(check_edges module path)
             message(FATAL_ERROR "Reverse UI dependency: ${path};${link}")
         endif()
         if(module MATCHES "^darkeye_(ui|docking|render3d|dvd_scene|graph|graph_view)$"
-           AND NOT link MATCHES "^darkeye_(ui|docking|render3d|dvd_scene|graph|graph_view)$")
+           AND NOT link MATCHES "^darkeye_(ui|docking|render3d|dvd_scene|graph|graph_view|motion)$")
             message(FATAL_ERROR "Reusable component has a business dependency: ${path};${link}")
         endif()
         if(("darkeye_database" IN_LIST path AND link STREQUAL "darkeye_services")

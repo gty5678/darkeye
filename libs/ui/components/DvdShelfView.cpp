@@ -56,6 +56,7 @@
 #include <QLabel>
 #include "dvd_scene/DvdSceneWidget.h"
 #include "dvd_scene/DvdModelAsset.h"
+#include "motion/Motion.h"
 #include <QtMath>
 
 #include <algorithm>
@@ -436,6 +437,9 @@ DvdShelfView::DvdShelfView(QSqlDatabase database, QSqlDatabase privateDatabase,
     m_scene->renderWidget()->setStatisticsVisible(false);
     m_scene->renderWidget()->installEventFilter(this);
     m_scene->setCoverBudget(32ULL*1024*1024);
+    m_scene->setMotionLevel(motion::Motion::level());
+    connect(&motion::Motion::instance(), &motion::Motion::levelChanged, m_scene,
+            [this](motion::MotionLevel level) { m_scene->setMotionLevel(level); });
     connect(m_scene, &dvd_scene::DvdSceneWidget::expansionBlocked, this, [this] {
         ToastNotification::showMessage(window(), QCoreApplication::translate("Darkeye", "空间不足，无法展开 DVD，请加宽书架区域"),
                                        ToastNotification::Level::Info, 2500);

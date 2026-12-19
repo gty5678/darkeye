@@ -636,7 +636,9 @@ void AppPathsTest::readsAndWritesTypedSettings()
 
     darkeye::AppSettings app = darkeye::settings::app(settingsFile);
     QCOMPARE(app.themeId, QStringLiteral("LIGHT"));
+    QCOMPARE(app.motionLevel, QStringLiteral("FULL"));
     app.themeId = QStringLiteral("DARK");
+    app.motionLevel = QStringLiteral("REDUCED");
     app.customPrimary = QStringLiteral("#123456");
     app.videoPaths = {QStringLiteral(" C:/Videos "), QStringLiteral("."), QString()};
     darkeye::settings::saveApp(app, settingsFile);
@@ -644,6 +646,7 @@ void AppPathsTest::readsAndWritesTypedSettings()
     const darkeye::AppSettings loadedApp = darkeye::settings::app(settingsFile);
     QCOMPARE(loadedApp.themeId, QStringLiteral("DARK"));
     QCOMPARE(loadedApp.customPrimary, QStringLiteral("#123456"));
+    QCOMPARE(loadedApp.motionLevel, QStringLiteral("REDUCED"));
     QCOMPARE(loadedApp.videoPaths, QStringList{QStringLiteral("C:/Videos")});
 
     darkeye::CrawlerSettings crawler = darkeye::settings::crawler(settingsFile);
@@ -679,9 +682,14 @@ void AppPathsTest::readsAndWritesTypedSettings()
     QCOMPARE(loadedTranslation.llama.mode, QStringLiteral("cpu"));
 
     QSettings ini(settingsFile, QSettings::IniFormat);
+    ini.setValue(QStringLiteral("App/MotionLevel"), QStringLiteral("unsupported"));
     ini.setValue(QStringLiteral("WebDAV/TimeoutSeconds"), 301);
     ini.setValue(QStringLiteral("LlamaCpp/Port"), 8080);
     ini.sync();
+    QCOMPARE(darkeye::settings::app(settingsFile).motionLevel, QStringLiteral("FULL"));
+    ini.setValue(QStringLiteral("App/MotionLevel"), QStringLiteral("off"));
+    ini.sync();
+    QCOMPARE(darkeye::settings::app(settingsFile).motionLevel, QStringLiteral("OFF"));
     QCOMPARE(darkeye::settings::crawler(settingsFile).webDav.timeoutSeconds, 300);
     QCOMPARE(darkeye::settings::translation(settingsFile).llama.port, 8080);
 

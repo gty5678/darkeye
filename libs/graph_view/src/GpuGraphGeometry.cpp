@@ -38,7 +38,7 @@ bool GpuGraphGeometry::record(QRhi* rhi, QRhiCommandBuffer* cb, QRhiBuffer* stat
         d->revision = std::numeric_limits<quint64>::max();
     }
     if (!d->uniform) {
-        d->uniform.reset(rhi->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer, 96));
+        d->uniform.reset(rhi->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer, 112));
         if (!d->uniform->create()) return false;
     }
     if (!d->bindings) d->bindings.reset(rhi->newShaderResourceBindings());
@@ -65,12 +65,17 @@ bool GpuGraphGeometry::record(QRhi* rhi, QRhiCommandBuffer* cb, QRhiBuffer* stat
         quint32 counts[4] = {};
         float animation[4] = {};
         float dimColor[4] = {}, edgeDimColor[4] = {}, highlightColor[4] = {};
+        float halo[4] = {};
     } params;
-    static_assert(sizeof(Params) == 96);
+    static_assert(sizeof(Params) == 112);
     std::copy_n(viewport, 4, params.viewport);
     params.counts[0] = static_cast<quint32>(descriptions.size());
     if (hover) {
         params.animation[0] = hover->amount;
+        params.animation[1] = hover->selection >= 0 ? hover->selection : hover->amount;
+        params.animation[2] = hover->adjacency >= 0 ? hover->adjacency : hover->amount;
+        params.animation[3] = hover->dim >= 0 ? hover->dim : hover->amount;
+        params.halo[0] = hover->halo;
         std::copy_n(hover->dimColor, 4, params.dimColor);
         std::copy_n(hover->edgeDimColor, 4, params.edgeDimColor);
         std::copy_n(hover->highlightColor, 4, params.highlightColor);

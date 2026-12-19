@@ -30,6 +30,7 @@
 #include "ui/dialogs/AddQuickWorkDialog.h"
 #include "darkeye_ui/components/ToastNotification.h"
 #include "darkeye_ui/components/IconButton.h"
+#include "motion/Motion.h"
 
 #include <QCoreApplication>
 #include <QApplication>
@@ -45,6 +46,7 @@
 #include <QDesktopServices>
 #include <QDialog>
 #include <QFile>
+#include <QGraphicsOpacityEffect>
 #include <QFileDialog>
 #include <QImage>
 #include <QHBoxLayout>
@@ -113,6 +115,24 @@ bool startsWithTextKey(const QKeySequence &shortcut)
            (modifiers == Qt::NoModifier || modifiers == Qt::ShiftModifier);
 }
 
+constexpr int navigationExpandedWidth = 208;
+constexpr int navigationCollapsedWidth = 56;
+
+QGraphicsOpacityEffect *ensureNavigationLabelEffect(QLabel *label)
+{
+    if (auto *effect = qobject_cast<QGraphicsOpacityEffect *>(label->graphicsEffect()))
+        return effect;
+    auto *effect = new QGraphicsOpacityEffect(label);
+    label->setGraphicsEffect(effect);
+    return effect;
+}
+
+qreal smoothStep(qreal value, qreal edge0, qreal edge1)
+{
+    const qreal t = qBound(0.0, (value - edge0) / (edge1 - edge0), 1.0);
+    return t * t * (3.0 - 2.0 * t);
+}
+
 class PageNavigationBar final : public QWidget
 {
 public:
@@ -129,6 +149,53 @@ public:
         };
         applyTheme();
         connect(&themeService, &ThemeService::themeChanged, this, applyTheme);
+
+        m_progressAnimation = new QVariantAnimation(this);
+        m_progressAnimation->setEasingCurve(QEasingCurve::Linear);
+        connect(m_progressAnimation, &QVariantAnimation::valueChanged, this,
+                [this](const QVariant &value) {
+            applyProgress(value.toReal(), m_logicalExpanded);
+        });
+        // Switching motion level stops the old driver and settles the current
+        // logical target immediately instead of waiting for finished.
+        connect(&motion::Motion::instance(), &motion::Motion::levelChanged, this,
+                [this](motion::MotionLevel) {
+            m_progressAnimation->stop();
+            applyProgress(m_logicalExpanded ? 1.0 : 0.0, m_logicalExpanded);
+        });
+    }
+
+    void initializeExpanded(bool expanded)
+    {
+        m_logicalExpanded = expanded;
+        m_progress = expanded ? 1.0 : 0.0;
+        applyProgress(m_progress, expanded);
+    }
+
+    void animateExpanded(bool expanded)
+    {
+        m_logicalExpanded = expanded;
+        const qreal target = expanded ? 1.0 : 0.0;
+        m_progressAnimation->stop();
+        if (!motion::Motion::isFull()) {
+            m_progress = target;
+            applyProgress(m_progress, expanded);
+            return;
+        }
+        const qreal distance = std::abs(target - m_progress);
+        if (distance <= 1e-6) {
+            m_progress = target;
+            applyProgress(m_progress, expanded);
+            return;
+        }
+        // A single normalized progress drives both width and label opacity.
+        // Reversals continue from the current value using the remaining distance.
+        const int duration = qMax(1, qRound(motion::MotionTokens::layout * distance));
+        applyProgress(m_progress, expanded);
+        m_progressAnimation->setDuration(duration);
+        m_progressAnimation->setStartValue(m_progress);
+        m_progressAnimation->setEndValue(target);
+        m_progressAnimation->start();
     }
 
 protected:
@@ -141,8 +208,38 @@ protected:
     }
 
 private:
+    static qreal easeInOutCubic(qreal t)
+    {
+        if (t < 0.5) return 4.0 * t * t * t;
+        const qreal f = -2.0 * t + 2.0;
+        return 1.0 - f * f * f / 2.0;
+    }
+
+    void applyProgress(qreal progress, bool targetExpanded)
+    {
+        m_progress = qBound(0.0, progress, 1.0);
+        setProperty("navigationProgress", m_progress);
+        const qreal eased = easeInOutCubic(m_progress);
+        const int width = qRound(navigationCollapsedWidth
+            + (navigationExpandedWidth - navigationCollapsedWidth) * eased);
+        setFixedWidth(width);
+        const qreal opacity = smoothStep(m_progress, 0.25, 0.8);
+        const bool visible = m_progress > 1e-6
+            && (targetExpanded || opacity > 0.001);
+        for (auto *label : findChildren<QLabel *>()) {
+            if (label->objectName() != QStringLiteral("pageNavigationLabel")
+                && label->objectName() != QStringLiteral("pageNavigationHeading"))
+                continue;
+            ensureNavigationLabelEffect(label)->setOpacity(opacity);
+            label->setVisible(visible);
+        }
+    }
+
     QColor m_dividerBackground;
     QColor m_dividerLine;
+    QVariantAnimation *m_progressAnimation = nullptr;
+    qreal m_progress = 1.0;
+    bool m_logicalExpanded = true;
 };
 
 } // namespace
@@ -434,9 +531,7 @@ void MainWindow::buildUi()
 
 QWidget *MainWindow::buildNavigationBar(QWidget *parent)
 {
-    constexpr int expandedWidth = 208;
-    constexpr int collapsedWidth = 56;
-    constexpr int horizontalInset = (collapsedWidth - navigationButtonSize) / 2;
+    constexpr int horizontalInset = (navigationCollapsedWidth - navigationButtonSize) / 2;
     auto *bar = new PageNavigationBar(m_themeService, parent);
     bar->setObjectName(QStringLiteral("pageNavigationBar"));
     bar->setAttribute(Qt::WA_StyledBackground);
@@ -462,6 +557,7 @@ QWidget *MainWindow::buildNavigationBar(QWidget *parent)
         heading->setObjectName(QStringLiteral("pageNavigationHeading"));
         heading->setIndent(Spacing::L);
         heading->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+        ensureNavigationLabelEffect(heading);
         workspaceLayout->addWidget(heading);
     };
 
@@ -504,41 +600,16 @@ QWidget *MainWindow::buildNavigationBar(QWidget *parent)
         toggle->setToolTip(title);
         toggle->findChild<QLabel *>(QStringLiteral("pageNavigationLabel"))->setText(title);
     };
-    const auto setLabelsVisible = [bar](bool visible) {
-        for (auto *label : bar->findChildren<QLabel *>()) {
-            if (label->objectName() == QStringLiteral("pageNavigationLabel") ||
-                label->objectName() == QStringLiteral("pageNavigationHeading"))
-                label->setVisible(visible);
-        }
-    };
-    auto *animation = new QVariantAnimation(bar);
-    animation->setDuration(220);
-    animation->setEasingCurve(QEasingCurve::InOutCubic);
-    connect(animation, &QVariantAnimation::valueChanged, bar, [bar, animation](const QVariant &width) {
-        if (animation->state() == QAbstractAnimation::Running)
-            bar->setFixedWidth(width.toInt());
-    });
-    connect(animation, &QVariantAnimation::finished, bar, [bar, setLabelsVisible] {
-        setLabelsVisible(bar->property("expanded").toBool());
-    });
-
     const auto expandedKey = QStringLiteral("Workspace/NavigationBarExpanded");
     QSettings settings(m_paths.settingsFile(), QSettings::IniFormat);
     const bool initiallyExpanded = settings.value(expandedKey, true).toBool();
     updateToggle(initiallyExpanded);
-    setLabelsVisible(initiallyExpanded);
-    bar->setFixedWidth(initiallyExpanded ? expandedWidth : collapsedWidth);
+    bar->initializeExpanded(initiallyExpanded);
     connect(toggle, &QPushButton::clicked, this,
-            [this, bar, animation, expandedKey, updateToggle, setLabelsVisible] {
+            [this, bar, expandedKey, updateToggle] {
         const bool expanded = !bar->property("expanded").toBool();
-        const int currentWidth = bar->width();
-        animation->stop();
         updateToggle(expanded);
-        if (expanded)
-            setLabelsVisible(true);
-        animation->setStartValue(currentWidth);
-        animation->setEndValue(expanded ? expandedWidth : collapsedWidth);
-        animation->start();
+        bar->animateExpanded(expanded);
         QSettings settings(m_paths.settingsFile(), QSettings::IniFormat);
         settings.setValue(expandedKey, expanded);
     });
@@ -561,6 +632,7 @@ IconButton *MainWindow::addNavigationButton(QVBoxLayout *column, const QString &
     label->setTextFormat(Qt::PlainText);
     label->setAttribute(Qt::WA_TransparentForMouseEvents);
     label->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    ensureNavigationLabelEffect(label);
     row->addWidget(label);
     column->addWidget(button);
     return button;
@@ -990,8 +1062,14 @@ void MainWindow::refreshSavedWorkspaceButtons()
     for (const auto &name : m_controller->savedWorkspaceNames()) {
         auto *button = addNavigationButton(m_savedWorkspaceButtonsLayout, savedWorkspaceRoutePrefix + name,
                                            name, QStringLiteral("layers"));
-        button->findChild<QLabel *>(QStringLiteral("pageNavigationLabel"))
-            ->setVisible(m_navigationBar->property("expanded").toBool());
+        const bool expanded = m_navigationBar->property("expanded").toBool();
+        const qreal progress =
+            m_navigationBar->property("navigationProgress").toReal();
+        const qreal opacity = smoothStep(progress, 0.25, 0.8);
+        if (auto *label = button->findChild<QLabel *>(QStringLiteral("pageNavigationLabel"))) {
+            ensureNavigationLabelEffect(label)->setOpacity(opacity);
+            label->setVisible(progress > 1e-6 && (expanded || opacity > 0.001));
+        }
         connect(button, &QPushButton::clicked, this, [this, name] { m_controller->loadNamedWorkspace(name); });
         button->setContextMenuPolicy(Qt::CustomContextMenu);
         connect(button, &QWidget::customContextMenuRequested, this, [this, button, name](const QPoint &position) {

@@ -3700,6 +3700,18 @@
         <translation>カラーモード</translation>
     </message>
     <message>
+        <source>动效</source>
+        <translation>モーション</translation>
+    </message>
+    <message>
+        <source>完整</source>
+        <translation>フル</translation>
+    </message>
+    <message>
+        <source>减少</source>
+        <translation>軽減</translation>
+    </message>
+    <message>
         <source>切换颜色模式后，重启 DarkEye 生效。</source>
         <translation>色の変更は Darkeye の再起動後に適用されます。</translation>
     </message>
@@ -5851,6 +5863,13 @@
     <message>
         <source>无法预览该资源：</source>
         <translation>このリソースをプレビューできません：</translation>
+    </message>
+</context>
+<context>
+    <name>Motion</name>
+    <message>
+        <source>关闭</source>
+        <translation>オフ</translation>
     </message>
 </context>
 </TS>

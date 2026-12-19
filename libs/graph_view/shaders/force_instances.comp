@@ -3,10 +3,11 @@ layout(local_size_x = 128) in;
 layout(std140, binding = 0) uniform Parameters {
     vec4 viewport;
     uvec4 counts;
-    vec4 animation; // x: hover amount
+    vec4 animation; // x: hover, y: selection, z: adjacency, w: dim
     vec4 dimColor;
     vec4 edgeDimColor;
     vec4 highlightColor;
+    vec4 halo;
 } p;
 layout(std430, binding = 1) readonly buffer State { float state[]; };
 struct Description { uvec4 nodes; vec4 shape; vec4 color; };
@@ -29,18 +30,28 @@ void main() {
     result.shape = d.shape;
     result.color = d.shape.z == -1.0 ? p.highlightColor : d.color;
     float t = clamp(p.animation.x, 0.0, 1.0);
-    if ((d.nodes.z & 2u) != 0u) {
+    float selectionT = clamp(p.animation.y, 0.0, 1.0);
+    float adjacencyT = clamp(p.animation.z, 0.0, 1.0);
+    float dimT = clamp(p.animation.w, 0.0, 1.0);
+    if ((d.nodes.z & 8u) != 0u) {
+        result.color.a *= clamp(p.halo.x, 0.0, 1.0);
+    } else if ((d.nodes.z & 4u) != 0u) {
+        result.color.a *= selectionT;
+    } else if ((d.nodes.z & 2u) != 0u) {
         result.color.a *= t;
-    } else if (t > 0.0) {
+    } else {
         bool highlighted = (d.nodes.z & 1u) != 0u;
         if (d.shape.z < 1.5) {
-            vec4 target = highlighted ? p.highlightColor : p.edgeDimColor;
-            if (!highlighted && d.shape.z == -2.0) {
-                target.a *= 0.50;
+            if (highlighted) {
+                if (adjacencyT > 0.0)
+                    result.color = mix(result.color, p.highlightColor, adjacencyT);
+            } else if (dimT > 0.0) {
+                vec4 target = p.edgeDimColor;
+                if (d.shape.z == -2.0) target.a *= 0.50;
+                result.color = mix(result.color, target, dimT);
             }
-            result.color = mix(result.color, target, t);
-        } else if (!highlighted) {
-            result.color = mix(d.color, p.dimColor, t);
+        } else if (!highlighted && dimT > 0.0) {
+            result.color = mix(d.color, p.dimColor, dimT);
         }
     }
     if (!visible(a, result.shape.x) && !visible(b, result.shape.y)) result.color.a = 0.0;

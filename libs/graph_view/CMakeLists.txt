@@ -33,6 +33,7 @@ qt_add_shaders(darkeye_graph_view forceview_compute_shaders
 target_link_libraries(darkeye_graph_view
     PUBLIC
         darkeye::graph
+        darkeye::motion
         Qt6::Widgets
     PRIVATE
         Qt6::GuiPrivate

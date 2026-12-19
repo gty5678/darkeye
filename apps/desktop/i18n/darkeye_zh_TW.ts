@@ -3700,6 +3700,18 @@
         <translation>顏色模式</translation>
     </message>
     <message>
+        <source>动效</source>
+        <translation>動效</translation>
+    </message>
+    <message>
+        <source>完整</source>
+        <translation>完整</translation>
+    </message>
+    <message>
+        <source>减少</source>
+        <translation>減少</translation>
+    </message>
+    <message>
         <source>切换颜色模式后，重启 DarkEye 生效。</source>
         <translation>切換顏色模式後，重啓 DarkEye 生效。</translation>
     </message>
@@ -5851,6 +5863,13 @@
     <message>
         <source>无法预览该资源：</source>
         <translation>無法預覽該資源：</translation>
+    </message>
+</context>
+<context>
+    <name>Motion</name>
+    <message>
+        <source>关闭</source>
+        <translation>關閉</translation>
     </message>
 </context>
 </TS>

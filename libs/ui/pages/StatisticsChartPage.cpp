@@ -7,6 +7,7 @@
 #include "ui/components/WorkFilter.h"
 #include "services/collection/WorkQueryService.h"
 #include "settings/Settings.h"
+#include "motion/Motion.h"
 
 #include "database/repositories/StatisticsRepository.h"
 #include "database/repositories/PersonRepository.h"
@@ -39,6 +40,7 @@
 #include <QToolTip>
 #include <QVBoxLayout>
 #include <QWheelEvent>
+#include <QVariantAnimation>
 #include <QtMath>
 
 #include <algorithm>
@@ -206,9 +208,85 @@ public:
 
     void bars(QVector<ChartValue> values, bool horizontal = false)
     {
+        const bool wasBars = m_type == Type::Bars;
+        const bool sameLayout = wasBars && horizontal == m_horizontal
+            && values.size() == m_values.size()
+            && std::equal(values.cbegin(), values.cend(), m_values.cbegin(),
+                          [](const ChartValue &a, const ChartValue &b) { return a.label == b.label; });
+        QVector<qreal> current;
+        if (wasBars) {
+            current = m_barAnimating ? m_barDrawnValues : targetBarValues();
+            if (current.size() != m_values.size())
+                current = targetBarValues();
+        }
+        const bool hadData = wasBars && !m_values.isEmpty();
+        const qreal oldMaximum = !m_values.isEmpty()
+            ? std::max_element(m_values.cbegin(), m_values.cend(),
+                               [](const auto &a, const auto &b) { return a.value < b.value; })->value
+            : 0.0;
         m_values = std::move(values);
         m_horizontal = horizontal;
+        if (wasBars && m_barAnimation != nullptr
+            && m_barAnimation->state() == QAbstractAnimation::Running)
+            m_barAnimation->stop();
+        m_barAnimating = false;
+        m_barFade = false;
+        m_barProgress = 1.0;
+        m_lastBarDuration = 0;
+        m_barDrawnValues = targetBarValues();
+        if (m_values.isEmpty()) {
+            m_barFromValues.clear();
+            showChart(Type::Bars, 336);
+            return;
+        }
+        const QVector<qreal> newTargets = targetBarValues();
+        bool unchanged = hadData && sameLayout && current.size() == newTargets.size();
+        if (unchanged) {
+            for (qsizetype i = 0; i < newTargets.size(); ++i) {
+                if (std::abs(current.at(i) - newTargets.at(i)) > 1e-9) {
+                    unchanged = false;
+                    break;
+                }
+            }
+        }
+        bool animateInterpolate = false;
+        bool animateFade = false;
+        if (!unchanged && hadData && motion::Motion::isFull()) {
+            const qreal newMaximum = std::max_element(m_values.cbegin(), m_values.cend(),
+                [](const auto &a, const auto &b) { return a.value < b.value; })->value;
+            const bool sameScale = qFuzzyCompare(countScale(oldMaximum), countScale(newMaximum));
+            if (sameLayout && sameScale) animateInterpolate = true;
+            else animateFade = true;
+        } else if (!unchanged && hadData && motion::Motion::isReduced()) {
+            animateFade = true;
+        }
+        if (animateInterpolate) {
+            m_barFromValues = current;
+            m_barDrawnValues = sampledBarValues(0.0);
+            m_barProgress = 0.0;
+            m_lastBarDuration = 180;
+            m_barAnimating = true;
+        } else if (animateFade) {
+            m_barFromValues = targetBarValues();
+            m_barFade = true;
+            m_barDrawnValues = targetBarValues();
+            m_barProgress = 0.0;
+            m_lastBarDuration = motion::Motion::isFull() ? 180 : motion::Motion::feedbackDuration(180);
+            m_barAnimating = true;
+        }
         showChart(Type::Bars, horizontal ? chartHeaderBottom + 34 + 26 * m_values.size() : 336);
+        if (m_barAnimating) {
+            if (m_lastBarDuration <= 0) {
+                applyBarProgress(1.0);
+                finishBarAnimation();
+            } else {
+                ensureBarAnimation();
+                m_barAnimation->stop();
+                m_barAnimation->setDuration(m_lastBarDuration);
+                m_barAnimation->start();
+                publishState();
+            }
+        }
     }
 
     void histogram(QVector<WeightedChartValue> values, QString unit,
@@ -369,6 +447,38 @@ public:
             m_largestPrefecture = qMax(m_largestPrefecture, ids.size());
             ++mapped;
         }
+        const QVector<qreal> targetCounts = [this] {
+            QVector<qreal> counts;
+            counts.reserve(m_prefectures.size());
+            for (const auto &prefecture : std::as_const(m_prefectures))
+                counts.append(prefecture.actressIds.size());
+            return counts;
+        }();
+        const bool hadColorBaseline = m_mapTargetCounts.size() == targetCounts.size();
+        QVector<qreal> previousCounts;
+        if (hadColorBaseline)
+            previousCounts = m_mapAnimating ? m_mapDisplayCounts : m_mapTargetCounts;
+        else
+            previousCounts = targetCounts;
+        if (previousCounts.size() != targetCounts.size())
+            previousCounts = targetCounts;
+        m_mapFromCounts = previousCounts;
+        m_mapTargetCounts = targetCounts;
+        m_mapDisplayCounts = previousCounts;
+        m_mapProgress = 0.0;
+        m_mapAnimating = false;
+        m_lastMapDuration = 0;
+        const bool mapColorsChanged = hadColorBaseline && previousCounts != targetCounts;
+        if (mapColorsChanged && motion::Motion::isFull()) {
+            m_lastMapDuration = 200;
+            m_mapAnimating = true;
+        } else if (mapColorsChanged && motion::Motion::isReduced()) {
+            m_lastMapDuration = motion::Motion::feedbackDuration(200);
+            m_mapAnimating = true;
+        } else {
+            m_mapProgress = 1.0;
+            m_mapDisplayCounts = targetCounts;
+        }
         const QLocale locale;
         const QString summary = QCoreApplication::translate("Darkeye", "已定位 %1 / %2 人 · 未知或未公开 %3 · 其他或未识别 %4")
             .arg(locale.toString(mapped), locale.toString(birthplaces.size()),
@@ -401,6 +511,17 @@ public:
         setMouseTracking(true);
         updatePrefectureDetails();
         showChart(Type::BirthplaceMap);
+        if (m_mapAnimating) {
+            if (m_lastMapDuration <= 0) {
+                finishMapAnimation();
+            } else {
+                ensureMapAnimation();
+                m_mapAnimation->stop();
+                m_mapAnimation->setDuration(m_lastMapDuration);
+                m_mapAnimation->start();
+                publishState();
+            }
+        }
     }
 
 protected:
@@ -588,6 +709,10 @@ private:
 
     void showChart(Type type, qsizetype minimumHeight = 336)
     {
+        if (m_type == Type::BirthplaceMap && type != Type::BirthplaceMap)
+            stopMapAnimation();
+        if (m_type == Type::Bars && type != Type::Bars)
+            stopBarAnimation();
         m_type = type;
         setMinimumHeight(qMax<qsizetype>(336, minimumHeight));
         publishState();
@@ -651,6 +776,21 @@ private:
         }
         setProperty("histogramPercentileLow", percentileLow);
         setProperty("histogramPercentileHigh", percentileHigh);
+        setProperty("chartBarProgress", m_barProgress);
+        setProperty("chartBarAnimating", m_barAnimating);
+        setProperty("chartBarFade", m_barFade);
+        setProperty("chartBarDurationMs", m_lastBarDuration);
+        QVariantList barDrawn;
+        for (const qreal value : m_barDrawnValues)
+            barDrawn.append(value);
+        setProperty("chartBarDrawnValues", barDrawn);
+        setProperty("mapColorProgress", m_mapProgress);
+        setProperty("mapColorAnimating", m_mapAnimating);
+        setProperty("mapColorDurationMs", m_lastMapDuration);
+        QVariantList displayCounts;
+        for (const qreal value : m_mapDisplayCounts)
+            displayCounts.append(value);
+        setProperty("mapDisplayCounts", displayCounts);
     }
 
     bool isEmpty() const
@@ -846,8 +986,11 @@ private:
         };
         p.setPen(QPen(QColor(tokens.text), .55));
         const auto transform = mapTransform(m_mapView.offset);
-        for (const auto &prefecture : m_prefectures) {
-            p.setBrush(colorFor(prefecture.actressIds.size()));
+        for (qsizetype index = 0; index < m_prefectures.size(); ++index) {
+            const auto &prefecture = m_prefectures.at(index);
+            const qreal count = m_mapDisplayCounts.size() == m_prefectures.size()
+                ? m_mapDisplayCounts.at(index) : qreal(prefecture.actressIds.size());
+            p.setBrush(colorFor(count));
             p.drawPath(transform.map(prefecture.boundary));
         }
 
@@ -923,6 +1066,140 @@ private:
             drawLabel(m_hoveredPrefecture);
     }
 
+    QVector<qreal> targetBarValues() const
+    {
+        QVector<qreal> result;
+        result.reserve(m_values.size());
+        for (const auto &value : m_values)
+            result.append(value.value);
+        return result;
+    }
+
+    QVector<qreal> sampledBarValues(qreal progress) const
+    {
+        QVector<qreal> result;
+        result.reserve(m_values.size());
+        for (qsizetype i = 0; i < m_values.size(); ++i) {
+            const qreal from = m_barFromValues.value(i, m_values.at(i).value);
+            const qreal target = m_values.at(i).value;
+            result.append(from + (target - from) * progress);
+        }
+        return result;
+    }
+
+    void ensureBarAnimation()
+    {
+        if (m_barAnimation != nullptr)
+            return;
+        m_barAnimation = new QVariantAnimation(this);
+        m_barAnimation->setStartValue(0.0);
+        m_barAnimation->setEndValue(1.0);
+        m_barAnimation->setEasingCurve(QEasingCurve::Linear);
+        connect(m_barAnimation, &QVariantAnimation::valueChanged, this,
+                [this](const QVariant &value) {
+            if (!isVisible()) {
+                m_barAnimation->stop();
+                m_barProgress = 1.0;
+                m_barDrawnValues = targetBarValues();
+                m_barFade = false;
+                m_barAnimating = false;
+                publishState();
+                update();
+                return;
+            }
+            applyBarProgress(value.toReal());
+        });
+        connect(m_barAnimation, &QVariantAnimation::finished, this,
+                [this] { finishBarAnimation(); });
+    }
+
+    void applyBarProgress(qreal progress)
+    {
+        m_barProgress = std::clamp(progress, 0.0, 1.0);
+        if (!m_barFade)
+            m_barDrawnValues = sampledBarValues(m_barProgress);
+        publishState();
+        update();
+    }
+
+    void finishBarAnimation()
+    {
+        m_barProgress = 1.0;
+        m_barDrawnValues = targetBarValues();
+        m_barFade = false;
+        m_barAnimating = false;
+        publishState();
+        update();
+    }
+
+    void stopBarAnimation()
+    {
+        if (m_barAnimation != nullptr
+            && m_barAnimation->state() == QAbstractAnimation::Running)
+            m_barAnimation->stop();
+        m_barAnimating = false;
+        m_barFade = false;
+        m_barProgress = 1.0;
+        m_barDrawnValues = targetBarValues();
+    }
+
+    void ensureMapAnimation()
+    {
+        if (m_mapAnimation != nullptr)
+            return;
+        m_mapAnimation = new QVariantAnimation(this);
+        m_mapAnimation->setStartValue(0.0);
+        m_mapAnimation->setEndValue(1.0);
+        m_mapAnimation->setEasingCurve(QEasingCurve::Linear);
+        connect(m_mapAnimation, &QVariantAnimation::valueChanged, this,
+                [this](const QVariant &value) {
+            if (!isVisible()) {
+                m_mapAnimation->stop();
+                m_mapProgress = 1.0;
+                m_mapDisplayCounts = m_mapTargetCounts;
+                m_mapAnimating = false;
+                publishState();
+                update();
+                return;
+            }
+            applyMapProgress(value.toReal());
+        });
+        connect(m_mapAnimation, &QVariantAnimation::finished, this,
+                [this] { finishMapAnimation(); });
+    }
+
+    void applyMapProgress(qreal progress)
+    {
+        m_mapProgress = std::clamp(progress, 0.0, 1.0);
+        m_mapDisplayCounts.resize(m_mapTargetCounts.size());
+        for (qsizetype i = 0; i < m_mapTargetCounts.size(); ++i) {
+            const qreal from = m_mapFromCounts.value(i, m_mapTargetCounts.at(i));
+            const qreal target = m_mapTargetCounts.at(i);
+            m_mapDisplayCounts[i] = from + (target - from) * m_mapProgress;
+        }
+        publishState();
+        update();
+    }
+
+    void finishMapAnimation()
+    {
+        m_mapProgress = 1.0;
+        m_mapDisplayCounts = m_mapTargetCounts;
+        m_mapAnimating = false;
+        publishState();
+        update();
+    }
+
+    void stopMapAnimation()
+    {
+        if (m_mapAnimation != nullptr
+            && m_mapAnimation->state() == QAbstractAnimation::Running)
+            m_mapAnimation->stop();
+        m_mapAnimating = false;
+        m_mapProgress = 1.0;
+        m_mapDisplayCounts = m_mapTargetCounts;
+    }
+
     ThemeService &m_themes;
     std::function<void(qint64)> m_openActress;
     std::function<void()> m_prefectureChanged;
@@ -941,6 +1218,20 @@ private:
     int m_selectedPrefecture = -1;
     QSqlDatabase m_birthplaceDatabase;
     qsizetype m_largestPrefecture = 0;
+    QVariantAnimation *m_barAnimation = nullptr;
+    QVector<qreal> m_barFromValues;
+    QVector<qreal> m_barDrawnValues;
+    qreal m_barProgress = 1.0;
+    int m_lastBarDuration = 0;
+    bool m_barAnimating = false;
+    bool m_barFade = false;
+    QVariantAnimation *m_mapAnimation = nullptr;
+    QVector<qreal> m_mapFromCounts;
+    QVector<qreal> m_mapDisplayCounts;
+    QVector<qreal> m_mapTargetCounts;
+    qreal m_mapProgress = 1.0;
+    int m_lastMapDuration = 0;
+    bool m_mapAnimating = false;
 
     void paintBubbles(QPainter &p)
     {
@@ -1095,6 +1386,13 @@ private:
                                               [](const auto &a, const auto &b) {
                                                   return a.value < b.value;
                                               })->value;
+        const QVector<qreal> drawn = m_barDrawnValues.size() == m_values.size()
+            ? m_barDrawnValues : targetBarValues();
+        const auto drawnValue = [&](qsizetype index) {
+            return drawn.value(index, m_values.at(index).value);
+        };
+        if (m_barAnimating && m_barFade)
+            p.setOpacity(std::clamp(m_barProgress, 0.0, 1.0));
         const QRectF r = barPlot();
         const auto count = m_values.size();
         const QColor labelColor = secondaryTextColor();
@@ -1107,7 +1405,7 @@ private:
             for (qsizetype i = 0; i < count; ++i) {
                 const auto &value = m_values.at(i);
                 const qreal y = r.top() + i * rowHeight;
-                const qreal barWidth = r.width() * value.value / qMax<qreal>(1, maximum);
+                const qreal barWidth = r.width() * drawnValue(i) / qMax<qreal>(1, maximum);
                 const qreal barY = y + (rowHeight - 8) / 2;
                 p.setPen(Qt::NoPen);
                 p.setBrush(track);
@@ -1152,7 +1450,7 @@ private:
         for (qsizetype i = 0; i < count; ++i) {
             const auto &value = m_values.at(i);
             const qreal center = r.left() + (i + .5) * step;
-            const qreal barHeight = r.height() * value.value / scale;
+            const qreal barHeight = r.height() * drawnValue(i) / scale;
             const qreal barTop = r.bottom() - barHeight;
             p.setPen(Qt::NoPen);
             p.setBrush(value.value == maximum ? highlight : bar);

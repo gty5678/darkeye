@@ -33,6 +33,8 @@ protected:
 
 private:
     void animateState(bool checked);
+    void handleMotionLevelChanged();
+    void applyFinalState();
     qreal endOffset(bool checked) const;
 
     qreal m_offset = 2.0;

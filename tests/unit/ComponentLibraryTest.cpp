@@ -2,6 +2,7 @@
 
 #include "darkeye_ui/theme/ThemeService.h"
 #include "darkeye_ui/theme/ChamferStyle.h"
+#include "motion/Motion.h"
 #include "darkeye_ui/components/AnimatedIndicators.h"
 #include "darkeye_ui/components/Avatar.h"
 #include "darkeye_ui/components/Breadcrumb.h"
@@ -51,9 +52,13 @@
 #include <QHeaderView>
 #include <QImage>
 #include <QPainter>
+#include <QPointer>
+#include <QPropertyAnimation>
 #include <QScopeGuard>
 #include <QSignalSpy>
+#include <QSettings>
 #include <QStandardItemModel>
+#include <QEnterEvent>
 #include <QSurfaceFormat>
 #include <QTabBar>
 #include <QTemporaryDir>
@@ -62,6 +67,7 @@
 #include <QtTest>
 
 #include <algorithm>
+#include <cmath>
 #include <memory>
 #include <future>
 #include <vector>
@@ -97,11 +103,14 @@ private slots:
     void animatedIndicatorsKeepStateContract();
     void loadingAndInteractionEffectsKeepContract();
     void rotatingIconDoesNotPaintButtonBorder();
+    void rotateButtonRetargetsToNextLegalOrientation();
     void tokenViewsAndCollapsibleSectionKeepContract();
     void editableTableShortcutsKeepContract();
     void completerModalAndColorPickerKeepContract();
     void avatarsHeartAndChamferButtonKeepContract();
     void chartComponentsRenderCurrentData();
+    void calendarHeatmapTransitionsKeepDateMapping();
+    void radarChartInterpolatesTargetsWithoutFakeGeometry();
     void scrollMenuKeepsSelectionContract();
     void linkImageAndVerticalComponentsKeepContract();
     void avatarBatchRendering();
@@ -119,6 +128,9 @@ private slots:
     void pathManagementKeepsPythonContract();
     void pathManagementBrowsesWithOneClick();
     void workCompletenessIndicatorsKeepPythonContract();
+    void motionPreferencesPersistAndCancelAnimations();
+    void controlDurationsContinueAndRespectMotionModes();
+    void toastMotionGroupingHoverAndLifecycle();
 };
 
 void ComponentLibraryTest::comboPopupKeepsBoundedHeightAndCurrentSelection()
@@ -495,6 +507,98 @@ void ComponentLibraryTest::rotatingIconDoesNotPaintButtonBorder()
     QCOMPARE(button.iconSize(), QSize(24, 24));
 }
 
+void ComponentLibraryTest::rotateButtonRetargetsToNextLegalOrientation()
+{
+    darkeye::ThemeService themes(*qApp);
+    const auto waitStopped = [](darkeye::RotateButton &button) {
+        auto *animation = button.findChild<QPropertyAnimation *>();
+        QVERIFY(animation);
+        QTRY_VERIFY_WITH_TIMEOUT(animation->state() == QAbstractAnimation::Stopped, 2000);
+        QCoreApplication::processEvents();
+        QCOMPARE(animation->state(), QAbstractAnimation::Stopped);
+    };
+
+    // refresh_cw is 180-degree symmetric: the legal endpoints are 0/180
+    // modulo 360, and each click advances to the next boundary.
+    darkeye::RotateButton rotate(QStringLiteral("refresh_cw"), &themes);
+    QSignalSpy rotateClicked(&rotate, &QPushButton::clicked);
+    QTest::mouseClick(&rotate, Qt::LeftButton);
+    waitStopped(rotate);
+    QCOMPARE(rotateClicked.count(), 1);
+    QVERIFY(std::abs(rotate.angle() - 180.0) < 1e-6);
+
+    // Interrupt at roughly 63 degrees: retarget to the next legal endpoint
+    // (180) without reversing or leaving the button stuck at 243 degrees.
+    darkeye::RotateButton interrupted(QStringLiteral("refresh_cw"), &themes);
+    QTest::mousePress(&interrupted, Qt::LeftButton);
+    QTest::mouseRelease(&interrupted, Qt::LeftButton);
+    QTRY_VERIFY_WITH_TIMEOUT(interrupted.angle() >= 63.0 && interrupted.angle() < 180.0, 1000);
+    const qreal beforeRetarget = interrupted.angle();
+    QTest::mouseClick(&interrupted, Qt::LeftButton);
+    QVERIFY(interrupted.angle() >= beforeRetarget - 1e-6);
+    waitStopped(interrupted);
+    QVERIFY(std::abs(interrupted.angle() - 180.0) < 1e-6);
+
+    // A non-symmetric custom icon must use full 360-degree multiples.
+    QPixmap asymmetric(24, 24);
+    asymmetric.fill(Qt::transparent);
+    {
+        QPainter painter(&asymmetric);
+        painter.fillRect(2, 2, 10, 4, Qt::black);
+    }
+    darkeye::RotateButton asymmetricButton(QStringLiteral("refresh_cw"), {}, 24, 24,
+                                           true, nullptr);
+    asymmetricButton.setIcon(QIcon(asymmetric));
+    QSignalSpy asymmetricClicked(&asymmetricButton, &QPushButton::clicked);
+    QTest::mouseClick(&asymmetricButton, Qt::LeftButton);
+    waitStopped(asymmetricButton);
+    QCOMPARE(asymmetricClicked.count(), 1);
+    QVERIFY(std::abs(asymmetricButton.angle()) < 1e-6);
+
+    // Ten rapid clicks emit exactly one clicked per click and finish on a
+    // visually equivalent orientation without accumulating turns.
+    darkeye::RotateButton repeated(QStringLiteral("refresh_cw"), &themes);
+    QSignalSpy repeatedClicked(&repeated, &QPushButton::clicked);
+    for (int i = 0; i < 10; ++i)
+        QTest::mouseClick(&repeated, Qt::LeftButton);
+    QCOMPARE(repeatedClicked.count(), 10);
+    waitStopped(repeated);
+    QVERIFY(std::abs(std::fmod(repeated.angle(), 180.0)) < 1e-6);
+    const qreal repeatedAngle = repeated.angle();
+    QCoreApplication::processEvents();
+    QCOMPARE(repeated.angle(), repeatedAngle);
+    QCOMPARE(repeatedClicked.count(), 10);
+
+    // Pressing then releasing outside cancels clicked while the visual
+    // rotation still settles on a legal orientation.
+    darkeye::RotateButton cancelled(QStringLiteral("refresh_cw"), &themes);
+    QSignalSpy cancelledClicked(&cancelled, &QPushButton::clicked);
+    QTest::mousePress(&cancelled, Qt::LeftButton, {}, QPoint(5, 5));
+    QTest::mouseRelease(&cancelled, Qt::LeftButton, {},
+                        QPoint(cancelled.width() + 8, cancelled.height() + 8));
+    waitStopped(cancelled);
+    QCOMPARE(cancelledClicked.count(), 0);
+    QVERIFY(std::abs(std::fmod(cancelled.angle(), 180.0)) < 1e-6);
+
+    // Keyboard activation rotates once and emits a single clicked signal.
+    darkeye::RotateButton keyboard(QStringLiteral("refresh_cw"), &themes);
+    keyboard.setFocus();
+    QSignalSpy keyboardClicked(&keyboard, &QPushButton::clicked);
+    QTest::keyClick(&keyboard, Qt::Key_Space);
+    waitStopped(keyboard);
+    QCOMPARE(keyboardClicked.count(), 1);
+    QVERIFY(std::abs(std::fmod(keyboard.angle(), 180.0)) < 1e-6);
+
+    // Destroying a button mid-animation stops cleanly with no later updates.
+    auto *destroyed = new darkeye::RotateButton(QStringLiteral("refresh_cw"), &themes);
+    QPointer<darkeye::RotateButton> guard(destroyed);
+    QTest::mousePress(destroyed, Qt::LeftButton);
+    QTRY_VERIFY_WITH_TIMEOUT(destroyed->angle() > 0.0, 1000);
+    delete destroyed;
+    QCoreApplication::processEvents();
+    QVERIFY(!guard);
+}
+
 void ComponentLibraryTest::tokenViewsAndCollapsibleSectionKeepContract()
 {
     darkeye::TokenTableView tableView;
@@ -688,6 +792,9 @@ void ComponentLibraryTest::chartComponentsRenderCurrentData()
     QVERIFY(topSpoke);
     QVERIFY(data);
     radar.updateChart(radar.categories(), {0.25, 0.0});
+    QCOMPARE(radar.transitionProgress(), 0.0);
+    QCOMPARE(radar.lastTransitionDurationMs(), 200);
+    radar.setTransitionProgress(1.0);
     QVERIFY(radar.scene()->items().contains(topSpoke));
     QVERIFY(radar.scene()->items().contains(data));
     QCOMPARE(data->brush().style(), Qt::NoBrush);
@@ -701,6 +808,197 @@ void ComponentLibraryTest::chartComponentsRenderCurrentData()
     radar.resize(370, 300);
     QTRY_COMPARE(radar.sceneRect().size(), QSizeF(radar.viewport()->size()));
     QVERIFY(topSpoke->line().length() > radius);
+}
+
+void ComponentLibraryTest::calendarHeatmapTransitionsKeepDateMapping()
+{
+    using namespace darkeye::motion;
+    Motion::setLevel(MotionLevel::Full);
+    const auto restore = qScopeGuard([] { Motion::setLevel(MotionLevel::Full); });
+    darkeye::ThemeService themes(*qApp);
+
+    const QDate leapDay(2024, 2, 29);
+    darkeye::CalendarHeatmap calendar(2024, {{leapDay, 4}}, &themes);
+    QCOMPARE(calendar.year(), 2024);
+    QCOMPARE(calendar.data().value(leapDay), 4);
+
+    // Same year and layout interpolates colors by date over 200ms.
+    calendar.updateData(2024, {{leapDay, 1}});
+    QCOMPARE(calendar.year(), 2024);
+    QCOMPARE(calendar.data().value(leapDay), 1);
+    QVERIFY(calendar.isTransitionActive());
+    QCOMPARE(calendar.lastTransitionDurationMs(), 200);
+    QCOMPARE(calendar.transitionProgress(), 0.0);
+    const QColor oldColor(255, 100, 100);
+    const QColor newColor(100, 255, 100);
+    QCOMPARE(calendar.displayedColorForDate(leapDay), oldColor);
+    calendar.setTransitionProgress(0.5);
+    const QColor middle = calendar.displayedColorForDate(leapDay);
+    QVERIFY(middle != oldColor && middle != newColor);
+    QVERIFY(middle.red() > newColor.red() && middle.red() < oldColor.red());
+    calendar.setTransitionProgress(1.0);
+    QVERIFY(!calendar.isTransitionActive());
+    QCOMPARE(calendar.transitionProgress(), 1.0);
+    QCOMPARE(calendar.displayedColorForDate(leapDay), newColor);
+
+    // Leap year to non-leap year crossfades two independent calendar layouts.
+    calendar.updateData(2023, {{QDate(2023, 1, 1), 2}});
+    QCOMPARE(calendar.year(), 2023);
+    QCOMPARE(calendar.data().value(QDate(2023, 1, 1)), 2);
+    QCOMPARE(calendar.data().contains(leapDay), false);
+    QCOMPARE(calendar.data().size(), 1);
+    QVERIFY(calendar.isTransitionActive());
+    QCOMPARE(calendar.transitionProgress(), 0.0);
+    QCOMPARE(calendar.displayedColorForDate(leapDay), QColor(230, 230, 230));
+    calendar.setTransitionProgress(0.5);
+    QVERIFY(!calendar.grab().isNull());
+    // Interrupt mid-transition with a third target: starts from visible state.
+    calendar.updateData(2024, {{QDate(2024, 1, 1), 3}});
+    QCOMPARE(calendar.year(), 2024);
+    QCOMPARE(calendar.transitionProgress(), 0.0);
+    QCOMPARE(calendar.data().value(QDate(2024, 1, 1)), 3);
+    QVERIFY(!calendar.data().contains(leapDay));
+    calendar.setTransitionProgress(0.5);
+    calendar.setTransitionProgress(1.0);
+    QCOMPARE(calendar.year(), 2024);
+    QCOMPARE(calendar.data().value(QDate(2024, 1, 1)), 3);
+
+    // Motion off commits immediately with exact final data.
+    Motion::setLevel(MotionLevel::Off);
+    calendar.updateData(2025, {{QDate(2025, 1, 5), 4}});
+    QVERIFY(!calendar.isTransitionActive());
+    QCOMPARE(calendar.transitionProgress(), 1.0);
+    QCOMPARE(calendar.lastTransitionDurationMs(), 0);
+    QCOMPARE(calendar.year(), 2025);
+    QCOMPARE(calendar.data().value(QDate(2025, 1, 5)), 4);
+    QCOMPARE(calendar.data().size(), 1);
+}
+
+void ComponentLibraryTest::radarChartInterpolatesTargetsWithoutFakeGeometry()
+{
+    using namespace darkeye::motion;
+    Motion::setLevel(MotionLevel::Full);
+    const auto restore = qScopeGuard([] { Motion::setLevel(MotionLevel::Full); });
+    darkeye::ThemeService themes(*qApp);
+
+    darkeye::RadarChartWidget radar({}, {}, {}, 5, &themes);
+    radar.resize(260, 230);
+    const QStringList categories{QStringLiteral("甲"), QStringLiteral("乙"),
+                                 QStringLiteral("丙"), QStringLiteral("丁")};
+    const QVector<qreal> first{1.0, 0.5, qQNaN(), qInf()};
+    radar.updateChart(categories, first, {QStringLiteral("100"), QStringLiteral("50"),
+                                          QStringLiteral("—"), QStringLiteral("—")});
+    // Public accessors always expose the real target data.
+    QCOMPARE(radar.categories(), categories);
+    QCOMPARE(radar.values().size(), 4);
+    QCOMPARE(radar.values().at(0), 1.0);
+    QCOMPARE(radar.values().at(1), 0.5);
+    QVERIFY(qIsNaN(radar.values().at(2)));
+    QVERIFY(qIsInf(radar.values().at(3)));
+    QVERIFY(radar.isTransitionActive());
+    QCOMPARE(radar.lastTransitionDurationMs(), 250);
+    QCOMPARE(radar.transitionProgress(), 0.0);
+    QVERIFY(qIsNaN(radar.drawnValues().at(2)));
+    QVERIFY(qIsNaN(radar.drawnValues().at(3)));
+    QVERIFY(qIsFinite(radar.drawnValues().at(0)));
+    QVERIFY(!radar.grab().isNull());
+    radar.setTransitionProgress(0.5);
+    QCOMPARE(radar.drawnValues().at(0), 0.5);
+    QCOMPARE(radar.drawnValues().at(1), 0.25);
+    QVERIFY(qIsNaN(radar.drawnValues().at(2)));
+    radar.setTransitionProgress(1.0);
+    QVERIFY(!radar.isTransitionActive());
+    QCOMPARE(radar.drawnValues().at(0), 1.0);
+    QCOMPARE(radar.drawnValues().at(1), 0.5);
+    QVERIFY(qIsNaN(radar.drawnValues().at(2)));
+    const int baseItems = 5 + 2 + categories.size() * 3;
+    QCOMPARE(radar.scene()->items().size(), baseItems);
+
+    // Repeated identical refresh/label switch does not restart animation.
+    radar.updateChart(categories, first, {QStringLiteral("A"), QStringLiteral("B"),
+                                          QStringLiteral("C"), QStringLiteral("D")});
+    QVERIFY(!radar.isTransitionActive());
+    QCOMPARE(radar.transitionProgress(), 1.0);
+    QCOMPARE(radar.categories(), categories);
+
+    // Normal update 200ms; non-finite source to finite target uses target
+    // directly instead of inventing zero or NaN coordinates.
+    const QVector<qreal> second{0.2, 0.8, 0.4, 0.9};
+    radar.updateChart(categories, second);
+    QVERIFY(radar.isTransitionActive());
+    QCOMPARE(radar.lastTransitionDurationMs(), 200);
+    QCOMPARE(radar.transitionProgress(), 0.0);
+    QCOMPARE(radar.drawnValues().at(0), 1.0);
+    QCOMPARE(radar.drawnValues().at(2), 0.4);
+    radar.setTransitionProgress(0.5);
+    QVERIFY(std::abs(radar.drawnValues().at(0) - 0.6) < 1e-9);
+    QVERIFY(std::abs(radar.drawnValues().at(1) - 0.65) < 1e-9);
+    QVERIFY(!radar.grab().isNull());
+
+    // Rapid reverse mid-transition continues from the currently drawn value.
+    const QVector<qreal> third{0.1, 0.1, 0.1, 0.1};
+    radar.updateChart(categories, third);
+    QCOMPARE(radar.values().at(0), 0.1);
+    QCOMPARE(radar.transitionProgress(), 0.0);
+    QVERIFY(std::abs(radar.drawnValues().at(0) - 0.6) < 1e-9);
+    radar.setTransitionProgress(0.5);
+    QVERIFY(std::abs(radar.drawnValues().at(0) - 0.35) < 1e-9);
+    radar.setTransitionProgress(1.0);
+    QCOMPARE(radar.drawnValues(), third);
+
+    // Resizing mid-transition recalculates against the new radius.
+    radar.resize(260, 230);
+    radar.updateChart(categories, second);
+    radar.setTransitionProgress(0.5);
+    radar.resize(380, 320);
+    QVERIFY(radar.isTransitionActive());
+    QCOMPARE(radar.transitionProgress(), 0.5);
+    QVERIFY(std::abs(radar.drawnValues().at(0) - 0.15) < 1e-9);
+    QCOMPARE(radar.sceneRect().size(), QSizeF(radar.viewport()->size()));
+    radar.setTransitionProgress(1.0);
+    QCOMPARE(radar.scene()->items().size(), baseItems);
+
+    // Dimension changes crossfade ~150ms with at most one temporary pair of
+    // items and keep target geometry (no index-based vertex morph).
+    const QStringList otherCategories{QStringLiteral("身"), QStringLiteral("腰"),
+                                       QStringLiteral("臀")};
+    const QVector<qreal> otherValues{0.3, 0.4, 0.5};
+    radar.updateChart(otherCategories, otherValues);
+    QCOMPARE(radar.categories(), otherCategories);
+    QCOMPARE(radar.values(), otherValues);
+    QCOMPARE(radar.drawnValues(), otherValues);
+    QCOMPARE(radar.lastTransitionDurationMs(), 150);
+    QVERIFY(radar.isTransitionActive());
+    QCOMPARE(radar.transitionProgress(), 0.0);
+    QCOMPARE(radar.scene()->items().size(), 5 + 2 + 3 * 3 + 2);
+    radar.setTransitionProgress(0.5);
+    QVERIFY(!radar.grab().isNull());
+    radar.setTransitionProgress(1.0);
+    QVERIFY(!radar.isTransitionActive());
+    QCOMPARE(radar.scene()->items().size(), 5 + 2 + 3 * 3);
+
+    // Empty result clears axes and items without NaN geometry.
+    radar.updateChart({}, {});
+    QVERIFY(!radar.isTransitionActive());
+    QVERIFY(radar.values().isEmpty());
+    QCOMPARE(radar.scene()->items().size(), 5 + 2);
+
+    // Reduced mode fades briefly with final geometry; Off completes directly.
+    radar.updateChart(categories, second);
+    Motion::setLevel(MotionLevel::Reduced);
+    radar.updateChart(categories, third);
+    QVERIFY(radar.isTransitionActive());
+    QCOMPARE(radar.lastTransitionDurationMs(), 100);
+    QCOMPARE(radar.drawnValues(), third);
+    radar.setTransitionProgress(1.0);
+    Motion::setLevel(MotionLevel::Off);
+    radar.updateChart(categories, second);
+    QVERIFY(!radar.isTransitionActive());
+    QCOMPARE(radar.transitionProgress(), 1.0);
+    QCOMPARE(radar.lastTransitionDurationMs(), 0);
+    QCOMPARE(radar.drawnValues(), second);
+    QCOMPARE(radar.values(), second);
+    QCOMPARE(radar.scene()->items().size(), 5 + 2 + 4 * 3);
 }
 
 void ComponentLibraryTest::scrollMenuKeepsSelectionContract()
@@ -1162,6 +1460,407 @@ void ComponentLibraryTest::idCheckListKeepsStableSelectionWhileFiltering()
     selector.clearSelection();
     QVERIFY(selector.selectedIds().isEmpty());
     QCOMPARE(changed.count(), 2);
+}
+
+void ComponentLibraryTest::motionPreferencesPersistAndCancelAnimations()
+{
+    using namespace darkeye::motion;
+    Motion::setLevel(MotionLevel::Full);
+    const auto restore = qScopeGuard([] { Motion::setLevel(MotionLevel::Full); });
+    QCOMPARE(MotionTokens::immediate, 80);
+    QCOMPARE(MotionTokens::shortFeedback, 120);
+    QCOMPARE(MotionTokens::control, 160);
+    QCOMPARE(MotionTokens::layout, 220);
+    QCOMPARE(MotionTokens::locate, 300);
+    QCOMPARE(Motion::fromSettings(QString{}), MotionLevel::Full);
+    QCOMPARE(Motion::fromSettings(QStringLiteral("unknown")), MotionLevel::Full);
+    QCOMPARE(Motion::fromSettings(QStringLiteral("reduced")), MotionLevel::Reduced);
+    QCOMPARE(Motion::fromSettings(QStringLiteral("OFF")), MotionLevel::Off);
+    QCOMPARE(Motion::toSettings(MotionLevel::Full), QStringLiteral("FULL"));
+    QCOMPARE(Motion::toSettings(MotionLevel::Reduced), QStringLiteral("REDUCED"));
+    QCOMPARE(Motion::toSettings(MotionLevel::Off), QStringLiteral("OFF"));
+    QCOMPARE(Motion::transformDuration(160), 160);
+    Motion::setLevel(MotionLevel::Reduced);
+    QCOMPARE(Motion::transformDuration(160), 0);
+    QCOMPARE(Motion::feedbackDuration(160), 100);
+    Motion::setLevel(MotionLevel::Off);
+    QCOMPARE(Motion::feedbackDuration(160), 0);
+    Motion::setLevel(MotionLevel::Full);
+
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString settingsFile = directory.filePath(QStringLiteral("settings.ini"));
+    auto appSettings = darkeye::settings::app(settingsFile);
+    QCOMPARE(appSettings.motionLevel, QStringLiteral("FULL"));
+    for (const QString &level : {QStringLiteral("FULL"), QStringLiteral("REDUCED"),
+                                 QStringLiteral("OFF")}) {
+        appSettings.motionLevel = level;
+        darkeye::settings::saveApp(appSettings, settingsFile);
+        QCOMPARE(darkeye::settings::app(settingsFile).motionLevel, level);
+    }
+
+    QSettings raw(settingsFile, QSettings::IniFormat);
+    raw.setValue(QStringLiteral("App/MotionLevel"), QStringLiteral("garbage"));
+    raw.sync();
+    QCOMPARE(darkeye::settings::app(settingsFile).motionLevel, QStringLiteral("FULL"));
+    raw.setValue(QStringLiteral("App/MotionLevel"), QStringLiteral("off"));
+    raw.sync();
+    QCOMPARE(darkeye::settings::app(settingsFile).motionLevel, QStringLiteral("OFF"));
+    raw.setValue(QStringLiteral("App/MotionLevel"), QStringLiteral("REDUCED"));
+    raw.sync();
+
+    Motion::setLevel(Motion::fromSettings(darkeye::settings::app(settingsFile).motionLevel));
+    QCOMPARE(Motion::level(), MotionLevel::Reduced);
+    darkeye::ThemeService themes(*qApp);
+    darkeye::CommonSettingsPage page(themes, nullptr, settingsFile);
+    page.initialize();
+    auto *selector = page.findChild<QComboBox *>(QStringLiteral("motionLevelSelector"));
+    QVERIFY(selector);
+    QCOMPARE(selector->count(), 3);
+    QCOMPARE(selector->currentData().toString(), QStringLiteral("REDUCED"));
+
+    selector->setCurrentIndex(selector->findData(QStringLiteral("FULL")));
+    QCOMPARE(Motion::level(), MotionLevel::Full);
+    QCOMPARE(darkeye::settings::app(settingsFile).motionLevel, QStringLiteral("FULL"));
+
+    // Switching while a driver is active stops it and lands on the legal target.
+    darkeye::RotateButton rotate(QStringLiteral("refresh_cw"), &themes);
+    auto *rotateAnimation = rotate.findChild<QPropertyAnimation *>();
+    QVERIFY(rotateAnimation);
+    QTest::mousePress(&rotate, Qt::LeftButton);
+    QCOMPARE(rotateAnimation->state(), QAbstractAnimation::Running);
+    QTRY_VERIFY_WITH_TIMEOUT(rotate.angle() > 0.0, 500);
+    selector->setCurrentIndex(selector->findData(QStringLiteral("OFF")));
+    QCOMPARE(Motion::level(), MotionLevel::Off);
+    QCOMPARE(rotateAnimation->state(), QAbstractAnimation::Stopped);
+    QVERIFY(std::abs(std::fmod(rotate.angle(), 180.0)) < 1e-6);
+    QCOMPARE(darkeye::settings::app(settingsFile).motionLevel, QStringLiteral("OFF"));
+
+    darkeye::CommonSettingsPage reopened(themes, nullptr, settingsFile);
+    reopened.initialize();
+    auto *reopenedSelector =
+        reopened.findChild<QComboBox *>(QStringLiteral("motionLevelSelector"));
+    QVERIFY(reopenedSelector);
+    QCOMPARE(reopenedSelector->currentData().toString(), QStringLiteral("OFF"));
+
+    // Simulated restart reads the persisted preference and new controls inherit it.
+    Motion::setLevel(MotionLevel::Full);
+    Motion::setLevel(Motion::fromSettings(darkeye::settings::app(settingsFile).motionLevel));
+    QCOMPARE(Motion::level(), MotionLevel::Off);
+    darkeye::RotateButton offRotate(QStringLiteral("refresh_cw"), &themes);
+    auto *offAnimation = offRotate.findChild<QPropertyAnimation *>();
+    QVERIFY(offAnimation);
+    QSignalSpy offClicked(&offRotate, &QPushButton::clicked);
+    QTest::mouseClick(&offRotate, Qt::LeftButton);
+    QCOMPARE(offClicked.count(), 1);
+    QCOMPARE(offAnimation->state(), QAbstractAnimation::Stopped);
+    QVERIFY(std::abs(std::fmod(offRotate.angle(), 180.0)) < 1e-6);
+}
+
+void ComponentLibraryTest::controlDurationsContinueAndRespectMotionModes()
+{
+    using namespace darkeye::motion;
+    Motion::setLevel(MotionLevel::Full);
+    const auto restore = qScopeGuard([] { Motion::setLevel(MotionLevel::Full); });
+    darkeye::ThemeService themes(*qApp);
+    QVERIFY(themes.setTheme(darkeye::ThemeId::Light));
+
+    // ToggleSwitch: 160 ms synchronized color and thumb, rapid toggles keep semantics.
+    darkeye::ToggleSwitch toggle(48, 24, &themes);
+    const auto toggleAnimations = toggle.findChildren<QPropertyAnimation *>();
+    QCOMPARE(toggleAnimations.size(), 2);
+    QSignalSpy toggled(&toggle, &QAbstractButton::toggled);
+    toggle.setChecked(true);
+    for (auto *animation : toggleAnimations) QCOMPARE(animation->duration(), 160);
+    toggle.setChecked(false);
+    toggle.setChecked(true);
+    QCOMPARE(toggled.count(), 3);
+    QTRY_COMPARE_WITH_TIMEOUT(toggle.offset(), 26.0, 1000);
+    QCOMPARE(toggle.backgroundColor(), QColor(themes.currentTokens().primary));
+    toggle.setChecked(false);
+    Motion::setLevel(MotionLevel::Off);
+    for (auto *animation : toggleAnimations)
+        QCOMPARE(animation->state(), QAbstractAnimation::Stopped);
+    QCOMPARE(toggle.offset(), 2.0);
+    QCOMPARE(toggle.backgroundColor(), QColor(themes.currentTokens().border));
+    toggle.setChecked(true);
+    QCOMPARE(toggle.offset(), 26.0);
+    QCOMPARE(toggle.backgroundColor(), QColor(themes.currentTokens().primary));
+    QVERIFY(themes.setTheme(darkeye::ThemeId::Dark));
+    QCOMPARE(toggle.offset(), 26.0);
+    QCOMPARE(toggle.backgroundColor(), QColor(themes.currentTokens().primary));
+    Motion::setLevel(MotionLevel::Reduced);
+    toggle.setChecked(false);
+    QCOMPARE(toggle.offset(), 2.0);
+    bool sawColorFeedback = false;
+    for (auto *animation : toggleAnimations) {
+        if (animation->state() == QAbstractAnimation::Running) {
+            sawColorFeedback = true;
+            QVERIFY(animation->duration() <= 100);
+        }
+    }
+    QTRY_COMPARE_WITH_TIMEOUT(toggle.backgroundColor(), QColor(themes.currentTokens().border), 1000);
+    QVERIFY(sawColorFeedback || toggle.backgroundColor() == QColor(themes.currentTokens().border));
+    toggle.setEnabled(false);
+    toggle.setChecked(true);
+    QSignalSpy disabledToggled(&toggle, &QAbstractButton::toggled);
+    QTest::mouseClick(&toggle, Qt::LeftButton);
+    QCOMPARE(disabledToggled.count(), 0);
+    QCOMPARE(toggle.offset(), 26.0);
+
+    // HeartLabel: 280 ms bounce, cancel settles in 160 ms without amplification.
+    Motion::setLevel(MotionLevel::Full);
+    darkeye::HeartLabel heart;
+    auto *heartAnimation = heart.findChild<QPropertyAnimation *>();
+    QVERIFY(heartAnimation);
+    QSignalSpy clicked(&heart, &darkeye::HeartLabel::clicked);
+    QTest::mousePress(&heart, Qt::LeftButton);
+    QCOMPARE(heartAnimation->duration(), 280);
+    QTRY_VERIFY_WITH_TIMEOUT(heart.scale() < 0.99, 1000);
+    const qreal interruptedScale = heart.scale();
+    QTest::mousePress(&heart, Qt::LeftButton);
+    QCOMPARE(heartAnimation->duration(), 160);
+    QVERIFY(heart.scale() <= 1.0 + 1e-6);
+    QVERIFY(heart.scale() >= interruptedScale - 1e-6);
+    QTRY_VERIFY_WITH_TIMEOUT(std::abs(heart.scale() - 1.0) < 1e-6, 1000);
+    QVERIFY(!heart.isChecked());
+    QCOMPARE(clicked.count(), 2);
+    for (int i = 0; i < 9; ++i) QTest::mousePress(&heart, Qt::LeftButton);
+    QCOMPARE(clicked.count(), 11);
+    QVERIFY(heart.isChecked());
+    QTRY_VERIFY_WITH_TIMEOUT(std::abs(heart.scale() - 1.0) < 1e-6, 1500);
+    QTest::mousePress(&heart, Qt::LeftButton);
+    QTRY_VERIFY_WITH_TIMEOUT(std::abs(heart.scale() - 1.0) < 1e-6, 1000);
+    QTest::mousePress(&heart, Qt::LeftButton);
+    QTRY_VERIFY_WITH_TIMEOUT(heart.scale() < 0.99, 1000);
+    Motion::setLevel(MotionLevel::Off);
+    QCOMPARE(heartAnimation->state(), QAbstractAnimation::Stopped);
+    QCOMPARE(heart.scale(), 1.0);
+    QTest::mousePress(&heart, Qt::LeftButton);
+    QCOMPARE(heart.scale(), 1.0);
+    QCOMPARE(heartAnimation->state(), QAbstractAnimation::Stopped);
+    Motion::setLevel(MotionLevel::Reduced);
+    QTest::mousePress(&heart, Qt::LeftButton);
+    QCOMPARE(heart.scale(), 1.0);
+    QCOMPARE(heartAnimation->state(), QAbstractAnimation::Stopped);
+    QCOMPARE(clicked.count(), 15);
+
+    // RotateButton / ShakeButton: 280/220 ms, off/reduced immediate legal endpoints.
+    Motion::setLevel(MotionLevel::Full);
+    darkeye::RotateButton rotate(QStringLiteral("refresh_cw"), &themes);
+    auto *rotateAnimation = rotate.findChild<QPropertyAnimation *>();
+    QVERIFY(rotateAnimation);
+    QSignalSpy rotateClicked(&rotate, &QPushButton::clicked);
+    QTest::mousePress(&rotate, Qt::LeftButton);
+    QCOMPARE(rotateAnimation->duration(), 280);
+    QTRY_VERIFY_WITH_TIMEOUT(rotate.angle() > 0.0 && rotate.angle() < 180.0, 1000);
+    Motion::setLevel(MotionLevel::Off);
+    QCOMPARE(rotateAnimation->state(), QAbstractAnimation::Stopped);
+    QVERIFY(std::abs(std::fmod(rotate.angle(), 180.0)) < 1e-6);
+    QTest::mouseClick(&rotate, Qt::LeftButton);
+    QCOMPARE(rotateClicked.count(), 1);
+    QCOMPARE(rotateAnimation->state(), QAbstractAnimation::Stopped);
+    QVERIFY(std::abs(std::fmod(rotate.angle(), 180.0)) < 1e-6);
+    Motion::setLevel(MotionLevel::Reduced);
+    QTest::mouseClick(&rotate, Qt::LeftButton);
+    QCOMPARE(rotateAnimation->state(), QAbstractAnimation::Stopped);
+    QVERIFY(std::abs(std::fmod(rotate.angle(), 180.0)) < 1e-6);
+
+    Motion::setLevel(MotionLevel::Full);
+    darkeye::ShakeButton shake(QStringLiteral("settings"), &themes);
+    auto *shakeAnimation = shake.findChild<QPropertyAnimation *>();
+    QVERIFY(shakeAnimation);
+    QSignalSpy shakeClicked(&shake, &QPushButton::clicked);
+    QTest::mousePress(&shake, Qt::LeftButton);
+    QCOMPARE(shakeAnimation->duration(), 220);
+    QTRY_VERIFY_WITH_TIMEOUT(std::abs(shake.iconOffset()) > 0.1, 1000);
+    for (int i = 0; i < 10; ++i) QTest::mouseClick(&shake, Qt::LeftButton);
+    QTRY_COMPARE_WITH_TIMEOUT(shakeAnimation->state(), QAbstractAnimation::Stopped, 2000);
+    QCOMPARE(shake.iconOffset(), 0.0);
+    QCOMPARE(shakeClicked.count(), 10);
+    QTest::mousePress(&shake, Qt::LeftButton);
+    QTRY_VERIFY_WITH_TIMEOUT(std::abs(shake.iconOffset()) > 0.1, 1000);
+    Motion::setLevel(MotionLevel::Off);
+    QCOMPARE(shakeAnimation->state(), QAbstractAnimation::Stopped);
+    QCOMPARE(shake.iconOffset(), 0.0);
+    QTest::mouseClick(&shake, Qt::LeftButton);
+    QCOMPARE(shake.iconOffset(), 0.0);
+    QCOMPARE(shakeAnimation->state(), QAbstractAnimation::Stopped);
+    Motion::setLevel(MotionLevel::Reduced);
+    QTest::mouseClick(&shake, Qt::LeftButton);
+    QCOMPARE(shake.iconOffset(), 0.0);
+    QCOMPARE(shakeAnimation->state(), QAbstractAnimation::Stopped);
+
+    // Destroying active controls stops cleanly without later updates.
+    Motion::setLevel(MotionLevel::Full);
+    auto *destroyedToggle = new darkeye::ToggleSwitch(48, 24, &themes);
+    QPointer<darkeye::ToggleSwitch> toggleGuard(destroyedToggle);
+    destroyedToggle->setChecked(true);
+    delete destroyedToggle;
+    auto *destroyedHeart = new darkeye::HeartLabel;
+    QPointer<darkeye::HeartLabel> heartGuard(destroyedHeart);
+    QTest::mousePress(destroyedHeart, Qt::LeftButton);
+    delete destroyedHeart;
+    QCoreApplication::processEvents();
+    QVERIFY(!toggleGuard);
+    QVERIFY(!heartGuard);
+}
+
+void ComponentLibraryTest::toastMotionGroupingHoverAndLifecycle()
+{
+    using namespace darkeye::motion;
+    Motion::setLevel(MotionLevel::Full);
+    const auto restore = qScopeGuard([] { Motion::setLevel(MotionLevel::Full); });
+    darkeye::ThemeService themes(*qApp);
+    QWidget anchorA;
+    anchorA.setGeometry(100, 100, 500, 300);
+    anchorA.show();
+    QWidget anchorB;
+    anchorB.setGeometry(700, 200, 420, 300);
+    anchorB.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&anchorA));
+    QVERIFY(QTest::qWaitForWindowExposed(&anchorB));
+
+    const auto animationsStopped =
+        [](const QList<QPointer<darkeye::ToastNotification>> &toasts) {
+        for (const QPointer<darkeye::ToastNotification> &toast : toasts) {
+            if (!toast) continue;
+            for (auto *animation : toast->findChildren<QPropertyAnimation *>())
+                if (animation->state() != QAbstractAnimation::Stopped) return false;
+        }
+        return true;
+    };
+    const auto expectedPosition = [](QWidget &anchor, const auto &toast, int offset) {
+        const QPoint origin = anchor.mapToGlobal(anchor.rect().topLeft());
+        return QPoint(origin.x() + anchor.width() - toast->width() - 16,
+                      origin.y() + 16 + offset);
+    };
+
+    QList<QPointer<darkeye::ToastNotification>> groupA;
+    QList<QPointer<darkeye::ToastNotification>> groupB;
+    for (int i = 0; i < 3; ++i) {
+        groupA.append(darkeye::Toast::showSuccess(&anchorA, QStringLiteral("A%1").arg(i),
+                                                 &themes, 0));
+        groupB.append(darkeye::Toast::showWarning(&anchorB, QStringLiteral("B%1").arg(i),
+                                                 &themes, 0));
+    }
+    const auto allToasts = groupA + groupB;
+    QTRY_VERIFY_WITH_TIMEOUT(animationsStopped(allToasts), 2000);
+    int offsetA = 0;
+    int offsetB = 0;
+    for (int i = 0; i < 3; ++i) {
+        QCOMPARE(groupA[i]->pos(), expectedPosition(anchorA, groupA[i], offsetA));
+        offsetA += groupA[i]->height() + 8;
+        QCOMPARE(groupB[i]->pos(), expectedPosition(anchorB, groupB[i], offsetB));
+        offsetB += groupB[i]->height() + 8;
+        auto *timer = groupA[i]->findChild<QTimer *>();
+        QVERIFY(timer && !timer->isActive());
+    }
+
+    // Closing the middle toast is idempotent and repositions the remaining stack.
+    QPointer<darkeye::ToastNotification> middleGuard = groupA[1];
+    int destroyedCount = 0;
+    QObject::connect(middleGuard.data(), &QObject::destroyed, [&destroyedCount] { ++destroyedCount; });
+    middleGuard->close();
+    middleGuard->close();
+    QTRY_VERIFY_WITH_TIMEOUT(middleGuard.isNull(), 1000);
+    QCOMPARE(destroyedCount, 1);
+    QTRY_VERIFY_WITH_TIMEOUT(animationsStopped(
+        QList<QPointer<darkeye::ToastNotification>>{groupA[0], groupA[2], groupB[0], groupB[1], groupB[2]}), 2000);
+    QCOMPARE(groupA[2]->pos(), expectedPosition(anchorA, groupA[2],
+                                               groupA[0]->height() + 8));
+    QCOMPARE(groupB[0]->pos(), expectedPosition(anchorB, groupB[0], 0));
+    groupA.removeAt(1);
+    const auto remainingToasts = groupA + groupB;
+    for (const auto &toast : remainingToasts) {
+        if (!toast || !toast->isVisible()) continue;
+        toast->close();
+    }
+    QTRY_VERIFY_WITH_TIMEOUT(std::none_of(remainingToasts.cbegin(), remainingToasts.cend(),
+        [](const QPointer<darkeye::ToastNotification> &toast) {
+            return toast && toast->isVisible();
+        }), 2000);
+
+    // Hover pauses and preserves remaining dwell; non-positive duration stays permanent.
+    auto *hoverToast = darkeye::Toast::showMessage(&anchorA, QStringLiteral("hover"),
+                                                  darkeye::Toast::Level::Info, 400, &themes);
+    QPointer<darkeye::ToastNotification> hoverGuard(hoverToast);
+    auto *hoverTimer = hoverToast->findChild<QTimer *>();
+    QVERIFY(hoverTimer && hoverTimer->isActive());
+    QEnterEvent enter(QPointF(4, 4), QPointF(4, 4), QPointF(4, 4));
+    QCoreApplication::sendEvent(hoverToast, &enter);
+    QVERIFY(!hoverTimer->isActive());
+    QTest::qWait(140);
+    QVERIFY(!hoverGuard.isNull() && hoverGuard->isVisible());
+    QVERIFY(!hoverTimer->isActive());
+    QElapsedTimer leaveClock;
+    leaveClock.start();
+    QEvent leave(QEvent::Leave);
+    QCoreApplication::sendEvent(hoverToast, &leave);
+    QVERIFY(hoverTimer->isActive());
+    QTRY_VERIFY_WITH_TIMEOUT(!hoverGuard || !hoverGuard->isVisible(), 1200);
+    QVERIFY(leaveClock.elapsed() >= 150);
+    QTRY_VERIFY_WITH_TIMEOUT(hoverGuard.isNull(), 1000);
+
+    auto *permanent = darkeye::Toast::showMessage(&anchorB, QStringLiteral("permanent"),
+                                                  darkeye::Toast::Level::Info, 0, &themes);
+    QPointer<darkeye::ToastNotification> permanentGuard(permanent);
+    auto *permanentTimer = permanent->findChild<QTimer *>();
+    QVERIFY(permanentTimer && !permanentTimer->isActive());
+    QCoreApplication::sendEvent(permanent, &enter);
+    QCoreApplication::sendEvent(permanent, &leave);
+    QTest::qWait(60);
+    QVERIFY(!permanentGuard.isNull() && permanentGuard->isVisible());
+    permanentGuard->close();
+    QTRY_VERIFY_WITH_TIMEOUT(permanentGuard.isNull(), 1000);
+
+    // Reduced mode drops positional motion and Off skips all transitions.
+    Motion::setLevel(MotionLevel::Reduced);
+    auto *reduced = darkeye::Toast::showMessage(&anchorB, QStringLiteral("reduced"),
+                                                darkeye::Toast::Level::Info, 0, &themes);
+    QPointer<darkeye::ToastNotification> reducedGuard(reduced);
+    QCOMPARE(reduced->pos(), expectedPosition(anchorB, reduced, 0));
+    for (auto *animation : reduced->findChildren<QPropertyAnimation *>()) {
+        if (animation->state() == QAbstractAnimation::Running)
+            QVERIFY(animation->duration() <= 100);
+    }
+    reducedGuard->close();
+    QTRY_VERIFY_WITH_TIMEOUT(reducedGuard.isNull(), 1000);
+
+    Motion::setLevel(MotionLevel::Off);
+    auto *off = darkeye::Toast::showMessage(&anchorA, QStringLiteral("off"),
+                                            darkeye::Toast::Level::Info, 0, &themes);
+    QPointer<darkeye::ToastNotification> offGuard(off);
+    QCOMPARE(off->pos(), expectedPosition(anchorA, off, 0));
+    for (auto *animation : off->findChildren<QPropertyAnimation *>())
+        QCOMPARE(animation->state(), QAbstractAnimation::Stopped);
+    offGuard->close();
+    QCoreApplication::processEvents();
+    QTRY_VERIFY_WITH_TIMEOUT(offGuard.isNull(), 1000);
+
+    // Destroying the anchor synchronously clears its toast without recursion.
+    Motion::setLevel(MotionLevel::Full);
+    auto *temporaryAnchor = new QWidget;
+    temporaryAnchor->setGeometry(120, 420, 360, 220);
+    temporaryAnchor->show();
+    QVERIFY(QTest::qWaitForWindowExposed(temporaryAnchor));
+    auto *orphan = darkeye::Toast::showMessage(temporaryAnchor, QStringLiteral("orphan"),
+                                               darkeye::Toast::Level::Info, 0, &themes);
+    QPointer<darkeye::ToastNotification> orphanGuard(orphan);
+    delete temporaryAnchor;
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    QCoreApplication::processEvents();
+    QTRY_VERIFY_WITH_TIMEOUT(orphanGuard.isNull(), 1000);
+
+    // The next toast starts a clean group on the surviving anchor.
+    auto *fresh = darkeye::Toast::showMessage(&anchorA, QStringLiteral("fresh"),
+                                              darkeye::Toast::Level::Info, 0, &themes);
+    QPointer<darkeye::ToastNotification> freshGuard(fresh);
+    QTRY_VERIFY_WITH_TIMEOUT(animationsStopped(
+        QList<QPointer<darkeye::ToastNotification>>{freshGuard}), 2000);
+    QCOMPARE(fresh->pos(), expectedPosition(anchorA, fresh, 0));
+    freshGuard->close();
+    QTRY_VERIFY_WITH_TIMEOUT(freshGuard.isNull(), 1000);
 }
 
 DARKEYE_TEST_MAIN(ComponentLibraryTest, QApplication)

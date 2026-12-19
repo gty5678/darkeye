@@ -1,6 +1,7 @@
 #include "ui/layouts/myads/WorkspaceWidget.h"
 
 #include "darkeye_ui/theme/IconProvider.h"
+#include "motion/Motion.h"
 
 #include <QCoreApplication>
 #include <QApplication>
@@ -254,6 +255,42 @@ bool isHorizontalSplit(DropZone zone)
            zone == DropZone::RootLeft || zone == DropZone::RootRight;
 }
 
+void collectPaneIds(const std::shared_ptr<LayoutNode> &node, QSet<QString> &ids)
+{
+    if (!node) return;
+    if (node->kind == LayoutNode::Kind::Pane) {
+        ids.insert(node->paneId);
+        return;
+    }
+    for (const auto &child : node->children) collectPaneIds(child, ids);
+}
+
+std::shared_ptr<LayoutNode> splitParent(const std::shared_ptr<LayoutNode> &node,
+                                        const QString &paneId)
+{
+    if (!node || node->kind != LayoutNode::Kind::Split) return {};
+    for (const auto &child : node->children) {
+        if (child && child->kind == LayoutNode::Kind::Pane && child->paneId == paneId)
+            return node;
+        if (auto found = splitParent(child, paneId)) return found;
+    }
+    return {};
+}
+
+QSet<QString> splitAffectedPanes(const LayoutTree &tree, const QString &paneId,
+                                 Qt::Orientation orientation)
+{
+    const auto parent = splitParent(tree.root(), paneId);
+    if (parent && parent->orientation == orientation) {
+        // Inserting into the same parent splitter adds a handle and changes
+        // the sibling/descendant geometry, so include that whole subtree.
+        QSet<QString> ids;
+        for (const auto &child : parent->children) collectPaneIds(child, ids);
+        return ids;
+    }
+    return QSet<QString>{paneId};
+}
+
 bool isVerticalSidebarTree(const std::shared_ptr<LayoutNode> &node)
 {
     return node->kind == LayoutNode::Kind::Pane ||
@@ -264,16 +301,21 @@ bool isVerticalSidebarTree(const std::shared_ptr<LayoutNode> &node)
 // Heavy pages (3D viewports, graphs, ...) skip snapshotting and animate as
 // themed placeholders. Pages can opt in from application code by setting
 // `myadsHeavyLayout=true` or `myadsLayoutTransition="placeholder"` on their
-// content widget; OpenGL/Quick widgets are detected automatically.
+// content widget; OpenGL/Quick/QRhi widgets are detected automatically.
 bool contentUsesLayoutPlaceholder(const QWidget *widget)
 {
     if (!widget) return false;
     if (widget->property("myadsHeavyLayout").toBool()) return true;
     if (widget->property("myadsLayoutTransition").toString() ==
         QLatin1String("placeholder")) return true;
-    if (widget->inherits("QOpenGLWidget") || widget->inherits("QQuickWidget")) return true;
+    const auto usesNativeCanvas = [](const QWidget *candidate) {
+        return candidate->inherits("QOpenGLWidget") ||
+               candidate->inherits("QQuickWidget") ||
+               candidate->inherits("QRhiWidget");
+    };
+    if (usesNativeCanvas(widget)) return true;
     for (const QWidget *child : widget->findChildren<QWidget *>())
-        if (child->inherits("QOpenGLWidget") || child->inherits("QQuickWidget")) return true;
+        if (usesNativeCanvas(child)) return true;
     return false;
 }
 
@@ -282,6 +324,16 @@ bool paneUsesLayoutPlaceholder(const PaneWidget *pane)
     if (!pane) return false;
     const QString current = pane->currentContentId();
     return !current.isEmpty() && contentUsesLayoutPlaceholder(pane->contentWidget(current));
+}
+
+// Test/diagnostic probe: count layout snapshot grabs per pane so callers can
+// assert that placeholder panes never trigger a grab.
+QPixmap grabLayoutSnapshot(PaneWidget *pane)
+{
+    if (!pane) return {};
+    const int count = pane->property("layoutSnapshotGrabCount").toInt();
+    pane->setProperty("layoutSnapshotGrabCount", count + 1);
+    return pane->grab();
 }
 
 LayoutTree singleSidebarPane(const QString &id)
@@ -851,6 +903,21 @@ WorkspaceWidget::WorkspaceWidget(QWidget *parent, const DockTheme &theme, bool w
     m_layoutTransition = new LayoutTransitionOverlay(this);
     m_preview = new PreviewOverlay(this);
     applyTheme(theme);
+    connect(&motion::Motion::instance(), &motion::Motion::levelChanged, this,
+            [this](motion::MotionLevel level) {
+        if (level == motion::MotionLevel::Full) return;
+        if (m_layoutTransition) m_layoutTransition->dismiss();
+        if (m_preview) m_preview->hide();
+        for (const SidebarSide side : {SidebarSide::Left, SidebarSide::Right}) {
+            auto *animation = side == SidebarSide::Left ? m_leftSidebarAnimation
+                                                        : m_rightSidebarAnimation;
+            const Sidebar &bar = sidebar(side);
+            const double target = bar.open ? 1.0 : 0.0;
+            if ((animation && animation->state() != QAbstractAnimation::Stopped)
+                || std::abs(bar.progress - target) > 1e-6)
+                finishSidebarAnimation(side);
+        }
+    });
     qApp->installEventFilter(this);
 }
 
@@ -1021,6 +1088,10 @@ void WorkspaceWidget::animateSidebar(SidebarSide side, double target)
     auto &bar = sidebar(side);
     if (!animation) return;
     animation->stop();
+    if (!motion::Motion::isFull()) {
+        finishSidebarAnimation(side);
+        return;
+    }
     if (std::abs(bar.progress - target) < 1e-6) {
         finishSidebarAnimation(side);
         return;
@@ -1519,10 +1590,77 @@ void WorkspaceWidget::rebuild(LayoutTree &tree, bool preserveContents)
     if (m_preview) m_preview->raise();
 }
 
-WorkspaceWidget::LayoutSnapshot WorkspaceWidget::captureLayoutSnapshot() const
+void WorkspaceWidget::setLayoutSnapshotPixelBudget(qint64 budgetPixels)
+{
+    m_layoutSnapshotBudgetPixels = std::max<qint64>(0, budgetPixels);
+    setProperty("layoutSnapshotBudgetPixels", m_layoutSnapshotBudgetPixels);
+}
+
+qint64 WorkspaceWidget::layoutSnapshotPixelBudget() const noexcept
+{
+    return m_layoutSnapshotBudgetPixels;
+}
+
+void WorkspaceWidget::resetLayoutSnapshotStats()
+{
+    m_layoutSnapshotPixelsUsed = 0;
+    m_layoutSnapshotPhysicalPixels = 0;
+    m_layoutSnapshotGrabs = 0;
+    m_layoutSnapshotPlaceholders = 0;
+    m_layoutSnapshotTimer.restart();
+    publishLayoutSnapshotStats();
+}
+
+void WorkspaceWidget::publishLayoutSnapshotStats()
+{
+    setProperty("layoutSnapshotGrabCount", m_layoutSnapshotGrabs);
+    setProperty("layoutSnapshotPhysicalPixels", m_layoutSnapshotPhysicalPixels);
+    setProperty("layoutSnapshotDurationMs",
+                m_layoutSnapshotTimer.isValid() ? m_layoutSnapshotTimer.elapsed() : 0);
+    setProperty("layoutSnapshotPlaceholderCount", m_layoutSnapshotPlaceholders);
+    setProperty("layoutSnapshotBudgetPixels", m_layoutSnapshotBudgetPixels);
+}
+
+bool WorkspaceWidget::capturePaneSnapshot(PaneWidget *pane, LayoutPaneSnapshot &entry)
+{
+    entry.placeholder = true;
+    if (!pane) return false;
+    if (paneUsesLayoutPlaceholder(pane)) {
+        ++m_layoutSnapshotPlaceholders;
+        return false;
+    }
+    const qreal dpr = pane->devicePixelRatioF();
+    const qint64 expectedPixels =
+        static_cast<qint64>(std::ceil(pane->width() * dpr))
+        * static_cast<qint64>(std::ceil(pane->height() * dpr));
+    if (m_layoutSnapshotPixelsUsed + expectedPixels > m_layoutSnapshotBudgetPixels) {
+        // Budget covers before and after snapshots together; fall back to a
+        // themed placeholder before paying for the grab.
+        ++m_layoutSnapshotPlaceholders;
+        return false;
+    }
+    const QPixmap pixmap = grabLayoutSnapshot(pane);
+    if (pixmap.isNull()) {
+        ++m_layoutSnapshotPlaceholders;
+        return false;
+    }
+    const qint64 physicalPixels = static_cast<qint64>(pixmap.width()) * pixmap.height();
+    ++m_layoutSnapshotGrabs;
+    m_layoutSnapshotPixelsUsed += physicalPixels;
+    m_layoutSnapshotPhysicalPixels += physicalPixels;
+    entry.pixmap = pixmap;
+    entry.placeholder = false;
+    return true;
+}
+
+WorkspaceWidget::LayoutSnapshot WorkspaceWidget::captureLayoutSnapshot(
+    const QSet<QString> *onlyPaneIds, bool grabImages)
 {
     LayoutSnapshot snapshot;
-    if (!isVisible() || !m_rootWidget) return snapshot;
+    if (!motion::Motion::isFull() || !isVisible() || !m_rootWidget) {
+        publishLayoutSnapshotStats();
+        return snapshot;
+    }
     for (auto it = m_panes.cbegin(); it != m_panes.cend(); ++it) {
         PaneWidget *item = it.value();
         if (!item || !item->isVisible()) continue;
@@ -1530,13 +1668,14 @@ WorkspaceWidget::LayoutSnapshot WorkspaceWidget::captureLayoutSnapshot() const
         if (rectangle.width() <= 0 || rectangle.height() <= 0) continue;
         LayoutPaneSnapshot entry;
         entry.rect = rectangle;
-        entry.placeholder = paneUsesLayoutPlaceholder(item);
-        if (!entry.placeholder) {
-            entry.pixmap = item->grab();
-            if (entry.pixmap.isNull()) entry.placeholder = true;
-        }
+        entry.placeholder = true;
+        const bool inScope = !onlyPaneIds || onlyPaneIds->contains(it.key());
+        if (inScope && grabImages) (void)capturePaneSnapshot(item, entry);
+        // Even out-of-scope panes retain their accurate old rectangle for
+        // computing transitions; their old image is intentionally not guessed.
         snapshot.insert(it.key(), entry);
     }
+    publishLayoutSnapshotStats();
     return snapshot;
 }
 
@@ -1551,7 +1690,10 @@ void WorkspaceWidget::animateLayoutTransition(const LayoutSnapshot &before,
                                               const QSet<QString> &changedPanes,
                                               const QHash<QString, TransitionEdge> &entering)
 {
-    if (!m_layoutTransition || before.isEmpty() || !isVisible()) return;
+    if (!motion::Motion::isFull() || !m_layoutTransition || before.isEmpty() || !isVisible()) {
+        publishLayoutSnapshotStats();
+        return;
+    }
     settleWorkspaceLayout();
     QHash<QString, QRect> after;
     for (auto it = m_panes.cbegin(); it != m_panes.cend(); ++it) {
@@ -1688,15 +1830,13 @@ void WorkspaceWidget::animateLayoutTransition(const LayoutSnapshot &before,
             item.first = old.pixmap;
             item.placeholder = old.placeholder || item.first.isNull();
             if (!item.placeholder && changedPanes.contains(paneId)) {
-                if (paneUsesLayoutPlaceholder(page)) {
+                LayoutPaneSnapshot lastEntry;
+                if (capturePaneSnapshot(page, lastEntry)) {
+                    item.last = lastEntry.pixmap;
+                    item.crossfade = true;
+                } else {
                     item.placeholder = true;
                     item.first = QPixmap();
-                } else {
-                    const QPixmap last = page ? page->grab() : QPixmap();
-                    if (!last.isNull()) {
-                        item.last = last;
-                        item.crossfade = true;
-                    }
                 }
             }
             items.append(item);
@@ -1706,27 +1846,32 @@ void WorkspaceWidget::animateLayoutTransition(const LayoutSnapshot &before,
             item.toRect = QRectF(target);
             const TransitionEdge edge = entering.value(paneId, inferEdge(target));
             item.fromRect = collapsedRect(target, edge);
-            if (paneUsesLayoutPlaceholder(page)) {
+            LayoutPaneSnapshot lastEntry;
+            if (capturePaneSnapshot(page, lastEntry))
+                item.last = lastEntry.pixmap;
+            else
                 item.placeholder = true;
-            } else {
-                item.last = page ? page->grab() : QPixmap();
-                if (item.last.isNull()) item.placeholder = true;
-            }
             items.append(item);
         }
     }
-    if (items.isEmpty()) return;
+    if (items.isEmpty()) {
+        publishLayoutSnapshotStats();
+        return;
+    }
 
     m_layoutTransition->setGeometry(rect());
     m_layoutTransition->play(std::move(items), m_theme);
     m_layoutTransition->raise();
     if (m_preview) m_preview->raise();
+    publishLayoutSnapshotStats();
 }
 
 void WorkspaceWidget::beginLayoutUpdate()
 {
     if (m_layoutUpdateDepth == 0) {
-        m_batchLayoutSnapshot = captureLayoutSnapshot();
+        resetLayoutSnapshotStats();
+        m_batchLayoutSnapshot = captureLayoutSnapshot(nullptr, false);
+        m_batchCapturedPanes.clear();
         m_batchEntering.clear();
     }
     ++m_layoutUpdateDepth;
@@ -1740,6 +1885,7 @@ void WorkspaceWidget::endLayoutUpdate()
 
     const auto pending = std::exchange(m_pendingLayoutRebuilds, {});
     const LayoutSnapshot before = std::exchange(m_batchLayoutSnapshot, {});
+    m_batchCapturedPanes.clear();
     const auto entering = std::exchange(m_batchEntering, {});
     for (auto *tree : pending) rebuild(*tree);
     setActivePane(pane(m_activePaneId));
@@ -1758,9 +1904,27 @@ PaneWidget *WorkspaceWidget::split(PaneWidget *target, Placement placement, int 
     auto &tree = treeFor(target->paneId());
     const bool sidebar = &tree != &m_tree;
     if (sidebar && orientation == Qt::Horizontal) return nullptr;
-    const LayoutSnapshot snapshotBefore = m_layoutUpdateDepth == 0
-        ? captureLayoutSnapshot() : LayoutSnapshot{};
-    tree.split(target->paneId(), orientation, before, id, percent);
+    const QString targetId = target->paneId();
+    const QSet<QString> affected = splitAffectedPanes(tree, targetId, orientation);
+    LayoutSnapshot snapshotBefore;
+    if (m_layoutUpdateDepth == 0) {
+        resetLayoutSnapshotStats();
+        snapshotBefore = captureLayoutSnapshot(&affected);
+    } else {
+        for (const QString &affectedId : affected) {
+            auto entry = m_batchLayoutSnapshot.find(affectedId);
+            if (entry == m_batchLayoutSnapshot.end()
+                || m_batchCapturedPanes.contains(affectedId))
+                continue;
+            // Batched splits defer widget rebuilds, so affected panes still
+            // expose pre-batch geometry for the one combined transition.
+            if (PaneWidget *affectedPane = pane(affectedId)) {
+                m_batchCapturedPanes.insert(affectedId);
+                (void)capturePaneSnapshot(affectedPane, entry.value());
+            }
+        }
+    }
+    tree.split(targetId, orientation, before, id, percent);
     const TransitionEdge edge = placement == Placement::Left ? TransitionEdge::Left
         : placement == Placement::Top ? TransitionEdge::Top
         : placement == Placement::Right ? TransitionEdge::Right : TransitionEdge::Bottom;
@@ -1788,6 +1952,9 @@ void WorkspaceWidget::removeEmptyPane(const QString &id)
 {
     auto &tree = treeFor(id);
     if (tree.paneIds().size() <= 1) { emit layoutChanged(); return; }
+    // Removing a pane can redistribute its parent splitter and absorbing
+    // siblings, so its affected range is not reliably bounded before layout.
+    resetLayoutSnapshotStats();
     const LayoutSnapshot snapshotBefore = captureLayoutSnapshot();
     if (tree.removePane(id)) {
         rebuild(tree);
@@ -1923,6 +2090,10 @@ bool WorkspaceWidget::moveContent(const QString &sourcePaneId, const QString &co
     if (horizontal && &targetTree != &m_tree) return false;
     if (zone != DropZone::Center) insertionIndex = -1;
     if (insertionIndex >= 0) insertionIndex = qMin(insertionIndex, target->contentCount());
+    if (m_layoutUpdateDepth == 0) resetLayoutSnapshotStats();
+    // Splits, merges and cross-pane moves can redistribute absorption across
+    // parent splitters; retain the full snapshot strategy when the range is
+    // not provably local to one pane before mutation.
     const LayoutSnapshot snapshotBefore = m_layoutUpdateDepth == 0
         ? captureLayoutSnapshot() : LayoutSnapshot{};
     const QJsonObject snapshot = targetTree.toJson();

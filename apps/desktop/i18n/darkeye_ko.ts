@@ -3700,6 +3700,18 @@
         <translation>색상 모드</translation>
     </message>
     <message>
+        <source>动效</source>
+        <translation>모션</translation>
+    </message>
+    <message>
+        <source>完整</source>
+        <translation>전체</translation>
+    </message>
+    <message>
+        <source>减少</source>
+        <translation>줄이기</translation>
+    </message>
+    <message>
         <source>切换颜色模式后，重启 DarkEye 生效。</source>
         <translation>색상 모드는 Darkeye를 다시 시작하면 적용됩니다.</translation>
     </message>
@@ -5851,6 +5863,13 @@
     <message>
         <source>无法预览该资源：</source>
         <translation>이 리소스를 미리 볼 수 없습니다:</translation>
+    </message>
+</context>
+<context>
+    <name>Motion</name>
+    <message>
+        <source>关闭</source>
+        <translation>끄기</translation>
     </message>
 </context>
 </TS>

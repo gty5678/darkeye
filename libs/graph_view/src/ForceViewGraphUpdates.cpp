@@ -105,7 +105,12 @@ void ForceViewRhiWidget::resetInteractionStateForGraphMutation()
     m_hoverIndex = -1;
     m_lastHoverIndex = -1;
     m_hoverGlobal = 0.0f;
+    m_selectionGlobal = 0.0f;
+    m_adjacencyGlobal = 0.0f;
+    m_dimGlobal = 0.0f;
+    m_feedbackAnimating = false;
     m_selectedIndex = -1;
+    m_lastSelectedIndex = -1;
     m_dragging = false;
     m_pressedButton = Qt::NoButton;
     m_isPanning = false;
@@ -113,6 +118,8 @@ void ForceViewRhiWidget::resetInteractionStateForGraphMutation()
     m_dragOffsetY = 0.0f;
     m_neighborMask.assign(static_cast<size_t>(n), 0);
     m_lastNeighborMask.assign(static_cast<size_t>(n), 0);
+    m_selectionMask.assign(static_cast<size_t>(n), 0);
+    m_lastSelectionMask.assign(static_cast<size_t>(n), 0);
     m_lastDimEdges.clear();
     m_lastHighlightEdges.clear();
     setCursor(Qt::ArrowCursor);

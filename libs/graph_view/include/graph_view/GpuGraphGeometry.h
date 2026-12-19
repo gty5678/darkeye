@@ -13,12 +13,17 @@ public:
         float shape[4] = {};
         float color[4] = {};
     };
-    enum HighlightFlag : quint32 { Highlighted = 1, FadeIn = 2 };
+    enum HighlightFlag : quint32 { Highlighted = 1, FadeIn = 2, SelectionFade = 4, HaloFade = 8 };
     struct HoverStyle {
         float amount = 0;
         float dimColor[4] = {};
         float edgeDimColor[4] = {};
         float highlightColor[4] = {};
+        // Negative values keep the legacy single-amount behaviour.
+        float selection = -1;
+        float adjacency = -1;
+        float dim = -1;
+        float halo = 0;
     };
     GpuGraphGeometry();
     ~GpuGraphGeometry();

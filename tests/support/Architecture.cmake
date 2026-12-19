@@ -2,7 +2,7 @@
 # The list is limited to production modules, excluding Qt-generated helper targets.
 function(darkeye_register_architecture_test)
     set(modules
-        darkeye_infra darkeye_domain darkeye_resources darkeye_gui_utils
+        darkeye_infra darkeye_motion darkeye_domain darkeye_resources darkeye_gui_utils
         darkeye_bridge darkeye_database darkeye_services darkeye_cover_maker
         darkeye_graph darkeye_graph_view darkeye_render3d darkeye_dvd_scene
         darkeye_ui darkeye_docking MdEditEditor darkeye_business_ui darkeye_desktop_ui)

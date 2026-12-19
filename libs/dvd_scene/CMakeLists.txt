@@ -33,5 +33,5 @@ qt_add_resources(darkeye_dvd_scene dvd_scene_defaults
         "${dvd_detailed_model}")
 target_include_directories(darkeye_dvd_scene PUBLIC
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>")
-target_link_libraries(darkeye_dvd_scene PUBLIC darkeye::render3d PRIVATE Qt6::Multimedia)
+target_link_libraries(darkeye_dvd_scene PUBLIC darkeye::render3d darkeye::motion PRIVATE Qt6::Multimedia)
 darkeye_apply_compiler_options(darkeye_dvd_scene)

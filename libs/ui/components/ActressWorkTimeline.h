@@ -31,6 +31,8 @@ public:
     [[nodiscard]] double pixelsPerDay() const noexcept;
     [[nodiscard]] QPoint markerCenter(qint64 workId) const;
     [[nodiscard]] bool hoverPreviewVisible() const noexcept;
+    [[nodiscard]] bool isProgrammaticScrollAnimating() const noexcept;
+    [[nodiscard]] int programmaticScrollDurationMs() const noexcept;
 
 signals:
     void initialized();

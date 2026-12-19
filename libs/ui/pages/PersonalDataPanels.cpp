@@ -19,6 +19,7 @@
 #include <QCoreApplication>
 #include <QButtonGroup>
 #include <QDate>
+#include <QElapsedTimer>
 #include <QFrame>
 #include <QEvent>
 #include <QHBoxLayout>
@@ -270,10 +271,27 @@ void RecordHeatmapPage::lazyLoad()
     auto *nextKind = new IconPushButton(QStringLiteral("arrow_down"), &m_themeService,
                                          heatmapPanel);
     nextKind->setObjectName(QStringLiteral("RecordKindNext"));
+    m_heatmapStatus = new DesignLabel({}, heatmapPanel);
+    m_heatmapStatus->setObjectName(QStringLiteral("RecordHeatmapStatus"));
+    static_cast<DesignLabel *>(m_heatmapStatus)->setTone(QStringLiteral("muted"));
+    m_heatmapStatus->hide();
     heatmapHeader->addWidget(m_heatmapTitle);
     heatmapHeader->addWidget(previousKind);
     heatmapHeader->addWidget(nextKind);
+    heatmapHeader->addWidget(m_heatmapStatus);
+    heatmapHeader->addStretch();
     heatmapColumn->addLayout(heatmapHeader);
+
+    m_waitHintTimer = new QTimer(this);
+    m_waitHintTimer->setSingleShot(true);
+    m_waitHintTimer->setInterval(200);
+    connect(m_waitHintTimer, &QTimer::timeout, this, [this] {
+        if (m_pendingRequest != 0 && m_pendingRequest == m_requestSerial
+            && m_heatmapStatus != nullptr && m_heatmapError.isEmpty()) {
+            m_heatmapStatus->setText(QCoreApplication::translate("Darkeye", "加载中..."));
+            m_heatmapStatus->show();
+        }
+    });
 
     // Match the Python SwitchHeapMap: switch to a stable loading page before
     // replacing a year's cells.  This prevents a transparent-widget repaint
@@ -337,58 +355,113 @@ void RecordHeatmapPage::lazyLoad()
     refresh();
 }
 
+QString RecordHeatmapPage::heatmapError() const { return m_heatmapError; }
+bool RecordHeatmapPage::isHeatmapWaiting() const { return m_pendingRequest != 0; }
+qint64 RecordHeatmapPage::lastHeatmapQueryMs() const { return m_lastQueryMs; }
+int RecordHeatmapPage::currentHeatmapYear() const { return m_currentYear; }
+int RecordHeatmapPage::currentRecordKindIndex() const { return m_recordKindIndex; }
+
 void RecordHeatmapPage::refresh()
 {
     if (!m_heatmap)
         return;
+    requestHeatmapLoad();
+}
 
-    // Python's SwitchHeapMap keeps its loading page visible while the initial
-    // data workers run.  Do the same before the first C++ render: otherwise
-    // the transparent heatmap can be shown before its first paint completes.
+void RecordHeatmapPage::requestHeatmapLoad()
+{
+    const quint64 request = ++m_requestSerial;
+    m_pendingRequest = request;
+    m_heatmapError.clear();
     if (m_heatmapInitialLoadPending)
     {
+        // Keep the existing loading placeholder for the very first request.
         m_heatmapInitialLoadPending = false;
+        m_hasCommittedHeatmap = false;
         m_heatmapTitle->setText(QCoreApplication::translate("Darkeye", "加载中..."));
         m_heatmapContent->setCurrentWidget(m_heatmapPlaceholder);
-        QTimer::singleShot(0, this, [this] { refresh(); });
+    }
+    else if (m_heatmapStatus != nullptr)
+    {
+        // Existing content and its title stay committed while loading.
+        m_heatmapStatus->hide();
+    }
+    if (m_waitHintTimer != nullptr)
+    {
+        m_waitHintTimer->stop();
+        m_waitHintTimer->start();
+    }
+    const int year = m_currentYear;
+    const int kindIndex = m_recordKindIndex;
+    // Delayed callbacks carry their request identity; any newer request makes
+    // older callbacks stale before they can touch title, chart or hint.
+    QTimer::singleShot(0, this, [this, request, year, kindIndex] {
+        if (request != m_requestSerial)
+            return;
+        commitHeatmapLoad(request, year, kindIndex);
+    });
+}
+
+void RecordHeatmapPage::commitHeatmapLoad(quint64 request, int year, int kindIndex)
+{
+    if (request != m_requestSerial || !m_heatmap)
+        return;
+    const auto kind = static_cast<PersonalRecordKind>(kindIndex);
+    PrivateRepository repository(m_privateDatabase);
+    QString error;
+    QElapsedTimer queryTimer;
+    queryTimer.start();
+    const QMap<QDate, int> counts = repository.dailyCounts(year, kind, &error);
+    m_lastQueryMs = queryTimer.elapsed();
+    if (request != m_requestSerial)
+        return;
+    m_pendingRequest = 0;
+    if (m_waitHintTimer != nullptr)
+        m_waitHintTimer->stop();
+
+    if (!error.isEmpty())
+    {
+        m_heatmapError = error;
+        if (m_heatmapStatus != nullptr)
+        {
+            m_heatmapStatus->setText(QCoreApplication::translate("Darkeye", "加载失败"));
+            m_heatmapStatus->show();
+        }
+        if (!m_hasCommittedHeatmap)
+            m_heatmapTitle->setText(QCoreApplication::translate("Darkeye", "加载失败"));
         return;
     }
 
-    const auto kind = static_cast<PersonalRecordKind>(m_recordKindIndex);
-    PrivateRepository repository(m_privateDatabase);
-    const QMap<QDate, int> counts = repository.dailyCounts(m_currentYear, kind);
+    m_heatmapError.clear();
+    if (m_heatmapStatus != nullptr)
+    {
+        m_heatmapStatus->hide();
+        m_heatmapStatus->clear();
+    }
     QHash<QDate, int> hash;
     for (auto iterator = counts.cbegin(); iterator != counts.cend(); ++iterator)
-    {
         hash.insert(iterator.key(), iterator.value());
-    }
     int total = 0;
     for (const int count : counts)
-    {
         total += count;
-    }
-    const QStringList names{QCoreApplication::translate("Darkeye", "撸管"), QCoreApplication::translate("Darkeye", "做爱"),
+    const QStringList names{QCoreApplication::translate("Darkeye", "撸管"),
+                            QCoreApplication::translate("Darkeye", "做爱"),
                             QCoreApplication::translate("Darkeye", "晨勃")};
     m_heatmapTitle->setText(QCoreApplication::translate("Darkeye", "%1%2次在当年中")
-                                .arg(names.at(m_recordKindIndex))
+                                .arg(names.at(kindIndex))
                                 .arg(total));
-    m_heatmap->updateData(m_currentYear, hash);
+    m_heatmap->updateData(year, hash);
     m_heatmapContent->setCurrentWidget(m_heatmap);
+    m_hasCommittedHeatmap = true;
 }
 
 void RecordHeatmapPage::changeYear(int year)
 {
     if (year == m_currentYear) return;
-
     m_currentYear = year;
-    // Yield once so the loading page is painted before the database lookup and
-    // heatmap redraw.  Python does this naturally while its workers load data.
-    m_heatmapTitle->setText(QCoreApplication::translate("Darkeye", "加载中..."));
-    m_heatmapContent->setCurrentWidget(m_heatmapPlaceholder);
-    QTimer::singleShot(0, this, [this, year] {
-        // A second year click may arrive while this callback is queued.
-        if (year == m_currentYear) refresh();
-    });
+    // Retain the last committed chart and title; the request sequence decides
+    // which callback may commit the new year.
+    refresh();
 }
 
 } // namespace darkeye

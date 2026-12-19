@@ -28,6 +28,7 @@ protected:
     void mousePressEvent(QMouseEvent *event) override;
 
 private:
+    void handleMotionLevelChanged();
     bool m_checked = false;
     qreal m_scale = 1.0;
     QPropertyAnimation *m_animation = nullptr;

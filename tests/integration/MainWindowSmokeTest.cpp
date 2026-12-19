@@ -27,6 +27,7 @@
 #include "settings/Settings.h"
 #include "utils/Documentation.h"
 #include "darkeye_ui/theme/ThemeService.h"
+#include "motion/Motion.h"
 #include "darkeye_ui/base/LazyWidget.h"
 #include "darkeye_ui/components/AnimatedIndicators.h"
 #include "darkeye_ui/components/ColorPicker.h"
@@ -228,6 +229,7 @@ private slots:
     void exposesAllPrimaryNavigationPages();
     void titleTracksExternalServiceConnections();
     void navigationBarOpensPages();
+    void navigationBarMotionSyncAndPersistence();
     void navigationBarSettingsRememberVisibility();
     void settingsDialogClosesWithoutTitleBar();
     void interfaceLanguageIsPackagedAndSaved();
@@ -4797,6 +4799,132 @@ void MainWindowSmokeTest::navigationBarOpensPages()
     QVERIFY(birthplacePane);
     QCOMPARE(birthplacePane->currentContentId(), birthplaceRoute);
     QVERIFY(qobject_cast<darkeye::ActressBirthplacePage *>(birthplacePane->contentWidget(birthplaceRoute)));
+}
+
+void MainWindowSmokeTest::navigationBarMotionSyncAndPersistence()
+{
+    using namespace darkeye::motion;
+    Motion::setLevel(MotionLevel::Full);
+    const auto restore = qScopeGuard([] { Motion::setLevel(MotionLevel::Full); });
+    WorkspaceDirectories temp;
+    QVERIFY2(temp.initialize(), qPrintable(temp.error));
+    const auto &paths = temp.paths;
+    QVERIFY(saveEmptyWorkspace(paths));
+    darkeye::SqliteConnection database, privateDatabase;
+    QString error;
+    QVERIFY2(database.open(paths.publicDatabase(), false, &error), qPrintable(error));
+    QVERIFY2(privateDatabase.open(paths.privateDatabase(), false, &error), qPrintable(error));
+    QVERIFY2(darkeye::SchemaManager::initializeEmptyDatabase(database, darkeye::DatabaseKind::Public, &error), qPrintable(error));
+    QVERIFY2(darkeye::SchemaManager::initializeEmptyDatabase(privateDatabase, darkeye::DatabaseKind::Private, &error), qPrintable(error));
+    darkeye::ThemeService themes(*qApp);
+    QVERIFY(themes.setTheme(darkeye::ThemeId::Light));
+    darkeye::DesktopRuntime windowRuntime(database.database(), privateDatabase.database(), paths);
+    darkeye::MainWindow window(themes, database.database(), privateDatabase.database(), paths, windowRuntime);
+    window.resize(900, 700);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+
+    auto *bar = window.findChild<QWidget *>(QStringLiteral("pageNavigationBar"));
+    auto *toggle = window.findChild<QPushButton *>(QStringLiteral("navigationBarToggle"));
+    QVERIFY(bar && toggle && bar->isVisible());
+    const auto labels = bar->findChildren<QLabel *>(QStringLiteral("pageNavigationLabel"));
+    const auto headings = bar->findChildren<QLabel *>(QStringLiteral("pageNavigationHeading"));
+    QVERIFY(!labels.isEmpty() && !headings.isEmpty());
+    QCOMPARE(bar->width(), 208);
+    for (auto *label : labels) QVERIFY(!label->isHidden());
+    for (auto *heading : headings) QVERIFY(!heading->isHidden());
+
+    // Long titles remain bounded by their button geometry.
+    QLabel *longLabel = labels.first();
+    QLabel *longHeading = headings.first();
+    const QString longText = QStringLiteral("这是一个用于验证超长标题不会撑破导航栏宽度和布局的超长中文标题名称");
+    longLabel->setText(longText);
+    longHeading->setText(longText);
+    QCoreApplication::processEvents();
+    QVERIFY(longLabel->width() <= longLabel->parentWidget()->width());
+    QVERIFY(longHeading->width() <= bar->width());
+
+    // Ten rapid mid-animation reversals continue from the current progress.
+    const auto waitForMidProgress = [bar](bool expanding) {
+        QElapsedTimer timer;
+        timer.start();
+        while (timer.elapsed() < 1000) {
+            const qreal progress = bar->property("navigationProgress").toReal();
+            if (expanding ? progress >= 0.62 : progress <= 0.38) return true;
+            QTest::qWait(4);
+        }
+        return false;
+    };
+    for (int i = 0; i < 10; ++i) {
+        const bool wasExpanded = bar->property("expanded").toBool();
+        QTest::mouseClick(toggle, Qt::LeftButton);
+        QCOMPARE(bar->property("expanded").toBool(), !wasExpanded);
+        if (i < 9) {
+            const bool expanding = bar->property("expanded").toBool();
+            QVERIFY(waitForMidProgress(expanding));
+            QVERIFY(bar->width() > 56 && bar->width() < 208);
+        }
+    }
+    // Ten clicks from expanded finish expanded.
+    QTRY_COMPARE_WITH_TIMEOUT(bar->width(), 208, 1000);
+    QTRY_VERIFY_WITH_TIMEOUT(bar->property("navigationProgress").toReal() > 0.999, 1000);
+    for (auto *label : labels) QVERIFY(!label->isHidden());
+    for (auto *heading : headings) QVERIFY(!heading->isHidden());
+    QVERIFY(longLabel->width() <= longLabel->parentWidget()->width());
+
+    // Collapse reaches the exact width and hides labels; reopening inherits the state.
+    QTest::mouseClick(toggle, Qt::LeftButton);
+    QTRY_COMPARE_WITH_TIMEOUT(bar->width(), 56, 1000);
+    QTRY_VERIFY_WITH_TIMEOUT(bar->property("navigationProgress").toReal() < 0.001, 1000);
+    for (auto *label : labels) QVERIFY(label->isHidden());
+    for (auto *heading : headings) QVERIFY(heading->isHidden());
+    QVERIFY(!toggle->toolTip().isEmpty());
+    QVERIFY(!toggle->accessibleName().isEmpty());
+    {
+        darkeye::DesktopRuntime reopenedRuntime({}, {}, paths);
+        darkeye::MainWindow reopened(themes, {}, {}, paths, reopenedRuntime);
+        auto *reopenedBar = reopened.findChild<QWidget *>(QStringLiteral("pageNavigationBar"));
+        QVERIFY(reopenedBar);
+        QCOMPARE(reopenedBar->width(), 56);
+        const auto reopenedLabels =
+            reopenedBar->findChildren<QLabel *>(QStringLiteral("pageNavigationLabel"));
+        QVERIFY(!reopenedLabels.isEmpty());
+        for (auto *label : reopenedLabels) QVERIFY(label->isHidden());
+    }
+
+    // Off/Reduced apply the final width and label visibility synchronously.
+    Motion::setLevel(MotionLevel::Off);
+    {
+        // A window created after switching inherits the current Off preference.
+        darkeye::DesktopRuntime offRuntime({}, {}, paths);
+        darkeye::MainWindow offWindow(themes, {}, {}, paths, offRuntime);
+        offWindow.resize(900, 700);
+        offWindow.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&offWindow));
+        auto *offBar = offWindow.findChild<QWidget *>(QStringLiteral("pageNavigationBar"));
+        auto *offToggle =
+            offWindow.findChild<QPushButton *>(QStringLiteral("navigationBarToggle"));
+        QVERIFY(offBar && offToggle);
+        QCOMPARE(offBar->width(), 56);
+        QTest::mouseClick(offToggle, Qt::LeftButton);
+        QCOMPARE(offBar->width(), 208);
+        QCOMPARE(offBar->property("navigationProgress").toReal(), 1.0);
+    }
+    QTest::mouseClick(toggle, Qt::LeftButton);
+    QCOMPARE(bar->width(), 208);
+    for (auto *label : labels) QVERIFY(!label->isHidden());
+    QTest::mouseClick(toggle, Qt::LeftButton);
+    QCOMPARE(bar->width(), 56);
+    for (auto *label : labels) QVERIFY(label->isHidden());
+    Motion::setLevel(MotionLevel::Reduced);
+    QTest::mouseClick(toggle, Qt::LeftButton);
+    QCOMPARE(bar->width(), 208);
+    for (auto *label : labels) QVERIFY(!label->isHidden());
+    QTest::mouseClick(toggle, Qt::LeftButton);
+    QCOMPARE(bar->width(), 56);
+    for (auto *label : labels) QVERIFY(label->isHidden());
+    Motion::setLevel(MotionLevel::Full);
+    QTRY_COMPARE_WITH_TIMEOUT(bar->width(), 56, 1000);
 }
 
 void MainWindowSmokeTest::navigationBarSettingsRememberVisibility()

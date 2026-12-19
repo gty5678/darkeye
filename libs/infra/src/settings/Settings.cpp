@@ -209,6 +209,11 @@ AppSettings app(QString settingsFile)
     settings.customPrimary = m_store.value(QStringLiteral("App/CustomPrimary")).toString();
     settings.customPrimaryOklch = m_store.value(QStringLiteral("App/CustomPrimaryOklch")).toString();
     settings.colorMode = m_store.value(QStringLiteral("App/ColorMode"), settings.colorMode).toString();
+    const QString motionLevel =
+        m_store.value(QStringLiteral("App/MotionLevel"), settings.motionLevel).toString().trimmed().toUpper();
+    if (motionLevel == QStringLiteral("FULL") || motionLevel == QStringLiteral("REDUCED")
+        || motionLevel == QStringLiteral("OFF"))
+        settings.motionLevel = motionLevel;
     settings.maximized =
         m_store.value(QStringLiteral("window/maximized"), settings.maximized).toBool();
     settings.workLargeCoverView = m_store
@@ -375,6 +380,7 @@ void saveApp(const AppSettings &settings, QString settingsFile)
         {QStringLiteral("App/CustomPrimary"), settings.customPrimary},
         {QStringLiteral("App/CustomPrimaryOklch"), settings.customPrimaryOklch},
         {QStringLiteral("App/ColorMode"), settings.colorMode},
+        {QStringLiteral("App/MotionLevel"), settings.motionLevel},
         {QStringLiteral("window/maximized"), settings.maximized},
         {QStringLiteral("WorkPage/LargeCoverView"), settings.workLargeCoverView},
         {QStringLiteral("Workspace/NavigationBarVisible"), settings.navigationBarVisible},

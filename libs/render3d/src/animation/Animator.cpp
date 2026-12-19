@@ -6,12 +6,24 @@ namespace darkeye::render3d {
 Transform Animator::sample(const Track &track, double now) const
 {
     const float t = float(std::clamp((now - track.start) / track.duration, 0.0, 1.0));
-    const float eased = t * t * (3 - 2 * t);
+    float eased = t;
+    switch (track.easing) {
+    case Easing::SmoothStep:
+        eased = t * t * (3 - 2 * t);
+        break;
+    case Easing::EaseInOutQuint: {
+        // Smootherstep: monotonic, zero end velocity, gentle final absorption.
+        const float t2 = t * t;
+        const float t3 = t2 * t;
+        eased = t3 * (t * (t * 6 - 15) + 10);
+        break;
+    }
+    }
     return Transform::interpolate(track.from, track.to, eased);
 }
 
 bool Animator::animateTo(Scene &scene, NodeId id, const Transform &target,
-                          double now, double duration)
+                          double now, double duration, Easing easing)
 {
     if (!scene.node(id) || !target.isFinite() || !std::isfinite(now)
         || !std::isfinite(duration) || duration < 0)
@@ -23,7 +35,7 @@ bool Animator::animateTo(Scene &scene, NodeId id, const Transform &target,
         m_tracks.erase(id);
         return scene.setTransform(id, target);
     }
-    m_tracks[id] = {from, target, now, duration};
+    m_tracks[id] = {from, target, now, duration, easing};
     return true;
 }
 

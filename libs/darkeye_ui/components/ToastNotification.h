@@ -1,9 +1,11 @@
 #pragma once
 
 #include <QPointer>
+#include <QPoint>
 #include <QWidget>
 
 class QLabel;
+class QPropertyAnimation;
 class QTimer;
 
 namespace darkeye {
@@ -21,6 +23,7 @@ public:
                                Level level = Level::Info,
                                int durationMilliseconds = 2500,
                                ThemeService *themeService = nullptr);
+    ~ToastNotification() override;
 
     static ToastNotification *showMessage(QWidget *anchor, const QString &message,
                                           Level level = Level::Info,
@@ -42,15 +45,40 @@ protected:
     void paintEvent(QPaintEvent *event) override;
     bool eventFilter(QObject *watched, QEvent *event) override;
     void closeEvent(QCloseEvent *event) override;
+    void enterEvent(QEnterEvent *event) override;
+    void leaveEvent(QEvent *event) override;
 
 private:
-    void reposition();
+    friend class ToastNotificationAccess;
+    void prepareShow();
+    void startEnterAnimation();
+    void setTargetPosition(const QPoint &target);
+    void pauseDwell();
+    void resumeDwell();
+    void startExitTransition();
+    void completeExit();
+    void cleanupOnce(bool repositionRemaining);
+    void dismissForDestroyedAnchor(const QObject *anchor);
+    [[nodiscard]] QPoint groupTargetPosition(int offset) const;
     static void repositionGroup(QWidget *anchor);
 
     QPointer<QWidget> m_anchor;
+    const QObject *m_anchorIdentity = nullptr;
     QPointer<ThemeService> m_themeService;
     QLabel *m_label = nullptr;
     QTimer *m_timer = nullptr;
+    QPropertyAnimation *m_positionAnimation = nullptr;
+    QPropertyAnimation *m_opacityAnimation = nullptr;
+    QPoint m_targetPosition;
+    bool m_hasTargetPosition = false;
+    bool m_shownOnce = false;
+    bool m_entering = false;
+    bool m_closing = false;
+    bool m_closed = false;
+    bool m_cleaned = false;
+    bool m_hovered = false;
+    int m_durationMilliseconds = 0;
+    int m_remainingMilliseconds = 0;
     Level m_level = Level::Info;
 };
 

@@ -13,6 +13,7 @@
 #include <QVector>
 #include <QWidget>
 #include "GpuSimulationSchedule.h"
+#include "motion/Motion.h"
 
 #include <atomic>
 #include <optional>
@@ -161,6 +162,18 @@ public:
     void setNodePinned(const QString& nodeId, bool pinned);
     void setViewport(const QPointF& center, float zoom);
     void locateNode(const QString& nodeId);
+    // Upper layer passes the preference down; Off/Reduced finish locate and
+    // hover decoration without motion while simulation/dragging stay active.
+    void setMotionLevel(darkeye::motion::MotionLevel level);
+    [[nodiscard]] darkeye::motion::MotionLevel motionLevel() const { return m_motionLevel; }
+    [[nodiscard]] QString selectedNodeId() const;
+    [[nodiscard]] float hoverProgress() const { return m_hoverGlobal; }
+    [[nodiscard]] float selectionProgress() const { return m_selectionGlobal; }
+    [[nodiscard]] float adjacencyProgress() const { return m_adjacencyGlobal; }
+    [[nodiscard]] float dimProgress() const { return m_dimGlobal; }
+    [[nodiscard]] bool isFeedbackAnimating() const { return m_feedbackAnimating; }
+    [[nodiscard]] bool locateHaloActive() const { return m_locateHaloActive; }
+    [[nodiscard]] qreal locateHaloProgress() const { return m_locateHaloProgress; }
     QString centerNodeId() const { return m_centerNodeId; }
     QStringList nodeLabels() const { return m_labels; }
 
@@ -394,6 +407,8 @@ private:
     void rebuildNeighborsFromEdges();
     // 根据 hover 节点和邻居深度更新高亮邻居掩码。
     void updateNeighborMaskForHover(int hoverIndex);
+    void updateNeighborMaskForSelection(int selectedIndex);
+    void restartFeedbackClock();
     // 推进 hover 淡入/淡出动画状态。
     void advanceHover();
     // 将屏幕坐标转换为场景坐标。
@@ -491,6 +506,8 @@ private:
     std::vector<std::vector<int>> m_neighbors;
     std::vector<uint8_t> m_neighborMask;
     std::vector<uint8_t> m_lastNeighborMask;
+    std::vector<uint8_t> m_selectionMask;
+    std::vector<uint8_t> m_lastSelectionMask;
     darkeye::graph::GraphRules m_rules;
     QString m_thinType;
     QStringList m_edgeTypes;
@@ -527,7 +544,14 @@ private:
     int m_lastHoverIndex = -1;
     float m_hoverStep = 0.1f;
     float m_hoverGlobal = 0.0f;
+    float m_selectionGlobal = 0.0f;
+    float m_adjacencyGlobal = 0.0f;
+    float m_dimGlobal = 0.0f;
+    double m_lastFeedbackTime = 0.0;
+    bool m_feedbackClockReset = false;
+    bool m_feedbackAnimating = false;
     int m_selectedIndex = -1;
+    int m_lastSelectedIndex = -1;
     bool m_dragging = false;
     Qt::MouseButton m_pressedButton = Qt::NoButton;
     QPointF m_nodePressPosition;
@@ -552,6 +576,13 @@ private:
     double m_lastWheelZoom = -1.0;
     QVariantAnimation m_locateAnimation;
     QString m_locatedNodeId;
+    QPointF m_locateTargetCenter;
+    float m_locateTargetZoom = 1.0f;
+    bool m_locateHasTarget = false;
+    QString m_locateHaloNodeId;
+    bool m_locateHaloActive = false;
+    qreal m_locateHaloProgress = 0.0;
+    darkeye::motion::MotionLevel m_motionLevel = darkeye::motion::MotionLevel::Full;
     float m_panStartX = 0.0f;
     float m_panStartY = 0.0f;
     float m_panStartPanX = 0.0f;

@@ -1,6 +1,7 @@
 #pragma once
 #include "DvdItemViewModel.h"
 #include "DvdInteractionController.h"
+#include "motion/Motion.h"
 #include "render3d/RhiSceneWidget.h"
 #include <QWidget>
 #include <QRectF>
@@ -34,6 +35,10 @@ public:
     [[nodiscard]] std::optional<QPointF> selectedSpineCenter() const;
     [[nodiscard]] std::optional<QPointF> selectedInfoAnchor() const;
     void setDarkTheme(bool dark);
+    // Upper layers pass the shared motion preference down; Off completes
+    // focus/open/close/return immediately while keeping user drag and physics.
+    void setMotionLevel(motion::MotionLevel level);
+    [[nodiscard]] motion::MotionLevel motionLevel() const;
     // Reserve logical pixels below the focused case for an overlay.
     void setFocusBottomInset(int pixels);
     // Cap physical render pixels during movement. Zero uses native resolution throughout.

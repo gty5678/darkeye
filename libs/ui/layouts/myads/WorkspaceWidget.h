@@ -4,6 +4,7 @@
 #include "ui/layouts/myads/LayoutTree.h"
 #include "ui/layouts/myads/PaneWidget.h"
 
+#include <QElapsedTimer>
 #include <QHash>
 #include <QJsonObject>
 #include <QPixmap>
@@ -88,6 +89,11 @@ public:
                        QString *errorMessage = nullptr);
     void applyTheme(const DockTheme &theme);
     [[nodiscard]] DockTheme theme() const;
+    // Internal physical-pixel budget for before+after transition snapshots.
+    // Exceeding it falls back to themed placeholders instead of grabbing.
+    static constexpr qint64 DefaultLayoutSnapshotPixelBudget = 16'000'000;
+    void setLayoutSnapshotPixelBudget(qint64 budgetPixels);
+    [[nodiscard]] qint64 layoutSnapshotPixelBudget() const noexcept;
     [[nodiscard]] static DropZone hitTest(const QRect &paneRect,
                                           const QPoint &position);
     [[nodiscard]] static QRect previewRectForZone(const QRect &area,
@@ -166,7 +172,11 @@ private:
     };
     [[nodiscard]] QList<DockedContent> dockedContents() const;
     bool requestContentClose(const QList<DockedContent> &contents, const QSet<QWidget *> &reused);
-    [[nodiscard]] LayoutSnapshot captureLayoutSnapshot() const;
+    [[nodiscard]] LayoutSnapshot captureLayoutSnapshot(const QSet<QString> *onlyPaneIds = nullptr,
+                                                       bool grabImages = true);
+    [[nodiscard]] bool capturePaneSnapshot(PaneWidget *pane, LayoutPaneSnapshot &entry);
+    void resetLayoutSnapshotStats();
+    void publishLayoutSnapshotStats();
     void settleWorkspaceLayout();
     void animateLayoutTransition(const LayoutSnapshot &before,
                                  const QSet<QString> &changedPanes = {},
@@ -193,7 +203,14 @@ private:
     PreviewOverlay *m_preview = nullptr;
     LayoutTransitionOverlay *m_layoutTransition = nullptr;
     LayoutSnapshot m_batchLayoutSnapshot;
+    QSet<QString> m_batchCapturedPanes;
     QHash<QString, TransitionEdge> m_batchEntering;
+    qint64 m_layoutSnapshotBudgetPixels = DefaultLayoutSnapshotPixelBudget;
+    qint64 m_layoutSnapshotPixelsUsed = 0;
+    qint64 m_layoutSnapshotPhysicalPixels = 0;
+    int m_layoutSnapshotGrabs = 0;
+    int m_layoutSnapshotPlaceholders = 0;
+    QElapsedTimer m_layoutSnapshotTimer;
     QPointer<QWidget> m_dockDragTarget;
     DockTheme m_theme;
     QString m_activePaneId;

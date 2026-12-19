@@ -25,5 +25,5 @@ add_library(darkeye::darkeye_ui ALIAS darkeye_ui)
 target_include_directories(darkeye_ui PUBLIC
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/..>"
 )
-target_link_libraries(darkeye_ui PUBLIC Qt6::Svg Qt6::Widgets)
+target_link_libraries(darkeye_ui PUBLIC Qt6::Svg Qt6::Widgets darkeye::motion)
 darkeye_apply_compiler_options(darkeye_ui)

@@ -209,10 +209,22 @@ ForceViewRhiWidget::ForceViewRhiWidget(QWidget* parent)
     m_gpuTimer.setInterval(kSimTickIntervalMs);
     connect(&m_gpuTimer, &QTimer::timeout, this, &ForceViewRhiWidget::tickGpuSimulation);
     m_gpuTimer.start();
-    m_locateAnimation.setDuration(300);
+    m_locateAnimation.setDuration(darkeye::motion::MotionTokens::locate);
     m_locateAnimation.setStartValue(0.0);
     m_locateAnimation.setEndValue(1.0);
     m_locateAnimation.setEasingCurve(QEasingCurve::OutCubic);
+    connect(&m_locateAnimation, &QVariantAnimation::finished, this, [this] {
+        m_locateHasTarget = false;
+        if (m_motionLevel == darkeye::motion::MotionLevel::Full
+            && !m_locatedNodeId.isEmpty() && m_physicsState) {
+            m_locateHaloNodeId = m_locatedNodeId;
+            m_locateHaloActive = true;
+            m_locateHaloProgress = 0.0;
+            restartFeedbackClock();
+            m_gpuDescriptionsDirty = true;
+            update();
+        }
+    });
     m_initialFitTimer.setSingleShot(true);
     connect(&m_initialFitTimer, &QTimer::timeout, this, &ForceViewRhiWidget::fitInitialViewToContent);
 }
@@ -935,6 +947,17 @@ void ForceViewRhiWidget::setGraph(int nNodes,
         m_hoverIndex = -1;
         m_lastHoverIndex = -1;
         m_hoverGlobal = 0.0f;
+        m_selectionGlobal = 0.0f;
+        m_adjacencyGlobal = 0.0f;
+        m_dimGlobal = 0.0f;
+        m_selectedIndex = -1;
+        m_lastSelectedIndex = -1;
+        m_feedbackAnimating = false;
+        m_selectionMask.clear();
+        m_lastSelectionMask.clear();
+        m_locateHaloNodeId.clear();
+        m_locateHaloActive = false;
+        m_locateHaloProgress = 0.0;
         m_allowWarmup.store(false, std::memory_order_release);
         m_initialGpuLayout = false;
         m_neighborMask.clear();
@@ -1033,11 +1056,21 @@ void ForceViewRhiWidget::setGraph(int nNodes,
     m_hoverIndex = -1;
     m_lastHoverIndex = -1;
     m_hoverGlobal = 0.0f;
+    m_selectionGlobal = 0.0f;
+    m_adjacencyGlobal = 0.0f;
+    m_dimGlobal = 0.0f;
+    m_feedbackAnimating = false;
     m_selectedIndex = -1;
+    m_lastSelectedIndex = -1;
     m_dragging = false;
+    m_locateHaloNodeId.clear();
+    m_locateHaloActive = false;
+    m_locateHaloProgress = 0.0;
     rebuildNeighborsFromEdges();
     m_neighborMask.assign(static_cast<size_t>(nNodes), 0);
     m_lastNeighborMask.assign(static_cast<size_t>(nNodes), 0);
+    m_selectionMask.assign(static_cast<size_t>(nNodes), 0);
+    m_lastSelectionMask.assign(static_cast<size_t>(nNodes), 0);
     m_lastDimEdges.clear();
     m_lastHighlightEdges.clear();
     m_allowWarmup.store(true, std::memory_order_release);
@@ -1826,12 +1859,63 @@ void ForceViewRhiWidget::fitViewToContent(FitViewMode mode)
     applyViewport(r.center(), std::max(kFitViewZoomMin, fitZoom));
 }
 
+QString ForceViewRhiWidget::selectedNodeId() const
+{
+    if (m_selectedIndex < 0 || m_selectedIndex >= m_ids.size())
+        return {};
+    return m_ids.value(m_selectedIndex);
+}
+
 void ForceViewRhiWidget::clearLocatedNode()
 {
     m_locateAnimation.stop();
-    if (m_locatedNodeId.isEmpty()) return;
+    m_locateHasTarget = false;
+    const bool hadHint = !m_locatedNodeId.isEmpty() || m_locateHaloActive
+        || !m_locateHaloNodeId.isEmpty();
     m_locatedNodeId.clear();
+    m_locateHaloNodeId.clear();
+    m_locateHaloActive = false;
+    m_locateHaloProgress = 0.0;
+    if (!hadHint) return;
     m_gpuDescriptionsDirty = true;
+    update();
+}
+
+void ForceViewRhiWidget::setMotionLevel(darkeye::motion::MotionLevel level)
+{
+    if (m_motionLevel == level) return;
+    m_motionLevel = level;
+    if (level != darkeye::motion::MotionLevel::Full) {
+        if (m_locateAnimation.state() == QAbstractAnimation::Running) {
+            m_locateAnimation.stop();
+            if (m_locateHasTarget) {
+                const QPointF center = m_locatedNodeId.isEmpty()
+                    ? m_locateTargetCenter : getNodePosition(m_locatedNodeId);
+                m_locateHasTarget = false;
+                applyViewport(center, m_locateTargetZoom);
+            }
+        } else {
+            m_locateHasTarget = false;
+        }
+        // Reduced/Off settle feedback immediately and omit the locate halo.
+        const float hoverTarget = m_hoverIndex >= 0 ? 1.0f : 0.0f;
+        const float selectionTarget = m_selectedIndex >= 0 ? 1.0f : 0.0f;
+        const float focusTarget = (m_selectedIndex >= 0 || m_hoverIndex >= 0) ? 1.0f : 0.0f;
+        const bool changed = m_hoverGlobal != hoverTarget || m_selectionGlobal != selectionTarget
+            || m_adjacencyGlobal != focusTarget || m_dimGlobal != focusTarget
+            || m_locateHaloActive || !m_locatedNodeId.isEmpty();
+        m_hoverGlobal = hoverTarget;
+        m_selectionGlobal = selectionTarget;
+        m_adjacencyGlobal = focusTarget;
+        m_dimGlobal = focusTarget;
+        m_feedbackAnimating = false;
+        m_locateHaloNodeId.clear();
+        m_locateHaloActive = false;
+        m_locateHaloProgress = 0.0;
+        m_locatedNodeId.clear();
+        m_gpuDescriptionsDirty = true;
+        if (changed) requestCanvasUpdate();
+    }
     update();
 }
 
@@ -1850,7 +1934,19 @@ void ForceViewRhiWidget::locateNode(const QString& nodeId)
     const float startZoom = m_zoom;
     const float radius = m_showRadii.value(index, kDefaultNodeRadius);
     const float endZoom = std::max(startZoom, std::min(kZoomMax, 12.0f / std::max(radius, 1.0f)));
+    const QPointF targetCenter = getNodePosition(nodeId);
+    m_locateTargetCenter = targetCenter;
+    m_locateTargetZoom = endZoom;
     disconnect(&m_locateAnimation, &QVariantAnimation::valueChanged, this, nullptr);
+    if (m_motionLevel != darkeye::motion::MotionLevel::Full) {
+        m_locateHasTarget = false;
+        applyViewport(targetCenter, endZoom);
+        m_locatedNodeId.clear();
+        m_gpuDescriptionsDirty = true;
+        update();
+        return;
+    }
+    m_locateHasTarget = true;
     connect(&m_locateAnimation, &QVariantAnimation::valueChanged, this,
             [this, startCenter, startZoom, endZoom](const QVariant& value) {
         const qreal progress = value.toReal();
@@ -1948,23 +2044,107 @@ void ForceViewRhiWidget::updateNeighborMaskForHover(int hoverIndex)
     m_lastNeighborMask = m_neighborMask;
 }
 
+void ForceViewRhiWidget::updateNeighborMaskForSelection(int selectedIndex)
+{
+    m_gpuDescriptionsDirty = true;
+    const int n = m_physicsState ? m_physicsState->nNodes : 0;
+    m_selectionMask.assign(static_cast<size_t>(std::max(0, n)), 0);
+    if (selectedIndex < 0 || selectedIndex >= n) {
+        m_lastSelectionMask = m_selectionMask;
+        return;
+    }
+    std::vector<int> frontier = {selectedIndex};
+    std::vector<uint8_t> visited(static_cast<size_t>(n), 0);
+    visited[static_cast<size_t>(selectedIndex)] = 1;
+    QSet<int> expandedHubs;
+    for (int level = 0; level < m_neighborDepth && !frontier.empty(); ++level) {
+        std::vector<int> next;
+        for (int u : frontier) {
+            if (u < 0 || u >= static_cast<int>(m_neighbors.size())) continue;
+            darkeye::graph::visitLogicalNeighbors(u,
+                [this](int index) -> const auto& { return m_neighbors[static_cast<size_t>(index)]; },
+                [this](int index) { return m_rules.isHub(m_ids[index]); },
+                expandedHubs, [&](int neighbor) {
+                    if (neighbor < 0 || neighbor >= n || visited[static_cast<size_t>(neighbor)]) return;
+                    visited[static_cast<size_t>(neighbor)] = 1;
+                    m_selectionMask[static_cast<size_t>(neighbor)] = 1;
+                    next.push_back(neighbor);
+                });
+        }
+        frontier = std::move(next);
+    }
+    for (int center : expandedHubs) m_selectionMask[static_cast<size_t>(center)] = 1;
+    m_lastSelectedIndex = selectedIndex;
+    m_lastSelectionMask = m_selectionMask;
+}
+
+void ForceViewRhiWidget::restartFeedbackClock()
+{
+    m_feedbackClockReset = true;
+}
+
 void ForceViewRhiWidget::advanceHover()
 {
-    const float previous = m_hoverGlobal;
-    if (m_dragging) {
-        m_hoverGlobal = 1.0f;
-    } else {
-        const float target = (m_hoverIndex >= 0) ? 1.0f : 0.0f;
-        if (target > m_hoverGlobal) {
-            m_hoverGlobal = std::min(1.0f, m_hoverGlobal + m_hoverStep);
-        } else if (target < m_hoverGlobal) {
-            m_hoverGlobal = std::max(0.0f, m_hoverGlobal - m_hoverStep);
-        }
-    }
+    // Legacy test/benchmark hook: zero step freezes manual progress values.
+    if (m_hoverStep <= 0.0f) return;
+    const double now = nowSec();
+    double dt = 0.0;
+    if (!m_feedbackClockReset && m_lastFeedbackTime > 0.0)
+        dt = std::clamp(now - m_lastFeedbackTime, 0.0, 0.1);
+    else
+        m_feedbackClockReset = false;
+    m_lastFeedbackTime = now;
 
-    if (std::abs(m_hoverGlobal - previous) > 1e-4f) {
-        requestCanvasUpdate();
+    const float hoverTarget = m_hoverIndex >= 0 ? 1.0f : 0.0f;
+    const float selectionTarget = m_selectedIndex >= 0 ? 1.0f : 0.0f;
+    const float focusTarget = (m_selectedIndex >= 0 || m_hoverIndex >= 0) ? 1.0f : 0.0f;
+    bool changed = false;
+    if (m_motionLevel != darkeye::motion::MotionLevel::Full) {
+        changed = m_hoverGlobal != hoverTarget || m_selectionGlobal != selectionTarget
+            || m_adjacencyGlobal != focusTarget || m_dimGlobal != focusTarget;
+        m_hoverGlobal = hoverTarget;
+        m_selectionGlobal = selectionTarget;
+        m_adjacencyGlobal = focusTarget;
+        m_dimGlobal = focusTarget;
+        if (m_locateHaloActive) {
+            m_locateHaloActive = false;
+            m_locateHaloNodeId.clear();
+            if (m_locatedNodeId == m_locateHaloNodeId) m_locatedNodeId.clear();
+            m_gpuDescriptionsDirty = true;
+            changed = true;
+        }
+        m_feedbackAnimating = false;
+    } else {
+        auto step = [dt](float &value, float target, double inDuration, double outDuration) {
+            if (value == target) return false;
+            const double duration = target > value ? inDuration : outDuration;
+            const double stepSize = duration > 0.0 ? dt / duration : 1.0;
+            if (target > value) value = static_cast<float>(std::min<double>(target, value + stepSize));
+            else value = static_cast<float>(std::max<double>(target, value - stepSize));
+            return true;
+        };
+        changed |= step(m_hoverGlobal, hoverTarget, 0.080, 0.150);
+        changed |= step(m_selectionGlobal, selectionTarget, 0.120, 0.150);
+        changed |= step(m_adjacencyGlobal, focusTarget, 0.150, 0.150);
+        changed |= step(m_dimGlobal, focusTarget, 0.180, 0.150);
+        if (m_locateHaloActive) {
+            m_locateHaloProgress = std::min<qreal>(1.0, m_locateHaloProgress + dt / 0.220);
+            if (m_locateHaloProgress >= 1.0) {
+                const QString finishedNode = m_locateHaloNodeId;
+                m_locateHaloActive = false;
+                m_locateHaloNodeId.clear();
+                if (m_locatedNodeId == finishedNode) m_locatedNodeId.clear();
+                m_gpuDescriptionsDirty = true;
+            }
+            changed = true;
+        }
+        m_feedbackAnimating = m_hoverGlobal != hoverTarget
+            || m_selectionGlobal != selectionTarget
+            || m_adjacencyGlobal != focusTarget || m_dimGlobal != focusTarget
+            || m_locateHaloActive;
+        if (m_feedbackAnimating) changed = true;
     }
+    if (changed) requestCanvasUpdate();
 }
 
 void ForceViewRhiWidget::screenToScene(float sx, float sy, float& outX, float& outY) const
@@ -2041,7 +2221,7 @@ void ForceViewRhiWidget::zoomAt(const QPointF& position, qreal factor)
     if (time - m_lastWheelZoom > 0.25) emit viewportInteractionStarted();
     m_lastWheelZoom = time;
     m_initialFitTimer.stop();
-    m_locateAnimation.stop();
+    clearLocatedNode();
 
     float x = 0.0f;
     float y = 0.0f;
@@ -2052,7 +2232,8 @@ void ForceViewRhiWidget::zoomAt(const QPointF& position, qreal factor)
 
 void ForceViewRhiWidget::mousePressEvent(QMouseEvent* event)
 {
-    m_locateAnimation.stop();
+    // A new press cancels an old locate animation or halo hint.
+    clearLocatedNode();
     if (event->button() == Qt::RightButton) {
         m_rightPressPosition = event->position();
         m_rightButtonHeld = true;
@@ -2076,12 +2257,24 @@ void ForceViewRhiWidget::mousePressEvent(QMouseEvent* event)
     const int idx = pickNodeAt(sx, sy);
     if (event->button() == Qt::RightButton && idx >= 0) m_rightPressNodeId = m_ids.value(idx);
     if (idx >= 0) {
+        if (m_selectedIndex != idx) {
+            m_selectionGlobal = 0.0f;
+            updateNeighborMaskForSelection(idx);
+        }
         m_selectedIndex = idx;
         m_pressedButton = event->button();
         m_nodePressPosition = event->position();
-        m_hoverIndex = idx;
-        updateNeighborMaskForHover(idx);
+        if (m_hoverIndex != idx) {
+            if (m_hoverIndex >= 0) m_lastHoverIndex = m_hoverIndex;
+            m_hoverIndex = idx;
+            updateNeighborMaskForHover(idx);
+            m_hoverGlobal = 0.0f;
+        } else {
+            updateNeighborMaskForHover(idx);
+        }
         m_lastHoverIndex = idx;
+        restartFeedbackClock();
+        m_gpuDescriptionsDirty = true;
         std::vector<float> snapshot;
         m_physicsState->copyRenderPos(snapshot);
         const float* pos = snapshot.data();
@@ -2094,7 +2287,12 @@ void ForceViewRhiWidget::mousePressEvent(QMouseEvent* event)
         return;
     }
 
-    m_selectedIndex = -1;
+    if (m_selectedIndex >= 0) {
+        m_lastSelectedIndex = m_selectedIndex;
+        m_selectedIndex = -1;
+        m_gpuDescriptionsDirty = true;
+        restartFeedbackClock();
+    }
     m_pressedButton = Qt::NoButton;
     m_isPanning = true;
     m_panMoved = false;
@@ -2176,7 +2374,12 @@ void ForceViewRhiWidget::mouseMoveEvent(QMouseEvent* event)
         updateNeighborMaskForHover(idx);
         if (idx >= 0) {
             m_lastHoverIndex = idx;
+            m_hoverGlobal = 0.0f;
+        } else if (m_selectedIndex >= 0) {
+            // Return adjacency focus to the still-pressed selection.
+            updateNeighborMaskForSelection(m_selectedIndex);
         }
+        restartFeedbackClock();
         emit nodeHovered(idx >= 0 ? m_ids.value(idx) : QString());
         if (idx >= 0 && m_physicsState) {
             std::vector<float> snapshot;
@@ -2216,7 +2419,10 @@ void ForceViewRhiWidget::mouseReleaseEvent(QMouseEvent* event)
             emit nodeRightClicked(m_ids.value(idx));
         }
         m_dragging = false;
+        m_lastSelectedIndex = idx;
         m_selectedIndex = -1;
+        m_gpuDescriptionsDirty = true;
+        restartFeedbackClock();
         m_pressedButton = Qt::NoButton;
         emit nodeReleased(m_ids.value(idx));
         setCursor(Qt::ArrowCursor);
@@ -2241,6 +2447,7 @@ void ForceViewRhiWidget::leaveEvent(QEvent* event)
     }
     m_hoverIndex = -1;
     m_neighborMask.assign(m_neighborMask.size(), 0);
+    restartFeedbackClock();
     emit nodeHovered(QString());
     emit nodeHoveredWithInfo(QString(), 0.0f, 0.0f, 0.0f, 0.0f, false);
     setCursor(Qt::ArrowCursor);
@@ -2821,16 +3028,35 @@ bool ForceViewRhiWidget::prepareGpuGeometry(QRhiCommandBuffer* cb)
     if (!m_gpuSimulation || !m_gpuSimulation->stateBuffer() || !m_physicsState
         || !m_rhi->isFeatureSupported(QRhi::Instancing)) return false;
     if (!m_gpuGeometry) m_gpuGeometry = std::make_unique<GpuGraphGeometry>();
-    const float t = std::clamp(m_hoverGlobal, 0.0f, 1.0f);
+    const float hoverT = std::clamp(m_hoverGlobal, 0.0f, 1.0f);
+    const float selectionT = std::clamp(m_selectionGlobal, 0.0f, 1.0f);
+    const float adjacencyT = std::clamp(m_adjacencyGlobal, 0.0f, 1.0f);
+    const float dimT = std::clamp(m_dimGlobal, 0.0f, 1.0f);
     const bool hasHover = m_hoverIndex >= 0;
-    const int hover = hasHover ? m_hoverIndex : (t > 0 ? m_lastHoverIndex : -1);
-    const auto& mask = hasHover ? m_neighborMask : m_lastNeighborMask;
-    const bool fading = hover >= 0 && t > 0;
+    const bool hasSelection = m_selectedIndex >= 0;
+    const bool progressAny = hoverT > 0.0f || selectionT > 0.0f || adjacencyT > 0.0f || dimT > 0.0f;
+    int focus = -1;
+    const std::vector<uint8_t>* focusMask = &m_lastNeighborMask;
+    if (hasSelection) {
+        focus = m_selectedIndex;
+        focusMask = &m_selectionMask;
+    } else if (hasHover) {
+        focus = m_hoverIndex;
+        focusMask = &m_neighborMask;
+    } else if (progressAny && m_lastHoverIndex >= 0) {
+        focus = m_lastHoverIndex;
+        focusMask = &m_lastNeighborMask;
+    }
+    const auto& mask = *focusMask;
+    const bool fading = focus >= 0 && progressAny;
+    const int canvasHover = hasHover ? m_hoverIndex
+        : ((hoverT > 0.0f) ? m_lastHoverIndex : -1);
     // Repartition only on target/style/topology changes or fade boundaries.
     // Animation frames retain base colors and upload only the small uniform.
     if (m_gpuDescriptionsDirty || m_gpuDescriptionHoverActive != fading) {
         std::vector<GpuGraphGeometry::Instance> dim, highlight, rest;
-        auto neighbor = [&](int i) { return i == hover || (i < int(mask.size()) && mask[i]); };
+        auto neighbor = [&](int i) { return focus >= 0 && (i == focus
+            || (i < int(mask.size()) && mask[i])); };
         auto radius = [&](int i) { return i < m_showRadii.size() ? m_showRadii[i] : kDefaultNodeRadius; };
         auto description = [&](int a, int b, float type, const QColor& color, quint32 flags) {
             GpuGraphGeometry::Instance item;
@@ -2843,7 +3069,7 @@ bool ForceViewRhiWidget::prepareGpuGeometry(QRhiCommandBuffer* cb)
         };
         for (int e = 0; e < m_physicsState->edgeCount(); ++e) {
             const int a = m_physicsState->edges[2 * e], b = m_physicsState->edges[2 * e + 1];
-            const bool lit = fading && (a == hover || b == hover || (neighbor(a) && neighbor(b)));
+            const bool lit = focus >= 0 && (a == focus || b == focus || (neighbor(a) && neighbor(b)));
             const float shape = edgeShape(e);
             auto item = description(a, b, shape, shape == DirectedEdge ? m_edgeColor : baseEdgeColor(shape),
                                     lit ? GpuGraphGeometry::Highlighted : 0);
@@ -2852,8 +3078,8 @@ bool ForceViewRhiWidget::prepareGpuGeometry(QRhiCommandBuffer* cb)
         }
         for (int i = 0; i < m_physicsState->nNodes; ++i) {
             const bool center = m_ids[i] == m_centerNodeId;
-            const bool located = m_ids[i] == m_locatedNodeId;
-            const bool lit = located || (fading && (center || neighbor(i)));
+            const bool inFocus = neighbor(i);
+            const bool lit = center || inFocus || (focus < 0 && hoverT <= 0.0f && dimT <= 0.0f);
             auto& batch = lit ? rest : dim;
             batch.push_back(description(i, i, 2.0f, nodeColorFor(i),
                                         lit ? GpuGraphGeometry::Highlighted : 0));
@@ -2866,15 +3092,22 @@ bool ForceViewRhiWidget::prepareGpuGeometry(QRhiCommandBuffer* cb)
                 addRing(kNodeRingScale, kNodeRingShape, m_centerRingColor,
                         GpuGraphGeometry::Highlighted);
             }
-            if (located) {
+            if (hasSelection && i == m_selectedIndex) {
                 addRing(kSecondRingScale, kSecondRingShape, m_hoverColor,
-                        GpuGraphGeometry::Highlighted);
+                        GpuGraphGeometry::SelectionFade);
             }
-            if (hasHover && fading && i == hover) {
+            if (hasHover && i == m_hoverIndex && i != m_selectedIndex) {
                 addRing(center ? kSecondRingScale : kNodeRingScale,
                         center ? kSecondRingShape : kNodeRingShape, m_hoverColor,
                         GpuGraphGeometry::FadeIn);
             }
+            if (m_locateHaloActive && m_ids[i] == m_locateHaloNodeId) {
+                QColor haloColor = m_hoverColor;
+                haloColor.setAlphaF(std::clamp(haloColor.alphaF() * 0.85f, 0.0f, 1.0f));
+                addRing(kSecondRingScale, kSecondRingShape, haloColor,
+                        GpuGraphGeometry::HaloFade);
+            }
+            (void)canvasHover;
         }
         m_gpuDescriptions.clear();
         auto append = [&](const auto& items, quint32& first, quint32& count) {
@@ -2894,7 +3127,11 @@ bool ForceViewRhiWidget::prepareGpuGeometry(QRhiCommandBuffer* cb)
     const float viewport[] = {m_panX - halfW - kViewPadding, m_panY - halfH - kViewPadding,
                               m_panX + halfW + kViewPadding, m_panY + halfH + kViewPadding};
     GpuGraphGeometry::HoverStyle style;
-    style.amount = fading ? t : 0.0f;
+    style.amount = hoverT;
+    style.selection = selectionT;
+    style.adjacency = adjacencyT;
+    style.dim = dimT;
+    style.halo = m_locateHaloActive ? float(1.0 - m_locateHaloProgress) : 0.0f;
     auto rgba = [](const QColor& color, float* output) {
         output[0] = color.redF(); output[1] = color.greenF();
         output[2] = color.blueF(); output[3] = color.alphaF();
@@ -2942,11 +3179,27 @@ void ForceViewRhiWidget::prepareFrameVertices()
     m_frameVertices.reserve(static_cast<size_t>(eCount) * 9 + static_cast<size_t>(n) * 6);
     const int* edges = m_physicsState->edges.data();
     const float hoverT = std::clamp(m_hoverGlobal, 0.0f, 1.0f);
+    const float selectionT = std::clamp(m_selectionGlobal, 0.0f, 1.0f);
+    const float adjacencyT = std::clamp(m_adjacencyGlobal, 0.0f, 1.0f);
+    const float dimT = std::clamp(m_dimGlobal, 0.0f, 1.0f);
     const bool hasCurrentHover = m_hoverIndex >= 0;
-    const int displayHover = hasCurrentHover ? m_hoverIndex : ((hoverT > 0.0f) ? m_lastHoverIndex : -1);
-    const std::vector<uint8_t>& displayMask = hasCurrentHover ? m_neighborMask : m_lastNeighborMask;
+    const bool hasSelection = m_selectedIndex >= 0;
+    const bool progressAny = hoverT > 0.0f || selectionT > 0.0f || adjacencyT > 0.0f || dimT > 0.0f;
+    int focus = -1;
+    const std::vector<uint8_t>* focusMask = &m_lastNeighborMask;
+    if (hasSelection) {
+        focus = m_selectedIndex;
+        focusMask = &m_selectionMask;
+    } else if (hasCurrentHover) {
+        focus = m_hoverIndex;
+        focusMask = &m_neighborMask;
+    } else if (progressAny && m_lastHoverIndex >= 0) {
+        focus = m_lastHoverIndex;
+        focusMask = &m_lastNeighborMask;
+    }
+    const auto& displayMask = *focusMask;
 
-    auto appendNode = [this, pos, hoverT](std::vector<Vertex>& target,
+    auto appendNode = [this, pos, hoverT, selectionT, hasCurrentHover, hasSelection](std::vector<Vertex>& target,
                                                         int i, QColor color) {
         const float r = (i < m_showRadii.size()) ? m_showRadii[i] : kDefaultNodeRadius;
         const float x = pos[2 * i];
@@ -2956,15 +3209,27 @@ void ForceViewRhiWidget::prepareFrameVertices()
         if (center) {
             appendCircle(target, x, y, r * kNodeRingScale, m_centerRingColor, kNodeRingShape);
         }
-        if (m_ids[i] == m_locatedNodeId) {
-            appendCircle(target, x, y, r * kSecondRingScale, m_hoverColor, kSecondRingShape);
-        }
-        if (i == m_hoverIndex && hoverT > 0.0f) {
+        if (i == m_hoverIndex && hoverT > 0.0f && (!hasSelection || i != m_selectedIndex)) {
             QColor ringColor = m_hoverColor;
             ringColor.setAlphaF(ringColor.alphaF() * hoverT);
             appendCircle(target, x, y, r * (center ? kSecondRingScale : kNodeRingScale),
                          ringColor, center ? kSecondRingShape : kNodeRingShape);
         }
+        if (hasSelection && i == m_selectedIndex && selectionT > 0.0f) {
+            QColor ringColor = m_hoverColor;
+            ringColor.setAlphaF(ringColor.alphaF() * selectionT);
+            appendCircle(target, x, y, r * kSecondRingScale, ringColor, kSecondRingShape);
+        }
+        if (m_locateHaloActive && m_ids[i] == m_locateHaloNodeId) {
+            const qreal fade = 1.0 - m_locateHaloProgress;
+            QColor ringColor = m_hoverColor;
+            ringColor.setAlphaF(ringColor.alphaF() * 0.85f * static_cast<float>(fade));
+            appendCircle(target, x, y,
+                         r * kSecondRingScale * static_cast<float>(1.0 + 0.35 * m_locateHaloProgress),
+                         ringColor, kSecondRingShape);
+        }
+        Q_UNUSED(hasCurrentHover);
+        Q_UNUSED(hasSelection);
     };
 
     auto validEdge = [edges, n](int e, int& s, int& d) {
@@ -2975,14 +3240,14 @@ void ForceViewRhiWidget::prepareFrameVertices()
     auto edgeVisible = [&visible](int s, int d) {
         return visible[static_cast<size_t>(s)] || visible[static_cast<size_t>(d)];
     };
-    auto edgeHighlighted = [&displayMask, displayHover](int s, int d) {
-        return (s == displayHover || d == displayHover)
+    auto edgeHighlighted = [focus, &displayMask](int s, int d) {
+        return focus >= 0 && ((s == focus || d == focus)
             || (s < static_cast<int>(displayMask.size())
                 && d < static_cast<int>(displayMask.size())
                 && displayMask[static_cast<size_t>(s)]
-                && displayMask[static_cast<size_t>(d)]);
+                && displayMask[static_cast<size_t>(d)]));
     };
-    auto appendEdge = [this, pos, hoverT, &validEdge, &edgeVisible](std::vector<Vertex>& target,
+    auto appendEdge = [this, pos, adjacencyT, dimT, &validEdge, &edgeVisible](std::vector<Vertex>& target,
                                                                     int e, bool highlight) {
         int s = -1;
         int d = -1;
@@ -2991,15 +3256,17 @@ void ForceViewRhiWidget::prepareFrameVertices()
         }
         const float shape = edgeShape(e);
         QColor color = baseEdgeColor(shape);
-        if (hoverT > 0.0f) {
+        const float blend = highlight ? adjacencyT : dimT;
+        if (blend > 0.0f) {
             QColor hoverColor = highlight ? m_hoverColor : m_edgeDimColor;
             if (!highlight && shape == MembershipEdge) hoverColor.setAlphaF(hoverColor.alphaF() * 0.50f);
-            color = mixColor(color, hoverColor, hoverT);
+            color = mixColor(color, hoverColor, blend);
         }
         appendEdgeVertices(target, s, d, color, pos, shape, m_edgeOffsets[e]);
     };
 
-    if (displayHover < 0 || hoverT <= 0.0f) {
+    const bool hasFocusVisual = focus >= 0 || hasCurrentHover || hasSelection || progressAny;
+    if (!hasFocusVisual) {
         for (int e = 0; e < eCount; ++e) {
             appendEdge(m_frameVertices, e, false);
         }
@@ -3009,8 +3276,6 @@ void ForceViewRhiWidget::prepareFrameVertices()
             }
             appendNode(m_frameVertices, i, nodeColorFor(i));
         }
-        // 后面再绘制 prepareTextVertices() 生成的普通文字批次。这里复用 "dim" 区间名
-        // 只是为了避免再增加第四个 geometry range，不代表视觉上是暗化层。
         m_geometryDimFirst = 0;
         m_geometryDimCount = static_cast<quint32>(m_frameVertices.size());
         return;
@@ -3025,7 +3290,7 @@ void ForceViewRhiWidget::prepareFrameVertices()
     dimNodes.reserve(static_cast<size_t>(n) * 6);
     restNodes.reserve(static_cast<size_t>(n) * 6);
 
-    if (hasCurrentHover) {
+    if (hasCurrentHover || hasSelection) {
         m_lastDimEdges.clear();
         m_lastHighlightEdges.clear();
         for (int e = 0; e < eCount; ++e) {
@@ -3035,10 +3300,10 @@ void ForceViewRhiWidget::prepareFrameVertices()
                 continue;
             }
             if (edgeHighlighted(s, d)) {
-                m_lastHighlightEdges.push_back(e);
+                if (hasCurrentHover || hasSelection) m_lastHighlightEdges.push_back(e);
                 appendEdge(highlightEdges, e, true);
             } else {
-                m_lastDimEdges.push_back(e);
+                if (hasCurrentHover || hasSelection) m_lastDimEdges.push_back(e);
                 appendEdge(dimEdges, e, false);
             }
         }
@@ -3061,9 +3326,7 @@ void ForceViewRhiWidget::prepareFrameVertices()
                     continue;
                 }
                 const bool highlight = edgeHighlighted(s, d);
-                appendEdge(highlight ? highlightEdges : dimEdges,
-                           e,
-                           highlight);
+                appendEdge(highlight ? highlightEdges : dimEdges, e, highlight);
             }
         }
     }
@@ -3073,14 +3336,14 @@ void ForceViewRhiWidget::prepareFrameVertices()
             continue;
         }
         QColor color = nodeColorFor(i);
-        const bool inHoverGroup = i == displayHover
+        const bool inFocusGroup = (focus >= 0 && (i == focus
+                || (i < static_cast<int>(displayMask.size()) && displayMask[static_cast<size_t>(i)])))
             || m_ids[i] == m_centerNodeId
-            || m_ids[i] == m_locatedNodeId
-            || (i < static_cast<int>(displayMask.size()) && displayMask[static_cast<size_t>(i)]);
-        if (!inHoverGroup) {
-            color = mixColor(color, m_dimColor, hoverT);
+            || m_ids[i] == m_locatedNodeId;
+        if (!inFocusGroup && dimT > 0.0f) {
+            color = mixColor(color, m_dimColor, dimT);
         }
-        appendNode(inHoverGroup ? restNodes : dimNodes, i, color);
+        appendNode(inFocusGroup ? restNodes : dimNodes, i, color);
     }
 
     auto appendBatch = [this](const std::vector<Vertex>& batch,
@@ -3094,8 +3357,6 @@ void ForceViewRhiWidget::prepareFrameVertices()
     dimGeometry.reserve(dimEdges.size() + dimNodes.size());
     dimGeometry.insert(dimGeometry.end(), dimEdges.begin(), dimEdges.end());
     dimGeometry.insert(dimGeometry.end(), dimNodes.begin(), dimNodes.end());
-    // 1) 暗化边/箭头 + 暗化节点；2) 高亮边/箭头；
-    // 3) 基础节点 + hover 节点。文字区间在 renderRhi() 中交错插入。
     appendBatch(dimGeometry, m_geometryDimFirst, m_geometryDimCount);
     appendBatch(highlightEdges, m_geometryHighlightFirst, m_geometryHighlightCount);
     appendBatch(restNodes, m_geometryRestFirst, m_geometryRestCount);

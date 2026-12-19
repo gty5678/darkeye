@@ -4,6 +4,7 @@
 #include "ui/pages/NfoImport.h"
 #include "ui/pages/NfoExport.h"
 #include "settings/Paths.h"
+#include "motion/Motion.h"
 
 #include "darkeye_ui/components/AnimatedIndicators.h"
 #include "darkeye_ui/components/ColorPicker.h"
@@ -1153,6 +1154,27 @@ void CommonSettingsPage::lazyLoad()
     language->addItem(QStringLiteral("한국어"), QStringLiteral("ko"));
     language->setCurrentIndex(qMax(0, language->findData(appSettings.interfaceLanguage)));
     layout->addRow(new DesignLabel(QCoreApplication::translate("Darkeye", "界面语言"), this), language);
+
+    auto *motionLevel = new DesignComboBox(this);
+    motionLevel->setObjectName(QStringLiteral("motionLevelSelector"));
+    motionLevel->setAccessibleName(QCoreApplication::translate("Darkeye", "动效"));
+    motionLevel->addItem(QCoreApplication::translate("Darkeye", "完整"),
+                         motion::Motion::toSettings(motion::MotionLevel::Full));
+    motionLevel->addItem(QCoreApplication::translate("Darkeye", "减少"),
+                         motion::Motion::toSettings(motion::MotionLevel::Reduced));
+    motionLevel->addItem(QCoreApplication::translate("Motion", "关闭"),
+                         motion::Motion::toSettings(motion::MotionLevel::Off));
+    motionLevel->setCurrentIndex(qMax(
+        0, motionLevel->findData(motion::Motion::toSettings(motion::Motion::level()))));
+    layout->addRow(new DesignLabel(QCoreApplication::translate("Darkeye", "动效"), this), motionLevel);
+    connect(motionLevel, &QComboBox::currentIndexChanged, this, [this, motionLevel](int index) {
+        if (index < 0) return;
+        auto updated = settings::app(m_settingsFile);
+        updated.motionLevel = motionLevel->itemData(index).toString();
+        settings::saveApp(updated, m_settingsFile);
+        motion::Motion::setLevel(motion::Motion::fromSettings(updated.motionLevel));
+    });
+
     connect(language, &QComboBox::currentIndexChanged, this, [this, language](int index) {
         if (index < 0) return;
         auto appSettings = settings::app(m_settingsFile);
@@ -2331,7 +2353,7 @@ SettingsDialog::SettingsDialog(ThemeService &themeService, const QActionGroup &s
         sidebarLabels.append(QCoreApplication::translate("Darkeye", setting.label));
 
     const QList<Section> sections = {
-        {QCoreApplication::translate("Darkeye", "常规"), m_commonPage, {QCoreApplication::translate("Darkeye", "主题"), QCoreApplication::translate("Darkeye", "主色"), QCoreApplication::translate("Darkeye", "界面语言")}},
+        {QCoreApplication::translate("Darkeye", "常规"), m_commonPage, {QCoreApplication::translate("Darkeye", "主题"), QCoreApplication::translate("Darkeye", "主色"), QCoreApplication::translate("Darkeye", "界面语言"), QCoreApplication::translate("Darkeye", "动效")}},
         {QCoreApplication::translate("Darkeye", "导航栏"), navigationPage, navigationLabels},
         {QCoreApplication::translate("Darkeye", "边栏"), sidebarPage, sidebarLabels},
         {QCoreApplication::translate("Darkeye", "作品过滤器"), new WorkFilterSettingsPage(themeService, paths.settingsFile(), this),

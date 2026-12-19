@@ -1,4 +1,5 @@
 add_subdirectory(infra)
+add_subdirectory(motion)
 add_subdirectory(domain)
 add_subdirectory(resources)
 add_subdirectory(gui_utils)

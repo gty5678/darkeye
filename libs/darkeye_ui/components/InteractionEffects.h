@@ -4,6 +4,7 @@
 
 #include <QSlider>
 
+class QKeyEvent;
 class QPropertyAnimation;
 
 namespace darkeye {
@@ -28,9 +29,18 @@ public:
 protected:
     void paintEvent(QPaintEvent *event) override;
     void mousePressEvent(QMouseEvent *event) override;
+    void keyPressEvent(QKeyEvent *event) override;
 
 private:
+    [[nodiscard]] qreal rotationStep() const;
+    void startRotation();
+    void handleMotionLevelChanged();
+    void finishRotation();
+    void configureAnimation();
+
     qreal m_angle = 0.0;
+    qreal m_targetAngle = 0.0;
+    bool m_rotating = false;
     QPropertyAnimation *m_animation = nullptr;
 };
 
@@ -54,6 +64,8 @@ protected:
     void mousePressEvent(QMouseEvent *event) override;
 
 private:
+    void handleMotionLevelChanged();
+
     qreal m_offset = 0.0;
     QPropertyAnimation *m_animation = nullptr;
 };

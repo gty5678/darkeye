@@ -5,6 +5,7 @@
 #include "ui/components/WorkCard.h"
 
 #include "settings/Settings.h"
+#include "motion/Motion.h"
 
 #include <QCoreApplication>
 #include <QApplication>
@@ -25,6 +26,7 @@
 #include <QSet>
 #include <QShowEvent>
 #include <QTimer>
+#include <QVariantAnimation>
 #include <QVBoxLayout>
 #include <QWheelEvent>
 #include <QtMath>
@@ -88,6 +90,8 @@ public:
         popupLayout->setSpacing(0);
         connect(m_scroll->horizontalScrollBar(), &QScrollBar::valueChanged,
                 this, [this] { hidePopup(); });
+        connect(m_scroll->horizontalScrollBar(), &QScrollBar::sliderPressed,
+                this, [this] { stopScrollAnimation(false); });
         connect(m_scroll->verticalScrollBar(), &QScrollBar::valueChanged,
                 this, [this](int offset) {
                     hidePopup();
@@ -113,6 +117,7 @@ public:
         const double previousScale = m_ppd;
 
         m_tracks = std::move(tracks);
+        if (m_tracks.isEmpty()) stopScrollAnimation(false);
         m_firstRelease = {};
         m_lastRelease = {};
         for (const auto &track : m_tracks) {
@@ -144,13 +149,17 @@ public:
     double ppd() const { return m_ppd; }
     void fitWorks()
     {
-        if (!m_firstRelease.isValid()) return;
+        if (!m_firstRelease.isValid()) {
+            stopScrollAnimation(false);
+            return;
+        }
         hidePopup();
+        stopScrollAnimation(false);
         const int viewportWidth = m_scroll->viewport()->width();
         const double span = m_firstRelease.daysTo(m_lastRelease);
         setPpd(qMax(1.0, viewportWidth - 64.0) / qMax(30.0, span + 1));
         const double centerDay = m_dateMin.daysTo(m_firstRelease) + span / 2;
-        m_scroll->horizontalScrollBar()->setValue(qRound(trackPad + centerDay * m_ppd - viewportWidth / 2.0));
+        animateScrollTo(qRound(trackPad + centerDay * m_ppd - viewportWidth / 2.0));
     }
     QPoint markerCenter(qint64 workId) const
     {
@@ -159,6 +168,59 @@ public:
         return marker == m_markers.cend() ? QPoint{} : marker->rect.center();
     }
     bool hoverPreviewVisible() const { return m_popup->isVisible(); }
+    bool scrollAnimationActive() const { return m_scrollAnimating; }
+    int scrollAnimationDurationMs() const { return m_lastScrollDuration; }
+    void stopScrollAnimation(bool finishToTarget=false)
+    {
+        if (m_scrollAnimation && m_scrollAnimation->state() == QAbstractAnimation::Running)
+            m_scrollAnimation->stop();
+        m_scrollAnimating = false;
+        if (finishToTarget && m_scrollTarget >= 0 && m_scroll)
+            m_scroll->horizontalScrollBar()->setValue(m_scrollTarget);
+    }
+    void animateScrollTo(int target)
+    {
+        auto *bar = m_scroll->horizontalScrollBar();
+        m_scrollTarget = qBound(bar->minimum(), target, bar->maximum());
+        m_scrollStart = bar->value();
+        if (m_scrollAnimation == nullptr) {
+            m_scrollAnimation = new QVariantAnimation(this);
+            m_scrollAnimation->setStartValue(0.0);
+            m_scrollAnimation->setEndValue(1.0);
+            m_scrollAnimation->setEasingCurve(QEasingCurve::Linear);
+            connect(m_scrollAnimation, &QVariantAnimation::valueChanged, this,
+                    [this](const QVariant &value) {
+                auto *scrollBar = m_scroll->horizontalScrollBar();
+                if (!isVisible()) {
+                    m_scrollAnimation->stop();
+                    scrollBar->setValue(m_scrollTarget);
+                    m_scrollAnimating = false;
+                    return;
+                }
+                const qreal t = std::clamp(value.toReal(), 0.0, 1.0);
+                scrollBar->setValue(qRound(m_scrollStart + (m_scrollTarget - m_scrollStart) * t));
+            });
+            connect(m_scrollAnimation, &QVariantAnimation::finished, this, [this] {
+                m_scrollAnimating = false;
+                if (m_scroll && m_scrollTarget >= 0)
+                    m_scroll->horizontalScrollBar()->setValue(m_scrollTarget);
+            });
+        }
+        const int duration = motion::Motion::feedbackDuration(200);
+        m_lastScrollDuration = duration;
+        if (m_scrollStart == m_scrollTarget || duration <= 0) {
+            if (m_scrollAnimation && m_scrollAnimation->state() == QAbstractAnimation::Running)
+                m_scrollAnimation->stop();
+            bar->setValue(m_scrollTarget);
+            m_scrollAnimating = false;
+            return;
+        }
+        if (m_scrollAnimation->state() == QAbstractAnimation::Running)
+            m_scrollAnimation->stop();
+        m_scrollAnimation->setDuration(duration);
+        m_scrollAnimating = true;
+        m_scrollAnimation->start();
+    }
     void setPpd(double value)
     {
         const int availableWidth = m_scroll->viewport()->width() - trackPad - endPad;
@@ -216,6 +278,7 @@ protected:
 
     void wheelEvent(QWheelEvent *event) override
     {
+        stopScrollAnimation(false);
         hidePopup();
         const QPoint pixels = event->pixelDelta();
         const QPoint angles = event->angleDelta();
@@ -266,6 +329,7 @@ protected:
         }
         if (event->button() == Qt::MiddleButton
             || (event->button() == Qt::LeftButton && !markerAt(event->position()))) {
+            stopScrollAnimation(false);
             m_panButton = event->button();
             m_lastGlobalPosition = event->globalPosition();
             setCursor(Qt::ClosedHandCursor);
@@ -548,6 +612,11 @@ private:
     const Marker *m_previewMarker = nullptr;
     Qt::MouseButton m_panButton = Qt::NoButton;
     QPointF m_lastGlobalPosition;
+    QVariantAnimation *m_scrollAnimation = nullptr;
+    int m_scrollStart = 0;
+    int m_scrollTarget = -1;
+    int m_lastScrollDuration = 0;
+    bool m_scrollAnimating = false;
 };
 
 ActressWorkTimeline::ActressWorkTimeline(QWidget *parent, QString coverDirectory,
@@ -693,6 +762,14 @@ QPoint ActressWorkTimeline::markerCenter(qint64 workId) const
 bool ActressWorkTimeline::hoverPreviewVisible() const noexcept
 {
     return m_canvas && m_canvas->hoverPreviewVisible();
+}
+bool ActressWorkTimeline::isProgrammaticScrollAnimating() const noexcept
+{
+    return m_canvas && m_canvas->scrollAnimationActive();
+}
+int ActressWorkTimeline::programmaticScrollDurationMs() const noexcept
+{
+    return m_canvas ? m_canvas->scrollAnimationDurationMs() : 0;
 }
 
 void ActressWorkTimeline::showEvent(QShowEvent *event)

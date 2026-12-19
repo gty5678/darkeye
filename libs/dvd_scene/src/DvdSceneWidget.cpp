@@ -1,9 +1,12 @@
 #include "dvd_scene/DvdSceneWidget.h"
 #include "dvd_scene/CoverTextureCache.h"
+#include "dvd_scene/DvdFrameScheduler.h"
 #include "dvd_scene/DvdShelfController.h"
 #include "DvdSceneResources.h"
 #include "render3d/Raycaster.h"
 #include <QElapsedTimer>
+#include <QGuiApplication>
+#include <QScreen>
 #include <QEnterEvent>
 #include <QGraphicsOpacityEffect>
 #include <QHideEvent>
@@ -87,6 +90,11 @@ struct DvdSceneWidget::Impl {
     bool initialShelfPosition=true;
     QTimer timer;
     QTimer restoreResolutionTimer;
+    DvdFrameScheduler scheduler;
+    enum class WakeKind { None, Tick, FrameFallback, Hover };
+    WakeKind wakeKind=WakeKind::None;
+    bool inTick=false;
+    motion::MotionLevel motionLevel=motion::MotionLevel::Full;
     int motionRenderPixelBudget=0;
     QHash<QString,int> coverHeights; // zero selects the original image
     QSize motionBufferSize;
@@ -182,7 +190,8 @@ struct DvdSceneWidget::Impl {
         auto *layout=new QVBoxLayout(owner);
         layout->setContentsMargins(0,0,0,0);
         layout->addWidget(canvas);
-        timer.setInterval(16);
+        // Wakes are scheduled explicitly per frame feedback, bounded fallback
+        // or a single hover deadline; start(delay) supplies each interval.
         timer.setSingleShot(true);
         timer.setTimerType(Qt::PreciseTimer);
         QObject::connect(&timer,&QTimer::timeout,owner,[this] { tick(); });
@@ -190,10 +199,7 @@ struct DvdSceneWidget::Impl {
         restoreResolutionTimer.setInterval(120);
         QObject::connect(&restoreResolutionTimer,&QTimer::timeout,owner,[this] { restoreResolution(); });
         QObject::connect(canvas,&QRhiWidget::frameSubmitted,owner,[this] {
-            // Advance after the previous submission instead of competing with
-            // it on an independent 16ms clock. Keep the timer as a fallback
-            // for interaction states that do not produce a new frame.
-            if(needsAnimationTick()) timer.start(0);
+            onFrameSubmitted();
         });
         QObject::connect(canvas,&RhiSceneWidget::renderingError,owner,&DvdSceneWidget::sceneError);
         coverUploadTimer.setSingleShot(true);
@@ -258,6 +264,59 @@ struct DvdSceneWidget::Impl {
     }
 
     double now() const { return double(clock.nsecsElapsed())/1e9; }
+    double currentRefreshRate() const
+    {
+        const QScreen *current=owner->screen();
+        if(!current) current=QGuiApplication::primaryScreen();
+        return current?current->refreshRate():0.0;
+    }
+    void resetScheduling()
+    {
+        timer.stop();
+        wakeKind=WakeKind::None;
+        scheduler.reset();
+        lastTick=0;
+    }
+    void scheduleWake(WakeKind kind,int delayMs)
+    {
+        wakeKind=kind;
+        timer.start(std::max(0,delayMs));
+    }
+    void onFrameSubmitted()
+    {
+        if(!owner->isVisible() || owner->window()->isMinimized() || !needsAnimationTick()) {
+            scheduler.reset();
+            return;
+        }
+        if(inTick) return;
+        const double timeMs=now()*1000.0;
+        scheduler.setRefreshRate(currentRefreshRate());
+        if(!scheduler.waitingForFrame()) {
+            if(!timer.isActive()) scheduleWake(WakeKind::Tick,0);
+            return;
+        }
+        // Cancel the bounded fallback and queue exactly one next tick according
+        // to the display's refresh cadence. timer.start replaces any pending wake.
+        const int delay=scheduler.onFrameSubmitted(timeMs);
+        scheduleWake(WakeKind::Tick,delay);
+    }
+    bool continuousMotion() const
+    {
+        return interaction.active() || shelfMoving() || cameraReset.has_value()
+            || !caseFades.empty() || !layoutOffsets.isEmpty()
+            || hasRefreshSnapshot() || hasSparklingCases;
+    }
+    void consumePendingOpen()
+    {
+        if(interaction.state()==DvdInteractionController::State::Focusing
+            || pendingOpenId.isEmpty()) return;
+        const auto id=std::exchange(pendingOpenId,QString());
+        if(id==interaction.selectedId()
+            && interaction.state()==DvdInteractionController::State::Focused) {
+            if(expansionFits) interaction.toggleOpen(now());
+            else emit owner->expansionBlocked();
+        }
+    }
     void updateFocusDistance()
     {
         const auto viewport=canvas->size();
@@ -358,12 +417,55 @@ struct DvdSceneWidget::Impl {
     {
         updateMotionResolution();
         const bool active=needsAnimationTick();
-        if(active && !timer.isActive()) {
-            if(lastTick<=0) lastTick=now();
-            timer.start(16);
+        if(!active) {
+            resetScheduling();
+            return;
         }
-        else if(!active) timer.stop();
-        if(!active) lastTick=0;
+        if(inTick) return;
+        if(scheduler.waitingForFrame()) return;
+        if(timer.isActive()) return;
+        // First frame is requested proactively; tick() issues canvas->update()
+        // and arms the bounded fallback once. If the only pending work is a
+        // hover deadline, arm exactly one wake at that monotonic time.
+        const double time=now();
+        if(!continuousMotion() && !hoverCandidate.isEmpty()) {
+            scheduler.reset();
+            scheduleWake(WakeKind::Hover,
+                         DvdFrameScheduler::delayUntilMs(time,hoverDeadline));
+            return;
+        }
+        if(lastTick<=0) lastTick=time;
+        scheduler.setRefreshRate(currentRefreshRate());
+        scheduleWake(WakeKind::Tick,0);
+    }
+
+    void applyMotionLevel(motion::MotionLevel level)
+    {
+        if(motionLevel==level) return;
+        motionLevel=level;
+        if(level!=motion::MotionLevel::Full) {
+            // Finish decorative transitions and clear masks instead of leaving
+            // a snapshot overlay or half-faded case behind.
+            finishRefresh();
+            hoverCandidate.clear();
+            if(cameraReset) {
+                camera.yaw=0;
+                camera.pitch=0;
+                cameraReset.reset();
+                canvas->setCamera(camera);
+            }
+            shelfOffset=shelfTargetOffset;
+            if(hoverInSound.isPlaying()) hoverInSound.stop();
+            if(hoverOutSound.isPlaying()) hoverOutSound.stop();
+        }
+        interaction.setMotionLevel(level,camera,now());
+        consumePendingOpen();
+        interaction.followCamera(camera);
+        updateHomes();
+        refreshVisible(nullptr,true);
+        canvas->update();
+        notify(true);
+        updateTimer();
     }
 
     void notify(bool projectionChanged=false)
@@ -726,7 +828,13 @@ struct DvdSceneWidget::Impl {
 
     void tick()
     {
-        const auto time=now();
+        if(inTick) return;
+        inTick=true;
+        const double time=now();
+        const auto wake=std::exchange(wakeKind,WakeKind::None);
+        if(wake==WakeKind::FrameFallback) scheduler.onFallback(time*1000.0);
+        scheduler.setRefreshRate(currentRefreshRate());
+        if(lastTick<=0) lastTick=time;
         const auto before=scene->revision();
         const double dt=std::max(0.0,time-lastTick);
         lastTick=time;
@@ -757,13 +865,7 @@ struct DvdSceneWidget::Impl {
         if(interaction.active() || interaction.state()==State::Returning || interaction.state()==State::Focusing)
             interaction.advance(camera,time);
         if(cameraChanged) interaction.followCamera(camera);
-        if(interaction.state()!=DvdInteractionController::State::Focusing && !pendingOpenId.isEmpty()) {
-            const auto id=std::exchange(pendingOpenId,QString());
-            if(id==interaction.selectedId() && interaction.state()==DvdInteractionController::State::Focused) {
-                if(expansionFits) interaction.toggleOpen(time);
-                else emit owner->expansionBlocked();
-            }
-        }
+        consumePendingOpen();
         const bool selectionChanged=previousSelection!=interaction.selectedId();
         if(shelfChanged || cameraChanged || layoutFinished || selectionChanged || deferredUnload)
             refreshVisible(nullptr,layoutFinished || selectionChanged);
@@ -771,10 +873,45 @@ struct DvdSceneWidget::Impl {
             || (wasSnapshotDominant && !snapshotDominates()) || selectionChanged
             || (owner->isExpanded() && selectedWasAnimating))
             refreshHover();
-        if(scene->revision()!=before || hasSparklingCases) canvas->update();
         if(cameraChanged || shelfChanged || selectedWasAnimating || selectionChanged)
             notify(cameraChanged || selectedWasAnimating);
-        updateTimer();
+
+        const bool active=needsAnimationTick();
+        const bool continuous=continuousMotion();
+        const bool needRender=scene->revision()!=before || cameraChanged || shelfChanged
+            || selectionChanged || selectedWasAnimating || hasSparklingCases;
+        updateMotionResolution();
+        inTick=false;
+        if(!active) {
+            if(needRender) canvas->update();
+            scheduler.reset();
+            lastTick=0;
+            timer.stop();
+            return;
+        }
+        if(continuous) {
+            if(!scheduler.waitingForFrame()) {
+                // Prefer actual frame feedback: issue one frame request and arm
+                // a single bounded fallback that the feedback cancels.
+                const int fallback=scheduler.onFrameRequested(time*1000.0);
+                scheduleWake(WakeKind::FrameFallback,fallback);
+                canvas->update();
+            } else {
+                if(needRender) canvas->update();
+                if(!timer.isActive())
+                    scheduleWake(WakeKind::FrameFallback,scheduler.fallbackDelayMs());
+            }
+        } else if(!hoverCandidate.isEmpty()) {
+            if(needRender) canvas->update();
+            scheduler.reset();
+            const int delay=DvdFrameScheduler::delayUntilMs(time,hoverDeadline);
+            scheduleWake(WakeKind::Hover,delay);
+        } else {
+            if(needRender) canvas->update();
+            scheduler.reset();
+            lastTick=0;
+            timer.stop();
+        }
     }
 
     std::optional<RayHit> pick(const QPointF &point,bool atRest=false) const
@@ -844,6 +981,12 @@ struct DvdSceneWidget::Impl {
 
     void refreshHover()
     {
+        if(motionLevel!=motion::MotionLevel::Full || !owner->isEnabled()) {
+            hoverCandidate.clear();
+            if(!interaction.hoveredId().isEmpty()) interaction.hover({},now(),false);
+            updateDiscCursor({});
+            return;
+        }
         if(snapshotDominates() || dragButton!=Qt::NoButton || wheelScrolling || shelfMoving() || cameraReset) return;
         if(keyboardShelfTarget) {
             const int index=shelfTargetIndex();
@@ -956,6 +1099,7 @@ bool DvdSceneWidget::setModel(std::shared_ptr<const ModelAsset> model)
         emit sceneError(QStringLiteral("DVD model requires back/spine/front/disc nodes"));
         return false;
     }
+    d->resetScheduling();
     d->interaction.reset();
     d->pressedItem={};
     d->pendingOpenId.clear();
@@ -1037,7 +1181,7 @@ bool DvdSceneWidget::setItems(QList<DvdItemViewModel> items,bool animateChanges)
         }
     }
     const bool animate=animateChanges && changes && (!initial || d->refreshing())
-        && isVisible() && d->factory;
+        && isVisible() && d->factory && d->motionLevel==motion::MotionLevel::Full;
     const bool crossFade=animate && (changes>localChangeLimit || d->refreshing());
     const bool animateCases=animate && !crossFade;
     if(crossFade) {
@@ -1119,6 +1263,7 @@ void DvdSceneWidget::returnToShelf()
     d->pendingOpenId.clear();
     d->interaction.returnToShelf(d->now());
     d->notify();
+    d->canvas->update();
     d->updateTimer();
 }
 bool DvdSceneWidget::canExpand() const { return d->expansionFits; }
@@ -1126,6 +1271,12 @@ void DvdSceneWidget::toggleOpen()
 {
     if(state()==DvdInteractionController::State::Focusing) {
         d->pendingOpenId=selectedId();
+        if(d->motionLevel!=motion::MotionLevel::Full) {
+            d->interaction.setMotionLevel(d->motionLevel,d->camera,d->now());
+            d->consumePendingOpen();
+            d->notify();
+            d->updateTimer();
+        }
         return;
     }
     d->updateFocusDistance();
@@ -1133,7 +1284,7 @@ void DvdSceneWidget::toggleOpen()
         emit expansionBlocked();
         return;
     }
-    d->interaction.toggleOpen(d->now()); d->notify(); d->updateTimer();
+    d->interaction.toggleOpen(d->now()); d->notify(); d->canvas->update(); d->updateTimer();
 }
 bool DvdSceneWidget::isExpanded() const
 {
@@ -1292,6 +1443,14 @@ void DvdSceneWidget::setDarkTheme(bool dark)
 {
     d->canvas->setClearColor(QColor(dark?"#151c2b":"#eef1f7"));
 }
+void DvdSceneWidget::setMotionLevel(motion::MotionLevel level)
+{
+    d->applyMotionLevel(level);
+}
+motion::MotionLevel DvdSceneWidget::motionLevel() const
+{
+    return d->motionLevel;
+}
 void DvdSceneWidget::setMotionRenderPixelBudget(int maxPixels)
 {
     d->motionRenderPixelBudget=maxPixels;
@@ -1322,6 +1481,8 @@ void DvdSceneWidget::showEvent(QShowEvent *event)
         d->trackedWindow=window();
         d->trackedWindow->installEventFilter(this);
     }
+    d->resetScheduling();
+    d->scheduler.setRefreshRate(d->currentRefreshRate());
     d->tick();
     // Re-request covers after a hide released the CPU cache.
     d->refreshVisible(nullptr,true);
@@ -1335,7 +1496,7 @@ void DvdSceneWidget::hideEvent(QHideEvent *event)
     d->hoverPositionValid=false;
     d->wheelScrolling=false;
     d->clearHover(false);
-    d->timer.stop();
+    d->resetScheduling();
     d->restoreResolution();
     d->purgeCoverCache();
     QWidget::hideEvent(event);
@@ -1343,14 +1504,44 @@ void DvdSceneWidget::hideEvent(QHideEvent *event)
 
 bool DvdSceneWidget::eventFilter(QObject *object,QEvent *event)
 {
-    if(object==d->trackedWindow && event->type()==QEvent::WindowStateChange)
-        QTimer::singleShot(0,this,[this] { d->tick(); });
+    if(object==d->trackedWindow && event->type()==QEvent::WindowStateChange) {
+        d->resetScheduling();
+        QTimer::singleShot(0,this,[this] {
+            if(isVisible() && !window()->isMinimized()) {
+                d->scheduler.setRefreshRate(d->currentRefreshRate());
+                d->refreshPresentation();
+                d->canvas->update();
+            } else {
+                d->resetScheduling();
+            }
+        });
+    }
+    if(object==d->trackedWindow && event->type()==QEvent::ScreenChangeInternal) {
+        d->resetScheduling();
+        d->scheduler.setRefreshRate(d->currentRefreshRate());
+        QTimer::singleShot(0,this,[this] {
+            if(isVisible() && !window()->isMinimized()) {
+                d->refreshPresentation();
+                d->canvas->update();
+            }
+        });
+    }
     if(object!=d->canvas) return QWidget::eventFilter(object,event);
     switch(event->type()) {
     case QEvent::Resize:
         if(d->refreshSnapshot) d->refreshSnapshot->setGeometry(d->canvas->geometry());
         if(d->initialShelfPosition) d->positionInitialShelf();
         d->refreshPresentation();
+        break;
+    case QEvent::ScreenChangeInternal:
+        d->resetScheduling();
+        d->scheduler.setRefreshRate(d->currentRefreshRate());
+        QTimer::singleShot(0,this,[this] {
+            if(isVisible() && !window()->isMinimized()) {
+                d->refreshPresentation();
+                d->canvas->update();
+            }
+        });
         break;
     case QEvent::DevicePixelRatioChange:
         d->refreshVisible(nullptr,true);

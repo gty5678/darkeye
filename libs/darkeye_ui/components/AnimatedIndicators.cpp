@@ -2,6 +2,7 @@
 
 #include "darkeye_ui/theme/ChamferPath.h"
 #include "darkeye_ui/theme/ThemeService.h"
+#include "motion/Motion.h"
 
 #include <QPainter>
 #include <QPropertyAnimation>
@@ -20,10 +21,10 @@ ToggleSwitch::ToggleSwitch(int width, int height, ThemeService *themes, QWidget 
     setCheckable(true);
     setFocusPolicy(Qt::TabFocus);
     m_offsetAnimation = new QPropertyAnimation(this, "offset", this);
-    m_offsetAnimation->setDuration(200);
     m_colorAnimation = new QPropertyAnimation(this, "backgroundColor", this);
-    m_colorAnimation->setDuration(200);
     connect(this, &QAbstractButton::toggled, this, &ToggleSwitch::animateState);
+    connect(&motion::Motion::instance(), &motion::Motion::levelChanged, this,
+            [this](motion::MotionLevel) { handleMotionLevelChanged(); });
     if (m_themes != nullptr) {
         connect(m_themes, &ThemeService::themeChanged, this,
                 &ToggleSwitch::refreshTokens);
@@ -42,14 +43,56 @@ void ToggleSwitch::setBackgroundColor(const QColor &color)
 
 void ToggleSwitch::animateState(bool checked)
 {
+    const QColor target = checked ? m_active : m_inactive;
+    const qreal targetOffset = endOffset(checked);
     m_offsetAnimation->stop();
-    m_offsetAnimation->setStartValue(m_offset);
-    m_offsetAnimation->setEndValue(endOffset(checked));
-    m_offsetAnimation->start();
     m_colorAnimation->stop();
+    if (motion::Motion::isOff()) {
+        m_offset = targetOffset;
+        m_background = target;
+        update();
+        return;
+    }
+    if (motion::Motion::isReduced()) {
+        // Reduced removes positional motion and keeps only brief color feedback.
+        m_offset = targetOffset;
+        const int colorMs = motion::Motion::feedbackDuration(motion::MotionTokens::control);
+        if (colorMs > 0 && m_background != target) {
+            m_colorAnimation->setDuration(colorMs);
+            m_colorAnimation->setStartValue(m_background);
+            m_colorAnimation->setEndValue(target);
+            m_colorAnimation->start();
+        } else {
+            m_background = target;
+        }
+        update();
+        return;
+    }
+    const int duration = motion::Motion::feedbackDuration(motion::MotionTokens::control);
+    m_offsetAnimation->setDuration(duration);
+    m_offsetAnimation->setStartValue(m_offset);
+    m_offsetAnimation->setEndValue(targetOffset);
+    m_offsetAnimation->start();
+    m_colorAnimation->setDuration(duration);
     m_colorAnimation->setStartValue(m_background);
-    m_colorAnimation->setEndValue(checked ? m_active : m_inactive);
+    m_colorAnimation->setEndValue(target);
     m_colorAnimation->start();
+}
+
+void ToggleSwitch::applyFinalState()
+{
+    m_offsetAnimation->stop();
+    m_colorAnimation->stop();
+    m_offset = endOffset(isChecked());
+    m_background = isChecked() ? m_active : m_inactive;
+    update();
+}
+
+void ToggleSwitch::handleMotionLevelChanged()
+{
+    // Switching preference always cancels the old driver and lands on the
+    // current logical state instead of relying on an asynchronous finished.
+    applyFinalState();
 }
 
 void ToggleSwitch::refreshTokens()
@@ -60,11 +103,7 @@ void ToggleSwitch::refreshTokens()
     m_inactive = QColor(tokens.border);
     m_active = QColor(tokens.primary);
     m_thumb = QColor(tokens.background);
-    m_offsetAnimation->stop();
-    m_colorAnimation->stop();
-    m_offset = endOffset(isChecked());
-    m_background = isChecked() ? m_active : m_inactive;
-    update();
+    applyFinalState();
 }
 
 void ToggleSwitch::paintEvent(QPaintEvent *)

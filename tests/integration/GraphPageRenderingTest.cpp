@@ -28,6 +28,7 @@
 #include <QMenu>
 #include <QPushButton>
 #include <QScrollBar>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QSlider>
 #include <QSqlDatabase>
@@ -58,7 +59,50 @@ private slots:
     void clickingWorkHidesPreviewBeforeNavigation();
     void settingsSectionsResizePanelImmediately();
     void retriesFailedRefreshFromBanner();
+    void locateFollowsMotionPreference();
+    void interactionFeedbackFollowsTargetsAndPriorities();
 };
+
+void GraphPageRenderingTest::locateFollowsMotionPreference()
+{
+    using namespace darkeye::motion;
+    Motion::setLevel(MotionLevel::Full);
+    const auto restore = qScopeGuard([] { Motion::setLevel(MotionLevel::Full); });
+    ForceViewRhiWidget view;
+    view.resize(800, 400);
+    view.pauseSimulation();
+    const QStringList nodes{QStringLiteral("a"), QStringLiteral("b")};
+    view.setGraph(2, {0, 1}, {0, 0, 100, 0}, nodes, nodes, {4, 4});
+    view.setViewport(QPointF(0, 0), 1.0f);
+
+    view.setMotionLevel(MotionLevel::Off);
+    QCOMPARE(view.motionLevel(), MotionLevel::Off);
+    QCOMPARE(view.getPanX(), 0.0f);
+    const QPointF target = view.getNodePosition(QStringLiteral("b"));
+    QVERIFY(std::abs(target.x() - 100.0) < 1.0);
+    QSignalSpy scaleSpy(&view, &ForceViewRhiWidget::scaleChanged);
+    view.locateNode(QStringLiteral("b"));
+    QCOMPARE(view.getPanX(), static_cast<float>(target.x()));
+    QCOMPARE(view.getPanY(), static_cast<float>(target.y()));
+    QVERIFY(view.getZoom() > 1.0f);
+    QVERIFY(!scaleSpy.isEmpty());
+    // Motion preference only affects presentation; physics remains paused/available.
+    QVERIFY(view.isSimulationPaused());
+
+    view.setMotionLevel(MotionLevel::Full);
+    view.setViewport(QPointF(0, 0), 1.0f);
+    const QPointF animatedTarget = view.getNodePosition(QStringLiteral("b"));
+    view.locateNode(QStringLiteral("b"));
+    QVERIFY(std::abs(view.getPanX() - static_cast<float>(animatedTarget.x())) > 1.0f);
+    view.setMotionLevel(MotionLevel::Reduced);
+    QCOMPARE(view.getPanX(), static_cast<float>(view.getNodePosition(QStringLiteral("b")).x()));
+    QCOMPARE(view.getPanY(), static_cast<float>(view.getNodePosition(QStringLiteral("b")).y()));
+
+    view.setViewport(QPointF(0, 0), 1.0f);
+    view.locateNode(QStringLiteral("b"));
+    QCOMPARE(view.getPanX(), static_cast<float>(view.getNodePosition(QStringLiteral("b")).x()));
+    QCOMPARE(view.getPanY(), static_cast<float>(view.getNodePosition(QStringLiteral("b")).y()));
+}
 
 void GraphPageRenderingTest::retriesFailedRefreshFromBanner()
 {
@@ -776,6 +820,138 @@ void GraphPageRenderingTest::loadsFirstGraphSnapshotAfterAnInitiallyEmptyView()
     const float globalZoom = view->getZoom();
     view->fitViewToContent(ForceViewRhiWidget::FitViewMode::Initial);
     QVERIFY(globalZoom > view->getZoom());
+}
+
+void GraphPageRenderingTest::interactionFeedbackFollowsTargetsAndPriorities()
+{
+    using namespace darkeye::motion;
+    Motion::setLevel(MotionLevel::Full);
+    const auto restore = qScopeGuard([] { Motion::setLevel(MotionLevel::Full); });
+    ForceViewRhiWidget view;
+    view.resize(800, 400);
+    view.pauseSimulation();
+    view.setSimulationBackendMode(QStringLiteral("cpu"));
+    const QStringList nodes{QStringLiteral("a"), QStringLiteral("b"), QStringLiteral("c"),
+                            QStringLiteral("d")};
+    view.setGraph(4, {0, 1, 1, 2, 2, 3}, {0, 0, 100, 0, 200, 0, 0, 100},
+                  nodes, nodes, {5, 5, 5, 5});
+    view.setViewport(QPointF(100, 0), 1.0f);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    auto *canvas = view.findChild<QRhiWidget *>();
+    QVERIFY(canvas);
+
+    const auto pointFor = [&](const QString &id) {
+        const QPointF p = view.getNodePosition(id);
+        return QPoint(qRound((p.x() - view.getPanX()) * view.getZoom() + view.width() / 2.0),
+                      qRound((p.y() - view.getPanY()) * view.getZoom() + view.height() / 2.0));
+    };
+    const QPoint pointA = pointFor(QStringLiteral("a"));
+    const QPoint pointB = pointFor(QStringLiteral("b"));
+    const auto sendMove = [&view](const QPoint &point) {
+        QMouseEvent move(QEvent::MouseMove, point, view.mapToGlobal(point),
+                         Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+        QApplication::sendEvent(&view, &move);
+    };
+    QSignalSpy hovered(&view, &ForceViewRhiWidget::nodeHovered);
+
+    // Hover fades in over ~80ms and remains settled on repeated hits.
+    sendMove(pointA);
+    QCOMPARE(hovered.size(), 1);
+    QCOMPARE(hovered.first().first().toString(), QStringLiteral("a"));
+    QTRY_VERIFY_WITH_TIMEOUT(view.hoverProgress() > 0.0f, 1000);
+    QTRY_COMPARE_WITH_TIMEOUT(view.hoverProgress(), 1.0f, 1000);
+    QTRY_COMPARE_WITH_TIMEOUT(view.adjacencyProgress(), 1.0f, 1000);
+    QTRY_COMPARE_WITH_TIMEOUT(view.dimProgress(), 1.0f, 1000);
+    QVERIFY(!view.isFeedbackAnimating());
+    sendMove(pointA);
+    QCOMPARE(hovered.size(), 1);
+    QTRY_COMPARE_WITH_TIMEOUT(view.hoverProgress(), 1.0f, 1000);
+
+    // Switching to another node restarts from the new target and keeps the
+    // physics layout untouched (no reheat on highlight change).
+    const QPointF layoutB = view.getNodePosition(QStringLiteral("b"));
+    sendMove(pointB);
+    QCOMPARE(hovered.size(), 2);
+    QCOMPARE(hovered.last().first().toString(), QStringLiteral("b"));
+    QTRY_COMPARE_WITH_TIMEOUT(view.hoverProgress(), 1.0f, 1000);
+    QCOMPARE(view.getNodePosition(QStringLiteral("b")), layoutB);
+    QVERIFY(view.isSimulationPaused());
+
+    // Selection outline takes priority over hover while pressed; releasing
+    // cancels feedback without moving the layout.
+    QSignalSpy pressed(&view, &ForceViewRhiWidget::nodePressed);
+    QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, pointB);
+    QCOMPARE(pressed.size(), 1);
+    QCOMPARE(view.selectedNodeId(), QStringLiteral("b"));
+    QTRY_COMPARE_WITH_TIMEOUT(view.selectionProgress(), 1.0f, 1000);
+    QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, pointB);
+    QVERIFY(view.selectedNodeId().isEmpty());
+    QTRY_COMPARE_WITH_TIMEOUT(view.selectionProgress(), 0.0f, 1000);
+    QTRY_COMPARE_WITH_TIMEOUT(view.hoverProgress(), 1.0f, 1000);
+    QCOMPARE(view.getNodePosition(QStringLiteral("b")), layoutB);
+
+    // Deleting the node while selected clears selection/drag state cleanly.
+    QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, pointFor(QStringLiteral("c")));
+    QCOMPARE(view.selectedNodeId(), QStringLiteral("c"));
+    view.remove_node_runtime(QStringLiteral("c"));
+    QVERIFY(view.selectedNodeId().isEmpty());
+    QCOMPARE(view.selectionProgress(), 0.0f);
+    QCOMPARE(view.getNodeIds(), (QStringList{QStringLiteral("a"), QStringLiteral("b"),
+                                              QStringLiteral("d")}));
+    QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, pointFor(QStringLiteral("a")));
+
+    // Locate finishes its normal motion, then shows one ~220ms halo. A press
+    // or wheel interrupt cancels the old hint; Reduced/Off omit the halo.
+    view.setViewport(QPointF(100, 0), 1.0f);
+    view.locateNode(QStringLiteral("b"));
+    QVERIFY(!view.locateHaloActive());
+    QTRY_VERIFY_WITH_TIMEOUT(view.locateHaloActive(), 1500);
+    QTRY_COMPARE_WITH_TIMEOUT(view.locateHaloProgress(), 1.0, 1500);
+    QTRY_VERIFY_WITH_TIMEOUT(!view.locateHaloActive(), 1000);
+    view.setViewport(QPointF(100, 0), 1.0f);
+    view.locateNode(QStringLiteral("b"));
+    QTRY_VERIFY_WITH_TIMEOUT(view.locateHaloActive(), 1500);
+    QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, QPoint(4, 4));
+    QVERIFY(!view.locateHaloActive());
+    QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, QPoint(4, 4));
+    view.setViewport(QPointF(100, 0), 1.0f);
+    view.locateNode(QStringLiteral("b"));
+    QTRY_VERIFY_WITH_TIMEOUT(view.locateHaloActive(), 1500);
+    const float beforeWheel = view.getZoom();
+    QWheelEvent wheel(QPointF(view.width() / 2.0, view.height() / 2.0),
+                      canvas->mapToGlobal(QPoint(view.width() / 2, view.height() / 2)),
+                      {}, {0, 120}, Qt::NoButton, Qt::NoModifier,
+                      Qt::NoScrollPhase, false);
+    QApplication::sendEvent(canvas, &wheel);
+    QVERIFY(!view.locateHaloActive());
+    QVERIFY(view.getZoom() > beforeWheel);
+
+    view.setMotionLevel(MotionLevel::Reduced);
+    view.setViewport(QPointF(100, 0), 1.0f);
+    view.locateNode(QStringLiteral("b"));
+    QVERIFY(!view.locateHaloActive());
+    QCOMPARE(view.getPanX(), static_cast<float>(view.getNodePosition(QStringLiteral("b")).x()));
+    view.setMotionLevel(MotionLevel::Off);
+    view.setViewport(QPointF(100, 0), 1.0f);
+    view.locateNode(QStringLiteral("b"));
+    QVERIFY(!view.locateHaloActive());
+    QCOMPARE(view.getPanX(), static_cast<float>(view.getNodePosition(QStringLiteral("b")).x()));
+
+    // Hidden/shown and graph replacement reset transient feedback cleanly.
+    view.setMotionLevel(MotionLevel::Full);
+    view.hide();
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    QVERIFY(!view.selectedNodeId().isEmpty() ? false : true);
+    view.setGraph(2, {}, {0, 0, 80, 0}, {QStringLiteral("x"), QStringLiteral("y")},
+                  {QStringLiteral("x"), QStringLiteral("y")}, {5, 5});
+    QVERIFY(view.selectedNodeId().isEmpty());
+    QCOMPARE(view.hoverProgress(), 0.0f);
+    QCOMPARE(view.selectionProgress(), 0.0f);
+    QCOMPARE(view.adjacencyProgress(), 0.0f);
+    QCOMPARE(view.dimProgress(), 0.0f);
+    QVERIFY(!view.locateHaloActive());
 }
 
 DARKEYE_TEST_MAIN(GraphPageRenderingTest, QApplication)

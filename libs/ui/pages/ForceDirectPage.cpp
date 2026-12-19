@@ -5,6 +5,7 @@
 #include "services/graph/GraphManager.h"
 #include "graph_view/ForceViewRhiWidget.h"
 #include "graph_view/GraphViewWidget.h"
+#include "motion/Motion.h"
 #include "settings/Paths.h"
 #include "ui/pages/ForceViewSettingsPanel.h"
 
@@ -127,6 +128,9 @@ ForceDirectPage::ForceDirectPage(ThemeService &themeService, graph::GraphManager
     connect(m_graphView, &graph_view::GraphViewWidget::nodeLeftClicked,
             this, &ForceDirectPage::openNodeDetails);
     auto *view = m_graphView->view();
+    view->setMotionLevel(motion::Motion::level());
+    connect(&motion::Motion::instance(), &motion::Motion::levelChanged, this,
+            [view](motion::MotionLevel level) { view->setMotionLevel(level); });
     const auto graphAction = [this](const QString &label, const QKeySequence &shortcut, auto handler) {
         auto *action = new QAction(label, this);
         action->setShortcut(shortcut);

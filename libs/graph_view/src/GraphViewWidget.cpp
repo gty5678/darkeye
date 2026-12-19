@@ -1,6 +1,7 @@
 #include "graph_view/GraphViewWidget.h"
 
 #include "graph_view/ForceViewRhiWidget.h"
+#include "motion/Motion.h"
 
 #include <QShowEvent>
 #include <QLabel>
@@ -35,6 +36,10 @@ GraphViewWidget::GraphViewWidget(const graph::GraphStore &store, QWidget *parent
             });
     connect(m_view, &ForceViewRhiWidget::nodeHoveredWithInfo, this,
             [this](const QString &nodeId, float, float, float radius, float, bool dragging) {
+                if (m_view->motionLevel() != darkeye::motion::MotionLevel::Full) {
+                    hideNodeImage();
+                    return;
+                }
                 showNodeImage(nodeId, radius, dragging);
             });
     m_view->setRelationStyle(store.rules());

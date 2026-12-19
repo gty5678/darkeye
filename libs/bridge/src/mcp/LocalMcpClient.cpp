@@ -159,8 +159,8 @@ void LocalMcpClient::reset()
     }
 }
 
-bool LocalMcpClient::waitForBytes(qsizetype needed, int timeoutMs, QString *code,
-                                  QString *message, const std::atomic_bool *cancelFlag)
+bool LocalMcpClient::waitForBytes(qsizetype needed, const QDeadlineTimer &deadline,
+                                  QString *code, QString *message, const std::atomic_bool *cancelFlag)
 {
     if (cancelled(cancelFlag))
         return failCancelled(code, message);
@@ -169,19 +169,22 @@ bool LocalMcpClient::waitForBytes(qsizetype needed, int timeoutMs, QString *code
         if (message) *message = QStringLiteral("本地 MCP 连接已关闭");
         return false;
     }
-    QElapsedTimer timer;
-    timer.start();
     while (m_readBuffer.size() < needed) {
         if (cancelled(cancelFlag))
             return failCancelled(code, message);
+        if (deadline.hasExpired()) {
+            if (code) *code = QStringLiteral("TIMEOUT");
+            if (message) *message = QStringLiteral("DarkEye 本地 MCP 调用超过总时限");
+            return false;
+        }
         if (m_socket->bytesAvailable() > 0) {
             m_readBuffer.append(m_socket->readAll());
             continue;
         }
-        const qint64 remaining = timeoutMs - timer.elapsed();
+        const qint64 remaining = deadline.remainingTime();
         if (remaining <= 0) {
             if (code) *code = QStringLiteral("TIMEOUT");
-            if (message) *message = QStringLiteral("等待 DarkEye 本地 MCP 响应超时");
+            if (message) *message = QStringLiteral("DarkEye 本地 MCP 调用超过总时限");
             return false;
         }
         if (!m_socket->waitForReadyRead(int(std::min<qint64>(remaining, 100)))) {
@@ -195,9 +198,9 @@ bool LocalMcpClient::waitForBytes(qsizetype needed, int timeoutMs, QString *code
                     *message = QStringLiteral("与 DarkEye 本地 MCP 服务的连接已断开");
                 return false;
             }
-            if (timer.elapsed() >= timeoutMs) {
+            if (deadline.hasExpired()) {
                 if (code) *code = QStringLiteral("TIMEOUT");
-                if (message) *message = QStringLiteral("等待 DarkEye 本地 MCP 响应超时");
+                if (message) *message = QStringLiteral("DarkEye 本地 MCP 调用超过总时限");
                 return false;
             }
         }
@@ -205,11 +208,17 @@ bool LocalMcpClient::waitForBytes(qsizetype needed, int timeoutMs, QString *code
     return true;
 }
 
-bool LocalMcpClient::writeFrame(const QJsonObject &object, QString *code, QString *message,
+bool LocalMcpClient::writeFrame(const QJsonObject &object, const QDeadlineTimer &deadline,
+                                QString *code, QString *message,
                                 const std::atomic_bool *cancelFlag)
 {
     if (cancelled(cancelFlag))
         return failCancelled(code, message);
+    if (deadline.hasExpired()) {
+        if (code) *code = QStringLiteral("TIMEOUT");
+        if (message) *message = QStringLiteral("DarkEye 本地 MCP 调用超过总时限");
+        return false;
+    }
     if (m_socket == nullptr || m_socket->state() != QLocalSocket::ConnectedState) {
         if (code) *code = QStringLiteral("DISCONNECTED");
         if (message) *message = QStringLiteral("本地 MCP 连接未建立或已断开");
@@ -234,30 +243,29 @@ bool LocalMcpClient::writeFrame(const QJsonObject &object, QString *code, QStrin
         if (message) *message = QStringLiteral("写入本地 MCP 请求失败：%1").arg(m_socket->errorString());
         return false;
     }
-    QElapsedTimer writeTimer;
-    writeTimer.start();
     while (m_socket->bytesToWrite() > 0) {
         if (cancelled(cancelFlag))
             return failCancelled(code, message);
+        if (deadline.hasExpired()) {
+            if (code) *code = QStringLiteral("TIMEOUT");
+            if (message) *message = QStringLiteral("DarkEye 本地 MCP 调用超过总时限");
+            return false;
+        }
         if (m_socket->state() != QLocalSocket::ConnectedState) {
             if (code) *code = QStringLiteral("DISCONNECTED");
             if (message) *message = QStringLiteral("发送本地 MCP 请求时连接已断开");
             return false;
         }
-        if (writeTimer.elapsed() >= 3000) {
-            if (code) *code = QStringLiteral("DISCONNECTED");
-            if (message) *message = QStringLiteral("发送本地 MCP 请求超时或连接已断开");
-            return false;
-        }
-        m_socket->waitForBytesWritten(100);
+        m_socket->waitForBytesWritten(int(std::min<qint64>(100, std::max<qint64>(1, deadline.remainingTime()))));
     }
     return true;
 }
 
-bool LocalMcpClient::readFrame(QJsonObject *object, int timeoutMs, QString *code,
-                               QString *message, const std::atomic_bool *cancelFlag)
+bool LocalMcpClient::readFrame(QJsonObject *object, const QDeadlineTimer &deadline,
+                               QString *code, QString *message,
+                               const std::atomic_bool *cancelFlag)
 {
-    if (!waitForBytes(4, timeoutMs, code, message, cancelFlag))
+    if (!waitForBytes(4, deadline, code, message, cancelFlag))
         return false;
     const quint32 length = frameLength(m_readBuffer);
     if (length == 0 || length > quint32(LocalMcpHost::maxFrameBytes)) {
@@ -265,7 +273,7 @@ bool LocalMcpClient::readFrame(QJsonObject *object, int timeoutMs, QString *code
         if (message) *message = QStringLiteral("DarkEye 返回了无效或过大的 IPC 帧");
         return false;
     }
-    if (!waitForBytes(4 + qsizetype(length), timeoutMs, code, message, cancelFlag))
+    if (!waitForBytes(4 + qsizetype(length), deadline, code, message, cancelFlag))
         return false;
     const QByteArray payload = m_readBuffer.mid(4, int(length));
     m_readBuffer.remove(0, int(4 + length));
@@ -282,8 +290,17 @@ bool LocalMcpClient::readFrame(QJsonObject *object, int timeoutMs, QString *code
 
 LocalMcpToolResult LocalMcpClient::authenticate(int timeoutMs, const std::atomic_bool *cancelFlag)
 {
+    return authenticateUntil(QDeadlineTimer(timeoutMs, Qt::PreciseTimer), cancelFlag);
+}
+
+LocalMcpToolResult LocalMcpClient::authenticateUntil(const QDeadlineTimer &deadline,
+                                                     const std::atomic_bool *cancelFlag)
+{
     if (cancelled(cancelFlag))
         return LocalMcpToolResult::failure(QStringLiteral("CANCELLED"), QStringLiteral("请求已取消"));
+    if (deadline.hasExpired())
+        return LocalMcpToolResult::failure(QStringLiteral("TIMEOUT"),
+                                           QStringLiteral("DarkEye 本地 MCP 调用超过总时限"));
     reset();
     QJsonObject endpoint;
     QString code;
@@ -297,27 +314,37 @@ LocalMcpToolResult LocalMcpClient::authenticate(int timeoutMs, const std::atomic
 
     m_socket = new QLocalSocket();
     m_socket->connectToServer(endpointName);
-    QElapsedTimer connectTimer;
-    connectTimer.start();
     bool connected = false;
-    while (connectTimer.elapsed() < timeoutMs) {
+    bool refused = false;
+    while (!deadline.hasExpired()) {
         if (cancelled(cancelFlag)) {
             reset();
             return LocalMcpToolResult::failure(QStringLiteral("CANCELLED"),
                                                QStringLiteral("请求已取消"));
         }
-        if (m_socket->waitForConnected(100)) {
+        const qint64 remaining = deadline.remainingTime();
+        if (remaining <= 0)
+            break;
+        if (m_socket->waitForConnected(int(std::min<qint64>(remaining, 100)))) {
             connected = true;
             break;
         }
-        if (m_socket->state() == QLocalSocket::UnconnectedState)
+        if (m_socket->state() == QLocalSocket::UnconnectedState) {
+            refused = true;
             break;
+        }
     }
     if (!connected) {
         reset();
-        return LocalMcpToolResult::failure(
-            QStringLiteral("GUI_NOT_RUNNING"),
-            QStringLiteral("无法连接 DarkEye 本地 MCP 服务（DarkEye 未运行、MCP 已停用或端点已失效）"));
+        if (cancelled(cancelFlag))
+            return LocalMcpToolResult::failure(QStringLiteral("CANCELLED"),
+                                               QStringLiteral("请求已取消"));
+        if (refused)
+            return LocalMcpToolResult::failure(
+                QStringLiteral("GUI_NOT_RUNNING"),
+                QStringLiteral("无法连接 DarkEye 本地 MCP 服务（DarkEye 未运行、MCP 已停用或端点已失效）"));
+        return LocalMcpToolResult::failure(QStringLiteral("TIMEOUT"),
+                                           QStringLiteral("DarkEye 本地 MCP 调用超过总时限"));
     }
     if (!writeFrame(QJsonObject{
                         {QStringLiteral("type"), QStringLiteral("auth")},
@@ -326,13 +353,13 @@ LocalMcpToolResult LocalMcpClient::authenticate(int timeoutMs, const std::atomic
                         {QStringLiteral("instance_id"), instanceId},
                         {QStringLiteral("client"), QStringLiteral("darkeye-mcp")},
                     },
-                    &code, &message, cancelFlag))
+                    deadline, &code, &message, cancelFlag))
     {
         reset();
         return LocalMcpToolResult::failure(code, message);
     }
     QJsonObject response;
-    if (!readFrame(&response, timeoutMs, &code, &message, cancelFlag)) {
+    if (!readFrame(&response, deadline, &code, &message, cancelFlag)) {
         reset();
         return LocalMcpToolResult::failure(code, message);
     }
@@ -371,10 +398,20 @@ LocalMcpToolResult LocalMcpClient::authenticate(int timeoutMs, const std::atomic
 LocalMcpToolResult LocalMcpClient::callTool(const QString &tool, const QJsonObject &arguments,
                                             int timeoutMs, const std::atomic_bool *cancelFlag)
 {
+    return callToolUntil(tool, arguments, QDeadlineTimer(timeoutMs, Qt::PreciseTimer), cancelFlag);
+}
+
+LocalMcpToolResult LocalMcpClient::callToolUntil(const QString &tool, const QJsonObject &arguments,
+                                                 const QDeadlineTimer &deadline,
+                                                 const std::atomic_bool *cancelFlag)
+{
     if (cancelled(cancelFlag))
         return LocalMcpToolResult::failure(QStringLiteral("CANCELLED"), QStringLiteral("请求已取消"));
+    if (deadline.hasExpired())
+        return LocalMcpToolResult::failure(QStringLiteral("TIMEOUT"),
+                                           QStringLiteral("DarkEye 本地 MCP 调用超过总时限"));
     if (!m_authenticated) {
-        const LocalMcpToolResult auth = authenticate(3000, cancelFlag);
+        const LocalMcpToolResult auth = authenticateUntil(deadline, cancelFlag);
         if (!auth.ok)
             return auth;
     }
@@ -388,17 +425,15 @@ LocalMcpToolResult LocalMcpClient::callTool(const QString &tool, const QJsonObje
                         {QStringLiteral("tool"), tool},
                         {QStringLiteral("arguments"), arguments},
                     },
-                    &code, &message, cancelFlag))
+                    deadline, &code, &message, cancelFlag))
     {
         reset();
         return LocalMcpToolResult::failure(code, message);
     }
     QJsonObject response;
-    if (!readFrame(&response, timeoutMs, &code, &message, cancelFlag)) {
+    if (!readFrame(&response, deadline, &code, &message, cancelFlag)) {
         reset();
-        const QString finalCode = code == QStringLiteral("DISCONNECTED")
-            ? QStringLiteral("DISCONNECTED") : code;
-        return LocalMcpToolResult::failure(finalCode, message);
+        return LocalMcpToolResult::failure(code, message);
     }
     if (response.value(QStringLiteral("type")).toString() != QStringLiteral("response")
         || !response.value(QStringLiteral("id")).isString()

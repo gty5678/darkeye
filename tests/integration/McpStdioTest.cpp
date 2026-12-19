@@ -12,7 +12,10 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonParseError>
+#include <QLocalServer>
+#include <QLocalSocket>
 #include <QProcess>
+#include <QProcessEnvironment>
 #include <QMutex>
 #include <QThread>
 #include <QWaitCondition>
@@ -52,8 +55,11 @@ public:
         }
     }
 
-    bool start(const QStringList &arguments)
+    bool start(const QStringList &arguments,
+               const QProcessEnvironment &environment = QProcessEnvironment())
     {
+        if (!environment.isEmpty())
+            process.setProcessEnvironment(environment);
         QObject::connect(&process, &QProcess::readyReadStandardOutput, [this] {
             consumeOutput(process.readAllStandardOutput());
         });
@@ -237,6 +243,176 @@ private:
     QString m_endpointFile;
 };
 
+class PhaseServer final
+{
+public:
+    ~PhaseServer()
+    {
+        stopAndJoin();
+    }
+
+    bool start(const QString &directory)
+    {
+        endpointName = QStringLiteral("darkeye-phase-")
+            + QUuid::createUuid().toString(QUuid::Id128).left(24);
+        endpointFile = QDir(directory).filePath(QStringLiteral("endpoint.json"));
+        QJsonObject endpoint{
+            {QStringLiteral("version"), 1},
+            {QStringLiteral("ipc_protocol"), 1},
+            {QStringLiteral("endpoint"), endpointName},
+            {QStringLiteral("token"), token},
+            {QStringLiteral("instance_id"), instanceId},
+            {QStringLiteral("session_id"), sessionId},
+            {QStringLiteral("read_only"), true},
+            {QStringLiteral("permissions"), QJsonArray{QStringLiteral("tags:read")}},
+        };
+        QFile file(endpointFile);
+        if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate))
+            return false;
+        file.write(QJsonDocument(endpoint).toJson(QJsonDocument::Compact));
+        file.close();
+        thread = std::thread([this] { run(); });
+        QElapsedTimer timer;
+        timer.start();
+        while (!ready.load() && timer.elapsed() < 3000)
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        return ready.load() && error.isEmpty();
+    }
+
+    void stopAndJoin()
+    {
+        stop.store(true);
+        if (thread.joinable())
+            thread.join();
+        if (!endpointName.isEmpty())
+            QLocalServer::removeServer(endpointName);
+    }
+
+    QString endpointFile;
+    QString error;
+    std::atomic<int> authDelayMs{0};
+    std::atomic<int> headerDelayMs{0};
+    std::atomic<int> bodyDelayMs{0};
+
+private:
+    static QByteArray encodeFrame(const QJsonObject &object)
+    {
+        const QByteArray payload = QJsonDocument(object).toJson(QJsonDocument::Compact);
+        const quint32 length = quint32(payload.size());
+        QByteArray frame(4, Qt::Uninitialized);
+        frame[0] = char((length >> 24) & 0xff);
+        frame[1] = char((length >> 16) & 0xff);
+        frame[2] = char((length >> 8) & 0xff);
+        frame[3] = char(length & 0xff);
+        frame.append(payload);
+        return frame;
+    }
+
+    static bool readFrame(QLocalSocket *socket, QByteArray *buffer, QJsonObject *object)
+    {
+        QElapsedTimer timer;
+        timer.start();
+        const auto need = [&](qsizetype size) {
+            while (buffer->size() < size && timer.elapsed() < 5000) {
+                if (socket->bytesAvailable() > 0) {
+                    buffer->append(socket->readAll());
+                    continue;
+                }
+                if (socket->state() != QLocalSocket::ConnectedState)
+                    return false;
+                socket->waitForReadyRead(50);
+            }
+            return buffer->size() >= size;
+        };
+        if (!need(4))
+            return false;
+        const auto *raw = reinterpret_cast<const uchar *>(buffer->constData());
+        const quint32 length = (quint32(raw[0]) << 24) | (quint32(raw[1]) << 16)
+            | (quint32(raw[2]) << 8) | quint32(raw[3]);
+        if (length == 0 || length > LocalMcpHost::maxFrameBytes)
+            return false;
+        if (!need(4 + qsizetype(length)))
+            return false;
+        const QByteArray payload = buffer->mid(4, int(length));
+        buffer->remove(0, int(4 + length));
+        const QJsonDocument document = QJsonDocument::fromJson(payload);
+        if (!document.isObject())
+            return false;
+        *object = document.object();
+        return true;
+    }
+
+    static void delay(int milliseconds)
+    {
+        if (milliseconds > 0)
+            std::this_thread::sleep_for(std::chrono::milliseconds(milliseconds));
+    }
+
+    void run()
+    {
+        QLocalServer server;
+        QLocalServer::removeServer(endpointName);
+        if (!server.listen(endpointName)) {
+            error = server.errorString();
+            ready.store(true);
+            return;
+        }
+        ready.store(true);
+        while (!stop.load()) {
+            if (!server.waitForNewConnection(100))
+                continue;
+            QLocalSocket *socket = server.nextPendingConnection();
+            if (socket == nullptr)
+                continue;
+            QByteArray buffer;
+            QJsonObject auth;
+            if (readFrame(socket, &buffer, &auth)) {
+                delay(authDelayMs.load());
+                const QByteArray authFrame = encodeFrame(QJsonObject{
+                    {QStringLiteral("type"), QStringLiteral("auth_result")},
+                    {QStringLiteral("ok"), true},
+                    {QStringLiteral("protocol"), 1},
+                    {QStringLiteral("session_id"), sessionId},
+                    {QStringLiteral("instance_id"), instanceId},
+                    {QStringLiteral("read_only"), true},
+                    {QStringLiteral("permissions"), QJsonArray{QStringLiteral("tags:read")}},
+                });
+                socket->write(authFrame);
+                socket->waitForBytesWritten(500);
+                QJsonObject request;
+                if (readFrame(socket, &buffer, &request)) {
+                    delay(headerDelayMs.load());
+                    const QByteArray responseFrame = encodeFrame(QJsonObject{
+                        {QStringLiteral("type"), QStringLiteral("response")},
+                        {QStringLiteral("id"), request.value(QStringLiteral("id"))},
+                        {QStringLiteral("ok"), true},
+                        {QStringLiteral("result"), QJsonObject{
+                            {QStringLiteral("phase"), QStringLiteral("ok")},
+                            {QStringLiteral("tool"), request.value(QStringLiteral("tool"))}}},
+                    });
+                    socket->write(responseFrame.left(4));
+                    socket->waitForBytesWritten(500);
+                    delay(bodyDelayMs.load());
+                    socket->write(responseFrame.mid(4));
+                    socket->waitForBytesWritten(500);
+                }
+            }
+            socket->disconnectFromServer();
+            delete socket;
+        }
+        server.close();
+        QLocalServer::removeServer(endpointName);
+    }
+
+    QString endpointName;
+    QString token = QStringLiteral("phase-test-token");
+    QString instanceId = QStringLiteral("phase-test-instance");
+    QString sessionId = QStringLiteral("phase-test-session");
+    std::thread thread;
+    std::atomic_bool ready{false};
+    std::atomic_bool stop{false};
+};
+
 QJsonObject request(const QJsonValue &id, const QString &method, const QJsonObject &params = {})
 {
     QJsonObject object{
@@ -282,6 +458,8 @@ private slots:
     void oversizedToolResponseKeepsRequestIdAndCanRetry();
     void cancelsSlowRequestAndHandlesGuiStop();
     void eofDuringSlowRequestExitsPromptly();
+    void enforcesSingleEndToEndDeadlineAcrossPhases();
+    void queuesConcurrentCallsInOrderAndRejectsWhenFull();
 };
 
 void McpStdioTest::initializesListsToolsAndCallsThroughRealHelper()
@@ -769,6 +947,162 @@ void McpStdioTest::eofDuringSlowRequestExitsPromptly()
     QVERIFY(harness.parseErrors.isEmpty());
     for (const QJsonObject &message : harness.messages)
         QVERIFY(message.value(QStringLiteral("id")).toString() != QStringLiteral("slow-eof"));
+    host.stopHost();
+}
+
+void McpStdioTest::enforcesSingleEndToEndDeadlineAcrossPhases()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    PhaseServer server;
+    server.authDelayMs.store(200);
+    server.headerDelayMs.store(200);
+    server.bodyDelayMs.store(200);
+    QVERIFY2(server.start(directory.path()), qPrintable(server.error));
+
+    QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+    environment.insert(QStringLiteral("DARKEYE_MCP_TOOL_TIMEOUT_MS"), QStringLiteral("450"));
+    StdioHarness harness;
+    QVERIFY2(harness.start({QStringLiteral("--endpoint-file"), server.endpointFile}, environment),
+             qPrintable(harness.processError));
+    QVERIFY(harness.send(request(1, QStringLiteral("initialize"),
+                                 QJsonObject{{QStringLiteral("protocolVersion"),
+                                              QStringLiteral("2025-06-18")}}))
+                .value(QStringLiteral("result")).isObject());
+
+    QElapsedTimer timer;
+    timer.start();
+    const QJsonObject timeoutResponse = harness.send(
+        toolCall(QStringLiteral("deadline-1"), QStringLiteral("tag_list")), 3000);
+    const qint64 elapsedMs = timer.elapsed();
+    QCOMPARE(timeoutResponse.value(QStringLiteral("id")).toString(), QStringLiteral("deadline-1"));
+    const QJsonObject timeoutResult = timeoutResponse.value(QStringLiteral("result")).toObject();
+    QCOMPARE(timeoutResult.value(QStringLiteral("isError")).toBool(), true);
+    QCOMPARE(toolPayload(timeoutResponse).value(QStringLiteral("error")).toObject()
+                 .value(QStringLiteral("code")).toString(), QStringLiteral("TIMEOUT"));
+    QVERIFY2(elapsedMs < 750, qPrintable(QStringLiteral("deadline exceeded late: %1 ms").arg(elapsedMs)));
+    qInfo().noquote() << QStringLiteral("end-to-end tool deadlineMs=450 phaseSumMs=600 observedMs=%1")
+        .arg(elapsedMs);
+
+    // Once the slow phases are gone, a retry on the same helper succeeds.
+    server.authDelayMs.store(0);
+    server.headerDelayMs.store(0);
+    server.bodyDelayMs.store(0);
+    QTest::qWait(200);
+    const QJsonObject retry = harness.send(
+        toolCall(QStringLiteral("deadline-retry"), QStringLiteral("tag_list")), 3000);
+    QCOMPARE(retry.value(QStringLiteral("id")).toString(), QStringLiteral("deadline-retry"));
+    QCOMPARE(retry.value(QStringLiteral("result")).toObject()
+                 .value(QStringLiteral("isError")).toBool(), false);
+    QCOMPARE(toolPayload(retry).value(QStringLiteral("phase")).toString(), QStringLiteral("ok"));
+
+    harness.closeInput();
+    QVERIFY(harness.waitForExit());
+    QCOMPARE(harness.exitCode, 0);
+    QVERIFY(harness.parseErrors.isEmpty());
+    server.stopAndJoin();
+}
+
+void McpStdioTest::queuesConcurrentCallsInOrderAndRejectsWhenFull()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    auto slowFirst = std::make_shared<std::atomic_bool>(false);
+    auto dispatchCount = std::make_shared<std::atomic_int>(0);
+    auto orderMutex = std::make_shared<QMutex>();
+    auto order = std::make_shared<QList<int>>();
+    LocalMcpHostConfig config;
+    config.dataDirectory = directory.path();
+    config.databasePath = directory.filePath(QStringLiteral("synthetic.db"));
+    config.allowedTools = {QStringLiteral("tag_list")};
+    config.dispatcher = [slowFirst, dispatchCount, orderMutex, order](const QString &tool,
+                                                                     const QJsonObject &arguments) {
+        const int marker = arguments.value(QStringLiteral("limit")).toInt();
+        {
+            QMutexLocker locker(orderMutex.get());
+            order->append(marker);
+        }
+        const int count = dispatchCount->fetch_add(1);
+        if (count == 0 && slowFirst->load())
+            std::this_thread::sleep_for(std::chrono::milliseconds(120));
+        return LocalMcpToolResult::success(QJsonObject{{QStringLiteral("tool"), tool},
+                                                       {QStringLiteral("marker"), marker}});
+    };
+    ThreadedHost host(config);
+    host.start();
+    QVERIFY2(host.waitStarted(), qPrintable(host.startError()));
+    StdioHarness harness;
+    QVERIFY2(harness.start({QStringLiteral("--endpoint-file"), host.endpointFile()}),
+             qPrintable(harness.processError));
+    QVERIFY(harness.send(request(1, QStringLiteral("initialize"),
+                                 QJsonObject{{QStringLiteral("protocolVersion"),
+                                              QStringLiteral("2025-06-18")}}))
+                .value(QStringLiteral("result")).isObject());
+
+    // Two back-to-back legal requests complete sequentially without BUSY.
+    slowFirst->store(true);
+    harness.writeJsonLine(toolCall(QStringLiteral("pair-1"), QStringLiteral("tag_list"),
+                                   QJsonObject{{QStringLiteral("limit"), 1}}));
+    harness.writeJsonLine(toolCall(QStringLiteral("pair-2"), QStringLiteral("tag_list"),
+                                   QJsonObject{{QStringLiteral("limit"), 2}}));
+    QVERIFY(harness.waitForLines(3, 4000));
+    QCOMPARE(harness.messages.at(1).value(QStringLiteral("id")).toString(), QStringLiteral("pair-1"));
+    QCOMPARE(harness.messages.at(2).value(QStringLiteral("id")).toString(), QStringLiteral("pair-2"));
+    QCOMPARE(harness.messages.at(1).value(QStringLiteral("result")).toObject()
+                 .value(QStringLiteral("isError")).toBool(), false);
+    QCOMPARE(harness.messages.at(2).value(QStringLiteral("result")).toObject()
+                 .value(QStringLiteral("isError")).toBool(), false);
+    {
+        QMutexLocker locker(orderMutex.get());
+        QCOMPARE(*order, (QList<int>{1, 2}));
+        order->clear();
+    }
+
+    // Queue capacity is 4 pending jobs plus the active call; the 6th request is rejected.
+    slowFirst->store(true);
+    QByteArray burst;
+    for (int index = 2; index <= 7; ++index) {
+        burst += QJsonDocument(toolCall(index, QStringLiteral("tag_list"),
+                                        QJsonObject{{QStringLiteral("limit"), index}}))
+                     .toJson(QJsonDocument::Compact)
+            + '\n';
+    }
+    harness.writeRaw(burst);
+    const int base = harness.lines.size();
+    QVERIFY(harness.waitForLines(base + 6, 6000));
+    QList<int> successIds;
+    int busyCount = 0;
+    for (int index = 0; index < 6; ++index) {
+        const QJsonObject message = harness.messages.at(base + index);
+        const int id = message.value(QStringLiteral("id")).toInt();
+        const QJsonObject result = message.value(QStringLiteral("result")).toObject();
+        if (result.value(QStringLiteral("isError")).toBool()) {
+            QVERIFY(id == 7);
+            QCOMPARE(toolPayload(message).value(QStringLiteral("error")).toObject()
+                         .value(QStringLiteral("code")).toString(), QStringLiteral("BUSY"));
+            ++busyCount;
+        } else {
+            successIds.append(id);
+        }
+    }
+    QCOMPARE(busyCount, 1);
+    QCOMPARE(successIds, (QList<int>{2, 3, 4, 5, 6}));
+    {
+        QMutexLocker locker(orderMutex.get());
+        QCOMPARE(*order, (QList<int>{2, 3, 4, 5, 6}));
+    }
+
+    // After the queue drains, the rejected request can be retried successfully.
+    const QJsonObject retry = harness.send(toolCall(
+        QStringLiteral("queue-retry"), QStringLiteral("tag_list"),
+        QJsonObject{{QStringLiteral("limit"), 99}}), 3000);
+    QCOMPARE(retry.value(QStringLiteral("id")).toString(), QStringLiteral("queue-retry"));
+    QCOMPARE(retry.value(QStringLiteral("result")).toObject()
+                 .value(QStringLiteral("isError")).toBool(), false);
+    harness.closeInput();
+    QVERIFY(harness.waitForExit());
+    QCOMPARE(harness.exitCode, 0);
+    QVERIFY(harness.parseErrors.isEmpty());
     host.stopHost();
 }
 

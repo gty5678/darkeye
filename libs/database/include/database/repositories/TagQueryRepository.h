@@ -134,6 +134,13 @@ struct TagContextQuery final
     QString snapshotScope;
 };
 
+struct TagQueryMetrics final
+{
+    // Number of full tag/relation statistics scans executed. A continuation page
+    // in a healthy connection should add zero.
+    qint64 fullStatisticsQueries = 0;
+};
+
 // Read-only tag queries used by the MCP tag workflow. Cursor pagination uses
 // tag_id keyset ordering and a snapshot token bound to snapshotScope and the
 // current tag/relation data revision. A page is wrapped in a short read
@@ -141,7 +148,7 @@ struct TagContextQuery final
 class TagQueryRepository final
 {
 public:
-    explicit TagQueryRepository(QSqlDatabase database);
+    explicit TagQueryRepository(QSqlDatabase database, TagQueryMetrics *metrics = nullptr);
 
     [[nodiscard]] TagListPage listTags(const TagListQuery &query, TagQueryIssue *issue = nullptr) const;
     [[nodiscard]] TagRedirectPage listRedirects(const TagListQuery &query,
@@ -151,6 +158,7 @@ public:
 
 private:
     QSqlDatabase m_database;
+    TagQueryMetrics *m_metrics = nullptr;
 };
 
 } // namespace darkeye

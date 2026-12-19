@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QByteArray>
+#include <QDeadlineTimer>
 #include <QEvent>
 #include <QJsonObject>
 #include <QJsonValue>
@@ -8,6 +9,7 @@
 #include <QString>
 
 #include <atomic>
+#include <deque>
 #include <memory>
 #include <thread>
 
@@ -33,8 +35,12 @@ public:
     StdioMcpServer(const StdioMcpServer &) = delete;
     StdioMcpServer &operator=(const StdioMcpServer &) = delete;
 
+    static constexpr int maxQueuedToolCalls = 4;
+    static constexpr int defaultToolTimeoutMs = 10000;
+
     void start();
     void stop();
+    void setToolTimeoutMs(int timeoutMs);
 
 signals:
     void finished();
@@ -50,23 +56,37 @@ private:
     void handleLine(const QByteArray &line, bool tooLarge);
     void handleCancelNotification(const QJsonObject &params);
     void handleToolsCall(const QJsonValue &id, const QJsonObject &params);
-    void beginToolCall(const QJsonValue &id, const QString &tool, const QJsonObject &arguments);
+    void enqueueToolCall(const QJsonValue &id, const QString &tool, const QJsonObject &arguments);
+    void startNextToolCallIfIdle();
     void onToolCallFinished(quint64 sequence, const QJsonValue &id,
                             const LocalMcpToolResult &result);
+    void sendToolCallResult(const QJsonValue &id, const LocalMcpToolResult &result);
     void joinWorker();
+    void clearPendingJobs();
     void sendJson(const QJsonObject &object);
     void sendResult(const QJsonValue &id, const QJsonObject &result);
     void sendError(const QJsonValue &id, int code, const QString &message);
     void sendToolExecutionError(const QJsonValue &id, const LocalMcpToolResult &result);
 
+    struct ToolJob final
+    {
+        quint64 sequence = 0;
+        QJsonValue id;
+        QString tool;
+        QJsonObject arguments;
+        QDeadlineTimer deadline;
+    };
+
     QString m_endpointFile;
     std::thread m_reader;
     std::thread m_worker;
+    std::deque<ToolJob> m_pendingJobs;
     std::shared_ptr<std::atomic_bool> m_activeCancel;
     QJsonValue m_activeRequestId;
     quint64 m_nextSequence = 0;
     quint64 m_activeSequence = 0;
     quint64 m_workerSequence = 0;
+    int m_toolTimeoutMs = defaultToolTimeoutMs;
     std::atomic_bool m_stop{false};
     bool m_started = false;
     bool m_stopping = false;

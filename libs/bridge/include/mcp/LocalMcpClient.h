@@ -2,6 +2,7 @@
 
 #include "mcp/LocalMcpHost.h"
 
+#include <QDeadlineTimer>
 #include <QString>
 
 #include <atomic>
@@ -36,15 +37,21 @@ public:
     [[nodiscard]] LocalMcpToolResult callTool(
         const QString &tool, const QJsonObject &arguments, int timeoutMs = 10000,
         const std::atomic_bool *cancelFlag = nullptr);
+    [[nodiscard]] LocalMcpToolResult callToolUntil(
+        const QString &tool, const QJsonObject &arguments, const QDeadlineTimer &deadline,
+        const std::atomic_bool *cancelFlag = nullptr);
 
 private:
-    [[nodiscard]] bool writeFrame(const QJsonObject &object, QString *code, QString *message,
+    [[nodiscard]] LocalMcpToolResult authenticateUntil(
+        const QDeadlineTimer &deadline, const std::atomic_bool *cancelFlag);
+    [[nodiscard]] bool writeFrame(const QJsonObject &object, const QDeadlineTimer &deadline,
+                                  QString *code, QString *message,
                                   const std::atomic_bool *cancelFlag = nullptr);
-    [[nodiscard]] bool readFrame(QJsonObject *object, int timeoutMs, QString *code,
-                                 QString *message,
+    [[nodiscard]] bool readFrame(QJsonObject *object, const QDeadlineTimer &deadline,
+                                 QString *code, QString *message,
                                  const std::atomic_bool *cancelFlag = nullptr);
-    [[nodiscard]] bool waitForBytes(qsizetype needed, int timeoutMs, QString *code,
-                                    QString *message,
+    [[nodiscard]] bool waitForBytes(qsizetype needed, const QDeadlineTimer &deadline,
+                                    QString *code, QString *message,
                                     const std::atomic_bool *cancelFlag = nullptr);
 
     QString m_endpointFilePath;

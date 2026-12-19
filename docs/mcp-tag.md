@@ -62,7 +62,7 @@ P0 只提供 **本地 stdio MCP 桥 + 桌面端本地 IPC + 3 个只读 Tag 工�
 - `tags`：根标签数组（`redirect_tag_id IS NULL`），每项包含 `id`、原始 `name`、`name_language`、`type_id`、`type_name`、`protected`、`usage_count`、`active_count`、`aliases`（每项 `id`、`name`、`name_language`）；授权且请求 `include_details` 时额外包含 `detail`。
 - `total`：当前筛选条件下的根标签总数。
 - `next_cursor`：下一页游标或 `null`；游标绑定规范化后的 `type_id` 筛选（未指定 / 显式 `null` / 具体分类）。续页时若改变筛选条件会返回 `FILTER_MISMATCH`，不会返回残缺结果；同筛选续页可缩小 `limit`。
-- `snapshot_token`：与当前库实例、GUI 会话、规范化筛选及标签/逐标签关系统计数据版本绑定的快照令牌。后续页如检测到相关数据库变更、跨库复用或跨工具复用，会返回 `STALE_SNAPSHOT` / `INVALID_CURSOR`，要求重新从头扫描。
+- `snapshot_token`：与当前库实例、GUI 会话、规范化筛选、分页总数及标签/逐标签关系统计数据版本绑定的快照令牌。首次扫描建立快照；不变快照的续页只做当前页查询与廉价版本核验，不逐页重跑全匹配标签/关系统计（连接内使用不修改生产 schema 的临时触发器 epoch，其他连接提交由 SQLite `PRAGMA data_version` 覆盖）。后续页如检测到相关数据库变更、跨库复用、连接重开或跨工具复用，会返回 `STALE_SNAPSHOT` / `INVALID_CURSOR`，要求重新从头扫描；旧版 v1 游标明确返回失效并提示重扫。
 
 计数说明：`usage_count` 是 `work_tag_relation` 中该标签去重后的全部持久 `work_id` 数（包含软删除作品）；`active_count` 只统计 `work.is_deleted=0` 的关联。显示的是数据库原始名称与原始语言，不做界面语言覆盖。固定受保护 ID `1/2/3`（人物/封面等既有工作流直接引用）以 `protected: true` 标出。
 
@@ -94,7 +94,10 @@ P0 只提供 **本地 stdio MCP 桥 + 桌面端本地 IPC + 3 个只读 Tag 工�
 - JSON-RPC 协议错误使用标准错误对象：`-32700`（非法 JSON 或超长行）、`-32600`（非法请求）、`-32601`（未知方法）、`-32602`（未知工具或参数校验失败）。无 `id` 的 notification 不产生任何输出。
 - 工具执行/业务错误仍是合法 JSON-RPC `result`，但带 `isError: true`，文本和 `structuredContent` 中包含错误码与说明。常见错误码：`GUI_NOT_RUNNING`（GUI 未启动、MCP 未启用或端点失效）、`UNAUTHENTICATED`、`WRONG_DATABASE`、`VERSION_MISMATCH`、`DETAILS_NOT_AUTHORIZED`、`SAMPLES_NOT_AUTHORIZED`、`UNKNOWN_TAG_ID`、`INVALID_CURSOR`、`FILTER_MISMATCH`、`STALE_SNAPSHOT`、`BROKEN_REDIRECT`、`SQL_ERROR`、`RESPONSE_TOO_LARGE`、`DISCONNECTED`、`TIMEOUT`、`BUSY`、`FRAME_TOO_LARGE`。
 - 正常结果超过 IPC 1 MiB 上限时，本地 Host 保留原请求 ID 与连接返回小型 `RESPONSE_TOO_LARGE` 错误，不会放大帧上限或丢失关联；helper 以 `isError: true` 返回原因，客户端可减小 `limit` 或关闭 `include_details` 后重试，同一连接/helper 的小页请求继续可用。
-- 支持 MCP 取消通知 `notifications/cancelled`（匹配当前请求 `requestId` 时立即停止等待并忽略过时结果，不向被取消请求回填旧响应，随后可发起新请求重试）；阻塞 stdin 读取在线程中执行，EOF 以高优先级清理未开始队列、取消进行中的等待并退出。单次本地调用具有明确超时上限（10 秒）。
+- 支持 MCP 取消通知 `notifications/cancelled`（匹配当前活跃请求 `requestId` 时立即停止等待并忽略过时结果，不向被取消请求回填旧响应；匹配排队请求时将其从队列移除且不响应；随后可发起新请求重试）。
+- 工具调用保持单调用顺序执行，并保留小型有界 FIFO（最多 4 个等待请求，另加 1 个正在执行）；两个正常并发请求按入队顺序依次完成。队列满会立即返回带原请求 ID 的可重试 `BUSY` 工具错误，下一次重试可用。
+- 每个请求从入队起使用一个单调时钟截止点贯穿排队、连接、认证、写入、响应头和响应体；默认总时限 10 秒，不会按阶段重置或叠加。超时后以原请求 ID 返回 `TIMEOUT`，连接重置后下一次请求可正常重试（测试可用 `DARKEYE_MCP_TOOL_TIMEOUT_MS` 注入短期限）。
+- 阻塞 stdin 读取在线程中执行，EOF 以高优先级清理未开始队列、取消进行中的等待与排队请求并退出。
 - SQL 执行失败不会被伪装为空列表；空库会正常返回 `total: 0`、空数组和有效快照令牌。
 
 ## 隐私与数据边界

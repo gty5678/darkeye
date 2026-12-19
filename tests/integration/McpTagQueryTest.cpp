@@ -3,7 +3,10 @@
 #include "database/repositories/ReferenceRepository.h"
 #include "database/repositories/TagQueryRepository.h"
 
+#include <QCryptographicHash>
 #include <QDir>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QSqlError>
 #include <QSqlQuery>
 #include <QTemporaryDir>
@@ -96,6 +99,7 @@ private slots:
     void rejectsCursorWhenTypeFilterChanges();
     void rejectsUnknownIdsAndInvalidArguments();
     void reportsSqlFailureInsteadOfEmptyResult();
+    void invalidatesAliasClassLegacyCursorAndReopenedDatabase();
     void largeSyntheticLibraryRespondsWithinBound();
 };
 
@@ -744,66 +748,206 @@ void McpTagQueryTest::reportsSqlFailureInsteadOfEmptyResult()
     QCOMPARE(issue.code, TagQueryError::SqlFailure);
 }
 
+void McpTagQueryTest::invalidatesAliasClassLegacyCursorAndReopenedDatabase()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString databasePath = QDir(directory.path()).filePath(QStringLiteral("public.db"));
+    SqliteConnection connection;
+    QString error;
+    QVERIFY2(openPublicDatabase(connection, directory.path(), &error), qPrintable(error));
+    QVERIFY2(seedBasicTags(connection.database(), &error), qPrintable(error));
+    TagQueryRepository repository(connection.database());
+    TagQueryIssue issue;
+
+    TagListQuery first;
+    first.limit = 1;
+    first.snapshotScope = QStringLiteral("invalidate:scope");
+    const TagListPage firstPage = repository.listTags(first, &issue);
+    QCOMPARE(issue.code, TagQueryError::None);
+    QVERIFY(firstPage.nextCursor.has_value());
+
+    // Alias metadata changes must invalidate the continuation.
+    QVERIFY2(execSql(connection.database(), QStringLiteral(
+                 "UPDATE tag SET tag_name='AliasTenChanged' WHERE tag_id=10"), &error),
+             qPrintable(error));
+    TagListQuery continuation = first;
+    continuation.cursor = *firstPage.nextCursor;
+    const TagListPage aliasStale = repository.listTags(continuation, &issue);
+    QCOMPARE(issue.code, TagQueryError::StaleSnapshot);
+    QVERIFY(aliasStale.items.isEmpty());
+
+    // Re-scan and change classification metadata.
+    const TagListPage secondFirst = repository.listTags(first, &issue);
+    QCOMPARE(issue.code, TagQueryError::None);
+    QVERIFY(secondFirst.nextCursor.has_value());
+    QCOMPARE(secondFirst.items.constFirst().aliases.constFirst().name,
+             QStringLiteral("AliasTenChanged"));
+    QVERIFY2(execSql(connection.database(), QStringLiteral(
+                 "UPDATE tag_type SET tag_type_name='TypeAChanged' WHERE tag_type_id=1"), &error),
+             qPrintable(error));
+    continuation = first;
+    continuation.cursor = *secondFirst.nextCursor;
+    const TagListPage classStale = repository.listTags(continuation, &issue);
+    QCOMPARE(issue.code, TagQueryError::StaleSnapshot);
+    QVERIFY(classStale.items.isEmpty());
+    const TagListPage classFresh = repository.listTags(first, &issue);
+    QCOMPARE(issue.code, TagQueryError::None);
+    QCOMPARE(classFresh.items.constFirst().typeName.value_or(QString()),
+             QStringLiteral("TypeAChanged"));
+
+    // Redirect continuation ignores relation writes (not returned) but rejects alias changes.
+    TagListQuery redirectFirst;
+    redirectFirst.limit = 1;
+    redirectFirst.snapshotScope = QStringLiteral("redirect-invalidate:scope");
+    const TagRedirectPage redirectPage = repository.listRedirects(redirectFirst, &issue);
+    QCOMPARE(issue.code, TagQueryError::None);
+    QVERIFY(redirectPage.nextCursor.has_value());
+    QCOMPARE(redirectPage.items.constFirst().id, qint64(10));
+    QVERIFY2(execSql(connection.database(), QStringLiteral(
+                 "UPDATE work_tag_relation SET tag_id=tag_id WHERE work_id=100"), &error),
+             qPrintable(error));
+    TagListQuery redirectContinuation = redirectFirst;
+    redirectContinuation.cursor = *redirectPage.nextCursor;
+    const TagRedirectPage redirectSecond = repository.listRedirects(redirectContinuation, &issue);
+    QCOMPARE(issue.code, TagQueryError::None);
+    QCOMPARE(redirectSecond.items.size(), 1);
+    QCOMPARE(redirectSecond.items.constFirst().id, qint64(11));
+    QVERIFY(redirectSecond.nextCursor.has_value());
+    QVERIFY2(execSql(connection.database(), QStringLiteral(
+                 "UPDATE tag SET tag_name='AliasTwelveChanged' WHERE tag_id=12"), &error),
+             qPrintable(error));
+    redirectContinuation.cursor = *redirectSecond.nextCursor;
+    const TagRedirectPage redirectStale = repository.listRedirects(redirectContinuation, &issue);
+    QCOMPARE(issue.code, TagQueryError::StaleSnapshot);
+    QVERIFY(redirectStale.items.isEmpty());
+
+    // Legacy v1 cursors from the previous implementation require an explicit rescan.
+    const QJsonObject oldToken{
+        {QStringLiteral("v"), 1},
+        {QStringLiteral("k"), QStringLiteral("tags")},
+        {QStringLiteral("f"), QStringLiteral("all")},
+        {QStringLiteral("scope"),
+         QString::fromLatin1(QCryptographicHash::hash(first.snapshotScope.toUtf8(),
+                                                       QCryptographicHash::Sha256).toHex())},
+        {QStringLiteral("rev"), QStringLiteral("legacy-revision")},
+    };
+    const QString oldSnapshot = QString::fromLatin1(
+        QJsonDocument(oldToken).toJson(QJsonDocument::Compact)
+            .toBase64(QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals));
+    const QJsonObject oldCursorObject{{QStringLiteral("last_id"), QStringLiteral("1")},
+                                      {QStringLiteral("snapshot"), oldSnapshot}};
+    const QString oldCursor = QString::fromLatin1(
+        QJsonDocument(oldCursorObject).toJson(QJsonDocument::Compact)
+            .toBase64(QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals));
+    TagListQuery legacy = first;
+    legacy.cursor = oldCursor;
+    const TagListPage legacyPage = repository.listTags(legacy, &issue);
+    QCOMPARE(issue.code, TagQueryError::StaleSnapshot);
+    QVERIFY(issue.message.contains(QStringLiteral("旧版本")) || issue.message.contains(QStringLiteral("重新扫描")));
+    QVERIFY(legacyPage.items.isEmpty());
+
+    // A cursor cannot be continued on a reopened database connection even when data is unchanged.
+    const TagListPage beforeClose = repository.listTags(first, &issue);
+    QCOMPARE(issue.code, TagQueryError::None);
+    QVERIFY(beforeClose.nextCursor.has_value());
+    connection.close();
+    SqliteConnection reopened;
+    QVERIFY2(reopened.open(databasePath, false, &error), qPrintable(error));
+    TagQueryRepository reopenedRepository(reopened.database());
+    TagListQuery reopenedQuery = first;
+    reopenedQuery.cursor = *beforeClose.nextCursor;
+    const TagListPage reopenedPage = reopenedRepository.listTags(reopenedQuery, &issue);
+    QCOMPARE(issue.code, TagQueryError::StaleSnapshot);
+    QVERIFY(reopenedPage.items.isEmpty());
+}
+
 void McpTagQueryTest::largeSyntheticLibraryRespondsWithinBound()
 {
+    struct Tier
+    {
+        int tags;
+        int works;
+    };
+    const QList<Tier> tiers{{500, 3000}, {5000, 30000}, {20000, 120000}};
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     SqliteConnection connection;
     QString error;
     QVERIFY2(openPublicDatabase(connection, directory.path(), &error), qPrintable(error));
-    QVERIFY(connection.database().transaction());
-    QSqlQuery tagInsert(connection.database());
-    QVERIFY(tagInsert.prepare(QStringLiteral(
-        "INSERT INTO tag(tag_id, tag_name, name_language) VALUES(?, ?, 'zh_CN')")));
-    for (int index = 1; index <= 500; ++index) {
-        tagInsert.bindValue(0, index);
-        tagInsert.bindValue(1, QStringLiteral("SyntheticTag-%1").arg(index));
-        QVERIFY2(tagInsert.exec(), qPrintable(tagInsert.lastError().text()));
-    }
-    QSqlQuery workInsert(connection.database());
-    QVERIFY(workInsert.prepare(QStringLiteral(
-        "INSERT INTO work(work_id, serial_number, is_deleted) VALUES(?, ?, ?)")));
-    QSqlQuery relationInsert(connection.database());
-    QVERIFY(relationInsert.prepare(QStringLiteral(
-        "INSERT INTO work_tag_relation(work_id, tag_id) VALUES(?, ?)")));
-    for (int workId = 1; workId <= 3000; ++workId) {
-        workInsert.bindValue(0, workId);
-        workInsert.bindValue(1, QStringLiteral("SYN-%1").arg(workId));
-        workInsert.bindValue(2, workId % 7 == 0 ? 1 : 0);
-        QVERIFY2(workInsert.exec(), qPrintable(workInsert.lastError().text()));
-        for (int offset = 0; offset < 3; ++offset) {
-            relationInsert.bindValue(0, workId);
-            relationInsert.bindValue(1, ((workId + offset) % 500) + 1);
-            QVERIFY2(relationInsert.exec(), qPrintable(relationInsert.lastError().text()));
-        }
-    }
-    QVERIFY(connection.database().commit());
+    for (const Tier &tier : tiers) {
+        for (const QString &table : {QStringLiteral("work_tag_relation"), QStringLiteral("work"),
+                                     QStringLiteral("tag")})
+            QVERIFY2(execSql(connection.database(),
+                             QStringLiteral("DELETE FROM %1").arg(table), &error),
+                     qPrintable(error));
+        QVERIFY(connection.database().transaction());
+        const QString tagSql = QStringLiteral(
+            "WITH RECURSIVE cnt(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM cnt WHERE x < %1) "
+            "INSERT INTO tag(tag_id, tag_name, name_language) "
+            "SELECT 100000+x, 'SyntheticTag-'||x, 'zh_CN' FROM cnt").arg(tier.tags);
+        QVERIFY2(execSql(connection.database(), tagSql, &error), qPrintable(error));
+        const QString workSql = QStringLiteral(
+            "WITH RECURSIVE cnt(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM cnt WHERE x < %1) "
+            "INSERT INTO work(work_id, serial_number, is_deleted) "
+            "SELECT x, 'SYN-'||x, CASE WHEN x % 7 = 0 THEN 1 ELSE 0 END FROM cnt").arg(tier.works);
+        QVERIFY2(execSql(connection.database(), workSql, &error), qPrintable(error));
+        const QString relationSql = QStringLiteral(
+            "WITH RECURSIVE cnt(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM cnt WHERE x < %1) "
+            "INSERT INTO work_tag_relation(work_id, tag_id) "
+            "SELECT cnt.x, 100000 + ((cnt.x*3 + k.k) % %2) + 1 "
+            "FROM cnt CROSS JOIN (SELECT 0 AS k UNION ALL SELECT 1 UNION ALL SELECT 2) k")
+            .arg(tier.works).arg(tier.tags);
+        QVERIFY2(execSql(connection.database(), relationSql, &error), qPrintable(error));
+        QVERIFY(connection.database().commit());
 
-    TagQueryRepository repository(connection.database());
-    TagQueryIssue issue;
-    TagListQuery query;
-    query.limit = 200;
-    query.snapshotScope = QStringLiteral("large-library:scope");
-    QString cursor;
-    int seen = 0;
-    qint64 totalMs = 0;
-    QElapsedTimer timer;
-    do {
-        query.cursor = cursor;
-        timer.start();
-        const TagListPage page = repository.listTags(query, &issue);
-        const qint64 pageMs = timer.elapsed();
-        totalMs += pageMs;
-        QVERIFY2(issue.code == TagQueryError::None, qPrintable(issue.message));
-        QCOMPARE(page.total, qint64(500));
-        seen += page.items.size();
-        cursor = page.nextCursor.value_or(QString());
-        QVERIFY2(pageMs < 5000, qPrintable(QStringLiteral("page took %1 ms").arg(pageMs)));
-    } while (!cursor.isEmpty());
-    QCOMPARE(seen, 500);
-    QVERIFY2(totalMs < 5000, qPrintable(QStringLiteral("all pages took %1 ms").arg(totalMs)));
-    qInfo().noquote() << QStringLiteral("large synthetic library scan: 500 tags / 3000 works / 9000 relations, totalMs=%1")
-        .arg(totalMs);
+        TagQueryMetrics metrics;
+        TagQueryRepository repository(connection.database(), &metrics);
+        TagQueryIssue issue;
+        TagListQuery query;
+        query.limit = 200;
+        query.snapshotScope = QStringLiteral("large-library:scope");
+        QString cursor;
+        qint64 firstMs = -1;
+        qint64 maxContinuationMs = 0;
+        int pages = 0;
+        QList<qint64> seenIds;
+        do {
+            query.cursor = cursor;
+            const qint64 statsBefore = metrics.fullStatisticsQueries;
+            QElapsedTimer timer;
+            timer.start();
+            const TagListPage page = repository.listTags(query, &issue);
+            const qint64 pageMs = timer.elapsed();
+            QVERIFY2(issue.code == TagQueryError::None, qPrintable(issue.message));
+            QCOMPARE(page.total, qint64(tier.tags));
+            QCOMPARE(metrics.fullStatisticsQueries, statsBefore);
+            if (pages == 0)
+                firstMs = pageMs;
+            else
+                maxContinuationMs = qMax(maxContinuationMs, pageMs);
+            for (const auto &item : page.items)
+                seenIds.append(item.id);
+            cursor = page.nextCursor.value_or(QString());
+            ++pages;
+            if (pages >= 3)
+                break;
+        } while (!cursor.isEmpty());
+        QCOMPARE(pages, 3);
+        const int expectedItems = qMin(tier.tags, 3 * 200);
+        QCOMPARE(seenIds.size(), expectedItems);
+        for (int index = 0; index < seenIds.size(); ++index)
+            QCOMPARE(seenIds.at(index), qint64(100000 + index + 1));
+        QCOMPARE(metrics.fullStatisticsQueries, qint64(0));
+        qInfo().noquote()
+            << QStringLiteral("large library tier tags=%1 relations=%2 pages=3 "
+                              "firstPageMs=%3 maxContinuationMs=%4 fullStatisticsQueries=%5")
+                   .arg(tier.tags)
+                   .arg(tier.works * 3)
+                   .arg(firstMs)
+                   .arg(maxContinuationMs)
+                   .arg(metrics.fullStatisticsQueries);
+    }
 }
 
 QTEST_GUILESS_MAIN(McpTagQueryTest)

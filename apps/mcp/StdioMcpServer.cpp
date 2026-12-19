@@ -101,6 +101,11 @@ void StdioMcpServer::start()
     m_reader = std::thread([this] { readerLoop(); });
 }
 
+void StdioMcpServer::setToolTimeoutMs(int timeoutMs)
+{
+    m_toolTimeoutMs = std::clamp(timeoutMs, 50, 60000);
+}
+
 void StdioMcpServer::stop()
 {
     m_stop.store(true);
@@ -112,6 +117,7 @@ void StdioMcpServer::stop()
     m_activeSequence = 0;
     m_activeRequestId = QJsonValue(QJsonValue::Null);
     m_activeCancel.reset();
+    clearPendingJobs();
     joinWorker();
 }
 
@@ -120,6 +126,11 @@ void StdioMcpServer::joinWorker()
     if (m_worker.joinable())
         m_worker.join();
     m_workerSequence = 0;
+}
+
+void StdioMcpServer::clearPendingJobs()
+{
+    m_pendingJobs.clear();
 }
 
 void StdioMcpServer::postLine(QByteArray line, bool tooLarge)
@@ -157,16 +168,23 @@ void StdioMcpServer::handleEof()
     m_activeSequence = 0;
     m_activeRequestId = QJsonValue(QJsonValue::Null);
     m_activeCancel.reset();
+    clearPendingJobs();
     joinWorker();
     emit finished();
 }
 
 void StdioMcpServer::handleCancelNotification(const QJsonObject &params)
 {
-    if (m_activeSequence == 0)
-        return;
     const QJsonValue requestId = params.value(QStringLiteral("requestId"));
-    if ((!requestId.isString() && !requestId.isDouble()) || requestId != m_activeRequestId)
+    if (!requestId.isString() && !requestId.isDouble())
+        return;
+    for (auto it = m_pendingJobs.begin(); it != m_pendingJobs.end(); ++it) {
+        if (it->id == requestId) {
+            m_pendingJobs.erase(it);
+            return; // Cancelled queued requests never produce a response.
+        }
+    }
+    if (m_activeSequence == 0 || requestId != m_activeRequestId)
         return;
     if (m_activeCancel)
         m_activeCancel->store(true);
@@ -351,54 +369,65 @@ void StdioMcpServer::handleToolsCall(const QJsonValue &id, const QJsonObject &pa
         sendError(id, -32602, QStringLiteral("Invalid params: %1").arg(validationError));
         return;
     }
-    beginToolCall(id, tool, arguments);
+    enqueueToolCall(id, tool, arguments);
 }
 
-void StdioMcpServer::beginToolCall(const QJsonValue &id, const QString &tool,
-                                   const QJsonObject &arguments)
+void StdioMcpServer::enqueueToolCall(const QJsonValue &id, const QString &tool,
+                                     const QJsonObject &arguments)
 {
     if (m_stopping)
         return;
-    if (m_activeSequence != 0) {
+    if (m_pendingJobs.size() >= size_t(maxQueuedToolCalls)) {
         sendToolExecutionError(id, LocalMcpToolResult::failure(
                                        QStringLiteral("BUSY"),
-                                       QStringLiteral("已有工具请求正在执行，请稍后重试或先取消")));
+                                       QStringLiteral("工具请求队列已满，请稍后重试")));
         return;
     }
-    if (m_worker.joinable()) {
-        if (m_activeCancel)
-            m_activeCancel->store(true);
-        joinWorker();
-    }
-    const quint64 sequence = ++m_nextSequence;
-    auto cancel = std::make_shared<std::atomic_bool>(false);
-    m_activeCancel = cancel;
-    m_activeRequestId = id;
-    m_activeSequence = sequence;
-    m_workerSequence = sequence;
-    m_worker = std::thread([this, sequence, id, tool, arguments, cancel,
-                            endpoint = m_endpointFile]() mutable {
-        LocalMcpClient client(endpoint);
-        const LocalMcpToolResult result = client.callTool(tool, arguments, 10000, cancel.get());
-        QMetaObject::invokeMethod(
-            this,
-            [this, sequence, id, result] { onToolCallFinished(sequence, id, result); },
-            Qt::QueuedConnection);
-    });
+    ToolJob job;
+    job.sequence = ++m_nextSequence;
+    job.id = id;
+    job.tool = tool;
+    job.arguments = arguments;
+    job.deadline = QDeadlineTimer(m_toolTimeoutMs, Qt::PreciseTimer);
+    m_pendingJobs.push_back(job);
+    startNextToolCallIfIdle();
 }
 
-void StdioMcpServer::onToolCallFinished(quint64 sequence, const QJsonValue &id,
-                                        const LocalMcpToolResult &result)
+void StdioMcpServer::startNextToolCallIfIdle()
 {
-    if (m_worker.joinable() && m_workerSequence == sequence) {
-        m_worker.join();
-        m_workerSequence = 0;
-    }
-    if (m_stopping || sequence != m_activeSequence)
+    if (m_stopping || m_activeSequence != 0 || m_worker.joinable())
         return;
-    m_activeSequence = 0;
-    m_activeRequestId = QJsonValue(QJsonValue::Null);
-    m_activeCancel.reset();
+    while (!m_pendingJobs.empty()) {
+        ToolJob job = m_pendingJobs.front();
+        m_pendingJobs.pop_front();
+        if (job.deadline.hasExpired()) {
+            sendToolExecutionError(job.id, LocalMcpToolResult::failure(
+                                             QStringLiteral("TIMEOUT"),
+                                             QStringLiteral("工具调用在排队期间已超过总时限")));
+            continue;
+        }
+        auto cancel = std::make_shared<std::atomic_bool>(false);
+        m_activeCancel = cancel;
+        m_activeRequestId = job.id;
+        m_activeSequence = job.sequence;
+        m_workerSequence = job.sequence;
+        m_worker = std::thread([this, sequence = job.sequence, id = job.id, tool = job.tool,
+                                arguments = job.arguments, deadline = job.deadline, cancel,
+                                endpoint = m_endpointFile]() mutable {
+            LocalMcpClient client(endpoint);
+            const LocalMcpToolResult result =
+                client.callToolUntil(tool, arguments, deadline, cancel.get());
+            QMetaObject::invokeMethod(
+                this,
+                [this, sequence, id, result] { onToolCallFinished(sequence, id, result); },
+                Qt::QueuedConnection);
+        });
+        return;
+    }
+}
+
+void StdioMcpServer::sendToolCallResult(const QJsonValue &id, const LocalMcpToolResult &result)
+{
     if (!result.ok) {
         if (result.errorCode == QStringLiteral("INVALID_PARAMS")
             || result.errorCode == QStringLiteral("UNKNOWN_TOOL"))
@@ -417,6 +446,26 @@ void StdioMcpServer::onToolCallFinished(quint64 sequence, const QJsonValue &id,
             {QStringLiteral("text"), QString::fromUtf8(compact)}}}},
         {QStringLiteral("structuredContent"), result.result},
     });
+}
+
+void StdioMcpServer::onToolCallFinished(quint64 sequence, const QJsonValue &id,
+                                        const LocalMcpToolResult &result)
+{
+    if (m_worker.joinable() && m_workerSequence == sequence) {
+        m_worker.join();
+        m_workerSequence = 0;
+    }
+    if (m_stopping)
+        return;
+    if (sequence == m_activeSequence) {
+        m_activeSequence = 0;
+        m_activeRequestId = QJsonValue(QJsonValue::Null);
+        m_activeCancel.reset();
+        sendToolCallResult(id, result);
+    }
+    // A cancelled/obsolete worker result is ignored; only then start the next
+    // queued request so tool calls remain single-execution and FIFO-ordered.
+    startNextToolCallIfIdle();
 }
 
 void StdioMcpServer::handleLine(const QByteArray &line, bool tooLarge)

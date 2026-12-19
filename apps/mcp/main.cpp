@@ -62,6 +62,13 @@ int main(int argc, char *argv[])
     std::fflush(stderr);
 
     darkeye::StdioMcpServer server(endpointFile);
+    const QByteArray toolTimeout = qgetenv("DARKEYE_MCP_TOOL_TIMEOUT_MS");
+    if (!toolTimeout.isEmpty()) {
+        bool ok = false;
+        const int timeoutMs = toolTimeout.toInt(&ok);
+        if (ok && timeoutMs > 0)
+            server.setToolTimeoutMs(timeoutMs);
+    }
     QObject::connect(&server, &darkeye::StdioMcpServer::finished, &application,
                      &QCoreApplication::quit);
     server.start();

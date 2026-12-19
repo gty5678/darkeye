@@ -60,6 +60,8 @@ public:
     void setContentTitle(const QString &contentId, const QString &title);
     void focusTabBar();
     void addTabBarButton(QWidget *button, Qt::Edge edge);
+    // Hides the floating tab preview of an in-flight drag started from this pane.
+    void hideDetachedTabPreview();
     [[nodiscard]] QString contentTitle(const QString &contentId) const;
     [[nodiscard]] QWidget *contentWidget(const QString &contentId) const;
     [[nodiscard]] bool isContentCloseable(const QString &contentId) const;

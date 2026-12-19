@@ -146,6 +146,7 @@ private slots:
     void workspaceMovesTabsAcrossPanes();
     void dropsTabsAtInsertionLine_data();
     void dropsTabsAtInsertionLine();
+    void selfDropOnPaneBodyIsRejectedAndDismissesPreview();
     void workspaceSavesAndRestoresContent();
     void sidebarsToggleAndCollapseOnFocusLoss();
     void sidebarToggleAnimatesWidth();
@@ -2472,6 +2473,58 @@ void MyAdsTest::dropsTabsAtInsertionLine()
     QCOMPARE(page->requests, 0);
     QCOMPARE(workspace.panes().size(), 1);
     QCOMPARE(workspace.activePane(), target);
+}
+
+void MyAdsTest::selfDropOnPaneBodyIsRejectedAndDismissesPreview()
+{
+    // Dropping a tab onto its own pane body is a no-op. The whole-pane preview
+    // must be dismissed with the rejected drop and the source pane must hide
+    // the floating tab preview immediately instead of waiting for the native
+    // drag loop to unwind (macOS keeps it alive for its slide-back animation).
+    DockTheme theme;
+    theme.previewAlpha = 255;
+    WorkspaceWidget workspace(nullptr, theme);
+    workspace.resize(800, 500);
+    PaneWidget *pane = workspace.rootPane();
+    const QString paneId = pane->paneId();
+    auto *first = new QLabel(QStringLiteral("first"));
+    auto *second = new QLabel(QStringLiteral("second"));
+    QVERIFY(workspace.fillPane(pane, {.contentId = "first", .widget = first}));
+    QVERIFY(workspace.fillPane(pane, {.contentId = "second", .widget = second}));
+    QVERIFY(pane->setCurrentContentId("first"));
+    workspace.show();
+    QCoreApplication::processEvents();
+
+    QWidget *preview = nullptr;
+    for (QWidget *child : workspace.findChildren<QWidget *>(QString(), Qt::FindDirectChildrenOnly))
+        if (child->testAttribute(Qt::WA_TransparentForMouseEvents)) preview = child;
+    QVERIFY(preview);
+    const QRect paneArea(pane->mapTo(&workspace, QPoint()), pane->size());
+    QMimeData mime;
+    mime.setData(MyAdsTabMimeType, QJsonDocument(QJsonObject{
+        {"pane_id", paneId}, {"content_id", "first"}}).toJson());
+    const QPoint local = first->rect().center();
+    QDragEnterEvent enter(QPointF(local), Qt::MoveAction, &mime, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(first, &enter);
+    QVERIFY(enter.isAccepted());
+    QDragMoveEvent move(QPointF(local), Qt::MoveAction, &mime, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(first, &move);
+    QVERIFY(move.isAccepted());
+    QVERIFY(preview->isVisible());
+    QCOMPARE(preview->property("previewRect").toRect(), paneArea);
+    QSignalSpy moved(&workspace, &WorkspaceWidget::contentMoved);
+    QSignalSpy finished(pane, &PaneWidget::dragFinished);
+    QDropEvent drop(local, Qt::MoveAction, &mime, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(first, &drop);
+    QVERIFY(!drop.isAccepted());
+    QVERIFY(!preview->isVisible());
+    QCOMPARE(pane->contentIds(), QStringList({"first", "second"}));
+    QCOMPARE(pane->currentContentId(), QStringLiteral("first"));
+    QCOMPARE(workspace.panes().size(), 1);
+    QCOMPARE(moved.count(), 0);
+    QCOMPARE(finished.count(), 0);
+    // The tab bar's floating preview hook stays a safe no-op after the drag.
+    pane->hideDetachedTabPreview();
 }
 
 void MyAdsTest::docksThroughGraphicsView_data()

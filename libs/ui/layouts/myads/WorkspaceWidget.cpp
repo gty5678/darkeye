@@ -1374,6 +1374,10 @@ bool WorkspaceWidget::eventFilter(QObject *watched, QEvent *event)
             const QPoint global = receiver->mapToGlobal(drop->position().toPoint());
             if (event->type() == QEvent::Drop) {
                 m_dockDragTarget.clear();
+                // Stop the floating tab preview before moveContent() may rebuild
+                // and destroy the source pane; a rejected drop keeps the native
+                // drag loop alive for the slide-back animation on macOS.
+                source->hideDetachedTabPreview();
                 const bool moved = moveContent(sourceId, contentId, target->paneId(),
                                                dropZone(target, global),
                                                target->tabInsertionIndex(global));

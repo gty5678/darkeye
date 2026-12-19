@@ -515,6 +515,16 @@ public:
         });
     }
 
+    // Hide the floating preview right when the drag ends. On macOS a rejected
+    // drop (for example dragging a tab back onto its own pane) keeps
+    // QDrag::exec() blocked while AppKit plays its slide-back animation, so
+    // waiting for exec() to return would leave the tab label hovering ~1s.
+    void stop()
+    {
+        m_followCursor.stop();
+        hide();
+    }
+
     void start(const QPoint &cursorPosition)
     {
         move(cursorPosition - m_hotSpot);
@@ -964,6 +974,13 @@ public:
     }
 
     bool isReorderingTab() const noexcept { return m_reorderingTab; }
+
+    // Ends the floating preview of an in-flight tab drag immediately, without
+    // waiting for the native drag loop (and its cancel animation) to finish.
+    void hideDetachedPreview()
+    {
+        if (m_detachedPreview) m_detachedPreview->stop();
+    }
 
     // QTabBar::moveTab shifts the current index when the moved tab spans the
     // selected one. Reordering must not be mistaken for a content switch.
@@ -1518,9 +1535,11 @@ protected:
         drag->setPixmap(transparent);
         drag->setHotSpot(QPoint(0, 0));
         const QPointer<DraggableTabBar> guard(this);
+        m_detachedPreview = &preview;
         preview.start(event->globalPosition().toPoint());
         const Qt::DropAction action = drag->exec(Qt::MoveAction);
-        preview.hide();
+        preview.stop();
+        if (guard) guard->m_detachedPreview = nullptr;
         if (!guard) return;
         if (action == Qt::IgnoreAction) {
             for (int i = 0; i < count(); ++i) {
@@ -1696,6 +1715,7 @@ private:
     QScrollArea *m_scrollArea;
     DockTabStyle *m_tabStyle;
     TabReorderAnimation *m_reorderAnimation;
+    DetachedTabPreview *m_detachedPreview = nullptr;
     TabTransitionOverlay *m_transitionOverlay = nullptr;
     QVariantAnimation *m_widthAnimation = nullptr;
     WidthAnimationKind m_widthKind = WidthAnimationKind::None;
@@ -2125,6 +2145,11 @@ void PaneWidget::focusTabBar()
     m_tabBar->setFocus(Qt::ShortcutFocusReason);
 }
 
+void PaneWidget::hideDetachedTabPreview()
+{
+    static_cast<DraggableTabBar *>(m_tabBar)->hideDetachedPreview();
+}
+
 void PaneWidget::clearWindowFocus()
 {
     if (!isVisible()) return;
@@ -2195,6 +2220,7 @@ void PaneWidget::dropEvent(QDropEvent *event)
 {
     QString paneId, contentId;
     if (!decodeTab(event->mimeData(), &paneId, &contentId)) return;
+    static_cast<DraggableTabBar *>(m_tabBar)->hideDetachedPreview();
     emit tabDropped(this, mapToGlobal(event->position().toPoint()), paneId, contentId);
     event->acceptProposedAction();
     emit dragFinished();

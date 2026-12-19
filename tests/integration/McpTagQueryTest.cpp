@@ -89,10 +89,14 @@ private slots:
     void listsTagsWithKeysetPaginationAndCounts();
     void respectsTypeFilterAndIncludeDetails();
     void detectsStaleSnapshotsAcrossScopesAndChanges();
+    void detectsPerTagActiveCountChangesAndLargeIds();
     void reportsRedirectAnomaliesWithoutLosingRows();
     void returnsContextCountsCooccurrenceAndSamples();
+    void sharesSampleBudgetAcrossAllTags();
+    void rejectsCursorWhenTypeFilterChanges();
     void rejectsUnknownIdsAndInvalidArguments();
     void reportsSqlFailureInsteadOfEmptyResult();
+    void largeSyntheticLibraryRespondsWithinBound();
 };
 
 void McpTagQueryTest::emptyDatabaseReturnsEmptyPage()
@@ -276,7 +280,7 @@ void McpTagQueryTest::detectsStaleSnapshotsAcrossScopesAndChanges()
     ReferenceRepository references(connection.database());
     TagRecord tag = references.listTags(&error).constLast();
     QVERIFY2(error.isEmpty(), qPrintable(error));
-    tag.detail = QStringLiteral("changed-between-pages");
+    tag.name = tag.name + QStringLiteral("Renamed");
     QVERIFY2(references.updateTag(tag, &error), qPrintable(error));
 
     TagListQuery secondQuery = wrongScope;
@@ -298,6 +302,96 @@ void McpTagQueryTest::detectsStaleSnapshotsAcrossScopesAndChanges()
     const TagListPage invalid = repository.listTags(badCursor, &issue);
     QCOMPARE(issue.code, TagQueryError::InvalidCursor);
     QVERIFY(invalid.items.isEmpty());
+}
+
+void McpTagQueryTest::detectsPerTagActiveCountChangesAndLargeIds()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    SqliteConnection connection;
+    QString error;
+    QVERIFY2(openPublicDatabase(connection, directory.path(), &error), qPrintable(error));
+    const QStringList seed{
+        QStringLiteral("INSERT INTO tag(tag_id, tag_name) VALUES(100, 'VisibleTag'), (101, 'DeletedTag')"),
+        QStringLiteral("INSERT INTO work(work_id, serial_number, is_deleted) VALUES(1, 'W-1', 0), (2, 'W-2', 1)"),
+        QStringLiteral("INSERT INTO work_tag_relation(work_id, tag_id) VALUES(1, 100), (2, 101)"),
+    };
+    for (const QString &statement : seed)
+        QVERIFY2(execSql(connection.database(), statement, &error), qPrintable(error));
+    TagQueryRepository repository(connection.database());
+    TagQueryIssue issue;
+
+    TagListQuery firstQuery;
+    firstQuery.limit = 1;
+    firstQuery.snapshotScope = QStringLiteral("active:scope");
+    const TagListPage firstPage = repository.listTags(firstQuery, &issue);
+    QCOMPARE(issue.code, TagQueryError::None);
+    QVERIFY(firstPage.nextCursor.has_value());
+    QCOMPARE(firstPage.items.constFirst().id, qint64(100));
+    QCOMPARE(firstPage.items.constFirst().usageCount, qint64(1));
+    QCOMPARE(firstPage.items.constFirst().activeCount, qint64(1));
+
+    // Swap recycle-bin state between the two works. Per-tag active counts
+    // flip (1/0 -> 0/1) while all global totals remain identical.
+    QVERIFY2(execSql(connection.database(), QStringLiteral(
+                 "UPDATE work SET is_deleted = CASE work_id WHEN 1 THEN 1 WHEN 2 THEN 0 END "
+                 "WHERE work_id IN (1, 2)"), &error), qPrintable(error));
+    TagListQuery continueQuery;
+    continueQuery.cursor = *firstPage.nextCursor;
+    continueQuery.limit = 1;
+    continueQuery.snapshotScope = firstQuery.snapshotScope;
+    const TagListPage stale = repository.listTags(continueQuery, &issue);
+    QCOMPARE(issue.code, TagQueryError::StaleSnapshot);
+    QVERIFY(stale.items.isEmpty());
+
+    TagListQuery fresh;
+    fresh.snapshotScope = firstQuery.snapshotScope;
+    const TagListPage refreshed = repository.listTags(fresh, &issue);
+    QCOMPARE(issue.code, TagQueryError::None);
+    QCOMPARE(refreshed.items.size(), 2);
+    QCOMPARE(refreshed.items.at(0).id, qint64(100));
+    QCOMPARE(refreshed.items.at(0).activeCount, qint64(0));
+    QCOMPARE(refreshed.items.at(0).usageCount, qint64(1));
+    QCOMPARE(refreshed.items.at(1).id, qint64(101));
+    QCOMPARE(refreshed.items.at(1).activeCount, qint64(1));
+    QCOMPARE(refreshed.items.at(1).usageCount, qint64(1));
+
+    // Valid 64-bit IDs must round-trip without integer-sum overflow.
+    QVERIFY2(execSql(connection.database(), QStringLiteral(
+                 "INSERT INTO tag(tag_id, tag_name) VALUES(4611686018427387905, 'LargeId')"),
+                     &error), qPrintable(error));
+    QVERIFY2(execSql(connection.database(), QStringLiteral(
+                 "INSERT INTO work(work_id, serial_number, is_deleted) VALUES(9001, 'L-1', 0), (9002, 'L-2', 1)"),
+                     &error), qPrintable(error));
+    QVERIFY2(execSql(connection.database(), QStringLiteral(
+                 "INSERT INTO work_tag_relation(work_id, tag_id) VALUES(9001, 4611686018427387905), (9002, 4611686018427387905)"),
+                     &error), qPrintable(error));
+    TagListQuery large;
+    large.snapshotScope = QStringLiteral("large:scope");
+    large.limit = 200;
+    const TagListPage largePage = repository.listTags(large, &issue);
+    QVERIFY2(issue.code == TagQueryError::None, qPrintable(issue.message));
+    bool sawLarge = false;
+    for (const auto &item : largePage.items) {
+        if (item.id == qint64(4611686018427387905LL)) {
+            sawLarge = true;
+            QCOMPARE(item.name, QStringLiteral("LargeId"));
+            QCOMPARE(item.usageCount, qint64(2));
+            QCOMPARE(item.activeCount, qint64(1));
+        }
+    }
+    QVERIFY(sawLarge);
+    TagContextQuery largeContext;
+    largeContext.tagIds = {qint64(4611686018427387905LL)};
+    largeContext.sampleLimit = 1;
+    largeContext.snapshotScope = QStringLiteral("large:scope");
+    const auto largeItems = repository.getContext(largeContext, &issue);
+    QVERIFY2(largeItems.has_value(), qPrintable(issue.message));
+    QCOMPARE(largeItems->size(), 1);
+    QCOMPARE(largeItems->constFirst().id, qint64(4611686018427387905LL));
+    QCOMPARE(largeItems->constFirst().usageCount, qint64(2));
+    QCOMPARE(largeItems->constFirst().samples.size(), 1);
+    QCOMPARE(largeItems->constFirst().samples.constFirst().workId, qint64(9001));
 }
 
 void McpTagQueryTest::reportsRedirectAnomaliesWithoutLosingRows()
@@ -439,6 +533,7 @@ void McpTagQueryTest::returnsContextCountsCooccurrenceAndSamples()
     QCOMPARE(second.activeCount, qint64(2));
     QCOMPARE(second.cooccurring.at(0).id, qint64(1));
     QCOMPARE(second.cooccurring.at(0).count, qint64(3));
+    QVERIFY(second.samples.isEmpty());
 
     TagContextQuery noDetails;
     noDetails.tagIds = {1};
@@ -447,6 +542,130 @@ void McpTagQueryTest::returnsContextCountsCooccurrenceAndSamples()
     QVERIFY(minimal.has_value());
     QVERIFY(!minimal->constFirst().detail.has_value());
     QVERIFY(minimal->constFirst().samples.isEmpty());
+}
+
+void McpTagQueryTest::sharesSampleBudgetAcrossAllTags()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    SqliteConnection connection;
+    QString error;
+    QVERIFY2(openPublicDatabase(connection, directory.path(), &error), qPrintable(error));
+    QSqlQuery seed(connection.database());
+    QVERIFY(seed.exec(QStringLiteral("INSERT INTO tag(tag_id, tag_name) VALUES(31, 'BudgetA'), (32, 'BudgetB')")));
+    for (int index = 0; index < 5; ++index) {
+        const qint64 workA = 1000 + index;
+        const qint64 workB = 2000 + index;
+        QVERIFY(seed.exec(QStringLiteral(
+            "INSERT INTO work(work_id, serial_number, cn_title) VALUES(%1, 'A-%1', 'A'), (%2, 'B-%2', 'B')")
+            .arg(workA).arg(workB)));
+        QVERIFY(seed.exec(QStringLiteral(
+            "INSERT INTO work_tag_relation(work_id, tag_id) VALUES(%1, 31), (%2, 32)")
+            .arg(workA).arg(workB)));
+    }
+    TagQueryRepository repository(connection.database());
+    TagQueryIssue issue;
+    const auto run = [&](int limit) {
+        TagContextQuery query;
+        query.tagIds = {31, 32};
+        query.sampleLimit = limit;
+        query.snapshotScope = QStringLiteral("budget:scope");
+        return repository.getContext(query, &issue);
+    };
+    const auto zero = run(0);
+    QVERIFY2(zero.has_value(), qPrintable(issue.message));
+    QCOMPARE(zero->size(), 2);
+    QVERIFY(zero->at(0).samples.isEmpty() && zero->at(1).samples.isEmpty());
+
+    const auto one = run(1);
+    QVERIFY2(one.has_value(), qPrintable(issue.message));
+    QCOMPARE(one->at(0).samples.size(), 1);
+    QCOMPARE(one->at(1).samples.size(), 0);
+    QCOMPARE(one->at(0).samples.size() + one->at(1).samples.size(), 1);
+
+    const auto five = run(5);
+    QVERIFY2(five.has_value(), qPrintable(issue.message));
+    QCOMPARE(five->at(0).samples.size() + five->at(1).samples.size(), 5);
+    QCOMPARE(five->at(0).samples.size(), 5);
+    QCOMPARE(five->at(1).samples.size(), 0);
+    QCOMPARE(five->at(0).usageCount, qint64(5));
+    QCOMPARE(five->at(1).usageCount, qint64(5));
+    QCOMPARE(five->at(1).name, QStringLiteral("BudgetB"));
+}
+
+void McpTagQueryTest::rejectsCursorWhenTypeFilterChanges()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    SqliteConnection connection;
+    QString error;
+    QVERIFY2(openPublicDatabase(connection, directory.path(), &error), qPrintable(error));
+    QVERIFY2(seedBasicTags(connection.database(), &error), qPrintable(error));
+    TagQueryRepository repository(connection.database());
+    TagQueryIssue issue;
+
+    TagListQuery first;
+    first.hasTypeFilter = true;
+    first.typeId = 1;
+    first.limit = 1;
+    first.snapshotScope = QStringLiteral("filter:scope");
+    const TagListPage page = repository.listTags(first, &issue);
+    QCOMPARE(issue.code, TagQueryError::None);
+    QCOMPARE(page.items.size(), 1);
+    QCOMPARE(page.items.constFirst().id, qint64(1));
+    QVERIFY(page.nextCursor.has_value());
+
+    TagListQuery otherType;
+    otherType.cursor = *page.nextCursor;
+    otherType.hasTypeFilter = true;
+    otherType.typeId = 2;
+    otherType.snapshotScope = first.snapshotScope;
+    const TagListPage mismatch = repository.listTags(otherType, &issue);
+    QCOMPARE(issue.code, TagQueryError::FilterMismatch);
+    QVERIFY(mismatch.items.isEmpty());
+
+    TagListQuery untyped;
+    untyped.cursor = *page.nextCursor;
+    untyped.hasTypeFilter = true;
+    untyped.typeId.reset();
+    untyped.snapshotScope = first.snapshotScope;
+    const TagListPage mismatchNull = repository.listTags(untyped, &issue);
+    QCOMPARE(issue.code, TagQueryError::FilterMismatch);
+    QVERIFY(mismatchNull.items.isEmpty());
+
+    TagListQuery allTypes;
+    allTypes.cursor = *page.nextCursor;
+    allTypes.snapshotScope = first.snapshotScope;
+    const TagListPage mismatchAll = repository.listTags(allTypes, &issue);
+    QCOMPARE(issue.code, TagQueryError::FilterMismatch);
+    QVERIFY(mismatchAll.items.isEmpty());
+
+    TagListQuery sameSmaller;
+    sameSmaller.cursor = *page.nextCursor;
+    sameSmaller.hasTypeFilter = true;
+    sameSmaller.typeId = 1;
+    sameSmaller.limit = 1;
+    sameSmaller.snapshotScope = first.snapshotScope;
+    const TagListPage second = repository.listTags(sameSmaller, &issue);
+    QCOMPARE(issue.code, TagQueryError::None);
+    QCOMPARE(second.items.size(), 1);
+    QCOMPARE(second.items.constFirst().id, qint64(5));
+
+    TagListQuery nullFirst;
+    nullFirst.hasTypeFilter = true;
+    nullFirst.typeId.reset();
+    nullFirst.limit = 1;
+    nullFirst.snapshotScope = first.snapshotScope;
+    const TagListPage nullPage = repository.listTags(nullFirst, &issue);
+    QCOMPARE(issue.code, TagQueryError::None);
+    QVERIFY(nullPage.nextCursor.has_value());
+    TagListQuery nullContinue = nullFirst;
+    nullContinue.cursor = *nullPage.nextCursor;
+    nullContinue.limit = 1;
+    const TagListPage nullNext = repository.listTags(nullContinue, &issue);
+    QCOMPARE(issue.code, TagQueryError::None);
+    QCOMPARE(nullNext.items.size(), 1);
+    QVERIFY(nullNext.items.constFirst().id > nullPage.items.constFirst().id);
 }
 
 void McpTagQueryTest::rejectsUnknownIdsAndInvalidArguments()
@@ -523,6 +742,68 @@ void McpTagQueryTest::reportsSqlFailureInsteadOfEmptyResult()
     context.snapshotScope = query.snapshotScope;
     QVERIFY(!repository.getContext(context, &issue).has_value());
     QCOMPARE(issue.code, TagQueryError::SqlFailure);
+}
+
+void McpTagQueryTest::largeSyntheticLibraryRespondsWithinBound()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    SqliteConnection connection;
+    QString error;
+    QVERIFY2(openPublicDatabase(connection, directory.path(), &error), qPrintable(error));
+    QVERIFY(connection.database().transaction());
+    QSqlQuery tagInsert(connection.database());
+    QVERIFY(tagInsert.prepare(QStringLiteral(
+        "INSERT INTO tag(tag_id, tag_name, name_language) VALUES(?, ?, 'zh_CN')")));
+    for (int index = 1; index <= 500; ++index) {
+        tagInsert.bindValue(0, index);
+        tagInsert.bindValue(1, QStringLiteral("SyntheticTag-%1").arg(index));
+        QVERIFY2(tagInsert.exec(), qPrintable(tagInsert.lastError().text()));
+    }
+    QSqlQuery workInsert(connection.database());
+    QVERIFY(workInsert.prepare(QStringLiteral(
+        "INSERT INTO work(work_id, serial_number, is_deleted) VALUES(?, ?, ?)")));
+    QSqlQuery relationInsert(connection.database());
+    QVERIFY(relationInsert.prepare(QStringLiteral(
+        "INSERT INTO work_tag_relation(work_id, tag_id) VALUES(?, ?)")));
+    for (int workId = 1; workId <= 3000; ++workId) {
+        workInsert.bindValue(0, workId);
+        workInsert.bindValue(1, QStringLiteral("SYN-%1").arg(workId));
+        workInsert.bindValue(2, workId % 7 == 0 ? 1 : 0);
+        QVERIFY2(workInsert.exec(), qPrintable(workInsert.lastError().text()));
+        for (int offset = 0; offset < 3; ++offset) {
+            relationInsert.bindValue(0, workId);
+            relationInsert.bindValue(1, ((workId + offset) % 500) + 1);
+            QVERIFY2(relationInsert.exec(), qPrintable(relationInsert.lastError().text()));
+        }
+    }
+    QVERIFY(connection.database().commit());
+
+    TagQueryRepository repository(connection.database());
+    TagQueryIssue issue;
+    TagListQuery query;
+    query.limit = 200;
+    query.snapshotScope = QStringLiteral("large-library:scope");
+    QString cursor;
+    int seen = 0;
+    qint64 totalMs = 0;
+    QElapsedTimer timer;
+    do {
+        query.cursor = cursor;
+        timer.start();
+        const TagListPage page = repository.listTags(query, &issue);
+        const qint64 pageMs = timer.elapsed();
+        totalMs += pageMs;
+        QVERIFY2(issue.code == TagQueryError::None, qPrintable(issue.message));
+        QCOMPARE(page.total, qint64(500));
+        seen += page.items.size();
+        cursor = page.nextCursor.value_or(QString());
+        QVERIFY2(pageMs < 5000, qPrintable(QStringLiteral("page took %1 ms").arg(pageMs)));
+    } while (!cursor.isEmpty());
+    QCOMPARE(seen, 500);
+    QVERIFY2(totalMs < 5000, qPrintable(QStringLiteral("all pages took %1 ms").arg(totalMs)));
+    qInfo().noquote() << QStringLiteral("large synthetic library scan: 500 tags / 3000 works / 9000 relations, totalMs=%1")
+        .arg(totalMs);
 }
 
 QTEST_GUILESS_MAIN(McpTagQueryTest)

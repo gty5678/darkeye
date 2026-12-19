@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QByteArray>
+#include <QEvent>
 #include <QJsonObject>
 #include <QJsonValue>
 #include <QObject>
@@ -17,8 +18,10 @@ class LocalMcpClient;
 struct LocalMcpToolResult;
 
 // Minimal MCP stdio transport (one UTF-8 JSON-RPC 2.0 object per line, max
-// 1 MiB). Blocking stdin reads live in a dedicated reader thread; only protocol
-// frames are written to stdout while diagnostics go to stderr.
+// 1 MiB). Blocking stdin reads live in a dedicated reader thread; tool calls
+// run on a cancellable worker with a bounded timeout so notifications,
+// cancellation and stdin EOF stay responsive. Only protocol frames are written
+// to stdout while diagnostics go to stderr.
 class StdioMcpServer final : public QObject
 {
     Q_OBJECT
@@ -36,22 +39,37 @@ public:
 signals:
     void finished();
 
+protected:
+    bool event(QEvent *event) override;
+
 private:
     void readerLoop();
     void postLine(QByteArray line, bool tooLarge);
     void postEof();
+    void handleEof();
     void handleLine(const QByteArray &line, bool tooLarge);
+    void handleCancelNotification(const QJsonObject &params);
     void handleToolsCall(const QJsonValue &id, const QJsonObject &params);
+    void beginToolCall(const QJsonValue &id, const QString &tool, const QJsonObject &arguments);
+    void onToolCallFinished(quint64 sequence, const QJsonValue &id,
+                            const LocalMcpToolResult &result);
+    void joinWorker();
     void sendJson(const QJsonObject &object);
     void sendResult(const QJsonValue &id, const QJsonObject &result);
     void sendError(const QJsonValue &id, int code, const QString &message);
     void sendToolExecutionError(const QJsonValue &id, const LocalMcpToolResult &result);
 
     QString m_endpointFile;
-    std::unique_ptr<LocalMcpClient> m_client;
     std::thread m_reader;
+    std::thread m_worker;
+    std::shared_ptr<std::atomic_bool> m_activeCancel;
+    QJsonValue m_activeRequestId;
+    quint64 m_nextSequence = 0;
+    quint64 m_activeSequence = 0;
+    quint64 m_workerSequence = 0;
     std::atomic_bool m_stop{false};
     bool m_started = false;
+    bool m_stopping = false;
 };
 
 } // namespace darkeye

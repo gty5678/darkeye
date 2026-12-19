@@ -4,6 +4,8 @@
 
 #include <QString>
 
+#include <atomic>
+
 class QLocalSocket;
 
 namespace darkeye
@@ -29,16 +31,21 @@ public:
     [[nodiscard]] QString instanceId() const;
     void reset();
 
-    [[nodiscard]] LocalMcpToolResult authenticate(int timeoutMs = 3000);
-    [[nodiscard]] LocalMcpToolResult callTool(const QString &tool, const QJsonObject &arguments,
-                                              int timeoutMs = 10000);
+    [[nodiscard]] LocalMcpToolResult authenticate(
+        int timeoutMs = 3000, const std::atomic_bool *cancelFlag = nullptr);
+    [[nodiscard]] LocalMcpToolResult callTool(
+        const QString &tool, const QJsonObject &arguments, int timeoutMs = 10000,
+        const std::atomic_bool *cancelFlag = nullptr);
 
 private:
-    [[nodiscard]] bool writeFrame(const QJsonObject &object, QString *code, QString *message);
+    [[nodiscard]] bool writeFrame(const QJsonObject &object, QString *code, QString *message,
+                                  const std::atomic_bool *cancelFlag = nullptr);
     [[nodiscard]] bool readFrame(QJsonObject *object, int timeoutMs, QString *code,
-                                 QString *message);
+                                 QString *message,
+                                 const std::atomic_bool *cancelFlag = nullptr);
     [[nodiscard]] bool waitForBytes(qsizetype needed, int timeoutMs, QString *code,
-                                    QString *message);
+                                    QString *message,
+                                    const std::atomic_bool *cancelFlag = nullptr);
 
     QString m_endpointFilePath;
     QLocalSocket *m_socket = nullptr;

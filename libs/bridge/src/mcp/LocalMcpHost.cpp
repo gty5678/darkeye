@@ -23,10 +23,14 @@
 #include <exception>
 
 #ifdef Q_OS_WIN
+#include <aclapi.h>
 #include <qt_windows.h>
+#include <vector>
 #else
 #include <cerrno>
 #include <csignal>
+#include <cstring>
+#include <sys/stat.h>
 #include <sys/types.h>
 #include <unistd.h>
 #endif
@@ -96,16 +100,187 @@ bool processAlive(qint64 pid)
 #endif
 }
 
-void restrictFilePermissions(const QString &path, bool directory)
+#ifdef Q_OS_WIN
+bool currentUserTokenBuffer(std::vector<BYTE> *buffer, QString *errorMessage)
 {
-#ifndef Q_OS_WIN
-    QFileDevice::Permissions permissions = QFileDevice::ReadOwner | QFileDevice::WriteOwner;
-    if (directory)
-        permissions |= QFileDevice::ExeOwner;
-    QFile::setPermissions(path, permissions);
+    HANDLE token = nullptr;
+    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token)) {
+        if (errorMessage)
+            *errorMessage = QStringLiteral("无法读取当前用户令牌（错误 %1）").arg(GetLastError());
+        return false;
+    }
+    DWORD needed = 0;
+    GetTokenInformation(token, TokenUser, nullptr, 0, &needed);
+    if (needed == 0) {
+        const DWORD code = GetLastError();
+        CloseHandle(token);
+        if (errorMessage)
+            *errorMessage = QStringLiteral("无法确定当前用户 SID（错误 %1）").arg(code);
+        return false;
+    }
+    buffer->resize(needed);
+    if (!GetTokenInformation(token, TokenUser, buffer->data(), needed, &needed)) {
+        const DWORD code = GetLastError();
+        CloseHandle(token);
+        if (errorMessage)
+            *errorMessage = QStringLiteral("无法读取当前用户 SID（错误 %1）").arg(code);
+        return false;
+    }
+    CloseHandle(token);
+    return true;
+}
+
+bool protectPathForCurrentUser(const QString &path, bool directory, QString *errorMessage)
+{
+    const std::wstring native = QDir::toNativeSeparators(path).toStdWString();
+    const DWORD attributes = GetFileAttributesW(native.c_str());
+    if (attributes == INVALID_FILE_ATTRIBUTES) {
+        if (errorMessage)
+            *errorMessage = QStringLiteral("路径不存在（错误 %1）").arg(GetLastError());
+        return false;
+    }
+    if ((attributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0) {
+        if (errorMessage)
+            *errorMessage = QStringLiteral("拒绝使用符号链接或重解析点：%1").arg(path);
+        return false;
+    }
+    if (directory && (attributes & FILE_ATTRIBUTE_DIRECTORY) == 0) {
+        if (errorMessage) *errorMessage = QStringLiteral("目标不是目录：%1").arg(path);
+        return false;
+    }
+    if (!directory && (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0) {
+        if (errorMessage) *errorMessage = QStringLiteral("目标不是文件：%1").arg(path);
+        return false;
+    }
+
+    std::vector<BYTE> tokenBuffer;
+    QString tokenError;
+    if (!currentUserTokenBuffer(&tokenBuffer, &tokenError)) {
+        if (errorMessage) *errorMessage = tokenError;
+        return false;
+    }
+    const PSID userSid = reinterpret_cast<TOKEN_USER *>(tokenBuffer.data())->User.Sid;
+
+    EXPLICIT_ACCESSW entry{};
+    entry.grfAccessPermissions = GENERIC_ALL;
+    entry.grfAccessMode = SET_ACCESS;
+    entry.grfInheritance = directory ? (OBJECT_INHERIT_ACE | CONTAINER_INHERIT_ACE) : NO_INHERITANCE;
+    entry.Trustee.TrusteeForm = TRUSTEE_IS_SID;
+    entry.Trustee.TrusteeType = TRUSTEE_IS_USER;
+    entry.Trustee.ptstrName = reinterpret_cast<LPWSTR>(userSid);
+    PACL acl = nullptr;
+    DWORD result = SetEntriesInAclW(1, &entry, nullptr, &acl);
+    if (result != ERROR_SUCCESS) {
+        if (errorMessage)
+            *errorMessage = QStringLiteral("无法生成仅当前用户 ACL（错误 %1）").arg(result);
+        return false;
+    }
+    result = SetNamedSecurityInfoW(
+        const_cast<LPWSTR>(native.c_str()), SE_FILE_OBJECT,
+        OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
+        userSid, nullptr, acl, nullptr);
+    if (acl != nullptr)
+        LocalFree(acl);
+    if (result != ERROR_SUCCESS) {
+        if (errorMessage)
+            *errorMessage = QStringLiteral("无法设置当前用户独占权限（错误 %1）").arg(result);
+        return false;
+    }
+
+    PSID owner = nullptr;
+    PACL dacl = nullptr;
+    PSECURITY_DESCRIPTOR descriptor = nullptr;
+    result = GetNamedSecurityInfoW(native.c_str(), SE_FILE_OBJECT,
+                                   OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION,
+                                   &owner, nullptr, &dacl, nullptr, &descriptor);
+    bool valid = result == ERROR_SUCCESS && owner != nullptr && dacl != nullptr
+        && EqualSid(owner, userSid);
+    if (valid) {
+        SECURITY_DESCRIPTOR_CONTROL control = 0;
+        DWORD revision = 0;
+        valid = GetSecurityDescriptorControl(descriptor, &control, &revision)
+            && (control & SE_DACL_PROTECTED) != 0;
+    }
+    if (valid) {
+        ACL_SIZE_INFORMATION info{};
+        if (!GetAclInformation(dacl, &info, sizeof(info), AclSizeInformation)) {
+            valid = false;
+        } else {
+            for (DWORD index = 0; valid && index < info.AceCount; ++index) {
+                void *ace = nullptr;
+                if (!GetAce(dacl, index, &ace) || ace == nullptr) {
+                    valid = false;
+                    break;
+                }
+                const auto *header = static_cast<const ACE_HEADER *>(ace);
+                if (header->AceType != ACCESS_ALLOWED_ACE_TYPE) {
+                    valid = false;
+                    break;
+                }
+                const auto *allowed = static_cast<const ACCESS_ALLOWED_ACE *>(ace);
+                const PSID sid = reinterpret_cast<PSID>(
+                    const_cast<DWORD *>(&allowed->SidStart));
+                if (!EqualSid(sid, userSid)) {
+                    valid = false;
+                    break;
+                }
+            }
+        }
+    }
+    if (descriptor != nullptr)
+        LocalFree(descriptor);
+    if (!valid) {
+        if (errorMessage)
+            *errorMessage = QStringLiteral("无法验证端点路径仅受当前用户保护：%1").arg(path);
+        return false;
+    }
+    return true;
+}
 #else
+bool protectPathForCurrentUser(const QString &path, bool directory, QString *errorMessage)
+{
+    const QByteArray encoded = QFile::encodeName(path);
+    struct stat status{};
+    if (::lstat(encoded.constData(), &status) != 0) {
+        if (errorMessage)
+            *errorMessage = QStringLiteral("无法检查路径：%1").arg(QString::fromLocal8Bit(::strerror(errno)));
+        return false;
+    }
+    if (S_ISLNK(status.st_mode)) {
+        if (errorMessage)
+            *errorMessage = QStringLiteral("拒绝使用符号链接：%1").arg(path);
+        return false;
+    }
+    const mode_t wanted = directory ? 0700 : 0600;
+    if (::chmod(encoded.constData(), wanted) != 0) {
+        if (errorMessage)
+            *errorMessage = QStringLiteral("无法设置权限：%1").arg(QString::fromLocal8Bit(::strerror(errno)));
+        return false;
+    }
+    if (::stat(encoded.constData(), &status) != 0) {
+        if (errorMessage)
+            *errorMessage = QStringLiteral("无法验证权限：%1").arg(QString::fromLocal8Bit(::strerror(errno)));
+        return false;
+    }
+    const bool correctType = directory ? S_ISDIR(status.st_mode)
+                                       : (S_ISREG(status.st_mode) || S_ISSOCK(status.st_mode));
+    if (!correctType || (status.st_mode & 0777) != wanted || status.st_uid != geteuid()) {
+        if (errorMessage)
+            *errorMessage = QStringLiteral("路径权限或所有者不符合仅当前用户要求：%1").arg(path);
+        return false;
+    }
+    return true;
+}
+#endif
+
+bool protectSocketForCurrentUser(const QString &path, QString *errorMessage)
+{
+#ifdef Q_OS_WIN
     Q_UNUSED(path);
-    Q_UNUSED(directory);
+    Q_UNUSED(errorMessage);
+    return true;
+#else
+    return protectPathForCurrentUser(path, false, errorMessage);
 #endif
 }
 
@@ -258,7 +433,17 @@ bool LocalMcpHost::Private::writeEndpointFile(QString *errorMessage)
             *errorMessage = QStringLiteral("无法创建 MCP 端点目录：%1").arg(directory);
         return false;
     }
-    restrictFilePermissions(directory, true);
+    QString protectionError;
+    if (!protectPathForCurrentUser(directory, true, &protectionError)) {
+        if (errorMessage)
+            *errorMessage = QStringLiteral("无法保护 MCP 端点目录：%1").arg(protectionError);
+        return false;
+    }
+    if (QFileInfo(endpointFile).isSymLink()) {
+        if (errorMessage)
+            *errorMessage = QStringLiteral("MCP 端点配置为符号链接，拒绝写入：%1").arg(endpointFile);
+        return false;
+    }
     QJsonObject data{
         {QStringLiteral("version"), 1},
         {QStringLiteral("ipc_protocol"), ipcProtocolVersion},
@@ -286,7 +471,17 @@ bool LocalMcpHost::Private::writeEndpointFile(QString *errorMessage)
             *errorMessage = QStringLiteral("无法提交 MCP 端点文件：%1").arg(file.errorString());
         return false;
     }
-    restrictFilePermissions(endpointFile, false);
+    if (!QFileInfo::exists(endpointFile)) {
+        if (errorMessage)
+            *errorMessage = QStringLiteral("MCP 端点文件提交后不存在：%1").arg(endpointFile);
+        return false;
+    }
+    if (!protectPathForCurrentUser(endpointFile, false, &protectionError)) {
+        QFile::remove(endpointFile);
+        if (errorMessage)
+            *errorMessage = QStringLiteral("无法保护 MCP 端点文件：%1").arg(protectionError);
+        return false;
+    }
     return true;
 }
 
@@ -341,6 +536,15 @@ bool LocalMcpHost::Private::start(const LocalMcpHostConfig &newConfig, QString *
     dataDir = canonicalOrAbsolute(requestedDataDir);
     endpointName = endpointNameFor(dataDir);
     endpointFile = QDir(dataDir).filePath(QStringLiteral("mcp/endpoint.json"));
+    const QFileInfo endpointDirInfo(mcpDirectory());
+    if ((endpointDirInfo.exists() && endpointDirInfo.isSymLink())
+        || QFileInfo(endpointFile).isSymLink())
+    {
+        lastError = QStringLiteral("MCP 端点目录或配置是符号链接，拒绝启动");
+        if (errorMessage) *errorMessage = lastError;
+        config = {};
+        return false;
+    }
     instanceId = sha256Hex(canonicalOrAbsolute(newConfig.databasePath) + QStringLiteral("\n") + dataDir)
                      .left(32);
     sessionId = QUuid::createUuid().toString(QUuid::WithoutBraces);
@@ -415,9 +619,13 @@ bool LocalMcpHost::Private::start(const LocalMcpHostConfig &newConfig, QString *
     listening = true;
     if (QFileInfo::exists(endpointFile))
         QFile::remove(endpointFile);
-#ifndef Q_OS_WIN
-    restrictFilePermissions(server->fullServerName(), false);
-#endif
+    QString socketError;
+    if (!protectSocketForCurrentUser(server->fullServerName(), &socketError)) {
+        lastError = QStringLiteral("无法保护 MCP 本地套接字：%1").arg(socketError);
+        if (errorMessage) *errorMessage = lastError;
+        stop();
+        return false;
+    }
     QString endpointError;
     if (!writeEndpointFile(&endpointError)) {
         lastError = endpointError;
@@ -695,6 +903,19 @@ void LocalMcpHost::Private::handleRequest(Connection &connection, const QJsonObj
             {QStringLiteral("code"), result.errorCode.isEmpty()
                  ? QStringLiteral("TOOL_FAILED") : result.errorCode},
             {QStringLiteral("message"), result.errorMessage}});
+    if (QJsonDocument(response).toJson(QJsonDocument::Compact).size() > maxFrameBytes) {
+        // Keep the original request ID and connection so the caller can retry a
+        // smaller page instead of seeing an unassociated protocol failure.
+        response = QJsonObject{
+            {QStringLiteral("type"), QStringLiteral("response")},
+            {QStringLiteral("id"), id},
+            {QStringLiteral("ok"), false},
+            {QStringLiteral("error"), QJsonObject{
+                {QStringLiteral("code"), QStringLiteral("RESPONSE_TOO_LARGE")},
+                {QStringLiteral("message"),
+                 QStringLiteral("响应超过 1 MiB 上限，请减小 limit 或关闭 include_details 后重试")}}},
+        };
+    }
     writeFrame(connection.socket, response);
     connection.socket->flush();
 }

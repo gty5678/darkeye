@@ -9,6 +9,7 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QElapsedTimer>
+#include <QSettings>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
@@ -23,6 +24,11 @@
 #include <functional>
 #include <memory>
 #include <thread>
+
+#ifndef Q_OS_WIN
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
 
 using namespace darkeye;
 
@@ -158,6 +164,9 @@ private slots:
     void rejectsBadAuthWrongInstanceAndMalformedFrames();
     void controllerLifecyclePermissionsRotationAndStop();
     void isolatesDataDirectoriesAndCleansOnlyVerifiedStaleEndpoint();
+    void rejectsUnprotectedEndpointDirectory();
+    void reportsPersistenceFailuresAndSupportsRetry();
+    void oversizedResponsePreservesRequestIdAndConnection();
 };
 
 void McpLocalIpcTest::genericHostClientRoundTripAndStop()
@@ -180,6 +189,13 @@ void McpLocalIpcTest::genericHostClientRoundTripAndStop()
     QVERIFY(!permissions.testFlag(QFileDevice::ReadOther));
     QVERIFY(!permissions.testFlag(QFileDevice::WriteGroup));
     QVERIFY(!permissions.testFlag(QFileDevice::WriteOther));
+    struct stat fileStatus{};
+    QCOMPARE(::stat(QFile::encodeName(endpointFile).constData(), &fileStatus), 0);
+    QCOMPARE(fileStatus.st_mode & 0777, mode_t(0600));
+    struct stat dirStatus{};
+    const QString endpointDir = QFileInfo(endpointFile).absolutePath();
+    QCOMPARE(::stat(QFile::encodeName(endpointDir).constData(), &dirStatus), 0);
+    QCOMPARE(dirStatus.st_mode & 0777, mode_t(0700));
 #endif
     const QJsonObject endpoint = readEndpoint(endpointFile);
     QCOMPARE(endpoint.value(QStringLiteral("version")).toInt(), 1);
@@ -219,7 +235,10 @@ void McpLocalIpcTest::genericHostClientRoundTripAndStop()
     QVERIFY(!unknownOutcome->ok);
     QCOMPARE(unknownOutcome->errorCode, QStringLiteral("UNKNOWN_TOOL"));
 
+    QElapsedTimer stopTimer;
+    stopTimer.start();
     host.stop();
+    qInfo().noquote() << QStringLiteral("local MCP host stopMs=%1").arg(stopTimer.elapsed());
     QVERIFY(!host.isListening());
     QVERIFY(!QFileInfo::exists(endpointFile));
     auto stoppedOutcome = std::make_shared<LocalMcpToolResult>();
@@ -608,6 +627,268 @@ void McpLocalIpcTest::isolatesDataDirectoriesAndCleansOnlyVerifiedStaleEndpoint(
     QCOMPARE(staleAuth->errorCode, QStringLiteral("UNAUTHENTICATED"));
     restartedA.stop();
     hostB.stop();
+}
+
+void McpLocalIpcTest::rejectsUnprotectedEndpointDirectory()
+{
+#ifndef Q_OS_WIN
+    HostFixture fixture;
+    QVERIFY(fixture.directory.isValid());
+    fixture.databasePath = fixture.directory.filePath(QStringLiteral("public.db"));
+    QTemporaryDir target;
+    QVERIFY(target.isValid());
+    const QString dataDir = fixture.directory.filePath(QStringLiteral("portable-data"));
+    QVERIFY(QDir().mkpath(dataDir));
+    QVERIFY(QFile::link(target.path(), QDir(dataDir).filePath(QStringLiteral("mcp"))));
+    QVERIFY(QFileInfo(QDir(dataDir).filePath(QStringLiteral("mcp"))).isSymLink());
+
+    LocalMcpHostConfig config = echoConfig(fixture, QStringLiteral("A"));
+    config.dataDirectory = dataDir;
+    LocalMcpHost host;
+    QString error;
+    QVERIFY(!host.start(config, &error));
+    QVERIFY(!host.isListening());
+    QVERIFY2(error.contains(QStringLiteral("符号链接")) || error.contains(QStringLiteral("保护")),
+             qPrintable(error));
+    QVERIFY(!QFileInfo::exists(QDir(target.path()).filePath(QStringLiteral("endpoint.json"))));
+
+    // A protected directory whose discovery file path is a symlink must also fail
+    // closed without overwriting the link target.
+    const QString secondDataDir = fixture.directory.filePath(QStringLiteral("portable-data-2"));
+    const QString mcpDir = QDir(secondDataDir).filePath(QStringLiteral("mcp"));
+    QVERIFY(QDir().mkpath(mcpDir));
+    const QString targetFile = fixture.directory.filePath(QStringLiteral("outside.json"));
+    QVERIFY(writeJsonFile(targetFile, QJsonObject{{QStringLiteral("sentinel"), true}}));
+    QVERIFY(QFile::link(targetFile, QDir(mcpDir).filePath(QStringLiteral("endpoint.json"))));
+    config.dataDirectory = secondDataDir;
+    LocalMcpHost secondHost;
+    QVERIFY(!secondHost.start(config, &error));
+    QVERIFY(!secondHost.isListening());
+    QCOMPARE(readEndpoint(targetFile).value(QStringLiteral("sentinel")).toBool(), true);
+#else
+    QSKIP("POSIX symlink protection case");
+#endif
+}
+
+void McpLocalIpcTest::reportsPersistenceFailuresAndSupportsRetry()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const settings::Paths paths(QCoreApplication::applicationDirPath(), directory.path());
+    QVERIFY(QDir().mkpath(QFileInfo(paths.publicDatabase()).absolutePath()));
+    SqliteConnection connection;
+    QString error;
+    QVERIFY2(connection.open(paths.publicDatabase(), false, &error), qPrintable(error));
+    QVERIFY2(SchemaManager::initializeEmptyDatabase(connection, DatabaseKind::Public, &error),
+             qPrintable(error));
+
+    struct WriterState
+    {
+        int failures = 0;
+        int writes = 0;
+    };
+    const auto state = std::make_shared<WriterState>();
+    const QString settingsFile = paths.settingsFile();
+    McpSettingsWriter writer = [state, settingsFile](const McpPersistedSettings &values,
+                                                     QString *writeError) {
+        if (state->failures > 0) {
+            --state->failures;
+            if (writeError)
+                *writeError = QStringLiteral("模拟 AccessError：设置文件不可写");
+            return false;
+        }
+        ++state->writes;
+        QSettings store(settingsFile, QSettings::IniFormat);
+        store.setValue(QStringLiteral("Mcp/Enabled"), values.enabled);
+        store.setValue(QStringLiteral("Mcp/AllowDetails"), values.allowDetails);
+        store.setValue(QStringLiteral("Mcp/AllowSamples"), values.allowSamples);
+        store.sync();
+        if (store.status() != QSettings::NoError) {
+            if (writeError) *writeError = QStringLiteral("模拟 AccessError");
+            return false;
+        }
+        return true;
+    };
+    McpTagController controller(connection.database(), paths, nullptr, writer);
+    QVERIFY(!controller.configuredEnabled());
+    QVERIFY(controller.persistenceError().isEmpty());
+    QVERIFY(!controller.allowDetails());
+    QVERIFY(!controller.allowSamples());
+
+    // Enabling takes effect for this session even when saving fails, but reports
+    // the persistence failure instead of pretending it was saved.
+    state->failures = 1;
+    QVERIFY(!controller.setEnabled(true, &error));
+    QVERIFY(error.contains(QStringLiteral("模拟 AccessError")));
+    QVERIFY(controller.enabled());
+    QVERIFY(controller.isListening());
+    QVERIFY(!controller.persistenceError().isEmpty());
+    QVERIFY(!controller.configuredEnabled());
+    QVERIFY(!QFileInfo::exists(settingsFile));
+    QVERIFY2(controller.retryPersist(&error), qPrintable(error));
+    QVERIFY(controller.persistenceError().isEmpty());
+    QVERIFY(controller.configuredEnabled());
+    QVERIFY(QFileInfo::exists(settingsFile));
+
+    // Granting detail/sample permissions with a failed write keeps runtime
+    // effect, reports pending save, and retry persists it.
+    state->failures = 1;
+    QVERIFY(!controller.setPermissions(true, true, &error));
+    QVERIFY(controller.allowDetails());
+    QVERIFY(controller.allowSamples());
+    QVERIFY(!controller.persistenceError().isEmpty());
+    {
+        McpTagController reader(connection.database(), paths);
+        QVERIFY(!reader.allowDetails());
+        QVERIFY(!reader.allowSamples());
+    }
+    QVERIFY2(controller.retryPersist(&error), qPrintable(error));
+    QVERIFY(controller.persistenceError().isEmpty());
+    {
+        McpTagController reader(connection.database(), paths);
+        QVERIFY(reader.allowDetails());
+        QVERIFY(reader.allowSamples());
+    }
+
+    // Revoking permissions is immediate even if saving fails; retry writes the
+    // revoked values so a later launch cannot restore the old grant.
+    state->failures = 1;
+    QVERIFY(!controller.setPermissions(false, false, &error));
+    QVERIFY(!controller.allowDetails());
+    QVERIFY(!controller.allowSamples());
+    QVERIFY(!controller.persistenceError().isEmpty());
+    {
+        McpTagController reader(connection.database(), paths);
+        QVERIFY(reader.allowDetails());
+        QVERIFY(reader.allowSamples());
+    }
+    QVERIFY2(controller.retryPersist(&error), qPrintable(error));
+    {
+        McpTagController reader(connection.database(), paths);
+        QVERIFY(!reader.allowDetails());
+        QVERIFY(!reader.allowSamples());
+    }
+
+    // Disabling stops the endpoint immediately even when saving fails; retry
+    // persists the disabled state.
+    state->failures = 1;
+    QVERIFY(!controller.setEnabled(false, &error));
+    QVERIFY(!controller.enabled());
+    QVERIFY(!controller.isListening());
+    QVERIFY(!QFileInfo::exists(controller.endpointFilePath()));
+    QVERIFY(!controller.persistenceError().isEmpty());
+    {
+        McpTagController reader(connection.database(), paths);
+        QVERIFY(reader.configuredEnabled());
+    }
+    QVERIFY2(controller.retryPersist(&error), qPrintable(error));
+    QVERIFY(controller.persistenceError().isEmpty());
+    {
+        McpTagController reader(connection.database(), paths);
+        QVERIFY(!reader.configuredEnabled());
+    }
+
+    // Unreadable persisted settings fail closed with conservative defaults.
+    QTemporaryDir unreadableDirectory;
+    QVERIFY(unreadableDirectory.isValid());
+    const settings::Paths unreadablePaths(QCoreApplication::applicationDirPath(),
+                                          unreadableDirectory.path());
+    QVERIFY(QDir().mkpath(unreadablePaths.settingsFile()));
+    McpTagController unreadable(connection.database(), unreadablePaths);
+    QVERIFY(!unreadable.configuredEnabled());
+    QVERIFY(!unreadable.allowDetails());
+    QVERIFY(!unreadable.allowSamples());
+    QVERIFY(!unreadable.persistenceError().isEmpty());
+}
+
+void McpLocalIpcTest::oversizedResponsePreservesRequestIdAndConnection()
+{
+    HostFixture fixture;
+    QVERIFY(fixture.directory.isValid());
+    fixture.databasePath = fixture.directory.filePath(QStringLiteral("public.db"));
+    LocalMcpHostConfig config;
+    config.dataDirectory = fixture.directory.path();
+    config.databasePath = fixture.databasePath;
+    config.allowedTools = {QStringLiteral("tag_list")};
+    config.dispatcher = [](const QString &, const QJsonObject &arguments) {
+        if (arguments.value(QStringLiteral("big")).toBool()) {
+            return LocalMcpToolResult::success(QJsonObject{
+                {QStringLiteral("huge"), QString(1024 * 1024 + 128, QLatin1Char('x'))}});
+        }
+        return LocalMcpToolResult::success(QJsonObject{{QStringLiteral("small"), true}});
+    };
+    LocalMcpHost host;
+    QString error;
+    QVERIFY2(host.start(config, &error), qPrintable(error));
+    const QJsonObject endpoint = readEndpoint(host.endpointFilePath());
+
+    auto rawFirst = std::make_shared<QJsonObject>();
+    auto rawSecond = std::make_shared<QJsonObject>();
+    QVERIFY(runWorker([endpoint, rawFirst, rawSecond] {
+        QLocalSocket socket;
+        socket.connectToServer(endpoint.value(QStringLiteral("endpoint")).toString());
+        if (!socket.waitForConnected(2000))
+            return;
+        QByteArray buffer;
+        socket.write(makeFrame(QJsonObject{
+            {QStringLiteral("type"), QStringLiteral("auth")},
+            {QStringLiteral("protocol"), 1},
+            {QStringLiteral("token"), endpoint.value(QStringLiteral("token")).toString()},
+            {QStringLiteral("instance_id"), endpoint.value(QStringLiteral("instance_id")).toString()},
+        }));
+        socket.flush();
+        QJsonObject authResult;
+        if (!readRawFrame(socket, &buffer, &authResult, 2000)
+            || !authResult.value(QStringLiteral("ok")).toBool())
+            return;
+        const QString sessionId = authResult.value(QStringLiteral("session_id")).toString();
+        socket.write(makeFrame(QJsonObject{
+            {QStringLiteral("type"), QStringLiteral("request")},
+            {QStringLiteral("id"), QStringLiteral("big-req-7")},
+            {QStringLiteral("session_id"), sessionId},
+            {QStringLiteral("tool"), QStringLiteral("tag_list")},
+            {QStringLiteral("arguments"), QJsonObject{{QStringLiteral("big"), true}}},
+        }));
+        socket.flush();
+        if (!readRawFrame(socket, &buffer, rawFirst.get(), 3000))
+            return;
+        socket.write(makeFrame(QJsonObject{
+            {QStringLiteral("type"), QStringLiteral("request")},
+            {QStringLiteral("id"), 8},
+            {QStringLiteral("session_id"), sessionId},
+            {QStringLiteral("tool"), QStringLiteral("tag_list")},
+            {QStringLiteral("arguments"), QJsonObject{}},
+        }));
+        socket.flush();
+        readRawFrame(socket, &buffer, rawSecond.get(), 3000);
+    }));
+    QCOMPARE(rawFirst->value(QStringLiteral("type")).toString(), QStringLiteral("response"));
+    QCOMPARE(rawFirst->value(QStringLiteral("id")).toString(), QStringLiteral("big-req-7"));
+    QCOMPARE(rawFirst->value(QStringLiteral("ok")).toBool(), false);
+    QCOMPARE(rawFirst->value(QStringLiteral("error")).toObject()
+                 .value(QStringLiteral("code")).toString(), QStringLiteral("RESPONSE_TOO_LARGE"));
+    QVERIFY(rawFirst->value(QStringLiteral("error")).toObject()
+                .value(QStringLiteral("message")).toString().contains(QStringLiteral("1 MiB")));
+    QCOMPARE(rawSecond->value(QStringLiteral("type")).toString(), QStringLiteral("response"));
+    QCOMPARE(rawSecond->value(QStringLiteral("id")).toInt(), 8);
+    QCOMPARE(rawSecond->value(QStringLiteral("ok")).toBool(), true);
+    QCOMPARE(rawSecond->value(QStringLiteral("result")).toObject()
+                 .value(QStringLiteral("small")).toBool(), true);
+
+    auto clientLarge = std::make_shared<LocalMcpToolResult>();
+    auto clientSmall = std::make_shared<LocalMcpToolResult>();
+    QVERIFY(runWorker([endpointFile = host.endpointFilePath(), clientLarge, clientSmall] {
+        LocalMcpClient client(endpointFile);
+        *clientLarge = client.callTool(QStringLiteral("tag_list"),
+                                       QJsonObject{{QStringLiteral("big"), true}}, 3000);
+        *clientSmall = client.callTool(QStringLiteral("tag_list"), QJsonObject{}, 3000);
+    }));
+    QVERIFY(!clientLarge->ok);
+    QCOMPARE(clientLarge->errorCode, QStringLiteral("RESPONSE_TOO_LARGE"));
+    QVERIFY(!clientLarge->errorMessage.contains(QStringLiteral("INVALID_RESPONSE")));
+    QVERIFY2(clientSmall->ok, qPrintable(clientSmall->errorMessage));
+    QCOMPARE(clientSmall->result.value(QStringLiteral("small")).toBool(), true);
+    host.stop();
 }
 
 QTEST_GUILESS_MAIN(McpLocalIpcTest)

@@ -42,9 +42,10 @@ P0 只提供 **本地 stdio MCP 桥 + 桌面端本地 IPC + 3 个只读 Tag 工�
 ## 本地认证与权限边界
 
 - Qt 本地 IPC 通过 `QLocalServer` 同用户套接字/命名管道连接，设置 `UserAccessOption`；MCP 与浏览器采集 HTTP（默认 `127.0.0.1:56789`）完全独立，原有 HTTP 路由、CORS、Mosaic、采集行为和捕获信号保持不变。
-- 每次启用 GUI 会话会生成随机授权令牌（系统 CSPRNG）和会话 ID。令牌只写入当前数据目录的 `mcp/endpoint.json`；macOS/Unix 同时收紧目录为 `0700`、文件为 `0600`。Windows 依赖每用户应用数据目录 ACL 与 `QLocalServer::UserAccessOption`，发布前需在 Windows 实机复核权限。
+- 每次启用 GUI 会话会生成随机授权令牌（系统 CSPRNG）和会话 ID。令牌只写入当前数据目录的 `mcp/endpoint.json`；macOS/Unix 对目录/套接字/文件执行 `0700` / `0600` 权限并逐步核验所有者与权限位，拒绝符号链接，任何设置或核验失败都会停止本次服务且不发布端点。Windows 使用原生 DACL 将端点目录（可继承）和文件显式设为仅当前用户 SID 访问并核验保护标志/ACE，同样拒绝重解析点；原生 Windows 实机权限仍需在发布前复核。
 - 端点配置文件不是“可见即授权”：握手必须提供匹配的令牌、实例 ID 和当前 IPC 协议版本。每库实例 ID 与数据目录、数据库路径绑定；会话 ID 每次启用随机生成。错误数据目录或过期令牌会被拒绝。
 - 设置页的 **轮换授权令牌** 会立即关闭旧连接并生成新令牌；关闭启用开关会停止服务、关闭连接并删除端点文件。旧会话必须重新连接并重新认证。
+- 停用或撤回 `detail`/样本授权会先在本会话立即生效。若配置落盘失败，设置页明确提示“尚未保存”并提供 **重试保存设置**，不会把未落盘状态显示为持久成功；启动时若无法确认持久配置可读，采用保守默认（停用、不返回 `detail`/样本）。
 - 本地服务同一时间只接受有限连接和请求；端点被活动进程占用时不会强行删除。只有确认记录的 PID 已退出且端点名称属于当前数据目录时，才清理过期本地套接字/发现文件。
 - 设置页可额外授权返回标签 `detail` 和作品最小样本，默认均关闭。未授权时请求这些字段会得到 `DETAILS_NOT_AUTHORIZED` / `SAMPLES_NOT_AUTHORIZED`。P0 权限始终只读。
 
@@ -60,8 +61,8 @@ P0 只提供 **本地 stdio MCP 桥 + 桌面端本地 IPC + 3 个只读 Tag 工�
 
 - `tags`：根标签数组（`redirect_tag_id IS NULL`），每项包含 `id`、原始 `name`、`name_language`、`type_id`、`type_name`、`protected`、`usage_count`、`active_count`、`aliases`（每项 `id`、`name`、`name_language`）；授权且请求 `include_details` 时额外包含 `detail`。
 - `total`：当前筛选条件下的根标签总数。
-- `next_cursor`：下一页游标或 `null`。
-- `snapshot_token`：与当前库实例、GUI 会话和标签/关系统计数据版本绑定的快照令牌。后续页如检测到相关数据库变更、跨库复用或跨工具复用，会返回 `STALE_SNAPSHOT` / `INVALID_CURSOR`，要求重新从头扫描。
+- `next_cursor`：下一页游标或 `null`；游标绑定规范化后的 `type_id` 筛选（未指定 / 显式 `null` / 具体分类）。续页时若改变筛选条件会返回 `FILTER_MISMATCH`，不会返回残缺结果；同筛选续页可缩小 `limit`。
+- `snapshot_token`：与当前库实例、GUI 会话、规范化筛选及标签/逐标签关系统计数据版本绑定的快照令牌。后续页如检测到相关数据库变更、跨库复用或跨工具复用，会返回 `STALE_SNAPSHOT` / `INVALID_CURSOR`，要求重新从头扫描。
 
 计数说明：`usage_count` 是 `work_tag_relation` 中该标签去重后的全部持久 `work_id` 数（包含软删除作品）；`active_count` 只统计 `work.is_deleted=0` 的关联。显示的是数据库原始名称与原始语言，不做界面语言覆盖。固定受保护 ID `1/2/3`（人物/封面等既有工作流直接引用）以 `protected: true` 标出。
 
@@ -86,12 +87,14 @@ P0 只提供 **本地 stdio MCP 桥 + 桌面端本地 IPC + 3 个只读 Tag 工�
 - 基本字段：`id`、`name`、`name_language`、`type_id`、`type_name`、`protected`、`usage_count`、`active_count`、`aliases`。
 - `cooccurring_tags`：与该标签共同出现在作品中的根标签，按共同作品数降序、标签 ID 升序，最多 15 个；每项 `id`、`name`、`type_id`、`type_name`、`count`、`protected`。
 - `detail`：仅在设置页授权且请求 `include_details=true` 时出现。
-- `samples`：仅在设置页授权且 `sample_limit>0` 时出现，最多 5 条；只包含 `work_id`、`serial_number`、`title`、`release_date`，不包含私有 notes、文件路径、图片或人物身份信息。
+- `samples`：仅在设置页授权且 `sample_limit>0` 时出现；**一次工具调用所有标签合计最多 5 条**（共享剩余额度，按标签请求顺序稳定分配，先到先得，额度耗尽后其余标签只省略样本、不省略计数/类型/别名/共现标签）。只包含 `work_id`、`serial_number`、`title`、`release_date`，不包含私有 notes、文件路径、图片或人物身份信息。
 
 ## 错误模型
 
 - JSON-RPC 协议错误使用标准错误对象：`-32700`（非法 JSON 或超长行）、`-32600`（非法请求）、`-32601`（未知方法）、`-32602`（未知工具或参数校验失败）。无 `id` 的 notification 不产生任何输出。
-- 工具执行/业务错误仍是合法 JSON-RPC `result`，但带 `isError: true`，文本和 `structuredContent` 中包含错误码与说明。常见错误码：`GUI_NOT_RUNNING`（GUI 未启动、MCP 未启用或端点失效）、`UNAUTHENTICATED`、`WRONG_DATABASE`、`VERSION_MISMATCH`、`DETAILS_NOT_AUTHORIZED`、`SAMPLES_NOT_AUTHORIZED`、`UNKNOWN_TAG_ID`、`INVALID_CURSOR`、`STALE_SNAPSHOT`、`BROKEN_REDIRECT`、`SQL_ERROR`、`DISCONNECTED`、`TIMEOUT`、`BUSY`、`FRAME_TOO_LARGE`。
+- 工具执行/业务错误仍是合法 JSON-RPC `result`，但带 `isError: true`，文本和 `structuredContent` 中包含错误码与说明。常见错误码：`GUI_NOT_RUNNING`（GUI 未启动、MCP 未启用或端点失效）、`UNAUTHENTICATED`、`WRONG_DATABASE`、`VERSION_MISMATCH`、`DETAILS_NOT_AUTHORIZED`、`SAMPLES_NOT_AUTHORIZED`、`UNKNOWN_TAG_ID`、`INVALID_CURSOR`、`FILTER_MISMATCH`、`STALE_SNAPSHOT`、`BROKEN_REDIRECT`、`SQL_ERROR`、`RESPONSE_TOO_LARGE`、`DISCONNECTED`、`TIMEOUT`、`BUSY`、`FRAME_TOO_LARGE`。
+- 正常结果超过 IPC 1 MiB 上限时，本地 Host 保留原请求 ID 与连接返回小型 `RESPONSE_TOO_LARGE` 错误，不会放大帧上限或丢失关联；helper 以 `isError: true` 返回原因，客户端可减小 `limit` 或关闭 `include_details` 后重试，同一连接/helper 的小页请求继续可用。
+- 支持 MCP 取消通知 `notifications/cancelled`（匹配当前请求 `requestId` 时立即停止等待并忽略过时结果，不向被取消请求回填旧响应，随后可发起新请求重试）；阻塞 stdin 读取在线程中执行，EOF 以高优先级清理未开始队列、取消进行中的等待并退出。单次本地调用具有明确超时上限（10 秒）。
 - SQL 执行失败不会被伪装为空列表；空库会正常返回 `total: 0`、空数组和有效快照令牌。
 
 ## 隐私与数据边界

@@ -91,6 +91,18 @@ QString errorMessageFrom(const QJsonObject &object)
         .value(QStringLiteral("message")).toString();
 }
 
+bool cancelled(const std::atomic_bool *flag)
+{
+    return flag != nullptr && flag->load();
+}
+
+bool failCancelled(QString *code, QString *message)
+{
+    if (code) *code = QStringLiteral("CANCELLED");
+    if (message) *message = QStringLiteral("请求已取消");
+    return false;
+}
+
 } // namespace
 
 namespace darkeye
@@ -148,8 +160,10 @@ void LocalMcpClient::reset()
 }
 
 bool LocalMcpClient::waitForBytes(qsizetype needed, int timeoutMs, QString *code,
-                                  QString *message)
+                                  QString *message, const std::atomic_bool *cancelFlag)
 {
+    if (cancelled(cancelFlag))
+        return failCancelled(code, message);
     if (m_socket == nullptr) {
         if (code) *code = QStringLiteral("DISCONNECTED");
         if (message) *message = QStringLiteral("本地 MCP 连接已关闭");
@@ -158,6 +172,8 @@ bool LocalMcpClient::waitForBytes(qsizetype needed, int timeoutMs, QString *code
     QElapsedTimer timer;
     timer.start();
     while (m_readBuffer.size() < needed) {
+        if (cancelled(cancelFlag))
+            return failCancelled(code, message);
         if (m_socket->bytesAvailable() > 0) {
             m_readBuffer.append(m_socket->readAll());
             continue;
@@ -168,7 +184,9 @@ bool LocalMcpClient::waitForBytes(qsizetype needed, int timeoutMs, QString *code
             if (message) *message = QStringLiteral("等待 DarkEye 本地 MCP 响应超时");
             return false;
         }
-        if (!m_socket->waitForReadyRead(int(std::min<qint64>(remaining, 1000)))) {
+        if (!m_socket->waitForReadyRead(int(std::min<qint64>(remaining, 100)))) {
+            if (cancelled(cancelFlag))
+                return failCancelled(code, message);
             if (m_socket->bytesAvailable() > 0)
                 continue;
             if (m_socket->state() != QLocalSocket::ConnectedState) {
@@ -187,8 +205,11 @@ bool LocalMcpClient::waitForBytes(qsizetype needed, int timeoutMs, QString *code
     return true;
 }
 
-bool LocalMcpClient::writeFrame(const QJsonObject &object, QString *code, QString *message)
+bool LocalMcpClient::writeFrame(const QJsonObject &object, QString *code, QString *message,
+                                const std::atomic_bool *cancelFlag)
 {
+    if (cancelled(cancelFlag))
+        return failCancelled(code, message);
     if (m_socket == nullptr || m_socket->state() != QLocalSocket::ConnectedState) {
         if (code) *code = QStringLiteral("DISCONNECTED");
         if (message) *message = QStringLiteral("本地 MCP 连接未建立或已断开");
@@ -213,18 +234,30 @@ bool LocalMcpClient::writeFrame(const QJsonObject &object, QString *code, QStrin
         if (message) *message = QStringLiteral("写入本地 MCP 请求失败：%1").arg(m_socket->errorString());
         return false;
     }
-    if (!m_socket->waitForBytesWritten(3000)) {
-        if (code) *code = QStringLiteral("DISCONNECTED");
-        if (message) *message = QStringLiteral("发送本地 MCP 请求超时或连接已断开");
-        return false;
+    QElapsedTimer writeTimer;
+    writeTimer.start();
+    while (m_socket->bytesToWrite() > 0) {
+        if (cancelled(cancelFlag))
+            return failCancelled(code, message);
+        if (m_socket->state() != QLocalSocket::ConnectedState) {
+            if (code) *code = QStringLiteral("DISCONNECTED");
+            if (message) *message = QStringLiteral("发送本地 MCP 请求时连接已断开");
+            return false;
+        }
+        if (writeTimer.elapsed() >= 3000) {
+            if (code) *code = QStringLiteral("DISCONNECTED");
+            if (message) *message = QStringLiteral("发送本地 MCP 请求超时或连接已断开");
+            return false;
+        }
+        m_socket->waitForBytesWritten(100);
     }
     return true;
 }
 
 bool LocalMcpClient::readFrame(QJsonObject *object, int timeoutMs, QString *code,
-                               QString *message)
+                               QString *message, const std::atomic_bool *cancelFlag)
 {
-    if (!waitForBytes(4, timeoutMs, code, message))
+    if (!waitForBytes(4, timeoutMs, code, message, cancelFlag))
         return false;
     const quint32 length = frameLength(m_readBuffer);
     if (length == 0 || length > quint32(LocalMcpHost::maxFrameBytes)) {
@@ -232,7 +265,7 @@ bool LocalMcpClient::readFrame(QJsonObject *object, int timeoutMs, QString *code
         if (message) *message = QStringLiteral("DarkEye 返回了无效或过大的 IPC 帧");
         return false;
     }
-    if (!waitForBytes(4 + qsizetype(length), timeoutMs, code, message))
+    if (!waitForBytes(4 + qsizetype(length), timeoutMs, code, message, cancelFlag))
         return false;
     const QByteArray payload = m_readBuffer.mid(4, int(length));
     m_readBuffer.remove(0, int(4 + length));
@@ -247,8 +280,10 @@ bool LocalMcpClient::readFrame(QJsonObject *object, int timeoutMs, QString *code
     return true;
 }
 
-LocalMcpToolResult LocalMcpClient::authenticate(int timeoutMs)
+LocalMcpToolResult LocalMcpClient::authenticate(int timeoutMs, const std::atomic_bool *cancelFlag)
 {
+    if (cancelled(cancelFlag))
+        return LocalMcpToolResult::failure(QStringLiteral("CANCELLED"), QStringLiteral("请求已取消"));
     reset();
     QJsonObject endpoint;
     QString code;
@@ -262,7 +297,23 @@ LocalMcpToolResult LocalMcpClient::authenticate(int timeoutMs)
 
     m_socket = new QLocalSocket();
     m_socket->connectToServer(endpointName);
-    if (!m_socket->waitForConnected(timeoutMs)) {
+    QElapsedTimer connectTimer;
+    connectTimer.start();
+    bool connected = false;
+    while (connectTimer.elapsed() < timeoutMs) {
+        if (cancelled(cancelFlag)) {
+            reset();
+            return LocalMcpToolResult::failure(QStringLiteral("CANCELLED"),
+                                               QStringLiteral("请求已取消"));
+        }
+        if (m_socket->waitForConnected(100)) {
+            connected = true;
+            break;
+        }
+        if (m_socket->state() == QLocalSocket::UnconnectedState)
+            break;
+    }
+    if (!connected) {
         reset();
         return LocalMcpToolResult::failure(
             QStringLiteral("GUI_NOT_RUNNING"),
@@ -275,13 +326,13 @@ LocalMcpToolResult LocalMcpClient::authenticate(int timeoutMs)
                         {QStringLiteral("instance_id"), instanceId},
                         {QStringLiteral("client"), QStringLiteral("darkeye-mcp")},
                     },
-                    &code, &message))
+                    &code, &message, cancelFlag))
     {
         reset();
         return LocalMcpToolResult::failure(code, message);
     }
     QJsonObject response;
-    if (!readFrame(&response, timeoutMs, &code, &message)) {
+    if (!readFrame(&response, timeoutMs, &code, &message, cancelFlag)) {
         reset();
         return LocalMcpToolResult::failure(code, message);
     }
@@ -318,10 +369,12 @@ LocalMcpToolResult LocalMcpClient::authenticate(int timeoutMs)
 }
 
 LocalMcpToolResult LocalMcpClient::callTool(const QString &tool, const QJsonObject &arguments,
-                                            int timeoutMs)
+                                            int timeoutMs, const std::atomic_bool *cancelFlag)
 {
+    if (cancelled(cancelFlag))
+        return LocalMcpToolResult::failure(QStringLiteral("CANCELLED"), QStringLiteral("请求已取消"));
     if (!m_authenticated) {
-        const LocalMcpToolResult auth = authenticate();
+        const LocalMcpToolResult auth = authenticate(3000, cancelFlag);
         if (!auth.ok)
             return auth;
     }
@@ -335,13 +388,13 @@ LocalMcpToolResult LocalMcpClient::callTool(const QString &tool, const QJsonObje
                         {QStringLiteral("tool"), tool},
                         {QStringLiteral("arguments"), arguments},
                     },
-                    &code, &message))
+                    &code, &message, cancelFlag))
     {
         reset();
         return LocalMcpToolResult::failure(code, message);
     }
     QJsonObject response;
-    if (!readFrame(&response, timeoutMs, &code, &message)) {
+    if (!readFrame(&response, timeoutMs, &code, &message, cancelFlag)) {
         reset();
         const QString finalCode = code == QStringLiteral("DISCONNECTED")
             ? QStringLiteral("DISCONNECTED") : code;

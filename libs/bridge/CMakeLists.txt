@@ -20,6 +20,9 @@ target_link_libraries(darkeye_mcp
     PUBLIC Qt6::Core
     PRIVATE Qt6::Network
 )
+if(WIN32)
+    target_link_libraries(darkeye_mcp PRIVATE Advapi32)
+endif()
 darkeye_apply_compiler_options(darkeye_mcp)
 
 add_library(darkeye_bridge STATIC

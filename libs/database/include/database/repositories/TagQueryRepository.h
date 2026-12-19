@@ -19,6 +19,7 @@ enum class TagQueryError
     InvalidArgument,
     UnknownTagId,
     InvalidCursor,
+    FilterMismatch,
     StaleSnapshot,
     RedirectAnomaly,
     SqlFailure,
@@ -128,6 +129,7 @@ struct TagContextQuery final
 {
     QList<qint64> tagIds;
     bool includeDetails = false;
+    // Total sample budget shared across all requested tags for this call.
     int sampleLimit = 0;
     QString snapshotScope;
 };

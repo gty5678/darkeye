@@ -278,6 +278,8 @@ struct McpSettingsModel final
     std::function<QString()> databasePath;
     std::function<QString()> lastError;
     std::function<QString()> clientConfigurationText;
+    std::function<QString()> persistenceError;
+    std::function<bool(QString *)> retryPersist;
 
     [[nodiscard]] explicit operator bool() const noexcept
     {
@@ -298,10 +300,12 @@ public:
 private:
     void lazyLoad() override;
     void refreshState();
+    void refreshPersistenceStatus();
     void toggleEnabled(bool enabled);
     void rotateToken();
     void copyClientConfiguration();
     void updatePermissions();
+    void retryPersist();
 
     ThemeService &m_themeService;
     McpSettingsModel m_model;
@@ -312,8 +316,10 @@ private:
     QLabel *m_database = nullptr;
     QLabel *m_endpoint = nullptr;
     QLabel *m_copyStatus = nullptr;
+    QLabel *m_persistStatus = nullptr;
     QPushButton *m_rotateButton = nullptr;
     QPushButton *m_copyButton = nullptr;
+    QPushButton *m_retryButton = nullptr;
 };
 
 struct DatabaseMaintenanceResult;

@@ -13,11 +13,17 @@
 #include <QJsonObject>
 #include <QJsonParseError>
 #include <QProcess>
+#include <QMutex>
+#include <QThread>
+#include <QWaitCondition>
 #include <QSqlQuery>
 #include <QTemporaryDir>
 #include <QtTest>
 
 #include <functional>
+#include <atomic>
+#include <chrono>
+#include <thread>
 
 using namespace darkeye;
 
@@ -142,6 +148,95 @@ private:
     }
 };
 
+class ThreadedHost final : public QThread
+{
+public:
+    explicit ThreadedHost(LocalMcpHostConfig hostConfig) : config(std::move(hostConfig)) {}
+
+    ~ThreadedHost() override
+    {
+        stopHost();
+    }
+
+    void run() override
+    {
+        auto *host = new LocalMcpHost();
+        QString error;
+        const bool ok = host->start(config, &error);
+        {
+            QMutexLocker locker(&mutex);
+            m_host = host;
+            m_started = true;
+            m_startOk = ok;
+            m_startError = error;
+            if (ok)
+                m_endpointFile = host->endpointFilePath();
+            condition.wakeAll();
+        }
+        if (ok)
+            exec();
+        delete host;
+    }
+
+    bool waitStarted(int timeoutMs = 3000)
+    {
+        QMutexLocker locker(&mutex);
+        while (!m_started) {
+            if (!condition.wait(&mutex, timeoutMs))
+                return false;
+        }
+        return m_startOk;
+    }
+
+    QString startError() const
+    {
+        QMutexLocker locker(const_cast<QMutex *>(&mutex));
+        return m_startError;
+    }
+
+    QString endpointFile() const
+    {
+        QMutexLocker locker(const_cast<QMutex *>(&mutex));
+        return m_endpointFile;
+    }
+
+    void stopHost()
+    {
+        if (!isRunning()) {
+            if (isFinished())
+                wait();
+            return;
+        }
+        LocalMcpHost *host = nullptr;
+        {
+            QMutexLocker locker(&mutex);
+            host = m_host;
+        }
+        if (host != nullptr) {
+            QMetaObject::invokeMethod(
+                host,
+                [host] {
+                    host->stop();
+                    QThread::currentThread()->quit();
+                },
+                Qt::QueuedConnection);
+        } else {
+            quit();
+        }
+        wait(5000);
+    }
+
+private:
+    LocalMcpHostConfig config;
+    mutable QMutex mutex;
+    QWaitCondition condition;
+    LocalMcpHost *m_host = nullptr;
+    bool m_started = false;
+    bool m_startOk = false;
+    QString m_startError;
+    QString m_endpointFile;
+};
+
 QJsonObject request(const QJsonValue &id, const QString &method, const QJsonObject &params = {})
 {
     QJsonObject object{
@@ -184,6 +279,9 @@ private slots:
     void initializesListsToolsAndCallsThroughRealHelper();
     void enforcesValidationFramingAndToolErrors();
     void helperWithoutEndpointOrGuiReportsExplicitErrors();
+    void oversizedToolResponseKeepsRequestIdAndCanRetry();
+    void cancelsSlowRequestAndHandlesGuiStop();
+    void eofDuringSlowRequestExitsPromptly();
 };
 
 void McpStdioTest::initializesListsToolsAndCallsThroughRealHelper()
@@ -427,7 +525,7 @@ void McpStdioTest::enforcesValidationFramingAndToolErrors()
     const QJsonObject firstTag = firstPage.value(QStringLiteral("tags")).toArray().at(0).toObject();
     const qint64 firstTagId = firstTag.value(QStringLiteral("id")).toString().toLongLong();
     QSqlQuery update(connection.database());
-    update.prepare(QStringLiteral("UPDATE tag SET detail='changed' WHERE tag_id=?"));
+    update.prepare(QStringLiteral("UPDATE tag SET tag_name=tag_name || '#changed' WHERE tag_id=?"));
     update.addBindValue(firstTagId);
     QVERIFY(update.exec());
     const QJsonObject staleResponse = harness.send(toolCall(
@@ -484,6 +582,194 @@ void McpStdioTest::helperWithoutEndpointOrGuiReportsExplicitErrors()
     QVERIFY(harness.waitForExit());
     QCOMPARE(harness.exitCode, 0);
     QVERIFY(harness.parseErrors.isEmpty());
+}
+
+void McpStdioTest::oversizedToolResponseKeepsRequestIdAndCanRetry()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const settings::Paths paths(QCoreApplication::applicationDirPath(), directory.path());
+    QVERIFY(QDir().mkpath(QFileInfo(paths.publicDatabase()).absolutePath()));
+    SqliteConnection connection;
+    QString error;
+    QVERIFY2(connection.open(paths.publicDatabase(), false, &error), qPrintable(error));
+    QVERIFY2(SchemaManager::initializeEmptyDatabase(connection, DatabaseKind::Public, &error),
+             qPrintable(error));
+    ReferenceRepository references(connection.database());
+    TagRecord tag;
+    tag.name = QStringLiteral("OversizedDetailTag");
+    tag.detail = QString(1024 * 1024 + 512, QLatin1Char('x'));
+    const auto tagId = references.createTag(tag, &error);
+    QVERIFY2(tagId.has_value(), qPrintable(error));
+
+    McpTagController controller(connection.database(), paths);
+    QVERIFY2(controller.setEnabled(true, &error), qPrintable(error));
+    QVERIFY2(controller.setPermissions(true, false, &error), qPrintable(error));
+
+    StdioHarness harness;
+    QVERIFY2(harness.start({QStringLiteral("--endpoint-file"), controller.endpointFilePath()}),
+             qPrintable(harness.processError));
+    QVERIFY(harness.send(request(1, QStringLiteral("initialize"),
+                                 QJsonObject{{QStringLiteral("protocolVersion"),
+                                              QStringLiteral("2025-06-18")}}))
+                .value(QStringLiteral("result")).isObject());
+
+    const QJsonObject oversized = harness.send(toolCall(
+        QStringLiteral("big-call-1"), QStringLiteral("tag_get_context"),
+        QJsonObject{{QStringLiteral("tag_ids"), QJsonArray{QString::number(*tagId)}},
+                    {QStringLiteral("include_details"), true}}), 8000);
+    QCOMPARE(oversized.value(QStringLiteral("id")).toString(), QStringLiteral("big-call-1"));
+    const QJsonObject oversizedResult = oversized.value(QStringLiteral("result")).toObject();
+    QCOMPARE(oversizedResult.value(QStringLiteral("isError")).toBool(), true);
+    QVERIFY(!oversizedResult.contains(QStringLiteral("structuredContent"))
+            || oversizedResult.value(QStringLiteral("structuredContent")).toObject()
+                       .value(QStringLiteral("error")).toObject()
+                       .value(QStringLiteral("code")).toString()
+                   == QStringLiteral("RESPONSE_TOO_LARGE"));
+    const QJsonObject oversizedError = toolPayload(oversized).value(QStringLiteral("error")).toObject();
+    QCOMPARE(oversizedError.value(QStringLiteral("code")).toString(),
+             QStringLiteral("RESPONSE_TOO_LARGE"));
+    QVERIFY(oversizedError.value(QStringLiteral("message")).toString().contains(QStringLiteral("1 MiB")));
+
+    const QJsonObject retry = harness.send(toolCall(
+        2, QStringLiteral("tag_list"), QJsonObject{{QStringLiteral("limit"), 1}}));
+    QCOMPARE(retry.value(QStringLiteral("id")).toInt(), 2);
+    QCOMPARE(retry.value(QStringLiteral("result")).toObject()
+                 .value(QStringLiteral("isError")).toBool(), false);
+    QVERIFY(toolPayload(retry).contains(QStringLiteral("tags")));
+
+    harness.closeInput();
+    QVERIFY(harness.waitForExit());
+    QCOMPARE(harness.exitCode, 0);
+    QVERIFY(harness.parseErrors.isEmpty());
+    controller.stop();
+}
+
+void McpStdioTest::cancelsSlowRequestAndHandlesGuiStop()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    auto calls = std::make_shared<std::atomic_int>(0);
+    auto slowNext = std::make_shared<std::atomic_bool>(false);
+    LocalMcpHostConfig config;
+    config.dataDirectory = directory.path();
+    config.databasePath = directory.filePath(QStringLiteral("synthetic.db"));
+    config.allowedTools = {QStringLiteral("tag_list")};
+    config.dispatcher = [calls, slowNext](const QString &tool, const QJsonObject &) {
+        calls->fetch_add(1);
+        if (slowNext->exchange(false)) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(800));
+        }
+        return LocalMcpToolResult::success(QJsonObject{{QStringLiteral("tool"), tool}});
+    };
+    ThreadedHost host(config);
+    host.start();
+    QVERIFY2(host.waitStarted(), qPrintable(host.startError()));
+
+    StdioHarness harness;
+    QVERIFY2(harness.start({QStringLiteral("--endpoint-file"), host.endpointFile()}),
+             qPrintable(harness.processError));
+    QVERIFY(harness.send(request(1, QStringLiteral("initialize"),
+                                 QJsonObject{{QStringLiteral("protocolVersion"),
+                                              QStringLiteral("2025-06-18")}}))
+                .value(QStringLiteral("result")).isObject());
+
+    slowNext->store(true);
+    harness.writeJsonLine(toolCall(QStringLiteral("slow-1"), QStringLiteral("tag_list")));
+    QVERIFY(pumpUntil([calls] { return calls->load() >= 1; }, 3000));
+    const int linesBeforeCancel = harness.lines.size();
+    harness.writeJsonLine(QJsonObject{
+        {QStringLiteral("jsonrpc"), QStringLiteral("2.0")},
+        {QStringLiteral("method"), QStringLiteral("notifications/cancelled")},
+        {QStringLiteral("params"),
+         QJsonObject{{QStringLiteral("requestId"), QStringLiteral("slow-1")},
+                     {QStringLiteral("reason"), QStringLiteral("test cancel")}}},
+    });
+    QTest::qWait(150);
+    QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+    QCOMPARE(harness.lines.size(), linesBeforeCancel);
+
+    const QJsonObject retry = harness.send(
+        toolCall(QStringLiteral("fast-1"), QStringLiteral("tag_list")), 5000);
+    QCOMPARE(retry.value(QStringLiteral("id")).toString(), QStringLiteral("fast-1"));
+    QCOMPARE(retry.value(QStringLiteral("result")).toObject()
+                 .value(QStringLiteral("isError")).toBool(), false);
+    for (const QJsonObject &message : harness.messages) {
+        QVERIFY(message.value(QStringLiteral("id")).toString() != QStringLiteral("slow-1"));
+    }
+    QCOMPARE(calls->load(), 2);
+    qInfo().noquote() << QStringLiteral(
+        "cancelled slow request produced no stale response; retry succeeded; callbackCount=2");
+
+    // Stopping the GUI host normally removes the endpoint; the next helper call
+    // fails promptly with a correlated GUI_NOT_RUNNING tool error.
+    host.stopHost();
+    const QJsonObject stopped = harness.send(
+        toolCall(QStringLiteral("after-stop"), QStringLiteral("tag_list")), 3000);
+    QCOMPARE(stopped.value(QStringLiteral("id")).toString(), QStringLiteral("after-stop"));
+    QCOMPARE(stopped.value(QStringLiteral("result")).toObject()
+                 .value(QStringLiteral("isError")).toBool(), true);
+    QCOMPARE(toolPayload(stopped).value(QStringLiteral("error")).toObject()
+                 .value(QStringLiteral("code")).toString(), QStringLiteral("GUI_NOT_RUNNING"));
+
+    harness.closeInput();
+    QVERIFY(harness.waitForExit());
+    QCOMPARE(harness.exitCode, 0);
+    QVERIFY(harness.parseErrors.isEmpty());
+}
+
+void McpStdioTest::eofDuringSlowRequestExitsPromptly()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    auto calls = std::make_shared<std::atomic_int>(0);
+    auto slowNext = std::make_shared<std::atomic_bool>(true);
+    LocalMcpHostConfig config;
+    config.dataDirectory = directory.path();
+    config.databasePath = directory.filePath(QStringLiteral("synthetic.db"));
+    config.allowedTools = {QStringLiteral("tag_list")};
+    config.dispatcher = [calls, slowNext](const QString &tool, const QJsonObject &) {
+        calls->fetch_add(1);
+        if (slowNext->exchange(false))
+            std::this_thread::sleep_for(std::chrono::milliseconds(900));
+        return LocalMcpToolResult::success(QJsonObject{{QStringLiteral("tool"), tool}});
+    };
+    ThreadedHost host(config);
+    host.start();
+    QVERIFY2(host.waitStarted(), qPrintable(host.startError()));
+
+    StdioHarness harness;
+    QVERIFY2(harness.start({QStringLiteral("--endpoint-file"), host.endpointFile()}),
+             qPrintable(harness.processError));
+    QVERIFY(harness.send(request(1, QStringLiteral("initialize"),
+                                 QJsonObject{{QStringLiteral("protocolVersion"),
+                                              QStringLiteral("2025-06-18")}}))
+                .value(QStringLiteral("result")).isObject());
+    harness.writeJsonLine(toolCall(QStringLiteral("slow-eof"), QStringLiteral("tag_list")));
+    QVERIFY(pumpUntil([calls] { return calls->load() >= 1; }, 3000));
+    // Queue additional backlog lines, then close stdin immediately. EOF must win
+    // over the pending queue and cancel the slow worker without waiting for it.
+    QByteArray backlog;
+    for (int index = 0; index < 50; ++index) {
+        backlog += QJsonDocument(request(1000 + index, QStringLiteral("ping")))
+                       .toJson(QJsonDocument::Compact)
+            + '\n';
+    }
+    harness.writeRaw(backlog);
+
+    QElapsedTimer exitTimer;
+    exitTimer.start();
+    harness.closeInput();
+    QVERIFY2(harness.waitForExit(1500), "helper did not exit promptly on EOF");
+    const qint64 elapsedMs = exitTimer.elapsed();
+    qInfo().noquote() << QStringLiteral("helper EOF exitMs=%1 with active slow request and 50 queued lines")
+        .arg(elapsedMs);
+    QVERIFY2(elapsedMs < 700, qPrintable(QStringLiteral("EOF exit took %1 ms").arg(elapsedMs)));
+    QCOMPARE(harness.exitCode, 0);
+    QVERIFY(harness.parseErrors.isEmpty());
+    for (const QJsonObject &message : harness.messages)
+        QVERIFY(message.value(QStringLiteral("id")).toString() != QStringLiteral("slow-eof"));
+    host.stopHost();
 }
 
 QTEST_GUILESS_MAIN(McpStdioTest)

@@ -49,6 +49,33 @@ QString negotiateProtocolVersion(const QString &requested)
     return supported.constFirst();
 }
 
+QEvent::Type lineEventType()
+{
+    static const QEvent::Type type = static_cast<QEvent::Type>(QEvent::registerEventType());
+    return type;
+}
+
+QEvent::Type eofEventType()
+{
+    static const QEvent::Type type = static_cast<QEvent::Type>(QEvent::registerEventType());
+    return type;
+}
+
+struct LineEvent final : public QEvent
+{
+    LineEvent(QByteArray lineValue, bool tooLargeValue)
+        : QEvent(lineEventType()), line(std::move(lineValue)), tooLarge(tooLargeValue)
+    {
+    }
+    QByteArray line;
+    bool tooLarge = false;
+};
+
+struct EofEvent final : public QEvent
+{
+    EofEvent() : QEvent(eofEventType()) {}
+};
+
 } // namespace
 
 namespace darkeye
@@ -69,8 +96,8 @@ void StdioMcpServer::start()
     if (m_started)
         return;
     m_started = true;
+    m_stopping = false;
     m_stop.store(false);
-    m_client = std::make_unique<LocalMcpClient>(m_endpointFile);
     m_reader = std::thread([this] { readerLoop(); });
 }
 
@@ -79,23 +106,73 @@ void StdioMcpServer::stop()
     m_stop.store(true);
     if (m_reader.joinable())
         m_reader.join();
-    m_client.reset();
+    m_stopping = true;
+    if (m_activeCancel)
+        m_activeCancel->store(true);
+    m_activeSequence = 0;
+    m_activeRequestId = QJsonValue(QJsonValue::Null);
+    m_activeCancel.reset();
+    joinWorker();
+}
+
+void StdioMcpServer::joinWorker()
+{
+    if (m_worker.joinable())
+        m_worker.join();
+    m_workerSequence = 0;
 }
 
 void StdioMcpServer::postLine(QByteArray line, bool tooLarge)
 {
-    QMetaObject::invokeMethod(
-        this,
-        [this, line = std::move(line), tooLarge]() mutable {
-            handleLine(line, tooLarge);
-        },
-        Qt::QueuedConnection);
+    QCoreApplication::postEvent(this, new LineEvent(std::move(line), tooLarge));
 }
 
 void StdioMcpServer::postEof()
 {
-    QMetaObject::invokeMethod(
-        this, [this] { emit finished(); }, Qt::QueuedConnection);
+    QCoreApplication::postEvent(this, new EofEvent(), Qt::HighEventPriority);
+}
+
+bool StdioMcpServer::event(QEvent *event)
+{
+    if (event->type() == lineEventType()) {
+        auto *lineEvent = static_cast<LineEvent *>(event);
+        if (!m_stopping)
+            handleLine(lineEvent->line, lineEvent->tooLarge);
+        return true;
+    }
+    if (event->type() == eofEventType()) {
+        handleEof();
+        return true;
+    }
+    return QObject::event(event);
+}
+
+void StdioMcpServer::handleEof()
+{
+    if (m_stopping)
+        return;
+    m_stopping = true;
+    if (m_activeCancel)
+        m_activeCancel->store(true);
+    m_activeSequence = 0;
+    m_activeRequestId = QJsonValue(QJsonValue::Null);
+    m_activeCancel.reset();
+    joinWorker();
+    emit finished();
+}
+
+void StdioMcpServer::handleCancelNotification(const QJsonObject &params)
+{
+    if (m_activeSequence == 0)
+        return;
+    const QJsonValue requestId = params.value(QStringLiteral("requestId"));
+    if ((!requestId.isString() && !requestId.isDouble()) || requestId != m_activeRequestId)
+        return;
+    if (m_activeCancel)
+        m_activeCancel->store(true);
+    m_activeSequence = 0;
+    m_activeRequestId = QJsonValue(QJsonValue::Null);
+    m_activeCancel.reset();
 }
 
 void StdioMcpServer::readerLoop()
@@ -274,14 +351,54 @@ void StdioMcpServer::handleToolsCall(const QJsonValue &id, const QJsonObject &pa
         sendError(id, -32602, QStringLiteral("Invalid params: %1").arg(validationError));
         return;
     }
-    if (!m_client) {
+    beginToolCall(id, tool, arguments);
+}
+
+void StdioMcpServer::beginToolCall(const QJsonValue &id, const QString &tool,
+                                   const QJsonObject &arguments)
+{
+    if (m_stopping)
+        return;
+    if (m_activeSequence != 0) {
         sendToolExecutionError(id, LocalMcpToolResult::failure(
-                                       QStringLiteral("INTERNAL_ERROR"),
-                                       QStringLiteral("MCP 本地客户端尚未初始化")));
+                                       QStringLiteral("BUSY"),
+                                       QStringLiteral("已有工具请求正在执行，请稍后重试或先取消")));
         return;
     }
+    if (m_worker.joinable()) {
+        if (m_activeCancel)
+            m_activeCancel->store(true);
+        joinWorker();
+    }
+    const quint64 sequence = ++m_nextSequence;
+    auto cancel = std::make_shared<std::atomic_bool>(false);
+    m_activeCancel = cancel;
+    m_activeRequestId = id;
+    m_activeSequence = sequence;
+    m_workerSequence = sequence;
+    m_worker = std::thread([this, sequence, id, tool, arguments, cancel,
+                            endpoint = m_endpointFile]() mutable {
+        LocalMcpClient client(endpoint);
+        const LocalMcpToolResult result = client.callTool(tool, arguments, 10000, cancel.get());
+        QMetaObject::invokeMethod(
+            this,
+            [this, sequence, id, result] { onToolCallFinished(sequence, id, result); },
+            Qt::QueuedConnection);
+    });
+}
 
-    const LocalMcpToolResult result = m_client->callTool(tool, arguments);
+void StdioMcpServer::onToolCallFinished(quint64 sequence, const QJsonValue &id,
+                                        const LocalMcpToolResult &result)
+{
+    if (m_worker.joinable() && m_workerSequence == sequence) {
+        m_worker.join();
+        m_workerSequence = 0;
+    }
+    if (m_stopping || sequence != m_activeSequence)
+        return;
+    m_activeSequence = 0;
+    m_activeRequestId = QJsonValue(QJsonValue::Null);
+    m_activeCancel.reset();
     if (!result.ok) {
         if (result.errorCode == QStringLiteral("INVALID_PARAMS")
             || result.errorCode == QStringLiteral("UNKNOWN_TOOL"))
@@ -304,6 +421,8 @@ void StdioMcpServer::handleToolsCall(const QJsonValue &id, const QJsonObject &pa
 
 void StdioMcpServer::handleLine(const QByteArray &line, bool tooLarge)
 {
+    if (m_stopping)
+        return;
     if (tooLarge) {
         sendError(nullValue(), -32700,
                   QStringLiteral("Parse error: request line exceeds 1 MiB limit"));
@@ -322,9 +441,16 @@ void StdioMcpServer::handleLine(const QByteArray &line, bool tooLarge)
         sendError(nullValue(), -32600, QStringLiteral("Invalid Request: id must be a string or number"));
         return;
     }
-    if (!hasId && object.value(QStringLiteral("method")).isString())
-        return; // JSON-RPC notification: never reply.
     if (!hasId) {
+        const QJsonValue notificationMethod = object.value(QStringLiteral("method"));
+        if (notificationMethod.isString()) {
+            if (notificationMethod.toString() == QStringLiteral("notifications/cancelled")) {
+                const QJsonValue paramsValue = object.value(QStringLiteral("params"));
+                handleCancelNotification(paramsValue.isObject() ? paramsValue.toObject()
+                                                                : QJsonObject{});
+            }
+            return; // JSON-RPC notification: never reply.
+        }
         sendError(nullValue(), -32600, QStringLiteral("Invalid Request"));
         return;
     }
@@ -375,6 +501,11 @@ void StdioMcpServer::handleLine(const QByteArray &line, bool tooLarge)
         return;
     }
     if (method == QStringLiteral("notifications/initialized")) {
+        sendResult(id, QJsonObject{});
+        return;
+    }
+    if (method == QStringLiteral("notifications/cancelled")) {
+        handleCancelNotification(params);
         sendResult(id, QJsonObject{});
         return;
     }

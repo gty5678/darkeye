@@ -57,6 +57,9 @@ void setIssueResult(darkeye::LocalMcpToolResult *result, const darkeye::TagQuery
     case darkeye::TagQueryError::InvalidCursor:
         code = QStringLiteral("INVALID_CURSOR");
         break;
+    case darkeye::TagQueryError::FilterMismatch:
+        code = QStringLiteral("FILTER_MISMATCH");
+        break;
     case darkeye::TagQueryError::StaleSnapshot:
         code = QStringLiteral("STALE_SNAPSHOT");
         break;
@@ -68,6 +71,58 @@ void setIssueResult(darkeye::LocalMcpToolResult *result, const darkeye::TagQuery
         break;
     }
     *result = darkeye::LocalMcpToolResult::failure(code, issue.message);
+}
+
+struct PersistedReadResult final
+{
+    darkeye::McpPersistedSettings settings;
+    bool ok = true;
+};
+
+PersistedReadResult readPersistedSettings(const QString &settingsFile)
+{
+    PersistedReadResult result;
+    const QFileInfo info(settingsFile);
+    if (info.exists() && (!info.isFile() || !info.isReadable())) {
+        result.ok = false;
+        return result;
+    }
+    QSettings store(settingsFile, QSettings::IniFormat);
+    result.settings.enabled = store.value(QStringLiteral("Mcp/Enabled"), false).toBool();
+    result.settings.allowDetails = store.value(QStringLiteral("Mcp/AllowDetails"), false).toBool();
+    result.settings.allowSamples = store.value(QStringLiteral("Mcp/AllowSamples"), false).toBool();
+    if (store.status() != QSettings::NoError) {
+        result = {};
+        result.ok = false;
+    }
+    return result;
+}
+
+bool writePersistedSettings(const QString &settingsFile, const darkeye::McpPersistedSettings &settings,
+                            QString *errorMessage)
+{
+    const QFileInfo info(settingsFile);
+    if (!info.absolutePath().isEmpty() && !QDir().mkpath(info.absolutePath())) {
+        if (errorMessage)
+            *errorMessage = QStringLiteral("无法创建设置目录：%1").arg(info.absolutePath());
+        return false;
+    }
+    if (info.exists() && !info.isFile()) {
+        if (errorMessage)
+            *errorMessage = QStringLiteral("设置路径不是普通文件：%1").arg(settingsFile);
+        return false;
+    }
+    QSettings store(settingsFile, QSettings::IniFormat);
+    store.setValue(QStringLiteral("Mcp/Enabled"), settings.enabled);
+    store.setValue(QStringLiteral("Mcp/AllowDetails"), settings.allowDetails);
+    store.setValue(QStringLiteral("Mcp/AllowSamples"), settings.allowSamples);
+    store.sync();
+    if (store.status() != QSettings::NoError) {
+        if (errorMessage)
+            *errorMessage = QStringLiteral("MCP 配置写入失败（错误码 %1）").arg(int(store.status()));
+        return false;
+    }
+    return true;
 }
 
 QString helperExecutablePath()
@@ -85,12 +140,20 @@ namespace darkeye
 {
 
 McpTagController::McpTagController(QSqlDatabase publicDatabase, settings::Paths paths,
-                                   QObject *parent)
-    : QObject(parent), m_database(std::move(publicDatabase)), m_paths(std::move(paths))
+                                   QObject *parent, McpSettingsWriter settingsWriter)
+    : QObject(parent), m_database(std::move(publicDatabase)), m_paths(std::move(paths)),
+      m_settingsWriter(std::move(settingsWriter))
 {
-    const QSettings store(m_paths.settingsFile(), QSettings::IniFormat);
-    m_allowDetails = store.value(QStringLiteral("Mcp/AllowDetails"), false).toBool();
-    m_allowSamples = store.value(QStringLiteral("Mcp/AllowSamples"), false).toBool();
+    const PersistedReadResult persisted = readPersistedSettings(m_paths.settingsFile());
+    if (!persisted.ok) {
+        // Unreadable or malformed settings fail closed: disabled and no detail/sample permission.
+        m_allowDetails = false;
+        m_allowSamples = false;
+        m_persistError = QStringLiteral("无法读取 MCP 配置，已采用保守默认（停用且不返回明细/样本）");
+    } else {
+        m_allowDetails = persisted.settings.allowDetails;
+        m_allowSamples = persisted.settings.allowSamples;
+    }
 }
 
 McpTagController::~McpTagController()
@@ -101,31 +164,40 @@ McpTagController::~McpTagController()
 
 bool McpTagController::configuredEnabled() const
 {
-    const QSettings store(m_paths.settingsFile(), QSettings::IniFormat);
-    return store.value(QStringLiteral("Mcp/Enabled"), false).toBool();
+    const PersistedReadResult persisted = readPersistedSettings(m_paths.settingsFile());
+    return persisted.ok && persisted.settings.enabled;
 }
 
-void McpTagController::persistEnabled(bool enabled)
+bool McpTagController::persistCurrent(QString *errorMessage)
 {
-    const QString settingsFile = m_paths.settingsFile();
-    const QFileInfo info(settingsFile);
-    if (!info.absolutePath().isEmpty())
-        QDir().mkpath(info.absolutePath());
-    QSettings store(settingsFile, QSettings::IniFormat);
-    store.setValue(QStringLiteral("Mcp/Enabled"), enabled);
-    store.sync();
+    const McpPersistedSettings settings{m_enabled, m_allowDetails, m_allowSamples};
+    QString writeError;
+    const bool ok = m_settingsWriter
+        ? m_settingsWriter(settings, &writeError)
+        : writePersistedSettings(m_paths.settingsFile(), settings, &writeError);
+    if (!ok) {
+        if (writeError.isEmpty())
+            writeError = QStringLiteral("MCP 配置写入失败");
+        m_persistError = writeError;
+        if (errorMessage)
+            *errorMessage = writeError;
+        return false;
+    }
+    m_persistError.clear();
+    return true;
 }
 
-void McpTagController::persistPermissions()
+QString McpTagController::persistenceError() const
 {
-    const QString settingsFile = m_paths.settingsFile();
-    const QFileInfo info(settingsFile);
-    if (!info.absolutePath().isEmpty())
-        QDir().mkpath(info.absolutePath());
-    QSettings store(settingsFile, QSettings::IniFormat);
-    store.setValue(QStringLiteral("Mcp/AllowDetails"), m_allowDetails);
-    store.setValue(QStringLiteral("Mcp/AllowSamples"), m_allowSamples);
-    store.sync();
+    return m_persistError;
+}
+
+bool McpTagController::retryPersist(QString *errorMessage)
+{
+    const bool ok = persistCurrent(errorMessage);
+    if (ok)
+        emit stateChanged();
+    return ok;
 }
 
 bool McpTagController::startHost(QString *errorMessage)
@@ -168,26 +240,26 @@ bool McpTagController::setEnabled(bool enabled, QString *errorMessage)
 {
     if (enabled) {
         if (m_enabled && m_host != nullptr && m_host->isListening())
-            return true;
+            return persistCurrent(errorMessage);
         if (!startHost(errorMessage)) {
             m_enabled = false;
             emit stateChanged();
             return false;
         }
         m_enabled = true;
-        persistEnabled(true);
+        const bool persisted = persistCurrent(errorMessage);
         emit stateChanged();
-        return true;
+        return persisted;
     }
     const bool wasEnabled = m_enabled;
     if (m_host != nullptr)
         m_host->stop();
     m_enabled = false;
     m_lastError.clear();
-    persistEnabled(false);
+    const bool persisted = persistCurrent(errorMessage);
     if (wasEnabled)
         emit stateChanged();
-    return true;
+    return persisted;
 }
 
 void McpTagController::stop()
@@ -210,7 +282,8 @@ bool McpTagController::rotateToken(QString *errorMessage)
     m_host->stop();
     if (!startHost(errorMessage)) {
         m_enabled = false;
-        persistEnabled(false);
+        QString persistError;
+        persistCurrent(&persistError);
         emit stateChanged();
         return false;
     }
@@ -222,12 +295,11 @@ bool McpTagController::rotateToken(QString *errorMessage)
 bool McpTagController::setPermissions(bool allowDetails, bool allowSamples,
                                       QString *errorMessage)
 {
-    Q_UNUSED(errorMessage);
     m_allowDetails = allowDetails;
     m_allowSamples = allowSamples;
-    persistPermissions();
+    const bool persisted = persistCurrent(errorMessage);
     emit stateChanged();
-    return true;
+    return persisted;
 }
 
 bool McpTagController::enabled() const noexcept

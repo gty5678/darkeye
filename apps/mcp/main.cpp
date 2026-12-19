@@ -63,7 +63,7 @@ int main(int argc, char *argv[])
 
     darkeye::StdioMcpServer server(endpointFile);
     QObject::connect(&server, &darkeye::StdioMcpServer::finished, &application,
-                     &QCoreApplication::quit, Qt::QueuedConnection);
+                     &QCoreApplication::quit);
     server.start();
     const int exitCode = application.exec();
     server.stop();

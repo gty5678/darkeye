@@ -1165,6 +1165,10 @@ void MainWindow::ensureSettingsDialog()
             mcpModel.clientConfigurationText = [controller] {
                 return controller->clientConfigurationText();
             };
+            mcpModel.persistenceError = [controller] { return controller->persistenceError(); };
+            mcpModel.retryPersist = [controller](QString *error) {
+                return controller->retryPersist(error);
+            };
         }
         auto *settings = new SettingsDialog(m_themeService, *m_shortcutActions,
                                             m_publicDatabase, m_privateDatabase, m_paths, this,

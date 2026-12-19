@@ -2343,7 +2343,7 @@ void McpSettingsPage::lazyLoad()
     connect(m_allowDetails, &ToggleSwitch::toggled, this, [this](bool) { updatePermissions(); });
 
     m_allowSamples = addSwitchRow(
-        form, new DesignLabel(QCoreApplication::translate("Darkeye", "允许工具请求作品最小样本（最多 5 条）"), this),
+        form, new DesignLabel(QCoreApplication::translate("Darkeye", "允许工具请求作品最小样本（一次调用所有标签合计最多 5 条）"), this),
         m_themeService);
     m_allowSamples->setObjectName(QStringLiteral("mcpAllowSamples"));
     m_allowSamples->setChecked(m_model.allowSamples ? m_model.allowSamples() : false);
@@ -2389,6 +2389,10 @@ void McpSettingsPage::lazyLoad()
     m_rotateButton->setObjectName(QStringLiteral("mcpRotateToken"));
     connect(m_rotateButton, &QPushButton::clicked, this, &McpSettingsPage::rotateToken);
     buttons->addWidget(m_rotateButton);
+    m_retryButton = new QPushButton(QCoreApplication::translate("Darkeye", "重试保存设置"), this);
+    m_retryButton->setObjectName(QStringLiteral("mcpRetryPersist"));
+    connect(m_retryButton, &QPushButton::clicked, this, &McpSettingsPage::retryPersist);
+    buttons->addWidget(m_retryButton);
     buttons->addStretch();
     layout->addLayout(buttons);
 
@@ -2396,7 +2400,33 @@ void McpSettingsPage::lazyLoad()
     m_copyStatus->setObjectName(QStringLiteral("mcpCopyStatus"));
     m_copyStatus->setWordWrap(true);
     layout->addWidget(m_copyStatus);
+
+    m_persistStatus = new QLabel(this);
+    m_persistStatus->setObjectName(QStringLiteral("mcpPersistStatus"));
+    m_persistStatus->setWordWrap(true);
+    layout->addWidget(m_persistStatus);
     refreshState();
+}
+
+void McpSettingsPage::refreshPersistenceStatus()
+{
+    const QString persistence = m_model.persistenceError ? m_model.persistenceError() : QString();
+    if (m_persistStatus != nullptr) {
+        if (persistence.isEmpty()) {
+            m_persistStatus->clear();
+            m_persistStatus->setVisible(false);
+        } else {
+            m_persistStatus->setText(QCoreApplication::translate(
+                "Darkeye",
+                "设置尚未保存：%1。当前会话的更改已立即生效，但重启后可能恢复旧配置，请点击“重试保存设置”。")
+                .arg(persistence));
+            m_persistStatus->setVisible(true);
+        }
+    }
+    if (m_retryButton != nullptr) {
+        m_retryButton->setVisible(!persistence.isEmpty());
+        m_retryButton->setEnabled(!persistence.isEmpty());
+    }
 }
 
 void McpSettingsPage::refreshState()
@@ -2420,6 +2450,7 @@ void McpSettingsPage::refreshState()
         m_database->setText(m_model.databasePath());
     if (m_endpoint != nullptr && m_model.endpointFilePath)
         m_endpoint->setText(m_model.endpointFilePath());
+    refreshPersistenceStatus();
 }
 
 void McpSettingsPage::toggleEnabled(bool enabled)
@@ -2427,15 +2458,19 @@ void McpSettingsPage::toggleEnabled(bool enabled)
     if (!m_model.setEnabled)
         return;
     QString error;
-    if (!m_model.setEnabled(enabled, &error)) {
-        if (m_enabled != nullptr) {
-            const QSignalBlocker blocker(m_enabled);
-            m_enabled->setChecked(!enabled);
-        }
+    const bool persisted = m_model.setEnabled(enabled, &error);
+    const bool actualEnabled = m_model.isEnabled ? m_model.isEnabled() : enabled;
+    if (m_enabled != nullptr && m_enabled->isChecked() != actualEnabled) {
+        const QSignalBlocker blocker(m_enabled);
+        m_enabled->setChecked(actualEnabled);
+    }
+    const QString persistence = m_model.persistenceError ? m_model.persistenceError() : QString();
+    if (!persisted && persistence.isEmpty()) {
         if (m_state != nullptr)
             m_state->setText(QCoreApplication::translate("Darkeye", "启动失败：%1").arg(error));
         if (m_copyStatus != nullptr)
             m_copyStatus->setText(error);
+        refreshPersistenceStatus();
         return;
     }
     if (m_copyStatus != nullptr)
@@ -2477,15 +2512,33 @@ void McpSettingsPage::updatePermissions()
     if (!m_model.setPermissions)
         return;
     QString error;
-    if (!m_model.setPermissions(m_allowDetails != nullptr && m_allowDetails->isChecked(),
-                                m_allowSamples != nullptr && m_allowSamples->isChecked(),
-                                &error))
-    {
+    const bool persisted = m_model.setPermissions(
+        m_allowDetails != nullptr && m_allowDetails->isChecked(),
+        m_allowSamples != nullptr && m_allowSamples->isChecked(), &error);
+    const QString persistence = m_model.persistenceError ? m_model.persistenceError() : QString();
+    if (!persisted && persistence.isEmpty()) {
         if (m_copyStatus != nullptr)
             m_copyStatus->setText(error);
     } else if (m_copyStatus != nullptr) {
         m_copyStatus->clear();
     }
+    refreshPersistenceStatus();
+}
+
+void McpSettingsPage::retryPersist()
+{
+    if (!m_model.retryPersist)
+        return;
+    QString error;
+    if (m_model.retryPersist(&error)) {
+        if (m_copyStatus != nullptr)
+            m_copyStatus->setText(QCoreApplication::translate("Darkeye", "MCP 设置已保存。"));
+    } else {
+        const QString persistence = m_model.persistenceError ? m_model.persistenceError() : error;
+        if (m_copyStatus != nullptr)
+            m_copyStatus->setText(persistence);
+    }
+    refreshState();
 }
 
 SettingsDialog::SettingsDialog(ThemeService &themeService, const QActionGroup &shortcutActions,

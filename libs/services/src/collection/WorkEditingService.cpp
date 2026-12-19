@@ -47,7 +47,7 @@ bool persistEdit(const WorkEditRequest &r, WorkRepository &repository, WorkEditR
         if (!id) return false;
         work.id = *id;
     } else {
-        WorkRepository::Update update{work, r.actressIds, r.actorIds, r.tagIds};
+        WorkRepository::Update update{.work = work, .actressIds = r.actressIds, .actorIds = r.actorIds, .tagIds = r.tagIds};
         update.expectedSerial = r.expectedSerial;
         update.privateDatabasePath = r.privateDatabasePath;
         if (r.sourcesEdited) update.coverSourceUrls = r.coverSources;

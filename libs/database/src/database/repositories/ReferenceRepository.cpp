@@ -651,7 +651,7 @@ bool ReferenceRepository::redirectTag(qint64 sourceId, qint64 targetId, QString 
 std::optional<qint64> ReferenceRepository::createTagType(const QString &name, int order,
                                                          QString *errorMessage)
 {
-    return createTagType(TagTypeRecord{0, name, order}, errorMessage);
+    return createTagType(TagTypeRecord{.id = 0, .name = name, .order = order}, errorMessage);
 }
 
 std::optional<qint64> ReferenceRepository::createTagType(const TagTypeRecord &record,

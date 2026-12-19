@@ -586,7 +586,7 @@ bool CrawlerPersistenceService::persistDatabase(const QString &serialNumber,
         const bool unchanged = !value.deleted && previous == value && previousActresses == actressIds
             && previousActors == actorIds && previousTags == tagIds && !coversChanged;
         if (!unchanged) {
-            WorkRepository::Update update{value, actressIds, actorIds, tagIds};
+            WorkRepository::Update update{.work = value, .actressIds = actressIds, .actorIds = actorIds, .tagIds = tagIds};
             update.originalCover = value.imageUrl;
             if (fanartChanged) {
                 update.fanart = value.fanartJson;

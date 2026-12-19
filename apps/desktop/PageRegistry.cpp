@@ -453,9 +453,9 @@ PageRegistry::ResolvedRoute PageRegistry::resolve(const QString &route) const
         || route == QStringLiteral("open_github") || route == QStringLiteral("open_changelog")
         || route.startsWith(SettingsDialog::workspaceCommandPrefix)
         || route.startsWith(savedWorkspaceRoutePrefix) || route.startsWith(deleteWorkspaceRoutePrefix))
-        return {Kind::Command, route, base};
+        return {.kind = Kind::Command, .name = route, .base = base};
     for (const auto &preset : workspacePresets)
-        if (route == preset.command) return {Kind::Command, route, base};
+        if (route == preset.command) return {.kind = Kind::Command, .name = route, .base = base};
     const auto argument = route.section(u'/', 1);
     if (argument.isEmpty()) return {};
     if (base == QStringLiteral("search") || base == QStringLiteral("director")) {

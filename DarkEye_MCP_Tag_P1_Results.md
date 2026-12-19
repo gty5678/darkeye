@@ -76,13 +76,18 @@ P1 阶段边界：只允许“预览 → GUI 真实确认 → 备份校验 → �
 - `McpTagMergeTest::failsClosedOnBackupAndJournalWriteFailures`：备份目录失败 BACKUP_FAILED 不改库；journal hook 写失败 JOURNAL_WRITE_FAILED 回滚无提交信号且备份已生成保留。
 - `McpTagMergeTest::recoversPreparedJournalAndBlocksUnknownOrCorrupt`：手工恢复前/后模板快照；重启 `prepared` 匹配 before→rolled_back、匹配 after→committed、都不匹配→unknown 并 `WRITE_BLOCKED`/状态 `requires_review`；损坏 journal→阻断且原因含“破损”。
 - `McpTagMergeTest::concurrentApplyWhileConfirmingFailsSafelyWithoutDoubleWrite`：确认期间第二个并发 apply 得可重试 `BUSY`，无第二次备份/日志/提交；重试因快照变化 `STALE_PLAN`，无双写。
+- `McpTagMergeTest::simulatesPostCommitJournalFailureAndRecovers`：通过测试注入开关让 commit 后的日志后置写失败一次，验证返回 `status=unknown` + `database_committed=true` + 写阻断、数据库已提交、磁盘仍为 `prepared`、后续 apply 被 `WRITE_BLOCKED`；重启后 prepared 与 after 快照匹配自动恢复为 `committed` 且不重放写入。
 - `MainWindowSmokeTest::mcpTagMergeRefreshesTagManagementAndPreservesDrafts`：上述真实 MCP + 业务入口 GUI 联动。
+- `MainWindowSmokeTest::mcpTagMergeDialogRequiresExplicitConfirmation`：直接实例化真实 `McpTagMergeDialog`，验证计划哈希/库路径/源目标明细展示、确认/取消按钮均非默认按钮、取消与关闭窗口不批准、点击确认才返回 Accepted。
 
 ### 故障注入证据
 - Debug `darkeye_public_repository_tests` 中 `rollsBackTagBatchOnFaultInjectionAndBusyDatabase` 亲跑通过：trigger 注入失败时错误码 `SQL_ERROR`、消息包含 `injected second source failure`、`QSignalSpy=0`、失败前后 tag/relation dump 相等；删除 trigger 后同计划成功且提交信号 1。
 - 并发锁注入：第二连接持 `BEGIN IMMEDIATE`，第一批 50ms busy_timeout 后返回 `SQL_BUSY`、全表一致、提交信号不变；`ROLLBACK` 后重试成功。
 
 ## 3. 改动清单
+
+后续收尾增量（基于用户提交 `7c2f5c2a` 后工作区）：
+- `McpTagController` 增加测试用 post-commit 日志失败注入开关；`McpTagMergeTest` 新增后置写失败/重启恢复用例；`MainWindowSmokeTest` 新增真实确认对话框交互用例；补跑 Release/UI smoke 与全组结果记录。
 
 修改：
 - `apps/desktop/CMakeLists.txt`、`apps/desktop/MainWindow.cpp`
@@ -109,7 +114,7 @@ P1 阶段边界：只允许“预览 → GUI 真实确认 → 备份校验 → �
 
 1. **Windows x64 原生**：未在 Windows/MSVC/Qt 环境构建或运行；`protectPrivatePath` 的 Windows ACL 分支为对称实现但未实机验证，Windows 命名管道 stdio/原生 UI smoke/打包未跑。
 2. **正式发布签名/公证与打包验收**：本轮未重跑 `tools/package.py`、Codex CLI 真实双 GUI 或 DMG/更新包验证；此前 P0 报告已记录 macOS ad-hoc 签名及 Windows 原生缺口。
-3. **完整 UI smoke 三组**：本轮亲跑的是 6 个相关 UI smoke 槽（含新增 MCP 联动），未跑完 ctest 自动拆分的全部 `darkeye_ui_smoke_tests_{0,1,2}` 分组；未做人工可视化对话框点击（对话框逻辑通过 controller handler 注入验证，实际 Qt 组件编译/实例化通过 UI 测试间接覆盖；对话框按钮行为由代码审查与编译验证，未做真人点击验收）。
-4. **应用提交后 journal 后置写失败注入**：实现了 `unknown + database_committed=true` + 写阻断逻辑；自动测试覆盖了备份/日志 hook 失败、prepared 重启三分支与损坏日志，但没有在 hook 成功与 post-commit 写之间注入文件系统故障的确定性用例。
-5. **并发确认**：同一 GUI 线程在确认弹窗期间重入的第二个 apply 返回可重试 `BUSY`（已测试确认期间 BUSY、无第二次写入、重试 STALE_PLAN），而非排队后自动串联执行；普通并发请求由既有单工具 FIFO 串行处理。
+3. **UI smoke 分组结果**：后续收尾亲跑 `ctest --test-dir build/macos-arm64-debug-tests -R '^darkeye_ui_smoke_tests_'`：`darkeye_ui_smoke_tests_0`（29.6s）与 `darkeye_ui_smoke_tests_2`（15.6s）通过；`darkeye_ui_smoke_tests_1` 在 `restoredTabsDeferInitialization()` 的 `qualityTable->rowCount()` 断言失败（期望 1 实际 0，DataQuality 异步刷新时序；该组未包含本轮新增槽，单独重跑未在 120s 内完成并已终止，未定位/未修复）。相关 P1 定向 UI smoke 槽与新增真实对话框按钮测试在 Cocoa 下均通过；仍无真人手动点击截图验收。
+4. **应用提交后 journal 后置写失败注入**：后续收尾新增 `setJournalPostCommitFailureForTesting(true)` 测试开关与 `simulatesPostCommitJournalFailureAndRecovers`，已确定性覆盖 commit 后日志写失败→`unknown`+`database_committed=true`+写阻断→重启按 after 快照恢复 committed；真实磁盘故障注入仍未做。
+5. **并发确认**：同一 GUI 线程在确认弹窗期间重入的第二个 apply 仍返回可重试 `BUSY`（已测试确认期间 BUSY、无第二次写入、重试 STALE_PLAN），而非排队后自动串联执行；普通并发请求由既有单工具 FIFO 串行处理。
 6. **P1 明确不包含**：L2 无人值守自动执行、精确逆向恢复、MCP 自动整库 restore；仍等待 P2 完成恢复能力后再开放。

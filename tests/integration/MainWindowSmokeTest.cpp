@@ -1,5 +1,6 @@
 #include "CaptureCoordinator.h"
 #include "McpTagController.h"
+#include "McpTagMergeDialog.h"
 #include "PageRegistry.h"
 #include "mcp/LocalMcpClient.h"
 #include "services/capture/ActressSyncService.h"
@@ -308,6 +309,7 @@ private slots:
     void workspaceChangesRefreshAllShelvesAndGraph();
     void openWorkEditorKeepsMergedAssociations();
     void mcpTagMergeRefreshesTagManagementAndPreservesDrafts();
+    void mcpTagMergeDialogRequiresExplicitConfirmation();
     void tagManagementWorkspaceRestoresDockedPanels();
     void tagManagementSwitchesBetweenEditingAndBatchColor();
     void summarySearchKeyboardNavigation_data();
@@ -1488,6 +1490,92 @@ void MainWindowSmokeTest::mcpTagMergeRefreshesTagManagementAndPreservesDrafts()
     QCOMPARE(targetAfterSave->detail, QStringLiteral("目标详情UI"));
     QCOMPARE(confirmationCount, 2);
     controller.stop();
+}
+
+void MainWindowSmokeTest::mcpTagMergeDialogRequiresExplicitConfirmation()
+{
+    using namespace darkeye;
+    QJsonObject target{
+        {QStringLiteral("id"), QStringLiteral("2")},
+        {QStringLiteral("name"), QStringLiteral("Target")},
+        {QStringLiteral("name_language"), QStringLiteral("zh_CN")},
+        {QStringLiteral("type_name"), QStringLiteral("Type")},
+        {QStringLiteral("detail"), QStringLiteral("target detail")},
+        {QStringLiteral("aliases"), QJsonArray{}},
+    };
+    QJsonObject sourceEntry{
+        {QStringLiteral("id"), QStringLiteral("1")},
+        {QStringLiteral("name"), QStringLiteral("Source")},
+        {QStringLiteral("name_language"), QStringLiteral("zh_CN")},
+        {QStringLiteral("type_name"), QStringLiteral("Type")},
+        {QStringLiteral("reason"), QStringLiteral("same")},
+        {QStringLiteral("relation"), QStringLiteral("equivalent")},
+        {QStringLiteral("detail"), QStringLiteral("source detail")},
+        {QStringLiteral("aliases"), QJsonArray{}},
+        {QStringLiteral("source_relation_rows"), 2},
+        {QStringLiteral("migrated_relation_rows"), 1},
+        {QStringLiteral("target_existing_duplicate_rows"), 1},
+        {QStringLiteral("cross_source_duplicate_rows"), 0},
+        {QStringLiteral("affected_work_id_count"), 2},
+        {QStringLiteral("warnings"), QJsonArray{}},
+    };
+    QJsonObject group{
+        {QStringLiteral("target"), target},
+        {QStringLiteral("sources"), QJsonArray{sourceEntry}},
+    };
+    QJsonObject stats{
+        {QStringLiteral("source_count"), 1},
+        {QStringLiteral("target_count"), 1},
+        {QStringLiteral("affected_work_ids"), 2},
+        {QStringLiteral("source_relation_rows"), 2},
+        {QStringLiteral("migrated_relation_rows"), 1},
+        {QStringLiteral("target_existing_duplicate_rows"), 1},
+        {QStringLiteral("cross_source_duplicate_rows"), 0},
+        {QStringLiteral("aliases_migrated"), 1},
+        {QStringLiteral("root_count_after"), 1},
+        {QStringLiteral("root_count_before"), 2},
+    };
+    const QJsonObject summary{
+        {QStringLiteral("plan_hash"), QStringLiteral("planhash-ui")},
+        {QStringLiteral("operation_id"), QStringLiteral("op-ui-dialog")},
+        {QStringLiteral("database_path"), QStringLiteral("/tmp/public.db")},
+        {QStringLiteral("summary"), stats},
+        {QStringLiteral("groups"), QJsonArray{group}},
+        {QStringLiteral("warnings"), QJsonArray{}},
+    };
+    {
+        McpTagMergeDialog dialog(summary);
+        auto *confirm = dialog.findChild<QPushButton *>(QStringLiteral("McpTagMergeConfirm"));
+        auto *cancel = dialog.findChild<QPushButton *>(QStringLiteral("McpTagMergeCancel"));
+        auto *openTags = dialog.findChild<QPushButton *>(QStringLiteral("McpTagMergeOpenTags"));
+        auto *text = dialog.findChild<QTextEdit *>(QStringLiteral("McpTagMergeSummary"));
+        auto *binding = dialog.findChild<QLabel *>(QStringLiteral("McpTagMergeBinding"));
+        QVERIFY(confirm && cancel && openTags && text && binding);
+        QVERIFY(!confirm->isDefault());
+        QVERIFY(!cancel->isDefault());
+        QVERIFY(binding->text().contains(QStringLiteral("planhash-ui")));
+        QVERIFY(binding->text().contains(QStringLiteral("/tmp/public.db")));
+        QVERIFY(text->toPlainText().contains(QStringLiteral("Source")));
+        QVERIFY(text->toPlainText().contains(QStringLiteral("Target")));
+        QVERIFY(text->toPlainText().contains(QStringLiteral("source detail")));
+        cancel->click();
+        QCOMPARE(dialog.result(), int(QDialog::Rejected));
+        QVERIFY(!dialog.userConfirmed());
+    }
+    {
+        McpTagMergeDialog dialog(summary);
+        dialog.close();
+        QCOMPARE(dialog.result(), int(QDialog::Rejected));
+        QVERIFY(!dialog.userConfirmed());
+    }
+    {
+        McpTagMergeDialog dialog(summary);
+        auto *confirm = dialog.findChild<QPushButton *>(QStringLiteral("McpTagMergeConfirm"));
+        QVERIFY(confirm);
+        confirm->click();
+        QCOMPARE(dialog.result(), int(QDialog::Accepted));
+        QVERIFY(dialog.userConfirmed());
+    }
 }
 
 void MainWindowSmokeTest::registryChecksRoutesBeforeCreatingEditors()

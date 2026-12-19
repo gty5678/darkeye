@@ -1153,6 +1153,7 @@ public:
     bool writeBlocked = false;
     QString blockReason;
     bool applyInProgress = false;
+    bool failPostCommitJournalOnce = false;
     QHash<QString, CachedPlan> plans;
     QHash<QString, OperationRecord> operations;
 };
@@ -1424,6 +1425,12 @@ void McpTagController::setJournalDirectoryOverride(const QString &directory)
         m_merge->clearBlocked();
         m_merge->loadJournal();
     }
+}
+
+void McpTagController::setJournalPostCommitFailureForTesting(bool enabled)
+{
+    if (m_merge)
+        m_merge->failPostCommitJournalOnce = enabled;
 }
 
 bool McpTagController::tagMergeWriteBlocked() const
@@ -1995,7 +2002,14 @@ LocalMcpToolResult McpTagController::handleTagMergeApply(const QJsonObject &argu
     committed.updatedAt = QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
 
     QString postCommitJournalError;
-    if (!m_merge->persistRecord(&committed, &postCommitJournalError)) {
+    bool postCommitJournalOk = false;
+    if (m_merge->failPostCommitJournalOnce) {
+        m_merge->failPostCommitJournalOnce = false;
+        postCommitJournalError = QStringLiteral("simulated post-commit journal write failure");
+    } else {
+        postCommitJournalOk = m_merge->persistRecord(&committed, &postCommitJournalError);
+    }
+    if (!postCommitJournalOk) {
         committed.status = QStringLiteral("unknown");
         committed.failureCode = QStringLiteral("POST_COMMIT_JOURNAL_FAILED");
         committed.failureMessage = postCommitJournalError;

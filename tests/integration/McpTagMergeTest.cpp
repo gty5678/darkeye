@@ -296,6 +296,7 @@ private slots:
     void failsClosedOnBackupAndJournalWriteFailures();
     void recoversPreparedJournalAndBlocksUnknownOrCorrupt();
     void concurrentApplyWhileConfirmingFailsSafelyWithoutDoubleWrite();
+    void simulatesPostCommitJournalFailureAndRecovers();
 };
 
 void McpTagMergeTest::previewsAppliesReplaysAndPersistsJournalAndBackup()
@@ -970,6 +971,76 @@ void McpTagMergeTest::concurrentApplyWhileConfirmingFailsSafelyWithoutDoubleWrit
     QCOMPARE(commits.size(), 1);
     QCOMPARE(fixture.redirectedTarget(*extraSource), 0);
     controller.stop();
+}
+
+void McpTagMergeTest::simulatesPostCommitJournalFailureAndRecovers()
+{
+    Fixture fixture;
+    QVERIFY2(fixture.init(), qPrintable(fixture.error));
+    QSignalSpy commits(&DatabaseChanges::instance(), &DatabaseChanges::committed);
+    McpTagController controller(fixture.connection.database(), *fixture.paths);
+    controller.setMergeConfirmationHandler(
+        [](const QJsonObject &) { return McpMergeDecision::Approved; });
+    controller.setJournalPostCommitFailureForTesting(true);
+    QVERIFY2(controller.setEnabled(true, &fixture.error), qPrintable(fixture.error));
+    const QString endpoint = controller.endpointFilePath();
+    const auto preview = callTool(
+        endpoint, QStringLiteral("tag_merge_preview"),
+        previewArguments(mergeEntry(fixture.sourceId, fixture.targetId, QStringLiteral("后置失败"))));
+    QVERIFY2(preview->ok, qPrintable(preview->errorMessage));
+    const QString planId = preview->result.value(QStringLiteral("plan_id")).toString();
+    const auto applied = callTool(
+        endpoint, QStringLiteral("tag_merge_apply"),
+        QJsonObject{{QStringLiteral("plan_id"), planId},
+                    {QStringLiteral("request_id"), QStringLiteral("req-post-commit-fail")}});
+    QVERIFY2(applied->ok, qPrintable(applied->errorMessage));
+    QCOMPARE(applied->result.value(QStringLiteral("status")).toString(), QStringLiteral("unknown"));
+    QCOMPARE(applied->result.value(QStringLiteral("database_committed")).toBool(), true);
+    QCOMPARE(applied->result.value(QStringLiteral("requires_review")).toBool(), true);
+    QCOMPARE(commits.size(), 1);
+    QCOMPARE(fixture.redirectedTarget(fixture.sourceId), fixture.targetId);
+    QCOMPARE(fixture.redirectedTarget(fixture.aliasTagId), fixture.targetId);
+    QVERIFY(controller.tagMergeWriteBlocked());
+    const QStringList journalFiles =
+        QDir(journalDirectory(*fixture.paths)).entryList({QStringLiteral("*.json")}, QDir::Files);
+    QCOMPARE(journalFiles.size(), 1);
+    const QString journalPath = QDir(journalDirectory(*fixture.paths)).filePath(journalFiles.first());
+    QCOMPARE(readJsonObject(journalPath).value(QStringLiteral("status")).toString(),
+             QStringLiteral("prepared"));
+    const auto statusUnknown = callTool(
+        endpoint, QStringLiteral("tag_merge_status"),
+        QJsonObject{{QStringLiteral("request_id"), QStringLiteral("req-post-commit-fail")}});
+    QVERIFY2(statusUnknown->ok, qPrintable(statusUnknown->errorMessage));
+    QCOMPARE(statusUnknown->result.value(QStringLiteral("status")).toString(),
+             QStringLiteral("unknown"));
+    QCOMPARE(statusUnknown->result.value(QStringLiteral("requires_review")).toBool(), true);
+    const auto blockedApply = callTool(
+        endpoint, QStringLiteral("tag_merge_apply"),
+        QJsonObject{{QStringLiteral("plan_id"), planId},
+                    {QStringLiteral("request_id"), QStringLiteral("req-after-post-fail")}});
+    QVERIFY(!blockedApply->ok);
+    QCOMPARE(blockedApply->errorCode, QStringLiteral("WRITE_BLOCKED"));
+    controller.stop();
+
+    // Restart reconciles the still-prepared journal against the committed data
+    // snapshot and reports committed without replaying any write.
+    McpTagController restarted(fixture.connection.database(), *fixture.paths);
+    QVERIFY(!restarted.tagMergeWriteBlocked());
+    const QJsonArray history = restarted.localTagMergeHistory();
+    const QJsonObject record = findHistoryRecord(history,
+                                                 applied->result.value(QStringLiteral("operation_id")).toString());
+    QCOMPARE(record.value(QStringLiteral("status")).toString(), QStringLiteral("committed"));
+    QCOMPARE(readJsonObject(journalPath).value(QStringLiteral("status")).toString(),
+             QStringLiteral("committed"));
+    QVERIFY2(restarted.setEnabled(true, &fixture.error), qPrintable(fixture.error));
+    const auto statusCommitted = callTool(
+        restarted.endpointFilePath(), QStringLiteral("tag_merge_status"),
+        QJsonObject{{QStringLiteral("request_id"), QStringLiteral("req-post-commit-fail")}});
+    QVERIFY2(statusCommitted->ok, qPrintable(statusCommitted->errorMessage));
+    QCOMPARE(statusCommitted->result.value(QStringLiteral("status")).toString(),
+             QStringLiteral("committed"));
+    QCOMPARE(commits.size(), 1);
+    restarted.stop();
 }
 
 QTEST_GUILESS_MAIN(McpTagMergeTest)

@@ -83,6 +83,7 @@ public:
     void setTagMergePlanTtlMs(qint64 ttlMs);
     void setBackupDirectoryOverride(const QString &directory);
     void setJournalDirectoryOverride(const QString &directory);
+    void setJournalPostCommitFailureForTesting(bool enabled);
     [[nodiscard]] bool tagMergeWriteBlocked() const;
     [[nodiscard]] QString tagMergeBlockReason() const;
     [[nodiscard]] QJsonArray localTagMergeHistory() const;

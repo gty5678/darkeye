@@ -2318,7 +2318,7 @@ void McpSettingsPage::lazyLoad()
     auto *intro = new DesignLabel(
         QCoreApplication::translate(
             "Darkeye",
-            "MCP 本地服务只承载只读标签查询，供外部 AI 客户端通过本地桥访问当前数据库。"
+            "MCP 允许外部 AI 查询当前库。L1 归并和撤销均需逐批确认，L2 自动执行尚未开放。"
             "外部 AI 客户端可能把工具返回内容发送给远端模型；所有标签名称、说明和作品样本"
             "都只会被当作数据，不会成为 DarkEye 的指令。"),
         this);
@@ -2329,12 +2329,23 @@ void McpSettingsPage::lazyLoad()
     auto *form = new QFormLayout(formWidget);
     form->setHorizontalSpacing(Spacing::ColumnGap);
     m_enabled = addSwitchRow(
-        form, new DesignLabel(QCoreApplication::translate("Darkeye", "启用 MCP 本地服务（只读）"), this),
+        form, new DesignLabel(QCoreApplication::translate("Darkeye", "启用 MCP 本地服务"), this),
         m_themeService);
     m_enabled->setObjectName(QStringLiteral("mcpEnabled"));
     m_enabled->setChecked(m_model.isEnabled ? m_model.isEnabled() : false);
     connect(m_enabled, &ToggleSwitch::toggled, this, &McpSettingsPage::toggleEnabled);
 
+    if (m_model.readOnly && m_model.setReadOnly) {
+        auto *readOnly = addSwitchRow(form, new DesignLabel(tr("L0 只读（关闭后为 L1）"), this), m_themeService);
+        readOnly->setChecked(m_model.readOnly());
+        connect(readOnly, &ToggleSwitch::toggled, this, [this, readOnly](bool value) {
+            if (!m_model.setReadOnly(value)) {
+                const QSignalBlocker blocker(readOnly);
+                readOnly->setChecked(m_model.readOnly());
+                refreshPersistenceStatus();
+            }
+        });
+    }
     m_allowDetails = addSwitchRow(
         form, new DesignLabel(QCoreApplication::translate("Darkeye", "允许工具请求标签详细说明（detail）"), this),
         m_themeService);
@@ -2382,6 +2393,16 @@ void McpSettingsPage::lazyLoad()
     layout->addWidget(permissions);
 
     auto *buttons = new QHBoxLayout;
+    if (m_model.showMergePermissions) {
+        auto *permissionsButton = new QPushButton(tr("锁定标签与授权"), this);
+        connect(permissionsButton, &QPushButton::clicked, this, m_model.showMergePermissions);
+        buttons->addWidget(permissionsButton);
+    }
+    if (m_model.showHistory) {
+        auto *history = new QPushButton(tr("归并记录与撤销"), this);
+        connect(history, &QPushButton::clicked, this, m_model.showHistory);
+        buttons->addWidget(history);
+    }
     m_copyButton = new QPushButton(QCoreApplication::translate("Darkeye", "复制客户端配置"), this);
     m_copyButton->setObjectName(QStringLiteral("mcpCopyConfig"));
     connect(m_copyButton, &QPushButton::clicked, this, &McpSettingsPage::copyClientConfiguration);

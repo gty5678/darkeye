@@ -1,4 +1,8 @@
 #include "McpTagController.h"
+#include "McpMergeGrant.h"
+#include <QFormLayout>
+#include <QLineEdit>
+#include <QSpinBox>
 #include "McpTagMergeDialog.h"
 
 #include "database/DatabaseMaintenanceService.h"
@@ -17,6 +21,12 @@
 #include <QJsonDocument>
 #include <QJsonValue>
 #include <QPointer>
+#include <QMessageBox>
+#include <QStorageInfo>
+#include <QListWidget>
+#include <QPlainTextEdit>
+#include <QPushButton>
+#include <QVBoxLayout>
 #include <QRandomGenerator>
 #include <QSaveFile>
 #include <QScopeGuard>
@@ -116,6 +126,7 @@ PersistedReadResult readPersistedSettings(const QString &settingsFile)
         return result;
     }
     QSettings store(settingsFile, QSettings::IniFormat);
+    result.settings.readOnly = store.value("Mcp/ReadOnly", false).toBool();
     result.settings.enabled = store.value(QStringLiteral("Mcp/Enabled"), false).toBool();
     result.settings.allowDetails = store.value(QStringLiteral("Mcp/AllowDetails"), false).toBool();
     result.settings.allowSamples = store.value(QStringLiteral("Mcp/AllowSamples"), false).toBool();
@@ -141,6 +152,7 @@ bool writePersistedSettings(const QString &settingsFile, const darkeye::McpPersi
         return false;
     }
     QSettings store(settingsFile, QSettings::IniFormat);
+    store.setValue("Mcp/ReadOnly", settings.readOnly);
     store.setValue(QStringLiteral("Mcp/Enabled"), settings.enabled);
     store.setValue(QStringLiteral("Mcp/AllowDetails"), settings.allowDetails);
     store.setValue(QStringLiteral("Mcp/AllowSamples"), settings.allowSamples);
@@ -515,10 +527,14 @@ public:
         TagMergePlan plan;
         QJsonObject summary;
         QString consumedByOperationId;
+        QString undoOf;
     };
 
     struct OperationRecord final
     {
+        QString undoOf;
+        qint64 sequence = 0;
+        QString fileStamp;
         QString operationId;
         QString requestId;
         QString planId;
@@ -549,7 +565,55 @@ public:
             planTtlMs = qBound<qint64>(qint64(0), qint64(environmentTtl), qint64(3600000));
         else
             planTtlMs = defaultPlanTtlMs;
+        QSettings settings(this->paths.settingsFile(), QSettings::IniFormat);
+        for (const auto &id : settings.value("Mcp/LockedTagIds").toStringList()) {
+            if (id.toLongLong() <= 0)
+                setBlocked(tr("锁定标签配置异常"));
+            locked.insert(id.toLongLong());
+        }
+        if (settings.status() != QSettings::NoError)
+            setBlocked(tr("无法读取锁定标签"));
+        initialStamp = stamp();
         loadJournal();
+    }
+
+    McpMergeGrant grant;
+    QSet<qint64> locked;
+    bool touchesLocked(const QList<qint64> &ids) const
+    {
+        return std::any_of(ids.begin(), ids.end(), [this](qint64 id) { return locked.contains(id); });
+    }
+
+    QString initialStamp;
+    qint64 lastSequence = 0;
+
+    QString stamp() const
+    {
+        const QFileInfo file(database.databaseName());
+        return file.canonicalFilePath() + "|" + file.birthTime().toUTC().toString(Qt::ISODateWithMs);
+    }
+
+    bool undone(const QString &id) const
+    {
+        for (const auto &other : operations)
+            if (other.undoOf == id && other.status == "committed")
+                return true;
+        return false;
+    }
+
+    bool canUndo(const OperationRecord &record) const
+    {
+        if (!record.sequence || record.fileStamp != stamp() || undone(record.operationId))
+            return false;
+        for (const auto &other : operations) {
+            if (other.sequence <= record.sequence || other.status != "committed"
+                || !other.undoOf.isEmpty() || undone(other.operationId))
+                continue;
+            for (const auto &id : other.scopeTagIds)
+                if (record.scopeTagIds.contains(id))
+                    return false;
+        }
+        return true;
     }
 
     QString databasePath() const
@@ -577,6 +641,7 @@ public:
 
     void setBlocked(const QString &reason)
     {
+        grant = {};
         writeBlocked = true;
         blockReason = reason;
     }
@@ -603,7 +668,7 @@ public:
             {QStringLiteral("committed"), record.status == QStringLiteral("committed")},
             {QStringLiteral("requires_review"), record.status == QStringLiteral("unknown")},
             {QStringLiteral("failure_code"), nullableStringValue(record.failureCode)},
-            {QStringLiteral("failure_message"), nullableStringValue(record.failureMessage)},
+            {"undo_of", record.undoOf}, {"undone", undone(record.operationId)},
             {QStringLiteral("backup_id"), nullableStringValue(record.backupId)},
             {QStringLiteral("created_at"), record.createdAt},
             {QStringLiteral("updated_at"), record.updatedAt},
@@ -653,8 +718,9 @@ public:
 
     QJsonDocument operationDocument(const OperationRecord &record) const
     {
-        return QJsonDocument(QJsonObject{
-            {QStringLiteral("version"), 1},
+        QJsonObject object{
+            {"version", 2}, {"undo_of", record.undoOf}, {"sequence", record.sequence},
+            {"file_stamp", record.fileStamp},
             {QStringLiteral("operation_id"), record.operationId},
             {QStringLiteral("request_id"), record.requestId},
             {QStringLiteral("plan_id"), record.planId},
@@ -674,7 +740,15 @@ public:
             {QStringLiteral("scope_tag_ids"), record.scopeTagIds},
             {QStringLiteral("before_snapshot"), record.beforeSnapshot},
             {QStringLiteral("after_snapshot"), record.afterSnapshot},
-        });
+        };
+        object.insert("sha256", checksum(object));
+        return QJsonDocument(object);
+    }
+
+    static QString checksum(const QJsonObject &object)
+    {
+        return QString::fromLatin1(QCryptographicHash::hash(
+            QJsonDocument(object).toJson(QJsonDocument::Compact), QCryptographicHash::Sha256).toHex());
     }
 
     bool ensureJournalDirectory(QString *errorMessage) const
@@ -707,9 +781,11 @@ public:
         if (!ensureJournalDirectory(errorMessage))
             return false;
         const QByteArray bytes = operationDocument(record).toJson(QJsonDocument::Compact);
-        if (bytes.isEmpty() || bytes.size() > maxJournalRecordBytes) {
+        const QStorageInfo disk(journalDirectory());
+        if (!disk.isReady() || disk.bytesAvailable() < bytes.size() + maxJournalRecordBytes
+            || bytes.isEmpty() || bytes.size() > maxJournalRecordBytes) {
             if (errorMessage)
-                *errorMessage = QStringLiteral("操作日志记录超过大小上限或为空");
+                *errorMessage = QStringLiteral("操作日志空间不足、记录超过大小上限或为空");
             return false;
         }
         const QString path = QDir(journalDirectory()).filePath(record.operationId + QStringLiteral(".json"));
@@ -770,11 +846,10 @@ public:
             const QString path = info.absoluteFilePath();
             const QString operationId = info.completeBaseName();
             auto it = operations.constFind(operationId);
-            const bool active = it != operations.cend()
-                && (it->status == QStringLiteral("prepared") || it->status == QStringLiteral("unknown"));
+            const bool active = it == operations.cend() || (it->status != "rejected" && it->status != "rolled_back");
             bool remove = false;
             if (!active) {
-                if (kept.size() >= maxJournalFiles || info.lastModified().toUTC() < cutoff)
+                if (kept.size() >= maxJournalFiles && info.lastModified().toUTC() < cutoff)
                     remove = true;
             }
             if (remove) {
@@ -790,7 +865,15 @@ public:
 
     static bool parseOperationObject(const QJsonObject &object, OperationRecord *record)
     {
-        if (object.value(QStringLiteral("version")).toInt() != 1)
+        if (object.value("version").toInt() == 2) {
+            auto payload = object;
+            const auto digest = payload.take("sha256").toString();
+            if (checksum(payload) != digest)
+                return false;
+            record->undoOf = object.value("undo_of").toString();
+            record->sequence = object.value("sequence").toInteger();
+            record->fileStamp = object.value("file_stamp").toString();
+        } else if (object.value("version").toInt() != 1)
             return false;
         const auto requiredString = [&object](const QString &key) {
             const QJsonValue value = object.value(key);
@@ -885,7 +968,7 @@ public:
             record.failureCode = QStringLiteral("RECOVERED_ROLLBACK");
             record.failureMessage =
                 QStringLiteral("重启核对确认未提交事务已回滚，数据库保持操作前状态");
-        } else if (matchesAfter) {
+        } else if (matchesAfter && !matchesBefore) {
             record.status = QStringLiteral("committed");
             record.failureCode.clear();
             record.failureMessage = QStringLiteral("重启核对确认数据库已完成该批次提交");
@@ -922,7 +1005,8 @@ public:
             QDir(dir).entryInfoList({QStringLiteral("*.json")}, QDir::Files, QDir::Name);
         for (const QFileInfo &info : files) {
             const QString path = info.absoluteFilePath();
-            if (info.isSymLink() || info.size() <= 0 || info.size() > maxJournalRecordBytes) {
+            if (info.isSymLink() || info.size() <= 0 || info.size() > maxJournalRecordBytes
+                || !protectPrivatePath(path, false, &protectionError)) {
                 setBlocked(QStringLiteral("MCP 标签归并操作日志文件异常：%1").arg(info.fileName()));
                 continue;
             }
@@ -942,7 +1026,11 @@ public:
                 setBlocked(QStringLiteral("MCP 标签归并操作日志记录破损：%1").arg(info.fileName()));
                 continue;
             }
-            if (operations.contains(record.operationId)) {
+            lastSequence = qMax(lastSequence, record.sequence);
+            if ((!record.fileStamp.isEmpty() && record.fileStamp != initialStamp)
+                || !QStringList{"prepared","committed","rejected","rolled_back","unknown"}.contains(record.status)
+                || info.completeBaseName() != record.operationId || findByRequestId(record.requestId)
+                || operations.contains(record.operationId)) {
                 setBlocked(QStringLiteral("MCP 标签归并操作日志存在重复 ID：%1")
                                .arg(record.operationId));
                 continue;
@@ -965,6 +1053,7 @@ public:
             it.value() = record;
             QString writeError;
             if (!writeOperationFile(record, &writeError)) {
+                setBlocked(writeError);
                 qWarning().noquote() << QStringLiteral("MCP tag merge journal reconciliation write failed:")
                                             << writeError;
             }
@@ -975,6 +1064,22 @@ public:
     {
         if (confirmationHandler)
             return confirmationHandler(displaySummary);
+        if (confirmationParent && displaySummary.contains("undo_of")) {
+            QMessageBox box(QMessageBox::Warning, tr("撤销整批标签归并"),
+                tr("将按原主键恢复以下归并前的标签、别名和作品关联。确认撤销？"),
+                QMessageBox::Yes | QMessageBox::Cancel, confirmationParent);
+            box.setOption(QMessageBox::Option::DontUseNativeDialog);
+            box.setDefaultButton(QMessageBox::Cancel);
+            const auto summary = displaySummary.value("summary").toObject();
+            box.setInformativeText(tr("当前库 %1\n原批次 %2\n恢复 %3 个根标签、%4 个别名及 %5 条源关联。请展开详情核对。")
+                .arg(databasePath(), displaySummary.value("undo_of").toString())
+                .arg(summary.value("source_count").toInteger())
+                .arg(summary.value("aliases_migrated").toInteger())
+                .arg(summary.value("source_relation_rows").toInteger()));
+            box.setDetailedText(QString::fromUtf8(QJsonDocument(displaySummary).toJson()));
+            box.setTextFormat(Qt::PlainText);
+            return box.exec() == QMessageBox::Yes ? McpMergeDecision::Approved : McpMergeDecision::Cancelled;
+        }
         if (confirmationParent) {
             McpTagMergeDialog dialog(displaySummary, confirmationParent);
             const int result = dialog.exec();
@@ -1170,6 +1275,7 @@ McpTagController::McpTagController(QSqlDatabase publicDatabase, settings::Paths 
         m_allowSamples = false;
         m_persistError = QStringLiteral("无法读取 MCP 配置，已采用保守默认（停用且不返回明细/样本）");
     } else {
+        m_readOnly = persisted.settings.readOnly;
         m_allowDetails = persisted.settings.allowDetails;
         m_allowSamples = persisted.settings.allowSamples;
     }
@@ -1190,7 +1296,7 @@ bool McpTagController::configuredEnabled() const
 
 bool McpTagController::persistCurrent(QString *errorMessage)
 {
-    const McpPersistedSettings settings{m_enabled, m_allowDetails, m_allowSamples};
+    const McpPersistedSettings settings{m_enabled, m_allowDetails, m_allowSamples, m_readOnly};
     QString writeError;
     const bool ok = m_settingsWriter
         ? m_settingsWriter(settings, &writeError)
@@ -1271,6 +1377,7 @@ bool McpTagController::setEnabled(bool enabled, QString *errorMessage)
         emit stateChanged();
         return persisted;
     }
+    m_merge->grant = {};
     const bool wasEnabled = m_enabled;
     if (m_host != nullptr)
         m_host->stop();
@@ -1286,6 +1393,7 @@ void McpTagController::stop()
 {
     if (m_host != nullptr)
         m_host->stop();
+    m_merge->grant = {};
     const bool wasEnabled = m_enabled;
     m_enabled = false;
     if (wasEnabled)
@@ -1299,6 +1407,7 @@ bool McpTagController::rotateToken(QString *errorMessage)
         if (errorMessage) *errorMessage = m_lastError;
         return false;
     }
+    m_merge->grant = {};
     m_host->stop();
     if (!startHost(errorMessage)) {
         m_enabled = false;
@@ -1393,6 +1502,139 @@ QString McpTagController::clientConfigurationText() const
         QJsonDocument(clientConfiguration()).toJson(QJsonDocument::Indented));
 }
 
+bool McpTagController::setReadOnly(bool value)
+{
+    m_merge->grant = {};
+    m_readOnly = value;
+    m_merge->plans.clear();
+    if (!persistCurrent(nullptr)) {
+        m_readOnly = true;
+        return false;
+    }
+    return true;
+}
+
+void McpTagController::showMergePermissions()
+{
+    QDialog dialog(m_merge->confirmationParent);
+    dialog.setWindowTitle(tr("当前库归并权限"));
+    auto *layout = new QVBoxLayout(&dialog);
+    auto *form = new QFormLayout;
+    layout->addLayout(form);
+    auto *ids = new QLineEdit(&dialog);
+    QStringList existing;
+    for (auto id : m_merge->locked)
+        existing.append(QString::number(id));
+    existing.sort();
+    ids->setText(existing.join(","));
+    form->addRow(tr("锁定标签 ID（逗号分隔，含别名）"), ids);
+    auto *save = new QPushButton(tr("保存锁定并撤销会话授权"), &dialog);
+    layout->addWidget(save);
+    connect(save, &QPushButton::clicked, &dialog, [&] {
+        QSet<qint64> locked;
+        QStringList values;
+        for (const auto &part : ids->text().split(',', Qt::SkipEmptyParts)) {
+            const auto id = part.trimmed().toLongLong();
+            if (id <= 0) {
+                QMessageBox::warning(&dialog, tr("无效 ID"), tr("请填写正整数标签 ID"));
+                return;
+            }
+            locked.insert(id);
+            values.append(QString::number(id));
+        }
+        m_merge->grant = {};
+        m_merge->plans.clear();
+        QSettings settings(m_paths.settingsFile(), QSettings::IniFormat);
+        settings.setValue("Mcp/LockedTagIds", values);
+        settings.sync();
+        if (settings.status() != QSettings::NoError) {
+            m_merge->setBlocked(tr("无法保存锁定设置"));
+            QMessageBox::warning(&dialog, tr("保存失败"), m_merge->blockReason);
+            return;
+        }
+        m_merge->locked = locked;
+        dialog.accept();
+    });
+
+    // Do not enable unattended writes until the cross-platform recovery and packaging
+    // gates have passed. This gate cannot be overridden by settings or IPC.
+    constexpr bool releaseApproved = false;
+    auto *category = new QSpinBox(&dialog);
+    category->setRange(1, 999999999);
+    form->addRow(tr("L2 限定分类 ID"), category);
+    auto *authorize = new QPushButton(tr("授权本次会话自动归并（尚未开放）"), &dialog);
+    layout->addWidget(authorize);
+    authorize->setEnabled(releaseApproved && isListening() && !m_readOnly && !m_merge->writeBlocked);
+    category->setEnabled(authorize->isEnabled());
+    connect(authorize, &QPushButton::clicked, &dialog, [&] {
+        if (!releaseApproved || !isListening() || m_readOnly || m_merge->writeBlocked)
+            return;
+        QMessageBox prompt(QMessageBox::Warning, tr("允许 AI 自动归并？"),
+            tr("当前库 %1，分类 %2，30 分钟内每批最多 30 个源、2000 条关联，共 100 个源、10000 条关联。"
+               "程序无法保证语义等价，可能误合并。撤销仍需确认。")
+                .arg(databasePath()).arg(category->value()),
+            QMessageBox::Yes | QMessageBox::Cancel, &dialog);
+        prompt.setTextFormat(Qt::PlainText);
+        prompt.setDefaultButton(QMessageBox::Cancel);
+        const auto session = m_host->sessionId();
+        if (prompt.exec() == QMessageBox::Yes && isListening() && session == m_host->sessionId()
+            && !m_readOnly && !m_merge->writeBlocked && m_merge->stamp() == m_merge->initialStamp) {
+            m_merge->plans.clear();
+            m_merge->grant = {session, m_merge->initialStamp, category->value(), QDeadlineTimer(1800000)};
+            dialog.accept();
+        }
+    });
+    dialog.exec();
+}
+
+void McpTagController::showMergeHistory()
+{
+    QDialog dialog(m_merge->confirmationParent);
+    dialog.setWindowTitle(tr("标签归并记录 · 本地审计"));
+    dialog.resize(800, 600);
+    auto *layout = new QVBoxLayout(&dialog);
+    auto *list = new QListWidget(&dialog);
+    auto *detail = new QPlainTextEdit(&dialog);
+    detail->setReadOnly(true);
+    auto *undo = new QPushButton(tr("预览并撤销选中批次"), &dialog);
+    undo->setEnabled(false);
+    layout->addWidget(list);
+    layout->addWidget(detail, 2);
+    layout->addWidget(undo);
+    for (const auto &value : localTagMergeHistory()) {
+        const auto row = value.toObject();
+        auto *item = new QListWidgetItem(
+            QStringLiteral("%1  %2  %3  %4").arg(row["created_at"].toString(),
+                row["undo_of"].toString().isEmpty() ? tr("归并") : tr("撤销"),
+                row["undone"].toBool() ? tr("已撤销") : row["status"].toString(),
+                row["operation_id"].toString()), list);
+        item->setData(Qt::UserRole, row["operation_id"].toString());
+    }
+    connect(list, &QListWidget::currentTextChanged, &dialog, [&] {
+        if (!list->currentItem())
+            return;
+        const auto record = m_merge->operations.value(list->currentItem()->data(Qt::UserRole).toString());
+        detail->setPlainText(QString::fromUtf8(m_merge->operationDocument(record).toJson()));
+        undo->setEnabled(isListening() && !m_readOnly && !m_merge->writeBlocked
+                         && record.status == "committed" && record.undoOf.isEmpty()
+                         && m_merge->canUndo(record));
+    });
+    connect(undo, &QPushButton::clicked, &dialog, [&] {
+        auto result = dispatchTool(mcp::undoPreviewTool,
+            {{"operation_id", list->currentItem()->data(Qt::UserRole).toString()}});
+        if (result.ok)
+            result = dispatchTool(mcp::undoApplyTool, {{"undo_plan_id", result.result["undo_plan_id"]},
+                                  {"request_id", randomMergeKey("gui-")}});
+        if (!result.ok || result.result["status"] != "committed")
+            QMessageBox::warning(&dialog, tr("请核对操作状态"),
+                                 result.ok ? tr("结果未知，请核对日志") : result.errorMessage);
+        else
+            dialog.accept();
+    });
+    list->setCurrentRow(0);
+    dialog.exec();
+}
+
 void McpTagController::setMergeConfirmationHandler(McpMergeConfirmationHandler handler)
 {
     if (m_merge)
@@ -1445,17 +1687,29 @@ QString McpTagController::tagMergeBlockReason() const
 
 QJsonArray McpTagController::localTagMergeHistory() const
 {
+    return mergeHistory(true);
+}
+
+QJsonArray McpTagController::mergeHistory(bool local) const
+{
     QJsonArray result;
     if (!m_merge)
         return result;
     auto records = m_merge->operations.values();
     std::sort(records.begin(), records.end(), [](const auto &left, const auto &right) {
-        return left.createdAt > right.createdAt;
+        return left.sequence == right.sequence ? left.createdAt > right.createdAt
+                                               : left.sequence > right.sequence;
     });
+    const auto identity = TagMergeService::databaseIdentity(m_database);
     for (const auto &record : records) {
+        if (record.databaseIdentity != identity)
+            continue;
         QJsonObject item = m_merge->operationResult(record);
-        item.insert(QStringLiteral("backup_path"), record.backupPath);
+        if (local)
+            item.insert(QStringLiteral("backup_path"), record.backupPath);
         result.append(item);
+        if (!local && result.size() == 50)
+            break;
     }
     return result;
 }
@@ -1484,8 +1738,29 @@ LocalMcpToolResult McpTagController::dispatchTool(const QString &tool, const QJs
         return handleTagGetContext(arguments);
     if (tool == mcp::tagMergePreviewTool)
         return handleTagMergePreview(arguments);
-    if (tool == mcp::tagMergeApplyTool)
-        return handleTagMergeApply(arguments);
+    if (tool == mcp::historyTool)
+        return LocalMcpToolResult::success({{"operations", mergeHistory(false)}});
+    if (tool == mcp::undoPreviewTool)
+        return previewUndo(arguments.value("operation_id").toString());
+    if (tool == mcp::tagMergeApplyTool || tool == mcp::undoApplyTool) {
+        if (m_readOnly)
+            return LocalMcpToolResult::failure("DENIED", tr("当前为只读模式"));
+        auto args = arguments;
+        const bool undo = tool == mcp::undoApplyTool;
+        if (undo)
+            args.insert("plan_id", args.take("undo_plan_id"));
+        if (args.value("plan_id").toString().startsWith("undo-") != undo)
+            return LocalMcpToolResult::failure("INVALID_PARAMS", tr("计划类型不匹配"));
+        auto result = handleTagMergeApply(args);
+        if (!result.ok) {
+            m_merge->grant = {};
+            if (result.errorCode == "BACKUP_FAILED" || result.errorCode == "JOURNAL_WRITE_FAILED"
+                || result.errorCode == "WRITE_BLOCKED" || result.errorCode == "SQL_ERROR"
+                || result.errorCode == "COMMIT_FAILED")
+                result.errorMessage = tr("写入未完成，请在 DarkEye 中核对本地记录");
+        }
+        return result;
+    }
     if (tool == mcp::tagMergeStatusTool)
         return handleTagMergeStatus(arguments);
     return LocalMcpToolResult::failure(QStringLiteral("UNKNOWN_TOOL"),
@@ -1538,7 +1813,7 @@ LocalMcpToolResult McpTagController::handleTagList(const QJsonObject &arguments)
             {QStringLiteral("name_language"), nullableString(item.language)},
             {QStringLiteral("type_id"), nullableId(item.typeId)},
             {QStringLiteral("type_name"), nullableString(item.typeName)},
-            {QStringLiteral("protected"), item.protectedTag},
+            {QStringLiteral("protected"), item.protectedTag || m_merge->locked.contains(item.id)},
             {QStringLiteral("usage_count"), item.usageCount},
             {QStringLiteral("active_count"), item.activeCount},
             {QStringLiteral("aliases"), aliasesJson(item.aliases)},
@@ -1584,6 +1859,7 @@ LocalMcpToolResult McpTagController::handleTagListRedirects(const QJsonObject &a
             {QStringLiteral("name"), item.name},
             {QStringLiteral("name_language"), nullableString(item.language)},
             {QStringLiteral("target_id"), QString::number(item.targetId)},
+            {"protected", isProtectedTagId(item.id) || m_merge->locked.contains(item.id)},
             {QStringLiteral("anomaly"), nullableString(item.anomaly)},
         });
     }
@@ -1645,7 +1921,7 @@ LocalMcpToolResult McpTagController::handleTagGetContext(const QJsonObject &argu
             {QStringLiteral("name_language"), nullableString(item.language)},
             {QStringLiteral("type_id"), nullableId(item.typeId)},
             {QStringLiteral("type_name"), nullableString(item.typeName)},
-            {QStringLiteral("protected"), item.protectedTag},
+            {QStringLiteral("protected"), item.protectedTag || m_merge->locked.contains(item.id)},
             {QStringLiteral("usage_count"), item.usageCount},
             {QStringLiteral("active_count"), item.activeCount},
             {QStringLiteral("aliases"), aliasesJson(item.aliases)},
@@ -1660,7 +1936,7 @@ LocalMcpToolResult McpTagController::handleTagGetContext(const QJsonObject &argu
                 {QStringLiteral("type_id"), nullableId(co.typeId)},
                 {QStringLiteral("type_name"), nullableString(co.typeName)},
                 {QStringLiteral("count"), co.count},
-                {QStringLiteral("protected"), co.protectedTag},
+                {QStringLiteral("protected"), co.protectedTag || m_merge->locked.contains(co.id)},
             });
         }
         object.insert(QStringLiteral("cooccurring_tags"), cooccurring);
@@ -1723,10 +1999,62 @@ LocalMcpToolResult McpTagController::handleTagMergePreview(const QJsonObject &ar
     cached.sessionId = m_host != nullptr ? m_host->sessionId() : QString();
     cached.planHash = computeMergePlanHash(plan.merges, plan.snapshotHash, plan.databaseIdentity);
     cached.expiresAtMs = nowMs + m_merge->planTtlMs;
+    if (m_merge->touchesLocked(plan.scopeTagIds))
+        return LocalMcpToolResult::failure("PROTECTED_TAG", tr("涉及锁定的根标签或别名"));
+    plan.requiresExplicitConfirmation = !m_merge->grant.permits(plan, cached.sessionId, m_merge->stamp());
     cached.plan = plan;
     cached.summary = mergePlanSummary(plan);
     m_merge->plans.insert(cached.planId, cached);
     return LocalMcpToolResult::success(m_merge->previewResult(plan, cached, m_allowDetails));
+}
+
+LocalMcpToolResult McpTagController::previewUndo(const QString &id)
+{
+    const auto record = m_merge->operations.value(id);
+    if (record.status != "committed" || !record.undoOf.isEmpty()
+        || record.databaseIdentity != TagMergeService::databaseIdentity(m_database)
+        || !m_merge->canUndo(record))
+        return LocalMcpToolResult::failure("UNDO_CONFLICT", tr("仅可撤销当前库未撤销的归并，请先撤销后续重叠批次"));
+    MergePrivate::CachedPlan cached;
+    cached.undoOf = id;
+    cached.summary = record.summary;
+    auto &plan = cached.plan;
+    plan.scopeTagIds = m_merge->scopeIds(record);
+    if (m_merge->touchesLocked(plan.scopeTagIds))
+        return LocalMcpToolResult::failure("PROTECTED_TAG", tr("涉及锁定的根标签或别名"));
+    plan.beforeSnapshot = QJsonDocument(record.beforeSnapshot).toJson(QJsonDocument::Compact);
+    plan.afterSnapshot = QJsonDocument(record.afterSnapshot).toJson(QJsonDocument::Compact);
+    plan.snapshotHash = QCryptographicHash::hash(id.toUtf8() + plan.beforeSnapshot + plan.afterSnapshot,
+                                                 QCryptographicHash::Sha256).toHex();
+    for (auto value : record.merges) {
+        const auto row = value.toObject();
+        plan.merges.append({row["source_id"].toString().toLongLong(),
+                            row["target_id"].toString().toLongLong(),
+                            row["reason"].toString(), row["relation"].toString()});
+    }
+    QString code, message;
+    if (!TagMergeService(m_database).undo(plan, {}, nullptr, &code, &message))
+        return LocalMcpToolResult::failure("UNDO_CONFLICT", tr("数据或原主键已变化，无法安全撤销"));
+    cached.planId = randomMergeKey(QStringLiteral("undo-"));
+    cached.databaseIdentity = record.databaseIdentity;
+    cached.sessionId = m_host->sessionId();
+    cached.planHash = computeMergePlanHash(plan.merges, plan.snapshotHash, cached.databaseIdentity);
+    const auto now = QDateTime::currentMSecsSinceEpoch();
+    cached.expiresAtMs = now + m_merge->planTtlMs;
+    m_merge->pruneExpiredPlans(now);
+    m_merge->plans.insert(cached.planId, cached);
+    QJsonArray restored;
+    for (const auto &value : record.beforeSnapshot.value("tags").toArray()) {
+        const auto row = value.toObject();
+        if (restored.size() == 100)
+            break;
+        restored.append(QJsonObject{{"id", row["tag_id"]}, {"name", row["tag_name"]},
+                                    {"redirect_tag_id", row["redirect_tag_id"]}});
+    }
+    return LocalMcpToolResult::success({{"undo_plan_id", cached.planId}, {"operation_id", id},
+        {"summary", record.summary}, {"merges", record.merges}, {"requires_explicit_confirmation", true},
+        {"tags", restored}, {"tags_truncated", restored.size() < plan.scopeTagIds.size()},
+        {"expires_at_ms", cached.expiresAtMs}, {"plan_hash", QString::fromLatin1(cached.planHash)}});
 }
 
 LocalMcpToolResult McpTagController::handleTagMergeApply(const QJsonObject &arguments)
@@ -1736,6 +2064,8 @@ LocalMcpToolResult McpTagController::handleTagMergeApply(const QJsonObject &argu
                                            QStringLiteral("标签归并服务尚未初始化"));
     const QString planId = arguments.value(QStringLiteral("plan_id")).toString();
     const QString requestId = arguments.value(QStringLiteral("request_id")).toString();
+    if (m_merge->stamp() != m_merge->initialStamp)
+        m_merge->setBlocked(tr("数据库文件已替换"));
     if (m_merge->writeBlocked) {
         return LocalMcpToolResult::failure(
             QStringLiteral("WRITE_BLOCKED"),
@@ -1779,7 +2109,7 @@ LocalMcpToolResult McpTagController::handleTagMergeApply(const QJsonObject &argu
             QStringLiteral("PLAN_NOT_FOUND"),
             QStringLiteral("计划不存在、已过期或已使用，请重新预览"));
     }
-    McpTagController::MergePrivate::CachedPlan &cached = planIt.value();
+    const auto cached = planIt.value();
     if (!cached.consumedByOperationId.isEmpty()) {
         return LocalMcpToolResult::failure(
             QStringLiteral("PLAN_ALREADY_USED"),
@@ -1825,6 +2155,9 @@ LocalMcpToolResult McpTagController::handleTagMergeApply(const QJsonObject &argu
 
     const qint64 operationCreatedMs = QDateTime::currentMSecsSinceEpoch();
     McpTagController::MergePrivate::OperationRecord op;
+    op.sequence = ++m_merge->lastSequence;
+    op.fileStamp = m_merge->initialStamp;
+    op.undoOf = cached.undoOf;
     op.operationId = randomMergeKey(QStringLiteral("op-"));
     op.requestId = requestId;
     op.planId = planId;
@@ -1839,19 +2172,26 @@ LocalMcpToolResult McpTagController::handleTagMergeApply(const QJsonObject &argu
     op.merges = mergesToJson(cached.plan.merges);
     for (qint64 scopeId : cached.plan.scopeTagIds)
         op.scopeTagIds.append(QString::number(scopeId));
-    cached.consumedByOperationId = op.operationId;
+    planIt->consumedByOperationId = op.operationId;
     m_merge->operations.insert(op.operationId, op);
 
     QJsonObject displaySummary = mergePlanToJson(
         cached.plan, cached.planId, cached.planHash,
         QDateTime::fromMSecsSinceEpoch(cached.expiresAtMs).toUTC().toString(Qt::ISODateWithMs),
         true);
+    if (!op.undoOf.isEmpty())
+        displaySummary = {{"undo_of", op.undoOf}, {"summary", op.summary}, {"merges", op.merges},
+                          {"plan_hash", op.planHash},
+                          {"original_tags", m_merge->operations.value(op.undoOf).beforeSnapshot.value("tags")}};
     displaySummary.insert(QStringLiteral("operation_id"), op.operationId);
     displaySummary.insert(QStringLiteral("database_path"), m_merge->databasePath());
     displaySummary.insert(QStringLiteral("status"), QStringLiteral("pending"));
     emit mergePendingChanged(displaySummary);
 
-    const McpMergeDecision decision = m_merge->requestConfirmation(displaySummary);
+    const bool automatic = op.undoOf.isEmpty() && !cached.plan.requiresExplicitConfirmation
+        && m_merge->grant.permits(cached.plan, cached.sessionId, m_merge->stamp());
+    const McpMergeDecision decision = automatic ? McpMergeDecision::Approved
+                                                : m_merge->requestConfirmation(displaySummary);
     emit mergePendingChanged(QJsonObject{});
 
     const auto rejectOperation = [this, &op](const QString &code, const QString &message,
@@ -1901,6 +2241,11 @@ LocalMcpToolResult McpTagController::handleTagMergeApply(const QJsonObject &argu
                                QStringLiteral("确认后计划哈希校验失败，未执行任何写入"));
     }
 
+    if (m_readOnly || m_merge->stamp() != op.fileStamp || m_merge->writeBlocked
+        || !m_merge->plans.contains(planId) || m_merge->touchesLocked(cached.plan.scopeTagIds)
+        || (!op.undoOf.isEmpty() && !m_merge->canUndo(m_merge->operations.value(op.undoOf))))
+        return rejectOperation("DENIED", tr("权限、库或撤销依赖已变化"));
+
     QString backupPath;
     QString backupId;
     QString backupSha256;
@@ -1917,14 +2262,20 @@ LocalMcpToolResult McpTagController::handleTagMergeApply(const QJsonObject &argu
     QString executionMessage;
     bool success = false;
     try {
-        success = service.executeBatch(
-            cached.plan.merges, cached.plan.snapshotHash,
-            [this, &op, &backupPath, &backupId, &backupSha256](
+        const auto prepare = [this, automatic, &op, &backupPath, &backupId, &backupSha256](
                 const TagMergeExecution &hookExecution, QString *hookCode,
                 QString *hookMessage) -> bool {
+                if (m_readOnly || !isListening() || m_host->sessionId() != op.sessionId
+                    || m_merge->stamp() != op.fileStamp || m_merge->writeBlocked
+                    || m_merge->touchesLocked(hookExecution.plan.scopeTagIds)
+                    || (automatic && !m_merge->grant.permits(hookExecution.plan, op.sessionId, op.fileStamp))) {
+                    *hookCode = "DENIED";
+                    *hookMessage = tr("写入授权已失效");
+                    return false;
+                }
                 McpTagController::MergePrivate::OperationRecord prepared = op;
                 prepared.status = QStringLiteral("prepared");
-                prepared.summary = mergePlanSummary(hookExecution.plan);
+                prepared.summary = op.summary;
                 prepared.merges = mergesToJson(hookExecution.plan.merges);
                 prepared.scopeTagIds = QJsonArray{};
                 for (qint64 scopeId : hookExecution.plan.scopeTagIds)
@@ -1947,8 +2298,11 @@ LocalMcpToolResult McpTagController::handleTagMergeApply(const QJsonObject &argu
                 }
                 m_merge->operations.insert(prepared.operationId, prepared);
                 return true;
-            },
-            &execution, &executionCode, &executionMessage);
+            };
+        success = op.undoOf.isEmpty()
+            ? service.executeBatch(cached.plan.merges, cached.plan.snapshotHash, prepare,
+                                   &execution, &executionCode, &executionMessage)
+            : service.undo(cached.plan, prepare, &execution, &executionCode, &executionMessage);
     } catch (const std::exception &exception) {
         executionCode = QStringLiteral("SQL_ERROR");
         executionMessage = QStringLiteral("标签归并执行异常：%1")
@@ -1976,9 +2330,10 @@ LocalMcpToolResult McpTagController::handleTagMergeApply(const QJsonObject &argu
             failed.backupSha256 = backupSha256;
         }
         QString journalError;
-        m_merge->persistRecord(&failed, &journalError);
-        if (!m_merge->operations.contains(failed.operationId))
+        if (!m_merge->persistRecord(&failed, &journalError)) {
+            m_merge->setBlocked(journalError);
             m_merge->operations.insert(failed.operationId, failed);
+        }
         return LocalMcpToolResult::failure(executionCode, executionMessage);
     }
 
@@ -1987,7 +2342,7 @@ LocalMcpToolResult McpTagController::handleTagMergeApply(const QJsonObject &argu
     committed.status = QStringLiteral("committed");
     committed.failureCode.clear();
     committed.failureMessage.clear();
-    committed.summary = mergePlanSummary(execution.plan);
+    committed.summary = op.summary;
     committed.merges = mergesToJson(execution.plan.merges);
     committed.scopeTagIds = QJsonArray{};
     for (qint64 scopeId : execution.plan.scopeTagIds)
@@ -2023,6 +2378,10 @@ LocalMcpToolResult McpTagController::handleTagMergeApply(const QJsonObject &argu
         result.insert(QStringLiteral("message"),
                       QStringLiteral("事务已提交但操作日志后置写入失败，请核对本地日志或使用备份恢复"));
         return LocalMcpToolResult::success(result);
+    }
+    if (automatic) {
+        m_merge->grant.sourcesLeft -= execution.plan.sources.size();
+        m_merge->grant.rowsLeft -= execution.plan.sourceRelationRows;
     }
     m_merge->plans.remove(planId);
     return LocalMcpToolResult::success(m_merge->operationResult(committed, true));

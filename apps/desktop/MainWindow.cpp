@@ -1148,6 +1148,10 @@ void MainWindow::ensureSettingsDialog()
         McpSettingsModel mcpModel;
         if (m_mcpController != nullptr) {
             auto *controller = m_mcpController;
+            mcpModel.showMergePermissions = [controller] { controller->showMergePermissions(); };
+            mcpModel.showHistory = [controller] { controller->showMergeHistory(); };
+            mcpModel.readOnly = [controller] { return controller->readOnly(); };
+            mcpModel.setReadOnly = [controller](bool value) { return controller->setReadOnly(value); };
             mcpModel.isEnabled = [controller] { return controller->enabled(); };
             mcpModel.setEnabled = [controller](bool enabled, QString *error) {
                 return controller->setEnabled(enabled, error);

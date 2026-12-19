@@ -32,12 +32,13 @@ struct McpPersistedSettings final
     bool enabled = false;
     bool allowDetails = false;
     bool allowSamples = false;
+    bool readOnly = false;
 };
 
 using McpSettingsWriter =
     std::function<bool(const McpPersistedSettings &settings, QString *errorMessage)>;
 
-// GUI-side owner of the MCP local endpoint and read-only tag tools. Database
+// GUI-side owner of the MCP local endpoint, tag queries and confirmed writes. Database
 // access stays on the GUI thread through TagQueryRepository; bridge code only
 // sees this callback and never links database or widget libraries.
 class McpTagController final : public QObject
@@ -76,6 +77,10 @@ public:
     // Tests and embedding shells can replace the GUI confirmation step; the
     // production default opens McpTagMergeDialog once a parent widget is set.
     // Returning anything other than Approved never writes.
+    void showMergePermissions();
+    void showMergeHistory();
+    bool readOnly() const { return m_readOnly; }
+    bool setReadOnly(bool value);
     void setMergeConfirmationHandler(McpMergeConfirmationHandler handler);
     void setConfirmationParent(QWidget *parent);
     // Primarily for deterministic expiry tests; environment override
@@ -104,6 +109,9 @@ private:
     [[nodiscard]] LocalMcpToolResult handleTagMergeApply(const QJsonObject &arguments);
     [[nodiscard]] LocalMcpToolResult handleTagMergeStatus(const QJsonObject &arguments);
 
+    [[nodiscard]] LocalMcpToolResult previewUndo(const QString &id);
+    [[nodiscard]] QJsonArray mergeHistory(bool local) const;
+
     class MergePrivate;
     std::unique_ptr<MergePrivate> m_merge;
 
@@ -111,6 +119,7 @@ private:
     settings::Paths m_paths;
     std::unique_ptr<LocalMcpHost> m_host;
     McpSettingsWriter m_settingsWriter;
+    bool m_readOnly = false;
     bool m_enabled = false;
     bool m_allowDetails = false;
     bool m_allowSamples = false;

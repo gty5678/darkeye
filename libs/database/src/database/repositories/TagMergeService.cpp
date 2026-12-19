@@ -314,7 +314,7 @@ bool validateNoExtraTagReferences(QSqlDatabase database, QString *errorMessage)
             return false;
         }
         while (fk.next()) {
-            if (fk.value(2).toString() == QStringLiteral("tag")) {
+            if (QStringList{QStringLiteral("tag"), QStringLiteral("work_tag_relation")}.contains(fk.value(2).toString(), Qt::CaseInsensitive)) {
                 if (errorMessage != nullptr) {
                     *errorMessage = QStringLiteral(
                         "检测到现有 redirectTag 未管理的标签引用表 %1，已阻断写入").arg(table);
@@ -934,6 +934,119 @@ bool TagMergeService::executeBatch(const QList<TagMergeInput> &inputs,
     return true;
 }
 
+bool TagMergeService::undo(const TagMergePlan &plan, const TagMergeBeforeCommitHook &prepare,
+                           TagMergeExecution *execution, QString *code, QString *message) const
+{
+    // With no hook this is a read-only preflight. Repeat every check under IMMEDIATE.
+    Transaction tx(m_database, prepare ? Transaction::Mode::Immediate : Transaction::Mode::Savepoint);
+    setIssue(code, message, QStringLiteral("UNDO_CONFLICT"),
+             QStringLiteral("关联、标签、引用或原主键已变化，请核对并先撤销后续操作"));
+    if (!tx.isActive(message) || !validateNoExtraTagReferences(m_database, message))
+        return false;
+    const auto before = QJsonDocument::fromJson(plan.beforeSnapshot).object();
+    const auto after = QJsonDocument::fromJson(plan.afterSnapshot).object();
+    QJsonObject current;
+    if (before == after || plan.scopeTagIds.isEmpty()
+        || !readSnapshotForTags(m_database, plan.scopeTagIds, &current, message)
+        || current != after || before.value("tag_types") != after.value("tag_types"))
+        return false;
+
+    QSqlQuery query(m_database);
+    const auto clean = [&] {
+        return query.exec(QStringLiteral("PRAGMA foreign_key_check")) && !query.next()
+               && !query.lastError().isValid();
+    };
+    if (!clean())
+        return false;
+    const auto index = [](const QJsonArray &rows, const QString &key) {
+        QMap<qint64, QJsonObject> result;
+        for (const auto &value : rows) {
+            const auto row = value.toObject();
+            result.insert(row.value(key).toString().toLongLong(), row);
+        }
+        return result;
+    };
+    auto tags = index(before.value("tags").toArray(), QStringLiteral("tag_id"));
+    auto merged = index(after.value("tags").toArray(), QStringLiteral("tag_id"));
+    if (tags.keys() != merged.keys() || tags.size() != plan.scopeTagIds.size())
+        return false;
+    for (auto [id, row] : tags.asKeyValueRange()) {
+        auto old = row;
+        auto now = merged.value(id);
+        auto redirect = old.take("redirect_tag_id");
+        now.remove("redirect_tag_id");
+        if (id <= 0 || isProtectedTagId(id) || old != now || !plan.scopeTagIds.contains(id))
+            return false;
+        if (!redirect.isNull()) {
+            const auto root = tags.value(redirect.toString().toLongLong());
+            if (!root.value("redirect_tag_id").isNull())
+                return false;
+        }
+    }
+    auto original = index(before.value("relations").toArray(), QStringLiteral("work_tag_id"));
+    auto remaining = index(after.value("relations").toArray(), QStringLiteral("work_tag_id"));
+    if (!query.prepare(QStringLiteral("SELECT 1 FROM work_tag_relation WHERE work_tag_id=?")))
+        return false;
+    for (auto [id, row] : original.asKeyValueRange()) {
+        if (!tags.contains(row.value("tag_id").toString().toLongLong()))
+            return false;
+        if (!remaining.contains(id)) {
+            query.bindValue(0, id);
+            if (!query.exec() || query.next() || query.lastError().isValid())
+                return false;
+        }
+    }
+    if (!prepare)
+        return tx.commit(message);
+
+    const auto run = [&](const QString &sql, const QVariantList &args) {
+        if (!query.prepare(sql))
+            return false;
+        for (const auto &arg : args)
+            query.addBindValue(arg);
+        return query.exec() && query.numRowsAffected() == 1;
+    };
+    for (auto [id, row] : remaining.asKeyValueRange()) {
+        if (!original.contains(id))
+            return false;
+        if (row != original.value(id)
+            && !run(QStringLiteral("DELETE FROM work_tag_relation WHERE work_tag_id=?"), {id}))
+            return false;
+    }
+    // Restore roots before their aliases.
+    for (bool root : {true, false}) {
+        for (auto [id, row] : tags.asKeyValueRange()) {
+            const auto redirect = row.value("redirect_tag_id");
+            if (redirect.isNull() == root && row != merged.value(id)
+                && !run(QStringLiteral("UPDATE tag SET redirect_tag_id=? WHERE tag_id=?"),
+                        {redirect.toVariant(), id}))
+                return false;
+        }
+    }
+    for (auto [id, row] : original.asKeyValueRange()) {
+        if (row != remaining.value(id)
+            && !run(QStringLiteral("INSERT INTO work_tag_relation(work_tag_id,work_id,tag_id) VALUES(?,?,?)"),
+                    {id, row.value("work_id").toVariant(), row.value("tag_id").toVariant()}))
+            return false;
+    }
+    if (!clean() || !readSnapshotForTags(m_database, plan.scopeTagIds, &current, message)
+        || current != before)
+        return false;
+    TagMergeExecution result{plan, plan.afterSnapshot, canonicalJson(current),
+                             sha256Bytes(plan.afterSnapshot), sha256Bytes(plan.beforeSnapshot)};
+    if (!prepare(result, code, message))
+        return false;
+    DatabaseChanges::record(m_database, TagsChanged);
+    if (!tx.commit(message)) {
+        if (code)
+            *code = QStringLiteral("COMMIT_FAILED");
+        return false;
+    }
+    if (execution)
+        *execution = result;
+    return true;
+}
+
 bool TagMergeService::readSnapshotForTags(QSqlDatabase database, const QList<qint64> &tagIds,
                                           QJsonObject *snapshot, QString *errorMessage)
 {
@@ -959,6 +1072,10 @@ bool TagMergeService::readSnapshotForTags(QSqlDatabase database, const QList<qin
         return false;
     }
     QList<qint64> scope = tagIds;
+    const QSet<qint64> requested(tagIds.begin(), tagIds.end());
+    for (const auto &tag : tags)
+        if (tag.redirectId && requested.contains(*tag.redirectId))
+            scope.append(tag.id);
     std::sort(scope.begin(), scope.end());
     scope.erase(std::unique(scope.begin(), scope.end()), scope.end());
     QList<RelationRow> relations;

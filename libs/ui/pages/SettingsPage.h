@@ -267,6 +267,10 @@ private:
 
 struct McpSettingsModel final
 {
+    std::function<bool()> readOnly;
+    std::function<bool(bool)> setReadOnly;
+    std::function<void()> showMergePermissions;
+    std::function<void()> showHistory;
     std::function<bool()> isEnabled;
     std::function<bool(bool, QString *)> setEnabled;
     std::function<bool()> isListening;

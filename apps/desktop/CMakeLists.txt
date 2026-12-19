@@ -5,6 +5,7 @@ qt_add_library(darkeye_desktop_ui STATIC
     ExternalServiceStatus.h
     MainWindow.cpp
     MainWindow.h
+    McpMergeGrant.h
     McpTagController.cpp
     McpTagController.h
     McpTagMergeDialog.cpp

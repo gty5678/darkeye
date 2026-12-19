@@ -137,6 +137,9 @@ public:
                       const TagMergeBeforeCommitHook &beforeCommit, TagMergeExecution *execution,
                       QString *errorCode = nullptr, QString *errorMessage = nullptr) const;
 
+    bool undo(const TagMergePlan &plan, const TagMergeBeforeCommitHook &prepare,
+              TagMergeExecution *execution, QString *code, QString *message) const;
+
     // Stable canonical snapshot of tags/aliases, their tag types and relation rows
     // for the supplied tag IDs. Used to verify prepared journal entries after a crash.
     static bool readSnapshotForTags(QSqlDatabase database, const QList<qint64> &tagIds,

@@ -6640,6 +6640,10 @@ void MainWindowSmokeTest::restoredTabsDeferInitialization()
     QTableWidget *qualityTable = nullptr;
     QTRY_VERIFY(qualityTable = quality->findChild<QTableWidget *>(QStringLiteral("DataQualityDetails")));
     QVERIFY(!quality->findChild<darkeye::SummaryQueryWidget *>());
+    // The initial category shows duplicate people. Select incomplete works explicitly.
+    auto *issues = quality->findChild<QListWidget *>(QStringLiteral("DataQualityIssues"));
+    QVERIFY(issues);
+    issues->setCurrentRow(4);
     QTRY_COMPARE(qualityTable->rowCount(), 1);
     QCOMPARE(qualityTable->item(0, 0)->text(), work.serialNumber);
     qualityTable->cellActivated(0, 0);

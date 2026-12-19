@@ -532,7 +532,7 @@ void McpStdioTest::initializesListsToolsAndCallsThroughRealHelper()
     const QJsonObject tools = harness.send(request(2, QStringLiteral("tools/list")));
     const QJsonArray toolList = tools.value(QStringLiteral("result")).toObject()
         .value(QStringLiteral("tools")).toArray();
-    QCOMPARE(toolList.size(), 6);
+    QCOMPARE(toolList.size(), 9);
     QStringList toolNames;
     for (const QJsonValue &value : toolList) {
         const QJsonObject tool = value.toObject();
@@ -541,8 +541,8 @@ void McpStdioTest::initializesListsToolsAndCallsThroughRealHelper()
         QVERIFY(tool.value(QStringLiteral("inputSchema")).isObject());
         const QJsonObject toolAnnotations = tool.value(QStringLiteral("annotations")).toObject();
         QCOMPARE(toolAnnotations.value(QStringLiteral("readOnlyHint")).toBool(),
-                 toolName != QStringLiteral("tag_merge_apply"));
-        if (toolName == QStringLiteral("tag_merge_apply"))
+                 !toolName.endsWith(QStringLiteral("_apply")));
+        if (toolName.endsWith(QStringLiteral("_apply")))
             QCOMPARE(toolAnnotations.value(QStringLiteral("destructiveHint")).toBool(), true);
     }
     QVERIFY(toolNames.contains(QStringLiteral("tag_list")));
@@ -757,7 +757,7 @@ void McpStdioTest::helperWithoutEndpointOrGuiReportsExplicitErrors()
                 .value(QStringLiteral("result")).isObject());
     const QJsonObject tools = harness.send(request(2, QStringLiteral("tools/list")));
     QCOMPARE(tools.value(QStringLiteral("result")).toObject()
-                 .value(QStringLiteral("tools")).toArray().size(), 6);
+                 .value(QStringLiteral("tools")).toArray().size(), 9);
     const QJsonObject call = harness.send(toolCall(3, QStringLiteral("tag_list")));
     QCOMPARE(call.value(QStringLiteral("result")).toObject()
                  .value(QStringLiteral("isError")).toBool(), true);

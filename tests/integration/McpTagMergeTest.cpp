@@ -1,4 +1,6 @@
 #include "McpTagController.h"
+#include "McpMergeGrant.h"
+#include <QSettings>
 #include "database/DataChangeSet.h"
 #include "database/SchemaManager.h"
 #include "database/SqliteConnection.h"
@@ -16,6 +18,8 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QProcess>
+#include <cstdlib>
 #include <QSaveFile>
 #include <QSignalSpy>
 #include <QSqlError>
@@ -291,6 +295,10 @@ class McpTagMergeTest final : public QObject
     Q_OBJECT
 
 private slots:
+    void locksAndGrantLimits();
+    void workerExitRecovery();
+    void largeFixture();
+    void exactUndoAndConflict();
     void previewsAppliesReplaysAndPersistsJournalAndBackup();
     void rejectsInvalidStaleDeniedCancelledExpiredAndCrossSession();
     void failsClosedOnBackupAndJournalWriteFailures();
@@ -298,6 +306,223 @@ private slots:
     void concurrentApplyWhileConfirmingFailsSafelyWithoutDoubleWrite();
     void simulatesPostCommitJournalFailureAndRecovers();
 };
+
+void McpTagMergeTest::locksAndGrantLimits()
+{
+    Fixture f;
+    QVERIFY(f.init());
+    QSettings settings(f.paths->settingsFile(), QSettings::IniFormat);
+    settings.setValue("Mcp/LockedTagIds", QStringList{QString::number(f.aliasTagId)});
+    settings.sync();
+    McpTagController controller(f.connection.database(), *f.paths);
+    QVERIFY(controller.setEnabled(true));
+    const auto result = callTool(controller.endpointFilePath(), "tag_merge_preview",
+                                 previewArguments(mergeEntry(f.sourceId, f.targetId)));
+    QCOMPARE(result->errorCode, "PROTECTED_TAG");
+
+    TagMergePlan plan;
+    TagMergeSourceInfo source;
+    source.typeId = 5;
+    source.typeName = "genre";
+    source.relation = "equivalent";
+    plan.sources.append(source);
+    TagMergeTargetInfo target;
+    target.typeId = 5;
+    target.typeName = "genre";
+    plan.targets.append(target);
+    McpMergeGrant grant{"session", "file", 5, QDeadlineTimer(60000)};
+    QVERIFY(grant.permits(plan, "session", "file"));
+    QVERIFY(!grant.permits(plan, "session", "other"));
+    QVERIFY(!grant.permits(plan, "other", "file"));
+    plan.hasWarnings = true;
+    QVERIFY(!grant.permits(plan, "session", "file"));
+    plan.hasWarnings = false;
+    plan.sourceRelationRows = 2001;
+    QVERIFY(!grant.permits(plan, "session", "file"));
+    plan.sourceRelationRows = 2000;
+    grant.rowsLeft = 1999;
+    QVERIFY(!grant.permits(plan, "session", "file"));
+    grant.rowsLeft = 2000;
+    grant.deadline = QDeadlineTimer(0);
+    QVERIFY(!grant.permits(plan, "session", "file"));
+}
+
+void McpTagMergeTest::workerExitRecovery()
+{
+    const QString directory = qEnvironmentVariable("DARKEYE_TEST_WORKER_DATA");
+    if (!directory.isEmpty()) {
+        settings::Paths paths(QCoreApplication::applicationDirPath(), directory);
+        SqliteConnection connection;
+        QString error;
+        QVERIFY(connection.open(paths.publicDatabase(), false, &error));
+        const auto source = qEnvironmentVariableIntValue("DARKEYE_TEST_SOURCE");
+        const auto target = qEnvironmentVariableIntValue("DARKEYE_TEST_TARGET");
+        const bool early = qEnvironmentVariableIsSet("DARKEYE_TEST_PRECOMMIT");
+        if (early) {
+            TagMergeService service(connection.database());
+            QVERIFY(QDir().mkpath(journalDirectory(paths)));
+            const auto interrupt = [&](const TagMergeExecution &execution, QString *, QString *) {
+                const auto record = preparedJournalDocument("op-worker", "worker",
+                    execution.plan.scopeTagIds, QJsonDocument::fromJson(execution.beforeSnapshot).object(),
+                    QJsonDocument::fromJson(execution.afterSnapshot).object());
+                if (writeJsonObject(QDir(journalDirectory(paths)).filePath("op-worker.json"), record))
+                    std::_Exit(71);
+                return false;
+            };
+            service.executeBatch({{source, target, "test"}}, {}, interrupt, nullptr);
+        } else {
+            McpTagController controller(connection.database(), paths);
+            controller.setMergeConfirmationHandler([](const auto &) { return McpMergeDecision::Approved; });
+            QVERIFY(controller.setEnabled(true));
+            connect(&DatabaseChanges::instance(), &DatabaseChanges::committed, this, [] { std::_Exit(72); });
+            auto endpoint = controller.endpointFilePath();
+            auto preview = callTool(endpoint, "tag_merge_preview", previewArguments(mergeEntry(source, target)));
+            callTool(endpoint, "tag_merge_apply", {{"plan_id", preview->result["plan_id"]}, {"request_id", "worker"}});
+        }
+        QFAIL("worker did not interrupt the transaction");
+    }
+    for (bool early : {true, false}) {
+        Fixture f;
+        QVERIFY(f.init());
+        delete f.references;
+        f.references = nullptr;
+        f.connection.close();
+        QProcess worker;
+        auto env = QProcessEnvironment::systemEnvironment();
+        env.insert("DARKEYE_TEST_WORKER_DATA", f.paths->dataDirectory());
+        env.insert("DARKEYE_TEST_SOURCE", QString::number(f.sourceId));
+        env.insert("DARKEYE_TEST_TARGET", QString::number(f.targetId));
+        if (early)
+            env.insert("DARKEYE_TEST_PRECOMMIT", "1");
+        worker.setProcessEnvironment(env);
+        worker.start(QCoreApplication::applicationFilePath(), {"workerExitRecovery"});
+        QVERIFY(worker.waitForFinished(15000));
+        QVERIFY2(worker.exitCode() == (early ? 71 : 72), worker.readAllStandardOutput().constData());
+        QVERIFY(f.connection.open(f.paths->publicDatabase(), false, &f.error));
+        McpTagController recovered(f.connection.database(), *f.paths);
+        QVERIFY(!recovered.tagMergeWriteBlocked());
+        const auto history = recovered.localTagMergeHistory();
+        QCOMPARE(history.size(), 1);
+        QCOMPARE(history.first().toObject()["status"].toString(), early ? "rolled_back" : "committed");
+        QCOMPARE(f.redirectedTarget(f.sourceId), early ? 0 : f.targetId);
+    }
+}
+
+void McpTagMergeTest::largeFixture()
+{
+    Fixture f;
+    QVERIFY(f.init());
+    auto db = f.connection.database();
+    const QString series = QStringLiteral("WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<10000) ");
+    QVERIFY(execSql(db, series + "INSERT INTO tag(tag_id,tag_name) SELECT 100000+i,'test-'||i FROM n"));
+    QVERIFY(execSql(db, series + "INSERT INTO work(work_id,serial_number) SELECT 100000+i,'test-'||i FROM n"));
+    QVERIFY(execSql(db, series + ", k(j) AS (VALUES(0) UNION ALL SELECT j+1 FROM k WHERE j<9) "
+        "INSERT INTO work_tag_relation(work_id,tag_id) SELECT 100000+i,100001+(i+j-1)%10000 FROM n,k"));
+    QVERIFY(execSql(db, "UPDATE tag SET redirect_tag_id=100001 WHERE tag_id BETWEEN 109001 AND 110000"));
+    McpTagController controller(db, *f.paths);
+    controller.setMergeConfirmationHandler([](const auto &) { return McpMergeDecision::Approved; });
+    QVERIFY(controller.setEnabled(true));
+    const auto endpoint = controller.endpointFilePath();
+    QElapsedTimer timer;
+    timer.start();
+    auto page = callTool(endpoint, "tag_list", {{"limit",100}});
+    QVERIFY(page->ok);
+    QCOMPARE(page->result["tags"].toArray().size(), 100);
+    const auto listMs = timer.restart();
+    auto preview = callTool(endpoint, "tag_merge_preview", previewArguments(mergeEntry(100002, 100003)));
+    QVERIFY2(preview->ok, qPrintable(preview->errorMessage));
+    const auto previewMs = timer.restart();
+    auto result = callTool(endpoint, "tag_merge_apply", {{"plan_id", preview->result["plan_id"]}, {"request_id","large"}});
+    QVERIFY2(result->ok, qPrintable(result->errorMessage));
+    qInfo() << "large fixture ms: page" << listMs << "preview" << previewMs << "apply incl backup" << timer.elapsed();
+}
+
+void McpTagMergeTest::exactUndoAndConflict()
+{
+    Fixture f;
+    QVERIFY2(f.init(), qPrintable(f.error));
+    auto db = f.connection.database();
+    const auto b = f.references->createTag({.name = QStringLiteral("B")}, &f.error);
+    QVERIFY(b);
+    QVERIFY(execSql(db, "INSERT INTO work(work_id, serial_number) VALUES(90003,'W3'),(90004,'W4')", &f.error));
+    QVERIFY(execSql(db, QStringLiteral("INSERT INTO work_tag_relation(work_id,tag_id) VALUES"
+        "(%1,%2),(%1,%3),(90003,%3),(%4,%5),(90003,%5)")
+        .arg(f.secondWorkId).arg(f.sourceId).arg(*b).arg(f.firstWorkId).arg(f.targetId), &f.error));
+    const QList<qint64> ids{f.sourceId, *b, f.targetId, f.aliasTagId};
+    QJsonObject before, after;
+    QVERIFY(TagMergeService::readSnapshotForTags(db, ids, &before));
+    QSignalSpy commits(&DatabaseChanges::instance(), &DatabaseChanges::committed);
+    McpTagController controller(db, *f.paths);
+    int confirms = 0;
+    controller.setMergeConfirmationHandler([&](const QJsonObject &) {
+        ++confirms;
+        return McpMergeDecision::Approved;
+    });
+    QVERIFY(controller.setEnabled(true));
+    auto endpoint = controller.endpointFilePath();
+    auto entry = mergeEntry(f.sourceId, f.targetId, "同义");
+    entry["source_ids"] = QJsonArray{QString::number(f.sourceId), QString::number(*b)};
+    QVERIFY(controller.setReadOnly(true));
+    auto preview = callTool(endpoint, "tag_merge_preview", previewArguments(entry));
+    QVERIFY2(preview->ok, qPrintable(preview->errorMessage));
+    QJsonObject args{{"plan_id", preview->result["plan_id"]}, {"request_id", "merge"}};
+    QCOMPARE(callTool(endpoint, "tag_merge_apply", args)->errorCode, "DENIED");
+    QVERIFY(controller.setReadOnly(false));
+    preview = callTool(endpoint, "tag_merge_preview", previewArguments(entry));
+    args["plan_id"] = preview->result["plan_id"];
+    auto applied = callTool(endpoint, "tag_merge_apply", args);
+    QVERIFY2(applied->ok, qPrintable(applied->errorMessage));
+    QCOMPARE(commits.size(), 1);
+    QVERIFY(TagMergeService::readSnapshotForTags(db, ids, &after));
+    QCOMPARE(after["relations"].toArray().size(), 3);
+    QJsonObject operation{{"operation_id", applied->result["operation_id"]}};
+    const auto history = callTool(endpoint, "tag_merge_history", {});
+    QVERIFY(history->ok);
+    const auto bytes = QJsonDocument(history->result).toJson();
+    QVERIFY(!bytes.contains("snapshot") && !bytes.contains("backup_path") && !bytes.contains("file_stamp"));
+    auto undo = callTool(endpoint, "tag_merge_undo_preview", operation);
+    QVERIFY2(undo->ok, qPrintable(undo->errorMessage));
+    QJsonObject restore{{"undo_plan_id", undo->result["undo_plan_id"]}, {"request_id", "stale"}};
+    QVERIFY(execSql(db, QStringLiteral("INSERT INTO work_tag_relation(work_id,tag_id) VALUES(90004,%1)").arg(f.targetId), &f.error));
+    QCOMPARE(callTool(endpoint, "tag_merge_undo_preview", operation)->errorCode, "UNDO_CONFLICT");
+    QCOMPARE(callTool(endpoint, "tag_merge_undo_apply", restore)->errorCode, "UNDO_CONFLICT");
+    QCOMPARE(commits.size(), 1);
+    QVERIFY(execSql(db, "DELETE FROM work_tag_relation WHERE work_id=90004", &f.error));
+    const auto unrelated = f.references->createTag({.name = QStringLiteral("independent")}, &f.error);
+    QVERIFY(unrelated);
+    const int beforeUndo = commits.size();
+    // The original A-W1 row was dropped because C already had W1.
+    QVERIFY(execSql(db, QStringLiteral("INSERT INTO work_tag_relation(work_tag_id,work_id,tag_id) "
+        "VALUES(%1,90004,%2)").arg(f.sourceWorkTagId).arg(*unrelated)));
+    QCOMPARE(callTool(endpoint, "tag_merge_undo_preview", operation)->errorCode, "UNDO_CONFLICT");
+    QVERIFY(execSql(db, "DELETE FROM work_tag_relation WHERE work_id=90004"));
+    QVERIFY(execSql(db, QStringLiteral("INSERT INTO work_tag_relation(work_tag_id,work_id,tag_id) VALUES(90005,90004,%1)").arg(*unrelated)));
+    undo = callTool(endpoint, "tag_merge_undo_preview", operation);
+    restore["undo_plan_id"] = undo->result["undo_plan_id"];
+    restore["request_id"] = "restore";
+    auto result = callTool(endpoint, "tag_merge_undo_apply", restore);
+    QVERIFY2(result->ok, qPrintable(result->errorMessage));
+    QCOMPARE(commits.size(), beforeUndo + 1);
+    QCOMPARE(confirms, 3);
+    QVERIFY(TagMergeService::readSnapshotForTags(db, ids, &after));
+    QCOMPARE(after, before);
+    QCOMPARE(f.relationRow(90005)["tag_id"].toString(), QString::number(*unrelated));
+    controller.stop();
+    McpTagController restarted(db, *f.paths);
+    QVERIFY(restarted.setEnabled(true));
+    endpoint = restarted.endpointFilePath();
+    QVERIFY(callTool(endpoint, "tag_merge_undo_apply", restore)->ok);
+    QCOMPARE(callTool(endpoint, "tag_merge_undo_preview", operation)->errorCode, "UNDO_CONFLICT");
+    QCOMPARE(commits.size(), beforeUndo + 1);
+    restarted.stop();
+    QDir logs(journalDirectory(*f.paths));
+    const auto path = logs.filePath(logs.entryList({"*.json"}).first());
+    auto damaged = readJsonObject(path);
+    damaged["sequence"] = 500;
+    QVERIFY(writeJsonObject(path, damaged));
+    McpTagController blocked(db, *f.paths);
+    QVERIFY(blocked.tagMergeWriteBlocked());
+}
 
 void McpTagMergeTest::previewsAppliesReplaysAndPersistsJournalAndBackup()
 {

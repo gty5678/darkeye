@@ -966,6 +966,52 @@ private slots:
         QVERIFY(view.lastError().isEmpty());
     }
 
+    void spectralFinishRespondsToLightWithoutTemporalNoise()
+    {
+        auto scene=std::make_shared<Scene>();
+        auto plane=std::make_shared<MeshData>(quadMesh({-1,-1,0},{1,-1,0},{1,1,0},{-1,1,0}));
+        auto material=std::make_shared<Material>();
+        material->shading=Material::Shading::MetallicRoughness;
+        material->roughness=0.4f;
+        material->metallic=0.68f;
+        material->iridescence=0.35f;
+        material->iridescenceIor=1.55f;
+        material->iridescenceThicknessMax=420;
+        material->discDiffraction=1;
+        scene->setMesh(scene->createNode(),plane,material);
+        RhiSceneWidget view;
+        view.resize(300,300);
+        Camera camera;
+        camera.distance=2;
+        view.setCamera(camera);
+        view.setScene(scene);
+        LightingSettings s;
+        s.keyLightIntensity=0.35f;
+        s.keyLightDirection={0.25f,0,1};
+        view.setLighting(s);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        const auto image=view.grabFramebuffer();
+        QVERIFY(!image.isNull());
+        QCOMPARE(view.grabFramebuffer(),image);
+        s.keyLightDirection={0,0.25f,1};
+        view.setLighting(s);
+        const auto rotated=view.grabFramebuffer();
+        // Compare chromaticity across a patch so intensity changes from
+        // moving the GGX highlight alone cannot satisfy the assertion.
+        int tinted=0;
+        for(int i=-6;i<=6;++i) for(int j=-6;j<=6;++j) {
+            const QVector3D point(i*0.09f,j*0.09f,0);
+            const auto a=at(image,view,point), b=at(rotated,view,point);
+            const auto chroma=[](QColor c) {
+                return QVector3D(c.red(),c.green(),c.blue()).normalized();
+            };
+            if((chroma(a)-chroma(b)).length()>0.025f) ++tinted;
+        }
+        QVERIFY2(tinted>10,qPrintable(QString("spectral samples %1").arg(tinted)));
+        QVERIFY(view.lastError().isEmpty());
+    }
+
     void anisotropyRotatesWithTangentBasis()
     {
         auto scene=std::make_shared<Scene>();

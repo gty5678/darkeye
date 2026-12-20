@@ -514,20 +514,30 @@ public:
     void beginSmoke(const QString &screenshot, const QString &closedScreenshot, QSize resolution)
     {
         m_view->setEnabled(false); // deterministic replay; mouse input has separate tests
-        if(!screenshot.isEmpty() || !closedScreenshot.isEmpty()) {
-            m_view->renderWidget()->setSampleCount(4);
-            setPhysicalViewport(resolution.width(),resolution.height());
-        }
+        m_view->renderWidget()->setSampleCount(4);
+        setPhysicalViewport(resolution.width(),resolution.height());
         connect(m_view,&DvdSceneWidget::sceneError,qApp,[](const QString &) { qApp->exit(2); },Qt::QueuedConnection);
-        QTimer::singleShot(400,this,[this] {
-            if(!m_view->items().isEmpty()) m_view->focusItem(m_view->items()[m_view->itemCount()/2].stableId);
-        });
-        QTimer::singleShot(1500,this,[this,closedScreenshot] {
-            if(!closedScreenshot.isEmpty()
-                && !m_view->renderWidget()->grabFramebuffer().save(closedScreenshot,"PNG")) qApp->exit(3);
-        });
-        QTimer::singleShot(1700,this,[this] { m_view->toggleOpen(); });
-        QTimer::singleShot(3500,Qt::PreciseTimer,this,[this,screenshot] {
+        // Pipeline compilation can delay focus beyond a fixed capture time.
+        // Advance the replay only after the requested pose has settled.
+        QTimer::singleShot(400,this,[this,screenshot,closedScreenshot] {
+            using State=DvdInteractionController::State;
+            if(m_view->itemCount() && (!m_view->focusItem(m_view->items()[m_view->itemCount()/2].stableId)
+                || !waitProbeUntil([this] { return m_view->state()==State::Focused && !m_view->pendingCovers(); },5000))) {
+                qCritical("DVD focus did not settle");
+                qApp->exit(2); return;
+            }
+            waitProbeMs(150);
+            if(!closedScreenshot.isEmpty() && !m_view->renderWidget()->grabFramebuffer().save(closedScreenshot,"PNG")) {
+                qApp->exit(3); return;
+            }
+            if(m_view->itemCount()) {
+                m_view->toggleOpen();
+                if(!waitProbeUntil([this] { return m_view->isFullyExpanded(); },5000)) {
+                    qCritical("DVD open did not settle");
+                    qApp->exit(2); return;
+                }
+            }
+            waitProbeMs(120);
             const auto image=m_view->renderWidget()->grabFramebuffer();
             const auto &stats=m_view->renderWidget()->statistics();
             if(image.isNull() || !m_view->renderWidget()->lastError().isEmpty()
@@ -541,13 +551,9 @@ public:
             }
             if(!screenshot.isEmpty() && !image.save(screenshot,"PNG")) { qApp->exit(3); return; }
             m_view->returnToShelf();
-        });
-        QTimer::singleShot(5500,Qt::PreciseTimer,this,[this] {
-            if(m_view->state()!=DvdInteractionController::State::Idle
+            if(!waitProbeUntil([this] { return m_view->state()==State::Idle; },5000)
                 || !m_view->renderWidget()->lastError().isEmpty()) {
-                qCritical("DVD demo smoke test failed while returning: state=%s error=%s",
-                    qPrintable(DvdInteractionController::stateName(m_view->state())),
-                    qPrintable(m_view->renderWidget()->lastError()));
+                qCritical("DVD return did not settle");
                 qApp->exit(2); return;
             }
             qInfo("DVD demo smoke test passed: %d items, %d visible",m_view->itemCount(),m_view->visibleItemCount());
@@ -884,9 +890,9 @@ private:
             report["invalidReasons"]=QJsonArray::fromStringList(m_benchmarkInvalidReasons);
             report["note"]=QStringLiteral(
                 "Actual backend=%1; 4x MSAA; requested %2x%3 physical pixels; eight deterministic synthetic covers; "
-                "fixed camera with indexed shelf steps. Warm-up and 3 rounds per count; frameSubmissions is CPU submission, "
+                "fixed camera with indexed shelf steps. Measured rounds per count after warm-up: %4; frameSubmissions is CPU submission, "
                 "not presentation FPS; GPU time/memory remain null with reasons. Demo flags differ from formal shelf host flags.")
-                .arg(stats.backend).arg(m_benchmarkWidth).arg(m_benchmarkHeight);
+                .arg(stats.backend).arg(m_benchmarkWidth).arg(m_benchmarkHeight).arg(m_benchmarkRounds);
             file.write(QJsonDocument(report).toJson());
             file.close();
             if(!m_benchmarkInvalidReasons.isEmpty()) {

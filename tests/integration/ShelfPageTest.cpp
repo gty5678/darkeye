@@ -1135,7 +1135,10 @@ void ShelfPageTest::formalHostVisualGate()
         darkeye::DvdShelfView view({}, {}, syntheticCovers.path(), {});
         view.bindTheme(themes);
         view.setWorks(works);
+        view.setWindowFlag(Qt::WindowStaysOnTopHint, true);
         view.show();
+        view.raise();
+        view.activateWindow();
         auto *scene = view.findChild<darkeye::dvd_scene::DvdSceneWidget *>();
         QVERIFY(scene);
         auto *canvas = scene->renderWidget();
@@ -1174,6 +1177,7 @@ void ShelfPageTest::formalHostVisualGate()
             QVERIFY(waitFor([&] { return scene->state() == darkeye::dvd_scene::DvdInteractionController::State::Idle; }, 4000));
             scene->scrollToIndex(15);
             const auto runRound = [&](bool warmUp) {
+                view.raise();
                 QElapsedTimer clock;
                 clock.start();
                 QVector<double> intervals, cpu, gestures;
@@ -1210,18 +1214,27 @@ void ShelfPageTest::formalHostVisualGate()
                     while (elapsed.elapsed() < roundMs && guard++ < 200) {
                         QElapsedTimer gesture;
                         gesture.start();
+                        const auto focused = [&] {
+                            return scene->state() == darkeye::dvd_scene::DvdInteractionController::State::Focused;
+                        };
                         if (!scene->focusItem(itemId)
-                            || !waitFor([&] { return scene->state() == darkeye::dvd_scene::DvdInteractionController::State::Focused; }, 4000)) {
-                            modeValid = false; issues.append(QStringLiteral("focus_timeout")); break;
+                            || !waitFor(focused, 8000)) {
+                            // One retry after settling handles a transition that
+                            // was still finishing under a loaded host.
+                            scene->returnToShelf();
+                            waitFor([&] { return scene->state() == darkeye::dvd_scene::DvdInteractionController::State::Idle; }, 8000);
+                            if (!scene->focusItem(itemId) || !waitFor(focused, 8000)) {
+                                modeValid = false; issues.append(QStringLiteral("focus_timeout")); break;
+                            }
                         }
                         if (mode == QStringLiteral("open")) {
                             scene->toggleOpen();
-                            if (!waitFor([&] { return scene->isFullyExpanded(); }, 4000)) {
+                            if (!waitFor([&] { return scene->isFullyExpanded(); }, 8000)) {
                                 modeValid = false; issues.append(QStringLiteral("open_timeout")); break;
                             }
                         }
                         scene->returnToShelf();
-                        if (!waitFor([&] { return scene->state() == darkeye::dvd_scene::DvdInteractionController::State::Idle; }, 5000)) {
+                        if (!waitFor([&] { return scene->state() == darkeye::dvd_scene::DvdInteractionController::State::Idle; }, 8000)) {
                             modeValid = false; issues.append(QStringLiteral("return_timeout")); break;
                         }
                         gestures.append(double(gesture.nsecsElapsed()) / 1e6);

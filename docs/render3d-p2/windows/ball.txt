@@ -1,8 +1,0 @@
-Config: Using QtTest library 6.12.0, Qt 6.12.0 (x86_64-little_endian-llp64 shared (dynamic) release build; by MSVC 2022), windows 11
-PASS   : LightingTest::initTestCase()
-QINFO  : LightingTest::translatedMirrorSphereMatchesRoom() Wall X reference -1 measured -0.999367
-QINFO  : LightingTest::translatedMirrorSphereMatchesRoom() Wall X reference 0 measured -0.0122679
-QINFO  : LightingTest::translatedMirrorSphereMatchesRoom() Wall X reference 1 measured 0.981617
-PASS   : LightingTest::translatedMirrorSphereMatchesRoom()
-PASS   : LightingTest::cleanupTestCase()
-Totals: 3 passed, 0 failed, 0 skipped, 0 blacklisted, 1414ms

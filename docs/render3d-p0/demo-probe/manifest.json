@@ -1,0 +1,1800 @@
+{
+    "build": {
+        "commit": "bcc75b663146081b88f089d7c5975d6b14a9878f",
+        "dirty": false,
+        "executableSourceRoot": "/Users/yin/Desktop/darkeye",
+        "patchSummary": "clean",
+        "source": "build-time git rev-parse HEAD + git status/diff"
+    },
+    "idleObservation": {
+        "durationMs": 2000,
+        "motionLevel": "full",
+        "passed": true,
+        "preQuiet": {
+            "absoluteDeadlineMs": 60000,
+            "elapsedMs": 997,
+            "quietElapsedMs": 620,
+            "quietWindowMs": 600,
+            "state": "quiet",
+            "submittedFramesDelta": 1
+        },
+        "submittedFramesAfter": 25,
+        "submittedFramesBefore": 25,
+        "submittedFramesDelta": 0
+    },
+    "kind": "render3d-p0-visual-probe",
+    "overwroteExistingFiles": false,
+    "passed": true,
+    "runMetadata": {
+        "architecture": "arm64",
+        "backend": "Metal",
+        "baselineOrCandidateCommit": "bcc75b663146081b88f089d7c5975d6b14a9878f",
+        "build": {
+            "commit": "bcc75b663146081b88f089d7c5975d6b14a9878f",
+            "dirty": false,
+            "executableSourceRoot": "/Users/yin/Desktop/darkeye",
+            "patchSummary": "clean",
+            "source": "build-time git rev-parse HEAD + git status/diff"
+        },
+        "camera": {
+            "distance": 0.2199999988079071,
+            "pitch": 0,
+            "target": [
+                0,
+                0.0949999988079071,
+                0
+            ],
+            "verticalFov": 60,
+            "yaw": 0
+        },
+        "covers": [
+            {
+                "exists": true,
+                "name": "probe-black.png",
+                "sha256": "435d53be2f1d6bd19ff08e2d61de8c6b669c3a15abc2199888e0c894b9e931ad"
+            },
+            {
+                "exists": true,
+                "name": "probe-checker.png",
+                "sha256": "be773f980fb16d2eeeb3d95a3a1a3475901e42dc72b3da55efd7ef7ae8702b64"
+            },
+            {
+                "exists": true,
+                "name": "probe-color-bars.png",
+                "sha256": "cd87e242f2266dbac1f663e8e6921c68a31f0063b3aac473b12b2efe9815def0"
+            },
+            {
+                "exists": true,
+                "name": "probe-color-text.png",
+                "sha256": "cbb96211c6a45083a6b442198cf2a51ffbca67cd1daa2db9f0df924886111452"
+            },
+            {
+                "exists": true,
+                "name": "probe-gray.png",
+                "sha256": "63bcc8ac545a891cc3db8a4c0188346fd3148fed4d934aa46bc775d2d669de57"
+            },
+            {
+                "exists": true,
+                "name": "probe-white.png",
+                "sha256": "0d866c0949ef7851c8372525c6e4f72365111ed5e866de5a85ae7a5116ecbd6f"
+            }
+        ],
+        "deviceId": "0",
+        "deviceName": "Apple M6",
+        "deviceType": "integrated",
+        "dpr": 2,
+        "driverVersion": null,
+        "driverVersionUnavailableReason": "QRhiDriverInfo exposes deviceName/deviceId/vendorId/deviceType but no driver version.",
+        "environment": "lebombo_1k.hdr",
+        "environmentPreset": "legacy",
+        "gpuFeatureStatus": {
+            "backendSource": "QRhi::backendName() via canvas statistics",
+            "deviceSource": "QRhi::driverInfo() via canvas statistics",
+            "driverMemorySource": null,
+            "driverMemoryUnavailableReason": "Driver allocation totals are not exposed by QRhi; textureEstimateBytes is a renderer-owned estimate only.",
+            "timestampQuerySource": null,
+            "timestampQueryUnavailableReason": "QRhi public API exposes no portable GPU timestamp query; EnableTimestamps is backend-specific and not queryable here."
+        },
+        "gpuMemoryBytes": null,
+        "gpuTimeMs": null,
+        "kernel": "27.2.0",
+        "lighting": {
+            "ao": true,
+            "aoDepthAwareUpsampling": false,
+            "aoRadius": 0.006000000052154064,
+            "aoStrength": 1.100000023841858,
+            "debugView": "off",
+            "environment": "lebombo_1k.hdr",
+            "environmentIntensity": 0.8600000143051147,
+            "environmentPreset": "legacy",
+            "environmentRotation": 155,
+            "exposure": 1,
+            "hdrBackground": true,
+            "ibl": true,
+            "keyLightCameraRelative": false,
+            "keyLightDirection": [
+                -0.41359075903892517,
+                0.5203238725662231,
+                0.7471317052841187
+            ],
+            "keyLightIntensity": 2.799999952316284,
+            "legacyShadowBias": false,
+            "shadows": true,
+            "stripLightHalfSize": [
+                0.024000000208616257,
+                0.1599999964237213
+            ],
+            "stripLightPosition": [
+                0.3499999940395355,
+                0.15000000596046448,
+                0.3799999952316284
+            ],
+            "stripLightRadiance": 2.5999999046325684,
+            "toneMapping": true,
+            "transmissionPassLimit": 8
+        },
+        "logicalHeight": 360,
+        "logicalWidth": 640,
+        "motionLevel": "full",
+        "os": "macOS Golden Gate (27.2.1)",
+        "pixelHeight": 720,
+        "pixelWidth": 1280,
+        "qtVersion": "6.12.0",
+        "samples": 4,
+        "shellPreset": "模型原材质",
+        "state": {
+            "bufferBytes": 327436,
+            "coverCacheBytes": 7342080,
+            "drawCalls": 243,
+            "expanded": false,
+            "geometryCount": 4,
+            "geometryUploads": 4,
+            "interactionState": "Idle",
+            "itemCount": 20,
+            "materialBindingBuilds": 16,
+            "pendingCovers": 0,
+            "pipelineGenerations": 11,
+            "resourceGenerations": 1,
+            "selectedId": "",
+            "shadowDepthRange": 0.34255218505859375,
+            "shadowLightHeight": 0.3193013072013855,
+            "shadowLightWidth": 0.3404237627983093,
+            "shadowWorldTexel": 0.00016622254042886198,
+            "sourceTextureBytes": 5242828,
+            "submittedFrames": 25,
+            "textureEstimateBytes": 97490220,
+            "textureUploadBytes": 7810564,
+            "textureUploads": 12,
+            "transmissionFallbackItems": 0,
+            "transmissionPasses": 0,
+            "visibleItemCount": 20
+        },
+        "theme": "light",
+        "vendorId": "0"
+    },
+    "scenarios": [
+        {
+            "extra": {
+                "environment": "lebombo_1k.hdr",
+                "requestedPhysicalHeight": 720,
+                "requestedPhysicalWidth": 1280,
+                "theme": "light"
+            },
+            "file": "shelf-light-1280x720.png",
+            "imageHeight": 720,
+            "imageWidth": 1280,
+            "metadata": {
+                "architecture": "arm64",
+                "backend": "Metal",
+                "baselineOrCandidateCommit": "bcc75b663146081b88f089d7c5975d6b14a9878f",
+                "build": {
+                    "commit": "bcc75b663146081b88f089d7c5975d6b14a9878f",
+                    "dirty": false,
+                    "executableSourceRoot": "/Users/yin/Desktop/darkeye",
+                    "patchSummary": "clean",
+                    "source": "build-time git rev-parse HEAD + git status/diff"
+                },
+                "camera": {
+                    "distance": 0.2199999988079071,
+                    "pitch": 0,
+                    "target": [
+                        0,
+                        0.0949999988079071,
+                        0
+                    ],
+                    "verticalFov": 60,
+                    "yaw": 0
+                },
+                "covers": [
+                    {
+                        "exists": true,
+                        "name": "probe-black.png",
+                        "sha256": "435d53be2f1d6bd19ff08e2d61de8c6b669c3a15abc2199888e0c894b9e931ad"
+                    },
+                    {
+                        "exists": true,
+                        "name": "probe-checker.png",
+                        "sha256": "be773f980fb16d2eeeb3d95a3a1a3475901e42dc72b3da55efd7ef7ae8702b64"
+                    },
+                    {
+                        "exists": true,
+                        "name": "probe-color-bars.png",
+                        "sha256": "cd87e242f2266dbac1f663e8e6921c68a31f0063b3aac473b12b2efe9815def0"
+                    },
+                    {
+                        "exists": true,
+                        "name": "probe-color-text.png",
+                        "sha256": "cbb96211c6a45083a6b442198cf2a51ffbca67cd1daa2db9f0df924886111452"
+                    },
+                    {
+                        "exists": true,
+                        "name": "probe-gray.png",
+                        "sha256": "63bcc8ac545a891cc3db8a4c0188346fd3148fed4d934aa46bc775d2d669de57"
+                    },
+                    {
+                        "exists": true,
+                        "name": "probe-white.png",
+                        "sha256": "0d866c0949ef7851c8372525c6e4f72365111ed5e866de5a85ae7a5116ecbd6f"
+                    }
+                ],
+                "deviceId": "0",
+                "deviceName": "Apple M6",
+                "deviceType": "integrated",
+                "dpr": 2,
+                "driverVersion": null,
+                "driverVersionUnavailableReason": "QRhiDriverInfo exposes deviceName/deviceId/vendorId/deviceType but no driver version.",
+                "environment": "lebombo_1k.hdr",
+                "environmentPreset": "legacy",
+                "gpuFeatureStatus": {
+                    "backendSource": "QRhi::backendName() via canvas statistics",
+                    "deviceSource": "QRhi::driverInfo() via canvas statistics",
+                    "driverMemorySource": null,
+                    "driverMemoryUnavailableReason": "Driver allocation totals are not exposed by QRhi; textureEstimateBytes is a renderer-owned estimate only.",
+                    "timestampQuerySource": null,
+                    "timestampQueryUnavailableReason": "QRhi public API exposes no portable GPU timestamp query; EnableTimestamps is backend-specific and not queryable here."
+                },
+                "gpuMemoryBytes": null,
+                "gpuTimeMs": null,
+                "kernel": "27.2.0",
+                "lighting": {
+                    "ao": true,
+                    "aoDepthAwareUpsampling": false,
+                    "aoRadius": 0.006000000052154064,
+                    "aoStrength": 1.100000023841858,
+                    "debugView": "off",
+                    "environment": "lebombo_1k.hdr",
+                    "environmentIntensity": 0.8600000143051147,
+                    "environmentPreset": "legacy",
+                    "environmentRotation": 155,
+                    "exposure": 1,
+                    "hdrBackground": true,
+                    "ibl": true,
+                    "keyLightCameraRelative": false,
+                    "keyLightDirection": [
+                        -0.41359075903892517,
+                        0.5203238725662231,
+                        0.7471317052841187
+                    ],
+                    "keyLightIntensity": 2.799999952316284,
+                    "legacyShadowBias": false,
+                    "shadows": true,
+                    "stripLightHalfSize": [
+                        0.024000000208616257,
+                        0.1599999964237213
+                    ],
+                    "stripLightPosition": [
+                        0.3499999940395355,
+                        0.15000000596046448,
+                        0.3799999952316284
+                    ],
+                    "stripLightRadiance": 2.5999999046325684,
+                    "toneMapping": true,
+                    "transmissionPassLimit": 8
+                },
+                "logicalHeight": 360,
+                "logicalWidth": 640,
+                "motionLevel": "full",
+                "os": "macOS Golden Gate (27.2.1)",
+                "pixelHeight": 720,
+                "pixelWidth": 1280,
+                "qtVersion": "6.12.0",
+                "samples": 4,
+                "shellPreset": "模型原材质",
+                "state": {
+                    "bufferBytes": 327436,
+                    "coverCacheBytes": 7342080,
+                    "drawCalls": 243,
+                    "expanded": false,
+                    "geometryCount": 4,
+                    "geometryUploads": 4,
+                    "interactionState": "Idle",
+                    "itemCount": 20,
+                    "materialBindingBuilds": 16,
+                    "pendingCovers": 0,
+                    "pipelineGenerations": 11,
+                    "resourceGenerations": 1,
+                    "selectedId": "",
+                    "shadowDepthRange": 0.34255218505859375,
+                    "shadowLightHeight": 0.3193013072013855,
+                    "shadowLightWidth": 0.3404237627983093,
+                    "shadowWorldTexel": 0.00016622254042886198,
+                    "sourceTextureBytes": 5242828,
+                    "submittedFrames": 26,
+                    "textureEstimateBytes": 97490220,
+                    "textureUploadBytes": 7810564,
+                    "textureUploads": 12,
+                    "transmissionFallbackItems": 0,
+                    "transmissionPasses": 0,
+                    "visibleItemCount": 20
+                },
+                "theme": "light",
+                "vendorId": "0"
+            },
+            "scenario": "shelf-light-1280x720",
+            "sha256": "1b7f17c1833bd994f2afd288a053f67e502d2304617487829c4c4734e143c528"
+        },
+        {
+            "extra": {
+                "environment": "lebombo_1k.hdr",
+                "requestedPhysicalHeight": 1080,
+                "requestedPhysicalWidth": 1920,
+                "theme": "light"
+            },
+            "file": "shelf-light-1920x1080.png",
+            "imageHeight": 1080,
+            "imageWidth": 1920,
+            "metadata": {
+                "architecture": "arm64",
+                "backend": "Metal",
+                "baselineOrCandidateCommit": "bcc75b663146081b88f089d7c5975d6b14a9878f",
+                "build": {
+                    "commit": "bcc75b663146081b88f089d7c5975d6b14a9878f",
+                    "dirty": false,
+                    "executableSourceRoot": "/Users/yin/Desktop/darkeye",
+                    "patchSummary": "clean",
+                    "source": "build-time git rev-parse HEAD + git status/diff"
+                },
+                "camera": {
+                    "distance": 0.2199999988079071,
+                    "pitch": 0,
+                    "target": [
+                        0,
+                        0.0949999988079071,
+                        0
+                    ],
+                    "verticalFov": 60,
+                    "yaw": 0
+                },
+                "covers": [
+                    {
+                        "exists": true,
+                        "name": "probe-black.png",
+                        "sha256": "435d53be2f1d6bd19ff08e2d61de8c6b669c3a15abc2199888e0c894b9e931ad"
+                    },
+                    {
+                        "exists": true,
+                        "name": "probe-checker.png",
+                        "sha256": "be773f980fb16d2eeeb3d95a3a1a3475901e42dc72b3da55efd7ef7ae8702b64"
+                    },
+                    {
+                        "exists": true,
+                        "name": "probe-color-bars.png",
+                        "sha256": "cd87e242f2266dbac1f663e8e6921c68a31f0063b3aac473b12b2efe9815def0"
+                    },
+                    {
+                        "exists": true,
+                        "name": "probe-color-text.png",
+                        "sha256": "cbb96211c6a45083a6b442198cf2a51ffbca67cd1daa2db9f0df924886111452"
+                    },
+                    {
+                        "exists": true,
+                        "name": "probe-gray.png",
+                        "sha256": "63bcc8ac545a891cc3db8a4c0188346fd3148fed4d934aa46bc775d2d669de57"
+                    },
+                    {
+                        "exists": true,
+                        "name": "probe-white.png",
+                        "sha256": "0d866c0949ef7851c8372525c6e4f72365111ed5e866de5a85ae7a5116ecbd6f"
+                    }
+                ],
+                "deviceId": "0",
+                "deviceName": "Apple M6",
+                "deviceType": "integrated",
+                "dpr": 2,
+                "driverVersion": null,
+                "driverVersionUnavailableReason": "QRhiDriverInfo exposes deviceName/deviceId/vendorId/deviceType but no driver version.",
+                "environment": "lebombo_1k.hdr",
+                "environmentPreset": "legacy",
+                "gpuFeatureStatus": {
+                    "backendSource": "QRhi::backendName() via canvas statistics",
+                    "deviceSource": "QRhi::driverInfo() via canvas statistics",
+                    "driverMemorySource": null,
+                    "driverMemoryUnavailableReason": "Driver allocation totals are not exposed by QRhi; textureEstimateBytes is a renderer-owned estimate only.",
+                    "timestampQuerySource": null,
+                    "timestampQueryUnavailableReason": "QRhi public API exposes no portable GPU timestamp query; EnableTimestamps is backend-specific and not queryable here."
+                },
+                "gpuMemoryBytes": null,
+                "gpuTimeMs": null,
+                "kernel": "27.2.0",
+                "lighting": {
+                    "ao": true,
+                    "aoDepthAwareUpsampling": false,
+                    "aoRadius": 0.006000000052154064,
+                    "aoStrength": 1.100000023841858,
+                    "debugView": "off",
+                    "environment": "lebombo_1k.hdr",
+                    "environmentIntensity": 0.8600000143051147,
+                    "environmentPreset": "legacy",
+                    "environmentRotation": 155,
+                    "exposure": 1,
+                    "hdrBackground": true,
+                    "ibl": true,
+                    "keyLightCameraRelative": false,
+                    "keyLightDirection": [
+                        -0.41359075903892517,
+                        0.5203238725662231,
+                        0.7471317052841187
+                    ],
+                    "keyLightIntensity": 2.799999952316284,
+                    "legacyShadowBias": false,
+                    "shadows": true,
+                    "stripLightHalfSize": [
+                        0.024000000208616257,
+                        0.1599999964237213
+                    ],
+                    "stripLightPosition": [
+                        0.3499999940395355,
+                        0.15000000596046448,
+                        0.3799999952316284
+                    ],
+                    "stripLightRadiance": 2.5999999046325684,
+                    "toneMapping": true,
+                    "transmissionPassLimit": 8
+                },
+                "logicalHeight": 540,
+                "logicalWidth": 960,
+                "motionLevel": "full",
+                "os": "macOS Golden Gate (27.2.1)",
+                "pixelHeight": 1080,
+                "pixelWidth": 1920,
+                "qtVersion": "6.12.0",
+                "samples": 4,
+                "shellPreset": "模型原材质",
+                "state": {
+                    "bufferBytes": 327436,
+                    "coverCacheBytes": 11274240,
+                    "drawCalls": 243,
+                    "expanded": false,
+                    "geometryCount": 4,
+                    "geometryUploads": 4,
+                    "interactionState": "Idle",
+                    "itemCount": 20,
+                    "materialBindingBuilds": 29,
+                    "pendingCovers": 0,
+                    "pipelineGenerations": 14,
+                    "resourceGenerations": 1,
+                    "selectedId": "",
+                    "shadowDepthRange": 0.34255218505859375,
+                    "shadowLightHeight": 0.3193013072013855,
+                    "shadowLightWidth": 0.3404237627983093,
+                    "shadowWorldTexel": 0.00016622254042886198,
+                    "sourceTextureBytes": 5242828,
+                    "submittedFrames": 33,
+                    "textureEstimateBytes": 165458220,
+                    "textureUploadBytes": 11742724,
+                    "textureUploads": 18,
+                    "transmissionFallbackItems": 0,
+                    "transmissionPasses": 0,
+                    "visibleItemCount": 20
+                },
+                "theme": "light",
+                "vendorId": "0"
+            },
+            "scenario": "shelf-light-1920x1080",
+            "sha256": "f2643563e8b1d6b6649098f7db03fd512b030bf585bd46165d5f268bb8f27357"
+        },
+        {
+            "extra": {
+                "environment": "fireplace_1k.hdr",
+                "requestedPhysicalHeight": 720,
+                "requestedPhysicalWidth": 1280,
+                "theme": "dark"
+            },
+            "file": "shelf-dark-1280x720.png",
+            "imageHeight": 720,
+            "imageWidth": 1280,
+            "metadata": {
+                "architecture": "arm64",
+                "backend": "Metal",
+                "baselineOrCandidateCommit": "bcc75b663146081b88f089d7c5975d6b14a9878f",
+                "build": {
+                    "commit": "bcc75b663146081b88f089d7c5975d6b14a9878f",
+                    "dirty": false,
+                    "executableSourceRoot": "/Users/yin/Desktop/darkeye",
+                    "patchSummary": "clean",
+                    "source": "build-time git rev-parse HEAD + git status/diff"
+                },
+                "camera": {
+                    "distance": 0.2199999988079071,
+                    "pitch": 0,
+                    "target": [
+                        0,
+                        0.0949999988079071,
+                        0
+                    ],
+                    "verticalFov": 60,
+                    "yaw": 0
+                },
+                "covers": [
+                    {
+                        "exists": true,
+                        "name": "probe-black.png",
+                        "sha256": "435d53be2f1d6bd19ff08e2d61de8c6b669c3a15abc2199888e0c894b9e931ad"
+                    },
+                    {
+                        "exists": true,
+                        "name": "probe-checker.png",
+                        "sha256": "be773f980fb16d2eeeb3d95a3a1a3475901e42dc72b3da55efd7ef7ae8702b64"
+                    },
+                    {
+                        "exists": true,
+                        "name": "probe-color-bars.png",
+                        "sha256": "cd87e242f2266dbac1f663e8e6921c68a31f0063b3aac473b12b2efe9815def0"
+                    },
+                    {
+                        "exists": true,
+                        "name": "probe-color-text.png",
+                        "sha256": "cbb96211c6a45083a6b442198cf2a51ffbca67cd1daa2db9f0df924886111452"
+                    },
+                    {
+                        "exists": true,
+                        "name": "probe-gray.png",
+                        "sha256": "63bcc8ac545a891cc3db8a4c0188346fd3148fed4d934aa46bc775d2d669de57"
+                    },
+                    {
+                        "exists": true,
+                        "name": "probe-white.png",
+                        "sha256": "0d866c0949ef7851c8372525c6e4f72365111ed5e866de5a85ae7a5116ecbd6f"
+                    }
+                ],
+                "deviceId": "0",
+                "deviceName": "Apple M6",
+                "deviceType": "integrated",
+                "dpr": 2,
+                "driverVersion": null,
+                "driverVersionUnavailableReason": "QRhiDriverInfo exposes deviceName/deviceId/vendorId/deviceType but no driver version.",
+                "environment": "fireplace_1k.hdr",
+                "environmentPreset": "legacy",
+                "gpuFeatureStatus": {
+                    "backendSource": "QRhi::backendName() via canvas statistics",
+                    "deviceSource": "QRhi::driverInfo() via canvas statistics",
+                    "driverMemorySource": null,
+                    "driverMemoryUnavailableReason": "Driver allocation totals are not exposed by QRhi; textureEstimateBytes is a renderer-owned estimate only.",
+                    "timestampQuerySource": null,
+                    "timestampQueryUnavailableReason": "QRhi public API exposes no portable GPU timestamp query; EnableTimestamps is backend-specific and not queryable here."
+                },
+                "gpuMemoryBytes": null,
+                "gpuTimeMs": null,
+                "kernel": "27.2.0",
+                "lighting": {
+                    "ao": true,
+                    "aoDepthAwareUpsampling": false,
+                    "aoRadius": 0.006000000052154064,
+                    "aoStrength": 1.100000023841858,
+                    "debugView": "off",
+                    "environment": "fireplace_1k.hdr",
+                    "environmentIntensity": 0.8600000143051147,
+                    "environmentPreset": "legacy",
+                    "environmentRotation": 155,
+                    "exposure": 1,
+                    "hdrBackground": true,
+                    "ibl": true,
+                    "keyLightCameraRelative": false,
+                    "keyLightDirection": [
+                        -0.41359075903892517,
+                        0.5203238725662231,
+                        0.7471317052841187
+                    ],
+                    "keyLightIntensity": 2.799999952316284,
+                    "legacyShadowBias": false,
+                    "shadows": true,
+                    "stripLightHalfSize": [
+                        0.024000000208616257,
+                        0.1599999964237213
+                    ],
+                    "stripLightPosition": [
+                        0.3499999940395355,
+                        0.15000000596046448,
+                        0.3799999952316284
+                    ],
+                    "stripLightRadiance": 2.5999999046325684,
+                    "toneMapping": true,
+                    "transmissionPassLimit": 8
+                },
+                "logicalHeight": 360,
+                "logicalWidth": 640,
+                "motionLevel": "full",
+                "os": "macOS Golden Gate (27.2.1)",
+                "pixelHeight": 720,
+                "pixelWidth": 1280,
+                "qtVersion": "6.12.0",
+                "samples": 4,
+                "shellPreset": "模型原材质",
+                "state": {
+                    "bufferBytes": 327436,
+                    "coverCacheBytes": 11274240,
+                    "drawCalls": 243,
+                    "expanded": false,
+                    "geometryCount": 4,
+                    "geometryUploads": 4,
+                    "interactionState": "Idle",
+                    "itemCount": 20,
+                    "materialBindingBuilds": 43,
+                    "pendingCovers": 0,
+                    "pipelineGenerations": 20,
+                    "resourceGenerations": 1,
+                    "selectedId": "",
+                    "shadowDepthRange": 0.34255218505859375,
+                    "shadowLightHeight": 0.3193013072013855,
+                    "shadowLightWidth": 0.3404237627983093,
+                    "shadowWorldTexel": 0.00016622254042886198,
+                    "sourceTextureBytes": 5242828,
+                    "submittedFrames": 37,
+                    "textureEstimateBytes": 97490220,
+                    "textureUploadBytes": 15674884,
+                    "textureUploads": 24,
+                    "transmissionFallbackItems": 0,
+                    "transmissionPasses": 0,
+                    "visibleItemCount": 20
+                },
+                "theme": "dark",
+                "vendorId": "0"
+            },
+            "scenario": "shelf-dark-1280x720",
+            "sha256": "bccb94659250253e1fe24f5649a44e4dfa63142154b120cb66a952d85e2be15b"
+        },
+        {
+            "extra": {
+                "coverScenario": "black white checker gray color-text color-bars",
+                "theme": "light"
+            },
+            "file": "covers-black-white-checker.png",
+            "imageHeight": 720,
+            "imageWidth": 1280,
+            "metadata": {
+                "architecture": "arm64",
+                "backend": "Metal",
+                "baselineOrCandidateCommit": "bcc75b663146081b88f089d7c5975d6b14a9878f",
+                "build": {
+                    "commit": "bcc75b663146081b88f089d7c5975d6b14a9878f",
+                    "dirty": false,
+                    "executableSourceRoot": "/Users/yin/Desktop/darkeye",
+                    "patchSummary": "clean",
+                    "source": "build-time git rev-parse HEAD + git status/diff"
+                },
+                "camera": {
+                    "distance": 0.2199999988079071,
+                    "pitch": 0,
+                    "target": [
+                        0,
+                        0.0949999988079071,
+                        0
+                    ],
+                    "verticalFov": 60,
+                    "yaw": 0
+                },
+                "covers": [
+                    {
+                        "exists": true,
+                        "name": "probe-black.png",
+                        "sha256": "435d53be2f1d6bd19ff08e2d61de8c6b669c3a15abc2199888e0c894b9e931ad"
+                    },
+                    {
+                        "exists": true,
+                        "name": "probe-checker.png",
+                        "sha256": "be773f980fb16d2eeeb3d95a3a1a3475901e42dc72b3da55efd7ef7ae8702b64"
+                    },
+                    {
+                        "exists": true,
+                        "name": "probe-color-bars.png",
+                        "sha256": "cd87e242f2266dbac1f663e8e6921c68a31f0063b3aac473b12b2efe9815def0"
+                    },
+                    {
+                        "exists": true,
+                        "name": "probe-color-text.png",
+                        "sha256": "cbb96211c6a45083a6b442198cf2a51ffbca67cd1daa2db9f0df924886111452"
+                    },
+                    {
+                        "exists": true,
+                        "name": "probe-gray.png",
+                        "sha256": "63bcc8ac545a891cc3db8a4c0188346fd3148fed4d934aa46bc775d2d669de57"
+                    },
+                    {
+                        "exists": true,
+                        "name": "probe-white.png",
+                        "sha256": "0d866c0949ef7851c8372525c6e4f72365111ed5e866de5a85ae7a5116ecbd6f"
+                    }
+                ],
+                "deviceId": "0",
+                "deviceName": "Apple M6",
+                "deviceType": "integrated",
+                "dpr": 2,
+                "driverVersion": null,
+                "driverVersionUnavailableReason": "QRhiDriverInfo exposes deviceName/deviceId/vendorId/deviceType but no driver version.",
+                "environment": "lebombo_1k.hdr",
+                "environmentPreset": "legacy",
+                "gpuFeatureStatus": {
+                    "backendSource": "QRhi::backendName() via canvas statistics",
+                    "deviceSource": "QRhi::driverInfo() via canvas statistics",
+                    "driverMemorySource": null,
+                    "driverMemoryUnavailableReason": "Driver allocation totals are not exposed by QRhi; textureEstimateBytes is a renderer-owned estimate only.",
+                    "timestampQuerySource": null,
+                    "timestampQueryUnavailableReason": "QRhi public API exposes no portable GPU timestamp query; EnableTimestamps is backend-specific and not queryable here."
+                },
+                "gpuMemoryBytes": null,
+                "gpuTimeMs": null,
+                "kernel": "27.2.0",
+                "lighting": {
+                    "ao": true,
+                    "aoDepthAwareUpsampling": false,
+                    "aoRadius": 0.006000000052154064,
+                    "aoStrength": 1.100000023841858,
+                    "debugView": "off",
+                    "environment": "lebombo_1k.hdr",
+                    "environmentIntensity": 0.8600000143051147,
+                    "environmentPreset": "legacy",
+                    "environmentRotation": 155,
+                    "exposure": 1,
+                    "hdrBackground": true,
+                    "ibl": true,
+                    "keyLightCameraRelative": false,
+                    "keyLightDirection": [
+                        -0.41359075903892517,
+                        0.5203238725662231,
+                        0.7471317052841187
+                    ],
+                    "keyLightIntensity": 2.799999952316284,
+                    "legacyShadowBias": false,
+                    "shadows": true,
+                    "stripLightHalfSize": [
+                        0.024000000208616257,
+                        0.1599999964237213
+                    ],
+                    "stripLightPosition": [
+                        0.3499999940395355,
+                        0.15000000596046448,
+                        0.3799999952316284
+                    ],
+                    "stripLightRadiance": 2.5999999046325684,
+                    "toneMapping": true,
+                    "transmissionPassLimit": 8
+                },
+                "logicalHeight": 360,
+                "logicalWidth": 640,
+                "motionLevel": "full",
+                "os": "macOS Golden Gate (27.2.1)",
+                "pixelHeight": 720,
+                "pixelWidth": 1280,
+                "qtVersion": "6.12.0",
+                "samples": 4,
+                "shellPreset": "模型原材质",
+                "state": {
+                    "bufferBytes": 327436,
+                    "coverCacheBytes": 11274240,
+                    "drawCalls": 75,
+                    "expanded": false,
+                    "geometryCount": 4,
+                    "geometryUploads": 4,
+                    "interactionState": "Idle",
+                    "itemCount": 6,
+                    "materialBindingBuilds": 50,
+                    "pendingCovers": 0,
+                    "pipelineGenerations": 23,
+                    "resourceGenerations": 1,
+                    "selectedId": "",
+                    "shadowDepthRange": 0.2577857971191406,
+                    "shadowLightHeight": 0.2673420011997223,
+                    "shadowLightWidth": 0.16249260306358337,
+                    "shadowWorldTexel": 0.0001305380865233019,
+                    "sourceTextureBytes": 5242828,
+                    "submittedFrames": 40,
+                    "textureEstimateBytes": 97490220,
+                    "textureUploadBytes": 15674884,
+                    "textureUploads": 24,
+                    "transmissionFallbackItems": 0,
+                    "transmissionPasses": 0,
+                    "visibleItemCount": 6
+                },
+                "theme": "light",
+                "vendorId": "0"
+            },
+            "scenario": "covers-black-white-checker",
+            "sha256": "8560b19bc31e5d49476b774c99a149366e7d468e8bff92033ea59eaffb76b598"
+        },
+        {
+            "extra": {
+                "cameraDistance": 0.15000000596046448,
+                "closeupCases": 20
+            },
+            "file": "gaps-20-closeup.png",
+            "imageHeight": 720,
+            "imageWidth": 1280,
+            "metadata": {
+                "architecture": "arm64",
+                "backend": "Metal",
+                "baselineOrCandidateCommit": "bcc75b663146081b88f089d7c5975d6b14a9878f",
+                "build": {
+                    "commit": "bcc75b663146081b88f089d7c5975d6b14a9878f",
+                    "dirty": false,
+                    "executableSourceRoot": "/Users/yin/Desktop/darkeye",
+                    "patchSummary": "clean",
+                    "source": "build-time git rev-parse HEAD + git status/diff"
+                },
+                "camera": {
+                    "distance": 0.15000000596046448,
+                    "pitch": 0,
+                    "target": [
+                        0,
+                        0.0949999988079071,
+                        0
+                    ],
+                    "verticalFov": 60,
+                    "yaw": 0
+                },
+                "covers": [
+                    {
+                        "exists": true,
+                        "name": "probe-black.png",
+                        "sha256": "435d53be2f1d6bd19ff08e2d61de8c6b669c3a15abc2199888e0c894b9e931ad"
+                    },
+                    {
+                        "exists": true,
+                        "name": "probe-checker.png",
+                        "sha256": "be773f980fb16d2eeeb3d95a3a1a3475901e42dc72b3da55efd7ef7ae8702b64"
+                    },
+                    {
+                        "exists": true,
+                        "name": "probe-color-bars.png",
+                        "sha256": "cd87e242f2266dbac1f663e8e6921c68a31f0063b3aac473b12b2efe9815def0"
+                    },
+                    {
+                        "exists": true,
+                        "name": "probe-color-text.png",
+                        "sha256": "cbb96211c6a45083a6b442198cf2a51ffbca67cd1daa2db9f0df924886111452"
+                    },
+                    {
+                        "exists": true,
+                        "name": "probe-gray.png",
+                        "sha256": "63bcc8ac545a891cc3db8a4c0188346fd3148fed4d934aa46bc775d2d669de57"
+                    },
+                    {
+                        "exists": true,
+                        "name": "probe-white.png",
+                        "sha256": "0d866c0949ef7851c8372525c6e4f72365111ed5e866de5a85ae7a5116ecbd6f"
+                    }
+                ],
+                "deviceId": "0",
+                "deviceName": "Apple M6",
+                "deviceType": "integrated",
+                "dpr": 2,
+                "driverVersion": null,
+                "driverVersionUnavailableReason": "QRhiDriverInfo exposes deviceName/deviceId/vendorId/deviceType but no driver version.",
+                "environment": "lebombo_1k.hdr",
+                "environmentPreset": "legacy",
+                "gpuFeatureStatus": {
+                    "backendSource": "QRhi::backendName() via canvas statistics",
+                    "deviceSource": "QRhi::driverInfo() via canvas statistics",
+                    "driverMemorySource": null,
+                    "driverMemoryUnavailableReason": "Driver allocation totals are not exposed by QRhi; textureEstimateBytes is a renderer-owned estimate only.",
+                    "timestampQuerySource": null,
+                    "timestampQueryUnavailableReason": "QRhi public API exposes no portable GPU timestamp query; EnableTimestamps is backend-specific and not queryable here."
+                },
+                "gpuMemoryBytes": null,
+                "gpuTimeMs": null,
+                "kernel": "27.2.0",
+                "lighting": {
+                    "ao": true,
+                    "aoDepthAwareUpsampling": false,
+                    "aoRadius": 0.006000000052154064,
+                    "aoStrength": 1.100000023841858,
+                    "debugView": "off",
+                    "environment": "lebombo_1k.hdr",
+                    "environmentIntensity": 0.8600000143051147,
+                    "environmentPreset": "legacy",
+                    "environmentRotation": 155,
+                    "exposure": 1,
+                    "hdrBackground": true,
+                    "ibl": true,
+                    "keyLightCameraRelative": false,
+                    "keyLightDirection": [
+                        -0.41359075903892517,
+                        0.5203238725662231,
+                        0.7471317052841187
+                    ],
+                    "keyLightIntensity": 2.799999952316284,
+                    "legacyShadowBias": false,
+                    "shadows": true,
+                    "stripLightHalfSize": [
+                        0.024000000208616257,
+                        0.1599999964237213
+                    ],
+                    "stripLightPosition": [
+                        0.3499999940395355,
+                        0.15000000596046448,
+                        0.3799999952316284
+                    ],
+                    "stripLightRadiance": 2.5999999046325684,
+                    "toneMapping": true,
+                    "transmissionPassLimit": 8
+                },
+                "logicalHeight": 360,
+                "logicalWidth": 640,
+                "motionLevel": "full",
+                "os": "macOS Golden Gate (27.2.1)",
+                "pixelHeight": 720,
+                "pixelWidth": 1280,
+                "qtVersion": "6.12.0",
+                "samples": 4,
+                "shellPreset": "模型原材质",
+                "state": {
+                    "bufferBytes": 327436,
+                    "coverCacheBytes": 11274240,
+                    "drawCalls": 243,
+                    "expanded": false,
+                    "geometryCount": 4,
+                    "geometryUploads": 4,
+                    "interactionState": "Idle",
+                    "itemCount": 20,
+                    "materialBindingBuilds": 50,
+                    "pendingCovers": 0,
+                    "pipelineGenerations": 23,
+                    "resourceGenerations": 1,
+                    "selectedId": "",
+                    "shadowDepthRange": 0.3425520658493042,
+                    "shadowLightHeight": 0.3193013370037079,
+                    "shadowLightWidth": 0.3404237926006317,
+                    "shadowWorldTexel": 0.0001662225549807772,
+                    "sourceTextureBytes": 5242828,
+                    "submittedFrames": 42,
+                    "textureEstimateBytes": 97490220,
+                    "textureUploadBytes": 15674884,
+                    "textureUploads": 24,
+                    "transmissionFallbackItems": 0,
+                    "transmissionPasses": 0,
+                    "visibleItemCount": 20
+                },
+                "theme": "light",
+                "vendorId": "0"
+            },
+            "scenario": "gaps-20-closeup",
+            "sha256": "378ad411398f2e097cb9300b948bbb2b6bac59042e29c8dd02d5b6680ae50d1c"
+        },
+        {
+            "extra": {
+                "cameraPitch": -9,
+                "cameraYaw": 34
+            },
+            "file": "shelf-grazing.png",
+            "imageHeight": 720,
+            "imageWidth": 1280,
+            "metadata": {
+                "architecture": "arm64",
+                "backend": "Metal",
+                "baselineOrCandidateCommit": "bcc75b663146081b88f089d7c5975d6b14a9878f",
+                "build": {
+                    "commit": "bcc75b663146081b88f089d7c5975d6b14a9878f",
+                    "dirty": false,
+                    "executableSourceRoot": "/Users/yin/Desktop/darkeye",
+                    "patchSummary": "clean",
+                    "source": "build-time git rev-parse HEAD + git status/diff"
+                },
+                "camera": {
+                    "distance": 0.20999999344348907,
+                    "pitch": -9,
+                    "target": [
+                        0,
+                        0.0949999988079071,
+                        0
+                    ],
+                    "verticalFov": 60,
+                    "yaw": 34
+                },
+                "covers": [
+                    {
+                        "exists": true,
+                        "name": "probe-black.png",
+                        "sha256": "435d53be2f1d6bd19ff08e2d61de8c6b669c3a15abc2199888e0c894b9e931ad"
+                    },
+                    {
+                        "exists": true,
+                        "name": "probe-checker.png",
+                        "sha256": "be773f980fb16d2eeeb3d95a3a1a3475901e42dc72b3da55efd7ef7ae8702b64"
+                    },
+                    {
+                        "exists": true,
+                        "name": "probe-color-bars.png",
+                        "sha256": "cd87e242f2266dbac1f663e8e6921c68a31f0063b3aac473b12b2efe9815def0"
+                    },
+                    {
+                        "exists": true,
+                        "name": "probe-color-text.png",
+                        "sha256": "cbb96211c6a45083a6b442198cf2a51ffbca67cd1daa2db9f0df924886111452"
+                    },
+                    {
+                        "exists": true,
+                        "name": "probe-gray.png",
+                        "sha256": "63bcc8ac545a891cc3db8a4c0188346fd3148fed4d934aa46bc775d2d669de57"
+                    },
+                    {
+                        "exists": true,
+                        "name": "probe-white.png",
+                        "sha256": "0d866c0949ef7851c8372525c6e4f72365111ed5e866de5a85ae7a5116ecbd6f"
+                    }
+                ],
+                "deviceId": "0",
+                "deviceName": "Apple M6",
+                "deviceType": "integrated",
+                "dpr": 2,
+                "driverVersion": null,
+                "driverVersionUnavailableReason": "QRhiDriverInfo exposes deviceName/deviceId/vendorId/deviceType but no driver version.",
+                "environment": "lebombo_1k.hdr",
+                "environmentPreset": "legacy",
+                "gpuFeatureStatus": {
+                    "backendSource": "QRhi::backendName() via canvas statistics",
+                    "deviceSource": "QRhi::driverInfo() via canvas statistics",
+                    "driverMemorySource": null,
+                    "driverMemoryUnavailableReason": "Driver allocation totals are not exposed by QRhi; textureEstimateBytes is a renderer-owned estimate only.",
+                    "timestampQuerySource": null,
+                    "timestampQueryUnavailableReason": "QRhi public API exposes no portable GPU timestamp query; EnableTimestamps is backend-specific and not queryable here."
+                },
+                "gpuMemoryBytes": null,
+                "gpuTimeMs": null,
+                "kernel": "27.2.0",
+                "lighting": {
+                    "ao": true,
+                    "aoDepthAwareUpsampling": false,
+                    "aoRadius": 0.006000000052154064,
+                    "aoStrength": 1.100000023841858,
+                    "debugView": "off",
+                    "environment": "lebombo_1k.hdr",
+                    "environmentIntensity": 0.8600000143051147,
+                    "environmentPreset": "legacy",
+                    "environmentRotation": 155,
+                    "exposure": 1,
+                    "hdrBackground": true,
+                    "ibl": true,
+                    "keyLightCameraRelative": false,
+                    "keyLightDirection": [
+                        -0.41359075903892517,
+                        0.5203238725662231,
+                        0.7471317052841187
+                    ],
+                    "keyLightIntensity": 2.799999952316284,
+                    "legacyShadowBias": false,
+                    "shadows": true,
+                    "stripLightHalfSize": [
+                        0.024000000208616257,
+                        0.1599999964237213
+                    ],
+                    "stripLightPosition": [
+                        0.3499999940395355,
+                        0.15000000596046448,
+                        0.3799999952316284
+                    ],
+                    "stripLightRadiance": 2.5999999046325684,
+                    "toneMapping": true,
+                    "transmissionPassLimit": 8
+                },
+                "logicalHeight": 360,
+                "logicalWidth": 640,
+                "motionLevel": "full",
+                "os": "macOS Golden Gate (27.2.1)",
+                "pixelHeight": 720,
+                "pixelWidth": 1280,
+                "qtVersion": "6.12.0",
+                "samples": 4,
+                "shellPreset": "模型原材质",
+                "state": {
+                    "bufferBytes": 327436,
+                    "coverCacheBytes": 11274240,
+                    "drawCalls": 211,
+                    "expanded": false,
+                    "geometryCount": 4,
+                    "geometryUploads": 4,
+                    "interactionState": "Idle",
+                    "itemCount": 20,
+                    "materialBindingBuilds": 50,
+                    "pendingCovers": 0,
+                    "pipelineGenerations": 23,
+                    "resourceGenerations": 1,
+                    "selectedId": "",
+                    "shadowDepthRange": 0.3425520658493042,
+                    "shadowLightHeight": 0.3193013370037079,
+                    "shadowLightWidth": 0.3404237926006317,
+                    "shadowWorldTexel": 0.0001662225549807772,
+                    "sourceTextureBytes": 5242828,
+                    "submittedFrames": 43,
+                    "textureEstimateBytes": 97490220,
+                    "textureUploadBytes": 15674884,
+                    "textureUploads": 24,
+                    "transmissionFallbackItems": 0,
+                    "transmissionPasses": 0,
+                    "visibleItemCount": 20
+                },
+                "theme": "light",
+                "vendorId": "0"
+            },
+            "scenario": "shelf-grazing",
+            "sha256": "c0c7bfd5bda1dc6ce7721e10303081e691936ac2d95dc7c4ae0d90ac5a3821c7"
+        },
+        {
+            "extra": {
+                "selectedId": "probe-0011"
+            },
+            "file": "focused-closed.png",
+            "imageHeight": 720,
+            "imageWidth": 1280,
+            "metadata": {
+                "architecture": "arm64",
+                "backend": "Metal",
+                "baselineOrCandidateCommit": "bcc75b663146081b88f089d7c5975d6b14a9878f",
+                "build": {
+                    "commit": "bcc75b663146081b88f089d7c5975d6b14a9878f",
+                    "dirty": false,
+                    "executableSourceRoot": "/Users/yin/Desktop/darkeye",
+                    "patchSummary": "clean",
+                    "source": "build-time git rev-parse HEAD + git status/diff"
+                },
+                "camera": {
+                    "distance": 0.2199999988079071,
+                    "pitch": 0,
+                    "target": [
+                        0,
+                        0.0949999988079071,
+                        0
+                    ],
+                    "verticalFov": 60,
+                    "yaw": 0
+                },
+                "covers": [
+                    {
+                        "exists": true,
+                        "name": "probe-black.png",
+                        "sha256": "435d53be2f1d6bd19ff08e2d61de8c6b669c3a15abc2199888e0c894b9e931ad"
+                    },
+                    {
+                        "exists": true,
+                        "name": "probe-checker.png",
+                        "sha256": "be773f980fb16d2eeeb3d95a3a1a3475901e42dc72b3da55efd7ef7ae8702b64"
+                    },
+                    {
+                        "exists": true,
+                        "name": "probe-color-bars.png",
+                        "sha256": "cd87e242f2266dbac1f663e8e6921c68a31f0063b3aac473b12b2efe9815def0"
+                    },
+                    {
+                        "exists": true,
+                        "name": "probe-color-text.png",
+                        "sha256": "cbb96211c6a45083a6b442198cf2a51ffbca67cd1daa2db9f0df924886111452"
+                    },
+                    {
+                        "exists": true,
+                        "name": "probe-gray.png",
+                        "sha256": "63bcc8ac545a891cc3db8a4c0188346fd3148fed4d934aa46bc775d2d669de57"
+                    },
+                    {
+                        "exists": true,
+                        "name": "probe-white.png",
+                        "sha256": "0d866c0949ef7851c8372525c6e4f72365111ed5e866de5a85ae7a5116ecbd6f"
+                    }
+                ],
+                "deviceId": "0",
+                "deviceName": "Apple M6",
+                "deviceType": "integrated",
+                "dpr": 2,
+                "driverVersion": null,
+                "driverVersionUnavailableReason": "QRhiDriverInfo exposes deviceName/deviceId/vendorId/deviceType but no driver version.",
+                "environment": "lebombo_1k.hdr",
+                "environmentPreset": "legacy",
+                "gpuFeatureStatus": {
+                    "backendSource": "QRhi::backendName() via canvas statistics",
+                    "deviceSource": "QRhi::driverInfo() via canvas statistics",
+                    "driverMemorySource": null,
+                    "driverMemoryUnavailableReason": "Driver allocation totals are not exposed by QRhi; textureEstimateBytes is a renderer-owned estimate only.",
+                    "timestampQuerySource": null,
+                    "timestampQueryUnavailableReason": "QRhi public API exposes no portable GPU timestamp query; EnableTimestamps is backend-specific and not queryable here."
+                },
+                "gpuMemoryBytes": null,
+                "gpuTimeMs": null,
+                "kernel": "27.2.0",
+                "lighting": {
+                    "ao": true,
+                    "aoDepthAwareUpsampling": false,
+                    "aoRadius": 0.006000000052154064,
+                    "aoStrength": 1.100000023841858,
+                    "debugView": "off",
+                    "environment": "lebombo_1k.hdr",
+                    "environmentIntensity": 0.8600000143051147,
+                    "environmentPreset": "legacy",
+                    "environmentRotation": 155,
+                    "exposure": 1,
+                    "hdrBackground": true,
+                    "ibl": true,
+                    "keyLightCameraRelative": false,
+                    "keyLightDirection": [
+                        -0.41359075903892517,
+                        0.5203238725662231,
+                        0.7471317052841187
+                    ],
+                    "keyLightIntensity": 2.799999952316284,
+                    "legacyShadowBias": false,
+                    "shadows": true,
+                    "stripLightHalfSize": [
+                        0.024000000208616257,
+                        0.1599999964237213
+                    ],
+                    "stripLightPosition": [
+                        0.3499999940395355,
+                        0.15000000596046448,
+                        0.3799999952316284
+                    ],
+                    "stripLightRadiance": 2.5999999046325684,
+                    "toneMapping": true,
+                    "transmissionPassLimit": 8
+                },
+                "logicalHeight": 360,
+                "logicalWidth": 640,
+                "motionLevel": "full",
+                "os": "macOS Golden Gate (27.2.1)",
+                "pixelHeight": 720,
+                "pixelWidth": 1280,
+                "qtVersion": "6.12.0",
+                "samples": 4,
+                "shellPreset": "模型原材质",
+                "state": {
+                    "bufferBytes": 1981780,
+                    "coverCacheBytes": 11929600,
+                    "drawCalls": 267,
+                    "expanded": false,
+                    "geometryCount": 16,
+                    "geometryUploads": 16,
+                    "interactionState": "Focused",
+                    "itemCount": 20,
+                    "materialBindingBuilds": 51,
+                    "pendingCovers": 0,
+                    "pipelineGenerations": 23,
+                    "resourceGenerations": 1,
+                    "selectedId": "probe-0011",
+                    "shadowDepthRange": 0.3754836320877075,
+                    "shadowLightHeight": 0.3408716022968292,
+                    "shadowLightWidth": 0.36082571744918823,
+                    "shadowWorldTexel": 0.00017618443234823644,
+                    "sourceTextureBytes": 6116632,
+                    "submittedFrames": 71,
+                    "textureEstimateBytes": 98364024,
+                    "textureUploadBytes": 16330244,
+                    "textureUploads": 25,
+                    "transmissionFallbackItems": 0,
+                    "transmissionPasses": 0,
+                    "visibleItemCount": 20
+                },
+                "theme": "light",
+                "vendorId": "0"
+            },
+            "scenario": "focused-closed",
+            "sha256": "59cdb5a0ae7657967093d6c90625c85ed44b6c4b70f757519147e4a06c19dd00"
+        },
+        {
+            "extra": {
+                "selectedId": "probe-0011"
+            },
+            "file": "opened.png",
+            "imageHeight": 720,
+            "imageWidth": 1280,
+            "metadata": {
+                "architecture": "arm64",
+                "backend": "Metal",
+                "baselineOrCandidateCommit": "bcc75b663146081b88f089d7c5975d6b14a9878f",
+                "build": {
+                    "commit": "bcc75b663146081b88f089d7c5975d6b14a9878f",
+                    "dirty": false,
+                    "executableSourceRoot": "/Users/yin/Desktop/darkeye",
+                    "patchSummary": "clean",
+                    "source": "build-time git rev-parse HEAD + git status/diff"
+                },
+                "camera": {
+                    "distance": 0.2199999988079071,
+                    "pitch": 0,
+                    "target": [
+                        0,
+                        0.0949999988079071,
+                        0
+                    ],
+                    "verticalFov": 60,
+                    "yaw": 0
+                },
+                "covers": [
+                    {
+                        "exists": true,
+                        "name": "probe-black.png",
+                        "sha256": "435d53be2f1d6bd19ff08e2d61de8c6b669c3a15abc2199888e0c894b9e931ad"
+                    },
+                    {
+                        "exists": true,
+                        "name": "probe-checker.png",
+                        "sha256": "be773f980fb16d2eeeb3d95a3a1a3475901e42dc72b3da55efd7ef7ae8702b64"
+                    },
+                    {
+                        "exists": true,
+                        "name": "probe-color-bars.png",
+                        "sha256": "cd87e242f2266dbac1f663e8e6921c68a31f0063b3aac473b12b2efe9815def0"
+                    },
+                    {
+                        "exists": true,
+                        "name": "probe-color-text.png",
+                        "sha256": "cbb96211c6a45083a6b442198cf2a51ffbca67cd1daa2db9f0df924886111452"
+                    },
+                    {
+                        "exists": true,
+                        "name": "probe-gray.png",
+                        "sha256": "63bcc8ac545a891cc3db8a4c0188346fd3148fed4d934aa46bc775d2d669de57"
+                    },
+                    {
+                        "exists": true,
+                        "name": "probe-white.png",
+                        "sha256": "0d866c0949ef7851c8372525c6e4f72365111ed5e866de5a85ae7a5116ecbd6f"
+                    }
+                ],
+                "deviceId": "0",
+                "deviceName": "Apple M6",
+                "deviceType": "integrated",
+                "dpr": 2,
+                "driverVersion": null,
+                "driverVersionUnavailableReason": "QRhiDriverInfo exposes deviceName/deviceId/vendorId/deviceType but no driver version.",
+                "environment": "lebombo_1k.hdr",
+                "environmentPreset": "legacy",
+                "gpuFeatureStatus": {
+                    "backendSource": "QRhi::backendName() via canvas statistics",
+                    "deviceSource": "QRhi::driverInfo() via canvas statistics",
+                    "driverMemorySource": null,
+                    "driverMemoryUnavailableReason": "Driver allocation totals are not exposed by QRhi; textureEstimateBytes is a renderer-owned estimate only.",
+                    "timestampQuerySource": null,
+                    "timestampQueryUnavailableReason": "QRhi public API exposes no portable GPU timestamp query; EnableTimestamps is backend-specific and not queryable here."
+                },
+                "gpuMemoryBytes": null,
+                "gpuTimeMs": null,
+                "kernel": "27.2.0",
+                "lighting": {
+                    "ao": true,
+                    "aoDepthAwareUpsampling": false,
+                    "aoRadius": 0.006000000052154064,
+                    "aoStrength": 1.100000023841858,
+                    "debugView": "off",
+                    "environment": "lebombo_1k.hdr",
+                    "environmentIntensity": 0.8600000143051147,
+                    "environmentPreset": "legacy",
+                    "environmentRotation": 155,
+                    "exposure": 1,
+                    "hdrBackground": true,
+                    "ibl": true,
+                    "keyLightCameraRelative": false,
+                    "keyLightDirection": [
+                        -0.41359075903892517,
+                        0.5203238725662231,
+                        0.7471317052841187
+                    ],
+                    "keyLightIntensity": 2.799999952316284,
+                    "legacyShadowBias": false,
+                    "shadows": true,
+                    "stripLightHalfSize": [
+                        0.024000000208616257,
+                        0.1599999964237213
+                    ],
+                    "stripLightPosition": [
+                        0.3499999940395355,
+                        0.15000000596046448,
+                        0.3799999952316284
+                    ],
+                    "stripLightRadiance": 2.5999999046325684,
+                    "toneMapping": true,
+                    "transmissionPassLimit": 8
+                },
+                "logicalHeight": 360,
+                "logicalWidth": 640,
+                "motionLevel": "full",
+                "os": "macOS Golden Gate (27.2.1)",
+                "pixelHeight": 720,
+                "pixelWidth": 1280,
+                "qtVersion": "6.12.0",
+                "samples": 4,
+                "shellPreset": "模型原材质",
+                "state": {
+                    "bufferBytes": 2255956,
+                    "coverCacheBytes": 11929600,
+                    "drawCalls": 368,
+                    "expanded": true,
+                    "geometryCount": 19,
+                    "geometryUploads": 19,
+                    "interactionState": "Focused",
+                    "itemCount": 20,
+                    "materialBindingBuilds": 59,
+                    "pendingCovers": 0,
+                    "pipelineGenerations": 25,
+                    "resourceGenerations": 1,
+                    "selectedId": "probe-0011",
+                    "shadowDepthRange": 0.37458980083465576,
+                    "shadowLightHeight": 0.3403269648551941,
+                    "shadowLightWidth": 0.36725911498069763,
+                    "shadowWorldTexel": 0.00017932573973666877,
+                    "sourceTextureBytes": 6116632,
+                    "submittedFrames": 99,
+                    "textureEstimateBytes": 135228024,
+                    "textureUploadBytes": 16330244,
+                    "textureUploads": 25,
+                    "transmissionFallbackItems": 0,
+                    "transmissionPasses": 2,
+                    "visibleItemCount": 20
+                },
+                "theme": "light",
+                "vendorId": "0"
+            },
+            "scenario": "opened",
+            "sha256": "6d1b6ce23f13afb410ef6d15fd62364c464c7d0f791ab6625ae083c289a45ee5"
+        },
+        {
+            "extra": {
+                "interactionState": "Returning",
+                "selectedId": "probe-0011"
+            },
+            "file": "return-mid.png",
+            "imageHeight": 720,
+            "imageWidth": 1280,
+            "metadata": {
+                "architecture": "arm64",
+                "backend": "Metal",
+                "baselineOrCandidateCommit": "bcc75b663146081b88f089d7c5975d6b14a9878f",
+                "build": {
+                    "commit": "bcc75b663146081b88f089d7c5975d6b14a9878f",
+                    "dirty": false,
+                    "executableSourceRoot": "/Users/yin/Desktop/darkeye",
+                    "patchSummary": "clean",
+                    "source": "build-time git rev-parse HEAD + git status/diff"
+                },
+                "camera": {
+                    "distance": 0.2199999988079071,
+                    "pitch": 0,
+                    "target": [
+                        0,
+                        0.0949999988079071,
+                        0
+                    ],
+                    "verticalFov": 60,
+                    "yaw": 0
+                },
+                "covers": [
+                    {
+                        "exists": true,
+                        "name": "probe-black.png",
+                        "sha256": "435d53be2f1d6bd19ff08e2d61de8c6b669c3a15abc2199888e0c894b9e931ad"
+                    },
+                    {
+                        "exists": true,
+                        "name": "probe-checker.png",
+                        "sha256": "be773f980fb16d2eeeb3d95a3a1a3475901e42dc72b3da55efd7ef7ae8702b64"
+                    },
+                    {
+                        "exists": true,
+                        "name": "probe-color-bars.png",
+                        "sha256": "cd87e242f2266dbac1f663e8e6921c68a31f0063b3aac473b12b2efe9815def0"
+                    },
+                    {
+                        "exists": true,
+                        "name": "probe-color-text.png",
+                        "sha256": "cbb96211c6a45083a6b442198cf2a51ffbca67cd1daa2db9f0df924886111452"
+                    },
+                    {
+                        "exists": true,
+                        "name": "probe-gray.png",
+                        "sha256": "63bcc8ac545a891cc3db8a4c0188346fd3148fed4d934aa46bc775d2d669de57"
+                    },
+                    {
+                        "exists": true,
+                        "name": "probe-white.png",
+                        "sha256": "0d866c0949ef7851c8372525c6e4f72365111ed5e866de5a85ae7a5116ecbd6f"
+                    }
+                ],
+                "deviceId": "0",
+                "deviceName": "Apple M6",
+                "deviceType": "integrated",
+                "dpr": 2,
+                "driverVersion": null,
+                "driverVersionUnavailableReason": "QRhiDriverInfo exposes deviceName/deviceId/vendorId/deviceType but no driver version.",
+                "environment": "lebombo_1k.hdr",
+                "environmentPreset": "legacy",
+                "gpuFeatureStatus": {
+                    "backendSource": "QRhi::backendName() via canvas statistics",
+                    "deviceSource": "QRhi::driverInfo() via canvas statistics",
+                    "driverMemorySource": null,
+                    "driverMemoryUnavailableReason": "Driver allocation totals are not exposed by QRhi; textureEstimateBytes is a renderer-owned estimate only.",
+                    "timestampQuerySource": null,
+                    "timestampQueryUnavailableReason": "QRhi public API exposes no portable GPU timestamp query; EnableTimestamps is backend-specific and not queryable here."
+                },
+                "gpuMemoryBytes": null,
+                "gpuTimeMs": null,
+                "kernel": "27.2.0",
+                "lighting": {
+                    "ao": true,
+                    "aoDepthAwareUpsampling": false,
+                    "aoRadius": 0.006000000052154064,
+                    "aoStrength": 1.100000023841858,
+                    "debugView": "off",
+                    "environment": "lebombo_1k.hdr",
+                    "environmentIntensity": 0.8600000143051147,
+                    "environmentPreset": "legacy",
+                    "environmentRotation": 155,
+                    "exposure": 1,
+                    "hdrBackground": true,
+                    "ibl": true,
+                    "keyLightCameraRelative": false,
+                    "keyLightDirection": [
+                        -0.41359075903892517,
+                        0.5203238725662231,
+                        0.7471317052841187
+                    ],
+                    "keyLightIntensity": 2.799999952316284,
+                    "legacyShadowBias": false,
+                    "shadows": true,
+                    "stripLightHalfSize": [
+                        0.024000000208616257,
+                        0.1599999964237213
+                    ],
+                    "stripLightPosition": [
+                        0.3499999940395355,
+                        0.15000000596046448,
+                        0.3799999952316284
+                    ],
+                    "stripLightRadiance": 2.5999999046325684,
+                    "toneMapping": true,
+                    "transmissionPassLimit": 8
+                },
+                "logicalHeight": 360,
+                "logicalWidth": 640,
+                "motionLevel": "full",
+                "os": "macOS Golden Gate (27.2.1)",
+                "pixelHeight": 720,
+                "pixelWidth": 1280,
+                "qtVersion": "6.12.0",
+                "samples": 4,
+                "shellPreset": "模型原材质",
+                "state": {
+                    "bufferBytes": 2255956,
+                    "coverCacheBytes": 11929600,
+                    "drawCalls": 368,
+                    "expanded": false,
+                    "geometryCount": 19,
+                    "geometryUploads": 19,
+                    "interactionState": "Returning",
+                    "itemCount": 20,
+                    "materialBindingBuilds": 59,
+                    "pendingCovers": 0,
+                    "pipelineGenerations": 25,
+                    "resourceGenerations": 1,
+                    "selectedId": "probe-0011",
+                    "shadowDepthRange": 0.3802640438079834,
+                    "shadowLightHeight": 0.343784362077713,
+                    "shadowLightWidth": 0.37093737721443176,
+                    "shadowWorldTexel": 0.00018112176621798426,
+                    "sourceTextureBytes": 6116632,
+                    "submittedFrames": 121,
+                    "textureEstimateBytes": 135228024,
+                    "textureUploadBytes": 16330244,
+                    "textureUploads": 25,
+                    "transmissionFallbackItems": 0,
+                    "transmissionPasses": 2,
+                    "visibleItemCount": 20
+                },
+                "theme": "light",
+                "vendorId": "0"
+            },
+            "scenario": "return-mid",
+            "sha256": "26a9b38c2baaaa1751c9c4662c9a4c2b72881ee344a89b659a18fea0c9168829"
+        },
+        {
+            "extra": {
+                "requestedPhysicalHeight": 720,
+                "requestedPhysicalWidth": 480
+            },
+            "file": "narrow-480x720.png",
+            "imageHeight": 720,
+            "imageWidth": 480,
+            "metadata": {
+                "architecture": "arm64",
+                "backend": "Metal",
+                "baselineOrCandidateCommit": "bcc75b663146081b88f089d7c5975d6b14a9878f",
+                "build": {
+                    "commit": "bcc75b663146081b88f089d7c5975d6b14a9878f",
+                    "dirty": false,
+                    "executableSourceRoot": "/Users/yin/Desktop/darkeye",
+                    "patchSummary": "clean",
+                    "source": "build-time git rev-parse HEAD + git status/diff"
+                },
+                "camera": {
+                    "distance": 0.2199999988079071,
+                    "pitch": 0,
+                    "target": [
+                        0,
+                        0.0949999988079071,
+                        0
+                    ],
+                    "verticalFov": 60,
+                    "yaw": 0
+                },
+                "covers": [
+                    {
+                        "exists": true,
+                        "name": "probe-black.png",
+                        "sha256": "435d53be2f1d6bd19ff08e2d61de8c6b669c3a15abc2199888e0c894b9e931ad"
+                    },
+                    {
+                        "exists": true,
+                        "name": "probe-checker.png",
+                        "sha256": "be773f980fb16d2eeeb3d95a3a1a3475901e42dc72b3da55efd7ef7ae8702b64"
+                    },
+                    {
+                        "exists": true,
+                        "name": "probe-color-bars.png",
+                        "sha256": "cd87e242f2266dbac1f663e8e6921c68a31f0063b3aac473b12b2efe9815def0"
+                    },
+                    {
+                        "exists": true,
+                        "name": "probe-color-text.png",
+                        "sha256": "cbb96211c6a45083a6b442198cf2a51ffbca67cd1daa2db9f0df924886111452"
+                    },
+                    {
+                        "exists": true,
+                        "name": "probe-gray.png",
+                        "sha256": "63bcc8ac545a891cc3db8a4c0188346fd3148fed4d934aa46bc775d2d669de57"
+                    },
+                    {
+                        "exists": true,
+                        "name": "probe-white.png",
+                        "sha256": "0d866c0949ef7851c8372525c6e4f72365111ed5e866de5a85ae7a5116ecbd6f"
+                    }
+                ],
+                "deviceId": "0",
+                "deviceName": "Apple M6",
+                "deviceType": "integrated",
+                "dpr": 2,
+                "driverVersion": null,
+                "driverVersionUnavailableReason": "QRhiDriverInfo exposes deviceName/deviceId/vendorId/deviceType but no driver version.",
+                "environment": "lebombo_1k.hdr",
+                "environmentPreset": "legacy",
+                "gpuFeatureStatus": {
+                    "backendSource": "QRhi::backendName() via canvas statistics",
+                    "deviceSource": "QRhi::driverInfo() via canvas statistics",
+                    "driverMemorySource": null,
+                    "driverMemoryUnavailableReason": "Driver allocation totals are not exposed by QRhi; textureEstimateBytes is a renderer-owned estimate only.",
+                    "timestampQuerySource": null,
+                    "timestampQueryUnavailableReason": "QRhi public API exposes no portable GPU timestamp query; EnableTimestamps is backend-specific and not queryable here."
+                },
+                "gpuMemoryBytes": null,
+                "gpuTimeMs": null,
+                "kernel": "27.2.0",
+                "lighting": {
+                    "ao": true,
+                    "aoDepthAwareUpsampling": false,
+                    "aoRadius": 0.006000000052154064,
+                    "aoStrength": 1.100000023841858,
+                    "debugView": "off",
+                    "environment": "lebombo_1k.hdr",
+                    "environmentIntensity": 0.8600000143051147,
+                    "environmentPreset": "legacy",
+                    "environmentRotation": 155,
+                    "exposure": 1,
+                    "hdrBackground": true,
+                    "ibl": true,
+                    "keyLightCameraRelative": false,
+                    "keyLightDirection": [
+                        -0.41359075903892517,
+                        0.5203238725662231,
+                        0.7471317052841187
+                    ],
+                    "keyLightIntensity": 2.799999952316284,
+                    "legacyShadowBias": false,
+                    "shadows": true,
+                    "stripLightHalfSize": [
+                        0.024000000208616257,
+                        0.1599999964237213
+                    ],
+                    "stripLightPosition": [
+                        0.3499999940395355,
+                        0.15000000596046448,
+                        0.3799999952316284
+                    ],
+                    "stripLightRadiance": 2.5999999046325684,
+                    "toneMapping": true,
+                    "transmissionPassLimit": 8
+                },
+                "logicalHeight": 360,
+                "logicalWidth": 240,
+                "motionLevel": "full",
+                "os": "macOS Golden Gate (27.2.1)",
+                "pixelHeight": 720,
+                "pixelWidth": 480,
+                "qtVersion": "6.12.0",
+                "samples": 4,
+                "shellPreset": "模型原材质",
+                "state": {
+                    "bufferBytes": 327436,
+                    "coverCacheBytes": 11929600,
+                    "drawCalls": 243,
+                    "expanded": false,
+                    "geometryCount": 4,
+                    "geometryUploads": 19,
+                    "interactionState": "Idle",
+                    "itemCount": 20,
+                    "materialBindingBuilds": 74,
+                    "pendingCovers": 0,
+                    "pipelineGenerations": 28,
+                    "resourceGenerations": 1,
+                    "selectedId": "",
+                    "shadowDepthRange": 0.3425520658493042,
+                    "shadowLightHeight": 0.3193013370037079,
+                    "shadowLightWidth": 0.3404237926006317,
+                    "shadowWorldTexel": 0.0001662225549807772,
+                    "sourceTextureBytes": 5242828,
+                    "submittedFrames": 143,
+                    "textureEstimateBytes": 63506220,
+                    "textureUploadBytes": 16330244,
+                    "textureUploads": 25,
+                    "transmissionFallbackItems": 0,
+                    "transmissionPasses": 0,
+                    "visibleItemCount": 20
+                },
+                "theme": "light",
+                "vendorId": "0"
+            },
+            "scenario": "narrow-480x720",
+            "sha256": "6b7788c3e6f18e902a4bc3bd4d38ef348a09fa6208ddc0b1a5b7eab73cf61fd8"
+        }
+    ],
+    "scene": {
+        "camera": {
+            "distance": 0.2199999988079071,
+            "pitch": 0,
+            "target": [
+                0,
+                0.0949999988079071,
+                0
+            ],
+            "verticalFov": 60,
+            "yaw": 0
+        },
+        "coverCount": 6,
+        "datasetDigest": "6572db4b588a5edc9c92d6fbac7ccc9f1589ca068c970a0f24db66c8f4ed5b9b",
+        "kind": "visual-probe",
+        "motionLevel": "full",
+        "pose": "fixed-camera-indexed-shelf",
+        "shellPreset": "模型原材质",
+        "theme": "light"
+    },
+    "schemaVersion": 2,
+    "status": "passed",
+    "themeVerification": [
+        {
+            "environment": "lebombo_1k.hdr",
+            "theme": "light",
+            "verified": true
+        },
+        {
+            "environment": "fireplace_1k.hdr",
+            "theme": "dark",
+            "verified": true
+        },
+        {
+            "environment": "lebombo_1k.hdr",
+            "theme": "light",
+            "verified": true
+        }
+    ]
+}

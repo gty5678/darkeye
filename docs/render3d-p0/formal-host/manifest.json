@@ -1,0 +1,1234 @@
+{
+    "architecture": "arm64",
+    "benchmarkConfig": {
+        "roundMs": 10000,
+        "rounds": 3,
+        "warmupMs": 2000
+    },
+    "build": {
+        "commit": "bcc75b663146081b88f089d7c5975d6b14a9878f",
+        "dirty": false,
+        "patchSummary": "clean",
+        "source": "build-time git rev-parse HEAD + git status/diff"
+    },
+    "datasetDigest": "d715bc5032637012bf30f98bed550c56149a3eb6bfd5003386e13b8cf4b9bac9",
+    "kernel": "27.2.0",
+    "kind": "render3d-p0-formal-host-gate",
+    "measurements": [
+        {
+            "cpuSubmissionSamples": 1509,
+            "dpr": 2,
+            "frameIntervalSamples": 1506,
+            "frameSubmissionHz": 50.29119499075905,
+            "frameSubmissions": 1509,
+            "gestureCount": 0,
+            "gpuMemoryBytes": null,
+            "gpuTimeMs": null,
+            "issues": [
+            ],
+            "mode": "scroll",
+            "p50CpuSubmissionMs": 0.41975,
+            "p50FrameIntervalMs": 19.264,
+            "p95CpuSubmissionMs": 0.748167,
+            "p95FrameIntervalMs": 25.158334,
+            "physicalHeight": 720,
+            "physicalWidth": 1280,
+            "requestedPhysicalHeight": 720,
+            "requestedPhysicalWidth": 1280,
+            "roundMs": 10000,
+            "rounds": [
+                {
+                    "cpuSubmissionSamples": 505,
+                    "durationSeconds": 10.002925208,
+                    "frameIntervalSamples": 504,
+                    "frameSubmissionHz": 50.485232019541456,
+                    "frameSubmissions": 505,
+                    "gestureSamples": 0,
+                    "p50CpuSubmissionMs": 0.430625,
+                    "p50FrameIntervalMs": 18.985458,
+                    "p50GestureMs": null,
+                    "p95CpuSubmissionMs": 1.622708,
+                    "p95FrameIntervalMs": 25.286166,
+                    "p95GestureMs": null,
+                    "valid": true
+                },
+                {
+                    "cpuSubmissionSamples": 503,
+                    "durationSeconds": 10.001722583,
+                    "frameIntervalSamples": 502,
+                    "frameSubmissionHz": 50.29133689980092,
+                    "frameSubmissions": 503,
+                    "gestureSamples": 0,
+                    "p50CpuSubmissionMs": 0.417625,
+                    "p50FrameIntervalMs": 19.252083,
+                    "p50GestureMs": null,
+                    "p95CpuSubmissionMs": 0.546333,
+                    "p95FrameIntervalMs": 24.657542,
+                    "p95GestureMs": null,
+                    "valid": true
+                },
+                {
+                    "cpuSubmissionSamples": 501,
+                    "durationSeconds": 10.000604625,
+                    "frameIntervalSamples": 500,
+                    "frameSubmissionHz": 50.0969710118902,
+                    "frameSubmissions": 501,
+                    "gestureSamples": 0,
+                    "p50CpuSubmissionMs": 0.413375,
+                    "p50FrameIntervalMs": 19.803416,
+                    "p50GestureMs": null,
+                    "p95CpuSubmissionMs": 0.524375,
+                    "p95FrameIntervalMs": 25.076083,
+                    "p95GestureMs": null,
+                    "valid": true
+                }
+            ],
+            "roundsRequested": 3,
+            "samples": 4,
+            "valid": true,
+            "warmupMs": 2000
+        },
+        {
+            "cpuSubmissionSamples": 1657,
+            "dpr": 2,
+            "frameIntervalSamples": 1654,
+            "frameSubmissionHz": 51.58214620562007,
+            "frameSubmissions": 1657,
+            "gestureCount": 36,
+            "gpuMemoryBytes": null,
+            "gpuTimeMs": null,
+            "issues": [
+            ],
+            "mode": "pull",
+            "p50CpuSubmissionMs": 0.413667,
+            "p50FrameIntervalMs": 20.160041,
+            "p95CpuSubmissionMs": 0.491042,
+            "p95FrameIntervalMs": 25.993125,
+            "physicalHeight": 720,
+            "physicalWidth": 1280,
+            "requestedPhysicalHeight": 720,
+            "requestedPhysicalWidth": 1280,
+            "roundMs": 10000,
+            "rounds": [
+                {
+                    "cpuSubmissionSamples": 559,
+                    "durationSeconds": 10.736790958,
+                    "frameIntervalSamples": 558,
+                    "frameSubmissionHz": 52.063973508163365,
+                    "frameSubmissions": 559,
+                    "gestureSamples": 12,
+                    "p50CpuSubmissionMs": 0.416459,
+                    "p50FrameIntervalMs": 18.915584,
+                    "p50GestureMs": 892.151375,
+                    "p95CpuSubmissionMs": 0.514958,
+                    "p95FrameIntervalMs": 25.78075,
+                    "p95GestureMs": 920.524083,
+                    "valid": true
+                },
+                {
+                    "cpuSubmissionSamples": 550,
+                    "durationSeconds": 10.658789334,
+                    "frameIntervalSamples": 549,
+                    "frameSubmissionHz": 51.60060704507775,
+                    "frameSubmissions": 550,
+                    "gestureSamples": 12,
+                    "p50CpuSubmissionMs": 0.41,
+                    "p50FrameIntervalMs": 20.122542,
+                    "p50GestureMs": 885.954083,
+                    "p95CpuSubmissionMs": 0.476167,
+                    "p95FrameIntervalMs": 26.258334,
+                    "p95GestureMs": 921.754625,
+                    "valid": true
+                },
+                {
+                    "cpuSubmissionSamples": 548,
+                    "durationSeconds": 10.727937667,
+                    "frameIntervalSamples": 547,
+                    "frameSubmissionHz": 51.08157942469148,
+                    "frameSubmissions": 548,
+                    "gestureSamples": 12,
+                    "p50CpuSubmissionMs": 0.415458,
+                    "p50FrameIntervalMs": 21.309375,
+                    "p50GestureMs": 889.376083,
+                    "p95CpuSubmissionMs": 0.491042,
+                    "p95FrameIntervalMs": 25.985958,
+                    "p95GestureMs": 929.348334,
+                    "valid": true
+                }
+            ],
+            "roundsRequested": 3,
+            "samples": 4,
+            "valid": true,
+            "warmupMs": 2000
+        },
+        {
+            "cpuSubmissionSamples": 1561,
+            "dpr": 2,
+            "frameIntervalSamples": 1558,
+            "frameSubmissionHz": 50.872902226822745,
+            "frameSubmissions": 1561,
+            "gestureCount": 18,
+            "gpuMemoryBytes": null,
+            "gpuTimeMs": null,
+            "issues": [
+            ],
+            "mode": "open",
+            "p50CpuSubmissionMs": 0.598,
+            "p50FrameIntervalMs": 19.094417,
+            "p95CpuSubmissionMs": 0.932792,
+            "p95FrameIntervalMs": 26.232958,
+            "physicalHeight": 720,
+            "physicalWidth": 1280,
+            "requestedPhysicalHeight": 720,
+            "requestedPhysicalWidth": 1280,
+            "roundMs": 10000,
+            "rounds": [
+                {
+                    "cpuSubmissionSamples": 518,
+                    "durationSeconds": 10.166840708,
+                    "frameIntervalSamples": 517,
+                    "frameSubmissionHz": 50.949947469168116,
+                    "frameSubmissions": 518,
+                    "gestureSamples": 6,
+                    "p50CpuSubmissionMs": 0.593083,
+                    "p50FrameIntervalMs": 19.124916,
+                    "p50GestureMs": 1697.723583,
+                    "p95CpuSubmissionMs": 0.690417,
+                    "p95FrameIntervalMs": 26.106083,
+                    "p95GestureMs": 1702.479583,
+                    "valid": true
+                },
+                {
+                    "cpuSubmissionSamples": 523,
+                    "durationSeconds": 10.279744917,
+                    "frameIntervalSamples": 522,
+                    "frameSubmissionHz": 50.876748812618416,
+                    "frameSubmissions": 523,
+                    "gestureSamples": 6,
+                    "p50CpuSubmissionMs": 0.590167,
+                    "p50FrameIntervalMs": 19.009416,
+                    "p50GestureMs": 1708.904458,
+                    "p95CpuSubmissionMs": 0.703125,
+                    "p95FrameIntervalMs": 26.21875,
+                    "p95GestureMs": 1734.907083,
+                    "valid": true
+                },
+                {
+                    "cpuSubmissionSamples": 520,
+                    "durationSeconds": 10.237726291,
+                    "frameIntervalSamples": 519,
+                    "frameSubmissionHz": 50.79252806916051,
+                    "frameSubmissions": 520,
+                    "gestureSamples": 6,
+                    "p50CpuSubmissionMs": 0.606708,
+                    "p50FrameIntervalMs": 19.103792,
+                    "p50GestureMs": 1704.882917,
+                    "p95CpuSubmissionMs": 1.888666,
+                    "p95FrameIntervalMs": 26.381834,
+                    "p95GestureMs": 1736.881542,
+                    "valid": true
+                }
+            ],
+            "roundsRequested": 3,
+            "samples": 4,
+            "valid": true,
+            "warmupMs": 2000
+        },
+        {
+            "cpuSubmissionSamples": 1501,
+            "dpr": 2,
+            "frameIntervalSamples": 1498,
+            "frameSubmissionHz": 50.00133803380706,
+            "frameSubmissions": 1501,
+            "gestureCount": 0,
+            "gpuMemoryBytes": null,
+            "gpuTimeMs": null,
+            "issues": [
+            ],
+            "mode": "scroll",
+            "p50CpuSubmissionMs": 1.35025,
+            "p50FrameIntervalMs": 19.949709,
+            "p95CpuSubmissionMs": 2.033791,
+            "p95FrameIntervalMs": 26.563,
+            "physicalHeight": 1080,
+            "physicalWidth": 1920,
+            "requestedPhysicalHeight": 1080,
+            "requestedPhysicalWidth": 1920,
+            "roundMs": 10000,
+            "rounds": [
+                {
+                    "cpuSubmissionSamples": 502,
+                    "durationSeconds": 10.004683166,
+                    "frameIntervalSamples": 501,
+                    "frameSubmissionHz": 50.17650151141228,
+                    "frameSubmissions": 502,
+                    "gestureSamples": 0,
+                    "p50CpuSubmissionMs": 1.207333,
+                    "p50FrameIntervalMs": 20.00375,
+                    "p50GestureMs": null,
+                    "p95CpuSubmissionMs": 2.244125,
+                    "p95FrameIntervalMs": 25.512875,
+                    "p95GestureMs": null,
+                    "valid": true
+                },
+                {
+                    "cpuSubmissionSamples": 499,
+                    "durationSeconds": 10.008403917,
+                    "frameIntervalSamples": 498,
+                    "frameSubmissionHz": 49.858099666862195,
+                    "frameSubmissions": 499,
+                    "gestureSamples": 0,
+                    "p50CpuSubmissionMs": 1.368041,
+                    "p50FrameIntervalMs": 19.968041,
+                    "p50GestureMs": null,
+                    "p95CpuSubmissionMs": 2.076083,
+                    "p95FrameIntervalMs": 26.623541,
+                    "p95GestureMs": null,
+                    "valid": true
+                },
+                {
+                    "cpuSubmissionSamples": 500,
+                    "durationSeconds": 10.006109583,
+                    "frameIntervalSamples": 499,
+                    "frameSubmissionHz": 49.969470737106555,
+                    "frameSubmissions": 500,
+                    "gestureSamples": 0,
+                    "p50CpuSubmissionMs": 1.394959,
+                    "p50FrameIntervalMs": 19.892125,
+                    "p50GestureMs": null,
+                    "p95CpuSubmissionMs": 1.879166,
+                    "p95FrameIntervalMs": 26.922667,
+                    "p95GestureMs": null,
+                    "valid": true
+                }
+            ],
+            "roundsRequested": 3,
+            "samples": 4,
+            "valid": true,
+            "warmupMs": 2000
+        },
+        {
+            "cpuSubmissionSamples": 1634,
+            "dpr": 2,
+            "frameIntervalSamples": 1631,
+            "frameSubmissionHz": 50.861961219299666,
+            "frameSubmissions": 1634,
+            "gestureCount": 36,
+            "gpuMemoryBytes": null,
+            "gpuTimeMs": null,
+            "issues": [
+            ],
+            "mode": "pull",
+            "p50CpuSubmissionMs": 1.952959,
+            "p50FrameIntervalMs": 19.851959,
+            "p95CpuSubmissionMs": 2.909,
+            "p95FrameIntervalMs": 25.3665,
+            "physicalHeight": 1080,
+            "physicalWidth": 1920,
+            "requestedPhysicalHeight": 1080,
+            "requestedPhysicalWidth": 1920,
+            "roundMs": 10000,
+            "rounds": [
+                {
+                    "cpuSubmissionSamples": 547,
+                    "durationSeconds": 10.700617709,
+                    "frameIntervalSamples": 546,
+                    "frameSubmissionHz": 51.11854426309736,
+                    "frameSubmissions": 547,
+                    "gestureSamples": 12,
+                    "p50CpuSubmissionMs": 1.554792,
+                    "p50FrameIntervalMs": 19.541041,
+                    "p50GestureMs": 889.624334,
+                    "p95CpuSubmissionMs": 2.793833,
+                    "p95FrameIntervalMs": 25.3665,
+                    "p95GestureMs": 913.13425,
+                    "valid": true
+                },
+                {
+                    "cpuSubmissionSamples": 545,
+                    "durationSeconds": 10.73217675,
+                    "frameIntervalSamples": 544,
+                    "frameSubmissionHz": 50.781869577390246,
+                    "frameSubmissions": 545,
+                    "gestureSamples": 12,
+                    "p50CpuSubmissionMs": 2.166792,
+                    "p50FrameIntervalMs": 19.888083,
+                    "p50GestureMs": 892.0025,
+                    "p95CpuSubmissionMs": 2.923333,
+                    "p95FrameIntervalMs": 25.768542,
+                    "p95GestureMs": 929.681709,
+                    "valid": true
+                },
+                {
+                    "cpuSubmissionSamples": 542,
+                    "durationSeconds": 10.693375292,
+                    "frameIntervalSamples": 541,
+                    "frameSubmissionHz": 50.68558665527101,
+                    "frameSubmissions": 542,
+                    "gestureSamples": 12,
+                    "p50CpuSubmissionMs": 2.312333,
+                    "p50FrameIntervalMs": 20.16475,
+                    "p50GestureMs": 890.009584,
+                    "p95CpuSubmissionMs": 2.979209,
+                    "p95FrameIntervalMs": 25.266333,
+                    "p95GestureMs": 921.883708,
+                    "valid": true
+                }
+            ],
+            "roundsRequested": 3,
+            "samples": 4,
+            "valid": true,
+            "warmupMs": 2000
+        },
+        {
+            "cpuSubmissionSamples": 1522,
+            "dpr": 2,
+            "frameIntervalSamples": 1519,
+            "frameSubmissionHz": 49.40387933089697,
+            "frameSubmissions": 1522,
+            "gestureCount": 18,
+            "gpuMemoryBytes": null,
+            "gpuTimeMs": null,
+            "issues": [
+            ],
+            "mode": "open",
+            "p50CpuSubmissionMs": 2.192417,
+            "p50FrameIntervalMs": 19.429584,
+            "p95CpuSubmissionMs": 4.36475,
+            "p95FrameIntervalMs": 26.688083,
+            "physicalHeight": 1080,
+            "physicalWidth": 1920,
+            "requestedPhysicalHeight": 1080,
+            "requestedPhysicalWidth": 1920,
+            "roundMs": 10000,
+            "rounds": [
+                {
+                    "cpuSubmissionSamples": 513,
+                    "durationSeconds": 10.336430625,
+                    "frameIntervalSamples": 512,
+                    "frameSubmissionHz": 49.63028521269643,
+                    "frameSubmissions": 513,
+                    "gestureSamples": 6,
+                    "p50CpuSubmissionMs": 2.076459,
+                    "p50FrameIntervalMs": 19.192,
+                    "p50GestureMs": 1720.819458,
+                    "p95CpuSubmissionMs": 4.307375,
+                    "p95FrameIntervalMs": 26.438917,
+                    "p95GestureMs": 1737.259,
+                    "valid": true
+                },
+                {
+                    "cpuSubmissionSamples": 503,
+                    "durationSeconds": 10.192926542,
+                    "frameIntervalSamples": 502,
+                    "frameSubmissionHz": 49.34794712072006,
+                    "frameSubmissions": 503,
+                    "gestureSamples": 6,
+                    "p50CpuSubmissionMs": 2.056375,
+                    "p50FrameIntervalMs": 19.552416,
+                    "p50GestureMs": 1700.080667,
+                    "p95CpuSubmissionMs": 4.235542,
+                    "p95FrameIntervalMs": 26.439292,
+                    "p95GestureMs": 1713.496459,
+                    "valid": true
+                },
+                {
+                    "cpuSubmissionSamples": 506,
+                    "durationSeconds": 10.277940167,
+                    "frameIntervalSamples": 505,
+                    "frameSubmissionHz": 49.23165457069351,
+                    "frameSubmissions": 506,
+                    "gestureSamples": 6,
+                    "p50CpuSubmissionMs": 2.378417,
+                    "p50FrameIntervalMs": 19.439,
+                    "p50GestureMs": 1704.741042,
+                    "p95CpuSubmissionMs": 4.467208,
+                    "p95FrameIntervalMs": 26.824958,
+                    "p95GestureMs": 1736.2095,
+                    "valid": true
+                }
+            ],
+            "roundsRequested": 3,
+            "samples": 4,
+            "valid": true,
+            "warmupMs": 2000
+        }
+    ],
+    "note": "Synthetic covers only; DvdShelfView production defaults and ShopSceneWidget defaults. Deterministic state captures use motion Off; trajectory measurements use Full motion. CPU submission and frame intervals are not GPU time or presentation FPS. GPU time/driver memory remain null; use PIX/Xcode GPU Capture for real GPU timings.",
+    "os": "macOS Golden Gate (27.2.1)",
+    "overwroteExistingFiles": false,
+    "qtVersion": "6.12.0",
+    "scenarios": [
+        {
+            "environment": ":/assets/hdr/lebombo_1k.hdr",
+            "file": "shelf-light-1280x720.png",
+            "height": 720,
+            "host": "DvdShelfView",
+            "motionLevel": "off",
+            "pose": "shelf-index-15",
+            "roi": {
+                "center": {
+                    "height": 360,
+                    "maxLuma": 217,
+                    "meanLuma": 85.14017361111111,
+                    "minLuma": 57,
+                    "width": 640,
+                    "x": 320,
+                    "y": 180
+                },
+                "full": {
+                    "height": 720,
+                    "maxLuma": 255,
+                    "meanLuma": 120.13576388888889,
+                    "minLuma": 56,
+                    "width": 1280,
+                    "x": 0,
+                    "y": 0
+                },
+                "left": {
+                    "height": 720,
+                    "maxLuma": 255,
+                    "meanLuma": 123.74191840277778,
+                    "minLuma": 56,
+                    "width": 640,
+                    "x": 0,
+                    "y": 0
+                },
+                "lower": {
+                    "height": 274,
+                    "maxLuma": 255,
+                    "meanLuma": 129.91695939781022,
+                    "minLuma": 56,
+                    "width": 1280,
+                    "x": 0,
+                    "y": 446
+                },
+                "right": {
+                    "height": 720,
+                    "maxLuma": 248,
+                    "meanLuma": 116.529609375,
+                    "minLuma": 57,
+                    "width": 640,
+                    "x": 640,
+                    "y": 0
+                }
+            },
+            "scenario": "shelf-light-1280x720",
+            "sha256": "6e5f6d1229ad51e581d5c6511cb1616d22fa5370581268e7fafc93d8494a16f1",
+            "theme": "light",
+            "width": 1280
+        },
+        {
+            "environment": ":/assets/hdr/lebombo_1k.hdr",
+            "file": "focused-closed-1280x720.png",
+            "height": 720,
+            "host": "DvdShelfView",
+            "motionLevel": "off",
+            "pose": "focused-closed",
+            "roi": {
+                "center": {
+                    "height": 360,
+                    "maxLuma": 225,
+                    "meanLuma": 91.6615625,
+                    "minLuma": 57,
+                    "width": 640,
+                    "x": 320,
+                    "y": 180
+                },
+                "full": {
+                    "height": 720,
+                    "maxLuma": 255,
+                    "meanLuma": 122.56291232638888,
+                    "minLuma": 56,
+                    "width": 1280,
+                    "x": 0,
+                    "y": 0
+                },
+                "left": {
+                    "height": 720,
+                    "maxLuma": 255,
+                    "meanLuma": 123.75303819444444,
+                    "minLuma": 56,
+                    "width": 640,
+                    "x": 0,
+                    "y": 0
+                },
+                "lower": {
+                    "height": 274,
+                    "maxLuma": 255,
+                    "meanLuma": 132.21034443430656,
+                    "minLuma": 56,
+                    "width": 1280,
+                    "x": 0,
+                    "y": 446
+                },
+                "right": {
+                    "height": 720,
+                    "maxLuma": 248,
+                    "meanLuma": 121.37278645833334,
+                    "minLuma": 58,
+                    "width": 640,
+                    "x": 640,
+                    "y": 0
+                }
+            },
+            "scenario": "focused-closed-1280x720",
+            "selectedId": "16",
+            "sha256": "a4f0aa17284c01af08aba7695cba635d6a28db375d4c40d50d4e6384dab18ca3",
+            "theme": "light",
+            "width": 1280
+        },
+        {
+            "environment": ":/assets/hdr/lebombo_1k.hdr",
+            "file": "opened-1280x720.png",
+            "height": 720,
+            "host": "DvdShelfView",
+            "motionLevel": "off",
+            "pose": "fully-expanded",
+            "roi": {
+                "center": {
+                    "height": 360,
+                    "maxLuma": 234,
+                    "meanLuma": 93.97449652777777,
+                    "minLuma": 57,
+                    "width": 640,
+                    "x": 320,
+                    "y": 180
+                },
+                "full": {
+                    "height": 720,
+                    "maxLuma": 255,
+                    "meanLuma": 123.34440538194444,
+                    "minLuma": 56,
+                    "width": 1280,
+                    "x": 0,
+                    "y": 0
+                },
+                "left": {
+                    "height": 720,
+                    "maxLuma": 255,
+                    "meanLuma": 123.7975,
+                    "minLuma": 56,
+                    "width": 640,
+                    "x": 0,
+                    "y": 0
+                },
+                "lower": {
+                    "height": 274,
+                    "maxLuma": 255,
+                    "meanLuma": 132.78380474452555,
+                    "minLuma": 56,
+                    "width": 1280,
+                    "x": 0,
+                    "y": 446
+                },
+                "right": {
+                    "height": 720,
+                    "maxLuma": 248,
+                    "meanLuma": 122.8913107638889,
+                    "minLuma": 58,
+                    "width": 640,
+                    "x": 640,
+                    "y": 0
+                }
+            },
+            "scenario": "opened-1280x720",
+            "selectedId": "16",
+            "sha256": "fe6c895b738c59258452e1ed5a3860bc6f39f4d74ff82adbcb7ced8b2daa57d1",
+            "theme": "light",
+            "width": 1280
+        },
+        {
+            "environment": ":/assets/hdr/lebombo_1k.hdr",
+            "file": "returned-1280x720.png",
+            "height": 720,
+            "host": "DvdShelfView",
+            "motionLevel": "off",
+            "pose": "returned-idle",
+            "roi": {
+                "center": {
+                    "height": 360,
+                    "maxLuma": 217,
+                    "meanLuma": 85.14076388888888,
+                    "minLuma": 57,
+                    "width": 640,
+                    "x": 320,
+                    "y": 180
+                },
+                "full": {
+                    "height": 720,
+                    "maxLuma": 255,
+                    "meanLuma": 120.13616753472222,
+                    "minLuma": 56,
+                    "width": 1280,
+                    "x": 0,
+                    "y": 0
+                },
+                "left": {
+                    "height": 720,
+                    "maxLuma": 255,
+                    "meanLuma": 123.74212673611112,
+                    "minLuma": 56,
+                    "width": 640,
+                    "x": 0,
+                    "y": 0
+                },
+                "lower": {
+                    "height": 274,
+                    "maxLuma": 255,
+                    "meanLuma": 129.91756386861314,
+                    "minLuma": 56,
+                    "width": 1280,
+                    "x": 0,
+                    "y": 446
+                },
+                "right": {
+                    "height": 720,
+                    "maxLuma": 248,
+                    "meanLuma": 116.53020833333333,
+                    "minLuma": 57,
+                    "width": 640,
+                    "x": 640,
+                    "y": 0
+                }
+            },
+            "scenario": "returned-1280x720",
+            "sha256": "d1b5c4811772a1f0ceebe3dc4c211243799e20fd00abe690357506e9ee769c65",
+            "theme": "light",
+            "width": 1280
+        },
+        {
+            "environment": ":/assets/hdr/fireplace_1k.hdr",
+            "file": "shelf-dark-1280x720.png",
+            "height": 720,
+            "host": "DvdShelfView",
+            "motionLevel": "off",
+            "pose": "shelf-index-15",
+            "roi": {
+                "center": {
+                    "height": 360,
+                    "maxLuma": 193,
+                    "meanLuma": 79.82128472222222,
+                    "minLuma": 23,
+                    "width": 640,
+                    "x": 320,
+                    "y": 180
+                },
+                "full": {
+                    "height": 720,
+                    "maxLuma": 228,
+                    "meanLuma": 79.43803385416666,
+                    "minLuma": 2,
+                    "width": 1280,
+                    "x": 0,
+                    "y": 0
+                },
+                "left": {
+                    "height": 720,
+                    "maxLuma": 228,
+                    "meanLuma": 69.82922743055556,
+                    "minLuma": 2,
+                    "width": 640,
+                    "x": 0,
+                    "y": 0
+                },
+                "lower": {
+                    "height": 274,
+                    "maxLuma": 225,
+                    "meanLuma": 65.82043795620437,
+                    "minLuma": 2,
+                    "width": 1280,
+                    "x": 0,
+                    "y": 446
+                },
+                "right": {
+                    "height": 720,
+                    "maxLuma": 227,
+                    "meanLuma": 89.04684027777778,
+                    "minLuma": 4,
+                    "width": 640,
+                    "x": 640,
+                    "y": 0
+                }
+            },
+            "scenario": "shelf-dark-1280x720",
+            "sha256": "4f59e2415f654a06828b48c4594a451890d55a71b8fc5ca03711391f6d6af1df",
+            "theme": "dark",
+            "width": 1280
+        },
+        {
+            "ambientOcclusion": false,
+            "environment": ":/assets/hdr/lebombo_1k.hdr",
+            "environmentRotation": 155,
+            "file": "shop-1280x720.png",
+            "height": 720,
+            "host": "ShopSceneWidget",
+            "keyLightIntensity": 1.7999999523162842,
+            "pose": "home-rows-default",
+            "roi": {
+                "center": {
+                    "height": 360,
+                    "maxLuma": 250,
+                    "meanLuma": 165.22612847222223,
+                    "minLuma": 80,
+                    "width": 640,
+                    "x": 320,
+                    "y": 180
+                },
+                "full": {
+                    "height": 720,
+                    "maxLuma": 255,
+                    "meanLuma": 194.96841579861112,
+                    "minLuma": 64,
+                    "width": 1280,
+                    "x": 0,
+                    "y": 0
+                },
+                "left": {
+                    "height": 720,
+                    "maxLuma": 255,
+                    "meanLuma": 202.74655381944444,
+                    "minLuma": 120,
+                    "width": 640,
+                    "x": 0,
+                    "y": 0
+                },
+                "lower": {
+                    "height": 274,
+                    "maxLuma": 255,
+                    "meanLuma": 212.1378193430657,
+                    "minLuma": 66,
+                    "width": 1280,
+                    "x": 0,
+                    "y": 446
+                },
+                "right": {
+                    "height": 720,
+                    "maxLuma": 253,
+                    "meanLuma": 187.19027777777777,
+                    "minLuma": 64,
+                    "width": 640,
+                    "x": 640,
+                    "y": 0
+                }
+            },
+            "samples": 4,
+            "scenario": "shop-1280x720",
+            "sha256": "70e13c0cbab3a68107d7a9d9fb427248e87bfe1cecc8dad1f71543d073e25ee8",
+            "shadows": false,
+            "theme": "light",
+            "width": 1280
+        },
+        {
+            "environment": ":/assets/hdr/lebombo_1k.hdr",
+            "file": "shelf-light-1920x1080.png",
+            "height": 1080,
+            "host": "DvdShelfView",
+            "motionLevel": "off",
+            "pose": "shelf-index-15",
+            "roi": {
+                "center": {
+                    "height": 540,
+                    "maxLuma": 222,
+                    "meanLuma": 84.45846450617285,
+                    "minLuma": 52,
+                    "width": 960,
+                    "x": 480,
+                    "y": 270
+                },
+                "full": {
+                    "height": 1080,
+                    "maxLuma": 255,
+                    "meanLuma": 119.86485146604939,
+                    "minLuma": 52,
+                    "width": 1920,
+                    "x": 0,
+                    "y": 0
+                },
+                "left": {
+                    "height": 1080,
+                    "maxLuma": 255,
+                    "meanLuma": 123.23324074074074,
+                    "minLuma": 52,
+                    "width": 960,
+                    "x": 0,
+                    "y": 0
+                },
+                "lower": {
+                    "height": 411,
+                    "maxLuma": 255,
+                    "meanLuma": 129.8720014158576,
+                    "minLuma": 54,
+                    "width": 1920,
+                    "x": 0,
+                    "y": 669
+                },
+                "right": {
+                    "height": 1080,
+                    "maxLuma": 249,
+                    "meanLuma": 116.49646219135802,
+                    "minLuma": 57,
+                    "width": 960,
+                    "x": 960,
+                    "y": 0
+                }
+            },
+            "scenario": "shelf-light-1920x1080",
+            "sha256": "be319ff0aaf9ea8f198f2534925557b9142851098cfa6ebd77882668b4df21f0",
+            "theme": "light",
+            "width": 1920
+        },
+        {
+            "environment": ":/assets/hdr/lebombo_1k.hdr",
+            "file": "focused-closed-1920x1080.png",
+            "height": 1080,
+            "host": "DvdShelfView",
+            "motionLevel": "off",
+            "pose": "focused-closed",
+            "roi": {
+                "center": {
+                    "height": 540,
+                    "maxLuma": 227,
+                    "meanLuma": 122.21036265432099,
+                    "minLuma": 52,
+                    "width": 960,
+                    "x": 480,
+                    "y": 270
+                },
+                "full": {
+                    "height": 1080,
+                    "maxLuma": 255,
+                    "meanLuma": 137.3884239969136,
+                    "minLuma": 52,
+                    "width": 1920,
+                    "x": 0,
+                    "y": 0
+                },
+                "left": {
+                    "height": 1080,
+                    "maxLuma": 255,
+                    "meanLuma": 123.21721064814815,
+                    "minLuma": 52,
+                    "width": 960,
+                    "x": 0,
+                    "y": 0
+                },
+                "lower": {
+                    "height": 411,
+                    "maxLuma": 255,
+                    "meanLuma": 145.0759557038835,
+                    "minLuma": 54,
+                    "width": 1920,
+                    "x": 0,
+                    "y": 669
+                },
+                "right": {
+                    "height": 1080,
+                    "maxLuma": 249,
+                    "meanLuma": 151.55963734567902,
+                    "minLuma": 58,
+                    "width": 960,
+                    "x": 960,
+                    "y": 0
+                }
+            },
+            "scenario": "focused-closed-1920x1080",
+            "selectedId": "16",
+            "sha256": "887adc3dc013162145ab73320cf7eb75d73b7f87ed90688670c8f09fa3139699",
+            "theme": "light",
+            "width": 1920
+        },
+        {
+            "environment": ":/assets/hdr/lebombo_1k.hdr",
+            "file": "opened-1920x1080.png",
+            "height": 1080,
+            "host": "DvdShelfView",
+            "motionLevel": "off",
+            "pose": "fully-expanded",
+            "roi": {
+                "center": {
+                    "height": 540,
+                    "maxLuma": 236,
+                    "meanLuma": 197.3750077160494,
+                    "minLuma": 45,
+                    "width": 960,
+                    "x": 480,
+                    "y": 270
+                },
+                "full": {
+                    "height": 1080,
+                    "maxLuma": 255,
+                    "meanLuma": 179.2616647376543,
+                    "minLuma": 45,
+                    "width": 1920,
+                    "x": 0,
+                    "y": 0
+                },
+                "left": {
+                    "height": 1080,
+                    "maxLuma": 255,
+                    "meanLuma": 190.9139737654321,
+                    "minLuma": 54,
+                    "width": 960,
+                    "x": 0,
+                    "y": 0
+                },
+                "lower": {
+                    "height": 411,
+                    "maxLuma": 255,
+                    "meanLuma": 185.4695843446602,
+                    "minLuma": 48,
+                    "width": 1920,
+                    "x": 0,
+                    "y": 669
+                },
+                "right": {
+                    "height": 1080,
+                    "maxLuma": 249,
+                    "meanLuma": 167.60935570987655,
+                    "minLuma": 45,
+                    "width": 960,
+                    "x": 960,
+                    "y": 0
+                }
+            },
+            "scenario": "opened-1920x1080",
+            "selectedId": "16",
+            "sha256": "7f42c1fa1716a0638c54b67f476c81bf29d25bec34d62c05c8ca5b2f63b2518d",
+            "theme": "light",
+            "width": 1920
+        },
+        {
+            "environment": ":/assets/hdr/lebombo_1k.hdr",
+            "file": "returned-1920x1080.png",
+            "height": 1080,
+            "host": "DvdShelfView",
+            "motionLevel": "off",
+            "pose": "returned-idle",
+            "roi": {
+                "center": {
+                    "height": 540,
+                    "maxLuma": 222,
+                    "meanLuma": 84.45966820987654,
+                    "minLuma": 52,
+                    "width": 960,
+                    "x": 480,
+                    "y": 270
+                },
+                "full": {
+                    "height": 1080,
+                    "maxLuma": 255,
+                    "meanLuma": 119.8652237654321,
+                    "minLuma": 52,
+                    "width": 1920,
+                    "x": 0,
+                    "y": 0
+                },
+                "left": {
+                    "height": 1080,
+                    "maxLuma": 255,
+                    "meanLuma": 123.23341820987655,
+                    "minLuma": 52,
+                    "width": 960,
+                    "x": 0,
+                    "y": 0
+                },
+                "lower": {
+                    "height": 411,
+                    "maxLuma": 255,
+                    "meanLuma": 129.87180926375405,
+                    "minLuma": 54,
+                    "width": 1920,
+                    "x": 0,
+                    "y": 669
+                },
+                "right": {
+                    "height": 1080,
+                    "maxLuma": 249,
+                    "meanLuma": 116.49702932098765,
+                    "minLuma": 57,
+                    "width": 960,
+                    "x": 960,
+                    "y": 0
+                }
+            },
+            "scenario": "returned-1920x1080",
+            "sha256": "69cdae370dc3a5db534fc182ba315919960b9d6f32024715bdc5826d62bd0031",
+            "theme": "light",
+            "width": 1920
+        },
+        {
+            "environment": ":/assets/hdr/fireplace_1k.hdr",
+            "file": "shelf-dark-1920x1080.png",
+            "height": 1080,
+            "host": "DvdShelfView",
+            "motionLevel": "off",
+            "pose": "shelf-index-15",
+            "roi": {
+                "center": {
+                    "height": 540,
+                    "maxLuma": 191,
+                    "meanLuma": 79.49293981481482,
+                    "minLuma": 17,
+                    "width": 960,
+                    "x": 480,
+                    "y": 270
+                },
+                "full": {
+                    "height": 1080,
+                    "maxLuma": 229,
+                    "meanLuma": 79.15492476851851,
+                    "minLuma": 2,
+                    "width": 1920,
+                    "x": 0,
+                    "y": 0
+                },
+                "left": {
+                    "height": 1080,
+                    "maxLuma": 229,
+                    "meanLuma": 69.82395061728396,
+                    "minLuma": 2,
+                    "width": 960,
+                    "x": 0,
+                    "y": 0
+                },
+                "lower": {
+                    "height": 411,
+                    "maxLuma": 225,
+                    "meanLuma": 65.35799959546925,
+                    "minLuma": 2,
+                    "width": 1920,
+                    "x": 0,
+                    "y": 669
+                },
+                "right": {
+                    "height": 1080,
+                    "maxLuma": 227,
+                    "meanLuma": 88.48589891975308,
+                    "minLuma": 5,
+                    "width": 960,
+                    "x": 960,
+                    "y": 0
+                }
+            },
+            "scenario": "shelf-dark-1920x1080",
+            "sha256": "3d77298d483a3860b717b7c870ea5fa389f27e8c7a95c0df3415c915c11c9bb6",
+            "theme": "dark",
+            "width": 1920
+        },
+        {
+            "ambientOcclusion": false,
+            "environment": ":/assets/hdr/lebombo_1k.hdr",
+            "environmentRotation": 155,
+            "file": "shop-1920x1080.png",
+            "height": 1080,
+            "host": "ShopSceneWidget",
+            "keyLightIntensity": 1.7999999523162842,
+            "pose": "home-rows-default",
+            "roi": {
+                "center": {
+                    "height": 540,
+                    "maxLuma": 231,
+                    "meanLuma": 153.56917438271606,
+                    "minLuma": 79,
+                    "width": 960,
+                    "x": 480,
+                    "y": 270
+                },
+                "full": {
+                    "height": 1080,
+                    "maxLuma": 255,
+                    "meanLuma": 171.10799575617284,
+                    "minLuma": 65,
+                    "width": 1920,
+                    "x": 0,
+                    "y": 0
+                },
+                "left": {
+                    "height": 1080,
+                    "maxLuma": 255,
+                    "meanLuma": 175.23368055555557,
+                    "minLuma": 120,
+                    "width": 960,
+                    "x": 0,
+                    "y": 0
+                },
+                "lower": {
+                    "height": 411,
+                    "maxLuma": 255,
+                    "meanLuma": 175.03477447411004,
+                    "minLuma": 65,
+                    "width": 1920,
+                    "x": 0,
+                    "y": 669
+                },
+                "right": {
+                    "height": 1080,
+                    "maxLuma": 250,
+                    "meanLuma": 166.98231095679012,
+                    "minLuma": 65,
+                    "width": 960,
+                    "x": 960,
+                    "y": 0
+                }
+            },
+            "samples": 4,
+            "scenario": "shop-1920x1080",
+            "sha256": "574bb88fd0f7556f8a4569873cd9de89d3c25886dafeaf3404f819458ca5b95e",
+            "shadows": false,
+            "theme": "light",
+            "width": 1920
+        }
+    ],
+    "schemaVersion": 2,
+    "syntheticCovers": [
+        {
+            "name": "synthetic-cover-0.png",
+            "sha256": "53c4d0e01962e9f858ada5f32e4ca14aea75f64d1b42a707299b75292009ad19"
+        },
+        {
+            "name": "synthetic-cover-1.png",
+            "sha256": "7be39e8302e553253b543845ffc9a2f56c193e3c977b130b0e7c5af4c5db6c9f"
+        },
+        {
+            "name": "synthetic-cover-2.png",
+            "sha256": "1f5d74bc04cf4ee02f096f49c677eb74ede7fd65cdd6f835bdc6e1a581a7ceb7"
+        },
+        {
+            "name": "synthetic-cover-3.png",
+            "sha256": "776eac81b11dce1deb093ad3557f1b970a4e146e800debcda3fba12663f10add"
+        },
+        {
+            "name": "synthetic-cover-4.png",
+            "sha256": "e0f8bf48e06a0decb77bee977ea4b9d6683699ef37a2b868ecccbfccc7db44b5"
+        },
+        {
+            "name": "synthetic-cover-5.png",
+            "sha256": "f5ef1a077e5ece01591164d43e08578368612a33bfc130c3e7008fa802caac58"
+        },
+        {
+            "name": "synthetic-cover-6.png",
+            "sha256": "097d59ee3a2a16bbb2655f10a6ddb886bc9f637c9d1c2c185271ddb957cc0100"
+        },
+        {
+            "name": "synthetic-cover-7.png",
+            "sha256": "1a310bce058948048faa6587a059c21b1c6d2016e3792c8213e688e177ea485c"
+        },
+        {
+            "name": "synthetic-cover-8.png",
+            "sha256": "53df374046758e94dad63d656b2c056b4d3815d5e80acb01fbb521d5506a3243"
+        },
+        {
+            "name": "synthetic-cover-9.png",
+            "sha256": "f7e80e7b4760a711ac1549127a928d661653f2f9de0eda449b6d1d0902181165"
+        },
+        {
+            "name": "synthetic-cover-10.png",
+            "sha256": "3374efc0294ac4e923c56a325db4ab89f4d766dde47604c69415f8a0a51f4990"
+        },
+        {
+            "name": "synthetic-cover-11.png",
+            "sha256": "7856a62a66779cc5ae88c499e8e468b5f1128eb625c6b386570a5f5f2c8bd710"
+        }
+    ]
+}

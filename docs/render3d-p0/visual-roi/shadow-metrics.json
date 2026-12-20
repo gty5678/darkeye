@@ -1,0 +1,10 @@
+{
+    "category": "shadow-texel-bias-contact",
+    "correctedDarkerPixels": 2709,
+    "legacyDarkerPixels": 76,
+    "maxChannelDelta": 26,
+    "roi": {
+        "height": 1200,
+        "width": 1600
+    }
+}

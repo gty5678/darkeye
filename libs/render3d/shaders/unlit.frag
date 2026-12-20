@@ -8,21 +8,7 @@ layout(location = 2) in vec3 worldPosition;
 layout(location = 3) in vec3 worldNormal;
 layout(location = 4) in vec4 worldTangent;
 layout(location = 0) out vec4 fragColor;
-layout(std140, binding = 0) uniform Object {
-    mat4 mvp;
-    mat4 model;
-    mat4 normalMatrix;
-    vec4 baseColor;
-    vec4 eye;
-    vec4 material;
-    vec4 flags;
-    vec4 surface; // normal scale, AO strength, normal texture present, tangent present
-    vec4 emission; // linear RGB factor, strength
-    vec4 transmission; // factor, IOR, model-space thickness, inverse attenuation distance
-    vec4 attenuation; // linear absorption color, base-color anisotropy tap limit
-    vec4 sparkle; // time, seed, enabled, base color tile aspect
-    vec4 coat; // clearcoat strength, roughness, wrinkle height, diffuse fill
-};
+#include "object.glsl"
 layout(binding = 1) uniform sampler2D colorTexture;
 layout(binding = 2) uniform sampler2D metallicRoughnessTexture;
 layout(binding = 3) uniform sampler2D irradianceMap;
@@ -30,6 +16,7 @@ layout(binding = 4) uniform sampler2D specularMap;
 layout(binding = 5) uniform sampler2D brdfMap;
 layout(binding = 6) uniform sampler2D shadowMap;
 layout(binding = 8) uniform sampler2D aoMap;
+layout(binding = 9) uniform sampler2D ltcLut; // P1-A 64x128: rows 0..63 LTC matrix, 64..127 Fresnel/magnitude
 layout(binding = 10) uniform sampler2D normalTexture;
 layout(binding = 11) uniform sampler2D occlusionTexture;
 layout(binding = 12) uniform sampler2D emissiveTexture;
@@ -94,6 +81,13 @@ vec3 mappedNormal(vec3 n)
     return normalize(t*normal.x+b*normal.y+n*normal.z);
 }
 
+float shadowBiasFor(vec3 n,vec3 l)
+{
+    // One receiver-side bias scaled by light-space texel depth footprint;
+    // legacy rollback keeps the old constant write+receiver bias pair.
+    return frame.debug.w>0.5?max(0.00012,0.00065*(1.0-max(dot(n,l),0.0)))
+        :max(0.00004,frame.debug.z*(1.25+2.0*(1.0-max(dot(n,l),0.0))));
+}
 float shadowVisibility(vec3 n,vec3 l)
 {
     if(frame.enabled.w<0.5) return 1.0;
@@ -103,15 +97,75 @@ float shadowVisibility(vec3 n,vec3 l)
     if(frame.viewport.w>0.5) coord.y=1.0-coord.y;
     float depth=frame.environment.w>0.5?p.z:p.z*0.5+0.5;
     if(depth<=0.0 || depth>=1.0 || any(lessThan(coord,vec2(0))) || any(greaterThan(coord,vec2(1)))) return 1.0;
-    // One receiver-side bias scaled by light-space texel depth footprint;
-    // legacy rollback keeps the old constant write+receiver bias pair.
-    float bias=frame.debug.w>0.5?max(0.00012,0.00065*(1.0-max(dot(n,l),0.0)))
-        :max(0.00004,frame.debug.z*(1.25+2.0*(1.0-max(dot(n,l),0.0))));
+    float bias=shadowBiasFor(n,l);
     vec2 texel=1.0/vec2(textureSize(shadowMap,0));
+    float mode=frame.shadowParams.x;
+    if(mode<1.5 || frame.shadowParams.z<=frame.shadowParams.y || frame.shadowParams2.x<=0.0) {
+        float visible=0.0;
+        for(int y=-1;y<=1;++y) for(int x=-1;x<=1;++x)
+            visible+=depth-bias<=texture(shadowMap,coord+vec2(x,y)*texel).r?1.0:0.0;
+        return visible/9.0;
+    }
+    // P1-B PCSS for an orthographic directional key light. Shadow-map depth is
+    // linear in light space: linear = near + depth*(far-near). Penumbra grows
+    // with receiver-minus-blocker linear distance times the light's angular
+    // radius (a directional light has no finite light distance).
+    float lightNear=frame.shadowParams.y;
+    float lightFar=frame.shadowParams.z;
+    float depthRange=max(lightFar-lightNear,1e-5);
+    // Extrapolate the receiver plane at each tap. A wide disk on a sloping
+    // receiver otherwise finds the receiver itself as a blocker.
+    vec2 dx=dFdx(coord),dy=dFdy(coord);
+    float zx=dFdx(depth),zy=dFdy(depth);
+    float determinantUV=dx.x*dy.y-dx.y*dy.x;
+    vec2 gradient=abs(determinantUV)>1e-12
+        ?vec2(dy.y*zx-dx.y*zy,dx.x*zy-dy.x*zx)/determinantUV:vec2(0.0);
+    float receiverLinear=lightNear+depth*depthRange;
+    int blockerCount=clamp(int(frame.shadowParams3.x+0.5),8,16);
+    int filterCount=clamp(int(frame.shadowParams3.y+0.5),12,32);
+    float searchTexels=max(frame.shadowParams2.y,1.0);
+    float maxPenumbra=max(frame.shadowParams2.z,1.0);
+    float angularRadius=max(frame.shadowParams2.x,0.0);
+    // Blocker search with a fixed low-discrepancy disk (no per-frame noise).
+    float blockerSum=0.0;
+    float blockerWeight=0.0;
+    for(int i=0;i<16;++i) {
+        if(i>=blockerCount) break;
+        float fi=float(i)+0.5;
+        float r=sqrt(float(i)/float(blockerCount));
+        float a=fi*2.39996323;
+        vec2 offset=vec2(cos(a),sin(a))*r*searchTexels*texel;
+        vec2 c=coord+offset;
+        if(any(lessThan(c,vec2(0))) || any(greaterThan(c,vec2(1)))) continue;
+        float sampleDepth=texture(shadowMap,c).r;
+        if(sampleDepth<depth+dot(gradient,offset)-bias) {
+            float linear=lightNear+sampleDepth*depthRange;
+            blockerSum+=linear;
+            blockerWeight+=1.0;
+        }
+    }
+    if(blockerWeight<0.5) return 1.0;
+    float blockerLinear=blockerSum/blockerWeight;
+    float distanceToBlocker=max(receiverLinear-blockerLinear,0.0);
+    float penumbraWorld=distanceToBlocker*tan(angularRadius);
+    vec2 pixelWorld=max(vec2(frame.shadowParams2.w,frame.shadowParams3.w),vec2(1e-7));
+    vec2 filterTexels=clamp(penumbraWorld/pixelWorld,vec2(0.75),vec2(maxPenumbra));
+    // PCF with a fixed low-discrepancy disk inside the estimated penumbra.
     float visible=0.0;
-    for(int y=-1;y<=1;++y) for(int x=-1;x<=1;++x)
-        visible+=depth-bias<=texture(shadowMap,coord+vec2(x,y)*texel).r?1.0:0.0;
-    return visible/9.0;
+    float total=0.0;
+    for(int i=0;i<32;++i) {
+        if(i>=filterCount) break;
+        float fi=float(i)+0.5;
+        float r=sqrt(fi/float(filterCount));
+        float a=fi*2.39996323;
+        vec2 offset=vec2(cos(a),sin(a))*r*filterTexels*texel;
+        vec2 c=coord+offset;
+        if(any(lessThan(c,vec2(0))) || any(greaterThan(c,vec2(1)))) { total+=1.0; visible+=1.0; continue; }
+        float sampleDepth=texture(shadowMap,c).r;
+        visible+=depth+dot(gradient,offset)-bias<=sampleDepth?1.0:0.0;
+        total+=1.0;
+    }
+    return total>0.0?visible/total:1.0;
 }
 
 float sampleAmbientOcclusion(vec2 coord)
@@ -154,6 +208,150 @@ float sampleAmbientOcclusion(vec2 coord)
     return 1.0;
 }
 
+// P1-A LTC LUT: two 64x64 RGBA16F tables packed in one 64x128 texture.
+// Manual bilinear keeps each table clamped to its own half (no cross-table bleed).
+vec4 ltcFetch(vec2 uv,int table)
+{
+    vec2 f=clamp(uv,vec2(0.0),vec2(1.0))*63.0;
+    int x0=int(floor(f.x)),y0=int(floor(f.y));
+    int x1=min(x0+1,63),y1=min(y0+1,63);
+    float fx=f.x-float(x0),fy=f.y-float(y0);
+    int base=table*64;
+    vec4 a=texelFetch(ltcLut,ivec2(x0,base+y0),0);
+    vec4 b=texelFetch(ltcLut,ivec2(x1,base+y0),0);
+    vec4 c=texelFetch(ltcLut,ivec2(x0,base+y1),0);
+    vec4 d=texelFetch(ltcLut,ivec2(x1,base+y1),0);
+    return mix(mix(a,b,fx),mix(c,d,fx),fy);
+}
+// Evaluates the rectangular LTC light for a surface point. diffuse is the
+// clamped-cosine polygon form factor, spec the LTC-transformed form factor,
+// fresnelTerms = (magnitude*(1-avgFresnel), magnitude*avgFresnel).
+void ltcEvaluateRect(vec3 n,vec3 v,vec3 p,float roughness,
+    out float diffuse,out float spec,out vec2 fresnelTerms)
+{
+    diffuse=0.0; spec=0.0; fresnelTerms=vec2(0.0);
+    if(frame.ltcCenter.w<0.5) return;
+    vec3 center=frame.ltcCenter.xyz;
+    vec3 U=frame.ltcAxisU.xyz;
+    vec3 V=frame.ltcAxisV.xyz;
+    float halfU=frame.ltcAxisU.w;
+    float halfV=frame.ltcAxisV.w;
+    vec3 emitting=normalize(cross(U,V));
+    // One-sided emitter: points behind the emitting face receive no energy.
+    if(dot(emitting,p-center)<=0.0) return;
+    vec3 ex=U*halfU,ey=V*halfV;
+    vec3 p0=center-ex+ey;
+    vec3 p1=center+ex+ey;
+    vec3 p2=center+ex-ey;
+    vec3 p3=center-ex-ey;
+    diffuse=ltcEvaluate(n,v,p,mat3(1.0),p0,p1,p2,p3,false);
+    float ndv=clamp(dot(n,v),0.0,1.0);
+    vec2 uv=vec2(clamp(roughness,0.0,1.0),sqrt(max(0.0,1.0-ndv)));
+    vec4 t1=ltcFetch(uv,0);
+    vec4 t2=ltcFetch(uv,1);
+    mat3 Minv=mat3(vec3(t1.x,0.0,t1.y),vec3(0.0,1.0,0.0),vec3(t1.z,0.0,t1.w));
+    spec=ltcEvaluate(n,v,p,Minv,p0,p1,p2,p3,false);
+    fresnelTerms=vec2(t2.x,t2.y);
+}
+// Thin-film interference approximation for three RGB wavelengths (air film,
+// normal-incidence two-beam Airy reflectance with angle-dependent path).
+vec3 thinFilmColor(float cosTheta,float iorFilm,float thicknessNm)
+{
+    if(thicknessNm<=0.0 || iorFilm<=1.0) return vec3(1.0);
+    float n=max(iorFilm,1.001);
+    float c=clamp(cosTheta,0.0,1.0);
+    float sin2=(1.0-c*c)/(n*n);
+    float cosT=sqrt(max(0.0,1.0-sin2));
+    float R0=(n-1.0)/(n+1.0);
+    R0=R0*R0;
+    vec3 lambda=vec3(650.0,550.0,450.0);
+    vec3 phase=4.0*PI*n*max(thicknessNm,0.0)*cosT/lambda;
+    vec3 s=sin(phase*0.5);
+    vec3 s2=s*s;
+    vec3 R=4.0*R0*s2/max((1.0-R0)*(1.0-R0)+4.0*R0*s2,vec3(1e-5));
+    // Normalize around its mean so the effect tints rather than adds energy.
+    float mean=max((R.r+R.g+R.b)/3.0,0.02);
+    return clamp(R/mean,vec3(0.0),vec3(2.0));
+}
+// Pressed-disc radial groove diffraction approximation (P1-D). Uses UV centre
+// to build radial/tangential directions and a wavelength-dependent grating
+// phase from the reflected direction; deterministic (no time/frame noise).
+vec3 discDiffractionColor(vec3 n,vec3 v,vec2 texcoord,float roughness)
+{
+    vec3 dp1=dFdx(worldPosition),dp2=dFdy(worldPosition);
+    vec2 duv1=dFdx(texcoord),duv2=dFdy(texcoord);
+    float det=duv1.x*duv2.y-duv1.y*duv2.x;
+    if(abs(det)<1e-10) return vec3(1.0);
+    vec3 dPdu=(dp1*duv2.y-dp2*duv1.y)/det;
+    vec3 dPdv=(dp2*duv1.x-dp1*duv2.x)/det;
+    vec2 ruv=texcoord-vec2(0.5);
+    float rlen=length(ruv);
+    if(rlen<1e-4) return vec3(1.0);
+    if(dot(cross(dPdu,dPdv),cross(dPdu,dPdv))<1e-16) return vec3(1.0);
+    vec3 radial=normalize(dPdu*ruv.x+dPdv*ruv.y);
+    vec3 tangential=normalize(dPdu*(-ruv.y)+dPdv*ruv.x);
+    vec3 R=reflect(-v,n)-frame.keyLight.xyz;
+    float groove=dot(R,tangential);
+    float radialCoord=dot(R,radial);
+    // Track pitch ~1.6 um; RGB wavelengths in um. The phase is intentionally
+    // bounded so the effect stays a subtle spectral sheen.
+    float pitch=1.6;
+    vec3 lambda=vec3(0.65,0.55,0.45);
+    vec3 order=pitch*(groove+0.18*radialCoord*rlen)/lambda;
+    vec3 band=cos(2.0*PI*order);
+    vec3 spectral=0.5+0.5*band;
+    // Suppress at grazing and smooth with roughness so it never sparkles.
+    float envelope=(1.0-roughness)*(1.0-roughness)*(0.25+0.75*clamp(dot(n,v),0.0,1.0));
+    float mean=max((spectral.r+spectral.g+spectral.b)/3.0,0.02);
+    return clamp(mix(vec3(1.0),spectral/max(mean,0.35),envelope),vec3(0.0),vec3(1.75));
+}
+float specularOcclusionApprox(float ao,float roughness,float ndv)
+{
+    // Practical specular occlusion approximation (Lagarde/GTSO-inspired), not
+    // a full GTSO implementation: more occlusion at rough, grazing surfaces.
+    float x=clamp(ndv+ao,0.0,2.0);
+    float k=exp2(-16.0*roughness-1.0);
+    return clamp(pow(max(x,1e-4),k)-1.0+ao,0.0,1.0);
+}
+float anisotropicDistribution(vec3 n,vec3 h,vec3 T,vec3 B,float roughness,float strength)
+{
+    float aspect=sqrt(max(0.05,1.0-0.9*clamp(strength,0.0,1.0)));
+    float a=max(roughness*roughness,0.002);
+    float ax=a/aspect;
+    float ay=a*aspect;
+    float ht=dot(h,T)/ax;
+    float hb=dot(h,B)/ay;
+    float hn=dot(h,n);
+    float d=ht*ht+hb*hb+hn*hn;
+    return 1.0/max(PI*ax*ay*d*d,1e-6);
+}
+bool anisotropicBasis(vec3 n,vec3 v,float rotation,out vec3 T,out vec3 B)
+{
+    vec3 t;
+    if(surface.w>0.5) {
+        t=worldTangent.xyz-n*dot(n,worldTangent.xyz);
+        if(dot(t,t)<1e-10) return false;
+        t=normalize(t);
+        B=cross(n,t)*worldTangent.w;
+    } else {
+        vec3 dp1=dFdx(worldPosition),dp2=dFdy(worldPosition);
+        vec2 duv1=dFdx(uv),duv2=dFdy(uv);
+        float det=duv1.x*duv2.y-duv1.y*duv2.x;
+        if(abs(det)<1e-10) return false;
+        t=(dp1*duv2.y-dp2*duv1.y)/det;
+        t-=n*dot(n,t);
+        if(dot(t,t)<1e-10) return false;
+        t=normalize(t);
+        vec3 b=(dp2*duv1.x-dp1*duv2.x)/det;
+        B=cross(n,t)*(dot(cross(n,t),b)<0.0?-1.0:1.0);
+    }
+    float c=cos(rotation),s=sin(rotation);
+    vec3 rt=c*t+s*B;
+    vec3 rb=-s*t+c*B;
+    T=normalize(rt-n*dot(n,rt));
+    B=cross(n,T)*(dot(cross(n,T),rb)<0.0?-1.0:1.0);
+    return true;
+}
 vec3 srgbToLinear(vec3 c)
 {
     return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c));
@@ -280,7 +478,7 @@ void main()
         if (!gl_FrontFacing) { geometryNormal=-geometryNormal; n=-n; }
         vec3 v = normalize(eye.xyz - worldPosition);
         vec3 l = normalize(frame.keyLight.xyz);
-        vec3 h = normalize(v + l);
+        vec3 h = dot(v+l,v+l)>1e-10?normalize(v+l):n;
         vec4 mr = texture(metallicRoughnessTexture, uv);
         float metallic = clamp(material.x * mr.b, 0.0, 1.0);
         float roughness = clamp(material.y * mr.g, 0.045, 1.0);
@@ -288,31 +486,49 @@ void main()
         float ndh = max(dot(n,h),0.0), vdh = max(dot(v,h),0.0);
         float a = roughness * roughness;
         float a2 = a * a;
-        float denom = ndh * ndh * (a2 - 1.0) + 1.0;
-        float distribution = a2 / max(pi * denom * denom, 0.00001);
+        float distribution;
+        if (anisotropy.x > 0.001) {
+            vec3 aT, aB;
+            if (anisotropicBasis(n, v, anisotropy.y, aT, aB))
+                distribution = anisotropicDistribution(n,h,aT,aB,roughness,anisotropy.x);
+            else {
+                float denom = ndh * ndh * (a2 - 1.0) + 1.0;
+                distribution = a2 / max(pi * denom * denom, 0.00001);
+            }
+        } else {
+            float denom = ndh * ndh * (a2 - 1.0) + 1.0;
+            distribution = a2 / max(pi * denom * denom, 0.00001);
+        }
         float k = (roughness + 1.0) * (roughness + 1.0) / 8.0;
         float geometry = (ndv / (ndv * (1.0 - k) + k))
             * (ndl / (ndl * (1.0 - k) + k));
         float dielectricF0=transmission.y==0.0?1.0:pow((transmission.y-1.0)/(transmission.y+1.0),2.0);
         vec3 f0 = mix(vec3(dielectricF0), albedo, metallic);
-        vec3 fresnel = f0 + (1.0 - f0) * pow(1.0 - vdh, 5.0);
+        vec3 fresnelBase = f0 + (1.0 - f0) * pow(1.0 - vdh, 5.0);
+        // P1-D spectral tint affects only specular (thin-film / disc diffraction).
+        vec3 specTint=vec3(1.0);
+        if (iridescence.x > 0.0)
+            specTint *= mix(vec3(1.0), thinFilmColor(vdh, iridescence.y, iridescence.z), clamp(iridescence.x,0.0,1.0));
+        if (iridescence.w > 0.0)
+            specTint *= mix(vec3(1.0), discDiffractionColor(n,v,uv,roughness), clamp(iridescence.w,0.0,1.0));
+        vec3 fresnel = fresnelBase * specTint;
         vec3 specular = distribution * geometry * fresnel / max(4.0 * ndv * ndl, 0.001);
-        vec3 diffuse = (1.0 - fresnel) * (1.0 - metallic) * albedo / pi;
-        vec3 debugIbl=vec3(0.0),debugCoat=vec3(0.0);
-        float ambientOcclusion=1.0;
+        vec3 diffuse = (1.0 - fresnelBase) * (1.0 - metallic) * albedo / pi;
+        vec3 diffuseAmbient = albedo * 0.22;
+        vec3 specularAmbient = vec3(0.0);
         float transmissionAmount=clamp(transmission.x*texture(transmissionTexture,uv).r,0.0,1.0);
-        vec3 ambient=albedo*0.22;
         if(frame.enabled.x>0.5) {
             vec3 f=f0+(max(vec3(1.0-roughness),f0)-f0)*pow(1.0-ndv,5.0);
-            vec3 indirectDiffuse=texture(irradianceMap,environmentUv(n)).rgb*albedo;
+            vec3 irradiance=texture(irradianceMap,environmentUv(n)).rgb;
+            diffuseAmbient=(1.0-f)*(1.0-metallic)*irradiance*albedo*frame.environment.x;
             vec3 reflection=reflect(-v,n);
             vec3 filtered=textureLod(specularMap,environmentUv(reflection),roughness*frame.environment.z).rgb;
             vec2 brdf=texture(brdfMap,vec2(ndv,roughness)).rg;
-            vec3 indirect=((1.0-f)*(1.0-metallic)*indirectDiffuse+filtered*(f*brdf.x+brdf.y))*frame.environment.x;
-            ambient=indirect;
-            debugIbl=indirect;
+            specularAmbient=filtered*(f*brdf.x+brdf.y)*frame.environment.x*specTint;
         }
-        ambient*=mix(1.0,texture(occlusionTexture,uv).r,surface.y);
+        vec3 debugIbl=diffuseAmbient+specularAmbient;
+        float occTex=mix(1.0,texture(occlusionTexture,uv).r,surface.y);
+        float ambientOcclusion=1.0;
         if(frame.enabled.z>0.5) {
             vec4 clip=frame.projection*frame.view*vec4(worldPosition,1);
             vec2 coord=textureUv(vec2(clip.x/clip.w*0.5+0.5,0.5-clip.y/clip.w*0.5));
@@ -321,10 +537,21 @@ void main()
             // sampling the opaque background's packed AO.
             if(transmissionAmount>0.0 && frame.debug.y>0.5) ambientOcclusion=1.0;
             else ambientOcclusion=sampleAmbientOcclusion(coord);
-            ambient*=ambientOcclusion;
         }
-        result = ambient + (diffuse + specular) * ndl * frame.keyLight.w * shadowVisibility(geometryNormal,l)
-            + emission.rgb*emission.w*texture(emissiveTexture,uv).rgb;
+        float diffuseAO=occTex*ambientOcclusion;
+        float specularAO=occTex;
+        vec3 ambient;
+        if(frame.aoExt.x>0.5) {
+            // P1-C GTAO: apply AO once to indirect diffuse; specular uses a
+            // roughness/view-dependent occlusion approximation.
+            specularAO=occTex*specularOcclusionApprox(ambientOcclusion,roughness,ndv);
+            ambient=diffuseAmbient*diffuseAO+specularAmbient*specularAO;
+        } else {
+            float ao=occTex*ambientOcclusion;
+            ambient=(diffuseAmbient+specularAmbient)*ao;
+        }
+        float shadow=shadowVisibility(geometryNormal,l);
+        result = ambient + (diffuse + specular) * ndl * frame.keyLight.w * shadow;
         float amount=transmissionAmount;
         // Approximate diffuse bounce from adjacent pale surfaces. Fade it
         // out on key-lit faces and keep the specular response unchanged.
@@ -333,19 +560,23 @@ void main()
         if(amount>0.0) {
             vec3 f=f0+(1.0-f0)*pow(1.0-ndv,5.0);
             // Only the diffuse portion is replaced; surface reflections survive full transmission.
-            vec3 diffuseAmbient=albedo*0.22;
-            if(frame.enabled.x>0.5) {
-                vec3 fi=f0+(max(vec3(1.0-roughness),f0)-f0)*pow(1.0-ndv,5.0);
-                diffuseAmbient=(1.0-fi)*(1.0-metallic)*texture(irradianceMap,environmentUv(n)).rgb*albedo*frame.environment.x;
-            }
-            diffuseAmbient*=mix(1.0,texture(occlusionTexture,uv).r,surface.y);
-            if(frame.enabled.z>0.5) diffuseAmbient*=ambientOcclusion;
-            result-=amount*(diffuseAmbient+diffuse*ndl*frame.keyLight.w*shadowVisibility(geometryNormal,l));
+            vec3 transDiffuseAmbient=diffuseAmbient*diffuseAO;
+            // Reuse the same AO-modulated diffuse ambient; clamp so the
+            // replacement can never drive the surface negative.
+            result-=amount*(transDiffuseAmbient+diffuse*ndl*frame.keyLight.w*shadow);
             result+=amount*(1.0-metallic)*(1.0-f)*albedo*transmittedLight(n,v,roughness);
+            result=max(result,vec3(0.0));
         }
         vec3 toStrip=frame.stripLight.xyz-worldPosition;
-        bool stripEnabled=frame.stripLight.w>0.0 && toStrip.z>0.0;
-        if(stripEnabled) {
+        bool stripEnabled=frame.ltcCenter.w<0.5 && frame.stripLight.w>0.0 && toStrip.z>0.0;
+        if(frame.ltcCenter.w>0.5) {
+            float ltcDiffuse=0.0,ltcSpec=0.0;
+            vec2 ltcFresnel=vec2(0.0);
+            ltcEvaluateRect(n,v,worldPosition,roughness,ltcDiffuse,ltcSpec,ltcFresnel);
+            vec3 ltcRadiance=frame.ltcRadiance.rgb;
+            vec3 ltcSpecular=(f0*ltcFresnel.x+vec3(ltcFresnel.y))*ltcSpec*specTint;
+            result+=ltcRadiance*(albedo*(1.0-amount)*(1.0-metallic)*ltcDiffuse+ltcSpecular);
+        } else if(stripEnabled) {
             float distanceSquared=dot(toStrip,toStrip);
             vec3 stripDirection=toStrip*inversesqrt(max(distanceSquared,0.000001));
             float area=4.0*frame.stripSize.x*frame.stripSize.y;
@@ -354,31 +585,61 @@ void main()
             vec3 stripFresnel=f0+(1.0-f0)*pow(1.0-ndv,5.0);
             result+=stripFresnel*stripLightReflection(toStrip,reflect(-v,n),roughness);
         }
+        vec3 debugCoat=vec3(0.0);
         if(coat.x>0.0) {
+            float coatAmount=clamp(coat.x,0.0,1.0);
             vec3 coatNormal=coat.z>0.0?filmNormal(geometryNormal):geometryNormal;
-            float coatNdv=max(dot(geometryNormal,v),0.001);
+            float coatNdv=max(dot(coatNormal,v),0.001);
             float coatRoughness=clamp(coat.y,0.045,1.0);
             const float coatF0=0.04;
             float coatFresnel=coatF0+(1.0-coatF0)*pow(1.0-coatNdv,5.0);
             vec3 coatReflection=reflect(-v,coatNormal);
             vec3 coatLight=vec3(0.0);
-            if(stripEnabled)
+            // Key-light clearcoat lobe (same GGX model as the base layer but
+            // with independent normal/roughness/F0 for layer consistency).
+            float coatNdl=max(dot(coatNormal,l),0.0);
+            if(coatNdl>0.0) {
+                vec3 coatH=normalize(v+l);
+                float ndhc=max(dot(coatNormal,coatH),0.0);
+                float vdhc=max(dot(v,coatH),0.0);
+                float ac=coatRoughness*coatRoughness;
+                float ac2=ac*ac;
+                float den=ndhc*ndhc*(ac2-1.0)+1.0;
+                float Dc=ac2/max(pi*den*den,0.00001);
+                float kc=(coatRoughness+1.0)*(coatRoughness+1.0)/8.0;
+                float Gc=(coatNdv/(coatNdv*(1.0-kc)+kc))*(coatNdl/(coatNdl*(1.0-kc)+kc));
+                float Fc=coatF0+(1.0-coatF0)*pow(1.0-vdhc,5.0);
+                float coatSpec=Dc*Gc*Fc/max(4.0*coatNdv*coatNdl,0.001);
+                coatLight+=vec3(coatSpec*coatNdl*frame.keyLight.w*shadow);
+            }
+            if(frame.ltcCenter.w>0.5) {
+                float coatDiffuse=0.0,coatSpec=0.0;
+                vec2 coatTerms=vec2(0.0);
+                ltcEvaluateRect(coatNormal,v,worldPosition,coatRoughness,coatDiffuse,coatSpec,coatTerms);
+                coatLight+=frame.ltcRadiance.rgb*((coatF0*coatTerms.x+coatTerms.y)*coatSpec);
+            } else if(stripEnabled) {
                 coatLight+=coatFresnel*stripLightReflection(toStrip,coatReflection,coatRoughness);
+            }
             if(frame.enabled.x>0.5) {
                 vec3 coatRadiance=textureLod(specularMap,environmentUv(coatReflection),coatRoughness*frame.environment.z).rgb;
                 vec2 coatBrdf=texture(brdfMap,vec2(coatNdv,coatRoughness)).rg;
-                coatLight+=coatRadiance*(coatF0*coatBrdf.x+coatBrdf.y)*frame.environment.x;
+                float coatAO=frame.aoExt.x>0.5?specularOcclusionApprox(ambientOcclusion,coatRoughness,coatNdv):1.0;
+                coatLight+=coatAO*coatRadiance*(coatF0*coatBrdf.x+coatBrdf.y)*frame.environment.x;
             }
-            result=mix(result,result*(1.0-coatFresnel)+coatLight,coat.x);
-            debugCoat=coatLight*coat.x;
+            // Energy-conserving layering: base is attenuated by coat reflectance,
+            // never recolored, and emission is added after the coat layer.
+            result=result*(1.0-coatAmount*coatFresnel)+coatAmount*coatLight;
+            debugCoat=coatLight*coatAmount;
         }
+        result+=emission.rgb*emission.w*texture(emissiveTexture,uv).rgb;
+        result=max(result,vec3(0.0));
         int debugMode=int(frame.debug.x+0.5);
         if(debugMode==1) result=n*0.5+0.5;
         else if(debugMode==2) {
             float linearDepth=-(frame.view*vec4(worldPosition,1)).z;
             result=vec3(clamp(linearDepth/(linearDepth+1.0),0.0,1.0));
         } else if(debugMode==3) result=vec3(ambientOcclusion);
-        else if(debugMode==4) result=vec3(shadowVisibility(geometryNormal,l));
+        else if(debugMode==4) result=vec3(shadow);
         else if(debugMode==5) result=debugIbl;
         else if(debugMode==6) result=debugCoat;
     }

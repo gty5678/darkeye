@@ -6,10 +6,7 @@ layout(location=1) in vec3 viewNormal;
 layout(location=2) in vec3 viewPosition;
 layout(location=0) out vec4 fragColor;
 layout(binding=1) uniform sampler2D colorTexture;
-layout(std140,binding=0) uniform Object {
-    mat4 mvp; mat4 model; mat4 normalMatrix;
-    vec4 baseColor; vec4 eye; vec4 material; vec4 flags;
-};
+#include "object.glsl"
 void main()
 {
     if(outsideCoverage(eye.w)) discard;

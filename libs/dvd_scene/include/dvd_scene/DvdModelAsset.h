@@ -8,6 +8,26 @@ namespace darkeye::dvd_scene {
 render3d::ModelLoadResult loadDetailedDvdModel(render3d::GltfLoader &loader);
 render3d::ModelLoadResult loadDvdModel(render3d::GltfLoader &loader);
 
+// Opt-in finish for the pressed underside only. Keep artwork and rim shared.
+inline bool applyDiscOptics(render3d::ModelAsset &model)
+{
+    bool applied=false;
+    for(auto &node:model.nodes) {
+        if(node.name!="disc") continue;
+        for(auto &part:node.primitives) {
+            if(!part.material || part.material->name!="rainbow") continue;
+            auto underside=std::make_shared<render3d::Material>(*part.material);
+            underside->iridescence=0.35f;
+            underside->iridescenceIor=1.55f;
+            underside->iridescenceThicknessMax=420.0f;
+            underside->discDiffraction=1.0f;
+            part.material=std::move(underside);
+            applied=true;
+        }
+    }
+    return applied;
+}
+
 // Both LODs have the same artwork UVs. Use them for the sleeve reflection
 // so the highlights survive the swap between folded and articulated panels.
 inline void applySleeveFinish(render3d::Material &cover)

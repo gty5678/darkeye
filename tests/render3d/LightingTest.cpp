@@ -14,6 +14,7 @@
 #include <array>
 #include <cmath>
 #include <functional>
+#include <limits>
 
 using namespace darkeye::render3d;
 namespace {
@@ -165,6 +166,77 @@ bool writeThemeHdr(const QString &path,int width,int height,float baseR,float ba
     });
 }
 }
+
+double srgbChannelToLinear(double c)
+{
+    return c<=0.04045?c/12.92:std::pow((c+0.055)/1.055,2.4);
+}
+std::shared_ptr<const EnvironmentMap> blackEnvironment()
+{
+    static const auto result=[] {
+        QTemporaryDir temp(QDir::currentPath()+"/lighting-black-XXXXXX");
+        QString error;
+        const QString path=temp.path()+"/black.hdr";
+        if(!writeRawHdr(path,4,4,[](int,int){return std::array<quint8,4>{0,0,0,0};})) return std::shared_ptr<const EnvironmentMap>{};
+        return EnvironmentMap::loadHdr(path,&error);
+    }();
+    return result;
+}
+struct CpuLtcReference {
+    double diffuse=0;
+    double specular=0;
+};
+double cpuGgxBrdfNoFresnel(const QVector3D &n,const QVector3D &v,const QVector3D &l,double roughness)
+{
+    const double ndv=std::max(0.0,double(QVector3D::dotProduct(n,v)));
+    const double ndl=std::max(0.0,double(QVector3D::dotProduct(n,l)));
+    if(ndv<=0.0 || ndl<=0.0) return 0.0;
+    const QVector3D h=(v+l).normalized();
+    const double ndh=std::max(0.0,double(QVector3D::dotProduct(n,h)));
+    const double a=roughness*roughness;
+    const double a2=a*a;
+    const double denom=ndh*ndh*(a2-1.0)+1.0;
+    const double D=a2/(3.141592653589793*denom*denom);
+    const double k=(roughness+1.0)*(roughness+1.0)/8.0;
+    const double G=(ndv/(ndv*(1.0-k)+k))*(ndl/(ndl*(1.0-k)+k));
+    return D*G/(4.0*ndv*ndl);
+}
+CpuLtcReference cpuLtcReference(const QVector3D &p,const QVector3D &n,const QVector3D &v,
+    const QVector3D &center,const QVector3D &axisU,const QVector3D &axisV,
+    float halfU,float halfV,double radiance,double albedo,double metallic,double roughness,int samples=96)
+{
+    CpuLtcReference result;
+    const QVector3D emitting=QVector3D::crossProduct(axisU,axisV).normalized();
+    const double dA=4.0*double(halfU)*double(halfV)/double(samples*samples);
+    const QVector3D f0=QVector3D(0.04,0.04,0.04)*(1.0-metallic)+QVector3D(albedo,albedo,albedo)*metallic;
+    const double pi=3.141592653589793;
+    for(int j=0;j<samples;++j) for(int i=0;i<samples;++i) {
+        const double u=(double(i)+0.5)/double(samples)*2.0-1.0;
+        const double w=(double(j)+0.5)/double(samples)*2.0-1.0;
+        const QVector3D q=center+axisU*(float(u*halfU))+axisV*(float(w*halfV));
+        const QVector3D toSurface=p-q;
+        const double dist2=double(QVector3D::dotProduct(toSurface,toSurface));
+        const double dist=std::sqrt(dist2);
+        if(dist<1e-6) continue;
+        const double cosLight=double(QVector3D::dotProduct(emitting,toSurface))/dist;
+        if(cosLight<=0.0) continue;
+        // Direction from the surface toward the light sample.
+        const QVector3D l=-toSurface/dist;
+        const double ndl=std::max(0.0,double(QVector3D::dotProduct(n,l)));
+        if(ndl<=0.0) continue;
+        const double dOmega=cosLight/dist2*dA;
+        result.diffuse+=(1.0-metallic)*albedo/pi*ndl*dOmega;
+        const QVector3D h=(v+l).normalized();
+        const double vdh=std::max(0.0,std::min(1.0,double(QVector3D::dotProduct(v,h))));
+        const double fresnelTerm=std::pow(1.0-vdh,5.0);
+        const double F=(double(f0.x())*(1.0-fresnelTerm)+fresnelTerm);
+        result.specular+=cpuGgxBrdfNoFresnel(n,v,l,roughness)*ndl*F*dOmega;
+    }
+    result.diffuse*=radiance;
+    result.specular*=radiance;
+    return result;
+}
+
 class LightingTest final:public QObject {
     Q_OBJECT
 private slots:
@@ -894,6 +966,156 @@ private slots:
         QVERIFY(view.lastError().isEmpty());
     }
 
+    void anisotropyRotatesWithTangentBasis()
+    {
+        auto scene=std::make_shared<Scene>();
+        auto plane=std::make_shared<MeshData>(quadMesh({-1,-1,0},{1,-1,0},{1,1,0},{-1,1,0}));
+        const auto node=scene->createNode();
+        RhiSceneWidget view;
+        view.resize(320,320);
+        Camera camera;
+        camera.distance=2;
+        view.setCamera(camera);
+        view.setScene(scene);
+        LightingSettings s;
+        s.keyLightDirection={0,0,1};
+        s.keyLightIntensity=0.3f;
+        view.setLighting(s);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        const auto contrast=[&](float strength,float angle) {
+            auto m=std::make_shared<Material>();
+            m->shading=Material::Shading::MetallicRoughness;
+            m->metallic=1;
+            m->roughness=0.36f;
+            m->anisotropy=strength;
+            m->anisotropyRotation=angle;
+            scene->setMesh(node,plane,m);
+            const auto image=view.grabFramebuffer();
+            return brightness(at(image,view,{0.5f,0,0}))-brightness(at(image,view,{0,0.5f,0}));
+        };
+        QVERIFY(std::abs(contrast(0,0))<4);
+        QVERIFY(contrast(0.9f,0)>30);
+        QVERIFY(contrast(0.9f,1.57079633f)<-30);
+        QVERIFY(view.lastError().isEmpty());
+    }
+
+    void horizonVisibilityAgainstCosineRays()
+    {
+        // An elevated half-plane starts at x=0, 2 mm above the receiver.
+        auto scene=std::make_shared<Scene>();
+        auto m=std::make_shared<Material>();
+        m->shading=Material::Shading::MetallicRoughness;
+        m->doubleSided=true;
+        for(float z:{0.f,0.002f}) {
+            const float x=z>0?0.f:-0.05f;
+            scene->setMesh(scene->createNode(),std::make_shared<MeshData>(quadMesh(
+                {x,-0.05f,z},{0.05f,-0.05f,z},{0.05f,0.05f,z},{x,0.05f,z})),m);
+        }
+        RhiSceneWidget view;
+        view.resize(480,360);
+        Camera camera;
+        camera.distance=0.12f;
+        camera.verticalFov=18;
+        view.setCamera(camera);
+        view.setScene(scene);
+        LightingSettings s;
+        s.ambientOcclusion=true;
+        s.aoRadius=0.006f;
+        s.aoStrength=1;
+        s.debugView=DebugView::AmbientOcclusion;
+        view.setLighting(s);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        const auto legacy=view.grabFramebuffer();
+        s.aoMode=AoMode::Gtao;
+        view.setLighting(s);
+        const auto gtao=view.grabFramebuffer();
+        QCOMPARE(view.lighting().aoMode,AoMode::Gtao);
+        QVERIFY(!legacy.isNull() && !gtao.isNull());
+        double legacyError=0,gtaoError=0;
+        for(float gap:{0.001f,0.002f,0.006f,0.012f}) {
+            int hits=0;
+            constexpr int samples=8192;
+            for(int i=0;i<samples;++i) {
+                const double r2=(i+0.5)/samples;
+                const double t=0.002/std::sqrt(1-r2);
+                if(t<=s.aoRadius && t*std::sqrt(r2)*std::cos(i*2.39996323)>=gap) ++hits;
+            }
+            const double reference=1-double(hits)/samples;
+            const auto mean=[&](const QImage &image) {
+                double sum=0;
+                for(int i=-10;i<=10;++i)
+                    sum+=srgbChannelToLinear(at(image,view,{-gap,i*0.0005f,0}).redF());
+                return sum/21;
+            };
+            const double visibility=mean(gtao);
+            qInfo()<<"AO gap/reference/legacy/GTAO"<<gap<<reference<<mean(legacy)<<visibility;
+            legacyError+=std::abs(mean(legacy)-reference);
+            gtaoError+=std::abs(visibility-reference);
+            QVERIFY(std::abs(visibility-reference)<0.13);
+            if(gap>=0.006f) QVERIFY(visibility>=0.98);
+            else QVERIFY(visibility<0.96);
+        }
+        QVERIFY(gtaoError<legacyError);
+        view.resize(510,380);
+        s.aoMode=AoMode::Legacy;
+        view.setLighting(s);
+        QVERIFY(!view.grabFramebuffer().isNull());
+        QVERIFY(view.lastError().isEmpty());
+    }
+
+    void pcssPenumbraGrowsWithSeparation()
+    {
+        auto scene=std::make_shared<Scene>();
+        auto material=std::make_shared<Material>();
+        material->shading=Material::Shading::MetallicRoughness;
+        material->doubleSided=true;
+        auto plane=[](float w) {
+            return std::make_shared<MeshData>(quadMesh({-w,-w,0},{w,-w,0},{w,w,0},{-w,w,0}));
+        };
+        scene->setMesh(scene->createNode(),plane(1),material);
+        const auto blocker=scene->createNode();
+        scene->setMesh(blocker,plane(0.12f),material);
+        RhiSceneWidget view;
+        view.resize(640,480);
+        Camera camera;
+        camera.distance=2;
+        view.setCamera(camera);
+        view.setScene(scene);
+        LightingSettings s;
+        s.shadows=true;
+        s.shadowMode=ShadowMode::Pcss;
+        s.keyLightDirection={1,0,1};
+        s.shadowLightAngularRadius=4;
+        s.shadowSearchRadiusTexels=48;
+        s.debugView=DebugView::Shadows;
+        view.setLighting(s);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        int previous=-1;
+        for(float z:{0.08f,0.22f,0.4f}) {
+            Transform pose;
+            pose.translation={0,0,z};
+            scene->setTransform(blocker,pose);
+            const auto image=view.grabFramebuffer();
+            QVERIFY(!image.isNull());
+            int width=0;
+            for(int x=0;x<image.width()/2;++x) {
+                const int value=brightness(image.pixelColor(x,image.height()/2));
+                if(value>30 && value<245) ++width;
+            }
+            qInfo()<<"PCSS separation/partial pixels"<<z<<width;
+            QVERIFY(width>previous);
+            previous=width;
+        }
+        s.shadowMode=ShadowMode::Off;
+        view.setLighting(s);
+        QVERIFY(!view.lighting().shadows);
+        QVERIFY(!view.grabFramebuffer().isNull());
+        QCOMPARE(view.statistics().shadowWorldTexel,0.f);
+    }
+
     void aoBilateralKeepsSixMillimeterGapDark()
     {
         auto material=std::make_shared<Material>();
@@ -1073,6 +1295,146 @@ private slots:
         QVERIFY(!error.isEmpty());
         QCOMPARE(view.environmentSource(),mapA->source);
         QVERIFY(!view.grabFramebuffer().isNull());
+        QVERIFY(view.lastError().isEmpty());
+    }
+
+
+    void ltcRectAreaMatchesCpuReferenceAndBackface()
+    {
+        const auto black=blackEnvironment();
+        QVERIFY(black);
+        const QVector3D sphereCenter(0,0,0);
+        const float sphereRadius=0.5f;
+        auto sphere=std::make_shared<MeshData>(sphereMesh(48,24));
+        // sphereMesh winds triangles inward; flip so the outward-facing surface
+        // is front-facing and the double-sided normal flip keeps normals out.
+        for(std::size_t i=0;i+2<sphere->indices.size();i+=3)
+            std::swap(sphere->indices[i+1],sphere->indices[i+2]);
+        auto scene=std::make_shared<Scene>();
+        const auto sphereNode=scene->createNode();
+        auto material=std::make_shared<Material>();
+        material->shading=Material::Shading::MetallicRoughness;
+        material->baseColor={0.6f,0.6f,0.6f,1};
+        material->doubleSided=true;
+        scene->setMesh(sphereNode,sphere,material);
+        RhiSceneWidget view;
+        view.resize(256,256);
+        view.setEnvironment(black);
+        view.setScene(scene);
+        Camera camera;
+        camera.target={0,0,0};
+        camera.distance=2.0f;
+        camera.verticalFov=45;
+        view.setCamera(camera);
+        LightingSettings settings;
+        settings.environmentBackground=false;
+        settings.imageBasedLighting=true;
+        settings.ambientOcclusion=false;
+        settings.shadows=false;
+        settings.toneMapping=false;
+        settings.exposure=1.0f;
+        settings.environmentIntensity=1.0f;
+        settings.keyLightIntensity=0.0f;
+        settings.stripLightMode=StripLightMode::Ltc;
+        settings.ltcLightAxisU={1,0,0};
+        settings.ltcLightAxisV={0,-1,0};
+        settings.ltcLightHalfSize={0.25f,0.18f};
+        settings.ltcLightRadiance={2.0f,2.0f,2.0f};
+        view.setLighting(settings);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        const auto matrices=view.camera().matrices(view.size());
+        QVERIFY(matrices);
+        QVector<double> relativeErrors;
+        int clamped=0;
+        const float roughnesses[]={0.25f,0.5f,0.8f};
+        const float distances[]={0.9f,1.4f,2.2f};
+        for(const float metallic:{0.0f,1.0f}) {
+            for(const float roughness:roughnesses) {
+                material->metallic=metallic;
+                material->roughness=roughness;
+                for(const float lightZ:distances) {
+                    settings.ltcLightCenter={0.15f,0.10f,lightZ};
+                    view.setLighting(settings);
+                    scene->setMesh(sphereNode,sphere,material);
+                    view.update();
+                    const auto image=view.grabFramebuffer();
+                    QVERIFY(!image.isNull());
+                    const int points[4][2]={{image.width()/2,image.height()/2},
+                        {image.width()*2/5,image.height()*2/5},
+                        {image.width()*3/5,image.height()*5/12},
+                        {image.width()*9/20,image.height()*11/20}};
+                    for(const auto &pt:points) {
+                        const QPointF logical((pt[0]+0.5)*view.width()/double(image.width()),
+                            (pt[1]+0.5)*view.height()/double(image.height()));
+                        const auto ray=view.camera().ray(logical,view.size());
+                        if(!ray) continue;
+                        const QVector3D oc=ray->origin-sphereCenter;
+                        const float b=float(QVector3D::dotProduct(oc,ray->direction));
+                        const float c=float(QVector3D::dotProduct(oc,oc))-sphereRadius*sphereRadius;
+                        const float disc=b*b-c;
+                        if(disc<=0.0f) continue;
+                        const float t=-b-std::sqrt(disc);
+                        if(t<=0.0f) continue;
+                        const QVector3D p=ray->origin+ray->direction*t;
+                        const QVector3D n=(p-sphereCenter).normalized();
+                        const QVector3D v=(matrices->eye-p).normalized();
+                        if(QVector3D::dotProduct(n,v)<0.25f) continue;
+                        const auto reference=cpuLtcReference(p,n,v,settings.ltcLightCenter,
+                            settings.ltcLightAxisU,settings.ltcLightAxisV,
+                            settings.ltcLightHalfSize.x(),settings.ltcLightHalfSize.y(),
+                            2.0,0.6,metallic,roughness);
+                        const double expected=reference.diffuse+reference.specular;
+                        const QColor color=image.pixelColor(pt[0],pt[1]);
+                        const double gpu=srgbChannelToLinear(color.redF());
+                        if(expected>=0.85) { ++clamped; continue; }
+                        if(expected<0.012) { QVERIFY(std::abs(gpu-expected)<0.012); continue; }
+                        const double error=std::abs(gpu-expected)/expected;
+                        relativeErrors.push_back(error);
+                    }
+                }
+            }
+        }
+        QVERIFY2(relativeErrors.size()>=30,qPrintable(QString("LTC samples %1").arg(relativeErrors.size())));
+        std::sort(relativeErrors.begin(),relativeErrors.end());
+        const std::size_t sampleCount=std::size_t(relativeErrors.size());
+        const double median=relativeErrors[sampleCount/2];
+        const double p95=relativeErrors[std::min(sampleCount-1,std::size_t(double(sampleCount)*0.95))];
+        qInfo().noquote()<<QString("LTC numeric: samples=%1 median=%2 p95=%3 max=%4 clamped=%5")
+            .arg(relativeErrors.size()).arg(median).arg(p95).arg(relativeErrors.back()).arg(clamped);
+        QVERIFY2(median<=0.10,qPrintable(QString("LTC median relative error %1").arg(median)));
+        QVERIFY2(p95<=0.25,qPrintable(QString("LTC P95 relative error %1").arg(p95)));
+        // Back face of the one-sided emitter must contribute no energy.
+        settings.ltcLightCenter={0.0f,0.0f,0.8f};
+        settings.ltcLightAxisV={0,1,0}; // emitting normal +Z, sphere is behind it
+        view.setLighting(settings);
+        view.update();
+        const auto back=view.grabFramebuffer();
+        QVERIFY(!back.isNull());
+        const QColor backCenter=back.pixelColor(back.width()/2,back.height()/2);
+        QVERIFY2(backCenter.red()<=2 && backCenter.green()<=2 && backCenter.blue()<=2,
+            qPrintable(QString("LTC backface leaked %1").arg(backCenter.name())));
+        // Degenerate/invalid inputs must degrade safely without shader failure.
+        settings.ltcLightAxisU={0,0,0};
+        settings.ltcLightAxisV={0,0,0};
+        settings.ltcLightRadiance={std::numeric_limits<float>::quiet_NaN(),0,0};
+        view.setLighting(settings);
+        const auto fallback=view.grabFramebuffer();
+        QVERIFY(!fallback.isNull());
+        QVERIFY(view.lastError().isEmpty());
+        QVERIFY(view.lighting().stripLightMode==StripLightMode::LegacyStrip);
+        // Zero area contributes nothing.
+        settings.stripLightMode=StripLightMode::Ltc;
+        settings.ltcLightAxisU={1,0,0};
+        settings.ltcLightAxisV={0,-1,0};
+        settings.ltcLightRadiance={2,2,2};
+        settings.ltcLightHalfSize={0,0.1f};
+        view.setLighting(settings);
+        view.update();
+        const auto zeroArea=view.grabFramebuffer();
+        QVERIFY(!zeroArea.isNull());
+        const QColor zeroCenter=zeroArea.pixelColor(zeroArea.width()/2,zeroArea.height()/2);
+        QVERIFY(zeroCenter.red()<=2 && zeroCenter.green()<=2 && zeroCenter.blue()<=2);
         QVERIFY(view.lastError().isEmpty());
     }
 

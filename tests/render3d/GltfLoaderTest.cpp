@@ -98,6 +98,49 @@ QByteArray glb(QJsonObject document, QByteArray binary)
 class GltfLoaderTest final : public QObject {
     Q_OBJECT
 private slots:
+    void optionalSurfaceScalars()
+    {
+        QTemporaryDir temporary;
+        QVERIFY(temporary.isValid());
+        QDir directory(temporary.path());
+        auto source=fixture();
+        auto material=source.document["materials"].toArray()[0].toObject();
+        QJsonObject extensions{
+            {"KHR_materials_clearcoat",QJsonObject{{"clearcoatFactor",0.6},{"clearcoatRoughnessFactor",0.2},
+                {"clearcoatTexture",QJsonObject{{"index",0}}}}},
+            {"KHR_materials_iridescence",QJsonObject{{"iridescenceFactor",0.4},{"iridescenceThicknessMaximum",350}}},
+            {"KHR_materials_anisotropy",QJsonObject{{"anisotropyStrength",0.7},{"anisotropyRotation",1.57}}}};
+        material["extensions"]=extensions;
+        material["alphaMode"]="BLEND";
+        source.document["materials"]=QJsonArray{material};
+        QVERIFY(saveFixture(directory,source));
+        GltfLoader loader;
+        const auto path=directory.filePath("model.gltf");
+        const auto loaded=loader.load(path);
+        QVERIFY2(loaded,qPrintable(loaded.error));
+        const auto &m=*loaded.asset->nodes[1].primitives[0].material;
+        QCOMPARE(m.clearcoat,0.6f);
+        QCOMPARE(m.clearcoatRoughness,0.2f);
+        QCOMPARE(m.iridescence,0.4f);
+        QCOMPARE(m.iridescenceIor,1.3f);
+        QCOMPARE(m.iridescenceThicknessMax,350.f);
+        QCOMPARE(m.anisotropy,0.7f);
+        QCOMPARE(m.anisotropyRotation,1.57f);
+        QCOMPARE(m.alphaMode,Material::AlphaMode::Blend);
+        QVERIFY(loaded.asset->warnings.join(" ").contains("clearcoat textures are ignored"));
+        for(const auto &key:extensions.keys()) {
+            source.document["extensionsRequired"]=QJsonArray{key};
+            QVERIFY(saveFixture(directory,source));
+            QVERIFY(!loader.load(path));
+        }
+        source.document.remove("extensionsRequired");
+        extensions["KHR_materials_iridescence"]=QJsonObject{{"iridescenceThicknessMinimum",500}};
+        material["extensions"]=extensions;
+        source.document["materials"]=QJsonArray{material};
+        QVERIFY(saveFixture(directory,source));
+        QVERIFY(!loader.load(path));
+    }
+
     void transmissionIorAndVolume()
     {
         QTemporaryDir temporary; QVERIFY(temporary.isValid());

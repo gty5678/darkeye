@@ -306,20 +306,53 @@ struct Converter {
             result->alphaCutoff = source->alpha_cutoff;
             result->alphaMode = source->alpha_mode == cgltf_alpha_mode_blend ? Material::AlphaMode::Blend
                 : source->alpha_mode == cgltf_alpha_mode_mask ? Material::AlphaMode::Mask : Material::AlphaMode::Opaque;
-            if (source->has_clearcoat || source->has_pbr_specular_glossiness)
+            if (source->has_clearcoat) {
+                const auto &clearcoat=source->clearcoat;
+                result->clearcoat=clearcoat.clearcoat_factor;
+                result->clearcoatRoughness=clearcoat.clearcoat_roughness_factor;
+                if(clearcoat.clearcoat_texture.texture || clearcoat.clearcoat_roughness_texture.texture
+                    || clearcoat.clearcoat_normal_texture.texture)
+                    asset.warnings.append(QStringLiteral("Material %1 KHR_materials_clearcoat textures are ignored; scalar factors imported").arg(result->name));
+            }
+            if (source->has_iridescence) {
+                const auto &iridescence=source->iridescence;
+                result->iridescence=iridescence.iridescence_factor;
+                result->iridescenceIor=iridescence.iridescence_ior;
+                result->iridescenceThicknessMin=iridescence.iridescence_thickness_min;
+                result->iridescenceThicknessMax=iridescence.iridescence_thickness_max;
+                if(iridescence.iridescence_texture.texture || iridescence.iridescence_thickness_texture.texture)
+                    asset.warnings.append(QStringLiteral("Material %1 KHR_materials_iridescence textures are ignored; scalar factors imported").arg(result->name));
+            }
+            if (source->has_anisotropy) {
+                const auto &anisotropy=source->anisotropy;
+                result->anisotropy=anisotropy.anisotropy_strength;
+                result->anisotropyRotation=anisotropy.anisotropy_rotation;
+                if(anisotropy.anisotropy_texture.texture)
+                    asset.warnings.append(QStringLiteral("Material %1 KHR_materials_anisotropy texture is ignored; scalar factors imported").arg(result->name));
+            }
+            if (source->has_pbr_specular_glossiness)
                 asset.warnings.append(QStringLiteral("Material %1 has lighting maps/extensions outside the initial material subset").arg(result->name));
         }
         materials[source] = result;
         for(float value:{result->baseColor.x(),result->baseColor.y(),result->baseColor.z(),
             result->baseColor.w(),result->metallic,result->roughness,result->alphaCutoff,result->occlusionStrength,
             result->emissiveFactor.x(),result->emissiveFactor.y(),result->emissiveFactor.z(),result->transmission,
-            result->attenuationColor.x(),result->attenuationColor.y(),result->attenuationColor.z()})
+            result->attenuationColor.x(),result->attenuationColor.y(),result->attenuationColor.z(),
+            result->clearcoat,result->clearcoatRoughness,result->iridescence,result->anisotropy})
             if(!std::isfinite(value) || value<0 || value>1) {
                 error=QStringLiteral("Material %1 contains an invalid factor outside [0,1]").arg(result->name);
                 return {};
             }
         if(!std::isfinite(result->normalScale) || !std::isfinite(result->emissiveStrength) || result->emissiveStrength<0) {
             error=QStringLiteral("Material %1 has invalid normal scale or emissive strength").arg(result->name);
+            return {};
+        }
+        if(!std::isfinite(result->iridescenceIor) || result->iridescenceIor<1.0f
+            || !std::isfinite(result->iridescenceThicknessMin) || !std::isfinite(result->iridescenceThicknessMax)
+            || result->iridescenceThicknessMin<0.0f || result->iridescenceThicknessMax<0.0f
+            || result->iridescenceThicknessMin>result->iridescenceThicknessMax
+            || !std::isfinite(result->anisotropyRotation)) {
+            error=QStringLiteral("Material %1 has invalid iridescence or anisotropy parameters").arg(result->name);
             return {};
         }
         if(!std::isfinite(result->ior) || (result->ior!=0 && result->ior<1)

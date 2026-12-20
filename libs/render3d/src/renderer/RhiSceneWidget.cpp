@@ -338,6 +338,48 @@ void RhiSceneWidget::setLighting(const LightingSettings &settings)
     valid.stripLightRadiance=clamp(valid.stripLightRadiance,0,100,0);
     valid.aoRadius=clamp(valid.aoRadius,0.0001f,10,0.025f);
     valid.aoStrength=clamp(valid.aoStrength,0,3,1);
+    valid.stripLightMode=static_cast<StripLightMode>(std::clamp(static_cast<int>(valid.stripLightMode),0,1));
+    if(valid.stripLightMode==StripLightMode::Ltc) {
+        const auto finiteVector=[](const QVector3D &v) {
+            return std::isfinite(v.x()) && std::isfinite(v.y()) && std::isfinite(v.z());
+        };
+        bool validAxes=finiteVector(valid.ltcLightCenter) && finiteVector(valid.ltcLightAxisU)
+            && finiteVector(valid.ltcLightAxisV);
+        if(validAxes) {
+            const float uLength=valid.ltcLightAxisU.lengthSquared();
+            if(!std::isfinite(uLength) || uLength<1e-8f) validAxes=false;
+            else {
+                valid.ltcLightAxisU.normalize();
+                valid.ltcLightAxisV-=valid.ltcLightAxisU*QVector3D::dotProduct(valid.ltcLightAxisU,valid.ltcLightAxisV);
+                const float vLength=valid.ltcLightAxisV.lengthSquared();
+                if(!std::isfinite(vLength) || vLength<1e-8f) validAxes=false;
+                else valid.ltcLightAxisV.normalize();
+            }
+        }
+        if(!validAxes) {
+            // Degenerate/non-finite orientation or centre: fall back to the
+            // legacy strip path with its own sanitized fields.
+            valid.stripLightMode=StripLightMode::LegacyStrip;
+        } else {
+            valid.ltcLightHalfSize={clamp(valid.ltcLightHalfSize.x(),0,100,0),clamp(valid.ltcLightHalfSize.y(),0,100,0)};
+            valid.ltcLightRadiance={clamp(valid.ltcLightRadiance.x(),0,100,0),
+                clamp(valid.ltcLightRadiance.y(),0,100,0),clamp(valid.ltcLightRadiance.z(),0,100,0)};
+            // Zero-area rectangles contribute no energy.
+            if(valid.ltcLightHalfSize.x()<=0.0f || valid.ltcLightHalfSize.y()<=0.0f)
+                valid.ltcLightRadiance={0,0,0};
+        }
+    }
+    valid.shadowMode=static_cast<ShadowMode>(std::clamp(static_cast<int>(valid.shadowMode),0,2));
+    if(valid.shadowMode==ShadowMode::Off) valid.shadows=false;
+    valid.shadowLightAngularRadius=clamp(valid.shadowLightAngularRadius,0,30,1.0f);
+    valid.shadowSearchRadiusTexels=clamp(valid.shadowSearchRadiusTexels,1,64,16.0f);
+    valid.shadowMaxPenumbraTexels=clamp(valid.shadowMaxPenumbraTexels,1,128,48.0f);
+    valid.shadowBlockerSamples=std::clamp(valid.shadowBlockerSamples,8,16);
+    valid.shadowFilterSamples=std::clamp(valid.shadowFilterSamples,12,32);
+    valid.aoMode=static_cast<AoMode>(std::clamp(static_cast<int>(valid.aoMode),0,1));
+    valid.aoThickness=clamp(valid.aoThickness,0,10,0.01f);
+    valid.aoGtaoDirections=std::clamp(valid.aoGtaoDirections,4,6);
+    valid.aoGtaoSteps=std::clamp(valid.aoGtaoSteps,4,6);
     valid.debugView=static_cast<DebugView>(std::clamp(static_cast<int>(valid.debugView),0,6));
     valid.transmissionPassLimit=std::clamp(valid.transmissionPassLimit,1,16);
     m_renderer->setLighting(valid); update();
@@ -371,8 +413,17 @@ void RhiSceneWidget::render(QRhiCommandBuffer *cb)
         m_animationClock.start();
     const float animationTime = float(double(m_animationClock.nsecsElapsed()) / 1e9);
     QString error;
-    if (!m_renderer->prepare(rhi(), target, m_scene->renderItems(), cb, m_statistics, error)
-        || !m_renderer->draw(target, cb, m_camera, m_rotation, m_clearColor, animationTime, m_statistics, error)) {
+    const auto items=m_scene->renderItems();
+    bool ready=m_renderer->prepare(rhi(),target,items,cb,m_statistics,error);
+    auto settings=lighting();
+    if(!ready && settings.ambientOcclusion && settings.aoMode==AoMode::Gtao) {
+        qCWarning(render3dLog) << "Falling back to legacy SSAO:" << error;
+        settings.aoMode=AoMode::Legacy;
+        m_renderer->setLighting(settings);
+        error.clear();
+        ready=m_renderer->prepare(rhi(),target,items,cb,m_statistics,error);
+    }
+    if (!ready || !m_renderer->draw(target, cb, m_camera, m_rotation, m_clearColor, animationTime, m_statistics, error)) {
         cb->beginPass(target, QColor(Qt::darkRed), {1.0f, 0});
         cb->endPass();
         reportError(error);

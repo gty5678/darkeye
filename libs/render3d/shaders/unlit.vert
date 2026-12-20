@@ -1,4 +1,5 @@
 #version 440
+#extension GL_GOOGLE_include_directive : enable
 layout(location = 0) in vec3 position;
 layout(location = 1) in vec3 color;
 layout(location = 2) in vec3 normal;
@@ -9,21 +10,7 @@ layout(location = 1) out vec2 uv;
 layout(location = 2) out vec3 worldPosition;
 layout(location = 3) out vec3 worldNormal;
 layout(location = 4) out vec4 worldTangent;
-layout(std140, binding = 0) uniform Object {
-    mat4 mvp;
-    mat4 model;
-    mat4 normalMatrix;
-    vec4 baseColor;
-    vec4 eye;
-    vec4 material;
-    vec4 flags;
-    vec4 surface;
-    vec4 emission;
-    vec4 transmission; // factor, IOR, model-space thickness, inverse attenuation distance
-    vec4 attenuation; // linear absorption color
-    vec4 sparkle; // time, seed, enabled, base color tile aspect
-    vec4 coat; // clearcoat strength, roughness, wrinkle height, diffuse fill
-};
+#include "object.glsl"
 void main()
 {
     vertexColor = color;

@@ -102,7 +102,14 @@ ShopSceneWidget::ShopSceneWidget(QWidget *parent)
         m_canvas->setProperty("modelError", loaded.error);
         return;
     }
-    for (const auto &node : loaded.asset->nodes) {
+    for (auto node : loaded.asset->nodes) {
+        // Keep the showroom's authored legacy appearance until coat A/B validation.
+        for (auto &part : node.primitives) {
+            if (!part.material || part.material->clearcoat == 0) continue;
+            auto legacy = std::make_shared<Material>(*part.material);
+            legacy->clearcoat = 0;
+            part.material = std::move(legacy);
+        }
         if (node.name == QStringLiteral("dvd")) m_coverModel = node;
         if (node.name == QStringLiteral("Cube.004")) m_backModel.nodes.push_back(node);
         if (node.name == QStringLiteral("Cube.002")) m_shelfModel.nodes.push_back(node);

@@ -19,7 +19,7 @@ Q_LOGGING_CATEGORY(render3dLog, "darkeye.render3d")
 
 namespace darkeye::render3d {
 namespace {
-constexpr quint32 uniformBytes = 88 * sizeof(float);
+constexpr quint32 uniformBytes = 96 * sizeof(float);
 
 std::array<std::shared_ptr<const TextureData>,8> materialTextures(const Material &material)
 {
@@ -174,6 +174,7 @@ void Renderer::release()
     m_pipelines.clear();
     m_layoutBindings.reset();
     m_auxBindings.clear();
+    m_shadowFit={};
     m_lighting.reset();
     m_auxLayout.reset();
     m_uniform.reset();
@@ -191,6 +192,7 @@ void Renderer::release()
     m_samples = 0;
     m_size = {};
     m_textureBudgetDirty=true;
+    m_shadowFit = {};
 }
 
 bool Renderer::ensureTargets(QRhiRenderTarget *target, QString &error)
@@ -328,6 +330,7 @@ bool Renderer::prepare(QRhi *rhi, QRhiRenderTarget *target,
     if (m_lighting->resourcesWillChange(target->pixelSize(), m_lightingSettings, m_environment))
         invalidateGeometryBindings();
     if(!m_lighting->prepare(rhi,target->pixelSize(),m_lightingSettings,m_environment,cb,error)) return false;
+    if(!m_lighting->hasLtc()) m_lightingSettings.stripLightMode=StripLightMode::LegacyStrip;
     if (!ensureTargets(target, error) || !ensurePresentation(target, stats, error))
         return false;
     const bool transmission = std::any_of(items.begin(), items.end(), [](const RenderItem &item) {
@@ -654,7 +657,7 @@ bool Renderer::prepare(QRhi *rhi, QRhiRenderTarget *target,
         }
     }
     if(!m_lighting->ensurePipelines(m_auxLayout.get(),m_scenePass.get(),m_samples,error)) return false;
-    stats.bufferBytes = 416 + quint64(m_uniformStride) * m_uniformCapacity;
+    stats.bufferBytes = LightingResources::frameUniformFloatCount*sizeof(float) + quint64(m_uniformStride) * m_uniformCapacity;
     for (const auto &[_, geometry] : m_geometry) stats.bufferBytes += geometry.bytes;
     stats.textureBytes = quint64(m_size.width()) * m_size.height()
         * quint64(8 * m_samples + 4 * m_samples + (m_samples > 1 ? 8 : 0));
@@ -748,23 +751,83 @@ bool Renderer::draw(QRhiRenderTarget *target, QRhiCommandBuffer *cb,
     auto keyLight=m_lightingSettings.keyLightDirection.normalized();
     if(m_lightingSettings.keyLightCameraRelative)
         keyLight=QQuaternion::fromEulerAngles(camera.pitch,camera.yaw,0).rotatedVector(keyLight);
+    // P1-B conservative shadow range: all loaded casters/receivers (m_items)
+    // are included, not only on-screen ones. Reuse the previous fit while it
+    // still contains the current bounds and is not excessively larger; texel-
+    // snap new fits so virtualization changes do not shimmer.
     QMatrix4x4 lightView;
-    lightView.lookAt(center+keyLight*(radius+1),center,std::abs(keyLight.y())>0.99f?QVector3D(0,0,1):QVector3D(0,1,0));
     QVector3D lightLower(1e30f,1e30f,1e30f),lightUpper=-lightLower;
-    for(int corner=0;corner<8;++corner) {
-        const auto p=lightView.map({corner&1?upper.x():lower.x(),corner&2?upper.y():lower.y(),corner&4?upper.z():lower.z()});
-        for(int axis=0;axis<3;++axis) { lightLower[axis]=std::min(lightLower[axis],p[axis]); lightUpper[axis]=std::max(lightUpper[axis],p[axis]); }
+    float lightNear=0.001f,lightFar=1.0f,padding=0.01f,worldTexel=1e-4f,lightWidth=1.0f,lightHeight=1.0f;
+    const auto projectBounds=[&](const QMatrix4x4 &view) {
+        QVector3D lo(1e30f,1e30f,1e30f),hi=-lo;
+        for(int corner=0;corner<8;++corner) {
+            const auto p=view.map({corner&1?upper.x():lower.x(),corner&2?upper.y():lower.y(),corner&4?upper.z():lower.z()});
+            for(int axis=0;axis<3;++axis) { lo[axis]=std::min(lo[axis],p[axis]); hi[axis]=std::max(hi[axis],p[axis]); }
+        }
+        return std::pair{lo,hi};
+    };
+    bool reuseFit=false;
+    if(m_shadowFit.valid && m_shadowFit.lightDir==keyLight) {
+        const auto [curLo,curHi]=projectBounds(m_shadowFit.lightView);
+        const float pad=0.5f*std::max(0.01f,radius*0.03f);
+        const float curWidth=curHi.x()-curLo.x()+2*pad;
+        const float curHeight=curHi.y()-curLo.y()+2*pad;
+        const bool contained=curLo.x()-pad>=m_shadowFit.lightLower.x()
+            && curHi.x()+pad<=m_shadowFit.lightUpper.x()
+            && curLo.y()-pad>=m_shadowFit.lightLower.y()
+            && curHi.y()+pad<=m_shadowFit.lightUpper.y()
+            && curLo.z()-pad>=m_shadowFit.lightLower.z()-0.001f
+            && curHi.z()+pad<=m_shadowFit.lightUpper.z()+0.001f;
+        const float slack=m_shadowFit.worldTexel*2.0f;
+        const bool notHuge=m_shadowFit.lightWidth<=curWidth*1.75f+slack
+            && m_shadowFit.lightHeight<=curHeight*1.75f+slack;
+        if(contained && notHuge) {
+            reuseFit=true;
+            lightView=m_shadowFit.lightView;
+            lightLower=m_shadowFit.lightLower;
+            lightUpper=m_shadowFit.lightUpper;
+            lightNear=m_shadowFit.lightNear;
+            lightFar=m_shadowFit.lightFar;
+            padding=m_shadowFit.padding;
+            worldTexel=m_shadowFit.worldTexel;
+            lightWidth=m_shadowFit.lightWidth;
+            lightHeight=m_shadowFit.lightHeight;
+        }
+    }
+    if(!reuseFit) {
+        lightView.lookAt(center+keyLight*(radius+1),center,std::abs(keyLight.y())>0.99f?QVector3D(0,0,1):QVector3D(0,1,0));
+        // Snap in a world-anchored light basis, independent of the AABB centre.
+        lightView(0,3)=lightView(1,3)=0;
+        const auto [fitLower,fitUpper]=projectBounds(lightView);
+        padding=std::max(0.01f,radius*0.03f);
+        lightNear=std::max(0.001f,-fitUpper.z()-padding);
+        lightFar=-fitLower.z()+padding;
+        lightLower=fitLower-QVector3D(padding,padding,padding);
+        lightUpper=fitUpper+QVector3D(padding,padding,padding);
+        float texel=std::max(lightUpper.x()-lightLower.x(),lightUpper.y()-lightLower.y())/2048.0f;
+        if(!(texel>1e-7f) || !std::isfinite(texel)) texel=1e-4f;
+        lightLower.setX(std::floor(lightLower.x()/texel)*texel);
+        lightLower.setY(std::floor(lightLower.y()/texel)*texel);
+        lightUpper.setX(std::ceil(lightUpper.x()/texel)*texel);
+        lightUpper.setY(std::ceil(lightUpper.y()/texel)*texel);
+        lightWidth=lightUpper.x()-lightLower.x();
+        lightHeight=lightUpper.y()-lightLower.y();
+        worldTexel=std::max(lightWidth,lightHeight)/2048.0f;
+        m_shadowFit.valid=true;
+        m_shadowFit.lightDir=keyLight;
+        m_shadowFit.lightView=lightView;
+        m_shadowFit.lightLower=lightLower;
+        m_shadowFit.lightUpper=lightUpper;
+        m_shadowFit.lightNear=lightNear;
+        m_shadowFit.lightFar=lightFar;
+        m_shadowFit.padding=padding;
+        m_shadowFit.worldTexel=worldTexel;
+        m_shadowFit.lightWidth=lightWidth;
+        m_shadowFit.lightHeight=lightHeight;
     }
     QMatrix4x4 lightProjection;
-    const float padding=std::max(0.01f,radius*0.03f);
-    const float lightNear=std::max(0.001f,-lightUpper.z()-padding);
-    const float lightFar=-lightLower.z()+padding;
-    lightProjection.ortho(lightLower.x()-padding,lightUpper.x()+padding,lightLower.y()-padding,lightUpper.y()+padding,
-        lightNear,lightFar);
-    const float lightWidth=lightUpper.x()-lightLower.x()+2*padding;
-    const float lightHeight=lightUpper.y()-lightLower.y()+2*padding;
+    lightProjection.ortho(lightLower.x(),lightUpper.x(),lightLower.y(),lightUpper.y(),lightNear,lightFar);
     const float depthRange=std::max(0.0001f,lightFar-lightNear);
-    const float worldTexel=std::max(lightWidth,lightHeight)/2048.0f;
     stats.shadowLightWidth=m_lightingSettings.shadows?lightWidth:0;
     stats.shadowLightHeight=m_lightingSettings.shadows?lightHeight:0;
     stats.shadowDepthRange=m_lightingSettings.shadows?depthRange:0;
@@ -795,9 +858,35 @@ bool Renderer::draw(QRhiRenderTarget *target, QRhiCommandBuffer *cb,
     frame[103]=m_lightingSettings.stripLightRadiance;
     frame[104]=m_lightingSettings.stripLightHalfSize.x(); frame[105]=m_lightingSettings.stripLightHalfSize.y();
     frame[108]=float(int(m_lightingSettings.debugView));
-    frame[109]=m_lightingSettings.aoDepthAwareUpsampling?1.0f:0.0f;
+    const bool gtao=m_lightingSettings.ambientOcclusion && m_lightingSettings.aoMode==AoMode::Gtao;
+    frame[109]=(m_lightingSettings.aoDepthAwareUpsampling||gtao)?1.0f:0.0f;
     frame[110]=m_lightingSettings.shadows?worldTexel/depthRange:0.0f;
-    frame[111]=m_lightingSettings.legacyShadowBias?1.0f:0.0f;
+    frame[111]=m_lightingSettings.legacyShadowBias && m_lightingSettings.shadowMode!=ShadowMode::Pcss?1.0f:0.0f;
+    const bool ltc=m_lightingSettings.stripLightMode==StripLightMode::Ltc;
+    auto ltcCenter=m_lightingSettings.ltcLightCenter;
+    if(m_lightingSettings.stripLightFollowsCameraX) ltcCenter.setX(ltcCenter.x()+matrices->eye.x());
+    frame[112]=ltcCenter.x(); frame[113]=ltcCenter.y(); frame[114]=ltcCenter.z();
+    frame[115]=ltc?1.0f:0.0f;
+    frame[116]=m_lightingSettings.ltcLightAxisU.x(); frame[117]=m_lightingSettings.ltcLightAxisU.y();
+    frame[118]=m_lightingSettings.ltcLightAxisU.z(); frame[119]=m_lightingSettings.ltcLightHalfSize.x();
+    frame[120]=m_lightingSettings.ltcLightAxisV.x(); frame[121]=m_lightingSettings.ltcLightAxisV.y();
+    frame[122]=m_lightingSettings.ltcLightAxisV.z(); frame[123]=m_lightingSettings.ltcLightHalfSize.y();
+    frame[124]=m_lightingSettings.ltcLightRadiance.x(); frame[125]=m_lightingSettings.ltcLightRadiance.y();
+    frame[126]=m_lightingSettings.ltcLightRadiance.z(); frame[127]=0.0f;
+    const int shadowMode=!m_lightingSettings.shadows?0
+        :(m_lightingSettings.shadowMode==ShadowMode::Pcss?2:1);
+    frame[128]=float(shadowMode);
+    frame[129]=lightNear; frame[130]=lightFar; frame[131]=worldTexel;
+    frame[132]=m_lightingSettings.shadowLightAngularRadius*3.14159265359f/180.0f;
+    frame[133]=m_lightingSettings.shadowSearchRadiusTexels;
+    frame[134]=m_lightingSettings.shadowMaxPenumbraTexels; frame[135]=lightWidth/2048.0f;
+    frame[136]=float(m_lightingSettings.shadowBlockerSamples);
+    frame[137]=float(m_lightingSettings.shadowFilterSamples);
+    frame[138]=depthRange; frame[139]=lightHeight/2048.0f;
+    frame[140]=gtao?1.0f:0.0f;
+    frame[141]=m_lightingSettings.aoThickness;
+    frame[144]=float(m_lightingSettings.aoGtaoDirections);
+    frame[145]=float(m_lightingSettings.aoGtaoSteps); frame[146]=0.0f; frame[147]=0.0f;
     updates->updateDynamicBuffer(m_lighting->uniform(),0,frame.size()*sizeof(float),frame.data());
     const bool displayClearColor = m_lightingSettings.displayClearColor
         && !(m_lightingSettings.environmentBackground && m_environment);
@@ -851,6 +940,12 @@ bool Renderer::draw(QRhiRenderTarget *target, QRhiCommandBuffer *cb,
             uniform[85] = material.clearcoatRoughness;
             uniform[86] = material.clearcoatWrinkleHeight;
             uniform[87] = std::clamp(material.diffuseFill,0.0f,1.0f);
+            uniform[88] = std::clamp(material.iridescence,0.0f,1.0f);
+            uniform[89] = std::clamp(material.iridescenceIor,1.0f,3.0f);
+            uniform[90] = std::clamp(material.iridescenceThicknessMax,0.0f,2000.0f);
+            uniform[91] = std::clamp(material.discDiffraction,0.0f,1.0f);
+            uniform[92] = std::clamp(material.anisotropy,0.0f,1.0f);
+            uniform[93] = material.anisotropyRotation;
             std::memcpy(bytes.data() + qsizetype(i) * m_uniformStride, uniform.data(), uniformBytes);
         }
         updates->updateDynamicBuffer(m_uniform.get(), 0, bytes);

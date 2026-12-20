@@ -60,6 +60,21 @@ struct Material {
     float diffuseFill = 0; // Fraction of key irradiance bounced into unlit faces.
     bool tileBaseColorToSquare = false;
 
+    // P1-D thin-film iridescence (KHR_materials_iridescence scalar subset).
+    // Film thickness is in nanometres; 0 iridescence keeps the legacy path.
+    float iridescence = 0;
+    float iridescenceIor = 1.3f;
+    float iridescenceThicknessMin = 100.0f;
+    float iridescenceThicknessMax = 400.0f;
+    // P1-D anisotropic GGX (KHR_materials_anisotropy scalar subset). Rotation
+    // follows glTF: radians counter-clockwise in the tangent plane.
+    float anisotropy = 0;
+    float anisotropyRotation = 0;
+    // P1-D pressed-disc radial groove diffraction (opt-in, underside only).
+    // This is a distinct effect from thin-film iridescence and never applied
+    // to printed faces or the transparent rim.
+    float discDiffraction = 0;
+
     // Fit the long edge into a square UV domain and repeat the short edge.
     float baseColorTileAspect() const
     {

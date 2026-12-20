@@ -63,6 +63,31 @@ std::shared_ptr<const ModelAsset> model()
 class DvdSceneTest final:public QObject {
     Q_OBJECT
 private slots:
+    void discOpticsOnlyChangeUnderside()
+    {
+        GltfLoader loader;
+        const auto loaded=loadDvdModel(loader);
+        QVERIFY(loaded);
+        auto model=*loaded.asset;
+        QVERIFY(applyDiscOptics(model));
+        int changed=0;
+        for(size_t i=0;i<model.nodes.size();++i) {
+            const auto &node=model.nodes[i];
+            for(size_t j=0;j<node.primitives.size();++j) {
+                const auto &part=node.primitives[j];
+                const auto &original=loaded.asset->nodes[i].primitives[j];
+                QCOMPARE(part.mesh,original.mesh);
+                if(part.material==original.material) continue;
+                QCOMPARE(node.name,QString("disc"));
+                QCOMPARE(part.material->name,QString("rainbow"));
+                QCOMPARE(original.material->discDiffraction,0.f);
+                QCOMPARE(part.material->discDiffraction,1.f);
+                ++changed;
+            }
+        }
+        QCOMPARE(changed,1);
+    }
+
     void clearSleeveTracksCoverAcrossLods()
     {
         GltfLoader loader;

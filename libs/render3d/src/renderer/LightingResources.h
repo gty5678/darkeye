@@ -8,7 +8,7 @@ namespace darkeye::render3d {
 // Owns environment textures and auxiliary passes for exactly one QRhi.
 class LightingResources {
 public:
-    static constexpr int frameUniformFloatCount=112;
+    static constexpr int frameUniformFloatCount=148;
     ~LightingResources();
     struct Target {
         std::unique_ptr<QRhiTexture> color;
@@ -25,6 +25,7 @@ public:
     void beforeScene(QRhiCommandBuffer *cb,const std::function<void(QRhiGraphicsPipeline *, bool cameraVisibleOnly)> &geometry);
     void background(QRhiCommandBuffer *cb);
     std::vector<QRhiShaderResourceBinding> bindings() const;
+    bool hasLtc() const { return bool(m_ltcLut); }
     QRhiBuffer *uniform() const { return m_uniform.get(); }
     void invalidateGeometryPipelines() { m_shadowPipeline.reset(); m_depthPipeline.reset(); }
     quint64 revision=0,textureBytes=0;
@@ -40,10 +41,10 @@ private:
     std::shared_ptr<const EnvironmentMap> m_environment;
     std::unique_ptr<QRhiBuffer> m_uniform;
     std::unique_ptr<QRhiSampler> m_linear,m_environmentSampler,m_mipSampler,m_nearest;
-    std::unique_ptr<QRhiTexture> m_white,m_radiance,m_diffuse,m_specular,m_brdf;
-    Target m_shadow,m_normalDepth,m_ao;
-    std::unique_ptr<QRhiShaderResourceBindings> m_aoBindings,m_backgroundBindings;
-    std::unique_ptr<QRhiGraphicsPipeline> m_shadowPipeline,m_depthPipeline,m_aoPipeline,m_backgroundPipeline;
+    std::unique_ptr<QRhiTexture> m_white,m_radiance,m_diffuse,m_specular,m_brdf,m_ltcLut;
+    Target m_shadow,m_normalDepth,m_ao,m_gtao;
+    std::unique_ptr<QRhiShaderResourceBindings> m_aoBindings,m_gtaoBindings,m_aoBilateralBindings,m_backgroundBindings;
+    std::unique_ptr<QRhiGraphicsPipeline> m_shadowPipeline,m_depthPipeline,m_aoPipeline,m_gtaoPipeline,m_aoBilateralPipeline,m_backgroundPipeline;
     std::unique_ptr<QRhiRenderPassDescriptor> m_backgroundPass;
     bool m_pipelinesDirty=true;
     bool m_initialized=false;

@@ -90,6 +90,17 @@ private:
     LightingSettings m_lightingSettings;
     std::shared_ptr<const EnvironmentMap> m_environment;
     std::unique_ptr<LightingResources> m_lighting;
+    // P1-B: conservative light-space fit with texel snapping and hysteresis so
+    // virtualized caster/receiver sets do not shimmer between frames.
+    struct ShadowFit {
+        bool valid=false;
+        QVector3D lightDir;
+        QMatrix4x4 lightView;
+        QVector3D lightLower,lightUpper;
+        float lightNear=0,lightFar=0,padding=0,worldTexel=0;
+        float lightWidth=0,lightHeight=0;
+    };
+    ShadowFit m_shadowFit;
 };
 
 } // namespace darkeye::render3d

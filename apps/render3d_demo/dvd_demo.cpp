@@ -380,6 +380,15 @@ public:
         return true;
     }
 
+    bool enableDiscOptics()
+    {
+        auto model=std::make_shared<ModelAsset>(*m_sourceModel);
+        if(!applyDiscOptics(*model) || !m_view->setModel(model)) return false;
+        m_sourceModel=model;
+        m_discOptics=true;
+        return true;
+    }
+
     void applyShellPreset(int preset)
     {
         if(!m_sourceModel) return;
@@ -502,12 +511,12 @@ public:
         return true;
     }
 
-    void beginSmoke(const QString &screenshot, const QString &closedScreenshot = {})
+    void beginSmoke(const QString &screenshot, const QString &closedScreenshot, QSize resolution)
     {
         m_view->setEnabled(false); // deterministic replay; mouse input has separate tests
         if(!screenshot.isEmpty() || !closedScreenshot.isEmpty()) {
             m_view->renderWidget()->setSampleCount(4);
-            setPhysicalViewport(1280,720);
+            setPhysicalViewport(resolution.width(),resolution.height());
         }
         connect(m_view,&DvdSceneWidget::sceneError,qApp,[](const QString &) { qApp->exit(2); },Qt::QueuedConnection);
         QTimer::singleShot(400,this,[this] {
@@ -664,6 +673,10 @@ private:
         QJsonObject result;
         result["hdrBackground"]=lighting.environmentBackground;
         result["ibl"]=lighting.imageBasedLighting;
+        result["ltc"]=lighting.stripLightMode==StripLightMode::Ltc;
+        result["pcss"]=lighting.shadows && lighting.shadowMode==ShadowMode::Pcss;
+        result["gtao"]=lighting.ambientOcclusion && lighting.aoMode==AoMode::Gtao;
+        result["discOptics"]=m_discOptics;
         result["ao"]=lighting.ambientOcclusion;
         result["shadows"]=lighting.shadows;
         result["toneMapping"]=lighting.toneMapping;
@@ -1604,6 +1617,7 @@ private:
     QLabel *m_selection=nullptr,*m_stats=nullptr,*m_error=nullptr;
     QTimer m_statsTimer;
     QString m_statsFingerprint;
+    bool m_discOptics=false;
     bool m_modelReady=true;
     QTimer m_benchmarkTimer;
     QElapsedTimer m_benchmarkClock;
@@ -1657,10 +1671,14 @@ int main(int argc,char **argv)
     parser.addOption({"visual-probe","Capture deterministic P0 visual scenarios and manifest into a new directory.","dir"});
     parser.addOption({"theme","Demo theme: light (lebombo HDR) or dark (fireplace HDR).","name","light"});
     parser.addOption({"ibl-preset","CPU HDR prefilter preset: legacy or high.","name","legacy"});
+    parser.addOption({"ltc","Replace the strip with a rectangular LTC emitter."});
+    parser.addOption({"pcss","Filter directional shadows with PCSS."});
+    parser.addOption({"gtao","Use horizon AO and bilateral reconstruction."});
+    parser.addOption({"disc-optics","Enable underside interference and diffraction."});
     parser.addOption({"debug-view","Shader debug view: off, normals, depth, ao, shadows, ibl, coat.","name","off"});
     parser.addOption({"legacy-shadow-bias","Opt-in A/B: use the old two-sided constant shadow bias."});
     parser.addOption({"ao-depth-aware-upsampling","Opt-in A/B: use depth/normal-aware AO upsampling (not implied by --debug-view ao)."});
-    parser.addOption({"resolution","Physical render viewport WxH for screenshots, benchmark and probe.","size","1280x720"});
+    parser.addOption({"resolution","Physical render viewport WxH for screenshots and benchmark.","size","1280x720"});
     parser.addOption({"benchmark-warmup-ms","Benchmark warm-up duration per DVD count.","ms","2000"});
     parser.addOption({"benchmark-round-ms","Benchmark measured duration per round.","ms","10000"});
     parser.addOption({"benchmark-rounds","Benchmark measured rounds per DVD count.","number","3"});
@@ -1712,6 +1730,7 @@ int main(int argc,char **argv)
     if(!window.modelReady()) return 2;
     window.findChild<QSpinBox *>(QStringLiteral("transmission-passes"))->setValue(passLimit);
     if(parser.isSet("model") && !window.loadModel(parser.value("model"))) return 2;
+    if(parser.isSet("disc-optics") && !window.enableDiscOptics()) return 2;
     if(parser.isSet("shell-material")) {
         const int preset=QStringList{"original","plastic","thin","film"}.indexOf(parser.value("shell-material"));
         if(preset<0) return 2;
@@ -1724,6 +1743,15 @@ int main(int argc,char **argv)
     {
         auto settings=window.view()->renderWidget()->lighting();
         bool changed=false;
+        if(parser.isSet("ltc")) {
+            settings.stripLightMode=StripLightMode::Ltc;
+            settings.ltcLightCenter=settings.stripLightPosition;
+            settings.ltcLightHalfSize=settings.stripLightHalfSize;
+            settings.ltcLightRadiance=QVector3D(1,1,1)*settings.stripLightRadiance;
+            changed=true;
+        }
+        if(parser.isSet("pcss")) { settings.shadowMode=ShadowMode::Pcss; changed=true; }
+        if(parser.isSet("gtao")) { settings.aoMode=AoMode::Gtao; changed=true; }
         if(debugView!=DebugView::Off) { settings.debugView=debugView; changed=true; }
         if(parser.isSet("legacy-shadow-bias")) { settings.legacyShadowBias=true; changed=true; }
         if(parser.isSet("ao-depth-aware-upsampling")) { settings.aoDepthAwareUpsampling=true; changed=true; }
@@ -1744,6 +1772,6 @@ int main(int argc,char **argv)
     else if(parser.isSet("visual-probe"))
         window.beginVisualProbe(parser.value("visual-probe"));
     else if(parser.isSet("smoke-test") || parser.isSet("screenshot") || parser.isSet("screenshot-closed"))
-        window.beginSmoke(parser.value("screenshot"),parser.value("screenshot-closed"));
+        window.beginSmoke(parser.value("screenshot"),parser.value("screenshot-closed"),{resolutionWidth,resolutionHeight});
     return app.exec();
 }

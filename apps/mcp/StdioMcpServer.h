@@ -7,6 +7,7 @@
 #include <QJsonValue>
 #include <QObject>
 #include <QString>
+#include <QStringList>
 
 #include <atomic>
 #include <deque>
@@ -67,6 +68,8 @@ private:
     void sendResult(const QJsonValue &id, const QJsonObject &result);
     void sendError(const QJsonValue &id, int code, const QString &message);
     void sendToolExecutionError(const QJsonValue &id, const LocalMcpToolResult &result);
+    void loadEndpointCapabilities();
+    [[nodiscard]] bool structuredOutputs() const;
 
     struct ToolJob final
     {
@@ -87,6 +90,12 @@ private:
     quint64 m_activeSequence = 0;
     quint64 m_workerSequence = 0;
     int m_toolTimeoutMs = defaultToolTimeoutMs;
+    bool m_capabilitiesLoaded = false;
+    bool m_initializeReceived = false;
+    bool m_clientInitialized = false;
+    QString m_negotiatedVersion = QStringLiteral("2025-06-18");
+    QString m_accessTier = QStringLiteral("read_only");
+    QStringList m_allowedTools;
     std::atomic_bool m_stop{false};
     bool m_started = false;
     bool m_stopping = false;

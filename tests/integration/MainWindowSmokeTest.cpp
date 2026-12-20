@@ -310,6 +310,7 @@ private slots:
     void openWorkEditorKeepsMergedAssociations();
     void mcpTagMergeRefreshesTagManagementAndPreservesDrafts();
     void mcpTagMergeDialogRequiresExplicitConfirmation();
+    void mcpTagMergeAsyncDialogPendingCancelDisconnectAndDowngrade();
     void tagManagementWorkspaceRestoresDockedPanels();
     void tagManagementSwitchesBetweenEditingAndBatchColor();
     void summarySearchKeyboardNavigation_data();
@@ -1334,7 +1335,7 @@ void MainWindowSmokeTest::mcpTagMergeRefreshesTagManagementAndPreservesDrafts()
         return summary.value(QStringLiteral("plan_hash")).toString().isEmpty()
             ? McpMergeDecision::Denied : McpMergeDecision::Approved;
     });
-    QVERIFY2(controller.setEnabled(true, &error), qPrintable(error));
+    QVERIFY2(controller.setAccessTier(mcp::McpAccessTier::MergeRequest, &error), qPrintable(error));
     const QString endpoint = controller.endpointFilePath();
     const auto mcpApply = [&](qint64 sourceId, qint64 tagTargetId,
                               const QString &requestId) -> bool {
@@ -1576,6 +1577,170 @@ void MainWindowSmokeTest::mcpTagMergeDialogRequiresExplicitConfirmation()
         QCOMPARE(dialog.result(), int(QDialog::Accepted));
         QVERIFY(dialog.userConfirmed());
     }
+}
+
+void MainWindowSmokeTest::mcpTagMergeAsyncDialogPendingCancelDisconnectAndDowngrade()
+{
+    using namespace darkeye;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    settings::Paths paths(directory.path(), directory.filePath(QStringLiteral("data")));
+    QVERIFY(paths.ensureRuntimeDirectories());
+    QVERIFY(saveEmptyWorkspace(paths));
+    SqliteConnection publicDatabase;
+    SqliteConnection privateDatabase;
+    QString error;
+    QVERIFY2(publicDatabase.open(paths.publicDatabase(), false, &error), qPrintable(error));
+    QVERIFY2(privateDatabase.open(paths.privateDatabase(), false, &error), qPrintable(error));
+    QVERIFY2(SchemaManager::initializeEmptyDatabase(publicDatabase, DatabaseKind::Public, &error),
+             qPrintable(error));
+    QVERIFY2(SchemaManager::initializeEmptyDatabase(privateDatabase, DatabaseKind::Private, &error),
+             qPrintable(error));
+    ReferenceRepository references(publicDatabase.database());
+    const auto target = references.createTag({.name = QStringLiteral("AsyncTarget")}, &error);
+    TagRecord sourceTag;
+    sourceTag.name = QStringLiteral("AsyncSource");
+    sourceTag.aliases = {QStringLiteral("AsyncAlias")};
+    const auto source = references.createTag(sourceTag, &error);
+    const auto target2 = references.createTag({.name = QStringLiteral("AsyncTarget2")}, &error);
+    const auto source2 = references.createTag({.name = QStringLiteral("AsyncSource2")}, &error);
+    QVERIFY2(target && source && target2 && source2, qPrintable(error));
+    McpTagController controller(publicDatabase.database(), paths);
+    QVERIFY2(controller.setAccessTier(mcp::McpAccessTier::MergeRequest, &error), qPrintable(error));
+    ThemeService themes(*qobject_cast<QApplication *>(QCoreApplication::instance()));
+    DesktopRuntime runtime(publicDatabase.database(), privateDatabase.database(), paths);
+    MainWindow window(themes, publicDatabase.database(), privateDatabase.database(), paths, runtime,
+                      nullptr, &controller);
+    const QString endpoint = controller.endpointFilePath();
+    QString selfCheckError;
+    const QString selfCheck = controller.testConnection(&selfCheckError);
+    QVERIFY2(!selfCheck.isEmpty(), qPrintable(selfCheckError));
+    QVERIFY(selfCheck.contains(QStringLiteral("连接正常")));
+    const auto previewPlan = [&](qint64 sourceId, qint64 targetId) {
+        const QJsonObject entry{
+            {QStringLiteral("source_ids"), QJsonArray{QString::number(sourceId)}},
+            {QStringLiteral("target_id"), QString::number(targetId)},
+            {QStringLiteral("reason"), QStringLiteral("异步审核测试")},
+            {QStringLiteral("relation"), QStringLiteral("equivalent")},
+        };
+        const auto preview = callMcpTool(
+            endpoint, QStringLiteral("tag_merge_preview"),
+            QJsonObject{{QStringLiteral("merges"), QJsonArray{entry}}});
+        return preview->ok ? preview->result.value(QStringLiteral("plan_id")).toString()
+                           : QString();
+    };
+    const auto statusOf = [&](const QString &requestId) -> QJsonObject {
+        const auto status = callMcpTool(
+            endpoint, QStringLiteral("tag_merge_status"),
+            QJsonObject{{QStringLiteral("request_id"), requestId}});
+        if (!status->ok) {
+            qWarning().noquote() << "status failed" << status->errorCode << status->errorMessage;
+            return {};
+        }
+        return status->result;
+    };
+    const auto statusValue = [&](qint64 tagId) {
+        QSqlQuery query(publicDatabase.database());
+        query.prepare(QStringLiteral("SELECT COALESCE(redirect_tag_id, 0) FROM tag WHERE tag_id=?"));
+        query.addBindValue(tagId);
+        return query.exec() && query.next() ? query.value(0).toLongLong() : 0;
+    };
+
+    // 1) Async pending review can be queried after the client connection is gone,
+    // then cancelled without touching the database.
+    QString planId = previewPlan(*source, *target);
+    QVERIFY(!planId.isEmpty());
+    auto applied = callMcpTool(
+        endpoint, QStringLiteral("tag_merge_apply"),
+        QJsonObject{{QStringLiteral("plan_id"), planId},
+                    {QStringLiteral("request_id"), QStringLiteral("async-cancel")}});
+    QVERIFY2(applied->ok, qPrintable(applied->errorMessage));
+    QCOMPARE(applied->result.value(QStringLiteral("status")).toString(), QStringLiteral("pending"));
+    QVERIFY(applied->result.value(QStringLiteral("pending")).toBool());
+    const QString operationId = applied->result.value(QStringLiteral("operation_id")).toString();
+    const QString requestId = QStringLiteral("async-cancel");
+    // LocalMcpClient in callMcpTool already disconnected after returning pending.
+    QPointer<McpTagMergeDialog> dialog = window.findChild<McpTagMergeDialog *>();
+    QTRY_VERIFY(dialog && dialog->isVisible());
+    QJsonObject pendingStatus = statusOf(requestId);
+    QCOMPARE(pendingStatus.value(QStringLiteral("status")).toString(), QStringLiteral("pending"));
+    QCOMPARE(pendingStatus.value(QStringLiteral("operation_id")).toString(), operationId);
+    QCOMPARE(statusValue(*source), 0);
+    auto *cancel = dialog->findChild<QPushButton *>(QStringLiteral("McpTagMergeCancel"));
+    QVERIFY(cancel);
+    cancel->click();
+    QTRY_VERIFY(!dialog || !dialog->isVisible());
+    const QJsonObject cancelledStatus = statusOf(requestId);
+    QCOMPARE(cancelledStatus.value(QStringLiteral("status")).toString(), QStringLiteral("rejected"));
+    QCOMPARE(cancelledStatus.value(QStringLiteral("failure_code")).toString(),
+             QStringLiteral("CANCELLED"));
+    QCOMPARE(statusValue(*source), 0);
+
+    // 2) A second pending request approved explicitly commits once with a backup.
+    planId = previewPlan(*source, *target);
+    QVERIFY(!planId.isEmpty());
+    applied = callMcpTool(
+        endpoint, QStringLiteral("tag_merge_apply"),
+        QJsonObject{{QStringLiteral("plan_id"), planId},
+                    {QStringLiteral("request_id"), QStringLiteral("async-confirm")}});
+    QVERIFY2(applied->ok, qPrintable(applied->errorMessage));
+    QCOMPARE(applied->result.value(QStringLiteral("status")).toString(), QStringLiteral("pending"));
+    dialog = window.findChild<McpTagMergeDialog *>();
+    QTRY_VERIFY(dialog && dialog->isVisible());
+    QCOMPARE(statusOf(QStringLiteral("async-confirm")).value(QStringLiteral("status")).toString(),
+             QStringLiteral("pending"));
+    auto *confirm = dialog->findChild<QPushButton *>(QStringLiteral("McpTagMergeConfirm"));
+    QVERIFY(confirm);
+    confirm->click();
+    QTRY_VERIFY(!dialog || !dialog->isVisible());
+    QJsonObject committedStatus;
+    for (int attempt = 0; attempt < 100; ++attempt) {
+        committedStatus = statusOf(QStringLiteral("async-confirm"));
+        if (committedStatus.value(QStringLiteral("status")).toString() == QStringLiteral("committed"))
+            break;
+        QTest::qWait(10);
+    }
+    QCOMPARE(committedStatus.value(QStringLiteral("status")).toString(), QStringLiteral("committed"));
+    QVERIFY(committedStatus.value(QStringLiteral("committed")).toBool());
+    QCOMPARE(statusValue(*source), *target);
+
+    // 3) Downgrading to read-only while pending cancels the unapproved request
+    // immediately and keeps read-only query available.
+    planId = previewPlan(*source2, *target2);
+    QVERIFY(!planId.isEmpty());
+    applied = callMcpTool(
+        endpoint, QStringLiteral("tag_merge_apply"),
+        QJsonObject{{QStringLiteral("plan_id"), planId},
+                    {QStringLiteral("request_id"), QStringLiteral("async-downgrade")}});
+    QVERIFY2(applied->ok, qPrintable(applied->errorMessage));
+    QCOMPARE(applied->result.value(QStringLiteral("status")).toString(), QStringLiteral("pending"));
+    dialog = window.findChild<McpTagMergeDialog *>();
+    QTRY_VERIFY(dialog && dialog->isVisible());
+    QVERIFY2(controller.setAccessTier(mcp::McpAccessTier::ReadOnly, &error), qPrintable(error));
+    QTRY_VERIFY(!dialog || !dialog->isVisible());
+    QCOMPARE(statusValue(*source2), 0);
+    const auto readList = callMcpTool(controller.endpointFilePath(), QStringLiteral("tag_list"),
+                                      QJsonObject{{QStringLiteral("limit"), 1}});
+    QVERIFY2(readList->ok, qPrintable(readList->errorMessage));
+    const QJsonArray downgradedHistory = controller.localTagMergeHistory();
+    QJsonObject downgradedRecord;
+    for (const QJsonValue &value : downgradedHistory) {
+        if (value.toObject().value(QStringLiteral("request_id")).toString()
+            == QStringLiteral("async-downgrade"))
+            downgradedRecord = value.toObject();
+    }
+    QCOMPARE(downgradedRecord.value(QStringLiteral("status")).toString(), QStringLiteral("rejected"));
+    QCOMPARE(downgradedRecord.value(QStringLiteral("failure_code")).toString(),
+             QStringLiteral("DENIED"));
+    // Upgrading again opens a fresh session where status remains queryable from
+    // the persisted terminal journal, still without any write.
+    QVERIFY2(controller.setAccessTier(mcp::McpAccessTier::MergeRequest, &error), qPrintable(error));
+    const QJsonObject downgradedStatus = statusOf(QStringLiteral("async-downgrade"));
+    QCOMPARE(downgradedStatus.value(QStringLiteral("status")).toString(), QStringLiteral("rejected"));
+    QCOMPARE(downgradedStatus.value(QStringLiteral("failure_code")).toString(),
+             QStringLiteral("DENIED"));
+    QCOMPARE(statusValue(*source2), 0);
+    controller.stop();
 }
 
 void MainWindowSmokeTest::registryChecksRoutesBeforeCreatingEditors()

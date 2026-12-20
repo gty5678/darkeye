@@ -1,4 +1,5 @@
 #include "mcp/LocalMcpHost.h"
+#include "mcp/McpTools.h"
 
 #include <QCoreApplication>
 #include <QCryptographicHash>
@@ -446,7 +447,17 @@ bool LocalMcpHost::Private::writeEndpointFile(QString *errorMessage)
     }
     const bool mergeRequestAllowed =
         config.allowedTools.contains(QStringLiteral("tag_merge_apply"));
+    const QString tierText = config.accessTier.isEmpty()
+        ? (mergeRequestAllowed ? QStringLiteral("merge_request") : QStringLiteral("read_only"))
+        : config.accessTier;
+    QStringList allowedToolNames = config.allowedTools.values();
+    allowedToolNames.sort();
+    QJsonArray allowedTools;
+    for (const QString &name : allowedToolNames)
+        allowedTools.append(name);
     QJsonArray permissions{QStringLiteral("tags:read")};
+    if (config.allowedTools.contains(mcp::tagSearchTool))
+        permissions.append(QStringLiteral("tags:search"));
     if (mergeRequestAllowed)
         permissions.append(QStringLiteral("tags:merge:request"));
     QJsonObject data{
@@ -459,6 +470,8 @@ bool LocalMcpHost::Private::writeEndpointFile(QString *errorMessage)
         {QStringLiteral("pid"), double(QCoreApplication::applicationPid())},
         {QStringLiteral("database_path"), canonicalOrAbsolute(config.databasePath)},
         {QStringLiteral("data_directory"), dataDir},
+        {QStringLiteral("access_tier"), tierText},
+        {QStringLiteral("allowed_tools"), allowedTools},
         {QStringLiteral("permissions"), permissions},
         {QStringLiteral("read_only"), !mergeRequestAllowed},
         {QStringLiteral("write_requires_gui_confirmation"), mergeRequestAllowed},
@@ -826,7 +839,17 @@ void LocalMcpHost::Private::handleAuth(Connection &connection, const QJsonObject
         connection.authTimer->stop();
     const bool mergeRequestAllowed =
         config.allowedTools.contains(QStringLiteral("tag_merge_apply"));
+    const QString tierText = config.accessTier.isEmpty()
+        ? (mergeRequestAllowed ? QStringLiteral("merge_request") : QStringLiteral("read_only"))
+        : config.accessTier;
+    QStringList allowedToolNames = config.allowedTools.values();
+    allowedToolNames.sort();
+    QJsonArray allowedTools;
+    for (const QString &name : allowedToolNames)
+        allowedTools.append(name);
     QJsonArray permissions{QStringLiteral("tags:read")};
+    if (config.allowedTools.contains(mcp::tagSearchTool))
+        permissions.append(QStringLiteral("tags:search"));
     if (mergeRequestAllowed)
         permissions.append(QStringLiteral("tags:merge:request"));
     writeFrame(connection.socket, QJsonObject{
@@ -835,6 +858,8 @@ void LocalMcpHost::Private::handleAuth(Connection &connection, const QJsonObject
         {QStringLiteral("protocol"), ipcProtocolVersion},
         {QStringLiteral("session_id"), connection.sessionId},
         {QStringLiteral("instance_id"), instanceId},
+        {QStringLiteral("access_tier"), tierText},
+        {QStringLiteral("allowed_tools"), allowedTools},
         {QStringLiteral("read_only"), !mergeRequestAllowed},
         {QStringLiteral("permissions"), permissions},
     });
@@ -872,8 +897,16 @@ void LocalMcpHost::Private::handleRequest(Connection &connection, const QJsonObj
     }
     const QString tool = toolValue.toString();
     if (!config.allowedTools.contains(tool)) {
-        sendRequestError(connection.socket, id, QStringLiteral("UNKNOWN_TOOL"),
-                         QStringLiteral("未知或未授权的工具：%1").arg(tool));
+        if (mcp::toolNames().contains(tool)) {
+            sendRequestError(connection.socket, id, QStringLiteral("PERMISSION_DENIED"),
+                             QStringLiteral("当前为只读查询档位，工具 %1 未授权；"
+                                            "请在 DarkEye 设置 → MCP 本地服务切换为"
+                                            "“允许申请归并（每批仍需 GUI 确认）”并重新连接客户端")
+                                 .arg(tool));
+        } else {
+            sendRequestError(connection.socket, id, QStringLiteral("UNKNOWN_TOOL"),
+                             QStringLiteral("未知工具：%1").arg(tool));
+        }
         return;
     }
     const QJsonValue argumentsValue = object.value(QStringLiteral("arguments"));
@@ -924,7 +957,9 @@ void LocalMcpHost::Private::handleRequest(Connection &connection, const QJsonObj
             {QStringLiteral("error"), QJsonObject{
                 {QStringLiteral("code"), QStringLiteral("RESPONSE_TOO_LARGE")},
                 {QStringLiteral("message"),
-                 QStringLiteral("响应超过 1 MiB 上限，请减小 limit 或关闭 include_details 后重试")}}},
+                 QStringLiteral("响应超过 1 MiB 上限，请减小 limit、关闭 include_details、"
+                                "显式设置 tag_list 的 alias_preview_limit 并用 "
+                                "tag_list_redirects(root_id) 分页补取别名后重试")}}},
         };
     }
     writeFrame(connection.socket, response);

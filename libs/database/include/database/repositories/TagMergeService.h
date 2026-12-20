@@ -145,6 +145,7 @@ public:
     static bool readSnapshotForTags(QSqlDatabase database, const QList<qint64> &tagIds,
                                     QJsonObject *snapshot, QString *errorMessage = nullptr);
     static QString databaseIdentity(const QSqlDatabase &database);
+    static QString databaseFileGeneration(const QSqlDatabase &database);
 
 private:
     QSqlDatabase m_database;

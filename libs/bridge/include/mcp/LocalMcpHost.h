@@ -35,6 +35,8 @@ struct LocalMcpHostConfig final
 {
     QString dataDirectory;
     QString databasePath;
+    // Capability manifest shared with the settings UI and stdio helper.
+    QString accessTier; // disabled | read_only | merge_request
     QSet<QString> allowedTools;
     LocalMcpToolDispatcher dispatcher;
 };

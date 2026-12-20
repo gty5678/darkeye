@@ -16,6 +16,8 @@
 #include <QLocalSocket>
 #include <QProcess>
 #include <QProcessEnvironment>
+#include <QSettings>
+#include <QSet>
 #include <QMutex>
 #include <QThread>
 #include <QWaitCondition>
@@ -460,6 +462,9 @@ private slots:
     void eofDuringSlowRequestExitsPromptly();
     void enforcesSingleEndToEndDeadlineAcrossPhases();
     void queuesConcurrentCallsInOrderAndRejectsWhenFull();
+    void protocolLifecyclePerSupportedVersion();
+    void tagSearchAndLegacyTierMigration();
+    void compactAliasPagingAndRootFilteredRedirectsThroughMcp();
 };
 
 void McpStdioTest::initializesListsToolsAndCallsThroughRealHelper()
@@ -532,7 +537,7 @@ void McpStdioTest::initializesListsToolsAndCallsThroughRealHelper()
     const QJsonObject tools = harness.send(request(2, QStringLiteral("tools/list")));
     const QJsonArray toolList = tools.value(QStringLiteral("result")).toObject()
         .value(QStringLiteral("tools")).toArray();
-    QCOMPARE(toolList.size(), 9);
+    QCOMPARE(toolList.size(), 4);
     QStringList toolNames;
     for (const QJsonValue &value : toolList) {
         const QJsonObject tool = value.toObject();
@@ -540,23 +545,18 @@ void McpStdioTest::initializesListsToolsAndCallsThroughRealHelper()
         toolNames.append(toolName);
         QVERIFY(tool.value(QStringLiteral("inputSchema")).isObject());
         const QJsonObject toolAnnotations = tool.value(QStringLiteral("annotations")).toObject();
-        QCOMPARE(toolAnnotations.value(QStringLiteral("readOnlyHint")).toBool(),
-                 !toolName.endsWith(QStringLiteral("_apply")));
-        if (toolName.endsWith(QStringLiteral("_apply")))
-            QCOMPARE(toolAnnotations.value(QStringLiteral("destructiveHint")).toBool(), true);
+        QCOMPARE(toolAnnotations.value(QStringLiteral("readOnlyHint")).toBool(), true);
     }
     QVERIFY(toolNames.contains(QStringLiteral("tag_list")));
     QVERIFY(toolNames.contains(QStringLiteral("tag_list_redirects")));
     QVERIFY(toolNames.contains(QStringLiteral("tag_get_context")));
-    QVERIFY(toolNames.contains(QStringLiteral("tag_merge_preview")));
-    QVERIFY(toolNames.contains(QStringLiteral("tag_merge_apply")));
-    QVERIFY(toolNames.contains(QStringLiteral("tag_merge_status")));
+    QVERIFY(toolNames.contains(QStringLiteral("tag_search")));
+    QVERIFY(!toolNames.contains(QStringLiteral("tag_merge_apply")));
 
     const QJsonObject listResponse = harness.send(
         toolCall(3, QStringLiteral("tag_list"), QJsonObject{{QStringLiteral("limit"), 5}}));
     const QJsonObject listResult = listResponse.value(QStringLiteral("result")).toObject();
     QCOMPARE(listResult.value(QStringLiteral("isError")).toBool(), false);
-    QVERIFY(listResult.contains(QStringLiteral("structuredContent")));
     const QJsonObject listPayload = toolPayload(listResponse);
     QVERIFY(listPayload.contains(QStringLiteral("tags")));
     QVERIFY(listPayload.contains(QStringLiteral("total")));
@@ -757,7 +757,7 @@ void McpStdioTest::helperWithoutEndpointOrGuiReportsExplicitErrors()
                 .value(QStringLiteral("result")).isObject());
     const QJsonObject tools = harness.send(request(2, QStringLiteral("tools/list")));
     QCOMPARE(tools.value(QStringLiteral("result")).toObject()
-                 .value(QStringLiteral("tools")).toArray().size(), 9);
+                 .value(QStringLiteral("tools")).toArray().size(), 4);
     const QJsonObject call = harness.send(toolCall(3, QStringLiteral("tag_list")));
     QCOMPARE(call.value(QStringLiteral("result")).toObject()
                  .value(QStringLiteral("isError")).toBool(), true);
@@ -1111,6 +1111,378 @@ void McpStdioTest::queuesConcurrentCallsInOrderAndRejectsWhenFull()
     QCOMPARE(harness.exitCode, 0);
     QVERIFY(harness.parseErrors.isEmpty());
     host.stopHost();
+}
+
+void McpStdioTest::protocolLifecyclePerSupportedVersion()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const settings::Paths paths(QCoreApplication::applicationDirPath(), directory.path());
+    QVERIFY(QDir().mkpath(QFileInfo(paths.publicDatabase()).absolutePath()));
+    SqliteConnection connection;
+    QString error;
+    QVERIFY2(connection.open(paths.publicDatabase(), false, &error), qPrintable(error));
+    QVERIFY2(SchemaManager::initializeEmptyDatabase(connection, DatabaseKind::Public, &error),
+             qPrintable(error));
+    ReferenceRepository references(connection.database());
+    QVERIFY2(references.createTag({.name = QStringLiteral("LifecycleOne")}, &error).has_value(),
+             qPrintable(error));
+    QVERIFY2(references.createTag({.name = QStringLiteral("LifecycleTwo")}, &error).has_value(),
+             qPrintable(error));
+    McpTagController controller(connection.database(), paths);
+    QVERIFY2(controller.setEnabled(true, &error), qPrintable(error));
+    QCOMPARE(controller.accessTier(), mcp::McpAccessTier::ReadOnly);
+    const QString endpoint = controller.endpointFilePath();
+
+    for (const QString &version :
+         {QStringLiteral("2024-11-05"), QStringLiteral("2025-03-26"),
+          QStringLiteral("2025-06-18")}) {
+        StdioHarness harness;
+        QVERIFY2(harness.start({QStringLiteral("--endpoint-file"), endpoint}),
+                 qPrintable(harness.processError));
+        // A request before initialize is rejected instead of assuming a version.
+        const QJsonObject early = harness.send(request(90, QStringLiteral("tools/list")));
+        QCOMPARE(early.value(QStringLiteral("error")).toObject()
+                     .value(QStringLiteral("code")).toInt(), -32600);
+        const QJsonObject init = harness.send(request(1, QStringLiteral("initialize"),
+                                                      QJsonObject{{QStringLiteral("protocolVersion"), version}}));
+        const QJsonObject initResult = init.value(QStringLiteral("result")).toObject();
+        QCOMPARE(initResult.value(QStringLiteral("protocolVersion")).toString(), version);
+        QVERIFY(initResult.value(QStringLiteral("instructions")).toString().contains(
+            QStringLiteral("read-only")));
+        QCOMPARE(initResult.value(QStringLiteral("capabilities")).toObject()
+                     .value(QStringLiteral("tools")).toObject()
+                     .value(QStringLiteral("listChanged")).toBool(), false);
+
+        const int linesBeforeInitialized = harness.lines.size();
+        harness.writeJsonLine(QJsonObject{
+            {QStringLiteral("jsonrpc"), QStringLiteral("2.0")},
+            {QStringLiteral("method"), QStringLiteral("notifications/initialized")},
+        });
+        QTest::qWait(80);
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+        QCOMPARE(harness.lines.size(), linesBeforeInitialized);
+
+        const QJsonObject list = harness.send(request(2, QStringLiteral("tools/list")));
+        const QJsonArray tools = list.value(QStringLiteral("result")).toObject()
+                                     .value(QStringLiteral("tools")).toArray();
+        QCOMPARE(tools.size(), 4);
+        bool hasTagListOutputSchema = false;
+        for (const QJsonValue &value : tools) {
+            const QJsonObject tool = value.toObject();
+            QVERIFY(tool.value(QStringLiteral("inputSchema")).isObject());
+            if (tool.value(QStringLiteral("name")).toString() == QStringLiteral("tag_list")) {
+                hasTagListOutputSchema = tool.contains(QStringLiteral("outputSchema"));
+            }
+        }
+        QCOMPARE(hasTagListOutputSchema, version == QStringLiteral("2025-06-18"));
+
+        const QJsonObject call = harness.send(
+            toolCall(3, QStringLiteral("tag_list"), QJsonObject{{QStringLiteral("limit"), 1}}));
+        const QJsonObject result = call.value(QStringLiteral("result")).toObject();
+        QCOMPARE(result.value(QStringLiteral("isError")).toBool(), false);
+        const QString text = result.value(QStringLiteral("content")).toArray()
+                                 .first().toObject().value(QStringLiteral("text")).toString();
+        const QJsonObject parsed = QJsonDocument::fromJson(text.toUtf8()).object();
+        QVERIFY(parsed.contains(QStringLiteral("tags")));
+        if (version == QStringLiteral("2025-06-18")) {
+            QVERIFY(result.contains(QStringLiteral("structuredContent")));
+            QCOMPARE(result.value(QStringLiteral("structuredContent")).toObject(), parsed);
+        } else {
+            QVERIFY(!result.contains(QStringLiteral("structuredContent")));
+        }
+        harness.closeInput();
+        QVERIFY(harness.waitForExit());
+        QCOMPARE(harness.exitCode, 0);
+        QVERIFY(harness.parseErrors.isEmpty());
+    }
+    controller.stop();
+}
+
+void McpStdioTest::tagSearchAndLegacyTierMigration()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const settings::Paths paths(QCoreApplication::applicationDirPath(), directory.path());
+    QVERIFY(QDir().mkpath(QFileInfo(paths.publicDatabase()).absolutePath()));
+    SqliteConnection connection;
+    QString error;
+    QVERIFY2(connection.open(paths.publicDatabase(), false, &error), qPrintable(error));
+    QVERIFY2(SchemaManager::initializeEmptyDatabase(connection, DatabaseKind::Public, &error),
+             qPrintable(error));
+    ReferenceRepository references(connection.database());
+    TagRecord first;
+    first.name = QStringLiteral("SynonymRoot");
+    first.detail = QStringLiteral("secret detail");
+    first.aliases = {QStringLiteral("SynAliasOne")};
+    const auto firstId = references.createTag(first, &error);
+    QVERIFY2(firstId.has_value(), qPrintable(error));
+    TagRecord second;
+    second.name = QStringLiteral("OtherRoot");
+    second.aliases = {QStringLiteral("SynAliasTwo")};
+    const auto secondId = references.createTag(second, &error);
+    QVERIFY2(secondId.has_value(), qPrintable(error));
+    QSqlQuery seedWork(connection.database());
+    QVERIFY(seedWork.exec(QStringLiteral("INSERT INTO work(serial_number) VALUES('SYN-W1')")));
+    const qint64 workId = seedWork.lastInsertId().toLongLong();
+    seedWork.prepare(QStringLiteral("INSERT INTO work_tag_relation(work_id, tag_id) VALUES(?, ?)"));
+    seedWork.addBindValue(workId);
+    seedWork.addBindValue(*firstId);
+    QVERIFY(seedWork.exec());
+
+    McpTagController controller(connection.database(), paths);
+    QVERIFY2(controller.setEnabled(true, &error), qPrintable(error));
+    const QString endpoint = controller.endpointFilePath();
+    StdioHarness harness;
+    QVERIFY2(harness.start({QStringLiteral("--endpoint-file"), endpoint}),
+             qPrintable(harness.processError));
+    QVERIFY(harness.send(request(1, QStringLiteral("initialize"),
+                                 QJsonObject{{QStringLiteral("protocolVersion"),
+                                              QStringLiteral("2025-06-18")}}))
+                .value(QStringLiteral("result")).isObject());
+    const QJsonObject tools = harness.send(request(2, QStringLiteral("tools/list")));
+    const QJsonArray toolArray = tools.value(QStringLiteral("result")).toObject()
+                                     .value(QStringLiteral("tools")).toArray();
+    QStringList names;
+    for (const QJsonValue &value : toolArray)
+        names.append(value.toObject().value(QStringLiteral("name")).toString());
+    QVERIFY(names.contains(QStringLiteral("tag_search")));
+    QVERIFY(!names.contains(QStringLiteral("tag_merge_apply")));
+
+    const QJsonObject search = harness.send(toolCall(
+        3, QStringLiteral("tag_search"), QJsonObject{{QStringLiteral("query"), QStringLiteral("Syn")},
+                                                     {QStringLiteral("limit"), 10}}));
+    const QJsonObject payload = toolPayload(search);
+    QVERIFY(payload.value(QStringLiteral("candidate_only")).toBool());
+    const QJsonArray items = payload.value(QStringLiteral("items")).toArray();
+    QCOMPARE(items.size(), 2);
+    const QJsonObject itemA = items.at(0).toObject();
+    const QJsonObject itemB = items.at(1).toObject();
+    QCOMPARE(itemA.value(QStringLiteral("id")).toString(), QString::number(*firstId));
+    QCOMPARE(itemA.value(QStringLiteral("matched_field")).toString(), QStringLiteral("root_name"));
+    QCOMPARE(itemA.value(QStringLiteral("usage_count")).toInteger(), qint64(1));
+    QVERIFY(!itemA.contains(QStringLiteral("detail")));
+    QCOMPARE(itemB.value(QStringLiteral("id")).toString(), QString::number(*secondId));
+    QCOMPARE(itemB.value(QStringLiteral("matched_field")).toString(), QStringLiteral("alias_name"));
+    QCOMPARE(itemB.value(QStringLiteral("matched_name")).toString(), QStringLiteral("SynAliasTwo"));
+    QVERIFY(!itemB.contains(QStringLiteral("detail")));
+
+    const QJsonObject tooLong = harness.send(toolCall(
+        4, QStringLiteral("tag_search"),
+        QJsonObject{{QStringLiteral("query"), QString(65, QLatin1Char('x'))}}));
+    QCOMPARE(tooLong.value(QStringLiteral("error")).toObject()
+                 .value(QStringLiteral("code")).toInt(), -32602);
+    QVERIFY(tooLong.value(QStringLiteral("error")).toObject()
+                .value(QStringLiteral("message")).toString().contains(QStringLiteral("INVALID_PARAMS")));
+    const QJsonObject badLimit = harness.send(toolCall(
+        5, QStringLiteral("tag_search"),
+        QJsonObject{{QStringLiteral("query"), QStringLiteral("Syn")},
+                    {QStringLiteral("limit"), 999}}));
+    QCOMPARE(badLimit.value(QStringLiteral("error")).toObject()
+                 .value(QStringLiteral("code")).toInt(), -32602);
+    QVERIFY(badLimit.value(QStringLiteral("error")).toObject()
+                .value(QStringLiteral("message")).toString().contains(QStringLiteral("LIMIT_EXCEEDED")));
+    const QJsonObject notAllowed = harness.send(toolCall(
+        6, QStringLiteral("tag_merge_apply"),
+        QJsonObject{{QStringLiteral("plan_id"), QStringLiteral("x")},
+                    {QStringLiteral("request_id"), QStringLiteral("y")}}));
+    QCOMPARE(notAllowed.value(QStringLiteral("error")).toObject()
+                 .value(QStringLiteral("code")).toInt(), -32602);
+    QVERIFY(notAllowed.value(QStringLiteral("error")).toObject()
+                .value(QStringLiteral("message")).toString().contains(QStringLiteral("read_only")));
+    harness.closeInput();
+    QVERIFY(harness.waitForExit());
+    controller.stop();
+
+    // Legacy "Enabled=true, ReadOnly=false" configuration upgrades to read-only
+    // query tier and must not auto-expand to merge requests.
+    const QJsonObject endpointBefore = [&] {
+        QFile file(endpoint);
+        if (!file.open(QIODevice::ReadOnly))
+            return QJsonObject{};
+        return QJsonDocument::fromJson(file.readAll()).object();
+    }();
+    QVERIFY(endpointBefore.value(QStringLiteral("allowed_tools")).toArray().size() < 10);
+    {
+        QSettings legacy(paths.settingsFile(), QSettings::IniFormat);
+        legacy.setValue(QStringLiteral("Mcp/Enabled"), true);
+        legacy.setValue(QStringLiteral("Mcp/ReadOnly"), false);
+        legacy.remove(QStringLiteral("Mcp/AccessTier"));
+        legacy.setValue(QStringLiteral("Mcp/AllowDetails"), true);
+        legacy.setValue(QStringLiteral("Mcp/AllowSamples"), false);
+        legacy.sync();
+    }
+    McpTagController migrated(connection.database(), paths);
+    QVERIFY(migrated.configuredEnabled());
+    QCOMPARE(migrated.accessTier(), mcp::McpAccessTier::ReadOnly);
+    QVERIFY(migrated.readOnly());
+    QVERIFY(migrated.allowDetails());
+    QVERIFY2(migrated.setEnabled(true, &error), qPrintable(error));
+    {
+        QFile file(migrated.endpointFilePath());
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const QJsonObject endpointJson = QJsonDocument::fromJson(file.readAll()).object();
+        QCOMPARE(endpointJson.value(QStringLiteral("access_tier")).toString(),
+                 QStringLiteral("read_only"));
+        QCOMPARE(endpointJson.value(QStringLiteral("allowed_tools")).toArray().size(), 4);
+        QVERIFY(endpointJson.value(QStringLiteral("read_only")).toBool());
+    }
+    StdioHarness readOnlyHarness;
+    QVERIFY2(readOnlyHarness.start({QStringLiteral("--endpoint-file"), migrated.endpointFilePath()}),
+             qPrintable(readOnlyHarness.processError));
+    QVERIFY(readOnlyHarness.send(request(1, QStringLiteral("initialize"),
+                                         QJsonObject{{QStringLiteral("protocolVersion"),
+                                                      QStringLiteral("2025-06-18")}}))
+                .value(QStringLiteral("result")).isObject());
+    QCOMPARE(readOnlyHarness.send(request(2, QStringLiteral("tools/list")))
+                 .value(QStringLiteral("result")).toObject()
+                 .value(QStringLiteral("tools")).toArray().size(), 4);
+    readOnlyHarness.closeInput();
+    QVERIFY(readOnlyHarness.waitForExit());
+
+    // Explicit upgrade starts a fresh session with the full merge-request manifest.
+    QVERIFY2(migrated.setAccessTier(mcp::McpAccessTier::MergeRequest, &error), qPrintable(error));
+    QCOMPARE(migrated.accessTier(), mcp::McpAccessTier::MergeRequest);
+    QVERIFY(!migrated.readOnly());
+    {
+        QFile file(migrated.endpointFilePath());
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const QJsonObject endpointJson = QJsonDocument::fromJson(file.readAll()).object();
+        QCOMPARE(endpointJson.value(QStringLiteral("access_tier")).toString(),
+                 QStringLiteral("merge_request"));
+        QVERIFY(endpointJson.value(QStringLiteral("write_requires_gui_confirmation")).toBool());
+        QVERIFY(endpointJson.value(QStringLiteral("allowed_tools")).toArray().contains(
+            QStringLiteral("tag_merge_apply")));
+    }
+    StdioHarness mergeHarness;
+    QVERIFY2(mergeHarness.start({QStringLiteral("--endpoint-file"), migrated.endpointFilePath()}),
+             qPrintable(mergeHarness.processError));
+    const QJsonObject mergeInit = mergeHarness.send(request(1, QStringLiteral("initialize"),
+                                                            QJsonObject{{QStringLiteral("protocolVersion"),
+                                                                         QStringLiteral("2025-06-18")}}));
+    QVERIFY(mergeInit.value(QStringLiteral("result")).toObject()
+                .value(QStringLiteral("instructions")).toString().contains(QStringLiteral("GUI")));
+    const QJsonArray mergeTools = mergeHarness.send(request(2, QStringLiteral("tools/list")))
+                                      .value(QStringLiteral("result")).toObject()
+                                      .value(QStringLiteral("tools")).toArray();
+    QCOMPARE(mergeTools.size(), mcp::toolNamesForTier(mcp::McpAccessTier::MergeRequest).size());
+    bool sawApply = false;
+    for (const QJsonValue &value : mergeTools) {
+        const QJsonObject tool = value.toObject();
+        if (tool.value(QStringLiteral("name")).toString() == QStringLiteral("tag_merge_apply")) {
+            sawApply = true;
+            QCOMPARE(tool.value(QStringLiteral("annotations")).toObject()
+                         .value(QStringLiteral("readOnlyHint")).toBool(), false);
+            QCOMPARE(tool.value(QStringLiteral("annotations")).toObject()
+                         .value(QStringLiteral("destructiveHint")).toBool(), true);
+        }
+        if (tool.value(QStringLiteral("name")).toString() == QStringLiteral("tag_merge_status")) {
+            const QJsonObject schema = tool.value(QStringLiteral("inputSchema")).toObject();
+            QVERIFY(schema.contains(QStringLiteral("anyOf")));
+            QVERIFY(schema.value(QStringLiteral("properties")).toObject()
+                        .value(QStringLiteral("operation_id")).toObject()
+                        .value(QStringLiteral("minLength")).toInt() == 1);
+        }
+    }
+    QVERIFY(sawApply);
+    mergeHarness.closeInput();
+    QVERIFY(mergeHarness.waitForExit());
+    QVERIFY(migrated.setEnabled(false, &error));
+    QCOMPARE(migrated.accessTier(), mcp::McpAccessTier::Disabled);
+    QVERIFY(!QFileInfo::exists(migrated.endpointFilePath()));
+    McpTagController restarted(connection.database(), paths);
+    QVERIFY(!restarted.configuredEnabled());
+    QCOMPARE(restarted.accessTier(), mcp::McpAccessTier::Disabled);
+}
+
+void McpStdioTest::compactAliasPagingAndRootFilteredRedirectsThroughMcp()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const settings::Paths paths(QCoreApplication::applicationDirPath(), directory.path());
+    QVERIFY(QDir().mkpath(QFileInfo(paths.publicDatabase()).absolutePath()));
+    SqliteConnection connection;
+    QString error;
+    QVERIFY2(connection.open(paths.publicDatabase(), false, &error), qPrintable(error));
+    QVERIFY2(SchemaManager::initializeEmptyDatabase(connection, DatabaseKind::Public, &error),
+             qPrintable(error));
+    ReferenceRepository references(connection.database());
+    const auto typeId = references.createTagType(QStringLiteral("PagingType"), 1, &error);
+    QVERIFY2(typeId, qPrintable(error));
+    TagRecord first;
+    first.name = QStringLiteral("AliasRootOne");
+    first.typeId = *typeId;
+    first.aliases = {QStringLiteral("AliasA"), QStringLiteral("AliasB"), QStringLiteral("AliasC")};
+    const auto firstId = references.createTag(first, &error);
+    TagRecord second;
+    second.name = QStringLiteral("PlainRootTwo");
+    second.typeId = *typeId;
+    const auto secondId = references.createTag(second, &error);
+    QVERIFY2(firstId && secondId, qPrintable(error));
+
+    McpTagController controller(connection.database(), paths);
+    QVERIFY2(controller.setEnabled(true, &error), qPrintable(error));
+    StdioHarness harness;
+    QVERIFY2(harness.start({QStringLiteral("--endpoint-file"), controller.endpointFilePath()}),
+             qPrintable(harness.processError));
+    QVERIFY(harness.send(request(1, QStringLiteral("initialize"),
+                                 QJsonObject{{QStringLiteral("protocolVersion"),
+                                              QStringLiteral("2025-06-18")}}))
+                .value(QStringLiteral("result")).isObject());
+    const QJsonObject firstPageResponse = harness.send(toolCall(
+        2, QStringLiteral("tag_list"),
+        QJsonObject{{QStringLiteral("limit"), 1}, {QStringLiteral("alias_preview_limit"), 1},
+                    {QStringLiteral("type_id"), QString::number(*typeId)}}));
+    const QJsonObject firstPayload = toolPayload(firstPageResponse);
+    const QJsonArray firstTags = firstPayload.value(QStringLiteral("tags")).toArray();
+    QCOMPARE(firstTags.size(), 1);
+    const QJsonObject firstTag = firstTags.first().toObject();
+    QCOMPARE(firstTag.value(QStringLiteral("id")).toString(), QString::number(*firstId));
+    QCOMPARE(firstTag.value(QStringLiteral("alias_count")).toInteger(), qint64(3));
+    QCOMPARE(firstTag.value(QStringLiteral("aliases")).toArray().size(), 1);
+    QCOMPARE(firstTag.value(QStringLiteral("aliases_truncated")).toBool(), true);
+    const QString cursor = firstPayload.value(QStringLiteral("next_cursor")).toString();
+    QVERIFY(!cursor.isEmpty());
+    const QJsonObject secondPage = toolPayload(harness.send(toolCall(
+        3, QStringLiteral("tag_list"),
+        QJsonObject{{QStringLiteral("limit"), 1}, {QStringLiteral("cursor"), cursor},
+                    {QStringLiteral("alias_preview_limit"), 1},
+                    {QStringLiteral("type_id"), QString::number(*typeId)}})));
+    QCOMPARE(secondPage.value(QStringLiteral("tags")).toArray().first().toObject()
+                 .value(QStringLiteral("id")).toString(), QString::number(*secondId));
+
+    QList<QString> aliasIds;
+    QString redirectCursor;
+    do {
+        const QJsonObject requestArgs{
+            {QStringLiteral("limit"), 1},
+            {QStringLiteral("root_id"), QString::number(*firstId)},
+        };
+        QJsonObject args = requestArgs;
+        if (!redirectCursor.isEmpty())
+            args.insert(QStringLiteral("cursor"), redirectCursor);
+        const QJsonObject redirectPayload = toolPayload(harness.send(toolCall(
+            QStringLiteral("redirects-%1").arg(aliasIds.size()), QStringLiteral("tag_list_redirects"),
+            args)));
+        QCOMPARE(redirectPayload.value(QStringLiteral("total")).toInteger(), qint64(3));
+        const QJsonObject redirect = redirectPayload.value(QStringLiteral("redirects"))
+                                         .toArray().first().toObject();
+        QCOMPARE(redirect.value(QStringLiteral("target_id")).toString(), QString::number(*firstId));
+        aliasIds.append(redirect.value(QStringLiteral("id")).toString());
+        redirectCursor = redirectPayload.value(QStringLiteral("next_cursor")).toString();
+    } while (!redirectCursor.isEmpty());
+    QCOMPARE(aliasIds.size(), 3);
+    std::sort(aliasIds.begin(), aliasIds.end());
+    QCOMPARE(QSet<QString>(aliasIds.begin(), aliasIds.end()).size(), 3);
+    const QJsonObject otherRootRedirects = toolPayload(harness.send(toolCall(
+        QStringLiteral("redirects-other"), QStringLiteral("tag_list_redirects"),
+        QJsonObject{{QStringLiteral("root_id"), QString::number(*secondId)}})));
+    QCOMPARE(otherRootRedirects.value(QStringLiteral("total")).toInteger(), qint64(0));
+    harness.closeInput();
+    QVERIFY(harness.waitForExit());
+    QCOMPARE(harness.exitCode, 0);
+    QVERIFY(harness.parseErrors.isEmpty());
+    controller.stop();
 }
 
 QTEST_GUILESS_MAIN(McpStdioTest)

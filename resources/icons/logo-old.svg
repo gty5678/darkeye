@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 128 128">
+  <title>DarkEye — C</title>
+  <g fill="#13171d">
+    <path id="orbit" d="M48 2H100L126 28V40L96 10H40Z
+                        M80 126H28L2 100V88L32 118H88Z"/>
+    <path id="index" d="M12 2H22L14 10H4Z M30 2H40L32 10H22Z
+                        M116 126H106L114 118H124Z M98 126H88L96 118H106Z"/>
+    <path id="eye" d="M2 59V51L35 18H93L126 51V59H112L82 29H46L16 59Z
+                      M2 69V77L35 110H93L126 77V69H112L82 99H46L16 69Z"/>
+    <path id="iris" d="M78.157 39.843A28 28 0 1 0 88.157 49.843
+                       L80.705 57.295A18 18 0 1 1 70.705 47.295Z"/>
+    <path id="pupil" d="M54 64L59 55.34H69L74 64L69 72.66H59Z"/>
+  </g>
+</svg>

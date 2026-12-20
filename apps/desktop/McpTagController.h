@@ -1,6 +1,7 @@
 #pragma once
 
 #include "mcp/LocalMcpHost.h"
+#include "mcp/McpTools.h"
 #include "settings/Paths.h"
 
 #include <QJsonArray>
@@ -32,7 +33,8 @@ struct McpPersistedSettings final
     bool enabled = false;
     bool allowDetails = false;
     bool allowSamples = false;
-    bool readOnly = false;
+    bool readOnly = true;
+    QString accessTier = QStringLiteral("disabled");
 };
 
 using McpSettingsWriter =
@@ -59,6 +61,8 @@ public:
     void stop();
     bool rotateToken(QString *errorMessage = nullptr);
     bool setPermissions(bool allowDetails, bool allowSamples, QString *errorMessage = nullptr);
+    [[nodiscard]] mcp::McpAccessTier accessTier() const noexcept;
+    bool setAccessTier(mcp::McpAccessTier tier, QString *errorMessage = nullptr);
 
     [[nodiscard]] bool enabled() const noexcept;
     [[nodiscard]] bool isListening() const noexcept;
@@ -73,6 +77,9 @@ public:
     bool retryPersist(QString *errorMessage = nullptr);
     [[nodiscard]] QJsonObject clientConfiguration() const;
     [[nodiscard]] QString clientConfigurationText() const;
+    [[nodiscard]] QString clientTomlConfigurationText() const;
+    [[nodiscard]] QString permissionScopeText() const;
+    [[nodiscard]] QString testConnection(QString *errorMessage = nullptr);
 
     // Tests and embedding shells can replace the GUI confirmation step; the
     // production default opens McpTagMergeDialog once a parent widget is set.
@@ -105,12 +112,17 @@ private:
     [[nodiscard]] LocalMcpToolResult handleTagList(const QJsonObject &arguments);
     [[nodiscard]] LocalMcpToolResult handleTagListRedirects(const QJsonObject &arguments);
     [[nodiscard]] LocalMcpToolResult handleTagGetContext(const QJsonObject &arguments);
+    [[nodiscard]] LocalMcpToolResult handleTagSearch(const QJsonObject &arguments);
     [[nodiscard]] LocalMcpToolResult handleTagMergePreview(const QJsonObject &arguments);
     [[nodiscard]] LocalMcpToolResult handleTagMergeApply(const QJsonObject &arguments);
     [[nodiscard]] LocalMcpToolResult handleTagMergeStatus(const QJsonObject &arguments);
 
     [[nodiscard]] LocalMcpToolResult previewUndo(const QString &id);
     [[nodiscard]] QJsonArray mergeHistory(bool local) const;
+    bool applyAccessTier(mcp::McpAccessTier tier, QString *errorMessage);
+    void completePendingReview(const QString &operationId, McpMergeDecision decision,
+                               const QString &overrideCode = {}, const QString &overrideMessage = {});
+    void cancelPendingReview(const QString &code, const QString &message);
 
     class MergePrivate;
     std::unique_ptr<MergePrivate> m_merge;
@@ -119,8 +131,9 @@ private:
     settings::Paths m_paths;
     std::unique_ptr<LocalMcpHost> m_host;
     McpSettingsWriter m_settingsWriter;
-    bool m_readOnly = false;
+    bool m_readOnly = true;
     bool m_enabled = false;
+    mcp::McpAccessTier m_accessTier = mcp::McpAccessTier::Disabled;
     bool m_allowDetails = false;
     bool m_allowSamples = false;
     QString m_lastError;

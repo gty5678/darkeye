@@ -267,6 +267,8 @@ private:
 
 struct McpSettingsModel final
 {
+    std::function<QString()> accessTier;
+    std::function<bool(const QString &, QString *)> setAccessTier;
     std::function<bool()> readOnly;
     std::function<bool(bool)> setReadOnly;
     std::function<void()> showMergePermissions;
@@ -282,12 +284,14 @@ struct McpSettingsModel final
     std::function<QString()> databasePath;
     std::function<QString()> lastError;
     std::function<QString()> clientConfigurationText;
+    std::function<QString()> clientTomlConfigurationText;
+    std::function<QString(QString *)> testConnection;
     std::function<QString()> persistenceError;
     std::function<bool(QString *)> retryPersist;
 
     [[nodiscard]] explicit operator bool() const noexcept
     {
-        return static_cast<bool>(isEnabled);
+        return static_cast<bool>(isEnabled) || static_cast<bool>(accessTier);
     }
 };
 
@@ -305,24 +309,30 @@ private:
     void lazyLoad() override;
     void refreshState();
     void refreshPersistenceStatus();
-    void toggleEnabled(bool enabled);
+    void onAccessTierChanged(int index);
     void rotateToken();
     void copyClientConfiguration();
+    void copyTomlConfiguration();
+    void testConnection();
     void updatePermissions();
     void retryPersist();
+    [[nodiscard]] QString currentTier() const;
 
     ThemeService &m_themeService;
     McpSettingsModel m_model;
-    ToggleSwitch *m_enabled = nullptr;
     ToggleSwitch *m_allowDetails = nullptr;
     ToggleSwitch *m_allowSamples = nullptr;
+    QComboBox *m_tier = nullptr;
     QLabel *m_state = nullptr;
     QLabel *m_database = nullptr;
+    QLabel *m_permissions = nullptr;
     QLabel *m_endpoint = nullptr;
     QLabel *m_copyStatus = nullptr;
     QLabel *m_persistStatus = nullptr;
     QPushButton *m_rotateButton = nullptr;
     QPushButton *m_copyButton = nullptr;
+    QPushButton *m_copyTomlButton = nullptr;
+    QPushButton *m_testButton = nullptr;
     QPushButton *m_retryButton = nullptr;
 };
 

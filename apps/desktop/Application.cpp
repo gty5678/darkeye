@@ -175,7 +175,11 @@ Application::Application(int &argc, char **argv)
     auto format = QSurfaceFormat::defaultFormat();
     format.setColorSpace(QColorSpace(ThemeService::colorMode()));
     QSurfaceFormat::setDefaultFormat(format);
-#endif
+    // Load the bundle artwork directly so the Dock doesn't reuse a cached icon.
+    const QIcon dockIcon(QCoreApplication::applicationDirPath() + QStringLiteral("/../Resources/logo.icns"));
+    if (!dockIcon.availableSizes().isEmpty())
+        m_application.setWindowIcon(dockIcon);
+#else
     QIcon windowIcon(logoPath);
 #ifdef Q_OS_WIN
     // Use the same small and large icon images as the Windows executable.
@@ -184,6 +188,7 @@ Application::Application(int &argc, char **argv)
         windowIcon = windowsIcon;
 #endif
     m_application.setWindowIcon(windowIcon);
+#endif
     m_constructNs = m_constructClock.nsecsElapsed();
     m_timings.constructMs = m_constructNs / 1000000;
 }

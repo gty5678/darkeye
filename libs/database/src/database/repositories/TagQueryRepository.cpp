@@ -195,8 +195,23 @@ VersionLayerState ensureVersionLayer(QSqlDatabase database)
     QMutexLocker locker(&versionLayerMutex());
     auto &states = versionLayers();
     const auto existing = states.constFind(key);
-    if (existing != states.cend())
-        return existing.value();
+    if (existing != states.cend()) {
+        // The connection name is reused across close/reopen by SqliteConnection,
+        // while TEMP tables and triggers vanish with the physical connection.
+        // Verify the TEMP state row still exists with the cached nonce before
+        // trusting the cached version layer for this connection name.
+        if (database.isValid() && database.isOpen()) {
+            QSqlQuery verify(database);
+            if (verify.exec(QStringLiteral(
+                    "SELECT nonce FROM darkeye_mcp_change_state WHERE id=1"))
+                && verify.next()
+                && verify.value(0).toString() == existing->nonce)
+            {
+                return existing.value();
+            }
+        }
+        states.remove(key);
+    }
 
     VersionLayerState state;
     state.nonce = QUuid::createUuid().toString(QUuid::WithoutBraces);
@@ -461,17 +476,67 @@ std::optional<qint64> optionalId(const QVariant &value)
 
 bool loadAliases(QSqlDatabase database, const QList<qint64> &tagIds,
                  QHash<qint64, QList<darkeye::TagAliasInfo>> &aliases,
-                 darkeye::TagQueryIssue *issue)
+                 darkeye::TagQueryIssue *issue,
+                 const std::optional<int> &previewLimit = std::nullopt,
+                 QHash<qint64, qint64> *aliasCounts = nullptr)
 {
     if (tagIds.isEmpty())
         return true;
     QStringList placeholders;
     placeholders.fill(QStringLiteral("?"), tagIds.size());
+    const QString inClause = placeholders.join(u',');
+
+    if (previewLimit.has_value()) {
+        if (aliasCounts != nullptr) {
+            QSqlQuery countQuery(database);
+            countQuery.prepare(QStringLiteral(
+                                   "SELECT redirect_tag_id, COUNT(*) FROM tag "
+                                   "WHERE redirect_tag_id IN (%1) GROUP BY redirect_tag_id")
+                                   .arg(inClause));
+            for (qint64 id : tagIds)
+                countQuery.addBindValue(id);
+            if (!countQuery.exec()) {
+                sqlFailed(countQuery, issue, QStringLiteral("统计标签别名失败"));
+                return false;
+            }
+            while (countQuery.next())
+                aliasCounts->insert(countQuery.value(0).toLongLong(), countQuery.value(1).toLongLong());
+            if (sqlFailed(countQuery, issue, QStringLiteral("统计标签别名失败")))
+                return false;
+        }
+        if (*previewLimit <= 0)
+            return true;
+        QSqlQuery query(database);
+        query.prepare(QStringLiteral(
+                          "SELECT tag_id, redirect_tag_id, tag_name, name_language FROM ("
+                          "SELECT tag_id, redirect_tag_id, tag_name, name_language, "
+                          "ROW_NUMBER() OVER (PARTITION BY redirect_tag_id ORDER BY tag_id ASC) AS rn "
+                          "FROM tag WHERE redirect_tag_id IN (%1)) WHERE rn <= ? "
+                          "ORDER BY redirect_tag_id ASC, tag_id ASC")
+                          .arg(inClause));
+        for (qint64 id : tagIds)
+            query.addBindValue(id);
+        query.addBindValue(*previewLimit);
+        if (!query.exec()) {
+            sqlFailed(query, issue, QStringLiteral("读取标签别名预览失败"));
+            return false;
+        }
+        while (query.next()) {
+            darkeye::TagAliasInfo alias;
+            alias.id = query.value(0).toLongLong();
+            aliases[query.value(1).toLongLong()].append(
+                {alias.id, query.value(2).toString(), optionalString(query.value(3))});
+        }
+        if (sqlFailed(query, issue, QStringLiteral("读取标签别名预览失败")))
+            return false;
+        return true;
+    }
+
     QSqlQuery query(database);
     query.prepare(QStringLiteral(
                       "SELECT tag_id, redirect_tag_id, tag_name, name_language FROM tag "
                       "WHERE redirect_tag_id IN (%1) ORDER BY tag_id ASC")
-                      .arg(placeholders.join(u',')));
+                      .arg(inClause));
     for (qint64 id : tagIds)
         query.addBindValue(id);
     if (!query.exec()) {
@@ -481,8 +546,11 @@ bool loadAliases(QSqlDatabase database, const QList<qint64> &tagIds,
     while (query.next()) {
         darkeye::TagAliasInfo alias;
         alias.id = query.value(0).toLongLong();
-        aliases[query.value(1).toLongLong()].append(
+        const qint64 target = query.value(1).toLongLong();
+        aliases[target].append(
             {alias.id, query.value(2).toString(), optionalString(query.value(3))});
+        if (aliasCounts != nullptr)
+            (*aliasCounts)[target] += 1;
     }
     if (sqlFailed(query, issue, QStringLiteral("读取标签别名失败")))
         return false;
@@ -633,6 +701,13 @@ TagListPage TagQueryRepository::listTags(const TagListQuery &query, TagQueryIssu
         setIssue(issue, TagQueryError::InvalidArgument, QStringLiteral("type_id 无效"));
         return {};
     }
+    if (query.aliasPreviewLimit.has_value()
+        && (*query.aliasPreviewLimit < 0 || *query.aliasPreviewLimit > 50))
+    {
+        setIssue(issue, TagQueryError::InvalidArgument,
+                 QStringLiteral("alias_preview_limit 必须在 0 到 50 之间"));
+        return {};
+    }
     if (query.snapshotScope.trimmed().isEmpty()) {
         setIssue(issue, TagQueryError::InvalidArgument, QStringLiteral("缺少快照作用域"));
         return {};
@@ -756,7 +831,8 @@ TagListPage TagQueryRepository::listTags(const TagListQuery &query, TagQueryIssu
     for (const auto &row : rows)
         ids.append(row.id);
     QHash<qint64, QList<TagAliasInfo>> aliases;
-    if (!loadAliases(m_database, ids, aliases, issue))
+    QHash<qint64, qint64> aliasCounts;
+    if (!loadAliases(m_database, ids, aliases, issue, query.aliasPreviewLimit, &aliasCounts))
         return {};
 
     TagListPage page;
@@ -778,6 +854,8 @@ TagListPage TagQueryRepository::listTags(const TagListQuery &query, TagQueryIssu
         item.usageCount = row.usageCount;
         item.activeCount = row.activeCount;
         item.aliases = aliases.value(row.id);
+        item.aliasCount = aliasCounts.value(row.id);
+        item.aliasesTruncated = item.aliases.size() < item.aliasCount;
         page.items.append(item);
     }
 
@@ -799,6 +877,10 @@ TagRedirectPage TagQueryRepository::listRedirects(const TagListQuery &query,
                  QStringLiteral("limit 不能超过 %1").arg(maximumLimit));
         return {};
     }
+    if (query.rootId.has_value() && *query.rootId <= 0) {
+        setIssue(issue, TagQueryError::InvalidArgument, QStringLiteral("root_id 无效"));
+        return {};
+    }
     if (query.snapshotScope.trimmed().isEmpty()) {
         setIssue(issue, TagQueryError::InvalidArgument, QStringLiteral("缺少快照作用域"));
         return {};
@@ -818,7 +900,9 @@ TagRedirectPage TagQueryRepository::listRedirects(const TagListQuery &query,
             return {};
     }
 
-    const QString filter = QStringLiteral("redirects");
+    const QString filter = query.rootId.has_value()
+        ? QStringLiteral("redirects:root:%1").arg(*query.rootId)
+        : QStringLiteral("redirects");
     ParsedSnapshotToken snapshot;
     if (cursor.has_value()) {
         if (!parseSnapshotToken(cursor->snapshotToken, QStringLiteral("redirects"), filter, issue,
@@ -841,9 +925,18 @@ TagRedirectPage TagQueryRepository::listRedirects(const TagListQuery &query,
         total = snapshot.total;
     } else {
         QSqlQuery countQuery(m_database);
-        if (!countQuery.exec(QStringLiteral(
-                "SELECT COUNT(*) FROM tag WHERE redirect_tag_id IS NOT NULL"))
-            || !countQuery.next())
+        if (query.rootId.has_value()) {
+            countQuery.prepare(QStringLiteral(
+                "SELECT COUNT(*) FROM tag WHERE redirect_tag_id IS NOT NULL AND redirect_tag_id=?"));
+            countQuery.addBindValue(*query.rootId);
+        } else if (!countQuery.prepare(QStringLiteral(
+                       "SELECT COUNT(*) FROM tag WHERE redirect_tag_id IS NOT NULL"))) {
+            if (!sqlFailed(countQuery, issue, QStringLiteral("统计重定向标签失败")))
+                setIssue(issue, TagQueryError::SqlFailure,
+                         QStringLiteral("统计重定向标签失败"));
+            return {};
+        }
+        if (!countQuery.exec() || !countQuery.next())
         {
             if (!sqlFailed(countQuery, issue, QStringLiteral("统计重定向标签失败")))
                 setIssue(issue, TagQueryError::SqlFailure,
@@ -856,24 +949,26 @@ TagRedirectPage TagQueryRepository::listRedirects(const TagListQuery &query,
     }
 
     QSqlQuery pageQuery(m_database);
-    const QString pageSql = afterId > 0
+    QString pageSql = query.rootId.has_value()
         ? QStringLiteral(
               "SELECT tag_id, tag_name, name_language, redirect_tag_id FROM tag "
-              "WHERE redirect_tag_id IS NOT NULL AND tag_id>? ORDER BY tag_id ASC LIMIT ?")
+              "WHERE redirect_tag_id IS NOT NULL AND redirect_tag_id=?")
         : QStringLiteral(
               "SELECT tag_id, tag_name, name_language, redirect_tag_id FROM tag "
-              "WHERE redirect_tag_id IS NOT NULL ORDER BY tag_id ASC LIMIT ?");
+              "WHERE redirect_tag_id IS NOT NULL");
+    if (afterId > 0)
+        pageSql += QStringLiteral(" AND tag_id>?");
+    pageSql += QStringLiteral(" ORDER BY tag_id ASC LIMIT ?");
     if (!pageQuery.prepare(pageSql)) {
         if (!sqlFailed(pageQuery, issue, QStringLiteral("读取重定向标签失败")))
             setIssue(issue, TagQueryError::SqlFailure, QStringLiteral("读取重定向标签失败"));
         return {};
     }
-    if (afterId > 0) {
+    if (query.rootId.has_value())
+        pageQuery.addBindValue(*query.rootId);
+    if (afterId > 0)
         pageQuery.addBindValue(afterId);
-        pageQuery.addBindValue(limit + 1);
-    } else {
-        pageQuery.addBindValue(limit + 1);
-    }
+    pageQuery.addBindValue(limit + 1);
     if (!pageQuery.exec()) {
         sqlFailed(pageQuery, issue, QStringLiteral("读取重定向标签失败"));
         return {};
@@ -1095,6 +1190,99 @@ TagQueryRepository::getContext(const TagContextQuery &query, TagQueryIssue *issu
         return std::nullopt;
     }
     return result;
+}
+
+TagSearchPage TagQueryRepository::searchTags(const TagSearchQuery &query, TagQueryIssue *issue) const
+{
+    if (issue != nullptr)
+        *issue = {};
+    const QString text = query.query.trimmed();
+    if (text.isEmpty() || text.size() > 64) {
+        setIssue(issue, TagQueryError::InvalidArgument,
+                 QStringLiteral("query 必须是 1 到 64 个字符的非空字符串"));
+        return {};
+    }
+    if (query.limit <= 0 || query.limit > 50) {
+        setIssue(issue, TagQueryError::InvalidArgument,
+                 QStringLiteral("limit 必须在 1 到 50 之间"));
+        return {};
+    }
+    if (query.snapshotScope.trimmed().isEmpty()) {
+        setIssue(issue, TagQueryError::InvalidArgument, QStringLiteral("缺少快照作用域"));
+        return {};
+    }
+
+    Transaction transaction(m_database, Transaction::Mode::Deferred);
+    if (!transaction.isActive(issue == nullptr ? nullptr : &issue->message)) {
+        setIssue(issue, TagQueryError::SqlFailure, QStringLiteral("无法开始只读标签搜索事务"));
+        return {};
+    }
+
+    QString escaped;
+    escaped.reserve(text.size() + 2);
+    for (const QChar ch : text) {
+        if (ch == u'\\' || ch == u'%' || ch == u'_')
+            escaped.append(u'\\');
+        escaped.append(ch);
+    }
+    const QString pattern = QStringLiteral("%%1%").arg(escaped);
+    QSqlQuery search(m_database);
+    search.prepare(QStringLiteral(
+        "WITH matches AS ("
+        " SELECT root.tag_id AS root_id, 0 AS rank, 'root_name' AS field, 0 AS alias_id, "
+        " root.tag_name AS matched_name FROM tag root "
+        " WHERE root.redirect_tag_id IS NULL AND root.tag_name LIKE ? ESCAPE '\\' "
+        " UNION ALL "
+        " SELECT root.tag_id, 1, 'alias_name', a.tag_id, a.tag_name "
+        " FROM tag a JOIN tag root ON root.tag_id=a.redirect_tag_id AND root.redirect_tag_id IS NULL "
+        " WHERE a.redirect_tag_id IS NOT NULL AND a.tag_name LIKE ? ESCAPE '\\'), "
+        "ranked AS (SELECT m.*, ROW_NUMBER() OVER (PARTITION BY m.root_id "
+        " ORDER BY m.rank ASC, m.alias_id ASC, m.field ASC) AS rn FROM matches m), "
+        "picked AS (SELECT * FROM ranked WHERE rn=1 ORDER BY root_id ASC LIMIT ?) "
+        "SELECT p.root_id, t.tag_name, t.name_language, t.tag_type_id, tt.tag_type_name, "
+        "p.field, p.alias_id, p.matched_name, "
+        "(SELECT COUNT(DISTINCT r.work_id) FROM work_tag_relation r WHERE r.tag_id=t.tag_id), "
+        "(SELECT COUNT(DISTINCT r.work_id) FROM work_tag_relation r JOIN work w ON w.work_id=r.work_id "
+        " WHERE r.tag_id=t.tag_id AND COALESCE(w.is_deleted, 0)=0), "
+        "(SELECT COUNT(*) FROM tag a2 WHERE a2.redirect_tag_id=t.tag_id) "
+        "FROM picked p JOIN tag t ON t.tag_id=p.root_id "
+        "LEFT JOIN tag_type tt ON tt.tag_type_id=t.tag_type_id ORDER BY p.root_id ASC"));
+    search.addBindValue(pattern);
+    search.addBindValue(pattern);
+    search.addBindValue(query.limit + 1);
+    if (!search.exec()) {
+        sqlFailed(search, issue, QStringLiteral("搜索标签候选失败"));
+        return {};
+    }
+
+    TagSearchPage page;
+    while (search.next()) {
+        if (page.items.size() >= query.limit) {
+            page.truncated = true;
+            break;
+        }
+        TagSearchItem item;
+        item.id = search.value(0).toLongLong();
+        item.name = search.value(1).toString();
+        item.language = optionalString(search.value(2));
+        item.typeId = optionalId(search.value(3));
+        item.typeName = optionalString(search.value(4));
+        item.matchedField = search.value(5).toString();
+        item.matchedAliasId = search.value(6).toLongLong();
+        item.matchedName = search.value(7).toString();
+        item.usageCount = search.value(8).toLongLong();
+        item.activeCount = search.value(9).toLongLong();
+        item.aliasCount = search.value(10).toLongLong();
+        item.protectedTag = isProtectedTagId(item.id);
+        page.items.append(item);
+    }
+    if (sqlFailed(search, issue, QStringLiteral("搜索标签候选失败")))
+        return {};
+    if (!transaction.commit(issue == nullptr ? nullptr : &issue->message)) {
+        setIssue(issue, TagQueryError::SqlFailure, QStringLiteral("提交只读标签搜索失败"));
+        return {};
+    }
+    return page;
 }
 
 } // namespace darkeye

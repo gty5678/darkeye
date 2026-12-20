@@ -100,6 +100,8 @@ private slots:
     void rejectsUnknownIdsAndInvalidArguments();
     void reportsSqlFailureInsteadOfEmptyResult();
     void invalidatesAliasClassLegacyCursorAndReopenedDatabase();
+    void reopensSameConnectionObjectAndIsolatesGenerations();
+    void compactAliasPreviewAndRootFilteredRedirects();
     void largeSyntheticLibraryRespondsWithinBound();
 };
 
@@ -860,6 +862,184 @@ void McpTagQueryTest::invalidatesAliasClassLegacyCursorAndReopenedDatabase()
     const TagListPage reopenedPage = reopenedRepository.listTags(reopenedQuery, &issue);
     QCOMPARE(issue.code, TagQueryError::StaleSnapshot);
     QVERIFY(reopenedPage.items.isEmpty());
+}
+
+void McpTagQueryTest::reopensSameConnectionObjectAndIsolatesGenerations()
+{
+    QTemporaryDir firstDirectory;
+    QTemporaryDir secondDirectory;
+    QVERIFY(firstDirectory.isValid() && secondDirectory.isValid());
+    auto seedTwoRoots = [](SqliteConnection &connection, const QString &directory,
+                           const QString &errorLabel) {
+        QString error;
+        if (!openPublicDatabase(connection, directory, &error)
+            || !execSql(connection.database(),
+                        QStringLiteral("INSERT INTO tag(tag_id, tag_name) VALUES(200, 'RootA'), (201, 'RootB')"),
+                        &error))
+            QFAIL(qPrintable(errorLabel + error));
+    };
+    SqliteConnection connection;
+    seedTwoRoots(connection, firstDirectory.path(), QStringLiteral("seed first: "));
+    const QString firstDatabase = connection.database().databaseName();
+    auto queryWith = [](const QString &scope) {
+        TagListQuery query;
+        query.limit = 1;
+        query.snapshotScope = scope;
+        return query;
+    };
+    TagQueryRepository firstRepository(connection.database());
+    TagQueryIssue issue;
+    TagListQuery firstQuery = queryWith(QStringLiteral("reopen-scope"));
+    const TagListPage firstPage = firstRepository.listTags(firstQuery, &issue);
+    QCOMPARE(issue.code, TagQueryError::None);
+    QCOMPARE(firstPage.items.size(), 1);
+    QVERIFY(firstPage.nextCursor.has_value());
+    connection.close();
+
+    // The outer connection object keeps its Qt connection name across close/reopen;
+    // TEMP state is re-created instead of reusing a stale cached version nonce.
+    QString error;
+    QVERIFY2(connection.open(firstDatabase, false, &error), qPrintable(error));
+    TagQueryRepository reopenedRepository(connection.database());
+    TagListQuery reopenedQuery = queryWith(QStringLiteral("reopen-scope"));
+    const TagListPage reopenedFirst = reopenedRepository.listTags(reopenedQuery, &issue);
+    QCOMPARE(issue.code, TagQueryError::None);
+    QCOMPARE(reopenedFirst.items.size(), 1);
+    QCOMPARE(reopenedFirst.items.first().id, qint64(200));
+    QVERIFY(reopenedFirst.nextCursor.has_value());
+    TagListQuery staleQuery = queryWith(QStringLiteral("reopen-scope"));
+    staleQuery.cursor = *firstPage.nextCursor;
+    const TagListPage stalePage = reopenedRepository.listTags(staleQuery, &issue);
+    QCOMPARE(issue.code, TagQueryError::StaleSnapshot);
+    QVERIFY(stalePage.items.isEmpty());
+    TagListQuery continuation = queryWith(QStringLiteral("reopen-scope"));
+    continuation.cursor = *reopenedFirst.nextCursor;
+    const TagListPage secondPage = reopenedRepository.listTags(continuation, &issue);
+    QCOMPARE(issue.code, TagQueryError::None);
+    QCOMPARE(secondPage.items.size(), 1);
+    QCOMPARE(secondPage.items.first().id, qint64(201));
+    QVERIFY(!secondPage.nextCursor.has_value());
+    connection.close();
+
+    // Reopen the same wrapper on a different synthetic database: first page must
+    // work, old cursors from the previous database must be explicitly stale.
+    seedTwoRoots(connection, secondDirectory.path(), QStringLiteral("seed second: "));
+    TagQueryRepository secondRepository(connection.database());
+    TagListQuery secondQuery = queryWith(QStringLiteral("reopen-scope"));
+    const TagListPage secondDatabasePage = secondRepository.listTags(secondQuery, &issue);
+    QCOMPARE(issue.code, TagQueryError::None);
+    QCOMPARE(secondDatabasePage.items.size(), 1);
+    QVERIFY(secondDatabasePage.nextCursor.has_value());
+    TagListQuery oldCursor = queryWith(QStringLiteral("reopen-scope"));
+    oldCursor.cursor = *reopenedFirst.nextCursor;
+    QVERIFY(!secondRepository.listTags(oldCursor, &issue).items.size());
+    QCOMPARE(issue.code, TagQueryError::StaleSnapshot);
+    connection.close();
+
+    QVERIFY2(connection.open(firstDatabase, false, &error), qPrintable(error));
+    TagQueryRepository backRepository(connection.database());
+    TagListQuery crossDatabase = queryWith(QStringLiteral("reopen-scope"));
+    crossDatabase.cursor = *secondDatabasePage.nextCursor;
+    QVERIFY(backRepository.listTags(crossDatabase, &issue).items.isEmpty());
+    QCOMPARE(issue.code, TagQueryError::StaleSnapshot);
+}
+
+void McpTagQueryTest::compactAliasPreviewAndRootFilteredRedirects()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    SqliteConnection connection;
+    QString error;
+    QVERIFY2(openPublicDatabase(connection, directory.path(), &error), qPrintable(error));
+    QVERIFY2(execSql(connection.database(),
+                     QStringLiteral("INSERT INTO tag(tag_id, tag_name) VALUES(1, 'HugeRoot'), (2, 'OtherRoot')"),
+                     &error), qPrintable(error));
+    const QString aliasSql = QStringLiteral(
+        "WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM n WHERE x < 30) "
+        "INSERT INTO tag(tag_id, tag_name, redirect_tag_id, name_language) "
+        "SELECT 100+x, 'Alias-'||x, 1, 'ja' FROM n");
+    QVERIFY2(execSql(connection.database(), aliasSql, &error), qPrintable(error));
+    QVERIFY2(execSql(connection.database(),
+                     QStringLiteral("INSERT INTO tag(tag_id, tag_name, redirect_tag_id) VALUES(200, 'OtherAlias', 2)"),
+                     &error), qPrintable(error));
+
+    TagQueryRepository repository(connection.database());
+    TagQueryIssue issue;
+    TagListQuery query;
+    query.limit = 1;
+    query.snapshotScope = QStringLiteral("alias-preview-scope");
+    query.aliasPreviewLimit = 5;
+    const TagListPage first = repository.listTags(query, &issue);
+    QCOMPARE(issue.code, TagQueryError::None);
+    QCOMPARE(first.items.size(), 1);
+    QCOMPARE(first.items.first().aliasCount, qint64(30));
+    QCOMPARE(first.items.first().aliases.size(), 5);
+    QVERIFY(first.items.first().aliasesTruncated);
+    QVERIFY(first.nextCursor.has_value());
+
+    TagListQuery continuation = query;
+    continuation.cursor = *first.nextCursor;
+    const TagListPage second = repository.listTags(continuation, &issue);
+    QCOMPARE(issue.code, TagQueryError::None);
+    QCOMPARE(second.items.size(), 1);
+    QCOMPARE(second.items.first().id, qint64(2));
+    QCOMPARE(second.items.first().aliasCount, qint64(1));
+    QCOMPARE(second.items.first().aliases.size(), 1);
+    QVERIFY(!second.items.first().aliasesTruncated);
+    QVERIFY(!second.nextCursor.has_value());
+
+    TagListQuery zeroPreview = query;
+    zeroPreview.aliasPreviewLimit = 0;
+    const TagListPage zeroPage = repository.listTags(zeroPreview, &issue);
+    QCOMPARE(issue.code, TagQueryError::None);
+    QVERIFY(zeroPage.items.first().aliases.isEmpty());
+    QCOMPARE(zeroPage.items.first().aliasCount, qint64(30));
+    QVERIFY(zeroPage.items.first().aliasesTruncated);
+    QVERIFY(zeroPage.nextCursor.has_value());
+
+    TagListQuery fullPreview = query;
+    fullPreview.aliasPreviewLimit.reset();
+    const TagListPage fullPage = repository.listTags(fullPreview, &issue);
+    QCOMPARE(issue.code, TagQueryError::None);
+    QCOMPARE(fullPage.items.first().aliases.size(), 30);
+    QCOMPARE(fullPage.items.first().aliasCount, qint64(30));
+    QVERIFY(!fullPage.items.first().aliasesTruncated);
+
+    TagListQuery redirectQuery;
+    redirectQuery.limit = 10;
+    redirectQuery.rootId = 1;
+    redirectQuery.snapshotScope = QStringLiteral("alias-preview-scope");
+    QList<qint64> seenAliases;
+    int pages = 0;
+    while (true) {
+        const TagRedirectPage page = repository.listRedirects(redirectQuery, &issue);
+        QCOMPARE(issue.code, TagQueryError::None);
+        QCOMPARE(page.total, qint64(30));
+        for (const auto &item : page.items) {
+            QCOMPARE(item.targetId, qint64(1));
+            QVERIFY(!item.anomaly.has_value());
+            seenAliases.append(item.id);
+        }
+        ++pages;
+        if (!page.nextCursor.has_value())
+            break;
+        redirectQuery.cursor = *page.nextCursor;
+        if (pages == 1) {
+            TagListQuery otherRoot = redirectQuery;
+            otherRoot.rootId = 2;
+            QVERIFY(repository.listRedirects(otherRoot, &issue).items.isEmpty());
+            QCOMPARE(issue.code, TagQueryError::FilterMismatch);
+            otherRoot = redirectQuery;
+            otherRoot.cursor = *page.nextCursor;
+            otherRoot.rootId = 2;
+            // Re-query with root_id=2 and the root_id=1 cursor: filter mismatch.
+            redirectQuery.cursor = *page.nextCursor;
+        }
+    }
+    QCOMPARE(pages, 3);
+    QCOMPARE(seenAliases.size(), 30);
+    for (int index = 0; index < seenAliases.size(); ++index)
+        QCOMPARE(seenAliases.at(index), qint64(101 + index));
 }
 
 void McpTagQueryTest::largeSyntheticLibraryRespondsWithinBound()

@@ -21,6 +21,9 @@
 #include <QJsonDocument>
 #include <QJsonValue>
 #include <QPointer>
+#include <QProcess>
+#include <QEventLoop>
+#include <QTimer>
 #include <QMessageBox>
 #include <QStorageInfo>
 #include <QListWidget>
@@ -126,8 +129,19 @@ PersistedReadResult readPersistedSettings(const QString &settingsFile)
         return result;
     }
     QSettings store(settingsFile, QSettings::IniFormat);
-    result.settings.readOnly = store.value("Mcp/ReadOnly", false).toBool();
-    result.settings.enabled = store.value(QStringLiteral("Mcp/Enabled"), false).toBool();
+    const bool legacyEnabled = store.value(QStringLiteral("Mcp/Enabled"), false).toBool();
+    const QString tierText = store.value(QStringLiteral("Mcp/AccessTier")).toString();
+    darkeye::mcp::McpAccessTier tier = darkeye::mcp::McpAccessTier::Disabled;
+    if (store.contains(QStringLiteral("Mcp/AccessTier"))) {
+        tier = darkeye::mcp::parseAccessTier(tierText);
+    } else if (legacyEnabled) {
+        // Legacy enabled configurations keep only P0 read access and are never
+        // silently expanded to GUI-confirmed merge requests.
+        tier = darkeye::mcp::McpAccessTier::ReadOnly;
+    }
+    result.settings.accessTier = darkeye::mcp::accessTierId(tier);
+    result.settings.readOnly = tier != darkeye::mcp::McpAccessTier::MergeRequest;
+    result.settings.enabled = tier != darkeye::mcp::McpAccessTier::Disabled;
     result.settings.allowDetails = store.value(QStringLiteral("Mcp/AllowDetails"), false).toBool();
     result.settings.allowSamples = store.value(QStringLiteral("Mcp/AllowSamples"), false).toBool();
     if (store.status() != QSettings::NoError) {
@@ -152,8 +166,9 @@ bool writePersistedSettings(const QString &settingsFile, const darkeye::McpPersi
         return false;
     }
     QSettings store(settingsFile, QSettings::IniFormat);
-    store.setValue("Mcp/ReadOnly", settings.readOnly);
+    store.setValue(QStringLiteral("Mcp/AccessTier"), settings.accessTier);
     store.setValue(QStringLiteral("Mcp/Enabled"), settings.enabled);
+    store.setValue(QStringLiteral("Mcp/ReadOnly"), settings.readOnly);
     store.setValue(QStringLiteral("Mcp/AllowDetails"), settings.allowDetails);
     store.setValue(QStringLiteral("Mcp/AllowSamples"), settings.allowSamples);
     store.sync();
@@ -171,7 +186,21 @@ QString helperExecutablePath()
 #ifdef Q_OS_WIN
     name += QStringLiteral(".exe");
 #endif
-    return QFileInfo(QDir(QCoreApplication::applicationDirPath()).filePath(name)).absoluteFilePath();
+    const QString appDir = QCoreApplication::applicationDirPath();
+    const QString primary = QFileInfo(QDir(appDir).filePath(name)).absoluteFilePath();
+    if (QFileInfo::exists(primary))
+        return primary;
+    const QString environment = qEnvironmentVariable("DARKEYE_MCP_EXECUTABLE");
+    if (!environment.isEmpty() && QFileInfo::exists(environment))
+        return QFileInfo(environment).absoluteFilePath();
+    for (const QString &relative : {QStringLiteral("../apps/mcp/%1").arg(name),
+                                    QStringLiteral("../mcp/%1").arg(name),
+                                    QStringLiteral("../Resources/%1").arg(name)}) {
+        const QString candidate = QFileInfo(QDir(appDir).filePath(relative)).absoluteFilePath();
+        if (QFileInfo::exists(candidate))
+            return candidate;
+    }
+    return primary;
 }
 
 #ifdef Q_OS_WIN
@@ -589,8 +618,10 @@ public:
 
     QString stamp() const
     {
-        const QFileInfo file(database.databaseName());
-        return file.canonicalFilePath() + "|" + file.birthTime().toUTC().toString(Qt::ISODateWithMs);
+        const QString identity = TagMergeService::databaseIdentity(database);
+        const QString generation = TagMergeService::databaseFileGeneration(database);
+        return generation.isEmpty() ? identity
+                                    : identity + QStringLiteral("|gen:") + generation;
     }
 
     bool undone(const QString &id) const
@@ -666,6 +697,8 @@ public:
             {QStringLiteral("plan_hash"), record.planHash},
             {QStringLiteral("status"), record.status},
             {QStringLiteral("committed"), record.status == QStringLiteral("committed")},
+            {QStringLiteral("pending"), record.status == QStringLiteral("pending")},
+            {QStringLiteral("database_committed"), record.status == QStringLiteral("committed")},
             {QStringLiteral("requires_review"), record.status == QStringLiteral("unknown")},
             {QStringLiteral("failure_code"), nullableStringValue(record.failureCode)},
             {"undo_of", record.undoOf}, {"undone", undone(record.operationId)},
@@ -676,6 +709,14 @@ public:
         };
         for (auto it = record.summary.begin(); it != record.summary.end(); ++it)
             result.insert(it.key(), it.value());
+        if (record.status == QStringLiteral("pending")) {
+            result.insert(QStringLiteral("next_step"),
+                          QStringLiteral("等待用户在 DarkEye GUI 中核对并明确批准或取消；"
+                                         "可稍后用 tag_merge_status 查询最终状态，不要更换请求 ID 重复执行"));
+        } else if (record.status == QStringLiteral("unknown")) {
+            result.insert(QStringLiteral("next_step"),
+                          QStringLiteral("状态未知，请人工核对本地操作日志与备份；禁止重复执行写入"));
+        }
         if (includeMerges)
             result.insert(QStringLiteral("merges"), record.merges);
         return result;
@@ -986,6 +1027,59 @@ public:
         record.updatedAt = QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
     }
 
+    void verifyPendingRecord(OperationRecord &record)
+    {
+        const auto markUnknown = [this, &record](const QString &reason) {
+            record.status = QStringLiteral("unknown");
+            record.failureCode = QStringLiteral("RECOVERY_MISMATCH");
+            record.failureMessage = reason;
+            record.updatedAt = QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
+            setBlocked(QStringLiteral("标签归并待确认操作 %1 状态未知：%2；已阻止继续写入，请人工核对")
+                           .arg(record.operationId, reason));
+        };
+        const QString currentIdentity = TagMergeService::databaseIdentity(database);
+        if (record.beforeSnapshot.isEmpty() || record.afterSnapshot.isEmpty()
+            || record.scopeTagIds.isEmpty())
+        {
+            markUnknown(QStringLiteral("待确认日志缺少完整的操作前后快照"));
+            return;
+        }
+        if (record.databaseIdentity != currentIdentity) {
+            markUnknown(QStringLiteral("待确认日志绑定的数据库身份或文件代次与当前数据库不一致"));
+            return;
+        }
+        QJsonObject currentSnapshot;
+        QString snapshotError;
+        if (!TagMergeService::readSnapshotForTags(database, scopeIds(record), &currentSnapshot,
+                                                 &snapshotError))
+        {
+            markUnknown(QStringLiteral("无法读取当前数据库快照：%1").arg(snapshotError));
+            return;
+        }
+        const bool matchesBefore = currentSnapshot == record.beforeSnapshot;
+        const bool matchesAfter = currentSnapshot == record.afterSnapshot;
+        if (matchesBefore && !matchesAfter) {
+            record.status = QStringLiteral("rejected");
+            record.failureCode = QStringLiteral("RECOVERED_PENDING");
+            record.failureMessage =
+                QStringLiteral("重启核对确认待确认申请未执行写入，数据库保持操作前状态");
+        } else if (matchesAfter && !matchesBefore) {
+            record.status = QStringLiteral("committed");
+            record.failureCode.clear();
+            record.failureMessage = QStringLiteral("重启核对确认数据库已完成该批次提交");
+        } else if (matchesBefore && matchesAfter) {
+            record.status = QStringLiteral("unknown");
+            record.failureCode = QStringLiteral("RECOVERY_AMBIGUOUS");
+            record.failureMessage = QStringLiteral("操作前后快照一致，无法确定是否已提交");
+            setBlocked(QStringLiteral("标签归并待确认操作 %1 状态无法确定，已阻止继续写入")
+                           .arg(record.operationId));
+        } else {
+            markUnknown(QStringLiteral("当前数据既不匹配操作前也不匹配操作后快照"));
+            return;
+        }
+        record.updatedAt = QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
+    }
+
     void loadJournal()
     {
         const QString dir = journalDirectory();
@@ -1027,11 +1121,22 @@ public:
                 continue;
             }
             lastSequence = qMax(lastSequence, record.sequence);
-            if ((!record.fileStamp.isEmpty() && record.fileStamp != initialStamp)
-                || !QStringList{"prepared","committed","rejected","rolled_back","unknown"}.contains(record.status)
+            if (!QStringList{"pending","prepared","committed","rejected","rolled_back","unknown"}.contains(record.status)
                 || info.completeBaseName() != record.operationId || findByRequestId(record.requestId)
                 || operations.contains(record.operationId)) {
                 setBlocked(QStringLiteral("MCP 标签归并操作日志存在重复 ID：%1")
+                               .arg(record.operationId));
+                continue;
+            }
+            if (!record.fileStamp.isEmpty() && record.fileStamp != initialStamp) {
+                record.status = QStringLiteral("unknown");
+                record.failureCode = QStringLiteral("DATABASE_GENERATION_MISMATCH");
+                record.failureMessage =
+                    QStringLiteral("日志绑定的数据库文件代次与当前同路径库不一致，不能确认其对本库有效");
+                record.updatedAt = QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
+                operations.insert(record.operationId, record);
+                setBlocked(QStringLiteral("MCP 标签归并操作日志 %1 绑定的数据库文件代次与当前同路径库不一致，"
+                                          "已阻止继续写入，请人工核对日志与备份")
                                .arg(record.operationId));
                 continue;
             }
@@ -1046,10 +1151,15 @@ public:
         const QStringList ids = operations.keys();
         for (const QString &id : ids) {
             auto it = operations.find(id);
-            if (it == operations.end() || it->status != QStringLiteral("prepared"))
+            if (it == operations.end()
+                || (it->status != QStringLiteral("prepared")
+                    && it->status != QStringLiteral("pending")))
                 continue;
             OperationRecord record = it.value();
-            verifyPreparedRecord(record);
+            if (record.status == QStringLiteral("pending"))
+                verifyPendingRecord(record);
+            else
+                verifyPreparedRecord(record);
             it.value() = record;
             QString writeError;
             if (!writeOperationFile(record, &writeError)) {
@@ -1259,6 +1369,10 @@ public:
     QString blockReason;
     bool applyInProgress = false;
     bool failPostCommitJournalOnce = false;
+    QString pendingOperationId;
+    std::function<LocalMcpToolResult(McpMergeDecision, const QString &, const QString &)>
+        pendingFinish;
+    QPointer<QWidget> pendingDialog;
     QHash<QString, CachedPlan> plans;
     QHash<QString, OperationRecord> operations;
 };
@@ -1275,7 +1389,8 @@ McpTagController::McpTagController(QSqlDatabase publicDatabase, settings::Paths 
         m_allowSamples = false;
         m_persistError = QStringLiteral("无法读取 MCP 配置，已采用保守默认（停用且不返回明细/样本）");
     } else {
-        m_readOnly = persisted.settings.readOnly;
+        m_accessTier = mcp::parseAccessTier(persisted.settings.accessTier);
+        m_readOnly = m_accessTier != mcp::McpAccessTier::MergeRequest;
         m_allowDetails = persisted.settings.allowDetails;
         m_allowSamples = persisted.settings.allowSamples;
     }
@@ -1296,7 +1411,12 @@ bool McpTagController::configuredEnabled() const
 
 bool McpTagController::persistCurrent(QString *errorMessage)
 {
-    const McpPersistedSettings settings{m_enabled, m_allowDetails, m_allowSamples, m_readOnly};
+    McpPersistedSettings settings;
+    settings.enabled = m_enabled;
+    settings.allowDetails = m_allowDetails;
+    settings.allowSamples = m_allowSamples;
+    settings.accessTier = mcp::accessTierId(m_accessTier);
+    settings.readOnly = m_accessTier != mcp::McpAccessTier::MergeRequest;
     QString writeError;
     const bool ok = m_settingsWriter
         ? m_settingsWriter(settings, &writeError)
@@ -1347,7 +1467,8 @@ bool McpTagController::startHost(QString *errorMessage)
     LocalMcpHostConfig config;
     config.dataDirectory = dataDirectory;
     config.databasePath = m_database.databaseName();
-    for (const QString &tool : mcp::toolNames())
+    config.accessTier = mcp::accessTierId(m_accessTier);
+    for (const QString &tool : mcp::toolNamesForTier(m_accessTier))
         config.allowedTools.insert(tool);
     config.dispatcher = [this](const QString &tool, const QJsonObject &arguments) {
         return dispatchTool(tool, arguments);
@@ -1362,11 +1483,46 @@ bool McpTagController::startHost(QString *errorMessage)
     return true;
 }
 
+void McpTagController::completePendingReview(const QString &operationId, McpMergeDecision decision,
+                                             const QString &overrideCode,
+                                             const QString &overrideMessage)
+{
+    if (!m_merge || m_merge->pendingOperationId.isEmpty()
+        || m_merge->pendingOperationId != operationId)
+        return;
+    auto finish = std::move(m_merge->pendingFinish);
+    m_merge->pendingFinish = {};
+    m_merge->pendingOperationId.clear();
+    QPointer<QWidget> dialog = m_merge->pendingDialog;
+    m_merge->pendingDialog = nullptr;
+    if (dialog) {
+        QObject::disconnect(dialog, nullptr, this, nullptr);
+        dialog->close();
+        dialog->deleteLater();
+    }
+    emit mergePendingChanged(QJsonObject{});
+    if (finish)
+        finish(decision, overrideCode, overrideMessage);
+}
+
+void McpTagController::cancelPendingReview(const QString &code, const QString &message)
+{
+    if (!m_merge || m_merge->pendingOperationId.isEmpty())
+        return;
+    completePendingReview(m_merge->pendingOperationId, McpMergeDecision::Denied, code, message);
+}
+
 bool McpTagController::setEnabled(bool enabled, QString *errorMessage)
 {
     if (enabled) {
         if (m_enabled && m_host != nullptr && m_host->isListening())
             return persistCurrent(errorMessage);
+        if (m_accessTier == mcp::McpAccessTier::Disabled) {
+            m_accessTier = mcp::McpAccessTier::ReadOnly;
+            m_readOnly = true;
+        } else {
+            m_readOnly = m_accessTier != mcp::McpAccessTier::MergeRequest;
+        }
         if (!startHost(errorMessage)) {
             m_enabled = false;
             emit stateChanged();
@@ -1377,11 +1533,16 @@ bool McpTagController::setEnabled(bool enabled, QString *errorMessage)
         emit stateChanged();
         return persisted;
     }
+    cancelPendingReview(QStringLiteral("DENIED"),
+                        QStringLiteral("MCP 服务已停用，未批准的申请已取消，未执行任何写入"));
     m_merge->grant = {};
+    m_merge->plans.clear();
     const bool wasEnabled = m_enabled;
     if (m_host != nullptr)
         m_host->stop();
     m_enabled = false;
+    m_accessTier = mcp::McpAccessTier::Disabled;
+    m_readOnly = true;
     m_lastError.clear();
     const bool persisted = persistCurrent(errorMessage);
     if (wasEnabled)
@@ -1389,8 +1550,61 @@ bool McpTagController::setEnabled(bool enabled, QString *errorMessage)
     return persisted;
 }
 
+mcp::McpAccessTier McpTagController::accessTier() const noexcept
+{
+    return m_accessTier;
+}
+
+bool McpTagController::applyAccessTier(mcp::McpAccessTier tier, QString *errorMessage)
+{
+    if (tier == mcp::McpAccessTier::Disabled) {
+        return setEnabled(false, errorMessage);
+    }
+    const mcp::McpAccessTier oldTier = m_accessTier;
+    const bool wasEnabled = m_enabled;
+    if (wasEnabled && tier == m_accessTier && isListening())
+        return persistCurrent(errorMessage);
+
+    cancelPendingReview(QStringLiteral("DENIED"),
+                        QStringLiteral("MCP 权限档位已变化，未批准的申请已取消，未执行任何写入"));
+    m_merge->grant = {};
+    m_merge->plans.clear();
+    if (m_host != nullptr)
+        m_host->stop();
+    m_enabled = false;
+    m_accessTier = tier;
+    m_readOnly = tier != mcp::McpAccessTier::MergeRequest;
+    QString startError;
+    if (!startHost(&startError)) {
+        // Restore the previous runtime tier and service if possible.
+        m_accessTier = oldTier;
+        m_readOnly = oldTier != mcp::McpAccessTier::MergeRequest;
+        if (wasEnabled && oldTier != mcp::McpAccessTier::Disabled) {
+            QString restoreError;
+            if (startHost(&restoreError))
+                m_enabled = true;
+        }
+        m_lastError = startError.isEmpty() ? QStringLiteral("无法切换 MCP 权限档位") : startError;
+        if (errorMessage)
+            *errorMessage = m_lastError;
+        emit stateChanged();
+        return false;
+    }
+    m_enabled = true;
+    m_lastError.clear();
+    const bool persisted = persistCurrent(errorMessage);
+    emit stateChanged();
+    return persisted;
+}
+
+bool McpTagController::setAccessTier(mcp::McpAccessTier tier, QString *errorMessage)
+{
+    return applyAccessTier(tier, errorMessage);
+}
 void McpTagController::stop()
 {
+    cancelPendingReview(QStringLiteral("DENIED"),
+                        QStringLiteral("MCP 服务已停止，未批准的申请已取消，未执行任何写入"));
     if (m_host != nullptr)
         m_host->stop();
     m_merge->grant = {};
@@ -1407,6 +1621,8 @@ bool McpTagController::rotateToken(QString *errorMessage)
         if (errorMessage) *errorMessage = m_lastError;
         return false;
     }
+    cancelPendingReview(QStringLiteral("DENIED"),
+                        QStringLiteral("MCP 授权令牌已轮换，未批准的申请已取消，未执行任何写入"));
     m_merge->grant = {};
     m_host->stop();
     if (!startHost(errorMessage)) {
@@ -1502,18 +1718,188 @@ QString McpTagController::clientConfigurationText() const
         QJsonDocument(clientConfiguration()).toJson(QJsonDocument::Indented));
 }
 
-bool McpTagController::setReadOnly(bool value)
+QString McpTagController::clientTomlConfigurationText() const
 {
-    m_merge->grant = {};
-    m_readOnly = value;
-    m_merge->plans.clear();
-    if (!persistCurrent(nullptr)) {
-        m_readOnly = true;
-        return false;
-    }
-    return true;
+    const auto quote = [](const QString &value) {
+        QString escaped;
+        escaped.reserve(value.size() + 2);
+        for (const QChar ch : value) {
+            if (ch == u'\\' || ch == u'"')
+                escaped.append(u'\\');
+            escaped.append(ch);
+        }
+        return QStringLiteral("\"%1\"").arg(escaped);
+    };
+    return QStringLiteral("[mcp_servers.darkeye]\n"
+                          "command = %1\n"
+                          "args = [\"--endpoint-file\", %2]\n")
+        .arg(quote(helperExecutablePath()), quote(endpointFilePath()));
 }
 
+QString McpTagController::permissionScopeText() const
+{
+    switch (m_accessTier) {
+    case mcp::McpAccessTier::Disabled:
+        return QStringLiteral("已停用");
+    case mcp::McpAccessTier::ReadOnly:
+        return QStringLiteral("只读查询（tag_list、tag_list_redirects、tag_get_context、tag_search）");
+    case mcp::McpAccessTier::MergeRequest:
+        return QStringLiteral("允许申请归并（每批仍需 GUI 确认）；不含无人值守写入");
+    }
+    return {};
+}
+
+QString McpTagController::testConnection(QString *errorMessage)
+{
+    if (!m_enabled || !isListening()) {
+        if (errorMessage)
+            *errorMessage = QStringLiteral("DarkEye MCP 本地服务未运行；请先启用服务后再测试连接");
+        return {};
+    }
+    const QString endpoint = endpointFilePath();
+    if (!QFileInfo::exists(endpoint)) {
+        if (errorMessage)
+            *errorMessage = QStringLiteral("端点文件不存在；请确认 MCP 服务仍在运行");
+        return {};
+    }
+    const QString helper = helperExecutablePath();
+    if (!QFileInfo::exists(helper)) {
+        if (errorMessage)
+            *errorMessage = QStringLiteral("找不到 darkeye-mcp helper：%1；请使用安装包或完整构建").arg(helper);
+        return {};
+    }
+    QProcess process;
+    process.setProcessChannelMode(QProcess::SeparateChannels);
+    process.start(helper, {QStringLiteral("--endpoint-file"), endpoint});
+    if (!process.waitForStarted(2000)) {
+        if (errorMessage)
+            *errorMessage = QStringLiteral("无法启动 darkeye-mcp helper：%1").arg(process.errorString());
+        return {};
+    }
+    const QJsonObject init{
+        {QStringLiteral("jsonrpc"), QStringLiteral("2.0")},
+        {QStringLiteral("id"), 1},
+        {QStringLiteral("method"), QStringLiteral("initialize")},
+        {QStringLiteral("params"), QJsonObject{
+             {QStringLiteral("protocolVersion"), QStringLiteral("2025-06-18")},
+             {QStringLiteral("capabilities"), QJsonObject{}},
+             {QStringLiteral("clientInfo"), QJsonObject{{QStringLiteral("name"), QStringLiteral("darkeye-settings")},
+                                                        {QStringLiteral("version"), QStringLiteral("1")}}}}},
+    };
+    const QJsonObject initialized{
+        {QStringLiteral("jsonrpc"), QStringLiteral("2.0")},
+        {QStringLiteral("method"), QStringLiteral("notifications/initialized")},
+    };
+    const QJsonObject listTools{
+        {QStringLiteral("jsonrpc"), QStringLiteral("2.0")},
+        {QStringLiteral("id"), 2},
+        {QStringLiteral("method"), QStringLiteral("tools/list")},
+    };
+    const QJsonObject callList{
+        {QStringLiteral("jsonrpc"), QStringLiteral("2.0")},
+        {QStringLiteral("id"), 3},
+        {QStringLiteral("method"), QStringLiteral("tools/call")},
+        {QStringLiteral("params"), QJsonObject{
+             {QStringLiteral("name"), mcp::tagListTool},
+             {QStringLiteral("arguments"), QJsonObject{{QStringLiteral("limit"), 1}}}}},
+    };
+    QByteArray input;
+    for (const QJsonObject &object : {init, initialized, listTools, callList})
+        input += QJsonDocument(object).toJson(QJsonDocument::Compact) + '\n';
+    QByteArray output;
+    QEventLoop loop;
+    QTimer timer;
+    timer.setSingleShot(true);
+    const auto receivedResponses = [&output] {
+        int count = 0;
+        for (const QByteArray &line : output.split('\n')) {
+            if (line.trimmed().isEmpty())
+                continue;
+            const QJsonDocument document = QJsonDocument::fromJson(line.trimmed());
+            if (document.isObject() && document.object().contains(QStringLiteral("id")))
+                ++count;
+        }
+        return count >= 3;
+    };
+    QObject::connect(&process, &QProcess::readyReadStandardOutput, &process, [&] {
+        output += process.readAllStandardOutput();
+        if (receivedResponses())
+            loop.quit();
+    });
+    QObject::connect(&process, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
+                     &loop, &QEventLoop::quit);
+    QObject::connect(&timer, &QTimer::timeout, &loop, &QEventLoop::quit);
+    timer.start(5000);
+    process.write(input);
+    process.waitForBytesWritten(1000);
+    if (process.state() != QProcess::NotRunning && !receivedResponses())
+        loop.exec();
+    output += process.readAllStandardOutput();
+    const QByteArray diagnosticStderr = process.readAllStandardError();
+    if (process.state() != QProcess::NotRunning) {
+        process.kill();
+        process.waitForFinished(1000);
+        if (!receivedResponses()) {
+            if (errorMessage)
+                *errorMessage = QStringLiteral("连接自检超时；请确认 DarkEye 窗口响应正常后重试");
+            return {};
+        }
+    }
+    QHash<int, QJsonObject> responses;
+    for (const QByteArray &line : output.split('\n')) {
+        const QByteArray trimmed = line.trimmed();
+        if (trimmed.isEmpty())
+            continue;
+        const QJsonDocument document = QJsonDocument::fromJson(trimmed);
+        if (!document.isObject())
+            continue;
+        const QJsonObject object = document.object();
+        if (object.contains(QStringLiteral("id")) && object.value(QStringLiteral("id")).isDouble())
+            responses.insert(object.value(QStringLiteral("id")).toInt(), object);
+    }
+    const QJsonObject initResponse = responses.value(1);
+    const QJsonObject listResponse = responses.value(2);
+    const QJsonObject callResponse = responses.value(3);
+    if (!initResponse.value(QStringLiteral("result")).isObject()
+        || !listResponse.value(QStringLiteral("result")).isObject()
+        || !callResponse.value(QStringLiteral("result")).isObject())
+    {
+        if (errorMessage)
+            *errorMessage = QStringLiteral("helper 未完成 initialize → tools/list → tag_list 往返；"
+                                           "请检查端点配置与当前权限档位（exit=%1 output=%2 stderr=%3）")
+                                .arg(process.exitCode())
+                                .arg(QString::fromUtf8(output.left(300)),
+                                     QString::fromUtf8(diagnosticStderr.left(300)));
+        return {};
+    }
+    const QJsonArray tools = listResponse.value(QStringLiteral("result")).toObject()
+                                 .value(QStringLiteral("tools")).toArray();
+    const QJsonObject callResult = callResponse.value(QStringLiteral("result")).toObject();
+    if (callResult.value(QStringLiteral("isError")).toBool()) {
+        if (errorMessage)
+            *errorMessage = QStringLiteral("helper 调用 tag_list 返回工具错误；请检查数据库状态与权限设置");
+        return {};
+    }
+    const int expected = mcp::toolNamesForTier(m_accessTier).size();
+    if (tools.size() != expected) {
+        if (errorMessage)
+            *errorMessage = QStringLiteral("工具目录与当前权限档位不一致（%1≠%2），请重新连接客户端")
+                                .arg(tools.size()).arg(expected);
+        return {};
+    }
+    return QStringLiteral("连接正常：当前库 %1；权限档位：%2；helper 暴露 %3 项工具。")
+        .arg(databasePath(), permissionScopeText()).arg(tools.size());
+}
+
+bool McpTagController::setReadOnly(bool value)
+{
+    if (value) {
+        if (m_accessTier == mcp::McpAccessTier::MergeRequest)
+            return applyAccessTier(mcp::McpAccessTier::ReadOnly, nullptr);
+        return true;
+    }
+    return applyAccessTier(mcp::McpAccessTier::MergeRequest, nullptr);
+}
 void McpTagController::showMergePermissions()
 {
     QDialog dialog(m_merge->confirmationParent);
@@ -1723,12 +2109,18 @@ LocalMcpToolResult McpTagController::dispatchTool(const QString &tool, const QJs
     if (!mcp::toolNames().contains(tool))
         return LocalMcpToolResult::failure(QStringLiteral("UNKNOWN_TOOL"),
                                            QStringLiteral("未知工具：%1").arg(tool));
-    const QString validation = mcp::validateToolArguments(tool, arguments);
-    if (!validation.isEmpty()) {
-        const bool limit = validation.contains(QStringLiteral("最多"))
-            || validation.contains(QStringLiteral("超过"));
+    if (!mcp::toolNamesForTier(m_accessTier).contains(tool)) {
         return LocalMcpToolResult::failure(
-            limit ? QStringLiteral("LIMIT_EXCEEDED") : QStringLiteral("INVALID_PARAMS"), validation);
+            QStringLiteral("PERMISSION_DENIED"),
+            QStringLiteral("当前为只读查询档位，工具 %1 未授权；请在 DarkEye 设置 → MCP 本地服务"
+                           "切换为“允许申请归并（每批仍需 GUI 确认）”并重新连接客户端").arg(tool));
+    }
+    QString validationCode;
+    const QString validation = mcp::validateToolArguments(tool, arguments, &validationCode);
+    if (!validation.isEmpty()) {
+        return LocalMcpToolResult::failure(
+            validationCode.isEmpty() ? QStringLiteral("INVALID_PARAMS") : validationCode,
+            validation);
     }
     if (tool == mcp::tagListTool)
         return handleTagList(arguments);
@@ -1736,6 +2128,8 @@ LocalMcpToolResult McpTagController::dispatchTool(const QString &tool, const QJs
         return handleTagListRedirects(arguments);
     if (tool == mcp::tagGetContextTool)
         return handleTagGetContext(arguments);
+    if (tool == mcp::tagSearchTool)
+        return handleTagSearch(arguments);
     if (tool == mcp::tagMergePreviewTool)
         return handleTagMergePreview(arguments);
     if (tool == mcp::historyTool)
@@ -1794,6 +2188,8 @@ LocalMcpToolResult McpTagController::handleTagList(const QJsonObject &arguments)
             QStringLiteral("未在 DarkEye 设置中授权返回标签 detail，请在设置中开启权限后重试"));
     }
     query.includeDetails = requestedDetails;
+    if (arguments.contains(QStringLiteral("alias_preview_limit")))
+        query.aliasPreviewLimit = arguments.value(QStringLiteral("alias_preview_limit")).toInt();
     query.snapshotScope = m_host->snapshotScope();
 
     TagQueryRepository repository(m_database);
@@ -1817,6 +2213,8 @@ LocalMcpToolResult McpTagController::handleTagList(const QJsonObject &arguments)
             {QStringLiteral("usage_count"), item.usageCount},
             {QStringLiteral("active_count"), item.activeCount},
             {QStringLiteral("aliases"), aliasesJson(item.aliases)},
+            {QStringLiteral("alias_count"), item.aliasCount},
+            {QStringLiteral("aliases_truncated"), item.aliasesTruncated},
         };
         if (query.includeDetails)
             object.insert(QStringLiteral("detail"), nullableString(item.detail));
@@ -1842,6 +2240,16 @@ LocalMcpToolResult McpTagController::handleTagListRedirects(const QJsonObject &a
     if (arguments.contains(QStringLiteral("cursor"))
         && arguments.value(QStringLiteral("cursor")).isString())
         query.cursor = arguments.value(QStringLiteral("cursor")).toString();
+    if (arguments.contains(QStringLiteral("root_id"))) {
+        const QJsonValue rootValue = arguments.value(QStringLiteral("root_id"));
+        if (!rootValue.isNull()) {
+            qint64 rootId = 0;
+            QString parseError;
+            if (!mcp::parseIdString(rootValue, &rootId, &parseError))
+                return LocalMcpToolResult::failure(QStringLiteral("INVALID_PARAMS"), parseError);
+            query.rootId = rootId;
+        }
+    }
     query.snapshotScope = m_host->snapshotScope();
 
     TagQueryRepository repository(m_database);
@@ -1957,6 +2365,50 @@ LocalMcpToolResult McpTagController::handleTagGetContext(const QJsonObject &argu
     return LocalMcpToolResult::success(QJsonObject{{QStringLiteral("tags"), tags}});
 }
 
+LocalMcpToolResult McpTagController::handleTagSearch(const QJsonObject &arguments)
+{
+    TagSearchQuery query;
+    query.query = arguments.value(QStringLiteral("query")).toString().trimmed();
+    query.limit = arguments.contains(QStringLiteral("limit"))
+        ? arguments.value(QStringLiteral("limit")).toInt() : 20;
+    query.snapshotScope = m_host->snapshotScope();
+
+    TagQueryRepository repository(m_database);
+    TagQueryIssue issue;
+    const TagSearchPage page = repository.searchTags(query, &issue);
+    if (issue.code != TagQueryError::None) {
+        LocalMcpToolResult result;
+        setIssueResult(&result, issue);
+        return result;
+    }
+    QJsonArray items;
+    for (const auto &item : page.items) {
+        items.append(QJsonObject{
+            {QStringLiteral("id"), QString::number(item.id)},
+            {QStringLiteral("name"), item.name},
+            {QStringLiteral("name_language"), nullableString(item.language)},
+            {QStringLiteral("type_id"), nullableId(item.typeId)},
+            {QStringLiteral("type_name"), nullableString(item.typeName)},
+            {QStringLiteral("protected"), item.protectedTag || m_merge->locked.contains(item.id)},
+            {QStringLiteral("usage_count"), item.usageCount},
+            {QStringLiteral("active_count"), item.activeCount},
+            {QStringLiteral("alias_count"), item.aliasCount},
+            {QStringLiteral("matched_field"), item.matchedField},
+            {QStringLiteral("matched_name"), item.matchedName},
+            {QStringLiteral("matched_alias_id"),
+             item.matchedAliasId > 0 ? QJsonValue(QString::number(item.matchedAliasId))
+                                     : QJsonValue(QJsonValue::Null)},
+        });
+    }
+    return LocalMcpToolResult::success(QJsonObject{
+        {QStringLiteral("items"), items},
+        {QStringLiteral("truncated"), page.truncated},
+        {QStringLiteral("candidate_only"), true},
+        {QStringLiteral("note"),
+         QStringLiteral("命中仅为候选，不表示标签等价；请用 tag_get_context 核对后再预览归并")},
+    });
+}
+
 LocalMcpToolResult McpTagController::handleTagMergePreview(const QJsonObject &arguments)
 {
     if (!m_merge)
@@ -1982,6 +2434,13 @@ LocalMcpToolResult McpTagController::handleTagMergePreview(const QJsonObject &ar
             inputs.append({sourceId, targetId, reason, relation});
         }
     }
+    const bool requestedDetails =
+        arguments.value(QStringLiteral("include_details")).toBool(false);
+    if (requestedDetails && !m_allowDetails) {
+        return LocalMcpToolResult::failure(
+            QStringLiteral("DETAILS_NOT_AUTHORIZED"),
+            QStringLiteral("未在 DarkEye 设置中授权返回标签 detail，请在设置中开启权限后重试"));
+    }
     TagMergeService service(m_database);
     TagMergePlan plan;
     QString errorCode;
@@ -2005,7 +2464,8 @@ LocalMcpToolResult McpTagController::handleTagMergePreview(const QJsonObject &ar
     cached.plan = plan;
     cached.summary = mergePlanSummary(plan);
     m_merge->plans.insert(cached.planId, cached);
-    return LocalMcpToolResult::success(m_merge->previewResult(plan, cached, m_allowDetails));
+    return LocalMcpToolResult::success(
+        m_merge->previewResult(plan, cached, requestedDetails && m_allowDetails));
 }
 
 LocalMcpToolResult McpTagController::previewUndo(const QString &id)
@@ -2148,10 +2608,6 @@ LocalMcpToolResult McpTagController::handleTagMergeApply(const QJsonObject &argu
             QStringLiteral("另一个标签归并请求正在等待确认或执行，请稍后重试"));
     }
     m_merge->applyInProgress = true;
-    const auto resetBusy = qScopeGuard([this] {
-        if (m_merge)
-            m_merge->applyInProgress = false;
-    });
 
     const qint64 operationCreatedMs = QDateTime::currentMSecsSinceEpoch();
     McpTagController::MergePrivate::OperationRecord op;
@@ -2172,6 +2628,8 @@ LocalMcpToolResult McpTagController::handleTagMergeApply(const QJsonObject &argu
     op.merges = mergesToJson(cached.plan.merges);
     for (qint64 scopeId : cached.plan.scopeTagIds)
         op.scopeTagIds.append(QString::number(scopeId));
+    op.beforeSnapshot = QJsonDocument::fromJson(cached.plan.beforeSnapshot).object();
+    op.afterSnapshot = QJsonDocument::fromJson(cached.plan.afterSnapshot).object();
     planIt->consumedByOperationId = op.operationId;
     m_merge->operations.insert(op.operationId, op);
 
@@ -2186,207 +2644,263 @@ LocalMcpToolResult McpTagController::handleTagMergeApply(const QJsonObject &argu
     displaySummary.insert(QStringLiteral("operation_id"), op.operationId);
     displaySummary.insert(QStringLiteral("database_path"), m_merge->databasePath());
     displaySummary.insert(QStringLiteral("status"), QStringLiteral("pending"));
-    emit mergePendingChanged(displaySummary);
 
     const bool automatic = op.undoOf.isEmpty() && !cached.plan.requiresExplicitConfirmation
         && m_merge->grant.permits(cached.plan, cached.sessionId, m_merge->stamp());
+
+    auto finishApply = [this, op, cached, automatic, planId, displaySummary](
+                           McpMergeDecision decision, const QString &overrideCode,
+                           const QString &overrideMessage) mutable -> LocalMcpToolResult {
+        const auto resetBusy = qScopeGuard([this] {
+            if (m_merge)
+                m_merge->applyInProgress = false;
+        });
+        auto rejectOperation = [this, &op](const QString &code, const QString &message,
+                                           const QString &status = QStringLiteral("rejected")) {
+            op.status = status;
+            op.failureCode = code;
+            op.failureMessage = message;
+            op.updatedAt = QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
+            QString journalError;
+            if (!m_merge->writeOperationFile(op, &journalError)) {
+                m_merge->setBlocked(QStringLiteral("写入标签归并失败终态日志失败：%1").arg(journalError));
+            }
+            m_merge->operations.insert(op.operationId, op);
+            return LocalMcpToolResult::failure(code, message);
+        };
+
+        if (decision != McpMergeDecision::Approved) {
+            if (!overrideCode.isEmpty())
+                return rejectOperation(overrideCode, overrideMessage);
+            if (decision == McpMergeDecision::Denied) {
+                return rejectOperation(QStringLiteral("DENIED"),
+                                       QStringLiteral("用户在 DarkEye GUI 中未批准该标签归并批次"));
+            }
+            return rejectOperation(QStringLiteral("CANCELLED"),
+                                   QStringLiteral("用户在 DarkEye GUI 中取消了该标签归并批次"));
+        }
+
+        // Re-check current settings/session/database/plan after the confirmation
+        // dialog; permission is never inferred from caller arguments.
+        if (!m_enabled || m_host == nullptr || !m_host->isListening()) {
+            return rejectOperation(QStringLiteral("DENIED"),
+                                   QStringLiteral("确认期间 MCP 服务已停用，未执行任何写入"));
+        }
+        if (m_host->sessionId() != cached.sessionId) {
+            return rejectOperation(QStringLiteral("PLAN_SESSION_MISMATCH"),
+                                   QStringLiteral("确认期间 MCP 会话已变化，计划失效，未执行任何写入"));
+        }
+        if (QDateTime::currentMSecsSinceEpoch() > cached.expiresAtMs) {
+            return rejectOperation(QStringLiteral("PLAN_EXPIRED"),
+                                   QStringLiteral("确认期间预览计划已过期，未执行任何写入"));
+        }
+        if (TagMergeService::databaseIdentity(m_database) != cached.databaseIdentity) {
+            return rejectOperation(QStringLiteral("WRONG_DATABASE"),
+                                   QStringLiteral("确认期间当前数据库已变化，未执行任何写入"));
+        }
+        if (cached.planHash
+            != computeMergePlanHash(cached.plan.merges, cached.plan.snapshotHash,
+                                    cached.databaseIdentity))
+        {
+            return rejectOperation(QStringLiteral("PLAN_INTEGRITY"),
+                                   QStringLiteral("确认后计划哈希校验失败，未执行任何写入"));
+        }
+
+        if (m_readOnly || m_merge->stamp() != op.fileStamp || m_merge->writeBlocked
+            || !m_merge->plans.contains(planId) || m_merge->touchesLocked(cached.plan.scopeTagIds)
+            || (!op.undoOf.isEmpty() && !m_merge->canUndo(m_merge->operations.value(op.undoOf))))
+            return rejectOperation("DENIED", tr("权限、库或撤销依赖已变化"));
+
+        QString backupPath;
+        QString backupId;
+        QString backupSha256;
+        QString backupError;
+        if (!m_merge->createVerifiedBackup(&backupPath, &backupId, &backupSha256, &backupError)) {
+            return rejectOperation(QStringLiteral("BACKUP_FAILED"),
+                                   QStringLiteral("应用前创建或校验公共数据库备份失败，已禁止写入：%1")
+                                       .arg(backupError));
+        }
+
+        TagMergeService service(m_database);
+        TagMergeExecution execution;
+        QString executionCode;
+        QString executionMessage;
+        bool success = false;
+        try {
+            const auto prepare = [this, automatic, &op, &backupPath, &backupId, &backupSha256](
+                    const TagMergeExecution &hookExecution, QString *hookCode,
+                    QString *hookMessage) -> bool {
+                    if (m_readOnly || !isListening() || m_host->sessionId() != op.sessionId
+                        || m_merge->stamp() != op.fileStamp || m_merge->writeBlocked
+                        || m_merge->touchesLocked(hookExecution.plan.scopeTagIds)
+                        || (automatic && !m_merge->grant.permits(hookExecution.plan, op.sessionId,
+                                                                 op.fileStamp))) {
+                        *hookCode = "DENIED";
+                        *hookMessage = tr("写入授权已失效");
+                        return false;
+                    }
+                    McpTagController::MergePrivate::OperationRecord prepared = op;
+                    prepared.status = QStringLiteral("prepared");
+                    prepared.summary = op.summary;
+                    prepared.merges = mergesToJson(hookExecution.plan.merges);
+                    prepared.scopeTagIds = QJsonArray{};
+                    for (qint64 scopeId : hookExecution.plan.scopeTagIds)
+                        prepared.scopeTagIds.append(QString::number(scopeId));
+                    prepared.beforeSnapshot =
+                        QJsonDocument::fromJson(hookExecution.beforeSnapshot).object();
+                    prepared.afterSnapshot =
+                        QJsonDocument::fromJson(hookExecution.afterSnapshot).object();
+                    prepared.backupPath = backupPath;
+                    prepared.backupId = backupId;
+                    prepared.backupSha256 = backupSha256;
+                    prepared.updatedAt =
+                        QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
+                    QString writeError;
+                    if (!m_merge->writeOperationFile(prepared, &writeError)) {
+                        *hookCode = QStringLiteral("JOURNAL_WRITE_FAILED");
+                        *hookMessage = QStringLiteral("写入事务前操作日志失败，已回滚：%1")
+                                           .arg(writeError);
+                        return false;
+                    }
+                    m_merge->operations.insert(prepared.operationId, prepared);
+                    return true;
+                };
+            success = op.undoOf.isEmpty()
+                ? service.executeBatch(cached.plan.merges, cached.plan.snapshotHash, prepare,
+                                       &execution, &executionCode, &executionMessage)
+                : service.undo(cached.plan, prepare, &execution, &executionCode, &executionMessage);
+        } catch (const std::exception &exception) {
+            executionCode = QStringLiteral("SQL_ERROR");
+            executionMessage = QStringLiteral("标签归并执行异常：%1")
+                                   .arg(QString::fromUtf8(exception.what()));
+            success = false;
+        } catch (...) {
+            executionCode = QStringLiteral("SQL_ERROR");
+            executionMessage = QStringLiteral("标签归并执行异常");
+            success = false;
+        }
+
+        if (!success) {
+            if (executionCode.isEmpty())
+                executionCode = QStringLiteral("SQL_ERROR");
+            McpTagController::MergePrivate::OperationRecord failed =
+                m_merge->operations.value(op.operationId, op);
+            failed.status = executionCode == QStringLiteral("STALE_PLAN")
+                ? QStringLiteral("rejected") : QStringLiteral("rolled_back");
+            failed.failureCode = executionCode;
+            failed.failureMessage = executionMessage;
+            failed.updatedAt = QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
+            if (failed.backupPath.isEmpty()) {
+                failed.backupPath = backupPath;
+                failed.backupId = backupId;
+                failed.backupSha256 = backupSha256;
+            }
+            QString journalError;
+            if (!m_merge->persistRecord(&failed, &journalError)) {
+                m_merge->setBlocked(journalError);
+                m_merge->operations.insert(failed.operationId, failed);
+            }
+            return LocalMcpToolResult::failure(executionCode, executionMessage);
+        }
+
+        McpTagController::MergePrivate::OperationRecord committed =
+            m_merge->operations.value(op.operationId, op);
+        committed.status = QStringLiteral("committed");
+        committed.failureCode.clear();
+        committed.failureMessage.clear();
+        committed.summary = op.summary;
+        committed.merges = mergesToJson(execution.plan.merges);
+        committed.scopeTagIds = QJsonArray{};
+        for (qint64 scopeId : execution.plan.scopeTagIds)
+            committed.scopeTagIds.append(QString::number(scopeId));
+        committed.beforeSnapshot =
+            QJsonDocument::fromJson(execution.beforeSnapshot).object();
+        committed.afterSnapshot =
+            QJsonDocument::fromJson(execution.afterSnapshot).object();
+        committed.backupPath = backupPath;
+        committed.backupId = backupId;
+        committed.backupSha256 = backupSha256;
+        committed.updatedAt = QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
+
+        QString postCommitJournalError;
+        bool postCommitJournalOk = false;
+        if (m_merge->failPostCommitJournalOnce) {
+            m_merge->failPostCommitJournalOnce = false;
+            postCommitJournalError = QStringLiteral("simulated post-commit journal write failure");
+        } else {
+            postCommitJournalOk = m_merge->persistRecord(&committed, &postCommitJournalError);
+        }
+        if (!postCommitJournalOk) {
+            committed.status = QStringLiteral("unknown");
+            committed.failureCode = QStringLiteral("POST_COMMIT_JOURNAL_FAILED");
+            committed.failureMessage = postCommitJournalError;
+            committed.updatedAt = QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
+            m_merge->operations.insert(op.operationId, committed);
+            m_merge->setBlocked(
+                QStringLiteral("标签归并批次已提交但操作日志后置更新失败：%1；请人工核对本地日志或使用备份恢复")
+                    .arg(postCommitJournalError));
+            QJsonObject result = m_merge->operationResult(committed, true);
+            result.insert(QStringLiteral("database_committed"), true);
+            result.insert(QStringLiteral("message"),
+                          QStringLiteral("事务已提交但操作日志后置写入失败，请核对本地日志或使用备份恢复"));
+            return LocalMcpToolResult::success(result);
+        }
+        if (automatic) {
+            m_merge->grant.sourcesLeft -= execution.plan.sources.size();
+            m_merge->grant.rowsLeft -= execution.plan.sourceRelationRows;
+        }
+        m_merge->plans.remove(planId);
+        return LocalMcpToolResult::success(m_merge->operationResult(committed, true));
+    };
+
+    const bool hasHandler = static_cast<bool>(m_merge->confirmationHandler);
+    const bool hasParent = !m_merge->confirmationParent.isNull();
+    if (op.undoOf.isEmpty() && !hasHandler && hasParent) {
+        // Asynchronous human review: persist the pending operation so status
+        // queries and crash recovery tell the truth while the GUI waits.
+        QString journalError;
+        if (!m_merge->writeOperationFile(op, &journalError)) {
+            m_merge->operations.remove(op.operationId);
+            auto plan = m_merge->plans.find(planId);
+            if (plan != m_merge->plans.end())
+                plan->consumedByOperationId.clear();
+            m_merge->applyInProgress = false;
+            return LocalMcpToolResult::failure(
+                QStringLiteral("JOURNAL_WRITE_FAILED"),
+                QStringLiteral("写入待确认操作日志失败，未打开确认窗口：%1").arg(journalError));
+        }
+        m_merge->pendingFinish = std::move(finishApply);
+        m_merge->pendingOperationId = op.operationId;
+        auto *dialog = new McpTagMergeDialog(displaySummary, m_merge->confirmationParent);
+        dialog->setModal(false);
+        dialog->setWindowModality(Qt::NonModal);
+        m_merge->pendingDialog = dialog;
+        connect(dialog, &QDialog::finished, this,
+                [this, operationId = op.operationId, dialog](int result) {
+                    const bool confirmed = result == QDialog::Accepted && dialog != nullptr
+                        && dialog->userConfirmed();
+                    completePendingReview(operationId, confirmed ? McpMergeDecision::Approved
+                                                                 : McpMergeDecision::Cancelled);
+                });
+        dialog->show();
+        emit mergePendingChanged(displaySummary);
+        QJsonObject pendingResult =
+            m_merge->operationResult(m_merge->operations.value(op.operationId), true);
+        pendingResult.insert(QStringLiteral("pending"), true);
+        pendingResult.insert(QStringLiteral("confirmation_required"), true);
+        pendingResult.insert(
+            QStringLiteral("message"),
+            QStringLiteral("已在 DarkEye GUI 打开待确认窗口；请核对后明确批准或取消，"
+                           "可用 tag_merge_status 查询最终状态"));
+        return LocalMcpToolResult::success(pendingResult);
+    }
+
+    emit mergePendingChanged(displaySummary);
     const McpMergeDecision decision = automatic ? McpMergeDecision::Approved
                                                 : m_merge->requestConfirmation(displaySummary);
     emit mergePendingChanged(QJsonObject{});
-
-    const auto rejectOperation = [this, &op](const QString &code, const QString &message,
-                                             const QString &status = QStringLiteral("rejected")) {
-        op.status = status;
-        op.failureCode = code;
-        op.failureMessage = message;
-        op.updatedAt = QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
-        QString journalError;
-        m_merge->writeOperationFile(op, &journalError);
-        m_merge->operations.insert(op.operationId, op);
-        return LocalMcpToolResult::failure(code, message);
-    };
-
-    if (decision != McpMergeDecision::Approved) {
-        if (decision == McpMergeDecision::Denied) {
-            return rejectOperation(QStringLiteral("DENIED"),
-                                   QStringLiteral("用户在 DarkEye GUI 中未批准该标签归并批次"));
-        }
-        return rejectOperation(QStringLiteral("CANCELLED"),
-                               QStringLiteral("用户在 DarkEye GUI 中取消了该标签归并批次"));
-    }
-
-    // Re-check current settings/session/database/plan after the confirmation
-    // dialog; permission is never inferred from caller arguments.
-    if (!m_enabled || m_host == nullptr || !m_host->isListening()) {
-        return rejectOperation(QStringLiteral("DENIED"),
-                               QStringLiteral("确认期间 MCP 服务已停用，未执行任何写入"));
-    }
-    if (m_host->sessionId() != cached.sessionId) {
-        return rejectOperation(QStringLiteral("PLAN_SESSION_MISMATCH"),
-                               QStringLiteral("确认期间 MCP 会话已变化，计划失效，未执行任何写入"));
-    }
-    if (QDateTime::currentMSecsSinceEpoch() > cached.expiresAtMs) {
-        return rejectOperation(QStringLiteral("PLAN_EXPIRED"),
-                               QStringLiteral("确认期间预览计划已过期，未执行任何写入"));
-    }
-    if (TagMergeService::databaseIdentity(m_database) != cached.databaseIdentity) {
-        return rejectOperation(QStringLiteral("WRONG_DATABASE"),
-                               QStringLiteral("确认期间当前数据库已变化，未执行任何写入"));
-    }
-    if (cached.planHash
-        != computeMergePlanHash(cached.plan.merges, cached.plan.snapshotHash,
-                                cached.databaseIdentity))
-    {
-        return rejectOperation(QStringLiteral("PLAN_INTEGRITY"),
-                               QStringLiteral("确认后计划哈希校验失败，未执行任何写入"));
-    }
-
-    if (m_readOnly || m_merge->stamp() != op.fileStamp || m_merge->writeBlocked
-        || !m_merge->plans.contains(planId) || m_merge->touchesLocked(cached.plan.scopeTagIds)
-        || (!op.undoOf.isEmpty() && !m_merge->canUndo(m_merge->operations.value(op.undoOf))))
-        return rejectOperation("DENIED", tr("权限、库或撤销依赖已变化"));
-
-    QString backupPath;
-    QString backupId;
-    QString backupSha256;
-    QString backupError;
-    if (!m_merge->createVerifiedBackup(&backupPath, &backupId, &backupSha256, &backupError)) {
-        return rejectOperation(QStringLiteral("BACKUP_FAILED"),
-                               QStringLiteral("应用前创建或校验公共数据库备份失败，已禁止写入：%1")
-                                   .arg(backupError));
-    }
-
-    TagMergeService service(m_database);
-    TagMergeExecution execution;
-    QString executionCode;
-    QString executionMessage;
-    bool success = false;
-    try {
-        const auto prepare = [this, automatic, &op, &backupPath, &backupId, &backupSha256](
-                const TagMergeExecution &hookExecution, QString *hookCode,
-                QString *hookMessage) -> bool {
-                if (m_readOnly || !isListening() || m_host->sessionId() != op.sessionId
-                    || m_merge->stamp() != op.fileStamp || m_merge->writeBlocked
-                    || m_merge->touchesLocked(hookExecution.plan.scopeTagIds)
-                    || (automatic && !m_merge->grant.permits(hookExecution.plan, op.sessionId, op.fileStamp))) {
-                    *hookCode = "DENIED";
-                    *hookMessage = tr("写入授权已失效");
-                    return false;
-                }
-                McpTagController::MergePrivate::OperationRecord prepared = op;
-                prepared.status = QStringLiteral("prepared");
-                prepared.summary = op.summary;
-                prepared.merges = mergesToJson(hookExecution.plan.merges);
-                prepared.scopeTagIds = QJsonArray{};
-                for (qint64 scopeId : hookExecution.plan.scopeTagIds)
-                    prepared.scopeTagIds.append(QString::number(scopeId));
-                prepared.beforeSnapshot =
-                    QJsonDocument::fromJson(hookExecution.beforeSnapshot).object();
-                prepared.afterSnapshot =
-                    QJsonDocument::fromJson(hookExecution.afterSnapshot).object();
-                prepared.backupPath = backupPath;
-                prepared.backupId = backupId;
-                prepared.backupSha256 = backupSha256;
-                prepared.updatedAt =
-                    QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
-                QString writeError;
-                if (!m_merge->writeOperationFile(prepared, &writeError)) {
-                    *hookCode = QStringLiteral("JOURNAL_WRITE_FAILED");
-                    *hookMessage = QStringLiteral("写入事务前操作日志失败，已回滚：%1")
-                                       .arg(writeError);
-                    return false;
-                }
-                m_merge->operations.insert(prepared.operationId, prepared);
-                return true;
-            };
-        success = op.undoOf.isEmpty()
-            ? service.executeBatch(cached.plan.merges, cached.plan.snapshotHash, prepare,
-                                   &execution, &executionCode, &executionMessage)
-            : service.undo(cached.plan, prepare, &execution, &executionCode, &executionMessage);
-    } catch (const std::exception &exception) {
-        executionCode = QStringLiteral("SQL_ERROR");
-        executionMessage = QStringLiteral("标签归并执行异常：%1")
-                               .arg(QString::fromUtf8(exception.what()));
-        success = false;
-    } catch (...) {
-        executionCode = QStringLiteral("SQL_ERROR");
-        executionMessage = QStringLiteral("标签归并执行异常");
-        success = false;
-    }
-
-    if (!success) {
-        if (executionCode.isEmpty())
-            executionCode = QStringLiteral("SQL_ERROR");
-        McpTagController::MergePrivate::OperationRecord failed =
-            m_merge->operations.value(op.operationId, op);
-        failed.status = executionCode == QStringLiteral("STALE_PLAN")
-            ? QStringLiteral("rejected") : QStringLiteral("rolled_back");
-        failed.failureCode = executionCode;
-        failed.failureMessage = executionMessage;
-        failed.updatedAt = QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
-        if (failed.backupPath.isEmpty()) {
-            failed.backupPath = backupPath;
-            failed.backupId = backupId;
-            failed.backupSha256 = backupSha256;
-        }
-        QString journalError;
-        if (!m_merge->persistRecord(&failed, &journalError)) {
-            m_merge->setBlocked(journalError);
-            m_merge->operations.insert(failed.operationId, failed);
-        }
-        return LocalMcpToolResult::failure(executionCode, executionMessage);
-    }
-
-    McpTagController::MergePrivate::OperationRecord committed =
-        m_merge->operations.value(op.operationId, op);
-    committed.status = QStringLiteral("committed");
-    committed.failureCode.clear();
-    committed.failureMessage.clear();
-    committed.summary = op.summary;
-    committed.merges = mergesToJson(execution.plan.merges);
-    committed.scopeTagIds = QJsonArray{};
-    for (qint64 scopeId : execution.plan.scopeTagIds)
-        committed.scopeTagIds.append(QString::number(scopeId));
-    committed.beforeSnapshot =
-        QJsonDocument::fromJson(execution.beforeSnapshot).object();
-    committed.afterSnapshot =
-        QJsonDocument::fromJson(execution.afterSnapshot).object();
-    committed.backupPath = backupPath;
-    committed.backupId = backupId;
-    committed.backupSha256 = backupSha256;
-    committed.updatedAt = QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
-
-    QString postCommitJournalError;
-    bool postCommitJournalOk = false;
-    if (m_merge->failPostCommitJournalOnce) {
-        m_merge->failPostCommitJournalOnce = false;
-        postCommitJournalError = QStringLiteral("simulated post-commit journal write failure");
-    } else {
-        postCommitJournalOk = m_merge->persistRecord(&committed, &postCommitJournalError);
-    }
-    if (!postCommitJournalOk) {
-        committed.status = QStringLiteral("unknown");
-        committed.failureCode = QStringLiteral("POST_COMMIT_JOURNAL_FAILED");
-        committed.failureMessage = postCommitJournalError;
-        committed.updatedAt = QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
-        m_merge->operations.insert(op.operationId, committed);
-        m_merge->setBlocked(
-            QStringLiteral("标签归并批次已提交但操作日志后置更新失败：%1；请人工核对本地日志或使用备份恢复")
-                .arg(postCommitJournalError));
-        QJsonObject result = m_merge->operationResult(committed, true);
-        result.insert(QStringLiteral("database_committed"), true);
-        result.insert(QStringLiteral("message"),
-                      QStringLiteral("事务已提交但操作日志后置写入失败，请核对本地日志或使用备份恢复"));
-        return LocalMcpToolResult::success(result);
-    }
-    if (automatic) {
-        m_merge->grant.sourcesLeft -= execution.plan.sources.size();
-        m_merge->grant.rowsLeft -= execution.plan.sourceRelationRows;
-    }
-    m_merge->plans.remove(planId);
-    return LocalMcpToolResult::success(m_merge->operationResult(committed, true));
+    return finishApply(decision, {}, {});
 }
-
 LocalMcpToolResult McpTagController::handleTagMergeStatus(const QJsonObject &arguments)
 {
     if (!m_merge)

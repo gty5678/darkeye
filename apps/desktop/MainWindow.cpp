@@ -1150,6 +1150,12 @@ void MainWindow::ensureSettingsDialog()
             auto *controller = m_mcpController;
             mcpModel.showMergePermissions = [controller] { controller->showMergePermissions(); };
             mcpModel.showHistory = [controller] { controller->showMergeHistory(); };
+            mcpModel.accessTier = [controller] {
+                return mcp::accessTierId(controller->accessTier());
+            };
+            mcpModel.setAccessTier = [controller](const QString &tier, QString *error) {
+                return controller->setAccessTier(mcp::parseAccessTier(tier), error);
+            };
             mcpModel.readOnly = [controller] { return controller->readOnly(); };
             mcpModel.setReadOnly = [controller](bool value) { return controller->setReadOnly(value); };
             mcpModel.isEnabled = [controller] { return controller->enabled(); };
@@ -1170,6 +1176,12 @@ void MainWindow::ensureSettingsDialog()
             mcpModel.lastError = [controller] { return controller->lastError(); };
             mcpModel.clientConfigurationText = [controller] {
                 return controller->clientConfigurationText();
+            };
+            mcpModel.clientTomlConfigurationText = [controller] {
+                return controller->clientTomlConfigurationText();
+            };
+            mcpModel.testConnection = [controller](QString *error) {
+                return controller->testConnection(error);
             };
             mcpModel.persistenceError = [controller] { return controller->persistenceError(); };
             mcpModel.retryPersist = [controller](QString *error) {

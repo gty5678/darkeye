@@ -5,6 +5,7 @@
 #include "database/repositories/TagQueryRepository.h"
 
 #include <QCryptographicHash>
+#include <QDir>
 #include <QHash>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -17,6 +18,13 @@
 #include <QVariant>
 
 #include <algorithm>
+#include <QFileInfo>
+
+#ifdef Q_OS_WIN
+#include <qt_windows.h>
+#else
+#include <sys/stat.h>
+#endif
 
 namespace
 {
@@ -419,6 +427,39 @@ QString TagMergeService::databaseIdentity(const QSqlDatabase &database)
     return DatabaseChanges::identity(database);
 }
 
+QString TagMergeService::databaseFileGeneration(const QSqlDatabase &database)
+{
+    const QString path = database.databaseName();
+    if (path.isEmpty() || path == QStringLiteral(":memory:"))
+        return {};
+    QString generation;
+#ifdef Q_OS_WIN
+    const QString native = QDir::toNativeSeparators(QFileInfo(path).absoluteFilePath());
+    HANDLE handle = CreateFileW(reinterpret_cast<LPCWSTR>(native.utf16()),
+                                FILE_READ_ATTRIBUTES,
+                                FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                                nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (handle != INVALID_HANDLE_VALUE) {
+        BY_HANDLE_FILE_INFORMATION info{};
+        if (GetFileInformationByHandle(handle, &info)) {
+            generation = QStringLiteral("%1:%2:%3")
+                             .arg(info.dwVolumeSerialNumber)
+                             .arg(info.nFileIndexHigh)
+                             .arg(info.nFileIndexLow);
+        }
+        CloseHandle(handle);
+    }
+#else
+    struct stat status{};
+    if (::stat(QFile::encodeName(path).constData(), &status) == 0) {
+        generation = QStringLiteral("%1:%2")
+                         .arg(qulonglong(status.st_dev))
+                         .arg(qulonglong(status.st_ino));
+    }
+#endif
+    return generation;
+}
+
 bool redirectTagCore(QSqlDatabase database, qint64 sourceId, qint64 targetId, QString *errorMessage)
 {
     if (sourceId <= 0 || targetId <= 0 || sourceId == targetId) {
@@ -604,6 +645,20 @@ bool TagMergeService::buildPlan(const QList<TagMergeInput> &inputs, TagMergePlan
     if (!loadRelationsForTags(m_database, scopeTagIds, &originalRelations, &sqlError)) {
         setIssue(errorCode, errorMessage, QStringLiteral("SQL_ERROR"), sqlError);
         return false;
+    }
+    QSet<qint64> aliasIds;
+    for (auto it = tags.cbegin(); it != tags.cend(); ++it) {
+        if (it->redirectId.has_value() && scope.contains(it.key()))
+            aliasIds.insert(it.key());
+    }
+    for (const RelationRow &row : originalRelations) {
+        if (aliasIds.contains(row.tagId)) {
+            setIssue(errorCode, errorMessage, QStringLiteral("ALIAS_RELATION_ANOMALY"),
+                     QStringLiteral("检测到指向旧别名标签的作品关联（work_tag_id=%1 tag_id=%2）；"
+                                    "请先把作品关联改派到根标签后再归并")
+                         .arg(row.workTagId).arg(row.tagId));
+            return false;
+        }
     }
     int userVersion = 0;
     int schemaVersion = 254;

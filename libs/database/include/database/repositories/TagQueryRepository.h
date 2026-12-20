@@ -50,6 +50,8 @@ struct TagListItem final
     qint64 usageCount = 0;
     qint64 activeCount = 0;
     QList<TagAliasInfo> aliases;
+    qint64 aliasCount = 0;
+    bool aliasesTruncated = false;
 };
 
 struct TagListQuery final
@@ -61,6 +63,12 @@ struct TagListQuery final
     bool hasTypeFilter = false;
     std::optional<qint64> typeId;
     bool includeDetails = false;
+    // Explicit compact alias preview: when set, return at most this many direct
+    // aliases per root plus aliasCount/aliasesTruncated. Unset preserves the
+    // legacy full-alias response.
+    std::optional<int> aliasPreviewLimit;
+    // Optional root filter for listRedirects (direct aliases of one root).
+    std::optional<qint64> rootId;
     QString snapshotScope;
 };
 
@@ -134,6 +142,36 @@ struct TagContextQuery final
     QString snapshotScope;
 };
 
+struct TagSearchItem final
+{
+    qint64 id = 0;
+    QString name;
+    std::optional<QString> language;
+    std::optional<qint64> typeId;
+    std::optional<QString> typeName;
+    bool protectedTag = false;
+    qint64 usageCount = 0;
+    qint64 activeCount = 0;
+    qint64 aliasCount = 0;
+    QString matchedField; // root_name or alias_name
+    qint64 matchedAliasId = 0;
+    QString matchedName;
+};
+
+struct TagSearchQuery final
+{
+    QString query;
+    int limit = 20;
+    QString snapshotScope;
+};
+
+struct TagSearchPage final
+{
+    QList<TagSearchItem> items;
+    bool truncated = false;
+    QString snapshotToken;
+};
+
 struct TagQueryMetrics final
 {
     // Number of full tag/relation statistics scans executed. A continuation page
@@ -155,6 +193,8 @@ public:
                                                 TagQueryIssue *issue = nullptr) const;
     [[nodiscard]] std::optional<QList<TagContextItem>> getContext(const TagContextQuery &query,
                                                                   TagQueryIssue *issue = nullptr) const;
+    [[nodiscard]] TagSearchPage searchTags(const TagSearchQuery &query,
+                                           TagQueryIssue *issue = nullptr) const;
 
 private:
     QSqlDatabase m_database;

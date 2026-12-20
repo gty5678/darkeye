@@ -166,6 +166,7 @@ private slots:
     void isolatesDataDirectoriesAndCleansOnlyVerifiedStaleEndpoint();
     void rejectsUnprotectedEndpointDirectory();
     void reportsPersistenceFailuresAndSupportsRetry();
+    void holdsIndependentTierPerDatabaseAndPersistsAcrossRestart();
     void oversizedResponsePreservesRequestIdAndConnection();
 };
 
@@ -403,11 +404,22 @@ void McpLocalIpcTest::controllerLifecyclePermissionsRotationAndStop()
     const QString firstToken = endpoint.value(QStringLiteral("token")).toString();
     QCOMPARE(endpoint.value(QStringLiteral("database_path")).toString(),
              QFileInfo(paths.publicDatabase()).canonicalFilePath());
+    QCOMPARE(endpoint.value(QStringLiteral("access_tier")).toString(), QStringLiteral("read_only"));
+    QCOMPARE(endpoint.value(QStringLiteral("allowed_tools")).toArray().size(), 4);
+    QVERIFY(endpoint.value(QStringLiteral("read_only")).toBool());
+    QVERIFY(!endpoint.value(QStringLiteral("write_requires_gui_confirmation")).toBool());
     const QString configText = controller.clientConfigurationText();
     QVERIFY(!configText.contains(firstToken));
     QVERIFY(configText.contains(QStringLiteral("darkeye-mcp")));
     QVERIFY(configText.contains(QStringLiteral("--endpoint-file")));
     QVERIFY(configText.contains(endpointFile));
+    const QString tomlText = controller.clientTomlConfigurationText();
+    QVERIFY(!tomlText.contains(firstToken));
+    QVERIFY(tomlText.contains(QStringLiteral("[mcp_servers.darkeye]")));
+    QVERIFY(tomlText.contains(QStringLiteral("command = ")));
+    QVERIFY2(tomlText.contains(QStringLiteral("args = [\"--endpoint-file\", \"%1\"]")
+                                   .arg(controller.endpointFilePath())),
+             qPrintable(tomlText));
 
     auto listResult = std::make_shared<LocalMcpToolResult>();
     QVERIFY(runWorker([endpointFile, listResult] {
@@ -668,6 +680,69 @@ void McpLocalIpcTest::rejectsUnprotectedEndpointDirectory()
 #else
     QSKIP("POSIX symlink protection case");
 #endif
+}
+
+void McpLocalIpcTest::holdsIndependentTierPerDatabaseAndPersistsAcrossRestart()
+{
+    QTemporaryDir directoryA;
+    QTemporaryDir directoryB;
+    QVERIFY(directoryA.isValid() && directoryB.isValid());
+    const settings::Paths pathsA(QCoreApplication::applicationDirPath(), directoryA.path());
+    const settings::Paths pathsB(QCoreApplication::applicationDirPath(), directoryB.path());
+    QVERIFY(QDir().mkpath(QFileInfo(pathsA.publicDatabase()).absolutePath()));
+    QVERIFY(QDir().mkpath(QFileInfo(pathsB.publicDatabase()).absolutePath()));
+    SqliteConnection connectionA;
+    SqliteConnection connectionB;
+    QString error;
+    QVERIFY2(connectionA.open(pathsA.publicDatabase(), false, &error), qPrintable(error));
+    QVERIFY2(connectionB.open(pathsB.publicDatabase(), false, &error), qPrintable(error));
+    QVERIFY2(SchemaManager::initializeEmptyDatabase(connectionA, DatabaseKind::Public, &error),
+             qPrintable(error));
+    QVERIFY2(SchemaManager::initializeEmptyDatabase(connectionB, DatabaseKind::Public, &error),
+             qPrintable(error));
+
+    McpTagController controllerA(connectionA.database(), pathsA);
+    McpTagController controllerB(connectionB.database(), pathsB);
+    QVERIFY2(controllerA.setAccessTier(mcp::McpAccessTier::ReadOnly, &error), qPrintable(error));
+    QVERIFY2(controllerB.setAccessTier(mcp::McpAccessTier::MergeRequest, &error),
+             qPrintable(error));
+    const QJsonObject endpointA = readEndpoint(controllerA.endpointFilePath());
+    const QJsonObject endpointB = readEndpoint(controllerB.endpointFilePath());
+    QCOMPARE(endpointA.value(QStringLiteral("access_tier")).toString(), QStringLiteral("read_only"));
+    QCOMPARE(endpointB.value(QStringLiteral("access_tier")).toString(),
+             QStringLiteral("merge_request"));
+    QVERIFY(endpointA.value(QStringLiteral("allowed_tools")).toArray().size()
+            < endpointB.value(QStringLiteral("allowed_tools")).toArray().size());
+    QVERIFY(!endpointA.value(QStringLiteral("allowed_tools")).toArray().contains(
+        QStringLiteral("tag_merge_apply")));
+    QVERIFY(endpointB.value(QStringLiteral("allowed_tools")).toArray().contains(
+        QStringLiteral("tag_merge_apply")));
+    QVERIFY(endpointA.value(QStringLiteral("instance_id")).toString()
+            != endpointB.value(QStringLiteral("instance_id")).toString());
+
+    auto denied = std::make_shared<LocalMcpToolResult>();
+    const QString endpointFileA = controllerA.endpointFilePath();
+    QVERIFY(runWorker([endpointFileA, denied] {
+        LocalMcpClient client(endpointFileA);
+        *denied = client.callTool(QStringLiteral("tag_merge_preview"),
+                                  QJsonObject{{QStringLiteral("merges"), QJsonArray{}}}, 3000);
+    }));
+    QVERIFY(!denied->ok);
+    QCOMPARE(denied->errorCode, QStringLiteral("PERMISSION_DENIED"));
+    QVERIFY(denied->errorMessage.contains(QStringLiteral("允许申请归并")));
+
+    controllerA.stop();
+    controllerB.stop();
+    McpTagController restartedA(connectionA.database(), pathsA);
+    McpTagController restartedB(connectionB.database(), pathsB);
+    QCOMPARE(restartedA.accessTier(), mcp::McpAccessTier::ReadOnly);
+    QCOMPARE(restartedB.accessTier(), mcp::McpAccessTier::MergeRequest);
+    QVERIFY2(restartedA.setEnabled(true, &error), qPrintable(error));
+    QVERIFY2(restartedB.setEnabled(true, &error), qPrintable(error));
+    QCOMPARE(readEndpoint(restartedA.endpointFilePath()).value(QStringLiteral("access_tier")).toString(),
+             QStringLiteral("read_only"));
+    QCOMPARE(readEndpoint(restartedB.endpointFilePath()).value(QStringLiteral("access_tier")).toString(),
+             QStringLiteral("merge_request"));
 }
 
 void McpLocalIpcTest::reportsPersistenceFailuresAndSupportsRetry()

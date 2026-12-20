@@ -1515,6 +1515,35 @@ void ShelfPageTest::existingShelfVisualProbe()
         manifestFile.write(QJsonDocument(manifest).toJson());
         manifestFile.close();
     }
+    // Exercise cover replacement on the loaded shelf without changing the
+    // caller's database, cover files or the read-only probe's screenshots.
+    QTemporaryDir replacement;
+    QVERIFY(replacement.isValid());
+    QImage marker(256,128,QImage::Format_RGB32);
+    marker.fill(QColor(32,184,146));
+    const auto path=replacement.filePath("replacement.png");
+    QVERIFY(marker.save(path));
+    auto changed=works;
+    changed.first().imageUrl=path;
+    changed.first().image2Url.clear();
+    view.setWorks(changed,true);
+    const auto hasReplacement=[&] {
+        for(const auto &item:canvas->scene()->renderItems()) {
+            if(!item.material || !item.material->baseColorTexture) continue;
+            const auto &texture=*item.material->baseColorTexture;
+            if(texture.source==path && !texture.image.isNull()
+                && texture.image.pixelColor(texture.image.rect().center())==marker.pixelColor(0,0))
+                return true;
+        }
+        return false;
+    };
+    QTRY_VERIFY_WITH_TIMEOUT(hasReplacement(),15000);
+    scene->returnToShelf();
+    QTRY_COMPARE_WITH_TIMEOUT(scene->state(),darkeye::dvd_scene::DvdInteractionController::State::Idle,8000);
+    QVERIFY(view.openWork(changed.first().id));
+    QTRY_VERIFY_WITH_TIMEOUT(scene->isFullyExpanded(),8000);
+    QTRY_VERIFY_WITH_TIMEOUT(hasReplacement(),15000);
+    QVERIFY(canvas->lastError().isEmpty());
 }
 
 void ShelfPageTest::filtersByPrivateScope()

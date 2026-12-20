@@ -1,0 +1,20 @@
+85: PASS   : LightingTest::spectralFinishRespondsToLightWithoutTemporalNoise()
+85: PASS   : LightingTest::anisotropyRotatesWithTangentBasis()
+85: QINFO  : LightingTest::horizonVisibilityAgainstCosineRays() AO gap/reference/legacy/GTAO 0.001 0.774658 0.83077 0.828109
+85: QINFO  : LightingTest::horizonVisibilityAgainstCosineRays() AO gap/reference/legacy/GTAO 0.002 0.901245 0.955973 0.887923
+85: QINFO  : LightingTest::horizonVisibilityAgainstCosineRays() AO gap/reference/legacy/GTAO 0.006 1 1 1
+85: QINFO  : LightingTest::horizonVisibilityAgainstCosineRays() AO gap/reference/legacy/GTAO 0.012 1 1 1
+85: QINFO  : LightingTest::pcssPenumbraGrowsWithSeparation() PCSS separation/partial pixels 0.08 11
+85: QINFO  : LightingTest::pcssPenumbraGrowsWithSeparation() PCSS separation/partial pixels 0.22 30
+85: QINFO  : LightingTest::pcssPenumbraGrowsWithSeparation() PCSS separation/partial pixels 0.4 107
+85: QINFO  : LightingTest::ltcRectAreaMatchesCpuReferenceAndBackface() LTC numeric: samples=58 median=0.00876849 p95=0.0814051 max=0.0956797 clamped=1
+87: PASS   : LightingTest::spectralFinishRespondsToLightWithoutTemporalNoise()
+87: PASS   : LightingTest::anisotropyRotatesWithTangentBasis()
+87: QINFO  : LightingTest::horizonVisibilityAgainstCosineRays() AO gap/reference/legacy/GTAO 0.001 0.774658 0.83077 0.826968
+87: QINFO  : LightingTest::horizonVisibilityAgainstCosineRays() AO gap/reference/legacy/GTAO 0.002 0.901245 0.955973 0.889513
+87: QINFO  : LightingTest::horizonVisibilityAgainstCosineRays() AO gap/reference/legacy/GTAO 0.006 1 1 1
+87: QINFO  : LightingTest::horizonVisibilityAgainstCosineRays() AO gap/reference/legacy/GTAO 0.012 1 1 1
+87: QINFO  : LightingTest::pcssPenumbraGrowsWithSeparation() PCSS separation/partial pixels 0.08 18
+87: QINFO  : LightingTest::pcssPenumbraGrowsWithSeparation() PCSS separation/partial pixels 0.22 44
+87: QINFO  : LightingTest::pcssPenumbraGrowsWithSeparation() PCSS separation/partial pixels 0.4 160
+87: QINFO  : LightingTest::ltcRectAreaMatchesCpuReferenceAndBackface() LTC numeric: samples=59 median=0.0083674 p95=0.0801435 max=0.089468 clamped=1

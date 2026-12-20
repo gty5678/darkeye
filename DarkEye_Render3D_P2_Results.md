@@ -44,14 +44,14 @@ DVD 演示程序使用同一干净构建 `86e62eda`，四组分别为 [legacy](d
 
 ShelfPageTest 常规运行 27 项通过、3 项可选探针跳过。三个可选探针另行启用通过。formalHostVisualGate 以合成封面覆盖正式书架、展厅与开关恢复。scrollPerformanceProbe 使用独立封面集。existingShelfVisualProbe 从本地 SQLite 只读连接备份到临时目录，验证已有封面、内存替换及返回重开，未写原库，未保留私人截图。
 
-在仓库根目录运行以下命令。图像分析需要 Pillow 与 NumPy。运行目录须新建，非 Retina 机器按实际原生 DPR 调整 `--native-dpr`。加 `--full` 遍历全部组合。
+在仓库根目录运行以下命令。图像分析需要 Pillow 与 NumPy。运行目录须新建，非 Retina 机器按实际原生 DPR 调整 `--native-dpr`。完整矩阵需采集和汇总两条命令都加 `--full`。另建输出目录，采集时加 `--unique` 可测 1000 张独立合成封面。汇总时指定实际构建的完整提交号。参见 [Windows 收尾记录](docs/render3d-p2/windows/README.md)。
 
 ```sh
 b=build/macos-arm64-release-tests
 python3 tools/render3d_p2.py build/p2-repeat --demo "$b/darkeye_dvd_scene_demo" --native-dpr 2
 mkdir -p build/p2-repeat-edges
 DARKEYE_P2_EDGES="$PWD/build/p2-repeat-edges" "$b/tests/render3d/darkeye_render3d_tests" RhiSceneWidgetTest progressiveStopsAndResets
-python3 tools/render3d_p2_metrics.py build/p2-repeat build/p2-repeat-edges build/p2-repeat-results
+python3 tools/render3d_p2_metrics.py build/p2-repeat build/p2-repeat-edges build/p2-repeat-results --commit "$(git rev-parse HEAD)"
 DARKEYE_SHOP_PROBE_HDR="$PWD/build/p2-repeat/room.hdr" DARKEYE_RENDER3D_GATE_OUTPUT="$PWD/build/p2-repeat-shop" DARKEYE_GATE_WARMUP_MS=250 DARKEYE_GATE_ROUND_MS=500 DARKEYE_GATE_ROUNDS=1 "$b/tests/darkeye_integration_tests" ShelfPageTest formalHostVisualGate
 ```
 

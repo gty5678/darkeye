@@ -1,0 +1,368 @@
+{
+    "closed": {
+        "architecture": "x86_64",
+        "backend": "D3D11",
+        "baselineOrCandidateCommit": "164f6174fd6c8efe0619705c86a6ed9a86c84f1a",
+        "build": {
+            "commit": "164f6174fd6c8efe0619705c86a6ed9a86c84f1a",
+            "dirty": false,
+            "executableSourceRoot": "<source>",
+            "patchSummary": "clean",
+            "source": "build-time git rev-parse HEAD + git status/diff"
+        },
+        "camera": {
+            "distance": 0.2199999988079071,
+            "pitch": 0,
+            "target": [
+                0,
+                0.0949999988079071,
+                0
+            ],
+            "verticalFov": 60,
+            "yaw": 0
+        },
+        "covers": [
+            {
+                "exists": true,
+                "name": "unique-0000.png",
+                "sha256": "9f92a5b766e69447f6232cd0815358bacd94c0d28f6d8df60ac74de54a6c4aef"
+            },
+            {
+                "exists": true,
+                "name": "unique-0001.png",
+                "sha256": "043eace2e0b25b83fed180395ecd05186d4083b15e690cfde27668b645062e32"
+            },
+            {
+                "exists": true,
+                "name": "unique-0002.png",
+                "sha256": "b5328a24e895138c561812a150986202f7c359de615ded83c24f365f18c77728"
+            },
+            {
+                "exists": true,
+                "name": "unique-0003.png",
+                "sha256": "b4db9206a4da40c9f210b26a1f7f08a2a46cb6fc1a7ee0b987842f950c628290"
+            },
+            {
+                "exists": true,
+                "name": "unique-0004.png",
+                "sha256": "17d8de7cad9094b9a390accf074fbdf65518d3b1da0dc329aefc1d5ffb6dfb2a"
+            },
+            {
+                "exists": true,
+                "name": "unique-0005.png",
+                "sha256": "fa54e3184495ba0444d46fa4cea335e7f54b348c83772a977b6ce14c96ef915d"
+            },
+            {
+                "exists": true,
+                "name": "unique-0006.png",
+                "sha256": "4530c0d7a2a05670a079f1feee7d7a656e92320e35e6badd796deaf774e4b2ea"
+            },
+            {
+                "exists": true,
+                "name": "unique-0007.png",
+                "sha256": "4aad637e64792afd73adb8a4820fa8eccdb2772fd08392a7153a49385c7534bc"
+            },
+            {
+                "exists": true,
+                "name": "unique-0008.png",
+                "sha256": "4a36f408ce9079cc75593437686fc7581f894f174dfea509b07e6a44166280a4"
+            },
+            {
+                "exists": true,
+                "name": "unique-0009.png",
+                "sha256": "86139571035344b922063abde4e0f9df37c7099c5cd3802137fec9c73c58c435"
+            }
+        ],
+        "deviceId": "11568",
+        "deviceName": "NVIDIA RTX PRO 2000 Blackwell",
+        "deviceType": "unknown",
+        "dpr": 2,
+        "driverVersion": null,
+        "driverVersionUnavailableReason": "QRhiDriverInfo exposes deviceName/deviceId/vendorId/deviceType but no driver version.",
+        "environment": "fireplace_1k.hdr",
+        "environmentPreset": "legacy",
+        "gpuFeatureStatus": {
+            "backendSource": "QRhi::backendName() via canvas statistics",
+            "deviceSource": "QRhi::driverInfo() via canvas statistics",
+            "driverMemorySource": null,
+            "driverMemoryUnavailableReason": "Driver allocation totals are not exposed by QRhi; textureEstimateBytes is a renderer-owned estimate only.",
+            "timestampQuerySource": null,
+            "timestampQueryUnavailableReason": "QRhi public API exposes no portable GPU timestamp query; EnableTimestamps is backend-specific and not queryable here."
+        },
+        "gpuMemoryBytes": null,
+        "gpuTimeMs": null,
+        "kernel": "10.0.26300",
+        "lighting": {
+            "ao": true,
+            "aoDepthAwareUpsampling": false,
+            "aoRadius": 0.006000000052154064,
+            "aoStrength": 1.100000023841858,
+            "debugView": "off",
+            "discOptics": false,
+            "environment": "fireplace_1k.hdr",
+            "environmentIntensity": 0.8600000143051147,
+            "environmentPreset": "legacy",
+            "environmentRotation": 155,
+            "exposure": 1,
+            "gtao": false,
+            "hdrBackground": true,
+            "ibl": true,
+            "keyCoat": false,
+            "keyLightCameraRelative": false,
+            "keyLightDirection": [
+                -0.41359075903892517,
+                0.5203238725662231,
+                0.7471317052841187
+            ],
+            "keyLightIntensity": 2.799999952316284,
+            "legacyShadowBias": false,
+            "ltc": false,
+            "pcss": false,
+            "probeId": "demo-room",
+            "probeRequested": true,
+            "requestedButInactive": [
+            ],
+            "shadows": true,
+            "stripLightHalfSize": [
+                0.024000000208616257,
+                0.1599999964237213
+            ],
+            "stripLightPosition": [
+                0.3499999940395355,
+                0.15000000596046448,
+                0.3799999952316284
+            ],
+            "stripLightRadiance": 2.5999999046325684,
+            "toneMapping": true,
+            "transmissionPassLimit": 8
+        },
+        "logicalHeight": 1080,
+        "logicalWidth": 1920,
+        "motionLevel": "full",
+        "os": "Windows 11 Version 26H2",
+        "pixelHeight": 2160,
+        "pixelWidth": 3840,
+        "qtVersion": "6.12.0",
+        "samples": 4,
+        "shellPreset": "模型原材质",
+        "state": {
+            "accumulationSamples": 0,
+            "bufferBytes": 1883700,
+            "canExpand": true,
+            "convergenceMs": 0,
+            "coverCacheBytes": 7208960,
+            "drawCalls": 147,
+            "expanded": false,
+            "geometryCount": 16,
+            "geometryUploads": 16,
+            "historyBytes": 0,
+            "interactionState": "Focused",
+            "itemCount": 10,
+            "materialBindingBuilds": 15,
+            "pendingCovers": 0,
+            "pipelineGenerations": 8,
+            "probeBytes": 87384,
+            "progressive": true,
+            "resetReason": "budget",
+            "resourceGenerations": 1,
+            "selectedId": "DVD-0006",
+            "shadowDepthRange": 0.36982786655426025,
+            "shadowLightHeight": 0.33740729093551636,
+            "shadowLightWidth": 0.3463664948940277,
+            "shadowWorldTexel": 0.00016912426508497447,
+            "sourceTextureBytes": 8738044,
+            "submittedFrames": 38,
+            "textureEstimateBytes": 517405620,
+            "textureUploadBytes": 8936964,
+            "textureUploads": 13,
+            "transmissionFallbackItems": 0,
+            "transmissionPasses": 0,
+            "visibleItemCount": 10
+        },
+        "theme": "dark",
+        "vendorId": "4318"
+    },
+    "open": {
+        "architecture": "x86_64",
+        "backend": "D3D11",
+        "baselineOrCandidateCommit": "164f6174fd6c8efe0619705c86a6ed9a86c84f1a",
+        "build": {
+            "commit": "164f6174fd6c8efe0619705c86a6ed9a86c84f1a",
+            "dirty": false,
+            "executableSourceRoot": "<source>",
+            "patchSummary": "clean",
+            "source": "build-time git rev-parse HEAD + git status/diff"
+        },
+        "camera": {
+            "distance": 0.2199999988079071,
+            "pitch": 0,
+            "target": [
+                0,
+                0.0949999988079071,
+                0
+            ],
+            "verticalFov": 60,
+            "yaw": 0
+        },
+        "covers": [
+            {
+                "exists": true,
+                "name": "unique-0000.png",
+                "sha256": "9f92a5b766e69447f6232cd0815358bacd94c0d28f6d8df60ac74de54a6c4aef"
+            },
+            {
+                "exists": true,
+                "name": "unique-0001.png",
+                "sha256": "043eace2e0b25b83fed180395ecd05186d4083b15e690cfde27668b645062e32"
+            },
+            {
+                "exists": true,
+                "name": "unique-0002.png",
+                "sha256": "b5328a24e895138c561812a150986202f7c359de615ded83c24f365f18c77728"
+            },
+            {
+                "exists": true,
+                "name": "unique-0003.png",
+                "sha256": "b4db9206a4da40c9f210b26a1f7f08a2a46cb6fc1a7ee0b987842f950c628290"
+            },
+            {
+                "exists": true,
+                "name": "unique-0004.png",
+                "sha256": "17d8de7cad9094b9a390accf074fbdf65518d3b1da0dc329aefc1d5ffb6dfb2a"
+            },
+            {
+                "exists": true,
+                "name": "unique-0005.png",
+                "sha256": "fa54e3184495ba0444d46fa4cea335e7f54b348c83772a977b6ce14c96ef915d"
+            },
+            {
+                "exists": true,
+                "name": "unique-0006.png",
+                "sha256": "4530c0d7a2a05670a079f1feee7d7a656e92320e35e6badd796deaf774e4b2ea"
+            },
+            {
+                "exists": true,
+                "name": "unique-0007.png",
+                "sha256": "4aad637e64792afd73adb8a4820fa8eccdb2772fd08392a7153a49385c7534bc"
+            },
+            {
+                "exists": true,
+                "name": "unique-0008.png",
+                "sha256": "4a36f408ce9079cc75593437686fc7581f894f174dfea509b07e6a44166280a4"
+            },
+            {
+                "exists": true,
+                "name": "unique-0009.png",
+                "sha256": "86139571035344b922063abde4e0f9df37c7099c5cd3802137fec9c73c58c435"
+            }
+        ],
+        "deviceId": "11568",
+        "deviceName": "NVIDIA RTX PRO 2000 Blackwell",
+        "deviceType": "unknown",
+        "dpr": 2,
+        "driverVersion": null,
+        "driverVersionUnavailableReason": "QRhiDriverInfo exposes deviceName/deviceId/vendorId/deviceType but no driver version.",
+        "environment": "fireplace_1k.hdr",
+        "environmentPreset": "legacy",
+        "gpuFeatureStatus": {
+            "backendSource": "QRhi::backendName() via canvas statistics",
+            "deviceSource": "QRhi::driverInfo() via canvas statistics",
+            "driverMemorySource": null,
+            "driverMemoryUnavailableReason": "Driver allocation totals are not exposed by QRhi; textureEstimateBytes is a renderer-owned estimate only.",
+            "timestampQuerySource": null,
+            "timestampQueryUnavailableReason": "QRhi public API exposes no portable GPU timestamp query; EnableTimestamps is backend-specific and not queryable here."
+        },
+        "gpuMemoryBytes": null,
+        "gpuTimeMs": null,
+        "kernel": "10.0.26300",
+        "lighting": {
+            "ao": true,
+            "aoDepthAwareUpsampling": false,
+            "aoRadius": 0.006000000052154064,
+            "aoStrength": 1.100000023841858,
+            "debugView": "off",
+            "discOptics": false,
+            "environment": "fireplace_1k.hdr",
+            "environmentIntensity": 0.8600000143051147,
+            "environmentPreset": "legacy",
+            "environmentRotation": 155,
+            "exposure": 1,
+            "gtao": false,
+            "hdrBackground": true,
+            "ibl": true,
+            "keyCoat": false,
+            "keyLightCameraRelative": false,
+            "keyLightDirection": [
+                -0.41359075903892517,
+                0.5203238725662231,
+                0.7471317052841187
+            ],
+            "keyLightIntensity": 2.799999952316284,
+            "legacyShadowBias": false,
+            "ltc": false,
+            "pcss": false,
+            "probeId": "demo-room",
+            "probeRequested": true,
+            "requestedButInactive": [
+            ],
+            "shadows": true,
+            "stripLightHalfSize": [
+                0.024000000208616257,
+                0.1599999964237213
+            ],
+            "stripLightPosition": [
+                0.3499999940395355,
+                0.15000000596046448,
+                0.3799999952316284
+            ],
+            "stripLightRadiance": 2.5999999046325684,
+            "toneMapping": true,
+            "transmissionPassLimit": 8
+        },
+        "logicalHeight": 1080,
+        "logicalWidth": 1920,
+        "motionLevel": "full",
+        "os": "Windows 11 Version 26H2",
+        "pixelHeight": 2160,
+        "pixelWidth": 3840,
+        "qtVersion": "6.12.0",
+        "samples": 4,
+        "shellPreset": "模型原材质",
+        "state": {
+            "accumulationSamples": 0,
+            "bufferBytes": 2157876,
+            "canExpand": true,
+            "convergenceMs": 0,
+            "coverCacheBytes": 7208960,
+            "drawCalls": 208,
+            "expanded": true,
+            "geometryCount": 19,
+            "geometryUploads": 19,
+            "historyBytes": 0,
+            "interactionState": "Focused",
+            "itemCount": 10,
+            "materialBindingBuilds": 26,
+            "pendingCovers": 0,
+            "pipelineGenerations": 10,
+            "probeBytes": 87384,
+            "progressive": true,
+            "resetReason": "budget",
+            "resourceGenerations": 1,
+            "selectedId": "DVD-0006",
+            "shadowDepthRange": 0.39445996284484863,
+            "shadowLightHeight": 0.35259029269218445,
+            "shadowLightWidth": 0.3751077651977539,
+            "shadowWorldTexel": 0.00018315808847546577,
+            "sourceTextureBytes": 8738044,
+            "submittedFrames": 68,
+            "textureEstimateBytes": 849181620,
+            "textureUploadBytes": 8936964,
+            "textureUploads": 13,
+            "transmissionFallbackItems": 0,
+            "transmissionPasses": 2,
+            "visibleItemCount": 10
+        },
+        "theme": "dark",
+        "vendorId": "4318"
+    }
+}

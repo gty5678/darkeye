@@ -1,0 +1,26 @@
+{
+  "status": "failed",
+  "dataset": "unique",
+  "commit": "164f6174fd6c8efe0619705c86a6ed9a86c84f1a",
+  "captures": 28,
+  "over450ms": [],
+  "cpuOver5Percent": [
+    [
+      "progressive",
+      1000
+    ],
+    [
+      "both",
+      1
+    ],
+    [
+      "both",
+      10
+    ]
+  ],
+  "backend": "D3D11",
+  "missingMetalRows": 20,
+  "probePassMs": null,
+  "staticBlendMs": null,
+  "progressiveInteractionGpuDeltaMs": null
+}

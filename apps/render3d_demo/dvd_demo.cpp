@@ -541,7 +541,10 @@ public:
             if(!closedScreenshot.isEmpty() && !m_view->renderWidget()->grabFramebuffer().save(closedScreenshot,"PNG")) {
                 qApp->exit(3); return;
             }
-            if(m_view->itemCount()) {
+            // Narrow panes deliberately block opening. In closed-only P2
+            // captures record the actual host capability and stay closed.
+            const bool closedOnly=!report.isEmpty() && screenshot.isEmpty() && !m_view->canExpand();
+            if(m_view->itemCount() && !closedOnly) {
                 m_view->toggleOpen();
                 if(!waitProbeUntil([this] { return m_view->isFullyExpanded(); },5000)) {
                     qCritical("DVD open did not settle");
@@ -551,7 +554,7 @@ public:
             waitProbeMs(120);
             settle();
             if(!report.isEmpty()) {
-                poses["open"]=metadata();
+                if(!closedOnly) poses["open"]=metadata();
                 QFile file(report);
                 if(!file.open(QIODevice::WriteOnly|QIODevice::NewOnly) || file.write(QJsonDocument(poses).toJson())<0) {
                     qApp->exit(3); return;
@@ -831,6 +834,7 @@ private:
         state["interactionState"]=DvdInteractionController::stateName(m_view->state());
         state["selectedId"]=m_view->selectedId();
         state["expanded"]=m_view->isExpanded();
+        state["canExpand"]=m_view->canExpand();
         state["progressive"]=canvas->progressiveEnabled();
         state["accumulationSamples"]=stats.accumulationSamples;
         state["historyBytes"]=double(stats.historyBytes);

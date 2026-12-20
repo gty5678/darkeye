@@ -64,9 +64,10 @@ def main():
             for dpr, size, theme in profiles:
                 for count in ([1, 10, 100, 500, 1000] if args.full else [10]):
                     stem = out / f"{mode}-{theme}-{size}-{dpr}x-{count}"
+                    opened = [] if size == "720x1080" else ["--screenshot", str(stem)+"-open.png"]
                     run(["--theme", theme, "--resolution", size, "--count", str(count),
-                         "--screenshot", str(stem)+"-open.png", "--screenshot-closed",
-                         str(stem)+"-closed.png", "--p2-report", str(stem)+".json"], dpr)
+                         *opened, "--screenshot-closed", str(stem)+"-closed.png",
+                         "--p2-report", str(stem)+".json"], dpr)
                     for pose, data in json.loads(Path(str(stem)+".json").read_text()).items():
                         state = data["state"]
                         print(stem, pose, state["accumulationSamples"], state["convergenceMs"], flush=True)

@@ -1413,8 +1413,10 @@ void ShelfPageTest::formalHostVisualGate()
         if(!localPath.isEmpty()) {
             auto room=std::make_shared<darkeye::render3d::ReflectionProbe>();
             room->id=QStringLiteral("shop-room");
-            room->lower={-1,-3,-0.5f};
-            room->upper={1,1,4};
+            // The shop rows are centered near world Y=1, not the origin.
+            room->center={0,1,0};
+            room->lower={-1,0.4f,-0.5f};
+            room->upper={1,1.6f,1};
             room->blendDistance=0.1f;
             room->map=darkeye::render3d::EnvironmentMap::loadHdr(localPath);
             QVERIFY(room->valid());
@@ -1423,6 +1425,7 @@ void ShelfPageTest::formalHostVisualGate()
             shopCanvas->setLighting(local);
             const auto reflected=shopCanvas->grabFramebuffer();
             QVERIFY(shopCanvas->statistics().probeBytes>0);
+            QVERIFY(reflected!=image);
             QVERIFY(saveScenario(reflected,QStringLiteral("shop-probe-%1").arg(sizeName),
                 QJsonObject{{"probeBytes",double(shopCanvas->statistics().probeBytes)}},
                 QStringLiteral("ShopSceneWidget")));

@@ -14,16 +14,22 @@ layout(std140, binding = 7) uniform Frame {
     vec4 debug; // debug view enum, AO bilateral flag, shadow bias per texel, reserved
 } frame;
 const float PI = 3.14159265359;
+vec2 octahedralSignNotZero(vec2 v)
+{
+    // sign(0)==0 in GLSL, which folds axis/zero-component normals onto the
+    // wrong octahedral half. Zero must map to +1 for a bijective fold.
+    return vec2(v.x<0.0?-1.0:1.0,v.y<0.0?-1.0:1.0);
+}
 vec2 encodeOctahedral(vec3 n)
 {
     n/=max(abs(n.x)+abs(n.y)+abs(n.z),0.00001);
-    if(n.z<0.0) n.xy=(1.0-abs(n.yx))*sign(n.xy);
+    if(n.z<0.0) n.xy=(1.0-abs(n.yx))*octahedralSignNotZero(n.xy);
     return n.xy;
 }
 vec3 decodeOctahedral(vec2 e)
 {
     vec3 n=vec3(e,1.0-abs(e.x)-abs(e.y));
-    if(n.z<0.0) n.xy=(1.0-abs(n.yx))*sign(n.xy);
+    if(n.z<0.0) n.xy=(1.0-abs(n.yx))*octahedralSignNotZero(n.xy);
     return normalize(n);
 }
 vec2 environmentUv(vec3 d)

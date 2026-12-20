@@ -308,9 +308,20 @@ bool Renderer::prepare(QRhi *rhi, QRhiRenderTarget *target,
         m_rhi = rhi;
         ++stats.resourceGenerations;
         stats.backend = QString::fromLatin1(rhi->backendName());
-        stats.deviceName = QString::fromLatin1(rhi->driverInfo().deviceName);
+        const auto driverInfo = rhi->driverInfo();
+        stats.deviceName = QString::fromLatin1(driverInfo.deviceName);
+        stats.deviceId = driverInfo.deviceId;
+        stats.vendorId = driverInfo.vendorId;
+        switch (driverInfo.deviceType) {
+        case QRhiDriverInfo::IntegratedDevice: stats.deviceType = QStringLiteral("integrated"); break;
+        case QRhiDriverInfo::DiscreteDevice: stats.deviceType = QStringLiteral("discrete"); break;
+        case QRhiDriverInfo::ExternalDevice: stats.deviceType = QStringLiteral("external"); break;
+        case QRhiDriverInfo::VirtualDevice: stats.deviceType = QStringLiteral("virtual"); break;
+        case QRhiDriverInfo::CpuDevice: stats.deviceType = QStringLiteral("cpu"); break;
+        case QRhiDriverInfo::UnknownDevice: stats.deviceType = QStringLiteral("unknown"); break;
+        }
         qCInfo(render3dLog) << "QRhi generation" << stats.resourceGenerations
-                           << stats.backend << "device" << rhi->driverInfo().deviceName;
+                           << stats.backend << "device" << driverInfo.deviceName;
     }
     initializeShaderResources();
     if(!m_lighting) m_lighting=std::make_unique<LightingResources>();

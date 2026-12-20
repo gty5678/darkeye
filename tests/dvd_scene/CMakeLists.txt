@@ -4,6 +4,8 @@ target_link_libraries(darkeye_dvd_scene_tests PRIVATE darkeye::dvd_scene Qt6::Te
 get_filename_component(_dvd_source_root "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)
 target_compile_definitions(darkeye_dvd_scene_tests PRIVATE
     DARKEYE_DVD_SOURCE_DIR="${_dvd_source_root}")
+target_include_directories(darkeye_dvd_scene_tests PRIVATE
+    "${_dvd_source_root}/apps/render3d_demo")
 darkeye_apply_compiler_options(darkeye_dvd_scene_tests)
 get_target_property(_dvd_qmake Qt6::qmake IMPORTED_LOCATION)
 get_filename_component(_dvd_qt_bin "${_dvd_qmake}" DIRECTORY)
@@ -27,6 +29,8 @@ if(TARGET darkeye_dvd_scene_demo)
     set_tests_properties(darkeye_dvd_json_loader_tests PROPERTIES
         ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${_dvd_qt_bin}")
 
+    target_compile_definitions(darkeye_dvd_scene_tests PRIVATE
+        DARKEYE_DVD_DEMO_EXECUTABLE="$<TARGET_FILE:darkeye_dvd_scene_demo>")
     add_test(NAME darkeye_dvd_scene_demo_smoke COMMAND darkeye_dvd_scene_demo --count 1000 --smoke-test)
     set_tests_properties(darkeye_dvd_scene_demo_smoke PROPERTIES TIMEOUT 20 RUN_SERIAL TRUE
         ENVIRONMENT "QT_QPA_PLATFORM_PLUGIN_PATH=${_dvd_qt_prefix}/plugins;QT_FORCE_STDERR_LOGGING=1"

@@ -33,7 +33,10 @@ bool LightingResources::resourcesWillChange(QSize size,const LightingSettings &s
     const std::shared_ptr<const EnvironmentMap> &environment) const
 {
     return !m_initialized || environment!=m_environment || settings.shadows!=m_settings.shadows
-        || settings.ambientOcclusion!=m_settings.ambientOcclusion || (settings.ambientOcclusion && size!=m_size);
+        || settings.ambientOcclusion!=m_settings.ambientOcclusion
+        || (settings.ambientOcclusion && size!=m_size)
+        || (settings.ambientOcclusion
+            && settings.aoDepthAwareUpsampling!=m_settings.aoDepthAwareUpsampling);
 }
 bool LightingResources::makeTarget(Target &target,QSize size,QRhiTexture::Format format,bool depth,QString &error)
 {
@@ -119,7 +122,9 @@ bool LightingResources::prepare(QRhi *rhi,QSize size,const LightingSettings &set
     }
     const bool shadowsChanged = settings.shadows != m_settings.shadows;
     const bool aoChanged = settings.ambientOcclusion != m_settings.ambientOcclusion
-        || (settings.ambientOcclusion && size != m_size);
+        || (settings.ambientOcclusion && size != m_size)
+        || (settings.ambientOcclusion
+            && settings.aoDepthAwareUpsampling != m_settings.aoDepthAwareUpsampling);
     if (shadowsChanged || aoChanged) {
         Target shadow, normalDepth, ao;
         if (shadowsChanged && settings.shadows
@@ -128,8 +133,12 @@ bool LightingResources::prepare(QRhi *rhi,QSize size,const LightingSettings &set
         if (aoChanged && settings.ambientOcclusion) {
             QSize half(std::max(1,size.width()/2),std::max(1,size.height()/2));
             if(half.width()>960 || half.height()>960) half=half.scaled(960,960,Qt::KeepAspectRatio);
+            // Legacy AO only reads .r, so keep its historical RGBA8 target;
+            // the opt-in bilateral path needs RGBA16F for depth/normal packing.
+            const auto aoFormat = settings.aoDepthAwareUpsampling
+                ? QRhiTexture::RGBA16F : QRhiTexture::RGBA8;
             if(!makeTarget(normalDepth,half,QRhiTexture::RGBA16F,true,error)
-                || !makeTarget(ao,half,QRhiTexture::RGBA16F,false,error)) return false;
+                || !makeTarget(ao,half,aoFormat,false,error)) return false;
         }
         m_shadowPipeline.reset(); m_depthPipeline.reset(); m_aoPipeline.reset(); m_aoBindings.reset();
         if (shadowsChanged) {
@@ -151,8 +160,12 @@ bool LightingResources::prepare(QRhi *rhi,QSize size,const LightingSettings &set
         if(texture) textureBytes+=quint64(texture->pixelSize().width())*texture->pixelSize().height()*8;
     if(m_specular) for(const auto &image:m_environment->specular) textureBytes+=quint64(image.width())*image.height()*8;
     if(m_shadow.color) textureBytes+=quint64(2048)*2048*8;
-    if(m_normalDepth.color) textureBytes+=quint64(m_normalDepth.color->pixelSize().width())*m_normalDepth.color->pixelSize().height()*16;
-    if(m_ao.color) textureBytes+=quint64(m_ao.color->pixelSize().width())*m_ao.color->pixelSize().height()*8;
+    // RGBA16F = 8 bytes/texel; legacy RGBA8 AO target = 4 bytes/texel.
+    if(m_normalDepth.color) textureBytes+=quint64(m_normalDepth.color->pixelSize().width())*m_normalDepth.color->pixelSize().height()*8;
+    if(m_ao.color) {
+        const quint64 aoBytesPerTexel=m_settings.aoDepthAwareUpsampling?8:4;
+        textureBytes+=quint64(m_ao.color->pixelSize().width())*m_ao.color->pixelSize().height()*aoBytesPerTexel;
+    }
     return true;
 }
 std::vector<QRhiShaderResourceBinding> LightingResources::bindings() const

@@ -169,6 +169,28 @@ QVector3D sampleFiltered(const QImage &image,const QVector3D &direction,float an
         +sample(image,localToWorld({0,-radius,center},direction));
     return sum/6.0f;
 }
+QVector3D sampleFootprintFiltered(const QImage &image,const QVector3D &direction,
+    float angularRadius)
+{
+    // Controlled downsample filter for the sharp top mip. A 5x5 grid spanning
+    // the output texel footprint (spacing about one input texel for the usual
+    // 4x equirect downsample) has partition-of-unity bilinear weights, so
+    // constants are preserved while a single bright texel does not disappear
+    // when its phase moves by half a texel. Longitude wrap is handled by
+    // sample() and the sampling pattern is rotationally symmetric in the
+    // tangent plane.
+    const float radius=std::min(std::max(angularRadius,0.0f),0.6f);
+    if(!(radius>0.0f)) return sample(image,direction);
+    QVector3D sum;
+    int taps=0;
+    for(int y=-2;y<=2;++y) for(int x=-2;x<=2;++x) {
+        const float tx=float(x)*radius*0.5f,ty=float(y)*radius*0.5f;
+        const float tz=std::sqrt(std::max(0.0f,1.0f-tx*tx-ty*ty));
+        sum+=sample(image,localToWorld({tx,ty,tz},direction));
+        ++taps;
+    }
+    return sum/float(std::max(1,taps));
+}
 unsigned specularSampleCount(const EnvironmentPreset &preset,int level)
 {
     if(level<=0) return 1;
@@ -229,9 +251,18 @@ std::shared_ptr<const EnvironmentMap> EnvironmentMap::loadHdr(const QString &pat
                 }
                 color=sum/std::max(weight,0.001f);
             } else if(level==0) {
-                // Keep the top mip sharp for narrow highlights; only lower
-                // rough mips integrate over their wider lobe/input texels.
-                color=sample(result->radiance,n);
+                // The top mip stays sharp, but when it downsamples the input we
+                // still filter over the output texel's input footprint instead
+                // of picking one bilinear center that is phase-sensitive.
+                const bool downsamples=width*height<result->radiance.width()*result->radiance.height();
+                if(downsamples) {
+                    const float outputHalfAngle=0.5f*std::max(2.0f*pi/float(width),
+                        pi/float(height));
+                    const float footprint=std::max(outputHalfAngle,inputTexelAngle*0.5f);
+                    color=sampleFootprintFiltered(result->radiance,n,footprint);
+                } else {
+                    color=sample(result->radiance,n);
+                }
             } else {
                 QVector3D sum; double weight=0;
                 for(unsigned i=0;i<samples;++i) {
@@ -260,6 +291,25 @@ std::shared_ptr<const EnvironmentMap> EnvironmentMap::loadHdr(const QString &pat
     for(int y=0;y<brdfHeight;++y) for(int x=0;x<brdfWidth;++x) {
         const float ndv=(x+0.5f)/brdfWidth,roughness=(y+0.5f)/brdfHeight;
         const QVector3D v(std::sqrt(std::max(0.0f,1-ndv*ndv)),0,ndv);
+        if(legacy) {
+            // Legacy contract: preserve the original single-precision BRDF
+            // accumulation and output values bit-for-bit instead of the newer
+            // double-accumulated/clamped path used by non-legacy presets.
+            float a=0,b=0;
+            for(unsigned i=0;i<brdfSamples;++i) {
+                const auto h=ggx(float(i)/float(brdfSamples),radicalInverse(i),roughness);
+                const float vdh=std::max(QVector3D::dotProduct(v,h),0.0f);
+                const auto l=h*(2*vdh)-v;
+                const float ndl=std::max(l.z(),0.0f),ndh=std::max(h.z(),0.001f);
+                if(ndl<=0) continue;
+                const float k=roughness*roughness/2;
+                const float g=(ndv/(ndv*(1-k)+k))*(ndl/(ndl*(1-k)+k));
+                const float visibility=g*vdh/(ndh*ndv),f=std::pow(1-vdh,5.0f);
+                a+=(1-f)*visibility; b+=f*visibility;
+            }
+            put(result->brdf,x,y,{a/float(brdfSamples),b/float(brdfSamples),0});
+            continue;
+        }
         double a=0,b=0;
         for(unsigned i=0;i<brdfSamples;++i) {
             const auto h=ggx(float(i)/float(brdfSamples),radicalInverse(i),roughness);

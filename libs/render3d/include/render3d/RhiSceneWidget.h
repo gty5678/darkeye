@@ -22,6 +22,9 @@ class Renderer;
 struct RenderStatistics {
     QString backend;
     QString deviceName;
+    QString deviceType; // QRhiDriverInfo::DeviceType name (reported by driver, not inferred)
+    quint64 deviceId = 0;
+    quint64 vendorId = 0;
     QSize pixelSize;
     int samples = 1;
     quint64 submittedFrames = 0;

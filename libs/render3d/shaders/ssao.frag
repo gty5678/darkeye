@@ -13,7 +13,9 @@ vec3 reconstruct(vec2 tex,float depth)
 void main()
 {
     vec4 data=texture(normalDepth,uv);
-    if(data.w<=0.0) { fragColor=vec4(1); return; }
+    // Empty background contract: R=1 AO, G=0 (no geometry), neutral normal
+    // (0,0,1) encoded as (0,0). Downstream consumers must reject G<=0 taps.
+    if(data.w<=0.0) { fragColor=vec4(1.0,0.0,0.0,0.0); return; }
     vec3 n=normalize(data.xyz),p=reconstruct(uv,data.w);
     vec3 tangent=normalize(cross(abs(n.y)<0.99?vec3(0,1,0):vec3(1,0,0),n));
     mat3 basis=mat3(tangent,cross(n,tangent),n);

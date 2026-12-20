@@ -1,5 +1,7 @@
 #include "dvd_scene/DvdSceneWidget.h"
 #include "DvdJsonLoader.h"
+#include "BuildIdentity.h"
+#include "ProbeIdleGuard.h"
 #include "render3d/GltfLoader.h"
 #include "dvd_scene/DvdModelAsset.h"
 #include <QApplication>
@@ -48,9 +50,27 @@
 using namespace darkeye::dvd_scene;
 using namespace darkeye::render3d;
 
-#ifndef DARKEYE_GIT_COMMIT
-#define DARKEYE_GIT_COMMIT "unknown"
-#endif
+static QString fixUtf8(const char *value)
+{
+    return value ? QString::fromUtf8(value) : QString();
+}
+
+static QString buildCommit()
+{
+    return fixUtf8(darkeyeBuildIdentity().commit);
+}
+
+static QJsonObject buildIdentityJson()
+{
+    const auto &identity=darkeyeBuildIdentity();
+    return QJsonObject{
+        {"commit",buildCommit()},
+        {"dirty",identity.dirty},
+        {"patchSummary",fixUtf8(identity.patchSummary)},
+        {"source",QStringLiteral("build-time git rev-parse HEAD + git status/diff")},
+        {"executableSourceRoot",fixUtf8(identity.source)}
+    };
+}
 
 static QString fileDigest(const QString &path)
 {
@@ -101,12 +121,17 @@ static QString motionLevelName(darkeye::motion::MotionLevel level)
     return QStringLiteral("unknown");
 }
 
-static double percentile(std::vector<double> values,double fraction)
+static QJsonValue percentileJson(std::vector<double> values,double fraction)
 {
-    if(values.empty()) return 0;
+    if(values.empty()) return QJsonValue::Null;
     std::sort(values.begin(),values.end());
     const auto index=std::size_t(std::clamp(int(std::ceil(values.size()*fraction))-1,0,int(values.size())-1));
     return values[index];
+}
+
+static QString stringDigest(const QString &value)
+{
+    return QString::fromLatin1(QCryptographicHash::hash(value.toUtf8(),QCryptographicHash::Sha256).toHex());
 }
 
 static double processCpuSeconds()
@@ -296,7 +321,16 @@ public:
         connect(open,&QPushButton::clicked,m_view,&DvdSceneWidget::toggleOpen);
         connect(back,&QPushButton::clicked,m_view,&DvdSceneWidget::returnToShelf);
         connect(reset,&QPushButton::clicked,this,[this] { m_view->scrollToIndex(0); });
-        connect(light,&QCheckBox::toggled,this,[this](bool enabled) { applyTheme(!enabled); });
+        connect(light,&QCheckBox::toggled,this,[this](bool enabled) {
+            const bool dark=!enabled;
+            if(!applyTheme(dark)) {
+                // Restore the checkbox to the still-active theme without recursing.
+                if(auto *box=findChild<QCheckBox *>(QStringLiteral("light-theme"))) {
+                    const QSignalBlocker blocker(box);
+                    box->setChecked(!m_themeDark);
+                }
+            }
+        });
         connect(hide,&QPushButton::clicked,this,[this] {
             m_view->hide();
             QTimer::singleShot(800,this,[this] { m_view->show(); });
@@ -418,14 +452,14 @@ public:
     {
         if(!reloadEnvironment(dark)) return false;
         applyThemeState(dark);
-        return true;
+        return themeStateMatches(dark);
     }
     bool setIblPreset(const QString &name)
     {
         if(name==QStringLiteral("legacy")) m_iblPreset=EnvironmentPreset::legacy();
         else if(name==QStringLiteral("high")) m_iblPreset=EnvironmentPreset::high();
         else return false;
-        return reloadEnvironment(m_themeDark);
+        return reloadEnvironment(m_themeDark) && themeStateMatches(m_themeDark);
     }
     void configureBenchmark(int width,int height,int warmupMs,int roundMs,int rounds)
     {
@@ -437,6 +471,10 @@ public:
         m_visualOutputDir=directory;
         m_statsTimer.stop();
         m_view->setEnabled(false);
+        // Disabling the canvas can move keyboard focus to a side-panel spin
+        // box; its blinking caret repaints the parent window and would submit
+        // extra QRhi frames, contaminating the idle observation.
+        if(auto *focus=QApplication::focusWidget()) focus->clearFocus();
         QTimer::singleShot(0,this,[this] { runVisualProbe(); });
     }
 
@@ -446,7 +484,7 @@ public:
         for(int i=0;i<count;++i)
             items.push_back({QStringLiteral("DVD-%1").arg(i+1,4,10,QChar('0')),
                 m_coverPaths.isEmpty()?QString():m_coverPaths[i%m_coverPaths.size()],
-                QStringLiteral("合成作品 %1").arg(i+1),i,false});
+                QStringLiteral("合成作品 %1").arg(i+1),i,false,false,{}});
         m_error->clear();
         const int combo=m_count->findData(count);
         if(combo>=0) m_count->setCurrentIndex(combo);
@@ -542,23 +580,50 @@ protected:
         return QMainWindow::eventFilter(object,event);
     }
 private:
+    QString environmentPath(bool dark) const
+    {
+        // Test-only override used to inject an unreadable theme HDR without
+        // replacing the embedded product resources.
+        const QString overridePath=dark?qEnvironmentVariable("DARKEYE_DVD_DEMO_DARK_HDR")
+                                      :qEnvironmentVariable("DARKEYE_DVD_DEMO_LIGHT_HDR");
+        if(!overridePath.isEmpty()) return overridePath;
+        return dark?QStringLiteral(":/dvd_scene_demo/fireplace_1k.hdr")
+                   :QStringLiteral(":/dvd_scene_demo/lebombo_1k.hdr");
+    }
+    QString expectedEnvironmentName(bool dark) const
+    {
+        return dark?QStringLiteral("fireplace_1k.hdr"):QStringLiteral("lebombo_1k.hdr");
+    }
     bool reloadEnvironment(bool dark)
     {
-        const QString path=dark?QStringLiteral(":/dvd_scene_demo/fireplace_1k.hdr")
-                              :QStringLiteral(":/dvd_scene_demo/lebombo_1k.hdr");
+        const QString path=environmentPath(dark);
         QString error;
         auto environment=EnvironmentMap::loadHdr(path,&error,m_iblPreset);
         if(!environment) {
-            m_environmentError=error;
-            qCritical().noquote()<<error;
+            m_environmentError=error.isEmpty()?QStringLiteral("Environment load failed"):error;
+            qCritical().noquote()<<m_environmentError;
             return false;
         }
         m_view->renderWidget()->setEnvironment(environment);
+        if(m_view->renderWidget()->environmentSource()!=path) {
+            m_environmentError=QStringLiteral("Environment source mismatch: expected %1, got %2")
+                .arg(path,m_view->renderWidget()->environmentSource());
+            qCritical().noquote()<<m_environmentError;
+            return false;
+        }
         m_themeDark=dark;
-        m_environmentName=dark?QStringLiteral("fireplace_1k.hdr"):QStringLiteral("lebombo_1k.hdr");
+        m_environmentName=expectedEnvironmentName(dark);
         m_environmentPresetName=m_iblPreset.name;
         m_environmentError.clear();
         return true;
+    }
+    bool themeStateMatches(bool dark) const
+    {
+        const auto *canvas=m_view->renderWidget();
+        return m_themeDark==dark
+            && m_environmentName==expectedEnvironmentName(dark)
+            && m_environmentPresetName==m_iblPreset.name
+            && canvas->environmentSource()==environmentPath(dark);
     }
     void applyThemeState(bool dark)
     {
@@ -570,10 +635,20 @@ private:
         }
         m_statsFingerprint.clear();
     }
-    void applyTheme(bool dark)
+    bool applyTheme(bool dark)
     {
-        if(!reloadEnvironment(dark)) { m_error->setText(m_environmentError); return; }
+        if(!reloadEnvironment(dark)) {
+            m_error->setText(m_environmentError);
+            return false;
+        }
         applyThemeState(dark);
+        if(!themeStateMatches(dark)) {
+            m_environmentError=QStringLiteral("Theme state mismatch after applying %1")
+                .arg(dark?QStringLiteral("dark"):QStringLiteral("light"));
+            m_error->setText(m_environmentError);
+            return false;
+        }
+        return true;
     }
     void setPhysicalViewport(int width,int height)
     {
@@ -627,19 +702,62 @@ private:
         }
         return result;
     }
+    QJsonObject sceneMetadataJson(const QString &kind) const
+    {
+        const auto covers=coverHashesJson();
+        QStringList coverTokens;
+        for(const auto &entry:covers) {
+            const auto object=entry.toObject();
+            coverTokens.append(object.value(QStringLiteral("name")).toString()+QStringLiteral(":")+
+                object.value(QStringLiteral("sha256")).toString());
+        }
+        const auto *canvas=m_view->renderWidget();
+        const auto camera=canvas->camera();
+        QJsonObject result;
+        result["kind"]=kind;
+        result["pose"]=QStringLiteral("fixed-camera-indexed-shelf");
+        result["datasetDigest"]=stringDigest(coverTokens.join(QLatin1Char('|')));
+        result["camera"]=QJsonObject{{"yaw",camera.yaw},{"pitch",camera.pitch},
+            {"distance",camera.distance},{"verticalFov",camera.verticalFov},
+            {"target",vectorJson(camera.target)}};
+        result["coverCount"]=covers.size();
+        result["shellPreset"]=m_shellPreset?m_shellPreset->currentText():QString();
+        result["theme"]=m_themeDark?QStringLiteral("dark"):QStringLiteral("light");
+        result["motionLevel"]=motionLevelName(m_view->motionLevel());
+        return result;
+    }
     QJsonObject metadata() const
     {
         const auto *canvas=m_view->renderWidget();
         const auto &stats=canvas->statistics();
         const auto camera=canvas->camera();
         QJsonObject result;
-        result["baselineOrCandidateCommit"]=QStringLiteral(DARKEYE_GIT_COMMIT);
+        result["baselineOrCandidateCommit"]=buildCommit();
+        result["build"]=buildIdentityJson();
         result["qtVersion"]=QString::fromLatin1(qVersion());
         result["os"]=QSysInfo::prettyProductName();
         result["kernel"]=QSysInfo::kernelVersion();
         result["architecture"]=QSysInfo::currentCpuArchitecture();
         result["backend"]=stats.backend;
         result["deviceName"]=stats.deviceName;
+        result["deviceId"]=QString::number(stats.deviceId);
+        result["vendorId"]=QString::number(stats.vendorId);
+        result["deviceType"]=stats.deviceType;
+        result["driverVersion"]=QJsonValue::Null;
+        result["driverVersionUnavailableReason"]=QStringLiteral(
+            "QRhiDriverInfo exposes deviceName/deviceId/vendorId/deviceType but no driver version.");
+        result["gpuTimeMs"]=QJsonValue::Null;
+        result["gpuMemoryBytes"]=QJsonValue::Null;
+        result["gpuFeatureStatus"]=QJsonObject{
+            {"backendSource",QStringLiteral("QRhi::backendName() via canvas statistics")},
+            {"deviceSource",QStringLiteral("QRhi::driverInfo() via canvas statistics")},
+            {"timestampQuerySource",QJsonValue::Null},
+            {"timestampQueryUnavailableReason",QStringLiteral(
+                "QRhi public API exposes no portable GPU timestamp query; EnableTimestamps is backend-specific and not queryable here.")},
+            {"driverMemorySource",QJsonValue::Null},
+            {"driverMemoryUnavailableReason",QStringLiteral(
+                "Driver allocation totals are not exposed by QRhi; textureEstimateBytes is a renderer-owned estimate only.")}
+        };
         result["pixelWidth"]=stats.pixelSize.width();
         result["pixelHeight"]=stats.pixelSize.height();
         result["logicalWidth"]=canvas->width();
@@ -697,15 +815,24 @@ private:
             }
             const auto meta=metadata();
             QJsonObject report;
+            const auto &stats=m_view->renderWidget()->statistics();
             report["schemaVersion"]=2;
             report["kind"]=QStringLiteral("render3d-p0-benchmark");
-            report["baselineSha"]=QStringLiteral(DARKEYE_GIT_COMMIT);
+            report["baselineSha"]=buildCommit();
+            report["gitCommit"]=buildCommit();
+            report["build"]=buildIdentityJson();
             report["qtVersion"]=QString::fromLatin1(qVersion());
             report["os"]=QSysInfo::prettyProductName();
             report["kernel"]=QSysInfo::kernelVersion();
             report["architecture"]=QSysInfo::currentCpuArchitecture();
-            report["backend"]=m_view->renderWidget()->statistics().backend;
-            report["deviceName"]=m_view->renderWidget()->statistics().deviceName;
+            report["backend"]=stats.backend;
+            report["deviceName"]=stats.deviceName;
+            report["deviceId"]=QString::number(stats.deviceId);
+            report["vendorId"]=QString::number(stats.vendorId);
+            report["deviceType"]=stats.deviceType;
+            report["driverVersion"]=QJsonValue::Null;
+            report["driverVersionUnavailableReason"]=QStringLiteral(
+                "QRhiDriverInfo exposes deviceName/deviceId/vendorId/deviceType but no driver version.");
             report["lighting"]=lightingJson();
             report["shellPreset"]=m_shellPreset?m_shellPreset->currentText():QString();
             report["theme"]=m_themeDark?QStringLiteral("dark"):QStringLiteral("light");
@@ -715,11 +842,12 @@ private:
             report["requestedPhysicalHeight"]=m_benchmarkHeight;
             report["logicalWidth"]=m_view->renderWidget()->width();
             report["logicalHeight"]=m_view->renderWidget()->height();
-            report["pixelWidth"]=m_view->renderWidget()->statistics().pixelSize.width();
-            report["pixelHeight"]=m_view->renderWidget()->statistics().pixelSize.height();
-            report["samples"]=m_view->renderWidget()->statistics().samples;
+            report["pixelWidth"]=stats.pixelSize.width();
+            report["pixelHeight"]=stats.pixelSize.height();
+            report["samples"]=stats.samples;
             report["benchmarkConfig"]=QJsonObject{{"warmupMs",m_benchmarkWarmupMs},
                 {"roundMs",m_benchmarkRoundMs},{"rounds",m_benchmarkRounds}};
+            report["scene"]=sceneMetadataJson(QStringLiteral("dvd-shelf-benchmark"));
             report["covers"]=coverHashesJson();
             report["metadataAtEnd"]=meta;
             report["measurements"]=m_benchmarkMeasurements;
@@ -729,14 +857,30 @@ private:
                 "QRhi public API exposes no portable GPU timestamp query; use PIX/Xcode GPU capture for GPU time.");
             report["gpuMemoryUnavailableReason"]=QStringLiteral(
                 "Driver allocation totals are not exposed by QRhi; textureEstimateBytes is a renderer-owned estimate only.");
+            report["gpuFeatureStatus"]=QJsonObject{
+                {"backendSource",QStringLiteral("QRhi::backendName() via canvas statistics")},
+                {"deviceSource",QStringLiteral("QRhi::driverInfo() via canvas statistics")},
+                {"timestampQuerySource",QJsonValue::Null},
+                {"timestampQueryUnavailableReason",QStringLiteral(
+                    "QRhi public API exposes no portable GPU timestamp query; use PIX/Xcode GPU capture.")},
+                {"driverMemorySource",QJsonValue::Null},
+                {"driverMemoryUnavailableReason",QStringLiteral(
+                    "Driver allocation totals are not exposed by QRhi; textureEstimateBytes is a renderer-owned estimate only.")}
+            };
+            report["passed"]=m_benchmarkInvalidReasons.isEmpty();
+            report["invalidReasons"]=QJsonArray::fromStringList(m_benchmarkInvalidReasons);
             report["note"]=QStringLiteral(
                 "Actual backend=%1; 4x MSAA; requested %2x%3 physical pixels; eight deterministic synthetic covers; "
                 "fixed camera with indexed shelf steps. Warm-up and 3 rounds per count; frameSubmissions is CPU submission, "
                 "not presentation FPS; GPU time/memory remain null with reasons. Demo flags differ from formal shelf host flags.")
-                .arg(m_view->renderWidget()->statistics().backend).arg(m_benchmarkWidth).arg(m_benchmarkHeight);
+                .arg(stats.backend).arg(m_benchmarkWidth).arg(m_benchmarkHeight);
             file.write(QJsonDocument(report).toJson());
             file.close();
-            qApp->exit(0); return;
+            if(!m_benchmarkInvalidReasons.isEmpty()) {
+                qCritical("DVD benchmark failed validation: %s",
+                    qPrintable(m_benchmarkInvalidReasons.join(QStringLiteral("; "))));
+            }
+            qApp->exit(m_benchmarkInvalidReasons.isEmpty()?0:3); return;
         }
         const int count=counts[m_benchmarkIndex];
         m_view->setItems(m_benchmarkItems.mid(0,count));
@@ -760,6 +904,9 @@ private:
         m_benchmarkTotalResources=0;
         m_benchmarkTotalPipelines=0;
         m_benchmarkTotalGeometryUploads=0;
+        m_benchmarkTotalCpuSamples=0;
+        m_benchmarkTotalFrameIntervalSamples=0;
+        m_benchmarkTotalTickSamples=0;
         QTimer::singleShot(400,this,[this] {
             m_benchmarkClock.restart();
             m_benchmarkLastTickNs=0;
@@ -804,19 +951,38 @@ private:
         const quint64 frames=stats.submittedFrames-m_roundFrames0;
         const int steps=m_benchmarkStep-m_roundStep0;
         const double cpuSeconds=processCpuSeconds()-m_roundCpuStart;
+        QJsonArray roundInvalidReasons;
+        if(duration<=0.0) roundInvalidReasons.append(QStringLiteral("non_positive_duration"));
+        if(frames<2) roundInvalidReasons.append(QStringLiteral("too_few_frame_submissions:%1").arg(frames));
+        if(m_benchmarkRoundCpuFrames.empty()) roundInvalidReasons.append(QStringLiteral("empty_cpu_submission_samples"));
+        if(m_benchmarkRoundFrameIntervals.empty()) roundInvalidReasons.append(QStringLiteral("empty_frame_interval_samples"));
+        if(m_benchmarkRoundTickIntervals.empty()) roundInvalidReasons.append(QStringLiteral("empty_interaction_tick_samples"));
+        if(steps<1) roundInvalidReasons.append(QStringLiteral("zero_interaction_steps"));
         QJsonObject round;
         round["round"]=m_benchmarkRound;
+        const int currentCount=m_view->itemCount();
+        round["databaseIndex"]=currentCount;
         round["durationSeconds"]=duration;
         round["frameSubmissions"]=double(frames);
-        round["frameSubmissionHz"]=frames/std::max(duration,1e-6);
-        round["interactionStepHz"]=steps/std::max(duration,1e-6);
-        round["p50InteractionStepMs"]=percentile(m_benchmarkRoundTickIntervals,0.50);
-        round["p95InteractionStepMs"]=percentile(m_benchmarkRoundTickIntervals,0.95);
-        round["p50FrameIntervalMs"]=percentile(m_benchmarkRoundFrameIntervals,0.50);
-        round["p95FrameIntervalMs"]=percentile(m_benchmarkRoundFrameIntervals,0.95);
-        round["p50CpuSubmissionMs"]=percentile(m_benchmarkRoundCpuFrames,0.50);
-        round["p95CpuSubmissionMs"]=percentile(m_benchmarkRoundCpuFrames,0.95);
+        round["frameSubmissionHz"]=duration>0?QJsonValue(double(frames)/duration):QJsonValue::Null;
+        round["interactionStepHz"]=duration>0?QJsonValue(double(steps)/duration):QJsonValue::Null;
+        round["interactionStepSamples"]=int(m_benchmarkRoundTickIntervals.size());
+        round["frameIntervalSamples"]=int(m_benchmarkRoundFrameIntervals.size());
+        round["cpuSubmissionSamples"]=int(m_benchmarkRoundCpuFrames.size());
+        round["p50InteractionStepMs"]=percentileJson(m_benchmarkRoundTickIntervals,0.50);
+        round["p95InteractionStepMs"]=percentileJson(m_benchmarkRoundTickIntervals,0.95);
+        round["p50FrameIntervalMs"]=percentileJson(m_benchmarkRoundFrameIntervals,0.50);
+        round["p95FrameIntervalMs"]=percentileJson(m_benchmarkRoundFrameIntervals,0.95);
+        round["p50CpuSubmissionMs"]=percentileJson(m_benchmarkRoundCpuFrames,0.50);
+        round["p95CpuSubmissionMs"]=percentileJson(m_benchmarkRoundCpuFrames,0.95);
         round["processCpuSeconds"]=cpuSeconds;
+        round["valid"]=roundInvalidReasons.isEmpty();
+        round["invalidReasons"]=roundInvalidReasons;
+        for(const auto &reasonValue:roundInvalidReasons) {
+            const auto reason=reasonValue.toString();
+            m_benchmarkInvalidReasons.append(QStringLiteral("count %1 round %2: %3")
+                .arg(currentCount).arg(m_benchmarkRound).arg(reason));
+        }
         round["drawCalls"]=stats.drawCalls;
         round["drawnPrimitives"]=stats.visibleItems;
         round["visibleDvdCount"]=m_view->visibleItemCount();
@@ -847,6 +1013,9 @@ private:
             m_benchmarkRoundFrameIntervals.begin(),m_benchmarkRoundFrameIntervals.end());
         m_benchmarkAllCpuFrames.insert(m_benchmarkAllCpuFrames.end(),
             m_benchmarkRoundCpuFrames.begin(),m_benchmarkRoundCpuFrames.end());
+        m_benchmarkTotalCpuSamples+=m_benchmarkRoundCpuFrames.size();
+        m_benchmarkTotalFrameIntervalSamples+=m_benchmarkRoundFrameIntervals.size();
+        m_benchmarkTotalTickSamples+=m_benchmarkRoundTickIntervals.size();
         if(++m_benchmarkRound<m_benchmarkRounds) {
             beginBenchmarkRound(nowNs);
             return;
@@ -859,23 +1028,45 @@ private:
         m_benchmarkPhase=BenchmarkPhase::Settle;
         const auto &canvas=*m_view->renderWidget();
         const auto &stats=canvas.statistics();
+        QJsonArray measurementInvalidReasons;
+        if(m_benchmarkTotalDuration<=0.0) measurementInvalidReasons.append(QStringLiteral("non_positive_total_duration"));
+        if(m_benchmarkTotalFrames<quint64(m_benchmarkRounds)*2)
+            measurementInvalidReasons.append(QStringLiteral("too_few_total_frame_submissions:%1").arg(m_benchmarkTotalFrames));
+        if(m_benchmarkAllCpuFrames.empty()) measurementInvalidReasons.append(QStringLiteral("empty_cpu_submission_samples"));
+        if(m_benchmarkAllFrameIntervals.empty()) measurementInvalidReasons.append(QStringLiteral("empty_frame_interval_samples"));
+        if(m_benchmarkAllTickIntervals.empty()) measurementInvalidReasons.append(QStringLiteral("empty_interaction_tick_samples"));
+        if(m_benchmarkTotalSteps<quint64(m_benchmarkRounds))
+            measurementInvalidReasons.append(QStringLiteral("too_few_interaction_steps:%1").arg(m_benchmarkTotalSteps));
+        const int totalCount=m_view->itemCount();
         QJsonObject measurement;
-        measurement["totalDvdCount"]=m_view->itemCount();
+        measurement["totalDvdCount"]=totalCount;
         measurement["visibleDvdCount"]=m_view->visibleItemCount();
         measurement["pixelWidth"]=stats.pixelSize.width();
         measurement["pixelHeight"]=stats.pixelSize.height();
         measurement["dpr"]=canvas.devicePixelRatioF();
         measurement["samples"]=stats.samples;
         measurement["frameSubmissions"]=double(m_benchmarkTotalFrames);
-        measurement["frameSubmissionHz"]=m_benchmarkTotalFrames/std::max(m_benchmarkTotalDuration,1e-6);
-        measurement["interactionStepHz"]=m_benchmarkTotalSteps/std::max(m_benchmarkTotalDuration,1e-6);
-        measurement["p50InteractionStepMs"]=percentile(m_benchmarkAllTickIntervals,0.50);
-        measurement["p95InteractionStepMs"]=percentile(m_benchmarkAllTickIntervals,0.95);
-        measurement["p50FrameIntervalMs"]=percentile(m_benchmarkAllFrameIntervals,0.50);
-        measurement["p95FrameIntervalMs"]=percentile(m_benchmarkAllFrameIntervals,0.95);
-        measurement["p50CpuSubmissionMs"]=percentile(m_benchmarkAllCpuFrames,0.50);
-        measurement["p95CpuSubmissionMs"]=percentile(m_benchmarkAllCpuFrames,0.95);
+        measurement["frameSubmissionHz"]=m_benchmarkTotalDuration>0
+            ?QJsonValue(double(m_benchmarkTotalFrames)/m_benchmarkTotalDuration):QJsonValue::Null;
+        measurement["interactionStepHz"]=m_benchmarkTotalDuration>0
+            ?QJsonValue(double(m_benchmarkTotalSteps)/m_benchmarkTotalDuration):QJsonValue::Null;
+        measurement["interactionStepSamples"]=int(m_benchmarkTotalTickSamples);
+        measurement["frameIntervalSamples"]=int(m_benchmarkTotalFrameIntervalSamples);
+        measurement["cpuSubmissionSamples"]=int(m_benchmarkTotalCpuSamples);
+        measurement["p50InteractionStepMs"]=percentileJson(m_benchmarkAllTickIntervals,0.50);
+        measurement["p95InteractionStepMs"]=percentileJson(m_benchmarkAllTickIntervals,0.95);
+        measurement["p50FrameIntervalMs"]=percentileJson(m_benchmarkAllFrameIntervals,0.50);
+        measurement["p95FrameIntervalMs"]=percentileJson(m_benchmarkAllFrameIntervals,0.95);
+        measurement["p50CpuSubmissionMs"]=percentileJson(m_benchmarkAllCpuFrames,0.50);
+        measurement["p95CpuSubmissionMs"]=percentileJson(m_benchmarkAllCpuFrames,0.95);
         measurement["processCpuSeconds"]=m_benchmarkTotalProcessCpu;
+        measurement["valid"]=measurementInvalidReasons.isEmpty();
+        measurement["invalidReasons"]=measurementInvalidReasons;
+        for(const auto &reasonValue:measurementInvalidReasons) {
+            const auto reason=reasonValue.toString();
+            m_benchmarkInvalidReasons.append(QStringLiteral("count %1: %2")
+                .arg(totalCount).arg(reason));
+        }
         measurement["drawCalls"]=stats.drawCalls;
         measurement["drawnPrimitives"]=stats.visibleItems;
         measurement["transmissionPasses"]=stats.transmissionPasses;
@@ -1017,7 +1208,7 @@ private:
         for(int i=0;i<count;++i)
             items.push_back({QStringLiteral("probe-%1").arg(i+1,4,10,QChar('0')),
                 covers.isEmpty()?QString():covers[i%covers.size()],
-                QStringLiteral("PROBE %1").arg(i+1),i,false});
+                QStringLiteral("PROBE %1").arg(i+1),i,false,false,{}});
         return items;
     }
     bool captureProbe(const QString &name,const QJsonObject &extra,QJsonArray &entries,QString &error)
@@ -1028,6 +1219,21 @@ private:
         const auto image=canvas->grabFramebuffer();
         if(image.isNull()) { error=QStringLiteral("Null framebuffer for %1").arg(name); return false; }
         if(!canvas->lastError().isEmpty()) { error=QStringLiteral("Renderer error: ")+canvas->lastError(); return false; }
+        const auto entryMetadata=metadata();
+        if(extra.contains(QStringLiteral("theme"))
+           && entryMetadata.value(QStringLiteral("theme")).toString()!=extra.value(QStringLiteral("theme")).toString()) {
+            error=QStringLiteral("Theme metadata mismatch for %1: expected %2, got %3")
+                .arg(name,extra.value(QStringLiteral("theme")).toString(),
+                     entryMetadata.value(QStringLiteral("theme")).toString());
+            return false;
+        }
+        if(extra.contains(QStringLiteral("environment"))
+           && entryMetadata.value(QStringLiteral("environment")).toString()!=extra.value(QStringLiteral("environment")).toString()) {
+            error=QStringLiteral("Environment metadata mismatch for %1: expected %2, got %3")
+                .arg(name,extra.value(QStringLiteral("environment")).toString(),
+                     entryMetadata.value(QStringLiteral("environment")).toString());
+            return false;
+        }
         const auto path=QDir(m_visualOutputDir).filePath(name+QStringLiteral(".png"));
         if(QFileInfo::exists(path)) { error=QStringLiteral("Refusing to overwrite existing file ")+path; return false; }
         if(!image.save(path,"PNG")) { error=QStringLiteral("Cannot save ")+path; return false; }
@@ -1037,84 +1243,218 @@ private:
         entry["sha256"]=fileDigest(path);
         entry["imageWidth"]=image.width();
         entry["imageHeight"]=image.height();
-        entry["metadata"]=metadata();
+        entry["metadata"]=entryMetadata;
         entry["extra"]=extra;
         entries.append(entry);
         return true;
     }
+    QString writeProbeFailure(const QString &reason,const QString &detail,const QJsonObject &context)
+    {
+        if(m_visualOutputDir.isEmpty()) return {};
+        if(!QDir().mkpath(m_visualOutputDir)) return {};
+        const auto base=QDir(m_visualOutputDir);
+        if(QFileInfo::exists(base.filePath(QStringLiteral("manifest.json")))) {
+            // Never overwrite a completed evidence directory.
+            return {};
+        }
+        QString path;
+        QFile file;
+        for(int index=0;index<1000;++index) {
+            const QString name=index==0?QStringLiteral("failure.json")
+                :QStringLiteral("failure-%1.json").arg(index);
+            path=base.filePath(name);
+            file.setFileName(path);
+            if(file.open(QIODevice::WriteOnly|QIODevice::NewOnly)) break;
+        }
+        if(!file.isOpen()) return {};
+        QJsonObject failure;
+        failure["schemaVersion"]=2;
+        failure["kind"]=QStringLiteral("render3d-p0-visual-probe-failure");
+        failure["status"]=QStringLiteral("failed");
+        failure["passed"]=false;
+        failure["reason"]=reason;
+        failure["detail"]=detail;
+        failure["context"]=context;
+        failure["runMetadata"]=metadata();
+        failure["overwroteExistingFiles"]=false;
+        file.write(QJsonDocument(failure).toJson());
+        file.close();
+        return path;
+    }
     void runVisualProbe()
     {
-        auto fail=[](const QString &message) {
-            qCritical().noquote()<<message;
+        m_statsTimer.stop();
+        m_benchmarkTimer.stop();
+        // The probe is fully scripted. Remove keyboard focus from side-panel
+        // editors: a blinking spin-box caret repaints the parent window (and
+        // therefore the QRhi child) even when the 3D scene is truly idle.
+        for(auto *widget:findChildren<QWidget *>()) widget->setFocusPolicy(Qt::NoFocus);
+        if(auto *focus=QApplication::focusWidget()) focus->clearFocus();
+        bool failed=false;
+        QString failureReason;
+        auto fail=[&](const QString &reason,const QString &detail,const QJsonObject &context={}) {
+            if(failed) return;
+            failed=true;
+            failureReason=reason;
+            const auto failurePath=writeProbeFailure(reason,detail,context);
+            qCritical().noquote()<<QStringLiteral("DVD visual probe failed [%1]: %2 (failure record: %3)")
+                .arg(reason,detail,failurePath.isEmpty()?QStringLiteral("not written"):failurePath);
+            // Stop all probe-side scheduling; the application exits without
+            // rewriting or replacing any previous evidence directory.
+            m_statsTimer.stop();
+            m_benchmarkTimer.stop();
+            m_view->setEnabled(true);
             qApp->exit(2);
         };
-        if(!m_modelReady) return fail(QStringLiteral("Demo model not ready"));
+        if(!m_modelReady) return fail(QStringLiteral("model_not_ready"),QStringLiteral("Demo model not ready"));
         if(!QDir().mkpath(m_visualOutputDir))
-            return fail(QStringLiteral("Cannot create visual probe directory ")+m_visualOutputDir);
+            return fail(QStringLiteral("output_not_writable"),
+                QStringLiteral("Cannot create visual probe directory ")+m_visualOutputDir);
         if(QFileInfo::exists(QDir(m_visualOutputDir).filePath(QStringLiteral("manifest.json"))))
-            return fail(QStringLiteral("Refusing to overwrite existing manifest.json"));
+            return fail(QStringLiteral("refuse_overwrite"),
+                QStringLiteral("Refusing to overwrite existing manifest.json"));
         const auto covers=makeProbeCovers();
-        if(covers.size()<6) return fail(QStringLiteral("Cannot generate synthetic probe covers"));
+        if(covers.size()<6) return fail(QStringLiteral("cover_generation_failed"),
+            QStringLiteral("Cannot generate synthetic probe covers"));
         auto *canvas=m_view->renderWidget();
         canvas->setSampleCount(4);
         m_view->setMotionLevel(darkeye::motion::MotionLevel::Full);
         setPhysicalViewport(1280,720);
-        applyTheme(false);
+        if(!applyTheme(false) || !themeStateMatches(false))
+            return fail(QStringLiteral("theme_load_failed"),
+                m_environmentError.isEmpty()?QStringLiteral("Light theme failed to apply"):m_environmentError,
+                QJsonObject{{"expectedTheme",QStringLiteral("light")},
+                    {"expectedEnvironment",expectedEnvironmentName(false)}});
         m_view->setItems(probeItems(20,covers));
         if(!waitProbeUntil([this] { return m_view->pendingCovers()==0; },8000))
-            return fail(QStringLiteral("Probe covers did not finish loading"));
+            return fail(QStringLiteral("cover_load_timeout"),
+                QStringLiteral("Probe covers did not finish loading"),
+                QJsonObject{{"pendingCovers",m_view->pendingCovers()}});
         waitProbeMs(700);
-        // Wait until scene/cover transitions stop requesting frames before the
-        // 2 s static observation window.
+        QWidget *topLevel=m_view->window();
+        if(!m_view->isVisible() || !topLevel || !topLevel->isVisible() || !topLevel->windowHandle())
+            return fail(QStringLiteral("window_not_created"),
+                QStringLiteral("Probe window is not visible or has no native handle"));
+        if(!canvas->lastError().isEmpty())
+            return fail(QStringLiteral("renderer_error"),canvas->lastError());
         {
+            QElapsedTimer firstFrame; firstFrame.start();
+            while(canvas->statistics().submittedFrames==0 && firstFrame.elapsed()<5000)
+                waitProbeMs(50);
+            if(canvas->statistics().submittedFrames==0)
+                return fail(QStringLiteral("no_frame_submitted"),
+                    QStringLiteral("No frame was submitted within 5000 ms; window/rendering unavailable"),
+                    QJsonObject{{"submittedFrames",double(canvas->statistics().submittedFrames)}});
+            if(canvas->statistics().geometryCount==0)
+                return fail(QStringLiteral("scene_geometry_missing"),
+                    QStringLiteral("First frame submitted without scene geometry"));
+        }
+        // Wait until scene/cover transitions stop requesting frames before the
+        // 2 s static observation window. The total deadline never resets; only
+        // the quiet window restarts when submittedFrames changes.
+        QJsonObject idleWaitInfo;
+        {
+            ProbeIdleGuard guard(600,60000,canvas->statistics().submittedFrames);
             QElapsedTimer stable; stable.start();
-            quint64 last=canvas->statistics().submittedFrames;
-            while(stable.elapsed()<60000) {
+            while(true) {
                 waitProbeMs(50);
                 const auto current=canvas->statistics().submittedFrames;
-                if(current!=last) { last=current; stable.restart(); }
-                if(stable.elapsed()>=600) break;
+                const auto observation=guard.observe(stable.elapsed(),current);
+                if(observation.state==ProbeIdleGuard::State::Quiet) {
+                    idleWaitInfo=QJsonObject{
+                        {"state",QStringLiteral("quiet")},
+                        {"elapsedMs",double(observation.elapsedMs)},
+                        {"quietElapsedMs",double(observation.quietElapsedMs)},
+                        {"submittedFramesDelta",double(observation.framesDelta)},
+                        {"quietWindowMs",double(guard.quietMs())},
+                        {"absoluteDeadlineMs",double(guard.totalTimeoutMs())}};
+                    break;
+                }
+                if(observation.state==ProbeIdleGuard::State::TimedOut) {
+                    return fail(QStringLiteral("idle_timeout"),
+                        QStringLiteral("Scene kept submitting frames until the absolute idle deadline (%1 ms); frames delta %2, quiet elapsed %3 ms")
+                            .arg(observation.elapsedMs).arg(observation.framesDelta)
+                            .arg(observation.quietElapsedMs),
+                        QJsonObject{
+                            {"state",QStringLiteral("timed_out")},
+                            {"reason",observation.reason},
+                            {"elapsedMs",double(observation.elapsedMs)},
+                            {"quietElapsedMs",double(observation.quietElapsedMs)},
+                            {"submittedFramesDelta",double(observation.framesDelta)},
+                            {"submittedFrames",double(current)},
+                            {"quietWindowMs",double(guard.quietMs())},
+                            {"absoluteDeadlineMs",double(guard.totalTimeoutMs())}});
+                }
             }
         }
         const QJsonObject runMetadata=metadata();
+        if(runMetadata.value(QStringLiteral("theme")).toString()!=QStringLiteral("light")
+           || runMetadata.value(QStringLiteral("environment")).toString()!=expectedEnvironmentName(false)) {
+            return fail(QStringLiteral("theme_metadata_mismatch"),
+                QStringLiteral("Run metadata does not match the applied light theme"),
+                QJsonObject{{"expectedTheme",QStringLiteral("light")},
+                    {"expectedEnvironment",expectedEnvironmentName(false)}});
+        }
         const quint64 idleBefore=canvas->statistics().submittedFrames;
         waitProbeMs(2000);
         const quint64 idleAfter=canvas->statistics().submittedFrames;
         const quint64 idleDelta=idleAfter-idleBefore;
+        if(idleDelta!=0) {
+            return fail(QStringLiteral("idle_observation_nonzero"),
+                QStringLiteral("Static observation observed %1 submitted frames").arg(idleDelta),
+                QJsonObject{{"submittedFramesBefore",double(idleBefore)},
+                    {"submittedFramesAfter",double(idleAfter)},
+                    {"submittedFramesDelta",double(idleDelta)}});
+        }
         QJsonArray entries;
         QString error;
         const auto capture=[&](const QString &name,const QJsonObject &extra={}) {
             if(!captureProbe(name,extra,entries,error)) {
-                fail(error);
+                fail(QStringLiteral("capture_failed"),error,QJsonObject{{"scenario",name}});
                 return false;
             }
             return true;
         };
         if(!capture(QStringLiteral("shelf-light-1280x720"),
             QJsonObject{{"theme",QStringLiteral("light")},
+                {"environment",expectedEnvironmentName(false)},
                 {"requestedPhysicalWidth",1280},{"requestedPhysicalHeight",720}})) return;
         setPhysicalViewport(1920,1080);
         waitProbeMs(350);
         if(!capture(QStringLiteral("shelf-light-1920x1080"),
             QJsonObject{{"theme",QStringLiteral("light")},
+                {"environment",expectedEnvironmentName(false)},
                 {"requestedPhysicalWidth",1920},{"requestedPhysicalHeight",1080}})) return;
         setPhysicalViewport(1280,720);
         waitProbeMs(150);
-        applyTheme(true);
+        if(!applyTheme(true) || !themeStateMatches(true))
+            return fail(QStringLiteral("theme_load_failed"),
+                m_environmentError.isEmpty()?QStringLiteral("Dark theme failed to apply"):m_environmentError,
+                QJsonObject{{"expectedTheme",QStringLiteral("dark")},
+                    {"expectedEnvironment",expectedEnvironmentName(true)},
+                    {"actualMetadata",metadata()}});
         waitProbeMs(450);
         if(!capture(QStringLiteral("shelf-dark-1280x720"),
             QJsonObject{{"theme",QStringLiteral("dark")},
+                {"environment",expectedEnvironmentName(true)},
                 {"requestedPhysicalWidth",1280},{"requestedPhysicalHeight",720}})) return;
-        applyTheme(false);
+        if(!applyTheme(false) || !themeStateMatches(false))
+            return fail(QStringLiteral("theme_load_failed"),
+                m_environmentError.isEmpty()?QStringLiteral("Light theme restore failed"):m_environmentError,
+                QJsonObject{{"expectedTheme",QStringLiteral("light")},
+                    {"expectedEnvironment",expectedEnvironmentName(false)}});
         waitProbeMs(250);
         // Black/white/checker/gray/color-text synthetic covers.
         m_view->setItems(probeItems(6,covers));
         if(!waitProbeUntil([this] { return m_view->pendingCovers()==0; },8000))
-            return fail(QStringLiteral("Cover probe did not finish loading"));
+            return fail(QStringLiteral("cover_load_timeout"),
+                QStringLiteral("Cover probe did not finish loading"),
+                QJsonObject{{"pendingCovers",m_view->pendingCovers()}});
         m_view->scrollToIndex(2);
         waitProbeMs(500);
         if(!capture(QStringLiteral("covers-black-white-checker"),
-            QJsonObject{{"coverScenario",QStringLiteral("black white checker gray color-text color-bars")}})) return;
+            QJsonObject{{"theme",QStringLiteral("light")},
+                {"coverScenario",QStringLiteral("black white checker gray color-text color-bars")}})) return;
         // Twenty adjacent cases zoomed in; same shelf pose camera is restored.
         m_view->setItems(probeItems(20,covers));
         m_view->scrollToIndex(10);
@@ -1135,17 +1475,20 @@ private:
         waitProbeMs(120);
         // Focused closed, opened, and mid-return states.
         const auto items=m_view->items();
-        if(items.isEmpty()) return fail(QStringLiteral("Probe item list is empty"));
+        if(items.isEmpty()) return fail(QStringLiteral("scene_empty"),QStringLiteral("Probe item list is empty"));
         const QString middleId=items[items.size()/2].stableId;
-        if(!m_view->focusItem(middleId)) return fail(QStringLiteral("Cannot focus probe DVD ")+middleId);
+        if(!m_view->focusItem(middleId))
+            return fail(QStringLiteral("focus_failed"),QStringLiteral("Cannot focus probe DVD ")+middleId);
         if(!waitProbeUntil([this] {
             return m_view->state()==DvdInteractionController::State::Focused && m_view->pendingCovers()==0;
-        },6000)) return fail(QStringLiteral("Probe focus did not settle"));
+        },6000)) return fail(QStringLiteral("focus_timeout"),
+            QStringLiteral("Probe focus did not settle"),
+            QJsonObject{{"state",DvdInteractionController::stateName(m_view->state())}});
         waitProbeMs(150);
         if(!capture(QStringLiteral("focused-closed"),QJsonObject{{"selectedId",middleId}})) return;
         m_view->toggleOpen();
         if(!waitProbeUntil([this] { return m_view->isFullyExpanded(); },6000))
-            return fail(QStringLiteral("Probe open did not settle"));
+            return fail(QStringLiteral("open_timeout"),QStringLiteral("Probe open did not settle"));
         waitProbeMs(120);
         if(!capture(QStringLiteral("opened"),QJsonObject{{"selectedId",middleId}})) return;
         m_view->returnToShelf();
@@ -1154,7 +1497,7 @@ private:
             QJsonObject{{"selectedId",middleId},
                 {"interactionState",DvdInteractionController::stateName(m_view->state())}})) return;
         if(!waitProbeUntil([this] { return m_view->state()==DvdInteractionController::State::Idle; },6000))
-            return fail(QStringLiteral("Probe return did not settle"));
+            return fail(QStringLiteral("return_timeout"),QStringLiteral("Probe return did not settle"));
         setPhysicalViewport(480,720);
         waitProbeMs(350);
         if(!capture(QStringLiteral("narrow-480x720"),
@@ -1162,21 +1505,34 @@ private:
         QJsonObject manifest;
         manifest["schemaVersion"]=2;
         manifest["kind"]=QStringLiteral("render3d-p0-visual-probe");
+        manifest["status"]=QStringLiteral("passed");
+        manifest["passed"]=true;
         manifest["runMetadata"]=runMetadata;
+        manifest["scene"]=sceneMetadataJson(QStringLiteral("visual-probe"));
+        manifest["build"]=buildIdentityJson();
         manifest["idleObservation"]=QJsonObject{{"durationMs",2000},
+            {"preQuiet",idleWaitInfo},
             {"submittedFramesBefore",double(idleBefore)},{"submittedFramesAfter",double(idleAfter)},
             {"submittedFramesDelta",double(idleDelta)},{"passed",idleDelta==0},
             {"motionLevel",motionLevelName(m_view->motionLevel())}};
+        manifest["themeVerification"]=QJsonArray{
+            QJsonObject{{"theme",QStringLiteral("light")},{"environment",expectedEnvironmentName(false)},{"verified",true}},
+            QJsonObject{{"theme",QStringLiteral("dark")},{"environment",expectedEnvironmentName(true)},{"verified",true}},
+            QJsonObject{{"theme",QStringLiteral("light")},{"environment",expectedEnvironmentName(false)},{"verified",true}}};
         manifest["scenarios"]=entries;
         manifest["overwroteExistingFiles"]=false;
         const auto manifestPath=QDir(m_visualOutputDir).filePath(QStringLiteral("manifest.json"));
+        if(QFileInfo::exists(manifestPath))
+            return fail(QStringLiteral("refuse_overwrite"),
+                QStringLiteral("Refusing to overwrite ")+manifestPath);
         QFile file(manifestPath);
-        if(!file.open(QIODevice::WriteOnly)) return fail(QStringLiteral("Cannot write ")+manifestPath);
+        if(!file.open(QIODevice::WriteOnly|QIODevice::NewOnly))
+            return fail(QStringLiteral("manifest_write_failed"),QStringLiteral("Cannot write ")+manifestPath);
         file.write(QJsonDocument(manifest).toJson());
         file.close();
         qInfo("DVD visual probe wrote %d scenarios to %s (idle delta %llu)",
             int(entries.size()),qPrintable(m_visualOutputDir),static_cast<unsigned long long>(idleDelta));
-        qApp->exit(idleDelta==0?0:2);
+        qApp->exit(0);
     }
 
     void generateCovers()
@@ -1267,6 +1623,8 @@ private:
     quint64 m_benchmarkTotalFrames=0,m_benchmarkTotalSteps=0;
     quint64 m_benchmarkTotalUploads=0,m_benchmarkTotalUploadBytes=0,m_benchmarkTotalBindings=0;
     quint64 m_benchmarkTotalResources=0,m_benchmarkTotalPipelines=0,m_benchmarkTotalGeometryUploads=0;
+    int m_benchmarkTotalCpuSamples=0,m_benchmarkTotalFrameIntervalSamples=0,m_benchmarkTotalTickSamples=0;
+    QStringList m_benchmarkInvalidReasons;
     double m_benchmarkTotalDuration=0,m_benchmarkTotalProcessCpu=0;
     quint64 m_roundFrames0=0,m_roundUploads0=0,m_roundUploadBytes0=0,m_roundBindings0=0;
     quint64 m_roundResources0=0,m_roundPipelines0=0,m_roundGeometryUploads0=0;
@@ -1300,6 +1658,8 @@ int main(int argc,char **argv)
     parser.addOption({"theme","Demo theme: light (lebombo HDR) or dark (fireplace HDR).","name","light"});
     parser.addOption({"ibl-preset","CPU HDR prefilter preset: legacy or high.","name","legacy"});
     parser.addOption({"debug-view","Shader debug view: off, normals, depth, ao, shadows, ibl, coat.","name","off"});
+    parser.addOption({"legacy-shadow-bias","Opt-in A/B: use the old two-sided constant shadow bias."});
+    parser.addOption({"ao-depth-aware-upsampling","Opt-in A/B: use depth/normal-aware AO upsampling (not implied by --debug-view ao)."});
     parser.addOption({"resolution","Physical render viewport WxH for screenshots, benchmark and probe.","size","1280x720"});
     parser.addOption({"benchmark-warmup-ms","Benchmark warm-up duration per DVD count.","ms","2000"});
     parser.addOption({"benchmark-round-ms","Benchmark measured duration per round.","ms","10000"});
@@ -1361,10 +1721,13 @@ int main(int argc,char **argv)
         if(parser.isSet("no-"+effect)) window.findChild<QCheckBox *>(effect)->setChecked(false);
     if(!window.setIblPreset(presetName)) return 2;
     if(!window.setThemeDark(themeName==QStringLiteral("dark"))) return 2;
-    if(debugView!=DebugView::Off) {
+    {
         auto settings=window.view()->renderWidget()->lighting();
-        settings.debugView=debugView;
-        window.view()->renderWidget()->setLighting(settings);
+        bool changed=false;
+        if(debugView!=DebugView::Off) { settings.debugView=debugView; changed=true; }
+        if(parser.isSet("legacy-shadow-bias")) { settings.legacyShadowBias=true; changed=true; }
+        if(parser.isSet("ao-depth-aware-upsampling")) { settings.aoDepthAwareUpsampling=true; changed=true; }
+        if(changed) window.view()->renderWidget()->setLighting(settings);
     }
     if(parser.isSet("items")) {
         if(!window.loadItems(parser.value("items"))) return 2;

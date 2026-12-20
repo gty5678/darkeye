@@ -107,7 +107,7 @@ Windows 版的 CUDA 相依套件會讓 `.exe` 封裝過大，因此從原始碼�
 
 採用 C++20、Qt 6 和 SQLite。 [開發文件](docs/zh-TW/development.md)
 
-Render3D P0 的畫質/效能基線、合成資料視覺探針與 HDR 高精度預設可透過 `darkeye_dvd_scene_demo --benchmark`、`--visual-probe`、`--ibl-preset high` 與 `--debug-view` 重現；既有正式書架/展廳的預設陰影、曝光與外觀保持不變。實作與 A/B 記錄見 [Render3D P0 結果](DarkEye_Render3D_P0_Results.md)。
+Render3D P0 的畫質/效能基線、合成資料視覺探針與 HDR 高精度預設可透過 `darkeye_dvd_scene_demo --benchmark`、`--visual-probe`、`--ibl-preset high` 與 `--debug-view` 重現；`--legacy-shadow-bias` / `--ao-depth-aware-upsampling` 是顯式 A/B 實驗開關，既有正式書架/展廳的預設陰影、曝光與外觀保持不變。收尾修正、同口徑基線與視覺/ROI 工件見 [Render3D P0 收尾結果](DarkEye_Render3D_P0_Closeout_Results.md)，最初的實作與 A/B 記錄見 [Render3D P0 結果](DarkEye_Render3D_P0_Results.md)。
 
 <a id="license"></a>
 

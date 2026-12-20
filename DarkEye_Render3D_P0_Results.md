@@ -1,5 +1,8 @@
 # DarkEye Render3D P0 实施结果
 
+> **收尾状态（2026-12-20）：以 [DarkEye_Render3D_P0_Closeout_Results.md](DarkEye_Render3D_P0_Closeout_Results.md) 为准。** 本文件是最初实施记录：其中的 legacy/高预设缺陷、空样本/护栏问题、探针超时与失败路径已由收尾任务修正；Windows/D3D11、GPU 时间和真实驱动显存仍未验证。
+
+
 > 审查对象/基线：`gty5678/darkeye` 固定基线 `cf03a4b1991f452fb119c85bdbf857022185efce`。本文件记录实际工作区修改、macOS 证据与未验证项，不代表 Windows/D3D11 已实测通过。
 
 ## 1. 基线、候选与修改文件
@@ -12,7 +15,7 @@
 | --- | --- |
 | `libs/render3d/include/render3d/Lighting.h` | `EnvironmentPreset`（legacy/high）、`DebugView`、AO 深度/法线感知上采样开关、旧阴影偏置回退开关 |
 | `libs/render3d/src/assets/EnvironmentMap.cpp` | 可复现 CPU 预过滤 preset；legacy 保留 128×64/8 mip/128 样本；high=256×128 顶级/9 mip、自适应 512–1024 样本、32×16×256 irradiance、128×128×512 BRDF、有限值与零权重保护 |
-| `libs/render3d/src/renderer/LightingResources.{h,cpp}` | 帧 uniform 扩至 112 float；AO 目标改为 RGBA16F 以打包 AO/线性深度/八面体法线；估算计入 AO 目标 |
+| `libs/render3d/src/renderer/LightingResources.{h,cpp}` | 帧 uniform 扩至 112 float；AO 目标在 legacy 路径保持 RGBA8，opt-in 双边上采样路径使用 RGBA16F 打包 AO/线性深度/八面体法线；估算按实际格式计入 AO 目标 |
 | `libs/render3d/src/renderer/Renderer.cpp` | 填入调试/AO/阴影 uniform；记录阴影光空间范围、深度范围、每 texel 世界长度；设备名统计 |
 | `libs/render3d/include/render3d/RhiSceneWidget.h`、`src/renderer/RhiSceneWidget.cpp` | 渲染统计新增设备名/阴影拟合诊断；`setLighting` 校验 debug view 枚举 |
 | `libs/render3d/shaders/lighting.glsl` | 扩展 Frame uniform；八面体法线编解码共用函数 |
@@ -113,7 +116,7 @@
 - `unlit.frag` 新增 4-tap 双边上采样 helper：按深度差与法线一致性对半分辨率 texel 加权，背景/轮廓对侧权重被抑制，无有效权重时回退最近 texel。通过 `LightingSettings::aoDepthAwareUpsampling`（默认 **false**）opt-in；legacy 线性采样路径与结果默认不变，可 A/B 回退。
 - 测试 `aoDepthAwareUpsamplingPreservesSilhouetteBackground` 通过：平面 AO 两种路径均保持近白（≥252）；V 形 90° 窄缝内保持暗部；轮廓外侧亮背景的 legacy 渗暗/前景渗亮均降低（诊断像素最大正向改善 44、最大反向修正 29，共 >16 像素变化；正式断言要求正/负向变化均 ≥2 且平面/暗缝语义保持）。透明/透射材质继续被辅助深度/AO pass 排除，Blend 阈值 .99/.5 未改。
 - 4× MSAA 正式书架/展厅未降为 1×；滚动时拒绝动态降像素的 `updateMotionResolution` 规则未改；`RhiSceneWidget` GPU 资源释放/重建生命周期未引入每帧新建 pipeline/纹理/统计面板驱动 idle。
-- 资源预算：AO 目标半分辨率 RGBA16F，1080p 约 2.1 MiB 新增稳定显存/估算，低于 16 MiB 限；不改变 32/64 MiB 源纹理/cover cache 预算语义。
+- 资源预算：legacy AO 目标保持半分辨率 RGBA8；opt-in 双边上采样目标为半分辨率 RGBA16F，1080p 仅 AO 目标格式差约 1.98 MiB（旧统计漏计整张 AO），修复后按实际格式估算，不能把前后估算差当驱动实测新增显存；不改变 32/64 MiB 源纹理/cover cache 预算语义。
 - 更细的 6mm 缝/薄透明片专项几何像素阈值与 PCSS 未单独实现；**PCSS 留 P1，6mm 缝/透明片专项数值未验证**（现有透射 pytest/测试继续覆盖排除约定）。
 
 ## 5. 验证结果与命令

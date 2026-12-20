@@ -125,10 +125,14 @@ float sampleAmbientOcclusion(vec2 coord)
     vec2 base=floor(p);
     vec2 fraction=fract(p);
     float currentDepth=-(frame.view*vec4(worldPosition,1)).z;
+    if(!(dot(worldNormal,worldNormal)>0.000001)) return 1.0;
     vec3 geometryNormal=normalize(worldNormal);
     if(!gl_FrontFacing) geometryNormal=-geometryNormal;
     vec3 currentNormal=normalize(mat3(frame.view)*geometryNormal);
     float tolerance=max(frame.ao.x,currentDepth*0.035);
+    // A hard maximum depth difference rejects far/background taps outright;
+    // only reducing their weight would be cancelled by normalization.
+    float maximumTolerance=tolerance*4.0;
     float sum=0.0,weight=0.0;
     for(int y=0;y<2;++y) for(int x=0;x<2;++x) {
         ivec2 tc=clamp(ivec2(base)+ivec2(x,y),ivec2(0),ivec2(size)-ivec2(1));
@@ -136,7 +140,7 @@ float sampleAmbientOcclusion(vec2 coord)
         float bilinear=(x==0?1.0-fraction.x:fraction.x)*(y==0?1.0-fraction.y:fraction.y);
         float delta=abs(tap.g-currentDepth);
         float depthWeight=1.0/(1.0+(delta/tolerance)*(delta/tolerance));
-        if(tap.g<=0.0) depthWeight=0.0;
+        if(tap.g<=0.0 || delta>maximumTolerance) depthWeight=0.0;
         vec3 tapNormal=decodeOctahedral(tap.ba);
         float alignment=max(dot(currentNormal,tapNormal),0.0);
         float normalWeight=alignment>0.5?pow(alignment,4.0):0.0;
@@ -145,8 +149,9 @@ float sampleAmbientOcclusion(vec2 coord)
         weight+=tapWeight;
     }
     if(weight>0.00001) return clamp(sum/weight,0.0,1.0);
-    vec2 nearest=clamp(floor(coord*size),vec2(0.0),size-1.0);
-    return texelFetch(aoMap,ivec2(nearest),0).r;
+    // No valid depth+normal tap: use neutral AO instead of sampling a nearest
+    // half-resolution texel across the silhouette/background boundary.
+    return 1.0;
 }
 
 vec3 srgbToLinear(vec3 c)
@@ -295,6 +300,7 @@ void main()
         vec3 diffuse = (1.0 - fresnel) * (1.0 - metallic) * albedo / pi;
         vec3 debugIbl=vec3(0.0),debugCoat=vec3(0.0);
         float ambientOcclusion=1.0;
+        float transmissionAmount=clamp(transmission.x*texture(transmissionTexture,uv).r,0.0,1.0);
         vec3 ambient=albedo*0.22;
         if(frame.enabled.x>0.5) {
             vec3 f=f0+(max(vec3(1.0-roughness),f0)-f0)*pow(1.0-ndv,5.0);
@@ -310,12 +316,16 @@ void main()
         if(frame.enabled.z>0.5) {
             vec4 clip=frame.projection*frame.view*vec4(worldPosition,1);
             vec2 coord=textureUv(vec2(clip.x/clip.w*0.5+0.5,0.5-clip.y/clip.w*0.5));
-            ambientOcclusion=sampleAmbientOcclusion(coord);
+            // Transmissive surfaces are excluded from the auxiliary depth/AO
+            // pass, so the bilateral path gives them neutral AO instead of
+            // sampling the opaque background's packed AO.
+            if(transmissionAmount>0.0 && frame.debug.y>0.5) ambientOcclusion=1.0;
+            else ambientOcclusion=sampleAmbientOcclusion(coord);
             ambient*=ambientOcclusion;
         }
         result = ambient + (diffuse + specular) * ndl * frame.keyLight.w * shadowVisibility(geometryNormal,l)
             + emission.rgb*emission.w*texture(emissiveTexture,uv).rgb;
-        float amount=clamp(transmission.x*texture(transmissionTexture,uv).r,0.0,1.0);
+        float amount=transmissionAmount;
         // Approximate diffuse bounce from adjacent pale surfaces. Fade it
         // out on key-lit faces and keep the specular response unchanged.
         float shade=1.0-ndl;

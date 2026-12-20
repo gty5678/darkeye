@@ -7,8 +7,12 @@
 #include <vector>
 
 namespace darkeye::render3d {
-// Offline/CPU prefilter recipe. "legacy" reproduces the original 128x64/128
-// sample data exactly; calibrated presets are opt-in until A/B accepts them.
+// Offline/CPU prefilter recipe. "legacy" keeps the original 128x64/128-sample
+// specular, 32x16 irradiance and single-precision 64x64 BRDF arithmetic, so its
+// CPU images match the pre-P0 implementation bit-for-bit (GPU upload still
+// converts to RGBA16F as before). Calibrated presets are opt-in until accepted.
+// "high" filters the top mip over the output footprint to avoid single-pixel
+// phase aliasing; it is not a default and does not replace legacy automatically.
 struct EnvironmentPreset {
     QString name=QStringLiteral("legacy");
     int irradianceWidth=32;

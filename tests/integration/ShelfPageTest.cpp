@@ -1,4 +1,5 @@
 #include "QtTestEntry.h"
+#include "BuildIdentity.h"
 #include "services/media/SpineThumbnail.h"
 
 #include "darkeye_ui/theme/ThemeService.h"
@@ -8,6 +9,7 @@
 #include "database/repositories/WorkRepository.h"
 #include "database/repositories/PersonRepository.h"
 #include "ui/components/DvdShelfView.h"
+#include "ui/components/ShopSceneWidget.h"
 #include "ui/components/FanartStripWidget.h"
 #include "ui/components/WorkTagSelector.h"
 #include "ui/components/WorkFilter.h"
@@ -33,6 +35,13 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QCryptographicHash>
+#include <QCoreApplication>
+#include <QFileInfo>
+#include <QFont>
+#include <algorithm>
+#include <cmath>
+#include <functional>
 #include <QSysInfo>
 #include <QFile>
 #include <QScopeGuard>
@@ -75,6 +84,7 @@ private slots:
     void wheelReturnDefersGraphRefresh();
     void existingShelfVisualProbe();
     void scrollPerformanceProbe();
+    void formalHostVisualGate();
     void filtersByPrivateScope();
     void heartTogglesPersistedFavorite_data();
     void heartTogglesPersistedFavorite();
@@ -900,6 +910,8 @@ void ShelfPageTest::scrollPerformanceProbe()
         works.append(work);
     }
     QJsonArray measurements;
+    QString actualBackend, actualDeviceName, actualDeviceType;
+    QString actualDeviceId, actualVendorId;
     for(const auto &name:QStringList{"production","full","no-ibl","no-ao","no-shadows","shadow-on","single-sample","lower-resolution"}) {
         darkeye::DvdShelfView view({}, {}, {}, {});
         auto *scene=view.findChild<darkeye::dvd_scene::DvdSceneWidget *>();
@@ -952,6 +964,11 @@ void ShelfPageTest::scrollPerformanceProbe()
             return values.isEmpty()?0:values[std::min(values.size()-1,qsizetype(values.size()*0.95))];
         };
         const auto s=canvas->statistics();
+        actualBackend=s.backend;
+        actualDeviceName=s.deviceName;
+        actualDeviceType=s.deviceType;
+        actualDeviceId=QString::number(s.deviceId);
+        actualVendorId=QString::number(s.vendorId);
         const auto details=QStringLiteral("%1: %2 frames, offset %3, target %4, surface %5x%6")
             .arg(name).arg(s.submittedFrames-firstFrame).arg(scene->shelfOffset())
             .arg(scene->shelfTargetOffset()).arg(s.pixelSize.width()).arg(s.pixelSize.height());
@@ -971,10 +988,438 @@ void ShelfPageTest::scrollPerformanceProbe()
         QTRY_VERIFY(!view.isReturningToShelf());
     }
     QFile file(output); QVERIFY(file.open(QIODevice::WriteOnly));
-    file.write(QJsonDocument(QJsonObject{{"measurements",measurements},
+    file.write(QJsonDocument(QJsonObject{
+        {"measurements",measurements},
         {"uniqueCovers",uniqueCovers},
-        {"backend",QJsonValue(QStringLiteral("actual"))},
-        {"note","Production shelf model/materials/HDR, 1000 items, 60 resident. Submission FPS, not presentation FPS. shadow-on explicitly overrides production shadows=false; GPU time is null (not measured)."}}).toJson());
+        {"backend",actualBackend},
+        {"backendSource",QStringLiteral("QRhi::backendName() via RhiSceneWidget::statistics()")},
+        {"deviceName",actualDeviceName},
+        {"deviceType",actualDeviceType},
+        {"deviceId",actualDeviceId},
+        {"vendorId",actualVendorId},
+        {"qtVersion",QString::fromLatin1(qVersion())},
+        {"os",QSysInfo::prettyProductName()},
+        {"kernel",QSysInfo::kernelVersion()},
+        {"architecture",QSysInfo::currentCpuArchitecture()},
+        {"driverVersion",QJsonValue::Null},
+        {"driverVersionUnavailableReason",QStringLiteral("QRhiDriverInfo does not expose a driver version.")},
+        {"gpuTimeMs",QJsonValue::Null},
+        {"gpuTimeUnavailableReason",QStringLiteral("QRhi public API exposes no portable GPU timestamp query.")},
+        {"gpuMemoryBytes",QJsonValue::Null},
+        {"gpuMemoryUnavailableReason",QStringLiteral("Driver allocation totals are not exposed by QRhi; textureMiB is an estimate.")},
+        {"note","Production shelf model/materials/HDR, 1000 items, 60 resident. Submission FPS, not presentation FPS or GPU time. shadow-on explicitly overrides production shadows=false; production/full stay shadows=false. GPU time/memory are null (not measured)."}}).toJson());
+}
+
+
+void ShelfPageTest::formalHostVisualGate()
+{
+    const auto output = qEnvironmentVariable("DARKEYE_RENDER3D_GATE_OUTPUT");
+    if (output.isEmpty())
+        QSKIP("Optional synthetic formal-host visual/performance gate");
+    QVERIFY(!QFileInfo::exists(QDir(output).filePath(QStringLiteral("manifest.json"))));
+    QVERIFY(QDir().mkpath(output));
+
+    const int warmupMs = qEnvironmentVariableIsSet("DARKEYE_GATE_WARMUP_MS")
+        ? qEnvironmentVariableIntValue("DARKEYE_GATE_WARMUP_MS") : 2000;
+    const int roundMs = qEnvironmentVariableIsSet("DARKEYE_GATE_ROUND_MS")
+        ? qEnvironmentVariableIntValue("DARKEYE_GATE_ROUND_MS") : 10000;
+    const int roundCount = qEnvironmentVariableIsSet("DARKEYE_GATE_ROUNDS")
+        ? qEnvironmentVariableIntValue("DARKEYE_GATE_ROUNDS") : 3;
+    QVERIFY(warmupMs >= 0 && roundMs >= 100 && roundCount >= 1);
+
+    QTemporaryDir syntheticCovers;
+    QVERIFY(syntheticCovers.isValid());
+    QStringList coverPaths;
+    QJsonArray coverDigests;
+    for (int index = 0; index < 12; ++index) {
+        QImage image(512, 320, QImage::Format_RGBA8888);
+        image.fill(QColor::fromHsv((index * 31) % 360, 145, 190));
+        QPainter painter(&image);
+        painter.fillRect(246, 0, 20, 320, QColor(QStringLiteral("#17202f")));
+        painter.setPen(Qt::white);
+        painter.setFont(QFont(QStringLiteral("Arial"), 20, QFont::Bold));
+        painter.drawText(QRect(0, 0, 245, 320), Qt::AlignCenter,
+            QStringLiteral("SYNTHETIC\nP0 COVER %1").arg(index));
+        painter.drawText(QRect(267, 0, 245, 320), Qt::AlignCenter,
+            QStringLiteral("HOST GATE\n%1 / 12").arg(index + 1));
+        painter.end();
+        const QString name = QStringLiteral("synthetic-cover-%1.png").arg(index);
+        const QString path = syntheticCovers.filePath(name);
+        QVERIFY(image.save(path));
+        coverPaths.append(path);
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        coverDigests.append(QJsonObject{
+            {QStringLiteral("name"), name},
+            {QStringLiteral("sha256"), QString::fromLatin1(
+                QCryptographicHash::hash(file.readAll(), QCryptographicHash::Sha256).toHex())}});
+    }
+    QList<darkeye::WorkSummary> works;
+    for (int index = 0; index < 60; ++index) {
+        darkeye::WorkSummary work;
+        work.id = index + 1;
+        work.serialNumber = QStringLiteral("SYN-%1").arg(index + 1, 4, 10, QLatin1Char('0'));
+        work.chineseTitle = QStringLiteral("Synthetic host gate %1").arg(index + 1);
+        work.imageUrl = QFileInfo(coverPaths[index % coverPaths.size()]).fileName();
+        works.append(work);
+    }
+    // The cover directory is the temporary directory, not the absolute paths.
+    QStringList relativeCoverPaths;
+    for (const auto &path : coverPaths) relativeCoverPaths.append(QFileInfo(path).fileName());
+
+    QApplication *application = qobject_cast<QApplication *>(QCoreApplication::instance());
+    QVERIFY(application);
+    darkeye::ThemeService themes(*application);
+    themes.setTheme(darkeye::ThemeId::Light);
+
+    const auto percentileValue = [](const QVector<double> &values, double fraction) -> QJsonValue {
+        if (values.isEmpty()) return QJsonValue::Null;
+        auto sorted = values;
+        std::sort(sorted.begin(), sorted.end());
+        const int index = std::clamp(int(std::ceil(sorted.size() * fraction)) - 1, 0, int(sorted.size()) - 1);
+        return sorted[index];
+    };
+    const auto roiMetrics = [](const QImage &image) {
+        struct Area { const char *name; double x, y, w, h; };
+        const Area areas[] = {
+            {"full", 0, 0, 1, 1}, {"center", 0.25, 0.25, 0.5, 0.5},
+            {"left", 0, 0, 0.5, 1}, {"right", 0.5, 0, 0.5, 1},
+            {"lower", 0, 0.62, 1, 0.38}};
+        QJsonObject result;
+        for (const auto &area : areas) {
+            const int x0 = std::clamp(int(area.x * image.width()), 0, image.width());
+            const int y0 = std::clamp(int(area.y * image.height()), 0, image.height());
+            const int x1 = std::clamp(int((area.x + area.w) * image.width()), x0 + 1, image.width());
+            const int y1 = std::clamp(int((area.y + area.h) * image.height()), y0 + 1, image.height());
+            double sum = 0;
+            int minimum = 255, maximum = 0, count = 0;
+            for (int y = y0; y < y1; y += 2) for (int x = x0; x < x1; x += 2) {
+                const auto color = image.pixelColor(x, y);
+                const int luma = (color.red() + color.green() + color.blue()) / 3;
+                sum += luma;
+                minimum = std::min(minimum, luma);
+                maximum = std::max(maximum, luma);
+                ++count;
+            }
+            result.insert(QString::fromLatin1(area.name), QJsonObject{
+                {"x", x0}, {"y", y0}, {"width", x1 - x0}, {"height", y1 - y0},
+                {"meanLuma", count ? QJsonValue(sum / count) : QJsonValue(QJsonValue::Null)},
+                {"minLuma", count ? minimum : -1}, {"maxLuma", count ? maximum : -1}});
+        }
+        return result;
+    };
+
+    QJsonArray scenarioEntries;
+    QJsonArray measurementEntries;
+    const auto saveScenario = [&](const QImage &image, const QString &name,
+                                  QJsonObject metadata, const QString &host) -> bool {
+        const QString filePath = QDir(output).filePath(name + QStringLiteral(".png"));
+        if (QFileInfo::exists(filePath) || !image.save(filePath, "PNG")) return false;
+        QFile file(filePath);
+        if (!file.open(QIODevice::ReadOnly)) return false;
+        const auto digest = QString::fromLatin1(
+            QCryptographicHash::hash(file.readAll(), QCryptographicHash::Sha256).toHex());
+        metadata["host"] = host;
+        metadata["scenario"] = name;
+        metadata["file"] = name + QStringLiteral(".png");
+        metadata["sha256"] = digest;
+        metadata["width"] = image.width();
+        metadata["height"] = image.height();
+        metadata["roi"] = roiMetrics(image);
+        scenarioEntries.append(metadata);
+        return true;
+    };
+
+    for (const auto &[physicalWidth, physicalHeight] : {std::pair{1280, 720}, {1920, 1080}}) {
+        const QString sizeName = QStringLiteral("%1x%2").arg(physicalWidth).arg(physicalHeight);
+        darkeye::DvdShelfView view({}, {}, syntheticCovers.path(), {});
+        view.bindTheme(themes);
+        view.setWorks(works);
+        view.show();
+        auto *scene = view.findChild<darkeye::dvd_scene::DvdSceneWidget *>();
+        QVERIFY(scene);
+        auto *canvas = scene->renderWidget();
+        const qreal dpr = canvas->devicePixelRatioF();
+        view.resize(std::max(400, qRound(physicalWidth / dpr)),
+                    std::max(300, qRound(physicalHeight / dpr)));
+        QTRY_VERIFY(canvas->statistics().submittedFrames > 0);
+        QTRY_COMPARE_WITH_TIMEOUT(scene->pendingCovers(), 0, 15000);
+        const auto &stats = canvas->statistics();
+        QCOMPARE(stats.samples, 4);
+        const auto defaultLighting = canvas->lighting();
+        QVERIFY(!defaultLighting.shadows);
+        QVERIFY(defaultLighting.ambientOcclusion);
+        QVERIFY(defaultLighting.imageBasedLighting);
+        QCOMPARE(defaultLighting.exposure, 0.95f);
+
+        const auto waitFor = [&](const std::function<bool()> &predicate, int timeoutMs) {
+            QElapsedTimer timer;
+            timer.start();
+            while (!predicate() && timer.elapsed() < timeoutMs) QTest::qWait(5);
+            return predicate();
+        };
+
+        // Scroll, pull-out and open/close trajectories are sampled separately
+        // with warm-up plus three rounds of the configured duration.
+        for (const QString &mode : {QStringLiteral("scroll"), QStringLiteral("pull"), QStringLiteral("open")}) {
+            QVector<double> allIntervals, allCpu;
+            quint64 totalFrames = 0;
+            int totalGestures = 0;
+            double totalDuration = 0;
+            bool modeValid = true;
+            QStringList issues;
+            QJsonArray roundEntries;
+            scene->setMotionLevel(darkeye::motion::MotionLevel::Full);
+            scene->returnToShelf();
+            QVERIFY(waitFor([&] { return scene->state() == darkeye::dvd_scene::DvdInteractionController::State::Idle; }, 4000));
+            scene->scrollToIndex(15);
+            const auto runRound = [&](bool warmUp) {
+                QElapsedTimer clock;
+                clock.start();
+                QVector<double> intervals, cpu, gestures;
+                qint64 previous = 0;
+                const auto connection = connect(canvas, &QRhiWidget::frameSubmitted, &view, [&] {
+                    const qint64 now = clock.nsecsElapsed();
+                    if (previous) intervals.append(double(now - previous) / 1e6);
+                    previous = now;
+                    cpu.append(canvas->statistics().cpuFrameMs);
+                });
+                const quint64 startFrames = canvas->statistics().submittedFrames;
+                if (mode == QStringLiteral("scroll")) {
+                    scene->scrollToIndex(15);
+                    int ticks = 0;
+                    int direction = 1;
+                    QTimer driver;
+                    driver.setTimerType(Qt::PreciseTimer);
+                    driver.setInterval(65);
+                    connect(&driver, &QTimer::timeout, &view, [scene, &ticks, &direction] {
+                        if (ticks > 0 && ticks % 3 == 0) direction = -direction;
+                        scene->scrollShelf(0.5f * direction);
+                        ++ticks;
+                    });
+                    driver.start();
+                    QElapsedTimer elapsed;
+                    elapsed.start();
+                    while (elapsed.elapsed() < roundMs) QTest::qWait(5);
+                    driver.stop();
+                } else {
+                    const QString itemId = QString::number(works.at(15).id);
+                    QElapsedTimer elapsed;
+                    elapsed.start();
+                    int guard = 0;
+                    while (elapsed.elapsed() < roundMs && guard++ < 200) {
+                        QElapsedTimer gesture;
+                        gesture.start();
+                        if (!scene->focusItem(itemId)
+                            || !waitFor([&] { return scene->state() == darkeye::dvd_scene::DvdInteractionController::State::Focused; }, 4000)) {
+                            modeValid = false; issues.append(QStringLiteral("focus_timeout")); break;
+                        }
+                        if (mode == QStringLiteral("open")) {
+                            scene->toggleOpen();
+                            if (!waitFor([&] { return scene->isFullyExpanded(); }, 4000)) {
+                                modeValid = false; issues.append(QStringLiteral("open_timeout")); break;
+                            }
+                        }
+                        scene->returnToShelf();
+                        if (!waitFor([&] { return scene->state() == darkeye::dvd_scene::DvdInteractionController::State::Idle; }, 5000)) {
+                            modeValid = false; issues.append(QStringLiteral("return_timeout")); break;
+                        }
+                        gestures.append(double(gesture.nsecsElapsed()) / 1e6);
+                    }
+                }
+                disconnect(connection);
+                const double seconds = double(clock.nsecsElapsed()) / 1e9;
+                const quint64 frames = canvas->statistics().submittedFrames - startFrames;
+                QJsonObject round;
+                round["durationSeconds"] = seconds;
+                round["frameSubmissions"] = double(frames);
+                round["frameSubmissionHz"] = seconds > 0 ? QJsonValue(double(frames) / seconds) : QJsonValue::Null;
+                round["frameIntervalSamples"] = int(intervals.size());
+                round["cpuSubmissionSamples"] = int(cpu.size());
+                round["gestureSamples"] = int(gestures.size());
+                round["p50CpuSubmissionMs"] = percentileValue(cpu, 0.50);
+                round["p95CpuSubmissionMs"] = percentileValue(cpu, 0.95);
+                round["p50FrameIntervalMs"] = percentileValue(intervals, 0.50);
+                round["p95FrameIntervalMs"] = percentileValue(intervals, 0.95);
+                round["p50GestureMs"] = percentileValue(gestures, 0.50);
+                round["p95GestureMs"] = percentileValue(gestures, 0.95);
+                const bool valid = frames >= 2 && !cpu.isEmpty() && !intervals.isEmpty()
+                    && (mode == QStringLiteral("scroll") || !gestures.isEmpty());
+                round["valid"] = valid;
+                if (!valid && !warmUp) {
+                    modeValid = false;
+                    issues.append(QStringLiteral("insufficient_samples"));
+                }
+                if (!warmUp) {
+                    totalFrames += frames;
+                    totalDuration += seconds;
+                    totalGestures += int(gestures.size());
+                    allIntervals += intervals;
+                    allCpu += cpu;
+                    roundEntries.append(round);
+                }
+            };
+            runRound(true);
+            for (int round = 0; round < roundCount; ++round) runRound(false);
+            QJsonObject measurement;
+            measurement["mode"] = mode;
+            measurement["physicalWidth"] = stats.pixelSize.width() > 0 ? stats.pixelSize.width() : physicalWidth;
+            measurement["physicalHeight"] = stats.pixelSize.height() > 0 ? stats.pixelSize.height() : physicalHeight;
+            measurement["requestedPhysicalWidth"] = physicalWidth;
+            measurement["requestedPhysicalHeight"] = physicalHeight;
+            measurement["dpr"] = dpr;
+            measurement["samples"] = stats.samples;
+            measurement["warmupMs"] = warmupMs;
+            measurement["roundMs"] = roundMs;
+            measurement["roundsRequested"] = roundCount;
+            measurement["frameSubmissions"] = double(totalFrames);
+            measurement["frameSubmissionHz"] = totalDuration > 0 ? QJsonValue(double(totalFrames) / totalDuration) : QJsonValue::Null;
+            measurement["frameIntervalSamples"] = int(allIntervals.size());
+            measurement["cpuSubmissionSamples"] = int(allCpu.size());
+            measurement["gestureCount"] = totalGestures;
+            measurement["p50CpuSubmissionMs"] = percentileValue(allCpu, 0.50);
+            measurement["p95CpuSubmissionMs"] = percentileValue(allCpu, 0.95);
+            measurement["p50FrameIntervalMs"] = percentileValue(allIntervals, 0.50);
+            measurement["p95FrameIntervalMs"] = percentileValue(allIntervals, 0.95);
+            measurement["rounds"] = roundEntries;
+            measurement["valid"] = modeValid;
+            measurement["issues"] = QJsonArray::fromStringList(issues);
+            measurement["gpuTimeMs"] = QJsonValue::Null;
+            measurement["gpuMemoryBytes"] = QJsonValue::Null;
+            measurementEntries.append(measurement);
+            QVERIFY2(modeValid, qPrintable(QStringLiteral("%1 %2: %3 frames=%4 intervals=%5 cpu=%6")
+                .arg(sizeName, mode, issues.join(QStringLiteral(",")))
+                .arg(totalFrames).arg(allIntervals.size()).arg(allCpu.size())));
+        }
+
+        // Deterministic state captures use explicit motion Off, not sleeps as a
+        // pose oracle. Every state change settles the logical state immediately.
+        scene->setMotionLevel(darkeye::motion::MotionLevel::Off);
+        scene->returnToShelf();
+        scene->scrollToIndex(15);
+        canvas->update();
+        QImage image = canvas->grabFramebuffer();
+        QVERIFY2(!image.isNull(), "formal shelf light capture failed");
+        QVERIFY(saveScenario(image, QStringLiteral("shelf-light-%1").arg(sizeName),
+            QJsonObject{{"theme", QStringLiteral("light")},
+                {"environment", canvas->environmentSource()},
+                {"motionLevel", QStringLiteral("off")},
+                {"pose", QStringLiteral("shelf-index-15")}}, QStringLiteral("DvdShelfView")));
+        const QString selectedId = QString::number(works.at(15).id);
+        QVERIFY(scene->focusItem(selectedId));
+        QCOMPARE(scene->state(), darkeye::dvd_scene::DvdInteractionController::State::Focused);
+        canvas->update();
+        image = canvas->grabFramebuffer();
+        QVERIFY(!image.isNull());
+        QVERIFY(saveScenario(image, QStringLiteral("focused-closed-%1").arg(sizeName),
+            QJsonObject{{"theme", QStringLiteral("light")},
+                {"environment", canvas->environmentSource()},
+                {"motionLevel", QStringLiteral("off")},
+                {"selectedId", selectedId},
+                {"pose", QStringLiteral("focused-closed")}}, QStringLiteral("DvdShelfView")));
+        scene->toggleOpen();
+        QVERIFY(scene->isFullyExpanded());
+        canvas->update();
+        image = canvas->grabFramebuffer();
+        QVERIFY(!image.isNull());
+        QVERIFY(saveScenario(image, QStringLiteral("opened-%1").arg(sizeName),
+            QJsonObject{{"theme", QStringLiteral("light")},
+                {"environment", canvas->environmentSource()},
+                {"motionLevel", QStringLiteral("off")},
+                {"selectedId", selectedId},
+                {"pose", QStringLiteral("fully-expanded")}}, QStringLiteral("DvdShelfView")));
+        scene->returnToShelf();
+        QCOMPARE(scene->state(), darkeye::dvd_scene::DvdInteractionController::State::Idle);
+        canvas->update();
+        image = canvas->grabFramebuffer();
+        QVERIFY(!image.isNull());
+        QVERIFY(saveScenario(image, QStringLiteral("returned-%1").arg(sizeName),
+            QJsonObject{{"theme", QStringLiteral("light")},
+                {"environment", canvas->environmentSource()},
+                {"motionLevel", QStringLiteral("off")},
+                {"pose", QStringLiteral("returned-idle")}}, QStringLiteral("DvdShelfView")));
+        themes.setTheme(darkeye::ThemeId::Dark);
+        QTest::qWait(60);
+        scene->scrollToIndex(15);
+        canvas->update();
+        image = canvas->grabFramebuffer();
+        QVERIFY(!image.isNull());
+        QVERIFY(saveScenario(image, QStringLiteral("shelf-dark-%1").arg(sizeName),
+            QJsonObject{{"theme", QStringLiteral("dark")},
+                {"environment", canvas->environmentSource()},
+                {"motionLevel", QStringLiteral("off")},
+                {"pose", QStringLiteral("shelf-index-15")}}, QStringLiteral("DvdShelfView")));
+        themes.setTheme(darkeye::ThemeId::Light);
+        QTest::qWait(60);
+
+        darkeye::ShopSceneWidget shop;
+        shop.setCoverPaths(coverPaths);
+        shop.show();
+        auto *shopCanvas = shop.canvas();
+        shop.resize(std::max(400, qRound(physicalWidth / shopCanvas->devicePixelRatioF())),
+                    std::max(300, qRound(physicalHeight / shopCanvas->devicePixelRatioF())));
+        QTRY_VERIFY(shopCanvas->statistics().submittedFrames > 0);
+        QVERIFY(waitFor([&] {
+            int ready = 0;
+            const auto required = shop.coverPaths();
+            for (const auto &item : shopCanvas->scene()->renderItems())
+                if (item.material && item.material->name == QStringLiteral("pic")
+                    && item.material->baseColorTexture
+                    && required.contains(item.material->baseColorTexture->source)) ++ready;
+            return ready >= std::min<int>(int(required.size()), 6);
+        }, 15000));
+        shopCanvas->update();
+        QTest::qWait(30);
+        image = shopCanvas->grabFramebuffer();
+        QVERIFY2(!image.isNull(), "formal shop capture failed");
+        const auto shopLighting = shopCanvas->lighting();
+        QVERIFY(!shopLighting.shadows && !shopLighting.ambientOcclusion);
+        QCOMPARE(shopCanvas->sampleCount(), 4);
+        QVERIFY(saveScenario(image, QStringLiteral("shop-%1").arg(sizeName),
+            QJsonObject{{"theme", QStringLiteral("light")},
+                {"environment", shopCanvas->environmentSource()},
+                {"samples", shopCanvas->statistics().samples},
+                {"shadows", shopLighting.shadows},
+                {"ambientOcclusion", shopLighting.ambientOcclusion},
+                {"environmentRotation", shopLighting.environmentRotation},
+                {"keyLightIntensity", shopLighting.keyLightIntensity},
+                {"pose", QStringLiteral("home-rows-default")}}, QStringLiteral("ShopSceneWidget")));
+        view.hide();
+        shop.hide();
+        QCoreApplication::processEvents();
+    }
+
+    QJsonObject manifest;
+    manifest["schemaVersion"] = 2;
+    manifest["kind"] = QStringLiteral("render3d-p0-formal-host-gate");
+    manifest["build"] = QJsonObject{
+        {"commit", QString::fromUtf8(darkeyeBuildIdentity().commit)},
+        {"dirty", darkeyeBuildIdentity().dirty},
+        {"patchSummary", QString::fromUtf8(darkeyeBuildIdentity().patchSummary)},
+        {"source", QStringLiteral("build-time git rev-parse HEAD + git status/diff")}};
+    manifest["qtVersion"] = QString::fromLatin1(qVersion());
+    manifest["os"] = QSysInfo::prettyProductName();
+    manifest["kernel"] = QSysInfo::kernelVersion();
+    manifest["architecture"] = QSysInfo::currentCpuArchitecture();
+    manifest["syntheticCovers"] = coverDigests;
+    manifest["datasetDigest"] = QString::fromLatin1(QCryptographicHash::hash(
+        QJsonDocument(coverDigests).toJson(QJsonDocument::Compact), QCryptographicHash::Sha256).toHex());
+    manifest["benchmarkConfig"] = QJsonObject{{"warmupMs", warmupMs}, {"roundMs", roundMs},
+        {"rounds", roundCount}};
+    manifest["measurements"] = measurementEntries;
+    manifest["scenarios"] = scenarioEntries;
+    manifest["overwroteExistingFiles"] = false;
+    manifest["note"] = QStringLiteral(
+        "Synthetic covers only; DvdShelfView production defaults and ShopSceneWidget defaults. "
+        "Deterministic state captures use motion Off; trajectory measurements use Full motion. "
+        "CPU submission and frame intervals are not GPU time or presentation FPS. "
+        "GPU time/driver memory remain null; use PIX/Xcode GPU Capture for real GPU timings.");
+    const auto manifestPath = QDir(output).filePath(QStringLiteral("manifest.json"));
+    QVERIFY2(!QFileInfo::exists(manifestPath), "Refusing to overwrite existing formal gate manifest");
+    QFile manifestFile(manifestPath);
+    QVERIFY(manifestFile.open(QIODevice::WriteOnly));
+    manifestFile.write(QJsonDocument(manifest).toJson());
+    manifestFile.close();
 }
 
 void ShelfPageTest::existingShelfVisualProbe()

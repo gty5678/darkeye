@@ -3,6 +3,11 @@
 #include "render3d/RhiSceneWidget.h"
 #include <QFile>
 #include <QDir>
+#include <QFont>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QPainter>
+#include <tuple>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QVBoxLayout>
@@ -82,6 +87,82 @@ MeshData quadMesh(QVector3D a,QVector3D b,QVector3D c,QVector3D d)
             {normal.x(),normal.y(),normal.z()},uvs[i]});
     mesh.indices={0,1,2,0,2,3};
     return mesh;
+}
+
+QVector2D octahedralSignNotZero(QVector2D v)
+{
+    return {v.x()<0.0f?-1.0f:1.0f,v.y()<0.0f?-1.0f:1.0f};
+}
+QVector2D octahedralEncodeCpu(QVector3D n)
+{
+    const float sum=std::max(std::abs(n.x())+std::abs(n.y())+std::abs(n.z()),0.00001f);
+    n/=sum;
+    if(n.z()<0.0f) {
+        const auto sign=octahedralSignNotZero({n.x(),n.y()});
+        const float oldX=n.x(),oldY=n.y();
+        n.setX((1.0f-std::abs(oldY))*sign.x());
+        n.setY((1.0f-std::abs(oldX))*sign.y());
+    }
+    return {n.x(),n.y()};
+}
+QVector3D octahedralDecodeCpu(QVector2D e)
+{
+    QVector3D n(e.x(),e.y(),1.0f-std::abs(e.x())-std::abs(e.y()));
+    if(n.z()<0.0f) {
+        const auto sign=octahedralSignNotZero({e.x(),e.y()});
+        const float oldX=n.x(),oldY=n.y();
+        n.setX((1.0f-std::abs(oldY))*sign.x());
+        n.setY((1.0f-std::abs(oldX))*sign.y());
+    }
+    return n.normalized();
+}
+MeshData sphereMesh(int longitude=32,int latitude=16)
+{
+    MeshData mesh;
+    mesh.vertexColorsSrgb=false;
+    for(int y=0;y<=latitude;++y) {
+        const float v=float(y)/float(latitude);
+        const float theta=v*3.14159265358979323846f;
+        for(int x=0;x<=longitude;++x) {
+            const float u=float(x)/float(longitude);
+            const float phi=u*2*3.14159265358979323846f;
+            QVector3D n(std::sin(theta)*std::cos(phi),std::cos(theta),std::sin(theta)*std::sin(phi));
+            mesh.vertices.push_back({{n.x()*0.5f,n.y()*0.5f,n.z()*0.5f},{1,1,1},
+                {n.x(),n.y(),n.z()},{u,v}});
+        }
+    }
+    for(int y=0;y<latitude;++y) for(int x=0;x<longitude;++x) {
+        const int a=y*(longitude+1)+x,b=a+1,c=a+longitude+1,d=c+1;
+        for(const int index:{a,c,b,b,c,d}) mesh.indices.push_back(quint32(index));
+    }
+    return mesh;
+}
+std::shared_ptr<TextureData> smallTextTexture()
+{
+    auto texture=std::make_shared<TextureData>();
+    texture->image=QImage(256,128,QImage::Format_RGBA8888);
+    texture->image.fill(QColor(210,210,210));
+    QPainter painter(&texture->image);
+    painter.setPen(QColor(20,20,20));
+    painter.setFont(QFont(QStringLiteral("Arial"),18,QFont::Bold));
+    painter.drawText(texture->image.rect(),Qt::AlignCenter,QStringLiteral("COAT 18% 0123"));
+    painter.end();
+    texture->mipmap=TextureData::Mipmap::Linear;
+    return texture;
+}
+bool writeThemeHdr(const QString &path,int width,int height,float baseR,float baseG,float baseB,
+    bool rotated=false)
+{
+    return writeRawHdr(path,width,height,[&](int x,int y) {
+        const double sky=0.55+0.45*std::cos(3.141592653589793*y/std::max(1,height-1));
+        const int sampleX=rotated?(x+width/2)%width:x;
+        const double lon=0.65+0.35*std::cos(2*3.141592653589793*(sampleX+0.5)/width);
+        const float r=float(baseR*(0.5+sky)*lon);
+        const float g=float(baseG*(0.5+sky)*lon);
+        const float b=float(baseB*(0.5+sky)*lon);
+        return std::array<quint8,4>{{quint8(std::clamp(int(r*64),0,255)),
+            quint8(std::clamp(int(g*64),0,255)),quint8(std::clamp(int(b*64),0,255)),130}};
+    });
 }
 }
 class LightingTest final:public QObject {
@@ -268,6 +349,19 @@ private slots:
             QVERIFY2(correctedDarker>legacyDarker*4&&correctedDarker>50&&maxDiff>=8,
                 qPrintable(QString("shadow A/B correctedDarker %1 legacyDarker %2 maxDiff %3")
                     .arg(correctedDarker).arg(legacyDarker).arg(maxDiff)));
+            const auto artifacts=qEnvironmentVariable("DARKEYE_RENDER3D_P0_VISUAL_ARTIFACTS");
+            if(!artifacts.isEmpty()) {
+                QVERIFY(QDir().mkpath(artifacts));
+                QVERIFY(corrected.save(QDir(artifacts).filePath(QStringLiteral("shadow-corrected.png"))));
+                QVERIFY(legacy.save(QDir(artifacts).filePath(QStringLiteral("shadow-legacy.png"))));
+                QJsonObject metrics{{"category",QStringLiteral("shadow-texel-bias-contact")},
+                    {"correctedDarkerPixels",correctedDarker},{"legacyDarkerPixels",legacyDarker},
+                    {"maxChannelDelta",maxDiff},
+                    {"roi",QJsonObject{{"width",corrected.width()},{"height",corrected.height()}}}};
+                QFile file(QDir(artifacts).filePath(QStringLiteral("shadow-metrics.json")));
+                QVERIFY(file.open(QIODevice::WriteOnly));
+                file.write(QJsonDocument(metrics).toJson());
+            }
             settings.legacyShadowBias=false; settings.shadows=false;
         }
         settings.shadows=false;
@@ -347,6 +441,32 @@ private slots:
             qPrintable(QString("flat AO legacy %1 bilateral %2").arg(brightness(flatLegacyCenter)).arg(brightness(flatCenter))));
         const auto seam=at(bilateral,view,{0,0,-0.12f});
         QVERIFY2(brightness(seam)<235,qPrintable(QString("V crevice AO %1").arg(seam.name())));
+        const auto artifacts=qEnvironmentVariable("DARKEYE_RENDER3D_P0_VISUAL_ARTIFACTS");
+        if(!artifacts.isEmpty()) {
+            QVERIFY(QDir().mkpath(artifacts));
+            QVERIFY(legacy.save(QDir(artifacts).filePath(QStringLiteral("ao-legacy.png"))));
+            QVERIFY(bilateral.save(QDir(artifacts).filePath(QStringLiteral("ao-bilateral.png"))));
+            QImage difference(legacy.size(),QImage::Format_RGB888);
+            difference.fill(Qt::black);
+            for(int y=0;y<legacy.height();++y) for(int x=0;x<legacy.width();++x) {
+                const auto a=legacy.pixelColor(x,y),b=bilateral.pixelColor(x,y);
+                difference.setPixelColor(x,y,QColor(
+                    std::clamp(std::abs(a.red()-b.red())*4,0,255),
+                    std::clamp(std::abs(a.green()-b.green())*4,0,255),
+                    std::clamp(std::abs(a.blue()-b.blue())*4,0,255)));
+            }
+            QVERIFY(difference.save(QDir(artifacts).filePath(QStringLiteral("ao-diff-x4.png"))));
+            QJsonObject metrics{{"category",QStringLiteral("ao-bilateral-silhouette")},
+                {"changedPixels",changed},{"maxPositiveDelta",maxPositive},
+                {"maxNegativeDelta",maxNegative},
+                {"flatLegacyLuma",brightness(flatLegacyCenter)},
+                {"flatBilateralLuma",brightness(flatCenter)},
+                {"creviceBilateralLuma",brightness(seam)},
+                {"roi",QJsonObject{{"width",legacy.width()},{"height",legacy.height()}}}};
+            QFile file(QDir(artifacts).filePath(QStringLiteral("ao-metrics.json")));
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write(QJsonDocument(metrics).toJson());
+        }
         QVERIFY(view.lastError().isEmpty());
     }
 
@@ -661,6 +781,398 @@ private slots:
         QVERIFY(view.statistics().textureBytes<effectBytes);
         QVERIFY(view.lastError().isEmpty());
     }
+    void octahedralRoundTripKeepsZeroAxes()
+    {
+        const QVector3D directions[]={
+            {1,0,0},{-1,0,0},{0,1,0},{0,-1,0},{0,0,1},{0,0,-1},
+            {1,0,-1},{-1,0,-1},{0,1,-1},{0,-1,-1},{0.3f,0.4f,-0.5f}};
+        for(const auto &direction:directions) {
+            const auto n=direction.normalized();
+            const auto decoded=octahedralDecodeCpu(octahedralEncodeCpu(n));
+            QVERIFY2((decoded-n).length()<0.0002f,
+                qPrintable(QString("oct roundtrip %1,%2,%3 -> %4,%5,%6")
+                    .arg(n.x()).arg(n.y()).arg(n.z())
+                    .arg(decoded.x()).arg(decoded.y()).arg(decoded.z())));
+        }
+        const auto negativeZ=octahedralDecodeCpu(octahedralEncodeCpu({0,0,-1}));
+        QVERIFY(negativeZ.z()<-0.999f);
+        const auto negativeY=octahedralDecodeCpu(octahedralEncodeCpu(QVector3D(0,1,-1).normalized()));
+        QVERIFY(negativeY.y()>0.5f);
+        const auto neutral=octahedralDecodeCpu({0,0});
+        QVERIFY((neutral-QVector3D(0,0,1)).length()<0.0001f);
+    }
+
+    void aoBilateralRejectsEmptyBackgroundAndThinTransmissiveEdges()
+    {
+        auto material=std::make_shared<Material>();
+        material->shading=Material::Shading::MetallicRoughness;
+        material->doubleSided=true;
+        material->baseColor={0.65f,0.65f,0.65f,1};
+        material->roughness=0.95f;
+        auto scene=std::make_shared<Scene>();
+        const auto walls=scene->createNode();
+        const auto left=quadMesh({-0.04f,-0.35f,0.06f},{0,-0.35f,-0.12f},
+            {0,0.35f,-0.12f},{-0.04f,0.35f,0.06f});
+        const auto right=quadMesh({0.04f,-0.35f,0.06f},{0.04f,0.35f,0.06f},
+            {0,0.35f,-0.12f},{0,-0.35f,-0.12f});
+        const auto leftNode=scene->createNode(walls);
+        const auto rightNode=scene->createNode(walls);
+        scene->setMesh(leftNode,std::make_shared<MeshData>(left),material);
+        scene->setMesh(rightNode,std::make_shared<MeshData>(right),material);
+        RhiSceneWidget view;
+        view.resize(640,480);
+        view.setEnvironment(environment());
+        view.setScene(scene);
+        Camera camera;
+        camera.target={0,0,0};
+        camera.distance=2.5f;
+        view.setCamera(camera);
+        LightingSettings settings;
+        settings.ambientOcclusion=true;
+        settings.aoRadius=0.35f;
+        settings.aoStrength=3.0f;
+        settings.environmentBackground=true;
+        settings.keyLightIntensity=0.0f;
+        settings.toneMapping=true;
+        settings.debugView=DebugView::AmbientOcclusion;
+        view.setLighting(settings);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        const auto legacy=view.grabFramebuffer();
+        settings.aoDepthAwareUpsampling=true;
+        view.setLighting(settings);
+        const auto bilateral=view.grabFramebuffer();
+        QVERIFY(!legacy.isNull() && !bilateral.isNull());
+        // With no geometry in the AO depth target, background G=0 must be
+        // rejected. The foreground silhouette nearest the background must not
+        // pick up the background's bright AO=1 tap and wash out its dark crevice.
+        int bilateralDarker=0;
+        for(int y=legacy.height()/4;y<legacy.height()*3/4;++y)
+            for(int x=legacy.width()/4;x<legacy.width()*3/4;++x) {
+                const int a=brightness(legacy.pixelColor(x,y));
+                const int b=brightness(bilateral.pixelColor(x,y));
+                if(b<a-2) ++bilateralDarker;
+            }
+        QVERIFY2(bilateralDarker>4,qPrintable(QString("empty-background changed %1").arg(bilateralDarker)));
+        const auto seam=at(bilateral,view,{0,0,-0.12f});
+        QVERIFY2(brightness(seam)<235,qPrintable(QString("V seam %1").arg(seam.name())));
+        // Thin transmissive sheet in front of a dark background region: it is
+        // excluded from the auxiliary depth/AO pass, and bilateral mode must
+        // give it neutral AO instead of copying the opaque background's AO.
+        auto sheetMaterial=std::make_shared<Material>(*material);
+        sheetMaterial->transmission=1;
+        sheetMaterial->ior=1.49f;
+        sheetMaterial->thickness=0;
+        sheetMaterial->roughness=0.1f;
+        auto sheetScene=std::make_shared<Scene>();
+        scene=sheetScene;
+        auto planeMaterial=std::make_shared<Material>(*material);
+        planeMaterial->baseColor={0.2f,0.2f,0.2f,1};
+        const auto plane=quadMesh({-0.4f,-0.4f,-0.3f},{0.4f,-0.4f,-0.3f},
+            {0.4f,0.4f,-0.3f},{-0.4f,0.4f,-0.3f});
+        scene->setMesh(scene->createNode(),std::make_shared<MeshData>(plane),planeMaterial);
+        const auto sheet=quadMesh({-0.25f,-0.25f,0.0f},{0.25f,-0.25f,0.0f},
+            {0.25f,0.25f,0.0f},{-0.25f,0.25f,0.0f});
+        const auto sheetNode=scene->createNode();
+        scene->setMesh(sheetNode,std::make_shared<MeshData>(sheet),sheetMaterial);
+        view.setScene(scene);
+        settings.aoDepthAwareUpsampling=false;
+        view.setLighting(settings);
+        view.grabFramebuffer();
+        settings.aoDepthAwareUpsampling=true;
+        view.setLighting(settings);
+        const auto sheetBilateral=view.grabFramebuffer();
+        QVERIFY(!sheetBilateral.isNull());
+        // The sheet's front face and silhouette edge receive neutral AO=1.
+        for(const QVector3D point:{QVector3D(0,0,0),QVector3D(0.245f,0,0),
+                                   QVector3D(-0.245f,0,0),QVector3D(0,0.245f,0)}) {
+            const auto color=at(sheetBilateral,view,point);
+            QVERIFY2(brightness(color)>=220,
+                qPrintable(QString("transmissive sheet edge %1,%2,%3 -> %4")
+                    .arg(point.x()).arg(point.y()).arg(point.z()).arg(color.name())));
+        }
+        QVERIFY(view.lastError().isEmpty());
+    }
+
+    void aoBilateralKeepsSixMillimeterGapDark()
+    {
+        auto material=std::make_shared<Material>();
+        material->shading=Material::Shading::MetallicRoughness;
+        material->doubleSided=true;
+        material->baseColor={0.7f,0.7f,0.7f,1};
+        material->roughness=0.95f;
+        auto scene=std::make_shared<Scene>();
+        const float gapHalf=0.003f; // 6 mm seam in scene metres
+        const float recess=0.02f;
+        const float halfHeight=0.22f;
+        const float outer=0.22f;
+        const auto leftFront=scene->createNode();
+        scene->setMesh(leftFront,std::make_shared<MeshData>(quadMesh(
+            {-outer,-halfHeight,0.0f},{-gapHalf,-halfHeight,0.0f},
+            {-gapHalf,halfHeight,0.0f},{-outer,halfHeight,0.0f})),material);
+        const auto rightFront=scene->createNode();
+        scene->setMesh(rightFront,std::make_shared<MeshData>(quadMesh(
+            {gapHalf,-halfHeight,0.0f},{outer,-halfHeight,0.0f},
+            {outer,halfHeight,0.0f},{gapHalf,halfHeight,0.0f})),material);
+        const auto grooveFloor=scene->createNode();
+        scene->setMesh(grooveFloor,std::make_shared<MeshData>(quadMesh(
+            {-gapHalf,-halfHeight,-recess},{gapHalf,-halfHeight,-recess},
+            {gapHalf,halfHeight,-recess},{-gapHalf,halfHeight,-recess})),material);
+        RhiSceneWidget view;
+        view.resize(640,480);
+        view.setScene(scene);
+        Camera camera;
+        camera.target={0,0,0};
+        camera.distance=0.35f;
+        camera.verticalFov=25.0f;
+        view.setCamera(camera);
+        LightingSettings settings;
+        settings.ambientOcclusion=true;
+        settings.aoRadius=0.04f;
+        settings.aoStrength=2.5f;
+        settings.keyLightIntensity=0.0f;
+        settings.toneMapping=false;
+        settings.debugView=DebugView::AmbientOcclusion;
+        settings.aoDepthAwareUpsampling=true;
+        view.setLighting(settings);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        const auto image=view.grabFramebuffer();
+        QVERIFY(!image.isNull());
+        // Same-ROI comparison: the recessed 6 mm groove floor vs flat front face.
+        const auto insideGap=at(image,view,{0.0f,0.0f,-recess+0.0005f});
+        const auto farFace=at(image,view,{-0.06f,0.0f,0.0f});
+        QVERIFY2(brightness(insideGap)+8<brightness(farFace),
+            qPrintable(QString("6mm seam inside %1 far %2").arg(insideGap.name(),farFace.name())));
+        QVERIFY2(brightness(farFace)>=235,
+            qPrintable(QString("far flat AO %1").arg(farFace.name())));
+        QVERIFY(view.lastError().isEmpty());
+    }
+
+    void highPresetHotspotPhaseWrapAndThemeRotation()
+    {
+        QTemporaryDir temp(QDir::currentPath()+"/lighting-XXXXXX");
+        QVERIFY(temp.isValid());
+        QString error;
+        constexpr int width=256,height=128;
+        QVERIFY(writeRawHdr(temp.filePath("hotspot-a.hdr"),width,height,[](int x,int y) {
+            if(x==128&&y==64) return std::array<quint8,4>{{255,255,255,255}};
+            return std::array<quint8,4>{{0,0,0,0}};
+        }));
+        QVERIFY(writeRawHdr(temp.filePath("hotspot-b.hdr"),width,height,[](int x,int y) {
+            if(x==129&&y==65) return std::array<quint8,4>{{255,255,255,255}};
+            return std::array<quint8,4>{{0,0,0,0}};
+        }));
+        QVERIFY(writeRawHdr(temp.filePath("hotspot-wrap-a.hdr"),width,height,[](int x,int y) {
+            if(x==0&&y==64) return std::array<quint8,4>{{255,255,255,255}};
+            return std::array<quint8,4>{{0,0,0,0}};
+        }));
+        QVERIFY(writeRawHdr(temp.filePath("hotspot-wrap-b.hdr"),width,height,[](int x,int y) {
+            if(x==width-1&&y==64) return std::array<quint8,4>{{255,255,255,255}};
+            return std::array<quint8,4>{{0,0,0,0}};
+        }));
+        EnvironmentPreset preset;
+        preset.name=QStringLiteral("test-top-filter");
+        preset.irradianceWidth=8; preset.irradianceHeight=4; preset.irradianceSamples=16;
+        preset.specularWidth=64; preset.specularHeight=32; preset.specularLevels=2;
+        preset.specularSamples=16; preset.specularMaxSamples=16;
+        preset.brdfWidth=8; preset.brdfHeight=8; preset.brdfSamples=8;
+        QString topError;
+        const auto peakOfTop=[&](const QString &path) {
+            const auto map=EnvironmentMap::loadHdr(temp.filePath(path),&error,preset);
+            if(!map) { topError=error; return std::pair<float,std::shared_ptr<const EnvironmentMap>>{0,{}}; }
+            if(map->specular.empty()) {
+                topError=QStringLiteral("empty specular");
+                return std::pair<float,std::shared_ptr<const EnvironmentMap>>{0,map};
+            }
+            float peak=0;
+            bool finite=true;
+            for(int y=0;y<map->specular.front().height();++y)
+                for(int x=0;x<map->specular.front().width();++x) {
+                    const auto c=floatPixel(map->specular.front(),x,y);
+                    finite&=std::isfinite(c.x())&&std::isfinite(c.y())&&std::isfinite(c.z());
+                    peak=std::max({peak,c.x(),c.y(),c.z()});
+                }
+            if(!finite) topError=QStringLiteral("non-finite top mip");
+            return std::make_pair(peak,map);
+        };
+        const auto [peakA,mapA]=peakOfTop(QStringLiteral("hotspot-a.hdr"));
+        const auto [peakB,mapB]=peakOfTop(QStringLiteral("hotspot-b.hdr"));
+        QVERIFY2(topError.isEmpty(),qPrintable(topError));
+        QVERIFY2(peakA>0.0f&&peakB>0.0f,
+            qPrintable(QString("phase peaks %1 / %2").arg(peakA).arg(peakB)));
+        // A single-pixel phase move must not make the hotspot vanish. Both
+        // phases should be within the same order of magnitude, not one zero.
+        const float ratio=std::max(peakA,peakB)/std::min(peakA,peakB);
+        QVERIFY2(ratio<4.0f,qPrintable(QString("phase ratio %1 (%2/%3)")
+            .arg(ratio).arg(peakA).arg(peakB)));
+        // Longitude wrap near x=0 and x=width-1 must be finite, non-black and
+        // comparable; no horizontal seam cancellation.
+        const auto [wrapA,mapWrapA]=peakOfTop(QStringLiteral("hotspot-wrap-a.hdr"));
+        const auto [wrapB,mapWrapB]=peakOfTop(QStringLiteral("hotspot-wrap-b.hdr"));
+        QVERIFY2(topError.isEmpty(),qPrintable(topError));
+        QVERIFY2(wrapA>0.0f&&wrapB>0.0f,
+            qPrintable(QString("wrap peaks %1 / %2").arg(wrapA).arg(wrapB)));
+        QVERIFY(std::max(wrapA,wrapB)/std::min(wrapA,wrapB)<4.0f);
+        // Light/warm and dark/cool theme maps: rotated by half the longitude
+        // width, both presets' irradiance and specular outputs must shift by
+        // the same half-width while staying finite and non-black.
+        for(const auto &theme:{std::tuple<QString,float,float,float>{
+                QStringLiteral("light"),2.4f,1.9f,1.3f},
+                std::tuple<QString,float,float,float>{QStringLiteral("dark"),0.6f,0.55f,0.8f}}) {
+            const auto name=std::get<0>(theme);
+            QVERIFY(writeThemeHdr(temp.filePath(name+QStringLiteral(".hdr")),width,height,
+                std::get<1>(theme),std::get<2>(theme),std::get<3>(theme)));
+            QVERIFY(writeThemeHdr(temp.filePath(name+QStringLiteral("-rot.hdr")),width,height,
+                std::get<1>(theme),std::get<2>(theme),std::get<3>(theme),true));
+            const auto base=EnvironmentMap::loadHdr(temp.filePath(name+QStringLiteral(".hdr")),&error,preset);
+            const auto rotated=EnvironmentMap::loadHdr(temp.filePath(name+QStringLiteral("-rot.hdr")),&error,preset);
+            QVERIFY2(base,qPrintable(error));
+            QVERIFY2(rotated,qPrintable(error));
+            const auto compareShifted=[&](const QImage &a,const QImage &b,float tolerance) {
+                QCOMPARE(a.size(),b.size());
+                for(int y=0;y<a.height();++y) for(int x=0;x<a.width();++x) {
+                    const auto expected=floatPixel(a,(x+a.width()/2)%a.width(),y);
+                    const auto actual=floatPixel(b,x,y);
+                    QVERIFY2(std::abs(actual.x()-expected.x())<tolerance
+                        &&std::abs(actual.y()-expected.y())<tolerance
+                        &&std::abs(actual.z()-expected.z())<tolerance,
+                        qPrintable(QString("%1 rotation mismatch %2,%3: %4 vs %5")
+                            .arg(name).arg(x).arg(y).arg(actual.x()).arg(expected.x())));
+                }
+            };
+            compareShifted(base->irradiance,rotated->irradiance,1.5f);
+            QCOMPARE(base->specular.size(),rotated->specular.size());
+            for(std::size_t level=0;level<base->specular.size();++level)
+                compareShifted(base->specular[level],rotated->specular[level],3.0f);
+            for(const auto &levelOf:std::array<std::pair<QString,const EnvironmentMap *>,2>{{
+                    {name,base.get()},{name+QStringLiteral("-rot"),rotated.get()}}}) {
+                for(const auto &level:levelOf.second->specular) {
+                    QVERIFY(!level.isNull());
+                    for(int y=0;y<level.height();y+=std::max(1,level.height()/8))
+                        for(int x=0;x<level.width();x+=std::max(1,level.width()/8)) {
+                            const auto c=floatPixel(level,x,y);
+                            QVERIFY2(std::isfinite(c.x())&&c.x()>0,
+                                qPrintable(levelOf.first+QStringLiteral(" non-finite/black")));
+                        }
+                }
+            }
+        }
+        // Parse failure does not replace a working environment source.
+        RhiSceneWidget view;
+        view.resize(320,240);
+        view.setEnvironment(mapA);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        QVERIFY(!view.grabFramebuffer().isNull());
+        QFile corrupt(temp.filePath("corrupt-theme.hdr"));
+        QVERIFY(corrupt.open(QIODevice::WriteOnly));
+        corrupt.write("not a radiance file");
+        corrupt.close();
+        QVERIFY(!EnvironmentMap::loadHdr(corrupt.fileName(),&error,preset));
+        QVERIFY(!error.isEmpty());
+        QCOMPARE(view.environmentSource(),mapA->source);
+        QVERIFY(!view.grabFramebuffer().isNull());
+        QVERIFY(view.lastError().isEmpty());
+    }
+
+    void coatDiffuseFillReferenceAB()
+    {
+        QTemporaryDir temp(QDir::currentPath()+"/lighting-XXXXXX");
+        QVERIFY(temp.isValid());
+        QString error;
+        QVERIFY(writeThemeHdr(temp.filePath("theme-light.hdr"),64,32,2.4f,1.9f,1.3f));
+        QVERIFY(writeThemeHdr(temp.filePath("theme-dark.hdr"),64,32,0.6f,0.55f,0.8f));
+        const auto lightEnvironment=EnvironmentMap::loadHdr(temp.filePath("theme-light.hdr"),&error,EnvironmentPreset::high());
+        QVERIFY2(lightEnvironment,qPrintable(error));
+        const auto darkEnvironment=EnvironmentMap::loadHdr(temp.filePath("theme-dark.hdr"),&error,EnvironmentPreset::high());
+        QVERIFY2(darkEnvironment,qPrintable(error));
+        auto scene=std::make_shared<Scene>();
+        auto referenceMaterial=std::make_shared<Material>();
+        referenceMaterial->shading=Material::Shading::MetallicRoughness;
+        referenceMaterial->baseColor={0.6f,0.6f,0.6f,1};
+        referenceMaterial->roughness=0.65f;
+        referenceMaterial->clearcoat=0.6f;
+        referenceMaterial->clearcoatRoughness=0.2f;
+        referenceMaterial->diffuseFill=0.0f;
+        // Reference sphere, grey card and small-text card.
+        auto sphereNode=scene->createNode();
+        scene->setMesh(sphereNode,std::make_shared<MeshData>(sphereMesh()),referenceMaterial);
+        Transform spherePose; spherePose.translation={-0.55f,0,0};
+        scene->setTransform(sphereNode,spherePose);
+        auto cardNode=scene->createNode();
+        auto cardMesh=std::make_shared<MeshData>(quadMesh({0.0f,-0.5f,0},{0.55f,-0.5f,0},
+            {0.55f,0.5f,0},{0.0f,0.5f,0}));
+        scene->setMesh(cardNode,cardMesh,referenceMaterial);
+        auto textMaterial=std::make_shared<Material>(*referenceMaterial);
+        textMaterial->baseColorTexture=smallTextTexture();
+        textMaterial->baseColor={1,1,1,1};
+        auto textQuad=std::make_shared<MeshData>(quadMesh({0.65f,-0.35f,0},{1.25f,-0.35f,0},
+            {1.25f,0.35f,0},{0.65f,0.35f,0}));
+        auto textNode=scene->createNode();
+        scene->setMesh(textNode,textQuad,textMaterial);
+        RhiSceneWidget view;
+        view.resize(640,360);
+        view.setScene(scene);
+        Camera camera; camera.target={0.1f,0,0}; camera.distance=2.4f; view.setCamera(camera);
+        LightingSettings settings;
+        settings.imageBasedLighting=true;
+        settings.keyLightDirection={0.8f,-0.2f,0.4f}; // raking key leaves shade side
+        settings.keyLightIntensity=2.2f;
+        settings.aoRadius=0.08f;
+        settings.aoStrength=1.4f;
+        settings.toneMapping=true;
+        settings.exposure=1.0f;
+        view.setLighting(settings);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        QJsonObject results;
+        for(const auto &[name,env]:{std::pair<QString,std::shared_ptr<const EnvironmentMap>>{QStringLiteral("light"),lightEnvironment},
+                                    {QStringLiteral("dark"),darkEnvironment}}) {
+            referenceMaterial->diffuseFill=0.0f;
+            textMaterial->diffuseFill=0.0f;
+            view.setEnvironment(env);
+            view.setLighting(settings);
+            const auto noFill=view.grabFramebuffer();
+            referenceMaterial->diffuseFill=0.35f;
+            textMaterial->diffuseFill=0.35f;
+            view.setLighting(settings);
+            const auto filled=view.grabFramebuffer();
+            QVERIFY(!noFill.isNull() && !filled.isNull());
+            int changed=0,maxDelta=0;
+            qint64 sumDelta=0;
+            for(int y=0;y<noFill.height();++y) for(int x=0;x<noFill.width();++x) {
+                const int delta=brightness(filled.pixelColor(x,y))-brightness(noFill.pixelColor(x,y));
+                if(delta>1) { ++changed; sumDelta+=delta; maxDelta=std::max(maxDelta,delta); }
+            }
+            // Fill must brighten unlit/shaded surfaces without blowing the
+            // overall image; zero effect on key-lit specular is not asserted
+            // here because the whole reference set is evaluated together.
+            QVERIFY2(changed>50,qPrintable(QString("%1 changed %2").arg(name).arg(changed)));
+            QVERIFY2(maxDelta>=2&&maxDelta<80,
+                qPrintable(QString("%1 max delta %2").arg(name).arg(maxDelta)));
+            results.insert(name,QJsonObject{{"changedPixels",changed},
+                {"meanPositiveDelta",double(sumDelta)/std::max(1,changed)},
+                {"maxDelta",maxDelta}});
+            const auto artifacts=qEnvironmentVariable("DARKEYE_RENDER3D_COAT_ARTIFACTS");
+            if(!artifacts.isEmpty()) {
+                QVERIFY(QDir().mkpath(artifacts));
+                QVERIFY(noFill.save(QDir(artifacts).filePath(name+QStringLiteral("-fill-off.png"))));
+                QVERIFY(filled.save(QDir(artifacts).filePath(name+QStringLiteral("-fill-on.png"))));
+            }
+        }
+        const auto artifacts=qEnvironmentVariable("DARKEYE_RENDER3D_COAT_ARTIFACTS");
+        if(!artifacts.isEmpty()) {
+            QVERIFY(QDir().mkpath(artifacts));
+            QFile metrics(QDir(artifacts).filePath(QStringLiteral("coat-fill-ab.json")));
+            QVERIFY(metrics.open(QIODevice::WriteOnly));
+            metrics.write(QJsonDocument(QJsonObject{{"diffuseFillIsolated",true},
+                {"diffuseFill",0.35},{"themes",results},
+                {"note",QStringLiteral("Fixed synthetic sphere/grey card/small text; only coat.w diffuseFill changes between pair. Fill is added to shaded diffuse, not specular; legacy/environment and AO settings unchanged.")}}).toJson());
+        }
+        QVERIFY(view.lastError().isEmpty());
+    }
+
 };
 DARKEYE_TEST_MAIN(LightingTest, QApplication)
 #include "LightingTest.moc"

@@ -33,14 +33,40 @@ qt_add_resources(darkeye_dvd_scene_demo dvd_lighting_assets
     FILES "${_dvd_demo_root}/resources/hdr/lebombo_1k.hdr"
           "${_dvd_demo_root}/resources/hdr/fireplace_1k.hdr")
 target_link_libraries(darkeye_dvd_scene_demo PRIVATE darkeye::dvd_scene)
-execute_process(COMMAND git rev-parse HEAD WORKING_DIRECTORY "${_dvd_demo_root}"
-    OUTPUT_VARIABLE _dvd_git_commit OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
-if(NOT _dvd_git_commit)
-    set(_dvd_git_commit "unknown")
-endif()
-target_compile_definitions(darkeye_dvd_scene_demo PRIVATE
-    DARKEYE_GIT_COMMIT="${_dvd_git_commit}")
+set(_dvd_build_identity_source "${CMAKE_CURRENT_BINARY_DIR}/generated/BuildIdentity.cpp")
+set(_dvd_build_identity_script "${_dvd_demo_root}/cmake/GenerateBuildIdentity.cmake")
+# Seed the source so configure succeeds; the custom target below always runs
+# the generator before the demo object is compiled, so changing commits or
+# working-tree status cannot leave a stale SHA in an incremental build.
+execute_process(
+    COMMAND "${CMAKE_COMMAND}" "-DDARKEYE_SOURCE_ROOT=${_dvd_demo_root}"
+            "-DDARKEYE_OUTPUT=${_dvd_build_identity_source}" -P "${_dvd_build_identity_script}")
+set_source_files_properties("${_dvd_build_identity_source}" PROPERTIES GENERATED TRUE)
+target_include_directories(darkeye_dvd_scene_demo PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_sources(darkeye_dvd_scene_demo PRIVATE "${_dvd_build_identity_source}")
+add_custom_target(darkeye_dvd_scene_demo_build_identity
+    COMMAND "${CMAKE_COMMAND}" "-DDARKEYE_SOURCE_ROOT=${_dvd_demo_root}"
+            "-DDARKEYE_OUTPUT=${_dvd_build_identity_source}" -P "${_dvd_build_identity_script}"
+    BYPRODUCTS "${_dvd_build_identity_source}"
+    COMMENT "Updating darkeye_dvd_scene_demo build identity"
+    VERBATIM)
+add_dependencies(darkeye_dvd_scene_demo darkeye_dvd_scene_demo_build_identity)
 darkeye_apply_compiler_options(darkeye_dvd_scene_demo)
+
+# Acquisition-only fixture shared verbatim with parent 16556280 for same-caliber
+# baseline/candidate measurements.
+qt_add_executable(darkeye_render3d_fixed_fixture fixed_fixture.cpp)
+set_target_properties(darkeye_render3d_fixed_fixture PROPERTIES
+    WIN32_EXECUTABLE FALSE RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
+qt_add_resources(darkeye_render3d_fixed_fixture fixed_fixture_assets
+    PREFIX "/fixed_fixture" BASE "${_dvd_demo_root}/resources/hdr"
+    FILES "${_dvd_demo_root}/resources/hdr/lebombo_1k.hdr"
+          "${_dvd_demo_root}/resources/hdr/fireplace_1k.hdr")
+target_include_directories(darkeye_render3d_fixed_fixture PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_sources(darkeye_render3d_fixed_fixture PRIVATE "${_dvd_build_identity_source}")
+target_link_libraries(darkeye_render3d_fixed_fixture PRIVATE darkeye::dvd_scene)
+add_dependencies(darkeye_render3d_fixed_fixture darkeye_dvd_scene_demo_build_identity)
+darkeye_apply_compiler_options(darkeye_render3d_fixed_fixture)
 
 # Only deploy modules actually imported by this demo; no QML scan or production
 # data/install rules. The executable stays console-enabled for diagnostics.
@@ -50,7 +76,7 @@ if(WIN32)
     unset(_render3d_deploy CACHE)
     find_program(_render3d_deploy windeployqt HINTS "${_render3d_qt_bin}"
         NO_DEFAULT_PATH NO_CACHE REQUIRED)
-    foreach(_demo_target IN ITEMS darkeye_render3d_demo darkeye_dvd_scene_demo)
+    foreach(_demo_target IN ITEMS darkeye_render3d_demo darkeye_dvd_scene_demo darkeye_render3d_fixed_fixture)
     add_custom_command(TARGET ${_demo_target} POST_BUILD
         COMMAND "${_render3d_deploy}"
             "$<IF:$<CONFIG:Debug>,--debug,--release>"

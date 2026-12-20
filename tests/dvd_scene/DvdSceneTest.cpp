@@ -6,12 +6,16 @@
 #include "dvd_scene/DvdModelAsset.h"
 #include "render3d/GltfLoader.h"
 #include "render3d/Raycaster.h"
+#include "ProbeIdleGuard.h"
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QGraphicsOpacityEffect>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QLabel>
 #include <QPainter>
+#include <QProcess>
 #include <QSignalSpy>
 #include <QScopeGuard>
 #include <QTemporaryDir>
@@ -2723,6 +2727,122 @@ private slots:
         view.returnToShelf();
         QCOMPARE(view.state(), State::Idle);
     }
+    void visualProbeIdleGuardUsesIndependentDeadline()
+    {
+        // Quiet scene: no frame increments reach the quiet window immediately.
+        {
+            ProbeIdleGuard guard(600,60000,10);
+            ProbeIdleGuard::Observation last;
+            for(qint64 time=0;time<=700;time+=50) {
+                last=guard.observe(time,10);
+                if(time<600) QCOMPARE(last.state,ProbeIdleGuard::State::Waiting);
+            }
+            QCOMPARE(last.state,ProbeIdleGuard::State::Quiet);
+            QCOMPARE(last.framesDelta,quint64(0));
+            QVERIFY(last.elapsedMs<60000);
+        }
+        // Negative control: a frame every 100 ms keeps the quiet window reset,
+        // but the absolute deadline is independent and still fires at 60 s.
+        {
+            ProbeIdleGuard guard(600,60000,30);
+            ProbeIdleGuard::Observation last;
+            quint64 frames=30;
+            for(qint64 time=0;time<=60100;time+=50) {
+                if(time>0 && time%100==0) ++frames;
+                last=guard.observe(time,frames);
+                QVERIFY2(last.state!=ProbeIdleGuard::State::Quiet,
+                    qPrintable(QString("unexpected quiet at %1 ms").arg(time)));
+                if(time>=60000) break;
+            }
+            QCOMPARE(last.state,ProbeIdleGuard::State::TimedOut);
+            QVERIFY(last.elapsedMs>=60000);
+            QCOMPARE(last.framesDelta,quint64(600));
+            QCOMPARE(last.reason,QStringLiteral("scene_never_idle_before_absolute_deadline"));
+        }
+        // Frames stop after 500 ms: quiet succeeds well before the total deadline.
+        {
+            ProbeIdleGuard guard(600,60000,0);
+            ProbeIdleGuard::Observation last;
+            quint64 frames=0;
+            for(qint64 time=0;time<=1200;time+=50) {
+                if(time>0 && time<=500 && time%100==0) ++frames;
+                last=guard.observe(time,frames);
+                if(time>=1100) break;
+            }
+            QCOMPARE(last.state,ProbeIdleGuard::State::Quiet);
+            QVERIFY(last.elapsedMs<60000);
+            QCOMPARE(last.framesDelta,quint64(5));
+        }
+        // A fresh guard after cancellation/timeout succeeds in a new run.
+        {
+            ProbeIdleGuard retry(600,60000,630);
+            QCOMPARE(retry.observe(0,630).state,ProbeIdleGuard::State::Waiting);
+            const auto result=retry.observe(600,630);
+            QCOMPARE(result.state,ProbeIdleGuard::State::Quiet);
+            QCOMPARE(result.framesDelta,quint64(0));
+        }
+    }
+
+#ifdef DARKEYE_DVD_DEMO_EXECUTABLE
+    void visualProbeFailsCleanlyWhenDarkHdrCannotLoad()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString failedDirectory=directory.filePath(QStringLiteral("failed-run"));
+        QProcess process;
+        auto environment=QProcessEnvironment::systemEnvironment();
+        environment.insert(QStringLiteral("DARKEYE_DVD_DEMO_DARK_HDR"),
+            directory.filePath(QStringLiteral("missing-dark.hdr")));
+        process.setProcessEnvironment(environment);
+        process.start(QStringLiteral(DARKEYE_DVD_DEMO_EXECUTABLE),
+            {QStringLiteral("--visual-probe"),failedDirectory});
+        QVERIFY(process.waitForFinished(45000));
+        QVERIFY2(process.exitStatus()==QProcess::NormalExit,
+            qPrintable(QString::fromLocal8Bit(process.readAllStandardError())));
+        QVERIFY2(process.exitCode()!=0,
+            qPrintable(QString::fromLocal8Bit(process.readAllStandardOutput())));
+        QVERIFY(!QFileInfo::exists(QDir(failedDirectory).filePath(QStringLiteral("manifest.json"))));
+        QFile failureFile(QDir(failedDirectory).filePath(QStringLiteral("failure.json")));
+        QVERIFY2(failureFile.open(QIODevice::ReadOnly),
+            qPrintable(QString::fromLocal8Bit(process.readAllStandardError())));
+        const auto failure=QJsonDocument::fromJson(failureFile.readAll()).object();
+        QCOMPARE(failure.value(QStringLiteral("status")).toString(),QStringLiteral("failed"));
+        QVERIFY(!failure.value(QStringLiteral("passed")).toBool());
+        QCOMPARE(failure.value(QStringLiteral("reason")).toString(),QStringLiteral("theme_load_failed"));
+        QCOMPARE(failure.value(QStringLiteral("context")).toObject()
+            .value(QStringLiteral("expectedTheme")).toString(),QStringLiteral("dark"));
+        const auto metadata=failure.value(QStringLiteral("runMetadata")).toObject();
+        QVERIFY(metadata.value(QStringLiteral("theme")).toString()!=QStringLiteral("dark"));
+        QVERIFY(!metadata.value(QStringLiteral("environment")).toString().contains(QStringLiteral("fireplace")));
+        failureFile.close();
+        QVERIFY(failureFile.open(QIODevice::ReadOnly));
+        const auto failureBytes=failureFile.readAll();
+        failureFile.close();
+        // A retry into a fresh directory must pass and leave the failed run's
+        // independent evidence untouched. Run once per DPR suite (scale 1) to
+        // keep the duplicate DPR 1.5 suite bounded.
+        if(qEnvironmentVariable("QT_SCALE_FACTOR")!=QStringLiteral("1.5")) {
+            const QString retryDirectory=directory.filePath(QStringLiteral("retry-run"));
+            process.setProcessEnvironment(QProcessEnvironment::systemEnvironment());
+            process.start(QStringLiteral(DARKEYE_DVD_DEMO_EXECUTABLE),
+                {QStringLiteral("--visual-probe"),retryDirectory});
+            QVERIFY2(process.waitForFinished(60000),
+                qPrintable(QString::fromLocal8Bit(process.readAllStandardError())));
+            QVERIFY2(process.exitStatus()==QProcess::NormalExit && process.exitCode()==0,
+                qPrintable(QString::fromLocal8Bit(process.readAllStandardError())));
+            QFile manifestFile(QDir(retryDirectory).filePath(QStringLiteral("manifest.json")));
+            QVERIFY(manifestFile.open(QIODevice::ReadOnly));
+            const auto manifest=QJsonDocument::fromJson(manifestFile.readAll()).object();
+            QVERIFY(manifest.value(QStringLiteral("passed")).toBool());
+            QCOMPARE(manifest.value(QStringLiteral("status")).toString(),QStringLiteral("passed"));
+            QVERIFY(!QFileInfo::exists(QDir(retryDirectory).filePath(QStringLiteral("failure.json"))));
+            QVERIFY(!QFileInfo::exists(QDir(failedDirectory).filePath(QStringLiteral("manifest.json"))));
+            QVERIFY(failureFile.open(QIODevice::ReadOnly));
+            QCOMPARE(failureFile.readAll(),failureBytes);
+        }
+    }
+#endif
+
 };
 QTEST_MAIN(DvdSceneTest)
 #include "DvdSceneTest.moc"

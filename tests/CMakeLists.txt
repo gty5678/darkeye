@@ -191,6 +191,22 @@ darkeye_add_test_suite(darkeye_integration_tests
         integration/StatisticsRepositoryTest.cpp
         integration/NfoImportTest.cpp
         integration/GraphPageRenderingTest.cpp)
+set(_integration_identity_source "${CMAKE_CURRENT_BINARY_DIR}/generated/BuildIdentity.cpp")
+set(_integration_identity_script "${PROJECT_SOURCE_DIR}/cmake/GenerateBuildIdentity.cmake")
+execute_process(
+    COMMAND "${CMAKE_COMMAND}" "-DDARKEYE_SOURCE_ROOT=${PROJECT_SOURCE_DIR}"
+            "-DDARKEYE_OUTPUT=${_integration_identity_source}" -P "${_integration_identity_script}")
+set_source_files_properties("${_integration_identity_source}" PROPERTIES GENERATED TRUE)
+target_sources(darkeye_integration_tests PRIVATE "${_integration_identity_source}")
+target_include_directories(darkeye_integration_tests PRIVATE
+    "${PROJECT_SOURCE_DIR}/apps/render3d_demo")
+add_custom_target(darkeye_integration_tests_build_identity
+    COMMAND "${CMAKE_COMMAND}" "-DDARKEYE_SOURCE_ROOT=${PROJECT_SOURCE_DIR}"
+            "-DDARKEYE_OUTPUT=${_integration_identity_source}" -P "${_integration_identity_script}"
+    BYPRODUCTS "${_integration_identity_source}"
+    COMMENT "Updating darkeye_integration_tests build identity"
+    VERBATIM)
+add_dependencies(darkeye_integration_tests darkeye_integration_tests_build_identity)
 darkeye_register_test(darkeye_component_library_tests darkeye_integration_tests ComponentLibraryTest)
 darkeye_register_test(darkeye_media_component_tests darkeye_integration_tests MediaComponentTest)
 darkeye_register_test(darkeye_text_widget_tests darkeye_integration_tests TextWidgetTest)

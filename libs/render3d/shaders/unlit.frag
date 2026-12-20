@@ -123,23 +123,29 @@ float shadowVisibility(vec3 n,vec3 l)
     float receiverLinear=lightNear+depth*depthRange;
     int blockerCount=clamp(int(frame.shadowParams3.x+0.5),8,16);
     int filterCount=clamp(int(frame.shadowParams3.y+0.5),12,32);
-    float searchTexels=max(frame.shadowParams2.y,1.0);
     float maxPenumbra=max(frame.shadowParams2.z,1.0);
     float angularRadius=max(frame.shadowParams2.x,0.0);
-    // Blocker search with a fixed low-discrepancy disk (no per-frame noise).
+    // The nearest possible caster lies on the near plane. Bound the search
+    // in metres, then convert each axis exactly as in the filter below.
+    vec2 pixelWorld=max(vec2(frame.shadowParams2.w,frame.shadowParams3.w),vec2(1e-7));
+    float maxWorld=(receiverLinear-lightNear)*tan(angularRadius);
+    vec2 searchTexels=max(vec2(frame.shadowParams2.y),min(vec2(maxPenumbra),maxWorld/pixelWorld));
+    // Keep a centre tap and inner probes for thin nearby casters. Spread
+    // the remaining probes around the outer ring to cover straight edges.
     float blockerSum=0.0;
     float blockerWeight=0.0;
     for(int i=0;i<16;++i) {
         if(i>=blockerCount) break;
-        float fi=float(i)+0.5;
-        float r=sqrt(float(i)/float(blockerCount));
-        float a=fi*2.39996323;
-        vec2 offset=vec2(cos(a),sin(a))*r*searchTexels*texel;
+        int inner=blockerCount/3;
+        bool outer=i>=inner;
+        float a=outer?2.0*PI*float(i-inner)/float(blockerCount-inner):float(i)*2.39996323;
+        vec2 radius=outer?searchTexels:vec2(frame.shadowParams2.y*float(i)/float(inner));
+        vec2 offset=vec2(cos(a),sin(a))*radius*texel;
         vec2 c=coord+offset;
         if(any(lessThan(c,vec2(0))) || any(greaterThan(c,vec2(1)))) continue;
         float sampleDepth=texture(shadowMap,c).r;
         if(sampleDepth<depth+dot(gradient,offset)-bias) {
-            float linear=lightNear+sampleDepth*depthRange;
+            float linear=lightNear+(sampleDepth-dot(gradient,offset))*depthRange;
             blockerSum+=linear;
             blockerWeight+=1.0;
         }
@@ -148,7 +154,6 @@ float shadowVisibility(vec3 n,vec3 l)
     float blockerLinear=blockerSum/blockerWeight;
     float distanceToBlocker=max(receiverLinear-blockerLinear,0.0);
     float penumbraWorld=distanceToBlocker*tan(angularRadius);
-    vec2 pixelWorld=max(vec2(frame.shadowParams2.w,frame.shadowParams3.w),vec2(1e-7));
     vec2 filterTexels=clamp(penumbraWorld/pixelWorld,vec2(0.75),vec2(maxPenumbra));
     // PCF with a fixed low-discrepancy disk inside the estimated penumbra.
     float visible=0.0;
@@ -276,7 +281,7 @@ vec3 thinFilmColor(float cosTheta,float iorFilm,float thicknessNm)
 // Pressed-disc radial groove diffraction approximation (P1-D). Uses UV centre
 // to build radial/tangential directions and a wavelength-dependent grating
 // phase from the reflected direction; deterministic (no time/frame noise).
-vec3 discDiffractionColor(vec3 n,vec3 v,vec2 texcoord,float roughness)
+vec3 discDiffractionColor(vec3 n,vec3 v,vec3 incident,vec2 texcoord,float roughness)
 {
     vec3 dp1=dFdx(worldPosition),dp2=dFdy(worldPosition);
     vec2 duv1=dFdx(texcoord),duv2=dFdy(texcoord);
@@ -290,7 +295,7 @@ vec3 discDiffractionColor(vec3 n,vec3 v,vec2 texcoord,float roughness)
     if(dot(cross(dPdu,dPdv),cross(dPdu,dPdv))<1e-16) return vec3(1.0);
     vec3 radial=normalize(dPdu*ruv.x+dPdv*ruv.y);
     vec3 tangential=normalize(dPdu*(-ruv.y)+dPdv*ruv.x);
-    vec3 R=reflect(-v,n)-frame.keyLight.xyz;
+    vec3 R=reflect(-v,n)-incident;
     float groove=dot(R,tangential);
     float radialCoord=dot(R,radial);
     // Track pitch ~1.6 um; RGB wavelengths in um. The phase is intentionally
@@ -313,19 +318,7 @@ float specularOcclusionApprox(float ao,float roughness,float ndv)
     float k=exp2(-16.0*roughness-1.0);
     return clamp(pow(max(x,1e-4),k)-1.0+ao,0.0,1.0);
 }
-float anisotropicDistribution(vec3 n,vec3 h,vec3 T,vec3 B,float roughness,float strength)
-{
-    float aspect=sqrt(max(0.05,1.0-0.9*clamp(strength,0.0,1.0)));
-    float a=max(roughness*roughness,0.002);
-    float ax=a/aspect;
-    float ay=a*aspect;
-    float ht=dot(h,T)/ax;
-    float hb=dot(h,B)/ay;
-    float hn=dot(h,n);
-    float d=ht*ht+hb*hb+hn*hn;
-    return 1.0/max(PI*ax*ay*d*d,1e-6);
-}
-bool anisotropicBasis(vec3 n,vec3 v,float rotation,out vec3 T,out vec3 B)
+bool anisotropicBasis(vec3 n,float rotation,out vec3 T,out vec3 B)
 {
     vec3 t;
     if(surface.w>0.5) {
@@ -486,19 +479,18 @@ void main()
         float ndh = max(dot(n,h),0.0), vdh = max(dot(v,h),0.0);
         float a = roughness * roughness;
         float a2 = a * a;
-        float distribution;
-        if (anisotropy.x > 0.001) {
-            vec3 aT, aB;
-            if (anisotropicBasis(n, v, anisotropy.y, aT, aB))
-                distribution = anisotropicDistribution(n,h,aT,aB,roughness,anisotropy.x);
-            else {
-                float denom = ndh * ndh * (a2 - 1.0) + 1.0;
-                distribution = a2 / max(pi * denom * denom, 0.00001);
+        // ax=a/aspect, ay=a*aspect. Express both NDFs with the same
+        // numerator and denominator floor, including at small roughness.
+        float denom=ndh*ndh*(a2-1.0)+1.0;
+        if(anisotropy.x>0.0) {
+            vec3 T,B;
+            if(anisotropicBasis(n,anisotropy.y,T,B)) {
+                float aspect2=1.0-0.9*anisotropy.x;
+                float ht=dot(h,T),hb=dot(h,B);
+                denom+=ht*ht*(aspect2-1.0)+hb*hb*(1.0/aspect2-1.0);
             }
-        } else {
-            float denom = ndh * ndh * (a2 - 1.0) + 1.0;
-            distribution = a2 / max(pi * denom * denom, 0.00001);
         }
+        float distribution=a2/max(pi*denom*denom,0.00001);
         float k = (roughness + 1.0) * (roughness + 1.0) / 8.0;
         float geometry = (ndv / (ndv * (1.0 - k) + k))
             * (ndl / (ndl * (1.0 - k) + k));
@@ -506,12 +498,12 @@ void main()
         vec3 f0 = mix(vec3(dielectricF0), albedo, metallic);
         vec3 fresnelBase = f0 + (1.0 - f0) * pow(1.0 - vdh, 5.0);
         // P1-D spectral tint affects only specular (thin-film / disc diffraction).
-        vec3 specTint=vec3(1.0);
+        vec3 keyTint=vec3(1.0);
         if (iridescence.x > 0.0)
-            specTint *= mix(vec3(1.0), thinFilmColor(vdh, iridescence.y, iridescence.z), clamp(iridescence.x,0.0,1.0));
+            keyTint *= mix(vec3(1.0), thinFilmColor(vdh, iridescence.y, iridescence.z), clamp(iridescence.x,0.0,1.0));
         if (iridescence.w > 0.0)
-            specTint *= mix(vec3(1.0), discDiffractionColor(n,v,uv,roughness), clamp(iridescence.w,0.0,1.0));
-        vec3 fresnel = fresnelBase * specTint;
+            keyTint *= mix(vec3(1.0), discDiffractionColor(n,v,l,uv,roughness), clamp(iridescence.w,0.0,1.0));
+        vec3 fresnel = fresnelBase * keyTint;
         vec3 specular = distribution * geometry * fresnel / max(4.0 * ndv * ndl, 0.001);
         vec3 diffuse = (1.0 - fresnelBase) * (1.0 - metallic) * albedo / pi;
         vec3 diffuseAmbient = albedo * 0.22;
@@ -524,7 +516,12 @@ void main()
             vec3 reflection=reflect(-v,n);
             vec3 filtered=textureLod(specularMap,environmentUv(reflection),roughness*frame.environment.z).rgb;
             vec2 brdf=texture(brdfMap,vec2(ndv,roughness)).rg;
-            specularAmbient=filtered*(f*brdf.x+brdf.y)*frame.environment.x*specTint;
+            // Approximate the filtered environment by its mirror direction.
+            // Its half vector is the normal. Unresolved diffraction averages to neutral.
+            vec3 environmentTint=vec3(1.0);
+            if(iridescence.x>0.0)
+                environmentTint=mix(environmentTint,thinFilmColor(ndv,iridescence.y,iridescence.z),iridescence.x);
+            specularAmbient=filtered*(f*brdf.x+brdf.y)*frame.environment.x*environmentTint;
         }
         vec3 debugIbl=diffuseAmbient+specularAmbient;
         float occTex=mix(1.0,texture(occlusionTexture,uv).r,surface.y);
@@ -574,7 +571,18 @@ void main()
             vec2 ltcFresnel=vec2(0.0);
             ltcEvaluateRect(n,v,worldPosition,roughness,ltcDiffuse,ltcSpec,ltcFresnel);
             vec3 ltcRadiance=frame.ltcRadiance.rgb;
-            vec3 ltcSpecular=(f0*ltcFresnel.x+vec3(ltcFresnel.y))*ltcSpec*specTint;
+            // Sample spectral variation at the emitter centre, independently of the key.
+            vec3 ltcTint=vec3(1.0);
+            vec3 toLight=frame.ltcCenter.xyz-worldPosition;
+            if(iridescence.x>0.0 || iridescence.w>0.0) {
+                vec3 incident=toLight*inversesqrt(max(dot(toLight,toLight),1e-12));
+                float vHalf=sqrt(clamp(0.5+0.5*dot(v,incident),0.0,1.0));
+                if(iridescence.x>0.0)
+                    ltcTint=mix(ltcTint,thinFilmColor(vHalf,iridescence.y,iridescence.z),iridescence.x);
+                if(iridescence.w>0.0)
+                    ltcTint*=mix(vec3(1.0),discDiffractionColor(n,v,incident,uv,roughness),iridescence.w);
+            }
+            vec3 ltcSpecular=(f0*ltcFresnel.x+vec3(ltcFresnel.y))*ltcSpec*ltcTint;
             result+=ltcRadiance*(albedo*(1.0-amount)*(1.0-metallic)*ltcDiffuse+ltcSpecular);
         } else if(stripEnabled) {
             float distanceSquared=dot(toStrip,toStrip);
@@ -598,8 +606,8 @@ void main()
             // Key-light clearcoat lobe (same GGX model as the base layer but
             // with independent normal/roughness/F0 for layer consistency).
             float coatNdl=max(dot(coatNormal,l),0.0);
-            if(coatNdl>0.0) {
-                vec3 coatH=normalize(v+l);
+            if(frame.stripSize.z>0.5 && coatNdl>0.0) {
+                vec3 coatH=h;
                 float ndhc=max(dot(coatNormal,coatH),0.0);
                 float vdhc=max(dot(v,coatH),0.0);
                 float ac=coatRoughness*coatRoughness;

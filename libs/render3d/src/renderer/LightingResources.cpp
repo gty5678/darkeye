@@ -35,7 +35,8 @@ LightingResources::~LightingResources()
 bool LightingResources::resourcesWillChange(QSize size,const LightingSettings &settings,
     const std::shared_ptr<const EnvironmentMap> &environment) const
 {
-    return !m_initialized || environment!=m_environment || settings.shadows!=m_settings.shadows
+    return !m_initialized || (settings.stripLightMode==StripLightMode::Ltc && !m_ltcLut)
+        || environment!=m_environment || settings.shadows!=m_settings.shadows
         || settings.ambientOcclusion!=m_settings.ambientOcclusion
         || (settings.ambientOcclusion && size!=m_size)
         || (settings.ambientOcclusion && settings.aoMode!=m_settings.aoMode)
@@ -81,6 +82,7 @@ bool LightingResources::makeTexture(std::unique_ptr<QRhiTexture> &texture,const 
 bool LightingResources::prepare(QRhi *rhi,QSize size,const LightingSettings &settings,
     std::shared_ptr<const EnvironmentMap> environment,QRhiCommandBuffer *cb,QString &error)
 {
+    m_failure=Failure::None;
     m_rhi=rhi;
     bool changed=false;
     if(!m_initialized) {
@@ -99,6 +101,16 @@ bool LightingResources::prepare(QRhi *rhi,QSize size,const LightingSettings &set
         }
         auto *updates=rhi->nextResourceUpdateBatch();
         QImage white(1,1,QImage::Format_RGBA32FPx4); white.fill(Qt::white);
+        const bool success=makeTexture(m_white,{white},updates,error);
+        cb->resourceUpdate(updates);
+        if(!success) return false;
+        m_initialized=true;
+        changed=true;
+    }
+    // Only an explicit selection requests a missing table. Renderer latches
+    // legacy on failure, so subsequent frames do not repeat allocation.
+    if(settings.stripLightMode==StripLightMode::Ltc && !m_ltcLut) {
+        auto *updates=rhi->nextResourceUpdateBatch();
         // P1-A LTC LUT: 64x128 RGBA16F. Rows 0..63 hold the inverse matrix
         // terms, rows 64..127 hold Fresnel scale/bias and magnitude.
         QImage lut(64,128,QImage::Format_RGBA16FPx4);
@@ -117,15 +129,15 @@ bool LightingResources::prepare(QRhi *rhi,QSize size,const LightingSettings &set
             row1[0]=half(e.fresnelScale); row1[1]=half(e.fresnelBias);
             row1[2]=half(e.magnitude); row1[3]=half(e.fresnelAvg);
         }
-        const bool success=makeTexture(m_white,{white},updates,error);
         QString lutError;
-        if(success && !makeTexture(m_ltcLut,{lut},updates,lutError)) {
+#ifdef DARKEYE_LIGHTING_TEST_HOOKS
+        if(qEnvironmentVariableIsSet("DARKEYE_TEST_LTC_FAILURE")) lut=QImage();
+#endif
+        if(!makeTexture(m_ltcLut,{lut},updates,lutError)) {
             m_ltcLut.reset();
             qWarning() << "LTC disabled, using legacy strip:" << lutError;
         }
         cb->resourceUpdate(updates);
-        if(!success) return false;
-        m_initialized=true;
         changed=true;
     }
     if(environment!=m_environment) {
@@ -158,13 +170,24 @@ bool LightingResources::prepare(QRhi *rhi,QSize size,const LightingSettings &set
             && settings.aoDepthAwareUpsampling != m_settings.aoDepthAwareUpsampling);
     if (shadowsChanged || aoChanged) {
         Target shadow, normalDepth, ao, gtao;
-        if (shadowsChanged && settings.shadows
-            && !makeTarget(shadow, {2048,2048}, QRhiTexture::R32F, true, error))
-            return false;
+        if(shadowsChanged && settings.shadows) {
+            m_failure=Failure::Shadow;
+#ifdef DARKEYE_LIGHTING_TEST_HOOKS
+            if(qEnvironmentVariableIsSet("DARKEYE_TEST_SHADOW_FAILURE")) {
+                error="Injected shadow target failure";
+                return false;
+            }
+#endif
+            if(!makeTarget(shadow,{2048,2048},QRhiTexture::R32F,true,error)) return false;
+        }
         if (aoChanged && settings.ambientOcclusion) {
+            m_failure=Failure::AmbientOcclusion;
             QSize half(std::max(1,size.width()/2),std::max(1,size.height()/2));
             if(half.width()>960 || half.height()>960) half=half.scaled(960,960,Qt::KeepAspectRatio);
             if(settings.aoMode==AoMode::Gtao) {
+#ifdef DARKEYE_LIGHTING_TEST_HOOKS
+                if(qEnvironmentVariableIsSet("DARKEYE_TEST_GTAO_FULL_SIZE")) half=size;
+#endif
                 // GTAO: normalDepth + raw GTAO target + bilateral-denoised AO,
                 // all half resolution RGBA16F (AO packs depth/normal for the
                 // edge-aware full-resolution reconstruction in unlit.frag).
@@ -180,6 +203,7 @@ bool LightingResources::prepare(QRhi *rhi,QSize size,const LightingSettings &set
                     || !makeTarget(ao,half,aoFormat,false,error)) return false;
             }
         }
+        m_failure=Failure::None;
         m_shadowPipeline.reset(); m_depthPipeline.reset(); m_aoPipeline.reset(); m_aoBindings.reset();
         m_gtaoPipeline.reset(); m_gtaoBindings.reset(); m_aoBilateralPipeline.reset(); m_aoBilateralBindings.reset();
         if (shadowsChanged) {
@@ -249,8 +273,10 @@ bool LightingResources::ensurePipelines(QRhiShaderResourceBindings *geometryLayo
         if(!pipeline->create()) { pipeline.reset(); error="Cannot create geometry lighting pipeline"; return false; }
         return true;
     };
-    if(!geometryPipeline(m_shadowPipeline,m_shadow,"shadow.vert","shadow.frag")
-        || !geometryPipeline(m_depthPipeline,m_normalDepth,"depthnormal.vert","depthnormal.frag")) return false;
+    m_failure=Failure::Shadow;
+    if(!geometryPipeline(m_shadowPipeline,m_shadow,"shadow.vert","shadow.frag")) return false;
+    m_failure=Failure::AmbientOcclusion;
+    if(!geometryPipeline(m_depthPipeline,m_normalDepth,"depthnormal.vert","depthnormal.frag")) return false;
     const auto fullscreen=[&](std::unique_ptr<QRhiGraphicsPipeline> &pipeline,QRhiShaderResourceBindings *bindings,
                               QRhiRenderPassDescriptor *pass,int count,const char *frag) {
         auto vs=loadShader("lightingfullscreen.vert",error),fs=loadShader(frag,error);
@@ -271,6 +297,12 @@ bool LightingResources::ensurePipelines(QRhiShaderResourceBindings *geometryLayo
         if(!fullscreen(m_aoPipeline,m_aoBindings.get(),m_ao.pass.get(),1,"ssao.frag")) return false;
     }
     if(m_gtao.target && m_settings.aoMode==AoMode::Gtao && !m_gtaoPipeline) {
+#ifdef DARKEYE_LIGHTING_TEST_HOOKS
+        if(qEnvironmentVariableIsSet("DARKEYE_TEST_GTAO_FAILURE")) {
+            error="Injected GTAO pipeline failure";
+            return false;
+        }
+#endif
         m_gtaoBindings.reset(m_rhi->newShaderResourceBindings());
         m_gtaoBindings->setBindings({QRhiShaderResourceBinding::sampledTexture(0,QRhiShaderResourceBinding::FragmentStage,
             m_normalDepth.color.get(),m_nearest.get()),
@@ -286,6 +318,7 @@ bool LightingResources::ensurePipelines(QRhiShaderResourceBindings *geometryLayo
         if(!m_aoBilateralBindings->create()) { error="Cannot create AO bilateral bindings"; return false; }
         if(!fullscreen(m_aoBilateralPipeline,m_aoBilateralBindings.get(),m_ao.pass.get(),1,"ao_bilateral.frag")) return false;
     }
+    m_failure=Failure::None;
     if(!m_backgroundPipeline || !m_backgroundPass->isCompatible(scenePass) || m_backgroundPipeline->sampleCount()!=samples) {
         m_backgroundPipeline.reset(); m_backgroundPass.reset(scenePass->newCompatibleRenderPassDescriptor());
         if(!m_backgroundBindings) {

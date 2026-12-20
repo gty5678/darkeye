@@ -1,5 +1,8 @@
 #include "dvd_scene/DvdSceneWidget.h"
 #include "DvdJsonLoader.h"
+#ifdef DARKEYE_METAL_PROBE
+#include "MetalFrameProbe.h"
+#endif
 #include "BuildIdentity.h"
 #include "ProbeIdleGuard.h"
 #include "render3d/GltfLoader.h"
@@ -564,6 +567,8 @@ public:
 
     void beginBenchmark(const QString &path)
     {
+        m_fixedOpen=QCoreApplication::arguments().contains("--benchmark-fixed-open");
+        if(m_fixedOpen) m_view->setMotionLevel(darkeye::motion::MotionLevel::Off);
         m_benchmarkPath=path;
         m_benchmarkItems=m_view->items();
         m_statsTimer.stop();
@@ -683,6 +688,13 @@ private:
         result["pcss"]=lighting.shadows && lighting.shadowMode==ShadowMode::Pcss;
         result["gtao"]=lighting.ambientOcclusion && lighting.aoMode==AoMode::Gtao;
         result["discOptics"]=m_discOptics;
+        result["keyCoat"]=lighting.keyLightClearcoat;
+        const auto args=QCoreApplication::arguments();
+        QJsonArray fallbacks;
+        for(const auto &mode:{"ltc","pcss","gtao"})
+            if(args.contains("--"+QString::fromLatin1(mode)) && !result[mode].toBool())
+                fallbacks.append(QString::fromLatin1(mode));
+        result["requestedButInactive"]=fallbacks;
         result["ao"]=lighting.ambientOcclusion;
         result["shadows"]=lighting.shadows;
         result["toneMapping"]=lighting.toneMapping;
@@ -734,7 +746,7 @@ private:
         const auto camera=canvas->camera();
         QJsonObject result;
         result["kind"]=kind;
-        result["pose"]=QStringLiteral("fixed-camera-indexed-shelf");
+        result["pose"]=m_fixedOpen?QStringLiteral("fixed-open"):QStringLiteral("fixed-camera-indexed-shelf");
         result["datasetDigest"]=stringDigest(coverTokens.join(QLatin1Char('|')));
         result["camera"]=QJsonObject{{"yaw",camera.yaw},{"pitch",camera.pitch},
             {"distance",camera.distance},{"verticalFov",camera.verticalFov},
@@ -890,8 +902,8 @@ private:
             report["invalidReasons"]=QJsonArray::fromStringList(m_benchmarkInvalidReasons);
             report["note"]=QStringLiteral(
                 "Actual backend=%1; 4x MSAA; requested %2x%3 physical pixels; eight deterministic synthetic covers; "
-                "fixed camera with indexed shelf steps. Measured rounds per count after warm-up: %4; frameSubmissions is CPU submission, "
-                "not presentation FPS; GPU time/memory remain null with reasons. Demo flags differ from formal shelf host flags.")
+                "See scene.pose for indexed scroll or stationary redraw. Measured rounds per count after warm-up: %4; frameSubmissions is CPU submission, "
+                "not presentation FPS; Portable GPU fields remain null. See rounds[].metalCommandBuffer for native samples when available. Demo flags differ from formal shelf host flags.")
                 .arg(stats.backend).arg(m_benchmarkWidth).arg(m_benchmarkHeight).arg(m_benchmarkRounds);
             file.write(QJsonDocument(report).toJson());
             file.close();
@@ -902,9 +914,18 @@ private:
             qApp->exit(m_benchmarkInvalidReasons.isEmpty()?0:3); return;
         }
         const int count=counts[m_benchmarkIndex];
+        if(m_fixedOpen) m_view->returnToShelf();
         m_view->setItems(m_benchmarkItems.mid(0,count));
         m_benchmarkCenter=std::min(count/2,30);
         m_view->scrollToIndex(m_benchmarkCenter);
+        if(m_fixedOpen) {
+            if(!m_view->focusItem(m_benchmarkItems[m_benchmarkCenter].stableId)) {
+                qCritical("Cannot focus fixed benchmark case");
+                qApp->exit(3);
+                return;
+            }
+            m_view->toggleOpen();
+        }
         m_benchmarkStep=0;
         m_benchmarkRound=0;
         m_benchmarkPhase=BenchmarkPhase::Settle;
@@ -937,6 +958,9 @@ private:
     void beginBenchmarkRound(qint64 nowNs)
     {
         const auto &stats=m_view->renderWidget()->statistics();
+#ifdef DARKEYE_METAL_PROBE
+        metalProbe::begin(m_view->renderWidget());
+#endif
         m_benchmarkPhase=BenchmarkPhase::Round;
         m_benchmarkPhaseStartNs=nowNs;
         m_benchmarkRoundTickIntervals.clear();
@@ -971,6 +995,8 @@ private:
         const int steps=m_benchmarkStep-m_roundStep0;
         const double cpuSeconds=processCpuSeconds()-m_roundCpuStart;
         QJsonArray roundInvalidReasons;
+        if(m_fixedOpen && (!m_view->isFullyExpanded() || m_view->pendingCovers()))
+            roundInvalidReasons.append(QStringLiteral("fixed_open_pose_unsettled"));
         if(duration<=0.0) roundInvalidReasons.append(QStringLiteral("non_positive_duration"));
         if(frames<2) roundInvalidReasons.append(QStringLiteral("too_few_frame_submissions:%1").arg(frames));
         if(m_benchmarkRoundCpuFrames.empty()) roundInvalidReasons.append(QStringLiteral("empty_cpu_submission_samples"));
@@ -1015,6 +1041,10 @@ private:
         round["geometryUploads"]=double(stats.geometryUploads-m_roundGeometryUploads0);
         round["gpuTimeMs"]=QJsonValue::Null;
         round["gpuMemoryBytes"]=QJsonValue::Null;
+#ifdef DARKEYE_METAL_PROBE
+        const auto native=metalProbe::finish();
+        if(!native.isEmpty()) round["metalCommandBuffer"]=native;
+#endif
         m_benchmarkRoundResults.append(round);
         m_benchmarkTotalFrames+=frames;
         m_benchmarkTotalDuration+=duration;
@@ -1137,6 +1167,11 @@ private:
         // Keep the automated benchmark window from being occluded/App-Napped
         // during the long multi-round run.
         if(m_benchmarkStep%120==0) { raise(); activateWindow(); }
+        if(m_fixedOpen) {
+            m_view->renderWidget()->update();
+            ++m_benchmarkStep;
+            return;
+        }
         const int index=m_benchmarkCenter+m_benchmarkStep%15-7;
         m_view->scrollToIndex(index);
         ++m_benchmarkStep;
@@ -1627,6 +1662,7 @@ private:
     bool m_modelReady=true;
     QTimer m_benchmarkTimer;
     QElapsedTimer m_benchmarkClock;
+    bool m_fixedOpen=false;
     QString m_benchmarkPath;
     QJsonArray m_benchmarkMeasurements;
     QList<DvdItemViewModel> m_benchmarkItems;
@@ -1673,10 +1709,12 @@ int main(int argc,char **argv)
     parser.addOption({"smoke-test","Exercise focus/open/return and exit."});
     parser.addOption({"screenshot","Capture an opened DVD and exit.","path"});
     parser.addOption({"screenshot-closed","Also capture the focused closed DVD during smoke replay.","path"});
+    parser.addOption({"benchmark-fixed-open","Redraw a stationary opened case instead of scrolling during benchmark rounds."});
     parser.addOption({"benchmark","Record 1/10/100/500/1000 DVD measurements and exit.","path"});
     parser.addOption({"visual-probe","Capture deterministic P0 visual scenarios and manifest into a new directory.","dir"});
     parser.addOption({"theme","Demo theme: light (lebombo HDR) or dark (fireplace HDR).","name","light"});
     parser.addOption({"ibl-preset","CPU HDR prefilter preset: legacy or high.","name","legacy"});
+    parser.addOption({"key-coat","Enable the directional clearcoat lobe."});
     parser.addOption({"ltc","Replace the strip with a rectangular LTC emitter."});
     parser.addOption({"pcss","Filter directional shadows with PCSS."});
     parser.addOption({"gtao","Use horizon AO and bilateral reconstruction."});
@@ -1749,6 +1787,7 @@ int main(int argc,char **argv)
     {
         auto settings=window.view()->renderWidget()->lighting();
         bool changed=false;
+        if(parser.isSet("key-coat")) { settings.keyLightClearcoat=true; changed=true; }
         if(parser.isSet("ltc")) {
             settings.stripLightMode=StripLightMode::Ltc;
             settings.ltcLightCenter=settings.stripLightPosition;

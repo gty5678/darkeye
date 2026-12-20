@@ -1,5 +1,8 @@
 #include "render3d/RhiSceneWidget.h"
 #include "Renderer.h"
+#ifdef DARKEYE_METAL_PROBE
+#include "MetalFrameProbe.h"
+#endif
 
 #include <QLoggingCategory>
 #include <QElapsedTimer>
@@ -415,10 +418,23 @@ void RhiSceneWidget::render(QRhiCommandBuffer *cb)
     QString error;
     const auto items=m_scene->renderItems();
     bool ready=m_renderer->prepare(rhi(),target,items,cb,m_statistics,error);
-    auto settings=lighting();
-    if(!ready && settings.ambientOcclusion && settings.aoMode==AoMode::Gtao) {
-        qCWarning(render3dLog) << "Falling back to legacy SSAO:" << error;
-        settings.aoMode=AoMode::Legacy;
+    // A failed optional pass can only step down. Do not mask unrelated
+    // errors or retry a failed configuration on every submitted frame.
+    while(!ready) {
+        auto settings=lighting();
+        const auto failure=m_renderer->lightingFailure();
+        if(failure==LightingResources::Failure::Shadow && settings.shadows) {
+            qCWarning(render3dLog) << "Disabling shadow map:" << error;
+            settings.shadows=false;
+        } else if(failure==LightingResources::Failure::AmbientOcclusion && settings.ambientOcclusion) {
+            if(settings.aoMode==AoMode::Gtao) {
+                qCWarning(render3dLog) << "Falling back to legacy SSAO:" << error;
+                settings.aoMode=AoMode::Legacy;
+            } else {
+                qCWarning(render3dLog) << "Disabling ambient occlusion:" << error;
+                settings.ambientOcclusion=false;
+            }
+        } else break;
         m_renderer->setLighting(settings);
         error.clear();
         ready=m_renderer->prepare(rhi(),target,items,cb,m_statistics,error);
@@ -430,6 +446,9 @@ void RhiSceneWidget::render(QRhiCommandBuffer *cb)
         return;
     }
     m_statistics.cpuFrameMs = double(frameTimer.nsecsElapsed()) / 1e6;
+#ifdef DARKEYE_METAL_PROBE
+    metalProbe::observe(this,rhi(),cb);
+#endif
     if (!m_lastError.isEmpty()) {
         m_lastError.clear();
         emit renderingRecovered();

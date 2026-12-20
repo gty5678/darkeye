@@ -88,6 +88,59 @@ private slots:
         QCOMPARE(changed,1);
     }
 
+    void detailedDiscTurntable()
+    {
+        GltfLoader loader;
+        const auto loaded=loadDvdModel(loader);
+        QVERIFY(loaded);
+        auto model=*loaded.asset;
+        QVERIFY(applyDiscOptics(model));
+        auto scene=std::make_shared<Scene>();
+        const auto root=scene->createNode();
+        for(const auto &node:model.nodes) {
+            if(node.name!="disc") continue;
+            for(const auto &part:node.primitives)
+                scene->setMesh(scene->createNode(root),part.mesh,part.material);
+        }
+        RhiSceneWidget view;
+        view.setScene(scene);
+        view.resize(300,300);
+        view.setFixedColorBufferSize(480,480);
+        Camera camera;
+        camera.distance=0.18f;
+        view.setCamera(camera);
+        LightingSettings lighting;
+        lighting.keyLightDirection={0.25f,0.1f,1};
+        lighting.keyLightIntensity=1;
+        lighting.toneMapping=true;
+        view.setLighting(lighting);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        const auto output=qEnvironmentVariable("DARKEYE_LIGHTING_PROBE");
+        if(!output.isEmpty()) QVERIFY(QDir().mkpath(output));
+        QImage first;
+        // The detailed GLB has the printed face at +X and underside at -X.
+        for(int degrees=0;degrees<=360;degrees+=30) {
+            Transform pose;
+            pose.rotation=QQuaternion::fromAxisAndAngle(0,1,0,float((90+degrees)%360));
+            scene->setTransform(root,pose);
+            const auto image=view.grabFramebuffer();
+            QVERIFY(!image.isNull());
+            if(degrees==0) {
+                first=image;
+                QVERIFY(image.pixelColor(150,240)!=image.pixelColor(0,0));
+            }
+            if(degrees==180) QVERIFY(image!=first);
+            if(degrees==360) {
+                QCOMPARE(image,first);
+                break;
+            }
+            if(!output.isEmpty())
+                QVERIFY(image.save(QDir(output).filePath(QString("disc-%1.png").arg(degrees,3,10,QChar('0')))));
+        }
+        QVERIFY(view.lastError().isEmpty());
+    }
+
     void clearSleeveTracksCoverAcrossLods()
     {
         GltfLoader loader;

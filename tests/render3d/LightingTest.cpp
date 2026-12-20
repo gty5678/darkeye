@@ -1,4 +1,5 @@
 #include "QtTestEntry.h"
+#include "LegacyLightingProbe.h"
 
 #include "render3d/RhiSceneWidget.h"
 #include <QFile>
@@ -10,6 +11,7 @@
 #include <tuple>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QScopeGuard>
 #include <QVBoxLayout>
 #include <array>
 #include <cmath>
@@ -955,15 +957,204 @@ private slots:
         view.setLighting(settings);
         const auto sheetBilateral=view.grabFramebuffer();
         QVERIFY(!sheetBilateral.isNull());
+        settings.aoMode=AoMode::Gtao;
+        settings.toneMapping=false; // Read neutral visibility without the ACES curve.
+        view.setLighting(settings);
+        const auto sheetGtao=view.grabFramebuffer();
+        QVERIFY(!sheetGtao.isNull());
         // The sheet's front face and silhouette edge receive neutral AO=1.
         for(const QVector3D point:{QVector3D(0,0,0),QVector3D(0.245f,0,0),
                                    QVector3D(-0.245f,0,0),QVector3D(0,0.245f,0)}) {
+            QVERIFY(brightness(at(sheetGtao,view,point))>=245);
             const auto color=at(sheetBilateral,view,point);
             QVERIFY2(brightness(color)>=220,
                 qPrintable(QString("transmissive sheet edge %1,%2,%3 -> %4")
                     .arg(point.x()).arg(point.y()).arg(point.z()).arg(color.name())));
         }
         QVERIFY(view.lastError().isEmpty());
+    }
+
+    void lightingFailureLatchesUntilExplicitRetry()
+    {
+        RhiSceneWidget view;
+        view.resize(240,180);
+        QVERIFY(view.setMesh(coloredCube()));
+        LightingSettings requested;
+        requested.stripLightMode=StripLightMode::Ltc;
+        requested.ltcLightRadiance={1,1,1};
+        requested.ambientOcclusion=true;
+        requested.aoMode=AoMode::Gtao;
+        requested.shadows=true;
+        requested.shadowMode=ShadowMode::Pcss;
+        const auto cleanup=qScopeGuard([] {
+            qunsetenv("DARKEYE_TEST_SHADOW_FAILURE");
+            qunsetenv("DARKEYE_TEST_LTC_FAILURE");
+            qunsetenv("DARKEYE_TEST_GTAO_FAILURE");
+        });
+        qputenv("DARKEYE_TEST_SHADOW_FAILURE","1");
+        qputenv("DARKEYE_TEST_LTC_FAILURE","1");
+        qputenv("DARKEYE_TEST_GTAO_FAILURE","1");
+        view.setLighting(requested);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        const auto fallback=view.grabFramebuffer();
+        QVERIFY(!fallback.isNull());
+        QVERIFY(fallback.pixelColor(fallback.rect().center())!=fallback.pixelColor(0,0));
+        QCOMPARE(view.lighting().stripLightMode,StripLightMode::LegacyStrip);
+        QCOMPARE(view.lighting().aoMode,AoMode::Legacy);
+        QVERIFY(!view.lighting().shadows);
+        const auto pipelines=view.statistics().pipelineGenerations;
+        qunsetenv("DARKEYE_TEST_SHADOW_FAILURE");
+        qunsetenv("DARKEYE_TEST_LTC_FAILURE");
+        qunsetenv("DARKEYE_TEST_GTAO_FAILURE");
+        for(int i=0;i<3;++i) QCOMPARE(view.grabFramebuffer(),fallback);
+        QCOMPARE(view.statistics().pipelineGenerations,pipelines);
+        QCOMPARE(view.lighting().stripLightMode,StripLightMode::LegacyStrip);
+        QCOMPARE(view.lighting().aoMode,AoMode::Legacy);
+        view.setLighting(requested);
+        QVERIFY(!view.grabFramebuffer().isNull());
+        QCOMPARE(view.lighting().stripLightMode,StripLightMode::Ltc);
+        QVERIFY(view.lighting().shadows);
+        QCOMPARE(view.lighting().aoMode,AoMode::Gtao);
+        QVERIFY(view.lastError().isEmpty());
+    }
+
+    void parentLightingCompatibility()
+    {
+        legacyLightingProbe();
+    }
+
+    void inactiveKeyDoesNotTintOtherLights()
+    {
+        auto scene=std::make_shared<Scene>();
+        const auto node=scene->createNode();
+        auto plane=std::make_shared<MeshData>(quadMesh({-1,-1,0},{1,-1,0},{1,1,0},{-1,1,0}));
+        RhiSceneWidget view;
+        view.resize(192,192);
+        Camera camera;
+        camera.distance=2;
+        view.setCamera(camera);
+        view.setScene(scene);
+        QTemporaryDir temp;
+        const auto path=temp.filePath("white.hdr");
+        QVERIFY(writeRawHdr(path,8,4,[](int,int) { return std::array<quint8,4>{128,128,128,128}; }));
+        QString error;
+        const auto white=smallPresetEnvironment(path,&error);
+        QVERIFY2(white,qPrintable(error));
+        view.setEnvironment(white);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        for(bool ltc:{false,true}) {
+            LightingSettings s;
+            s.keyLightIntensity=0;
+            s.imageBasedLighting=!ltc;
+            if(ltc) {
+                s.stripLightMode=StripLightMode::Ltc;
+                s.ltcLightCenter={0,0,1};
+                s.ltcLightHalfSize={0.3f,0.3f};
+                s.ltcLightRadiance={0.6f,0.6f,0.6f};
+            }
+            QImage neutral;
+            for(int mode=0;mode<6;++mode) {
+                auto m=std::make_shared<Material>();
+                m->shading=Material::Shading::MetallicRoughness;
+                m->metallic=mode<4?1:0;
+                m->roughness=0.3f;
+                m->iridescence=(mode<4 && (mode&1))?0.35f:0;
+                m->iridescenceIor=1.55f;
+                m->iridescenceThicknessMax=420;
+                m->discDiffraction=(mode<4 && (mode&2))?1:0;
+                if(mode==4) m->baseColor={0,0,0,1};
+                scene->setMesh(node,plane,m);
+                s.keyLightDirection={0,0,1};
+                view.setLighting(s);
+                const auto a=view.grabFramebuffer();
+                QVERIFY(!a.isNull());
+                s.keyLightDirection={0.8660254f,0,0.5f};
+                view.setLighting(s);
+                QCOMPARE(view.grabFramebuffer(),a);
+                if(mode==0) neutral=a;
+                if(mode==1 || (ltc && mode==2)) QVERIFY(a!=neutral);
+                if(!ltc && mode==2) QCOMPARE(a,neutral);
+                if(ltc) QCOMPARE(view.lighting().stripLightMode,StripLightMode::Ltc);
+            }
+        }
+        QVERIFY(view.lastError().isEmpty());
+    }
+
+    void pcssDefaultStraightEdge()
+    {
+        auto scene=std::make_shared<Scene>();
+        auto material=std::make_shared<Material>();
+        material->shading=Material::Shading::MetallicRoughness;
+        material->doubleSided=true;
+        const auto rect=[&](float left,float right,float height,float z) {
+            auto node=scene->createNode();
+            scene->setMesh(node,std::make_shared<MeshData>(quadMesh({left,-height,z},
+                {right,-height,z},{right,height,z},{left,height,z})),material);
+            return node;
+        };
+        // Offscreen geometry pins the orthographic depth range to 10 m
+        // and the square extent to 2.048 m including the 3% fit padding.
+        rect(-0.874f,0.874f,0.874f,0);
+        for(float z:{-4.85f,4.85f}) rect(0.75f,0.8f,0.1f,z);
+        const auto blocker=rect(-0.4f,0,0.4f,2.5f);
+        RhiSceneWidget view;
+        view.resize(384,256);
+        Camera camera;
+        camera.distance=6;
+        camera.verticalFov=2;
+        view.setCamera(camera);
+        view.setScene(scene);
+        LightingSettings s;
+        s.shadows=true;
+        s.shadowMode=ShadowMode::Pcss;
+        s.keyLightDirection={0,0,1};
+        s.debugView=DebugView::Shadows;
+        view.setLighting(s);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        const auto image=view.grabFramebuffer();
+        QVERIFY(!image.isNull());
+        const double pixel=view.statistics().shadowLightWidth/2048.;
+        QVERIFY(std::abs(pixel-0.001)<0.000002);
+        QVERIFY(std::abs(view.statistics().shadowDepthRange-10)<0.01);
+        const auto visibility=[&](const QImage &frame,int i) {
+            return srgbChannelToLinear(at(frame,view,{float(i*pixel),0,0}).redF());
+        };
+        s.shadowSearchRadiusTexels=48;
+        view.setLighting(s);
+        const auto wide=view.grabFramebuffer();
+        const double radius=2.5*std::tan(3.141592653589793/180)/pixel;
+        QByteArray profile="texel,default_linear,wide_linear,disk_linear\n";
+        for(int i=0;i<=50;++i) {
+            const double u=std::min(1.,i/radius);
+            const double disk=1-(std::acos(u)-u*std::sqrt(1-u*u))/3.141592653589793;
+            const double measured=visibility(image,i);
+            profile+=QByteArray::number(i)+","+QByteArray::number(measured)+","
+                +QByteArray::number(visibility(wide,i))+","+QByteArray::number(disk)+"\n";
+            QVERIFY2(std::abs(measured-disk)<0.10,profile.constData());
+            QVERIFY(std::abs(measured-visibility(wide,i))<0.05);
+            if(i==14 || i==20) QVERIFY(measured<0.9);
+        }
+        const auto output=qEnvironmentVariable("DARKEYE_LIGHTING_PROBE");
+        if(!output.isEmpty()) {
+            QVERIFY(QDir().mkpath(output));
+            QFile file(QDir(output).filePath("edge.csv"));
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            QCOMPARE(file.write(profile),profile.size());
+        }
+        s.shadowSearchRadiusTexels=16;
+        view.setLighting(s);
+        Transform pose;
+        pose.translation={0,0,-2.498f};
+        scene->setTransform(blocker,pose);
+        QVERIFY(visibility(view.grabFramebuffer(),2)>0.98);
+        scene->setTransform(blocker,Transform{});
+        QCOMPARE(view.grabFramebuffer(),image);
+        scene->removeNode(blocker);
+        const auto clear=view.grabFramebuffer();
+        for(int i=0;i<=50;++i) QVERIFY(visibility(clear,i)>0.99);
     }
 
     void spectralFinishRespondsToLightWithoutTemporalNoise()
@@ -1043,6 +1234,12 @@ private slots:
         QVERIFY(std::abs(contrast(0,0))<4);
         QVERIFY(contrast(0.9f,0)>30);
         QVERIFY(contrast(0.9f,1.57079633f)<-30);
+        plane=std::make_shared<MeshData>(*plane);
+        for(auto &vertex:plane->vertices) vertex.uv={0,0};
+        contrast(0,0);
+        const auto isotropic=view.grabFramebuffer();
+        contrast(0.9f,0);
+        QCOMPARE(view.grabFramebuffer(),isotropic);
         QVERIFY(view.lastError().isEmpty());
     }
 
@@ -1079,6 +1276,16 @@ private slots:
         const auto gtao=view.grabFramebuffer();
         QCOMPARE(view.lighting().aoMode,AoMode::Gtao);
         QVERIFY(!legacy.isNull() && !gtao.isNull());
+        qputenv("DARKEYE_TEST_GTAO_FULL_SIZE","1");
+        const auto cleanup=qScopeGuard([] { qunsetenv("DARKEYE_TEST_GTAO_FULL_SIZE"); });
+        s.ambientOcclusion=false;
+        view.setLighting(s);
+        view.grabFramebuffer();
+        s.ambientOcclusion=true;
+        view.setLighting(s);
+        const auto full=view.grabFramebuffer();
+        QVERIFY(!full.isNull());
+        QCOMPARE(view.lighting().aoMode,AoMode::Gtao);
         double legacyError=0,gtaoError=0;
         for(float gap:{0.001f,0.002f,0.006f,0.012f}) {
             int hits=0;
@@ -1096,7 +1303,8 @@ private slots:
                 return sum/21;
             };
             const double visibility=mean(gtao);
-            qInfo()<<"AO gap/reference/legacy/GTAO"<<gap<<reference<<mean(legacy)<<visibility;
+            qInfo()<<"AO gap/reference/legacy/GTAO/full"<<gap<<reference<<mean(legacy)<<visibility<<mean(full);
+            QVERIFY(std::abs(mean(full)-visibility)<0.08);
             legacyError+=std::abs(mean(legacy)-reference);
             gtaoError+=std::abs(visibility-reference);
             QVERIFY(std::abs(visibility-reference)<0.13);

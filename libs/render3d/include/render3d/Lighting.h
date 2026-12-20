@@ -93,7 +93,7 @@ struct LightingSettings {
     // P1-B PCSS (used when shadows==true && shadowMode==Pcss).
     ShadowMode shadowMode=ShadowMode::Pcf;
     float shadowLightAngularRadius=1.0f; // degrees; directional light half-angle
-    float shadowSearchRadiusTexels=16.0f;
+    float shadowSearchRadiusTexels=16.0f; // minimum search, expanded to cover possible penumbra
     float shadowMaxPenumbraTexels=48.0f;
     int shadowBlockerSamples=12; // clamped to 8..16
     int shadowFilterSamples=24; // clamped to 12..32
@@ -102,5 +102,6 @@ struct LightingSettings {
     float aoThickness=0.01f; // world-unit horizon thickness heuristic
     int aoGtaoDirections=4; // 4 or 6 slices
     int aoGtaoSteps=4; // 4..6 steps per side
+    bool keyLightClearcoat=false; // legacy coat receives only strip and IBL
 };
 } // namespace darkeye::render3d

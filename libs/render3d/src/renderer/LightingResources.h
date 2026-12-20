@@ -25,6 +25,8 @@ public:
     void beforeScene(QRhiCommandBuffer *cb,const std::function<void(QRhiGraphicsPipeline *, bool cameraVisibleOnly)> &geometry);
     void background(QRhiCommandBuffer *cb);
     std::vector<QRhiShaderResourceBinding> bindings() const;
+    enum class Failure { None, Shadow, AmbientOcclusion };
+    Failure failure() const { return m_failure; }
     bool hasLtc() const { return bool(m_ltcLut); }
     QRhiBuffer *uniform() const { return m_uniform.get(); }
     void invalidateGeometryPipelines() { m_shadowPipeline.reset(); m_depthPipeline.reset(); }
@@ -35,6 +37,7 @@ private:
     bool makeTarget(Target &target,QSize size,QRhiTexture::Format format,bool depth,QString &error);
     bool makeTexture(std::unique_ptr<QRhiTexture> &texture,const std::vector<QImage> &images,
                      QRhiResourceUpdateBatch *updates,QString &error);
+    Failure m_failure=Failure::None;
     QRhi *m_rhi=nullptr;
     QSize m_size;
     LightingSettings m_settings;

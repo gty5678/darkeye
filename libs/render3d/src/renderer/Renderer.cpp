@@ -329,8 +329,9 @@ bool Renderer::prepare(QRhi *rhi, QRhiRenderTarget *target,
     if(!m_lighting) m_lighting=std::make_unique<LightingResources>();
     if (m_lighting->resourcesWillChange(target->pixelSize(), m_lightingSettings, m_environment))
         invalidateGeometryBindings();
-    if(!m_lighting->prepare(rhi,target->pixelSize(),m_lightingSettings,m_environment,cb,error)) return false;
+    const bool prepared=m_lighting->prepare(rhi,target->pixelSize(),m_lightingSettings,m_environment,cb,error);
     if(!m_lighting->hasLtc()) m_lightingSettings.stripLightMode=StripLightMode::LegacyStrip;
+    if(!prepared) return false;
     if (!ensureTargets(target, error) || !ensurePresentation(target, stats, error))
         return false;
     const bool transmission = std::any_of(items.begin(), items.end(), [](const RenderItem &item) {
@@ -857,6 +858,7 @@ bool Renderer::draw(QRhiRenderTarget *target, QRhiCommandBuffer *cb,
     frame[100]=stripPosition.x(); frame[101]=stripPosition.y(); frame[102]=stripPosition.z();
     frame[103]=m_lightingSettings.stripLightRadiance;
     frame[104]=m_lightingSettings.stripLightHalfSize.x(); frame[105]=m_lightingSettings.stripLightHalfSize.y();
+    frame[106]=m_lightingSettings.keyLightClearcoat?1.0f:0.0f;
     frame[108]=float(int(m_lightingSettings.debugView));
     const bool gtao=m_lightingSettings.ambientOcclusion && m_lightingSettings.aoMode==AoMode::Gtao;
     frame[109]=(m_lightingSettings.aoDepthAwareUpsampling||gtao)?1.0f:0.0f;

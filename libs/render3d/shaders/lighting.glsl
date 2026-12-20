@@ -10,7 +10,7 @@ layout(std140, binding = 7) uniform Frame {
     vec4 ao; // radius, strength, tone map, exposure
     vec4 keyLight; // world direction toward source, intensity
     vec4 stripLight; // world center, radiance
-    vec4 stripSize; // rectangle half width and half height, reserved
+    vec4 stripSize; // rectangle half width and half height, key-light coat enabled, reserved
     vec4 debug; // debug view enum, AO bilateral flag, shadow bias per texel, legacy shadow bias
     vec4 ltcCenter; // P1-A: world center xyz, w = 1 when LTC area light active
     vec4 ltcAxisU; // world tangent U (unit), w = half width

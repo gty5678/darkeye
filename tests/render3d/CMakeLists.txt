@@ -1,3 +1,5 @@
+target_compile_definitions(darkeye_render3d PRIVATE DARKEYE_LIGHTING_TEST_HOOKS)
+
 darkeye_add_test_suite(darkeye_render3d_tests
     LIBRARIES darkeye::render3d
     SOURCES RhiSceneWidgetTest.cpp LightingTest.cpp SceneTest.cpp GltfLoaderTest.cpp)

@@ -1150,6 +1150,7 @@ void ShelfPageTest::formalHostVisualGate()
         const auto &stats = canvas->statistics();
         QCOMPARE(stats.samples, 4);
         const auto defaultLighting = canvas->lighting();
+        QVERIFY(!defaultLighting.keyLightClearcoat);
         QVERIFY(!defaultLighting.shadows);
         QVERIFY(defaultLighting.ambientOcclusion);
         QVERIFY(defaultLighting.imageBasedLighting);
@@ -1316,41 +1317,48 @@ void ShelfPageTest::formalHostVisualGate()
         QVERIFY(saveScenario(image, QStringLiteral("shelf-light-%1").arg(sizeName),
             QJsonObject{{"theme", QStringLiteral("light")},
                 {"environment", canvas->environmentSource()},
+                {"keyCoat", canvas->lighting().keyLightClearcoat},
                 {"motionLevel", QStringLiteral("off")},
                 {"pose", QStringLiteral("shelf-index-15")}}, QStringLiteral("DvdShelfView")));
-        const QString selectedId = QString::number(works.at(15).id);
-        QVERIFY(scene->focusItem(selectedId));
-        QCOMPARE(scene->state(), darkeye::dvd_scene::DvdInteractionController::State::Focused);
-        canvas->update();
-        image = canvas->grabFramebuffer();
-        QVERIFY(!image.isNull());
-        QVERIFY(saveScenario(image, QStringLiteral("focused-closed-%1").arg(sizeName),
-            QJsonObject{{"theme", QStringLiteral("light")},
-                {"environment", canvas->environmentSource()},
-                {"motionLevel", QStringLiteral("off")},
-                {"selectedId", selectedId},
-                {"pose", QStringLiteral("focused-closed")}}, QStringLiteral("DvdShelfView")));
-        scene->toggleOpen();
-        QVERIFY(scene->isFullyExpanded());
-        canvas->update();
-        image = canvas->grabFramebuffer();
-        QVERIFY(!image.isNull());
-        QVERIFY(saveScenario(image, QStringLiteral("opened-%1").arg(sizeName),
-            QJsonObject{{"theme", QStringLiteral("light")},
-                {"environment", canvas->environmentSource()},
-                {"motionLevel", QStringLiteral("off")},
-                {"selectedId", selectedId},
-                {"pose", QStringLiteral("fully-expanded")}}, QStringLiteral("DvdShelfView")));
-        scene->returnToShelf();
-        QCOMPARE(scene->state(), darkeye::dvd_scene::DvdInteractionController::State::Idle);
-        canvas->update();
-        image = canvas->grabFramebuffer();
-        QVERIFY(!image.isNull());
-        QVERIFY(saveScenario(image, QStringLiteral("returned-%1").arg(sizeName),
-            QJsonObject{{"theme", QStringLiteral("light")},
-                {"environment", canvas->environmentSource()},
-                {"motionLevel", QStringLiteral("off")},
-                {"pose", QStringLiteral("returned-idle")}}, QStringLiteral("DvdShelfView")));
+        const auto captureInteraction = [&](const QString &theme, const QString &suffix) {
+            const QString selectedId = QString::number(works.at(15).id);
+            QVERIFY(scene->focusItem(selectedId));
+            QCOMPARE(scene->state(), darkeye::dvd_scene::DvdInteractionController::State::Focused);
+            canvas->update();
+            image = canvas->grabFramebuffer();
+            QVERIFY(!image.isNull());
+            QVERIFY(saveScenario(image, QStringLiteral("focused-closed-%1").arg(sizeName + suffix),
+                QJsonObject{{"theme", theme},
+                    {"environment", canvas->environmentSource()},
+                    {"keyCoat", canvas->lighting().keyLightClearcoat},
+                    {"motionLevel", QStringLiteral("off")},
+                    {"selectedId", selectedId},
+                    {"pose", QStringLiteral("focused-closed")}}, QStringLiteral("DvdShelfView")));
+            scene->toggleOpen();
+            QVERIFY(scene->isFullyExpanded());
+            canvas->update();
+            image = canvas->grabFramebuffer();
+            QVERIFY(!image.isNull());
+            QVERIFY(saveScenario(image, QStringLiteral("opened-%1").arg(sizeName + suffix),
+                QJsonObject{{"theme", theme},
+                    {"environment", canvas->environmentSource()},
+                    {"keyCoat", canvas->lighting().keyLightClearcoat},
+                    {"motionLevel", QStringLiteral("off")},
+                    {"selectedId", selectedId},
+                    {"pose", QStringLiteral("fully-expanded")}}, QStringLiteral("DvdShelfView")));
+            scene->returnToShelf();
+            QCOMPARE(scene->state(), darkeye::dvd_scene::DvdInteractionController::State::Idle);
+            canvas->update();
+            image = canvas->grabFramebuffer();
+            QVERIFY(!image.isNull());
+            QVERIFY(saveScenario(image, QStringLiteral("returned-%1").arg(sizeName + suffix),
+                QJsonObject{{"theme", theme},
+                    {"environment", canvas->environmentSource()},
+                    {"keyCoat", canvas->lighting().keyLightClearcoat},
+                    {"motionLevel", QStringLiteral("off")},
+                    {"pose", QStringLiteral("returned-idle")}}, QStringLiteral("DvdShelfView")));
+        };
+        captureInteraction(QStringLiteral("light"), {});
         themes.setTheme(darkeye::ThemeId::Dark);
         QTest::qWait(60);
         scene->scrollToIndex(15);
@@ -1360,8 +1368,10 @@ void ShelfPageTest::formalHostVisualGate()
         QVERIFY(saveScenario(image, QStringLiteral("shelf-dark-%1").arg(sizeName),
             QJsonObject{{"theme", QStringLiteral("dark")},
                 {"environment", canvas->environmentSource()},
+                {"keyCoat", canvas->lighting().keyLightClearcoat},
                 {"motionLevel", QStringLiteral("off")},
                 {"pose", QStringLiteral("shelf-index-15")}}, QStringLiteral("DvdShelfView")));
+        captureInteraction(QStringLiteral("dark"), QStringLiteral("-dark"));
         themes.setTheme(darkeye::ThemeId::Light);
         QTest::qWait(60);
 
@@ -1386,12 +1396,14 @@ void ShelfPageTest::formalHostVisualGate()
         image = shopCanvas->grabFramebuffer();
         QVERIFY2(!image.isNull(), "formal shop capture failed");
         const auto shopLighting = shopCanvas->lighting();
+        QVERIFY(!shopLighting.keyLightClearcoat);
         QVERIFY(!shopLighting.shadows && !shopLighting.ambientOcclusion);
         QCOMPARE(shopCanvas->sampleCount(), 4);
         QVERIFY(saveScenario(image, QStringLiteral("shop-%1").arg(sizeName),
             QJsonObject{{"theme", QStringLiteral("light")},
                 {"environment", shopCanvas->environmentSource()},
                 {"samples", shopCanvas->statistics().samples},
+                {"keyCoat", shopLighting.keyLightClearcoat},
                 {"shadows", shopLighting.shadows},
                 {"ambientOcclusion", shopLighting.ambientOcclusion},
                 {"environmentRotation", shopLighting.environmentRotation},

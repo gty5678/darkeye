@@ -15,6 +15,9 @@ class Renderer {
 public:
     ~Renderer();
     void release();
+    LightingResources::Failure lightingFailure() const {
+        return m_lighting?m_lighting->failure():LightingResources::Failure::None;
+    }
     void setTextureBudget(quint64 bytes) {
         const auto budget=std::max<quint64>(65536,bytes);
         if(m_textureBudget!=budget) { m_textureBudget=budget; m_textureBudgetDirty=true; }

@@ -136,6 +136,45 @@ private slots:
         view.hide();
     }
 
+    void sameSizeCoverInterruptsHistory()
+    {
+        RhiSceneWidget view;
+        view.setFixedColorBufferSize({320,240});
+        const auto mesh=texturedQuad();
+        const auto node=view.scene()->createNode();
+        auto replace=[&](QColor color) {
+            auto cover=std::make_shared<TextureData>();
+            cover->image=QImage(16,16,QImage::Format_RGBA8888);
+            cover->image.fill(color);
+            auto material=std::make_shared<Material>();
+            material->baseColorTexture=cover;
+            QVERIFY(view.scene()->setMesh(node,mesh,material));
+            view.update();
+        };
+        replace(Qt::red);
+        bool swapped=false;
+        connect(&view,&QRhiWidget::frameSubmitted,&view,[&] {
+            if(!swapped && view.statistics().accumulationSamples==3) {
+                swapped=true;
+                replace(Qt::blue);
+            }
+        });
+        view.setProgressiveEnabled(true);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        QTRY_VERIFY(swapped);
+        QTRY_COMPARE(view.statistics().accumulationSamples,8);
+        const auto image=view.grabFramebuffer();
+        QVERIFY(colorNear(image.pixelColor(image.rect().center()),Qt::blue,2));
+        auto lighting=view.lighting();
+        lighting.exposure=0.5f;
+        view.setLighting(lighting);
+        QCOMPARE(view.statistics().accumulationSamples,0);
+        QCOMPARE(view.statistics().accumulationReason,QStringLiteral("lighting"));
+        const auto dimmed=view.grabFramebuffer();
+        QVERIFY(colorNear(dimmed.pixelColor(dimmed.rect().center()),QColor(0,0,188),3));
+    }
+
     void historyFailureFallsBack()
     {
         RhiSceneWidget view;
@@ -195,7 +234,8 @@ private slots:
         mirror->metallic=1;
         mirror->roughness=0.04f;
         mirror->doubleSided=true;
-        QVERIFY(view.scene()->setMesh(view.scene()->createNode(),texturedQuad(),mirror));
+        const auto node=view.scene()->createNode();
+        QVERIFY(view.scene()->setMesh(node,texturedQuad(),mirror));
         LightingSettings light;
         light.imageBasedLighting=true;
         light.keyLightIntensity=0;
@@ -215,6 +255,24 @@ private slots:
             QVERIFY(view.statistics().probeBytes>0);
             QVERIFY(x<0?pixel.red()>200:pixel.blue()>200);
         }
+        // The final roughness level is uniformly red. The blue wall must
+        // disappear at that mip, including on a mirrored transform.
+        auto rough=std::make_shared<Material>(*mirror);
+        rough->roughness=1;
+        Transform mirrored;
+        mirrored.scale.setX(-1);
+        QVERIFY(view.scene()->setTransform(node,mirrored));
+        QVERIFY(view.scene()->setMesh(node,texturedQuad(),rough));
+        const auto blurred=center(view.grabFramebuffer());
+        QVERIFY(blurred.red()>200 && blurred.blue()<5);
+        QVERIFY(view.scene()->setTransform(node,{}));
+        QVERIFY(view.scene()->setMesh(node,texturedQuad(),mirror));
+        // Camera at z=6, exactly halfway through the 0.5-unit fade.
+        probe.upper.setZ(6.25f);
+        light.probe=std::make_shared<const ReflectionProbe>(probe);
+        view.setLighting(light);
+        const auto transition=center(view.grabFramebuffer());
+        QVERIFY(std::abs(transition.green()-188)<5);
         probe.upper.setZ(5);
         light.probe=std::make_shared<const ReflectionProbe>(probe);
         view.setLighting(light);
@@ -489,6 +547,11 @@ private slots:
         QVERIFY(colorNear(center(),QColor(188,188,188),3)); // linear tint accumulates across three layers
         QCOMPARE(view.statistics().transmissionPasses,3);
         view.setSampleCount(4); QVERIFY(colorNear(center(),QColor(188,188,188),3));
+        view.setProgressiveEnabled(true);
+        QTRY_COMPARE(view.statistics().accumulationSamples,8);
+        QVERIFY(colorNear(center(),QColor(188,188,188),3));
+        QCOMPARE(view.statistics().transmissionPasses,3);
+        view.setProgressiveEnabled(false);
         view.setSampleCount(1);
         auto settings=view.lighting(); settings.toneMapping=true; view.setLighting(settings);
         QVERIFY(colorNear(center(),QColor(206,206,206),3)); // ACES is applied once after all layers
@@ -869,6 +932,10 @@ private slots:
         // as sRGB (188,137,0). Gamma-space blending would produce (128,64,0).
         const auto center = image.pixelColor(image.width()/2,image.height()/2);
         QVERIFY2(colorNear(center, QColor(188,137,0), 4), qPrintable(center.name()));
+        view.setProgressiveEnabled(true);
+        QTRY_COMPARE(view.statistics().accumulationSamples,8);
+        const auto mean=view.grabFramebuffer();
+        QVERIFY(colorNear(mean.pixelColor(mean.rect().center()),center,2));
         auto mask = std::make_shared<Material>(*red);
         mask->alphaMode = Material::AlphaMode::Mask;
         mask->alphaCutoff = 0.75f;
@@ -876,6 +943,7 @@ private slots:
         scene->setVisible(back, false);
         view.update();
         const auto discarded = view.grabFramebuffer();
+        QCOMPARE(view.statistics().accumulationSamples,0);
         QVERIFY(colorNear(discarded.pixelColor(discarded.width()/2,discarded.height()/2),QColor(Qt::black)));
         QVERIFY(view.lastError().isEmpty());
     }

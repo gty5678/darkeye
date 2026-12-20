@@ -5,6 +5,9 @@ import json
 from pathlib import Path
 import hashlib
 import math
+import numpy as np
+from PIL import Image, ImageChops, ImageStat
+
 from render3d_p2 import MODES, COUNTS, manifest
 
 
@@ -20,7 +23,9 @@ def validate_pair(data, reference, mode):
     keys = ("build", "backend", "deviceId", "deviceName", "driverVersion", "architecture",
             "qtVersion", "theme", "dpr", "pixelWidth", "pixelHeight", "motionLevel",
             "shellPreset", "covers")
-    lighting = lambda d: {k: v for k, v in d["lighting"].items() if k not in ("probeId", "probeRequested")}
+    def lighting(d):
+        return {k: v for k, v in d["lighting"].items() if k not in ("probeId", "probeRequested")}
+
     if (any(data[k] != reference[k] for k in keys) or data["samples"] != 4
             or lighting(data) != lighting(reference)
             or data["lighting"]["probeRequested"] != (mode in ("probe", "both"))):
@@ -43,10 +48,6 @@ def validate_history(state, mode, width, height):
 def expected_files(full):
     return {f"{mode}-{theme}-{size}-{dpr}x-{count}": poses
             for mode in MODES for (dpr, size, theme, count), poses in manifest(full).items()}
-
-
-import numpy as np
-from PIL import Image, ImageChops, ImageStat
 
 
 def rgb(path):
@@ -84,12 +85,21 @@ def check_covers(folder, data, count):
 
 def benchmark(folder, expected_commit=None):
     reference = read(folder / "legacy.json")
+    if expected_commit is not None and (len(expected_commit) != 40 or
+                                        any(c not in "0123456789abcdef" for c in expected_commit)):
+        raise ValueError("Expected a full lowercase Git SHA")
     commit = expected_commit
     for mode in MODES:
         report = read(folder / (mode + ".json"))
         validate_pair(report, reference, mode)
         check_covers(folder, report, 1000)
-        if (report["scene"] != reference["scene"]
+        end = report["metadataAtEnd"]
+        validate_pair(end, report, mode)
+        if (end["state"]["progressive"] != (mode in ("progressive", "both"))
+                or bool(end["state"]["probeBytes"]) != (mode in ("probe", "both"))
+                or end["state"]["itemCount"] != 1000 or report["theme"] != "light"
+                or (report["pixelWidth"], report["pixelHeight"], report["dpr"]) != (1920, 1080, 2)
+                or report["scene"] != reference["scene"]
                 or report["benchmarkConfig"] != dict(roundMs=1200, rounds=2, warmupMs=800)
                 or sorted(r["totalDvdCount"] for r in report["measurements"]) != list(COUNTS)):
             raise ValueError(f"Incomplete benchmark for {mode}")
@@ -98,15 +108,17 @@ def benchmark(folder, expected_commit=None):
         if not report["passed"] or build["dirty"] or build["commit"] != commit:
             raise ValueError(f"Invalid run or mixed build for {mode}")
         for row in report["measurements"]:
-            if (not row["valid"] or len(row["rounds"]) != 2
+            if (not row["valid"] or [r["round"] for r in row["rounds"]] != [0, 1]
+                    or not all(r["valid"] for r in row["rounds"])
                     or (row["pixelWidth"], row["pixelHeight"], row["dpr"], row["samples"]) != (1920, 1080, 2, 4)
                     or any(not math.isfinite(row[k]) or row[k] <= 0
                            for k in ("p95CpuSubmissionMs", "p95FrameIntervalMs"))):
                 raise ValueError(f"Invalid measurement for {mode}")
             native = [r.get("metalCommandBuffer", {}) for r in row["rounds"]]
             times = [t for r in native for t in r.get("completedMs", [])]
-            valid = report["backend"] == "Metal" and all(len(r.get("completedMs", [])) >= max(20, .95*r.get("submitted", 0))
-                        for r in native)
+            valid = report["backend"] == "Metal" and all(
+                max(20, .95*r.get("submitted", 0)) <= len(r.get("completedMs", [])) <= r.get("submitted", 0)
+                for r in native) and all(math.isfinite(t) and t > 0 for t in times)
             yield dict(commit=commit, mode=mode,
                        **{k: row[k] for k in ("totalDvdCount", "pixelWidth", "pixelHeight", "dpr",
                                               "p95CpuSubmissionMs", "p95FrameIntervalMs", "drawCalls",
@@ -118,14 +130,14 @@ def benchmark(folder, expected_commit=None):
 def captures(folder, full=False):
     base = read(folder / "legacy.json")
     commit = base["build"]["commit"]
-    expected = expected_files(full)
-    if {p.stem for p in folder.glob("*-*-*.json")} != set(expected):
+    manifest_files = expected_files(full)
+    if {p.stem for p in folder.glob("*-*-*.json")} != set(manifest_files):
         raise ValueError("Incomplete or unexpected capture manifest")
     for path in sorted(folder.glob("*-*-*.json")):
         mode, theme, size, scale, count = path.stem.split("-")
         width, height = map(int, size.split("x"))
         poses = read(path)
-        if set(poses) != set(expected[path.stem]):
+        if set(poses) != set(manifest_files[path.stem]):
             raise ValueError(f"Unexpected poses for {path}")
         legacy = read(path.with_name("legacy-" + path.name.split("-", 1)[1]))
         for pose, data in poses.items():
@@ -135,7 +147,9 @@ def captures(folder, full=False):
             check_covers(folder, data, int(count))
             validate_history(state, mode, width, height)
             if (data["theme"] != theme or data["camera"] != ref["camera"]
+                    or data["environment"] != ref["environment"]
                     or state["selectedId"] != ref["state"]["selectedId"]
+                    or state["canExpand"] != ("open" in poses)
                     or any(data[k] != base[k] for k in ("backend", "build", "deviceName", "qtVersion"))):
                 raise ValueError(f"Unpaired scene for {path}")
             image = path.with_name(f"{path.stem}-{pose}.png")
@@ -188,6 +202,7 @@ def main():
     summary.write_text(json.dumps(dict(status="failed" if slow or regressions else "unverified",
         dataset="unique" if (args.matrix / "coverage.json").exists() else "repeated",
         commit=args.commit, captures=len(images), over450ms=slow, cpuOver5Percent=regressions,
+        backend=read(args.matrix / "legacy.json")["backend"],
         missingMetalRows=sum(r["p95MetalMs"] is None for r in bench),
         probePassMs=None, staticBlendMs=None, progressiveInteractionGpuDeltaMs=None), indent=2))
 

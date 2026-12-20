@@ -332,7 +332,15 @@ int main(int argc, char **argv)
     if (automated) {
         QObject::connect(window.view(), &RhiSceneWidget::renderingError, &app,
                          [&app](const QString &) { app.exit(2); }, Qt::QueuedConnection);
-        QTimer::singleShot(700, &app, [&] {
+        // Cold D3D initialization can outlast the original 700 ms delay.
+        // Wait for a real submission before readback, bounded by the timeout below.
+        auto *capture = new QTimer(&app);
+        QObject::connect(capture, &QTimer::timeout, &app, [&, capture] {
+            if (!window.view()->statistics().submittedFrames) {
+                window.view()->update();
+                return;
+            }
+            capture->stop();
             const auto image = window.view()->grabFramebuffer();
             const auto &stats = window.view()->statistics();
             if (image.isNull() || !stats.submittedFrames || !stats.bufferBytes
@@ -353,6 +361,7 @@ int main(int argc, char **argv)
                   qPrintable(stats.backend), image.width(), image.height(), stats.submittedFrames);
             app.exit(0);
         });
+        capture->start(700);
         QTimer::singleShot(10000, &app, [&app] {
             qCritical("QRhi demo smoke test timed out");
             app.exit(4);

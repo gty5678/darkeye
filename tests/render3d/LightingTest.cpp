@@ -242,6 +242,70 @@ CpuLtcReference cpuLtcReference(const QVector3D &p,const QVector3D &n,const QVec
 class LightingTest final:public QObject {
     Q_OBJECT
 private slots:
+    void translatedMirrorSphereMatchesRoom()
+    {
+        // Encode hit X on the z=2 wall as linear red. The odd viewport puts
+        // the optical axis exactly through the sphere pole, so the reflected
+        // centre ray points along +Z at every translated pose.
+        auto room=std::make_shared<EnvironmentMap>();
+        for(int w=128;w;w/=2) {
+            QImage mip(w,std::max(1,w/2),QImage::Format_RGBA32FPx4);
+            for(int x=0;x<w;++x) {
+                const double phi=2*3.141592653589793*((x+0.5)/w-0.5);
+                const double hitX=2*std::cos(phi)/std::max(1e-6,std::sin(phi));
+                const auto color=QColor::fromRgbF(float(std::clamp(0.5+0.25*hitX,0.0,1.0)),0,0);
+                for(int y=0;y<mip.height();++y) mip.setPixelColor(x,y,color);
+            }
+            room->specular.push_back(mip);
+        }
+        room->radiance=room->irradiance=room->specular.front();
+        room->brdf=QImage(2,2,QImage::Format_RGBA32FPx4);
+        room->brdf.fill(Qt::red);
+        auto probe=std::make_shared<ReflectionProbe>();
+        probe->id=QStringLiteral("wall-ramp");
+        probe->map=room;
+        probe->lower={-2,-2,-2};
+        probe->upper={2,2,2};
+        probe->blendDistance=0.1f;
+        QVERIFY(probe->valid());
+
+        RhiSceneWidget view;
+        view.setFixedColorBufferSize({321,321});
+        view.setEnvironment(room);
+        auto mesh=std::make_shared<MeshData>(sphereMesh(96,48));
+        for(size_t i=0;i<mesh->indices.size();i+=3)
+            std::swap(mesh->indices[i+1],mesh->indices[i+2]);
+        auto mirror=std::make_shared<Material>();
+        mirror->shading=Material::Shading::MetallicRoughness;
+        mirror->metallic=1;
+        mirror->roughness=0.04f;
+        const auto node=view.scene()->createNode();
+        QVERIFY(view.scene()->setMesh(node,mesh,mirror));
+        LightingSettings light;
+        light.imageBasedLighting=true;
+        light.keyLightIntensity=0;
+        light.probe=probe;
+        view.setLighting(light);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        for(float x:{-1.f,0.f,1.f}) {
+            Transform pose;
+            pose.translation.setX(x);
+            QVERIFY(view.scene()->setTransform(node,pose));
+            Camera camera;
+            camera.distance=1.5f;
+            camera.target=pose.translation;
+            QVERIFY(view.setCamera(camera));
+            const auto image=view.grabFramebuffer();
+            QCOMPARE(image.size(),QSize(321,321));
+            const double encoded=image.pixelColor(160,160).redF();
+            const double measured=4*(std::pow((encoded+0.055)/1.055,2.4)-0.5);
+            qInfo()<<"Wall X reference"<<x<<"measured"<<measured;
+            QVERIFY(std::abs(measured-x)<0.05);
+            QVERIFY(view.statistics().probeBytes>0);
+        }
+    }
+
     void environmentPresetIntegrityRotationAndExtremePeak()
     {
         const auto legacy=environment();

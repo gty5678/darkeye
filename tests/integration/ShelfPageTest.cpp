@@ -1425,12 +1425,29 @@ void ShelfPageTest::formalHostVisualGate()
             shopCanvas->setLighting(local);
             const auto reflected=shopCanvas->grabFramebuffer();
             QVERIFY(shopCanvas->statistics().probeBytes>0);
-            QVERIFY(reflected!=image);
+            // At DPR 1 the five-row 1080p layout moves the camera past
+            // the front wall. A resident probe must then give exactly IBL.
+            const auto eye=shopCanvas->camera().position();
+            bool inside=true;
+            for(int axis=0;axis<3;++axis)
+                inside=inside && eye[axis]>room->lower[axis] && eye[axis]<room->upper[axis];
+            if(inside) QVERIFY(reflected!=image);
+            else QCOMPARE(reflected,image);
             QVERIFY(saveScenario(reflected,QStringLiteral("shop-probe-%1").arg(sizeName),
-                QJsonObject{{"probeBytes",double(shopCanvas->statistics().probeBytes)}},
+                QJsonObject{{"eyeInside",inside},{"eyeZ",eye.z()},
+                            {"probeBytes",double(shopCanvas->statistics().probeBytes)}},
                 QStringLiteral("ShopSceneWidget")));
             shopCanvas->setLighting(shopLighting);
             QCOMPARE(shopCanvas->grabFramebuffer(),image);
+            // A row change rebuilds the synthetic back panel. Revoke the
+            // published room, even though the canvas and global HDR survive.
+            shopCanvas->setLighting(local);
+            const int oldCapacity=shop.coverCapacity();
+            shop.resize(shop.width(),shop.height()+220);
+            QTRY_VERIFY(shop.coverCapacity()!=oldCapacity);
+            QVERIFY(!shopCanvas->lighting().probe);
+            (void)shopCanvas->grabFramebuffer();
+            QCOMPARE(shopCanvas->statistics().probeBytes,0);
         }
         view.hide();
         shop.hide();

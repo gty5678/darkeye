@@ -79,6 +79,7 @@ def main():
         unique_covers(out)
     if not args.demo:
         return
+
     def dataset(count):
         return ["--items", out / f"items{count}.json"] if args.unique else []
 

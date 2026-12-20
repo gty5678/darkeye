@@ -81,6 +81,8 @@ public:
     void setProgressiveEnabled(bool enabled);
     void setInteractionActive(bool active);
     bool progressiveEnabled() const { return m_progressive; }
+    // Call when baked room geometry or materials change in place.
+    void invalidateReflectionProbe();
     void setLighting(const LightingSettings &settings);
     [[nodiscard]] LightingSettings lighting() const;
     [[nodiscard]] const RenderStatistics &statistics() const;
@@ -106,6 +108,7 @@ protected:
 private:
     void resetAccumulation(const QString &reason);
     void scheduleSample();
+    void expireSamples();
     bool m_progressive=false, m_interacting=false, m_pending=false, m_advance=false;
     bool m_blocked=false;
     quint64 m_epoch=0, m_sceneRevision=0;

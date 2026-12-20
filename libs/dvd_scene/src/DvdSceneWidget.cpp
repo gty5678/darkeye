@@ -1738,8 +1738,12 @@ bool DvdSceneWidget::eventFilter(QObject *object,QEvent *event)
         const QPoint delta=pixels?wheel->pixelDelta():wheel->angleDelta();
         const int amount=std::abs(delta.y())>=std::abs(delta.x())?delta.y():delta.x();
         const float speed=wheel->modifiers().testFlag(Qt::ShiftModifier)?4.0f:1.0f;
+        const auto phase=wheel->phase();
+        if(phase==Qt::ScrollEnd && d->wheelScrolling) {
+            d->wheelScrolling=false;
+            d->updateTimer();
+        }
         if(!wheel->modifiers().testFlag(Qt::ControlModifier)) {
-            const auto phase=wheel->phase();
             d->wheelScrolling=phase==Qt::ScrollBegin || phase==Qt::ScrollUpdate || phase==Qt::ScrollMomentum;
             if(amount!=0) {
                 scrollShelf(-amount*speed/(pixels?60.0f:120.0f));

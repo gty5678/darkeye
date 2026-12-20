@@ -64,6 +64,7 @@ enum class ShadowMode : int { Off=0, Pcf=1, Pcss=2 };
 // P1-C: ambient occlusion algorithm. Legacy is the original 24-sample SSAO.
 enum class AoMode : int { Legacy=0, Gtao=1 };
 struct LightingSettings {
+    bool operator==(const LightingSettings &) const = default;
     std::shared_ptr<const ReflectionProbe> probe;
     bool environmentBackground=false;
     bool imageBasedLighting=false;

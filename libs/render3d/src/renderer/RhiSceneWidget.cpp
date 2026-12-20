@@ -229,18 +229,37 @@ void RhiSceneWidget::setInteractionActive(bool active)
     if(!active || hadHistory) update();
 }
 
+void RhiSceneWidget::expireSamples()
+{
+    // One terminal transition per epoch. Even a lost paint must release pending.
+    const auto elapsed=m_stable.elapsed();
+    resetAccumulation(QStringLiteral("deadline"));
+    m_statistics.convergenceMs=elapsed;
+    m_blocked=true;
+}
+
 void RhiSceneWidget::scheduleSample()
 {
     if(!m_progressive || m_interacting || m_pending || m_blocked || !isVisible()
        || window()->isMinimized() || m_statistics.accumulationSamples>=8) return;
     if(!m_stable.isValid()) m_stable.start();
+    if(!m_statistics.accumulationSamples) {
+        QTimer::singleShot(int(std::max<qint64>(0,750-m_stable.elapsed())),Qt::PreciseTimer,
+                           this,[this,epoch=m_epoch] {
+            if(epoch!=m_epoch || m_blocked || m_statistics.accumulationSamples>=8) return;
+            const bool redraw=m_statistics.accumulationSamples>0;
+            expireSamples();
+            if(redraw && isVisible() && !window()->isMinimized()) update();
+        });
+    }
     m_pending=true;
     const int delay=int(std::max<qint64>(0,180-m_stable.elapsed()));
     QTimer::singleShot(delay,Qt::PreciseTimer,this,[this,epoch=m_epoch] {
         if(epoch!=m_epoch) return;
         if(!isVisible() || window()->isMinimized() || m_stable.elapsed()>=750) {
-            m_blocked=true;
-            m_statistics.accumulationReason=QStringLiteral("deadline");
+            const bool redraw=m_statistics.accumulationSamples>0;
+            expireSamples();
+            if(redraw && isVisible() && !window()->isMinimized()) update();
             return;
         }
         m_advance=true;
@@ -316,6 +335,7 @@ bool RhiSceneWidget::setMesh(MeshData mesh)
 
 void RhiSceneWidget::setScene(std::shared_ptr<Scene> scene)
 {
+    if(scene!=m_scene) invalidateReflectionProbe();
     if(m_progressive) resetAccumulation(QStringLiteral("scene"));
     m_scene = scene ? std::move(scene) : std::make_shared<Scene>();
     update();
@@ -376,6 +396,8 @@ void RhiSceneWidget::setTextureBudget(quint64 bytes)
 const RenderStatistics &RhiSceneWidget::statistics() const { return m_statistics; }
 void RhiSceneWidget::setEnvironment(std::shared_ptr<const EnvironmentMap> environment)
 {
+    if(environment==m_renderer->environment()) return;
+    invalidateReflectionProbe();
     if(m_progressive) resetAccumulation(QStringLiteral("environment"));
     m_renderer->setEnvironment(std::move(environment)); update();
 }
@@ -386,8 +408,17 @@ QString RhiSceneWidget::environmentSource() const
     return environment ? environment->source : QString();
 }
 
+void RhiSceneWidget::invalidateReflectionProbe()
+{
+    auto settings=lighting();
+    if(!settings.probe) return;
+    settings.probe.reset();
+    setLighting(settings);
+}
+
 void RhiSceneWidget::setLighting(const LightingSettings &settings)
 {
+    if(settings.probe && settings==lighting()) return;
     auto valid=settings;
     const auto clamp=[](float value,float low,float high,float fallback) {
         return std::isfinite(value)?std::clamp(value,low,high):fallback;
@@ -448,6 +479,11 @@ void RhiSceneWidget::setLighting(const LightingSettings &settings)
     valid.aoGtaoSteps=std::clamp(valid.aoGtaoSteps,4,6);
     valid.debugView=static_cast<DebugView>(std::clamp(static_cast<int>(valid.debugView),0,6));
     valid.transmissionPassLimit=std::clamp(valid.transmissionPassLimit,1,16);
+    const auto previous=lighting();
+    if(valid.probe && valid==previous) return;
+    // A copied settings object carries the old bake. Only a fresh snapshot
+    // can publish a room for changed lighting.
+    if(valid.probe==previous.probe) valid.probe.reset();
     if(m_progressive) resetAccumulation(QStringLiteral("lighting"));
     m_renderer->setLighting(valid); update();
 }
@@ -530,10 +566,7 @@ void RhiSceneWidget::render(QRhiCommandBuffer *cb)
         && m_stable.elapsed()<750;
     if(m_advance) {
         m_pending=m_advance=false;
-        if(!advance) {
-            m_blocked=true;
-            m_statistics.accumulationReason=QStringLiteral("deadline");
-        }
+        if(!advance) expireSamples();
     }
     if (!ready || !m_renderer->draw(advance,target, cb, m_camera, m_rotation, m_clearColor, animationTime, m_statistics, error)) {
         resetAccumulation(QStringLiteral("error"));
@@ -546,9 +579,13 @@ void RhiSceneWidget::render(QRhiCommandBuffer *cb)
     if(advance) {
         m_blocked=m_statistics.accumulationSamples==0;
         m_statistics.convergenceMs=m_stable.elapsed();
+        if(!m_blocked && m_statistics.convergenceMs>=750) {
+            expireSamples();
+            update();
+        }
     }
     // Some surfaces omit submission feedback. Allow one fallback per rendered
-    // sample. A lost update schedules nothing further, and the deadline still applies.
+    // sample. The epoch watchdog handles a lost paint independently.
     if(m_progressive && !m_interacting && !m_blocked && !m_pending
        && m_statistics.accumulationSamples<8) {
         if(!m_stable.isValid()) m_stable.start();

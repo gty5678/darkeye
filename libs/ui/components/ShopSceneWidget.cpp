@@ -139,6 +139,7 @@ int ShopSceneWidget::coverCapacity() const {
 }
 
 void ShopSceneWidget::rebuildRows() {
+    m_canvas->invalidateReflectionProbe();
     m_scene->clear();
     m_indices.clear();
     m_roots.clear();
@@ -174,6 +175,7 @@ void ShopSceneWidget::rebuildRows() {
 }
 
 void ShopSceneWidget::setCoverPaths(const QStringList &paths) {
+    if(paths!=m_paths) m_canvas->invalidateReflectionProbe();
     if (m_contextCover >= 0) {
         m_contextCover = -1;
         m_contextMenu->hide();

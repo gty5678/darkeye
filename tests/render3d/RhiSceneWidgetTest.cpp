@@ -136,6 +136,58 @@ private slots:
         view.hide();
     }
 
+    void missingSubmissionFeedback()
+    {
+        RhiSceneWidget view;
+        view.setFixedColorBufferSize({480,320});
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        view.blockSignals(true);
+        view.setProgressiveEnabled(true);
+        QTRY_COMPARE(view.statistics().accumulationSamples,8);
+        view.blockSignals(false);
+        view.showMinimized();
+        QTRY_COMPARE(view.statistics().historyBytes,0);
+        view.showNormal();
+        QTRY_COMPARE(view.statistics().accumulationSamples,8);
+    }
+
+    void lostPaintReturnsToLegacy()
+    {
+        for(int stop:{1,3}) {
+            RhiSceneWidget view;
+            view.setSampleCount(4);
+            view.setFixedColorBufferSize({480,320});
+            auto scene=view.scene();
+            QVERIFY(scene->setMesh(scene->createNode(),texturedQuad(),std::make_shared<Material>()));
+            view.setRotation(QQuaternion::fromEulerAngles(0,0,21));
+            view.show();
+            QVERIFY(QTest::qWaitForWindowExposed(&view));
+            const auto baseline=view.grabFramebuffer();
+            bool intercepted=false;
+            connect(&view,&QRhiWidget::frameSubmitted,&view,[&] {
+                if(!intercepted && view.statistics().accumulationSamples==stop) {
+                    intercepted=true;
+                    view.setUpdatesEnabled(false);
+                }
+            });
+            view.setProgressiveEnabled(true);
+            QTRY_VERIFY(intercepted);
+            QTRY_COMPARE(view.statistics().accumulationReason,QStringLiteral("deadline"));
+            QCOMPARE(view.statistics().historyBytes,0);
+            QCOMPARE(view.statistics().accumulationSamples,0);
+            view.setUpdatesEnabled(true);
+            QCOMPARE(view.grabFramebuffer(),baseline);
+            QTest::qWait(200);
+            const auto frames=view.statistics().submittedFrames;
+            QTest::qWait(2000);
+            QCOMPARE(view.statistics().submittedFrames,frames);
+            view.hide();
+            view.show();
+            QTRY_COMPARE(view.statistics().accumulationSamples,8);
+        }
+    }
+
     void sameSizeCoverInterruptsHistory()
     {
         RhiSceneWidget view;
@@ -273,9 +325,20 @@ private slots:
         view.setLighting(light);
         const auto transition=center(view.grabFramebuffer());
         QVERIFY(std::abs(transition.green()-188)<5);
+        view.setProgressiveEnabled(true);
+        QTRY_COMPARE(view.statistics().accumulationSamples,8);
+        view.setLighting(view.lighting());
+        QCOMPARE(view.statistics().accumulationSamples,8);
+        view.setEnvironment(room);
+        QVERIFY(!view.lighting().probe);
+        QCOMPARE(view.statistics().historyBytes,0);
+        view.setEnvironment(panorama(Qt::green));
+        QCOMPARE(view.grabFramebuffer(),global);
         probe.upper.setZ(5);
         light.probe=std::make_shared<const ReflectionProbe>(probe);
         view.setLighting(light);
+        QTRY_COMPARE(view.statistics().accumulationSamples,8);
+        view.setProgressiveEnabled(false);
         QCOMPARE(view.grabFramebuffer(),global);
         light.probe.reset();
         view.setLighting(light);

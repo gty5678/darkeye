@@ -4,6 +4,46 @@ import csv
 import json
 from pathlib import Path
 import hashlib
+import math
+from render3d_p2 import MODES, COUNTS, manifest
+
+
+def read(path):
+    def distinct(pairs):
+        if len(dict(pairs)) != len(pairs):
+            raise ValueError(f"Duplicate key in {path}")
+        return dict(pairs)
+    return json.loads(path.read_text(encoding="utf8"), object_pairs_hook=distinct)
+
+
+def validate_pair(data, reference, mode):
+    keys = ("build", "backend", "deviceId", "deviceName", "driverVersion", "architecture",
+            "qtVersion", "theme", "dpr", "pixelWidth", "pixelHeight", "motionLevel",
+            "shellPreset", "covers")
+    lighting = lambda d: {k: v for k, v in d["lighting"].items() if k not in ("probeId", "probeRequested")}
+    if (any(data[k] != reference[k] for k in keys) or data["samples"] != 4
+            or lighting(data) != lighting(reference)
+            or data["lighting"]["probeRequested"] != (mode in ("probe", "both"))):
+        raise ValueError(f"Mismatched configuration for {mode}")
+
+
+def validate_history(state, mode, width, height):
+    enabled = mode in ("progressive", "both")
+    size = width * height * 16
+    budget = enabled and size > 32 * 1024**2
+    active = enabled and not budget
+    if (state["progressive"] != enabled or state["historyBytes"] != (size if active else 0)
+            or state["accumulationSamples"] != (8 if active else 0)
+            or (state["resetReason"] == "budget") != budget
+            or state["resetReason"] in ("deadline", "allocation", "error")
+            or (active and not 0 < state["convergenceMs"] <= 750)):
+        raise ValueError(f"Invalid history for {mode} {width}x{height}")
+
+
+def expected_files(full):
+    return {f"{mode}-{theme}-{size}-{dpr}x-{count}": poses
+            for mode in MODES for (dpr, size, theme, count), poses in manifest(full).items()}
+
 
 import numpy as np
 from PIL import Image, ImageChops, ImageStat
@@ -31,18 +71,41 @@ def edges(folder):
                 improvement=1 - refined / baseline)
 
 
-def benchmark(folder):
-    commit = None
-    for mode in ("legacy", "probe", "progressive", "both"):
-        report = json.loads((folder / (mode + ".json")).read_text())
+def check_covers(folder, data, count):
+    hashes = [c["sha256"] for c in data["covers"] if c["exists"]]
+    coverage = folder / "coverage.json"
+    if coverage.exists():
+        expected = read(coverage)["sha256"]
+        if len(expected) != 1000 or len(set(expected)) != 1000 or hashes != expected[:count]:
+            raise ValueError("Unique cover fixture mismatch")
+    elif len(set(hashes)) != min(count, 8) or len(hashes) != min(count, 8):
+        raise ValueError("Repeated cover fixture mismatch")
+
+
+def benchmark(folder, expected_commit=None):
+    reference = read(folder / "legacy.json")
+    commit = expected_commit
+    for mode in MODES:
+        report = read(folder / (mode + ".json"))
+        validate_pair(report, reference, mode)
+        check_covers(folder, report, 1000)
+        if (report["scene"] != reference["scene"]
+                or report["benchmarkConfig"] != dict(roundMs=1200, rounds=2, warmupMs=800)
+                or sorted(r["totalDvdCount"] for r in report["measurements"]) != list(COUNTS)):
+            raise ValueError(f"Incomplete benchmark for {mode}")
         build = report["build"]
         commit = commit or build["commit"]
         if not report["passed"] or build["dirty"] or build["commit"] != commit:
             raise ValueError(f"Invalid run or mixed build for {mode}")
         for row in report["measurements"]:
+            if (not row["valid"] or len(row["rounds"]) != 2
+                    or (row["pixelWidth"], row["pixelHeight"], row["dpr"], row["samples"]) != (1920, 1080, 2, 4)
+                    or any(not math.isfinite(row[k]) or row[k] <= 0
+                           for k in ("p95CpuSubmissionMs", "p95FrameIntervalMs"))):
+                raise ValueError(f"Invalid measurement for {mode}")
             native = [r.get("metalCommandBuffer", {}) for r in row["rounds"]]
             times = [t for r in native for t in r.get("completedMs", [])]
-            valid = all(len(r.get("completedMs", [])) >= max(20, .95*r.get("submitted", 0))
+            valid = report["backend"] == "Metal" and all(len(r.get("completedMs", [])) >= max(20, .95*r.get("submitted", 0))
                         for r in native)
             yield dict(commit=commit, mode=mode,
                        **{k: row[k] for k in ("totalDvdCount", "pixelWidth", "pixelHeight", "dpr",
@@ -52,13 +115,29 @@ def benchmark(folder):
                        p95MetalMs=np.percentile(times, 95, method="inverted_cdf") if valid else None)
 
 
-def captures(folder):
-    commit = json.loads((folder / "legacy.json").read_text())["build"]["commit"]
+def captures(folder, full=False):
+    base = read(folder / "legacy.json")
+    commit = base["build"]["commit"]
+    expected = expected_files(full)
+    if {p.stem for p in folder.glob("*-*-*.json")} != set(expected):
+        raise ValueError("Incomplete or unexpected capture manifest")
     for path in sorted(folder.glob("*-*-*.json")):
         mode, theme, size, scale, count = path.stem.split("-")
         width, height = map(int, size.split("x"))
-        for pose, data in json.loads(path.read_text()).items():
+        poses = read(path)
+        if set(poses) != set(expected[path.stem]):
+            raise ValueError(f"Unexpected poses for {path}")
+        legacy = read(path.with_name("legacy-" + path.name.split("-", 1)[1]))
+        for pose, data in poses.items():
             state = data["state"]
+            ref = legacy[pose]
+            validate_pair(data, ref, mode)
+            check_covers(folder, data, int(count))
+            validate_history(state, mode, width, height)
+            if (data["theme"] != theme or data["camera"] != ref["camera"]
+                    or state["selectedId"] != ref["state"]["selectedId"]
+                    or any(data[k] != base[k] for k in ("backend", "build", "deviceName", "qtVersion"))):
+                raise ValueError(f"Unpaired scene for {path}")
             image = path.with_name(f"{path.stem}-{pose}.png")
             reference = image.with_name("legacy-" + image.name.split("-", 1)[1])
             if (data["build"]["dirty"] or data["build"]["commit"] != commit
@@ -88,15 +167,29 @@ def main():
     parser.add_argument("matrix", type=Path)
     parser.add_argument("edges", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--full", action="store_true")
+    parser.add_argument("--commit", required=True)
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
+    summary = args.output / "summary.json"
+    summary.write_text(json.dumps(dict(status="failed")))
     (args.output / "edges.json").write_text(json.dumps(edges(args.edges), indent=2) + "\n")
-    for name, generator in [("benchmark", benchmark), ("captures", captures)]:
-        rows = list(generator(args.matrix))
+    bench = list(benchmark(args.matrix, args.commit))
+    images = list(captures(args.matrix, args.full))
+    for name, rows in [("benchmark", bench), ("captures", images)]:
         with (args.output / (name + ".csv")).open("w", newline="") as f:
             writer = csv.DictWriter(f, rows[0].keys(), lineterminator="\n")
             writer.writeheader()
             writer.writerows(rows)
+    slow = [r["file"] for r in images if r["convergenceMs"] > 450]
+    cpu = {(r["mode"], r["totalDvdCount"]): r["p95CpuSubmissionMs"] for r in bench}
+    regressions = [(mode, n) for mode, base in (("progressive", "legacy"), ("both", "probe"))
+                   for n in COUNTS if cpu[mode, n] > 1.05 * cpu[base, n]]
+    summary.write_text(json.dumps(dict(status="failed" if slow or regressions else "unverified",
+        dataset="unique" if (args.matrix / "coverage.json").exists() else "repeated",
+        commit=args.commit, captures=len(images), over450ms=slow, cpuOver5Percent=regressions,
+        missingMetalRows=sum(r["p95MetalMs"] is None for r in bench),
+        probePassMs=None, staticBlendMs=None, progressiveInteractionGpuDeltaMs=None), indent=2))
 
 
 if __name__ == "__main__":

@@ -530,6 +530,44 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(std::abs(view.shelfOffset()-view.shelfTargetOffset())<1e-5f,2000);
     }
 
+    void modifiedScrollEndResumesProgressive()
+    {
+        GltfLoader loader;
+        const auto loaded=loadDvdModel(loader);
+        QVERIFY2(loaded,qPrintable(loaded.error));
+        DvdSceneWidget view;
+        view.resize(640,480);
+        view.setMotionLevel(darkeye::motion::MotionLevel::Off);
+        QVERIFY(view.setModel(loaded.asset));
+        QVERIFY(view.setItems(sampleItems(10)));
+        auto *canvas=view.renderWidget();
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        const auto wheel=[&](Qt::ScrollPhase phase,Qt::KeyboardModifiers mods=Qt::NoModifier) {
+            QWheelEvent event({1,1},canvas->mapToGlobal(QPoint(1,1)),{},{},
+                              Qt::NoButton,mods,phase,false);
+            QApplication::sendEvent(canvas,&event);
+        };
+        canvas->setFixedColorBufferSize({640,480});
+        canvas->setProgressiveEnabled(true);
+        QTRY_COMPARE(canvas->statistics().accumulationSamples,8);
+        const auto offset=view.shelfOffset();
+        const auto selected=view.selectedId();
+        for(auto mods:{Qt::ControlModifier,Qt::NoModifier}) {
+            wheel(Qt::ScrollBegin);
+            if(mods==Qt::NoModifier) wheel(Qt::ScrollMomentum);
+            QTest::qWait(300);
+            QCOMPARE(canvas->statistics().accumulationSamples,0);
+            wheel(Qt::ScrollEnd,mods);
+            QTRY_COMPARE(canvas->statistics().accumulationSamples,8);
+            QCOMPARE(view.shelfOffset(),offset);
+            QCOMPARE(view.selectedId(),selected);
+        }
+        const auto frames=canvas->statistics().submittedFrames;
+        QTest::qWait(2000);
+        QCOMPARE(canvas->statistics().submittedFrames,frames);
+    }
+
     void wheelRefreshesHoverWithoutMouseMovement()
     {
         GltfLoader loader;

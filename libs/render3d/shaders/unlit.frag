@@ -103,12 +103,50 @@ float shadowVisibility(vec3 n,vec3 l)
     if(frame.viewport.w>0.5) coord.y=1.0-coord.y;
     float depth=frame.environment.w>0.5?p.z:p.z*0.5+0.5;
     if(depth<=0.0 || depth>=1.0 || any(lessThan(coord,vec2(0))) || any(greaterThan(coord,vec2(1)))) return 1.0;
-    float bias=max(0.00012,0.00065*(1.0-max(dot(n,l),0.0)));
+    // One receiver-side bias scaled by light-space texel depth footprint;
+    // legacy rollback keeps the old constant write+receiver bias pair.
+    float bias=frame.debug.w>0.5?max(0.00012,0.00065*(1.0-max(dot(n,l),0.0)))
+        :max(0.00004,frame.debug.z*(1.25+2.0*(1.0-max(dot(n,l),0.0))));
     vec2 texel=1.0/vec2(textureSize(shadowMap,0));
     float visible=0.0;
     for(int y=-1;y<=1;++y) for(int x=-1;x<=1;++x)
         visible+=depth-bias<=texture(shadowMap,coord+vec2(x,y)*texel).r?1.0:0.0;
     return visible/9.0;
+}
+
+float sampleAmbientOcclusion(vec2 coord)
+{
+    if(frame.debug.y<0.5) return texture(aoMap,coord).r;
+    // Depth/normal-aware bilateral upsample of the half-resolution AO target.
+    // texelFetch keeps each half-resolution sample's own depth/normal so
+    // foreground AO does not bleed across silhouettes onto the background.
+    vec2 size=vec2(textureSize(aoMap,0));
+    vec2 p=coord*size-0.5;
+    vec2 base=floor(p);
+    vec2 fraction=fract(p);
+    float currentDepth=-(frame.view*vec4(worldPosition,1)).z;
+    vec3 geometryNormal=normalize(worldNormal);
+    if(!gl_FrontFacing) geometryNormal=-geometryNormal;
+    vec3 currentNormal=normalize(mat3(frame.view)*geometryNormal);
+    float tolerance=max(frame.ao.x,currentDepth*0.035);
+    float sum=0.0,weight=0.0;
+    for(int y=0;y<2;++y) for(int x=0;x<2;++x) {
+        ivec2 tc=clamp(ivec2(base)+ivec2(x,y),ivec2(0),ivec2(size)-ivec2(1));
+        vec4 tap=texelFetch(aoMap,tc,0);
+        float bilinear=(x==0?1.0-fraction.x:fraction.x)*(y==0?1.0-fraction.y:fraction.y);
+        float delta=abs(tap.g-currentDepth);
+        float depthWeight=1.0/(1.0+(delta/tolerance)*(delta/tolerance));
+        if(tap.g<=0.0) depthWeight=0.0;
+        vec3 tapNormal=decodeOctahedral(tap.ba);
+        float alignment=max(dot(currentNormal,tapNormal),0.0);
+        float normalWeight=alignment>0.5?pow(alignment,4.0):0.0;
+        float tapWeight=bilinear*depthWeight*normalWeight;
+        sum+=tap.r*tapWeight;
+        weight+=tapWeight;
+    }
+    if(weight>0.00001) return clamp(sum/weight,0.0,1.0);
+    vec2 nearest=clamp(floor(coord*size),vec2(0.0),size-1.0);
+    return texelFetch(aoMap,ivec2(nearest),0).r;
 }
 
 vec3 srgbToLinear(vec3 c)
@@ -255,6 +293,8 @@ void main()
         vec3 fresnel = f0 + (1.0 - f0) * pow(1.0 - vdh, 5.0);
         vec3 specular = distribution * geometry * fresnel / max(4.0 * ndv * ndl, 0.001);
         vec3 diffuse = (1.0 - fresnel) * (1.0 - metallic) * albedo / pi;
+        vec3 debugIbl=vec3(0.0),debugCoat=vec3(0.0);
+        float ambientOcclusion=1.0;
         vec3 ambient=albedo*0.22;
         if(frame.enabled.x>0.5) {
             vec3 f=f0+(max(vec3(1.0-roughness),f0)-f0)*pow(1.0-ndv,5.0);
@@ -262,13 +302,16 @@ void main()
             vec3 reflection=reflect(-v,n);
             vec3 filtered=textureLod(specularMap,environmentUv(reflection),roughness*frame.environment.z).rgb;
             vec2 brdf=texture(brdfMap,vec2(ndv,roughness)).rg;
-            ambient=((1.0-f)*(1.0-metallic)*indirectDiffuse+filtered*(f*brdf.x+brdf.y))*frame.environment.x;
+            vec3 indirect=((1.0-f)*(1.0-metallic)*indirectDiffuse+filtered*(f*brdf.x+brdf.y))*frame.environment.x;
+            ambient=indirect;
+            debugIbl=indirect;
         }
         ambient*=mix(1.0,texture(occlusionTexture,uv).r,surface.y);
         if(frame.enabled.z>0.5) {
             vec4 clip=frame.projection*frame.view*vec4(worldPosition,1);
             vec2 coord=textureUv(vec2(clip.x/clip.w*0.5+0.5,0.5-clip.y/clip.w*0.5));
-            ambient*=texture(aoMap,coord).r;
+            ambientOcclusion=sampleAmbientOcclusion(coord);
+            ambient*=ambientOcclusion;
         }
         result = ambient + (diffuse + specular) * ndl * frame.keyLight.w * shadowVisibility(geometryNormal,l)
             + emission.rgb*emission.w*texture(emissiveTexture,uv).rgb;
@@ -286,10 +329,7 @@ void main()
                 diffuseAmbient=(1.0-fi)*(1.0-metallic)*texture(irradianceMap,environmentUv(n)).rgb*albedo*frame.environment.x;
             }
             diffuseAmbient*=mix(1.0,texture(occlusionTexture,uv).r,surface.y);
-            if(frame.enabled.z>0.5) {
-                vec4 clip=frame.projection*frame.view*vec4(worldPosition,1);
-                diffuseAmbient*=texture(aoMap,textureUv(vec2(clip.x/clip.w*0.5+0.5,0.5-clip.y/clip.w*0.5))).r;
-            }
+            if(frame.enabled.z>0.5) diffuseAmbient*=ambientOcclusion;
             result-=amount*(diffuseAmbient+diffuse*ndl*frame.keyLight.w*shadowVisibility(geometryNormal,l));
             result+=amount*(1.0-metallic)*(1.0-f)*albedo*transmittedLight(n,v,roughness);
         }
@@ -320,10 +360,20 @@ void main()
                 coatLight+=coatRadiance*(coatF0*coatBrdf.x+coatBrdf.y)*frame.environment.x;
             }
             result=mix(result,result*(1.0-coatFresnel)+coatLight,coat.x);
+            debugCoat=coatLight*coat.x;
         }
+        int debugMode=int(frame.debug.x+0.5);
+        if(debugMode==1) result=n*0.5+0.5;
+        else if(debugMode==2) {
+            float linearDepth=-(frame.view*vec4(worldPosition,1)).z;
+            result=vec3(clamp(linearDepth/(linearDepth+1.0),0.0,1.0));
+        } else if(debugMode==3) result=vec3(ambientOcclusion);
+        else if(debugMode==4) result=vec3(shadowVisibility(geometryNormal,l));
+        else if(debugMode==5) result=debugIbl;
+        else if(debugMode==6) result=debugCoat;
     }
     // The shelf LOD combines all three cover panels into one UV atlas.
-    if(sparkle.z>0.5 && uv.x>=0.4766 && uv.x<=0.5253) result+=sparkleLight();
+    if(frame.debug.x<0.5 && sparkle.z>0.5 && uv.x>=0.4766 && uv.x<=0.5253) result+=sparkleLight();
     if(outsideCoverage(eye.w)) discard;
     // Linear output: transparent blending happens in RGBA16F, before the
     // separate presentation pass applies display sRGB encoding.

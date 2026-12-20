@@ -964,6 +964,12 @@ void MainWindowSmokeTest::homeAdaptsRandomRowsToHeight()
         QVERIFY(!widget->inherits("QQuickWidget"));
     auto *canvas = view->canvas();
     QVERIFY(canvas->property("modelError").toString().isEmpty());
+    const auto shopLighting = canvas->lighting();
+    QVERIFY(shopLighting.environmentBackground && shopLighting.imageBasedLighting
+        && shopLighting.toneMapping);
+    QVERIFY(!shopLighting.shadows && !shopLighting.ambientOcclusion);
+    QCOMPARE(shopLighting.environmentRotation, 155.0f);
+    QCOMPARE(shopLighting.keyLightIntensity, 1.8f);
     page.resize(1100, 250);
     page.show();
     QTRY_COMPARE(view->coverPaths().size(), 6);

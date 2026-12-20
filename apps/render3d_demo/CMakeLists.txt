@@ -30,8 +30,16 @@ set_target_properties(darkeye_dvd_scene_demo PROPERTIES
     WIN32_EXECUTABLE FALSE RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
 qt_add_resources(darkeye_dvd_scene_demo dvd_lighting_assets
     PREFIX "/dvd_scene_demo" BASE "${_dvd_demo_root}/resources/hdr"
-    FILES "${_dvd_demo_root}/resources/hdr/lebombo_1k.hdr")
+    FILES "${_dvd_demo_root}/resources/hdr/lebombo_1k.hdr"
+          "${_dvd_demo_root}/resources/hdr/fireplace_1k.hdr")
 target_link_libraries(darkeye_dvd_scene_demo PRIVATE darkeye::dvd_scene)
+execute_process(COMMAND git rev-parse HEAD WORKING_DIRECTORY "${_dvd_demo_root}"
+    OUTPUT_VARIABLE _dvd_git_commit OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+if(NOT _dvd_git_commit)
+    set(_dvd_git_commit "unknown")
+endif()
+target_compile_definitions(darkeye_dvd_scene_demo PRIVATE
+    DARKEYE_GIT_COMMIT="${_dvd_git_commit}")
 darkeye_apply_compiler_options(darkeye_dvd_scene_demo)
 
 # Only deploy modules actually imported by this demo; no QML scan or production

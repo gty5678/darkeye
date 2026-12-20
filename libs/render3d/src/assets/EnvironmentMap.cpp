@@ -127,48 +127,142 @@ QImage decode(const QString &path,QString &error)
     return result;
 }
 }
+EnvironmentPreset EnvironmentPreset::legacy()
+{
+    return {};
+}
+EnvironmentPreset EnvironmentPreset::high()
+{
+    EnvironmentPreset preset;
+    preset.name=QStringLiteral("high");
+    preset.irradianceWidth=32;
+    preset.irradianceHeight=16;
+    preset.irradianceSamples=256;
+    preset.specularWidth=256;
+    preset.specularHeight=128;
+    preset.specularLevels=9;
+    preset.specularSamples=512;
+    preset.specularMaxSamples=1024;
+    preset.adaptiveSpecularSamples=true;
+    preset.brdfWidth=128;
+    preset.brdfHeight=128;
+    preset.brdfSamples=512;
+    return preset;
+}
+namespace {
+QVector3D finiteColor(QVector3D color)
+{
+    const auto clean=[](float value) {
+        return std::isfinite(value)?std::clamp(value,0.0f,65504.0f):0.0f;
+    };
+    return {clean(color.x()),clean(color.y()),clean(color.z())};
+}
+QVector3D sampleFiltered(const QImage &image,const QVector3D &direction,float angularRadius)
+{
+    if(!(angularRadius>0.0f)) return sample(image,direction);
+    const float radius=std::min(angularRadius,0.5f);
+    const float center=std::sqrt(std::max(0.0f,1.0f-radius*radius));
+    const QVector3D sum=sample(image,direction)*2.0f
+        +sample(image,localToWorld({radius,0,center},direction))
+        +sample(image,localToWorld({-radius,0,center},direction))
+        +sample(image,localToWorld({0,radius,center},direction))
+        +sample(image,localToWorld({0,-radius,center},direction));
+    return sum/6.0f;
+}
+unsigned specularSampleCount(const EnvironmentPreset &preset,int level)
+{
+    if(level<=0) return 1;
+    if(!preset.adaptiveSpecularSamples) return preset.specularSamples;
+    // Narrow low-roughness mips need more integration samples; broad rough
+    // lobes converge faster and use the preset base count.
+    const unsigned count=level<=2?preset.specularMaxSamples
+        :std::max(preset.specularSamples,preset.specularMaxSamples/2);
+    return std::max(1u,count);
+}
+}
 std::shared_ptr<const EnvironmentMap> EnvironmentMap::loadHdr(const QString &path,QString *error)
+{
+    return loadHdr(path,error,EnvironmentPreset::legacy());
+}
+std::shared_ptr<const EnvironmentMap> EnvironmentMap::loadHdr(const QString &path,QString *error,
+    const EnvironmentPreset &preset)
 {
     QString failure;
     auto radiance=decode(path,failure);
     if(radiance.isNull()) { if(error) *error=path+": "+failure; return {}; }
     auto result=std::make_shared<EnvironmentMap>();
     result->source=path;
+    result->preset=preset.name;
     result->radiance=std::move(radiance);
-    result->irradiance=QImage(32,16,QImage::Format_RGBA32FPx4);
-    constexpr unsigned samples=128;
-    for(int y=0;y<16;++y) for(int x=0;x<32;++x) {
-        const auto n=direction((x+0.5f)/32,(y+0.5f)/16);
+    const bool legacy=preset.name==QStringLiteral("legacy");
+    result->irradiance=QImage(std::max(1,preset.irradianceWidth),std::max(1,preset.irradianceHeight),
+        QImage::Format_RGBA32FPx4);
+    const unsigned irradianceSamples=std::max(1u,preset.irradianceSamples);
+    for(int y=0;y<result->irradiance.height();++y) for(int x=0;x<result->irradiance.width();++x) {
+        const auto n=direction((x+0.5f)/result->irradiance.width(),(y+0.5f)/result->irradiance.height());
         QVector3D sum;
-        for(unsigned i=0;i<samples;++i) {
-            const float r=std::sqrt((i+0.5f)/samples),phi=2*pi*radicalInverse(i);
+        for(unsigned i=0;i<irradianceSamples;++i) {
+            const float r=std::sqrt((i+0.5f)/irradianceSamples),phi=2*pi*radicalInverse(i);
             sum+=sample(result->radiance,localToWorld({r*std::cos(phi),r*std::sin(phi),std::sqrt(1-r*r)},n));
         }
-        put(result->irradiance,x,y,sum/float(samples));
+        put(result->irradiance,x,y,finiteColor(sum/float(irradianceSamples)));
     }
-    for(int level=0,width=128,height=64;level<8;++level,width=std::max(1,width/2),height=std::max(1,height/2)) {
+    const int specularLevels=std::max(1,preset.specularLevels);
+    const float inputTexelAngle=std::sqrt(2.0f*pi
+        /float(std::max(1,result->radiance.width()*result->radiance.height())));
+    const float filterRadius=inputTexelAngle*0.75f;
+    int width=std::max(1,preset.specularWidth),height=std::max(1,preset.specularHeight);
+    for(int level=0;level<specularLevels;++level) {
         QImage image(width,height,QImage::Format_RGBA32FPx4);
-        const float roughness=level/7.0f;
+        const float roughness=specularLevels>1?float(level)/float(specularLevels-1):0.0f;
+        const unsigned samples=specularSampleCount(preset,level);
         for(int y=0;y<height;++y) for(int x=0;x<width;++x) {
             const auto n=direction((x+0.5f)/width,(y+0.5f)/height);
-            QVector3D sum; float weight=0;
-            for(unsigned i=0;i<(level? samples:1u);++i) {
-                const auto h=localToWorld(ggx(float(i)/samples,radicalInverse(i),roughness),n);
-                const auto l=(h*(2*QVector3D::dotProduct(n,h))-n).normalized();
-                const float ndl=std::max(0.0f,QVector3D::dotProduct(n,l));
-                sum+=sample(result->radiance,l)*ndl; weight+=ndl;
+            QVector3D color;
+            if(legacy) {
+                QVector3D sum; float weight=0;
+                for(unsigned i=0;i<(level? samples:1u);++i) {
+                    const auto h=localToWorld(ggx(float(i)/samples,radicalInverse(i),roughness),n);
+                    const auto l=(h*(2*QVector3D::dotProduct(n,h))-n).normalized();
+                    const float ndl=std::max(0.0f,QVector3D::dotProduct(n,l));
+                    sum+=sample(result->radiance,l)*ndl; weight+=ndl;
+                }
+                color=sum/std::max(weight,0.001f);
+            } else if(level==0) {
+                // Keep the top mip sharp for narrow highlights; only lower
+                // rough mips integrate over their wider lobe/input texels.
+                color=sample(result->radiance,n);
+            } else {
+                QVector3D sum; double weight=0;
+                for(unsigned i=0;i<samples;++i) {
+                    const auto h=localToWorld(ggx(float(i)/float(samples),radicalInverse(i),roughness),n);
+                    const auto l=(h*(2*QVector3D::dotProduct(n,h))-n);
+                    if(l.lengthSquared()<1e-12f) continue;
+                    const auto lightDirection=l.normalized();
+                    const float ndl=std::max(0.0f,QVector3D::dotProduct(n,lightDirection));
+                    if(ndl<=0.0f) continue;
+                    // Lobe/input-texel aware lookup avoids skipping narrow
+                    // bright peaks between discrete Monte Carlo directions.
+                    const float radius=filterRadius*(0.5f+2.0f*roughness);
+                    sum+=sampleFiltered(result->radiance,lightDirection,radius)*ndl;
+                    weight+=ndl;
+                }
+                color=weight>1e-8?sum/float(weight):sample(result->radiance,n);
             }
-            put(image,x,y,sum/std::max(weight,0.001f));
+            put(image,x,y,finiteColor(color));
         }
         result->specular.push_back(std::move(image));
+        width=std::max(1,width/2); height=std::max(1,height/2);
     }
-    result->brdf=QImage(64,64,QImage::Format_RGBA32FPx4);
-    for(int y=0;y<64;++y) for(int x=0;x<64;++x) {
-        const float ndv=(x+0.5f)/64,roughness=(y+0.5f)/64;
-        const QVector3D v(std::sqrt(1-ndv*ndv),0,ndv);
-        float a=0,b=0;
-        for(unsigned i=0;i<samples;++i) {
-            const auto h=ggx(float(i)/samples,radicalInverse(i),roughness);
+    const int brdfWidth=std::max(1,preset.brdfWidth),brdfHeight=std::max(1,preset.brdfHeight);
+    const unsigned brdfSamples=std::max(1u,preset.brdfSamples);
+    result->brdf=QImage(brdfWidth,brdfHeight,QImage::Format_RGBA32FPx4);
+    for(int y=0;y<brdfHeight;++y) for(int x=0;x<brdfWidth;++x) {
+        const float ndv=(x+0.5f)/brdfWidth,roughness=(y+0.5f)/brdfHeight;
+        const QVector3D v(std::sqrt(std::max(0.0f,1-ndv*ndv)),0,ndv);
+        double a=0,b=0;
+        for(unsigned i=0;i<brdfSamples;++i) {
+            const auto h=ggx(float(i)/float(brdfSamples),radicalInverse(i),roughness);
             const float vdh=std::max(QVector3D::dotProduct(v,h),0.0f);
             const auto l=h*(2*vdh)-v;
             const float ndl=std::max(l.z(),0.0f),ndh=std::max(h.z(),0.001f);
@@ -178,7 +272,9 @@ std::shared_ptr<const EnvironmentMap> EnvironmentMap::loadHdr(const QString &pat
             const float visibility=g*vdh/(ndh*ndv),f=std::pow(1-vdh,5.0f);
             a+=(1-f)*visibility; b+=f*visibility;
         }
-        put(result->brdf,x,y,{a/samples,b/samples,0});
+        const float scale=float(a/brdfSamples),bias=float(b/brdfSamples);
+        put(result->brdf,x,y,{std::isfinite(scale)?std::clamp(scale,0.0f,1.0f):0.0f,
+            std::isfinite(bias)?std::clamp(bias,0.0f,1.0f):0.0f,0});
     }
     if(error) error->clear();
     return result;

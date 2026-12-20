@@ -338,6 +338,7 @@ void RhiSceneWidget::setLighting(const LightingSettings &settings)
     valid.stripLightRadiance=clamp(valid.stripLightRadiance,0,100,0);
     valid.aoRadius=clamp(valid.aoRadius,0.0001f,10,0.025f);
     valid.aoStrength=clamp(valid.aoStrength,0,3,1);
+    valid.debugView=static_cast<DebugView>(std::clamp(static_cast<int>(valid.debugView),0,6));
     valid.transmissionPassLimit=std::clamp(valid.transmissionPassLimit,1,16);
     m_renderer->setLighting(valid); update();
 }
@@ -396,6 +397,10 @@ void RhiSceneWidget::releaseResources()
     m_statistics.sourceTextureBytes = 0;
     m_statistics.geometryCount = 0;
     m_statistics.textureCount = 0;
+    m_statistics.shadowLightWidth = 0;
+    m_statistics.shadowLightHeight = 0;
+    m_statistics.shadowDepthRange = 0;
+    m_statistics.shadowWorldTexel = 0;
 }
 
 } // namespace darkeye::render3d

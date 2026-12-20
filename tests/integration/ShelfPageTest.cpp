@@ -33,6 +33,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QSysInfo>
 #include <QFile>
 #include <QScopeGuard>
 #include <QScrollArea>
@@ -899,7 +900,7 @@ void ShelfPageTest::scrollPerformanceProbe()
         works.append(work);
     }
     QJsonArray measurements;
-    for(const auto &name:QStringList{"production","full","no-ibl","no-ao","no-shadows","single-sample","lower-resolution"}) {
+    for(const auto &name:QStringList{"production","full","no-ibl","no-ao","no-shadows","shadow-on","single-sample","lower-resolution"}) {
         darkeye::DvdShelfView view({}, {}, {}, {});
         auto *scene=view.findChild<darkeye::dvd_scene::DvdSceneWidget *>();
         QVERIFY(scene);
@@ -916,7 +917,9 @@ void ShelfPageTest::scrollPerformanceProbe()
         auto lighting=fullLighting;
         lighting.imageBasedLighting=name!="no-ibl" && fullLighting.imageBasedLighting;
         lighting.ambientOcclusion=name!="no-ao" && fullLighting.ambientOcclusion;
-        lighting.shadows=name!="no-shadows" && fullLighting.shadows;
+        // Production keeps shadows=false. "shadow-on" explicitly exercises the
+        // shadow cost without changing the production host or "full" baseline.
+        lighting.shadows=name=="shadow-on"?true:(name!="no-shadows" && fullLighting.shadows);
         canvas->setLighting(lighting);
         canvas->setSampleCount(name=="single-sample"?1:fullSamples);
         if(name=="lower-resolution") canvas->setFixedColorBufferSize(fullSize*0.67);
@@ -960,13 +963,18 @@ void ShelfPageTest::scrollPerformanceProbe()
             {"textureUploads",double(s.textureUploads-firstUploads)},
             {"uploadMiB",(s.textureUploadBytes-firstBytes)/1048576.0},
             {"materialBindingBuilds",double(s.materialBindingBuilds-firstBindings)},
-            {"textureMiB",s.textureBytes/1048576.0}});
+            {"textureMiB",s.textureBytes/1048576.0},
+            {"shadows",lighting.shadows},{"ibl",lighting.imageBasedLighting},
+            {"ao",lighting.ambientOcclusion},
+            {"shadowWorldTexel",double(s.shadowWorldTexel)},
+            {"gpuTimeMs",QJsonValue::Null}});
         QTRY_VERIFY(!view.isReturningToShelf());
     }
     QFile file(output); QVERIFY(file.open(QIODevice::WriteOnly));
     file.write(QJsonDocument(QJsonObject{{"measurements",measurements},
         {"uniqueCovers",uniqueCovers},
-        {"note","Production shelf model/materials/HDR, 1000 items, 60 resident. Submission FPS, not presentation FPS."}}).toJson());
+        {"backend",QJsonValue(QStringLiteral("actual"))},
+        {"note","Production shelf model/materials/HDR, 1000 items, 60 resident. Submission FPS, not presentation FPS. shadow-on explicitly overrides production shadows=false; GPU time is null (not measured)."}}).toJson());
 }
 
 void ShelfPageTest::existingShelfVisualProbe()
@@ -995,9 +1003,48 @@ void ShelfPageTest::existingShelfVisualProbe()
             loaded|=item.material->baseColorTexture->source.endsWith(works.first().imageUrl);
     QVERIFY(loaded);
     const auto artifacts=qEnvironmentVariable("DARKEYE_SHELF_ARTIFACTS");
-    if(!artifacts.isEmpty()) QVERIFY(view.grab().save(QDir(artifacts).filePath("existing-shelf-open.png")));
+    auto *canvas=scene->renderWidget();
+    QJsonArray captured;
+    const auto saveNew=[&](const QString &name) {
+        QVERIFY(QDir().mkpath(artifacts));
+        const auto path=QDir(artifacts).filePath(name);
+        QVERIFY2(!QFileInfo::exists(path),qPrintable(QStringLiteral("Refusing to overwrite ")+path));
+        const auto image=view.grab().toImage();
+        QVERIFY(image.save(path));
+        captured.append(QJsonObject{{"file",name},{"width",image.width()},{"height",image.height()},
+            {"pixelWidth",canvas->statistics().pixelSize.width()},
+            {"pixelHeight",canvas->statistics().pixelSize.height()},
+            {"dpr",canvas->devicePixelRatioF()},{"samples",canvas->statistics().samples}});
+    };
+    if(!artifacts.isEmpty()) saveNew(QStringLiteral("existing-shelf-open.png"));
     scene->toggleOpen(); QTest::qWait(550);
-    if(!artifacts.isEmpty()) QVERIFY(view.grab().save(QDir(artifacts).filePath("existing-shelf-closed.png")));
+    if(!artifacts.isEmpty()) {
+        saveNew(QStringLiteral("existing-shelf-closed.png"));
+        const auto lighting=canvas->lighting();
+        QJsonObject manifest;
+        manifest["schemaVersion"]=2;
+        manifest["kind"]=QStringLiteral("render3d-p0-existing-shelf-probe");
+        manifest["qtVersion"]=QString::fromLatin1(qVersion());
+        manifest["os"]=QSysInfo::prettyProductName();
+        manifest["backend"]=canvas->statistics().backend;
+        manifest["deviceName"]=canvas->statistics().deviceName;
+        manifest["environmentSource"]=canvas->environmentSource();
+        manifest["samples"]=canvas->statistics().samples;
+        manifest["dpr"]=canvas->devicePixelRatioF();
+        manifest["lighting"]=QJsonObject{{"hdrBackground",lighting.environmentBackground},
+            {"ibl",lighting.imageBasedLighting},{"ao",lighting.ambientOcclusion},
+            {"shadows",lighting.shadows},{"toneMapping",lighting.toneMapping},
+            {"exposure",lighting.exposure},{"environmentIntensity",lighting.environmentIntensity},
+            {"environmentRotation",lighting.environmentRotation}};
+        manifest["scenarios"]=captured;
+        manifest["note"]=QStringLiteral("Optional read-only probe of a caller-supplied existing shelf database; private library covers are not synthetic test fixtures. Output directory must be new/empty.");
+        const auto manifestPath=QDir(artifacts).filePath(QStringLiteral("existing-shelf-manifest.json"));
+        QVERIFY2(!QFileInfo::exists(manifestPath),qPrintable(QStringLiteral("Refusing to overwrite ")+manifestPath));
+        QFile manifestFile(manifestPath);
+        QVERIFY(manifestFile.open(QIODevice::WriteOnly));
+        manifestFile.write(QJsonDocument(manifest).toJson());
+        manifestFile.close();
+    }
 }
 
 void ShelfPageTest::filtersByPrivateScope()

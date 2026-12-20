@@ -7,6 +7,7 @@
 #include "render3d/GltfLoader.h"
 #include "render3d/Raycaster.h"
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QGraphicsOpacityEffect>
 #include <QLabel>
@@ -309,6 +310,19 @@ private slots:
             return false;
         };
         QVERIFY(sparkleFrozen());
+        const auto waitQuiet=[&](int quietMs=800,int timeoutMs=4000) {
+            QElapsedTimer total,quiet;
+            total.start(); quiet.start();
+            auto last=canvas->statistics().submittedFrames;
+            while(total.elapsed()<timeoutMs) {
+                QTest::qWait(10);
+                const auto current=canvas->statistics().submittedFrames;
+                if(current!=last) { last=current; quiet.restart(); }
+                else if(quiet.elapsed()>=quietMs) return true;
+            }
+            return false;
+        };
+        QVERIFY(waitQuiet());
         const auto reducedFrames=canvas->statistics().submittedFrames;
         const auto reducedSize=canvas->statistics().pixelSize;
         QVERIFY(!reducedSize.isEmpty());
@@ -318,7 +332,7 @@ private slots:
 
         view.setMotionLevel(MotionLevel::Off);
         QTRY_VERIFY(canvas->statistics().submittedFrames>reducedFrames);
-        QTest::qWait(60);
+        QVERIFY(waitQuiet());
         QVERIFY(sparkleFrozen());
         const auto offFrames=canvas->statistics().submittedFrames;
         const auto offSize=canvas->statistics().pixelSize;
@@ -340,7 +354,7 @@ private slots:
         }
         QVERIFY(enabled);
         view.setMotionLevel(MotionLevel::Reduced);
-        QTest::qWait(60);
+        QVERIFY(waitQuiet());
         const auto frozenFrames=canvas->statistics().submittedFrames;
         QTest::qWait(250);
         QCOMPARE(canvas->statistics().submittedFrames,frozenFrames);

@@ -11,8 +11,21 @@ layout(std140, binding = 7) uniform Frame {
     vec4 keyLight; // world direction toward source, intensity
     vec4 stripLight; // world center, radiance
     vec4 stripSize; // rectangle half width and half height, reserved
+    vec4 debug; // debug view enum, AO bilateral flag, shadow bias per texel, reserved
 } frame;
 const float PI = 3.14159265359;
+vec2 encodeOctahedral(vec3 n)
+{
+    n/=max(abs(n.x)+abs(n.y)+abs(n.z),0.00001);
+    if(n.z<0.0) n.xy=(1.0-abs(n.yx))*sign(n.xy);
+    return n.xy;
+}
+vec3 decodeOctahedral(vec2 e)
+{
+    vec3 n=vec3(e,1.0-abs(e.x)-abs(e.y));
+    if(n.z<0.0) n.xy=(1.0-abs(n.yx))*sign(n.xy);
+    return normalize(n);
+}
 vec2 environmentUv(vec3 d)
 {
     float c=cos(frame.environment.y),s=sin(frame.environment.y);

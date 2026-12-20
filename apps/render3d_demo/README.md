@@ -42,6 +42,8 @@ Release 把目录改为 `build/render3d-release`、构建类型改为 `Release`�
 - 单击选择，双击聚焦；再次单击或“打开/关闭”切换开盒。Esc/“返回”先关盒，在书架外转正并对齐槽位，再直线插回。
 - 右键拖动旋转镜头。用滚轮、中键拖动或左右方向键横移书架，已取出的 DVD 会自动收回。
 - 序号框定位并聚焦作品；HDR 背景、IBL、AO、方向光阴影、色调映射均可独立开关，曝光范围 10%–400%；“环境旋转”滑条/角度框支持 0–360°，HDR 背景与 IBL 反射同步绕竖轴旋转。关闭 HDR 背景后可比较明暗纯色主题；封面缓存预算、隐藏恢复、移动窗口与截图用于回归。
+- 命令行补充：`--theme light|dark` 选择 lebombo / fireplace HDR；`--ibl-preset legacy|high` 选择旧 128×64/128 样本或可复现的高精度 CPU 预过滤（默认保留 legacy，可回退）；`--debug-view off|normals|depth|ao|shadows|ibl|coat` 仅用于诊断着色器输出，默认 off；`--resolution WxH` 指定物理像素视口（默认 1280×720）。正式书架与展厅的阴影/曝光默认值不因这些 demo 开关改变。
+- `--visual-probe <新目录>` 只写入不存在或空目录，输出确定性合成封面场景（浅/深主题、1280×720 与 1920×1080 物理像素、黑白/灰阶/棋盘/彩色小字封面、20 盒缝隙特写、掠射视角、聚焦关盒/开盒/返回中途、480×720 窄窗）的 PNG、SHA-256、光照/相机/后端元数据及 `manifest.json`；静止 2 秒提交增量也会记录，拒绝覆盖已有文件。
 - 封面缺失/损坏会显示占位并输出路径警告。后台解码使用两个工作线程，普通封面 256、选中封面 512 像素；选中请求优先。
 - 统计展示 D3D11、实际像素尺寸/DPR、CPU 提交时间、Draw Calls、共享几何和纹理缓存。静止、隐藏或最小化时停止主动动画重绘。
 
@@ -63,10 +65,12 @@ ID 必须非空且唯一；按 `displayOrder` 稳定排序，事件回传稳定 
   --screenshot build/dvd-open.png --screenshot-closed build/dvd-closed.png
 ./build/render3d-release/darkeye_dvd_scene_demo.exe --items build/qrhi3d-baseline/items.json `
   --benchmark build/qrhi3d-new-benchmark.json
+./build/render3d-release/darkeye_dvd_scene_demo.exe --no-shadows --theme light `
+  --visual-probe build/render3d-probe
 ./build/render3d-release/darkeye_render3d_demo.exe --scene dvd --smoke-test
 ```
 
-Smoke 会聚焦/开盒、读回 framebuffer、关盒返回并校验错误、退出；0 成功，2 错误，3 保存失败，4 超时。Benchmark 使用 1/10/100/500/1000 子集、1280×720、4x MSAA、相同封面数据、固定镜头下横移书架；记录 CPU、帧提交次数、绘制数和缓存估算。`--items` 用于 benchmark 时至少需 1000 件。
+Smoke 会聚焦/开盒、读回 framebuffer、关盒返回并校验错误、退出；0 成功，2 错误，3 保存失败，4 超时。命令行截图同样拒绝覆盖已存在文件。Benchmark 使用 1/10/100/500/1000 子集、4x MSAA、相同合成封面、固定镜头下横移书架；默认每档 warm-up 2 秒、3 轮 × 10 秒（`--benchmark-warmup-ms`、`--benchmark-round-ms`、`--benchmark-rounds` 可显式调整）。JSON schema v2 保留旧字段并扩展 `rounds`、p50/p95 提交/事件/帧间隔、上传与重建计数、阴影光空间范围/每 texel 世界长度、实际后端/设备、主题/HDR/光照/封面哈希；`gpuTimeMs`/`gpuMemoryBytes` 在无法由 QRhi 公共 API 采集时保持 `null` 并附原因。`--items` 用于 benchmark 时至少需 1000 件。正式书架性能探针可使用 `ShelfPageTest::scrollPerformanceProbe` 的 `DARKEYE_SHELF_PERF_OUTPUT`，其中 `shadow-on` 分支显式开启生产默认关闭的阴影以测量其开销。
 
 旧版 QML 对照录制器及离线 Qt 网格导出工具已于 2026-10-25 删除。历史对比记录见 docs/qrhi3d-visual-comparison.md；当前光照和测量见 docs/qrhi3d-lighting.md。
 

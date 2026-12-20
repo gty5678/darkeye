@@ -129,7 +129,7 @@ bool LightingResources::prepare(QRhi *rhi,QSize size,const LightingSettings &set
             QSize half(std::max(1,size.width()/2),std::max(1,size.height()/2));
             if(half.width()>960 || half.height()>960) half=half.scaled(960,960,Qt::KeepAspectRatio);
             if(!makeTarget(normalDepth,half,QRhiTexture::RGBA16F,true,error)
-                || !makeTarget(ao,half,QRhiTexture::RGBA8,false,error)) return false;
+                || !makeTarget(ao,half,QRhiTexture::RGBA16F,false,error)) return false;
         }
         m_shadowPipeline.reset(); m_depthPipeline.reset(); m_aoPipeline.reset(); m_aoBindings.reset();
         if (shadowsChanged) {
@@ -152,6 +152,7 @@ bool LightingResources::prepare(QRhi *rhi,QSize size,const LightingSettings &set
     if(m_specular) for(const auto &image:m_environment->specular) textureBytes+=quint64(image.width())*image.height()*8;
     if(m_shadow.color) textureBytes+=quint64(2048)*2048*8;
     if(m_normalDepth.color) textureBytes+=quint64(m_normalDepth.color->pixelSize().width())*m_normalDepth.color->pixelSize().height()*16;
+    if(m_ao.color) textureBytes+=quint64(m_ao.color->pixelSize().width())*m_ao.color->pixelSize().height()*8;
     return true;
 }
 std::vector<QRhiShaderResourceBinding> LightingResources::bindings() const

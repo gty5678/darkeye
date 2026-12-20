@@ -21,6 +21,7 @@ class Renderer;
 
 struct RenderStatistics {
     QString backend;
+    QString deviceName;
     QSize pixelSize;
     int samples = 1;
     quint64 submittedFrames = 0;
@@ -40,6 +41,11 @@ struct RenderStatistics {
     int visibleItems = 0;
     int transmissionPasses = 0;
     int transmissionFallbackItems = 0; // distant overlaps sharing a merged snapshot
+    // Orthographic shadow fit diagnostics (world units; 0 when shadows off).
+    float shadowLightWidth = 0;
+    float shadowLightHeight = 0;
+    float shadowDepthRange = 0;
+    float shadowWorldTexel = 0; // world units per 2048px shadow texel
     double cpuFrameMs = 0;
 };
 

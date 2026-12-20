@@ -35,5 +35,7 @@ void main()
         weight+=1.0;
     }
     float ao=clamp(1.0-frame.ao.y*occlusion/max(weight,1.0),0.15,1.0);
-    fragColor=vec4(ao,ao,ao,1);
+    // R: scalar AO (legacy reads .r only). G: linear view depth and BA:
+    // view-space normal octahedral coordinates for depth/normal-aware upsample.
+    fragColor=vec4(ao,data.w,encodeOctahedral(n));
 }

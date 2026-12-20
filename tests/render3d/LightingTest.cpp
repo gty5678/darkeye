@@ -6,7 +6,9 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include <QVBoxLayout>
+#include <array>
 #include <cmath>
+#include <functional>
 
 using namespace darkeye::render3d;
 namespace {
@@ -41,10 +43,360 @@ QColor at(const QImage &image,const RhiSceneWidget &view,QVector3D point)
     const QPoint pixel(qRound(projected->x()*image.width()/view.width()),qRound(projected->y()*image.height()/view.height()));
     return image.rect().contains(pixel)?image.pixelColor(pixel):QColor{};
 }
+QVector3D floatPixel(const QImage &image,int x,int y)
+{
+    const auto *p=reinterpret_cast<const float *>(image.constScanLine(y))+4*x;
+    return {p[0],p[1],p[2]};
+}
+bool writeRawHdr(const QString &path,int width,int height,
+    const std::function<std::array<quint8,4>(int,int)> &texel)
+{
+    QFile file(path);
+    if(!file.open(QIODevice::WriteOnly)) return false;
+    file.write("#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n");
+    file.write(QByteArray("-Y ")+QByteArray::number(height)+" +X "+QByteArray::number(width)+"\n");
+    for(int y=0;y<height;++y) for(int x=0;x<width;++x) {
+        const auto p=texel(x,y);
+        for(const auto value:p) file.putChar(char(value));
+    }
+    return file.error()==QFileDevice::NoError;
+}
+std::shared_ptr<const EnvironmentMap> smallPresetEnvironment(const QString &path,QString *error)
+{
+    EnvironmentPreset preset;
+    preset.name=QStringLiteral("test");
+    preset.irradianceWidth=16; preset.irradianceHeight=8; preset.irradianceSamples=32;
+    preset.specularWidth=32; preset.specularHeight=16; preset.specularLevels=5;
+    preset.specularSamples=64; preset.specularMaxSamples=128; preset.adaptiveSpecularSamples=true;
+    preset.brdfWidth=16; preset.brdfHeight=16; preset.brdfSamples=32;
+    return EnvironmentMap::loadHdr(path,error,preset);
+}
+MeshData quadMesh(QVector3D a,QVector3D b,QVector3D c,QVector3D d)
+{
+    MeshData mesh;
+    const auto normal=QVector3D::crossProduct(b-a,c-a).normalized();
+    const std::array<QVector3D,4> points{a,b,c,d};
+    const std::array<std::array<float,2>,4> uvs{{{0,1},{1,1},{1,0},{0,0}}};
+    for(std::size_t i=0;i<points.size();++i)
+        mesh.vertices.push_back({{points[i].x(),points[i].y(),points[i].z()},{1,1,1},
+            {normal.x(),normal.y(),normal.z()},uvs[i]});
+    mesh.indices={0,1,2,0,2,3};
+    return mesh;
+}
 }
 class LightingTest final:public QObject {
     Q_OBJECT
 private slots:
+    void environmentPresetIntegrityRotationAndExtremePeak()
+    {
+        const auto legacy=environment();
+        QVERIFY(legacy);
+        QCOMPARE(legacy->preset,QStringLiteral("legacy"));
+        QCOMPARE(int(legacy->specular.size()),8);
+        QCOMPARE(legacy->specular.front().size(),QSize(128,64));
+        QCOMPARE(legacy->irradiance.size(),QSize(32,16));
+        QCOMPARE(legacy->brdf.size(),QSize(64,64));
+        QTemporaryDir temp(QDir::currentPath()+"/lighting-XXXXXX");
+        QVERIFY(temp.isValid());
+        QString error;
+        QVERIFY(constantEnvironment(temp.path(),&error));
+        const auto high=EnvironmentMap::loadHdr(temp.filePath("constant.hdr"),&error,EnvironmentPreset::high());
+        QVERIFY2(high,qPrintable(error));
+        QCOMPARE(high->preset,QStringLiteral("high"));
+        QCOMPARE(int(high->specular.size()),9);
+        QCOMPARE(high->specular.front().size(),QSize(256,128));
+        QCOMPARE(high->irradiance.size(),QSize(32,16));
+        QCOMPARE(high->brdf.size(),QSize(128,128));
+        const auto checkImage=[&](const QImage &image,const QVector3D &expected,bool constant) {
+            QVERIFY(image.width()>0 && image.height()>0);
+            for(int y=0;y<image.height();++y) for(int x=0;x<image.width();++x) {
+                const auto c=floatPixel(image,x,y);
+                QVERIFY2(std::isfinite(c.x())&&std::isfinite(c.y())&&std::isfinite(c.z()),
+                    qPrintable(QString("non-finite at %1,%2").arg(x).arg(y)));
+                QVERIFY(c.x()>=0 && c.y()>=0 && c.z()>=0);
+                QVERIFY(c.x()<=65504 && c.y()<=65504 && c.z()<=65504);
+                if(constant) {
+                    QVERIFY2(std::abs(c.x()-expected.x())<0.01f&&std::abs(c.y()-expected.y())<0.01f
+                        &&std::abs(c.z()-expected.z())<0.01f,qPrintable(QString("constant mismatch %1,%2").arg(x).arg(y)));
+                }
+            }
+        };
+        checkImage(high->irradiance,{2,1,0.5f},true);
+        checkImage(high->brdf,{},false);
+        for(const auto &mip:high->specular) {
+            QVERIFY(mip.width()<=256 && mip.height()<=128);
+            checkImage(mip,{2,1,0.5f},true);
+        }
+        QCOMPARE(high->specular.back().size(),QSize(1,1));
+        // Longitude rotation equivalence on an even-width periodic input.
+        const int width=16,height=8;
+        const auto gradient=[&](int x,int y) {
+            const double wave=0.5+0.5*std::cos(2*3.141592653589793*(x+0.5)/width);
+            const int value=int(std::lround(35.0+150.0*wave+0.5*y));
+            return std::array<quint8,4>{{quint8(value),quint8(120+y),quint8(240-value),136}};
+        };
+        const auto rotatedGradient=[&](int x,int y) { return gradient((x+width/2)%width,y); };
+        QVERIFY(writeRawHdr(temp.filePath("gradient.hdr"),width,height,gradient));
+        QVERIFY(writeRawHdr(temp.filePath("gradient-rotated.hdr"),width,height,rotatedGradient));
+        const auto base=smallPresetEnvironment(temp.filePath("gradient.hdr"),&error);
+        QVERIFY2(base,qPrintable(error));
+        const auto rotated=smallPresetEnvironment(temp.filePath("gradient-rotated.hdr"),&error);
+        QVERIFY2(rotated,qPrintable(error));
+        const auto compareRotated=[&](const QImage &a,const QImage &b,float tolerance) {
+            QCOMPARE(a.size(),b.size());
+            for(int y=0;y<a.height();++y) for(int x=0;x<a.width();++x) {
+                const auto expected=floatPixel(a,(x+a.width()/2)%a.width(),y);
+                const auto actual=floatPixel(b,x,y);
+                QVERIFY2(std::abs(actual.x()-expected.x())<tolerance
+                    &&std::abs(actual.y()-expected.y())<tolerance
+                    &&std::abs(actual.z()-expected.z())<tolerance,
+                    qPrintable(QString("rotation mismatch %1,%2: %3 vs %4").arg(x).arg(y)
+                        .arg(actual.x()).arg(expected.x())));
+            }
+        };
+        compareRotated(base->irradiance,rotated->irradiance,0.5f);
+        QCOMPARE(int(base->specular.size()),int(rotated->specular.size()));
+        for(std::size_t level=0;level<base->specular.size();++level)
+            compareRotated(base->specular[level],rotated->specular[level],2.0f);
+        // A single extreme texel must stay finite and bounded in every mip.
+        QVERIFY(writeRawHdr(temp.filePath("peak.hdr"),8,4,[](int x,int y) {
+            if(x==0&&y==0) return std::array<quint8,4>{{255,255,255,255}};
+            return std::array<quint8,4>{{0,0,0,0}};
+        }));
+        const auto peak=smallPresetEnvironment(temp.filePath("peak.hdr"),&error);
+        QVERIFY2(peak,qPrintable(error));
+        float peakValue=0;
+        for(const auto &image:peak->specular) for(int y=0;y<image.height();++y) for(int x=0;x<image.width();++x) {
+            const auto c=floatPixel(image,x,y);
+            QVERIFY(std::isfinite(c.x())&&std::isfinite(c.y())&&std::isfinite(c.z()));
+            QVERIFY(c.x()>=0 && c.y()>=0 && c.z()>=0 && c.x()<=65504 && c.y()<=65504 && c.z()<=65504);
+            peakValue=std::max({peakValue,c.x(),c.y(),c.z()});
+        }
+        QVERIFY2(peakValue>1000.0f,qPrintable(QString("peak response %1").arg(peakValue)));
+        for(int y=0;y<peak->irradiance.height();++y) for(int x=0;x<peak->irradiance.width();++x) {
+            const auto c=floatPixel(peak->irradiance,x,y);
+            QVERIFY(std::isfinite(c.x())&&std::isfinite(c.y())&&std::isfinite(c.z()));
+        }
+    }
+
+    void shadowBiasUsesTexelFootprintAndKeepsContact()
+    {
+        RhiSceneWidget view;
+        view.resize(800,600);
+        auto scene=std::make_shared<Scene>();
+        auto material=std::make_shared<Material>();
+        material->shading=Material::Shading::MetallicRoughness;
+        material->doubleSided=true;
+        material->baseColor={0.65f,0.65f,0.65f,1};
+        material->roughness=0.9f;
+        auto floor=std::make_shared<MeshData>(quadMesh(
+            {-0.4f,0,0.4f},{0.4f,0,0.4f},{0.4f,0,-0.4f},{-0.4f,0,-0.4f}));
+        scene->setMesh(scene->createNode(),floor,material);
+        auto cube=std::make_shared<MeshData>(coloredCube());
+        for(auto &vertex:cube->vertices) vertex.color={1,1,1};
+        const auto blocker=scene->createNode();
+        scene->setMesh(blocker,cube,material);
+        Transform initialBlocker;
+        initialBlocker.scale={0.05f,0.015f,0.05f};
+        initialBlocker.translation={0,0.015f,0};
+        scene->setTransform(blocker,initialBlocker);
+        view.setScene(scene);
+        Camera camera;
+        camera.target={0,0.055f,0};
+        camera.distance=1.25f;
+        camera.pitch=-32.0f;
+        view.setCamera(camera);
+        LightingSettings settings;
+        settings.keyLightDirection={-0.6f,1.0f,0.25f};
+        settings.keyLightIntensity=3.0f;
+        settings.ambientOcclusion=false;
+        settings.imageBasedLighting=false;
+        settings.environmentBackground=false;
+        settings.toneMapping=false;
+        view.setLighting(settings);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        const auto unshadowed=view.grabFramebuffer();
+        const auto checkHeight=[&](float halfHeight) {
+            Transform transform;
+            transform.scale={0.05f,halfHeight,0.05f};
+            transform.translation={0,halfHeight,0};
+            scene->setTransform(blocker,transform);
+            view.update();
+            settings.shadows=true;
+            view.setLighting(settings);
+            const auto shadowed=view.grabFramebuffer();
+            QVERIFY(!shadowed.isNull());
+            // A floor point just outside the base on the shadow side (clear of camera
+            // occlusion by the blocker) must
+            // stay in contact with the blocker's cast shadow (no peter-panning).
+            const QVector3D contactPoint(0.058f,0.0f,0.0f);
+            const auto before=at(unshadowed,view,contactPoint);
+            const auto after=at(shadowed,view,contactPoint);
+            QVERIFY2(brightness(after)<brightness(before)-12,
+                qPrintable(QString("height %1 contact %2 -> %3")
+                    .arg(halfHeight).arg(before.name(),after.name())));
+            const auto &stats=view.statistics();
+            QVERIFY(stats.shadowWorldTexel>0);
+            QVERIFY(stats.shadowDepthRange>0);
+            QVERIFY(stats.shadowLightWidth>0 && stats.shadowLightHeight>0);
+            QVERIFY(std::abs(stats.shadowWorldTexel
+                - std::max(stats.shadowLightWidth,stats.shadowLightHeight)/2048.0f)<0.0001f);
+        };
+        checkHeight(0.015f); // thin card
+        checkHeight(0.09f);  // thick case
+        // A/B rollback: the legacy double constant bias shrinks the rendered
+        // shadow near the contact edge relative to the texel-scaled path.
+        {
+            Transform clearTransform;
+            clearTransform.scale={0.05f,0.015f,0.05f};
+            clearTransform.translation={0,0.015f,0};
+            scene->setTransform(blocker,clearTransform);
+            view.update();
+            settings.shadows=true; settings.legacyShadowBias=false; view.setLighting(settings);
+            const auto corrected=view.grabFramebuffer();
+            settings.legacyShadowBias=true; view.setLighting(settings);
+            const auto legacy=view.grabFramebuffer();
+            int correctedDarker=0,legacyDarker=0,maxDiff=0;
+            for(int y=0;y<corrected.height();++y) for(int x=0;x<corrected.width();++x) {
+                const int a=brightness(corrected.pixelColor(x,y));
+                const int b=brightness(legacy.pixelColor(x,y));
+                if(a<b-5) ++correctedDarker;
+                if(b<a-5) ++legacyDarker;
+                maxDiff=std::max(maxDiff,std::abs(a-b));
+            }
+            QVERIFY2(correctedDarker>legacyDarker*4&&correctedDarker>50&&maxDiff>=8,
+                qPrintable(QString("shadow A/B correctedDarker %1 legacyDarker %2 maxDiff %3")
+                    .arg(correctedDarker).arg(legacyDarker).arg(maxDiff)));
+            settings.legacyShadowBias=false; settings.shadows=false;
+        }
+        settings.shadows=false;
+        view.setLighting(settings);
+        QVERIFY(!view.grabFramebuffer().isNull());
+        QCOMPARE(view.statistics().shadowWorldTexel,0.0f);
+        QVERIFY(view.lastError().isEmpty());
+    }
+
+    void aoDepthAwareUpsamplingPreservesSilhouetteBackground()
+    {
+        auto material=std::make_shared<Material>();
+        material->shading=Material::Shading::MetallicRoughness;
+        material->doubleSided=true;
+        material->baseColor={0.65f,0.65f,0.65f,1};
+        material->roughness=0.95f;
+        auto scene=std::make_shared<Scene>();
+        const auto background=quadMesh({-1.2f,-1.2f,-0.8f},{1.2f,-1.2f,-0.8f},
+            {1.2f,1.2f,-0.8f},{-1.2f,1.2f,-0.8f});
+        scene->setMesh(scene->createNode(),std::make_shared<MeshData>(background),material);
+        RhiSceneWidget view;
+        view.resize(640,480);
+        view.setScene(scene);
+        Camera camera;
+        camera.target={0,0,0};
+        camera.distance=2.5f;
+        view.setCamera(camera);
+        LightingSettings settings;
+        settings.ambientOcclusion=true;
+        settings.aoRadius=0.35f;
+        settings.aoStrength=3.0f;
+        settings.keyLightIntensity=0.0f;
+        settings.toneMapping=false;
+        settings.debugView=DebugView::AmbientOcclusion;
+        view.setLighting(settings);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        const auto flatLegacy=view.grabFramebuffer();
+        settings.aoDepthAwareUpsampling=true;
+        view.setLighting(settings);
+        const auto flatBilateral=view.grabFramebuffer();
+        QVERIFY(!flatLegacy.isNull() && !flatBilateral.isNull());
+        const auto flatCenter=flatBilateral.pixelColor(flatBilateral.width()/2,flatBilateral.height()/2);
+        QVERIFY2(brightness(flatCenter)>=252,qPrintable(QString("flat AO %1").arg(flatCenter.name())));
+        // Two narrow walls forming a V produce a dark 90-degree crevice whose
+        // outer silhouette borders the flat bright background plane.
+        const auto walls=scene->createNode();
+        const auto left=quadMesh({-0.04f,-0.35f,0.06f},{0, -0.35f,-0.12f},
+            {0,0.35f,-0.12f},{-0.04f,0.35f,0.06f});
+        const auto right=quadMesh({0.04f,-0.35f,0.06f},{0.04f,0.35f,0.06f},
+            {0,0.35f,-0.12f},{0,-0.35f,-0.12f});
+        const auto leftNode=scene->createNode(walls);
+        const auto rightNode=scene->createNode(walls);
+        scene->setMesh(leftNode,std::make_shared<MeshData>(left),material);
+        scene->setMesh(rightNode,std::make_shared<MeshData>(right),material);
+        settings.aoDepthAwareUpsampling=false;
+        view.setLighting(settings);
+        const auto legacy=view.grabFramebuffer();
+        settings.aoDepthAwareUpsampling=true;
+        view.setLighting(settings);
+        const auto bilateral=view.grabFramebuffer();
+        int changed=0,maxPositive=0,maxNegative=0;
+        for(int y=0;y<legacy.height();++y) for(int x=0;x<legacy.width();++x) {
+            const int delta=brightness(bilateral.pixelColor(x,y))-brightness(legacy.pixelColor(x,y));
+            if(delta!=0) ++changed;
+            maxPositive=std::max(maxPositive,delta);
+            maxNegative=std::max(maxNegative,-delta);
+        }
+        // Legacy linear upsampling bleeds dark crevice AO onto the bright
+        // background and bright background AO into the dark edge. The
+        // bilateral path rejects cross-silhouette taps and reduces both errors.
+        QVERIFY2(changed>16,qPrintable(QString("bilateral edge changes %1").arg(changed)));
+        QVERIFY2(maxPositive>=2,qPrintable(QString("background halo reduction %1").arg(maxPositive)));
+        QVERIFY2(maxNegative>=2,qPrintable(QString("foreground edge correction %1").arg(maxNegative)));
+        const auto flatLegacyCenter=flatLegacy.pixelColor(flatLegacy.width()/2,flatLegacy.height()/2);
+        QVERIFY2(brightness(flatLegacyCenter)>=252&&brightness(flatCenter)>=252,
+            qPrintable(QString("flat AO legacy %1 bilateral %2").arg(brightness(flatLegacyCenter)).arg(brightness(flatCenter))));
+        const auto seam=at(bilateral,view,{0,0,-0.12f});
+        QVERIFY2(brightness(seam)<235,qPrintable(QString("V crevice AO %1").arg(seam.name())));
+        QVERIFY(view.lastError().isEmpty());
+    }
+
+    void debugViewsAreOptInAndDistinct()
+    {
+        const auto env=environment();
+        QVERIFY(env);
+        RhiSceneWidget view;
+        view.resize(320,240);
+        view.setEnvironment(env);
+        auto scene=std::make_shared<Scene>();
+        auto material=std::make_shared<Material>();
+        material->shading=Material::Shading::MetallicRoughness;
+        material->baseColor={0.45f,0.55f,0.65f,1};
+        material->roughness=0.35f; material->clearcoat=0.6f; material->clearcoatRoughness=0.15f;
+        auto mesh=std::make_shared<MeshData>(coloredCube());
+        for(auto &vertex:mesh->vertices) vertex.color={1,1,1};
+        scene->setMesh(scene->createNode(),mesh,material);
+        view.setScene(scene);
+        LightingSettings settings;
+        settings.imageBasedLighting=true;
+        settings.keyLightIntensity=2.0f;
+        view.setLighting(settings);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        const auto off=view.grabFramebuffer();
+        QVERIFY(!off.isNull());
+        const auto differs=[](const QImage &a,const QImage &b) {
+            for(int y=16;y<a.height()-16;y+=7) for(int x=16;x<a.width()-16;x+=7)
+                if(std::abs(brightness(a.pixelColor(x,y))-brightness(b.pixelColor(x,y)))>1) return true;
+            return false;
+        };
+        QImage previous=off;
+        for(const auto mode:{DebugView::Normals,DebugView::LinearDepth,DebugView::IblOnly,DebugView::Clearcoat}) {
+            settings.debugView=mode;
+            view.setLighting(settings);
+            const auto image=view.grabFramebuffer();
+            QVERIFY(!image.isNull());
+            QVERIFY2(differs(image,previous),qPrintable(QString("debug view %1 unchanged").arg(int(mode))));
+            previous=image;
+        }
+        settings.debugView=DebugView::Off;
+        view.setLighting(settings);
+        const auto restored=view.grabFramebuffer();
+        QVERIFY(!restored.isNull());
+        for(int y=16;y<restored.height()-16;y+=11) for(int x=16;x<restored.width()-16;x+=11)
+            QCOMPARE(restored.pixelColor(x,y),off.pixelColor(x,y));
+        QVERIFY(view.lastError().isEmpty());
+    }
+
     void aoCullsOffscreenMeshesButShadowsKeepCasters()
     {
         RhiSceneWidget view;

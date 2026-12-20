@@ -308,6 +308,7 @@ bool Renderer::prepare(QRhi *rhi, QRhiRenderTarget *target,
         m_rhi = rhi;
         ++stats.resourceGenerations;
         stats.backend = QString::fromLatin1(rhi->backendName());
+        stats.deviceName = QString::fromLatin1(rhi->driverInfo().deviceName);
         qCInfo(render3dLog) << "QRhi generation" << stats.resourceGenerations
                            << stats.backend << "device" << rhi->driverInfo().deviceName;
     }
@@ -745,8 +746,18 @@ bool Renderer::draw(QRhiRenderTarget *target, QRhiCommandBuffer *cb,
     }
     QMatrix4x4 lightProjection;
     const float padding=std::max(0.01f,radius*0.03f);
+    const float lightNear=std::max(0.001f,-lightUpper.z()-padding);
+    const float lightFar=-lightLower.z()+padding;
     lightProjection.ortho(lightLower.x()-padding,lightUpper.x()+padding,lightLower.y()-padding,lightUpper.y()+padding,
-        std::max(0.001f,-lightUpper.z()-padding),-lightLower.z()+padding);
+        lightNear,lightFar);
+    const float lightWidth=lightUpper.x()-lightLower.x()+2*padding;
+    const float lightHeight=lightUpper.y()-lightLower.y()+2*padding;
+    const float depthRange=std::max(0.0001f,lightFar-lightNear);
+    const float worldTexel=std::max(lightWidth,lightHeight)/2048.0f;
+    stats.shadowLightWidth=m_lightingSettings.shadows?lightWidth:0;
+    stats.shadowLightHeight=m_lightingSettings.shadows?lightHeight:0;
+    stats.shadowDepthRange=m_lightingSettings.shadows?depthRange:0;
+    stats.shadowWorldTexel=m_lightingSettings.shadows?worldTexel:0;
     const auto lightVp=m_rhi->clipSpaceCorrMatrix()*lightProjection*lightView;
     for(const auto &[offset,matrix]:std::array<std::pair<int,QMatrix4x4>,5>{
             std::pair{0,view},{16,cpuProjection},{32,inverseProjection},{48,inverseViewProjection},{64,lightVp}})
@@ -772,6 +783,10 @@ bool Renderer::draw(QRhiRenderTarget *target, QRhiCommandBuffer *cb,
     frame[100]=stripPosition.x(); frame[101]=stripPosition.y(); frame[102]=stripPosition.z();
     frame[103]=m_lightingSettings.stripLightRadiance;
     frame[104]=m_lightingSettings.stripLightHalfSize.x(); frame[105]=m_lightingSettings.stripLightHalfSize.y();
+    frame[108]=float(int(m_lightingSettings.debugView));
+    frame[109]=m_lightingSettings.aoDepthAwareUpsampling?1.0f:0.0f;
+    frame[110]=m_lightingSettings.shadows?worldTexel/depthRange:0.0f;
+    frame[111]=m_lightingSettings.legacyShadowBias?1.0f:0.0f;
     updates->updateDynamicBuffer(m_lighting->uniform(),0,frame.size()*sizeof(float),frame.data());
     const bool displayClearColor = m_lightingSettings.displayClearColor
         && !(m_lightingSettings.environmentBackground && m_environment);

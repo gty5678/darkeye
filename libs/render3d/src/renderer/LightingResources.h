@@ -8,7 +8,7 @@ namespace darkeye::render3d {
 // Owns environment textures and auxiliary passes for exactly one QRhi.
 class LightingResources {
 public:
-    static constexpr int frameUniformFloatCount=108;
+    static constexpr int frameUniformFloatCount=112;
     ~LightingResources();
     struct Target {
         std::unique_ptr<QRhiTexture> color;

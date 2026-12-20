@@ -1409,6 +1409,26 @@ void ShelfPageTest::formalHostVisualGate()
                 {"environmentRotation", shopLighting.environmentRotation},
                 {"keyLightIntensity", shopLighting.keyLightIntensity},
                 {"pose", QStringLiteral("home-rows-default")}}, QStringLiteral("ShopSceneWidget")));
+        const auto localPath=qEnvironmentVariable("DARKEYE_SHOP_PROBE_HDR");
+        if(!localPath.isEmpty()) {
+            auto room=std::make_shared<darkeye::render3d::ReflectionProbe>();
+            room->id=QStringLiteral("shop-room");
+            room->lower={-1,-3,-0.5f};
+            room->upper={1,1,4};
+            room->blendDistance=0.1f;
+            room->map=darkeye::render3d::EnvironmentMap::loadHdr(localPath);
+            QVERIFY(room->valid());
+            auto local=shopLighting;
+            local.probe=room;
+            shopCanvas->setLighting(local);
+            const auto reflected=shopCanvas->grabFramebuffer();
+            QVERIFY(shopCanvas->statistics().probeBytes>0);
+            QVERIFY(saveScenario(reflected,QStringLiteral("shop-probe-%1").arg(sizeName),
+                QJsonObject{{"probeBytes",double(shopCanvas->statistics().probeBytes)}},
+                QStringLiteral("ShopSceneWidget")));
+            shopCanvas->setLighting(shopLighting);
+            QCOMPARE(shopCanvas->grabFramebuffer(),image);
+        }
         view.hide();
         shop.hide();
         QCoreApplication::processEvents();

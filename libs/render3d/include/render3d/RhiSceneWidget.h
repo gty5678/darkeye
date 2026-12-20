@@ -20,6 +20,10 @@ namespace darkeye::render3d {
 class Renderer;
 
 struct RenderStatistics {
+    int accumulationSamples=0;
+    quint64 historyBytes=0, probeBytes=0;
+    qint64 convergenceMs=0;
+    QString accumulationReason;
     QString backend;
     QString deviceName;
     QString deviceType; // QRhiDriverInfo::DeviceType name (reported by driver, not inferred)
@@ -73,6 +77,10 @@ public:
     void setEnvironment(std::shared_ptr<const EnvironmentMap> environment);
     [[nodiscard]] QColor clearColor() const { return m_clearColor; }
     [[nodiscard]] QString environmentSource() const;
+    // Experimental. Hosts can pause refinement without changing user preferences.
+    void setProgressiveEnabled(bool enabled);
+    void setInteractionActive(bool active);
+    bool progressiveEnabled() const { return m_progressive; }
     void setLighting(const LightingSettings &settings);
     [[nodiscard]] LightingSettings lighting() const;
     [[nodiscard]] const RenderStatistics &statistics() const;
@@ -96,6 +104,13 @@ protected:
     void hideEvent(QHideEvent *event) override;
 
 private:
+    void resetAccumulation(const QString &reason);
+    void scheduleSample();
+    bool m_progressive=false, m_interacting=false, m_pending=false, m_advance=false;
+    bool m_blocked=false;
+    quint64 m_epoch=0, m_sceneRevision=0;
+    qreal m_dpr=0;
+    QElapsedTimer m_stable;
     void reportError(const QString &message);
 
     // CPU state survives releaseResources(); Renderer owns all GPU resources.

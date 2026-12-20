@@ -514,7 +514,7 @@ public:
         return true;
     }
 
-    void beginSmoke(const QString &screenshot, const QString &closedScreenshot, QSize resolution)
+    void beginSmoke(const QString &screenshot, const QString &closedScreenshot, QSize resolution, const QString &report)
     {
         m_view->setEnabled(false); // deterministic replay; mouse input has separate tests
         m_view->renderWidget()->setSampleCount(4);
@@ -522,14 +522,22 @@ public:
         connect(m_view,&DvdSceneWidget::sceneError,qApp,[](const QString &) { qApp->exit(2); },Qt::QueuedConnection);
         // Pipeline compilation can delay focus beyond a fixed capture time.
         // Advance the replay only after the requested pose has settled.
-        QTimer::singleShot(400,this,[this,screenshot,closedScreenshot] {
+        QTimer::singleShot(400,this,[this,screenshot,closedScreenshot,report] {
             using State=DvdInteractionController::State;
             if(m_view->itemCount() && (!m_view->focusItem(m_view->items()[m_view->itemCount()/2].stableId)
                 || !waitProbeUntil([this] { return m_view->state()==State::Focused && !m_view->pendingCovers(); },5000))) {
                 qCritical("DVD focus did not settle");
                 qApp->exit(2); return;
             }
+            auto *canvas=m_view->renderWidget();
+            const auto settle=[&] {
+                if(canvas->progressiveEnabled())
+                    waitProbeUntil([&] { return canvas->statistics().accumulationSamples==8; },1000);
+            };
             waitProbeMs(150);
+            settle();
+            QJsonObject poses;
+            if(!report.isEmpty()) poses["closed"]=metadata();
             if(!closedScreenshot.isEmpty() && !m_view->renderWidget()->grabFramebuffer().save(closedScreenshot,"PNG")) {
                 qApp->exit(3); return;
             }
@@ -541,6 +549,14 @@ public:
                 }
             }
             waitProbeMs(120);
+            settle();
+            if(!report.isEmpty()) {
+                poses["open"]=metadata();
+                QFile file(report);
+                if(!file.open(QIODevice::WriteOnly|QIODevice::NewOnly) || file.write(QJsonDocument(poses).toJson())<0) {
+                    qApp->exit(3); return;
+                }
+            }
             const auto image=m_view->renderWidget()->grabFramebuffer();
             const auto &stats=m_view->renderWidget()->statistics();
             if(image.isNull() || !m_view->renderWidget()->lastError().isEmpty()
@@ -682,6 +698,8 @@ private:
     {
         const auto lighting=m_view->renderWidget()->lighting();
         QJsonObject result;
+        result["probeRequested"]=bool(lighting.probe);
+        result["probeId"]=lighting.probe?lighting.probe->id:QString();
         result["hdrBackground"]=lighting.environmentBackground;
         result["ibl"]=lighting.imageBasedLighting;
         result["ltc"]=lighting.stripLightMode==StripLightMode::Ltc;
@@ -813,6 +831,12 @@ private:
         state["interactionState"]=DvdInteractionController::stateName(m_view->state());
         state["selectedId"]=m_view->selectedId();
         state["expanded"]=m_view->isExpanded();
+        state["progressive"]=canvas->progressiveEnabled();
+        state["accumulationSamples"]=stats.accumulationSamples;
+        state["historyBytes"]=double(stats.historyBytes);
+        state["probeBytes"]=double(stats.probeBytes);
+        state["resetReason"]=stats.accumulationReason;
+        state["convergenceMs"]=double(stats.convergenceMs);
         state["submittedFrames"]=double(stats.submittedFrames);
         state["drawCalls"]=stats.drawCalls;
         state["geometryCount"]=stats.geometryCount;
@@ -1709,6 +1733,9 @@ int main(int argc,char **argv)
     parser.addOption({"smoke-test","Exercise focus/open/return and exit."});
     parser.addOption({"screenshot","Capture an opened DVD and exit.","path"});
     parser.addOption({"screenshot-closed","Also capture the focused closed DVD during smoke replay.","path"});
+    parser.addOption({"progressive","Refine stationary frames with eight HDR samples."});
+    parser.addOption({"probe-hdr","World-aligned offline room panorama for the focused demo.","path"});
+    parser.addOption({"p2-report","Write closed/open smoke metadata to JSON.","path"});
     parser.addOption({"benchmark-fixed-open","Redraw a stationary opened case instead of scrolling during benchmark rounds."});
     parser.addOption({"benchmark","Record 1/10/100/500/1000 DVD measurements and exit.","path"});
     parser.addOption({"visual-probe","Capture deterministic P0 visual scenarios and manifest into a new directory.","dir"});
@@ -1765,7 +1792,7 @@ int main(int argc,char **argv)
             return 2;
         }
     }
-    for(const auto &path:QStringList{parser.value("screenshot"),parser.value("screenshot-closed")})
+    for(const auto &path:QStringList{parser.value("screenshot"),parser.value("screenshot-closed"),parser.value("p2-report")})
         if(!path.isEmpty() && QFileInfo::exists(path)) {
             qCritical("Refusing to overwrite existing screenshot: %s",qPrintable(path));
             return 3;
@@ -1787,6 +1814,19 @@ int main(int argc,char **argv)
     {
         auto settings=window.view()->renderWidget()->lighting();
         bool changed=false;
+        window.view()->renderWidget()->setProgressiveEnabled(parser.isSet("progressive"));
+        if(parser.isSet("probe-hdr")) {
+            auto probe=std::make_shared<ReflectionProbe>();
+            probe->id=QStringLiteral("demo-room");
+            probe->lower={-1,-0.6f,-0.5f};
+            probe->upper={1,0.6f,1};
+            probe->blendDistance=0.1f;
+            QString error;
+            probe->map=EnvironmentMap::loadHdr(parser.value("probe-hdr"),&error);
+            if(!probe->valid()) { qCritical()<<error; return 2; }
+            settings.probe=probe;
+            changed=true;
+        }
         if(parser.isSet("key-coat")) { settings.keyLightClearcoat=true; changed=true; }
         if(parser.isSet("ltc")) {
             settings.stripLightMode=StripLightMode::Ltc;
@@ -1816,7 +1856,7 @@ int main(int argc,char **argv)
     }
     else if(parser.isSet("visual-probe"))
         window.beginVisualProbe(parser.value("visual-probe"));
-    else if(parser.isSet("smoke-test") || parser.isSet("screenshot") || parser.isSet("screenshot-closed"))
-        window.beginSmoke(parser.value("screenshot"),parser.value("screenshot-closed"),{resolutionWidth,resolutionHeight});
+    else if(parser.isSet("p2-report") || parser.isSet("smoke-test") || parser.isSet("screenshot") || parser.isSet("screenshot-closed"))
+        window.beginSmoke(parser.value("screenshot"),parser.value("screenshot-closed"),{resolutionWidth,resolutionHeight},parser.value("p2-report"));
     return app.exec();
 }

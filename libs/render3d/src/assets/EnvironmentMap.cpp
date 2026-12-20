@@ -330,3 +330,21 @@ std::shared_ptr<const EnvironmentMap> EnvironmentMap::loadHdr(const QString &pat
     return result;
 }
 } // namespace darkeye::render3d
+
+bool darkeye::render3d::ReflectionProbe::valid() const
+{
+    if(id.isEmpty() || !map || map->specular.empty()
+       || !std::isfinite(blendDistance) || blendDistance<=0) return false;
+    for(int i=0;i<3;++i)
+        if(!std::isfinite(upper[i]-lower[i]) || !(lower[i]<center[i] && center[i]<upper[i]))
+            return false;
+    int width=map->specular.front().width();
+    if(width<2 || width>1024 || (width & (width-1))) return false;
+    for(const auto &image:map->specular) {
+        if(!width || image.size()!=QSize(width,std::max(1,width/2))
+           || (image.format()!=QImage::Format_RGBA32FPx4 && image.format()!=QImage::Format_RGBA16FPx4))
+            return false;
+        width/=2;
+    }
+    return width==0;
+}

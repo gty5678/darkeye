@@ -12,7 +12,7 @@
 
 static void initializeShaderResources()
 {
-    static const bool initialized = [] { Q_INIT_RESOURCE(render3d_shaders); return true; }();
+    static const bool initialized = [] { Q_INIT_RESOURCE(render3d_shaders); Q_INIT_RESOURCE(render3d_probe); return true; }();
     Q_UNUSED(initialized);
 }
 Q_LOGGING_CATEGORY(render3dLog, "darkeye.render3d")
@@ -114,6 +114,7 @@ bool Renderer::ensureTransmissionTargets(bool enabled, RenderStatistics &stats, 
 {
     if (enabled == bool(m_transmissionTarget))
         return true;
+    discardHistory();
     if (!enabled) {
         clearTransmissionTargets();
         return true;
@@ -165,6 +166,7 @@ bool Renderer::ensureTransmissionTargets(bool enabled, RenderStatistics &stats, 
 
 void Renderer::release()
 {
+    discardHistory();
     clearTransmissionTargets(); m_transmissionSampler.reset();
     m_presentPipeline.reset();
     m_presentPass.reset();
@@ -199,6 +201,7 @@ bool Renderer::ensureTargets(QRhiRenderTarget *target, QString &error)
 {
     if (m_sceneTarget && m_size == target->pixelSize() && m_samples == target->sampleCount())
         return true;
+    discardHistory();
     if (m_transmissionTarget)
         clearTransmissionTargets();
     m_sceneTarget.reset();
@@ -618,7 +621,7 @@ bool Renderer::prepare(QRhi *rhi, QRhiRenderTarget *target,
             if (m_pipelines.contains(key))
                 continue;
             auto vert = shader(QStringLiteral("unlit.vert"), error);
-            auto frag = shader(QStringLiteral("unlit.frag"), error);
+            auto frag = shader(m_lighting->hasProbe()?QStringLiteral("probe.frag"):QStringLiteral("unlit.frag"), error);
             if (!error.isEmpty())
                 return false;
             auto pipeline = std::unique_ptr<QRhiGraphicsPipeline>(rhi->newGraphicsPipeline());
@@ -666,7 +669,8 @@ bool Renderer::prepare(QRhi *rhi, QRhiRenderTarget *target,
     stats.sourceTextureBytes=0;
     for (const auto &[_, texture] : m_textures) stats.sourceTextureBytes += texture.bytes;
     stats.textureBytes+=stats.sourceTextureBytes;
-    stats.textureBytes+=m_lighting->textureBytes;
+    stats.probeBytes=m_lighting->probeBytes;
+    stats.textureBytes+=m_lighting->textureBytes+stats.probeBytes;
     stats.geometryCount = int(m_geometry.size());
     stats.textureCount = int(m_textures.size());
     stats.visibleItems = int(items.size());
@@ -675,7 +679,55 @@ bool Renderer::prepare(QRhi *rhi, QRhiRenderTarget *target,
     return true;
 }
 
-bool Renderer::draw(QRhiRenderTarget *target, QRhiCommandBuffer *cb,
+bool Renderer::createHistory()
+{
+#ifdef DARKEYE_LIGHTING_TEST_HOOKS
+    if(qEnvironmentVariableIsSet("DARKEYE_TEST_HISTORY_FAILURE")) return false;
+#endif
+    auto history=std::make_unique<History>();
+    using Binding=QRhiShaderResourceBinding;
+    const auto uniform=Binding::uniformBuffer(1,Binding::VertexStage|Binding::FragmentStage,m_presentUniform.get());
+    const auto sampled=[&](int slot,QRhiTexture *texture) {
+        return Binding::sampledTexture(slot,Binding::FragmentStage,texture,m_presentSampler.get());
+    };
+    for(auto &buffer:history->buffers) {
+        buffer.color.reset(m_rhi->newTexture(QRhiTexture::RGBA16F,m_size,1,QRhiTexture::RenderTarget));
+        if(!buffer.color->create()) return false;
+        buffer.target.reset(m_rhi->newTextureRenderTarget({QRhiColorAttachment(buffer.color.get())}));
+        buffer.pass.reset(buffer.target->newCompatibleRenderPassDescriptor());
+        buffer.target->setRenderPassDescriptor(buffer.pass.get());
+        if(!buffer.target->create()) return false;
+    }
+    QRhiTexture *sources[]={m_resolved?m_resolved.get():m_color.get(),
+                            m_transmissionResolved?m_transmissionResolved.get():m_transmissionColor.get()};
+    for(int i=0;i<2;++i) {
+        auto &output=history->present[i];
+        output.reset(m_rhi->newShaderResourceBindings());
+        output->setBindings({sampled(0,history->buffers[i].color.get()),uniform});
+        if(!output->create()) return false;
+        for(int j=0;j<2;++j) {
+            if(!sources[j]) continue;
+            auto &input=history->inputs[i][j];
+            input.reset(m_rhi->newShaderResourceBindings());
+            input->setBindings({sampled(0,sources[j]),uniform,sampled(2,history->buffers[1-i].color.get())});
+            if(!input->create()) return false;
+        }
+    }
+    QString error;
+    const auto vert=shader(QStringLiteral("present.vert"),error);
+    const auto frag=shader(QStringLiteral("accumulate.frag"),error);
+    if(!error.isEmpty()) return false;
+    auto &pipeline=history->pipeline;
+    pipeline.reset(m_rhi->newGraphicsPipeline());
+    pipeline->setShaderStages({{QRhiShaderStage::Vertex,vert},{QRhiShaderStage::Fragment,frag}});
+    pipeline->setShaderResourceBindings(history->inputs[0][0].get());
+    pipeline->setRenderPassDescriptor(history->buffers[0].pass.get());
+    if(!pipeline->create()) return false;
+    m_history=std::move(history);
+    return true;
+}
+
+bool Renderer::draw(bool advance,QRhiRenderTarget *target, QRhiCommandBuffer *cb,
                     const Camera &camera, const QQuaternion &rotation,
                     const QColor &clearColor, float animationTime,
                     RenderStatistics &stats, QString &error)
@@ -684,25 +736,51 @@ bool Renderer::draw(QRhiRenderTarget *target, QRhiCommandBuffer *cb,
     if (!matrices)
         return false;
     const auto &view = matrices->view;
-    const auto &cpuProjection = matrices->projection;
+    if(!m_history) stats.accumulationSamples=0;
+    if(advance && !m_history && !createHistory()) {
+        stats.accumulationReason=QStringLiteral("allocation");
+        advance=false;
+    }
+    stats.historyBytes=m_history?quint64(m_size.width())*m_size.height()*16:0;
+    stats.textureBytes+=stats.historyBytes;
+    QMatrix4x4 jitter;
+    if(advance) {
+        const auto halton=[](int index,int base) {
+            float result=0, scale=1;
+            while(index) {
+                scale/=base;
+                result+=scale*(index%base);
+                index/=base;
+            }
+            return result-0.5f;
+        };
+        const int n=++stats.accumulationSamples;
+        jitter.translate(2*halton(n,2)/m_size.width(),2*halton(n,3)/m_size.height());
+    }
+    const auto cpuProjection = jitter*matrices->projection;
+    const auto renderVp=jitter*matrices->viewProjection;
     bool inverseProjectionOk = false;
     bool inverseViewProjectionOk = false;
     const auto inverseProjection = cpuProjection.inverted(&inverseProjectionOk);
-    const auto inverseViewProjection = matrices->viewProjection.inverted(&inverseViewProjectionOk);
+    const auto inverseViewProjection = renderVp.inverted(&inverseViewProjectionOk);
     if (!inverseProjectionOk || !inverseViewProjectionOk) {
         error = QStringLiteral("Camera matrices are not invertible");
         return false;
     }
     QMatrix4x4 root;
     root.rotate(rotation);
-    const auto viewProjection = m_rhi->clipSpaceCorrMatrix() * matrices->viewProjection;
+    const auto viewProjection = m_rhi->clipSpaceCorrMatrix() * renderVp;
     // Conservative CPU frustum rejection. Mesh bounds are computed once per
     // shared asset, not once per instance or frame. Offscreen instances retain
     // their shared geometry cache entry to avoid scroll upload churn.
+    QMatrix4x4 guard;
+    if(advance) guard.scale(float(m_size.width())/(m_size.width()+1),
+                            float(m_size.height())/(m_size.height()+1),1);
+    const auto cullVp=guard*matrices->viewProjection;
     auto visible=m_items;
     std::erase_if(visible,[&](const RenderItem &item) {
         const auto &geometry=m_geometry.at(item.mesh.get());
-        const auto clipMatrix=matrices->viewProjection*root*item.world;
+        const auto clipMatrix=cullVp*root*item.world;
         unsigned outside=63;
         for(int corner=0;corner<8;++corner) {
             const QVector3D point(corner&1?geometry.upper.x():geometry.lower.x(),
@@ -889,11 +967,21 @@ bool Renderer::draw(QRhiRenderTarget *target, QRhiCommandBuffer *cb,
     frame[141]=m_lightingSettings.aoThickness;
     frame[144]=float(m_lightingSettings.aoGtaoDirections);
     frame[145]=float(m_lightingSettings.aoGtaoSteps); frame[146]=0.0f; frame[147]=0.0f;
+    if(m_lighting->hasProbe()) {
+        const auto &probe=*m_lightingSettings.probe;
+        for(int i=0;i<3;++i) {
+            frame[148+i]=probe.center[i];
+            frame[152+i]=probe.lower[i];
+            frame[156+i]=probe.upper[i];
+        }
+        frame[151]=probe.blendDistance;
+        frame[155]=float(probe.map->specular.size()-1);
+    }
     updates->updateDynamicBuffer(m_lighting->uniform(),0,frame.size()*sizeof(float),frame.data());
     const bool displayClearColor = m_lightingSettings.displayClearColor
         && !(m_lightingSettings.environmentBackground && m_environment);
     const std::array<float,8> presentParams{m_rhi->isYUpInFramebuffer()?1.0f:0,
-        m_lightingSettings.toneMapping?1.0f:0,m_lightingSettings.exposure,0,
+        m_lightingSettings.toneMapping?1.0f:0,m_lightingSettings.exposure,advance?1.0f/stats.accumulationSamples:0.0f,
         clearColor.redF(), clearColor.greenF(), clearColor.blueF(),
         displayClearColor ? clearColor.alphaF() : 0.0f};
     updates->updateDynamicBuffer(m_presentUniform.get(),0,32,presentParams.data());
@@ -1075,10 +1163,24 @@ bool Renderer::draw(QRhiRenderTarget *target, QRhiCommandBuffer *cb,
             ++stats.transmissionPasses;
         }
     }
+    auto *display=latestInScene?m_presentBindings.get():m_transmissionPresentBindings.get();
+    if(stats.accumulationSamples) {
+        const int index=stats.accumulationSamples%2;
+        if(advance) {
+            cb->beginPass(m_history->buffers[index].target.get(),Qt::transparent,{1.0f,0});
+            cb->setGraphicsPipeline(m_history->pipeline.get());
+            cb->setViewport({0,0,float(m_size.width()),float(m_size.height())});
+            cb->setShaderResources(m_history->inputs[index][latestInScene?0:1].get());
+            cb->draw(3);
+            cb->endPass();
+            ++auxiliaryDraws;
+        }
+        display=m_history->present[index].get();
+    }
     cb->beginPass(target,Qt::black,{1.0f,0});
     cb->setGraphicsPipeline(m_presentPipeline.get());
     cb->setViewport({0,0,float(m_size.width()),float(m_size.height())});
-    cb->setShaderResources(latestInScene?m_presentBindings.get():m_transmissionPresentBindings.get());
+    cb->setShaderResources(display);
     cb->draw(3); cb->endPass();
     stats.drawCalls=sceneDraws+1+auxiliaryDraws+m_lighting->drawCalls;
     return true;

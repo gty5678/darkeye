@@ -36,7 +36,7 @@ bool LightingResources::resourcesWillChange(QSize size,const LightingSettings &s
     const std::shared_ptr<const EnvironmentMap> &environment) const
 {
     return !m_initialized || (settings.stripLightMode==StripLightMode::Ltc && !m_ltcLut)
-        || environment!=m_environment || settings.shadows!=m_settings.shadows
+        || settings.probe!=m_settings.probe || environment!=m_environment || settings.shadows!=m_settings.shadows
         || settings.ambientOcclusion!=m_settings.ambientOcclusion
         || (settings.ambientOcclusion && size!=m_size)
         || (settings.ambientOcclusion && settings.aoMode!=m_settings.aoMode)
@@ -138,6 +138,24 @@ bool LightingResources::prepare(QRhi *rhi,QSize size,const LightingSettings &set
             qWarning() << "LTC disabled, using legacy strip:" << lutError;
         }
         cb->resourceUpdate(updates);
+        changed=true;
+    }
+    if(settings.probe!=m_settings.probe) {
+        m_probe.reset();
+        probeBytes=0;
+        if(settings.probe && settings.probe->valid() && rhi->isTextureFormatSupported(QRhiTexture::RGBA16F)) {
+            auto *updates=rhi->nextResourceUpdateBatch();
+            QString reason;
+            const auto &levels=settings.probe->map->specular;
+            if(makeTexture(m_probe,levels,updates,reason)) {
+                cb->resourceUpdate(updates);
+                for(const auto &image:levels) probeBytes+=quint64(image.width())*image.height()*8;
+            } else {
+                updates->release();
+                m_probe.reset();
+                qWarning()<<"Local reflection disabled"<<reason;
+            }
+        }
         changed=true;
     }
     if(environment!=m_environment) {
@@ -243,11 +261,13 @@ std::vector<QRhiShaderResourceBinding> LightingResources::bindings() const
     const auto texture=[&](int slot,QRhiTexture *image,QRhiSampler *sampler) {
         return QRhiShaderResourceBinding::sampledTexture(slot,frag,image?image:m_white.get(),sampler);
     };
-    return {texture(3,m_diffuse.get(),m_environmentSampler.get()),
+    std::vector<QRhiShaderResourceBinding> result{texture(3,m_diffuse.get(),m_environmentSampler.get()),
         texture(4,m_specular.get(),m_specular?m_mipSampler.get():m_linear.get()),
         texture(5,m_brdf.get(),m_linear.get()),texture(6,m_shadow.color.get(),m_nearest.get()),
         QRhiShaderResourceBinding::uniformBuffer(7,QRhiShaderResourceBinding::VertexStage|frag,m_uniform.get()),
         texture(8,m_ao.color.get(),m_linear.get()),texture(9,m_ltcLut.get(),m_nearest.get())};
+    if(m_probe) result.push_back(texture(16,m_probe.get(),m_mipSampler.get()));
+    return result;
 }
 bool LightingResources::ensurePipelines(QRhiShaderResourceBindings *geometryLayout,
     QRhiRenderPassDescriptor *scenePass,int samples,QString &error)

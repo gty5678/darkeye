@@ -37,10 +37,15 @@ qt_add_shaders(darkeye_render3d render3d_shaders
     PREFIX "/render3d"
     GLSL "300es,330"
     DEPENDS shaders/object.glsl shaders/lighting.glsl shaders/coverage.glsl
-    FILES shaders/unlit.vert shaders/unlit.frag shaders/present.vert shaders/present.frag shaders/copylinear.frag
+    FILES shaders/unlit.vert shaders/unlit.frag shaders/present.vert shaders/present.frag shaders/copylinear.frag shaders/accumulate.frag
         shaders/shadow.vert shaders/shadow.frag shaders/depthnormal.vert shaders/depthnormal.frag
         shaders/lightingfullscreen.vert shaders/environment.frag shaders/ssao.frag
         shaders/gtao.frag shaders/ao_bilateral.frag)
+qt_add_shaders(darkeye_render3d render3d_probe
+    PREFIX "/render3d"
+    GLSL "300es,330"
+    DEFINES LOCAL_PROBE=1
+    FILES shaders/unlit.frag OUTPUTS shaders/probe.frag.qsb)
 darkeye_apply_compiler_options(darkeye_render3d)
 
 if(MSVC)

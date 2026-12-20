@@ -8,7 +8,9 @@ namespace darkeye::render3d {
 // Owns environment textures and auxiliary passes for exactly one QRhi.
 class LightingResources {
 public:
-    static constexpr int frameUniformFloatCount=148;
+    static constexpr int frameUniformFloatCount=160;
+    bool hasProbe() const { return bool(m_probe); }
+    quint64 probeBytes=0;
     ~LightingResources();
     struct Target {
         std::unique_ptr<QRhiTexture> color;
@@ -44,7 +46,7 @@ private:
     std::shared_ptr<const EnvironmentMap> m_environment;
     std::unique_ptr<QRhiBuffer> m_uniform;
     std::unique_ptr<QRhiSampler> m_linear,m_environmentSampler,m_mipSampler,m_nearest;
-    std::unique_ptr<QRhiTexture> m_white,m_radiance,m_diffuse,m_specular,m_brdf,m_ltcLut;
+    std::unique_ptr<QRhiTexture> m_probe,m_white,m_radiance,m_diffuse,m_specular,m_brdf,m_ltcLut;
     Target m_shadow,m_normalDepth,m_ao,m_gtao;
     std::unique_ptr<QRhiShaderResourceBindings> m_aoBindings,m_gtaoBindings,m_aoBilateralBindings,m_backgroundBindings;
     std::unique_ptr<QRhiGraphicsPipeline> m_shadowPipeline,m_depthPipeline,m_aoPipeline,m_gtaoPipeline,m_aoBilateralPipeline,m_backgroundPipeline;

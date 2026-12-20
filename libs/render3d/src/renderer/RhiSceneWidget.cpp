@@ -165,8 +165,11 @@ RhiSceneWidget::RhiSceneWidget(QWidget *parent)
     setContextMenuPolicy(Qt::ActionsContextMenu);
     connect(this, &QRhiWidget::frameSubmitted, this, [this] {
         ++m_statistics.submittedFrames;
+        scheduleSample();
     });
     connect(this, &QRhiWidget::renderFailed, this, [this] {
+        resetAccumulation(QStringLiteral("submission"));
+        m_blocked=true;
         reportError(QStringLiteral("QRhiWidget failed to initialize or submit a frame"));
     });
 }
@@ -195,6 +198,56 @@ void RhiSceneWidget::setStatisticsVisible(bool visible)
     emit statisticsVisibleChanged(visible);
 }
 
+void RhiSceneWidget::resetAccumulation(const QString &reason)
+{
+    ++m_epoch;
+    m_pending=m_advance=m_blocked=false;
+    m_stable.invalidate();
+    m_statistics.accumulationSamples=0;
+    m_statistics.convergenceMs=0;
+    m_statistics.accumulationReason=reason;
+    m_statistics.textureBytes-=std::min(m_statistics.historyBytes,m_statistics.textureBytes);
+    m_statistics.historyBytes=0;
+    m_renderer->discardHistory();
+}
+
+void RhiSceneWidget::setProgressiveEnabled(bool enabled)
+{
+    if(m_progressive==enabled) return;
+    m_progressive=enabled;
+    resetAccumulation(enabled?QStringLiteral("enabled"):QStringLiteral("disabled"));
+    update();
+}
+
+void RhiSceneWidget::setInteractionActive(bool active)
+{
+    if(m_interacting==active) return;
+    m_interacting=active;
+    if(!m_progressive) return;
+    const bool hadHistory=m_statistics.accumulationSamples>0;
+    resetAccumulation(active?QStringLiteral("interaction"):QStringLiteral("settling"));
+    if(!active || hadHistory) update();
+}
+
+void RhiSceneWidget::scheduleSample()
+{
+    if(!m_progressive || m_interacting || m_pending || m_blocked || !isVisible()
+       || window()->isMinimized() || m_statistics.accumulationSamples>=8) return;
+    if(!m_stable.isValid()) m_stable.start();
+    m_pending=true;
+    const int delay=int(std::max<qint64>(0,180-m_stable.elapsed()));
+    QTimer::singleShot(delay,Qt::PreciseTimer,this,[this,epoch=m_epoch] {
+        if(epoch!=m_epoch) return;
+        if(!isVisible() || window()->isMinimized() || m_stable.elapsed()>=750) {
+            m_blocked=true;
+            m_statistics.accumulationReason=QStringLiteral("deadline");
+            return;
+        }
+        m_advance=true;
+        update();
+    });
+}
+
 void RhiSceneWidget::showEvent(QShowEvent *event)
 {
     ++m_visibilityGeneration;
@@ -211,6 +264,7 @@ void RhiSceneWidget::hideEvent(QHideEvent *event)
         m_statisticsOverlay->timer.stop();
         m_statisticsOverlay->panel->hide();
     }
+    resetAccumulation(QStringLiteral("hidden"));
     QRhiWidget::hideEvent(event);
     // Keep short page switches cheap, but do not retain a hidden scene's
     // full-size HDR/MSAA/transmission targets indefinitely. CPU scene state
@@ -224,6 +278,9 @@ void RhiSceneWidget::hideEvent(QHideEvent *event)
 
 bool RhiSceneWidget::event(QEvent *event)
 {
+    if(m_progressive && (event->type()==QEvent::Resize || event->type()==QEvent::ParentChange
+       || event->type()==QEvent::DevicePixelRatioChange || event->type()==QEvent::WindowStateChange))
+        resetAccumulation(QStringLiteral("surface"));
     const bool handled=QRhiWidget::event(event);
     if(m_statisticsOverlay && (event->type()==QEvent::Move || event->type()==QEvent::Resize
                               || event->type()==QEvent::ParentChange))
@@ -259,6 +316,7 @@ bool RhiSceneWidget::setMesh(MeshData mesh)
 
 void RhiSceneWidget::setScene(std::shared_ptr<Scene> scene)
 {
+    if(m_progressive) resetAccumulation(QStringLiteral("scene"));
     m_scene = scene ? std::move(scene) : std::make_shared<Scene>();
     update();
 }
@@ -270,6 +328,7 @@ bool RhiSceneWidget::setCamera(const Camera &camera)
         reportError(error);
         return false;
     }
+    if(m_progressive) resetAccumulation(QStringLiteral("camera"));
     m_camera = camera;
     update();
     return true;
@@ -282,6 +341,7 @@ void RhiSceneWidget::setRotation(const QQuaternion &rotation)
     const auto normalized = rotation.normalized();
     if (m_rotation == normalized)
         return;
+    if(m_progressive) resetAccumulation(QStringLiteral("rotation"));
     m_rotation = normalized;
     update();
 }
@@ -301,12 +361,14 @@ void RhiSceneWidget::setClearColor(const QColor &color)
 {
     if (!color.isValid() || color == m_clearColor)
         return;
+    if(m_progressive) resetAccumulation(QStringLiteral("background"));
     m_clearColor = color;
     update();
 }
 
 void RhiSceneWidget::setTextureBudget(quint64 bytes)
 {
+    if(m_progressive) resetAccumulation(QStringLiteral("textures"));
     m_renderer->setTextureBudget(bytes);
     update();
 }
@@ -314,6 +376,7 @@ void RhiSceneWidget::setTextureBudget(quint64 bytes)
 const RenderStatistics &RhiSceneWidget::statistics() const { return m_statistics; }
 void RhiSceneWidget::setEnvironment(std::shared_ptr<const EnvironmentMap> environment)
 {
+    if(m_progressive) resetAccumulation(QStringLiteral("environment"));
     m_renderer->setEnvironment(std::move(environment)); update();
 }
 QString RhiSceneWidget::environmentSource() const
@@ -385,6 +448,7 @@ void RhiSceneWidget::setLighting(const LightingSettings &settings)
     valid.aoGtaoSteps=std::clamp(valid.aoGtaoSteps,4,6);
     valid.debugView=static_cast<DebugView>(std::clamp(static_cast<int>(valid.debugView),0,6));
     valid.transmissionPassLimit=std::clamp(valid.transmissionPassLimit,1,16);
+    if(m_progressive) resetAccumulation(QStringLiteral("lighting"));
     m_renderer->setLighting(valid); update();
 }
 LightingSettings RhiSceneWidget::lighting() const { return m_renderer->lighting(); }
@@ -407,6 +471,14 @@ void RhiSceneWidget::render(QRhiCommandBuffer *cb)
     const auto size = target->pixelSize();
     QElapsedTimer frameTimer;
     frameTimer.start();
+    if(m_progressive) {
+        if(m_statistics.pixelSize!=size || m_statistics.samples!=target->sampleCount() || m_dpr!=devicePixelRatioF())
+            resetAccumulation(QStringLiteral("surface"));
+        else if(m_sceneRevision!=m_scene->revision())
+            resetAccumulation(QStringLiteral("scene"));
+        m_sceneRevision=m_scene->revision();
+        m_dpr=devicePixelRatioF();
+    }
     if (m_statistics.pixelSize != size) {
         qCInfo(render3dLog) << "Surface size" << size << "DPR" << devicePixelRatioF();
         m_statistics.pixelSize = size;
@@ -417,6 +489,17 @@ void RhiSceneWidget::render(QRhiCommandBuffer *cb)
     const float animationTime = float(double(m_animationClock.nsecsElapsed()) / 1e9);
     QString error;
     const auto items=m_scene->renderItems();
+    if(m_progressive && !m_interacting && !m_blocked) {
+        if(quint64(size.width())*size.height()*16>32*1024*1024) {
+            m_blocked=true;
+            m_statistics.accumulationReason=QStringLiteral("budget");
+        } else if(std::any_of(items.begin(),items.end(),[](const RenderItem &item) {
+            return item.material && item.material->sparkle.z()>0.5f && item.material->sparkle.w()<=0.5f;
+        })) {
+            m_blocked=true;
+            m_statistics.accumulationReason=QStringLiteral("sparkle");
+        }
+    }
     bool ready=m_renderer->prepare(rhi(),target,items,cb,m_statistics,error);
     // A failed optional pass can only step down. Do not mask unrelated
     // errors or retry a failed configuration on every submitted frame.
@@ -434,16 +517,44 @@ void RhiSceneWidget::render(QRhiCommandBuffer *cb)
                 qCWarning(render3dLog) << "Disabling ambient occlusion:" << error;
                 settings.ambientOcclusion=false;
             }
+        } else if(settings.probe) {
+            qCWarning(render3dLog)<<"Disabling reflection probe:"<<error;
+            settings.probe.reset();
         } else break;
+        resetAccumulation(QStringLiteral("fallback"));
         m_renderer->setLighting(settings);
         error.clear();
         ready=m_renderer->prepare(rhi(),target,items,cb,m_statistics,error);
     }
-    if (!ready || !m_renderer->draw(target, cb, m_camera, m_rotation, m_clearColor, animationTime, m_statistics, error)) {
+    const bool advance=m_advance && !m_blocked && isVisible() && !window()->isMinimized()
+        && m_stable.elapsed()<750;
+    if(m_advance) {
+        m_pending=m_advance=false;
+        if(!advance) {
+            m_blocked=true;
+            m_statistics.accumulationReason=QStringLiteral("deadline");
+        }
+    }
+    if (!ready || !m_renderer->draw(advance,target, cb, m_camera, m_rotation, m_clearColor, animationTime, m_statistics, error)) {
+        resetAccumulation(QStringLiteral("error"));
+        m_blocked=true;
         cb->beginPass(target, QColor(Qt::darkRed), {1.0f, 0});
         cb->endPass();
         reportError(error);
         return;
+    }
+    if(advance) {
+        m_blocked=m_statistics.accumulationSamples==0;
+        m_statistics.convergenceMs=m_stable.elapsed();
+    }
+    // Some surfaces omit submission feedback. Allow one fallback per rendered
+    // sample. A lost update schedules nothing further, and the deadline still applies.
+    if(m_progressive && !m_interacting && !m_blocked && !m_pending
+       && m_statistics.accumulationSamples<8) {
+        if(!m_stable.isValid()) m_stable.start();
+        QTimer::singleShot(60,this,[this,epoch=m_epoch,frames=m_statistics.submittedFrames] {
+            if(epoch==m_epoch && frames==m_statistics.submittedFrames) scheduleSample();
+        });
     }
     m_statistics.cpuFrameMs = double(frameTimer.nsecsElapsed()) / 1e6;
 #ifdef DARKEYE_METAL_PROBE
@@ -461,6 +572,8 @@ void RhiSceneWidget::releaseResources()
     m_statistics.transmissionPasses=0;
     m_statistics.transmissionFallbackItems=0;
     qCInfo(render3dLog) << "Release GPU resources" << this;
+    resetAccumulation(QStringLiteral("release"));
+    m_statistics.probeBytes=0;
     m_renderer->release();
     m_statistics.bufferBytes = 0;
     m_statistics.textureBytes = 0;

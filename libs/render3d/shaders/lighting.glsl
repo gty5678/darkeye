@@ -21,6 +21,9 @@ layout(std140, binding = 7) uniform Frame {
     vec4 shadowParams3; // blocker sample count, filter sample count, depth range, texel height (m)
     vec4 aoExt; // P1-C: aoMode (0 legacy,1 gtao), thickness, reserved, reserved
     vec4 aoExt2; // gtao direction count, step count, reserved, reserved
+    vec4 probeCenter; // w = blend distance
+    vec4 probeMin; // w = last GGX level
+    vec4 probeMax;
 } frame;
 const float PI = 3.14159265359;
 vec2 octahedralSignNotZero(vec2 v)

@@ -23,6 +23,37 @@ layout(binding = 12) uniform sampler2D emissiveTexture;
 layout(binding = 13) uniform sampler2D opaqueScene;
 layout(binding = 14) uniform sampler2D transmissionTexture;
 layout(binding = 15) uniform sampler2D thicknessTexture;
+#ifdef LOCAL_PROBE
+layout(binding = 16) uniform sampler2D localSpecular;
+float interiorDistance(vec3 p)
+{
+    vec3 gap=min(p-frame.probeMin.xyz,frame.probeMax.xyz-p);
+    return min(gap.x,min(gap.y,gap.z));
+}
+#endif
+vec3 reflectedLight(vec3 ray,float rough)
+{
+    bool degenerate=dot(ray,ray)<1e-10;
+    vec3 distant=textureLod(specularMap,environmentUv(degenerate?vec3(0,0,1):ray),rough*frame.environment.z).rgb;
+#ifdef LOCAL_PROBE
+    float gap=min(interiorDistance(eye.xyz),interiorDistance(worldPosition));
+    if(gap<=0.0 || degenerate) return distant;
+    // Both points inside: only the exit half of each slab can be hit.
+    float t=1e30;
+    for(int i=0;i<3;++i) {
+        if(abs(ray[i])<1e-7) continue;
+        float wall=ray[i]>0.0?frame.probeMax[i]:frame.probeMin[i];
+        t=min(t,(wall-worldPosition[i])/ray[i]);
+    }
+    vec3 d=normalize(worldPosition+ray*t-frame.probeCenter.xyz);
+    float lon=dot(d.xz,d.xz)>1e-12?atan(d.z,d.x):0.0;
+    vec2 st=vec2(lon/(2.0*PI)+0.5,acos(clamp(d.y,-1.0,1.0))/PI);
+    vec3 localLight=textureLod(localSpecular,st,rough*frame.probeMin.w).rgb;
+    return mix(distant,localLight,smoothstep(0.0,frame.probeCenter.w,gap));
+#else
+    return distant;
+#endif
+}
 
 vec3 transmittedLight(vec3 n,vec3 v,float roughness)
 {
@@ -514,7 +545,7 @@ void main()
             vec3 irradiance=texture(irradianceMap,environmentUv(n)).rgb;
             diffuseAmbient=(1.0-f)*(1.0-metallic)*irradiance*albedo*frame.environment.x;
             vec3 reflection=reflect(-v,n);
-            vec3 filtered=textureLod(specularMap,environmentUv(reflection),roughness*frame.environment.z).rgb;
+            vec3 filtered=reflectedLight(reflection,roughness);
             vec2 brdf=texture(brdfMap,vec2(ndv,roughness)).rg;
             // Approximate the filtered environment by its mirror direction.
             // Its half vector is the normal. Unresolved diffraction averages to neutral.
@@ -629,7 +660,7 @@ void main()
                 coatLight+=coatFresnel*stripLightReflection(toStrip,coatReflection,coatRoughness);
             }
             if(frame.enabled.x>0.5) {
-                vec3 coatRadiance=textureLod(specularMap,environmentUv(coatReflection),coatRoughness*frame.environment.z).rgb;
+                vec3 coatRadiance=reflectedLight(coatReflection,coatRoughness);
                 vec2 coatBrdf=texture(brdfMap,vec2(coatNdv,coatRoughness)).rg;
                 float coatAO=frame.aoExt.x>0.5?specularOcclusionApprox(ambientOcclusion,coatRoughness,coatNdv):1.0;
                 coatLight+=coatAO*coatRadiance*(coatF0*coatBrdf.x+coatBrdf.y)*frame.environment.x;

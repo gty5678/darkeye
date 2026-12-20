@@ -442,6 +442,36 @@ private slots:
         QCOMPARE(canvas->statistics().submittedFrames,frozenFrames);
     }
 
+    void progressiveHonorsMotionAndVisibility()
+    {
+        GltfLoader loader;
+        const auto loaded=loadDvdModel(loader);
+        QVERIFY2(loaded,qPrintable(loaded.error));
+        DvdSceneWidget view;
+        view.resize(640,400);
+        auto *canvas=view.renderWidget();
+        canvas->setFixedColorBufferSize({640,400});
+        canvas->setProgressiveEnabled(true);
+        auto items=sampleItems(2);
+        items.first().hasLocalVideo=true;
+        view.setMotionLevel(darkeye::motion::MotionLevel::Reduced);
+        QVERIFY(view.setModel(loaded.asset));
+        QVERIFY(view.setItems(items));
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        QTRY_COMPARE(canvas->statistics().accumulationSamples,8);
+        view.setMotionLevel(darkeye::motion::MotionLevel::Full);
+        const auto before=canvas->statistics().submittedFrames;
+        QTRY_VERIFY(canvas->statistics().submittedFrames>before+10);
+        QCOMPARE(canvas->statistics().accumulationSamples,0);
+        view.setMotionLevel(darkeye::motion::MotionLevel::Off);
+        QTRY_COMPARE(canvas->statistics().accumulationSamples,8);
+        view.hide();
+        QCOMPARE(canvas->statistics().historyBytes,0);
+        view.show();
+        QTRY_COMPARE(canvas->statistics().accumulationSamples,8);
+    }
+
     void hoverDeadlinePreemptedByContinuousMotion()
     {
         GltfLoader loader;
@@ -457,7 +487,11 @@ private slots:
         QTRY_VERIFY(view.renderWidget()->statistics().submittedFrames>0);
         QTest::qWait(120);
         view.setShelfOffset(12*DvdShelfController::spacing,true);
-        QTest::qWait(80);
+        // Discard native pointer entry and allow the offset transition to finish
+        // before testing the isolated hover deadline.
+        QEvent leave(QEvent::Leave);
+        QApplication::sendEvent(view.renderWidget(),&leave);
+        QTRY_COMPARE(view.property("dvdWakeKind").toInt(),0);
         auto scene=view.renderWidget()->scene();
         QPointF point;
         for(const auto &part:scene->renderItems()) {

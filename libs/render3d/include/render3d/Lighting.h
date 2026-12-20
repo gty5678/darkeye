@@ -42,6 +42,16 @@ struct EnvironmentMap {
     static std::shared_ptr<const EnvironmentMap> loadHdr(const QString &path,QString *error,
                                                          const EnvironmentPreset &preset);
 };
+// Immutable, offline GGX panorama in world space. Publish a fresh snapshot
+// after rebaking. The box doubles as the influence region.
+struct ReflectionProbe {
+    QString id;
+    quint64 revision=0;
+    QVector3D center, lower, upper;
+    float blendDistance=0;
+    std::shared_ptr<const EnvironmentMap> map;
+    bool valid() const;
+};
 enum class DebugView : int {
     Off=0, Normals=1, LinearDepth=2, AmbientOcclusion=3, Shadows=4, IblOnly=5, Clearcoat=6
 };
@@ -54,6 +64,7 @@ enum class ShadowMode : int { Off=0, Pcf=1, Pcss=2 };
 // P1-C: ambient occlusion algorithm. Legacy is the original 24-sample SSAO.
 enum class AoMode : int { Legacy=0, Gtao=1 };
 struct LightingSettings {
+    std::shared_ptr<const ReflectionProbe> probe;
     bool environmentBackground=false;
     bool imageBasedLighting=false;
     bool ambientOcclusion=false;

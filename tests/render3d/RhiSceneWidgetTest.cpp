@@ -8,6 +8,7 @@
 #include <QFrame>
 #include <QLabel>
 #include <QSignalSpy>
+#include <QScopeGuard>
 #include <QToolButton>
 #include <QTest>
 #include <QVBoxLayout>
@@ -56,6 +57,174 @@ MeshHandle texturedQuad()
 class RhiSceneWidgetTest final : public QObject {
     Q_OBJECT
 private slots:
+    void progressiveStopsAndResets()
+    {
+        RhiSceneWidget view;
+        view.setSampleCount(4);
+        view.setFixedColorBufferSize({480,320});
+        auto scene=view.scene();
+        const auto node=scene->createNode();
+        QVERIFY(scene->setMesh(node,texturedQuad(),std::make_shared<Material>()));
+        view.setRotation(QQuaternion::fromEulerAngles(0,0,21));
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        const auto baseline=view.grabFramebuffer();
+        QList<int> counts;
+        connect(&view,&QRhiWidget::frameSubmitted,&view,[&] {
+            int count=view.statistics().accumulationSamples;
+            if(count && (counts.isEmpty() || counts.last()!=count)) counts.append(count);
+        });
+        view.setProgressiveEnabled(true);
+        QTRY_COMPARE(view.statistics().accumulationSamples,8);
+        QCOMPARE(counts,QList<int>({1,2,3,4,5,6,7,8}));
+        QCOMPARE(view.statistics().historyBytes,480*320*16);
+        const auto refined=view.grabFramebuffer();
+        QVERIFY(!foregroundBounds(refined).isEmpty());
+        QVERIFY(refined!=baseline);
+        const auto directory=qEnvironmentVariable("DARKEYE_P2_EDGES");
+        if(!directory.isEmpty()) {
+            QVERIFY(baseline.save(directory+"/baseline.png"));
+            QVERIFY(refined.save(directory+"/refined.png"));
+            RhiSceneWidget reference;
+            reference.setSampleCount(4);
+            reference.setFixedColorBufferSize({1920,1280});
+            reference.setScene(scene);
+            reference.setRotation(QQuaternion::fromEulerAngles(0,0,21));
+            reference.show();
+            QVERIFY(QTest::qWaitForWindowExposed(&reference));
+            QVERIFY(reference.grabFramebuffer().save(directory+"/reference.png"));
+        }
+        // A native expose can repaint once. Require a full two-second quiet window.
+        auto frames=view.statistics().submittedFrames;
+        QElapsedTimer idle;
+        idle.start();
+        QVERIFY(QTest::qWaitFor([&] {
+            if(frames!=view.statistics().submittedFrames) {
+                frames=view.statistics().submittedFrames;
+                idle.restart();
+            }
+            return idle.elapsed()>=2000;
+        },5000));
+        QCOMPARE(counts.size(),8);
+        view.setInteractionActive(true);
+        QCOMPARE(view.statistics().accumulationSamples,0);
+        QCOMPARE(view.statistics().historyBytes,0);
+        view.setInteractionActive(false);
+        QTRY_COMPARE(view.statistics().accumulationSamples,8);
+        QCOMPARE(view.grabFramebuffer(),refined);
+        QVERIFY(scene->setVisible(node,false));
+        const auto empty=view.grabFramebuffer();
+        QCOMPARE(view.statistics().accumulationSamples,0);
+        QCOMPARE(view.statistics().accumulationReason,QStringLiteral("scene"));
+        QVERIFY(foregroundBounds(empty).isEmpty());
+        QVERIFY(scene->setVisible(node,true));
+        bool interrupted=false;
+        connect(&view,&QRhiWidget::frameSubmitted,&view,[&] {
+            if(!interrupted && view.statistics().accumulationSamples==3) {
+                interrupted=true;
+                QVERIFY(view.setCameraDistance(7));
+                QCOMPARE(view.statistics().accumulationSamples,0);
+                QCOMPARE(view.statistics().accumulationReason,QStringLiteral("camera"));
+            }
+        });
+        view.update();
+        QTRY_VERIFY(interrupted);
+        QTRY_COMPARE(view.statistics().accumulationSamples,8);
+        view.setFixedColorBufferSize({2050,1024});
+        QTRY_COMPARE(view.statistics().accumulationReason,QStringLiteral("budget"));
+        QCOMPARE(view.statistics().historyBytes,0);
+        view.hide();
+    }
+
+    void historyFailureFallsBack()
+    {
+        RhiSceneWidget view;
+        view.setFixedColorBufferSize({320,200});
+        QVERIFY(view.scene()->setMesh(view.scene()->createNode(),texturedQuad(),std::make_shared<Material>()));
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        const auto baseline=view.grabFramebuffer();
+        QVERIFY(qputenv("DARKEYE_TEST_HISTORY_FAILURE","1"));
+        const auto restore=qScopeGuard([] { qunsetenv("DARKEYE_TEST_HISTORY_FAILURE"); });
+        view.setProgressiveEnabled(true);
+        QTRY_COMPARE(view.statistics().accumulationReason,QStringLiteral("allocation"));
+        qunsetenv("DARKEYE_TEST_HISTORY_FAILURE");
+        QCOMPARE(view.grabFramebuffer(),baseline);
+        QTest::qWait(350);
+        QCOMPARE(view.statistics().accumulationSamples,0);
+        QCOMPARE(view.statistics().historyBytes,0);
+        QVERIFY(view.lastError().isEmpty());
+    }
+
+    void localReflectionRoom()
+    {
+        auto panorama=[](QColor color) {
+            auto map=std::make_shared<EnvironmentMap>();
+            for(int w=128;w;w/=2) {
+                QImage mip(w,std::max(1,w/2),QImage::Format_RGBA32FPx4);
+                mip.fill(color);
+                map->specular.push_back(mip);
+            }
+            map->radiance=map->irradiance=map->specular.front();
+            map->brdf=QImage(2,2,QImage::Format_RGBA32FPx4);
+            map->brdf.fill(Qt::red);
+            return map;
+        };
+        auto room=panorama(Qt::red);
+        auto &top=room->specular.front();
+        for(int y=0;y<top.height();++y)
+            for(int x=top.width()*3/4;x<top.width();++x) top.setPixelColor(x,y,Qt::blue);
+        ReflectionProbe probe;
+        probe.id=QStringLiteral("room");
+        probe.map=room;
+        probe.lower={-3,-3,-2};
+        probe.upper={3,3,7};
+        probe.blendDistance=0.5f;
+        QVERIFY(probe.valid());
+        auto invalid=probe;
+        invalid.lower.setZ(7);
+        QVERIFY(!invalid.valid());
+        invalid=probe;
+        invalid.center.setX(std::numeric_limits<float>::quiet_NaN());
+        QVERIFY(!invalid.valid());
+        RhiSceneWidget view;
+        view.resize(400,300);
+        view.setEnvironment(panorama(Qt::green));
+        auto mirror=std::make_shared<Material>();
+        mirror->shading=Material::Shading::MetallicRoughness;
+        mirror->metallic=1;
+        mirror->roughness=0.04f;
+        mirror->doubleSided=true;
+        QVERIFY(view.scene()->setMesh(view.scene()->createNode(),texturedQuad(),mirror));
+        LightingSettings light;
+        light.imageBasedLighting=true;
+        light.keyLightIntensity=0;
+        view.setLighting(light);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        const auto global=view.grabFramebuffer();
+        auto center=[](const QImage &image) { return image.pixelColor(image.width()/2,image.height()/2); };
+        QVERIFY(center(global).green()>200);
+        // +Z exit at z=7. Changing the bake origin across the ray swaps walls.
+        for(float x:{-2.f,2.f}) {
+            probe.center.setX(x);
+            ++probe.revision;
+            light.probe=std::make_shared<const ReflectionProbe>(probe);
+            view.setLighting(light);
+            const auto pixel=center(view.grabFramebuffer());
+            QVERIFY(view.statistics().probeBytes>0);
+            QVERIFY(x<0?pixel.red()>200:pixel.blue()>200);
+        }
+        probe.upper.setZ(5);
+        light.probe=std::make_shared<const ReflectionProbe>(probe);
+        view.setLighting(light);
+        QCOMPARE(view.grabFramebuffer(),global);
+        light.probe.reset();
+        view.setLighting(light);
+        QCOMPARE(view.grabFramebuffer(),global);
+        QCOMPARE(view.statistics().probeBytes,0);
+    }
+
     void hiddenSceneReleasesGpuResourcesAndRestores()
     {
         RhiSceneWidget view;

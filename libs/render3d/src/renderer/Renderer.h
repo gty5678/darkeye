@@ -29,12 +29,20 @@ public:
     bool prepare(QRhi *rhi, QRhiRenderTarget *target,
                  const std::vector<RenderItem> &items, QRhiCommandBuffer *cb,
                  RenderStatistics &statistics, QString &error);
-    bool draw(QRhiRenderTarget *target, QRhiCommandBuffer *cb,
+    void discardHistory() { m_history.reset(); }
+    bool draw(bool advance,QRhiRenderTarget *target, QRhiCommandBuffer *cb,
               const Camera &camera, const QQuaternion &rotation,
               const QColor &clearColor, float animationTime,
               RenderStatistics &statistics, QString &error);
 
 private:
+    struct History {
+        LightingResources::Target buffers[2];
+        std::unique_ptr<QRhiShaderResourceBindings> present[2], inputs[2][2];
+        std::unique_ptr<QRhiGraphicsPipeline> pipeline;
+    };
+    std::unique_ptr<History> m_history;
+    bool createHistory();
     struct Geometry {
         MeshHandle source;
         std::unique_ptr<QRhiBuffer> vertices, indices;

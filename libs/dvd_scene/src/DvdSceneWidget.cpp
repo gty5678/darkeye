@@ -214,6 +214,7 @@ struct DvdSceneWidget::Impl {
                 readyCovers.append({key,texture});
                 if(!coverUploadTimer.isActive()) coverUploadTimer.start();
             }
+            syncInteraction();
             const auto warning=covers.error(key);
             if(!warning.isEmpty()) emit owner->coverWarning(warning);
         });
@@ -244,6 +245,7 @@ struct DvdSceneWidget::Impl {
         }
         if(applied>0) canvas->update();
         if(!readyCovers.isEmpty()) coverUploadTimer.start();
+        syncInteraction();
     }
 
     void playSound(Sound sound)
@@ -377,12 +379,19 @@ struct DvdSceneWidget::Impl {
                 || hasRefreshSnapshot() || hasSparklingCases);
     }
 
+    void syncInteraction()
+    {
+        canvas->setInteractionActive(needsAnimationTick() || wheelScrolling || dragButton!=Qt::NoButton
+            || !motionBufferSize.isEmpty() || covers.pendingCount()>0 || !readyCovers.isEmpty());
+    }
+
     void restoreResolution()
     {
         restoreResolutionTimer.stop();
         if(motionBufferSize.isEmpty()) return;
         motionBufferSize={};
         canvas->setFixedColorBufferSize(QSize());
+        syncInteraction();
     }
 
     void updateMotionResolution()
@@ -421,6 +430,7 @@ struct DvdSceneWidget::Impl {
     void updateTimer()
     {
         updateMotionResolution();
+        syncInteraction();
         const bool active=needsAnimationTick();
         if(!active) {
             resetScheduling();
@@ -906,6 +916,7 @@ struct DvdSceneWidget::Impl {
         const bool needRender=scene->revision()!=before || cameraChanged || shelfChanged
             || selectionChanged || selectedWasAnimating || hasSparklingCases;
         updateMotionResolution();
+        syncInteraction();
         inTick=false;
         if(!active) {
             if(needRender) canvas->update();
@@ -1511,6 +1522,7 @@ void DvdSceneWidget::showEvent(QShowEvent *event)
     d->tick();
     // Re-request covers after a hide released the CPU cache.
     d->refreshVisible(nullptr,true);
+    d->syncInteraction();
     d->canvas->update();
 }
 void DvdSceneWidget::hideEvent(QHideEvent *event)
@@ -1530,6 +1542,7 @@ void DvdSceneWidget::hideEvent(QHideEvent *event)
 bool DvdSceneWidget::eventFilter(QObject *object,QEvent *event)
 {
     if(object==d->trackedWindow && event->type()==QEvent::WindowStateChange) {
+        if(window()->isMinimized()) d->canvas->setInteractionActive(true);
         d->resetScheduling();
         QTimer::singleShot(0,this,[this] {
             if(isVisible() && !window()->isMinimized()) {
@@ -1578,6 +1591,7 @@ bool DvdSceneWidget::eventFilter(QObject *object,QEvent *event)
         d->dismissRefreshSnapshot();
         d->keyboardShelfTarget=false;
         d->dragButton=mouse->button();
+        d->syncInteraction();
         d->pressPosition=d->lastPosition=mouse->position();
         d->moved=false;
         d->lastDragTime=d->now();

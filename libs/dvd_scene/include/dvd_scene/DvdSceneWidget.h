@@ -5,6 +5,7 @@
 #include "motion/Motion.h"
 #include "render3d/RhiSceneWidget.h"
 #include <QWidget>
+#include <QJsonObject>
 #include <QRectF>
 #include <memory>
 
@@ -62,6 +63,7 @@ public:
     [[nodiscard]] render3d::RhiSceneWidget *renderWidget() const;
     [[nodiscard]] const QList<DvdItemViewModel> &items() const;
 signals:
+    void streamFrame(const QJsonObject &frame);
     void dvdClicked(const QString &stableId);
     void dvdDoubleClicked(const QString &stableId);
     void discClicked(const QString &stableId);
@@ -78,6 +80,7 @@ protected:
     void showEvent(QShowEvent *event) override;
     void hideEvent(QHideEvent *event) override;
 private:
+    bool receiversForStream() const;
     std::optional<QRectF> projectedBounds(bool frontOnly) const;
     struct Impl;
     std::unique_ptr<Impl> d;

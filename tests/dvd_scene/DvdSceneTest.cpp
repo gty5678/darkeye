@@ -1479,6 +1479,120 @@ private slots:
         delete pending; // queued completion cannot use the destroyed cache
     }
 
+    static std::pair<NodeId,std::shared_ptr<const TextureData>> sleeve(DvdSceneWidget &view,int i)
+    {
+        auto scene=view.renderWidget()->scene();
+        for(const auto &part:scene->renderItems()) {
+            if(!part.material || part.material->name!="cover") continue;
+            auto *node=scene->node(part.node);
+            while(node && node->name!=view.items()[i].stableId) node=scene->node(node->parent);
+            if(node) return {node->id,part.material->baseColorTexture};
+        }
+        return {};
+    }
+
+    void revalidateSource()
+    {
+        for(auto mode:{DvdSceneWidget::StreamMode::Spine,DvdSceneWidget::StreamMode::Predict}) {
+            QTemporaryDir dir;
+            const auto a=dir.filePath("A.png"),alt=dir.filePath("alt.png");
+            auto write=[&](QString path,QColor color) {
+                QImage image(952,640,QImage::Format_RGB32);
+                image.fill(color);
+                return image.save(path);
+            };
+            auto corrupt=[](QString path) {
+                QFile file(path);
+                return file.open(QIODevice::WriteOnly) && file.write("broken")==6;
+            };
+            QVERIFY(write(a,Qt::red));
+            GltfLoader loader;
+            DvdSceneWidget view;
+            view.setStreamMode(mode);
+            QVERIFY(view.setModel(loadDvdModel(loader).asset));
+            auto items=sampleItems(7);
+            items[3].coverPath=a;
+            items[3].alternateCoverPath=alt;
+            auto refresh=[&] {
+                QVERIFY(view.setItems(items,false));
+                QTRY_COMPARE(view.pendingCovers(),0);
+                QVERIFY(sleeve(view,3).second);
+            };
+            refresh();
+            const auto original=sleeve(view,3).second;
+            QVERIFY(original->bandStart>0);
+            QCOMPARE(original->image.pixelColor(20,20),QColor(Qt::red));
+            for(const auto &path:{a,alt}) {
+                QVERIFY(corrupt(path));
+                refresh();
+                auto failed=sleeve(view,3).second;
+                QCOMPARE(failed->source,QString("DVD placeholder"));
+                QCOMPARE(failed->bandStart,0.f);
+                QVERIFY(failed->image!=original->image);
+                QVERIFY(write(path,Qt::blue));
+                refresh();
+                QCOMPARE(sleeve(view,3).second->source,path);
+                QCOMPARE(sleeve(view,3).second->image.pixelColor(20,20),QColor(Qt::blue));
+            }
+            if(mode==DvdSceneWidget::StreamMode::Predict) {
+                items[2].coverPath=alt;
+                auto before=view.coverStatistics().decodes;
+                refresh();
+                QVERIFY(view.coverStatistics().decodes-before<=1);
+                QCOMPARE(sleeve(view,2).second,sleeve(view,3).second);
+                before=view.coverStatistics().decodes;
+                items[2].hasLocalVideo=true;
+                QVERIFY(view.updateItem(items[2]));
+                QTRY_COMPARE(view.pendingCovers(),0);
+                QCOMPARE(view.coverStatistics().decodes,before);
+            }
+        }
+    }
+
+    void destinationFirst()
+    {
+        QTemporaryDir dir;
+        auto items=sampleItems(1000);
+        QImage image(96,64,QImage::Format_RGB32);
+        for(int i=0;i<items.size();++i) {
+            image.fill(QColor::fromRgb(i));
+            items[i].coverPath=dir.filePath(QString::number(i)+".png");
+            QVERIFY(image.save(items[i].coverPath));
+        }
+        GltfLoader loader;
+        auto asset=loadDvdModel(loader).asset;
+        for(int workers:{1,2}) {
+            QSemaphore gate;
+            DvdSceneWidget view;
+            view.setStreamMode(DvdSceneWidget::StreamMode::Predict);
+            QVERIFY(view.setModel(asset));
+            view.setFixedSize(1000,700);
+            view.show();
+            QVERIFY(QTest::qWaitForWindowExposed(&view));
+            QVERIFY(view.setItems(items,false));
+            view.scrollToIndex(6);
+            auto *cache=view.findChild<CoverTextureCache *>();
+            QVERIFY(cache);
+            QTRY_COMPARE(cache->pendingCount(),0);
+            cache->setWorkers(workers,[&](QString path) {
+                if(path!=items[750].coverPath) gate.tryAcquire(1,3000);
+            });
+            QSignalSpy dispatch(cache,&CoverTextureCache::dispatched);
+            QVERIFY(view.focusItem(items[750].stableId));
+            QVERIFY(!dispatch.isEmpty());
+            const auto first=dispatch.first();
+            gate.release(items.size());
+            QCOMPARE(first[0].toString(),items[750].coverPath);
+            QCOMPARE(first[1].toInt(),int(CoverTextureCache::Kind::Original));
+            QCOMPARE(first[2].toInt(),0);
+            QVERIFY(first[3].toULongLong() && first[4].toULongLong());
+            QTRY_COMPARE(cache->pendingCount(),0);
+            for(const auto &row:dispatch) QVERIFY(row[0].toString()!=items[375].coverPath);
+            QVERIFY(!sleeve(view,375).first);
+            QCOMPARE(sleeve(view,750).second->source,items[750].coverPath);
+        }
+    }
+
     void predictionWindows()
     {
         using P=ShelfStreamPlanner;
@@ -1491,6 +1605,20 @@ private slots:
         QCOMPARE(P::plan(0,98,100,M::AnimatedTarget,0,30).right,1);
         QCOMPARE(P::plan(730,770,1000,M::Jump,0,-744).left,2);
         QCOMPARE(P::plan(0,-1,0,M::Jump,0,0).right,0);
+        for(double direction:{-1.,1.}) {
+            P motion;
+            motion.sample(100,1);
+            motion.sample(100+direction*2,1.020);
+            motion.sample(100+direction*3,1.030);
+            motion.sample(100+direction*2.6,1.034);
+            QVERIFY(std::abs(motion.speed+direction*100)<0.001);
+            motion.sample(100,2);
+            QCOMPARE(motion.speed,0.);
+            motion.sample(101,2.010,1./120);
+            QVERIFY(std::abs(motion.speed-100)<0.001);
+            motion.sample(qQNaN(),2.02);
+            QCOMPARE(motion.speed,0.);
+        }
         P p;
         p.sample(10,1);
         p.sample(12,1.02);
@@ -1565,6 +1693,43 @@ private slots:
         QCOMPARE(entered.available(),0);
     }
 
+    void reverseBudget()
+    {
+        QTemporaryDir dir;
+        auto a=dir.filePath("A.png"),b=dir.filePath("B.png");
+        QVERIFY(numberedCover(1,{952,640}).save(a));
+        QVERIFY(numberedCover(2,{952,640}).save(b));
+        CoverTextureCache cache;
+        cache.setPrefetchBudget(96000);
+        for(const auto &path:{a,b,b}) {
+            cache.beginBatch();
+            cache.demand(path,{},640,CoverTextureCache::Kind::Spine,3,true,0,true);
+            cache.endBatch();
+            QTRY_COMPARE(cache.pendingCount(),0);
+            QCOMPARE(cache.bytes(),64512ULL);
+        }
+        QCOMPARE(cache.statistics().wastedBytes,64512ULL);
+        QCOMPARE(cache.statistics().decodes,2);
+        cache.beginBatch();
+        auto high=cache.demand(b,{},640,CoverTextureCache::Kind::Spine,1,true,0);
+        QVERIFY(cache.preview(high.sourceVersion,640));
+        cache.endBatch();
+        QTRY_COMPARE(cache.pendingCount(),0);
+        QCOMPARE(cache.find(high.key)->image.height(),640);
+        QSemaphore gate;
+        cache.setWorkers(1,[&](QString){ gate.tryAcquire(1,3000); });
+        cache.setPrefetchBudget(1000000);
+        cache.beginBatch();
+        for(auto path:{a,b}) cache.demand(path,{},512,CoverTextureCache::Kind::Spine,3,true,0,true);
+        cache.endBatch();
+        QCOMPARE(cache.pendingCount(),2);
+        cache.setPrefetchBudget(0);
+        QCOMPARE(cache.pendingCount(),1);
+        gate.release(2);
+        QTRY_COMPARE(cache.pendingCount(),0);
+        QCOMPARE(cache.statistics().decodes,4);
+    }
+
     void previewWhileUpgradeBlocked()
     {
         QTemporaryDir dir;
@@ -1617,6 +1782,300 @@ private slots:
         cache.invalidate(alternate);
         cache.beginBatch();
         QVERIFY(cache.demand(path,alternate,640,K::Spine,1,true,0).key!=replacement.key);
+    }
+
+    void submittedOnlyAfterBinding()
+    {
+        QTemporaryDir dir;
+        const auto path=dir.filePath("shared.png");
+        QVERIFY(numberedCover(1,{952,640}).save(path));
+        GltfLoader loader;
+        DvdSceneWidget view;
+        view.setStreamMode(DvdSceneWidget::StreamMode::Predict);
+        view.setFixedSize(960,540);
+        QVERIFY(view.setModel(loadDvdModel(loader).asset));
+        QVERIFY(view.setItems(sampleItems(5,path),false));
+        QTRY_COMPARE(view.pendingCovers(),0);
+        QCOMPARE(view.coverStatistics().latencyMs[0].size(),0);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        QTRY_VERIFY(view.coverStatistics().latencyMs[0].size()>=1);
+    }
+
+    void forecastFailureAndLatePreview()
+    {
+        QTemporaryDir dir;
+        const auto path=dir.filePath("cover.png");
+        QFile bad(path);
+        QVERIFY(bad.open(QIODevice::WriteOnly));
+        bad.write("bad");
+        bad.close();
+        QSemaphore entered,release;
+        GltfLoader loader;
+        DvdSceneWidget view;
+        view.setFixedSize(1280,720);
+        view.setStreamMode(DvdSceneWidget::StreamMode::Predict);
+        QVERIFY(view.setModel(loadDvdModel(loader).asset));
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        auto items=sampleItems(300);
+        items[200].coverPath=path;
+        QVERIFY(view.setItems(items,false));
+        auto *cache=view.findChild<CoverTextureCache *>();
+        QVERIFY(cache);
+        QSignalSpy warnings(&view,&DvdSceneWidget::coverWarning);
+        cache->beginBatch();
+        for(int height:{640,896,1024})
+            cache->demand(path,{},height,CoverTextureCache::Kind::Spine,3,true,0,true);
+        cache->endBatch();
+        QTRY_COMPARE(cache->pendingCount(),0);
+        QCOMPARE(warnings.size(),0);
+        view.scrollToIndex(200);
+        QTRY_COMPARE(warnings.size(),1);
+        view.scrollToIndex(200);
+        QTRY_COMPARE(view.pendingCovers(),0);
+        QCOMPARE(warnings.size(),1);
+        view.scrollToIndex(10);
+        QVERIFY(numberedCover(2,{952,640}).save(path));
+        view.invalidateCover(path);
+        cache->setWorkers(2,[&](QString) {
+            if(!entered.available()) { entered.release(); release.tryAcquire(1,3000); }
+        });
+        cache->beginBatch();
+        cache->demand(path,{},256,CoverTextureCache::Kind::Spine,3,true,0,true);
+        cache->endBatch();
+        QTRY_VERIFY(entered.available());
+        view.scrollToIndex(200);
+        QTRY_COMPARE(view.pendingCovers(),0);
+        const auto high=sleeve(view,200).second;
+        QVERIFY(high);
+        QCOMPARE(high->image.height(),640);
+        QCOMPARE(cache->pendingCount(),1);
+        release.release();
+        QTRY_COMPARE(cache->pendingCount(),0);
+        QCOMPARE(sleeve(view,200).second,high);
+        QVERIFY(cache->statistics().obsoleteBytes>0);
+        cache->setWorkers(2);
+    }
+
+    void sharedSourceDuringReplacement()
+    {
+        QTemporaryDir dir;
+        auto a=dir.filePath("red.png"),b=dir.filePath("blue.png");
+        QImage image(1904,1280,QImage::Format_RGB32);
+        image.fill(Qt::red);
+        QVERIFY(image.save(a));
+        image.fill(Qt::blue);
+        QVERIFY(image.save(b));
+        QSemaphore entered,release,large,finish;
+        GltfLoader loader;
+        auto asset=loadDvdModel(loader).asset;
+        DvdSceneWidget view;
+        view.setStreamMode(DvdSceneWidget::StreamMode::Predict);
+        view.setFixedSize(960,540);
+        QVERIFY(view.setModel(asset));
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        auto *cache=view.findChild<CoverTextureCache *>();
+        QVERIFY(cache);
+        cache->setWorkers(2,[&](QString path) {
+            if(path==a) { entered.release(); release.tryAcquire(1,5000); }
+        });
+        auto items=sampleItems(9);
+        items[3].coverPath=items[4].coverPath=a;
+        QVERIFY(view.setItems(items,false));
+        QVERIFY(entered.tryAcquire(1,2000));
+        const auto root=sleeve(view,3).first;
+        const auto removed=items.takeAt(4);
+        items[3].alternateCoverPath=b;
+        QVERIFY(view.setItems(items,false));
+        QTRY_COMPARE(view.pendingCovers(),0);
+        QCOMPARE(sleeve(view,3).second->image.pixelColor(20,20),QColor(Qt::blue));
+        QCOMPARE(cache->pendingCount(),1);
+        items.insert(4,removed);
+        items[3].alternateCoverPath.clear();
+        QVERIFY(view.setItems(items,false));
+        QVERIFY(cache->pendingCount()>0);
+        release.release(4);
+        QTRY_COMPARE(cache->pendingCount(),0);
+        QTRY_COMPARE(view.pendingCovers(),0);
+        QCOMPARE(sleeve(view,3).first,root);
+        QCOMPARE(sleeve(view,3).second,sleeve(view,4).second);
+        QCOMPARE(sleeve(view,3).second->image.pixelColor(20,20),QColor(Qt::red));
+
+        // Drive the same 1 : 1.5 : 1 physical-height sequence on either test
+        // screen, including the DPR event while the larger decode is blocked.
+        const auto height=sleeve(view,3).second->image.height();
+        cache->setWorkers(2,[&](QString) { large.release(); finish.tryAcquire(1,3000); });
+        view.setFixedSize(1440,810);
+        QEvent changed(QEvent::DevicePixelRatioChange);
+        QApplication::sendEvent(view.renderWidget(),&changed);
+        QVERIFY(large.tryAcquire(1,2000));
+        view.setFixedSize(960,540);
+        QApplication::sendEvent(view.renderWidget(),&changed);
+        finish.release(4);
+        QTRY_COMPARE(cache->pendingCount(),0);
+        QTRY_COMPARE(view.pendingCovers(),0);
+        QCOMPARE(sleeve(view,3).second->image.height(),height);
+        QCOMPARE(sleeve(view,3).first,root);
+        cache->setWorkers(2);
+        view.hide();
+        QVERIFY(view.setModel(asset));
+        QCOMPARE(cache->pendingCount(),0);
+        view.show();
+        QTRY_COMPARE(cache->pendingCount(),0);
+        QTRY_COMPARE(view.pendingCovers(),0);
+        QCOMPARE(sleeve(view,3).second->source,a);
+    }
+
+    void realPrefetch()
+    {
+        QTemporaryDir dir;
+        auto path=dir.filePath("remote.png");
+        QVERIFY(numberedCover(3,{952,640}).save(path));
+        auto items=sampleItems(300);
+        items[121].coverPath=path;
+        GltfLoader loader;
+        QSemaphore entered,release;
+        DvdSceneWidget view;
+        view.setStreamMode(DvdSceneWidget::StreamMode::Predict);
+        view.setFixedSize(1280,720);
+        auto *canvas=view.renderWidget();
+        canvas->setProgressiveEnabled(false);
+        QVERIFY(view.setModel(loadDvdModel(loader).asset));
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        QVERIFY(view.setItems(items,false));
+        view.scrollToIndex(80);
+        auto *cache=view.findChild<CoverTextureCache *>();
+        QVERIFY(cache);
+        QTRY_COMPARE(cache->pendingCount(),0);
+        QTest::qWait(250);
+        cache->setWorkers(1,[&](QString){ entered.release(); release.tryAcquire(1,3000); });
+        auto send=[&](QEvent::Type type,int x) {
+            QPointF p(x,300);
+            QMouseEvent event(type,p,canvas->mapToGlobal(p),type==QEvent::MouseMove ? Qt::NoButton : Qt::MiddleButton,
+                type==QEvent::MouseButtonRelease ? Qt::NoButton : Qt::MiddleButton,Qt::NoModifier);
+            QApplication::sendEvent(canvas,&event);
+        };
+        send(QEvent::MouseButtonPress,900);
+        const auto before=view.coverStatistics();
+        for(int i=0;i<16;++i) send(QEvent::MouseMove,890-i%2);
+        const auto after=view.coverStatistics();
+        QCOMPARE(after.dragEvents-before.dragEvents,16);
+        QVERIFY(after.plans-before.plans<16);
+        send(QEvent::MouseButtonRelease,-1);
+        QEvent leave(QEvent::Leave);
+        QApplication::sendEvent(canvas,&leave);
+        view.scrollToIndex(80);
+        QTest::qWait(500);
+
+        // Reserve the far target, then service only its queued completion.
+        // No animation tick may move the shelf into the destination first.
+        view.setShelfOffset(121*DvdShelfController::spacing);
+        QVERIFY(entered.tryAcquire(1,1000));
+        QCOMPARE(view.pendingCovers(),0);
+        QVERIFY(!sleeve(view,121).first);
+        const auto nodes=view.visibleItemCount();
+        const auto revision=canvas->scene()->revision();
+        auto drainWorker=[&] {
+            release.release();
+            QElapsedTimer deadline;
+            deadline.start();
+            while(cache->pendingCount() && deadline.elapsed()<3000) {
+                QCoreApplication::sendPostedEvents(cache,QEvent::MetaCall);
+                QThread::msleep(1);
+            }
+            QCOMPARE(cache->pendingCount(),0);
+        };
+        drainWorker();
+        QVERIFY(cache->statistics().completed>0);
+        QCOMPARE(canvas->scene()->revision(),revision);
+        QCOMPARE(view.visibleItemCount(),nodes);
+        view.scrollToIndex(80);
+        QTest::qWait(500);
+        const auto idleRevision=canvas->scene()->revision();
+        const auto frames=canvas->statistics().submittedFrames;
+        const auto uploads=canvas->statistics().textureUploadBytes;
+        cache->beginBatch();
+        cache->demand(path,{},256,CoverTextureCache::Kind::Spine,3,true,0,true);
+        cache->endBatch();
+        QVERIFY(entered.tryAcquire(1,1000));
+        QCOMPARE(view.pendingCovers(),0);
+        drainWorker();
+        QTest::qWait(200);
+        QCOMPARE(canvas->statistics().submittedFrames,frames);
+        QCOMPARE(canvas->statistics().textureUploadBytes,uploads);
+        QCOMPARE(canvas->scene()->revision(),idleRevision);
+        cache->setWorkers(1);
+        view.scrollToIndex(121);
+        QTRY_COMPARE(view.pendingCovers(),0);
+        QCOMPARE(sleeve(view,121).second->source,path);
+        QCOMPARE(cache->statistics().prefetchHits,1);
+        QCOMPARE(cache->statistics().decodes,2);
+        qInfo()<<"CPU-only completions"<<cache->statistics().completed<<"reused"<<cache->statistics().prefetchHits
+               <<"events"<<after.dragEvents-before.dragEvents<<"plans"<<after.plans-before.plans;
+        canvas->setProgressiveEnabled(true);
+        QTRY_VERIFY(canvas->statistics().submittedFrames>frames);
+    }
+
+    void widgetPreviewAndReturn()
+    {
+        QTemporaryDir dir;
+        auto path=dir.filePath("sleeve.png");
+        QVERIFY(numberedCover(3,{952,640}).save(path));
+        GltfLoader loader;
+        QSemaphore entered,release;
+        DvdSceneWidget view;
+        view.setStreamMode(DvdSceneWidget::StreamMode::Predict);
+        view.setFixedSize(1280,720);
+        QVERIFY(view.setModel(loadDvdModel(loader).asset));
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        auto items=sampleItems(300);
+        for(int i=199;i<=201;++i) items[i].coverPath=path;
+        QVERIFY(view.setItems(items,false));
+        auto *cache=view.findChild<CoverTextureCache *>();
+        QVERIFY(cache);
+        cache->beginBatch();
+        cache->demand(path,{},256,CoverTextureCache::Kind::Spine,3,true,0,true);
+        cache->endBatch();
+        QTRY_COMPARE(cache->pendingCount(),0);
+        cache->setWorkers(1,[&](QString){ entered.release(); release.tryAcquire(1,3000); });
+        view.scrollToIndex(200);
+        QVERIFY(entered.tryAcquire(1,2000));
+        const auto [root,low]=sleeve(view,200);
+        QVERIFY(root && low && low->bandStart>0);
+        QCOMPARE(low->image.height(),256);
+        QTest::qWait(300);
+        QCOMPARE(sleeve(view,200).second,low);
+        release.release();
+        QTRY_COMPARE(view.pendingCovers(),0);
+        QCOMPARE(sleeve(view,200).second->image.height(),640);
+        QCOMPARE(sleeve(view,200).first,root);
+        cache->setWorkers(2);
+        using darkeye::motion::MotionLevel;
+        for(auto level:{MotionLevel::Reduced,MotionLevel::Off}) {
+            view.setMotionLevel(level);
+            QVERIFY(view.focusItem(items[200].stableId));
+            QTRY_COMPARE(view.pendingCovers(),0);
+            for(int i:{199,200,201}) QCOMPARE(sleeve(view,i).second->bandStart,0.f);
+            view.returnToShelf();
+            QTRY_COMPARE(view.pendingCovers(),0);
+            for(int i:{199,200,201}) QVERIFY(sleeve(view,i).second->bandStart>0);
+            QCOMPARE(sleeve(view,200).first,root);
+        }
+        view.invalidateCover(path);
+        view.purgeCoverCache();
+        QTRY_COMPARE(cache->pendingCount(),0);
+        QTRY_COMPARE(view.pendingCovers(),0);
+        QCOMPARE(sleeve(view,200).second->source,path);
+        view.hide();
+        view.purgeCoverCache();
+        QTRY_COMPARE(cache->pendingCount(),0);
+        view.show();
+        QTRY_COMPARE(view.pendingCovers(),0);
+        QCOMPARE(sleeve(view,200).second->source,path);
     }
 
     void predictiveJump()

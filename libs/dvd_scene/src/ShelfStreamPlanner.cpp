@@ -3,23 +3,24 @@
 #include <cmath>
 
 namespace darkeye::dvd_scene {
-void ShelfStreamPlanner::sample(double slot,double seconds)
+void ShelfStreamPlanner::sample(double slot,double seconds,double frame)
 {
     const double dt=seconds-time;
     if(!std::isfinite(slot) || !std::isfinite(seconds)) { *this={}; return; }
-    const bool reverse=(slot-last)*speed<0;
+    const double eventDt=seconds-lastTime;
     const double change=slot-last;
     last=slot;
-    if(reverse && dt>0 && dt<=0.2) {
-        speed=change/dt;
-    } else if(dt<=0 || dt>0.2) {
+    lastTime=seconds;
+    if(eventDt<=0 || eventDt>0.2 || dt<=0) {
         speed=0;
+    } else if(change*speed<0) {
+        speed=change/std::max(eventDt,0.0001);
     } else {
-        // Integrate events across one frame before advancing the anchor.
-        if(dt<1.0/60) return;
+        if(dt<frame) return;
         const double instant=(slot-anchor)/dt;
         speed=speed*instant>0 ? 0.4*speed+0.6*instant : instant;
     }
+    speed=std::clamp(speed,-4000.,4000.);
     anchor=slot;
     time=seconds;
 }

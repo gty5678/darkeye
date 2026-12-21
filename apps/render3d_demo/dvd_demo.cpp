@@ -19,6 +19,7 @@
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QMouseEvent>
+#include <QWheelEvent>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QElapsedTimer>
@@ -527,7 +528,36 @@ public:
             auto *canvas=m_view->renderWidget();
             m_view->setEnabled(false);
             setPhysicalViewport(1280,720);
-            QJsonArray samples;
+            QJsonArray samples,frames,inputs;
+            QString phase="startup";
+            QObject scope;
+            QElapsedTimer timer;
+            timer.start();
+            int worst=-1;
+            QImage worstImage;
+            double worstFrame=0;
+            connect(m_view,&DvdSceneWidget::streamFrame,&scope,[&](QJsonObject row) {
+                row["phase"]=phase;
+                row["elapsed"]=timer.nsecsElapsed()/1e6;
+                frames.append(row);
+                const int holes=row["missing"].toArray().size();
+                if((phase.endsWith("Drag") || phase.endsWith("ReverseDrag")) && holes>worst) {
+                    worst=holes;
+                    worstFrame=row["frame"].toDouble();
+                    // Read the desktop surface without causing a second render.
+                    const auto p=canvas->mapToGlobal(QPoint());
+                    worstImage=canvas->screen()->grabWindow(0,p.x(),p.y(),canvas->width(),canvas->height()).toImage();
+                }
+            });
+            const QPointF center=canvas->rect().center();
+            auto mouse=[&](QEvent::Type type,QPointF pos,Qt::MouseButton button) {
+                QMouseEvent event(type,pos,canvas->mapToGlobal(pos),type==QEvent::MouseMove ? Qt::NoButton : button,
+                                  type==QEvent::MouseButtonRelease ? Qt::NoButton : button,Qt::NoModifier);
+                QApplication::sendEvent(canvas,&event);
+                inputs.append(QJsonObject{{"phase",phase},{"elapsed",timer.nsecsElapsed()/1e6},
+                    {"type",int(type)},{"button",int(button)},{"x",pos.x()},{"y",pos.y()},
+                    {"slot",m_view->shelfOffset()/DvdShelfController::spacing}});
+            };
             quint64 previous=0;
             auto record=[&](const QString &name) {
                 const auto s=m_view->coverStatistics();
@@ -537,7 +567,10 @@ public:
                 const auto percentile=[&](double q) {
                     return times.isEmpty() ? -1.0 : times[int(std::ceil(q*times.size()))-1];
                 };
-                samples.append(QJsonObject{{"sample",name},{"p50Ms",percentile(0.5)},{"p95Ms",percentile(0.95)},
+                samples.append(QJsonObject{{"sample",name},{"frame",double(gpu.submittedFrames)},
+                    {"events",double(s.dragEvents)},{"plans",double(s.plans)},{"candidates",double(s.candidates)},
+                    {"overlap",double(s.overlap)},{"issued",double(s.issued)},{"completed",double(s.completed)},
+                    {"promoted",double(s.promoted)},{"previews",double(s.previews)},{"p50Ms",percentile(0.5)},{"p95Ms",percentile(0.95)},
                     {"cold",int(s.latencyMs[0].size())},{"diskSamples",int(s.latencyMs[1].size())},
                     {"memory",int(s.latencyMs[2].size())},{"obsoleteBytes",double(s.obsoleteBytes)},
                     {"prefetchHits",double(s.prefetchHits)},{"wastedBytes",double(s.wastedBytes)},
@@ -558,13 +591,61 @@ public:
             };
             using State=DvdInteractionController::State;
             m_view->scrollToIndex(24);
-            waitProbeUntil([&] { return canvas->statistics().textureUploadBytes>0; },5000);
+            const auto before=canvas->statistics().submittedFrames;
+            if(!waitProbeUntil([&] { return canvas->statistics().submittedFrames>before && !frames.isEmpty(); },5000))
+                return qApp->exit(11);
             record("first");
             if(!capture("initial")) return qApp->exit(3);
+            auto replay=[&](QString prefix) {
+                m_view->setEnabled(true);
+                phase=prefix+"Position";
+                m_view->scrollToIndex(std::min(90,m_view->itemCount()/2));
+                if(!waitProbeUntil([&]{ return !m_view->pendingCovers(); },10000)) return false;
+                const auto count=m_view->coverStatistics().dragEvents;
+                QPointF pos=center;
+                phase=prefix+"Drag";
+                mouse(QEvent::MouseButtonPress,pos,Qt::LeftButton);
+                auto move=[&](int sign,int n) {
+                    for(int i=0;i<n;++i) {
+                        pos.rx()+=sign*canvas->width()*0.12;
+                        mouse(QEvent::MouseMove,pos,Qt::LeftButton);
+                        waitProbeMs(17);
+                    }
+                };
+                move(-1,16);
+                phase=prefix+"Stop";
+                inputs.append(QJsonObject{{"phase",phase},{"elapsed",timer.nsecsElapsed()/1e6}});
+                waitProbeMs(350);
+                phase=prefix+"ReverseDrag";
+                move(-1,4);
+                move(1,16);
+                phase=prefix+"Inertia";
+                mouse(QEvent::MouseButtonRelease,pos,Qt::LeftButton);
+                if(m_view->coverStatistics().dragEvents-count!=36) return false;
+                waitProbeMs(500);
+                phase=prefix+"Wheel";
+                QWheelEvent wheel(center,canvas->mapToGlobal(center),{},QPoint(0,-360),Qt::NoButton,Qt::NoModifier,
+                                  Qt::NoScrollPhase,false);
+                QApplication::sendEvent(canvas,&wheel);
+                waitProbeMs(500);
+                phase=prefix+"Focus";
+                if(!m_view->focusItem(m_view->items().last().stableId)
+                   || !waitProbeUntil([&]{return m_view->state()==State::Focused && !m_view->pendingCovers();},8000))
+                    return false;
+                m_view->returnToShelf();
+                if(!waitProbeUntil([&]{return m_view->state()==State::Idle;},5000)) return false;
+                record(prefix+"Input");
+                m_view->setEnabled(false);
+                return true;
+            };
+            if(!replay("cold")) return qApp->exit(12);
+            phase="jump";
+            m_view->scrollToIndex(24);
             for(int i=25;i<=54;++i) { m_view->scrollToIndex(i); waitProbeMs(16); }
-            record("drag30");
+            record("jump30");
             for(int i=53;i>=24;--i) { m_view->scrollToIndex(i); waitProbeMs(16); }
             if(!capture("reverse")) return qApp->exit(3);
+            phase="animatedReverse";
             m_view->setShelfOffset((m_view->itemCount()-8)*DvdShelfController::spacing);
             waitProbeMs(90);
             m_view->setShelfOffset(12*DvdShelfController::spacing);
@@ -579,21 +660,21 @@ public:
             m_view->returnToShelf();
             if(!waitProbeUntil([&] { return m_view->state()==State::Idle; },5000) || !capture("returned"))
                 return qApp->exit(6);
-            for(int i:{0,79,24}) {
+            phase="edges";
+            for(int i:{0,79,int(m_view->itemCount()-1),24}) {
                 m_view->scrollToIndex(i);
                 if(!capture(QString::number(i))) return qApp->exit(7);
             }
-            const auto original=canvas->camera();
-            for(int sign:{-1,1}) {
-                auto camera=original;
-                camera.yaw=sign*15;
-                camera.pitch=sign*10;
-                canvas->setCamera(camera);
-                if(!capture(sign<0?"minus":"plus")) return qApp->exit(8);
-            }
-            canvas->setCamera(original);
+            phase="camera";
             m_view->setEnabled(true);
-            const QPointF center=canvas->rect().center();
+            for(int sign:{-1,1,0}) {
+                mouse(QEvent::MouseButtonPress,center,Qt::RightButton);
+                const auto delta=QPointF((canvas->camera().yaw-sign*15)/0.15,
+                                         (canvas->camera().pitch-sign*10)/0.15);
+                mouse(QEvent::MouseMove,center+delta,Qt::RightButton);
+                mouse(QEvent::MouseButtonRelease,center+delta,Qt::RightButton);
+                if(sign && !capture(sign<0?"minus":"plus")) return qApp->exit(8);
+            }
             QMouseEvent hover(QEvent::MouseMove,center,canvas->mapToGlobal(center),Qt::NoButton,Qt::NoButton,Qt::NoModifier);
             QApplication::sendEvent(canvas,&hover);
             waitProbeMs(500);
@@ -601,6 +682,7 @@ public:
             QEvent leave(QEvent::Leave);
             QApplication::sendEvent(canvas,&leave);
             m_view->setEnabled(false);
+            phase="warmStartup";
             const auto items=m_view->items();
             m_view->setItems({},false);
             waitProbeMs(300);
@@ -608,6 +690,13 @@ public:
             m_view->setItems(items,false);
             m_view->scrollToIndex(24);
             if(!capture("warm")) return qApp->exit(10);
+            if(!replay("warm")) return qApp->exit(13);
+            if(!worstImage.save(out.filePath("worst.png"))) return qApp->exit(14);
+            QFile trace(out.filePath("trace.json"));
+            const auto raw=QJsonDocument(QJsonObject{{"frames",frames},{"inputs",inputs},{"worstFrame",worstFrame},
+                {"width",canvas->width()},{"height",canvas->height()},{"dpr",canvas->devicePixelRatioF()},
+                {"backend",canvas->statistics().backend}}).toJson(QJsonDocument::Compact);
+            if(!trace.open(QIODevice::WriteOnly) || trace.write(raw)!=raw.size()) return qApp->exit(15);
             QFile report(out.filePath("samples.json"));
             const auto json=QJsonDocument(samples).toJson();
             qApp->exit(report.open(QIODevice::WriteOnly) && report.write(json)==json.size() ? 0 : 10);

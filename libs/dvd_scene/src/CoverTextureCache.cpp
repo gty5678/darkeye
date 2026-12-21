@@ -129,6 +129,15 @@ bool CoverTextureCache::DecodeRequest::precedes(const DecodeRequest &b) const
          < std::tuple(b.priority,b.speculative,!b.missing,b.distance,b.order);
 }
 
+void CoverTextureCache::resetDescriptors()
+{
+    ++m_generation;
+    m_alias.clear();
+    m_versions.clear();
+    QMutexLocker lock(&m_joinLock);
+    m_resident.removeIf([](auto it){ return it.value().expired(); });
+}
+
 CoverTextureCache::Request CoverTextureCache::demand(const QString &path,const QString &alternate,
     int pixels,Kind kind,int priority,bool missing,double distance,bool speculative)
 {
@@ -137,13 +146,19 @@ CoverTextureCache::Request CoverTextureCache::demand(const QString &path,const Q
     QDataStream out(&bytes,QIODevice::WriteOnly);
     out<<path<<alternate<<m_revisions.value(path)<<m_revisions.value(alternate);
     const auto source=QString::fromLatin1(QCryptographicHash::hash(bytes,QCryptographicHash::Sha256).toHex());
-    // Revalidate after setItems without removing the existing preview for unchanged paths.
+    // Only a worker can confirm that this generation still names the same file.
     const auto key=textureKey(source+QString::number(m_generation),kind,pixels);
+    if(speculative) {
+        m_protected.insert(physical(key));
+        m_protected.insert(physical(textureKey(source+QString::number(m_generation),kind,256)));
+    }
     if(auto texture=find(key)) {
-        auto it=m_entries.find(key);
+        auto it=m_entries.find(physical(key));
         if(!speculative && it!=m_entries.end() && it->speculative) {
             it->speculative=false;
             m_stats.prefetchHits+=texture!=m_placeholder;
+            if(texture==m_placeholder)
+                QMetaObject::invokeMethod(this,[this,key]{ emit promotedFailure(key); },Qt::QueuedConnection);
         }
         return {key,texture,source};
     }
@@ -162,17 +177,19 @@ CoverTextureCache::Request CoverTextureCache::demand(const QString &path,const Q
     return {key,m_placeholder,source};
 }
 
-std::shared_ptr<const render3d::TextureData> CoverTextureCache::preview(const QString &source,int pixels)
+std::shared_ptr<const render3d::TextureData> CoverTextureCache::preview(const QString &source,int pixels,QString *confirmed)
 {
     for(int h:{pixels,256}) {
         const auto key=textureKey(source+QString::number(m_generation),Kind::Spine,h);
         auto texture=find(key);
         if(!texture || texture==m_placeholder) continue;
-        auto it=m_entries.find(key);
+        auto it=m_entries.find(physical(key));
         if(it!=m_entries.end() && it->speculative) {
             it->speculative=false;
             ++m_stats.prefetchHits;
         }
+        if(confirmed) *confirmed=version(key);
+        ++m_stats.previews;
         return texture;
     }
     return {};
@@ -187,6 +204,12 @@ void CoverTextureCache::endBatch()
         const auto next=m_batch.constFind(it.key());
         if(next!=m_batch.cend() ? next->speculative : it->speculative) reserved+=it->estimate;
     }
+    QList<QString> reclaim;
+    for(auto it=m_entries.cbegin();it!=m_entries.cend();++it)
+        if(it->speculative && !m_protected.contains(it.key())) reclaim.append(it.key());
+    std::sort(reclaim.begin(),reclaim.end(),[&](const auto &a,const auto &b) {
+        return m_entries.constFind(a)->lastUse>m_entries.constFind(b)->lastUse;
+    });
     auto keys=m_batch.keys();
     std::sort(keys.begin(),keys.end(),[&](const auto &a,const auto &b) {
         return m_batch.constFind(a)->precedes(*m_batch.constFind(b));
@@ -194,6 +217,16 @@ void CoverTextureCache::endBatch()
     for(auto key:keys) {
         auto r=m_batch.value(key);
         if(r.speculative && !limit()) continue;
+        // Replace stale-direction entries only under pressure, oldest first.
+        if(r.speculative && !m_running.contains(key)) {
+            const auto need=r.estimate<=limit() ? r.estimate : 4ULL*256*(256/6+36);
+            while(need<=limit() && reserved+need>limit() && !reclaim.isEmpty()) {
+                const auto entry=m_entries.take(reclaim.takeLast());
+                reserved-=entry.bytes;
+                m_bytes-=entry.bytes;
+                m_stats.wastedBytes+=entry.bytes;
+            }
+        }
         if(r.speculative && reserved+r.estimate>limit() && !m_running.contains(key)) {
             if(r.pixels<=256 || r.kind!=Kind::Spine) continue;
             r.pixels=256;
@@ -202,6 +235,7 @@ void CoverTextureCache::endBatch()
             if(m_batch.contains(key) || find(key)) continue;
         }
         if(m_running.contains(key)) {
+            if(m_active.value(key).speculative && !r.speculative) ++m_stats.promoted;
             r.order=m_active.value(key).order;
             m_active.insert(key,r);
         } else {
@@ -262,6 +296,10 @@ void CoverTextureCache::clear()
     m_queued.clear();
     m_obsolete = m_running;
     m_live.removeIf([](auto it) { return it.value().expired(); });
+    {
+        QMutexLocker lock(&m_joinLock);
+        m_resident.clear();
+    }
     m_entries.clear();
     m_bytes = 0;
     emit pendingChanged();
@@ -280,6 +318,8 @@ void CoverTextureCache::startDecodes()
         const DecodeRequest request = m_queued.take(key);
         m_running.insert(key);
         m_active.insert(key,request);
+        m_stats.issued+=request.speculative;
+        emit dispatched(request.path,int(request.kind),request.priority,m_batchId,request.order);
         decode(key, request);
     }
     if(m_diskDirty && m_running.isEmpty()) {
@@ -297,7 +337,17 @@ void CoverTextureCache::decode(const QString &key, const DecodeRequest &request)
         const bool useAlt=!request.alternate.isEmpty() && QFileInfo(request.alternate).isFile();
         const auto path=useAlt ? request.alternate : request.path;
         const auto revision=useAlt ? request.alternateRevision : request.revision;
-        const auto diskKey=request.batch ? textureKey(versionKey(QFileInfo(path),revision),kind,pixels) : key;
+        const auto version=request.batch ? versionKey(QFileInfo(path),revision) : QString();
+        const auto diskKey=request.batch ? textureKey(version,kind,pixels) : key;
+        const auto resource=request.batch ? QStringLiteral("resolved/")+diskKey : key;
+        std::shared_ptr<const render3d::TextureData> resident;
+        if(request.batch) {
+            QMutexLocker lock(&context->m_joinLock);
+            auto &group=context->m_joined[resource];
+            group.append({key,request.order});
+            if(group.size()>1) return;
+            resident=context->m_resident.value(resource).lock();
+        }
         const bool byHeight=kind==Kind::Shelf || kind==Kind::Spine;
         SpineTexture result;
         auto &image=result.image;
@@ -306,9 +356,9 @@ void CoverTextureCache::decode(const QString &key, const DecodeRequest &request)
         const bool disk=kind==Kind::Spine && !directory.isEmpty() && budget>0;
         bool hit=false;
         try {
-            if(hook) hook(path);
-            hit=disk && result.load(directory,diskKey,pixels);
-            if(!hit) {
+            if(!resident && hook) hook(path);
+            hit=!resident && disk && result.load(directory,diskKey,pixels);
+            if(!resident && !hit) {
                 QImageReader reader(path);
                 reader.setAutoTransform(true);
                 const auto original=reader.size();
@@ -344,33 +394,54 @@ void CoverTextureCache::decode(const QString &key, const DecodeRequest &request)
             error=QStringLiteral("Cover decoding failed: %1").arg(path);
         }
         if (!context) return;
-        QMetaObject::invokeMethod(context,[context,token=request.order,image=std::move(image),error,path,key,hit,decoded,disk,width=result.width] {
+        QMetaObject::invokeMethod(context,[context,batch=request.batch,resource,version,resident,token=request.order,image=std::move(image),error,path,key,hit,decoded,disk,width=result.width] {
             if (!context) return;
             if(disk && !hit && width>image.width()) context->m_diskDirty=true;
             auto &stats=context->m_stats;
             stats.decodes+=decoded;
             stats.diskHits+=hit;
-            stats.failures+=image.isNull();
+            stats.failures+=!resident && image.isNull();
             stats.lastSize=image.size();
             stats.outputBytes+=image.sizeInBytes();
             if(width>image.width()) {
                 stats.packedBytes+=image.sizeInBytes();
                 stats.equivalentBytes+=4LL*width*image.height();
             }
-            if(context->m_active.value(key).order!=token) return;
-            const auto active=context->m_active.take(key);
-            context->m_running.remove(key);
-            if (context->m_obsolete.remove(key)) {
+            QList<std::pair<QString,quint64>> group{{key,token}};
+            // Publish the weak result before allowing another worker to claim
+            // this version. Never hold the join lock while emitting signals.
+            QMutexLocker join(batch ? &context->m_joinLock : nullptr);
+            if(batch) group=context->m_joined.take(resource);
+            QList<QString> deliver;
+            bool wanted=false;
+            for(const auto &[alias,order]:group) {
+                if(context->m_active.value(alias).order!=order) continue;
+                auto active=context->m_active.take(alias);
+                context->m_running.remove(alias);
+                if(context->m_obsolete.remove(alias)) continue;
+                wanted=true;
+                if(batch) {
+                    context->m_alias.insert(alias,resource);
+                    context->m_versions.insert(alias,version);
+                }
+                if(!active.speculative) deliver.append(alias);
+            }
+            if(!wanted) {
+                if(batch) join.unlock();
                 stats.obsoleteBytes+=image.sizeInBytes();
                 context->startDecodes();
                 emit context->pendingChanged();
                 return;
             }
             Entry entry;
-            entry.speculative=active.speculative;
+            entry.speculative=deliver.isEmpty();
+            stats.completed+=entry.speculative;
             entry.error=error;
             entry.lastUse=++context->m_clock;
-            if (image.isNull()) entry.texture=context->m_placeholder;
+            if(resident) {
+                entry.texture=resident;
+                entry.bytes=resident->image.sizeInBytes();
+            } else if (image.isNull()) entry.texture=context->m_placeholder;
             else {
                 auto texture=std::make_shared<render3d::TextureData>();
                 texture->source=path;
@@ -387,16 +458,24 @@ void CoverTextureCache::decode(const QString &key, const DecodeRequest &request)
                 // budget so they are not downscaled again on the GPU.
                 texture->preserveSourceResolution=true;
                 texture->image=image;
-                context->m_live.insert(key,texture);
+                context->m_live.insert(resource,texture);
+                if(batch) context->m_resident.insert(resource,texture);
                 entry.texture=std::move(texture);
                 entry.bytes=quint64(image.sizeInBytes());
             }
+            if(batch) join.unlock();
+            auto existing=context->m_entries.find(resource);
+            if(existing!=context->m_entries.end()) {
+                context->m_bytes-=existing->bytes;
+                entry.speculative&=existing->speculative;
+            }
             context->m_bytes+=entry.bytes;
-            context->m_entries.insert(key,std::move(entry));
+            context->m_entries.insert(resource,std::move(entry));
             // Receivers acquire a shared reference before cache eviction.
-            if(!active.speculative) {
-                context->m_origin=hit ? 1 : 0;
-                emit context->textureReady(key);
+            for(const auto &alias:deliver) {
+                if(!context) return;
+                context->m_origin=resident ? 2 : hit ? 1 : 0;
+                emit context->textureReady(alias);
                 if(context) context->m_origin=2;
             }
             if(context) emit context->pendingChanged();
@@ -410,19 +489,24 @@ void CoverTextureCache::decode(const QString &key, const DecodeRequest &request)
 
 std::shared_ptr<const render3d::TextureData> CoverTextureCache::find(const QString &key)
 {
-    const auto it=m_entries.find(key);
-    if (it==m_entries.end()) return m_live.value(key).lock();
+    const auto it=m_entries.find(physical(key));
+    if (it==m_entries.end()) return m_live.value(physical(key)).lock();
     it->lastUse=++m_clock;
     return it->texture;
 }
 QString CoverTextureCache::error(const QString &key) const
 {
-    const auto it=m_entries.constFind(key);
+    const auto it=m_entries.constFind(physical(key));
     return it==m_entries.cend()?QString():it->error;
 }
 void CoverTextureCache::setBudget(quint64 bytes) { m_budget=bytes; evict(); }
 void CoverTextureCache::evict()
 {
+    if(!limit()) {
+        m_queued.removeIf([](auto it){ return it.value().speculative; });
+        for(auto it=m_active.cbegin();it!=m_active.cend();++it)
+            if(it->speculative) m_obsolete.insert(it.key());
+    }
     quint64 speculative=0;
     for(const auto &e:m_entries) if(e.speculative) speculative+=e.bytes;
     while((speculative>limit() || m_bytes>m_budget || m_entries.size()>512) && !m_entries.isEmpty()) {

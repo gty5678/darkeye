@@ -627,8 +627,12 @@ public:
                 QWheelEvent wheel(center,canvas->mapToGlobal(center),{},QPoint(0,-360),Qt::NoButton,Qt::NoModifier,
                                   Qt::NoScrollPhase,false);
                 QApplication::sendEvent(canvas,&wheel);
+                inputs.append(QJsonObject{{"phase",phase},{"elapsed",timer.nsecsElapsed()/1e6},
+                    {"type",int(QEvent::Wheel)},{"angleY",-360},{"target",m_view->shelfTargetOffset()}});
                 waitProbeMs(500);
                 phase=prefix+"Focus";
+                inputs.append(QJsonObject{{"phase",phase},{"elapsed",timer.nsecsElapsed()/1e6},
+                    {"targetId",m_view->items().last().stableId}});
                 if(!m_view->focusItem(m_view->items().last().stableId)
                    || !waitProbeUntil([&]{return m_view->state()==State::Focused && !m_view->pendingCovers();},8000))
                     return false;
@@ -691,6 +695,12 @@ public:
             m_view->scrollToIndex(24);
             if(!capture("warm")) return qApp->exit(10);
             if(!replay("warm")) return qApp->exit(13);
+            phase="drained";
+            const auto *cache=m_view->findChild<CoverTextureCache *>();
+            if(!cache || !waitProbeUntil([&] {
+                return !m_view->pendingCovers() && !cache->pendingCount();
+            },10000)) return qApp->exit(16);
+            record(phase);
             if(!worstImage.save(out.filePath("worst.png"))) return qApp->exit(14);
             QFile trace(out.filePath("trace.json"));
             const auto raw=QJsonDocument(QJsonObject{{"frames",frames},{"inputs",inputs},{"worstFrame",worstFrame},

@@ -30,11 +30,28 @@
 #include <cmath>
 #include <limits>
 #include <numbers>
+#include <functional>
 
 using namespace darkeye::dvd_scene;
 using namespace darkeye::render3d;
 
 namespace {
+// Hold the first queued cache delivery on the stack while the replacement
+// finishes. This controls ordering without sleeps or hooks in the decoder.
+class DelayedCoverDelivery final : public QObject {
+public:
+    std::function<void()> beforeDelivery;
+    bool eventFilter(QObject *receiver,QEvent *event) override
+    {
+        if(event->type()==QEvent::MetaCall && qobject_cast<CoverTextureCache *>(receiver)
+           && beforeDelivery) {
+            auto callback=std::exchange(beforeDelivery,{});
+            callback();
+        }
+        return false;
+    }
+};
+
 QList<DvdItemViewModel> sampleItems(int count,const QString &cover={})
 {
     QList<DvdItemViewModel> items;
@@ -151,6 +168,31 @@ private slots:
         QTRY_COMPARE(small.pendingCount(),0);
         QCOMPARE(small.find(full.key)->image.size(),QSize(32,24));
         QCOMPARE(small.find(full.key)->bandStart,0.f);
+    }
+
+    void spineDiskBudgetAcrossBatches()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const auto path=dir.filePath("cover.png");
+        QVERIFY(numberedCover(4,{952,640}).save(path));
+        for(int i=0;i<40;++i) {
+            QFile entry(dir.filePath(QString("dvd3d-v1-%1.rgba").arg(i,64,16,QChar('0'))));
+            QVERIFY(entry.open(QIODevice::WriteOnly));
+            QCOMPARE(entry.write("old"),3);
+        }
+        QFile unrelated(dir.filePath("dvd3d-v1-preview.rgba"));
+        QVERIFY(unrelated.open(QIODevice::WriteOnly));
+        QCOMPARE(unrelated.write("keep"),4);
+        unrelated.close();
+        {
+            CoverTextureCache cache;
+            cache.setDiskCache(dir.path(),1);
+            auto request=cache.requestSpine(path,640);
+            QTRY_COMPARE(cache.pendingCount(),0);
+            QCOMPARE(cache.find(request.key)->image.size(),QSize(110,640));
+        }
+        QCOMPARE(QDir(dir.path()).entryList({"*.rgba"},QDir::Files),QStringList{"dvd3d-v1-preview.rgba"});
     }
 
     void packedColumns()
@@ -2726,6 +2768,51 @@ private slots:
             QCOMPARE(material->baseColorTexture.get(),full.get());
             QCOMPARE(material->baseColorTileAspect(),952.f/640);
         }
+    }
+
+    void spineLateDelivery()
+    {
+        QTemporaryDir dir;
+        const auto a=dir.filePath("a.png"),b=dir.filePath("b.png");
+        QVERIFY(numberedCover(1,{952,640}).save(a));
+        QVERIFY(numberedCover(2,{953,641}).save(b));
+        GltfLoader loader;
+        DvdSceneWidget view;
+        view.setStreamMode(DvdSceneWidget::StreamMode::Spine);
+        view.setSpineCacheDirectory(dir.path());
+        view.resize(960,540);
+        QVERIFY(view.setModel(loadDvdModel(loader).asset));
+        auto items=sampleItems(5);
+        items[2].coverPath=a;
+        const auto scene=view.renderWidget()->scene();
+        auto selectedCover=[&]() -> std::shared_ptr<const TextureData> {
+            for(const auto &part:scene->renderItems()) {
+                if(!part.material || part.material->name!="cover") continue;
+                auto *node=scene->node(part.node);
+                while(node && node->name!=items[2].stableId) node=scene->node(node->parent);
+                if(node) return part.material->baseColorTexture;
+            }
+            return {};
+        };
+        DelayedCoverDelivery delay;
+        std::shared_ptr<const TextureData> replacement;
+        delay.beforeDelivery=[&] {
+            QCOMPARE(view.coverStatistics().decodes,0);
+            items[2].coverPath=b;
+            QVERIFY(view.setItems(items,false));
+            QVERIFY(view.focusItem(items[2].stableId));
+            QTRY_VERIFY(selectedCover() && selectedCover()->source==b && selectedCover()->bandStart==0);
+            replacement=selectedCover();
+            QCOMPARE(replacement->image.size(),QSize(953,641));
+            QVERIFY(view.pendingCovers()>0);
+        };
+        qApp->installEventFilter(&delay);
+        QVERIFY(view.setItems(items,false));
+        QCOMPARE(view.pendingCovers(),1);
+        QTRY_COMPARE(view.pendingCovers(),0);
+        QVERIFY(replacement);
+        QCOMPARE(selectedCover(),replacement);
+        QVERIFY(view.coverStatistics().decodes>=2);
     }
 
     void spineSceneTransitions()

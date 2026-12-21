@@ -5,6 +5,8 @@
 #include <QDir>
 #include <QSaveFile>
 #include <QMutex>
+#include <QRegularExpression>
+#include <QThread>
 #include <cstring>
 
 namespace darkeye::dvd_scene {
@@ -75,17 +77,22 @@ void SpineTexture::save(const QString &directory,const QString &key,qint64 budge
 
 void SpineTexture::trim(const QString &directory,qint64 budget)
 {
-    // Serialize worker-side sweeps and bound the number of removals per pass.
+    // A single cold load can exceed the budget by more than one batch.
+    // Keep walking this snapshot even if no further requests arrive.
     if(directory.isEmpty() || budget<=0) return;
     static QMutex mutex;
     QMutexLocker lock(&mutex);
-    const auto files=QDir(directory).entryInfoList({"dvd3d-v1-*.rgba"},QDir::Files|QDir::NoSymLinks,QDir::Time);
+    auto files=QDir(directory).entryInfoList({"dvd3d-v1-*.rgba"},QDir::Files|QDir::NoSymLinks,QDir::Time);
+    const QRegularExpression cacheName(QStringLiteral("^dvd3d-v1-[0-9a-f]{64}\\.rgba$"));
+    files.removeIf([&](const QFileInfo &file) { return !cacheName.match(file.fileName()).hasMatch(); });
     qint64 used=0;
     int removed=0;
     for(const auto &file:files) used+=file.size();
-    for(auto it=files.crbegin();it!=files.crend() && used>budget && removed<32;++it) {
+    for(auto it=files.crbegin();it!=files.crend() && used>budget;++it) {
+        // A concurrent hit or atomic rebuild may have refreshed this entry.
+        if(QFileInfo(it->absoluteFilePath()).lastModified()!=it->lastModified()) continue;
         if(QFile::remove(it->absoluteFilePath())) used-=it->size();
-        ++removed;
+        if(++removed%32==0) QThread::yieldCurrentThread();
     }
 }
 }

@@ -45,7 +45,7 @@ public:
     // Cap physical render pixels during movement. Zero uses native resolution throughout.
     void setMotionRenderPixelBudget(int maxPixels);
     // Limit the CPU cache of decoded covers. Live textures keep their source size.
-    enum class StreamMode { Legacy, Spine };
+    enum class StreamMode { Legacy, Spine, Predict };
     void setStreamMode(StreamMode mode);
     void setSpineCacheDirectory(const QString &directory,qint64 budget=256LL*1024*1024);
     CoverTextureCache::Statistics coverStatistics() const;

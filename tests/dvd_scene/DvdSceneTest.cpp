@@ -1,3 +1,5 @@
+#include "../../libs/dvd_scene/src/ShelfStreamPlanner.h"
+#include <QSemaphore>
 #include <QThread>
 #include "dvd_scene/DvdSceneWidget.h"
 #include "dvd_scene/DvdFrameScheduler.h"
@@ -1477,6 +1479,174 @@ private slots:
         delete pending; // queued completion cannot use the destroyed cache
     }
 
+    void predictionWindows()
+    {
+        using P=ShelfStreamPlanner;
+        using M=P::Motion;
+        const auto forward=P::plan(30,60,100,M::DirectDrag,100,0);
+        QCOMPARE(forward.right,14);
+        QCOMPARE(forward.left,2);
+        QCOMPARE(P::plan(30,60,100,M::DirectDrag,-100,0).left,14);
+        QCOMPARE(P::plan(30,60,100,M::AnimatedTarget,0,30).right,24);
+        QCOMPARE(P::plan(0,98,100,M::AnimatedTarget,0,30).right,1);
+        QCOMPARE(P::plan(730,770,1000,M::Jump,0,-744).left,2);
+        QCOMPARE(P::plan(0,-1,0,M::Jump,0,0).right,0);
+        P p;
+        p.sample(10,1);
+        p.sample(12,1.02);
+        QVERIFY(p.speed>0);
+        p.sample(11.9,1.021);
+        QVERIFY(p.speed<0);
+        p.sample(12,1.021);
+        QCOMPARE(p.speed,0.0);
+    }
+
+    void batchScheduling()
+    {
+        using K=CoverTextureCache::Kind;
+        QSemaphore entered,release;
+        CoverTextureCache cache;
+        cache.setWorkers(1,[&](QString path) {
+            if(path=="block") { entered.release(); release.tryAcquire(1,5000); }
+        });
+        QSignalSpy ready(&cache,&CoverTextureCache::textureReady);
+        cache.beginBatch();
+        cache.demand("block",{},256,K::Spine,3,true,0,true);
+        cache.demand("old",{},0,K::Original,3,true,1,true);
+        cache.endBatch();
+        QVERIFY(entered.tryAcquire(1,3000));
+        QCOMPARE(cache.foregroundCount(),0);
+        cache.beginBatch();
+        cache.demand("old",{},0,K::Original,0,true,1);
+        cache.endBatch();
+        cache.beginBatch();
+        cache.demand("old",{},0,K::Original,3,true,1);
+        auto selected=cache.demand("new",{},0,K::Original,0,true,2);
+        cache.demand("new",{},0,K::Original,3,true,1);
+        cache.endBatch();
+        release.release();
+        QTRY_COMPARE(cache.pendingCount(),0);
+        QCOMPARE(ready.size(),2);
+        QCOMPARE(ready.first().first().toString(),selected.key);
+        cache.setPrefetchBudget(0);
+        cache.beginBatch();
+        cache.demand("idle",{},256,K::Spine,3,true,0,true);
+        cache.endBatch();
+        QCOMPARE(cache.pendingCount(),0);
+    }
+
+    void batchResubscription()
+    {
+        using K=CoverTextureCache::Kind;
+        QSemaphore entered,release;
+        CoverTextureCache cache;
+        cache.setWorkers(2,[&](QString path) {
+            if(path=="A" || path=="B") { entered.release(); release.tryAcquire(1,5000); }
+        });
+        QSignalSpy ready(&cache,&CoverTextureCache::textureReady);
+        cache.beginBatch();
+        auto a=cache.demand("A",{},256,K::Spine,3,true,0,true);
+        cache.demand("B",{},256,K::Spine,3,true,1,true);
+        cache.endBatch();
+        QVERIFY(entered.tryAcquire(1,3000));
+        cache.beginBatch();
+        cache.demand("B",{},256,K::Spine,3,true,1,true);
+        cache.demand("urgent",{},0,K::Original,0,true,0);
+        cache.endBatch();
+        QTRY_COMPARE(ready.size(),1);
+        QCOMPARE(entered.available(),0);
+        cache.beginBatch();
+        cache.demand("A",{},256,K::Spine,1,true,0);
+        cache.endBatch();
+        release.release(2);
+        QTRY_COMPARE(cache.pendingCount(),0);
+        QCOMPARE(ready.size(),2);
+        QCOMPARE(ready.last().first().toString(),a.key);
+        QCOMPARE(entered.available(),0);
+    }
+
+    void previewWhileUpgradeBlocked()
+    {
+        QTemporaryDir dir;
+        const auto path=dir.filePath("low.png");
+        const auto alternate=dir.filePath("other.png");
+        QVERIFY(numberedCover(1,{952,640}).save(path));
+        QVERIFY(numberedCover(2,{952,640}).save(alternate));
+        using K=CoverTextureCache::Kind;
+        QSemaphore entered,release;
+        CoverTextureCache cache;
+        QSignalSpy ready(&cache,&CoverTextureCache::textureReady);
+        cache.setPrefetchBudget(96000);
+        cache.beginBatch();
+        cache.demand(path,{},640,K::Spine,3,true,0,true);
+        cache.endBatch();
+        QTRY_COMPARE(cache.pendingCount(),0);
+        QCOMPARE(ready.size(),0);
+        cache.setWorkers(1,[&](QString) { entered.release(); release.tryAcquire(1,5000); });
+        cache.beginBatch();
+        const auto high=cache.demand(path,{},640,K::Spine,1,true,0);
+        cache.endBatch();
+        QVERIFY(entered.tryAcquire(1,3000));
+        const auto low=cache.preview(high.sourceVersion,640);
+        QVERIFY(low);
+        QCOMPARE(low->image.height(),256);
+        QTest::qWait(300);
+        QCOMPARE(cache.preview(high.sourceVersion,640),low);
+        QCOMPARE(ready.size(),0);
+        release.release();
+        QTRY_COMPARE(ready.size(),1);
+        QCOMPARE(cache.preview(high.sourceVersion,640)->image.height(),640);
+        QCOMPARE(cache.statistics().prefetchHits,1);
+        cache.beginBatch();
+        const auto changed=cache.demand(path,alternate,640,K::Spine,1,true,0);
+        QVERIFY(changed.key!=high.key);
+        cache.endBatch();
+        QVERIFY(entered.tryAcquire(1,3000));
+        cache.clear();
+        release.release();
+        QTRY_COMPARE(cache.pendingCount(),0);
+        QCOMPARE(ready.size(),1);
+        QVERIFY(!cache.find(changed.key));
+        QVERIFY(cache.statistics().obsoleteBytes>0);
+        cache.setWorkers(1);
+        cache.beginBatch();
+        const auto replacement=cache.demand(path,alternate,640,K::Spine,1,true,0);
+        cache.endBatch();
+        QTRY_COMPARE(ready.size(),2);
+        QCOMPARE(cache.find(replacement.key)->source,alternate);
+        cache.invalidate(alternate);
+        cache.beginBatch();
+        QVERIFY(cache.demand(path,alternate,640,K::Spine,1,true,0).key!=replacement.key);
+    }
+
+    void predictiveJump()
+    {
+        GltfLoader loader;
+        DvdSceneWidget view;
+        view.setStreamMode(DvdSceneWidget::StreamMode::Predict);
+        view.setFixedSize(1000,700);
+        QVERIFY(view.setModel(loadDvdModel(loader).asset));
+        auto items=sampleItems(1000);
+        view.renderWidget()->setProgressiveEnabled(false);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        items[375].coverPath="unexpected";
+        QVERIFY(view.setItems(items,false));
+        view.scrollToIndex(6);
+        view.scrollToIndex(750);
+        QVERIFY(view.visibleItemCount()>0 && view.visibleItemCount()<60);
+        QCOMPARE(view.coverStatistics().failures,0);
+        QCOMPARE(view.pendingCovers(),0);
+        QCOMPARE(view.coverStatistics().requests[3],0);
+        QTRY_COMPARE(view.renderWidget()->statistics().geometryCount,4);
+        QTest::qWait(250);
+        auto frames=view.renderWidget()->statistics().submittedFrames;
+        const auto revision=view.renderWidget()->scene()->revision();
+        QTest::qWait(200);
+        QCOMPARE(view.renderWidget()->statistics().submittedFrames,frames);
+        QCOMPARE(view.renderWidget()->scene()->revision(),revision);
+    }
+
     void coverCacheDiscardsObsoleteRequests()
     {
         QTemporaryDir temporary;
@@ -2815,8 +2985,16 @@ private slots:
         QVERIFY(view.coverStatistics().decodes>=2);
     }
 
+    void spineSceneTransitions_data()
+    {
+        QTest::addColumn<bool>("predict");
+        QTest::newRow("spine")<<false;
+        QTest::newRow("predict")<<true;
+    }
+
     void spineSceneTransitions()
     {
+        QFETCH(bool,predict);
         QTemporaryDir dir;
         const auto slow=dir.filePath("large.png"),fast=dir.filePath("small.png");
         QVERIFY(numberedCover(1,{3000,2015}).save(slow));
@@ -2826,7 +3004,7 @@ private slots:
         QVERIFY(asset);
         QVERIFY(!DvdCaseFactory(model()).supportsSpine());
         DvdSceneWidget view;
-        view.setStreamMode(DvdSceneWidget::StreamMode::Spine);
+        view.setStreamMode(predict ? DvdSceneWidget::StreamMode::Predict : DvdSceneWidget::StreamMode::Spine);
         view.setSpineCacheDirectory(dir.path());
         view.resize(960,540);
         QVERIFY(view.setModel(asset.asset));

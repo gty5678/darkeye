@@ -416,7 +416,7 @@ DvdShelfView::DvdShelfView(QSqlDatabase database, QSqlDatabase privateDatabase,
       m_fanartDirectory(fanartDirectory), m_scene(new dvd_scene::DvdSceneWidget(this))
 {
     initializeResources();
-    m_scene->setStreamMode(dvd_scene::DvdSceneWidget::StreamMode::Spine);
+    m_scene->setStreamMode(dvd_scene::DvdSceneWidget::StreamMode::Predict);
     m_scene->setSpineCacheDirectory(QDir(settings::Paths().cacheDirectory()).filePath(QStringLiteral("dvd-spines-3d-v1")));
     setObjectName(QStringLiteral("DvdShelfView"));
     auto *layout = new QVBoxLayout(this);

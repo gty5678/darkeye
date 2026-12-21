@@ -3,6 +3,7 @@
 #include "dvd_scene/DvdFrameScheduler.h"
 #include "dvd_scene/DvdShelfController.h"
 #include "DvdSceneResources.h"
+#include "ShelfStreamPlanner.h"
 #include "render3d/Raycaster.h"
 #include <QElapsedTimer>
 #include <QGuiApplication>
@@ -69,6 +70,48 @@ struct DvdSceneWidget::Impl {
     DvdInteractionController interaction{*scene,cases,[this](Sound sound) { playSound(sound); }};
     std::unique_ptr<DvdCaseFactory> factory;
     CoverTextureCache covers;
+    using Motion=ShelfStreamPlanner::Motion;
+    Motion motion=Motion::LayoutReset;
+    ShelfStreamPlanner planner;
+    QTimer dragIdle;
+    bool directDrag=false;
+    QHash<QString,QList<QString>> subscribers;
+    QHash<QString,int> priorities,origins;
+    QHash<QString,double> waiting;
+
+    void submitted(const QString &id,int origin)
+    {
+        if(waiting.contains(id)) covers.recordSubmission((now()-waiting.take(id))*1000,origin);
+    }
+
+    void countPlaceholders()
+    {
+        int count=0;
+        for(const auto &[id,instance]:cases)
+            count+=instance.displayedCover==covers.placeholder();
+        covers.setPlaceholderCount(count);
+    }
+
+    int pending() const
+    {
+        return streamMode==StreamMode::Predict ? covers.foregroundCount() : covers.pendingCount();
+    }
+
+    double horizon() const
+    {
+        const auto stats=covers.statistics();
+        auto samples=stats.latencyMs[0]+stats.latencyMs[1]+stats.latencyMs[2];
+        if(samples.size()<8) return 0.12;
+        std::sort(samples.begin(),samples.end());
+        return samples[int(std::ceil(samples.size()*0.95))-1]/1000+1.0/std::max(1.0,double(currentRefreshRate()));
+    }
+
+    void sortReady()
+    {
+        std::stable_sort(readyCovers.begin(),readyCovers.end(),[this](const auto &a,const auto &b) {
+            return priorities.value(a.key,3)<priorities.value(b.key,3);
+        });
+    }
     StreamMode streamMode=StreamMode::Legacy;
     QSet<QString> packedRequests;
     QList<CoverTextureCache::Request> readyCovers;
@@ -204,16 +247,31 @@ struct DvdSceneWidget::Impl {
             onFrameSubmitted();
         });
         QObject::connect(canvas,&RhiSceneWidget::renderingError,owner,&DvdSceneWidget::sceneError);
+        dragIdle.setSingleShot(true);
+        QObject::connect(&dragIdle,&QTimer::timeout,owner,[this] {
+            if(motion==Motion::DirectDrag) {
+                motion=Motion::Jump;
+                planner={};
+                refreshVisible();
+            }
+        });
+        QObject::connect(&covers,&CoverTextureCache::pendingChanged,owner,[this] {
+            if(!covers.foregroundCount()) syncInteraction();
+        });
         coverUploadTimer.setSingleShot(true);
         coverUploadTimer.setInterval(16);
         QObject::connect(&coverUploadTimer,&QTimer::timeout,owner,[this] { applyReadyCovers(); });
         QObject::connect(&covers,&CoverTextureCache::textureReady,owner,[this](const QString &key) {
+            if(!subscribers.contains(key)) return;
+            origins.insert(key,covers.deliveryOrigin());
             const auto texture=covers.find(key);
             if(!texture || !factory) return;
             if(key==coverKeys.value(interaction.selectedId())) {
                 if(applyCover({key,texture})) canvas->update();
             } else {
+                readyCovers.removeIf([&](const auto &r){ return r.key==key; });
                 readyCovers.append({key,texture});
+                sortReady();
                 if(!coverUploadTimer.isActive()) coverUploadTimer.start();
             }
             syncInteraction();
@@ -225,13 +283,19 @@ struct DvdSceneWidget::Impl {
     bool applyCover(const CoverTextureCache::Request &cover)
     {
         bool changed=false;
-        for(auto &[id,instance]:cases) {
-            if(coverKeys.value(id)!=cover.key) continue;
+        const int origin=origins.take(cover.key);
+        for(const auto &id:subscribers.value(cover.key)) {
+            auto it=cases.find(id);
+            if(it==cases.end() || coverKeys.value(id)!=cover.key) continue;
+            auto &instance=it->second;
+            if(instance.displayedCover==cover.texture) continue;
+            if(cover.texture!=covers.placeholder()) submitted(id,origin);
             if(cover.texture==covers.placeholder() && instance.displayedCover
                && instance.displayedCover->bandStart>0) continue;
             factory->setCover(*scene,instance,cover.texture);
             changed=true;
         }
+        countPlaceholders();
         return changed;
     }
 
@@ -386,7 +450,7 @@ struct DvdSceneWidget::Impl {
     void syncInteraction()
     {
         canvas->setInteractionActive(needsAnimationTick() || wheelScrolling || dragButton!=Qt::NoButton
-            || !motionBufferSize.isEmpty() || covers.pendingCount()>0 || !readyCovers.isEmpty());
+            || !motionBufferSize.isEmpty() || pending()>0 || !readyCovers.isEmpty());
     }
 
     void restoreResolution()
@@ -615,6 +679,7 @@ struct DvdSceneWidget::Impl {
             caseFades.erase(root);
             scene->removeNode(root);
         }
+        waiting.remove(it->first);
         coverKeys.remove(it->first);
         packedRequests.remove(it->first);
         coverHeights.remove(it->first);
@@ -728,6 +793,10 @@ struct DvdSceneWidget::Impl {
 
     void purgeCoverCache()
     {
+        dragIdle.stop();
+        waiting.clear();
+        subscribers.clear();
+        origins.clear();
         covers.clear();
         readyCovers.clear();
         coverKeys.clear();
@@ -750,7 +819,9 @@ struct DvdSceneWidget::Impl {
             canvas->size(),camera.yaw,camera.pitch
         };
         // Sub-slot movement updates transforms without changing residency.
-        if(!force && !deferredUnload && visibleRanges==ranges) return;
+        const bool predict=streamMode==StreamMode::Predict;
+        if(!force && !deferredUnload && visibleRanges==ranges && !predict) return;
+        if(!visibleRanges || visibleRanges->viewport!=ranges.viewport) planner={};
         const auto matrices=camera.matrices(canvas->size());
         visibleRanges=ranges;
         deferredUnload=false;
@@ -778,7 +849,7 @@ struct DvdSceneWidget::Impl {
         const auto selected=interaction.selectedId();
         const auto hovered=interaction.hoveredId();
         const auto [firstVisible,visibleCount]=ranges.visible;
-        const bool pack=streamMode==StreamMode::Spine && factory->supportsSpine();
+        const bool pack=streamMode!=StreamMode::Legacy && factory->supportsSpine();
         QSet<int> exposed{0,int(shelf.items().size())-1};
         if(pack) {
             for(const auto &id:desired) {
@@ -798,16 +869,36 @@ struct DvdSceneWidget::Impl {
                 exposed.insert(index+1);
             }
         }
+        const double slot=shelfOffset/DvdShelfController::spacing;
+        const double target=shelfTargetOffset/DvdShelfController::spacing;
+        int first=firstVisible,last=firstVisible+visibleCount-1;
+        if(predict && matrices && visibleCount) {
+            const auto onScreen=[&](int i) {
+                return ShelfStreamPlanner::onScreen(*matrices,canvas->size(),
+                    DvdCaseFactory::shelfTransform(i).translation.x()-shelfOffset);
+            };
+            while(first<last && !onScreen(first)) ++first;
+            while(last>first && !onScreen(last)) --last;
+        }
+        const auto window=ShelfStreamPlanner::plan(first,last,int(shelf.items().size()),motion,
+            planner.speed,target-slot,predict ? horizon() : 0.12);
+        if(predict) covers.beginBatch();
+        priorities.clear();
         QList<QString> ordered;
         for(const auto &id:desired) {
             const int index=shelf.indexOf(id);
             const auto it=cases.find(id);
             const bool returning=it!=cases.end() && it->second.detailed && interaction.active(it->second);
             const bool original=id==selected || id==hovered || returning;
+            if(predict && !original && coverKeys.contains(id) && it!=cases.end()
+               && (index<start || index>=start+count) && it->second.displayedCover
+               && it->second.displayedCover!=covers.placeholder() && !exposed.contains(index))
+                continue;
             const bool visible=index>=firstVisible && index<firstVisible+visibleCount;
-            const int height=original ? 0 : visible ? shelfCoverHeight(index,matrices) : 256;
+            const bool approaching=predict && index>=first-window.left && index<=last+window.right;
+            const int height=original ? 0 : (visible || approaching) ? shelfCoverHeight(index,matrices) : 256;
             const bool narrow=pack && !original && !exposed.contains(index);
-            if(!coverKeys.contains(id) || coverHeights.value(id,-1)!=height || packedRequests.contains(id)!=narrow) {
+            if(predict || !coverKeys.contains(id) || coverHeights.value(id,-1)!=height || packedRequests.contains(id)!=narrow) {
                 if(narrow) packedRequests.insert(id);
                 else packedRequests.remove(id);
                 coverHeights.insert(id,height);
@@ -828,10 +919,29 @@ struct DvdSceneWidget::Impl {
             auto it=cases.find(id);
             const bool hasCoverKey=coverKeys.contains(id);
             const int height=coverHeights.value(id);
-            const auto cover=height==0
+            const bool missing=it==cases.end() || !it->second.displayedCover
+                || it->second.displayedCover==covers.placeholder();
+            const int priority=id==selected || (height==0 && id!=hovered) ? 0 : id==hovered ? 1 :
+                window.priority(index,missing,exposed.contains(index));
+            const auto kind=height==0 ? CoverTextureCache::Kind::Original :
+                packedRequests.contains(id) ? CoverTextureCache::Kind::Spine : CoverTextureCache::Kind::Shelf;
+            const double distance=index<first ? first-index : index>last ? index-last : std::abs(index-slot);
+            if(missing && !waiting.contains(id) && (!item.coverPath.isEmpty() || !item.alternateCoverPath.isEmpty()))
+                waiting.insert(id,now());
+            auto cover=predict
+                ? covers.demand(item.coverPath,item.alternateCoverPath,height,kind,priority,missing,distance)
+                : height==0
                 ? covers.requestOriginal(item.coverPath,item.alternateCoverPath,true)
                 : packedRequests.contains(id) ? covers.requestSpine(item.coverPath,height,item.alternateCoverPath)
                 : covers.requestShelf(item.coverPath,height,item.alternateCoverPath);
+            if(predict && missing && pack && height!=0 && !cover.key.isEmpty() && cover.texture==covers.placeholder()) {
+                const int previewHeight=height ? height : shelfCoverHeight(index,matrices);
+                if(auto preview=covers.preview(cover.sourceVersion,previewHeight))
+                    cover.texture=std::move(preview);
+            }
+            priorities.insert(cover.key,std::min(priority,priorities.value(cover.key,3)));
+            if(missing && cover.texture!=covers.placeholder() && !origins.contains(cover.key))
+                submitted(id,2);
             if(it==cases.end()) {
                 auto instance=factory->create(*scene,item,index,cover.texture);
                 instance.sourceVersion=cover.sourceVersion;
@@ -859,6 +969,25 @@ struct DvdSceneWidget::Impl {
                 }
             }
         }
+        countPlaceholders();
+        subscribers.clear();
+        for(auto it=coverKeys.cbegin();it!=coverKeys.cend();++it)
+            if(!it.value().isEmpty()) subscribers[it.value()].append(it.key());
+        if(predict) {
+            const auto prefetch=[&](int i,int edge,int rank) {
+                if(!pack || i<0 || i>=shelf.items().size()) return;
+                const auto &item=shelf.items()[i];
+                if(desired.contains(item.stableId)) return;
+                covers.demand(item.coverPath,item.alternateCoverPath,shelfCoverHeight(edge,matrices),
+                              CoverTextureCache::Kind::Spine,3,true,rank,true);
+            };
+            for(int n=1;n<=window.left;++n) prefetch(first-n,first,n);
+            for(int n=1;n<=window.right;++n) prefetch(last+n,last,n);
+            if(motion==Motion::AnimatedTarget && std::abs(target-slot)>24)
+                for(int n=-1;n<=1;++n) prefetch(qRound(target)+n,qRound(slot),std::abs(n));
+            covers.endBatch();
+            sortReady();
+        }
         if(selected!=focusedCoverId && !selected.isEmpty()) {
             const auto key=coverKeys.value(selected);
             const auto queued=std::find_if(readyCovers.begin(),readyCovers.end(),
@@ -871,7 +1000,8 @@ struct DvdSceneWidget::Impl {
         }
         focusedCoverId=selected;
         const QSet<QString> activeCoverKeys(coverKeys.cbegin(),coverKeys.cend());
-        covers.retainRequests(activeCoverKeys);
+        if(!predict) covers.retainRequests(activeCoverKeys);
+        origins.removeIf([&](auto it){ return !activeCoverKeys.contains(it.key()); });
         readyCovers.removeIf([&activeCoverKeys](const auto &cover) {
             return !activeCoverKeys.contains(cover.key);
         });
@@ -1178,6 +1308,10 @@ bool DvdSceneWidget::setModel(std::shared_ptr<const ModelAsset> model)
     d->coverHeights.clear();
     d->packedRequests.clear();
     d->readyCovers.clear();
+    d->motion=Impl::Motion::LayoutReset;
+    d->waiting.clear();
+    d->subscribers.clear();
+    d->covers.resetDescriptors();
     d->covers.retainRequests({});
     d->scene->clear();
     d->closedPoints.clear(); d->openPoints.clear();
@@ -1274,6 +1408,9 @@ bool DvdSceneWidget::setItems(QList<DvdItemViewModel> items,bool animateChanges)
     }
     auto oldShelf=std::exchange(d->shelf,std::move(next));
     d->visibleRanges.reset();
+    d->motion=Impl::Motion::LayoutReset;
+    d->waiting.clear();
+    d->covers.resetDescriptors();
     d->coverKeys.clear(); // re-check path versions after an explicit data update
     for(auto it=d->cases.begin();it!=d->cases.end();) {
         if(d->shelf.indexOf(it->first)<0) d->removeCase(it++,animateCases);
@@ -1484,12 +1621,20 @@ void DvdSceneWidget::setShelfOffset(float x,bool immediate)
 {
     d->keyboardShelfTarget=false;
     d->initialShelfPosition=false;
+    if(!std::isfinite(x)) return;
     d->shelfTargetOffset=d->shelf.clampShelfOffset(x);
+    d->motion=!immediate ? Impl::Motion::AnimatedTarget :
+        d->directDrag ? Impl::Motion::DirectDrag : Impl::Motion::Jump;
+    if(d->directDrag) {
+        d->planner.sample(d->shelfTargetOffset/DvdShelfController::spacing,d->now());
+        if(d->streamMode==StreamMode::Predict) d->dragIdle.start(80);
+    } else d->planner={};
     if(d->shelfMoving()) d->clearHover(false);
     if(immediate) {
         d->shelfOffset=d->shelfTargetOffset;
         d->refreshPresentation();
     } else {
+        if(d->streamMode==StreamMode::Predict) d->refreshVisible();
         d->notify();
         d->updateTimer();
     }
@@ -1528,6 +1673,7 @@ void DvdSceneWidget::setMotionRenderPixelBudget(int maxPixels)
 }
 void DvdSceneWidget::setStreamMode(StreamMode mode)
 {
+    if(d->streamMode!=mode) d->coverKeys.clear();
     d->streamMode=mode;
     d->refreshVisible();
     d->canvas->update();
@@ -1560,7 +1706,7 @@ QString DvdSceneWidget::selectedId() const { return d->interaction.selectedId();
 DvdInteractionController::State DvdSceneWidget::state() const { return d->interaction.state(); }
 int DvdSceneWidget::itemCount() const { return int(d->shelf.items().size()); }
 int DvdSceneWidget::visibleItemCount() const { return int(d->cases.size()); }
-int DvdSceneWidget::pendingCovers() const { return d->covers.pendingCount()+int(d->readyCovers.size()); }
+int DvdSceneWidget::pendingCovers() const { return d->pending()+int(d->readyCovers.size()); }
 quint64 DvdSceneWidget::cachedCoverBytes() const { return d->covers.bytes(); }
 RhiSceneWidget *DvdSceneWidget::renderWidget() const { return d->canvas; }
 const QList<DvdItemViewModel> &DvdSceneWidget::items() const { return d->shelf.items(); }
@@ -1638,6 +1784,7 @@ bool DvdSceneWidget::eventFilter(QObject *object,QEvent *event)
         });
         break;
     case QEvent::DevicePixelRatioChange:
+        d->planner={};
         d->refreshVisible(nullptr,true);
         break;
     case QEvent::MouseButtonPress: {
@@ -1651,6 +1798,9 @@ bool DvdSceneWidget::eventFilter(QObject *object,QEvent *event)
         d->pressPosition=d->lastPosition=mouse->position();
         d->moved=false;
         d->lastDragTime=d->now();
+        d->planner={};
+        d->planner.anchor=d->planner.last=d->shelfOffset/DvdShelfController::spacing;
+        d->planner.time=d->lastDragTime;
         d->dragVelocity=0;
         d->pressedItem={};
         d->hoverCandidate.clear();
@@ -1683,6 +1833,7 @@ bool DvdSceneWidget::eventFilter(QObject *object,QEvent *event)
             d->dismissRefreshSnapshot();
             d->cameraReset.reset();
             d->clearHover(false);
+            d->motion=Impl::Motion::CameraOnly;
             d->camera.yaw=std::clamp(d->camera.yaw-float(delta.x())*0.15f,-15.0f,15.0f);
             d->camera.pitch=std::clamp(d->camera.pitch-float(delta.y())*0.15f,-10.0f,10.0f);
             d->canvas->setCamera(d->camera);
@@ -1696,7 +1847,9 @@ bool DvdSceneWidget::eventFilter(QObject *object,QEvent *event)
             const double time=d->now();
             d->dragVelocity=distance/float(std::max(0.008,time-d->lastDragTime));
             d->lastDragTime=time;
+            d->directDrag=true;
             setShelfOffset(d->shelfOffset+distance,true);
+            d->directDrag=false;
         } else if(mouse->buttons()==Qt::NoButton) {
             d->hoverPosition=mouse->position();
             d->hoverPositionValid=true;

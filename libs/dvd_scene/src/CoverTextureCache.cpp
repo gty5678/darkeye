@@ -66,7 +66,10 @@ void CoverTextureCache::setDiskCache(QString directory,qint64 budget)
 
 void CoverTextureCache::invalidate(const QString &path)
 {
-    if(!path.isEmpty()) m_revisions.insert(QFileInfo(path).absoluteFilePath(),QUuid::createUuid().toString());
+    if(path.isEmpty()) return;
+    const auto revision=QUuid::createUuid().toString();
+    m_revisions.insert(path,revision);
+    m_revisions.insert(QFileInfo(path).absoluteFilePath(),revision);
 }
 
 static QString versionKey(const QFileInfo &file,const QString &revision)
@@ -101,28 +104,167 @@ CoverTextureCache::Request CoverTextureCache::requestImage(const QString &path,
         pending->focused|=focused;
     } else if(!m_running.contains(key)) {
         m_queued.insert(key, {file.filePath(), pixels, ++m_requestOrder, focused, kind, revision});
+        m_stats.maxQueue=std::max(m_stats.maxQueue,quint64(m_queued.size()));
         startDecodes();
     }
     return {key,m_placeholder,source};
 }
 
+void CoverTextureCache::recordSubmission(double milliseconds,int source)
+{
+    auto &samples=m_stats.latencyMs[source];
+    if(samples.size()>=256) samples.removeFirst();
+    samples.append(milliseconds);
+}
+
+bool CoverTextureCache::DecodeRequest::precedes(const DecodeRequest &b) const
+{
+    if(batch!=b.batch) return batch;
+    if(!batch) {
+        if(focused!=b.focused) return focused;
+        if(pixels!=b.pixels) return pixels>b.pixels;
+        return order<b.order;
+    }
+    return std::tuple(priority,speculative,!missing,distance,order)
+         < std::tuple(b.priority,b.speculative,!b.missing,b.distance,b.order);
+}
+
+CoverTextureCache::Request CoverTextureCache::demand(const QString &path,const QString &alternate,
+    int pixels,Kind kind,int priority,bool missing,double distance,bool speculative)
+{
+    if(path.isEmpty() && alternate.isEmpty()) return {{},m_placeholder};
+    QByteArray bytes;
+    QDataStream out(&bytes,QIODevice::WriteOnly);
+    out<<path<<alternate<<m_revisions.value(path)<<m_revisions.value(alternate);
+    const auto source=QString::fromLatin1(QCryptographicHash::hash(bytes,QCryptographicHash::Sha256).toHex());
+    // Revalidate after setItems without removing the existing preview for unchanged paths.
+    const auto key=textureKey(source+QString::number(m_generation),kind,pixels);
+    if(auto texture=find(key)) {
+        auto it=m_entries.find(key);
+        if(!speculative && it!=m_entries.end() && it->speculative) {
+            it->speculative=false;
+            m_stats.prefetchHits+=texture!=m_placeholder;
+        }
+        return {key,texture,source};
+    }
+    DecodeRequest r{path,pixels,++m_requestOrder,false,kind,m_revisions.value(path)};
+    r.source=source+QString::number(m_generation);
+    r.alternate=alternate;
+    r.alternateRevision=m_revisions.value(alternate);
+    r.batch=true;
+    r.priority=priority;
+    r.distance=distance;
+    r.missing=missing;
+    r.speculative=speculative;
+    r.estimate=4ULL*pixels*(pixels/6+36);
+    auto it=m_batch.find(key);
+    if(it==m_batch.end() || r.precedes(*it)) m_batch.insert(key,r);
+    return {key,m_placeholder,source};
+}
+
+std::shared_ptr<const render3d::TextureData> CoverTextureCache::preview(const QString &source,int pixels)
+{
+    for(int h:{pixels,256}) {
+        const auto key=textureKey(source+QString::number(m_generation),Kind::Spine,h);
+        auto texture=find(key);
+        if(!texture || texture==m_placeholder) continue;
+        auto it=m_entries.find(key);
+        if(it!=m_entries.end() && it->speculative) {
+            it->speculative=false;
+            ++m_stats.prefetchHits;
+        }
+        return texture;
+    }
+    return {};
+}
+
+void CoverTextureCache::endBatch()
+{
+    QSet<QString> wanted;
+    quint64 reserved=0;
+    for(const auto &e:m_entries) if(e.speculative) reserved+=e.bytes;
+    for(auto it=m_active.cbegin();it!=m_active.cend();++it) {
+        const auto next=m_batch.constFind(it.key());
+        if(next!=m_batch.cend() ? next->speculative : it->speculative) reserved+=it->estimate;
+    }
+    auto keys=m_batch.keys();
+    std::sort(keys.begin(),keys.end(),[&](const auto &a,const auto &b) {
+        return m_batch.constFind(a)->precedes(*m_batch.constFind(b));
+    });
+    for(auto key:keys) {
+        auto r=m_batch.value(key);
+        if(r.speculative && !limit()) continue;
+        if(r.speculative && reserved+r.estimate>limit() && !m_running.contains(key)) {
+            if(r.pixels<=256 || r.kind!=Kind::Spine) continue;
+            r.pixels=256;
+            r.estimate=4ULL*256*(256/6+36);
+            key=textureKey(r.source,r.kind,r.pixels);
+            if(m_batch.contains(key) || find(key)) continue;
+        }
+        if(m_running.contains(key)) {
+            r.order=m_active.value(key).order;
+            m_active.insert(key,r);
+        } else {
+            if(r.speculative) {
+                if(reserved+r.estimate>limit()) continue;
+                reserved+=r.estimate;
+            }
+            auto old=m_queued.constFind(key);
+            if(old!=m_queued.cend()) {
+                r.order=old->order;
+                if(!r.missing && m_requestOrder-r.order>512) {
+                    r.distance=0;
+                    r.missing=true; // bounded age bonus within this priority only
+                }
+            } else {
+                ++m_stats.requests[int(r.kind)];
+                m_stats.placeholders+=!r.speculative;
+            }
+            m_queued.insert(key,r);
+        }
+        wanted.insert(key);
+    }
+    retainRequests(wanted);
+    m_batch.clear();
+    m_stats.maxQueue=std::max(m_stats.maxQueue,quint64(m_queued.size()));
+    startDecodes();
+}
+
+int CoverTextureCache::foregroundCount() const
+{
+    int n=0;
+    for(const auto &r:m_queued) n+=!r.speculative;
+    for(auto it=m_active.cbegin();it!=m_active.cend();++it)
+        n+=!it->speculative && !m_obsolete.contains(it.key());
+    return n;
+}
+
 void CoverTextureCache::retainRequests(const QSet<QString> &keys)
 {
+    const auto queuedBefore=m_queued.size();
     for (auto it = m_queued.begin(); it != m_queued.end();) {
         if (keys.contains(it.key())) ++it;
         else it = m_queued.erase(it);
     }
-    m_obsolete = m_running - keys;
+    const auto obsolete=m_running-keys;
+    const bool changed=queuedBefore!=m_queued.size() || obsolete!=m_obsolete;
+    m_obsolete=obsolete;
+    if(changed) emit pendingChanged();
     m_live.removeIf([](auto it) { return it.value().expired(); });
 }
 
 void CoverTextureCache::clear()
 {
+    resetDescriptors();
+    for(const auto &entry:m_entries)
+        if(entry.speculative) m_stats.wastedBytes+=entry.bytes;
+    m_batch.clear();
     m_queued.clear();
     m_obsolete = m_running;
     m_live.removeIf([](auto it) { return it.value().expired(); });
     m_entries.clear();
     m_bytes = 0;
+    emit pendingChanged();
 }
 
 void CoverTextureCache::startDecodes()
@@ -130,15 +272,14 @@ void CoverTextureCache::startDecodes()
     // Count work until its result is consumed on the GUI thread, bounding
     // both active decodes and decoded images waiting for delivery.
     while (!m_queued.isEmpty() && m_running.size() < m_pool.maxThreadCount()) {
-        const auto next = std::max_element(m_queued.cbegin(), m_queued.cend(),
-            [](const DecodeRequest &a, const DecodeRequest &b) {
-                if(a.focused!=b.focused) return !a.focused;
-                if(a.pixels!=b.pixels) return a.pixels<b.pixels;
-                return a.order > b.order;
-            });
+        const auto next=std::min_element(m_queued.cbegin(),m_queued.cend(),
+            [](const DecodeRequest &a,const DecodeRequest &b) { return a.precedes(b); });
+        if(next->speculative && m_pool.maxThreadCount()>1
+           && m_running.size()>=m_pool.maxThreadCount()-1) break;
         const QString key = next.key();
         const DecodeRequest request = m_queued.take(key);
         m_running.insert(key);
+        m_active.insert(key,request);
         decode(key, request);
     }
     if(m_diskDirty && m_running.isEmpty()) {
@@ -149,51 +290,61 @@ void CoverTextureCache::startDecodes()
 
 void CoverTextureCache::decode(const QString &key, const DecodeRequest &request)
 {
-    const QString path = request.path;
     const int pixels=request.pixels;
     const QPointer<CoverTextureCache> context(this);
-    m_pool.start(QRunnable::create([context,path,key,pixels,kind=request.kind,revision=request.revision,
+    m_pool.start(QRunnable::create([context,request,key,pixels,kind=request.kind,hook=m_hook,
                                   directory=m_directory,budget=m_diskBudget] {
+        const bool useAlt=!request.alternate.isEmpty() && QFileInfo(request.alternate).isFile();
+        const auto path=useAlt ? request.alternate : request.path;
+        const auto revision=useAlt ? request.alternateRevision : request.revision;
+        const auto diskKey=request.batch ? textureKey(versionKey(QFileInfo(path),revision),kind,pixels) : key;
         const bool byHeight=kind==Kind::Shelf || kind==Kind::Spine;
         SpineTexture result;
         auto &image=result.image;
         QString error;
         bool decoded=false;
         const bool disk=kind==Kind::Spine && !directory.isEmpty() && budget>0;
-        const bool hit=disk && result.load(directory,key,pixels);
-        if(!hit) {
-            QImageReader reader(path);
-            reader.setAutoTransform(true);
-            const auto original=reader.size();
+        bool hit=false;
+        try {
+            if(hook) hook(path);
+            hit=disk && result.load(directory,diskKey,pixels);
+            if(!hit) {
+                QImageReader reader(path);
+                reader.setAutoTransform(true);
+                const auto original=reader.size();
 
-            if (original.isValid() && original.width()<=32768 && original.height()<=32768) {
-                // The sleeve spans both panels. Match its upright height, even
-                // when the image reader applies a quarter turn after scaling.
-                const bool rotated=byHeight && reader.transformation().testFlag(QImageIOHandler::TransformationRotate90);
-                const int extent=byHeight ? (rotated ? original.width() : original.height())
-                                          : std::max(original.width(),original.height());
-                if(pixels>0 && extent>pixels)
-                    reader.setScaledSize(QSize(std::max(1,qRound(original.width()*double(pixels)/extent)),
-                                               std::max(1,qRound(original.height()*double(pixels)/extent))));
-                decoded=true;
-                image=reader.read();
-            }
-            if (image.isNull()) error=QStringLiteral("Cannot decode cover %1: %2").arg(path,reader.errorString());
-            else {
-                if(byHeight && image.height()>pixels)
-                    image=image.scaledToHeight(pixels,Qt::SmoothTransformation);
-                else if(!byHeight && pixels>0 && std::max(image.width(),image.height())>pixels)
-                    image=image.scaled(pixels,pixels,Qt::KeepAspectRatio,Qt::SmoothTransformation);
-                image=image.convertToFormat(QImage::Format_RGBA8888);
-                if(kind==Kind::Spine) {
-                    result.pack();
-                    if(disk && textureKey(versionKey(QFileInfo(path),revision),kind,pixels)==key)
-                        result.save(directory,key,budget);
+                if (original.isValid() && original.width()<=32768 && original.height()<=32768) {
+                    // The sleeve spans both panels. Match its upright height, even
+                    // when the image reader applies a quarter turn after scaling.
+                    const bool rotated=byHeight && reader.transformation().testFlag(QImageIOHandler::TransformationRotate90);
+                    const int extent=byHeight ? (rotated ? original.width() : original.height())
+                                              : std::max(original.width(),original.height());
+                    if(pixels>0 && extent>pixels)
+                        reader.setScaledSize(QSize(std::max(1,qRound(original.width()*double(pixels)/extent)),
+                                                   std::max(1,qRound(original.height()*double(pixels)/extent))));
+                    decoded=true;
+                    image=reader.read();
+                }
+                if (image.isNull()) error=QStringLiteral("Cannot decode cover %1: %2").arg(path,reader.errorString());
+                else {
+                    if(byHeight && image.height()>pixels)
+                        image=image.scaledToHeight(pixels,Qt::SmoothTransformation);
+                    else if(!byHeight && pixels>0 && std::max(image.width(),image.height())>pixels)
+                        image=image.scaled(pixels,pixels,Qt::KeepAspectRatio,Qt::SmoothTransformation);
+                    image=image.convertToFormat(QImage::Format_RGBA8888);
+                    if(kind==Kind::Spine) {
+                        result.pack();
+                        if(disk && textureKey(versionKey(QFileInfo(path),revision),kind,pixels)==diskKey)
+                            result.save(directory,diskKey,budget);
+                    }
                 }
             }
+        } catch(...) {
+            image={};
+            error=QStringLiteral("Cover decoding failed: %1").arg(path);
         }
         if (!context) return;
-        QMetaObject::invokeMethod(context,[context,image=std::move(image),error,path,key,hit,decoded,disk,width=result.width] {
+        QMetaObject::invokeMethod(context,[context,token=request.order,image=std::move(image),error,path,key,hit,decoded,disk,width=result.width] {
             if (!context) return;
             if(disk && !hit && width>image.width()) context->m_diskDirty=true;
             auto &stats=context->m_stats;
@@ -206,12 +357,17 @@ void CoverTextureCache::decode(const QString &key, const DecodeRequest &request)
                 stats.packedBytes+=image.sizeInBytes();
                 stats.equivalentBytes+=4LL*width*image.height();
             }
+            if(context->m_active.value(key).order!=token) return;
+            const auto active=context->m_active.take(key);
             context->m_running.remove(key);
             if (context->m_obsolete.remove(key)) {
+                stats.obsoleteBytes+=image.sizeInBytes();
                 context->startDecodes();
+                emit context->pendingChanged();
                 return;
             }
             Entry entry;
+            entry.speculative=active.speculative;
             entry.error=error;
             entry.lastUse=++context->m_clock;
             if (image.isNull()) entry.texture=context->m_placeholder;
@@ -238,7 +394,12 @@ void CoverTextureCache::decode(const QString &key, const DecodeRequest &request)
             context->m_bytes+=entry.bytes;
             context->m_entries.insert(key,std::move(entry));
             // Receivers acquire a shared reference before cache eviction.
-            emit context->textureReady(key);
+            if(!active.speculative) {
+                context->m_origin=hit ? 1 : 0;
+                emit context->textureReady(key);
+                if(context) context->m_origin=2;
+            }
+            if(context) emit context->pendingChanged();
             if (context) {
                 context->evict();
                 context->startDecodes();
@@ -262,10 +423,16 @@ QString CoverTextureCache::error(const QString &key) const
 void CoverTextureCache::setBudget(quint64 bytes) { m_budget=bytes; evict(); }
 void CoverTextureCache::evict()
 {
-    while((m_bytes>m_budget || m_entries.size()>512) && !m_entries.isEmpty()) {
+    quint64 speculative=0;
+    for(const auto &e:m_entries) if(e.speculative) speculative+=e.bytes;
+    while((speculative>limit() || m_bytes>m_budget || m_entries.size()>512) && !m_entries.isEmpty()) {
         auto oldest=m_entries.begin();
         for(auto it=m_entries.begin();it!=m_entries.end();++it)
-            if(it->lastUse<oldest->lastUse) oldest=it;
+            if(it->speculative!=oldest->speculative ? it->speculative : it->lastUse<oldest->lastUse) oldest=it;
+        if(oldest->speculative) {
+            speculative-=oldest->bytes;
+            m_stats.wastedBytes+=oldest->bytes;
+        }
         m_bytes-=oldest->bytes;
         m_entries.erase(oldest);
     }

@@ -1,3 +1,4 @@
+#include "dvd_scene/DvdShelfController.h"
 #include "dvd_scene/DvdSceneWidget.h"
 #include "DvdJsonLoader.h"
 #ifdef DARKEYE_METAL_PROBE
@@ -531,7 +532,16 @@ public:
             auto record=[&](const QString &name) {
                 const auto s=m_view->coverStatistics();
                 const auto &gpu=canvas->statistics();
-                samples.append(QJsonObject{{"sample",name},{"backend",gpu.backend},
+                auto times=s.latencyMs[0]+s.latencyMs[1]+s.latencyMs[2];
+                std::sort(times.begin(),times.end());
+                const auto percentile=[&](double q) {
+                    return times.isEmpty() ? -1.0 : times[int(std::ceil(q*times.size()))-1];
+                };
+                samples.append(QJsonObject{{"sample",name},{"p50Ms",percentile(0.5)},{"p95Ms",percentile(0.95)},
+                    {"cold",int(s.latencyMs[0].size())},{"diskSamples",int(s.latencyMs[1].size())},
+                    {"memory",int(s.latencyMs[2].size())},{"obsoleteBytes",double(s.obsoleteBytes)},
+                    {"prefetchHits",double(s.prefetchHits)},{"wastedBytes",double(s.wastedBytes)},
+                    {"placeholders",s.placeholdersOnScreen},{"maxQueue",double(s.maxQueue)},{"placeholderRequests",double(s.placeholders)},{"backend",gpu.backend},
                     {"uploaded",double(gpu.textureUploadBytes)},{"delta",double(gpu.textureUploadBytes)-previous},
                     {"cpu",double(s.outputBytes)},{"packed",double(s.packedBytes)},
                     {"equivalent",double(s.equivalentBytes)},{"decoded",int(s.decodes)},
@@ -555,6 +565,11 @@ public:
             record("drag30");
             for(int i=53;i>=24;--i) { m_view->scrollToIndex(i); waitProbeMs(16); }
             if(!capture("reverse")) return qApp->exit(3);
+            m_view->setShelfOffset((m_view->itemCount()-8)*DvdShelfController::spacing);
+            waitProbeMs(90);
+            m_view->setShelfOffset(12*DvdShelfController::spacing);
+            if(!capture("animatedReverse")) return qApp->exit(3);
+            m_view->scrollToIndex(24);
             if(!m_view->focusItem(m_view->items()[24].stableId)
                || !waitProbeUntil([&] { return m_view->state()==State::Focused; },5000)
                || !capture("selected")) return qApp->exit(4);
@@ -1816,7 +1831,7 @@ int main(int argc,char **argv)
     parser.setApplicationDescription(QStringLiteral("Independent QRhi DVD shelf; synthetic/JSON data only."));
     parser.addOption({"count","Synthetic DVD count (0..1000).","number","100"});
     parser.addOption({"dvd-stream-report","Capture streaming samples in a new directory.","directory"});
-    parser.addOption({"dvd-stream-mode","Cover streaming mode.","legacy|spine","legacy"});
+    parser.addOption({"dvd-stream-mode","Cover streaming mode.","legacy|spine|predict","legacy"});
     parser.addOption({"items","Load standalone DVD items JSON.","path"});
     parser.addOption({"model","Load a DVD GLB/glTF (back/spine/front/disc nodes).","path"});
     parser.addOption({"shell-material","Shell preview: original, plastic, thin, film.","preset"});
@@ -1889,8 +1904,8 @@ int main(int argc,char **argv)
             return 3;
         }
     const auto mode=parser.value("dvd-stream-mode");
-    if(mode!="legacy" && mode!="spine") return 2;
-    DvdDemoWindow window(mode=="spine" ? DvdSceneWidget::StreamMode::Spine : DvdSceneWidget::StreamMode::Legacy);
+    if(mode!="legacy" && mode!="spine" && mode!="predict") return 2;
+    DvdDemoWindow window(mode=="predict" ? DvdSceneWidget::StreamMode::Predict : mode=="spine" ? DvdSceneWidget::StreamMode::Spine : DvdSceneWidget::StreamMode::Legacy);
     if(!window.modelReady()) return 2;
     window.findChild<QSpinBox *>(QStringLiteral("transmission-passes"))->setValue(passLimit);
     if(parser.isSet("model") && !window.loadModel(parser.value("model"))) return 2;

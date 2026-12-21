@@ -70,3 +70,43 @@ git diff --check 14799fd 4a8e6d73
 - 大图与小图并发使用实际解码器，未用人为延迟强制所有完成顺序。高度切换和两个独立 DPR 进程已覆盖，未实际跨屏拖动。不可写场景用文件占据目录路径模拟，未更改系统 ACL。未测 macOS、其他 GPU 或对动态闪光逐帧做像素差分。
 - 同大小同时间戳替换需显式调用 `invalidateCover(path)`，修订标识仅在当前缓存实例有效。冷建仍会解码全图。磁盘限额为批量清理的软上限。
 - demo 使用 `--dvd-stream-mode legacy` 回退。业务端可将 DvdShelfView 初始化中的 StreamMode 改成 Legacy，原二维缓存不受影响。
+
+## P0 复验与补充修复
+
+从 `855d1d42d443fdd4990af3ffdaa4fbbf69b27fff` 到 `a7295e8949dc45c63c64d742ea73c4816ba36dc1`。原实现与上文报告已在起点提交中。本节记录新目录复验结果，以上一节为历史记录。
+
+- P0-03 在 `libs/dvd_scene/src/SpineTexture.cpp` 修复一轮冷建超限超过 32 项后没有后续请求时停止清理的问题。后台按时间排序一次，每处理 32 项让出线程，继续到预算内或遍历结束。只处理完整 v1 哈希文件名，跳过检查时已刷新时间的项。删除失败或并发写入仍可能暂时超限。
+- P0-03 和 P0-05 在 `tests/dvd_scene/DvdSceneTest.cpp` 增加两项断言。`spineDiskBudgetAcrossBatches` 验证清理 40 个旧文件、保留同前缀的无关文件和有效内存窄图。`spineLateDelivery` 在 Qt 分发首个缓存回调前暂停，替换同 ID 的源并选中，待 B 的 953×641 全图到达再放行 A，核对最终纹理指针不变。原逐帧和模型切换测试保留。
+- P0-01、02、04 复跑了 80 个不同 SHA-256 文件、逐列像素与映射、双模式采样、普通与探针着色器构建。Windows 11 x64，MSVC 19.44，Qt 6.12.0，D3D11。新样本沿用上表单位与列顺序。
+
+|样本|GPU 上传增量 B|CPU 累计输出 B|累计源解码|Spine 累计读盘命中|
+|---|---:|---:|---:|---:|
+|first|1728004 / 1728004|20664320 / 294912|20 / 12|0|
+|initial|127507968 / 16925184|128675328 / 17220096|66 / 66|0|
+|drag30|89864704 / 15645184|217592320 / 31330816|147 / 147|0|
+|reverse|84987904 / 13415936|297731072 / 31330816|216 / 147|0|
+|selected|6238208 / 11112448|303969280 / 42443264|217 / 150|0|
+|open|0 / 0|303969280 / 42443264|217 / 150|0|
+|returned|2437120 / 844800|306406400 / 42443264|218 / 150|0|
+|0|1950720 / 322560|308357120 / 42765824|223 / 155|0|
+|79|70747648 / 11897344|377376768 / 44866048|253 / 157|7|
+|24|130406400 / 18846720|506055168 / 53032448|310 / 157|36|
+|minus|0 / 0|506055168 / 53032448|310 / 157|36|
+|plus|0 / 0|506055168 / 53032448|310 / 157|36|
+|hover|6238208 / 11112448|512293376 / 59270656|311 / 158|36|
+|warm|129235972 / 18653188|642238464 / 78632960|366 / 160|89|
+
+普通盒打包输出减少 88.13%，全场累计 GPU 上传减少 81.50%，CPU 输出减少 87.76%。两模式均无解码失败。12 对截图沿用上文窗口与搜索范围，开盒最大绝对位移 1 物理像素，其他 11 对为 0，RGB 平均绝对误差 0.713 至 2.381。目检开盒碟面可见完整 B 24 和 F 24。未做动态闪光逐帧比对、实际跨屏拖动或其他平台验证。回退方式同上。
+
+### 执行与证据
+
+复用上文命令，将目录前缀按下表替换。构建、枚举、夹具、双模式 demo 与 `git diff --check` 均退出 0。独立构建使用 6 路并行。另跑 `build/dvd-review/darkeye_dvd_scene_tests.exe spineDiskBudgetAcrossBatches spineLateDelivery spineCacheRoundTrip -o build/retest.txt,txt` 退出 0。
+
+|原目录|复验目录|
+|---|---|
+|build/dvd-stream|build/dvd-review|
+|build/dvd-standalone|build/dvd-review-alone|
+|build/dvd-fixture-exif|build/dvd-review-fixture|
+|build/dvd-exif-$mode|build/dvd-review-$mode|
+
+CTest 枚举 13 项，过滤执行 11 项，10 项通过，退出 8。DVD 两档各 65 项，渲染器 DPR 各 26 项、光照各 28 项、场景和 glTF 各 10 项，以上 QtTest 全部零跳过。JSON 与 demo 冒烟通过。唯一失败仍为架构检查，静态核对 `git diff 14799fd HEAD -- apps/desktop/McpTagController.cpp` 为空，未修改桌面 SQL 或检查规则。日志见 `build/review-tests.txt`、`build/dvd-review/tests/{dvd_scene,render3d}/*.txt`。两组回放目录含 samples.json 和 PNG，窗口对比见 `build/review-images.txt`。本地证据未加入版本库。

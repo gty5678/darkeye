@@ -484,6 +484,7 @@ bool Renderer::prepare(QRhi *rhi, QRhiRenderTarget *target,
             if(m_coldLimit && !m_skipRetention && desired==desiredSizes.end() && it->first
                && it->first->stream==TextureData::Stream::Spine && it->second.bytes<=m_coldLimit) {
                 it->second.lastUse=m_clock.elapsed();
+                it->second.evictionOrder=++m_evictionOrder;
                 m_cold.insert(m_textures.extract(it++));
             } else it=m_textures.erase(it);
         } else ++it;
@@ -498,7 +499,7 @@ bool Renderer::prepare(QRhi *rhi, QRhiRenderTarget *target,
     }
     while(m_cold.size()>64 || stats.coldBytes>m_coldLimit) {
         auto oldest=std::min_element(m_cold.begin(),m_cold.end(),[](const auto &a,const auto &b){
-            return a.second.lastUse<b.second.lastUse;
+            return a.second.evictionOrder<b.second.evictionOrder;
         });
         stats.coldBytes-=oldest->second.bytes;
         m_cold.erase(oldest);

@@ -65,6 +65,7 @@ private:
     struct Texture {
         std::shared_ptr<const TextureData> source;
         qint64 lastUse=0;
+        quint64 evictionOrder=0;
         QSize sourceSize;
         std::unique_ptr<QRhiTexture> texture;
         std::unique_ptr<QRhiSampler> sampler;
@@ -85,7 +86,7 @@ private:
     QElapsedTimer m_clock,m_window;
     quint64 m_windowBytes=0;
     int m_windowCount=0;
-    quint64 m_coldLimit=0;
+    quint64 m_coldLimit=0,m_evictionOrder=0;
     QSet<QString> m_recentUploads;
     bool m_streamBudget=false,m_skipRetention=false;
     std::map<const TextureData *,std::weak_ptr<const TextureData>> m_failed;

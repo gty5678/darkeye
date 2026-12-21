@@ -1,0 +1,67 @@
+=== build/dvd-p2-run/list.txt ===
+  Test  #1: darkeye_architecture_tests
+  Test #82: darkeye_render3d_scene
+  Test #83: darkeye_render3d_gltf
+  Test #84: darkeye_render3d_lighting_1
+  Test #85: darkeye_render3d_dpr_1
+  Test #86: darkeye_render3d_lighting_1.5
+  Test #87: darkeye_render3d_dpr_1.5
+  Test #88: darkeye_render3d_demo_smoke
+  Test #89: darkeye_render3d_dvd_smoke
+  Test #90: darkeye_dvd_scene_dpr_1
+  Test #91: darkeye_dvd_scene_dpr_1.5
+  Test #92: darkeye_dvd_json_loader_tests
+  Test #93: darkeye_dvd_scene_demo_smoke
+Total Tests: 13
+=== build/p2testfinal.log ===
+ 1/11 Test  #1: darkeye_architecture_tests .......   Passed    0.45 sec
+      Start 82: darkeye_render3d_scene
+ 2/11 Test #82: darkeye_render3d_scene ...........   Passed    0.03 sec
+      Start 83: darkeye_render3d_gltf
+ 3/11 Test #83: darkeye_render3d_gltf ............   Passed    0.13 sec
+      Start 84: darkeye_render3d_lighting_1
+ 4/11 Test #84: darkeye_render3d_lighting_1 ......   Passed   61.12 sec
+      Start 85: darkeye_render3d_dpr_1
+ 5/11 Test #85: darkeye_render3d_dpr_1 ...........***Failed   77.11 sec
+      Start 86: darkeye_render3d_lighting_1.5
+ 6/11 Test #86: darkeye_render3d_lighting_1.5 ....   Passed   61.05 sec
+      Start 87: darkeye_render3d_dpr_1.5
+ 7/11 Test #87: darkeye_render3d_dpr_1.5 .........   Passed   68.49 sec
+      Start 90: darkeye_dvd_scene_dpr_1
+ 8/11 Test #90: darkeye_dvd_scene_dpr_1 ..........   Passed  134.00 sec
+      Start 91: darkeye_dvd_scene_dpr_1.5
+ 9/11 Test #91: darkeye_dvd_scene_dpr_1.5 ........   Passed  118.99 sec
+      Start 92: darkeye_dvd_json_loader_tests
+10/11 Test #92: darkeye_dvd_json_loader_tests ....   Passed    0.05 sec
+      Start 93: darkeye_dvd_scene_demo_smoke
+11/11 Test #93: darkeye_dvd_scene_demo_smoke .....   Passed    4.70 sec
+91% tests passed, 1 tests failed out of 11
+Total Test time (real) = 526.16 sec
+The following tests FAILED:
+	 85 - darkeye_render3d_dpr_1 (Failed)                   darkeye_render3d_tests
+=== build/p2rtest2.log ===
+1/3 Test  #1: darkeye_architecture_tests .......   Passed    0.44 sec
+    Start 85: darkeye_render3d_dpr_1
+2/3 Test #85: darkeye_render3d_dpr_1 ...........   Passed   68.31 sec
+    Start 87: darkeye_render3d_dpr_1.5
+3/3 Test #87: darkeye_render3d_dpr_1.5 .........   Passed   68.01 sec
+100% tests passed, 0 tests failed out of 3
+Total Test time (real) = 136.78 sec
+=== build/p2tags2.log ===
+1/2 Test  #1: darkeye_architecture_tests .......   Passed    0.55 sec
+    Start 35: darkeye_mcp_tag_merge_tests
+2/2 Test #35: darkeye_mcp_tag_merge_tests ......   Passed    7.97 sec
+100% tests passed, 0 tests failed out of 2
+Total Test time (real) =   8.53 sec
+dvd-scene-1.5.txt Totals: 80 passed, 0 failed, 0 skipped, 0 blacklisted, 118859ms
+dvd-scene-1.txt Totals: 80 passed, 0 failed, 0 skipped, 0 blacklisted, 133917ms
+lighting-1.5.txt Totals: 28 passed, 0 failed, 0 skipped, 0 blacklisted, 60959ms
+lighting-1.txt Totals: 28 passed, 0 failed, 0 skipped, 0 blacklisted, 61036ms
+render3d-dpr-1.5.txt Totals: 28 passed, 0 failed, 0 skipped, 0 blacklisted, 67952ms
+render3d-dpr-1.txt Totals: 28 passed, 0 failed, 0 skipped, 0 blacklisted, 68247ms
+render3d-gltf.txt Totals: 10 passed, 0 failed, 0 skipped, 0 blacklisted, 108ms
+render3d-scene.txt Totals: 10 passed, 0 failed, 0 skipped, 0 blacklisted, 1ms
+retention1.txt Totals: 3 passed, 0 failed, 0 skipped, 0 blacklisted, 3417ms
+retention2.txt Totals: 3 passed, 0 failed, 0 skipped, 0 blacklisted, 3331ms
+retention3.txt Totals: 3 passed, 0 failed, 0 skipped, 0 blacklisted, 3331ms
+retention4.txt Totals: 3 passed, 0 failed, 0 skipped, 0 blacklisted, 3348ms

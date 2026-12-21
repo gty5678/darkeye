@@ -28,6 +28,7 @@ darkeye_apply_compiler_options(darkeye_render3d_demo)
 
 qt_add_executable(darkeye_dvd_scene_demo
     dvd_demo.cpp
+    StreamFixture.h
     DvdJsonLoader.h DvdJsonLoader.cpp
 )
 set_target_properties(darkeye_dvd_scene_demo PROPERTIES

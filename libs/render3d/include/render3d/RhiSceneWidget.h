@@ -6,6 +6,7 @@
 #include "Lighting.h"
 
 #include <QColor>
+#include <QHash>
 #include <QElapsedTimer>
 #include <QQuaternion>
 #include <QRhiWidget>
@@ -36,6 +37,10 @@ struct RenderStatistics {
     quint64 pipelineGenerations = 0;
     quint64 geometryUploads = 0;
     quint64 materialBindingBuilds = 0;
+    quint64 spineBytes=0, coverBytes=0, placeholderBytes=0, whiteBytes=0, mipBytes=0;
+    quint64 repeatUploadBytes=0;
+    quint64 coldBytes=0, coldHits=0, deferredTextures=0, streamUploads=0;
+    int coldCount=0;
     quint64 textureUploads = 0;
     quint64 textureUploadBytes = 0;
     // Only this renderer's buffers; excludes Qt render targets/driver overhead.
@@ -73,6 +78,10 @@ public:
     bool setCameraDistance(float distance);
     void setClearColor(const QColor &color);
     // Source texture budget excludes render targets and driver allocations.
+    void setStreamBudget(bool enabled,quint64 coldBytes=0);
+    void purgeColdTextures();
+    void collectStreamImages(QHash<qint64,quint64> &images) const;
+    bool textureResident(const TextureData *source) const;
     void setTextureBudget(quint64 bytes);
     void setEnvironment(std::shared_ptr<const EnvironmentMap> environment);
     [[nodiscard]] QColor clearColor() const { return m_clearColor; }
@@ -93,6 +102,7 @@ public:
     [[nodiscard]] QAction *statisticsAction() const { return m_statisticsAction; }
 
 signals:
+    void drawRecorded();
     void renderingError(const QString &message);
     void renderingRecovered();
     void statisticsVisibleChanged(bool visible);

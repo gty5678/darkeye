@@ -3523,6 +3523,64 @@ private slots:
         QCOMPARE(lookup(4).second->bandStart,0.f);
     }
 
+    void budgetedWarmJumpAndRestore()
+    {
+        QTemporaryDir dir;
+        GltfLoader loader;
+        DvdSceneWidget view;
+        view.setFixedSize(960,540);
+        view.setStreamMode(DvdSceneWidget::StreamMode::Budget);
+        view.setCoverBudget(128*1024*1024);
+        QVERIFY(view.setModel(loadDvdModel(loader).asset));
+        auto items=sampleItems(120,QString());
+        for(int i=0;i<items.size();++i) {
+            items[i].coverPath=dir.filePath(QString::number(i)+".png");
+            QVERIFY(numberedCover(i,{476,320}).save(items[i].coverPath));
+        }
+        auto *canvas=view.renderWidget();
+        quint64 uploads=0,bytes=0;
+        int batches=0;
+        connect(canvas,&QRhiWidget::frameSubmitted,&view,[&]{
+            const auto &s=canvas->statistics();
+            const auto n=s.streamUploads-uploads;
+            const auto cost=s.spineBytes+s.coverBytes-bytes;
+            uploads=s.streamUploads;
+            bytes=s.spineBytes+s.coverBytes;
+            batches+=n>0;
+            QVERIFY(n<=8);
+            QVERIFY(n==1 || cost<=4194304);
+        });
+        QVERIFY(view.setItems(items,false));
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        QTRY_VERIFY_WITH_TIMEOUT(uploads>8 && !view.pendingCovers(),10000);
+        QVERIFY(batches>=2);
+        for(int target:{100,20}) {
+            const auto prior=uploads;
+            canvas->setUpdatesEnabled(false);
+            view.scrollToIndex(target);
+            QTest::qWait(200);
+            QCOMPARE(uploads,prior);
+            QSet<const TextureData *> staged;
+            for(const auto &item:canvas->scene()->renderItems()) {
+                if(!item.material) continue;
+                const auto &t=item.material->baseColorTexture;
+                if(t && t->stream>=TextureData::Stream::Cover && !canvas->textureResident(t.get()))
+                    staged.insert(t.get());
+            }
+            QVERIFY(staged.size()<=8);
+            canvas->setUpdatesEnabled(true);
+            QTRY_VERIFY_WITH_TIMEOUT(uploads>prior && !view.pendingCovers(),10000);
+        }
+        QVERIFY(view.coverStatistics().memoryHits>0);
+        view.hide();
+        QTRY_COMPARE_WITH_TIMEOUT(canvas->statistics().textureBytes,0,3000);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        QTRY_VERIFY_WITH_TIMEOUT(!view.pendingCovers() && canvas->statistics().textureBytes>0,10000);
+        QVERIFY(canvas->lastError().isEmpty());
+    }
+
     void pendingCoverDataReplacement()
     {
         QTemporaryDir temporary;

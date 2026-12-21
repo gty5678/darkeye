@@ -519,6 +519,200 @@ public:
         return true;
     }
 
+    int streamBenchmark(QFile &out,const QString &mode,int width,int height,const QString &captures)
+    {
+        m_statsTimer.stop();
+        auto *canvas=m_view->renderWidget();
+        setPhysicalViewport(width,height);
+        QElapsedTimer timer;
+        timer.start();
+        auto ms=[&]{return timer.nsecsElapsed()/1e6;};
+        auto slot=[&]{return m_view->shelfOffset()/DvdShelfController::spacing;};
+        QJsonArray frames,segments,clicks;
+        QString phase="startup",error;
+        auto capture=[&](const QString &name) {
+            if(!captures.isEmpty() && !canvas->grabFramebuffer().save(QDir(captures).filePath(name+".png")))
+                error="capture failed";
+        };
+        QObject scope;
+        connect(m_view,&DvdSceneWidget::sceneError,&scope,[&]{error="render failure";});
+        RenderStatistics prev;
+        double last=-1;
+        connect(m_view,&DvdSceneWidget::streamFrame,&scope,[&](QJsonObject row){
+            const auto &s=canvas->statistics();
+            const double t=ms();
+            row["elapsed"]=t;
+            const auto c=m_view->coverStatistics();
+            row["workerMs"]=c.workerMs;
+            row["queueMs"]=c.queueMs;
+            row["decodeMs"]=c.decodeMs;
+            row["repeatedBytes"]=double(s.repeatUploadBytes-prev.repeatUploadBytes);
+            row["diskHits"]=double(c.diskHits);
+            row["diskMisses"]=double(c.diskMisses);
+            row["memoryHits"]=double(c.memoryHits);
+            row["late"]=double(c.late);
+            row["cancelled"]=double(c.cancelled);
+            row["interval"]=last<0 ? 0 : t-last;
+            last=t;
+            row["phase"]=phase;
+            row["cpu"]=s.cpuFrameMs;
+            row["generation"]=double(s.resourceGenerations);
+            row["activeBytes"]=double(s.sourceTextureBytes);
+            row["coldBytes"]=double(s.coldBytes);
+            row["coldCount"]=s.coldCount;
+            row["deferred"]=double(s.deferredTextures);
+            row["cacheBytes"]=double(m_view->cachedCoverBytes());
+            row["targets"]=double(s.textureBytes-s.sourceTextureBytes-s.coldBytes);
+            row["uploads"]=double(s.textureUploadBytes-prev.textureUploadBytes);
+            row["spine"]=double(s.spineBytes-prev.spineBytes);
+            row["cover"]=double(s.coverBytes-prev.coverBytes);
+            const auto cost=s.spineBytes-prev.spineBytes+s.coverBytes-prev.coverBytes;
+            const auto count=s.streamUploads-prev.streamUploads;
+            row["oversizeCount"]=int(cost>4194304 && count==1);
+            row["excess"]=cost>4194304 ? double(cost-4194304) : 0.;
+            if((mode=="budget" || mode=="resident") && (count>8 || (cost>4194304 && count>1)))
+                error="upload budget exceeded";
+            if(row["wrong"].toInt()) error="wrong cover";
+            if(s.coldCount>64 || s.coldBytes>8388608) error="cold limit exceeded";
+            row["placeholder"]=double(s.placeholderBytes-prev.placeholderBytes);
+            row["white"]=double(s.whiteBytes-prev.whiteBytes);
+            row["count"]=double(s.streamUploads-prev.streamUploads);
+            row["mips"]=double(s.mipBytes-prev.mipBytes);
+            row["bindings"]=double(s.materialBindingBuilds-prev.materialBindingBuilds);
+            row["geometry"]=double(s.geometryUploads-prev.geometryUploads);
+            row["pipelines"]=double(s.pipelineGenerations);
+            row["hits"]=double(s.coldHits-prev.coldHits);
+            prev=s;
+            frames.append(row);
+        });
+        auto segment=[&](QString name,auto action) {
+            if(!error.isEmpty()) return;
+            phase=name;
+            const double start=ms(),from=slot();
+            const auto begin=frames.size();
+            action();
+            if(name!="hide" && name!="position") capture(name);
+            QList<double> times;
+            double total=0,missing=0,bytes=0,base=0,slow=0,verySlow=0,hits=0;
+            for(auto i=begin;i<frames.size();++i) {
+                const auto row=frames.at(i).toObject();
+                if(i>begin) {
+                    double dt=row["interval"].toDouble();
+                    times.append(dt);
+                    slow+=dt>33.3;
+                    verySlow+=dt>50;
+                }
+                total+=row["visible"].toInt();
+                missing+=row["missing"].toArray().size();
+                bytes+=row["spine"].toDouble()+row["cover"].toDouble();
+                base+=row["uploads"].toDouble();
+                hits+=row["hits"].toDouble();
+            }
+            std::sort(times.begin(),times.end());
+            auto p=[&](double f){return times.isEmpty()?QJsonValue():QJsonValue(times.at(int(std::ceil(times.size()*f))-1));};
+            if((name=="restore" || name=="open" || name=="focus") && frames.size()==begin)
+                error="no submitted samples";
+            if(name.startsWith("drag") && (times.isEmpty() || !total)) error="empty drag";
+            if(ms()>90000) error="timeout";
+            segments.append(QJsonObject{{"phase",name},{"start",start},{"end",ms()},{"from",from},{"to",slot()},
+                {"target",m_view->shelfTargetOffset()/DvdShelfController::spacing},{"frames",int(frames.size()-begin)},
+                {"visible",total},{"missing",missing},{"business",bytes},{"all",base},{"hits",hits},
+                {"p50",p(.50)},{"p95",p(.95)},{"p99",p(.99)},{"over33",slow},{"over50",verySlow}});
+        };
+        auto settle=[&] {
+            waitProbeMs(120);
+            if(!waitProbeUntil([&]{return !m_view->pendingCovers();},8000)) error="cover timeout";
+        };
+        segment("startup",[&]{show(); settle();});
+        if(!isVisible() || frames.isEmpty() || !canvas->lastError().isEmpty()) error="window or renderer unavailable";
+        segment("position",[&]{m_view->scrollToIndex(80); settle();});
+        const QPointF center=canvas->rect().center();
+        QPointF pos=center;
+        auto mouse=[&](QEvent::Type type) {
+            QMouseEvent e(type,pos,canvas->mapToGlobal(pos),type==QEvent::MouseMove?Qt::NoButton:Qt::MiddleButton,
+                type==QEvent::MouseButtonRelease?Qt::NoButton:Qt::MiddleButton,Qt::NoModifier);
+            QApplication::sendEvent(canvas,&e);
+        };
+        mouse(QEvent::MouseButtonPress);
+        auto drag=[&](QString name,int velocity,int duration){
+            segment(name,[&]{
+                const double start=ms(),origin=slot();
+                double elapsed=0;
+                do {
+                    elapsed=std::min(double(duration),ms()-start);
+                    pos.rx()-=(origin+velocity*elapsed/1000-slot())*m_view->pixelsPerSlot();
+                    mouse(QEvent::MouseMove);
+                    if(elapsed<duration) waitProbeMs(8);
+                } while(elapsed<duration);
+                if(std::abs(slot()-origin-velocity*duration/1000.)>1) error="drag displacement";
+            });
+        };
+        drag("drag60",60,5000);
+        drag("drag180",180,2000);
+        drag("dragReverse",-180,2000);
+        segment("stop",[&]{mouse(QEvent::MouseButtonRelease); settle();});
+        for(int index:{6,750,30}) segment(QString("jump%1").arg(index),[&]{m_view->scrollToIndex(index); settle();});
+        for(auto modifier:{Qt::NoModifier,Qt::ShiftModifier}) segment(modifier==Qt::NoModifier?"wheel":"shift",[&]{
+            QWheelEvent e(center,canvas->mapToGlobal(center),{},QPoint(0,-120),Qt::NoButton,modifier,Qt::NoScrollPhase,false);
+            QApplication::sendEvent(canvas,&e);
+            waitProbeMs(350);
+        });
+        segment("keyboard",[&]{
+            QKeyEvent e(QEvent::KeyPress,Qt::Key_Right,Qt::NoModifier);
+            QApplication::sendEvent(canvas,&e);
+            waitProbeMs(350);
+        });
+        segment("focus",[&]{
+            for(int i:{30,31,32}) {
+                const auto id=m_view->items()[i].stableId;
+                clicks.append(QJsonObject{{"id",id},{"elapsed",ms()}});
+                if(!m_view->focusItem(id)) error="selection failed";
+                waitProbeMs(130);
+            }
+            waitProbeMs(650);
+            settle();
+        });
+        segment("open",[&]{
+            m_view->toggleOpen();
+            if(!waitProbeUntil([&]{return m_view->isFullyExpanded();},4000)) error="open timeout";
+            waitProbeMs(150);
+        });
+        segment("return",[&]{m_view->returnToShelf(); waitProbeMs(100); m_view->scrollShelf(-5); waitProbeMs(650);});
+        segment("revisit",[&]{m_view->scrollToIndex(80); settle();});
+        segment("hide",[&]{hide(); waitProbeMs(1300);});
+        segment("restore",[&]{show(); settle();});
+        if(!captures.isEmpty() && error.isEmpty()) {
+            for(int i:{0,999}) {
+                m_view->scrollToIndex(i);
+                settle();
+                capture(QString("edge%1").arg(i));
+            }
+            auto camera=canvas->camera();
+            camera.yaw=15;
+            canvas->setCamera(camera);
+            capture("side");
+            auto sparse=m_view->items().mid(0,10);
+            sparse[4].coverPath.clear();
+            if(!m_view->setItems(sparse,false)) error="sparse input failed";
+            m_view->scrollToIndex(4);
+            settle();
+            capture("empty");
+        }
+        const auto s=m_view->coverStatistics();
+        if(s.failures) error="decode failure";
+        auto environment=metadata();
+        auto build=environment["build"].toObject();
+        build.remove("executableSourceRoot");
+        environment["build"]=build;
+        QJsonObject report{{"version",1},{"captures",!captures.isEmpty()},{"mode",mode},{"error",error},{"environment",environment},
+            {"clicks",clicks},{"refresh",canvas->screen()->refreshRate()},{"segments",segments},{"frames",frames},
+            {"diskMisses",double(s.diskMisses)},{"decodes",double(s.decodes)},{"diskHits",double(s.diskHits)},{"peak",double(s.maxQueue)},
+            {"prefetchHits",double(s.prefetchHits)},{"obsolete",double(s.obsoleteBytes)},{"waste",double(s.wastedBytes)}};
+        const auto data=QJsonDocument(report).toJson(QJsonDocument::Compact);
+        if(!out.resize(0) || !out.seek(0) || out.write(data)!=data.size() || !out.flush()) return 4;
+        return error.isEmpty()?0:5;
+    }
+
     void streamReport(const QString &path)
     {
         QTimer::singleShot(0,this,[this,path] {
@@ -1921,6 +2115,11 @@ private:
     QString m_visualOutputDir;
 };
 
+
+
+#include "StreamFixture.h"
+#include <QImageReader>
+
 int main(int argc,char **argv)
 {
     QApplication app(argc,argv);
@@ -1930,7 +2129,7 @@ int main(int argc,char **argv)
     parser.setApplicationDescription(QStringLiteral("Independent QRhi DVD shelf; synthetic/JSON data only."));
     parser.addOption({"count","Synthetic DVD count (0..1000).","number","100"});
     parser.addOption({"dvd-stream-report","Capture streaming samples in a new directory.","directory"});
-    parser.addOption({"dvd-stream-mode","Cover streaming mode.","legacy|spine|predict","legacy"});
+    parser.addOption({"dvd-stream-mode","Cover streaming mode.","legacy|spine|predict|budget|resident","legacy"});
     parser.addOption({"items","Load standalone DVD items JSON.","path"});
     parser.addOption({"model","Load a DVD GLB/glTF (back/spine/front/disc nodes).","path"});
     parser.addOption({"shell-material","Shell preview: original, plastic, thin, film.","preset"});
@@ -1960,7 +2159,12 @@ int main(int argc,char **argv)
     parser.addOption({"benchmark-rounds","Benchmark measured rounds per DVD count.","number","3"});
     for(const auto &effect:QStringList{"hdr-background","ibl","ao","shadows","tone-mapping"})
         parser.addOption({"no-"+effect,"Disable "+effect+" for visual comparison."});
+    parser.addOption({"stream-generate","Create a numbered 1000 cover fixture.","directory"});
+    parser.addOption({"stream-benchmark","Write a new streaming benchmark.","file"});
+    parser.addOption({"stream-captures","Separate untimed screenshot replay.","new-directory"});
+    parser.addOption({"stream-cache","Isolated streaming cache.","directory"});
     parser.process(app);
+    if(parser.isSet("stream-generate")) return generateStreamFixture(parser.value("stream-generate"));
     bool countOk=false;
     const int count=parser.value("count").toInt(&countOk);
     if(!countOk || count<0 || count>1000) return 2;
@@ -2003,8 +2207,23 @@ int main(int argc,char **argv)
             return 3;
         }
     const auto mode=parser.value("dvd-stream-mode");
-    if(mode!="legacy" && mode!="spine" && mode!="predict") return 2;
-    DvdDemoWindow window(mode=="predict" ? DvdSceneWidget::StreamMode::Predict : mode=="spine" ? DvdSceneWidget::StreamMode::Spine : DvdSceneWidget::StreamMode::Legacy);
+    const int index=QStringList{"legacy","spine","predict","budget","resident"}.indexOf(mode);
+    const bool streaming=parser.isSet("stream-benchmark");
+    QFile output(parser.value("stream-benchmark"));
+    if(streaming && !output.open(QFile::NewOnly|QFile::WriteOnly)) return 3;
+    if(streaming) {
+        output.write(R"({"version":1,"error":"invalid input or initialization failure"})");
+        output.flush();
+    }
+    if(index<0) return 2;
+    DvdDemoWindow window(static_cast<DvdSceneWidget::StreamMode>(index));
+    const QString cache=parser.value("stream-cache");
+    if(streaming) {
+        if(cache.isEmpty() || !parser.isSet("items") || !QDir().mkpath(cache)) return 2;
+        window.view()->setSpineCacheDirectory(cache);
+        window.view()->setMotionRenderPixelBudget(0);
+        window.view()->renderWidget()->setSampleCount(4);
+    }
     if(!window.modelReady()) return 2;
     window.findChild<QSpinBox *>(QStringLiteral("transmission-passes"))->setValue(passLimit);
     if(parser.isSet("model") && !window.loadModel(parser.value("model"))) return 2;
@@ -2048,6 +2267,22 @@ int main(int argc,char **argv)
         if(parser.isSet("legacy-shadow-bias")) { settings.legacyShadowBias=true; changed=true; }
         if(parser.isSet("ao-depth-aware-upsampling")) { settings.aoDepthAwareUpsampling=true; changed=true; }
         if(changed) window.view()->renderWidget()->setLighting(settings);
+    }
+    if(streaming) {
+        const auto input=darkeye::render3d_demo::loadDvdItemsFromJson(parser.value("items"));
+        if(!input || input.items.size()!=1000) return 2;
+        QSet<QString> files;
+        for(const auto &item:input.items) {
+            QImageReader reader(item.coverPath);
+            if(reader.size()!=QSize(2184,1468)) return 2;
+            files.insert(QFileInfo(item.coverPath).canonicalFilePath());
+        }
+        if(files.size()!=1000) return 2;
+        const auto captures=parser.value("stream-captures");
+        if(parser.isSet("stream-captures") && (captures.isEmpty() || QFileInfo::exists(captures)
+            || !QDir().mkpath(captures))) return 3;
+        if(!window.view()->setItems(input.items,false)) return 2;
+        return window.streamBenchmark(output,mode,resolutionWidth,resolutionHeight,captures);
     }
     if(parser.isSet("items")) {
         if(!window.loadItems(parser.value("items"))) return 2;

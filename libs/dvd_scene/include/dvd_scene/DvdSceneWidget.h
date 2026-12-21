@@ -23,6 +23,7 @@ public:
     void toggleOpen();
     [[nodiscard]] bool canExpand() const;
     void scrollToIndex(int index);
+    float pixelsPerSlot() const;
     void scrollShelf(float steps);
     void setShelfOffset(float x, bool immediate=false);
     [[nodiscard]] float shelfOffset() const;
@@ -46,7 +47,7 @@ public:
     // Cap physical render pixels during movement. Zero uses native resolution throughout.
     void setMotionRenderPixelBudget(int maxPixels);
     // Limit the CPU cache of decoded covers. Live textures keep their source size.
-    enum class StreamMode { Legacy, Spine, Predict };
+    enum class StreamMode { Legacy, Spine, Predict, Budget, Resident };
     void setStreamMode(StreamMode mode);
     void setSpineCacheDirectory(const QString &directory,qint64 budget=256LL*1024*1024);
     CoverTextureCache::Statistics coverStatistics() const;

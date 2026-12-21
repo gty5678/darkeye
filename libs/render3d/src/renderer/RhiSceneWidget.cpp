@@ -165,6 +165,7 @@ RhiSceneWidget::RhiSceneWidget(QWidget *parent)
     setContextMenuPolicy(Qt::ActionsContextMenu);
     connect(this, &QRhiWidget::frameSubmitted, this, [this] {
         ++m_statistics.submittedFrames;
+        m_renderer->submitted();
         scheduleSample();
     });
     connect(this, &QRhiWidget::renderFailed, this, [this] {
@@ -333,9 +334,32 @@ bool RhiSceneWidget::setMesh(MeshData mesh)
     return true;
 }
 
+void RhiSceneWidget::setStreamBudget(bool enabled,quint64 bytes)
+{
+    m_renderer->setStreamBudget(enabled,bytes);
+    update();
+}
+
+void RhiSceneWidget::purgeColdTextures()
+{
+    m_renderer->purgeCold();
+    m_statistics.coldCount=0;
+    m_statistics.coldBytes=0;
+}
+
+void RhiSceneWidget::collectStreamImages(QHash<qint64,quint64> &images) const
+{
+    m_renderer->collectStreamImages(images);
+}
+
+bool RhiSceneWidget::textureResident(const TextureData *source) const
+{
+    return m_renderer->resident(source);
+}
+
 void RhiSceneWidget::setScene(std::shared_ptr<Scene> scene)
 {
-    if(scene!=m_scene) invalidateReflectionProbe();
+    if(scene!=m_scene) { purgeColdTextures(); invalidateReflectionProbe(); }
     if(m_progressive) resetAccumulation(QStringLiteral("scene"));
     m_scene = scene ? std::move(scene) : std::make_shared<Scene>();
     update();
@@ -524,7 +548,8 @@ void RhiSceneWidget::render(QRhiCommandBuffer *cb)
         m_animationClock.start();
     const float animationTime = float(double(m_animationClock.nsecsElapsed()) / 1e9);
     QString error;
-    const auto items=m_scene->renderItems();
+    auto items=m_scene->renderItems();
+    m_renderer->filterStream(rhi(),items,m_statistics);
     if(m_progressive && !m_interacting && !m_blocked) {
         if(quint64(size.width())*size.height()*16>32*1024*1024) {
             m_blocked=true;
@@ -537,9 +562,18 @@ void RhiSceneWidget::render(QRhiCommandBuffer *cb)
         }
     }
     bool ready=m_renderer->prepare(rhi(),target,items,cb,m_statistics,error);
-    // A failed optional pass can only step down. Do not mask unrelated
-    // errors or retry a failed configuration on every submitted frame.
+    // Each retry either removes one failed stream texture from all passes
+    // or steps down one optional lighting feature. Keep the draw's debit.
     while(!ready) {
+        if(m_renderer->streamFailed) {
+            reportError(error);
+            error.clear();
+            const auto deferred=m_statistics.deferredTextures;
+            m_renderer->filterStream(rhi(),items,m_statistics);
+            m_statistics.deferredTextures+=deferred;
+            ready=m_renderer->prepare(rhi(),target,items,cb,m_statistics,error);
+            continue;
+        }
         auto settings=lighting();
         const auto failure=m_renderer->lightingFailure();
         if(failure==LightingResources::Failure::Shadow && settings.shadows) {
@@ -601,7 +635,8 @@ void RhiSceneWidget::render(QRhiCommandBuffer *cb)
         m_lastError.clear();
         emit renderingRecovered();
     }
-    // Requests come from CPU state changes or the demo's animation timer.
+    emit drawRecorded();
+    if(m_statistics.deferredTextures) QTimer::singleShot(0,this,[this]{ update(); });
 }
 
 void RhiSceneWidget::releaseResources()
@@ -612,6 +647,9 @@ void RhiSceneWidget::releaseResources()
     resetAccumulation(QStringLiteral("release"));
     m_statistics.probeBytes=0;
     m_renderer->release();
+    m_statistics.deferredTextures=0;
+    m_statistics.coldCount=0;
+    m_statistics.coldBytes=0;
     m_statistics.bufferBytes = 0;
     m_statistics.textureBytes = 0;
     m_statistics.sourceTextureBytes = 0;

@@ -814,6 +814,107 @@ private slots:
         QVERIFY2(view.lastError().isEmpty(),qPrintable(view.lastError()));
     }
 
+    void streamFailureCommitsEarlierUploads()
+    {
+        RhiSceneWidget view;
+        view.resize(400,300);
+        view.setStreamBudget(true);
+        auto scene=std::make_shared<Scene>();
+        auto mesh=texturedQuad();
+        for(int width:{32,65536}) {
+            auto image=std::make_shared<TextureData>();
+            image->stream=TextureData::Stream::Cover;
+            image->preserveSourceResolution=true;
+            image->image=QImage(width,4,QImage::Format_RGBA8888);
+            image->image.fill(Qt::red);
+            auto material=std::make_shared<Material>();
+            material->baseColorTexture=image;
+            QVERIFY(scene->setMesh(scene->createNode(),mesh,material));
+        }
+        QSignalSpy errors(&view,&RhiSceneWidget::renderingError);
+        view.setScene(scene);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        QTRY_COMPARE(errors.count(),1);
+        for(int i=0;i<3;++i) QVERIFY(!view.grabFramebuffer().isNull());
+        QCOMPARE(errors.count(),1);
+        QCOMPARE(view.statistics().streamUploads,1);
+        QCOMPARE(view.statistics().deferredTextures,0);
+    }
+
+    void streamColdRetention()
+    {
+        RhiSceneWidget view;
+        view.resize(400,300);
+        auto scene=std::make_shared<Scene>();
+        const auto node=scene->createNode();
+        const auto mesh=texturedQuad();
+        auto make=[](Qt::GlobalColor color,bool spine=true) {
+            auto texture=std::make_shared<TextureData>();
+            texture->source="shared.png";
+            texture->image=QImage(64,256,QImage::Format_RGBA8888);
+            texture->image.fill(color);
+            texture->preserveSourceResolution=true;
+            if(spine) texture->stream=TextureData::Stream::Spine;
+            auto material=std::make_shared<Material>();
+            material->baseColorTexture=texture;
+            return material;
+        };
+        auto a=make(Qt::red),b=make(Qt::blue),c=make(Qt::green);
+        auto draw=[&](MaterialHandle m){
+            QVERIFY(scene->setMesh(node,mesh,m));
+            QVERIFY(!view.grabFramebuffer().isNull());
+            QVERIFY(view.lastError().isEmpty());
+            QCOMPARE(view.statistics().textureCount,2);
+            QVERIFY(view.statistics().coldCount<=1);
+            QVERIFY(view.statistics().coldBytes<=65536);
+        };
+        view.setScene(scene);
+        view.setStreamBudget(true,65536);
+        QVERIFY(scene->setMesh(node,mesh,a));
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        QTRY_VERIFY(view.statistics().submittedFrames>0);
+        draw(a);
+        auto n=view.statistics().textureUploads;
+        draw(b);
+        ++n;
+        QCOMPARE(view.statistics().textureUploads,n);
+        QCOMPARE(view.statistics().coldCount,1);
+        draw(a);
+        QCOMPARE(view.statistics().textureUploads,n);
+        QCOMPARE(view.statistics().coldHits,1);
+        draw(c);
+        draw(b);
+        QCOMPARE(view.statistics().textureUploads,n+2);
+        QTest::qWait(800);
+        n=view.statistics().textureUploads;
+        draw(c);
+        QCOMPARE(view.statistics().textureUploads,n+1);
+        view.setStreamBudget(true,0);
+        draw(b);
+        QCOMPARE(view.statistics().coldCount,0);
+        view.setStreamBudget(true,65536);
+        const auto ordinary=make(Qt::yellow,false);
+        draw(ordinary);
+        draw(c);
+        // B may still be cold. The unmarked source itself must be gone.
+        QVERIFY(!view.textureResident(ordinary->baseColorTexture.get()));
+        draw(a);
+        QCOMPARE(view.statistics().coldCount,1);
+        view.setScene(std::make_shared<Scene>());
+        QCOMPARE(view.statistics().coldCount,0);
+        view.setScene(scene);
+        draw(a);
+        draw(b);
+        view.hide();
+        QTRY_COMPARE_WITH_TIMEOUT(view.statistics().textureBytes,0,3000);
+        QCOMPARE(view.statistics().coldCount,0);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        draw(b);
+    }
+
     void textureBudgetAndEviction()
     {
         RhiSceneWidget view;

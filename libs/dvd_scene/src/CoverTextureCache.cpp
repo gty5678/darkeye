@@ -1,6 +1,7 @@
 #include "dvd_scene/CoverTextureCache.h"
 #include "DvdSceneResources.h"
 #include <QDateTime>
+#include <QElapsedTimer>
 #include <QFileInfo>
 #include <QImageReader>
 #include <QMetaObject>
@@ -19,6 +20,7 @@ CoverTextureCache::CoverTextureCache(QObject *parent):QObject(parent)
     initializeSceneResources();
     m_pool.setMaxThreadCount(std::max(1,QThread::idealThreadCount()));
     auto texture=std::make_shared<render3d::TextureData>();
+    texture->stream=render3d::TextureData::Stream::Placeholder;
     texture->source=QStringLiteral("DVD placeholder");
     texture->mipmap=render3d::TextureData::Mipmap::Linear;
     texture->maxAnisotropy=8;
@@ -97,7 +99,7 @@ CoverTextureCache::Request CoverTextureCache::requestImage(const QString &path,
     const auto revision=m_revisions.value(file.absoluteFilePath());
     const auto source=versionKey(file,revision);
     const auto key=textureKey(source,kind,pixels);
-    if(auto texture=find(key)) return {key,std::move(texture),source};
+    if(auto texture=find(key)) { ++m_stats.memoryHits; return {key,std::move(texture),source}; }
     ++m_stats.placeholders;
     m_obsolete.remove(key);
     if(auto pending=m_queued.find(key);pending!=m_queued.end()) {
@@ -153,6 +155,7 @@ CoverTextureCache::Request CoverTextureCache::demand(const QString &path,const Q
         m_protected.insert(physical(textureKey(source+QString::number(m_generation),kind,256)));
     }
     if(auto texture=find(key)) {
+        ++m_stats.memoryHits;
         auto it=m_entries.find(physical(key));
         if(!speculative && it!=m_entries.end() && it->speculative) {
             it->speculative=false;
@@ -246,6 +249,7 @@ void CoverTextureCache::endBatch()
             auto old=m_queued.constFind(key);
             if(old!=m_queued.cend()) {
                 r.order=old->order;
+                r.queued=old->queued;
                 if(!r.missing && m_requestOrder-r.order>512) {
                     r.distance=0;
                     r.missing=true; // bounded age bonus within this priority only
@@ -280,6 +284,7 @@ void CoverTextureCache::retainRequests(const QSet<QString> &keys)
         if (keys.contains(it.key())) ++it;
         else it = m_queued.erase(it);
     }
+    m_stats.cancelled+=queuedBefore-m_queued.size();
     const auto obsolete=m_running-keys;
     const bool changed=queuedBefore!=m_queued.size() || obsolete!=m_obsolete;
     m_obsolete=obsolete;
@@ -287,7 +292,13 @@ void CoverTextureCache::retainRequests(const QSet<QString> &keys)
     m_live.removeIf([](auto it) { return it.value().expired(); });
 }
 
-void CoverTextureCache::clear()
+void CoverTextureCache::collectImages(QHash<qint64,quint64> &images) const
+{
+    for(const auto &entry:m_entries)
+        if(entry.texture) images.insert(entry.texture->image.cacheKey(),entry.texture->image.sizeInBytes());
+}
+
+void CoverTextureCache::clear(bool dropLive)
 {
     resetDescriptors();
     for(const auto &entry:m_entries)
@@ -295,7 +306,8 @@ void CoverTextureCache::clear()
     m_batch.clear();
     m_queued.clear();
     m_obsolete = m_running;
-    m_live.removeIf([](auto it) { return it.value().expired(); });
+    if(dropLive) m_live.clear();
+    else m_live.removeIf([](auto it){ return it.value().expired(); });
     {
         QMutexLocker lock(&m_joinLock);
         m_resident.clear();
@@ -334,6 +346,11 @@ void CoverTextureCache::decode(const QString &key, const DecodeRequest &request)
     const QPointer<CoverTextureCache> context(this);
     m_pool.start(QRunnable::create([context,request,key,pixels,kind=request.kind,hook=m_hook,
                                   directory=m_directory,budget=m_diskBudget] {
+        const double queueMs=std::chrono::duration<double,std::milli>(
+            std::chrono::steady_clock::now()-request.queued).count();
+        double decodeMs=0;
+        QElapsedTimer worker;
+        worker.start();
         const bool useAlt=!request.alternate.isEmpty() && QFileInfo(request.alternate).isFile();
         const auto path=useAlt ? request.alternate : request.path;
         const auto revision=useAlt ? request.alternateRevision : request.revision;
@@ -373,7 +390,9 @@ void CoverTextureCache::decode(const QString &key, const DecodeRequest &request)
                         reader.setScaledSize(QSize(std::max(1,qRound(original.width()*double(pixels)/extent)),
                                                    std::max(1,qRound(original.height()*double(pixels)/extent))));
                     decoded=true;
+                    const auto start=worker.nsecsElapsed();
                     image=reader.read();
+                    decodeMs=(worker.nsecsElapsed()-start)/1e6;
                 }
                 if (image.isNull()) error=QStringLiteral("Cannot decode cover %1: %2").arg(path,reader.errorString());
                 else {
@@ -394,10 +413,14 @@ void CoverTextureCache::decode(const QString &key, const DecodeRequest &request)
             error=QStringLiteral("Cover decoding failed: %1").arg(path);
         }
         if (!context) return;
-        QMetaObject::invokeMethod(context,[context,batch=request.batch,resource,version,resident,token=request.order,image=std::move(image),error,path,key,hit,decoded,disk,width=result.width] {
+        QMetaObject::invokeMethod(context,[context,queueMs,decodeMs,workerMs=worker.nsecsElapsed()/1e6,batch=request.batch,resource,version,resident,token=request.order,image=std::move(image),error,path,key,hit,decoded,disk,width=result.width] {
             if (!context) return;
             if(disk && !hit && width>image.width()) context->m_diskDirty=true;
             auto &stats=context->m_stats;
+            stats.workerMs+=workerMs;
+            stats.queueMs+=queueMs;
+            stats.decodeMs+=decodeMs;
+            stats.diskMisses+=disk && decoded && !hit;
             stats.decodes+=decoded;
             stats.diskHits+=hit;
             stats.failures+=!resident && image.isNull();
@@ -418,7 +441,7 @@ void CoverTextureCache::decode(const QString &key, const DecodeRequest &request)
                 if(context->m_active.value(alias).order!=order) continue;
                 auto active=context->m_active.take(alias);
                 context->m_running.remove(alias);
-                if(context->m_obsolete.remove(alias)) continue;
+                if(context->m_obsolete.remove(alias)) { ++stats.late; continue; }
                 wanted=true;
                 if(batch) {
                     context->m_alias.insert(alias,resource);
@@ -445,6 +468,7 @@ void CoverTextureCache::decode(const QString &key, const DecodeRequest &request)
             else {
                 auto texture=std::make_shared<render3d::TextureData>();
                 texture->source=path;
+                texture->streamKey=resource;
                 if(width>image.width()) {
                     const SpineTexture layout{{},width};
                     texture->bandStart=float(layout.left())/width;
@@ -457,6 +481,8 @@ void CoverTextureCache::decode(const QString &key, const DecodeRequest &request)
                 // pixels. Keep them out of the renderer's adaptive texture
                 // budget so they are not downscaled again on the GPU.
                 texture->preserveSourceResolution=true;
+                texture->stream=texture->bandStart>0 ? render3d::TextureData::Stream::Spine
+                                                     : render3d::TextureData::Stream::Cover;
                 texture->image=image;
                 context->m_live.insert(resource,texture);
                 if(batch) context->m_resident.insert(resource,texture);

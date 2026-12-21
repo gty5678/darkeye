@@ -24,6 +24,9 @@ struct TextureData {
     // Original U boundaries of the uncompressed middle band (zero disables).
     float bandStart = 0, bandEnd = 0;
     bool srgb = true;
+    enum class Stream { None, Placeholder, Cover, Spine };
+    Stream stream = Stream::None;
+    QString streamKey; // resolved version, layout and size for upload diagnostics
     bool preserveSourceResolution = false; // keep original dimensions outside the resizable texture budget
 };
 

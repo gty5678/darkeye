@@ -186,6 +186,9 @@ void Renderer::release()
     m_resolved.reset();
     m_color.reset();
     m_textures.clear();
+    m_cold.clear();
+    m_failed.clear();
+    m_recentUploads.clear();
     m_geometry.clear();
     m_items.clear();
     m_rhi = nullptr;
@@ -302,6 +305,59 @@ bool Renderer::ensurePresentation(QRhiRenderTarget *target, RenderStatistics &st
     m_presentPipeline = std::move(pipeline);
     ++stats.pipelineGenerations;
     return true;
+}
+
+void Renderer::collectStreamImages(QHash<qint64,quint64> &images) const
+{
+    for(const auto *pool:{&m_textures,&m_cold})
+        for(const auto &[source,record]:*pool)
+            if(source && source->stream!=TextureData::Stream::None)
+                images.insert(source->image.cacheKey(),source->image.sizeInBytes());
+}
+
+bool Renderer::resident(const TextureData *source) const
+{
+    // TextureData is immutable and the record owns it throughout this generation.
+    auto it=m_textures.find(source);
+    if(it!=m_textures.end()) return source && it->second.texture->pixelSize()==source->image.size();
+    auto cold=m_cold.find(source);
+    return cold!=m_cold.end() && m_clock.elapsed()-cold->second.lastUse<750
+        && cold->second.texture->pixelSize()==source->image.size();
+}
+
+// Run once per draw, outside the optional lighting retry loop. This also
+// covers device recreation and textures returning after scene culling.
+void Renderer::filterStream(QRhi *rhi,std::vector<RenderItem> &items,RenderStatistics &stats)
+{
+    stats.deferredTextures=0;
+    streamFailed=false;
+    if(!m_streamBudget) return;
+    if(!m_clock.isValid()) m_clock.start();
+    std::erase_if(m_cold,[&](const auto &entry){return !resident(entry.first);});
+    std::erase_if(m_failed,[](const auto &entry){return entry.second.expired();});
+    std::map<const TextureData *,bool> admitted;
+    if(m_window.isValid() && m_window.elapsed()>150) submitted();
+    quint64 bytes=m_windowBytes;
+    int count=m_windowCount;
+    for(auto &item:items) {
+        if(!item.material) continue;
+        auto source=item.material->baseColorTexture;
+        if(!source || source->stream<TextureData::Stream::Cover) continue;
+        auto [it,first]=admitted.emplace(source.get(),true);
+        if(first && m_failed.contains(source.get())) it->second=false;
+        else if(first && (rhi!=m_rhi || !resident(source.get()))) {
+            const auto cost=quint64(source->image.sizeInBytes());
+            if(count && (count>=8 || bytes+cost>4*1024*1024)) {
+                it->second=false;
+                ++stats.deferredTextures;
+            } else { ++count; bytes+=cost; }
+        }
+        if(!it->second) {
+            auto fallback=std::make_shared<Material>(*item.material);
+            fallback->baseColorTexture.reset();
+            item.material=std::move(fallback);
+        }
+    }
 }
 
 bool Renderer::prepare(QRhi *rhi, QRhiRenderTarget *target,
@@ -425,9 +481,29 @@ bool Renderer::prepare(QRhi *rhi, QRhiRenderTarget *target,
             std::erase_if(m_opaqueBindings,referencesTexture);
             std::erase_if(m_reverseBindings,referencesTexture);
             std::erase_if(m_auxBindings,referencesTexture);
-            it=m_textures.erase(it);
+            if(m_coldLimit && !m_skipRetention && desired==desiredSizes.end() && it->first
+               && it->first->stream==TextureData::Stream::Spine && it->second.bytes<=m_coldLimit) {
+                it->second.lastUse=m_clock.elapsed();
+                m_cold.insert(m_textures.extract(it++));
+            } else it=m_textures.erase(it);
         } else ++it;
     }
+    m_skipRetention=false;
+    stats.coldBytes=0;
+    for(auto it=m_cold.begin();it!=m_cold.end();) {
+        if(desiredSizes.contains(it->first)) {
+            ++stats.coldHits;
+            m_textures.insert(m_cold.extract(it++));
+        } else { stats.coldBytes+=it->second.bytes; ++it; }
+    }
+    while(m_cold.size()>64 || stats.coldBytes>m_coldLimit) {
+        auto oldest=std::min_element(m_cold.begin(),m_cold.end(),[](const auto &a,const auto &b){
+            return a.second.lastUse<b.second.lastUse;
+        });
+        stats.coldBytes-=oldest->second.bytes;
+        m_cold.erase(oldest);
+    }
+    stats.coldCount=int(m_cold.size());
     auto *uploads = rhi->nextResourceUpdateBatch();
     const auto fail = [&](const QString &message) {
         // Commit earlier successful uploads even if a later asset failed, so
@@ -494,13 +570,41 @@ bool Renderer::prepare(QRhi *rhi, QRhiRenderTarget *target,
             texture.sampler.reset(rhi->newSampler(mag, min, mip,
                 source ? wrap(source->wrapU) : QRhiSampler::Repeat,
                 source ? wrap(source->wrapV) : QRhiSampler::Repeat));
-            if (!texture.texture->create() || !texture.sampler->create())
+            if (image.width()>rhi->resourceLimit(QRhi::TextureSizeMax)
+                || image.height()>rhi->resourceLimit(QRhi::TextureSizeMax)
+                || !texture.texture->create() || !texture.sampler->create()) {
+                if(m_streamBudget && source && source->stream>=TextureData::Stream::Cover
+                   && !m_failed.contains(source.get())) {
+                    m_failed[source.get()]=source;
+                    streamFailed=true;
+                    return fail(QStringLiteral("Stream texture creation failed"));
+                }
                 return fail(QStringLiteral("Failed to create texture/sampler: %1").arg(source ? source->source : "white fallback"));
+            }
             uploads->uploadTexture(texture.texture.get(), image);
             ++stats.textureUploads;
             stats.textureUploadBytes+=quint64(image.sizeInBytes());
             if(mipmapped) uploads->generateMips(texture.texture.get());
             texture.bytes = textureCost(image.size(),mipmapped);
+            const auto base=quint64(image.sizeInBytes());
+            stats.mipBytes+=texture.bytes-base;
+            if(!source) stats.whiteBytes+=base;
+            else if(source->stream==TextureData::Stream::Placeholder) stats.placeholderBytes+=base;
+            else if(source->stream>=TextureData::Stream::Cover) {
+                if(m_streamBudget) {
+                    if(!m_window.isValid()) m_window.start();
+                    if(!source->streamKey.isEmpty()) {
+                        if(m_recentUploads.contains(source->streamKey)) stats.repeatUploadBytes+=base;
+                        if(m_recentUploads.size()>=8192) m_recentUploads.clear();
+                        m_recentUploads.insert(source->streamKey);
+                    }
+                    m_windowBytes+=base;
+                    ++m_windowCount;
+                }
+                ++stats.streamUploads;
+                if(source->stream==TextureData::Stream::Spine) stats.spineBytes+=base;
+                else stats.coverBytes+=base;
+            }
             m_textures.emplace(source.get(), std::move(texture));
         }
     }
@@ -668,7 +772,7 @@ bool Renderer::prepare(QRhi *rhi, QRhiRenderTarget *target,
     if(m_transmissionTarget) stats.textureBytes+=quint64(m_size.width())*m_size.height()*(8*m_samples+(m_samples>1?8:0));
     stats.sourceTextureBytes=0;
     for (const auto &[_, texture] : m_textures) stats.sourceTextureBytes += texture.bytes;
-    stats.textureBytes+=stats.sourceTextureBytes;
+    stats.textureBytes+=stats.sourceTextureBytes+stats.coldBytes;
     stats.probeBytes=m_lighting->probeBytes;
     stats.textureBytes+=m_lighting->textureBytes+stats.probeBytes;
     stats.geometryCount = int(m_geometry.size());

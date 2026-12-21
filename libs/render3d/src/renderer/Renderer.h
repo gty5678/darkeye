@@ -4,6 +4,7 @@
 #include "LightingResources.h"
 #include <rhi/qrhi.h>
 #include <map>
+#include <QSet>
 #include <tuple>
 #include <algorithm>
 #include <array>
@@ -15,6 +16,17 @@ class Renderer {
 public:
     ~Renderer();
     void release();
+    void setStreamBudget(bool enabled,quint64 bytes) {
+        m_streamBudget=enabled;
+        m_coldLimit=enabled ? bytes : 0;
+        if(!m_coldLimit) purgeCold();
+    }
+    void purgeCold() { m_cold.clear(); m_skipRetention=true; }
+    void collectStreamImages(QHash<qint64,quint64> &images) const;
+    bool resident(const TextureData *source) const;
+    void filterStream(QRhi *rhi,std::vector<RenderItem> &items,RenderStatistics &stats);
+    bool streamFailed=false;
+    void submitted() { m_windowBytes=0; m_windowCount=0; m_window.invalidate(); }
     LightingResources::Failure lightingFailure() const {
         return m_lighting?m_lighting->failure():LightingResources::Failure::None;
     }
@@ -52,6 +64,7 @@ private:
     };
     struct Texture {
         std::shared_ptr<const TextureData> source;
+        qint64 lastUse=0;
         QSize sourceSize;
         std::unique_ptr<QRhiTexture> texture;
         std::unique_ptr<QRhiSampler> sampler;
@@ -68,7 +81,14 @@ private:
     QRhi *m_rhi = nullptr;
     std::vector<RenderItem> m_items;
     std::map<const MeshData *, Geometry> m_geometry;
-    std::map<const TextureData *, Texture> m_textures;
+    std::map<const TextureData *, Texture> m_textures,m_cold;
+    QElapsedTimer m_clock,m_window;
+    quint64 m_windowBytes=0;
+    int m_windowCount=0;
+    quint64 m_coldLimit=0;
+    QSet<QString> m_recentUploads;
+    bool m_streamBudget=false,m_skipRetention=false;
+    std::map<const TextureData *,std::weak_ptr<const TextureData>> m_failed;
     std::map<BindingKey, std::unique_ptr<QRhiShaderResourceBindings>> m_bindings;
     std::map<BindingKey, std::unique_ptr<QRhiShaderResourceBindings>> m_opaqueBindings;
     std::map<BindingKey, std::unique_ptr<QRhiShaderResourceBindings>> m_reverseBindings;

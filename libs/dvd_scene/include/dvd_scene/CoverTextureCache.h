@@ -5,6 +5,7 @@
 #include <QMap>
 #include <QSet>
 #include <functional>
+#include <chrono>
 #include <QMutex>
 
 namespace darkeye::dvd_scene {
@@ -14,6 +15,8 @@ public:
     enum class Kind { Thumbnail, Original, Shelf, Spine };
     struct Statistics {
         quint64 requests[4]{}, decodes=0, diskHits=0, failures=0, placeholders=0, outputBytes=0;
+        double workerMs=0,queueMs=0,decodeMs=0;
+        quint64 cancelled=0,late=0,memoryHits=0,diskMisses=0;
         quint64 packedBytes=0, equivalentBytes=0;
         QSize lastSize;
         quint64 obsoleteBytes=0,prefetchHits=0,wastedBytes=0,maxQueue=0;
@@ -27,7 +30,7 @@ public:
     Statistics statistics() const { return m_stats; }
     void setDiskCache(QString directory,qint64 budget=256LL*1024*1024);
     void invalidate(const QString &path);
-    struct Request { QString key; std::shared_ptr<const render3d::TextureData> texture; QString sourceVersion; };
+    struct Request { QString key; std::shared_ptr<const render3d::TextureData> texture; QString sourceVersion; bool preview=false; };
     explicit CoverTextureCache(QObject *parent=nullptr);
     ~CoverTextureCache() override;
     Request requestOriginal(const QString &path,const QString &alternatePath={},bool focused=false);
@@ -51,9 +54,12 @@ public:
     void retainRequests(const QSet<QString> &keys);
     // Drop cached textures and cancel queued decodes. Live textures acquired
     // through Request keep their shared ownership in scene controls.
-    void clear();
+    void clear(bool dropLive=false);
+    void collectImages(QHash<qint64,quint64> &images) const;
     [[nodiscard]] std::shared_ptr<const render3d::TextureData> find(const QString &key);
     [[nodiscard]] std::shared_ptr<const render3d::TextureData> placeholder() const { return m_placeholder; }
+    bool matches(const QString &key,const std::shared_ptr<const render3d::TextureData> &texture) const
+    { return m_live.value(physical(key)).lock()==texture; }
     [[nodiscard]] QString error(const QString &key) const;
     void setBudget(quint64 bytes);
     [[nodiscard]] quint64 bytes() const { return m_bytes; }
@@ -82,6 +88,7 @@ private:
         bool missing=true,speculative=false,batch=false;
         double distance=0;
         quint64 estimate=0;
+        std::chrono::steady_clock::time_point queued=std::chrono::steady_clock::now();
         bool precedes(const DecodeRequest &other) const;
     };
     // Workers coalesce after resolving the primary/alternate on disk. All LRU

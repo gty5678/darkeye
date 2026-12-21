@@ -1,0 +1,121 @@
+Windows 11 x64 / Qt 6.12.0 / D3D11 / NVIDIA Quadro P600
+ctest -N exit 0
+function exit 0
+DVD rerun exit 0
+architecture exit 8
+
+  Test  #1: darkeye_architecture_tests
+  Test #82: darkeye_render3d_scene
+  Test #83: darkeye_render3d_gltf
+  Test #84: darkeye_render3d_lighting_1
+  Test #85: darkeye_render3d_dpr_1
+  Test #86: darkeye_render3d_lighting_1.5
+  Test #87: darkeye_render3d_dpr_1.5
+  Test #88: darkeye_render3d_demo_smoke
+  Test #89: darkeye_render3d_dvd_smoke
+  Test #90: darkeye_dvd_scene_dpr_1
+  Test #91: darkeye_dvd_scene_dpr_1.5
+  Test #92: darkeye_dvd_json_loader_tests
+  Test #93: darkeye_dvd_scene_demo_smoke
+Total Tests: 13
+ 1/10 Test #82: darkeye_render3d_scene ...........   Passed    0.04 sec
+ 2/10 Test #83: darkeye_render3d_gltf ............   Passed    0.15 sec
+ 3/10 Test #84: darkeye_render3d_lighting_1 ......   Passed   60.57 sec
+ 4/10 Test #85: darkeye_render3d_dpr_1 ...........   Passed   64.10 sec
+ 5/10 Test #86: darkeye_render3d_lighting_1.5 ....   Passed   61.49 sec
+ 6/10 Test #87: darkeye_render3d_dpr_1.5 .........   Passed   67.79 sec
+ 7/10 Test #90: darkeye_dvd_scene_dpr_1 ..........   Passed  130.78 sec
+ 8/10 Test #91: darkeye_dvd_scene_dpr_1.5 ........   Passed  118.62 sec
+ 9/10 Test #92: darkeye_dvd_json_loader_tests ....   Passed    0.04 sec
+10/10 Test #93: darkeye_dvd_scene_demo_smoke .....   Passed    5.00 sec
+100% tests passed, 0 tests failed out of 10
+1/4 Test #90: darkeye_dvd_scene_dpr_1 ..........   Passed  128.06 sec
+2/4 Test #91: darkeye_dvd_scene_dpr_1.5 ........   Passed  115.18 sec
+3/4 Test #92: darkeye_dvd_json_loader_tests ....   Passed    0.05 sec
+4/4 Test #93: darkeye_dvd_scene_demo_smoke .....   Passed    4.67 sec
+100% tests passed, 0 tests failed out of 4
+CMake Error at tests/support/CheckArchitecture.cmake:64 (message):
+  Move direct SQL to a repository or service:
+  apps/desktop/McpTagController.cpp: #include
+  <QSqlQuery>; QSqlQuery integrity(backup)\;; QSqlQuery checks(backup)\;;
+  QSqlQuery versionQuery(database)\;
+
+
+lighting-1.5.txt
+QINFO  : LightingTest::translatedMirrorSphereMatchesRoom() darkeye.render3d: Surface size QSize(321, 321) DPR 1.5
+QINFO  : LightingTest::failedEnvironmentUpdatePreservesUploadedTextures() darkeye.render3d: Surface size QSize(480, 360) DPR 1.5
+QINFO  : LightingTest::lightingFailureLatchesUntilExplicitRetry() darkeye.render3d: Surface size QSize(360, 270) DPR 1.5
+Totals: 28 passed, 0 failed, 0 skipped, 0 blacklisted, 61394ms
+
+lighting-1.txt
+QINFO  : LightingTest::translatedMirrorSphereMatchesRoom() darkeye.render3d: Surface size QSize(321, 321) DPR 1
+QINFO  : LightingTest::failedEnvironmentUpdatePreservesUploadedTextures() darkeye.render3d: Surface size QSize(320, 240) DPR 1
+QINFO  : LightingTest::lightingFailureLatchesUntilExplicitRetry() darkeye.render3d: Surface size QSize(240, 180) DPR 1
+Totals: 28 passed, 0 failed, 0 skipped, 0 blacklisted, 60481ms
+
+render3d-dpr-1.5.txt
+QINFO  : RhiSceneWidgetTest::progressiveStopsAndResets() darkeye.render3d: Surface size QSize(480, 320) DPR 1.5
+QINFO  : RhiSceneWidgetTest::historyFailureFallsBack() darkeye.render3d: Surface size QSize(320, 200) DPR 1.5
+Totals: 26 passed, 0 failed, 0 skipped, 0 blacklisted, 67723ms
+
+render3d-dpr-1.txt
+QINFO  : RhiSceneWidgetTest::progressiveStopsAndResets() darkeye.render3d: Surface size QSize(480, 320) DPR 1
+QINFO  : RhiSceneWidgetTest::historyFailureFallsBack() darkeye.render3d: Surface size QSize(320, 200) DPR 1
+Totals: 26 passed, 0 failed, 0 skipped, 0 blacklisted, 64044ms
+
+render3d-gltf.txt
+Totals: 10 passed, 0 failed, 0 skipped, 0 blacklisted, 127ms
+
+render3d-scene.txt
+Totals: 10 passed, 0 failed, 0 skipped, 0 blacklisted, 2ms
+
+dvd-scene-1.5.txt
+QINFO  : DvdSceneTest::detailedDiscTurntable() darkeye.render3d: Surface size QSize(480, 480) DPR 1.5
+PASS   : DvdSceneTest::revalidateSource()
+PASS   : DvdSceneTest::destinationFirst()
+PASS   : DvdSceneTest::predictionWindows()
+PASS   : DvdSceneTest::batchScheduling()
+PASS   : DvdSceneTest::batchResubscription()
+PASS   : DvdSceneTest::reverseBudget()
+PASS   : DvdSceneTest::previewWhileUpgradeBlocked()
+PASS   : DvdSceneTest::submittedOnlyAfterBinding()
+QINFO  : DvdSceneTest::forecastFailureAndLatePreview() darkeye.render3d: Surface size QSize(1920, 1080) DPR 1.5
+PASS   : DvdSceneTest::forecastFailureAndLatePreview()
+PASS   : DvdSceneTest::sharedSourceDuringReplacement()
+QINFO  : DvdSceneTest::realPrefetch() CPU-only completions 2 reused 1 events 16 plans 1
+PASS   : DvdSceneTest::realPrefetch()
+PASS   : DvdSceneTest::widgetPreviewAndReturn()
+PASS   : DvdSceneTest::predictiveJump()
+PASS   : DvdSceneTest::spineSceneTransitions(spine)
+PASS   : DvdSceneTest::spineSceneTransitions(predict)
+PASS   : DvdSceneTest::visualProbeFailsCleanlyWhenDarkHdrCannotLoad()
+Totals: 79 passed, 0 failed, 0 skipped, 0 blacklisted, 115115ms
+
+dvd-scene-1.txt
+QINFO  : DvdSceneTest::detailedDiscTurntable() darkeye.render3d: Surface size QSize(480, 480) DPR 1
+PASS   : DvdSceneTest::revalidateSource()
+PASS   : DvdSceneTest::destinationFirst()
+PASS   : DvdSceneTest::predictionWindows()
+PASS   : DvdSceneTest::batchScheduling()
+PASS   : DvdSceneTest::batchResubscription()
+PASS   : DvdSceneTest::reverseBudget()
+PASS   : DvdSceneTest::previewWhileUpgradeBlocked()
+PASS   : DvdSceneTest::submittedOnlyAfterBinding()
+QINFO  : DvdSceneTest::forecastFailureAndLatePreview() darkeye.render3d: Surface size QSize(1280, 720) DPR 1
+PASS   : DvdSceneTest::forecastFailureAndLatePreview()
+PASS   : DvdSceneTest::sharedSourceDuringReplacement()
+QINFO  : DvdSceneTest::realPrefetch() CPU-only completions 2 reused 1 events 16 plans 1
+PASS   : DvdSceneTest::realPrefetch()
+PASS   : DvdSceneTest::widgetPreviewAndReturn()
+PASS   : DvdSceneTest::predictiveJump()
+PASS   : DvdSceneTest::spineSceneTransitions(spine)
+PASS   : DvdSceneTest::spineSceneTransitions(predict)
+PASS   : DvdSceneTest::visualProbeFailsCleanlyWhenDarkHdrCannotLoad()
+Totals: 79 passed, 0 failed, 0 skipped, 0 blacklisted, 128000ms
+Standalone replay exit codes
+1 spine 0
+1 predict 0
+2 predict 0
+2 spine 0
+3 spine 0
+3 predict 0

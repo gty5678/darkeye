@@ -69,6 +69,8 @@ struct DvdSceneWidget::Impl {
     DvdInteractionController interaction{*scene,cases,[this](Sound sound) { playSound(sound); }};
     std::unique_ptr<DvdCaseFactory> factory;
     CoverTextureCache covers;
+    StreamMode streamMode=StreamMode::Legacy;
+    QSet<QString> packedRequests;
     QList<CoverTextureCache::Request> readyCovers;
     QTimer coverUploadTimer;
     QHash<NodeId,QString> primitiveIds;
@@ -223,8 +225,10 @@ struct DvdSceneWidget::Impl {
     bool applyCover(const CoverTextureCache::Request &cover)
     {
         bool changed=false;
-        for(const auto &[id,instance]:cases) {
+        for(auto &[id,instance]:cases) {
             if(coverKeys.value(id)!=cover.key) continue;
+            if(cover.texture==covers.placeholder() && instance.displayedCover
+               && instance.displayedCover->bandStart>0) continue;
             factory->setCover(*scene,instance,cover.texture);
             changed=true;
         }
@@ -612,6 +616,7 @@ struct DvdSceneWidget::Impl {
             scene->removeNode(root);
         }
         coverKeys.remove(it->first);
+        packedRequests.remove(it->first);
         coverHeights.remove(it->first);
         layoutOffsets.remove(it->first);
         cases.erase(it);
@@ -727,6 +732,7 @@ struct DvdSceneWidget::Impl {
         readyCovers.clear();
         coverKeys.clear();
         coverHeights.clear();
+        packedRequests.clear();
         focusedCoverId.clear();
         visibleRanges.reset();
     }
@@ -772,6 +778,26 @@ struct DvdSceneWidget::Impl {
         const auto selected=interaction.selectedId();
         const auto hovered=interaction.hoveredId();
         const auto [firstVisible,visibleCount]=ranges.visible;
+        const bool pack=streamMode==StreamMode::Spine && factory->supportsSpine();
+        QSet<int> exposed{0,int(shelf.items().size())-1};
+        if(pack) {
+            for(const auto &id:desired) {
+                const auto it=cases.find(id);
+                const int index=shelf.indexOf(id);
+                // Only the boundary of a shifting run opens a gap.
+                const float offset=layoutOffsets.value(id);
+                const auto gap=[&](int neighbor) {
+                    return neighbor>=0 && neighbor<shelf.items().size()
+                        && std::abs(offset-layoutOffsets.value(shelf.items()[neighbor].stableId))>0.0001f;
+                };
+                const bool moving=it!=cases.end() && interaction.active(it->second);
+                if(id!=selected && id!=hovered && moving) deferredUnload=true;
+                if(id!=selected && id!=hovered && !moving && !gap(index-1) && !gap(index+1)) continue;
+                exposed.insert(index-1);
+                exposed.insert(index);
+                exposed.insert(index+1);
+            }
+        }
         QList<QString> ordered;
         for(const auto &id:desired) {
             const int index=shelf.indexOf(id);
@@ -780,7 +806,10 @@ struct DvdSceneWidget::Impl {
             const bool original=id==selected || id==hovered || returning;
             const bool visible=index>=firstVisible && index<firstVisible+visibleCount;
             const int height=original ? 0 : visible ? shelfCoverHeight(index,matrices) : 256;
-            if(!coverKeys.contains(id) || coverHeights.value(id,-1)!=height) {
+            const bool narrow=pack && !original && !exposed.contains(index);
+            if(!coverKeys.contains(id) || coverHeights.value(id,-1)!=height || packedRequests.contains(id)!=narrow) {
+                if(narrow) packedRequests.insert(id);
+                else packedRequests.remove(id);
                 coverHeights.insert(id,height);
                 ordered.append(id);
             }
@@ -801,9 +830,11 @@ struct DvdSceneWidget::Impl {
             const int height=coverHeights.value(id);
             const auto cover=height==0
                 ? covers.requestOriginal(item.coverPath,item.alternateCoverPath,true)
+                : packedRequests.contains(id) ? covers.requestSpine(item.coverPath,height,item.alternateCoverPath)
                 : covers.requestShelf(item.coverPath,height,item.alternateCoverPath);
             if(it==cases.end()) {
                 auto instance=factory->create(*scene,item,index,cover.texture);
+                instance.sourceVersion=cover.sourceVersion;
                 updateHome(instance,index,retainLeft,retainRight);
                 factory->updateSparkle(*scene,instance,sparkleAnimated());
                 if(previous && previous->indexOf(id)<0) {
@@ -820,10 +851,10 @@ struct DvdSceneWidget::Impl {
                 }
                 if(!hasCoverKey || coverKeys.value(id)!=cover.key) {
                     coverKeys.insert(id,cover.key);
-                    // Keep an existing image while a replacement file is
-                    // decoding; cached errors and explicit empty paths still
-                    // replace it with the placeholder deterministically.
-                    if(cover.key.isEmpty() || covers.find(cover.key))
+                    const bool changed=it->second.sourceVersion!=cover.sourceVersion;
+                    it->second.sourceVersion=cover.sourceVersion;
+                    if(changed || cover.key.isEmpty() || cover.texture!=covers.placeholder()
+                       || (covers.find(cover.key) && (!it->second.displayedCover || it->second.displayedCover->bandStart==0)))
                         factory->setCover(*scene,it->second,cover.texture);
                 }
             }
@@ -1145,6 +1176,9 @@ bool DvdSceneWidget::setModel(std::shared_ptr<const ModelAsset> model)
     d->primitiveIds.clear();
     d->coverKeys.clear();
     d->coverHeights.clear();
+    d->packedRequests.clear();
+    d->readyCovers.clear();
+    d->covers.retainRequests({});
     d->scene->clear();
     d->closedPoints.clear(); d->openPoints.clear();
     d->focusViewport.reset();
@@ -1171,7 +1205,7 @@ bool DvdSceneWidget::setModel(std::shared_ptr<const ModelAsset> model)
     float left=1e20f,right=-1e20f;
     for(const auto &point:d->closedPoints) { left=std::min(left,point.x()); right=std::max(right,point.x()); }
     d->closedCenterX=d->closedPoints.empty()?0:(left+right)*0.5f;
-    d->factory=std::make_unique<DvdCaseFactory>(std::move(model));
+    d->factory=std::make_unique<DvdCaseFactory>(std::move(model),d->covers.placeholder());
     d->updateFocusDistance();
     d->refreshVisible();
     d->canvas->update();
@@ -1492,6 +1526,28 @@ void DvdSceneWidget::setMotionRenderPixelBudget(int maxPixels)
     d->motionRenderPixelBudget=maxPixels;
     d->updateMotionResolution();
 }
+void DvdSceneWidget::setStreamMode(StreamMode mode)
+{
+    d->streamMode=mode;
+    d->refreshVisible();
+    d->canvas->update();
+}
+
+void DvdSceneWidget::setSpineCacheDirectory(const QString &directory,qint64 budget)
+{
+    d->covers.setDiskCache(directory,budget);
+}
+
+CoverTextureCache::Statistics DvdSceneWidget::coverStatistics() const { return d->covers.statistics(); }
+
+void DvdSceneWidget::invalidateCover(const QString &path)
+{
+    d->covers.invalidate(path);
+    d->coverKeys.clear();
+    d->refreshVisible();
+    d->canvas->update();
+}
+
 void DvdSceneWidget::setCoverBudget(quint64 bytes)
 {
     d->covers.setBudget(bytes);

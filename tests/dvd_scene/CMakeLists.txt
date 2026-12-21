@@ -13,7 +13,8 @@ get_filename_component(_dvd_qt_prefix "${_dvd_qt_bin}" DIRECTORY)
 foreach(scale IN ITEMS 1 1.5)
     add_test(NAME darkeye_dvd_scene_dpr_${scale} COMMAND darkeye_dvd_scene_tests
         -o -,txt -o "${CMAKE_CURRENT_BINARY_DIR}/dvd-scene-${scale}.txt,txt")
-    set_tests_properties(darkeye_dvd_scene_dpr_${scale} PROPERTIES TIMEOUT 90 RUN_SERIAL TRUE
+    # Native demo probes have independent 45s and 60s deadlines in addition to the QRhi tests.
+    set_tests_properties(darkeye_dvd_scene_dpr_${scale} PROPERTIES TIMEOUT 240 RUN_SERIAL TRUE
         ENVIRONMENT "TEMP=${CMAKE_CURRENT_BINARY_DIR};TMP=${CMAKE_CURRENT_BINARY_DIR};QT_SCALE_FACTOR=${scale};QT_QPA_PLATFORM_PLUGIN_PATH=${_dvd_qt_prefix}/plugins;DARKEYE_DVD_ARTIFACTS=${CMAKE_CURRENT_BINARY_DIR}/artifacts-${scale}"
         ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${_dvd_qt_bin}")
 endforeach()

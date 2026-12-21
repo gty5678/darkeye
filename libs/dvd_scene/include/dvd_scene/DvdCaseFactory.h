@@ -5,6 +5,8 @@
 namespace darkeye::dvd_scene {
 struct DvdCaseInstance {
     QString stableId;
+    std::shared_ptr<const render3d::TextureData> displayedCover;
+    QString sourceVersion;
     render3d::NodeId root=0, back=0, spine=0, front=0, disc=0;
     render3d::Transform home;
     render3d::Transform discHome;
@@ -22,16 +24,20 @@ struct DvdCaseInstance {
 
 class DvdCaseFactory {
 public:
-    explicit DvdCaseFactory(std::shared_ptr<const render3d::ModelAsset> asset);
+    explicit DvdCaseFactory(std::shared_ptr<const render3d::ModelAsset> asset,
+        std::shared_ptr<const render3d::TextureData> placeholder={});
     [[nodiscard]] static render3d::Transform shelfTransform(int index,const QString &stableId={});
     [[nodiscard]] DvdCaseInstance create(render3d::Scene &scene,
         const DvdItemViewModel &item,int index,std::shared_ptr<const render3d::TextureData> cover) const;
-    void setCover(render3d::Scene &scene,const DvdCaseInstance &instance,
+    void setCover(render3d::Scene &scene,DvdCaseInstance &instance,
                   std::shared_ptr<const render3d::TextureData> cover) const;
     void updateSparkle(render3d::Scene &scene,const DvdCaseInstance &instance,bool animated=true) const;
+    bool supportsSpine() const { return m_supportsSpine; }
     bool hasShelfModel() const { return m_hasShelf; }
     void setDetailed(render3d::Scene &scene,DvdCaseInstance &instance,bool detailed) const;
 private:
+    std::shared_ptr<const render3d::TextureData> m_placeholder;
+    bool m_supportsSpine=false;
     bool m_hasShelf=false;
     std::shared_ptr<const render3d::ModelAsset> m_asset;
 };

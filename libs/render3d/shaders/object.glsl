@@ -13,5 +13,5 @@ layout(std140, binding = 0) uniform Object {
     vec4 sparkle; // time, seed, enabled, base color tile aspect
     vec4 coat; // clearcoat strength, roughness, wrinkle height, diffuse fill
     vec4 iridescence; // factor, film IOR, film thickness nm, disc diffraction strength
-    vec4 anisotropy; // strength, rotation radians, reserved, reserved
+    vec4 anisotropy; // strength, rotation radians, packed base color U bounds
 };

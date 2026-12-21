@@ -1,5 +1,6 @@
 #pragma once
 #include "DvdItemViewModel.h"
+#include "CoverTextureCache.h"
 #include "DvdInteractionController.h"
 #include "motion/Motion.h"
 #include "render3d/RhiSceneWidget.h"
@@ -44,6 +45,11 @@ public:
     // Cap physical render pixels during movement. Zero uses native resolution throughout.
     void setMotionRenderPixelBudget(int maxPixels);
     // Limit the CPU cache of decoded covers. Live textures keep their source size.
+    enum class StreamMode { Legacy, Spine };
+    void setStreamMode(StreamMode mode);
+    void setSpineCacheDirectory(const QString &directory,qint64 budget=256LL*1024*1024);
+    CoverTextureCache::Statistics coverStatistics() const;
+    void invalidateCover(const QString &path);
     void setCoverBudget(quint64 bytes);
     // Drop off-screen cover cache entries and cancel pending decodes.
     void purgeCoverCache();

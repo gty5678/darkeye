@@ -9,6 +9,7 @@ qt_add_library(darkeye_dvd_scene STATIC
     src/DvdShelfController.cpp
     src/DvdCaseFactory.cpp
     src/CoverTextureCache.cpp
+    src/SpineTexture.cpp
     src/DvdInteractionController.cpp
     src/DvdSceneResources.h
     src/DvdSceneResources.cpp

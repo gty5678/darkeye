@@ -21,6 +21,8 @@ struct TextureData {
     int maxAnisotropy = 1; // portable shader filtering, clamped to 1..8 taps
     Wrap wrapU = Wrap::Repeat;
     Wrap wrapV = Wrap::Repeat;
+    // Original U boundaries of the uncompressed middle band (zero disables).
+    float bandStart = 0, bandEnd = 0;
     bool srgb = true;
     bool preserveSourceResolution = false; // keep original dimensions outside the resizable texture budget
 };
@@ -58,6 +60,7 @@ struct Material {
     AlphaMode alphaMode = AlphaMode::Opaque;
     bool doubleSided = false;
     float diffuseFill = 0; // Fraction of key irradiance bounced into unlit faces.
+    bool supportsPackedCover = false;
     bool tileBaseColorToSquare = false;
 
     // P1-D thin-film iridescence (KHR_materials_iridescence scalar subset).

@@ -44,6 +44,7 @@ qt_add_shaders(darkeye_render3d render3d_shaders
 qt_add_shaders(darkeye_render3d render3d_probe
     PREFIX "/render3d"
     GLSL "300es,330"
+    DEPENDS shaders/object.glsl shaders/lighting.glsl shaders/coverage.glsl
     DEFINES LOCAL_PROBE=1
     FILES shaders/unlit.frag OUTPUTS shaders/probe.frag.qsb)
 darkeye_apply_compiler_options(darkeye_render3d)

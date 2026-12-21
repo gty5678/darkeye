@@ -5,9 +5,17 @@
 
 namespace darkeye::dvd_scene {
 using namespace render3d;
-DvdCaseFactory::DvdCaseFactory(std::shared_ptr<const ModelAsset> asset):m_asset(std::move(asset))
+DvdCaseFactory::DvdCaseFactory(std::shared_ptr<const ModelAsset> asset,
+    std::shared_ptr<const TextureData> placeholder):m_placeholder(std::move(placeholder)),m_asset(std::move(asset))
 {
     m_hasShelf=m_asset && !m_asset->nodes.empty() && m_asset->nodes.back().name=="DVD_Shelf";
+    if(m_hasShelf) {
+        for(const auto &node:m_asset->nodes) for(const auto &part:node.primitives) {
+            if(!part.material || part.material->name!="cover") continue;
+            if(!part.material->supportsPackedCover || part.material->alphaMode!=Material::AlphaMode::Opaque) return;
+        }
+        m_supportsSpine=true;
+    }
 }
 
 void DvdCaseFactory::updateSparkle(Scene &scene,const DvdCaseInstance &instance,bool animated) const
@@ -74,6 +82,7 @@ DvdCaseInstance DvdCaseFactory::create(Scene &scene,const DvdItemViewModel &item
 {
     DvdCaseInstance result;
     if (!m_asset) return result;
+    result.displayedCover=cover;
     result.stableId=item.stableId;
     result.hasLocalVideo=item.hasLocalVideo;
     result.home=shelfTransform(index,item.stableId);
@@ -126,9 +135,7 @@ DvdCaseInstance DvdCaseFactory::create(Scene &scene,const DvdItemViewModel &item
 void DvdCaseFactory::setDetailed(Scene &scene,DvdCaseInstance &instance,bool detailed) const
 {
     if(!m_hasShelf || instance.detailed==detailed) return;
-    std::shared_ptr<const TextureData> cover;
-    if(!instance.coverPrimitives.empty())
-        cover=scene.node(instance.coverPrimitives.front())->material->baseColorTexture;
+    const auto cover=instance.displayedCover;
     // Keep the animated pivots and replace only their drawable children.
     for(const auto part:instance.primitives) scene.removeNode(part);
     instance.primitives.clear();
@@ -145,15 +152,17 @@ void DvdCaseFactory::setDetailed(Scene &scene,DvdCaseInstance &instance,bool det
             else if(node.name=="spine") parent=instance.spine;
             else if(node.name=="front") parent=instance.front;
             else if(node.name=="disc") parent=instance.disc;
-            if(parent) attachParts(scene,instance,parent,node,cover);
+            if(parent) attachParts(scene,instance,parent,node,
+                node.name=="disc" && cover && cover->bandStart>0 ? m_placeholder : cover);
         }
     }
     updateSparkle(scene,instance);
 }
 
-void DvdCaseFactory::setCover(Scene &scene,const DvdCaseInstance &instance,
+void DvdCaseFactory::setCover(Scene &scene,DvdCaseInstance &instance,
                              std::shared_ptr<const TextureData> cover) const
 {
+    instance.displayedCover=cover;
     for (const auto id:instance.coverPrimitives) {
         const auto *node=scene.node(id);
         if (!node || !node->material) continue;
@@ -161,6 +170,7 @@ void DvdCaseFactory::setCover(Scene &scene,const DvdCaseInstance &instance,
         material->baseColorTexture=cover;
         scene.setMesh(id,node->mesh,std::move(material));
     }
+    if(cover && cover->bandStart>0) cover=m_placeholder;
     for(const auto id:instance.discCoverPrimitives) {
         const auto *node=scene.node(id);
         if(!node || !node->material || !node->mesh) continue;

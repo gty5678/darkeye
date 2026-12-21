@@ -388,6 +388,13 @@ vec4 sampleBaseColor()
     float aspect=sparkle.w;
     if(aspect!=1.0)
         coord=0.5+(uv-0.5)*max(vec2(1.0),vec2(1.0/aspect,aspect));
+    if(anisotropy.z>0.0) {
+        float lo=anisotropy.z, hi=anisotropy.w;
+        float side=16.0/float(textureSize(colorTexture,0).x);
+        coord.x=side*min(uv.x/lo,1.0)
+              +(1.0-2.0*side)*clamp((uv.x-lo)/(hi-lo),0.0,1.0)
+              +side*max(uv.x-hi,0.0)/(1.0-hi);
+    }
     if(attenuation.w<1.5) return texture(colorTexture,coord);
     vec2 size=vec2(textureSize(colorTexture,0));
     vec2 dx=dFdx(coord)*size,dy=dFdy(coord)*size;

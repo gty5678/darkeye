@@ -43,7 +43,12 @@ render3d::ModelLoadResult loadDvdModel(render3d::GltfLoader &loader)
         if (node.name == "disc") continue;
         for (auto &part : node.primitives) {
             if (!part.material) continue;
-            const auto &name = part.material->name;
+            const auto name = part.material->name;
+            if (name == "cover" && part.material->alphaMode == render3d::Material::AlphaMode::Opaque) {
+                auto print = std::make_shared<render3d::Material>(*part.material);
+                print->supportsPackedCover = true;
+                part.material = std::move(print);
+            }
             if (name == "Moulded PP") {
                 auto plastic = std::make_shared<render3d::Material>(*part.material);
                 plastic->diffuseFill = 0.22f;

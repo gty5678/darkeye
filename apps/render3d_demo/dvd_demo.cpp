@@ -17,6 +17,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
+#include <QMouseEvent>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QElapsedTimer>
@@ -153,7 +154,7 @@ static double processCpuSeconds()
 
 class DvdDemoWindow final:public QMainWindow {
 public:
-    DvdDemoWindow():m_temp(QDir(QCoreApplication::applicationDirPath()).filePath("dvd-demo-XXXXXX"))
+    explicit DvdDemoWindow(DvdSceneWidget::StreamMode mode):m_temp(QDir(QCoreApplication::applicationDirPath()).filePath("dvd-demo-XXXXXX"))
     {
         setWindowTitle(QStringLiteral("DarkEye · 独立 QRhi DVD 书架"));
         resize(1280,760);
@@ -163,6 +164,8 @@ public:
         m_viewLayout=new QVBoxLayout(m_host);
         m_viewLayout->setContentsMargins(0,0,0,0);
         m_view=new DvdSceneWidget(m_host);
+        if(m_temp.isValid()) m_view->setSpineCacheDirectory(m_temp.filePath("dvd-spines-3d-v1"));
+        m_view->setStreamMode(mode);
         if(!reloadEnvironment(false)) m_modelReady=false;
         auto lighting=m_view->renderWidget()->lighting();
         lighting.environmentBackground=lighting.imageBasedLighting=lighting.ambientOcclusion=lighting.shadows=lighting.toneMapping=true;
@@ -368,7 +371,7 @@ public:
         m_shellPreset->setCurrentIndex(0);
         m_error->setText(model.asset->warnings.join('\n'));
         generateCovers();
-        setSampleCount(100);
+        // main installs the requested dataset before showing the window.
     }
 
     bool loadModel(const QString &path)
@@ -512,6 +515,88 @@ public:
         if(!m_view->setItems(result.items)) return false;
         m_index->setRange(1,std::max(1,m_view->itemCount()));
         return true;
+    }
+
+    void streamReport(const QString &path)
+    {
+        QTimer::singleShot(0,this,[this,path] {
+            QDir out(path);
+            if(path.isEmpty() || out.exists() || !QDir().mkpath(path) || m_view->itemCount()<80)
+                return qApp->exit(2);
+            auto *canvas=m_view->renderWidget();
+            m_view->setEnabled(false);
+            setPhysicalViewport(1280,720);
+            QJsonArray samples;
+            quint64 previous=0;
+            auto record=[&](const QString &name) {
+                const auto s=m_view->coverStatistics();
+                const auto &gpu=canvas->statistics();
+                samples.append(QJsonObject{{"sample",name},{"backend",gpu.backend},
+                    {"uploaded",double(gpu.textureUploadBytes)},{"delta",double(gpu.textureUploadBytes)-previous},
+                    {"cpu",double(s.outputBytes)},{"packed",double(s.packedBytes)},
+                    {"equivalent",double(s.equivalentBytes)},{"decoded",int(s.decodes)},
+                    {"disk",int(s.diskHits)},{"failures",int(s.failures)},{"pending",m_view->pendingCovers()}});
+                previous=quint64(gpu.textureUploadBytes);
+            };
+            auto capture=[&](const QString &name) {
+                waitProbeMs(180);
+                if(!waitProbeUntil([&] { return !m_view->pendingCovers(); },10000)) return false;
+                waitProbeMs(150);
+                const auto frame=canvas->grabFramebuffer();
+                record(name);
+                return frame.save(out.filePath(name+".png"));
+            };
+            using State=DvdInteractionController::State;
+            m_view->scrollToIndex(24);
+            waitProbeUntil([&] { return canvas->statistics().textureUploadBytes>0; },5000);
+            record("first");
+            if(!capture("initial")) return qApp->exit(3);
+            for(int i=25;i<=54;++i) { m_view->scrollToIndex(i); waitProbeMs(16); }
+            record("drag30");
+            for(int i=53;i>=24;--i) { m_view->scrollToIndex(i); waitProbeMs(16); }
+            if(!capture("reverse")) return qApp->exit(3);
+            if(!m_view->focusItem(m_view->items()[24].stableId)
+               || !waitProbeUntil([&] { return m_view->state()==State::Focused; },5000)
+               || !capture("selected")) return qApp->exit(4);
+            m_view->toggleOpen();
+            if(!waitProbeUntil([&] { return m_view->isFullyExpanded(); },5000) || !capture("open"))
+                return qApp->exit(5);
+            m_view->returnToShelf();
+            if(!waitProbeUntil([&] { return m_view->state()==State::Idle; },5000) || !capture("returned"))
+                return qApp->exit(6);
+            for(int i:{0,79,24}) {
+                m_view->scrollToIndex(i);
+                if(!capture(QString::number(i))) return qApp->exit(7);
+            }
+            const auto original=canvas->camera();
+            for(int sign:{-1,1}) {
+                auto camera=original;
+                camera.yaw=sign*15;
+                camera.pitch=sign*10;
+                canvas->setCamera(camera);
+                if(!capture(sign<0?"minus":"plus")) return qApp->exit(8);
+            }
+            canvas->setCamera(original);
+            m_view->setEnabled(true);
+            const QPointF center=canvas->rect().center();
+            QMouseEvent hover(QEvent::MouseMove,center,canvas->mapToGlobal(center),Qt::NoButton,Qt::NoButton,Qt::NoModifier);
+            QApplication::sendEvent(canvas,&hover);
+            waitProbeMs(500);
+            if(!capture("hover")) return qApp->exit(9);
+            QEvent leave(QEvent::Leave);
+            QApplication::sendEvent(canvas,&leave);
+            m_view->setEnabled(false);
+            const auto items=m_view->items();
+            m_view->setItems({},false);
+            waitProbeMs(300);
+            m_view->purgeCoverCache();
+            m_view->setItems(items,false);
+            m_view->scrollToIndex(24);
+            if(!capture("warm")) return qApp->exit(10);
+            QFile report(out.filePath("samples.json"));
+            const auto json=QJsonDocument(samples).toJson();
+            qApp->exit(report.open(QIODevice::WriteOnly) && report.write(json)==json.size() ? 0 : 10);
+        });
     }
 
     void beginSmoke(const QString &screenshot, const QString &closedScreenshot, QSize resolution, const QString &report)
@@ -1730,6 +1815,8 @@ int main(int argc,char **argv)
     parser.addHelpOption();
     parser.setApplicationDescription(QStringLiteral("Independent QRhi DVD shelf; synthetic/JSON data only."));
     parser.addOption({"count","Synthetic DVD count (0..1000).","number","100"});
+    parser.addOption({"dvd-stream-report","Capture streaming samples in a new directory.","directory"});
+    parser.addOption({"dvd-stream-mode","Cover streaming mode.","legacy|spine","legacy"});
     parser.addOption({"items","Load standalone DVD items JSON.","path"});
     parser.addOption({"model","Load a DVD GLB/glTF (back/spine/front/disc nodes).","path"});
     parser.addOption({"shell-material","Shell preview: original, plastic, thin, film.","preset"});
@@ -1801,7 +1888,9 @@ int main(int argc,char **argv)
             qCritical("Refusing to overwrite existing screenshot: %s",qPrintable(path));
             return 3;
         }
-    DvdDemoWindow window;
+    const auto mode=parser.value("dvd-stream-mode");
+    if(mode!="legacy" && mode!="spine") return 2;
+    DvdDemoWindow window(mode=="spine" ? DvdSceneWidget::StreamMode::Spine : DvdSceneWidget::StreamMode::Legacy);
     if(!window.modelReady()) return 2;
     window.findChild<QSpinBox *>(QStringLiteral("transmission-passes"))->setValue(passLimit);
     if(parser.isSet("model") && !window.loadModel(parser.value("model"))) return 2;
@@ -1850,6 +1939,10 @@ int main(int argc,char **argv)
         if(!window.loadItems(parser.value("items"))) return 2;
     } else window.setSampleCount(parser.isSet("benchmark")?1000:count);
     window.show();
+    if(parser.isSet("dvd-stream-report")) {
+        window.streamReport(parser.value("dvd-stream-report"));
+        return app.exec();
+    }
     if(parser.isSet("benchmark")) {
         if(window.view()->itemCount()<1000) {
             qCritical("Benchmark input requires at least 1000 DVD items");

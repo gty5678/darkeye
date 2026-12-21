@@ -12,6 +12,9 @@
 #include <QFile>
 #include <QGraphicsOpacityEffect>
 #include <QJsonDocument>
+#include <QImageReader>
+#include <QBuffer>
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QLabel>
 #include <QPainter>
@@ -39,6 +42,42 @@ QList<DvdItemViewModel> sampleItems(int count,const QString &cover={})
         items.push_back({QString("dvd-%1").arg(i),cover,QString("DVD %1").arg(i),i,false});
     return items;
 }
+// Store the pixels unrotated and insert an EXIF Orientation=6 APP1 segment.
+// QImageWriter::setTransformation would rotate the pixels before writing.
+bool saveQuarterTurn(const QImage &raw,const QString &path)
+{
+    QByteArray jpeg;
+    QBuffer buffer(&jpeg);
+    if(!buffer.open(QIODevice::WriteOnly) || !raw.save(&buffer,"JPEG")) return false;
+    jpeg.insert(2,QByteArray::fromHex(
+        "ffe1002245786966000049492a0008000000010012010300010000000600000000000000"));
+    QFile file(path);
+    return file.open(QIODevice::WriteOnly) && file.write(jpeg)==jpeg.size();
+}
+
+QImage numberedCover(int number,QSize size)
+{
+    QImage image(size,QImage::Format_RGBA8888);
+    image.fill(Qt::red);
+    QPainter p(&image);
+    p.scale(size.width()/952.,size.height()/640.);
+    p.fillRect(476,0,476,640,Qt::blue);
+    p.fillRect(450,0,52,640,QColor::fromHsv(number*43%360,200,140));
+    p.setPen(Qt::white);
+    p.setFont(QFont("Arial",64));
+    p.drawText(100,320,QString("B %1").arg(number));
+    p.drawText(650,320,QString("F %1").arg(number));
+    p.setFont(QFont("Arial",19));
+    p.drawText(460,100,QString::number(number));
+    p.drawLine(476,16,476,56);
+    p.drawLine(476,16,464,32);
+    p.drawLine(476,16,488,32);
+    for(int x=458;x<494;x+=4) p.drawLine(x,140,x,560);
+    p.setCompositionMode(QPainter::CompositionMode_Source);
+    p.fillRect(10,10,25,25,Qt::transparent);
+    return image;
+}
+
 QImage printedAtlas()
 {
     QImage atlas(1200,800,QImage::Format_RGBA8888);
@@ -63,6 +102,149 @@ std::shared_ptr<const ModelAsset> model()
 class DvdSceneTest final:public QObject {
     Q_OBJECT
 private slots:
+    void streamingFixture()
+    {
+        QTemporaryDir temp;
+        QDir dir(qEnvironmentVariable("DARKEYE_STREAM_FIXTURE",temp.path()));
+        QVERIFY(dir.mkpath("covers"));
+        QJsonArray items;
+        for(int i=0;i<80;++i) {
+            const auto name=QString("covers/%1.%2").arg(i).arg(i==1?"jpg":"png");
+            const auto image=numberedCover(i,i==2?QSize(1143,769):QSize(1523,1024));
+            if(i==1) QVERIFY(saveQuarterTurn(image.transformed(QTransform().rotate(-90)),dir.filePath(name)));
+            else QVERIFY(image.save(dir.filePath(name)));
+            items.append(QJsonObject{{"stableId",QString("dvd-%1").arg(i)},{"displayOrder",i},{"coverPath",name}});
+        }
+        QFile file(dir.filePath("items.json"));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QVERIFY(file.write(QJsonDocument(QJsonObject{{"items",items}}).toJson())>0);
+    }
+
+    void spineDiskBudgetAndDpr()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        QFile old(dir.filePath("dvd-spines-v1.png"));
+        QVERIFY(old.open(QIODevice::WriteOnly));
+        QCOMPARE(old.write("2D"),2);
+        old.close();
+        const auto path=dir.filePath("cover.png");
+        QVERIFY(numberedCover(4,{1523,1024}).save(path));
+        {
+            CoverTextureCache cache;
+            cache.setDiskCache(dir.path(),500000);
+            const auto low=cache.requestSpine(path,512);
+            QTRY_COMPARE(cache.pendingCount(),0);
+            const auto high=cache.requestSpine(path,768);
+            QTRY_COMPARE(cache.pendingCount(),0);
+            QVERIFY(low.key!=high.key);
+            QCOMPARE(cache.find(high.key)->image.height(),768);
+            QCOMPARE(cache.requestSpine(path,512).texture->image.height(),512);
+            QCOMPARE(cache.statistics().decodes,2);
+        }
+        QCOMPARE(QDir(dir.path()).entryList({"*.rgba"},QDir::Files).size(),1);
+        QCOMPARE(old.size(),2);
+        QVERIFY(numberedCover(5,{32,24}).save(path));
+        CoverTextureCache small;
+        small.setDiskCache(dir.path());
+        const auto full=small.requestSpine(path,512);
+        QTRY_COMPARE(small.pendingCount(),0);
+        QCOMPARE(small.find(full.key)->image.size(),QSize(32,24));
+        QCOMPARE(small.find(full.key)->bandStart,0.f);
+    }
+
+    void packedColumns()
+    {
+        QTemporaryDir dir;
+        CoverTextureCache cache;
+        for(int height:{256,512,640,768,1024,1468}) {
+            const int w=qRound(height*2184./1468);
+            const auto image=numberedCover(height,{w,height});
+            const auto path=dir.filePath(QString::number(height)+".png");
+            QVERIFY(image.save(path));
+            const auto key=cache.requestSpine(path,height).key;
+            QTRY_COMPARE(cache.pendingCount(),0);
+            const auto texture=cache.find(key);
+            QVERIFY(texture);
+            const int x0=w*46/100, x1=(w*54+99)/100, width=x1-x0+32;
+            QCOMPARE(texture->image.size(),QSize(width,height));
+            QCOMPARE(texture->image.copy(16,0,x1-x0,height),image.copy(x0,0,x1-x0,height));
+            QCOMPARE(texture->wrapU,TextureData::Wrap::ClampToEdge);
+            QVERIFY(texture->preserveSourceResolution);
+            if(height==640) {
+                QCOMPARE(x0,437); QCOMPARE(x1,515);
+                QCOMPARE(image.sizeInBytes(),2437120);
+                QCOMPARE(texture->image.sizeInBytes(),281600);
+            }
+            if(height==768) QCOMPARE(width,125);
+            if(height>=512) QVERIFY(width*100<=w*15);
+            const float a=texture->bandStart,b=texture->bandEnd,s=16.f/width;
+            for(int x=0;x<w;++x) {
+                const float u=(x+.5f)/w;
+                const float mapped=u<a?s*u/a:u>b?1-s+(u-b)*s/(1-b):s+(u-a)*(1-2*s)/(b-a);
+                const float original=mapped<s?mapped*a/s:mapped>1-s?b+(mapped-1+s)*(1-b)/s:
+                    a+(mapped-s)*(b-a)/(1-2*s);
+                QVERIFY(std::abs(original-u)*w<.01f);
+            }
+        }
+    }
+
+    void spineCacheRoundTrip()
+    {
+        QTemporaryDir dir;
+        const auto path=dir.filePath("source.png"), alt=dir.filePath("turned.jpg");
+        const auto image=numberedCover(7,{1143,769});
+        QVERIFY(image.save(path));
+        QString key;
+        QImage packed;
+        {
+            CoverTextureCache cold;
+            cold.setDiskCache(dir.path());
+            key=cold.requestSpine(path,640,alt).key;
+            QCOMPARE(cold.requestSpine(path,640).key,key);
+            QTRY_COMPARE(cold.pendingCount(),0);
+            QCOMPARE(cold.statistics().decodes,1);
+            packed=cold.find(key)->image;
+        }
+        {
+            CoverTextureCache hot;
+            hot.setDiskCache(dir.path());
+            QCOMPARE(hot.requestSpine(path,640).key,key);
+            QTRY_COMPARE(hot.pendingCount(),0);
+            QCOMPARE(hot.statistics().diskHits,1);
+            QCOMPARE(hot.statistics().decodes,0);
+            QCOMPARE(hot.find(key)->image,packed);
+        }
+        QFile broken(dir.filePath("dvd3d-v1-"+key+".rgba"));
+        QVERIFY(broken.resize(30));
+        CoverTextureCache cache;
+        cache.setDiskCache(dir.path());
+        cache.requestSpine(path,640);
+        QTRY_COMPARE(cache.pendingCount(),0);
+        QCOMPARE(cache.statistics().decodes,1);
+        QCOMPARE(cache.find(key)->image,packed);
+        QVERIFY(broken.size()>30);
+        cache.invalidate(path);
+        QVERIFY(cache.requestSpine(path,640).key!=key);
+        QVERIFY(saveQuarterTurn(image,alt));
+        QCOMPARE(QImageReader(alt).transformation(),QImageIOHandler::TransformationRotate90);
+        const auto rotated=cache.requestSpine(path,640,alt);
+        const auto full=cache.requestShelf(alt,640);
+        QTRY_COMPARE(cache.pendingCount(),0);
+        QCOMPARE(cache.find(rotated.key)->source,alt);
+        const auto upright=cache.find(full.key)->image;
+        QCOMPARE(upright.height(),640);
+        QVERIFY(upright.width()<640);
+        const int x=upright.width()*46/100;
+        QCOMPARE(cache.find(rotated.key)->image.copy(16,0,upright.width()-2*x,640),
+                 upright.copy(x,0,upright.width()-2*x,640));
+        CoverTextureCache blocked;
+        blocked.setDiskCache(path);
+        const auto failedWrite=blocked.requestSpine(path,640);
+        QTRY_COMPARE(blocked.pendingCount(),0);
+        QCOMPARE(blocked.find(failedWrite.key)->image,packed);
+    }
+
     void discOpticsOnlyChangeUnderside()
     {
         GltfLoader loader;
@@ -2515,6 +2697,106 @@ private slots:
         }
         QVERIFY(visible>10);
         QVERIFY(loaded.size()<100);
+    }
+
+    void packedDiscFallback()
+    {
+        GltfLoader loader;
+        const auto asset=loadDvdModel(loader);
+        QVERIFY(asset);
+        CoverTextureCache cache;
+        DvdCaseFactory factory(asset.asset,cache.placeholder());
+        auto packed=std::make_shared<TextureData>();
+        packed->bandStart=.46f;
+        packed->bandEnd=.54f;
+        packed->image=numberedCover(1,{110,640});
+        Scene scene;
+        auto box=factory.create(scene,sampleItems(1).first(),0,packed);
+        factory.setDetailed(scene,box,true);
+        QVERIFY(!box.discCoverPrimitives.empty());
+        for(auto id:box.discCoverPrimitives)
+            QCOMPARE(scene.node(id)->material->baseColorTexture,cache.placeholder());
+        for(auto id:box.coverPrimitives)
+            QCOMPARE(scene.node(id)->material->baseColorTexture.get(),packed.get());
+        auto full=std::make_shared<TextureData>();
+        full->image=numberedCover(1,{952,640});
+        factory.setCover(scene,box,full);
+        for(auto id:box.discCoverPrimitives) {
+            const auto &material=scene.node(id)->material;
+            QCOMPARE(material->baseColorTexture.get(),full.get());
+            QCOMPARE(material->baseColorTileAspect(),952.f/640);
+        }
+    }
+
+    void spineSceneTransitions()
+    {
+        QTemporaryDir dir;
+        const auto slow=dir.filePath("large.png"),fast=dir.filePath("small.png");
+        QVERIFY(numberedCover(1,{3000,2015}).save(slow));
+        QVERIFY(numberedCover(2,{953,641}).save(fast));
+        GltfLoader loader;
+        const auto asset=loadDvdModel(loader);
+        QVERIFY(asset);
+        QVERIFY(!DvdCaseFactory(model()).supportsSpine());
+        DvdSceneWidget view;
+        view.setStreamMode(DvdSceneWidget::StreamMode::Spine);
+        view.setSpineCacheDirectory(dir.path());
+        view.resize(960,540);
+        QVERIFY(view.setModel(asset.asset));
+        auto items=sampleItems(9,slow);
+        QVERIFY(view.setItems(items,false));
+        const auto scene=view.renderWidget()->scene();
+        using Texture=std::shared_ptr<const TextureData>;
+        auto lookup=[&](int index) -> std::pair<NodeId,Texture> {
+            for(const auto &part:scene->renderItems()) {
+                if(!part.material || part.material->name!="cover") continue;
+                auto *node=scene->node(part.node);
+                while(node && node->name!=items[index].stableId) node=scene->node(node->parent);
+                if(node) return {node->id,part.material->baseColorTexture};
+            }
+            return {};
+        };
+        const auto root=lookup(4).first;
+        bool stale=false;
+        const auto guard=connect(view.renderWidget(),&QRhiWidget::frameSubmitted,&view,[&] {
+            const auto [id,texture]=lookup(4);
+            if(id!=root || !texture || texture->source==slow) stale=true;
+            if(view.selectedId()==items[4].stableId && texture && texture->source==fast
+                && texture->bandStart!=0) stale=true;
+        });
+        QVERIFY(root);
+        items[4].coverPath=fast;
+        QVERIFY(view.setItems(items,false));
+        QVERIFY(view.focusItem(items[4].stableId));
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        QTRY_COMPARE(view.pendingCovers(),0);
+        QCOMPARE(lookup(4).first,root);
+        QCOMPARE(lookup(4).second->source,fast);
+        QCOMPARE(lookup(4).second->image.size(),QSize(953,641));
+        for(int i:{0,3,4,5,8}) QCOMPARE(lookup(i).second->bandStart,0.f);
+        QVERIFY(lookup(2).second->bandStart>0);
+        QTRY_COMPARE(view.state(),DvdInteractionController::State::Focused);
+        view.returnToShelf();
+        QTest::qWait(40);
+        QCOMPARE(lookup(4).second->image.size(),QSize(953,641));
+        QVERIFY(view.focusItem(items[4].stableId));
+        QTRY_COMPARE(view.state(),DvdInteractionController::State::Focused);
+        QCOMPARE(lookup(4).first,root);
+        view.returnToShelf();
+        QTRY_COMPARE(view.state(),DvdInteractionController::State::Idle);
+        QTRY_VERIFY(lookup(4).second->bandStart>0);
+        QCOMPARE(lookup(4).first,root);
+        disconnect(guard);
+        QVERIFY(!stale);
+        QVERIFY(view.setItems({},false));
+        QVERIFY(view.setItems(items,false));
+        QVERIFY(lookup(4).first!=root);
+        QTRY_COMPARE(view.pendingCovers(),0);
+        QCOMPARE(lookup(4).second->source,fast);
+        QVERIFY(view.setModel(model()));
+        QTRY_COMPARE(view.pendingCovers(),0);
+        QCOMPARE(lookup(4).second->bandStart,0.f);
     }
 
     void pendingCoverDataReplacement()

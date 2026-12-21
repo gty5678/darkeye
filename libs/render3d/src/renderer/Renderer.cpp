@@ -1036,6 +1036,10 @@ bool Renderer::draw(bool advance,QRhiRenderTarget *target, QRhiCommandBuffer *cb
             uniform[91] = std::clamp(material.discDiffraction,0.0f,1.0f);
             uniform[92] = std::clamp(material.anisotropy,0.0f,1.0f);
             uniform[93] = material.anisotropyRotation;
+            const auto *band = material.supportsPackedCover && material.alphaMode == Material::AlphaMode::Opaque
+                ? material.baseColorTexture.get() : nullptr;
+            uniform[94] = band ? band->bandStart : 0;
+            uniform[95] = band ? band->bandEnd : 0;
             std::memcpy(bytes.data() + qsizetype(i) * m_uniformStride, uniform.data(), uniformBytes);
         }
         updates->updateDynamicBuffer(m_uniform.get(), 0, bytes);

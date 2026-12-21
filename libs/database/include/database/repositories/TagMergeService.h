@@ -144,6 +144,10 @@ public:
     // for the supplied tag IDs. Used to verify prepared journal entries after a crash.
     static bool readSnapshotForTags(QSqlDatabase database, const QList<qint64> &tagIds,
                                     QJsonObject *snapshot, QString *errorMessage = nullptr);
+    static bool verifyBackupFile(const QString &backupPath, const QString &expectedUserVersion,
+                                 QString *errorMessage);
+    static bool readUserVersion(const QSqlDatabase &database, QString &userVersion,
+                                QString *errorMessage);
     static QString databaseIdentity(const QSqlDatabase &database);
     static QString databaseFileGeneration(const QSqlDatabase &database);
 

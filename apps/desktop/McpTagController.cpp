@@ -34,8 +34,6 @@
 #include <QSaveFile>
 #include <QScopeGuard>
 #include <QSettings>
-#include <QSqlError>
-#include <QSqlQuery>
 #include <QUuid>
 #include <QVariant>
 
@@ -1200,99 +1198,12 @@ public:
         return McpMergeDecision::Denied;
     }
 
-    bool verifyBackupFile(const QString &backupPath, const QString &expectedUserVersion,
-                          QString *errorMessage) const
-    {
-        const QFileInfo info(backupPath);
-        if (info.isSymLink() || !info.isFile() || info.size() <= 0) {
-            if (errorMessage)
-                *errorMessage = QStringLiteral("备份文件不存在、为空或为符号链接：%1").arg(backupPath);
-            return false;
-        }
-        {
-            QFile file(backupPath);
-            if (!file.open(QIODevice::ReadOnly)) {
-                if (errorMessage)
-                    *errorMessage = QStringLiteral("备份文件不可读：%1").arg(file.errorString());
-                return false;
-            }
-        }
-        const QString verificationConnection =
-            QStringLiteral("darkeye_mcp_backup_verify_") + QUuid::createUuid().toString(QUuid::Id128);
-        bool valid = false;
-        QString localError;
-        {
-            QSqlDatabase backup = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"),
-                                                            verificationConnection);
-            backup.setDatabaseName(backupPath);
-            backup.setConnectOptions(QStringLiteral("QSQLITE_OPEN_READONLY"));
-            if (!backup.open()) {
-                localError = QStringLiteral("无法以只读方式打开备份：%1").arg(backup.lastError().text());
-            } else {
-                {
-                    QSqlQuery integrity(backup);
-                    if (!integrity.exec(QStringLiteral("PRAGMA integrity_check"))) {
-                        localError = QStringLiteral("备份完整性检查失败：%1")
-                                         .arg(integrity.lastError().text());
-                    } else {
-                        bool ok = true;
-                        bool any = false;
-                        while (integrity.next()) {
-                            any = true;
-                            const QString value = integrity.value(0).toString();
-                            if (value.compare(QStringLiteral("ok"), Qt::CaseInsensitive) != 0) {
-                                ok = false;
-                                localError = QStringLiteral("备份完整性检查异常：%1").arg(value);
-                                break;
-                            }
-                        }
-                        if (any && ok) {
-                            QSqlQuery checks(backup);
-                            if (!checks.exec(QStringLiteral(
-                                    "SELECT COUNT(*) FROM sqlite_master WHERE type='table' "
-                                    "AND name IN ('tag','tag_type','work_tag_relation')"))
-                                || !checks.next() || checks.value(0).toInt() != 3)
-                            {
-                                localError = QStringLiteral("备份缺少公共标签库必要表");
-                            } else if (!checks.exec(QStringLiteral("PRAGMA user_version"))
-                                       || !checks.next()
-                                       || checks.value(0).toString() != expectedUserVersion)
-                            {
-                                localError = QStringLiteral("备份数据库版本与当前公共库不一致");
-                            } else {
-                                valid = true;
-                            }
-                            checks.finish();
-                        } else if (!any) {
-                            localError = QStringLiteral("备份完整性检查没有返回结果");
-                        }
-                        integrity.finish();
-                    }
-                }
-                backup.close();
-            }
-        }
-        QSqlDatabase::removeDatabase(verificationConnection);
-        if (!valid && errorMessage)
-            *errorMessage = localError;
-        return valid;
-    }
-
     bool createVerifiedBackup(QString *backupPathOut, QString *backupIdOut, QString *backupShaOut,
                               QString *errorMessage) const
     {
         QString userVersion;
-        {
-            QSqlQuery versionQuery(database);
-            if (!versionQuery.exec(QStringLiteral("PRAGMA user_version")) || !versionQuery.next()) {
-                if (errorMessage)
-                    *errorMessage = QStringLiteral("无法读取当前公共库版本：%1")
-                                        .arg(versionQuery.lastError().text());
-                return false;
-            }
-            userVersion = versionQuery.value(0).toString();
-            versionQuery.finish();
-        }
+        if (!TagMergeService::readUserVersion(database, userVersion, errorMessage))
+            return false;
         const QString directory = backupDirectory();
         const QFileInfo directoryInfo(directory);
         if (directoryInfo.exists() && (directoryInfo.isSymLink() || !directoryInfo.isDir())) {
@@ -1314,7 +1225,7 @@ public:
                 *errorMessage = verificationError;
             return false;
         }
-        if (!verifyBackupFile(result.outputPath, userVersion, &verificationError)) {
+        if (!TagMergeService::verifyBackupFile(result.outputPath, userVersion, &verificationError)) {
             if (errorMessage)
                 *errorMessage = verificationError;
             return false;

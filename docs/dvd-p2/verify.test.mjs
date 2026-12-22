@@ -23,6 +23,11 @@ if(process.argv[2]) {
   validateGroup(runs,['budget','resident','legacy','predict','spine'])
   const clone=structuredClone(run)
   const big=clone.frames.find(f=>f.oversizeCount)
+  // A later draw may have replaced the selection in this same upload window.
+  const refocused={...big,drawId:big.drawId+1,selection:'other',originals:[]}
+  validateFrame(refocused,'budget')
+  assert.throws(()=>validateFrame({...refocused,uploadDemands:[]},'budget'))
+  assert.throws(()=>validateFrame({...refocused,uploadDraw:big.drawId+2},'budget'))
   big.proof.reason='shelf'
   assert.throws(()=>validateFrame(big,'budget'))
   delete big.proof

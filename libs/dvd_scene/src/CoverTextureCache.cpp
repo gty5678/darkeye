@@ -346,15 +346,18 @@ void CoverTextureCache::decode(const QString &key, const DecodeRequest &request)
     const QPointer<CoverTextureCache> context(this);
     m_pool.start(QRunnable::create([context,request,key,pixels,kind=request.kind,hook=m_hook,
                                   directory=m_directory,budget=m_diskBudget] {
+        render3d::TextureData::Timeline timeline;
+        timeline.queued=std::chrono::duration<double,std::milli>(request.queued.time_since_epoch()).count();
         const double queueMs=std::chrono::duration<double,std::milli>(
             std::chrono::steady_clock::now()-request.queued).count();
+        timeline.worker=timeline.queued+queueMs;
         double decodeMs=0;
         QElapsedTimer worker;
         worker.start();
         const bool useAlt=!request.alternate.isEmpty() && QFileInfo(request.alternate).isFile();
         const auto path=useAlt ? request.alternate : request.path;
         const auto revision=useAlt ? request.alternateRevision : request.revision;
-        const auto version=request.batch ? versionKey(QFileInfo(path),revision) : QString();
+        const auto version=versionKey(QFileInfo(path),revision);
         const auto diskKey=request.batch ? textureKey(version,kind,pixels) : key;
         const auto resource=request.batch ? QStringLiteral("resolved/")+diskKey : key;
         std::shared_ptr<const render3d::TextureData> resident;
@@ -375,6 +378,8 @@ void CoverTextureCache::decode(const QString &key, const DecodeRequest &request)
         try {
             if(!resident && hook) hook(path);
             hit=!resident && disk && result.load(directory,diskKey,pixels);
+            timeline.disk=timeline.worker+worker.nsecsElapsed()/1e6;
+            timeline.diskHit=hit;
             if(!resident && !hit) {
                 QImageReader reader(path);
                 reader.setAutoTransform(true);
@@ -393,6 +398,7 @@ void CoverTextureCache::decode(const QString &key, const DecodeRequest &request)
                     const auto start=worker.nsecsElapsed();
                     image=reader.read();
                     decodeMs=(worker.nsecsElapsed()-start)/1e6;
+                    timeline.decode=timeline.worker+worker.nsecsElapsed()/1e6;
                 }
                 if (image.isNull()) error=QStringLiteral("Cannot decode cover %1: %2").arg(path,reader.errorString());
                 else {
@@ -413,10 +419,11 @@ void CoverTextureCache::decode(const QString &key, const DecodeRequest &request)
             error=QStringLiteral("Cover decoding failed: %1").arg(path);
         }
         if (!context) return;
-        QMetaObject::invokeMethod(context,[context,queueMs,decodeMs,workerMs=worker.nsecsElapsed()/1e6,batch=request.batch,resource,version,resident,token=request.order,image=std::move(image),error,path,key,hit,decoded,disk,width=result.width] {
+        QMetaObject::invokeMethod(context,[context,timeline,kind,diskKey,queueMs,decodeMs,workerMs=worker.nsecsElapsed()/1e6,batch=request.batch,resource,version,resident,token=request.order,image=std::move(image),error,path,key,hit,decoded,disk,width=result.width] {
             if (!context) return;
             if(disk && !hit && width>image.width()) context->m_diskDirty=true;
             auto &stats=context->m_stats;
+            if(context->m_traceDisk && disk && !resident) context->m_keys.insert(diskKey);
             stats.workerMs+=workerMs;
             stats.queueMs+=queueMs;
             stats.decodeMs+=decodeMs;
@@ -469,6 +476,11 @@ void CoverTextureCache::decode(const QString &key, const DecodeRequest &request)
                 auto texture=std::make_shared<render3d::TextureData>();
                 texture->source=path;
                 texture->streamKey=resource;
+                texture->timeline=timeline;
+                texture->timeline.ready=std::chrono::duration<double,std::milli>(
+                    std::chrono::steady_clock::now().time_since_epoch()).count();
+                texture->original=kind==Kind::Original;
+                texture->streamVersion=version;
                 if(width>image.width()) {
                     const SpineTexture layout{{},width};
                     texture->bandStart=float(layout.left())/width;

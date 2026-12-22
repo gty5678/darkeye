@@ -3523,6 +3523,38 @@ private slots:
         QCOMPARE(lookup(4).second->bandStart,0.f);
     }
 
+    void switchModeWithUnsubmittedCovers()
+    {
+        using Mode=DvdSceneWidget::StreamMode;
+        QTemporaryDir dir;
+        const auto path=dir.filePath("source.png");
+        QVERIFY(numberedCover(1,{1280,1024}).save(path));
+        DvdSceneWidget view;
+        QCOMPARE(view.streamMode(),Mode::Legacy);
+        view.configureShelfStreaming(dir.path(),darkeye::motion::MotionLevel::Full);
+        QCOMPARE(view.streamMode(),Mode::Predict);
+        GltfLoader loader;
+        QVERIFY(view.setModel(loadDvdModel(loader).asset));
+        view.resize(800,480);
+        auto items=sampleItems(50,path);
+        QVERIFY(view.setItems(items,false));
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        auto *canvas=view.renderWidget();
+        canvas->setUpdatesEnabled(false);
+        view.setStreamMode(Mode::Resident);
+        QVERIFY(view.focusItem(items[10].stableId));
+        QTest::qWait(180);
+        for(auto mode:{Mode::Budget,Mode::Predict,Mode::Spine,Mode::Legacy}) {
+            view.setStreamMode(mode);
+            QCOMPARE(view.streamMode(),mode);
+        }
+        canvas->setUpdatesEnabled(true);
+        QTRY_COMPARE_WITH_TIMEOUT(view.pendingCovers(),0,8000);
+        QCOMPARE(canvas->statistics().coldCount,0);
+        QVERIFY(canvas->lastError().isEmpty());
+    }
+
     void budgetedWarmJumpAndRestore()
     {
         QTemporaryDir dir;
@@ -3549,6 +3581,11 @@ private slots:
             batches+=n>0;
             QVERIFY(n<=8);
             QVERIFY(n==1 || cost<=4194304);
+            if(cost>4194304) {
+                QCOMPARE(s.proof["purpose"].toString(),"original");
+                QCOMPARE(s.proof["base"].toDouble(),double(cost));
+                QVERIFY(!s.proof["reason"].toString().isEmpty());
+            }
         });
         QVERIFY(view.setItems(items,false));
         view.show();

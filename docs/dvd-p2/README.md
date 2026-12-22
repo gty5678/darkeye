@@ -4,7 +4,7 @@
 
 ## 发布决定
 
-**Windows x64 保留开关，沿用 legacy 默认值。macOS ARM64 Metal 未验证。** 以 `--dvd-stream-mode resident|budget|predict|spine|legacy` 逐级回退。宿主使用 `DvdSceneWidget::setStreamMode`，无需删除缓存或迁移图片。
+**桌面书架默认 Predict，独立组件和 demo 默认 Legacy。Windows x64 保留开关，macOS ARM64 Metal 未验证。** 见[收尾复验](close/README.md)。下文表格为历史记录。demo 命令行仅影响本次运行，以 `--dvd-stream-mode resident|budget|predict|spine|legacy` 逐级回退。宿主使用 `DvdSceneWidget::setStreamMode`，无需删除缓存或迁移图片。
 
 以下是三轮分段指标各自的中位数。P95 为毫秒，业务和总上传为 MiB。常速列为 60 槽／秒，压力和反向均为 180 槽／秒。总上传含首次加载、边缘、焦点、白图、占位和恢复。cold 是新目录，warm 是新进程复用目录。
 

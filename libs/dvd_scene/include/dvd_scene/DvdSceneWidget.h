@@ -49,6 +49,11 @@ public:
     // Limit the CPU cache of decoded covers. Live textures keep their source size.
     enum class StreamMode { Legacy, Spine, Predict, Budget, Resident };
     void setStreamMode(StreamMode mode);
+    void configureShelfStreaming(const QString &directory,motion::MotionLevel level);
+    double streamTimeMs() const;
+    void traceDiskKeys();
+    QStringList diskKeys() const;
+    StreamMode streamMode() const;
     void setSpineCacheDirectory(const QString &directory,qint64 budget=256LL*1024*1024);
     CoverTextureCache::Statistics coverStatistics() const;
     void invalidateCover(const QString &path);

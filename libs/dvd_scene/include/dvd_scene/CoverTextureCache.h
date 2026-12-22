@@ -28,6 +28,8 @@ public:
     void noteDrag() { ++m_stats.dragEvents; }
     void notePlan() { ++m_stats.plans; }
     Statistics statistics() const { return m_stats; }
+    void traceDiskKeys() { m_traceDisk=true; }
+    QStringList diskKeys() const { return m_keys.values(); }
     void setDiskCache(QString directory,qint64 budget=256LL*1024*1024);
     void invalidate(const QString &path);
     struct Request { QString key; std::shared_ptr<const render3d::TextureData> texture; QString sourceVersion; bool preview=false; };
@@ -108,7 +110,8 @@ private:
     void startDecodes();
     void decode(const QString &key, const DecodeRequest &request);
     void evict();
-    bool m_diskDirty=false;
+    bool m_diskDirty=false,m_traceDisk=false;
+    QSet<QString> m_keys;
     Statistics m_stats;
     QString m_directory;
     qint64 m_diskBudget=0;

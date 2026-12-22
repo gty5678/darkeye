@@ -814,6 +814,152 @@ private slots:
         QVERIFY2(view.lastError().isEmpty(),qPrintable(view.lastError()));
     }
 
+    void streamFeedbackIsIdempotent()
+    {
+        StreamWindow w;
+        const auto first=w.serial;
+        w.count=8;
+        QVERIFY(!w.close(first)); // no draw
+        QVERIFY(!w.expired(first,200));
+        w.record(1,200);
+        QVERIFY(!w.expired(first,349));
+        w.record(2,351); // timeout callback has not run yet
+        QVERIFY(w.expired(first,351));
+        QCOMPARE(w.count,8);
+        QVERIFY(w.close(first));
+        w.count=1;
+        w.record(3,352);
+        QVERIFY(!w.expired(first,600));
+        QVERIFY(!w.close(first));
+        QCOMPARE(w.count,1);
+        QVERIFY(w.close(w.serial));
+        QVERIFY(!w.close(w.serial));
+    }
+
+    void streamUpgradeKeepsPreview()
+    {
+        RhiSceneWidget view;
+        view.resize(320,240);
+        view.setStreamBudget(true);
+        auto scene=std::make_shared<Scene>();
+        const auto node=scene->createNode();
+        auto install=[&](int width,QString version) {
+            auto t=std::make_shared<TextureData>();
+            t->image=QImage(width,16,QImage::Format_RGBA8888);
+            t->image.fill(Qt::red);
+            t->stream=TextureData::Stream::Cover;
+            t->streamVersion=version;
+            t->streamKey=version+QString::number(width);
+            t->source="same.png";
+            t->preserveSourceResolution=true;
+            auto material=std::make_shared<Material>();
+            material->baseColorTexture=t;
+            material->doubleSided=true;
+            QVERIFY(scene->setMesh(node,texturedQuad(),material));
+        };
+        install(32,"A");
+        view.setScene(scene);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        auto center=[&] {
+            const auto frame=view.grabFramebuffer();
+            return frame.pixelColor(frame.rect().center());
+        };
+        const auto red=center();
+        QVERIFY(red.red()>red.green()+50);
+        QSignalSpy errors(&view,&RhiSceneWidget::renderingError);
+        for(int i=0;i<3;++i) {
+            install(65536,"A");
+            QCOMPARE(center(),red);
+        }
+        QCOMPARE(errors.count(),1);
+        install(65536,"B");
+        QVERIFY(center()!=red);
+        QCOMPARE(errors.count(),2);
+        install(32,"B");
+        QCOMPARE(center(),red);
+    }
+
+    void sharedOriginalRequiresLiveGrant()
+    {
+        RhiSceneWidget view;
+        view.resize(320,240);
+        view.setStreamBudget(true);
+        auto scene=std::make_shared<Scene>();
+        auto image=std::make_shared<TextureData>();
+        image->image=QImage(1280,1024,QImage::Format_RGBA8888);
+        image->image.fill(Qt::green);
+        image->stream=TextureData::Stream::Cover;
+        image->original=image->preserveSourceResolution=true;
+        image->streamVersion="v1";
+        image->streamKey="key";
+        auto material=std::make_shared<Material>();
+        material->baseColorTexture=image;
+        const auto first=scene->createNode(),second=scene->createNode();
+        QVERIFY(scene->setMesh(first,texturedQuad(),material));
+        QVERIFY(scene->setMesh(second,texturedQuad(),material));
+        auto small=std::make_shared<TextureData>();
+        small->image=QImage(16,16,QImage::Format_RGBA8888);
+        small->image.fill(Qt::blue);
+        small->stream=TextureData::Stream::Spine;
+        auto other=std::make_shared<Material>();
+        other->baseColorTexture=small;
+        QVERIFY(scene->setMesh(scene->createNode(),texturedQuad(),other));
+        view.setScene(scene);
+        view.setStreamDemands({{second,{"B","v1","focus",2,0}}});
+        int batches=0;
+        quint64 bytes=0;
+        connect(&view,&QRhiWidget::frameSubmitted,&view,[&] {
+            const auto &s=view.statistics();
+            auto delta=s.spineBytes+s.coverBytes-bytes;
+            bytes+=delta;
+            if(delta) {
+                ++batches;
+                QCOMPARE(delta,batches==1 ? 5242880ULL : 1024ULL);
+            }
+        });
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        QTRY_COMPARE(batches,2);
+        QCOMPARE(view.statistics().oversizeUploads,1);
+        QCOMPARE(view.statistics().proof["id"].toString(),"B");
+        view.hide();
+        QTRY_COMPARE_WITH_TIMEOUT(view.statistics().textureBytes,0,3000);
+        view.setStreamDemands({{first,{"A","v0","focus",1,0}}});
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        QTRY_VERIFY(view.textureResident(small.get()));
+        QVERIFY(!view.textureResident(image.get()));
+        QCOMPARE(view.statistics().oversizeUploads,1);
+    }
+
+    void ordinaryOversizeIsTerminal()
+    {
+        RhiSceneWidget view;
+        view.setStreamBudget(true);
+        view.resize(320,240);
+        auto scene=std::make_shared<Scene>();
+        for(int width:{1280,16}) {
+            auto texture=std::make_shared<TextureData>();
+            texture->image=QImage(width,1024,QImage::Format_RGBA8888);
+            texture->image.fill(Qt::green);
+            texture->stream=TextureData::Stream::Cover;
+            texture->preserveSourceResolution=true;
+            auto material=std::make_shared<Material>();
+            material->baseColorTexture=texture;
+            QVERIFY(scene->setMesh(scene->createNode(),texturedQuad(),material));
+        }
+        QSignalSpy errors(&view,&RhiSceneWidget::renderingError);
+        view.setScene(scene);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        QTRY_VERIFY(view.statistics().submittedFrames>0);
+        QVERIFY(!view.grabFramebuffer().isNull());
+        QCOMPARE(view.statistics().coverBytes,65536);
+        QCOMPARE(view.statistics().deferredTextures,0);
+        QCOMPARE(errors.size(),1);
+    }
+
     void streamFailureCommitsEarlierUploads()
     {
         RhiSceneWidget view;
@@ -891,6 +1037,11 @@ private slots:
         n=view.statistics().textureUploads;
         draw(c);
         QCOMPARE(view.statistics().textureUploads,n+1);
+        const auto activeTotal=view.statistics().textureBytes-view.statistics().coldBytes;
+        view.setStreamBudget(true,32768);
+        QCOMPARE(view.statistics().coldCount,0);
+        QCOMPARE(view.statistics().textureBytes,activeTotal);
+        QVERIFY(view.textureResident(c->baseColorTexture.get()));
         view.setStreamBudget(true,0);
         draw(b);
         QCOMPARE(view.statistics().coldCount,0);
@@ -902,6 +1053,12 @@ private slots:
         QVERIFY(!view.textureResident(ordinary->baseColorTexture.get()));
         draw(a);
         QCOMPARE(view.statistics().coldCount,1);
+        const auto withoutCold=view.statistics().textureBytes-view.statistics().coldBytes;
+        view.notifyMemoryPressure();
+        QCOMPARE(view.statistics().textureBytes,withoutCold);
+        view.purgeColdTextures();
+        QCOMPARE(view.statistics().textureBytes,withoutCold);
+        QCOMPARE(view.statistics().coldCount,0);
         view.setScene(std::make_shared<Scene>());
         QCOMPARE(view.statistics().coldCount,0);
         view.setScene(scene);

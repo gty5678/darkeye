@@ -7,6 +7,7 @@
 
 #include <QColor>
 #include <QHash>
+#include <QJsonObject>
 #include <QElapsedTimer>
 #include <QQuaternion>
 #include <QRhiWidget>
@@ -20,7 +21,41 @@ namespace darkeye::render3d {
 
 class Renderer;
 
+// An immutable demand belongs to a live node, never to the shared image.
+struct StreamDemand {
+    QString id,version,reason;
+    quint64 interaction=0;
+    int priority=3;
+    bool allows(const TextureData &t) const {
+        return t.original && t.stream==TextureData::Stream::Cover && !t.streamKey.isEmpty()
+            && !id.isEmpty() && interaction && !version.isEmpty() && version==t.streamVersion
+            && (reason=="focus" || reason=="hover" || reason=="return");
+    }
+};
+
+struct StreamWindow {
+    quint64 serial=1,draw=0,bytes=0;
+    qint64 deadline=-1;
+    int count=0;
+    void record(quint64 id,qint64 now=0) {
+        if(!draw) deadline=now+150;
+        draw=id;
+    }
+    bool expired(quint64 expected,qint64 now) const {
+        return draw && serial==expected && now>=deadline;
+    }
+    bool close(quint64 expected) {
+        if(serial!=expected || !draw) return false;
+        ++serial;
+        draw=bytes=count=0;
+        return true;
+    }
+};
+
 struct RenderStatistics {
+    quint64 drawId=0,windowId=0,lostFeedback=0,unmatched=0,superseded=0,failedDraws=0;
+    quint64 oversizeUploads=0,rejectedUploads=0;
+    QJsonObject proof;
     int accumulationSamples=0;
     quint64 historyBytes=0, probeBytes=0;
     qint64 convergenceMs=0;
@@ -78,8 +113,11 @@ public:
     bool setCameraDistance(float distance);
     void setClearColor(const QColor &color);
     // Source texture budget excludes render targets and driver allocations.
+    void setStreamDemands(QHash<NodeId,StreamDemand> demands);
     void setStreamBudget(bool enabled,quint64 coldBytes=0);
     void purgeColdTextures();
+    void notifyMemoryPressure();
+    const TextureData *drawnTexture(NodeId node) const;
     void collectStreamImages(QHash<qint64,quint64> &images) const;
     bool textureResident(const TextureData *source) const;
     void setTextureBudget(quint64 bytes);
@@ -103,6 +141,7 @@ public:
 
 signals:
     void drawRecorded();
+    void drawClosed(quint64 drawId,bool submitted);
     void renderingError(const QString &message);
     void renderingRecovered();
     void statisticsVisibleChanged(bool visible);
@@ -116,6 +155,8 @@ protected:
     void hideEvent(QHideEvent *event) override;
 
 private:
+    void closeWindow(quint64 serial,bool submitted);
+    void checkWindow(quint64 serial);
     void resetAccumulation(const QString &reason);
     void scheduleSample();
     void expireSamples();

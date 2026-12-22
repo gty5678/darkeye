@@ -416,8 +416,8 @@ DvdShelfView::DvdShelfView(QSqlDatabase database, QSqlDatabase privateDatabase,
       m_fanartDirectory(fanartDirectory), m_scene(new dvd_scene::DvdSceneWidget(this))
 {
     initializeResources();
-    m_scene->setStreamMode(dvd_scene::DvdSceneWidget::StreamMode::Predict);
-    m_scene->setSpineCacheDirectory(QDir(settings::Paths().cacheDirectory()).filePath(QStringLiteral("dvd-spines-3d-v1")));
+    m_scene->configureShelfStreaming(QDir(settings::Paths().cacheDirectory()).filePath(QStringLiteral("dvd-spines-3d-v1")),
+                                     motion::Motion::level());
     setObjectName(QStringLiteral("DvdShelfView"));
     auto *layout = new QVBoxLayout(this);
     layout->setSpacing(0);
@@ -436,11 +436,7 @@ DvdShelfView::DvdShelfView(QSqlDatabase database, QSqlDatabase privateDatabase,
         m_overview->setValue(qRound(m_shelfOffset / dvdSpacing));
     });
     m_scene->setObjectName(QStringLiteral("ShelfDvdScene"));
-    m_scene->renderWidget()->setSampleCount(4);
-    m_scene->renderWidget()->setStatisticsVisible(false);
     m_scene->renderWidget()->installEventFilter(this);
-    m_scene->setCoverBudget(32ULL*1024*1024);
-    m_scene->setMotionLevel(motion::Motion::level());
     connect(&motion::Motion::instance(), &motion::Motion::levelChanged, m_scene,
             [this](motion::MotionLevel level) { m_scene->setMotionLevel(level); });
     connect(m_scene, &dvd_scene::DvdSceneWidget::expansionBlocked, this, [this] {

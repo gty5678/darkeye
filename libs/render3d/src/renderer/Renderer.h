@@ -16,9 +16,10 @@ class Renderer {
 public:
     ~Renderer();
     void release();
+    void trimCold(RenderStatistics &stats);
     void setStreamBudget(bool enabled,quint64 bytes) {
         m_streamBudget=enabled;
-        m_coldLimit=enabled ? bytes : 0;
+        m_coldLimit=enabled ? std::min<quint64>(8388608,bytes) : 0;
         if(!m_coldLimit) purgeCold();
     }
     void purgeCold() { m_cold.clear(); m_skipRetention=true; }
@@ -26,7 +27,14 @@ public:
     bool resident(const TextureData *source) const;
     void filterStream(QRhi *rhi,std::vector<RenderItem> &items,RenderStatistics &stats);
     bool streamFailed=false;
-    void submitted() { m_windowBytes=0; m_windowCount=0; m_window.invalidate(); }
+    StreamWindow window;
+    QHash<NodeId,StreamDemand> demands;
+    bool rejected=false;
+    const TextureData *drawnTexture(NodeId node) const {
+        for(const auto &item:m_items)
+            if(item.node==node && item.material) return item.material->baseColorTexture.get();
+        return nullptr;
+    }
     LightingResources::Failure lightingFailure() const {
         return m_lighting?m_lighting->failure():LightingResources::Failure::None;
     }
@@ -83,9 +91,9 @@ private:
     std::vector<RenderItem> m_items;
     std::map<const MeshData *, Geometry> m_geometry;
     std::map<const TextureData *, Texture> m_textures,m_cold;
-    QElapsedTimer m_clock,m_window;
-    quint64 m_windowBytes=0;
-    int m_windowCount=0;
+    QElapsedTimer m_clock;
+    QHash<const TextureData *,StreamDemand> m_grants;
+    QSet<QString> m_failures;
     quint64 m_coldLimit=0,m_evictionOrder=0;
     QSet<QString> m_recentUploads;
     bool m_streamBudget=false,m_skipRetention=false;

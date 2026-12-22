@@ -26,6 +26,12 @@ struct TextureData {
     bool srgb = true;
     enum class Stream { None, Placeholder, Cover, Spine };
     Stream stream = Stream::None;
+    struct Timeline {
+        double queued=0,worker=0,disk=0,decode=0,ready=0;
+        bool diskHit=false;
+    } timeline;
+    bool original=false;
+    QString streamVersion;
     QString streamKey; // resolved version, layout and size for upload diagnostics
     bool preserveSourceResolution = false; // keep original dimensions outside the resizable texture budget
 };

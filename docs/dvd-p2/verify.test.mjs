@@ -1,0 +1,39 @@
+import assert from 'node:assert/strict'
+import {intervals,validateFrame,validateRun,validateGroup} from './verify.mjs'
+
+const front=Array.from({length:34},(_,i)=>String(i))
+const frames=[{front,missing:[],phase:'revisit',submittedMs:0,generation:1}]
+for(const [i,t] of [0,4.4506,11.7576,28.4369,45.1514,61.7401,78.4103,95.0891,111.7137].entries())
+  frames.push({front,phase:'restore',submittedMs:100+t,missing:front.slice(0,[34,26,18,10,5,1,0,0,0][i]),generation:2})
+const restore=intervals(frames).restore
+assert.equal(restore.entered,34)
+assert.equal(restore.lost,0)
+assert.equal(restore.missing,94)
+assert(Math.abs(restore.first.sort((a,b)=>a-b)[32]-61.74)<.1)
+assert(Math.abs(restore.allReadyMs-78.41)<.1)
+frames[0].missing=['1']
+assert.equal(intervals(frames).revisit.lost,1)
+frames[1].phase='drag60'
+assert.equal(intervals(frames).drag60.entered,0)
+if(process.argv[2]) {
+  const fs=await import('node:fs')
+  const runs=fs.readdirSync(process.argv[2]).filter(n=>n.endsWith('.json')).map(n=>JSON.parse(fs.readFileSync(process.argv[2]+'/'+n)))
+  const run=runs.find(j=>j.mode==='budget')
+  validateRun(run)
+  validateGroup(runs,['budget','resident','legacy','predict','spine'])
+  const clone=structuredClone(run)
+  const big=clone.frames.find(f=>f.oversizeCount)
+  big.proof.reason='shelf'
+  assert.throws(()=>validateFrame(big,'budget'))
+  delete big.proof
+  assert.throws(()=>validateFrame(big,'budget'))
+  const changed=structuredClone(run)
+  changed.frames.find(f=>f.bindingsUsed.length).bindingsUsed[0].version='stale'
+  assert.throws(()=>validateRun(changed))
+  const empty=structuredClone(run)
+  empty.frames=empty.frames.filter(f=>f.phase!=='wheel')
+  assert.throws(()=>validateRun(empty))
+  assert.throws(()=>validateGroup(runs.slice(1),['budget','resident','legacy','predict','spine']))
+  runs[0].environment.deviceName='other'
+  assert.throws(()=>validateGroup(runs,['budget','resident','legacy','predict','spine']))
+}

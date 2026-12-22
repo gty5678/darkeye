@@ -165,7 +165,7 @@ RhiSceneWidget::RhiSceneWidget(QWidget *parent)
     setContextMenuPolicy(Qt::ActionsContextMenu);
     connect(this, &QRhiWidget::frameSubmitted, this, [this] {
         ++m_statistics.submittedFrames;
-        m_renderer->submitted();
+        closeWindow(m_renderer->window.serial,true);
         scheduleSample();
     });
     connect(this, &QRhiWidget::renderFailed, this, [this] {
@@ -334,17 +334,56 @@ bool RhiSceneWidget::setMesh(MeshData mesh)
     return true;
 }
 
+void RhiSceneWidget::checkWindow(quint64 serial)
+{
+    const auto &batch=m_renderer->window;
+    if(serial!=batch.serial || !batch.draw) return;
+    if(batch.expired(serial,m_animationClock.elapsed())) {
+        closeWindow(serial,false);
+        return;
+    }
+    QTimer::singleShot(std::max<qint64>(1,batch.deadline-m_animationClock.elapsed()),Qt::PreciseTimer,
+                       this,[this,serial]{checkWindow(serial);});
+}
+
+void RhiSceneWidget::closeWindow(quint64 serial,bool submitted)
+{
+    auto &batch=m_renderer->window;
+    const auto draw=batch.draw;
+    if(!batch.close(serial)) {
+        if(submitted) ++m_statistics.unmatched;
+        return;
+    }
+    if(!submitted) ++m_statistics.lostFeedback;
+    emit drawClosed(draw,submitted);
+}
+
+void RhiSceneWidget::setStreamDemands(QHash<NodeId,StreamDemand> demands)
+{
+    m_renderer->demands=std::move(demands);
+}
+
 void RhiSceneWidget::setStreamBudget(bool enabled,quint64 bytes)
 {
     m_renderer->setStreamBudget(enabled,bytes);
+    m_renderer->trimCold(m_statistics);
     update();
+}
+
+const TextureData *RhiSceneWidget::drawnTexture(NodeId node) const
+{
+    return m_renderer->drawnTexture(node);
+}
+
+void RhiSceneWidget::notifyMemoryPressure()
+{
+    QMetaObject::invokeMethod(this,&RhiSceneWidget::purgeColdTextures,Qt::AutoConnection);
 }
 
 void RhiSceneWidget::purgeColdTextures()
 {
     m_renderer->purgeCold();
-    m_statistics.coldCount=0;
-    m_statistics.coldBytes=0;
+    m_renderer->trimCold(m_statistics);
 }
 
 void RhiSceneWidget::collectStreamImages(QHash<qint64,quint64> &images) const
@@ -548,8 +587,12 @@ void RhiSceneWidget::render(QRhiCommandBuffer *cb)
         m_animationClock.start();
     const float animationTime = float(double(m_animationClock.nsecsElapsed()) / 1e9);
     QString error;
+    ++m_statistics.drawId;
+    auto &batch=m_renderer->window;
+    m_statistics.windowId=batch.serial;
     auto items=m_scene->renderItems();
     m_renderer->filterStream(rhi(),items,m_statistics);
+    if(m_renderer->rejected) reportError(QStringLiteral("Oversize stream texture lacks original demand"));
     if(m_progressive && !m_interacting && !m_blocked) {
         if(quint64(size.width())*size.height()*16>32*1024*1024) {
             m_blocked=true;
@@ -603,6 +646,7 @@ void RhiSceneWidget::render(QRhiCommandBuffer *cb)
         if(!advance) expireSamples();
     }
     if (!ready || !m_renderer->draw(advance,target, cb, m_camera, m_rotation, m_clearColor, animationTime, m_statistics, error)) {
+        ++m_statistics.failedDraws;
         resetAccumulation(QStringLiteral("error"));
         m_blocked=true;
         cb->beginPass(target, QColor(Qt::darkRed), {1.0f, 0});
@@ -635,6 +679,10 @@ void RhiSceneWidget::render(QRhiCommandBuffer *cb)
         m_lastError.clear();
         emit renderingRecovered();
     }
+    const bool first=!batch.draw;
+    if(!first) ++m_statistics.superseded;
+    batch.record(m_statistics.drawId,m_animationClock.elapsed());
+    if(first) checkWindow(batch.serial);
     emit drawRecorded();
     if(m_statistics.deferredTextures) QTimer::singleShot(0,this,[this]{ update(); });
 }
@@ -646,6 +694,7 @@ void RhiSceneWidget::releaseResources()
     qCInfo(render3dLog) << "Release GPU resources" << this;
     resetAccumulation(QStringLiteral("release"));
     m_statistics.probeBytes=0;
+    closeWindow(m_renderer->window.serial,false);
     m_renderer->release();
     m_statistics.deferredTextures=0;
     m_statistics.coldCount=0;

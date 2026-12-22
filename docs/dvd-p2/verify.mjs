@@ -80,7 +80,8 @@ export function validateFrame(f,mode) {
   assert.equal(p.excess,base-4194304)
   assert.equal(f.excess,p.excess)
   assert.equal(p.window,f.window)
-  assert(f.originals.some(o=>['id','key','reason','version','interaction'].every(k=>o[k]===p[k])))
+  assert(f.uploadDraw>0 && f.uploadDraw<=f.drawId)
+  assert(f.uploadDemands.some(o=>['id','key','reason','version','interaction'].every(k=>o[k]===p[k])))
 }
 
 export function validateRun(j) {

@@ -594,7 +594,7 @@ public:
             if(row["wrong"].toInt() || row["staleApplied"].toDouble()) error="wrong cover";
             if(s.oversizeUploads>prev.oversizeUploads) {
                 bool valid=false;
-                for(const auto &entry:row["originals"].toArray()) {
+                for(const auto &entry:row["uploadDemands"].toArray()) {
                     const auto o=entry.toObject();
                     bool match=true;
                     for(auto k:{"key","reason","id","interaction","version"}) match&=o[k]==s.proof[k];

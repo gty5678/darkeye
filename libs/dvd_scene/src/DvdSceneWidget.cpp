@@ -112,6 +112,8 @@ struct DvdSceneWidget::Impl {
     }
 
     QJsonObject recorded;
+    QJsonArray uploadDemands;
+    quint64 uploadWindow=0,uploadDraw=0;
     double clockBase=0,lastUpdate=-1;
     QHash<QString,double> requested,appliedAt;
     QHash<QString,QString> requestedKey;
@@ -278,11 +280,24 @@ struct DvdSceneWidget::Impl {
             originals.append(QJsonObject{{"id",it.key()},{"reason",it.value()},{"version",covers.version(key)},
                 {"key",box->second.displayedCover->streamKey},{"interaction",double(interactionEpoch)}});
         }
+        // A framebuffer grab can record another draw before surface feedback.
+        // Keep the demand snapshot from the actual debit, even after refocus.
+        const auto &stats=canvas->statistics();
+        if(trace && stats.oversizeUploads && stats.windowId!=uploadWindow
+           && stats.proof["window"].toDouble()==double(stats.windowId)) {
+            uploadWindow=stats.windowId;
+            uploadDraw=stats.drawId;
+            uploadDemands=originals;
+        }
         if(trace) recorded=QJsonObject{{"originals",originals},{"staleDiscarded",double(staleDiscarded)},{"staleApplied",double(staleApplied)},{"updateMs",lastUpdate},{"selection",selected},{"full",full},{"cpuImageBytes",double(uniqueImageBytes())},
             {"front",frontIds},{"wrong",wrong},{"preview",preview},{"readyMaxMs",readyWaitMs},{"deliveryMs",deliveryMs},{"ms",frame*1000},{"frame",double(canvas->statistics().submittedFrames)},
             {"motion",int(motion)},{"slot",shelfOffset/DvdShelfController::spacing},
             {"resident",int(cases.size())},{"visible",visible},{"empty",empty},{"failed",failed},
             {"missing",missing},{"bindingsUsed",bindingsUsed},{"holes",holes},{"pending",owner->pendingCovers()}};
+        if(trace && uploadDraw && uploadWindow==stats.windowId) {
+            recorded["uploadDraw"]=double(uploadDraw);
+            recorded["uploadDemands"]=uploadDemands;
+        }
     }
 
     void countPlaceholders()

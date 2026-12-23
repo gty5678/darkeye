@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict'
 
+import {createHash} from 'node:crypto'
+const digest=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex')
+export const inputDigest=j=>digest([j.order,j.environment.covers])
+
 export const modes=['legacy','spine','predict','budget','resident']
 export const phases='startup position drag60 drag180 dragReverse stop jump6 jump750 jump30 wheel shift keyboard focus open return revisit hide restore'.split(' ')
 
@@ -55,6 +59,10 @@ export function intervals(frames) {
 export function validateFrame(f,mode) {
   assert.equal(f.wrong,0)
   assert.equal(f.failed,0)
+  assert.equal(f.front.length,f.visible)
+  const ids=[...f.missing,...f.bindingsUsed.map(b=>b.id)]
+  assert.equal(new Set(ids).size,ids.length)
+  assert.deepEqual(new Set(ids),new Set(f.front))
   assert.equal(f.visible,new Set(f.front).size)
   assert.equal(f.visible,f.missing.length+f.bindingsUsed.length)
   assert(f.coldCount<=64 && f.coldBytes<=8388608)
@@ -85,18 +93,30 @@ export function validateFrame(f,mode) {
 }
 
 export function validateRun(j) {
-  assert.equal(j.version,2)
+  assert([2,3].includes(j.version))
+  if(j.version===3) {
+    assert.match(j.runId,/^[a-f0-9-]{36}$/)
+    assert([1,2,3].includes(j.round)&&['cold','warm'].includes(j.cache))
+    assert.equal(j.inputDigest,inputDigest(j))
+    assert.equal(j.pendingAfterFeedback,0)
+  }
+  assert.equal(j.environment.state.pendingCovers,0)
+  const pending=j.frames.at(-1).pending
+  assert(Number.isInteger(pending)&&pending>=0&&pending<=j.frames.at(-1).resident+1)
+  if(j.version===3) assert.equal(pending,j.pendingAtRecord)
   assert.equal(j.error,'')
   assert(!j.captures && modes.includes(j.mode))
   assert.deepEqual(j.segments.map(s=>s.phase),phases)
   let last=-Infinity,draw=0,window=0
   for(const f of j.frames) {
     assert(f.submittedMs>=last&&f.drawId>draw&&f.window>window)
+    assert.equal(f.interval,draw?f.submittedMs-last:0)
     last=f.submittedMs
     draw=f.drawId
     window=f.window
     validateFrame(f,j.mode)
   }
+  assert.equal(j.segments.reduce((n,s)=>n+s.frames,0),j.frames.length)
   let end=-Infinity
   for(const s of j.segments) {
     assert(s.start>=end&&s.end>=s.start)
@@ -105,6 +125,14 @@ export function validateRun(j) {
     assert.equal(rows.length,s.frames,s.phase)
     assert.equal(rows.reduce((n,f)=>n+f.visible,0),s.visible)
     assert.equal(rows.reduce((n,f)=>n+f.missing.length,0),s.missing)
+    const times=rows.slice(1).map((f,i)=>f.submittedMs-rows[i].submittedMs).sort((a,b)=>a-b)
+    for(const p of [50,95,99]) assert.equal(s['p'+p],times[Math.ceil(times.length*(p/100))-1]??null)
+    assert.equal(s.over33,times.filter(t=>t>33.3).length)
+    assert.equal(s.over50,times.filter(t=>t>50).length)
+    const sum=key=>rows.reduce((n,f)=>n+f[key],0)
+    assert.equal(s.business,sum('cover')+sum('spine'))
+    assert.equal(s.all,sum('uploads'))
+    assert.equal(s.hits,sum('hits'))
     if(s.phase!=='hide') assert(s.frames>0&&s.visible>0,s.phase)
     else assert(s.end-s.start>1000)
   }
@@ -129,11 +157,36 @@ export function identity(j) {
     j.order,e.covers]
 }
 
-export function validateGroup(runs,selected) {
-  assert.equal(runs.length,selected.length*6)
-  for(const mode of selected) assert.equal(runs.filter(j=>j.mode===mode).length,6)
-  for(const j of runs) {
-    validateRun(j)
-    assert.deepEqual(identity(j),identity(runs[0]),'mixed builds, inputs or devices')
+// Keep only fingerprints while streaming the large archives. V2 lacks run metadata.
+export function groupValidator(selected) {
+  assert(selected.length&&new Set(selected).size===selected.length)
+  const ids=new Set(), traces=new Set(), slots=new Set(), counts=new Map()
+  let baseline
+  return {
+    add(j,round,cache) {
+      validateRun(j)
+      assert(selected.includes(j.mode))
+      const fingerprint=digest([j.version,identity(j),j.experiment])
+      baseline??=fingerprint
+      assert.equal(fingerprint,baseline,'mixed builds, inputs or devices')
+      const trace=digest(j.frames.map(f=>[f.ms,f.submittedMs]))
+      assert(!traces.has(trace),'duplicate trace')
+      traces.add(trace)
+      if(j.version===3) {
+        if(round!=null) assert(j.round===round&&j.cache===cache)
+        const slot=[j.mode,j.round,j.cache].join('-')
+        assert(!ids.has(j.runId)&&!slots.has(slot),'duplicate run or slot')
+        ids.add(j.runId)
+        slots.add(slot)
+      }
+      counts.set(j.mode,(counts.get(j.mode)??0)+1)
+    },
+    finish() { for(const mode of selected) assert.equal(counts.get(mode),6) }
   }
+}
+
+export function validateGroup(runs,selected) {
+  const group=groupValidator(selected)
+  for(const j of runs) group.add(j)
+  group.finish()
 }

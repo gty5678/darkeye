@@ -592,7 +592,10 @@ private slots:
         const auto loaded=loadDvdModel(loader);
         QVERIFY2(loaded,qPrintable(loaded.error));
         DvdSceneWidget view;
-        view.resize(QSize(1000,500).boundedTo(view.screen()->availableGeometry().size()-QSize(80,80)));
+        // Keep desktop resize and activation paints out of the idle interval.
+        view.setWindowFlag(Qt::FramelessWindowHint);
+        view.setAttribute(Qt::WA_ShowWithoutActivating);
+        view.setFixedSize(QSize(1000,500).boundedTo(view.screen()->availableGeometry().size()-QSize(80,80)));
         auto items=sampleItems(2);
         items.first().hasLocalVideo=true;
         view.setMotionLevel(MotionLevel::Reduced);
@@ -762,7 +765,10 @@ private slots:
         const auto loaded=loadDvdModel(loader);
         QVERIFY2(loaded,qPrintable(loaded.error));
         DvdSceneWidget view;
-        view.resize(640,480);
+        // Keep desktop resize and activation paints out of the idle interval.
+        view.setWindowFlag(Qt::FramelessWindowHint);
+        view.setAttribute(Qt::WA_ShowWithoutActivating);
+        view.setFixedSize(640,480);
         view.setMotionLevel(darkeye::motion::MotionLevel::Off);
         QVERIFY(view.setModel(loaded.asset));
         QVERIFY(view.setItems(sampleItems(10)));
@@ -3553,6 +3559,37 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(view.pendingCovers(),0,8000);
         QCOMPARE(canvas->statistics().coldCount,0);
         QVERIFY(canvas->lastError().isEmpty());
+    }
+
+    void budgetedFirstDebitFailure()
+    {
+        QTemporaryDir dir;
+        GltfLoader loader;
+        DvdSceneWidget view;
+        view.resize(640,360);
+        view.setStreamMode(DvdSceneWidget::StreamMode::Budget);
+        QVERIFY(view.setModel(loadDvdModel(loader).asset));
+        auto items=sampleItems(12,QString());
+        for(int i=0;i<items.size();++i) {
+            items[i].coverPath=dir.filePath(QString::number(i)+".png");
+            QVERIFY(numberedCover(i,{476,320}).save(items[i].coverPath));
+        }
+        auto *canvas=view.renderWidget();
+        canvas->setUpdatesEnabled(false);
+        canvas->setProperty("_testFailAfterDebit",true);
+        QSignalSpy failures(canvas,&RhiSceneWidget::drawFailed);
+        QSignalSpy closed(canvas,&RhiSceneWidget::drawClosed);
+        QVERIFY(view.setItems(items,false));
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        QTest::qWait(300);
+        QCOMPARE(canvas->statistics().drawId,0);
+        canvas->setUpdatesEnabled(true);
+        QTRY_COMPARE_WITH_TIMEOUT(failures.size(),1,5000);
+        QCOMPARE(failures.first().at(1).toULongLong(),1);
+        QTRY_VERIFY_WITH_TIMEOUT(!view.pendingCovers() && canvas->lastError().isEmpty(),10000);
+        QCOMPARE(canvas->statistics().failedDraws,1);
+        for(const auto &args:closed) QVERIFY(args.first().toULongLong()!=1);
     }
 
     void budgetedWarmJumpAndRestore()

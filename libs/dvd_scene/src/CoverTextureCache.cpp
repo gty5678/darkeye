@@ -18,6 +18,7 @@ namespace darkeye::dvd_scene {
 CoverTextureCache::CoverTextureCache(QObject *parent):QObject(parent)
 {
     initializeSceneResources();
+    m_writer.setMaxThreadCount(1);
     m_pool.setMaxThreadCount(std::max(1,QThread::idealThreadCount()));
     auto texture=std::make_shared<render3d::TextureData>();
     texture->stream=render3d::TextureData::Stream::Placeholder;
@@ -35,6 +36,7 @@ CoverTextureCache::~CoverTextureCache()
     // QObject destruction then removes those queued callbacks safely.
     m_pool.clear();
     m_pool.waitForDone();
+    m_writer.waitForDone();
 }
 
 CoverTextureCache::Request CoverTextureCache::requestOriginal(const QString &path,
@@ -150,6 +152,13 @@ CoverTextureCache::Request CoverTextureCache::demand(const QString &path,const Q
     const auto source=QString::fromLatin1(QCryptographicHash::hash(bytes,QCryptographicHash::Sha256).toHex());
     // Only a worker can confirm that this generation still names the same file.
     const auto key=textureKey(source+QString::number(m_generation),kind,pixels);
+    if(m_traceDisk && !(speculative ? m_predicted : m_seen).contains(key)) {
+        (speculative ? m_predicted : m_seen).insert(key);
+        m_trace.append(QJsonObject{{"key",key},{"event",speculative?"prediction":"demand"},
+            {"predicted",m_predicted.contains(key)},{"hit",m_live.value(physical(key)).lock()!=nullptr},
+            {"pixels",pixels},{"priority",priority},{"missing",missing},
+            {"ms",std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count()-m_traceBase}});
+    }
     if(speculative) {
         m_protected.insert(physical(key));
         m_protected.insert(physical(textureKey(source+QString::number(m_generation),kind,256)));
@@ -255,6 +264,9 @@ void CoverTextureCache::endBatch()
                     r.missing=true; // bounded age bonus within this priority only
                 }
             } else {
+                if(m_traceDisk) m_trace.append(QJsonObject{{"event","queue"},{"key",key},
+                    {"speculative",r.speculative},{"depth",int(m_queued.size()+1)},
+                    {"ms",std::chrono::duration<double,std::milli>(r.queued.time_since_epoch()).count()-m_traceBase}});
                 ++m_stats.requests[int(r.kind)];
                 m_stats.placeholders+=!r.speculative;
             }
@@ -336,7 +348,7 @@ void CoverTextureCache::startDecodes()
     }
     if(m_diskDirty && m_running.isEmpty()) {
         m_diskDirty=false;
-        m_pool.start([directory=m_directory,budget=m_diskBudget] { SpineTexture::trim(directory,budget); });
+        (m_asyncWrite ? m_writer : m_pool).start([directory=m_directory,budget=m_diskBudget] { SpineTexture::trim(directory,budget); });
     }
 }
 
@@ -345,13 +357,13 @@ void CoverTextureCache::decode(const QString &key, const DecodeRequest &request)
     const int pixels=request.pixels;
     const QPointer<CoverTextureCache> context(this);
     m_pool.start(QRunnable::create([context,request,key,pixels,kind=request.kind,hook=m_hook,
-                                  directory=m_directory,budget=m_diskBudget] {
+                                  asyncWrite=m_asyncWrite,directory=m_directory,budget=m_diskBudget] {
         render3d::TextureData::Timeline timeline;
         timeline.queued=std::chrono::duration<double,std::milli>(request.queued.time_since_epoch()).count();
         const double queueMs=std::chrono::duration<double,std::milli>(
             std::chrono::steady_clock::now()-request.queued).count();
         timeline.worker=timeline.queued+queueMs;
-        double decodeMs=0;
+        double decodeMs=0,packMs=0,writeMs=0;
         QElapsedTimer worker;
         worker.start();
         const bool useAlt=!request.alternate.isEmpty() && QFileInfo(request.alternate).isFile();
@@ -408,9 +420,25 @@ void CoverTextureCache::decode(const QString &key, const DecodeRequest &request)
                         image=image.scaled(pixels,pixels,Qt::KeepAspectRatio,Qt::SmoothTransformation);
                     image=image.convertToFormat(QImage::Format_RGBA8888);
                     if(kind==Kind::Spine) {
+                        const auto before=worker.nsecsElapsed();
                         result.pack();
-                        if(disk && textureKey(versionKey(QFileInfo(path),revision),kind,pixels)==diskKey)
-                            result.save(directory,diskKey,budget);
+                        packMs=(worker.nsecsElapsed()-before)/1e6;
+                        if(disk && textureKey(versionKey(QFileInfo(path),revision),kind,pixels)==diskKey) {
+                            // One in-flight write, no unbounded queue of detached images.
+                            const auto start=worker.nsecsElapsed();
+                            if(asyncWrite && context->m_writer.tryStart([context,result,directory,diskKey,budget,key] {
+                                QElapsedTimer timer;
+                                timer.start();
+                                result.save(directory,diskKey,budget);
+                                QMetaObject::invokeMethod(context,[context,key,ms=timer.nsecsElapsed()/1e6] {
+                                    context->m_trace.append(QJsonObject{{"event","write"},{"key",key},{"writeMs",ms}});
+                                },Qt::QueuedConnection);
+                            })) writeMs=-1;
+                            else {
+                                result.save(directory,diskKey,budget);
+                                writeMs=(worker.nsecsElapsed()-start)/1e6;
+                            }
+                        }
                     }
                 }
             }
@@ -419,7 +447,7 @@ void CoverTextureCache::decode(const QString &key, const DecodeRequest &request)
             error=QStringLiteral("Cover decoding failed: %1").arg(path);
         }
         if (!context) return;
-        QMetaObject::invokeMethod(context,[context,timeline,kind,diskKey,queueMs,decodeMs,workerMs=worker.nsecsElapsed()/1e6,batch=request.batch,resource,version,resident,token=request.order,image=std::move(image),error,path,key,hit,decoded,disk,width=result.width] {
+        QMetaObject::invokeMethod(context,[context,timeline,kind,diskKey,queueMs,decodeMs,packMs,writeMs,workerMs=worker.nsecsElapsed()/1e6,batch=request.batch,resource,version,resident,token=request.order,image=std::move(image),error,path,key,hit,decoded,disk,width=result.width] {
             if (!context) return;
             if(disk && !hit && width>image.width()) context->m_diskDirty=true;
             auto &stats=context->m_stats;
@@ -445,6 +473,14 @@ void CoverTextureCache::decode(const QString &key, const DecodeRequest &request)
             QList<QString> deliver;
             bool wanted=false;
             for(const auto &[alias,order]:group) {
+                if(context->m_traceDisk) {
+                    const auto base=context->m_traceBase;
+                    context->m_trace.append(QJsonObject{{"event","result"},{"key",alias},{"resource",resource},
+                        {"queued",timeline.queued-base},{"worker",timeline.worker-base},{"disk",timeline.disk-base},
+                        {"hit",hit},{"readMs",decodeMs},{"packMs",packMs},{"writeMs",writeMs},
+                        {"posted",timeline.worker+workerMs-base},{"obsolete",context->m_obsolete.contains(alias)},
+                        {"delivered",std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count()-base}});
+                }
                 if(context->m_active.value(alias).order!=order) continue;
                 auto active=context->m_active.take(alias);
                 context->m_running.remove(alias);

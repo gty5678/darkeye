@@ -1,10 +1,11 @@
 // node summarize.mjs DIRECTORY > segments.csv
 import {readFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
-import {identity,intervals,modes,validateRun} from './verify.mjs'
+import {identity,intervals,modes,groupValidator} from './verify.mjs'
 const dir=process.argv[2]
 const selected=process.argv[3]?.split(',')??modes
 assert(selected.length&&selected.every(m=>modes.includes(m)))
+const group=groupValidator(selected)
 let baseline,version
 const median=x=>[...x].sort((a,b)=>a-b)[1]
 const percent=(n,d)=>d ? (100*n/d).toFixed(3) : ''
@@ -19,8 +20,8 @@ for(const mode of selected) {
       assert.equal(run.mode,mode)
       version??=run.version
       assert.equal(run.version,version)
-      assert([1,2].includes(version))
-      if(version===2) validateRun(run)
+      assert([1,2,3].includes(version))
+      if(version>=2) group.add(run,round,cache)
       baseline??=identity(run)
       assert.deepEqual(identity(run),baseline,'mixed builds, inputs or devices')
       assert(!run.captures)
@@ -59,8 +60,8 @@ for(const mode of selected) {
           p95('cpu'),peak('cpuImageBytes'),peak('activeBytes'),clicks.length,clicks.length-restored.length,
           percentile(restored,.95),delta('decodeMs'),delta('queueMs'),delta('cancelled'),delta('late'),
           percent(slow,Math.max(0,s.frames-1)),s.allReadyMs,stable,percentile(s.target,.95),
-          version===2?s.targetLost:'',...['request','decoding','ready','draw'].map(stage=>
-            version===2?holes.filter(h=>h.stage===stage).length:''),
+          version>=2?s.targetLost:'',...['request','decoding','ready','draw'].map(stage=>
+            version>=2?holes.filter(h=>h.stage===stage).length:''),
           version===1?'unverifiable':mode==='budget'||mode==='resident'?'checked':'unbudgeted',s.recoveryMs].join(','))
         previous=last
       }
@@ -75,3 +76,4 @@ for(const mode of selected) {
     console.error(mode,cache,runs[0].map((_,i)=>median(runs.map(row=>row[i])).toFixed(3)).join(' '))
   }
 }
+if(version>=2) group.finish()

@@ -1,6 +1,8 @@
 #pragma once
 #include "render3d/Material.h"
 #include <QObject>
+#include <QJsonArray>
+#include <QJsonObject>
 #include <QThreadPool>
 #include <QMap>
 #include <QSet>
@@ -28,7 +30,12 @@ public:
     void noteDrag() { ++m_stats.dragEvents; }
     void notePlan() { ++m_stats.plans; }
     Statistics statistics() const { return m_stats; }
-    void traceDiskKeys() { m_traceDisk=true; }
+    void traceDiskKeys(double base=0) {
+        m_traceDisk=true;
+        m_traceBase=base;
+        m_asyncWrite=qgetenv("DARKEYE_STREAM_EXPERIMENT")=="async";
+    }
+    QJsonArray decodeTrace() const { return m_trace; }
     QStringList diskKeys() const { return m_keys.values(); }
     void setDiskCache(QString directory,qint64 budget=256LL*1024*1024);
     void invalidate(const QString &path);
@@ -116,7 +123,11 @@ private:
     QString m_directory;
     qint64 m_diskBudget=0;
     QHash<QString,QString> m_revisions;
-    QThreadPool m_pool;
+    QThreadPool m_pool,m_writer;
+    bool m_asyncWrite=false;
+    double m_traceBase=0;
+    QJsonArray m_trace;
+    QSet<QString> m_seen,m_predicted;
     QMap<QString,std::weak_ptr<const render3d::TextureData>> m_live;
     QMap<QString,Entry> m_entries;
     QMap<QString, DecodeRequest> m_queued;

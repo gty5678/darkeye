@@ -2,13 +2,16 @@
 import {spawnSync} from 'node:child_process'
 import {existsSync,mkdirSync,readFileSync,appendFileSync,writeFileSync} from 'node:fs'
 import {resolve,join} from 'node:path'
-import {createHash} from 'node:crypto'
+import {createHash,randomUUID} from 'node:crypto'
 import assert from 'node:assert/strict'
-import {identity,validateRun,modes} from './verify.mjs'
+import {identity,inputDigest,groupValidator,modes} from './verify.mjs'
 
 const [demo,fixture,root]=process.argv.slice(2,5).map(p=>resolve(p))
 const selected=process.argv[5]?.split(',')??['predict','budget','resident','spine','legacy']
 const shelf=process.argv.includes('--shelf')
+const experiment=process.env.DARKEYE_STREAM_EXPERIMENT??'default'
+assert(['default','combine','preview','defer','async'].includes(experiment))
+if(experiment!=='default') assert.deepEqual(selected,[experiment==='combine'?'predict':'budget'])
 assert(selected.every(m=>modes.includes(m)) && new Set(selected).size===selected.length)
 mkdirSync(root)
 function run(name,args,timeout) {
@@ -35,6 +38,7 @@ const manifest=readFileSync(input)
 const list=JSON.parse(manifest).items.sort((a,b)=>a.displayOrder-b.displayOrder)
 assert.equal(list.length,1000)
 writeFileSync(join(root,'manifest.txt'),digest(manifest)+'\n'+list.map(i=>i.stableId).join(' ')+'\n')
+const group=groupValidator(selected)
 let baseline
 for(const round of [1,2,3]) {
   const prior=new Map()
@@ -47,7 +51,10 @@ for(const round of [1,2,3]) {
     run(name,['--items',input,'--resolution','1280x720','--stream-cache',cache,
       '--dvd-stream-mode',mode,'--stream-benchmark',output,...shelf?['--stream-shelf']:[]],110000)
     const j=JSON.parse(readFileSync(output))
-    validateRun(j)
+    Object.assign(j,{version:3,runId:randomUUID(),round,cache:phase,inputDigest:inputDigest(j),
+      experiment})
+    writeFileSync(output,JSON.stringify(j))
+    group.add(j,round,phase)
     assert.equal(j.mode,mode)
     assert.deepEqual(j.order,list.map(i=>i.stableId))
     prior.set(mode,j.diskKeys)
@@ -60,3 +67,4 @@ for(const round of [1,2,3]) {
       mixed:phase==='warm'&&(j.diskMisses>0||j.diskKeys.some(k=>!confirmed.has(k)))})+'\n')
   }
 }
+group.finish()

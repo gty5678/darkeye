@@ -20,7 +20,27 @@ if(process.argv[2]) {
   const runs=fs.readdirSync(process.argv[2]).filter(n=>n.endsWith('.json')).map(n=>JSON.parse(fs.readFileSync(process.argv[2]+'/'+n)))
   const run=runs.find(j=>j.mode==='budget')
   validateRun(run)
-  validateGroup(runs,['budget','resident','legacy','predict','spine'])
+  const selected=[...new Set(runs.map(j=>j.mode))]
+  validateGroup(runs,selected)
+  assert.throws(()=>validateGroup(Array(6).fill(run),['budget']))
+  const f=run.frames.find(f=>f.bindingsUsed.length>=2&&f.missing.length>=2)
+  const duplicate=xs=>[xs[1],...xs.slice(1)]
+  for(const key of ['front','missing','bindingsUsed'])
+    assert.throws(()=>validateFrame({...f,[key]:duplicate(f[key])},run.mode))
+  assert.throws(()=>validateFrame({...f,missing:[f.bindingsUsed[0].id,...f.missing.slice(1)]},run.mode))
+  for(const key of ['p50','p95','p99','business','all','over33','over50'])
+    assert.throws(()=>validateRun({...run,segments:run.segments.map(s=>
+      s.phase==='drag180'?{...s,[key]:s[key]+1}:s)}))
+  assert.throws(()=>validateRun({...run,environment:{...run.environment,state:{pendingCovers:123}}}))
+  assert.throws(()=>validateRun({...run,frames:[...run.frames.slice(0,-1),{...run.frames.at(-1),pending:123}]}))
+  if(run.version===3) {
+    assert.throws(()=>validateRun({...run,pendingAfterFeedback:123}))
+    assert.throws(()=>validateRun({...run,pendingAtRecord:123}))
+    assert.throws(()=>validateRun({...run,inputDigest:'bad'}))
+    const pairs=runs.filter(j=>j.mode==='budget')
+    for(const fields of [{runId:pairs[1].runId},{round:pairs[1].round,cache:pairs[1].cache}])
+      assert.throws(()=>validateGroup([{...pairs[0],...fields},...pairs.slice(1)],['budget']))
+  }
   const clone=structuredClone(run)
   const big=clone.frames.find(f=>f.oversizeCount)
   // A later draw may have replaced the selection in this same upload window.
@@ -38,7 +58,7 @@ if(process.argv[2]) {
   const empty=structuredClone(run)
   empty.frames=empty.frames.filter(f=>f.phase!=='wheel')
   assert.throws(()=>validateRun(empty))
-  assert.throws(()=>validateGroup(runs.slice(1),['budget','resident','legacy','predict','spine']))
+  assert.throws(()=>validateGroup(runs.slice(1),selected))
   runs[0].environment.deviceName='other'
-  assert.throws(()=>validateGroup(runs,['budget','resident','legacy','predict','spine']))
+  assert.throws(()=>validateGroup(runs,selected))
 }

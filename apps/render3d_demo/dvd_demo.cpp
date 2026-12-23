@@ -746,8 +746,9 @@ public:
         environment["host"]=QCoreApplication::arguments().contains("--stream-shelf")?"shelf-init":"demo";
         QJsonArray order;
         for(const auto &item:m_view->items()) order.append(item.stableId);
-        QJsonObject report{{"version",2},{"inputs",inputs},{"order",order},
-            {"diskKeys",QJsonArray::fromStringList(m_view->diskKeys())},{"captures",!captures.isEmpty()},{"mode",mode},{"error",error},{"environment",environment},
+        QJsonObject report{{"version",2},{"pendingAtRecord",frames.isEmpty() ? -1 : frames.last().toObject()["pending"].toInt()},
+            {"pendingAfterFeedback",m_view->pendingCovers()},{"inputs",inputs},{"order",order},
+            {"decodeTrace",m_view->decodeTrace()},{"diskKeys",QJsonArray::fromStringList(m_view->diskKeys())},{"captures",!captures.isEmpty()},{"mode",mode},{"error",error},{"environment",environment},
             {"clicks",clicks},{"refresh",canvas->screen()->refreshRate()},{"segments",segments},{"frames",frames},
             {"diskMisses",double(s.diskMisses)},{"decodes",double(s.decodes)},{"diskHits",double(s.diskHits)},{"peak",double(s.maxQueue)},
             {"prefetchHits",double(s.prefetchHits)},{"obsolete",double(s.obsoleteBytes)},{"waste",double(s.wastedBytes)}};
@@ -2267,8 +2268,8 @@ int main(int argc,char **argv)
         window.view()->traceDiskKeys();
         if(parser.isSet("stream-shelf")) {
             window.view()->configureShelfStreaming(cache,darkeye::motion::MotionLevel::Full);
-            if(mode!="predict" && mode!="budget") return 2;
-            if(mode=="budget") window.view()->setStreamMode(DvdSceneWidget::StreamMode::Budget);
+            if(mode!="predict" && mode!="budget" && mode!="legacy") return 2;
+            window.view()->setStreamMode(static_cast<DvdSceneWidget::StreamMode>(index));
         } else window.view()->setSpineCacheDirectory(cache);
         if(int(window.view()->streamMode())!=index) return 2;
         window.view()->setMotionRenderPixelBudget(0);

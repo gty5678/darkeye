@@ -821,6 +821,18 @@ private slots:
         w.count=8;
         QVERIFY(!w.close(first)); // no draw
         QVERIFY(!w.expired(first,200));
+        StreamWindow failed=w;
+        failed.begin(1);
+        QVERIFY(!failed.fail(first,2));
+        QCOMPARE(failed.count,8);
+        QVERIFY(failed.fail(first,1));
+        QCOMPARE(failed.count,0);
+        failed.begin(2);
+        failed.record(2,200);
+        QVERIFY(!failed.fail(first,1));
+        QVERIFY(!failed.close(first));
+        QVERIFY(!failed.fail(failed.serial,2));
+        QCOMPARE(failed.draw,2);
         w.record(1,200);
         QVERIFY(!w.expired(first,349));
         w.record(2,351); // timeout callback has not run yet

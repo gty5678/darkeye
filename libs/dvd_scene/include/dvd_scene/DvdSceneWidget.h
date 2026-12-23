@@ -52,6 +52,7 @@ public:
     void configureShelfStreaming(const QString &directory,motion::MotionLevel level);
     double streamTimeMs() const;
     void traceDiskKeys();
+    QJsonArray decodeTrace() const;
     QStringList diskKeys() const;
     StreamMode streamMode() const;
     void setSpineCacheDirectory(const QString &directory,qint64 budget=256LL*1024*1024);

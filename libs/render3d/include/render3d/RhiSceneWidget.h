@@ -12,6 +12,7 @@
 #include <QQuaternion>
 #include <QRhiWidget>
 #include <memory>
+#include <source_location>
 
 class QAction;
 class QShowEvent;
@@ -37,8 +38,16 @@ struct StreamWindow {
     quint64 serial=1,draw=0,bytes=0;
     qint64 deadline=-1;
     int count=0;
+    quint64 attempt=0;
+    void begin(quint64 id) { attempt=id; }
+    bool fail(quint64 expected,quint64 id) {
+        if(serial!=expected || !id || id!=attempt) return false;
+        reset();
+        return true;
+    }
     void record(quint64 id,qint64 now=0) {
         if(!draw) deadline=now+150;
+        attempt=0;
         draw=id;
     }
     bool expired(quint64 expected,qint64 now) const {
@@ -46,9 +55,14 @@ struct StreamWindow {
     }
     bool close(quint64 expected) {
         if(serial!=expected || !draw) return false;
-        ++serial;
-        draw=bytes=count=0;
+        reset();
         return true;
+    }
+private:
+    void reset() {
+        ++serial;
+        draw=attempt=bytes=count=0;
+        deadline=-1;
     }
 };
 
@@ -111,6 +125,8 @@ public:
     [[nodiscard]] Camera camera() const { return m_camera; }
     void setRotation(const QQuaternion &rotation);
     bool setCameraDistance(float distance);
+    void requestFrame(std::source_location from=std::source_location::current());
+    void traceFrame(const char *event,std::source_location from=std::source_location::current()) const;
     void setClearColor(const QColor &color);
     // Source texture budget excludes render targets and driver allocations.
     void setStreamDemands(QHash<NodeId,StreamDemand> demands);
@@ -140,6 +156,8 @@ public:
     [[nodiscard]] QAction *statisticsAction() const { return m_statisticsAction; }
 
 signals:
+    void beforeDraw();
+    void drawFailed(quint64 windowId,quint64 drawId);
     void drawRecorded();
     void drawClosed(quint64 drawId,bool submitted);
     void renderingError(const QString &message);
@@ -155,6 +173,9 @@ protected:
     void hideEvent(QHideEvent *event) override;
 
 private:
+    bool m_retryDraw=false;
+    bool m_uncertainFeedback=false;
+    quint64 m_ignoredWindow=0;
     void closeWindow(quint64 serial,bool submitted);
     void checkWindow(quint64 serial);
     void resetAccumulation(const QString &reason);

@@ -161,6 +161,24 @@ struct DvdSceneWidget::Impl {
         canvas->setStreamDemands(std::move(demands));
     }
     double deliveryMs=0,readyWaitMs=0;
+    int appliedCovers=0;
+    QJsonArray deliveryBatches;
+    QByteArray experiment;
+    QSet<QString> frontMissing;
+    QHash<QString,double> deliveryDistance;
+    bool combineReady() const {
+        return streamMode==StreamMode::Predict && experiment=="combine";
+    }
+    void noteBatch() {
+        if(!owner->receiversForStream()) return;
+        double oldest=0;
+        const double start=now();
+        for(const auto &r:readyCovers)
+            if(frontMissing.contains(r.key))
+                oldest=std::max(oldest,(start-queuedAt.value(r.key,start))*1000);
+        deliveryBatches.append(QJsonObject{{"depth",int(readyCovers.size())},{"oldestVisibleMs",oldest},
+                                            {"appliedBefore",appliedCovers},{"ms",start*1000}});
+    }
     QHash<QString,double> queuedAt;
     bool budgeted() const { return streamMode>=StreamMode::Budget; }
 
@@ -228,7 +246,7 @@ struct DvdSceneWidget::Impl {
                     missing.append(id);
                     const auto stage=queuedAt.contains(key)?"ready":actual!=instance.displayedCover.get()?"draw":
                         !requested.contains(id) || requested.value(id)>=lastUpdate?"request":"decoding";
-                    holes.append(QJsonObject{{"id",id},{"stage",stage},{"requestMs",requested.value(id,-1)}});
+                    holes.append(QJsonObject{{"id",id},{"key",key},{"stage",stage},{"requestMs",requested.value(id,-1)}});
                 }
                 if(it==waiting.end()) it=waiting.insert(id,Sample{frame,frame,-1,-1,2,{},++displayGeneration});
                 if(it->front<0) it->front=frame;
@@ -290,7 +308,7 @@ struct DvdSceneWidget::Impl {
             uploadDemands=originals;
         }
         if(trace) recorded=QJsonObject{{"originals",originals},{"staleDiscarded",double(staleDiscarded)},{"staleApplied",double(staleApplied)},{"updateMs",lastUpdate},{"selection",selected},{"full",full},{"cpuImageBytes",double(uniqueImageBytes())},
-            {"front",frontIds},{"wrong",wrong},{"preview",preview},{"readyMaxMs",readyWaitMs},{"deliveryMs",deliveryMs},{"ms",frame*1000},{"frame",double(canvas->statistics().submittedFrames)},
+            {"deliveryBatches",deliveryBatches},{"appliedCovers",appliedCovers},{"front",frontIds},{"wrong",wrong},{"preview",preview},{"readyMaxMs",readyWaitMs},{"deliveryMs",deliveryMs},{"ms",frame*1000},{"frame",double(canvas->statistics().submittedFrames)},
             {"motion",int(motion)},{"slot",shelfOffset/DvdShelfController::spacing},
             {"resident",int(cases.size())},{"visible",visible},{"empty",empty},{"failed",failed},
             {"missing",missing},{"bindingsUsed",bindingsUsed},{"holes",holes},{"pending",owner->pendingCovers()}};
@@ -329,7 +347,9 @@ struct DvdSceneWidget::Impl {
             auto rank=[&](const QString &key) {
                 return budgeted() && queuedAt.value(key,sortTime)+0.25<sortTime ? -1 : priorities.value(key,3);
             };
-            return rank(a.key)<rank(b.key);
+            const auto ar=rank(a.key),br=rank(b.key);
+            if(ar!=br) return ar<br;
+            return combineReady() && deliveryDistance.value(a.key)<deliveryDistance.value(b.key);
         });
     }
     StreamMode streamMode=StreamMode::Legacy;
@@ -460,15 +480,30 @@ struct DvdSceneWidget::Impl {
         // or a single hover deadline; start(delay) supplies each interval.
         timer.setSingleShot(true);
         timer.setTimerType(Qt::PreciseTimer);
-        QObject::connect(&timer,&QTimer::timeout,owner,[this] { tick(); });
+        QObject::connect(&timer,&QTimer::timeout,owner,[this] { canvas->traceFrame("tick"); tick(); });
         restoreResolutionTimer.setSingleShot(true);
         restoreResolutionTimer.setInterval(120);
         QObject::connect(&restoreResolutionTimer,&QTimer::timeout,owner,[this] { restoreResolution(); });
+        QObject::connect(canvas,&RhiSceneWidget::beforeDraw,owner,[this] {
+            if(!combineReady() || readyCovers.isEmpty() || streamSuspended || owner->window()->isMinimized()) return;
+            if(std::none_of(readyCovers.cbegin(),readyCovers.cend(),
+                            [this](const auto &r){ return frontMissing.contains(r.key); })) return;
+            coverUploadTimer.stop();
+            applyReadyCovers(true);
+        });
         QObject::connect(canvas,&RhiSceneWidget::drawRecorded,owner,[this] {
             recorded={};
             recordedDraw=canvas->statistics().drawId;
             measureFrame();
             deliveryMs=readyWaitMs=0;
+            appliedCovers=0;
+            deliveryBatches={};
+        });
+        QObject::connect(canvas,&RhiSceneWidget::drawFailed,owner,[this](quint64 serial,quint64 draw) {
+            if(serial!=canvas->statistics().windowId || draw!=canvas->statistics().drawId) return;
+            recorded={};
+            recordedDraw=0;
+            if(budgeted() && awaitingDraw && recordedBatch<=draw) resumeDelivery();
         });
         QObject::connect(canvas,&RhiSceneWidget::drawClosed,owner,[this](quint64 draw,bool submitted) {
             if(draw!=recordedDraw) return;
@@ -502,13 +537,14 @@ struct DvdSceneWidget::Impl {
         coverUploadTimer.setInterval(16);
         QObject::connect(&coverUploadTimer,&QTimer::timeout,owner,[this] { applyReadyCovers(); });
         QObject::connect(&covers,&CoverTextureCache::textureReady,owner,[this](const QString &key) {
+            canvas->traceFrame("texture-ready");
             if(!subscribers.contains(key)) { ++staleDiscarded; return; }
             origins.insert(key,covers.deliveryOrigin());
             const auto texture=covers.find(key);
             if(!texture || !factory) return;
             if(budgeted()) queueCover({key,texture,covers.version(key)});
             else if(key==coverKeys.value(interaction.selectedId())) {
-                if(applyCover({key,texture})) canvas->update();
+                if(applyCover({key,texture})) canvas->requestFrame();
             } else {
                 readyCovers.removeIf([&](const auto &r){ return r.key==key; });
                 readyCovers.append({key,texture});
@@ -545,6 +581,7 @@ struct DvdSceneWidget::Impl {
             if(same && cover.texture==covers.placeholder() && instance.displayedCover
                && instance.displayedCover->bandStart>0) continue;
             factory->setCover(*scene,instance,cover.texture);
+            ++appliedCovers;
             if(coverKeys.value(id)!=cover.key || (!version.isEmpty() && instance.displayedCover!=covers.placeholder()
                 && instance.displayedCover->streamVersion!=version)) ++staleApplied;
             if(owner->receiversForStream()) appliedAt[id]=now()*1000;
@@ -555,14 +592,16 @@ struct DvdSceneWidget::Impl {
         return changed;
     }
 
-    void applyReadyCovers()
+    void applyReadyCovers(bool drawing=false)
     {
+        canvas->traceFrame("delivery");
         if(!factory) {
             readyCovers.clear();
             return;
         }
         if(budgeted()) {
             if(awaitingDraw || streamSuspended || owner->window()->isMinimized()) return;
+            noteBatch();
             const double start=now();
             sortReady();
             QSet<const TextureData *> uploads;
@@ -613,18 +652,24 @@ struct DvdSceneWidget::Impl {
                 deliveryMs=(now()-start)*1000;
                 recordedBatch=canvas->statistics().drawId+1;
                 lastUpdate=now()*1000;
-                canvas->update();
+                canvas->requestFrame();
             }
             syncInteraction();
             return;
         }
         // Leave room between batches for the renderer to create textures and mipmaps.
+        noteBatch();
+        const auto start=now();
+        if(combineReady()) sortReady();
         constexpr int maxCoversPerBatch=4;
         int applied=0;
         while(!readyCovers.isEmpty() && applied<maxCoversPerBatch) {
+            if(owner->receiversForStream())
+                readyWaitMs=std::max(readyWaitMs,1000*(start-queuedAt.value(readyCovers.front().key,start)));
             if(applyCover(readyCovers.takeFirst())) ++applied;
         }
-        if(applied>0) canvas->update();
+        deliveryMs+=(now()-start)*1000;
+        if(applied>0 && !drawing) canvas->requestFrame();
         if(!readyCovers.isEmpty()) coverUploadTimer.start();
         syncInteraction();
     }
@@ -879,7 +924,7 @@ struct DvdSceneWidget::Impl {
         interaction.followCamera(camera);
         updateHomes();
         refreshVisible(nullptr,true);
-        canvas->update();
+        canvas->requestFrame();
         notify(true);
         updateTimer();
     }
@@ -1219,6 +1264,8 @@ struct DvdSceneWidget::Impl {
             planner.speed,target-slot,predict ? horizon() : 0.12);
         if(predict) covers.beginBatch();
         priorities.clear();
+        frontMissing.clear();
+        deliveryDistance.clear();
         originalReasons.clear();
         ++interactionEpoch;
         QList<QString> ordered;
@@ -1238,8 +1285,16 @@ struct DvdSceneWidget::Impl {
                 continue;
             const bool visible=index>=firstVisible && index<firstVisible+visibleCount;
             const bool approaching=predict && index>=first-window.left && index<=last+window.right;
-            const int height=original ? 0 : (visible || approaching) ? shelfCoverHeight(index,matrices) : 256;
             const bool narrow=pack && !original && !exposed.contains(index);
+            int height=original ? 0 : (visible || approaching) ? shelfCoverHeight(index,matrices) : 256;
+            // Benchmark variants only. The idle replan always restores the target.
+            if(narrow && budgeted() && motion==Motion::DirectDrag && height>256) {
+                const int current=coverHeights.value(id);
+                if(experiment=="preview" && current<=256) height=256;
+                if(experiment=="defer" && current>0 && current<height && it!=cases.end()
+                   && it->second.displayedCover && it->second.displayedCover!=covers.placeholder())
+                    height=current;
+            }
             if(predict || !coverKeys.contains(id) || coverHeights.value(id,-1)!=height || packedRequests.contains(id)!=narrow) {
                 if(narrow) packedRequests.insert(id);
                 else packedRequests.remove(id);
@@ -1299,6 +1354,11 @@ struct DvdSceneWidget::Impl {
                 queueCover(cover);
                 cover.texture=covers.placeholder();
             }
+            if(missing && index>=first && index<=last) frontMissing.insert(cover.key);
+            if(combineReady()) {
+                const double next=slot+std::clamp(planner.speed*framePeriod(),-4.,4.);
+                deliveryDistance[cover.key]=std::min(std::abs(index-next),deliveryDistance.value(cover.key,1e9));
+            }
             priorities.insert(cover.key,std::min(priority,priorities.value(cover.key,3)));
             if(it==cases.end()) {
                 auto instance=factory->create(*scene,item,index,cover.texture);
@@ -1341,7 +1401,9 @@ struct DvdSceneWidget::Impl {
                 const auto &item=shelf.items()[i];
                 covers.candidate(desired.contains(item.stableId));
                 if(desired.contains(item.stableId)) return;
-                covers.demand(item.coverPath,item.alternateCoverPath,shelfCoverHeight(edge,matrices),
+                const int height=budgeted() && motion==Motion::DirectDrag && experiment=="preview"
+                    ? 256 : shelfCoverHeight(edge,matrices);
+                covers.demand(item.coverPath,item.alternateCoverPath,height,
                               CoverTextureCache::Kind::Spine,3,true,rank,true);
             };
             for(int n=1;n<=window.left;++n) prefetch(first-n,first,n);
@@ -1361,7 +1423,7 @@ struct DvdSceneWidget::Impl {
             if(queued!=readyCovers.end()) {
                 const bool changed=applyCover(*queued);
                 readyCovers.erase(queued);
-                if(changed) canvas->update();
+                if(changed) canvas->requestFrame();
             }
         }
         focusedCoverId=selected;
@@ -1448,7 +1510,7 @@ struct DvdSceneWidget::Impl {
         syncInteraction();
         inTick=false;
         if(!active) {
-            if(needRender) canvas->update();
+            if(needRender) canvas->requestFrame();
             scheduler.reset();
             lastTick=0;
             timer.stop();
@@ -1460,19 +1522,19 @@ struct DvdSceneWidget::Impl {
                 // a single bounded fallback that the feedback cancels.
                 const int fallback=scheduler.onFrameRequested(time*1000.0);
                 scheduleWake(WakeKind::FrameFallback,fallback);
-                canvas->update();
+                canvas->requestFrame();
             } else {
-                if(needRender) canvas->update();
+                if(needRender) canvas->requestFrame();
                 if(!timer.isActive())
                     scheduleWake(WakeKind::FrameFallback,scheduler.fallbackDelayMs());
             }
         } else if(!hoverCandidate.isEmpty()) {
-            if(needRender) canvas->update();
+            if(needRender) canvas->requestFrame();
             scheduler.reset();
             const int delay=DvdFrameScheduler::delayUntilMs(time,hoverDeadline);
             scheduleWake(WakeKind::Hover,delay);
         } else {
-            if(needRender) canvas->update();
+            if(needRender) canvas->requestFrame();
             scheduler.reset();
             lastTick=0;
             timer.stop();
@@ -1645,7 +1707,7 @@ struct DvdSceneWidget::Impl {
         interaction.followCamera(camera);
         updateHomes();
         refreshVisible(previous,false);
-        canvas->update();
+        canvas->requestFrame();
         refreshHover();
         notify(true);
         updateTimer();
@@ -1717,7 +1779,7 @@ bool DvdSceneWidget::setModel(std::shared_ptr<const ModelAsset> model)
     d->factory=std::make_unique<DvdCaseFactory>(std::move(model),d->covers.placeholder());
     d->updateFocusDistance();
     d->refreshVisible();
-    d->canvas->update();
+    d->canvas->requestFrame();
     d->notify(true);
     d->updateTimer();
     for(const auto &item:d->shelf.items())
@@ -1822,7 +1884,7 @@ bool DvdSceneWidget::updateItem(const DvdItemViewModel &item)
         items[index]=item;
         if(!d->shelf.setItems(std::move(items))) return false;
         d->refreshVisible();
-        d->canvas->update();
+        d->canvas->requestFrame();
         return true;
     }
     items[index]=item;
@@ -1848,7 +1910,7 @@ bool DvdSceneWidget::focusItem(const QString &id)
     const bool result=d->interaction.select(id,d->camera,d->now());
     d->refreshVisible();
     d->notify();
-    d->canvas->update();
+    d->canvas->requestFrame();
     d->updateTimer();
     return result;
 }
@@ -1859,7 +1921,7 @@ void DvdSceneWidget::returnToShelf()
     d->interaction.returnToShelf(d->now());
     if(prior!=d->interaction.selectedId()) d->refreshVisible();
     d->notify();
-    d->canvas->update();
+    d->canvas->requestFrame();
     d->updateTimer();
 }
 bool DvdSceneWidget::canExpand() const { return d->expansionFits; }
@@ -1880,7 +1942,7 @@ void DvdSceneWidget::toggleOpen()
         emit expansionBlocked();
         return;
     }
-    d->interaction.toggleOpen(d->now()); d->notify(); d->canvas->update(); d->updateTimer();
+    d->interaction.toggleOpen(d->now()); d->notify(); d->canvas->requestFrame(); d->updateTimer();
 }
 bool DvdSceneWidget::isExpanded() const
 {
@@ -1989,7 +2051,7 @@ void DvdSceneWidget::setFocusBottomInset(int pixels)
     d->focusViewport.reset();
     d->updateFocusDistance();
     d->interaction.followCamera(d->camera);
-    d->canvas->update();
+    d->canvas->requestFrame();
     emit presentationChanged();
 }
 float DvdSceneWidget::shelfOffset() const { return d->shelfOffset; }
@@ -2067,7 +2129,12 @@ void DvdSceneWidget::setMotionRenderPixelBudget(int maxPixels)
     d->motionRenderPixelBudget=maxPixels;
     d->updateMotionResolution();
 }
-void DvdSceneWidget::traceDiskKeys() { d->covers.traceDiskKeys(); }
+void DvdSceneWidget::traceDiskKeys()
+{
+    d->experiment=qgetenv("DARKEYE_STREAM_EXPERIMENT");
+    d->covers.traceDiskKeys(d->clockBase);
+}
+QJsonArray DvdSceneWidget::decodeTrace() const { return d->covers.decodeTrace(); }
 QStringList DvdSceneWidget::diskKeys() const { return d->covers.diskKeys(); }
 double DvdSceneWidget::streamTimeMs() const { return d->now()*1000; }
 DvdSceneWidget::StreamMode DvdSceneWidget::streamMode() const { return d->streamMode; }
@@ -2099,7 +2166,7 @@ void DvdSceneWidget::setStreamMode(StreamMode mode)
     d->awaitingDraw=false;
     d->refreshVisible();
     if(!d->readyCovers.isEmpty()) d->coverUploadTimer.start();
-    d->canvas->update();
+    d->canvas->requestFrame();
 }
 
 void DvdSceneWidget::setSpineCacheDirectory(const QString &directory,qint64 budget)
@@ -2114,7 +2181,7 @@ void DvdSceneWidget::invalidateCover(const QString &path)
     d->covers.invalidate(path);
     d->coverKeys.clear();
     d->refreshVisible();
-    d->canvas->update();
+    d->canvas->requestFrame();
 }
 
 void DvdSceneWidget::setCoverBudget(quint64 bytes)
@@ -2126,7 +2193,7 @@ void DvdSceneWidget::purgeCoverCache()
     d->purgeCoverCache();
     if(isVisible()) {
         d->refreshVisible();
-        d->canvas->update();
+        d->canvas->requestFrame();
     }
 }
 QString DvdSceneWidget::selectedId() const { return d->interaction.selectedId(); }
@@ -2154,7 +2221,7 @@ void DvdSceneWidget::showEvent(QShowEvent *event)
     // Re-request covers after a hide released the CPU cache.
     d->refreshVisible(nullptr,true);
     d->syncInteraction();
-    d->canvas->update();
+    d->canvas->requestFrame();
 }
 void DvdSceneWidget::hideEvent(QHideEvent *event)
 {
@@ -2181,7 +2248,7 @@ bool DvdSceneWidget::eventFilter(QObject *object,QEvent *event)
                 if(d->budgeted() && !d->awaitingDraw) d->resumeDelivery();
                 d->scheduler.setRefreshRate(d->currentRefreshRate());
                 d->refreshPresentation();
-                d->canvas->update();
+                d->canvas->requestFrame();
             } else {
                 d->resetScheduling();
             }
@@ -2194,7 +2261,7 @@ bool DvdSceneWidget::eventFilter(QObject *object,QEvent *event)
             if(isVisible() && !window()->isMinimized()) {
                 if(d->budgeted() && !d->awaitingDraw) d->resumeDelivery();
                 d->refreshPresentation();
-                d->canvas->update();
+                d->canvas->requestFrame();
             }
         });
     }
@@ -2212,7 +2279,7 @@ bool DvdSceneWidget::eventFilter(QObject *object,QEvent *event)
             if(isVisible() && !window()->isMinimized()) {
                 if(d->budgeted() && !d->awaitingDraw) d->resumeDelivery();
                 d->refreshPresentation();
-                d->canvas->update();
+                d->canvas->requestFrame();
             }
         });
         break;

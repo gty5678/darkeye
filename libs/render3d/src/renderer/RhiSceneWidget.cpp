@@ -18,6 +18,7 @@
 #include <QPainter>
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 Q_DECLARE_LOGGING_CATEGORY(render3dLog)
 
@@ -165,7 +166,15 @@ RhiSceneWidget::RhiSceneWidget(QWidget *parent)
     setContextMenuPolicy(Qt::ActionsContextMenu);
     connect(this, &QRhiWidget::frameSubmitted, this, [this] {
         ++m_statistics.submittedFrames;
-        closeWindow(m_renderer->window.serial,true);
+        traceFrame("feedback");
+        // Qt supplies no draw id. After an abandoned window the next signal
+        // may belong to it. Sacrifice one acknowledgment and let the watchdog
+        // retire the new draw if no further feedback arrives.
+        if(std::exchange(m_uncertainFeedback,false)) {
+            m_ignoredWindow=m_renderer->window.serial;
+            ++m_statistics.unmatched;
+        }
+        else closeWindow(m_renderer->window.serial,true);
         scheduleSample();
     });
     connect(this, &QRhiWidget::renderFailed, this, [this] {
@@ -199,6 +208,21 @@ void RhiSceneWidget::setStatisticsVisible(bool visible)
     emit statisticsVisibleChanged(visible);
 }
 
+void RhiSceneWidget::traceFrame(const char *event,std::source_location from) const
+{
+    static const bool enabled=qEnvironmentVariableIsSet("DARKEYE_TRACE_FRAMES");
+    if(enabled) qInfo() << "frame-trace" << (m_animationClock.isValid()?m_animationClock.elapsed():-1)
+        << event << from.function_name() << from.line() << "draw" << m_statistics.drawId
+        << "submitted" << m_statistics.submittedFrames << "samples" << m_statistics.accumulationSamples
+        << "epoch" << m_epoch << "pending" << m_pending << "active" << m_interacting;
+}
+
+void RhiSceneWidget::requestFrame(std::source_location from)
+{
+    traceFrame("update",from);
+    update();
+}
+
 void RhiSceneWidget::resetAccumulation(const QString &reason)
 {
     ++m_epoch;
@@ -217,7 +241,7 @@ void RhiSceneWidget::setProgressiveEnabled(bool enabled)
     if(m_progressive==enabled) return;
     m_progressive=enabled;
     resetAccumulation(enabled?QStringLiteral("enabled"):QStringLiteral("disabled"));
-    update();
+    requestFrame();
 }
 
 void RhiSceneWidget::setInteractionActive(bool active)
@@ -227,7 +251,7 @@ void RhiSceneWidget::setInteractionActive(bool active)
     if(!m_progressive) return;
     const bool hadHistory=m_statistics.accumulationSamples>0;
     resetAccumulation(active?QStringLiteral("interaction"):QStringLiteral("settling"));
-    if(!active || hadHistory) update();
+    if(!active || hadHistory) requestFrame();
 }
 
 void RhiSceneWidget::expireSamples()
@@ -250,9 +274,10 @@ void RhiSceneWidget::scheduleSample()
             if(epoch!=m_epoch || m_blocked || m_statistics.accumulationSamples>=8) return;
             const bool redraw=m_statistics.accumulationSamples>0;
             expireSamples();
-            if(redraw && isVisible() && !window()->isMinimized()) update();
+            if(redraw && isVisible() && !window()->isMinimized()) requestFrame();
         });
     }
+    traceFrame("sample-timer");
     m_pending=true;
     const int delay=int(std::max<qint64>(0,180-m_stable.elapsed()));
     QTimer::singleShot(delay,Qt::PreciseTimer,this,[this,epoch=m_epoch] {
@@ -260,11 +285,11 @@ void RhiSceneWidget::scheduleSample()
         if(!isVisible() || window()->isMinimized() || m_stable.elapsed()>=750) {
             const bool redraw=m_statistics.accumulationSamples>0;
             expireSamples();
-            if(redraw && isVisible() && !window()->isMinimized()) update();
+            if(redraw && isVisible() && !window()->isMinimized()) requestFrame();
             return;
         }
         m_advance=true;
-        update();
+        requestFrame();
     });
 }
 
@@ -272,7 +297,7 @@ void RhiSceneWidget::showEvent(QShowEvent *event)
 {
     ++m_visibilityGeneration;
     QRhiWidget::showEvent(event);
-    update(); // Rebuild GPU resources after an idle hidden page was trimmed.
+    requestFrame(); // Rebuild GPU resources after an idle hidden page was trimmed.
     if(m_statisticsVisible && m_statisticsOverlay) {
         m_statisticsOverlay->position();
     }
@@ -301,6 +326,8 @@ bool RhiSceneWidget::event(QEvent *event)
     if(m_progressive && (event->type()==QEvent::Resize || event->type()==QEvent::ParentChange
        || event->type()==QEvent::DevicePixelRatioChange || event->type()==QEvent::WindowStateChange))
         resetAccumulation(QStringLiteral("surface"));
+    if(event->type()==QEvent::Paint || event->type()==QEvent::Expose || event->type()==QEvent::UpdateRequest)
+        traceFrame(event->type()==QEvent::Paint?"paint":event->type()==QEvent::Expose?"expose":"request");
     const bool handled=QRhiWidget::event(event);
     if(m_statisticsOverlay && (event->type()==QEvent::Move || event->type()==QEvent::Resize
                               || event->type()==QEvent::ParentChange))
@@ -354,7 +381,10 @@ void RhiSceneWidget::closeWindow(quint64 serial,bool submitted)
         if(submitted) ++m_statistics.unmatched;
         return;
     }
-    if(!submitted) ++m_statistics.lostFeedback;
+    if(!submitted) {
+        ++m_statistics.lostFeedback;
+        m_uncertainFeedback=m_ignoredWindow!=serial;
+    }
     emit drawClosed(draw,submitted);
 }
 
@@ -367,7 +397,7 @@ void RhiSceneWidget::setStreamBudget(bool enabled,quint64 bytes)
 {
     m_renderer->setStreamBudget(enabled,bytes);
     m_renderer->trimCold(m_statistics);
-    update();
+    requestFrame();
 }
 
 const TextureData *RhiSceneWidget::drawnTexture(NodeId node) const
@@ -401,7 +431,7 @@ void RhiSceneWidget::setScene(std::shared_ptr<Scene> scene)
     if(scene!=m_scene) { purgeColdTextures(); invalidateReflectionProbe(); }
     if(m_progressive) resetAccumulation(QStringLiteral("scene"));
     m_scene = scene ? std::move(scene) : std::make_shared<Scene>();
-    update();
+    requestFrame();
 }
 
 bool RhiSceneWidget::setCamera(const Camera &camera)
@@ -413,7 +443,7 @@ bool RhiSceneWidget::setCamera(const Camera &camera)
     }
     if(m_progressive) resetAccumulation(QStringLiteral("camera"));
     m_camera = camera;
-    update();
+    requestFrame();
     return true;
 }
 
@@ -426,7 +456,7 @@ void RhiSceneWidget::setRotation(const QQuaternion &rotation)
         return;
     if(m_progressive) resetAccumulation(QStringLiteral("rotation"));
     m_rotation = normalized;
-    update();
+    requestFrame();
 }
 
 bool RhiSceneWidget::setCameraDistance(float distance)
@@ -446,14 +476,14 @@ void RhiSceneWidget::setClearColor(const QColor &color)
         return;
     if(m_progressive) resetAccumulation(QStringLiteral("background"));
     m_clearColor = color;
-    update();
+    requestFrame();
 }
 
 void RhiSceneWidget::setTextureBudget(quint64 bytes)
 {
     if(m_progressive) resetAccumulation(QStringLiteral("textures"));
     m_renderer->setTextureBudget(bytes);
-    update();
+    requestFrame();
 }
 
 const RenderStatistics &RhiSceneWidget::statistics() const { return m_statistics; }
@@ -462,7 +492,7 @@ void RhiSceneWidget::setEnvironment(std::shared_ptr<const EnvironmentMap> enviro
     if(environment==m_renderer->environment()) return;
     invalidateReflectionProbe();
     if(m_progressive) resetAccumulation(QStringLiteral("environment"));
-    m_renderer->setEnvironment(std::move(environment)); update();
+    m_renderer->setEnvironment(std::move(environment)); requestFrame();
 }
 QString RhiSceneWidget::environmentSource() const
 {
@@ -548,7 +578,7 @@ void RhiSceneWidget::setLighting(const LightingSettings &settings)
     // can publish a room for changed lighting.
     if(valid.probe==previous.probe) valid.probe.reset();
     if(m_progressive) resetAccumulation(QStringLiteral("lighting"));
-    m_renderer->setLighting(valid); update();
+    m_renderer->setLighting(valid); requestFrame();
 }
 LightingSettings RhiSceneWidget::lighting() const { return m_renderer->lighting(); }
 QString RhiSceneWidget::lastError() const { return m_lastError; }
@@ -567,6 +597,8 @@ void RhiSceneWidget::render(QRhiCommandBuffer *cb)
     auto *target = renderTarget();
     if (!target || target->pixelSize().isEmpty())
         return;
+    traceFrame("render");
+    emit beforeDraw();
     const auto size = target->pixelSize();
     QElapsedTimer frameTimer;
     frameTimer.start();
@@ -589,7 +621,9 @@ void RhiSceneWidget::render(QRhiCommandBuffer *cb)
     QString error;
     ++m_statistics.drawId;
     auto &batch=m_renderer->window;
-    m_statistics.windowId=batch.serial;
+    const auto serial=batch.serial,draw=m_statistics.drawId;
+    batch.begin(draw);
+    m_statistics.windowId=serial;
     auto items=m_scene->renderItems();
     m_renderer->filterStream(rhi(),items,m_statistics);
     if(m_renderer->rejected) reportError(QStringLiteral("Oversize stream texture lacks original demand"));
@@ -645,21 +679,40 @@ void RhiSceneWidget::render(QRhiCommandBuffer *cb)
         m_pending=m_advance=false;
         if(!advance) expireSamples();
     }
+    if(ready && batch.count && property("_testFailAfterDebit").toBool()) {
+        setProperty("_testFailAfterDebit",false);
+        ready=false;
+        error=QStringLiteral("Injected failure after stream debit");
+    }
     if (!ready || !m_renderer->draw(advance,target, cb, m_camera, m_rotation, m_clearColor, animationTime, m_statistics, error)) {
         ++m_statistics.failedDraws;
         resetAccumulation(QStringLiteral("error"));
         m_blocked=true;
         cb->beginPass(target, QColor(Qt::darkRed), {1.0f, 0});
         cb->endPass();
+        // prepare commits successful resource updates even on failure. Keep
+        // those resources, retire this debit once, and re-filter on retry.
+        if(batch.fail(serial,draw)) {
+            m_uncertainFeedback=true;
+            m_statistics.deferredTextures=0;
+            emit drawFailed(serial,draw);
+            if(!m_retryDraw) {
+                m_retryDraw=true;
+                QTimer::singleShot(0,this,[this,draw] {
+                    if(m_retryDraw && draw==m_statistics.drawId && isVisible()) requestFrame();
+                });
+            }
+        }
         reportError(error);
         return;
     }
+    m_retryDraw=false;
     if(advance) {
         m_blocked=m_statistics.accumulationSamples==0;
         m_statistics.convergenceMs=m_stable.elapsed();
         if(!m_blocked && m_statistics.convergenceMs>=750) {
             expireSamples();
-            update();
+            requestFrame();
         }
     }
     // Some surfaces omit submission feedback. Allow one fallback per rendered
@@ -684,7 +737,7 @@ void RhiSceneWidget::render(QRhiCommandBuffer *cb)
     batch.record(m_statistics.drawId,m_animationClock.elapsed());
     if(first) checkWindow(batch.serial);
     emit drawRecorded();
-    if(m_statistics.deferredTextures) QTimer::singleShot(0,this,[this]{ update(); });
+    if(m_statistics.deferredTextures) QTimer::singleShot(0,this,[this]{ requestFrame(); });
 }
 
 void RhiSceneWidget::releaseResources()

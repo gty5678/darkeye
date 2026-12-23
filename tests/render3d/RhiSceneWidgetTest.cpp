@@ -848,6 +848,44 @@ private slots:
         QVERIFY(!w.close(w.serial));
     }
 
+    void lateFeedbackAfterFailedDebit()
+    {
+        // An offscreen grab records commands without a Qt surface submission.
+        // Deliver the failed window's untagged feedback after its replacement.
+        RhiSceneWidget view;
+        view.resize(320,240);
+        view.setStreamBudget(true);
+        auto image=std::make_shared<TextureData>();
+        image->stream=TextureData::Stream::Spine;
+        image->image=QImage(32,32,QImage::Format_RGBA8888);
+        image->image.fill(Qt::blue);
+        auto material=std::make_shared<Material>();
+        material->baseColorTexture=image;
+        auto scene=std::make_shared<Scene>();
+        QVERIFY(scene->setMesh(scene->createNode(),texturedQuad(),material));
+        view.setScene(scene);
+        QSignalSpy failed(&view,&RhiSceneWidget::drawFailed);
+        QSignalSpy closed(&view,&RhiSceneWidget::drawClosed);
+        view.setProperty("_testFailAfterDebit",true);
+        QVERIFY(!view.grabFramebuffer().isNull());
+        QCOMPARE(failed.size(),1);
+        QCOMPARE(view.statistics().streamUploads,1);
+        QCOMPARE(closed.size(),0);
+        QVERIFY(!view.grabFramebuffer().isNull());
+        const auto replacement=view.statistics().drawId;
+        QCOMPARE(view.statistics().windowId,failed.first()[0].toULongLong()+1);
+        // Qt may allocate a fresh QRhi for each hidden grab. A committed
+        // texture survives a retry on its own device only.
+        QCOMPARE(view.statistics().streamUploads,view.statistics().resourceGenerations);
+        QVERIFY(QMetaObject::invokeMethod(&view,"frameSubmitted",Qt::DirectConnection));
+        QCOMPARE(closed.size(),0);
+        QVERIFY(QMetaObject::invokeMethod(&view,"frameSubmitted",Qt::DirectConnection));
+        QCOMPARE(closed.size(),1);
+        QCOMPARE(closed.first()[0].toULongLong(),replacement);
+        QVERIFY(closed.first()[1].toBool());
+        QCOMPARE(failed.size(),1);
+    }
+
     void streamUpgradeKeepsPreview()
     {
         RhiSceneWidget view;

@@ -679,11 +679,13 @@ void RhiSceneWidget::render(QRhiCommandBuffer *cb)
         m_pending=m_advance=false;
         if(!advance) expireSamples();
     }
+#ifdef DARKEYE_STREAM_TEST_HOOKS
     if(ready && batch.count && property("_testFailAfterDebit").toBool()) {
         setProperty("_testFailAfterDebit",false);
         ready=false;
         error=QStringLiteral("Injected failure after stream debit");
     }
+#endif
     if (!ready || !m_renderer->draw(advance,target, cb, m_camera, m_rotation, m_clearColor, animationTime, m_statistics, error)) {
         ++m_statistics.failedDraws;
         resetAccumulation(QStringLiteral("error"));

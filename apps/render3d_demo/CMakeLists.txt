@@ -100,6 +100,7 @@ if(WIN32)
 endif()
 
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR AND BUILD_TESTING)
+    include("${DARKEYE_SOURCE_ROOT}/tests/support/TestTargets.cmake")
     add_subdirectory("${DARKEYE_SOURCE_ROOT}/tests/render3d" render3d_tests)
     add_subdirectory("${DARKEYE_SOURCE_ROOT}/tests/dvd_scene" dvd_scene_tests)
 endif()

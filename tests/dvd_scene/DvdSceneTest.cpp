@@ -1,4 +1,5 @@
 #include "../../libs/dvd_scene/src/ShelfStreamPlanner.h"
+#include "../../libs/dvd_scene/src/SpineTexture.h"
 #include <QSemaphore>
 #include <QThread>
 #include "dvd_scene/DvdSceneWidget.h"
@@ -137,6 +138,92 @@ private slots:
         QFile file(dir.filePath("items.json"));
         QVERIFY(file.open(QIODevice::WriteOnly));
         QVERIFY(file.write(QJsonDocument(QJsonObject{{"items",items}}).toJson())>0);
+    }
+
+    void packedSpinePreservesChannels()
+    {
+        for(auto format:{QImage::Format_RGB32,QImage::Format_RGBA8888}) {
+            QImage src(751,347,format);
+            src.fill(QColor(23,103,211));
+            for(int y=0;y<src.height();++y)
+                for(int x=340;x<410;++x)
+                    src.setPixelColor(x,y,QColor(x%256,y%256,70,(x+y)%256));
+            SpineTexture packed{src};
+            packed.pack();
+            QCOMPARE(packed.image.format(),QImage::Format_RGBA8888);
+            QCOMPARE(packed.image.copy(16,0,packed.right()-packed.left(),src.height()),
+                     src.copy(packed.left(),0,packed.right()-packed.left(),src.height())
+                        .convertToFormat(QImage::Format_RGBA8888));
+            QCOMPARE(packed.image.pixelColor(0,20),src.pixelColor(0,20));
+            QCOMPARE(packed.image.pixelColor(packed.packed()-1,30),src.pixelColor(750,30));
+        }
+    }
+
+    void idleSpinesMatchForegroundKeys()
+    {
+        QTemporaryDir dir;
+        const auto path=dir.filePath("alternate.png");
+        QVERIFY(numberedCover(4,{1523,1024}).save(path));
+        {
+            CoverTextureCache cache;
+            cache.setDiskCache(dir.path());
+            QVERIFY(cache.prewarmSpines({},path,true));
+            QCOMPARE(cache.pendingCount(),0);
+        } // joins the single writer even during shutdown
+        QCOMPARE(QDir(dir.path()).entryList({"*.rgba"},QDir::Files).size(),2);
+        CoverTextureCache cache;
+        cache.setDiskCache(dir.path());
+        for(int height:{256,512}) {
+            cache.beginBatch();
+            auto req=cache.demand({},path,height,CoverTextureCache::Kind::Spine,1,true,0);
+            cache.endBatch();
+            QTRY_COMPARE(cache.pendingCount(),0);
+            QVERIFY(cache.find(req.key));
+            QCOMPARE(cache.find(req.key)->image.height(),height);
+        }
+        QCOMPARE(cache.statistics().diskHits,2);
+        QCOMPARE(cache.statistics().decodes,0);
+        cache.invalidate(path);
+        cache.beginBatch();
+        cache.demand({},path,256,CoverTextureCache::Kind::Spine,1,true,0);
+        cache.endBatch();
+        QTRY_COMPARE(cache.pendingCount(),0);
+        QCOMPARE(cache.statistics().decodes,1);
+    }
+
+    void shelfCoalescesAndFlushesDrag()
+    {
+        QTemporaryDir dir;
+        GltfLoader loader;
+        DvdSceneWidget view;
+        view.configureShelfStreaming(dir.path(),darkeye::motion::MotionLevel::Full);
+        view.setFixedSize(800,480);
+        QVERIFY(view.setModel(loadDvdModel(loader).asset));
+        QVERIFY(view.setItems(sampleItems(300),false));
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        view.scrollToIndex(80);
+        auto *canvas=view.renderWidget();
+        const float start=view.shelfOffset();
+        const float expected=start+160*DvdShelfController::spacing/view.pixelsPerSlot();
+        auto send=[&](QEvent::Type type,int x) {
+            QPointF p(x,200);
+            QMouseEvent event(type,p,canvas->mapToGlobal(p),type==QEvent::MouseMove ? Qt::NoButton : Qt::MiddleButton,
+                type==QEvent::MouseButtonRelease ? Qt::NoButton : Qt::MiddleButton,Qt::NoModifier);
+            QApplication::sendEvent(canvas,&event);
+        };
+        send(QEvent::MouseButtonPress,600);
+        const auto before=view.coverStatistics();
+        for(int x=590;x>=440;x-=10) send(QEvent::MouseMove,x);
+        send(QEvent::MouseButtonRelease,440);
+        const auto after=view.coverStatistics();
+        QCOMPARE(after.dragEvents-before.dragEvents,16);
+        QVERIFY(after.plans-before.plans<16);
+        QVERIFY(std::abs(view.shelfOffset()-expected)<0.0001f);
+        view.scrollToIndex(150);
+        QTest::qWait(180);
+        QVERIFY(std::abs(view.shelfOffset()-150*DvdShelfController::spacing)<0.0001f);
+        QVERIFY(canvas->fixedColorBufferSize().isEmpty());
     }
 
     void spineDiskBudgetAndDpr()
@@ -1603,6 +1690,10 @@ private slots:
     {
         using P=ShelfStreamPlanner;
         using M=P::Motion;
+        QCOMPARE(P::previewHeight(0),0);
+        QCOMPARE(P::previewHeight(60),768);
+        QCOMPARE(P::previewHeight(100),512);
+        QCOMPARE(P::previewHeight(180),256);
         const auto forward=P::plan(30,60,100,M::DirectDrag,100,0);
         QCOMPARE(forward.right,14);
         QCOMPARE(forward.left,2);

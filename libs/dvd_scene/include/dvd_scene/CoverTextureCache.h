@@ -9,6 +9,7 @@
 #include <functional>
 #include <chrono>
 #include <QMutex>
+#include <QSemaphore>
 
 namespace darkeye::dvd_scene {
 class CoverTextureCache final: public QObject {
@@ -71,6 +72,10 @@ public:
     { return m_live.value(physical(key)).lock()==texture; }
     [[nodiscard]] QString error(const QString &key) const;
     void setBudget(quint64 bytes);
+    quint64 budget() const { return m_budget; }
+    // False means the writer was busy. Retry only if the shelf is still idle.
+    bool prewarmSpines(const QString &path,const QString &alternate,bool last);
+    void enableBackgroundWrites() { m_backgroundWrites=true; }
     [[nodiscard]] quint64 bytes() const { return m_bytes; }
     [[nodiscard]] int pendingCount() const { return int(m_queued.size() + m_running.size()); }
 signals:
@@ -124,7 +129,9 @@ private:
     qint64 m_diskBudget=0;
     QHash<QString,QString> m_revisions;
     QThreadPool m_pool,m_writer;
-    bool m_asyncWrite=false;
+    bool m_asyncWrite=false,m_backgroundWrites=false;
+    // Bound queued RGBA data to 32 MiB, in units of 64 KiB.
+    QSemaphore m_writeSpace{512};
     double m_traceBase=0;
     QJsonArray m_trace;
     QSet<QString> m_seen,m_predicted;

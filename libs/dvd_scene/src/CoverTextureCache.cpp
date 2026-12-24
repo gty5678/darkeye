@@ -19,6 +19,7 @@ CoverTextureCache::CoverTextureCache(QObject *parent):QObject(parent)
 {
     initializeSceneResources();
     m_writer.setMaxThreadCount(1);
+    m_writer.setThreadPriority(QThread::LowPriority);
     m_pool.setMaxThreadCount(std::max(1,QThread::idealThreadCount()));
     auto texture=std::make_shared<render3d::TextureData>();
     texture->stream=render3d::TextureData::Stream::Placeholder;
@@ -89,6 +90,55 @@ static QString textureKey(const QString &source,CoverTextureCache::Kind kind,int
 {
     const auto bytes=source.toLatin1()+"|auto-v1|"+QByteArray::number(int(kind))+"|"+QByteArray::number(pixels);
     return QString::fromLatin1(QCryptographicHash::hash(bytes,QCryptographicHash::Sha256).toHex());
+}
+
+static bool prepareReader(QImageReader &reader,int pixels,bool byHeight)
+{
+    const auto original=reader.size();
+    if(!original.isValid() || original.width()>32768 || original.height()>32768) return false;
+    // Match the upright sleeve height even if the reader rotates after scaling.
+    const bool rotated=byHeight && reader.transformation().testFlag(QImageIOHandler::TransformationRotate90);
+    const int extent=byHeight ? (rotated ? original.width() : original.height())
+                              : std::max(original.width(),original.height());
+    if(pixels>0 && extent>pixels)
+        reader.setScaledSize(QSize(std::max(1,qRound(original.width()*double(pixels)/extent)),
+                                   std::max(1,qRound(original.height()*double(pixels)/extent))));
+    return true;
+}
+
+bool CoverTextureCache::prewarmSpines(const QString &path,const QString &alternate,bool last)
+{
+    if(m_directory.isEmpty() || m_diskBudget<=0) return true;
+    // Never put a collection-sized backlog in front of foreground saves. Only
+    // value snapshots cross threads, so a shelf replacement needs no join.
+    return m_writer.tryStart([path,alternate,revision=m_revisions.value(path),
+            altRevision=m_revisions.value(alternate),directory=m_directory,budget=m_diskBudget,last] {
+        const bool useAlt=!alternate.isEmpty() && QFileInfo(alternate).isFile();
+        const QFileInfo file(useAlt ? alternate : path);
+        if(file.isFile()) {
+            const auto rev=useAlt ? altRevision : revision;
+            const auto version=versionKey(file,rev);
+            QImage source;
+            for(int height:{512,256}) {
+                const auto key=textureKey(version,Kind::Spine,height);
+                // Do not touch LRU timestamps just for scanning the shelf.
+                if(QFileInfo::exists(SpineTexture::pathFor(directory,key))) continue;
+                if(source.isNull()) {
+                    QImageReader reader(file.filePath());
+                    reader.setAutoTransform(true);
+                    if(!prepareReader(reader,height,true)) break;
+                    source=reader.read();
+                    if(source.isNull()) break;
+                }
+                auto image=source.height()>height ? source.scaledToHeight(height,Qt::SmoothTransformation) : source;
+                SpineTexture result{image};
+                result.pack();
+                if(versionKey(QFileInfo(file.filePath()),rev)!=version) break;
+                result.save(directory,key,budget);
+            }
+        }
+        if(last) SpineTexture::trim(directory,budget);
+    });
 }
 
 CoverTextureCache::Request CoverTextureCache::requestImage(const QString &path,
@@ -348,7 +398,7 @@ void CoverTextureCache::startDecodes()
     }
     if(m_diskDirty && m_running.isEmpty()) {
         m_diskDirty=false;
-        (m_asyncWrite ? m_writer : m_pool).start([directory=m_directory,budget=m_diskBudget] { SpineTexture::trim(directory,budget); });
+        ((m_asyncWrite || m_backgroundWrites) ? m_writer : m_pool).start([directory=m_directory,budget=m_diskBudget] { SpineTexture::trim(directory,budget); });
     }
 }
 
@@ -357,7 +407,7 @@ void CoverTextureCache::decode(const QString &key, const DecodeRequest &request)
     const int pixels=request.pixels;
     const QPointer<CoverTextureCache> context(this);
     m_pool.start(QRunnable::create([context,request,key,pixels,kind=request.kind,hook=m_hook,
-                                  asyncWrite=m_asyncWrite,directory=m_directory,budget=m_diskBudget] {
+                                  background=m_backgroundWrites,asyncWrite=m_asyncWrite,directory=m_directory,budget=m_diskBudget] {
         render3d::TextureData::Timeline timeline;
         timeline.queued=std::chrono::duration<double,std::milli>(request.queued.time_since_epoch()).count();
         const double queueMs=std::chrono::duration<double,std::milli>(
@@ -395,17 +445,7 @@ void CoverTextureCache::decode(const QString &key, const DecodeRequest &request)
             if(!resident && !hit) {
                 QImageReader reader(path);
                 reader.setAutoTransform(true);
-                const auto original=reader.size();
-
-                if (original.isValid() && original.width()<=32768 && original.height()<=32768) {
-                    // The sleeve spans both panels. Match its upright height, even
-                    // when the image reader applies a quarter turn after scaling.
-                    const bool rotated=byHeight && reader.transformation().testFlag(QImageIOHandler::TransformationRotate90);
-                    const int extent=byHeight ? (rotated ? original.width() : original.height())
-                                              : std::max(original.width(),original.height());
-                    if(pixels>0 && extent>pixels)
-                        reader.setScaledSize(QSize(std::max(1,qRound(original.width()*double(pixels)/extent)),
-                                                   std::max(1,qRound(original.height()*double(pixels)/extent))));
+                if(prepareReader(reader,pixels,byHeight)) {
                     decoded=true;
                     const auto start=worker.nsecsElapsed();
                     image=reader.read();
@@ -418,7 +458,7 @@ void CoverTextureCache::decode(const QString &key, const DecodeRequest &request)
                         image=image.scaledToHeight(pixels,Qt::SmoothTransformation);
                     else if(!byHeight && pixels>0 && std::max(image.width(),image.height())>pixels)
                         image=image.scaled(pixels,pixels,Qt::KeepAspectRatio,Qt::SmoothTransformation);
-                    image=image.convertToFormat(QImage::Format_RGBA8888);
+                    if(kind!=Kind::Spine) image=image.convertToFormat(QImage::Format_RGBA8888);
                     if(kind==Kind::Spine) {
                         const auto before=worker.nsecsElapsed();
                         result.pack();
@@ -426,7 +466,18 @@ void CoverTextureCache::decode(const QString &key, const DecodeRequest &request)
                         if(disk && textureKey(versionKey(QFileInfo(path),revision),kind,pixels)==diskKey) {
                             // One in-flight write, no unbounded queue of detached images.
                             const auto start=worker.nsecsElapsed();
-                            if(asyncWrite && context->m_writer.tryStart([context,result,directory,diskKey,budget,key] {
+                            if(background && !asyncWrite) {
+                                // Disk persistence is optional. Never stall the visible queue
+                                // behind a saturated writer; a later miss can rebuild the file.
+                                const int units=int((image.sizeInBytes()+65535)/65536);
+                                if(context->m_writeSpace.tryAcquire(units)) {
+                                    context->m_writer.start([context,result,directory,diskKey,budget,units] {
+                                        result.save(directory,diskKey,budget);
+                                        context->m_writeSpace.release(units);
+                                    });
+                                    writeMs=-1;
+                                }
+                            } else if(asyncWrite && context->m_writer.tryStart([context,result,directory,diskKey,budget,key] {
                                 QElapsedTimer timer;
                                 timer.start();
                                 result.save(directory,diskKey,budget);

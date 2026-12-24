@@ -6,6 +6,8 @@
 #include "ShelfStreamPlanner.h"
 #include "render3d/Raycaster.h"
 #include <QElapsedTimer>
+#include <QFile>
+#include <QScopeGuard>
 #include <QJsonArray>
 #include <QMetaMethod>
 #include <QGuiApplication>
@@ -22,6 +24,7 @@
 #include <QShowEvent>
 #include <QSoundEffect>
 #include <QTimer>
+#include <QThread>
 #include <QUrl>
 #include <QVBoxLayout>
 #include <QWheelEvent>
@@ -75,7 +78,127 @@ struct DvdSceneWidget::Impl {
     using Motion=ShelfStreamPlanner::Motion;
     Motion motion=Motion::LayoutReset;
     ShelfStreamPlanner planner;
-    QTimer dragIdle,replan;
+    QTimer dragIdle,replan,dragFrame,qualityIdle,warmIdle;
+    int warmCursor=0,warmStart=0,warmCount=0;
+
+    void restartWarmup() {
+        warmIdle.stop();
+        warmCursor=warmCount=0;
+        if(optimized() && !shelf.items().isEmpty() && owner->isVisible())
+            warmIdle.start(1500);
+    }
+
+    void warmNext() {
+        if(!optimized() || streamSuspended || !owner->isVisible() || !factory
+           || !factory->supportsSpine() || shelf.items().isEmpty()) return;
+        if(owner->window()->isMinimized() || dragButton!=Qt::NoButton || shelfMoving()
+           || previewHeight || cameraReset || interaction.active() || covers.pendingCount()
+           || !readyCovers.isEmpty()) {
+            warmIdle.start(1000);
+            return;
+        }
+        if(!warmCount) {
+            // Bound a pass even for very large libraries. Prefer the current
+            // neighborhood so a sequential scan cannot evict the whole cache.
+            const int n=int(shelf.items().size());
+            warmCount=std::min(n,2048);
+            warmStart=std::clamp(qRound(shelfOffset/DvdShelfController::spacing)-warmCount/4,0,n-warmCount);
+        }
+        const auto &item=shelf.items()[warmStart+warmCursor];
+        const bool trim=(warmCursor+1)%64==0 || warmCursor+1==warmCount;
+        if(covers.prewarmSpines(item.coverPath,item.alternateCoverPath,trim)) ++warmCursor;
+        if(warmCursor<warmCount) warmIdle.start(40);
+    }
+    int previewHeight=0;
+    double upgradeUntil=0;
+    bool upgrading() const {
+        return optimized() && !previewHeight && !shelfMoving() && now()<upgradeUntil;
+    }
+    void resetQuality() {
+        qualityIdle.stop();
+        upgradeUntil=0;
+        previewHeight=0;
+    }
+    void finishPreview() {
+        if(!previewHeight) return;
+        resetQuality();
+        upgradeUntil=now()+0.5;
+        restoreResolution();
+        if(!streamSuspended) {
+            refreshVisible();
+            canvas->requestFrame();
+        }
+    }
+    void updateQuality() {
+        if(!optimized()) return;
+        const double speed=motion==Motion::DirectDrag ? std::abs(planner.speed)
+            : motion==Motion::AnimatedTarget ? 16.*std::abs(shelfTargetOffset-shelfOffset)/DvdShelfController::spacing : 0.;
+        const int height=ShelfStreamPlanner::previewHeight(speed);
+        if(!height) return;
+        // Hold the fastest tier across short pauses to avoid reallocating the
+        // render target on each wheel notch or during inertial deceleration.
+        previewHeight=previewHeight ? std::min(height,previewHeight) : height;
+        qualityIdle.start(110);
+    }
+    bool desktopStreaming=false;
+    bool optimized() const { return desktopStreaming && streamMode==StreamMode::Predict; }
+    std::optional<float> pendingDrag;
+    double nextDragFrame=-1;
+    void cancelDragFrame() {
+        dragFrame.stop();
+        pendingDrag.reset();
+        nextDragFrame=-1;
+    }
+    void flushDrag() {
+        dragFrame.stop();
+        if(!pendingDrag) return;
+        const float target=*pendingDrag;
+        pendingDrag.reset();
+        // Carry fractional milliseconds forward instead of adding timer
+        // rounding and event-loop latency to every display interval.
+        const double time=now(), period=framePeriod();
+        if(time-nextDragFrame>period*0.25) nextDragFrame=time;
+        nextDragFrame+=period;
+        directDrag=true;
+        owner->setShelfOffset(target,true);
+        directDrag=false;
+    }
+    void moveShelf(float delta) {
+        covers.noteDrag();
+        pendingDrag=shelf.clampShelfOffset(pendingDrag.value_or(shelfOffset)+delta);
+        const double time=now();
+        // Estimate velocity from input timestamps even when rendering is late.
+        planner.sample(*pendingDrag/DvdShelfController::spacing,time,framePeriod());
+        const double remaining=nextDragFrame-time;
+        if(!optimized() || remaining<=0) flushDrag();
+        else if(!dragFrame.isActive()) dragFrame.start(int(std::ceil(remaining*1000)));
+    }
+
+    QFile frameLog;
+    int visibleMissing=0;
+    double lastSubmit=-1,planMs=0;
+    quint64 lastUploaded=0;
+    void logSubmission() {
+        if(!frameLog.isOpen()) return;
+        const double time=now()*1000;
+        const auto &s=canvas->statistics();
+        const auto c=covers.statistics();
+        QByteArray row;
+        auto add=[&](auto value) { row+=QByteArray::number(value); row+=','; };
+        row+=QByteArray::number(time,'f',3)+',';
+        add(lastSubmit<0 ? 0 : time-lastSubmit);
+        add(s.cpuFrameMs);
+        add(planMs); add(c.dragEvents); add(c.plans); add(covers.pendingCount());
+        add(readyCovers.size()); add(c.placeholdersOnScreen); add(c.decodes); add(c.diskHits);
+        add(visibleMissing); add(previewHeight);
+        add(s.textureUploadBytes>=lastUploaded ? s.textureUploadBytes-lastUploaded : s.textureUploadBytes);
+        add(s.pixelSize.width()); add(s.pixelSize.height());
+        row+=QByteArray::number(shelfOffset/DvdShelfController::spacing);
+        frameLog.write(row+'\n');
+        lastSubmit=time;
+        lastUploaded=s.textureUploadBytes;
+        planMs=0;
+    }
     double lastPlan=-1;
     int lastDirection=0;
     double framePeriod() const { return 1./std::max(1.,double(currentRefreshRate())); }
@@ -167,7 +290,7 @@ struct DvdSceneWidget::Impl {
     QSet<QString> frontMissing;
     QHash<QString,double> deliveryDistance;
     bool combineReady() const {
-        return streamMode==StreamMode::Predict && experiment=="combine";
+        return streamMode==StreamMode::Predict && (optimized() || experiment=="combine");
     }
     void noteBatch() {
         if(!owner->receiversForStream()) return;
@@ -221,7 +344,8 @@ struct DvdSceneWidget::Impl {
     {
         confirmed.clear();
         const bool trace=owner->receiversForStream();
-        if(!trace && waiting.isEmpty()) return;
+        visibleMissing=0;
+        if(!trace && !frameLog.isOpen() && waiting.isEmpty()) return;
         const double frame=now();
         const auto matrices=camera.matrices(canvas->size());
         int visible=0,empty=0,failed=0;
@@ -242,6 +366,7 @@ struct DvdSceneWidget::Impl {
             auto it=waiting.find(id);
             const auto *actual=instance.coverPrimitives.empty()?nullptr:canvas->drawnTexture(instance.coverPrimitives.front());
             if(!actual || actual==covers.placeholder().get()) {
+                ++visibleMissing;
                 if(trace) {
                     missing.append(id);
                     const auto stage=queuedAt.contains(key)?"ready":actual!=instance.displayedCover.get()?"draw":
@@ -486,7 +611,9 @@ struct DvdSceneWidget::Impl {
         QObject::connect(&restoreResolutionTimer,&QTimer::timeout,owner,[this] { restoreResolution(); });
         QObject::connect(canvas,&RhiSceneWidget::beforeDraw,owner,[this] {
             if(!combineReady() || readyCovers.isEmpty() || streamSuspended || owner->window()->isMinimized()) return;
-            if(std::none_of(readyCovers.cbegin(),readyCovers.cend(),
+            // The fallback timer may already have delivered a batch for this draw.
+            if(optimized() && appliedCovers) return;
+            if(!upgrading() && std::none_of(readyCovers.cbegin(),readyCovers.cend(),
                             [this](const auto &r){ return frontMissing.contains(r.key); })) return;
             coverUploadTimer.stop();
             applyReadyCovers(true);
@@ -514,6 +641,13 @@ struct DvdSceneWidget::Impl {
         });
         QObject::connect(canvas,&QRhiWidget::frameSubmitted,owner,[this]{onFrameSubmitted();});
         QObject::connect(canvas,&RhiSceneWidget::renderingError,owner,&DvdSceneWidget::sceneError);
+        warmIdle.setSingleShot(true);
+        QObject::connect(&warmIdle,&QTimer::timeout,owner,[this]{ warmNext(); });
+        qualityIdle.setSingleShot(true);
+        QObject::connect(&qualityIdle,&QTimer::timeout,owner,[this]{ finishPreview(); });
+        dragFrame.setSingleShot(true);
+        dragFrame.setTimerType(Qt::PreciseTimer);
+        QObject::connect(&dragFrame,&QTimer::timeout,owner,[this]{flushDrag();});
         replan.setSingleShot(true);
         QObject::connect(&replan,&QTimer::timeout,owner,[this] { refreshVisible(); });
         dragIdle.setSingleShot(true);
@@ -549,8 +683,11 @@ struct DvdSceneWidget::Impl {
                 readyCovers.removeIf([&](const auto &r){ return r.key==key; });
                 readyCovers.append({key,texture});
                 if(owner->receiversForStream()) queuedAt.insert(key,now());
-                sortReady();
-                if(!coverUploadTimer.isActive()) coverUploadTimer.start();
+                if(!combineReady()) sortReady();
+                if(!coverUploadTimer.isActive()) {
+                    coverUploadTimer.start();
+                    if(upgrading()) canvas->requestFrame();
+                }
             }
             syncInteraction();
             const auto warning=covers.error(key);
@@ -661,9 +798,17 @@ struct DvdSceneWidget::Impl {
         noteBatch();
         const auto start=now();
         if(combineReady()) sortReady();
-        constexpr int maxCoversPerBatch=4;
+        // Briefly drain more ready images after release, keeping each batch
+        // bounded by bytes as well as count. Always allow the first texture.
+        const bool burst=upgrading() || (optimized() && previewHeight==256);
+        const int maxCoversPerBatch=burst ? 8 : 4;
+        qsizetype bytes=0;
         int applied=0;
         while(!readyCovers.isEmpty() && applied<maxCoversPerBatch) {
+            const auto &image=readyCovers.front().texture;
+            const auto cost=image ? image->image.sizeInBytes() : 0;
+            if(burst && applied && bytes+cost>8*1024*1024) break;
+            bytes+=cost;
             if(owner->receiversForStream())
                 readyWaitMs=std::max(readyWaitMs,1000*(start-queuedAt.value(readyCovers.front().key,start)));
             if(applyCover(readyCovers.takeFirst())) ++applied;
@@ -717,6 +862,9 @@ struct DvdSceneWidget::Impl {
     }
     void onFrameSubmitted()
     {
+        logSubmission();
+        if(upgrading() && !readyCovers.isEmpty() && !streamSuspended && !owner->window()->isMinimized())
+            canvas->requestFrame();
         if(!owner->isVisible() || owner->window()->isMinimized() || !needsAnimationTick()) {
             scheduler.reset();
             return;
@@ -826,7 +974,22 @@ struct DvdSceneWidget::Impl {
             restoreResolution();
             return;
         }
-        // Downsampling the moving shelf makes thin gaps between cases shimmer.
+        if(optimized() && previewHeight && previewHeight<=512) {
+            const QSize full=canvas->size()*canvas->devicePixelRatioF();
+            const double pixels=double(full.width())*full.height();
+            if(pixels>motionRenderPixelBudget) {
+                restoreResolutionTimer.stop();
+                const double scale=std::max(previewHeight==256 ? 0.60 : 0.80,
+                                              std::sqrt(motionRenderPixelBudget/pixels));
+                const QSize size=full*scale;
+                if(size!=motionBufferSize) {
+                    motionBufferSize=size;
+                    canvas->setFixedColorBufferSize(size);
+                }
+                return;
+            }
+        }
+        // Avoid shimmering thin gaps during slow scrolling.
         if(shelfMoving() || (moved && dragButton==Qt::MiddleButton)) {
             restoreResolution();
             return;
@@ -1151,6 +1314,9 @@ struct DvdSceneWidget::Impl {
 
     void purgeCoverCache()
     {
+        cancelDragFrame();
+        warmIdle.stop();
+        resetQuality();
         dragIdle.stop();
         replan.stop();
         waiting.clear();
@@ -1177,6 +1343,9 @@ struct DvdSceneWidget::Impl {
     void refreshVisible(const DvdShelfController *previous=nullptr,bool force=true)
     {
         if(!factory) return;
+        updateQuality();
+        const double started=frameLog.isOpen()?now():0;
+        const auto timing=qScopeGuard([&]{ if(frameLog.isOpen()) planMs+=(now()-started)*1000; });
         const auto [visibleLeft,visibleRight]=shelfBounds();
         const auto [left,right]=shelfBounds(preloadMargin);
         const auto [retainLeft,retainRight]=shelfBounds(unloadMargin);
@@ -1287,6 +1456,15 @@ struct DvdSceneWidget::Impl {
             const bool approaching=predict && index>=first-window.left && index<=last+window.right;
             const bool narrow=pack && !original && !exposed.contains(index);
             int height=original ? 0 : (visible || approaching) ? shelfCoverHeight(index,matrices) : 256;
+            if(narrow && previewHeight) {
+                const int current=coverHeights.value(id);
+                const bool loaded=it!=cases.end() && it->second.displayedCover
+                    && it->second.displayedCover!=covers.placeholder();
+                // Only reuse a packed request for the same source generation.
+                if(loaded && current>0 && packedRequests.contains(id) && coverKeys.contains(id))
+                    height=current;
+                else height=std::min(height,previewHeight);
+            }
             // Benchmark variants only. The idle replan always restores the target.
             if(narrow && budgeted() && motion==Motion::DirectDrag && height>256) {
                 const int current=coverHeights.value(id);
@@ -1401,8 +1579,9 @@ struct DvdSceneWidget::Impl {
                 const auto &item=shelf.items()[i];
                 covers.candidate(desired.contains(item.stableId));
                 if(desired.contains(item.stableId)) return;
-                const int height=budgeted() && motion==Motion::DirectDrag && experiment=="preview"
+                int height=budgeted() && motion==Motion::DirectDrag && experiment=="preview"
                     ? 256 : shelfCoverHeight(edge,matrices);
+                if(previewHeight) height=std::min(height,previewHeight);
                 covers.demand(item.coverPath,item.alternateCoverPath,height,
                               CoverTextureCache::Kind::Spine,3,true,rank,true);
             };
@@ -1736,6 +1915,9 @@ bool DvdSceneWidget::setModel(std::shared_ptr<const ModelAsset> model)
     d->pendingOpenId.clear();
     d->hoverCandidate.clear();
     d->finishRefresh();
+    d->cancelDragFrame();
+    d->resetQuality();
+    d->restoreResolution();
     d->cases.clear();
     d->primitiveIds.clear();
     d->coverKeys.clear();
@@ -1746,6 +1928,7 @@ bool DvdSceneWidget::setModel(std::shared_ptr<const ModelAsset> model)
     d->awaitingDraw=false;
     d->canvas->purgeColdTextures();
     d->motion=Impl::Motion::LayoutReset;
+    d->restartWarmup();
     d->waiting.clear();
     d->subscribers.clear();
     d->covers.resetDescriptors();
@@ -1843,6 +2026,9 @@ bool DvdSceneWidget::setItems(QList<DvdItemViewModel> items,bool animateChanges)
         }
         d->initialShelfPosition=initial || next.items().isEmpty();
     }
+    d->cancelDragFrame();
+    d->resetQuality();
+    d->restoreResolution();
     auto oldShelf=std::exchange(d->shelf,std::move(next));
     d->visibleRanges.reset();
     d->motion=Impl::Motion::LayoutReset;
@@ -1868,6 +2054,7 @@ bool DvdSceneWidget::setItems(QList<DvdItemViewModel> items,bool animateChanges)
         }
     }
     d->refreshPresentation(animateCases?&oldShelf:nullptr);
+    d->restartWarmup();
     for(const auto &item:d->shelf.items())
         if(item.selected) { focusItem(item.stableId); break; }
     return true;
@@ -2073,12 +2260,17 @@ void DvdSceneWidget::setShelfOffset(float x,bool immediate)
     d->keyboardShelfTarget=false;
     d->initialShelfPosition=false;
     if(!std::isfinite(x)) { d->planner={}; return; }
+    if(!d->directDrag) {
+        d->cancelDragFrame();
+        if(immediate && d->previewHeight) {
+            d->resetQuality();
+            d->restoreResolution();
+        }
+    }
     d->shelfTargetOffset=d->shelf.clampShelfOffset(x);
     d->motion=!immediate ? Impl::Motion::AnimatedTarget :
         d->directDrag ? Impl::Motion::DirectDrag : Impl::Motion::Jump;
     if(d->directDrag) {
-        d->covers.noteDrag();
-        d->planner.sample(d->shelfTargetOffset/DvdShelfController::spacing,d->now(),d->framePeriod());
         if(d->streamMode>=StreamMode::Predict) d->dragIdle.start(80);
     } else d->planner={};
     if(d->shelfMoving()) d->clearHover(false);
@@ -2087,7 +2279,7 @@ void DvdSceneWidget::setShelfOffset(float x,bool immediate)
         d->lastUpdate=d->now()*1000;
         d->refreshPresentation();
     } else {
-        if(d->streamMode>=StreamMode::Predict) d->refreshVisible();
+        if(d->streamMode>=StreamMode::Predict && !d->optimized()) d->refreshVisible();
         d->notify();
         d->updateTimer();
     }
@@ -2141,17 +2333,30 @@ DvdSceneWidget::StreamMode DvdSceneWidget::streamMode() const { return d->stream
 
 void DvdSceneWidget::configureShelfStreaming(const QString &directory,motion::MotionLevel level)
 {
+    d->desktopStreaming=true;
+    setMotionRenderPixelBudget(1920*1080);
+    const auto logPath=qEnvironmentVariable("DARKEYE_DVD_FRAME_LOG");
+    if(!logPath.isEmpty() && !d->frameLog.isOpen()) {
+        d->frameLog.setFileName(logPath);
+        if(d->frameLog.open(QIODevice::WriteOnly|QIODevice::NewOnly))
+            d->frameLog.write("ms,intervalMs,renderCpuMs,planMs,dragTotal,plansTotal,pending,ready,placeholders,decodesTotal,diskHitsTotal,visibleMissing,previewHeight,uploadBytes,width,height,slot\n");
+    }
     setStreamMode(StreamMode::Predict);
-    setSpineCacheDirectory(directory);
+    setSpineCacheDirectory(directory,2LL*1024*1024*1024);
+    d->covers.setWorkers(std::clamp(QThread::idealThreadCount()-2,1,8));
+    d->covers.enableBackgroundWrites();
+    d->covers.setPrefetchBudget(32ULL*1024*1024);
     renderWidget()->setSampleCount(4);
     renderWidget()->setStatisticsVisible(false);
-    setCoverBudget(32ULL*1024*1024);
+    setCoverBudget(256ULL*1024*1024);
     setMotionLevel(level);
 }
 
 void DvdSceneWidget::setStreamMode(StreamMode mode)
 {
     if(d->streamMode!=mode) {
+        d->resetQuality();
+        d->restoreResolution();
         d->coverKeys.clear();
         d->coverUploadTimer.stop();
         d->readyCovers.clear();
@@ -2161,6 +2366,7 @@ void DvdSceneWidget::setStreamMode(StreamMode mode)
         d->canvas->setStreamDemands({});
     }
     d->streamMode=mode;
+    d->restartWarmup();
     d->canvas->setStreamBudget(d->budgeted(),mode==StreamMode::Resident ? 8*1024*1024 : 0);
     d->coverUploadTimer.setInterval(d->budgeted()?0:16);
     d->awaitingDraw=false;
@@ -2179,6 +2385,7 @@ CoverTextureCache::Statistics DvdSceneWidget::coverStatistics() const { return d
 void DvdSceneWidget::invalidateCover(const QString &path)
 {
     d->covers.invalidate(path);
+    d->restartWarmup();
     d->coverKeys.clear();
     d->refreshVisible();
     d->canvas->requestFrame();
@@ -2210,6 +2417,7 @@ void DvdSceneWidget::showEvent(QShowEvent *event)
     d->streamSuspended=false;
     if(d->budgeted()) d->resumeDelivery();
     QWidget::showEvent(event);
+    d->restartWarmup();
     if(d->trackedWindow!=window()) {
         if(d->trackedWindow) d->trackedWindow->removeEventFilter(this);
         d->trackedWindow=window();
@@ -2295,6 +2503,7 @@ bool DvdSceneWidget::eventFilter(QObject *object,QEvent *event)
         d->keyboardShelfTarget=false;
         d->dragButton=mouse->button();
         d->syncInteraction();
+        d->cancelDragFrame();
         d->pressPosition=d->lastPosition=mouse->position();
         d->moved=false;
         d->lastDragTime=d->now();
@@ -2326,7 +2535,8 @@ bool DvdSceneWidget::eventFilter(QObject *object,QEvent *event)
     case QEvent::MouseMove: {
         d->keyboardShelfTarget=false;
         const auto *mouse=static_cast<QMouseEvent *>(event);
-        const auto delta=mouse->position()-d->lastPosition;
+        // Accumulate sub-threshold motion until the gesture becomes a drag.
+        const auto delta=mouse->position()-(d->moved ? d->lastPosition : d->pressPosition);
         d->lastPosition=mouse->position();
         if((mouse->position()-d->pressPosition).manhattanLength()>5) d->moved=true;
         if(d->dragButton==Qt::RightButton && d->moved) {
@@ -2347,9 +2557,7 @@ bool DvdSceneWidget::eventFilter(QObject *object,QEvent *event)
             const double time=d->now();
             d->dragVelocity=distance/float(std::max(0.008,time-d->lastDragTime));
             d->lastDragTime=time;
-            d->directDrag=true;
-            setShelfOffset(d->shelfOffset+distance,true);
-            d->directDrag=false;
+            d->moveShelf(distance);
         } else if(mouse->buttons()==Qt::NoButton) {
             d->hoverPosition=mouse->position();
             d->hoverPositionValid=true;
@@ -2361,12 +2569,19 @@ bool DvdSceneWidget::eventFilter(QObject *object,QEvent *event)
     case QEvent::MouseButtonRelease: {
         const auto *mouse=static_cast<QMouseEvent *>(event);
         if(mouse->button()!=d->dragButton) return true;
+        d->flushDrag();
         if((mouse->position()-d->pressPosition).manhattanLength()>5) d->moved=true;
         if(mouse->button()==Qt::LeftButton && d->moved && d->now()-d->lastDragTime<0.1) {
             const float limit=d->shelfHalfWidth();
             setShelfOffset(d->shelfOffset+std::clamp(d->dragVelocity*0.12f,-limit,limit));
         }
         d->dragButton=Qt::NoButton;
+        if(d->previewHeight && !d->shelfMoving()) {
+            d->dragIdle.stop();
+            d->motion=Impl::Motion::Jump;
+            d->planner={};
+            d->finishPreview();
+        }
         d->hoverPosition=mouse->position();
         d->hoverPositionValid=d->canvas->rect().contains(mouse->position().toPoint());
         d->refreshHover();
@@ -2479,6 +2694,7 @@ bool DvdSceneWidget::eventFilter(QObject *object,QEvent *event)
         d->clearHover(d->dragButton==Qt::NoButton && !d->shelfMoving() && !d->cameraReset);
         d->updateTimer(); break;
     case QEvent::UngrabMouse:
+        d->flushDrag();
         d->dragButton=Qt::NoButton;
         d->pressedItem={};
         d->refreshHover(); d->updateTimer(); break;

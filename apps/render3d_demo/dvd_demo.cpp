@@ -667,15 +667,18 @@ public:
         mouse(QEvent::MouseButtonPress);
         auto drag=[&](QString name,int velocity,int duration){
             segment(name,[&]{
-                const double start=ms(),origin=slot();
+                const double start=ms(),origin=slot(),startX=pos.x();
                 double elapsed=0;
                 do {
                     elapsed=std::min(double(duration),ms()-start);
-                    pos.rx()-=(origin+velocity*elapsed/1000-slot())*m_view->pixelsPerSlot();
+                    // Drive the pointer independently of the display. A pending
+                    // coalesced move must not feed back into the next delta.
+                    pos.setX(startX-velocity*elapsed/1000*m_view->pixelsPerSlot());
                     mouse(QEvent::MouseMove);
                     if(elapsed<duration) waitProbeMs(8);
                 } while(elapsed<duration);
-                if(std::abs(slot()-origin-velocity*duration/1000.)>1) error="drag displacement";
+                if(!waitProbeUntil([&]{return std::abs(slot()-origin-velocity*duration/1000.)<=1;},100))
+                    error="drag displacement";
             });
         };
         drag("drag60",60,5000);
@@ -741,7 +744,8 @@ public:
         auto build=environment["build"].toObject();
         build.remove("executableSourceRoot");
         environment["build"]=build;
-        environment["cpuBudget"]=33554432;
+        environment["cpuBudget"]=double(m_view->findChild<CoverTextureCache *>()->budget());
+        if(QCoreApplication::arguments().contains("--stream-shelf")) environment["shelfProfile"]="P3";
         environment["frameLimit"]="Qt surface feedback";
         environment["host"]=QCoreApplication::arguments().contains("--stream-shelf")?"shelf-init":"demo";
         QJsonArray order;
@@ -2272,7 +2276,7 @@ int main(int argc,char **argv)
             window.view()->setStreamMode(static_cast<DvdSceneWidget::StreamMode>(index));
         } else window.view()->setSpineCacheDirectory(cache);
         if(int(window.view()->streamMode())!=index) return 2;
-        window.view()->setMotionRenderPixelBudget(0);
+        if(!parser.isSet("stream-shelf")) window.view()->setMotionRenderPixelBudget(0);
         window.view()->renderWidget()->setSampleCount(4);
     }
     if(!window.modelReady()) return 2;

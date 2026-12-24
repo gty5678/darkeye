@@ -13,25 +13,36 @@ namespace darkeye::dvd_scene {
 void SpineTexture::pack()
 {
     width=image.width();
-    if(!valid()) return;
+    // Keep opaque JPEG output in its native format while shrinking the side
+    // panels. Only the small packed texture needs conversion for upload.
+    if(!valid() || image.format()!=QImage::Format_RGB32)
+        image=image.convertToFormat(QImage::Format_RGBA8888);
+    if(!valid() || image.isNull()) return;
     const int h=image.height();
     auto side=[&](int start,int count) {
-        return image.copy(start,0,count,h).scaled(16,h,Qt::IgnoreAspectRatio,Qt::SmoothTransformation)
-            .convertToFormat(QImage::Format_RGBA8888);
+        // Both working formats use four bytes per pixel. Keep the source alive until scaled()
+        // finishes so the two large side panels never need temporary copies.
+        const QImage panel(image.constBits()+4*start,count,h,image.bytesPerLine(),image.format());
+        return panel.scaled(16,h,Qt::IgnoreAspectRatio,Qt::SmoothTransformation)
+            .convertToFormat(image.format());
     };
     const auto a=side(0,left()), b=side(right(),width-right());
-    QImage result(packed(),h,QImage::Format_RGBA8888);
-    if(a.isNull() || b.isNull() || result.isNull()) { width=0; return; }
+    QImage result(packed(),h,image.format());
+    if(a.isNull() || b.isNull() || result.isNull()) {
+        width=0;
+        image=image.convertToFormat(QImage::Format_RGBA8888);
+        return;
+    }
     for(int y=0;y<h;++y) {
         auto *row=result.scanLine(y);
         std::memcpy(row,a.constScanLine(y),64);
         std::memcpy(row+64,image.constScanLine(y)+4*left(),4*(right()-left()));
         std::memcpy(row+result.bytesPerLine()-64,b.constScanLine(y),64);
     }
-    image=std::move(result);
+    image=std::move(result).convertToFormat(QImage::Format_RGBA8888);
 }
 
-static QString pathFor(const QString &directory,const QString &key)
+QString SpineTexture::pathFor(const QString &directory,const QString &key)
 {
     return QDir(directory).filePath("dvd3d-v1-"+key+".rgba");
 }

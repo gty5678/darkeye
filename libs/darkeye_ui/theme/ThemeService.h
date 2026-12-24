@@ -46,6 +46,16 @@ struct ThemeTokens
     QString iconDisabled;
     QString radiusMd = QStringLiteral("8px");
     QString fontFamilyBase = QStringLiteral("Microsoft YaHei");
+    // Digits and Latin letters use a monospaced font; CJK glyphs fall back to
+    // fontFamilyBase. Keeps serial numbers, dates and statistics aligned.
+    QString fontFamilyMono =
+#if defined(Q_OS_MACOS)
+        QStringLiteral("Menlo");
+#elif defined(Q_OS_WIN)
+        QStringLiteral("Consolas");
+#else
+        QStringLiteral("DejaVu Sans Mono");
+#endif
     QString fontSizeBase = QStringLiteral("14px");
     QString fontSizeMiddle = QStringLiteral("16px");
     QString fontSizeWorkspaceTab = QStringLiteral("14px");
@@ -68,6 +78,8 @@ struct ThemeTokens
     QString borderDrop{};
 
     [[nodiscard]] QMap<QString, QString> toMap() const;
+    // CSS font-family value: monospaced family first, body family as CJK fallback.
+    [[nodiscard]] QString fontFamilyUi() const;
     [[nodiscard]] ThemeTokens convertedTo(const QColorSpace &target) const;
 };
 

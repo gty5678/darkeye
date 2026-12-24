@@ -1177,7 +1177,8 @@ void ComponentLibraryTest::linkImageAndVerticalComponentsKeepContract()
         const auto tokens = themes.currentTokens();
         QCOMPARE(tabs.property("tabRailBackground").value<QColor>(), QColor(tokens.pageBackground));
         QCOMPARE(tabs.property("selectedTabFill").value<QColor>(), QColor(tokens.text));
-        QVERIFY(tabs.font().family().contains(tokens.fontFamilyBase));
+        QVERIFY(tabs.font().families().contains(tokens.fontFamilyMono));
+        QVERIFY(tabs.font().families().contains(tokens.fontFamilyBase));
         tabs.setCurrentIndex(0);
         QCOMPARE(tabs.currentIndex(), 0);
         tabs.setCurrentIndex(1);

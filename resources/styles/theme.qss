@@ -1,6 +1,6 @@
 QWidget {
     color: {{color_text}};
-    font-family: "{{font_family_base}}";
+    font-family: {{font_family_ui}};
     font-size: {{font_size_base}};
 }
 

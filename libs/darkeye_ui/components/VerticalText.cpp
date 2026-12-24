@@ -226,7 +226,8 @@ TokenVerticalTabBar::TokenVerticalTabBar(ThemeService *themes, QWidget *parent)
     setDrawBase(false);
     const auto applyTokenFont = [this] {
         const ThemeTokens tokens = tokensFor(m_themes);
-        QFont tokenFont(tokens.fontFamilyBase);
+        QFont tokenFont;
+        tokenFont.setFamilies({tokens.fontFamilyMono, tokens.fontFamilyBase});
         QString pixelSize = tokens.fontSizeMiddle;
         pixelSize.remove(QStringLiteral("px"), Qt::CaseInsensitive);
         tokenFont.setPixelSize(qMax(1, pixelSize.toInt()));

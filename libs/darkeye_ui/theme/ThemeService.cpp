@@ -243,6 +243,11 @@ private:
     QColor m_outline;
 };
 
+QString ThemeTokens::fontFamilyUi() const
+{
+    return QStringLiteral("\"%1\", \"%2\"").arg(fontFamilyMono, fontFamilyBase);
+}
+
 QMap<QString, QString> ThemeTokens::toMap() const
 {
     return {
@@ -273,6 +278,8 @@ QMap<QString, QString> ThemeTokens::toMap() const
         {QStringLiteral("color_icon_disabled"), iconDisabled},
         {QStringLiteral("radius_md"), radiusMd},
         {QStringLiteral("font_family_base"), fontFamilyBase},
+        {QStringLiteral("font_family_mono"), fontFamilyMono},
+        {QStringLiteral("font_family_ui"), fontFamilyUi()},
         {QStringLiteral("font_size_base"), fontSizeBase},
         {QStringLiteral("font_size_middle"), fontSizeMiddle},
         {QStringLiteral("font_size_workspace_tab"), fontSizeWorkspaceTab},

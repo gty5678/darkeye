@@ -60,8 +60,18 @@ struct TagRecord final
     QStringList aliases;
     QString nameLanguage;
     QMap<QString, QString> aliasLanguages;
+    QString editSnapshot;
 
     [[nodiscard]] QString displayName(const QString &language) const;
+};
+
+struct TagDeletion final
+{
+    QString name;
+    qint64 aliasCount = 0;
+    qint64 workCount = 0;
+    bool blocked = false;
+    bool deleted = false;
 };
 
 struct MakerPrefixRecord final
@@ -88,13 +98,17 @@ public:
                   QString *errorMessage = nullptr);
     [[nodiscard]] std::optional<qint64> resolveTagId(qint64 tagId) const;
     [[nodiscard]] QList<TagRecord> listTags(QString *errorMessage = nullptr,
-                                           const QString &typeLanguage = {}) const;
+                                           const QString &typeLanguage = {}, bool forEditing = false) const;
     [[nodiscard]] QList<TagTypeRecord> listTagTypes(QString *errorMessage = nullptr) const;
     std::optional<qint64> createTag(const TagRecord &record, QString *errorMessage = nullptr);
-    bool updateTag(const TagRecord &record, QString *errorMessage = nullptr);
+    bool updateTag(const TagRecord &record, QString *errorMessage = nullptr,
+                   const TagRecord *baseline = nullptr);
+    [[nodiscard]] std::optional<TagDeletion> deleteUnreferencedTag(
+        qint64 id, bool confirm, QString *errorMessage);
+    bool renameTag(qint64 id, const QString &name, QString *errorMessage);
     bool updateTagColors(const QList<qint64> &tagIds, const QString &color,
                          QString *errorMessage = nullptr);
-    bool removeTag(qint64 tagId, QString *errorMessage = nullptr);
+    bool removeTag(qint64 tagId, QString *errorMessage = nullptr, const TagRecord *baseline = nullptr);
     bool redirectTag(qint64 sourceId, qint64 targetId, QString *errorMessage = nullptr);
     std::optional<qint64> createTagType(const QString &name, int order,
                                         QString *errorMessage = nullptr);

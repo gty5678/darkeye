@@ -4,6 +4,7 @@
 #include <QSqlError>
 #include <QSqlQuery>
 #include <QUuid>
+#include <QUrl>
 
 namespace darkeye {
 
@@ -19,7 +20,7 @@ SqliteConnection::~SqliteConnection()
 }
 
 bool SqliteConnection::open(const QString &databasePath, bool readOnly,
-                            QString *errorMessage)
+                            QString *errorMessage, bool existingOnly)
 {
     close();
 
@@ -33,7 +34,10 @@ bool SqliteConnection::open(const QString &databasePath, bool readOnly,
     m_database = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), m_connectionName);
     m_databasePath = databasePath == QStringLiteral(":memory:")
         ? databasePath : QFileInfo(databasePath).absoluteFilePath();
-    m_database.setDatabaseName(m_databasePath);
+    // SQLite mode=rw also closes the race between path validation and opening.
+    m_database.setDatabaseName(existingOnly && !readOnly
+        ? QUrl::fromLocalFile(m_databasePath).toString(QUrl::FullyEncoded) + "?mode=rw"
+        : m_databasePath);
     m_database.setConnectOptions(readOnly
                                      ? QStringLiteral("QSQLITE_OPEN_READONLY;QSQLITE_BUSY_TIMEOUT=5000")
                                      : QStringLiteral("QSQLITE_OPEN_URI;QSQLITE_BUSY_TIMEOUT=5000"));

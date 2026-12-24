@@ -523,6 +523,14 @@ bool SchemaManager::validateCurrentSchema(const SqliteConnection &connection, Da
         return false;
     }
 
+    return validateStructure(connection, kind, errorMessage);
+}
+
+bool SchemaManager::validateStructure(const SqliteConnection &connection, DatabaseKind kind,
+                                      QString *errorMessage)
+{
+    if (!connection.isOpen())
+        return setError(errorMessage, QStringLiteral("数据库尚未打开"));
     const QStringList tableList = connection.database().tables(QSql::Tables);
     const QSet<QString> existingTables(tableList.cbegin(), tableList.cend());
     QStringList missingTables;

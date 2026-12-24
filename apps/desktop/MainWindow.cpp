@@ -1,7 +1,7 @@
 #include "darkeye_ui/components/ColorWheel.h"
 #include "MainWindow.h"
 #include "CaptureCoordinator.h"
-#include "McpTagController.h"
+#include "TagMergeController.h"
 #include "WorkspaceController.h"
 #include "WorkspaceCommands.h"
 #include "darkeye_ui/theme/Spacing.h"
@@ -248,10 +248,10 @@ private:
 MainWindow::MainWindow(ThemeService &themeService,
                        QSqlDatabase publicDatabase, QSqlDatabase privateDatabase,
                        settings::Paths paths, DesktopRuntime &runtime, QWidget *parent,
-                       McpTagController *mcpController)
+                       TagMergeController *mergeController)
     : QMainWindow(parent), m_themeService(themeService),
       m_paths(std::move(paths)), m_publicDatabase(std::move(publicDatabase)),
-      m_privateDatabase(std::move(privateDatabase)), m_mcpController(mcpController),
+      m_privateDatabase(std::move(privateDatabase)), m_mergeController(mergeController),
       m_runtime(runtime),
       m_capture(m_runtime.capture), m_changes(m_runtime.changes)
 {
@@ -290,8 +290,8 @@ MainWindow::MainWindow(ThemeService &themeService,
             Toast::showWarning(this, QCoreApplication::translate("Darkeye", "无法打开 Minnano，请确认 Mosaic Bridge 和浏览器扩展已连接"),
                                &m_themeService);
     });
-    if (m_mcpController != nullptr)
-        m_mcpController->setConfirmationParent(this);
+    if (m_mergeController != nullptr)
+        m_mergeController->setConfirmationParent(this);
     buildUi();
     resize(1200, 600);
 }
@@ -1145,52 +1145,12 @@ void MainWindow::ensureSettingsDialog()
             navigationItems.append({button->property("navigationId").toString(),
                                     button->accessibleName(), button->iconName()});
         }
-        McpSettingsModel mcpModel;
-        if (m_mcpController != nullptr) {
-            auto *controller = m_mcpController;
-            mcpModel.showMergePermissions = [controller] { controller->showMergePermissions(); };
-            mcpModel.showHistory = [controller] { controller->showMergeHistory(); };
-            mcpModel.accessTier = [controller] {
-                return mcp::accessTierId(controller->accessTier());
-            };
-            mcpModel.setAccessTier = [controller](const QString &tier, QString *error) {
-                return controller->setAccessTier(mcp::parseAccessTier(tier), error);
-            };
-            mcpModel.readOnly = [controller] { return controller->readOnly(); };
-            mcpModel.setReadOnly = [controller](bool value) { return controller->setReadOnly(value); };
-            mcpModel.isEnabled = [controller] { return controller->enabled(); };
-            mcpModel.setEnabled = [controller](bool enabled, QString *error) {
-                return controller->setEnabled(enabled, error);
-            };
-            mcpModel.isListening = [controller] { return controller->isListening(); };
-            mcpModel.rotateToken = [controller](QString *error) {
-                return controller->rotateToken(error);
-            };
-            mcpModel.setPermissions = [controller](bool details, bool samples, QString *error) {
-                return controller->setPermissions(details, samples, error);
-            };
-            mcpModel.allowDetails = [controller] { return controller->allowDetails(); };
-            mcpModel.allowSamples = [controller] { return controller->allowSamples(); };
-            mcpModel.endpointFilePath = [controller] { return controller->endpointFilePath(); };
-            mcpModel.databasePath = [controller] { return controller->databasePath(); };
-            mcpModel.lastError = [controller] { return controller->lastError(); };
-            mcpModel.clientConfigurationText = [controller] {
-                return controller->clientConfigurationText();
-            };
-            mcpModel.clientTomlConfigurationText = [controller] {
-                return controller->clientTomlConfigurationText();
-            };
-            mcpModel.testConnection = [controller](QString *error) {
-                return controller->testConnection(error);
-            };
-            mcpModel.persistenceError = [controller] { return controller->persistenceError(); };
-            mcpModel.retryPersist = [controller](QString *error) {
-                return controller->retryPersist(error);
-            };
-        }
         auto *settings = new SettingsDialog(m_themeService, *m_shortcutActions,
                                             m_publicDatabase, m_privateDatabase, m_paths, this,
-                                            navigationItems, mcpModel);
+                                            navigationItems, m_mergeController ? MergeActions{
+                                                [this] { m_mergeController->showMerge(); },
+                                                [this] { m_mergeController->showMergeHistory(); }
+                                            } : MergeActions{});
         m_settingsDialog = settings;
         connect(settings, &SettingsDialog::navigationBarSettingsChanged, this, [this] {
             updateNavigationBar(settings::app(m_paths.settingsFile()));

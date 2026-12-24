@@ -141,27 +141,16 @@ darkeye_add_test_executable(darkeye_local_api_tests integration/LocalApiServerTe
 target_link_libraries(darkeye_local_api_tests PRIVATE darkeye::bridge darkeye::database Qt6::Network Qt6::Test)
 darkeye_register_test(darkeye_local_api_tests darkeye_local_api_tests)
 
-darkeye_add_test_executable(darkeye_mcp_tag_query_tests integration/McpTagQueryTest.cpp)
-target_link_libraries(darkeye_mcp_tag_query_tests PRIVATE darkeye::database Qt6::Test)
-darkeye_register_test(darkeye_mcp_tag_query_tests darkeye_mcp_tag_query_tests)
+darkeye_add_test_executable(darkeye_tag_query_tests integration/TagQueryTest.cpp)
+target_link_libraries(darkeye_tag_query_tests PRIVATE darkeye::database Qt6::Test)
+target_compile_definitions(darkeye_tag_query_tests PRIVATE DARKEYE_CLI="$<TARGET_FILE:darkeye-cli>")
+add_dependencies(darkeye_tag_query_tests darkeye-cli)
+darkeye_register_test(darkeye_tag_query_tests darkeye_tag_query_tests)
 
-darkeye_add_test_executable(darkeye_mcp_ipc_tests integration/McpLocalIpcTest.cpp)
-target_link_libraries(darkeye_mcp_ipc_tests PRIVATE
-    darkeye::mcp darkeye::database darkeye::desktop_ui Qt6::Network Qt6::Test)
-darkeye_register_test(darkeye_mcp_ipc_tests darkeye_mcp_ipc_tests)
-
-darkeye_add_test_executable(darkeye_mcp_stdio_tests integration/McpStdioTest.cpp)
-target_link_libraries(darkeye_mcp_stdio_tests PRIVATE
-    darkeye::desktop_ui darkeye::database darkeye::mcp Qt6::Network Qt6::Test)
-target_compile_definitions(darkeye_mcp_stdio_tests PRIVATE
-    DARKEYE_MCP_EXECUTABLE="$<TARGET_FILE:darkeye-mcp>")
-add_dependencies(darkeye_mcp_stdio_tests darkeye-mcp)
-darkeye_register_test(darkeye_mcp_stdio_tests darkeye_mcp_stdio_tests)
-
-darkeye_add_test_executable(darkeye_mcp_tag_merge_tests integration/McpTagMergeTest.cpp)
-target_link_libraries(darkeye_mcp_tag_merge_tests PRIVATE
-    darkeye::mcp darkeye::database darkeye::desktop_ui Qt6::Network Qt6::Test)
-darkeye_register_test(darkeye_mcp_tag_merge_tests darkeye_mcp_tag_merge_tests)
+darkeye_add_test_executable(darkeye_tag_merge_tests integration/TagMergeTest.cpp)
+target_link_libraries(darkeye_tag_merge_tests PRIVATE
+    darkeye::database darkeye::desktop_ui Qt6::Network Qt6::Test)
+darkeye_register_test(darkeye_tag_merge_tests darkeye_tag_merge_tests)
 
 darkeye_add_test_executable(darkeye_workspace_tests unit/MyAdsTest.cpp)
 target_link_libraries(darkeye_workspace_tests PRIVATE darkeye::docking Qt6::Test)
@@ -276,6 +265,8 @@ target_link_libraries(darkeye_desktop_runtime_tests PRIVATE darkeye::desktop_ui 
 darkeye_register_test(darkeye_desktop_runtime_tests darkeye_desktop_runtime_tests)
 
 darkeye_add_test_executable(darkeye_ui_smoke_tests integration/MainWindowSmokeTest.cpp)
+target_compile_definitions(darkeye_ui_smoke_tests PRIVATE DARKEYE_CLI="$<TARGET_FILE:darkeye-cli>")
+add_dependencies(darkeye_ui_smoke_tests darkeye-cli)
 target_link_libraries(darkeye_ui_smoke_tests PRIVATE
     darkeye::desktop_ui darkeye::bridge darkeye::graph_view darkeye::resources
     Qt6::Test Qt6::Network Qt6::HttpServer)

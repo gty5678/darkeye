@@ -442,7 +442,7 @@ bool TagMergeService::verifyBackupFile(const QString &backupPath, const QString 
         }
     }
     const QString verificationConnection =
-        QStringLiteral("darkeye_mcp_backup_verify_") + QUuid::createUuid().toString(QUuid::Id128);
+        QStringLiteral("darkeye_merge_backup_verify_") + QUuid::createUuid().toString(QUuid::Id128);
     bool valid = false;
     QString localError;
     {
@@ -667,7 +667,7 @@ bool TagMergeService::buildPlan(const QList<TagMergeInput> &inputs, TagMergePlan
     for (const TagMergeInput &input : normalized) {
         if (isProtectedTagId(input.sourceId) || isProtectedTagId(input.targetId)) {
             setIssue(errorCode, errorMessage, QStringLiteral("PROTECTED_TAG"),
-                     QStringLiteral("固定业务标签 1/2/3 受保护，禁止通过 MCP 合并"));
+                     QStringLiteral("固定业务标签 1/2/3 受保护，禁止合并"));
             return false;
         }
         const auto sourceIt = tags.constFind(input.sourceId);

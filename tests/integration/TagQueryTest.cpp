@@ -10,6 +10,8 @@
 #include <QSqlError>
 #include <QSqlQuery>
 #include <QTemporaryDir>
+#include <QProcess>
+#include <QJsonArray>
 #include <QtTest>
 
 using namespace darkeye;
@@ -83,11 +85,12 @@ TagQueryIssue issueOf(const TagQueryIssue &issue)
 
 } // namespace
 
-class McpTagQueryTest final : public QObject
+class TagQueryTest final : public QObject
 {
     Q_OBJECT
 
 private slots:
+    void cliRoundTrip();
     void emptyDatabaseReturnsEmptyPage();
     void listsTagsWithKeysetPaginationAndCounts();
     void respectsTypeFilterAndIncludeDetails();
@@ -105,7 +108,68 @@ private slots:
     void largeSyntheticLibraryRespondsWithinBound();
 };
 
-void McpTagQueryTest::emptyDatabaseReturnsEmptyPage()
+void TagQueryTest::cliRoundTrip()
+{
+    QTemporaryDir temp;
+    QVERIFY(temp.isValid());
+    const auto dir = temp.filePath("临时 data");
+    const auto folder = dir + "/public";
+    QVERIFY(QDir().mkpath(folder));
+    const auto run = [&](QStringList args) -> QJsonObject {
+        QProcess cli;
+        cli.start(DARKEYE_CLI, QStringList{"--json", "--data-dir", dir, "tag"} + args);
+        if (!cli.waitForFinished(15000)) return {};
+        const auto bytes = cli.readAllStandardOutput();
+        const auto result = QJsonDocument::fromJson(bytes).object();
+        if (result.isEmpty() || (cli.exitCode() == 0) != result["ok"].toBool()) return {};
+        if (!result["ok"].toBool()) qInfo() << result;
+        return result;
+    };
+    QCOMPARE(run({"list"})["code"].toString(), "INVALID_PATH");
+    QVERIFY(!QFileInfo::exists(folder + "/public.db"));
+    QString error;
+    SqliteConnection connection;
+    QVERIFY(openPublicDatabase(connection, folder, &error));
+    QVERIFY(seedBasicTags(connection.database(), &error));
+    QVERIFY(execSql(connection.database(), "UPDATE tag SET redirect_tag_id=5 WHERE tag_id=10", &error));
+    connection.close();
+    auto first = run({"list", "--limit", "2"});
+    const auto cursor = first["next_cursor"].toString();
+    QVERIFY(!cursor.isEmpty());
+    QVERIFY(!first["items"].toArray().first().toObject().contains("detail"));
+    auto next = run({"list", "--limit", "2", "--cursor", cursor});
+    QCOMPARE(next["items"].toArray().first().toObject()["id"].toString(), "3");
+    QVERIFY(run({"update", "5", "--name", "重命名"})["ok"].toBool());
+    QCOMPARE(run({"list", "--cursor", cursor})["code"].toString(), "STALE_SNAPSHOT");
+    auto tag = run({"get", "5", "--details"});
+    QCOMPARE(tag["name"].toString(), "重命名");
+    QCOMPARE(tag["detail"].toString(), "detail-five");
+    QCOMPARE(tag["name_language"].toString(), "zh_TW");
+    QCOMPARE(tag["type_id"].toString(), "1");
+    QCOMPARE(tag["aliases"].toArray().size(), 1);
+    QCOMPARE(run({"search", "重命名"})["items"].toArray().size(), 1);
+    QCOMPARE(run({"redirects", "--root", "5"})["items"].toArray().size(), 1);
+    QCOMPARE(run({"delete","5","--dry-run"})["aliases"].toInt(), 1);
+    QCOMPARE(run({"delete","5","--confirm"})["code"].toString(), "CONFLICT");
+    QCOMPARE(run({"delete","1","--confirm"})["code"].toString(), "CONFLICT");
+    const auto id = run({"create","--name","temporary"})["id"].toString();
+    QVERIFY(!id.isEmpty());
+    QVERIFY(!run({"delete",id,"--dry-run"})["blocked"].toBool(true));
+    QVERIFY(run({"delete",id,"--confirm"})["deleted"].toBool());
+    QCOMPARE(run({"get",id})["code"].toString(), "UNKNOWN_TAG_ID");
+    QVERIFY(connection.open(folder + "/public.db", false, &error));
+    QSqlQuery query(connection.database());
+    QVERIFY(query.exec("SELECT color FROM tag WHERE tag_id=5") && query.next());
+    QCOMPARE(query.value(0).toString(), "#555555");
+    query.finish();
+    QVERIFY(query.exec("BEGIN IMMEDIATE"));
+    QCOMPARE(run({"update","5","--name","locked"})["code"].toString(), "DATABASE_BUSY");
+    QVERIFY(query.exec("ROLLBACK"));
+    QVERIFY(query.exec("PRAGMA user_version=98765"));
+    QCOMPARE(run({"create","--name","unsafe"})["code"].toString(), "INCOMPATIBLE_SCHEMA");
+}
+
+void TagQueryTest::emptyDatabaseReturnsEmptyPage()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -131,7 +195,7 @@ void McpTagQueryTest::emptyDatabaseReturnsEmptyPage()
     QCOMPARE(redirects.total, qint64(0));
 }
 
-void McpTagQueryTest::listsTagsWithKeysetPaginationAndCounts()
+void TagQueryTest::listsTagsWithKeysetPaginationAndCounts()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -203,7 +267,7 @@ void McpTagQueryTest::listsTagsWithKeysetPaginationAndCounts()
     QCOMPARE(fourth.language.value_or(QString()), QStringLiteral("ko"));
 }
 
-void McpTagQueryTest::respectsTypeFilterAndIncludeDetails()
+void TagQueryTest::respectsTypeFilterAndIncludeDetails()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -250,7 +314,7 @@ void McpTagQueryTest::respectsTypeFilterAndIncludeDetails()
     QVERIFY(!missingPage.nextCursor.has_value());
 }
 
-void McpTagQueryTest::detectsStaleSnapshotsAcrossScopesAndChanges()
+void TagQueryTest::detectsStaleSnapshotsAcrossScopesAndChanges()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -310,7 +374,7 @@ void McpTagQueryTest::detectsStaleSnapshotsAcrossScopesAndChanges()
     QVERIFY(invalid.items.isEmpty());
 }
 
-void McpTagQueryTest::detectsPerTagActiveCountChangesAndLargeIds()
+void TagQueryTest::detectsPerTagActiveCountChangesAndLargeIds()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -400,7 +464,7 @@ void McpTagQueryTest::detectsPerTagActiveCountChangesAndLargeIds()
     QCOMPARE(largeItems->constFirst().samples.constFirst().workId, qint64(9001));
 }
 
-void McpTagQueryTest::reportsRedirectAnomaliesWithoutLosingRows()
+void TagQueryTest::reportsRedirectAnomaliesWithoutLosingRows()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -495,7 +559,7 @@ void McpTagQueryTest::reportsRedirectAnomaliesWithoutLosingRows()
     QCOMPARE(directResolved->constFirst().id, qint64(20));
 }
 
-void McpTagQueryTest::returnsContextCountsCooccurrenceAndSamples()
+void TagQueryTest::returnsContextCountsCooccurrenceAndSamples()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -550,7 +614,7 @@ void McpTagQueryTest::returnsContextCountsCooccurrenceAndSamples()
     QVERIFY(minimal->constFirst().samples.isEmpty());
 }
 
-void McpTagQueryTest::sharesSampleBudgetAcrossAllTags()
+void TagQueryTest::sharesSampleBudgetAcrossAllTags()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -599,7 +663,7 @@ void McpTagQueryTest::sharesSampleBudgetAcrossAllTags()
     QCOMPARE(five->at(1).name, QStringLiteral("BudgetB"));
 }
 
-void McpTagQueryTest::rejectsCursorWhenTypeFilterChanges()
+void TagQueryTest::rejectsCursorWhenTypeFilterChanges()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -674,7 +738,7 @@ void McpTagQueryTest::rejectsCursorWhenTypeFilterChanges()
     QVERIFY(nullNext.items.constFirst().id > nullPage.items.constFirst().id);
 }
 
-void McpTagQueryTest::rejectsUnknownIdsAndInvalidArguments()
+void TagQueryTest::rejectsUnknownIdsAndInvalidArguments()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -718,7 +782,7 @@ void McpTagQueryTest::rejectsUnknownIdsAndInvalidArguments()
     QCOMPARE(issue.code, TagQueryError::InvalidArgument);
 }
 
-void McpTagQueryTest::reportsSqlFailureInsteadOfEmptyResult()
+void TagQueryTest::reportsSqlFailureInsteadOfEmptyResult()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -750,7 +814,7 @@ void McpTagQueryTest::reportsSqlFailureInsteadOfEmptyResult()
     QCOMPARE(issue.code, TagQueryError::SqlFailure);
 }
 
-void McpTagQueryTest::invalidatesAliasClassLegacyCursorAndReopenedDatabase()
+void TagQueryTest::invalidatesAliasClassLegacyCursorAndReopenedDatabase()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -864,7 +928,7 @@ void McpTagQueryTest::invalidatesAliasClassLegacyCursorAndReopenedDatabase()
     QVERIFY(reopenedPage.items.isEmpty());
 }
 
-void McpTagQueryTest::reopensSameConnectionObjectAndIsolatesGenerations()
+void TagQueryTest::reopensSameConnectionObjectAndIsolatesGenerations()
 {
     QTemporaryDir firstDirectory;
     QTemporaryDir secondDirectory;
@@ -944,7 +1008,7 @@ void McpTagQueryTest::reopensSameConnectionObjectAndIsolatesGenerations()
     QCOMPARE(issue.code, TagQueryError::StaleSnapshot);
 }
 
-void McpTagQueryTest::compactAliasPreviewAndRootFilteredRedirects()
+void TagQueryTest::compactAliasPreviewAndRootFilteredRedirects()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -1042,7 +1106,7 @@ void McpTagQueryTest::compactAliasPreviewAndRootFilteredRedirects()
         QCOMPARE(seenAliases.at(index), qint64(101 + index));
 }
 
-void McpTagQueryTest::largeSyntheticLibraryRespondsWithinBound()
+void TagQueryTest::largeSyntheticLibraryRespondsWithinBound()
 {
     struct Tier
     {
@@ -1130,5 +1194,5 @@ void McpTagQueryTest::largeSyntheticLibraryRespondsWithinBound()
     }
 }
 
-QTEST_GUILESS_MAIN(McpTagQueryTest)
-#include "McpTagQueryTest.moc"
+QTEST_GUILESS_MAIN(TagQueryTest)
+#include "TagQueryTest.moc"

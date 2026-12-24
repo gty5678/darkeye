@@ -265,75 +265,9 @@ private:
     QPushButton *m_stopLlamaButton = nullptr;
 };
 
-struct McpSettingsModel final
-{
-    std::function<QString()> accessTier;
-    std::function<bool(const QString &, QString *)> setAccessTier;
-    std::function<bool()> readOnly;
-    std::function<bool(bool)> setReadOnly;
-    std::function<void()> showMergePermissions;
-    std::function<void()> showHistory;
-    std::function<bool()> isEnabled;
-    std::function<bool(bool, QString *)> setEnabled;
-    std::function<bool()> isListening;
-    std::function<bool(QString *)> rotateToken;
-    std::function<bool(bool, bool, QString *)> setPermissions;
-    std::function<bool()> allowDetails;
-    std::function<bool()> allowSamples;
-    std::function<QString()> endpointFilePath;
-    std::function<QString()> databasePath;
-    std::function<QString()> lastError;
-    std::function<QString()> clientConfigurationText;
-    std::function<QString()> clientTomlConfigurationText;
-    std::function<QString(QString *)> testConnection;
-    std::function<QString()> persistenceError;
-    std::function<bool(QString *)> retryPersist;
-
-    [[nodiscard]] explicit operator bool() const noexcept
-    {
-        return static_cast<bool>(isEnabled) || static_cast<bool>(accessTier);
-    }
-};
-
-class McpSettingsPage final : public LazyWidget
-{
-    Q_OBJECT
-
-public:
-    explicit McpSettingsPage(ThemeService &themeService, McpSettingsModel model,
-                             QWidget *parent = nullptr);
-
-    [[nodiscard]] const McpSettingsModel &model() const noexcept { return m_model; }
-
-private:
-    void lazyLoad() override;
-    void refreshState();
-    void refreshPersistenceStatus();
-    void onAccessTierChanged(int index);
-    void rotateToken();
-    void copyClientConfiguration();
-    void copyTomlConfiguration();
-    void testConnection();
-    void updatePermissions();
-    void retryPersist();
-    [[nodiscard]] QString currentTier() const;
-
-    ThemeService &m_themeService;
-    McpSettingsModel m_model;
-    ToggleSwitch *m_allowDetails = nullptr;
-    ToggleSwitch *m_allowSamples = nullptr;
-    QComboBox *m_tier = nullptr;
-    QLabel *m_state = nullptr;
-    QLabel *m_database = nullptr;
-    QLabel *m_permissions = nullptr;
-    QLabel *m_endpoint = nullptr;
-    QLabel *m_copyStatus = nullptr;
-    QLabel *m_persistStatus = nullptr;
-    QPushButton *m_rotateButton = nullptr;
-    QPushButton *m_copyButton = nullptr;
-    QPushButton *m_copyTomlButton = nullptr;
-    QPushButton *m_testButton = nullptr;
-    QPushButton *m_retryButton = nullptr;
+struct MergeActions {
+    std::function<void()> preview;
+    std::function<void()> history;
 };
 
 struct DatabaseMaintenanceResult;
@@ -389,7 +323,7 @@ public:
                           settings::Paths paths = {},
                           QWidget *parent = nullptr,
                           const QList<NavigationSettingsItem> &navigationItems = {},
-                          const McpSettingsModel &mcpSettings = {});
+                          const MergeActions &mergeActions = {});
 
     static constexpr QLatin1StringView workspaceCommandPrefix{"settings_command_"};
     static QMap<QString, QString> workspaceCommands();

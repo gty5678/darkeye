@@ -168,7 +168,7 @@ endfunction()
 # Installs a console helper beside the main executable. On macOS the helper is
 # placed directly in Darkeye.app/Contents/MacOS (not a separate .app bundle);
 # on Windows it is a console executable in the same directory as Darkeye.exe.
-function(darkeye_configure_mcp_helper helper_target main_target)
+function(darkeye_configure_cli_helper helper_target main_target)
     if(APPLE)
         set(helper_install_dir "${main_target}.app/Contents/MacOS")
     else()

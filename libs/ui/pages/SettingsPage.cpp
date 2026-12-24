@@ -2304,353 +2304,31 @@ void DatabaseSettingsPage::restoreWebDavBackup()
     else QMessageBox::critical(operationDialogParent(this), QCoreApplication::translate("Darkeye", "恢复失败"), result.message);
 }
 
-McpSettingsPage::McpSettingsPage(ThemeService &themeService, McpSettingsModel model,
-                                 QWidget *parent)
-    : LazyWidget(parent), m_themeService(themeService), m_model(std::move(model))
+class MergeSettingsPage final : public LazyWidget
 {
-}
-
-void McpSettingsPage::lazyLoad()
-{
-    auto *layout = new QVBoxLayout(this);
-    layout->setSpacing(Spacing::ControlGap);
-
-    auto *intro = new DesignLabel(
-        QCoreApplication::translate(
-            "Darkeye",
-            "MCP 允许外部 AI 连接当前库。权限分三档：停用 / 只读查询 / 允许申请归并（每批仍需 GUI 确认）。"
-            "外部 AI 客户端可能把工具返回内容发送给远端模型；所有标签名称、说明和作品样本"
-            "都只会被当作数据，不会成为 DarkEye 的指令。"),
-        this);
-    intro->setWordWrap(true);
-    layout->addWidget(intro);
-
-    auto *formWidget = new QWidget(this);
-    auto *form = new QFormLayout(formWidget);
-    form->setHorizontalSpacing(Spacing::ColumnGap);
-
-    m_tier = new QComboBox(this);
-    m_tier->setObjectName(QStringLiteral("mcpAccessTier"));
-    m_tier->addItem(tr("停用"), QStringLiteral("disabled"));
-    m_tier->addItem(tr("只读查询"), QStringLiteral("read_only"));
-    m_tier->addItem(tr("允许申请归并（每批仍需 GUI 确认）"), QStringLiteral("merge_request"));
-    QString initialTier;
-    if (m_model.accessTier) {
-        initialTier = m_model.accessTier();
-    } else if (m_model.isEnabled && m_model.isEnabled()) {
-        initialTier = (m_model.readOnly && !m_model.readOnly())
-            ? QStringLiteral("merge_request") : QStringLiteral("read_only");
-    } else {
-        initialTier = QStringLiteral("disabled");
+public:
+    MergeSettingsPage(MergeActions actions, QWidget *parent)
+        : LazyWidget(parent), m_actions(std::move(actions)) {}
+private:
+    void lazyLoad() override
+    {
+        auto *layout = new QVBoxLayout(this);
+        auto *preview = new QPushButton(tr("预览并归并标签"), this);
+        auto *history = new QPushButton(tr("归并历史与撤销"), this);
+        connect(preview, &QPushButton::clicked, this, m_actions.preview);
+        connect(history, &QPushButton::clicked, this, m_actions.history);
+        layout->addWidget(preview);
+        layout->addWidget(history);
+        layout->addStretch();
     }
-    const int tierIndex = m_tier->findData(initialTier);
-    m_tier->setCurrentIndex(tierIndex >= 0 ? tierIndex : 0);
-    connect(m_tier, QOverload<int>::of(&QComboBox::currentIndexChanged),
-            this, &McpSettingsPage::onAccessTierChanged);
-    form->addRow(new DesignLabel(tr("MCP 本地服务权限"), this), m_tier);
-
-    m_allowDetails = addSwitchRow(
-        form, new DesignLabel(QCoreApplication::translate("Darkeye", "允许工具请求标签详细说明（detail）"), this),
-        m_themeService);
-    m_allowDetails->setObjectName(QStringLiteral("mcpAllowDetails"));
-    m_allowDetails->setChecked(m_model.allowDetails ? m_model.allowDetails() : false);
-    connect(m_allowDetails, &ToggleSwitch::toggled, this, [this](bool) { updatePermissions(); });
-
-    m_allowSamples = addSwitchRow(
-        form, new DesignLabel(QCoreApplication::translate("Darkeye", "允许工具请求作品最小样本（一次调用所有标签合计最多 5 条）"), this),
-        m_themeService);
-    m_allowSamples->setObjectName(QStringLiteral("mcpAllowSamples"));
-    m_allowSamples->setChecked(m_model.allowSamples ? m_model.allowSamples() : false);
-    connect(m_allowSamples, &ToggleSwitch::toggled, this, [this](bool) { updatePermissions(); });
-
-    m_state = new QLabel(this);
-    m_state->setObjectName(QStringLiteral("mcpState"));
-    m_state->setWordWrap(true);
-    m_state->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    form->addRow(new DesignLabel(QCoreApplication::translate("Darkeye", "运行状态"), this), m_state);
-
-    m_database = new QLabel(this);
-    m_database->setObjectName(QStringLiteral("mcpDatabase"));
-    m_database->setWordWrap(true);
-    m_database->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    const QString databasePath = m_model.databasePath ? m_model.databasePath() : QString();
-    m_database->setText(databasePath.isEmpty()
-                            ? QString()
-                            : QStringLiteral("%1（%2）").arg(QFileInfo(databasePath).fileName(), databasePath));
-    form->addRow(new DesignLabel(QCoreApplication::translate("Darkeye", "当前数据库"), this), m_database);
-
-    m_endpoint = new QLabel(this);
-    m_endpoint->setObjectName(QStringLiteral("mcpEndpoint"));
-    m_endpoint->setWordWrap(true);
-    m_endpoint->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    m_endpoint->setText(m_model.endpointFilePath ? m_model.endpointFilePath() : QString());
-    form->addRow(new DesignLabel(QCoreApplication::translate("Darkeye", "端点配置文件"), this), m_endpoint);
-    layout->addWidget(formWidget);
-
-    m_permissions = new DesignLabel(QString(), this);
-    m_permissions->setObjectName(QStringLiteral("mcpPermissions"));
-    m_permissions->setWordWrap(true);
-    layout->addWidget(m_permissions);
-
-    auto *buttons = new QHBoxLayout;
-    if (m_model.showMergePermissions) {
-        auto *permissionsButton = new QPushButton(tr("锁定标签与授权"), this);
-        connect(permissionsButton, &QPushButton::clicked, this, m_model.showMergePermissions);
-        buttons->addWidget(permissionsButton);
-    }
-    if (m_model.showHistory) {
-        auto *history = new QPushButton(tr("归并记录与撤销"), this);
-        connect(history, &QPushButton::clicked, this, m_model.showHistory);
-        buttons->addWidget(history);
-    }
-    m_copyButton = new QPushButton(QCoreApplication::translate("Darkeye", "复制通用 JSON"), this);
-    m_copyButton->setObjectName(QStringLiteral("mcpCopyConfig"));
-    connect(m_copyButton, &QPushButton::clicked, this, &McpSettingsPage::copyClientConfiguration);
-    buttons->addWidget(m_copyButton);
-    m_copyTomlButton = new QPushButton(QCoreApplication::translate("Darkeye", "复制 Codex TOML"), this);
-    m_copyTomlButton->setObjectName(QStringLiteral("mcpCopyToml"));
-    connect(m_copyTomlButton, &QPushButton::clicked, this, &McpSettingsPage::copyTomlConfiguration);
-    buttons->addWidget(m_copyTomlButton);
-    m_testButton = new QPushButton(QCoreApplication::translate("Darkeye", "测试连接"), this);
-    m_testButton->setObjectName(QStringLiteral("mcpTestConnection"));
-    connect(m_testButton, &QPushButton::clicked, this, &McpSettingsPage::testConnection);
-    buttons->addWidget(m_testButton);
-    m_rotateButton = new QPushButton(QCoreApplication::translate("Darkeye", "轮换授权令牌"), this);
-    m_rotateButton->setObjectName(QStringLiteral("mcpRotateToken"));
-    connect(m_rotateButton, &QPushButton::clicked, this, &McpSettingsPage::rotateToken);
-    buttons->addWidget(m_rotateButton);
-    m_retryButton = new QPushButton(QCoreApplication::translate("Darkeye", "重试保存设置"), this);
-    m_retryButton->setObjectName(QStringLiteral("mcpRetryPersist"));
-    connect(m_retryButton, &QPushButton::clicked, this, &McpSettingsPage::retryPersist);
-    buttons->addWidget(m_retryButton);
-    buttons->addStretch();
-    layout->addLayout(buttons);
-
-    m_copyStatus = new QLabel(this);
-    m_copyStatus->setObjectName(QStringLiteral("mcpCopyStatus"));
-    m_copyStatus->setWordWrap(true);
-    layout->addWidget(m_copyStatus);
-
-    m_persistStatus = new QLabel(this);
-    m_persistStatus->setObjectName(QStringLiteral("mcpPersistStatus"));
-    m_persistStatus->setWordWrap(true);
-    layout->addWidget(m_persistStatus);
-    refreshState();
-}
-
-QString McpSettingsPage::currentTier() const
-{
-    if (m_tier != nullptr)
-        return m_tier->currentData().toString();
-    if (m_model.accessTier)
-        return m_model.accessTier();
-    if (m_model.isEnabled && m_model.isEnabled()) {
-        if (m_model.readOnly && !m_model.readOnly())
-            return QStringLiteral("merge_request");
-        return QStringLiteral("read_only");
-    }
-    return QStringLiteral("disabled");
-}
-void McpSettingsPage::refreshPersistenceStatus()
-{
-    const QString persistence = m_model.persistenceError ? m_model.persistenceError() : QString();
-    if (m_persistStatus != nullptr) {
-        if (persistence.isEmpty()) {
-            m_persistStatus->clear();
-            m_persistStatus->setVisible(false);
-        } else {
-            m_persistStatus->setText(QCoreApplication::translate(
-                "Darkeye",
-                "设置尚未保存：%1。当前会话的更改已立即生效，但重启后可能恢复旧配置，请点击“重试保存设置”。")
-                .arg(persistence));
-            m_persistStatus->setVisible(true);
-        }
-    }
-    if (m_retryButton != nullptr) {
-        m_retryButton->setVisible(!persistence.isEmpty());
-        m_retryButton->setEnabled(!persistence.isEmpty());
-    }
-}
-
-void McpSettingsPage::refreshState()
-{
-    if (m_state == nullptr)
-        return;
-    const QString tier = currentTier();
-    const bool enabled = m_model.isEnabled ? m_model.isEnabled()
-                                           : tier != QStringLiteral("disabled");
-    const bool listening = m_model.isListening && m_model.isListening();
-    if (enabled && listening) {
-        if (tier == QStringLiteral("merge_request")) {
-            m_state->setText(QCoreApplication::translate(
-                "Darkeye", "运行中（允许申请归并，每批仍需 GUI 确认；仅当前系统用户可连接）"));
-        } else {
-            m_state->setText(QCoreApplication::translate(
-                "Darkeye", "运行中（只读查询，仅当前系统用户可连接）"));
-        }
-    } else if (!enabled) {
-        m_state->setText(QCoreApplication::translate("Darkeye", "已停用（默认关闭）"));
-    } else {
-        const QString error = m_model.lastError ? m_model.lastError() : QString();
-        m_state->setText(QCoreApplication::translate("Darkeye", "启动失败：%1").arg(error));
-    }
-    if (m_permissions != nullptr) {
-        if (tier == QStringLiteral("merge_request")) {
-            m_permissions->setText(QCoreApplication::translate(
-                "Darkeye",
-                "权限范围：只读查询 tag_list、tag_list_redirects、tag_get_context、tag_search；"
-                "以及 tag_merge_preview、tag_merge_apply、tag_merge_status、tag_merge_history、"
-                "tag_merge_undo_preview、tag_merge_undo_apply。归并/撤销每次仍需在 DarkEye GUI 明确确认；"
-                "没有无人值守写入、任意 SQL、文件或命令执行入口。detail 与作品样本需另行授权且每次调用显式请求。"
-                "令牌仅保存在受保护端点文件中，不会写入日志、命令行参数或工具返回。"));
-        } else {
-            m_permissions->setText(QCoreApplication::translate(
-                "Darkeye",
-                "权限范围：只读 tag_list、tag_list_redirects、tag_get_context、tag_search；"
-                "不提供归并、撤销或任何写入工具。如需申请归并，请切换为“允许申请归并（每批仍需 GUI 确认）”并重新连接客户端。"
-                "令牌仅保存在受保护端点文件中，不会写入日志、命令行参数或工具返回。"));
-        }
-    }
-    if (m_rotateButton != nullptr)
-        m_rotateButton->setEnabled(listening);
-    if (m_copyTomlButton != nullptr)
-        m_copyTomlButton->setEnabled(m_model.clientTomlConfigurationText != nullptr);
-    if (m_testButton != nullptr)
-        m_testButton->setEnabled(m_model.testConnection != nullptr);
-    if (m_database != nullptr && m_model.databasePath) {
-        const QString databasePath = m_model.databasePath();
-        m_database->setText(databasePath.isEmpty()
-                                ? QString()
-                                : QStringLiteral("%1（%2）").arg(QFileInfo(databasePath).fileName(),
-                                                               databasePath));
-    }
-    if (m_endpoint != nullptr && m_model.endpointFilePath)
-        m_endpoint->setText(m_model.endpointFilePath());
-    refreshPersistenceStatus();
-}
-
-void McpSettingsPage::onAccessTierChanged(int)
-{
-    if (!m_model.setAccessTier || m_tier == nullptr)
-        return;
-    const QString tier = m_tier->currentData().toString();
-    QString error;
-    const bool persisted = m_model.setAccessTier(tier, &error);
-    const QString actual = m_model.accessTier ? m_model.accessTier() : tier;
-    if (m_tier->currentData().toString() != actual) {
-        const QSignalBlocker blocker(m_tier);
-        const int index = m_tier->findData(actual);
-        if (index >= 0)
-            m_tier->setCurrentIndex(index);
-    }
-    const QString persistence = m_model.persistenceError ? m_model.persistenceError() : QString();
-    if (!persisted && persistence.isEmpty()) {
-        if (m_copyStatus != nullptr)
-            m_copyStatus->setText(error);
-        refreshState();
-        return;
-    }
-    if (m_copyStatus != nullptr)
-        m_copyStatus->clear();
-    refreshState();
-}
-void McpSettingsPage::rotateToken()
-{
-    if (!m_model.rotateToken)
-        return;
-    QString error;
-    if (!m_model.rotateToken(&error)) {
-        if (m_copyStatus != nullptr)
-            m_copyStatus->setText(error);
-        refreshState();
-        return;
-    }
-    if (m_copyStatus != nullptr)
-        m_copyStatus->setText(QCoreApplication::translate(
-            "Darkeye", "已轮换授权令牌，旧的已认证会话立即失效，客户端需要重新连接。"));
-    refreshState();
-}
-
-void McpSettingsPage::copyClientConfiguration()
-{
-    if (!m_model.clientConfigurationText)
-        return;
-    if (auto *clipboard = QApplication::clipboard()) {
-        clipboard->setText(m_model.clientConfigurationText());
-        if (m_copyStatus != nullptr)
-            m_copyStatus->setText(QCoreApplication::translate(
-                "Darkeye", "已复制通用 JSON 客户端配置（包含显式端点文件路径，不含授权令牌）。"));
-    }
-}
-
-void McpSettingsPage::copyTomlConfiguration()
-{
-    if (!m_model.clientTomlConfigurationText)
-        return;
-    if (auto *clipboard = QApplication::clipboard()) {
-        clipboard->setText(m_model.clientTomlConfigurationText());
-        if (m_copyStatus != nullptr)
-            m_copyStatus->setText(QCoreApplication::translate(
-                "Darkeye", "已复制 Codex TOML 配置（包含显式端点文件路径，不含授权令牌）。"));
-    }
-}
-
-void McpSettingsPage::testConnection()
-{
-    if (!m_model.testConnection)
-        return;
-    QString error;
-    const QString summary = m_model.testConnection(&error);
-    if (m_copyStatus != nullptr) {
-        if (!summary.isEmpty())
-            m_copyStatus->setText(summary);
-        else
-            m_copyStatus->setText(error.isEmpty()
-                                      ? QCoreApplication::translate("Darkeye", "连接自检失败")
-                                      : error);
-    }
-    refreshState();
-}
-
-void McpSettingsPage::updatePermissions()
-{
-    if (!m_model.setPermissions)
-        return;
-    QString error;
-    const bool persisted = m_model.setPermissions(
-        m_allowDetails != nullptr && m_allowDetails->isChecked(),
-        m_allowSamples != nullptr && m_allowSamples->isChecked(), &error);
-    const QString persistence = m_model.persistenceError ? m_model.persistenceError() : QString();
-    if (!persisted && persistence.isEmpty()) {
-        if (m_copyStatus != nullptr)
-            m_copyStatus->setText(error);
-    } else if (m_copyStatus != nullptr) {
-        m_copyStatus->clear();
-    }
-    refreshPersistenceStatus();
-}
-
-void McpSettingsPage::retryPersist()
-{
-    if (!m_model.retryPersist)
-        return;
-    QString error;
-    if (m_model.retryPersist(&error)) {
-        if (m_copyStatus != nullptr)
-            m_copyStatus->setText(QCoreApplication::translate("Darkeye", "MCP 设置已保存。"));
-    } else {
-        const QString persistence = m_model.persistenceError ? m_model.persistenceError() : error;
-        if (m_copyStatus != nullptr)
-            m_copyStatus->setText(persistence);
-    }
-    refreshState();
-}
+    MergeActions m_actions;
+};
 
 SettingsDialog::SettingsDialog(ThemeService &themeService, const QActionGroup &shortcutActions,
                                QSqlDatabase publicDatabase, QSqlDatabase privateDatabase,
                                settings::Paths paths, QWidget *parent,
                                const QList<NavigationSettingsItem> &navigationItems,
-                               const McpSettingsModel &mcpSettings)
+                               const MergeActions &mergeActions)
     : QDialog(parent, Qt::Dialog | Qt::FramelessWindowHint | Qt::NoDropShadowWindowHint),
       m_themeService(themeService)
 {
@@ -2793,17 +2471,9 @@ SettingsDialog::SettingsDialog(ThemeService &themeService, const QActionGroup &s
           QCoreApplication::translate("Darkeye", "项目链接"),
           QCoreApplication::translate("Darkeye", "参考项目")}},
     };
-    if (static_cast<bool>(mcpSettings)) {
-        sections.insert(sections.size() - 2,
-                        {QCoreApplication::translate("Darkeye", "MCP 本地服务"),
-                         new McpSettingsPage(themeService, mcpSettings, this),
-                         {QCoreApplication::translate("Darkeye", "启用 MCP 本地服务"),
-                          QCoreApplication::translate("Darkeye", "复制客户端配置"),
-                          QCoreApplication::translate("Darkeye", "轮换授权令牌"),
-                          QCoreApplication::translate("Darkeye", "当前数据库"),
-                          QCoreApplication::translate("Darkeye", "权限"),
-                          QCoreApplication::translate("Darkeye", "端点配置文件")}});
-    }
+    if (mergeActions.preview && mergeActions.history)
+        sections.insert(sections.size() - 2, {tr("标签归并"),
+            new MergeSettingsPage(mergeActions, this), {tr("归并历史与撤销")}});
 
     auto *layout = new QHBoxLayout(this);
     layout->setContentsMargins(Spacing::Dialog);

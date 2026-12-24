@@ -203,7 +203,7 @@ VersionLayerState ensureVersionLayer(QSqlDatabase database)
         if (database.isValid() && database.isOpen()) {
             QSqlQuery verify(database);
             if (verify.exec(QStringLiteral(
-                    "SELECT nonce FROM darkeye_mcp_change_state WHERE id=1"))
+                    "SELECT nonce FROM darkeye_query_change_state WHERE id=1"))
                 && verify.next()
                 && verify.value(0).toString() == existing->nonce)
             {
@@ -218,47 +218,47 @@ VersionLayerState ensureVersionLayer(QSqlDatabase database)
     bool ok = true;
     QSqlQuery setup(database);
     if (!setup.exec(QStringLiteral(
-            "CREATE TEMP TABLE IF NOT EXISTS darkeye_mcp_change_state("
+            "CREATE TEMP TABLE IF NOT EXISTS darkeye_query_change_state("
             "id INTEGER PRIMARY KEY CHECK(id=1), nonce TEXT NOT NULL, "
             "tag_epoch INTEGER NOT NULL DEFAULT 0, redirect_epoch INTEGER NOT NULL DEFAULT 0)")))
         ok = false;
     if (ok) {
         QSqlQuery insert(database);
         insert.prepare(QStringLiteral(
-            "INSERT OR IGNORE INTO darkeye_mcp_change_state(id, nonce, tag_epoch, redirect_epoch) "
+            "INSERT OR IGNORE INTO darkeye_query_change_state(id, nonce, tag_epoch, redirect_epoch) "
             "VALUES(1, ?, 0, 0)"));
         insert.addBindValue(state.nonce);
         ok = insert.exec();
     }
     const QString bumpBoth = QStringLiteral(
-        "UPDATE darkeye_mcp_change_state SET tag_epoch=tag_epoch+1, redirect_epoch=redirect_epoch+1 WHERE id=1;");
+        "UPDATE darkeye_query_change_state SET tag_epoch=tag_epoch+1, redirect_epoch=redirect_epoch+1 WHERE id=1;");
     const QString bumpTags = QStringLiteral(
-        "UPDATE darkeye_mcp_change_state SET tag_epoch=tag_epoch+1 WHERE id=1;");
+        "UPDATE darkeye_query_change_state SET tag_epoch=tag_epoch+1 WHERE id=1;");
     const QStringList triggers{
-        QStringLiteral("CREATE TEMP TRIGGER IF NOT EXISTS darkeye_mcp_tag_ai AFTER INSERT ON tag "
+        QStringLiteral("CREATE TEMP TRIGGER IF NOT EXISTS darkeye_query_tag_ai AFTER INSERT ON tag "
                        "BEGIN %1 END").arg(bumpBoth),
-        QStringLiteral("CREATE TEMP TRIGGER IF NOT EXISTS darkeye_mcp_tag_au AFTER UPDATE OF "
+        QStringLiteral("CREATE TEMP TRIGGER IF NOT EXISTS darkeye_query_tag_au AFTER UPDATE OF "
                        "tag_id, tag_name, name_language, tag_type_id, detail, redirect_tag_id ON tag "
                        "BEGIN %1 END").arg(bumpBoth),
-        QStringLiteral("CREATE TEMP TRIGGER IF NOT EXISTS darkeye_mcp_tag_ad AFTER DELETE ON tag "
+        QStringLiteral("CREATE TEMP TRIGGER IF NOT EXISTS darkeye_query_tag_ad AFTER DELETE ON tag "
                        "BEGIN %1 END").arg(bumpBoth),
-        QStringLiteral("CREATE TEMP TRIGGER IF NOT EXISTS darkeye_mcp_tag_type_ai AFTER INSERT ON tag_type "
+        QStringLiteral("CREATE TEMP TRIGGER IF NOT EXISTS darkeye_query_tag_type_ai AFTER INSERT ON tag_type "
                        "BEGIN %1 END").arg(bumpTags),
-        QStringLiteral("CREATE TEMP TRIGGER IF NOT EXISTS darkeye_mcp_tag_type_au AFTER UPDATE OF "
+        QStringLiteral("CREATE TEMP TRIGGER IF NOT EXISTS darkeye_query_tag_type_au AFTER UPDATE OF "
                        "tag_type_id, tag_type_name ON tag_type BEGIN %1 END").arg(bumpTags),
-        QStringLiteral("CREATE TEMP TRIGGER IF NOT EXISTS darkeye_mcp_tag_type_ad AFTER DELETE ON tag_type "
+        QStringLiteral("CREATE TEMP TRIGGER IF NOT EXISTS darkeye_query_tag_type_ad AFTER DELETE ON tag_type "
                        "BEGIN %1 END").arg(bumpTags),
-        QStringLiteral("CREATE TEMP TRIGGER IF NOT EXISTS darkeye_mcp_relation_ai AFTER INSERT ON work_tag_relation "
+        QStringLiteral("CREATE TEMP TRIGGER IF NOT EXISTS darkeye_query_relation_ai AFTER INSERT ON work_tag_relation "
                        "BEGIN %1 END").arg(bumpTags),
-        QStringLiteral("CREATE TEMP TRIGGER IF NOT EXISTS darkeye_mcp_relation_au AFTER UPDATE OF "
+        QStringLiteral("CREATE TEMP TRIGGER IF NOT EXISTS darkeye_query_relation_au AFTER UPDATE OF "
                        "work_id, tag_id ON work_tag_relation BEGIN %1 END").arg(bumpTags),
-        QStringLiteral("CREATE TEMP TRIGGER IF NOT EXISTS darkeye_mcp_relation_ad AFTER DELETE ON work_tag_relation "
+        QStringLiteral("CREATE TEMP TRIGGER IF NOT EXISTS darkeye_query_relation_ad AFTER DELETE ON work_tag_relation "
                        "BEGIN %1 END").arg(bumpTags),
-        QStringLiteral("CREATE TEMP TRIGGER IF NOT EXISTS darkeye_mcp_work_ai AFTER INSERT ON work "
+        QStringLiteral("CREATE TEMP TRIGGER IF NOT EXISTS darkeye_query_work_ai AFTER INSERT ON work "
                        "BEGIN %1 END").arg(bumpTags),
-        QStringLiteral("CREATE TEMP TRIGGER IF NOT EXISTS darkeye_mcp_work_au AFTER UPDATE OF "
+        QStringLiteral("CREATE TEMP TRIGGER IF NOT EXISTS darkeye_query_work_au AFTER UPDATE OF "
                        "work_id, is_deleted ON work BEGIN %1 END").arg(bumpTags),
-        QStringLiteral("CREATE TEMP TRIGGER IF NOT EXISTS darkeye_mcp_work_ad AFTER DELETE ON work "
+        QStringLiteral("CREATE TEMP TRIGGER IF NOT EXISTS darkeye_query_work_ad AFTER DELETE ON work "
                        "BEGIN %1 END").arg(bumpTags),
     };
     for (const QString &triggerSql : triggers) {
@@ -310,7 +310,7 @@ QString currentVersion(QSqlDatabase database, const VersionLayerState &layer, co
 
     QSqlQuery stateQuery(database);
     stateQuery.prepare(QStringLiteral(
-        "SELECT nonce, tag_epoch, redirect_epoch FROM darkeye_mcp_change_state WHERE id=1"));
+        "SELECT nonce, tag_epoch, redirect_epoch FROM darkeye_query_change_state WHERE id=1"));
     if (!stateQuery.exec() || !stateQuery.next()) {
         if (!sqlFailed(stateQuery, issue, QStringLiteral("读取标签变更版本失败")))
             setIssue(issue, darkeye::TagQueryError::SqlFailure,
@@ -713,7 +713,9 @@ TagListPage TagQueryRepository::listTags(const TagListQuery &query, TagQueryIssu
         return {};
     }
 
-    const VersionLayerState layer = ensureVersionLayer(m_database);
+    // Connection-local epochs cannot validate a cursor from another process.
+    const VersionLayerState layer = query.crossProcessCursor
+        ? VersionLayerState{QStringLiteral("content"), false} : ensureVersionLayer(m_database);
     Transaction transaction(m_database, Transaction::Mode::Deferred);
     if (!transaction.isActive(issue == nullptr ? nullptr : &issue->message)) {
         setIssue(issue, TagQueryError::SqlFailure, QStringLiteral("无法开始只读标签查询事务"));
@@ -886,7 +888,9 @@ TagRedirectPage TagQueryRepository::listRedirects(const TagListQuery &query,
         return {};
     }
 
-    const VersionLayerState layer = ensureVersionLayer(m_database);
+    // Connection-local epochs cannot validate a cursor from another process.
+    const VersionLayerState layer = query.crossProcessCursor
+        ? VersionLayerState{QStringLiteral("content"), false} : ensureVersionLayer(m_database);
     Transaction transaction(m_database, Transaction::Mode::Deferred);
     if (!transaction.isActive(issue == nullptr ? nullptr : &issue->message)) {
         setIssue(issue, TagQueryError::SqlFailure, QStringLiteral("无法开始只读重定向查询事务"));

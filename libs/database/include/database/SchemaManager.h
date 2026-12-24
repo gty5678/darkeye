@@ -31,6 +31,9 @@ public:
                                         QString *errorMessage = nullptr);
     static bool migrateToCurrent(SqliteConnection &connection, DatabaseKind kind,
                                  QString *errorMessage = nullptr);
+    // Check schema only. Desktop maintenance also runs integrity and foreign-key scans.
+    static bool validateStructure(const SqliteConnection &connection, DatabaseKind kind,
+                                  QString *errorMessage = nullptr);
     static bool validateCurrentSchema(const SqliteConnection &connection, DatabaseKind kind,
                                       QString *errorMessage = nullptr);
 

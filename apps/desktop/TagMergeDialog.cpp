@@ -1,4 +1,4 @@
-#include "McpTagMergeDialog.h"
+#include "TagMergeDialog.h"
 
 #include "ui/components/WorkspaceSearch.h"
 
@@ -51,16 +51,16 @@ QString warningLines(const QJsonArray &warnings)
 
 } // namespace
 
-McpTagMergeDialog::McpTagMergeDialog(const QJsonObject &planSummary, QWidget *parent)
+TagMergeDialog::TagMergeDialog(const QJsonObject &planSummary, QWidget *parent)
     : QDialog(parent)
 {
-    setWindowTitle(tr("确认 MCP 标签归并批次"));
+    setWindowTitle(tr("确认标签归并批次"));
     setModal(true);
     setMinimumSize(680, 460);
     auto *layout = new QVBoxLayout(this);
 
     auto *intro = new QLabel(
-        tr("外部 AI 客户端请求合并以下标签。只有点击“确认执行”后才会创建可验证备份并原子写入；"
+        tr("只有点击“确认执行”后才会创建可验证备份并原子写入；"
            "关闭窗口或取消不会修改数据库。请核对计划哈希、当前数据库、源/保留标签与警告。"),
         this);
     intro->setWordWrap(true);
@@ -72,13 +72,13 @@ McpTagMergeDialog::McpTagMergeDialog(const QJsonObject &planSummary, QWidget *pa
                  optionalText(planSummary.value(QStringLiteral("operation_id"))),
                  optionalText(planSummary.value(QStringLiteral("database_path")))),
         this);
-    binding->setObjectName(QStringLiteral("McpTagMergeBinding"));
+    binding->setObjectName(QStringLiteral("TagMergeBinding"));
     binding->setTextInteractionFlags(Qt::TextSelectableByMouse);
     binding->setWordWrap(true);
     layout->addWidget(binding);
 
     m_summaryText = new QTextEdit(this);
-    m_summaryText->setObjectName(QStringLiteral("McpTagMergeSummary"));
+    m_summaryText->setObjectName(QStringLiteral("TagMergeSummary"));
     m_summaryText->setReadOnly(true);
     m_summaryText->setLineWrapMode(QTextEdit::WidgetWidth);
     layout->addWidget(m_summaryText, 1);
@@ -86,18 +86,18 @@ McpTagMergeDialog::McpTagMergeDialog(const QJsonObject &planSummary, QWidget *pa
 
     auto *buttons = new QHBoxLayout;
     auto *inspect = new QPushButton(tr("打开标签管理页核对"), this);
-    inspect->setObjectName(QStringLiteral("McpTagMergeOpenTags"));
-    connect(inspect, &QPushButton::clicked, this, &McpTagMergeDialog::openTagManagement);
+    inspect->setObjectName(QStringLiteral("TagMergeOpenTags"));
+    connect(inspect, &QPushButton::clicked, this, &TagMergeDialog::openTagManagement);
     buttons->addWidget(inspect);
     buttons->addStretch();
     auto *cancel = new QPushButton(tr("取消"), this);
-    cancel->setObjectName(QStringLiteral("McpTagMergeCancel"));
+    cancel->setObjectName(QStringLiteral("TagMergeCancel"));
     cancel->setDefault(false);
     cancel->setAutoDefault(false);
     connect(cancel, &QPushButton::clicked, this, &QDialog::reject);
     buttons->addWidget(cancel);
     auto *confirm = new QPushButton(tr("确认执行"), this);
-    confirm->setObjectName(QStringLiteral("McpTagMergeConfirm"));
+    confirm->setObjectName(QStringLiteral("TagMergeConfirm"));
     confirm->setDefault(false);
     confirm->setAutoDefault(false);
     connect(confirm, &QPushButton::clicked, this, [this] {
@@ -108,7 +108,7 @@ McpTagMergeDialog::McpTagMergeDialog(const QJsonObject &planSummary, QWidget *pa
     layout->addLayout(buttons);
 }
 
-void McpTagMergeDialog::fillSummary(const QJsonObject &planSummary)
+void TagMergeDialog::fillSummary(const QJsonObject &planSummary)
 {
     QStringList lines;
     const QJsonObject summary = planSummary.value(QStringLiteral("summary")).toObject();
@@ -173,9 +173,9 @@ void McpTagMergeDialog::fillSummary(const QJsonObject &planSummary)
     m_summaryText->setPlainText(lines.join(QLatin1Char('\n')));
 }
 
-void McpTagMergeDialog::openTagManagement()
+void TagMergeDialog::openTagManagement()
 {
-    if (QWidget *host = window()) {
+    if (QWidget *host = parentWidget()) {
         if (auto *search = host->findChild<WorkspaceSearch *>()) {
             search->openRequested(QStringLiteral("manage_tags"));
             return;

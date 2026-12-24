@@ -1,8 +1,8 @@
 #include "CaptureCoordinator.h"
-#include "McpTagController.h"
-#include "McpTagMergeDialog.h"
+#include "TagMergeController.h"
+#include <QProcess>
+#include "TagMergeDialog.h"
 #include "PageRegistry.h"
-#include "mcp/LocalMcpClient.h"
 #include "services/capture/ActressSyncService.h"
 #include "services/capture/CrawlerPersistenceService.h"
 #include "../support/TestWindowFocus.h"
@@ -217,29 +217,6 @@ T *findWorkControl(QObject *root, const QString &controlId)
     return nullptr;
 }
 
-std::shared_ptr<darkeye::LocalMcpToolResult> callMcpTool(
-    const QString &endpointFile, const QString &tool, const QJsonObject &arguments,
-    int timeoutMs = 8000)
-{
-    auto result = std::make_shared<darkeye::LocalMcpToolResult>();
-    auto done = std::make_shared<std::atomic_bool>(false);
-    std::thread worker([endpointFile, tool, arguments, result, done, timeoutMs] {
-        darkeye::LocalMcpClient client(endpointFile);
-        *result = client.callTool(tool, arguments, timeoutMs);
-        done->store(true);
-    });
-    QElapsedTimer timer;
-    timer.start();
-    while (!done->load() && timer.elapsed() < timeoutMs + 2000) {
-        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
-        QTest::qWait(5);
-    }
-    if (done->load())
-        worker.join();
-    else
-        worker.detach();
-    return result;
-}
 }
 
 class MainWindowSmokeTest final : public QObject
@@ -308,9 +285,9 @@ private slots:
     void registryChecksRoutesBeforeCreatingEditors();
     void workspaceChangesRefreshAllShelvesAndGraph();
     void openWorkEditorKeepsMergedAssociations();
-    void mcpTagMergeRefreshesTagManagementAndPreservesDrafts();
-    void mcpTagMergeDialogRequiresExplicitConfirmation();
-    void mcpTagMergeAsyncDialogPendingCancelDisconnectAndDowngrade();
+    void tagMergeRefreshesTagManagementAndPreservesDrafts();
+    void tagMergeDialogRequiresExplicitConfirmation();
+    void desktopMergeAndUndo();
     void tagManagementWorkspaceRestoresDockedPanels();
     void tagManagementSwitchesBetweenEditingAndBatchColor();
     void summarySearchKeyboardNavigation_data();
@@ -1281,7 +1258,7 @@ void MainWindowSmokeTest::openWorkEditorKeepsMergedAssociations()
     QTRY_COMPARE(shelf->filteredWorkIds(), QSet<qint64>{*id});
 }
 
-void MainWindowSmokeTest::mcpTagMergeRefreshesTagManagementAndPreservesDrafts()
+void MainWindowSmokeTest::tagMergeRefreshesTagManagementAndPreservesDrafts()
 {
     using namespace darkeye;
     QTemporaryDir directory;
@@ -1334,16 +1311,18 @@ void MainWindowSmokeTest::mcpTagMergeRefreshesTagManagementAndPreservesDrafts()
     const auto workId = works.insertComplete(work, {}, {}, {*sourceOne}, &error);
     QVERIFY2(workId, qPrintable(error));
 
-    McpTagController controller(publicDatabase.database(), paths);
+    TagMergeController controller(publicDatabase.database(), paths);
     int confirmationCount = 0;
     controller.setMergeConfirmationHandler([&](const QJsonObject &summary) {
         ++confirmationCount;
         return summary.value(QStringLiteral("plan_hash")).toString().isEmpty()
-            ? McpMergeDecision::Denied : McpMergeDecision::Approved;
+            ? MergeDecision::Denied : MergeDecision::Approved;
     });
-    QVERIFY2(controller.setAccessTier(mcp::McpAccessTier::MergeRequest, &error), qPrintable(error));
-    const QString endpoint = controller.endpointFilePath();
-    const auto mcpApply = [&](qint64 sourceId, qint64 tagTargetId,
+    auto callMerge = [](TagMergeController *controller, const QString &tool, const QJsonObject &args) {
+        return std::make_shared<MergeResult>(controller->dispatchTool(tool, args));
+    };
+    auto endpoint = &controller;
+    const auto applyMerge = [&](qint64 sourceId, qint64 tagTargetId,
                               const QString &requestId) -> bool {
         const QJsonObject entry{
             {QStringLiteral("source_ids"), QJsonArray{QString::number(sourceId)}},
@@ -1351,21 +1330,21 @@ void MainWindowSmokeTest::mcpTagMergeRefreshesTagManagementAndPreservesDrafts()
             {QStringLiteral("reason"), QStringLiteral("UI实际入口")},
             {QStringLiteral("relation"), QStringLiteral("equivalent")},
         };
-        const auto preview = callMcpTool(
+        const auto preview = callMerge(
             endpoint, QStringLiteral("tag_merge_preview"),
             QJsonObject{{QStringLiteral("merges"), QJsonArray{entry}}});
         if (!preview->ok) {
-            qWarning().noquote() << "UI MCP preview failed:" << preview->errorCode
+            qWarning().noquote() << "UI preview failed:" << preview->errorCode
                                  << preview->errorMessage;
             return false;
         }
         const QString planId = preview->result.value(QStringLiteral("plan_id")).toString();
-        const auto applied = callMcpTool(
+        const auto applied = callMerge(
             endpoint, QStringLiteral("tag_merge_apply"),
             QJsonObject{{QStringLiteral("plan_id"), planId},
                         {QStringLiteral("request_id"), requestId}});
         if (!applied->ok) {
-            qWarning().noquote() << "UI MCP apply failed:" << applied->errorCode
+            qWarning().noquote() << "UI apply failed:" << applied->errorCode
                                  << applied->errorMessage;
             return false;
         }
@@ -1418,8 +1397,8 @@ void MainWindowSmokeTest::mcpTagMergeRefreshesTagManagementAndPreservesDrafts()
 
     // Delayed initialization: merge before Tag management is created, then open it.
     QVERIFY(window.findChild<TagManagementWidget *>() == nullptr);
-    QVERIFY2(mcpApply(*delayedSource, *delayedTarget, QStringLiteral("ui-req-delayed")),
-             "delayed MCP merge failed");
+    QVERIFY2(applyMerge(*delayedSource, *delayedTarget, QStringLiteral("ui-req-delayed")),
+             "delayed merge failed");
     search->openRequested(QStringLiteral("manage_tags"));
     QTRY_VERIFY(workspace->findPaneByContentId(QStringLiteral("manage_tags")) != nullptr);
     auto *tagPane = workspace->findPaneByContentId(QStringLiteral("manage_tags"));
@@ -1442,13 +1421,13 @@ void MainWindowSmokeTest::mcpTagMergeRefreshesTagManagementAndPreservesDrafts()
     };
     QVERIFY(aliasNames().contains(QStringLiteral("UI延迟源")));
 
-    // Clean target editor receives aliases through real MCP apply while the work
+    // Clean target editor receives aliases through real apply while the work
     // editor keeps its unsaved draft and filter/shelf resolve to the new root.
     tagPage->openTag(*target);
     QCoreApplication::processEvents();
     QVERIFY(!tagPage->hasEditConflict());
-    QVERIFY2(mcpApply(*sourceOne, *target, QStringLiteral("ui-req-clean")),
-             "clean MCP merge failed");
+    QVERIFY2(applyMerge(*sourceOne, *target, QStringLiteral("ui-req-clean")),
+             "clean merge failed");
     QTRY_VERIFY(aliasNames().contains(QStringLiteral("UI合并源一")));
     QVERIFY(aliasNames().contains(QStringLiteral("UI源一别名")));
     QVERIFY(!tagPage->hasEditConflict());
@@ -1496,10 +1475,89 @@ void MainWindowSmokeTest::mcpTagMergeRefreshesTagManagementAndPreservesDrafts()
     QVERIFY(targetAfterSave->aliases.contains(QStringLiteral("UI源二别名")));
     QCOMPARE(targetAfterSave->detail, QStringLiteral("目标详情UI"));
     QCOMPARE(confirmationCount, 2);
-    controller.stop();
+
+    // Save before the data_version timer runs. The write transaction must guard the draft.
+    detail->setText("local draft");
+    QProcess cli;
+    cli.start(DARKEYE_CLI, {"--data-dir", paths.dataDirectory(), "tag", "update",
+                            QString::number(*target), "--name", "external rename", "--json"});
+    QVERIFY(cli.waitForFinished());
+    QVERIFY2(cli.exitCode() == 0, cli.readAllStandardOutput().constData());
+    saveTag->click();
+    QVERIFY(tagPage->hasEditConflict());
+    QCOMPARE(detail->text(), "local draft");
+    reloadTag->click();
+    QVERIFY(!tagPage->hasEditConflict());
+    detail->setText("second draft");
+    cli.start(DARKEYE_CLI, {"--data-dir", paths.dataDirectory(), "tag", "update",
+                            QString::number(*target), "--name", "another rename"});
+    QVERIFY(cli.waitForFinished());
+    QCOMPARE(cli.exitCode(), 0);
+    QTRY_VERIFY_WITH_TIMEOUT(tagPage->hasEditConflict(), 7000);
+    QCOMPARE(detail->text(), "second draft");
 }
 
-void MainWindowSmokeTest::mcpTagMergeDialogRequiresExplicitConfirmation()
+void MainWindowSmokeTest::desktopMergeAndUndo()
+{
+    using namespace darkeye;
+    QTemporaryDir directory;
+    const settings::Paths paths(directory.path(), directory.filePath("data"));
+    QVERIFY(paths.ensureRuntimeDirectories());
+    SqliteConnection db;
+    QVERIFY(db.open(paths.publicDatabase()));
+    QVERIFY(SchemaManager::initializeEmptyDatabase(db, DatabaseKind::Public));
+    ReferenceRepository repository(db.database());
+    const auto source = repository.createTag({.name = "GUI source"});
+    const auto target = repository.createTag({.name = "GUI target"});
+    QVERIFY(source && target);
+    QSqlQuery sql(db.database());
+    QVERIFY(sql.exec("INSERT INTO work(serial_number) VALUES('GUI-12')"));
+    const auto workId = sql.lastInsertId().toLongLong();
+    QVERIFY(sql.exec(QString("INSERT INTO work_tag_relation(work_id,tag_id) VALUES(%1,%2)")
+                     .arg(workId).arg(*source)));
+    QWidget parent;
+    TagMergeController controller(db.database(), paths);
+    controller.setConfirmationParent(&parent);
+    QTimer driver;
+    int step = 0;
+    connect(&driver, &QTimer::timeout, &parent, [&] {
+        auto *modal = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+        if (!modal) return;
+        if (step == 0 && modal->findChild<QComboBox *>("MergeSource")) {
+            auto *from = modal->findChild<QComboBox *>("MergeSource");
+            auto *to = modal->findChild<QComboBox *>("MergeTarget");
+            from->setCurrentIndex(from->findData(QString::number(*source)));
+            to->setCurrentIndex(to->findData(QString::number(*target)));
+            ++step;
+            QTimer::singleShot(0, modal->findChild<QPushButton *>("MergePreview"), &QPushButton::click);
+        } else if (step == 1 && qobject_cast<TagMergeDialog *>(modal)) {
+            ++step;
+            modal->findChild<QPushButton *>("TagMergeConfirm")->click();
+        } else if (step == 2 && modal->findChild<QPushButton *>("MergeUndo")) {
+            ++step;
+            QTimer::singleShot(0, modal->findChild<QPushButton *>("MergeUndo"), &QPushButton::click);
+        } else if (step == 3 && qobject_cast<QMessageBox *>(modal)) {
+            ++step;
+            static_cast<QMessageBox *>(modal)->button(QMessageBox::Yes)->click();
+        } else {
+            modal->reject();
+        }
+    });
+    driver.start(30);
+    controller.showMerge();
+    QCOMPARE(step, 2);
+    QCOMPARE(repository.resolveTagId(*source).value_or(0), *target);
+    TagMergeController reopened(db.database(), paths);
+    reopened.setConfirmationParent(&parent);
+    reopened.showMergeHistory();
+    QCOMPARE(step, 4);
+    QCOMPARE(repository.resolveTagId(*source).value_or(0), *source);
+    QVERIFY(sql.exec(QString("SELECT tag_id FROM work_tag_relation WHERE work_id=%1").arg(workId)));
+    QVERIFY(sql.next());
+    QCOMPARE(sql.value(0).toLongLong(), *source);
+}
+
+void MainWindowSmokeTest::tagMergeDialogRequiresExplicitConfirmation()
 {
     using namespace darkeye;
     QJsonObject target{
@@ -1551,12 +1609,12 @@ void MainWindowSmokeTest::mcpTagMergeDialogRequiresExplicitConfirmation()
         {QStringLiteral("warnings"), QJsonArray{}},
     };
     {
-        McpTagMergeDialog dialog(summary);
-        auto *confirm = dialog.findChild<QPushButton *>(QStringLiteral("McpTagMergeConfirm"));
-        auto *cancel = dialog.findChild<QPushButton *>(QStringLiteral("McpTagMergeCancel"));
-        auto *openTags = dialog.findChild<QPushButton *>(QStringLiteral("McpTagMergeOpenTags"));
-        auto *text = dialog.findChild<QTextEdit *>(QStringLiteral("McpTagMergeSummary"));
-        auto *binding = dialog.findChild<QLabel *>(QStringLiteral("McpTagMergeBinding"));
+        TagMergeDialog dialog(summary);
+        auto *confirm = dialog.findChild<QPushButton *>(QStringLiteral("TagMergeConfirm"));
+        auto *cancel = dialog.findChild<QPushButton *>(QStringLiteral("TagMergeCancel"));
+        auto *openTags = dialog.findChild<QPushButton *>(QStringLiteral("TagMergeOpenTags"));
+        auto *text = dialog.findChild<QTextEdit *>(QStringLiteral("TagMergeSummary"));
+        auto *binding = dialog.findChild<QLabel *>(QStringLiteral("TagMergeBinding"));
         QVERIFY(confirm && cancel && openTags && text && binding);
         QVERIFY(!confirm->isDefault());
         QVERIFY(!cancel->isDefault());
@@ -1570,14 +1628,14 @@ void MainWindowSmokeTest::mcpTagMergeDialogRequiresExplicitConfirmation()
         QVERIFY(!dialog.userConfirmed());
     }
     {
-        McpTagMergeDialog dialog(summary);
+        TagMergeDialog dialog(summary);
         dialog.close();
         QCOMPARE(dialog.result(), int(QDialog::Rejected));
         QVERIFY(!dialog.userConfirmed());
     }
     {
-        McpTagMergeDialog dialog(summary);
-        auto *confirm = dialog.findChild<QPushButton *>(QStringLiteral("McpTagMergeConfirm"));
+        TagMergeDialog dialog(summary);
+        auto *confirm = dialog.findChild<QPushButton *>(QStringLiteral("TagMergeConfirm"));
         QVERIFY(confirm);
         confirm->click();
         QCOMPARE(dialog.result(), int(QDialog::Accepted));
@@ -1585,169 +1643,6 @@ void MainWindowSmokeTest::mcpTagMergeDialogRequiresExplicitConfirmation()
     }
 }
 
-void MainWindowSmokeTest::mcpTagMergeAsyncDialogPendingCancelDisconnectAndDowngrade()
-{
-    using namespace darkeye;
-    QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    settings::Paths paths(directory.path(), directory.filePath(QStringLiteral("data")));
-    QVERIFY(paths.ensureRuntimeDirectories());
-    QVERIFY(saveEmptyWorkspace(paths));
-    SqliteConnection publicDatabase;
-    SqliteConnection privateDatabase;
-    QString error;
-    QVERIFY2(publicDatabase.open(paths.publicDatabase(), false, &error), qPrintable(error));
-    QVERIFY2(privateDatabase.open(paths.privateDatabase(), false, &error), qPrintable(error));
-    QVERIFY2(SchemaManager::initializeEmptyDatabase(publicDatabase, DatabaseKind::Public, &error),
-             qPrintable(error));
-    QVERIFY2(SchemaManager::initializeEmptyDatabase(privateDatabase, DatabaseKind::Private, &error),
-             qPrintable(error));
-    ReferenceRepository references(publicDatabase.database());
-    const auto target = references.createTag({.name = QStringLiteral("AsyncTarget")}, &error);
-    TagRecord sourceTag;
-    sourceTag.name = QStringLiteral("AsyncSource");
-    sourceTag.aliases = {QStringLiteral("AsyncAlias")};
-    const auto source = references.createTag(sourceTag, &error);
-    const auto target2 = references.createTag({.name = QStringLiteral("AsyncTarget2")}, &error);
-    const auto source2 = references.createTag({.name = QStringLiteral("AsyncSource2")}, &error);
-    QVERIFY2(target && source && target2 && source2, qPrintable(error));
-    McpTagController controller(publicDatabase.database(), paths);
-    QVERIFY2(controller.setAccessTier(mcp::McpAccessTier::MergeRequest, &error), qPrintable(error));
-    ThemeService themes(*qobject_cast<QApplication *>(QCoreApplication::instance()));
-    DesktopRuntime runtime(publicDatabase.database(), privateDatabase.database(), paths);
-    MainWindow window(themes, publicDatabase.database(), privateDatabase.database(), paths, runtime,
-                      nullptr, &controller);
-    const QString endpoint = controller.endpointFilePath();
-    QString selfCheckError;
-    const QString selfCheck = controller.testConnection(&selfCheckError);
-    QVERIFY2(!selfCheck.isEmpty(), qPrintable(selfCheckError));
-    QVERIFY(selfCheck.contains(QStringLiteral("连接正常")));
-    const auto previewPlan = [&](qint64 sourceId, qint64 targetId) {
-        const QJsonObject entry{
-            {QStringLiteral("source_ids"), QJsonArray{QString::number(sourceId)}},
-            {QStringLiteral("target_id"), QString::number(targetId)},
-            {QStringLiteral("reason"), QStringLiteral("异步审核测试")},
-            {QStringLiteral("relation"), QStringLiteral("equivalent")},
-        };
-        const auto preview = callMcpTool(
-            endpoint, QStringLiteral("tag_merge_preview"),
-            QJsonObject{{QStringLiteral("merges"), QJsonArray{entry}}});
-        return preview->ok ? preview->result.value(QStringLiteral("plan_id")).toString()
-                           : QString();
-    };
-    const auto statusOf = [&](const QString &requestId) -> QJsonObject {
-        const auto status = callMcpTool(
-            endpoint, QStringLiteral("tag_merge_status"),
-            QJsonObject{{QStringLiteral("request_id"), requestId}});
-        if (!status->ok) {
-            qWarning().noquote() << "status failed" << status->errorCode << status->errorMessage;
-            return {};
-        }
-        return status->result;
-    };
-    const auto statusValue = [&](qint64 tagId) {
-        QSqlQuery query(publicDatabase.database());
-        query.prepare(QStringLiteral("SELECT COALESCE(redirect_tag_id, 0) FROM tag WHERE tag_id=?"));
-        query.addBindValue(tagId);
-        return query.exec() && query.next() ? query.value(0).toLongLong() : 0;
-    };
-
-    // 1) Async pending review can be queried after the client connection is gone,
-    // then cancelled without touching the database.
-    QString planId = previewPlan(*source, *target);
-    QVERIFY(!planId.isEmpty());
-    auto applied = callMcpTool(
-        endpoint, QStringLiteral("tag_merge_apply"),
-        QJsonObject{{QStringLiteral("plan_id"), planId},
-                    {QStringLiteral("request_id"), QStringLiteral("async-cancel")}});
-    QVERIFY2(applied->ok, qPrintable(applied->errorMessage));
-    QCOMPARE(applied->result.value(QStringLiteral("status")).toString(), QStringLiteral("pending"));
-    QVERIFY(applied->result.value(QStringLiteral("pending")).toBool());
-    const QString operationId = applied->result.value(QStringLiteral("operation_id")).toString();
-    const QString requestId = QStringLiteral("async-cancel");
-    // LocalMcpClient in callMcpTool already disconnected after returning pending.
-    QPointer<McpTagMergeDialog> dialog = window.findChild<McpTagMergeDialog *>();
-    QTRY_VERIFY(dialog && dialog->isVisible());
-    QJsonObject pendingStatus = statusOf(requestId);
-    QCOMPARE(pendingStatus.value(QStringLiteral("status")).toString(), QStringLiteral("pending"));
-    QCOMPARE(pendingStatus.value(QStringLiteral("operation_id")).toString(), operationId);
-    QCOMPARE(statusValue(*source), 0);
-    auto *cancel = dialog->findChild<QPushButton *>(QStringLiteral("McpTagMergeCancel"));
-    QVERIFY(cancel);
-    cancel->click();
-    QTRY_VERIFY(!dialog || !dialog->isVisible());
-    const QJsonObject cancelledStatus = statusOf(requestId);
-    QCOMPARE(cancelledStatus.value(QStringLiteral("status")).toString(), QStringLiteral("rejected"));
-    QCOMPARE(cancelledStatus.value(QStringLiteral("failure_code")).toString(),
-             QStringLiteral("CANCELLED"));
-    QCOMPARE(statusValue(*source), 0);
-
-    // 2) A second pending request approved explicitly commits once with a backup.
-    planId = previewPlan(*source, *target);
-    QVERIFY(!planId.isEmpty());
-    applied = callMcpTool(
-        endpoint, QStringLiteral("tag_merge_apply"),
-        QJsonObject{{QStringLiteral("plan_id"), planId},
-                    {QStringLiteral("request_id"), QStringLiteral("async-confirm")}});
-    QVERIFY2(applied->ok, qPrintable(applied->errorMessage));
-    QCOMPARE(applied->result.value(QStringLiteral("status")).toString(), QStringLiteral("pending"));
-    dialog = window.findChild<McpTagMergeDialog *>();
-    QTRY_VERIFY(dialog && dialog->isVisible());
-    QCOMPARE(statusOf(QStringLiteral("async-confirm")).value(QStringLiteral("status")).toString(),
-             QStringLiteral("pending"));
-    auto *confirm = dialog->findChild<QPushButton *>(QStringLiteral("McpTagMergeConfirm"));
-    QVERIFY(confirm);
-    confirm->click();
-    QTRY_VERIFY(!dialog || !dialog->isVisible());
-    QJsonObject committedStatus;
-    for (int attempt = 0; attempt < 100; ++attempt) {
-        committedStatus = statusOf(QStringLiteral("async-confirm"));
-        if (committedStatus.value(QStringLiteral("status")).toString() == QStringLiteral("committed"))
-            break;
-        QTest::qWait(10);
-    }
-    QCOMPARE(committedStatus.value(QStringLiteral("status")).toString(), QStringLiteral("committed"));
-    QVERIFY(committedStatus.value(QStringLiteral("committed")).toBool());
-    QCOMPARE(statusValue(*source), *target);
-
-    // 3) Downgrading to read-only while pending cancels the unapproved request
-    // immediately and keeps read-only query available.
-    planId = previewPlan(*source2, *target2);
-    QVERIFY(!planId.isEmpty());
-    applied = callMcpTool(
-        endpoint, QStringLiteral("tag_merge_apply"),
-        QJsonObject{{QStringLiteral("plan_id"), planId},
-                    {QStringLiteral("request_id"), QStringLiteral("async-downgrade")}});
-    QVERIFY2(applied->ok, qPrintable(applied->errorMessage));
-    QCOMPARE(applied->result.value(QStringLiteral("status")).toString(), QStringLiteral("pending"));
-    dialog = window.findChild<McpTagMergeDialog *>();
-    QTRY_VERIFY(dialog && dialog->isVisible());
-    QVERIFY2(controller.setAccessTier(mcp::McpAccessTier::ReadOnly, &error), qPrintable(error));
-    QTRY_VERIFY(!dialog || !dialog->isVisible());
-    QCOMPARE(statusValue(*source2), 0);
-    const auto readList = callMcpTool(controller.endpointFilePath(), QStringLiteral("tag_list"),
-                                      QJsonObject{{QStringLiteral("limit"), 1}});
-    QVERIFY2(readList->ok, qPrintable(readList->errorMessage));
-    const QJsonArray downgradedHistory = controller.localTagMergeHistory();
-    QJsonObject downgradedRecord;
-    for (const QJsonValue &value : downgradedHistory) {
-        if (value.toObject().value(QStringLiteral("request_id")).toString()
-            == QStringLiteral("async-downgrade"))
-            downgradedRecord = value.toObject();
-    }
-    QCOMPARE(downgradedRecord.value(QStringLiteral("status")).toString(), QStringLiteral("rejected"));
-    QCOMPARE(downgradedRecord.value(QStringLiteral("failure_code")).toString(),
-             QStringLiteral("DENIED"));
-    // Upgrading again opens a fresh session where status remains queryable from
-    // the persisted terminal journal, still without any write.
-    QVERIFY2(controller.setAccessTier(mcp::McpAccessTier::MergeRequest, &error), qPrintable(error));
-    const QJsonObject downgradedStatus = statusOf(QStringLiteral("async-downgrade"));
-    QCOMPARE(downgradedStatus.value(QStringLiteral("status")).toString(), QStringLiteral("rejected"));
-    QCOMPARE(downgradedStatus.value(QStringLiteral("failure_code")).toString(),
-             QStringLiteral("DENIED"));
-    QCOMPARE(statusValue(*source2), 0);
-    controller.stop();
-}
 
 void MainWindowSmokeTest::registryChecksRoutesBeforeCreatingEditors()
 {
@@ -1905,6 +1800,9 @@ void MainWindowSmokeTest::workspaceChangesRefreshAllShelvesAndGraph()
         return false;
     };
     QTRY_VERIFY(sceneHasCover());
+    // The hidden shelf received the new path. Its cover cache resumes only when shown.
+    QVERIFY(pane->setCurrentContentId(categoryRoute));
+    QTRY_VERIFY(scene->isVisible());
     QTRY_VERIFY(scene->cachedCoverBytes() > 0);
     const auto previousBytes = scene->cachedCoverBytes();
     current->image2Url = coverName;
@@ -2707,8 +2605,11 @@ void MainWindowSmokeTest::settingsDialogClosesWithoutTitleBar()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
-    const darkeye::settings::Paths paths(QCoreApplication::applicationDirPath(), directory.path());
-    QVERIFY(paths.ensureRuntimeDirectories());
+    // Test the settings window without copying the bundled wiki and docs into the test profile.
+    const darkeye::settings::Paths paths(QCoreApplication::applicationDirPath(), directory.path(), {},
+                                         directory.filePath("avwiki"), directory.filePath("docs"));
+    QString error;
+    QVERIFY2(paths.ensureRuntimeDirectories(&error), qPrintable(error));
     QVERIFY(saveEmptyWorkspace(paths));
     darkeye::ThemeService themes(*qApp);
     QVERIFY(themes.setTheme(darkeye::ThemeId::Dark));

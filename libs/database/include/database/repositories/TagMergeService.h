@@ -119,7 +119,7 @@ using TagMergeBeforeCommitHook =
 
 // Single business owner for tag redirect/merge semantics. ReferenceRepository
 // delegates the original single-pair redirect to redirectTagCore so both the GUI
-// and MCP execute exactly the same SQL.
+// and desktop previews execute exactly the same SQL.
 class TagMergeService final
 {
 public:

@@ -9,7 +9,7 @@ namespace darkeye
 {
 
 // Tags 1, 2 and 3 are referenced by fixed IDs in PersonRepository and
-// WorkRepository (for example people/cover workflows). MCP list results expose
+// WorkRepository (for example people/cover workflows). Tag list results expose
 // this marker so later write phases never treat them as ordinary tags.
 [[nodiscard]] bool isProtectedTagId(qint64 tagId) noexcept;
 
@@ -70,6 +70,7 @@ struct TagListQuery final
     // Optional root filter for listRedirects (direct aliases of one root).
     std::optional<qint64> rootId;
     QString snapshotScope;
+    bool crossProcessCursor = false;
 };
 
 struct TagListPage final
@@ -179,7 +180,7 @@ struct TagQueryMetrics final
     qint64 fullStatisticsQueries = 0;
 };
 
-// Read-only tag queries used by the MCP tag workflow. Cursor pagination uses
+// Read-only tag queries used by the tag workflow. Cursor pagination uses
 // tag_id keyset ordering and a snapshot token bound to snapshotScope and the
 // current tag/relation data revision. A page is wrapped in a short read
 // transaction; no transaction survives across requests.

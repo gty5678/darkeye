@@ -24,7 +24,7 @@ namespace darkeye
 class DesktopRuntime;
 class MainWindow;
 class LocalApiServer;
-class McpTagController;
+class TagMergeController;
 namespace dvd_scene { class DvdSceneWidget; }
 
 // Measured wall-clock durations of the staged startup path. All values are
@@ -150,7 +150,7 @@ private:
     std::unique_ptr<DesktopRuntime> m_runtime;
     std::unique_ptr<MainWindow> m_mainWindow;
     std::unique_ptr<LocalApiServer> m_localApiServer;
-    std::unique_ptr<McpTagController> m_mcpController;
+    std::unique_ptr<TagMergeController> m_mergeController;
     QPointer<QWidget> m_prewarmWidget;
     dvd_scene::DvdSceneWidget *m_dvdPrewarm = nullptr;
     ForceViewRhiWidget *m_graphPrewarm = nullptr;

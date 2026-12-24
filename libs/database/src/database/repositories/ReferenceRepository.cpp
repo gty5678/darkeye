@@ -2,6 +2,7 @@
 #include "QueryExecution.h"
 
 #include "database/Transaction.h"
+#include "database/repositories/TagQueryRepository.h"
 #include "database/repositories/TagMergeService.h"
 
 #include <QColor>
@@ -415,17 +416,30 @@ std::optional<qint64> ReferenceRepository::resolveTagId(qint64 tagId) const
     return query.value(0).toLongLong();
 }
 
-QList<TagRecord> ReferenceRepository::listTags(QString *errorMessage, const QString &typeLanguage) const
+// Include row identities as well as values so a delete/recreate is a conflict.
+static const QString tagSnapshotSql = QStringLiteral(
+    "json_array(tag.tag_name,tag.tag_type_id,tag.detail,tag.name_language,"
+    "aliases.rows_json,links.rows_json)");
+static const QString tagSnapshotJoins = QStringLiteral(
+    " LEFT JOIN (SELECT redirect_tag_id, json_group_array(json_array(tag_id,tag_name,name_language,"
+    "detail,color,tag_type_id) ORDER BY tag_id) rows_json FROM tag WHERE redirect_tag_id IS NOT NULL "
+    "GROUP BY redirect_tag_id) aliases ON aliases.redirect_tag_id=tag.tag_id "
+    "LEFT JOIN (SELECT tag_id,json_group_array(json_array(work_tag_id,work_id) ORDER BY work_tag_id) "
+    "rows_json FROM work_tag_relation GROUP BY tag_id) links ON links.tag_id=tag.tag_id ");
+
+QList<TagRecord> ReferenceRepository::listTags(QString *errorMessage, const QString &typeLanguage, bool forEditing) const
 {
     QSqlQuery query(m_database);
     if (!query.exec(QStringLiteral(
             "SELECT tag.tag_id, tag.tag_name, tag.tag_type_id, "
             "COALESCE(tag_type.tag_type_name, ''), COALESCE(tag.color, '#cccccc'), "
             "COALESCE(tag.detail, ''), tag.redirect_tag_id, "
-            "tag.name_language, tag_type.name_ja, tag_type.name_zh_tw, tag_type.name_ko FROM tag "
+            "tag.name_language, tag_type.name_ja, tag_type.name_zh_tw, tag_type.name_ko, %1 FROM tag %2 "
             "LEFT JOIN tag_type ON tag_type.tag_type_id=tag.tag_type_id "
             "WHERE tag.redirect_tag_id IS NULL "
-            "ORDER BY COALESCE(tag_type.tag_order, 2147483647), tag.color")))
+            "ORDER BY COALESCE(tag_type.tag_order, 2147483647), tag.color").arg(
+                forEditing ? tagSnapshotSql : QStringLiteral("NULL"),
+                forEditing ? tagSnapshotJoins : QString())))
     {
         if (errorMessage != nullptr)
             *errorMessage = query.lastError().text();
@@ -449,6 +463,7 @@ QList<TagRecord> ReferenceRepository::listTags(QString *errorMessage, const QStr
         if (!query.value(6).isNull())
             record.redirectTagId = query.value(6).toLongLong();
         record.nameLanguage = query.value(7).toString();
+        record.editSnapshot = query.value(11).toString();
         rootRows.insert(record.id, records.size());
         records.append(record);
     }
@@ -521,7 +536,79 @@ std::optional<qint64> ReferenceRepository::createTag(const TagRecord &record, QS
     return id;
 }
 
-bool ReferenceRepository::updateTag(const TagRecord &record, QString *errorMessage)
+std::optional<TagDeletion> ReferenceRepository::deleteUnreferencedTag(
+    qint64 id, bool confirm, QString *errorMessage)
+{
+    Transaction tx(m_database, confirm ? Transaction::Mode::Immediate : Transaction::Mode::Deferred);
+    if (!tx.isActive(errorMessage))
+        return std::nullopt;
+    QSqlQuery query(m_database);
+    query.prepare("SELECT tag_name,redirect_tag_id,(SELECT count(*) FROM tag WHERE redirect_tag_id=?),"
+                  "(SELECT count(*) FROM work_tag_relation WHERE tag_id=?) FROM tag WHERE tag_id=?");
+    for (int i = 0; i < 3; ++i)
+        query.addBindValue(id);
+    if (!querySql::execute(query, errorMessage))
+        return std::nullopt;
+    if (!query.next()) {
+        if (errorMessage && query.lastError().isValid())
+            *errorMessage = query.lastError().text();
+        return std::nullopt;
+    }
+    TagDeletion result{query.value(0).toString(), query.value(2).toLongLong(), query.value(3).toLongLong()};
+    result.blocked = result.aliasCount || result.workCount || isProtectedTagId(id) || !query.value(1).isNull();
+    query.finish();
+    if (!confirm || result.blocked)
+        return result;
+    query.prepare("DELETE FROM tag WHERE tag_id=? AND redirect_tag_id IS NULL");
+    query.addBindValue(id);
+    if (!querySql::executeRequiredUpdate(query, errorMessage, QStringLiteral("标签不存在")))
+        return std::nullopt;
+    DatabaseChanges::record(m_database, TagsChanged);
+    if (!tx.commit(errorMessage))
+        return std::nullopt;
+    result.deleted = true;
+    return result;
+}
+
+bool ReferenceRepository::renameTag(qint64 id, const QString &name, QString *errorMessage)
+{
+    TagRecord record;
+    record.name = name;
+    if (!validateTag(record, errorMessage))
+        return false;
+    Transaction transaction(m_database, Transaction::Mode::Immediate);
+    if (!transaction.isActive(errorMessage))
+        return false;
+    QSqlQuery query(m_database);
+    query.prepare("UPDATE tag SET tag_name=? WHERE tag_id=? AND redirect_tag_id IS NULL");
+    query.addBindValue(name.trimmed());
+    query.addBindValue(id);
+    if (!querySql::executeRequiredUpdate(query, errorMessage, QStringLiteral("标签不存在")))
+        return false;
+    DatabaseChanges::record(m_database, TagsChanged);
+    return transaction.commit(errorMessage);
+}
+
+static bool matchesBaseline(QSqlDatabase database, qint64 id, const TagRecord *baseline, QString *error)
+{
+    if (!baseline)
+        return true;
+    QSqlQuery query(database);
+    query.prepare("SELECT COALESCE(tag.color, '#cccccc'), " + tagSnapshotSql
+                  + " FROM tag " + tagSnapshotJoins
+                  + " WHERE tag.tag_id=? AND tag.redirect_tag_id IS NULL");
+    query.addBindValue(id);
+    if (!querySql::execute(query, error))
+        return false;
+    if (baseline->id == id && query.next() && query.value(0).toString() == baseline->color
+        && query.value(1).toString() == baseline->editSnapshot)
+        return true;
+    if (error)
+        *error = QStringLiteral("标签或关联已更改，请重新加载后再保存");
+    return false;
+}
+
+bool ReferenceRepository::updateTag(const TagRecord &record, QString *errorMessage, const TagRecord *baseline)
 {
     if (record.id <= 0 || !validateTag(record, errorMessage))
     {
@@ -529,8 +616,8 @@ bool ReferenceRepository::updateTag(const TagRecord &record, QString *errorMessa
             *errorMessage = QStringLiteral("标签 ID 无效");
         return false;
     }
-    Transaction transaction(m_database);
-    if (!transaction.isActive(errorMessage))
+    Transaction transaction(m_database, Transaction::Mode::Immediate);
+    if (!transaction.isActive(errorMessage) || !matchesBaseline(m_database, record.id, baseline, errorMessage))
         return false;
     QSqlQuery query(m_database);
     query.prepare(QStringLiteral("UPDATE tag SET tag_name=?, tag_type_id=?, color=?, detail=?, "
@@ -577,7 +664,7 @@ bool ReferenceRepository::updateTagColors(const QList<qint64> &tagIds, const QSt
     return transaction.commit(errorMessage);
 }
 
-bool ReferenceRepository::removeTag(qint64 tagId, QString *errorMessage)
+bool ReferenceRepository::removeTag(qint64 tagId, QString *errorMessage, const TagRecord *baseline)
 {
     if (tagId <= 0)
     {
@@ -585,8 +672,8 @@ bool ReferenceRepository::removeTag(qint64 tagId, QString *errorMessage)
             *errorMessage = QStringLiteral("标签 ID 无效");
         return false;
     }
-    Transaction transaction(m_database);
-    if (!transaction.isActive(errorMessage))
+    Transaction transaction(m_database, Transaction::Mode::Immediate);
+    if (!transaction.isActive(errorMessage) || !matchesBaseline(m_database, tagId, baseline, errorMessage))
         return false;
     QSqlQuery query(m_database);
     query.prepare(QStringLiteral("DELETE FROM tag WHERE redirect_tag_id=?"));

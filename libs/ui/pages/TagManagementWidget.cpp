@@ -219,7 +219,7 @@ void TagManagementWidget::buildUi()
         [this]
         {
             QString errorMessage;
-            auto records = m_repository.listTags(&errorMessage, settings::activeInterfaceLocale());
+            auto records = m_repository.listTags(&errorMessage, settings::activeInterfaceLocale(), true);
             if (!errorMessage.isEmpty())
                 Toast::showError(window(), errorMessage, &m_themes);
             else
@@ -404,7 +404,7 @@ void TagManagementWidget::updateConflictUi()
         if (m_editConflict) {
             m_editHint->setText(QCoreApplication::translate(
                 "Darkeye",
-                "外部标签归并已更新当前标签；当前未保存草稿与最新数据冲突，未被静默覆盖。"
+                "标签或关联已更改，当前草稿已保留。"
                 "保存已禁用，请点击“重新加载最新数据”放弃冲突草稿并载入目标标签。"));
             m_editHint->setVisible(true);
         }
@@ -415,7 +415,7 @@ void TagManagementWidget::updateConflictUi()
         if (m_editConflict) {
             m_saveButton->setEnabled(false);
             m_saveButton->setToolTip(QCoreApplication::translate(
-                "Darkeye", "存在外部标签归并冲突，请先重新加载最新数据"));
+                "Darkeye", "存在标签编辑冲突，请先重新加载最新数据"));
         } else {
             if (m_saveButton->toolTip().contains(QStringLiteral("冲突")))
                 m_saveButton->setToolTip({});
@@ -472,7 +472,7 @@ void TagManagementWidget::refresh()
                                         return record.id == effectiveId;
                                     });
     const bool recordChanged = fresh != m_records.cend()
-        ? !sameTagRecord(*fresh, baseline)
+        ? fresh->editSnapshot != baseline.editSnapshot || !sameTagRecord(*fresh, baseline)
         : (previousCurrent > 0);
     // Batch selection disables the single-tag editor; its retained draft is not
     // a single-tag conflict. Only resolve/flag conflicts while one tag is edited.
@@ -597,8 +597,9 @@ void TagManagementWidget::saveCurrent()
         }
         record.id = *id;
     }
-    else if (!m_repository.updateTag(record, &errorMessage))
+    else if (!m_repository.updateTag(record, &errorMessage, &m_formBaseline))
     {
+        refresh();
         Toast::showError(window(), errorMessage, &m_themes);
         return;
     }
@@ -621,8 +622,9 @@ void TagManagementWidget::removeCurrent()
         QMessageBox::Yes)
         return;
     QString errorMessage;
-    if (!m_repository.removeTag(id, &errorMessage))
+    if (!m_repository.removeTag(id, &errorMessage, &m_formBaseline))
     {
+        refresh();
         Toast::showError(window(), errorMessage, &m_themes);
         return;
     }
@@ -682,8 +684,11 @@ void TagManagementWidget::changeSelectedColors()
         Toast::showError(window(), errorMessage, &m_themes);
         return;
     }
-    if (ids.contains(m_currentId))
+    if (ids.contains(m_currentId)) {
+        // Only the color was written. Keep all other baseline values for conflict detection.
+        m_formBaseline.color = color;
         m_color->setColor(color);
+    }
     refresh();
     emit tagsChanged();
     Toast::showSuccess(window(), QCoreApplication::translate("Darkeye", "标签颜色已更新"), &m_themes);

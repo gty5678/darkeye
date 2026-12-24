@@ -5,11 +5,10 @@ qt_add_library(darkeye_desktop_ui STATIC
     ExternalServiceStatus.h
     MainWindow.cpp
     MainWindow.h
-    McpMergeGrant.h
-    McpTagController.cpp
-    McpTagController.h
-    McpTagMergeDialog.cpp
-    McpTagMergeDialog.h
+    TagMergeController.cpp
+    TagMergeController.h
+    TagMergeDialog.cpp
+    TagMergeDialog.h
     CaptureCoordinator.cpp
     CaptureCoordinator.h
     WorkspaceContext.cpp
@@ -41,7 +40,6 @@ target_link_libraries(darkeye_desktop_ui PUBLIC
     darkeye::ui
     PRIVATE
     darkeye::bridge
-    darkeye::mcp
     darkeye::dvd_scene
     darkeye::graph_view
     darkeye::resources
@@ -51,7 +49,7 @@ target_link_libraries(darkeye_desktop_ui PUBLIC
     Qt6::Network
 )
 if(WIN32)
-    target_link_libraries(darkeye_desktop_ui PRIVATE dwmapi)
+    target_link_libraries(darkeye_desktop_ui PRIVATE dwmapi Advapi32)
 elseif(APPLE)
     find_library(DARKEYE_APPKIT AppKit REQUIRED)
     target_sources(darkeye_desktop_ui PRIVATE

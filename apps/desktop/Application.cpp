@@ -10,7 +10,7 @@
 #include "darkeye_ui/theme/ThemeService.h"
 #include "http/LocalApiServer.h"
 #include "MainWindow.h"
-#include "McpTagController.h"
+#include "TagMergeController.h"
 #include "PeopleSeedDownload.h"
 #include "graph_view/ForceViewRhiWidget.h"
 #include "motion/Motion.h"
@@ -496,12 +496,12 @@ void Application::stageBuildMainWindow()
     phase.start();
     m_runtime = std::make_unique<DesktopRuntime>(m_databaseManager.publicConnection().database(),
                                                  m_databaseManager.privateConnection().database(), m_paths);
-    m_mcpController = std::make_unique<McpTagController>(
+    m_mergeController = std::make_unique<TagMergeController>(
         m_databaseManager.publicConnection().database(), m_paths);
     m_mainWindow = std::make_unique<MainWindow>(
         m_themeService, m_databaseManager.publicConnection().database(),
         m_databaseManager.privateConnection().database(), m_paths, *m_runtime, nullptr,
-        m_mcpController.get());
+        m_mergeController.get());
 #ifdef Q_OS_WIN
     m_mainWindow->setWindowIcon(QIcon(new WindowsWindowIconEngine(QIcon(logoPath), m_application.windowIcon())));
 #endif
@@ -737,7 +737,6 @@ Application::~Application()
     }
     if (!m_summaryLogged && m_logInitialized)
         logSummary(m_startupFailed ? "failed" : "earlyClose");
-    if (m_mcpController) m_mcpController->stop();
     if (m_localApiServer) m_localApiServer->stop();
     if (m_runtime) m_runtime->capture.stop();
     if (m_mainWindow) collectorRuntime().stop();
@@ -745,7 +744,7 @@ Application::~Application()
     m_localApiServer.reset();
     m_mainWindow.reset();
     m_runtime.reset();
-    m_mcpController.reset();
+    m_mergeController.reset();
     if (m_logInitialized) qInfo() << "Darkeye C++ stopped";
     if (m_logInitialized) LogService::shutdown();
 }
@@ -760,13 +759,6 @@ void Application::startBackgroundServices()
     {
         qInfo() << "Local HTTP API listening on 127.0.0.1:" << m_localApiServer->port();
         reportStartupStatus(QStringLiteral("本地 API 服务已启动"));
-    }
-    if (m_mcpController != nullptr && m_mcpController->configuredEnabled()) {
-        QString mcpError;
-        if (m_mcpController->setEnabled(true, &mcpError))
-            qInfo() << "MCP local tag endpoint started";
-        else
-            qWarning() << "MCP local tag endpoint did not start:" << mcpError;
     }
     QTimer::singleShot(900, &m_application, [this] { startCollector(); });
     QTimer::singleShot(1200, &m_application, [this] { startLlamaServer(); });

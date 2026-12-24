@@ -1,69 +1,51 @@
-# DarkEye 从 MCP 迁移到 CLI 的实施指南
+# DarkEye 标签命令行
 
-> 评估稿。文中的 CLI 命令、任务状态和迁移步骤均为设计建议，当前版本仍使用 [MCP 标签接口](mcp-tag.md)。
+`darkeye-cli` 在一次调用中完成一个命令，桌面端关闭时也能查询和修改标签。旧 MCP 服务、令牌、权限页和 stdio 程序已移除。使用旧客户端的自动化需要切换到下表中的命令。HTTP 服务仍由桌面端提供。
 
-## 1. 架构决策
+## 选库和权限
 
-新增独立的 `darkeye-cli`，先开放标签的基础增删查改。桌面端继续直接调用数据库仓储和业务服务，负责复杂编辑、人工确认和长时间任务。两端都可以独立打开数据库，GUI 无需启动 CLI。
+请先用桌面端初始化或升级数据库。CLI 默认沿用桌面端的路径规则，包括便携配置和 `DARKEYE_DATA_DIR`。多库环境建议每次传入 `--data-dir`，指向包含 `settings.ini` 的数据目录。公共库默认位于 `public/public.db`，可由该目录的配置覆盖。目录、文件或结构不符合要求时退出，不初始化、不升级。
 
-**爬虫由桌面进程托管，调度逻辑留在服务层。** 第一阶段只有桌面进程执行采集。队列改造完成后，CLI 可以在 GUI 关闭时提交任务，任务等到桌面端启动并恢复调度后执行。关闭窗口和退出进程应按实际进程生命周期区分。
+CLI 继承当前操作系统账户的文件权限。原 MCP 只读授权不再约束 CLI。自动化工具只需查询时，应限制其文件写入权限。删除确认参数只防误操作。查询使用只读连接，默认省略详情和作品样本。
 
-| 组件 | 职责 | 边界 |
-| --- | --- | --- |
-| `apps/cli`（新增） | 解析参数、调用共享接口、输出结果和退出码 | 一次调用后退出，不运行调度循环 |
-| `apps/desktop` | 组装服务，管理启停、暂停、恢复和人工确认 | 只创建一个采集调度器 |
-| `libs/ui` | 编辑表单、任务列表、冲突提示和预览 | 页面关闭不应销毁调度器 |
-| `libs/services` | 采集、限速、重试、入库、封面下载和后续同步 | 无人值守路径不依赖弹窗 |
-| `libs/database` | 查询、字段校验、事务、关联约束和队列读写 | GUI 和 CLI 复用同一套写入规则 |
+## 命令
 
-批量翻译、视频扫描等长任务可以沿用此分工。只有明确需要在桌面进程退出后持续执行时，再评估独立执行器。
-
-## 2. 先确定 MCP 功能的去向
-
-现有 [工具清单](../libs/bridge/include/mcp/McpTools.h) 包含 4 个查询工具和 6 个归并相关工具。新增 CLI 写入会扩大外部调用者的权限。迁移时应逐项确认能力和保护措施。
-
-| 现有能力 | 建议去向 |
+| 原调用或操作 | 新入口 |
 | --- | --- |
-| 标签列表、搜索、详情、重定向查询 | CLI 提供对应查询，默认只输出必要字段，详情和样本显式请求 |
-| 归并预览、申请执行、状态 | 移到 GUI，保留预览、确认、备份和冲突检查 |
-| 归并历史、撤销预览、撤销执行 | GUI 保留独立入口，验证旧历史仍可读取和撤销 |
-| MCP 会话、令牌、权限界面、stdio 和本地通信 | 外部调用迁移完成后一起下线 |
-| HTTP 接口 | 保留，移除 MCP 时避免删除整个 `libs/bridge` |
-
-检查 [McpTagController.cpp](../apps/desktop/McpTagController.cpp) 中的备份验证、数据库身份检查和历史管理。先抽取 GUI 仍需使用的逻辑，再删除控制器。基础 CRUD 不开放直接写入重定向字段的能力。
-
-## 3. CLI 的最小接口
-
-首版使用 Qt Core 命令行程序，从标签开始验证完整流程。以下示例假设已明确选择数据目录。
+| `tag_list` | `tag list [--limit 20] [--cursor TOKEN] [--details]` |
+| `tag_search` | `tag search 关键词 [--limit 20]`，在根标签和别名中搜索 |
+| `tag_get_context` | `tag get ID [--details] [--samples 1]`，样本上限为 5 |
+| `tag_list_redirects` | `tag redirects [--root ID] [--limit 20] [--cursor TOKEN]` |
+| 新建和改名 | `tag create --name 名称`、`tag update ID --name 新名称` |
+| 删除 | `tag delete ID --dry-run` 预览，再用 `--confirm` 执行 |
+| 归并预览、申请和状态 | 桌面端「设置 → 标签归并 → 预览并归并标签」 |
+| 历史和撤销 | 桌面端「设置 → 标签归并 → 归并历史与撤销」 |
 
 ```sh
-darkeye-cli tag list --limit 50 --json
-darkeye-cli tag search "制服" --json
-darkeye-cli tag get 123 --json
-darkeye-cli tag create --name "新标签" --json
-darkeye-cli tag update 123 --name "新名称" --json
-darkeye-cli tag delete 123 --dry-run --json
-darkeye-cli tag delete 123 --confirm --json
+darkeye-cli --data-dir "./data" tag list --limit 50 --json
+darkeye-cli --data-dir "./data" tag search "制服" --json
+darkeye-cli --data-dir "./data" tag get 123 --details --samples 2 --json
+darkeye-cli --data-dir "./data" tag create --name "新标签" --json
+darkeye-cli --data-dir "./data" tag update 123 --name "新名称" --json
+darkeye-cli --data-dir "./data" tag delete 123 --dry-run --json
+darkeye-cli --data-dir "./data" tag delete 123 --confirm --json
 ```
 
-- **选库**。复用桌面端路径解析，支持显式指定数据目录。目标库不存在、结构版本不兼容或路径有歧义时退出，禁止静默创建空库。由桌面端负责首次初始化和升级。
-- **查询**。使用只读连接，列表分页。JSON 模式下标准输出只写一个结果对象，诊断日志写入标准错误。成功返回 0，失败返回非零并提供稳定错误码。
-- **修改**。区分未传字段和显式清空。用定向更新，或在同一事务内读取、合并并检查版本。仅改名称时必须保留颜色、详情、类型、语言和别名。
-- **删除**。预览列出受影响的关联。执行时重新检查引用和目标状态，遇到需要迁移关联或人工判断的情况，返回冲突并转到 GUI。
-- **权限**。本地 CLI 依赖运行账户的文件访问权限。旧 MCP 只读档位不会自动约束 CLI。给自动化工具分配写权限前，应明确允许的操作范围。确认参数只能防误操作。
+标准输出始终为一个 UTF-8 JSON 对象，`--json` 可省略。成功返回 0 和 `ok: true`，失败返回非零及 `ok: false`、`code`、`message`。ID 使用十进制字符串。列表返回 `items`、`total` 和 `next_cursor`，游标为空表示结束。下一页应沿用同一数据库和筛选条件。收到 `STALE_SNAPSHOT` 后从第一页重新读取。搜索返回 `truncated` 表示是否截断。
 
-复用 [TagQueryRepository](../libs/database/include/database/repositories/TagQueryRepository.h) 和 [ReferenceRepository](../libs/database/src/database/repositories/ReferenceRepository.cpp)。当前 `updateTag()` 写入多个字段并保存别名，不能把只填了名称的对象直接传进去。
+改名只写名称，空名称会被拒绝。别名、类型、语言、颜色和详情由桌面端编辑。删除预览返回 `works`、`aliases` 和 `blocked`。执行时在写事务中重新检查。受保护 ID、别名和存在关联的标签返回 `CONFLICT`。数据库忙等待超时返回 `DATABASE_BUSY`。路径或版本错误分别检查 `INVALID_PATH` 和 `INCOMPATIBLE_SCHEMA`。
 
-## 4. GUI 与 CLI 同时编辑
+## 桌面端并发编辑
 
-[SqliteConnection](../libs/database/src/database/SqliteConnection.cpp) 已启用外键、5 秒忙等待和写连接的 WAL 模式。仍需处理跨进程刷新及旧表单覆盖新数据的问题。
+桌面端激活时和每隔 5 秒检查公共库同一连接的 `PRAGMA data_version`。发现外部提交后刷新标签数据。保存或删除单个标签前，在写事务中重新核对原记录、别名和作品关联。冲突时保留草稿，先复制需保留的内容再重新加载。
 
-1. GUI 对每个需要监测的库保留一条稳定连接，在窗口重新激活和低频定时检查时读取 `PRAGMA data_version`。仅比较同一连接前后两次读取的值。
-2. 检测到变化后刷新相关列表和缓存。有未保存内容的表单保留输入，标记可能冲突。
-3. 保存前在写事务中核对原始记录和关联快照。若数据已变化，提示重新加载或人工合并。仅靠轮询无法防止覆盖。
-4. CLI 遇到锁超时应返回可识别错误。下载、网络等待和用户确认都放在写事务之外。
+归并和撤销都需人工确认，并校验数据库身份、快照和备份。为兼容旧记录，保留数据目录下的 `mcp/tag-merge-operations` 和原锁定标签配置。不要移动或清空日志目录。
 
-## 5. 爬虫队列改造
+## 后续可选工作
+
+以下队列设计尚未启用。当前仅桌面进程执行采集，CLI 不接受 `crawl` 命令。
+
+### 爬虫队列改造
 
 ### 当前风险
 
@@ -90,23 +72,3 @@ darkeye-cli crawl cancel <task-id> --json
 ```
 
 提交成功只表示任务已持久化。GUI 已退出或调度暂停时，CLI 应返回排队状态。需要预览的任务必须等待用户确认。未来若增加 `crawl run`，先实现同一数据库的执行器互斥和异常退出恢复。
-
-## 6. 发布与验收
-
-| 阶段 | 交付内容 | 放行条件 |
-| --- | --- | --- |
-| P0 | 标签只读 CLI | GUI 关闭时可查询，结果与现有查询一致，路径错误不会创建新库 |
-| P1 | 标签写入、GUI 刷新和冲突处理 | 局部更新保留其他字段，并发编辑不丢数据，删除预览与执行一致 |
-| P2 | GUI 独立归并与撤销 | 停用 MCP 后仍可预览、备份、归并、查看历史和撤销 |
-| P3 | 移除 MCP | 外部调用已迁移，清理设置、构建、安装包和旧文档，验证 HTTP 与桌面功能 |
-| P4 | 可选的 CLI 采集任务管理 | 新旧队列迁移、并发提交、暂停恢复、取消竞争和崩溃恢复测试通过 |
-
-### 最小回归场景
-
-- [ ] 在临时数据库上运行测试，分别覆盖 GUI 开启和退出两种情况。
-- [ ] GUI 正在编辑标签时，CLI 修改同一标签。GUI 保存时报告冲突，并保留用户输入。
-- [ ] CLI 仅改名称，重新读取并比对别名、详情、颜色、类型和语言。
-- [ ] 禁用 MCP 后，从 GUI 完成一次归并和撤销，并验证原有关联。
-- [ ] GUI 调度暂停期间，两个 CLI 同时提交同一番号。恢复后只执行一次，其他排队任务仍在。
-- [ ] 公共库写入成功后、私有库更新前模拟退出。重启后无重复作品，未完成的封面任务仍可恢复。
-- [ ] 对比迁移前后的发布包大小、空闲内存、单次查询耗时和批量查询耗时。现有数据库库仍依赖 Qt Gui 和 Network，体积与性能收益以实测为准。

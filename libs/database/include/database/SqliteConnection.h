@@ -17,7 +17,7 @@ public:
     SqliteConnection &operator=(SqliteConnection &&) = delete;
 
     bool open(const QString &databasePath, bool readOnly = false,
-              QString *errorMessage = nullptr);
+              QString *errorMessage = nullptr, bool existingOnly = false);
     void close();
 
     [[nodiscard]] bool isOpen() const;

@@ -1,10 +1,7 @@
 #include "database/repositories/CrawlTaskRepository.h"
-#include "database/DatabaseMaintenanceService.h"
 #include "database/Transaction.h"
 #include "domain/SerialNumber.h"
 
-#include <QDir>
-#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QSqlError>
@@ -90,7 +87,7 @@ bool CrawlTaskRepository::ready(QString &error) const
     return execute(q, columns + "WHERE 0", {}, error);
 }
 
-bool CrawlTaskRepository::initialize(const QStringList &legacy, QString &error)
+bool CrawlTaskRepository::importLegacyTable(QString &error)
 {
     QSqlQuery q(m_db);
     if (!execute(q, "SELECT type FROM sqlite_master WHERE name='crawl_task'", {}, error))
@@ -99,34 +96,6 @@ bool CrawlTaskRepository::initialize(const QStringList &legacy, QString &error)
     q.finish();
     const bool migrating = oldType == "table";
     const bool upgrading = oldType == "view";
-    if (upgrading && !ready(error)) return false;
-    if (migrating || upgrading) {
-        const auto backup = DatabaseMaintenanceService::createBackup(m_db,
-            QFileInfo(m_db.databaseName()).dir().filePath("private_backup"), "before-crawl-queue");
-        if (!backup.succeeded) {
-            error = backup.message;
-            return false;
-        }
-    }
-    Transaction tx(m_db, Transaction::Mode::Immediate);
-    if (!tx.isActive(&error)) return false;
-    if (!execute(q, "CREATE TABLE IF NOT EXISTS crawl_queue (task_id TEXT PRIMARY KEY,"
-                    "serial TEXT NOT NULL, position INTEGER NOT NULL, descriptor TEXT NOT NULL,"
-                    "status TEXT NOT NULL CHECK(status IN ('queued','running','retry','review',"
-                    "'succeeded','failed','cancelled')),claimed INTEGER NOT NULL DEFAULT 0,"
-                    "updated INTEGER NOT NULL DEFAULT(unixepoch()))", {}, error)
-        || !execute(q, "CREATE UNIQUE INDEX IF NOT EXISTS crawl_pending_serial ON crawl_queue(serial) WHERE "
-                    + pending, {}, error))
-        return false;
-    if (!execute(q, "CREATE INDEX IF NOT EXISTS crawl_order ON crawl_queue(position)", {}, error)
-        || !execute(q, "CREATE INDEX IF NOT EXISTS crawl_history ON crawl_queue(updated DESC) "
-                        "WHERE status IN ('succeeded','failed','cancelled')", {}, error)
-        || !execute(q, "CREATE TRIGGER IF NOT EXISTS crawl_trim AFTER UPDATE OF status ON crawl_queue "
-                       "WHEN NEW.status IN ('succeeded','failed','cancelled') BEGIN "
-                       "DELETE FROM crawl_queue WHERE rowid IN (SELECT rowid FROM crawl_queue "
-                       "WHERE status IN ('succeeded','failed','cancelled') "
-                       "ORDER BY updated DESC,rowid DESC LIMIT -1 OFFSET 500); END", {}, error))
-        return false;
     if (migrating) {
         if (!execute(q, "SELECT task_id,descriptor,'queued',0 FROM crawl_task ORDER BY position,rowid", {}, error))
             return false;
@@ -150,6 +119,15 @@ bool CrawlTaskRepository::initialize(const QStringList &legacy, QString &error)
             || !execute(q, "DROP TABLE IF EXISTS crawl_task_legacy", {}, error))
             return false;
     }
+    return true;
+}
+
+bool CrawlTaskRepository::initialize(const QStringList &legacy, QString &error)
+{
+    if (!ready(error)) return false;
+    Transaction tx(m_db, Transaction::Mode::Immediate);
+    if (!tx.isActive(&error)) return false;
+    QSqlQuery q(m_db);
     for (const auto &raw : legacy) {
         CrawlTask task;
         task.serialNumber = CrawlTask::normalize(raw);

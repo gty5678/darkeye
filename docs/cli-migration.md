@@ -43,7 +43,7 @@ darkeye-cli --data-dir "./data" tag delete 123 --confirm --json
 
 ## P4 共享采集队列
 
-先退出旧版桌面程序，再用新版桌面端打开目标数据目录一次。桌面端负责初始化和迁移私有库，未完成时 CLI 返回 `QUEUE_NOT_READY`。确认桌面端已配置可用的采集服务。AI 可以直接调用以下命令，每次调用输出 JSON 后退出。
+先退出旧版桌面程序，再用新版桌面端打开目标数据目录一次。桌面端负责将公库升级到 v4、私库升级到 v3。私库仍为 v2 时，采集命令返回 `QUEUE_NOT_READY`。确认桌面端已配置可用的采集服务。AI 可以直接调用以下命令，每次调用输出 JSON 后退出。
 
 ```sh
 darkeye-cli crawl add ABC-123 --json
@@ -64,4 +64,6 @@ darkeye-cli crawl cancel <task-id> --json
 
 [共享任务仓储](../libs/database/src/database/repositories/CrawlTaskRepository.cpp) 按任务 ID 更新私有库，利用唯一索引避免并发重复提交。桌面端对同一私有库使用单执行器锁。[采集持久化服务](../libs/services/src/capture/CrawlerPersistenceService.cpp) 将任务回执和作品写入同一公共库事务。中断恢复时先核对回执和封面进度，已提交的元数据不会重写，无法安全判断的任务转入待复核。
 
-迁移旧任务表前，程序在私有库旁的 `private_backup` 目录创建备份。旧任务导入 `crawl_queue` 和删除 `crawl_task` 在同一事务内完成，失败时回滚。已使用早期 P4 版本的私有库会在备份后删除 `crawl_task` 视图及 `crawl_task_legacy` 表，不重复导入归档任务。采集范围不明确的历史任务需要人工复核。禁止混用新旧版本管理同一队列。回退前请关闭所有写入进程，恢复配套的公共库、私有库和文件备份。
+公库 v4 的 `crawl_receipt` 每个任务只记录任务 ID、作品 ID、写入时的封面路径和封面是否待补。若公库已提交而私库尚未更新，重启后可据此跳过已完成的写入。已有的回执和私库 v3 的 `crawl_queue` 数据都会在升级时保留。
+
+桌面端升级前为各库分别创建 `*-pre-migration-*.db` 备份。旧任务导入 `crawl_queue` 和删除 `crawl_task` 在同一事务内完成，失败时回滚。已使用早期 P4 版本的私有库会在备份后删除 `crawl_task` 视图及 `crawl_task_legacy` 表，不重复导入归档任务。采集范围不明确的历史任务需要人工复核。禁止混用新旧版本管理同一队列。回退前请关闭所有写入进程，恢复配套的公共库、私有库和文件备份。

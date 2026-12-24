@@ -363,7 +363,7 @@ void CrawlerPersistenceService::persistQueued(const CrawlTask &task)
             review(error);
             return;
         }
-        if (db.database().tables().contains("crawl_receipt")) {
+        {
             QSqlQuery query(db.database());
             query.prepare("SELECT r.cover_pending,w.serial_number,coalesce(w.image_url,''),r.original_cover "
                           "FROM crawl_receipt r LEFT JOIN work w ON r.work_id=w.work_id "
@@ -686,13 +686,7 @@ bool CrawlerPersistenceService::persistDatabase(const QString &serialNumber,
     if (!m_taskId.isEmpty()) {
         // Commit the work and its receipt together, before touching the private queue.
         QSqlQuery receipt(connection.database());
-        if (!receipt.exec("CREATE TABLE IF NOT EXISTS crawl_receipt("
-                          "task_id TEXT PRIMARY KEY, work_id INTEGER NOT NULL, "
-                          "original_cover TEXT NOT NULL, cover_pending INTEGER NOT NULL)")) {
-            errorMessage = receipt.lastError().text();
-            return false;
-        }
-        receipt.prepare("INSERT INTO crawl_receipt SELECT ?,work_id,coalesce(image_url,''),? "
+        receipt.prepare("INSERT INTO crawl_receipt(task_id,work_id,original_cover,cover_pending) SELECT ?,work_id,coalesce(image_url,''),? "
                         "FROM work WHERE work_id=?");
         receipt.addBindValue(m_taskId);
         receipt.addBindValue(!coverSourceUrls.isEmpty());

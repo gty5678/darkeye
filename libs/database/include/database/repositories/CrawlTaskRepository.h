@@ -33,7 +33,9 @@ class CrawlTaskRepository final
 {
 public:
     explicit CrawlTaskRepository(QSqlDatabase db) : m_db(db) {}
-    // Only the desktop executor, holding the queue lock, may migrate and recover.
+    // SchemaManager calls this inside the private v2 -> v3 migration transaction.
+    bool importLegacyTable(QString &error);
+    // Only the desktop executor, holding the queue lock, may recover running tasks.
     bool initialize(const QStringList &legacy, QString &error);
     bool ready(QString &error) const;
     QList<CrawlTask> list(bool pendingOnly, int limit, QString &error) const;

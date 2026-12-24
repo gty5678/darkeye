@@ -22,10 +22,10 @@ void SchemaSnapshotTest::currentSchemaMatchesFrozenSnapshot_data()
 {
     QTest::addColumn<int>("kind");
     QTest::addColumn<QString>("fixtureName");
-    QTest::newRow("public-v3") << static_cast<int>(darkeye::DatabaseKind::Public)
-                               << QStringLiteral("public-v3.json");
-    QTest::newRow("private-v2") << static_cast<int>(darkeye::DatabaseKind::Private)
-                                  << QStringLiteral("private-v2.json");
+    QTest::newRow("public-v4") << static_cast<int>(darkeye::DatabaseKind::Public)
+                               << QStringLiteral("public-v4.json");
+    QTest::newRow("private-v3") << static_cast<int>(darkeye::DatabaseKind::Private)
+                                  << QStringLiteral("private-v3.json");
 }
 
 void SchemaSnapshotTest::currentSchemaMatchesFrozenSnapshot()

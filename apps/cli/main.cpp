@@ -206,10 +206,10 @@ int crawl(const QCommandLineParser &parser, const QStringList &args)
     QString error;
     for (bool readOnly : {true, false}) {
         if (!connection.open(path, readOnly, &error, true)) return fail("OPEN_FAILED", error);
+        if (connection.schemaVersion(&error) == QStringLiteral("2"))
+            return fail("QUEUE_NOT_READY", "请先启动新版桌面端升级私有库");
         if (!SchemaManager::validateStructure(connection, DatabaseKind::Private, &error))
             return fail("INCOMPATIBLE_SCHEMA", error);
-        if (!CrawlTaskRepository(connection.database()).ready(error))
-            return fail("QUEUE_NOT_READY", "请先启动新版桌面端迁移队列 " + error);
         if (!add && op != "cancel") break;
     }
     CrawlTaskRepository repository(connection.database());

@@ -141,7 +141,12 @@ void CollectorClientTest::sharedQueue()
         cli.start(DARKEYE_CLI, args(command));
         return result(cli);
     };
+    QSqlQuery old(db.database());
+    QVERIFY(old.exec("PRAGMA user_version=2"));
+    QVERIFY(old.exec("DROP TABLE crawl_queue"));
     QCOMPARE(run({"list"})["code"].toString(), "QUEUE_NOT_READY");
+    QVERIFY(SchemaManager::migrateToCurrent(db, DatabaseKind::Private));
+    QVERIFY(run({"list"})["ok"].toBool());
     FakeCollector server(json({{"ok",true},{"data",QJsonObject{{"jp_title","test"}}}}));
     const auto url = server.url("/api/v1/work");
     {
@@ -238,16 +243,19 @@ void CollectorClientTest::migrateQueue()
     QTemporaryDir root;
     SqliteConnection db;
     QVERIFY(db.open(root.filePath("old.db")));
+    QVERIFY(SchemaManager::initializeEmptyDatabase(db, DatabaseKind::Private));
     QSqlQuery q(db.database());
+    QVERIFY(q.exec("PRAGMA user_version=2"));
+    QVERIFY(q.exec("DROP TABLE crawl_queue"));
     QVERIFY(q.exec("CREATE TABLE crawl_task(task_id TEXT PRIMARY KEY,position INTEGER,descriptor TEXT)"));
     QVERIFY(q.exec(R"(INSERT INTO crawl_task VALUES
         ('second',2,'{"serial":"X-2","gui":true,"fields":["director"],"update_mode":"selected"}'),
         ('first',1,'{"serial":"X-1","gui":false,"fields":["cover"],"update_mode":"selected",
                      "retries":2,"cover_only":true,"payload":{"jp_title":"saved"}}'),
         ('third',3,'{"serial":"X-3"}'))"));
-    CrawlerScheduler scheduler({}, {}, nullptr, db.database());
-    QVERIFY(scheduler.hasTaskStore());
     QString error;
+    QVERIFY2(SchemaManager::migrateToCurrent(db, DatabaseKind::Private, &error), qPrintable(error));
+    QCOMPARE(db.schemaVersion(), QStringLiteral("3"));
     const auto rows = CrawlTaskRepository(db.database()).list(true, 0, error);
     QCOMPARE(rows.size(), 3);
     QCOMPARE(rows[0].taskId, "first");
@@ -257,7 +265,6 @@ void CollectorClientTest::migrateQueue()
     QVERIFY(rows[1].withGui);
     QVERIFY(rows[1].selectedFields.contains("director"));
     QCOMPARE(rows[2].status, "review");
-    QCOMPARE(QDir(root.filePath("private_backup")).entryList({"*.db"}).size(), 1);
     const auto oldObjectsGone = [&] {
         if (!q.exec("SELECT count(*) FROM sqlite_master WHERE name IN ('crawl_task','crawl_task_legacy')")
             || !q.next()) return false;
@@ -272,17 +279,19 @@ void CollectorClientTest::migrateQueue()
     QVERIFY(q.exec(R"(INSERT INTO crawl_task_legacy VALUES ('obsolete',0,'{"serial":"X-4"}'))"));
     QVERIFY(q.exec("CREATE VIEW crawl_task AS SELECT task_id,position,descriptor FROM crawl_queue WHERE 0"));
     CrawlTaskRepository queue(db.database());
-    QVERIFY2(queue.initialize({}, error), qPrintable(error));
+    QVERIFY(q.exec("PRAGMA user_version=2"));
+    QVERIFY2(SchemaManager::migrateToCurrent(db, DatabaseKind::Private, &error), qPrintable(error));
     QVERIFY(oldObjectsGone());
     QCOMPARE(queue.list(true, 0, error).size(), 3);
-    QVERIFY2(queue.initialize({}, error), qPrintable(error));
+    QVERIFY2(SchemaManager::migrateToCurrent(db, DatabaseKind::Private, &error), qPrintable(error));
     QVERIFY(oldObjectsGone());
-    QCOMPARE(QDir(root.filePath("private_backup")).entryList({"*.db"}).size(), 2);
 
     // A failed import must roll back without dropping the source table.
     QVERIFY(q.exec("CREATE TABLE crawl_task(task_id TEXT PRIMARY KEY,position INTEGER,descriptor TEXT)"));
     QVERIFY(q.exec("INSERT INTO crawl_task VALUES ('broken',0,'{}')"));
-    QVERIFY(!queue.initialize({}, error));
+    QVERIFY(q.exec("PRAGMA user_version=2"));
+    QVERIFY(!SchemaManager::migrateToCurrent(db, DatabaseKind::Private, &error));
+    QCOMPARE(db.schemaVersion(), QStringLiteral("2"));
     QVERIFY(q.exec("SELECT task_id FROM crawl_task"));
     QVERIFY(q.next());
     QCOMPARE(q.value(0).toString(), "broken");
@@ -312,6 +321,7 @@ void CollectorClientTest::recoverCommittedWork()
     QTemporaryDir root;
     SqliteConnection db, works;
     QVERIFY(db.open(root.filePath("private.db")));
+    QVERIFY(SchemaManager::initializeEmptyDatabase(db, DatabaseKind::Private));
     QVERIFY(works.open(root.filePath("public.db")));
     QVERIFY(SchemaManager::initializeEmptyDatabase(works, DatabaseKind::Public));
     CrawlTaskRepository queue(db.database());
@@ -449,6 +459,7 @@ void CollectorClientTest::restoresCapturedTaskFromSqlite()
     {
         SqliteConnection connection;
         QVERIFY(connection.open(path, false));
+        QVERIFY(SchemaManager::initializeEmptyDatabase(connection, DatabaseKind::Private));
         FakeCollector server(json({{QStringLiteral("ok"), true}, {QStringLiteral("data"), captured}}));
         CrawlerScheduler scheduler(server.url(endpoint), {}, nullptr, connection.database());
         QVERIFY(scheduler.hasTaskStore());
@@ -510,6 +521,7 @@ void CollectorClientTest::holdsLegacyTasksForReviewAndClearsThem()
     QVERIFY(directory.isValid());
     SqliteConnection connection;
     QVERIFY(connection.open(directory.filePath(QStringLiteral("private.db")), false));
+    QVERIFY(SchemaManager::initializeEmptyDatabase(connection, DatabaseKind::Private));
     const QString serial = QStringLiteral("TEST-001");
     CrawlerScheduler scheduler({}, {serial}, nullptr, connection.database());
     QVERIFY(scheduler.hasTaskStore());

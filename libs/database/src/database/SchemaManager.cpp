@@ -1,6 +1,7 @@
 #include "database/SchemaManager.h"
 
 #include "database/SqlScriptRunner.h"
+#include "database/repositories/CrawlTaskRepository.h"
 #include "database/Transaction.h"
 #include "settings/Paths.h"
 
@@ -21,8 +22,8 @@ namespace darkeye {
 
 namespace {
 
-constexpr int kRequiredPublicDbVersion = 3;
-constexpr int kRequiredPrivateDbVersion = 2;
+constexpr int kRequiredPublicDbVersion = 4;
+constexpr int kRequiredPrivateDbVersion = 3;
 constexpr char kWorkCoverSourceSchema[] = ":/sql/public/v2-v3/work-cover-source.sql";
 constexpr char kWorkFanartSchema[] = ":/sql/public/v2-v3/work-fanart.sql";
 
@@ -52,6 +53,9 @@ QMap<QString, QStringList> requiredColumns(DatabaseKind kind)
 {
     if (kind == DatabaseKind::Public) {
         return {
+            {QStringLiteral("crawl_receipt"),
+             {QStringLiteral("task_id"), QStringLiteral("work_id"), QStringLiteral("original_cover"),
+              QStringLiteral("cover_pending")}},
             {QStringLiteral("work"),
              QStringList{QStringLiteral("work_id"), QStringLiteral("serial_number"),
               QStringLiteral("runtime"), QStringLiteral("notes"),
@@ -84,6 +88,10 @@ QMap<QString, QStringList> requiredColumns(DatabaseKind kind)
         };
     }
     return {
+        {QStringLiteral("crawl_queue"),
+         {QStringLiteral("task_id"), QStringLiteral("serial"), QStringLiteral("position"),
+          QStringLiteral("descriptor"), QStringLiteral("status"), QStringLiteral("claimed"),
+          QStringLiteral("updated")}},
         {QStringLiteral("favorite_actress"),
          {QStringLiteral("favorite_actress_id"), QStringLiteral("actress_id"),
           QStringLiteral("jp_name"), QStringLiteral("added_time")}},
@@ -223,6 +231,7 @@ QStringList SchemaManager::requiredTables(DatabaseKind kind)
 {
     if (kind == DatabaseKind::Public) {
         return {
+            QStringLiteral("crawl_receipt"),
             QStringLiteral("actor"),
             QStringLiteral("actor_name"),
             QStringLiteral("actress"),
@@ -242,6 +251,7 @@ QStringList SchemaManager::requiredTables(DatabaseKind kind)
         };
     }
     return {
+        QStringLiteral("crawl_queue"),
         QStringLiteral("favorite_actress"),
         QStringLiteral("favorite_work"),
         QStringLiteral("love_making"),
@@ -364,7 +374,7 @@ bool SchemaManager::migrateToCurrent(SqliteConnection &connection, DatabaseKind 
     }
 
     const QString currentVersion = connection.schemaVersion(errorMessage).trimmed();
-    const bool completePublicV3 = kind == DatabaseKind::Public && currentVersion == QStringLiteral("3")
+    const bool completePublicV3 = kind == DatabaseKind::Public && currentVersion == requiredVersion(kind)
         && (needsWorkV3Upgrade(connection) || needsActressBirthplaceUpgrade(connection)
             || needsPersonAvatarLockUpgrade(connection) || needsTagLanguageUpgrade(connection)
             || needsTagGroupRemoval(connection)
@@ -375,7 +385,7 @@ bool SchemaManager::migrateToCurrent(SqliteConnection &connection, DatabaseKind 
     }
     if (kind == DatabaseKind::Public
         && (currentVersion == QStringLiteral("1.0") || currentVersion == QStringLiteral("2")
-            || completePublicV3)) {
+            || currentVersion == QStringLiteral("3") || completePublicV3)) {
         if (currentVersion == QStringLiteral("1.0") && !migratePublicFromV1(connection, errorMessage))
             return false;
 
@@ -468,14 +478,19 @@ bool SchemaManager::migrateToCurrent(SqliteConnection &connection, DatabaseKind 
             && !SqlScriptRunner::executeResource(connection.database(),
                     QStringLiteral(":/sql/public/v2-v3/label-name.sql"), errorMessage))
             return false;
+        if (currentVersion != requiredVersion(kind)
+            && !SqlScriptRunner::executeResource(connection.database(),
+                    QStringLiteral(":/sql/public/v3-v4/migration.sql"), errorMessage))
+            return false;
         if (!validateCurrentSchema(connection, kind, errorMessage))
             return false;
         return transaction.commit() || setError(errorMessage, transaction.errorString());
     }
 
     if (kind == DatabaseKind::Private
-        && (currentVersion == QStringLiteral("1.0") || currentVersion == QStringLiteral("1.1")))
-        return migratePrivateToV2(connection, currentVersion == QStringLiteral("1.0"), errorMessage);
+        && (currentVersion == QStringLiteral("1.0") || currentVersion == QStringLiteral("1.1")
+            || currentVersion == QStringLiteral("2")))
+        return migratePrivateToV3(connection, currentVersion, errorMessage);
 
     return setError(errorMessage, QStringLiteral("不支持的数据库版本：%1（目标版本 %2）")
         .arg(currentVersion.isEmpty() ? QStringLiteral("未知") : currentVersion, requiredVersion(kind)));
@@ -638,7 +653,7 @@ bool SchemaManager::migratePublicFromV1(SqliteConnection &connection, QString *e
     return true;
 }
 
-bool SchemaManager::migratePrivateToV2(SqliteConnection &connection, bool rebuildFavorites,
+bool SchemaManager::migratePrivateToV3(SqliteConnection &connection, const QString &version,
                                        QString *errorMessage)
 {
     const QSqlDatabase database = connection.database();
@@ -646,7 +661,7 @@ bool SchemaManager::migratePrivateToV2(SqliteConnection &connection, bool rebuil
     if (!transaction.isActive())
         return setError(errorMessage, transaction.errorString());
 
-    if (rebuildFavorites
+    if (version == QStringLiteral("1.0")
         && (!SqlScriptRunner::executeResource(
                 database, QStringLiteral(":/sql/private/v1.0-v1.1/RBfavorite_actress.sql"),
                 errorMessage)
@@ -655,9 +670,17 @@ bool SchemaManager::migratePrivateToV2(SqliteConnection &connection, bool rebuil
                 errorMessage)))
         return false;
 
-    if (!SqlScriptRunner::executeResource(
-            database, QStringLiteral(":/sql/private/v1.1-v2/migration.sql"), errorMessage)
-        || !validateCurrentSchema(connection, DatabaseKind::Private, errorMessage))
+    if (version != QStringLiteral("2")
+        && !SqlScriptRunner::executeResource(database,
+            QStringLiteral(":/sql/private/v1.1-v2/migration.sql"), errorMessage))
+        return false;
+    if (!SqlScriptRunner::executeResource(database,
+            QStringLiteral(":/sql/private/v2-v3/migration.sql"), errorMessage))
+        return false;
+    QString error;
+    if (!CrawlTaskRepository(database).importLegacyTable(error))
+        return setError(errorMessage, error);
+    if (!validateCurrentSchema(connection, DatabaseKind::Private, errorMessage))
         return false;
 
     return transaction.commit() || setError(errorMessage, transaction.errorString());

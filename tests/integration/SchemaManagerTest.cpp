@@ -29,11 +29,12 @@ private slots:
     void importsPeopleSeedIntoExistingEmptyLibrary();
     void acceptsPublicUserVersionWithoutLegacyTable();
     void initializesAndValidatesPrivateDatabase();
-    void migratesPublicV1DataToV3();
+    void migratesPublicV1DataToV4();
     void migratesPublicV2AndRestoresLegacyBackup();
     void completesPartiallyUpgradedPublicV3();
-    void migratesPrivateLegacyDataToV2_data();
-    void migratesPrivateLegacyDataToV2();
+    void preservesExistingCrawlReceipts();
+    void migratesPrivateLegacyDataToV3_data();
+    void migratesPrivateLegacyDataToV3();
     void rejectsUnknownNonEmptySchema();
     void migratesFrozenLegacyDatabase_data();
     void migratesFrozenLegacyDatabase();
@@ -67,7 +68,7 @@ void SchemaManagerTest::initializesAndValidatesPublicDatabase()
     QVERIFY2(darkeye::SchemaManager::initializeEmptyDatabase(
                  connection, darkeye::DatabaseKind::Public, &errorMessage),
              qPrintable(errorMessage));
-    QCOMPARE(connection.schemaVersion(), QStringLiteral("3"));
+    QCOMPARE(connection.schemaVersion(), QStringLiteral("4"));
     QVERIFY(connection.database().tables(QSql::Tables).contains(QStringLiteral("work")));
     QVERIFY(connection.database().tables(QSql::Views).contains(QStringLiteral("v_work_all_info")));
     QVERIFY(!darkeye::SchemaManager::needsTagGroupRemoval(connection));
@@ -159,7 +160,7 @@ void SchemaManagerTest::acceptsPublicUserVersionWithoutLegacyTable()
              qPrintable(errorMessage));
     QSqlQuery query(connection.database());
     QVERIFY(query.exec(QStringLiteral("DROP TABLE db_version")));
-    QCOMPARE(connection.schemaVersion(), QStringLiteral("3"));
+    QCOMPARE(connection.schemaVersion(), QStringLiteral("4"));
     QVERIFY2(darkeye::SchemaManager::validateCurrentSchema(
                  connection, darkeye::DatabaseKind::Public, &errorMessage),
              qPrintable(errorMessage));
@@ -177,12 +178,12 @@ void SchemaManagerTest::initializesAndValidatesPrivateDatabase()
     QVERIFY2(darkeye::SchemaManager::migrateToCurrent(
                  connection, darkeye::DatabaseKind::Private, &errorMessage),
              qPrintable(errorMessage));
-    QCOMPARE(connection.schemaVersion(), QStringLiteral("2"));
+    QCOMPARE(connection.schemaVersion(), QStringLiteral("3"));
     QVERIFY(!connection.database().tables(QSql::Tables).contains(QStringLiteral("db_version")));
     QVERIFY(connection.database().tables(QSql::Tables).contains(QStringLiteral("masturbation")));
 }
 
-void SchemaManagerTest::migratesPublicV1DataToV3()
+void SchemaManagerTest::migratesPublicV1DataToV4()
 {
     QTemporaryDir temporaryDirectory;
     QVERIFY(temporaryDirectory.isValid());
@@ -208,7 +209,7 @@ void SchemaManagerTest::migratesPublicV1DataToV3()
     QVERIFY2(darkeye::SchemaManager::migrateToCurrent(
                  connection, darkeye::DatabaseKind::Public, &errorMessage),
              qPrintable(errorMessage));
-    QCOMPARE(connection.schemaVersion(), QStringLiteral("3"));
+    QCOMPARE(connection.schemaVersion(), QStringLiteral("4"));
 
     QSqlQuery migratedQuery(connection.database());
     QVERIFY(migratedQuery.exec(QStringLiteral(
@@ -373,7 +374,7 @@ void SchemaManagerTest::migratesPublicV2AndRestoresLegacyBackup()
     QVERIFY(!fanart.next());
     fanart.finish();
     verifyLegacyCover();
-    QCOMPARE(connection.schemaVersion(), QStringLiteral("3"));
+    QCOMPARE(connection.schemaVersion(), QStringLiteral("4"));
     QVERIFY(!SchemaManager::needsPersonAvatarLockUpgrade(connection));
     for (const QString &table : {QStringLiteral("actor"), QStringLiteral("actress")}) {
         QSqlQuery avatars(connection.database());
@@ -530,6 +531,30 @@ void SchemaManagerTest::migratesPublicV2AndRestoresLegacyBackup()
     QCOMPARE(nameRows(actorNames), actorRows);
 }
 
+void SchemaManagerTest::preservesExistingCrawlReceipts()
+{
+    using namespace darkeye;
+    QTemporaryDir root;
+    SqliteConnection db;
+    QVERIFY(db.open(root.filePath("public.db")));
+    QVERIFY(SchemaManager::initializeEmptyDatabase(db, DatabaseKind::Public));
+    QSqlQuery q(db.database());
+    QVERIFY(q.exec("PRAGMA user_version=3"));
+    QVERIFY(q.exec("DROP TABLE db_version"));
+    QVERIFY(q.exec("INSERT INTO crawl_receipt VALUES ('task',42,'original.jpg',1)"));
+    QString error;
+    QVERIFY2(SchemaManager::migrateToCurrent(db, DatabaseKind::Public, &error), qPrintable(error));
+    QCOMPARE(db.schemaVersion(), QStringLiteral("4"));
+    QVERIFY(SchemaManager::migrateToCurrent(db, DatabaseKind::Public, &error));
+    QVERIFY(q.exec("SELECT work_id,original_cover,cover_pending FROM crawl_receipt WHERE task_id='task'"));
+    QVERIFY(q.next());
+    QCOMPARE(q.value(0).toInt(), 42);
+    QCOMPARE(q.value(1).toString(), "original.jpg");
+    QCOMPARE(q.value(2).toInt(), 1);
+    QVERIFY(q.exec("SELECT count(*) FROM db_version WHERE version='4'") && q.next());
+    QCOMPARE(q.value(0).toInt(), 1);
+}
+
 void SchemaManagerTest::completesPartiallyUpgradedPublicV3()
 {
     using darkeye::DatabaseKind;
@@ -552,7 +577,7 @@ void SchemaManagerTest::completesPartiallyUpgradedPublicV3()
     QVERIFY(SchemaManager::needsWorkV3Upgrade(connection));
     QVERIFY2(SchemaManager::migrateToCurrent(connection, DatabaseKind::Public, &error), qPrintable(error));
     QVERIFY(!SchemaManager::needsWorkV3Upgrade(connection));
-    QCOMPARE(connection.schemaVersion(), QStringLiteral("3"));
+    QCOMPARE(connection.schemaVersion(), QStringLiteral("4"));
     QVERIFY(query.exec(QStringLiteral("DROP TABLE work_fanart")));
     QVERIFY(query.exec(QStringLiteral("ALTER TABLE work ADD COLUMN fanart TEXT")));
     const QString legacyFanart = QStringLiteral(
@@ -618,12 +643,12 @@ void SchemaManagerTest::completesPartiallyUpgradedPublicV3()
     QVERIFY(SchemaManager::needsTagLanguageUpgrade(connection));
     QVERIFY2(SchemaManager::migrateToCurrent(connection, DatabaseKind::Public, &error), qPrintable(error));
     QVERIFY(!SchemaManager::needsTagLanguageUpgrade(connection));
-    QCOMPARE(connection.schemaVersion(), QStringLiteral("3"));
+    QCOMPARE(connection.schemaVersion(), QStringLiteral("4"));
     QVERIFY(query.exec(QStringLiteral("ALTER TABLE work DROP COLUMN image2_url")));
     QVERIFY(SchemaManager::needsWorkV3Upgrade(connection));
     QVERIFY2(SchemaManager::migrateToCurrent(connection, DatabaseKind::Public, &error), qPrintable(error));
     QVERIFY(!SchemaManager::needsWorkV3Upgrade(connection));
-    QCOMPARE(connection.schemaVersion(), QStringLiteral("3"));
+    QCOMPARE(connection.schemaVersion(), QStringLiteral("4"));
 
     QVERIFY(query.exec(QStringLiteral("ALTER TABLE work DROP COLUMN mgs_id")));
     QVERIFY(query.exec(QStringLiteral(
@@ -663,7 +688,7 @@ void SchemaManagerTest::completesPartiallyUpgradedPublicV3()
     QVERIFY(SchemaManager::needsTagGroupRemoval(connection));
     QVERIFY2(SchemaManager::migrateToCurrent(connection, DatabaseKind::Public, &error), qPrintable(error));
     QVERIFY(!SchemaManager::needsTagGroupRemoval(connection));
-    QCOMPARE(connection.schemaVersion(), QStringLiteral("3"));
+    QCOMPARE(connection.schemaVersion(), QStringLiteral("4"));
     QVERIFY(query.exec(QStringLiteral("SELECT name_language FROM tag WHERE tag_id=1")));
     QVERIFY(query.next());
     QCOMPARE(query.value(0).toString(), QStringLiteral("ja"));
@@ -683,17 +708,17 @@ void SchemaManagerTest::completesPartiallyUpgradedPublicV3()
     QVERIFY(SchemaManager::needsActressBirthplaceUpgrade(connection));
     QVERIFY2(SchemaManager::migrateToCurrent(connection, DatabaseKind::Public, &error), qPrintable(error));
     QVERIFY(!SchemaManager::needsActressBirthplaceUpgrade(connection));
-    QCOMPARE(connection.schemaVersion(), QStringLiteral("3"));
+    QCOMPARE(connection.schemaVersion(), QStringLiteral("4"));
 }
 
-void SchemaManagerTest::migratesPrivateLegacyDataToV2_data()
+void SchemaManagerTest::migratesPrivateLegacyDataToV3_data()
 {
     QTest::addColumn<QString>("legacyVersion");
     QTest::newRow("v1.0") << QStringLiteral("1.0");
     QTest::newRow("v1.1") << QStringLiteral("1.1");
 }
 
-void SchemaManagerTest::migratesPrivateLegacyDataToV2()
+void SchemaManagerTest::migratesPrivateLegacyDataToV3()
 {
     QFETCH(QString, legacyVersion);
     QTemporaryDir temporaryDirectory;
@@ -741,7 +766,7 @@ void SchemaManagerTest::migratesPrivateLegacyDataToV2()
     QVERIFY2(darkeye::SchemaManager::migrateToCurrent(
                  connection, darkeye::DatabaseKind::Private, &errorMessage),
              qPrintable(errorMessage));
-    QCOMPARE(connection.schemaVersion(), QStringLiteral("2"));
+    QCOMPARE(connection.schemaVersion(), QStringLiteral("3"));
     QVERIFY(!connection.database().tables(QSql::Tables).contains(QStringLiteral("db_version")));
     for (const QString &table : tables) {
         QVERIFY(insertQuery.exec(QStringLiteral("SELECT * FROM %1 ORDER BY 1").arg(table)));
@@ -865,8 +890,8 @@ void SchemaManagerTest::managerBacksUpBeforeMigratingLegacyDatabase()
     darkeye::DatabaseManager manager;
     QString errorMessage;
     QVERIFY2(manager.initialize(paths, &errorMessage), qPrintable(errorMessage));
-    QCOMPARE(manager.publicConnection().schemaVersion(), QStringLiteral("3"));
-    QCOMPARE(manager.privateConnection().schemaVersion(), QStringLiteral("2"));
+    QCOMPARE(manager.publicConnection().schemaVersion(), QStringLiteral("4"));
+    QCOMPARE(manager.privateConnection().schemaVersion(), QStringLiteral("3"));
     const QString backupDirectory = privateDatabase ? paths.privateBackupDirectory()
                                                     : paths.publicBackupDirectory();
     const QString pattern = privateDatabase ? QStringLiteral("private-pre-migration-*.db")

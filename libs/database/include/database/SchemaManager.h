@@ -40,7 +40,7 @@ public:
 private:
     static bool isEmpty(const QSqlDatabase &database);
     static bool migratePublicFromV1(SqliteConnection &connection, QString *errorMessage);
-    static bool migratePrivateToV2(SqliteConnection &connection, bool rebuildFavorites,
+    static bool migratePrivateToV3(SqliteConnection &connection, const QString &version,
                                    QString *errorMessage);
 };
 

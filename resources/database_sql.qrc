@@ -19,5 +19,7 @@
         <file alias="actress_all_info.sql">sql/actress_all_info.sql</file>
         <file alias="actor_all_info.sql">sql/actor_all_info.sql</file>
         <file alias="private/v1.1-v2/migration.sql">sql/private/v1.1-v2/migration.sql</file>
+        <file alias="public/v3-v4/migration.sql">sql/public/v3-v4/migration.sql</file>
+        <file alias="private/v2-v3/migration.sql">sql/private/v2-v3/migration.sql</file>
     </qresource>
 </RCC>

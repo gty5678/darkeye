@@ -1,12 +1,10 @@
 #include "crawler/CrawlerScheduler.h"
 
 #include "crawler/CollectorClient.h"
-#include "database/Transaction.h"
+#include <QFileInfo>
 
 #include <QDateTime>
 #include <QJsonArray>
-#include <QJsonDocument>
-#include <QSqlError>
 #include <QSqlQuery>
 #include <QUuid>
 #include <QRandomGenerator>
@@ -32,11 +30,24 @@ CrawlerScheduler::CrawlerScheduler(QUrl workApiBaseUrl, const QStringList &unfin
     qRegisterMetaType<CrawlTaskSnapshot>();
     qRegisterMetaType<CrawlWorkflowState>();
     m_scheduleTimer.setSingleShot(true);
+    m_scheduleTimer.setTimerType(Qt::PreciseTimer);
     connect(&m_scheduleTimer, &QTimer::timeout, this, &CrawlerScheduler::onScheduleTimeout);
     connect(m_collector, &CollectorClient::requestFinished, this,
             &CrawlerScheduler::onCollectorFinished);
 
     m_taskStoreReady = m_taskDatabase.isValid() && restoreTasks(unfinishedSerials);
+    if (m_taskStoreReady) {
+        connect(&m_discoveryTimer, &QTimer::timeout, this, [this, version = qint64(-1)]() mutable {
+            QSqlQuery query(m_taskDatabase);
+            if (!query.exec("PRAGMA data_version") || !query.next()) return;
+            const auto current = query.value(0).toLongLong();
+            query.finish();
+            if (current == version) return;
+            version = current;
+            discover();
+        });
+        m_discoveryTimer.start(2000);
+    }
     if (!m_taskDatabase.isValid())
     {
         for (const QString &value : unfinishedSerials)
@@ -57,112 +68,98 @@ bool CrawlerScheduler::hasTaskStore() const noexcept { return m_taskStoreReady; 
 
 bool CrawlerScheduler::restoreTasks(const QStringList &legacySerials)
 {
-    QSqlQuery query(m_taskDatabase);
-    if (!query.exec(QStringLiteral(
-            "CREATE TABLE IF NOT EXISTS crawl_task ("
-            "task_id TEXT PRIMARY KEY, position INTEGER NOT NULL, descriptor TEXT NOT NULL)"))
-        || !query.exec(QStringLiteral("SELECT task_id, descriptor FROM crawl_task ORDER BY position")))
-    {
-        m_taskStoreError = query.lastError().text();
-        return false;
-    }
-    while (query.next())
-    {
-        const auto stored = QJsonDocument::fromJson(query.value(1).toByteArray()).object();
-        const QString serial = stored.value(QStringLiteral("serial")).toString();
-        if (serial.isEmpty())
-        {
-            m_taskStoreError = QStringLiteral("采集任务记录无效");
+    if (m_taskDatabase.databaseName() != ":memory:") {
+        const auto path = QFileInfo(m_taskDatabase.databaseName()).canonicalFilePath();
+        if (path.isEmpty()) {
+            m_taskStoreError = QStringLiteral("无法定位任务数据库");
             return false;
         }
-        QSet<QString> fields;
-        for (const auto &field : stored.value(QStringLiteral("fields")).toArray())
-            fields.insert(field.toString());
-        QueueItem item{serial, stored.value(QStringLiteral("gui")).toBool(), fields,
-                       query.value(0).toString()};
-        item.payload = stored.value(QStringLiteral("payload")).toObject();
-        item.retryCount = stored.value(QStringLiteral("retries")).toInt();
-        item.coverOnly = stored.value(QStringLiteral("cover_only")).toBool();
-        item.reviewReason = stored.value(QStringLiteral("review")).toString();
-        if (stored.value(QStringLiteral("update_mode")).toString() == QStringLiteral("selected")
-            && fields.isEmpty())
-            item.reviewReason = QStringLiteral("采集字段记录无效，请重新提交");
-        item.state = item.payload.isEmpty() ? CrawlWorkflowState::Queued : CrawlWorkflowState::Persisting;
-        m_unfinishedTasks.insert(serial, item);
-        if (item.reviewReason.isEmpty())
-            m_queue.enqueue(serial);
+        m_executorLock = std::make_unique<QLockFile>(path + ".crawler.lock");
+        m_executorLock->setStaleLockTime(0);
+        if (!m_executorLock->tryLock()) {
+            m_taskStoreError = QStringLiteral("其他桌面进程正在管理此队列");
+            return false;
+        }
     }
-    query.finish();
-    bool imported = false;
-    for (const QString &value : legacySerials)
-    {
-        const QString serial = normalizedSerial(value);
-        if (serial.isEmpty() || m_unfinishedTasks.contains(serial))
-            continue;
-        QueueItem item{serial, false, {}, QUuid::createUuid().toString()};
-        item.reviewReason = QStringLiteral("旧任务缺少字段范围，请重新提交");
-        m_unfinishedTasks.insert(serial, item);
-        imported = true;
-    }
-    return !imported || saveTasks();
+    return CrawlTaskRepository(m_taskDatabase).initialize(legacySerials, m_taskStoreError)
+        && refreshQueue();
 }
 
-bool CrawlerScheduler::saveTasks()
+bool CrawlerScheduler::refreshQueue()
 {
-    Transaction transaction(m_taskDatabase, Transaction::Mode::Immediate);
-    if (!transaction.isActive(&m_taskStoreError))
-        return false;
-    QSqlQuery query(m_taskDatabase);
-    if (!query.exec(QStringLiteral("DELETE FROM crawl_task"))
-        || !query.prepare(QStringLiteral("INSERT INTO crawl_task VALUES (?, ?, ?)")))
-    {
-        m_taskStoreError = query.lastError().text();
-        return false;
-    }
-    QStringList ordered;
-    if (!m_currentSerial.isEmpty() && m_unfinishedTasks.contains(m_currentSerial))
-        ordered.append(m_currentSerial);
-    ordered.append(m_queue);
-    QStringList remaining = m_unfinishedTasks.keys();
-    remaining.sort();
-    QSet<QString> seen;
-    int position = 0;
-    ordered.append(remaining);
-    for (const QString &serial : std::as_const(ordered))
-    {
-        if (seen.contains(serial))
+    m_taskStoreError.clear();
+    const auto tasks = CrawlTaskRepository(m_taskDatabase).list(true, 0, m_taskStoreError);
+    if (!m_taskStoreError.isEmpty()) return false;
+    QQueue<QString> queue;
+    QHash<QString, QueueItem> unfinished;
+    for (const auto &task : tasks) {
+        const auto &serial = task.serialNumber;
+        if (task.status == "running") {
+            if (m_currentSerial == serial)
+                unfinished.insert(serial, m_unfinishedTasks.value(serial));
             continue;
-        seen.insert(serial);
-        const QueueItem &item = m_unfinishedTasks[serial];
-        QJsonArray fields;
-        for (const QString &field : item.selectedFields)
-            fields.append(field);
-        const QJsonObject descriptor{
-            {QStringLiteral("serial"), serial}, {QStringLiteral("gui"), item.withGui},
-            {QStringLiteral("fields"), fields}, {QStringLiteral("payload"), item.payload},
-            {QStringLiteral("update_mode"), item.selectedFields.isEmpty() ? QStringLiteral("all")
-                                                                          : QStringLiteral("selected")},
-            {QStringLiteral("state"), static_cast<int>(item.state)},
-            {QStringLiteral("retries"), item.retryCount},
-            {QStringLiteral("cover_only"), item.coverOnly},
-            {QStringLiteral("review"), item.reviewReason},
-        };
-        query.bindValue(0, item.taskId);
-        query.bindValue(1, position++);
-        query.bindValue(2, QString::fromUtf8(QJsonDocument(descriptor).toJson(QJsonDocument::Compact)));
-        if (!query.exec())
-        {
-            m_taskStoreError = query.lastError().text();
-            return false;
         }
+        unfinished.insert(serial, task);
+        if (task.status == "queued")
+            queue.enqueue(serial);
     }
-    query.finish();
-    return transaction.commit(&m_taskStoreError);
+    m_unfinishedTasks.swap(unfinished);
+    m_queue.swap(queue);
+    return true;
+}
+
+void CrawlerScheduler::storeFailure()
+{
+    m_scheduleTimer.stop();
+    m_discoveryTimer.stop();
+    m_paused = true;
+    m_taskStoreReady = false;
+    emit pausedChanged(true);
+    emit taskStoreFailed(m_taskStoreError);
+}
+
+void CrawlerScheduler::discover()
+{
+    const auto previous = pendingSerials();
+    if (!refreshQueue()) {
+        storeFailure();
+        return;
+    }
+    if (previous != pendingSerials()) emit queueChanged();
+    if (!m_paused && !m_workFetchBusy && !m_queue.isEmpty() && !m_scheduleTimer.isActive())
+        scheduleNext(0);
 }
 
 void CrawlerScheduler::enqueue(const QStringList &serialNumbers, bool withGui,
                                const QSet<QString> &selectedFields, bool prepend)
 {
+    if (m_taskDatabase.isValid()) {
+        if (!m_taskStoreReady) {
+            emit taskStoreFailed(m_taskStoreError);
+            return;
+        }
+        auto ordered = serialNumbers;
+        if (prepend) std::reverse(ordered.begin(), ordered.end());
+        bool accepted = false;
+        for (const auto &value : std::as_const(ordered)) {
+            CrawlTask task{normalizedSerial(value), withGui, selectedFields};
+            if (task.serialNumber.isEmpty()) continue;
+            QString error;
+            if (!CrawlTaskRepository(m_taskDatabase).submit(task, prepend, true, error)) {
+                emit taskStoreFailed(error == "CONFLICT"
+                    ? tr("%1 已有不同采集范围的任务").arg(task.serialNumber) : error);
+                continue;
+            }
+            accepted = true;
+        }
+        if (!accepted) return;
+        if (m_paused) {
+            m_paused = false;
+            emit pausedChanged(false);
+        }
+        discover();
+        return;
+    }
     QStringList batch;
     QSet<QString> seen;
     for (const QString &value : serialNumbers)
@@ -221,7 +218,17 @@ void CrawlerScheduler::pause(bool clearQueue)
 {
     m_paused = true;
     m_scheduleTimer.stop();
-    if (clearQueue)
+    if (clearQueue && m_taskDatabase.isValid()) {
+        if (!m_taskStoreReady) return;
+        QStringList ids;
+        for (const auto &item : std::as_const(m_unfinishedTasks))
+            if (!m_activeTasks.contains(item.serialNumber)) ids.append(item.taskId);
+        if (!CrawlTaskRepository(m_taskDatabase).clear(ids, m_taskStoreError) || !refreshQueue()) {
+            storeFailure();
+            return;
+        }
+        emit queueChanged();
+    } else if (clearQueue)
     {
         m_queue.clear();
         for (auto it = m_unfinishedTasks.begin(); it != m_unfinishedTasks.end();)
@@ -240,6 +247,20 @@ void CrawlerScheduler::pause(bool clearQueue)
 
 void CrawlerScheduler::resume()
 {
+    if (m_taskDatabase.isValid()) {
+        if (!m_taskStoreReady) {
+            emit taskStoreFailed(m_taskStoreError);
+            return;
+        }
+        if (!CrawlTaskRepository(m_taskDatabase).retry(m_taskStoreError)) {
+            storeFailure();
+            return;
+        }
+        m_paused = false;
+        emit pausedChanged(false);
+        discover();
+        return;
+    }
     if (!m_paused && !canRetryIdleTasks())
         return;
     if (!publishUnfinished())
@@ -277,6 +298,12 @@ bool CrawlerScheduler::canRetryIdleTasks() const
 }
 int CrawlerScheduler::queuedCount() const noexcept { return m_queue.size(); }
 
+void CrawlerScheduler::recordFailure(const QString &serial, const QString &reason)
+{
+    if (m_activeTasks.contains(serial))
+        m_unfinishedTasks[serial].lastError = reason;
+}
+
 void CrawlerScheduler::requireReview(const QString &serial, const QString &reason)
 {
     if (m_activeTasks.contains(serial))
@@ -295,10 +322,11 @@ void CrawlerScheduler::checkpointCover(const QString &serial)
 QStringList CrawlerScheduler::pendingSerials() const
 {
     QStringList serials = m_queue;
+    const QSet<QString> queued(m_queue.begin(), m_queue.end());
     QStringList suspended;
     for (const auto &item : m_unfinishedTasks)
     {
-        if (m_queue.contains(item.serialNumber) || m_activeTasks.contains(item.serialNumber))
+        if (queued.contains(item.serialNumber) || m_activeTasks.contains(item.serialNumber))
             continue;
         const QString reason = item.reviewReason.isEmpty() ? QStringLiteral("等待重试") : item.reviewReason;
         suspended.append(QStringLiteral("%1 · %2").arg(item.serialNumber, reason));
@@ -319,22 +347,36 @@ void CrawlerScheduler::onScheduleTimeout()
 
     const QString serial = m_queue.dequeue();
     QueueItem &item = m_unfinishedTasks[serial];
-    item.state = item.payload.isEmpty() ? CrawlWorkflowState::Crawling : CrawlWorkflowState::Persisting;
-    m_currentSerial = serial;
-    if (!publishUnfinished())
-    {
-        m_currentSerial.clear();
-        m_queue.prepend(serial);
-        emit queueChanged();
-        return;
+    if (m_taskStoreReady) {
+        m_taskStoreError.clear();
+        if (!CrawlTaskRepository(m_taskDatabase).claim(item.taskId, m_taskStoreError)) {
+            if (!m_taskStoreError.isEmpty()) storeFailure();
+            else {
+                discover(); // CLI cancellation won the race.
+                emit queueChanged();
+            }
+            return;
+        }
+        item.status = "running";
+        item.claimed = true;
     }
+    const auto state = item.payload.isEmpty() ? CrawlWorkflowState::Crawling : CrawlWorkflowState::Persisting;
+    m_currentSerial = serial;
+    if (!m_taskDatabase.isValid()) publishUnfinished();
     m_lastScheduleMilliseconds = QDateTime::currentMSecsSinceEpoch();
     m_workFetchBusy = true;
-    const CrawlTaskSnapshot task{serial, item.state, item.withGui, item.selectedFields};
+    const CrawlTaskSnapshot task{serial, state, item.withGui, item.selectedFields};
     m_activeTasks.insert(serial, task);
     const QueueItem started = item;
+    if (!started.reviewReason.isEmpty() || (started.interrupted && started.withGui && !started.payload.isEmpty())) {
+        if (started.reviewReason.isEmpty()) requireReview(serial, tr("预览被中断，请核对后重新提交"));
+        finishCurrent(serial, false);
+        return;
+    }
     if (started.payload.isEmpty())
     {
+        m_nextRequest = m_lastScheduleMilliseconds + QRandomGenerator::global()->bounded(
+            minimumIntervalMilliseconds, maximumIntervalMilliseconds + 1);
         m_currentRequestTaskId = started.taskId;
         m_currentRequestId = m_collector->fetchWork(serial);
     }
@@ -396,6 +438,7 @@ void CrawlerScheduler::onCollectorFinished(quint64 requestId, CollectorRequestKi
                 break;
             }
         }
+        recordFailure(serial, detail);
         finishCurrent(serial, false);
         emit workFailed(serial, detail);
         return;
@@ -424,7 +467,7 @@ void CrawlerScheduler::onCollectorFinished(quint64 requestId, CollectorRequestKi
             }
         }
     }
-    item->state = CrawlWorkflowState::Persisting;
+    item->interrupted = false;
     item->payload = data;
     if (!publishUnfinished())
     {
@@ -440,7 +483,7 @@ void CrawlerScheduler::onCollectorFinished(quint64 requestId, CollectorRequestKi
 
 QString CrawlerScheduler::normalizedSerial(const QString &serialNumber)
 {
-    return serialNumber.trimmed();
+    return CrawlTask::normalize(serialNumber);
 }
 
 void CrawlerScheduler::scheduleNext(int delayMilliseconds)
@@ -450,6 +493,9 @@ void CrawlerScheduler::scheduleNext(int delayMilliseconds)
     if (delayMilliseconds < 0)
         delayMilliseconds = QRandomGenerator::global()->bounded(
             minimumIntervalMilliseconds, maximumIntervalMilliseconds + 1);
+    if (m_taskStoreReady && m_unfinishedTasks.value(m_queue.head()).payload.isEmpty())
+        delayMilliseconds = qMax<qint64>(delayMilliseconds,
+            m_nextRequest - QDateTime::currentMSecsSinceEpoch());
     m_scheduleTimer.start(delayMilliseconds);
 }
 
@@ -457,12 +503,10 @@ bool CrawlerScheduler::publishUnfinished()
 {
     if (m_taskDatabase.isValid())
     {
-        if (m_taskStoreReady && saveTasks())
+        if (m_taskStoreReady && !m_currentSerial.isEmpty()
+            && CrawlTaskRepository(m_taskDatabase).checkpoint(currentTask(), m_taskStoreError))
             return true;
-        m_scheduleTimer.stop();
-        m_paused = true;
-        emit pausedChanged(true);
-        emit taskStoreFailed(m_taskStoreError);
+        storeFailure();
         return false;
     }
     QStringList serials = m_unfinishedTasks.keys();
@@ -475,6 +519,21 @@ void CrawlerScheduler::finishCurrent(const QString &serial, bool succeeded)
 {
     if (serial != m_currentSerial || m_activeTasks.remove(serial) == 0)
         return;
+    if (m_taskDatabase.isValid()) {
+        auto &task = m_unfinishedTasks[serial];
+        if (!succeeded) ++task.retryCount;
+        if (succeeded) task.lastError.clear();
+        task.status = succeeded ? "succeeded" : !task.reviewReason.isEmpty() ? "review"
+                    : task.retryCount >= 3 ? "failed" : "retry";
+        if (m_taskStoreReady) publishUnfinished();
+        m_currentSerial.clear();
+        m_currentRequestId = 0;
+        m_currentRequestTaskId.clear();
+        m_workFetchBusy = false;
+        if (m_taskStoreReady) discover();
+        emit queueChanged();
+        return;
+    }
     m_currentSerial.clear();
     m_currentRequestId = 0;
     m_currentRequestTaskId.clear();

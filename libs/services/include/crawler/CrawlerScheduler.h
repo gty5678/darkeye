@@ -1,5 +1,8 @@
 #pragma once
 
+#include "database/repositories/CrawlTaskRepository.h"
+#include <QLockFile>
+#include <memory>
 #include <QHash>
 #include <QJsonObject>
 #include <QList>
@@ -44,7 +47,9 @@ public:
     void pause(bool clearQueue = false);
     void resume();
     void complete(const QString &serialNumber, bool succeeded);
+    void recordFailure(const QString &serialNumber, const QString &reason);
     void requireReview(const QString &serialNumber, const QString &reason);
+    [[nodiscard]] CrawlTask currentTask() const { return m_unfinishedTasks.value(m_currentSerial); }
     void checkpointCover(const QString &serialNumber);
     [[nodiscard]] bool hasTaskStore() const noexcept;
 
@@ -71,24 +76,19 @@ private:
                              const QJsonObject &payload, const QString &errorMessage,
                              int httpStatus);
 
-    struct QueueItem final
-    {
-        QString serialNumber;
-        bool withGui = false;
-        QSet<QString> selectedFields;
-        QString taskId;
-        QJsonObject payload = {};
-        CrawlWorkflowState state = CrawlWorkflowState::Queued;
-        int retryCount = 0;
-        bool coverOnly = false;
-        QString reviewReason = {};
-    };
+    using QueueItem = CrawlTask;
+    bool refreshQueue();
+    void discover();
+    void storeFailure();
+    std::unique_ptr<QLockFile> m_executorLock;
+    QTimer m_discoveryTimer;
+    qint64 m_nextRequest = 0;
 
     [[nodiscard]] static QString normalizedSerial(const QString &serialNumber);
     void scheduleNext(int delayMilliseconds = -1);
     bool publishUnfinished();
     bool restoreTasks(const QStringList &legacySerials);
-    bool saveTasks();
+
     void dispatchResult(const QueueItem &item);
     void finishCurrent(const QString &serialNumber, bool succeeded);
 

@@ -1,4 +1,6 @@
 #include "database/SchemaManager.h"
+#include "database/repositories/CrawlTaskRepository.h"
+#include <QRegularExpression>
 #include "database/repositories/ReferenceRepository.h"
 #include "database/repositories/TagQueryRepository.h"
 #include "settings/Paths.h"
@@ -148,6 +150,96 @@ int deleteTag(QSqlDatabase db, qint64 id, bool confirm)
     }
     return output(result);
 }
+QJsonObject taskJson(const CrawlTask &task)
+{
+    auto result = task.descriptor();
+    result.remove("payload");
+    result.remove("interrupted");
+    result["task_id"] = task.taskId;
+    result["status"] = task.status;
+    result["can_cancel"] = task.status == "queued" && !task.claimed;
+    result["has_result"] = !task.payload.isEmpty();
+    return result;
+}
+
+int crawl(const QCommandLineParser &parser, const QStringList &args)
+{
+    const auto op = args.value(1);
+    const bool add = op == "add";
+    const bool list = op == "list";
+    if ((!list && !add && op != "status" && op != "cancel")
+        || args.size() != (list ? 2 : 3) || (!list && args[2].trimmed().isEmpty()))
+        return fail("INVALID_PARAMS", "crawl add SERIAL | list | status ID | cancel ID");
+    const auto names = parser.optionNames();
+    for (const auto &name : names) {
+        if (names.count(name) != 1 || (name != "data-dir" && name != "json"
+            && !(add && (name == "fields" || name == "preview")) && !(list && name == "limit")))
+            return fail("INVALID_PARAMS", "重复或不适用的参数 " + name);
+    }
+    const int limit = parser.isSet("limit") ? parser.value("limit").toInt() : 50;
+    if (limit < 1 || limit > 500) return fail("INVALID_PARAMS", "limit 范围为 1 到 500");
+    CrawlTask task;
+    if (add) {
+        task.serialNumber = CrawlTask::normalize(args[2]);
+        static const QRegularExpression serialPattern("^[A-Z0-9][A-Z0-9._-]{0,99}$");
+        if (!serialPattern.match(task.serialNumber).hasMatch())
+            return fail("INVALID_PARAMS", "番号无效");
+        task.confirmBeforeWrite = parser.isSet("preview");
+        if (parser.isSet("fields")) {
+            for (const auto &field : parser.value("fields").split(','))
+                task.selectedFields.insert(field.trimmed());
+            if (!CrawlTask::validFields(task.selectedFields))
+                return fail("INVALID_PARAMS", "采集字段无效");
+        }
+    }
+    const auto dir = parser.value("data-dir");
+    if (parser.isSet("data-dir") && (dir.trimmed().isEmpty() || !QFileInfo(dir).isDir()))
+        return fail("INVALID_PATH", "数据目录无效");
+    settings::Paths paths(QCoreApplication::applicationDirPath(),
+                          dir.isEmpty() ? QString() : QFileInfo(dir).absoluteFilePath());
+    if (paths.dataDirectory().isEmpty()) return fail("INVALID_PATH", "无法确定数据目录");
+    QSettings config(paths.settingsFile(), QSettings::IniFormat);
+    const auto path = QFileInfo(paths.privateDatabase()).canonicalFilePath();
+    if (config.status() != QSettings::NoError || !QFileInfo(path).isFile())
+        return fail("INVALID_PATH", "请先在桌面端初始化私有库");
+    SqliteConnection connection;
+    QString error;
+    for (bool readOnly : {true, false}) {
+        if (!connection.open(path, readOnly, &error, true)) return fail("OPEN_FAILED", error);
+        if (!SchemaManager::validateStructure(connection, DatabaseKind::Private, &error))
+            return fail("INCOMPATIBLE_SCHEMA", error);
+        if (!CrawlTaskRepository(connection.database()).ready(error))
+            return fail("QUEUE_NOT_READY", "请先启动新版桌面端迁移队列 " + error);
+        if (!add && op != "cancel") break;
+    }
+    CrawlTaskRepository repository(connection.database());
+    if (add) {
+        if (!repository.submit(task, false, false, error)) {
+            if (error == "CONFLICT") return fail(error, "已有不同采集范围或预览方式的任务");
+            return fail("SQL_ERROR", error);
+        }
+        return output(taskJson(task));
+    }
+    if (list) {
+        QJsonArray pending, finished;
+        const auto tasks = repository.list(false, limit, error);
+        if (!error.isEmpty()) return fail("SQL_ERROR", error);
+        for (const auto &item : tasks) {
+            if (item.status == "succeeded" || item.status == "failed" || item.status == "cancelled")
+                finished.append(taskJson(item));
+            else
+                pending.append(taskJson(item));
+        }
+        return output({{"pending", pending}, {"finished", finished}});
+    }
+    const bool conflict = op == "cancel" && !repository.cancel(args[2], error);
+    if (!error.isEmpty()) return fail("SQL_ERROR", error);
+    const auto record = repository.find(args[2], error);
+    if (!error.isEmpty()) return fail("SQL_ERROR", error);
+    if (!record) return fail("UNKNOWN_TASK", "任务不存在");
+    if (conflict) return fail("CONFLICT", "只能取消尚未领取的排队任务");
+    return output(taskJson(*record));
+}
 } // namespace
 
 int main(int argc, char **argv)
@@ -157,8 +249,10 @@ int main(int argc, char **argv)
     app.setApplicationName("Darkeye");
     QCommandLineParser parser;
     parser.addHelpOption();
-    parser.addPositionalArgument("tag", "list | redirects | search TEXT | get ID | create | update ID | delete ID");
-    parser.addOptions({{"data-dir", "Desktop data directory", "path"}, {"json", "JSON output (default)"},
+    parser.addPositionalArgument("tag", "list | redirects | search TEXT | get ID | create | update ID | delete ID", "tag|crawl");
+    parser.addPositionalArgument("crawl", "add SERIAL | list | status ID | cancel ID", "COMMAND [ARGS...]");
+    parser.addOptions({{"fields", "Comma-separated crawl fields", "names"},
+        {"preview", "Require desktop preview"},{"data-dir", "Desktop data directory", "path"}, {"json", "JSON output (default)"},
         {"limit", "Page size", "n"}, {"cursor", "Continuation cursor", "token"},
         {"root", "Redirect target", "id"}, {"details", "Include tag details"},
         {"samples", "Include up to 5 work samples", "n"}, {"name", "Tag name", "text"},
@@ -166,6 +260,7 @@ int main(int argc, char **argv)
     if (!parser.parse(app.arguments())) return fail("INVALID_PARAMS", parser.errorText());
     if (parser.isSet("help")) return output({{"help", parser.helpText()}});
     const auto args = parser.positionalArguments();
+    if (args.value(0) == "crawl") return crawl(parser, args);
     const auto op = args.value(1);
     const QMap<QString, QStringList> options{
         {"list", {"limit","cursor","details"}}, {"redirects", {"limit","cursor","root"}},

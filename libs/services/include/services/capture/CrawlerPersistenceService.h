@@ -15,6 +15,7 @@ class QSqlDatabase;
 namespace darkeye
 {
 
+struct CrawlTask;
 class ImageFetchService;
 class LlmTranslationService;
 class ReferenceRepository;
@@ -38,6 +39,7 @@ public:
     void persist(const QString &serialNumber, const QJsonObject &payload,
                  const QSet<QString> &selectedFields);
 
+    void persistQueued(const CrawlTask &task);
     void persistCover(const QString &serialNumber, const QJsonObject &payload);
 
     [[nodiscard]] static QList<qint64> resolveCrawledTags(
@@ -49,6 +51,7 @@ signals:
     /// This lets the Inbox distinguish persistence from the final download stage.
     void coverDownloadStarted(const QString &serialNumber, int total);
     void finished(const QString &serialNumber, bool succeeded, const QString &errorMessage);
+    void needsReview(const QString &serial, const QString &reason);
     void workPersisted(qint64 workId, const QString &serialNumber);
     void worksChanged();
     void actressesChanged();
@@ -70,6 +73,7 @@ private:
     ImageFetchService *m_imageFetch = nullptr;
     LlmTranslationService *m_translation = nullptr;
     bool m_busy = false;
+    QString m_taskId;
     QString m_pendingSerial;
     QJsonObject m_pendingPayload;
     QSet<QString> m_pendingFields;

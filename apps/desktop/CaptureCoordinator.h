@@ -27,6 +27,7 @@ public:
     CrawlerPersistenceService &persistence() const { return *m_crawlerPersistence; }
 
 signals:
+    void confirmationRequested(const QString &serial, const QJsonObject &payload, const QSet<QString> &fields);
     void previewRequested(const QString &serial, const QJsonObject &payload, const QSet<QString> &fields);
     void persistenceFailed(const QString &serial, const QString &error);
     void navigationFailed();

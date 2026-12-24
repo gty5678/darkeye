@@ -1,4 +1,4 @@
-# DarkEye 标签命令行
+# DarkEye 命令行
 
 `darkeye-cli` 在一次调用中完成一个命令，桌面端关闭时也能查询和修改标签。旧 MCP 服务、令牌、权限页和 stdio 程序已移除。使用旧客户端的自动化需要切换到下表中的命令。HTTP 服务仍由桌面端提供。
 
@@ -8,7 +8,7 @@
 
 CLI 继承当前操作系统账户的文件权限。原 MCP 只读授权不再约束 CLI。自动化工具只需查询时，应限制其文件写入权限。删除确认参数只防误操作。查询使用只读连接，默认省略详情和作品样本。
 
-## 命令
+## 标签命令
 
 | 原调用或操作 | 新入口 |
 | --- | --- |
@@ -41,34 +41,27 @@ darkeye-cli --data-dir "./data" tag delete 123 --confirm --json
 
 归并和撤销都需人工确认，并校验数据库身份、快照和备份。为兼容旧记录，保留数据目录下的 `mcp/tag-merge-operations` 和原锁定标签配置。不要移动或清空日志目录。
 
-## 后续可选工作
+## P4 共享采集队列
 
-以下队列设计尚未启用。当前仅桌面进程执行采集，CLI 不接受 `crawl` 命令。
-
-### 爬虫队列改造
-
-### 当前风险
-
-[CaptureCoordinator](../apps/desktop/CaptureCoordinator.cpp) 将私有库传给调度器，采集结果交给公共库的持久化服务。[CrawlerScheduler::saveTasks()](../libs/services/src/crawler/CrawlerScheduler.cpp) 会清空 `crawl_task`，再把内存中的未完成任务全部写回。GUI 运行时，下一次保存可能覆盖 CLI 新增的任务。
-
-**在移除全表重写并完成兼容性验证之前，暂不开放 CLI 队列写入。** 标签 CRUD 可以先独立发布。
-
-### 建议实施顺序
-
-1. 在私有库增加共享任务仓储。迁移前备份，保留任务 ID、顺序、番号、采集字段、预览标志、已有结果、重试次数、封面进度和待复核原因。旧任务字段范围不明确时保留待复核状态。
-2. 改为按任务 ID 插入和更新。按规范化番号检查未完成任务，完全重复的请求返回已有 ID，采集范围不同则报告冲突。用数据库约束防止并发重复提交。
-3. 桌面调度器启动时恢复任务，运行中定期检查新增任务。沿用现有暂停行为和 12～18 秒请求间隔。队列发现频率与网络请求间隔分开设置。
-4. 用短事务按顺序领取任务，仅当状态仍为排队中时更新为执行中，检查受影响行数。领取成功后再访问网络。CLI 首版只允许取消尚未领取的任务。
-5. 公共库入库和私有库任务更新可能分别提交。崩溃恢复时先核对已写入的作品及封面进度，避免重复创建或覆盖人工修改。无法判断时转入待复核。
-6. 新旧程序不得同时管理同一队列。迁移后验证旧版无法覆盖新队列，回退时关闭所有写入进程并恢复配套备份。
-
-建议记录排队中、执行中、待复核、成功、失败、已取消等状态。保留近期终态以便 CLI 查询，完成记录与未完成队列分开展示。
+先退出旧版桌面程序，再用新版桌面端打开目标数据目录一次。桌面端负责初始化和迁移私有库，未完成时 CLI 返回 `QUEUE_NOT_READY`。确认桌面端已配置可用的采集服务。AI 可以直接调用以下命令，每次调用输出 JSON 后退出。
 
 ```sh
 darkeye-cli crawl add ABC-123 --json
-darkeye-cli crawl list --json
+darkeye-cli crawl add DEF-456 --fields jp_title,cover --preview --json
+darkeye-cli crawl list --limit 50 --json
 darkeye-cli crawl status <task-id> --json
 darkeye-cli crawl cancel <task-id> --json
 ```
 
-提交成功只表示任务已持久化。GUI 已退出或调度暂停时，CLI 应返回排队状态。需要预览的任务必须等待用户确认。未来若增加 `crawl run`，先实现同一数据库的执行器互斥和异常退出恢复。
+- `add` 返回 `task_id` 和当前状态。提交成功只表示任务已存入私有库。自动化应保存 ID 并调用 `status` 查询结果。相同规范化番号、字段和预览方式的未完成任务复用 ID，范围或预览方式不同返回 `CONFLICT`。
+- 省略 `--fields` 采集全部字段。可选字段为 `cover,fanart,jp_title,cn_title,jp_story,cn_story,director,release_date,runtime,actor,actress,tag,maker,label,series,hidden_info`。加上 `--preview` 后，桌面端会在写入前请求确认，拒绝后转为待复核。
+- `list` 分别返回未完成任务 `pending` 和近期终态 `finished`。每组默认最多 50 条，`--limit` 取值 1～500。私有库只保留最近 500 条终态记录，找不到 ID 时返回 `UNKNOWN_TASK`。
+- `queued` 表示排队，`running` 表示已领取，`retry` 等待重试，`review` 需要人工复核。终态为 `succeeded`、`failed` 和 `cancelled`。仅从未领取的排队任务允许 CLI 取消。
+
+### 执行和恢复
+
+只有桌面端执行采集。运行时约每 2 秒检查队列变化，按顺序在短事务内领取任务，网络请求间隔仍为 12～18 秒。CLI 提交不会解除暂停。关闭桌面端后仍可提交，带未完成任务启动时需要在收件箱点击「开始队列」。没有 `crawl run` 命令。
+
+[共享任务仓储](../libs/database/src/database/repositories/CrawlTaskRepository.cpp) 按任务 ID 更新私有库，利用唯一索引避免并发重复提交。桌面端对同一私有库使用单执行器锁。[采集持久化服务](../libs/services/src/capture/CrawlerPersistenceService.cpp) 将任务回执和作品写入同一公共库事务。中断恢复时先核对回执和封面进度，已提交的元数据不会重写，无法安全判断的任务转入待复核。
+
+迁移旧任务表前，程序在私有库旁的 `private_backup` 目录创建备份。旧表保留为 `crawl_task_legacy`，原名 `crawl_task` 改为空的只读视图，阻止旧版整表回写。采集范围不明确的历史任务需要人工复核。禁止混用新旧版本管理同一队列。回退前请关闭所有写入进程，恢复配套的公共库、私有库和文件备份。

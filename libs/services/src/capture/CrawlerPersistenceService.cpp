@@ -3,6 +3,9 @@
 
 #include "database/SqliteConnection.h"
 #include "database/Transaction.h"
+#include "database/repositories/CrawlTaskRepository.h"
+#include <QSqlQuery>
+#include <QSqlError>
 #include "database/ResourceJournal.h"
 #include "../media/ManagedImages_p.h"
 #include "database/repositories/PersonRepository.h"
@@ -158,6 +161,7 @@ CrawlerPersistenceService::CrawlerPersistenceService(QString databasePath, QStri
       m_imageFetch(new ImageFetchService(std::move(imageFetchEndpoint), this)),
       m_translation(new LlmTranslationService(std::move(settingsProvider), this))
 {
+    connect(this, &CrawlerPersistenceService::finished, this, [this] { m_taskId.clear(); });
     connect(m_translation, &LlmTranslationService::translationFinished, this,
             [this](quint64, const QString &translation, const QString &)
             {
@@ -201,8 +205,29 @@ CrawlerPersistenceService::CrawlerPersistenceService(QString databasePath, QStri
                     if (updated)
                     {
                         WorkRepository works(connection.database());
-                        updated = works.updateCrawledCover(workId, serial, QFileInfo(saved).fileName(),
-                                                           &updateError);
+                        Transaction tx(connection.database(), Transaction::Mode::Immediate);
+                        updated = tx.isActive(&updateError);
+                        if (updated && !m_taskId.isEmpty()) {
+                            // Same transaction as the cover assignment. A human edit wins the race.
+                            QSqlQuery mark(connection.database());
+                            mark.prepare("UPDATE crawl_receipt SET cover_pending=0 WHERE task_id=? AND work_id=? "
+                                         "AND cover_pending=1 AND original_cover=(SELECT coalesce(image_url,'') "
+                                         "FROM work WHERE work_id=? AND serial_number=? AND coalesce(is_deleted,0)=0)");
+                            mark.addBindValue(m_taskId);
+                            mark.addBindValue(workId);
+                            mark.addBindValue(workId);
+                            mark.addBindValue(serial);
+                            updated = mark.exec() && mark.numRowsAffected() == 1;
+                            if (!updated) {
+                                updateError = mark.lastError().isValid() ? mark.lastError().text()
+                                    : tr("作品或封面已更改，请人工核对");
+                                tx.rollback();
+                                emit needsReview(serial, updateError);
+                            }
+                        }
+                        updated = updated && works.updateCrawledCover(workId, serial, QFileInfo(saved).fileName(),
+                                                                     &updateError) && tx.commit(&updateError);
+                        if (!updated) tx.rollback();
                         if (updated)
                         {
                             const auto details = works.findDetailsById(workId, &updateError);
@@ -320,6 +345,58 @@ void CrawlerPersistenceService::persistTranslatedPayload()
         return;
     }
     downloadCover(serial, workId, std::move(coverUrls));
+}
+
+void CrawlerPersistenceService::persistQueued(const CrawlTask &task)
+{
+    const QString serial = task.serialNumber;
+    if (m_busy) return;
+    m_taskId = task.taskId;
+    const auto review = [this, serial](const QString &reason) {
+        emit needsReview(serial, reason);
+        emit finished(serial, false, reason);
+    };
+    if (task.interrupted || task.coverOnly || task.retryCount > 0) {
+        SqliteConnection db;
+        QString error;
+        if (!db.open(m_databasePath, true, &error)) {
+            review(error);
+            return;
+        }
+        if (db.database().tables().contains("crawl_receipt")) {
+            QSqlQuery query(db.database());
+            query.prepare("SELECT r.cover_pending,w.serial_number,coalesce(w.image_url,''),r.original_cover "
+                          "FROM crawl_receipt r LEFT JOIN work w ON r.work_id=w.work_id "
+                          "AND coalesce(w.is_deleted,0)=0 WHERE r.task_id=?");
+            query.addBindValue(task.taskId);
+            if (!query.exec()) {
+                review(query.lastError().text());
+                return;
+            }
+            if (query.next()) {
+                if (query.value(1).toString() != serial) {
+                    review(tr("入库记录与当前作品不匹配"));
+                    return;
+                }
+                if (!query.value(0).toBool()) {
+                    emit finished(serial, true, {});
+                    return;
+                }
+                if (query.value(2).toString() != query.value(3).toString()) {
+                    review(tr("封面已被修改，请人工核对"));
+                    return;
+                }
+                query.finish();
+                persistCover(serial, task.payload);
+                return;
+            }
+        }
+        if (task.interrupted || task.coverOnly) {
+            review(tr("缺少入库凭据，无法确认上次写入结果"));
+            return;
+        }
+    }
+    persist(serial, task.payload, task.selectedFields);
 }
 
 void CrawlerPersistenceService::persistCover(const QString &serial, const QJsonObject &payload)
@@ -605,6 +682,25 @@ bool CrawlerPersistenceService::persistDatabase(const QString &serialNumber,
         if (!created.has_value())
             return false;
         persistedId = *created;
+    }
+    if (!m_taskId.isEmpty()) {
+        // Commit the work and its receipt together, before touching the private queue.
+        QSqlQuery receipt(connection.database());
+        if (!receipt.exec("CREATE TABLE IF NOT EXISTS crawl_receipt("
+                          "task_id TEXT PRIMARY KEY, work_id INTEGER NOT NULL, "
+                          "original_cover TEXT NOT NULL, cover_pending INTEGER NOT NULL)")) {
+            errorMessage = receipt.lastError().text();
+            return false;
+        }
+        receipt.prepare("INSERT INTO crawl_receipt SELECT ?,work_id,coalesce(image_url,''),? "
+                        "FROM work WHERE work_id=?");
+        receipt.addBindValue(m_taskId);
+        receipt.addBindValue(!coverSourceUrls.isEmpty());
+        receipt.addBindValue(persistedId);
+        if (!receipt.exec() || receipt.numRowsAffected() != 1) {
+            errorMessage = receipt.lastError().text();
+            return false;
+        }
     }
     if (!transaction.commit(&errorMessage))
         return false;

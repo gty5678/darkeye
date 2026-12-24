@@ -820,9 +820,9 @@ python3 tools/publish_people_seed.py --publish
 3. 导入在确认人物库仍为空后执行数据库事务，写入人物与姓名记录，并将头像复制到当前数据目录配置的头像路径。默认公库为 `public/public.db`，默认头像目录为 `public/actressimages/` 和 `public/actorimages/`。导入失败会回滚数据库，并清理本次新写入的头像。通过人物页导入成功时，变更通知会刷新已打开的人物列表。
 4. 验收时分别打开男优页和女优页，核对所选人物、姓名及头像，重启后确认资料仍可读取。已有任一类人物时，检查下载入口已隐藏。如果客户端报错，先检查公开清单是否仍为旧缓存、`archive` 是否能直接下载，以及清单的结构版本、大小和 SHA-256 是否匹配。
 
-## 标签命令行与归并 { #cli-development }
+## 命令行、标签归并与采集队列 { #cli-development }
 
-构建目标为 `darkeye-cli`，Windows 安装到主程序旁，macOS 安装到应用包的 `Contents/MacOS`。标签查询和基础修改直接使用公共数据库。桌面端提供归并预览、备份、历史和撤销。用法见[标签命令行](../cli-migration.md)。
+构建目标为 `darkeye-cli`，Windows 安装到主程序旁，macOS 安装到应用包的 `Contents/MacOS`。标签查询和基础修改直接使用公共数据库。桌面端提供归并预览、备份、历史和撤销。CLI 通过私有库提交、查询和取消采集任务，桌面调度器负责领取和执行。用法见[命令行指南](../cli-migration.md)。
 
 在原生测试构建目录执行 `ctest --output-on-failure -R 'tag_query|tag_merge|local_api|public_repository|ui_smoke'`。测试使用临时库，覆盖 CLI 独立运行、桌面草稿冲突、归并和撤销。
 

@@ -42,6 +42,7 @@
 #include "PageRoutes.h"
 #include <QDir>
 #include <QMessageBox>
+#include <QJsonDocument>
 #include <QCloseEvent>
 #include <QComboBox>
 #include <QDesktopServices>
@@ -273,6 +274,24 @@ MainWindow::MainWindow(ThemeService &themeService,
             {
                 Toast::showWarning(this, QStringLiteral("%1 采集失败：%2").arg(serial, message),
                                    &m_themeService);
+            });
+    connect(&m_capture, &CaptureCoordinator::confirmationRequested, this,
+            [this](const QString &serial, const QJsonObject &payload, const QSet<QString> &fields) {
+                QMessageBox box(QMessageBox::Question, tr("采集预览"),
+                    tr("确认将 %1 的采集结果写入作品库？").arg(serial),
+                    QMessageBox::Yes | QMessageBox::Cancel, this);
+                box.setTextFormat(Qt::PlainText);
+                box.setDefaultButton(QMessageBox::Cancel);
+                box.setInformativeText(fields.isEmpty() ? tr("全部采集字段") :
+                    tr("更新字段：%1").arg(QStringList(fields.begin(), fields.end()).join(", ")));
+                box.setDetailedText(QString::fromUtf8(QJsonDocument(payload).toJson()));
+                const auto task = m_capture.scheduler().currentTask();
+                if (box.exec() == QMessageBox::Yes) {
+                    m_capture.persistence().persistQueued(task);
+                } else {
+                    m_capture.scheduler().requireReview(serial, tr("预览未确认，请核对后重新提交"));
+                    m_capture.scheduler().complete(serial, false);
+                }
             });
     connect(&m_capture, &CaptureCoordinator::previewRequested, this,
             [this](const QString &serial, const QJsonObject &payload, const QSet<QString> &fields) {

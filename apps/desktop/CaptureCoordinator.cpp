@@ -21,17 +21,26 @@ CaptureCoordinator::CaptureCoordinator(QSqlDatabase publicDb, QSqlDatabase priva
     m_backgroundActressSync = new ActressSyncService(
         publicDb, crawlerSettings.actressApiBaseUrl, paths.actressImageDirectory(),
         crawlerSettings.coverFetchApiUrl, this);
-    connect(m_crawlerScheduler, &CrawlerScheduler::coverRetryRequested,
-            m_crawlerPersistence, &CrawlerPersistenceService::persistCover);
+    connect(m_crawlerScheduler, &CrawlerScheduler::coverRetryRequested, this,
+            [this](const QString &, const QJsonObject &) {
+                m_crawlerPersistence->persistQueued(m_crawlerScheduler->currentTask());
+            });
+    connect(m_crawlerPersistence, &CrawlerPersistenceService::needsReview,
+            m_crawlerScheduler, &CrawlerScheduler::requireReview);
     connect(m_crawlerPersistence, &CrawlerPersistenceService::coverDownloadStarted,
             m_crawlerScheduler, &CrawlerScheduler::checkpointCover);
     connect(m_crawlerScheduler, &CrawlerScheduler::workFetched, this,
             [this](const QString &serial, const QJsonObject &payload,
                    const QSet<QString> &fields, bool withGui)
             {
+                const auto task = m_crawlerScheduler->currentTask();
+                if (task.confirmBeforeWrite && !task.interrupted) {
+                    emit confirmationRequested(serial, payload, fields);
+                    return;
+                }
                 if (!withGui)
                 {
-                    m_crawlerPersistence->persist(serial, payload, fields);
+                    m_crawlerPersistence->persistQueued(task);
                     return;
                 }
                 emit previewRequested(serial, payload, fields);
@@ -42,8 +51,10 @@ CaptureCoordinator::CaptureCoordinator(QSqlDatabase publicDb, QSqlDatabase priva
                 if (!succeeded && errorMessage.contains(QStringLiteral("UNIQUE constraint failed"),
                                                          Qt::CaseInsensitive))
                     m_crawlerScheduler->requireReview(serial, QStringLiteral("数据冲突，请确认后重新提交"));
-                if (!succeeded)
+                if (!succeeded) {
+                    m_crawlerScheduler->recordFailure(serial, errorMessage);
                     emit persistenceFailed(serial, errorMessage);
+                }
                 m_crawlerScheduler->complete(serial, succeeded);
             });
     connect(m_crawlerPersistence, &CrawlerPersistenceService::actressesCreated, this,

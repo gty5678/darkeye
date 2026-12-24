@@ -13,6 +13,7 @@
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
+#include <QFileDialog>
 #include <QFileInfo>
 #include <QHash>
 #include <QJsonArray>
@@ -553,7 +554,7 @@ public:
         if (record.status == QStringLiteral("pending")) {
             result.insert(QStringLiteral("next_step"),
                           QStringLiteral("等待用户在 DarkEye GUI 中核对并明确批准或取消；"
-                                         "可稍后用 tag_merge_status 查询最终状态，不要更换请求 ID 重复执行"));
+                                         "可稍后在「归并历史与撤销」查看最终状态"));
         } else if (record.status == QStringLiteral("unknown")) {
             result.insert(QStringLiteral("next_step"),
                           QStringLiteral("状态未知，请人工核对本地操作日志与备份；禁止重复执行写入"));
@@ -1116,6 +1117,36 @@ TagMergeController::TagMergeController(QSqlDatabase database, settings::Paths pa
 
 TagMergeController::~TagMergeController() = default;
 
+MergeResult TagMergeController::reviewProposal(const QString &path)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        return MergeResult::failure("INVALID_PATH", file.errorString());
+    const auto bytes = file.read(merge::maxProposalBytes + 1024);
+    const auto request = merge::proposalId(bytes);
+    if (!file.atEnd() || file.error() != QFileDevice::NoError
+        || QFileInfo(path).fileName() != request + ".json")
+        return MergeResult::failure("INVALID_PARAMS", tr("方案文件不完整或已修改，请重新提交"));
+
+    const auto proposal = QJsonDocument::fromJson(bytes).object();
+    if (proposal["generation"].toString() != TagMergeService::databaseFileGeneration(m_database))
+        return MergeResult::failure("WRONG_DATABASE", tr("方案与当前数据库文件不匹配"));
+    if (auto *existing = m_merge->findByRequestId(request))
+        return execute(MergeAction::Apply, {{"plan_id", existing->planId}, {"request_id", request}});
+
+    const auto preview = execute(MergeAction::Preview, proposal["arguments"].toObject());
+    if (!preview.ok)
+        return preview;
+    const auto id = preview.result["plan_id"].toString();
+    const auto cached = m_merge->plans.constFind(id);
+    if (cached == m_merge->plans.cend()
+        || QString::fromLatin1(cached->plan.snapshotHash.toHex()) != proposal["snapshot"].toString()) {
+        m_merge->plans.remove(id);
+        return MergeResult::failure("CONFLICT", tr("方案涉及的数据已变化，请重新提交"));
+    }
+    return execute(MergeAction::Apply, {{"plan_id", id}, {"request_id", request}});
+}
+
 void TagMergeController::showMerge()
 {
     QDialog dialog(m_merge->confirmationParent);
@@ -1127,6 +1158,22 @@ void TagMergeController::showMerge()
         QMessageBox::warning(&dialog, tr("无法归并"), error.isEmpty() ? m_merge->blockReason : error);
         return;
     }
+    auto *importPlan = new QPushButton(tr("打开 CLI 归并方案…"), &dialog);
+    importPlan->setObjectName("MergeImport");
+    layout->addRow(importPlan);
+    connect(importPlan, &QPushButton::clicked, &dialog, [&] {
+        const auto file = QFileDialog::getOpenFileName(
+            &dialog, tr("选择归并方案"), merge::proposalDirectory(m_merge->paths.dataDirectory()),
+            tr("归并方案 (cli-*.json)"));
+        if (file.isEmpty())
+            return;
+        const auto result = reviewProposal(file);
+        if (result.ok && result.result["status"] == "committed")
+            dialog.accept();
+        else if (result.errorCode != "CANCELLED")
+            QMessageBox::warning(&dialog, tr("归并未完成"),
+                result.ok ? tr("请核对归并记录") : result.errorMessage);
+    });
     auto *source = new QComboBox(&dialog);
     auto *target = new QComboBox(&dialog);
     source->setObjectName("MergeSource");
@@ -1153,9 +1200,9 @@ void TagMergeController::showMerge()
     connect(preview, &QPushButton::clicked, &dialog, [&] {
         QJsonObject entry{{"source_ids", QJsonArray{source->currentData().toString()}},
                           {"target_id", target->currentData().toString()}};
-        auto result = dispatchTool(merge::tagMergePreviewTool, {{"merges", QJsonArray{entry}}});
+        auto result = execute(MergeAction::Preview, {{"merges", QJsonArray{entry}}});
         if (result.ok)
-            result = dispatchTool(merge::tagMergeApplyTool,
+            result = execute(MergeAction::Apply,
                 {{"plan_id", result.result["plan_id"]}, {"request_id", randomMergeKey("gui-")}});
         if (result.ok && result.result["status"] == "committed")
             dialog.accept();
@@ -1200,10 +1247,10 @@ void TagMergeController::showMergeHistory()
                          && m_merge->canUndo(record));
     });
     connect(undo, &QPushButton::clicked, &dialog, [&] {
-        auto result = dispatchTool(merge::undoPreviewTool,
+        auto result = execute(MergeAction::UndoPreview,
             {{"operation_id", list->currentItem()->data(Qt::UserRole).toString()}});
         if (result.ok)
-            result = dispatchTool(merge::undoApplyTool, {{"undo_plan_id", result.result["undo_plan_id"]},
+            result = execute(MergeAction::UndoApply, {{"undo_plan_id", result.result["undo_plan_id"]},
                                   {"request_id", randomMergeKey("gui-")}});
         if (!result.ok || result.result["status"] != "committed")
             QMessageBox::warning(&dialog, tr("请核对操作状态"),
@@ -1294,24 +1341,24 @@ QJsonArray TagMergeController::mergeHistory(bool local) const
     return result;
 }
 
-MergeResult TagMergeController::dispatchTool(const QString &tool, const QJsonObject &arguments)
+MergeResult TagMergeController::execute(MergeAction action, const QJsonObject &arguments)
 {
     QString validationCode;
-    const QString validation = merge::validateToolArguments(tool, arguments, &validationCode);
+    const QString validation = merge::validateArguments(action, arguments, &validationCode);
     if (!validation.isEmpty()) {
         return MergeResult::failure(
             validationCode.isEmpty() ? QStringLiteral("INVALID_PARAMS") : validationCode,
             validation);
     }
-    if (tool == merge::tagMergePreviewTool)
+    if (action == MergeAction::Preview)
         return handleTagMergePreview(arguments);
-    if (tool == merge::historyTool)
+    if (action == MergeAction::History)
         return MergeResult::success({{"operations", mergeHistory(false)}});
-    if (tool == merge::undoPreviewTool)
+    if (action == MergeAction::UndoPreview)
         return previewUndo(arguments.value("operation_id").toString());
-    if (tool == merge::tagMergeApplyTool || tool == merge::undoApplyTool) {
+    if (action == MergeAction::Apply || action == MergeAction::UndoApply) {
         auto args = arguments;
-        const bool undo = tool == merge::undoApplyTool;
+        const bool undo = action == MergeAction::UndoApply;
         if (undo)
             args.insert("plan_id", args.take("undo_plan_id"));
         if (args.value("plan_id").toString().startsWith("undo-") != undo)
@@ -1325,10 +1372,9 @@ MergeResult TagMergeController::dispatchTool(const QString &tool, const QJsonObj
         }
         return result;
     }
-    if (tool == merge::tagMergeStatusTool)
+    if (action == MergeAction::Status)
         return handleTagMergeStatus(arguments);
-    return MergeResult::failure(QStringLiteral("UNKNOWN_TOOL"),
-                                       QStringLiteral("未知工具：%1").arg(tool));
+    return MergeResult::failure("INVALID_PARAMS", tr("未知归并操作"));
 }
 
 MergeResult TagMergeController::handleTagMergePreview(const QJsonObject &arguments)
@@ -1336,26 +1382,7 @@ MergeResult TagMergeController::handleTagMergePreview(const QJsonObject &argumen
     if (!m_merge)
         return MergeResult::failure(QStringLiteral("INTERNAL_ERROR"),
                                            QStringLiteral("标签归并服务尚未初始化"));
-    QList<TagMergeInput> inputs;
-    const QJsonArray merges = arguments.value(QStringLiteral("merges")).toArray();
-    for (const QJsonValue &entryValue : merges) {
-        const QJsonObject entry = entryValue.toObject();
-        qint64 targetId = 0;
-        QString parseError;
-        if (!merge::parseIdString(entry.value(QStringLiteral("target_id")), &targetId, &parseError))
-            return MergeResult::failure(QStringLiteral("INVALID_PARAMS"), parseError);
-        const QString relation = entry.contains(QStringLiteral("relation"))
-            ? entry.value(QStringLiteral("relation")).toString(QStringLiteral("equivalent"))
-            : QStringLiteral("equivalent");
-        const QString reason = entry.value(QStringLiteral("reason")).toString();
-        const QJsonArray sources = entry.value(QStringLiteral("source_ids")).toArray();
-        for (const QJsonValue &sourceValue : sources) {
-            qint64 sourceId = 0;
-            if (!merge::parseIdString(sourceValue, &sourceId, &parseError))
-                return MergeResult::failure(QStringLiteral("INVALID_PARAMS"), parseError);
-            inputs.append({sourceId, targetId, reason, relation});
-        }
-    }
+    const auto inputs = merge::inputsFor(arguments);
     const bool requestedDetails =
         arguments.value(QStringLiteral("include_details")).toBool(false);
     TagMergeService service(m_database);

@@ -33,6 +33,8 @@ struct MergeResult final
         return {false, {}, std::move(code), std::move(message)};
     }
 };
+enum class MergeAction { Preview, Apply, History, UndoPreview, UndoApply, Status };
+
 enum class MergeDecision
 {
     Approved,
@@ -51,6 +53,7 @@ public:
     ~TagMergeController() override;
     void showMerge();
     void showMergeHistory();
+    [[nodiscard]] MergeResult reviewProposal(const QString &path);
     void setMergeConfirmationHandler(MergeConfirmationHandler handler);
     void setConfirmationParent(QWidget *parent);
     // Primarily for deterministic expiry tests; environment override
@@ -63,8 +66,7 @@ public:
     [[nodiscard]] QString tagMergeBlockReason() const;
     [[nodiscard]] QJsonArray localTagMergeHistory() const;
 
-    [[nodiscard]] MergeResult dispatchTool(const QString &tool,
-                                                  const QJsonObject &arguments);
+    [[nodiscard]] MergeResult execute(MergeAction action, const QJsonObject &arguments);
 
 private:
     [[nodiscard]] MergeResult handleTagMergePreview(const QJsonObject &arguments);

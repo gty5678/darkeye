@@ -12,17 +12,18 @@ CLI 继承当前操作系统账户的文件权限。原 MCP 只读授权不再�
 
 | 原调用或操作 | 新入口 |
 | --- | --- |
-| `tag_list` | `tag list [--limit 20] [--cursor TOKEN] [--details]` |
-| `tag_search` | `tag search 关键词 [--limit 20]`，在根标签和别名中搜索 |
+| `tag_list` | `tag list [--details]` |
+| `tag_search` | `tag search 关键词`，在根标签和别名中搜索 |
 | `tag_get_context` | `tag get ID [--details] [--samples 1]`，样本上限为 5 |
-| `tag_list_redirects` | `tag redirects [--root ID] [--limit 20] [--cursor TOKEN]` |
+| `tag_list_redirects` | `tag redirects [--root ID]` |
 | 新建和改名 | `tag create --name 名称`、`tag update ID --name 新名称` |
 | 删除 | `tag delete ID --dry-run` 预览，再用 `--confirm` 执行 |
-| 归并预览、申请和状态 | 桌面端「设置 → 标签归并 → 预览并归并标签」 |
+| 提交批量归并方案 | `tag merge FILE` |
+| 人工预览和确认 | 桌面端「设置 → 标签归并 → 预览并归并标签」 |
 | 历史和撤销 | 桌面端「设置 → 标签归并 → 归并历史与撤销」 |
 
 ```sh
-darkeye-cli --data-dir "./data" tag list --limit 50 --json
+darkeye-cli --data-dir "./data" tag list --json
 darkeye-cli --data-dir "./data" tag search "制服" --json
 darkeye-cli --data-dir "./data" tag get 123 --details --samples 2 --json
 darkeye-cli --data-dir "./data" tag create --name "新标签" --json
@@ -31,9 +32,31 @@ darkeye-cli --data-dir "./data" tag delete 123 --dry-run --json
 darkeye-cli --data-dir "./data" tag delete 123 --confirm --json
 ```
 
-标准输出始终为一个 UTF-8 JSON 对象，`--json` 可省略。成功返回 0 和 `ok: true`，失败返回非零及 `ok: false`、`code`、`message`。ID 使用十进制字符串。列表返回 `items`、`total` 和 `next_cursor`，游标为空表示结束。下一页应沿用同一数据库和筛选条件。收到 `STALE_SNAPSHOT` 后从第一页重新读取。搜索返回 `truncated` 表示是否截断。
+标准输出始终为一个 UTF-8 JSON 对象，`--json` 可省略。成功返回 0 和 `ok: true`，失败返回非零及 `ok: false`、`code`、`message`。ID 使用十进制字符串。标签列表、重定向和搜索均返回 `items` 和 `total`。一次调用在同一个只读事务中读取全部结果。`list` 只列根标签，`redirects` 列出每条直接重定向，`--root ID` 只保留目标为该 ID 的关系。搜索按根标签去重，优先展示根名称命中，其次展示命中的别名。
 
 改名只写名称，空名称会被拒绝。别名、类型、语言、颜色和详情由桌面端编辑。删除预览返回 `works`、`aliases` 和 `blocked`。执行时在写事务中重新检查。受保护 ID、别名和存在关联的标签返回 `CONFLICT`。数据库忙等待超时返回 `DATABASE_BUSY`。路径或版本错误分别检查 `INVALID_PATH` 和 `INCOMPATIBLE_SCHEMA`。
+
+## 提交 AI 批量归并方案
+
+将方案保存为 UTF-8 JSON 文件 `merges.json`。每项把一个或多个源标签转为同一目标的别名。ID 必须是正十进制字符串。每份文件最多 1 MiB，每批最多 100 个源标签。`reason` 可省略，最长 500 个字符。`relation` 可取 `equivalent`（默认）或 `ambiguous`。
+
+```json
+{
+  "merges": [
+    {"source_ids": ["101", "102"], "target_id": "100", "reason": "同一概念的不同写法"},
+    {"source_ids": ["201"], "target_id": "200", "relation": "ambiguous"}
+  ]
+}
+```
+
+```sh
+darkeye-cli --data-dir "./data" tag merge merges.json
+```
+
+1. CLI 只读校验方案，将待确认文件原子写入数据目录的 `tag-merge-proposals`。返回的 `status: submitted` 表示文件已保存，数据库尚未归并。保留 `request_id` 和 `proposal` 路径。
+2. 在同一数据目录的桌面端打开「设置 → 标签归并 → 预览并归并标签 → 打开 CLI 归并方案」，选择 `proposal` 指向的文件。请保留生成的文件名。桌面端重新检查数据库、保护标签、关联和冲突。数据已变化时，重新查询并提交修订后的方案。
+3. 核对源标签、目标、作品关联和警告，确认或取消。只有桌面端在确认后执行备份和事务写入。可在「归并历史与撤销」核对结果或发起撤销。
+4. 相同内容和数据快照产生相同请求 ID。重复打开已处理的请求会复用操作记录，取消的请求也不会再次执行。如需重新申请，请复核并修改方案或理由后重新提交。
 
 ## 桌面端并发编辑
 
@@ -48,14 +71,14 @@ darkeye-cli --data-dir "./data" tag delete 123 --confirm --json
 ```sh
 darkeye-cli crawl add ABC-123 --json
 darkeye-cli crawl add DEF-456 --fields jp_title,cover --preview --json
-darkeye-cli crawl list --limit 50 --json
+darkeye-cli crawl list --json
 darkeye-cli crawl status <task-id> --json
 darkeye-cli crawl cancel <task-id> --json
 ```
 
 - `add` 返回 `task_id` 和当前状态。提交成功只表示任务已存入私有库。自动化应保存 ID 并调用 `status` 查询结果。相同规范化番号、字段和预览方式的未完成任务复用 ID，范围或预览方式不同返回 `CONFLICT`。
 - 省略 `--fields` 采集全部字段。可选字段为 `cover,fanart,jp_title,cn_title,jp_story,cn_story,director,release_date,runtime,actor,actress,tag,maker,label,series,hidden_info`。加上 `--preview` 后，桌面端会在写入前请求确认，拒绝后转为待复核。
-- `list` 分别返回未完成任务 `pending` 和近期终态 `finished`。每组默认最多 50 条，`--limit` 取值 1～500。私有库只保留最近 500 条终态记录，找不到 ID 时返回 `UNKNOWN_TASK`。
+- `list` 分别返回未完成任务 `pending` 和近期终态 `finished`。`pending` 包含全部未完成任务，`finished` 按更新时间从新到旧最多返回 50 条，`finished_limit` 返回该上限。私有库只保留最近 500 条终态记录，找不到 ID 时返回 `UNKNOWN_TASK`。
 - `queued` 表示排队，`running` 表示已领取，`retry` 等待重试，`review` 需要人工复核。终态为 `succeeded`、`failed` 和 `cancelled`。仅从未领取的排队任务允许 CLI 取消。
 
 ### 执行和恢复

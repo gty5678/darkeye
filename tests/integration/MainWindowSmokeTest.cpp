@@ -1318,8 +1318,8 @@ void MainWindowSmokeTest::tagMergeRefreshesTagManagementAndPreservesDrafts()
         return summary.value(QStringLiteral("plan_hash")).toString().isEmpty()
             ? MergeDecision::Denied : MergeDecision::Approved;
     });
-    auto callMerge = [](TagMergeController *controller, const QString &tool, const QJsonObject &args) {
-        return std::make_shared<MergeResult>(controller->dispatchTool(tool, args));
+    auto callMerge = [](TagMergeController *controller, MergeAction action, const QJsonObject &args) {
+        return std::make_shared<MergeResult>(controller->execute(action, args));
     };
     auto endpoint = &controller;
     const auto applyMerge = [&](qint64 sourceId, qint64 tagTargetId,
@@ -1331,7 +1331,7 @@ void MainWindowSmokeTest::tagMergeRefreshesTagManagementAndPreservesDrafts()
             {QStringLiteral("relation"), QStringLiteral("equivalent")},
         };
         const auto preview = callMerge(
-            endpoint, QStringLiteral("tag_merge_preview"),
+            endpoint, MergeAction::Preview,
             QJsonObject{{QStringLiteral("merges"), QJsonArray{entry}}});
         if (!preview->ok) {
             qWarning().noquote() << "UI preview failed:" << preview->errorCode
@@ -1340,7 +1340,7 @@ void MainWindowSmokeTest::tagMergeRefreshesTagManagementAndPreservesDrafts()
         }
         const QString planId = preview->result.value(QStringLiteral("plan_id")).toString();
         const auto applied = callMerge(
-            endpoint, QStringLiteral("tag_merge_apply"),
+            endpoint, MergeAction::Apply,
             QJsonObject{{QStringLiteral("plan_id"), planId},
                         {QStringLiteral("request_id"), requestId}});
         if (!applied->ok) {

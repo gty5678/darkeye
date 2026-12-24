@@ -150,6 +150,8 @@ add_dependencies(darkeye_tag_query_tests darkeye-cli)
 darkeye_register_test(darkeye_tag_query_tests darkeye_tag_query_tests)
 
 darkeye_add_test_executable(darkeye_tag_merge_tests integration/TagMergeTest.cpp)
+target_compile_definitions(darkeye_tag_merge_tests PRIVATE DARKEYE_CLI="$<TARGET_FILE:darkeye-cli>")
+add_dependencies(darkeye_tag_merge_tests darkeye-cli)
 target_link_libraries(darkeye_tag_merge_tests PRIVATE
     darkeye::database darkeye::desktop_ui Qt6::Network Qt6::Test)
 darkeye_register_test(darkeye_tag_merge_tests darkeye_tag_merge_tests)

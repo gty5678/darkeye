@@ -38,9 +38,9 @@ using namespace darkeye;
 namespace
 {
 
-auto callTool(TagMergeController *controller, const QString &tool, const QJsonObject &args, int = 0)
+auto callMerge(TagMergeController *controller, MergeAction action, const QJsonObject &args, int = 0)
 {
-    return std::make_shared<MergeResult>(controller->dispatchTool(tool, args));
+    return std::make_shared<MergeResult>(controller->execute(action, args));
 }
 
 QJsonObject mergeEntry(qint64 sourceId, qint64 targetId, const QString &reason = {},
@@ -57,7 +57,6 @@ QJsonObject mergeEntry(qint64 sourceId, qint64 targetId, const QString &reason =
 QJsonObject previewArguments(const QJsonObject &entry)
 {
     return QJsonObject{
-        {QStringLiteral("snapshot_token"), QJsonValue::Null},
         {QStringLiteral("merges"), QJsonArray{entry}},
     };
 }
@@ -267,6 +266,7 @@ class TagMergeTest final : public QObject
     Q_OBJECT
 
 private slots:
+    void cliProposal();
     void lockedAliases();
     void workerExitRecovery();
     void largeFixture();
@@ -282,6 +282,74 @@ private slots:
     void ambiguousPreparedSnapshotIsUnknownAndBlocked();
 };
 
+void TagMergeTest::cliProposal()
+{
+    Fixture f;
+    QVERIFY2(f.init(), qPrintable(f.error));
+    const auto db = f.connection.database();
+    const auto other = f.references->createTag({.name = "Other"}, &f.error);
+    QVERIFY(other);
+    const auto submitEntries = [&](const QJsonArray &entries) {
+        QFile input(f.directory.filePath("batch.json"));
+        if (!input.open(QIODevice::WriteOnly)) return QJsonObject{};
+        input.write(QJsonDocument(QJsonObject{{"merges", entries}}).toJson());
+        input.close();
+        QProcess cli;
+        cli.start(DARKEYE_CLI, {"--data-dir", f.paths->dataDirectory(), "tag", "merge", input.fileName()});
+        if (!cli.waitForFinished()) return QJsonObject{};
+        return QJsonDocument::fromJson(cli.readAllStandardOutput()).object();
+    };
+    const auto submit = [&](const QString &reason) {
+        return submitEntries({mergeEntry(f.sourceId, f.targetId, reason),
+                              mergeEntry(*other, f.targetId)});
+    };
+    QCOMPARE(submitEntries({mergeEntry(1, f.targetId)})["code"].toString(), "PROTECTED_TAG");
+    QCOMPARE(submitEntries({mergeEntry(f.sourceId, f.targetId),
+                            mergeEntry(f.sourceId, *other)})["code"].toString(), "INVALID_MERGE");
+    QCOMPARE(submitEntries({QJsonObject{{"source_ids", QJsonArray{123}},
+                                        {"target_id", "456"}}})["code"].toString(), "INVALID_PARAMS");
+    const auto first = submit("test");
+    QVERIFY2(first["ok"].toBool(), qPrintable(first["message"].toString()));
+    QCOMPARE(first["source_count"].toInt(), 2);
+    QCOMPARE(submit("test"), first);
+    TagMergeController controller(db, *f.paths);
+    int prompts = 0;
+    controller.setMergeConfirmationHandler([&](const auto &) {
+        return ++prompts == 1 ? MergeDecision::Cancelled : MergeDecision::Approved;
+    });
+    const auto path = first["proposal"].toString();
+    QCOMPARE(f.redirectedTarget(f.sourceId), 0);
+    QCOMPARE(f.redirectedTarget(*other), 0);
+    const auto altered = f.directory.filePath("cli-edited.json");
+    QVERIFY(QFile::copy(path, altered));
+    QCOMPARE(controller.reviewProposal(altered).errorCode, "INVALID_PARAMS");
+    QCOMPARE(prompts, 0);
+    QCOMPARE(controller.reviewProposal(path).errorCode, "CANCELLED");
+    QCOMPARE(controller.reviewProposal(path).errorCode, "CANCELLED");
+    QCOMPARE(prompts, 1);
+    const auto stale = submit("revised")["proposal"].toString();
+    QVERIFY(f.references->renameTag(*other, "Changed", &f.error));
+    QCOMPARE(controller.reviewProposal(stale).errorCode, "CONFLICT");
+    QCOMPARE(prompts, 1);
+    const auto current = submit("revised")["proposal"].toString();
+    const auto result = controller.reviewProposal(current);
+    QVERIFY2(result.ok, qPrintable(result.errorMessage));
+    QCOMPARE(result.result["status"].toString(), "committed");
+    QCOMPARE(f.redirectedTarget(f.sourceId), f.targetId);
+    QCOMPARE(f.redirectedTarget(*other), f.targetId);
+    QVERIFY(controller.reviewProposal(current).ok);
+    QCOMPARE(prompts, 2);
+    const auto undo = controller.execute(MergeAction::UndoPreview,
+                                         {{"operation_id", result.result["operation_id"]}});
+    QVERIFY(undo.ok);
+    QVERIFY(controller.execute(MergeAction::UndoApply,
+        {{"undo_plan_id", undo.result["undo_plan_id"]}, {"request_id", "undo-cli"}}).ok);
+    QCOMPARE(prompts, 3);
+    QCOMPARE(f.redirectedTarget(f.sourceId), 0);
+    QCOMPARE(f.redirectedTarget(*other), 0);
+    QVERIFY(submit("after undo")["ok"].toBool());
+}
+
 void TagMergeTest::lockedAliases()
 {
     Fixture f;
@@ -290,7 +358,7 @@ void TagMergeTest::lockedAliases()
     settings.setValue("Mcp/LockedTagIds", QStringList{QString::number(f.aliasTagId)});
     settings.sync();
     TagMergeController controller(f.connection.database(), *f.paths);
-    const auto result = callTool(&controller, "tag_merge_preview",
+    const auto result = callMerge(&controller, MergeAction::Preview,
                                  previewArguments(mergeEntry(f.sourceId, f.targetId)));
     QCOMPARE(result->errorCode, "PROTECTED_TAG");
 }
@@ -323,8 +391,8 @@ void TagMergeTest::workerExitRecovery()
             controller.setMergeConfirmationHandler([](const auto &) { return MergeDecision::Approved; });
             connect(&DatabaseChanges::instance(), &DatabaseChanges::committed, this, [] { std::_Exit(72); });
             auto endpoint = &controller;
-            auto preview = callTool(endpoint, "tag_merge_preview", previewArguments(mergeEntry(source, target)));
-            callTool(endpoint, "tag_merge_apply", {{"plan_id", preview->result["plan_id"]}, {"request_id", "worker"}});
+            auto preview = callMerge(endpoint, MergeAction::Preview, previewArguments(mergeEntry(source, target)));
+            callMerge(endpoint, MergeAction::Apply, {{"plan_id", preview->result["plan_id"]}, {"request_id", "worker"}});
         }
         QFAIL("worker did not interrupt the transaction");
     }
@@ -373,14 +441,14 @@ void TagMergeTest::largeFixture()
     timer.start();
     TagQueryIssue issue;
     const auto page = TagQueryRepository(db).listTags(
-        {.limit = 100, .snapshotScope = "large", .crossProcessCursor = true}, &issue);
+        {.limit = 100, .snapshotScope = "large"}, &issue);
     QCOMPARE(issue.code, TagQueryError::None);
     QCOMPARE(page.items.size(), 100);
     const auto listMs = timer.restart();
-    auto preview = callTool(endpoint, "tag_merge_preview", previewArguments(mergeEntry(100002, 100003)));
+    auto preview = callMerge(endpoint, MergeAction::Preview, previewArguments(mergeEntry(100002, 100003)));
     QVERIFY2(preview->ok, qPrintable(preview->errorMessage));
     const auto previewMs = timer.restart();
-    auto result = callTool(endpoint, "tag_merge_apply", {{"plan_id", preview->result["plan_id"]}, {"request_id","large"}});
+    auto result = callMerge(endpoint, MergeAction::Apply, {{"plan_id", preview->result["plan_id"]}, {"request_id","large"}});
     QVERIFY2(result->ok, qPrintable(result->errorMessage));
     qInfo() << "large fixture ms: page" << listMs << "preview" << previewMs << "apply incl backup" << timer.elapsed();
 }
@@ -409,25 +477,25 @@ void TagMergeTest::exactUndoAndConflict()
     auto endpoint = &controller;
     auto entry = mergeEntry(f.sourceId, f.targetId, "同义");
     entry["source_ids"] = QJsonArray{QString::number(f.sourceId), QString::number(*b)};
-    auto preview = callTool(endpoint, "tag_merge_preview", previewArguments(entry));
+    auto preview = callMerge(endpoint, MergeAction::Preview, previewArguments(entry));
     QVERIFY2(preview->ok, qPrintable(preview->errorMessage));
     QJsonObject args{{"plan_id", preview->result["plan_id"]}, {"request_id", "merge"}};
-    auto applied = callTool(endpoint, "tag_merge_apply", args);
+    auto applied = callMerge(endpoint, MergeAction::Apply, args);
     QVERIFY2(applied->ok, qPrintable(applied->errorMessage));
     QCOMPARE(commits.size(), 1);
     QVERIFY(TagMergeService::readSnapshotForTags(db, ids, &after));
     QCOMPARE(after["relations"].toArray().size(), 3);
     QJsonObject operation{{"operation_id", applied->result["operation_id"]}};
-    const auto history = callTool(endpoint, "tag_merge_history", {});
+    const auto history = callMerge(endpoint, MergeAction::History, {});
     QVERIFY(history->ok);
     const auto bytes = QJsonDocument(history->result).toJson();
     QVERIFY(!bytes.contains("snapshot") && !bytes.contains("backup_path") && !bytes.contains("file_stamp"));
-    auto undo = callTool(endpoint, "tag_merge_undo_preview", operation);
+    auto undo = callMerge(endpoint, MergeAction::UndoPreview, operation);
     QVERIFY2(undo->ok, qPrintable(undo->errorMessage));
     QJsonObject restore{{"undo_plan_id", undo->result["undo_plan_id"]}, {"request_id", "stale"}};
     QVERIFY(execSql(db, QStringLiteral("INSERT INTO work_tag_relation(work_id,tag_id) VALUES(90004,%1)").arg(f.targetId), &f.error));
-    QCOMPARE(callTool(endpoint, "tag_merge_undo_preview", operation)->errorCode, "UNDO_CONFLICT");
-    QCOMPARE(callTool(endpoint, "tag_merge_undo_apply", restore)->errorCode, "UNDO_CONFLICT");
+    QCOMPARE(callMerge(endpoint, MergeAction::UndoPreview, operation)->errorCode, "UNDO_CONFLICT");
+    QCOMPARE(callMerge(endpoint, MergeAction::UndoApply, restore)->errorCode, "UNDO_CONFLICT");
     QCOMPARE(commits.size(), 1);
     QVERIFY(execSql(db, "DELETE FROM work_tag_relation WHERE work_id=90004", &f.error));
     const auto unrelated = f.references->createTag({.name = QStringLiteral("independent")}, &f.error);
@@ -436,13 +504,13 @@ void TagMergeTest::exactUndoAndConflict()
     // The original A-W1 row was dropped because C already had W1.
     QVERIFY(execSql(db, QStringLiteral("INSERT INTO work_tag_relation(work_tag_id,work_id,tag_id) "
         "VALUES(%1,90004,%2)").arg(f.sourceWorkTagId).arg(*unrelated)));
-    QCOMPARE(callTool(endpoint, "tag_merge_undo_preview", operation)->errorCode, "UNDO_CONFLICT");
+    QCOMPARE(callMerge(endpoint, MergeAction::UndoPreview, operation)->errorCode, "UNDO_CONFLICT");
     QVERIFY(execSql(db, "DELETE FROM work_tag_relation WHERE work_id=90004"));
     QVERIFY(execSql(db, QStringLiteral("INSERT INTO work_tag_relation(work_tag_id,work_id,tag_id) VALUES(90005,90004,%1)").arg(*unrelated)));
-    undo = callTool(endpoint, "tag_merge_undo_preview", operation);
+    undo = callMerge(endpoint, MergeAction::UndoPreview, operation);
     restore["undo_plan_id"] = undo->result["undo_plan_id"];
     restore["request_id"] = "restore";
-    auto result = callTool(endpoint, "tag_merge_undo_apply", restore);
+    auto result = callMerge(endpoint, MergeAction::UndoApply, restore);
     QVERIFY2(result->ok, qPrintable(result->errorMessage));
     QCOMPARE(commits.size(), beforeUndo + 1);
     QCOMPARE(confirms, 3);
@@ -451,8 +519,8 @@ void TagMergeTest::exactUndoAndConflict()
     QCOMPARE(f.relationRow(90005)["tag_id"].toString(), QString::number(*unrelated));
     TagMergeController restarted(db, *f.paths);
     endpoint = &restarted;
-    QVERIFY(callTool(endpoint, "tag_merge_undo_apply", restore)->ok);
-    QCOMPARE(callTool(endpoint, "tag_merge_undo_preview", operation)->errorCode, "UNDO_CONFLICT");
+    QVERIFY(callMerge(endpoint, MergeAction::UndoApply, restore)->ok);
+    QCOMPARE(callMerge(endpoint, MergeAction::UndoPreview, operation)->errorCode, "UNDO_CONFLICT");
     QCOMPARE(commits.size(), beforeUndo + 1);
     QDir logs(journalDirectory(*f.paths));
     const auto path = logs.filePath(logs.entryList({"*.json"}).first());
@@ -480,7 +548,7 @@ void TagMergeTest::previewsAppliesReplaysAndPersistsJournalAndBackup()
     });
     auto endpoint = &controller;
 
-    const auto preview = callTool(endpoint, QStringLiteral("tag_merge_preview"),
+    const auto preview = callMerge(endpoint, MergeAction::Preview,
                                   previewArguments(mergeEntry(fixture.sourceId, fixture.targetId,
                                                               QStringLiteral("同义"))));
     QVERIFY2(preview->ok, qPrintable(preview->errorMessage));
@@ -499,8 +567,8 @@ void TagMergeTest::previewsAppliesReplaysAndPersistsJournalAndBackup()
     QVERIFY(QDir(fixture.paths->publicBackupDirectory()).entryList(
                 {QStringLiteral("*.db")}, QDir::Files).isEmpty());
 
-    const auto applied = callTool(
-        endpoint, QStringLiteral("tag_merge_apply"),
+    const auto applied = callMerge(
+        endpoint, MergeAction::Apply,
         QJsonObject{{QStringLiteral("plan_id"), planId},
                     {QStringLiteral("request_id"), QStringLiteral("req-success")}});
     QVERIFY2(applied->ok, qPrintable(applied->errorMessage));
@@ -548,14 +616,14 @@ void TagMergeTest::previewsAppliesReplaysAndPersistsJournalAndBackup()
     QVERIFY(journal.contains(QStringLiteral("after_snapshot")));
     QVERIFY(!journal.value(QStringLiteral("backup_id")).toString().isEmpty());
 
-    const auto statusByOperation = callTool(
-        endpoint, QStringLiteral("tag_merge_status"),
+    const auto statusByOperation = callMerge(
+        endpoint, MergeAction::Status,
         QJsonObject{{QStringLiteral("operation_id"), operationId}});
     QVERIFY2(statusByOperation->ok, qPrintable(statusByOperation->errorMessage));
     QCOMPARE(statusByOperation->result.value(QStringLiteral("status")).toString(),
              QStringLiteral("committed"));
-    const auto statusByRequest = callTool(
-        endpoint, QStringLiteral("tag_merge_status"),
+    const auto statusByRequest = callMerge(
+        endpoint, MergeAction::Status,
         QJsonObject{{QStringLiteral("request_id"), QStringLiteral("req-success")}});
     QVERIFY2(statusByRequest->ok, qPrintable(statusByRequest->errorMessage));
     QCOMPARE(statusByRequest->result.value(QStringLiteral("operation_id")).toString(), operationId);
@@ -567,8 +635,8 @@ void TagMergeTest::previewsAppliesReplaysAndPersistsJournalAndBackup()
         ++confirmCalls;
         return MergeDecision::Cancelled;
     });
-    const auto replayed = callTool(
-        endpoint, QStringLiteral("tag_merge_apply"),
+    const auto replayed = callMerge(
+        endpoint, MergeAction::Apply,
         QJsonObject{{QStringLiteral("plan_id"), planId},
                     {QStringLiteral("request_id"), QStringLiteral("req-success")}});
     QVERIFY2(replayed->ok, qPrintable(replayed->errorMessage));
@@ -582,20 +650,20 @@ void TagMergeTest::previewsAppliesReplaysAndPersistsJournalAndBackup()
     QCOMPARE(fixture.relationRow(fixture.sourceWorkTagId).value(QStringLiteral("tag_id")).toString(),
              QString::number(fixture.targetId));
 
-    const auto conflictRequest = callTool(
-        endpoint, QStringLiteral("tag_merge_apply"),
+    const auto conflictRequest = callMerge(
+        endpoint, MergeAction::Apply,
         QJsonObject{{QStringLiteral("plan_id"), QStringLiteral("other-plan")},
                     {QStringLiteral("request_id"), QStringLiteral("req-success")}});
     QVERIFY(!conflictRequest->ok);
     QCOMPARE(conflictRequest->errorCode, QStringLiteral("REQUEST_ID_CONFLICT"));
-    const auto usedPlan = callTool(
-        endpoint, QStringLiteral("tag_merge_apply"),
+    const auto usedPlan = callMerge(
+        endpoint, MergeAction::Apply,
         QJsonObject{{QStringLiteral("plan_id"), planId},
                     {QStringLiteral("request_id"), QStringLiteral("req-other")}});
     QVERIFY(!usedPlan->ok);
     QCOMPARE(usedPlan->errorCode, QStringLiteral("PLAN_ALREADY_USED"));
-    const auto callerConfirmed = callTool(
-        endpoint, QStringLiteral("tag_merge_apply"),
+    const auto callerConfirmed = callMerge(
+        endpoint, MergeAction::Apply,
         QJsonObject{{QStringLiteral("plan_id"), planId},
                     {QStringLiteral("request_id"), QStringLiteral("req-confirmed")},
                     {QStringLiteral("confirmed"), true}});
@@ -611,8 +679,8 @@ void TagMergeTest::previewsAppliesReplaysAndPersistsJournalAndBackup()
         ++restartedConfirmCalls;
         return MergeDecision::Approved;
     });
-    const auto restartedReplay = callTool(
-        &restarted, QStringLiteral("tag_merge_apply"),
+    const auto restartedReplay = callMerge(
+        &restarted, MergeAction::Apply,
         QJsonObject{{QStringLiteral("plan_id"), planId},
                     {QStringLiteral("request_id"), QStringLiteral("req-success")}});
     QVERIFY2(restartedReplay->ok, qPrintable(restartedReplay->errorMessage));
@@ -633,8 +701,8 @@ void TagMergeTest::rejectsInvalidStaleDeniedCancelledExpired()
     TagMergeController controller(fixture.connection.database(), *fixture.paths);
     auto endpoint = &controller;
 
-    const auto denied = callTool(
-        endpoint, QStringLiteral("tag_merge_apply"),
+    const auto denied = callMerge(
+        endpoint, MergeAction::Apply,
         QJsonObject{{QStringLiteral("plan_id"), QStringLiteral("missing")},
                     {QStringLiteral("request_id"), QStringLiteral("req-missing")}});
     QVERIFY(!denied->ok);
@@ -651,7 +719,7 @@ void TagMergeTest::rejectsInvalidStaleDeniedCancelledExpired()
         return MergeDecision::Approved;
     });
     const auto previewOnce = [&]() {
-        const auto response = callTool(endpoint, QStringLiteral("tag_merge_preview"),
+        const auto response = callMerge(endpoint, MergeAction::Preview,
                                        previewArguments(mergeEntry(fixture.sourceId, fixture.targetId,
                                                                    QStringLiteral("同义"))));
         if (!response->ok) {
@@ -664,16 +732,16 @@ void TagMergeTest::rejectsInvalidStaleDeniedCancelledExpired()
     decisionMode = 1;
     QString planId = previewOnce();
     QVERIFY(!planId.isEmpty());
-    const auto deniedPlan = callTool(
-        endpoint, QStringLiteral("tag_merge_apply"),
+    const auto deniedPlan = callMerge(
+        endpoint, MergeAction::Apply,
         QJsonObject{{QStringLiteral("plan_id"), planId},
                     {QStringLiteral("request_id"), QStringLiteral("req-denied")}});
     QVERIFY(!deniedPlan->ok);
     QCOMPARE(deniedPlan->errorCode, QStringLiteral("DENIED"));
     QCOMPARE(commits.size(), 0);
     QCOMPARE(fixture.redirectedTarget(fixture.sourceId), 0);
-    const auto deniedStatus = callTool(
-        endpoint, QStringLiteral("tag_merge_status"),
+    const auto deniedStatus = callMerge(
+        endpoint, MergeAction::Status,
         QJsonObject{{QStringLiteral("request_id"), QStringLiteral("req-denied")}});
     QVERIFY2(deniedStatus->ok, qPrintable(deniedStatus->errorMessage));
     QCOMPARE(deniedStatus->result.value(QStringLiteral("status")).toString(),
@@ -684,8 +752,8 @@ void TagMergeTest::rejectsInvalidStaleDeniedCancelledExpired()
     decisionMode = 2;
     planId = previewOnce();
     QVERIFY(!planId.isEmpty());
-    const auto cancelledPlan = callTool(
-        endpoint, QStringLiteral("tag_merge_apply"),
+    const auto cancelledPlan = callMerge(
+        endpoint, MergeAction::Apply,
         QJsonObject{{QStringLiteral("plan_id"), planId},
                     {QStringLiteral("request_id"), QStringLiteral("req-cancelled")}});
     QVERIFY(!cancelledPlan->ok);
@@ -698,8 +766,8 @@ void TagMergeTest::rejectsInvalidStaleDeniedCancelledExpired()
     planId = previewOnce();
     QVERIFY(!planId.isEmpty());
     QTest::qWait(15);
-    const auto expired = callTool(
-        endpoint, QStringLiteral("tag_merge_apply"),
+    const auto expired = callMerge(
+        endpoint, MergeAction::Apply,
         QJsonObject{{QStringLiteral("plan_id"), planId},
                     {QStringLiteral("request_id"), QStringLiteral("req-expired")}});
     QVERIFY(!expired->ok);
@@ -715,8 +783,8 @@ void TagMergeTest::rejectsInvalidStaleDeniedCancelledExpired()
             return false;
         if (!mutate())
             return false;
-        const auto response = callTool(
-            endpoint, QStringLiteral("tag_merge_apply"),
+        const auto response = callMerge(
+            endpoint, MergeAction::Apply,
             QJsonObject{{QStringLiteral("plan_id"), freshPlan},
                         {QStringLiteral("request_id"), requestId}});
         if (response->ok || response->errorCode != QStringLiteral("STALE_PLAN"))
@@ -759,26 +827,26 @@ void TagMergeTest::rejectsInvalidStaleDeniedCancelledExpired()
     QJsonArray tooManySources;
     for (int index = 0; index < 101; ++index)
         tooManySources.append(QString::number(10000 + index));
-    const auto overLimit = callTool(
-        endpoint, QStringLiteral("tag_merge_preview"),
+    const auto overLimit = callMerge(
+        endpoint, MergeAction::Preview,
         QJsonObject{{QStringLiteral("merges"), QJsonArray{QJsonObject{
             {QStringLiteral("source_ids"), tooManySources},
             {QStringLiteral("target_id"), QString::number(fixture.targetId)}}}}});
     QVERIFY(!overLimit->ok);
     QCOMPARE(overLimit->errorCode, QStringLiteral("LIMIT_EXCEEDED"));
 
-    const auto protectedPreview = callTool(
-        endpoint, QStringLiteral("tag_merge_preview"),
+    const auto protectedPreview = callMerge(
+        endpoint, MergeAction::Preview,
         previewArguments(mergeEntry(1, fixture.targetId, QStringLiteral("受保护"))));
     QVERIFY(!protectedPreview->ok);
     QCOMPARE(protectedPreview->errorCode, QStringLiteral("PROTECTED_TAG"));
-    const auto unknownPreview = callTool(
-        endpoint, QStringLiteral("tag_merge_preview"),
+    const auto unknownPreview = callMerge(
+        endpoint, MergeAction::Preview,
         previewArguments(mergeEntry(fixture.sourceId, 99999999LL, QStringLiteral("不存在"))));
     QVERIFY(!unknownPreview->ok);
     QCOMPARE(unknownPreview->errorCode, QStringLiteral("UNKNOWN_TAG_ID"));
-    const auto unknownStatus = callTool(
-        endpoint, QStringLiteral("tag_merge_status"),
+    const auto unknownStatus = callMerge(
+        endpoint, MergeAction::Status,
         QJsonObject{{QStringLiteral("request_id"), QStringLiteral("does-not-exist")}});
     QVERIFY(!unknownStatus->ok);
     QCOMPARE(unknownStatus->errorCode, QStringLiteral("OPERATION_NOT_FOUND"));
@@ -796,7 +864,7 @@ void TagMergeTest::failsClosedOnBackupAndJournalWriteFailures()
     auto endpoint = &controller;
 
     const auto previewOnce = [&]() {
-        const auto response = callTool(endpoint, QStringLiteral("tag_merge_preview"),
+        const auto response = callMerge(endpoint, MergeAction::Preview,
                                        previewArguments(mergeEntry(fixture.sourceId, fixture.targetId,
                                                                    QStringLiteral("同义"))));
         return response->ok ? response->result.value(QStringLiteral("plan_id")).toString()
@@ -812,8 +880,8 @@ void TagMergeTest::failsClosedOnBackupAndJournalWriteFailures()
     controller.setBackupDirectoryOverride(badBackupDirectory);
     QString planId = previewOnce();
     QVERIFY(!planId.isEmpty());
-    const auto backupFailed = callTool(
-        endpoint, QStringLiteral("tag_merge_apply"),
+    const auto backupFailed = callMerge(
+        endpoint, MergeAction::Apply,
         QJsonObject{{QStringLiteral("plan_id"), planId},
                     {QStringLiteral("request_id"), QStringLiteral("req-backup-fail")}});
     QVERIFY(!backupFailed->ok);
@@ -833,8 +901,8 @@ void TagMergeTest::failsClosedOnBackupAndJournalWriteFailures()
     controller.setJournalDirectoryOverride(journalParentFile + QStringLiteral("/nested"));
     planId = previewOnce();
     QVERIFY(!planId.isEmpty());
-    const auto journalFailed = callTool(
-        endpoint, QStringLiteral("tag_merge_apply"),
+    const auto journalFailed = callMerge(
+        endpoint, MergeAction::Apply,
         QJsonObject{{QStringLiteral("plan_id"), planId},
                     {QStringLiteral("request_id"), QStringLiteral("req-journal-fail")}});
     QVERIFY(!journalFailed->ok);
@@ -987,14 +1055,14 @@ void TagMergeTest::recoversPreparedJournalAndBlocksUnknownOrCorrupt()
         QCOMPARE(record.value(QStringLiteral("failure_code")).toString(),
                  QStringLiteral("RECOVERY_MISMATCH"));
         auto endpoint = &controller;
-        const auto blockedApply = callTool(
-            endpoint, QStringLiteral("tag_merge_apply"),
+        const auto blockedApply = callMerge(
+            endpoint, MergeAction::Apply,
             QJsonObject{{QStringLiteral("plan_id"), QStringLiteral("any")},
                         {QStringLiteral("request_id"), QStringLiteral("blocked-apply")}});
         QVERIFY(!blockedApply->ok);
         QCOMPARE(blockedApply->errorCode, QStringLiteral("WRITE_BLOCKED"));
-        const auto status = callTool(
-            endpoint, QStringLiteral("tag_merge_status"),
+        const auto status = callMerge(
+            endpoint, MergeAction::Status,
             QJsonObject{{QStringLiteral("operation_id"), QStringLiteral("op-prepared-unknown")}});
         QVERIFY2(status->ok, qPrintable(status->errorMessage));
         QCOMPARE(status->result.value(QStringLiteral("status")).toString(), QStringLiteral("unknown"));
@@ -1042,8 +1110,8 @@ void TagMergeTest::concurrentApplyWhileConfirmingFailsSafelyWithoutDoubleWrite()
     TagMergeController controller(fixture.connection.database(), *fixture.paths);
     auto endpoint = &controller;
     const auto previewPlan = [&](qint64 sourceId) {
-        const auto response = callTool(
-            endpoint, QStringLiteral("tag_merge_preview"),
+        const auto response = callMerge(
+            endpoint, MergeAction::Preview,
             previewArguments(mergeEntry(sourceId, fixture.targetId, QStringLiteral("并发预览"))));
         return response->ok ? response->result.value(QStringLiteral("plan_id")).toString()
                             : QString();
@@ -1058,15 +1126,15 @@ void TagMergeTest::concurrentApplyWhileConfirmingFailsSafelyWithoutDoubleWrite()
     controller.setMergeConfirmationHandler([&](const QJsonObject &) {
         ++confirmCalls;
         if (confirmCalls == 1) {
-            *secondResult = endpoint->dispatchTool("tag_merge_apply",
+            *secondResult = endpoint->execute(MergeAction::Apply,
                 {{"plan_id", planTwo}, {"request_id", "req-concurrent"}});
             secondDone = true;
         }
         return MergeDecision::Approved;
     });
 
-    const auto first = callTool(
-        endpoint, QStringLiteral("tag_merge_apply"),
+    const auto first = callMerge(
+        endpoint, MergeAction::Apply,
         QJsonObject{{QStringLiteral("plan_id"), planOne},
                     {QStringLiteral("request_id"), QStringLiteral("req-first")}});
     QVERIFY2(first->ok, qPrintable(first->errorMessage));
@@ -1085,8 +1153,8 @@ void TagMergeTest::concurrentApplyWhileConfirmingFailsSafelyWithoutDoubleWrite()
 
     // Retrying the rejected concurrent plan after the first commit re-validates
     // and fails stale instead of writing a second inconsistent batch.
-    const auto retry = callTool(
-        endpoint, QStringLiteral("tag_merge_apply"),
+    const auto retry = callMerge(
+        endpoint, MergeAction::Apply,
         QJsonObject{{QStringLiteral("plan_id"), planTwo},
                     {QStringLiteral("request_id"), QStringLiteral("req-concurrent")}});
     QVERIFY(!retry->ok);
@@ -1105,13 +1173,13 @@ void TagMergeTest::simulatesPostCommitJournalFailureAndRecovers()
         [](const QJsonObject &) { return MergeDecision::Approved; });
     controller.setJournalPostCommitFailureForTesting(true);
     auto endpoint = &controller;
-    const auto preview = callTool(
-        endpoint, QStringLiteral("tag_merge_preview"),
+    const auto preview = callMerge(
+        endpoint, MergeAction::Preview,
         previewArguments(mergeEntry(fixture.sourceId, fixture.targetId, QStringLiteral("后置失败"))));
     QVERIFY2(preview->ok, qPrintable(preview->errorMessage));
     const QString planId = preview->result.value(QStringLiteral("plan_id")).toString();
-    const auto applied = callTool(
-        endpoint, QStringLiteral("tag_merge_apply"),
+    const auto applied = callMerge(
+        endpoint, MergeAction::Apply,
         QJsonObject{{QStringLiteral("plan_id"), planId},
                     {QStringLiteral("request_id"), QStringLiteral("req-post-commit-fail")}});
     QVERIFY2(applied->ok, qPrintable(applied->errorMessage));
@@ -1128,15 +1196,15 @@ void TagMergeTest::simulatesPostCommitJournalFailureAndRecovers()
     const QString journalPath = QDir(journalDirectory(*fixture.paths)).filePath(journalFiles.first());
     QCOMPARE(readJsonObject(journalPath).value(QStringLiteral("status")).toString(),
              QStringLiteral("prepared"));
-    const auto statusUnknown = callTool(
-        endpoint, QStringLiteral("tag_merge_status"),
+    const auto statusUnknown = callMerge(
+        endpoint, MergeAction::Status,
         QJsonObject{{QStringLiteral("request_id"), QStringLiteral("req-post-commit-fail")}});
     QVERIFY2(statusUnknown->ok, qPrintable(statusUnknown->errorMessage));
     QCOMPARE(statusUnknown->result.value(QStringLiteral("status")).toString(),
              QStringLiteral("unknown"));
     QCOMPARE(statusUnknown->result.value(QStringLiteral("requires_review")).toBool(), true);
-    const auto blockedApply = callTool(
-        endpoint, QStringLiteral("tag_merge_apply"),
+    const auto blockedApply = callMerge(
+        endpoint, MergeAction::Apply,
         QJsonObject{{QStringLiteral("plan_id"), planId},
                     {QStringLiteral("request_id"), QStringLiteral("req-after-post-fail")}});
     QVERIFY(!blockedApply->ok);
@@ -1152,8 +1220,8 @@ void TagMergeTest::simulatesPostCommitJournalFailureAndRecovers()
     QCOMPARE(record.value(QStringLiteral("status")).toString(), QStringLiteral("committed"));
     QCOMPARE(readJsonObject(journalPath).value(QStringLiteral("status")).toString(),
              QStringLiteral("committed"));
-    const auto statusCommitted = callTool(
-        &restarted, QStringLiteral("tag_merge_status"),
+    const auto statusCommitted = callMerge(
+        &restarted, MergeAction::Status,
         QJsonObject{{QStringLiteral("request_id"), QStringLiteral("req-post-commit-fail")}});
     QVERIFY2(statusCommitted->ok, qPrintable(statusCommitted->errorMessage));
     QCOMPARE(statusCommitted->result.value(QStringLiteral("status")).toString(),
@@ -1175,7 +1243,7 @@ void TagMergeTest::rejectsAliasRelationAnomalyInPreviewAndUnderLock()
     });
     auto endpoint = &controller;
     const QJsonObject entry = mergeEntry(f.sourceId, f.targetId, QStringLiteral("旧别名关联"));
-    auto preview = callTool(endpoint, QStringLiteral("tag_merge_preview"), previewArguments(entry));
+    auto preview = callMerge(endpoint, MergeAction::Preview, previewArguments(entry));
     QVERIFY(!preview->ok);
     QCOMPARE(preview->errorCode, QStringLiteral("ALIAS_RELATION_ANOMALY"));
     QCOMPARE(commits.size(), 0);
@@ -1183,7 +1251,7 @@ void TagMergeTest::rejectsAliasRelationAnomalyInPreviewAndUnderLock()
     QVERIFY2(execSql(f.connection.database(),
                      QStringLiteral("DELETE FROM work_tag_relation WHERE work_id=%1 AND tag_id=%2")
                          .arg(f.secondWorkId).arg(f.aliasTagId), &f.error), qPrintable(f.error));
-    preview = callTool(endpoint, QStringLiteral("tag_merge_preview"), previewArguments(entry));
+    preview = callMerge(endpoint, MergeAction::Preview, previewArguments(entry));
     QVERIFY2(preview->ok, qPrintable(preview->errorMessage));
     const QString planId = preview->result.value(QStringLiteral("plan_id")).toString();
     QVERIFY(!planId.isEmpty());
@@ -1193,7 +1261,7 @@ void TagMergeTest::rejectsAliasRelationAnomalyInPreviewAndUnderLock()
     QVERIFY2(execSql(f.connection.database(),
                      QStringLiteral("INSERT INTO work_tag_relation(work_id, tag_id) VALUES(%1, %2)")
                          .arg(f.secondWorkId).arg(f.aliasTagId), &f.error), qPrintable(f.error));
-    const auto locked = callTool(endpoint, QStringLiteral("tag_merge_apply"),
+    const auto locked = callMerge(endpoint, MergeAction::Apply,
                                  QJsonObject{{QStringLiteral("plan_id"), planId},
                                              {QStringLiteral("request_id"), QStringLiteral("alias-lock")}});
     QVERIFY(!locked->ok);
@@ -1201,7 +1269,7 @@ void TagMergeTest::rejectsAliasRelationAnomalyInPreviewAndUnderLock()
     QCOMPARE(commits.size(), 0);
     QCOMPARE(f.redirectedTarget(f.sourceId), 0);
     QCOMPARE(f.redirectedTarget(f.aliasTagId), f.sourceId);
-    const auto status = callTool(endpoint, QStringLiteral("tag_merge_status"),
+    const auto status = callMerge(endpoint, MergeAction::Status,
                                  QJsonObject{{QStringLiteral("request_id"), QStringLiteral("alias-lock")}});
     QVERIFY2(status->ok, qPrintable(status->errorMessage));
     QCOMPARE(status->result.value(QStringLiteral("status")).toString(), QStringLiteral("rolled_back"));
@@ -1211,10 +1279,10 @@ void TagMergeTest::rejectsAliasRelationAnomalyInPreviewAndUnderLock()
     QVERIFY2(execSql(f.connection.database(),
                      QStringLiteral("DELETE FROM work_tag_relation WHERE work_id=%1 AND tag_id=%2")
                          .arg(f.secondWorkId).arg(f.aliasTagId), &f.error), qPrintable(f.error));
-    preview = callTool(endpoint, QStringLiteral("tag_merge_preview"), previewArguments(entry));
+    preview = callMerge(endpoint, MergeAction::Preview, previewArguments(entry));
     QVERIFY2(preview->ok, qPrintable(preview->errorMessage));
-    const auto applied = callTool(
-        endpoint, QStringLiteral("tag_merge_apply"),
+    const auto applied = callMerge(
+        endpoint, MergeAction::Apply,
         QJsonObject{{QStringLiteral("plan_id"), preview->result.value(QStringLiteral("plan_id"))},
                     {QStringLiteral("request_id"), QStringLiteral("alias-ok")}});
     QVERIFY2(applied->ok, qPrintable(applied->errorMessage));
@@ -1264,12 +1332,12 @@ void TagMergeTest::recoversPendingJournalAndBlocksSamePathReplacement()
     active.setMergeConfirmationHandler([](const QJsonObject &) {
         return MergeDecision::Approved;
     });
-    const auto preview = callTool(&active, QStringLiteral("tag_merge_preview"),
+    const auto preview = callMerge(&active, MergeAction::Preview,
                                   previewArguments(mergeEntry(f.sourceId, f.targetId,
                                                               QStringLiteral("同路径代次"))));
     QVERIFY2(preview->ok, qPrintable(preview->errorMessage));
-    const auto applied = callTool(
-        &active, QStringLiteral("tag_merge_apply"),
+    const auto applied = callMerge(
+        &active, MergeAction::Apply,
         QJsonObject{{QStringLiteral("plan_id"), preview->result.value(QStringLiteral("plan_id"))},
                     {QStringLiteral("request_id"), QStringLiteral("same-path-gen")}});
     QVERIFY2(applied->ok, qPrintable(applied->errorMessage));

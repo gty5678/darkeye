@@ -132,15 +132,31 @@ void TagQueryTest::cliRoundTrip()
     QVERIFY(openPublicDatabase(connection, folder, &error));
     QVERIFY(seedBasicTags(connection.database(), &error));
     QVERIFY(execSql(connection.database(), "UPDATE tag SET redirect_tag_id=5 WHERE tag_id=10", &error));
+    QVERIFY(execSql(connection.database(),
+        "WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n<251) "
+        "INSERT INTO tag(tag_id,tag_name) SELECT 1000+n,'bulk-'||n FROM seq", &error));
+    QVERIFY(execSql(connection.database(),
+        "INSERT INTO tag(tag_id,tag_name,redirect_tag_id) "
+        "SELECT tag_id+1000,'syn-'||tag_id,tag_id FROM tag WHERE tag_id>1000", &error));
     connection.close();
-    auto first = run({"list", "--limit", "2"});
-    const auto cursor = first["next_cursor"].toString();
-    QVERIFY(!cursor.isEmpty());
-    QVERIFY(!first["items"].toArray().first().toObject().contains("detail"));
-    auto next = run({"list", "--limit", "2", "--cursor", cursor});
-    QCOMPARE(next["items"].toArray().first().toObject()["id"].toString(), "3");
+    const auto roots = run({"list"});
+    QVERIFY(!roots["items"].toArray().first().toObject().contains("detail"));
+    const auto redirects = run({"redirects"});
+    const auto matches = run({"search", "syn-"});
+    const auto check = [](const QJsonObject &result, int total, int base) {
+        QCOMPARE(result["total"].toInt(), total);
+        QCOMPARE(result["items"].toArray().size(), total);
+        QSet<QString> ids;
+        for (const auto &value : result["items"].toArray())
+            ids.insert(value.toObject()["id"].toString());
+        QCOMPARE(ids.size(), total);
+        for (int i = 1; i <= 251; ++i)
+            QVERIFY(ids.contains(QString::number(base + i)));
+    };
+    check(roots, 256, 1000);
+    check(redirects, 254, 2000);
+    check(matches, 251, 1000);
     QVERIFY(run({"update", "5", "--name", "重命名"})["ok"].toBool());
-    QCOMPARE(run({"list", "--cursor", cursor})["code"].toString(), "STALE_SNAPSHOT");
     auto tag = run({"get", "5", "--details"});
     QCOMPARE(tag["name"].toString(), "重命名");
     QCOMPARE(tag["detail"].toString(), "detail-five");
@@ -148,6 +164,10 @@ void TagQueryTest::cliRoundTrip()
     QCOMPARE(tag["type_id"].toString(), "1");
     QCOMPARE(tag["aliases"].toArray().size(), 1);
     QCOMPARE(run({"search", "重命名"})["items"].toArray().size(), 1);
+    const auto hit = run({"search", "AliasEleven"})["items"].toArray().first().toObject();
+    QCOMPARE(hit["id"].toString(), "1");
+    QCOMPARE(hit["usage_count"].toInt(), 4);
+    QCOMPARE(hit["active_count"].toInt(), 2);
     QCOMPARE(run({"redirects", "--root", "5"})["items"].toArray().size(), 1);
     QCOMPARE(run({"delete","5","--dry-run"})["aliases"].toInt(), 1);
     QCOMPARE(run({"delete","5","--confirm"})["code"].toString(), "CONFLICT");
@@ -1151,6 +1171,17 @@ void TagQueryTest::largeSyntheticLibraryRespondsWithinBound()
         TagListQuery query;
         query.limit = 200;
         query.snapshotScope = QStringLiteral("large-library:scope");
+        const auto matches = repository.searchTags(
+            {.query = "SyntheticTag-", .snapshotScope = query.snapshotScope, .allRows = true}, &issue);
+        QVERIFY2(issue.code == TagQueryError::None, qPrintable(issue.message));
+        QCOMPARE(matches.items.size(), tier.tags);
+        qint64 usage = 0, active = 0;
+        for (const auto &item : matches.items) {
+            usage += item.usageCount;
+            active += item.activeCount;
+        }
+        QCOMPARE(usage, qint64(tier.works) * 3);
+        QCOMPARE(active, qint64(tier.works - tier.works / 7) * 3);
         QString cursor;
         qint64 firstMs = -1;
         qint64 maxContinuationMs = 0;

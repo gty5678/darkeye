@@ -297,16 +297,9 @@ QString currentVersion(QSqlDatabase database, const VersionLayerState &layer, co
     if (sqlFailed(pin, issue, QStringLiteral("读取标签版本失败")))
         return {};
 
-    QSqlQuery dataVersionQuery(database);
-    if (!dataVersionQuery.exec(QStringLiteral("PRAGMA data_version"))
-        || !dataVersionQuery.next())
-    {
-        if (!sqlFailed(dataVersionQuery, issue, QStringLiteral("读取数据库版本失败")))
-            setIssue(issue, darkeye::TagQueryError::SqlFailure,
-                     QStringLiteral("读取数据库版本失败：查询没有返回结果"));
+    const auto dataVersion = darkeye::TagQueryRepository(database).dataVersion(issue);
+    if (!dataVersion)
         return {};
-    }
-    const qint64 dataVersion = dataVersionQuery.value(0).toLongLong();
 
     QSqlQuery stateQuery(database);
     stateQuery.prepare(QStringLiteral(
@@ -322,7 +315,7 @@ QString currentVersion(QSqlDatabase database, const VersionLayerState &layer, co
     const QString nonce = stateQuery.value(0).toString();
     const qint64 epoch = kind == QStringLiteral("redirects") ? stateQuery.value(2).toLongLong()
                                                             : stateQuery.value(1).toLongLong();
-    return nonce + u':' + QString::number(epoch) + u':' + QString::number(dataVersion);
+    return nonce + u':' + QString::number(epoch) + u':' + QString::number(*dataVersion);
 }
 
 QString scopeHash(const QString &scope)
@@ -687,6 +680,26 @@ TagQueryRepository::TagQueryRepository(QSqlDatabase database, TagQueryMetrics *m
 {
 }
 
+std::optional<qint64> TagQueryRepository::dataVersion(TagQueryIssue *issue) const
+{
+    if (issue)
+        *issue = {};
+    if (!m_database.isOpen()) {
+        setIssue(issue, TagQueryError::SqlFailure, QStringLiteral("数据库未打开"));
+        return {};
+    }
+    QSqlQuery dataVersionQuery(m_database);
+    if (!dataVersionQuery.exec(QStringLiteral("PRAGMA data_version"))
+        || !dataVersionQuery.next())
+    {
+        if (!sqlFailed(dataVersionQuery, issue, QStringLiteral("读取数据库版本失败")))
+            setIssue(issue, darkeye::TagQueryError::SqlFailure,
+                     QStringLiteral("读取数据库版本失败：查询没有返回结果"));
+        return {};
+    }
+    return dataVersionQuery.value(0).toLongLong();
+}
+
 TagListPage TagQueryRepository::listTags(const TagListQuery &query, TagQueryIssue *issue) const
 {
     if (issue != nullptr)
@@ -708,14 +721,12 @@ TagListPage TagQueryRepository::listTags(const TagListQuery &query, TagQueryIssu
                  QStringLiteral("alias_preview_limit 必须在 0 到 50 之间"));
         return {};
     }
-    if (query.snapshotScope.trimmed().isEmpty()) {
+    if (!query.allRows && query.snapshotScope.trimmed().isEmpty()) {
         setIssue(issue, TagQueryError::InvalidArgument, QStringLiteral("缺少快照作用域"));
         return {};
     }
 
-    // Connection-local epochs cannot validate a cursor from another process.
-    const VersionLayerState layer = query.crossProcessCursor
-        ? VersionLayerState{QStringLiteral("content"), false} : ensureVersionLayer(m_database);
+    const auto layer = query.allRows ? VersionLayerState{} : ensureVersionLayer(m_database);
     Transaction transaction(m_database, Transaction::Mode::Deferred);
     if (!transaction.isActive(issue == nullptr ? nullptr : &issue->message)) {
         setIssue(issue, TagQueryError::SqlFailure, QStringLiteral("无法开始只读标签查询事务"));
@@ -723,7 +734,7 @@ TagListPage TagQueryRepository::listTags(const TagListQuery &query, TagQueryIssu
     }
 
     std::optional<CursorState> cursor;
-    if (!query.cursor.isEmpty()) {
+    if (!query.allRows && !query.cursor.isEmpty()) {
         cursor = parseCursor(query.cursor, issue);
         if (!cursor.has_value())
             return {};
@@ -736,9 +747,9 @@ TagListPage TagQueryRepository::listTags(const TagListQuery &query, TagQueryIssu
                                 &snapshot))
             return {};
     }
-    const QString version = currentVersion(m_database, layer, QStringLiteral("tags"), query,
-                                           issue, m_metrics);
-    if (version.isEmpty())
+    const QString version = query.allRows ? QString()
+        : currentVersion(m_database, layer, QStringLiteral("tags"), query, issue, m_metrics);
+    if (!query.allRows && version.isEmpty())
         return {};
 
     const QString typeClause = typeFilterClause(query, QStringLiteral("t"));
@@ -751,7 +762,7 @@ TagListPage TagQueryRepository::listTags(const TagListQuery &query, TagQueryIssu
         snapshotToken = cursor->snapshotToken;
         afterId = cursor->lastId;
         total = snapshot.total;
-    } else {
+    } else if (!query.allRows) {
         QSqlQuery countQuery(m_database);
         if (!countQuery.prepare(QStringLiteral(
                 "SELECT COUNT(*) FROM tag t WHERE t.redirect_tag_id IS NULL%1").arg(typeClause)))
@@ -801,7 +812,7 @@ TagListPage TagQueryRepository::listTags(const TagListQuery &query, TagQueryIssu
         pageQuery.bindValue(bindIndex++, *query.typeId);
     if (afterId > 0)
         pageQuery.bindValue(bindIndex++, afterId);
-    pageQuery.bindValue(bindIndex, limit + 1);
+    pageQuery.bindValue(bindIndex, query.allRows ? -1 : limit + 1);
     if (!pageQuery.exec()) {
         sqlFailed(pageQuery, issue, QStringLiteral("读取标签列表失败"));
         return {};
@@ -810,7 +821,7 @@ TagListPage TagQueryRepository::listTags(const TagListQuery &query, TagQueryIssu
     QList<RawTagRow> rows;
     bool hasMore = false;
     while (pageQuery.next()) {
-        if (rows.size() >= limit) {
+        if (!query.allRows && rows.size() >= limit) {
             hasMore = true;
             break;
         }
@@ -834,11 +845,23 @@ TagListPage TagQueryRepository::listTags(const TagListQuery &query, TagQueryIssu
         ids.append(row.id);
     QHash<qint64, QList<TagAliasInfo>> aliases;
     QHash<qint64, qint64> aliasCounts;
-    if (!loadAliases(m_database, ids, aliases, issue, query.aliasPreviewLimit, &aliasCounts))
+    if (query.allRows) {
+        // Avoid one SQL parameter per root in large libraries.
+        QSqlQuery counts(m_database);
+        if (!counts.exec("SELECT redirect_tag_id, COUNT(*) FROM tag "
+                         "WHERE redirect_tag_id IS NOT NULL GROUP BY redirect_tag_id")) {
+            sqlFailed(counts, issue, QStringLiteral("统计别名失败"));
+            return {};
+        }
+        while (counts.next())
+            aliasCounts.insert(counts.value(0).toLongLong(), counts.value(1).toLongLong());
+        if (sqlFailed(counts, issue, QStringLiteral("统计别名失败")))
+            return {};
+    } else if (!loadAliases(m_database, ids, aliases, issue, query.aliasPreviewLimit, &aliasCounts))
         return {};
 
     TagListPage page;
-    page.total = total;
+    page.total = query.allRows ? rows.size() : total;
     page.snapshotToken = snapshotToken;
     if (hasMore && !rows.isEmpty())
         page.nextCursor = makeCursor(snapshotToken, rows.constLast().id);
@@ -883,14 +906,12 @@ TagRedirectPage TagQueryRepository::listRedirects(const TagListQuery &query,
         setIssue(issue, TagQueryError::InvalidArgument, QStringLiteral("root_id 无效"));
         return {};
     }
-    if (query.snapshotScope.trimmed().isEmpty()) {
+    if (!query.allRows && query.snapshotScope.trimmed().isEmpty()) {
         setIssue(issue, TagQueryError::InvalidArgument, QStringLiteral("缺少快照作用域"));
         return {};
     }
 
-    // Connection-local epochs cannot validate a cursor from another process.
-    const VersionLayerState layer = query.crossProcessCursor
-        ? VersionLayerState{QStringLiteral("content"), false} : ensureVersionLayer(m_database);
+    const auto layer = query.allRows ? VersionLayerState{} : ensureVersionLayer(m_database);
     Transaction transaction(m_database, Transaction::Mode::Deferred);
     if (!transaction.isActive(issue == nullptr ? nullptr : &issue->message)) {
         setIssue(issue, TagQueryError::SqlFailure, QStringLiteral("无法开始只读重定向查询事务"));
@@ -898,7 +919,7 @@ TagRedirectPage TagQueryRepository::listRedirects(const TagListQuery &query,
     }
 
     std::optional<CursorState> cursor;
-    if (!query.cursor.isEmpty()) {
+    if (!query.allRows && !query.cursor.isEmpty()) {
         cursor = parseCursor(query.cursor, issue);
         if (!cursor.has_value())
             return {};
@@ -913,9 +934,9 @@ TagRedirectPage TagQueryRepository::listRedirects(const TagListQuery &query,
                                 &snapshot))
             return {};
     }
-    const QString version = currentVersion(m_database, layer, QStringLiteral("redirects"), query,
-                                           issue, m_metrics);
-    if (version.isEmpty())
+    const QString version = query.allRows ? QString()
+        : currentVersion(m_database, layer, QStringLiteral("redirects"), query, issue, m_metrics);
+    if (!query.allRows && version.isEmpty())
         return {};
 
     QString snapshotToken;
@@ -927,7 +948,7 @@ TagRedirectPage TagQueryRepository::listRedirects(const TagListQuery &query,
         snapshotToken = cursor->snapshotToken;
         afterId = cursor->lastId;
         total = snapshot.total;
-    } else {
+    } else if (!query.allRows) {
         QSqlQuery countQuery(m_database);
         if (query.rootId.has_value()) {
             countQuery.prepare(QStringLiteral(
@@ -972,7 +993,7 @@ TagRedirectPage TagQueryRepository::listRedirects(const TagListQuery &query,
         pageQuery.addBindValue(*query.rootId);
     if (afterId > 0)
         pageQuery.addBindValue(afterId);
-    pageQuery.addBindValue(limit + 1);
+    pageQuery.addBindValue(query.allRows ? -1 : limit + 1);
     if (!pageQuery.exec()) {
         sqlFailed(pageQuery, issue, QStringLiteral("读取重定向标签失败"));
         return {};
@@ -982,7 +1003,7 @@ TagRedirectPage TagQueryRepository::listRedirects(const TagListQuery &query,
     page.total = total;
     page.snapshotToken = snapshotToken;
     while (pageQuery.next()) {
-        if (page.items.size() >= limit) {
+        if (!query.allRows && page.items.size() >= limit) {
             if (!page.items.isEmpty())
                 page.nextCursor = makeCursor(snapshotToken, page.items.constLast().id);
             break;
@@ -996,12 +1017,25 @@ TagRedirectPage TagQueryRepository::listRedirects(const TagListQuery &query,
     }
     if (sqlFailed(pageQuery, issue, QStringLiteral("读取重定向标签失败")))
         return {};
-    QList<qint64> targets;
-    for (const auto &item : page.items)
-        targets.append(item.targetId);
     QHash<qint64, std::optional<qint64>> redirectMap;
-    if (!loadRedirectTargets(m_database, targets, redirectMap, issue))
-        return {};
+    if (query.allRows) {
+        page.total = page.items.size();
+        QSqlQuery links(m_database);
+        if (!links.exec("SELECT tag_id, redirect_tag_id FROM tag")) {
+            sqlFailed(links, issue, QStringLiteral("读取重定向目标失败"));
+            return {};
+        }
+        while (links.next())
+            redirectMap.insert(links.value(0).toLongLong(), optionalId(links.value(1)));
+        if (sqlFailed(links, issue, QStringLiteral("读取重定向目标失败")))
+            return {};
+    } else {
+        QList<qint64> targets;
+        for (const auto &item : page.items)
+            targets.append(item.targetId);
+        if (!loadRedirectTargets(m_database, targets, redirectMap, issue))
+            return {};
+    }
     for (auto &item : page.items)
         item.anomaly = redirectAnomaly(item.id, item.targetId, redirectMap);
 
@@ -1206,7 +1240,7 @@ TagSearchPage TagQueryRepository::searchTags(const TagSearchQuery &query, TagQue
                  QStringLiteral("query 必须是 1 到 64 个字符的非空字符串"));
         return {};
     }
-    if (query.limit <= 0 || query.limit > 50) {
+    if (!query.allRows && (query.limit <= 0 || query.limit > 50)) {
         setIssue(issue, TagQueryError::InvalidArgument,
                  QStringLiteral("limit 必须在 1 到 50 之间"));
         return {};
@@ -1242,18 +1276,24 @@ TagSearchPage TagQueryRepository::searchTags(const TagSearchQuery &query, TagQue
         " WHERE a.redirect_tag_id IS NOT NULL AND a.tag_name LIKE ? ESCAPE '\\'), "
         "ranked AS (SELECT m.*, ROW_NUMBER() OVER (PARTITION BY m.root_id "
         " ORDER BY m.rank ASC, m.alias_id ASC, m.field ASC) AS rn FROM matches m), "
-        "picked AS (SELECT * FROM ranked WHERE rn=1 ORDER BY root_id ASC LIMIT ?) "
+        "picked AS (SELECT * FROM ranked WHERE rn=1 ORDER BY root_id ASC LIMIT ?), "
+        "usage AS (SELECT r.tag_id, COUNT(DISTINCT r.work_id) AS total, "
+        " COUNT(DISTINCT CASE WHEN w.work_id IS NOT NULL AND COALESCE(w.is_deleted,0)=0 "
+        " THEN r.work_id END) AS active "
+        " FROM work_tag_relation r LEFT JOIN work w ON w.work_id=r.work_id "
+        " WHERE r.tag_id IN (SELECT root_id FROM picked) GROUP BY r.tag_id), "
+        "aliases AS (SELECT redirect_tag_id, COUNT(*) AS total FROM tag "
+        " WHERE redirect_tag_id IN (SELECT root_id FROM picked) GROUP BY redirect_tag_id) "
         "SELECT p.root_id, t.tag_name, t.name_language, t.tag_type_id, tt.tag_type_name, "
         "p.field, p.alias_id, p.matched_name, "
-        "(SELECT COUNT(DISTINCT r.work_id) FROM work_tag_relation r WHERE r.tag_id=t.tag_id), "
-        "(SELECT COUNT(DISTINCT r.work_id) FROM work_tag_relation r JOIN work w ON w.work_id=r.work_id "
-        " WHERE r.tag_id=t.tag_id AND COALESCE(w.is_deleted, 0)=0), "
-        "(SELECT COUNT(*) FROM tag a2 WHERE a2.redirect_tag_id=t.tag_id) "
+        "COALESCE(u.total,0), COALESCE(u.active,0), COALESCE(a.total,0) "
         "FROM picked p JOIN tag t ON t.tag_id=p.root_id "
-        "LEFT JOIN tag_type tt ON tt.tag_type_id=t.tag_type_id ORDER BY p.root_id ASC"));
+        "LEFT JOIN tag_type tt ON tt.tag_type_id=t.tag_type_id "
+        "LEFT JOIN usage u ON u.tag_id=p.root_id "
+        "LEFT JOIN aliases a ON a.redirect_tag_id=p.root_id ORDER BY p.root_id ASC"));
     search.addBindValue(pattern);
     search.addBindValue(pattern);
-    search.addBindValue(query.limit + 1);
+    search.addBindValue(query.allRows ? -1 : query.limit + 1);
     if (!search.exec()) {
         sqlFailed(search, issue, QStringLiteral("搜索标签候选失败"));
         return {};
@@ -1261,7 +1301,7 @@ TagSearchPage TagQueryRepository::searchTags(const TagSearchQuery &query, TagQue
 
     TagSearchPage page;
     while (search.next()) {
-        if (page.items.size() >= query.limit) {
+        if (!query.allRows && page.items.size() >= query.limit) {
             page.truncated = true;
             break;
         }

@@ -204,7 +204,7 @@ void CollectorClientTest::sharedQueue()
         } else {
             QCOMPARE(answer["status"].toString(), "cancelled");
         }
-        QCOMPARE(run({"list","--limit","1"})["finished"].toArray().size(), 1);
+        QCOMPARE(run({"list"})["finished_limit"].toInt(), 50);
     }
     const auto offline = run({"add","TEST-004"})["task_id"].toString();
     QVERIFY(!offline.isEmpty());
@@ -229,10 +229,19 @@ void CollectorClientTest::sharedQueue()
     QVERIFY(history.exec("WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n<501) "
                          "INSERT INTO crawl_queue(task_id,serial,position,descriptor,status) "
                          "SELECT 'old-'||n,'OLD-'||n,n,json_object('serial','OLD-'||n),'queued' FROM seq"));
+    const auto pending = run({"list"})["pending"].toArray();
+    QSet<QString> ids;
+    for (const auto &task : pending)
+        ids.insert(task.toObject()["task_id"].toString());
+    QCOMPARE(ids.size(), pending.size());
+    QVERIFY(ids.contains(live));
+    for (int n = 1; n <= 501; ++n)
+        QVERIFY(ids.contains("old-" + QString::number(n)));
     QVERIFY(history.exec("UPDATE crawl_queue SET status='cancelled' WHERE task_id LIKE 'old-%'"));
     QVERIFY(history.exec("SELECT count(*) FROM crawl_queue WHERE status IN ('succeeded','failed','cancelled')"));
     QVERIFY(history.next());
     QCOMPARE(history.value(0).toInt(), 500);
+    QCOMPARE(run({"list"})["finished"].toArray().size(), 50);
     history.finish();
     QCOMPARE(run({"status",live})["status"].toString(), "review");
 }

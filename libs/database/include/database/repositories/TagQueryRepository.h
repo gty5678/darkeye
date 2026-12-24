@@ -70,7 +70,8 @@ struct TagListQuery final
     // Optional root filter for listRedirects (direct aliases of one root).
     std::optional<qint64> rootId;
     QString snapshotScope;
-    bool crossProcessCursor = false;
+    // Full export returns alias counts only and does not issue a cursor.
+    bool allRows = false;
 };
 
 struct TagListPage final
@@ -164,6 +165,7 @@ struct TagSearchQuery final
     QString query;
     int limit = 20;
     QString snapshotScope;
+    bool allRows = false;
 };
 
 struct TagSearchPage final
@@ -189,6 +191,8 @@ class TagQueryRepository final
 public:
     explicit TagQueryRepository(QSqlDatabase database, TagQueryMetrics *metrics = nullptr);
 
+    // Only comparable across calls on the same open connection.
+    [[nodiscard]] std::optional<qint64> dataVersion(TagQueryIssue *issue = nullptr) const;
     [[nodiscard]] TagListPage listTags(const TagListQuery &query, TagQueryIssue *issue = nullptr) const;
     [[nodiscard]] TagRedirectPage listRedirects(const TagListQuery &query,
                                                 TagQueryIssue *issue = nullptr) const;

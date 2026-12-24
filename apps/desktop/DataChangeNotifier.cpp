@@ -1,9 +1,9 @@
 #include "DataChangeNotifier.h"
+#include "database/repositories/TagQueryRepository.h"
 #include "services/graph/GraphManager.h"
 
 #include <QTimer>
 #include <QGuiApplication>
-#include <QSqlQuery>
 #include <QThread>
 #include <memory>
 #include <utility>
@@ -23,15 +23,12 @@ void DataChangeNotifier::observe(const QSqlDatabase &publicDb, const QSqlDatabas
     // Compare data_version only on this long-lived public database connection.
     auto *timer = new QTimer(this);
     const auto poll = [this, publicDb, previous = std::make_shared<qint64>(-1)] {
-        if (!publicDb.isOpen())
+        const auto version = TagQueryRepository(publicDb).dataVersion();
+        if (!version)
             return;
-        QSqlQuery query(publicDb);
-        if (!query.exec("PRAGMA data_version") || !query.next())
-            return;
-        const auto version = query.value(0).toLongLong();
-        if (*previous >= 0 && version != *previous)
+        if (*previous >= 0 && *version != *previous)
             publish(TagsChanged);
-        *previous = version;
+        *previous = *version;
     };
     poll();
     connect(timer, &QTimer::timeout, this, poll);

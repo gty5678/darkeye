@@ -151,11 +151,11 @@ QList<CrawlTask> CrawlTaskRepository::list(bool pendingOnly, int limit, QString 
 {
     QSqlQuery q(m_db);
     const auto active = columns + "WHERE " + pending + " ORDER BY position,rowid";
-    // Limit the two sections independently so recent completions never hide queued tasks.
+    // Only terminal history is bounded.
     const auto sql = pendingOnly ? active
-        : "SELECT * FROM (" + active + " LIMIT ?) UNION ALL SELECT * FROM (" + columns
+        : "SELECT * FROM (" + active + ") UNION ALL SELECT * FROM (" + columns
           + "WHERE status IN ('succeeded','failed','cancelled') ORDER BY updated DESC,rowid DESC LIMIT ?)";
-    if (!execute(q, sql, pendingOnly ? QVariantList{} : QVariantList{limit, limit}, error))
+    if (!execute(q, sql, pendingOnly ? QVariantList{} : QVariantList{limit}, error))
         return {};
     QList<CrawlTask> tasks;
     while (q.next()) {

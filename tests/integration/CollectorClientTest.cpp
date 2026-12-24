@@ -258,9 +258,34 @@ void CollectorClientTest::migrateQueue()
     QVERIFY(rows[1].selectedFields.contains("director"));
     QCOMPARE(rows[2].status, "review");
     QCOMPARE(QDir(root.filePath("private_backup")).entryList({"*.db"}).size(), 1);
-    QVERIFY(!q.exec("DELETE FROM crawl_task"));
-    QVERIFY(!q.exec("INSERT INTO crawl_task VALUES ('other',0,'{}')"));
-    QCOMPARE(CrawlTaskRepository(db.database()).list(true, 0, error).size(), 3);
+    const auto oldObjectsGone = [&] {
+        if (!q.exec("SELECT count(*) FROM sqlite_master WHERE name IN ('crawl_task','crawl_task_legacy')")
+            || !q.next()) return false;
+        const bool gone = q.value(0).toInt() == 0;
+        q.finish();
+        return gone;
+    };
+    QVERIFY(oldObjectsGone());
+
+    // Simulate the first P4 release, including an archived task no longer in the live queue.
+    QVERIFY(q.exec("CREATE TABLE crawl_task_legacy(task_id TEXT PRIMARY KEY,position INTEGER,descriptor TEXT)"));
+    QVERIFY(q.exec(R"(INSERT INTO crawl_task_legacy VALUES ('obsolete',0,'{"serial":"X-4"}'))"));
+    QVERIFY(q.exec("CREATE VIEW crawl_task AS SELECT task_id,position,descriptor FROM crawl_queue WHERE 0"));
+    CrawlTaskRepository queue(db.database());
+    QVERIFY2(queue.initialize({}, error), qPrintable(error));
+    QVERIFY(oldObjectsGone());
+    QCOMPARE(queue.list(true, 0, error).size(), 3);
+    QVERIFY2(queue.initialize({}, error), qPrintable(error));
+    QVERIFY(oldObjectsGone());
+    QCOMPARE(QDir(root.filePath("private_backup")).entryList({"*.db"}).size(), 2);
+
+    // A failed import must roll back without dropping the source table.
+    QVERIFY(q.exec("CREATE TABLE crawl_task(task_id TEXT PRIMARY KEY,position INTEGER,descriptor TEXT)"));
+    QVERIFY(q.exec("INSERT INTO crawl_task VALUES ('broken',0,'{}')"));
+    QVERIFY(!queue.initialize({}, error));
+    QVERIFY(q.exec("SELECT task_id FROM crawl_task"));
+    QVERIFY(q.next());
+    QCOMPARE(q.value(0).toString(), "broken");
 }
 
 void CollectorClientTest::recoverCommittedWork()

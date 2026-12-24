@@ -64,4 +64,4 @@ darkeye-cli crawl cancel <task-id> --json
 
 [共享任务仓储](../libs/database/src/database/repositories/CrawlTaskRepository.cpp) 按任务 ID 更新私有库，利用唯一索引避免并发重复提交。桌面端对同一私有库使用单执行器锁。[采集持久化服务](../libs/services/src/capture/CrawlerPersistenceService.cpp) 将任务回执和作品写入同一公共库事务。中断恢复时先核对回执和封面进度，已提交的元数据不会重写，无法安全判断的任务转入待复核。
 
-迁移旧任务表前，程序在私有库旁的 `private_backup` 目录创建备份。旧表保留为 `crawl_task_legacy`，原名 `crawl_task` 改为空的只读视图，阻止旧版整表回写。采集范围不明确的历史任务需要人工复核。禁止混用新旧版本管理同一队列。回退前请关闭所有写入进程，恢复配套的公共库、私有库和文件备份。
+迁移旧任务表前，程序在私有库旁的 `private_backup` 目录创建备份。旧任务导入 `crawl_queue` 和删除 `crawl_task` 在同一事务内完成，失败时回滚。已使用早期 P4 版本的私有库会在备份后删除 `crawl_task` 视图及 `crawl_task_legacy` 表，不重复导入归档任务。采集范围不明确的历史任务需要人工复核。禁止混用新旧版本管理同一队列。回退前请关闭所有写入进程，恢复配套的公共库、私有库和文件备份。

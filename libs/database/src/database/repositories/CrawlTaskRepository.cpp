@@ -95,9 +95,12 @@ bool CrawlTaskRepository::initialize(const QStringList &legacy, QString &error)
     QSqlQuery q(m_db);
     if (!execute(q, "SELECT type FROM sqlite_master WHERE name='crawl_task'", {}, error))
         return false;
-    const bool migrating = q.next() && q.value(0).toString() == "table";
+    const auto oldType = q.next() ? q.value(0).toString() : QString{};
     q.finish();
-    if (migrating) {
+    const bool migrating = oldType == "table";
+    const bool upgrading = oldType == "view";
+    if (upgrading && !ready(error)) return false;
+    if (migrating || upgrading) {
         const auto backup = DatabaseMaintenanceService::createBackup(m_db,
             QFileInfo(m_db.databaseName()).dir().filePath("private_backup"), "before-crawl-queue");
         if (!backup.succeeded) {
@@ -140,12 +143,13 @@ bool CrawlTaskRepository::initialize(const QStringList &legacy, QString &error)
         }
         if (q.lastError().isValid()) { error = q.lastError().text(); return false; }
         q.finish();
-        if (!execute(q, "ALTER TABLE crawl_task RENAME TO crawl_task_legacy", {}, error)) return false;
+        if (!execute(q, "DROP TABLE crawl_task", {}, error)) return false;
+    } else if (upgrading) {
+        // The previous queue migration already imported these tasks. Never replay the archive.
+        if (!execute(q, "DROP VIEW crawl_task", {}, error)
+            || !execute(q, "DROP TABLE IF EXISTS crawl_task_legacy", {}, error))
+            return false;
     }
-    // Old schedulers can read an empty queue but cannot DELETE or INSERT through this view.
-    if (!execute(q, "CREATE VIEW IF NOT EXISTS crawl_task AS "
-                    "SELECT task_id,position,descriptor FROM crawl_queue WHERE 0", {}, error))
-        return false;
     for (const auto &raw : legacy) {
         CrawlTask task;
         task.serialNumber = CrawlTask::normalize(raw);

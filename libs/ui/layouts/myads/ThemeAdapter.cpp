@@ -20,7 +20,7 @@ DockTheme dockThemeFromTokens(const ThemeTokens &tokens)
     theme.closeIcon = QColor(tokens.icon);
     theme.closeHover = QColor(tokens.inputBackground);
     theme.closePressed = QColor(tokens.border);
-    theme.fontFamily = tokens.fontFamilyBase;
+    theme.fontFamily = tokens.fontFamilyUi();
     theme.tabFontSize = tokens.fontSizeWorkspaceTab.chopped(2).toInt();
     return theme;
 }

@@ -33,7 +33,7 @@ QString DockTheme::styleSheet() const
         "QWidget#MyAdsLeftSidebar { border-right:1px solid %8; }"
         "QWidget#MyAdsRightSidebar { border-left:1px solid %8; }"
         "QTabBar#MyAdsTabBar { background:%7; color:%2; border:none; "
-        "font-family:\"%4\"; font-size:%5px; }"
+        "font-family:%4; font-size:%5px; }"
         "QStackedWidget#MyAdsPageStack { background:%7; }"
         "QStackedWidget#MyAdsPageStack > QWidget { background:%1; }"
         "QStackedWidget#MyAdsPageStack > QWidget[myadsUsePageBackground=\"true\"] { background:%7; }"

@@ -70,7 +70,7 @@ void showThemedInformation(QWidget *parent, ThemeService &themes, const QString 
     const ThemeTokens tokens = themes.currentTokens();
     QMessageBox box(QMessageBox::Information, title, message, QMessageBox::Ok, parent);
     box.setStyleSheet(QStringLiteral(R"(
-QMessageBox { background-color: %1; color: %2; font-family: "%3"; font-size: %4; }
+QMessageBox { background-color: %1; color: %2; font-family: %3; font-size: %4; }
 QMessageBox QLabel { color: %2; }
 QMessageBox QPushButton {
     background-color: %5; color: %6; border: none; border-radius: 4px;
@@ -79,7 +79,7 @@ QMessageBox QPushButton {
 QMessageBox QPushButton:hover { background-color: %7; color: %9; }
 QMessageBox QPushButton:disabled { background-color: %8; color: %2; }
 )")
-                          .arg(tokens.background, tokens.text, tokens.fontFamilyBase,
+                          .arg(tokens.background, tokens.text, tokens.fontFamilyUi(),
                                tokens.fontSizeBase, tokens.primary, tokens.textInverse,
                                tokens.primaryHover, tokens.textDisabled,
                                tokens.textOnPrimaryHover.isEmpty() ? tokens.textInverse
@@ -180,9 +180,9 @@ private:
             "#quickWorkVideoDropZone { border: %1; border-radius: 10px; "
             "background-color: %2; }"
             "#quickWorkVideoDropZoneHint { background-color: transparent; "
-            "color: %3; font-family: \"%4\"; font-size: %5; }")
+            "color: %3; font-family: %4; font-size: %5; }")
                           .arg(outline, tokens.inputBackground, tokens.textPlaceholder,
-                               tokens.fontFamilyBase, tokens.fontSizeBase));
+                               tokens.fontFamilyUi(), tokens.fontSizeBase));
     }
 
     ThemeService &m_themes;

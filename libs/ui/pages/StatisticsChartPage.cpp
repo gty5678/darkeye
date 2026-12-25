@@ -62,6 +62,13 @@ namespace
 constexpr int chartHeaderBottom = 56;
 constexpr int pieLabelRowHeight = 22;
 
+QFont chartFont(const QFont &base, int pointSize)
+{
+    QFont font = base;
+    font.setPointSize(pointSize);
+    return font;
+}
+
 struct Prefecture
 {
     QString code;
@@ -1573,7 +1580,7 @@ private:
             const qreal y = plot.bottom() - (hip - minHipGrid) / hipSpan * plot.height();
             p.drawLine(QPointF(plot.left(), y), QPointF(plot.right(), y));
         }
-        p.setFont(QFont(p.font().family(), 8)); p.setPen(QColor(m_themes.currentTokens().text));
+        p.setFont(chartFont(p.font(), 8)); p.setPen(QColor(m_themes.currentTokens().text));
         for (qreal waist = minWaistGrid; waist <= maxWaistGrid; waist += gridSpacing) {
             const qreal x = plot.left() + (waist - minWaistGrid) / waistSpan * plot.width();
             p.drawText(QRectF(x - 28, plot.bottom() + 6, 56, 18), Qt::AlignCenter,
@@ -1618,7 +1625,7 @@ private:
         p.drawLine(r.bottomLeft(), r.topLeft());
 
         p.setPen(secondaryTextColor());
-        p.setFont(QFont(p.font().family(), 9));
+        p.setFont(chartFont(p.font(), 9));
         p.drawText(QRect(r.left(), r.bottom() + 38, r.width(), 24),
                    Qt::AlignCenter, xLabel);
         p.save();
@@ -1634,7 +1641,7 @@ private:
         const auto tokens = m_themes.currentTokens();
         const qreal scale = maximum > 0 ? maximum : 1;
         const int intervals = counts && scale < 4 ? static_cast<int>(scale) : 4;
-        p.setFont(QFont(p.font().family(), 9));
+        p.setFont(chartFont(p.font(), 9));
         const QColor tickColor = secondaryTextColor();
         for (int tick = 0; tick <= intervals; ++tick) {
             const qreal value = scale * tick / intervals;
@@ -1684,7 +1691,7 @@ private:
         const QColor bar = primaryTint(.66);
         if (m_horizontal) {
             const qreal rowHeight = qMin<qreal>(36, r.height() / count);
-            p.setFont(QFont(p.font().family(), 10));
+            p.setFont(chartFont(p.font(), 10));
             const QColor track = primaryTint(.13);
             for (qsizetype i = 0; i < count; ++i) {
                 const auto &value = m_values.at(i);
@@ -1714,7 +1721,7 @@ private:
         axes(p, r.toRect(), QCoreApplication::translate("Darkeye", "年份"), QCoreApplication::translate("Darkeye", "数量"));
         const qreal step = r.width() / count;
         const qreal barWidth = qMin<qreal>(38, step * .72);
-        p.setFont(QFont(p.font().family(), 9));
+        p.setFont(chartFont(p.font(), 9));
         const int labelWidth = p.fontMetrics().horizontalAdvance(QStringLiteral("0000")) + 12;
         const int labelStep = qMax(1, qCeil(labelWidth / step));
 
@@ -1841,7 +1848,7 @@ private:
         // Draw the cached weighted percentiles computed from the filtered raw
         // samples in histogram(); painting never re-derives or mutates them.
         p.save();
-        p.setFont(QFont(p.font().family(), 9));
+        p.setFont(chartFont(p.font(), 9));
         const auto drawPercentile = [&](qreal value, const QString &label) {
             const qreal x = r.left() + (value - lo) / (hi - lo) * r.width();
             p.setPen(QPen(QColor(m_themes.currentTokens().error), 1, Qt::DashLine));
@@ -1853,7 +1860,7 @@ private:
             drawPercentile(line.value, line.label);
         p.restore();
         p.setPen(QColor(m_themes.currentTokens().text));
-        p.setFont(QFont(p.font().family(), 8));
+        p.setFont(chartFont(p.font(), 8));
         const auto drawTick = [&](qreal x, const QString &label) {
             p.drawLine(QPointF(x, r.bottom()), QPointF(x, r.bottom() + 5));
             p.drawText(QRectF(x - 28, r.bottom() + 8, 56, 18), Qt::AlignCenter, label);
@@ -1930,7 +1937,7 @@ private:
         p.drawText(QRectF(circle.center().x() - innerRadius, circle.center().y() - 23,
                           innerRadius * 2, 28),
                    Qt::AlignCenter, QLocale().toString(qRound64(total)));
-        p.setFont(QFont(font().family(), 9));
+        p.setFont(chartFont(font(), 9));
         p.setPen(secondaryTextColor());
         p.drawText(QRectF(circle.center().x() - innerRadius, circle.center().y() + 7,
                           innerRadius * 2, 20), Qt::AlignCenter, QCoreApplication::translate("Darkeye", "合计"));
@@ -2005,7 +2012,7 @@ private:
         p.setBrush(QColor(tokens.primary));
         p.drawEllipse(trend.currentPosition(), 3, 3);
 
-        p.setFont(QFont(p.font().family(), 9));
+        p.setFont(chartFont(p.font(), 9));
         p.setPen(secondaryTextColor());
         const int labelWidth = p.fontMetrics().horizontalAdvance(QStringLiteral("0000-00-00")) + 18;
         const int intervals = qBound(1, r.width() / labelWidth, 7);

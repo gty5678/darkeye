@@ -21,7 +21,7 @@ struct DockTheme
     QColor closeIcon = QColor(QStringLiteral("#333333"));
     QColor closeHover = QColor(QStringLiteral("#f0faff"));
     QColor closePressed = QColor(QStringLiteral("#cccccc"));
-    QString fontFamily = QStringLiteral("Microsoft YaHei");
+    QString fontFamily = QStringLiteral("\"Menlo\", \"Microsoft YaHei\"");
     int tabFontSize = 14;
     int previewAlpha = 80;
     int previewBorderWidth = 2;

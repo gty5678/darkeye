@@ -144,9 +144,14 @@ void ThemeServiceTest::exposesThemeTokenMap()
     const auto blue = darkeye::ThemeService::tokens(darkeye::ThemeId::Blue);
     QCOMPARE(blue.radiusMd, QStringLiteral("8px"));
     QCOMPARE(blue.fontFamilyBase, QStringLiteral("Microsoft YaHei"));
+    QVERIFY(!blue.fontFamilyMono.isEmpty());
+    QVERIFY(blue.fontFamilyUi().contains(blue.fontFamilyMono));
+    QVERIFY(blue.fontFamilyUi().contains(blue.fontFamilyBase));
     QCOMPARE(blue.fontSizeWorkspaceTab, QStringLiteral("16px"));
     QCOMPARE(blue.borderWidth, QStringLiteral("1px"));
     const auto values = blue.toMap();
+    QCOMPARE(values.value(QStringLiteral("font_family_ui")), blue.fontFamilyUi());
+    QCOMPARE(values.value(QStringLiteral("font_family_mono")), blue.fontFamilyMono);
     QCOMPARE(values.value(QStringLiteral("color_modified")), blue.modified);
     QCOMPARE(values.value(QStringLiteral("field_content_height")), QStringLiteral("20px"));
     QCOMPARE(values.value(QStringLiteral("scrollbar_width")), QStringLiteral("10px"));

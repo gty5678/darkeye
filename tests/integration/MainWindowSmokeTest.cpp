@@ -5432,7 +5432,6 @@ void MainWindowSmokeTest::navigationBarOpensPages()
     for (auto *button : std::as_const(buttons))
         QCOMPARE(button->mapTo(bar, QPoint()).x(), buttonLeft);
     auto *browse = buttons.value(QStringLiteral("restore_pure_browsing_workspace_preset"));
-    const QRect iconArea(0, 0, 29, browse->height());
     const qint64 expandedIconKey = browse->icon().cacheKey();
     QVERIFY(!browse->icon().isNull());
     const QSize expandedIconSize = browse->iconSize();
@@ -5452,6 +5451,23 @@ void MainWindowSmokeTest::navigationBarOpensPages()
     QCOMPARE(browse->icon().cacheKey(), expandedIconKey);
     QCOMPARE(browse->iconSize(), expandedIconSize);
     QVERIFY(!browse->icon().isNull());
+    // Use a solid icon to measure its full bounds independently of SVG whitespace.
+    const QIcon originalIcon = browse->icon();
+    QPixmap marker(browse->iconSize());
+    marker.fill(Qt::magenta);
+    QIcon probe(marker);
+    probe.addPixmap(marker, QIcon::Active);
+    browse->setIcon(probe);
+    QTest::mouseMove(browse, browse->rect().center());
+    const QImage hovered = browse->grab().toImage();
+    QRect bounds;
+    for (int y = 0; y < hovered.height(); ++y)
+        for (int x = 0; x < hovered.width(); ++x)
+            if (hovered.pixelColor(x, y) == QColor(Qt::magenta))
+                bounds |= QRect(x, y, 1, 1);
+    browse->setIcon(originalIcon);
+    QVERIFY(bounds.isValid());
+    QCOMPARE(bounds.center(), hovered.rect().center());
     {
         darkeye::DesktopRuntime reopenedRuntime({}, {}, paths);
         darkeye::MainWindow reopened(themes, {}, {}, paths, reopenedRuntime);

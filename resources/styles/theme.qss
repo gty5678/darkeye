@@ -441,7 +441,8 @@ QWidget#pageNavigationBar QPushButton#DesignIconPushButton,
 QWidget#pageNavigationBar QPushButton#navigationBarToggle {
     border: {{border_width_thin}} solid transparent;
     text-align: left;
-    padding: 0 {{space_8}};
+    /* Center the 20px icon in the first 36px, including the 1px border. */
+    padding: 0 7px;
 }
 
 QWidget#pageNavigationBar QPushButton#DesignIconPushButton:focus,

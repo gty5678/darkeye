@@ -758,7 +758,8 @@ protected:
             const QRectF rectangle = item.currentRect;
             if (rectangle.width() < 0.5 || rectangle.height() < 0.5) continue;
             if (item.placeholder) {
-                paintPlaceholder(painter, item, rectangle);
+                painter.setOpacity(1.0);
+                paintPlaceholder(painter, rectangle);
                 continue;
             }
             qreal fade = 0.0;
@@ -770,11 +771,11 @@ protected:
             }
             if (!item.first.isNull()) {
                 painter.setOpacity(1.0 - fade);
-                painter.drawPixmap(rectangle, item.first, QRectF(item.first.rect()));
+                paintSnapshot(painter, item.first, rectangle);
             }
             if (!item.last.isNull()) {
                 painter.setOpacity(item.first.isNull() ? 1.0 : fade);
-                painter.drawPixmap(rectangle, item.last, QRectF(item.last.rect()));
+                paintSnapshot(painter, item.last, rectangle);
             }
         }
         painter.setOpacity(1.0);
@@ -797,11 +798,31 @@ protected:
     }
 
 private:
-    void paintPlaceholder(QPainter &painter, const Item &item, const QRectF &rectangle) const
+    void paintSnapshot(QPainter &painter, const QPixmap &snapshot, const QRectF &rect) const
     {
-        const qreal scale = item.toRect.height() > 0.0
-            ? std::clamp(rectangle.height() / item.toRect.height(), 0.0, 1.0) : 1.0;
-        const qreal stripHeight = std::min(rectangle.height(), DockTabBarHeight * scale);
+        // Keep the tab row at native size while the pane reveals or clips it.
+        constexpr qreal rowHeight = DockTabBarHeight + DockGap;
+        const QRectF row(rect.topLeft(), QSizeF(rect.width(), std::min(rect.height(), rowHeight)));
+        painter.save();
+        painter.setClipRect(row, Qt::IntersectClip);
+        if (rect.width() > snapshot.deviceIndependentSize().width()) {
+            painter.fillRect(row, m_theme.tabBarBackground);
+            painter.fillRect(QRectF(rect.left(), rect.top() + DockTabBarHeight - 1,
+                                    rect.width(), 1), m_theme.border);
+        }
+        painter.drawPixmap(rect.topLeft().toPoint(), snapshot);
+        painter.restore();
+
+        const QRectF body = rect.adjusted(0, rowHeight, 0, 0);
+        const QRectF source = QRectF(snapshot.rect()).adjusted(
+            0, qRound(rowHeight * snapshot.devicePixelRatio()), 0, 0);
+        if (!body.isEmpty() && !source.isEmpty())
+            painter.drawPixmap(body, snapshot, source);
+    }
+
+    void paintPlaceholder(QPainter &painter, const QRectF &rectangle) const
+    {
+        const qreal stripHeight = std::min<qreal>(rectangle.height(), DockTabBarHeight);
         painter.fillRect(rectangle, m_theme.background);
         if (stripHeight > 0.0)
             painter.fillRect(QRectF(rectangle.left(), rectangle.top(), rectangle.width(), stripHeight),

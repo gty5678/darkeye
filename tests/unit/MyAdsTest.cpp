@@ -2743,6 +2743,10 @@ void MyAdsTest::splitAnimatesFromPlacementEdge()
         QVERIFY(createdFrom.top() > rootFinal.bottom());
     }
 
+    // Compare the same visible tabs before and during the resize, even when
+    // the pane moves down or right to make room for its new neighbour.
+    const QSize sampleSize(160, DockTabBarHeight);
+    const QImage initialTabs = overlay->grab(QRect(oldRect.topLeft(), sampleSize)).toImage();
     bool sawRootIntermediate = false;
     bool sawCreatedIntermediate = false;
     for (int i = 0; i < 200 && overlay->property("layoutTransitionActive").toBool(); ++i) {
@@ -2762,11 +2766,16 @@ void MyAdsTest::splitAnimatesFromPlacementEdge()
                 createdNow.height() < createdTo.height() - eps)
                 sawCreatedIntermediate = true;
         }
+        if (sawRootIntermediate && sawCreatedIntermediate) {
+            const QRect sample(rootNow.topLeft().toPoint(), sampleSize);
+            QCOMPARE(overlay->grab(sample).toImage(), initialTabs);
+            break;
+        }
         QTest::qWait(5);
     }
     QVERIFY(sawRootIntermediate);
     QVERIFY(sawCreatedIntermediate);
-    QVERIFY(!overlay->property("layoutTransitionActive").toBool());
+    QTRY_VERIFY_WITH_TIMEOUT(!overlay->property("layoutTransitionActive").toBool(), 1000);
     QVERIFY(!overlay->isVisible());
     const QVariantMap settled = layoutTransitionMap(overlay, "layoutTransitionRects");
     QCOMPARE(settled.value(rootId).toRectF(), rootTo);

@@ -109,6 +109,10 @@ public:
         std::optional<QStringList> coverSourceUrls;
         QStringList additionalCoverSourceUrls;
         QString priorityCoverSourceUrl;
+        // Editor snapshot for merging concurrent metadata changes.
+        std::optional<Work> original;
+        std::optional<WorkRelations> originalRelations;
+        std::optional<QStringList> expectedCoverSourceUrls;
     };
     bool updateComplete(const Update &request, QString *errorMessage = nullptr);
 

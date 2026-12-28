@@ -49,6 +49,9 @@ bool persistEdit(const WorkEditRequest &r, WorkRepository &repository, WorkEditR
     } else {
         WorkRepository::Update update{.work = work, .actressIds = r.actressIds, .actorIds = r.actorIds, .tagIds = r.tagIds};
         update.expectedSerial = r.expectedSerial;
+        update.original = r.original;
+        update.originalRelations = r.originalRelations;
+        update.expectedCoverSourceUrls = r.expectedCoverSourceUrls;
         update.privateDatabasePath = r.privateDatabasePath;
         if (r.sourcesEdited) update.coverSourceUrls = r.coverSources;
         update.additionalCoverSourceUrls = r.pendingSources;
@@ -65,9 +68,12 @@ bool persistEdit(const WorkEditRequest &r, WorkRepository &repository, WorkEditR
             update.alternateCover = WorkRepository::Update::AlternateCover{r.work.image2Url, work.image2Url};
         if (!repository.updateComplete(update, &error)) return false;
     }
-    if (const auto saved = repository.findById(work.id, &error)) {
-        work = *saved;
+    if (const auto saved = repository.findDetailsById(work.id, &error)) {
+        work = saved->work;
+        result.relations = saved->relations();
+        result.coverSources = saved->coverSourceUrls;
     } else {
+        result.relations = {r.actressIds, r.actorIds, r.tagIds};
         result.warnings.append(error);
         error.clear();
     }

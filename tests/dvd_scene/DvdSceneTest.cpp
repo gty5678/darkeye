@@ -39,6 +39,14 @@ using namespace darkeye::dvd_scene;
 using namespace darkeye::render3d;
 
 namespace {
+// Native pointer entry may start an unrelated hover animation on show.
+struct SyntheticInputOnly final:QObject {
+    bool eventFilter(QObject *,QEvent *event) override {
+        return event->spontaneous() && (event->type()==QEvent::MouseMove
+            || event->type()==QEvent::Enter || event->type()==QEvent::Leave);
+    }
+};
+
 // Hold the first queued cache delivery on the stack while the replacement
 // finishes. This controls ordering without sleeps or hooks in the decoder.
 class DelayedCoverDelivery final : public QObject {
@@ -766,6 +774,8 @@ private slots:
         DvdSceneWidget view;
         view.resize(640,400);
         auto *canvas=view.renderWidget();
+        SyntheticInputOnly input;
+        canvas->installEventFilter(&input);
         canvas->setFixedColorBufferSize({640,400});
         canvas->setProgressiveEnabled(true);
         auto items=sampleItems(2);
@@ -794,6 +804,8 @@ private slots:
         const auto loaded=loadDvdModel(loader);
         QVERIFY2(loaded,qPrintable(loaded.error));
         DvdSceneWidget view;
+        SyntheticInputOnly input;
+        view.renderWidget()->installEventFilter(&input);
         view.resize(900,560);
         QVERIFY(view.setModel(loaded.asset));
         QVERIFY(view.setItems(sampleItems(40)));
@@ -808,6 +820,7 @@ private slots:
         QEvent leave(QEvent::Leave);
         QApplication::sendEvent(view.renderWidget(),&leave);
         QTRY_COMPARE(view.property("dvdWakeKind").toInt(),0);
+        QCOMPARE(view.property("dvdWakeDelayMs").toInt(),-1);
         auto scene=view.renderWidget()->scene();
         QPointF point;
         for(const auto &part:scene->renderItems()) {
@@ -1138,12 +1151,7 @@ private slots:
         QVERIFY2(loaded,qPrintable(loaded.error));
         DvdSceneWidget view;
         view.resize(1000,700);
-        struct SyntheticInputOnly final:QObject {
-            bool eventFilter(QObject *,QEvent *event) override {
-                return event->spontaneous() && (event->type()==QEvent::MouseMove
-                    || event->type()==QEvent::Enter || event->type()==QEvent::Leave);
-            }
-        } input;
+        SyntheticInputOnly input;
         view.renderWidget()->installEventFilter(&input);
         QVERIFY(view.setModel(loaded.asset));
         auto items=sampleItems(1);
@@ -2179,6 +2187,8 @@ private slots:
     {
         GltfLoader loader;
         DvdSceneWidget view;
+        SyntheticInputOnly input;
+        view.renderWidget()->installEventFilter(&input);
         view.setStreamMode(DvdSceneWidget::StreamMode::Predict);
         view.setFixedSize(1000,700);
         QVERIFY(view.setModel(loadDvdModel(loader).asset));
@@ -2195,6 +2205,7 @@ private slots:
         QCOMPARE(view.pendingCovers(),0);
         QCOMPARE(view.coverStatistics().requests[3],0);
         QTRY_COMPARE(view.renderWidget()->statistics().geometryCount,4);
+        QTRY_COMPARE(view.property("dvdWakeKind").toInt(),0);
         QTest::qWait(250);
         auto frames=view.renderWidget()->statistics().submittedFrames;
         const auto revision=view.renderWidget()->scene()->revision();

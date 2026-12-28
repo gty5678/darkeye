@@ -156,6 +156,21 @@ bool saveFanart(QSqlDatabase database, qint64 workId, const QString &json, QStri
     return true;
 }
 
+std::optional<QStringList> readCoverSources(QSqlDatabase database, qint64 workId, QString *error)
+{
+    QSqlQuery query(database);
+    query.prepare(QStringLiteral("SELECT url FROM work_cover_source WHERE work_id=? ORDER BY position, url"));
+    query.addBindValue(workId);
+    if (!darkeye::querySql::execute(query, error)) return std::nullopt;
+    QStringList urls;
+    while (query.next()) urls.append(query.value(0).toString());
+    if (query.lastError().isValid()) {
+        if (error) *error = query.lastError().text();
+        return std::nullopt;
+    }
+    return urls;
+}
+
 bool insertCoverSources(QSqlDatabase database, qint64 workId, const QStringList &urls,
                         QString *errorMessage, const QString &priorityUrl = {})
 {
@@ -414,20 +429,13 @@ std::optional<WorkDetails> WorkRepository::findDetailsById(qint64 workId,
     details.labelName = references.value(1).toString();
     details.seriesName = references.value(2).toString();
 
-    QSqlQuery coverSources(m_database);
-    coverSources.prepare(QStringLiteral("SELECT url FROM work_cover_source WHERE work_id=? ORDER BY position, url"));
-    coverSources.addBindValue(workId);
-    if (!coverSources.exec()) {
-        if (errorMessage)
-            *errorMessage = coverSources.lastError().text();
-        return std::nullopt;
-    }
-    while (coverSources.next())
-        details.coverSourceUrls.append(coverSources.value(0).toString());
+    const auto sources = readCoverSources(m_database, workId, errorMessage);
+    if (!sources) return std::nullopt;
+    details.coverSourceUrls = *sources;
 
-    const auto loadPeople = [this, workId, errorMessage, &interfaceLocale](bool actress)
+    const auto loadPeople = [this, workId, errorMessage, &interfaceLocale](
+                                bool actress, QList<WorkPersonReference> &people)
     {
-        QList<WorkPersonReference> people;
         QSqlQuery query(m_database);
         const QString relation = actress ? QStringLiteral("work_actress_relation")
                                          : QStringLiteral("work_actor_relation");
@@ -446,7 +454,7 @@ std::optional<WorkDetails> WorkRepository::findDetailsById(qint64 workId,
             .arg(idColumn, relation, nameTable, nameIdColumn));
         query.addBindValue(workId);
         if (!querySql::execute(query, errorMessage))
-            return people;
+            return false;
         while (query.next())
         {
             const auto fields = query.record();
@@ -460,10 +468,10 @@ std::optional<WorkDetails> WorkRepository::findDetailsById(qint64 workId,
             };
             people.append({query.value(0).toLongLong(), name.displayName(interfaceLocale)});
         }
-        return people;
+        return true;
     };
-    details.actresses = loadPeople(true);
-    details.actors = loadPeople(false);
+    if (!loadPeople(true, details.actresses) || !loadPeople(false, details.actors))
+        return std::nullopt;
 
     QSqlQuery tags(m_database);
     tags.prepare(QStringLiteral(
@@ -1500,6 +1508,57 @@ bool WorkRepository::appendCoverSources(qint64 workId, const QString &expectedSe
     return false;
 }
 
+namespace {
+QString comparableValue(QString text)
+{
+    return text.replace(QStringLiteral("\r\n"), QStringLiteral("\n")).replace(u'\r', u'\n');
+}
+
+template<typename T>
+QString comparableValue(std::optional<T> value)
+{
+    return value.value_or(0) == 0 ? QString() : QString::number(*value);
+}
+
+bool mergeMetadata(Work &draft, const Work &original, const Work &current, QString *error)
+{
+    const auto merge = [&](auto field, const char *name) {
+        const auto before = comparableValue(original.*field);
+        const auto edited = comparableValue(draft.*field);
+        const auto latest = comparableValue(current.*field);
+        if (edited == before || edited == latest)
+            draft.*field = current.*field;
+        else if (latest != before) {
+            if (error)
+                *error = QCoreApplication::translate("Darkeye", "%1已在其他地方修改。当前库中为「%2」，草稿为「%3」。")
+                    .arg(QCoreApplication::translate("Darkeye", name), latest.left(80), edited.left(80));
+            return false;
+        }
+        return true;
+    };
+    return merge(&Work::chineseTitle, "中文标题")
+        && merge(&Work::japaneseTitle, "日文标题")
+        && merge(&Work::traditionalChineseTitle, "繁体中文标题")
+        && merge(&Work::koreanTitle, "韩文标题")
+        && merge(&Work::chineseStory, "中文剧情")
+        && merge(&Work::japaneseStory, "日文剧情")
+        && merge(&Work::traditionalChineseStory, "繁体中文剧情")
+        && merge(&Work::koreanStory, "韩文剧情")
+        && merge(&Work::director, "导演")
+        && merge(&Work::notes, "备注")
+        && merge(&Work::releaseDate, "发行日期")
+        && merge(&Work::runtime, "时长")
+        && merge(&Work::videoUrl, "视频地址")
+        && merge(&Work::makerId, "片商")
+        && merge(&Work::labelId, "厂牌")
+        && merge(&Work::seriesId, "系列")
+        && merge(&Work::fanzaVideoId, "FANZA Video ID")
+        && merge(&Work::fanzaDvdId, "FANZA DVD ID")
+        && merge(&Work::dugaId, "DUGA ID")
+        && merge(&Work::mgsId, "MGS ID");
+}
+} // namespace
+
 bool WorkRepository::updateComplete(const Update &request, QString *errorMessage)
 {
     const auto &work = request.work;
@@ -1538,16 +1597,24 @@ bool WorkRepository::updateComplete(const Update &request, QString *errorMessage
         return false;
     Work fields = work;
     if (request.originalCover) fields.imageUrl = *request.originalCover;
-    if (rename || request.expectedFanart || request.alternateCover || !request.originalCover || request.expectedOriginalCover)
+    if (request.original || !request.expectedSerial.isEmpty() || request.expectedFanart || request.alternateCover
+        || !request.originalCover || request.expectedOriginalCover)
     {
         const auto current = findById(work.id, errorMessage);
-        if (!current || (rename && (current->serialNumber != request.expectedSerial ||
-                                    work.serialNumber.trimmed().isEmpty())))
+        if (!current) {
+            if (errorMessage && errorMessage->isEmpty())
+                *errorMessage = QCoreApplication::translate("Darkeye", "作品不存在或已被删除。");
+            return false;
+        }
+        if ((!request.expectedSerial.isEmpty() && current->serialNumber != request.expectedSerial)
+            || (rename && work.serialNumber.trimmed().isEmpty()))
         {
-            if (errorMessage && rename)
+            if (errorMessage)
                 *errorMessage = QCoreApplication::translate("Darkeye", "番号无效或已经变更，请重新打开作品。");
             return false;
         }
+        if (request.original && !mergeMetadata(fields, *request.original, *current, errorMessage))
+            return false;
         if (request.expectedOriginalCover && current->imageUrl != *request.expectedOriginalCover) {
             if (errorMessage) *errorMessage = QStringLiteral("原封面已变更，请重新打开作品。");
             return false;
@@ -1571,6 +1638,15 @@ bool WorkRepository::updateComplete(const Update &request, QString *errorMessage
                 return false;
         }
     }
+    if (request.coverSourceUrls && request.expectedCoverSourceUrls) {
+        const auto urls = readCoverSources(m_database, work.id, errorMessage);
+        if (!urls) return false;
+        if (*urls != *request.expectedCoverSourceUrls && *urls != *request.coverSourceUrls) {
+            if (errorMessage)
+                *errorMessage = QCoreApplication::translate("Darkeye", "封面来源已变更，请重新打开作品。");
+            return false;
+        }
+    }
     if (!updateWorkFields(fields, errorMessage)
         || (request.fanart && !saveFanart(m_database, work.id, *request.fanart, errorMessage)))
         return false;
@@ -1590,43 +1666,58 @@ bool WorkRepository::updateComplete(const Update &request, QString *errorMessage
         }
     }
 
-    const auto replaceRelations =
-        [&](const QString &table, const QString &idColumn, const QList<qint64> &ids)
+    // Only change memberships edited in this draft. Recreating retained rows would
+    // discard role information (job, age, married, state) even on a title edit.
+    const auto syncRelations =
+        [&](const QString &table, const QString &idColumn, const QList<qint64> &ids,
+            QList<qint64> WorkRelations::*field)
     {
-        QSqlQuery remove(m_database);
-        remove.prepare(QStringLiteral("DELETE FROM %1 WHERE work_id=?").arg(table));
-        remove.addBindValue(work.id);
-        if (!remove.exec())
-        {
-            if (errorMessage != nullptr)
-                *errorMessage = remove.lastError().text();
+        QSet<qint64> current;
+        QSqlQuery query(m_database);
+        query.prepare(QStringLiteral("SELECT %1 FROM %2 WHERE work_id=?").arg(idColumn, table));
+        query.addBindValue(work.id);
+        if (!querySql::execute(query, errorMessage)) return false;
+        while (query.next()) current.insert(query.value(0).toLongLong());
+        if (query.lastError().isValid()) {
+            if (errorMessage) *errorMessage = query.lastError().text();
             return false;
         }
-        QSqlQuery insert(m_database);
-        insert.prepare(
-            QStringLiteral("INSERT INTO %1(work_id, %2) VALUES(?, ?)").arg(table, idColumn));
-        const QSet<qint64> uniqueIds(ids.cbegin(), ids.cend());
-        for (const qint64 id : uniqueIds)
-        {
-            insert.bindValue(0, work.id);
-            insert.bindValue(1, id);
-            if (!insert.exec())
-            {
-                if (errorMessage != nullptr)
-                    *errorMessage = insert.lastError().text();
+        QSet<qint64> before = current;
+        if (request.originalRelations) {
+            const auto &loaded = (*request.originalRelations).*field;
+            before = QSet<qint64>(loaded.cbegin(), loaded.cend());
+        }
+        const QSet<qint64> desired(ids.cbegin(), ids.cend());
+        for (const auto id : before - desired) {
+            if (!execute(QStringLiteral("DELETE FROM %1 WHERE work_id=? AND %2=?").arg(table, idColumn),
+                         {work.id, id}))
                 return false;
-            }
+        }
+        for (const auto id : desired - before - current) {
+            if (!execute(QStringLiteral("INSERT INTO %1(work_id, %2) VALUES(?, ?)").arg(table, idColumn),
+                         {work.id, id}))
+                return false;
         }
         return true;
     };
-    const auto resolvedTagIds = normalizedTagIdsForWrite(m_database, request.tagIds, errorMessage);
-    if (!resolvedTagIds.has_value())
+    // Only new selections need validation. A previously selected tag may have
+    // been deleted or redirected together with its relation in another editor.
+    QList<qint64> addedTags, retainedTags;
+    for (const auto id : request.tagIds) {
+        if (request.originalRelations && request.originalRelations->tagIds.contains(id))
+            retainedTags.append(id);
+        else
+            addedTags.append(id);
+    }
+    const auto resolvedTagIds = normalizedTagIdsForWrite(m_database, addedTags, errorMessage);
+    if (!resolvedTagIds)
         return false;
-    if (!replaceRelations(QStringLiteral("work_actress_relation"), QStringLiteral("actress_id"),
-                          request.actressIds) ||
-        !replaceRelations(QStringLiteral("work_actor_relation"), QStringLiteral("actor_id"),
-                          request.actorIds) ||
-        !replaceRelations(QStringLiteral("work_tag_relation"), QStringLiteral("tag_id"), *resolvedTagIds))
+    if (!syncRelations(QStringLiteral("work_actress_relation"), QStringLiteral("actress_id"),
+                       request.actressIds, &WorkRelations::actressIds) ||
+        !syncRelations(QStringLiteral("work_actor_relation"), QStringLiteral("actor_id"),
+                       request.actorIds, &WorkRelations::actorIds) ||
+        !syncRelations(QStringLiteral("work_tag_relation"), QStringLiteral("tag_id"),
+                       retainedTags + *resolvedTagIds, &WorkRelations::tagIds))
     {
         return false;
     }

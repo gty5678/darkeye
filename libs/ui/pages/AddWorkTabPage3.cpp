@@ -44,6 +44,7 @@
 #include <QAction>
 #include <QComboBox>
 #include <QCompleter>
+#include <QDate>
 #include <QDebug>
 #include <QDialog>
 #include <QDir>
@@ -284,10 +285,11 @@ void AddWorkTabPage3::lazyLoad()
                                    &m_themes);
             });
     connect(m_highQualityCoverFetch, &ImageFetchService::requestFinished, this,
-            [this](quint64, bool succeeded, const QString &destinationPath,
+            [this](quint64 requestId, bool succeeded, const QString &destinationPath,
                    const QString &errorMessage)
             {
-                m_highQualityCoverFetching = false;
+                if (requestId != m_highQualityCoverRequestId) return;
+                m_highQualityCoverRequestId = 0;
                 if (!succeeded)
                 {
                     Toast::showWarning(window(), QCoreApplication::translate("Darkeye", "高清图下载失败：%1")
@@ -543,6 +545,8 @@ void AddWorkTabPage3::lazyLoad()
         }
         if (!m_loadingEditor)
         {
+            if (m_highQualityCoverRequestId)
+                m_highQualityCoverFetch->cancel(std::exchange(m_highQualityCoverRequestId, 0));
             m_sources.discardPending();
             m_serialLookupWorkId.reset();
             checkSerialAvailability();
@@ -886,15 +890,6 @@ void AddWorkTabPage3::checkSerialAvailability()
             { return WorkRepository(connection).findIdBySerial(serial, &errorMessage); });
     }
 
-    const bool isCurrentWork = m_currentWork.has_value() && m_currentWork->id > 0
-        && serial::equal(serial, m_currentWork->serialNumber);
-    if (!isCurrentWork && (!m_currentWork || m_currentWork->id <= 0))
-    {
-        // An unknown serial starts a clean add form while retaining the serial.
-        m_currentWork = Work{};
-        if (!m_serialLookupWorkId.has_value())
-            clearEditorExceptSerial();
-    }
     updateEditorActions();
 }
 
@@ -918,11 +913,23 @@ void AddWorkTabPage3::setWorkCreationEnabled(bool enabled)
         updateEditorActions();
 }
 
+void AddWorkTabPage3::resetWorkLoad()
+{
+    ++m_loadRequestSequence;
+    m_loadingWorkAsync = false;
+    m_loadingWorkId = 0;
+    m_actorRedirectsDuringLoad.clear();
+    m_actressRedirectsDuringLoad.clear();
+    if (m_highQualityCoverRequestId)
+        m_highQualityCoverFetch->cancel(std::exchange(m_highQualityCoverRequestId, 0));
+}
+
 void AddWorkTabPage3::beginCreate()
 {
     if (!m_workCreationEnabled)
         return;
     initialize();
+    resetWorkLoad();
     if (!m_associationsLoaded)
         refreshAssociations();
     m_loadingEditor = true;
@@ -953,6 +960,7 @@ bool AddWorkTabPage3::loadWork(qint64 workId)
                          &m_themes);
         return false;
     }
+    resetWorkLoad();
     populateEditor(*details, {}, {});
     return true;
 }
@@ -965,12 +973,11 @@ void AddWorkTabPage3::loadWorkAsync(qint64 workId)
     if (!m_associationsLoaded)
         refreshAssociations();
 
-    const quint64 requestSequence = ++m_loadRequestSequence;
+    resetWorkLoad();
+    const quint64 requestSequence = m_loadRequestSequence;
     m_loadingWorkId = workId;
     m_loadingWorkAsync = true;
     updateEditorActions();
-    m_actorRedirectsDuringLoad.clear();
-    m_actressRedirectsDuringLoad.clear();
     const QString databasePath = m_database.databaseName();
     QPointer<AddWorkTabPage3> target(this);
     QThreadPool::globalInstance()->start(
@@ -1024,30 +1031,39 @@ void AddWorkTabPage3::populateEditor(const WorkDetails &details,
     m_workUnavailable = details.work.deleted;
     m_serialLookupWorkId.reset();
     applyWork(details.work);
+    applyFanart(details.work);
     loadCoverSources(details.coverSourceUrls);
-    QList<qint64> actressIds;
-    for (const WorkPersonReference &person : details.actresses)
-        actressIds.append(person.id);
-    QList<qint64> actorIds;
-    for (const WorkPersonReference &person : details.actors)
-        actorIds.append(person.id);
+    auto relations = details.relations();
     for (const auto &[sourceId, targetId] : actorRedirects)
-        replacePersonId(actorIds, sourceId, targetId);
+        replacePersonId(relations.actorIds, sourceId, targetId);
     for (const auto &[sourceId, targetId] : actressRedirects)
-        replacePersonId(actressIds, sourceId, targetId);
-    QList<qint64> tagIds;
-    for (const TagOption &tag : details.tags)
-        tagIds.append(tag.id);
-    m_actresses->setSelectedIds(actressIds);
-    m_actors->setSelectedIds(actorIds);
-    tagIds = resolveTagSelections(tagIds);
-    m_tags->setSelectedIds(tagIds);
-    m_loadedActressIds = actressIds;
-    m_loadedActorIds = actorIds;
-    m_loadedTagIds = tagIds;
+        replacePersonId(relations.actressIds, sourceId, targetId);
+    relations.tagIds = resolveTagSelections(relations.tagIds);
+    applyRelations(relations);
     m_loadingEditor = false;
     m_serialNumber->setReadOnly(false);
     updateEditorActions();
+}
+
+void AddWorkTabPage3::applyRelations(const WorkRelations &relations)
+{
+    const auto select = [&] {
+        m_actresses->setSelectedIds(relations.actressIds);
+        m_actors->setSelectedIds(relations.actorIds);
+        m_tags->setSelectedIds(relations.tagIds);
+    };
+    select();
+    // An editor opened before a person or tag was created has stale options.
+    if (m_actresses->selectedIds().size() != relations.actressIds.size()
+        || m_actors->selectedIds().size() != relations.actorIds.size()
+        || m_tags->selectedIds().size() != relations.tagIds.size()) {
+        refreshAssociations();
+        select();
+    }
+    // Only visible selections can be removed by the user.
+    m_loadedActressIds = m_actresses->selectedIds();
+    m_loadedActorIds = m_actors->selectedIds();
+    m_loadedTagIds = m_tags->selectedIds();
 }
 
 void AddWorkTabPage3::applyPersonRedirect(PersonKind kind, qint64 sourceId, qint64 targetId)
@@ -1366,6 +1382,11 @@ void AddWorkTabPage3::applyWork(const Work &work)
         m_localizedTitle->setPlainText(work.*m_localizedTitleField);
         m_localizedStory->setPlainText(work.*m_localizedStoryField);
     }
+    refreshReferences();
+}
+
+void AddWorkTabPage3::applyFanart(const Work &work)
+{
     QList<FanartEntry> fanartEntries;
     QString fanartError;
     if (!FanartStripWidget::parseJson(work.fanartJson, &fanartEntries, &fanartError))
@@ -1373,7 +1394,6 @@ void AddWorkTabPage3::applyWork(const Work &work)
     FanartStripWidget::sortNumberedEntries(work.serialNumber, fanartEntries);
     m_fanart->setEntries(fanartEntries);
     m_fanartDirty = false;
-    refreshReferences();
 }
 
 void AddWorkTabPage3::crawlSelectedFields()
@@ -1396,6 +1416,10 @@ void AddWorkTabPage3::crawlSelectedFields()
 void AddWorkTabPage3::applyCrawledData(const QString &serialNumber, const QJsonObject &payload,
                                        const QSet<QString> &selectedFields)
 {
+    if (m_loadingWorkAsync || serialNumber != currentSerialNumber()) {
+        if (m_crawlerScheduler) m_crawlerScheduler->complete(serialNumber, false);
+        return;
+    }
     const auto wants = [&selectedFields](const QString &field)
     {
         return selectedFields.isEmpty() || selectedFields.contains(field);
@@ -1403,20 +1427,27 @@ void AddWorkTabPage3::applyCrawledData(const QString &serialNumber, const QJsonO
     const bool includeChineseText = settings::allowsSimplifiedChineseCrawlFields();
     const auto text = [&payload](const QString &key) { return payload.value(key).toString(); };
     m_loadingEditor = true;
-    if (wants(QStringLiteral("release_date")))
-        m_releaseDate->setText(text(QStringLiteral("release_date")));
-    if (wants(QStringLiteral("director")))
+    // A partial response must not clear an existing field or a local draft.
+    const QString release = text(QStringLiteral("release_date")).trimmed();
+    const QDate date = QDate::fromString(release, Qt::ISODate);
+    if (wants(QStringLiteral("release_date")) && date.isValid() && date.toString(Qt::ISODate) == release)
+        m_releaseDate->setText(release);
+    if (wants(QStringLiteral("director")) && !text(QStringLiteral("director")).trimmed().isEmpty())
         m_director->setText(text(QStringLiteral("director")));
-    if (wants(QStringLiteral("runtime")))
-        m_runtime->setValue(payload.value(QStringLiteral("runtime")).toInt());
-    if (includeChineseText && wants(QStringLiteral("cn_title")))
-        m_chineseTitle->setPlainText(text(QStringLiteral("cn_title")));
-    if (wants(QStringLiteral("jp_title")))
-        m_japaneseTitle->setPlainText(text(QStringLiteral("jp_title")));
-    if (includeChineseText && wants(QStringLiteral("cn_story")))
-        m_chineseStory->setPlainText(text(QStringLiteral("cn_story")));
-    if (wants(QStringLiteral("jp_story")))
-        m_japaneseStory->setPlainText(text(QStringLiteral("jp_story")));
+    const int runtime = payload.value(QStringLiteral("runtime")).toInt();
+    if (wants(QStringLiteral("runtime")) && runtime > 0 && runtime <= m_runtime->maximum())
+        m_runtime->setValue(runtime);
+    const auto applyText = [&](QPlainTextEdit *input, const QString &key) {
+        const QString value = text(key);
+        if (wants(key) && !value.trimmed().isEmpty())
+            input->setPlainText(value);
+    };
+    if (includeChineseText) {
+        applyText(m_chineseTitle, QStringLiteral("cn_title"));
+        applyText(m_chineseStory, QStringLiteral("cn_story"));
+    }
+    applyText(m_japaneseTitle, QStringLiteral("jp_title"));
+    applyText(m_japaneseStory, QStringLiteral("jp_story"));
 
     if (selectedFields.contains(QStringLiteral("hidden_info")))
     {
@@ -1471,7 +1502,7 @@ void AddWorkTabPage3::applyCrawledData(const QString &serialNumber, const QJsonO
     const auto makerId = ensureReference(ReferenceKind::Maker, QStringLiteral("maker"));
     const auto labelId = ensureReference(ReferenceKind::Label, QStringLiteral("label"));
     const auto seriesId = ensureReference(ReferenceKind::Series, QStringLiteral("series"));
-    refreshReferences();
+    if (makerId || labelId || seriesId) refreshReferences(true);
     selectReference(m_maker, makerId);
     selectReference(m_label, labelId);
     selectReference(m_series, seriesId);
@@ -1528,17 +1559,25 @@ void AddWorkTabPage3::applyCrawledData(const QString &serialNumber, const QJsonO
         QString errorMessage;
         tagIds = CrawlerPersistenceService::resolveCrawledTags(
             m_references, payload, errorMessage, &createdTags);
-        if (!errorMessage.isEmpty())
+        if (!errorMessage.isEmpty()) {
+            tagIds.clear();
             Toast::showWarning(window(), QCoreApplication::translate("Darkeye", "创建标签失败：%1").arg(errorMessage),
                                &m_themes);
+        } else if (!tagIds.isEmpty() && jsonStrings(QStringLiteral("tag_list")).isEmpty()) {
+            // Tags inferred only from the title supplement the current selection.
+            auto selected = m_tags->selectedIds();
+            for (const auto id : tagIds)
+                if (!selected.contains(id)) selected.append(id);
+            tagIds = selected;
+        }
     }
     if (!actressIds.isEmpty() || !actorIds.isEmpty() || !tagIds.isEmpty())
         refreshAssociations();
-    if (wants(QStringLiteral("actress")))
+    if (!actressIds.isEmpty())
         m_actresses->setSelectedIds(actressIds);
-    if (wants(QStringLiteral("actor")))
+    if (!actorIds.isEmpty())
         m_actors->setSelectedIds(actorIds);
-    if (wants(QStringLiteral("tag")))
+    if (!tagIds.isEmpty())
         m_tags->setSelectedIds(tagIds);
     if (!createdActressIds.isEmpty()) {
         emit peopleChanged(PersonKind::Actress);
@@ -1611,7 +1650,7 @@ void AddWorkTabPage3::fetchCrawledCover(QStringList urls)
 
 void AddWorkTabPage3::fetchHighQualityCover()
 {
-    if (m_highQualityCoverFetching)
+    if (m_highQualityCoverRequestId || m_loadingWorkAsync)
         return;
     const QString serialNumber = currentSerialNumber().trimmed();
     if (serialNumber.isEmpty())
@@ -1636,10 +1675,8 @@ void AddWorkTabPage3::fetchHighQualityCover()
     QString safeFileName = serialNumber.toUpper();
     for (const QChar character : QStringLiteral("\\/:*?\"<>|"))
         safeFileName.replace(character, QChar('_'));
-    m_highQualityCoverFetching = true;
-    const quint64 requestId = m_highQualityCoverFetch->fetchToJpeg(
+    m_highQualityCoverRequestId = m_highQualityCoverFetch->fetchToJpeg(
         sourceUrl, QDir(highQualityDirectory).filePath(safeFileName + QStringLiteral(".jpg")));
-    Q_UNUSED(requestId);
 }
 
 void AddWorkTabPage3::openCoverEditor()
@@ -2026,6 +2063,11 @@ void AddWorkTabPage3::save()
     };
     WorkEditRequest request;
     request.work = work;
+    if (work.id > 0) {
+        request.original = m_currentWork;
+        request.originalRelations = WorkRelations{m_loadedActressIds, m_loadedActorIds, m_loadedTagIds};
+        request.expectedCoverSourceUrls = m_sources.saved;
+    }
     request.work.imageUrl = m_currentWork ? m_currentWork->imageUrl : QString();
     request.expectedSerial = m_currentWork ? m_currentWork->serialNumber : QString();
     request.databasePath = m_database.databaseName();
@@ -2056,26 +2098,17 @@ void AddWorkTabPage3::save()
     work = result.work;
     m_currentWork = work;
     if (created) m_serialNumber->setReadOnly(false);
-    m_imageUrl = work.imageUrl;
-    m_imageDrop->setImagePath(work.imageUrl);
-    m_alternateCoverDrop->setImagePath(work.image2Url);
-    if (m_fanartDirty || work.fanartJson != request.work.fanartJson) {
-        QList<FanartEntry> latest;
-        if (fanart::parseJson(work.fanartJson, &latest)) {
-            fanart::sortNumberedEntries(work.serialNumber, latest);
-            m_fanart->setEntries(latest);
-        }
-        m_fanartDirty = false;
-    }
-    m_loadedActressIds = m_actresses->selectedIds();
-    m_loadedActorIds = m_actors->selectedIds();
-    m_loadedTagIds = m_tags->selectedIds();
-    if (!m_sources.pending.isEmpty()) {
-        m_sources.urls = result.coverSources;
-        m_sources.discardPending();
-        refreshCoverSourceRows();
-    }
-    m_sources.saved = m_sources.urls;
+    // Show the merged values so the next edit starts from the committed snapshot.
+    m_loadingEditor = true;
+    const bool sourcesChanged = m_sources.urls != result.coverSources;
+    m_sources.load(result.coverSources);
+    if (sourcesChanged) refreshCoverSourceRows();
+    applyRelations(result.relations);
+    applyWork(work);
+    if (m_fanartDirty || work.fanartJson != request.work.fanartJson)
+        applyFanart(work);
+    m_loadingEditor = false;
+    m_serialLookupWorkId = work.id;
     updateEditorActions();
     refreshCompletions();
     if (created || request.originalCover)
@@ -2114,18 +2147,6 @@ void AddWorkTabPage3::clearEditor()
     m_loadedActressIds.clear();
     m_loadedActorIds.clear();
     m_loadedTagIds.clear();
-}
-
-void AddWorkTabPage3::clearEditorExceptSerial()
-{
-    const QString serial = currentSerialNumber();
-    m_loadingEditor = true;
-    clearEditor();
-    {
-        const QSignalBlocker blocker(m_serialNumber);
-        m_serialNumber->setText(serial);
-    }
-    m_loadingEditor = false;
 }
 
 void AddWorkTabPage3::markEditorChanged()

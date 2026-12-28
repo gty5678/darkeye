@@ -216,7 +216,8 @@ darkeye_register_test(darkeye_personal_record_dialog_tests darkeye_integration_t
 darkeye_register_test(darkeye_personal_record_management_tests darkeye_integration_tests PersonalRecordManagementWidgetTest)
 darkeye_register_test(darkeye_statistics_repository_tests darkeye_integration_tests StatisticsRepositoryTest)
 darkeye_register_test(darkeye_nfo_import_tests darkeye_integration_tests NfoImportTest)
-darkeye_register_test(darkeye_graph_page_rendering_tests darkeye_integration_tests GraphPageRenderingTest)
+darkeye_register_test(darkeye_graph_page_rendering_tests darkeye_integration_tests GraphPageRenderingTest
+    -o -,txt -o "${CMAKE_CURRENT_BINARY_DIR}/graph-page-results.txt,txt")
 set_tests_properties(darkeye_crawler_refresh_tests PROPERTIES TIMEOUT 30)
 set_tests_properties(darkeye_graph_page_rendering_tests PROPERTIES
     TIMEOUT 60 ENVIRONMENT "${native_ui_environment}")
@@ -254,6 +255,10 @@ set_tests_properties(darkeye_graph_tests darkeye_graph_view_physics_tests darkey
 set_tests_properties(darkeye_msdf_font_atlas_tests PROPERTIES TIMEOUT 60)
 set_tests_properties(darkeye_gpu_simulation_tests PROPERTIES
     TIMEOUT 120 ENVIRONMENT "${native_ui_environment}")
+# Both suites open native windows. Focus changes from a second window can
+# interrupt the graph's simulated hover between mouse press and release.
+set_tests_properties(darkeye_graph_page_rendering_tests darkeye_gpu_simulation_tests
+    PROPERTIES RESOURCE_LOCK graph_window)
 
 darkeye_add_test_executable(darkeye_cover_maker_tests unit/CoverMakerTest.cpp)
 target_link_libraries(darkeye_cover_maker_tests PRIVATE darkeye::cover_maker Qt6::Network Qt6::Test)

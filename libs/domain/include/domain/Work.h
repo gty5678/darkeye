@@ -103,6 +103,11 @@ struct WorkPersonReference final
     QString name;
 };
 
+struct WorkRelations final
+{
+    QList<qint64> actressIds, actorIds, tagIds;
+};
+
 struct WorkDetails final
 {
     Work work;
@@ -113,6 +118,15 @@ struct WorkDetails final
     QList<WorkPersonReference> actors;
     QList<TagOption> tags;
     QStringList coverSourceUrls;
+
+    [[nodiscard]] WorkRelations relations() const
+    {
+        WorkRelations ids;
+        for (const auto &person : actresses) ids.actressIds.append(person.id);
+        for (const auto &person : actors) ids.actorIds.append(person.id);
+        for (const auto &tag : tags) ids.tagIds.append(tag.id);
+        return ids;
+    }
 };
 
 enum class WorkSortOrder

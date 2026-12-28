@@ -1690,9 +1690,7 @@ struct DvdSceneWidget::Impl {
         inTick=false;
         if(!active) {
             if(needRender) canvas->requestFrame();
-            scheduler.reset();
-            lastTick=0;
-            timer.stop();
+            resetScheduling();
             return;
         }
         if(continuous) {
@@ -1714,9 +1712,7 @@ struct DvdSceneWidget::Impl {
             scheduleWake(WakeKind::Hover,delay);
         } else {
             if(needRender) canvas->requestFrame();
-            scheduler.reset();
-            lastTick=0;
-            timer.stop();
+            resetScheduling();
         }
     }
 

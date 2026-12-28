@@ -104,16 +104,18 @@ protected:
 
 private:
     void lazyLoad() override;
+    void resetWorkLoad();
+    void applyRelations(const WorkRelations &relations);
     using PersonRedirects = QList<QPair<qint64, qint64>>;
     void populateEditor(const WorkDetails &details, const PersonRedirects &actorRedirects,
                         const PersonRedirects &actressRedirects);
     void applyLoadedWork(std::optional<WorkDetails> details, QString errorMessage,
                          quint64 requestSequence);
     void applyWork(const Work &work);
+    void applyFanart(const Work &work);
     [[nodiscard]] Work editorWork() const;
     void save();
     void clearEditor();
-    void clearEditorExceptSerial();
     void populateReferenceCombo(QComboBox *combo, ReferenceKind kind,
                                 std::optional<qint64> selectedId = std::nullopt);
     void loadInitialReferencesAsync();
@@ -166,7 +168,7 @@ private:
     std::unique_ptr<QTemporaryDir> m_coverSourceDownloadDirectory;
     quint64 m_coverSourceRequestId = 0;
     QString m_crawlSerial;
-    bool m_highQualityCoverFetching = false;
+    quint64 m_highQualityCoverRequestId = 0;
     QString m_workspaceLayoutPath;
     QTimer *m_workspaceSaveTimer = nullptr;
     cover_maker::UpscaleClient *m_coverUpscaler = nullptr;

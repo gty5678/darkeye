@@ -802,15 +802,18 @@ private:
     {
         // Keep the tab row at native size while the pane reveals or clips it.
         constexpr qreal rowHeight = DockTabBarHeight + DockGap;
-        const QRectF row(rect.topLeft(), QSizeF(rect.width(), std::min(rect.height(), rowHeight)));
+        // Clip at the same rounded origin as the pixmap. A fractional leading
+        // edge can otherwise crop the first pixels of the tabs mid-transition.
+        const QPoint origin = rect.topLeft().toPoint();
+        const QRectF row(origin, QSizeF(rect.width(), std::min(rect.height(), rowHeight)));
         painter.save();
         painter.setClipRect(row, Qt::IntersectClip);
         if (rect.width() > snapshot.deviceIndependentSize().width()) {
             painter.fillRect(row, m_theme.tabBarBackground);
-            painter.fillRect(QRectF(rect.left(), rect.top() + DockTabBarHeight - 1,
+            painter.fillRect(QRectF(row.left(), row.top() + DockTabBarHeight - 1,
                                     rect.width(), 1), m_theme.border);
         }
-        painter.drawPixmap(rect.topLeft().toPoint(), snapshot);
+        painter.drawPixmap(origin, snapshot);
         painter.restore();
 
         const QRectF body = rect.adjusted(0, rowHeight, 0, 0);

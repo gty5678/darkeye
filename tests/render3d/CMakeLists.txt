@@ -22,9 +22,12 @@ foreach(scale IN ITEMS 1 1.5)
     add_test(NAME darkeye_render3d_dpr_${scale} COMMAND darkeye_render3d_tests RhiSceneWidgetTest
         -o -,txt -o "${CMAKE_CURRENT_BINARY_DIR}/render3d-dpr-${scale}.txt,txt")
     set_tests_properties(darkeye_render3d_lighting_${scale} darkeye_render3d_dpr_${scale} PROPERTIES
-        TIMEOUT 90 RUN_SERIAL TRUE LABELS darkeye_render3d_tests
+        RUN_SERIAL TRUE LABELS darkeye_render3d_tests
         ENVIRONMENT "QT_SCALE_FACTOR=${scale};QT_QPA_PLATFORM_PLUGIN_PATH=${DARKEYE_QT_PLUGIN_DIR}"
         ENVIRONMENT_MODIFICATION "${test_qt_path}")
+    # The full lighting suite can take about two minutes on entry-level GPUs.
+    set_tests_properties(darkeye_render3d_lighting_${scale} PROPERTIES TIMEOUT 180)
+    set_tests_properties(darkeye_render3d_dpr_${scale} PROPERTIES TIMEOUT 90)
 endforeach()
 if(TARGET darkeye_render3d_demo)
     add_test(NAME darkeye_render3d_demo_smoke COMMAND darkeye_render3d_demo --smoke-test)

@@ -17,6 +17,7 @@
 #include "database/SqliteConnection.h"
 #include "database/repositories/WorkRepository.h"
 #include "services/collection/WorkQueryService.h"
+#include "services/media/ImageFetchService.h"
 #include "crawler/CrawlerScheduler.h"
 #include "ui/components/FanartStripWidget.h"
 #include "ui/components/AsyncImageLabel.h"
@@ -160,7 +161,13 @@ class WorkPageTest final : public QObject
     void identicalCoverDoesNotEnableModifyAction();
     void droppingOriginalAfterSaveDoesNotEnableModifyAction_data();
     void droppingOriginalAfterSaveDoesNotEnableModifyAction();
-    void addWorkBasicInfoSerialMatchesPythonBehavior();
+    void serialLookupPreservesDraft();
+    void editorMergesConcurrentMetadataChanges();
+    void editorMergesRelationChanges();
+    void editorRejectsStaleSourcesAndSerial();
+    void editorIgnoresSupersededLoads();
+    void editorIgnoresPreviousCoverDownload();
+    void partialCrawlKeepsUnreturnedFields();
     void editorCompletesExistingDirectorsAndRefreshes();
     void editorSearchesAndSavesWorkReferences();
     void addWorkBasicInfoKeepsRowsHorizontalWhenNarrow();
@@ -2066,6 +2073,8 @@ void WorkPageTest::downloadedCoverEnablesModifyAction()
     lowQualityCover.fill(Qt::blue);
     QVERIFY(lowQualityCover.save(downloadedCover, "JPEG", 80));
     editor.show();
+    // The saved workspace may open on the alternate cover tab.
+    editor.focusField(QStringLiteral("cover"));
     QVERIFY(imageDrop->setPendingImagePath(downloadedCover));
     QApplication::processEvents();
 
@@ -2088,7 +2097,7 @@ void WorkPageTest::downloadedCoverEnablesModifyAction()
     QVERIFY(!qualityBadge->isVisible());
 }
 
-void WorkPageTest::addWorkBasicInfoSerialMatchesPythonBehavior()
+void WorkPageTest::serialLookupPreservesDraft()
 {
     QTemporaryDir temporaryDirectory;
     QVERIFY(temporaryDirectory.isValid());
@@ -2117,11 +2126,304 @@ void WorkPageTest::addWorkBasicInfoSerialMatchesPythonBehavior()
     serial->setText(QStringLiteral("  abp-001  "));
     QCOMPARE(serial->text(), QStringLiteral("ABP-001"));
     QVERIFY(save->isEnabled());
-    director->setText(QStringLiteral("待清除导演"));
-    serial->setText(QStringLiteral("new-002"));
-    QCOMPARE(serial->text(), QStringLiteral("NEW-002"));
-    QCOMPARE(director->text(), QString());
+    auto *title = findWorkControl<QPlainTextEdit>(&editor, QStringLiteral("WorkChineseTitleInput"));
+    QVERIFY(title);
+    QSqlQuery seed(connection.database());
+    QVERIFY(seed.exec(QStringLiteral("INSERT INTO work(serial_number) VALUES('ABP-003')")));
+    director->setText(QStringLiteral("导演"));
+    title->setPlainText(QStringLiteral("草稿标题"));
+    serial->setText(QStringLiteral("ABP-003"));
+    QVERIFY(!save->isEnabled());
+    serial->setText(QStringLiteral("ABP-002"));
+    QTest::keyClick(serial, Qt::Key_Return);
+    emit serial->editingFinished();
+    QCOMPARE(serial->text(), QStringLiteral("ABP-002"));
+    QCOMPARE(director->text(), QStringLiteral("导演"));
+    QCOMPARE(title->toPlainText(), QStringLiteral("草稿标题"));
     QVERIFY(save->isEnabled());
+}
+
+void WorkPageTest::editorMergesConcurrentMetadataChanges()
+{
+    QTemporaryDir directory;
+    darkeye::SqliteConnection connection;
+    QString error;
+    QVERIFY(connection.open(directory.filePath("public.db"), false, &error));
+    QVERIFY(darkeye::SchemaManager::initializeEmptyDatabase(
+        connection, darkeye::DatabaseKind::Public, &error));
+    QSqlQuery external(connection.database());
+    QVERIFY(external.exec(QStringLiteral(
+        "INSERT INTO work(work_id,serial_number,cn_title) VALUES(1,'SEA-005','original')")));
+    darkeye::ThemeService themes(*qApp);
+    darkeye::CrawlerScheduler scheduler(QUrl(QStringLiteral("http://127.0.0.1:56790/api/v1/work")));
+    darkeye::AddWorkTabPage3 editor(connection.database(), themes, scheduler);
+    QVERIFY(editor.loadWork(1));
+    auto *title = findWorkControl<QPlainTextEdit>(&editor, QStringLiteral("WorkChineseTitleInput"));
+    auto *director = findWorkControl<QLineEdit>(&editor, QStringLiteral("WorkDirectorInput"));
+    auto *save = editor.findChild<QPushButton *>(QStringLiteral("WorkSaveButton"));
+    QVERIFY(title && director && save);
+    QSignalSpy saved(&editor, &darkeye::AddWorkTabPage3::workSaved);
+    darkeye::WorkRepository repository(connection.database());
+    QVERIFY(external.exec(QStringLiteral("UPDATE work SET cn_title='latest' WHERE work_id=1")));
+    editor.refreshWorkState();
+    director->setText(QStringLiteral("first"));
+    save->click();
+    QCOMPARE(saved.count(), 1);
+    QCOMPARE(title->toPlainText(), QStringLiteral("latest"));
+    QVERIFY(!save->isEnabled());
+    director->setText(QStringLiteral("second"));
+    save->click();
+    QCOMPARE(saved.count(), 2);
+    auto work = repository.findById(1, &error);
+    QVERIFY(work);
+    QCOMPARE(work->chineseTitle, QStringLiteral("latest"));
+    QCOMPARE(work->director, QStringLiteral("second"));
+
+    title->setPlainText(QStringLiteral("draft"));
+    director->setText(QStringLiteral("third"));
+    QVERIFY(external.exec(QStringLiteral("UPDATE work SET cn_title='external' WHERE work_id=1")));
+    save->click();
+    QCOMPARE(saved.count(), 2);
+    QCOMPARE(title->toPlainText(), QStringLiteral("draft"));
+    QCOMPARE(director->text(), QStringLiteral("third"));
+    work = repository.findById(1, &error);
+    QVERIFY(work);
+    QCOMPARE(work->chineseTitle, QStringLiteral("external"));
+    QCOMPARE(work->director, QStringLiteral("second"));
+    title->setPlainText(QStringLiteral("external"));
+    save->click();
+    QCOMPARE(saved.count(), 3);
+}
+
+void WorkPageTest::editorMergesRelationChanges()
+{
+    QTemporaryDir directory;
+    darkeye::SqliteConnection connection;
+    QVERIFY(connection.open(directory.filePath("public.db"), false));
+    QVERIFY(darkeye::SchemaManager::initializeEmptyDatabase(connection, darkeye::DatabaseKind::Public));
+    darkeye::PersonRepository people(connection.database());
+    const auto removed = people.create(darkeye::PersonKind::Actor, "A", {});
+    const auto local = people.create(darkeye::PersonKind::Actor, "B", {});
+    const auto retained = people.create(darkeye::PersonKind::Actress, "C", {});
+    QVERIFY(removed && local && retained);
+    darkeye::WorkRepository works(connection.database());
+    darkeye::Work work;
+    work.serialNumber = "MERGE-1";
+    const auto id = works.insertComplete(work, {*retained}, {*removed}, {});
+    QVERIFY(id);
+    darkeye::ThemeService themes(*qApp);
+    darkeye::CrawlerScheduler scheduler(QUrl("http://127.0.0.1:56790/api/v1/work"));
+    darkeye::AddWorkTabPage3 editor(connection.database(), themes, scheduler);
+    QVERIFY(editor.loadWork(*id));
+    auto *actors = editor.findChild<darkeye::PersonTransferSelector *>("WorkActorSelector");
+    auto *save = editor.findChild<QPushButton *>("WorkSaveButton");
+    auto *director = findWorkControl<QLineEdit>(&editor, "WorkDirectorInput");
+    QVERIFY(actors && save && director);
+    const auto external = people.create(darkeye::PersonKind::Actor, "D", {});
+    QVERIFY(external);
+    QSqlQuery query(connection.database());
+    QVERIFY(query.exec("UPDATE work_actress_relation SET job='lead', age='30', state='active'"));
+    QVERIFY(query.exec("DELETE FROM work_actor_relation"));
+    QVERIFY(query.exec(QStringLiteral("INSERT INTO work_actor_relation(work_id,actor_id) VALUES(%1,%2)")
+                           .arg(*id).arg(*external)));
+    QVERIFY(query.exec("INSERT INTO tag(tag_name) VALUES('external')"));
+    const auto tagId = query.lastInsertId().toLongLong();
+    QVERIFY(query.exec(QStringLiteral("INSERT INTO work_tag_relation(work_id,tag_id) VALUES(%1,%2)")
+                           .arg(*id).arg(tagId)));
+    actors->selectId(*local);
+    QVERIFY(save->isEnabled());
+    save->click();
+    QVERIFY(!save->isEnabled());
+    const auto saved = works.findDetailsById(*id);
+    QVERIFY(saved);
+    QCOMPARE(saved->tags.size(), 1);
+    QCOMPARE(saved->tags.first().id, tagId);
+    QCOMPARE(saved->actors.size(), 2);
+    QVERIFY(actors->selectedIds().contains(*external));
+    QVERIFY(actors->selectedIds().contains(*local));
+    QVERIFY(!actors->selectedIds().contains(*removed));
+    actors->setSelectedIds({*local});
+    director->setText("another edit");
+    save->click();
+    const auto next = works.findDetailsById(*id);
+    QVERIFY(next);
+    QCOMPARE(next->actors.size(), 1);
+    QCOMPARE(next->actors.first().id, *local);
+    QCOMPARE(next->tags.size(), 1);
+    QVERIFY(query.exec("SELECT job, age, state FROM work_actress_relation"));
+    QVERIFY(query.next());
+    QCOMPARE(query.value(0).toString(), "lead");
+    QCOMPARE(query.value(1).toString(), "30");
+    QCOMPARE(query.value(2).toString(), "active");
+    query.finish();
+    QVERIFY(query.exec("DELETE FROM work_tag_relation"));
+    QVERIFY(query.exec(QStringLiteral("DELETE FROM tag WHERE tag_id=%1").arg(tagId)));
+    director->setText("after deletion");
+    save->click();
+    QVERIFY(!save->isEnabled());
+    QCOMPARE(works.findById(*id)->director, "after deletion");
+    auto *tags = editor.findChild<darkeye::WorkTagSelector *>("WorkTagSelector");
+    QVERIFY(tags && tags->selectedIds().isEmpty());
+}
+
+void WorkPageTest::editorRejectsStaleSourcesAndSerial()
+{
+    QTemporaryDir directory;
+    darkeye::SqliteConnection connection;
+    QVERIFY(connection.open(directory.filePath("public.db"), false));
+    QVERIFY(darkeye::SchemaManager::initializeEmptyDatabase(connection, darkeye::DatabaseKind::Public));
+    darkeye::WorkRepository works(connection.database());
+    const auto id = works.insertSerial("STALE-1");
+    QVERIFY(id);
+    darkeye::ThemeService themes(*qApp);
+    darkeye::CrawlerScheduler scheduler(QUrl("http://127.0.0.1:56790/api/v1/work"));
+    darkeye::AddWorkTabPage3 editor(connection.database(), themes, scheduler);
+    QVERIFY(editor.loadWork(*id));
+    auto *input = findWorkControl<QLineEdit>(&editor, "WorkCoverSourceUrlInput");
+    auto *add = editor.findChild<QPushButton *>("WorkCoverSourceAddButton");
+    auto *save = editor.findChild<QPushButton *>("WorkSaveButton");
+    auto *director = findWorkControl<QLineEdit>(&editor, "WorkDirectorInput");
+    QVERIFY(input && add && save && director);
+    QSignalSpy saved(&editor, &darkeye::AddWorkTabPage3::workSaved);
+    input->setText("https://example.invalid/local.jpg");
+    add->click();
+    director->setText("draft");
+    const QStringList remote{"https://example.invalid/remote.jpg"};
+    QVERIFY(works.appendCoverSources(*id, "STALE-1", remote));
+    save->click();
+    QCOMPARE(saved.count(), 0);
+    QCOMPARE(works.findDetailsById(*id)->coverSourceUrls, remote);
+    QVERIFY(works.findById(*id)->director.isEmpty());
+    QCOMPARE(director->text(), "draft");
+    QVERIFY(save->isEnabled());
+
+    QVERIFY(editor.loadWork(*id));
+    director->setText("next draft");
+    QVERIFY(QSqlQuery(connection.database()).exec("UPDATE work SET serial_number='STALE-2'"));
+    save->click();
+    QCOMPARE(saved.count(), 0);
+    QVERIFY(works.findById(*id)->director.isEmpty());
+    QCOMPARE(director->text(), "next draft");
+}
+
+void WorkPageTest::editorIgnoresSupersededLoads()
+{
+    QTemporaryDir directory;
+    darkeye::SqliteConnection connection;
+    QVERIFY(connection.open(directory.filePath("public.db"), false));
+    QVERIFY(darkeye::SchemaManager::initializeEmptyDatabase(connection, darkeye::DatabaseKind::Public));
+    darkeye::WorkRepository works(connection.database());
+    const auto first = works.insertSerial("LOAD-1");
+    const auto second = works.insertSerial("LOAD-2");
+    QVERIFY(first && second);
+    darkeye::ThemeService themes(*qApp);
+    darkeye::CrawlerScheduler scheduler(QUrl("http://127.0.0.1:56790/api/v1/work"));
+    darkeye::AddWorkTabPage3 editor(connection.database(), themes, scheduler);
+    editor.loadWorkAsync(*first);
+    editor.beginCreate();
+    auto *serial = findWorkControl<QLineEdit>(&editor, "WorkSerialInput");
+    auto *save = editor.findChild<QPushButton *>("WorkSaveButton");
+    QVERIFY(serial && save);
+    serial->setText("DRAFT-1");
+    QVERIFY(QThreadPool::globalInstance()->waitForDone(5000));
+    QCoreApplication::sendPostedEvents(&editor, QEvent::MetaCall);
+    QCOMPARE(editor.workId(), 0);
+    QCOMPARE(editor.currentSerialNumber(), "DRAFT-1");
+    QVERIFY(save->isEnabled());
+
+    editor.loadWorkAsync(*first);
+    QVERIFY(editor.loadWork(*second));
+    QVERIFY(QThreadPool::globalInstance()->waitForDone(5000));
+    QCoreApplication::sendPostedEvents(&editor, QEvent::MetaCall);
+    QCOMPARE(editor.workId(), *second);
+    QCOMPARE(editor.currentSerialNumber(), "LOAD-2");
+}
+
+void WorkPageTest::partialCrawlKeepsUnreturnedFields()
+{
+    QTemporaryDir directory;
+    darkeye::SqliteConnection connection;
+    QVERIFY(connection.open(directory.filePath("public.db"), false));
+    QVERIFY(darkeye::SchemaManager::initializeEmptyDatabase(connection, darkeye::DatabaseKind::Public));
+    QSqlQuery seed(connection.database());
+    QVERIFY(seed.exec("INSERT INTO maker(jp_name) VALUES('Partial Crawl Studio')"));
+    const auto studio = seed.lastInsertId().toLongLong();
+    QVERIFY(seed.exec("INSERT INTO tag(tag_name) VALUES('keep')"));
+    const auto tag = seed.lastInsertId().toLongLong();
+    darkeye::PersonRepository people(connection.database());
+    const auto actor = people.create(darkeye::PersonKind::Actor, "A", {});
+    QVERIFY(actor);
+    darkeye::WorkRepository works(connection.database());
+    darkeye::Work work;
+    work.serialNumber = "PARTIAL-1";
+    work.runtime = 120;
+    work.releaseDate = "2025-01-02";
+    work.japaneseStory = "keep";
+    const auto id = works.insertComplete(work, {}, {*actor}, {tag});
+    QVERIFY(id);
+    darkeye::ThemeService themes(*qApp);
+    darkeye::CrawlerScheduler scheduler(QUrl("http://127.0.0.1:56790/api/v1/work"));
+    darkeye::AddWorkTabPage3 editor(connection.database(), themes, scheduler);
+    QVERIFY(editor.loadWork(*id));
+    auto *maker = findWorkControl<QComboBox>(&editor, "WorkMakerInput");
+    auto *director = findWorkControl<QLineEdit>(&editor, "WorkDirectorInput");
+    auto *save = editor.findChild<QPushButton *>("WorkSaveButton");
+    QVERIFY(maker && director && save);
+    maker->setCurrentIndex(maker->findData(studio));
+    QCOMPARE(maker->currentData().toLongLong(), studio);
+    director->setText("draft");
+    editor.applyCrawledData(work.serialNumber,
+        {{"jp_title", "new title"}, {"director", " "}, {"release_date", "2025-02-30"},
+         {"runtime", 0}, {"actor_list", QJsonArray{}}, {"tag_list", QJsonArray{}}},
+        {"jp_title", "jp_story", "director", "release_date", "runtime", "actor", "tag"});
+    save->click();
+    const auto saved = works.findDetailsById(*id);
+    QVERIFY(saved);
+    QCOMPARE(saved->work.japaneseTitle, "new title");
+    QCOMPARE(saved->work.director, "draft");
+    QCOMPARE(saved->work.japaneseStory, work.japaneseStory);
+    QCOMPARE(saved->work.releaseDate, work.releaseDate);
+    QCOMPARE(saved->work.runtime, work.runtime);
+    QCOMPARE(saved->work.makerId.value_or(0), studio);
+    QCOMPARE(saved->relations().actorIds, QList<qint64>{*actor});
+    QCOMPARE(saved->relations().tagIds, QList<qint64>{tag});
+}
+
+void WorkPageTest::editorIgnoresPreviousCoverDownload()
+{
+    QTemporaryDir directory;
+    darkeye::SqliteConnection connection;
+    QVERIFY(connection.open(directory.filePath("public.db"), false));
+    QVERIFY(darkeye::SchemaManager::initializeEmptyDatabase(connection, darkeye::DatabaseKind::Public));
+    darkeye::WorkRepository works(connection.database());
+    const auto first = works.insertSerial("COVER-1");
+    const auto second = works.insertSerial("COVER-2");
+    QVERIFY(first && second);
+    darkeye::ThemeService themes(*qApp);
+    darkeye::CrawlerScheduler scheduler(QUrl("http://127.0.0.1:56790/api/v1/work"));
+    darkeye::AddWorkTabPage3 editor(connection.database(), themes, scheduler, directory.path(), {},
+                                   QUrl("http://127.0.0.1:1/image"));
+    QVERIFY(editor.loadWork(*first));
+    auto *drop = editor.findChild<darkeye::ImageDropWidget *>("WorkCoverDropWidget");
+    QVERIFY(drop);
+    darkeye::ImageFetchService *fetch = nullptr;
+    quint64 request = 0;
+    for (auto *service : editor.findChildren<darkeye::ImageFetchService *>()) {
+        connect(service, &darkeye::ImageFetchService::requestStarted, &editor, [&, service](quint64 id) {
+            fetch = service;
+            request = id;
+        });
+    }
+    emit drop->qualityBadgeClicked();
+    QVERIFY(fetch && request);
+    QVERIFY(editor.loadWork(*second));
+    QImage image(50, 50, QImage::Format_RGB32);
+    image.fill(Qt::red);
+    const auto path = directory.filePath("late.jpg");
+    QVERIFY(image.save(path));
+    emit fetch->requestFinished(request, true, path, {});
+    QVERIFY(!drop->isDirty());
+    QVERIFY(drop->imagePath().isEmpty());
 }
 
 void WorkPageTest::addWorkBasicInfoKeepsRowsHorizontalWhenNarrow()

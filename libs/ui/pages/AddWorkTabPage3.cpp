@@ -70,7 +70,9 @@
 #include <QTimer>
 #include <QUrl>
 #include <QTemporaryDir>
+#include <QTextBlock>
 #include <QTextEdit>
+#include <QTextLayout>
 #include <QVBoxLayout>
 #include <algorithm>
 #include <limits>
@@ -81,6 +83,47 @@ namespace darkeye
 {
 namespace
 {
+
+// Plex CJK adds a full em of leading. Keep Qt's wrapping and glyph metrics,
+// but limit excess leading in both wrapped lines and separate paragraphs.
+class WorkTextLayout final : public QPlainTextDocumentLayout
+{
+public:
+    using QPlainTextDocumentLayout::QPlainTextDocumentLayout;
+
+    QRectF blockBoundingRect(const QTextBlock &block) const override
+    {
+        auto rect = QPlainTextDocumentLayout::blockBoundingRect(block);
+        auto *layout = block.layout();
+        if (!layout || !layout->lineCount())
+            return rect;
+
+        const QFont font = document()->defaultFont();
+        const int pixels = font.pixelSize() > 0 ? font.pixelSize() : QFontInfo(font).pixelSize();
+        const qreal limit = qCeil(pixels * 1.45);
+        qreal y = 0;
+        for (int i = 0; i < layout->lineCount(); ++i) {
+            auto line = layout->lineAt(i);
+            line.setLeadingIncluded(true);
+            const qreal natural = line.height();
+            if (natural > limit && line.leading() > 0)
+                line.setLeadingIncluded(false);
+            line.setPosition({line.x(), y});
+            y += qMax(line.height(), qMin(natural, limit));
+        }
+        rect.setHeight(y + (block.next().isValid() ? 0 : document()->documentMargin()));
+        return rect;
+    }
+};
+
+DesignPlainTextEdit *createWorkTextEdit(QWidget *parent)
+{
+    auto *edit = new DesignPlainTextEdit(parent);
+    auto *document = new QTextDocument(edit);
+    document->setDocumentLayout(new WorkTextLayout(document));
+    edit->setDocument(document);
+    return edit;
+}
 
 void replacePersonId(QList<qint64> &ids, qint64 sourceId, qint64 targetId)
 {
@@ -312,9 +355,9 @@ void AddWorkTabPage3::lazyLoad()
                                      { return WorkRepository(connection).serialSuggestions(); });
         }, this);
     m_serialNumber->setProperty("workControlId", QStringLiteral("WorkSerialInput"));
-    m_chineseTitle = new DesignPlainTextEdit(this);
+    m_chineseTitle = createWorkTextEdit(this);
     m_chineseTitle->setProperty("workControlId", QStringLiteral("WorkChineseTitleInput"));
-    m_japaneseTitle = new DesignPlainTextEdit(this);
+    m_japaneseTitle = createWorkTextEdit(this);
     m_japaneseTitle->setProperty("workControlId", QStringLiteral("WorkJapaneseTitleInput"));
     m_director = new CompleterLineEdit(
         [completionDatabasePath]
@@ -395,9 +438,9 @@ void AddWorkTabPage3::lazyLoad()
             this, &AddWorkTabPage3::workLinkRequested);
     connect(m_notes, &WikiTextEdit::actressLinkRequested,
             this, &AddWorkTabPage3::actressLinkRequested);
-    m_chineseStory = new DesignPlainTextEdit(this);
+    m_chineseStory = createWorkTextEdit(this);
     m_chineseStory->setProperty("workControlId", QStringLiteral("WorkChineseStoryInput"));
-    m_japaneseStory = new DesignPlainTextEdit(this);
+    m_japaneseStory = createWorkTextEdit(this);
     m_japaneseStory->setProperty("workControlId", QStringLiteral("WorkJapaneseStoryInput"));
     const auto configureFormField = [](QWidget *widget) {
         widget->setMinimumHeight(kFormControlMinimumHeight);
@@ -631,8 +674,8 @@ void AddWorkTabPage3::lazyLoad()
         m_chineseStory->hide();
     }
     if (m_localizedTitleField) {
-        m_localizedTitle = new DesignPlainTextEdit(this);
-        m_localizedStory = new DesignPlainTextEdit(this);
+        m_localizedTitle = createWorkTextEdit(this);
+        m_localizedStory = createWorkTextEdit(this);
         m_localizedTitle->setProperty("workControlId", QStringLiteral("WorkLocalizedTitleInput"));
         m_localizedStory->setProperty("workControlId", QStringLiteral("WorkLocalizedStoryInput"));
         connect(m_localizedTitle, &QPlainTextEdit::textChanged, this, trackEditorChange);

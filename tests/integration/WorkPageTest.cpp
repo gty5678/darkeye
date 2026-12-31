@@ -59,6 +59,10 @@
 #include <QLabel>
 #include <QListWidget>
 #include <QPlainTextEdit>
+#include <QFontDatabase>
+#include <QScopeGuard>
+#include <QTextBlock>
+#include <QTextLayout>
 #include <QPainter>
 #include <QPushButton>
 #include <QRegularExpression>
@@ -148,6 +152,7 @@ class WorkPageTest final : public QObject
     void tagSelectionInsetsMatchAvailableInEditorAndManagement();
     void tagSelectorPageWidthsAndSearchStyle();
     void importsCoverAndRollsBackOnDatabaseFailure();
+    void workTextLineSpacing();
     void loadingCrLfStoriesDoesNotMarkWorkModified();
     void personSelectionChangesRenderWarningFrame();
     void personPortraitStaysVisibleWhileMovingWithinTarget();
@@ -1336,6 +1341,47 @@ void WorkPageTest::editorSearchesAndSavesWorkReferences()
     QCOMPARE(saved->makerId, std::optional<qint64>(900001));
     QCOMPARE(saved->labelId, std::optional<qint64>(900001));
     QCOMPARE(saved->seriesId, std::optional<qint64>(900001));
+}
+
+void WorkPageTest::workTextLineSpacing()
+{
+    const auto path = QFileInfo(QString::fromUtf8(__FILE__)).dir().absoluteFilePath(
+        QStringLiteral("../../data/fonts/IBM-Plex/IBMPlexSansSC-Regular.otf"));
+    const int fontId = QFontDatabase::addApplicationFont(path);
+    const auto cleanup = qScopeGuard([fontId] {
+        if (fontId >= 0)
+            QFontDatabase::removeApplicationFont(fontId);
+    });
+    if (fontId < 0 && !QFontDatabase::families().contains(QStringLiteral("IBM Plex Sans SC")))
+        QSKIP("IBM Plex Sans SC is unavailable");
+
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    darkeye::SqliteConnection connection;
+    QString error;
+    QVERIFY(connection.open(dir.filePath("public.db"), false, &error));
+    QVERIFY(darkeye::SchemaManager::initializeEmptyDatabase(
+        connection, darkeye::DatabaseKind::Public, &error));
+    darkeye::ThemeService themes(*qApp);
+    darkeye::CrawlerScheduler scheduler(QUrl(QStringLiteral("http://127.0.0.1:56790/api/v1/work")));
+    darkeye::AddWorkTabPage3 editor(connection.database(), themes, scheduler);
+    editor.beginCreate();
+    auto *edit = findWorkControl<QPlainTextEdit>(&editor, QStringLiteral("WorkJapaneseStoryInput"));
+    QVERIFY(edit);
+    edit->setFixedSize(160, 500);
+    edit->setStyleSheet(QStringLiteral("font: 14px 'IBM Plex Sans SC'"));
+    editor.show();
+    QCoreApplication::processEvents();
+    edit->setPlainText(QStringLiteral("中文标题と日本語").repeated(12) + QStringLiteral("\n下一行"));
+    auto cursor = edit->textCursor();
+    QVERIFY(cursor.movePosition(QTextCursor::NextBlock));
+    const int distance = edit->cursorRect(cursor).y() - edit->cursorRect().y();
+    const auto *layout = edit->document()->begin().layout();
+    QVERIFY(layout->lineCount() > 1);
+    const auto step = layout->lineAt(1).y() - layout->lineAt(0).y();
+    QVERIFY(step >= layout->lineAt(0).height());
+    QVERIFY(step <= 21);
+    QCOMPARE(distance, qRound(step * layout->lineCount()));
 }
 
 void WorkPageTest::loadingCrLfStoriesDoesNotMarkWorkModified()

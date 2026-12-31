@@ -242,11 +242,50 @@ class PackagingTest(unittest.TestCase):
         self.assertTrue(any("-format" in c and "UDZO" in c for c in commands))
         self.assertTrue(any("verify" in c for c in commands))
         self.assertTrue(any("--verify" in c for c in commands))
+        strip = next(c for c in commands if c[0] == "strip")
+        self.assertEqual(strip[1], "-x")
+        self.assertEqual([Path(p).name for p in strip[2:]], ["darkeye-cli", "updater", "mosaic"])
+        self.assertLess(commands.index(strip), next(i for i, c in enumerate(commands) if c[0] == "codesign"))
+        self.assertTrue(any("-k" in c and "--norsrc" in c and "--noextattr" in c for c in commands))
         source = str(self.root / "out/payload/extensions")
         self.assertIn(["ditto", source, str(self.root / "out/portable/DarkEye/extensions")], commands)
         self.assertIn(["ditto", source, str(base.with_name(base.name + "-dmg-root") / "extensions")], commands)
 
-    def test_macos_package_removes_unused_sql_drivers_before_signing(self):
+    def test_macos_docs_prune_only_unreferenced_candidates(self):
+        app = self.root / "out/Darkeye.app"
+        images = app / "Contents/Resources/docs/resources"
+        images.mkdir(parents=True)
+        for name in ("show.jpg", "directforceview.jpg", "favicon.png", "other.jpg"):
+            (images / name).write_bytes(b"original")
+        ja = images.parent / "ja"
+        ja.mkdir()
+        (ja / "usage.md").write_text("![](../resources/show.jpg)")
+        with patch.object(package.shutil, "which", return_value=None):
+            package.optimize_macos_docs(app, dry_run=True)
+            self.assertTrue((images / "favicon.png").exists())
+            package.optimize_macos_docs(app)
+        self.assertEqual({p.name for p in images.iterdir()}, {"show.jpg", "other.jpg"})
+        self.assertEqual((images / "show.jpg").read_bytes(), b"original")
+
+    def test_macos_jpeg_optimization_requires_both_size_reductions(self):
+        app = self.root / "out/Darkeye.app"
+        images = app / "Contents/Resources/docs/resources"
+        images.mkdir(parents=True)
+        original = bytes(range(128))
+        (images / "a.JPG").write_bytes(original)
+        (images / "b.jpeg").write_bytes(b"x" * 200)
+        (images / "c.jpg").write_bytes(original)
+        with patch.object(package.shutil, "which", return_value="jpegtran"), \
+             patch.object(package.subprocess, "check_output",
+                          side_effect=[b"small", original, b"x" * 200]) as optimize:
+            package.optimize_macos_docs(app)
+        self.assertEqual(optimize.call_args_list[0].args[0], [
+            "jpegtran", "-copy", "all", "-optimize", str(images / "a.JPG")])
+        self.assertEqual((images / "a.JPG").read_bytes(), b"small")
+        self.assertEqual((images / "b.jpeg").read_bytes(), b"x" * 200)
+        self.assertEqual((images / "c.jpg").read_bytes(), original)
+
+    def test_macos_package_removes_unused_plugins_and_frameworks_before_signing(self):
         destination = self.root / "out/payload"
         drivers = destination / "Darkeye.app/Contents/PlugIns/sqldrivers"
         drivers.mkdir(parents=True)
@@ -254,10 +293,36 @@ class PackagingTest(unittest.TestCase):
         unused = drivers / "libqsqlmimer.dylib"
         sqlite.touch()
         unused.touch()
+        contents = drivers.parents[1]
+        keyboard = contents / "PlugIns/platforminputcontexts/libqtvirtualkeyboardplugin.dylib"
+        keyboard.parent.mkdir()
+        keyboard.touch()
+        native = keyboard.with_name("native.dylib")
+        native.touch()
+        formats = contents / "PlugIns/imageformats"
+        formats.mkdir()
+        unused_formats = [formats / f"libq{name}.dylib" for name in
+                          ("pdf", "tga", "tiff", "wbmp", "macjp2", "macheif")]
+        kept_formats = [formats / f"libq{name}.dylib" for name in ("jpeg", "webp", "icns")]
+        for plugin in unused_formats + kept_formats:
+            plugin.touch()
+        removed = [contents / "Frameworks" / f"{name}.framework" for name in
+                   ("QtQml", "QtQmlModels", "QtQuick", "QtVirtualKeyboard", "QtVirtualKeyboardQml",
+                    "QtOpenGL", "QtPdf")]
+        removed.extend([contents / "Resources/qml", contents / "PlugIns/qmltooling"])
+        widgets = contents / "Frameworks/QtWidgets.framework"
+        for path in [widgets, *removed]:
+            path.mkdir(parents=True)
 
         def check_before_signing(app, env, dry_run):
             self.assertTrue(sqlite.is_file())
             self.assertFalse(unused.exists())
+            self.assertTrue(native.is_file())
+            self.assertTrue(widgets.is_dir())
+            for plugin in kept_formats:
+                self.assertTrue(plugin.is_file())
+            for path in [keyboard, *unused_formats, *removed]:
+                self.assertFalse(path.exists())
 
         args = SimpleNamespace(dry_run=False, format="installer", mac_sign_identity=None)
         with patch.object(package, "validate_payload", return_value=(destination / "Darkeye", None)), \
@@ -268,6 +333,17 @@ class PackagingTest(unittest.TestCase):
             package.package_macos(args, destination, self.root / "out/portable",
                                   self.root / "out/Darkeye", "1.2.5", "cmake", {})
         thin.assert_called_once()
+
+    def test_macos_rejects_dependencies_on_removed_qt_modules(self):
+        with patch.object(package, "require_tool", return_value="otool"), \
+             patch.object(package.subprocess, "check_output") as linked:
+            linked.return_value = "Darkeye:\n\t@rpath/QtWidgets.framework/Versions/A/QtWidgets"
+            package.check_removed_macos_qt_dependencies(["Darkeye"])
+            for module in ("QtQuick", "QtOpenGL", "QtPdf"):
+                with self.subTest(module=module):
+                    linked.return_value = f"Darkeye:\n\t@rpath/{module}.framework/Versions/A/{module}"
+                    with self.assertRaisesRegex(RuntimeError, module):
+                        package.check_removed_macos_qt_dependencies(["Darkeye"])
 
     def test_macos_thinning_rejects_missing_arm64_before_changes(self):
         app = self.root / "Darkeye.app"

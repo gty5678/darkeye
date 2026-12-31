@@ -573,6 +573,8 @@ DarkEye/
 
 ## macOS arm64 打包 { #macos-packaging }
 
+运行 `brew install jpeg-turbo` 可启用文档截图的无损优化。打包脚本只处理暂存目录中的副本，保留 JPEG 元数据，仅在文件和压缩后的体积都减小时替换。未安装 `jpegtran` 时保留原图。脚本还会排除文档未引用的指定网站资源和旧截图，并在签名前用 `strip -x` 移除 `darkeye-cli`、`updater` 和 `mosaic` 的局部符号。
+
 ### 生成便携版和安装版 { #macos-package-command }
 
 在 Apple Silicon 上按[通用打包步骤](#packaging-options)执行。只打包已有的 Release 构建时，可指定对应目录：

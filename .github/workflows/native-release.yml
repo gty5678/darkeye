@@ -47,6 +47,9 @@ jobs:
       - name: Install Windows packaging tools
         if: runner.os == 'Windows'
         run: choco install innosetup 7zip --yes --no-progress
+      - name: Install macOS JPEG optimizer
+        if: runner.os == 'macOS'
+        run: brew install jpeg-turbo
       - name: Install packaging dependencies
         run: python -m pip install -r tools/requirements-packaging.txt
       - name: Test release tooling

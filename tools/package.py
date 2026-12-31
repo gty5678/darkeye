@@ -8,6 +8,7 @@ import os
 from contextlib import nullcontext
 import tarfile
 import zipfile
+import zlib
 from pathlib import Path
 import platform
 import re
@@ -366,6 +367,70 @@ def validate_payload(destination, system):
     return executable, resources
 
 
+MACOS_UNUSED_QT_MODULES = ("QtQml", "QtQuick", "QtVirtualKeyboard", "QtOpenGL", "QtPdf")
+
+
+def optimize_macos_docs(app, dry_run=False):
+    docs = safe_output(app / "Contents/Resources/docs")
+    images = safe_output(docs / "resources")
+    if dry_run:
+        print(f"预览：排除未引用的文档资源并无损优化 JPEG：{images}")
+        return
+    if not images.is_dir():
+        return
+    # Only prune known website artwork and obsolete screenshots. Keep them
+    # automatically if any bundled language starts referencing them again.
+    references = "\n".join(p.read_text(encoding="utf-8") for p in docs.rglob("*.md")
+                           if not p.is_symlink()).casefold()
+    for name in ("show.jpg", "directforceview.jpg", "jvedio2nfo.jpg", "favicon.png", "logo-light.svg"):
+        if name not in references:
+            (images / name).unlink(missing_ok=True)
+
+    jpegtran = shutil.which("jpegtran")
+    if not jpegtran:
+        print("未找到 jpegtran，保留原始 JPEG。可用 brew install jpeg-turbo 安装。")
+        return
+    for path in sorted(images.iterdir()):
+        if path.is_symlink() or not path.is_file() or path.suffix.lower() not in (".jpg", ".jpeg"):
+            continue
+        original = path.read_bytes()
+        optimized = subprocess.check_output([jpegtran, "-copy", "all", "-optimize", str(path)])
+        # A smaller JPEG can still be larger after ZIP compression.
+        if (0 < len(optimized) < len(original)
+                and len(zlib.compress(optimized)) < len(zlib.compress(original))):
+            with tempfile.TemporaryDirectory(dir=images) as temp:
+                staged = Path(temp) / path.name
+                staged.write_bytes(optimized)
+                shutil.copymode(path, staged)
+                staged.replace(path)
+
+
+def remove_unused_macos_qt_runtime(app, dry_run=False):
+    # macdeployqt pulls Quick, QML and QtOpenGL in via the optional virtual keyboard.
+    # The Widgets app uses Cocoa's native input methods.
+    contents = safe_output(app / "Contents")
+    paths = [contents / "PlugIns/platforminputcontexts/libqtvirtualkeyboardplugin.dylib",
+             contents / "PlugIns/qmltooling", contents / "Resources/qml"]
+    # MdEdit Lite omits TIFF and PDF. Keep WebP for covers and ICNS for the Dock.
+    paths.extend(contents / "PlugIns/imageformats" / f"libq{plugin}.dylib"
+                 for plugin in ("pdf", "tga", "tiff", "wbmp", "macjp2", "macheif"))
+    for module in MACOS_UNUSED_QT_MODULES:
+        paths.extend((contents / "Frameworks").glob(f"{module}*.framework"))
+    for path in paths:
+        if path.exists() or path.is_symlink():
+            reset_output(path, dry_run)
+
+
+def check_removed_macos_qt_dependencies(binaries):
+    if not binaries:
+        return
+    linked = subprocess.check_output([require_tool("otool"), "-arch", "arm64", "-L",
+                                      *map(str, binaries)], text=True)
+    for line in linked.splitlines():
+        if line.startswith("\t") and any(f"/{module}" in line for module in MACOS_UNUSED_QT_MODULES):
+            raise RuntimeError(f"Remaining dependency on removed Qt module: {line.strip()}")
+
+
 def thin_macos_arm64(app, env, dry_run=False):
     """Thin every Mach-O before signing, including frameworks and plugins."""
     if dry_run:
@@ -400,6 +465,7 @@ def thin_macos_arm64(app, env, dry_run=False):
                 raise RuntimeError(f"Expected arm64-only binary: {path} ({actual})")
             shutil.copystat(path, thinned)
             thinned.replace(path)
+    return [path for path, _ in binaries]
 
 
 def package_macos(args, destination, portable, base, version, cmake, env):
@@ -416,8 +482,15 @@ def package_macos(args, destination, portable, base, version, cmake, env):
             if driver.name != "libqsqlite.dylib":
                 driver.unlink()
     remove_ffmpeg_runtime(app, args.dry_run)
+    remove_unused_macos_qt_runtime(app, args.dry_run)
+    optimize_macos_docs(app, args.dry_run)
     identity = args.mac_sign_identity or "-"
-    thin_macos_arm64(app, env, args.dry_run)
+    binaries = thin_macos_arm64(app, env, args.dry_run)
+    # Drop local symbols only from our helpers, before replacing their signatures.
+    helpers = [safe_output(app / "Contents/MacOS" / name)
+               for name in ("darkeye-cli", "updater", "mosaic")]
+    run([require_tool("strip", args.dry_run), "-x", *map(str, helpers)], env, args.dry_run)
+    check_removed_macos_qt_dependencies(binaries)
     # Deployment has finished: seal nested code first, then the outer app.
     if not args.dry_run:
         nested = sorted((p for p in app.rglob("*") if not p.is_symlink() and
@@ -445,7 +518,7 @@ def package_macos(args, destination, portable, base, version, cmake, env):
         if not args.dry_run:
             (root / "portable.ini").write_text("[Portable]\nDataDirectory=data\n", encoding="utf-8")
             (root / "data").mkdir()
-        run([ditto, "-c", "-k", "--sequesterRsrc", "--keepParent", str(root), str(archive)], env, args.dry_run)
+        run([ditto, "-c", "-k", "--norsrc", "--noextattr", "--keepParent", str(root), str(archive)], env, args.dry_run)
         if not args.dry_run:
             with zipfile.ZipFile(archive) as package:
                 if package.testzip() is not None:

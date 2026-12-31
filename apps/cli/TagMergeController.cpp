@@ -1,10 +1,5 @@
 #include "MergeArguments.h"
-#include "database/repositories/ReferenceRepository.h"
-#include "database/repositories/TagQueryRepository.h"
-#include <QComboBox>
-#include <QFormLayout>
 #include "TagMergeController.h"
-#include "TagMergeDialog.h"
 
 #include "database/DatabaseMaintenanceService.h"
 #include "database/repositories/TagMergeService.h"
@@ -13,19 +8,12 @@
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
-#include <QFileDialog>
 #include <QFileInfo>
 #include <QHash>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonValue>
-#include <QPointer>
-#include <QMessageBox>
 #include <QStorageInfo>
-#include <QListWidget>
-#include <QPlainTextEdit>
-#include <QPushButton>
-#include <QVBoxLayout>
 #include <QRandomGenerator>
 #include <QSaveFile>
 #include <QScopeGuard>
@@ -382,6 +370,47 @@ QByteArray computeMergePlanHash(const QList<darkeye::TagMergeInput> &merges,
 namespace darkeye
 {
 
+bool createVerifiedTagBackup(QSqlDatabase database, const QString &directory, const QString &prefix,
+                             QString *backupPathOut, QString *backupIdOut, QString *backupShaOut,
+                          QString *errorMessage)
+{
+    QString userVersion;
+    if (!TagMergeService::readUserVersion(database, userVersion, errorMessage))
+        return false;
+    const QFileInfo directoryInfo(directory);
+    if (directoryInfo.exists() && (directoryInfo.isSymLink() || !directoryInfo.isDir())) {
+        if (errorMessage)
+            *errorMessage = QStringLiteral("公共数据库备份目录异常：%1").arg(directory);
+        return false;
+    }
+    const DatabaseMaintenanceResult result = DatabaseMaintenanceService::createBackup(
+        database, directory, prefix);
+    if (!result.succeeded) {
+        if (errorMessage)
+            *errorMessage = result.message;
+        return false;
+    }
+    QString verificationError;
+    const QByteArray hash = hashFile(result.outputPath, &verificationError);
+    if (hash.isEmpty()) {
+        if (errorMessage)
+            *errorMessage = verificationError;
+        return false;
+    }
+    if (!TagMergeService::verifyBackupFile(result.outputPath, userVersion, &verificationError)) {
+        if (errorMessage)
+            *errorMessage = verificationError;
+        return false;
+    }
+    if (backupPathOut)
+        *backupPathOut = result.outputPath;
+    if (backupIdOut)
+        *backupIdOut = QFileInfo(result.outputPath).fileName();
+    if (backupShaOut)
+        *backupShaOut = QString::fromLatin1(hash);
+    return true;
+}
+
 class TagMergeController::MergePrivate final
 {
 public:
@@ -490,16 +519,6 @@ public:
         return true;
     }
 
-    QString databasePath() const
-    {
-        const QString name = database.databaseName();
-        if (name.isEmpty() || name == QStringLiteral(":memory:"))
-            return name;
-        const QFileInfo info(name);
-        const QString canonical = info.canonicalFilePath();
-        return canonical.isEmpty() ? info.absoluteFilePath() : canonical;
-    }
-
     QString backupDirectory() const
     {
         return backupDirectoryOverride.isEmpty() ? paths.publicBackupDirectory()
@@ -553,8 +572,7 @@ public:
             result.insert(it.key(), it.value());
         if (record.status == QStringLiteral("pending")) {
             result.insert(QStringLiteral("next_step"),
-                          QStringLiteral("等待用户在 DarkEye GUI 中核对并明确批准或取消；"
-                                         "可稍后在「归并历史与撤销」查看最终状态"));
+                          QStringLiteral("等待用户在 CLI 中确认或取消"));
         } else if (record.status == QStringLiteral("unknown")) {
             result.insert(QStringLiteral("next_step"),
                           QStringLiteral("状态未知，请人工核对本地操作日志与备份；禁止重复执行写入"));
@@ -1016,72 +1034,10 @@ public:
     {
         if (confirmationHandler)
             return confirmationHandler(displaySummary);
-        if (confirmationParent && displaySummary.contains("undo_of")) {
-            QMessageBox box(QMessageBox::Warning, tr("撤销整批标签归并"),
-                tr("将按原主键恢复以下归并前的标签、别名和作品关联。确认撤销？"),
-                QMessageBox::Yes | QMessageBox::Cancel, confirmationParent);
-            box.setOption(QMessageBox::Option::DontUseNativeDialog);
-            box.setDefaultButton(QMessageBox::Cancel);
-            const auto summary = displaySummary.value("summary").toObject();
-            box.setInformativeText(tr("当前库 %1\n原批次 %2\n恢复 %3 个根标签、%4 个别名及 %5 条源关联。请展开详情核对。")
-                .arg(databasePath(), displaySummary.value("undo_of").toString())
-                .arg(summary.value("source_count").toInteger())
-                .arg(summary.value("aliases_migrated").toInteger())
-                .arg(summary.value("source_relation_rows").toInteger()));
-            box.setDetailedText(QString::fromUtf8(QJsonDocument(displaySummary).toJson()));
-            box.setTextFormat(Qt::PlainText);
-            return box.exec() == QMessageBox::Yes ? MergeDecision::Approved : MergeDecision::Cancelled;
-        }
-        if (confirmationParent) {
-            TagMergeDialog dialog(displaySummary, confirmationParent);
-            const int result = dialog.exec();
-            if (result == QDialog::Accepted && dialog.userConfirmed())
-                return MergeDecision::Approved;
-            return MergeDecision::Cancelled;
-        }
         return MergeDecision::Denied;
     }
 
-    bool createVerifiedBackup(QString *backupPathOut, QString *backupIdOut, QString *backupShaOut,
-                              QString *errorMessage) const
-    {
-        QString userVersion;
-        if (!TagMergeService::readUserVersion(database, userVersion, errorMessage))
-            return false;
-        const QString directory = backupDirectory();
-        const QFileInfo directoryInfo(directory);
-        if (directoryInfo.exists() && (directoryInfo.isSymLink() || !directoryInfo.isDir())) {
-            if (errorMessage)
-                *errorMessage = QStringLiteral("公共数据库备份目录异常：%1").arg(directory);
-            return false;
-        }
-        const DatabaseMaintenanceResult result = DatabaseMaintenanceService::createBackup(
-            database, directory, QStringLiteral("darkeye-public-tag-merge"));
-        if (!result.succeeded) {
-            if (errorMessage)
-                *errorMessage = result.message;
-            return false;
-        }
-        QString verificationError;
-        const QByteArray hash = hashFile(result.outputPath, &verificationError);
-        if (hash.isEmpty()) {
-            if (errorMessage)
-                *errorMessage = verificationError;
-            return false;
-        }
-        if (!TagMergeService::verifyBackupFile(result.outputPath, userVersion, &verificationError)) {
-            if (errorMessage)
-                *errorMessage = verificationError;
-            return false;
-        }
-        if (backupPathOut)
-            *backupPathOut = result.outputPath;
-        if (backupIdOut)
-            *backupIdOut = QFileInfo(result.outputPath).fileName();
-        if (backupShaOut)
-            *backupShaOut = QString::fromLatin1(hash);
-        return true;
-    }
+
 
     QJsonObject previewResult(const TagMergePlan &plan, const CachedPlan &cached,
                               bool includeDetails)
@@ -1100,7 +1056,6 @@ public:
     QString backupDirectoryOverride;
     QString journalDirectoryOverride;
     MergeConfirmationHandler confirmationHandler;
-    QPointer<QWidget> confirmationParent;
     bool writeBlocked = false;
     QString blockReason;
     bool applyInProgress = false;
@@ -1117,161 +1072,10 @@ TagMergeController::TagMergeController(QSqlDatabase database, settings::Paths pa
 
 TagMergeController::~TagMergeController() = default;
 
-MergeResult TagMergeController::reviewProposal(const QString &path)
-{
-    QFile file(path);
-    if (!file.open(QIODevice::ReadOnly))
-        return MergeResult::failure("INVALID_PATH", file.errorString());
-    const auto bytes = file.read(merge::maxProposalBytes + 1024);
-    const auto request = merge::proposalId(bytes);
-    if (!file.atEnd() || file.error() != QFileDevice::NoError
-        || QFileInfo(path).fileName() != request + ".json")
-        return MergeResult::failure("INVALID_PARAMS", tr("方案文件不完整或已修改，请重新提交"));
-
-    const auto proposal = QJsonDocument::fromJson(bytes).object();
-    if (proposal["generation"].toString() != TagMergeService::databaseFileGeneration(m_database))
-        return MergeResult::failure("WRONG_DATABASE", tr("方案与当前数据库文件不匹配"));
-    if (auto *existing = m_merge->findByRequestId(request))
-        return execute(MergeAction::Apply, {{"plan_id", existing->planId}, {"request_id", request}});
-
-    const auto preview = execute(MergeAction::Preview, proposal["arguments"].toObject());
-    if (!preview.ok)
-        return preview;
-    const auto id = preview.result["plan_id"].toString();
-    const auto cached = m_merge->plans.constFind(id);
-    if (cached == m_merge->plans.cend()
-        || QString::fromLatin1(cached->plan.snapshotHash.toHex()) != proposal["snapshot"].toString()) {
-        m_merge->plans.remove(id);
-        return MergeResult::failure("CONFLICT", tr("方案涉及的数据已变化，请重新提交"));
-    }
-    return execute(MergeAction::Apply, {{"plan_id", id}, {"request_id", request}});
-}
-
-void TagMergeController::showMerge()
-{
-    QDialog dialog(m_merge->confirmationParent);
-    dialog.setWindowTitle(tr("标签归并"));
-    auto *layout = new QFormLayout(&dialog);
-    QString error;
-    const auto tags = ReferenceRepository(m_database).listTags(&error);
-    if (!error.isEmpty() || m_merge->writeBlocked) {
-        QMessageBox::warning(&dialog, tr("无法归并"), error.isEmpty() ? m_merge->blockReason : error);
-        return;
-    }
-    auto *importPlan = new QPushButton(tr("打开 CLI 归并方案…"), &dialog);
-    importPlan->setObjectName("MergeImport");
-    layout->addRow(importPlan);
-    connect(importPlan, &QPushButton::clicked, &dialog, [&] {
-        const auto file = QFileDialog::getOpenFileName(
-            &dialog, tr("选择归并方案"), merge::proposalDirectory(m_merge->paths.dataDirectory()),
-            tr("归并方案 (cli-*.json)"));
-        if (file.isEmpty())
-            return;
-        const auto result = reviewProposal(file);
-        if (result.ok && result.result["status"] == "committed")
-            dialog.accept();
-        else if (result.errorCode != "CANCELLED")
-            QMessageBox::warning(&dialog, tr("归并未完成"),
-                result.ok ? tr("请核对归并记录") : result.errorMessage);
-    });
-    auto *source = new QComboBox(&dialog);
-    auto *target = new QComboBox(&dialog);
-    source->setObjectName("MergeSource");
-    target->setObjectName("MergeTarget");
-    for (const auto &tag : tags) {
-        if (isProtectedTagId(tag.id) || m_merge->locked.contains(tag.id))
-            continue;
-        for (auto *box : {source, target})
-            box->addItem(tr("%1 (#%2)").arg(tag.name).arg(tag.id), QString::number(tag.id));
-    }
-    layout->addRow(tr("转为别名的标签"), source);
-    layout->addRow(tr("保留的标签"), target);
-    target->setCurrentIndex(-1);
-    auto *preview = new QPushButton(tr("预览归并"), &dialog);
-    preview->setObjectName("MergePreview");
-    const auto updatePreview = [=] {
-        preview->setEnabled(source->currentIndex() >= 0 && target->currentIndex() >= 0
-                            && source->currentData() != target->currentData());
-    };
-    connect(source, &QComboBox::currentIndexChanged, &dialog, updatePreview);
-    connect(target, &QComboBox::currentIndexChanged, &dialog, updatePreview);
-    updatePreview();
-    layout->addRow(preview);
-    connect(preview, &QPushButton::clicked, &dialog, [&] {
-        QJsonObject entry{{"source_ids", QJsonArray{source->currentData().toString()}},
-                          {"target_id", target->currentData().toString()}};
-        auto result = execute(MergeAction::Preview, {{"merges", QJsonArray{entry}}});
-        if (result.ok)
-            result = execute(MergeAction::Apply,
-                {{"plan_id", result.result["plan_id"]}, {"request_id", randomMergeKey("gui-")}});
-        if (result.ok && result.result["status"] == "committed")
-            dialog.accept();
-        else if (result.errorCode != "CANCELLED")
-            QMessageBox::warning(&dialog, tr("归并未完成"),
-                result.ok ? tr("请核对归并记录") : result.errorMessage);
-    });
-    dialog.exec();
-}
-
-void TagMergeController::showMergeHistory()
-{
-    QDialog dialog(m_merge->confirmationParent);
-    dialog.setWindowTitle(tr("标签归并记录 · 本地审计"));
-    dialog.resize(800, 600);
-    auto *layout = new QVBoxLayout(&dialog);
-    auto *list = new QListWidget(&dialog);
-    auto *detail = new QPlainTextEdit(&dialog);
-    detail->setReadOnly(true);
-    auto *undo = new QPushButton(tr("预览并撤销选中批次"), &dialog);
-    undo->setObjectName("MergeUndo");
-    undo->setEnabled(false);
-    layout->addWidget(list);
-    layout->addWidget(detail, 2);
-    layout->addWidget(undo);
-    for (const auto &value : localTagMergeHistory()) {
-        const auto row = value.toObject();
-        auto *item = new QListWidgetItem(
-            QStringLiteral("%1  %2  %3  %4").arg(row["created_at"].toString(),
-                row["undo_of"].toString().isEmpty() ? tr("归并") : tr("撤销"),
-                row["undone"].toBool() ? tr("已撤销") : row["status"].toString(),
-                row["operation_id"].toString()), list);
-        item->setData(Qt::UserRole, row["operation_id"].toString());
-    }
-    connect(list, &QListWidget::currentTextChanged, &dialog, [&] {
-        if (!list->currentItem())
-            return;
-        const auto record = m_merge->operations.value(list->currentItem()->data(Qt::UserRole).toString());
-        detail->setPlainText(QString::fromUtf8(m_merge->operationDocument(record).toJson()));
-        undo->setEnabled(!m_merge->writeBlocked
-                         && record.status == "committed" && record.undoOf.isEmpty()
-                         && m_merge->canUndo(record));
-    });
-    connect(undo, &QPushButton::clicked, &dialog, [&] {
-        auto result = execute(MergeAction::UndoPreview,
-            {{"operation_id", list->currentItem()->data(Qt::UserRole).toString()}});
-        if (result.ok)
-            result = execute(MergeAction::UndoApply, {{"undo_plan_id", result.result["undo_plan_id"]},
-                                  {"request_id", randomMergeKey("gui-")}});
-        if (!result.ok || result.result["status"] != "committed")
-            QMessageBox::warning(&dialog, tr("请核对操作状态"),
-                                 result.ok ? tr("结果未知，请核对日志") : result.errorMessage);
-        else
-            dialog.accept();
-    });
-    list->setCurrentRow(0);
-    dialog.exec();
-}
-
 void TagMergeController::setMergeConfirmationHandler(MergeConfirmationHandler handler)
 {
     if (m_merge)
         m_merge->confirmationHandler = std::move(handler);
-}
-
-void TagMergeController::setConfirmationParent(QWidget *parent)
-{
-    if (m_merge)
-        m_merge->confirmationParent = parent;
 }
 
 void TagMergeController::setTagMergePlanTtlMs(qint64 ttlMs)
@@ -1368,7 +1172,7 @@ MergeResult TagMergeController::execute(MergeAction action, const QJsonObject &a
             if (result.errorCode == "BACKUP_FAILED" || result.errorCode == "JOURNAL_WRITE_FAILED"
                 || result.errorCode == "WRITE_BLOCKED" || result.errorCode == "SQL_ERROR"
                 || result.errorCode == "COMMIT_FAILED")
-                result.errorMessage = tr("写入未完成，请在 DarkEye 中核对本地记录");
+                result.errorMessage = tr("写入未完成，请核对本地操作日志与备份");
         }
         return result;
     }
@@ -1574,7 +1378,7 @@ MergeResult TagMergeController::handleTagMergeApply(const QJsonObject &arguments
                           {"plan_hash", op.planHash},
                           {"original_tags", m_merge->operations.value(op.undoOf).beforeSnapshot.value("tags")}};
     displaySummary.insert(QStringLiteral("operation_id"), op.operationId);
-    displaySummary.insert(QStringLiteral("database_path"), m_merge->databasePath());
+    displaySummary.insert(QStringLiteral("database_path"), TagMergeService::databaseIdentity(m_database));
     displaySummary.insert(QStringLiteral("status"), QStringLiteral("pending"));
 
     auto finishApply = [this, op, cached, planId](MergeDecision decision) mutable -> MergeResult {
@@ -1599,10 +1403,10 @@ MergeResult TagMergeController::handleTagMergeApply(const QJsonObject &arguments
         if (decision != MergeDecision::Approved) {
             if (decision == MergeDecision::Denied) {
                 return rejectOperation(QStringLiteral("DENIED"),
-                                       QStringLiteral("用户在 DarkEye GUI 中未批准该标签归并批次"));
+                                       QStringLiteral("用户在 CLI 中未批准该标签归并批次"));
             }
             return rejectOperation(QStringLiteral("CANCELLED"),
-                                   QStringLiteral("用户在 DarkEye GUI 中取消了该标签归并批次"));
+                                   QStringLiteral("用户在 CLI 中取消了该标签归并批次"));
         }
 
         if (QDateTime::currentMSecsSinceEpoch() > cached.expiresAtMs) {
@@ -1630,7 +1434,8 @@ MergeResult TagMergeController::handleTagMergeApply(const QJsonObject &arguments
         QString backupId;
         QString backupSha256;
         QString backupError;
-        if (!m_merge->createVerifiedBackup(&backupPath, &backupId, &backupSha256, &backupError)) {
+        if (!createVerifiedTagBackup(m_database, m_merge->backupDirectory(), "darkeye-public-tag-merge",
+                                     &backupPath, &backupId, &backupSha256, &backupError)) {
             return rejectOperation(QStringLiteral("BACKUP_FAILED"),
                                    QStringLiteral("应用前创建或校验公共数据库备份失败，已禁止写入：%1")
                                        .arg(backupError));

@@ -150,6 +150,8 @@ void CrawlerScheduler::enqueue(const QStringList &serialNumbers, bool withGui,
                     ? tr("%1 已有不同采集范围的任务").arg(task.serialNumber) : error);
                 continue;
             }
+            if (!task.withGui && !task.confirmBeforeWrite && task.payload.isEmpty())
+                emit backgroundWorkSubmitted(task.serialNumber);
             accepted = true;
         }
         if (!accepted) return;
@@ -195,6 +197,10 @@ void CrawlerScheduler::enqueue(const QStringList &serialNumbers, bool withGui,
     }
     if (!publishUnfinished())
         return;
+    if (!withGui)
+        for (const auto &serial : std::as_const(batch))
+            if (m_unfinishedTasks.value(serial).payload.isEmpty())
+                emit backgroundWorkSubmitted(serial);
     emit queueChanged();
 
     if (m_paused)

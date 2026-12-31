@@ -286,68 +286,63 @@ void TagMergeTest::cliProposal()
 {
     Fixture f;
     QVERIFY2(f.init(), qPrintable(f.error));
-    const auto db = f.connection.database();
     const auto other = f.references->createTag({.name = "Other"}, &f.error);
     QVERIFY(other);
-    const auto submitEntries = [&](const QJsonArray &entries) {
-        QFile input(f.directory.filePath("batch.json"));
+    QFile input(f.directory.filePath("batch.json"));
+    QByteArray prompts;
+    const auto run = [&](QStringList command, QByteArray answers = {}) {
+        QProcess cli;
+        cli.start(DARKEYE_CLI, QStringList{"--data-dir", f.paths->dataDirectory(), "tag"} + command);
+        if (!answers.isEmpty()) cli.write(answers);
+        cli.closeWriteChannel();
+        if (!cli.waitForFinished()) return QJsonObject{};
+        prompts = cli.readAllStandardError();
+        return QJsonDocument::fromJson(cli.readAllStandardOutput()).object();
+    };
+    const auto submitEntries = [&](const QJsonArray &entries, QByteArray answers = {}, bool dry = false) {
         if (!input.open(QIODevice::WriteOnly)) return QJsonObject{};
         input.write(QJsonDocument(QJsonObject{{"merges", entries}}).toJson());
         input.close();
-        QProcess cli;
-        cli.start(DARKEYE_CLI, {"--data-dir", f.paths->dataDirectory(), "tag", "merge", input.fileName()});
-        if (!cli.waitForFinished()) return QJsonObject{};
-        return QJsonDocument::fromJson(cli.readAllStandardOutput()).object();
-    };
-    const auto submit = [&](const QString &reason) {
-        return submitEntries({mergeEntry(f.sourceId, f.targetId, reason),
-                              mergeEntry(*other, f.targetId)});
+        QStringList command{"merge", input.fileName()};
+        if (dry) command << "--dry-run";
+        return run(command, answers);
     };
     QCOMPARE(submitEntries({mergeEntry(1, f.targetId)})["code"].toString(), "PROTECTED_TAG");
     QCOMPARE(submitEntries({mergeEntry(f.sourceId, f.targetId),
                             mergeEntry(f.sourceId, *other)})["code"].toString(), "INVALID_MERGE");
     QCOMPARE(submitEntries({QJsonObject{{"source_ids", QJsonArray{123}},
                                         {"target_id", "456"}}})["code"].toString(), "INVALID_PARAMS");
-    const auto first = submit("test");
-    QVERIFY2(first["ok"].toBool(), qPrintable(first["message"].toString()));
-    QCOMPARE(first["source_count"].toInt(), 2);
-    QCOMPARE(submit("test"), first);
-    TagMergeController controller(db, *f.paths);
-    int prompts = 0;
-    controller.setMergeConfirmationHandler([&](const auto &) {
-        return ++prompts == 1 ? MergeDecision::Cancelled : MergeDecision::Approved;
-    });
-    const auto path = first["proposal"].toString();
-    QCOMPARE(f.redirectedTarget(f.sourceId), 0);
+    auto entry = mergeEntry(f.sourceId, f.targetId, "test");
+    entry["source_ids"] = QJsonArray{QString::number(f.sourceId), QString::number(*other)};
+    const QJsonArray entries{entry};
+    const auto preview = submitEntries(entries, {}, true);
+    QVERIFY2(preview["ok"].toBool(), qPrintable(preview["message"].toString()));
+    QCOMPARE(preview["source_count"].toInt(), 2);
+    QCOMPARE(preview["groups"].toArray().size(), 1);
+    for (const QByteArray &answers : QList<QByteArray>{"", "y\nq\n", "n\nn\n", "y\ny\nn\n", "y\ny\n"}) {
+        QCOMPARE(submitEntries(entries, answers)["code"].toString(), "CANCELLED");
+        QCOMPARE(f.redirectedTarget(f.sourceId), 0);
+        QCOMPARE(f.redirectedTarget(*other), 0);
+    }
+    const auto result = submitEntries(entries, "y\nn\nyes\n");
+    QVERIFY2(result["ok"].toBool(), qPrintable(result["message"].toString()));
+    QVERIFY(prompts.contains("[1/2]") && prompts.contains("[2/2]") && prompts.contains("Other"));
+    QCOMPARE(result["status"].toString(), "committed");
+    QCOMPARE(result["source_count"].toInt(), 1);
+    QCOMPARE(f.redirectedTarget(f.sourceId), f.targetId);
     QCOMPARE(f.redirectedTarget(*other), 0);
-    const auto altered = f.directory.filePath("cli-edited.json");
-    QVERIFY(QFile::copy(path, altered));
-    QCOMPARE(controller.reviewProposal(altered).errorCode, "INVALID_PARAMS");
-    QCOMPARE(prompts, 0);
-    QCOMPARE(controller.reviewProposal(path).errorCode, "CANCELLED");
-    QCOMPARE(controller.reviewProposal(path).errorCode, "CANCELLED");
-    QCOMPARE(prompts, 1);
-    const auto stale = submit("revised")["proposal"].toString();
-    QVERIFY(f.references->renameTag(*other, "Changed", &f.error));
-    QCOMPARE(controller.reviewProposal(stale).errorCode, "CONFLICT");
-    QCOMPARE(prompts, 1);
-    const auto current = submit("revised")["proposal"].toString();
-    const auto result = controller.reviewProposal(current);
-    QVERIFY2(result.ok, qPrintable(result.errorMessage));
-    QCOMPARE(result.result["status"].toString(), "committed");
+    const auto id = result["operation_id"].toString();
+    const auto backup = result["backup_id"].toString();
+    QVERIFY(!backup.isEmpty());
+    QVERIFY(QFileInfo(QDir(f.paths->publicBackupDirectory()).filePath(backup)).isFile());
+    QCOMPARE(run({"history"})["code"].toString(), "INVALID_PARAMS");
+    QCOMPARE(run({"undo", id, "--dry-run"})["code"].toString(), "INVALID_PARAMS");
+    QCOMPARE(run({"undo", id}, "yes\n")["code"].toString(), "INVALID_PARAMS");
+    QCOMPARE(f.redirectedTarget(f.sourceId), f.targetId);
+    QCOMPARE(f.redirectedTarget(*other), 0);
+    QVERIFY(submitEntries({mergeEntry(*other, f.targetId)}, "y\nyes\n")["ok"].toBool());
     QCOMPARE(f.redirectedTarget(f.sourceId), f.targetId);
     QCOMPARE(f.redirectedTarget(*other), f.targetId);
-    QVERIFY(controller.reviewProposal(current).ok);
-    QCOMPARE(prompts, 2);
-    const auto undo = controller.execute(MergeAction::UndoPreview,
-                                         {{"operation_id", result.result["operation_id"]}});
-    QVERIFY(undo.ok);
-    QVERIFY(controller.execute(MergeAction::UndoApply,
-        {{"undo_plan_id", undo.result["undo_plan_id"]}, {"request_id", "undo-cli"}}).ok);
-    QCOMPARE(prompts, 3);
-    QCOMPARE(f.redirectedTarget(f.sourceId), 0);
-    QCOMPARE(f.redirectedTarget(*other), 0);
-    QVERIFY(submit("after undo")["ok"].toBool());
 }
 
 void TagMergeTest::lockedAliases()

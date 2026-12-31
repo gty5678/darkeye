@@ -39,6 +39,7 @@ public:
     [[nodiscard]] WorkQueryContext queryContext() const;
     void focusNotes();
     bool flush();
+    void refreshWorks();
     void updateCount(int total);
     void refreshOptions(bool tagsChanged, bool referencesChanged);
     void redirectReference(ReferenceKind kind, qint64 sourceId, qint64 targetId);

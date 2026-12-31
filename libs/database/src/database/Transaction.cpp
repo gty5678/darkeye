@@ -4,6 +4,7 @@
 #include <QFileInfo>
 #include <QSqlQuery>
 #include <QUuid>
+#include <QUrl>
 #include <utility>
 
 namespace darkeye {
@@ -29,6 +30,9 @@ QString DatabaseChanges::identity(const QSqlDatabase &db)
     if (!db.isValid()) return {};
     const auto path = db.databaseName();
     if (path.isEmpty() || path == QStringLiteral(":memory:")) return db.connectionName();
+    // Existing-only connections use a SQLite file URI with ?mode=rw.
+    if (path.startsWith("file:") && db.connectOptions().contains("QSQLITE_OPEN_URI"))
+        return fileIdentity(QUrl(path).toLocalFile());
     return fileIdentity(path);
 }
 

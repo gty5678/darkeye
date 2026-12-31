@@ -1,6 +1,7 @@
 #include "database/SchemaManager.h"
-#include "database/repositories/TagMergeProposal.h"
-#include <QSaveFile>
+#include "MergeCommand.h"
+#include "Classification.h"
+#include "CommandCatalog.h"
 #include "database/repositories/CrawlTaskRepository.h"
 #include <QRegularExpression>
 #include "database/repositories/ReferenceRepository.h"
@@ -14,7 +15,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSettings>
-#include <QMap>
+#include <QFile>
 #include <cstdio>
 
 using namespace darkeye;
@@ -65,6 +66,14 @@ int readTags(QSqlDatabase db, const QCommandLineParser &parser, const QStringLis
     const auto &op = args[1];
     const auto scope = QFileInfo(db.databaseName()).canonicalFilePath();
     QJsonArray items;
+    if (op == "types") {
+        QString error;
+        const auto types = ReferenceRepository(db).listTagTypes(&error);
+        if (!error.isEmpty()) return fail("SQL_ERROR", error);
+        for (const auto &type : types)
+            items.append(QJsonObject{{"id", QString::number(type.id)}, {"name", type.name}, {"order", type.order}});
+        return output({{"items", items}, {"total", items.size()}});
+    }
     if (op == "search") {
         const auto page = repository.searchTags({.query = args[2], .snapshotScope = scope, .allRows = true}, &issue);
         if (issue.code != TagQueryError::None) return queryError(issue);
@@ -126,41 +135,6 @@ int readTags(QSqlDatabase db, const QCommandLineParser &parser, const QStringLis
     return output({{"items", items}, {"total", page.total}});
 }
 
-int submitMerge(QSqlDatabase db, const settings::Paths &paths, QSettings &config, const QString &file)
-{
-    QFile input(file);
-    if (!input.open(QIODevice::ReadOnly))
-        return fail("INVALID_PATH", input.errorString());
-    const auto bytes = input.read(merge::maxProposalBytes + 1);
-    if (input.error() != QFileDevice::NoError || bytes.size() > merge::maxProposalBytes)
-        return fail("INVALID_PARAMS", "无法读取方案或方案超过 1 MiB");
-    const auto args = QJsonDocument::fromJson(bytes).object();
-    QString code, error;
-    error = merge::validatePreview(args, &code);
-    if (!error.isEmpty()) return fail(code, error);
-    TagMergePlan plan;
-    if (!TagMergeService(db).buildPlan(merge::inputsFor(args), &plan, &code, &error))
-        return fail(code, error);
-    for (const auto &id : config.value("Mcp/LockedTagIds").toStringList()) {
-        if (id.toLongLong() <= 0 || plan.scopeTagIds.contains(id.toLongLong()))
-            return fail("PROTECTED_TAG", "涉及锁定标签或锁定配置异常");
-    }
-
-    const QJsonObject proposal{{"arguments", args},
-                               {"snapshot", QString::fromLatin1(plan.snapshotHash.toHex())},
-                               {"generation", TagMergeService::databaseFileGeneration(db)}};
-    const auto content = QJsonDocument(proposal).toJson(QJsonDocument::Compact);
-    const auto request = merge::proposalId(content);
-    const QDir folder(merge::proposalDirectory(paths.dataDirectory()));
-    if (!folder.mkpath(".")) return fail("WRITE_FAILED", "无法创建归并方案目录");
-    const auto path = folder.filePath(request + ".json");
-    QSaveFile out(path);
-    if (!out.open(QIODevice::WriteOnly) || out.write(content) != content.size() || !out.commit())
-        return fail("WRITE_FAILED", out.errorString());
-    return output({{"status", "submitted"}, {"request_id", request}, {"proposal", path},
-                   {"source_count", plan.merges.size()}, {"affected_works", plan.affectedWorkIdCount}});
-}
-
 int deleteTag(QSqlDatabase db, qint64 id, bool confirm)
 {
     QString error;
@@ -197,12 +171,6 @@ int crawl(const QCommandLineParser &parser, const QStringList &args)
     if ((!list && !add && op != "status" && op != "cancel")
         || args.size() != (list ? 2 : 3) || (!list && args[2].trimmed().isEmpty()))
         return fail("INVALID_PARAMS", "crawl add SERIAL | list | status ID | cancel ID");
-    const auto names = parser.optionNames();
-    for (const auto &name : names) {
-        if (names.count(name) != 1 || (name != "data-dir" && name != "json"
-            && !(add && (name == "fields" || name == "preview"))))
-            return fail("INVALID_PARAMS", "重复或不适用的参数 " + name);
-    }
     constexpr int historyLimit = 50;
     CrawlTask task;
     if (add) {
@@ -275,36 +243,59 @@ int main(int argc, char **argv)
     app.setApplicationName("Darkeye");
     QCommandLineParser parser;
     parser.addHelpOption();
-    parser.addPositionalArgument("tag", "list | redirects | search TEXT | merge FILE | get ID | create | update ID | delete ID", "tag|crawl");
-    parser.addPositionalArgument("crawl", "add SERIAL | list | status ID | cancel ID", "COMMAND [ARGS...]");
+    parser.addVersionOption();
+    parser.addOption({"docs", "Print the embedded Markdown guide (--json for JSON)"});
+    parser.addOption({"capabilities", "List commands, options and examples as JSON"});
+    parser.addPositionalArgument("command", "Use tag merge --help for command details", "tag|crawl COMMAND [ARGS...]");
     parser.addOptions({{"fields", "Comma-separated crawl fields", "names"},
         {"preview", "Require desktop preview"},{"data-dir", "Desktop data directory", "path"}, {"json", "JSON output (default)"},
         {"root", "Redirect target", "id"}, {"details", "Include tag details"},
         {"samples", "Include up to 5 work samples", "n"}, {"name", "Tag name", "text"},
-        {"dry-run", "Preview deletion"}, {"confirm", "Confirm deletion"}});
+        {"type-id", "Target tag type", "id"}, {"dry-run", "Preview deletion, classification or merge"}, {"confirm", "Confirm deletion"}});
     if (!parser.parse(app.arguments())) return fail("INVALID_PARAMS", parser.errorText());
-    if (parser.isSet("help")) return output({{"help", parser.helpText()}});
     const auto args = parser.positionalArguments();
-    if (args.value(0) == "crawl") return crawl(parser, args);
-    const auto op = args.value(1);
-    const QMap<QString, QStringList> options{
-        {"list", {"details"}}, {"redirects", {"root"}},
-        {"get", {"details","samples"}}, {"search", {}}, {"merge", {}}, {"create", {"name"}},
-        {"update", {"name"}}, {"delete", {"dry-run","confirm"}}};
-    const bool needsId = op == "get" || op == "update" || op == "delete";
-    const auto id = args.value(2).toLongLong();
-    if (args.value(0) != "tag" || !options.contains(op)
-        || args.size() != (needsId || op == "search" || op == "merge" ? 3 : 2) || (needsId && id <= 0))
-        return fail("INVALID_PARAMS", "请使用 darkeye-cli --help 查看命令");
     const auto names = parser.optionNames();
+    const bool help = parser.isSet("help") || parser.isSet("help-all");
+    const bool docs = parser.isSet("docs");
+    const bool version = parser.isSet("version");
+    const bool capabilities = parser.isSet("capabilities");
+    if (help || docs || version || capabilities) {
+        if (names.size() != 1 + int(parser.isSet("json")) || (!help && !args.isEmpty()))
+            return fail("INVALID_PARAMS", "请单独使用帮助、文档、能力清单或版本命令");
+        if (version) return output(cli::versionInfo());
+        if (capabilities) return output(cli::capabilities());
+        if (docs) {
+            QFile guide(":/cli/cli-migration.md");
+            if (!guide.open(QIODevice::ReadOnly)) return fail("DOCS_UNAVAILABLE", guide.errorString());
+            const auto bytes = guide.readAll();
+            if (parser.isSet("json")) return output({{"docs", QString::fromUtf8(bytes)}});
+            return std::fwrite(bytes.constData(), 1, bytes.size(), stdout) == size_t(bytes.size()) ? 0 : 1;
+        }
+        const auto topic = args.mid(0, 2).join(' ');
+        const auto details = cli::help(topic);
+        if (details.isEmpty()) return fail("INVALID_PARAMS", "未知命令 " + topic);
+        return output({{"help", (topic.isEmpty() ? parser.helpText() + "\n" : QString()) + details}});
+    }
+    const auto command = cli::commands().constFind(args.mid(0, 2).join(' '));
+    if (args.size() < 2 || command == cli::commands().cend())
+        return fail("INVALID_PARAMS", "请使用 darkeye-cli --help 查看命令");
     for (const auto &name : names) {
-        if (names.count(name) != 1 || (name != "data-dir" && name != "json" && !options[op].contains(name)))
+        if (names.count(name) != 1 || (name != "data-dir" && name != "json" && !command->options.contains(name)))
             return fail("INVALID_PARAMS", "重复或不适用的参数 " + name);
     }
+    if (args[0] == "crawl") return crawl(parser, args);
+    const auto op = args[1];
+    const bool batch = op == "merge" || op == "classify";
+    const bool needsId = op == "get" || op == "update" || op == "delete";
+    const auto id = args.value(2).toLongLong();
+    if (args.size() != (needsId || op == "search" || batch ? 3 : 2) || (needsId && id <= 0))
+        return fail("INVALID_PARAMS", "请使用 darkeye-cli --help 查看命令");
     if (op == "delete" && parser.isSet("dry-run") == parser.isSet("confirm"))
         return fail("INVALID_PARAMS", "请选择 --dry-run 或 --confirm");
     const auto name = parser.value("name").trimmed();
-    if ((op == "create" || op == "update") && name.isEmpty())
+    if (op == "update" && parser.isSet("name") == parser.isSet("type-id"))
+        return fail("INVALID_PARAMS", "请选择 --name 或 --type-id");
+    if ((op == "create" || parser.isSet("name")) && name.isEmpty())
         return fail("INVALID_PARAMS", "必须指定非空 --name");
     const auto dir = parser.value("data-dir");
     if (parser.isSet("data-dir") && (dir.trimmed().isEmpty() || !QFileInfo(dir).isDir()))
@@ -315,7 +306,7 @@ int main(int argc, char **argv)
     const auto path = QFileInfo(paths.publicDatabase()).canonicalFilePath();
     if (config.status() != QSettings::NoError || !QFileInfo(path).isFile())
         return fail("INVALID_PATH", "请先在桌面端初始化公共数据库");
-    const bool write = op == "create" || op == "update" || parser.isSet("confirm");
+    const bool write = (batch && !parser.isSet("dry-run")) || op == "create" || op == "update" || parser.isSet("confirm");
     SqliteConnection connection;
     QString error;
     if (!connection.open(path, true, &error)) return fail("OPEN_FAILED", error);
@@ -327,7 +318,16 @@ int main(int argc, char **argv)
             return fail("INCOMPATIBLE_SCHEMA", error);
     }
     auto db = connection.database();
-    if (op == "merge") return submitMerge(db, paths, config, args[2]);
+    if (op == "classify" || parser.isSet("type-id")) {
+        const auto result = op == "classify"
+            ? cli::classify(db, paths, args[2], parser.isSet("dry-run"))
+            : cli::setTagType(db, args[2], parser.value("type-id"));
+        return result.ok ? output(result.result) : fail(result.errorCode, result.errorMessage);
+    }
+    if (op == "merge") {
+        const auto result = runMergeCommand(db, paths, args[2], parser.isSet("dry-run"));
+        return result.ok ? output(result.result) : fail(result.errorCode, result.errorMessage);
+    }
     if (op == "delete") return deleteTag(db, id, write);
     if (!write) return readTags(db, parser, args);
     ReferenceRepository repository(db);

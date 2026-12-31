@@ -141,6 +141,11 @@ public:
     {
         setAccessibleName(QCoreApplication::translate("Darkeye", "全局收藏导航"));
         m_pool.setMaxThreadCount(1);
+        m_resizeTimer.setSingleShot(true);
+        connect(&m_resizeTimer, &QTimer::timeout, this, [this] {
+            m_dirty = true;
+            update();
+        });
         setFocusPolicy(Qt::StrongFocus);
         setFixedHeight(48);
         setAttribute(Qt::WA_LayoutUsesWidgetRect);
@@ -157,6 +162,7 @@ public:
 
     void invalidateStrip()
     {
+        m_resizeTimer.stop();
         ++m_generation;
         m_pool.clear();
         m_strip = {};
@@ -192,6 +198,7 @@ protected:
         background.setAlpha(210);
         painter.fillPath(panel, background);
         if (m_dirty) requestStrip();
+        painter.setRenderHint(QPainter::SmoothPixmapTransform, m_strip.size() != size());
         painter.drawImage(rect(), m_strip);
         const QColor accent = m_accentColor.isValid() ? m_accentColor : palette().highlight().color();
         QColor tint = accent;
@@ -209,7 +216,11 @@ protected:
     void resizeEvent(QResizeEvent *event) override
     {
         QSlider::resizeEvent(event);
-        invalidateStrip();
+        // Keep the current strip visible while the parent is being resized.
+        ++m_generation;
+        m_pool.clear();
+        m_dirty = m_strip.isNull();
+        if (!m_dirty) m_resizeTimer.start(100);
     }
 
     void changeEvent(QEvent *event) override
@@ -292,14 +303,17 @@ private:
                             item.coverPath, item.alternateCoverPath});
         }
         const auto placeholder = palette().color(QPalette::Active, QPalette::Mid);
-        m_strip = QImage(size(), QImage::Format_ARGB32_Premultiplied);
-        m_strip.fill(Qt::transparent);
+        const bool initialLoad = m_strip.isNull();
+        QImage strip(size(), QImage::Format_ARGB32_Premultiplied);
+        strip.fill(Qt::transparent);
         {
-            QPainter painter(&m_strip);
+            QPainter painter(&strip);
             for (const auto &sample : samples) painter.fillRect(sample.rect, placeholder);
         }
+        if (initialLoad) m_strip = strip;
         const auto generation = m_generation.load();
-        m_pool.start([this, generation, samples = std::move(samples), items, strip = m_strip]() mutable {
+        m_pool.start([this, generation, samples = std::move(samples), items,
+                      initialLoad, strip = std::move(strip)]() mutable {
             // Update in batches so a cold collection appears progressively.
             QElapsedTimer batch;
             batch.start();
@@ -312,7 +326,7 @@ private:
                     painter.setRenderHint(QPainter::SmoothPixmapTransform);
                     painter.drawImage(sample.rect, image);
                 }
-                if (batch.elapsed() >= 50) {
+                if (initialLoad && batch.elapsed() >= 50) {
                     publishStrip(generation, strip);
                     batch.restart();
                 }
@@ -366,6 +380,7 @@ private:
     const QString m_cacheDirectory = spineThumbnailDirectory();
     QSet<QString> m_prepared;
     QThreadPool m_pool;
+    QTimer m_resizeTimer;
     std::atomic<quint64> m_generation{0};
     QImage m_strip;
     QColor m_accentColor;

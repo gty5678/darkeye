@@ -2,6 +2,7 @@
 
 #include "domain/Work.h"
 #include "services/media/FanartFiles.h"
+#include <QSqlDatabase>
 #include <optional>
 
 namespace darkeye {
@@ -33,5 +34,6 @@ struct WorkEditResult {
 };
 
 WorkEditResult saveWorkEdit(const WorkEditRequest &request);
+WorkEditResult saveWorkEdit(QSqlDatabase database, const WorkEditRequest &request);
 
 } // namespace darkeye

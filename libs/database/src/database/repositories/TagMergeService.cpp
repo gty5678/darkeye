@@ -524,9 +524,9 @@ QString TagMergeService::databaseIdentity(const QSqlDatabase &database)
 
 QString TagMergeService::databaseFileGeneration(const QSqlDatabase &database)
 {
-    const QString path = database.databaseName();
-    if (path.isEmpty() || path == QStringLiteral(":memory:"))
+    if (database.databaseName().isEmpty() || database.databaseName() == QStringLiteral(":memory:"))
         return {};
+    const QString path = databaseIdentity(database);
     QString generation;
 #ifdef Q_OS_WIN
     const QString native = QDir::toNativeSeparators(QFileInfo(path).absoluteFilePath());

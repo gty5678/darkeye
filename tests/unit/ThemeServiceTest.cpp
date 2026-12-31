@@ -23,11 +23,14 @@
 #include <QListWidget>
 #include <QRegularExpression>
 #include <QScopeGuard>
+#include <QFontDatabase>
 #include <QScreen>
 #include <QScrollBar>
 #include <QSignalSpy>
 #include <QLineEdit>
 #include <QPair>
+#include <QPainter>
+#include <QStyleOptionButton>
 #include <QProxyStyle>
 #include <QStackedWidget>
 #include <QStyle>
@@ -86,6 +89,7 @@ private slots:
     void chamferEdgesKeepStyleAndAntialiasing();
     void tableChamfersShowParentBackground();
     void dataQualitySelectionKeepsTextVisible();
+    void workSaveHoverKeepsStatusColor();
     void singleLineFieldsShareHeightAndTextOrigin();
     void scrollBarHandlesHavePointedEnds();
     void selectionIndicatorsUseThemedDiamonds();
@@ -141,12 +145,17 @@ void ThemeServiceTest::compactLayoutDefaults()
 
 void ThemeServiceTest::exposesThemeTokenMap()
 {
+    const darkeye::ThemeTokens fallback;
+    QCOMPARE(fallback.uiFontFamilies(), QStringList{QFontDatabase::systemFont(QFontDatabase::GeneralFont).family()});
+    QCOMPARE(fallback.fontFamilyMono, QFontDatabase::systemFont(QFontDatabase::FixedFont).family());
+    darkeye::ThemeService::setPlexFontsLoaded(true);
+    const auto restore = qScopeGuard([] { darkeye::ThemeService::setPlexFontsLoaded(false); });
     const auto blue = darkeye::ThemeService::tokens(darkeye::ThemeId::Blue);
     QCOMPARE(blue.radiusMd, QStringLiteral("8px"));
-    QCOMPARE(blue.fontFamilyBase, QStringLiteral("Microsoft YaHei"));
-    QVERIFY(!blue.fontFamilyMono.isEmpty());
-    QVERIFY(blue.fontFamilyUi().contains(blue.fontFamilyMono));
-    QVERIFY(blue.fontFamilyUi().contains(blue.fontFamilyBase));
+    QCOMPARE(blue.fontFamilyBase, QStringLiteral("IBM Plex Sans"));
+    QCOMPARE(blue.fontFamilyMono, QStringLiteral("IBM Plex Mono"));
+    QCOMPARE(blue.fontFamilyUi(), QStringLiteral(
+        R"("IBM Plex Sans", "IBM Plex Sans SC", "IBM Plex Sans TC", "IBM Plex Sans JP", "IBM Plex Sans KR")"));
     QCOMPARE(blue.fontSizeWorkspaceTab, QStringLiteral("16px"));
     QCOMPARE(blue.borderWidth, QStringLiteral("1px"));
     const auto values = blue.toMap();
@@ -569,6 +578,37 @@ void ThemeServiceTest::tableChamfersShowParentBackground()
         QVERIFY(viewportShowsParent(&table));
         QVERIFY(viewportShowsParent(table.horizontalHeader()));
         QVERIFY(viewportShowsParent(table.verticalHeader()));
+    }
+}
+
+void ThemeServiceTest::workSaveHoverKeepsStatusColor()
+{
+    darkeye::ThemeService service(*qApp);
+    darkeye::DesignButton button({}, nullptr);
+    button.setObjectName(QStringLiteral("WorkSaveButton"));
+    button.resize(120, 36);
+    for (const auto theme : service.availableThemes()) {
+        QVERIFY(service.setTheme(theme));
+        const auto tokens = service.currentTokens();
+        for (const auto &variant : {QStringLiteral("modify"), QStringLiteral("add")}) {
+            button.setVariant(variant);
+            button.ensurePolished();
+            QStyleOptionButton option;
+            option.initFrom(&button);
+            option.state = QStyle::State_Enabled | QStyle::State_MouseOver;
+            QImage image(button.size(), QImage::Format_RGB32);
+            image.fill(QColor(tokens.pageBackground));
+            QPainter painter(&image);
+            button.style()->drawControl(QStyle::CE_PushButton, &option, &painter, &button);
+            painter.end();
+            const auto hover = image.pixelColor(image.rect().center());
+            const bool modify = variant == QStringLiteral("modify");
+            const auto key = modify ? QStringLiteral("color_warning_hover")
+                                    : QStringLiteral("color_success_hover");
+            QCOMPARE(hover, QColor(tokens.toMap().value(key)));
+            QVERIFY(hover != QColor(tokens.pageBackground));
+            QVERIFY(hover != QColor(modify ? tokens.warning : tokens.success));
+        }
     }
 }
 

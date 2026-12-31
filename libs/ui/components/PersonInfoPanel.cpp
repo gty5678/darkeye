@@ -57,8 +57,11 @@ QString valueOrDash(const std::optional<int> &value)
     return value.has_value() ? QString::number(*value) : QStringLiteral("----");
 }
 
-QString fixedDateFontFamily()
+QString fixedDateFontFamily(const QString &preferred)
 {
+    if (QFontDatabase::hasFamily(preferred))
+        return preferred;
+
     const QString systemFamily = QFontDatabase::systemFont(QFontDatabase::FixedFont).family();
     if (QFontDatabase::isFixedPitch(systemFamily))
         return systemFamily;
@@ -462,7 +465,7 @@ void PersonInfoPanel::rebuildFacts(const PersonDetails &details)
     clearLayout(m_facts->layout());
     auto *grid = static_cast<QGridLayout *>(m_facts->layout());
     const bool isActress = details.kind == PersonKind::Actress;
-    const QString dateFontFamily = isActress ? fixedDateFontFamily() : QString{};
+    const QString dateFontFamily = isActress ? fixedDateFontFamily(m_themes.currentTokens().fontFamilyMono) : QString{};
     int row = 0;
     const auto addFact = [this, grid, &row, &dateFontFamily](const QString &label,
                                                             const QString &value,

@@ -1241,7 +1241,7 @@ bool WorkRepository::updateCustomCover(const Work &expected, const QString &path
 
 std::optional<bool> WorkRepository::referencesImageFile(const QString &target, const QString &coverDirectory,
                                             const QString &fanartDirectory, qint64 excludeAlternateId,
-                                            QString *errorMessage) const
+                                            QString *errorMessage, qint64 excludeOriginalId) const
 {
     const QFileInfo wanted(target);
     const auto matches = [&](const QString &stored, const QString &root) {
@@ -1260,7 +1260,8 @@ std::optional<bool> WorkRepository::referencesImageFile(const QString &target, c
     QSqlQuery query(m_database);
     if (query.exec(QStringLiteral("SELECT work_id, image_url, image2_url FROM work"))) {
         while (query.next()) {
-            if (matches(query.value(1).toString(), coverDirectory)
+            if ((query.value(0).toLongLong() != excludeOriginalId
+                 && matches(query.value(1).toString(), coverDirectory))
                 || (query.value(0).toLongLong() != excludeAlternateId
                     && matches(query.value(2).toString(), coverDirectory))) return true;
         }

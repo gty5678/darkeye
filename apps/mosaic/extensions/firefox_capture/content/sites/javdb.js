@@ -102,6 +102,18 @@
         }
     }
 
+    function detailId(detail) {
+        if (!detail) return "";
+        for (const block of detail.querySelectorAll(".movie-panel-info .panel-block, .video-meta-panel .panel-block")) {
+            const label = block.querySelector("strong")?.textContent.trim() || "";
+            if (/^(?:番號|番号|ID|Code)\s*[:：]?$/i.test(label)) {
+                const value = block.querySelector(".value")?.textContent.trim();
+                if (value) return value;
+            }
+        }
+        return detail.querySelector("h2.title.is-4 strong:not(.current-title):not(.origin-title)")?.textContent.trim() || "";
+    }
+
     function runJavdbWaitTick() {
         if (!javdbWait.kind) return;
         javdbWait.attempts += 1;
@@ -113,13 +125,13 @@
             return;
         }
         if (kind === "search") {
-            stopJavdbWait();
             runParser(search_javdb);
-        } else if (document.querySelector(".video-detail")) {
+        } else if (detailId(document.querySelector(".video-detail"))) {
             stopJavdbWait();
             runParser(parse_data_javdb);
         } else if (javdbWait.attempts >= JAVDB_DETAIL_SKELETON_MAX) {
-            report(statuses.ParseError, { detail: "javdb_no_detail_dom" });
+            report(statuses.ParseError, { detail: document.querySelector(".video-detail")
+                ? "javdb_missing_detail_id" : "javdb_no_detail_dom" });
         }
     }
 
@@ -169,9 +181,14 @@
         if (!videos.length) {
             const empty = /沒有.*結果|没有.*结果|無.*結果|无.*结果|no (?:results|movies)|見つかりません/i
                 .test(document.body?.textContent || "");
+            if (!empty && javdbWait.attempts < JAVDB_DETAIL_SKELETON_MAX) {
+                startJavdbWait("search");
+                return;
+            }
             report(empty ? statuses.NotFound : statuses.ParseError);
             return;
         }
+        stopJavdbWait();
         const results = Array.from(videos).map((video) => {
             const idDiv = video.querySelector(".video-title strong");
             const titleContainer = video.querySelector(".video-title");
@@ -230,7 +247,7 @@
             const data = {};
 
             const panelBlocks = videoDetail.querySelectorAll(
-                ".movie-panel-info .panel-block"
+                ".movie-panel-info .panel-block, .video-meta-panel .panel-block"
             );
             const getPanelValue = (labelText) => {
                 for (const block of panelBlocks) {
@@ -244,10 +261,10 @@
                 return "";
             };
 
-            const sourceId = getPanelValue("番號:");
+            const sourceId = detailId(videoDetail);
             const selectedId = sessionStorage.getItem(selectedIdKey);
             if (!sourceId) {
-                report(statuses.ParseError, { detail: "javdb_missing_detail_id" });
+                startJavdbWait("detail");
                 return;
             }
             if (!matchId(sessionStorage.getItem("id"), sourceId) ||

@@ -10,7 +10,7 @@
     const AVDAN_WAIT_MS = 2000;
     /** Cloudflare 验证可能需要人工处理：持续等待，不回传失败，避免后台关闭标签。 */
 
-    const avdanWait = { timer: null };
+    const avdanWait = { timer: null, attempts: 0 };
 
     /** 与 ``utils.serial_number.convert_fanza`` / background.js 一致 */
     function convertFanza(serial_number) {
@@ -60,137 +60,71 @@
         }
     }
 
-    function findEntryArticle() {
-        const articles = document.querySelectorAll('article[id^="post-"]');
-        for (const el of articles) {
-            const cls = el.getAttribute("class") || "";
-            if (cls.includes("entry-card") && cls.includes("e-card")) {
-                return el;
-            }
+    function fieldsOf(card) {
+        const text = (card.innerText || card.textContent || "").replace(/\u00a0/g, " ");
+        const labels = [...text.matchAll(/(出演AV男優|出演男優|出演者?|監督|配信開始日|商品発売日|収録時間|シリーズ|メーカー品番|メーカー|レーベル|ジャンル|配信品番|品番)\s*[：:]/g)];
+        const fields = new Map();
+        for (const [i, match] of labels.entries()) {
+            const raw = text.slice(match.index + match[0].length, labels[i + 1]?.index)
+                .split("リンク先削除報告")[0].trim();
+            const value = (match[1] === "出演AV男優" ? raw.split(/\r?\n/)[0] : raw).replace(/\s+/g, " ");
+            if (value && !/^[-—–－\s]+$/.test(value)) fields.set(match[1], value);
         }
-        return null;
+        return fields;
     }
 
-    function splitListByCommaLike(text) {
-        return text
-            .split(/[,、\s.]+/)
-            .map((s) => s.trim())
-            .filter(Boolean);
+    function findEntryArticle() {
+        const serial = sessionStorage.getItem("id") || "";
+        const expected = [serial.toLowerCase(), convertFanza(serial)];
+        const cards = new Set([...document.querySelectorAll("article, .entry-card, .e-card")]
+            .filter(card => !card.querySelector("article, .entry-card, .e-card")));
+        // Some search layouts wrap the heading and metadata in an ordinary div.
+        for (const heading of document.querySelectorAll("h2")) {
+            for (let el = heading.parentElement; el && el !== document.body; el = el.parentElement) {
+                if (el.querySelectorAll("h2").length > 1) break;
+                if (/品番\s*[：:]/.test(el.textContent)) {
+                    if (![...cards].some(card => card.contains(el) || el.contains(card))) cards.add(el);
+                    break;
+                }
+            }
+        }
+        const matches = [];
+        const unidentified = [];
+        for (const card of cards) {
+            const fields = fieldsOf(card);
+            const ids = ["メーカー品番", "配信品番", "品番"].map(key =>
+                fields.get(key)?.match(/^[a-z0-9_-]+/i)?.[0].toLowerCase()).filter(Boolean);
+            if (!fields.has("出演男優") && !fields.has("出演AV男優") &&
+                !fields.has("配信開始日") && !fields.has("商品発売日") && !fields.has("収録時間")) continue;
+            if (ids.some(id => expected.includes(id))) matches.push(card);
+            else if (!ids.length && card.matches(".entry-card, .e-card")) unidentified.push(card);
+        }
+        if (matches.length) return matches.length === 1 ? matches[0] : null;
+        return cards.size === 1 && unidentified.length === 1 ? unidentified[0] : null;
     }
 
     function parseArticle(article) {
-        const text = (article.innerText || article.textContent || "").replace(
-            /\r\n/g,
-            "\n"
-        );
-
-        let img_src = "";
-        const imgTag = article.querySelector("img");
-        if (imgTag) {
-            img_src = (imgTag.getAttribute("src") || "").trim();
-        }
-
-        let actor_list = [];
-        let m = text.match(/出演男優[^\S\r\n]*[：:]([^\r\n]+)/);
-        if (m) {
-            actor_list = splitListByCommaLike(m[1].trim());
-        }
-
-        let director = "----";
-        // innerText 可能在标签与链接之间插入换行；同时兼容两种冒号和标签后空格。
-        m = text.match(/監督[^\S\r\n]*[：:][^\S\r\n]*(?:\n[^\S\r\n]*)?([^\r\n]+)/);
-        if (m) {
-            const value = m[1].trim();
-            // 标签为空时不能把下一行的「メーカー：…」等字段误当导演。
-            if (value && !/^[^：:]+[：:]/.test(value)) director = value;
-        }
-
-        let date = "";
-        m = text.match(/配信開始日[^\S\r\n]*[：:]([^\r\n]+)/);
-        if (m) {
-            date = m[1].trim();
-        } else {
-            m = text.match(/商品発売日[^\S\r\n]*[：:]([^\r\n]+)/);
-            if (m) {
-                date = m[1].trim();
-            }
-        }
-
-        let actress_list = [];
-        m = text.match(/出演者?[^\S\r\n]*[：:]([^\r\n]+)/);
-        if (m) {
-            let actress_text = m[1].trim().replace(/—-/g, "");
-            const clean_text = actress_text
-                .replace(/（[^）]*）/g, "")
-                .replace(/\([^)]*\)/g, "");
-            actress_list = splitListByCommaLike(clean_text.trim());
-        }
-
-        let tag_list = [];
-        m = text.match(/ジャンル[^\S\r\n]*[：:]([^\r\n]+)/);
-        if (m) {
-            let tag_text = m[1].trim().replace(/—-/g, "");
-            tag_list = tag_text
-                .split(/[\s]+/)
-                .map((s) => s.trim())
-                .filter(Boolean);
-        }
-
-        let maker = "----";
-        m = text.match(/メーカー[^\S\r\n]*[：:]([^\r\n]+)/);
-        if (m) {
-            maker = m[1].trim();
-        }
-
-        let series = "";
-        m = text.match(/シリーズ[^\S\r\n]*[：:]([^\r\n]+)/);
-        if (m) {
-            series = m[1].trim();
-        }
-        if (series === "—-") {
-            series = "----";
-        }
-
-        let label = "";
-        m = text.match(/レーベル[^\S\r\n]*[：:]([^\r\n]+)/);
-        if (m) {
-            label = m[1].trim();
-        }
-        if (label === "—-") {
-            label = "----";
-        }
-
-        let runtime = "";
-        m = text.match(/収録時間[^\S\r\n]*[：:][^\S\r\n]*([^分\r\n]+?)\s*(?:分|min\b)/i);
-        if (m) {
-            runtime = m[1].trim();
-        }
-
-        if (date) {
-            const dm = date.match(/^(\d{4})\/(\d{2})\/(\d{2})/);
-            if (dm) {
-                date = `${dm[1]}-${dm[2]}-${dm[3]}`;
-            }
-        }
-
-        if (director === "—-") {
-            director = "----";
-        }
-
-        const serial = sessionStorage.getItem("id") || "";
-
+        const fields = fieldsOf(article);
+        const get = key => fields.get(key) || "";
+        const names = value => value.replace(/（[^）]*）|\([^)]*\)/g, "")
+            .split(/[,、\s.]+/).filter(Boolean);
+        const date = get("配信開始日") || get("商品発売日");
+        const image = article.querySelector("img");
+        const cover = image?.getAttribute("data-src") || image?.getAttribute("src") || "";
+        const actorLinks = [...article.querySelectorAll('a[href*="/tag/"]')]
+            .map(link => link.textContent.trim()).filter(Boolean);
         return {
-            id: serial,
-            director,
-            release_date: date,
-            actor_list,
-            actress_list,
-            cover: img_src,
-            tag_list,
-            maker,
-            series,
-            label,
-            runtime,
+            id: sessionStorage.getItem("id") || "",
+            director: get("監督"),
+            release_date: date.match(/^\d{4}[/-]\d{2}[/-]\d{2}/)?.[0].replaceAll("/", "-") || "",
+            actor_list: get("出演男優") ? names(get("出演男優")) : actorLinks.length && get("出演AV男優") ? actorLinks : names(get("出演AV男優")),
+            actress_list: names(get("出演者") || get("出演")),
+            cover: /^https?:\/\//i.test(cover) ? cover : "",
+            tag_list: get("ジャンル").split(/\s+/).filter(Boolean),
+            maker: get("メーカー"),
+            series: get("シリーズ"),
+            label: get("レーベル"),
+            runtime: get("収録時間").match(/(\d+)\s*(?:分|min\b)/i)?.[1] || "",
         };
     }
 
@@ -319,6 +253,10 @@
             return true;
         }
 
+        if (avdanWait.attempts++ < 3) {
+            startAvdanWait();
+            return true;
+        }
         const phase = sessionStorage.getItem("darkeye_avdan_phase") || "0";
         if (phase === "0") {
             const fanzaQ = convertFanza(serial);
@@ -339,6 +277,7 @@
 
     chrome.runtime.onMessage.addListener((message) => {
         if (message.command === "avdanyuwiki-dvdid") {
+            avdanWait.attempts = 0;
             clearAvdanCfDesktopNotifyDedupe();
             stopAvdanWait();
             sessionStorage.setItem("darkeye_auto_parse", "true");
@@ -355,6 +294,9 @@
             tryAvdanyuwikiSearch();
         }
     });
+
+    // Start as soon as the DOM is available, even if images or ads are stalled.
+    sendRuntimeMessage({ command: "avdanyuwiki-ready" });
 
     if (sessionStorage.getItem("darkeye_avdan_resume") === "true") {
         sessionStorage.removeItem("darkeye_avdan_resume");

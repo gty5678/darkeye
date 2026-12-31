@@ -82,7 +82,7 @@ public:
                            QString *errorMessage = nullptr);
     [[nodiscard]] std::optional<bool> referencesImageFile(const QString &target, const QString &coverDirectory,
                                             const QString &fanartDirectory, qint64 excludeAlternateId,
-                                            QString *errorMessage) const;
+                                            QString *errorMessage, qint64 excludeOriginalId = 0) const;
     [[nodiscard]] QStringList unreferencedFanartFiles(const QStringList &files,
                                                        QString *errorMessage = nullptr) const;
     bool updateFanartImage(qint64 workId, const QString &expectedSerial, qint64 fanartId,

@@ -7,6 +7,7 @@
 #include <QColor>
 #include <QColorTransform>
 #include <QFile>
+#include <QFontDatabase>
 #include <QPalette>
 #include <QPainter>
 #include <QProxyStyle>
@@ -24,6 +25,7 @@
 namespace darkeye {
 namespace {
 
+bool plexLoaded = false;
 auto themeColorMode = ThemeTokens::defaultColorSpace;
 
 struct ThemeInfo {
@@ -243,9 +245,45 @@ private:
     QColor m_outline;
 };
 
+bool ThemeService::plexFontsLoaded()
+{
+    return plexLoaded;
+}
+
+void ThemeService::setPlexFontsLoaded(bool loaded)
+{
+    plexLoaded = loaded;
+}
+
+QString ThemeTokens::defaultUiFamily()
+{
+    if (plexLoaded) return QStringLiteral("IBM Plex Sans");
+    return QFontDatabase::systemFont(QFontDatabase::GeneralFont).family();
+}
+
+QString ThemeTokens::defaultMonoFamily()
+{
+    if (plexLoaded) return QStringLiteral("IBM Plex Mono");
+    return QFontDatabase::systemFont(QFontDatabase::FixedFont).family();
+}
+
+QStringList ThemeTokens::uiFontFamilies() const
+{
+    if (fontFamilyBase != QStringLiteral("IBM Plex Sans")) return {fontFamilyBase};
+    QStringList families{fontFamilyBase, QStringLiteral("IBM Plex Sans SC"),
+                         QStringLiteral("IBM Plex Sans TC"), QStringLiteral("IBM Plex Sans JP"),
+                         QStringLiteral("IBM Plex Sans KR")};
+    // Shared Han characters should use the interface language's glyphs.
+    const QString locale = qApp ? qApp->property("darkeyeInterfaceLocale").toString() : QString{};
+    if (locale == QStringLiteral("zh_TW")) families.move(2, 1);
+    else if (locale == QStringLiteral("ja")) families.move(3, 1);
+    else if (locale == QStringLiteral("ko")) families.move(4, 1);
+    return families;
+}
+
 QString ThemeTokens::fontFamilyUi() const
 {
-    return QStringLiteral("\"%1\", \"%2\"").arg(fontFamilyMono, fontFamilyBase);
+    return QStringLiteral("\"%1\"").arg(uiFontFamilies().join(QStringLiteral("\", \"")));
 }
 
 QMap<QString, QString> ThemeTokens::toMap() const
@@ -271,7 +309,9 @@ QMap<QString, QString> ThemeTokens::toMap() const
         {QStringLiteral("color_text_placeholder"), textPlaceholder},
         {QStringLiteral("color_text_disabled"), textDisabled},
         {QStringLiteral("color_success"), success},
+        {QStringLiteral("color_success_hover"), blendColors(success, text, 0.18f)},
         {QStringLiteral("color_warning"), warning},
+        {QStringLiteral("color_warning_hover"), blendColors(warning, text, 0.18f)},
         {QStringLiteral("color_error"), error},
         {QStringLiteral("color_info"), info},
         {QStringLiteral("color_icon"), icon},
@@ -471,8 +511,9 @@ bool ThemeService::setTheme(ThemeId theme, const QString &customPrimary)
     }
     palette.setColor(QPalette::Window, QColor(values.pageBackground));
     if (m_application.palette() != palette) m_application.setPalette(palette);
-    if (m_application.styleSheet() != styleSheet) m_application.setStyleSheet(styleSheet);
-    const bool changed = m_current != theme || m_customPrimary != nextPrimary;
+    const bool styleChanged = m_application.styleSheet() != styleSheet;
+    if (styleChanged) m_application.setStyleSheet(styleSheet);
+    const bool changed = styleChanged || m_current != theme || m_customPrimary != nextPrimary;
     m_current = theme;
     m_customPrimary = nextPrimary;
     if (changed) emit themeChanged(theme);

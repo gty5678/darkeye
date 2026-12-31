@@ -38,11 +38,12 @@ public:
     QSize calculateSize(const QString &text, int height = 0) const;
 
 private:
+    qreal columnWidth(const QVector<TextRun> &runs) const;
+
     QFontMetrics m_metrics;
     qreal m_lineSpacing = 0.0;
     qreal m_columnSpacing = 0.0;
     qreal m_characterHeight = 0.0;
-    qreal m_characterWidth = 0.0;
 };
 
 } // namespace darkeye

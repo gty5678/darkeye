@@ -19,6 +19,7 @@
 #include "database/Transaction.h"
 #include "database/repositories/PrivateRepository.h"
 #include <QThreadPool>
+#include <QTimer>
 #include <QSqlQuery>
 #include <QTcpServer>
 #include <QTcpSocket>
@@ -71,6 +72,49 @@ private slots:
         QVERIFY(result.work.image2Url.isEmpty());
         QVERIFY(result.warnings.join(' ').contains(path));
         QVERIFY(QFileInfo::exists(path));
+    }
+
+    void replacesOriginalCoverInPlace()
+    {
+        QTemporaryDir dir;
+        SqliteConnection db;
+        QString error;
+        WorkEditRequest request;
+        request.databasePath = dir.filePath("public.db");
+        request.coverDirectory = dir.filePath("covers");
+        request.work.serialNumber = "EDIT-1";
+        request.originalCover = dir.filePath("input.png");
+        QVERIFY(db.open(request.databasePath, false, &error));
+        QVERIFY(SchemaManager::initializeEmptyDatabase(db, DatabaseKind::Public, &error));
+        QImage image(12, 12, QImage::Format_RGB32);
+        image.fill(Qt::red);
+        QVERIFY(image.save(*request.originalCover));
+        auto saved = saveWorkEdit(request);
+        QVERIFY2(saved.committed, qPrintable(saved.error));
+        request.work = saved.work;
+        request.expectedSerial = saved.work.serialNumber;
+        const QDir covers(request.coverDirectory);
+        const auto path = covers.filePath("EDIT-1.jpg");
+        image.fill(Qt::blue);
+        QVERIFY(image.save(*request.originalCover));
+        request.tagIds = {-99};
+        QVERIFY(!saveWorkEdit(request).committed);
+        QVERIFY(QImage(path).pixelColor(0, 0).red() > 240);
+        request.tagIds.clear();
+        QVERIFY(db.open(request.databasePath, false, &error, true));
+        saved = saveWorkEdit(db.database(), request);
+        QVERIFY2(saved.committed, qPrintable(saved.error));
+        QCOMPARE(saved.work.imageUrl, QStringLiteral("EDIT-1.jpg"));
+        QCOMPARE(covers.entryList(QDir::Files | QDir::Hidden), QStringList{"EDIT-1.jpg"});
+        QVERIFY(QImage(path).pixelColor(0, 0).blue() > 240);
+        Work shared;
+        shared.serialNumber = "SHARED";
+        shared.imageUrl = "./EDIT-1.jpg";
+        QVERIFY(WorkRepository(db.database()).insertComplete(shared, {}, {}, {}, &error));
+        image.fill(Qt::green);
+        QVERIFY(image.save(*request.originalCover));
+        QVERIFY(!saveWorkEdit(request).committed);
+        QVERIFY(QImage(path).pixelColor(0, 0).blue() > 240);
     }
 
     void editsWorkWithoutWidgets()
@@ -491,6 +535,45 @@ private slots:
         QVERIFY(metadata.fullGraph());
     }
 
+    void workEditDoesNotTriggerExternalTagRefresh()
+    {
+        QTemporaryDir dir;
+        SqliteConnection db, external;
+        const auto path = dir.filePath("public.db");
+        QVERIFY(db.open(path, false));
+        QVERIFY(SchemaManager::initializeEmptyDatabase(db, DatabaseKind::Public));
+        QVERIFY(external.open(path, false));
+        WorkRepository works(db.database());
+        const auto id = works.insertSerial("EDIT-101");
+        QVERIFY(id);
+        const auto original = works.findById(*id);
+        QVERIFY(original);
+
+        DataChangeNotifier changes;
+        changes.observe(db.database(), {});
+        QSignalSpy batches(&changes, &DataChangeNotifier::changed);
+        auto *timer = changes.findChild<QTimer *>();
+        QVERIFY(timer);
+        timer->stop();
+
+        WorkEditRequest request;
+        request.work = *original;
+        request.work.director = "Updated";
+        const auto saved = saveWorkEdit(db.database(), request);
+        QVERIFY2(saved.committed, qPrintable(saved.error));
+        QTRY_COMPARE(batches.size(), 1);
+        QCOMPARE(batches.first().first().value<DataChangeSet>().workIds, QSet<qint64>{*id});
+        QVERIFY(QMetaObject::invokeMethod(timer, "timeout"));
+        QCoreApplication::processEvents();
+        QCOMPARE(batches.size(), 1);
+
+        QSqlQuery query(external.database());
+        QVERIFY(query.exec("INSERT INTO tag(tag_name) VALUES ('external-tag')"));
+        QVERIFY(QMetaObject::invokeMethod(timer, "timeout"));
+        QTRY_COMPARE(batches.size(), 2);
+        QCOMPARE(batches.last().first().value<DataChangeSet>().flags, WorkspaceChanges(TagsChanged));
+    }
+
     void committedWritesWithoutPages()
     {
         QTemporaryDir temp;
@@ -564,6 +647,33 @@ private slots:
         QVERIFY(references.findByName(first.kind, first.japaneseName));
     }
 
+    void quickAddKeepsSerialOnCollectorFailure()
+    {
+        QTemporaryDir temp;
+        settings::Paths paths(temp.path(), temp.filePath(QStringLiteral("data")));
+        QVERIFY(paths.ensureRuntimeDirectories());
+        SqliteConnection publicDb, privateDb;
+        QString error;
+        QVERIFY(publicDb.open(paths.publicDatabase(), false, &error));
+        QVERIFY(privateDb.open(paths.privateDatabase(), false, &error));
+        QVERIFY(SchemaManager::initializeEmptyDatabase(publicDb, DatabaseKind::Public, &error));
+        QVERIFY(SchemaManager::initializeEmptyDatabase(privateDb, DatabaseKind::Private, &error));
+        CrawlerSettings config;
+        config.workApiBaseUrl = QUrl("http://127.0.0.1:0/api/v1/work");
+        settings::saveCrawler(config, paths.settingsFile());
+        DesktopRuntime runtime(publicDb.database(), privateDb.database(), paths);
+        auto &scheduler = runtime.capture.scheduler();
+        WorkRepository works(publicDb.database());
+        QSignalSpy failed(&scheduler, &CrawlerScheduler::workFailed);
+        scheduler.enqueue({" quick-001 ", "QUICK-001"});
+        const auto id = works.findIdBySerial("QUICK-001");
+        QVERIFY(id);
+        QTRY_VERIFY_WITH_TIMEOUT(!failed.isEmpty(), 5000);
+        QCOMPARE(works.findIdBySerial("QUICK-001"), id);
+        scheduler.enqueue({"DRAFT-001"}, true);
+        QVERIFY(!works.existsSerial("DRAFT-001"));
+    }
+
     void captureWithoutWindow()
     {
         QTemporaryDir temp;
@@ -599,10 +709,14 @@ private slots:
         QSignalSpy failed(&runtime.capture, &CaptureCoordinator::persistenceFailed);
         const auto serial = QStringLiteral("TEST-001");
         emit api.captureOneReceived(serial);
-        QTRY_COMPARE_WITH_TIMEOUT(applied.size(), 1, 15000);
+        WorkRepository works(publicDb.database());
+        const auto initialId = works.findIdBySerial(serial);
+        QVERIFY(initialId);
+        QTRY_VERIFY_WITH_TIMEOUT(runtime.capture.scheduler().pendingSerials().isEmpty(), 15000);
+        QTRY_VERIFY(!applied.isEmpty());
         QCOMPARE(failed.size(), 0);
-        QVERIFY(WorkRepository(publicDb.database()).findIdBySerial(serial));
-        QVERIFY(runtime.capture.scheduler().pendingSerials().isEmpty());
+        QCOMPARE(works.findIdBySerial(serial), initialId);
+        const auto changesBeforeFailure = applied.size();
         QSqlQuery inject(publicDb.database());
         QVERIFY(inject.exec(QStringLiteral(
             "CREATE TRIGGER fail_work BEFORE INSERT ON work BEGIN SELECT RAISE(ABORT, 'injected'); END")));
@@ -611,7 +725,7 @@ private slots:
                                               {QStringLiteral("cn_title")});
         QTRY_COMPARE(failed.size(), 1);
         QCoreApplication::processEvents();
-        QCOMPARE(applied.size(), 1);
+        QCOMPARE(applied.size(), changesBeforeFailure);
         QVERIFY(!WorkRepository(publicDb.database()).findIdBySerial(rejected));
 
         runtime.capture.stop();

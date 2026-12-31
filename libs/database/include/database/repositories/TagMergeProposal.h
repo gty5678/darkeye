@@ -1,8 +1,6 @@
 #pragma once
 
 #include "database/repositories/TagMergeService.h"
-#include <QCryptographicHash>
-#include <QDir>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -11,16 +9,6 @@ namespace darkeye::merge
 {
 
 inline constexpr qint64 maxProposalBytes = 1024 * 1024;
-
-inline QString proposalDirectory(const QString &dataDirectory)
-{
-    return QDir(dataDirectory).filePath("tag-merge-proposals");
-}
-
-inline QString proposalId(const QByteArray &bytes)
-{
-    return "cli-" + QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex());
-}
 
 [[nodiscard]] inline bool parseIdString(const QJsonValue &value, qint64 *id, QString *error)
 {

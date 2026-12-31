@@ -4,6 +4,9 @@
 #include "ui/components/WorkFilter.h"
 #include "database/SqliteConnection.h"
 #include "services/collection/WorkQueryService.h"
+#include "darkeye_ui/components/ToastNotification.h"
+#include <QCoreApplication>
+#include <QScopedValueRollback>
 #include <QVBoxLayout>
 
 namespace darkeye
@@ -51,7 +54,7 @@ void ShelfPage::lazyLoad()
     connect(m_shelfView, &DvdShelfView::labelRequested, this, &ShelfPage::filterByLabel);
     connect(m_shelfView, &DvdShelfView::seriesRequested, this, &ShelfPage::filterBySeries);
     if (m_filter)
-        connect(m_filter, &WorkFilter::changed, this, [this] { refreshData(); });
+        connect(m_filter, &WorkFilter::changed, this, [this] { refreshData(false, m_manualRefresh); });
     refreshData();
 }
 
@@ -65,6 +68,13 @@ void ShelfPage::refresh()
     const bool initialized = isInitialized();
     initialize();
     if (initialized && (!m_filter || !m_filter->flush())) refreshData();
+}
+
+void ShelfPage::refreshManually()
+{
+    initialize();
+    const QScopedValueRollback guard(m_manualRefresh, true);
+    m_filter->refreshWorks();
 }
 
 void ShelfPage::refreshFromWorkspace(bool tagsChanged, bool referencesChanged)
@@ -189,7 +199,7 @@ QList<WorkSummary> ShelfPage::filteredWorks() const
     return m_shelfView ? m_shelfView->displayedWorks() : QList<WorkSummary>{};
 }
 
-void ShelfPage::refreshData(bool preserveView)
+void ShelfPage::refreshData(bool preserveView, bool notify)
 {
     QString error;
     SqliteConnection connection;
@@ -204,11 +214,16 @@ void ShelfPage::refreshData(bool preserveView)
                 m_shelfView->setWorks(works, preserveView);
                 if (m_filter) m_filter->updateCount(works.size());
                 emit graphContextChanged();
+                if (notify)
+                    ToastNotification::showMessage(window(), QCoreApplication::translate("Darkeye", "DVD 已刷新，共 %1 部作品").arg(works.size()),
+                                                   ToastNotification::Level::Info, 1500, &m_themes);
                 emit filteredWorksChanged();
                 return;
             }
         }
     }
+    if (notify)
+        ToastNotification::showError(window(), QCoreApplication::translate("Darkeye", "刷新失败：%1").arg(error), &m_themes);
 }
 
 } // namespace darkeye

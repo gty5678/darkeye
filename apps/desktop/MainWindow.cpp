@@ -1,7 +1,7 @@
 #include "darkeye_ui/components/ColorWheel.h"
 #include "MainWindow.h"
+#include "FontDownload.h"
 #include "CaptureCoordinator.h"
-#include "TagMergeController.h"
 #include "WorkspaceController.h"
 #include "WorkspaceCommands.h"
 #include "darkeye_ui/theme/Spacing.h"
@@ -248,11 +248,10 @@ private:
 
 MainWindow::MainWindow(ThemeService &themeService,
                        QSqlDatabase publicDatabase, QSqlDatabase privateDatabase,
-                       settings::Paths paths, DesktopRuntime &runtime, QWidget *parent,
-                       TagMergeController *mergeController)
+                       settings::Paths paths, DesktopRuntime &runtime, QWidget *parent)
     : QMainWindow(parent), m_themeService(themeService),
       m_paths(std::move(paths)), m_publicDatabase(std::move(publicDatabase)),
-      m_privateDatabase(std::move(privateDatabase)), m_mergeController(mergeController),
+      m_privateDatabase(std::move(privateDatabase)),
       m_runtime(runtime),
       m_capture(m_runtime.capture), m_changes(m_runtime.changes)
 {
@@ -309,8 +308,6 @@ MainWindow::MainWindow(ThemeService &themeService,
             Toast::showWarning(this, QCoreApplication::translate("Darkeye", "无法打开 Minnano，请确认 Mosaic Bridge 和浏览器扩展已连接"),
                                &m_themeService);
     });
-    if (m_mergeController != nullptr)
-        m_mergeController->setConfirmationParent(this);
     buildUi();
     resize(1200, 600);
 }
@@ -579,7 +576,10 @@ QWidget *MainWindow::buildNavigationBar(QWidget *parent)
         auto *heading = new QLabel(title, workspaces);
         heading->setObjectName(QStringLiteral("pageNavigationHeading"));
         heading->setIndent(Spacing::L);
-        heading->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+        // Keep workspace icons at the same height while section titles fade out.
+        QSizePolicy policy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+        policy.setRetainSizeWhenHidden(true);
+        heading->setSizePolicy(policy);
         ensureNavigationLabelEffect(heading);
         workspaceLayout->addWidget(heading);
     };
@@ -975,15 +975,27 @@ void MainWindow::registerApplicationActions()
         QCoreApplication::translate("Darkeye", "浏览页面向上滚动"),
         QKeySequence(Qt::Key_K), [this] { scrollActiveBrowsePage(-1); });
     m_repeatingTextActions = {scrollDown, scrollUp};
-    const auto updateScrollActions = [this, scrollDown, scrollUp] {
-        const bool enabled = activeBrowsePage() != nullptr;
-        scrollDown->setEnabled(enabled);
-        scrollUp->setEnabled(enabled);
+    const auto refreshShelf = [this] {
+        if (auto *shelf = qobject_cast<ShelfPage *>(activeBrowsePage())) shelf->refreshManually();
     };
-    connect(m_workspace, &myads::WorkspaceWidget::activePaneChanged, this, updateScrollActions);
-    connect(m_workspace, &myads::WorkspaceWidget::activeContentChanged, this, updateScrollActions);
-    connect(m_workspace, &myads::WorkspaceWidget::layoutChanged, this, updateScrollActions);
-    updateScrollActions();
+    auto *refresh = addNavigationAction(QStringLiteral("shelf_refresh"),
+        QCoreApplication::translate("Darkeye", "刷新作品（DVD 浏览页）"), QKeySequence(Qt::Key_R), refreshShelf);
+    auto *alternate = addNavigationAction(QStringLiteral("shelf_refresh_alternate"),
+        QCoreApplication::translate("Darkeye", "刷新作品（DVD 浏览页）（备用）"), QKeySequence(Qt::Key_F5), refreshShelf);
+    refresh->setAutoRepeat(false);
+    alternate->setAutoRepeat(false);
+    const auto updateBrowseActions = [this, scrollDown, scrollUp, refresh, alternate] {
+        auto *page = activeBrowsePage();
+        scrollDown->setEnabled(page != nullptr);
+        scrollUp->setEnabled(page != nullptr);
+        const bool isShelf = qobject_cast<ShelfPage *>(page) != nullptr;
+        refresh->setEnabled(isShelf);
+        alternate->setEnabled(isShelf);
+    };
+    connect(m_workspace, &myads::WorkspaceWidget::activePaneChanged, this, updateBrowseActions);
+    connect(m_workspace, &myads::WorkspaceWidget::activeContentChanged, this, updateBrowseActions);
+    connect(m_workspace, &myads::WorkspaceWidget::layoutChanged, this, updateBrowseActions);
+    updateBrowseActions();
 
     addAction(QStringLiteral("add_masturbation_record"), QCoreApplication::translate("Darkeye", "添加自慰记录"),
               QStringLiteral("M"), [this]
@@ -1166,11 +1178,13 @@ void MainWindow::ensureSettingsDialog()
         }
         auto *settings = new SettingsDialog(m_themeService, *m_shortcutActions,
                                             m_publicDatabase, m_privateDatabase, m_paths, this,
-                                            navigationItems, m_mergeController ? MergeActions{
-                                                [this] { m_mergeController->showMerge(); },
-                                                [this] { m_mergeController->showMergeHistory(); }
-                                            } : MergeActions{});
+                                            navigationItems);
         m_settingsDialog = settings;
+        connect(settings, &SettingsDialog::fontDownloadRequested, this, [this, settings] {
+            if (!downloadPlexFonts(plexFontDirectory(m_paths.dataDirectory()), settings)) return;
+            ThemeService::setPlexFontsLoaded(true);
+            m_themeService.setTheme(m_themeService.current(), m_themeService.customPrimary());
+        });
         connect(settings, &SettingsDialog::navigationBarSettingsChanged, this, [this] {
             updateNavigationBar(settings::app(m_paths.settingsFile()));
         });

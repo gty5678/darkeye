@@ -164,13 +164,12 @@
         sendTopActressesResult(true, names.slice(0, 50), undefined, requestId);
     }
 
-    function absoluteUrl(maybeRelative) {
-        if (!maybeRelative) return "";
-        try {
-            return new URL(maybeRelative, window.location.origin).href;
-        } catch (e) {
-            return maybeRelative;
-        }
+    function readWorkId(element) {
+        if (!element) return "";
+        const copy = element.cloneNode(true);
+        copy.querySelectorAll(".work-actress, .darkeye-tag").forEach(node => node.remove());
+        const raw = element.getAttribute("data-work-id") || copy.textContent;
+        return raw.trim().split(/\s+/)[0];
     }
 
     function firstMatchingElement(selectors) {
@@ -287,7 +286,7 @@
 
         const attrs = parseAttributesDl(document);
         const workIdEl = detailNodes.workIdEl;
-        const idFromDom = workIdEl ? workIdEl.textContent.trim() : "";
+        const idFromDom = readWorkId(workIdEl);
         const requestedId = sessionStorage.getItem("id");
         if (idFromDom && !serialNumberEqual(idFromDom, requestedId)) {
             reportWork(statuses.InvalidData, { sourceId: idFromDom });
@@ -333,21 +332,29 @@
         }
 
         if (isSearchPageUrl(href)) {
-            if (isCloudflarePage()) {
-                console.log("DarkEye: javtxt 遇到 Cloudflare，等待自动重试...");
-                sessionStorage.setItem("darkeye_auto_parse", "true");
-                waitForBusinessPage("search", search_javtxt);
+            const serial = sessionStorage.getItem("id") || "";
+            const matches = new Map();
+            const links = document.querySelectorAll('a.work[href], a[href^="/v/"], a[href^="/video/"]');
+            for (const link of links) {
+                const id = readWorkId(link.querySelector(".work-id, [data-work-id]") || link);
+                if (!id || !serialNumberEqual(id, serial)) continue;
+                let url;
+                try {
+                    url = new URL(link.getAttribute("href"), window.location.origin);
+                } catch {
+                    continue;
+                }
+                if (url.origin !== window.location.origin || !isDetailPageUrl(url.pathname)) continue;
+                matches.set(url.pathname.replace(/\/$/, ""), { id, url: url.href });
+            }
+            if (matches.size > 1) {
+                reportWork(statuses.Ambiguous, { candidates: [...matches.values()] });
                 return false;
             }
-
-            const workLink = document.querySelector("a.work");
-            const workIdEl = document.querySelector("h4.work-id");
-            const searchSerial = sessionStorage.getItem("id") || "";
-
-            if (!workLink || !workIdEl) {
-                const bodyText = document.body ? (document.body.innerText || "") : "";
-                if (/没有.*结果|无.*结果|no results|not found|見つかりません/i.test(bodyText)) {
-                    console.log("DarkEye: javtxt 无搜索结果");
+            if (!matches.size) {
+                const empty = /没有.*结果|无.*结果|no results|not found|見つかりません/i
+                    .test(document.body?.innerText || "");
+                if (empty || (links.length && Date.now() - ensureTaskStartedAt() >= 10000)) {
                     reportWork(statuses.NotFound);
                 } else {
                     waitForBusinessPage("search DOM", search_javtxt);
@@ -355,26 +362,9 @@
                 return false;
             }
 
-            const targetWorkId = (workIdEl.textContent || "").trim();
-            const hrefAttr = workLink.getAttribute("href") || "";
-            if (!targetWorkId) {
-                reportWork(statuses.ParseError, { detail: "javtxt_missing_search_id" });
-                return false;
-            }
-            if (!serialNumberEqual(targetWorkId, searchSerial)) {
-                console.log("DarkEye: javtxt 搜索结果番号不匹配");
-                reportWork(statuses.NotFound);
-                return false;
-            }
-
-            const targetUrl = absoluteUrl(hrefAttr);
-            if (!targetUrl || !isDetailPageUrl(targetUrl)) {
-                reportWork(statuses.ParseError, { detail: "javtxt_invalid_result_url" });
-                return false;
-            }
-
+            stopWaiting();
             sessionStorage.setItem("darkeye_auto_parse", "true");
-            window.location.href = targetUrl;
+            window.location.href = matches.values().next().value.url;
             return true;
         }
 
@@ -419,6 +409,10 @@
             search_javtxt();
         }
     });
+
+    if (isSearchPageUrl(window.location.href)) {
+        chrome.runtime.sendMessage({ command: "javtxt-ready" }).catch(() => {});
+    }
 
     const savedTopActressesRequestId = sessionStorage.getItem(TOP_REQUEST_ID_KEY);
     if (savedTopActressesRequestId !== null) {

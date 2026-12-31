@@ -7,7 +7,7 @@
     "48": "icons/logo48.png",
     "128": "icons/logo128.png"
   },
-  "version": "1.2.5",
+  "version": "1.2.11",
   "description": "采集网页的信息到本地，手动采集，无批量操作，需要打开本地软件DarkEye与浏览器插件后才可使用。",
   "action": {
     "default_icon": {
@@ -42,7 +42,8 @@
       "js": [
         "work_capture.js",
         "content/sites/avbase.js"
-      ]
+      ],
+      "run_at": "document_end"
     },
     {
       "matches": [
@@ -71,7 +72,8 @@
       "js": [
         "work_capture.js",
         "content/sites/javtxt.js"
-      ]
+      ],
+      "run_at": "document_end"
     },
     {
       "matches": [
@@ -81,7 +83,8 @@
       "js": [
         "work_capture.js",
         "content/sites/avdanyuwiki.js"
-      ]
+      ],
+      "run_at": "document_end"
     },
     {
       "matches": [

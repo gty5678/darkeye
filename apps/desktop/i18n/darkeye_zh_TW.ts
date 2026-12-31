@@ -4,6 +4,38 @@
 <context>
     <name>Darkeye</name>
     <message>
+        <source>下载界面字体</source>
+        <translation>下載介面字型</translation>
+    </message>
+    <message>
+        <source>界面字体</source>
+        <translation>介面字型</translation>
+    </message>
+    <message>
+        <source>已安装 IBM Plex</source>
+        <translation>已安裝 IBM Plex</translation>
+    </message>
+    <message>
+        <source>下载 IBM Plex（约 27 MB）</source>
+        <translation>下載 IBM Plex（約 27 MB）</translation>
+    </message>
+    <message>
+        <source>正在下载 IBM Plex 字体…</source>
+        <translation>正在下載 IBM Plex 字型…</translation>
+    </message>
+    <message>
+        <source>字体包无效或无法安装到 %1。</source>
+        <translation>字型套件無效或無法安裝到 %1。</translation>
+    </message>
+    <message>
+        <source>下载文件超出大小限制。</source>
+        <translation>下載檔案超出大小限制。</translation>
+    </message>
+    <message>
+        <source>资料服务器返回了意外响应（HTTP %1）。</source>
+        <translation>資料伺服器傳回非預期的回應（HTTP %1）。</translation>
+    </message>
+    <message>
         <source>人物管理</source>
         <translation>人物管理</translation>
     </message>
@@ -434,6 +466,18 @@
     <message>
         <source>返回上一个激活的标签页</source>
         <translation>返回上一個啟用的分頁</translation>
+    </message>
+    <message>
+        <source>刷新作品（DVD 浏览页）</source>
+        <translation>刷新作品（DVD 瀏覽頁）</translation>
+    </message>
+    <message>
+        <source>刷新作品（DVD 浏览页）（备用）</source>
+        <translation>刷新作品（DVD 瀏覽頁）（備用）</translation>
+    </message>
+    <message>
+        <source>DVD 已刷新，共 %1 部作品</source>
+        <translation>DVD 已重新整理，共 %1 部作品</translation>
     </message>
     <message>
         <source>浏览页面向下滚动</source>

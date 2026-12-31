@@ -27,6 +27,7 @@ public:
                        QWidget *parent = nullptr, WorkFilter *filter = nullptr);
 
     void refresh();
+    void refreshManually();
     void scrollByStep(int direction);
     void refreshFromWorkspace(bool tagsChanged, bool referencesChanged);
     void redirectReference(ReferenceKind kind, qint64 sourceId, qint64 targetId);
@@ -61,7 +62,7 @@ signals:
 
 private:
     void lazyLoad() override;
-    void refreshData(bool preserveView = false);
+    void refreshData(bool preserveView = false, bool notify = false);
 
     QSqlDatabase m_database;
     QSqlDatabase m_privateDatabase;
@@ -69,6 +70,7 @@ private:
     QString m_coverDirectory;
     QString m_fanartDirectory;
     WorkFilter *m_filter;
+    bool m_manualRefresh = false;
     DvdShelfView *m_shelfView = nullptr;
 };
 

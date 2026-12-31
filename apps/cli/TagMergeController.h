@@ -11,11 +11,14 @@
 #include <functional>
 #include <memory>
 
-class QWidget;
 
 namespace darkeye
 {
 
+
+bool createVerifiedTagBackup(QSqlDatabase database, const QString &directory, const QString &prefix,
+                             QString *backupPathOut, QString *backupIdOut, QString *backupShaOut,
+                          QString *errorMessage);
 
 struct MergeResult final
 {
@@ -51,11 +54,7 @@ class TagMergeController final : public QObject
 public:
     TagMergeController(QSqlDatabase database, settings::Paths paths, QObject *parent = nullptr);
     ~TagMergeController() override;
-    void showMerge();
-    void showMergeHistory();
-    [[nodiscard]] MergeResult reviewProposal(const QString &path);
     void setMergeConfirmationHandler(MergeConfirmationHandler handler);
-    void setConfirmationParent(QWidget *parent);
     // Primarily for deterministic expiry tests; environment override
     // DARKEYE_TAG_MERGE_TTL_MS is also honored at construction.
     void setTagMergePlanTtlMs(qint64 ttlMs);

@@ -101,6 +101,9 @@ public:
 
     [[nodiscard]] QComboBox *themeSelector() const;
 
+signals:
+    void fontDownloadRequested();
+
 private:
     void lazyLoad() override;
     void updatePrimaryPickerState();
@@ -265,11 +268,6 @@ private:
     QPushButton *m_stopLlamaButton = nullptr;
 };
 
-struct MergeActions {
-    std::function<void()> preview;
-    std::function<void()> history;
-};
-
 struct DatabaseMaintenanceResult;
 
 class DatabaseSettingsPage final : public LazyWidget
@@ -322,8 +320,7 @@ public:
                           QSqlDatabase publicDatabase = {}, QSqlDatabase privateDatabase = {},
                           settings::Paths paths = {},
                           QWidget *parent = nullptr,
-                          const QList<NavigationSettingsItem> &navigationItems = {},
-                          const MergeActions &mergeActions = {});
+                          const QList<NavigationSettingsItem> &navigationItems = {});
 
     static constexpr QLatin1StringView workspaceCommandPrefix{"settings_command_"};
     static QMap<QString, QString> workspaceCommands();
@@ -331,6 +328,7 @@ public:
     [[nodiscard]] QComboBox *themeSelector() const;
 
 signals:
+    void fontDownloadRequested();
     void navigationBarSettingsChanged();
     void sidebarSettingsChanged();
     void referencesChanged(ReferenceKind kind);

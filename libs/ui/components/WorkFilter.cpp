@@ -164,6 +164,15 @@ void WorkFilter::updateCount(int total)
     m_countLabel->setText(QCoreApplication::translate("Darkeye", "过滤总数:%1").arg(total));
 }
 
+void WorkFilter::refreshWorks()
+{
+    if (selectedSortOrder() == WorkSortOrder::Random) {
+        m_randomSeed = QRandomGenerator::global()->bounded(1, 1'000'001);
+        m_randomSeed2 = QRandomGenerator::global()->bounded(1, 1'000'001);
+    }
+    applyFilters();
+}
+
 void WorkFilter::applyFilters()
 {
     m_filterTimer->stop();
@@ -511,18 +520,7 @@ void WorkFilter::buildUi()
                 if (repaint) setUpdatesEnabled(true);
             });
 
-    connect(refreshButton, &QPushButton::clicked, this,
-            [this]
-            {
-                // Python only re-seeds when the active order is random.  A
-                // normal refresh must keep the current deterministic order.
-                if (selectedSortOrder() == WorkSortOrder::Random)
-                {
-                    m_randomSeed = QRandomGenerator::global()->bounded(1, 1'000'001);
-                    m_randomSeed2 = QRandomGenerator::global()->bounded(1, 1'000'001);
-                }
-                applyFilters();
-            });
+    connect(refreshButton, &QPushButton::clicked, this, &WorkFilter::refreshWorks);
     connect(clearButton, &QPushButton::clicked, this, &WorkFilter::clearFilters);
 
     m_filterTimer = new QTimer(this);

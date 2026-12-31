@@ -5,10 +5,6 @@ qt_add_library(darkeye_desktop_ui STATIC
     ExternalServiceStatus.h
     MainWindow.cpp
     MainWindow.h
-    TagMergeController.cpp
-    TagMergeController.h
-    TagMergeDialog.cpp
-    TagMergeDialog.h
     CaptureCoordinator.cpp
     CaptureCoordinator.h
     WorkspaceContext.cpp
@@ -23,6 +19,10 @@ qt_add_library(darkeye_desktop_ui STATIC
     PageRegistry.cpp
     PageRegistry.h
     PageRoutes.h
+    ResourceDownload.cpp
+    ResourceDownload.h
+    FontDownload.cpp
+    FontDownload.h
     PeopleSeedDownload.cpp
     PeopleSeedDownload.h
 )

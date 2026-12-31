@@ -1,7 +1,7 @@
 (() => {
   const { statuses, result } = WorkCapture;
   const runtime = (globalThis.browser || globalThis.chrome).runtime;
-  const workPath = /^\/works\/(?:[^/:]+(?::|%3A))?([^/:]+)\/?$/i;
+  const workPath = /^\/works\/(?:[^/:]+:)?([^/:]+)\/?$/i;
   const taskKey = "darkeye-avbase-cover-task";
   const titleSelector = 'a.block[rel~="sponsored"] > h1.text-base.font-semibold';
   const coverSelector = "div.flex.h-full.w-full.items-center.justify-center img[src]";
@@ -237,8 +237,17 @@
   }
 
   function readWorkId(pathname) {
-    const match = workPath.exec(pathname);
-    return match ? decodeURIComponent(match[1]) : "";
+    try {
+      const match = workPath.exec(decodeURIComponent(pathname));
+      return match ? match[1] : "";
+    } catch {
+      return "";
+    }
+  }
+
+  function hasEmptyResults() {
+    return /見つかりません|該当する.*(?:ありません|なし)|no (?:results|works)|(?:作品|検索結果)\s*[（(]?\s*0\s*件/i
+      .test(document.body?.textContent || "");
   }
 
   async function runTask(task) {
@@ -257,14 +266,34 @@
       return;
     }
 
-    const entries = new Map();
-    for (const link of document.querySelectorAll('a[href^="/works/"]')) {
-      const url = new URL(link.getAttribute("href"), location.origin);
-      if (url.origin !== location.origin) continue;
-      const id = readWorkId(url.pathname);
-      if (id) entries.set(url.pathname, { id, url: url.href });
-    }
-    const matches = [...entries.values()].filter(({ id }) => WorkCapture.normalizeId(id) === expected);
+    // Navigation links such as /works/date and /works/recent precede the
+    // asynchronously rendered results. Wait for the requested serial itself.
+    const searchDeadline = Math.min(task.deadline, Date.now() + 10000);
+    let matches;
+    let hasWorks;
+    do {
+      const entries = new Map();
+      for (const link of document.querySelectorAll('a[href*="/works/"]')) {
+        let url;
+        try {
+          url = new URL(link.getAttribute("href"), location.origin);
+        } catch {
+          continue;
+        }
+        if (url.origin !== location.origin) continue;
+        const id = readWorkId(url.pathname);
+        if (!id || /^(date|recent)$/i.test(id)) continue;
+        entries.set(decodeURIComponent(url.pathname).replace(/\/$/, ""), { id, url: url.href });
+      }
+      hasWorks = entries.size > 0;
+      matches = [...entries.values()].filter(({ id }) => WorkCapture.normalizeId(id) === expected);
+      if (matches.length || Date.now() >= searchDeadline) break;
+      await wait(250);
+      if (!(await waitForVerification(task))) {
+        reportResult(task, isCloudflareChallenge() ? statuses.AccessRequired : statuses.Timeout);
+        return;
+      }
+    } while (true);
     if (matches.length > 1) {
       reportResult(task, statuses.Ambiguous, { candidates: matches });
       return;
@@ -276,9 +305,7 @@
       return;
     }
 
-    const empty = /見つかりません|該当する.*(?:ありません|なし)|no (?:results|works)|(?:作品|検索結果)\s*[（(]?\s*0\s*件/i
-      .test(document.body?.textContent || "");
-    reportResult(task, entries.size || empty ? statuses.NotFound : statuses.ParseError);
+    reportResult(task, hasWorks || hasEmptyResults() ? statuses.NotFound : statuses.ParseError);
   }
 
   let activeTask;
@@ -324,4 +351,8 @@
       deadline: Date.now() + 30000,
     });
   });
+
+  if (!activeTask && ["/works", "/works/"].includes(location.pathname)) {
+    runtime.sendMessage({ command: "avbase-ready" }).catch(() => {});
+  }
 })();

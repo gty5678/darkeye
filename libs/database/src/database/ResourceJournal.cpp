@@ -9,6 +9,7 @@
 #include <QSaveFile>
 #include <QSqlQuery>
 #include <QTemporaryFile>
+#include <QUrl>
 #include <filesystem>
 
 namespace darkeye {
@@ -77,6 +78,14 @@ bool isManagedImagePath(const QString &directory, const QString &path)
 }
 
 namespace {
+QString databasePath(const QSqlDatabase &database)
+{
+    const auto name = database.databaseName();
+    if (name.startsWith("file:") && database.connectOptions().contains("QSQLITE_OPEN_URI"))
+        return QUrl(name).toLocalFile();
+    return QFileInfo(name).absoluteFilePath();
+}
+
 QString digest(const QString &path)
 {
     QFile file(path);
@@ -103,7 +112,7 @@ bool referenced(QSqlDatabase db, const ResourceDirectories &roots, const QString
 } // namespace
 
 ResourceJournal::ResourceJournal(const QSqlDatabase &database)
-    : m_database(QFileInfo(database.databaseName()).absoluteFilePath()),
+    : m_database(databasePath(database)),
       m_directory(QFileInfo(m_database).dir().filePath(".darkeye-op-XXXXXX")),
       m_lock(m_directory.filePath("active.lock"))
 {
@@ -141,7 +150,7 @@ bool ResourceJournal::prepare(QString *error, bool stageConsumedOnInstall)
 QStringList ResourceJournal::inspect(QSqlDatabase database, const ResourceDirectories &roots, bool repairMissing)
 {
     QStringList messages;
-    const QFileInfo db(database.databaseName());
+    const QFileInfo db(databasePath(database));
     for (const QFileInfo &dir : db.dir().entryInfoList({".darkeye-op-*"}, QDir::Dirs | QDir::Hidden, QDir::Name)) {
         const QDir folder(dir.absoluteFilePath());
         QFile record(folder.filePath("operation.json"));

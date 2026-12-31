@@ -19,6 +19,7 @@ private slots:
     void flowLayoutWrapsItems();
     void verticalFlowLayoutWrapsItemsToTheLeft();
     void verticalTextLayoutKeepsPythonPunctuationAndRuns();
+    void verticalNamesFitFallbackGlyphs();
     void waterfallUsesShortestColumn();
     void waterfallSupportsSeparateVerticalSpacing();
     void lazyAreaLoadsOnePageAtATime();
@@ -100,6 +101,21 @@ void LayoutTest::verticalTextLayoutKeepsPythonPunctuationAndRuns()
     QVERIFY(layout.calculateSize(QStringLiteral("很多很多很多文字"),
                                  metrics.height() * 2).width()
             > metrics.maxWidth());
+}
+
+void LayoutTest::verticalNamesFitFallbackGlyphs()
+{
+    const QFontMetrics metrics(QFont(QStringLiteral("Menlo"), 14));
+    const darkeye::VerticalTextLayout layout(metrics, metrics.height() * 0.05);
+    for (const auto &name : {QStringLiteral("神宫寺奈绪"), QStringLiteral("东尼大木")}) {
+        const QSize size = layout.calculateSize(name);
+        const auto blocks = layout.calculateLayout(name, size.width(), size.height());
+        QCOMPARE(blocks.size(), name.size());
+        for (const auto &block : blocks) {
+            QVERIFY(block.rect.width() >= metrics.horizontalAdvance(block.text));
+            QVERIFY(block.rect.left() >= 0 && block.rect.right() <= size.width());
+        }
+    }
 }
 
 void LayoutTest::waterfallUsesShortestColumn()

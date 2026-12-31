@@ -74,6 +74,7 @@ for (const name of ["chrome", "firefox"]) {
     let timerId = 0;
     let creates = 0;
     let sends = 0;
+    const sent = [];
     function event() {
       let listener;
       return { addListener(fn) { listener = fn; }, emit(...args) { return listener?.(...args); } };
@@ -91,6 +92,7 @@ for (const name of ["chrome", "firefox"]) {
       tabs: {
         onRemoved: event(), onUpdated: event(),
         async query() { return tabs.slice(); },
+        async get(tabId) { return tabs.find(t => t.id === tabId); },
         async create() {
           creates++;
           if (createError) throw new Error(createError);
@@ -106,13 +108,13 @@ for (const name of ["chrome", "firefox"]) {
           if (index >= 0) tabs.splice(index, 1);
           api.tabs.onRemoved.emit(tabId);
         },
-        async sendMessage() { sends++; },
+        async sendMessage(id, message) { sends++; sent.push(message); },
       },
       runtime: {
         getURL(file) { return "https://extension.test/" + file; },
         onMessage: event(), onStartup: event(), onInstalled: event(),
       },
-      storage: { session: { async remove() {} } },
+      storage: { session: { async remove() {}, async set() {} } },
       webNavigation: { onErrorOccurred: event() },
       offscreen: { async hasDocument() { return true; } },
     };
@@ -147,11 +149,84 @@ for (const name of ["chrome", "firefox"]) {
       now = target;
     }
     return {
+      minnano: (id, mid = "") => context.startMinnanoActressHttpFetch(id, "Test", mid),
+      navigate: url => context.handleCommand({type: "navigate", url, context: {actress_id: "1"}}), sent,
+      warnings: () => posts.filter(({ url }) => url.endsWith("/crawler-backlog-warning")),
       api, tabs, advance, creates: () => creates, sends: () => sends,
-      start: (requestId) => context.startWorkMergeFetch(requestId, "123"),
+      start: (requestId, serial = "123") => context.startWorkMergeFetch(requestId, serial),
       result: (rid) => posts.find(({ body }) => body.request_id === rid)?.body,
     };
   }
+
+  for (const site of ["avdanyuwiki", "avbase", "javtxt"]) {
+    test(name + " starts " + site + " before image load and sends only once", async () => {
+      const h = launchHarness();
+      h.start("early", "START-672");
+      await h.advance(0);
+      const tab = h.tabs.find(t => t.url.includes(site + "."));
+      assert.ok(tab);
+      h.api.runtime.onMessage.emit({command: site + "-ready"}, {tab}, () => {});
+      assert.equal(h.sent[0].command, site + "-dvdid");
+      h.api.tabs.onUpdated.emit(tab.id, {status: "complete"}, tab);
+      await h.advance(0);
+      assert.equal(h.sends(), 1);
+    });
+  }
+
+  test(name + " routes editor searches through the homepage without auto-capture", async () => {
+    const h = launchHarness();
+    h.navigate("https://www.minnano-av.com/search_result.php?search_scope=actress&search_word=A%2BB+Test");
+    await h.advance(0);
+    const tab = h.tabs[0];
+    assert.equal(tab.url, "https://www.minnano-av.com/");
+    for (let i = 0; i < 2; i++) h.api.tabs.onUpdated.emit(tab.id, { status: "complete" }, tab);
+    assert.equal(h.sent.length, 1);
+    assert.equal(h.sent[0].command, "minnano-manual-search");
+    assert.equal(h.sent[0].jpName, "A+B Test");
+  });
+
+  test(name + " spaces Minnano searches without delaying direct details or work tabs", async () => {
+    const h = launchHarness();
+    h.minnano("first");
+    h.minnano("second");
+    h.minnano("direct", "123");
+    h.start("work");
+    await h.advance(7999);
+    assert.equal(h.tabs.filter(t => t.url === "https://www.minnano-av.com/").length, 1);
+    assert.ok(h.tabs.some(t => t.url.endsWith("actress123.html")));
+    assert.ok(h.tabs.some(t => t.url.includes("avbase.net")));
+    await h.advance(1);
+    assert.equal(h.tabs.filter(t => t.url === "https://www.minnano-av.com/").length, 2);
+  });
+
+  test(name + " retries a limited Minnano search in place only once", async () => {
+    const h = launchHarness();
+    h.minnano("rate");
+    await h.advance(0);
+    const tab = h.tabs[0];
+    const results = "https://www.minnano-av.com/search_result.php?search_word=Test";
+    const limit = () => h.api.runtime.onMessage.emit({
+      command: "capture_minnano_actress", error: "minnano_rate_limited",
+      context: { actress_http_request_id: "rate" }
+    }, { tab }, () => {});
+    h.api.tabs.onUpdated.emit(tab.id, { status: "complete" }, tab);
+    await h.advance(0);
+    tab.url = results;
+    limit();
+    await h.advance(14999);
+    assert.equal(tab.url, results);
+    await h.advance(1);
+    assert.equal(tab.url, "https://www.minnano-av.com/");
+    h.api.tabs.onUpdated.emit(tab.id, { status: "complete" }, tab);
+    await h.advance(0);
+    assert.equal(h.sends(), 2);
+    tab.url = results;
+    limit();
+    await h.advance(16000);
+    assert.equal(tab.url, results);
+    assert.match(h.result("rate").error, /搜索间隔过短/);
+    assert.equal(h.tabs.length, 1);
+  });
 
   test(name + " bounds temporary failures and stops creating tabs after a breaker opens", async () => {
     const h = launchHarness({ createError: "Temporary IPC error" });
@@ -165,7 +240,7 @@ for (const name of ["chrome", "firefox"]) {
     assert.match(h.result("second").error, /crawler_circuit_open/);
   });
 
-  test(name + " reports each timeout phase and closes timed-out tabs", async () => {
+  test(name + " keeps timed-out work tabs for inspection", async () => {
     const h = launchHarness();
     h.start("first");
     await h.advance(100);
@@ -173,23 +248,79 @@ for (const name of ["chrome", "firefox"]) {
     assert.ok(javdb);
     h.api.tabs.onUpdated.emit(javdb.id, { status: "complete" }, javdb);
     assert.equal(h.sends(), 1);
-    h.start("queued");
-    await h.advance(20000);
-    assert.match(h.result("queued").error, /startup/);
-    assert.equal(h.creates(), 2);
-    assert.equal(h.result("first"), undefined);
-    await h.advance(20000);
+    await h.advance(40000);
     assert.match(h.result("first").per_site.avbase.detail, /page_load/);
     assert.match(h.result("first").per_site.javdb.detail, /parse/);
-    assert.deepEqual(h.tabs, []);
+    assert.equal(h.tabs.length, 2);
   });
 
-  test(name + " counts pre-existing tabs toward the dedicated window limit", async () => {
-    const tabs = Array.from({ length: 12 }, (_, id) => ({ id, url: "about:blank" }));
+  test(name + " closes only successful tabs five seconds after capture", async () => {
+    const h = launchHarness();
+    h.start("work");
+    await h.advance(3000);
+    const [javdb, avbase] = h.tabs;
+    h.api.webNavigation.onErrorOccurred.emit({
+      tabId: javdb.id, frameId: 0, error: "NS_BINDING_ABORTED", url: javdb.url
+    });
+    await h.advance(1000);
+    for (const [tab, web, status] of [[javdb, "javdb", "Success"], [avbase, "avbase", "ParseError"]]) {
+      h.api.tabs.onUpdated.emit(tab.id, { status: "complete" }, tab);
+      h.api.runtime.onMessage.emit({
+        command: "send_crawler_result", merge_request_id: "work", web,
+        capture_result: { status, data: { title: "Test" } }
+      }, { tab }, () => {});
+    }
+    assert.equal(h.sends(), 2);
+    assert.equal(h.result("work").per_site.javdb.status, "Success");
+    await h.advance(4999);
+    assert.equal(h.tabs.length, 2);
+    await h.advance(1);
+    assert.deepEqual(h.tabs, [avbase]);
+  });
+
+  test(name + " cancels scheduled closing if the tab navigates", async () => {
+    const h = launchHarness();
+    h.start("work");
+    await h.advance(0);
+    const tab = h.tabs[0];
+    h.api.runtime.onMessage.emit({
+      command: "send_crawler_result", merge_request_id: "work", web: "javdb",
+      capture_result: { status: "Success", data: { title: "Test" } }
+    }, { tab }, () => {});
+    await h.advance(4000);
+    h.api.tabs.onUpdated.emit(tab.id, { url: "https://example.org/" }, tab);
+    await h.advance(2000);
+    assert.ok(h.tabs.includes(tab));
+  });
+
+  test(name + " opens same-site tasks immediately even with an old AVBase tab", async () => {
+    const h = launchHarness({ tabs: [{ id: 1, url: "https://www.avbase.net/works" }] });
+    h.start("first");
+    h.start("second");
+    await h.advance(0);
+    assert.equal(h.creates(), 4);
+    assert.equal(h.tabs.filter(t => t.url.includes("avbase.net")).length, 3);
+    assert.equal(h.warnings().length, 0);
+  });
+
+  test(name + " rejects a full window immediately and warns once until below capacity", async () => {
+    const tabs = Array.from({ length: 11 }, (_, id) => ({ id, url: "about:blank" }));
     const h = launchHarness({ tabs });
-    h.start("full-window");
-    await h.advance(20000);
-    assert.equal(h.creates(), 0);
-    assert.match(h.result("full-window").error, /startup/);
+    h.start("partial");
+    h.start("full");
+    await h.advance(0);
+    assert.equal(h.creates(), 1);
+    assert.equal(h.tabs.length, 12);
+    assert.match(h.result("full").error, /crawler_tab_limit/);
+    assert.equal(h.warnings().length, 1);
+    assert.equal(h.warnings()[0].body.count, 12);
+    assert.equal(h.warnings()[0].body.threshold, 12);
+    await h.api.tabs.remove(0);
+    await h.advance(500);
+    assert.equal(h.creates(), 1);
+    h.start("next");
+    await h.advance(0);
+    assert.equal(h.creates(), 2);
+    assert.equal(h.warnings().length, 2);
   });
 }

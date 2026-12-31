@@ -228,7 +228,7 @@ void AddWorkTabPage3::lazyLoad()
             QStringLiteral("QLabel#coverQualityBadge {"
                            "background-color: %1; color: %2; border: %3 solid %2; "
                            "border-radius: %4; font-family: %5; font-size: %6; "
-                           "font-weight: 600; padding: 2px 4px; }")
+                           "font-weight: bold; padding: 2px 4px; }")
                 .arg(tokens.background, tokens.warning, tokens.borderWidth,
                      tokens.radiusMd, tokens.fontFamilyUi(), tokens.fontSizeBase),
             QColor(tokens.warning));
@@ -2070,7 +2070,6 @@ void AddWorkTabPage3::save()
     }
     request.work.imageUrl = m_currentWork ? m_currentWork->imageUrl : QString();
     request.expectedSerial = m_currentWork ? m_currentWork->serialNumber : QString();
-    request.databasePath = m_database.databaseName();
     request.privateDatabasePath = m_privateDatabasePath;
     request.coverDirectory = m_coverDirectory;
     request.fanartDirectory = m_fanartDirectory;
@@ -2087,7 +2086,8 @@ void AddWorkTabPage3::save()
     request.sourcesEdited = m_sources.edited();
     request.pendingSources = m_sources.pending;
     request.prioritySource = m_sources.priority;
-    const auto result = saveWorkEdit(request);
+    // A separate writer would also trigger the desktop's external data_version poll.
+    const auto result = saveWorkEdit(m_database, request);
     for (const auto &warning : result.warnings)
         Toast::showWarning(window(), warning, &m_themes);
     if (!result.committed) {

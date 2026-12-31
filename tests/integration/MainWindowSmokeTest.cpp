@@ -1,7 +1,5 @@
 #include "CaptureCoordinator.h"
-#include "TagMergeController.h"
 #include <QProcess>
-#include "TagMergeDialog.h"
 #include "PageRegistry.h"
 #include "services/capture/ActressSyncService.h"
 #include "services/capture/CrawlerPersistenceService.h"
@@ -242,6 +240,7 @@ private slots:
     void navigationBarMotionSyncAndPersistence();
     void navigationBarSettingsRememberVisibility();
     void settingsDialogClosesWithoutTitleBar();
+    void optionalFontDownload();
     void interfaceLanguageIsPackagedAndSaved();
     void workFilterUsesSavedStartupOptions();
     void workFilterUsesOriginalCoverDimensions();
@@ -264,6 +263,7 @@ private slots:
     void paneShortcutsFollowLayoutOrder();
     void vimNavigationShortcutsRespectTextInput();
     void previousActiveTabShortcutFollowsActivationHistory();
+    void shelfRefreshShortcutsAreConfigurable();
     void browseScrollShortcutsMoveActivePage();
     void dvdCoverRoutesWheelAndRightDragToScene();
     void restoredTabsDeferInitialization();
@@ -286,8 +286,6 @@ private slots:
     void workspaceChangesRefreshAllShelvesAndGraph();
     void openWorkEditorKeepsMergedAssociations();
     void tagMergeRefreshesTagManagementAndPreservesDrafts();
-    void tagMergeDialogRequiresExplicitConfirmation();
-    void desktopMergeAndUndo();
     void tagManagementWorkspaceRestoresDockedPanels();
     void tagManagementSwitchesBetweenEditingAndBatchColor();
     void summarySearchKeyboardNavigation_data();
@@ -1311,51 +1309,10 @@ void MainWindowSmokeTest::tagMergeRefreshesTagManagementAndPreservesDrafts()
     const auto workId = works.insertComplete(work, {}, {}, {*sourceOne}, &error);
     QVERIFY2(workId, qPrintable(error));
 
-    TagMergeController controller(publicDatabase.database(), paths);
-    int confirmationCount = 0;
-    controller.setMergeConfirmationHandler([&](const QJsonObject &summary) {
-        ++confirmationCount;
-        return summary.value(QStringLiteral("plan_hash")).toString().isEmpty()
-            ? MergeDecision::Denied : MergeDecision::Approved;
-    });
-    auto callMerge = [](TagMergeController *controller, MergeAction action, const QJsonObject &args) {
-        return std::make_shared<MergeResult>(controller->execute(action, args));
-    };
-    auto endpoint = &controller;
-    const auto applyMerge = [&](qint64 sourceId, qint64 tagTargetId,
-                              const QString &requestId) -> bool {
-        const QJsonObject entry{
-            {QStringLiteral("source_ids"), QJsonArray{QString::number(sourceId)}},
-            {QStringLiteral("target_id"), QString::number(tagTargetId)},
-            {QStringLiteral("reason"), QStringLiteral("UI实际入口")},
-            {QStringLiteral("relation"), QStringLiteral("equivalent")},
-        };
-        const auto preview = callMerge(
-            endpoint, MergeAction::Preview,
-            QJsonObject{{QStringLiteral("merges"), QJsonArray{entry}}});
-        if (!preview->ok) {
-            qWarning().noquote() << "UI preview failed:" << preview->errorCode
-                                 << preview->errorMessage;
-            return false;
-        }
-        const QString planId = preview->result.value(QStringLiteral("plan_id")).toString();
-        const auto applied = callMerge(
-            endpoint, MergeAction::Apply,
-            QJsonObject{{QStringLiteral("plan_id"), planId},
-                        {QStringLiteral("request_id"), requestId}});
-        if (!applied->ok) {
-            qWarning().noquote() << "UI apply failed:" << applied->errorCode
-                                 << applied->errorMessage;
-            return false;
-        }
-        return applied->result.value(QStringLiteral("status")).toString()
-            == QStringLiteral("committed");
-    };
-
     ThemeService themes(*qobject_cast<QApplication *>(QCoreApplication::instance()));
     DesktopRuntime runtime(publicDatabase.database(), privateDatabase.database(), paths);
     MainWindow window(themes, publicDatabase.database(), privateDatabase.database(), paths,
-                      runtime, nullptr, &controller);
+                      runtime);
     auto *search = window.findChild<WorkspaceSearch *>();
     auto *workspace = window.findChild<myads::WorkspaceWidget *>(QStringLiteral("mainWorkspace"));
     QVERIFY(search && workspace);
@@ -1397,7 +1354,7 @@ void MainWindowSmokeTest::tagMergeRefreshesTagManagementAndPreservesDrafts()
 
     // Delayed initialization: merge before Tag management is created, then open it.
     QVERIFY(window.findChild<TagManagementWidget *>() == nullptr);
-    QVERIFY2(applyMerge(*delayedSource, *delayedTarget, QStringLiteral("ui-req-delayed")),
+    QVERIFY2(references.redirectTag(*delayedSource, *delayedTarget, &error),
              "delayed merge failed");
     search->openRequested(QStringLiteral("manage_tags"));
     QTRY_VERIFY(workspace->findPaneByContentId(QStringLiteral("manage_tags")) != nullptr);
@@ -1426,7 +1383,7 @@ void MainWindowSmokeTest::tagMergeRefreshesTagManagementAndPreservesDrafts()
     tagPage->openTag(*target);
     QCoreApplication::processEvents();
     QVERIFY(!tagPage->hasEditConflict());
-    QVERIFY2(applyMerge(*sourceOne, *target, QStringLiteral("ui-req-clean")),
+    QVERIFY2(references.redirectTag(*sourceOne, *target, &error),
              "clean merge failed");
     QTRY_VERIFY(aliasNames().contains(QStringLiteral("UI合并源一")));
     QVERIFY(aliasNames().contains(QStringLiteral("UI源一别名")));
@@ -1474,7 +1431,6 @@ void MainWindowSmokeTest::tagMergeRefreshesTagManagementAndPreservesDrafts()
     QVERIFY(targetAfterSave->aliases.contains(QStringLiteral("UI合并源二")));
     QVERIFY(targetAfterSave->aliases.contains(QStringLiteral("UI源二别名")));
     QCOMPARE(targetAfterSave->detail, QStringLiteral("目标详情UI"));
-    QCOMPARE(confirmationCount, 2);
 
     // Save before the data_version timer runs. The write transaction must guard the draft.
     detail->setText("local draft");
@@ -1496,153 +1452,6 @@ void MainWindowSmokeTest::tagMergeRefreshesTagManagementAndPreservesDrafts()
     QTRY_VERIFY_WITH_TIMEOUT(tagPage->hasEditConflict(), 7000);
     QCOMPARE(detail->text(), "second draft");
 }
-
-void MainWindowSmokeTest::desktopMergeAndUndo()
-{
-    using namespace darkeye;
-    QTemporaryDir directory;
-    const settings::Paths paths(directory.path(), directory.filePath("data"));
-    QVERIFY(paths.ensureRuntimeDirectories());
-    SqliteConnection db;
-    QVERIFY(db.open(paths.publicDatabase()));
-    QVERIFY(SchemaManager::initializeEmptyDatabase(db, DatabaseKind::Public));
-    ReferenceRepository repository(db.database());
-    const auto source = repository.createTag({.name = "GUI source"});
-    const auto target = repository.createTag({.name = "GUI target"});
-    QVERIFY(source && target);
-    QSqlQuery sql(db.database());
-    QVERIFY(sql.exec("INSERT INTO work(serial_number) VALUES('GUI-12')"));
-    const auto workId = sql.lastInsertId().toLongLong();
-    QVERIFY(sql.exec(QString("INSERT INTO work_tag_relation(work_id,tag_id) VALUES(%1,%2)")
-                     .arg(workId).arg(*source)));
-    QWidget parent;
-    TagMergeController controller(db.database(), paths);
-    controller.setConfirmationParent(&parent);
-    QTimer driver;
-    int step = 0;
-    connect(&driver, &QTimer::timeout, &parent, [&] {
-        auto *modal = qobject_cast<QDialog *>(QApplication::activeModalWidget());
-        if (!modal) return;
-        if (step == 0 && modal->findChild<QComboBox *>("MergeSource")) {
-            auto *from = modal->findChild<QComboBox *>("MergeSource");
-            auto *to = modal->findChild<QComboBox *>("MergeTarget");
-            from->setCurrentIndex(from->findData(QString::number(*source)));
-            to->setCurrentIndex(to->findData(QString::number(*target)));
-            ++step;
-            QTimer::singleShot(0, modal->findChild<QPushButton *>("MergePreview"), &QPushButton::click);
-        } else if (step == 1 && qobject_cast<TagMergeDialog *>(modal)) {
-            ++step;
-            modal->findChild<QPushButton *>("TagMergeConfirm")->click();
-        } else if (step == 2 && modal->findChild<QPushButton *>("MergeUndo")) {
-            ++step;
-            QTimer::singleShot(0, modal->findChild<QPushButton *>("MergeUndo"), &QPushButton::click);
-        } else if (step == 3 && qobject_cast<QMessageBox *>(modal)) {
-            ++step;
-            static_cast<QMessageBox *>(modal)->button(QMessageBox::Yes)->click();
-        } else {
-            modal->reject();
-        }
-    });
-    driver.start(30);
-    controller.showMerge();
-    QCOMPARE(step, 2);
-    QCOMPARE(repository.resolveTagId(*source).value_or(0), *target);
-    TagMergeController reopened(db.database(), paths);
-    reopened.setConfirmationParent(&parent);
-    reopened.showMergeHistory();
-    QCOMPARE(step, 4);
-    QCOMPARE(repository.resolveTagId(*source).value_or(0), *source);
-    QVERIFY(sql.exec(QString("SELECT tag_id FROM work_tag_relation WHERE work_id=%1").arg(workId)));
-    QVERIFY(sql.next());
-    QCOMPARE(sql.value(0).toLongLong(), *source);
-}
-
-void MainWindowSmokeTest::tagMergeDialogRequiresExplicitConfirmation()
-{
-    using namespace darkeye;
-    QJsonObject target{
-        {QStringLiteral("id"), QStringLiteral("2")},
-        {QStringLiteral("name"), QStringLiteral("Target")},
-        {QStringLiteral("name_language"), QStringLiteral("zh_CN")},
-        {QStringLiteral("type_name"), QStringLiteral("Type")},
-        {QStringLiteral("detail"), QStringLiteral("target detail")},
-        {QStringLiteral("aliases"), QJsonArray{}},
-    };
-    QJsonObject sourceEntry{
-        {QStringLiteral("id"), QStringLiteral("1")},
-        {QStringLiteral("name"), QStringLiteral("Source")},
-        {QStringLiteral("name_language"), QStringLiteral("zh_CN")},
-        {QStringLiteral("type_name"), QStringLiteral("Type")},
-        {QStringLiteral("reason"), QStringLiteral("same")},
-        {QStringLiteral("relation"), QStringLiteral("equivalent")},
-        {QStringLiteral("detail"), QStringLiteral("source detail")},
-        {QStringLiteral("aliases"), QJsonArray{}},
-        {QStringLiteral("source_relation_rows"), 2},
-        {QStringLiteral("migrated_relation_rows"), 1},
-        {QStringLiteral("target_existing_duplicate_rows"), 1},
-        {QStringLiteral("cross_source_duplicate_rows"), 0},
-        {QStringLiteral("affected_work_id_count"), 2},
-        {QStringLiteral("warnings"), QJsonArray{}},
-    };
-    QJsonObject group{
-        {QStringLiteral("target"), target},
-        {QStringLiteral("sources"), QJsonArray{sourceEntry}},
-    };
-    QJsonObject stats{
-        {QStringLiteral("source_count"), 1},
-        {QStringLiteral("target_count"), 1},
-        {QStringLiteral("affected_work_ids"), 2},
-        {QStringLiteral("source_relation_rows"), 2},
-        {QStringLiteral("migrated_relation_rows"), 1},
-        {QStringLiteral("target_existing_duplicate_rows"), 1},
-        {QStringLiteral("cross_source_duplicate_rows"), 0},
-        {QStringLiteral("aliases_migrated"), 1},
-        {QStringLiteral("root_count_after"), 1},
-        {QStringLiteral("root_count_before"), 2},
-    };
-    const QJsonObject summary{
-        {QStringLiteral("plan_hash"), QStringLiteral("planhash-ui")},
-        {QStringLiteral("operation_id"), QStringLiteral("op-ui-dialog")},
-        {QStringLiteral("database_path"), QStringLiteral("/tmp/public.db")},
-        {QStringLiteral("summary"), stats},
-        {QStringLiteral("groups"), QJsonArray{group}},
-        {QStringLiteral("warnings"), QJsonArray{}},
-    };
-    {
-        TagMergeDialog dialog(summary);
-        auto *confirm = dialog.findChild<QPushButton *>(QStringLiteral("TagMergeConfirm"));
-        auto *cancel = dialog.findChild<QPushButton *>(QStringLiteral("TagMergeCancel"));
-        auto *openTags = dialog.findChild<QPushButton *>(QStringLiteral("TagMergeOpenTags"));
-        auto *text = dialog.findChild<QTextEdit *>(QStringLiteral("TagMergeSummary"));
-        auto *binding = dialog.findChild<QLabel *>(QStringLiteral("TagMergeBinding"));
-        QVERIFY(confirm && cancel && openTags && text && binding);
-        QVERIFY(!confirm->isDefault());
-        QVERIFY(!cancel->isDefault());
-        QVERIFY(binding->text().contains(QStringLiteral("planhash-ui")));
-        QVERIFY(binding->text().contains(QStringLiteral("/tmp/public.db")));
-        QVERIFY(text->toPlainText().contains(QStringLiteral("Source")));
-        QVERIFY(text->toPlainText().contains(QStringLiteral("Target")));
-        QVERIFY(text->toPlainText().contains(QStringLiteral("source detail")));
-        cancel->click();
-        QCOMPARE(dialog.result(), int(QDialog::Rejected));
-        QVERIFY(!dialog.userConfirmed());
-    }
-    {
-        TagMergeDialog dialog(summary);
-        dialog.close();
-        QCOMPARE(dialog.result(), int(QDialog::Rejected));
-        QVERIFY(!dialog.userConfirmed());
-    }
-    {
-        TagMergeDialog dialog(summary);
-        auto *confirm = dialog.findChild<QPushButton *>(QStringLiteral("TagMergeConfirm"));
-        QVERIFY(confirm);
-        confirm->click();
-        QCOMPARE(dialog.result(), int(QDialog::Accepted));
-        QVERIFY(dialog.userConfirmed());
-    }
-}
-
 
 void MainWindowSmokeTest::registryChecksRoutesBeforeCreatingEditors()
 {
@@ -2647,6 +2456,31 @@ void MainWindowSmokeTest::settingsDialogClosesWithoutTitleBar()
     QTest::keyClick(&dialog, Qt::Key_Escape);
     QVERIFY(dialog.isHidden());
     QVERIFY(backdrop->isHidden());
+}
+
+void MainWindowSmokeTest::optionalFontDownload()
+{
+    darkeye::ThemeService themes(*qApp);
+    QVERIFY(themes.setTheme(themes.current()));
+    const auto restore = qScopeGuard([&] {
+        darkeye::ThemeService::setPlexFontsLoaded(false);
+        themes.setTheme(themes.current());
+    });
+    QActionGroup shortcuts(nullptr);
+    darkeye::SettingsDialog dialog(themes, shortcuts);
+    QVERIFY(dialog.themeSelector());
+    auto *fonts = dialog.findChild<QPushButton *>(QStringLiteral("downloadPlexFonts"));
+    QVERIFY(fonts);
+    QVERIFY(fonts->isEnabled());
+    QSignalSpy requests(&dialog, &darkeye::SettingsDialog::fontDownloadRequested);
+    fonts->click();
+    QCOMPARE(requests.count(), 1);
+    QVERIFY(fonts->isEnabled());
+
+    darkeye::ThemeService::setPlexFontsLoaded(true);
+    QVERIFY(themes.setTheme(themes.current()));
+    QVERIFY(!fonts->isEnabled());
+    QVERIFY(qApp->styleSheet().contains(QStringLiteral("IBM Plex Sans")));
 }
 
 void MainWindowSmokeTest::interfaceLanguageIsPackagedAndSaved()
@@ -5733,6 +5567,14 @@ void MainWindowSmokeTest::navigationBarMotionSyncAndPersistence()
     QVERIFY(longLabel->width() <= longLabel->parentWidget()->width());
     QVERIFY(longHeading->width() <= bar->width());
 
+    QMap<QPushButton *, QPoint> expandedPositions;
+    for (auto *button : bar->findChildren<QPushButton *>())
+        expandedPositions.insert(button, button->mapTo(bar, QPoint()));
+    const auto verifyButtonPositions = [&] {
+        for (auto it = expandedPositions.cbegin(); it != expandedPositions.cend(); ++it)
+            QCOMPARE(it.key()->mapTo(bar, QPoint()), it.value());
+    };
+
     // Ten rapid mid-animation reversals continue from the current progress.
     const auto waitForMidProgress = [bar](bool expanding) {
         QElapsedTimer timer;
@@ -5752,6 +5594,7 @@ void MainWindowSmokeTest::navigationBarMotionSyncAndPersistence()
             const bool expanding = bar->property("expanded").toBool();
             QVERIFY(waitForMidProgress(expanding));
             QVERIFY(bar->width() > 56 && bar->width() < 208);
+            verifyButtonPositions();
         }
     }
     // Ten clicks from expanded finish expanded.
@@ -5767,6 +5610,12 @@ void MainWindowSmokeTest::navigationBarMotionSyncAndPersistence()
     QTRY_VERIFY_WITH_TIMEOUT(bar->property("navigationProgress").toReal() < 0.001, 1000);
     for (auto *label : labels) QVERIFY(label->isHidden());
     for (auto *heading : headings) QVERIFY(heading->isHidden());
+    verifyButtonPositions();
+    QTest::mouseClick(toggle, Qt::LeftButton);
+    QTRY_COMPARE(bar->property("navigationProgress").toReal(), 1.0);
+    verifyButtonPositions();
+    QTest::mouseClick(toggle, Qt::LeftButton);
+    QTRY_COMPARE(bar->property("navigationProgress").toReal(), 0.0);
     QVERIFY(!toggle->toolTip().isEmpty());
     QVERIFY(!toggle->accessibleName().isEmpty());
     {
@@ -6562,6 +6411,102 @@ void MainWindowSmokeTest::dvdCoverRoutesWheelAndRightDragToScene()
     QVERIFY(scene->shelfTargetOffset() > offsetTarget);
     QTRY_VERIFY(scene->selectedId().isEmpty());
     QVERIFY(!scene->isExpanded());
+}
+
+void MainWindowSmokeTest::shelfRefreshShortcutsAreConfigurable()
+{
+    WorkspaceDirectories temp;
+    QVERIFY2(temp.initialize(), qPrintable(temp.error));
+    const auto &paths = temp.paths;
+    QVERIFY(saveEmptyWorkspace(paths));
+    darkeye::SqliteConnection database, privateDatabase;
+    QString error;
+    QVERIFY(database.open(paths.publicDatabase(), false, &error));
+    QVERIFY(privateDatabase.open(paths.privateDatabase(), false, &error));
+    QVERIFY(darkeye::SchemaManager::initializeEmptyDatabase(database, darkeye::DatabaseKind::Public, &error));
+    QVERIFY(darkeye::SchemaManager::initializeEmptyDatabase(privateDatabase, darkeye::DatabaseKind::Private, &error));
+    darkeye::ThemeService themes(*qApp);
+    darkeye::DesktopRuntime windowRuntime(database.database(), privateDatabase.database(), paths);
+    darkeye::MainWindow window(themes, database.database(), privateDatabase.database(), paths, windowRuntime);
+    window.resize(850, 550);
+    auto *workspace = window.findChild<darkeye::myads::WorkspaceWidget *>(QStringLiteral("mainWorkspace"));
+    auto *search = window.findChild<darkeye::WorkspaceSearch *>();
+    QVERIFY(workspace && search);
+    search->openRequested(QStringLiteral("shelf"));
+    window.show();
+    setActiveTestWindow(window);
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    QTRY_VERIFY(window.isActiveWindow());
+    auto *shelfPane = workspace->activePane();
+    auto *scene = shelfPane ? shelfPane->findChild<darkeye::dvd_scene::DvdSceneWidget *>() : nullptr;
+    QVERIFY(scene);
+    shelfPane->focusTabBar();
+    auto *shelf = qobject_cast<darkeye::ShelfPage *>(shelfPane->contentWidget(QStringLiteral("shelf")));
+    QVERIFY(shelf);
+    auto *filter = window.findChild<darkeye::WorkFilter *>();
+    QVERIFY(filter);
+    auto *sort = findWorkControl<QComboBox>(filter, QStringLiteral("WorkSortSelector"));
+    QVERIFY(sort);
+    sort->setCurrentIndex(sort->findData(static_cast<int>(darkeye::WorkSortOrder::SerialAscending)));
+    filter->flush();
+    const auto fixed = filter->searchRequest().filters;
+    QSignalSpy refreshed(shelf, &darkeye::ShelfPage::filteredWorksChanged);
+    QTest::keyClick(window.windowHandle(), Qt::Key_F5);
+    QCOMPARE(refreshed.count(), 1);
+    QCOMPARE(filter->searchRequest().filters.randomSeed, fixed.randomSeed);
+    QCOMPARE(filter->searchRequest().filters.randomSeed2, fixed.randomSeed2);
+
+    sort->setCurrentIndex(sort->findData(static_cast<int>(darkeye::WorkSortOrder::Random)));
+    filter->flush();
+    refreshed.clear();
+    const auto before = filter->searchRequest().filters;
+    QLineEdit input(&window);
+    input.show();
+    input.setFocus();
+    QTRY_VERIFY(input.hasFocus());
+    QTest::keyClick(window.windowHandle(), Qt::Key_R);
+    QCOMPARE(input.text(), QStringLiteral("r"));
+    QCOMPARE(refreshed.count(), 0);
+    input.hide();
+
+    scene->renderWidget()->setFocus();
+    QTest::keyClick(window.windowHandle(), Qt::Key_R);
+    const auto after = filter->searchRequest().filters;
+    QVERIFY(before.randomSeed != after.randomSeed || before.randomSeed2 != after.randomSeed2);
+    QCOMPARE(refreshed.count(), 1);
+
+    QTest::keyClick(window.windowHandle(), Qt::Key_Comma, Qt::ControlModifier);
+    auto *settings = window.findChild<darkeye::SettingsDialog *>();
+    QVERIFY(settings && settings->isVisible());
+    auto *query = settings->findChild<QLineEdit *>();
+    QVERIFY(query);
+    query->setText(QStringLiteral("刷新作品（DVD 浏览页）"));
+    QTest::keyClick(query, Qt::Key_Return);
+    auto *row = settings->findChild<QWidget *>(QStringLiteral("ShortcutSettingRow_shelf_refresh"));
+    QVERIFY(row && row->isVisible());
+    QVERIFY(settings->findChild<QWidget *>(QStringLiteral("ShortcutSettingRow_shelf_refresh_alternate")));
+    auto *editor = row->findChild<QKeySequenceEdit *>();
+    QVERIFY(editor);
+    editor->setFocus();
+    QTest::keyClick(editor, Qt::Key_F8, Qt::ControlModifier);
+    auto *refresh = window.findChild<QAction *>(QStringLiteral("shelf_refresh"));
+    QVERIFY(refresh);
+    QTRY_COMPARE(refresh->shortcut(), QKeySequence(Qt::CTRL | Qt::Key_F8));
+    QFile file(paths.shortcutsFile());
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QCOMPARE(QJsonDocument::fromJson(file.readAll()).object().value(QStringLiteral("shelf_refresh")).toString(),
+             QStringLiteral("Ctrl+F8"));
+    settings->hide();
+    setActiveTestWindow(window);
+    QTRY_VERIFY(window.isActiveWindow());
+    refreshed.clear();
+    QTest::keyClick(window.windowHandle(), Qt::Key_R);
+    QCOMPARE(refreshed.count(), 0);
+    QTest::keyClick(window.windowHandle(), Qt::Key_F8, Qt::ControlModifier);
+    QCOMPARE(refreshed.count(), 1);
+
+    search->openRequested(QStringLiteral("mutiwork"));
+    QVERIFY(!refresh->isEnabled());
 }
 
 void MainWindowSmokeTest::browseScrollShortcutsMoveActivePage()

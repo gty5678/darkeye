@@ -1156,6 +1156,19 @@ void CommonSettingsPage::lazyLoad()
     language->setCurrentIndex(qMax(0, language->findData(appSettings.interfaceLanguage)));
     layout->addRow(new DesignLabel(QCoreApplication::translate("Darkeye", "界面语言"), this), language);
 
+    auto *fonts = new DesignButton({}, this);
+    fonts->setObjectName(QStringLiteral("downloadPlexFonts"));
+    const auto refreshFonts = [fonts] {
+        const bool loaded = ThemeService::plexFontsLoaded();
+        fonts->setText(loaded ? QCoreApplication::translate("Darkeye", "已安装 IBM Plex")
+                              : QCoreApplication::translate("Darkeye", "下载 IBM Plex（约 27 MB）"));
+        fonts->setEnabled(!loaded);
+    };
+    refreshFonts();
+    connect(fonts, &QPushButton::clicked, this, &CommonSettingsPage::fontDownloadRequested);
+    connect(&m_themeService, &ThemeService::themeChanged, fonts, refreshFonts);
+    layout->addRow(new DesignLabel(QCoreApplication::translate("Darkeye", "界面字体"), this), fonts);
+
     auto *motionLevel = new DesignComboBox(this);
     motionLevel->setObjectName(QStringLiteral("motionLevelSelector"));
     motionLevel->setAccessibleName(QCoreApplication::translate("Darkeye", "动效"));
@@ -2304,31 +2317,10 @@ void DatabaseSettingsPage::restoreWebDavBackup()
     else QMessageBox::critical(operationDialogParent(this), QCoreApplication::translate("Darkeye", "恢复失败"), result.message);
 }
 
-class MergeSettingsPage final : public LazyWidget
-{
-public:
-    MergeSettingsPage(MergeActions actions, QWidget *parent)
-        : LazyWidget(parent), m_actions(std::move(actions)) {}
-private:
-    void lazyLoad() override
-    {
-        auto *layout = new QVBoxLayout(this);
-        auto *preview = new QPushButton(tr("预览并归并标签"), this);
-        auto *history = new QPushButton(tr("归并历史与撤销"), this);
-        connect(preview, &QPushButton::clicked, this, m_actions.preview);
-        connect(history, &QPushButton::clicked, this, m_actions.history);
-        layout->addWidget(preview);
-        layout->addWidget(history);
-        layout->addStretch();
-    }
-    MergeActions m_actions;
-};
-
 SettingsDialog::SettingsDialog(ThemeService &themeService, const QActionGroup &shortcutActions,
                                QSqlDatabase publicDatabase, QSqlDatabase privateDatabase,
                                settings::Paths paths, QWidget *parent,
-                               const QList<NavigationSettingsItem> &navigationItems,
-                               const MergeActions &mergeActions)
+                               const QList<NavigationSettingsItem> &navigationItems)
     : QDialog(parent, Qt::Dialog | Qt::FramelessWindowHint | Qt::NoDropShadowWindowHint),
       m_themeService(themeService)
 {
@@ -2350,6 +2342,7 @@ SettingsDialog::SettingsDialog(ThemeService &themeService, const QActionGroup &s
     resize(width(), qMin(720, screenSize.height() - 48));
 
     m_commonPage = new CommonSettingsPage(themeService, this, paths.settingsFile());
+    connect(m_commonPage, &CommonSettingsPage::fontDownloadRequested, this, &SettingsDialog::fontDownloadRequested);
     auto *sidebarPage = new SidebarSettingsPage(themeService, paths.settingsFile(), this);
     connect(sidebarPage, &SidebarSettingsPage::sidebarSettingsChanged,
             this, &SettingsDialog::sidebarSettingsChanged);
@@ -2375,7 +2368,7 @@ SettingsDialog::SettingsDialog(ThemeService &themeService, const QActionGroup &s
         sidebarLabels.append(QCoreApplication::translate("Darkeye", setting.label));
 
     QList<Section> sections = {
-        {QCoreApplication::translate("Darkeye", "常规"), m_commonPage, {QCoreApplication::translate("Darkeye", "主题"), QCoreApplication::translate("Darkeye", "主色"), QCoreApplication::translate("Darkeye", "界面语言"), QCoreApplication::translate("Darkeye", "动效")}},
+        {QCoreApplication::translate("Darkeye", "常规"), m_commonPage, {QCoreApplication::translate("Darkeye", "界面字体"), QStringLiteral("IBM Plex"), QCoreApplication::translate("Darkeye", "主题"), QCoreApplication::translate("Darkeye", "主色"), QCoreApplication::translate("Darkeye", "界面语言"), QCoreApplication::translate("Darkeye", "动效")}},
         {QCoreApplication::translate("Darkeye", "导航栏"), navigationPage, navigationLabels},
         {QCoreApplication::translate("Darkeye", "边栏"), sidebarPage, sidebarLabels},
         {QCoreApplication::translate("Darkeye", "作品过滤器"), new WorkFilterSettingsPage(themeService, paths.settingsFile(), this),
@@ -2471,9 +2464,6 @@ SettingsDialog::SettingsDialog(ThemeService &themeService, const QActionGroup &s
           QCoreApplication::translate("Darkeye", "项目链接"),
           QCoreApplication::translate("Darkeye", "参考项目")}},
     };
-    if (mergeActions.preview && mergeActions.history)
-        sections.insert(sections.size() - 2, {tr("标签归并"),
-            new MergeSettingsPage(mergeActions, this), {tr("归并历史与撤销")}});
 
     auto *layout = new QHBoxLayout(this);
     layout->setContentsMargins(Spacing::Dialog);

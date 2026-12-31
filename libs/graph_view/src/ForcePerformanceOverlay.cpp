@@ -3,7 +3,6 @@
 #include <QCoreApplication>
 #include <QCheckBox>
 #include <QComboBox>
-#include <QFontDatabase>
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QHideEvent>
@@ -19,16 +18,6 @@
 
 ForcePerformanceOverlay::ForcePerformanceOverlay(QWidget* parent) : QFrame(parent)
 {
-#ifdef Q_OS_WIN
-    // Use one CJK-capable UI family for both captions and values. The Windows
-    // fixed font (usually Consolas) needs DirectWrite fallback for Chinese.
-    const QString uiFamily = QStringLiteral("Microsoft YaHei UI");
-    if (QFontDatabase::hasFamily(uiFamily)) {
-        QFont uiFont = font();
-        uiFont.setFamily(uiFamily);
-        setFont(uiFont);
-    }
-#endif
     setObjectName(QStringLiteral("forcePerformanceOverlay"));
     setAttribute(Qt::WA_StyledBackground);
     setCursor(Qt::ArrowCursor);

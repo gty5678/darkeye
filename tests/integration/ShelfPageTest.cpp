@@ -163,6 +163,13 @@ void ShelfPageTest::overviewNavigatesFilteredShelf()
     // its published readiness state instead of sampling rendered pixels.
     QTRY_VERIFY(overview->property("stripReady").toBool());
     QVERIFY(overview->width() > 0 && overview->height() > 0);
+    // Resizing must keep the published strip available through every repaint.
+    for (int width : {840, 760, 800}) {
+        view.resize(width, 600);
+        QCOMPARE(overview->width(), width - 4);
+        overview->repaint();
+        QVERIFY(overview->property("stripReady").toBool());
+    }
     const QPoint right(overview->width() - 2, overview->height() / 2);
     QTest::mousePress(overview, Qt::LeftButton, {}, right);
     QTest::mouseMove(overview, overview->rect().center());
@@ -448,6 +455,13 @@ void ShelfPageTest::filtersAndLoadsVirtualizedShelf()
     QVERIFY(filter && filter->isHidden());
     QCOMPARE(serial->text(), QStringLiteral("002"));
 
+    darkeye::Work third;
+    third.serialNumber = QStringLiteral("NEW-002");
+    QVERIFY(repository.insertComplete(third, {}, {}, {}, &error).has_value());
+    QCOMPARE(scene->itemCount(), 1);
+    page.refreshManually();
+    QCOMPARE(scene->itemCount(), 2);
+    QCOMPARE(serial->text(), QStringLiteral("002"));
 }
 
 void ShelfPageTest::clickingDiscPlaysLinkedVideo()

@@ -990,7 +990,7 @@ private:
         p.setPen(QColor(tokens.text));
         QFont heading = font();
         heading.setPixelSize(21);
-        heading.setWeight(QFont::DemiBold);
+        heading.setBold(true);
         p.setFont(heading);
         constexpr int inset = 20;
         const QFontMetrics titleMetrics = p.fontMetrics();

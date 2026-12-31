@@ -90,6 +90,7 @@ class TagQueryTest final : public QObject
     Q_OBJECT
 
 private slots:
+    void cliDiscovery();
     void cliRoundTrip();
     void emptyDatabaseReturnsEmptyPage();
     void listsTagsWithKeysetPaginationAndCounts();
@@ -108,6 +109,62 @@ private slots:
     void largeSyntheticLibraryRespondsWithinBound();
 };
 
+void TagQueryTest::cliDiscovery()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const auto run = [&](const QStringList &args, int expected = 0) -> QByteArray {
+        QProcess cli;
+        cli.setWorkingDirectory(dir.path());
+        auto env = QProcessEnvironment::systemEnvironment();
+        env.insert("DARKEYE_DATA_DIR", dir.filePath("missing"));
+        cli.setProcessEnvironment(env);
+        cli.start(DARKEYE_CLI, args);
+        if (!cli.waitForFinished(15000) || cli.exitStatus() != QProcess::NormalExit
+            || cli.exitCode() != expected) return {};
+        return cli.readAllStandardOutput();
+    };
+    const auto json = [&](const QStringList &args) {
+        return QJsonDocument::fromJson(run(args)).object();
+    };
+    const auto version = json({"--version"});
+    QCOMPARE(version["name"].toString(), "darkeye-cli");
+    QVERIFY(!version["version"].toString().isEmpty());
+    QCOMPARE(version["api_version"].toInt(), 1);
+    const auto guide = run({"--docs"});
+    QVERIFY(guide.startsWith("# DarkEye"));
+    QVERIFY(guide.contains("tag merge") && guide.contains("crawl add"));
+    QCOMPARE(json({"--docs", "--json"})["docs"].toString().toUtf8(), guide);
+    const auto help = json({"--help"})["help"].toString();
+    QVERIFY(help.contains("--docs") && help.contains("--capabilities") && help.contains("--version"));
+    const auto catalog = json({"--capabilities"});
+    QCOMPARE(catalog["version"], version["version"]);
+    QCOMPARE(catalog["api_version"], version["api_version"]);
+    QSet<QString> names;
+    for (const auto &value : catalog["commands"].toArray()) {
+        const auto command = value.toObject();
+        const auto name = command["command"].toString();
+        names.insert(name);
+        QVERIFY(help.contains(name));
+        const auto detail = json(name.split(' ') + QStringList{"--help"})["help"].toString();
+        QVERIFY(detail.contains(command["example"].toString()));
+        QVERIFY(command["read_only"].isBool());
+        if (name == "tag merge") {
+            QVERIFY(!command["read_only"].toBool());
+            QVERIFY(command["requires_confirmation"].toBool());
+            QVERIFY(command["supports_dry_run"].toBool());
+            QVERIFY(detail.contains("source_ids") && detail.contains("target_id") && detail.contains("yes"));
+        }
+    }
+    QCOMPARE(names.size(), 14);
+    QVERIFY(names.contains("tag types") && names.contains("tag classify"));
+    QVERIFY(names.contains("tag merge") && names.contains("crawl status"));
+    QVERIFY(!names.contains("tag history") && !names.contains("tag undo"));
+    QVERIFY(!run({"tag", "invalid", "--help"}, 1).isEmpty());
+    QVERIFY(!run({"--docs", "--version"}, 1).isEmpty());
+    QVERIFY(!QFileInfo::exists(dir.filePath("missing")));
+}
+
 void TagQueryTest::cliRoundTrip()
 {
     QTemporaryDir temp;
@@ -115,9 +172,11 @@ void TagQueryTest::cliRoundTrip()
     const auto dir = temp.filePath("临时 data");
     const auto folder = dir + "/public";
     QVERIFY(QDir().mkpath(folder));
-    const auto run = [&](QStringList args) -> QJsonObject {
+    const auto run = [&](QStringList args, QByteArray input = {}) -> QJsonObject {
         QProcess cli;
         cli.start(DARKEYE_CLI, QStringList{"--json", "--data-dir", dir, "tag"} + args);
+        if (!input.isEmpty()) cli.write(input);
+        cli.closeWriteChannel();
         if (!cli.waitForFinished(15000)) return {};
         const auto bytes = cli.readAllStandardOutput();
         const auto result = QJsonDocument::fromJson(bytes).object();
@@ -163,6 +222,38 @@ void TagQueryTest::cliRoundTrip()
     QCOMPARE(tag["name_language"].toString(), "zh_TW");
     QCOMPARE(tag["type_id"].toString(), "1");
     QCOMPARE(tag["aliases"].toArray().size(), 1);
+    const auto types = run({"types"})["items"].toArray();
+    QCOMPARE(types.size(), 2);
+    QCOMPARE(types.last().toObject()["id"].toString(), "2");
+    QCOMPARE(run({"update", "5", "--type-id", "99"})["code"].toString(), "UNKNOWN_TYPE_ID");
+    QCOMPARE(run({"update", "10", "--type-id", "2"})["code"].toString(), "CONFLICT");
+    QCOMPARE(run({"update", "1", "--type-id", "2"})["code"].toString(), "PROTECTED_TAG");
+    QCOMPARE(run({"update", "5", "--name", "x", "--type-id", "2"})["code"].toString(), "INVALID_PARAMS");
+    QVERIFY(run({"update", "5", "--type-id", "2"})["changed"].toBool());
+    QVERIFY(!run({"update", "5", "--type-id", "2"})["changed"].toBool(true));
+    tag["type_id"] = "2";
+    tag["type_name"] = "TypeB";
+    QCOMPARE(run({"get", "5", "--details"}), tag);
+
+    QFile plan(temp.filePath("classify.json"));
+    const auto writePlan = [&](const QByteArray &data) {
+        QVERIFY(plan.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        QCOMPARE(plan.write(data), data.size());
+        plan.close();
+    };
+    const QStringList classify{"classify", plan.fileName()};
+    writePlan(R"({"classifications":[{"tag_ids":["4","4"],"type_id":"1"}]})");
+    QCOMPARE(run(classify)["code"].toString(), "INVALID_PARAMS");
+    writePlan(R"({"classifications":[{"tag_ids":["4","5"],"type_id":"1"}]})");
+    QCOMPARE(run(classify + QStringList{"--dry-run"})["changed_count"].toInt(), 2);
+    QCOMPARE(run(classify, "y\ny\nno\n")["code"].toString(), "CANCELLED");
+    QCOMPARE(run({"get","5"})["type_id"].toString(), "2");
+    const auto applied = run(classify, "n\ny\nyes\n");
+    QCOMPARE(applied["changed_count"].toInt(), 1);
+    QVERIFY(!applied["backup_id"].toString().isEmpty());
+    QVERIFY(QFileInfo::exists(folder + "/public_backup/" + applied["backup_id"].toString()));
+    QVERIFY(!run({"get","4"}).contains("type_id"));
+    QCOMPARE(run({"get","5"})["type_id"].toString(), "1");
     QCOMPARE(run({"search", "重命名"})["items"].toArray().size(), 1);
     const auto hit = run({"search", "AliasEleven"})["items"].toArray().first().toObject();
     QCOMPARE(hit["id"].toString(), "1");

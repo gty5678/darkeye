@@ -250,6 +250,7 @@ void CrawlerPersistenceTest::coverFilesFollowDatabase_data()
     QTest::newRow("success-with-concurrent-manual-edit") << true << false << false;
     QTest::newRow("failed-download") << false << false << false;
     QTest::newRow("failed-cover-update") << true << true << false;
+    QTest::newRow("replace-existing") << true << false << true;
     QTest::newRow("preserve-existing") << true << true << true;
 }
 
@@ -302,6 +303,9 @@ void CrawlerPersistenceTest::coverFilesFollowDatabase()
                 QVERIFY(work->imageUrl.isEmpty());
                 work->notes = QStringLiteral("Manual edit during download");
                 QVERIFY(works.updateDetails(*work));
+                if (existing)
+                    QVERIFY(execute(QStringLiteral("UPDATE work SET image_url='%1' WHERE work_id=%2")
+                                        .arg(filename).arg(*id)));
                 manuallyEdited = true;
                 if (rejectCoverUpdate)
                     QVERIFY(execute(QStringLiteral(
@@ -335,12 +339,12 @@ void CrawlerPersistenceTest::coverFilesFollowDatabase()
     if (existing) {
         QFile original(path);
         QVERIFY(original.open(QIODevice::ReadOnly));
-        QCOMPARE(original.readAll(), QByteArray("original"));
+        if (!saved) QCOMPARE(original.readAll(), QByteArray("original"));
         QCOMPARE(QDir(directory->path()).entryList({"*.jpg"}, QDir::Files), QStringList{filename});
     } else {
         QCOMPARE(QFileInfo::exists(path), saved);
     }
-    QCOMPARE(details->work.imageUrl, saved ? filename : QString{});
+    QCOMPARE(details->work.imageUrl, (saved || existing) ? filename : QString{});
     if (saved)
         QVERIFY(!QImage(path).isNull());
 }

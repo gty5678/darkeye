@@ -6,6 +6,7 @@
 #include <QMap>
 #include <QPointer>
 #include <QString>
+#include <QStringList>
 #include <QVector>
 
 class QApplication;
@@ -45,17 +46,10 @@ struct ThemeTokens
     QString icon;
     QString iconDisabled;
     QString radiusMd = QStringLiteral("8px");
-    QString fontFamilyBase = QStringLiteral("Microsoft YaHei");
-    // Digits and Latin letters use a monospaced font; CJK glyphs fall back to
-    // fontFamilyBase. Keeps serial numbers, dates and statistics aligned.
-    QString fontFamilyMono =
-#if defined(Q_OS_MACOS)
-        QStringLiteral("Menlo");
-#elif defined(Q_OS_WIN)
-        QStringLiteral("Consolas");
-#else
-        QStringLiteral("DejaVu Sans Mono");
-#endif
+    static QString defaultUiFamily();
+    static QString defaultMonoFamily();
+    QString fontFamilyBase = defaultUiFamily();
+    QString fontFamilyMono = defaultMonoFamily();
     QString fontSizeBase = QStringLiteral("14px");
     QString fontSizeMiddle = QStringLiteral("16px");
     QString fontSizeWorkspaceTab = QStringLiteral("14px");
@@ -78,7 +72,7 @@ struct ThemeTokens
     QString borderDrop{};
 
     [[nodiscard]] QMap<QString, QString> toMap() const;
-    // CSS font-family value: monospaced family first, body family as CJK fallback.
+    [[nodiscard]] QStringList uiFontFamilies() const;
     [[nodiscard]] QString fontFamilyUi() const;
     [[nodiscard]] ThemeTokens convertedTo(const QColorSpace &target) const;
 };
@@ -104,6 +98,8 @@ public:
     static QVector<ThemeId> availableThemes();
     static QColorSpace outputColorSpace();
     static QColorSpace::NamedColorSpace colorMode();
+    static bool plexFontsLoaded();
+    static void setPlexFontsLoaded(bool loaded);
     static void setColorMode(QColorSpace::NamedColorSpace mode);
     static ThemeTokens sourceTokens(ThemeId theme, const QString &customPrimary = {});
     static ThemeTokens tokens(ThemeId theme, const QString &customPrimary = {});

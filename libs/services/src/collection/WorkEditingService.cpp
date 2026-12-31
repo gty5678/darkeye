@@ -4,15 +4,20 @@
 #include "database/SqliteConnection.h"
 #include "database/repositories/WorkRepository.h"
 
+#include "database/Transaction.h"
+#include <QDir>
+#include <QSqlQuery>
+#include <QSqlError>
 #include <QFileInfo>
 #include <QUuid>
 
 namespace darkeye {
 namespace {
 
-bool persistEdit(const WorkEditRequest &r, WorkRepository &repository, WorkEditResult &result,
+bool persistEdit(const WorkEditRequest &r, QSqlDatabase database, WorkEditResult &result,
                  QStringList &createdCovers, QStringList &createdFanart)
 {
+    WorkRepository repository(database);
     auto &work = result.work;
     auto &error = result.error;
     if (r.fanart) {
@@ -30,7 +35,11 @@ bool persistEdit(const WorkEditRequest &r, WorkRepository &repository, WorkEditR
         if (!path.isEmpty()) createdCovers.append(path);
         return true;
     };
-    if (!import(r.originalCover, work.serialNumber.toUpper(), work.imageUrl)
+    const QString preferred = work.serialNumber.toUpper() + QStringLiteral(".jpg");
+    const bool replace = work.id > 0 && r.originalCover && !r.originalCover->isEmpty()
+        && work.imageUrl == preferred && (r.expectedSerial.isEmpty() || r.expectedSerial == work.serialNumber)
+        && QFileInfo::exists(QDir(r.coverDirectory).filePath(preferred));
+    if ((!replace && !import(r.originalCover, work.serialNumber.toUpper(), work.imageUrl))
         || !import(r.alternateCover, QStringLiteral("cover-") + QUuid::createUuid().toString(QUuid::Id128),
                    work.image2Url))
         return false;
@@ -66,7 +75,20 @@ bool persistEdit(const WorkEditRequest &r, WorkRepository &repository, WorkEditR
         }
         if (r.alternateCover)
             update.alternateCover = WorkRepository::Update::AlternateCover{r.work.image2Url, work.image2Url};
-        if (!repository.updateComplete(update, &error)) return false;
+        if (replace) {
+            Transaction tx(database, Transaction::Mode::Immediate);
+            if (!tx.isActive(&error) || !repository.updateComplete(update, &error)) return false;
+            // A pending download cannot detect a manual edit by comparing unchanged filenames.
+            QSqlQuery cancel(database);
+            cancel.prepare("UPDATE crawl_receipt SET cover_pending=0 WHERE work_id=? AND cover_pending=1");
+            cancel.addBindValue(work.id);
+            if (!cancel.exec()) {
+                error = cancel.lastError().text();
+                return false;
+            }
+            if (!media::replaceOriginalCover(database, tx, work.id, r.coverDirectory, preferred,
+                                             *r.originalCover, &error)) return false;
+        } else if (!repository.updateComplete(update, &error)) return false;
     }
     if (const auto saved = repository.findDetailsById(work.id, &error)) {
         work = saved->work;
@@ -87,14 +109,20 @@ WorkEditResult saveWorkEdit(const WorkEditRequest &request)
     result.work = request.work;
     SqliteConnection connection;
     if (!connection.open(request.databasePath, false, &result.error)) return result;
-    WorkRepository repository(connection.database());
+    return saveWorkEdit(connection.database(), request);
+}
+
+WorkEditResult saveWorkEdit(QSqlDatabase database, const WorkEditRequest &request)
+{
+    WorkEditResult result;
+    result.work = request.work;
     QStringList createdCovers, createdFanart;
-    result.committed = persistEdit(request, repository, result, createdCovers, createdFanart);
+    result.committed = persistEdit(request, database, result, createdCovers, createdFanart);
     QStringList coverCandidates, fanartCandidates;
     if (result.committed) {
         // Original images may have been supplied as unmanaged library files.
         // Keep them for the read-only consistency scan when provenance is unknown.
-        if (request.originalCover)
+        if (request.originalCover && request.work.imageUrl != result.work.imageUrl)
             coverCandidates.append(request.work.imageUrl);
         if (request.alternateCover)
             coverCandidates.append(request.work.image2Url);
@@ -113,10 +141,10 @@ WorkEditResult saveWorkEdit(const WorkEditRequest &request)
     coverCandidates.removeDuplicates();
     fanartCandidates.removeDuplicates();
     for (const auto &name : coverCandidates)
-        media::cleanImage(connection.database(), name, request.coverDirectory, request.fanartDirectory,
+        media::cleanImage(database, name, request.coverDirectory, request.fanartDirectory,
                           media::ImageRoot::Cover, result.warnings);
     for (const auto &name : fanartCandidates)
-        media::cleanImage(connection.database(), name, request.coverDirectory, request.fanartDirectory,
+        media::cleanImage(database, name, request.coverDirectory, request.fanartDirectory,
                           media::ImageRoot::Fanart, result.warnings);
     return result;
 }

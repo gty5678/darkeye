@@ -1,5 +1,6 @@
 #include "CaptureCoordinator.h"
 #include "Application.h"
+#include "FontDownload.h"
 
 #include "app/LogService.h"
 #include "app/Resources.h"
@@ -10,7 +11,6 @@
 #include "darkeye_ui/theme/ThemeService.h"
 #include "http/LocalApiServer.h"
 #include "MainWindow.h"
-#include "TagMergeController.h"
 #include "PeopleSeedDownload.h"
 #include "graph_view/ForceViewRhiWidget.h"
 #include "motion/Motion.h"
@@ -369,6 +369,7 @@ int Application::run()
     if (m_runStarted)
         return 1;
     m_runStarted = true;
+    ThemeService::setPlexFontsLoaded(loadPlexFonts(plexFontDirectory(m_paths.dataDirectory())));
     scheduleStage(&Application::stagePrepareEnvironment);
     const int exitCode = m_application.exec();
     if (m_startupFailed) return m_startupExitCode != 0 ? m_startupExitCode : 1;
@@ -496,12 +497,9 @@ void Application::stageBuildMainWindow()
     phase.start();
     m_runtime = std::make_unique<DesktopRuntime>(m_databaseManager.publicConnection().database(),
                                                  m_databaseManager.privateConnection().database(), m_paths);
-    m_mergeController = std::make_unique<TagMergeController>(
-        m_databaseManager.publicConnection().database(), m_paths);
     m_mainWindow = std::make_unique<MainWindow>(
         m_themeService, m_databaseManager.publicConnection().database(),
-        m_databaseManager.privateConnection().database(), m_paths, *m_runtime, nullptr,
-        m_mergeController.get());
+        m_databaseManager.privateConnection().database(), m_paths, *m_runtime);
 #ifdef Q_OS_WIN
     m_mainWindow->setWindowIcon(QIcon(new WindowsWindowIconEngine(QIcon(logoPath), m_application.windowIcon())));
 #endif
@@ -744,7 +742,6 @@ Application::~Application()
     m_localApiServer.reset();
     m_mainWindow.reset();
     m_runtime.reset();
-    m_mergeController.reset();
     if (m_logInitialized) qInfo() << "Darkeye C++ stopped";
     if (m_logInitialized) LogService::shutdown();
 }

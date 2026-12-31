@@ -4,6 +4,38 @@
 <context>
     <name>Darkeye</name>
     <message>
+        <source>下载界面字体</source>
+        <translation>화면 글꼴 다운로드</translation>
+    </message>
+    <message>
+        <source>界面字体</source>
+        <translation>인터페이스 글꼴</translation>
+    </message>
+    <message>
+        <source>已安装 IBM Plex</source>
+        <translation>IBM Plex 설치됨</translation>
+    </message>
+    <message>
+        <source>下载 IBM Plex（约 27 MB）</source>
+        <translation>IBM Plex 다운로드(약 27 MB)</translation>
+    </message>
+    <message>
+        <source>正在下载 IBM Plex 字体…</source>
+        <translation>IBM Plex 글꼴 다운로드 중…</translation>
+    </message>
+    <message>
+        <source>字体包无效或无法安装到 %1。</source>
+        <translation>글꼴 패키지가 잘못되었거나 %1에 설치할 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>下载文件超出大小限制。</source>
+        <translation>다운로드 파일이 크기 제한을 초과했습니다.</translation>
+    </message>
+    <message>
+        <source>资料服务器返回了意外响应（HTTP %1）。</source>
+        <translation>서버에서 예기치 않은 응답을 보냈습니다(HTTP %1).</translation>
+    </message>
+    <message>
         <source>人物管理</source>
         <translation>인물 관리</translation>
     </message>
@@ -434,6 +466,18 @@
     <message>
         <source>返回上一个激活的标签页</source>
         <translation>직전에 활성화한 탭으로 돌아가기</translation>
+    </message>
+    <message>
+        <source>刷新作品（DVD 浏览页）</source>
+        <translation>작품 새로 고침(DVD 탐색 페이지)</translation>
+    </message>
+    <message>
+        <source>刷新作品（DVD 浏览页）（备用）</source>
+        <translation>작품 새로 고침(DVD 탐색 페이지)(보조)</translation>
+    </message>
+    <message>
+        <source>DVD 已刷新，共 %1 部作品</source>
+        <translation>DVD 새로 고침 완료, 총 %1편</translation>
     </message>
     <message>
         <source>浏览页面向下滚动</source>

@@ -104,7 +104,7 @@ QWidget#coverCanvas {
 QLabel#coverPropertiesHeading,
 QLabel#WorkCoverAssetHeading {
     font-size: {{font_size_middle}};
-    font-weight: 600;
+    font-weight: bold;
 }
 
 QLabel#coverEmptyHint {
@@ -155,7 +155,7 @@ QScrollArea#WorkFilterScrollArea::corner {
 QLabel#StatisticsHeading {
     background-color: transparent;
     font-size: 26px;
-    font-weight: 600;
+    font-weight: bold;
 }
 
 QWidget#ShelfFilterBar {
@@ -325,8 +325,7 @@ QPushButton#DesignButton:hover:enabled:!focus,
 QWidget[coverEditor="true"] QPushButton:hover:enabled:!focus,
 QPushButton#WorkCoverAsset:hover:enabled:!focus,
 QPushButton#WorkRefreshButton:hover:enabled:!focus,
-QPushButton#WorkLoadButton:hover:enabled:!focus,
-QPushButton#WorkSaveButton:hover:enabled:!focus {
+QPushButton#WorkLoadButton:hover:enabled:!focus {
     border-color: {{color_border_hover}};
     background-color: {{color_bg_page}};
 }
@@ -384,6 +383,14 @@ QPushButton#WorkLoadButton[variant="warning"] {
     border: none;
     border-radius: {{radius_md}};
     padding: {{space_2}} {{space_8}};
+}
+
+QPushButton#WorkSaveButton[variant="add"]:enabled:hover:!pressed {
+    background-color: {{color_success_hover}};
+}
+
+QPushButton#WorkSaveButton[variant="modify"]:enabled:hover:!pressed {
+    background-color: {{color_warning_hover}};
 }
 
 QPushButton#WorkSaveButton[variant="disabled"] {
@@ -581,15 +588,15 @@ QWidget#PersonalPanelCanvas {
 QWidget#StatisticsOverviewCard QLabel[statisticValue="true"],
 QFrame#DataQualityMetric QLabel[metricValue="true"] {
     font-size: 26px;
-    font-weight: 600;
+    font-weight: bold;
 }
 
 QWidget#DataQualityContent QLabel#DesignLabel[sectionHeading="true"] {
     font-size: {{font_size_heading}};
-    font-weight: 600;
+    font-weight: bold;
 }
 QFrame#DataQualityFieldStats QLabel[fieldValue="true"] {
-    font-weight: 600;
+    font-weight: bold;
 }
 QPushButton[fieldCard="true"] {
     color: {{color_text}};
@@ -693,7 +700,7 @@ QLabel#DesignEmptyStateIcon {
 }
 QLabel#DesignEmptyStateTitle {
     font-size: {{font_size_heading}};
-    font-weight: 600;
+    font-weight: bold;
 }
 QPushButton#DesignEmptyStateAction {
     color: {{color_text_inverse}};
@@ -965,7 +972,7 @@ QWidget[coverEditor="true"] QToolButton#moreOptions {
     background-color: {{color_bg_page}};
     border: none;
     padding: {{space_2}};
-    font-weight: 600;
+    font-weight: bold;
     text-align: left;
 }
 QToolButton#DesignCollapsibleToggle:checked,
@@ -1074,16 +1081,16 @@ QDialog#SettingsDialog QLabel#AboutSoftwareLogo {
 }
 QLabel#AboutSoftwareName {
     font-size: 28px;
-    font-weight: 700;
+    font-weight: bold;
 }
 QLabel#AboutSoftwareSectionTitle {
     font-size: {{font_size_middle}};
-    font-weight: 700;
+    font-weight: bold;
 }
 QLabel#DesignModalTitle {
     color: {{color_text}};
     font-size: {{font_size_middle}};
-    font-weight: 700;
+    font-weight: bold;
 }
 QLabel#DesignModalMessage { color: {{color_text}}; }
 QPushButton#DesignModalConfirm,
@@ -1132,7 +1139,7 @@ QFrame#DesignScrollMenuSeparator {
 QLabel#DesignScrollMenuTitle {
     color: {{color_text}};
     font-size: {{font_size_heading}};
-    font-weight: 600;
+    font-weight: bold;
 }
 
 /* Scroll-menu header and button states. */
@@ -1153,7 +1160,7 @@ QPushButton#DesignScrollMenuButton:checked {
     border-bottom-color: {{color_bg_page}};
     border-top-left-radius: {{radius_sm}};
     border-top-right-radius: {{radius_sm}};
-    font-weight: 600;
+    font-weight: bold;
 }
 
 QWidget#CollectionManagementContent {
@@ -1161,10 +1168,10 @@ QWidget#CollectionManagementContent {
 }
 QLabel#CollectionManagementHeading {
     font-size: {{font_size_heading}};
-    font-weight: 600;
+    font-weight: bold;
 }
 QLabel#CollectionManagementCardTitle {
-    font-weight: 600;
+    font-weight: bold;
 }
 QPushButton#DesignButton[managementRoute] {
     text-align: left;
@@ -1188,7 +1195,7 @@ QFrame#DesignLinkCard:focus {
 QLabel#DesignLinkCardTitle {
     color: {{color_text}};
     background-color: transparent;
-    font-weight: 600;
+    font-weight: bold;
 }
 QLabel#DesignLinkCardDescription {
     color: {{color_text_placeholder}};

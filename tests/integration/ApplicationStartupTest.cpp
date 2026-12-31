@@ -373,6 +373,7 @@ int main(int argc, char **argv)
         QCoreApplication::exit(5);
     });
     const int result = application.run();
+    if (darkeye::ThemeService::plexFontsLoaded()) return 18;
 
     if (scenario == QStringLiteral("db_failure")) {
         if (result == 0 || !state.failureDialogSeen || state.failureDialogHadSplash

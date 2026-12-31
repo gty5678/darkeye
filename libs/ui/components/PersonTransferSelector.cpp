@@ -129,9 +129,7 @@ public:
                                         painter->device()->devicePixelRatioF());
         painter->save();
         painter->setRenderHint(QPainter::Antialiasing);
-        QPainterPath clip;
-        clip.addRoundedRect(avatar, 7, 7);
-        painter->setClipPath(clip, Qt::IntersectClip);
+        painter->setClipPath(chamferPath(avatar, regularOctagonCut(avatar.width())), Qt::IntersectClip);
         painter->drawPixmap(avatar, thumbnail);
         painter->restore();
 

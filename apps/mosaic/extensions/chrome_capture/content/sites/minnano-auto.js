@@ -100,6 +100,23 @@
     return !!(heading && (heading.textContent || "").trim());
   }
 
+  // Use the site's own GET form, including its submit button and encoding.
+  function submitMinnanoSearch(name) {
+    if (location.origin !== "https://www.minnano-av.com" || location.pathname !== "/") return false;
+    const form = document.querySelector("form.form-search");
+    if (!form || form.method.toLowerCase() !== "get" ||
+        form.action !== location.origin + "/search_result.php") return false;
+    const scope = form.querySelector('select[name="search_scope"]');
+    const input = form.querySelector('input[name="search_word"]');
+    const button = form.querySelector('input[type="submit"][name="search"]');
+    if (!scope || !input || !button || !name) return false;
+    scope.value = "actress";
+    if (scope.value !== "actress") return false;
+    input.value = name;
+    form.requestSubmit(button);
+    return true;
+  }
+
   function tryMinnanoAutoRun(from) {
     const raw = sessionStorage.getItem(STORAGE_KEY);
     if (!raw) {
@@ -159,6 +176,21 @@
       });
       notifyCloudflareChallengeIfNeeded(state);
       scheduleRetry("cloudflare");
+      return;
+    }
+
+    if (location.pathname === "/" && !ctx.minnano_url) {
+      if (state.submitted) return;
+      state.submitted = true;
+      sessionStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      if (!submitMinnanoSearch(state.jpName)) reportFailure("minnano_search_form_unavailable", ctx);
+      return;
+    }
+
+    // A throttled search is not an empty search result.
+    if (location.pathname === "/search_result.php" &&
+        /検索の間隔が短すぎます/.test(document.body?.textContent || "")) {
+      reportFailure("minnano_rate_limited", ctx);
       return;
     }
 
@@ -226,6 +258,10 @@
   }
 
   chrome.runtime.onMessage.addListener((message) => {
+    if (message.command === "minnano-manual-search") {
+      submitMinnanoSearch(message.jpName);
+      return false;
+    }
     if (message.command === "minnano-actress-auto") {
       console.log(LOG, "message minnano-actress-auto", {
         jpName: message.jpName,

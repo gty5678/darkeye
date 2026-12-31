@@ -118,6 +118,43 @@ bool streamCopy(QFile &source, QFileDevice &target)
 
 } // namespace media
 
+static bool writeJpeg(const QFileInfo &sourceInfo, QFileDevice &target,
+                      const QString &purpose, QString *errorMessage)
+{
+    QImageReader reader(sourceInfo.absoluteFilePath());
+    const bool sourceIsJpeg = reader.format() == QByteArrayLiteral("jpeg");
+    reader.setAutoTransform(true);
+    QImage image = reader.read();
+    if (image.isNull())
+    {
+        if (errorMessage != nullptr)
+            *errorMessage = QCoreApplication::translate("Darkeye", "无法读取%1：%2").arg(purpose, reader.errorString());
+        return false;
+    }
+    bool written = false;
+    if (sourceIsJpeg)
+    {
+        // Match Python's rename_save_image(): retain JPEG bytes rather than
+        // introducing another lossy generation on every import.
+        QFile source(sourceInfo.absoluteFilePath());
+        if (!source.open(QIODevice::ReadOnly))
+        {
+            if (errorMessage != nullptr)
+                *errorMessage = source.errorString();
+            return false;
+        }
+        written = media::streamCopy(source, target);
+    }
+    else
+        written = imageForJpeg(image).save(&target, "JPEG", 92);
+    if (!written || !target.flush())
+    {
+        if (errorMessage) *errorMessage = target.errorString();
+        return false;
+    }
+    return true;
+}
+
 bool importJpeg(const QString &managedDirectory, const QString &sourcePath,
                 const QString &fileName, const QString &purpose, QString *relativePath,
                 QString *errorMessage, bool createNew)
@@ -166,16 +203,6 @@ bool importJpeg(const QString &managedDirectory, const QString &sourcePath,
         return true;
     }
 
-    QImageReader reader(sourceInfo.absoluteFilePath());
-    const bool sourceIsJpeg = reader.format() == QByteArrayLiteral("jpeg");
-    reader.setAutoTransform(true);
-    QImage image = reader.read();
-    if (image.isNull())
-    {
-        if (errorMessage != nullptr)
-            *errorMessage = QCoreApplication::translate("Darkeye", "无法读取%1：%2").arg(purpose, reader.errorString());
-        return false;
-    }
     if (!QDir().mkpath(managedDirectory))
     {
         if (errorMessage != nullptr)
@@ -190,27 +217,7 @@ bool importJpeg(const QString &managedDirectory, const QString &sourcePath,
             *errorMessage = target.errorString();
         return false;
     }
-    bool written = false;
-    if (sourceIsJpeg)
-    {
-        // Match Python's rename_save_image(): retain JPEG bytes rather than
-        // introducing another lossy generation on every import.
-        QFile source(sourceInfo.absoluteFilePath());
-        if (!source.open(QIODevice::ReadOnly))
-        {
-            if (errorMessage != nullptr)
-                *errorMessage = source.errorString();
-            return false;
-        }
-        written = media::streamCopy(source, target);
-    }
-    else
-        written = imageForJpeg(image).save(&target, "JPEG", 92);
-    if (!written || !target.flush())
-    {
-        if (errorMessage) *errorMessage = target.errorString();
-        return false;
-    }
+    if (!writeJpeg(sourceInfo, target, purpose, errorMessage)) return false;
     target.close();
     if (createNew || !targetInfo.exists())
     {
@@ -252,6 +259,80 @@ QString alternateCoverPath(const Work &work, const QString &extension)
     }
     return QDir::cleanPath(original.dir().filePath(baseName + QStringLiteral("-upscale.") + extension));
 }
+static bool commitCover(Transaction &transaction, ResourceJournal &journal, const QDir &covers,
+                        const QFileInfo &target, QString *errorMessage)
+{
+    const QString targetPath = target.absoluteFilePath();
+    const bool exists = target.exists();
+    const QString backupPath = journal.filePath("0.old");
+    const QString stagedPath = journal.filePath("0");
+    if (!journal.isValid() || (exists && !QFile::copy(targetPath, backupPath))) {
+        *errorMessage = QStringLiteral("无法暂存封面：%1").arg(targetPath);
+        return false;
+    }
+    if (!journal.add("workcovers", covers.relativeFilePath(targetPath), targetPath, stagedPath, errorMessage)
+        || !journal.prepare(errorMessage, false)) {
+        if (errorMessage->isEmpty()) *errorMessage = QStringLiteral("无法暂存封面：%1").arg(targetPath);
+        return false;
+    }
+    const auto replaceFile = [](const QString &sourcePath, const QString &destination, QDateTime previous = {}) {
+        QFile source(sourcePath);
+        QSaveFile output(destination);
+        if (!source.open(QIODevice::ReadOnly) || !output.open(QIODevice::WriteOnly)
+            || !media::streamCopy(source, output) || !output.flush()) return false;
+        // All file-backed thumbnail keys include milliseconds and size. Advance the
+        // timestamp even for successive equal-sized updates in one clock tick.
+        if (previous.isValid()
+            && !output.setFileTime(std::max(previous.addMSecs(1), QDateTime::currentDateTimeUtc()),
+                                   QFileDevice::FileModificationTime)) return false;
+        return output.commit();
+    };
+    const bool owned = !exists || media::ownsImage(targetPath);
+    if (!(exists ? replaceFile(stagedPath, targetPath, target.lastModified()) : QFile::copy(stagedPath, targetPath))) {
+        *errorMessage = QStringLiteral("无法写入封面：%1").arg(targetPath);
+        return false;
+    }
+    if (transaction.commit()) {
+        if (owned) media::recordCreation(targetPath, media::imageDigest(stagedPath));
+        return true;
+    }
+    *errorMessage = transaction.errorString();
+    if (!(exists ? replaceFile(backupPath, targetPath) : QFile::remove(targetPath))) {
+        journal.preserve();
+        *errorMessage += QStringLiteral("；图片回滚失败，恢复记录：%1").arg(journal.filePath("operation.json"));
+    }
+    return false;
+}
+
+bool media::replaceOriginalCover(QSqlDatabase database, Transaction &transaction, qint64 workId,
+                                 const QString &directory, const QString &name, const QString &source,
+                                 QString *error)
+{
+    const QDir covers(directory);
+    const QFileInfo target(covers.absoluteFilePath(name));
+    if (target.fileName() != name || !isManagedImagePath(directory, target.absoluteFilePath())) {
+        *error = QStringLiteral("无效的封面路径：%1").arg(name);
+        return false;
+    }
+    const auto shared = WorkRepository(database).referencesImageFile(
+        target.absoluteFilePath(), directory, {}, 0, error, workId);
+    if (!shared) return false;
+    if (*shared) {
+        *error = QStringLiteral("其他资源仍引用此封面：%1").arg(name);
+        return false;
+    }
+    ResourceJournal journal(database);
+    QFile staged(journal.filePath("0"));
+    if (!journal.isValid() || !staged.open(QIODevice::WriteOnly | QIODevice::NewOnly)) {
+        *error = QStringLiteral("无法暂存封面：%1").arg(name);
+        return false;
+    }
+    if (!writeJpeg(QFileInfo(source), staged, QStringLiteral("封面"), error)) return false;
+    staged.close();
+    DatabaseChanges::record(database, ResourcesChanged, workId);
+    return commitCover(transaction, journal, covers, target, error);
+}
+
 bool saveAlternateCover(const QString &databasePath, const QString &coverDirectory,
                         const Work &work, const QString &path, const QImage &image,
                         QString *errorMessage)
@@ -299,47 +380,18 @@ bool saveAlternateCover(const QString &databasePath, const QString &coverDirecto
     }
 
     ResourceJournal journal(database);
-    const QString backupPath = journal.filePath("0.old");
-    const QString stagedPath = journal.filePath("0");
-    if (!journal.isValid() || (exists && !QFile::copy(targetPath, backupPath))) {
+    if (!journal.isValid()) {
         *errorMessage = QStringLiteral("无法暂存封面：%1").arg(targetPath);
         return false;
     }
     const bool jpeg = target.suffix().compare("jpg", Qt::CaseInsensitive) == 0;
-    if (!image.save(stagedPath, jpeg ? "JPEG" : "PNG", jpeg ? 92 : -1)
-        || !journal.add("workcovers", covers.relativeFilePath(targetPath), targetPath, stagedPath, errorMessage)
-        || !journal.prepare(errorMessage, false)) {
-        if (errorMessage->isEmpty()) *errorMessage = QStringLiteral("无法暂存封面：%1").arg(targetPath);
+    if (!image.save(journal.filePath("0"), jpeg ? "JPEG" : "PNG", jpeg ? 92 : -1)) {
+        *errorMessage = QStringLiteral("无法暂存封面：%1").arg(targetPath);
         return false;
     }
-    const auto replaceFile = [](const QString &sourcePath, const QString &destination, QDateTime previous = {}) {
-        QFile source(sourcePath);
-        QSaveFile output(destination);
-        if (!source.open(QIODevice::ReadOnly) || !output.open(QIODevice::WriteOnly)
-            || !media::streamCopy(source, output) || !output.flush()) return false;
-        // All file-backed thumbnail keys include milliseconds and size. Advance the
-        // timestamp even for successive equal-sized updates in one clock tick.
-        if (previous.isValid()
-            && !output.setFileTime(std::max(previous.addMSecs(1), QDateTime::currentDateTimeUtc()),
-                                   QFileDevice::FileModificationTime)) return false;
-        return output.commit();
-    };
-    const bool owned = !exists || media::ownsImage(targetPath);
-    if (!(exists ? replaceFile(stagedPath, targetPath, target.lastModified()) : QFile::copy(stagedPath, targetPath))) {
-        *errorMessage = QStringLiteral("无法写入封面：%1").arg(targetPath);
-        return false;
-    }
-    if (transaction.commit()) {
-        if (owned) media::recordCreation(targetPath, media::imageDigest(stagedPath));
-        prepareSpineThumbnail(targetPath);
-        return true;
-    }
-    *errorMessage = transaction.errorString();
-    if (!(exists ? replaceFile(backupPath, targetPath) : QFile::remove(targetPath))) {
-        journal.preserve();
-        *errorMessage += QStringLiteral("；图片回滚失败，恢复记录：%1").arg(journal.filePath("operation.json"));
-    }
-    return false;
+    if (!commitCover(transaction, journal, covers, target, errorMessage)) return false;
+    prepareSpineThumbnail(targetPath);
+    return true;
 }
 
 } // namespace darkeye

@@ -1,4 +1,5 @@
 #include "ui/layouts/myads/DockTheme.h"
+#include "darkeye_ui/theme/ThemeService.h"
 
 namespace darkeye::myads {
 
@@ -40,7 +41,8 @@ QString DockTheme::styleSheet() const
         "QToolButton#MyAdsCloseButton { padding:0; margin:0; border:none; background:transparent; }"
         "QToolButton#MyAdsCloseButton:hover { background:%3; border-radius:2px; }"
         "QToolButton#MyAdsCloseButton:pressed { background:%6; }")
-        .arg(background.name(), text.name(), closeHover.name(), fontFamily,
+        .arg(background.name(), text.name(), closeHover.name(),
+             fontFamily.isEmpty() ? ThemeTokens{}.fontFamilyUi() : fontFamily,
              QString::number(tabFontSize), closePressed.name(),
              tabBarBackground.name(), border.name());
 }

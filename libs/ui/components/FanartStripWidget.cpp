@@ -227,7 +227,7 @@ public:
     {
         m_isAddPlaceholder = true;
         m_label->setText(QStringLiteral("+"));
-        m_label->setStyleSheet(QStringLiteral("color: #8b909a; font-size: 28px; font-weight: 300;"));
+        m_label->setStyleSheet(QStringLiteral("color: #8b909a; font-size: 28px; font-weight: normal;"));
         m_close->hide();
         applyStyle();
     }

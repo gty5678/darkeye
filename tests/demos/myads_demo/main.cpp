@@ -23,7 +23,7 @@ QWidget *panel(const QString &title, const QString &color)
     label->setAlignment(Qt::AlignCenter);
     label->setStyleSheet(QStringLiteral(
         "QLabel { background:%1; color:white; font-size:24px; "
-        "font-weight:600; padding:24px; }").arg(color));
+        "font-weight:bold; padding:24px; }").arg(color));
     return label;
 }
 

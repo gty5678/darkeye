@@ -184,8 +184,7 @@ CrawlerPersistenceService::CrawlerPersistenceService(QString databasePath, QStri
                     const qint64 workId = m_activeWorkId;
                     SqliteConnection connection;
                     QString updateError;
-                    // The download owns a unique file. Rename without overwriting
-                    // a previous cover or an unrelated file that arrived meanwhile.
+                    // Keep the unique download staged until the current owner is verified.
                     const QDir covers(m_coverDirectory);
                     if (!isManagedImagePath(m_coverDirectory, destination)) {
                         m_activeSerial.clear();
@@ -225,8 +224,24 @@ CrawlerPersistenceService::CrawlerPersistenceService(QString databasePath, QStri
                                 emit needsReview(serial, updateError);
                             }
                         }
-                        updated = updated && works.updateCrawledCover(workId, serial, QFileInfo(saved).fileName(),
-                                                                     &updateError) && tx.commit(&updateError);
+                        const auto current = updated ? works.findById(workId, &updateError) : std::nullopt;
+                        const bool replace = current && saved == destination
+                            && current->imageUrl == QFileInfo(preferred).fileName()
+                            && QFileInfo(preferred).absolutePath() == covers.absolutePath();
+                        const QString filename = QFileInfo(replace ? preferred : saved).fileName();
+                        updated = updated && current && works.updateCrawledCover(workId, serial, filename, &updateError);
+                        if (updated && replace) {
+                            updated = media::replaceOriginalCover(connection.database(), tx, workId,
+                                                                  m_coverDirectory, filename, destination, &updateError);
+                            if (updated) {
+                                if (!QFile::remove(destination))
+                                    updateError = tr("无法清理临时封面：%1").arg(destination);
+                                media::forgetImage(destination);
+                                saved = preferred;
+                            }
+                        } else if (updated) {
+                            updated = tx.commit(&updateError);
+                        }
                         if (!updated) tx.rollback();
                         if (updated)
                         {

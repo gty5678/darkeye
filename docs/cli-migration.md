@@ -2,6 +2,20 @@
 
 `darkeye-cli` 在一次调用中完成一个命令，桌面端关闭时也能查询和修改标签。旧 MCP 服务、令牌、权限页和 stdio 程序已移除。使用旧客户端的自动化需要切换到下表中的命令。HTTP 服务仍由桌面端提供。
 
+## 发现命令和接口
+
+下面的命令使用 CLI 内置资源，无需打开桌面端或初始化数据库。
+
+| 命令 | 输出 |
+| --- | --- |
+| `darkeye-cli --help` | JSON 的 `help` 字段列出全局选项和命令 |
+| `darkeye-cli tag merge --help` | 单条命令的参数、JSON 示例及确认方式。也可用 `tag --help` 或 `crawl --help` 查看整组命令 |
+| `darkeye-cli --docs` | 本指南的 UTF-8 Markdown 原文。加 `--json` 后从 `docs` 字段读取 |
+| `darkeye-cli --capabilities` | JSON 命令清单，包含用法、选项、示例、读写属性、预览和确认要求 |
+| `darkeye-cli --version` | JSON 中的 `version` 表示软件版本，`api_version` 表示接口版本 |
+
+自动化工具可先读取 `--capabilities` 的 `commands` 数组。只查询时选择 `read_only: true` 的命令。修改数据前，若 `supports_dry_run` 为真，先加 `--dry-run` 查看影响。批量归并需要用户在终端逐条选择并最终确认。
+
 ## 选库和权限
 
 请先用桌面端初始化或升级数据库。CLI 默认沿用桌面端的路径规则，包括便携配置和 `DARKEYE_DATA_DIR`。多库环境建议每次传入 `--data-dir`，指向包含 `settings.ini` 的数据目录。公共库默认位于 `public/public.db`，可由该目录的配置覆盖。目录、文件或结构不符合要求时退出，不初始化、不升级。
@@ -16,11 +30,12 @@ CLI 继承当前操作系统账户的文件权限。原 MCP 只读授权不再�
 | `tag_search` | `tag search 关键词`，在根标签和别名中搜索 |
 | `tag_get_context` | `tag get ID [--details] [--samples 1]`，样本上限为 5 |
 | `tag_list_redirects` | `tag redirects [--root ID]` |
+| 查询分类 | `tag types` |
+| 修改分类 | `tag update ID --type-id ID`、`tag classify FILE [--dry-run]` |
 | 新建和改名 | `tag create --name 名称`、`tag update ID --name 新名称` |
 | 删除 | `tag delete ID --dry-run` 预览，再用 `--confirm` 执行 |
-| 提交批量归并方案 | `tag merge FILE` |
-| 人工预览和确认 | 桌面端「设置 → 标签归并 → 预览并归并标签」 |
-| 历史和撤销 | 桌面端「设置 → 标签归并 → 归并历史与撤销」 |
+| 预览批量重定向 | `tag merge FILE --dry-run` |
+| 逐条选择并确认 | `tag merge FILE` |
 
 ```sh
 darkeye-cli --data-dir "./data" tag list --json
@@ -32,11 +47,30 @@ darkeye-cli --data-dir "./data" tag delete 123 --dry-run --json
 darkeye-cli --data-dir "./data" tag delete 123 --confirm --json
 ```
 
-标准输出始终为一个 UTF-8 JSON 对象，`--json` 可省略。成功返回 0 和 `ok: true`，失败返回非零及 `ok: false`、`code`、`message`。ID 使用十进制字符串。标签列表、重定向和搜索均返回 `items` 和 `total`。一次调用在同一个只读事务中读取全部结果。`list` 只列根标签，`redirects` 列出每条直接重定向，`--root ID` 只保留目标为该 ID 的关系。搜索按根标签去重，优先展示根名称命中，其次展示命中的别名。
+标签和采集命令的标准输出为一个 UTF-8 JSON 对象，`--json` 可省略。成功返回 0 和 `ok: true`，失败返回非零及 `ok: false`、`code`、`message`。ID 使用十进制字符串。标签列表、重定向和搜索均返回 `items` 和 `total`。一次调用在同一个只读事务中读取全部结果。`list` 只列根标签，`redirects` 列出每条直接重定向，`--root ID` 只保留目标为该 ID 的关系。搜索按根标签去重，优先展示根名称命中，其次展示命中的别名。
 
-改名只写名称，空名称会被拒绝。别名、类型、语言、颜色和详情由桌面端编辑。删除预览返回 `works`、`aliases` 和 `blocked`。执行时在写事务中重新检查。受保护 ID、别名和存在关联的标签返回 `CONFLICT`。数据库忙等待超时返回 `DATABASE_BUSY`。路径或版本错误分别检查 `INVALID_PATH` 和 `INCOMPATIBLE_SCHEMA`。
+改名只写名称，空名称会被拒绝。别名、语言、颜色和详情由桌面端编辑。删除预览返回 `works`、`aliases` 和 `blocked`。执行时在写事务中重新检查。受保护 ID、别名和存在关联的标签返回 `CONFLICT`。数据库忙等待超时返回 `DATABASE_BUSY`。路径或版本错误分别检查 `INVALID_PATH` 和 `INCOMPATIBLE_SCHEMA`。
 
-## 提交 AI 批量归并方案
+## 修改标签分类
+
+先运行 `darkeye-cli tag types` 查看分类的 `id`、`name` 和显示顺序 `order`。用 `tag list` 查根标签 ID 和当前分类。以下示例请换成实际 ID。
+
+单条命令 `darkeye-cli tag update 101 --type-id 3` 立即修改分类，不能同时指定 `--name`。仅更新根标签的分类，保留名称、别名和详情。受保护标签和别名不能单独改分类。
+
+批量操作使用 UTF-8 文件 `classify.json`，按目标分类分组。每批最多 100 个标签、1 MiB，ID 必须为正十进制字符串。重复标签或无效分类会使整批失败。
+
+```json
+{"classifications":[{"type_id":"3","tag_ids":["101","102"]},{"type_id":"4","tag_ids":["103"]}]}
+```
+
+```sh
+darkeye-cli tag classify classify.json --dry-run
+darkeye-cli tag classify classify.json
+```
+
+预览显示每个标签的新旧分类。执行时自动跳过分类未变的标签，其余逐条输入 y 选用、n 或回车跳过、q 取消整批。最后输入小写 yes，CLI 创建并校验公共库备份，再在同一事务内复核并提交所选项。成功写入返回 `backup_id` 和 `changed_count`。
+
+## 在终端逐条确认批量重定向
 
 将方案保存为 UTF-8 JSON 文件 `merges.json`。每项把一个或多个源标签转为同一目标的别名。ID 必须是正十进制字符串。每份文件最多 1 MiB，每批最多 100 个源标签。`reason` 可省略，最长 500 个字符。`relation` 可取 `equivalent`（默认）或 `ambiguous`。
 
@@ -50,21 +84,21 @@ darkeye-cli --data-dir "./data" tag delete 123 --confirm --json
 ```
 
 ```sh
+darkeye-cli --data-dir "./data" tag merge merges.json --dry-run
 darkeye-cli --data-dir "./data" tag merge merges.json
 ```
 
-1. CLI 只读校验方案，将待确认文件原子写入数据目录的 `tag-merge-proposals`。返回的 `status: submitted` 表示文件已保存，数据库尚未归并。保留 `request_id` 和 `proposal` 路径。
-2. 在同一数据目录的桌面端打开「设置 → 标签归并 → 预览并归并标签 → 打开 CLI 归并方案」，选择 `proposal` 指向的文件。请保留生成的文件名。桌面端重新检查数据库、保护标签、关联和冲突。数据已变化时，重新查询并提交修订后的方案。
-3. 核对源标签、目标、作品关联和警告，确认或取消。只有桌面端在确认后执行备份和事务写入。可在「归并历史与撤销」核对结果或发起撤销。
-4. 相同内容和数据快照产生相同请求 ID。重复打开已处理的请求会复用操作记录，取消的请求也不会再次执行。如需重新申请，请复核并修改方案或理由后重新提交。
+1. 用 `--dry-run` 查看分组、别名、关联数量和警告。省略该选项进入交互模式。传入原始 `merges.json`，旧版生成的 `cli-*.json` 包装文件不能直接使用。
+2. CLI 按目标及源 ID 排序，逐条显示源标签、目标、理由和影响。输入 `y` 选用，`n` 或回车跳过，`q` 取消整批。多对一方案中的每个源标签可独立选择。
+3. 核对最终清单和警告，输入小写 `yes` 后 CLI 校验备份并在同一事务中写入。其他输入、输入流结束或全部跳过均取消写入。提示写入标准错误，标准输出仅返回 JSON。成功时保留 `operation_id`。
 
 ## 桌面端并发编辑
 
 桌面端激活时和每隔 5 秒检查公共库同一连接的 `PRAGMA data_version`。发现外部提交后刷新标签数据。保存或删除单个标签前，在写事务中重新核对原记录、别名和作品关联。冲突时保留草稿，先复制需保留的内容再重新加载。
 
-归并和撤销都需人工确认，并校验数据库身份、快照和备份。为兼容旧记录，保留数据目录下的 `mcp/tag-merge-operations` 和原锁定标签配置。不要移动或清空日志目录。
+归并需人工确认，并校验数据库身份、快照和备份。为兼容旧记录，保留数据目录下的 `mcp/tag-merge-operations` 和原锁定标签配置。不要移动或清空日志目录。
 
-## P4 共享采集队列
+## 共享采集队列
 
 先退出旧版桌面程序，再用新版桌面端打开目标数据目录一次。桌面端负责将公库升级到 v4、私库升级到 v3。私库仍为 v2 时，采集命令返回 `QUEUE_NOT_READY`。确认桌面端已配置可用的采集服务。AI 可以直接调用以下命令，每次调用输出 JSON 后退出。
 
@@ -85,7 +119,7 @@ darkeye-cli crawl cancel <task-id> --json
 
 只有桌面端执行采集。运行时约每 2 秒检查队列变化，按顺序在短事务内领取任务，网络请求间隔仍为 12～18 秒。CLI 提交不会解除暂停。关闭桌面端后仍可提交，带未完成任务启动时需要在收件箱点击「开始队列」。没有 `crawl run` 命令。
 
-[共享任务仓储](../libs/database/src/database/repositories/CrawlTaskRepository.cpp) 按任务 ID 更新私有库，利用唯一索引避免并发重复提交。桌面端对同一私有库使用单执行器锁。[采集持久化服务](../libs/services/src/capture/CrawlerPersistenceService.cpp) 将任务回执和作品写入同一公共库事务。中断恢复时先核对回执和封面进度，已提交的元数据不会重写，无法安全判断的任务转入待复核。
+共享任务仓储 按任务 ID 更新私有库，利用唯一索引避免并发重复提交。桌面端对同一私有库使用单执行器锁。采集持久化服务 将任务回执和作品写入同一公共库事务。中断恢复时先核对回执和封面进度，已提交的元数据不会重写，无法安全判断的任务转入待复核。
 
 公库 v4 的 `crawl_receipt` 每个任务只记录任务 ID、作品 ID、写入时的封面路径和封面是否待补。若公库已提交而私库尚未更新，重启后可据此跳过已完成的写入。已有的回执和私库 v3 的 `crawl_queue` 数据都会在升级时保留。
 

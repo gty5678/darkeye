@@ -1,5 +1,6 @@
 #include "darkeye_ui/components/ColorWheel.h"
 #include "darkeye_ui/theme/Spacing.h"
+#include "darkeye_ui/theme/ThemeService.h"
 
 #include <QCoreApplication>
 #include <QVBoxLayout>
@@ -170,7 +171,8 @@ HexColorLineEdit::HexColorLineEdit(QWidget *parent)
     setMaxLength(7);
     const QRegularExpression pattern(QStringLiteral("#?[0-9a-fA-F]{0,6}"));
     setValidator(new QRegularExpressionValidator(pattern, this));
-    setStyleSheet("border-radius: 6px; font-size: 16px; font-family: 'Consolas';");
+    setStyleSheet(QStringLiteral("border-radius: 6px; font-size: 16px; font-family: '%1';")
+                      .arg(ThemeTokens{}.fontFamilyMono));
     connect(this, &QLineEdit::textEdited, this, &HexColorLineEdit::onTextEdited);
 }
 

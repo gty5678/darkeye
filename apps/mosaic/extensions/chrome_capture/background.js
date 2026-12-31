@@ -90,6 +90,8 @@ function abandonPendingCrawlerTab(tabId, reason) {
 function tryAutoReloadPendingCrawlerTab(tabId, errorOrUrl, kind) {
   if (!pendingCrawlers.has(tabId)) return;
   if (tabCrawlerReloadInFlight.has(tabId)) return;
+  // A rapid network-error reload would itself count as another search.
+  if (pendingCrawlers.get(tabId)?.minnanoSearch) return;
 
   const allow =
     kind === "error-page-url"
@@ -194,17 +196,17 @@ function resolveMergeSitesForSerial(serial) {
 }
 
 const CRAWLER_MAX_TABS = 12; // Includes the crawler window's home tab.
-const CRAWLER_MAX_PER_SOURCE = 1;
 const CRAWLER_START_MS = 20000;
 const CRAWLER_LOAD_MS = 30000;
 const CRAWLER_PARSE_MS = 40000;
 const CRAWLER_JOB_MS = 100000;
 const CRAWLER_CREATE_ATTEMPTS = 3;
 const CRAWLER_CIRCUIT_FAILURES = 3;
-const crawlerLaunchQueue = [];
 const crawlerTabs = new Map();
-let crawlerLaunching = false;
-let crawlerLaunchPoll = null;
+const crawlerCloseTimers = new Map();
+const CRAWLER_SUCCESS_CLOSE_MS = 5000;
+// 只串行化检查总数和创建标签，防止并发超限。无需等待其他页面加载或关闭。
+let crawlerCreateLock = Promise.resolve();
 let crawlerCreateFailures = 0;
 let crawlerCircuit = null;
 
@@ -240,8 +242,6 @@ async function ensureCrawlerWindowId() {
   return window.id;
 }
 
-/** 专用窗口内标签总数达到该值时通知桌面（去重：跌破后再回升才再报） */
-const CRAWLER_BACKLOG_THRESHOLD = 13;//正常情况下大于10个就通知桌面
 let crawlerWindowId = null;
 let backlogWarningArmed = true;
 
@@ -379,7 +379,8 @@ function finishWorkMergeSite(task, capture) {
   const job = workMergeJobs.get(task.mergeRequestId);
   if (!job || job.finalized || task.done) return;
   job.perSite[task.type] = capture;
-  finishCrawlerTask(task, capture.status === WorkCapture.statuses.AccessRequired);
+  if (!capture.ok) console.warn("DarkEye: 保留未采集成功的标签页", task.type, capture.status, capture.detail);
+  finishCrawlerTask(task, capture.ok);
   if (job.sites.every((site) => Object.hasOwn(job.perSite, site))) {
     runWorkMergeAndFinish(task.mergeRequestId);
   }
@@ -426,47 +427,44 @@ function startWorkMergeFetch(requestId, serial) {
   }
 }
 
-function maybeNotifyCrawlerBacklog() {
-  if (crawlerWindowId === null) {
-    return Promise.resolve();
+function notifyCrawlerBacklog(count) {
+  if (count >= CRAWLER_MAX_TABS && backlogWarningArmed) {
+    backlogWarningArmed = false;
+    fetch(`${DARKEYE_URL}/api/v1/crawler-backlog-warning`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        browser: "chrome",
+        count,
+        threshold: CRAWLER_MAX_TABS,
+      }),
+    }).catch((err) => {
+      console.error("DarkEye: crawler-backlog-warning failed", err);
+    });
   }
-  return chrome.tabs
-    .query({ windowId: crawlerWindowId })
-    .then((tabs) => {
-      const count = tabs.length;
-      if (count >= CRAWLER_BACKLOG_THRESHOLD && backlogWarningArmed) {
-        backlogWarningArmed = false;
-        fetch(`${DARKEYE_URL}/api/v1/crawler-backlog-warning`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            browser: "chrome",
-            count,
-            threshold: CRAWLER_BACKLOG_THRESHOLD,
-          }),
-        }).catch((err) => {
-          console.error("DarkEye: crawler-backlog-warning failed", err);
-        });
-      }
-      if (count < CRAWLER_BACKLOG_THRESHOLD) {
-        backlogWarningArmed = true;
-      }
-    })
+  if (count < CRAWLER_MAX_TABS) {
+    backlogWarningArmed = true;
+  }
+}
+
+function maybeNotifyCrawlerBacklog() {
+  if (crawlerWindowId === null) return;
+  chrome.tabs.query({ windowId: crawlerWindowId })
+    .then((tabs) => notifyCrawlerBacklog(tabs.length))
     .catch((err) => {
       console.error("DarkEye: maybeNotifyCrawlerBacklog", err);
     });
 }
 
-function finishCrawlerTask(task, keepTab = false) {
+function finishCrawlerTask(task, succeeded = false) {
   if (task.done) return;
   task.done = true;
   clearTimeout(task.timer);
-  const queued = crawlerLaunchQueue.indexOf(task);
-  if (queued >= 0) crawlerLaunchQueue.splice(queued, 1);
   if (task.tabId !== undefined) {
     pendingCrawlers.delete(task.tabId);
     clearTabCrawlerReloadState(task.tabId);
-    if (!keepTab) closeCrawlerTab(task.tabId);
+    crawlerTabs.delete(task.tabId);
+    if (succeeded) closeCrawlerTab(task.tabId);
   }
 }
 
@@ -502,27 +500,17 @@ function setCrawlerPhase(task, phase, milliseconds) {
   task.timer = setTimeout(() => failCrawlerTask(task, "阶段超时", true), milliseconds);
 }
 
-function crawlerSource(type) {
-  return type === "javtxt-top-actresses" ? "javtxt" : type;
-}
-
-function crawlerTabSource(tab) {
-  const tracked = crawlerTabs.get(tab.id);
-  if (tracked) return crawlerSource(tracked.type);
-  try {
-    const host = new URL(tab.pendingUrl || tab.url).hostname.replace(/^www\./, "");
-    return {
-      "javlibrary.com": "javlib", "javdb.com": "javdb", "javtxt.com": "javtxt",
-      "avdanyuwiki.com": "avdanyuwiki", "avbase.net": "avbase", "minnano-av.com": "minnano",
-    }[host];
-  } catch {
-    return undefined;
-  }
+function cancelCrawlerClose(tabId) {
+  clearTimeout(crawlerCloseTimers.get(tabId));
+  crawlerCloseTimers.delete(tabId);
 }
 
 function closeCrawlerTab(tabId) {
-  // Count the tab until onRemoved confirms that the browser released it.
-  setTimeout(() => chrome.tabs.remove(tabId).catch(() => {}), 0);
+  cancelCrawlerClose(tabId);
+  crawlerCloseTimers.set(tabId, setTimeout(() => {
+    crawlerCloseTimers.delete(tabId);
+    chrome.tabs.remove(tabId).catch(() => {});
+  }, CRAWLER_SUCCESS_CLOSE_MS));
 }
 
 function classifyCrawlerCreateError(error) {
@@ -540,45 +528,77 @@ function classifyCrawlerCreateError(error) {
   return "create_failed";
 }
 
-async function pumpCrawlerLaunchQueue() {
-  if (crawlerLaunching || !crawlerLaunchQueue.length) return;
-  crawlerLaunching = true;
+// Space automatic searches independently of tab lifetime. Direct detail URLs
+// and other sites can start while a search is cooling down.
+const MINNANO_HOME = "https://www.minnano-av.com/";
+const manualMinnanoSearches = new Map();
+const MINNANO_SEARCH_INTERVAL_MS = 8000;
+const MINNANO_BACKOFF_MS = 15000;
+let nextMinnanoSearchAt = 0;
+
+function handleMinnanoLimit(message, sender) {
+  const task = crawlerTabs.get(sender.tab?.id);
+  if (!task?.minnanoSearch || task.done ||
+      task.context.actress_http_request_id !== message.context?.actress_http_request_id) return;
+  if (task.waitingForRetry) return;
+  nextMinnanoSearchAt = Date.now() + MINNANO_BACKOFF_MS;
+  if (task.retriedLimit) {
+    failCrawlerTask(task, "Minnano-AV 搜索间隔过短，请稍后重试");
+    return;
+  }
+  task.retriedLimit = true;
+  task.waitingForRetry = true;
+  task.retryUrl = sender.tab.url;
+  createCrawlerTab(task);
+}
+
+async function launchCrawlerTab(task) {
+  if (task.done) return;
+  if (crawlerCircuit) return failCrawlerTask(task, crawlerCircuit);
+  if (task.minnanoSearch && nextMinnanoSearchAt > Date.now()) {
+    setTimeout(() => createCrawlerTab(task), nextMinnanoSearchAt - Date.now());
+    return;
+  }
   let windowId;
-  let task;
   try {
-    if (crawlerCircuit) {
-      for (const queued of [...crawlerLaunchQueue]) failCrawlerTask(queued, crawlerCircuit);
+    if (task.waitingForRetry) {
+      const tab = await chrome.tabs.get(task.tabId);
+      if (task.done) return;
+      if (!task.retryUrl || tab.url !== task.retryUrl || tab.pendingUrl)
+        return failCrawlerTask(task, "Minnano-AV 搜索页已切换，取消重试");
+      task.waitingForRetry = false;
+      nextMinnanoSearchAt = Date.now() + MINNANO_SEARCH_INTERVAL_MS;
+      pendingCrawlers.set(tab.id, task);
+      chrome.tabs.update(tab.id, { url: MINNANO_HOME }).catch(error => failCrawlerTask(task, String(error)));
       return;
     }
-    if (!crawlerLaunchQueue.some((queued) => queued.retryAfter <= Date.now())) return;
     windowId = await ensureCrawlerWindowId();
     const tabs = await chrome.tabs.query({ windowId });
-    if (tabs.length >= CRAWLER_MAX_TABS || crawlerTabs.size >= CRAWLER_MAX_TABS - 1) return;
-    task = crawlerLaunchQueue.find((queued) =>
-      queued.retryAfter <= Date.now() &&
-      tabs.filter((tab) => crawlerTabSource(tab) === crawlerSource(queued.type)).length
-        < CRAWLER_MAX_PER_SOURCE
-    );
-    if (!task) return;
+    if (task.done) return;
+    notifyCrawlerBacklog(tabs.length);
+    if (tabs.length >= CRAWLER_MAX_TABS) {
+      return failCrawlerTask(task, "crawler_tab_limit: 采集窗口标签已满，请关闭多余标签后重试");
+    }
     const tab = await chrome.tabs.create({ windowId, url: "about:blank", active: false });
     if (tab?.id === undefined) throw new Error("Browser returned no tab ID");
     task.tabId = tab.id;
     crawlerTabs.set(tab.id, task);
     if (task.done) {
-      closeCrawlerTab(tab.id);
+      crawlerTabs.delete(tab.id);
+      chrome.tabs.remove(tab.id).catch(() => {});
       return;
     }
-    crawlerLaunchQueue.splice(crawlerLaunchQueue.indexOf(task), 1);
     setCrawlerPhase(task, "page_load", CRAWLER_LOAD_MS);
     pendingCrawlers.set(tab.id, task);
     if (task.mergeRequestId && task.type === "avbase") {
       workMergeJobs.get(task.mergeRequestId).avbaseTabId = tab.id;
     }
+    if (task.minnanoSearch) nextMinnanoSearchAt = Date.now() + MINNANO_SEARCH_INTERVAL_MS;
     chrome.tabs.update(tab.id, { url: task.url }).catch((error) => {
       failCrawlerTask(task, String(error));
     });
     crawlerCreateFailures = 0;
-    maybeNotifyCrawlerBacklog();
+    notifyCrawlerBacklog(tabs.length + 1);
   } catch (error) {
     const kind = classifyCrawlerCreateError(error);
     if (kind === "window_closed" && windowId === crawlerWindowId) {
@@ -589,34 +609,26 @@ async function pumpCrawlerLaunchQueue() {
     } else if (kind !== "permission" && ++crawlerCreateFailures >= CRAWLER_CIRCUIT_FAILURES) {
       crawlerCircuit = "crawler_circuit_open: 连续创建失败，请检查浏览器并重新加载采集扩展";
     }
-    task ??= crawlerLaunchQueue.find((queued) => queued.retryAfter <= Date.now());
-    if (task && !task.done) {
-      task.attempts += 1;
-      if (crawlerCircuit || !["window_closed", "temporary"].includes(kind) ||
-          task.attempts >= CRAWLER_CREATE_ATTEMPTS) {
-        failCrawlerTask(task, crawlerCircuit || kind + ": " + error);
-      } else {
-        task.retryAfter = Date.now() + 250 * 2 ** (task.attempts - 1);
-      }
-    }
-  } finally {
-    crawlerLaunching = false;
-    if (crawlerLaunchQueue.length && crawlerLaunchPoll === null) {
-      crawlerLaunchPoll = setTimeout(() => {
-        crawlerLaunchPoll = null;
-        pumpCrawlerLaunchQueue();
-      }, 100);
+    if (task.done) return;
+    task.attempts += 1;
+    if (crawlerCircuit || !["window_closed", "temporary"].includes(kind) ||
+        task.attempts >= CRAWLER_CREATE_ATTEMPTS) {
+      failCrawlerTask(task, crawlerCircuit || kind + ": " + error);
+    } else {
+      setTimeout(() => createCrawlerTab(task), 250 * 2 ** (task.attempts - 1));
     }
   }
+}
+
+function createCrawlerTab(task) {
+  crawlerCreateLock = crawlerCreateLock.then(() => launchCrawlerTab(task)).catch(console.error);
 }
 
 function addTabInCrawlerWindow(url, task) {
   task.url = url;
   task.attempts = 0;
-  task.retryAfter = 0;
-  setCrawlerPhase(task, "startup", CRAWLER_START_MS);
-  crawlerLaunchQueue.push(task);
-  pumpCrawlerLaunchQueue();
+  setCrawlerPhase(task, "startup", task.minnanoSearch ? 30000 : CRAWLER_START_MS);
+  createCrawlerTab(task);
 }
 
 /**
@@ -627,15 +639,7 @@ function startMinnanoActressHttpFetch(requestId, actressJpName, minnanoUrlFragme
   const jp = String(actressJpName || "").trim();
   if (!jp) return;
   const mid = String(minnanoUrlFragment || "").trim();
-  let url;
-  if (mid) {
-    url = "https://www.minnano-av.com/actress" + mid + ".html";
-  } else {
-    url =
-      "https://www.minnano-av.com/search_result.php?search_scope=actress&search_word=" +
-      encodeURIComponent(jp) +
-      "&search=+Go+";
-  }
+  const url = mid ? MINNANO_HOME + "actress" + mid + ".html" : MINNANO_HOME;
   const httpCtx = {
     actress_http_request_id: String(requestId),
     persist: false,
@@ -646,6 +650,7 @@ function startMinnanoActressHttpFetch(requestId, actressJpName, minnanoUrlFragme
   }
   addTabInCrawlerWindow(url, {
     type: "minnano",
+    minnanoSearch: !mid,
     serial: jp,
     context: httpCtx,
   });
@@ -674,6 +679,19 @@ function handleCommand(data) {//处理服务器发送来的命令
     const target = data.target || "new_tab";
     const ctx = data.context || null;
 
+    if (target === "new_tab" && url?.startsWith(MINNANO_HOME + "search_result.php?")) {
+      const query = new URL(url).searchParams;
+      const jpName = query.get("search_word")?.trim();
+      if (jpName && query.get("search_scope") === "actress") {
+        // Keep the editor context, but leave result selection and capture to the user.
+        chrome.tabs.create({ url: "about:blank" }).then(async tab => {
+          if (ctx) await rememberTabNavigateContext(tab.id, ctx);
+          manualMinnanoSearches.set(tab.id, jpName);
+          await chrome.tabs.update(tab.id, { url: MINNANO_HOME });
+        }).catch(console.error);
+        return;
+      }
+    }
     if (target === "new_tab") {
       chrome.tabs.create({ url: url }).then((tab) => {
           if (ctx != null && tab && tab.id !== undefined) {
@@ -867,7 +885,9 @@ function sendCrawlerMessageWithRetry(tabId, msg, label) {
 
 // 主框架导航失败：仅处理专用爬虫窗口内待下发的标签（pendingCrawlers）
 chrome.webNavigation.onErrorOccurred.addListener((details) => {
-  if (details.frameId !== 0) return;
+  if (details.frameId !== 0 || details.url === "about:blank") return;
+  // A redirect can cancel the previous navigation before the real page loads.
+  if (/ABORTED|CANCELLED|CANCELED|BINDING_REDIRECTED/i.test(details.error || "")) return;
   if (!pendingCrawlers.has(details.tabId)) return;
   tryAutoReloadPendingCrawlerTab(
     details.tabId,
@@ -878,6 +898,14 @@ chrome.webNavigation.onErrorOccurred.addListener((details) => {
 
 // 监听页面加载完成，启动对应爬虫 content script
 chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
+  if (changeInfo.url || changeInfo.status === "loading") cancelCrawlerClose(tabId);
+  if (changeInfo.status === "complete" && manualMinnanoSearches.has(tabId) && tab.url !== "about:blank") {
+    const jpName = manualMinnanoSearches.get(tabId);
+    manualMinnanoSearches.delete(tabId);
+    if (tab.url === MINNANO_HOME) {
+      chrome.tabs.sendMessage(tabId, { command: "minnano-manual-search", jpName }).catch(console.error);
+    }
+  }
   if (
     changeInfo.status === "complete" &&
     crawlerWindowId !== null &&
@@ -959,11 +987,12 @@ chrome.windows.onRemoved.addListener((windowId) => {
 });
 
 chrome.tabs.onRemoved.addListener((tabId) => {
+  cancelCrawlerClose(tabId);
+  manualMinnanoSearches.delete(tabId);
   const task = crawlerTabs.get(tabId);
   crawlerTabs.delete(tabId);
   if (task) task.tabId = undefined;
   failCrawlerTask(task, "tab_closed: 采集标签已关闭");
-  pumpCrawlerLaunchQueue();
   tabNavigateContext.delete(tabId);
   chrome.storage.session.remove("navigateContext:" + tabId).catch(console.error);
   pendingCrawlers.delete(tabId);
@@ -1004,7 +1033,7 @@ function sendMinnanoCapture(message, sender, sendResponse, tabCtx) {
                 if (sender.tab && sender.tab.id !== undefined) {
                     const tid = sender.tab.id;
                     const task = crawlerTabs.get(tid);
-                    if (task) finishCrawlerTask(task);
+                    if (task) finishCrawlerTask(task, syncBody.ok);
                 }
             })
             .catch((error) => {
@@ -1040,9 +1069,7 @@ function sendMinnanoCapture(message, sender, sendResponse, tabCtx) {
                 sender.tab.id !== undefined
             ) {
                 const tid = sender.tab.id;
-                setTimeout(() => {
-                    chrome.tabs.remove(tid);
-                }, 10000);
+                closeCrawlerTab(tid);
             }
         })
         .catch((error) => {
@@ -1064,6 +1091,17 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
 //这个是向服务器发送的消息
+    if (["avdanyuwiki-ready", "avbase-ready", "javtxt-ready"].includes(message.command)) {
+        const site = message.command.split("-")[0];
+        const tabId = sender.tab?.id;
+        const task = pendingCrawlers.get(tabId);
+        if (task?.type === site && !pendingCrawlerMessageInFlight.has(tabId)) {
+            sendCrawlerMessageWithRetry(tabId, {
+                command: site + "-dvdid", serial: task.serial, mergeRequestId: task.mergeRequestId
+            }, task.type);
+        }
+        return false;
+    }
     if (message.command === "check_existence") {
         // 批量检查番号是否存在于本地数据库
         fetch(`${DARKEYE_URL}/api/v1/check_existence`, {
@@ -1098,6 +1136,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             .then((context) => sendResponse({ context }))
             .catch((error) => sendResponse({ context: null, error: String(error) }));
         return true;
+    }
+    if (message.command === "capture_minnano_actress" && message.error === "minnano_rate_limited") {
+        handleMinnanoLimit(message, sender);
+        sendResponse({ ok: true });
+        return false;
     }
     if (message.command === "capture_minnano_actress") {
         const tabId = sender.tab && sender.tab.id;
@@ -1206,7 +1249,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             console.log("DarkEye: top-actresses-result ok", data);
             if (sender.tab && sender.tab.id) {
                 const task = crawlerTabs.get(sender.tab.id);
-                if (task) finishCrawlerTask(task);
+                if (task) finishCrawlerTask(task, topPayload.ok);
             }
         })
         .catch(error => {

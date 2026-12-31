@@ -9,8 +9,7 @@ VerticalTextLayout::VerticalTextLayout(const QFontMetrics &metrics,
                                        qreal columnSpacing)
     : m_metrics(metrics), m_lineSpacing(lineSpacing),
       m_columnSpacing(columnSpacing),
-      m_characterHeight(metrics.height() + lineSpacing),
-      m_characterWidth(metrics.maxWidth())
+      m_characterHeight(metrics.height() + lineSpacing)
 {
 }
 
@@ -67,22 +66,38 @@ VerticalTextLayout::splitTextBlocks(const QString &text)
     return blocks;
 }
 
+qreal VerticalTextLayout::columnWidth(const QVector<TextRun> &runs) const
+{
+    // maxWidth() only describes the primary font. CJK fallback glyphs can be wider.
+    int width = 0;
+    for (const TextRun &run : runs) {
+        if (run.english) {
+            width = qMax(width, m_metrics.height());
+        } else {
+            for (const QChar character : run.text)
+                width = qMax(width, m_metrics.horizontalAdvance(QString(character)));
+        }
+    }
+    return width;
+}
+
 QVector<VerticalTextBlock> VerticalTextLayout::calculateLayout(
     const QString &source, qreal width, qreal height) const
 {
-    const QString text = replaceEllipsis(source);
+    const auto runs = splitTextBlocks(replaceEllipsis(source));
+    const qreal characterWidth = columnWidth(runs);
     QVector<VerticalTextBlock> result;
-    qreal x = width - m_characterWidth;
+    qreal x = width - characterWidth;
     qreal y = 0.0;
     bool exhausted = false;
 
     const auto nextColumn = [&] {
         y = 0.0;
-        x -= m_characterWidth + m_columnSpacing;
-        return x + m_characterWidth > 0.0;
+        x -= characterWidth + m_columnSpacing;
+        return x + characterWidth > 0.0;
     };
 
-    for (const TextRun &run : splitTextBlocks(text)) {
+    for (const TextRun &run : runs) {
         if (exhausted) break;
         if (run.english) {
             const qreal blockHeight = m_metrics.horizontalAdvance(run.text);
@@ -91,7 +106,7 @@ QVector<VerticalTextBlock> VerticalTextLayout::calculateLayout(
                 break;
             }
             result.append({run.text, true,
-                           QRectF(x, y, m_characterWidth, blockHeight),
+                           QRectF(x, y, characterWidth, blockHeight),
                            90.0, qreal(m_metrics.ascent())});
             y += blockHeight + m_lineSpacing;
             continue;
@@ -103,7 +118,7 @@ QVector<VerticalTextBlock> VerticalTextLayout::calculateLayout(
                 break;
             }
             result.append({QString(character), false,
-                           QRectF(x, y, m_characterWidth, m_characterHeight)});
+                           QRectF(x, y, characterWidth, m_characterHeight)});
             y += m_characterHeight;
         }
     }
@@ -112,8 +127,9 @@ QVector<VerticalTextBlock> VerticalTextLayout::calculateLayout(
 
 QSize VerticalTextLayout::calculateSize(const QString &source, int height) const
 {
-    const QString text = replaceEllipsis(source);
-    if (text.isEmpty()) return {50, 50};
+    const auto runs = splitTextBlocks(replaceEllipsis(source));
+    const qreal characterWidth = columnWidth(runs);
+    if (runs.isEmpty()) return {50, 50};
     qreal maximumHeight = 0.0;
     qreal currentHeight = 0.0;
     int columns = 1;
@@ -127,7 +143,7 @@ QSize VerticalTextLayout::calculateSize(const QString &source, int height) const
         }
         maximumHeight = qMax(maximumHeight, currentHeight);
     };
-    for (const TextRun &run : splitTextBlocks(text)) {
+    for (const TextRun &run : runs) {
         if (run.english) {
             appendHeight(m_metrics.horizontalAdvance(run.text) + m_lineSpacing);
         } else {
@@ -136,7 +152,7 @@ QSize VerticalTextLayout::calculateSize(const QString &source, int height) const
             }
         }
     }
-    const qreal totalWidth = columns * m_characterWidth
+    const qreal totalWidth = columns * characterWidth
         + qMax(0, columns - 1) * m_columnSpacing;
     return {qCeil(totalWidth), qCeil(height > 0
         ? qMin(qreal(height), maximumHeight) : maximumHeight)};

@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(Darkeye VERSION 1.4.0 LANGUAGES CXX)
+project(Darkeye VERSION 1.4.1 LANGUAGES CXX)
 
 if(DEFINED CMAKE_TOOLCHAIN_FILE)
     message(VERBOSE "CMake toolchain file: ${CMAKE_TOOLCHAIN_FILE}")

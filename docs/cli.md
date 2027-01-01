@@ -1,15 +1,17 @@
 # DarkEye 命令行
 
-`darkeye-cli` 在一次调用中完成一个命令，桌面端关闭时也能查询和修改标签。旧 MCP 服务、令牌、权限页和 stdio 程序已移除。使用旧客户端的自动化需要切换到下表中的命令。HTTP 服务仍由桌面端提供。
+`darkeye-cli` 在一次调用中完成一个命令，桌面端关闭时也能查询和修改公共库中的作品、人物和标签。采集任务由桌面端领取。
 
 ## 发现命令和接口
+
+将 CLI 同目录的 [SKILL.md](SKILL.md) 提供给 Codex，可让它按当前版本的命令查询和修改数据。Windows 下该文件位于 `darkeye-cli.exe` 旁，macOS 应用包内的 `Contents/MacOS/SKILL.md` 是指向 `../Resources/docs/SKILL.md` 的相对链接。单独复制时请复制链接指向的文件内容。
 
 下面的命令使用 CLI 内置资源，无需打开桌面端或初始化数据库。
 
 | 命令 | 输出 |
 | --- | --- |
 | `darkeye-cli --help` | JSON 的 `help` 字段列出全局选项和命令 |
-| `darkeye-cli tag merge --help` | 单条命令的参数、JSON 示例及确认方式。也可用 `tag --help` 或 `crawl --help` 查看整组命令 |
+| `darkeye-cli tag merge --help` | 单条命令的参数、JSON 示例及确认方式。也可用 `work --help`、`person --help`、`tag --help` 或 `crawl --help` 查看整组命令 |
 | `darkeye-cli --docs` | 本指南的 UTF-8 Markdown 原文。加 `--json` 后从 `docs` 字段读取 |
 | `darkeye-cli --capabilities` | JSON 命令清单，包含用法、选项、示例、读写属性、预览和确认要求 |
 | `darkeye-cli --version` | JSON 中的 `version` 表示软件版本，`api_version` 表示接口版本 |
@@ -21,6 +23,28 @@
 请先用桌面端初始化或升级数据库。CLI 默认沿用桌面端的路径规则，包括便携配置和 `DARKEYE_DATA_DIR`。多库环境建议每次传入 `--data-dir`，指向包含 `settings.ini` 的数据目录。公共库默认位于 `public/public.db`，可由该目录的配置覆盖。目录、文件或结构不符合要求时退出，不初始化、不升级。
 
 CLI 继承当前操作系统账户的文件权限。原 MCP 只读授权不再约束 CLI。自动化工具只需查询时，应限制其文件写入权限。删除确认参数只防误操作。查询使用只读连接，默认省略详情和作品样本。
+
+## 作品与人物
+
+```sh
+darkeye-cli work list --limit 20 --offset 0
+darkeye-cli work search ABC-123
+darkeye-cli work get 100
+darkeye-cli work update 100 --title "新标题" --runtime 95 --dry-run
+darkeye-cli person list --kind actor
+darkeye-cli person search 山田
+darkeye-cli person get 7 --kind actress
+darkeye-cli person update 7 --kind actress --name "新名字" --birthday 1990-01-01 --dry-run
+```
+
+- `list` 和 `search` 返回 `items`、匹配总数 `total`、`limit`（默认 20，范围 1–100）和 `offset`（默认 0）。ID 为十进制字符串。用查询结果中的 ID 替换示例值。
+- 作品按番号升序排列，搜索范围包括番号、多语言标题、导演和备注。已软删除的作品不可查询或修改。`work get` 的 `item` 包含标题、简介、标签、参演人物等。
+- 人物可按姓名或别名搜索。省略 `--kind` 时先列出 actress，再列出 actor。两类人物的 ID 可能重复，查看或修改时必须传入查询结果中的 `--kind` 和 ID。`person get` 返回的 `item.names` 包含多语言姓名和别名，`work_count` 统计未删除的关联作品。
+- `work update` 支持 `--title`、`--story`（简体中文）、`--jp-title`、`--jp-story`、`--director`、`--release-date`、`--runtime`（分钟）和 `--notes`。
+- `person update` 支持 `--name`（中文主名）、`--jp-name`（日文主名）、`--birthday`、`--height`（厘米）、`--notes` 和 `--birthplace`（仅 actress）。姓名只修改已有主名行，保留别名。
+- 一次可修改一个 ID 的多个字段。日期使用 YYYY-MM-DD，数字为正整数，姓名不能为空。缺少修改字段或参数不适用时返回 `INVALID_PARAMS`，记录不存在时返回 `NOT_FOUND`。
+
+先用 `--dry-run` 核对 `before` 和 `after`，确认后将同一命令的 `--dry-run` 换成 `--confirm`。两者必须且只能选一个。预览不锁定后续写入，确认时会重新读取当前记录，在一个事务中只更新指定字段。未发生变化时 `changed` 为假，只有实际提交修改后 `applied` 才为真。操作不会自动备份。
 
 ## 标签命令
 

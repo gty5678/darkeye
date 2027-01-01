@@ -11,6 +11,8 @@ struct Work;
 bool importJpeg(const QString &managedDirectory, const QString &sourcePath,
                 const QString &fileName, const QString &purpose, QString *relativePath,
                 QString *errorMessage, bool createNew);
+bool createCoverJpeg(const QString &directory, const QString &targetPath, const QImage &image);
+bool rollbackCreatedImage(const QString &path);
 QImage imageForJpeg(const QImage &image);
 
 QString alternateCoverPath(const Work &work, const QString &extension);

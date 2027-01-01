@@ -148,7 +148,10 @@ private slots:
         view.blockSignals(false);
         view.showMinimized();
         QTRY_COMPARE(view.statistics().historyBytes,0);
+        // Cocoa completes the native minimize transition asynchronously.
+        QTRY_VERIFY(!view.windowHandle()->isExposed());
         view.showNormal();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
         QTRY_COMPARE(view.statistics().accumulationSamples,8);
     }
 
@@ -721,13 +724,22 @@ private slots:
                  qPrintable(QStringLiteral("flat=%1 bent=%2 thin=%3")
                                 .arg(flat.red()).arg(bent.red()).arg(thinColor.red())));
         view->resize(400,260); QVERIFY(!view->grabFramebuffer().isNull());
-        view->setSampleCount(4); QVERIFY(!view->grabFramebuffer().isNull());
+        view->setSceneSampleCount(4); QVERIFY(!view->grabFramebuffer().isNull());
+        QCOMPARE(view->sampleCount(),1);
+        QCOMPARE(view->statistics().samples,4);
         QWidget secondHost; secondHost.resize(400,260); view->setParent(&secondHost); view->show(); secondHost.show();
         QVERIFY(QTest::qWaitForWindowExposed(&secondHost)); QVERIFY(!view->grabFramebuffer().isNull());
         const auto targetBytes=[&] { return view->statistics().textureBytes-view->statistics().sourceTextureBytes; };
         const auto withSnapshot=targetBytes();
-        draw(opaque); QVERIFY(targetBytes()<withSnapshot);
-        draw(clear); QCOMPARE(targetBytes(),withSnapshot);
+        draw(opaque);
+        const QSize pixels = view->statistics().pixelSize;
+        QCOMPARE(withSnapshot-targetBytes(),quint64(pixels.width())*pixels.height()*8);
+        scene->setMesh(behind,mesh,background);
+        QVERIFY(colorNear(draw(clear),transmitted,3));
+        QCOMPARE(targetBytes(),withSnapshot);
+        view->setSceneSampleCount(1);
+        QVERIFY(colorNear(draw(clear),transmitted,3));
+        QCOMPARE(view->statistics().samples,1);
         QVERIFY2(view->lastError().isEmpty(),qPrintable(view->lastError()));
         view->setParent(&host); view->show();
         QVERIFY(!view->grabFramebuffer().isNull()); // initialize on the surviving top-level QRhi

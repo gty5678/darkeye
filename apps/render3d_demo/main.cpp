@@ -107,7 +107,7 @@ public:
             m_view->setCameraDistance(float(value) / 10.0f);
         });
         connect(m_samples, &QComboBox::currentIndexChanged, this, [this](int index) {
-            m_view->setSampleCount(index == 0 ? 1 : 4);
+            m_view->setSceneSampleCount(index == 0 ? 1 : 4);
             m_view->update();
         });
         connect(reset, &QPushButton::clicked, this, [this] {
@@ -197,7 +197,7 @@ private:
         applyScene();
         updateRotation();
         m_view->setCameraDistance(float(m_distance->value()) / 10.0f);
-        m_view->setSampleCount(m_samples->currentIndex() == 0 ? 1 : 4);
+        m_view->setSceneSampleCount(m_samples->currentIndex() == 0 ? 1 : 4);
         m_view->show();
         updateAnimation();
     }

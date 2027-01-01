@@ -161,6 +161,11 @@ function(darkeye_configure_packaging target)
         NO_TRANSLATIONS
     )
 
+    if(APPLE AND is_bundle)
+        # macdeployqt runs otool on every entry in MacOS. The CLI install
+        # step restores the skill link after deployment.
+        install(CODE "file(REMOVE \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${target}.app/Contents/MacOS/SKILL.md\")")
+    endif()
     install(SCRIPT "${deploy_script}")
 
 endfunction()
@@ -169,11 +174,31 @@ endfunction()
 # placed directly in Darkeye.app/Contents/MacOS (not a separate .app bundle);
 # on Windows it is a console executable in the same directory as Darkeye.exe.
 function(darkeye_configure_cli_helper helper_target main_target)
+    set(skill "${PROJECT_SOURCE_DIR}/docs/SKILL.md")
+    set(skill_path "$<TARGET_FILE_DIR:${main_target}>/SKILL.md")
     if(APPLE)
         set(helper_install_dir "${main_target}.app/Contents/MacOS")
+        # codesign treats regular files in Contents/MacOS as nested code.
+        # Keep the document in Resources/docs and install the relative link.
+        set(skill_command create_symlink "../Resources/docs/SKILL.md")
+        install(FILES "${skill_path}" DESTINATION "${helper_install_dir}")
     else()
         set(helper_install_dir "${CMAKE_INSTALL_BINDIR}")
+        set(skill_command copy_if_different "${skill}")
+        install(FILES "${skill}" DESTINATION "${helper_install_dir}")
     endif()
+    # Refresh even when only the Markdown changed and no relink is needed.
+    add_custom_target(${helper_target}_skill
+        COMMAND "${CMAKE_COMMAND}" -E make_directory
+            "$<TARGET_FILE_DIR:${helper_target}>" "$<TARGET_FILE_DIR:${main_target}>"
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${skill}" "$<TARGET_FILE_DIR:${helper_target}>/SKILL.md"
+        COMMAND "${CMAKE_COMMAND}" -E ${skill_command} "${skill_path}"
+        DEPENDS "${skill}"
+        VERBATIM)
+    if(APPLE)
+        add_dependencies(${helper_target}_skill ${main_target}_runtime_resources)
+    endif()
+    add_dependencies(${helper_target} ${helper_target}_skill)
     add_custom_command(TARGET ${helper_target} POST_BUILD
         COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:${main_target}>"
         COMMAND "${CMAKE_COMMAND}" -E copy_if_different

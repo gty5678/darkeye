@@ -209,12 +209,21 @@ public:
     void setThumbnail(const QString &path, bool urlButNoImage)
     {
         m_label->clear();
-        const QPixmap pixmap(path);
-        if (!pixmap.isNull())
+        const QSize bounds(fanartThumbSide, fanartThumbSide);
+        QImage image;
+        if (!path.isEmpty())
         {
-            m_label->setPixmap(pixmap.scaled(fanartThumbSide, fanartThumbSide,
-                                              Qt::KeepAspectRatio,
-                                              Qt::SmoothTransformation));
+            QImageReader reader(path);
+            const QSize source = reader.size();
+            if (!source.isEmpty())
+                reader.setScaledSize(source.scaled(bounds, Qt::KeepAspectRatio));
+            image = reader.read();
+        }
+        if (!image.isNull())
+        {
+            if (image.width() > bounds.width() || image.height() > bounds.height())
+                image = image.scaled(bounds, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+            m_label->setPixmap(QPixmap::fromImage(std::move(image)));
         }
         else
         {

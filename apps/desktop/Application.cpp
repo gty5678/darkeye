@@ -6,8 +6,10 @@
 #include "app/Resources.h"
 #include "crawler/ManagedCollector.h"
 #include "cover_maker/UpscaleService.h"
+#include "database/DatabaseMaintenanceService.h"
 #include "database/repositories/WorkRepository.h"
 #include "darkeye_ui/components/ColorWheel.h"
+#include "darkeye_ui/components/ToastNotification.h"
 #include "darkeye_ui/theme/ThemeService.h"
 #include "http/LocalApiServer.h"
 #include "MainWindow.h"
@@ -742,6 +744,7 @@ Application::~Application()
     m_localApiServer.reset();
     m_mainWindow.reset();
     m_runtime.reset();
+    runAutomaticBackup(false);
     if (m_logInitialized) qInfo() << "Darkeye C++ stopped";
     if (m_logInitialized) LogService::shutdown();
 }
@@ -764,6 +767,39 @@ void Application::startBackgroundServices()
             cover_maker::UpscaleService::instance().start();
     });
     QTimer::singleShot(2000, &m_application, [this] { checkForUpdatesAutomatically(); });
+    QTimer::singleShot(300, &m_application, [this] { runAutomaticBackup(true); });
+}
+
+void Application::runAutomaticBackup(bool startup)
+{
+    if (m_startupFailed) return;
+    const AppSettings::Backup backup = settings::app(m_paths.settingsFile()).backup;
+    if (!backup.enabled || (startup ? !backup.onStartup : !backup.onExit)) return;
+    auto &publicDatabase = m_databaseManager.publicConnection();
+    auto &privateDatabase = m_databaseManager.privateConnection();
+    if (!publicDatabase.isOpen() || !privateDatabase.isOpen()) return;
+
+    QElapsedTimer elapsed;
+    elapsed.start();
+    const auto result = DatabaseMaintenanceService::createAutomaticBackups(
+        publicDatabase.database(), privateDatabase.database(),
+        m_paths.publicBackupDirectory(), m_paths.privateBackupDirectory(),
+        backup.retentionCount);
+    const QString timing = QStringLiteral("%1 ms").arg(elapsed.elapsed());
+    if (result.succeeded) {
+        qInfo().noquote() << QStringLiteral("[backup] %1 automatic backup succeeded in %2: %3")
+                                 .arg(startup ? QStringLiteral("startup") : QStringLiteral("exit"),
+                                      timing, result.message);
+        return;
+    }
+    qWarning().noquote() << QStringLiteral("[backup] %1 automatic backup failed in %2: %3")
+                                .arg(startup ? QStringLiteral("startup") : QStringLiteral("exit"),
+                                     timing, result.message);
+    if (startup && m_mainWindow) {
+        Toast::showWarning(m_mainWindow.get(),
+                           QCoreApplication::translate("Darkeye", "自动备份失败：%1").arg(result.message),
+                           &m_themeService, 8000);
+    }
 }
 
 void Application::startCollector()

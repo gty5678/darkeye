@@ -7,6 +7,7 @@
 #include "database/repositories/WorkRepository.h"
 
 #include "ManagedImages_p.h"
+#include "settings/Paths.h"
 #include <QCache>
 #include <QCryptographicHash>
 #include <QMutex>
@@ -40,8 +41,26 @@ QImage imageForJpeg(const QImage &image)
 namespace media {
 namespace {
 QMutex mutex;
-// Eviction and restart both fall back to retaining the file.
-QCache<QString, QByteArray> created(2048);
+// Keep provenance outside image directories so snapshots and image audits
+// never mistake these records for resources. No plaintext paths are stored.
+QCache<QString, QByteArray> transientRecords(2048);
+
+QString recordPath(const QString &absolutePath)
+{
+    const auto root = settings::Paths().dataDirectory();
+    if (root.isEmpty()) return {};
+    const auto key = QString::fromLatin1(QCryptographicHash::hash(
+        absolutePath.toUtf8(), QCryptographicHash::Sha256).toHex());
+    return QDir(root).filePath(QStringLiteral("image-ownership/%1/%2").arg(key.left(2), key.mid(2)));
+}
+
+QByteArray fingerprint(const QFileInfo &file, const QByteArray &digest)
+{
+    // A replacement at the same path may even have identical bytes.
+    const auto birth = file.birthTime();
+    if (digest.size() != 32 || !file.isFile() || file.isSymLink()) return {};
+    return digest.toHex() + ':' + QByteArray::number(birth.isValid() ? birth.toMSecsSinceEpoch() : -1);
+}
 }
 
 QByteArray imageDigest(const QString &path)
@@ -56,21 +75,44 @@ QByteArray imageDigest(const QString &path)
 void recordCreation(const QString &path, const QByteArray &digest)
 {
     QMutexLocker lock(&mutex);
-    created.insert(QFileInfo(path).absoluteFilePath(), new QByteArray(digest));
+    const QFileInfo file(path);
+    const auto key = file.absoluteFilePath();
+    const auto value = fingerprint(file, digest);
+    const auto name = recordPath(key);
+    transientRecords.remove(key);
+    if (!name.isEmpty() && !value.isEmpty() && QDir().mkpath(QFileInfo(name).absolutePath())) {
+        QSaveFile record(name);
+        if (record.open(QIODevice::WriteOnly) && record.write(value) == value.size() && record.commit())
+            return;
+    }
+    // A read-only data directory still permits rollback within this session.
+    if (!value.isEmpty()) transientRecords.insert(key, new QByteArray(value));
 }
 
 bool ownsImage(const QString &path)
 {
-    const auto digest = imageDigest(path);
     QMutexLocker lock(&mutex);
-    const auto expected = created.object(QFileInfo(path).absoluteFilePath());
-    return expected && !digest.isEmpty() && *expected == digest;
+    const QFileInfo file(path);
+    const auto key = file.absoluteFilePath();
+    const auto fallback = transientRecords.object(key);
+    QByteArray expected;
+    if (fallback) {
+        expected = *fallback;
+    } else {
+        QFile record(recordPath(key));
+        if (record.fileName().isEmpty() || !record.open(QIODevice::ReadOnly)) return false;
+        expected = record.read(128);
+    }
+    return !expected.isEmpty() && expected == fingerprint(file, imageDigest(path));
 }
 
 void forgetImage(const QString &path)
 {
     QMutexLocker lock(&mutex);
-    created.remove(QFileInfo(path).absoluteFilePath());
+    const auto key = QFileInfo(path).absoluteFilePath();
+    transientRecords.remove(key);
+    const auto name = recordPath(key);
+    if (!name.isEmpty()) QFile::remove(name);
 }
 
 void cleanImage(QSqlDatabase database, const QString &name, const QString &coverDirectory,
@@ -117,6 +159,26 @@ bool streamCopy(QFile &source, QFileDevice &target)
 }
 
 } // namespace media
+
+bool createCoverJpeg(const QString &directory, const QString &targetPath, const QImage &image)
+{
+    if (!isManagedImagePath(directory, targetPath) || !QDir().mkpath(directory)) return false;
+    QTemporaryFile staged(QDir(directory).filePath(QStringLiteral(".import-XXXXXX")));
+    if (!staged.open() || !image.save(&staged, "JPEG", 90) || !staged.flush()) return false;
+    staged.close();
+    const auto digest = media::imageDigest(staged.fileName());
+    if (digest.isEmpty() || !staged.rename(targetPath)) return false;
+    staged.setAutoRemove(false);
+    media::recordCreation(targetPath, digest);
+    return true;
+}
+
+bool rollbackCreatedImage(const QString &path)
+{
+    if (!media::ownsImage(path) || !QFile::remove(path)) return false;
+    media::forgetImage(path);
+    return true;
+}
 
 static bool writeJpeg(const QFileInfo &sourceInfo, QFileDevice &target,
                       const QString &purpose, QString *errorMessage)

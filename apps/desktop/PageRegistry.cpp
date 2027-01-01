@@ -595,7 +595,7 @@ QWidget *PageRegistry::create(const QString &routeName, qint64 switchActressId)
         const auto work = WorkRepository(m_publicDatabase).findById(id);
         if (!work || work->deleted) return nullptr;
         auto *editor = static_cast<AddWorkTabPage3 *>(createPage(base, nullptr));
-        editor->loadWorkAsync(id);
+        editor->setInitialWork(id, work->serialNumber);
         emit sourceCreated(editor, {[id] { return WorkspaceSelection::single(Kind::Work, id); }, {}, {}});
         title = QCoreApplication::translate("Darkeye", "编辑 · ") + work->serialNumber;
         widget = editor;

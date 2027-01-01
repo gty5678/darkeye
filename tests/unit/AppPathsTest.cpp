@@ -637,10 +637,18 @@ void AppPathsTest::readsAndWritesTypedSettings()
     darkeye::AppSettings app = darkeye::settings::app(settingsFile);
     QCOMPARE(app.themeId, QStringLiteral("LIGHT"));
     QCOMPARE(app.motionLevel, QStringLiteral("FULL"));
+    QVERIFY(app.backup.enabled);
+    QVERIFY(app.backup.onStartup);
+    QVERIFY(app.backup.onExit);
+    QCOMPARE(app.backup.retentionCount, 10);
     app.themeId = QStringLiteral("DARK");
     app.motionLevel = QStringLiteral("REDUCED");
     app.customPrimary = QStringLiteral("#123456");
     app.videoPaths = {QStringLiteral(" C:/Videos "), QStringLiteral("."), QString()};
+    app.backup.enabled = false;
+    app.backup.onStartup = false;
+    app.backup.onExit = false;
+    app.backup.retentionCount = 25;
     darkeye::settings::saveApp(app, settingsFile);
 
     const darkeye::AppSettings loadedApp = darkeye::settings::app(settingsFile);
@@ -648,6 +656,10 @@ void AppPathsTest::readsAndWritesTypedSettings()
     QCOMPARE(loadedApp.customPrimary, QStringLiteral("#123456"));
     QCOMPARE(loadedApp.motionLevel, QStringLiteral("REDUCED"));
     QCOMPARE(loadedApp.videoPaths, QStringList{QStringLiteral("C:/Videos")});
+    QVERIFY(!loadedApp.backup.enabled);
+    QVERIFY(!loadedApp.backup.onStartup);
+    QVERIFY(!loadedApp.backup.onExit);
+    QCOMPARE(loadedApp.backup.retentionCount, 25);
 
     darkeye::CrawlerSettings crawler = darkeye::settings::crawler(settingsFile);
     crawler.workApiBaseUrl = QUrl(QStringLiteral("http://127.0.0.1:61234/work"));
@@ -695,9 +707,15 @@ void AppPathsTest::readsAndWritesTypedSettings()
 
     ini.setValue(QStringLiteral("WebDAV/TimeoutSeconds"), 2);
     ini.setValue(QStringLiteral("LlamaCpp/Port"), 65536);
+    ini.setValue(QStringLiteral("Backup/RetentionCount"), 0);
     ini.sync();
     QCOMPARE(darkeye::settings::crawler(settingsFile).webDav.timeoutSeconds, 3);
     QCOMPARE(darkeye::settings::translation(settingsFile).llama.port, 65535);
+    QCOMPARE(darkeye::settings::app(settingsFile).backup.retentionCount, 1);
+
+    ini.setValue(QStringLiteral("Backup/RetentionCount"), 1000);
+    ini.sync();
+    QCOMPARE(darkeye::settings::app(settingsFile).backup.retentionCount, 100);
 }
 
 DARKEYE_TEST_MAIN(AppPathsTest, QCoreApplication)

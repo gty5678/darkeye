@@ -50,6 +50,35 @@ void VideoLibraryServiceTest::scansMissingSerialsAndSynchronizesPaths()
     QCOMPARE(scan.missingSerials, QStringList({QStringLiteral("NOPE-123")}));
 
     QSignalSpy commits(&darkeye::DatabaseChanges::instance(), &darkeye::DatabaseChanges::committed);
+    int count = 0;
+    darkeye::VideoScanCallbacks callbacks;
+    callbacks.onVideo = [&] { ++count; };
+    callbacks.cancelled = [&] { return count >= 2; };
+    QVERIFY(!service.scanMissingSerials({temporary.path()}, callbacks).succeeded);
+    QCOMPARE(count, 2);
+    count = 0;
+    QVERIFY(!service.synchronizeVideoUrls({temporary.path()}, callbacks).succeeded);
+    QCOMPARE(count, 2);
+    QCOMPARE(commits.size(), 0);
+    QVERIFY(query.exec("SELECT COUNT(*) FROM work WHERE video_url LIKE 'old-%'"));
+    QVERIFY(query.next());
+    QCOMPARE(query.value(0).toInt(), 3);
+    query.finish();
+    // Request cancellation after observing an uncommitted update on the same connection.
+    bool sawWrite = false;
+    callbacks.cancelled = [&] {
+        QSqlQuery probe(connection.database());
+        sawWrite = probe.exec("SELECT video_url FROM work WHERE work_id=1") && probe.next()
+            && probe.value(0).toString() != QStringLiteral("old-a.mp4");
+        return sawWrite;
+    };
+    QVERIFY(!service.synchronizeVideoUrls({temporary.path()}, callbacks).succeeded);
+    QVERIFY(sawWrite);
+    QCOMPARE(commits.size(), 0);
+    QVERIFY(query.exec("SELECT COUNT(*) FROM work WHERE video_url LIKE 'old-%'"));
+    QVERIFY(query.next());
+    QCOMPARE(query.value(0).toInt(), 3);
+    query.finish();
     QVERIFY(query.exec("CREATE TRIGGER reject_clear BEFORE UPDATE ON work WHEN NEW.video_url IS NULL "
                        "BEGIN SELECT RAISE(ABORT, 'reject'); END"));
     const auto failed = service.synchronizeVideoUrls({temporary.path()});

@@ -45,7 +45,6 @@ private:
     bool m_loading = false;
     bool m_capturing = false;
     Qt::AlignmentFlag m_verticalAlignment;
-    QPixmap m_renderCache;
 };
 
 } // namespace darkeye

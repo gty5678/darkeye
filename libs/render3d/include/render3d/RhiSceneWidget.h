@@ -128,6 +128,10 @@ public:
     void requestFrame(std::source_location from=std::source_location::current());
     void traceFrame(const char *event,std::source_location from=std::source_location::current()) const;
     void setClearColor(const QColor &color);
+    // Apply MSAA to the linear scene independently of the final fullscreen
+    // presentation. Zero follows the QRhiWidget target for existing callers.
+    void setSceneSampleCount(int samples);
+    int sceneSampleCount() const { return m_sceneSamples ? m_sceneSamples : sampleCount(); }
     // Source texture budget excludes render targets and driver allocations.
     void setStreamDemands(QHash<NodeId,StreamDemand> demands);
     void setStreamBudget(bool enabled,quint64 coldBytes=0);
@@ -156,6 +160,8 @@ public:
     [[nodiscard]] QAction *statisticsAction() const { return m_statisticsAction; }
 
 signals:
+    // The hide grace period expired. Hosts can drop reloadable CPU images.
+    void hiddenResourcesReleased();
     void beforeDraw();
     void drawFailed(quint64 windowId,quint64 drawId);
     void drawRecorded();
@@ -185,6 +191,7 @@ private:
     bool m_blocked=false;
     quint64 m_epoch=0, m_sceneRevision=0;
     qreal m_dpr=0;
+    int m_sceneSamples=0;
     QElapsedTimer m_stable;
     void reportError(const QString &message);
 

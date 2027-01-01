@@ -12,8 +12,12 @@
         <translation>画面フォント</translation>
     </message>
     <message>
-        <source>已安装 IBM Plex</source>
-        <translation>IBM Plex をインストール済み</translation>
+        <source>正在使用 IBM Plex</source>
+        <translation>IBM Plex を使用中</translation>
+    </message>
+    <message>
+        <source>正在使用系统字体（未使用 IBM Plex）</source>
+        <translation>システムフォントを使用中（IBM Plex は未使用）</translation>
     </message>
     <message>
         <source>下载 IBM Plex（约 27 MB）</source>

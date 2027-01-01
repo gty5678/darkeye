@@ -1212,7 +1212,7 @@ void ComponentLibraryTest::avatarBatchRendering()
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     const QString imagePath = directory.filePath(QStringLiteral("large-avatar.png"));
-    QImage source(1000, 1000, QImage::Format_RGB32);
+    QImage source(1500, 1000, QImage::Format_RGB32);
     source.fill(Qt::magenta);
     QVERIFY(source.save(imagePath));
     std::vector<std::unique_ptr<darkeye::OctImage>> avatars;
@@ -1226,10 +1226,12 @@ void ComponentLibraryTest::avatarBatchRendering()
     QElapsedTimer timer;
     timer.start();
     for (const auto &avatar : avatars) {
-        // Keep only a screen-sized source bitmap, rather than the full photo.
+        // The only retained pixmap is the composited square, even for a wide photo.
         const int side = qCeil(avatar->height() * avatar->devicePixelRatioF());
         QVERIFY(!avatar->pixmap().isNull());
         QCOMPARE(avatar->pixmap().size(), QSize(side, side));
+        QCOMPARE(avatar->pixmap().devicePixelRatio(), avatar->devicePixelRatioF());
+        QVERIFY(avatar->pixmap().hasAlphaChannel());
         QCOMPARE(avatar->source(), imagePath);
     }
     qInfo() << "48 avatar first paints (ms):" << timer.nsecsElapsed() / 1000000.0;
@@ -1707,14 +1709,23 @@ void ComponentLibraryTest::controlDurationsContinueAndRespectMotionModes()
     Motion::setLevel(MotionLevel::Full);
     darkeye::HeartLabel heart;
     auto *heartAnimation = heart.findChild<QPropertyAnimation *>();
+    auto *splashAnimation = heart.findChild<QPropertyAnimation *>(
+        QStringLiteral("heartSplashAnimation"));
     QVERIFY(heartAnimation);
+    QVERIFY(splashAnimation);
+    QCOMPARE(heart.splashProgress(), 0.0);
     QSignalSpy clicked(&heart, &darkeye::HeartLabel::clicked);
     QTest::mousePress(&heart, Qt::LeftButton);
     QCOMPARE(heartAnimation->duration(), 280);
+    QCOMPARE(splashAnimation->duration(), 460);
+    QCOMPARE(splashAnimation->state(), QAbstractAnimation::Running);
     QTRY_VERIFY_WITH_TIMEOUT(heart.scale() < 0.99, 1000);
+    QVERIFY(heart.splashProgress() > 0.0);
     const qreal interruptedScale = heart.scale();
     QTest::mousePress(&heart, Qt::LeftButton);
     QCOMPARE(heartAnimation->duration(), 160);
+    QCOMPARE(splashAnimation->state(), QAbstractAnimation::Stopped);
+    QCOMPARE(heart.splashProgress(), 0.0);
     QVERIFY(heart.scale() <= 1.0 + 1e-6);
     QVERIFY(heart.scale() >= interruptedScale - 1e-6);
     QTRY_VERIFY_WITH_TIMEOUT(std::abs(heart.scale() - 1.0) < 1e-6, 1000);
@@ -1730,14 +1741,20 @@ void ComponentLibraryTest::controlDurationsContinueAndRespectMotionModes()
     QTRY_VERIFY_WITH_TIMEOUT(heart.scale() < 0.99, 1000);
     Motion::setLevel(MotionLevel::Off);
     QCOMPARE(heartAnimation->state(), QAbstractAnimation::Stopped);
+    QCOMPARE(splashAnimation->state(), QAbstractAnimation::Stopped);
     QCOMPARE(heart.scale(), 1.0);
+    QCOMPARE(heart.splashProgress(), 0.0);
     QTest::mousePress(&heart, Qt::LeftButton);
     QCOMPARE(heart.scale(), 1.0);
+    QCOMPARE(heart.splashProgress(), 0.0);
     QCOMPARE(heartAnimation->state(), QAbstractAnimation::Stopped);
+    QCOMPARE(splashAnimation->state(), QAbstractAnimation::Stopped);
     Motion::setLevel(MotionLevel::Reduced);
     QTest::mousePress(&heart, Qt::LeftButton);
     QCOMPARE(heart.scale(), 1.0);
+    QCOMPARE(heart.splashProgress(), 0.0);
     QCOMPARE(heartAnimation->state(), QAbstractAnimation::Stopped);
+    QCOMPARE(splashAnimation->state(), QAbstractAnimation::Stopped);
     QCOMPARE(clicked.count(), 15);
 
     // RotateButton / ShakeButton: 280/220 ms, off/reduced immediate legal endpoints.

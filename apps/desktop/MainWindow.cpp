@@ -649,7 +649,7 @@ IconButton *MainWindow::addNavigationButton(QVBoxLayout *column, const QString &
     button->setIconPixelSize(20);
     button->setFocusPolicy(Qt::TabFocus);
     auto *row = new QHBoxLayout(button);
-    row->setContentsMargins(41, 0, 7, 0);
+    row->setContentsMargins(navigationButtonSize - Spacing::XS, 0, 7, 0);
     auto *label = new QLabel(title, button);
     label->setObjectName(QStringLiteral("pageNavigationLabel"));
     label->setTextFormat(Qt::PlainText);
@@ -1011,6 +1011,8 @@ void MainWindow::registerApplicationActions()
     addAction(QStringLiteral("add_actress"), QCoreApplication::translate("Darkeye", "添加女优"),
               QKeySequence(), [this] {
                   AddPersonDialog dialog(PersonKind::Actress, m_publicDatabase, this);
+                  connect(&dialog, &AddPersonDialog::personAdded, this,
+                          [this](qint64 id) { m_capture.enqueueActressSyncs({id}); });
                   dialog.exec();
               });
     addAction(QStringLiteral("add_actor"), QCoreApplication::translate("Darkeye", "添加男优"),

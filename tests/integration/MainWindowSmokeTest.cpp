@@ -56,6 +56,7 @@
 #include <QScrollBar>
 #include <QScopeGuard>
 #include <QSplitter>
+#include <QVariantAnimation>
 #include "ui/pages/StatisticsChartPage.h"
 #include "ui/pages/ActressBirthplacePage.h"
 #include "ui/pages/SettingsPage.h"
@@ -270,6 +271,8 @@ private slots:
     void workspaceRecoversWithoutWindowClose();
     void workspaceSearchAndSessionLifecycle();
     void actressDetailOpenModes();
+    void addingActressFetchesMetadata_data();
+    void addingActressFetchesMetadata();
     void manualActressCaptureReturnsToSourceEditor();
     void actressListScrollsOverAvatar();
     void localRelationshipGraphFollowsActiveContent();
@@ -964,7 +967,7 @@ void MainWindowSmokeTest::homeAdaptsRandomRowsToHeight()
         }
         QCOMPARE(visibleCovers, rows * 6);
     }
-    QCOMPARE(canvas->sampleCount(), 4);
+    QCOMPARE(canvas->sampleCount(), 1);
     QTRY_COMPARE(canvas->statistics().samples, 4);
     const auto initial = view->coverPaths();
     const auto size = scene->size();
@@ -1078,6 +1081,19 @@ void MainWindowSmokeTest::homeAdaptsRandomRowsToHeight()
     QVERIFY(canvas->lastError().isEmpty());
     const QString snapshot = qEnvironmentVariable("DARKEYE_HOME_SNAPSHOT");
     if (!snapshot.isEmpty()) QVERIFY(page.grab().save(snapshot));
+    const auto loadedCovers = [&] {
+        int count = 0;
+        for (const auto &item : scene->renderItems())
+            if (item.material && item.material->name == QStringLiteral("pic")
+                && item.material->baseColorTexture
+                && view->coverPaths().contains(item.material->baseColorTexture->source)) ++count;
+        return count;
+    };
+    page.hide();
+    QTRY_COMPARE_WITH_TIMEOUT(canvas->statistics().textureBytes, 0, 3000);
+    QCOMPARE(loadedCovers(), 0);
+    page.show();
+    QTRY_COMPARE_WITH_TIMEOUT(loadedCovers(), 18, 10000);
 }
 
 void MainWindowSmokeTest::backgroundChangesRefreshOpenPages()
@@ -1569,14 +1585,20 @@ void MainWindowSmokeTest::workspaceChangesRefreshAllShelvesAndGraph()
     QVERIFY(view);
     auto *scene = view->findChild<darkeye::dvd_scene::DvdSceneWidget *>();
     auto *heart = view->findChild<QToolButton *>(QStringLiteral("ShelfCoverFavorite"));
-    QVERIFY(scene && heart);
+    auto *heartSplash = heart
+        ? heart->findChild<QVariantAnimation *>(QStringLiteral("ShelfCoverFavoriteSplash"))
+        : nullptr;
+    QVERIFY(scene && heart && heartSplash);
     QVERIFY(view->openWork(*firstId));
     QTRY_VERIFY(scene->isFullyExpanded());
     QSignalSpy stateChanges(scene, &darkeye::dvd_scene::DvdSceneWidget::stateChanged);
     QSignalSpy favoriteUpdates(graph, &darkeye::graph::GraphManager::presentationChanged);
     darkeye::PrivateRepository favorites(privateDatabase.database());
+    darkeye::motion::Motion::setLevel(darkeye::motion::MotionLevel::Full);
     for (const bool favorite : {true, false}) {
         heart->click();
+        QCOMPARE(heartSplash->state(),
+                 favorite ? QAbstractAnimation::Running : QAbstractAnimation::Stopped);
         QTRY_VERIFY(!favoriteUpdates.isEmpty());
         favoriteUpdates.clear();
         QCOMPARE(favorites.isFavoriteWork(*firstId, &error), favorite);
@@ -2471,6 +2493,10 @@ void MainWindowSmokeTest::optionalFontDownload()
     QVERIFY(dialog.themeSelector());
     auto *fonts = dialog.findChild<QPushButton *>(QStringLiteral("downloadPlexFonts"));
     QVERIFY(fonts);
+    auto *status = dialog.findChild<QLabel *>(QStringLiteral("plexFontStatus"));
+    QVERIFY(status);
+    QCOMPARE(status->text(), QStringLiteral("正在使用系统字体（未使用 IBM Plex）"));
+    QVERIFY(!fonts->isHidden());
     QVERIFY(fonts->isEnabled());
     QSignalSpy requests(&dialog, &darkeye::SettingsDialog::fontDownloadRequested);
     fonts->click();
@@ -2479,6 +2505,8 @@ void MainWindowSmokeTest::optionalFontDownload()
 
     darkeye::ThemeService::setPlexFontsLoaded(true);
     QVERIFY(themes.setTheme(themes.current()));
+    QCOMPARE(status->text(), QStringLiteral("正在使用 IBM Plex"));
+    QVERIFY(fonts->isHidden());
     QVERIFY(!fonts->isEnabled());
     QVERIFY(qApp->styleSheet().contains(QStringLiteral("IBM Plex Sans")));
 }
@@ -6618,6 +6646,7 @@ void MainWindowSmokeTest::restoredTabsDeferInitialization()
     const auto workId = darkeye::WorkRepository(database.database()).insertComplete(work, {}, {}, {}, &error);
     QVERIFY2(workId, qPrintable(error));
     const auto removedCollectionRoute = QStringLiteral("work_collection/5dfd939b-5da3-4e34-ab94-b25d783c8ab9");
+    const auto editorRoute = QStringLiteral("work_edit/%1").arg(*workId);
     const QStringList removedRoutes{removedCollectionRoute, removedCollectionRoute + QStringLiteral("/shelf"),
                                     removedCollectionRoute + QStringLiteral("/chart"),
                                     QStringLiteral("fanart"), QStringLiteral("fanart_work/%1").arg(*workId)};
@@ -6625,7 +6654,7 @@ void MainWindowSmokeTest::restoredTabsDeferInitialization()
         QStringLiteral("manage_tags"), QStringLiteral("manage_makers"), QStringLiteral("manage_labels"),
         QStringLiteral("manage_series"), QStringLiteral("manage_summary"), QStringLiteral("manage_quality"), QStringLiteral("manage_records"),
         QStringLiteral("manage_deleted"), QStringLiteral("manage_trash"), QStringLiteral("timeline"),
-        actressRoute, actorRoute,
+        actressRoute, actorRoute, editorRoute,
     };
     {
         darkeye::myads::WorkspaceWidget saved;
@@ -6657,12 +6686,19 @@ void MainWindowSmokeTest::restoredTabsDeferInitialization()
         QVERIFY2(page, qPrintable(route));
         QVERIFY2(!page->isInitialized(), qPrintable(route));
     }
+    auto *editor = qobject_cast<darkeye::AddWorkTabPage3 *>(pane->contentWidget(editorRoute));
+    QVERIFY(editor);
+    QCOMPARE(editor->workId(), *workId);
+    QCOMPARE(editor->currentSerialNumber(), work.serialNumber);
+    QVERIFY(!editor->isInitialized());
     for (const auto &route : lazyRoutes) {
         QVERIFY(pane->setCurrentContentId(route));
         auto *page = dynamic_cast<darkeye::LazyWidget *>(pane->contentWidget(route));
         QVERIFY2(page->isInitialized(), qPrintable(route));
     }
     QCOMPARE(pane->contentTitle(actressRoute), QStringLiteral("编辑 · Test Actress"));
+    QTRY_COMPARE(editor->workId(), *workId);
+    QCOMPARE(editor->currentSerialNumber(), work.serialNumber);
     QCOMPARE(qobject_cast<darkeye::PersonEditorPage *>(pane->contentWidget(actressRoute))->personId(), *actress);
     QCOMPARE(qobject_cast<darkeye::PersonEditorPage *>(pane->contentWidget(actorRoute))->personId(), *actor);
 
@@ -7229,6 +7265,81 @@ void MainWindowSmokeTest::actressListScrollsOverAvatar()
     QCOMPARE(scroll->widget()->findChildren<darkeye::OctImage *>().size(), avatars.size());
 }
 
+void MainWindowSmokeTest::addingActressFetchesMetadata_data()
+{
+    QTest::addColumn<bool>("fromEditor");
+    QTest::newRow("menu") << false;
+    QTest::newRow("work-editor") << true;
+}
+
+void MainWindowSmokeTest::addingActressFetchesMetadata()
+{
+    QFETCH(bool, fromEditor);
+    QTemporaryDir directory;
+    const darkeye::settings::Paths paths(directory.path(), directory.filePath(QStringLiteral("data")));
+    QVERIFY(paths.ensureRuntimeDirectories());
+    QVERIFY(saveEmptyWorkspace(paths));
+    darkeye::SqliteConnection database, privateDatabase;
+    QString error;
+    QVERIFY(database.open(paths.publicDatabase(), false, &error));
+    QVERIFY(privateDatabase.open(paths.privateDatabase(), false, &error));
+    QVERIFY(darkeye::SchemaManager::initializeEmptyDatabase(database, darkeye::DatabaseKind::Public, &error));
+    QVERIFY(darkeye::SchemaManager::initializeEmptyDatabase(privateDatabase, darkeye::DatabaseKind::Private, &error));
+
+    QHttpServer collector;
+    auto *listener = new QTcpServer(&collector);
+    QVERIFY(listener->listen(QHostAddress::LocalHost));
+    QVERIFY(collector.bind(listener));
+    QVERIFY(collector.route(QStringLiteral("/api/v1/actress/TestName"), [] {
+        return QJsonObject{{"ok", true}, {"data", QJsonObject{{"身高", 162}}}};
+    }));
+    darkeye::CrawlerSettings crawler;
+    crawler.actressApiBaseUrl = QUrl(QStringLiteral("http://127.0.0.1:%1/api/v1/actress").arg(listener->serverPort()));
+    darkeye::settings::saveCrawler(crawler, paths.settingsFile());
+
+    darkeye::ThemeService themes(*qobject_cast<QApplication *>(QCoreApplication::instance()));
+    darkeye::DesktopRuntime runtime(database.database(), privateDatabase.database(), paths);
+    darkeye::MainWindow window(themes, database.database(), privateDatabase.database(), paths, runtime);
+    const auto submit = [&window] {
+        auto *dialog = window.findChild<QDialog *>("AddActressDialog");
+        QVERIFY(dialog);
+        auto *name = dialog->findChild<QLineEdit *>("ActressJapaneseNameInput");
+        auto *commit = dialog->findChild<QPushButton *>("ActressCommitButton");
+        if (!name || !commit) {
+            dialog->reject();
+            QFAIL("Missing actress input or submit button");
+        }
+        name->setText("TestName");
+        QTimer::singleShot(0, dialog, [dialog] {
+            if (auto *message = dialog->findChild<QMessageBox *>())
+                message->accept();
+        });
+        commit->click();
+    };
+    if (fromEditor) {
+        auto *search = window.findChild<darkeye::WorkspaceSearch *>();
+        QVERIFY(search);
+        search->openRequested("new_work");
+        auto *editor = window.findChild<darkeye::AddWorkTabPage3 *>();
+        QVERIFY(editor);
+        editor->initialize();
+        auto *selector = editor->findChild<darkeye::PersonTransferSelector *>("WorkActressSelector");
+        QVERIFY(selector);
+        emit selector->addRequested();
+        QTRY_VERIFY(window.findChild<QDialog *>("AddActressDialog")
+                    && window.findChild<QDialog *>("AddActressDialog")->isVisible());
+        submit();
+    } else {
+        auto *action = window.findChild<QAction *>("add_actress");
+        QVERIFY(action);
+        QTimer::singleShot(0, &window, submit);
+        action->trigger();
+    }
+    QSqlQuery query(database.database());
+    QTRY_VERIFY(query.exec("SELECT height FROM actress JOIN actress_name USING(actress_id) WHERE jp='TestName'")
+                && query.next() && query.value(0).toInt() == 162);
+}
+
 void MainWindowSmokeTest::manualActressCaptureReturnsToSourceEditor()
 {
     QTemporaryDir directory;
@@ -7711,7 +7822,7 @@ void MainWindowSmokeTest::editsCoverSourcesAndDownloadsOriginalCover()
         QUrl(QStringLiteral("http://127.0.0.1:%1/image").arg(server.serverPort())));
     editor.show();
     QVERIFY(editor.loadWork(*workId));
-    auto *sources = editor.findChild<QDialog *>(QStringLiteral("WorkCoverSourcesEditor"));
+    auto *sources = editor.findChild<QWidget *>(QStringLiteral("WorkCoverSourcesEditor"));
     auto *save = editor.findChild<QPushButton *>(QStringLiteral("WorkSaveButton"));
     auto *cover = editor.findChild<QWidget *>(QStringLiteral("WorkCoverDropWidget"));
     QVERIFY(sources && save && cover);
@@ -7721,6 +7832,11 @@ void MainWindowSmokeTest::editsCoverSourcesAndDownloadsOriginalCover()
     const QString originalCoverId = QStringLiteral("addwork_cover");
     auto *editorWorkspace = editor.findChild<darkeye::myads::WorkspaceWidget *>();
     QVERIFY(editorWorkspace);
+    const QString hiddenId = QStringLiteral("addwork_hidden_info");
+    auto *formPane = editorWorkspace->findPaneByContentId(hiddenId);
+    QVERIFY(formPane);
+    QVERIFY(formPane->contentWidget(hiddenId)->isAncestorOf(sources));
+    QVERIFY(!sources->isWindow());
     auto *coverPane = editorWorkspace->findPaneByContentId(originalCoverId);
     auto *alternateDrop = editor.findChild<darkeye::ImageDropWidget *>(
         QStringLiteral("WorkAlternateCoverDropWidget"));
@@ -7745,6 +7861,7 @@ void MainWindowSmokeTest::editsCoverSourcesAndDownloadsOriginalCover()
     QContextMenuEvent context(QContextMenuEvent::Mouse, position, preview->mapToGlobal(position));
     QApplication::sendEvent(preview, &context);
     QTRY_VERIFY(sources->isVisible());
+    QCOMPARE(formPane->currentContentId(), hiddenId);
     auto *input = findWorkControl<QLineEdit>(sources, QStringLiteral("WorkCoverSourceUrlInput"));
     auto *add = sources->findChild<QPushButton *>(QStringLiteral("WorkCoverSourceAddButton"));
     auto *remove = sources->findChild<QPushButton *>(QStringLiteral("WorkCoverSourceRemoveButton"));
@@ -7753,7 +7870,7 @@ void MainWindowSmokeTest::editsCoverSourcesAndDownloadsOriginalCover()
     input->setText(newUrl);
     add->click();
     QTRY_COMPARE(sources->findChildren<QPushButton *>(QStringLiteral("WorkCoverSourceDownloadButton")).size(), 1);
-    sources->close();
+    QVERIFY(formPane->setCurrentContentId(QStringLiteral("addwork_basic")));
     QVERIFY(save->isEnabled());
     save->click();
     QCOMPARE(repository.findDetailsById(*workId)->coverSourceUrls, QStringList{newUrl});
@@ -7764,7 +7881,8 @@ void MainWindowSmokeTest::editsCoverSourcesAndDownloadsOriginalCover()
     QVERIFY(download);
     download->click();
     QTRY_VERIFY(save->isEnabled());
-    QVERIFY(!sources->isVisible());
+    QVERIFY(sources->isVisible());
+    QVERIFY(formPane->setCurrentContentId(QStringLiteral("addwork_basic")));
     QCOMPARE(coverPane->currentContentId(), originalCoverId);
     QCOMPARE(alternatePreview->source(), directory.filePath(QStringLiteral("alternate.png")));
     QCOMPARE(QImage(preview->source()).size(), original.size());
@@ -7825,7 +7943,7 @@ void MainWindowSmokeTest::editsCoverSourcesAndDownloadsOriginalCover()
     QTRY_VERIFY(sources->isVisible());
     input->setText(lastUrl);
     add->click();
-    sources->close();
+    QVERIFY(formPane->setCurrentContentId(QStringLiteral("addwork_basic")));
     QVERIFY(save->isEnabled());
     save->click();
     QCOMPARE(repository.findDetailsById(*workId)->coverSourceUrls, QStringList({previousUrl, newUrl, lastUrl}));
@@ -7850,7 +7968,7 @@ void MainWindowSmokeTest::editsCoverSourcesAndDownloadsOriginalCover()
     moveUp = findLastMoveUp();
     QVERIFY(moveUp && moveUp->isEnabled());
     moveUp->click();
-    sources->close();
+    QVERIFY(formPane->setCurrentContentId(QStringLiteral("addwork_basic")));
     QVERIFY(save->isEnabled());
     save->click();
     QCOMPARE(repository.findDetailsById(*workId)->coverSourceUrls, QStringList({lastUrl, previousUrl, newUrl}));

@@ -709,7 +709,8 @@ void ShelfPageTest::nativeRenderingAndActions()
     QVERIFY(!image.isNull());
     QVERIFY(scene->renderWidget()->lastError().isEmpty());
     QVERIFY(scene->renderWidget()->statistics().geometryCount>0);
-    QCOMPARE(scene->renderWidget()->sampleCount(),4);
+    QCOMPARE(scene->renderWidget()->sampleCount(),1);
+    QCOMPARE(scene->renderWidget()->statistics().samples,4);
     const auto lighting=scene->renderWidget()->lighting();
     QVERIFY(lighting.imageBasedLighting && lighting.ambientOcclusion && !lighting.shadows && lighting.toneMapping);
     QCOMPARE(lighting.environmentRotation,155.0f);
@@ -937,7 +938,7 @@ void ShelfPageTest::scrollPerformanceProbe()
         QTRY_VERIFY(canvas->statistics().submittedFrames > 0);
         QTest::qWait(600);
         const auto fullLighting=canvas->lighting();
-        const int fullSamples=canvas->sampleCount();
+        const int fullSamples=canvas->sceneSampleCount();
         const auto fullSize=canvas->statistics().pixelSize;
         if(name!="production") scene->setMotionRenderPixelBudget(0);
         auto lighting=fullLighting;
@@ -947,7 +948,7 @@ void ShelfPageTest::scrollPerformanceProbe()
         // shadow cost without changing the production host or "full" baseline.
         lighting.shadows=name=="shadow-on"?true:(name!="no-shadows" && fullLighting.shadows);
         canvas->setLighting(lighting);
-        canvas->setSampleCount(name=="single-sample"?1:fullSamples);
+        canvas->setSceneSampleCount(name=="single-sample"?1:fullSamples);
         if(name=="lower-resolution") canvas->setFixedColorBufferSize(fullSize*0.67);
         QVERIFY(view.openWork(400));
         QTRY_VERIFY(scene->isFullyExpanded());
@@ -1412,7 +1413,8 @@ void ShelfPageTest::formalHostVisualGate()
         const auto shopLighting = shopCanvas->lighting();
         QVERIFY(!shopLighting.keyLightClearcoat);
         QVERIFY(!shopLighting.shadows && !shopLighting.ambientOcclusion);
-        QCOMPARE(shopCanvas->sampleCount(), 4);
+        QCOMPARE(shopCanvas->sampleCount(), 1);
+        QCOMPARE(shopCanvas->statistics().samples, 4);
         QVERIFY(saveScenario(image, QStringLiteral("shop-%1").arg(sizeName),
             QJsonObject{{"theme", QStringLiteral("light")},
                 {"environment", shopCanvas->environmentSource()},

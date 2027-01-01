@@ -41,14 +41,17 @@ VideoLibraryService::VideoLibraryService(QSqlDatabase database)
 {
 }
 
-VideoLibraryScanResult VideoLibraryService::scanMissingSerials(const QStringList &folders)
+VideoLibraryScanResult VideoLibraryService::scanMissingSerials(const QStringList &folders,
+    const VideoScanCallbacks &callbacks)
 {
     VideoLibraryScanResult result;
     if (!m_database.isOpen()) {
         result.errorMessage = QStringLiteral("公共数据库尚未打开");
         return result;
     }
-    const QList<utils::VideoFile> videos = utils::collectVideos(folders);
+    const QList<utils::VideoFile> videos = utils::collectVideos(folders, {}, callbacks.cancelled, callbacks.onVideo);
+    if (callbacks.stopped()) return {};
+    if (callbacks.onMatching) callbacks.onMatching();
     collectScanDetails(videos, result);
     QSet<QString> existing;
     QSqlQuery query(m_database);
@@ -56,9 +59,13 @@ VideoLibraryScanResult VideoLibraryService::scanMissingSerials(const QStringList
         result.errorMessage = query.lastError().text();
         return result;
     }
-    while (query.next()) existing.insert(query.value(0).toString());
+    while (query.next()) {
+        if (callbacks.stopped()) return {};
+        existing.insert(query.value(0).toString());
+    }
     QSet<QString> seen;
     for (const utils::VideoFile &video : videos) {
+        if (callbacks.stopped()) return {};
         if (video.serial && !existing.contains(*video.serial) && !seen.contains(*video.serial)) {
             seen.insert(*video.serial);
             result.missingSerials.append(*video.serial);
@@ -68,14 +75,17 @@ VideoLibraryScanResult VideoLibraryService::scanMissingSerials(const QStringList
     return result;
 }
 
-VideoLibraryScanResult VideoLibraryService::synchronizeVideoUrls(const QStringList &folders)
+VideoLibraryScanResult VideoLibraryService::synchronizeVideoUrls(const QStringList &folders,
+    const VideoScanCallbacks &callbacks)
 {
     VideoLibraryScanResult result;
     if (!m_database.isOpen()) {
         result.errorMessage = QStringLiteral("公共数据库尚未打开");
         return result;
     }
-    const QList<utils::VideoFile> videos = utils::collectVideos(folders);
+    const QList<utils::VideoFile> videos = utils::collectVideos(folders, {}, callbacks.cancelled, callbacks.onVideo);
+    if (callbacks.stopped()) return {};
+    if (callbacks.onMatching) callbacks.onMatching();
     collectScanDetails(videos, result);
 
     QMap<QString, qint64> workBySerial;
@@ -85,7 +95,10 @@ VideoLibraryScanResult VideoLibraryService::synchronizeVideoUrls(const QStringLi
         result.errorMessage = works.lastError().text();
         return result;
     }
-    while (works.next()) workBySerial.insert(works.value(0).toString(), works.value(1).toLongLong());
+    while (works.next()) {
+        if (callbacks.stopped()) return {};
+        workBySerial.insert(works.value(0).toString(), works.value(1).toLongLong());
+    }
 
     if (works.lastError().isValid()) {
         result.errorMessage = works.lastError().text();
@@ -93,6 +106,7 @@ VideoLibraryScanResult VideoLibraryService::synchronizeVideoUrls(const QStringLi
     }
     QMap<qint64, QStringList> pathsByWork;
     for (const utils::VideoFile &video : videos) {
+        if (callbacks.stopped()) return {};
         if (!video.serial) continue;
         const auto found = workBySerial.constFind(*video.serial);
         if (found == workBySerial.cend()) {
@@ -112,6 +126,7 @@ VideoLibraryScanResult VideoLibraryService::synchronizeVideoUrls(const QStringLi
     QSqlQuery update(m_database);
     update.prepare(QStringLiteral("UPDATE work SET video_url=? WHERE work_id=?"));
     for (auto it = pathsByWork.cbegin(); it != pathsByWork.cend(); ++it) {
+        if (callbacks.stopped()) return {};
         select.bindValue(0, it.key());
         if (!select.exec() || !select.next()) {
             result.errorMessage = select.lastError().isValid() ? select.lastError().text()
@@ -130,6 +145,7 @@ VideoLibraryScanResult VideoLibraryService::synchronizeVideoUrls(const QStringLi
         updatedWorks += qMax<qint64>(0, update.numRowsAffected());
     }
 
+    if (callbacks.stopped()) return {};
     QString clearSql = QStringLiteral(
         "UPDATE work SET video_url=NULL WHERE video_url IS NOT NULL AND TRIM(video_url)<>''");
     if (!seenWorkIds.isEmpty()) {
@@ -147,6 +163,7 @@ VideoLibraryScanResult VideoLibraryService::synchronizeVideoUrls(const QStringLi
         return result;
     }
     updatedWorks += qMax<qint64>(0, clear.numRowsAffected());
+    if (callbacks.stopped()) return {};
     if (updatedWorks > 0) DatabaseChanges::record(m_database, WorkMetadataChanged);
     if (!transaction.commit(&result.errorMessage)) return result;
     result.updatedWorks = updatedWorks;

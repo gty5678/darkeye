@@ -27,6 +27,12 @@ qt_add_library(darkeye_render3d STATIC
     src/renderer/RhiSceneWidget.cpp
 )
 add_library(darkeye::render3d ALIAS darkeye_render3d)
+if(APPLE)
+    target_sources(darkeye_render3d PRIVATE src/renderer/MetalSceneColor.mm)
+    set_property(TARGET darkeye_render3d PROPERTY OBJCXX_STANDARD 20)
+    set_source_files_properties(src/renderer/MetalSceneColor.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+    target_link_libraries(darkeye_render3d PRIVATE "-framework Metal")
+endif()
 target_include_directories(darkeye_render3d PUBLIC
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>")
 target_include_directories(darkeye_render3d SYSTEM PRIVATE third_party/cgltf)

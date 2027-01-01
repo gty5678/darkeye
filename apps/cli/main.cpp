@@ -2,6 +2,7 @@
 #include "MergeCommand.h"
 #include "Classification.h"
 #include "CommandCatalog.h"
+#include "CollectionCommands.h"
 #include "database/repositories/CrawlTaskRepository.h"
 #include <QRegularExpression>
 #include "database/repositories/ReferenceRepository.h"
@@ -246,12 +247,21 @@ int main(int argc, char **argv)
     parser.addVersionOption();
     parser.addOption({"docs", "Print the embedded Markdown guide (--json for JSON)"});
     parser.addOption({"capabilities", "List commands, options and examples as JSON"});
-    parser.addPositionalArgument("command", "Use tag merge --help for command details", "tag|crawl COMMAND [ARGS...]");
-    parser.addOptions({{"fields", "Comma-separated crawl fields", "names"},
+    parser.addPositionalArgument("command", "Use tag merge --help for command details", "work|person|tag|crawl COMMAND [ARGS...]");
+    parser.addOptions({
+        {"limit", "Page size (1-100)", "n", "20"}, {"offset", "Skip records", "n", "0"},
+        {"kind", "actress or actor", "kind"}, {"title", "Chinese title", "text"},
+        {"jp-title", "Japanese title", "text"}, {"director", "Director", "text"},
+        {"story", "Chinese story", "text"}, {"jp-story", "Japanese story", "text"},
+        {"release-date", "Release date", "date"}, {"runtime", "Runtime in minutes", "minutes"},
+        {"notes", "Notes", "text"}, {"jp-name", "Primary Japanese name", "text"},
+        {"birthday", "Birthday", "date"}, {"height", "Height in cm", "cm"},
+        {"birthplace", "Birthplace (actress only)", "text"},
+        {"fields", "Comma-separated crawl fields", "names"},
         {"preview", "Require desktop preview"},{"data-dir", "Desktop data directory", "path"}, {"json", "JSON output (default)"},
         {"root", "Redirect target", "id"}, {"details", "Include tag details"},
-        {"samples", "Include up to 5 work samples", "n"}, {"name", "Tag name", "text"},
-        {"type-id", "Target tag type", "id"}, {"dry-run", "Preview deletion, classification or merge"}, {"confirm", "Confirm deletion"}});
+        {"samples", "Include up to 5 work samples", "n"}, {"name", "Tag name or primary Chinese person name", "text"},
+        {"type-id", "Target tag type", "id"}, {"dry-run", "Preview changes"}, {"confirm", "Confirm changes"}});
     if (!parser.parse(app.arguments())) return fail("INVALID_PARAMS", parser.errorText());
     const auto args = parser.positionalArguments();
     const auto names = parser.optionNames();
@@ -265,7 +275,7 @@ int main(int argc, char **argv)
         if (version) return output(cli::versionInfo());
         if (capabilities) return output(cli::capabilities());
         if (docs) {
-            QFile guide(":/cli/cli-migration.md");
+            QFile guide(":/cli/cli.md");
             if (!guide.open(QIODevice::ReadOnly)) return fail("DOCS_UNAVAILABLE", guide.errorString());
             const auto bytes = guide.readAll();
             if (parser.isSet("json")) return output({{"docs", QString::fromUtf8(bytes)}});
@@ -290,10 +300,11 @@ int main(int argc, char **argv)
     const auto id = args.value(2).toLongLong();
     if (args.size() != (needsId || op == "search" || batch ? 3 : 2) || (needsId && id <= 0))
         return fail("INVALID_PARAMS", "请使用 darkeye-cli --help 查看命令");
-    if (op == "delete" && parser.isSet("dry-run") == parser.isSet("confirm"))
+    const bool collection = args[0] == "work" || args[0] == "person";
+    if ((op == "delete" || (collection && op == "update")) && parser.isSet("dry-run") == parser.isSet("confirm"))
         return fail("INVALID_PARAMS", "请选择 --dry-run 或 --confirm");
     const auto name = parser.value("name").trimmed();
-    if (op == "update" && parser.isSet("name") == parser.isSet("type-id"))
+    if (!collection && op == "update" && parser.isSet("name") == parser.isSet("type-id"))
         return fail("INVALID_PARAMS", "请选择 --name 或 --type-id");
     if ((op == "create" || parser.isSet("name")) && name.isEmpty())
         return fail("INVALID_PARAMS", "必须指定非空 --name");
@@ -306,7 +317,7 @@ int main(int argc, char **argv)
     const auto path = QFileInfo(paths.publicDatabase()).canonicalFilePath();
     if (config.status() != QSettings::NoError || !QFileInfo(path).isFile())
         return fail("INVALID_PATH", "请先在桌面端初始化公共数据库");
-    const bool write = (batch && !parser.isSet("dry-run")) || op == "create" || op == "update" || parser.isSet("confirm");
+    const bool write = (batch && !parser.isSet("dry-run")) || op == "create" || (!collection && op == "update") || parser.isSet("confirm");
     SqliteConnection connection;
     QString error;
     if (!connection.open(path, true, &error)) return fail("OPEN_FAILED", error);
@@ -318,6 +329,10 @@ int main(int argc, char **argv)
             return fail("INCOMPATIBLE_SCHEMA", error);
     }
     auto db = connection.database();
+    if (collection) {
+        const auto result = cli::collectionCommand(db, parser, args);
+        return result.ok ? output(result.result) : fail(result.errorCode, result.errorMessage);
+    }
     if (op == "classify" || parser.isSet("type-id")) {
         const auto result = op == "classify"
             ? cli::classify(db, paths, args[2], parser.isSet("dry-run"))

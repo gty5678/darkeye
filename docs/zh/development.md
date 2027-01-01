@@ -824,7 +824,7 @@ python3 tools/publish_people_seed.py --publish
 
 ## 命令行、标签归并与采集队列 { #cli-development }
 
-构建目标为 `darkeye-cli`，Windows 安装到主程序旁，macOS 安装到应用包的 `Contents/MacOS`。标签查询和基础修改直接使用公共数据库。CLI 提供逐条归并确认和写入前备份。CLI 通过私有库提交、查询和取消采集任务，桌面调度器负责领取和执行。用法见[命令行指南](../cli-migration.md)。
+构建目标为 `darkeye-cli`，Windows 安装到主程序旁，macOS 安装到应用包的 `Contents/MacOS`。作品、人物和标签的查询与修改使用公共数据库。作品和人物的更新支持只读预览与单条事务写入。CLI 提供逐条归并确认和写入前备份。CLI 通过私有库提交、查询和取消采集任务，桌面调度器负责领取和执行。用法见[命令行指南](../cli.md)。
 
 在原生测试构建目录执行 `ctest --output-on-failure -R 'tag_query|tag_merge|local_api|public_repository|ui_smoke'`。测试使用临时库，覆盖 CLI 独立运行、桌面草稿冲突、归并和撤销。
 

@@ -91,6 +91,7 @@ class TagQueryTest final : public QObject
 
 private slots:
     void cliDiscovery();
+    void collectionCli();
     void cliRoundTrip();
     void emptyDatabaseReturnsEmptyPage();
     void listsTagsWithKeysetPaginationAndCounts();
@@ -133,6 +134,7 @@ void TagQueryTest::cliDiscovery()
     QCOMPARE(version["api_version"].toInt(), 1);
     const auto guide = run({"--docs"});
     QVERIFY(guide.startsWith("# DarkEye"));
+    QVERIFY(guide.contains("work update") && guide.contains("person update"));
     QVERIFY(guide.contains("tag merge") && guide.contains("crawl add"));
     QCOMPARE(json({"--docs", "--json"})["docs"].toString().toUtf8(), guide);
     const auto help = json({"--help"})["help"].toString();
@@ -156,13 +158,87 @@ void TagQueryTest::cliDiscovery()
             QVERIFY(detail.contains("source_ids") && detail.contains("target_id") && detail.contains("yes"));
         }
     }
-    QCOMPARE(names.size(), 14);
+    QCOMPARE(names.size(), 22);
+    for (const auto &group : {"person", "work"})
+        for (const auto &op : {"list", "search", "get", "update"})
+            QVERIFY(names.contains(QStringLiteral("%1 %2").arg(group, op)));
     QVERIFY(names.contains("tag types") && names.contains("tag classify"));
     QVERIFY(names.contains("tag merge") && names.contains("crawl status"));
     QVERIFY(!names.contains("tag history") && !names.contains("tag undo"));
     QVERIFY(!run({"tag", "invalid", "--help"}, 1).isEmpty());
     QVERIFY(!run({"--docs", "--version"}, 1).isEmpty());
     QVERIFY(!QFileInfo::exists(dir.filePath("missing")));
+}
+
+void TagQueryTest::collectionCli()
+{
+    QTemporaryDir dir;
+    const auto folder = dir.filePath("public");
+    QVERIFY(dir.isValid() && QDir().mkpath(folder));
+    SqliteConnection connection;
+    QString error;
+    QVERIFY2(openPublicDatabase(connection, folder, &error), qPrintable(error));
+    const auto db = connection.database();
+    QVERIFY2(seedBasicTags(db, &error), qPrintable(error));
+    for (const auto &sql : {
+             "INSERT INTO actress(actress_id,notes) VALUES(7,'原备注')",
+             "INSERT INTO actress_name(actress_name_id,actress_id,name_type,cn) VALUES(10,7,1,'甲')",
+             "INSERT INTO actress_name(actress_id,name_type,cn,redirect_actress_name_id) VALUES(7,0,'旧名',10)",
+             "INSERT INTO actor(actor_id) VALUES(7)",
+             "INSERT INTO actor_name(actor_id,name_type,cn) VALUES(7,1,'乙')"})
+        QVERIFY2(execSql(db, sql, &error), qPrintable(error));
+
+    const auto run = [&](const QStringList &args) -> QJsonObject {
+        QProcess cli;
+        cli.start(DARKEYE_CLI, QStringList{"--data-dir", dir.path()} + args);
+        if (!cli.waitForFinished(15000) || cli.exitStatus() != QProcess::NormalExit) return {};
+        const auto result = QJsonDocument::fromJson(cli.readAllStandardOutput()).object();
+        if (cli.exitCode() != (result["ok"].toBool() ? 0 : 1)) return {};
+        return result;
+    };
+    QCOMPARE(run({"work", "list", "--limit", "0"})["code"].toString(), "INVALID_PARAMS");
+    const auto works = run({"work", "list", "--limit", "1", "--offset", "1"});
+    QCOMPARE(works["total"].toInt(), 2);
+    QCOMPARE(works["items"].toArray().at(0).toObject()["serial_number"].toString(), "W-101");
+    QCOMPARE(run({"work", "search", "W-100"})["total"].toInt(), 1);
+    QCOMPARE(run({"work", "get", "102"})["code"].toString(), "NOT_FOUND");
+    const auto work = [&] { return run({"work", "get", "100"})["item"].toObject(); };
+    const auto original = work();
+    QCOMPARE(original["title"].toString(), "标题100");
+    const QStringList edit{"work", "update", "100", "--title", "新标题", "--runtime", "95"};
+    QCOMPARE(run(edit)["code"].toString(), "INVALID_PARAMS");
+    QCOMPARE(run(edit + QStringList{"--confirm", "--release-date", "2025-02-29"})["code"].toString(), "INVALID_PARAMS");
+    QCOMPARE(run(edit + QStringList{"--dry-run"})["after"].toObject()["runtime"].toInt(), 95);
+    QCOMPARE(work(), original);
+    QVERIFY(run(edit + QStringList{"--confirm"})["applied"].toBool());
+    const auto saved = work();
+    QCOMPARE(saved["title"].toString(), "新标题");
+    QCOMPARE(saved["runtime"].toInt(), 95);
+    QCOMPARE(saved["tags"], original["tags"]);
+    QCOMPARE(saved["jp_title"], original["jp_title"]);
+    QCOMPARE(run({"person", "get", "7"})["code"].toString(), "INVALID_PARAMS");
+    const auto page = run({"person", "list", "--offset", "1", "--limit", "1"});
+    QCOMPARE(page["total"].toInt(), 2);
+    QCOMPARE(page["items"].toArray().at(0).toObject()["kind"].toString(), "actor");
+    QCOMPARE(run({"person", "search", "旧名"})["total"].toInt(), 1);
+    const auto person = [&](QString kind) { return run({"person", "get", "7", "--kind", kind})["item"].toObject(); };
+    const QStringList change{"person", "update", "7", "--kind", "actress", "--name", "新名", "--height", "165"};
+    QVERIFY(run(change + QStringList{"--dry-run"})["dry_run"].toBool());
+    QCOMPARE(person("actress")["name"].toString(), "甲");
+    QVERIFY(run(change + QStringList{"--confirm"})["applied"].toBool());
+    const auto updated = person("actress");
+    QCOMPARE(updated["name"].toString(), "新名");
+    QCOMPARE(updated["height"].toInt(), 165);
+    QCOMPARE(updated["notes"].toString(), "原备注");
+    QCOMPARE(updated["names"].toArray().size(), 2);
+    QCOMPARE(person("actor")["name"].toString(), "乙");
+    QVERIFY(run({"person", "update", "7", "--kind", "actor", "--notes", "备注", "--confirm"})["applied"].toBool());
+    QCOMPARE(person("actor")["notes"].toString(), "备注");
+    QVERIFY(execSql(db, "CREATE TRIGGER reject_name BEFORE UPDATE ON actress_name "
+                        "BEGIN SELECT RAISE(ABORT,'reject'); END", &error));
+    QCOMPARE(run({"person", "update", "7", "--kind", "actress", "--notes", "变更", "--name", "丙",
+                  "--confirm"})["code"].toString(), "WRITE_FAILED");
+    QCOMPARE(person("actress"), updated);
 }
 
 void TagQueryTest::cliRoundTrip()

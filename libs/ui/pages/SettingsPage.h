@@ -27,6 +27,7 @@ class QSpinBox;
 namespace darkeye
 {
 
+namespace nfo { enum class ImportMode; }
 class ColorPicker;
 struct OklchColor;
 class ToggleSwitch;
@@ -64,8 +65,8 @@ private:
     void savePlayer();
     void savePaths();
     void browsePlayer();
-    void scanMissingSerials();
-    void synchronizeVideoUrls();
+    void startVideoScan(bool synchronize);
+    bool m_scanning = false;
     [[nodiscard]] QStringList configuredPaths() const;
     void showFilesWithoutSerial(const QList<QPair<QString, QString>> &entries);
 
@@ -209,6 +210,7 @@ private:
     void preflightImport(const QStringList &files, const QStringList &roots, bool mdcz);
     QSqlDatabase m_publicDatabase;
     settings::Paths m_paths;
+    void runImport(const QStringList &files, const QStringList &roots, bool mdcz, nfo::ImportMode mode);
     bool m_batchImportRunning = false;
 };
 
@@ -285,6 +287,7 @@ private:
     void restorePublicSnapshot();
     void createSimpleBackup(bool privateDatabase);
     void restoreSimpleBackup(bool privateDatabase);
+    void saveAutoBackupSettings();
     void vacuumDatabases();
     void checkImages();
     void rebuildPrivateLinks();
@@ -302,6 +305,10 @@ private:
     QSqlDatabase m_privateDatabase;
     settings::Paths m_paths;
     ThemeService &m_themeService;
+    ToggleSwitch *m_autoBackupEnabled = nullptr;
+    ToggleSwitch *m_autoBackupOnStartup = nullptr;
+    ToggleSwitch *m_autoBackupOnExit = nullptr;
+    QSpinBox *m_autoBackupRetention = nullptr;
     ToggleSwitch *m_webDavEnabled = nullptr;
     QLineEdit *m_webDavProfile = nullptr;
     QLineEdit *m_webDavBaseUrl = nullptr;

@@ -7,6 +7,7 @@
 #include "ui/components/CrawlerFieldSelector.h"
 #include "ui/components/FanartStripWidget.h"
 #include "ui/components/ImageDropWidget.h"
+#include "ui/dialogs/VideoScanTask.h"
 
 #include <QApplication>
 #include <QDir>
@@ -17,6 +18,7 @@
 #include <QImage>
 #include <QMimeData>
 #include <QPainter>
+#include <QPushButton>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QToolButton>
@@ -27,6 +29,31 @@ class MediaComponentTest final : public QObject
     Q_OBJECT
 
 private slots:
+    void videoScanRunsOffThreadAndCancels()
+    {
+        QWidget owner;
+        bool finished = false;
+        auto *gui = QThread::currentThread();
+        darkeye::runVideoScan(&owner, [gui](darkeye::VideoScanState &state) {
+            state.videos = 42;
+            QElapsedTimer timeout;
+            timeout.start();
+            while (!state.cancelled && timeout.elapsed() < 5000) QThread::msleep(5);
+            return QThread::currentThread() != gui && state.cancelled;
+        }, [&](bool stoppedOffThread, bool cancelled) {
+            finished = true;
+            QVERIFY(stoppedOffThread);
+            QVERIFY(cancelled);
+            QCOMPARE(QThread::currentThread(), gui);
+        });
+        auto *dialog = owner.findChild<QProgressDialog *>();
+        QVERIFY(dialog);
+        QTRY_VERIFY(dialog->labelText().contains("42"));
+        auto *cancel = dialog->findChild<QPushButton *>();
+        QVERIFY(cancel);
+        cancel->click();
+        QTRY_VERIFY(finished);
+    }
     void iconProviderRendersKnownIcon();
     void iconButtonRefreshesWithTheme();
     void asyncImageLoadsOffThread();

@@ -1,4 +1,5 @@
 #include "ui/dialogs/AddQuickWorkDialog.h"
+#include "ui/dialogs/VideoScanTask.h"
 #include "darkeye_ui/theme/Spacing.h"
 
 #include "crawler/CrawlerScheduler.h"
@@ -143,30 +144,37 @@ protected:
         applyTokenStyles();
         if (!event->mimeData()->hasUrls()) return;
 
-        QStringList serials;
-        QStringList failedPaths;
-        const QStringList extensions = utils::defaultVideoExtensions();
-        for (const QUrl &url : event->mimeData()->urls()) {
-            const QString localPath = url.toLocalFile();
-            if (localPath.isEmpty()) continue;
-            const QFileInfo path(localPath);
-            if (path.isDir()) {
-                const utils::VideoScanResult scan = utils::videoNamesFromPaths({path.absoluteFilePath()});
-                serials.append(scan.serials);
-                for (const auto &[name, filePath] : scan.filesWithoutSerial) {
-                    Q_UNUSED(name);
-                    failedPaths.append(filePath);
-                }
-            } else if (!path.isFile() || !extensions.contains(QStringLiteral(".") + path.suffix().toLower())) {
-                failedPaths.append(path.absoluteFilePath());
-            } else if (const auto serial = serial::extract(path.completeBaseName()); serial.has_value()) {
-                serials.append(*serial);
-            } else {
-                failedPaths.append(path.absoluteFilePath());
-            }
-        }
+        const auto urls = event->mimeData()->urls();
         event->acceptProposedAction();
-        m_dropped(std::move(serials), std::move(failedPaths));
+        runVideoScan(this, [urls](VideoScanState &state) {
+            QStringList serials;
+            QStringList failedPaths;
+            const QStringList extensions = utils::defaultVideoExtensions();
+            for (const QUrl &url : urls) {
+                if (state.cancelled) break;
+                const QString localPath = url.toLocalFile();
+                if (localPath.isEmpty()) continue;
+                const QFileInfo path(localPath);
+                if (path.isDir()) {
+                    const utils::VideoScanResult scan = utils::videoNamesFromPaths({path.absoluteFilePath()}, {},
+                        [&state] { return state.cancelled.load(); }, [&state] { ++state.videos; });
+                    serials.append(scan.serials);
+                    for (const auto &[name, filePath] : scan.filesWithoutSerial) {
+                        Q_UNUSED(name);
+                        failedPaths.append(filePath);
+                    }
+                } else if (!path.isFile() || !extensions.contains(QStringLiteral(".") + path.suffix().toLower())) {
+                    failedPaths.append(path.absoluteFilePath());
+                } else if (const auto serial = serial::extract(path.completeBaseName()); serial.has_value()) {
+                    serials.append(*serial);
+                } else {
+                    failedPaths.append(path.absoluteFilePath());
+                }
+            }
+            return std::make_pair(serials, failedPaths);
+        }, [this](const auto &result, bool cancelled) {
+            if (!cancelled) m_dropped(result.first, result.second);
+        });
     }
 
 private:

@@ -1,6 +1,5 @@
 #include "CaptureCoordinator.h"
 #include "http/LocalApiServer.h"
-#include "database/repositories/WorkRepository.h"
 
 namespace darkeye
 {
@@ -22,16 +21,6 @@ CaptureCoordinator::CaptureCoordinator(QSqlDatabase publicDb, QSqlDatabase priva
     m_backgroundActressSync = new ActressSyncService(
         publicDb, crawlerSettings.actressApiBaseUrl, paths.actressImageDirectory(),
         crawlerSettings.coverFetchApiUrl, this);
-    // Quick add saves the serial independently of network success. Editor previews
-    // and tasks discovered from the CLI must not create works on submission.
-    connect(m_crawlerScheduler, &CrawlerScheduler::backgroundWorkSubmitted, this,
-            [this, publicDb](const QString &serial) {
-                WorkRepository works(publicDb);
-                QString error;
-                if (works.existsSerial(serial, &error)) return;
-                if (!error.isEmpty() || !works.insertSerial(serial, &error))
-                    emit persistenceFailed(serial, error);
-            });
     connect(m_crawlerScheduler, &CrawlerScheduler::coverRetryRequested, this,
             [this](const QString &, const QJsonObject &) {
                 m_crawlerPersistence->persistQueued(m_crawlerScheduler->currentTask());

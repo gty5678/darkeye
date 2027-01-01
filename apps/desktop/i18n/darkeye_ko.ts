@@ -12,8 +12,12 @@
         <translation>인터페이스 글꼴</translation>
     </message>
     <message>
-        <source>已安装 IBM Plex</source>
-        <translation>IBM Plex 설치됨</translation>
+        <source>正在使用 IBM Plex</source>
+        <translation>IBM Plex 사용 중</translation>
+    </message>
+    <message>
+        <source>正在使用系统字体（未使用 IBM Plex）</source>
+        <translation>시스템 글꼴 사용 중(IBM Plex 미사용)</translation>
     </message>
     <message>
         <source>下载 IBM Plex（约 27 MB）</source>

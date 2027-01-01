@@ -3749,11 +3749,23 @@ private slots:
             QTRY_VERIFY_WITH_TIMEOUT(uploads>prior && !view.pendingCovers(),10000);
         }
         QVERIFY(view.coverStatistics().memoryHits>0);
+        const auto hasCover = [canvas] {
+            for (const auto &item : canvas->scene()->renderItems()) {
+                const auto &material = item.material;
+                if (material && material->baseColorTexture
+                    && material->baseColorTexture->stream >= TextureData::Stream::Cover) return true;
+            }
+            return false;
+        };
+        QVERIFY(hasCover());
         view.hide();
         QTRY_COMPARE_WITH_TIMEOUT(canvas->statistics().textureBytes,0,3000);
+        QVERIFY(!hasCover());
+        QCOMPARE(view.cachedCoverBytes(),0);
         view.show();
         QVERIFY(QTest::qWaitForWindowExposed(&view));
         QTRY_VERIFY_WITH_TIMEOUT(!view.pendingCovers() && canvas->statistics().textureBytes>0,10000);
+        QVERIFY(hasCover());
         QVERIFY(canvas->lastError().isEmpty());
     }
 

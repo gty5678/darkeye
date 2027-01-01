@@ -284,6 +284,7 @@ private slots:
     }
 
     void createsReadableConsistentBackup();
+    void automaticBackupsOnlyCopyDatabasesAndTrimOldCopies();
     void refusesToOverwriteExistingBackup();
     void restoresBackupIntoOpenDatabase();
     void createsPythonCompatibleSnapshot();
@@ -322,6 +323,86 @@ void DatabaseBackupServiceTest::createsReadableConsistentBackup()
     QVERIFY(readQuery.exec(QStringLiteral("SELECT value FROM item")));
     QVERIFY(readQuery.next());
     QCOMPARE(readQuery.value(0).toString(), QStringLiteral("preserved"));
+}
+
+void DatabaseBackupServiceTest::automaticBackupsOnlyCopyDatabasesAndTrimOldCopies()
+{
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    darkeye::SqliteConnection publicDatabase;
+    darkeye::SqliteConnection privateDatabase;
+    QVERIFY(publicDatabase.open(root.filePath(QStringLiteral("public.db")), false));
+    QVERIFY(privateDatabase.open(root.filePath(QStringLiteral("private.db")), false));
+    QSqlQuery publicQuery(publicDatabase.database());
+    QSqlQuery privateQuery(privateDatabase.database());
+    QVERIFY(publicQuery.exec(QStringLiteral("CREATE TABLE work(value TEXT)")));
+    QVERIFY(publicQuery.exec(QStringLiteral("INSERT INTO work VALUES('public')")));
+    QVERIFY(privateQuery.exec(QStringLiteral("CREATE TABLE favorite_work(value TEXT)")));
+    QVERIFY(privateQuery.exec(QStringLiteral("INSERT INTO favorite_work VALUES('private')")));
+
+    const QString publicBackupDirectory = root.filePath(QStringLiteral("public_backup"));
+    const QString privateBackupDirectory = root.filePath(QStringLiteral("private_backup"));
+    QVERIFY(QDir().mkpath(root.filePath(QStringLiteral("workcovers"))));
+    QFile cover(root.filePath(QStringLiteral("workcovers/cover.jpg")));
+    QVERIFY(cover.open(QIODevice::WriteOnly));
+    QCOMPARE(cover.write("image"), qint64(5));
+    cover.close();
+
+    const auto manual = darkeye::DatabaseMaintenanceService::createBackup(
+        publicDatabase.database(), publicBackupDirectory, QStringLiteral("darkeye-public"));
+    QVERIFY2(manual.succeeded, qPrintable(manual.message));
+
+    constexpr int keepCount = 2;
+    int totalRemoved = 0;
+    darkeye::DatabaseMaintenanceResult last;
+    for (int index = 0; index < 4; ++index)
+    {
+        last = darkeye::DatabaseMaintenanceService::createAutomaticBackups(
+            publicDatabase.database(), privateDatabase.database(), publicBackupDirectory,
+            privateBackupDirectory, keepCount);
+        QVERIFY2(last.succeeded, qPrintable(last.message));
+        QCOMPARE(last.outputPaths.size(), 2);
+        totalRemoved += last.removedBackups;
+    }
+    QCOMPARE(totalRemoved, 4);
+
+    const auto databaseFiles = [](const QString &directory) {
+        return QDir(directory).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot);
+    };
+    const auto autoBackupCount = [](const QString &directory, const QString &prefix) {
+        return QDir(directory)
+            .entryList({prefix + QStringLiteral("-backup-*.db")}, QDir::Files)
+            .size();
+    };
+
+    const QStringList publicFiles = databaseFiles(publicBackupDirectory);
+    const QStringList privateFiles = databaseFiles(privateBackupDirectory);
+    QCOMPARE(publicFiles.size(), keepCount + 1);
+    QCOMPARE(privateFiles.size(), keepCount);
+    QCOMPARE(autoBackupCount(publicBackupDirectory, QStringLiteral("darkeye-public-auto")),
+             keepCount);
+    QCOMPARE(autoBackupCount(privateBackupDirectory, QStringLiteral("darkeye-private-auto")),
+             keepCount);
+    for (const QString &name : publicFiles + privateFiles)
+        QVERIFY2(name.endsWith(QStringLiteral(".db")), qPrintable(name));
+    QVERIFY(QFileInfo::exists(manual.outputPath));
+    QVERIFY(QFileInfo::exists(root.filePath(QStringLiteral("workcovers/cover.jpg"))));
+
+    for (const QString &path : last.outputPaths)
+    {
+        QVERIFY2(QFileInfo::exists(path), qPrintable(path));
+        darkeye::SqliteConnection backup;
+        QString error;
+        QVERIFY2(backup.open(path, true, &error), qPrintable(error));
+        QSqlQuery query(backup.database());
+        QVERIFY(query.exec(QStringLiteral("SELECT value FROM %1")
+                               .arg(path.contains(QStringLiteral("private-auto"))
+                                        ? QStringLiteral("favorite_work") : QStringLiteral("work"))));
+        QVERIFY(query.next());
+        QCOMPARE(query.value(0).toString(),
+                 path.contains(QStringLiteral("private-auto"))
+                     ? QStringLiteral("private") : QStringLiteral("public"));
+    }
 }
 
 void DatabaseBackupServiceTest::refusesToOverwriteExistingBackup()

@@ -60,7 +60,6 @@ public:
     [[nodiscard]] QList<CrawlTaskSnapshot> activeTasks() const;
 
 signals:
-    void backgroundWorkSubmitted(const QString &serialNumber);
     void queueChanged();
     void taskStoreFailed(const QString &errorMessage);
     void coverRetryRequested(const QString &serialNumber, const QJsonObject &data);

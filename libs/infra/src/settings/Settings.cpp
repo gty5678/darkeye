@@ -257,6 +257,17 @@ AppSettings app(QString settingsFile)
     settings.update.checkAndNotify =
         m_store.value(QStringLiteral("Update/CheckAndNotify"),
                       settings.update.checkAndNotify).toBool();
+    settings.backup.enabled =
+        m_store.value(QStringLiteral("Backup/Enabled"), settings.backup.enabled).toBool();
+    settings.backup.onStartup =
+        m_store.value(QStringLiteral("Backup/OnStartup"), settings.backup.onStartup).toBool();
+    settings.backup.onExit =
+        m_store.value(QStringLiteral("Backup/OnExit"), settings.backup.onExit).toBool();
+    settings.backup.retentionCount = qBound(
+        1,
+        m_store.value(QStringLiteral("Backup/RetentionCount"),
+                      settings.backup.retentionCount).toInt(),
+        100);
     return settings;
 }
 
@@ -399,6 +410,10 @@ void saveApp(const AppSettings &settings, QString settingsFile)
         {QStringLiteral("Paths/Videos"), normalizedVideoPaths(settings.videoPaths).join(u',')},
         {QStringLiteral("Update/LastAutoCheckWeek"), settings.update.lastAutoCheckWeek.trimmed()},
         {QStringLiteral("Update/CheckAndNotify"), settings.update.checkAndNotify},
+        {QStringLiteral("Backup/Enabled"), settings.backup.enabled},
+        {QStringLiteral("Backup/OnStartup"), settings.backup.onStartup},
+        {QStringLiteral("Backup/OnExit"), settings.backup.onExit},
+        {QStringLiteral("Backup/RetentionCount"), qBound(1, settings.backup.retentionCount, 100)},
     });
 }
 

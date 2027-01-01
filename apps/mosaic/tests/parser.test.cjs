@@ -374,6 +374,23 @@ for (const browser of ["chrome", "firefox"]) {
 for (const browser of ["chrome", "firefox"]) {
   const search = new URL("https://javtxt.com/search?type=id&q=MIDA-861");
   const target = '<a class="work" href="/v/561995"><h4 class="work-id">MIDA-861<span class="work-actress">Example</span></h4>已收录</a>';
+  test(browser + " JavTxt reports NotFound after following a broken detail link", async () => {
+    for (const [path, html] of [
+      ["/v/561995", "<body>Not Found</body>"],
+      ["/404", "<head><title>404 Not Found</title></head><body><h1>404</h1></body>"],
+    ]) {
+      const page = capturePage(browser, "javtxt", search, target);
+      page.start("MIDA-861");
+      assert.equal(page.location.href, "https://javtxt.com/v/561995");
+      const detail = capturePage(browser, "javtxt", new URL(path, search), "<html>" + html + "</html>", page.storage);
+      await Promise.resolve();
+      assert.equal(detail.messages.length, 1);
+      assert.equal(detail.messages[0].merge_request_id, "test");
+      assert.equal(detail.messages[0].capture_result.status, "NotFound");
+      assert.equal(detail.storage.get("darkeye_auto_parse"), "false");
+    }
+  });
+
   test(browser + " JavTxt opens MIDA-861 despite adjacent cast or earlier similar results", async () => {
     for (const prefix of ["", '<a class="work" href="/v/1"><h4 class="work-id">MIDA-8610</h4></a>']) {
       const page = capturePage(browser, "javtxt", search, prefix + target);

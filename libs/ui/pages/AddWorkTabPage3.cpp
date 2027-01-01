@@ -46,7 +46,6 @@
 #include <QCompleter>
 #include <QDate>
 #include <QDebug>
-#include <QDialog>
 #include <QDir>
 #include <QEvent>
 #include <QFile>
@@ -227,9 +226,8 @@ void AddWorkTabPage3::lazyLoad()
     m_alternateCoverDrop->setPreviewAspectRatio(0.7);
     m_alternateCoverDrop->setFitMode(ImageFitMode::RightCover);
 
-    m_coverSourcesDialog = createCoverSourcesDialog();
     m_coverSourcesAction = m_imageDrop->addAction(QCoreApplication::translate("Darkeye", "封面来源"),
-        this, [this] { m_coverSourcesDialog->open(); });
+        this, [this] { focusField(QStringLiteral("WorkCoverSourceUrlInput")); });
     m_coverSourcesAction->setObjectName(QStringLiteral("WorkCoverSourcesAction"));
     m_editCoverAction = m_imageDrop->addAction(QCoreApplication::translate("Darkeye", "制作封面…"),
                                            this, &AddWorkTabPage3::openCoverEditor);
@@ -291,14 +289,12 @@ void AddWorkTabPage3::lazyLoad()
                 m_coverSourceRequestId = 0;
                 refreshCoverSourceRows();
                 if (!succeeded) {
-                    auto *anchor = m_coverSourcesDialog->isVisible() ? m_coverSourcesDialog : window();
-                    Toast::showError(anchor, QCoreApplication::translate("Darkeye", "封面下载失败：%1").arg(error),
+                    Toast::showError(window(), QCoreApplication::translate("Darkeye", "封面下载失败：%1").arg(error),
                                      &m_themes);
                     return;
                 }
                 if (!m_workUnavailable && m_imageDrop->setPendingImagePath(path)) {
                     showCoverTab(originalCoverSlot);
-                    m_coverSourcesDialog->accept();
                     Toast::showSuccess(window(), QCoreApplication::translate("Darkeye", "原封面已替换，请保存作品"),
                                        &m_themes);
                 }
@@ -514,6 +510,8 @@ void AddWorkTabPage3::lazyLoad()
                 refreshAssociations();
                 selector->selectId(id);
                 emit peopleChanged(kind);
+                if (kind == PersonKind::Actress)
+                    emit actressesCreated({id});
             });
             // Let the person picker finish closing and release keyboard focus
             // before opening the modal editor so its fields can attach to the IME.
@@ -668,6 +666,8 @@ void AddWorkTabPage3::lazyLoad()
     addFormRow(hiddenForm, QCoreApplication::translate("Darkeye", "DUGA ID："), m_dugaId);
     addFormRow(hiddenForm, QCoreApplication::translate("Darkeye", "MGS ID："), m_mgsId);
     hiddenLayout->addLayout(hiddenForm);
+    m_coverSourcesEditor = createCoverSourcesEditor();
+    hiddenLayout->addWidget(m_coverSourcesEditor);
     hiddenLayout->addStretch();
     if (japaneseInterface || m_localizedTitleField) {
         m_chineseTitle->hide();
@@ -958,6 +958,8 @@ void AddWorkTabPage3::setWorkCreationEnabled(bool enabled)
 
 void AddWorkTabPage3::resetWorkLoad()
 {
+    m_initialWorkId = 0;
+    m_initialSerialNumber.clear();
     ++m_loadRequestSequence;
     m_loadingWorkAsync = false;
     m_loadingWorkId = 0;
@@ -984,6 +986,18 @@ void AddWorkTabPage3::beginCreate()
     m_serialNumber->setReadOnly(false);
     m_serialNumber->setFocus();
     updateEditorActions();
+}
+
+void AddWorkTabPage3::setInitialWork(qint64 workId, const QString &serialNumber)
+{
+    m_initialWorkId = workId;
+    m_initialSerialNumber = serialNumber.trimmed().toUpper();
+}
+
+void AddWorkTabPage3::loadInitialWork()
+{
+    if (m_initialWorkId > 0)
+        loadWorkAsync(m_initialWorkId);
 }
 
 bool AddWorkTabPage3::loadWork(qint64 workId)
@@ -1263,6 +1277,7 @@ bool AddWorkTabPage3::eventFilter(QObject *watched, QEvent *event)
 void AddWorkTabPage3::showEvent(QShowEvent *event)
 {
     LazyWidget::showEvent(event);
+    loadInitialWork();
     refreshCompletions();
     if (!m_associationsLoaded)
         refreshAssociations();
@@ -1370,7 +1385,7 @@ void AddWorkTabPage3::refreshReferences(bool preserveSelection)
 
 QString AddWorkTabPage3::currentSerialNumber() const
 {
-    return m_serialNumber == nullptr ? QString() : m_serialNumber->text().trimmed().toUpper();
+    return m_serialNumber == nullptr ? m_initialSerialNumber : m_serialNumber->text().trimmed().toUpper();
 }
 
 void AddWorkTabPage3::translateJapanese(const QPlainTextEdit &source, QPlainTextEdit &destination,
@@ -1459,7 +1474,11 @@ void AddWorkTabPage3::crawlSelectedFields()
 void AddWorkTabPage3::applyCrawledData(const QString &serialNumber, const QJsonObject &payload,
                                        const QSet<QString> &selectedFields)
 {
-    if (m_loadingWorkAsync || serialNumber != currentSerialNumber()) {
+    // A preview can be routed to an unopened tab. Load its existing fields
+    // before applying a partial update, and recheck the serial against disk.
+    if (m_initialWorkId > 0 && serialNumber == m_initialSerialNumber)
+        loadWork(m_initialWorkId);
+    if (m_initialWorkId > 0 || m_loadingWorkAsync || !m_serialNumber || serialNumber != currentSerialNumber()) {
         if (m_crawlerScheduler) m_crawlerScheduler->complete(serialNumber, false);
         return;
     }
@@ -2214,8 +2233,7 @@ void AddWorkTabPage3::updateEditorActions()
     const bool canEditCoverSources = !m_workUnavailable && !m_loadingWorkAsync
         && (hasSavedWork || m_workCreationEnabled);
     m_coverSourcesAction->setEnabled(canEditCoverSources);
-    if (!canEditCoverSources && m_coverSourcesDialog->isVisible())
-        m_coverSourcesDialog->reject();
+    m_coverSourcesEditor->setEnabled(canEditCoverSources);
     m_saveButton->setToolTip(m_workUnavailable
         ? QCoreApplication::translate("Darkeye", "作品在回收站中或已被删除") : QString{});
 

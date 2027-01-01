@@ -75,7 +75,7 @@ ShopSceneWidget::ShopSceneWidget(QWidget *parent)
     layout->setContentsMargins(0,0,0,0);
     layout->addWidget(m_canvas);
     m_canvas->setObjectName(QStringLiteral("HomeShopCanvas"));
-    m_canvas->setSampleCount(4);
+    m_canvas->setSceneSampleCount(4);
     m_canvas->setClearColor(QColor(QStringLiteral("#18181c")));
     constexpr quint64 textureBudget = 64ULL*1024*1024;
     constexpr quint64 coverCacheBudget = 24ULL*1024*1024;
@@ -89,6 +89,12 @@ ShopSceneWidget::ShopSceneWidget(QWidget *parent)
         if (m_contextCover >= 0) emit coverEditRequested(m_contextCover);
     });
     connect(m_canvas, &RhiSceneWidget::renderingError, this, &ShopSceneWidget::sceneError);
+    connect(m_canvas, &RhiSceneWidget::hiddenResourcesReleased, this, [this] {
+        if (isVisible()) return;
+        m_covers.clear(true);
+        m_keys.clear();
+        updateTextures(false);
+    });
     connect(&m_covers, &dvd_scene::CoverTextureCache::textureReady, this,
             [this](const QString &key) {
         updateTextures();
@@ -192,6 +198,7 @@ void ShopSceneWidget::updateCoverVisibility() {
 }
 
 void ShopSceneWidget::requestCovers() {
+    if (!isVisible()) return;
     // Match the covers to their physical screen size. Bucket requests
     // to avoid decoding again for every resize, without supersampling them.
     const float projectedHeight = m_canvas->height()*float(m_canvas->devicePixelRatioF())*0.19f
@@ -209,11 +216,11 @@ void ShopSceneWidget::requestCovers() {
 }
 void ShopSceneWidget::updateTextures(bool keepExisting) {
     for (auto it=m_indices.cbegin(); it!=m_indices.cend(); ++it) {
-        if (it.value()>=m_keys.size()) continue;
         const auto *node = m_scene->node(it.key());
         if (!node || !node->material || node->material->name != QStringLiteral("pic")) continue;
-        auto texture = m_covers.find(m_keys[it.value()]);
-        if (!texture && keepExisting && node->material->baseColorTexture
+        const bool hasKey = it.value() < m_keys.size() && it.value() < m_paths.size();
+        auto texture = hasKey ? m_covers.find(m_keys[it.value()]) : nullptr;
+        if (hasKey && !texture && keepExisting && node->material->baseColorTexture
             && node->material->baseColorTexture->source == m_paths[it.value()]) continue;
         if (!texture) texture = m_covers.placeholder();
         if (node->material->baseColorTexture == texture) continue;

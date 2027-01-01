@@ -6,6 +6,7 @@
 #include "database/SqliteConnection.h"
 #include "database/repositories/PrivateRepository.h"
 #include "database/repositories/WorkRepository.h"
+#include "darkeye_ui/components/HeartSplash.h"
 #include "darkeye_ui/components/ToastNotification.h"
 #include "darkeye_ui/theme/IconProvider.h"
 #include "darkeye_ui/theme/ThemeService.h"
@@ -38,6 +39,7 @@
 #include <QWheelEvent>
 #include <QScrollArea>
 #include <QToolButton>
+#include <QVariantAnimation>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include "darkeye_ui/layouts/FlowLayout.h"
@@ -117,6 +119,78 @@ protected:
 private:
     dvd_scene::DvdSceneWidget &m_scene;
     std::optional<QPointF> m_press;
+};
+
+// Spine favorite button: keeps the QToolButton contract (icon styling, hover
+// background, tests) and overlays the same red splash as HeartLabel when a
+// work is added to favorites.
+class CoverFavoriteButton final : public QToolButton
+{
+public:
+    explicit CoverFavoriteButton(QWidget *parent = nullptr) : QToolButton(parent)
+    {
+        m_splashAnimation = new QVariantAnimation(this);
+        m_splashAnimation->setObjectName(QStringLiteral("ShelfCoverFavoriteSplash"));
+        m_splashAnimation->setDuration(460);
+        m_splashAnimation->setStartValue(0.0);
+        m_splashAnimation->setEndValue(1.0);
+        connect(m_splashAnimation, &QVariantAnimation::valueChanged, this,
+                [this](const QVariant &value) {
+                    m_splashProgress = value.toReal();
+                    update();
+                });
+        connect(m_splashAnimation, &QVariantAnimation::finished, this, [this] {
+            m_splashProgress = 0.0;
+            update();
+        });
+        connect(&motion::Motion::instance(), &motion::Motion::levelChanged, this,
+                [this](motion::MotionLevel) { cancelSplash(); });
+    }
+
+    void playSplash()
+    {
+        m_splashAnimation->stop();
+        m_splashProgress = 0.0;
+        if (!motion::Motion::isFull()) {
+            update();
+            return;
+        }
+        m_splashAnimation->start();
+        update();
+    }
+
+    void cancelSplash()
+    {
+        if (m_splashAnimation->state() == QAbstractAnimation::Stopped
+            && m_splashProgress == 0.0)
+            return;
+        m_splashAnimation->stop();
+        m_splashProgress = 0.0;
+        update();
+    }
+
+protected:
+    void paintEvent(QPaintEvent *event) override
+    {
+        QToolButton::paintEvent(event);
+        if (m_splashProgress <= 0.0 || m_splashProgress >= 1.0) return;
+        const QSizeF icon = iconSize();
+        const QSizeF visual(icon.width() * 24.0 / 32.0,
+                            icon.height() * 26.0 / 32.0);
+        const QPointF center = rect().center();
+        const QPointF heartsCenter(center.x(),
+                                   center.y() + icon.height() / 32.0);
+        const QRectF heartBounds(heartsCenter.x() - visual.width() / 2.0,
+                                 heartsCenter.y() - visual.height() / 2.0,
+                                 visual.width(), visual.height());
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing);
+        HeartSplash::paint(painter, heartBounds, QRectF(rect()), m_splashProgress);
+    }
+
+private:
+    QVariantAnimation *m_splashAnimation = nullptr;
+    qreal m_splashProgress = 0.0;
 };
 
 struct SpineSample
@@ -500,8 +574,7 @@ DvdShelfView::DvdShelfView(QSqlDatabase database, QSqlDatabase privateDatabase,
     m_coverActions->setStyleSheet("QWidget#ShelfCoverActions { background:transparent;border:0; }");
     auto *tools=new QVBoxLayout(m_coverActions);
     tools->setContentsMargins(0,0,0,0); tools->setSpacing(Spacing::ToolbarGap);
-    const auto tool=[&](const QString &name,const QString &icon,const QString &tip,auto handler) {
-        auto *button=new QToolButton(m_coverActions); button->setObjectName(name);
+    const auto setupTool=[&](QToolButton *button,const QString &icon,const QString &tip,auto handler)->QToolButton* {
         button->setFixedSize(40,40); button->setIconSize(QSize(26,26));
         button->setIcon(IconProvider::builtIn(icon, button->iconSize(), QColor(QStringLiteral("#888888")),
                                             button->devicePixelRatioF()));
@@ -510,7 +583,12 @@ DvdShelfView::DvdShelfView(QSqlDatabase database, QSqlDatabase privateDatabase,
         button->setStyleSheet("QToolButton { background:transparent;border:0;border-radius:6px; } QToolButton:hover { background:rgba(255,255,255,100); }");
         connect(button,&QToolButton::clicked,this,handler); tools->addWidget(button); return button;
     };
-    m_coverFavorite=tool("ShelfCoverFavorite","love_off",QCoreApplication::translate("Darkeye", "收藏"),[this]{on_heart_clicked(selectedIndex());});
+    const auto tool=[&](const QString &name,const QString &icon,const QString &tip,auto handler) {
+        auto *button=new QToolButton(m_coverActions); button->setObjectName(name);
+        return setupTool(button,icon,tip,handler);
+    };
+    m_coverFavorite=setupTool(new CoverFavoriteButton(m_coverActions),"love_off",QCoreApplication::translate("Darkeye", "收藏"),[this]{on_heart_clicked(selectedIndex());});
+    m_coverFavorite->setObjectName(QStringLiteral("ShelfCoverFavorite"));
     tool(QStringLiteral("ShelfExternalNavigation"), QStringLiteral("link"),
          QCoreApplication::translate("Darkeye", "外部导航"), [this] {
         auto *dialog = new QDialog(this, Qt::Popup);
@@ -844,6 +922,8 @@ void DvdShelfView::updateActions()
         m_favorited ? QStringLiteral("love_on") : QStringLiteral("love_off"),
         m_coverFavorite->iconSize(), {}, m_coverFavorite->devicePixelRatioF()));
     m_coverFavorite->setToolTip(m_favoriteAction->text());
+    if (!m_favorited)
+        static_cast<CoverFavoriteButton *>(m_coverFavorite)->cancelSplash();
 }
 QWidget *DvdShelfView::createCoverContent(int textWidth)
 {
@@ -1140,12 +1220,19 @@ void DvdShelfView::on_heart_clicked(int virtualIndex)
         ToastNotification::showError(window(), QCoreApplication::translate("Darkeye", "收藏操作失败：%1").arg(error));
         return;
     }
-    if (m_favorited != !favorite)
+    const bool nowFavorite = !favorite;
+    if (m_favorited != nowFavorite)
     {
-        m_favorited = !favorite;
+        m_favorited = nowFavorite;
         emit expandedWorkFavoritedChanged();
     }
-    emit favoriteChanged(workId, !favorite);
+    auto *favoriteButton = static_cast<CoverFavoriteButton *>(m_coverFavorite);
+    if (nowFavorite) {
+        favoriteButton->playSplash();
+    } else {
+        favoriteButton->cancelSplash();
+    }
+    emit favoriteChanged(workId, nowFavorite);
 }
 
 void DvdShelfView::on_cd_clicked(int virtualIndex)

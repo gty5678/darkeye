@@ -46,7 +46,7 @@ public:
     LightingSettings lighting() const { return m_lightingSettings; }
     void setEnvironment(std::shared_ptr<const EnvironmentMap> environment) { m_environment=std::move(environment); }
     [[nodiscard]] const std::shared_ptr<const EnvironmentMap> &environment() const { return m_environment; }
-    bool prepare(QRhi *rhi, QRhiRenderTarget *target,
+    bool prepare(QRhi *rhi, QRhiRenderTarget *target, int sceneSamples,
                  const std::vector<RenderItem> &items, QRhiCommandBuffer *cb,
                  RenderStatistics &statistics, QString &error);
     void discardHistory() { m_history.reset(); }
@@ -85,7 +85,7 @@ private:
     void invalidateGeometryBindings();
     void clearTransmissionTargets();
     bool ensureTransmissionTargets(bool enabled, RenderStatistics &stats, QString &error);
-    bool ensureTargets(QRhiRenderTarget *target, QString &error);
+    bool ensureTargets(QSize size, int samples, QString &error);
     bool ensurePresentation(QRhiRenderTarget *target, RenderStatistics &stats, QString &error);
     QRhi *m_rhi = nullptr;
     std::vector<RenderItem> m_items;
@@ -109,12 +109,13 @@ private:
     quint32 m_uniformStride = 0;
     quint32 m_uniformCapacity = 0;
     std::unique_ptr<QRhiRenderPassDescriptor> m_scenePass;
-    std::unique_ptr<QRhiTexture> m_color, m_resolved;
+    std::unique_ptr<QRhiTexture> m_color;
+    std::shared_ptr<QRhiTexture> m_msaaColor;
     std::unique_ptr<QRhiRenderBuffer> m_depth;
     std::unique_ptr<QRhiTextureRenderTarget> m_sceneTarget;
     // Alternate scene target for bounded back-to-front transmission composition.
     std::unique_ptr<QRhiTextureRenderTarget> m_transmissionTarget;
-    std::unique_ptr<QRhiTexture> m_transmissionColor, m_transmissionResolved;
+    std::unique_ptr<QRhiTexture> m_transmissionColor;
     std::unique_ptr<QRhiSampler> m_transmissionSampler;
     std::unique_ptr<QRhiShaderResourceBindings> m_transmissionPresentBindings;
     std::unique_ptr<QRhiGraphicsPipeline> m_copyPipeline;
@@ -125,6 +126,7 @@ private:
     std::unique_ptr<QRhiGraphicsPipeline> m_presentPipeline;
     QSize m_size;
     int m_samples = 0;
+    bool m_memorylessMsaa = false;
     quint64 m_textureBudget=32*1024*1024;
     bool m_textureBudgetDirty=true;
     LightingSettings m_lightingSettings;

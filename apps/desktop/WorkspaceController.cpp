@@ -830,6 +830,8 @@ void WorkspaceController::navigateTo(const QString &requestedRoute, bool recordR
     }
     auto *widget = ensurePage(pageRoute);
     if (!widget) return;
+    if (auto *editor = qobject_cast<AddWorkTabPage3 *>(widget))
+        editor->loadInitialWork();
     if (work) {
         auto *shelf = static_cast<ShelfPage *>(widget);
         if (!shelf->containsWork(work->id)) {

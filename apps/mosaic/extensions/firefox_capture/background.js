@@ -45,7 +45,7 @@ function connectSSE() {
 const pendingCrawlers = new Map();
 
 /** 爬虫专用标签：主框架导航失败时自动 reload 的次数上限（不含首次打开） */
-const CRAWLER_TAB_MAX_AUTO_RELOAD = 1;
+const CRAWLER_TAB_MAX_AUTO_RELOAD = 2;
 
 /** tabId -> { attempts } */
 const tabCrawlerReloadState = new Map();
@@ -61,7 +61,7 @@ function clearTabCrawlerReloadState(tabId) {
 function getTabCrawlerReloadState(tabId) {
   let s = tabCrawlerReloadState.get(tabId);
   if (!s) {
-    s = { attempts: 0 };
+    s = { attempts: 0, lastError: "" };
     tabCrawlerReloadState.set(tabId, s);
   }
   return s;
@@ -142,16 +142,18 @@ function tryAutoReloadPendingCrawlerTab(tabId, errorOrUrl, kind) {
 
   const st = getTabCrawlerReloadState(tabId);
   st.attempts += 1;
+  st.lastError = String(errorOrUrl || "").slice(0, 120);
   if (st.attempts > CRAWLER_TAB_MAX_AUTO_RELOAD) {
+    const detail = st.lastError ? " (" + st.lastError + ")" : "";
     abandonPendingCrawlerTab(
       tabId,
-      "max-auto-reload:" + CRAWLER_TAB_MAX_AUTO_RELOAD
+      "max-auto-reload:" + CRAWLER_TAB_MAX_AUTO_RELOAD + detail
     );
     return;
   }
 
   tabCrawlerReloadInFlight.add(tabId);
-  const delayMs = 300 + st.attempts * 400;
+  const delayMs = 500 + st.attempts * 600;
   console.warn(
     "DarkEye: 爬虫标签导航失败将 reload",
     "tabId=",
@@ -385,8 +387,10 @@ function finishWorkMergeSite(task, capture) {
   const job = workMergeJobs.get(task.mergeRequestId);
   if (!job || job.finalized || task.done) return;
   job.perSite[task.type] = capture;
-  if (!capture.ok) console.warn("DarkEye: 保留未采集成功的标签页", task.type, capture.status, capture.detail);
-  finishCrawlerTask(task, capture.ok);
+  if (!capture.ok) console.warn("DarkEye: 站点采集失败", task.type, capture.status, capture.detail);
+  const shouldClose = capture.ok || task.type === "avdanyuwiki" ||
+    (task.type === "javtxt" && capture.status === WorkCapture.statuses.NotFound);
+  finishCrawlerTask(task, shouldClose);
   if (job.sites.every((site) => Object.hasOwn(job.perSite, site))) {
     runWorkMergeAndFinish(task.mergeRequestId);
   }
@@ -479,7 +483,7 @@ async function ensureCrawlerWindowId() {
   return window.id;
 }
 
-function finishCrawlerTask(task, succeeded = false) {
+function finishCrawlerTask(task, shouldClose = false) {
   if (task.done) return;
   task.done = true;
   clearTimeout(task.timer);
@@ -487,7 +491,9 @@ function finishCrawlerTask(task, succeeded = false) {
     pendingCrawlers.delete(task.tabId);
     clearTabCrawlerReloadState(task.tabId);
     crawlerTabs.delete(task.tabId);
-    if (succeeded) closeCrawlerTab(task.tabId);
+    // Failed Minnano tabs are useless and would fill the crawler window.
+    if (task.type === "minnano") closeCrawlerTab(task.tabId, { force: true });
+    else if (shouldClose) closeCrawlerTab(task.tabId, { site: task.type });
   }
 }
 
@@ -524,16 +530,19 @@ function setCrawlerPhase(task, phase, milliseconds) {
 }
 
 function cancelCrawlerClose(tabId) {
-  clearTimeout(crawlerCloseTimers.get(tabId));
+  const pending = crawlerCloseTimers.get(tabId);
+  if (!pending) return;
+  clearTimeout(pending.timer);
   crawlerCloseTimers.delete(tabId);
 }
 
-function closeCrawlerTab(tabId) {
+function closeCrawlerTab(tabId, { force = false, site } = {}) {
   cancelCrawlerClose(tabId);
-  crawlerCloseTimers.set(tabId, setTimeout(() => {
+  const timer = setTimeout(() => {
     crawlerCloseTimers.delete(tabId);
     browser.tabs.remove(tabId).catch(() => {});
-  }, CRAWLER_SUCCESS_CLOSE_MS));
+  }, CRAWLER_SUCCESS_CLOSE_MS);
+  crawlerCloseTimers.set(tabId, { timer, force, site });
 }
 
 function classifyCrawlerCreateError(error) {
@@ -921,7 +930,16 @@ browser.webNavigation.onErrorOccurred.addListener((details) => {
 
 // 监听页面加载完成，启动对应爬虫 content script
 browser.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
-  if (changeInfo.url || changeInfo.status === "loading") cancelCrawlerClose(tabId);
+  const pendingClose = crawlerCloseTimers.get(tabId);
+  if (pendingClose && !pendingClose.force && (changeInfo.url || changeInfo.status === "loading")) {
+    // 站内刷新或跳转保留关闭倒计时，离开采集站点则取消。
+    const url = changeInfo.url || tab.url;
+    const sameSite =
+      (pendingClose.site === "javlib" && /^https?:\/\/(?:[\w-]+\.)*javlibrary\.com(?:\/|$)/i.test(url)) ||
+      (pendingClose.site === "javtxt" && /^https?:\/\/(?:[\w-]+\.)*javtxt\.com(?:\/|$)/i.test(url)) ||
+      (pendingClose.site === "avdanyuwiki" && /^https?:\/\/(?:[\w-]+\.)*avdanyuwiki\.com(?:\/|$)/i.test(url));
+    if (!sameSite) cancelCrawlerClose(tabId);
+  }
   if (changeInfo.status === "complete" && manualMinnanoSearches.has(tabId) && tab.url !== "about:blank") {
     const jpName = manualMinnanoSearches.get(tabId);
     manualMinnanoSearches.delete(tabId);
@@ -1110,6 +1128,7 @@ browser.runtime.onMessage.addListener((message, sender, sendResponse) => {//这�
                         const tid = sender.tab.id;
                         const task = crawlerTabs.get(tid);
                         if (task) finishCrawlerTask(task, syncBody.ok);
+                        else if (syncBody.ok) closeCrawlerTab(tid, { force: true });
                     }
                 })
                 .catch((error) => {
@@ -1139,13 +1158,15 @@ browser.runtime.onMessage.addListener((message, sender, sendResponse) => {//这�
                 // 桌面「单个女优」自动爬取（persist）：回传成功后与 send_crawler_result 一致，延迟关标签
                 const mergedCtx = Object.assign({}, tabCtx, msgCtx);
                 if (
-                    mergedCtx.persist &&
+                    (mergedCtx.persist || mergedCtx.actress_id != null) &&
                     !message.error &&
                     sender.tab &&
                     sender.tab.id !== undefined
                 ) {
                     const tid = sender.tab.id;
-                    closeCrawlerTab(tid);
+                    const task = crawlerTabs.get(tid);
+                    if (task) finishCrawlerTask(task, true);
+                    else closeCrawlerTab(tid, { force: true });
                 }
             })
             .catch((error) => {

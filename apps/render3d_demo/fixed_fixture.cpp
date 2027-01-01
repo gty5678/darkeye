@@ -207,7 +207,7 @@ int main(int argc, char **argv)
     DvdSceneWidget view;
     if (!view.setModel(loaded.asset)) { qCritical("setModel failed"); return 2; }
     auto *canvas = view.renderWidget();
-    canvas->setSampleCount(4);
+    canvas->setSceneSampleCount(4);
     QString error;
     const auto hdrPath = theme == QStringLiteral("dark")
         ? QStringLiteral(":/fixed_fixture/fireplace_1k.hdr")

@@ -104,6 +104,7 @@ private:
     void startBackgroundServices();
     void startCollector();
     void startLlamaServer();
+    void runAutomaticBackup(bool startup);
     void checkForUpdatesAutomatically();
     void stopLlamaServer();
 

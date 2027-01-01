@@ -8,6 +8,24 @@ namespace darkeye::cli {
 const QMap<QString, Command> &commands()
 {
     static const QMap<QString, Command> catalog{
+        {"work list", {"[--limit N] [--offset N]", "分页列出未删除作品。", {"limit", "offset"}, true, "work list --limit 10"}},
+        {"work search", {"TEXT [--limit N] [--offset N]", "搜索番号、标题、导演或备注。", {"limit", "offset"}, true, "work search ABC-123"}},
+        {"work get", {"ID", "查看作品、标签和参演人物。", {}, true, "work get 100"}},
+        {"work update", {"ID [--title TEXT] [--jp-title TEXT] [--director TEXT] [--story TEXT] [--jp-story TEXT] "
+                         "[--release-date YYYY-MM-DD] [--runtime MINUTES] [--notes TEXT] (--dry-run | --confirm)",
+                         "修改指定字段，title 和 story 为简体中文。至少指定一项。",
+                         {"title", "jp-title", "director", "story", "jp-story", "release-date", "runtime", "notes", "dry-run", "confirm"},
+                         false, "work update 100 --title 新标题 --dry-run"}},
+        {"person list", {"[--kind actress|actor] [--limit N] [--offset N]", "分页列出人物，先 actress 后 actor。",
+                         {"kind", "limit", "offset"}, true, "person list --kind actor"}},
+        {"person search", {"TEXT [--kind actress|actor] [--limit N] [--offset N]", "按姓名和别名搜索人物。",
+                           {"kind", "limit", "offset"}, true, "person search 山田"}},
+        {"person get", {"ID --kind actress|actor", "查看人物资料和姓名。", {"kind"}, true, "person get 1 --kind actress"}},
+        {"person update", {"ID --kind actress|actor [--name TEXT] [--jp-name TEXT] [--birthday YYYY-MM-DD] "
+                           "[--height CM] [--birthplace TEXT] [--notes TEXT] (--dry-run | --confirm)",
+                           "修改指定字段，name 为中文主名，birthplace 仅支持 actress。至少指定一项。",
+                           {"kind", "name", "jp-name", "birthday", "height", "birthplace", "notes", "dry-run", "confirm"},
+                           false, "person update 1 --kind actor --name 新名字 --dry-run"}},
         {"tag list", {"[--details]", "列出全部根标签，可包含详情。", {"details"}, true, "tag list --details"}},
         {"tag redirects", {"[--root ID]", "列出直接重定向，可按目标 ID 筛选。", {"root"}, true, "tag redirects --root 100"}},
         {"tag search", {"TEXT", "搜索根标签和别名，按根标签去重。", {}, true, "tag search 制服"}},

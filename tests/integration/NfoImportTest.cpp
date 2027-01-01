@@ -3,6 +3,7 @@
 #include "QtTestEntry.h"
 
 #include "ui/pages/NfoImport.h"
+#include "services/collection/WorkEditingService.h"
 #include "ui/pages/NfoExport.h"
 #include <QXmlStreamReader>
 #include "database/SchemaManager.h"
@@ -73,6 +74,38 @@ class NfoImportTest final : public QObject
 {
     Q_OBJECT
 private slots:
+    void reportsEveryFileAndRetriesOnlyFailures()
+    {
+        nfo::ImportReport report;
+        using Outcome = nfo::ImportReport::Outcome;
+        nfo::ImportEntry entry;
+        entry.status = nfo::Status::New;
+        for (int i = 0; i < 12; ++i) {
+            entry.path = QString::number(i) + ".nfo";
+            report.append(entry, Outcome::Failed, "write failed");
+        }
+        entry.path = "warning.nfo";
+        report.append(entry, Outcome::Updated, "cover warning");
+        entry.path = "cancelled.nfo";
+        report.append(entry, Outcome::Pending);
+        entry.path = "existing.nfo";
+        entry.status = nfo::Status::Existing;
+        report.append(entry, Outcome::Skipped);
+        entry.path = "invalid.nfo";
+        entry.status = nfo::Status::Invalid;
+        entry.message = "bad XML";
+        report.append(entry, Outcome::Skipped);
+        QCOMPARE(report.lines.size(), 16);
+        QCOMPARE(report.failed, 12);
+        QCOMPARE(report.retryFiles.size(), 13);
+        QVERIFY(report.lines.at(11).contains("11.nfo"));
+        QVERIFY(report.lines.at(12).contains("cover warning"));
+        QVERIFY(report.lines.last().contains("bad XML"));
+        QCOMPARE(report.retryFiles.last(), entry.path);
+        QVERIFY(!report.retryFiles.contains("warning.nfo"));
+        QVERIFY(!report.retryFiles.contains("cancelled.nfo"));
+    }
+
     void serialAndRoot_data();
     void serialAndRoot();
     void invalidSerialLeavesLibraryUntouched();
@@ -154,7 +187,17 @@ void NfoImportTest::exportProfiles()
         QVERIFY2(imported, qPrintable(error));
         QCOMPARE(imported->seriesName, series);
         QCOMPARE(imported->work.imageUrl, serial + ".jpg");
-        QVERIFY(!QImage(QDir(paths.workCoverDirectory()).filePath(imported->work.imageUrl)).isNull());
+        const auto importedCover = QDir(paths.workCoverDirectory()).filePath(imported->work.imageUrl);
+        QVERIFY(!QImage(importedCover).isNull());
+        WorkEditRequest request;
+        request.work = imported->work;
+        request.coverDirectory = paths.workCoverDirectory();
+        request.fanartDirectory = paths.fanartDirectory();
+        request.originalCover = QString();
+        const auto result = saveWorkEdit(connection.database(), request);
+        QVERIFY2(result.committed, qPrintable(result.error));
+        QVERIFY(!QFileInfo::exists(importedCover));
+        QVERIFY(QFileInfo::exists(details.coverSourceUrls.first()));
     }
 }
 

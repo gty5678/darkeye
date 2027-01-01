@@ -31,6 +31,12 @@
         );
     }
 
+    function isNotFoundPage() {
+        const marker = /^(?:404\s*[-:|]?\s*)?(?:page\s+)?not\s+found(?:\s*[-|]\s*javtxt)?$/i;
+        return [document.title, document.querySelector("h1")?.textContent, document.body?.innerText]
+            .some(text => marker.test(text?.trim() || ""));
+    }
+
     function isSearchPageUrl(href) {
         try {
             const u = new URL(href, window.location.origin);
@@ -267,6 +273,11 @@
             return;
         }
 
+        if (isNotFoundPage()) {
+            reportWork(statuses.NotFound);
+            return;
+        }
+
         // Cloudflare 页面会保留 /v/... 地址；详情关键节点未出现时继续保留任务。
         if (!isJavtxtDetailDomReady()) {
             waitForBusinessPage("detail", parse_data_javtxt);
@@ -371,6 +382,11 @@
         if (isDetailPageUrl(href) || isJavtxtDetailDomReady()) {
             parse_data_javtxt();
             return true;
+        }
+
+        if (isNotFoundPage()) {
+            reportWork(statuses.NotFound);
+            return false;
         }
 
         // 验证完成的短暂跳转/空白页可能既不是搜索页也不是详情页；继续保留原任务。

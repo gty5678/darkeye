@@ -4,10 +4,11 @@
 #include "services/collection/WorkEditingService.h"
 #include "database/ResourceJournal.h"
 #include <QImage>
+#include <QProcess>
+#include <QScopeGuard>
 #include "../../libs/ui/pages/CoverSourceDraft.h"
 #ifdef Q_OS_WIN
 #include <qt_windows.h>
-#include <QScopeGuard>
 #endif
 #include "CaptureCoordinator.h"
 #include "database/SchemaManager.h"
@@ -45,6 +46,59 @@ private slots:
         draft.load({"e"});
         QVERIFY(!draft.dirty());
         QVERIFY(draft.priority.isEmpty());
+    }
+
+    void coverOwnershipAcrossProcesses()
+    {
+        const auto root = qEnvironmentVariable("DARKEYE_TEST_COVER_CHILD");
+        if (!root.isEmpty()) {
+            QImage image(8, 8, QImage::Format_RGB32);
+            image.fill(Qt::red);
+            const auto source = QDir(root).filePath("input.png");
+            QVERIFY(image.save(source));
+            for (const auto &name : {QStringLiteral("owned"), QStringLiteral("changed")}) {
+                QString saved, error;
+                QVERIFY2(importJpeg(root, source, name, "test", &saved, &error, true), qPrintable(error));
+            }
+            return;
+        }
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const auto previous = qgetenv("DARKEYE_DATA_DIR");
+        const auto restore = qScopeGuard([previous] {
+            if (previous.isNull()) qunsetenv("DARKEYE_DATA_DIR");
+            else qputenv("DARKEYE_DATA_DIR", previous);
+        });
+        qputenv("DARKEYE_DATA_DIR", dir.path().toUtf8());
+        QProcess child;
+        auto environment = QProcessEnvironment::systemEnvironment();
+        environment.insert("DARKEYE_TEST_COVER_CHILD", dir.path());
+        child.setProcessEnvironment(environment);
+        child.start(QCoreApplication::applicationFilePath(), {"coverOwnershipAcrossProcesses"});
+        QVERIFY(child.waitForFinished());
+        QCOMPARE(child.exitCode(), 0);
+        QImage replacement(8, 8, QImage::Format_RGB32);
+        replacement.fill(Qt::blue);
+        QVERIFY(replacement.save(dir.filePath("changed.jpg")));
+        SqliteConnection db;
+        QString error;
+        QVERIFY(db.open(dir.filePath("public.db"), false, &error));
+        QVERIFY(SchemaManager::initializeEmptyDatabase(db, DatabaseKind::Public, &error));
+        WorkEditRequest request;
+        request.coverDirectory = dir.path();
+        request.work.serialNumber = "OWN-1";
+        request.work.imageUrl = "owned.jpg";
+        request.work.image2Url = "changed.jpg";
+        const auto id = WorkRepository(db.database()).insertComplete(request.work, {}, {}, {}, &error);
+        QVERIFY2(id, qPrintable(error));
+        request.work.id = *id;
+        request.originalCover = QString();
+        request.alternateCover = QString();
+        const auto saved = saveWorkEdit(db.database(), request);
+        QVERIFY2(saved.committed, qPrintable(saved.error));
+        QVERIFY(!QFileInfo::exists(dir.filePath("owned.jpg")));
+        QVERIFY(QFileInfo::exists(dir.filePath("changed.jpg")));
+        QVERIFY(saved.warnings.join(' ').contains("changed.jpg"));
     }
 
     void unknownCoverOwnershipSurvivesClear()
@@ -647,7 +701,7 @@ private slots:
         QVERIFY(references.findByName(first.kind, first.japaneseName));
     }
 
-    void quickAddKeepsSerialOnCollectorFailure()
+    void quickAddDoesNotCreateWorksOnCollectorFailure()
     {
         QTemporaryDir temp;
         settings::Paths paths(temp.path(), temp.filePath(QStringLiteral("data")));
@@ -665,11 +719,11 @@ private slots:
         auto &scheduler = runtime.capture.scheduler();
         WorkRepository works(publicDb.database());
         QSignalSpy failed(&scheduler, &CrawlerScheduler::workFailed);
-        scheduler.enqueue({" quick-001 ", "QUICK-001"});
-        const auto id = works.findIdBySerial("QUICK-001");
-        QVERIFY(id);
+        scheduler.enqueue({" quick-001 ", "QUICK-001", "QUICK-002"});
+        QVERIFY(!works.existsSerial("QUICK-001"));
+        QVERIFY(!works.existsSerial("QUICK-002"));
         QTRY_VERIFY_WITH_TIMEOUT(!failed.isEmpty(), 5000);
-        QCOMPARE(works.findIdBySerial("QUICK-001"), id);
+        QVERIFY(!works.existsSerial("QUICK-001"));
         scheduler.enqueue({"DRAFT-001"}, true);
         QVERIFY(!works.existsSerial("DRAFT-001"));
     }
@@ -710,12 +764,11 @@ private slots:
         const auto serial = QStringLiteral("TEST-001");
         emit api.captureOneReceived(serial);
         WorkRepository works(publicDb.database());
-        const auto initialId = works.findIdBySerial(serial);
-        QVERIFY(initialId);
+        QVERIFY(!works.existsSerial(serial));
         QTRY_VERIFY_WITH_TIMEOUT(runtime.capture.scheduler().pendingSerials().isEmpty(), 15000);
         QTRY_VERIFY(!applied.isEmpty());
         QCOMPARE(failed.size(), 0);
-        QCOMPARE(works.findIdBySerial(serial), initialId);
+        QVERIFY(works.existsSerial(serial));
         const auto changesBeforeFailure = applied.size();
         QSqlQuery inject(publicDb.database());
         QVERIFY(inject.exec(QStringLiteral(

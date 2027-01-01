@@ -223,6 +223,13 @@ void RhiSceneWidget::requestFrame(std::source_location from)
     update();
 }
 
+void RhiSceneWidget::setSceneSampleCount(int samples)
+{
+    if (samples < 0 || samples == m_sceneSamples) return;
+    m_sceneSamples = samples;
+    requestFrame();
+}
+
 void RhiSceneWidget::resetAccumulation(const QString &reason)
 {
     ++m_epoch;
@@ -316,8 +323,14 @@ void RhiSceneWidget::hideEvent(QHideEvent *event)
     // survives; prepare() recreates resources on the next visible frame.
     const auto generation = ++m_visibilityGeneration;
     QTimer::singleShot(1000, this, [this, generation] {
-        if (generation == m_visibilityGeneration && !isVisible())
-            releaseResources();
+        if (generation != m_visibilityGeneration || isVisible()) return;
+        const bool hadTextures = m_statistics.textureBytes > 0;
+        releaseResources();
+        // An idle window may not submit another frame to retire Metal's
+        // deferred resources. Drain them only after the hide grace period.
+        if (auto *device = rhi(); hadTextures && device && device->backend() == QRhi::Metal && !device->isRecordingFrame())
+            device->finish();
+        emit hiddenResourcesReleased();
     });
 }
 
@@ -600,10 +613,16 @@ void RhiSceneWidget::render(QRhiCommandBuffer *cb)
     traceFrame("render");
     emit beforeDraw();
     const auto size = target->pixelSize();
+    int samples = target->sampleCount();
+    if (m_sceneSamples) {
+        samples = 1;
+        for (int supported : rhi()->supportedSampleCounts())
+            if (supported <= m_sceneSamples) samples = std::max(samples, supported);
+    }
     QElapsedTimer frameTimer;
     frameTimer.start();
     if(m_progressive) {
-        if(m_statistics.pixelSize!=size || m_statistics.samples!=target->sampleCount() || m_dpr!=devicePixelRatioF())
+        if(m_statistics.pixelSize!=size || m_statistics.samples!=samples || m_dpr!=devicePixelRatioF())
             resetAccumulation(QStringLiteral("surface"));
         else if(m_sceneRevision!=m_scene->revision())
             resetAccumulation(QStringLiteral("scene"));
@@ -614,7 +633,7 @@ void RhiSceneWidget::render(QRhiCommandBuffer *cb)
         qCInfo(render3dLog) << "Surface size" << size << "DPR" << devicePixelRatioF();
         m_statistics.pixelSize = size;
     }
-    m_statistics.samples = target->sampleCount();
+    m_statistics.samples = samples;
     if (!m_animationClock.isValid())
         m_animationClock.start();
     const float animationTime = float(double(m_animationClock.nsecsElapsed()) / 1e9);
@@ -638,7 +657,8 @@ void RhiSceneWidget::render(QRhiCommandBuffer *cb)
             m_statistics.accumulationReason=QStringLiteral("sparkle");
         }
     }
-    bool ready=m_renderer->prepare(rhi(),target,items,cb,m_statistics,error);
+    const auto prepare = [&] { return m_renderer->prepare(rhi(),target,samples,items,cb,m_statistics,error); };
+    bool ready=prepare();
     // Each retry either removes one failed stream texture from all passes
     // or steps down one optional lighting feature. Keep the draw's debit.
     while(!ready) {
@@ -648,7 +668,7 @@ void RhiSceneWidget::render(QRhiCommandBuffer *cb)
             const auto deferred=m_statistics.deferredTextures;
             m_renderer->filterStream(rhi(),items,m_statistics);
             m_statistics.deferredTextures+=deferred;
-            ready=m_renderer->prepare(rhi(),target,items,cb,m_statistics,error);
+            ready=prepare();
             continue;
         }
         auto settings=lighting();
@@ -671,7 +691,7 @@ void RhiSceneWidget::render(QRhiCommandBuffer *cb)
         resetAccumulation(QStringLiteral("fallback"));
         m_renderer->setLighting(settings);
         error.clear();
-        ready=m_renderer->prepare(rhi(),target,items,cb,m_statistics,error);
+        ready=prepare();
     }
     const bool advance=m_advance && !m_blocked && isVisible() && !window()->isMinimized()
         && m_stable.elapsed()<750;

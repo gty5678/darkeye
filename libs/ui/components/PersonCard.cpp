@@ -1,6 +1,7 @@
 #include "ui/components/PersonCard.h"
 
 #include "darkeye_ui/components/OctImage.h"
+#include "darkeye_ui/theme/Spacing.h"
 #include "ui/components/ClickableLabel.h"
 
 #include <QEvent>
@@ -31,11 +32,16 @@ PersonCard::PersonCard(qint64 personId, const QString &name, const QString &imag
     font.setBold(true);
     m_nameLabel->setFont(font);
     m_nameLabel->setFixedHeight(m_nameLabel->sizeHint().height());
-    setFixedSize(m_avatar->width(), m_avatar->height() + m_nameLabel->height());
+    // Keep the name slightly separated from its own avatar and add extra space
+    // below it, so the larger gap to the next row makes the pairing unambiguous.
+    constexpr int nameGap = Spacing::S;
+    constexpr int bottomPadding = Spacing::L;
+    setFixedSize(m_avatar->width(),
+                 m_avatar->height() + nameGap + m_nameLabel->height() + bottomPadding);
 
     auto *layout = new QVBoxLayout(this);
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(0);
+    layout->setContentsMargins(0, 0, 0, bottomPadding);
+    layout->setSpacing(nameGap);
     layout->addWidget(m_avatar);
     layout->addWidget(m_nameLabel, 0, Qt::AlignCenter);
 

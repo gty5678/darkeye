@@ -36,27 +36,32 @@ QStringList defaultVideoExtensions()
             QStringLiteral(".rmvb"), QStringLiteral(".ts")};
 }
 
-QList<VideoFile> collectVideos(const QStringList &folders, const QStringList &extensions)
+QList<VideoFile> collectVideos(const QStringList &folders, const QStringList &extensions,
+                               const std::function<bool()> &cancelled, const std::function<void()> &onVideo)
 {
     const QStringList accepted = normalizedExtensions(extensions);
     QList<VideoFile> videos;
     for (const QString &folder : folders) {
+        if (cancelled && cancelled()) return {};
         QDirIterator iterator(folder, QDir::Files | QDir::Readable,
                               QDirIterator::Subdirectories);
         while (iterator.hasNext()) {
+            if (cancelled && cancelled()) return {};
             const QFileInfo info(iterator.next());
             if (!accepted.contains(QStringLiteral(".") + info.suffix().toLower())) continue;
+            if (onVideo) onVideo();
             videos.append({absolutePath(info), serial::extract(info.completeBaseName())});
         }
     }
     return videos;
 }
 
-VideoScanResult videoNamesFromPaths(const QStringList &folders, const QStringList &extensions)
+VideoScanResult videoNamesFromPaths(const QStringList &folders, const QStringList &extensions,
+                                    const std::function<bool()> &cancelled, const std::function<void()> &onVideo)
 {
     VideoScanResult result;
     QSet<QString> unique;
-    for (const VideoFile &video : collectVideos(folders, extensions)) {
+    for (const VideoFile &video : collectVideos(folders, extensions, cancelled, onVideo)) {
         if (video.serial.has_value()) unique.insert(*video.serial);
         else result.filesWithoutSerial.append({QFileInfo(video.path).completeBaseName(), video.path});
     }

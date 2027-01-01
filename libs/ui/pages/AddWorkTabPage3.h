@@ -19,7 +19,7 @@
 
 class QAction;
 class QComboBox;
-class QDialog;
+class QLabel;
 class QImage;
 class QLineEdit;
 class QPlainTextEdit;
@@ -67,6 +67,9 @@ public:
     void setWorkCreationEnabled(bool enabled);
     void setPrivateDatabasePath(QString path) { m_privateDatabasePath = std::move(path); }
     void beginCreate();
+    // Restored tabs keep their identity without constructing the form until first use.
+    void setInitialWork(qint64 workId, const QString &serialNumber);
+    void loadInitialWork();
     bool loadWork(qint64 workId);
     /// Mirrors Python's asynchronous editor load used by route-based work editing.
     void loadWorkAsync(qint64 workId);
@@ -77,7 +80,7 @@ public:
     void refreshWorkState(bool resourcesChanged = false);
     void refreshCompletions();
     void focusField(const QString &field);
-    [[nodiscard]] qint64 workId() const { return m_currentWork ? m_currentWork->id : 0; }
+    [[nodiscard]] qint64 workId() const { return m_currentWork ? m_currentWork->id : m_initialWorkId; }
     [[nodiscard]] QString currentSerialNumber() const;
     void applyCrawledData(const QString &serialNumber, const QJsonObject &payload,
                           const QSet<QString> &selectedFields);
@@ -134,7 +137,7 @@ private:
                                   const QString &priorityUrl);
     void fetchCrawledCover(QStringList urls);
     void fetchHighQualityCover();
-    QDialog *createCoverSourcesDialog();
+    QWidget *createCoverSourcesEditor();
     void refreshCoverSourceRows();
     void loadCoverSources(const QStringList &urls);
     void downloadCoverSource(const QString &url);
@@ -174,6 +177,8 @@ private:
     cover_maker::UpscaleClient *m_coverUpscaler = nullptr;
     std::optional<Work> m_upscaleWork;
     std::optional<Work> m_currentWork;
+    qint64 m_initialWorkId = 0;
+    QString m_initialSerialNumber;
     bool m_workCreationEnabled = true;
     bool m_associationsLoaded = false;
     bool m_fanartDirty = false;
@@ -196,7 +201,8 @@ private:
     QAction *m_editCoverAction = nullptr;
     QAction *m_upscaleCoverAction = nullptr;
     QAction *m_coverSourcesAction = nullptr;
-    QDialog *m_coverSourcesDialog = nullptr;
+    QWidget *m_coverSourcesEditor = nullptr;
+    QLabel *m_coverSourcesTitle = nullptr;
     QLineEdit *m_coverSourceInput = nullptr;
     QVBoxLayout *m_coverSourceRows = nullptr;
     CoverSourceDraft m_sources;

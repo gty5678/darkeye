@@ -1,5 +1,6 @@
 #include "ui/pages/NfoImport.h"
 #include "services/media/SpineThumbnail.h"
+#include "services/media/WorkCoverStorage.h"
 #include "services/media/FanartFiles.h"
 #include "database/Transaction.h"
 #include "database/repositories/PersonRepository.h"
@@ -24,7 +25,6 @@
 #include <QUrl>
 #include <QSet>
 #include <QHash>
-#include <QSaveFile>
 #include <QScopeGuard>
 #include <QRegularExpression>
 #include <algorithm>
@@ -488,6 +488,28 @@ ImportValues inspect(QSqlDatabase database, const TagIds &tagIds, ImportEntry &e
 }
 } // namespace
 
+void ImportReport::append(const ImportEntry &entry, Outcome outcome, const QString &message)
+{
+    QString label;
+    switch (outcome) {
+    case Outcome::Added: ++added; label = QCoreApplication::translate("Darkeye", "新增"); break;
+    case Outcome::Updated: ++updated; label = QCoreApplication::translate("Darkeye", "更新"); break;
+    case Outcome::Failed: ++failed; label = QCoreApplication::translate("Darkeye", "失败"); break;
+    case Outcome::Skipped: ++skipped; label = QCoreApplication::translate("Darkeye", "预检跳过"); break;
+    case Outcome::Pending: ++pending; label = QCoreApplication::translate("Darkeye", "未处理"); break;
+    }
+    if (outcome == Outcome::Failed || (outcome == Outcome::Skipped && entry.status == Status::Invalid))
+        retryFiles.append(entry.path);
+    if (!message.isEmpty() && (outcome == Outcome::Added || outcome == Outcome::Updated))
+        label += QCoreApplication::translate("Darkeye", "（警告）");
+    QStringList fields{label};
+    if (entry.parsed) fields.append(entry.parsed->serial);
+    fields.append(entry.path);
+    if (!entry.message.isEmpty()) fields.append(entry.message);
+    if (!message.isEmpty() && message != entry.message) fields.append(message);
+    lines.append(fields.join(QStringLiteral("  ·  ")));
+}
+
 QList<ImportEntry> preflight(QSqlDatabase database, const QStringList &files, bool mdcz,
                              ImportMode mode, QString *error, const ScanCancelled &cancelled)
 {
@@ -596,9 +618,9 @@ bool applyEntry(QSqlDatabase database, const ImportEntry &entry, bool mdcz, Impo
     bool changedFanart = false;
     auto cleanup = qScopeGuard([&] {
         if (!coverFile.isEmpty())
-            QFile::remove(coverFile);
+            rollbackCreatedImage(coverFile);
         for (const auto &file : createdFanartFiles)
-            QFile::remove(file);
+            rollbackCreatedImage(file);
     });
     const auto resolve = [&](ReferenceKind kind, const QString &name, std::optional<qint64> &id) {
         id = references.findByName(kind, name, message);
@@ -674,9 +696,7 @@ bool applyEntry(QSqlDatabase database, const ImportEntry &entry, bool mdcz, Impo
             QString target = prefix + QStringLiteral(".jpg");
             for (int index = 1; QFileInfo(target).exists() || QFileInfo(target).isSymLink(); ++index)
                 target = prefix + QStringLiteral("-nfo-%1.jpg").arg(index);
-            QSaveFile output(target);
-            if (!QDir().mkpath(directory.absolutePath()) || !output.open(QIODevice::WriteOnly)
-                || !image.save(&output, "JPEG", 90) || !output.commit()) {
+            if (!createCoverJpeg(directory.absolutePath(), target, image)) {
                 coverWarning = QCoreApplication::translate("Darkeye", "无法保存封面：%1").arg(target);
                 break;
             }

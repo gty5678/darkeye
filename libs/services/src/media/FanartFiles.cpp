@@ -233,7 +233,7 @@ bool finalize(const QString &directory, const QString &serialNumber, const QList
             if (name.isEmpty())
             {
                 for (const QString &created : std::as_const(*createdFiles))
-                    if (!QFile::remove(created) && errorMessage)
+                    if (!rollbackCreatedImage(created) && errorMessage)
                         *errorMessage += QStringLiteral("；无法删除：%1").arg(created);
                 finalEntries->clear();
                 createdFiles->clear();

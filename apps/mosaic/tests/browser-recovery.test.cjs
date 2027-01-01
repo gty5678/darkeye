@@ -103,6 +103,7 @@ for (const name of ["chrome", "firefox"]) {
         async update(tabId, { url }) {
           tabs.find((tab) => tab.id === tabId).url = url;
         },
+        async reload() {},
         async remove(tabId) {
           const index = tabs.findIndex((tab) => tab.id === tabId);
           if (index >= 0) tabs.splice(index, 1);
@@ -114,7 +115,7 @@ for (const name of ["chrome", "firefox"]) {
         getURL(file) { return "https://extension.test/" + file; },
         onMessage: event(), onStartup: event(), onInstalled: event(),
       },
-      storage: { session: { async remove() {}, async set() {} } },
+      storage: { session: { async get() { return {}; }, async remove() {}, async set() {} } },
       webNavigation: { onErrorOccurred: event() },
       offscreen: { async hasDocument() { return true; } },
     };
@@ -128,7 +129,7 @@ for (const name of ["chrome", "firefox"]) {
       clearTimeout(key) { timers.delete(key); },
       async fetch(url, options) {
         posts.push({ url, body: JSON.parse(options.body) });
-        return { async json() { return {}; } };
+        return { ok: true, async json() { return {}; } };
       },
       convertFanzaForAvdanyuwiki: (value) => value,
     });
@@ -225,7 +226,8 @@ for (const name of ["chrome", "firefox"]) {
     await h.advance(16000);
     assert.equal(tab.url, results);
     assert.match(h.result("rate").error, /搜索间隔过短/);
-    assert.equal(h.tabs.length, 1);
+    await h.advance(5000);
+    assert.equal(h.tabs.length, 0);
   });
 
   test(name + " bounds temporary failures and stops creating tabs after a breaker opens", async () => {
@@ -239,6 +241,114 @@ for (const name of ["chrome", "firefox"]) {
     assert.equal(h.creates(), 3);
     assert.match(h.result("second").error, /crawler_circuit_open/);
   });
+
+  test(name + " reports navigation errors and closes abandoned Minnano tabs", async () => {
+    const h = launchHarness();
+    h.minnano("direct", "123");
+    await h.advance(0);
+    const tab = h.tabs.find((item) => item.url.endsWith("actress123.html"));
+    assert.ok(tab);
+    for (let attempt = 0; attempt < 3; ++attempt) {
+      h.api.webNavigation.onErrorOccurred.emit({
+        tabId: tab.id, frameId: 0, error: "NS_ERROR_NET_RESET", url: tab.url
+      });
+      await h.advance(2000);
+    }
+    assert.match(h.result("direct").error, /max-auto-reload:2/);
+    assert.match(h.result("direct").error, /NS_ERROR_NET_RESET/);
+    await h.advance(5000);
+    assert.equal(h.tabs.includes(tab), false);
+  });
+
+  test(name + " force-closes completed Minnano tabs even if the page navigates", async () => {
+    const h = launchHarness();
+    h.minnano("done", "123");
+    await h.advance(0);
+    const tab = h.tabs.find((item) => item.url.endsWith("actress123.html"));
+    assert.ok(tab);
+    h.api.runtime.onMessage.emit({
+      command: "capture_minnano_actress",
+      data: { "日文名": "Test" },
+      context: { actress_http_request_id: "done" }
+    }, { tab }, () => {});
+    await h.advance(4999);
+    assert.ok(h.tabs.includes(tab));
+    h.api.tabs.onUpdated.emit(tab.id, { status: "loading" }, tab);
+    await h.advance(1);
+    assert.equal(h.tabs.includes(tab), false);
+  });
+
+  for (const [status, destination, shouldClose] of [
+    ["Success", "https://www.javlibrary.com/cn/?v=test", true],
+    ["Success", "https://example.org/", false],
+    ["ParseError", "https://www.javlibrary.com/cn/?v=test", false],
+  ]) {
+    test(name + " JavLibrary " + status + " followed by navigation to " + destination, async () => {
+      const h = launchHarness();
+      h.start("work", "ABC-123");
+      await h.advance(0);
+      const tab = h.tabs.find(t => t.url.includes("javlibrary.com"));
+      assert.ok(tab);
+      h.api.tabs.onUpdated.emit(tab.id, { status: "complete" }, tab);
+      h.api.runtime.onMessage.emit({
+        command: "send_crawler_result", merge_request_id: "work", web: "javlib",
+        capture_result: { status, source_id: "ABC-123", data: { title: "Test" } }
+      }, { tab }, () => {});
+      await h.advance(1000);
+      h.api.tabs.onUpdated.emit(tab.id, { status: "loading" }, tab);
+      h.api.tabs.onUpdated.emit(tab.id, { url: destination }, tab);
+      await h.advance(3999);
+      assert.ok(h.tabs.includes(tab));
+      await h.advance(1);
+      assert.equal(h.tabs.includes(tab), !shouldClose);
+    });
+  }
+
+  for (const status of ["NotFound", "ParseError", "Timeout"]) {
+    test(name + " closes failed AVDanyuWiki tab after " + status, async () => {
+      const h = launchHarness();
+      h.start("work", "ABC-123");
+      await h.advance(0);
+      const tab = h.tabs.find(t => t.url.includes("avdanyuwiki.com"));
+      assert.ok(tab);
+      if (status === "Timeout") {
+        await h.advance(30000);
+      } else {
+        h.api.runtime.onMessage.emit({
+          command: "send_crawler_result", merge_request_id: "work", web: "avdanyuwiki",
+          capture_result: { status }
+        }, { tab }, () => {});
+      }
+      h.api.tabs.onUpdated.emit(tab.id, { status: "loading" }, tab);
+      await h.advance(4999);
+      assert.ok(h.tabs.includes(tab));
+      await h.advance(1);
+      assert.ok(!h.tabs.includes(tab));
+      await h.advance(30000);
+      assert.equal(h.result("work").per_site.avdanyuwiki.status, status);
+    });
+  }
+
+  for (const status of ["NotFound", "ParseError"]) {
+    test(name + " closes JavTxt only for NotFound among failures: " + status, async () => {
+      const h = launchHarness();
+      h.start("work", "ABC-123");
+      await h.advance(0);
+      const tab = h.tabs.find(t => t.url.includes("javtxt.com"));
+      assert.ok(tab);
+      h.api.runtime.onMessage.emit({
+        command: "send_crawler_result", merge_request_id: "work", web: "javtxt",
+        capture_result: { status }
+      }, { tab }, () => {});
+      h.api.tabs.onUpdated.emit(tab.id, { url: "https://javtxt.com/404" }, tab);
+      await h.advance(4999);
+      assert.ok(h.tabs.includes(tab));
+      await h.advance(1);
+      assert.equal(h.tabs.includes(tab), status !== "NotFound");
+      await h.advance(30000);
+      assert.equal(h.result("work").per_site.javtxt.status, status);
+    });
+  }
 
   test(name + " keeps timed-out work tabs for inspection", async () => {
     const h = launchHarness();

@@ -13,7 +13,7 @@ bool replaceOriginalCover(QSqlDatabase database, Transaction &transaction, qint6
                           const QString &directory, const QString &name, const QString &source,
                           QString *error);
 bool streamCopy(QFile &source, QFileDevice &target);
-// Only files actually published in this process are eligible for automatic removal.
+// Automatic removal requires a matching creation record and unchanged file contents.
 void forgetImage(const QString &path);
 void recordCreation(const QString &path, const QByteArray &digest);
 QByteArray imageDigest(const QString &path);

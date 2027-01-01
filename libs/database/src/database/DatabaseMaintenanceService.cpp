@@ -12,6 +12,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QRegularExpression>
 #include <QSet>
 #include <QTemporaryDir>
 #include <QTemporaryFile>
@@ -20,10 +21,59 @@
 #include <QSqlQuery>
 #include <QtCore/private/qzipwriter_p.h>
 
+#include <algorithm>
+
 namespace darkeye
 {
 namespace
 {
+
+constexpr auto automaticPublicPrefix = "darkeye-public-auto";
+constexpr auto automaticPrivatePrefix = "darkeye-private-auto";
+
+struct AutomaticBackupEntry
+{
+    QFileInfo info;
+    QString timestamp;
+    int suffix = 1;
+};
+
+int pruneAutomaticBackups(const QString &directory, const QString &prefix, int keepCount,
+                          QStringList &warnings)
+{
+    const QDir dir(directory);
+    const QRegularExpression expression(
+        QStringLiteral("^%1-backup-(\\d{4}-\\d{2}-\\d{2}-\\d{2}-\\d{2}-\\d{2})(?:-(\\d+))?\\.db$")
+            .arg(QRegularExpression::escape(prefix)));
+    QList<AutomaticBackupEntry> backups;
+    const QStringList names = dir.entryList({prefix + QStringLiteral("-backup-*.db")}, QDir::Files);
+    for (const QString &name : names)
+    {
+        const QFileInfo info(dir.filePath(name));
+        if (!info.isFile() || info.isSymLink()) continue;
+        const auto match = expression.match(name);
+        if (!match.hasMatch()) continue;
+        backups.append({info, match.captured(1), qMax(1, match.captured(2).toInt())});
+    }
+    if (backups.size() <= keepCount) return 0;
+    std::sort(backups.begin(), backups.end(),
+              [](const AutomaticBackupEntry &left, const AutomaticBackupEntry &right) {
+                  const QDateTime leftModified = left.info.lastModified();
+                  const QDateTime rightModified = right.info.lastModified();
+                  if (leftModified != rightModified) return leftModified < rightModified;
+                  if (left.timestamp != right.timestamp) return left.timestamp < right.timestamp;
+                  return left.suffix < right.suffix;
+              });
+    int removed = 0;
+    const int removeCount = backups.size() - keepCount;
+    for (int index = 0; index < removeCount; ++index)
+    {
+        const QString path = backups.at(index).info.absoluteFilePath();
+        if (QFile::remove(path)) ++removed;
+        else warnings.append(QStringLiteral("无法清理旧自动备份：%1").arg(path));
+    }
+    return removed;
+}
 
 QString timestamp()
 {
@@ -122,6 +172,60 @@ DatabaseMaintenanceResult DatabaseMaintenanceService::createBackup(
     return {.succeeded = true,
             .message = QStringLiteral("本地备份成功。"),
             .outputPath = backupPath};
+}
+
+DatabaseMaintenanceResult DatabaseMaintenanceService::createAutomaticBackups(
+    QSqlDatabase publicDatabase, QSqlDatabase privateDatabase,
+    const QString &publicBackupDirectory, const QString &privateBackupDirectory,
+    int retentionCount)
+{
+    const int keepCount = qBound(1, retentionCount, 100);
+    QStringList created;
+    QStringList errors;
+    QStringList warnings;
+    QStringList completed;
+    int removed = 0;
+    const auto run = [&](QSqlDatabase &database, const QString &directory, const QString &prefix,
+                         const QString &label) {
+        if (!database.isOpen())
+        {
+            errors.append(QStringLiteral("%1尚未打开").arg(label));
+            return;
+        }
+        const auto backup = createBackup(database, directory, prefix);
+        if (!backup.succeeded)
+        {
+            errors.append(backup.message);
+            return;
+        }
+        created.append(backup.outputPath);
+        completed.append(QStringLiteral("%1：%2").arg(label, QFileInfo(backup.outputPath).fileName()));
+        removed += pruneAutomaticBackups(directory, prefix, keepCount, warnings);
+    };
+    run(publicDatabase, publicBackupDirectory, QString::fromLatin1(automaticPublicPrefix),
+        QStringLiteral("公共库"));
+    run(privateDatabase, privateBackupDirectory, QString::fromLatin1(automaticPrivatePrefix),
+        QStringLiteral("私有库"));
+
+    DatabaseMaintenanceResult result;
+    result.outputPaths = created;
+    result.removedBackups = removed;
+    if (!created.isEmpty()) result.outputPath = created.constFirst();
+    if (!errors.isEmpty())
+    {
+        result.succeeded = false;
+        result.message = QStringLiteral("自动备份未完成：%1").arg(errors.join(QStringLiteral("；")));
+        if (!completed.isEmpty())
+            result.message += QStringLiteral("。已成功：%1").arg(completed.join(QStringLiteral("；")));
+        return result;
+    }
+    result.succeeded = true;
+    result.message = QStringLiteral("自动备份完成：%1").arg(completed.join(QStringLiteral("；")));
+    if (removed > 0)
+        result.message += QStringLiteral("；已清理 %1 个旧自动备份").arg(removed);
+    if (!warnings.isEmpty())
+        result.message += QStringLiteral("；%1").arg(warnings.join(QStringLiteral("；")));
+    return result;
 }
 
 DatabaseMaintenanceResult DatabaseMaintenanceService::restoreBackup(QSqlDatabase database,

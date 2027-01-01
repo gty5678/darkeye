@@ -18,6 +18,9 @@ static void initializeShaderResources()
 Q_LOGGING_CATEGORY(render3dLog, "darkeye.render3d")
 
 namespace darkeye::render3d {
+#ifdef Q_OS_MACOS
+std::shared_ptr<QRhiTexture> memorylessSceneColor(QRhi *rhi, QSize size, int samples);
+#endif
 namespace {
 constexpr quint32 uniformBytes = 96 * sizeof(float);
 
@@ -107,7 +110,7 @@ void Renderer::clearTransmissionTargets()
     clearMaterialBindings();
     m_copyPipeline.reset(); m_transmissionPresentBindings.reset();
     m_transmissionTarget.reset();
-    m_transmissionResolved.reset(); m_transmissionColor.reset();
+    m_transmissionColor.reset();
 }
 
 bool Renderer::ensureTransmissionTargets(bool enabled, RenderStatistics &stats, QString &error)
@@ -120,17 +123,18 @@ bool Renderer::ensureTransmissionTargets(bool enabled, RenderStatistics &stats, 
         return true;
     }
     auto color = std::unique_ptr<QRhiTexture>(m_rhi->newTexture(
-        QRhiTexture::RGBA16F,m_size,m_samples,QRhiTexture::RenderTarget));
+        QRhiTexture::RGBA16F,m_size,1,QRhiTexture::RenderTarget));
     if(!color->create()) { error="Cannot allocate transmission color"; return false; }
+    // Each pass clears and redraws the scene. Only the two resolved snapshots
+    // have to alternate. The multisample attachment is never sampled directly.
     QRhiColorAttachment attachment(color.get());
-    std::unique_ptr<QRhiTexture> resolved;
-    if(m_samples>1) {
-        resolved.reset(m_rhi->newTexture(QRhiTexture::RGBA16F,m_size,1,QRhiTexture::RenderTarget));
-        if(!resolved->create()) { error="Cannot allocate transmission resolve"; return false; }
-        attachment.setResolveTexture(resolved.get());
+    if (m_msaaColor) {
+        attachment = QRhiColorAttachment(m_msaaColor.get());
+        attachment.setResolveTexture(color.get());
     }
     auto target = std::unique_ptr<QRhiTextureRenderTarget>(m_rhi->newTextureRenderTarget(
-        QRhiTextureRenderTargetDescription(attachment,m_depth.get())));
+        QRhiTextureRenderTargetDescription(attachment,m_depth.get()),
+        QRhiTextureRenderTarget::DoNotStoreDepthStencilContents));
     target->setRenderPassDescriptor(m_scenePass.get());
     if(!target->create()) { error="Cannot create transmission framebuffer"; return false; }
     if(!m_transmissionSampler) {
@@ -142,7 +146,7 @@ bool Renderer::ensureTransmissionTargets(bool enabled, RenderStatistics &stats, 
     auto bindings = std::unique_ptr<QRhiShaderResourceBindings>(m_rhi->newShaderResourceBindings());
     bindings->setBindings({QRhiShaderResourceBinding::sampledTexture(0,
         QRhiShaderResourceBinding::FragmentStage,
-        resolved?resolved.get():color.get(),m_presentSampler.get()),
+        color.get(),m_presentSampler.get()),
         QRhiShaderResourceBinding::uniformBuffer(1,QRhiShaderResourceBinding::VertexStage|QRhiShaderResourceBinding::FragmentStage,
             m_presentUniform.get())});
     if(!bindings->create()) { error="Cannot create transmission presentation bindings"; return false; }
@@ -156,7 +160,6 @@ bool Renderer::ensureTransmissionTargets(bool enabled, RenderStatistics &stats, 
     if(!pipeline->create()) { error="Cannot create linear composition copy pipeline"; return false; }
     clearMaterialBindings();
     m_transmissionColor = std::move(color);
-    m_transmissionResolved = std::move(resolved);
     m_transmissionPresentBindings = std::move(bindings);
     m_copyPipeline = std::move(pipeline);
     m_transmissionTarget = std::move(target);
@@ -183,7 +186,7 @@ void Renderer::release()
     m_sceneTarget.reset();
     m_scenePass.reset();
     m_depth.reset();
-    m_resolved.reset();
+    m_msaaColor.reset();
     m_color.reset();
     m_textures.clear();
     m_cold.clear();
@@ -201,18 +204,16 @@ void Renderer::release()
     m_shadowFit = {};
 }
 
-bool Renderer::ensureTargets(QRhiRenderTarget *target, QString &error)
+bool Renderer::ensureTargets(QSize size, int samples, QString &error)
 {
-    if (m_sceneTarget && m_size == target->pixelSize() && m_samples == target->sampleCount())
+    if (m_sceneTarget && m_size == size && m_samples == samples)
         return true;
     discardHistory();
     if (m_transmissionTarget)
         clearTransmissionTargets();
     m_sceneTarget.reset();
-    const auto size = target->pixelSize();
-    const auto samples = target->sampleCount();
     auto color = std::unique_ptr<QRhiTexture>(m_rhi->newTexture(
-        QRhiTexture::RGBA16F, size, samples, QRhiTexture::RenderTarget));
+        QRhiTexture::RGBA16F, size, 1, QRhiTexture::RenderTarget));
     auto depth = std::unique_ptr<QRhiRenderBuffer>(m_rhi->newRenderBuffer(
         QRhiRenderBuffer::DepthStencil, size, samples));
     if (!color->create() || !depth->create()) {
@@ -220,17 +221,26 @@ bool Renderer::ensureTargets(QRhiRenderTarget *target, QString &error)
         return false;
     }
     QRhiColorAttachment attachment(color.get());
-    std::unique_ptr<QRhiTexture> resolved;
+    std::shared_ptr<QRhiTexture> msaaColor;
+    bool memorylessMsaa = false;
     if (samples > 1) {
-        resolved.reset(m_rhi->newTexture(QRhiTexture::RGBA16F, size, 1, QRhiTexture::RenderTarget));
-        if (!resolved->create()) {
-            error = QStringLiteral("Failed to allocate scene MSAA resolve texture");
-            return false;
+#ifdef Q_OS_MACOS
+        msaaColor = memorylessSceneColor(m_rhi, size, samples);
+        memorylessMsaa = bool(msaaColor);
+#endif
+        if (!msaaColor) {
+            msaaColor.reset(m_rhi->newTexture(QRhiTexture::RGBA16F, size, samples, QRhiTexture::RenderTarget));
+            if (!msaaColor->create()) {
+                error = QStringLiteral("Failed to allocate scene MSAA attachment");
+                return false;
+            }
         }
-        attachment.setResolveTexture(resolved.get());
+        attachment = QRhiColorAttachment(msaaColor.get());
+        attachment.setResolveTexture(color.get());
     }
     QRhiTextureRenderTargetDescription description(attachment, depth.get());
-    auto framebuffer = std::unique_ptr<QRhiTextureRenderTarget>(m_rhi->newTextureRenderTarget(description));
+    auto framebuffer = std::unique_ptr<QRhiTextureRenderTarget>(m_rhi->newTextureRenderTarget(
+        description, QRhiTextureRenderTarget::DoNotStoreDepthStencilContents));
     auto pass = std::unique_ptr<QRhiRenderPassDescriptor>(framebuffer->newCompatibleRenderPassDescriptor());
     // Render-pass compatibility alone does not guarantee the pipeline sample count matches.
     if (!m_scenePass || m_samples != samples || !m_scenePass->isCompatible(pass.get())) {
@@ -265,7 +275,7 @@ bool Renderer::ensureTargets(QRhiRenderTarget *target, QString &error)
     }
     m_presentBindings->setBindings({QRhiShaderResourceBinding::sampledTexture(
         0, QRhiShaderResourceBinding::FragmentStage,
-        resolved ? resolved.get() : color.get(), m_presentSampler.get()),
+        color.get(), m_presentSampler.get()),
         QRhiShaderResourceBinding::uniformBuffer(1, QRhiShaderResourceBinding::VertexStage|QRhiShaderResourceBinding::FragmentStage,
             m_presentUniform.get())});
     if (!m_presentBindings->create()) {
@@ -275,11 +285,12 @@ bool Renderer::ensureTargets(QRhiRenderTarget *target, QString &error)
         return false;
     }
     m_color = std::move(color);
-    m_resolved = std::move(resolved);
+    m_msaaColor = std::move(msaaColor);
     m_depth = std::move(depth);
     m_sceneTarget = std::move(framebuffer);
     m_size = size;
     m_samples = samples;
+    m_memorylessMsaa = memorylessMsaa;
     return true;
 }
 
@@ -415,7 +426,7 @@ void Renderer::filterStream(QRhi *rhi,std::vector<RenderItem> &items,RenderStati
     }
 }
 
-bool Renderer::prepare(QRhi *rhi, QRhiRenderTarget *target,
+bool Renderer::prepare(QRhi *rhi, QRhiRenderTarget *target, int sceneSamples,
                        const std::vector<RenderItem> &items, QRhiCommandBuffer *cb,
                        RenderStatistics &stats, QString &error)
 {
@@ -446,7 +457,7 @@ bool Renderer::prepare(QRhi *rhi, QRhiRenderTarget *target,
     const bool prepared=m_lighting->prepare(rhi,target->pixelSize(),m_lightingSettings,m_environment,cb,error);
     if(!m_lighting->hasLtc()) m_lightingSettings.stripLightMode=StripLightMode::LegacyStrip;
     if(!prepared) return false;
-    if (!ensureTargets(target, error) || !ensurePresentation(target, stats, error))
+    if (!ensureTargets(target->pixelSize(), sceneSamples, error) || !ensurePresentation(target, stats, error))
         return false;
     const bool transmission = std::any_of(items.begin(), items.end(), [](const RenderItem &item) {
         return transmissive(materialOf(item));
@@ -747,12 +758,12 @@ bool Renderer::prepare(QRhi *rhi, QRhiRenderTarget *target,
                 opaque->setBindings(entries.begin(),entries.end());
                 if(!opaque->create()) { error="Cannot create opaque snapshot bindings"; return false; }
                 entries.back()=QRhiShaderResourceBinding::sampledTexture(13,QRhiShaderResourceBinding::FragmentStage,
-                    m_resolved?m_resolved.get():m_color.get(),m_transmissionSampler.get());
+                    m_color.get(),m_transmissionSampler.get());
                 reverse.reset(rhi->newShaderResourceBindings());
                 reverse->setBindings(entries.begin(),entries.end());
                 if(!reverse->create()) { error="Cannot create reverse transmission bindings"; return false; }
                 entries.back()=QRhiShaderResourceBinding::sampledTexture(13,QRhiShaderResourceBinding::FragmentStage,
-                    m_transmissionResolved?m_transmissionResolved.get():m_transmissionColor.get(),m_transmissionSampler.get());
+                    m_transmissionColor.get(),m_transmissionSampler.get());
             }
             bindings->setBindings(entries.begin(),entries.end());
             if (!bindings->create()) {
@@ -832,9 +843,10 @@ bool Renderer::prepare(QRhi *rhi, QRhiRenderTarget *target,
     if(!m_lighting->ensurePipelines(m_auxLayout.get(),m_scenePass.get(),m_samples,error)) return false;
     stats.bufferBytes = LightingResources::frameUniformFloatCount*sizeof(float) + quint64(m_uniformStride) * m_uniformCapacity;
     for (const auto &[_, geometry] : m_geometry) stats.bufferBytes += geometry.bytes;
-    stats.textureBytes = quint64(m_size.width()) * m_size.height()
-        * quint64(8 * m_samples + 4 * m_samples + (m_samples > 1 ? 8 : 0));
-    if(m_transmissionTarget) stats.textureBytes+=quint64(m_size.width())*m_size.height()*(8*m_samples+(m_samples>1?8:0));
+    // Resolved RGBA16F, depth/stencil, and any device-backed multisample color.
+    const int msaaBytes = m_samples > 1 && !m_memorylessMsaa ? 8 * m_samples : 0;
+    stats.textureBytes = quint64(m_size.width()) * m_size.height() * (8 + 4 * m_samples + msaaBytes);
+    if(m_transmissionTarget) stats.textureBytes+=quint64(m_size.width())*m_size.height()*8;
     stats.sourceTextureBytes=0;
     for (const auto &[_, texture] : m_textures) stats.sourceTextureBytes += texture.bytes;
     stats.textureBytes+=stats.sourceTextureBytes+stats.coldBytes;
@@ -867,8 +879,7 @@ bool Renderer::createHistory()
         buffer.target->setRenderPassDescriptor(buffer.pass.get());
         if(!buffer.target->create()) return false;
     }
-    QRhiTexture *sources[]={m_resolved?m_resolved.get():m_color.get(),
-                            m_transmissionResolved?m_transmissionResolved.get():m_transmissionColor.get()};
+    QRhiTexture *sources[]={m_color.get(),m_transmissionColor.get()};
     for(int i=0;i<2;++i) {
         auto &output=history->present[i];
         output.reset(m_rhi->newShaderResourceBindings());

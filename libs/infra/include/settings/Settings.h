@@ -15,6 +15,14 @@ struct AppSettings final
         bool checkAndNotify = false;
     };
 
+    struct Backup final
+    {
+        bool enabled = true;
+        bool onStartup = true;
+        bool onExit = true;
+        int retentionCount = 10;
+    };
+
     QString interfaceLanguage = QStringLiteral("zh_TW");
     QString themeId = QStringLiteral("LIGHT");
     QString customPrimary;
@@ -41,6 +49,7 @@ struct AppSettings final
     QString localVideoPlayer;
     QStringList videoPaths;
     Update update;
+    Backup backup;
 };
 
 struct CrawlerSettings final

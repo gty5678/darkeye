@@ -4,10 +4,8 @@
 #include "darkeye_ui/components/DesignInput.h"
 #include "darkeye_ui/components/ToastNotification.h"
 #include "services/media/ImageFetchService.h"
-#include "ui/pages/PageScrollArea.h"
 
 #include <QCoreApplication>
-#include <QDialog>
 #include <QLabel>
 #include <QTemporaryDir>
 #include <QUrl>
@@ -17,23 +15,23 @@
 namespace darkeye
 {
 
-QDialog *AddWorkTabPage3::createCoverSourcesDialog()
+QWidget *AddWorkTabPage3::createCoverSourcesEditor()
 {
-    auto *editor = new QDialog(this);
+    auto *editor = new QWidget(this);
     editor->setObjectName(QStringLiteral("WorkCoverSourcesEditor"));
-    editor->setWindowTitle(QCoreApplication::translate("Darkeye", "封面来源"));
-    editor->resize(620, 300);
     auto *layout = new QVBoxLayout(editor);
-    layout->addWidget(new QLabel(QCoreApplication::translate("Darkeye", "越靠上，优先级越高"), editor));
-
-    auto *scrollContainer = new QWidget(editor);
-    auto *content = addPageScrollArea(scrollContainer);
-    auto *contentLayout = new QVBoxLayout(content);
-    contentLayout->setContentsMargins(0, 0, 0, 0);
+    layout->setContentsMargins(0, 0, 0, 0);
+    m_coverSourcesTitle = new QLabel(editor);
+    auto font = m_coverSourcesTitle->font();
+    font.setBold(true);
+    m_coverSourcesTitle->setFont(font);
+    layout->addWidget(m_coverSourcesTitle);
+    auto *hint = new QLabel(QCoreApplication::translate("Darkeye", "越靠上，优先级越高"), editor);
+    hint->setWordWrap(true);
+    layout->addWidget(hint);
     m_coverSourceRows = new QVBoxLayout;
-    contentLayout->addLayout(m_coverSourceRows);
-    contentLayout->addStretch();
-    layout->addWidget(scrollContainer, 1);
+    layout->addLayout(m_coverSourceRows);
+    refreshCoverSourceRows();
 
     auto *addRow = new QHBoxLayout;
     m_coverSourceInput = new DesignLineEdit(editor);
@@ -47,11 +45,6 @@ QDialog *AddWorkTabPage3::createCoverSourcesDialog()
     addRow->addWidget(add);
     layout->addLayout(addRow);
 
-    auto *close = new DesignButton(QCoreApplication::translate("Darkeye", "关闭"), editor);
-    close->setAutoDefault(false);
-    layout->addWidget(close, 0, Qt::AlignRight);
-    connect(close, &QPushButton::clicked, editor, &QDialog::accept);
-
     const auto addUrl = [this] {
         const QString text = m_coverSourceInput->text().trimmed();
         if (text.isEmpty())
@@ -59,7 +52,7 @@ QDialog *AddWorkTabPage3::createCoverSourcesDialog()
         const QUrl url(text, QUrl::StrictMode);
         if (!url.isValid() || url.host().isEmpty()
             || (url.scheme() != QStringLiteral("http") && url.scheme() != QStringLiteral("https"))) {
-            Toast::showWarning(m_coverSourcesDialog, QCoreApplication::translate("Darkeye", "请输入有效的 HTTP 或 HTTPS 封面 URL"),
+            Toast::showWarning(window(), QCoreApplication::translate("Darkeye", "请输入有效的 HTTP 或 HTTPS 封面 URL"),
                                &m_themes);
             return;
         }
@@ -77,6 +70,8 @@ QDialog *AddWorkTabPage3::createCoverSourcesDialog()
 
 void AddWorkTabPage3::refreshCoverSourceRows()
 {
+    m_coverSourcesTitle->setText(QCoreApplication::translate("Darkeye", "封面来源")
+                                 + QStringLiteral(" (%1)").arg(m_sources.urls.size()));
     while (auto *item = m_coverSourceRows->takeAt(0)) {
         item->widget()->hide();
         item->widget()->deleteLater();
@@ -90,6 +85,7 @@ void AddWorkTabPage3::refreshCoverSourceRows()
         auto *address = new DesignLineEdit(row);
         address->setReadOnly(true);
         address->setText(url);
+        address->setCursorPosition(0);
         address->setToolTip(url);
         address->setAccessibleName(QCoreApplication::translate("Darkeye", "封面 URL"));
         const auto button = [row](const QString &text, const QString &name) {
@@ -146,13 +142,13 @@ void AddWorkTabPage3::downloadCoverSource(const QString &url)
     if (!m_coverSourceDownloadDirectory || !m_coverSourceDownloadDirectory->isValid())
         m_coverSourceDownloadDirectory = std::make_unique<QTemporaryDir>();
     if (!m_coverSourceDownloadDirectory->isValid()) {
-        Toast::showError(m_coverSourcesDialog, QCoreApplication::translate("Darkeye", "无法创建封面下载临时目录"), &m_themes);
+        Toast::showError(window(), QCoreApplication::translate("Darkeye", "无法创建封面下载临时目录"), &m_themes);
         return;
     }
     m_coverSourceRequestId = m_coverSourceFetch->fetchToJpeg(
         QUrl(url.trimmed()), m_coverSourceDownloadDirectory->filePath(QStringLiteral("cover.jpg")));
     refreshCoverSourceRows();
-    Toast::showMessage(m_coverSourcesDialog, QCoreApplication::translate("Darkeye", "正在下载封面…"),
+    Toast::showMessage(window(), QCoreApplication::translate("Darkeye", "正在下载封面…"),
                        Toast::Level::Info, 2500, &m_themes);
 }
 

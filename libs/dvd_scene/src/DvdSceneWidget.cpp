@@ -609,6 +609,16 @@ struct DvdSceneWidget::Impl {
         restoreResolutionTimer.setSingleShot(true);
         restoreResolutionTimer.setInterval(120);
         QObject::connect(&restoreResolutionTimer,&QTimer::timeout,owner,[this] { restoreResolution(); });
+        QObject::connect(canvas,&RhiSceneWidget::hiddenResourcesReleased,owner,[this] {
+            if (!streamSuspended || !factory) return;
+            // The scene and its materials also hold shared references to the
+            // last visible covers, independently of the decoder cache.
+            for (auto &[id, instance] : cases) {
+                if (instance.displayedCover != covers.placeholder())
+                    factory->setCover(*scene, instance, covers.placeholder());
+            }
+            coverKeys.clear();
+        });
         QObject::connect(canvas,&RhiSceneWidget::beforeDraw,owner,[this] {
             if(!combineReady() || readyCovers.isEmpty() || streamSuspended || owner->window()->isMinimized()) return;
             // The fallback timer may already have delivered a batch for this draw.
@@ -1894,7 +1904,14 @@ bool DvdSceneWidget::receiversForStream() const
 {
     return isSignalConnected(QMetaMethod::fromSignal(&DvdSceneWidget::streamFrame));
 }
-DvdSceneWidget::~DvdSceneWidget() { d->timer.stop(); }
+DvdSceneWidget::~DvdSceneWidget()
+{
+    d->timer.stop();
+    // A top-level scene filters its own window. ChildRemoved is delivered
+    // synchronously while the cover cache inside Impl is being destroyed.
+    if (d->trackedWindow) d->trackedWindow->removeEventFilter(this);
+    d->canvas->removeEventFilter(this);
+}
 
 bool DvdSceneWidget::setModel(std::shared_ptr<const ModelAsset> model)
 {
@@ -2342,9 +2359,11 @@ void DvdSceneWidget::configureShelfStreaming(const QString &directory,motion::Mo
     d->covers.setWorkers(std::clamp(QThread::idealThreadCount()-2,1,8));
     d->covers.enableBackgroundWrites();
     d->covers.setPrefetchBudget(32ULL*1024*1024);
-    renderWidget()->setSampleCount(4);
+    renderWidget()->setSceneSampleCount(4);
     renderWidget()->setStatisticsVisible(false);
-    setCoverBudget(256ULL*1024*1024);
+    // Keep about two 4K shelf views in the LRU. Visible cases own their
+    // current textures independently and retain full resolution on eviction.
+    setCoverBudget(96ULL*1024*1024);
     setMotionLevel(level);
 }
 

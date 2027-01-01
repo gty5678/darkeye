@@ -106,7 +106,6 @@ void OctImage::setImageActive(bool active)
         startLoad();
     } else {
         clear();
-        m_renderCache = {};
         update();
     }
 }
@@ -122,10 +121,7 @@ void OctImage::updateImage(const QString &imagePath, bool keepCurrentImage)
     if (keepCurrentImage && m_source == previousSource && m_source == QLatin1String(kAnonymousImagePath))
         return;
     ++m_request;
-    if (!keepCurrentImage) {
-        clear();
-        m_renderCache = {};
-    }
+    if (!keepCurrentImage) clear();
     startLoad();
 }
 
@@ -166,14 +162,13 @@ void OctImage::applyImage(quint64 request, const QString &path, const QImage &im
         startLoad();
         return;
     }
-    if (image.isNull()) {
-        m_renderCache = {};
+    if (rendered.isNull()) {
         setText(QCoreApplication::translate("Darkeye", "无图片"));
         return;
     }
-    setPixmap(QPixmap::fromImage(image));
-    m_renderCache = QPixmap::fromImage(rendered);
-    update();
+    // Retain only the finished avatar. The decoded photo can be much wider
+    // than the square crop and is only needed during composition.
+    setPixmap(QPixmap::fromImage(rendered));
     emit imageReady(image);
     emit imageLoaded(path);
 }
@@ -229,7 +224,7 @@ QPixmap OctImage::grabWithAvatars(QWidget &widget, const QRect &rect)
 
 void OctImage::paintEvent(QPaintEvent *event)
 {
-    if (m_capturing && m_renderCache.isNull()) {
+    if (m_capturing && pixmap().isNull()) {
         const qreal dpr = devicePixelRatioF();
         const QImage image = readAvatar(m_source, size(), dpr);
         if (!image.isNull()) {
@@ -238,12 +233,7 @@ void OctImage::paintEvent(QPaintEvent *event)
             return;
         }
     }
-    if (m_renderCache.isNull()) {
-        QLabel::paintEvent(event);
-        return;
-    }
-    QPainter painter(this);
-    painter.drawPixmap(0, 0, m_renderCache);
+    QLabel::paintEvent(event);
 }
 
 } // namespace darkeye

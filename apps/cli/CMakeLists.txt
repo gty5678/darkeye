@@ -7,13 +7,13 @@ endif()
 darkeye_apply_compiler_options(darkeye_cli_merge)
 
 qt_add_executable(darkeye-cli
-    main.cpp Classification.cpp Classification.h CommandCatalog.cpp CommandCatalog.h MergeCommand.cpp MergeCommand.h
+    main.cpp CollectionCommands.cpp CollectionCommands.h Classification.cpp Classification.h CommandCatalog.cpp CommandCatalog.h MergeCommand.cpp MergeCommand.h
 )
 target_compile_definitions(darkeye-cli PRIVATE DARKEYE_CLI_VERSION="${PROJECT_VERSION}")
 qt_add_resources(darkeye-cli "cli_guide"
     PREFIX "/cli"
     BASE "${PROJECT_SOURCE_DIR}/docs"
-    FILES "${PROJECT_SOURCE_DIR}/docs/cli-migration.md"
+    FILES "${PROJECT_SOURCE_DIR}/docs/cli.md"
 )
 set_target_properties(darkeye-cli PROPERTIES
     WIN32_EXECUTABLE FALSE

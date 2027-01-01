@@ -45,6 +45,14 @@ struct ImportEntry final
     bool actionable = false;
 };
 
+struct ImportReport final
+{
+    enum class Outcome { Added, Updated, Failed, Skipped, Pending };
+    qsizetype added = 0, updated = 0, failed = 0, skipped = 0, pending = 0;
+    QStringList lines, retryFiles;
+    void append(const ImportEntry &entry, Outcome outcome, const QString &message = {});
+};
+
 using ScanCancelled = std::function<bool()>;
 QString fieldLabel(Field field);
 QList<ImportEntry> preflight(QSqlDatabase database, const QStringList &files, bool mdcz,

@@ -958,7 +958,7 @@ public:
     void beginSmoke(const QString &screenshot, const QString &closedScreenshot, QSize resolution, const QString &report)
     {
         m_view->setEnabled(false); // deterministic replay; mouse input has separate tests
-        m_view->renderWidget()->setSampleCount(4);
+        m_view->renderWidget()->setSceneSampleCount(4);
         setPhysicalViewport(resolution.width(),resolution.height());
         connect(m_view,&DvdSceneWidget::sceneError,qApp,[](const QString &) { qApp->exit(2); },Qt::QueuedConnection);
         // Pipeline compilation can delay focus beyond a fixed capture time.
@@ -1033,7 +1033,7 @@ public:
         m_benchmarkItems=m_view->items();
         m_statsTimer.stop();
         m_view->setEnabled(false);
-        m_view->renderWidget()->setSampleCount(4);
+        m_view->renderWidget()->setSceneSampleCount(4);
         setPhysicalViewport(m_benchmarkWidth,m_benchmarkHeight);
         m_benchmarkTimer.setInterval(16);
         m_benchmarkTimer.setTimerType(Qt::PreciseTimer);
@@ -1840,7 +1840,7 @@ private:
         if(covers.size()<6) return fail(QStringLiteral("cover_generation_failed"),
             QStringLiteral("Cannot generate synthetic probe covers"));
         auto *canvas=m_view->renderWidget();
-        canvas->setSampleCount(4);
+        canvas->setSceneSampleCount(4);
         m_view->setMotionLevel(darkeye::motion::MotionLevel::Full);
         setPhysicalViewport(1280,720);
         if(!applyTheme(false) || !themeStateMatches(false))
@@ -2277,7 +2277,7 @@ int main(int argc,char **argv)
         } else window.view()->setSpineCacheDirectory(cache);
         if(int(window.view()->streamMode())!=index) return 2;
         if(!parser.isSet("stream-shelf")) window.view()->setMotionRenderPixelBudget(0);
-        window.view()->renderWidget()->setSampleCount(4);
+        window.view()->renderWidget()->setSceneSampleCount(4);
     }
     if(!window.modelReady()) return 2;
     window.findChild<QSpinBox *>(QStringLiteral("transmission-passes"))->setValue(passLimit);

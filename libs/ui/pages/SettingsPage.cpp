@@ -1,4 +1,5 @@
 #include "ui/pages/SettingsPage.h"
+#include "ui/dialogs/VideoScanTask.h"
 #include "darkeye_ui/theme/Spacing.h"
 #include "utils/Documentation.h"
 #include "ui/pages/NfoImport.h"
@@ -73,6 +74,7 @@
 #include <QRegularExpression>
 #include <QRegion>
 #include <QScreen>
+#include <QSaveFile>
 #include <QScrollArea>
 #include <QShortcut>
 #include <QSignalBlocker>
@@ -560,10 +562,52 @@ bool confirmNfoImport(QWidget *parent, const QList<nfo::ImportEntry> &entries, n
         apply->setAutoDefault(false);
         buttons->button(QDialogButtonBox::Cancel)->setDefault(true);
     }
+    if (!canWrite && mode != nfo::ImportMode::Preview)
+        buttons->addButton(NfoSettingsPage::tr("查看报告"), QDialogButtonBox::AcceptRole);
     QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
     QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
     layout->addWidget(buttons);
-    return dialog.exec() == QDialog::Accepted && canWrite;
+    return dialog.exec() == QDialog::Accepted && mode != nfo::ImportMode::Preview;
+}
+
+bool showImportReport(QWidget *parent, const nfo::ImportReport &report)
+{
+    QDialog dialog(parent);
+    dialog.setWindowTitle(NfoSettingsPage::tr("NFO 导入结果"));
+    dialog.resize(850, 520);
+    auto *layout = new QVBoxLayout(&dialog);
+    const QString summary = NfoSettingsPage::tr("扫描 %1 个 NFO，新增 %2 部，更新 %3 部，预检跳过 %4 个，失败 %5 个，未处理 %6 个")
+        .arg(report.lines.size()).arg(report.added).arg(report.updated)
+        .arg(report.skipped).arg(report.failed).arg(report.pending);
+    auto *label = new QLabel(summary, &dialog);
+    label->setWordWrap(true);
+    layout->addWidget(label);
+    auto *list = new QListView(&dialog);
+    list->setModel(new QStringListModel(report.lines, list));
+    list->setTextElideMode(Qt::ElideNone);
+    list->setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
+    layout->addWidget(list);
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dialog);
+    auto *save = buttons->addButton(NfoSettingsPage::tr("保存完整报告…"), QDialogButtonBox::ActionRole);
+    QObject::connect(save, &QPushButton::clicked, &dialog, [&] {
+        const auto name = QFileDialog::getSaveFileName(&dialog, NfoSettingsPage::tr("保存完整报告"),
+            QStringLiteral("nfo-report.txt"), QStringLiteral("*.txt"));
+        if (name.isEmpty()) return;
+        QSaveFile file(name);
+        const auto bytes = (summary + u'\n' + report.lines.join(u'\n')).toUtf8();
+        if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() || !file.commit())
+            QMessageBox::warning(&dialog, NfoSettingsPage::tr("保存失败"), file.errorString());
+    });
+    if (!report.retryFiles.isEmpty()) {
+        auto *retry = buttons->addButton(NfoSettingsPage::tr("重试失败或无效文件（%1）").arg(report.retryFiles.size()),
+                                         QDialogButtonBox::AcceptRole);
+        retry->setAutoDefault(false);
+    }
+    buttons->button(QDialogButtonBox::Close)->setDefault(true);
+    QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    layout->addWidget(buttons);
+    return dialog.exec() == QDialog::Accepted;
 }
 } // namespace
 
@@ -580,6 +624,11 @@ void NfoSettingsPage::preflightImport(const QStringList &files, const QStringLis
         return;
     const auto mode = QList{nfo::ImportMode::AddOnly, nfo::ImportMode::FillMissing,
                             nfo::ImportMode::Merge, nfo::ImportMode::Preview}.at(modes.indexOf(choice));
+    runImport(files, roots, mdcz, mode);
+}
+
+void NfoSettingsPage::runImport(const QStringList &files, const QStringList &roots, bool mdcz, nfo::ImportMode mode)
+{
     m_batchImportRunning = true;
     auto *progress = new QProgressDialog(tr("正在扫描并预检 NFO…"), tr("取消"), 0, 0, this);
     progress->setWindowModality(Qt::WindowModal);
@@ -631,6 +680,15 @@ void NfoSettingsPage::preflightImport(const QStringList &files, const QStringLis
 
             const qsizetype total = std::count_if(entries.cbegin(), entries.cend(),
                 [](const auto &entry) { return entry.actionable; });
+            if (!total) {
+                nfo::ImportReport report;
+                for (const auto &entry : entries)
+                    report.append(entry, nfo::ImportReport::Outcome::Skipped);
+                page->m_batchImportRunning = false;
+                if (showImportReport(page, report) && page)
+                    page->runImport(report.retryFiles, {}, mdcz, mode);
+                return;
+            }
             auto *writing = new QProgressDialog(tr("正在导入 NFO…"), tr("取消"), 0, total, page);
             writing->setWindowModality(Qt::WindowModal);
             writing->setAutoClose(false);
@@ -641,38 +699,30 @@ void NfoSettingsPage::preflightImport(const QStringList &files, const QStringLis
             connect(writing, &QObject::destroyed, qApp, [stop] { stop->store(true); });
             QThreadPool::globalInstance()->start([=, writeProgress = QPointer(writing)] {
                 SqliteConnection writer;
-                qsizetype added = 0, updated = 0, failed = 0;
-                QStringList errors;
-                QString message;
-                if (!writer.open(databasePath, false, &message)) {
-                    failed = total;
-                    errors.append(message);
-                } else {
-                    for (const auto &entry : entries) {
-                        if (stop->load())
-                            break;
-                        if (!entry.actionable)
-                            continue;
-                        if (nfo::applyEntry(writer.database(), entry, mdcz, mode, paths, &message)) {
-                            if (entry.workId) ++updated;
-                            else ++added;
-                            if (!message.isEmpty() && errors.size() < 8)
-                                errors.append(entry.parsed->serial + QStringLiteral(" · ") + message);
-                        } else {
-                            ++failed;
-                            if (errors.size() < 8)
-                                errors.append(entry.parsed->serial + QStringLiteral(" · ") + message);
-                        }
-                        const qsizetype done = added + updated + failed;
-                        if (done % 8 == 0 || done == total) {
-                            QMetaObject::invokeMethod(qApp, [writeProgress, done] {
-                                if (writeProgress)
-                                    writeProgress->setValue(done);
-                            }, Qt::QueuedConnection);
-                        }
+                nfo::ImportReport report;
+                using Outcome = nfo::ImportReport::Outcome;
+                QString openError;
+                const bool opened = writer.open(databasePath, false, &openError, true);
+                for (const auto &entry : entries) {
+                    if (!entry.actionable) {
+                        report.append(entry, Outcome::Skipped);
+                        continue;
+                    }
+                    if (stop->load()) {
+                        report.append(entry, Outcome::Pending);
+                        continue;
+                    }
+                    QString message = openError;
+                    const bool ok = opened && nfo::applyEntry(writer.database(), entry, mdcz, mode, paths, &message);
+                    report.append(entry, !ok ? Outcome::Failed : entry.workId ? Outcome::Updated : Outcome::Added, message);
+                    const qsizetype done = report.added + report.updated + report.failed;
+                    if (done % 8 == 0 || done == total) {
+                        QMetaObject::invokeMethod(qApp, [writeProgress, done] {
+                            if (writeProgress) writeProgress->setValue(done);
+                        }, Qt::QueuedConnection);
                     }
                 }
-                QMetaObject::invokeMethod(qApp, [=, scanned = entries.size()] {
+                QMetaObject::invokeMethod(qApp, [=] {
                     if (writeProgress) {
                         writeProgress->hide();
                         writeProgress->deleteLater();
@@ -680,7 +730,7 @@ void NfoSettingsPage::preflightImport(const QStringList &files, const QStringLis
                     if (!page)
                         return;
                     page->m_batchImportRunning = false;
-                    if (added + updated > 0) {
+                    if (report.added + report.updated > 0) {
                         emit page->referencesChanged(ReferenceKind::Maker);
                         emit page->referencesChanged(ReferenceKind::Label);
                         emit page->referencesChanged(ReferenceKind::Series);
@@ -689,12 +739,8 @@ void NfoSettingsPage::preflightImport(const QStringList &files, const QStringLis
                         emit page->actorsChanged();
                         emit page->worksChanged();
                     }
-                    QString result = tr("扫描 %1 个 NFO\n新增 %2 部\n更新 %3 部\n预检跳过 %4 个\n失败 %5 个\n未处理 %6 个")
-                        .arg(scanned).arg(added).arg(updated).arg(scanned - total).arg(failed)
-                        .arg(total - added - updated - failed);
-                    if (!errors.isEmpty())
-                        result += QStringLiteral("\n\n") + errors.join(u'\n');
-                    QMessageBox::information(page, tr("NFO 导入结果"), result);
+                    if (showImportReport(page, report) && page)
+                        page->runImport(report.retryFiles, {}, mdcz, mode);
                 }, Qt::QueuedConnection);
             });
         }, Qt::QueuedConnection);
@@ -986,8 +1032,8 @@ void VideoSettingsPage::lazyLoad()
     connect(browse, &QPushButton::clicked, this, &VideoSettingsPage::browsePlayer);
     connect(m_paths, &MultiplePathManagement::pathsChanged, this,
             &VideoSettingsPage::savePaths);
-    connect(scan, &QPushButton::clicked, this, &VideoSettingsPage::scanMissingSerials);
-    connect(match, &QPushButton::clicked, this, &VideoSettingsPage::synchronizeVideoUrls);
+    connect(scan, &QPushButton::clicked, this, [this] { startVideoScan(false); });
+    connect(match, &QPushButton::clicked, this, [this] { startVideoScan(true); });
 }
 
 void VideoSettingsPage::savePlayer()
@@ -1063,56 +1109,49 @@ void VideoSettingsPage::showFilesWithoutSerial(
                              + lines.join(QStringLiteral("\n\n")) + suffix);
 }
 
-void VideoSettingsPage::scanMissingSerials()
+void VideoSettingsPage::startVideoScan(bool synchronize)
 {
+    if (m_scanning) return;
     const QStringList paths = configuredPaths();
-    if (paths.isEmpty())
-    {
-        QMessageBox::information(this, QCoreApplication::translate("Darkeye", "提示"),
-                                 QCoreApplication::translate("Darkeye", "请先在上方配置至少一个视频文件夹路径"));
+    if (paths.isEmpty()) {
+        QMessageBox::information(this, tr("提示"), tr("请先在上方配置至少一个视频文件夹路径"));
         return;
     }
-    const VideoLibraryScanResult result =
-        VideoLibraryService(m_publicDatabase).scanMissingSerials(paths);
-    if (!result.succeeded)
-    {
-        QMessageBox::critical(this, QCoreApplication::translate("Darkeye", "扫描失败"), result.errorMessage);
-        return;
-    }
-    showFilesWithoutSerial(result.filesWithoutSerial);
-    if (result.missingSerials.isEmpty())
-    {
-        QMessageBox::information(this, QCoreApplication::translate("Darkeye", "提示"),
-                                 QCoreApplication::translate("Darkeye", "本地视频的番号均已存在于数据库中"));
-        return;
-    }
-    emit quickWorkRequested(result.missingSerials);
-}
-
-void VideoSettingsPage::synchronizeVideoUrls()
-{
-    const QStringList paths = configuredPaths();
-    if (paths.isEmpty())
-    {
-        QMessageBox::information(operationDialogParent(this), QCoreApplication::translate("Darkeye", "提示"),
-                                 QCoreApplication::translate("Darkeye", "请先在设置的「视频」页配置至少一个视频文件夹路径"));
-        return;
-    }
-    const VideoLibraryScanResult result =
-        VideoLibraryService(m_publicDatabase).synchronizeVideoUrls(paths);
-    if (!result.succeeded)
-    {
-        QMessageBox::critical(operationDialogParent(this), QCoreApplication::translate("Darkeye", "同步失败"), result.errorMessage);
-        return;
-    }
-    showFilesWithoutSerial(result.filesWithoutSerial);
-    if (result.updatedWorks > 0) emit worksChanged();
-    QMessageBox::information(
-        operationDialogParent(this), QCoreApplication::translate("Darkeye", "完成"),
-        QCoreApplication::translate("Darkeye", "共扫描 %1 个视频文件；无法提取番号 %2 个；"
-                       "番号在库中无匹配 %3 个；已更新/清理 %4 条作品的 video_url。")
-            .arg(result.scannedFiles).arg(result.filesWithoutSerial.size())
-            .arg(result.unmatchedSerials).arg(result.updatedWorks));
+    m_scanning = true;
+    const auto databasePath = m_publicDatabase.databaseName();
+    runVideoScan(this, [paths, databasePath, synchronize](VideoScanState &state) {
+        VideoLibraryScanResult result;
+        SqliteConnection connection;
+        if (!connection.open(databasePath, !synchronize, &result.errorMessage, true)) return result;
+        VideoLibraryService service(connection.database());
+        const VideoScanCallbacks callbacks{
+            [&state] { return state.cancelled.load(); },
+            [&state] { ++state.videos; },
+            [&state] { state.matching = true; }
+        };
+        return synchronize ? service.synchronizeVideoUrls(paths, callbacks)
+                           : service.scanMissingSerials(paths, callbacks);
+    }, [this, synchronize](const VideoLibraryScanResult &result, bool cancelled) {
+        m_scanning = false;
+        // A cancellation arriving after COMMIT must still refresh the library.
+        if (result.updatedWorks > 0) emit worksChanged();
+        if (cancelled && !result.updatedWorks) return;
+        if (!result.succeeded) {
+            QMessageBox::critical(this, synchronize ? tr("同步失败") : tr("扫描失败"), result.errorMessage);
+            return;
+        }
+        showFilesWithoutSerial(result.filesWithoutSerial);
+        if (synchronize) {
+            QMessageBox::information(this, tr("完成"),
+                tr("共扫描 %1 个视频文件，无法提取番号 %2 个，番号在库中无匹配 %3 个，已更新或清理 %4 部作品的播放路径。")
+                    .arg(result.scannedFiles).arg(result.filesWithoutSerial.size())
+                    .arg(result.unmatchedSerials).arg(result.updatedWorks));
+        } else if (result.missingSerials.isEmpty()) {
+            QMessageBox::information(this, tr("提示"), tr("本地视频的番号均已存在于数据库中"));
+        } else {
+            emit quickWorkRequested(result.missingSerials);
+        }
+    });
 }
 
 CommonSettingsPage::CommonSettingsPage(ThemeService &themeService,
@@ -1156,18 +1195,24 @@ void CommonSettingsPage::lazyLoad()
     language->setCurrentIndex(qMax(0, language->findData(appSettings.interfaceLanguage)));
     layout->addRow(new DesignLabel(QCoreApplication::translate("Darkeye", "界面语言"), this), language);
 
-    auto *fonts = new DesignButton({}, this);
+    auto *fontLayout = new QVBoxLayout;
+    auto *fontStatus = new DesignLabel({}, this);
+    fontStatus->setObjectName(QStringLiteral("plexFontStatus"));
+    auto *fonts = new DesignButton(QCoreApplication::translate("Darkeye", "下载 IBM Plex（约 27 MB）"), this);
     fonts->setObjectName(QStringLiteral("downloadPlexFonts"));
-    const auto refreshFonts = [fonts] {
+    fontLayout->addWidget(fontStatus);
+    fontLayout->addWidget(fonts);
+    layout->addRow(new DesignLabel(QCoreApplication::translate("Darkeye", "界面字体"), this), fontLayout);
+    const auto refreshFonts = [fontStatus, fonts] {
         const bool loaded = ThemeService::plexFontsLoaded();
-        fonts->setText(loaded ? QCoreApplication::translate("Darkeye", "已安装 IBM Plex")
-                              : QCoreApplication::translate("Darkeye", "下载 IBM Plex（约 27 MB）"));
+        fontStatus->setText(loaded ? QCoreApplication::translate("Darkeye", "正在使用 IBM Plex")
+                                   : QCoreApplication::translate("Darkeye", "正在使用系统字体（未使用 IBM Plex）"));
         fonts->setEnabled(!loaded);
+        fonts->setVisible(!loaded);
     };
     refreshFonts();
     connect(fonts, &QPushButton::clicked, this, &CommonSettingsPage::fontDownloadRequested);
     connect(&m_themeService, &ThemeService::themeChanged, fonts, refreshFonts);
-    layout->addRow(new DesignLabel(QCoreApplication::translate("Darkeye", "界面字体"), this), fonts);
 
     auto *motionLevel = new DesignComboBox(this);
     motionLevel->setObjectName(QStringLiteral("motionLevelSelector"));
@@ -2068,6 +2113,45 @@ void DatabaseSettingsPage::lazyLoad()
     privateVersion->setWordWrap(true);
     layout->addWidget(privateVersion);
     layout->addWidget(new DesignLabel(QCoreApplication::translate("Darkeye", "备份、恢复与检查均仅在本机执行。"), this));
+    const AppSettings appSettings = settings::app(m_paths.settingsFile());
+    layout->addWidget(new DesignLabel(QCoreApplication::translate("Darkeye", "<h3>自动备份（仅数据库）</h3>"), this));
+    auto *autoBackupNote = new DesignLabel(
+        QCoreApplication::translate("Darkeye", "自动备份只保存公共数据库和私有数据库的 .db 文件（精简备份），不包含封面、剧照和人物图片，也不会上传到云端。"), this);
+    autoBackupNote->setWordWrap(true);
+    layout->addWidget(autoBackupNote);
+    auto *autoBackupForm = new QFormLayout;
+    autoBackupForm->setHorizontalSpacing(Spacing::ColumnGap);
+    m_autoBackupEnabled = new ToggleSwitch(40, 24, &m_themeService, this);
+    m_autoBackupEnabled->setChecked(appSettings.backup.enabled);
+    m_autoBackupOnStartup = new ToggleSwitch(40, 24, &m_themeService, this);
+    m_autoBackupOnStartup->setChecked(appSettings.backup.onStartup);
+    m_autoBackupOnExit = new ToggleSwitch(40, 24, &m_themeService, this);
+    m_autoBackupOnExit->setChecked(appSettings.backup.onExit);
+    auto *retention = new TokenSpinBox(this);
+    retention->setRange(1, 100);
+    retention->setValue(appSettings.backup.retentionCount);
+    retention->setToolTip(QCoreApplication::translate("Darkeye", "每个数据库最多保留的自动备份数量，超出后删除最旧的自动备份。手动备份不受影响。"));
+    m_autoBackupRetention = retention;
+    addRightAlignedField(autoBackupForm, new DesignLabel(QCoreApplication::translate("Darkeye", "启用自动备份"), this), m_autoBackupEnabled);
+    addRightAlignedField(autoBackupForm, new DesignLabel(QCoreApplication::translate("Darkeye", "启动时备份"), this), m_autoBackupOnStartup);
+    addRightAlignedField(autoBackupForm, new DesignLabel(QCoreApplication::translate("Darkeye", "退出时备份"), this), m_autoBackupOnExit);
+    autoBackupForm->addRow(new DesignLabel(QCoreApplication::translate("Darkeye", "每个数据库保留份数"), this), retention);
+    layout->addLayout(autoBackupForm);
+    const auto updateAutoBackupEnabled = [this] {
+        const bool enabled = m_autoBackupEnabled->isChecked();
+        m_autoBackupOnStartup->setEnabled(enabled);
+        m_autoBackupOnExit->setEnabled(enabled);
+        m_autoBackupRetention->setEnabled(enabled);
+    };
+    updateAutoBackupEnabled();
+    connect(m_autoBackupEnabled, &ToggleSwitch::toggled, this, [this, updateAutoBackupEnabled](bool) {
+        updateAutoBackupEnabled();
+        saveAutoBackupSettings();
+    });
+    connect(m_autoBackupOnStartup, &ToggleSwitch::toggled, this, [this](bool) { saveAutoBackupSettings(); });
+    connect(m_autoBackupOnExit, &ToggleSwitch::toggled, this, [this](bool) { saveAutoBackupSettings(); });
+    connect(retention, qOverload<int>(&QSpinBox::valueChanged), this, [this](int) { saveAutoBackupSettings(); });
+    layout->addWidget(new DesignLabel(QCoreApplication::translate("Darkeye", "<h3>手动备份与恢复</h3>"), this));
     const auto addButton = [this, layout](const QString &id, const QString &text,
                                           const QString &toolTip, auto callback) {
         auto *button = new DesignButton(text, this);
@@ -2192,6 +2276,16 @@ void DatabaseSettingsPage::restoreSimpleBackup(bool privateDatabase)
     if (backupPath.isEmpty()) return;
     if (QMessageBox::warning(operationDialogParent(this), QCoreApplication::translate("Darkeye", "确认恢复"), QCoreApplication::translate("Darkeye", "这会覆盖当前数据库中的数据。是否继续？"), QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) return;
     showResult(QCoreApplication::translate("Darkeye", "数据库恢复"), DatabaseMaintenanceService::restoreBackup(privateDatabase ? m_privateDatabase : m_publicDatabase, backupPath));
+}
+
+void DatabaseSettingsPage::saveAutoBackupSettings()
+{
+    AppSettings app = settings::app(m_paths.settingsFile());
+    app.backup.enabled = m_autoBackupEnabled->isChecked();
+    app.backup.onStartup = m_autoBackupOnStartup->isChecked();
+    app.backup.onExit = m_autoBackupOnExit->isChecked();
+    app.backup.retentionCount = m_autoBackupRetention->value();
+    settings::saveApp(app, m_paths.settingsFile());
 }
 
 void DatabaseSettingsPage::vacuumDatabases()

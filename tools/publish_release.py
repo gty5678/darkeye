@@ -6,12 +6,28 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import zipfile
 
+from build import PROJECT_ROOT
 from package import file_sha256, project_version
 
 
 TARGETS = {"windows-x64": ("portable.7z", "setup.exe"),
            "macos-arm64": ("portable.zip", "setup.dmg")}
+
+
+def package_extensions(root):
+    """Archive each extension once from the checked-out release commit."""
+    archives = []
+    for browser in ("chrome", "firefox"):
+        archive = root / f"{browser}.zip"
+        tree = f"HEAD:apps/mosaic/extensions/{browser}_capture"
+        subprocess.run(["git", "archive", "--format=zip", "-o", str(archive.resolve()), tree],
+                       cwd=PROJECT_ROOT, check=True)
+        with zipfile.ZipFile(archive) as package:
+            json.loads(package.read("manifest.json"))
+        archives.append(archive)
+    return archives
 
 
 def collect(root, version):
@@ -36,6 +52,7 @@ def collect(root, version):
             raise RuntimeError(f"Invalid update manifest: {manifest_path}")
         assets.extend(distributions)
         updates.append((target, archive, manifest_path))
+    assets.extend(package_extensions(root))
     return assets, updates
 
 

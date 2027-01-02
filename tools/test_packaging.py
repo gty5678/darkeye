@@ -9,6 +9,7 @@ import tarfile
 import tempfile
 from types import SimpleNamespace
 import unittest
+import zipfile
 from unittest.mock import patch
 
 import package
@@ -224,8 +225,16 @@ class PackagingTest(unittest.TestCase):
             expected_assets.extend(packages[:2])
             expected_updates.append((target, archive, manifest))
 
+        expected_assets.extend([self.root / "chrome.zip", self.root / "firefox.zip"])
         self.assertEqual(publish_release.collect(self.root, version),
                          (expected_assets, expected_updates))
+        for archive in expected_assets[-2:]:
+            source = publish_release.PROJECT_ROOT / "apps/mosaic/extensions" / f"{archive.stem}_capture"
+            with zipfile.ZipFile(archive) as extension:
+                self.assertIsNone(extension.testzip())
+                for name in ("manifest.json", "content/content_script.js"):
+                    self.assertEqual(extension.read(name).replace(b"\r\n", b"\n"),
+                                     (source / name).read_bytes().replace(b"\r\n", b"\n"))
         expected_updates[0][1].write_bytes(b"changed after hashing")
         with self.assertRaisesRegex(RuntimeError, "Invalid update manifest"):
             publish_release.collect(self.root, version)

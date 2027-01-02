@@ -5,6 +5,7 @@
 namespace darkeye::dvd_scene {
 struct DvdCaseInstance {
     QString stableId;
+    CaseSize caseSize=CaseSize::Single;
     std::shared_ptr<const render3d::TextureData> displayedCover;
     QString sourceVersion;
     render3d::NodeId root=0, back=0, spine=0, front=0, disc=0;
@@ -29,6 +30,7 @@ public:
     [[nodiscard]] static render3d::Transform shelfTransform(int index,const QString &stableId={});
     [[nodiscard]] DvdCaseInstance create(render3d::Scene &scene,
         const DvdItemViewModel &item,int index,std::shared_ptr<const render3d::TextureData> cover) const;
+    void setVariant(CaseSize size,std::shared_ptr<const render3d::ModelAsset> model);
     void setCover(render3d::Scene &scene,DvdCaseInstance &instance,
                   std::shared_ptr<const render3d::TextureData> cover) const;
     void updateSparkle(render3d::Scene &scene,const DvdCaseInstance &instance,bool animated=true) const;
@@ -39,6 +41,7 @@ private:
     std::shared_ptr<const render3d::TextureData> m_placeholder;
     bool m_supportsSpine=false;
     bool m_hasShelf=false;
-    std::shared_ptr<const render3d::ModelAsset> m_asset;
+    const render3d::ModelAsset *assetFor(CaseSize size) const;
+    std::shared_ptr<const render3d::ModelAsset> m_asset,m_double,m_triple;
 };
 } // namespace darkeye::dvd_scene

@@ -60,7 +60,7 @@ bool SpineTexture::load(const QString &directory,const QString &key,int height)
     qint32 version=0,w=0,h=0,x0=0,x1=0,p=0;
     stream>>version>>w>>h>>x0>>x1>>p;
     const auto signature=file.read(64), checksum=file.read(32);
-    SpineTexture entry{{},w};
+    SpineTexture entry{{},w,h,forceSingle};
     if(version!=1 || signature!=key.toLatin1() || !entry.valid() || h<=0 || h>qMin(height,32768)
        || x0!=entry.left() || x1!=entry.right() || p!=entry.packed()
        || file.bytesAvailable()!=4LL*p*h || file.bytesAvailable()>256LL*1024*1024) return false;

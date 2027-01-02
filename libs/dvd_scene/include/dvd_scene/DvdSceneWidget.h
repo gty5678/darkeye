@@ -63,6 +63,8 @@ public:
     void purgeCoverCache();
     [[nodiscard]] QString selectedId() const;
     [[nodiscard]] DvdInteractionController::State state() const;
+    [[nodiscard]] float offsetAt(int index) const;
+    [[nodiscard]] int nearestIndex(float offset) const;
     [[nodiscard]] int itemCount() const;
     [[nodiscard]] int visibleItemCount() const;
     [[nodiscard]] int pendingCovers() const;

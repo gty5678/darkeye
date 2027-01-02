@@ -45,11 +45,11 @@ int ShelfStreamPlanner::Window::priority(int index,bool missing,bool exposed) co
     return 3;
 }
 
-bool ShelfStreamPlanner::onScreen(const render3d::Camera::Matrices &camera,QSize size,float x)
+bool ShelfStreamPlanner::onScreen(const render3d::Camera::Matrices &camera,QSize size,float x,float extraHalf)
 {
     // Include half a slot of padding, hinge rounding, pitch and depth jitter.
     double lo=size.width(),hi=0;
-    for(float dx:{-0.015f,0.015f})
+    for(float dx:{-0.015f-extraHalf,0.015f+extraHalf})
         for(float y:{-0.002f,0.192f})
             for(float z:{-0.005f,0.004f}) {
                 const auto clip=camera.viewProjection*QVector4D(x+dx,y,z,1);

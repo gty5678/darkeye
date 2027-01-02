@@ -1,5 +1,6 @@
 #pragma once
 #include <QString>
+#include "domain/DvdCaseSize.h"
 
 namespace darkeye::dvd_scene {
 struct DvdItemViewModel {
@@ -10,5 +11,6 @@ struct DvdItemViewModel {
     bool selected = false;
     bool hasLocalVideo = false;
     QString alternateCoverPath;
+    CaseSize caseSize=CaseSize::Single;
 };
 } // namespace darkeye::dvd_scene

@@ -32,10 +32,16 @@ Transform DvdInteractionController::focusTransform(const Camera &camera) const
     const auto cameraRotation=QQuaternion::fromEulerAngles(camera.pitch,camera.yaw,0);
     Transform result;
     result.rotation=cameraRotation*QQuaternion::fromAxisAndAngle(0,1,0,-90);
-    const QVector3D pivot(-0.006707f,0,-0.000293f);
+    const auto it=m_cases.find(m_selected);
+    const float extra=it==m_cases.end()?0:extraMillimeters(it->second.caseSize)*0.0005f;
+    // In the focus pose local X points towards the viewer. Keep the same
+    // front-to-back viewing depth for all covers, including the closed pose.
+    // The opened spine spans local Z, so it retains its full width.
+    result.scale.setX(0.014f/(0.014f+2*extra));
+    const QVector3D printPlane(-0.007f-extra,0,-0.000293f);
     const auto anchor=camera.position()+cameraRotation.rotatedVector(
-        {m_focusHorizontalOffset,focusVerticalOffset,-m_focusDistance});
-    result.translation=anchor-result.rotation.rotatedVector(pivot);
+        QVector3D(m_focusHorizontalOffset,focusVerticalOffset,-m_focusDistance-0.000293f));
+    result.translation=anchor-result.rotation.rotatedVector(printPlane*result.scale);
     return result;
 }
 

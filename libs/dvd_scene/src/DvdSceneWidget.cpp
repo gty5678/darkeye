@@ -1,4 +1,5 @@
 #include "dvd_scene/DvdSceneWidget.h"
+#include "dvd_scene/DvdModelAsset.h"
 #include "dvd_scene/CoverTextureCache.h"
 #include "dvd_scene/DvdFrameScheduler.h"
 #include "dvd_scene/DvdShelfController.h"
@@ -102,7 +103,7 @@ struct DvdSceneWidget::Impl {
             // neighborhood so a sequential scan cannot evict the whole cache.
             const int n=int(shelf.items().size());
             warmCount=std::min(n,2048);
-            warmStart=std::clamp(qRound(shelfOffset/DvdShelfController::spacing)-warmCount/4,0,n-warmCount);
+            warmStart=std::clamp(shelf.nearest(shelfOffset)-warmCount/4,0,n-warmCount);
         }
         const auto &item=shelf.items()[warmStart+warmCursor];
         const bool trim=(warmCursor+1)%64==0 || warmCursor+1==warmCount;
@@ -218,7 +219,7 @@ struct DvdSceneWidget::Impl {
     bool frontFacing(int index,const std::optional<Camera::Matrices> &matrices) const
     {
         return !matrices || ShelfStreamPlanner::onScreen(*matrices,canvas->size(),
-            DvdCaseFactory::shelfTransform(index).translation.x()-shelfOffset);
+            shelf.center(index)-shelfOffset,shelf.extraHalf(index));
     }
 
     void bound(const QString &id,const DvdCaseInstance &instance,int origin,bool final)
@@ -544,6 +545,7 @@ struct DvdSceneWidget::Impl {
     std::vector<QVector3D> closedPoints,openPoints;
     float closedCenterX=0;
     int focusBottomInset=0;
+    CaseSize focusSize=CaseSize::Single;
     std::optional<QSize> focusViewport;
     struct ProjectedPrimitive {
         MeshHandle mesh;
@@ -918,13 +920,16 @@ struct DvdSceneWidget::Impl {
         // out until an open case fits.
         const float focal=std::max(1,canvas->height())/(2*std::tan(camera.verticalFov*3.14159265f/360));
         constexpr float margin=16;
+        // Only the spine width changes. Use the same framing for both panels.
+        const float extra=extraMillimeters(focusSize)*0.001f;
+        constexpr float baseDistance=0.19f;
         expansionFits=!openPoints.empty();
         for(const auto &point:openPoints) {
-            const float depth=0.19f-point.z();
-            const float x=canvas->width()*0.5f+focal*(point.x()+0.0075f)/depth;
+            const float depth=baseDistance-point.z();
+            const float x=canvas->width()*0.5f+focal*(point.x()+0.0075f+(point.x()<0?-extra/2:extra/2))/depth;
             if(depth<=0 || x<margin || x>canvas->width()-margin) expansionFits=false;
         }
-        float distance=0.19f;
+        float distance=baseDistance;
         if(!expansionFits) {
             for(const auto &point:closedPoints) {
                 distance=std::max(distance,point.z()+focal*std::abs(point.x()-closedCenterX)
@@ -943,7 +948,7 @@ struct DvdSceneWidget::Impl {
             if(expansionFits) fitBottom(openPoints);
         }
         interaction.setFocusDistance(distance);
-        interaction.setFocusHorizontalOffset(expansionFits?0.0075f:-closedCenterX);
+        interaction.setFocusHorizontalOffset(expansionFits?0.0075f+extra/2:-closedCenterX);
         if(!expansionFits && owner->isExpanded()) {
             interaction.toggleOpen(now());
             emit owner->expansionBlocked();
@@ -1168,14 +1173,14 @@ struct DvdSceneWidget::Impl {
 
     void positionInitialShelf()
     {
-        const float midpoint=(shelf.items().size()-1)*DvdShelfController::spacing*0.5f;
+        const float midpoint=shelf.lastOffset()*0.5f;
         shelfOffset=shelfTargetOffset=shelf.clampShelfOffset(std::min(shelfHalfWidth(),midpoint));
     }
 
     Transform shelfHome(const DvdCaseInstance &instance,int index,float left,float right) const
     {
         auto home=instance.home;
-        const float slotX=DvdCaseFactory::shelfTransform(index).translation.x();
+        const float slotX=shelf.center(index);
         // An open case can outlive its slot. Send it just past the edge if
         // the slot has since scrolled away.
         home.translation.setX(std::clamp(slotX-shelfOffset,
@@ -1314,7 +1319,7 @@ struct DvdSceneWidget::Impl {
         // the viewport as the camera turns. Round up to avoid resize churn.
         double height=canvas->height();
         if(matrices) {
-            const float x=DvdCaseFactory::shelfTransform(index).translation.x()-shelfOffset;
+            const float x=shelf.center(index)-shelfOffset;
             const auto bottom=matrices->project({x,0,0},canvas->size());
             const auto top=matrices->project({x,2*defaultCameraHeight,0},canvas->size());
             if(top && bottom) height=QLineF(*top,*bottom).length();
@@ -1428,13 +1433,13 @@ struct DvdSceneWidget::Impl {
                 exposed.insert(index+1);
             }
         }
-        const double slot=shelfOffset/DvdShelfController::spacing;
-        const double target=shelfTargetOffset/DvdShelfController::spacing;
+        const double slot=shelf.nearest(shelfOffset);
+        const double target=shelf.nearest(shelfTargetOffset);
         int first=firstVisible,last=firstVisible+visibleCount-1;
         if(matrices && visibleCount) {
             const auto onScreen=[&](int i) {
                 return ShelfStreamPlanner::onScreen(*matrices,canvas->size(),
-                    DvdCaseFactory::shelfTransform(i).translation.x()-shelfOffset);
+                    shelf.center(i)-shelfOffset,shelf.extraHalf(i));
             };
             while(first<last && !onScreen(first)) ++first;
             while(last>first && !onScreen(last)) --last;
@@ -1493,8 +1498,8 @@ struct DvdSceneWidget::Impl {
         std::sort(ordered.begin(),ordered.end(),[&](const QString &a,const QString &b) {
             if(a==selected || b==selected) return a==selected && b!=selected;
             if(a==hovered || b==hovered) return a==hovered && b!=hovered;
-            const float da=std::abs(shelf.indexOf(a)*DvdShelfController::spacing-shelfOffset);
-            const float db=std::abs(shelf.indexOf(b)*DvdShelfController::spacing-shelfOffset);
+            const float da=std::abs(shelf.offsetAt(shelf.indexOf(a))-shelfOffset);
+            const float db=std::abs(shelf.offsetAt(shelf.indexOf(b))-shelfOffset);
             return da==db?shelf.indexOf(a)<shelf.indexOf(b):da<db;
         });
         for(const auto &id:ordered) {
@@ -1830,7 +1835,7 @@ struct DvdSceneWidget::Impl {
 
     int shelfTargetIndex() const
     {
-        return qRound(shelfTargetOffset/DvdShelfController::spacing);
+        return shelf.nearest(shelfTargetOffset);
     }
 
     bool handleNavigationKey(int key,bool autoRepeat)
@@ -1862,9 +1867,9 @@ struct DvdSceneWidget::Impl {
         case Qt::Key_Right: ++target; break;
         case Qt::Key_PageUp:
         case Qt::Key_PageDown: {
-            const int page=std::max(1,qRound(2*shelfHalfWidth()/DvdShelfController::spacing));
-            target=key==Qt::Key_PageUp?current-std::min(page,current)
-                :current+std::min(page,last-current);
+            const int direction=key==Qt::Key_PageUp?-1:1;
+            target=shelf.nearest(shelf.offsetAt(current)+direction*2*shelfHalfWidth());
+            if(target==current) target+=direction;
             break;
         }
         case Qt::Key_Home: target=0; break;
@@ -1878,7 +1883,7 @@ struct DvdSceneWidget::Impl {
             if(target!=current) owner->focusItem(shelf.items()[target].stableId);
         } else {
             clearHover(false);
-            owner->setShelfOffset(target*DvdShelfController::spacing);
+            owner->setShelfOffset(shelf.offsetAt(target));
             keyboardShelfTarget=true;
             refreshHover();
             updateTimer();
@@ -1921,6 +1926,15 @@ bool DvdSceneWidget::setModel(std::shared_ptr<const ModelAsset> model)
         || !names.contains("spine") || !names.contains("disc")) {
         emit sceneError(QStringLiteral("DVD model requires back/spine/front/disc nodes"));
         return false;
+    }
+    auto factory=std::make_unique<DvdCaseFactory>(model,d->covers.placeholder());
+    if(model->sourcePath==":/dvd_scene/dvd-detailed.glb" && factory->hasShelfModel()) {
+        GltfLoader loader;
+        for(auto size:{CaseSize::Double,CaseSize::Triple}) {
+            const auto variant=loadDvdModel(loader,size);
+            if(!variant) { emit sceneError(variant.error); return false; }
+            factory->setVariant(size,variant.asset);
+        }
     }
     d->resetScheduling();
     d->interaction.reset();
@@ -1972,7 +1986,7 @@ bool DvdSceneWidget::setModel(std::shared_ptr<const ModelAsset> model)
     float left=1e20f,right=-1e20f;
     for(const auto &point:d->closedPoints) { left=std::min(left,point.x()); right=std::max(right,point.x()); }
     d->closedCenterX=d->closedPoints.empty()?0:(left+right)*0.5f;
-    d->factory=std::make_unique<DvdCaseFactory>(std::move(model),d->covers.placeholder());
+    d->factory=std::move(factory);
     d->updateFocusDistance();
     d->refreshVisible();
     d->canvas->requestFrame();
@@ -2002,9 +2016,14 @@ bool DvdSceneWidget::setItems(QList<DvdItemViewModel> items,bool animateChanges)
     qsizetype reordered=0;
     for(qsizetype i=0;i<beforeOrder.size();++i)
         if(beforeOrder[i]!=afterOrder[i]) ++reordered;
-    const auto changes=removed+inserted+reordered;
+    QSet<QString> resized;
+    for(const auto &item:next.items()) {
+        const int prior=previous.indexOf(item.stableId);
+        if(prior>=0 && previous.items()[prior].caseSize!=item.caseSize) resized.insert(item.stableId);
+    }
+    const auto changes=removed+inserted+reordered+resized.size();
     const auto selected=d->interaction.selectedId();
-    const bool selectionSurvives=!selected.isEmpty() && next.indexOf(selected)>=0;
+    const bool selectionSurvives=!selected.isEmpty() && next.indexOf(selected)>=0 && !resized.contains(selected);
 
     QString anchor=selectionSurvives?selected:QString();
     if(changes && anchor.isEmpty()) {
@@ -2032,9 +2051,9 @@ bool DvdSceneWidget::setItems(QList<DvdItemViewModel> items,bool animateChanges)
         if(anchor.isEmpty()) {
             d->shelfOffset=d->shelfTargetOffset=next.clampShelfOffset(
                 std::min(d->shelfHalfWidth(),
-                    (next.items().size()-1)*DvdShelfController::spacing*0.5f));
+                    next.lastOffset()*0.5f));
         } else {
-            const float shift=(next.indexOf(anchor)-previous.indexOf(anchor))*DvdShelfController::spacing;
+            const float shift=next.offsetAt(next.indexOf(anchor))-previous.offsetAt(previous.indexOf(anchor));
             d->shelfOffset=d->shelfTargetOffset=next.clampShelfOffset(d->shelfOffset+shift);
         }
         d->initialShelfPosition=initial || next.items().isEmpty();
@@ -2049,7 +2068,8 @@ bool DvdSceneWidget::setItems(QList<DvdItemViewModel> items,bool animateChanges)
     d->covers.resetDescriptors();
     d->coverKeys.clear(); // re-check path versions after an explicit data update
     for(auto it=d->cases.begin();it!=d->cases.end();) {
-        if(d->shelf.indexOf(it->first)<0) d->removeCase(it++,animateCases);
+        if(resized.contains(it->first)) d->removeCase(it++,false);
+        else if(d->shelf.indexOf(it->first)<0) d->removeCase(it++,animateCases);
         else ++it;
     }
     if(!selected.isEmpty() && !selectionSurvives) {
@@ -2093,12 +2113,17 @@ bool DvdSceneWidget::updateItem(const DvdItemViewModel &item)
 
 bool DvdSceneWidget::focusItem(const QString &id)
 {
-    d->updateFocusDistance();
     if(!d->factory || d->shelf.indexOf(id)<0) return false;
+    const auto size=d->shelf.items()[d->shelf.indexOf(id)].caseSize;
+    if(size!=d->focusSize) {
+        d->focusSize=size;
+        d->focusViewport.reset();
+    }
+    d->updateFocusDistance();
     d->keyboardShelfTarget=false;
     if(id!=selectedId() || state()==DvdInteractionController::State::Returning)
         d->pendingOpenId.clear();
-    const float slot=d->shelf.indexOf(id)*DvdShelfController::spacing;
+    const float slot=d->shelf.offsetAt(d->shelf.indexOf(id));
     const auto [left,right]=d->shelfBounds();
     const float localX=slot-d->shelfOffset;
     if(!d->cases.contains(id)
@@ -2241,7 +2266,7 @@ std::optional<QPointF> DvdSceneWidget::selectedSpineCenter() const
     const auto it=d->cases.find(selectedId());
     if(it==d->cases.end()) return {};
     const auto world=d->scene->worldMatrix(it->second.spine);
-    return world?d->camera.project(world->map(QVector3D(0.006707f,0,0)),d->canvas->size()):std::nullopt;
+    return world?d->camera.project(world->map(QVector3D(-it->second.backHomeTranslation.x(),0,0)),d->canvas->size()):std::nullopt;
 }
 void DvdSceneWidget::setFocusBottomInset(int pixels)
 {
@@ -2315,7 +2340,7 @@ void DvdSceneWidget::scrollShelf(float steps)
 void DvdSceneWidget::scrollToIndex(int index)
 {
     d->finishRefresh();
-    setShelfOffset(index*DvdShelfController::spacing,true);
+    setShelfOffset(d->shelf.offsetAt(index),true);
 }
 void DvdSceneWidget::setDarkTheme(bool dark)
 {
@@ -2400,6 +2425,12 @@ CoverTextureCache::Statistics DvdSceneWidget::coverStatistics() const { return d
 void DvdSceneWidget::invalidateCover(const QString &path)
 {
     d->covers.invalidate(path);
+    for(const auto &item:d->shelf.items()) {
+        if(item.coverPath==path || item.alternateCoverPath==path) {
+            setItems(d->shelf.items(),false);
+            return;
+        }
+    }
     d->restartWarmup();
     d->coverKeys.clear();
     d->refreshVisible();
@@ -2420,6 +2451,8 @@ void DvdSceneWidget::purgeCoverCache()
 }
 QString DvdSceneWidget::selectedId() const { return d->interaction.selectedId(); }
 DvdInteractionController::State DvdSceneWidget::state() const { return d->interaction.state(); }
+float DvdSceneWidget::offsetAt(int index) const { return d->shelf.offsetAt(index); }
+int DvdSceneWidget::nearestIndex(float offset) const { return d->shelf.nearest(offset); }
 int DvdSceneWidget::itemCount() const { return int(d->shelf.items().size()); }
 int DvdSceneWidget::visibleItemCount() const { return int(d->cases.size()); }
 int DvdSceneWidget::pendingCovers() const { return d->pending()+int(d->readyCovers.size())+int(d->awaitingDraw)+int(d->canvas->statistics().deferredTextures); }

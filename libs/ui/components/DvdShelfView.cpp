@@ -254,8 +254,7 @@ public:
 
     QSize sizeHint() const override
     {
-        const qint64 count = qint64(maximum()) + 1;
-        return {int(qMin<qint64>(QWIDGETSIZE_MAX, count * (spineWidth() + 1))), height()};
+        return {qMin(QWIDGETSIZE_MAX, qRound(stripLength() / dvdSpacing * (spineWidth() + 1))), height()};
     }
 
     QSize minimumSizeHint() const override { return {0, height()}; }
@@ -335,6 +334,13 @@ protected:
     }
 
 private:
+    double stripLength() const
+    {
+        if (maximum() >= m_scene->itemCount()) return (maximum()+1)*dvdSpacing;
+        const auto size=m_scene->items()[maximum()].caseSize;
+        return m_scene->offsetAt(maximum()) + dvdSpacing + dvd_scene::extraMillimeters(size)*0.0005;
+    }
+
     int spineWidth() const
     {
         // The standard DVD sleeve has a 114 x 1468 spine.
@@ -364,17 +370,22 @@ private:
         m_dirty = false;
         const auto &items = m_scene->items();
         const int sw = spineWidth();
-        const int columns = qMin(int(m_view->displayedWorks().size()), width() / (sw + 1));
+        const bool full=width() >= sizeHint().width();
+        const int columns = full ? int(m_view->displayedWorks().size()) : width() / (sw + 1);
         if (!columns) return;
         QList<SpineSample> samples;
         samples.reserve(columns);
         for (int column = 0; column < columns; ++column) {
             const qreal center = (column + 0.5) * width() / columns;
-            const int index = indexAt(center);
+            const int index = full ? column : indexAt(center);
             if (index >= items.size()) continue;
             const auto &item = items[index];
-            samples.append({QRect(qFloor(center - sw * 0.5), 3, sw, height() - 6),
-                            item.coverPath, item.alternateCoverPath});
+            const double scale=width()/stripLength();
+            const double extra=dvd_scene::extraMillimeters(item.caseSize)*0.001;
+            const double x=full ? (m_scene->offsetAt(index)+dvdSpacing*0.5)*scale : center;
+            const int pixels=full ? qMax(1,qRound((dvdSpacing+extra)*scale)-1) : sw;
+            samples.append({QRect(qFloor(x - pixels * 0.5), 3, pixels, height() - 6),
+                            item.alternateCoverPath, item.coverPath});
         }
         const auto placeholder = palette().color(QPalette::Active, QPalette::Mid);
         const bool initialLoad = m_strip.isNull();
@@ -435,9 +446,9 @@ private:
     {
         const auto camera = m_scene->renderWidget()->camera();
         const double halfWindow = camera.distance * qTan(qDegreesToRadians(camera.verticalFov * 0.5))
-            * m_scene->width() / qMax(1, m_scene->height()) / dvdSpacing;
-        const double scale = double(width()) / (maximum() + 1);
-        const double center = (value() + 0.5) * scale;
+            * m_scene->width() / qMax(1, m_scene->height());
+        const double scale = width() / stripLength();
+        const double center = (m_scene->offsetAt(value()) + dvdSpacing*0.5) * scale;
         const double radius = qMax(4.0, halfWindow * scale);
         const double left = qMax(1.0, center - radius);
         const double right = qMin(width() - 1.0, center + radius);
@@ -446,7 +457,8 @@ private:
 
     int indexAt(qreal x) const
     {
-        return qBound(0, qFloor(x * (maximum() + 1) / qMax(1, width())), maximum());
+        const double offset=x * stripLength() / qMax(1, width()) - dvdSpacing*0.5;
+        return qBound(0, m_scene->nearestIndex(float(offset)), maximum());
     }
 
     int m_dragOffset = 0;
@@ -522,7 +534,7 @@ DvdShelfView::DvdShelfView(QSqlDatabase database, QSqlDatabase privateDatabase,
     });
     connect(this, &DvdShelfView::shelfOffsetChanged, this, [this] {
         const QSignalBlocker blocker(m_overview);
-        m_overview->setValue(qRound(m_shelfOffset / dvdSpacing));
+        m_overview->setValue(m_scene->nearestIndex(m_shelfOffset));
     });
     m_scene->setObjectName(QStringLiteral("ShelfDvdScene"));
     m_scene->renderWidget()->installEventFilter(this);
@@ -801,7 +813,7 @@ void DvdShelfView::setWorks(const QList<WorkSummary> &works, bool preserveView)
     {
         const QSignalBlocker blocker(m_overview);
         m_overview->setRange(0, qMax(0, int(works.size()) - 1));
-        m_overview->setValue(qRound(m_scene->shelfOffset() / dvdSpacing));
+        m_overview->setValue(m_scene->nearestIndex(m_scene->shelfOffset()));
         m_overview->setVisible(works.size() > 1);
         positionOverview();
     }
@@ -821,6 +833,7 @@ void DvdShelfView::setWorks(const QList<WorkSummary> &works, bool preserveView)
     items.reserve(count);
     for (int i = 0; i < count; ++i) items.append(sceneItem(*workAt(i), i));
     m_scene->setItems(std::move(items));
+    positionOverview();
     static_cast<ShelfOverview *>(m_overview)->invalidateStrip();
     if (count == 0) m_useInitialShelfOffset = true;
     else if (!wasEmpty && resultOrderChanged) m_useInitialShelfOffset = false;
@@ -846,7 +859,7 @@ qreal DvdShelfView::initialShelfOffset() const
     const auto camera=m_scene->renderWidget()->camera();
     const qreal visibleWidth=2.0*camera.distance*qTan(qDegreesToRadians(camera.verticalFov*0.5))
         *qreal(m_scene->width())/qMax(1,m_scene->height());
-    return qMin((m_works.size()-1)*dvdSpacing*0.5,qMax(qreal(0),visibleWidth*0.5-dvdHalfWidth));
+    return qMin(m_scene->offsetAt(int(m_works.size())-1)*0.5,qMax(qreal(0),visibleWidth*0.5-dvdHalfWidth));
 }
 
 void DvdShelfView::updateInitialShelfOffset()

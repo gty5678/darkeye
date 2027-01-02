@@ -129,11 +129,11 @@ void ShelfPageTest::overviewNavigatesFilteredShelf()
 {
     QTemporaryDir covers;
     QVERIFY(covers.isValid());
-    QImage cover(100, 60, QImage::Format_RGB32);
+    QImage cover(100, 67, QImage::Format_RGB32);
     cover.fill(Qt::green);
     {
         QPainter painter(&cover);
-        painter.fillRect(QRect(47, 0, 6, 60), Qt::magenta);
+        painter.fillRect(QRect(47, 0, 6, 67), Qt::magenta);
     }
     QVERIFY(cover.save(covers.filePath("sample.png")));
     darkeye::DvdShelfView view({}, {}, covers.path(), {});
@@ -201,6 +201,9 @@ void ShelfPageTest::overviewNavigatesFilteredShelf()
     replacement.fill(Qt::cyan);
     QVERIFY(replacement.save(covers.filePath("sample.png")));
     view.setWorks(works);
+    // This replacement has a three-slot aspect ratio. All 300 items share the file.
+    QCOMPARE(scene->items().first().caseSize, darkeye::dvd_scene::CaseSize::Triple);
+    QVERIFY(qAbs(scene->offsetAt(299) - (299 * 0.0395 + 0.0125)) < 0.0001);
     // Replacing the cover invalidates the strip; it republishes readiness
     // after regenerating the visible spine thumbnails.
     QTRY_VERIFY(overview->property("stripReady").toBool());
@@ -222,7 +225,7 @@ void ShelfPageTest::overviewNavigatesFilteredShelf()
     QTest::mouseRelease(overview, Qt::LeftButton, {}, left);
     QVERIFY(qAbs(overview->value() - 75) <= 2);
     QTRY_VERIFY(scene->selectedId().isEmpty());
-    QVERIFY(qAbs(view.shelfOffset() - overview->value() * 0.0145) < 0.0001);
+    QVERIFY(qAbs(view.shelfOffset() - (overview->value() * 0.0395 + 0.0125)) < 0.0001);
 
     view.setWorks({});
     QVERIFY(overview->isHidden());

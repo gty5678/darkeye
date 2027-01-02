@@ -88,7 +88,7 @@ static QString versionKey(const QFileInfo &file,const QString &revision)
 
 static QString textureKey(const QString &source,CoverTextureCache::Kind kind,int pixels)
 {
-    const auto bytes=source.toLatin1()+"|auto-v1|"+QByteArray::number(int(kind))+"|"+QByteArray::number(pixels);
+    const auto bytes=source.toLatin1()+"|auto-v2|"+QByteArray::number(int(kind))+"|"+QByteArray::number(pixels);
     return QString::fromLatin1(QCryptographicHash::hash(bytes,QCryptographicHash::Sha256).toHex());
 }
 
@@ -131,7 +131,7 @@ bool CoverTextureCache::prewarmSpines(const QString &path,const QString &alterna
                     if(source.isNull()) break;
                 }
                 auto image=source.height()>height ? source.scaledToHeight(height,Qt::SmoothTransformation) : source;
-                SpineTexture result{image};
+                SpineTexture result{image,0,0,isFc2Cover(file.fileName())};
                 result.pack();
                 if(versionKey(QFileInfo(file.filePath()),rev)!=version) break;
                 result.save(directory,key,budget);
@@ -432,6 +432,7 @@ void CoverTextureCache::decode(const QString &key, const DecodeRequest &request)
         }
         const bool byHeight=kind==Kind::Shelf || kind==Kind::Spine;
         SpineTexture result;
+        result.forceSingle=isFc2Cover(QFileInfo(path).fileName());
         auto &image=result.image;
         QString error;
         bool decoded=false;
@@ -569,7 +570,7 @@ void CoverTextureCache::decode(const QString &key, const DecodeRequest &request)
                 texture->original=kind==Kind::Original;
                 texture->streamVersion=version;
                 if(width>image.width()) {
-                    const SpineTexture layout{{},width};
+                    const SpineTexture layout{{},width,image.height(),isFc2Cover(QFileInfo(path).fileName())};
                     texture->bandStart=float(layout.left())/width;
                     texture->bandEnd=float(layout.right())/width;
                     texture->wrapU=render3d::TextureData::Wrap::ClampToEdge;

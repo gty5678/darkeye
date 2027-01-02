@@ -28,9 +28,17 @@ render3d::ModelLoadResult loadDetailedDvdModel(render3d::GltfLoader &loader)
 
 render3d::ModelLoadResult loadDvdModel(render3d::GltfLoader &loader)
 {
-    const auto detailed = loadDetailedDvdModel(loader);
+    return loadDvdModel(loader,CaseSize::Single);
+}
+
+render3d::ModelLoadResult loadDvdModel(render3d::GltfLoader &loader, CaseSize size)
+{
+    initializeSceneResources();
+    const auto suffix=size==CaseSize::Double ? QStringLiteral("-double") :
+                      size==CaseSize::Triple ? QStringLiteral("-triple") : QString();
+    const auto detailed = loadDvdModel(loader, QStringLiteral(":/dvd_scene/dvd-detailed%1.glb").arg(suffix));
     if (!detailed) return detailed;
-    const auto shelf = loader.load(QStringLiteral(":/dvd_scene/dvd-shelf.glb"));
+    const auto shelf = loader.load(QStringLiteral(":/dvd_scene/dvd-shelf%1.glb").arg(suffix));
     if (!shelf) return shelf;
     if (shelf.asset->nodes.size() != 1 || shelf.asset->nodes.front().name != "DVD_Shelf")
         return {{}, QStringLiteral("Expected a single DVD_Shelf node")};

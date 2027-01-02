@@ -130,6 +130,162 @@ std::shared_ptr<const ModelAsset> model()
 class DvdSceneTest final:public QObject {
     Q_OBJECT
 private slots:
+    void mixedCaseSizes()
+    {
+        QTemporaryDir dir;
+        auto items=sampleItems(4);
+        const QSize sizes[]={{800,538},{800,501},{793,477},{1280,720}};
+        for(int i=0;i<4;++i) {
+            items[i].coverPath=dir.filePath(QString::number(i)+".jpg");
+            auto image=numberedCover(i,sizes[i]);
+            QVERIFY(image.save(items[i].coverPath));
+            SpineTexture packed{image};
+            packed.pack();
+            QVERIFY(packed.valid());
+            if(i==1 || i==2) {
+                QVERIFY(packed.left()<(i==1?363:336));
+                const QString key(64,QChar('a'+i));
+                packed.save(dir.path(),key,10000000);
+                SpineTexture restored;
+                QVERIFY(restored.load(dir.path(),key,600));
+                QCOMPARE(restored.image,packed.image);
+            }
+        }
+        DvdShelfController shelf;
+        QVERIFY(shelf.setItems(items));
+        QCOMPARE(shelf.items()[0].caseSize,CaseSize::Single);
+        QCOMPARE(shelf.items()[1].caseSize,CaseSize::Double);
+        QCOMPARE(shelf.items()[2].caseSize,CaseSize::Triple);
+        QCOMPARE(shelf.items()[3].caseSize,CaseSize::Single);
+        QCOMPARE(shelf.offsetAt(1),0.021f);
+        QCOMPARE(shelf.offsetAt(2),0.0545f);
+        QCOMPARE(shelf.offsetAt(3),0.0815f);
+        QCOMPARE(shelf.visibleRange(0.044f,0.001f),std::make_pair(2,1));
+        GltfLoader loader;
+        const auto model=loadDvdModel(loader);
+        QVERIFY(model);
+        for(int i:{1,2}) {
+            const auto size=shelf.items()[i].caseSize;
+            const auto loaded=loadDvdModel(loader,size);
+            QVERIFY2(loaded,qPrintable(loaded.error));
+            DvdCaseFactory factory(model.asset);
+            factory.setVariant(size,loaded.asset);
+            Scene scene;
+            std::map<QString,DvdCaseInstance> cases;
+            const auto id=items[i].stableId;
+            auto &box=cases[id];
+            box=factory.create(scene,shelf.items()[i],i,{});
+            factory.setDetailed(scene,box,true);
+            QCOMPARE(box.discCoverPrimitives.size(),1u);
+            QCOMPARE(scene.node(box.disc)->parent,box.back);
+            QCOMPARE(scene.node(box.discCoverPrimitives.front())->parent,box.disc);
+            for(const auto &node:loaded.asset->nodes)
+                QVERIFY(node.name=="back" || node.name=="front" || node.name=="spine"
+                        || node.name=="disc" || node.name=="DVD_Shelf");
+            DvdInteractionController controller(scene,cases);
+            controller.setMotionLevel(darkeye::motion::MotionLevel::Off,{},0);
+            QVERIFY(controller.select(id,{},0));
+            controller.toggleOpen(0);
+            QVERIFY(scene.node(box.disc)->visible);
+            controller.closeToBack(0);
+            QVERIFY(!scene.node(box.disc)->visible);
+            QVERIFY(box.backFolded);
+        }
+    }
+
+    void fc2CoversAlwaysUseSingleCases()
+    {
+        QTemporaryDir dir;
+        auto items=sampleItems(2);
+        items[0].coverPath=dir.filePath("FC2-1560667.jpg");
+        items[1].coverPath=dir.filePath("fc2-1616189-upscale.jpg");
+        QVERIFY(numberedCover(0,{1742,1057}).save(items[0].coverPath));
+        QVERIFY(numberedCover(1,{1779,1072}).save(items[1].coverPath));
+        DvdShelfController shelf;
+        QVERIFY(shelf.setItems(items));
+        for(const auto &item:shelf.items()) QCOMPARE(item.caseSize,CaseSize::Single);
+        QCOMPARE(shelf.offsetAt(1),DvdShelfController::spacing);
+    }
+
+    void mixedShelfPresentation()
+    {
+        QTemporaryDir dir;
+        auto items=sampleItems(3);
+        for(int i=0;i<3;++i) {
+            items[i].coverPath=dir.filePath(QString::number(i)+".jpg");
+            QVERIFY(numberedCover(i,i==2?QSize(793,477):QSize(800,i==1?501:538)).save(items[i].coverPath));
+        }
+        GltfLoader loader;
+        DvdSceneWidget view;
+        view.resize(960,500);
+        view.setMotionLevel(darkeye::motion::MotionLevel::Off);
+        QVERIFY(view.setModel(loadDvdModel(loader).asset));
+        QVERIFY(view.setItems(items));
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        const auto scene=view.renderWidget()->scene();
+        const auto output=qEnvironmentVariable("DARKEYE_DVD_ARTIFACTS");
+        QHash<QString,QSizeF> reference;
+        for(int i:{0,1,2}) {
+            view.scrollToIndex(i);
+            QCOMPARE(view.nearestIndex(view.shelfOffset()),i);
+            QVERIFY(view.focusItem(items[i].stableId));
+            view.toggleOpen();
+            QVERIFY(view.isExpanded());
+            const auto viewport=view.renderWidget()->size();
+            const auto camera=view.renderWidget()->camera();
+            int panels=0;
+            for(const auto &part:scene->renderItems()) {
+                if(part.material->name!="cover") continue;
+                const auto name=scene->node(part.node)->name;
+                if(name!="dvd-detail-front" && name!="dvd-detail-back") continue;
+                ++panels;
+                QPointF lo(1e6,1e6),hi(-1e6,-1e6);
+                for(const auto &vertex:part.mesh->vertices) {
+                    const auto &p=vertex.position;
+                    const auto point=camera.project(part.world.map(QVector3D(p[0],p[1],p[2])),viewport);
+                    QVERIFY(point);
+                    lo.setX(qMin(lo.x(),point->x())); lo.setY(qMin(lo.y(),point->y()));
+                    hi.setX(qMax(hi.x(),point->x())); hi.setY(qMax(hi.y(),point->y()));
+                }
+                const auto size=QRectF(lo,hi).size();
+                if(!i) reference.insert(name,size);
+                QVERIFY(qAbs(size.width()-reference.value(name).width())<1);
+                QVERIFY(qAbs(size.height()-reference.value(name).height())<1);
+            }
+            QCOMPARE(panels,2);
+            QVERIFY(QRectF(QPointF(),viewport).contains(view.selectedCaseRect().value()));
+            NodeId disc=0;
+            for(const auto &part:scene->renderItems()) {
+                if(part.material->name!="disc-cover") continue;
+                QVERIFY(!disc);
+                disc=scene->node(part.node)->parent;
+                QCOMPARE(scene->node(disc)->name,QStringLiteral("disc"));
+                QCOMPARE(scene->node(scene->node(disc)->parent)->name,QStringLiteral("back"));
+            }
+            QVERIFY(disc);
+            const auto front=view.selectedFrontRect();
+            const auto center=view.selectedDiscCenter();
+            QVERIFY(front && center && front->right()<center->x());
+            QTRY_COMPARE(view.pendingCovers(),0);
+            if(!output.isEmpty()) {
+                QVERIFY(QDir().mkpath(output));
+                QVERIFY(view.renderWidget()->grabFramebuffer().save(QDir(output).filePath(QString("single-disc-%1.png").arg(i))));
+            }
+            auto *canvas=view.renderWidget();
+            QSignalSpy clicks(&view,&DvdSceneWidget::discClicked);
+            const auto point=camera.project(scene->worldMatrix(disc)->map({0,0.04f,0}),viewport);
+            QVERIFY(point);
+            QTest::mouseClick(canvas,Qt::LeftButton,{},point->toPoint());
+            QCOMPARE(clicks.count(),1);
+            QCOMPARE(clicks.first().first().toString(),items[i].stableId);
+            QVERIFY(view.isFullyExpanded());
+            QTest::mouseClick(canvas,Qt::LeftButton,{},front->center().toPoint());
+            QVERIFY(!view.isExpanded());
+            view.returnToShelf();
+        }
+    }
+
     void streamingFixture()
     {
         QTemporaryDir temp;

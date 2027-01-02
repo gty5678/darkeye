@@ -1,4 +1,5 @@
 add_library(darkeye_domain STATIC
+    include/domain/DvdCaseSize.h
     include/domain/Person.h
     include/domain/QueryCondition.h
     include/domain/SerialNumber.h

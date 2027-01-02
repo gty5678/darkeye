@@ -16,6 +16,6 @@ struct ShelfStreamPlanner {
     }
     static Window plan(int first,int last,int count,Motion motion,double velocity,
                        double remaining,double horizon=0.12);
-    static bool onScreen(const render3d::Camera::Matrices &camera,QSize size,float x);
+    static bool onScreen(const render3d::Camera::Matrices &camera,QSize size,float x,float extraHalf=0);
 };
 }

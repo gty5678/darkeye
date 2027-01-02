@@ -2,9 +2,11 @@
 
 #include "render3d/GltfLoader.h"
 #include <map>
+#include "DvdItemViewModel.h"
 
 // Adapt Blender exports to the shelf node/material contract without changing the file.
 namespace darkeye::dvd_scene {
+render3d::ModelLoadResult loadDvdModel(render3d::GltfLoader &loader, CaseSize size);
 render3d::ModelLoadResult loadDetailedDvdModel(render3d::GltfLoader &loader);
 render3d::ModelLoadResult loadDvdModel(render3d::GltfLoader &loader);
 

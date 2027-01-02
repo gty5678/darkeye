@@ -18,6 +18,19 @@ DvdCaseFactory::DvdCaseFactory(std::shared_ptr<const ModelAsset> asset,
     }
 }
 
+void DvdCaseFactory::setVariant(CaseSize size,std::shared_ptr<const ModelAsset> model)
+{
+    if(size==CaseSize::Double) m_double=std::move(model);
+    if(size==CaseSize::Triple) m_triple=std::move(model);
+}
+
+const ModelAsset *DvdCaseFactory::assetFor(CaseSize size) const
+{
+    if(size==CaseSize::Double && m_double) return m_double.get();
+    if(size==CaseSize::Triple && m_triple) return m_triple.get();
+    return m_asset.get();
+}
+
 void DvdCaseFactory::updateSparkle(Scene &scene,const DvdCaseInstance &instance,bool animated) const
 {
     const float seed=float(qHash(instance.stableId)%65536);
@@ -36,7 +49,7 @@ Transform DvdCaseFactory::shelfTransform(int index,const QString &stableId)
 {
     // Preserve the QML model pivot for both creation and later layout updates.
     Transform transform;
-    transform.translation={index*DvdShelfController::spacing+0.006707f,0,0.000293f};
+    transform.translation={DvdShelfController::standardCenter(index),0,0.000293f};
     if(!stableId.isEmpty()) {
         constexpr float maxDepthOffset=0.0015f;
         constexpr float maxPitch=0.3f;
@@ -81,7 +94,9 @@ DvdCaseInstance DvdCaseFactory::create(Scene &scene,const DvdItemViewModel &item
     int index,std::shared_ptr<const TextureData> cover) const
 {
     DvdCaseInstance result;
-    if (!m_asset) return result;
+    const auto *asset=assetFor(item.caseSize);
+    if (!asset) return result;
+    result.caseSize=item.caseSize;
     result.displayedCover=cover;
     result.stableId=item.stableId;
     result.hasLocalVideo=item.hasLocalVideo;
@@ -89,7 +104,7 @@ DvdCaseInstance DvdCaseFactory::create(Scene &scene,const DvdItemViewModel &item
     result.root=scene.createNode(0,item.stableId);
     scene.setTransform(result.root,result.home);
     std::vector<NodeId> nodes;
-    for (const auto &source:m_asset->nodes) {
+    for (const auto &source:asset->nodes) {
         // GltfLoader outputs validated pre-order nodes.
         if (source.parent>=int(nodes.size())) {
             scene.removeNode(result.root);
@@ -128,13 +143,14 @@ DvdCaseInstance DvdCaseFactory::create(Scene &scene,const DvdItemViewModel &item
         pose.rotation=QQuaternion::fromAxisAndAngle(1,0,0,item.hasLocalVideo?0:30)*pose.rotation;
         scene.setTransform(result.disc,pose);
     }
-    if(m_hasShelf) attachParts(scene,result,result.root,m_asset->nodes.back(),cover);
+    if(m_hasShelf) attachParts(scene,result,result.root,asset->nodes.back(),cover);
     return result;
 }
 
 void DvdCaseFactory::setDetailed(Scene &scene,DvdCaseInstance &instance,bool detailed) const
 {
     if(!m_hasShelf || instance.detailed==detailed) return;
+    const auto *asset=assetFor(instance.caseSize);
     const auto cover=instance.displayedCover;
     // Keep the animated pivots and replace only their drawable children.
     for(const auto part:instance.primitives) scene.removeNode(part);
@@ -144,9 +160,9 @@ void DvdCaseFactory::setDetailed(Scene &scene,DvdCaseInstance &instance,bool det
     instance.discCoverPrimitives.clear();
     instance.detailed=detailed;
     if(!detailed) {
-        attachParts(scene,instance,instance.root,m_asset->nodes.back(),cover);
+        attachParts(scene,instance,instance.root,asset->nodes.back(),cover);
     } else {
-        for(const auto &node:m_asset->nodes) {
+        for(const auto &node:asset->nodes) {
             NodeId parent=0;
             if(node.name=="back") parent=instance.back;
             else if(node.name=="spine") parent=instance.spine;
